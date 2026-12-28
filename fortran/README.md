@@ -50,7 +50,8 @@ its `deps`.
 
 ### Locked packages
 
-List git dependencies in `fpm.toml`. Each one needs a
+List git dependencies in `fpm.toml`, for the whole project or for one
+`[[test]]`, `[[example]]` or `[[executable]]`. Each one needs a
 `https://github.com/<owner>/<repo>` URL. A `tag` or `rev` is used as it is. A
 `branch`, or the default branch when you name nothing, is locked to its current
 commit, and `dx update` moves it. `stdlib = "*"` and `minpack = "*"` work as

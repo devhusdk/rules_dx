@@ -8,7 +8,7 @@ mod tests {
 
     use d_lock::{Dub, archive_url, info_url};
     use dx_archive::ZipWriter;
-    use dx_lock::{Download, Error, Lock, Outcome, Spec};
+    use dx_lock::{Args, Download, Error, Lock, Outcome, Spec, run};
     use dx_lock_testing::NoFetch;
 
     const SILLY: &str = "https://code.dlang.org/packages/silly/1.1.1.zip";
@@ -220,6 +220,50 @@ mod tests {
     }
 
     #[test]
+    fn an_upgrade_moves_only_the_packages_it_names() {
+        const PLAIN: Files<'_> = &[("dub.json", "{}"), ("source/lib.d", "")];
+        const LIB: Files<'_> = &[
+            ("dub.json", r#"{"dependencies": {"base": "~>1.0"}}"#),
+            ("source/lib.d", ""),
+        ];
+        let catalog = Catalog(&[
+            ("base", "1.0.0", PLAIN),
+            ("base", "1.1.0", PLAIN),
+            ("base", "2.0.0", PLAIN),
+            ("lib", "1.0.0", LIB),
+            ("lib", "1.1.0", LIB),
+        ]);
+        let spec = Spec::from(dx_families::hub("dub").expect("dub is registered"));
+        for (flags, want) in [
+            (vec![], ["base 1.0.0", "lib 1.0.0"]),
+            (vec!["--upgrade", "lib"], ["base 1.0.0", "lib 1.1.0"]),
+            (vec!["--upgrade", "base"], ["base 1.1.0", "lib 1.0.0"]),
+            (vec!["--upgrade", "base.sub"], ["base 1.1.0", "lib 1.0.0"]),
+            (vec!["--upgrade-all"], ["base 1.1.0", "lib 1.1.0"]),
+        ] {
+            let dir = set(r#"{"name": "app", "dependencies": {"lib": ">=1.0.0"}}"#);
+            fs::write(
+                dir.path().join("dub.selections.json"),
+                r#"{"fileVersion": 1, "versions": {"base": "1.0.0", "lib": "1.0.0"}}"#,
+            )
+            .expect("state");
+            let mut words = vec!["--dir".to_owned(), dir.path().display().to_string()];
+            words.extend(flags.iter().map(|&flag| flag.to_owned()));
+            assert_eq!(
+                run(
+                    &spec,
+                    &Args::parse(words).expect("flags"),
+                    &Dub::new(&spec, &catalog),
+                    &NoFetch,
+                ),
+                Ok(Outcome::Written),
+                "{flags:?}"
+            );
+            assert_eq!(locked(dir.path()), want, "{flags:?}");
+        }
+    }
+
+    #[test]
     fn a_broken_selections_file_is_refused() {
         const LIB: Files<'_> = &[("dub.json", "{}"), ("source/lib.d", "")];
         let catalog = Catalog(&[("lib", "1.0.0", LIB)]);
@@ -314,6 +358,39 @@ mod tests {
             let dir = set("{\"dependencies\": {\"lib\": \"1.0.0\"}}");
             let error = lock(dir.path(), &Catalog(&[("lib", "1.0.0", files)])).expect_err(want);
             assert_eq!(error.to_string(), want);
+        }
+    }
+
+    #[test]
+    fn a_trailing_comma_is_read_like_dub_reads_it() {
+        for (recipe, sources) in [
+            ("{\"sourcePaths\": [\"code\",],}", Ok("code/**/*.d")),
+            (
+                "{\"sourcePaths\": [\"a,]\\\",}\" , \n],\n}",
+                Ok("a,]\",}/**/*.d"),
+            ),
+            (
+                "{\"sourcePaths\": [,]}",
+                Err("expected value at line 1 column 18"),
+            ),
+            (
+                "{\"sourcePaths\": [\"code\",,]}",
+                Err("expected value at line 1 column 25"),
+            ),
+            (
+                "{\"sourcePaths\":,}",
+                Err("expected value at line 1 column 16"),
+            ),
+        ] {
+            let dir = set("{\"dependencies\": {\"lib\": \"1.0.0\",},}");
+            let files = [("dub.json", recipe), ("code/a.d", ""), ("a,]\",}/a.d", "")];
+            let locked = lock(dir.path(), &Catalog(&[("lib", "1.0.0", &files)]))
+                .map(|_outcome| locked_packages(dir.path())[0][2]["srcs"][0].clone())
+                .map_err(|error| error.to_string());
+            let want = sources
+                .map(|srcs| json!(srcs))
+                .map_err(|message| format!("package lib 1.0.0: dub.json: {message}"));
+            assert_eq!(locked, want, "{recipe}");
         }
     }
 

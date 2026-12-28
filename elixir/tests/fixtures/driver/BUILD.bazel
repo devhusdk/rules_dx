@@ -5,9 +5,12 @@ elixir_test(
     name = "driver_test",
     srcs = [
         "test/driver_test.exs",
+        "test/mix_test.exs",
+        "test/parallel_test.exs",
         "test/test_helper.exs",
     ],
     data = ["//elixir/private/tools:elixir_driver.exs"],
+    env = {"MIX_ARCHIVES": "outside"},
 )
 
 starlark_library(

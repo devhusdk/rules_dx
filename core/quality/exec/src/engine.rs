@@ -123,7 +123,7 @@ impl Engine<'_> {
 
     fn captured(
         stage: &Stage,
-        command: &Command,
+        step: &Step,
         out: &Output,
         root: &str,
         exec_root: &str,
@@ -131,15 +131,20 @@ impl Engine<'_> {
     ) -> Result<BTreeMap<String, Vec<u8>>, ExecError> {
         let tool = &stage.tool;
         let mut files = BTreeMap::new();
-        for template in &command.outputs {
+        for template in &step.command.outputs {
             let path = expanded(template, root, exec_root);
             let name = String::from_utf8_lossy(&tokenized(path.as_bytes(), roots)).into_owned();
-            let bytes = fs::read(&path).map_err(|err| match err.kind() {
-                io::ErrorKind::NotFound => {
-                    crashed(stage, &format!("check did not write {name}"), &printed(out))
+            let bytes = match fs::read(&path) {
+                Ok(bytes) => bytes,
+                Err(err) if err.kind() != io::ErrorKind::NotFound => {
+                    return Err(failed(tool, format!("read output {path}: {err}")));
                 }
-                _ => failed(tool, format!("read output {path}: {err}")),
-            })?;
+                Err(_) if step.results.is_explained(out) => continue,
+                Err(_) => {
+                    let reason = format!("check did not write {name}");
+                    return Err(crashed(stage, &reason, &printed(out)));
+                }
+            };
             fs::remove_file(&path)
                 .map_err(|err| failed(tool, format!("remove output {path}: {err}")))?;
             let _unused = files.insert(name, bytes);
@@ -464,19 +469,19 @@ impl Engine<'_> {
 
     fn record(
         stage: &Stage,
-        command: &Command,
+        step: &Step,
         spawned: Spawned,
         root: &str,
         exec_root: &str,
         optional: bool,
-        (origin, step): (Origin<'_>, usize),
+        (origin, at): (Origin<'_>, usize),
     ) -> Result<Run, ExecError> {
         let roots = spawned.roots(root, exec_root);
-        let files = Self::captured(stage, command, &spawned.out, root, exec_root, &roots)?;
-        let fixed = |bytes: &[u8]| scrubbed(&tokenized(bytes, &roots), &command.scrub);
+        let files = Self::captured(stage, step, &spawned.out, root, exec_root, &roots)?;
+        let fixed = |bytes: &[u8]| scrubbed(&tokenized(bytes, &roots), &step.command.scrub);
         let ordered = |bytes: &[u8]| {
             let bytes = fixed(bytes);
-            if command.sort_json {
+            if step.command.sort_json {
                 sorted_json(&bytes)
             } else {
                 bytes
@@ -493,7 +498,7 @@ impl Engine<'_> {
             recheck: origin.recheck,
             stage: u64::try_from(origin.stage).unwrap_or(u64::MAX),
             stderr: fixed(&spawned.out.stderr),
-            step: u64::try_from(step).unwrap_or(u64::MAX),
+            step: u64::try_from(at).unwrap_or(u64::MAX),
             stdout: ordered(&spawned.out.stdout),
             args: spawned.args,
         })
@@ -531,7 +536,7 @@ impl Engine<'_> {
             passed &= finished(stage, "check", &step.results, &spawned.out, &paths)? == 0i32;
             runs.push(Self::record(
                 stage,
-                &step.command,
+                step,
                 spawned,
                 root,
                 &exec_root,
@@ -861,7 +866,7 @@ impl Engine<'_> {
             }
             runs.push(Self::record(
                 stage,
-                &step.command,
+                step,
                 spawned,
                 root,
                 &exec_root,

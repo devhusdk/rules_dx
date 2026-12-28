@@ -44,12 +44,9 @@ exports_files(
     visibility = ["//gazelle/scala/tests:__pkg__"],
 )
 
-SCALA3_LIBRARY_JAR = "@dx_scala3_test//:org/scala-lang/scala3-library_3/3.3.9/scala3-library_3-3.3.9.jar"
+SCALA3_LIBRARY_JAR = "@dx_scala3_library_jar//file"
 
-SCALA_LIBRARY_JAR = "@dx_scala3_test//:org/scala-lang/scala-library/%s/scala-library-%s.jar" % (
-    SCALA_VERSION,
-    SCALA_VERSION,
-)
+SCALA_LIBRARY_JAR = "@dx_scala_library_jar//file"
 
 run_binary(
     name = "stdlib_packages",

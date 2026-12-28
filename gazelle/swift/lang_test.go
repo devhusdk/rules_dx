@@ -128,7 +128,7 @@ func TestGenerateSkipsPackagePlugins(t *testing.T) {
 		fixture.Step{
 			Write:   map[string]string{"Docs.swift": plugin, "Greet.swift": "public let greeting = 1\n"},
 			Want:    map[string]string{"demo.srcs": `["Greet.swift"]`, "Docs": ""},
-			Skipped: []string{"pkg/demo/Docs.swift is in no target: it is part of a SwiftPM plugin, and only SwiftPM can build those"},
+			Skipped: []string{"pkg/demo/Docs.swift is compiled by no target: it is part of a SwiftPM plugin, and only SwiftPM can build those"},
 		},
 	)
 }

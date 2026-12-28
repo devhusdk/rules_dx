@@ -95,8 +95,8 @@ php_test(
         "GREET_BIN": "$(rootpath :greet_bin)",
         "HELLO_BIN": "$(rootpath :hello)",
         "NAME_RLOCATION": "$(rlocationpath data/name.txt)",
-        "TREE_A": "$(rootpath :autoload_a)",
-        "TREE_B": "$(rootpath :autoload_b)",
+        "TREE_A": "$(rootpaths :autoload_a)",
+        "TREE_B": "$(rootpaths :autoload_b)",
     },
 )
 

@@ -4,10 +4,12 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
 use core::fmt::{self, Write as _};
 use dx_gemfile::{Gem, Ruby as RubyLine};
-use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_lock::{
+    Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec, Upgrade,
+};
 use dx_lockfiles::gemfile_lock;
 use std::fs;
-use std::io::{self, Cursor};
+use std::io::{self, Cursor, ErrorKind};
 
 pub const BASE: &str = "https://rubygems.org";
 
@@ -22,6 +24,8 @@ const MEMBER_LIMIT: u64 = 64 << 20u32;
 const PINS: &str = include_str!("../../../../pins.json");
 
 const ROUNDS: usize = 64;
+
+type Previous = (BTreeMap<String, String>, Option<String>);
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 #[repr(u8)]
@@ -276,6 +280,20 @@ impl<'download> Ruby<'download> {
             "no version of {name} satisfies {wanted}"
         )))
     }
+
+    fn previous(&self, scratch: &Scratch) -> Result<Previous, Error> {
+        let state = match fs::read_to_string(scratch.set().join(&self.state)) {
+            Ok(text) => text,
+            Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
+            Err(error) => return Err(Error::new(format!("{}: {error}", self.state))),
+        };
+        previous_state(&state).map_err(|error| Error::new(format!("{}: {error}", self.state)))
+    }
+
+    fn write_state(&self, scratch: &Scratch, text: &str) -> Result<(), Error> {
+        dx_atomic_fs::write_scratch(&scratch.set().join(&self.state), text.as_bytes())
+            .map_err(|error| Error::new(format!("{}: {error}", self.state)))
+    }
 }
 
 impl Resolver for Ruby<'_> {
@@ -286,9 +304,7 @@ impl Resolver for Ruby<'_> {
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let root = parse_gemfile(&manifest)
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
-        let state = read(&self.state).unwrap_or_default();
-        let (previous, bundled) = previous_state(&state)
-            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
+        let (previous, bundled) = self.previous(scratch)?;
         let mut listed = BTreeMap::new();
         let mut chosen: BTreeMap<String, Indexed> = BTreeMap::new();
         let mut settled = false;
@@ -367,14 +383,17 @@ impl Resolver for Ruby<'_> {
         for (name, package) in &mut packages {
             package.dev = !runtime.contains(name);
         }
-        dx_atomic_fs::write_scratch(
-            &scratch.set().join(&self.state),
-            state_text(&root, &chosen, bundled.as_deref()).as_bytes(),
-        )
-        .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
+        self.write_state(scratch, &state_text(&root, &chosen, bundled.as_deref()))?;
         Ok(Resolution {
             packages: packages.into_values().collect(),
         })
+    }
+
+    #[inline]
+    fn upgrade(&self, scratch: &Scratch, upgrade: &Upgrade<'_>) -> Result<(), Error> {
+        let (mut kept, bundled) = self.previous(scratch)?;
+        kept.retain(|name, _| !upgrade.includes(name));
+        self.write_state(scratch, &kept_text(&kept, bundled.as_deref()))
     }
 }
 
@@ -704,14 +723,21 @@ pub fn pinned_ruby() -> String {
         .unwrap_or_default()
 }
 
+fn kept_text(versions: &BTreeMap<String, String>, bundled: Option<&str>) -> String {
+    let mut text = format!("GEM\n  remote: {BASE}/\n  specs:\n");
+    for (name, version) in versions {
+        writeln!(text, "    {name} ({version})").unwrap_or_default();
+    }
+    push_bundled(&mut text, bundled);
+    text
+}
+
 fn nested_root<'text>(rest: &'text str, top: &'text str, sub: &str) -> &'text str {
     rest.get(..top.len().saturating_add(1).saturating_add(sub.len()))
         .unwrap_or(top)
 }
 
-fn previous_state(
-    text: &str,
-) -> Result<(BTreeMap<String, String>, Option<String>), dx_lockfiles::Error> {
+fn previous_state(text: &str) -> Result<Previous, dx_lockfiles::Error> {
     if text.trim().is_empty() {
         return Ok((BTreeMap::new(), None));
     }
@@ -723,6 +749,12 @@ fn previous_state(
         .map(|gem| (gem.name.to_owned(), gem.version.to_owned()))
         .collect();
     Ok((versions, lock.bundler.map(str::to_owned)))
+}
+
+fn push_bundled(text: &mut String, bundled: Option<&str>) {
+    if let Some(version) = bundled {
+        write!(text, "\nBUNDLED WITH\n   {version}\n").unwrap_or_default();
+    }
 }
 
 fn requirement_suffix(requirements: &[Requirement]) -> String {
@@ -768,8 +800,6 @@ fn state_text(
     for (name, found) in chosen {
         writeln!(text, "  {name} ({}) sha256={}", found.text, found.sha256).unwrap_or_default();
     }
-    if let Some(version) = bundled {
-        write!(text, "\nBUNDLED WITH\n   {version}\n").unwrap_or_default();
-    }
+    push_bundled(&mut text, bundled);
     text
 }

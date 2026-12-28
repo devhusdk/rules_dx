@@ -1,0 +1,291 @@
+package ocaml
+
+import (
+	"cmp"
+	_ "embed"
+	"encoding/json"
+	"path"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/ocaml/syntax"
+)
+
+const (
+	duneFile         = "dune"
+	ocamlSyntaxStart = "(*"
+	everyModule      = ":standard"
+	ocamlVersion     = "%{ocaml_version}"
+)
+
+//go:embed pins.json
+var pinsText []byte
+
+var compilerVersion = sync.OnceValue(func() []int {
+	var pins struct {
+		Archives map[string]struct{ Version string }
+	}
+	if err := json.Unmarshal(pinsText, &pins); err != nil {
+		panic("pins.json: " + err.Error())
+	}
+	version, _ := parseVersion(pins.Archives["dx_ocaml_src"].Version)
+	return version
+})
+
+type dunePackage struct {
+	programs map[string]string
+	modules  [][]sexp
+	copies   map[string]string
+}
+
+func readDune(args language.GenerateArgs, rep common.Reporter) *dunePackage {
+	if !slices.Contains(args.RegularFiles, duneFile) {
+		return nil
+	}
+	stanzas, ok := duneStanzas(args, rep, duneFile, nil)
+	if !ok {
+		return nil
+	}
+	dune := &dunePackage{programs: make(map[string]string), copies: make(map[string]string)}
+	copied := make(map[string]int)
+	for _, stanza := range stanzas {
+		kind := ""
+		switch stanza.head() {
+		case "library":
+		case "executable", "executables":
+			kind = BinaryKind
+		case "test", "tests":
+			kind = TestKind
+		case "rule":
+			if source, target := copyRule(stanza); target != "" && stanza.enabled() {
+				dune.copies[target] = source
+				copied[target]++
+			}
+			continue
+		default:
+			continue
+		}
+		modules := stanza.modules()
+		if !stanza.enabled() {
+			modules = []sexp{}
+		}
+		dune.modules = append(dune.modules, modules)
+		if kind == "" || !stanza.enabled() {
+			continue
+		}
+		for _, field := range []string{"name", "names"} {
+			names, _ := stanza.field(field)
+			for _, name := range atoms(names) {
+				dune.programs[syntax.ModuleName(name)] = kind
+			}
+		}
+	}
+	if len(dune.modules) == 0 {
+		return nil
+	}
+	for target, count := range copied {
+		if count > 1 {
+			delete(dune.copies, target)
+		}
+	}
+	return dune
+}
+
+func duneStanzas(args language.GenerateArgs, rep common.Reporter, file string, within []string) ([]sexp, bool) {
+	if !filepath.IsLocal(file) || slices.Contains(within, file) {
+		return nil, false
+	}
+	content, err := common.ReadOptional(filepath.Join(args.Dir, filepath.FromSlash(file)))
+	if err != nil {
+		common.FailRead(rep.Fail, languageName, args.Rel, file, err)
+		return nil, false
+	}
+	if content == nil || strings.HasPrefix(string(content), ocamlSyntaxStart) {
+		return nil, false
+	}
+	parsed, err := parseSexps(string(content))
+	if err != nil {
+		return nil, false
+	}
+	var stanzas []sexp
+	for _, stanza := range parsed {
+		if stanza.head() != "include" {
+			stanzas = append(stanzas, stanza)
+			continue
+		}
+		for _, included := range atoms(stanza.list[1:]) {
+			more, ok := duneStanzas(args, rep, path.Join(path.Dir(file), included), append(slices.Clone(within), file))
+			if !ok {
+				return nil, false
+			}
+			stanzas = append(stanzas, more...)
+		}
+	}
+	return stanzas, true
+}
+
+func (d *dunePackage) builds(stem string) bool {
+	module := syntax.ModuleName(stem)
+	return isModuleName(stem) && slices.ContainsFunc(d.modules, func(set []sexp) bool { return set == nil || holds(set, module) })
+}
+
+func (d *dunePackage) kind(stem string) string {
+	return cmp.Or(d.programs[syntax.ModuleName(stem)], ModuleKind)
+}
+
+func isModuleName(stem string) bool {
+	return stem != "" && !strings.ContainsFunc(stem, func(r rune) bool {
+		return r != '_' && r != '\'' && (r < '0' || r > '9') && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z')
+	})
+}
+
+func (s sexp) modules() []sexp {
+	set, written := s.field("modules")
+	if !written || !readable(set) {
+		return nil
+	}
+	return append([]sexp{}, set...)
+}
+
+func readable(set []sexp) bool {
+	return !slices.ContainsFunc(set, func(item sexp) bool {
+		if !item.leaf {
+			return !readable(item.list)
+		}
+		return item.atom != everyModule && strings.ContainsAny(item.atom, ":%*{")
+	})
+}
+
+func holds(set []sexp, module string) bool {
+	if minus := slices.IndexFunc(set, func(item sexp) bool { return item.leaf && item.atom == `\` }); minus >= 0 {
+		return holds(set[:minus], module) && !holds(set[minus+1:], module)
+	}
+	return slices.ContainsFunc(set, func(item sexp) bool {
+		if !item.leaf {
+			return holds(item.list, module)
+		}
+		return item.atom == everyModule || syntax.ModuleName(item.atom) == module
+	})
+}
+
+func (s sexp) enabled() bool {
+	for _, field := range []string{"enabled_if", "build_if"} {
+		if condition, written := s.field(field); written && len(condition) == 1 {
+			if possible, _ := outcomes(condition[0]); !possible {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func outcomes(condition sexp) (canHold, canFail bool) {
+	if condition.leaf {
+		return condition.atom != "false", condition.atom != "true"
+	}
+	if len(condition.list) == 0 {
+		return true, true
+	}
+	switch operands := condition.list[1:]; condition.head() {
+	case "and", "or":
+		either := condition.head() == "or"
+		canHold, canFail = !either, either
+		for _, operand := range operands {
+			hold, fail := outcomes(operand)
+			if either {
+				canHold, canFail = canHold || hold, canFail && fail
+			} else {
+				canHold, canFail = canHold && hold, canFail || fail
+			}
+		}
+		return canHold, canFail
+	case "not":
+		if len(operands) == 1 {
+			hold, fail := outcomes(operands[0])
+			return fail, hold
+		}
+	case "=", "<>", "<", "<=", ">", ">=":
+		if order, ok := versionOrder(atoms(operands)); ok {
+			held := map[string]bool{"=": order == 0, "<>": order != 0, "<": order < 0, "<=": order <= 0, ">": order > 0, ">=": order >= 0}[condition.head()]
+			return held, !held
+		}
+	}
+	return true, true
+}
+
+func versionOrder(operands []string) (int, bool) {
+	if len(operands) != 2 || !slices.Contains(operands, ocamlVersion) {
+		return 0, false
+	}
+	var versions [2][]int
+	for i, operand := range operands {
+		versions[i] = compilerVersion()
+		if operand != ocamlVersion {
+			version, ok := parseVersion(operand)
+			if !ok {
+				return 0, false
+			}
+			versions[i] = version
+		}
+	}
+	return slices.Compare(versions[0], versions[1]), true
+}
+
+func parseVersion(text string) ([]int, bool) {
+	var version []int
+	for part := range strings.SplitSeq(text, ".") {
+		number, err := strconv.Atoi(part)
+		if err != nil {
+			return nil, false
+		}
+		version = append(version, number)
+	}
+	return version, true
+}
+
+func copyRule(stanza sexp) (source, target string) {
+	fields := func(names ...string) []string {
+		for _, name := range names {
+			if items, written := stanza.field(name); written {
+				return atoms(items)
+			}
+		}
+		return nil
+	}
+	expand := func(operand string) string {
+		var values []string
+		switch operand {
+		case "%{deps}":
+			values = fields("deps")
+		case "%{target}", "%{targets}":
+			values = fields("target", "targets")
+		default:
+			if dep, ok := strings.CutPrefix(operand, "%{dep:"); ok {
+				operand = strings.TrimSuffix(dep, "}")
+			}
+			values = []string{operand}
+		}
+		if len(values) != 1 {
+			return ""
+		}
+		return values[0]
+	}
+	action := stanza
+	if written, ok := stanza.field("action"); ok {
+		action = sexp{list: written}
+	}
+	for _, name := range []string{"copy", "copy#"} {
+		if operands, ok := action.field(name); ok && len(operands) == 2 {
+			source, target = expand(operands[0].atom), expand(operands[1].atom)
+			if strings.HasSuffix(source, sourceExt) && strings.HasSuffix(target, sourceExt) {
+				return source, target
+			}
+		}
+	}
+	return "", ""
+}

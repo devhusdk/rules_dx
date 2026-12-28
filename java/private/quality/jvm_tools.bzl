@@ -9,7 +9,14 @@ TOOLS = [
         id = "detekt",
         suppressions = own_guard("ForbiddenSuppress"),
         adapters = {"lint": ["kotlin"]},
-        config = config(suffixes = [".yml", ".yaml"], ships_config = True, unread = ["config/detekt/detekt.yml"]),
+        config = config(
+            suffixes = [".yml", ".yaml"],
+            files = ["config/detekt/detekt.yml", "detekt.yml"],
+            beside = ["detekt-baseline.xml", "config/detekt/baseline.xml"],
+            ext = "yml",
+            comment = "#",
+            ships_config = True,
+        ),
         severity = severity(default = "warning"),
         support = [
             row(

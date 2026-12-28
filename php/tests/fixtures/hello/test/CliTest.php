@@ -61,26 +61,41 @@ final class CliTest extends TestCase
         return $value;
     }
 
-    /** @return array<string, string> relative path => content hash */
-    private function files(string $root): array
+    /** @return array<string, string> path below the autoload root => content hash */
+    private function files(string $outputs): array
     {
+        $found = [];
+        foreach (explode(" ", $outputs) as $output) {
+            foreach ($this->filesBelow($output) as $path) {
+                $hash = hash_file("sha256", $path);
+                $this->assertIsString($hash, $path . " is not readable");
+                $found[explode(".php/", $path, 2)[1]] = $hash;
+            }
+        }
+        ksort($found);
+        $this->assertNotSame([], $found);
+
+        return $found;
+    }
+
+    /** @return list<string> */
+    private function filesBelow(string $output): array
+    {
+        if (is_file($output)) {
+            return [$output];
+        }
         $found = [];
         $iterator = new \RecursiveIteratorIterator(
             new \RecursiveDirectoryIterator(
-                $root,
+                $output,
                 \FilesystemIterator::SKIP_DOTS,
             ),
         );
         foreach ($iterator as $file) {
             if ($file instanceof \SplFileInfo && $file->isFile()) {
-                $path = $file->getPathname();
-                $hash = hash_file("sha256", $path);
-                $this->assertIsString($hash, $path . " is not readable");
-                $found[substr($path, strlen($root) + 1)] = $hash;
+                $found[] = $file->getPathname();
             }
         }
-        ksort($found);
-        $this->assertNotSame([], $found);
 
         return $found;
     }

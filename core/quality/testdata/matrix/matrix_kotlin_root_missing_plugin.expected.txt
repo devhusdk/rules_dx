@@ -1,0 +1,1 @@
+pipeline failed: invalid tool output for detekt: detekt output is outside the pinned grammar: detekt refused its config: Property 'formatting' is misspelled or does not exist. The detekt of dx has no plugins: when a section belongs to one, remove it or add `config: {excludes: "formatting"}` to the config (config config/detekt/detekt.yml)

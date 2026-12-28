@@ -19,7 +19,7 @@ _JAVA = dx_language_spec(what = "java_*", quality_specs = JAVA_SOURCE_SPECS, all
 
 _java_library_forward = jvm_library_forward_rule(_JAVA, extra_attrs = JVM_DOCS_ATTRS)
 
-_java_binary_forward = jvm_binary_forward_rule(_JAVA)
+_java_forward_binary = jvm_binary_forward_rule(_JAVA)
 
 _java_forward_test = jvm_test_forward_rule(_JAVA)
 
@@ -61,7 +61,7 @@ def java_deploy_jar_target(name, visibility, kwargs, from_runtime_deps = False):
 def java_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Wrapper over java_binary that infers main_class."""
     upstream_kwargs = _java_entry_kwargs_or_fail(name, srcs, java_javacopts_with_warnings_as_errors(kwargs), "main_class")
-    dx_wrap_binary(name, _java_binary, _java_binary_forward, srcs, visibility = visibility, checks = JAVA_CHECKS, upstream_kwargs = upstream_kwargs, **dx_without_warnings_attr(kwargs))
+    dx_wrap_binary(name, _java_binary, _java_forward_binary, srcs, visibility = visibility, checks = JAVA_CHECKS, upstream_kwargs = upstream_kwargs, **dx_without_warnings_attr(kwargs))
     java_deploy_jar_target(name, visibility, kwargs)
 
 def java_test(name, *, srcs = None, visibility = None, **kwargs):

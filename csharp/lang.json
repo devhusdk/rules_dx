@@ -28,6 +28,7 @@
 						"paket.dependencies",
 						"Directory.Packages.props"
 					],
+					"settings_in": ["*.csproj", "*.fsproj"],
 					"tool": "@rules_dx//csharp/private/tools/import"
 				}
 			}

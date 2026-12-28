@@ -314,4 +314,22 @@ MARKUP_CASES = [
         platforms = ["linux_x86_64"],
         runner_failure = True,
     ),
+    matrix_case(
+        name = "matrix_prettier_root_overrides",
+        capability = "format",
+        tool = "prettier",
+        binary = "//javascript/private/quality/bin:prettier",
+        source_class = "graphql",
+        generated = {
+            "matrix/prettier_root/a.graphql": "type Query {\n  hello: String\n}\n",
+            "matrix/prettier_root/wide/b.graphql": "type Query {\n  hello: String\n}\n",
+        },
+        platforms = ["linux_x86_64"],
+        config_tools = ["prettier"],
+        config_files = [":prettier_cfg/wide_folder.yaml"],
+        config_rels = [".prettierrc"],
+        toolfile_tools = ["prettier"],
+        toolfile_srcs = [":prettier_cfg/wide_folder.yaml"],
+        toolfile_rels = [".prettierrc"],
+    ),
 ]

@@ -11,6 +11,8 @@ PHP_SOURCE_EXTS = [".php"]
 
 _TOOL = Label("//php/private:tool.php")
 
+_SHARED_AUTOLOAD = Label("//php/private:shared_autoload.php")
+
 _COMPOSER = Label("@php_composer//:composer.phar")
 
 _PHPUNIT = Label("@php_phpunit//:phpunit.phar")
@@ -79,12 +81,42 @@ def _lint(ctx, srcs):
     )
     return [marker]
 
+def stage_root(path):
+    """Returns the one output below the autoload root that holds a staged source: its top folder, or a deeper one under `vendor`, which the package links share."""
+    parts = path.split("/")
+    if parts[0] != "vendor":
+        return parts[0]
+    if parts[1] == "composer":
+        return "vendor/composer"
+    return "/".join(parts[:3])
+
 def _autoload(ctx, info, suffix, bootstrap = None):
-    """Stages every source under <name>.php/ and runs an offline composer dump-autoload."""
+    """Stages every source under <name>.php/, links the shared package copies into its vendor folder and runs an offline composer dump-autoload."""
     php = ctx.toolchains[EXEC_TOOLCHAIN_TYPE].php
-    tree = ctx.actions.declare_directory(ctx.label.name + ".php")
+    root = ctx.label.name + ".php"
+    links = {
+        "vendor/" + package.name: package
+        for package in info.packages.to_list()
+        if package.tree
+    }
+    autoload = ctx.actions.declare_file(root + "/vendor/autoload.php")
+    outputs = {
+        "composer.json": ctx.actions.declare_file(root + "/composer.json"),
+        "vendor/autoload.php": autoload,
+        "vendor/composer": ctx.actions.declare_directory(root + "/vendor/composer"),
+    }
+    if bootstrap:
+        outputs["vendor/bootstrap.php"] = ctx.actions.declare_file(root + "/vendor/bootstrap.php")
+    for src in info.transitive_srcs.to_list() + ([bootstrap] if bootstrap else []):
+        path = external_path(src.short_path)
+        key = stage_root(path)
+        if key in links:
+            fail("%s: the source %s lies in the folder of the Composer package %s" % (ctx.label, path, links[key].name))
+        if key not in outputs:
+            declare = ctx.actions.declare_file if key == path and not src.is_directory else ctx.actions.declare_directory
+            outputs[key] = declare(root + "/" + key)
     args = ctx.actions.args()
-    args.add_all([ctx.file._composer, tree.path, suffix])
+    args.add_all([ctx.file._composer, autoload.dirname.removesuffix("/vendor"), suffix])
     args.add_all(info.transitive_srcs, map_each = _src_args)
     args.add_all(info.autoload_files, map_each = _file_args)
     args.add_all(info.packages, map_each = _package_args)
@@ -96,13 +128,28 @@ def _autoload(ctx, info, suffix, bootstrap = None):
     ctx.actions.run(
         executable = php.interpreter,
         arguments = ["-n", ctx.file._tool.path, "autoload", args],
-        inputs = depset([ctx.file._tool, ctx.file._composer] + ([bootstrap] if bootstrap else []), transitive = [info.transitive_srcs, info.package_files]),
-        outputs = [tree],
+        inputs = depset(
+            [ctx.file._tool, ctx.file._composer] +
+            ([bootstrap] if bootstrap else []) +
+            [package.extensions for package in info.packages.to_list() if package.extensions],
+            transitive = [info.transitive_srcs, info.package_files],
+        ),
+        outputs = outputs.values(),
         mnemonic = "PhpAutoload",
         progress_message = "Writing the Composer autoloader of %{label}",
         toolchain = EXEC_TOOLCHAIN_TYPE,
     )
-    return tree
+    linked = []
+    for path, package in links.items():
+        link = ctx.actions.declare_directory(root + "/" + path)
+        ctx.actions.symlink(output = link, target_file = package.tree)
+        linked.append(link)
+    return struct(
+        files = depset(outputs.values() + linked),
+        # Why: PHP resolves the links, so a package looks for ../../autoload.php beside its shared copy.
+        run_files = depset(outputs.values() + linked + [package.autoload for package in links.values()]),
+        root = runfiles_path(ctx.workspace_name, autoload.short_path).removesuffix("/vendor/autoload.php"),
+    )
 
 def lit(text):
     """Returns a launcher token for one literal argument."""
@@ -186,7 +233,7 @@ def _php_binary_impl(ctx):
     srcs = _program_srcs(ctx)
     info = _php_info(ctx, srcs)
     tree = _autoload(ctx, info, autoloader_suffix(ctx.label))
-    root = runfiles_path(ctx.workspace_name, tree.short_path)
+    root = tree.root
     tokens = [
         lit("-d"),
         rf_prefixed("auto_prepend_file=", root + "/vendor/autoload.php"),
@@ -195,8 +242,8 @@ def _php_binary_impl(ctx):
     launcher, base = _write_launcher(ctx, tokens)
     return [
         info,
-        DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = _runfiles(ctx, [tree], [], base)),
-        OutputGroupInfo(_validation = depset(_lint(ctx, srcs)), php_autoload = depset([tree])),
+        DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = _runfiles(ctx, [], [tree.run_files], base)),
+        OutputGroupInfo(_validation = depset(_lint(ctx, srcs)), php_autoload = tree.files),
         _instrumented(ctx, ["main", "srcs"]),
     ]
 
@@ -204,7 +251,7 @@ def _php_test_impl(ctx):
     srcs = list(ctx.files.srcs)
     info = _php_info(ctx, srcs)
     tree = _autoload(ctx, info, autoloader_suffix(ctx.label), ctx.file.bootstrap)
-    root = runfiles_path(ctx.workspace_name, tree.short_path)
+    root = tree.root
     phpunit = ctx.file._phpunit
     tokens = [rf(runfiles_path(ctx.workspace_name, phpunit.short_path)), lit("--bootstrap"), rf(root + ("/vendor/bootstrap.php" if ctx.file.bootstrap else "/vendor/autoload.php"))]
     if ctx.file.config:
@@ -218,9 +265,9 @@ def _php_test_impl(ctx):
     extra = [phpunit] + ([ctx.file.config] if ctx.file.config else [])
     return [
         info,
-        PhpTestInfo(autoload_root = root, framework_phars = [phpunit] + ctx.files.framework_phars, ini = ctx.attr.ini, tokens = tokens),
-        DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = _runfiles(ctx, [tree] + extra, [], base)),
-        OutputGroupInfo(_validation = depset(_lint(ctx, srcs)), php_autoload = depset([tree])),
+        PhpTestInfo(autoload = root + "/vendor/autoload.php", framework_phars = [phpunit] + ctx.files.framework_phars, ini = ctx.attr.ini, tokens = tokens),
+        DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = _runfiles(ctx, extra, [tree.run_files], base)),
+        OutputGroupInfo(_validation = depset(_lint(ctx, srcs)), php_autoload = tree.files),
         _instrumented(ctx),
     ]
 
@@ -273,7 +320,8 @@ php_test = rule(
 
 def _php_autoload_tree_impl(ctx):
     info = _php_info(ctx, [])
-    return [DefaultInfo(files = depset([_autoload(ctx, info, ctx.attr.suffix)]))]
+    tree = _autoload(ctx, info, ctx.attr.suffix)
+    return [DefaultInfo(files = tree.files, runfiles = ctx.runfiles(transitive_files = tree.run_files))]
 
 php_autoload_tree = rule(
     implementation = _php_autoload_tree_impl,
@@ -285,6 +333,72 @@ php_autoload_tree = rule(
     toolchains = [EXEC_TOOLCHAIN_TYPE],
 )
 
+def _php_shared_autoload_impl(ctx):
+    out = ctx.actions.declare_file("vendor/autoload.php")
+    ctx.actions.expand_template(output = out, template = ctx.file._template, substitutions = {})
+    return [DefaultInfo(files = depset([out]))]
+
+php_shared_autoload = rule(
+    implementation = _php_shared_autoload_impl,
+    doc = "The `autoload.php` beside the shared package copies. It returns the autoloader of the program that runs.",
+    attrs = {
+        "_template": attr.label(default = _SHARED_AUTOLOAD, allow_single_file = True, doc = "The script."),
+    },
+)
+
+def _php_package_tree_impl(ctx):
+    php = ctx.toolchains[EXEC_TOOLCHAIN_TYPE].php
+    tree = ctx.actions.declare_directory("vendor/" + ctx.attr.package)
+    args = ctx.actions.args()
+    args.add_all([tree], expand_directories = False)
+    args.add("/".join([part for part in [ctx.label.repo_root, ctx.attr.files_root] if part]))
+    args.add_all(ctx.files.srcs)
+    args.use_param_file("@%s")
+    args.set_param_file_format("multiline")
+    ctx.actions.run(
+        executable = php.interpreter,
+        arguments = ["-n", ctx.file._tool.path, "package", args],
+        inputs = ctx.files.srcs + [ctx.file._tool],
+        outputs = [tree],
+        mnemonic = "PhpPackage",
+        progress_message = "Copying the Composer package %{label}",
+        toolchain = EXEC_TOOLCHAIN_TYPE,
+    )
+    return [DefaultInfo(files = depset([tree]))]
+
+php_package_tree = rule(
+    implementation = _php_package_tree_impl,
+    doc = "The one copy of a Composer package that every target links into its vendor folder.",
+    attrs = {
+        "files_root": attr.string(mandatory = True, doc = "The folder of this repository that holds the files."),
+        "package": attr.string(mandatory = True, doc = "The Composer package name, vendor/name."),
+        "srcs": attr.label_list(allow_files = True, doc = "Every file of the package."),
+        "_tool": attr.label(default = _TOOL, allow_single_file = True, cfg = "exec", doc = "The build-time helper script."),
+    },
+    toolchains = [EXEC_TOOLCHAIN_TYPE],
+)
+
+def _check_extensions(ctx):
+    """Checks once per package, not in each program, that PHP has the extensions the package requires; returns the marker, or None when it requires none."""
+    extensions = [
+        name.removeprefix("ext-")
+        for name in json.decode(ctx.attr.manifest_json).get("require") or {}
+        if name.startswith("ext-")
+    ]
+    if not extensions:
+        return None
+    marker = ctx.actions.declare_file(ctx.label.name + ".extensions.ok")
+    ctx.actions.run(
+        executable = ctx.toolchains[EXEC_TOOLCHAIN_TYPE].php.interpreter,
+        arguments = ["-n", ctx.file._tool.path, "extensions", marker.path, ctx.attr.package] + extensions,
+        inputs = [ctx.file._tool],
+        outputs = [marker],
+        mnemonic = "PhpExtensions",
+        progress_message = "Checking the PHP extensions of %{label}",
+        toolchain = EXEC_TOOLCHAIN_TYPE,
+    )
+    return marker
+
 def _php_composer_package_impl(ctx):
     deps = [dep[PhpInfo] for dep in ctx.attr.deps]
     manifest = ctx.actions.declare_file(ctx.label.name + ".installed.json")
@@ -293,6 +407,9 @@ def _php_composer_package_impl(ctx):
         name = ctx.attr.package,
         version = ctx.attr.version,
         manifest = manifest,
+        tree = ctx.file.tree if ctx.files.srcs else None,
+        autoload = ctx.file.autoload,
+        extensions = _check_extensions(ctx),
         root = "/".join([part for part in [ctx.label.repo_root, ctx.label.package, ctx.attr.files_root] if part]),
     )
     return [
@@ -309,12 +426,16 @@ php_composer_package = rule(
     implementation = _php_composer_package_impl,
     doc = "One Composer package fetched from the lock. Its files stay out of the classmap; Composer autoloads them from installed.json.",
     attrs = {
+        "autoload": attr.label(mandatory = True, allow_single_file = True, doc = "The php_shared_autoload beside `tree`."),
         "deps": attr.label_list(providers = [PhpInfo], doc = "The packages this package requires."),
         "files_root": attr.string(doc = "The folder of this Bazel package that holds the files."),
         "manifest_json": attr.string(mandatory = True, doc = "The lock entry staged into vendor/composer/installed.json, as JSON."),
         "package": attr.string(mandatory = True, doc = "The Composer package name, vendor/name."),
         "srcs": attr.label_list(allow_files = True, doc = "Every file of the package."),
+        "tree": attr.label(mandatory = True, allow_single_file = True, doc = "The php_package_tree of the package."),
         "version": attr.string(mandatory = True, doc = "The locked package version."),
+        "_tool": attr.label(default = _TOOL, allow_single_file = True, cfg = "exec", doc = "The build-time helper script."),
     },
     provides = [PhpInfo],
+    toolchains = [EXEC_TOOLCHAIN_TYPE],
 )

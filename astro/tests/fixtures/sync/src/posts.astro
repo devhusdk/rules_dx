@@ -1,0 +1,12 @@
+---
+import { getCollection } from "astro:content";
+
+const posts = await getCollection("posts");
+const lengths: number[] = posts.map((post) => post.data.title.length);
+---
+
+<ul>
+  {lengths.map((length) => (
+    <li>{length}</li>
+  ))}
+</ul>

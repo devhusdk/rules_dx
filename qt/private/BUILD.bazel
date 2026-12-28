@@ -62,7 +62,6 @@ starlark_library(
         "cells.bzl",
         "checks.bzl",
         "constants.bzl",
-        "coverage.bzl",
         "defs.bzl",
         "generate.bzl",
         "platform.bzl",

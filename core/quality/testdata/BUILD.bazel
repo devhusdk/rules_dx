@@ -166,7 +166,7 @@ dx_tool_config(
     name = "djlint_config",
     src = "djlint.toml",
     tool = "djlint",
-    visibility = ["//core/quality/testdata:__subpackages__"],
+    visibility = ["//core/quality:__subpackages__"],
 )
 
 dx_tool_config(
@@ -2575,7 +2575,9 @@ json_library(
         "bicep_cfg/bicepconfig.json",
         "biome_narrow/narrow.json",
         "biome_profiles/profile.json",
+        "csharpier_cfg/wide.json",
         "eslint_cfg/typed_tsconfig.json",
+        "gplint_cfg/name_length.json",
         "graphql_cfg/graphql.json",
         "graphql_cfg/missing_schema.json",
         "graphql_cfg/unknown_key.json",
@@ -2594,6 +2596,10 @@ json_library(
         "schema_check/outer_ref.schema.json",
         "schema_check/schema.json",
         "stylelint_cfg/profile.stylelintrc.json",
+        "stylelint_cfg/suppress_one.json",
+        "stylelint_cfg/suppress_two.json",
+        "stylelint_cfg/suppress_unused.json",
+        "swift_format_cfg/one_rule.json",
     ],
 )
 
@@ -2607,15 +2613,23 @@ toml_library(
     name = "toml_files",
     testonly = True,
     srcs = [
+        "djlint.toml",
+        "julialint_cfg/exclude.toml",
         "ruff_profile/ruff.toml",
         "rustfmt.toml",
+        "stylua_cfg/single_quotes.toml",
+        "ty_cfg/import_folders.toml",
+        "ty_cfg/no_assignment.toml",
     ],
 )
 
 xml_library(
     name = "xml_files",
     testonly = True,
-    srcs = ["pmd_cfg/pmd.xml"],
+    srcs = [
+        "detekt_cfg/baseline.xml",
+        "pmd_cfg/pmd.xml",
+    ],
 )
 
 yaml_library(
@@ -2623,6 +2637,9 @@ yaml_library(
     testonly = True,
     srcs = [
         "ansible_lint_cfg/ansible_lint.yml",
+        "ansible_lint_cfg/production.yml",
+        "ansible_lint_cfg/profile_min.yml",
+        "ansible_lint_cfg/rule_off.yml",
         "api_spec/asyncapi.yaml",
         "api_spec/asyncapi_bad.yaml",
         "api_spec/messages/pet_added.yaml",
@@ -2631,8 +2648,16 @@ yaml_library(
         "api_spec/schemas/pet.yaml",
         "api_spec/schemas/pet_bad.yaml",
         "cfn_lint_cfg/cfn_lint.yaml",
+        "cfn_lint_cfg/templates.yaml",
+        "detekt_cfg/one_rule.yml",
+        "detekt_cfg/plugin.yml",
+        "hadolint_cfg/one_ignored.yaml",
         "latexindent_cfg/localSettings.yaml",
         "prettier_cfg/tab4.yaml",
+        "prettier_cfg/wide_folder.yaml",
+        "redocly_cfg/extends_path.yaml",
+        "redocly_cfg/lint_ignore.yaml",
+        "redocly_cfg/minimal.yaml",
         "redocly_cfg/plugins.yaml",
         "redocly_cfg/recommended.yaml",
         "redocly_cfg/spec.yaml",

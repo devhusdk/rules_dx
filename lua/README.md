@@ -40,6 +40,23 @@ dx test //app:list_spec
 - `--test_filter` picks cases by name:
   `dx test //app:list_spec -- --test_filter="is empty"`.
 - A spec file with no test case fails.
+- A `.busted` file or a `helper` file reaches busted only through `data`. Export
+  the file in the root `BUILD.bazel` with `exports_files([".busted"])`, then
+  name both in the test:
+
+  ```python
+  lua_test(
+      name = "list_spec",
+      srcs = ["list_spec.lua"],
+      data = [
+          "helper.lua",
+          "//:.busted",
+      ],
+      deps = ["@rocks//busted"],
+  )
+  ```
+
+  Without them the specs run with the defaults of busted, and nothing says so.
 
 ## Dependencies
 
@@ -75,6 +92,9 @@ and its `deps`:
   `no module '<name>' in the deps of this target`.
 - Two targets that provide the same module name fail the build of every
   `lua_binary` and `lua_test` that reaches both, and the error names both.
+- When a rock has a module with the same name as one of yours, yours is used.
+  A library that busted itself depends on, such as Penlight, can so test its own
+  code with busted.
 - `package.path` and `package.cpath` are empty. `LUA_PATH`, `LUA_CPATH` and
   `LUA_INIT` are ignored, and C modules never load.
 
@@ -252,8 +272,9 @@ Rename your target, or turn that check off with its tag.
 
 ### Format with StyLua
 
-StyLua never reads a `stylua.toml` or `.editorconfig` next to the sources.
-Bind a `dx_tool_config(tool = "stylua")` to set indent width or quote style.
+To set indent width or quote style, put a `stylua.toml` in the workspace root.
+See [configs you copy](../docs/cli/commands/config.md#configs-you-copy). StyLua
+never reads an `.editorconfig`, or a `stylua.toml` in a subfolder.
 
 ### Lint with selene
 

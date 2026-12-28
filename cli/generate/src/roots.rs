@@ -279,7 +279,6 @@ impl Roots {
         selected: &[&'static ToolConfig],
     ) -> Result<(), SyncError> {
         let before = self.notes.len();
-        let mut found: BTreeMap<(String, String), Vec<&ToolConfig>> = BTreeMap::new();
         for config in selected
             .iter()
             .filter(|config| config.root_text.is_empty() && !flags.bind(config))
@@ -291,6 +290,12 @@ impl Roots {
                 self.notes.push(move_rules(&unread, name));
             }
             let accepted = config.suffixes.join(" or ");
+            let (id, flag) = (config.id, flags.config_flag(config));
+            let mut wrap = |name: &str, advice: &str| {
+                self.notes.push(format!(
+                    "dx: warning: dx check does not read {name} for {id}; {advice} in a dx_tool_config and set --{flag} in .bazelrc"
+                ));
+            };
             for name in config.unread {
                 if !is_file(&root.join(name))? {
                     continue;
@@ -300,35 +305,24 @@ impl Roots {
                 } else {
                     format!("move its rules to a file that ends in {accepted}, wrap that")
                 };
-                found
-                    .entry(((*name).to_owned(), advice))
-                    .or_default()
-                    .push(config);
+                wrap(name, &advice);
             }
             if !config.pyproject_table.is_empty()
                 && self.owned.contains(MANIFEST)
                 && has_table(&root.join(MANIFEST), config)?
             {
-                found
-                    .entry((
-                        format!("[tool.{}] in {MANIFEST}", config.pyproject_table),
-                        format!("move it to a file that ends in {accepted}, wrap that"),
-                    ))
-                    .or_default()
-                    .push(config);
+                let table = format!("[tool.{}] in {MANIFEST}", config.pyproject_table);
+                match own_files(config).next() {
+                    None => wrap(
+                        &table,
+                        &format!("move it to a file that ends in {accepted}, wrap that"),
+                    ),
+                    Some(name) if root_file(config, &self.owned).is_none() => {
+                        self.notes.push(move_rules(&table, name));
+                    }
+                    Some(_) => {}
+                }
             }
-        }
-        for ((name, advice), tools) in found {
-            let ids: Vec<&str> = tools.iter().map(|config| config.id).collect();
-            let names: Vec<String> = tools
-                .iter()
-                .map(|config| format!("--{}", flags.config_flag(config)))
-                .collect();
-            self.notes.push(format!(
-                "dx: warning: dx check does not read {name} for {}; {advice} in a dx_tool_config and set {} in .bazelrc",
-                ids.join(" and "),
-                names.join(" and ")
-            ));
         }
         if let Err(problem) = flags.names
             && self.notes.len() > before

@@ -82,6 +82,27 @@ fn a_command_that_did_not_write_its_report_fails_with_what_it_printed() {
 }
 
 #[test]
+fn a_command_that_says_why_it_wrote_no_report_leaves_the_error_to_the_parser() {
+    let root = temp("explained_report");
+    let mut check = running(vec![
+        fake_tool(),
+        "echo".to_owned(),
+        "Run failed with 1 problem".to_owned(),
+    ]);
+    check.outputs = vec![format!("{SCRATCH}{MAIN_SEPARATOR}report.txt")];
+    let mut only = stage(&["a.toml"], None);
+    let mut explained = step(check);
+    explained.results.phrases = vec!["Run failed with ".to_owned()];
+    only.checks = vec![explained];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run: {:?}", capture.runs)
+    };
+    assert!(run.files.is_empty(), "{:?}", run.files);
+    assert!(run.stdout.starts_with(b"Run failed with "), "{run:?}");
+}
+
+#[test]
 fn an_output_that_cannot_be_read_fails_the_check() {
     let root = temp("unreadable_output");
     let mut check = running(vec![fake_tool(), "stat".to_owned()]);

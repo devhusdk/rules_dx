@@ -62,7 +62,10 @@ function compileWithoutScriptSetup(sfc, descriptor, id, filename) {
 function process(src, filename, options) {
 	const req = createRequire(path.join(options.config.rootDir, "package.json"));
 	const sfc = req("@vue/compiler-sfc");
-	const { descriptor, errors } = sfc.parse(src, { filename, sourceMap: true });
+	const { descriptor, errors } = sfc.parse(src, {
+		filename: filename.split(path.sep).join("/"),
+		sourceMap: true,
+	});
 	if (errors.length > 0) {
 		throw errors[0];
 	}

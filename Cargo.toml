@@ -37,6 +37,7 @@ members = [
   "cli/package_swift",
   "cli/rockspec",
   "cli/sdlang",
+  "cli/ignore_insert",
   "cli/tests/entrypoint",
   "cli/codegen_shard",
   "tools/coverage/collect",

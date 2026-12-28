@@ -451,7 +451,8 @@ the error code, what went wrong and a `next:` line.
 
 In the main checkout it lets that second group run and prints
 `hookSpecificOutput.additionalContext` set to `tip: dx worktree add <branch> gives you an isolated slot`.
-In a Claude Code cloud session (`CLAUDE_CODE_REMOTE=true`) the checkout is yours alone, so `guard` prints no tip.
+In a Claude Code cloud session (`CLAUDE_CODE_REMOTE=true`) the checkout is yours alone, so `guard` prints no tip,
+and `add` leases the slot but warns `cloud_slot`.
 
 Read-only git, `gh` and `dx worktree add`, `release` and `list` stay allowed.
 

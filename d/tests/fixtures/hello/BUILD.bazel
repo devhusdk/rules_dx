@@ -1,4 +1,5 @@
 load("//core:defs.bzl", "starlark_library")
+load("//core:native_test.bzl", "native_test")
 load("//d:defs.bzl", "d_binary", "d_library", "d_test")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
 
@@ -34,4 +35,37 @@ starlark_library(
     name = "starlark_files",
     testonly = True,
     srcs = ["BUILD.bazel"],
+)
+
+d_library(
+    name = "probe_main",
+    srcs = ["probe_main.d"],
+    target_compatible_with = D_COMPATIBLE_WITH,
+)
+
+d_binary(
+    name = "probe_direct",
+    srcs = ["probe_main.d"],
+    linkopts = ["/VERBOSE"],
+    target_compatible_with = D_COMPATIBLE_WITH,
+)
+
+d_binary(
+    name = "probe_library_main",
+    srcs = ["probe_empty.d"],
+    linkopts = ["/VERBOSE"],
+    target_compatible_with = D_COMPATIBLE_WITH,
+    deps = [":probe_main"],
+)
+
+native_test(
+    name = "probe_direct_test",
+    size = "small",
+    src = ":probe_direct",
+)
+
+native_test(
+    name = "probe_library_main_test",
+    size = "small",
+    src = ":probe_library_main",
 )

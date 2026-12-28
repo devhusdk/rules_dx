@@ -1,0 +1,39 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
+load("@rules_dx//dart:defs.bzl", "dart_config", "dart_library", "dart_package_metadata")
+
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "greet",
+)
+
+dart_library(
+    name = "greet",
+    srcs = ["lib/greet.dart"],
+    package = ":pubspec-metadata",
+    visibility = ["//visibility:public"],
+)
+
+dart_config(
+    name = "analysis_options",
+    src = "analysis_options.yaml",
+    visibility = ["//visibility:public"],
+    deps = ["@pub_deps//:lints"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = [
+        "analysis_options.yaml",
+        "pubspec.yaml",
+    ],
+    visibility = ["//visibility:public"],
+)

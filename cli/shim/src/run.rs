@@ -386,7 +386,7 @@ fn exec(bin: &Path, args: Vec<OsString>) -> Result<i32, LaunchError> {
     }
     let exit = run_command_streamed(Command::new(bin).args(args).env("DX_SHIM", "1"))
         .map_err(|error| LaunchError::failure(format!("cannot run {}: {error}", bin.display())))?;
-    Ok(exit.code().unwrap_or(1))
+    Ok(exit.shell_code())
 }
 
 #[cfg(test)]

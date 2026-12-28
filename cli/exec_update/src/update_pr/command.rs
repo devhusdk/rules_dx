@@ -25,8 +25,8 @@ pub(crate) fn program(program: &Path, root: &Path, args: &[&str]) -> Result<Stri
     )
     .map(|output| output.stdout_text())
     .map_err(|error| {
-        if let RunError::Failed { stderr, .. } = &error {
-            DxError::failure(format!("{label} failed: {}", tail(stderr)))
+        if let RunError::Failed { exit, stderr, .. } = &error {
+            DxError::failure(format!("{label} {exit}: {}", tail(stderr)))
         } else {
             DxError::infra(format!("{label}: {error}"))
         }
@@ -49,15 +49,15 @@ pub(super) fn push(tools: &Tools, root: &Path, branch: &str) -> Result<bool, DxE
     match result {
         Ok(_) => Ok(true),
         Err(RunError::Failed {
+            exit,
             stderr,
-            code: _code,
             command: _command,
         }) => {
             if refused_workflow(&stderr) {
                 return Ok(false);
             }
             Err(DxError::failure(format!(
-                "{label} failed: {}",
+                "{label} {exit}: {}",
                 tail(&stderr)
             )))
         }

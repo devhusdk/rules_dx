@@ -141,7 +141,27 @@ pub enum Exit {
     Signal(i32),
 }
 
+impl fmt::Display for Exit {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Code(code) => write!(f, "exited with code {code}"),
+            Self::Signal(signal) => write!(f, "was killed by signal {signal}"),
+        }
+    }
+}
+
 impl Exit {
+    #[inline]
+    #[must_use]
+    pub fn of(status: ExitStatus) -> Self {
+        Self::from_parts(status.code(), backend::termination_signal(status))
+    }
+
+    pub(crate) fn from_parts(code: Option<i32>, signal: Option<i32>) -> Self {
+        code.map_or_else(|| Self::Signal(signal.unwrap_or(0i32)), Self::Code)
+    }
+
     #[inline]
     #[must_use]
     pub fn byte(&self) -> u8 {
@@ -583,7 +603,7 @@ pub fn run_command_with_input(
                 Ok(ChildOutcome::OutputTooLarge { limit })
             } else {
                 Ok(ChildOutcome::Finished {
-                    exit: exit_of(exit),
+                    exit: Exit::of(exit),
                     stderr,
                     stdout,
                 })
@@ -622,14 +642,6 @@ fn apply_env(command: &mut Command, env: &EnvPolicy) {
                 .envs(vars.iter().map(|pair| (&pair.0, &pair.1)));
         }
     }
-}
-
-pub(crate) fn exit_of(status: ExitStatus) -> Exit {
-    exit_from(status.code(), backend::termination_signal(status))
-}
-
-fn exit_from(code: Option<i32>, signal: Option<i32>) -> Exit {
-    code.map_or_else(|| Exit::Signal(signal.unwrap_or(0i32)), Exit::Code)
 }
 
 fn poll_exit(owned: &mut backend::OwnedChild, until: Instant) -> Option<ExitStatus> {
@@ -964,7 +976,7 @@ pub(crate) fn run_streamed_in(
     }
     let mut stopped = waited.stopped;
     if stopped.is_none()
-        && let Some(signo) = group_stop(terminal, waited.status.map(exit_of))
+        && let Some(signo) = group_stop(terminal, waited.status.map(Exit::of))
     {
         // LCOV_EXCL_START - reason: needs a controlling terminal, issue: 8104
         crate::record_interrupt(signo);
@@ -975,7 +987,7 @@ pub(crate) fn run_streamed_in(
     drop(lease);
     Ok(match (settled, waited.status) {
         (Some(signal), _) => StreamOutcome::Cancelled { signal },
-        (None, Some(status)) if !waited.withdrawn => StreamOutcome::Exited(exit_of(status)),
+        (None, Some(status)) if !waited.withdrawn => StreamOutcome::Exited(Exit::of(status)),
         (None, _) => StreamOutcome::Withdrawn,
     })
 }

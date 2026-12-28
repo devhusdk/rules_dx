@@ -133,12 +133,6 @@ CI on that pull request fails when `main` builds a runtimes archive other than t
 
 ## 6. Publish
 
-For a `v0.0.x` release, put the `archive_override` that users need in the notes. Step 7 says why. Take its `integrity`, `strip_prefix` and `url` from `source.json` in the draft:
-
-```sh
-gh release download v0.0.1 --pattern source.json --output -
-```
-
 Open the draft on GitHub, check the notes and files, and publish it.
 
 Publishing starts `release-consumer.yml`. On each platform it checks the attestations of the published archives, resolves `rules_dx` in a small consumer project, and checks that `dx` prints `0.0.1`, that the tools are the prebuilt downloads, and that the Go packages driver can load a Go file of the project. The project uses the BCR once it lists the version, and until then a local registry made from the release files. To run it again:
@@ -151,7 +145,7 @@ Wait until every `consumer` job is green.
 
 ## 7. Submit to the Bazel Central Registry
 
-Once every `consumer` job is green, the `bcr` job in `release-consumer.yml` opens a draft pull request on the BCR that adds `rules_dx` at the released version. It reads the module root from `.bcr/config.yml`. The `bcr` job skips `v0.0.*` tags, so a `v0.0.x` release ends at step 6. Bazel can't find such a version in the BCR: a project that uses it needs an `archive_override` for `rules_dx`, or a registry that lists it, in addition to the `bazel_dep` that `dx init` writes. The `bcr-ledger` job then records the pull request URL, `failed`, or `not-authorized` when the `bcr` job is skipped, in the run summary and the `bcr-ledger` artifact.
+Once every `consumer` job is green, the `bcr` job in `release-consumer.yml` opens a draft pull request on the BCR that adds `rules_dx` at the released version. It reads the module root from `.bcr/config.yml`. The `bcr` job skips `v0.0.*` tags, so a `v0.0.x` release ends at step 6. Bazel can't find such a version in the BCR: a project gets it through the `archive_override` that `dx init` writes from the release's `source.json`. The `bcr-ledger` job then records the pull request URL, `failed`, or `not-authorized` when the `bcr` job is skipped, in the run summary and the `bcr-ledger` artifact.
 
 Before the first release, the owner sets up two things once:
 

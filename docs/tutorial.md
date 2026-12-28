@@ -30,7 +30,8 @@ cd my-app
 
 `dx init --apply my-app` creates the `my-app` directory and makes it a
 Bazel workspace: a directory with a `MODULE.bazel` file. That file declares
-a module, the unit Bazel builds and other modules depend on. Init also
+a module, the unit Bazel builds and other modules depend on. It depends on
+`rules_dx`, which Bazel downloads from the GitHub release. Init also
 writes `.bazelversion`, `.gitignore`, and CI and editor files.
 
 To choose your agent tools and CI provider yourself, run `dx init my-app`

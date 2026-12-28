@@ -48,7 +48,8 @@ or `mvn`.
 ## What `dx init --apply` writes
 
 - `MODULE.bazel`: the file that makes the directory a Bazel module, the unit
-  Bazel builds. It gets one stanza per lock file, which tells Bazel to fetch
+  Bazel builds. It depends on `rules_dx`, downloaded from its
+  [GitHub release](cli/commands/init.md#where-rules_dx-comes-from), and gets one stanza per lock file, which tells Bazel to fetch
   the packages that lock file pins.
 - `.bazelversion`: the Bazel version Bazelisk runs.
 - `.bazelrc`: Bazel's settings file.

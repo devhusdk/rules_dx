@@ -361,7 +361,8 @@ How it picks and runs dx:
      shim's own version. Bazel then checks dx itself and updates the lock, so
      the next run uses the release binary.
    - A `local_path_override`, `git_override`, `archive_override` or
-     `multiple_version_override` names `rules_dx`.
+     `multiple_version_override` names `rules_dx`. The `archive_override` that
+     [`dx init`](init.md#where-rules_dx-comes-from) writes does not count.
    - The version is missing, computed, or not semver, such as `1.2.3.bcr.1`.
    - `MODULE.bazel` has two `rules_dx` deps, a dep or override with a computed
      name, or something the shim cannot read.

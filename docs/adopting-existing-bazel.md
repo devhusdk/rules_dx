@@ -46,7 +46,8 @@ package at a time.
    They fail to load rules_dx, because `dx init` also writes the patches that
    rules_dx needs.
 
-   `dx init` lists the files before it writes them. It keeps your `MODULE.bazel`. It ends by running
+   `dx init` lists the files before it writes them. It keeps your `MODULE.bazel`, and adds the
+   [`archive_override`](cli/commands/init.md#where-rules_dx-comes-from) that downloads rules_dx. It ends by running
    `dx generate --apply`, which writes `BUILD.bazel` files. Answer no to that
    question to skip the step. Commit `MODULE.bazel.lock`, the file where Bazel records
    the exact versions it resolved.

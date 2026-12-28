@@ -2,7 +2,7 @@
 
 Use `dx upgrade` to move your workspace to another rules_dx version, newer or older. It checks by default; `--apply` writes.
 
-It moves the `rules_dx` dependency in `MODULE.bazel`, then refreshes the `AGENTS.md` block and the other existing dx files.
+It moves the `rules_dx` dependency and its release `archive_override` in `MODULE.bazel`, then refreshes the `AGENTS.md` block and the other existing dx files.
 
 ```sh
 dx upgrade
@@ -39,7 +39,7 @@ Without `--to`, `dx upgrade` reads `modules/rules_dx/metadata.json` from the reg
 
 ## What `--apply` writes
 
-1. The `rules_dx` `bazel_dep` version in the root `MODULE.bazel`. It must be a plain string, such as `version = "1.2.3"`. The dep may span several lines. A dep in an `include()`d file is refused and nothing is written.
+1. The `rules_dx` `bazel_dep` version in the root `MODULE.bazel`. It must be a plain string, such as `version = "1.2.3"`. The dep may span several lines. A dep in an `include()`d file is refused and nothing is written. The [`archive_override` that `dx init` wrote](init.md#where-rules_dx-comes-from) moves to the `--to` release with it.
 2. `MODULE.bazel.lock`, through `bazel mod deps --lockfile_mode=update`. Skipped when absent. When an extension locks an entry other than `general`, so the lock would differ per host, `dx upgrade` names the extension, restores both files and exits `1`.
 3. When `--to` differs from this `dx`, it builds the `--to` binary with `bazel build @rules_dx//dx/launch:dx`. Then `bazel run @rules_dx//dx/launch:dx -- upgrade --to <to> --apply` writes the rest, and this `dx` returns its exit code.
 4. The `uses:` pin in an existing `.github/workflows/ci.yml`. The caller carries no version input.

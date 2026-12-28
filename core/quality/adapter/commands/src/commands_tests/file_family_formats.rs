@@ -185,7 +185,10 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags() {
         assert_argv(
             &rubocop_lint_fix(Path::new(BIN), &[rb], None, unsafe_fixes),
             &[flag, "--force-exclusion"],
-            &[("--cache", "false"), ("--except", "Layout")],
+            &[
+                ("--cache", "false"),
+                ("--except", "Layout,Lint/ScriptPermission"),
+            ],
         );
     }
 }

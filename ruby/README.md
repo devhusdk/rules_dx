@@ -216,6 +216,9 @@ The `ruby/tests/fixtures/adopt_ruby` tree shows a full run.
 `Gemfile`. The first Ruby check builds the native gems of `rubocop` with your C
 toolchain.
 
+dx does not see file permissions, so `Lint/ScriptPermission` stays off even when
+your `.rubocop.yml` turns it on.
+
 To use the `rubocop` of your own lock, add it to your `Gemfile` with
 `rubocop-performance`, `rubocop-rspec`, `rubocop-minitest` and `rubocop-sorbet`,
 which the shipped config loads. Then point dx at it in `.bazelrc`:

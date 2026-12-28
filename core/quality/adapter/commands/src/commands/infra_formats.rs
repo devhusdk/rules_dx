@@ -65,7 +65,7 @@ pub(super) const RUBOCOP_ARGS: &[&str] = &[
     "--cache",
     "false",
     "--except",
-    "Layout",
+    "Layout,Lint/ScriptPermission",
 ];
 
 const RUBOCOP_FORMAT_CHECK_ARGS: &[&str] = &[
@@ -87,7 +87,7 @@ const RUBOCOP_SAFE_FIX_ARGS: &[&str] = &[
     "--cache",
     "false",
     "--except",
-    "Layout",
+    "Layout,Lint/ScriptPermission",
 ];
 
 const RUBOCOP_UNSAFE_FIX_ARGS: &[&str] = &[
@@ -96,7 +96,7 @@ const RUBOCOP_UNSAFE_FIX_ARGS: &[&str] = &[
     "--cache",
     "false",
     "--except",
-    "Layout",
+    "Layout,Lint/ScriptPermission",
 ];
 
 pub const REDOCLY_MAX_PROBLEMS: &str = "1000000";

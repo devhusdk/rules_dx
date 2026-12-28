@@ -284,7 +284,7 @@ fn file_family_lint_checks_are_check_only() {
         &[
             ("--format", "json"),
             ("--cache", "false"),
-            ("--except", "Layout"),
+            ("--except", "Layout,Lint/ScriptPermission"),
         ],
     );
     assert_argv(

@@ -2386,3 +2386,33 @@ fn a_delegated_stage_reports_its_findings_and_its_build_dependencies() {
         ]
     );
 }
+
+#[test]
+fn a_report_without_findings_passes_only_with_a_zero_exit() {
+    let staged = staged();
+    let files = texts(&[("a.sh", "true\n")]);
+    let run = |code: i32| Run {
+        batch: batch(&["a.sh"]),
+        code: Some(code),
+        ..Run::default()
+    };
+    let diagnosed = |code: i32| {
+        staged.diagnosed_in(
+            &ParseStage {
+                parsers: vec!["shellcheck".to_owned()],
+                tool: "shellcheck".to_owned(),
+                ..ParseStage::default()
+            },
+            &[run(code)],
+            &files,
+        )
+    };
+    assert_eq!(paths(diagnosed(0)), Ok(Vec::new()));
+    assert!(matches!(
+        diagnosed(1),
+        Err(Failed {
+            failure: Failure::Execution { .. } | Failure::Output { .. },
+            ..
+        })
+    ));
+}

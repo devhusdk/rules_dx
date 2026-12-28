@@ -21,12 +21,18 @@ java_library(
 )
 
 java_library(
-    name = "empty_discovery",
-    srcs = ["src/dx/junit/EmptyDiscovery.java"],
+    name = "console_listeners",
+    srcs = [
+        "src/dx/junit/ConsoleExitGuard.java",
+        "src/dx/junit/EmptyDiscovery.java",
+    ],
     resource_strip_prefix = package_name() + "/src",
     resources = glob(["src/META-INF/services/*"]),
     visibility = ["//visibility:public"],
-    deps = [":platform"],
+    deps = [
+        ":platform",
+        ":report",
+    ],
 )
 
 java_library(
@@ -67,7 +73,7 @@ java_library(
         "src/dx/junit/ReportListener.java",
     ],
     visibility = ["//visibility:public"],
-    runtime_deps = [":empty_discovery"],
+    runtime_deps = [":console_listeners"],
     deps = [
         ":platform",
         ":report",

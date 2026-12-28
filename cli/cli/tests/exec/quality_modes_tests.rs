@@ -1,4 +1,5 @@
 #[cfg(unix)]
+use dx_error::code::ErrorCode;
 use super::test_support::invocation;
 use super::test_support::{
     Harness, RENDERED_E0308, applied_change, change_effects, cut_off_bep, event, event_kinds,
@@ -740,7 +741,10 @@ fn a_missing_or_external_scope_fails_before_any_query() {
             (scope, code, err, calls)
         })
         .collect();
-    let next = "next: check the target or path scope and run the command again.\n";
+    let next = format!(
+        "{}\nnext: check the target or path scope and run the command again.\n",
+        ErrorCode::InvalidScope.explanation()
+    );
     assert_eq!(
         actual,
         [

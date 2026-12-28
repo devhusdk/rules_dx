@@ -92,6 +92,7 @@ dx_conformance_suite(
         "stale": "ocaml_app.opam.stale.locked",
     },
     not_applicable = {
+        "early_exit_test": "ocaml_test runs a program with no test framework; its exit code is the one test",
         "empty_test": "ocaml_test runs a program with no test framework; its exit code is the one test",
         "lint_error_test:windows_arm64": "no zanuda prebuilt is published for Windows",
         "lint_error_test:windows_x86_64": "no zanuda prebuilt is published for Windows",

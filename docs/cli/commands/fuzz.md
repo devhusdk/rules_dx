@@ -151,7 +151,7 @@ dx: fuzz_crash: //pkg:parser crashed
 next: run `dx run //pkg:parser_run -- --repro .cache/dx/fuzz/pkg/parser/crash-<hash>` to replay the crash.
 ```
 
-A runner that stops for another reason prints `dx: fuzz_failed: <runner> exited <code>` and a `next:` line. dx then goes on with the next target. Run `dx explain fuzz_crash` or `dx explain fuzz_failed` to read more. No `dx-fuzz` target in scope prints `dx: no dx-fuzz targets in scope`.
+A runner that stops for another reason prints `dx: fuzz_failed: <runner> exited <code>` and a `next:` line. dx then goes on with the next target. No `dx-fuzz` target in scope prints `dx: no dx-fuzz targets in scope`.
 
 Crash files stay under `.cache/dx/fuzz/<package>/<name>/`. The inputs the fuzzer saves stay in `corpus/` in that directory, and the next run of the target starts from them. OCaml targets keep no corpus. The `.gitignore` that `dx init` writes ignores `/.cache/dx/`.
 

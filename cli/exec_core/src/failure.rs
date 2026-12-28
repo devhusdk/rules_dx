@@ -430,6 +430,10 @@ pub fn install_panic_hint() {
     }));
 }
 
+fn write_explanation(err: &mut dyn Write, code: ErrorCode) {
+    dx_output::write_stderr(err, format_args!("{}\n", code.explanation()));
+}
+
 fn print_failure(err: &mut dyn Write, failure: &Failure) {
     if failure.code == ErrorCode::InvalidArguments {
         dx_output::write_stderr(err, format_args!("dx: {}\n", failure.message));
@@ -450,6 +454,7 @@ fn print_failure(err: &mut dyn Write, failure: &Failure) {
     if failure.shows_usage() {
         dx_output::write_stderr(err, format_args!("{}\n", usage_text()));
     } else if let Some(next) = next_hint(failure) {
+        write_explanation(err, failure.code);
         dx_output::write_stderr(err, format_args!("{next}\n"));
     }
 }
@@ -496,6 +501,7 @@ pub fn report_target_failure(
 
 #[inline]
 pub fn report_next(err: &mut dyn Write, code: ErrorCode) {
+    write_explanation(err, code);
     dx_output::write_stderr(err, format_args!("{}\n", code.next()));
 }
 
@@ -574,7 +580,16 @@ mod tests {
                 assert!(event.get("next").is_none(), "{event}");
                 continue;
             }
-            assert_eq!(text, format!("dx: {}: x\n{}\n", code.name(), code.next()));
+            assert_eq!(
+                text,
+                format!(
+                    "dx: {}: x\n{}\n{}\n",
+                    code.name(),
+                    code.explanation(),
+                    code.next()
+                )
+            );
+            assert_eq!(event["explanation"], code.explanation());
             assert_eq!(
                 event["next"].as_str().map(|next| format!("next: {next}")),
                 Some(code.next().to_owned())
@@ -978,11 +993,10 @@ mod tests {
             &mut err,
             &failure,
         );
-        assert!(String::from_utf8(err)
-            .expect("utf8")
-            .ends_with(
-            "  ERROR: tail\n  (excerpt truncated)\nnext: check the scope in the query error above and run the command again.\n"
-        ));
+        assert!(String::from_utf8(err).expect("utf8").ends_with(&format!(
+            "  ERROR: tail\n  (excerpt truncated)\n{}\nnext: check the scope in the query error above and run the command again.\n",
+            ErrorCode::QueryFailed.explanation()
+        )));
     }
 
     #[test]

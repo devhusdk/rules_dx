@@ -1350,7 +1350,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 		{
 			name: "an embedded file is renamed beside a shell test", lang: "go", build: shTest,
 			steps: []fixture.Step{
-				{Write: files{"demo.go": "package demo\n\nimport _ \"embed\"\n\n//go:embed a.txt\nvar a string\n", "a.txt": ""}, Want: files{"demo.embedsrcs": `["a.txt"]`}},
+				{Write: files{"go.mod": "module example.test/demo\n", "demo.go": "package demo\n\nimport _ \"embed\"\n\n//go:embed a.txt\nvar a string\n", "a.txt": ""}, Want: files{"demo.embedsrcs": `["a.txt"]`}},
 				{Write: files{"demo.go": "package demo\n\nimport _ \"embed\"\n\n//go:embed b.txt\nvar b string\n", "b.txt": ""}, Remove: []string{"a.txt"}, Want: files{"demo.embedsrcs": `["b.txt"]`}},
 			},
 		},
@@ -1534,7 +1534,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 		{
 			name: "a library that turns into a program gives up its name", lang: "go",
 			steps: []fixture.Step{
-				{Write: files{"demo.go": "package demo\n"}, Want: files{"demo": "go_library"}},
+				{Write: files{"go.mod": "module example.test/demo\n", "demo.go": "package demo\n"}, Want: files{"demo": "go_library"}},
 				{Write: files{"demo.go": "package main\n\nfunc main() {}\n"}, Want: files{"demo": "go_binary"}},
 				{Want: files{"demo": "go_binary"}},
 			},

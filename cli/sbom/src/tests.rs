@@ -369,3 +369,46 @@ fn cyclonedx_license_choices_trim_whitespace() {
         cyclonedx::license_choices("MIT")
     );
 }
+
+#[test]
+fn purl_packages_name_what_an_sbom_lists() {
+    let listed = |locator| {
+        purl_package(locator).map(|package| {
+            let checksums: Vec<_> = package
+                .checksums
+                .into_iter()
+                .map(|checksum| (checksum.algorithm, checksum.value))
+                .collect();
+            (package.name, package.version, checksums)
+        })
+    };
+    let found = |name: &str, version: &str| Some((name.to_owned(), version.to_owned(), Vec::new()));
+    assert_eq!(
+        listed("pkg:npm/%40scope/name@1.0.0"),
+        found("@scope/name", "1.0.0")
+    );
+    assert_eq!(
+        listed("pkg:maven/com.google.guava/guava@33.0"),
+        found("com.google.guava:guava", "33.0")
+    );
+    assert_eq!(
+        listed("pkg:generic/tool?checksum=sha256:ab,sha1:cd"),
+        Some((
+            "tool".to_owned(),
+            String::new(),
+            vec![
+                ("SHA256".to_owned(), "ab".to_owned()),
+                ("SHA1".to_owned(), "cd".to_owned())
+            ]
+        ))
+    );
+    for bad in [
+        "name",
+        "pkg:generic",
+        "pkg:generic/",
+        "pkg:generic/a?checksum=ab",
+        "pkg:generic/%zz",
+    ] {
+        assert_eq!(listed(bad), None, "{bad}");
+    }
+}

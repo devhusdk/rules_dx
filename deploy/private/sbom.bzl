@@ -1,15 +1,18 @@
 """The automatic <name>.sbom of whatever can be deployed."""
 
-load("@rules_rust//rust:defs.bzl", "rust_common")
+load("@package_metadata//providers:package_metadata_info.bzl", "PackageMetadataInfo")
 load("//core:wrapper.bzl", "dx_output_tags", "dx_pick_kwargs")
 
 visibility(["//deploy/private/sbom_demo", "//rust/private", "//rust/tests"])
 
 DxSbomInfo = provider(
-    doc = "Inventory lines for the crates in one target's dependency closure.",
+    doc = "The packages in one target's dependency closure.",
     fields = {
-        "lines": "depset of strings: package|cargo|version|NOASSERTION||",
-        "own": "String: the target's own crate line, or empty.",
+        "files": "depset of File: the metadata files and the files they name.",
+        "labeled": "depset of strings: external repositories with a labeled target.",
+        "metadata": "depset of File: one package metadata document per package.",
+        "own": "depset of File: the target's own metadata documents.",
+        "seen": "depset of strings: external repositories the closure reaches.",
     },
 )
 
@@ -18,9 +21,7 @@ DxSbomFileInfo = provider(
     fields = {"file": "File: the .spdx.json document."},
 )
 
-_LOCAL_VERSION = "0.0.0"
-
-_PNPM_LOCK = "pnpm-lock.yaml"
+_NOT_SHIPPED_REPOS = ["", "bazel_tools"]
 
 _EDGES = [
     "actual",
@@ -30,78 +31,104 @@ _EDGES = [
     "cdeps",
     "contents",
     "crate",
+    "data",
     "deps",
     "dynamic_deps",
     "embed",
+    "gems",
     "image",
     "images",
     "layers",
+    "libs",
     "mappings",
+    "members",
+    "native",
+    "package",
     "proc_macro_deps",
     "runtime",
     "runtime_deps",
+    "src",
     "srcs",
     "stage",
     "tars",
+    "target_actual",
     "upstream",
+    "venv",
 ]
 
-_LOCKS = {"go_mod": "go", "maven_lock": "maven", "pip_lock": "pip", "pnpm_lock": "npm"}
+_METADATA_ATTRS = ["package_metadata", "applicable_licenses"]
 
-def sbom_crate_line(name, repo):
-    """Returns the inventory line for one crate; `repo` is the label's repository name."""
-    version = _LOCAL_VERSION
-    if repo:
-        tail = repo.rsplit("-", 1)
-        if len(tail) == 2 and tail[1][:1].isdigit():
-            version = tail[1]
-    return "|".join([name, "cargo", version, "NOASSERTION", "", ""])
+def _external(label):
+    return [] if label.repo_name in _NOT_SHIPPED_REPOS else [label.repo_name]
+
+def _targets(value):
+    if type(value) == "list":
+        return [item for item in value if type(item) == "Target"]
+    if type(value) == "dict":
+        return [item for item in value.keys() + value.values() if type(item) == "Target"]
+    return [value] if type(value) == "Target" else []
 
 def _sbom_aspect_impl(target, ctx):
-    own = ""
-    if rust_common.crate_info in target:
-        info = target[rust_common.crate_info]
-        if not getattr(info, "is_test", False):
-            own = sbom_crate_line(info.name, target.label.repo_name)
-    transitive = []
+    declared = {}
+    for attr in _METADATA_ATTRS:
+        for holder in _targets(getattr(ctx.rule.attr, attr, [])):
+            if PackageMetadataInfo in holder:
+                declared[holder[PackageMetadataInfo].metadata] = holder[PackageMetadataInfo].files
+    own = [depset(declared.keys())]
+    metadata = [depset(declared.keys())]
+    files = declared.values()
+    seen = [depset(_external(target.label))]
+    labeled = [depset(_external(target.label) if declared else [])]
     for attr in _EDGES:
-        deps = getattr(ctx.rule.attr, attr, [])
-        for dep in deps if type(deps) in ("dict", "list") else [deps]:
-            if type(dep) == "Target" and DxSbomInfo in dep:
-                transitive.append(dep[DxSbomInfo].lines)
-                if attr in ("upstream", "actual") and own == "":
-                    own = dep[DxSbomInfo].own
-    return [DxSbomInfo(own = own, lines = depset([own] if own else [], transitive = transitive))]
+        for dep in _targets(getattr(ctx.rule.attr, attr, [])):
+            if DxSbomInfo not in dep:
+                seen.append(depset(_external(dep.label)))
+                continue
+            info = dep[DxSbomInfo]
+            files.append(info.files)
+            metadata.append(info.metadata)
+            seen.append(info.seen)
+            labeled.append(info.labeled)
+            if attr in ("upstream", "actual"):
+                own.append(info.own)
+    return [DxSbomInfo(
+        files = depset(transitive = files),
+        labeled = depset(transitive = labeled),
+        metadata = depset(transitive = metadata),
+        own = depset(transitive = own),
+        seen = depset(transitive = seen),
+    )]
 
 dx_sbom_aspect = aspect(
     implementation = _sbom_aspect_impl,
     attr_aspects = _EDGES,
-    doc = "Collects the SBOM inventory lines of an artifact and its dependencies.",
+    apply_to_generating_rules = True,
+    doc = "Collects the package metadata of an artifact and its dependencies.",
 )
 
 def _artifact_lines(file):
     return [file.short_path.removeprefix("../"), file.path]
 
 def _dx_sbom_impl(ctx):
-    pnpm_lock = ctx.file.pnpm_lock
-    if pnpm_lock and pnpm_lock.basename != _PNPM_LOCK:
-        fail("%s: pnpm_lock is %s, but sbom reads only %s. Point it at the %s beside package.json; `pnpm import` writes one from a package-lock.json or yarn.lock." % (
-            ctx.label,
-            pnpm_lock.short_path,
-            _PNPM_LOCK,
-            _PNPM_LOCK,
-        ))
     infos = [target[DxSbomInfo] for target in ctx.attr.artifacts if DxSbomInfo in target]
-    own = {info.own: None for info in infos}
-    inventory = ctx.actions.declare_file(ctx.label.name + "/inventory")
-    ctx.actions.write(
-        output = inventory,
-        content = "".join([
-            line + "\n"
-            for line in sorted(depset(transitive = [info.lines for info in infos]).to_list())
-            if line not in own
-        ]),
-    )
+    own = {file: None for info in infos for file in info.own.to_list()}
+    metadata = [
+        file
+        for file in depset(transitive = [info.metadata for info in infos]).to_list()
+        if file not in own
+    ]
+    labeled = {repo: None for info in infos for repo in info.labeled.to_list()}
+    unlabeled = sorted([
+        repo
+        for repo in depset(transitive = [info.seen for info in infos]).to_list()
+        if repo not in labeled
+    ])
+    packages = ctx.actions.declare_file(ctx.label.name + "/packages")
+    content = ctx.actions.args()
+    content.set_param_file_format("multiline")
+    content.add_all(metadata, format_each = "metadata %s")
+    content.add_all(unlabeled, format_each = "unlabeled %s")
+    ctx.actions.write(output = packages, content = content)
     artifacts = depset(transitive = [target[DefaultInfo].files for target in ctx.attr.artifacts])
     listing = ctx.actions.declare_file(ctx.label.name + "/artifacts")
     listed = ctx.actions.args()
@@ -112,17 +139,12 @@ def _dx_sbom_impl(ctx):
     args = ctx.actions.args()
     args.add_all(["release_tool", "spdx"])
     args.add(listing, format = "@%s")
-    args.add_all([out, ctx.attr.package_name, ctx.attr.supplier, inventory])
-    locks = []
-    for attribute, kind in _LOCKS.items():
-        lock = getattr(ctx.file, attribute)
-        if lock:
-            args.add(lock, format = "--lock=" + kind + ":%s")
-            locks.append(lock)
+    args.add_all([out, ctx.attr.package_name, ctx.attr.supplier])
+    args.add(packages, format = "--packages=%s")
     ctx.actions.run(
         executable = ctx.executable._dx,
         arguments = [args],
-        inputs = depset([listing, inventory] + locks, transitive = [artifacts]),
+        inputs = depset([listing, packages], transitive = [artifacts] + [info.files for info in infos]),
         outputs = [out],
         mnemonic = "DxSbom",
         progress_message = "Writing SPDX SBOM " + out.short_path,
@@ -131,7 +153,7 @@ def _dx_sbom_impl(ctx):
 
 _sbom = rule(
     implementation = _dx_sbom_impl,
-    doc = "Writes <package_name>.spdx.json, which lists the Rust crates `artifacts` depend on and the packages of the lock files.",
+    doc = "Writes <package_name>.spdx.json, which lists the packages `artifacts` depend on.",
     attrs = {
         "artifacts": attr.label_list(
             mandatory = True,
@@ -147,9 +169,6 @@ _sbom = rule(
             executable = True,
             cfg = "exec",
         ),
-    } | {
-        attribute: attr.label(allow_single_file = True, doc = "Lock file whose %s packages the SBOM lists." % kind)
-        for attribute, kind in _LOCKS.items()
     },
 )
 
@@ -163,7 +182,7 @@ def dx_sbom(name, artifacts, kwargs, options = None, visibility = None):
     options = options or {}
     if type(options) != "dict":
         fail("sbom takes a dict of options, such as {\"supplier\": \"Example Org\"}, got %r%s" % (options, where))
-    known = ["package_name", "supplier"] + _LOCKS.keys()
+    known = ["package_name", "supplier"]
     for option in options:
         if option not in known:
             fail("sbom has no option %r; use %s%s" % (option, ", ".join(sorted(known)), where))

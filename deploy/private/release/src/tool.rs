@@ -2,7 +2,6 @@
 mod tests {
     use super::*;
     use dx_atomic_fs::path_io::PathIoError;
-    use dx_ecosystems::Ecosystem;
 
     fn argv_of(parts: &[&str]) -> Vec<String> {
         parts.iter().map(ToString::to_string).collect()
@@ -42,20 +41,11 @@ mod tests {
     }
 
     #[test]
-    fn spdx_rejects_malformed_locks_and_unknown_flags() {
-        let mut argv = argv_for("spdx", 4);
-        argv.push("--lock=npm:pnpm-lock.yaml".to_owned());
-        argv.push("--runtimes=r.json".to_owned());
-        let _unused = parse(&argv).unwrap();
-        for bad in [
-            "--lock=pnpm-lock.yaml",
-            "--lock=npm:",
-            "--lock=:x",
-            "--bogus",
-        ] {
-            let mut bad_argv = argv_for("spdx", 4);
-            bad_argv.push(bad.to_owned());
-            assert_eq!(parse(&bad_argv), Err(bad_flag(bad)), "{bad}");
+    fn spdx_rejects_unknown_flags() {
+        for bad in ["--packages", "--bogus"] {
+            let mut argv = argv_for("spdx", 4);
+            argv.push(bad.to_owned());
+            assert_eq!(parse(&argv), Err(bad_flag(bad)), "{bad}");
         }
     }
 
@@ -82,16 +72,17 @@ mod tests {
                 supplier: "rules_dx".to_owned(),
                 inventory: None,
                 runtimes: None,
-                locks: Vec::new(),
+                packages: None,
             })
         );
     }
 
     #[test]
-    fn spdx_collects_lock_flags() {
-        let go_manifest = Ecosystem::Go.manifest_name();
+    fn spdx_takes_flags_between_the_positions() {
         let Ok(Invocation::Spdx {
-            inventory, locks, ..
+            inventory,
+            packages,
+            ..
         }) = parse(&argv_of(&[
             PROG,
             "spdx",
@@ -99,21 +90,14 @@ mod tests {
             "out",
             "dx",
             "rules_dx",
-            "--lock=npm:pnpm-lock.yaml",
+            "--packages=packages.list",
             "inv",
-            &format!("--lock=go:{go_manifest}"),
         ]))
         else {
             panic!("spdx did not parse");
         };
         assert_eq!(inventory, Some(PathBuf::from("inv")));
-        assert_eq!(
-            locks,
-            vec![
-                ("npm".to_owned(), PathBuf::from("pnpm-lock.yaml")),
-                ("go".to_owned(), PathBuf::from(go_manifest)),
-            ]
-        );
+        assert_eq!(packages, Some(PathBuf::from("packages.list")));
     }
 
     #[test]
@@ -224,7 +208,7 @@ mod tests {
         ];
         assert_eq!(release_tool_run(&spdx_argv), 0i32);
         let direct = dir.path().join("direct.spdx.json");
-        crate::write_spdx_locked(&artifact, &direct, "dx", "rules_dx", None, None, &[])
+        crate::write_spdx(&artifact, &direct, "dx", "rules_dx", None, None, None)
             .expect("direct spdx");
         assert_eq!(
             std::fs::read(&spdx).expect("spdx"),
@@ -324,8 +308,8 @@ enum Invocation {
     Spdx {
         dst: PathBuf,
         inventory: Option<PathBuf>,
-        locks: Vec<(String, PathBuf)>,
         package: String,
+        packages: Option<PathBuf>,
         runtimes: Option<PathBuf>,
         src: PathBuf,
         supplier: String,
@@ -352,7 +336,7 @@ enum ToolError {
 
 fn bad_flag(flag: &str) -> ParseError {
     ParseError::BadFlag(format!(
-        "unknown or malformed spdx flag {flag}; use --runtimes=<path> or --lock=<kind>:<path>"
+        "unknown or malformed spdx flag {flag}; use --runtimes=<path> or --packages=<path>"
     ))
 }
 
@@ -360,11 +344,7 @@ fn parse(argv: &[String]) -> Result<Invocation, ParseError> {
     let (spec, rest) = ARGS.split(argv)?;
     if spec.kind == Kind::Spdx {
         for arg in rest.iter().skip(4).filter(|arg| arg.starts_with("--")) {
-            let known = arg.starts_with("--runtimes=")
-                || arg.strip_prefix("--lock=").is_some_and(|lock| {
-                    lock.split_once(':')
-                        .is_some_and(|(kind, path)| !kind.is_empty() && !path.is_empty())
-                });
+            let known = arg.starts_with("--runtimes=") || arg.starts_with("--packages=");
             if !known {
                 return Err(bad_flag(arg));
             }
@@ -383,12 +363,10 @@ fn parse(argv: &[String]) -> Result<Invocation, ParseError> {
                 .iter()
                 .find(|arg| !arg.starts_with("--"))
                 .map(PathBuf::from);
-            let locks = extra
+            let packages = extra
                 .iter()
-                .filter_map(|arg| arg.strip_prefix("--lock="))
-                .filter_map(|lock| lock.split_once(':'))
-                .map(|(kind, path)| (kind.to_owned(), PathBuf::from(path)))
-                .collect();
+                .find_map(|arg| arg.strip_prefix("--packages="))
+                .map(PathBuf::from);
             Invocation::Spdx {
                 src: PathBuf::from(src),
                 dst: PathBuf::from(dst),
@@ -396,7 +374,7 @@ fn parse(argv: &[String]) -> Result<Invocation, ParseError> {
                 supplier: supplier.clone(),
                 inventory,
                 runtimes,
-                locks,
+                packages,
             }
         }
         Kind::Provenance => {
@@ -439,15 +417,15 @@ fn execute(invocation: &Invocation) -> Result<(), ToolError> {
             supplier,
             inventory,
             runtimes,
-            locks,
-        } => crate::write_spdx_locked(
+            packages,
+        } => crate::write_spdx(
             src,
             dst,
             package,
             supplier,
             inventory.as_deref(),
             runtimes.as_deref(),
-            locks,
+            packages.as_deref(),
         )?,
         Invocation::Provenance { src, dst, builder } => {
             crate::write_provenance(src, dst, builder)?;

@@ -284,6 +284,65 @@ fn purl_parts(locator: &str) -> Option<(&str, Option<&str>)> {
     Some((name, version.filter(|version| !version.is_empty())))
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PurlPackage {
+    pub name: String,
+    pub version: String,
+    pub checksums: Vec<SpdxChecksum>,
+}
+
+#[must_use]
+#[inline]
+pub fn purl_package(locator: &str) -> Option<PurlPackage> {
+    let rest = locator.strip_prefix("pkg:")?;
+    let rest = rest.split('#').next()?;
+    let (path, qualifiers) = rest.split_once('?').unwrap_or((rest, ""));
+    let (kind, path) = path.trim_start_matches('/').split_once('/')?;
+    let (path, version) = match path.rsplit_once('@') {
+        Some((head, version)) if !version.contains('/') => (head, version),
+        _ => (path, ""),
+    };
+    let segments = path
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .map(purl_unescape)
+        .collect::<Option<Vec<_>>>()?;
+    if kind.is_empty() || segments.is_empty() {
+        return None;
+    }
+    let checksums = qualifiers
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("checksum="))
+        .map_or(Some(Vec::new()), |list| {
+            purl_unescape(list)?
+                .split(',')
+                .map(|checksum| {
+                    let (algorithm, value) = checksum.split_once(':')?;
+                    Some(SpdxChecksum {
+                        algorithm: algorithm.to_ascii_uppercase(),
+                        value: value.to_owned(),
+                    })
+                })
+                .collect()
+        })?;
+    Some(PurlPackage {
+        name: segments.join(if kind == "maven" { ":" } else { "/" }),
+        version: purl_unescape(version)?,
+        checksums,
+    })
+}
+
+fn purl_unescape(text: &str) -> Option<String> {
+    let mut pieces = text.split('%');
+    let mut bytes = pieces.next()?.as_bytes().to_vec();
+    for piece in pieces {
+        let (hex, tail) = piece.split_at_checked(2)?;
+        bytes.push(u8::from_str_radix(hex, 16).ok()?);
+        bytes.extend_from_slice(tail.as_bytes());
+    }
+    String::from_utf8(bytes).ok()
+}
+
 #[must_use]
 #[inline]
 pub fn purl_name(locator: &str) -> Option<&str> {

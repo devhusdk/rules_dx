@@ -5,6 +5,7 @@ pub mod cell;
 mod deploy;
 pub mod ledger;
 pub mod modules;
+mod packages;
 mod provenance;
 mod publish;
 mod spdx;
@@ -189,22 +190,16 @@ pub enum SbomError {
     Builder { builder: String },
     #[error("cannot hash {}: {source}", .path.display())]
     Hash { path: PathBuf, source: io::Error },
-    #[error("cannot read the integrity '{integrity}' of {package} {version} in the pnpm lock")]
-    Integrity {
-        integrity: String,
-        package: String,
-        version: String,
-    },
     #[error("{0}")]
     Io(#[from] PathIoError),
     #[error("SBOM file list {listing} must give a name line and a path line for each file")]
     Listing { listing: String },
     #[error("{0}")]
-    Lock(#[source] DxError),
-    #[error("unknown lock kind '{kind}': want npm, go, maven or pip")]
-    LockKind { kind: String },
-    #[error("{0}")]
     Manifest(#[source] DxError),
+    #[error("cannot read package metadata {}: {reason}", .path.display())]
+    Metadata { path: PathBuf, reason: String },
+    #[error("package list {} has the unreadable line '{line}'", .path.display())]
+    PackageList { path: PathBuf, line: String },
     #[error("{0}")]
     Provenance(#[source] ProvenanceError),
     #[error("provenance is not an in-toto statement: {0}")]
@@ -245,10 +240,10 @@ pub struct GitState {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SbomEntry {
     checksums: Vec<SpdxChecksum>,
+    comment: String,
     license: String,
+    locator: String,
     package: String,
-    set: String,
-    source: Option<(&'static str, String)>,
     version: String,
 }
 
@@ -257,10 +252,21 @@ impl From<NoticeEntry> for SbomEntry {
     fn from(entry: NoticeEntry) -> Self {
         Self {
             checksums: Vec::new(),
+            comment: String::new(),
+            locator: dx_sbom::purl(
+                match entry.set.as_str() {
+                    "npm" => "npm",
+                    "go" => "golang",
+                    "maven" => "maven",
+                    "pip" => "pypi",
+                    _ => "cargo",
+                },
+                &entry.package,
+                &entry.version,
+                None,
+            ),
             license: entry.license,
             package: entry.package,
-            set: entry.set,
-            source: None,
             version: entry.version,
         }
     }
@@ -302,7 +308,8 @@ pub enum SbomSubject {
     Deploy(Vec<SbomFile>),
 }
 
-const DEPLOY_COMMENT: &str = "Lists the Rust crates the files depend on and the packages of the lock files the SBOM was given. It does not list other dependencies.";
+const DEPLOY_COMMENT: &str =
+    "Lists the packages the files depend on, from the package metadata of their build targets.";
 
 struct Described {
     base: String,
@@ -441,13 +448,6 @@ pub fn render_spdx_full(
         while !ids.insert(id.clone()) {
             id.push('-');
         }
-        let ecosystem = match entry.set.as_str() {
-            "npm" => "npm",
-            "go" => "golang",
-            "maven" => "maven",
-            "pip" => "pypi",
-            _ => "cargo",
-        };
         document
             .relationships
             .push(spdx::contains("SPDXRef-Package", &id));
@@ -458,19 +458,15 @@ pub fn render_spdx_full(
             checksums: entry.checksums.clone(),
             license_declared: entry.license.clone(),
             download_location: spdx::NOASSERTION.to_owned(),
-            external_refs: vec![spdx::SpdxExternalRef {
-                category: "PACKAGE-MANAGER".to_owned(),
-                ref_type: "purl".to_owned(),
-                locator: dx_sbom::purl(
-                    ecosystem,
-                    &entry.package,
-                    &entry.version,
-                    entry
-                        .source
-                        .as_ref()
-                        .map(|(key, value)| (*key, value.as_str())),
-                ),
-            }],
+            comment: entry.comment.clone(),
+            external_refs: (!entry.locator.is_empty())
+                .then(|| spdx::SpdxExternalRef {
+                    category: "PACKAGE-MANAGER".to_owned(),
+                    ref_type: "purl".to_owned(),
+                    locator: entry.locator.clone(),
+                })
+                .into_iter()
+                .collect(),
             ..spdx::SpdxPackage::default()
         });
     }
@@ -552,7 +548,7 @@ pub fn render_bcr_source(module: &str, version: &str) -> Result<String, BcrError
 }
 
 fn crate_spdx_id(name: &str, version: &str) -> String {
-    spdx_id("Crate", name, version)
+    spdx_id("Dependency", name, version)
 }
 
 fn spdx_id(kind: &str, name: &str, version: &str) -> String {
@@ -567,94 +563,6 @@ fn spdx_id(kind: &str, name: &str, version: &str) -> String {
         })
         .collect();
     format!("SPDXRef-{kind}-{clean}")
-}
-
-#[inline]
-pub fn lock_entries(kind: &str, text: &str) -> Result<Vec<SbomEntry>, SbomError> {
-    use dx_audit::locks;
-    use dx_audit::vuln::PackageSource;
-    let (set, packages) = match kind {
-        "npm" => return pnpm_entries(text),
-        "go" => {
-            let mut packages = locks::go_locked_packages(text, &[]).map_err(SbomError::Lock)?;
-            packages.retain(|package| package.source == PackageSource::Registry);
-            ("go", packages)
-        }
-        "maven" => {
-            let mut packages = locks::parse_maven_install(text).map_err(SbomError::Lock)?;
-            packages.dedup_by(|later, earlier| {
-                (&later.name, &later.version) == (&earlier.name, &earlier.version)
-            });
-            ("maven", packages)
-        }
-        "pip" => ("pip", locks::parse_uv_lock(text).map_err(SbomError::Lock)?),
-        other => {
-            return Err(SbomError::LockKind {
-                kind: other.to_owned(),
-            });
-        }
-    };
-    Ok(packages
-        .into_iter()
-        .filter(|package| !package.name.is_empty() && !package.version.is_empty())
-        .map(|package| SbomEntry {
-            checksums: Vec::new(),
-            license: spdx::NOASSERTION.to_owned(),
-            package: package.name,
-            set: set.to_owned(),
-            source: None,
-            version: package.version,
-        })
-        .collect())
-}
-
-fn pnpm_entries(text: &str) -> Result<Vec<SbomEntry>, SbomError> {
-    dx_audit::locks::pnpm_packages(text)
-        .map_err(SbomError::Lock)?
-        .into_iter()
-        .map(|package| {
-            let checksums = match package.resolution.get("integrity") {
-                Some(integrity) => {
-                    sri_checksums(integrity).ok_or_else(|| SbomError::Integrity {
-                        integrity: integrity.clone(),
-                        package: package.name.clone(),
-                        version: package.reference.clone(),
-                    })?
-                }
-                None => Vec::new(),
-            };
-            let source = dx_audit::locks::pnpm_purl_source(&package);
-            Ok(SbomEntry {
-                checksums,
-                license: spdx::NOASSERTION.to_owned(),
-                package: package.name,
-                set: "npm".to_owned(),
-                source,
-                version: package.version.unwrap_or_default(),
-            })
-        })
-        .collect()
-}
-
-fn sri_checksums(integrity: &str) -> Option<Vec<SpdxChecksum>> {
-    integrity
-        .split_whitespace()
-        .map(|token| {
-            let (name, encoded) = token.split_once('-')?;
-            let (algorithm, size) = match name {
-                "sha1" => ("SHA1", 20),
-                "sha256" => (spdx::SHA256, 32),
-                "sha384" => ("SHA384", 48),
-                "sha512" => ("SHA512", 64),
-                _ => return None,
-            };
-            let digest = STANDARD.decode(encoded).ok()?;
-            (digest.len() == size).then(|| SpdxChecksum {
-                algorithm: algorithm.to_owned(),
-                value: dx_digest::to_hex(&digest),
-            })
-        })
-        .collect()
 }
 
 fn read_subject(src: &Path) -> Result<SbomSubject, SbomError> {
@@ -689,14 +597,14 @@ fn read_subject(src: &Path) -> Result<SbomSubject, SbomError> {
 }
 
 #[inline]
-pub fn write_spdx_locked(
+pub fn write_spdx(
     src: &Path,
     dst: &Path,
     package: &str,
     supplier: &str,
     inventory: Option<&Path>,
     runtimes: Option<&Path>,
-    locks: &[(String, PathBuf)],
+    packages: Option<&Path>,
 ) -> Result<(), SbomError> {
     let subject = read_subject(src)?;
     let mut crates: Vec<SbomEntry> = match inventory {
@@ -707,9 +615,8 @@ pub fn write_spdx_locked(
             .collect(),
         None => Vec::new(),
     };
-    for (kind, path) in locks {
-        let text = path_io::read_to_string(path)?;
-        crates.extend(lock_entries(kind, &text)?);
+    if let Some(path) = packages {
+        crates.extend(packages::read_packages(path)?);
     }
     let records = match runtimes {
         Some(path) => runtimes::read_records(path).map_err(SbomError::Runtimes)?,

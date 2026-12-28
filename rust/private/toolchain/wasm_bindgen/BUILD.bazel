@@ -1,9 +1,17 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_rust//extensions/wasm_bindgen:defs.bzl", "rust_wasm_bindgen_toolchain")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":toolchain.bzl", "rust_wasm_bindgen_build_toolchain")
+
+rust_wasm_bindgen_build_toolchain(
+    name = "default_wasm_bindgen_impl",
+    visibility = ["//visibility:public"],
+    wasm_bindgen_cli = "//rust:wasm_bindgen_cli",
+    wasm_bindgen_test = "//rust:wasm_bindgen_test",
+)
 
 rust_wasm_bindgen_toolchain(
-    name = "default_wasm_bindgen_impl",
+    name = "browser",
     browser = select({
         "//rust/private/toolchain:test_browser_chrome": "@chrome",
         "//rust/private/toolchain:test_browser_firefox": "@dx_firefox//:firefox",
@@ -14,8 +22,7 @@ rust_wasm_bindgen_toolchain(
         "//rust/private/toolchain:test_browser_firefox": "firefox",
         "//rust/private/toolchain:test_browser_safari": "safari",
     }),
-    visibility = ["//visibility:public"],
-    wasm_bindgen_cli = "//rust:wasm_bindgen_cli",
+    visibility = ["//rust/private:__pkg__"],
     wasm_bindgen_test = "//rust:wasm_bindgen_test",
     wasm_bindgen_test_runner = "//rust:wasm_bindgen_test_runner",
     webdriver = select({
@@ -31,10 +38,19 @@ rust_wasm_bindgen_toolchain(
     webdriver_json = "@rules_rust//extensions/wasm_bindgen:webdriver.json",
 )
 
-module_srcs(name = "module_srcs")
+module_srcs(
+    name = "module_srcs",
+    srcs = [
+        "BUILD.bazel",
+        "toolchain.bzl",
+    ],
+)
 
 starlark_library(
     name = "starlark_files",
-    srcs = ["BUILD.bazel"],
+    srcs = [
+        "BUILD.bazel",
+        "toolchain.bzl",
+    ],
     visibility = ["//visibility:public"],
 )

@@ -635,7 +635,7 @@ to the test crate. To run the cases of an existing browser binary instead, set
 `crate = ":tool_web"` in place of `srcs`.
 
 Browser tests run in a Firefox that Bazel fetches, on every platform Rust
-supports, and never remotely. A Linux host needs GTK 3.
+supports, and never remotely. A build without a browser test fetches no browser. A Linux host needs GTK 3.
 
 #### Your own wasm-bindgen version
 

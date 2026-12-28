@@ -224,7 +224,7 @@ fn coordinates(
         None if any_bom => None,
         None if unmarked.is_empty() => {
             return Err(format!(
-                "library {alias} has no version, and no library has is_bom = \"true\": give {alias} a version, or {bom}"
+                "library {alias} has no version, and no library has is_bom = \"true\": give {alias} a version, or add the BOM that holds it"
             ));
         }
         None => {

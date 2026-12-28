@@ -79,8 +79,10 @@ fn own_virtual_include<'input>(files: &[&'input str], path: &str) -> Option<&'in
     files.iter().copied().find(|candidate| {
         candidate
             .strip_prefix(package)
-            .and_then(|inside| inside.strip_suffix(include))
-            .is_some_and(|between| between.starts_with('/') && between.ends_with('/'))
+            .is_some_and(|inside| inside.starts_with('/'))
+            && candidate
+                .strip_suffix(include)
+                .is_some_and(|before| before.ends_with('/'))
     })
 }
 
@@ -586,6 +588,18 @@ mod tests {
                 &[file]
             ),
             Err(ParseError::UnknownFile { .. })
+        ));
+    }
+
+    #[test]
+    fn a_stripped_include_prefix_that_overlaps_the_package_maps_to_its_header() {
+        let log = "bazel-out/k8-fastbuild/bin/include/geo/_virtual_includes/geo/geo/area.hpp:4:1: error: unknown type name 'API' [clang-diagnostic-error]\n";
+        let found = parse_clang_tidy(log.as_bytes(), Some(1i32), &["include/geo/area.hpp"])
+            .expect("the header of this target");
+        assert_eq!(found[0].file, "include/geo/area.hpp");
+        assert!(matches!(
+            parse_clang_tidy(log.as_bytes(), Some(1i32), &["include/other/geo/area.hpp"]),
+            Err(ParseError::Incomplete { .. })
         ));
     }
 

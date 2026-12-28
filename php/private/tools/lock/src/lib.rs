@@ -1,10 +1,10 @@
 extern crate alloc;
 
 mod content_hash;
+mod state;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::rc::Rc;
-use content_hash::content_hash;
 use core::cell::OnceCell;
 use core::fmt;
 use core::mem;
@@ -13,6 +13,7 @@ use dx_lock::{
 };
 use dx_version_order::{ComposerConstraint as Constraint, ComposerVersion as Version};
 use serde_json::{Map, Value, json};
+use state::State;
 use std::fs;
 use std::io::{self, Cursor};
 use std::path::PathBuf;
@@ -86,6 +87,8 @@ pub struct Php<'download> {
 struct Release {
     conflicts: OnceCell<Vec<Need>>,
     entry: Map<String, Value>,
+    index: usize,
+    metadata: Rc<str>,
     needs: OnceCell<Vec<Need>>,
     runs: bool,
     version: Version,
@@ -241,12 +244,9 @@ impl<'download> Php<'download> {
         }
     }
 
-    fn write_state(&self, scratch: &Scratch, state: &Value) -> Result<(), Error> {
-        dx_atomic_fs::write_scratch(
-            &scratch.set().join(&self.state),
-            to_php_json(state).as_bytes(),
-        )
-        .map_err(|error| Error::new(format!("{}: {error}", self.state)))
+    fn write_state(&self, scratch: &Scratch, state: &str) -> Result<(), Error> {
+        dx_atomic_fs::write_scratch(&scratch.set().join(&self.state), state.as_bytes())
+            .map_err(|error| Error::new(format!("{}: {error}", self.state)))
     }
 
     fn releases(&self, name: &str, php: &Version) -> Result<Vec<Pick>, Error> {
@@ -262,15 +262,20 @@ impl<'download> Php<'download> {
                     Error::new(format!("{name}: {error}"))
                 }
             })?;
-        let mut found: Vec<Pick> = expand(name, &bytes)?
+        let releases = expand(name, &bytes)?;
+        let metadata: Rc<str> = String::from_utf8_lossy(&bytes).into();
+        let mut found: Vec<Pick> = releases
             .into_iter()
-            .filter_map(|entry| {
+            .enumerate()
+            .filter_map(|(index, entry)| {
                 let version = parse_version(entry.get("version")?.as_str()?)?;
                 Some(Rc::new(Release {
                     conflicts: OnceCell::new(),
                     needs: OnceCell::new(),
                     runs: runs_on(php, &entry),
                     entry,
+                    index,
+                    metadata: Rc::clone(&metadata),
                     version,
                 }))
             })
@@ -570,8 +575,7 @@ impl Resolver for Php<'_> {
         let production_set = production_closure(&production, &chosen, &offered)?;
         let shared = shared_namespaces(&chosen);
         let mut packages = Vec::new();
-        let mut locked: Vec<Value> = Vec::new();
-        let mut locked_dev: Vec<Value> = Vec::new();
+        let mut state = State::after(&self.read_state(scratch)?);
         for (name, package) in &chosen {
             let version = package
                 .entry
@@ -611,20 +615,15 @@ impl Resolver for Php<'_> {
                 provides,
                 version,
             });
-            if dev {
-                locked_dev.push(state_entry(&package.entry));
+            let (pretty, entry) = state.package(name, &package.metadata, package.index);
+            let locked = if dev {
+                &mut state.dev
             } else {
-                locked.push(state_entry(&package.entry));
-            }
+                &mut state.packages
+            };
+            drop(locked.insert(pretty, entry));
         }
-        let state = lock_state(
-            &document,
-            &content_hash(&text),
-            stability,
-            &locked,
-            &locked_dev,
-        );
-        self.write_state(scratch, &state)?;
+        self.write_state(scratch, &state.text(&text, stability))?;
         Ok(Resolution { packages })
     }
 
@@ -638,7 +637,7 @@ impl Resolver for Php<'_> {
                 });
             }
         }
-        self.write_state(scratch, &state)
+        self.write_state(scratch, &state.to_string())
     }
 
     #[inline]
@@ -1347,33 +1346,6 @@ fn links(entry: &Map<String, Value>, key: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
-fn lock_state(
-    document: &Value,
-    hash: &str,
-    stability: &str,
-    locked: &[Value],
-    locked_dev: &[Value],
-) -> Value {
-    json!({
-        "_readme": [
-            "This file locks the dependencies of your project to a known state",
-            "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
-            "This file is @generated automatically",
-        ],
-        "content-hash": hash,
-        "packages": locked,
-        "packages-dev": locked_dev,
-        "aliases": [],
-        "minimum-stability": stability,
-        "stability-flags": [],
-        "prefer-stable": document.get("prefer-stable").and_then(Value::as_bool).unwrap_or(false),
-        "prefer-lowest": false,
-        "platform": platform_requirements(document, "require"),
-        "platform-dev": platform_requirements(document, "require-dev"),
-        "plugin-api-version": "2.6.0",
-    })
-}
-
 #[inline]
 #[must_use]
 pub fn manifest(entry: &Map<String, Value>) -> Value {
@@ -1577,19 +1549,6 @@ fn parse_version(text: &str) -> Option<Version> {
     Version::parse(text).filter(|version| !version.is_prerelease())
 }
 
-fn platform_requirements(document: &Value, key: &str) -> Value {
-    let required: Map<String, Value> = read_requires(document, key)
-        .into_iter()
-        .filter(|pair| is_platform(&pair.0))
-        .map(|(name, constraint)| (name, Value::String(constraint)))
-        .collect();
-    if required.is_empty() {
-        json!([])
-    } else {
-        Value::Object(required)
-    }
-}
-
 fn production_closure(
     production: &BTreeMap<String, String>,
     chosen: &Chosen,
@@ -1639,17 +1598,6 @@ fn range(text: &str) -> Result<Constraint, String> {
         )),
         None => Ok(constraint),
     }
-}
-
-fn read_requires(json: &Value, key: &str) -> BTreeMap<String, String> {
-    json.get(key)
-        .and_then(Value::as_object)
-        .map(|map| {
-            map.iter()
-                .filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_owned())))
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 fn releases_in(text: &str) -> Result<Constraint, String> {
@@ -1716,33 +1664,6 @@ fn same(left: &Chosen, right: &Chosen) -> bool {
                 .get(name)
                 .is_some_and(|other| other.version == package.version)
         })
-}
-
-fn state_entry(entry: &Map<String, Value>) -> Value {
-    let mut out = entry.clone();
-    drop(out.remove("uid"));
-    drop(out.remove("version_normalized"));
-    drop(out.insert("notification-url".to_owned(), NOTIFICATION_URL.into()));
-    Value::Object(out)
-}
-
-fn to_php_json(value: &Value) -> String {
-    let pretty = serde_json::to_string_pretty(value).unwrap_or_default();
-    let mut text = pretty
-        .lines()
-        .map(|line| {
-            let indent = line.len().saturating_sub(line.trim_start().len());
-            format!(
-                "{}{}",
-                " ".repeat(indent.saturating_mul(2)),
-                line.trim_start()
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-        .replace('/', "\\/");
-    text.push('\n');
-    text
 }
 
 fn unchanged<'lock>(

@@ -703,6 +703,19 @@ _tidy_profile_test = _host_test(
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
 
+def _user_tidy_config_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    asserts.true(env, info.tidy_config.endswith("/own.clang-tidy"), info.tidy_config)
+    asserts.equals(env, [], info.tidy_disabled_checks)
+    return analysistest.end(env)
+
+_user_tidy_config_test = _host_test(
+    _user_tidy_config_test_impl,
+    config_settings = {str(Label("//config:config_clang_tidy")): str(Label("//cc/tests/fixtures/clang_tidy:own_config"))},
+    extra_target_under_test_aspects = [clang_syntax_aspect],
+)
+
 def qt_rules_tests(name):
     """Declares the Qt rules unit and analysis tests."""
     starlark_test(
@@ -728,6 +741,12 @@ def qt_rules_tests(name):
         name = name + "_tidy_profile_plain",
         size = "small",
         target_under_test = ":plain",
+    )
+    _user_tidy_config_test(
+        name = name + "_tidy_profile_user_config",
+        size = "small",
+        target_under_test = ":gui",
+        target_compatible_with = _HOST_COMPATIBLE_WITH,
     )
     _module_test(
         name = name + "_module",
@@ -915,5 +934,5 @@ def qt_rules_tests(name):
         )
     native.test_suite(
         name = name,
-        tests = [":" + name + "_" + suffix for suffix in ["unit", "tidy_profile_qt", "tidy_profile_qt_test", "tidy_profile_plain", "platforms", "module", "rust_module", "rust_dynamic_crt", "rust_static_crt", "bridge", "bridge_generator", "compile", "moc", "uic", "widgets", "lrelease", "runpath", "test_runpath", "frameworks", "linux_frameworks", "bundle", "macos_runpath", "macos_test_runpath", "macos_bundle", "library_link"] + sorted(failures.keys())],
+        tests = [":" + name + "_" + suffix for suffix in ["unit", "tidy_profile_qt", "tidy_profile_qt_test", "tidy_profile_plain", "tidy_profile_user_config", "platforms", "module", "rust_module", "rust_dynamic_crt", "rust_static_crt", "bridge", "bridge_generator", "compile", "moc", "uic", "widgets", "lrelease", "runpath", "test_runpath", "frameworks", "linux_frameworks", "bundle", "macos_runpath", "macos_test_runpath", "macos_bundle", "library_link"] + sorted(failures.keys())],
     )

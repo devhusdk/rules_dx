@@ -266,7 +266,9 @@ impl Default for OutputScan {
 
 impl OutputScan {
     pub(crate) fn fail(&mut self, error: BepError) {
-        self.events.error.get_or_insert(error);
+        if self.events.error.is_none() {
+            self.events.error = Some(error);
+        }
     }
 
     pub(crate) fn finish(self, tail: Option<(u64, String)>) -> OutputEvents {

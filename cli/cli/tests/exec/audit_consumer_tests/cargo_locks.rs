@@ -250,7 +250,8 @@ fn hubs_harness(name: &str, hubs: &[(&str, &str, &str)]) -> Harness {
         .map(|(hub, _, _)| {
             format!("crate.from_cargo(name = \"{hub}\", cargo_lock = \"//{hub}:Cargo.lock\", cargo_toml = \"//{hub}:Cargo.toml\")\nuse_repo(crate, \"{hub}\")\n")
         })
-        .collect();
+        .collect::<Vec<_>>()
+        .concat();
     let harness = consumer_harness(
         name,
         &format!("crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\n{tags}"),

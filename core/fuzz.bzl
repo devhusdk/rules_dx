@@ -3,7 +3,7 @@
 load("//core:platform_key.bzl", "except_on", "exe_name", "on_windows", "only_on")
 load("//core:wrapper.bzl", "dx_pick_kwargs", "dx_run_env_attrs", "dx_run_environment", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_symlink_with_siblings")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE")
-load(":fuzz_bench.bzl", "dx_public_tags", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
+load(":fuzz_bench.bzl", "dx_public_tags", "merge_tags", "split_runner_kwargs")
 load(":no_coverage.bzl", "no_coverage_transition")
 
 visibility(["//cc/...", "//core/...", "//d/...", "//dart/...", "//dotnet/...", "//elixir/...", "//erlang/...", "//fortran/...", "//go/...", "//java/...", "//javascript/...", "//lua/...", "//ocaml/...", "//php/...", "//python/...", "//ruby/...", "//rust/...", "//swift/...", "//typescript/..."])
@@ -109,8 +109,27 @@ _dx_fuzz_run = rule(
     executable = True,
 )
 
+_TEST_ATTRS = ("flaky", "local", "shard_count", "size", "timeout")
+
+def dx_fuzz_kind_rejection(name, kind):
+    """Returns why the fuzz target `name` cannot be a rule of `kind`, or None: `bazel test` runs every test rule."""
+    if kind.endswith("_test"):
+        return "{}: a fuzz target cannot be a test rule, or `bazel test` would run it. Declare it with an executable rule.".format(name)
+    return None
+
+def dx_fuzz_attr_rejection(name, attrs):
+    """Returns the rejection for test attributes on the fuzz target `name`, or None."""
+    given = [attr for attr in _TEST_ATTRS if attr in attrs]
+    if given:
+        return "{}: a fuzz target is not a test, so it takes no {}. Remove {}.".format(name, ", ".join(given), "it" if len(given) == 1 else "them")
+    return None
+
 def dx_fuzz_runner(name, fuzz, engine = "libfuzzer", target = "", harness = None, args = None, env = None, data = None, toolchains = None, tags = None, visibility = None):
-    """Defines the runner for a fuzz binary, with the tags of that binary except dx-fuzz. The fuzz binary runs with args and env, which may expand the labels in data and the make variables of toolchains."""
+    """Defines the runner for a fuzz binary, with the tags of that binary except dx-fuzz. The fuzz binary runs with args and env, which may expand the labels in data and the make variables of toolchains. The target `name` must not be a test rule."""
+    declared = native.existing_rule(name)
+    rejection = dx_fuzz_kind_rejection(name, declared["kind"]) if declared else None
+    if rejection:
+        fail(rejection)
     _dx_fuzz_run(
         name = name + "_run",
         args = [engine, "$(rootpath {})".format(fuzz)] + ([target] if target else []) + (["$(rootpath {})".format(harness)] if harness else []) + (["--program-args"] + args + ["--end-program-args"] if args else []),
@@ -164,17 +183,15 @@ def dx_fuzz_test(
         engine = "libfuzzer",
         target = "",
         compatible_with = None,
-        test = False,
         **kwargs):
     """Declares the private binary, the fuzz binary and its runner. compatible_with limits only the fuzz binary, for a binary_rule that adds its own limits."""
-    if test:
-        build, run = split_test_kwargs(kwargs)
-        run = with_default_size(run)
-    else:
-        build, run = split_runner_kwargs(kwargs)
-        run.pop("env", None)
-        if kwargs.get("args") or kwargs.get("env"):
-            run.update(dx_pick_kwargs(kwargs, ("data",)))
+    rejection = dx_fuzz_attr_rejection(name, kwargs)
+    if rejection:
+        fail(rejection)
+    build, run = split_runner_kwargs(kwargs)
+    run.pop("env", None)
+    if kwargs.get("args") or kwargs.get("env"):
+        run.update(dx_pick_kwargs(kwargs, ("data",)))
     user_compatible_with = build.pop("target_compatible_with", None) or []
     run["target_compatible_with"] = user_compatible_with + (compatible_with or [])
     build |= binary_kwargs

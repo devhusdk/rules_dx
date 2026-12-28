@@ -3142,6 +3142,7 @@ use_repo(
     "flutter_chrome_for_testing_mac_arm64",
     "flutter_chrome_for_testing_mac_x64",
     "flutter_chrome_for_testing_win64",
+    "flutter_dev_root",
     "flutter_ios_engine",
     "flutter_ios_usb",
     "flutter_linux_runtime_amd64",

@@ -6,7 +6,7 @@ load("//core/testing:build_text.bzl", "build_targets")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "copied_softlink_paths", "decode_packages", "installed_paths", "placeholder_files", "relative_prefix", "release_header", "relocated")
 load("//ocaml/private/toolchain:ocaml.bzl", "dist_program", "msvc_assembler", "native_cc_env", "runtime_lib_globs")
-load("//ocaml/private/toolchain:opam.bzl", "pick_annotation")
+load("//ocaml/private/toolchain:opam.bzl", "native_package_error", "native_packages", "no_cc_libs_reason", "pick_annotation")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
 load("//ocaml/private/toolchain:repos.bzl", "bytecode_fallback_build", "dist_repository_name", "dune_package_build", "hub_build")
 
@@ -15,6 +15,19 @@ visibility("private")
 def _file(path):
     dirname, _, basename = path.rpartition("/")
     return struct(basename = basename, dirname = dirname, path = path)
+
+def _native(package, hub = "opam", cc_libs = {}):
+    return struct(cc_libs = cc_libs, hub = hub, package = package)
+
+def _module(hubs, native, is_root = False):
+    return struct(is_root = is_root, tags = struct(lock = [struct(name = hub) for hub in hubs], native_package = native))
+
+def _native_error(*native):
+    error = native_package_error(
+        [_module(["opam"], native, is_root = True), _module(["dep"], [_native("missing", "nowhere")])],
+        {"dep": {"ssl": None}, "opam": {"cmdliner": no_cc_libs_reason(struct(build_file = "//:x"), False), "ocamlfind": no_cc_libs_reason(None, True), "ssl": no_cc_libs_reason(None, False)}},
+    )
+    return error[0] if error else None
 
 def _checks():
     registered = LANGS["ocaml"]["toolchains"]
@@ -191,6 +204,20 @@ def _checks():
         expect_equal("crowbar default", str(pick_annotation("crowbar", {}).build_file), str(Label("//ocaml/private:crowbar.BUILD.bazel"))),
         expect_equal("consumer annotation replaces the default", pick_annotation("crowbar", {"crowbar": struct(build_file = "x")}).build_file, "x"),
         expect_equal("unknown package has no annotation", pick_annotation("astring", {}), None),
+        expect_contains("dune package build passes the C libraries", dune_package_build("a", ["a"], "//d", "//r:d.bzl", cc_libs = {"openssl": "@@openssl+//:ssl"}), "cc_libs = {\"openssl\": \"@@openssl+//:ssl\"}"),
+        expect_equal(
+            "a hub gets the C libraries of its own module and of the root module, which wins",
+            {hub: {package: tag.cc_libs for package, tag in tags.items()} for hub, tags in native_packages([
+                _module(["opam"], [_native("ssl", cc_libs = {"openssl": "root"}), _native("ssl", "dep", {"openssl": "root"})], is_root = True),
+                _module(["dep"], [_native("ssl", "dep", {"openssl": "dep"}), _native("lz4", "dep", {"liblz4": "dep"}), _native("lz4", cc_libs = {"liblz4": "dep"})]),
+            ]).items()},
+            {"dep": {"lz4": {"liblz4": "dep"}, "ssl": {"openssl": "root"}}, "opam": {"ssl": {"openssl": "root"}}},
+        ),
+        expect_equal("C libraries for packages dune builds, in every hub", _native_error(_native("ssl"), _native("ssl", "dep")), None),
+        expect_equal("C libraries for an unknown hub", _native_error(_native("ssl", "other")), "no opam.lock tag has the name other; found"),
+        expect_equal("C libraries for an unlocked package", _native_error(_native("lwt")), "opam.native_package names lwt, which the lock of hub opam does not hold; found"),
+        expect_equal("C libraries for an annotated package", _native_error(_native("cmdliner")), "opam.native_package cannot give cmdliner C libraries, because //:x builds it; found"),
+        expect_equal("C libraries for a package without a dune build", _native_error(_native("ocamlfind")), "opam.native_package cannot give ocamlfind C libraries, because dune does not build it; found"),
     ]
 
 ocaml_metadata_tests = load_tests(_checks)

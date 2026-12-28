@@ -48,7 +48,7 @@ def hub_build():
         _NONE,
     ])
 
-def dune_package_build(package, libraries, dune, rule, deps = [], stubs = [], name = None):
+def dune_package_build(package, libraries, dune, rule, deps = [], stubs = [], name = None, cc_libs = {}):
     """Returns the BUILD file that builds one dune package of an opam archive."""
     return """load("{rule}", "ocaml_dune_library")
 
@@ -57,6 +57,7 @@ package(default_visibility = ["//visibility:public"])
 ocaml_dune_library(
     name = "{name}",
     srcs = glob(["**"], exclude = ["**/BUILD", "**/BUILD.bazel", "**/*:*", "**/*:*/**"]),
+    cc_libs = {cc_libs},
     deps = {deps},
     dune = "{dune}",
     libraries = {libraries},
@@ -64,7 +65,7 @@ ocaml_dune_library(
     stubs = {stubs},
     workspace = "dune-project",
 )
-""".format(name = name or package, package = package, libraries = repr(libraries), stubs = repr(stubs), dune = dune, rule = rule, deps = repr(deps))
+""".format(name = name or package, package = package, libraries = repr(libraries), stubs = repr(stubs), dune = dune, rule = rule, deps = repr(deps), cc_libs = repr(cc_libs))
 
 def bytecode_fallback_build(package, dune_build, by_hand, bytecode_cells):
     """Returns the BUILD file that uses the dune build of a package, and the hand-written one on the cells dune cannot run on."""

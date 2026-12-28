@@ -1,9 +1,9 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
-load("//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/testing:check_targets.bzl", "check_results_tests")
+load("//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
 load("//ocaml:defs.bzl", "ocaml_fuzz_test")
 
 package(default_testonly = True)

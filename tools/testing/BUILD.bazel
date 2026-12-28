@@ -294,6 +294,7 @@ rust_test(
         "//cli/generate:dx_generate",
         "//cli/generate:dx_shipped_configs",
         "//cli/path:dx_path",
+        "//cli/test_git:dx_test_git",
     ],
 )
 

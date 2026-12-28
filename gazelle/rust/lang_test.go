@@ -1033,6 +1033,93 @@ func TestGenerateIncludedFiles(t *testing.T) {
 	}
 }
 
+func TestGenerateSetsManifestDirOfTests(t *testing.T) {
+	const include = "const A: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/a.txt\"));\n"
+	const value = "const D: &str = env!(\"CARGO_MANIFEST_DIR\");\n"
+	const written = "rust_test(name = \"api_test\", crate_root = \"tests/api.rs\", rustc_env = %s)\n"
+	const crate = "rust_library(name = \"demo\", crate_root = \"src/lib.rs\", rustc_env = {\"MODE\": \"x\"})\n"
+	const dir = `"CARGO_MANIFEST_DIR":"$${pwd}/pkg/demo"`
+	for _, tc := range []struct {
+		name, lib, api, build string
+		want                  map[string]string
+	}{
+		{name: "no include"},
+		{name: "included in an integration test", api: include, want: map[string]string{"api_test": "{" + dir + "}"}},
+		{name: "included in the crate of a unit test", lib: include, want: map[string]string{"demo_test": "{" + dir + "}"}},
+		{name: "also read at run time", api: include + value},
+		{name: "beside other variables", api: include, build: fmt.Sprintf(written, `{"MODE": "x"}`), want: map[string]string{"api_test": "{" + dir + `,"MODE":"x"}`}},
+		{name: "no longer possible", api: include + value, build: fmt.Sprintf(written, `{"CARGO_MANIFEST_DIR": "$${pwd}/pkg/demo", "MODE": "x"}`), want: map[string]string{"api_test": `{"MODE":"x"}`}},
+		{name: "written for a macro", build: fmt.Sprintf(written, `{"CARGO_MANIFEST_DIR": "$${pwd}/pkg/demo"}`), want: map[string]string{"api_test": "{" + dir + "}"}},
+		{name: "another folder", api: include, build: fmt.Sprintf(written, `{"CARGO_MANIFEST_DIR": "own"}`), want: map[string]string{"api_test": `{"CARGO_MANIFEST_DIR":"own"}`}},
+		{name: "computed", api: include, build: fmt.Sprintf(written, "ENV"), want: map[string]string{"api_test": "ENV"}},
+		{
+			name: "inherited by a self-contained test", lib: include, build: crate + "rust_test(name = \"demo_test\", crate_root = \"src/lib.rs\", rustc_env = {\"CARGO_MANIFEST_DIR\": \"$${pwd}/pkg/demo\", \"MODE\": \"x\"})\n",
+			want: map[string]string{"demo": `{"MODE":"x"}`, "demo_test": "{" + dir + `,"MODE":"x"}`},
+		},
+		{
+			name: "added to a self-contained test", lib: include, build: crate + "rust_test(name = \"demo_test\", crate_root = \"src/lib.rs\")\n",
+			want: map[string]string{"demo": `{"MODE":"x"}`, "demo_test": "{" + dir + `,"MODE":"x"}`},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := fixture.Args(t, "pkg/demo", map[string]string{
+				"pkg/demo/src/lib.rs": tc.lib + "#[cfg(test)]\nmod checks;\n", "pkg/demo/src/checks.rs": "#[test]\nfn t() {}\n",
+				"pkg/demo/tests/api.rs": tc.api + "#[test]\nfn t() {}\n", "pkg/demo/a.txt": "",
+			}, nil)
+			file, err := rule.LoadData("BUILD.bazel", args.Rel, []byte(tc.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			l := &rustLang{}
+			result := l.GenerateRules(withSubdirs(args))
+			if len(l.errors) != 0 {
+				t.Fatalf("errors = %v", l.errors)
+			}
+			merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, l.Kinds(), nil)
+			got := make(map[string]string)
+			for _, r := range file.Rules {
+				if value := r.Attr("rustc_env"); value != nil {
+					got[r.Name()] = strings.NewReplacer(",\n}", "}", "\n", "", " ", "").Replace(bzl.FormatString(value))
+				}
+			}
+			if !maps.Equal(got, tc.want) {
+				t.Errorf("rustc_env = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestGenerateIncludedFilesOfTheRootPackage(t *testing.T) {
+	args := fixture.Args(t, "", map[string]string{
+		"Cargo.toml":   "[package]\nname = \"demo\"\nedition = \"2024\"\n",
+		"src/lib.rs":   "const A: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/texts/a.txt\"));\n",
+		"tests/api.rs": "const A: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/tests/../texts/a.txt\"));\n#[test]\nfn t() {}\n",
+		"texts/a.txt":  "",
+	}, []string{"Cargo.toml"})
+	l := &rustLang{}
+	result := l.GenerateRules(withSubdirs(args))
+	if len(l.errors) != 0 || len(result.Gen) != 2 {
+		t.Fatalf("errors = %v and %d rules, want a library and a test", l.errors, len(result.Gen))
+	}
+	for _, r := range result.Gen {
+		if got := r.AttrStrings("compile_data"); !slices.Equal(got, []string{"texts/a.txt"}) {
+			t.Errorf("%s: compile_data = %v, want texts/a.txt", r.Name(), got)
+		}
+		wantDir := ""
+		if r.Kind() == testKind {
+			wantDir = "$${pwd}"
+		}
+		dir := ""
+		if value, ok := rustcEnvValue(r, common.CargoManifestDirEnv).(*bzl.StringExpr); ok {
+			dir = value.Value
+		}
+		if dir != wantDir {
+			t.Errorf("%s: CARGO_MANIFEST_DIR = %q, want %q", r.Name(), dir, wantDir)
+		}
+	}
+}
+
 func TestGenerateRefusesUnequalComputedCompileData(t *testing.T) {
 	const crate = "(\n    name = %q,\n    compile_data = select({\"//os:windows\": [%q]}),\n    crate_root = \"src/lib.rs\",\n)\n"
 	args := fixture.Args(t, "pkg/demo", map[string]string{"pkg/demo/src/lib.rs": "#[cfg(test)]\nmod checks;\n", "pkg/demo/src/checks.rs": "#[test]\nfn t() {}\n"}, nil)

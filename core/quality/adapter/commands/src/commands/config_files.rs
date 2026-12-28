@@ -201,12 +201,39 @@ pub enum LycheeFiles<'files> {
     Named(&'files [&'files Path]),
 }
 
+const SPHINX_PAGES: &str = r"^file://.*\.(md|markdown|rst|html|png|jpg|jpeg|gif|svg|webp|pdf|py|txt|toml|yaml|yml|json)(#.*)?$";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SiteBuilder {
+    Javadoc,
+    Sphinx,
+}
+
+impl SiteBuilder {
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "javadoc" => Some(Self::Javadoc),
+            "sphinx" => Some(Self::Sphinx),
+            _ => None,
+        }
+    }
+
+    const fn flags(self) -> &'static [&'static str] {
+        match self {
+            Self::Javadoc => &["--exclude", r"^file://.*\.html(#.*)?$"],
+            Self::Sphinx => &["--exclude", "^file://", "--include", SPHINX_PAGES],
+        }
+    }
+}
+
 pub fn lychee_check(
     binary: &Path,
     files: &LycheeFiles<'_>,
     root: Option<&Path>,
     online: bool,
     config: Option<&Path>,
+    builder: Option<SiteBuilder>,
 ) -> Invocation {
     let mut head = vec![binary.as_os_str().to_owned()];
     if let Some(path) = config {
@@ -229,6 +256,12 @@ pub fn lychee_check(
         head.push(OsString::from("--root-dir"));
         head.push(root.as_os_str().to_owned());
     }
+    head.extend(
+        builder
+            .map_or(&[][..], SiteBuilder::flags)
+            .iter()
+            .map(OsString::from),
+    );
     let named = match *files {
         LycheeFiles::Named(named) => named,
         LycheeFiles::Listed { fallback, list } => {

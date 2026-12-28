@@ -113,10 +113,16 @@ Set `test_runner` to use your own runner. It then decides what fails.
 of their own:
 
 - The root is `<directory>.zig`, `root.zig`, `lib.zig` or the only `.zig`
-  file. The other `.zig` files go to `srcs`.
+  file, else the `main` of the `zig_library` you wrote for the directory, else a
+  `main.zig` without `pub fn main`. The other `.zig` files go to `srcs`.
 - `*_test.zig` files are not part of the library or program. Each gets its
   own `zig_test`. The files it imports by path go to the `srcs` of the test, and
   the libraries they import to its `deps`.
+- A file that a test names by its path from the repo root, such as
+  `"src/testdata/hello.txt"`, goes to the `data` of the test. The name must
+  stand in the source as one string. Add a file whose path the test
+  computes to `data` yourself; generate keeps it. For a file of another package,
+  generate prints a line that names it.
 - `build.zig` gets a `zig_library` named `build_script`. `dx format` and
   `dx lint` check it. Nothing compiles it.
 - A library or program whose main file has a `test` block gets a `zig_test`
@@ -126,8 +132,9 @@ of their own:
 - The root package is named after `.name` in `build.zig.zon`, else the repo
   name, else `lib`.
 - A library in another directory is named after that directory. In the layout of
-  `zig init`, `src/root.zig` also gets `import_name = "<package>"` from
-  `build.zig.zon`, so `src/main.zig` can import it by the package name.
+  `zig init`, a library with its root in `src/root.zig` or `src/main.zig` also
+  gets `import_name = "<package>"` from `build.zig.zon`, so other files can
+  import it by the package name.
 - `@import("name")` adds the library whose import name is `name`. `@import` of
   `std`, `builtin`, `root`, `bazel_builtin` and `c` adds nothing.
 - `.zon` imports and `@embedFile` files in a directory of the module go to

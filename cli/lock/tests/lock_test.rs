@@ -442,6 +442,23 @@ mod tests {
     }
 
     #[test]
+    fn check_accepts_a_clone_without_the_state_file() {
+        let (set, registry, archives) = (set(), registry(), Archives::default());
+        let _outcome =
+            run(&spec(), &args(set.path(), false), &registry, &archives).expect("first run");
+        fs::remove_file(set.path().join("fixture.state")).expect("remove");
+        assert_eq!(
+            run(&spec(), &args(set.path(), true), &registry, &archives),
+            Ok(Outcome::Fresh)
+        );
+        assert_eq!(
+            run(&spec(), &args(set.path(), false), &registry, &archives),
+            Ok(Outcome::Written)
+        );
+        assert!(set.path().join("fixture.state").is_file());
+    }
+
+    #[test]
     fn a_changed_toolchain_input_makes_the_lock_stale() {
         let set = set();
         let toolchain = dx_lock_testing::dir_with(&[("ghc_version", "9.10.3\n")]);
@@ -1258,6 +1275,11 @@ mod tests {
         let golden: serde_json::Value =
             serde_json::from_str(&text(&dx_testing::env_file("GOLDEN"))).expect("golden is JSON");
         for extra in [
+            serde_json::json!({
+                "composer_duplicate_classes": ["Both"],
+                "composer_functions": [],
+                "composer_manifest": {"name": "acme/one", "type": "library"},
+            }),
             serde_json::json!({
                 "fpm_branch": "main",
                 "fpm_defines": ["MAXRANK=7"],

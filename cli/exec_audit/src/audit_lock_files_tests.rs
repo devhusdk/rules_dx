@@ -194,7 +194,7 @@ fn module_set_of(lock: Option<&str>, command: Command, scopes: &[&str]) -> Optio
 }
 
 #[test]
-fn security_over_the_whole_workspace_checks_locked_bazel_modules() {
+fn audits_of_the_whole_workspace_check_locked_bazel_modules() {
     let bazel = Some("bazel".to_owned());
     for (lock, command, scopes, expected) in [
         (Some(MODULES_LOCK), Command::Security, "//...", &bazel),
@@ -205,7 +205,8 @@ fn security_over_the_whole_workspace_checks_locked_bazel_modules() {
             &bazel,
         ),
         (Some(MODULES_LOCK), Command::Security, "//app/...", &None),
-        (Some(MODULES_LOCK), Command::License, "//...", &None),
+        (Some(MODULES_LOCK), Command::License, "//...", &bazel),
+        (Some(MODULES_LOCK), Command::License, "//app/...", &None),
         (
             Some(r#"{"registryFileHashes":{}}"#),
             Command::Security,

@@ -4,6 +4,7 @@ use super::lock_files::{
     cabal_freeze, composer_lock, cpanfile_snapshot, dub_manifests, dub_selections, gemfile_lock,
     julia_manifest, mix_lock, package_resolved,
 };
+use super::npm::npm_member_manifests;
 use super::types::{DependencySet, DependencySetsError, Registry, RepoHub, UnreadCargo};
 use super::validation::{beside, check_conflicts, hub_set, manifest_dir, pattern_matches};
 use crate::go_work::read_go_work;
@@ -205,7 +206,8 @@ fn module_sets(
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
     cargo_maven_sets(module, read, dirs, sets)?;
-    npm_uv_ruby_sets(module, sets)?;
+    npm_sets(module, read, dirs, sets)?;
+    uv_ruby_sets(module, sets)?;
     go_sets(module, read, sets)?;
     cpan_pub_hex_composer_sets(module, read, sets)?;
     fpm_dub_zig_luarocks_powershell_sets(module, read, files, sets)?;
@@ -317,26 +319,55 @@ fn named_after(hub: &str, dir: &str) -> bool {
     dx_families::hub("uv").is_some_and(|uv| hub_name(&uv.hub, dir, &|_| false) == hub)
 }
 
-fn npm_uv_ruby_sets(
+fn npm_sets(
     module: &Module,
+    read: &dyn Fn(&str) -> io::Result<String>,
+    dirs: &dyn Fn(&str) -> io::Result<Vec<String>>,
     sets: &mut Vec<DependencySet>,
 ) -> Result<(), DependencySetsError> {
+    let hubs = module
+        .file
+        .npm_translate_locks()
+        .map_err(|error| module.problem(&error))?;
+    let mut roots = Vec::new();
+    for npm in hubs {
+        if let Some(lock_label) = npm.pnpm_lock {
+            let lock = module.label_path(lock_label)?;
+            let manifest = beside(&lock, manifest_of("npm")?);
+            roots.push((npm, lock, manifest));
+        }
+    }
+    let owned: BTreeSet<&str> = roots.iter().map(|root| root.2.as_str()).collect();
+    for (npm, lock, manifest) in &roots {
+        let mut manifests = vec![manifest.clone()];
+        let unread = match npm_member_manifests(manifest, read, dirs) {
+            Ok(members) => {
+                manifests.extend(
+                    members
+                        .into_iter()
+                        .filter(|member| !owned.contains(member.as_str())),
+                );
+                None
+            }
+            Err(error) => Some(error),
+        };
+        sets.push(DependencySet {
+            unread,
+            ..module.hub_set(
+                npm.line,
+                npm.name,
+                Ecosystem::Npm,
+                manifests,
+                vec![lock.clone()],
+            )?
+        });
+    }
+    Ok(())
+}
+
+fn uv_ruby_sets(module: &Module, sets: &mut Vec<DependencySet>) -> Result<(), DependencySetsError> {
     let path = |label: &str| module.label_path(label);
     let hub = |error: ModuleError| module.problem(&error);
-    for npm in module.file.npm_translate_locks().map_err(hub)? {
-        let Some(lock_label) = npm.pnpm_lock else {
-            continue;
-        };
-        let lock = path(lock_label)?;
-        let manifest = beside(&lock, manifest_of("npm")?);
-        sets.push(module.hub_set(
-            npm.line,
-            npm.name,
-            Ecosystem::Npm,
-            vec![manifest],
-            vec![lock],
-        )?);
-    }
     for project in module.file.uv_projects().map_err(hub)? {
         let manifest = path(project.pyproject)?;
         let dir = manifest_dir(slice::from_ref(&manifest));
@@ -709,7 +740,7 @@ fn julia_swiftpm_nuget_sets(
     Ok(())
 }
 
-fn present(read: &dyn Fn(&str) -> io::Result<String>, rel: &str) -> bool {
+pub(super) fn present(read: &dyn Fn(&str) -> io::Result<String>, rel: &str) -> bool {
     !matches!(if_exists(read(rel)), Ok(None))
 }
 
@@ -785,7 +816,7 @@ pub(super) fn member_dirs(
     glob_dirs(dir, &glob, dirs)
 }
 
-fn glob_dirs(
+pub(super) fn glob_dirs(
     dir: &str,
     glob: &Glob,
     dirs: &dyn Fn(&str) -> io::Result<Vec<String>>,

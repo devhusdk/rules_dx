@@ -108,13 +108,24 @@ pub fn keep_operator(requirement: &str, version: &str) -> Option<String> {
     single.then(|| format!("{operator}{version}"))
 }
 
+pub(crate) fn keep_one_of(operators: &[&str], requirement: &str, version: &str) -> Option<String> {
+    let number = requirement.trim_start_matches(['^', '~', '>', '<', '=', ' ']);
+    let operator = requirement.strip_suffix(number)?.trim_end();
+    let is_version = number.split(['.', '-', '+', '!', '_']).all(|part| {
+        part.chars().all(|ch| ch.is_ascii_alphanumeric()) && !matches!(part, "x" | "X")
+    });
+    keep_operator(requirement, version).filter(|_| is_version && operators.contains(&operator))
+}
+
 pub trait Format: Sync {
     fn add(&self, text: &str, new: &New<'_>) -> Result<String, Error>;
 
     #[inline]
-    fn moved(&self, _requirement: &str, version: &str) -> Option<String> {
-        Some(self.requirement(version))
+    fn is_set_elsewhere(&self, _requirement: &str) -> bool {
+        false
     }
+
+    fn moved(&self, requirement: &str, version: &str) -> Option<String>;
 
     fn read(&self, text: &str) -> Result<Manifest, Error>;
 

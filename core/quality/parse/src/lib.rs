@@ -74,7 +74,7 @@ use quality_adapter::parsers::redocly::parse_redocly;
 use quality_adapter::parsers::regal::parse_regal;
 use quality_adapter::parsers::rustfmt::{UNFORMATTABLE, parse_rustfmt};
 use quality_adapter::parsers::sarif::parse_sarif;
-use quality_adapter::parsers::scalafix::parse_scalafix;
+use quality_adapter::parsers::scalafix::{parse_scalafix, ran_no_rules};
 use quality_adapter::parsers::scalafmt::parse_scalafmt;
 use quality_adapter::parsers::spotbugs::parse_spotbugs;
 use quality_adapter::parsers::sqlfluff::parse_sqlfluff;
@@ -183,6 +183,7 @@ pub struct Batch<'a> {
     pub cwd: &'a Path,
     pub docs: &'a [(&'a str, &'a [u8])],
     pub names: &'a [&'a str],
+    pub recheck: bool,
     pub rels: &'a [&'a str],
     pub staged: &'a [&'a str],
     pub subject: Option<&'a str>,
@@ -457,6 +458,7 @@ pub fn parse_output(
         "rubocop" => parse_rubocop(&out.stdout, &out.stderr, out.code, names, cwd),
         "ruff" | "ruff_format" => return ruff(tool_id, parser, out, batch),
         "rustfmt" => return rustfmt(tool_id, out, batch),
+        "scalafix" if batch.recheck && ran_no_rules(&out.stdout) => return Ok(Vec::new()),
         "scalafix" => parse_scalafix(&out.stdout, &out.stderr, out.code, names),
         "scalafmt" => parse_scalafmt(&out.stdout, &out.stderr, out.code, names, cwd),
         "selene" => parse_selene(&out.stdout, out.code, names),
@@ -2084,6 +2086,22 @@ pub fn place(
     Ok(diagnostics)
 }
 
+fn avro_checked(run: &Run) -> Option<&String> {
+    run.args.iter().rev().nth(1)
+}
+
+fn stopped_by_dependency(run: &Run, runs: &[Run]) -> bool {
+    let Some(own) = avro_checked(run) else {
+        return false;
+    };
+    run.code == Some(1)
+        && runs.iter().any(|other| {
+            other.code == Some(1)
+                && !other.args.contains(own)
+                && avro_checked(other).is_some_and(|file| run.args.contains(file))
+        })
+}
+
 #[inline]
 pub fn diagnose(
     stage: &ParseStage,
@@ -2193,6 +2211,7 @@ pub fn diagnose(
             cwd: root,
             docs: &docs,
             names: &names,
+            recheck: run.recheck,
             rels: &rels,
             staged: &staged,
             subject: stage.subject.as_deref(),
@@ -2231,6 +2250,7 @@ pub fn diagnose(
             cwd: root,
             docs: &docs,
             names: &staged,
+            recheck: false,
             rels: &rels,
             staged: &staged,
             subject: stage.subject.as_deref(),
@@ -2295,6 +2315,9 @@ pub fn diagnose(
         })
         .collect();
     for (run, reruns) in batches {
+        if tool_id == "avro_tools" && stopped_by_dependency(run, runs) {
+            continue;
+        }
         match parse_run(run) {
             Ok(batch) => found.extend(batch),
             Err(failed) if reruns.is_empty() => return Err(failed),

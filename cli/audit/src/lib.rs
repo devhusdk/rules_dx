@@ -20,6 +20,7 @@ mod base;
 pub mod config_schema;
 pub mod exception;
 pub mod image_scan;
+pub mod license_detect;
 pub mod license_expr;
 pub mod license_notice;
 pub mod license_policy;

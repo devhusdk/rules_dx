@@ -61,15 +61,15 @@ dx security apps/web            # the lock files the targets in this folder use
 dx security npm                 # one dependency set
 ```
 
-| Scope                                                                                    | Lock files dx checks                                           |
-| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| None, `//...` or `MODULE.bazel`                                                          | Every dependency set                                           |
-| `MODULE.bazel.lock`                                                                      | None. `dx security` checks the [Bazel modules](#bazel-modules) |
-| A dependency set name, such as `npm`                                                     | That set                                                       |
-| A lock file or manifest of a set, such as `apps/rs/Cargo.lock` or `//apps/rs:Cargo.lock` | The set that owns the file                                     |
-| A target, such as `//apps/web:server`                                                    | The sets the target uses, wherever their lock files are        |
-| Any other file, such as `apps/web/server.ts`                                             | The sets used by the targets that own the file                 |
-| A folder, such as `apps/web` or `//apps/web/...`                                         | The sets used by the targets in the folder                     |
+| Scope                                                                                    | Lock files dx checks                                    |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| None, `//...` or `MODULE.bazel`                                                          | Every dependency set                                    |
+| `MODULE.bazel.lock`                                                                      | None. dx checks the [Bazel modules](#bazel-modules)     |
+| A dependency set name, such as `npm`                                                     | That set                                                |
+| A lock file or manifest of a set, such as `apps/rs/Cargo.lock` or `//apps/rs:Cargo.lock` | The set that owns the file                              |
+| A target, such as `//apps/web:server`                                                    | The sets the target uses, wherever their lock files are |
+| Any other file, such as `apps/web/server.ts`                                             | The sets used by the targets that own the file          |
+| A folder, such as `apps/web` or `//apps/web/...`                                         | The sets used by the targets in the folder              |
 
 - dx follows everything a target depends on, including targets in external repositories, and names one target that uses each lock file.
 - dx reads each selected lock file whole.
@@ -188,7 +188,7 @@ Both commands share these.
 
 ### Bazel modules
 
-`dx security` also checks the modules in `MODULE.bazel.lock`, which is where C and C++ dependencies such as `zlib` and `curl` come from. It does so with no scope, `//...`, `MODULE.bazel` or `MODULE.bazel.lock`. You need no dependency set.
+`dx security` and `dx license` also check the modules in `MODULE.bazel.lock`, which is where C and C++ dependencies such as `zlib` and `curl` come from. They do so with no scope, `//...`, `MODULE.bazel` or `MODULE.bazel.lock`. You need no dependency set.
 
 ```text
 MODULE.bazel.lock: warning: curl@8.8.0.bcr.3 vulnerable to CVE-2024-6197 (severity Medium; fixed in 8.9.0) [vuln/CVE-2024-6197]
@@ -197,7 +197,38 @@ MODULE.bazel.lock: warning: curl@8.8.0.bcr.3 vulnerable to CVE-2024-6197 (severi
 - dx reads where each module's source comes from, then asks [OSV](https://osv.dev), a public vulnerability database, about that tag or commit. `zig` packages are checked the same way.
 - dx asks only about the sources your project uses.
 - A module dx cannot match is named as not checked, with the reason. Examples are a source repository without advisories, advisories that list no version tags and a module cut from a larger repository. A run like that is not `clean`.
-- A module that patches its source can still be reported after a patch fixed the problem. The message names those modules. Check the patch, then [accept](#accept-a-finding) the finding with `set = "bazel"`.
+- A module that patches its source can still be reported after a patch fixed the problem. The message names those modules. Check the patch, then [accept](#accept-a-finding) the finding:
+
+```sh
+dx security --accept CVE-2024-6197:curl --reason "Fixed by our patch." --expires 2027-03-01
+```
+
+`dx license` reads the license of each module:
+
+- from the `LICENSE` or `COPYING` files in the module's source, when their text matches a known license;
+- from the license that the module declares in its `BUILD` files.
+
+Some projects have more than one license:
+
+- A choice, such as `MIT` or `GPL`, is read as `MIT OR GPL-2.0-only`, so one allowed license is enough. The project must state the choice with `OR`: as two links in a license file or the `README`, or as an `SPDX-License-Identifier: A OR B` line.
+- Several license files without a stated choice are read as `A AND B`, so each one must be allowed.
+
+A module is `UNKNOWN` when the answer is not clear: it has no license file, or a text was changed beyond the names and years. dx never guesses. A `GPL`, `LGPL` or `AGPL` text outside a choice also stays `UNKNOWN` unless the module declares the license, because the text does not say which later versions apply.
+
+dx checks every module in the lock file, also rule sets and modules that only tests use, as it does for development dependencies of other languages. When dx cannot read a module's source, the run names the module.
+
+For an `UNKNOWN` module, look up the license. Then [accept](#accept-a-finding) the finding, or add an [`[[inventory]]`](#licensetoml) entry. An entry also overrides what dx reads:
+
+```toml
+[[inventory]]
+package = "zstd"
+family = "bazel"
+license = "BSD-3-Clause"
+versions = "1.5.7.bcr.3"
+text_present = true
+```
+
+Both commands name the root module extensions whose repos `MODULE.bazel.lock` does not list, because dx can't check those repos.
 
 ### Packages outside a registry
 
@@ -321,7 +352,7 @@ Expiry uses today's UTC date. Set `DX_AUDIT_TODAY=YYYY-MM-DD` to pin it.
 
 `dx license` checks every dependency set and the Bazel modules. Every license finding is an error, so it fails the run at any `--fail-on`. So is a [package list](#package-lists) that `MODULE.bazel` uses without a set.
 
-The policy is `license.toml` in the workspace root. Without it, every scope is distributed, which means that you ship it to others. Then only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC` and `Unlicense` pass. A list you leave out of the file keeps its built-in value. A list you set replaces it. `[policy.families.<family>]` tables add to the built-in ones. An unknown key fails the run. Every key is in [`license.toml`](config.md#licensetoml) of the config reference.
+The policy is `license.toml` in the workspace root. Without it, every scope is distributed, which means that you ship it to others. Then only permissive licenses pass, such as MIT, Apache-2.0, BSD, ISC, Zlib and curl. They are the ones the [Blue Oak Council list](https://blueoakcouncil.org/list) rates Model, Gold, Silver or Bronze. Copyleft licenses fail. A list you leave out of the file keeps its built-in value. A list you set replaces it. Your `blocked`, `deny` and `review` lists win over the built-in permissive licenses. `[policy.families.<family>]` tables add to the built-in ones. An unknown key fails the run. Every key is in [`license.toml`](config.md#licensetoml) of the config reference.
 
 ```toml
 [policy]
@@ -346,13 +377,13 @@ versions = ">=1.0.0, <3.0.0"
 text_present = true
 ```
 
-- A family is the kind of a dependency set, such as `npm` or `ruby`. It is not the set's name.
+- A family is the kind of a dependency set, such as `npm` or `ruby`. It is not the set's name. The family of a [Bazel module](#bazel-modules) is `bazel`.
 - `[policy] blocked`, `[policy.distributed] allow|review|deny` and `[policy.families.<family>] review` list license ids. An id in two lists fails the run, so when you move an id to another list, also set the list it was in.
 - `[distribution] internal` lists label patterns: `//...` is every scope, `//pkg/...` is `pkg` and below, `//pkg:all` is the targets in `pkg`, anything else is one label. A run is internal only when the entries cover every scope, also with `--here`.
 - An internal run fails only on `blocked`, also when the license text does not parse but names a `blocked` id. A distributed run fails on every list and on unlisted ids.
 - `MIT`, `Apache-2.0`, `BSD-2-Clause` and `BSD-3-Clause` also need their license text in a distributed run, or the finding is `license/missing-notice-text`. `--accept` does not cover that finding: add an `[[inventory]]` entry with the text, or write the `[[exception]]` yourself.
-- `[[inventory]]` needs `package`, `family`, `license` and `versions`. `versions` uses the range syntax of the ecosystem. In `ansible`, `bicep`, `dub`, `fpm`, `luarocks`, `powershell` and `zig` it is one exact version. `*` matches every version, also a package without one. `text_present` says the text ships with the package. `texts = [{ url = "https://...", sha256 = "<hex>" }]` pins license texts by URL and lowercase SHA-256 and implies `text_present`. Each URL must be `https://` and end in a file name. For a text inside an archive, pin the archive with `url` and `sha256`, and add `member = "<path in the archive>"` and `text_sha256 = "<hex>"`. `redistributable = false` records that the text may not be copied elsewhere. `copyright = ["..."]` adds copyright lines and needs `texts`. A bad entry fails the run as an invalid policy. `dx license` checks every entry, whatever the scope.
-- dx reads the license of a cargo crate from the crate itself, and downloads the crate through Bazel when needed. Every other package needs `[[inventory]]`. Without it, its license is `UNKNOWN`, which fails a distributed run. See [the first run](#the-first-run-fails). An `[[inventory]]` entry also overrides what dx reads.
+- `[[inventory]]` needs `package`, `family`, `license` and `versions`. `versions` uses the range syntax of the ecosystem. In `ansible`, `bazel`, `bicep`, `dub`, `fpm`, `luarocks`, `powershell` and `zig` it is one exact version. `*` matches every version, also a package without one. `text_present` says the text ships with the package. `texts = [{ url = "https://...", sha256 = "<hex>" }]` pins license texts by URL and lowercase SHA-256 and implies `text_present`. Each URL must be `https://` and end in a file name. For a text inside an archive, pin the archive with `url` and `sha256`, and add `member = "<path in the archive>"` and `text_sha256 = "<hex>"`. `redistributable = false` records that the text may not be copied elsewhere. `copyright = ["..."]` adds copyright lines and needs `texts`. A bad entry fails the run as an invalid policy. `dx license` checks every entry, whatever the scope.
+- dx reads the license of a cargo crate from the crate itself, and of a [Bazel module](#bazel-modules) from its source. It downloads them through Bazel when needed. Every other package needs `[[inventory]]`. Without it, its license is `UNKNOWN`, which fails a distributed run. See [the first run](#the-first-run-fails). An `[[inventory]]` entry also overrides what dx reads.
 - `[[exception]]` needs `package`, `family`, `license`, `versions`, `reason` and `expires`. It covers a finding when `package`, `family`, `license` and `versions` match. Expiry and unmatched entries fail as in `security.toml`.
 
 For editor checks, use `#:schema ./.dx/schema/license.schema.json` in the same way as in [`security.toml`](#securitytoml). `DX_AUDIT_TODAY` applies here too.
@@ -366,7 +397,7 @@ uv.lock: error: pytest@9.2.0 license UNKNOWN denied in distributed [license/UNKN
 Cargo.lock: error: which@8.0.6 license MIT missing-notice-text in distributed [license/missing-notice-text]
 ```
 
-`UNKNOWN` means that dx does not know the license. It reads licenses only for cargo crates. `missing-notice-text` means that nothing says where the license text is.
+`UNKNOWN` means that dx does not know the license. It reads licenses only for cargo crates and [Bazel modules](#bazel-modules). `missing-notice-text` means that nothing says where the license text is.
 
 If you don't ship the project, say so in `license.toml`:
 

@@ -9,7 +9,12 @@ package(
 )
 
 exports_files(
-    ["BUILD.bazel"],
+    [
+        "BUILD.bazel",
+        "JavaIgnored.java",
+        "KotlinIgnored.kt",
+        "ScalaIgnored.scala",
+    ],
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
@@ -121,6 +126,26 @@ scala_library(
     srcs = ["ScalaUnusedSilenced.scala"],
     scalacopts = ["-Wconf:cat=unused:s"],
     tags = ["manual"],
+)
+
+java_library(
+    name = "java_ignored",
+    srcs = ["JavaIgnored.java"],
+    tags = ["manual"],
+    warnings_as_errors = False,
+)
+
+kotlin_library(
+    name = "kotlin_ignored",
+    srcs = ["KotlinIgnored.kt"],
+    tags = ["manual"],
+)
+
+scala_library(
+    name = "scala_ignored",
+    srcs = ["ScalaIgnored.scala"],
+    tags = ["manual"],
+    warnings_as_errors = False,
 )
 
 starlark_library(

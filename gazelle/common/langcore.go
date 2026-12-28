@@ -677,6 +677,7 @@ type SingleDirSpec struct {
 	WrapFiles     func(files, imports []string) any
 	Mentions      func(content []byte) []string
 	Siblings      func(content []byte) map[string]string
+	Declares      func(content []byte) string
 	Tests         *TestSpec
 	SharedTests   map[string]bool
 	Binaries      *BinarySpec
@@ -1341,12 +1342,13 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	}
 	defer KeepComputed(r, from)
 	imported := lookupImports(c, ix, r, refs, from, spec)
-	imported.deps = append(imported.deps, spec.TypesConfigs...)
+	files, stale := plannedRuntimeFiles(c, r)
+	imported.deps = slices.Concat(imported.deps, spec.TypesConfigs, files)
 	if adopted, isAdopted := adoptionOf(r); isAdopted {
-		resolveAdopted(c, r, adopted, from, spec, imported)
+		resolveAdopted(c, r, adopted, from, spec, imported, stale)
 		return
 	}
-	union := UnionLabels(from, r.AttrStrings(spec.Attr), slices.Concat(imported.deps, runtimeData(c, r, spec.Attr), graph.unnamedDeps(r, from, spec)))
+	union := UnionLabels(from, r.AttrStrings(spec.Attr), slices.Concat(imported.deps, runtimeData(c, r, spec.Attr, stale), graph.unnamedDeps(r, from, spec)))
 	gone := depsOnMissingFolders(c, r.Attr(spec.Attr), from, imported.deps)
 	if len(gone) > 0 {
 		union = slices.DeleteFunc(union, func(dep string) bool { return slices.Contains(gone, dep) })
@@ -1367,14 +1369,14 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 }
 
 // Why: data also holds what a program reads when it runs, so only a library that is no longer imported or a package that is gone is stale there.
-func runtimeData(c *config.Config, r *rule.Rule, attr string) []string {
+func runtimeData(c *config.Config, r *rule.Rule, attr string, stale func(dep label.Label) bool) []string {
 	if attr != "data" {
 		return nil
 	}
 	kinds := buildGraphOf(c).kinds
 	var kept []string
 	for dep, written := range dependedIn(r, attr) {
-		if dep.Repo != "" || !isWebLibrary(kinds[dep]) && (kinds[dep] != "" || !undeclaredPackage(c, dep)) {
+		if dep.Repo != "" || !stale(dep) && !isWebLibrary(kinds[dep]) && (kinds[dep] != "" || !undeclaredPackage(c, dep)) {
 			kept = append(kept, written)
 		}
 	}

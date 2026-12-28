@@ -5,6 +5,7 @@ rust_library(
     name = "wide",
     srcs = ["src/lib.rs"],
     edition = "2021",
+    version = "0.1.0",
     visibility = ["//visibility:public"],
     deps = select({
         "@platforms//os:freebsd": ["//native"],

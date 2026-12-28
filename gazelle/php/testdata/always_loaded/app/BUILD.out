@@ -1,0 +1,39 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//php:defs.bzl", "php_library", "php_test")
+
+php_test(
+    name = "split_test",
+    srcs = [
+        "tests/SplitTest.php",
+        "tests/parts/Part.php",
+    ],
+    deps = [":app"],
+)
+
+php_library(
+    name = "app",
+    srcs = [
+        "src/Page.php",
+        "src/Test/AcmeTestCase.php",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+php_library(
+    name = "app_test_support",
+    testonly = True,
+    srcs = ["tests/parts/Part.php"],
+    visibility = ["//visibility:public"],
+)
+
+php_test(
+    name = "helper_test",
+    srcs = ["tests/HelperTest.php"],
+    deps = [":app"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

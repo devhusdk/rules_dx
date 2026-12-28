@@ -1,6 +1,7 @@
 package ownership
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -581,6 +582,42 @@ func TestGenerateReportsAMalformedMsixManifest(t *testing.T) {
 			lang := NewLanguage()
 			fixture.GenerateAndFinish(lang, msixArgs(t, tc.content))
 			fixture.WantRefusal(t, fixture.Refusal(t, lang), "ownership: pkg/demo: parse "+msixManifest+": "+tc.problem)
+		})
+	}
+}
+
+func TestPagesBuiltIntoASiteNameTheirBuilder(t *testing.T) {
+	for _, tc := range []struct {
+		name, pkg, page string
+		files           map[string]string
+		want            string
+	}{
+		{"MyST page", "docs", "index.md", map[string]string{"docs/conf.py": "extensions = [\"myst_parser\"]\n"}, "sphinx"},
+		{"page below a Sphinx folder", "docs/guide", "index.md", map[string]string{"docs/conf.py": "extensions = [\"myst_nb\"]\n"}, "sphinx"},
+		{"Sphinx without Markdown", "docs", "index.md", map[string]string{"docs/conf.py": "extensions = []\n"}, ""},
+		{"page outside Sphinx", "docs", "index.md", nil, ""},
+		{"Javadoc overview", "src/main/javadoc", "overview.html", nil, "javadoc"},
+		{"other HTML page", "docs", "overview.html", nil, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{tc.pkg + "/" + tc.page: "# Title\n"}
+			maps.Copy(files, tc.files)
+			files[tc.pkg+"/BUILD.bazel"] = ""
+			args := fixture.Args(t, tc.pkg, files, []string{"BUILD.bazel", tc.page})
+			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			var got []string
+			for _, r := range fixture.GenerateAndFinish(NewLanguage(), args).Gen {
+				if slices.Contains(r.AttrStrings("srcs"), tc.page) {
+					got = append(got, r.AttrString("site_builder"))
+				}
+			}
+			if !slices.Equal(got, []string{tc.want}) {
+				t.Errorf("site_builder = %q, want %q", got, tc.want)
+			}
 		})
 	}
 }

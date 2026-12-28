@@ -1,0 +1,16 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load(":pub_command_tests.bzl", "pub_command_test")
+
+pub_command_test(
+    name = "pub_command_test",
+    size = "small",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "pub_command_tests.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)

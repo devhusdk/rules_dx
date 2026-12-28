@@ -384,6 +384,50 @@ depends: [
     }
 
     #[test]
+    fn a_pin_that_an_edited_manifest_excludes_or_no_longer_needs_is_solved_again() {
+        let both = OLD_FMT_LITE.replace(
+            "depends: [",
+            "depends: [\n  \"either-sum\" {= \"1.0.0\"}\n  \"checker\" {= \"2.0.0\"}\n  \"conf-sum\" {= \"1\"}",
+        );
+        for (depends, wanted) in [
+            (
+                "\"checker\" \"either-sum\" \"fmt-lite\" {>= \"0.8\" & < \"0.9\"}",
+                [
+                    ("checker", "2.0.0"),
+                    ("either-sum", "1.0.0"),
+                    ("fmt-lite", "0.8.0"),
+                ]
+                .as_slice(),
+            ),
+            (
+                "\"checker\" \"either-sum\" \"fmt-lite\" {>= \"0.9\"}",
+                &[
+                    ("checker", "2.0.0"),
+                    ("either-sum", "1.0.0"),
+                    ("fmt-lite", "0.9.0"),
+                ],
+            ),
+            (
+                "\"checker\"",
+                &[("checker", "2.0.0"), ("fmt-lite", "0.8.0")],
+            ),
+            ("\"fmt-lite\"", &[("fmt-lite", "0.8.0")]),
+        ] {
+            let manifest = format!("opam-version: \"2.0\"\ndepends: [{depends}]\n");
+            let dir = dx_lock_testing::dir_with(&[
+                ("app.opam", manifest.as_str()),
+                ("app.opam.locked", both.as_str()),
+            ]);
+            assert_eq!(
+                lock(dir.path(), &Site::default()),
+                Ok(Outcome::Written),
+                "{depends}"
+            );
+            assert_eq!(versions(dir.path()), pairs(wanted), "{depends}");
+        }
+    }
+
+    #[test]
     fn an_upgrade_moves_only_the_packages_it_names() {
         let hub = dx_families::hub("opam").expect("opam is registered");
         let source = repository();

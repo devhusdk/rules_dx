@@ -182,6 +182,8 @@ there to `scala3`. See the
 It uses the `.scalafix.conf` at the workspace root instead of the config rules_dx
 ships. To start from a copy of the shipped rules, run `dx config override scalafix`.
 See [configs you copy](../docs/cli/commands/config.md#configs-you-copy).
+In a file that `dx lint --apply` changed, only its syntactic rules run again,
+because the semantic rules need a new build. The next `dx lint` runs them all.
 
 ### Shipped config
 

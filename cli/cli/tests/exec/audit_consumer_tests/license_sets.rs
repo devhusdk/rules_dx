@@ -2,7 +2,7 @@ use super::{
     MANIFEST, MANIFEST_DIGEST, clean_runner, consumer_harness, error_event, findings, hub_lock,
     package_licenses, results_complete, run_with,
 };
-use crate::test_support::{UV_LOCK, event_codes, json_events};
+use crate::test_support::{Harness, UV_LOCK, event_codes, json_events};
 use dx_adopt::dependency_sets::Ecosystem;
 use std::fs;
 use std::path::Path;
@@ -386,4 +386,73 @@ fn consumer_audit_names_a_broken_manifest_or_lock_of_a_set_once() {
             assert_eq!(named, 1, "{command} {broken}: {message}");
         }
     }
+}
+
+const MIT_TEXT: &str = r#"MIT License
+
+Copyright (c) 2024 Demo Authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+"#;
+
+fn zlib_module_harness(name: &str) -> Harness {
+    let module = "module(name = \"rules_demo\")\nbazel_dep(name = \"zlib\", version = \"1.3.1\")\n";
+    let harness = consumer_harness(name, module, false);
+    harness.write_source(
+        "MODULE.bazel.lock",
+        &format!(
+            r#"{{"lockFileVersion":26,"registryFileHashes":{{"https://bcr.bazel.build/modules/zlib/1.3.1/source.json":"{MANIFEST_DIGEST}"}}}}"#
+        ),
+    );
+    harness.query.script_stdout("");
+    fs::create_dir_all(harness.query.output_base.join("external/zlib+")).expect("module source");
+    harness
+}
+
+#[test]
+fn consumer_license_reads_a_locked_bazel_module_from_its_license_file() {
+    let harness = zlib_module_harness("license-module-file");
+    let source = harness.query.output_base.join("external/zlib+");
+    fs::write(source.join("LICENSE"), MIT_TEXT).expect("license file");
+
+    let (code, out, err) = run_with(&["license", "--output=json"], &clean_runner(), &harness);
+    assert_eq!(code, 0, "{out}{err}");
+}
+
+#[test]
+fn consumer_license_reports_a_locked_bazel_module_as_unknown_until_it_is_listed() {
+    let harness = zlib_module_harness("license-modules");
+
+    let (code, out, err) = run_with(&["license", "--output=json"], &clean_runner(), &harness);
+    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(
+        package_licenses(&out),
+        [("zlib".to_owned(), "UNKNOWN".to_owned())],
+        "{out}"
+    );
+
+    harness.write_source(
+        "license.toml",
+        "[[inventory]]\npackage = \"zlib\"\nfamily = \"bazel\"\nlicense = \"MIT\"\nversions = \"1.3.1\"\ntext_present = true\n",
+    );
+    harness.query.script_stdout("");
+    let (listed_code, listed_out, listed_err) =
+        run_with(&["license", "--output=json"], &clean_runner(), &harness);
+    assert_eq!(listed_code, 0, "{listed_out}{listed_err}");
 }

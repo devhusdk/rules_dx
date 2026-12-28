@@ -10,6 +10,7 @@ load("//flutter:defs.bzl", "flutter_test")
 load("//fortran:defs.bzl", "fortran_test")
 load("//fsharp:defs.bzl", "fsharp_test")
 load("//go:defs.bzl", "go_bench", "go_test")
+load("//haskell:defs.bzl", "haskell_test")
 load("//java:defs.bzl", "java_test")
 load("//javascript:defs.bzl", "javascript_test")
 load("//julia:defs.bzl", "julia_test")
@@ -102,6 +103,11 @@ default_attrs(
             "go_test",
             go_test,
             {"srcs": ["demo_test.go"]},
+        ),
+        (
+            "haskell_test",
+            haskell_test,
+            {"srcs": ["DemoTest.hs"]},
         ),
         (
             "java_test",

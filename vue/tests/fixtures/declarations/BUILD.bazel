@@ -17,6 +17,7 @@ vue_library(
 vue_library(
     name = "PlainLabel",
     srcs = ["PlainLabel.vue"],
+    tags = ["manual"],
     deps = [
         ":tsconfig",
         "//:node_modules/vue",
@@ -70,6 +71,7 @@ typescript_config(
     name = "tsconfig",
     src = "tsconfig.json",
     visibility = ["//visibility:public"],
+    deps = ["//:package_json"],
 )
 
 starlark_library(

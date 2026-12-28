@@ -4,7 +4,7 @@ load("@rules_dx//capnproto:rust.bzl", "capnproto_rust_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 
 capnproto_library(
-    name = "multi",
+    name = "multi_capnp",
     srcs = [
         "path.capnp",
         "point.capnp",
@@ -13,20 +13,20 @@ capnproto_library(
 )
 
 capnproto_cc_library(
-    name = "multi_cc",
+    name = "multi_capnp_cc",
     visibility = ["//visibility:public"],
-    deps = [":multi"],
+    deps = [":multi_capnp"],
 )
 
 capnproto_java_library(
-    name = "multi_java",
+    name = "multi_capnp_java",
     visibility = ["//visibility:public"],
-    deps = [":multi"],
+    deps = [":multi_capnp"],
 )
 
 capnproto_rust_library(
-    name = "multi_rust",
-    library = ":multi",
+    name = "multi_capnp_rust",
+    library = ":multi_capnp",
     visibility = ["//visibility:public"],
 )
 

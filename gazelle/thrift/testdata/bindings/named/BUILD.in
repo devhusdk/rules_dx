@@ -2,13 +2,13 @@ load("@rules_dx//thrift:defs.bzl", "thrift_library")
 load("@rules_dx//thrift:rust.bzl", "thrift_rust_library")
 
 thrift_library(
-    name = "named",
+    name = "named_thrift",
     srcs = ["size.thrift"],
     visibility = ["//visibility:public"],
 )
 
 thrift_rust_library(
     name = "crate",
-    library = ":named",
+    library = ":named_thrift",
     visibility = ["//visibility:public"],
 )

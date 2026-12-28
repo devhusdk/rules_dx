@@ -17,10 +17,27 @@ const (
 	junitPlatform = "junit_platform"
 	kotlinTest    = "kotlin.test"
 	junitDepsAttr = "runtime_deps"
+	junitLauncher = "org.junit.platform.launcher.core"
+	kotestRunner  = "io.kotest.runner.junit.platform"
 	scalaTest     = "org.scalatest"
 )
 
-var junitPlatformPackages = []string{"org.junit.jupiter.engine", "org.junit.platform.launcher.core"}
+const Kotest = "io.kotest"
+
+var (
+	jupiterPackages = []string{"org.junit.jupiter.engine", junitLauncher}
+	kotestPackages  = []string{kotestRunner, junitLauncher}
+)
+
+type junitUse struct {
+	junit  string
+	kotest bool
+}
+
+func junitUseOf(src ParsedSource) junitUse {
+	junit := junitOf(src)
+	return junitUse{junit: junit, kotest: src.uses(Kotest+".core.spec") || junit == "" && src.uses(Kotest)}
+}
 
 func junitOf(src ParsedSource) string {
 	switch {
@@ -39,9 +56,9 @@ func hasMavenPackage(c *config.Config, name string) bool {
 	return len(labels) > 0
 }
 
-func junitPlatformLabels(c *config.Config) []string {
+func junitPlatformLabels(c *config.Config, packages []string) []string {
 	var out []string
-	for _, name := range junitPlatformPackages {
+	for _, name := range packages {
 		labels, _ := ExternalLabels(c, "maven", name)
 		if len(labels) == 0 {
 			return nil
@@ -62,8 +79,23 @@ type jvmRunner struct {
 	deps     []string
 }
 
+func testRunner(c *config.Config, use junitUse) jvmRunner {
+	runner := junitRunner(c, use.junit)
+	if !use.kotest {
+		return runner
+	}
+	labels := junitPlatformLabels(c, kotestPackages)
+	if len(labels) == 0 {
+		return runner
+	}
+	if use.junit != "" && runner.selected {
+		labels = UnionStrings(labels, runner.deps)
+	}
+	return jvmRunner{name: junitPlatform, selected: true, deps: labels}
+}
+
 func junitRunner(c *config.Config, junit string) jvmRunner {
-	labels := junitPlatformLabels(c)
+	labels := junitPlatformLabels(c, jupiterPackages)
 	if junit == kotlinTest {
 		junit = ""
 		if hasMavenPackage(c, kotlinTestJupiter) {

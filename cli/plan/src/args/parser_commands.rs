@@ -1129,6 +1129,12 @@ fn an_unknown_platform_name_lists_the_known_ones() {
 
 #[test]
 fn hosts_reject_unknown_hosts_and_fixes() {
+        assert_eq!(
+            parse(&strings(&["lint", "--hosts=web_wasm32"]))
+                .expect("target platform")
+                .hosts,
+            ["web_wasm32"]
+        );
     drop(parse(&strings(&["lint", "--hosts=plan9_x86_64"])).expect_err("unknown host"));
     for fixes in ["--apply", "--diff"] {
         assert!(matches!(

@@ -244,6 +244,22 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
             "use a Bazel rule for the ones you still need",
         ));
     }
+    if !project.compiler_plugins.is_empty() {
+        let names: Vec<&str> = project.compiler_plugins.iter().map(String::as_str).collect();
+        unmoved.push(note(
+            file,
+            format!("Kotlin compiler plugins: {}", list(&names)),
+            "declare each with kt_compiler_plugin and list it in plugins of the targets that need it",
+        ));
+    }
+    if !project.opt_ins.is_empty() {
+        let names: Vec<&str> = project.opt_ins.iter().map(String::as_str).collect();
+        unmoved.push(note(
+            file,
+            format!("Kotlin opt-ins: {}", list(&names)),
+            "set them as x_optin of a kt_kotlinc_options target and name it in kotlinc_opts",
+        ));
+    }
     let managed: Vec<&str> = project
         .managed
         .iter()

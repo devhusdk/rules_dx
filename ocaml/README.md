@@ -420,7 +420,11 @@ A stub that includes a header of the OCaml runtime, such as
 writes that too.
 
 A stub whose symbol is not reachable through `cc_deps` fails at link time.
-Bytecode, the default, does not support `cc_deps`. Run such a test natively:
+
+Bytecode, the default, links the stubs into a shared library next to the
+program, and `ocamlrun` loads it. An `external` with `[@unboxed]` or
+`[@untagged]` names two C functions, and bytecode calls the first one. Windows
+bytecode cannot load `cc_deps`, so build such a program natively there:
 
 ```sh
 bazel test //app:binding_test --@rules_dx//ocaml:emitter=sys

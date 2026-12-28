@@ -1,9 +1,9 @@
 """The automatic <name>.sbom of whatever can be deployed."""
 
 load("@package_metadata//providers:package_metadata_info.bzl", "PackageMetadataInfo")
-load("//core:wrapper.bzl", "dx_output_tags", "dx_pick_kwargs")
+load("//core:outputs.bzl", "dx_output_tags", "dx_pick_kwargs")
 
-visibility(["//deploy/private/sbom_demo", "//rust/private", "//rust/tests"])
+visibility(["//core", "//deploy/private/sbom_demo", "//ocaml/private", "//rust/tests", "//typescript/private"])
 
 DxSbomInfo = provider(
     doc = "The packages in one target's dependency closure.",
@@ -68,6 +68,15 @@ def _targets(value):
         return [item for item in value.keys() + value.values() if type(item) == "Target"]
     return [value] if type(value) == "Target" else []
 
+def _ships_source(label, ctx):
+    for attr in dir(ctx.rule.files):
+        if attr.startswith("_"):
+            continue
+        for file in getattr(ctx.rule.files, attr):
+            if file.is_source and file.owner and file.owner.repo_name == label.repo_name:
+                return True
+    return False
+
 def _sbom_aspect_impl(target, ctx):
     declared = {}
     for attr in _METADATA_ATTRS:
@@ -77,7 +86,7 @@ def _sbom_aspect_impl(target, ctx):
     own = [depset(declared.keys())]
     metadata = [depset(declared.keys())]
     files = declared.values()
-    seen = [depset(_external(target.label))]
+    seen = [depset(_external(target.label) if _ships_source(target.label, ctx) else [])]
     labeled = [depset(_external(target.label) if declared else [])]
     ships_own_files = declared and _external(target.label)
     for attr in _EDGES:

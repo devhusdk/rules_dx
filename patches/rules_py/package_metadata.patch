@@ -1,5 +1,5 @@
 Upstream: held (aspect-build/rules_py)
-Why: Each `whl_install` repository carries `package_metadata` with its `pkg:pypi` PURL as the default of its targets, so a build's software bill of materials names every Python package it holds (upstream: held, aspect-build/rules_py; drop when a rules_py release has it)
+Why: Each `whl_install` and `whl_dist` repository carries `package_metadata` with its `pkg:pypi` PURL as the default of its targets, so a build's software bill of materials names every Python package it holds (upstream: held, aspect-build/rules_py; drop when a rules_py release has it)
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
 @@ -15,6 +15,7 @@
@@ -79,3 +79,45 @@ Why: Each `whl_install` repository carries `package_metadata` with its `pkg:pypi
          "whls": attr.string(),
          "sbuild": attr.label(),
          "sbuild_console_scripts": attr.string_list(),
+--- a/uv/private/whl_install/dist_repository.bzl
++++ b/uv/private/whl_install/dist_repository.bzl
+@@ -13,6 +13,8 @@
+ 
+ load("@bazel_tools//tools/build_defs/repo:cache.bzl", "DEFAULT_CANONICAL_ID_ENV", "get_default_canonical_id")
+ load("@bazel_tools//tools/build_defs/repo:utils.bzl", "get_auth")
++load("@package_metadata//purl:purl.bzl", "purl")
++load("//uv/private:normalize_name.bzl", "normalize_name")
+ load("//uv/private/pprint:defs.bzl", "indent", "pprint")
+ load(":metadata.bzl", "extract_install_metadata")
+ 
+@@ -22,6 +24,21 @@
+         return ""
+     return "\n    {} = {},".format(name, indent(pprint(list(values)), " " * 4).lstrip())
+ 
++_PACKAGE_METADATA = """load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
++
++package_metadata(
++    name = "package_metadata",
++    purl = {purl},
++    visibility = ["//visibility:public"],
++)
++"""
++
++def _write_package_metadata(rctx, basename):
++    name, version = basename.split("-")[:2]
++    identity = purl.builder().type("pypi").name(normalize_name(name).replace("_", "-")).version(version).build()
++    rctx.file("_package_metadata/BUILD.bazel", _PACKAGE_METADATA.format(purl = repr(identity)))
++    rctx.file("REPO.bazel", "repo(default_package_metadata = [\"//_package_metadata:package_metadata\"])\n")
++
+ def _whl_dist_impl(rctx):
+     basename = rctx.attr.downloaded_file_path
+ 
+@@ -75,6 +92,8 @@
+         record_paths = _attr("record_paths", meta.record_paths),
+     ))
+ 
++    _write_package_metadata(rctx, basename)
++
+     # Hashless wheels record the discovered checksum so a re-fetch stays
+     # pinned, matching http_file.
+     if rctx.attr.sha256:

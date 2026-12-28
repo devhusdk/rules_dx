@@ -13,6 +13,7 @@ protobuf++protoc+prebuilt_protoc.{os}_{cpu} scala  # rules_scala compiles the .p
 rules_android+ flutter  # rules_flutter loads its Android rules
 rules_apple+ flutter  # rules_flutter loads its iOS rules
 rules_cc+ *  # Bazel's own tools load it, so every Bazel build fetches it
+rules_cc_autoconf+ ruby  # native gems get a pkg-config of the build, and its rules load it
 rules_cc++cc_configure_extension+local_config_cc_toolchains *  # written by a repository rule, downloads nothing; every C++ toolchain resolution loads it
 rules_cc++compatibility_proxy+cc_compatibility_proxy *  # written by a repository rule, downloads nothing; rules_cc loads it
 rules_dart+ flutter  # Flutter builds on Dart

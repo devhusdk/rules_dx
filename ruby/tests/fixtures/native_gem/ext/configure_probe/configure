@@ -44,6 +44,10 @@ int main() { std::cout << "c++" << std::endl; }' >conftest.cpp
 if ! run "${CXX:-}" "${CXXFLAGS:-}" "${LDFLAGS:-}" -o conftest conftest.cpp "${LIBS:-}" || ! ./conftest; then
   fail "C++ compiler cannot create executables"
 fi
+CC_BY_NAME=$(find_tool cc gcc)
+if ! "$CC_BY_NAME" -Werror -c -o conftest.o conftest.c || ! "$CC_BY_NAME" -o conftest conftest.o || ! ./conftest; then
+  fail "a C compiler found by name cannot create executables"
+fi
 rm -f conftest*
 
 directory=$(pwd -P)
@@ -57,3 +61,9 @@ bundled.o: bundled/bundled.c
 	$CC ${CFLAGS:-} -c -o bundled.o bundled/bundled.c
 MAKEFILE
 ln -s library.mk library.link
+cat >bundled.pc <<PC
+Name: bundled
+Description: The library of the gem
+Version: 1
+Libs: -L$directory -lbundled
+PC

@@ -114,6 +114,9 @@ Then run `dx check` and commit `.dx/bazelrc` with the config. The [config table]
 - `julialint`: paths in `exclude`, `include` and `[[override]]` start at the workspace root. `dx check` fails on an unknown key or rule.
 - `fsharplint`: only the rules in your file run.
 - `qmllint`: a category you leave out has the default of qmllint. `dx typecheck` reads the same file.
+- `ty`: dx passes the import paths of each target itself, so a module in `root` or `extra-paths` is found only when a target in `deps` has it. Remove `python` and `typeshed` from `[environment]`: `dx typecheck` fails on a folder it does not have.
+- `ty`: dx does not read `[tool.ty]` in `pyproject.toml`. Move it to `ty.toml`.
+- `ty`: the shipped config accepts any import in a notebook. Keep its `[[overrides]]` section if you want that.
 - `hadolint`: `dx check` still asks for a digest on each base image and a reason in each ignore comment.
 - `perlcritic`: `dx check` still asks for `use warnings FATAL => 'all'` and a reason in each `## no critic`.
 

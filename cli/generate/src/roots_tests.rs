@@ -304,9 +304,17 @@ fn a_config_dx_does_not_read_is_named_with_the_way_to_bind_it() {
             "ty",
             "pyproject.toml",
             "[tool.ty.rules]\n",
+            &["read [tool.ty] in pyproject.toml; move its rules to ty.toml"],
+        ),
+        (
+            "fortran",
+            "lint",
+            "fortitude",
+            "pyproject.toml",
+            "[tool.fortitude.check]\n",
             &[
-                "read [tool.ty] in pyproject.toml for ty; move it to a file that ends in .toml",
-                "config:config_ty in .bazelrc",
+                "read [tool.fortitude] in pyproject.toml for fortitude; move it to a file that ends in .toml",
+                "config:config_fortitude in .bazelrc",
             ],
         ),
     ] {
@@ -335,6 +343,21 @@ fn a_config_dx_does_not_read_is_named_with_the_way_to_bind_it() {
         let unselected = run_for(root, "toml", own);
         assert_eq!(unselected.warnings, Vec::<String>::new(), "{file}");
     }
+}
+
+#[test]
+fn a_ty_table_is_not_named_beside_a_ty_toml() {
+    let files = ["pyproject.toml", "ty.toml"];
+    let dir = workspace(&[(files[0], "[tool.ty.rules]\n"), (files[1], "")]);
+    write(
+        dir.path(),
+        "MODULE.bazel",
+        &tagged("python", "typecheck", "ty"),
+    )
+    .expect("module");
+    let report = run_for(dir.path(), "python", &files);
+    assert_eq!(report.warnings, Vec::<String>::new());
+    assert_eq!(listed(dir.path()), "ty.toml");
 }
 
 #[test]

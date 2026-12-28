@@ -41,12 +41,13 @@ impl Newcomer {
         for dir in [&home, &cwd] {
             fs::create_dir_all(dir).expect("directory");
         }
+        let fakes =
+            dx_testing::fake_generate_bazel_path(&base.join("bin"), &env_file("DX_FAKE_GENERATE"));
         Self {
             base: base.to_path_buf(),
-            bin: dx_testing::fake_generate_bazel_path(
-                &base.join("bin"),
-                &env_file("DX_FAKE_GENERATE"),
-            ),
+            bin: dx_test_git::path_with_git([PathBuf::from(fakes)])
+                .into_string()
+                .expect("UTF-8 PATH"),
             home,
             cwd,
             created: Vec::new(),

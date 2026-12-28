@@ -23,8 +23,16 @@ def test_realpath_of_bytes_stays_in_the_runfiles() -> None:
 
 
 def test_interpreter_still_resolves_to_its_installation() -> None:
-    """Follow the links of the interpreter out of the workspace of the test."""
-    assert _HERE.parents[1] not in Path(sys.executable).resolve().parents
+    """Follow the links of the interpreter out of the workspace of the test.
+
+    In a virtual environment on Windows, sys.executable is a launcher in the workspace.
+    """
+    interpreter = (
+        Path(sys.base_prefix, "python.exe")
+        if sys.platform == "win32"
+        else Path(sys.executable)
+    )
+    assert _HERE.parents[1] not in interpreter.resolve().parents
 
 
 def test_child_python_stays_in_the_runfiles() -> None:

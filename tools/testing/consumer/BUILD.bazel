@@ -18,6 +18,7 @@ rust_test(
     crate_name = "consumer_fixture_test",
     env = {"DX_CONFORMANCE_CASE_FILTER": CASE_FILTER},
     deps = [
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",

@@ -512,6 +512,10 @@ testRuntime = ["launcher"]
 	fixture.Rerun(t, NewLanguage, "",
 		fixture.Step{
 			Write: map[string]string{"maven_install.json": lock, "gradle/libs.versions.toml": catalog, "Main.java": main, "MainTest.java": test},
+			Notices: []string{
+				`java_binary "Main" in pkg/demo/BUILD.bazel: added @maven//:com_h2database_h2 to runtime_deps from the runtime and testRuntime bundles of the version catalog`,
+				`java_test "main_test" in pkg/demo/BUILD.bazel: added @maven//:com_h2database_h2, @maven//:org_junit_platform_junit_platform_launcher to runtime_deps from the runtime and testRuntime bundles of the version catalog`,
+			},
 			Resolved: `java_library(
     name = "demo",
     srcs = ["Main.java"],

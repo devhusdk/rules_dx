@@ -1,6 +1,7 @@
 package common
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -93,9 +94,27 @@ func addRuntimeLabels(args language.GenerateArgs, r *rule.Rule, test bool) {
 	if len(labels) == 0 {
 		return
 	}
-	if old := writtenRule(args, r); test && old != nil && old.Attr(runtimeDepsAttr) != nil {
+	old := writtenRule(args, r)
+	noticeRuntimeLabels(args, r, old, labels)
+	if test && old != nil && old.Attr(runtimeDepsAttr) != nil {
 		appendLabels(old, labels)
 		return
 	}
 	r.SetAttr(runtimeDepsAttr, UnionStrings(r.AttrStrings(runtimeDepsAttr), labels))
+}
+
+func noticeRuntimeLabels(args language.GenerateArgs, r, old *rule.Rule, labels []string) {
+	var written []string
+	if old != nil {
+		written = old.AttrStrings(runtimeDepsAttr)
+	}
+	added := slices.DeleteFunc(slices.Clone(labels), func(l string) bool { return slices.Contains(written, l) })
+	if len(added) == 0 {
+		return
+	}
+	buildFile := BuildFilePath(args.Config, args.Rel)
+	depNotices.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf(
+		"%s %q in %s: added %s to runtime_deps from the %s and %s bundles of the version catalog",
+		r.Kind(), r.Name(), buildFile, strings.Join(added, ", "), runtimeBundle, testRuntimeBundle,
+	)})
 }

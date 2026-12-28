@@ -70,6 +70,12 @@ def relocated(text, placeholder, path, windows):
         text = text.replace(prefix, relative_prefix(path))
     return text
 
+def release_header(text):
+    """Returns the text of an OCaml header whose checks for the debug runtime no longer follow DEBUG, which C toolchains define in a debug build."""
+    for condition in ["#ifdef %s\n", "defined(%s)"]:
+        text = text.replace(condition % "DEBUG", condition % "CAML_DEBUG_RUNTIME")
+    return text
+
 def _install_package(rctx, package):
     windows = rctx.attr.windows
     stem = conda_stem(package.archive.urls[0])
@@ -97,6 +103,8 @@ def _install_package(rctx, package):
         content = rctx.read(real, watch = "no")
         rctx.delete(path)
         rctx.file(path, content, executable = path.startswith("bin/"))
+    for path in [entry["_path"] for entry in paths if entry["_path"].startswith("lib/ocaml/caml/")]:
+        rctx.file(path, release_header(rctx.read(path)), executable = False)
     missing = [entry["_path"] for entry in paths if not rctx.path(entry["_path"]).exists]
     if missing:
         fail("OCaml package " + package.name + " is missing " + repr(missing) + " after extraction")

@@ -1,9 +1,8 @@
-load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//julia:defs.bzl", "julia_binary")
 load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//julia/private/tools:julia_tool.bzl", "dx_julia_tool")
-load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 julia_binary(
@@ -25,18 +24,7 @@ exec_tool(
     testonly = True,
     target_compatible_with = JULIA_COMPATIBLE_WITH,
     tool = ":jet",
-)
-
-rust_test(
-    name = "jet_cli_test",
-    srcs = ["jet_cli_test.rs"],
-    data = [":jet_exec"],
-    env = {"JULIA_JET": "$(rootpath :jet_exec)"},
-    target_compatible_with = JULIA_COMPATIBLE_WITH,
-    deps = [
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-    ],
+    visibility = ["//julia/private/tools/jet/tests:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")
@@ -44,9 +32,4 @@ module_srcs(name = "module_srcs")
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
-)
-
-toml_library(
-    name = "toml_files",
-    srcs = ["Cargo.toml"],
 )

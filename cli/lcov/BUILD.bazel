@@ -29,7 +29,7 @@ rust_library(
         "src/xml.rs",
     ],
     visibility = VIS_CLI_TOOLS + [
-        "//php/private/coverage:__pkg__",
+        "//php/private/coverage/merger:__pkg__",
         "//zig/tests/fixtures/sancov:__pkg__",
     ],
     deps = all_crate_deps(normal = True) + [

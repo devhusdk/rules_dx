@@ -97,6 +97,7 @@ rules_rust.patch(
         "//patches:rules_rust/extern_noprelude.patch",
         "//patches:rules_rust/library_apple_deployment_target.patch",
         "//patches:rules_rust/clippy_nested_configs.patch",
+        "//patches:rules_rust/staticlib_profiler_runtime.patch",
     ],
     strip = 1,
 )
@@ -1717,6 +1718,12 @@ dx_pins.archive(
     pins = "//java:pins.json",
 )
 dx_pins.archive(
+    name = "dx_pmd_core_src",
+    build = "//java/private:pmd_core.BUILD.bazel",
+    patches = ["//patches:pmd/lone_surrogates.patch"],
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
     name = "dx_sbt_launch",
     pins = "//java:pins.json",
 )
@@ -2800,6 +2807,7 @@ use_repo(
     "dx_ocaml_src",
     "dx_opam_repository",
     "dx_penlight",
+    "dx_pmd_core_src",
     "dx_powershell_toolchains__linux_arm64",
     "dx_powershell_toolchains__linux_x86_64",
     "dx_powershell_toolchains__macos_arm64",
@@ -3122,6 +3130,7 @@ single_version_override(
         "//patches:rules_flutter/web_sdk_without_dart_bin.patch",
         "//patches:rules_flutter/dev_root_published_sky_engine.patch",
         "//patches:rules_flutter/module_aspect_public.patch",
+        "//patches:rules_flutter/go_router_pub_extension.patch",
     ],
     version = "0.4.1",
 )

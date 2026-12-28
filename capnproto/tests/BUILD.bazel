@@ -1,4 +1,5 @@
-load("//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_java_library", "capnproto_library", "capnproto_rust_library")
+load("//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_java_library", "capnproto_library")
+load("//capnproto:rust.bzl", "capnproto_rust_library")
 load("//cc:defs.bzl", "cc_test")
 load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:failure_test.bzl", "failure_tests")

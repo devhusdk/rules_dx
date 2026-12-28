@@ -27,5 +27,6 @@ starlark_library(
         "defs.bzl",
         "library.bzl",
         "providers.bzl",
+        "rust.bzl",
     ],
 )

@@ -1,0 +1,21 @@
+"""The pmd-core classes that rules_dx patches, ahead of the rest of PMD."""
+
+load("@rules_java//java:defs.bzl", "java_library")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["META-INF/maven/net.sourceforge.pmd/pmd-core/pom.properties"])
+
+java_library(
+    name = "pmd",
+    srcs = ["net/sourceforge/pmd/lang/rule/xpath/internal/DomainConversion.java"],
+    runtime_deps = [
+        "@dx_pmd//:net_sourceforge_pmd_pmd_cli",
+        "@dx_pmd//:net_sourceforge_pmd_pmd_java",
+    ],
+    deps = [
+        "@dx_pmd//:net_sf_saxon_Saxon_HE",
+        "@dx_pmd//:net_sourceforge_pmd_pmd_core",
+        "@dx_pmd//:org_checkerframework_checker_qual",
+    ],
+)

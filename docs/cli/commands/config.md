@@ -70,6 +70,7 @@ Then run `dx check` and commit `.dx/bazelrc` with the config.
 - Set no `level` when you include the shipped rules, and do not include the two extensions below. PHPStan would run each shared rule twice, so errors double and a baseline no longer fits. Without the shipped rules, set a `level`.
 - dx uses the first of `.phpstan.neon`, `phpstan.neon`, `.phpstan.neon.dist`, `phpstan.neon.dist`, `.phpstan.dist.neon` and `phpstan.dist.neon`, and none in a subfolder.
 - A baseline, `.neon` or `.php`, counts when `includes` names it.
+- From a `.php` file in `includes`, `dx check` also takes each `.neon` or `.neon.dist` file that the file names as a whole quoted string, such as `__DIR__ . '/phpstan-baseline.neon'`.
 - Write plain paths inside the repo in `includes`, `bootstrapFiles`, `scanFiles` and `stubFiles`. `dx check` fails on a parameter such as `%rootDir%` there. It does not read `scanDirectories`: list the files in `scanFiles`.
 - You can include the rules of `phpstan-strict-rules` and `phpstan-deprecation-rules` from `vendor/phpstan/`. `dx check` uses its own copy of both, and fails on any other file in `vendor/`. It loads no extension on its own, also when you use `phpstan/extension-installer`.
 - For the bleeding edge rules, include `phar://phpstan.phar/conf/bleedingEdge.neon`.

@@ -1,0 +1,25 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//csharp:defs.bzl", "csharp_library", "csharp_test")
+
+package(default_testonly = True)
+
+csharp_library(
+    name = "messages",
+    srcs = ["Messages.cs"],
+    resources = ["Texts.resx"],
+)
+
+csharp_test(
+    name = "messages_test",
+    srcs = ["MessagesTest.cs"],
+    runner = "xunit",
+    deps = [
+        ":messages",
+        "@nuget//xunit.v3",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

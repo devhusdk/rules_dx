@@ -379,3 +379,41 @@ func TestGenerateMainReportsUnresolvedImportsOfAGeneratedBinary(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveUsingRelativeToEnclosingNamespace(t *testing.T) {
+	for _, tc := range []struct{ name, src, want string }{
+		{"file scoped", "namespace Tool.App;\n\nusing Internal;\n\nclass Runner {}\n", "//inner"},
+		{"block", "namespace Tool\n{\n    using Internal;\n\n    class Runner {}\n}\n", "//inner"},
+		{"above the namespace", "using Internal;\n\nnamespace Tool;\n\nclass Runner {}\n", "//outer"},
+		{"global alias", "namespace Tool;\n\nusing global::Internal;\n\nclass Runner {}\n", "//outer"},
+		{"no enclosing match", "namespace Other;\n\nusing Internal;\n\nclass Runner {}\n", "//outer"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.Write(t, root, "inner/Helper.cs", "namespace Tool.Internal;\n\nclass Helper {}\n")
+			fixture.Write(t, root, "outer/Other.cs", "namespace Internal;\n\nclass Other {}\n")
+			lang := common.MustAs[*common.SingleLang](NewLanguage())
+			lang.Before(context.Background())
+			index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
+				return lang
+			})
+			for _, lib := range []struct{ pkg, src string }{{"inner", "Helper.cs"}, {"outer", "Other.cs"}} {
+				r := rule.NewRule(LibraryKind, lib.pkg)
+				r.SetAttr("srcs", []string{lib.src})
+				index.AddRule(config.New(), r, rule.EmptyFile(filepath.Join(root, lib.pkg, "BUILD.bazel"), lib.pkg))
+			}
+			index.Finish()
+			result := lang.GenerateRules(fixture.Args(t, "app", map[string]string{"app/Runner.cs": tc.src}, []string{"Runner.cs"}))
+			if len(result.Gen) != 1 {
+				t.Fatalf("rules = %d, want 1", len(result.Gen))
+			}
+			lang.Resolve(fixture.ResolverConfig(t, nil), index, nil, result.Gen[0], result.Imports[0], label.New("", "app", "app"))
+			if lang.Failed() {
+				t.Fatal(fixture.Refusal(t, lang))
+			}
+			if got := strings.Join(result.Gen[0].AttrStrings("deps"), ","); got != tc.want {
+				t.Errorf("deps = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

@@ -726,3 +726,66 @@ func TestIncludeOfAnUndeclaredModuleIsNamed(t *testing.T) {
 		t.Errorf("notices = %+v, want one that names googletest", notices)
 	}
 }
+
+func TestResolveFollowsTheSourcesOfImplementingLibraries(t *testing.T) {
+	root := t.TempDir()
+	treetest.Write(t, filepath.Join(root, "src", "report"), map[string]string{"report.cpp": "#include \"report/report.h\"\n#include \"geometry/shape.h\"\n"})
+	treetest.Write(t, filepath.Join(root, "src", "geometry"), map[string]string{"area.cpp": "#include \"geometry/shape.h\"\n#include \"report/report.h\"\n"})
+	l := common.MustAs[*ccLang](NewLanguage())
+	l.Before(context.Background())
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
+	for _, name := range []string{"report", "geometry"} {
+		header := rule.NewRule(LibraryKind, name)
+		header.SetAttr("hdrs", []string{map[string]string{"report": "report.h", "geometry": "shape.h"}[name]})
+		header.SetAttr("strip_include_prefix", "/include")
+		index.AddRule(config.New(), header, rule.EmptyFile(filepath.Join(root, "include", name, "BUILD.bazel"), "include/"+name))
+	}
+	for name, src := range map[string]string{"report": "report.cpp", "geometry": "area.cpp"} {
+		source := rule.NewRule(LibraryKind, name)
+		source.SetAttr("srcs", []string{src})
+		index.AddRule(config.New(), source, rule.EmptyFile(filepath.Join(root, "src", name, "BUILD.bazel"), "src/"+name))
+	}
+	for name, include := range map[string]string{"cli": "store/store.h", "store": "stdio.h"} {
+		treetest.Write(t, filepath.Join(root, name), map[string]string{name + ".c": "#include \"" + name + "/" + name + ".h\"\n#include \"" + include + "\"\n"})
+		library := rule.NewRule(LibraryKind, name)
+		library.SetAttr("srcs", []string{name + ".c"})
+		library.SetAttr("hdrs", []string{name + ".h"})
+		index.AddRule(config.New(), library, rule.EmptyFile(filepath.Join(root, name, "BUILD.bazel"), name))
+	}
+	index.Finish()
+	for include, want := range map[string]string{
+		"report/report.h": "//include/report,//src/geometry,//src/report",
+		"cli/cli.h":       "//cli",
+	} {
+		r := rule.NewRule(BinaryKind, "app")
+		l.Resolve(fixture.ResolverConfig(t, nil), index, nil, r, common.WrapImportSet([]string{include}), label.New("", "app", "app"))
+		if got := strings.Join(r.AttrStrings("deps"), ","); got != want {
+			t.Errorf("deps of a binary including %s = %q, want %q", include, got, want)
+		}
+	}
+}
+
+func TestGenerateTagsHeaderOnlyCppLibraries(t *testing.T) {
+	cases := []struct {
+		name   string
+		header string
+		want   string
+	}{
+		{"namespace", "#pragma once\nnamespace geometry {\nint Area(int w, int h);\n}\n", "c++"},
+		{"template", "#ifndef A_H\n#define A_H\ntemplate <typename T> T twice(T v);\n#endif\n", "c++"},
+		{"class", "class Shape {\n int w;\n};\n", "c++"},
+		{"c header with a guarded c++ block", "#ifdef __cplusplus\nnamespace compat {}\n#endif\nint area(int w);\n", ""},
+		{"c header naming c++ words", "// template <x>\nint class_of(int namespace_id);\n", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			regular := treetest.Write(t, dir, map[string]string{"shape.h": tc.header})
+			cfg := &config.Config{RepoRoot: dir, Exts: map[string]any{}}
+			res := NewLanguage().GenerateRules(language.GenerateArgs{Config: cfg, Dir: dir, Rel: "geometry", RegularFiles: regular})
+			if len(res.Gen) != 1 || strings.Join(res.Gen[0].AttrStrings("tags"), ",") != tc.want {
+				t.Fatalf("generated %d rules, want one library with tags %q", len(res.Gen), tc.want)
+			}
+		})
+	}
+}

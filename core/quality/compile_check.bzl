@@ -195,6 +195,7 @@ def ocaml_check_argv(argv, scratch):
     """Rewrites an ocamlc or ocamlopt compile command line into its check-only form."""
     if len(argv) == 0:
         return _fail("the compile action has an empty command line")
+    launcher = []
     common = []
     impl = ""
     intf = ""
@@ -218,6 +219,8 @@ def ocaml_check_argv(argv, scratch):
             return _fail("params files are not supported (found " + arg + ")")
         if arg in ["-o", "-impl", "-intf"]:
             take = arg
+        elif arg.startswith("--env="):
+            launcher.append(arg)
         elif arg == "-c":
             compiles += 1
         elif arg in _OCAML_DROP:
@@ -235,7 +238,7 @@ def ocaml_check_argv(argv, scratch):
     if (impl == "") == (intf == "") or output == "":
         return _fail("the compile action has an unsupported shape (-impl: %s, -intf: %s, -o: %s)" % (impl, intf, output))
     source = impl or intf
-    check = [argv[0]] + _OCAML_FLAGS + common + ["-c", "-impl" if impl else "-intf", source, "-o", scratch + "/" + _basename(output)]
+    check = [argv[0]] + launcher + _OCAML_FLAGS + common + ["-c", "-impl" if impl else "-intf", source, "-o", scratch + "/" + _basename(output)]
     return struct(argv = check, error = "", source = source, staged = [source])
 
 def _interface_dir(file):

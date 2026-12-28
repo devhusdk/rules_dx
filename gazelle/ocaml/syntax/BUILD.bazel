@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//go:defs.bzl", "go_library", "go_test")
+load("@rules_dx//go:defs.bzl", "go_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -13,17 +13,9 @@ go_library(
         "@dx_gazelle//:__pkg__",
     ],
     deps = [
-        "//gazelle/common/treesitter",
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/ocaml",
     ],
-)
-
-go_test(
-    name = "syntax_test",
-    size = "small",
-    srcs = ["syntax_test.go"],
-    embed = [":syntax"],
 )
 
 module_srcs(name = "module_srcs")

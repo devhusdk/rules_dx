@@ -23,15 +23,15 @@ rules_dx++cc_common_link+build_bazel_rules_android zig  # leak: cause not traced
 rules_dx++dart+* flutter  # Flutter builds on Dart
 rules_dx++dotnet+* csharp fsharp  # C# and F# build and check on the .NET SDK
 rules_dx++dx_pins+dx_csharpier csharp  # C# and F# build and check on the .NET SDK
-rules_dx++dx_pins+dx_elvis elixir  # leak: Elixir shares its quality rules file with Erlang
-rules_dx++dx_pins+dx_elvis_core elixir  # leak: Elixir shares its quality rules file with Erlang
-rules_dx++dx_pins+dx_erlang_getopt elixir  # leak: Elixir shares its quality rules file with Erlang
-rules_dx++dx_pins+dx_erlfmt elixir  # leak: Elixir shares its quality rules file with Erlang
+rules_dx++dx_pins+dx_elvis elixir  # Elixir targets may hold Erlang sources, which erlfmt and Elvis check
+rules_dx++dx_pins+dx_elvis_core elixir  # Elixir targets may hold Erlang sources, which erlfmt and Elvis check
+rules_dx++dx_pins+dx_erlang_getopt elixir  # Elixir targets may hold Erlang sources, which erlfmt and Elvis check
+rules_dx++dx_pins+dx_erlfmt elixir  # Elixir targets may hold Erlang sources, which erlfmt and Elvis check
 rules_dx++dx_pins+dx_fantomas fsharp  # C# and F# build and check on the .NET SDK
 rules_dx++dx_pins+dx_gcc_toolchain *  # leak: C++ toolchains load without C++ sources
 rules_dx++dx_pins+dx_java17_classes* avro kotlin scala  # Kotlin, Scala and Avro build on Java
 rules_dx++dx_pins+dx_javabuilder* avro kotlin scala  # Kotlin, Scala and Avro build on Java
-rules_dx++dx_pins+dx_katana_code elixir  # leak: Elixir shares its quality rules file with Erlang
+rules_dx++dx_pins+dx_katana_code elixir  # Elixir targets may hold Erlang sources, which erlfmt and Elvis check
 rules_dx++dx_pins+rules_dotnet csharp fsharp  # C# and F# build and check on the .NET SDK
 rules_dx++dx_pins+rules_powershell msix swift  # leak: cause not traced yet
 rules_dx++erlang+dx_erlang_toolchains__linux_{cpu} elixir  # Elixir runs on Erlang
@@ -48,7 +48,6 @@ rules_dx++quality_maven+dx_scalafix* scala  # Kotlin, Scala and Avro build on Ja
 rules_dx++quality_uv+dx_quality_pypi rst  # docstrfmt formats reST and runs on Python
 rules_dx++quality_uv+rules_py_dep_groups rst  # docstrfmt formats reST and runs on Python
 rules_dx++quality_uv+rules_py_pip_configurations rst  # docstrfmt formats reST and runs on Python
-rules_flutter+ dart  # leak: rules_flutter adds its go_router pub lock to rules_dart's pub extension
 rules_go+ appimage msix  # the appimage and msix consumers build a Go binary
 rules_java+ avro capnproto flatbuffers haskell kotlin protobuf ruby scala thrift  # leak: Java rules load for some languages that compile no Java
 rules_java+* flutter  # rules_flutter loads its Android rules
@@ -63,6 +62,5 @@ rules_python+ *  # yamllint checks YAML and runs on Python
 rules_python++config+rules_python_internal *  # yamllint checks YAML and runs on Python
 rules_python++python+pythons_hub rst  # docstrfmt formats reST and runs on Python
 rules_python++python+pythons_hub* haskell  # leak: cause not traced yet
-rules_rs+ capnproto flatbuffers haskell julia php qt thrift  # leak: cause not traced yet
-rules_rs++rules_rust+rules_rust capnproto flatbuffers julia php qt thrift  # leak: cause not traced yet
+rules_rs+ haskell  # Haskell musl toolchains match the rules_rs musl constraint, the one musl platforms set
 rules_swift+ flutter  # rules_flutter loads its iOS rules

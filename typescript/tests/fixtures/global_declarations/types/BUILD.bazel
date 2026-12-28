@@ -1,0 +1,16 @@
+load("//core:defs.bzl", "starlark_library")
+load("//javascript:defs.bzl", "javascript_types_sources")
+
+package(default_testonly = True)
+
+javascript_types_sources(
+    name = "global_types",
+    testonly = True,
+    data = ["env.d.ts"],
+    visibility = ["//typescript/tests/fixtures/global_declarations:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

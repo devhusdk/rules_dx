@@ -313,7 +313,7 @@ library, run `bazel build //path:lib.docs`.
 library generated from them. Load it from `@rules_dx//qt:defs.bzl`:
 
 ```python
-load("@rules_dx//qt:defs.bzl", "qt_rust_library")
+load("@rules_dx//qt:rust.bzl", "qt_rust_library")
 
 qt_rust_library(
     name = "model",

@@ -568,6 +568,9 @@ func bindingKindDefs(spec IDLSpec) map[string]string {
 	defs := make(map[string]string)
 	for _, b := range spec.Bindings {
 		defs[b.Kind] = spec.Defs
+		if b.Attr == "library" {
+			defs[b.Kind] = spec.Name + ":rust.bzl"
+		}
 	}
 	return defs
 }

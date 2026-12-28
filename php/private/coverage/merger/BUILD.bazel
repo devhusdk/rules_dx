@@ -1,0 +1,27 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+rust_library(
+    name = "dx_php_coverage",
+    srcs = ["src/lib.rs"],
+    visibility = ["//cli/runtime:__pkg__"],
+    deps = [
+        "//cli/lcov:dx_lcov",
+        "//cli/path:dx_path",
+        "//cli/process_core:dx_process_core",
+    ],
+)
+
+rust_test(
+    name = "dx_php_coverage_test",
+    crate = ":dx_php_coverage",
+    deps = ["//cli/test_scratch:dx_test_scratch"],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

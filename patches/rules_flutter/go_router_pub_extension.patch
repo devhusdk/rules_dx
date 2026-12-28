@@ -1,0 +1,38 @@
+Upstream: held (aran/rules_flutter)
+Why: rules_flutter adds its go_router lock to the pub extension of rules_dart, so every Dart build that uses that extension fetches rules_flutter to read it
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -341,18 +341,16 @@
+ use_repo(flutter_pub, "dev_tool_deps")
+ 
+ # The packages go_router_builder's shim (`//flutter/ext/go_router:shim`) is built from,
+-# for the apps that use `go_router_codegen`. rules_dart's extension, as
+-# rules_dart builds its own builders' shims: they are tools of the build, with
+-# nothing of Flutter's. Hub names are global to the extension, so this one is
+-# named for rules_flutter. A package it shares with rules_dart's own builder
+-# lock, or any other lock of this extension, is built at the highest version
+-# any of them asks for.
+-dart_pub = use_extension("@rules_dart//dart/pub:extensions.bzl", "pub")
+-dart_pub.from_lock(
++# for the apps that use `go_router_codegen`. rules_dart's extension under a
++# name of its own, so that a Dart build that never loads Flutter does not read
++# this lock and fetch rules_flutter. Hub names are global to the extension, so
++# this one is named for rules_flutter.
++go_router_pub = use_extension("//flutter/ext/go_router:extensions.bzl", "go_router_pub")
++go_router_pub.from_lock(
+     name = "rules_flutter_go_router_builder",
+     lock = "//flutter/ext/go_router:pubspec.lock",
+ )
+-use_repo(dart_pub, "rules_flutter_go_router_builder")
++use_repo(go_router_pub, "rules_flutter_go_router_builder")
+ 
+ # One lock with a `path` package, read by both fetchers, for
+ # `//flutter/tests:package_identity_test`: each builds the package from the
+--- /dev/null
++++ b/flutter/ext/go_router/extensions.bzl
+@@ -0,0 +1,5 @@
++"""rules_dart's pub extension for the lock of go_router_builder's shim alone."""
++
++load("@rules_dart//dart/pub:extensions.bzl", _pub = "pub")
++
++go_router_pub = _pub

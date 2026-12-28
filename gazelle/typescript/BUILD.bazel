@@ -10,6 +10,7 @@ go_library(
     srcs = [
         "adopt.go",
         "doc.go",
+        "globals.go",
         "lang.go",
         "naming.go",
         "types.go",

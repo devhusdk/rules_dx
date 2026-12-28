@@ -1,4 +1,4 @@
-load("@rules_dx//qt:defs.bzl", "qt_rust_library")
+load("@rules_dx//qt:rust.bzl", "qt_rust_library")
 
 qt_rust_library(
     name = "bridge",

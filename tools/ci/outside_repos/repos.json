@@ -85,7 +85,83 @@
 	{
 		"url": "https://github.com/google/gson",
 		"commit": "e44a74aa314719656369f5f6773fe0d358f8a8cd",
-		"languages": ["java"]
+		"languages": ["java"],
+		"user_steps": [
+			{
+				"path": ".bazelrc",
+				"line": "common --@rules_dx//config:warnings_as_errors=false",
+				"reason": "the Maven build of gson lets the warnings of javac and Error Prone pass"
+			}
+		],
+		"expect_failed_tests": [
+			{
+				"target": "//gson/src/test/java/com/google/gson/functional:enum_with_obfuscated_test",
+				"case": "testEnumClassWithObfuscated",
+				"reason": "the test loads a class that ProGuard obfuscates in the Maven build"
+			},
+			{
+				"target": "//gson/src/test/java/com/google/gson/functional:gson_version_diagnostics_test",
+				"case": "testAssertionErrorInDeserializationPrintsVersion",
+				"reason": "Maven fills the version of the project into GsonBuildConfig.java and the test compares with it, and Bazel builds the template with a placeholder"
+			},
+			{
+				"target": "//gson/src/test/java/com/google/gson/functional:gson_version_diagnostics_test",
+				"case": "testAssertionErrorInSerializationPrintsVersion",
+				"reason": "Maven fills the version of the project into GsonBuildConfig.java and the test compares with it, and Bazel builds the template with a placeholder"
+			},
+			{
+				"target": "//gson/src/test/java/com/google/gson/internal:gson_build_config_test",
+				"case": "testEnsureGsonBuildConfigGetsUpdatedToMavenVersion",
+				"reason": "Maven fills the version of the project into GsonBuildConfig.java and the test compares with it, and Bazel builds the template with a placeholder"
+			},
+			{
+				"target": "//test-jpms/src/test/java/com/google/gson/jpms_test:exported_packages_test",
+				"case": "testInaccessiblePackage",
+				"reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
+			},
+			{
+				"target": "//test-jpms/src/test/java/com/google/gson/jpms_test:exported_packages_test",
+				"case": "testReflectionInternalField",
+				"reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
+			},
+			{
+				"target": "//test-jpms/src/test/java/com/google/gson/jpms_test:module_test",
+				"case": "testGsonModule",
+				"reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
+			},
+			{
+				"target": "//test-jpms/src/test/java/com/google/gson/jpms_test:module_test",
+				"case": "testOwnModule",
+				"reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
+			},
+			{
+				"target": "//test-jpms/src/test/java/com/google/gson/jpms_test:reflection_inaccessible_test",
+				"case": "testDeserialization",
+				"reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
+			},
+			{
+				"target": "//test-jpms/src/test/java/com/google/gson/jpms_test:reflection_inaccessible_test",
+				"case": "testSerialization",
+				"reason": "the test needs gson on the module path, and Bazel runs tests from the class path"
+			}
+		],
+		"expect_findings": {
+			"tools": [
+				"actionlint",
+				"ast_grep",
+				"buf",
+				"javac",
+				"lychee",
+				"markdown_check",
+				"pmd",
+				"spotbugs",
+				"typos",
+				"vale",
+				"yamllint",
+				"zizmor"
+			],
+			"reason": "problems in the Java code, the .proto files, the workflows and the documents"
+		}
 	},
 	{
 		"url": "https://github.com/GoogleCloudPlatform/microservices-demo",
@@ -451,6 +527,22 @@
 		"url": "https://github.com/vuejs/create-vue",
 		"commit": "857c0d15b0ad76a662cd5105e87742494f106735",
 		"languages": ["typescript", "vue"],
+		"expect_findings": {
+			"tools": [
+				"ast_grep",
+				"biome",
+				"eslint",
+				"lychee",
+				"markdown_check",
+				"schema_check",
+				"stylelint",
+				"tsc",
+				"typos",
+				"vale",
+				"zizmor"
+			],
+			"reason": "an eslint-disable comment and problems in the templates, documents and workflows, where templates name files and packages that only a generated project has"
+		},
 		"user_steps": [
 			{
 				"path": "template/code/router/src/BUILD.bazel",

@@ -326,6 +326,24 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_root_module_may_be_named_with_dashes() {
+        let url = "https://example.com/two-words-1.zip";
+        let hash = "N-V-__8AAAAAAADdfyCZ_J84h7FW6FXJPqCKNlnbnx8cLeEd";
+        let archives = Replaced(vec![(url, zip(&[("top/two-words.zig", "")]))]);
+        let manifest = format!(
+            ".{{ .name = .app, .version = \"1.0.0\", .fingerprint = 0x601e9fb80badcafe, .paths = .{{\"\"}}, .dependencies = .{{ .two_words = .{{ .url = \"{url}\", .hash = \"{hash}\" }} }} }}"
+        );
+        let dir = set(&manifest);
+        let hub = dx_families::hub("zig").expect("zig is registered");
+        let spec = Spec::from(hub);
+        let outcome =
+            dx_lock_testing::lock(&spec, dir.path(), &Zig::new(&spec, &archives), &NoFetch);
+        assert_eq!(outcome, Ok(Outcome::Written));
+        let lock = fs::read_to_string(dir.path().join("zig.lock.json")).expect("lock");
+        assert!(lock.contains("\"zig_main\": \"two-words.zig\""), "{lock}");
+    }
+
     fn lock_with(manifest: &str, archives: &dyn Download) -> Result<Outcome, Error> {
         let dir = set(manifest);
         let hub = dx_families::hub("zig").expect("zig is registered");

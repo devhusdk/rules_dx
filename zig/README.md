@@ -16,7 +16,8 @@ List your packages in the `.dependencies` of `build.zig.zon`. Then:
 
 The root module of a package is the first of these files that exists:
 `src/<name>.zig`, `src/root.zig`, `src/lib.zig`, `<name>.zig`, `src/main.zig`,
-`root.zig`, `lib.zig`, `main.zig`. The packages in its own `build.zig.zon` are
+`root.zig`, `lib.zig`, `main.zig`, and last `src/<name>.zig` and `<name>.zig`
+with `-` for each `_` in the name. The packages in its own `build.zig.zon` are
 locked too and become its deps. One of those that has no root module, such as a
 C library, is left out. Two packages that need the same name with another
 `.hash` stop the lock.
@@ -36,6 +37,10 @@ does. If it is wrong or missing, the error prints the right one: copy it into
 `build.zig.zon`. For a `git+https` URL the archive can differ from the Git
 checkout that Zig hashes. If only the content differs, you get a warning: run
 `zig fetch` to check the hash.
+
+dx does not run the `build.zig` of a package. A package that needs a module or
+an options module that its `build.zig` makes is locked, but does not compile:
+Zig prints `no module named '<module>' available within module`.
 
 Path dependencies are skipped: use the `zig_library` in that directory.
 

@@ -343,7 +343,7 @@ impl Resolver for Zig<'_> {
 #[must_use]
 #[inline]
 pub fn main_candidates(name: &str) -> Vec<String> {
-    vec![
+    let mut candidates = vec![
         format!("src/{name}.zig"),
         "src/root.zig".to_owned(),
         "src/lib.zig".to_owned(),
@@ -352,7 +352,12 @@ pub fn main_candidates(name: &str) -> Vec<String> {
         "root.zig".to_owned(),
         "lib.zig".to_owned(),
         "main.zig".to_owned(),
-    ]
+    ];
+    if name.contains('_') {
+        let dashed = name.replace('_', "-");
+        candidates.extend([format!("src/{dashed}.zig"), format!("{dashed}.zig")]);
+    }
+    candidates
 }
 
 #[inline]

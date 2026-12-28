@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -25,6 +26,8 @@ const BinaryKind = "zig_binary"
 
 const TestKind = "zig_test"
 
+const programRoot = "main.zig"
+
 var ManifestFile = common.ManifestName("zig")
 
 var grammar = sync.OnceValue(func() *ts.Language { return zig.Language() })
@@ -38,7 +41,7 @@ func rootHint(args language.GenerateArgs, fail common.FailFunc) string {
 }
 
 func importNameBesideManifest(args language.GenerateArgs, r *rule.Rule, fail common.FailFunc) string {
-	if path.Base(args.Rel) != "src" || r.AttrString("main") != "root.zig" {
+	if path.Base(args.Rel) != "src" || !slices.Contains([]string{"root.zig", programRoot}, r.AttrString("main")) {
 		return ""
 	}
 	parent := path.Dir(args.Rel)
@@ -127,10 +130,10 @@ func IsBuildScript(name string) bool { return path.Base(name) == "build.zig" }
 func DirTargetName(dir string) (string, error) { return common.DirTargetName(dir) }
 
 func RootCandidates(name string) []string {
-	return []string{name + ".zig", "root.zig", "lib.zig"}
+	return []string{name + ".zig", "root.zig", "lib.zig", programRoot}
 }
 
-func OrderRootFirst(name string, sources []string) ([]string, error) {
+func OrderRootFirst(name, written string, sources []string, runs func(src string) bool) ([]string, error) {
 	present := make(map[string]bool, len(sources))
 	var top []string
 	for _, src := range sources {
@@ -141,7 +144,7 @@ func OrderRootFirst(name string, sources []string) ([]string, error) {
 	}
 	root := ""
 	for _, cand := range RootCandidates(name) {
-		if present[cand] {
+		if present[cand] && cand != programRoot {
 			root = cand
 			break
 		}
@@ -149,8 +152,14 @@ func OrderRootFirst(name string, sources []string) ([]string, error) {
 	if root == "" && len(top) == 1 {
 		root = top[0]
 	}
+	if root == "" && present[written] {
+		root = written
+	}
+	if root == "" && present[programRoot] && !runs(programRoot) {
+		root = programRoot
+	}
 	if root == "" {
-		return nil, fmt.Errorf("no module root among %s; name one of %s", strings.Join(sources, ", "), strings.Join(RootCandidates(name), ", "))
+		return nil, fmt.Errorf("no module root among %s; name one of %s, or write a zig_library %q with its main", strings.Join(sources, ", "), strings.Join(RootCandidates(name), ", "), name)
 	}
 	out := []string{root}
 	for _, src := range sources {

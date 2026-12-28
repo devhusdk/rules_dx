@@ -128,7 +128,11 @@ func generatePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 		ParseImports: func(content []byte) []string { return facts(content).imports },
 		IsStdLib:     func(name string) bool { return name != cModule && IsStdLib(name) },
 		OrderSrcs: func(name string, sources []string, _ map[string][]byte, _ map[string]common.ParsedSource) ([]string, error) {
-			return OrderRootFirst(name, sources)
+			written := ""
+			if existing := common.ExistingRule(args.File, LibraryKind, name); existing != nil {
+				written = existing.AttrString("main")
+			}
+			return OrderRootFirst(name, written, sources, func(src string) bool { return files[src].main })
 		},
 		MakeRule: func(ruleName string, srcs []string, _ []string) *rule.Rule {
 			return makeRule(LibraryKind, ruleName, srcs[0], srcs[1:])

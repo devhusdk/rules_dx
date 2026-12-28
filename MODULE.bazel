@@ -2162,6 +2162,7 @@ dx_pins.archive(
         "//patches:rules_haskell/th_cxx_runtimes.patch",
         "//patches:rules_haskell/cabal_llvm_backend.patch",
         "//patches:rules_haskell/binary_cabal_data.patch",
+        "//patches:rules_haskell/cabal_header_paths.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",

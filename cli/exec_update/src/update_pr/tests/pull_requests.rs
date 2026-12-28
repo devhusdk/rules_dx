@@ -22,6 +22,7 @@ use crate::update_pr::tests::fixtures::scope;
 use crate::update_pr::tests::fixtures::set_plans;
 use core::cell::RefCell;
 use dx_adopt::dependency_sets::Ecosystem;
+use dx_adopt::dependency_sets::ResolvedSet;
 use dx_error::DxError;
 use dx_process::root_lock::ROOT_LOCK;
 use dx_testing::cli;
@@ -1315,4 +1316,58 @@ fn other_push_rejections_still_fail() {
         "{err_text}"
     );
     assert_eq!(cli::next_steps(&err_text).len(), 1usize, "{err_text}");
+}
+
+#[test]
+fn a_package_the_lock_tool_also_moved_is_listed_and_counts_for_automerge() {
+    let lock = |serde: &str, dependency: &str| {
+        let source = "source = \"registry+https://github.com/rust-lang/crates.io-index\"";
+        format!(
+            "[[package]]\nname = \"serde\"\nversion = \"{serde}\"\n{source}\n\n[[package]]\nname = \"dep\"\nversion = \"{dependency}\"\n{source}\n"
+        )
+    };
+    let group = &plans_to("1.0.1")[0];
+    let chosen = group.items[0].candidate.clone();
+    for (moved, merges) in [("1.0.1", vec![(9, true)]), ("1.1.0", Vec::new())] {
+        let fx = fixture("[]");
+        let path = fx.work.join(Ecosystem::Cargo.lockfile());
+        fs::write(&path, lock(&chosen.current, "1.0.0")).expect("lock");
+        dx_test_git::commit_all(&fx.work, &fx.work, "lock");
+        let after = lock(&chosen.latest, moved);
+        let mut step = |words: &[String]| -> Result<(), DxError> {
+            if words.contains(&"--apply".to_owned()) {
+                fs::write(&path, &after).expect("lock");
+            }
+            Ok(())
+        };
+        let cargo = Rules {
+            sets: vec![ResolvedSet {
+                dir: String::new(),
+                ecosystem: Ecosystem::Cargo,
+                locks: vec![Ecosystem::Cargo.lockfile().to_owned()],
+                manifests: Vec::new(),
+                name: chosen.set.clone(),
+                repository: None,
+                unread: None,
+            }],
+            ..rules()
+        };
+        let _outcomes = publish(
+            &fx.work,
+            &fx.tools,
+            &plans_to("1.0.1"),
+            &scope(),
+            &cargo,
+            &[Ecosystem::Cargo.lockfile().to_owned()],
+            &mut step,
+        )
+        .expect("publish");
+        assert_eq!(fx.merges(), merges);
+        let listed = format!("- cargo:dep 1.0.0 -> {moved}\n");
+        let bodies = fx.calls().into_iter().filter_map(|call| match call {
+            ForgeCall::Create { body, .. } => Some(body),
+            _ => None,
+        });
+        assert!(bodies.into_iter().any(|body| body.contains(&listed)));
+    }
 }

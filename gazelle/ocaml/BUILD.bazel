@@ -1,3 +1,4 @@
+load("@bazel_lib//lib:params_file.bzl", "params_file")
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
@@ -43,14 +44,24 @@ go_library(
     ],
 )
 
+params_file(
+    name = "stdlib_modules_inputs",
+    out = "stdlib_mlis.params",
+    args = ["$(execpaths @dx_ocaml_src//:stdlib_mlis)"],
+    data = ["@dx_ocaml_src//:stdlib_mlis"],
+)
+
 run_binary(
     name = "stdlib_modules",
-    srcs = ["@dx_ocaml_src//:stdlib_mlis"],
+    srcs = [
+        "stdlib_mlis.params",
+        "@dx_ocaml_src//:stdlib_mlis",
+    ],
     outs = ["stdlib_modules.txt"],
     args = [
         "interfaces",
         "$(execpath stdlib_modules.txt)",
-        "$(execpaths @dx_ocaml_src//:stdlib_mlis)",
+        "@$(execpath stdlib_mlis.params)",
     ],
     tool = "//gazelle/stdlibgen",
 )

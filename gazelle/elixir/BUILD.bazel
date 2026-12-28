@@ -1,3 +1,4 @@
+load("@bazel_lib//lib:params_file.bzl", "params_file")
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
@@ -34,16 +35,24 @@ go_library(
     ],
 )
 
+params_file(
+    name = "stdlib_modules_inputs",
+    out = "stdlib_beams.params",
+    args = ["$(execpaths @dx_elixir//:stdlib_beams)"],
+    data = ["@dx_elixir//:stdlib_beams"],
+)
+
 run_binary(
     name = "stdlib_modules",
     srcs = [
+        "stdlib_beams.params",
         "@dx_elixir//:stdlib_beams",
     ],
     outs = ["stdlib_modules.txt"],
     args = [
         "beams",
         "$(execpath stdlib_modules.txt)",
-        "$(execpaths @dx_elixir//:stdlib_beams)",
+        "@$(execpath stdlib_beams.params)",
     ],
     tool = "//gazelle/stdlibgen",
 )

@@ -318,6 +318,9 @@ func kinds() map[string]rule.KindInfo {
 		if pageTargets[f.kind] != "" {
 			info.ResolveAttrs["links"] = true
 		}
+		if f.kind == markdownKind || f.kind == htmlKind {
+			info.MergeableAttrs[builderAttr] = true
+		}
 		if f.collect != nil {
 			info.MergeableAttrs[helmSubcharts] = true
 		}

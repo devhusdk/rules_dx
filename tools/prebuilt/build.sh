@@ -40,4 +40,7 @@ second)
   exit 2
   ;;
 esac
+if [ -n "${TOOLS-}" ]; then
+  options+=("--//tools/prebuilt:tools=${TOOLS// /}")
+fi
 exec bazel "${startup[@]}" run "${options[@]}" //tools/prebuilt:stage -- "$out" </dev/null

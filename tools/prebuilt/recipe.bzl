@@ -1,10 +1,11 @@
 """Builds each prebuilt tool's shipped bytes in one fixed configuration, beside its source bundle, licence texts and SOURCE manifest."""
 
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@dart_analyzer_source_files_upstream//:source_packages.bzl", DART_ANALYZER_KEY = "SOURCE_KEY")
 load("@dx_prebuilt//:prebuilt.bzl", "PREBUILT")
 load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES_KEY")
 load("@package_metadata//providers:package_metadata_info.bzl", "PackageMetadataInfo")
-load("//cli/prebuilt:tools.bzl", "ARCHIVES", "PREBUILT_TOOLS", "TOOLS", "asset_name", "deploy_jar")
+load("//cli/prebuilt:tools.bzl", "ANY_HOST", "ARCHIVES", "PREBUILT_TOOLS", "TOOLS", "archive_host", "asset_name", "deploy_jar")
 load("//config:runtime_reset.bzl", "transition_settings")
 load("//core:package_metadata.bzl", "license_text_name")
 load("//core:platform_key.bzl", "platform_constraints")
@@ -15,8 +16,6 @@ load("//fortran/private/toolchain:pins.bzl", "FLANG_RT")
 load(":pin.bzl", "pinned_file", "prebuilt_pin_test")
 
 visibility("private")
-
-ANY_HOST = "linux_x86_64"
 
 FIXED_SETTINGS = {
     "host_compilation_mode": "opt",
@@ -66,6 +65,8 @@ ARCHIVE_BUILDS = {
     ),
 }
 
+_TOOLS_FLAG = str(Label(":tools"))
+
 _EXTRA_EXECUTION_PLATFORMS = "//command_line_option:extra_execution_platforms"
 
 _FEATURES = "//command_line_option:features"
@@ -74,13 +75,14 @@ _HOST_PLATFORM = "//command_line_option:host_platform"
 
 def _recipe_transition_impl(settings, attr):
     return transition_settings(FIXED_SETTINGS) | {
+        _TOOLS_FLAG: [],
         _EXTRA_EXECUTION_PLATFORMS: ([str(settings[_HOST_PLATFORM])] + attr.exec_platforms if attr.exec_platforms else []) + settings[_EXTRA_EXECUTION_PLATFORMS],
     }
 
 _recipe_transition = transition(
     implementation = _recipe_transition_impl,
     inputs = [_EXTRA_EXECUTION_PLATFORMS, _HOST_PLATFORM],
-    outputs = transition_settings(FIXED_SETTINGS).keys() + [_EXTRA_EXECUTION_PLATFORMS],
+    outputs = transition_settings(FIXED_SETTINGS).keys() + [_EXTRA_EXECUTION_PLATFORMS, _TOOLS_FLAG],
 )
 
 _GHC_MINGW = str(Label("//haskell/private/toolchain:ghc_mingw"))
@@ -273,10 +275,6 @@ def recipe_name(tool, key):
     """Returns the name of tool's recipe on the platform key."""
     return "{}_{}".format(tool, key)
 
-def archive_host(platform):
-    """Returns the platform key an archive for platform builds on: a Mac for the Apple SDK, ANY_HOST otherwise."""
-    return "macos_arm64" if platform.startswith("macos_") else ANY_HOST
-
 def _exec_platforms(key):
     return [str(Label("//tools/platforms:{}_musl".format(key)))] if PLATFORMS[key]["os"] == "linux" else []
 
@@ -295,13 +293,33 @@ def _pin_test(recipe, asset, pin_name, platform, target_compatible_with, key = "
         target_compatible_with = target_compatible_with,
     )
 
+def _recipe_set_impl(ctx):
+    wanted = ctx.attr._tools[BuildSettingInfo].value
+    unknown = [tool for tool in wanted if tool not in PREBUILT_TOOLS and tool not in ARCHIVES]
+    if unknown:
+        fail("{}: no recipe builds {}".format(_TOOLS_FLAG, ", ".join(unknown)))
+    return [DefaultInfo(files = depset(transitive = [
+        recipe[DefaultInfo].files
+        for recipe, tool in ctx.attr.recipes.items()
+        if not wanted or tool in wanted
+    ]))]
+
+_recipe_set = rule(
+    implementation = _recipe_set_impl,
+    doc = "The files of the recipes whose tool the tools flag names, or of every recipe when it names none.",
+    attrs = {
+        "recipes": attr.label_keyed_string_dict(doc = "Recipes and the tool or archive each one builds."),
+        "_tools": attr.label(default = ":tools"),
+    },
+)
+
 def prebuilt_recipes(name):
     """Declares one manual recipe per prebuilt tool or archive and platform it ships for, named <tool>_<key>, and name, the recipes of the host.
 
     Each recipe also gets <recipe>_pin_test, a prebuilt_pin_test, which fails when prebuilt.json does not pin its file.
 
     Args:
-        name: Name of the filegroup of the host's recipes.
+        name: Name of the target that holds the host's recipes.
     """
     by_key = {}
     for tool in PREBUILT_TOOLS:
@@ -345,7 +363,7 @@ def prebuilt_recipes(name):
                 platform = platform,
                 target_compatible_with = platform_constraints(key),
             )
-            by_key.setdefault(key, []).append(":" + recipe)
+            by_key.setdefault(key, {})[":" + recipe] = tool
     for archive, entry in ARCHIVES.items():
         for platform in entry.platforms:
             host = archive_host(platform)
@@ -376,11 +394,11 @@ def prebuilt_recipes(name):
                 platform = platform,
                 target_compatible_with = platform_constraints(host),
             )
-            by_key.setdefault(host, []).append(":" + recipe)
+            by_key.setdefault(host, {})[":" + recipe] = archive
     for key in by_key:
         native.config_setting(name = key, constraint_values = platform_constraints(key))
-    native.filegroup(
+    _recipe_set(
         name = name,
-        srcs = select({":" + key: recipes for key, recipes in sorted(by_key.items())} | {"//conditions:default": []}),
+        recipes = select({":" + key: recipes for key, recipes in sorted(by_key.items())} | {"//conditions:default": {}}),
         tags = ["manual"],
     )

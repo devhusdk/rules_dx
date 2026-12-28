@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:common_settings.bzl", "string_list_flag")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "shell_binary", "starlark_library")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files", "strip_prefix")
@@ -47,6 +48,7 @@ rust_binary(
     crate_root = "src/bin/release/main.rs",
     rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:prebuilt_registry)"},
     deps = [
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/process_core:dx_process_core",
@@ -59,9 +61,9 @@ write_file(
     testonly = True,
     out = "few_assets_registry.txt",
     content = [
-        "deadnix linux_x86_64 dx-deadnix-linux-x86_64",
-        "deadnix macos_arm64 dx-deadnix-macos-arm64",
-        "maven_resolver any dx-maven-resolver-any.jar",
+        "deadnix linux_x86_64 dx-deadnix-linux-x86_64 linux_x86_64",
+        "deadnix macos_arm64 dx-deadnix-macos-arm64 macos_arm64",
+        "maven_resolver any dx-maven-resolver-any.jar linux_x86_64",
         "",
     ],
 )
@@ -74,6 +76,7 @@ rust_binary(
     crate_root = "src/bin/release/main.rs",
     rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath :few_assets_registry)"},
     deps = [
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/process_core:dx_process_core",
@@ -92,6 +95,7 @@ rust_test(
     crate_root = "src/bin/release/main.rs",
     rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:prebuilt_registry)"},
     deps = [
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/process_core:dx_process_core",
@@ -118,6 +122,7 @@ rust_test(
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        "//cli/archive:dx_archive",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
@@ -316,6 +321,12 @@ pkg_tar(
     srcs = [":source_file_set"],
     extension = "tar.gz",
     tags = ["manual"],
+)
+
+string_list_flag(
+    name = "tools",
+    build_setting_default = [],
+    visibility = ["//visibility:private"],
 )
 
 prebuilt_recipes(name = "recipes")

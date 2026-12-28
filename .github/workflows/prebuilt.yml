@@ -7,6 +7,11 @@ on:
         description: Branch of this repository to build and to push the new pins to
         required: true
         type: string
+      tools:
+        description: Comma-separated tools to build, publish and pin, or empty for every tool
+        required: false
+        default: ""
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -19,6 +24,7 @@ env:
   GIT_CONFIG_COUNT: "1"
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
+  TOOLS: ${{ inputs.tools }}
 jobs:
   resolve:
     name: resolve (the commit of the branch)
@@ -88,9 +94,35 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.prebuilts.outputs.token }}
         run: gh api "repos/$GITHUB_REPOSITORY_OWNER/$PREBUILTS/releases?per_page=1" --silent
+  hosts:
+    name: hosts (the hosts that build the named tools)
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      platforms: ${{ steps.hosts.outputs.platforms }}
+    env:
+      BAZEL_CONFIG: ""
+      BUILDBUDDY_API_KEY: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        if: ${{ inputs.tools != '' }}
+        with:
+          ref: ${{ needs.resolve.outputs.commit }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        if: ${{ inputs.tools != '' }}
+        with:
+          local-repo-contents-cache: false
+      - name: List the hosts that build the named tools
+        id: hosts
+        if: ${{ inputs.tools != '' }}
+        run: bash tools/prebuilt/release.sh hosts --tools "$TOOLS" --out "$GITHUB_OUTPUT"
   build:
     name: build (${{ matrix.platform }}, ${{ matrix.build }})
-    needs: [resolve, app]
+    needs: [resolve, app, hosts]
     timeout-minutes: 120
     defaults:
       run:
@@ -98,7 +130,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
+        platform: ${{ fromJSON(needs.hosts.outputs.platforms || '["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
         build: [first, second]
     runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || matrix.platform == 'macos_arm64' && 'macos-15' || matrix.platform == 'macos_x86_64' && 'macos-15-intel' || matrix.platform == 'windows_x86_64' && 'windows-latest' || matrix.platform == 'windows_arm64' && 'windows-11-arm' }}
     permissions:
@@ -157,8 +189,8 @@ jobs:
           pattern: prebuilt-second-{linux_x86_64,linux_arm64,macos_arm64,macos_x86_64,windows_x86_64,windows_arm64}
           merge-multiple: true
           path: ${{ runner.temp }}/dx-prebuilt-second
-      - name: Compare both builds and plan the release of every tool the branch registers
-        run: bash tools/prebuilt/release.sh plan --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --out "$RUNNER_TEMP/dx-plan"
+      - name: Compare both builds and plan the release of every tool that was built
+        run: bash tools/prebuilt/release.sh plan --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --out "$RUNNER_TEMP/dx-plan" --tools "$TOOLS"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: plan
@@ -200,7 +232,7 @@ jobs:
           name: plan
           path: ${{ runner.temp }}/dx-plan
       - name: Compare both builds again, check the files against the plan and list their sha256
-        run: bazel-bin/tools/prebuilt/release check --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --plan "$RUNNER_TEMP/dx-plan" --out "$RUNNER_TEMP/sha256sums.txt"
+        run: bazel-bin/tools/prebuilt/release check --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --plan "$RUNNER_TEMP/dx-plan" --out "$RUNNER_TEMP/sha256sums.txt" --tools "$TOOLS"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         id: sums
         with:
@@ -314,7 +346,7 @@ jobs:
           COMMIT: ${{ needs.resolve.outputs.commit }}
           GH_TOKEN: ${{ steps.prebuilts.outputs.token }}
           PREBUILTS: ${{ needs.resolve.outputs.prebuilts }}
-        run: '"$RUNNER_TEMP/release" publish --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --plan "$RUNNER_TEMP/dx-plan" --attested "$RUNNER_TEMP/dx-sums/sha256sums.txt" --repo "$GITHUB_REPOSITORY_OWNER/$PREBUILTS" --commit "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$COMMIT" --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"'
+        run: '"$RUNNER_TEMP/release" publish --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --plan "$RUNNER_TEMP/dx-plan" --attested "$RUNNER_TEMP/dx-sums/sha256sums.txt" --repo "$GITHUB_REPOSITORY_OWNER/$PREBUILTS" --commit "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$COMMIT" --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --tools "$TOOLS"'
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510  # v3.3.0
         id: branch
         with:
@@ -333,4 +365,4 @@ jobs:
           INPUTS: ${{ needs.landing.outputs.inputs }}
         run: |
           gh auth setup-git
-          "$RUNNER_TEMP/release" pin --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --plan "$RUNNER_TEMP/dx-plan" --dir branch --branch "$BRANCH" --inputs "$INPUTS"
+          "$RUNNER_TEMP/release" pin --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --plan "$RUNNER_TEMP/dx-plan" --dir branch --branch "$BRANCH" --inputs "$INPUTS" --tools "$TOOLS"

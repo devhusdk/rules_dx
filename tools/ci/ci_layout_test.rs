@@ -352,14 +352,15 @@ mod tests {
                 &["gather", "check", "publish"][..],
             ),
             (
-                ".github/workflows/release.yml",
+                ".github/workflows/prebuilt-rebuild.yml",
                 "prebuilt",
                 &["prebuilt-verify"],
             ),
         ] {
             let build = ci_workflow::job(path, builder).expect("a build job");
             let matrix = &build["strategy"]["matrix"];
-            let platforms = evaluate(text_at(matrix, "/platform"), &[]);
+            let every_tool = [("needs.hosts.outputs.platforms", "")];
+            let platforms = evaluate(text_at(matrix, "/platform"), &every_tool);
             let named: Vec<&str> = ci_workflow::steps_of(&build)
                 .iter()
                 .filter_map(|step| step["with"]["name"].as_str())

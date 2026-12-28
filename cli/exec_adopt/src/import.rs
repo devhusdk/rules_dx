@@ -513,6 +513,9 @@ impl Done {
         if !imported.toolchains.is_empty() {
             self.add_toolchains(root, &imported.toolchains)?;
         }
+        if !imported.repositories.is_empty() {
+            self.add_repositories(root, &imported.repositories)?;
+        }
         self.attributes.extend(imported.attributes.clone());
         self.notes.extend(
             imported
@@ -641,6 +644,28 @@ impl Done {
             self.wrote_modules();
         }
         self.notes.append(&mut notes);
+        Ok(())
+    }
+
+    fn add_repositories(&mut self, root: &Path, repositories: &[String]) -> Result<(), String> {
+        let failed = |error: AdoptError| error.to_string();
+        let planned = dx_adopt::plan_maven_repositories(&SourceTree::settled(root), repositories)
+            .map_err(failed)?;
+        if let Some(edit) = planned.edit {
+            dx_adopt::write_module_edit(root, &edit).map_err(failed)?;
+            self.wrote_modules();
+        }
+        for lock in planned.unwritten_locks {
+            dx_atomic_fs::write_atomic(&root.join(&lock), b"")
+                .map_err(|error| format!("{lock}: {error}"))?;
+            self.wrote.push((lock, FileWrite::Create));
+        }
+        self.notes.extend(
+            planned
+                .notes
+                .iter()
+                .map(|note| redact_url_credentials(note)),
+        );
         Ok(())
     }
 
@@ -950,6 +975,7 @@ mod tests {
                     .iter()
                     .map(|&(language, version)| (language.to_owned(), version.to_owned()))
                     .collect(),
+                repositories: Vec::new(),
                 unmoved: vec![Unmoved {
                     file: files[0].to_owned(),
                     line: Some(4),

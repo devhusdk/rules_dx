@@ -136,6 +136,14 @@ The check stays silent when the rest of the file uses anything imported, even a
 functions. Every other test gets `@pypi//pytest`. With either runner,
 `tempfile` writes under `TEST_TMPDIR`.
 
+If you also run `pytest` without dx, name your test folders. Otherwise pytest
+collects the tests of every package through the `bazel-*` links:
+
+```toml
+[tool.pytest.ini_options]
+testpaths = ["app"]
+```
+
 A test file that skips itself, or that `collect_ignore` names, passes. A file
 without tests fails.
 
@@ -262,6 +270,32 @@ Run the server with `dx run //:manage_bin -- runserver`.
 `django_test` target: dx does not see a file named `tests.py` as a test, and
 passes without running it. If a warning stops the tests, set
 `warnings_as_errors = False` on `django_test`.
+
+### FastAPI
+
+`dx generate` writes a `python_binary` for `app/main.py`, but that file only
+defines the app. The program then ends at once with exit code 0. Start the
+server in the file:
+
+```python
+import uvicorn
+from fastapi import FastAPI
+
+app = FastAPI()
+
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="127.0.0.1", port=8000)
+```
+
+Then add the import to `deps` and run it:
+
+```sh
+dx generate --apply
+dx run //app:app_bin
+```
+
+Tests that use `TestClient` need no setup.
 
 ### Run a package
 
@@ -421,6 +455,11 @@ rules_dx fetches its own Python. To name the version in your root
 python = use_extension("@rules_dx//python:extensions.bzl", "python")
 python.toolchain(python_version = "3.12")
 ```
+
+Python 3.12 is the only version that rules_dx pins. Set `requires-python` in
+`pyproject.toml` so that it allows 3.12, such as `">=3.12"`, and lock again.
+With `">=3.13"`, `uv.lock` has no wheels for 3.12, and dx tries to build the
+packages from source.
 
 A version rules_dx does not pin fails and lists the pinned ones. Only the one
 `python.toolchain` tag of the root module counts. A tag in a dependency's `MODULE.bazel`

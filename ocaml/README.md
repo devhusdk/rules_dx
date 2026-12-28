@@ -38,9 +38,10 @@ dx add --apply opam:lwt
 
 dx chooses the versions with opam, from the packages that the opam repository
 had at the commit that rules_dx pins, for the OCaml version that rules_dx
-builds with. When `*.opam.locked` files exist, it keeps their versions and
-adds only the packages that are missing. `dx update --apply` moves them to newer
-versions. Each version must be in that opam repository.
+builds with. When `*.opam.locked` files exist, it keeps their versions. It adds
+the packages that are missing, moves a version that your `*.opam` file no longer
+allows, and drops a package that nothing needs any more. `dx update --apply`
+moves them to newer versions. Each version must be in that opam repository.
 
 The lock step keeps one copy of what opam reads from that repository (about
 22 MB) for all your projects in `dx/update/opam` of your cache folder:

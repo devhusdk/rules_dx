@@ -22,12 +22,13 @@ alias(
 
 alias(
     name = "runtime_java",
-    actual = "@dx_capnproto_java//:runtime",
+    actual = "@dx_capnproto_java//runtime",
     visibility = ["//visibility:public"],
 )
 
 exports_files([
     "defs.bzl",
+    "java.bzl",
     "rust.bzl",
     "lang.json",
 ])
@@ -49,6 +50,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "java.bzl",
         "rust.bzl",
     ],
     visibility = ["//visibility:public"],

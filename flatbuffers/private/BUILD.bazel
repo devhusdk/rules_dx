@@ -28,6 +28,7 @@ starlark_library(
         "codegen.bzl",
         "conform.bzl",
         "defs.bzl",
+        "java.bzl",
         "java_runtime.BUILD.bazel",
         "library.bzl",
         "providers.bzl",

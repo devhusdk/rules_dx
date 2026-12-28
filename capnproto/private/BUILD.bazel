@@ -14,6 +14,7 @@ module_srcs(
     srcs = glob(["*.bzl"]) + [
         "BUILD.bazel",
         "java.BUILD.bazel",
+        "java_runtime.BUILD.bazel",
         "root.BUILD.bazel",
         "rust.BUILD.bazel",
     ],
@@ -31,6 +32,8 @@ starlark_library(
         "codegen.bzl",
         "defs.bzl",
         "java.BUILD.bazel",
+        "java.bzl",
+        "java_runtime.BUILD.bazel",
         "library.bzl",
         "providers.bzl",
         "root.BUILD.bazel",

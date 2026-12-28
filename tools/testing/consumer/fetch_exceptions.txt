@@ -43,13 +43,14 @@ rules_dx++nuget+dx_nuget_fsharplint fsharp  # C# and F# build and check on the .
 rules_dx++python+dx_python_toolchains rst  # docstrfmt formats reST and runs on Python
 rules_dx++python+dx_python_toolchains* haskell  # leak: cause not traced yet
 rules_dx++python+python_{cpu}_unknown_linux_gnu *  # yamllint checks YAML and runs on Python
+rules_dx++dx_pins+dx_pmd_core_src kotlin scala  # PMD, the Java linter, is built from its patched source
 rules_dx++quality_maven+dx_pmd kotlin scala  # Kotlin, Scala and Avro build on Java
 rules_dx++quality_maven+dx_scalafix* scala  # Kotlin, Scala and Avro build on Java
 rules_dx++quality_uv+dx_quality_pypi rst  # docstrfmt formats reST and runs on Python
 rules_dx++quality_uv+rules_py_dep_groups rst  # docstrfmt formats reST and runs on Python
 rules_dx++quality_uv+rules_py_pip_configurations rst  # docstrfmt formats reST and runs on Python
 rules_go+ appimage msix  # the appimage and msix consumers build a Go binary
-rules_java+ avro capnproto flatbuffers haskell kotlin protobuf ruby scala thrift  # leak: Java rules load for some languages that compile no Java
+rules_java+ avro haskell kotlin protobuf scala  # Kotlin, Scala and Avro build on Java; rules_haskell and protobuf load it in packages they need
 rules_java+* flutter  # rules_flutter loads its Android rules
 rules_java++toolchains+* avro kotlin scala  # Kotlin, Scala and Avro build on Java
 rules_kotlin+ flutter  # rules_flutter loads its Android rules

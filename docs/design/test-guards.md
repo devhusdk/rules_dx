@@ -25,7 +25,7 @@ These guards check `docs/design/tests.md`.
   - `compiles` names mnemonics that must be compared. A test without a compared spawn action needs a reason in `compiles_nothing`. With an issue in `pending` it fails when it finds no problem.
   - `unstable_mnemonics` names actions whose outputs may differ because a later action, such as the Zig link on macOS, removes the difference. None may write a default output or a runfile, or have one action key in both builds.
   - Actions that Bazel runs itself, such as file writes and symlinks, are compared only as default outputs or runfiles, unresolved symlinks never.
-  - It sees the aspects that generate C++ and Java from schemas through `SchemaCcInfo` and `SchemaJavaInfo` of `//core/codegen:schema.bzl`. Another rule passes on the actions of its own aspect in `AspectReplayInfo`. For a third-party rule, `rebuilt_identical_rule` makes a test that sees them, such as `android_rebuilt_identical_test` for APK dexing.
+  - It sees the aspects that generate C++ and Java from schemas through `SchemaCcInfo` of `//core/codegen:schema.bzl` and `SchemaJavaInfo` of `//core/codegen:schema_java.bzl`. Another rule passes on the actions of its own aspect in `AspectReplayInfo`. For a third-party rule, `rebuilt_identical_rule` makes a test that sees them, such as `android_rebuilt_identical_test` for APK dexing.
   - `//d/tests:d_compile_rebuilt_identical_test` compiles a library in one command, where the official LDC can write other bytes each time and ours must not.
   - `//zig/tests:opt_identical_test` skips Windows hosts, where the PE header still differs between builds.
 - `//tools/testing:action_replay_tests` holds one replay test per release language.

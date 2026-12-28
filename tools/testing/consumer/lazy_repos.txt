@@ -22,7 +22,7 @@ rules_dx++scala+dx_scala_toolchains scala  # only a selected Scala toolchain loa
 rules_dx++scala+rules_scala_config scala  # --repo_env=DX_LANG_SETTINGS_OFF=scala keeps the llvm runtime transition from loading it
 rules_flutter+ flutter  # registered_toolchains_lazy.patch
 rules_go+ api_spec go  # DX_LANG_SETTINGS_OFF in .dx/bazelrc
-rules_java+ android avro capnproto flatbuffers flutter java kotlin scala thrift  # registered_toolchains_lazy.patch
+rules_java+ android avro capnproto flatbuffers flutter haskell java kotlin protobuf scala thrift  # registered_toolchains_lazy.patch
 rules_kotlin+ android kotlin  # only the kotlin and android rules load it
 rules_kotlin++rules_kotlin_extensions+com_github_google_ksp none  # only a target with a KSP plugin runs it
 rules_nodejs+ api_spec astro javascript mdx svelte typescript vue  # registered_toolchains_lazy.patch; api_spec lints with redocly, a Node.js tool

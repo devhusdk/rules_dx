@@ -315,7 +315,8 @@ elixir_bench(
 
 In the test, call `DxBench.run/2` once with a map of names to funs. It runs
 Benchee without formatters and writes `dx-bench.json`, one row per job in
-ns. The target is tagged `dx-bench`.
+ns. The target is tagged `dx-bench`. Under `dx test`, each job runs once and
+nothing is written.
 
 There is no `elixir_fuzz_test`: the BEAM has no coverage-guided fuzzer.
 

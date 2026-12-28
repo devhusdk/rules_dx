@@ -7,6 +7,8 @@ swift_binary(
         "Commands/Hello.swift",
         "Greet.swift",
     ],
+    module_name = "greet",
+    visibility = ["//visibility:public"],
     deps = [
         "//Common/Code",
         "//Sources/Greeter",

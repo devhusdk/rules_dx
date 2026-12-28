@@ -271,6 +271,203 @@ mod tests {
         }
     }
 
+    struct Published<'text>(&'text str);
+
+    impl Download for Published<'_> {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            if url.ends_with("/acme/kit.json") {
+                Ok(self.0.as_bytes().to_vec())
+            } else if url.ends_with("/acme/base.json") {
+                Ok(BASE.as_bytes().to_vec())
+            } else {
+                Catalog(&[]).bytes(url)
+            }
+        }
+    }
+
+    const BASE: &str = r#"{"packages": {"acme/base": [{"dist": {"shasum": "", "type": "zip", "reference": "b1", "url": "https://example.com/base.zip"}, "version": "1.0.0", "uid": 7, "version_normalized": "1.0.0.0", "name": "acme/base", "type": "library", "published-time": "2026-02-02T00:00:00+00:00", "time": "2026-02-01T00:00:00+00:00"}]}}"#;
+
+    const KIT: &str = r#"{"minified": "composer/2.0", "packages": {"acme/kit": [
+        {"version": "1.1.0", "name": "acme/kit", "abandoned": "acme/new", "homepage": "",
+         "keywords": ["web", "Kit", "api"], "description": "Blåbær 🫐 a/b\u2028\"q\"",
+         "source": {"url": "https://example.com/kit.git", "type": "git", "reference": "k2"},
+         "dist": {"url": "https://example.com/kit-2.zip", "type": "zip", "shasum": "", "reference": "k2"},
+         "type": "library", "support": {"source": "https://example.com/kit", "issues": "https://example.com/issues"},
+         "autoload": {"psr-4": {"Kit\\": "src/"}, "files": ["b.php", "a.php"]},
+         "extra": {"z": {}, "a": [], "depth": {"y": 1, "b": [true, null]}},
+         "require": {"php": ">=8.1", "acme/base": "^1.0"}, "require-dev": {"dev/z": "*", "Dev/A": "*"}, "suggest": {"b/b": "Two", "a/a": "One"},
+         "time": "2026-03-01T00:00:00+00:00", "published-time": "2026-03-02T00:00:00+00:00", "funding": []},
+        {"version": "1.0.0", "abandoned": "__unset", "source": "__unset",
+         "dist": {"url": "https://example.com/kit-1.zip", "type": "zip", "shasum": "", "reference": "k1"},
+         "time": "2026-01-01T00:00:00+00:00", "published-time": "2026-01-02T00:00:00+00:00"}
+    ]}}"#;
+
+    const COMPOSER_LOCK: &str = r#"{
+    "_readme": [
+        "This file locks the dependencies of your project to a known state",
+        "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
+        "This file is @generated automatically"
+    ],
+    "content-hash": "HASH",
+    "packages": [
+        {
+            "name": "acme/base",
+            "version": "1.0.0",
+            "dist": {
+                "type": "zip",
+                "url": "https://example.com/base.zip",
+                "reference": "b1",
+                "shasum": ""
+            },
+            "type": "library",
+            "notification-url": "https://packagist.org/downloads/",
+            "time": "2026-02-01T00:00:00+00:00"
+        },
+        {
+            "name": "acme/kit",
+            "version": "1.0.0",
+            "dist": {
+                "type": "zip",
+                "url": "https://example.com/kit-1.zip",
+                "reference": "k1",
+                "shasum": ""
+            },
+            "require": {
+                "acme/base": "^1.0",
+                "php": ">=8.1"
+            },
+            "require-dev": {
+                "dev/a": "*",
+                "dev/z": "*"
+            },
+            "suggest": {
+                "a/a": "One",
+                "b/b": "Two"
+            },
+            "type": "library",
+            "extra": {
+                "z": [],
+                "a": [],
+                "depth": {
+                    "y": 1,
+                    "b": [
+                        true,
+                        null
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Kit\\": "src/"
+                },
+                "files": [
+                    "b.php",
+                    "a.php"
+                ]
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "description": "Blåbær 🫐 a/b\u2028\"q\"",
+            "keywords": [
+                "Kit",
+                "api",
+                "web"
+            ],
+            "support": {
+                "source": "https://example.com/kit",
+                "issues": "https://example.com/issues"
+            },
+            "time": "2026-01-01T00:00:00+00:00"
+        }
+    ],
+    "packages-dev": [],
+    "aliases": [],
+    "minimum-stability": "stable",
+    "stability-flags": {},
+    "prefer-stable": true,
+    "prefer-lowest": false,
+    "platform": {
+        "php": ">=8.2",
+        "ext-ctype": "*"
+    },
+    "platform-dev": {},
+    "platform-overrides": {
+        "php": "8.4.1",
+        "ext-intl": "1"
+    },
+    "plugin-api-version": "2.9.0"
+}
+"#;
+
+    fn replaced(text: &str, changes: &[(&str, &str)]) -> String {
+        changes.iter().fold(text.to_owned(), |text, (old, new)| {
+            assert!(text.contains(old), "{old}");
+            text.replace(old, new)
+        })
+    }
+
+    #[test]
+    fn a_lock_that_composer_wrote_changes_only_where_a_version_does() {
+        let manifest = r#"{"prefer-stable": true, "config": {"platform": {"php": "8.4.1", "ext-intl": "1"}}, "require": {"php": ">=8.2", "ext-ctype": "*", "acme/kit": "^1.0"}}"#;
+        let hub = dx_families::hub("composer").expect("composer is registered");
+        let spec = Spec::from(hub);
+        let php = pinned(PHP);
+        let remote = Published(KIT);
+        let resolver = Php::new(&spec, php.path().join("php_version"), &remote);
+        let dir = set(manifest);
+        let state = dir.path().join("composer.lock");
+        let _outcome = lock(dir.path(), &remote).expect("lock");
+        let first: Value =
+            serde_json::from_slice(&fs::read(&state).expect("composer.lock")).expect("json");
+        let hash = first["content-hash"].as_str().expect("hash");
+        let written = replaced(COMPOSER_LOCK, &[("HASH", hash)]);
+        let dated = [
+            ("\"2.9.0\"", "\"2.11.0\""),
+            (
+                "\"time\": \"2026-02-01T00:00:00+00:00\"",
+                "\"time\": \"2026-02-01T00:00:00+00:00\",\n            \"published-time\": \"2026-02-02T00:00:00+00:00\"",
+            ),
+            (
+                "\"time\": \"2026-01-01T00:00:00+00:00\"",
+                "\"time\": \"2026-01-01T00:00:00+00:00\",\n            \"published-time\": \"2026-01-02T00:00:00+00:00\"",
+            ),
+        ];
+        let newer = [
+            (
+                "\"acme/kit\",\n            \"version\": \"1.0.0\",",
+                "\"acme/kit\",\n            \"version\": \"1.1.0\",\n            \"source\": {\n                \"type\": \"git\",\n                \"url\": \"https://example.com/kit.git\",\n                \"reference\": \"k2\"\n            },",
+            ),
+            ("kit-1.zip", "kit-2.zip"),
+            ("\"k1\"", "\"k2\""),
+            (
+                "\"time\": \"2026-01-01T00:00:00+00:00\"",
+                "\"abandoned\": \"acme/new\",\n            \"time\": \"2026-03-01T00:00:00+00:00\"",
+            ),
+        ];
+        let dated = replaced(&written, &dated);
+        for (before, upgrade, want) in [
+            (&written, vec![], written.clone()),
+            (&dated, vec![], dated.clone()),
+            (
+                &written,
+                vec!["acme/kit".to_owned()],
+                replaced(&written, &newer),
+            ),
+        ] {
+            fs::remove_file(dir.path().join("composer.lock.json")).expect("no older lock");
+            fs::write(&state, before).expect("composer.lock");
+            let args = Args {
+                upgrade,
+                ..dx_lock_testing::args(dir.path(), false)
+            };
+            assert_eq!(
+                dx_lock::run(&spec, &args, &resolver, &NoFetch),
+                Ok(Outcome::Written)
+            );
+            let after = fs::read_to_string(&state).expect("composer.lock");
+            assert_eq!(after, want, "{args:?}");
+        }
+    }
+
     fn provides(dir: &Path) -> BTreeMap<String, Vec<String>> {
         let text = fs::read_to_string(dir.join("composer.lock.json")).expect("lock");
         Lock::from_json(&text)
@@ -2216,7 +2413,6 @@ mod tests {
         let hub = dx_families::hub("composer").expect("composer is registered");
         let spec = Spec::from(hub);
         let php = pinned(PHP);
-        let scratch = Scratch::new().expect("scratch");
         let mut random = Random(seed);
         let names = ["acme/a", "acme/b", "acme/c", "acme/d", "acme/e"];
         let mut required_names = names.to_vec();
@@ -2268,6 +2464,7 @@ mod tests {
             let solvable = any_fits(&root, &packages, &mut Picks::new());
 
             let manifest = json!({"require": require(&root)}).to_string();
+            let scratch = Scratch::new().expect("scratch");
             fs::write(scratch.set().join(&hub.manifest), manifest).expect("manifest");
             let catalog = Catalog(&entries);
             let outcome = Php::new(&spec, php.path().join("php_version"), &catalog)
@@ -2366,7 +2563,6 @@ mod tests {
         let hub = dx_families::hub("composer").expect("composer is registered");
         let spec = Spec::from(hub);
         let php = pinned(PHP);
-        let scratch = Scratch::new().expect("scratch");
         let mut random = Random(31);
         let names = ["acme/a", "acme/b", "acme/c", "acme/d"];
         let mut outcomes = BTreeSet::new();
@@ -2431,6 +2627,7 @@ mod tests {
                     .map(|(name, releases)| (name.as_str(), releases.clone()))
                     .collect();
                 let manifest = json!({"require": require(&rename(&root))}).to_string();
+                let scratch = Scratch::new().expect("scratch");
                 fs::write(scratch.set().join(&hub.manifest), manifest).expect("manifest");
                 let catalog = Catalog(&entries);
                 let outcome = Php::new(&spec, php.path().join("php_version"), &catalog)

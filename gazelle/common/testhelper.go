@@ -75,6 +75,10 @@ func MayHoldTests(tree *treesitter.Tree, class *treesitter.Node, parentKinds ...
 	return found
 }
 
+func (p ParsedSource) OnlyProgram() bool {
+	return p.Main && !p.TestCases && len(p.TestClasses) == 0
+}
+
 func (p ParsedSource) testsBeside(class string) bool {
 	return slices.ContainsFunc(p.TestClasses, func(name string) bool { return name != class })
 }

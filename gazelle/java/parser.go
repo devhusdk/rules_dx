@@ -30,9 +30,9 @@ func Parse(content []byte) common.ParsedSource {
 		src.Unqualified = common.UnqualifiedNames([]string{pkg}, slices.DeleteFunc(append(names, outerClasses(tree)...), common.StartsLower), src.Imports)
 	}
 	src.AddQualifiedClasses(tree, "field_access", "scoped_identifier", "scoped_type_identifier")
-	src.TestHelper = onlyAbstract(tree)
 	src.TestCases = common.HasTestCases(tree, "superclass")
 	src.TestClasses = testClasses(tree)
+	src.TestHelper = onlyAbstract(tree) || src.OnlyProgram()
 	src.Definitions = definitions(tree)
 	return src
 }

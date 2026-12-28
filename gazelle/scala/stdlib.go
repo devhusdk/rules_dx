@@ -20,6 +20,7 @@ var stdlibMembers = common.PackageSet(strings.Fields(stdlibMembersText)...)
 var platformPackages = common.PackageSet(strings.Fields(stdlibPackagesText)...)
 
 var externalPackages = []string{
+	"scala.collection.compat",
 	"scala.collection.parallel",
 	"scala.reflect.api",
 	"scala.reflect.runtime",

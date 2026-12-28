@@ -94,8 +94,6 @@ def swift_test_coverage_test(name, target_under_test, **kwargs):
         **kwargs,
     )
 
-_STRICT_ARGS = ["-warnings-as-errors", "-strict-concurrency=complete", "-strict-memory-safety", "-enable-upcoming-feature", "ExplicitSendable"]
-
 def _warnings_impl(ctx):
     env = analysistest.begin(ctx)
     actions = actions_with_mnemonic(env, "SwiftCompile")
@@ -138,29 +136,6 @@ def swift_strict_concurrency_test(name, target_under_test, **kwargs):
     """Asserts the SwiftCompile action passes -strict-concurrency=complete and -swift-version 6."""
     _strict_concurrency_test(name = name, size = "small", target_under_test = target_under_test, **kwargs)
 
-def _relaxed_impl(ctx):
-    env = analysistest.begin(ctx)
-    actions = actions_with_mnemonic(env, "SwiftCompile")
-    asserts.true(env, len(actions) > 0, "no SwiftCompile action")
-    for action in actions:
-        strict = [arg for arg in action.argv if arg in _STRICT_ARGS]
-        argv = " ".join(action.argv)
-        asserts.equals(env, [], strict, "SwiftCompile argv: " + argv)
-        asserts.false(env, " -swift-version 6 " in argv, "SwiftCompile argv: " + argv)
-    return analysistest.end(env)
-
-_relaxed_test = analysistest.make(
-    _relaxed_impl,
-    config_settings = {
-        str(Label("//config:warnings_as_errors")): True,
-        str(Label("//swift:strict")): False,
-    },
-)
-
-def swift_relaxed_test(name, target_under_test, **kwargs):
-    """Asserts //swift:strict=false leaves swiftc on its own language mode, checks and warnings."""
-    _relaxed_test(name = name, size = "small", target_under_test = target_under_test, **kwargs)
-
 def _suppressed_warnings_impl(ctx):
     env = analysistest.begin(ctx)
     actions = actions_with_mnemonic(env, "SwiftCompile")
@@ -183,7 +158,7 @@ def _package_language_impl(ctx):
     for action in actions:
         argv = action.argv
         flags = [" ".join(argv[i:i + 2]) for i in range(len(argv)) if argv[i] in _LANGUAGE_FLAGS]
-        flags += {arg: True for arg in argv if arg.startswith("-DPACKAGE_")}.keys()
+        flags += {arg: True for arg in argv if arg.startswith(("-DPACKAGE_", "-DSWIFT_PACKAGE"))}.keys()
         asserts.equals(env, sorted(ctx.attr.expect), sorted(flags))
     return analysistest.end(env)
 

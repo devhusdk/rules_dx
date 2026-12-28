@@ -69,16 +69,26 @@ where
         }
     }
 
-    fn unmet(&self, scratch: &Scratch, mix_lock: &str) -> Result<Option<String>, Error> {
+    fn unmet(
+        &self,
+        scratch: &Scratch,
+        mix_lock: &str,
+        old: Option<&Lock>,
+    ) -> Result<Option<String>, Error> {
         let Ok(entries) = mix_entries(mix_lock) else {
             return Ok(None);
         };
-        if mix_packages(&entries).is_err() {
+        let Ok(mut packages) = mix_packages(&entries) else {
             return Ok(None);
+        };
+        for package in packages.iter_mut().filter(|package| is_git(package)) {
+            if let Some(locked) = locked(package, old) {
+                package.deps.clone_from(&locked.deps);
+            }
         }
         let manifest = fs::read_to_string(scratch.set().join(&self.manifest))
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
-        Ok(requirements::unmet(&manifest, &entries))
+        Ok(requirements::unmet(&manifest, &entries, &packages))
     }
 }
 
@@ -103,7 +113,7 @@ where
         match read(mix).filter(|text| !is_incomplete(text, old)) {
             None => (self.get)(scratch)?,
             Some(kept) => {
-                if let Some(problem) = self.unmet(scratch, &kept)? {
+                if let Some(problem) = self.unmet(scratch, &kept, old)? {
                     (self.get)(scratch).map_err(|error| {
                         Error::new(format!(
                             "{mix} is not known to meet {}: {problem}. Run `dx update --apply hex`. Mix could not lock it: {error}",

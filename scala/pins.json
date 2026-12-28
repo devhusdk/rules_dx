@@ -87,6 +87,24 @@
       "urls": [
         "https://github.com/bazel-contrib/rules_scala/releases/download/v7.4.1/rules_scala-v7.4.1.tar.gz"
       ]
+    },
+    "dx_scala_library_jar": {
+      "version": "2.13.18",
+      "type": "file",
+      "path": "scala-library.jar",
+      "sha256": "4e85d96ff7bc7dc627985523c3541b9917aaa08e956391380c42db21a2c4e5a0",
+      "urls": [
+        "https://repo1.maven.org/maven2/org/scala-lang/scala-library/2.13.18/scala-library-2.13.18.jar"
+      ]
+    },
+    "dx_scala3_library_jar": {
+      "version": "3.3.9",
+      "type": "file",
+      "path": "scala3-library_3.jar",
+      "sha256": "b98930830a1b32eea10a21a2deb2f7d723265e3016e95c58147646d03e3cb4de",
+      "urls": [
+        "https://repo1.maven.org/maven2/org/scala-lang/scala3-library_3/3.3.9/scala3-library_3-3.3.9.jar"
+      ]
     }
   }
 }

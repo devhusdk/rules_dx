@@ -3,11 +3,13 @@ extern crate alloc;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
 use serde_json::Value;
+use std::env::consts::ARCH;
 use std::fs;
 use std::io::Result as IoResult;
 use std::path::Path;
 
 pub const ANY_LANG: &str = "*";
+const HOST_CPU: &str = "{cpu}";
 
 const NO_LANG: &str = "none";
 
@@ -290,10 +292,31 @@ pub fn eager_repos(
         .collect()
 }
 
+fn cpu_names(cpu: &str) -> &'static [&'static str] {
+    match cpu {
+        "aarch64" => &["aarch64", "aarch_64", "arm64"],
+        "x86_64" => &["amd64", "x86_64"],
+        _ => &[],
+    }
+}
+
+fn names_repo_on(cpu: &str, pattern: &str, repo: &str) -> bool {
+    let named = |spelled: &str| {
+        spelled
+            .strip_suffix('*')
+            .map_or_else(|| repo == spelled, |prefix| repo.starts_with(prefix))
+    };
+    if pattern.contains(HOST_CPU) {
+        cpu_names(cpu)
+            .iter()
+            .any(|name| named(&pattern.replace(HOST_CPU, name)))
+    } else {
+        named(pattern)
+    }
+}
+
 fn names_repo(pattern: &str, repo: &str) -> bool {
-    pattern
-        .strip_suffix('*')
-        .map_or_else(|| repo == pattern, |prefix| repo.starts_with(prefix))
+    names_repo_on(ARCH, pattern, repo)
 }
 
 #[inline]
@@ -858,6 +881,26 @@ mod tests {
             stale_exceptions(&none, &exceptions, "zig"),
             Vec::<String>::new()
         );
+    }
+
+    #[test]
+    fn a_host_cpu_row_names_the_download_of_that_cpu_only() {
+        for (cpu, pattern, repo, named) in [
+            ("x86_64", "go_linux_{cpu}", "go_linux_amd64", true),
+            ("x86_64", "erlang_{cpu}", "erlang_x86_64", true),
+            ("x86_64", "erlang_{cpu}", "erlang_arm64", false),
+            ("aarch64", "erlang_{cpu}", "erlang_arm64", true),
+            ("aarch64", "protoc.{cpu}", "protoc.aarch_64", true),
+            ("aarch64", "python_{cpu}_*", "python_aarch64_gnu", true),
+            ("aarch64", "python_{cpu}_*", "python_x86_64_gnu", false),
+            ("aarch64", "shared+", "shared+", true),
+        ] {
+            assert_eq!(
+                names_repo_on(cpu, pattern, repo),
+                named,
+                "{pattern} {repo} on {cpu}"
+            );
+        }
     }
 
     #[test]

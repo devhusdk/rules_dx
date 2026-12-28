@@ -5,6 +5,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//core/quality:sources.bzl", "SOURCE_HOLDING_ATTRIBUTES")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/testing:query_set.bzl", "query_set")
 
 HOLDING_ATTRIBUTES = SOURCE_HOLDING_ATTRIBUTES + ["actual"]
 
@@ -45,10 +46,10 @@ genquery(
     name = "unexplained",
     testonly = True,
     expression = """
-let all = siblings(set({})) in
+let all = siblings({}) in
 attr(tags, '[\\[ ]no-(format|lint|typecheck)[,\\]]', $all)
 except attr(tags, '[\\[ ](negative-fixture|issue-[0-9]+)[,\\]]', $all)
-""".format(" ".join(BUILD_FILES)),
+""".format(query_set(BUILD_FILES)),
     scope = BUILD_FILES,
 )
 
@@ -77,11 +78,11 @@ diff_test(
         name = name,
         testonly = True,
         expression = """
-let all = siblings(set({})) in
+let all = siblings({}) in
 {}
 union (attr(tags, '[\\[ ]dx-check[,\\]]', $all) except attr(tags, '[\\[ ]dx-output[,\\]]', $all))
 """.format(
-            " ".join(build_files),
+            query_set(build_files),
             " union ".join(["attr(%s, '//', $all)" % attribute for attribute in HOLDING_ATTRIBUTES]),
         ),
         opts = [

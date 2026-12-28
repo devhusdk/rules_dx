@@ -296,7 +296,8 @@ erlang_bench(
 In a test case, call `dx_bench:run/1,2` with a map of names to funs. It
 measures each fun with erlperf and writes `dx-bench.json`, one row per job
 in ops/s. Pass erlperf run options as the second argument. The target is
-tagged `dx-bench`.
+tagged `dx-bench`. Under `dx test`, each fun runs once, nothing is written and
+`dx_bench:run` returns `[]`.
 
 There is no `erlang_fuzz_test`: the BEAM has no coverage-guided fuzzer.
 

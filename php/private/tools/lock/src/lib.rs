@@ -22,6 +22,8 @@ const ROUNDS: usize = 64;
 
 const TRIES: usize = 1000;
 
+const AUTOLOAD_KINDS: [&str; 4] = ["classmap", "files", "psr-0", "psr-4"];
+
 const MANIFEST_FIELDS: [&str; 8] = [
     "name",
     "version",
@@ -934,14 +936,14 @@ impl Search<'_> {
         let mut first = None;
         let mut unusable = Refused::new();
         for (name, package) in chosen {
-            if is_plugin(&package.entry) {
+            if is_only_plugin(&package.entry) {
                 let _error = first.get_or_insert_with(|| {
                     Error::new(format!(
-                        "{} is a composer-plugin package",
+                        "{} is a composer-plugin package that autoloads no code, and Composer plugins never run here",
                         label(chosen, name)
                     ))
                 });
-                unusable.append(&mut self.refusal(name, is_plugin));
+                unusable.append(&mut self.refusal(name, is_only_plugin));
             }
             for (need, error) in unread_requirements(name, package) {
                 let _error = first.get_or_insert_with(|| error.clone());
@@ -1212,8 +1214,15 @@ fn is_php(name: &str) -> bool {
     matches!(name, "php" | "php-64bit")
 }
 
-fn is_plugin(entry: &Map<String, Value>) -> bool {
+fn is_only_plugin(entry: &Map<String, Value>) -> bool {
+    let autoloads = |kind: &str| {
+        entry
+            .get("autoload")
+            .and_then(|autoload| autoload.get(kind))
+            .is_some_and(|found| !is_empty(found))
+    };
     entry.get("type").and_then(Value::as_str) == Some("composer-plugin")
+        && !AUTOLOAD_KINDS.iter().any(|kind| autoloads(kind))
 }
 
 #[inline]

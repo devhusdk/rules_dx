@@ -107,6 +107,11 @@ dx_wrapper_contract_tests(
             [":a"],
         ),
         expect_equal(
+            "a version of the user is kept",
+            haskell_upstream_kwargs({"version": "1.2.3"})["version"],
+            "1.2.3",
+        ),
+        expect_equal(
             "executables get gmp once",
             [str(dep) for dep in with_gmp([":a"])],
             [
@@ -214,6 +219,7 @@ test_suite(
         "//haskell/tests/fixtures/mingw_cc:mingw_cc_test",
         "//haskell/tests/fixtures/runtime:char_bits_test",
         "//haskell/tests/fixtures/runtime:external_header_test",
+        "//haskell/tests/fixtures/runtime:min_version_test",
         "//haskell/tests/fixtures/runtime:probe_test",
     ],
 )

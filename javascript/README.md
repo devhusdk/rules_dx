@@ -22,6 +22,28 @@ To add another package and refresh the lock:
 dx add --apply npm:zod
 ```
 
+### Packages that use a package they do not list
+
+A build gives each npm package only the packages it lists in its own
+`package.json`. Some packages use another one without listing it. That works in
+an installed `node_modules`, but a test then fails with
+`Cannot find module '<package>'`. Name the missing packages in
+`pnpm-workspace.yaml`, for example for `@vue/test-utils`:
+
+```yaml
+packageExtensions:
+  "@vue/test-utils":
+    dependencies:
+      "@vue/compiler-dom": "*"
+      "@vue/server-renderer": "*"
+```
+
+Then refresh the lock:
+
+```sh
+dx update --apply npm
+```
+
 ### Writing targets
 
 `javascript_binary` runs `main` with Node. Without `main`, it runs the file
@@ -35,6 +57,9 @@ the v8 provider.
 Set `runner = "vitest"` to run the test with Vitest. `config` is then the label
 of the library that holds the Vitest or Vite configuration file. For coverage,
 add `@vitest/coverage-v8` to `package.json` and to `data`.
+List the snapshot files of the test in `data`, such as
+`__snapshots__/greet.test.js.snap`. A library lists the CSS files it imports in
+its `data`.
 
 Set `runner = "node"` and a `main` to run the file with Node.
 
@@ -94,7 +119,8 @@ Rename your target, or turn that check off with its tag.
 
 ## Bench and fuzz
 
-`javascript_bench` runs a tinybench `Bench` for `dx bench`.
+`javascript_bench` runs a tinybench `Bench` for `dx bench`. `dx test` runs each
+benchmark once and measures nothing.
 `javascript_fuzz_test` runs a Jazzer.js target for `dx fuzz`. List `tinybench`
 or `@jazzer.js/core` in the root `package.json`, or set `node_modules` to the
 packages of another one. See

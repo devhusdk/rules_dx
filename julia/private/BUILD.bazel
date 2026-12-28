@@ -20,6 +20,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "docs_tests.bzl",
         "julia_src.BUILD.bazel",
         "julia_src_gen.bzl",
         "libllvm.BUILD.bazel",

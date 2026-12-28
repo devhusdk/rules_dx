@@ -10,13 +10,13 @@ mod tests {
     use haskell_lock::{
         Cabal, Fetched, Freeze, GhcTree, Revisions, boot_versions, bundles_zlib, fetch_packages,
         index_state, locked_ghc, package_confs, packages, pins_follow_ghc, remote_packages,
-        remote_tarballs, revisions, target_settings,
+        remote_tarballs, revisions, shared_index, target_settings,
     };
     use serde_json::{Value, json};
     use std::env;
     use std::env::consts::EXE_SUFFIX;
     use std::fs;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     const SPLITMIX: &[u8] =
         b"name: splitmix\nversion: 0.1.1\nlibrary\n  exposed-modules: System.Random.SplitMix\n";
@@ -708,6 +708,35 @@ mod tests {
     }
 
     #[test]
+    fn the_shared_index_is_in_the_cache_folder_of_the_user() {
+        for (variables, wanted) in [
+            (
+                [("XDG_CACHE_HOME", "/x"), ("HOME", "/h")].as_slice(),
+                Some("/x"),
+            ),
+            (&[("XDG_CACHE_HOME", ""), ("HOME", "/h")], Some("/h/.cache")),
+            (
+                &[("XDG_CACHE_HOME", "relative"), ("HOME", "/h")],
+                Some("/h/.cache"),
+            ),
+            (&[("LOCALAPPDATA", "C:/L")], Some("C:/L")),
+            (&[], None),
+        ] {
+            let found = shared_index(&|name| {
+                variables
+                    .iter()
+                    .find(|(variable, _)| *variable == name)
+                    .map(|&(_, value)| value.into())
+            });
+            assert_eq!(
+                found,
+                wanted.map(|cache| Path::new(cache).join("dx/update/cabal/01-index.tar.gz")),
+                "{variables:?}"
+            );
+        }
+    }
+
+    #[test]
     fn an_index_with_an_unsafe_member_is_refused() {
         let mut writer = dx_archive_testing::RawTar::new();
         writer
@@ -722,14 +751,23 @@ mod tests {
     #[cfg(unix)]
     mod resolver {
         use super::*;
-        use dx_lock::{Resolution, Scratch};
+        use dx_lock::{Resolution, Scratch, Upgrade};
+        use std::{iter, thread};
 
         const FAKE_CABAL: &str = r#"#!/bin/sh
 here=${0%/*}
 case "$*" in
   *update*)
-    /bin/mkdir -p "$CABAL_DIR/packages/hackage.haskell.org"
-    /bin/cp "$here/index.tar" "$CABAL_DIR/packages/hackage.haskell.org/01-index.tar"
+    held="$CABAL_DIR/packages/hackage.haskell.org"
+    /bin/mkdir -p "$held"
+    if [ -e "$held/01-index.tar.gz" ]; then /bin/cp "$held/01-index.tar.gz" "$here/found"; fi
+    /bin/cp "$here/index.tar.gz" "$held/.new"
+    /bin/mv "$held/.new" "$held/01-index.tar.gz"
+    if [ -e "$here/update.error" ]; then
+      /bin/cat "$here/update.error" >&2
+      exit 1
+    fi
+    /bin/cp "$here/index.tar" "$held/01-index.tar"
     printf '%s\n' "$4" > "$here/update"
     exit 0 ;;
 esac
@@ -751,6 +789,8 @@ case "$*" in
 esac
 "#;
 
+        const PUBLISHED: &[u8] = b"the index that Hackage publishes";
+
         const UNSOLVED: &str = "Error: [Cabal-7107]\nCould not resolve dependencies\n";
 
         struct Run {
@@ -762,14 +802,28 @@ esac
         const DATED: &str = "packages: .\nindex-state: 2026-10-01T00:00:00Z\n";
 
         fn resolve(errors: &[(&str, &str)]) -> Run {
-            resolve_set(&[("cabal.project", DATED)], errors)
+            resolve_set(&[("cabal.project", DATED)], errors, None)
         }
 
-        fn resolve_set(set: &[(&str, &str)], errors: &[(&str, &str)]) -> Run {
+        fn resolve_set(
+            set: &[(&str, &str)],
+            errors: &[(&str, &str)],
+            upgrade: Option<Upgrade<'_>>,
+        ) -> Run {
+            resolve_sharing(set, errors, upgrade, None)
+        }
+
+        fn resolve_sharing(
+            set: &[(&str, &str)],
+            errors: &[(&str, &str)],
+            upgrade: Option<Upgrade<'_>>,
+            shared: Option<PathBuf>,
+        ) -> Run {
             let dir = scratch();
             let root = dir.path();
             write_bindist(root, SETTINGS);
             fs::write(root.join("index.tar"), index()).expect("index");
+            fs::write(root.join("index.tar.gz"), PUBLISHED).expect("compressed index");
             for (name, text) in [
                 ("ghc.json", GHC.to_owned()),
                 ("linux.freeze", FREEZE_LINUX.to_owned()),
@@ -788,13 +842,17 @@ esac
             for &(name, text) in set {
                 fs::write(scratch.set().join(name), text).expect("set");
             }
-            let result = Cabal::new(
+            let resolver = Cabal::new(
                 cabal,
                 root.join("bin/ghc"),
                 root.join("ghc.json"),
                 Vec::new(),
             )
-            .resolve(&scratch, None);
+            .with_index(shared);
+            if let Some(names) = upgrade {
+                resolver.upgrade(&scratch, &names).expect("upgrade");
+            }
+            let result = resolver.resolve(&scratch, None);
             Run {
                 dir,
                 result,
@@ -850,12 +908,48 @@ esac
                     "--index-state=2026-09-01T00:00:00Z",
                 ),
             ] {
-                let run = resolve_set(&set, &[]);
+                let run = resolve_set(&set, &[], None);
                 drop(run.result.expect("resolution"));
                 assert_eq!(
                     dx_testing::read(&run.dir.path().join("update")).trim(),
                     wanted
                 );
+            }
+        }
+
+        #[test]
+        fn an_upgrade_drops_the_pins_it_names_and_the_frozen_index_state() {
+            const FROZEN: &str = "constraints: any.safe ==0.3.19,\n             any.split ==0.2.4,\n             split +fast\nindex-state: hackage.haskell.org 2026-09-01T00:00:00Z\n";
+            const UNDATED: &str = "packages: .\n";
+            let split = ["split".to_owned()];
+            let all = "constraints: any.safe ==0.3.19,\n             any.split ==0.2.4,\n             split +fast";
+            let old = "--index-state=2026-09-01T00:00:00Z";
+            let dated = "--index-state=2026-10-01T00:00:00Z";
+            for (project, upgrade, pins, state) in [
+                (UNDATED, None, all, old),
+                (
+                    UNDATED,
+                    Some(Upgrade::Packages(&split)),
+                    "constraints: any.safe ==0.3.19",
+                    "",
+                ),
+                (UNDATED, Some(Upgrade::All), "", ""),
+                (DATED, Some(Upgrade::All), "", dated),
+            ] {
+                let run = resolve_set(
+                    &[("cabal.project", project), ("cabal.project.freeze", FROZEN)],
+                    &[],
+                    upgrade,
+                );
+                drop(run.result.expect("resolution"));
+                let read = |name: &str| dx_testing::read(&run.dir.path().join(name));
+                let start = read("linux.start");
+                assert_eq!(
+                    start.split("index-state").next().map(str::trim),
+                    Some(pins),
+                    "{upgrade:?}"
+                );
+                assert_eq!(read("update").trim(), state, "{upgrade:?}");
             }
         }
 
@@ -887,6 +981,108 @@ esac
             ] {
                 assert_refused(case, resolve(errors).result, wanted);
             }
+        }
+
+        fn shared(cache: &TempDir) -> PathBuf {
+            cache.path().join("dx/update/cabal/01-index.tar.gz")
+        }
+
+        fn sharing(errors: &[(&str, &str)], index: &Path) -> Run {
+            resolve_sharing(
+                &[("cabal.project", DATED)],
+                errors,
+                None,
+                Some(index.to_path_buf()),
+            )
+        }
+
+        fn names(dir: &Path) -> Vec<String> {
+            fs::read_dir(dir)
+                .expect("directory")
+                .map(|entry| {
+                    entry
+                        .expect("entry")
+                        .file_name()
+                        .to_string_lossy()
+                        .into_owned()
+                })
+                .collect()
+        }
+
+        #[test]
+        fn the_lock_is_the_same_whatever_the_shared_index_holds() {
+            let wanted = resolve(&[]).result.expect("resolution").packages;
+            for (case, held) in [
+                ("empty cache", None),
+                ("current", Some(PUBLISHED)),
+                ("outdated", Some(b"the index".as_slice())),
+                ("cut off", Some(b"".as_slice())),
+                (
+                    "damaged",
+                    Some(b"the index that nobody published!".as_slice()),
+                ),
+            ] {
+                let cache = scratch();
+                let index = shared(&cache);
+                if let Some(bytes) = held {
+                    fs::create_dir_all(index.parent().expect("parent")).expect("cache");
+                    fs::write(&index, bytes).expect("held");
+                }
+                let run = sharing(&[], &index);
+                assert_eq!(run.result.expect(case).packages, wanted, "{case}");
+                assert_eq!(
+                    fs::read(run.dir.path().join("found")).ok().as_deref(),
+                    held,
+                    "{case}: cabal starts from the shared index"
+                );
+                assert_eq!(fs::read(&index).expect(case), PUBLISHED, "{case}");
+                assert_eq!(
+                    names(index.parent().expect("parent")),
+                    ["01-index.tar.gz"],
+                    "{case}"
+                );
+            }
+        }
+
+        #[test]
+        fn a_failed_update_leaves_the_shared_index_alone() {
+            let cache = scratch();
+            let index = shared(&cache);
+            let refused = [("update.error", "no network\n")];
+            assert_refused("no index", sharing(&refused, &index).result, "no network");
+            assert!(!index.exists());
+            fs::create_dir_all(index.parent().expect("parent")).expect("cache");
+            fs::write(&index, "the index").expect("held");
+            assert_refused("an index", sharing(&refused, &index).result, "no network");
+            assert_eq!(dx_testing::read(&index), "the index");
+        }
+
+        #[test]
+        fn a_cache_that_cannot_hold_the_index_does_not_stop_the_lock() {
+            let cache = scratch();
+            fs::write(cache.path().join("dx"), "a file").expect("blocker");
+            let wanted = resolve(&[]).result.expect("resolution").packages;
+            let run = sharing(&[], &shared(&cache));
+            assert_eq!(run.result.expect("resolution").packages, wanted);
+        }
+
+        #[test]
+        fn locks_at_the_same_time_share_one_index() {
+            let cache = scratch();
+            let index = shared(&cache);
+            let wanted = resolve(&[]).result.expect("resolution").packages;
+            thread::scope(|scope| {
+                let runs: Vec<_> =
+                    iter::repeat_with(|| scope.spawn(|| sharing(&[], &index).result))
+                        .take(4)
+                        .collect();
+                for run in runs {
+                    let resolution = run.join().expect("thread").expect("resolution");
+                    assert_eq!(resolution.packages, wanted);
+                }
+            });
+            assert_eq!(fs::read(&index).expect("index"), PUBLISHED);
+            assert_eq!(names(index.parent().expect("parent")), ["01-index.tar.gz"]);
         }
     }
 }

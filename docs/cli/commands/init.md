@@ -134,15 +134,17 @@ dx: app/App.csproj: the local library lib/Old.dll; write a Bazel target for the 
 ```
 
 - A version range or a floating version such as `1.*` becomes the version in `packages.lock.json`. Without that file, a range becomes its lowest version, and dx names a floating version for you to choose.
+- .NET ignores a `packages.config` beside a project that starts with `<Project Sdk="...">`. dx leaves out its packages and names the file, so that you can delete it.
 - For Paket, dx takes the versions in `paket.lock`. When that file is missing, run `paket install` first, or [leave out the folder](config.md#leave-out-a-folder).
 - dx names each package source other than nuget.org, without its password.
 - dx locks packages for one target framework. It names the other ones that your projects use, so that you can list them.
-- When the new targets are written, dx copies the assembly name, `defines` and language version of each project to them, and for C# also the `nullable` and `unsafe` setting. It takes the values for the target framework that it locks.
+- When the new targets are written, dx copies the assembly name, `defines` and language version of each project to them, and for C# also the `nullable`, `unsafe` and documentation file setting. It takes the values for the target framework that it locks.
 - Files that a project copies beside the program go to `content_files`, and embedded files go to `resources`.
 - Implicit usings and `<Using>` items of a C# project go to a `GlobalUsings.cs` file in its folder. If you have a file with that name, dx writes `ImplicitUsings.cs`.
 - A web project builds against ASP.NET, and its program finds `appsettings.json` when you run it with `bazel run`.
 - Compiler warnings fail the build, also for an imported project. Fix them, or set `warnings_as_errors = False` on the target.
 - dx names what you must still do by hand, such as listing files that come from another folder.
+- A root `Directory.Packages.props` that you already have stays as it is. dx still reads your project files, and adds only the packages that the file lacks. The old file then becomes `Directory.Packages.props.old`.
 - A root `Directory.Packages.props` with conditions or variables is kept as `Directory.Packages.props.old`.
 
 ### Maven, Gradle and sbt projects
@@ -221,14 +223,6 @@ dx leaves CMakeLists.txt, web/package.json unchanged; to move the commands to dx
 ```
 
 With `--output json`, this is a `notice` with code `init_next_step`.
-
-## Swift packages
-
-When a tree without a `MODULE.bazel` has a `Package.swift`, init names the line that turns off the strict Swift rules. It does not add the line:
-
-```text
-your Swift targets compile with stricter rules than Package.swift asks for; if your code does not build with them, add `common --@rules_dx//swift:strict=false` to .bazelrc
-```
 
 ## Licenses
 

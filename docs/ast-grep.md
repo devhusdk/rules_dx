@@ -35,7 +35,7 @@ build --@rules_dx//config:config_ast_grep=@rules_dx//core/quality/configs/ast_gr
 `ast_grep` covers the suppression markers of the linters and compilers dx runs: comments, annotations, attributes and pragmas. The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists its languages.
 
 - A marker inside a string is not a finding. In a file type that ast-grep has no parser for, such as Vue, TOML or a `Dockerfile`, this holds for a string on one line only.
-- Jupyter notebooks are not checked.
+- In a Jupyter notebook, it checks the code when the language is Python. For a notebook in another language, dx reports `not-a-python-notebook` as an info finding.
 - Some tools report their own suppressions, such as `buf`. `ast_grep` leaves those to the tool.
 
 ## Turn it off

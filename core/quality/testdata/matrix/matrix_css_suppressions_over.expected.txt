@@ -1,0 +1,17 @@
+producer //core/quality/testdata:matrix_css_suppressions_over
+capability LINT
+stages 1
+stage stylelint classes=css sources=matrix/stylelint_suppressed.css
+completed_rounds 1
+convergence STABLE
+initial 4
+initial WARNING stylelint color-no-invalid-hex matrix/stylelint_suppressed.css 19 19 fixable=false "Invalid hex color \"#zzz\" (color-no-invalid-hex)"
+initial WARNING stylelint declaration-property-value-no-unknown matrix/stylelint_suppressed.css 19 19 fixable=false "Unknown value \"#zzz\" for property \"color\" (declaration-property-value-no-unknown)"
+initial WARNING stylelint color-no-invalid-hex matrix/stylelint_suppressed.css 46 46 fixable=false "Invalid hex color \"#yyy\" (color-no-invalid-hex)"
+initial WARNING stylelint declaration-property-value-no-unknown matrix/stylelint_suppressed.css 46 46 fixable=false "Unknown value \"#yyy\" for property \"color\" (declaration-property-value-no-unknown)"
+terminal 4
+terminal WARNING stylelint color-no-invalid-hex matrix/stylelint_suppressed.css 19 19 fixable=false "Invalid hex color \"#zzz\" (color-no-invalid-hex)"
+terminal WARNING stylelint declaration-property-value-no-unknown matrix/stylelint_suppressed.css 19 19 fixable=false "Unknown value \"#zzz\" for property \"color\" (declaration-property-value-no-unknown)"
+terminal WARNING stylelint color-no-invalid-hex matrix/stylelint_suppressed.css 46 46 fixable=false "Invalid hex color \"#yyy\" (color-no-invalid-hex)"
+terminal WARNING stylelint declaration-property-value-no-unknown matrix/stylelint_suppressed.css 46 46 fixable=false "Unknown value \"#yyy\" for property \"color\" (declaration-property-value-no-unknown)"
+replacements 0

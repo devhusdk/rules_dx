@@ -1,5 +1,7 @@
 use crate::HEX_REPOSITORY;
+use dx_lock::Package;
 use dx_lockfiles::beam_terms::{Term, elixir, option};
+use dx_manifest::Manifest;
 use dx_semver::Version;
 
 const ASKED: [&str; 3] = ["branch", "ref", "tag"];
@@ -19,19 +21,72 @@ const SOURCES: [&str; 10] = [
     "tag",
 ];
 
-pub(crate) fn unmet(manifest: &str, entries: &[(Term, Term)]) -> Option<String> {
+const UMBRELLA: &str = "apps_path";
+
+pub(crate) fn unmet(
+    manifest: &str,
+    entries: &[(Term, Term)],
+    packages: &[Package],
+) -> Option<String> {
     match dx_code_manifests::format_of("hex").map(|format| format.read(manifest)) {
-        Some(Ok(read)) => read.dependencies.iter().find_map(|dependency| {
-            unmet_dependency(
-                &dependency.name,
-                &dependency.requirement,
-                &dependency.options,
-                entries,
-            )
-        }),
+        Some(Ok(read)) => read
+            .dependencies
+            .iter()
+            .find_map(|dependency| {
+                unmet_dependency(
+                    &dependency.name,
+                    &dependency.requirement,
+                    &dependency.options,
+                    entries,
+                )
+            })
+            .or_else(|| {
+                if manifest.contains(UMBRELLA) {
+                    return None;
+                }
+                unused(&read, entries, packages)
+            }),
         Some(Err(error)) => Some(format!("its requirements could not be read: {error}")),
         None => Some("no format reads its requirements".to_owned()),
     }
+}
+
+fn unused(read: &Manifest, entries: &[(Term, Term)], packages: &[Package]) -> Option<String> {
+    let mut needed: Vec<&str> = Vec::new();
+    for dependency in &read.dependencies {
+        if is_local(&sources(&dependency.options).ok()?) {
+            return None;
+        }
+        needed.extend(
+            entries
+                .iter()
+                .zip(packages)
+                .filter(|&((key, _), _)| key.text() == Some(dependency.name.as_str()))
+                .map(|(_, package)| package.name.as_str()),
+        );
+    }
+    let mut unread: Vec<&Package> = packages.iter().collect();
+    while let Some(name) = needed.pop() {
+        unread.retain(|package| {
+            let is_needed = package.name == name;
+            if is_needed {
+                needed.extend(package.deps.iter().map(String::as_str));
+            }
+            !is_needed
+        });
+    }
+    let package = unread.first()?;
+    Some(format!("{} is locked, but nothing needs it", package.name))
+}
+
+fn set<'term>(options: &'term [Term], key: &str) -> Option<&'term str> {
+    option(options, key)
+        .and_then(Term::text)
+        .filter(|value| !matches!(*value, "nil" | "false"))
+}
+
+fn is_local(options: &[Term]) -> bool {
+    set(options, "path").is_some() || set(options, "in_umbrella").is_some()
 }
 
 fn unmet_dependency(
@@ -44,14 +99,10 @@ fn unmet_dependency(
         Ok(options) => options,
         Err(code) => return Some(format!("{name} sets `{code}`, which could not be read")),
     };
-    let set = |key: &str| {
-        option(&options, key)
-            .and_then(Term::text)
-            .filter(|value| !matches!(*value, "nil" | "false"))
-    };
-    if set("path").is_some() || set("in_umbrella").is_some() {
+    if is_local(&options) {
         return None;
     }
+    let set = |key: &str| set(&options, key);
     let Some(entry) = entries
         .iter()
         .find(|(key, _)| key.text() == Some(name))
@@ -290,13 +341,17 @@ mod tests {
             let manifest = format!(
                 "defmodule A.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :a, version: \"0.1.0\", deps: [{dependency}]]\nend\n"
             );
-            assert_eq!(unmet(&manifest, &entries).as_deref(), want, "{dependency}");
+            assert_eq!(
+                unmet(&manifest, &entries, &[]).as_deref(),
+                want,
+                "{dependency}"
+            );
         }
     }
 
     #[test]
     fn a_manifest_that_is_code_is_not_met() {
-        let reason = unmet("deps = read()\n", &[]).expect("not met");
+        let reason = unmet("deps = read()\n", &[], &[]).expect("not met");
         assert!(
             reason.starts_with("its requirements could not be read: "),
             "{reason}"

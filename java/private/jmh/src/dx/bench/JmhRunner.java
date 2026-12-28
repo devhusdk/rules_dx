@@ -7,10 +7,12 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collection;
 import java.util.Locale;
+import java.util.Objects;
+import org.openjdk.jmh.annotations.Mode;
 import org.openjdk.jmh.results.RunResult;
 import org.openjdk.jmh.runner.Runner;
 import org.openjdk.jmh.runner.RunnerException;
-import org.openjdk.jmh.runner.options.Options;
+import org.openjdk.jmh.runner.options.ChainedOptionsBuilder;
 import org.openjdk.jmh.runner.options.OptionsBuilder;
 import org.openjdk.jmh.runner.options.TimeValue;
 
@@ -20,15 +22,21 @@ public final class JmhRunner {
 
   /** Runs the benchmarks and writes the results. */
   public static void main(final String[] args) throws IOException, RunnerException {
-    final Options options =
-        new OptionsBuilder()
-            .forks(0)
-            .warmupIterations(1)
-            .warmupTime(TimeValue.milliseconds(200))
-            .measurementIterations(3)
-            .measurementTime(TimeValue.milliseconds(200))
-            .build();
-    final Collection<RunResult> results = new Runner(options).run();
+    final ChainedOptionsBuilder options = new OptionsBuilder().forks(0).shouldFailOnError(true);
+    if (Objects.equals(System.getenv("DX_BENCH"), "1")) {
+      options
+          .warmupIterations(1)
+          .warmupTime(TimeValue.milliseconds(200))
+          .measurementIterations(3)
+          .measurementTime(TimeValue.milliseconds(200));
+    } else {
+      options
+          .mode(Mode.SingleShotTime)
+          .warmupIterations(0)
+          .measurementIterations(1)
+          .measurementBatchSize(1);
+    }
+    final Collection<RunResult> results = new Runner(options.build()).run();
     final String outputs = System.getenv("TEST_UNDECLARED_OUTPUTS_DIR");
     final Path dir = Paths.get(outputs == null ? "." : outputs);
     Files.createDirectories(dir);

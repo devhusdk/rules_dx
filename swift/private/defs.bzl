@@ -158,23 +158,16 @@ def swift_kwargs(kwargs):
     """Returns kwargs with the Swift platform guard appended."""
     return dx_language_kwargs(kwargs, SWIFT_COMPATIBLE_WITH)
 
-def _when_strict(flags):
-    return select({
-        Label("//swift:strict_on"): flags,
-        "//conditions:default": [],
-    })
-
 def _swift_upstream_kwargs(kwargs):
-    """Returns the swift upstream kwargs with the static and index settings and, unless //swift:strict is off, Swift 6 and warnings as errors."""
-    when = Label("//swift:strict_warnings_as_errors")
-    rest, copts = dx_warnings_as_errors(kwargs, ["-warnings-as-errors"], when = when)
-    _, features = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"], when = when)
+    """Returns the swift upstream kwargs with the static, index, Swift 6 and warnings-as-errors settings."""
+    rest, copts = dx_warnings_as_errors(kwargs, ["-warnings-as-errors"])
+    _, features = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
 
     # Why: the last flag wins, so a warning group enabled after -warnings-as-errors stays a warning.
-    out = dx_append_flags(rest, "copts", _when_strict(_WARNINGS + ["-strict-concurrency=complete"]))
+    out = dx_append_flags(rest, "copts", _WARNINGS)
+    out = dx_append_flags(out, "copts", ["-strict-concurrency=complete"])
     out = dx_append_flags(out, "copts", copts)
-    out = dx_append_flags(dx_append_flags(out, "features", features), "features", _STATIC + _INDEX)
-    return dx_append_flags(out, "features", _when_strict(_LANGUAGE))
+    return dx_append_flags(dx_append_flags(out, "features", features), "features", _STATIC + _INDEX + _LANGUAGE)
 
 def swift_library(name, srcs = None, visibility = None, **kwargs):
     """Wraps swift_library and builds it with the pinned Swift."""
@@ -219,7 +212,7 @@ def swift_package_library(name, srcs, settings, visibility = None, **kwargs):
     """A target of a SwiftPM package, built with the settings its Package.swift declares, as the lock records them."""
     kwargs = swift_kwargs(kwargs)
     upstream_kwargs = dx_append_flags(kwargs, "copts", _package_flags(settings, _package_copts))
-    upstream_kwargs = dx_append_flags(upstream_kwargs, "copts", ["-suppress-warnings"])
+    upstream_kwargs = dx_append_flags(upstream_kwargs, "copts", ["-DSWIFT_PACKAGE", "-suppress-warnings"])
     upstream_kwargs = dx_append_flags(upstream_kwargs, "linkopts", _package_flags(settings, _package_linkopts))
     upstream_kwargs = dx_append_flags(upstream_kwargs, "features", _package_flags(settings, _package_features))
     upstream_kwargs = dx_append_flags(upstream_kwargs, "features", _STATIC + _INDEX)

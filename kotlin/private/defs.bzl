@@ -20,7 +20,7 @@ _KOTLIN = dx_language_spec(what = "kotlin_*", quality_specs = KOTLIN_SOURCE_SPEC
 
 _kotlin_library_forward = jvm_library_forward_rule(_KOTLIN, required_providers = [(KtJvmInfo, "KtJvmInfo")], extra_attrs = KOTLIN_DOCS_ATTRS)
 
-_kotlin_binary_forward = jvm_binary_forward_rule(_KOTLIN)
+_kotlin_forward_binary = jvm_binary_forward_rule(_KOTLIN)
 
 _kotlin_forward_test = jvm_test_forward_rule(_KOTLIN)
 
@@ -48,7 +48,7 @@ def kotlin_library(name, srcs = None, visibility = None, **kwargs):
 def kotlin_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over kt_jvm_binary. Warnings are errors unless warnings_as_errors is False."""
     _kotlin_declare_warnings_as_errors_opts(name, kwargs)
-    dx_wrap_binary(name, _kt_jvm_binary, _kotlin_binary_forward, srcs, visibility = visibility, checks = KOTLIN_CHECKS, upstream_kwargs = kotlin_kotlinc_opts_with_warnings_as_errors(name, kwargs), **dx_without_warnings_attr(kwargs))
+    dx_wrap_binary(name, _kt_jvm_binary, _kotlin_forward_binary, srcs, visibility = visibility, checks = KOTLIN_CHECKS, upstream_kwargs = kotlin_kotlinc_opts_with_warnings_as_errors(name, kwargs), **dx_without_warnings_attr(kwargs))
     java_deploy_jar_target(name, visibility, kwargs, from_runtime_deps = True)
 
 def kotlin_test(name, *, srcs = None, visibility = None, **kwargs):

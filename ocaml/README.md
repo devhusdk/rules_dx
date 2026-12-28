@@ -42,6 +42,11 @@ builds with. When `*.opam.locked` files exist, it keeps their versions and
 adds only the packages that are missing. `dx update --apply` moves them to newer
 versions. Each version must be in that opam repository.
 
+The lock step keeps one copy of what opam reads from that repository (about
+22 MB) for all your projects in `dx/update/opam` of your cache folder:
+`~/.cache`, `$XDG_CACHE_HOME`, or `%LOCALAPPDATA%` on Windows. You can delete it
+at any time.
+
 The hub has one package per lock entry. Compiler packages, `base-*`
 packages and `dune` come from the toolchain and get no package.
 
@@ -73,10 +78,12 @@ writes the lock.
   their lock yourself.
 - A `dune-project` without a `(package ...)` lists no packages, so dx has
   nothing to import.
-- dx does not read `dune` files, so it doesn't know the name of a library. If
-  your code uses `Inventory.Stock` or `open Inventory`, and the library
-  `inventory` has no `inventory.ml`, add that file with one line for each
-  module. Dune accepts it too:
+- `dx generate` reads your `dune` files to pick the right target for each `.ml`
+  file. See [Generate](#generate).
+- dx doesn't use the name of a dune library yet. If your code uses
+  `Inventory.Stock` or `open Inventory`, and the library `inventory` has no
+  `inventory.ml`, add that file with one line for each module. Dune accepts it
+  too:
 
   ```ocaml
   module Stock = Stock
@@ -134,6 +141,19 @@ A `main.ml` gets an `ocaml_module` instead when there is a `main.mli`, or when
 another file in the directory names the module `Main`. For a program in a file
 with another name, change its `ocaml_module` into an `ocaml_binary`, and its
 `src` into `main`. Generate keeps the `deps` of that target up to date too.
+
+When the directory has a `dune` file, that file decides instead:
+
+- Each name in an `executable` or `executables` stanza gets an `ocaml_binary`,
+  and each name in a `test` or `tests` stanza gets an `ocaml_test`.
+- The other modules of a stanza get an `ocaml_module`. A file that no stanza
+  builds gets no target.
+- A `rule` that copies `greet.v5.ml` to `greet.ml` makes the module `Greet`
+  from `greet.v5.ml`. An `enabled_if` on `%{ocaml_version}` picks the file for
+  your compiler.
+
+A `dune` file written in OCaml syntax is not read. Targets you already have in
+the BUILD file stay as they are.
 
 Generate names the `cc_library` for C stubs after its directory. When a new
 OCaml target would get the same name, as for `greet.ml` in `greet/`, it gets the
@@ -287,8 +307,9 @@ ocaml_bench(
 let () = Dx_bench.run [ ("sum", fun () -> ignore (Sys.opaque_identity (1 + 2))) ]
 ```
 
-`Dx_bench.run` takes a list of named jobs. Each job runs once to warm up,
-then in 10 timed samples of `iterations` calls (default 1000). The results
+`Dx_bench.run` takes a list of named jobs. Under `dx bench`, each job runs
+once to warm up, then in 10 timed samples of `iterations` calls (default
+1000). Under `dx test`, each job runs once. The results
 go to `$TEST_UNDECLARED_OUTPUTS_DIR/dx-bench.json` in ns/iter. A benchmark
 always builds native code, whatever the emitter flag says.
 

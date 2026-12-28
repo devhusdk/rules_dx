@@ -264,31 +264,23 @@ fn sync_with(
 fn a_config_dx_does_not_read_is_named_with_the_way_to_bind_it() {
     for (language, capability, tool, file, text, words) in [
         (
-            "dockerfile",
+            "csharp",
             "lint",
-            "hadolint",
-            ".hadolint.yaml",
+            "roslyn",
+            ".globalconfig",
             "",
             &[
-                "read .hadolint.yaml for hadolint; wrap it in a dx_tool_config",
-                "--@rules_dx//config:config_hadolint in .bazelrc",
+                "read .globalconfig for roslyn; wrap it in a dx_tool_config",
+                "--@rules_dx//config:config_roslyn in .bazelrc",
             ][..],
         ),
         (
-            "ansible",
-            "lint",
-            "ansible_lint",
-            ".config/ansible-lint.yml",
-            "",
-            &["read .config/ansible-lint.yml for ansible_lint; wrap it"],
-        ),
-        (
-            "csharp",
+            "css",
             "format",
-            "csharpier",
-            ".csharpierrc",
+            "prettier",
+            "prettier.config.ts",
             "",
-            &["read .csharpierrc for csharpier; move its rules to a file that ends in .yaml"],
+            &["read prettier.config.ts for prettier; move its rules to a file that ends in"],
         ),
         (
             "css",
@@ -304,9 +296,17 @@ fn a_config_dx_does_not_read_is_named_with_the_way_to_bind_it() {
             "ty",
             "pyproject.toml",
             "[tool.ty.rules]\n",
+            &["read [tool.ty] in pyproject.toml; move its rules to ty.toml"],
+        ),
+        (
+            "fortran",
+            "lint",
+            "fortitude",
+            "pyproject.toml",
+            "[tool.fortitude.check]\n",
             &[
-                "read [tool.ty] in pyproject.toml for ty; move it to a file that ends in .toml",
-                "config:config_ty in .bazelrc",
+                "read [tool.fortitude] in pyproject.toml for fortitude; move it to a file that ends in .toml",
+                "config:config_fortitude in .bazelrc",
             ],
         ),
     ] {
@@ -338,60 +338,68 @@ fn a_config_dx_does_not_read_is_named_with_the_way_to_bind_it() {
 }
 
 #[test]
-fn a_file_two_tools_read_is_named_once_for_the_tools_without_a_flag() {
-    let dir = workspace(&[(".swift-format", "{}")]);
-    let root = dir.path();
-    let module = format!(
-        "{MODULE}dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\ndx.tools(language = \"swift\", format = [\"swift_format\"], lint = [\"swift_lint\"])\n"
-    );
-    write(root, "MODULE.bazel", &module).expect("module");
-    let format_flag = "@rules_dx//config:config_swift_format";
-    let lint_flag = "@rules_dx//config:config_swift_lint";
-    assert_one_warning(
-        &run_for(root, "swift", &[]),
-        &["swift_format and swift_lint;", format_flag, lint_flag],
-    );
-    let left = sync_with(root, "swift", &[], &[format_flag]).expect("sync");
-    assert_one_warning(&left, &["for swift_lint;", lint_flag]);
-    let bound = sync_with(root, "swift", &[], &[format_flag, lint_flag]).expect("sync");
-    assert_eq!(bound.warnings, Vec::<String>::new());
+fn a_ty_table_is_not_named_beside_a_ty_toml() {
+    let files = ["pyproject.toml", "ty.toml"];
+    let dir = workspace(&[(files[0], "[tool.ty.rules]\n"), (files[1], "")]);
+    write(
+        dir.path(),
+        "MODULE.bazel",
+        &tagged("python", "typecheck", "ty"),
+    )
+    .expect("module");
+    let report = run_for(dir.path(), "python", &files);
+    assert_eq!(report.warnings, Vec::<String>::new());
+    assert_eq!(listed(dir.path()), "ty.toml");
+}
+
+#[test]
+fn a_file_two_tools_read_is_listed_once_while_either_runs() {
+    for (format, lint, want) in [
+        ("\"swift_format\"", "\"swift_lint\"", ".swift-format"),
+        ("\"swift_format\"", "", ".swift-format"),
+        ("", "\"swift_lint\"", ".swift-format"),
+        ("", "", ""),
+    ] {
+        let dir = workspace(&[(".swift-format", "{}")]);
+        let root = dir.path();
+        let module = format!(
+            "{MODULE}dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\ndx.tools(language = \"swift\", format = [{format}], lint = [{lint}])\n"
+        );
+        write(root, "MODULE.bazel", &module).expect("module");
+        let report = run_for(root, "swift", &[".swift-format"]);
+        assert_eq!(report.warnings, Vec::<String>::new(), "{format} {lint}");
+        assert_eq!(listed(root), want, "{format} {lint}");
+    }
 }
 
 #[test]
 fn a_renamed_rules_dx_is_the_repo_of_the_flag() {
-    let dir = workspace(&[(".hadolint.yaml", "")]);
+    let dir = workspace(&[(".globalconfig", "")]);
     let root = dir.path();
-    let module = tagged("dockerfile", "lint", "hadolint")
+    let module = tagged("csharp", "lint", "roslyn")
         .replace(
             "version = \"1.0.0\"",
             "version = \"1.0.0\", repo_name = \"my_dx\"",
         )
         .replace("@rules_dx//", "@my_dx//");
     write(root, "MODULE.bazel", &module).expect("module");
-    let flag = "@my_dx//config:config_hadolint";
-    assert_one_warning(&run_for(root, "dockerfile", &[]), &[flag]);
-    let bound = sync_with(root, "dockerfile", &[], &[flag]).expect("sync");
+    let flag = "@my_dx//config:config_roslyn";
+    assert_one_warning(&run_for(root, "csharp", &[]), &[flag]);
+    let bound = sync_with(root, "csharp", &[], &[flag]).expect("sync");
     assert_eq!(bound.warnings, Vec::<String>::new());
 }
 
 #[cfg(unix)]
 #[test]
 fn a_config_path_that_cannot_be_read_is_an_error_and_a_folder_is_no_config() {
-    let dir = workspace(&[(".hadolint.yml/notes.txt", "")]);
+    let name = ".globalconfig";
+    let dir = workspace(&[(".globalconfig/notes.txt", "")]);
     let root = dir.path();
-    write(
-        root,
-        "MODULE.bazel",
-        &tagged("dockerfile", "lint", "hadolint"),
-    )
-    .expect("module");
-    assert_eq!(
-        run_for(root, "dockerfile", &[]).warnings,
-        Vec::<String>::new()
-    );
-    let name = ".hadolint.yaml";
+    write(root, "MODULE.bazel", &tagged("csharp", "lint", "roslyn")).expect("module");
+    assert_eq!(run_for(root, "csharp", &[]).warnings, Vec::<String>::new());
+    fs::remove_dir_all(root.join(name)).expect("folder");
     std::os::unix::fs::symlink(name, root.join(name)).expect("loop");
-    let error = sync_with(root, "dockerfile", &[], &[]).expect_err("a link to itself");
+    let error = sync_with(root, "csharp", &[], &[]).expect_err("a link to itself");
     assert!(error.to_string().contains(name), "{error}");
 }
 
@@ -446,6 +454,148 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
                 "phpstan.dist.neon",
             ][..],
             ["app/phpstan.neon", "phpstan-baseline.neon"],
+        ),
+        (
+            "kotlin",
+            "lint",
+            "detekt",
+            &["config/detekt/detekt.yml", "detekt.yml"][..],
+            ["app/detekt.yml", "app/config/detekt/detekt.yml"],
+        ),
+        (
+            "ansible",
+            "lint",
+            "ansible_lint",
+            &[
+                ".ansible-lint",
+                ".ansible-lint.yml",
+                ".ansible-lint.yaml",
+                ".config/ansible-lint.yml",
+                ".config/ansible-lint.yaml",
+            ][..],
+            ["app/.ansible-lint", ".config/ansible-lint-ignore.txt"],
+        ),
+        (
+            "api_spec",
+            "lint",
+            "redocly",
+            &["redocly.yaml"][..],
+            ["app/redocly.yaml", ".redocly.lint-ignore.yaml"],
+        ),
+        (
+            "cloudformation",
+            "lint",
+            "cfn_lint",
+            &[".cfnlintrc", ".cfnlintrc.yaml", ".cfnlintrc.yml"][..],
+            ["app/.cfnlintrc", "cfnlintrc.yaml"],
+        ),
+        (
+            "csharp",
+            "format",
+            "csharpier",
+            &[
+                ".csharpierrc",
+                ".csharpierrc.json",
+                ".csharpierrc.yaml",
+                ".csharpierrc.yml",
+            ][..],
+            ["app/.csharpierrc", "csharpierrc.json"],
+        ),
+        (
+            "css",
+            "format",
+            "prettier",
+            &[
+                ".prettierrc",
+                ".prettierrc.json",
+                ".prettierrc.yml",
+                ".prettierrc.yaml",
+                ".prettierrc.json5",
+                ".prettierrc.toml",
+            ][..],
+            ["app/.prettierrc", "prettierrc.json"],
+        ),
+        (
+            "dockerfile",
+            "lint",
+            "hadolint",
+            &[".hadolint.yaml", ".hadolint.yml"][..],
+            ["app/.hadolint.yaml", "hadolint.yaml"],
+        ),
+        (
+            "fsharp",
+            "lint",
+            "fsharplint",
+            &["fsharplint.json"][..],
+            ["app/fsharplint.json", ".fsharplint.json"],
+        ),
+        (
+            "julia",
+            "lint",
+            "julialint",
+            &["JuliaLint.toml"][..],
+            ["app/JuliaLint.toml", ".JuliaLint.toml"],
+        ),
+        (
+            "qml",
+            "format",
+            "qmlformat",
+            &[".qmlformat.ini"][..],
+            ["app/.qmlformat.ini", "qmlformat.ini"],
+        ),
+        (
+            "qml",
+            "lint",
+            "qmllint",
+            &[".qmllint.ini"][..],
+            ["app/.qmllint.ini", "qmllint.ini"],
+        ),
+        (
+            "gherkin",
+            "lint",
+            "gplint",
+            &[".gplintrc"][..],
+            ["app/.gplintrc", "gplintrc.json"],
+        ),
+        (
+            "latex",
+            "format",
+            "latexindent",
+            &[
+                "localSettings.yaml",
+                "latexindent.yaml",
+                ".localSettings.yaml",
+                ".latexindent.yaml",
+            ][..],
+            ["app/localSettings.yaml", "localSettings.yml"],
+        ),
+        (
+            "lua",
+            "format",
+            "stylua",
+            &["stylua.toml", ".stylua.toml"][..],
+            ["app/stylua.toml", "app/.stylua.toml"],
+        ),
+        (
+            "perl",
+            "lint",
+            "perlcritic",
+            &[".perlcriticrc"][..],
+            ["app/.perlcriticrc", "perlcriticrc"],
+        ),
+        (
+            "swift",
+            "format",
+            "swift_format",
+            &[".swift-format"][..],
+            ["app/.swift-format", "swift-format.json"],
+        ),
+        (
+            "swift",
+            "lint",
+            "swift_lint",
+            &[".swift-format"][..],
+            ["app/.swift-format", "swift-format.json"],
         ),
     ] {
         for (at, name) in names.iter().enumerate() {

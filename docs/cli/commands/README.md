@@ -202,8 +202,9 @@ off. More for agents: [`dx worktree`](worktree.md).
 
 dx reads the stderr and build event file of every Bazel call it runs. When
 Bazel throws away server or analysis state, dx prints a `dx: error:` line on
-stderr and, with `--output json`, a `diagnostic` event with `severity`
-`error`, `tool` `bazel` and one of these `rule` values before
+stderr, or a `dx: warning:` line when the finding does not change the exit
+code. With `--output json` it also prints a `diagnostic` event with that
+`severity`, `tool` `bazel` and one of these `rule` values before
 `command_finished`:
 
 | Rule                       | Bazel event                                                                                                                                                                                  |
@@ -222,14 +223,17 @@ A finding turns exit code `0` into `1` when dx caused it:
   `coverage`, `run`, `cquery` or `aquery` call in the run.
 
 Any other finding only reports, and the exit code stays as it was.
-`diagnostics.error` in `command_finished` counts both kinds.
+`command_finished` counts them in `diagnostics.error` and `diagnostics.warning`.
 
 These discards are not findings:
 
 - a `dx lint --hosts` host build where only `--platforms` changed;
 - a switch between coverage and plain runs, when the changed options are
   `--collect_code_coverage` and, at most, `--instrument_test_targets` and
-  `--instrumentation_filter`.
+  `--instrumentation_filter`;
+- a change of only options that dx itself just rewrote in its `.dx/bazelrc`;
+- a change of only `--compilation_mode` or `--host_compilation_mode` during
+  `dx deploy`.
 
 ## Disk Space
 

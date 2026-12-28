@@ -164,6 +164,7 @@ pub enum Ci {
 #[derive(Debug, Default)]
 pub(crate) struct Flags {
     pub accept: Vec<String>,
+    pub accept_existing: bool,
     pub accept_license: Vec<String>,
     pub add_missing: bool,
     pub agents: Vec<Agent>,
@@ -821,6 +822,20 @@ flag_group! {
     }
 }
 
+flag_group! {
+    AcceptExistingFlag, {
+        #[arg(long, overrides_with = "accept_existing", help = "Write an ignore for each finding the check reports now, then check again (with --diff: only print the changes; not with --apply, --coverage, --offline, --report or --unsafe)")]
+        accept_existing: bool,
+    }
+}
+
+flag_group! {
+    ExistingReasonFlag, {
+        #[arg(long, value_name = "TEXT", overrides_with = "reason", value_parser = non_empty, help = "The reason in each ignore, default \"accepted as existing by dx\" (needs --accept-existing)")]
+        reason: Option<String>,
+    }
+}
+
 composite_group! {
     AcceptArgs, {
         accept: AcceptFlag,
@@ -1111,6 +1126,8 @@ command_args! {
         here: HereFlag,
         coverage: CoverageFlag,
         no_coverage_min: NoCoverageMinFlag,
+        accept_existing: AcceptExistingFlag,
+        reason: ExistingReasonFlag,
     };
     Clean => 13, NoScopeTail, {
         output: OutputFlag,

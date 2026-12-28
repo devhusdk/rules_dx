@@ -13,6 +13,7 @@ rust_library(
         "src/libraries.rs",
         "src/meta.rs",
         "src/sexp.rs",
+        "src/state.rs",
     ],
     clippy_config = "//cli:clippy.toml",
     crate_name = "ocaml_lock",

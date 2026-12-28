@@ -31,6 +31,9 @@ hub to `MODULE.bazel` and fills in the `deps` of your targets. A hub is one
 Bazel repository that holds a target for every locked package. Each package is
 the label `@nuget//<lowercase package id>`.
 
+`dx init` also lists the `PackageDownload` items of your projects. A .NET tool or
+targeting pack among them is locked on its own, without dependencies.
+
 To add another package and refresh the lock:
 
 ```sh
@@ -53,6 +56,17 @@ allow null, and by default a warning fails the build. Write `string?` for a
 string that may be null.
 
 To turn this off for one target, set `nullable = "disable"` on it.
+
+## XML documentation file
+
+A `csharp_*` target writes no XML documentation file, so a mistake in a `///`
+comment does not stop the build. `dx check` still reports the mistake, and
+`dx docs` fails on it. `dx docs` needs no XML file. To ship one with your
+assembly, set `generate_documentation_file = True` on the target. The build then
+fails on a comment that is not valid XML.
+
+`dx init --apply` sets it for a project with `GenerateDocumentationFile` or
+`DocumentationFile` in its `.csproj`.
 
 ## Generate
 
@@ -93,8 +107,9 @@ A project with `Sdk="Microsoft.NET.Sdk.Web"`, or code that uses a
 with only `global using` lines goes to every target of the project.
 
 The compiler does not read the `ImplicitUsings` setting and the `<Using>` items
-of a `.csproj`. Write them in a `GlobalUsings.cs` file in the folder of the
-project:
+of a `.csproj`. They go in a `GlobalUsings.cs` file in the folder of the
+project. `dx init --apply` writes it when it imports the project. For a later
+project, write it yourself:
 
 ```csharp
 global using System;
@@ -149,6 +164,9 @@ dx.tools(language = "csharp", format = ["-csharpier"])
 
 The [config reference](../docs/cli/commands/config.md#dxtools) covers
 `dx.tools`.
+
+`csharpier` reads your `.csharpierrc` when it is in the root of the workspace.
+See [Configs of csharpier, latexindent and prettier](../docs/cli/commands/config.md#configs-of-csharpier-latexindent-and-prettier).
 
 `roslyn` analyzes every framework in a `target_frameworks` list, for the host
 runtime only. A finding that only some frameworks report ends with those

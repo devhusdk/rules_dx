@@ -1,0 +1,18 @@
+(library
+ (name shop))
+
+(rule
+ (target stock.ml)
+ (deps stock.new.ml)
+ (enabled_if
+  (>= %{ocaml_version} 5.0.0))
+ (action
+  (copy %{deps} %{target})))
+
+(rule
+ (target stock.ml)
+ (deps stock.old.ml)
+ (enabled_if
+  (< %{ocaml_version} 5.0.0))
+ (action
+  (copy %{deps} %{target})))

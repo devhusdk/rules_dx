@@ -9,12 +9,13 @@ dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
 use_repo(dx_langs, "dx_langs")
 
 dx = use_extension("//core:extensions.bzl", "dx")
-dx.tools(language = "css", format = [], lint = ["ast_grep"])
+dx.tools(language = "css", format = [], lint = ["ast_grep", "stylelint"])
 dx.tools(language = "javascript", format = [], lint = ["eslint"])
 dx.tools(language = "json", format = [], lint = ["biome"])
+dx.tools(language = "kotlin", format = [], lint = ["detekt"], typecheck = [])
 dx.tools(language = "markdown", format = [], lint = ["vale"])
 dx.tools(language = "php", format = [], lint = [], typecheck = ["phpstan"])
-dx.tools(language = "python", format = [], lint = ["ruff"], typecheck = [])
+dx.tools(language = "python", format = [], lint = ["ruff"], typecheck = ["ty"])
 dx.tools(language = "ruby", format = [], lint = ["rubocop"], typecheck = [])
 dx.tools(language = "toml", format = [], lint = ["tombi"], typecheck = [])
 use_repo(dx, "dx_workspace")
@@ -33,7 +34,7 @@ def dx_generated_policy(name, **_kwargs):
     native.filegroup(name = name)
 "#;
 
-    const FAMILIES: &str = "--repo_env=DX_FAMILIES=javascript,json,markdown,php,python,ruby";
+    const FAMILIES: &str = "--repo_env=DX_FAMILIES=ansible,api_spec,cloudformation,csharp,css,dockerfile,fsharp,gherkin,javascript,json,julia,kotlin,latex,lua,markdown,perl,php,python,qml,ruby,swift";
 
     const OFF_TOOLS_BUILD: &str = r#"load("@dx_workspace//:defs.bzl", "OFF_TOOL_FLAGS")
 
@@ -327,6 +328,114 @@ def dx_generated_policy(name, **_kwargs):
                     failed.combined()
                 );
             }
+        }
+
+        let owned = "config/detekt/detekt.yml,detekt.yml";
+        let baselines: [(&str, &str, &[&str]); 5] = [
+            ("no config and no baseline", "", &[]),
+            (
+                "config/detekt/baseline.xml",
+                "",
+                &[
+                    ".cache/dx/config/detekt/base.yml",
+                    "config/detekt/baseline.xml",
+                ],
+            ),
+            (
+                "detekt.yml",
+                owned,
+                &["config/detekt/baseline.xml", "detekt.yml"],
+            ),
+            (
+                "config/detekt/detekt.yml",
+                owned,
+                &["config/detekt/baseline.xml", "config/detekt/detekt.yml"],
+            ),
+            (
+                "detekt-baseline.xml",
+                owned,
+                &["config/detekt/detekt.yml", "detekt-baseline.xml"],
+            ),
+        ];
+        for (added, configs, want) in baselines {
+            if !want.is_empty() {
+                case.write(added, "");
+            }
+            let listing = format!("--repo_env=DX_CONFIGS={configs}");
+            let targets = case.bazel(&["query", FAMILIES, &listing, "@dx_workspace//:all"]);
+            assert!(targets.status.success(), "{added}:\n{}", targets.combined());
+            let binds = targets
+                .stdout
+                .lines()
+                .any(|line| line.ends_with("//:detekt"));
+            assert_eq!(binds, !want.is_empty(), "{added}");
+            if binds {
+                let files = bound(&case, &listing, "detekt", added);
+                assert_eq!(files, set(want), "{added}");
+            }
+        }
+
+        let suppressions = "stylelint-suppressions.json";
+        case.write(suppressions, "{}\n");
+        for (configs, config) in [
+            ("", ".cache/dx/config/stylelint/base.json"),
+            (".stylelintrc.json", ".stylelintrc.json"),
+        ] {
+            if !configs.is_empty() {
+                case.write(configs, "{}\n");
+            }
+            let listing = format!("--repo_env=DX_CONFIGS={configs}");
+            let files = bound(&case, &listing, "stylelint", config);
+            assert_eq!(files, set(&[config, suppressions]), "{config}");
+        }
+
+        for (tool, config, ignores) in [
+            (
+                "ansible_lint",
+                ".config/ansible-lint.yaml",
+                &[".config/ansible-lint-ignore.txt", ".ansible-lint-ignore"][..],
+            ),
+            (
+                "redocly",
+                "redocly.yaml",
+                &[".redocly.lint-ignore.yaml"][..],
+            ),
+        ] {
+            case.write(config, "");
+            let listing = format!("--repo_env=DX_CONFIGS={config}");
+            assert_eq!(
+                bound(&case, &listing, tool, config),
+                set(&[config]),
+                "{tool}"
+            );
+            for ignore in ignores {
+                case.write(ignore, "");
+                let files = bound(&case, &listing, tool, ignore);
+                assert_eq!(files, set(&[config, ignore]), "{ignore}");
+            }
+        }
+
+        for (tool, file) in [
+            ("cfn_lint", ".cfnlintrc.yml"),
+            ("csharpier", ".csharpierrc.yml"),
+            ("fsharplint", "fsharplint.json"),
+            ("gplint", ".gplintrc"),
+            ("hadolint", ".hadolint.yml"),
+            ("julialint", "JuliaLint.toml"),
+            ("latexindent", ".latexindent.yaml"),
+            ("perlcritic", ".perlcriticrc"),
+            ("prettier", ".prettierrc"),
+            ("prettier", ".prettierrc.toml"),
+            ("qmlformat", ".qmlformat.ini"),
+            ("qmllint", ".qmllint.ini"),
+            ("stylua", ".stylua.toml"),
+            ("swift_format", ".swift-format"),
+            ("swift_lint", ".swift-format"),
+            ("ty", "ty.toml"),
+        ] {
+            case.write(file, "");
+            let listing = format!("--repo_env=DX_CONFIGS={file}");
+            assert_eq!(bound(&case, &listing, tool, file), set(&[file]), "{tool}");
         }
 
         let made = set(&[".cache/dx/config/biome/base.json", "biome.json"]);

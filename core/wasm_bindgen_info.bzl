@@ -1,5 +1,7 @@
 """The wasm-bindgen outputs that Rust binaries hand to JavaScript rules."""
 
+visibility("//...")
+
 DxWasmBindgenInfo = provider(
     doc = "Outputs of one wasm-bindgen bundle.",
     fields = {

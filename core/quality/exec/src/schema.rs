@@ -334,6 +334,12 @@ impl Results {
         (!reported).then(|| format!("exited {exit} without a report"))
     }
 
+    #[inline]
+    #[must_use]
+    pub fn is_explained(&self, out: &Output) -> bool {
+        self.is_phrased(&out.stdout) || self.is_phrased(&out.stderr)
+    }
+
     fn is_phrased(&self, output: &[u8]) -> bool {
         let text = String::from_utf8_lossy(output);
         self.phrases

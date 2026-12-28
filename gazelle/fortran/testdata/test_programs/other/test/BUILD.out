@@ -1,0 +1,13 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//fortran:defs.bzl", "fortran_binary")
+
+fortran_binary(
+    name = "convert",
+    srcs = ["convert.f90"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

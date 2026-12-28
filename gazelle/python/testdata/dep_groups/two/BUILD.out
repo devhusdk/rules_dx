@@ -16,6 +16,7 @@ python_test(
     deps = [
         "@pypi_two//idna",
         "@pypi_two//pytest",
+        "@pypi_two//pytest_benchmark",
     ],
 )
 

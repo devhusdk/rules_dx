@@ -117,10 +117,14 @@ pub(crate) fn summary(
     }
 }
 
-pub(crate) fn warning_events(out: &mut dyn Write, warnings: &[Warning]) -> Result<(), i32> {
+pub(crate) fn warning_events(
+    out: &mut dyn Write,
+    invocation: &Invocation,
+    warnings: &[Warning],
+) -> Result<(), i32> {
     for warning in warnings {
         let notice = NoticeEvent {
-            related_command: Some("worktree".to_owned()),
+            related_command: Some(invocation.command.name().to_owned()),
             ..NoticeEvent::warning(warning.code, warning.message.clone())
         };
         emit_built(out, notice_event(&notice))?;

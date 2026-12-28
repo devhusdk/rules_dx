@@ -15,6 +15,7 @@ fn plain_words(command: Command) -> Vec<String> {
         Command::Watch => words.extend(strings(&["run", "//:demo"])),
         Command::Completion => words.push("bash".to_owned()),
         Command::Add | Command::Remove => words.push("crates:anyhow".to_owned()),
+        Command::Clean => words.push("--disk".to_owned()),
         Command::Security
         | Command::License
         | Command::Lint
@@ -26,7 +27,6 @@ fn plain_words(command: Command) -> Vec<String> {
         | Command::Coverage
         | Command::Bench
         | Command::Check
-        | Command::Clean
         | Command::Lock
         | Command::Update
         | Command::Sync

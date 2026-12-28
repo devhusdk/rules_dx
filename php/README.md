@@ -20,6 +20,9 @@ The class map lists only classes from the target and its `deps`. A class
 from a library that is not in `deps` fails with `Class "..." not found`. You
 do not need a PSR-4 layout.
 
+`Composer\InstalledVersions` lists the Composer packages the target depends on,
+directly or through its `deps`. Its root package is `dx/autoload` `0.0.0`.
+
 ### Runfiles
 
 Runfiles are the files Bazel places beside a program when it runs, such as

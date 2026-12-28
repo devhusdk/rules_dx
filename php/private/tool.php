@@ -280,6 +280,112 @@ function writeBootstrap(string $out, string $bootstrap): void
     }
 }
 
+/**
+ * @param array<mixed> $manifest
+ * @return array<string, string>
+ */
+function packageLinks(array $manifest, string $kind): array
+{
+    $links = [];
+    $entries = $manifest[$kind] ?? [];
+    foreach (is_array($entries) ? $entries : [] as $target => $constraint) {
+        if (is_string($constraint) && str_contains((string) $target, "/")) {
+            $links[(string) $target] = $constraint;
+        }
+    }
+    return $links;
+}
+
+/**
+ * @param array<string, array{array<mixed>, string, string}> $packages
+ * @return array<string, array<string, mixed>>
+ */
+function virtualVersions(array $packages, string $kind, string $key): array
+{
+    $constraints = [];
+    foreach ($packages as [$manifest]) {
+        foreach (packageLinks($manifest, $kind) as $target => $constraint) {
+            $version = $manifest["version"] ?? null;
+            $constraints[$target][] =
+                $constraint === "self.version" && is_string($version)
+                    ? $version
+                    : $constraint;
+        }
+    }
+    return array_map(
+        static fn(array $found): array => [
+            "dev_requirement" => false,
+            $key => array_values(array_unique($found)),
+        ],
+        $constraints,
+    );
+}
+
+/** @param array<string, array{array<mixed>, string, string}> $packages */
+function writeInstalledVersions(
+    string $out,
+    string $composer,
+    array $packages,
+): void {
+    $root = [
+        "pretty_version" => "0.0.0",
+        "version" => "0.0.0.0",
+        "reference" => null,
+        "type" => "library",
+        "install_path" => "../..",
+        "aliases" => [],
+    ];
+    $versions = ["dx/autoload" => $root + ["dev_requirement" => false]];
+    foreach ($packages as $name => [$manifest]) {
+        $versions[$name] = [
+            "pretty_version" => $manifest["version"] ?? null,
+            "version" => $manifest["version_normalized"] ?? null,
+            "reference" => null,
+            "type" => $manifest["type"] ?? "library",
+            "install_path" => "../" . $name,
+            "aliases" => [],
+            "dev_requirement" => false,
+        ];
+    }
+    $versions = array_replace_recursive(
+        $versions,
+        virtualVersions($packages, "replace", "replaced"),
+        virtualVersions($packages, "provide", "provided"),
+    );
+    ksort($versions, SORT_STRING);
+    $installed = json_encode(
+        [
+            "root" => ["name" => "dx/autoload"] + $root + ["dev" => true],
+            "versions" => $versions,
+        ],
+        JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
+    );
+    file_put_contents(
+        $out . "/vendor/composer/installed.php",
+        <<<PHP
+        <?php
+
+        \$installed = json_decode(<<<'JSON'
+        {$installed}
+        JSON, true);
+        \$installed['root']['install_path'] = __DIR__ . '/' . \$installed['root']['install_path'];
+        foreach (\$installed['versions'] as \$name => \$version) {
+            if (isset(\$version['install_path'])) {
+                \$installed['versions'][\$name]['install_path'] = __DIR__ . '/' . \$version['install_path'];
+            }
+        }
+
+        return \$installed;
+
+        PHP
+        ,
+    );
+    stage(
+        "phar://" . $composer . "/src/Composer/InstalledVersions.php",
+        $out . "/vendor/composer/InstalledVersions.php",
+    );
+}
+
 /** @param list<string> $args */
 function autoload(array $args): void
 {
@@ -366,6 +472,7 @@ function autoload(array $args): void
     if ($code !== 0) {
         fail("composer dump-autoload failed:\n" . trim($output));
     }
+    writeInstalledVersions($out, $composer, $packages);
     if ($bootstrap !== null) {
         writeBootstrap($out, $bootstrap);
     }

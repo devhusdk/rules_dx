@@ -1,3 +1,6 @@
+use alloc::collections::BTreeSet;
+use alloc::string::FromUtf8Error;
+
 #[derive(Clone, Copy)]
 enum Frame<'source> {
     Code { braces: usize },
@@ -11,9 +14,51 @@ struct Lexer<'source> {
     tokens: Vec<&'source [u8]>,
 }
 
-pub(crate) fn declared(source: &[u8]) -> Vec<String> {
+#[derive(Default)]
+pub(crate) struct Declared {
+    pub(crate) classes: BTreeSet<String>,
+    pub(crate) functions: BTreeSet<String>,
+}
+
+#[derive(Default)]
+struct Nesting {
+    class_bodies: Vec<usize>,
+    open: usize,
+    pending: Vec<usize>,
+}
+
+impl Nesting {
+    fn expect_class_body(&mut self) {
+        self.pending.push(self.open);
+    }
+
+    const fn in_class(&self) -> bool {
+        !self.class_bodies.is_empty()
+    }
+
+    fn read(&mut self, token: &[u8]) {
+        match token {
+            b"{" if self.pending.last() == Some(&self.open) => {
+                let _expected = self.pending.pop();
+                self.class_bodies.push(self.open);
+                self.open = self.open.saturating_add(1);
+            }
+            b"{" | b"(" => self.open = self.open.saturating_add(1),
+            b"}" | b")" => {
+                self.open = self.open.saturating_sub(1);
+                if token == b"}" && self.class_bodies.last() == Some(&self.open) {
+                    let _closed = self.class_bodies.pop();
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+pub(crate) fn declared(source: &[u8]) -> Declared {
     let tokens = Lexer::tokens(source);
-    let mut found = Vec::new();
+    let mut found = Declared::default();
+    let mut nesting = Nesting::default();
     let mut namespace: &[u8] = b"";
     let mut member = false;
     let mut rest = tokens.as_slice();
@@ -31,16 +76,34 @@ pub(crate) fn declared(source: &[u8]) -> Vec<String> {
             && !is_any(name, &[b"extends", b"implements"])
             && is_any(next, &[b"{", b":", b"extends", b"implements"])
         {
-            let parts: Vec<&[u8]> = [namespace, *name]
-                .into_iter()
-                .filter(|part| !part.is_empty())
-                .collect();
-            found.extend(String::from_utf8(parts.join(&b'\\')));
+            found.classes.extend(qualified(namespace, name));
+            nesting.expect_class_body();
+        } else if !member
+            && token.eq_ignore_ascii_case(b"class")
+            && let [next, ..] = after
+            && is_any(next, &[b"(", b"{", b"extends", b"implements"])
+        {
+            nesting.expect_class_body();
+        } else if !nesting.in_class()
+            && token.eq_ignore_ascii_case(b"function")
+            && let [name, b"(", ..] | [b"&", name, b"(", ..] = after
+            && name.first().is_some_and(|byte| starts_name(*byte))
+        {
+            found.functions.extend(qualified(namespace, name));
         }
+        nesting.read(token);
         member = matches!(*token, b"->" | b"::");
         rest = after;
     }
     found
+}
+
+fn qualified(namespace: &[u8], name: &[u8]) -> Result<String, FromUtf8Error> {
+    let parts: Vec<&[u8]> = [namespace, name]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect();
+    String::from_utf8(parts.join(&b'\\'))
 }
 
 fn is_any(word: &[u8], keywords: &[&[u8]]) -> bool {

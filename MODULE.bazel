@@ -1806,7 +1806,10 @@ dx_pins.archive(
         "//patches:libfuzzer_dotnet/segment_size.patch",
     ],
     pins = "//dotnet:pins.json",
-    required = ["libfuzzer-dotnet.cc"],
+    required = [
+        "libfuzzer-dotnet.cc",
+        "libfuzzer-dotnet-windows.cc",
+    ],
 )
 dx_pins.archive(
     name = "rules_dotnet",
@@ -3037,6 +3040,7 @@ single_version_override(
         "//patches:rules_swift/macos_package_extraction.patch",
         "//patches:rules_swift/no_unused_static_libgcc.patch",
         "//patches:rules_swift/premature_exit.patch",
+        "//patches:rules_swift/macos_fuzz_runtimes.patch",
     ],
     version = "4.5.0",
 )

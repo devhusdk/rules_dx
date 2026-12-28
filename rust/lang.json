@@ -55,9 +55,9 @@
 				"windows_x86_64"
 			],
 			"evidence": {
-				"vendor": "https://learn.microsoft.com/en-us/cpp/sanitizers/asan"
+				"vendor": "https://doc.rust-lang.org/unstable-book/compiler-flags/sanitizer.html"
 			},
-			"reason": "rules_dx links the Microsoft AddressSanitizer runtime for Windows x86_64 only"
+			"reason": "rustc has no AddressSanitizer for Windows arm64"
 		},
 		"rust_fuzz_without_asan": {
 			"title": "The _bin program of a rust_fuzz_test without AddressSanitizer",

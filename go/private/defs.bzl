@@ -147,10 +147,11 @@ def go_test(name, *, srcs = None, visibility = None, **kwargs):
 def go_fuzz_test(name, *, srcs = None, target_function = "", visibility = None, tags = None, **kwargs):
     """A go_test plus a `<name>_run` runner that fuzzes `target_function`, or the only fuzz function, for `dx fuzz`."""
     dx_require_srcs("go_fuzz_test", name, srcs or kwargs.get("embed"))
+    gc_goopts = (kwargs.pop("gc_goopts", None) or []) + ["-d=libfuzzer"]
     dx_fuzz_test(
         name,
         go_test,
-        {"srcs": srcs},
+        {"gc_goopts": gc_goopts, "srcs": srcs},
         tags = tags,
         visibility = visibility,
         fuzz_rule = native_test,

@@ -62,7 +62,12 @@ pub fn uuid(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError
 
 fn registered(base: &str, name: &str, file: &str) -> String {
     let first = name.chars().next().unwrap_or('_').to_ascii_uppercase();
-    format!("{base}/{first}/{name}/{file}")
+    let folder = if name.ends_with("_jll") {
+        "jll/"
+    } else {
+        ""
+    };
+    format!("{base}/{folder}{first}/{name}/{file}")
 }
 
 fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
@@ -152,6 +157,23 @@ version = "0.1.0"
             .collect();
         assert_eq!(listed, [("OrderedCollections", "1.6.0", "1.8.1")]);
         assert_eq!(found.errors, Vec::<LookupError>::new());
+    }
+
+    #[test]
+    fn binary_wrapper_packages_are_read_from_the_jll_folder() {
+        let fetch = |url: &str| match url.strip_prefix(&format!("{DEFAULT_BASE}/jll/O/")) {
+            Some("OpenSSL_jll/Versions.toml") => Ok("[\"3.0.1+0\"]\n".to_owned()),
+            Some("OpenSSL_jll/Package.toml") => Ok("uuid = \"458c3c95\"\n".to_owned()),
+            _ => Err(DxError::failure("HTTP 404")),
+        };
+        assert_eq!(
+            latest_stable("OpenSSL_jll", DEFAULT_BASE, &fetch).expect("version"),
+            "3.0.1"
+        );
+        assert_eq!(
+            uuid("OpenSSL_jll", DEFAULT_BASE, &fetch).expect("uuid"),
+            "458c3c95"
+        );
     }
 
     #[test]

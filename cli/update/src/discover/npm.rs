@@ -62,7 +62,9 @@ pub fn outdated(
         |latest: &Version, current| {
             let range = Range::parse(current)
                 .map_err(|_error| DxError::failure(format!("invalid range {current}")))?;
-            Ok(!range.satisfies(latest))
+            let above = Range::parse(format!(">{latest}"))
+                .map_err(|error| DxError::failure(error.to_string()))?;
+            Ok(!range.satisfies(latest) && !range.allows_any(&above))
         },
         |name| {
             let body = fetch.get(&format!("{base}/{name}"))?;
@@ -91,6 +93,14 @@ fn skipped(spec: &str) -> bool {
         .iter()
         .any(|prefix| spec.starts_with(prefix))
         || (spec.contains('/') && !spec.starts_with('@'))
+        || (dist_tag(spec) && Range::parse(spec).is_err())
+}
+
+fn dist_tag(spec: &str) -> bool {
+    spec.starts_with(|ch: char| ch.is_ascii_alphabetic())
+        && spec
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
 }
 
 fn repo(body: &str) -> Option<String> {
@@ -257,6 +267,39 @@ mod tests {
         for skipped in ["local", "file", "repo", "tarball", "alias"] {
             assert!(!all.contains(&skipped), "{skipped}");
         }
+    }
+
+    #[test]
+    fn a_range_ahead_of_the_latest_tag_is_not_a_downgrade() {
+        for range in ["^3.0.0-rc.1", "^3", "3.0.0", ">=2.1", "^1 || ^3"] {
+            let found = outdated(
+                "npm",
+                &[manifest(&format!(r#"{{"dependencies":{{"old":"{range}"}}}}"#))
+                    .expect("manifest")],
+                Scope::public(&[]),
+                false,
+                DEFAULT_BASE,
+                &|_: &str| registry("old"),
+            );
+            assert_eq!(found.candidates, Vec::<Candidate>::new(), "{range}");
+            assert_eq!(found.errors, Vec::<LookupError>::new(), "{range}");
+        }
+    }
+
+    #[test]
+    fn dist_tags_are_skipped() {
+        let found = outdated(
+            "npm",
+            &[manifest(
+                r#"{"dependencies":{"typescript":"latest","react":"next","lib":"beta-2"}}"#,
+            )
+            .expect("manifest")],
+            Scope::public(&[]),
+            false,
+            DEFAULT_BASE,
+            &|url: &str| Err(DxError::failure(format!("unexpected lookup {url}"))),
+        );
+        assert_eq!(found, Findings::default());
     }
 
     #[test]

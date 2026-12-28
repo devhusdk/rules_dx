@@ -31,6 +31,7 @@ rust_library(
         "//cli/ecosystems:dx_ecosystems",
         "//cli/gomod:dx_gomod",
         "//cli/lockfiles:dx_lockfiles",
+        "//cli/semver:dx_semver",
     ],
 )
 
@@ -62,6 +63,7 @@ rust_test(
         "//cli/ecosystems:dx_ecosystems",
         "//cli/gomod:dx_gomod",
         "//cli/lockfiles:dx_lockfiles",
+        "//cli/semver:dx_semver",
     ],
 )
 

@@ -6,6 +6,10 @@ use serde_json::Value;
 
 pub const DEFAULT_BASE: &str = "https://api.github.com";
 
+const MAX_PAGES: usize = 50;
+const NO_VERSION: &str = "no version tag";
+const PER_PAGE: usize = 100;
+
 #[inline]
 pub fn outdated(
     set: &str,
@@ -39,15 +43,16 @@ pub fn outdated(
                 .push(error(format!("invalid version {current}")));
             continue;
         };
-        let body = match fetch.get(&format!("{base}/repos/{repo}/tags?per_page=100")) {
-            Ok(body) => body,
+        let (latest, tag) = match newest_tag(base, &repo, prereleases, fetch) {
+            Ok(Some(newest)) => newest,
+            Ok(None) => {
+                found.unknown.push(error(NO_VERSION.to_owned()));
+                continue;
+            }
             Err(reason) => {
                 found.errors.push(error(reason.to_string()));
                 continue;
             }
-        };
-        let Some((latest, tag)) = newest(&body, prereleases) else {
-            continue;
         };
         if latest <= current_version {
             continue;
@@ -71,16 +76,35 @@ pub fn outdated(
 pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     let repo =
         github_repo(name).ok_or_else(|| DxError::failure("dx reads tags from github.com only"))?;
-    let body = fetch.get(&format!("{base}/repos/{repo}/tags?per_page=100"))?;
-    newest(&body, false)
+    newest_tag(base, &repo, false, fetch)?
         .map(|(version, _)| version.to_string())
-        .ok_or_else(|| DxError::failure("no stable version"))
+        .ok_or_else(|| DxError::failure(NO_VERSION))
 }
 
-fn newest(body: &str, prereleases: bool) -> Option<(Version, String)> {
-    let tags: Value = serde_json::from_str(body).ok()?;
-    tags.as_array()?
-        .iter()
+fn newest_tag(
+    base: &str,
+    repo: &str,
+    prereleases: bool,
+    fetch: &dyn Fetch,
+) -> Result<Option<(Version, String)>, DxError> {
+    let first = format!("{base}/repos/{repo}/tags?per_page={PER_PAGE}");
+    for page in 1..=MAX_PAGES {
+        let url = match page {
+            1 => first.clone(),
+            _ => format!("{first}&page={page}"),
+        };
+        let tags: Vec<Value> = serde_json::from_str(&fetch.get(&url)?)
+            .map_err(|error| DxError::failure(format!("invalid tag list from {url}: {error}")))?;
+        let found = newest(&tags, prereleases);
+        if found.is_some() || tags.len() < PER_PAGE {
+            return Ok(found);
+        }
+    }
+    Ok(None)
+}
+
+fn newest(tags: &[Value], prereleases: bool) -> Option<(Version, String)> {
+    tags.iter()
         .filter_map(|tag| tag.get("name").and_then(Value::as_str))
         .filter_map(|tag| {
             let version = Version::parse(tag.strip_prefix('v').unwrap_or(tag)).ok()?;
@@ -168,6 +192,52 @@ mod tests {
             found.candidates[0].tags,
             Some(("v4.49.0".to_owned(), "v4.50.0".to_owned()))
         );
+    }
+
+    fn answering(answer: fn(&str) -> String) -> Findings {
+        outdated(
+            "swift",
+            &[pin("https://github.com/o/p", "1.0.0")],
+            &[],
+            false,
+            DEFAULT_BASE,
+            &|url: &str| Ok(answer(url)),
+        )
+    }
+
+    fn snapshots() -> String {
+        let tags = vec![r#"{"name":"swift-6.0-SNAPSHOT"}"#; PER_PAGE];
+        format!("[{}]", tags.join(","))
+    }
+
+    #[test]
+    fn a_version_tag_on_a_later_page_is_found() {
+        let found = answering(|url| {
+            if url.ends_with("&page=2") {
+                r#"[{"name":"1.1.0"}]"#.to_owned()
+            } else {
+                snapshots()
+            }
+        });
+        assert_eq!(found.candidates[0].latest, "1.1.0");
+    }
+
+    #[test]
+    fn a_pin_with_no_version_tag_is_unknown() {
+        let answers: [fn(&str) -> String; 2] = [|_| "[]".to_owned(), |_| snapshots()];
+        for answer in answers {
+            let found = answering(answer);
+            assert_eq!(found.candidates, Vec::<Candidate>::new());
+            assert_eq!(found.errors, Vec::<LookupError>::new());
+            assert_eq!(found.unknown[0].package, "github.com/o/p");
+        }
+    }
+
+    #[test]
+    fn an_answer_that_is_not_a_tag_list_is_an_error() {
+        let found = answering(|_| r#"{"message":"rate limited"}"#.to_owned());
+        assert_eq!(found.candidates, Vec::<Candidate>::new());
+        assert_eq!(found.errors[0].package, "github.com/o/p");
     }
 
     #[test]

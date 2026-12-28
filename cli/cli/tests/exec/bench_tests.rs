@@ -365,6 +365,52 @@ fn a_change_inside_two_stddevs_is_not_a_regression() {
 }
 
 #[test]
+fn a_failed_run_keeps_the_previous_results() {
+    let written = zip_with("dx-bench.json", doc(13.0).as_bytes());
+    for (name, outputs, bazel_code) in [
+        ("bench-keep-bazel", Some(written), 1i32),
+        ("bench-keep-results", None, 0i32),
+    ] {
+        let harness = Harness {
+            bazel_code,
+            ..bench_harness(name, outputs)
+        };
+        let last = harness.workspace.join(".cache/dx/bench/last.json");
+        fs::create_dir_all(last.parent().expect("parent")).expect("bench dir");
+        fs::write(&last, doc(10.0)).expect("previous");
+        let (code, _, err) = harness.run(&["bench", "//..."]);
+        assert_ne!(code, 0i32, "{err}");
+        assert_eq!(fs::read_to_string(&last).expect("last.json"), doc(10.0));
+    }
+}
+
+#[test]
+fn max_regression_fails_when_no_result_has_a_baseline() {
+    let other = doc(10.0).replace("parse", "renamed");
+    let harness = bench_harness(
+        "bench-cmp-none",
+        Some(zip_with("dx-bench.json", doc(13.0).as_bytes())),
+    );
+    fs::write(harness.workspace.join("a.json"), other).expect("baseline");
+    let (code, out, err) = harness.run(&[
+        "bench",
+        "--compare",
+        "a.json",
+        "--max-regression=20",
+        "--output=json",
+    ]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(
+        err.contains("dx: no baseline for //app:parse_bench: parse"),
+        "{err}"
+    );
+    assert_eq!(
+        cli::event_codes(&cli::json_events(&out)),
+        ["bench_compare"]
+    );
+}
+
+#[test]
 fn compare_adds_baseline_columns_to_the_table() {
     let harness = bench_harness(
         "bench-cmp-table",

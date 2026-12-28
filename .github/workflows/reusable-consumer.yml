@@ -699,7 +699,7 @@ jobs:
         if: ${{ always() && steps.scan-crashes.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: dx-fuzz-crashes
+          name: dx-fuzz-crashes${{ needs.validate.outputs.artifact_suffix }}
           path: .cache/dx/fuzz/**/crash-*
           if-no-files-found: ignore
           retention-days: 30
@@ -752,6 +752,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
           REGRESSION_PCT: ${{ inputs.bench_max_regression }}
+          DX_BENCH_ARTIFACT_SUFFIX: ${{ needs.validate.outputs.artifact_suffix }}
         run: |
           read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
           set -- --lockfile_mode=error "${bazel_args[@]}"
@@ -769,15 +770,15 @@ jobs:
           bazel run "$@" "@$RULES_DX_REPO//dx/launch:dx" -- bench //... -- "$@"
       - name: Check the upload holds no secret
         id: scan-bench
-        if: ${{ github.event_name == 'push' && !cancelled() }}
+        if: ${{ github.event_name == 'push' }}
         uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4  # main
         with:
           path: .cache/dx/bench/last.json
       - name: Upload the results
-        if: ${{ always() && steps.scan-bench.outcome == 'success' }}
+        if: ${{ steps.scan-bench.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: dx-bench-linux_x86_64
+          name: dx-bench-linux_x86_64${{ needs.validate.outputs.artifact_suffix }}
           path: .cache/dx/bench/last.json
           if-no-files-found: ignore
           retention-days: 90

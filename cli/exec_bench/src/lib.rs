@@ -24,6 +24,7 @@ use dx_plan::resolve::{ResolvedScope, exclude, resolve_for_test, run_label_query
 use dx_process::Scope;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::env::VarError;
 use std::fs::{self, File};
 use std::io::{self, BufReader, Read as _, Write};
 use std::path::{Path, PathBuf};
@@ -31,6 +32,7 @@ use std::path::{Path, PathBuf};
 const SCHEMA: &str = "dx-bench/v1";
 const BENCH_FILE: &str = "dx-bench.json";
 const UNZIPPED_BENCH_FILE: &str = "test.outputs/dx-bench.json";
+const ARTIFACT_SUFFIX: &str = "DX_BENCH_ARTIFACT_SUFFIX";
 const MAX_ARTIFACT_BYTES: u64 = 256 << 20;
 const MAX_BENCH_BYTES: u64 = 16 << 20;
 const ARTIFACTS_PER_PAGE: usize = 100;
@@ -129,6 +131,14 @@ fn delta(row: &Measurement, base: &Measurement) -> Option<Delta> {
     })
 }
 
+fn artifact_suffix(value: Result<String, VarError>) -> Result<String, DxError> {
+    match value {
+        Ok(suffix) => Ok(suffix),
+        Err(VarError::NotPresent) => Ok(String::new()),
+        Err(error) => Err(DxError::failure(format!("{ARTIFACT_SUFFIX}: {error}"))),
+    }
+}
+
 fn load_baseline(
     reference: &str,
     workspace: &Path,
@@ -142,7 +152,8 @@ fn load_baseline(
         })?;
         return Baseline::parse(&bytes);
     }
-    let bytes = download_baseline(reference, github, scratch)?;
+    let suffix = artifact_suffix(std::env::var(ARTIFACT_SUFFIX))?;
+    let bytes = download_baseline(reference, &suffix, github, scratch)?;
     Baseline::parse(&bytes)
 }
 
@@ -195,11 +206,16 @@ fn find_artifact(github: &GitHub, listing: &str, branch: &str) -> Result<Option<
     Ok(None)
 }
 
-fn download_baseline(reference: &str, github: &GitHub, scratch: &Path) -> Result<Vec<u8>, DxError> {
+fn download_baseline(
+    reference: &str,
+    suffix: &str,
+    github: &GitHub,
+    scratch: &Path,
+) -> Result<Vec<u8>, DxError> {
     let platform = host_platform_key()
         .ok_or_else(|| DxError::failure("this platform has no dx-bench artifact"))?;
     let repo_error = |error: dx_http::Error| DxError::failure(error.to_string());
-    let name = format!("dx-bench-{platform}");
+    let name = format!("dx-bench-{platform}{suffix}");
     let listing = github
         .repo_url(&format!(
             "/actions/artifacts?name={}&per_page={ARTIFACTS_PER_PAGE}",
@@ -408,6 +424,28 @@ fn regressions(targets: &[TargetResults], baseline: &Baseline, limit: u32) -> Ve
     found
 }
 
+fn uncompared(targets: &[TargetResults], baseline: &Baseline, err: &mut dyn Write) -> Vec<String> {
+    let mut compared = false;
+    let mut missing = false;
+    for target in targets {
+        for row in &target.results {
+            if baseline.find(&target.label, &row.name).is_some() {
+                compared = true;
+            } else {
+                missing = true;
+                dx_output::write_stderr(
+                    err,
+                    format_args!("dx: no baseline for {}: {}\n", target.label, row.name),
+                );
+            }
+        }
+    }
+    if compared || !missing || baseline.rows.is_empty() {
+        return Vec::new();
+    }
+    vec!["no result has a baseline, so --max-regression compared nothing".to_owned()]
+}
+
 fn write_last(workspace: &Path, document: &Value) -> io::Result<()> {
     let dir = state::local_dir(workspace).join(state::BENCH);
     fs::create_dir_all(&dir)?;
@@ -497,9 +535,6 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
         return kept_child(err, bazel_code, exit);
     }
     let (targets, problems) = passed_targets(&events.results);
-    if let Err(exit) = save_last(invocation, workspace, &merged_document(&targets), out, err) {
-        return exit;
-    }
     if let Err(exit) = show_results(invocation.output, out, &targets, baseline.as_ref()) {
         return kept_child(err, bazel_code, exit);
     }
@@ -509,11 +544,22 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
         _ => Vec::new(),
     };
     report_problems(err, ErrorCode::BenchRegression, &slower);
-    let code = if bazel_code == 0i32 && (!problems.is_empty() || !slower.is_empty()) {
+    let uncompared = match (baseline.as_ref(), invocation.bench_regression) {
+        (Some(known), Some(_)) if bazel_code == 0i32 => uncompared(&targets, known, err),
+        _ => Vec::new(),
+    };
+    report_problems(err, ErrorCode::BenchCompare, &uncompared);
+    let failed = !(problems.is_empty() && slower.is_empty() && uncompared.is_empty());
+    let code = if bazel_code == 0i32 && failed {
         1i32
     } else {
         bazel_code
     };
+    if code == 0i32
+        && let Err(exit) = save_last(invocation, workspace, &merged_document(&targets), out, err)
+    {
+        return exit;
+    }
     if invocation.output != OutputMode::Json {
         return code;
     }
@@ -522,6 +568,7 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
         &[
             (ErrorCode::BenchResults, &problems),
             (ErrorCode::BenchRegression, &slower),
+            (ErrorCode::BenchCompare, &uncompared),
         ],
         code,
     )
@@ -1000,6 +1047,41 @@ mod tests {
         let found = find_artifact(&github, &format!("{api}/a?name=b"), "main").expect("listed");
         server.join().expect("server");
         assert_eq!(found, Some(7));
+    }
+
+    #[test]
+    fn the_baseline_artifact_name_ends_in_the_suffix_of_the_call() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let api = format!("http://{}", listener.local_addr().expect("addr"));
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            let mut request = [0u8; 4096];
+            let read = stream.read(&mut request).expect("request");
+            let body = json!({ "artifacts": [] }).to_string();
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .expect("reply");
+            String::from_utf8_lossy(&request[..read]).into_owned()
+        });
+        let dir = dx_test_scratch::tempdir("dx-exec-bench-");
+        let github = GitHub::new(&api, Some("t".to_owned()), dir.path(), Path::new("git"))
+            .with_repo("o/r");
+        let platform = host_platform_key().expect("host platform");
+        let error =
+            download_baseline("main", "-second", &github, dir.path()).expect_err("no artifact");
+        let request = server.join().expect("server");
+        assert!(
+            request.contains(&format!("name=dx-bench-{platform}-second&")),
+            "{request}"
+        );
+        assert!(
+            error.message().contains("-second artifact"),
+            "{}",
+            error.message()
+        );
     }
 
     #[test]

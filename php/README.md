@@ -74,6 +74,9 @@ How packages load:
   `composer dump-autoload` then builds the PSR-4, PSR-0, classmap and
   `files` autoload.
 - A class whose package is not in `deps` fails with `Class "..." not found`.
+- A `composer-plugin` package, such as `php-http/discovery`, is a plain library.
+  Its classes load, but its plugin never runs, so nothing it would generate or
+  install is there.
 - Package files are not linted.
 
 How the lock picks versions:
@@ -97,11 +100,12 @@ How the lock picks versions:
   (`dev-main`, `8.0.x-dev`), and passes over a release that requires only
   branches. A range that names a branch is not a branch: `^8.0.x-dev` allows 8.1
   and later 8.x releases, as in Composer.
-- It does not lock a `composer-plugin` release, a release with a requirement or
-  conflict it cannot read, such as `^two`, or a release whose `replace` or
-  `provide` it cannot read when the set needs that entry. It locks another set
-  only when that set is not just an older one. Otherwise it fails, and names the
-  cause and the older versions to require in `composer.json`.
+- It does not lock a `composer-plugin` release without code to autoload, a
+  release with a requirement or conflict it cannot read, such as `^two`, or a
+  release whose `replace` or `provide` it cannot read when the set needs that
+  entry. It locks another set only when that set is not just an older one.
+  Otherwise it fails, and names the cause and the older versions to require in
+  `composer.json`.
 - It never locks a package together with a release that its `conflict` entry
   names, or with a package that replaces such a release. The `conflict` entries
   of `composer.json` count too. It ignores a conflict with a name that packages
@@ -119,7 +123,8 @@ The lock refuses:
 - branches in `composer.json`, a requirement there that asks for less stable
   releases (`@dev`, `@alpha`, `@beta`, `@RC`, `^8.0.x-dev` or `^2.0-beta1`), and
   a `minimum-stability` other than `stable`;
-- `composer-plugin` packages;
+- `composer-plugin` packages without a `psr-4`, `psr-0`, `classmap` or `files`
+  autoload entry: they only hold a plugin, and plugins never run;
 - packages without a zip dist (source-only);
 - a `php` requirement in `composer.json` that excludes the pinned PHP.
 

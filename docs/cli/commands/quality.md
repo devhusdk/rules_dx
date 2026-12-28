@@ -31,20 +31,20 @@ dx format [--offline] [--apply] [--diff] [--here] [scope ...] [-- bazel-options 
 
 ## Flags
 
-| Flag                             | What it does                                                                                                                 |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `--apply`                        | Write the fixes.                                                                                                             |
-| `--diff`                         | Print the fixes as a patch. Not with `--output json`.                                                                        |
-| `--offline`                      | Use only what earlier runs downloaded ([`dx fetch`](fetch.md) doesn't get quality tools).                                    |
-| `--here`                         | Use the current directory tree. Not with scopes.                                                                             |
-| `--fail-on info\|warning\|error` | Fail at this severity or above. Default `warning`.                                                                           |
-| `--report sarif=<dest>`          | `lint` and `typecheck`. Repeatable, `-` is stdout.                                                                           |
-| `--unsafe`                       | `lint`: include fixes a tool marks unsafe. Needs `--apply` or `--diff`.                                                      |
-| `--online`                       | `lint`: also check external links. Not with `--offline`. In AsciiDoc and reStructuredText only full URLs are checked.       |
-| `--breaking-against[=REF]`       | `lint`: also report [breaking Protocol Buffers changes](#breaking-protocol-buffers-changes). Default `origin/HEAD`.          |
-| `--hosts <host,...>`             | `lint`: [lint for other hosts](#lint-for-other-hosts). Repeatable. Not with `--apply` or `--diff`.                           |
-| `--max-findings <n>`             | Findings per tool in JSON. Default `50`, `0` for all.                                                                        |
-| `--include-edits`                | Add full edits to JSON `change` events. Needs `--output json`.                                                               |
+| Flag                             | What it does                                                                                                          |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `--apply`                        | Write the fixes.                                                                                                      |
+| `--diff`                         | Print the fixes as a patch. Not with `--output json`.                                                                 |
+| `--offline`                      | Use only what earlier runs downloaded ([`dx fetch`](fetch.md) doesn't get quality tools).                             |
+| `--here`                         | Use the current directory tree. Not with scopes.                                                                      |
+| `--fail-on info\|warning\|error` | Fail at this severity or above. Default `warning`.                                                                    |
+| `--report sarif=<dest>`          | `lint` and `typecheck`. Repeatable, `-` is stdout.                                                                    |
+| `--unsafe`                       | `lint`: include fixes a tool marks unsafe. Needs `--apply` or `--diff`.                                               |
+| `--online`                       | `lint`: also check external links. Not with `--offline`. In AsciiDoc and reStructuredText only full URLs are checked. |
+| `--breaking-against[=REF]`       | `lint`: also report [breaking Protocol Buffers changes](#breaking-protocol-buffers-changes). Default `origin/HEAD`.   |
+| `--hosts <host,...>`             | `lint`: [lint for other hosts](#lint-for-other-hosts). Repeatable. Not with `--apply` or `--diff`.                    |
+| `--max-findings <n>`             | Findings per tool in JSON. Default `50`, `0` for all.                                                                 |
+| `--include-edits`                | Add full edits to JSON `change` events. Needs `--output json`.                                                        |
 
 The [shared](README.md#shared-flags) and [global flags](README.md#global-flags) work too.
 
@@ -76,13 +76,13 @@ Severities are `info`, `warning` and `error`.
 
 ## Exit codes
 
-| Code         | Meaning                                                                                              |
-| ------------ | ---------------------------------------------------------------------------------------------------- |
-| `0`          | Success.                                                                                             |
-| `1`          | A finding at or above `--fail-on`, a file needs changes, a fix wasn't applied, or incomplete run.    |
-| `2`          | Usage or scope error.                                                                                |
-| `36`         | `git` or `buf` could not run, or dx could not read a path or write temporary files.                  |
-| Bazel's code | Bazel failed.                                                                                        |
+| Code         | Meaning                                                                                           |
+| ------------ | ------------------------------------------------------------------------------------------------- |
+| `0`          | Success.                                                                                          |
+| `1`          | A finding at or above `--fail-on`, a file needs changes, a fix wasn't applied, or incomplete run. |
+| `2`          | Usage or scope error.                                                                             |
+| `36`         | `git` or `buf` could not run, or dx could not read a path or write temporary files.               |
+| Bazel's code | Bazel failed.                                                                                     |
 
 See [Exit codes](README.md#exit-codes) for the shared ones.
 
@@ -98,16 +98,16 @@ See [Exit codes](README.md#exit-codes) for the shared ones.
 
 Use the tool's own comment and [give a reason](../../ast-grep.md#give-a-reason):
 
-| Tool                               | Form                                                               |
-| ---------------------------------- | ------------------------------------------------------------------ |
-| `pydoclint`, `ruff`                | `# noqa: <code> <reason>`                                          |
-| `ty`                               | `# ty: ignore[<rule>] <reason>`                                    |
+| Tool                               | Form                                                                |
+| ---------------------------------- | ------------------------------------------------------------------- |
+| `pydoclint`, `ruff`                | `# noqa: <code> <reason>`                                           |
+| `ty`                               | `# ty: ignore[<rule>] <reason>`                                     |
 | `clippy`                           | `#[expect(clippy::<lint>, reason = "...")]` (`#[allow]` is flagged) |
-| `biome`                            | `// biome-ignore <rule>: <reason>`                                 |
-| `errcheck`, `govet`, `staticcheck` | `//lint:ignore <rule> <reason>` on the line above                  |
-| `dart`                             | `// ignore: <rule> -- <reason>` on the line above                  |
-| `phpstan`                          | `// @phpstan-ignore <rule> (<reason>)` on the line above           |
-| `shellcheck`                       | `# shellcheck disable=SC<n> # <reason>`                            |
+| `biome`                            | `// biome-ignore <rule>: <reason>`                                  |
+| `errcheck`, `govet`, `staticcheck` | `//lint:ignore <rule> <reason>` on the line above                   |
+| `dart`                             | `// ignore: <rule> -- <reason>` on the line above                   |
+| `phpstan`                          | `// @phpstan-ignore <rule> (<reason>)` on the line above            |
+| `shellcheck`                       | `# shellcheck disable=SC<n> # <reason>`                             |
 
 [`dx check --accept-existing`](check.md#accept-the-findings-you-have-now) writes these for all current findings. Some shipped configs turn comments off; see [Quality tools](quality-tools.md).
 

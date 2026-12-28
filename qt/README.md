@@ -72,7 +72,7 @@ To use the shipped fonts, point `FONTCONFIG_FILE` at `fonts/fonts.conf`.
 `qt_bundle_runtime` supplies the DLLs and a `qt.conf`.
 
 `qt_consumer_archive` takes the arguments of
-[`consumer_archive`](../deploy/README.md#consumer_archive). `min_runtime`
+[`consumer_archive`](https://github.com/devhusdk/rules_dx/blob/main/deploy/README.md#consumer_archive). `min_runtime`
 defaults to `glibc-2.34` on Linux x86_64, `glibc-2.39` on Linux arm64 and
 `macos-14.4` on macOS arm64. The extracted app runs from any directory with no
 environment variables.

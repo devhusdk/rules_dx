@@ -166,7 +166,7 @@ Java files in a Kotlin target are not typechecked with Error Prone; move them to
 ## Bench and fuzz
 
 `kotlin_bench` runs JMH benchmarks like `java_bench`. `kotlin_fuzz_test` is a
-Jazzer target for [`dx fuzz`](../docs/cli/commands/fuzz.md). The class has
+Jazzer target for [`dx fuzz`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/fuzz.md). The class has
 `fuzzerTestOneInput(data: ByteArray)` in an `object`, marked `@JvmStatic`:
 
 ```python

@@ -278,7 +278,7 @@ java_bench(
 
 It runs once under `dx test`. `kotlin_bench` and `scala_bench` work the same way.
 `java_fuzz_test(name, srcs, target_class)` is a Jazzer target for
-[`dx fuzz`](../docs/cli/commands/fuzz.md).
+[`dx fuzz`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/fuzz.md).
 
 ## Platforms
 

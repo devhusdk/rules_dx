@@ -172,10 +172,10 @@ selene uses `std = "lua53+lua54"` and has no autofix; luals assumes Lua 5.4.
 
 ## Bench and fuzz
 
-`lua_bench` is a `lua_test` for [`dx bench`](../docs/cli/commands/bench.md). Its
+`lua_bench` is a `lua_test` for [`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md). Its
 `main` calls `require("dx_bench").run({{"name", fn}, ...})`. `lua_fuzz_test` is a
 [luzer](https://github.com/ligurio/luzer) target for
-[`dx fuzz`](../docs/cli/commands/fuzz.md), on Linux and macOS.
+[`dx fuzz`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/fuzz.md), on Linux and macOS.
 
 ## API docs
 

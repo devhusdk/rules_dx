@@ -49,21 +49,21 @@ dx check [--offline] [--here] [--coverage] [--no-coverage-min] [--apply] [--diff
 
 ## Flags
 
-| Flag                             | What it does                                                                                                                      |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `--apply`                        | Write fixes, then verify.                                                                                                         |
-| `--diff`                         | Print the edits as a patch.                                                                                                       |
-| `--unsafe`                       | With `--apply` or `--diff`, include fixes the tools mark unsafe.                                                                  |
-| `--accept-existing`              | Write an ignore for each current finding. Not with `--apply`, `--coverage`, `--offline`, `--report` or `--unsafe`.                |
-| `--reason <text>`                | The reason for those ignores.                                                                                                     |
-| `--here`                         | Use the current directory tree.                                                                                                   |
-| `--offline`                      | Use only what earlier runs downloaded. [`dx fetch`](fetch.md) doesn't download quality tools. Not with `--apply`.                 |
-| `--coverage`                     | With `//...`, run the tests under coverage. Not with `--apply`, `--here` or a narrower scope.                                     |
-| `--no-coverage-min`              | With `--coverage`, report a miss of `coverage_min` without failing.                                                               |
-| `--fail-on info\|warning\|error` | Fail on this severity or worse in `format`, `lint` and `typecheck`.                                                               |
-| `--include-edits`                | Add full edits to JSON changes.                                                                                                   |
-| `--max-findings <n>`             | Findings per tool in JSON. Default `50`, `0` for all.                                                                             |
-| `--report <kind>=<dest>`         | `sarif` (lint and typecheck findings, repeatable), `lcov` and `sources` (need `--coverage`), or `results` (test results).        |
+| Flag                             | What it does                                                                                                              |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `--apply`                        | Write fixes, then verify.                                                                                                 |
+| `--diff`                         | Print the edits as a patch.                                                                                               |
+| `--unsafe`                       | With `--apply` or `--diff`, include fixes the tools mark unsafe.                                                          |
+| `--accept-existing`              | Write an ignore for each current finding. Not with `--apply`, `--coverage`, `--offline`, `--report` or `--unsafe`.        |
+| `--reason <text>`                | The reason for those ignores.                                                                                             |
+| `--here`                         | Use the current directory tree.                                                                                           |
+| `--offline`                      | Use only what earlier runs downloaded. [`dx fetch`](fetch.md) doesn't download quality tools. Not with `--apply`.         |
+| `--coverage`                     | With `//...`, run the tests under coverage. Not with `--apply`, `--here` or a narrower scope.                             |
+| `--no-coverage-min`              | With `--coverage`, report a miss of `coverage_min` without failing.                                                       |
+| `--fail-on info\|warning\|error` | Fail on this severity or worse in `format`, `lint` and `typecheck`.                                                       |
+| `--include-edits`                | Add full edits to JSON changes.                                                                                           |
+| `--max-findings <n>`             | Findings per tool in JSON. Default `50`, `0` for all.                                                                     |
+| `--report <kind>=<dest>`         | `sarif` (lint and typecheck findings, repeatable), `lcov` and `sources` (need `--coverage`), or `results` (test results). |
 
 The [global flags](README.md) work too. There is no `--platform`, `--debug` or `--release`: checks build for your machine. Use [`dx lint --hosts`](quality.md#lint-for-other-hosts) for others, and `dx format --apply --offline` or `dx lint --apply --offline` to fix offline.
 
@@ -135,12 +135,12 @@ With `--output json` there is one `command_started` and `command_finished`, and 
 
 ## Exit codes
 
-| Code         | Meaning                                                                                                                                  |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`          | Success.                                                                                                                                 |
+| Code         | Meaning                                                                                                                                   |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`          | Success.                                                                                                                                  |
 | `1`          | A phase failed or found changes, a finding was left, an unchecked file, build output, a commit subject, or a report could not be written. |
-| `2`          | Usage or scope error.                                                                                                                    |
-| `3`          | Tests failed.                                                                                                                            |
-| `4`          | The scope selected no tests.                                                                                                             |
-| `36`         | `git` failed in the build output check, or dx could not read a path or create a temporary directory.                                    |
-| Bazel's code | The phase that stopped the run keeps Bazel's code. `3`, `36` or `1` with incomplete test results means the phase is incomplete.          |
+| `2`          | Usage or scope error.                                                                                                                     |
+| `3`          | Tests failed.                                                                                                                             |
+| `4`          | The scope selected no tests.                                                                                                              |
+| `36`         | `git` failed in the build output check, or dx could not read a path or create a temporary directory.                                      |
+| Bazel's code | The phase that stopped the run keeps Bazel's code. `3`, `36` or `1` with incomplete test results means the phase is incomplete.           |

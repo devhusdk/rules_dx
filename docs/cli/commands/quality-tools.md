@@ -354,11 +354,11 @@ Without a schema, lint runs only rules that need none, and typecheck gives a `no
 
 `dx typecheck` checks a file against the JSON Schema it names, a file in your repo given by a relative path. Files that name none are not checked, nor are Helm `templates/`.
 
-| File                | How it names a schema                                                                              |
-| ------------------- | -------------------------------------------------------------------------------------------------- |
-| `*.json`, `*.jsonc` | `"$schema": "./service.schema.json"` in the top-level object                                       |
+| File                | How it names a schema                                                                                |
+| ------------------- | ---------------------------------------------------------------------------------------------------- |
+| `*.json`, `*.jsonc` | `"$schema": "./service.schema.json"` in the top-level object                                         |
 | `*.yaml`, `*.yml`   | `# yaml-language-server: $schema=./service.schema.json` above the document, or a top-level `$schema` |
-| `*.toml`            | `#:schema ./service.schema.json` above the first key or table, or a top-level `"$schema"`          |
+| `*.toml`            | `#:schema ./service.schema.json` above the first key or table, or a top-level `"$schema"`            |
 
 `dx generate --apply` adds the schema (and what it `$ref`s) to the library:
 
@@ -374,14 +374,14 @@ json_library(
 
 YAML and TOML libraries, the Ansible, API spec, CloudFormation, Helm and Kubernetes libraries, and JavaScript targets take `schemas` too. In targets you write, list `$ref` files yourself.
 
-| Rule                           | Fix                                                    |
-| ------------------------------ | ------------------------------------------------------ |
-| `schema_check/schema-mismatch` | Change the file so it follows the schema.              |
-| `schema_check/schema-missing`  | Add the file to `schemas`, or correct the path.        |
-| `schema_check/schema-remote`   | dx downloads no schema. Save a copy and add it.        |
-| `schema_check/schema-invalid`  | Correct the schema.                                    |
-| `schema_check/schema-unread`   | Name one schema, written as above.                     |
-| `schema_check/syntax`          | Correct the syntax of the file.                        |
+| Rule                           | Fix                                             |
+| ------------------------------ | ----------------------------------------------- |
+| `schema_check/schema-mismatch` | Change the file so it follows the schema.       |
+| `schema_check/schema-missing`  | Add the file to `schemas`, or correct the path. |
+| `schema_check/schema-remote`   | dx downloads no schema. Save a copy and add it. |
+| `schema_check/schema-invalid`  | Correct the schema.                             |
+| `schema_check/schema-unread`   | Name one schema, written as above.              |
+| `schema_check/syntax`          | Correct the syntax of the file.                 |
 
 A schema without `$schema` is read as draft 2019-09. Name draft 2020-12 for `prefixItems` or `$dynamicRef`, and draft 4 for `exclusiveMinimum: true`. To turn the check off, tag the target `no-typecheck`, or set `dx.tools(language = "json", typecheck = [])`.
 
@@ -426,11 +426,11 @@ api_spec_library(
 
 Inline `# hadolint ignore=` is off in the shipped config. `hadolint` also fails on:
 
-| Rule                      | Pattern                                                                                               |
-| ------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `guard/reasonless_ignore` | `# hadolint ignore=` with no reason, such as `# hadolint ignore=DL3008 # apt pins drift weekly`       |
-| `guard/unpinned_image`    | `FROM` an image without an `@sha256:` digest. `scratch` and earlier build stages pass                 |
-| `guard/tls_off`           | `curl` or `wget` in `RUN` with certificate checks turned off                                          |
+| Rule                      | Pattern                                                                                         |
+| ------------------------- | ----------------------------------------------------------------------------------------------- |
+| `guard/reasonless_ignore` | `# hadolint ignore=` with no reason, such as `# hadolint ignore=DL3008 # apt pins drift weekly` |
+| `guard/unpinned_image`    | `FROM` an image without an `@sha256:` digest. `scratch` and earlier build stages pass           |
+| `guard/tls_off`           | `curl` or `wget` in `RUN` with certificate checks turned off                                    |
 
 ### Makefiles
 

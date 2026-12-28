@@ -143,7 +143,7 @@ Set `module` if the library isn't named after its module.
 
 ## Bench
 
-`julia_bench` is a `julia_test` run by [`dx bench`](../docs/cli/commands/bench.md).
+`julia_bench` is a `julia_test` run by [`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md).
 Its `main` calls `DxBench.run_benchmarks(["name" => fn, ...])`.
 
 ## API docs

@@ -112,7 +112,7 @@ macOS and Windows). The test's own sources count only with
 
 ## Bench and fuzz
 
-`zig_bench` builds a benchmark for [`dx bench`](../docs/cli/commands/bench.md):
+`zig_bench` builds a benchmark for [`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md):
 
 ```python
 load("@rules_dx//zig:defs.bzl", "zig_bench")

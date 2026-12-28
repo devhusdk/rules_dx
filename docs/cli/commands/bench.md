@@ -66,7 +66,13 @@ shell_test(
 {
   "schema": "dx-bench/v1",
   "results": [
-    {"name": "parse", "unit": "ms", "mean": 1.2, "stddev": 0.1, "iterations": 50}
+    {
+      "name": "parse",
+      "unit": "ms",
+      "mean": 1.2,
+      "stddev": 0.1,
+      "iterations": 50
+    }
   ]
 }
 ```

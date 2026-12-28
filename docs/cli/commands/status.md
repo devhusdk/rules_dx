@@ -29,25 +29,25 @@ The [global flags](README.md) work too. There are no scopes (passing one is a us
 
 Only `warn` and `error` checks show unless you pass `--all`. `warn` doesn't fail; `error` does, and its hint is the fix.
 
-| Check                         | Tells you about                                                                                                        |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `toolchain`, `toolchain.<lang>` | The language versions declared in `MODULE.bazel`.                                                                    |
-| `bazel`                       | Bazel or Bazelisk on `PATH`, and a `.bazelversion` that matches what this dx needs.                                    |
-| `module`                      | The `rules_dx` version in `MODULE.bazel` differs from `dx`. Run `dx init` or `dx upgrade`.                             |
-| `MODULE.bazel`                | Invalid `dx` tags.                                                                                                     |
-| `init`, `init_plan`           | Files `dx init` writes that are missing or stale, or files it can't compare ([plan](init.md#init-plan)).               |
-| `graph`                       | With `--files`: the build graph can't say whether you need `.github/workflows/release.yml`.                            |
-| `host`                        | Whether your platform is supported.                                                                                    |
-| `exec_tools`                  | `--host_compilation_mode=fastbuild` is not set for `build` or `dx_build_dev`.                                          |
-| `tools`, `ide`                | Tool links from `dx sync` are missing or broken. Fix with `dx sync`.                                                   |
-| `shim`                        | dx ran directly, not through the [global shim](README.md#global-shim).                                                 |
-| `lease`                       | In a `dx worktree` slot, who holds it and its branch.                                                                  |
-| `remote_cache`                | The [remote cache](../../remote-cache.md) URL, where the key came from, whether it works, and last build's hits.       |
-| `git`                         | No `git` on `PATH` (not on Windows).                                                                                   |
-| `proxy`, `ca`                 | The [proxy and certificates](../../proxy-and-ca.md) dx uses. Bazel reads `HTTPS_PROXY`.                                |
-| `disk`                        | Less than 20 GiB free, or less than `DX_DISK_WARN_BELOW_BYTES`.                                                        |
-| `workspace`                   | The workspace root can't be listed.                                                                                    |
-| `unsupported.<lang>`, `unsupported.<rule>`, `unsupported.tool_<tool>`, `unsupported.<family>.<tool>` | What doesn't run on this host, and why. |
+| Check                                                                                                | Tells you about                                                                                                  |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `toolchain`, `toolchain.<lang>`                                                                      | The language versions declared in `MODULE.bazel`.                                                                |
+| `bazel`                                                                                              | Bazel or Bazelisk on `PATH`, and a `.bazelversion` that matches what this dx needs.                              |
+| `module`                                                                                             | The `rules_dx` version in `MODULE.bazel` differs from `dx`. Run `dx init` or `dx upgrade`.                       |
+| `MODULE.bazel`                                                                                       | Invalid `dx` tags.                                                                                               |
+| `init`, `init_plan`                                                                                  | Files `dx init` writes that are missing or stale, or files it can't compare ([plan](init.md#init-plan)).         |
+| `graph`                                                                                              | With `--files`: the build graph can't say whether you need `.github/workflows/release.yml`.                      |
+| `host`                                                                                               | Whether your platform is supported.                                                                              |
+| `exec_tools`                                                                                         | `--host_compilation_mode=fastbuild` is not set for `build` or `dx_build_dev`.                                    |
+| `tools`, `ide`                                                                                       | Tool links from `dx sync` are missing or broken. Fix with `dx sync`.                                             |
+| `shim`                                                                                               | dx ran directly, not through the [global shim](README.md#global-shim).                                           |
+| `lease`                                                                                              | In a `dx worktree` slot, who holds it and its branch.                                                            |
+| `remote_cache`                                                                                       | The [remote cache](../../remote-cache.md) URL, where the key came from, whether it works, and last build's hits. |
+| `git`                                                                                                | No `git` on `PATH` (not on Windows).                                                                             |
+| `proxy`, `ca`                                                                                        | The [proxy and certificates](../../proxy-and-ca.md) dx uses. Bazel reads `HTTPS_PROXY`.                          |
+| `disk`                                                                                               | Less than 20 GiB free, or less than `DX_DISK_WARN_BELOW_BYTES`.                                                  |
+| `workspace`                                                                                          | The workspace root can't be listed.                                                                              |
+| `unsupported.<lang>`, `unsupported.<rule>`, `unsupported.tool_<tool>`, `unsupported.<family>.<tool>` | What doesn't run on this host, and why.                                                                          |
 
 ## Output
 

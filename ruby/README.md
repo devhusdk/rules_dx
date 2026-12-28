@@ -173,8 +173,8 @@ in your `Gemfile`. Tag a test `no-coverage` to skip it.
 ## Bench and fuzz
 
 `ruby_bench` calls `DxBench.run { |x| x.report("name") { ... } }` for
-[`dx bench`](../docs/cli/commands/bench.md). `ruby_fuzz_test` calls `Ruzzy.fuzz`
-for [`dx fuzz`](../docs/cli/commands/fuzz.md); it runs on Linux only and
+[`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md). `ruby_fuzz_test` calls `Ruzzy.fuzz`
+for [`dx fuzz`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/fuzz.md); it runs on Linux only and
 `--jobs` does nothing.
 
 ## Platforms

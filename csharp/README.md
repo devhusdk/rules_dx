@@ -175,8 +175,8 @@ reads the app's [`content_files`](#content-files).
 
 ## Bench and fuzz
 
-`csharp_bench` builds a benchmark for [`dx bench`](../docs/cli/commands/bench.md). `csharp_fuzz_test` is a SharpFuzz
-target for [`dx fuzz`](../docs/cli/commands/fuzz.md) that calls `Fuzzer.LibFuzzer.Run`. It instruments the
+`csharp_bench` builds a benchmark for [`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md). `csharp_fuzz_test` is a SharpFuzz
+target for [`dx fuzz`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/fuzz.md) that calls `Fuzzer.LibFuzzer.Run`. It instruments the
 libraries in `deps` (not NuGet packages) and runs on Linux and macOS.
 
 ## Coverage

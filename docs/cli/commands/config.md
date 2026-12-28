@@ -175,11 +175,11 @@ dx config [<tool> | diff <tool> | override <tool>] [--output text|json]
 
 `<tool>` is a tool id such as `ruff` or `hlint`. It takes no scopes. The [global flags](README.md) work too.
 
-| Form                        | What it does                                                                                                                                                  |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dx config`                 | One line per tool your workspace uses.                                                                                                                        |
-| `dx config <tool>`          | Every file the tool reads: the root file, then the base.                                                                                                      |
-| `dx config diff <tool>`     | Unified diff from the base to your root file.                                                                                                                 |
+| Form                        | What it does                                                                                                                                                     |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dx config`                 | One line per tool your workspace uses.                                                                                                                           |
+| `dx config <tool>`          | Every file the tool reads: the root file, then the base.                                                                                                         |
+| `dx config diff <tool>`     | Unified diff from the base to your root file.                                                                                                                    |
 | `dx config override <tool>` | The only form that writes: copies the base to the root file, usually with a `dx: override of base <sha>` header. It replaces a file dx made, never one of yours. |
 
 `override` also fails for unused tools, tools whose root config dx doesn't read (such as `tsc`) and `vale` (edit `.vale.ini`).
@@ -197,12 +197,12 @@ With `--output json`, there is one `config_file` event per file with `tool`, `pa
 
 ### Exit codes
 
-| Code | Meaning                                                                                                        |
-| ---- | -------------------------------------------------------------------------------------------------------------- |
-| `0`  | Success.                                                                                                       |
-| `1`  | `override` over your own root file, a missing base, or invalid `dx` tags in `MODULE.bazel`.                    |
-| `2`  | Usage error: unknown tool, `diff` with no root file, `override` for an unsupported tool, or wrong arguments.   |
-| `36` | dx could not run git or read a file.                                                                           |
+| Code | Meaning                                                                                                      |
+| ---- | ------------------------------------------------------------------------------------------------------------ |
+| `0`  | Success.                                                                                                     |
+| `1`  | `override` over your own root file, a missing base, or invalid `dx` tags in `MODULE.bazel`.                  |
+| `2`  | Usage error: unknown tool, `diff` with no root file, `override` for an unsupported tool, or wrong arguments. |
+| `36` | dx could not run git or read a file.                                                                         |
 
 ## MODULE.bazel
 
@@ -229,15 +229,15 @@ Without tags, every language found runs its default tools. Only the root module'
 
 Write it at most once.
 
-| Attribute                    | Type            | Default | Meaning                                                                                                                          |
-| ---------------------------- | --------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `allowed_large_files`        | list of strings | `[]`    | Paths the [build output check](check.md#build-output-check) accepts; a trailing `/` covers a folder. Lock files always pass.    |
-| `cache_key_header`           | string          | none    | HTTP header carrying the [remote cache](../../remote-cache.md) key, such as `"x-buildbuddy-api-key"`. Unset sends no key.        |
-| `commits`                    | string          | off     | `"conventional"` makes `dx check` report [commit subjects](check.md#commit-messages) that are not conventional commits.          |
-| `coverage_min`               | integer         | `0`     | Lowest line coverage percent; `0` is no minimum. See [Coverage minimums](coverage.md#coverage-minimums).                         |
-| `coverage_min_changed_lines` | integer         | `0`     | The same for the lines you added.                                                                                                |
-| `generate_targets`           | list of strings | `[]`    | [Targets `dx generate --apply` runs](generate.md#your-own-generated-files), in order, as `//package:name`.                       |
-| `skip_tools`                 | list of strings | `[]`    | Tools dropped from every language.                                                                                               |
+| Attribute                    | Type            | Default | Meaning                                                                                                                      |
+| ---------------------------- | --------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `allowed_large_files`        | list of strings | `[]`    | Paths the [build output check](check.md#build-output-check) accepts; a trailing `/` covers a folder. Lock files always pass. |
+| `cache_key_header`           | string          | none    | HTTP header carrying the [remote cache](../../remote-cache.md) key, such as `"x-buildbuddy-api-key"`. Unset sends no key.    |
+| `commits`                    | string          | off     | `"conventional"` makes `dx check` report [commit subjects](check.md#commit-messages) that are not conventional commits.      |
+| `coverage_min`               | integer         | `0`     | Lowest line coverage percent; `0` is no minimum. See [Coverage minimums](coverage.md#coverage-minimums).                     |
+| `coverage_min_changed_lines` | integer         | `0`     | The same for the lines you added.                                                                                            |
+| `generate_targets`           | list of strings | `[]`    | [Targets `dx generate --apply` runs](generate.md#your-own-generated-files), in order, as `//package:name`.                   |
+| `skip_tools`                 | list of strings | `[]`    | Tools dropped from every language.                                                                                           |
 
 ### dx.tools
 
@@ -272,26 +272,26 @@ The policy for [`dx security`](audit.md), merged over the dx base. `versions` us
 
 ### security.toml top level
 
-| Key                | Type             | Default        | Meaning                                                                                                                                                  |
-| ------------------ | ---------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `exception`        | array of tables  | none           | Accepted advisories and non-registry packages.                                                                                                           |
-| `fail_on`          | array of strings | all five kinds | Advisory kinds that fail: `vulnerability`, `unsound`, `unmaintained`, `notice`, `yanked`. Others are `info`. Replaces the default.                       |
-| `registry_mirrors` | array of strings | `[]`           | Registries that only mirror the public one. See [Registry mirrors](audit.md#registry-mirrors).                                                           |
+| Key                | Type             | Default        | Meaning                                                                                                                            |
+| ------------------ | ---------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `exception`        | array of tables  | none           | Accepted advisories and non-registry packages.                                                                                     |
+| `fail_on`          | array of strings | all five kinds | Advisory kinds that fail: `vulnerability`, `unsound`, `unmaintained`, `notice`, `yanked`. Others are `info`. Replaces the default. |
+| `registry_mirrors` | array of strings | `[]`           | Registries that only mirror the public one. See [Registry mirrors](audit.md#registry-mirrors).                                     |
 
 ### security.toml `[[exception]]`
 
-| Key        | Type   | Default | Meaning                                                                                            |
-| ---------- | ------ | ------- | -------------------------------------------------------------------------------------------------- |
-| `advisory` | string | none    | Advisory id, such as `GHSA-aaaa-bbbb-cccc`.                                                        |
-| `package`  | string | none    | Package the advisory hits, or the package you accept.                                              |
-| `set`      | string | none    | Dependency set that owns the package.                                                              |
-| `path`     | string | none    | Label pattern of `oci_deploy` targets whose image scan finds it, such as `//app/...`.              |
-| `scanner`  | string | none    | `oci`, `trivy_config` or `trivy_image_config`.                                                     |
-| `versions` | string | none    | Affected version range.                                                                            |
-| `source`   | string | none    | Where a non-registry package comes from, as `dx security` prints it.                               |
-| `revision` | string | none    | Its locked commit, hash or version, as printed. Omit only when the message has none.               |
-| `reason`   | string | none    | Why you accept the risk.                                                                           |
-| `expires`  | string | none    | Date the exception ends.                                                                           |
+| Key        | Type   | Default | Meaning                                                                               |
+| ---------- | ------ | ------- | ------------------------------------------------------------------------------------- |
+| `advisory` | string | none    | Advisory id, such as `GHSA-aaaa-bbbb-cccc`.                                           |
+| `package`  | string | none    | Package the advisory hits, or the package you accept.                                 |
+| `set`      | string | none    | Dependency set that owns the package.                                                 |
+| `path`     | string | none    | Label pattern of `oci_deploy` targets whose image scan finds it, such as `//app/...`. |
+| `scanner`  | string | none    | `oci`, `trivy_config` or `trivy_image_config`.                                        |
+| `versions` | string | none    | Affected version range.                                                               |
+| `source`   | string | none    | Where a non-registry package comes from, as `dx security` prints it.                  |
+| `revision` | string | none    | Its locked commit, hash or version, as printed. Omit only when the message has none.  |
+| `reason`   | string | none    | Why you accept the risk.                                                              |
+| `expires`  | string | none    | Date the exception ends.                                                              |
 
 An entry accepts either:
 

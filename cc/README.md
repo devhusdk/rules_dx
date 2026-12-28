@@ -115,15 +115,15 @@ cmake_library(
 
 Use it in `deps` like any library.
 
-| Attribute                            | What you put in it                            |
-| ------------------------------------ | --------------------------------------------- |
-| `lib_source`                         | The filegroup of the project's files.         |
-| `cache_entries`                      | CMake `-D` options.                           |
-| `out_static_libs`, `out_shared_libs` | Library file names installed into `lib`.      |
-| `out_interface_libs`                 | On Windows, the `.lib` of a `.dll`.           |
-| `out_headers_only`                   | `True` for header-only libraries.             |
-| `deps`                               | Libraries the project needs.                  |
-| `srcs`                               | Your own CMake files, for format and lint.    |
+| Attribute                            | What you put in it                         |
+| ------------------------------------ | ------------------------------------------ |
+| `lib_source`                         | The filegroup of the project's files.      |
+| `cache_entries`                      | CMake `-D` options.                        |
+| `out_static_libs`, `out_shared_libs` | Library file names installed into `lib`.   |
+| `out_interface_libs`                 | On Windows, the `.lib` of a `.dll`.        |
+| `out_headers_only`                   | `True` for header-only libraries.          |
+| `deps`                               | Libraries the project needs.               |
+| `srcs`                               | Your own CMake files, for format and lint. |
 
 `make_library` from `@rules_dx//make:defs.bzl` does the same for a Makefile,
 running `make` and `make install PREFIX=<dir>`:
@@ -301,11 +301,11 @@ Build the symbols:
 bazel build //pkg:app.debug_symbols
 ```
 
-| Platform | Binary          | Debug symbols | Manifest         |
-| -------- | --------------- | ------------- | ---------------- |
+| Platform | Binary          | Debug symbols | Manifest           |
+| -------- | --------------- | ------------- | ------------------ |
 | Linux    | `app`, stripped | `app.debug`   | `app.symbols.json` |
-| macOS    | `app`           | `app.dSYM`    | `app.dsym.json`  |
-| Windows  | `app.exe`       | `app.pdb`     | `app.pdb.json`   |
+| macOS    | `app`           | `app.dSYM`    | `app.dsym.json`    |
+| Windows  | `app.exe`       | `app.pdb`     | `app.pdb.json`     |
 
 `--output_groups=binary` or `symbols` builds one part. The build fails without
 `-g`. A `//...` build skips these targets; the tag `no-debug_symbols` removes

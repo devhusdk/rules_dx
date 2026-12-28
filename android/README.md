@@ -185,8 +185,7 @@ start from the directory you run from. The package must have no signature yet.
 
 - `schemes`: any of `v1`, `v2`, `v3`, `v4`. The default is the first three. `v4`
   needs `v2` or `v3` and writes `<DX_SIGN_OUT>.idsig` next to the APK.
-- `min_sdk`: the signing minimum SDK, from the manifest by default and at least
-  31.
+- `min_sdk`: the signing minimum SDK, from the manifest by default and at least 31.
 - `testonly`: set it to sign a testonly package.
 
 Exit codes: `0` signed, `1` wrong password or alias, or a bad package, `2`

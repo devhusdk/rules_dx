@@ -143,7 +143,7 @@ Java files in a Scala target are not checked with Error Prone; move them to a
 
 ## Bench and fuzz
 
-`scala_fuzz_test` is a Jazzer target for [`dx fuzz`](../docs/cli/commands/fuzz.md).
+`scala_fuzz_test` is a Jazzer target for [`dx fuzz`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/fuzz.md).
 The class needs a static `fuzzerTestOneInput(data: Array[Byte])`, such as a method
 on a top-level `object`:
 
@@ -157,7 +157,7 @@ scala_fuzz_test(
 )
 ```
 
-`scala_bench` runs JMH benchmarks for [`dx bench`](../docs/cli/commands/bench.md),
+`scala_bench` runs JMH benchmarks for [`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md),
 like `java_bench`. Write each benchmark as a non-final `class` with a no-argument
 constructor, not an `object`:
 

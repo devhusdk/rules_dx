@@ -339,7 +339,7 @@ For nightly `#[bench]` functions, set `use_libtest_harness = True`, add a
 `--@rules_dx//rust:toolchain=nightly`.
 
 `rust_fuzz_test` builds a libFuzzer binary for
-[`dx fuzz`](../docs/cli/commands/fuzz.md). Add `libfuzzer-sys` to `Cargo.toml`:
+[`dx fuzz`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/fuzz.md). Add `libfuzzer-sys` to `Cargo.toml`:
 
 ```python
 load("@rules_dx//rust:defs.bzl", "rust_fuzz_test")

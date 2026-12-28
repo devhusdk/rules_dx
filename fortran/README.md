@@ -95,7 +95,7 @@ these flags.
 
 ## Fuzz
 
-`fortran_fuzz_test` is a libFuzzer target for [`dx fuzz`](../docs/cli/commands/fuzz.md), on Linux and macOS.
+`fortran_fuzz_test` is a libFuzzer target for [`dx fuzz`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/fuzz.md), on Linux and macOS.
 Export `LLVMFuzzerTestOneInput` with `bind(c)`.
 
 ## Debug symbols

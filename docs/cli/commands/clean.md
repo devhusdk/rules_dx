@@ -22,13 +22,13 @@ Without `--disk`, `dx clean` acts at once.
 
 ## Flags
 
-| Flag                    | What it does                                                       |
-| ----------------------- | ------------------------------------------------------------------ |
-| `--bazel`               | Also run `bazel clean`.                                            |
-| `--expunge`             | Also run `bazel clean --expunge`.                                  |
-| `--disk`                | [Free disk space](#free-disk-space) instead.                       |
-| `--apply`               | Delete what `--disk` lists.                                        |
-| `--bases`               | With `--disk`, add every free slot's output base.                  |
+| Flag                    | What it does                                                                     |
+| ----------------------- | -------------------------------------------------------------------------------- |
+| `--bazel`               | Also run `bazel clean`.                                                          |
+| `--expunge`             | Also run `bazel clean --expunge`.                                                |
+| `--disk`                | [Free disk space](#free-disk-space) instead.                                     |
+| `--apply`               | Delete what `--disk` lists.                                                      |
+| `--bases`               | With `--disk`, add every free slot's output base.                                |
 | `--download-age=<days>` | With `--disk`, delete downloads unused this long. Default `30`, at most `36500`. |
 
 The [global flags](README.md) work too. There are no scopes and no reports.
@@ -86,10 +86,10 @@ JSON emits a `clean_removed` notice per path and one for the total, or `clean_fa
 
 ## Exit codes
 
-| Code | Meaning                                                                                                                    |
-| ---- | -------------------------------------------------------------------------------------------------------------------------- |
-| `0`  | Success.                                                                                                                   |
-| `1`  | `--disk` found something to delete without `--apply`.                                                                      |
-| `1`  | `.cache/dx/` is the shared cache, the lock stayed busy, a path vanished while being deleted, or `bazel clean` failed.      |
-| `2`  | Usage error, including a scope or `--apply` without `--disk`.                                                              |
-| `36` | A delete failed on an I/O error such as permission denied.                                                                 |
+| Code | Meaning                                                                                                               |
+| ---- | --------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Success.                                                                                                              |
+| `1`  | `--disk` found something to delete without `--apply`.                                                                 |
+| `1`  | `.cache/dx/` is the shared cache, the lock stayed busy, a path vanished while being deleted, or `bazel clean` failed. |
+| `2`  | Usage error, including a scope or `--apply` without `--disk`.                                                         |
+| `36` | A delete failed on an I/O error such as permission denied.                                                            |

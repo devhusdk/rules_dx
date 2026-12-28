@@ -200,11 +200,11 @@ take module attributes such as `sig`, `ppx`, `opts` and `cc_deps`, plus
 
 ## Quality
 
-| Command        | Tool              | Notes                                                                                          |
-| -------------- | ----------------- | ---------------------------------------------------------------------------------------------- |
-| `dx format`    | `topiary`         | `.ml` and `.mli` only; ignores `.ocamlformat`.                                                 |
+| Command        | Tool              | Notes                                                                                              |
+| -------------- | ----------------- | -------------------------------------------------------------------------------------------------- |
+| `dx format`    | `topiary`         | `.ml` and `.mli` only; ignores `.ocamlformat`.                                                     |
 | `dx lint`      | `typos`, `zanuda` | zanuda runs on Linux x86_64 and arm64 and macOS arm64, and needs typed trees (no `-no-bin-annot`). |
-| `dx typecheck` | `ocaml`           | Files that use a ppx are not checked; dx names them.                                           |
+| `dx typecheck` | `ocaml`           | Files that use a ppx are not checked; dx names them.                                               |
 
 ```sh
 dx lint //app:ledger

@@ -106,7 +106,7 @@ with `require` or only in a child.
 
 ## Bench
 
-`perl_bench` is a `perl_test` for [`dx bench`](../docs/cli/commands/bench.md). Its
+`perl_bench` is a `perl_test` for [`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md). Its
 script calls `DxBench::run_benchmarks([name => sub { ... }, ...])`.
 
 ## Platforms

@@ -21,11 +21,11 @@ dx generate --apply -- --jobs=4      # pass options to Bazel
 dx generate [--apply] [--here] [--diff] [scope ...] [-- bazel-options ...]
 ```
 
-| Flag      | What it does                                                                                                   |
-| --------- | -------------------------------------------------------------------------------------------------------------- |
-| `--apply` | Write the updated `BUILD` files. It reruns until nothing changes, or fails with `not_converged`.              |
-| `--diff`  | Print one unified patch per stale file, or per file `--apply` wrote or refused. Not with `--output json`.      |
-| `--here`  | Use the current directory tree.                                                                                |
+| Flag      | What it does                                                                                              |
+| --------- | --------------------------------------------------------------------------------------------------------- |
+| `--apply` | Write the updated `BUILD` files. It reruns until nothing changes, or fails with `not_converged`.          |
+| `--diff`  | Print one unified patch per stale file, or per file `--apply` wrote or refused. Not with `--output json`. |
+| `--here`  | Use the current directory tree.                                                                           |
 
 The [global flags](README.md) work too. Arguments after `--` go to Bazel unchanged, also in the lock steps.
 
@@ -97,15 +97,15 @@ Every dx command except `init`, `status` and `upgrade` first syncs `.dx` with th
 
 Set directives as `# gazelle:<name> <value>` comments in a `BUILD` file. They apply to that directory and below.
 
-| Directive                                      | What it does                                                                                              |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `resolve <language> <import> <label>`          | Map an import to a label.                                                                                 |
-| `dx_ignore_import <language> <import>`         | Skip an import. Fails when nothing matches.                                                               |
-| `dx_external <ecosystem> <path\|off> [<repo>]` | Pick the lockfile third-party imports resolve through.                                                    |
-| `dx_rust_crates_hub <repo>`                    | Pick the crate hub when several `from_cargo` tags name one Cargo workspace.                               |
-| `dx_cuda_gpu_archs <spec> <spec>...`           | Set `gpu_archs` for CUDA targets. Required for `.cu` and `.cuh` files.                                    |
-| `dx_fixture_testonly true\|false`              | Mark libraries (and C, C++, D, Java binaries) under `tests/`, `fixtures/` or `testdata/` `testonly`.     |
-| `lang <languages>`                             | Must include `dx_dispatch`, for example `go,dx_dispatch`.                                                 |
+| Directive                                      | What it does                                                                                         |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `resolve <language> <import> <label>`          | Map an import to a label.                                                                            |
+| `dx_ignore_import <language> <import>`         | Skip an import. Fails when nothing matches.                                                          |
+| `dx_external <ecosystem> <path\|off> [<repo>]` | Pick the lockfile third-party imports resolve through.                                               |
+| `dx_rust_crates_hub <repo>`                    | Pick the crate hub when several `from_cargo` tags name one Cargo workspace.                          |
+| `dx_cuda_gpu_archs <spec> <spec>...`           | Set `gpu_archs` for CUDA targets. Required for `.cu` and `.cuh` files.                               |
+| `dx_fixture_testonly true\|false`              | Mark libraries (and C, C++, D, Java binaries) under `tests/`, `fixtures/` or `testdata/` `testonly`. |
+| `lang <languages>`                             | Must include `dx_dispatch`, for example `go,dx_dispatch`.                                            |
 
 ```starlark
 # gazelle:dx_external maven third_party/jvm/maven_install.json
@@ -147,8 +147,8 @@ An import resolves to, in order: a `resolve` mapping, a library in your workspac
 
 When several libraries provide one import, the run is ambiguous and names them. dx picks for you only in clear cases, such as a target that already depends on one of them, Scala or Kotlin multiplatform source sets, a Python library in the same package, or a Go module that `go.mod` requires. Otherwise add `# gazelle:resolve`.
 
-| Language                                                                                  | Resolves through                                                                                                 |
-| ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Language                                                                                  | Resolves through                                                                                                |
+| ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `go`                                                                                      | Direct requires in `go.mod`, as `@<repo>//<package>`. An `// indirect` module fails.                            |
 | `java`, `kotlin`, `scala`                                                                 | `maven_install.json`, as `@maven//:<group>_<artifact>`. Add a `resolve` line if several artifacts have a class. |
 | `rust`                                                                                    | `Cargo.toml`, as `@<hub>//<package>` or `all_crate_deps`.                                                       |
@@ -189,28 +189,28 @@ Add the package to your manifest, such as `Cargo.toml`, `pyproject.toml` or `pac
 
 For a manifest at the root, `--apply` can write the first lock and add the hub to `MODULE.bazel`:
 
-| Manifest at the root          | Lock                  | Hub                       |
-| ----------------------------- | --------------------- | ------------------------- |
-| `Cargo.toml`                  | `Cargo.lock`          | `@crates`                 |
-| `pyproject.toml`              | `uv.lock`             | `@pypi`                   |
-| `package.json`                | `pnpm-lock.yaml`      | `@npm`                    |
-| `gradle/libs.versions.toml`   | `maven_install.json`  | `@maven`                  |
-| `composer.json`               | `composer.lock.json`  | `@composer`               |
-| `dub.json`                    | `dub.lock.json`       | `@dub`                    |
-| `mix.exs`                     | `hex.lock.json`       | `@hex`                    |
-| `*.rockspec`                  | `luarocks.lock.json`  | `@rocks`                  |
-| `pubspec.yaml`                | `pubspec.lock`        | `@pub_deps`               |
-| `build.zig.zon`               | `zig.lock.json`       | `@zig`                    |
-| `fpm.toml`                    | `fpm.lock.json`       | `@fpm`                    |
-| `PSGallery.requirements.psd1` | `powershell.lock.json`| `@psgallery`              |
-| `cabal.project`               | `cabal.lock.json`     | `@hackage`                |
-| `*.opam`                      | `opam.lock.json`      | `@opam`                   |
-| `Gemfile`                     | `ruby.lock.json`      | `@gems`                   |
-| `Package.swift`               | `swiftpm.lock.json`   | `@swiftpkg`               |
-| `Directory.Packages.props`    | `nuget.lock.json`     | `@nuget`                  |
-| `Project.toml`                | `Manifest.bazel.json` | `@julia`                  |
-| `*.tf`                        | `terraform.lock.json` | `@dx_terraform_providers` |
-| `go.mod`                      | `go.sum`              | one repository per module |
+| Manifest at the root          | Lock                   | Hub                       |
+| ----------------------------- | ---------------------- | ------------------------- |
+| `Cargo.toml`                  | `Cargo.lock`           | `@crates`                 |
+| `pyproject.toml`              | `uv.lock`              | `@pypi`                   |
+| `package.json`                | `pnpm-lock.yaml`       | `@npm`                    |
+| `gradle/libs.versions.toml`   | `maven_install.json`   | `@maven`                  |
+| `composer.json`               | `composer.lock.json`   | `@composer`               |
+| `dub.json`                    | `dub.lock.json`        | `@dub`                    |
+| `mix.exs`                     | `hex.lock.json`        | `@hex`                    |
+| `*.rockspec`                  | `luarocks.lock.json`   | `@rocks`                  |
+| `pubspec.yaml`                | `pubspec.lock`         | `@pub_deps`               |
+| `build.zig.zon`               | `zig.lock.json`        | `@zig`                    |
+| `fpm.toml`                    | `fpm.lock.json`        | `@fpm`                    |
+| `PSGallery.requirements.psd1` | `powershell.lock.json` | `@psgallery`              |
+| `cabal.project`               | `cabal.lock.json`      | `@hackage`                |
+| `*.opam`                      | `opam.lock.json`       | `@opam`                   |
+| `Gemfile`                     | `ruby.lock.json`       | `@gems`                   |
+| `Package.swift`               | `swiftpm.lock.json`    | `@swiftpkg`               |
+| `Directory.Packages.props`    | `nuget.lock.json`      | `@nuget`                  |
+| `Project.toml`                | `Manifest.bazel.json`  | `@julia`                  |
+| `*.tf`                        | `terraform.lock.json`  | `@dx_terraform_providers` |
+| `go.mod`                      | `go.sum`               | one repository per module |
 
 A few limits:
 

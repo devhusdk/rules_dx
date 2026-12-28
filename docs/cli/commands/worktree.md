@@ -73,12 +73,12 @@ Frees that slot, or the one you are in. It stops the slot's Bazel server and det
 
 The columns are slot, branch, holder, state, server, disk use (with `--disk`) and path.
 
-| State         | Meaning                                                                                                          |
-| ------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `held`        | A holder leases it.                                                                                              |
-| `free`        | `add` can reuse it. With a reason, such as `free (dirty)`, it holds work you gave up and `add` passes over it.   |
-| `reclaimable` | Its holder is gone, so others can take or release it.                                                            |
-| `external`    | A worktree outside the pool.                                                                                     |
+| State         | Meaning                                                                                                        |
+| ------------- | -------------------------------------------------------------------------------------------------------------- |
+| `held`        | A holder leases it.                                                                                            |
+| `free`        | `add` can reuse it. With a reason, such as `free (dirty)`, it holds work you gave up and `add` passes over it. |
+| `reclaimable` | Its holder is gone, so others can take or release it.                                                          |
+| `external`    | A worktree outside the pool.                                                                                   |
 
 `busy` after the state means a `dx` command is running there. `prunable` means `dx clean --disk` can delete it. The reason `missing` means the directory is gone, and `record unreadable` that dx cannot read the [lease](#leases).
 
@@ -90,13 +90,13 @@ Prints the path of the checkout that holds `<branch>`, or exits `1`.
 
 `add`, `release` and `dx clean --disk` never throw work away. `release` exits `1` with one of these codes, and only `--force` gives the work up:
 
-| Code                    | The checkout has                                                                                                                  |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `dirty_slot`            | uncommitted changes, also in a submodule or in files marked `--assume-unchanged` or `--skip-worktree`.                            |
-| `unpushed_commits`      | a commit on no remote, or a submodule stash or unpushed commit (a commit only a tag holds counts).                                |
-| `ignored_files`         | ignored files that dx cannot restore (`release` names them), or files in a submodule that is not checked out.                     |
-| `operation_in_progress` | a rebase, merge, cherry-pick, revert or bisect.                                                                                   |
-| `not_a_checkout`        | no `.git`, or a missing directory while git still holds work from it.                                                             |
+| Code                    | The checkout has                                                                                              |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `dirty_slot`            | uncommitted changes, also in a submodule or in files marked `--assume-unchanged` or `--skip-worktree`.        |
+| `unpushed_commits`      | a commit on no remote, or a submodule stash or unpushed commit (a commit only a tag holds counts).            |
+| `ignored_files`         | ignored files that dx cannot restore (`release` names them), or files in a submodule that is not checked out. |
+| `operation_in_progress` | a rebase, merge, cherry-pick, revert or bisect.                                                               |
+| `not_a_checkout`        | no `.git`, or a missing directory while git still holds work from it.                                         |
 
 Ignored files that don't count: `bazel-*` links, unchanged files that `add` or dx made (such as `ruff.toml`), and `.cache/dx/` apart from your data in `advisory/`, `bench/`, `fuzz/`, `launcher/`, `timings/` and `remote_cache.bazelrc`.
 
@@ -129,14 +129,14 @@ Leases are stored in `<n>.json`. If dx cannot read one, the slot counts as in us
 
 ## Exit codes
 
-| Code              | Meaning                                                                                                                                                                                                                                                              |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`               | Success.                                                                                                                                                                                                                                                             |
-| `1`               | Branch checked out elsewhere, work to keep, `slot_busy`, `busy`, `pool_busy`, `pool_full`, `lease_changed`, `record_unreadable`, `no_home`, `disk_full`, `path` found nothing, or a hook failed.                                                                    |
+| Code              | Meaning                                                                                                                                                                                                                                                               |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`               | Success.                                                                                                                                                                                                                                                              |
+| `1`               | Branch checked out elsewhere, work to keep, `slot_busy`, `busy`, `pool_busy`, `pool_full`, `lease_changed`, `record_unreadable`, `no_home`, `disk_full`, `path` found nothing, or a hook failed.                                                                      |
 | `2`               | Usage error such as `invalid_branch`, `not_a_slot`, `not_a_repository`, `bare_repository`, `no_main_checkout`, `branch_exists`, an unknown `--create` ref, a flag on the wrong subcommand, another holder's slot without `--force`, or a `dx` command in such a slot. |
-| `36`              | dx could not create its temporary or profile directory.                                                                                                                                                                                                              |
-| `77`              | `hook bazel` refused the Bazel call.                                                                                                                                                                                                                                 |
-| `128` plus signal | Ctrl-C, `SIGTERM` or `SIGHUP` stopped `add`, `release`, `list --disk` or `hook create`.                                                                                                                                                                              |
+| `36`              | dx could not create its temporary or profile directory.                                                                                                                                                                                                               |
+| `77`              | `hook bazel` refused the Bazel call.                                                                                                                                                                                                                                  |
+| `128` plus signal | Ctrl-C, `SIGTERM` or `SIGHUP` stopped `add`, `release`, `list --disk` or `hook create`.                                                                                                                                                                               |
 
 ## Cloud sessions
 

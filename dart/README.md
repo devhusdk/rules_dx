@@ -98,8 +98,8 @@ To use another config for one target, list its `dart_config` in `aspect_hints`.
 
 ## Bench and fuzz
 
-`dart_bench` builds a benchmark for [`dx bench`](../docs/cli/commands/bench.md). `dart_fuzz_test` is a target for
-[`dx fuzz`](../docs/cli/commands/fuzz.md), on Linux only: define `void fuzzTarget(Uint8List data)` in
+`dart_bench` builds a benchmark for [`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md). `dart_fuzz_test` is a target for
+[`dx fuzz`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/fuzz.md), on Linux only: define `void fuzzTarget(Uint8List data)` in
 `<name>.dart` or the only source.
 
 ## API docs

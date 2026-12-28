@@ -105,8 +105,8 @@ formatter.
 
 ## Bench and fuzz
 
-`d_bench` builds a benchmark for [`dx bench`](../docs/cli/commands/bench.md). `d_fuzz_test` is a libFuzzer target
-for [`dx fuzz`](../docs/cli/commands/fuzz.md): export `LLVMFuzzerTestOneInput` from `srcs`.
+`d_bench` builds a benchmark for [`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md). `d_fuzz_test` is a libFuzzer target
+for [`dx fuzz`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/fuzz.md): export `LLVMFuzzerTestOneInput` from `srcs`.
 
 ## Coverage
 

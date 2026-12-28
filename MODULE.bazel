@@ -3131,6 +3131,7 @@ single_version_override(
         "//patches:rules_dart/pubspec_reader_compile_path.patch",
         "//patches:rules_dart/relative_imports_across_targets.patch",
         "//patches:rules_dart/cc_toolchain_when_needed.patch",
+        "//patches:rules_dart/premature_exit.patch",
     ],
     version = "0.12.1",
 )

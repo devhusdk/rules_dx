@@ -70,6 +70,12 @@ Generation stops with an error, and never guesses a label, when:
 Loose `.dart` files outside a pubspec folder get no rule. Generation never
 touches `data`, `defines`, `tags` or `aspect_hints`.
 
+## Tests
+
+A `dart_test` that uses `package:test` fails when it ends the process before
+all its tests have run, also with `exit(0)`. A test with a plain `main` keeps
+its exit code.
+
 ## Quality
 
 Format, lint and typecheck are on by default for Dart:

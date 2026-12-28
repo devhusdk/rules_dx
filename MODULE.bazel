@@ -2130,6 +2130,7 @@ dx_pins.archive(
         "//patches:rules_haskell/cabal_llvm_backend.patch",
         "//patches:rules_haskell/binary_cabal_data.patch",
         "//patches:rules_haskell/cabal_header_paths.patch",
+        "//patches:rules_haskell/shared_link_no_pie.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -2144,6 +2145,7 @@ dx_pins.archive(
     name = "dx_elvis_core",
     build = "//erlang/private:elvis_core.BUILD.bazel",
     dropped = ["src/elvis_core.app.src"],
+    patches = ["//patches:elvis_core/groups_without_files.patch"],
     pins = "//erlang:pins.json",
 )
 dx_pins.archive(
@@ -3831,6 +3833,7 @@ single_version_override(
         "//patches:rules_js/windows_hermetic_launcher.patch",
         "//patches:rules_js/native_patch.patch",
         "//patches:rules_js/package_metadata.patch",
+        "//patches:rules_js/extract_listable_folders.patch",
     ],
     version = "3.6.1",
 )
@@ -3857,6 +3860,7 @@ single_version_override(
         "//patches:aspect_rules_jest/coverage_workspace_paths.patch",
         "//patches:aspect_rules_jest/coverage_configuration.patch",
         "//patches:aspect_rules_jest/coverage_data_deps.patch",
+        "//patches:aspect_rules_jest/coverage_dir.patch",
         "//patches:aspect_rules_jest/imports_in_runfiles.patch",
     ],
     version = "0.26.0",

@@ -108,6 +108,7 @@ Some tools read one file that can't extend another, such as `.hadolint.yaml`. St
 - `credo`: no `requires` or `plugins`; `included` has no effect; only the first of `.credo.exs` and `config/.credo.exs` is read.
 - `fortitude`: set `force-exclude = true` for `exclude` to count; settings in `pyproject.toml` or `fpm.toml` must move to `.fortitude.toml`.
 - `fsharplint`: only the rules in your file run.
+- `elvis`: the file starts with `config`; `files` patterns start at the workspace root; a group that matches no file of a target is skipped.
 - `julialint`: paths start at the workspace root; unknown keys or rules fail.
 - `luals`: `workspace.library` must be a workspace folder or `${3rd}/`, with a dep on it; `runtime.plugin` fails; dx sets `checkThirdParty` and `libraryFiles`.
 - `perlcritic`: select at least one policy.

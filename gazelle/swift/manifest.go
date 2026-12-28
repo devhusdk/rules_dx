@@ -1,6 +1,7 @@
 package swift
 
 import (
+	"fmt"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -134,7 +135,12 @@ func locateTargets(c *config.Config, dir string, targets []manifestTarget) packa
 				folder = parent
 			}
 		}
-		found.roots[path.Join(dir, folder)] = target
+		root := path.Join(dir, folder)
+		if first, shared := found.roots[root]; shared {
+			found.err = fmt.Errorf("targets %q and %q share the folder %q, which is not supported: give each target its own path", first.name, target.name, folder)
+			return found
+		}
+		found.roots[root] = target
 	}
 	if unnamed {
 		for _, kind := range []string{LibraryKind, TestKind} {

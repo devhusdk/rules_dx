@@ -42,6 +42,11 @@ or its only source.
 Without `testMatch` or `testRegex`, Jest runs `*.test.*`, `*.spec.*`, `*_test.*`
 and `__tests__` files. `--test_filter` is a path regex.
 
+A Jest test gets the `jest.config.js`, `.mjs` or `.cjs` of its folder, or else of
+the nearest folder above it, up to its `package.json`. `<rootDir>` is the folder
+of the test, so name other files in the config with `require.resolve`. With
+`shard_count`, each shard runs a part of the files.
+
 Set `runner = "vitest"` for Vitest, with `config` as the label of the library that
 holds its config. For coverage, add `@vitest/coverage-v8` in the same version as
 `vitest` and run `dx generate --apply`. Set `runner = "node"` and a `main` to run

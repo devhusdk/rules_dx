@@ -16,6 +16,7 @@ const (
 	jestRunner   = "jest"
 	vitestRunner = "vitest"
 	vitestStem   = "vitest.config"
+	jestStem     = "jest.config"
 	viteStem     = "vite.config"
 )
 
@@ -85,7 +86,7 @@ func usualRunner(c *config.Config, rel string) (string, error) {
 		return vitestRunner, nil
 	}
 	for dir := range Ancestors(rel) {
-		if JestConfig(c, dir) != "" || moduleNamed(c, dir, "jest.config") != "" {
+		if JestConfig(c, dir) != "" || moduleNamed(c, dir, jestStem) != "" {
 			return jestRunner, nil
 		}
 		if moduleNamed(c, dir, vitestStem) != "" {

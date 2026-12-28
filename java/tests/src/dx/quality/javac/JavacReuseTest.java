@@ -1,5 +1,6 @@
 package dx.quality.javac;
 
+import static dx.quality.checktest.CheckTestSupport.EXIT_FAILED;
 import static dx.quality.checktest.CheckTestSupport.EXIT_OK;
 import static dx.quality.checktest.CheckTestSupport.SOURCE;
 import static dx.quality.checktest.CheckTestSupport.expect;
@@ -23,7 +24,18 @@ public final class JavacReuseTest {
     final long first = loadedBy(dir, "First");
     final long second = loadedBy(dir, "Second");
     expect(second < first / 10, "a later check reuses the loaded classes", first + ", " + second);
+    crash(dir);
     CheckTestSupport.ok();
+  }
+
+  private static void crash(final Path dir) throws IOException {
+    final String source =
+        "package p;\nfinal class Deep { int sum(int a) { return a"
+            + " + a".repeat(200_000)
+            + "; } }\n";
+    final String log = JavacCheck.check(List.of(SOURCE + write(dir, "p/Deep.java", source)));
+    expect(log.contains(EXIT_FAILED), "a javac crash fails", log);
+    expect(log.contains("java.lang.StackOverflowError"), "the crash is in the log", log);
   }
 
   private static long loadedBy(final Path dir, final String name) throws IOException {

@@ -333,7 +333,7 @@ func (t *JSTests) Rule(source JSSource) (r *rule.Rule, refs []ImportRef, err err
 		applyVitest(t.args, r, existing, settings)
 		refs = vitestRefs(source.Refs)
 	default:
-		setup, err = NewJestSetup(t.args.Config, t.args.Rel)
+		setup, err = NewJestSetup(t.args)
 		if manifest := (*ManifestError)(nil); errors.As(err, &manifest) {
 			return nil, nil, err
 		}

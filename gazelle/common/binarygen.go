@@ -22,6 +22,7 @@ type BinarySpec struct {
 	Clashes           func(name, libName string) bool
 	MainClass         bool
 	DepsFollowImports bool
+	LibraryByImport   bool
 	Shared            func(src string, parsed ParsedSource) bool
 	FileClass         func(stem string) string
 	Generated         func(attr string, value build.Expr) bool
@@ -239,7 +240,7 @@ func (spec SingleDirSpec) makeBinary(args, left language.GenerateArgs, lib dirLi
 			return nil, nil, err
 		}
 	}
-	if !lib.empty && !existing.Edited {
+	if !lib.empty && !existing.Edited && !spec.Binaries.LibraryByImport {
 		deps = append(deps, ":"+lib.name)
 	}
 	if len(deps) > 0 {

@@ -1,0 +1,47 @@
+Upstream: held (aspect-build/rules_js)
+Why: npm tarballs such as pngjs 5.0.0 store folders without the execute bit, and Bazel cannot copy such a folder out of a sandbox on another file system, so `NpmPackageExtract` adds it, as the repository rule that unpacks a package already does
+diff --git a/npm/private/npm_package_store.bzl b/npm/private/npm_package_store.bzl
+--- a/npm/private/npm_package_store.bzl
++++ b/npm/private/npm_package_store.bzl
+@@ -254,11 +254,9 @@
+                 if ctx.attr.exclude_package_contents:
+                     args.add_all(ctx.attr.exclude_package_contents, before_each = "--exclude")
+ 
+-                ctx.actions.run(
+-                    executable = bsdtar.tarinfo.binary,
++                extract = dict(
+                     inputs = [src],
+                     outputs = [package_store_directory],
+-                    arguments = [args],
+                     mnemonic = "NpmPackageExtract",
+                     progress_message = "Extracting npm package {}@{}".format(package, version),
+                     execution_requirements = _EXTRACT_EXECUTION_REQUIREMENTS,
+@@ -269,6 +267,20 @@
+                     # See https://github.com/aspect-build/rules_js/issues/2039
+                     env = getattr(bsdtar.tarinfo, "default_env", {}),
+                 )
++                if bsdtar.tarinfo.binary.extension == "exe":
++                    ctx.actions.run(executable = bsdtar.tarinfo.binary, arguments = [args], **extract)
++                else:
++                    coreutils = ctx.toolchains["@bazel_lib//lib:coreutils_toolchain_type"].coreutils_info.bin
++                    paths = ctx.actions.args()
++                    paths.add(bsdtar.tarinfo.binary)
++                    paths.add(coreutils)
++                    paths.add_all([package_store_directory], expand_directories = False)
++                    ctx.actions.run_shell(
++                        command = 'tar="$1" coreutils="$2" dir="$3"; shift 3; "$tar" "$@" && exec "$coreutils" chmod -R a+X "$dir"',
++                        arguments = [paths, args],
++                        tools = depset([coreutils], transitive = [bsdtar.default.files]),
++                        **extract
++                    )
+             else:
+                 copy_directory_bin_action(
+                     ctx,
+@@ -489,6 +501,7 @@
+     provides = [DefaultInfo, NpmPackageStoreInfo],
+     toolchains = [
+         Label("@bazel_lib//lib:copy_directory_toolchain_type"),
++        Label("@bazel_lib//lib:coreutils_toolchain_type"),
+         tar_lib.toolchain_type,
+     ],
+ )

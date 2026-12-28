@@ -34,9 +34,8 @@ underscores, such as `@maven//:com_google_guava_guava`.
 
 dx locks from Maven Central and
 [a few others](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/init.md#maven-gradle-and-sbt-projects)
-for Android and Gradle libraries. If the lock stops with `is in none of the
-repositories that the lock reads`, let rules_jvm_external write it. List every
-repository:
+for Android and Gradle libraries. When a library is in another repository, list
+every repository you need, Maven Central too, in `MODULE.bazel`:
 
 ```starlark
 maven = use_extension("@rules_dx//java:extensions.bzl", "maven")
@@ -55,17 +54,9 @@ maven.install(
 use_repo(maven, "maven")
 ```
 
-```sh
-rm -f maven_install.json
-touch maven_install.json
-RULES_JVM_EXTERNAL_REPIN=1 bazel run @maven//:pin
-dx generate --apply
-```
-
-After changing the catalog, run `dx update --apply maven`. dx adds no JUnit engine
-or launcher to this lock, so for JUnit 5 list
-`org.junit.jupiter:junit-jupiter-engine` and
-`org.junit.platform:junit-platform-launcher` yourself.
+Then run `dx generate --apply`. The lock reads only the repositories in the
+list, so add `https://maven.google.com/` for Android libraries and
+`https://plugins.gradle.org/m2/` for Gradle plugins.
 
 ### Writing targets
 

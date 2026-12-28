@@ -36,7 +36,7 @@ js_binary(
 )
 
 python_test(
-    name = "ctrl_break_test",
+    name = "test_ctrl_break",
     srcs = ["test_ctrl_break.py"],
     args = [
         "$(rootpath :interrupted)",
@@ -55,7 +55,7 @@ python_test(
 )
 
 python_test(
-    name = "launch_test",
+    name = "test_launch",
     srcs = ["test_launch.py"],
     args = ["$(rootpath :app)"],
     data = [":app"],
@@ -66,7 +66,7 @@ python_test(
 )
 
 python_test(
-    name = "regular_files_test",
+    name = "test_regular_files",
     srcs = ["test_regular_files.py"],
     imports = ["."],
     main = "test_regular_files.py",

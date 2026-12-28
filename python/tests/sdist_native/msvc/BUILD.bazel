@@ -85,7 +85,7 @@ msvc_sdist_tests(
 )
 
 python_test(
-    name = "build_helper_msvc_test",
+    name = "test_build_helper_msvc",
     srcs = ["test_build_helper_msvc.py"],
     data = [
         "@rules_py//uv/private/pep517_whl/tools:build_helper.py",

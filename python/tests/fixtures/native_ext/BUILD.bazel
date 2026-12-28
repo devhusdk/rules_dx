@@ -55,7 +55,7 @@ python_library(
 )
 
 python_test(
-    name = "native_ext_test",
+    name = "test_native_ext",
     testonly = True,
     srcs = ["test_native_ext.py"],
     data = on_windows(
@@ -88,7 +88,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "gcc",
     target_compatible_with = ["@platforms//os:linux"],
-    test = ":native_ext_test",
+    test = ":test_native_ext",
 )
 
 cc_toolchain_test(
@@ -96,7 +96,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "msvc",
     target_compatible_with = platform_constraints("windows_x86_64"),
-    test = ":native_ext_test",
+    test = ":test_native_ext",
 )
 
 upstream_cc_library(

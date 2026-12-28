@@ -43,7 +43,7 @@ python_binary(
 )
 
 python_test(
-    name = "cli_test",
+    name = "test_cli",
     srcs = ["test_cli.py"],
     data = [":ledger"],
     dep_group = "ledger",
@@ -59,7 +59,7 @@ python_test(
 )
 
 python_test(
-    name = "cli_unittest_test",
+    name = "test_cli_unittest",
     srcs = ["test_cli_unittest.py"],
     data = [":ledger"],
     dep_group = "ledger",
@@ -69,7 +69,7 @@ python_test(
 )
 
 python_test(
-    name = "broken_test",
+    name = "test_broken",
     srcs = ["test_broken.py"],
     data = [":broken"],
     dep_group = "ledger",

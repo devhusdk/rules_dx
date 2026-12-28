@@ -37,7 +37,7 @@ python_binary(
 )
 
 python_test(
-    name = "pydoclint_main_test",
+    name = "test_pydoclint_main",
     srcs = [
         "pydoclint_main.py",
         "tests/test_pydoclint_main.py",
@@ -64,7 +64,7 @@ python_binary(
 )
 
 python_test(
-    name = "rst2html_main_test",
+    name = "test_rst2html_main",
     size = "small",
     srcs = [
         "rst2html_main.py",
@@ -176,7 +176,7 @@ python_binary(
 )
 
 python_test(
-    name = "check_jsonschema_main_test",
+    name = "test_check_jsonschema_main",
     size = "small",
     srcs = [
         "check_jsonschema_main.py",
@@ -217,7 +217,7 @@ python_binary(
 )
 
 python_test(
-    name = "cmakelint_main_test",
+    name = "test_cmakelint_main",
     srcs = [
         "cmakelint_main.py",
         "tests/test_cmakelint_main.py",
@@ -294,7 +294,7 @@ dx_unavailable_tool(
 )
 
 python_test(
-    name = "ansible_lint_main_test",
+    name = "test_ansible_lint_main",
     srcs = [
         "ansible_lint_main.py",
         "ansible_windows.py",
@@ -334,7 +334,7 @@ python_library(
 )
 
 python_test(
-    name = "ansible_lint_rule_error_test",
+    name = "test_ansible_lint_rule_error",
     srcs = ["tests/test_ansible_lint_rule_error.py"],
     data = [":ansible_lint"],
     dep_group = "dx-python-tools-test",
@@ -352,7 +352,7 @@ python_test(
 )
 
 python_test(
-    name = "ansible_lint_run_test",
+    name = "test_ansible_lint_run",
     srcs = ["tests/test_ansible_lint_run.py"],
     data = [":ansible_lint"],
     dep_group = "dx-python-tools-test",
@@ -429,7 +429,7 @@ python_library(
 )
 
 python_test(
-    name = "ford_dump_test",
+    name = "test_ford_dump",
     srcs = [
         "ford_dump.py",
         "tests/test_ford_dump.py",
@@ -444,7 +444,7 @@ python_test(
 )
 
 python_test(
-    name = "griffe_dump_test",
+    name = "test_griffe_dump",
     srcs = [
         "griffe_dump.py",
         "tests/test_griffe_dump.py",
@@ -460,7 +460,7 @@ python_test(
 )
 
 python_test(
-    name = "tool_bootstrap_test",
+    name = "test_tool_bootstrap",
     srcs = [
         "tests/test_tool_bootstrap.py",
         "tool_bootstrap.py",

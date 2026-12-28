@@ -123,7 +123,7 @@ python_test(
 )
 
 python_test(
-    name = "rootdir_test",
+    name = "test_rootdir",
     srcs = ["test_rootdir.py"],
     data = [
         "data.txt",
@@ -283,7 +283,7 @@ dx_conformance_suite(
             ":lock_hello",
             ":rust_sdist",
             ":sdist",
-            "//python/tests:site_merge_test",
+            "//python/tests:test_site_merge",
             "//tools/docs/python/fixture:npylib.docs",
         ],
     },

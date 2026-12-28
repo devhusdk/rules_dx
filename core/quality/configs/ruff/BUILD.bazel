@@ -31,7 +31,7 @@ dx_tool_config(
 )
 
 python_test(
-    name = "exclusions_test",
+    name = "test_exclusions",
     size = "small",
     srcs = ["tests/test_exclusions.py"],
     data = ["config.toml"],

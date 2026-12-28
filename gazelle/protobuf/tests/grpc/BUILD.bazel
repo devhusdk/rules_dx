@@ -48,7 +48,7 @@ go_binary(
 )
 
 python_test(
-    name = "client_test",
+    name = "test_client",
     srcs = ["test_client.py"],
     data = [
         "stripped/grpc_test/stripped/v1/ping.proto",

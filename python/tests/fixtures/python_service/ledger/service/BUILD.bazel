@@ -14,7 +14,7 @@ python_library(
 )
 
 python_test(
-    name = "server_test",
+    name = "test_server",
     srcs = ["test_server.py"],
     dep_group = "ledger",
     imports = ["../.."],

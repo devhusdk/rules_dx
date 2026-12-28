@@ -9,7 +9,7 @@ python_library(
 )
 
 python_test(
-    name = "rectangles_test",
+    name = "test_rectangles",
     srcs = ["tests/test_rectangles.py"],
     dep_group = "dev",
     imports = ["."],

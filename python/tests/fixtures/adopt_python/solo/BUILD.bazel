@@ -10,7 +10,7 @@ python_library(
 )
 
 python_test(
-    name = "pure_test",
+    name = "test_pure",
     testonly = True,
     srcs = ["test_pure.py"],
     dep_group = "hello",
@@ -24,7 +24,7 @@ python_test(
 )
 
 python_test(
-    name = "pure_unittest_test",
+    name = "test_pure_unittest",
     srcs = ["test_pure_unittest.py"],
     dep_group = "hello",
     imports = ["."],

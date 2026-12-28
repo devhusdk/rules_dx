@@ -46,7 +46,7 @@ fsharp_library(
 )
 
 python_test(
-    name = "stdlibgen_test",
+    name = "test_stdlibgen",
     size = "small",
     srcs = ["tests/test_stdlibgen.py"],
     data = [

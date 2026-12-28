@@ -36,7 +36,7 @@ python_binary(
 )
 
 python_test(
-    name = "hello_test",
+    name = "test_hello",
     srcs = ["test_hello.py"],
     dep_group = "hello",
     imports = ["."],
@@ -89,7 +89,7 @@ dx_runner_attr_test(
 )
 
 python_test(
-    name = "generic_unittest_test",
+    name = "test_generic_unittest",
     srcs = ["test_generic_unittest.py"],
     dep_group = "hello",
     imports = ["."],
@@ -98,7 +98,7 @@ python_test(
 )
 
 python_test(
-    name = "generic_main_test",
+    name = "test_generic_main",
     srcs = ["test_generic_main.py"],
     dep_group = "hello",
     env = {"DX_GENERIC_FIXTURE": "1"},
@@ -109,7 +109,7 @@ python_test(
 )
 
 python_test(
-    name = "venv_rerun_test",
+    name = "test_venv_rerun",
     srcs = ["test_venv_rerun.py"],
     dep_group = "hello",
     imports = ["."],

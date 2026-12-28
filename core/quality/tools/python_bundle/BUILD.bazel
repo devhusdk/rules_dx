@@ -27,7 +27,7 @@ python_binary(
 )
 
 python_test(
-    name = "pack_bundle_test",
+    name = "test_pack_bundle",
     srcs = ["tests/test_pack_bundle.py"],
     imports = ["."],
     main = "tests/test_pack_bundle.py",

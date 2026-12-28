@@ -142,7 +142,7 @@ python_client_config_test(
 )
 
 python_test(
-    name = "client_python_test",
+    name = "test_client_python",
     srcs = ["test_client_python.py"],
     data = [
         "Cargo.toml",

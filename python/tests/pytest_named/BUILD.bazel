@@ -10,7 +10,7 @@ python_library(
 )
 
 python_test(
-    name = "skipped_module_test",
+    name = "test_skipped_module",
     size = "small",
     srcs = ["test_skipped_module.py"],
     dep_group = "hello",
@@ -24,7 +24,7 @@ python_test(
 )
 
 python_test(
-    name = "ignored_file_test",
+    name = "test_ignored_file",
     size = "small",
     srcs = ["test_ignored_file.py"],
     dep_group = "hello",

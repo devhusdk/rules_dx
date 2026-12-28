@@ -31,7 +31,7 @@ python_test(
 )
 
 python_test(
-    name = "embed_snippets_unit_test",
+    name = "test_embed_snippets_unit",
     srcs = [
         "tests/test_embed_snippets_unit.py",
     ],

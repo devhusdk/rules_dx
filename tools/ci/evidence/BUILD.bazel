@@ -44,7 +44,7 @@ python_library(
 )
 
 python_test(
-    name = "collect_test_logs_test",
+    name = "test_collect_test_logs",
     srcs = ["tests/test_collect_test_logs.py"],
     dep_group = "hello",
     imports = ["."],
@@ -58,7 +58,7 @@ python_test(
 )
 
 python_test(
-    name = "collect_test_logs_denied_test",
+    name = "test_collect_test_logs_denied",
     srcs = ["tests/test_collect_test_logs_denied.py"],
     dep_group = "hello",
     imports = ["."],

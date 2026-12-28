@@ -569,6 +569,33 @@ fn run_plans_ruby_sets() {
 }
 
 #[test]
+fn run_skips_a_set_dx_cannot_edit() {
+    let manifest = manifest_of(Ecosystem::Terraform);
+    let lock = lock_hubs::lock_of("terraform").expect("terraform lock");
+    let module = format!(
+        "terraform = use_extension(\"@rules_dx//terraform:extensions.bzl\", \"terraform\")\nterraform.lock(name = \"tf\", lock = \"//:{lock}\")\n"
+    );
+    let (code, out, err) = run_pr_with(
+        &[
+            ("MODULE.bazel", module.as_str()),
+            (manifest, ""),
+            (
+                lock,
+                r#"{"packages": [{"name": "registry.terraform.io/hashicorp/null", "version": "3.0.0"}]}"#,
+            ),
+        ],
+        &[(
+            "registry.terraform.io/v1/providers/hashicorp/null/versions",
+            r#"{"versions": [{"version": "3.2.0"}]}"#,
+        )],
+    );
+    assert_eq!(code, 0i32, "{out}{err}");
+    let line =
+        "skipped tf:registry.terraform.io/hashicorp/null 3.0.0 -> 3.2.0: dx cannot edit this set\n";
+    assert!(out.contains(line), "{out}{err}");
+}
+
+#[test]
 fn a_patched_module_drops_its_released_patches_before_the_other_steps() {
     use crate::patch_drop::tests::{MODULE_TEXT, RELEASED, module_candidate, patched_workspace};
     let dir = patched_workspace(MODULE_TEXT);

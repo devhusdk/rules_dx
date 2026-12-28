@@ -317,17 +317,19 @@ Arm uses Azul Zulu 25, because Temurin has no build for it.
 ### Compile for Java 17
 
 The preset compiles Java at language level 17, which is
-`--java_language_version=17`. At that level your `java_*` targets compile with
-`--release 17`, as Maven does with its `release` setting. A newer JDK API is an
-error. Code that uses `sun.misc.Unsafe` or `sun.reflect` compiles.
+`--java_language_version=17`. At that level your `java_*` targets, and the Java
+sources of your `kotlin_*` and `scala_*` targets, compile with `--release 17`,
+as Maven does with its `release` setting. A newer JDK API is an error. Code
+that uses `sun.misc.Unsafe` or `sun.reflect` compiles.
 
 These compile with `-source 17 -target 17` instead, so they can also call newer
 JDK APIs:
 
 - A target whose `javacopts` have `--add-exports`, `--add-reads` or
-  `--patch-module`, because `javac` refuses them with `--release`.
+  `--patch-module`, or whose `javac_opts` set `add_exports`, because `javac`
+  refuses them with `--release`.
 - A target built for Android, or one that sets `bootclasspath`.
-- Java sources of `kotlin_*` and `scala_*` targets.
+- Java targets that are not `java_*`, `kotlin_*` or `scala_*`.
 
 ### Add a root certificate
 

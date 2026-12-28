@@ -724,6 +724,7 @@ starlark_library(
         "hello_output.bzl",
         "host_build_test.bzl",
         "javac_lint.bzl",
+        "javac_release.bzl",
         "module_srcs.bzl",
         "nested_bazel.bzl",
         "nested_sources.bzl",

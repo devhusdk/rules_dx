@@ -41,16 +41,20 @@ _LANGUAGE_17_ANDROID = Label("//java/private/toolchain/hub:language_17_android")
 
 _SYSTEM_MODULE_FLAGS = ["--add-exports", "--add-reads", "--patch-module"]
 
+def java_select_at_17(value, otherwise):
+    """Returns a select of value at Java language level 17 outside Android, else otherwise."""
+    return select({
+        _LANGUAGE_17_ANDROID: otherwise,
+        _LANGUAGE_17: value,
+        "//conditions:default": otherwise,
+    })
+
 def java_release_kwargs(kwargs):
     """Returns java_* kwargs that compile with --release 17 at level 17, unless javac would refuse it or the target brings its own platform classes."""
     own = str(kwargs.get("javacopts"))
     if kwargs.get("bootclasspath") != None or any([flag in own for flag in _SYSTEM_MODULE_FLAGS]):
         return kwargs
-    release = select({
-        _LANGUAGE_17_ANDROID: [],
-        _LANGUAGE_17: ["--release", "17"],
-        "//conditions:default": [],
-    })
+    release = java_select_at_17(["--release", "17"], [])
     return dict(kwargs, javacopts = release + (kwargs.get("javacopts") or []))
 
 _ANDROID = Label("@platforms//os:android")

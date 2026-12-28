@@ -1,5 +1,6 @@
 """A path that follows the link of a source stays in the runfiles of the test."""
 
+import inspect
 import multiprocessing
 import os
 import subprocess
@@ -23,8 +24,10 @@ def test_realpath_of_bytes_stays_in_the_runfiles() -> None:
 
 
 def test_interpreter_still_resolves_to_its_installation() -> None:
-    """Follow the links of the interpreter out of the workspace of the test."""
-    assert _HERE.parents[1] not in Path(sys.executable).resolve().parents
+    """Resolve the interpreter as Python does without the change to realpath."""
+    unchanged = inspect.unwrap(os.path.realpath)
+    assert unchanged is not os.path.realpath
+    assert os.path.realpath(sys.executable) == unchanged(sys.executable)
 
 
 def test_child_python_stays_in_the_runfiles() -> None:

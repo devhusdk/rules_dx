@@ -1,8 +1,8 @@
 """The qt module extension."""
 
+load("@dx_pins_data//:dx_seven_zip.bzl", "DATA")
 load("//core:module_tags.bzl", "only_tag", "unique_tags")
 load("//core:seven_zip.bzl", "seven_zip_extractors")
-load("//core/pins:dx_seven_zip.bzl", "DATA")
 load(":archives.bzl", "cell_repository_name", "is_base_module", "qt_cell_repo")
 load(":hub_repo.bzl", "qt_hub")
 load(":modules.bzl", "MODULES")

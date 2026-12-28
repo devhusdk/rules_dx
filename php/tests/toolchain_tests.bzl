@@ -1,7 +1,7 @@
 """PHP toolchain pin and acquisition tests."""
 
+load("@dx_pins_data//:pins_data.bzl", "PINS")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS")
-load("//core:pins_data.bzl", "PINS")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core/testing:build_text.bzl", "build_targets", "parse_build")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests")

@@ -2,11 +2,11 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@dx_pins_data//:pins_data.bzl", "DATA")
 load("@rules_ruby//ruby:defs.bzl", "rb_bundle_install", "rb_gem_install")
 load("@rules_ruby//ruby/private:download.bzl", "install_via_rubyinstaller", "is_reproducible")
 load("@rules_ruby//ruby/private:providers.bzl", "BundlerInfo")
 load("//core:failure_test.bzl", "failure_test_rule")
-load("//core:pins_data.bzl", "DATA")
 load("//core:platform_analysistest.bzl", "platform_actions_test", "platform_analysistest")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests", "starlark_test", "target_test")

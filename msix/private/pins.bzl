@@ -1,6 +1,6 @@
 """Pinned Windows SDK Build Tools identity; the archive data is in pins.json."""
 
-load("//core/pins:dx_msix.bzl", "DATA")
+load("@dx_pins_data//:dx_msix.bzl", "DATA")
 
 visibility(["//msix/tests"])
 

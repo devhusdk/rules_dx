@@ -1,7 +1,7 @@
 """Python runtime ownership gate for the coherent setup keep review."""
 
+load("@dx_pins_data//:dx_python.bzl", _PINS = "DATA")
 load("//core/modules:versions.bzl", _PY = "PYTHON_VERSION")
-load("//core/pins:dx_python.bzl", _PINS = "DATA")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//python/private:interpreters.bzl", "PLATFORMS")
 

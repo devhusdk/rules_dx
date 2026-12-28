@@ -13,7 +13,6 @@ use dx_atomic_fs::path_io::if_exists;
 use dx_error::{DxError, Location};
 use published::Published;
 use serde_json::{Map, Value};
-use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::Component;
@@ -22,13 +21,7 @@ use tags::Tags;
 
 pub const SET: &str = "pins";
 
-pub const DATA_TARGET: &str = "//core/modules:update_pins_data";
-
-pub const DATA_FILE: &str = "core/pins_data.bzl";
-
-const DATA_DIR: &str = "core/pins";
-
-const QUALITY_DATA_FILE: &str = "core/quality_pins_data.bzl";
+pub const GENERATED_BUILD: &str = "core/modules/BUILD.bazel";
 
 pub const GENERATED_TARGET: &str = "//core/modules:update_all";
 
@@ -153,18 +146,6 @@ pub fn has_file(workspace: &Path, path: &str) -> Result<bool, DxError> {
         Ok(true)
     });
     found.map_err(|error| unreadable(path, &error))
-}
-
-#[inline]
-pub fn data_files(workspace: &Path) -> Result<Vec<String>, DxError> {
-    let mut found = vec![DATA_FILE.to_owned(), QUALITY_DATA_FILE.to_owned()];
-    let names = if_exists(names_in(&workspace.join(DATA_DIR)))
-        .map_err(|error| unreadable(DATA_DIR, &error))?;
-    found.extend(names.into_iter().flatten().filter_map(|name| {
-        let starlark = Path::new(&name).extension() == Some(OsStr::new("bzl"));
-        starlark.then(|| format!("{DATA_DIR}/{name}"))
-    }));
-    Ok(found)
 }
 
 #[inline]
@@ -1304,26 +1285,17 @@ mod tests {
     }
 
     #[test]
-    fn data_files_default_only_when_their_directory_is_absent() {
-        let scratch = dx_test_scratch::tempdir("pins_data_absent");
-        assert_eq!(
-            data_files(scratch.path()).unwrap(),
-            [DATA_FILE, QUALITY_DATA_FILE]
-        );
-    }
-
-    #[test]
     fn a_folder_in_place_of_a_file_is_not_an_absent_file() {
         let scratch = dx_test_scratch::tempdir("pins_folder");
         let root = scratch.path();
-        assert!(!has_file(root, DATA_FILE).unwrap());
-        fs::create_dir_all(root.join(DATA_FILE)).unwrap();
-        let error = has_file(root, DATA_FILE).expect_err("a folder");
-        assert_eq!(error.location().unwrap().file(), DATA_FILE);
+        assert!(!has_file(root, GENERATED_BUILD).unwrap());
+        fs::create_dir_all(root.join(GENERATED_BUILD)).unwrap();
+        let error = has_file(root, GENERATED_BUILD).expect_err("a folder");
+        assert_eq!(error.location().unwrap().file(), GENERATED_BUILD);
         assert!(
             error
                 .message()
-                .starts_with(&format!("cannot read {DATA_FILE}: ")),
+                .starts_with(&format!("cannot read {GENERATED_BUILD}: ")),
             "{error}"
         );
     }
@@ -1332,35 +1304,28 @@ mod tests {
     #[test]
     fn a_dangling_link_is_not_an_absent_file() {
         let scratch = dx_test_scratch::tempdir("pins_dangling");
-        let link = scratch.path().join(DATA_FILE);
+        let link = scratch.path().join(GENERATED_BUILD);
         fs::create_dir_all(link.parent().unwrap()).unwrap();
         std::os::unix::fs::symlink("missing", &link).unwrap();
-        let error = has_file(scratch.path(), DATA_FILE).expect_err("a dangling link");
-        assert_eq!(error.location().unwrap().file(), DATA_FILE);
+        let error = has_file(scratch.path(), GENERATED_BUILD).expect_err("a dangling link");
+        assert_eq!(error.location().unwrap().file(), GENERATED_BUILD);
     }
 
     #[cfg(unix)]
     #[test]
     fn links_that_lead_nowhere_readable_are_not_absent_files() {
-        use std::os::unix::fs::symlink;
-        for path in [QUALITY_FILE, DATA_DIR] {
-            let scratch = dx_test_scratch::tempdir("pins_loop");
-            let link = scratch.path().join(path);
-            fs::create_dir_all(link.parent().unwrap()).unwrap();
-            symlink(link.file_name().unwrap(), &link).unwrap();
-            let error = if path == DATA_DIR {
-                data_files(scratch.path()).expect_err(path)
-            } else {
-                listed(scratch.path()).errors.remove(0)
-            };
-            assert_eq!(error.location().unwrap().file(), path);
-            assert!(
-                error
-                    .message()
-                    .starts_with(&format!("cannot read {path}: ")),
-                "{error}"
-            );
-        }
+        let scratch = dx_test_scratch::tempdir("pins_loop");
+        let link = scratch.path().join(QUALITY_FILE);
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(link.file_name().unwrap(), &link).unwrap();
+        let error = listed(scratch.path()).errors.remove(0);
+        assert_eq!(error.location().unwrap().file(), QUALITY_FILE);
+        assert!(
+            error
+                .message()
+                .starts_with(&format!("cannot read {QUALITY_FILE}: ")),
+            "{error}"
+        );
     }
 
     #[test]

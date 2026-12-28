@@ -456,26 +456,10 @@ pub(crate) fn write_and_refresh(
         .iter()
         .map(|(target, bytes, _)| (target.as_path(), *bytes))
         .collect();
-    let pins_guard = if request.set == UpdateSet::Pins {
+    let pins_guard = (request.set == UpdateSet::Pins).then(|| {
         let manifests = planned.iter().map(|(manifest, _)| manifest.as_str());
-        let data = match pins::data_files(workspace) {
-            Ok(data) => data,
-            Err(error) => {
-                let failure = error.reworded(format!(
-                    "failed to {} {}: {error}",
-                    verb.noun, edit.selector
-                ));
-                return report_dx_error(invocation.output, out, err, verb.failure_code, &failure);
-            }
-        };
-        let generated = data.iter().map(String::as_str);
-        Some(FileGuard::take(
-            workspace,
-            manifests.chain([pins::QUALITY_LOCK]).chain(generated),
-        ))
-    } else {
-        None
-    };
+        FileGuard::take(workspace, manifests.chain([pins::QUALITY_LOCK]))
+    });
     let checked = edit
         .pin
         .as_ref()
@@ -630,8 +614,7 @@ pub(crate) fn regenerate_pins(
     if let (pins::QUALITY_FILE, Some(tool)) = pins::split(package) {
         generators.push(vec![pins::QUALITY_LOCK_TARGET, "--", "--tool", tool]);
     }
-    if pins::has_file(workspace, pins::DATA_FILE)? {
-        generators.push(vec![pins::DATA_TARGET]);
+    if pins::has_file(workspace, pins::GENERATED_BUILD)? {
         generators.push(vec![pins::GENERATED_TARGET]);
     }
     for args in &generators {
@@ -1493,10 +1476,9 @@ mod tests {
         }
 
         #[test]
-        fn a_pins_bump_regenerates_pins_data_from_the_new_pins() {
+        fn a_pins_bump_regenerates_files_from_the_new_pins() {
             let env = TestEnv::new("pins-regenerate");
-            fs::create_dir_all(env.workspace.join("core/private")).unwrap();
-            fs::write(env.workspace.join(pins::DATA_FILE), "").unwrap();
+            dx_test_scratch::write_file(&env.workspace, pins::GENERATED_BUILD, "");
             fs::write(
                 env.workspace.join("pins.json"),
                 "{\"version\": \"1.0.0\"}\n",
@@ -1509,7 +1491,7 @@ mod tests {
             assert_eq!(bump(&env.workspace, &runner, "php"), 0i32);
             let seen = runner.seen.borrow();
             let generators: Vec<_> = seen.iter().map(|run| generator_of(&run.0)).collect();
-            assert_eq!(generators, [[pins::DATA_TARGET], [pins::GENERATED_TARGET]]);
+            assert_eq!(generators, [[pins::GENERATED_TARGET]]);
             assert_eq!(
                 seen[0].0.first().map(String::as_str),
                 dx_process::BazelHead::default()
@@ -1527,8 +1509,7 @@ mod tests {
         #[test]
         fn a_failing_generator_fails_the_pins_bump() {
             let env = TestEnv::new("pins-regenerate-fails");
-            fs::create_dir_all(env.workspace.join("core/private")).unwrap();
-            fs::write(env.workspace.join(pins::DATA_FILE), "").unwrap();
+            dx_test_scratch::write_file(&env.workspace, pins::GENERATED_BUILD, "");
             fs::write(env.workspace.join("pins.json"), "{}\n").unwrap();
             let runner = Regenerates {
                 seen: RefCell::default(),
@@ -1542,8 +1523,7 @@ mod tests {
 
         fn bump_quality_tool(code: i32) -> (i32, Vec<Vec<String>>) {
             let env = TestEnv::new("pins-quality-tool");
-            fs::create_dir_all(env.workspace.join("core")).unwrap();
-            fs::write(env.workspace.join(pins::DATA_FILE), "").unwrap();
+            dx_test_scratch::write_file(&env.workspace, pins::GENERATED_BUILD, "");
             fs::write(env.workspace.join("pins.json"), "{}\n").unwrap();
             dx_test_scratch::write_file(&env.workspace, pins::QUALITY_LOCK, "{}\n");
             let runner = Regenerates {
@@ -1558,15 +1538,14 @@ mod tests {
         }
 
         #[test]
-        fn a_quality_tool_bump_locks_that_tool_before_it_regenerates_pins_data() {
+        fn a_quality_tool_bump_locks_that_tool_before_it_regenerates() {
             let lock = cli::strings(&[pins::QUALITY_LOCK_TARGET, "--", "--tool", "ruff"]);
-            let data = cli::strings(&[pins::DATA_TARGET]);
             let generated = cli::strings(&[pins::GENERATED_TARGET]);
-            assert_eq!(bump_quality_tool(0), (0i32, vec![lock, data, generated]));
+            assert_eq!(bump_quality_tool(0), (0i32, vec![lock, generated]));
         }
 
         #[test]
-        fn a_quality_tool_that_does_not_lock_fails_the_bump_before_pins_data() {
+        fn a_quality_tool_that_does_not_lock_fails_the_bump_before_it_regenerates() {
             let (exit, runs) = bump_quality_tool(3);
             assert_eq!(exit, dx_process::operational_code());
             assert_eq!(runs.len(), 1, "{runs:?}");
@@ -1595,7 +1574,7 @@ mod tests {
             let lock = env.workspace.join(pins::QUALITY_LOCK);
             let manifest = env.workspace.join("pins.json");
             fs::create_dir_all(lock.parent().unwrap()).unwrap();
-            fs::write(env.workspace.join(pins::DATA_FILE), "").unwrap();
+            dx_test_scratch::write_file(&env.workspace, pins::GENERATED_BUILD, "");
             fs::write(&lock, "old lock\n").unwrap();
             fs::write(&manifest, "{}\n").unwrap();
             let package = format!("{}#ruff", pins::QUALITY_FILE);
@@ -1620,69 +1599,28 @@ mod tests {
             }
         }
 
-        struct FailsAfterPinsData;
-
-        impl dx_process::Runner for FailsAfterPinsData {
-            fn run(
-                &self,
-                argv: &[String],
-                cwd: &Path,
-                _env: &[(&str, &str)],
-            ) -> io::Result<dx_process::ChildStatus> {
-                let writes = argv.iter().any(|arg| arg == pins::DATA_TARGET);
-                if writes {
-                    for file in PINS_DATA {
-                        fs::write(cwd.join(file), "new\n")?;
-                    }
-                }
-                Ok(dx_process::ChildStatus::exited(i32::from(!writes)))
-            }
-        }
-
         #[cfg(unix)]
         #[test]
-        fn pins_data_dx_cannot_read_fails_the_bump() {
+        fn a_generated_build_file_dx_cannot_read_fails_the_bump() {
             use std::os::unix::fs::symlink;
-            for path in ["core/pins", pins::DATA_FILE] {
-                let env = TestEnv::new("pins-data-loop");
-                dx_test_scratch::write_file(&env.workspace, "pins.json", "{}\n");
-                let link = env.workspace.join(path);
-                fs::create_dir_all(link.parent().unwrap()).unwrap();
-                symlink(link.file_name().unwrap(), &link).unwrap();
-                let (exit, err) = bump_with_errors(&env.workspace, &ExitZero, "php");
-                assert_ne!(exit, 0i32, "{path}");
-                assert!(err.contains(&format!("cannot read {path}: ")), "{err}");
-                let kept = fs::read_to_string(env.workspace.join("pins.json")).unwrap();
-                assert_eq!(kept, "{}\n", "{path}");
-            }
-        }
-
-        const PINS_DATA: [&str; 3] = [
-            "core/pins/dx_php.bzl",
-            pins::DATA_FILE,
-            "core/quality_pins_data.bzl",
-        ];
-
-        #[test]
-        fn a_generator_that_fails_after_pins_data_puts_pins_data_back() {
-            let env = TestEnv::new("pins-data-rollback");
-            for file in PINS_DATA.iter().chain(&["pins.json"]) {
-                dx_test_scratch::write_file(&env.workspace, file, "old\n");
-            }
-            let (exit, err) = bump_with_errors(&env.workspace, &FailsAfterPinsData, "php");
-            assert_eq!(exit, dx_process::operational_code());
-            assert!(err.contains(pins::GENERATED_TARGET), "{err}");
-            for file in PINS_DATA.iter().chain(&["pins.json"]) {
-                let text = fs::read_to_string(env.workspace.join(file)).unwrap();
-                assert_eq!(text, "old\n", "{file}");
-            }
+            let env = TestEnv::new("pins-generated-loop");
+            dx_test_scratch::write_file(&env.workspace, "pins.json", "{}\n");
+            let link = env.workspace.join(pins::GENERATED_BUILD);
+            fs::create_dir_all(link.parent().unwrap()).unwrap();
+            symlink(link.file_name().unwrap(), &link).unwrap();
+            let (exit, err) = bump_with_errors(&env.workspace, &ExitZero, "php");
+            assert_ne!(exit, 0i32);
+            let named = format!("cannot read {}: ", pins::GENERATED_BUILD);
+            assert!(err.contains(&named), "{err}");
+            let kept = fs::read_to_string(env.workspace.join("pins.json")).unwrap();
+            assert_eq!(kept, "{}\n");
         }
 
         #[test]
         fn a_generator_that_cannot_start_exits_by_cause() {
             for (kind, expected) in LAUNCH_ERRORS {
                 let env = TestEnv::new("pins-regenerate-cannot-start");
-                dx_test_scratch::write_file(&env.workspace, pins::DATA_FILE, "");
+                dx_test_scratch::write_file(&env.workspace, pins::GENERATED_BUILD, "");
                 dx_test_scratch::write_file(&env.workspace, "pins.json", "{}\n");
                 assert_eq!(
                     bump(&env.workspace, &CannotStart(kind), "php"),
@@ -1718,8 +1656,8 @@ mod tests {
         }
 
         #[test]
-        fn a_workspace_without_pins_data_regenerates_nothing() {
-            let env = TestEnv::new("pins-no-data");
+        fn a_workspace_without_generated_files_regenerates_nothing() {
+            let env = TestEnv::new("pins-no-generated");
             fs::write(env.workspace.join("pins.json"), "{}\n").unwrap();
             let runner = Regenerates {
                 seen: RefCell::default(),

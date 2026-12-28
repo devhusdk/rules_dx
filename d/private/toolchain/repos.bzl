@@ -1,9 +1,9 @@
 """LDC cell repository names and the cross cell BUILD files."""
 
+load("@dx_pins_data//:dx_seven_zip.bzl", "DATA")
 load("//core:cell_archive.bzl", "cell_repo")
 load("//core:jammy_runtime.bzl", "jammy_packages")
 load("//core:seven_zip.bzl", "seven_zip_extractors")
-load("//core/pins:dx_seven_zip.bzl", "DATA")
 load(":archives.bzl", "IMPORT_FLAGS", "d_compiler")
 load(":pins.bzl", "LDC_CELLS")
 

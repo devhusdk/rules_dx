@@ -1,8 +1,8 @@
 """Unit tests for explicit tool support records."""
 
+load("@dx_pins_data//:quality_pins_data.bzl", "quality_data")
 load("//cli/prebuilt:tools.bzl", "DEV_SOURCE_FALLBACK", "TOOLS")
 load("//core:platform_support.bzl", "lang_cells")
-load("//core:quality_pins_data.bzl", "quality_data")
 load("//core/quality/artifacts:hub.bzl", "EMULATED_TOOLS", "PLATFORM_FALLBACKS")
 load("//core/quality/testdata:all_languages.bzl", "real_wired_capabilities")
 load("//core/quality/testdata:real_result_cases.bzl", "REAL_RESULT_CASES", "real_result_evidence")

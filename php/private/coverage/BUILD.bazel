@@ -1,5 +1,5 @@
+load("@dx_pins_data//:pins_data.bzl", "PINS")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//core:pins_data.bzl", "PINS")
 load("//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":coverage.bzl", "php_pcov_runtimes")

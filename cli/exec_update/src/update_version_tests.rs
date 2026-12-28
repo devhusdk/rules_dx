@@ -91,7 +91,7 @@ fn update_current_pins(
         r#"{"tools": {"ruff": {"version": "2.0.0"}}}"#,
     );
     write(pins::QUALITY_LOCK, lock);
-    write(pins::DATA_FILE, "");
+    write(pins::GENERATED_BUILD, "");
     write("php/pins.json", r#"{"cells": {}, "version": "2.0.0"}"#);
     let runner = Generators {
         code,
@@ -119,9 +119,8 @@ fn a_check_names_the_quality_lock_it_cannot_parse() {
 fn current_pins_are_finished_or_reported_when_an_earlier_run_stopped() {
     let failed = dx_process::operational_code();
     let lock_run = cli::strings(&[pins::QUALITY_LOCK_TARGET, "--", "--tool", "ruff"]);
-    let data_run = cli::strings(&[pins::DATA_TARGET]);
     let generated_run = cli::strings(&[pins::GENERATED_TARGET]);
-    let both = vec![lock_run.clone(), data_run.clone(), generated_run.clone()];
+    let both = vec![lock_run.clone(), generated_run.clone()];
     let apply: &[&str] = &["--apply"];
     for (selector, flags, lock, code, exit, runs, said, locked) in [
         (
@@ -180,7 +179,7 @@ fn current_pins_are_finished_or_reported_when_an_earlier_run_stopped() {
             RUFF_LOCKED,
             0i32,
             0i32,
-            vec![data_run, generated_run],
+            vec![generated_run],
             "regenerated",
             RUFF_LOCKED,
         ),
@@ -219,7 +218,7 @@ fn a_moved_quality_tool_says_where_its_digests_come_from() {
 fn a_generator_for_current_pins_that_cannot_start_exits_by_cause() {
     for (kind, expected) in LAUNCH_ERRORS {
         let env = TestEnv::new("pins-current-cannot-start");
-        dx_test_scratch::write_file(&env.workspace, pins::DATA_FILE, "");
+        dx_test_scratch::write_file(&env.workspace, pins::GENERATED_BUILD, "");
         let current = r#"{"cells": {}, "version": "2.0.0"}"#;
         dx_test_scratch::write_file(&env.workspace, "php/pins.json", current);
         let words = ["update", "pins:php/pins.json", "2.0.0", "--apply"];

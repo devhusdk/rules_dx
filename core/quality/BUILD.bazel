@@ -1,4 +1,3 @@
-load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_dx//core:defs.bzl", "json_library")
 load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -13,12 +12,6 @@ exports_files([
     "*.bzl",
     "families/*.bzl",
 ]))
-
-write_source_files(
-    name = "tools_registry",
-    files = {"tools_registry.bzl": "//tools/quality:tools_registry"},
-    visibility = ["//core/modules:__pkg__"],
-)
 
 rust_test(
     name = "buildifier_config_test",

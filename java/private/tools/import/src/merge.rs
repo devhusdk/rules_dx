@@ -122,11 +122,20 @@ fn merged(
             }
             let version = library.version.as_deref();
             if let Some(problem) = unfixed(version) {
+                let (cause, next) = library.unresolved.as_deref().map_or_else(
+                    || (String::new(), "add it with a fixed version"),
+                    |reason| {
+                        (
+                            format!(", because Gradle could not resolve it: {reason}"),
+                            "fix the access to the repository and run this again",
+                        )
+                    },
+                );
                 unmoved.push(at(
                     project,
                     library,
-                    format!("{} {problem}", library.module()),
-                    "add it with a fixed version",
+                    format!("{} {problem}{cause}", library.module()),
+                    next,
                 ));
             } else if let Some(version) = version {
                 let mut key = library.key();
@@ -242,6 +251,26 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
             file,
             format!("build plugins: {}", list(&plugins)),
             "use a Bazel rule for the ones you still need",
+        ));
+    }
+    if !project.compiler_plugins.is_empty() {
+        let names: Vec<&str> = project
+            .compiler_plugins
+            .iter()
+            .map(String::as_str)
+            .collect();
+        unmoved.push(note(
+            file,
+            format!("Kotlin compiler plugins: {}", list(&names)),
+            "declare each with kt_compiler_plugin and list it in plugins of the targets that need it",
+        ));
+    }
+    if !project.opt_ins.is_empty() {
+        let names: Vec<&str> = project.opt_ins.iter().map(String::as_str).collect();
+        unmoved.push(note(
+            file,
+            format!("Kotlin opt-ins: {}", list(&names)),
+            "set them as x_optin of a kt_kotlinc_options target and name it in kotlinc_opts",
         ));
     }
     let managed: Vec<&str> = project

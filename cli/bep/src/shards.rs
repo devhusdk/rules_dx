@@ -78,6 +78,13 @@ pub fn non_shard_artifact_paths(
     Ok(paths)
 }
 
+fn below_output_root(path: &str) -> &str {
+    path.rsplit_once("bazel-out/")
+        .and_then(|(_, rest)| rest.split_once('/'))
+        .and_then(|(_, rest)| rest.split_once('/'))
+        .map_or(path, |(_, rest)| rest)
+}
+
 #[inline]
 pub fn bind_artifacts<'entry, 'path, T, F>(
     entries: &'entry [T],
@@ -107,6 +114,13 @@ where
             [] => return Err(BindError::Missing { entry }),
             [only] => resolved.push(only),
             _ => {
+                let mut exact = matches
+                    .iter()
+                    .filter(|path| below_output_root(path) == exec_path(entry));
+                if let (Some(only), None) = (exact.next(), exact.next()) {
+                    resolved.push(only);
+                    continue;
+                }
                 return Err(BindError::Ambiguous {
                     artifacts: matches.iter().map(|path| (*path).to_owned()).collect(),
                     entry,
@@ -205,6 +219,18 @@ mod tests {
             Err(BindError::Unreported {
                 path: "b/rustc".to_owned()
             })
+        );
+    }
+
+    #[test]
+    fn a_path_below_the_output_root_wins_over_a_longer_one() {
+        let both = paths(&[
+            "/r/bazel-out/k8/bin/proto/a.rs",
+            "/r/bazel-out/k8/bin/x/proto/a.rs",
+        ]);
+        assert_eq!(
+            bind(&["proto/a.rs", "x/proto/a.rs"], &both),
+            Ok(vec![both[0].as_str(), both[1].as_str()])
         );
     }
 

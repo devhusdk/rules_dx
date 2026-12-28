@@ -781,6 +781,26 @@ fn generate_apply_writes_the_cargo_members_and_updates_the_lock() {
 }
 
 #[test]
+fn generate_names_the_submodule_to_check_out_and_keeps_its_member() {
+    let harness = cargo_members("generate-members-submodule", "default", "");
+    harness.write_source(".gitmodules", "[submodule \"gone\"]\n\tpath = gone\n");
+    harness.write_source(
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"gone\", \"tool\"]\n",
+    );
+    let (code, out, err) = harness.run(&["generate", "--apply"]);
+    assert_ne!(code, 0i32, "{out}{err}");
+    assert!(
+        err.contains("run git submodule update --init gone"),
+        "{out}{err}"
+    );
+    assert_eq!(
+        root_manifest(&harness),
+        "[workspace]\nmembers = [\"gone\", \"tool\"]\n"
+    );
+}
+
+#[test]
 fn a_failed_lock_update_leaves_the_cargo_members_as_they_were() {
     let mut harness = cargo_members("generate-members-fail", "default", "version = 4\n");
     harness.bazel_code = 101i32;

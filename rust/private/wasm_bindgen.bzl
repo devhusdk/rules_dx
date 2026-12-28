@@ -3,14 +3,15 @@
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//extensions/wasm_bindgen/private:wasm_bindgen_test.bzl", "rust_wasm_bindgen_test_binary")
 load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
-load("@rules_rust_wasm_bindgen//:defs.bzl", "RustWasmBindgenInfo", _rust_wasm_bindgen = "rust_wasm_bindgen", _rust_wasm_bindgen_test = "rust_wasm_bindgen_test")
+load("@rules_rust_wasm_bindgen//:defs.bzl", "RustWasmBindgenInfo", _rust_wasm_bindgen = "rust_wasm_bindgen")
 load("//core:cells.bzl", "compat_cases")
 load("//core:entry.bzl", "dx_rejection", "dx_require_srcs", "dx_srcs_rejection")
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:platform.bzl", "platforms_transition")
 load("//core:resources.bzl", "dx_test_cpu", "dx_without_cpu_tags")
+load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wasm_bindgen_info.bzl", "DxWasmBindgenInfo")
-load("//core:wrapper.bzl", "dx_declare_checked", "dx_forwarded_test_kwargs", "dx_platform_kwargs", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_without_warnings_attr", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
+load("//core:wrapper.bzl", "dx_declare_checked", "dx_forwarded_test_kwargs", "dx_platform_kwargs", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_without_warnings_attr", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/modules:versions.bzl", "RUST_EDITION")
 load("//core/pins:dx_rust.bzl", PINS = "DATA")
 load("//rust/private/quality:checks.bzl", "RUST_CHECKS", "RUST_SOURCE_SPECS")
@@ -253,22 +254,46 @@ _browser_transition = transition(
     outputs = [_TEST_BROWSER] + COVERAGE_SETTINGS,
 )
 
+def _runner_transition_impl(settings, _attr):
+    return coverage_settings(settings) | {"//command_line_option:compilation_mode": "opt"}
+
+_runner_transition = transition(
+    implementation = _runner_transition_impl,
+    inputs = COVERAGE_SETTINGS,
+    outputs = ["//command_line_option:compilation_mode"] + COVERAGE_SETTINGS,
+)
+
 def _rust_wasm_bindgen_browser_test_impl(ctx):
-    """Runs the upstream browser test under the managed browser."""
-    upstream = dx_upstream(ctx)
-    providers = [
-        dx_symlink_default_info(ctx, "rust_wasm_bindgen_test"),
-        dx_run_environment(ctx, upstream[RunEnvironmentInfo] if RunEnvironmentInfo in upstream else None),
-    ]
+    """Runs the test binary under the managed browser."""
+    wasm = ctx.attr.wasm_file[0]
+    browser = ctx.attr._browser[0][platform_common.ToolchainInfo]
     crate = ctx.attr.crate
-    providers.append(crate[_rust_common.crate_info])
+    providers = [
+        dx_symlink_default_info(
+            ctx,
+            "rust_wasm_bindgen_test",
+            extra_runfiles = ctx.runfiles(files = [ctx.executable.wasm_file], transitive_files = browser.all_test_files).merge(wasm[DefaultInfo].default_runfiles),
+        ),
+        dx_run_environment(ctx, RunEnvironmentInfo(environment = {
+            "BROWSER": rlocation_path(ctx, browser.browser),
+            "BROWSER_TYPE": browser.browser_type,
+            "CARGO_MANIFEST_DIR": "/".join([part for part in [ctx.label.workspace_root, ctx.label.package] if part]),
+            "TEST_WASM_BINARY": rlocation_path(ctx, ctx.executable.wasm_file),
+            "WASM_BINDGEN_TEST_RUNNER": rlocation_path(ctx, browser.wasm_bindgen_test_runner),
+            "WASM_BINDGEN_USE_BROWSER": "1",
+            "WEBDRIVER": rlocation_path(ctx, browser.webdriver),
+            "WEBDRIVER_ARGS": " ".join(browser.webdriver_args),
+            "WEBDRIVER_JSON": rlocation_path(ctx, browser.webdriver_json),
+        })),
+        crate[_rust_common.crate_info],
+    ]
     if _rust_common.dep_info in crate:
         providers.append(crate[_rust_common.dep_info])
     return providers + dx_test_cpu_execution_info(ctx)
 
 _rust_wasm_bindgen_browser_test = rule(
     implementation = _rust_wasm_bindgen_browser_test_impl,
-    doc = "Forwards one upstream rust_wasm_bindgen_test built for the managed browser.",
+    doc = "Runs one rust_wasm_bindgen_test_binary in the managed browser.",
     test = True,
     attrs = {
         "browser_crate": attr.label(doc = "The rust_browser_crate of this test.", mandatory = True, providers = [_RustBrowserCrateInfo]),
@@ -279,8 +304,20 @@ _rust_wasm_bindgen_browser_test = rule(
         ),
         "data": attr.label_list(doc = "Runtime files for forwarded args.", allow_files = True),
         "upstream": attr.label(
-            doc = "The upstream rust_wasm_bindgen_test.",
+            doc = "The program that starts the browser and the test binary.",
+            default = "@rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test_runner_wrapper",
+            executable = True,
+            cfg = _runner_transition,
+        ),
+        "wasm_file": attr.label(
+            doc = "The rust_wasm_bindgen_test_binary.",
             mandatory = True,
+            executable = True,
+            cfg = _wasm32_transition,
+        ),
+        "_browser": attr.label(
+            default = "//rust/private/toolchain/wasm_bindgen:browser",
+            providers = [platform_common.ToolchainInfo],
             cfg = _browser_transition,
         ),
     } | dx_run_env_attrs() | dx_test_cpu_attr(),
@@ -294,7 +331,7 @@ def _rust_browser_test(name, wasm, checked, **kwargs):
     forward.setdefault("size", "medium")
     upstream = {k: v for k, v in dx_without_platform_kwargs(kwargs).items() if k not in _FORWARDER_ONLY_KWARGS}
     user_tags = forward.pop("tags", [])
-    _rust_wasm_bindgen_test(
+    rust_wasm_bindgen_test_binary(
         name = name + "_upstream",
         wasm = wasm,
         tags = dx_upstream_tags(user_tags),
@@ -317,7 +354,7 @@ def _rust_browser_test(name, wasm, checked, **kwargs):
         checked_target = checked,
         crate = wasm,
         browser_crate = name + "_browser_crate",
-        upstream = name + "_upstream",
+        wasm_file = name + "_upstream",
         tags = dx_without_cpu_tags(user_tags),
         test_cpu = dx_test_cpu(forward["size"], user_tags),
         visibility = kwargs.get("visibility"),

@@ -40,6 +40,7 @@ pub(crate) struct Library {
     pub(crate) group: String,
     pub(crate) line: Option<u32>,
     pub(crate) packaging: Option<String>,
+    pub(crate) unresolved: Option<String>,
     pub(crate) version: Option<String>,
 }
 

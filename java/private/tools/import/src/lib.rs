@@ -58,11 +58,17 @@ fn maven_projects(
     if files.is_empty() {
         return Ok(Vec::new());
     }
+    let scratch = Scratch::new()?;
     let mut command = Command::new(&maven.java);
     if let Some(home) = maven.home.as_deref() {
         let _command = command.arg(format!("-Duser.home={}", home.display()));
     }
-    let _command = command.arg("-jar").arg(&maven.jar).arg(root).args(files);
+    let _command = command
+        .arg(format!("-Djava.io.tmpdir={}", scratch.tmp().display()))
+        .arg("-jar")
+        .arg(&maven.jar)
+        .arg(root)
+        .args(files);
     let stdout = Scratch::run(&mut command, RESOLVER_TIMEOUT)?;
     let output: Output = serde_json::from_slice(&stdout)
         .map_err(|error| Error::new(format!("the Maven reader wrote a broken result: {error}")))?;

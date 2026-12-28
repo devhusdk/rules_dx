@@ -175,7 +175,8 @@ toolchain as the rest of the build. Binaries and tests link through
 `cc_binary` and `cc_test`.
 
 Set `--platforms` to build for another platform. Linux builds for the other
-Linux architecture, and macOS builds for both.
+Linux architecture, macOS builds for both, and Windows builds for the other
+Windows architecture.
 
 ### C interop
 
@@ -211,5 +212,5 @@ its data as arguments.
 ## Platforms
 
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. OpenMP,
-GPU offload and Wasm are not supported. On Windows, Fortran targets are
-incompatible and skipped.
+GPU offload and Wasm are not supported. Coverage of Fortran code runs on Linux
+only.

@@ -350,9 +350,12 @@ archive_deploy(
 )
 ```
 
-- `app`: required. One executable target. It is the only file in the
-  tarball, so the build fails when the app
+- `app`: required. One executable target. The tarball holds only the app and
+  the libraries in `runtime`, so the build fails when the app
   [needs other files](#programs-that-need-other-files).
+- `runtime`: [`native_runtime`](#shared-libraries) targets for the shared
+  libraries the app needs. A library ships beside the app and its notice as
+  `notices/<name>`. Defaults to `[]`.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
 
 Build the files only:
@@ -395,8 +398,50 @@ out, the build fails with
   `resources`, `extra_files` or the AppImage `data`, and open them at the path
   where the package puts them.
 
-The check does not cover shared libraries, nor files that come from another
-repository unless `data` names them.
+The check does not cover files that come from another repository unless
+`data` names them.
+
+### Shared libraries
+
+The same four rules read which shared libraries the packaged programs and
+libraries load. Each one must be in the package or be part of every supported
+Linux, macOS or Windows, such as `libc`, `libm`, `/usr/lib` on macOS and
+`kernel32.dll`. Otherwise the build fails and names the library:
+
+```text
+archiver: tool: not shipped and not a system import: ["libpq.so.5"]
+```
+
+Add a `native_runtime` target for the library to `runtime`. Ship the library
+with `app_local`, or use `os_supplied` when the user installs it another way:
+
+```starlark
+load("@rules_dx//deploy:defs.bzl", "archive_deploy", "native_runtime")
+
+native_runtime(
+    name = "libpq",
+    provides = ["libpq.so.5"],
+    redistribution = "os_supplied",
+    source = "the libpq5 package",
+    version = "16",
+)
+
+archive_deploy(
+    name = "tool_deploy",
+    app = ":tool",
+    runtime = [":libpq"],
+)
+```
+
+The [`consumer_archive`](#consumer_archive) section lists the attributes of
+`native_runtime`. For a library that ships, link the program with an rpath to
+the folder where the package puts it, such as `-Wl,-rpath,$ORIGIN`.
+
+`archive_deploy` lets Windows programs load the Visual C++ runtime
+(`vcruntime140.dll`, `msvcp140.dll`) without a setting, because most C++ and
+Rust programs need it. Windows does not include it. Ship it through `runtime`,
+or tell users to install the Visual C++ Redistributable. `consumer_archive`
+fails when it is neither shipped nor `os_supplied`.
 
 ## consumer_archive
 
@@ -487,7 +532,8 @@ The build also checks which libraries the app and each shipped runtime file
 load. Each one (ELF `DT_NEEDED`, Mach-O load command, PE import or delay-load import) must be
 shipped in the archive, be a system library for that format, or be listed in
 an `os_supplied` runtime's `provides`. Otherwise the build fails with
-`<member>: not shipped and not a system import: [...]`. Files that are not
+`<member>: not shipped and not a system import: [...]` and says what to add to
+`runtime`. Files that are not
 binaries are skipped. Set `check_imports = False` to turn the check off.
 
 To ship the pinned GCC's `libstdc++.so.6` and `libgcc_s.so.1`, use
@@ -866,6 +912,11 @@ linux_package_deploy(
 - `extra_files`: more files, mapped to absolute install paths. They are
   installed as `0644`. A program that a rule such as `rust_binary` or
   `sh_binary` builds is installed as `0755`.
+- `runtime`: [`native_runtime`](#shared-libraries) targets for the shared
+  libraries that `binary` and `extra_files` need. A library is installed in
+  the folder of `install_path` and its notice as
+  `/usr/share/doc/<package>/notices/<name>`. To install a library elsewhere,
+  list it in `extra_files` instead. Defaults to `[]`.
 - `release_tag`, `tag_from_head`, `notes`, `notes_file`, `build_mode`,
   `sbom`: as for [`github_deploy`](#github_deploy).
 

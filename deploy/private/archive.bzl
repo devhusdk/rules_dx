@@ -1,43 +1,108 @@
 """Credential-free release archives for dx deploy."""
 
 load("//core:platform.bzl", "platform_identity", "platform_labels", "platforms_transition", "single_platform_attrs")
-load("//core:resources.bzl", "dx_check_resources")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/testing:providers.bzl", "display_label")
 load(":config.bzl", "deploy_attrs", "deploy_config")
 load(":deployment.bzl", "tool_deployment")
 load(":native_runtime.bzl", "NativeRuntimeInfo")
+load(":program_imports.bzl", "ARCHIVER_ATTR", "IMPORTS_ATTRS", "check_program_imports", "native_runtime_ships", "provided_libraries", "shipped_runtimes")
 load(":program_runfiles.bzl", "check_program_runfiles", "native_library_name", "program_aspect")
 load(":resources.bzl", "DxResourcesInfo")
 load(":validate_archive.bzl", "consumer_identity_error")
 load(":validate_resources.bzl", "resource_path_error")
 
-visibility(["//deploy/private/release", "//deploy/private/sbom_demo", "//deploy/tests/cross", "//deploy/tests/fixtures/consumer_archive", "//deploy/tests/fixtures/program_runfiles"])
+visibility(["//deploy/private/release", "//deploy/private/sbom_demo", "//deploy/tests/cross", "//deploy/tests/fixtures/consumer_archive", "//deploy/tests/fixtures/package_imports", "//deploy/tests/fixtures/program_runfiles"])
 
-_ARCHIVER = Label("@dx_prebuilt//dx:archiver")
 _HASHER = Label("@dx_prebuilt//dx:hasher")
 
+_VISUAL_CPP_LIBRARIES = ["msvcp140*", "ucrtbased.dll", "vcruntime140*"]
+
+_StageInfo = provider(
+    doc = "Staged archive members.",
+    fields = {
+        "executable": "String: member name of the app executable.",
+        "members": "Dict of String to File: archive member name to staged file.",
+        "what": "String: the rule and label that error messages name.",
+    },
+)
+
+def _stage_tarball_impl(ctx):
+    """Archives one staged tree with explicit member names."""
+    stage = ctx.attr.stage[_StageInfo]
+    by_member = stage.members
+    for member in by_member:
+        if resource_path_error(member) != "":
+            fail(stage.what + ": invalid member '" + member + "'")
+    out = ctx.outputs.tarball
+    args = ctx.actions.args()
+    args.use_param_file("@%s", use_always = True)
+    args.set_param_file_format("multiline")
+    args.add("--members")
+    args.add(out.path)
+    args.add("--executable", stage.executable)
+    for member in sorted(by_member.keys()):
+        args.add(member + "=" + by_member[member].path)
+    ctx.actions.run(
+        executable = ctx.executable._archiver,
+        arguments = ["archiver", args],
+        inputs = depset(by_member.values()),
+        outputs = [out],
+        mnemonic = "DxArchive",
+        progress_message = "Dx archive %{label}",
+    )
+    return [DefaultInfo(files = depset([out]))]
+
+_stage_tarball = rule(
+    implementation = _stage_tarball_impl,
+    doc = "Archives one staged tree as a tarball.",
+    attrs = {
+        "stage": attr.label(
+            doc = "Stage target whose members are archived.",
+            mandatory = True,
+            providers = [_StageInfo],
+        ),
+        "tarball": attr.output(
+            doc = "The archive to write.",
+            mandatory = True,
+        ),
+    } | ARCHIVER_ATTR,
+)
+
 def _archive_stage_impl(ctx):
-    """Stages one executable as a single file preserving its basename."""
+    """Stages one executable under its own basename, with its runtime libraries beside it."""
+    what = "archive_deploy " + str(ctx.label)
     exe = ctx.attr.app[DefaultInfo].files_to_run.executable
     if exe == None:
         fail("archive_deploy " + str(ctx.label) + ": app " +
              str(ctx.attr.app.label) + " has no executable")
-    check_program_runfiles("archive_deploy " + str(ctx.label), ctx.attr.app)
-    staged = ctx.actions.declare_file(ctx.label.name + "/" + exe.basename)
-    ctx.actions.symlink(output = staged, target_file = exe)
-    return [DefaultInfo(files = depset([staged]))]
+    check_program_runfiles(what, ctx.attr.app)
+    sources = {exe.basename: exe}
+    for info in shipped_runtimes(what, ctx.attr.runtime):
+        for member, src in [("notices/" + info.name, info.notice)] + [(file.basename, file) for file in info.files]:
+            if member in sources:
+                fail(what + ": duplicate member '" + member + "' from runtime " + info.name)
+            sources[member] = src
+    members = {}
+    for member, src in sources.items():
+        members[member] = ctx.actions.declare_file(ctx.label.name + "/" + member)
+        ctx.actions.symlink(output = members[member], target_file = src)
+    return [
+        DefaultInfo(files = depset(members.values())),
+        OutputGroupInfo(**check_program_imports(ctx, members, _VISUAL_CPP_LIBRARIES + provided_libraries(ctx.attr.runtime))),
+        _StageInfo(executable = exe.basename, members = members, what = what),
+    ]
 
 _archive_stage = rule(
     implementation = _archive_stage_impl,
-    doc = "Stages one executable as a single file with its basename.",
+    doc = "Stages one executable with its runtime libraries.",
     attrs = {
         "app": attr.label(
             aspects = [program_aspect],
             doc = "Executable target staged under its own basename.",
             mandatory = True,
         ),
-    },
+    } | IMPORTS_ATTRS,
 )
 
 def _archive_app_name_impl(ctx):
@@ -99,8 +164,8 @@ def archive_filenames(name, format = "tar.gz"):
     """Returns the deterministic (archive, checksum) output names."""
     return (name + "." + format, name + "." + format + ".sha256")
 
-def archive_deploy(name, app, build_mode = "release", size_budget = None, sbom = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
-    """Packages one executable as a deployable tarball."""
+def archive_deploy(name, app, build_mode = "release", size_budget = None, sbom = None, tags = None, visibility = None, testonly = False, target_compatible_with = None, runtime = []):
+    """Packages one executable and its runtime libraries as a deployable tarball."""
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
     (tarball, checksum) = archive_filenames(name)
     archive_target = name + "_archive"
@@ -110,15 +175,14 @@ def archive_deploy(name, app, build_mode = "release", size_budget = None, sbom =
     _archive_stage(
         name = stage_target,
         app = app,
+        runtime = runtime,
         **attrs,
     )
 
-    native.genrule(
+    _stage_tarball(
         name = archive_target,
-        srcs = [":" + stage_target],
-        outs = [tarball],
-        tools = [_ARCHIVER],
-        cmd = "$(execpath " + str(_ARCHIVER) + ") archiver $(execpath :" + stage_target + ") $(OUTS)",
+        stage = ":" + stage_target,
+        tarball = tarball,
         **attrs,
     )
 
@@ -170,15 +234,6 @@ def consumer_identity_text(name, arch, os, linkage, min_runtime, runtimes = []):
             "min_runtime: " + min_runtime + "\n" +
             "".join(["runtime: " + record + "\n" for record in sorted(runtimes)]))
 
-_ConsumerStageInfo = provider(
-    doc = "Staged consumer archive members.",
-    fields = {
-        "executable": "String: member name of the app executable.",
-        "members": "Dict of String to File: archive member name to staged file.",
-        "runtime": "List of String: member names of the shipped runtime files.",
-    },
-)
-
 def consumer_resource_member(repo, package, name, short_path):
     """Maps one staged resource file to its archive member path, or empty when unmappable."""
     prefix = ("../" + repo + "/" if repo else "") + (package + "/" if package else "") + name + "/"
@@ -218,17 +273,13 @@ def _consumer_stage_impl(ctx):
     reserved = [exe.basename, "LICENSE", "NOTICE", "IDENTITY.txt"]
     runtime = []
     runtime_records = []
-    provides = []
     for target in ctx.attr.runtime:
         members = {}
         if NativeRuntimeInfo in target:
             info = target[NativeRuntimeInfo]
-            if info.redistribution == "build_only":
-                fail("consumer_archive " + str(ctx.label) + ": " +
-                     display_label(target.label) + " is a compiler/SDK build-only input and cannot ship")
+            ships = native_runtime_ships("consumer_archive " + str(ctx.label), target)
             runtime_records.append(" ".join([info.name, info.version, info.redistribution]))
-            provides.extend(info.provides)
-            if info.redistribution == "os_supplied":
+            if not ships:
                 continue
             members["notices/" + info.name] = info.notice
             files = info.files
@@ -303,32 +354,11 @@ def _consumer_stage_impl(ctx):
     groups = {}
     if ctx.attr.check_imports:
         checked = [exe.basename] + [member for member in runtime if native_library_name(member)]
-        stamp = ctx.actions.declare_file(ctx.label.name + "/imports.ok")
-        args = ctx.actions.args()
-        args.use_param_file("@%s", use_always = True)
-        args.set_param_file_format("multiline")
-        args.add("--imports")
-        args.add(stamp.path)
-        for member in checked:
-            args.add("--check", member)
-        for name in provides:
-            args.add("--provides", name)
-        for member, out in by_member.items():
-            args.add(member + "=" + out.path)
-        ctx.actions.run(
-            executable = ctx.executable._archiver,
-            arguments = ["archiver", args],
-            inputs = depset(by_member.values()),
-            outputs = [stamp],
-            mnemonic = "DxConsumerImports",
-            resource_set = dx_check_resources,
-            progress_message = "Dx check imports %{label}",
-        )
-        groups["_validation"] = depset([stamp])
+        groups = check_program_imports(ctx, by_member, provided_libraries(ctx.attr.runtime), checked)
     return [
         DefaultInfo(files = depset(by_member.values())),
         OutputGroupInfo(**groups),
-        _ConsumerStageInfo(executable = exe.basename, members = by_member, runtime = runtime),
+        _StageInfo(executable = exe.basename, members = by_member, what = "consumer_archive " + str(ctx.label)),
     ]
 
 _consumer_stage = rule(
@@ -374,59 +404,7 @@ _consumer_stage = rule(
             doc = "Runtime library targets packaged beside the app executable.",
             allow_files = True,
         ),
-        "_archiver": attr.label(
-            cfg = "exec",
-            default = _ARCHIVER,
-            executable = True,
-        ),
-    } | single_platform_attrs("consumer_archive"),
-)
-
-def _consumer_tarball_impl(ctx):
-    """Archives one staged consumer tree with explicit member names."""
-    stage = ctx.attr.stage[_ConsumerStageInfo]
-    by_member = stage.members
-    for member in by_member:
-        if resource_path_error(member) != "":
-            fail("consumer_archive " + str(ctx.label) + ": invalid member '" + member + "'")
-    out = ctx.actions.declare_file(ctx.attr.tarball_name)
-    args = ctx.actions.args()
-    args.use_param_file("@%s", use_always = True)
-    args.set_param_file_format("multiline")
-    args.add("--members")
-    args.add(out.path)
-    args.add("--executable", stage.executable)
-    for member in sorted(by_member.keys()):
-        args.add(member + "=" + by_member[member].path)
-    ctx.actions.run(
-        executable = ctx.executable._archiver,
-        arguments = ["archiver", args],
-        inputs = depset(by_member.values()),
-        outputs = [out],
-        mnemonic = "DxConsumerArchive",
-        progress_message = "Dx archive consumer %{label}",
-    )
-    return [DefaultInfo(files = depset([out]))]
-
-_consumer_tarball = rule(
-    implementation = _consumer_tarball_impl,
-    doc = "Archives one staged consumer tree as a tarball.",
-    attrs = {
-        "stage": attr.label(
-            doc = "Consumer stage target whose members are archived.",
-            mandatory = True,
-            providers = [_ConsumerStageInfo],
-        ),
-        "tarball_name": attr.string(
-            doc = "Output filename of the archive tarball.",
-            mandatory = True,
-        ),
-        "_archiver": attr.label(
-            cfg = "exec",
-            default = _ARCHIVER,
-            executable = True,
-        ),
-    },
+    } | ARCHIVER_ATTR | single_platform_attrs("consumer_archive"),
 )
 
 def consumer_archive(name, app, min_runtime, linkage = "dynamic", resources = [], runtime = [], notice = None, license_file = None, check_imports = True, format = "tar.gz", platforms = [], tags = None, target_compatible_with = None, visibility = None, testonly = None):
@@ -454,11 +432,11 @@ def consumer_archive(name, app, min_runtime, linkage = "dynamic", resources = []
         testonly = testonly,
     )
 
-    _consumer_tarball(
+    _stage_tarball(
         name = archive_target,
         stage = ":" + stage_target,
         tags = tags,
-        tarball_name = tarball,
+        tarball = tarball,
         target_compatible_with = target_compatible_with,
         testonly = testonly,
         visibility = visibility,

@@ -4,6 +4,7 @@ load("//appimage/private:pins.bzl", "RUNTIME_VERSION")
 load("//core:cells.bzl", "compat_cases")
 load("//core:packaging.bzl", "claim_dest", "data_path")
 load("//core:platform.bzl", "platform_identity", "platform_labels", "platforms_transition", "single_platform_attrs")
+load("//deploy/private:program_imports.bzl", "IMPORTS_ATTRS", "check_program_imports", "provided_libraries", "shipped_runtimes")
 load("//deploy/private:program_runfiles.bzl", "check_program_runfiles", "program_aspect")
 load(":validate.bzl", "appimage_name_errors")
 
@@ -32,6 +33,7 @@ def _add(ctx, args, inputs, seen, kind, dest, arg, file):
     inputs.append(file)
 
 def _appimage_impl(ctx):
+    what = "appimage_package " + str(ctx.label)
     identity = platform_identity(ctx)
     arch = identity.cpu if identity.os == "linux" else ""
     if not arch:
@@ -62,12 +64,17 @@ def _appimage_impl(ctx):
     args.add(RUNTIME_VERSION)
     inputs = [exe, ctx.file.desktop, ctx.file.icon, runtime]
     seen = {}
-    for target in ctx.attr.libs:
-        for file in target[DefaultInfo].files.to_list():
-            _add(ctx, args, inputs, seen, "lib", "usr/lib/" + file.basename, "lib:" + file.path, file)
-    for target in ctx.attr.notice:
-        for file in target[DefaultInfo].files.to_list():
-            _add(ctx, args, inputs, seen, "notice", "usr/share/licenses/" + name + "/" + file.basename, "notice:" + file.path, file)
+    libs = [file for target in ctx.attr.libs for file in target[DefaultInfo].files.to_list()]
+    notices = [file for target in ctx.attr.notice for file in target[DefaultInfo].files.to_list()]
+    for info in shipped_runtimes(what, ctx.attr.runtime):
+        libs.extend(info.files)
+        notice = ctx.actions.declare_file(ctx.label.name + ".notices/" + info.name)
+        ctx.actions.symlink(output = notice, target_file = info.notice)
+        notices.append(notice)
+    for file in libs:
+        _add(ctx, args, inputs, seen, "lib", "usr/lib/" + file.basename, "lib:" + file.path, file)
+    for file in notices:
+        _add(ctx, args, inputs, seen, "notice", "usr/share/licenses/" + name + "/" + file.basename, "notice:" + file.path, file)
     for target in ctx.attr.data:
         for file in target[DefaultInfo].files.to_list():
             rel = data_path(file, target.label)
@@ -75,7 +82,7 @@ def _appimage_impl(ctx):
                 fail("appimage_package " + str(ctx.label) + ": data destination must not contain ':': " + rel)
             _add(ctx, args, inputs, seen, "data", "usr/share/" + name + "/" + rel, "data:" + rel + ":" + file.path, file)
 
-    check_program_runfiles("appimage_package " + str(ctx.label), ctx.attr.binary, inputs, "data")
+    check_program_runfiles(what, ctx.attr.binary, inputs, "data")
     ctx.actions.run(
         executable = ctx.executable._build,
         arguments = [args],
@@ -87,6 +94,11 @@ def _appimage_impl(ctx):
     )
     return [
         DefaultInfo(files = depset([image, identity])),
+        OutputGroupInfo(**check_program_imports(
+            ctx,
+            {"usr/bin/" + name: exe} | {"usr/lib/" + file.basename: file for file in libs},
+            provided_libraries(ctx.attr.runtime),
+        )),
         AppImageInfo(identity = identity, image = image, name = name, version = ctx.attr.version),
     ]
 
@@ -105,7 +117,7 @@ _appimage_package = rule(
         "_build": attr.label(default = "@dx_prebuilt//dx:appimage_packer", executable = True, cfg = "exec"),
         "_runtime_aarch64": attr.label(default = "@dx_appimage_tools//:runtime_aarch64", allow_single_file = True),
         "_runtime_x86_64": attr.label(default = "@dx_appimage_tools//:runtime_x86_64", allow_single_file = True),
-    } | single_platform_attrs("appimage_package"),
+    } | IMPORTS_ATTRS | single_platform_attrs("appimage_package"),
     cfg = platforms_transition(single = "appimage_package"),
 )
 

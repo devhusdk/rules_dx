@@ -1,6 +1,7 @@
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core:defs.bzl", "shell_library", "starlark_library")
 load("//deploy/private:linux_package.bzl", "linux_package_deploy")
+load("//deploy/private:native_runtime.bzl", "native_runtime")
 
 package(default_visibility = ["//deploy/private:__pkg__"])
 
@@ -27,6 +28,21 @@ sh_binary(
     srcs = ["demo_helper.sh"],
 )
 
+genrule(
+    name = "demo_library",
+    outs = ["libdemo.so"],
+    cmd = "echo library > $@",
+)
+
+native_runtime(
+    name = "demo_runtime",
+    srcs = [":demo_library"],
+    notice = "source.conf",
+    redistribution = "app_local",
+    source = "test build",
+    version = "1.0",
+)
+
 linux_package_deploy(
     name = "demo",
     binary = ":demo_bin",
@@ -43,6 +59,7 @@ linux_package_deploy(
     ],
     maintainer = "Demo <demo@example.com>",
     platforms = ["linux_x86_64"],
+    runtime = [":demo_runtime"],
     size_budget = "1MB",
     version = "1.2.3",
 )

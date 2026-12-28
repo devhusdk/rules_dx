@@ -36,7 +36,13 @@ Attributes:
   with the line `Exec=<app_name>`, with or without arguments such as `%U`.
   `icon` must be `<app_name>.png` or `.svg`.
 - `libs`: shared libraries copied to `usr/lib`. Link the binary with
-  `-Wl,-rpath,$ORIGIN/../lib`.
+  `-Wl,-rpath,$ORIGIN/../lib`. The build fails when the binary or a library
+  loads a library that is not in the image and not part of every supported
+  Linux.
+- `runtime`: [`native_runtime`](../deploy/README.md#shared-libraries) targets.
+  An `app_local` one ships its libraries in `usr/lib` and its notice as
+  `usr/share/licenses/<app_name>/<name>`. An `os_supplied` one names libraries
+  that the user's system must have, such as `libGL.so.1`. Defaults to `[]`.
 - `data`: files copied to `usr/share/<app_name>`. Files keep their path relative to
   their data target's package. Files a data target collects from another package
   or repo keep only their file name. A path must not contain `:`.

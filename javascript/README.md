@@ -66,9 +66,9 @@ add `@vitest/coverage-v8` to `package.json` in the same version as `vitest`, and
 `dx generate --apply` to add it to `data`.
 Vitest runs the files in `srcs` with a test name, such as `greet.test.js`, and
 the other files in `srcs` that call `test`, `it`, `describe` or `suite`.
-List the snapshot files of the test in `data`, such as
-`__snapshots__/greet.test.js.snap`. A library lists the CSS files it imports in
-its `data`.
+`dx generate` adds the snapshot file of the test to `data`, such as
+`__snapshots__/greet.test.js.snap`. It also adds the files that are not modules
+and that a source imports, such as CSS and SVG files, to the `data` of its target.
 
 Set `runner = "node"` and a `main` to run the file with Node.
 

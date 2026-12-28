@@ -421,7 +421,7 @@ For `java`, `kotlin`, and `scala`, name the fully qualified import or its packag
 
 For `csharp`, name the full namespace, such as `Newtonsoft.Json`.
 
-For `javascript`, `typescript`, `vue`, `svelte`, `astro` and `mdx`, a bare import also resolves through `compilerOptions.paths` and `baseUrl` in the nearest `tsconfig.json` or `jsconfig.json`. An alias to an existing file that is not a module, such as `@/logo.svg` or `@/main.css`, needs no library. An alias to a file that does not exist fails.
+For `javascript`, `typescript`, `vue`, `svelte`, `astro` and `mdx`, a bare import also resolves through `compilerOptions.paths` and `baseUrl` in the nearest `tsconfig.json` or `jsconfig.json`. An alias to an existing file that is not a module, such as `@/logo.svg` or `@/main.css`, needs no library: dx adds the file to `data`. An alias to a file that does not exist fails.
 
 A `.ts` file can import a `.js` file of the workspace by a relative path or an alias, and a `.js` file can import a `.ts` file. When both languages have a file for the import, dx takes the one in the language of the file that imports it.
 
@@ -656,7 +656,9 @@ These targets leave out:
 - `node_modules`, directories that Bazel ignores, and directories with their own `MODULE.bazel` or `WORKSPACE`
 - Elixir files in `deps` and `_build` next to a `mix.exs`
 
-When a JSON, TOML or YAML file names a schema, the target lists the schema in `schemas`, with every file the schema refers to. For a schema in another package, dx adds a public `filegroup` named `schema_linked_files` to that package. dx owns a `filegroup` with the name `schema_linked_files` or `markdown_linked_files`: it changes the files in it and deletes it when no target needs it. To keep an entry in `srcs`, mark it with `# keep`. See [JSON, YAML and TOML schemas](quality-tools.md#json-yaml-and-toml-schemas).
+When a JSON, TOML or YAML file names a schema, the target lists the schema in `schemas`, with every file the schema refers to. For a schema in another package, dx adds a public `filegroup` named `schema_linked_files` to that package. dx owns a `filegroup` with the name `schema_linked_files` or `markdown_linked_files`, and a `javascript_types_sources` with the name `imported_files`: it changes the files in it and deletes it when no target needs it. To keep an entry in it, mark it with `# keep`. See [JSON, YAML and TOML schemas](quality-tools.md#json-yaml-and-toml-schemas).
+
+When a JavaScript or TypeScript file imports a file that is not a module, such as `./theme.css`, the target lists that file in `data`. For a file in another package, dx adds a public `javascript_types_sources` named `imported_files` to that package. dx does not remove a file from `data` when the import is gone, unless the file is gone too.
 
 When a Pkl file names another module in `import`, `import*`, `amends` or `extends`, the target lists the target of that file in `deps`. Mark a dependency that Gazelle does not find, such as a path put together from strings, with `# keep`.
 

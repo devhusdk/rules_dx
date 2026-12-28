@@ -1,0 +1,46 @@
+load("@npm//:defs.bzl", "npm_link_all_packages")
+load("@rules_dx//core:defs.bzl", "css_library", "json_library", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library", "javascript_types_sources")
+load("@rules_dx//typescript:defs.bzl", "typescript_config")
+
+npm_link_all_packages(name = "node_modules")
+
+javascript_library(
+    name = "package_json",
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+    deps = [":tsconfig.base.json"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["tsconfig.base.json"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["styles/shared.css"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_types_sources(
+    name = "imported_files",
+    data = ["styles/shared.css"],
+    visibility = ["//visibility:public"],
+)

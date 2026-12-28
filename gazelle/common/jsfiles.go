@@ -1,0 +1,143 @@
+package common
+
+import (
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/buildtools/build"
+)
+
+const (
+	ImportedFilesName = "imported_files"
+
+	runtimeFilesKey = "dx_runtime_files"
+)
+
+var importedDataKinds = append([]string{"javascript_library"}, typescriptKinds...)
+
+var quotedFile = regexp.MustCompile("[\"']([^\"'`\n]+\\.\\w+(?:\\?[^\"'`\n]*)?)[\"']")
+
+func IsScript(name string) bool { return HasExt(name, JSModuleExts) }
+
+func VitestSnapshot(script string) string {
+	return path.Join(path.Dir(script), "__snapshots__", path.Base(script)+".snap")
+}
+
+func ImportedFiles(c *config.Config, paths *TSPaths, script string) ([]string, error) {
+	content, err := ReadOptional(filepath.Join(c.RepoRoot, filepath.FromSlash(script)))
+	if err != nil {
+		return nil, err
+	}
+	dir := path.Dir(script)
+	files, err := importedFiles(c, paths, dir, quotedFiles(content))
+	// Why: a quoted name need not be an import, and only the few scripts that name such a file are worth a parse.
+	if err != nil || len(files) == 0 {
+		return nil, err
+	}
+	var specs []string
+	for _, ref := range ParseImportRefs(content, dir) {
+		specs = append(specs, ref.Spec)
+	}
+	return importedFiles(c, paths, dir, specs)
+}
+
+func quotedFiles(content []byte) []string {
+	var specs []string
+	for _, quoted := range quotedFile.FindAllSubmatch(content, -1) {
+		specs = append(specs, string(quoted[1]))
+	}
+	return specs
+}
+
+func importedFiles(c *config.Config, paths *TSPaths, dir string, specs []string) ([]string, error) {
+	var files []string
+	for _, spec := range specs {
+		spec, _, _ = strings.Cut(spec, "?")
+		ext := path.Ext(spec)
+		if ext == "" || ext == jsonExt || slices.Contains(refSetExts, ext) {
+			continue
+		}
+		candidates := paths.Candidates(spec)
+		switch {
+		case strings.HasPrefix(spec, "/"):
+			candidates = []string{strings.TrimPrefix(path.Clean(spec), "/")}
+		case isRelativeSpec(spec):
+			candidates = []string{path.Join(dir, spec)}
+		}
+		for _, file := range candidates {
+			if strings.HasPrefix(file, "../") {
+				continue
+			}
+			exists, folder, err := pathKind(c, file)
+			if err != nil {
+				return nil, err
+			}
+			if exists && !folder {
+				if !slices.Contains(files, file) {
+					files = append(files, file)
+				}
+				break
+			}
+		}
+	}
+	return files, nil
+}
+
+func NearestTSPaths(c *config.Config, rel string) (*TSPaths, error) {
+	type result struct {
+		paths *TSPaths
+		err   error
+	}
+	if rel == "." {
+		rel = ""
+	}
+	found := Cached(c, "nearest tsconfig paths", rel, func() result {
+		for dir := range Ancestors(rel) {
+			if paths, ok, err := LoadTSPaths(c, dir); ok || err != nil {
+				return result{paths, err}
+			}
+		}
+		return result{}
+	})
+	return found.paths, found.err
+}
+
+// Why: dx lists only files and groups of files here, so any other target was written by hand.
+func listsImports(value build.Expr) bool {
+	list, literal := value.(*build.ListExpr)
+	return literal && !slices.ContainsFunc(list.List, func(item build.Expr) bool {
+		entry, text := item.(*build.StringExpr)
+		return !text || isLabel(entry.Value) && CanonicalLabel(label.Label{}, entry.Value).Name != ImportedFilesName
+	})
+}
+
+func WithData(info rule.KindInfo) rule.KindInfo {
+	info.MergeableAttrs["data"], info.ResolveAttrs["data"] = true, true
+	return info
+}
+
+func CarryData(file *rule.File, rules []*rule.Rule, kinds ...string) {
+	for _, r := range rules {
+		if slices.Contains(kinds, r.Kind()) {
+			CarryAttr(file, r, "data")
+		}
+	}
+}
+
+type RuntimeFiles func(c *config.Config) (files []string, stale func(dep label.Label) bool)
+
+// Why: the data of these kinds also holds what the sources import, and resolving writes it.
+func PlanRuntimeFiles(r *rule.Rule, plan RuntimeFiles) { r.SetPrivateAttr(runtimeFilesKey, plan) }
+
+func plannedRuntimeFiles(c *config.Config, r *rule.Rule) (files []string, stale func(dep label.Label) bool) {
+	if plan := As[RuntimeFiles](r.PrivateAttr(runtimeFilesKey)); plan != nil {
+		return plan(c)
+	}
+	return nil, func(label.Label) bool { return false }
+}

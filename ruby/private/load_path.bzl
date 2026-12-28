@@ -1,4 +1,4 @@
-"""Puts the `lib` folders of a Ruby program on its load path."""
+"""Puts the `lib`, `spec` and `test` folders of a Ruby program on its load path."""
 
 load("@bazel_skylib//lib:shell.bzl", "shell")
 load("@rules_ruby//ruby/private:providers.bzl", "RubyFilesInfo")
@@ -9,20 +9,31 @@ visibility(["//ruby/..."])
 
 _TOOLCHAIN_TYPE = "@rules_ruby//ruby:toolchain_type"
 
-def ruby_lib_dirs(paths):
-    """Returns the last lib folder above each .rb file, once each, in the order of paths."""
-    dirs = {}
+_TEST_FOLDERS = ["spec", "test"]
+
+def ruby_load_dirs(paths):
+    """Returns the last lib folder above each .rb file, then the first spec or test folder above each .rb file outside lib, once each, in the order of paths."""
+    libs = {}
+    tests = {}
     for path in paths:
+        if not path.endswith(".rb"):
+            continue
         before, lib, _ = ("/" + path).rpartition("/lib/")
-        if lib and path.endswith(".rb"):
-            dirs[(before + "/lib")[1:]] = None
-    return dirs.keys()
+        if lib:
+            libs[(before + "/lib")[1:]] = None
+            continue
+        parts = path.split("/")[:-1]
+        for index, part in enumerate(parts):
+            if part in _TEST_FOLDERS:
+                tests["/".join(parts[:index + 1])] = None
+                break
+    return libs.keys() + tests.keys()
 
 def _rubylib(ctx, files):
-    """Returns the RUBYLIB line of the launcher, in the language of its script: the value it has there, then the lib folders."""
+    """Returns the RUBYLIB line of the launcher, in the language of its script: the value it has there, then the folders."""
     if target_is_windows(ctx):
-        return ";".join(["!RUBYLIB!"] + ["!CD!/" + path for path in ruby_lib_dirs([file.short_path for file in files])])
-    dirs = ruby_lib_dirs([rlocation_path(ctx, file) for file in files])
+        return ";".join(["!RUBYLIB!"] + ["!CD!/" + path for path in ruby_load_dirs([file.short_path for file in files])])
+    dirs = ruby_load_dirs([rlocation_path(ctx, file) for file in files])
     return ":".join(['"$RUBYLIB"'] + ['"$RUNFILES_DIR"/' + shell.quote(path) for path in dirs])
 
 def _ruby_load_path_toolchain_impl(ctx):
@@ -36,7 +47,7 @@ def _ruby_load_path_toolchain_impl(ctx):
 
 ruby_load_path_toolchain = rule(
     implementation = _ruby_load_path_toolchain_impl,
-    doc = "The Ruby toolchain of one program. Its env, which rules_ruby writes into the launcher, adds the lib folders of srcs and then of deps to RUBYLIB.",
+    doc = "The Ruby toolchain of one program. Its env, which rules_ruby writes into the launcher, adds the lib, spec and test folders of srcs and then of deps to RUBYLIB.",
     attrs = {
         "deps": attr.label_list(providers = [RubyFilesInfo], doc = "The deps of the program."),
         "ruby": attr.label(providers = [platform_common.ToolchainInfo], doc = "The Ruby toolchain the program names, instead of the registered one."),

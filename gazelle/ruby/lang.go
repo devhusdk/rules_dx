@@ -1,7 +1,9 @@
 package ruby
 
 import (
+	"path"
 	"slices"
+	"sync"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
@@ -62,7 +64,11 @@ func (l *rubyLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resol
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	required := common.ImportedInDir(args, languageName, isSupported, func(content []byte) []string { return requiredFiles(content, args.Rel) }, rep)
+	args, _, ok := sourceRoots.Join(args, kinds, languageName, rep)
+	if !ok {
+		return language.GenerateResult{}
+	}
+	required := requiredInPackage(args, rep)
 	runners := make(map[string]string)
 	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
@@ -82,7 +88,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				return nil
 			},
 		},
-		Parse:    func(c []byte) common.ParsedSource { return Parse(c, args.Rel) },
+		Parse: func(c []byte) common.ParsedSource { return Parse(c, args.Rel) },
+		ParseAt: func(name string, c []byte) common.ParsedSource {
+			return parseIn(c, args.Rel, path.Join(args.Rel, path.Dir(name)))
+		},
 		Siblings: func(c []byte) map[string]string { return requiredSiblings(c, args.Rel) },
 		IsStdLib: IsStdLib,
 		Wrap:     common.WrapImportSet,
@@ -110,6 +119,21 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	return result
+}
+
+func requiredInPackage(args language.GenerateArgs, rep common.Reporter) func(id string) bool {
+	required := sync.OnceValue(func() []string {
+		var ids []string
+		for _, file := range args.RegularFiles {
+			if !isSupported(file) {
+				continue
+			}
+			dir := path.Join(args.Rel, path.Dir(file))
+			ids = append(ids, common.ReadImports(args, languageName, []string{file}, func(content []byte) []string { return requiredFiles(content, dir) }, rep)...)
+		}
+		return ids
+	})
+	return func(id string) bool { return slices.Contains(required(), id) }
 }
 
 var selfRunners = []string{"minitest/autorun", "rspec/autorun", "test/unit"}
@@ -160,4 +184,7 @@ func gemRepo(c *config.Config, name string) string {
 	return labels[0].Repo
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterProjectFolders(sourceRoots)
+}

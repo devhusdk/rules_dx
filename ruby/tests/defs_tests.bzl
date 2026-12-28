@@ -3,7 +3,7 @@
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//ruby/private:defs.bzl", "ruby_coverage_lib_dirs")
-load("//ruby/private:load_path.bzl", "ruby_lib_dirs")
+load("//ruby/private:load_path.bzl", "ruby_load_dirs")
 load("//ruby/private/coverage:pins.bzl", "RUBY_COVERAGE_GEMS", "gem_dir")
 
 visibility("private")
@@ -25,8 +25,8 @@ def ruby_wrapper_contract_tests(name, **kwargs):
                 [_GEMS_ROOT + "/" + gem_dir(g) + "/lib" for g in RUBY_COVERAGE_GEMS],
             ),
             expect_equal(
-                "the load path has the last lib folder above each Ruby file once, in order",
-                ruby_lib_dirs([
+                "the load path has the lib folders of the Ruby files, then their spec and test folders",
+                ruby_load_dirs([
                     "tools/lib/widget.rb",
                     "lib/acme/widget.rb",
                     "lib/acme.rb",
@@ -36,12 +36,18 @@ def ruby_wrapper_contract_tests(name, **kwargs):
                     "app/lib.rb",
                     "mylib/acme.rb",
                     "docs/lib/README.md",
+                    "gem/spec/support/spec/helper.rb",
+                    "gem/test/widget_test.rb",
+                    "gem/lib/acme/test/utils.rb",
                 ]),
                 [
                     "tools/lib",
                     "lib",
                     "vendor/lib/acme/lib",
                     "../+acme+acme/lib",
+                    "gem/lib",
+                    "gem/spec",
+                    "gem/test",
                 ],
             ),
         ],

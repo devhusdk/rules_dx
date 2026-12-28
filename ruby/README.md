@@ -142,11 +142,12 @@ Run it with `dx run` and its label, such as `dx run //exe:area`.
 
 A program or test can also `require` a file by its path below the last `lib`
 folder: `require "geometry"` loads `lib/geometry.rb`, and
-`require "geometry/rectangle"` loads `lib/geometry/rectangle.rb`. This works for
-its own `srcs`, for its `deps` and for what those depend on. Load a file that is
-not in a `lib` folder with `require_relative`.
+`require "geometry/rectangle"` loads `lib/geometry/rectangle.rb`. A file in a
+`spec` or `test` folder loads the same way, so `require "spec_helper"` loads
+`spec/spec_helper.rb`. This works for its own `srcs`, for its `deps` and for
+what those depend on. Load any other file with `require_relative`.
 
-When two `lib` folders have a file with the same path, Ruby takes the first one
+When two of these folders have a file with the same path, Ruby takes the first one
 in this order: a `RUBYLIB` in `env`, the target's own `srcs`, then `deps` in the
 order you list them.
 

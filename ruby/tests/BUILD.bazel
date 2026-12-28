@@ -252,6 +252,7 @@ test_suite(
         "//ruby/tests/fixtures/load_path:built_area_test",
         "//ruby/tests/fixtures/load_path:deps_order_test",
         "//ruby/tests/fixtures/load_path:environment_test",
+        "//ruby/tests/fixtures/load_path:helper_test",
         "//ruby/tests/fixtures/load_path:own_srcs_first_test",
         "//ruby/tests/fixtures/native_gem:gem_platform_test",
         "//ruby/tests/fixtures/native_gem:native_gem_test",

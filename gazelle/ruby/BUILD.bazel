@@ -13,6 +13,7 @@ go_library(
         "lang.go",
         "naming.go",
         "parser.go",
+        "roots.go",
         "stdlib.go",
     ],
     embedsrcs = ["stdlib.txt"],

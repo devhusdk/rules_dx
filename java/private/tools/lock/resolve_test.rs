@@ -673,6 +673,33 @@ mod tests {
     }
 
     #[test]
+    fn a_library_that_cannot_be_read_ends_the_error_with_the_reason() {
+        for (library, is_broken) in [
+            ("absent", false),
+            ("absent", true),
+            ("absent-gradle-plugin", false),
+        ] {
+            let hosts = Hosts::new(library);
+            let (written, _) = hosts.lock(hosts.public(), is_broken.then_some(&hosts.central));
+            let error = written.expect_err(library);
+            let central = &hosts.central;
+            let asked = if library == "absent" {
+                central.clone()
+            } else {
+                format!("{central}, {}", hosts.portal)
+            };
+            let want = if is_broken {
+                format!("{central}com/example/{library}/1.0/{library}-1.0.pom: HTTP 503")
+            } else {
+                format!(
+                    "com.example:{library}:1.0 is in none of the repositories that the lock reads: {asked}"
+                )
+            };
+            assert_eq!(error.lines().last(), Some(want.as_str()), "{error}");
+        }
+    }
+
+    #[test]
     fn a_repository_that_cannot_be_read_does_not_count_as_one_without_the_artifact() {
         for is_central in [true, false] {
             let hosts = Hosts::new("own-gradle-plugin");

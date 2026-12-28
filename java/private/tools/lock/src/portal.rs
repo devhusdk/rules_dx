@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use std::fs;
+use std::{fs, iter};
 
 use dx_lock::{Download, Scratch};
 use serde_json::{Value, json};
@@ -130,10 +130,7 @@ impl<'run> Portal<'run> {
                 .into_iter()
                 .filter_map(Module::from_config)
                 .collect(),
-            repositories: listed(&config, "repositories")
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect(),
+            repositories: repositories(&config),
             url: url.to_owned(),
             uses_copies: false,
         }))
@@ -147,7 +144,7 @@ impl<'run> Portal<'run> {
         let mut copied = false;
         for module in wanted {
             if self.asked.insert(module.clone())
-                && !self.is_elsewhere(&module)?
+                && !is_in(&self.repositories, &module, self.downloads)?
                 && self.copy_module(&module)?
             {
                 copied = true;
@@ -157,23 +154,13 @@ impl<'run> Portal<'run> {
         Ok(copied)
     }
 
-    fn is_elsewhere(&self, module: &Module) -> Result<bool, String> {
-        let file = module.own_file().unwrap_or_else(|| module.file(".pom"));
-        for repository in &self.repositories {
-            if self.read(repository, &file)?.is_some() {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
-
     fn copy_module(&self, module: &Module) -> Result<bool, String> {
         let mut found = Vec::new();
         for file in [
             module.file(".pom"),
             module.own_file().unwrap_or_else(|| module.file(".jar")),
         ] {
-            match self.read(&self.url, &file)? {
+            match read(&self.url, &file, self.downloads)? {
                 Some(content) => found.push((file, content)),
                 None if found.is_empty() => return Ok(false),
                 None => {}
@@ -187,15 +174,6 @@ impl<'run> Portal<'run> {
                 .map_err(|error| format!("{}: {error}", path.display()))?;
         }
         Ok(true)
-    }
-
-    fn read(&self, repository: &str, file: &str) -> Result<Option<Vec<u8>>, String> {
-        let url = format!("{}/{file}", repository.trim_end_matches('/'));
-        match self.downloads.bytes(&url) {
-            Ok(content) => Ok(Some(content)),
-            Err(error) if error.is_missing() => Ok(None),
-            Err(error) => Err(format!("{url}: {error}")),
-        }
     }
 
     pub(crate) fn with_copies(&self, config: &str) -> Result<String, String> {
@@ -222,6 +200,71 @@ fn listed<'json>(config: &'json Value, key: &str) -> impl Iterator<Item = &'json
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
+}
+
+fn repositories(config: &Value) -> Vec<String> {
+    listed(config, "repositories")
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect()
+}
+
+fn is_in(
+    repositories: &[String],
+    module: &Module,
+    downloads: &dyn Download,
+) -> Result<bool, String> {
+    let file = module.own_file().unwrap_or_else(|| module.file(".pom"));
+    for repository in repositories {
+        if read(repository, &file, downloads)?.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn read(repository: &str, file: &str, downloads: &dyn Download) -> Result<Option<Vec<u8>>, String> {
+    let url = format!("{}/{file}", repository.trim_end_matches('/'));
+    match downloads.bytes(&url) {
+        Ok(content) => Ok(Some(content)),
+        Err(error) if error.is_missing() => Ok(None),
+        Err(error) => Err(format!("{url}: {error}")),
+    }
+}
+
+// Why: the resolver prints the same line for a library that no repository has and for a repository
+// that does not answer, so each repository is asked again.
+pub(crate) fn explained(
+    log: String,
+    config: &str,
+    portal: Option<&Portal<'_>>,
+    downloads: &dyn Download,
+) -> String {
+    let Ok(config) = serde_json::from_str(config) else {
+        return log;
+    };
+    let mut asked = repositories(&config);
+    asked.extend(portal.map(|portal| portal.url.clone()));
+    let reasons = missing(&log).into_iter().filter_map(|module| {
+        let Module {
+            ref group,
+            ref artifact,
+            ref version,
+            ..
+        } = module;
+        match is_in(&asked, &module, downloads) {
+            Ok(true) => None,
+            Ok(false) => Some(format!(
+                "{group}:{artifact}:{version} is in none of the repositories that the lock reads: {}",
+                asked.join(", ")
+            )),
+            Err(error) => Some(error),
+        }
+    });
+    iter::once(log.trim_end().to_owned())
+        .chain(reasons)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn missing(log: &str) -> BTreeSet<Module> {

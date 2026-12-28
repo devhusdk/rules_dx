@@ -45,6 +45,46 @@ turned into underscores, for example `@maven//:com_google_guava_guava`. If you
 already pin a `maven_install.json` with rules_jvm_external, `dx generate`
 reads that one.
 
+### Other Maven repositories
+
+dx locks from Maven Central, and from
+[a few others](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/init.md#maven-gradle-and-sbt-projects)
+for Android and Gradle libraries. When a library is in another repository, the
+lock stops with `is in none of the repositories that the lock reads`. Let
+rules_jvm_external write the lock instead. List every repository you need in
+`MODULE.bazel`:
+
+```starlark
+maven = use_extension("@rules_dx//java:extensions.bzl", "maven")
+maven.from_toml(
+    name = "maven",
+    libs_versions_toml = "//:gradle/libs.versions.toml",
+)
+maven.install(
+    name = "maven",
+    lock_file = "//:maven_install.json",
+    repositories = [
+        "https://repo1.maven.org/maven2/",
+        "https://packages.confluent.io/maven/",
+    ],
+)
+use_repo(maven, "maven")
+```
+
+Then write the lock, starting from an empty file:
+
+```sh
+rm -f maven_install.json
+touch maven_install.json
+RULES_JVM_EXTERNAL_REPIN=1 bazel run @maven//:pin
+dx generate --apply
+```
+
+After you change the catalog, run `dx update --apply maven`. dx does not add the
+JUnit engine and launcher to this lock. For JUnit 5 tests, list
+`org.junit.jupiter:junit-jupiter-engine` and
+`org.junit.platform:junit-platform-launcher` in the catalog too.
+
 ### Writing targets
 
 Warnings fail the build unless a target turns that off.

@@ -10,9 +10,9 @@ use PHPUnit\Event\TestSuite\Loaded;
 use PHPUnit\Event\Tracer\Tracer;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Metadata\Api\HookMethods;
-use PHPUnit\Metadata\Parser\Registry;
 use PHPUnit\TextUI\Configuration\Registry as Configuration;
 use PHPUnit\Util\Test;
+use ReflectionAttribute;
 use ReflectionClass;
 use ReflectionMethod;
 
@@ -123,14 +123,13 @@ final class UnreadAnnotations implements Tracer
 
     private static function hasData(ReflectionMethod $method): bool
     {
-        $metadata = Registry::parser()->forMethod(
-            $method->class,
-            $method->name,
+        return array_any(
+            $method->getAttributes(),
+            static fn(ReflectionAttribute $attribute): bool => preg_match(
+                "~^PHPUnit\\\\Framework\\\\Attributes\\\\(DataProvider|TestWith)~i",
+                $attribute->getName(),
+            ) === 1,
         );
-
-        return $metadata->isDataProvider()->isNotEmpty() ||
-            $metadata->isDataProviderClosure()->isNotEmpty() ||
-            $metadata->isTestWith()->isNotEmpty();
     }
 
     /** @return list<string> */

@@ -1,4 +1,4 @@
-Upstream: held (bazelbuild/rules_rust)
+Upstream: hermeticbuild/rules_rust#155, bazelbuild/rules_rust#4388
 Why: `cargo_build_script` sets the `TARGET_*` and `HOST_*` tools and the `HOST_*` flags that the `cc` crate reads, from the target and the exec cc toolchain, so a crate that cross-compiles builds its host objects with the exec toolchain. It makes cc-rs use the clang-cl of the toolchain, not an installed cl.exe, and `--@rules_rust//cargo/settings:msvc_librarian` names a wrapper for the MSVC archiver
 diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
 --- a/cargo/private/cargo_build_script.bzl

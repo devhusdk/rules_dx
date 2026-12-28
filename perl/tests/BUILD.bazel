@@ -47,6 +47,7 @@ test_suite(
         "//perl/tests/fixtures/coverage:coverage_probe_test",
         "//perl/tests/fixtures/cpan_xs:check_xs_test",
         "//perl/tests/fixtures/cpan_xs:fallback_test",
+        "//perl/tests/fixtures/cpan_xs:native_test",
         "//perl/tests/fixtures/cpan_xs:program_with_xs_is_checked_test",
         "//perl/tests/fixtures/cpan_xs:program_without_xs_is_not_checked_test",
         "//perl/tests/fixtures/empty:child_loads_failure_test",

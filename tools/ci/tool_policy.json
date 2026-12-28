@@ -97,6 +97,7 @@
 		],
 		"core/jammy/pins.json": ["packages"],
 		"core/msys2/pins.json": ["cells"],
+		"core/native_launcher/pins.json": ["archives/dx_hermetic_launcher"],
 		"core/patchelf/pins.json": ["cells"],
 		"core/portable_git/pins.json": ["cells"],
 		"core/quality/artifacts/pins.json": [
@@ -423,7 +424,6 @@
 		],
 		"python/pins.json": [
 			"archives/dx_atheris",
-			"archives/dx_hermetic_launcher",
 			"archives/dx_pybind11",
 			"stripped/3.12"
 		],

@@ -8,6 +8,7 @@ use dx_lock::{
     Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec, Upgrade,
 };
 use dx_lockfiles::gemfile_lock;
+use dx_platforms::HOST_PLATFORMS;
 use std::fs;
 use std::io::{self, Cursor, ErrorKind};
 
@@ -244,7 +245,8 @@ impl<'download> Ruby<'download> {
             let Ok(source) = self.pick(dep, requirements, preferred, listed) else {
                 return Ok(false);
             };
-            drop(locked.insert(dep.clone(), vec![source.clone()]));
+            let entries = self.entries(dep, &source, listed)?;
+            drop(locked.insert(dep.clone(), entries));
             if !self.admits(&source, locked, previous, listed)? {
                 return Ok(false);
             }
@@ -256,16 +258,17 @@ impl<'download> Ruby<'download> {
         &self,
         name: &str,
         found: &Indexed,
+        builds: &[(&str, Indexed)],
         known: Option<&Lock>,
     ) -> Result<Package, Error> {
-        let url = gem_url(name, &found.text);
+        let mut archives = gem_archives(name, builds);
         if let Some(package) = known
-            .and_then(|lock| lock.locked(name, &found.text, &url))
-            .filter(|package| {
-                package
-                    .archives
-                    .iter()
-                    .all(|archive| archive.sha256 == found.sha256)
+            .into_iter()
+            .flat_map(|lock| &lock.packages)
+            .find(|package| {
+                package.name == name
+                    && package.version == found.text
+                    && same_archives(&package.archives, &archives)
             })
         {
             let mut provides = package.provides.clone();
@@ -277,31 +280,60 @@ impl<'download> Ruby<'download> {
             });
         }
         let failed = |message: String| Error::new(format!("gem {name} {}: {message}", found.text));
-        let bytes = self
-            .download
-            .bytes(&url)
-            .map_err(|error| failed(format!("{url}: {error}")))?;
-        let digest = dx_digest::sha256_hex(&bytes);
-        if !found.sha256.is_empty() && digest != found.sha256 {
-            return Err(failed(format!(
-                "{url} has the sha256 {digest}, the index states {}",
-                found.sha256
-            )));
+        let mut provides = None;
+        for archive in &mut archives {
+            if provides.is_some() && !archive.sha256.is_empty() {
+                continue;
+            }
+            let url = archive.urls.join("");
+            let bytes = self
+                .download
+                .bytes(&url)
+                .map_err(|error| failed(format!("{url}: {error}")))?;
+            let digest = dx_digest::sha256_hex(&bytes);
+            if !archive.sha256.is_empty() && digest != archive.sha256 {
+                return Err(failed(format!(
+                    "{url} has the sha256 {digest}, the index states {}",
+                    archive.sha256
+                )));
+            }
+            archive.sha256 = digest;
+            if provides.is_none() {
+                provides =
+                    Some(gem_provides(&bytes).map_err(|error| failed(format!("{url}: {error}")))?);
+            }
         }
-        let provides = gem_provides(&bytes).map_err(|error| failed(format!("{url}: {error}")))?;
         Ok(Package {
-            archives: vec![Archive {
-                sha256: digest,
-                urls: vec![url],
-                ..Archive::default()
-            }],
+            archives,
             deps: found.deps.keys().cloned().collect(),
             dev: false,
             extra: gem_deps(found),
             name: name.to_owned(),
-            provides: provides.into_iter().collect(),
+            provides: provides.unwrap_or_default().into_iter().collect(),
             version: found.text.clone(),
         })
+    }
+
+    fn builds(
+        &self,
+        name: &str,
+        found: &Indexed,
+        listed: &mut BTreeMap<String, Vec<Indexed>>,
+    ) -> Result<Vec<(&'static str, Indexed)>, Error> {
+        if found.platform.is_none() {
+            return Ok(vec![("", found.clone())]);
+        }
+        let ruby = self.pinned_version()?;
+        let mut versions = self.index(name, listed)?;
+        versions.retain(|entry| entry.text == found.text && entry.runs(&ruby));
+        let builds = host_builds(&versions);
+        if builds.iter().any(|(_, build)| build.deps != found.deps) {
+            return Err(Error::new(format!(
+                "{name} {} ships only platform builds, and they need different gems",
+                found.text
+            )));
+        }
+        Ok(builds)
     }
 
     fn index(
@@ -350,9 +382,18 @@ impl<'download> Ruby<'download> {
                     .iter()
                     .all(|requirement| requirement.allows(&entry.version))
         };
-        let allowed =
-            |entry: &Indexed| entry.platform.is_none() && matches(entry) && entry.runs(&ruby);
         let versions = self.index(name, listed)?;
+        let sources: BTreeSet<&str> = versions
+            .iter()
+            .filter(|entry| entry.platform.is_none())
+            .map(|entry| entry.text.as_str())
+            .collect();
+        let buildable = |entry: &Indexed| {
+            entry.platform.is_none()
+                || (!sources.contains(entry.text.as_str())
+                    && !host_builds(core::slice::from_ref(entry)).is_empty())
+        };
+        let allowed = |entry: &Indexed| buildable(entry) && matches(entry) && entry.runs(&ruby);
         let kept = preferred.and_then(|text| {
             versions
                 .iter()
@@ -376,7 +417,7 @@ impl<'download> Ruby<'download> {
         if let Some(found) = newest(
             &mut versions
                 .iter()
-                .filter(|entry| entry.platform.is_none() && matches(entry)),
+                .filter(|entry| buildable(entry) && matches(entry)),
         ) {
             let needs: Vec<String> = found.ruby.iter().map(Requirement::text).collect();
             return Err(Error::new(format!(
@@ -393,7 +434,7 @@ impl<'download> Ruby<'download> {
                 .filter_map(|entry| entry.platform.as_deref())
                 .collect();
             return Err(Error::new(format!(
-                "no version of {name} satisfies {wanted} on the ruby platform; {name} {} ships only platform builds ({}), and the gem hub builds every gem from its ruby platform source",
+                "no version of {name} satisfies {wanted} on a platform dx supports; {name} {} ships only platform builds ({})",
                 found.text,
                 platforms.into_iter().collect::<Vec<_>>().join(", ")
             )));
@@ -432,6 +473,12 @@ impl<'download> Ruby<'download> {
         listed: &mut BTreeMap<String, Vec<Indexed>>,
     ) -> Result<Vec<Indexed>, Error> {
         let mut built = self.index(name, listed)?;
+        if !built
+            .iter()
+            .any(|entry| entry.text == version && entry.platform.is_none())
+        {
+            return Ok(Vec::new());
+        }
         built.retain(|entry| entry.text == version && entry.platform.is_some());
         if previous.versions.get(name).map(String::as_str) == Some(version) {
             built.retain(|entry| {
@@ -458,16 +505,36 @@ impl<'download> Ruby<'download> {
         Ok(built)
     }
 
+    fn entries(
+        &self,
+        name: &str,
+        found: &Indexed,
+        listed: &mut BTreeMap<String, Vec<Indexed>>,
+    ) -> Result<Vec<Indexed>, Error> {
+        let mut entries: Vec<Indexed> = self
+            .builds(name, found, listed)?
+            .into_iter()
+            .map(|(_, build)| build)
+            .collect();
+        entries.sort_by(|left, right| left.platform.cmp(&right.platform));
+        entries.dedup_by(|left, right| left.platform == right.platform);
+        Ok(entries)
+    }
+
     fn with_variants(
         &self,
         chosen: &BTreeMap<String, Indexed>,
-        previous: &Previous,
+        previous: &mut Previous,
         listed: &mut BTreeMap<String, Vec<Indexed>>,
     ) -> Result<Locked, Error> {
-        let mut locked: Locked = chosen
-            .iter()
-            .map(|(name, found)| (name.clone(), vec![found.clone()]))
-            .collect();
+        let mut locked = Locked::new();
+        for (name, found) in chosen {
+            let entries = self.entries(name, found, listed)?;
+            previous
+                .platforms
+                .extend(entries.iter().filter_map(|entry| entry.platform.clone()));
+            drop(locked.insert(name.clone(), entries));
+        }
         let mut queue: Vec<(String, String)> = chosen
             .iter()
             .map(|(name, found)| (name.clone(), found.text.clone()))
@@ -513,7 +580,7 @@ impl Resolver for Ruby<'_> {
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let root = parse_gemfile(&manifest)
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
-        let previous = self.previous(&self.read_state(scratch)?)?;
+        let mut previous = self.previous(&self.read_state(scratch)?)?;
         let old_bundler = old
             .into_iter()
             .flat_map(|lock| &lock.packages)
@@ -576,8 +643,11 @@ impl Resolver for Ruby<'_> {
         }
         let mut packages = BTreeMap::new();
         for (name, found) in &mut chosen {
-            let package = self.describe(name, found, known)?;
-            if let Some(archive) = package.archives.first() {
+            let builds = self.builds(name, found, &mut listed)?;
+            let package = self.describe(name, found, &builds, known)?;
+            if found.platform.is_none()
+                && let Some(archive) = package.archives.first()
+            {
                 found.sha256.clone_from(&archive.sha256);
             }
             drop(packages.insert(name.clone(), package));
@@ -599,7 +669,7 @@ impl Resolver for Ruby<'_> {
         for (name, package) in &mut packages {
             package.dev = !runtime.contains(name);
         }
-        let locked = self.with_variants(&chosen, &previous, &mut listed)?;
+        let locked = self.with_variants(&chosen, &mut previous, &mut listed)?;
         self.write_state(scratch, &state_text(&root, &locked, previous))?;
         Ok(Resolution {
             packages: packages.into_values().collect(),
@@ -707,6 +777,18 @@ fn check_ruby(line: &RubyLine, failed: &dyn Fn(&str) -> Error) -> Result<(), Err
         }
     }
     Ok(())
+}
+
+fn gem_archives(name: &str, builds: &[(&str, Indexed)]) -> Vec<Archive> {
+    builds
+        .iter()
+        .map(|(host, build)| Archive {
+            platform: (*host).to_owned(),
+            sha256: build.sha256.clone(),
+            urls: vec![gem_url(name, &build.full_version())],
+            ..Archive::default()
+        })
+        .collect()
 }
 
 fn gem_deps(found: &Indexed) -> BTreeMap<String, serde_json::Value> {
@@ -937,6 +1019,30 @@ pub fn pinned_ruby() -> String {
         .unwrap_or_default()
 }
 
+fn host_builds(built: &[Indexed]) -> Vec<(&'static str, Indexed)> {
+    HOST_PLATFORMS
+        .iter()
+        .filter_map(|&host| {
+            let platform = platforms_for(&gem_platform(host)?, built).pop()?;
+            let entry = built
+                .iter()
+                .find(|entry| entry.platform.as_deref() == Some(platform.as_str()))?;
+            Some((host, entry.clone()))
+        })
+        .collect()
+}
+
+fn gem_platform(host: &str) -> Option<String> {
+    let (os, cpu) = host.split_once('_')?;
+    Some(match (os, cpu) {
+        ("linux", "arm64") => "aarch64-linux".to_owned(),
+        ("macos", _) => format!("{cpu}-darwin"),
+        ("windows", "x86_64") => "x64-mingw-ucrt".to_owned(),
+        ("windows", "arm64") => "aarch64-mingw-ucrt".to_owned(),
+        _ => format!("{cpu}-{os}"),
+    })
+}
+
 fn kept_text(state: &str, upgrade: &Upgrade<'_>) -> String {
     let mut text = String::new();
     let mut is_upgraded = false;
@@ -1103,6 +1209,17 @@ pub fn run_process(args: &[String]) -> i32 {
     dx_lock::run_hub("ruby", Spec::from, args, |_, spec, http| {
         Box::new(Ruby::new(spec, http))
     })
+}
+
+fn same_archives(locked: &[Archive], wanted: &[Archive]) -> bool {
+    locked.len() == wanted.len()
+        && wanted.iter().all(|want| {
+            locked.iter().any(|have| {
+                have.platform == want.platform
+                    && have.urls == want.urls
+                    && (want.sha256.is_empty() || have.sha256 == want.sha256)
+            })
+        })
 }
 
 fn section(text: &str, title: &str) -> Vec<String> {

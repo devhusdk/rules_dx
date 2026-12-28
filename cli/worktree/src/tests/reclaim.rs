@@ -1127,6 +1127,28 @@ fn prune_apply_keeps_download_touched_after_plan() {
 }
 
 #[test]
+fn prune_reports_a_download_it_could_not_delete_as_skipped() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, roots) = download_host(&fixture);
+    let stuck = download(&roots, "stuck", &[("file", STALE)]);
+    let gone = download(&roots, "gone", &[("file", STALE)]);
+    host.stick(&stuck);
+    let applied = ops::prune(&pool, &host, true, false, Some(7)).expect("apply");
+    assert_eq!(entry_dirs(&applied.plan), vec![gone.clone()]);
+    assert_eq!(applied.plan.downloads[0].age_days, 7);
+    assert_eq!(
+        applied.skipped_downloads,
+        vec![ops::PruneSkippedDownloads::new(
+            downloads_of(&roots),
+            1,
+            "cannot delete"
+        )]
+    );
+    assert!(stuck.exists() && !gone.exists());
+}
+
+#[test]
 fn download_with_a_fresh_tmp_file_is_not_stale() {
     let fixture = Fixture::new();
     let pool = fixture.pool();

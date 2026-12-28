@@ -349,7 +349,12 @@ func (l idlLang) generatedImports(r *rule.Rule, f *rule.File) []resolve.ImportSp
 		if err != nil {
 			l.FailRead(f.Pkg, src, err)
 		}
-		source := IDLSource{Library: path.Join(f.Pkg, r.Name()), Path: ModuleIdentity(f.Pkg, src), Content: content}
+		file := ModuleIdentity(f.Pkg, src)
+		imported := ImportPath(r, f.Pkg, file)
+		if imported != file {
+			specs = append(specs, resolve.ImportSpec{Lang: l.Name(), Imp: imported})
+		}
+		source := IDLSource{Library: path.Join(f.Pkg, r.Name()), Path: imported, Content: content}
 		for _, spec := range l.spec.Generated(source).imports() {
 			if !slices.Contains(specs, spec) {
 				specs = append(specs, spec)
@@ -594,4 +599,26 @@ func bindingKindDefs(spec IDLSpec) map[string]string {
 		}
 	}
 	return defs
+}
+
+const StripImportPrefixAttr = "strip_import_prefix"
+
+func StripRoot(strip, pkg string) string {
+	root, absolute := strings.CutPrefix(strip, "/")
+	if !absolute {
+		root = path.Join(pkg, strip)
+	}
+	return path.Clean(root)
+}
+
+func ImportPath(r *rule.Rule, pkg, file string) string {
+	strip := r.AttrString(StripImportPrefixAttr)
+	if strip == "" {
+		return file
+	}
+	root := StripRoot(strip, pkg)
+	if root == "." {
+		return file
+	}
+	return strings.TrimPrefix(file, root+"/")
 }

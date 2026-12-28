@@ -5,6 +5,7 @@ use super::harness::outcomes;
 use super::harness::read_bytes;
 use super::harness::rewrite_lock;
 use super::harness::run_consumer;
+use super::harness::run_reporting_lock;
 use super::harness::run_with;
 use super::harness::set_outcomes;
 use super::harness::uv_call;
@@ -425,7 +426,10 @@ fn consumer_update_refreshes_the_root_lock_after_an_applied_set_or_a_whole_updat
     ];
     for (argv, refreshed) in [
         (&["update", "--apply"][..], true),
-        (&["update", "--apply", "deps-frontend", "deps-worker"][..], false),
+        (
+            &["update", "--apply", "deps-frontend", "deps-worker"][..],
+            false,
+        ),
     ] {
         let runner = ScriptRunner::new(&failing);
         let (code, out, err) = run_with(argv, &runner, &locked_harness());
@@ -699,4 +703,19 @@ fn consumer_invalid_config_fails_before_any_backend() {
     assert_eq!(code, 2i32, "{out}{err}");
     assert_eq!(set_outcomes(&out), outcomes(&[("invalid_config", "")]));
     assert!(runner.calls.borrow().is_empty());
+}
+
+#[test]
+fn update_names_the_missing_root_lock_and_what_creates_it() {
+    for (words, verb) in [
+        (&["update"][..], "checked"),
+        (&["update", "--apply"][..], "updated"),
+    ] {
+        let runner = ScriptRunner::new(&[]);
+        let harness = consumer_harness("lockless", UV_MODULE, true);
+        let (_, out, err) = run_reporting_lock(words, &runner, &harness);
+        let expected = format!("not {verb}: {} does not exist", root_lock::ROOT_LOCK);
+        assert!(out.contains(&expected), "{words:?}: {out}{err}");
+        assert!(out.contains("--lockfile_mode=update"), "{words:?}: {out}");
+    }
 }

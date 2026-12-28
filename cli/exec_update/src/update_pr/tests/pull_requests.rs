@@ -94,7 +94,8 @@ fn auto_merge_is_on_only_when_the_base_requires_a_check() {
     ] {
         let fx = fixture_at(PathBuf::new(), PathBuf::new(), "[]", fail);
         fx.requires_check.set(required);
-        let note = auto_merge_when_checked(fx.tools.forge.as_ref(), 7, "main", opened);
+        let note = auto_merge_when_checked(fx.tools.forge.as_ref(), 7, "main", opened)
+            .expect("auto-merge");
         let on = required && fail.is_none();
         assert_eq!(note.contains("auto-merge left off"), !on, "{note}");
         if let Some((_, reason)) = fail {
@@ -144,6 +145,33 @@ fn every_run_turns_auto_merge_off_on_an_open_pull_request_of_an_unchecked_base()
             branch: "main".to_owned(),
         };
         assert_eq!(asked, vec![on_base; runs.len()], "{listing}");
+    }
+}
+
+#[test]
+fn auto_merge_that_cannot_be_turned_off_fails_the_pull_request() {
+    let open = r#"[{"number":7,"headRefName":"dx-update/cargo"}]"#;
+    let mut below_level = rules();
+    below_level.automerge = None;
+    for (rules, required) in [(rules(), false), (below_level, true)] {
+        let fx = fixture_failing(open, None, Some(("merge", "GitHub answered 502")));
+        fx.requires_check.set(required);
+        let outcomes = publish(
+            &fx.work,
+            &fx.tools,
+            &plans_to("1.0.1"),
+            &scope(),
+            &rules,
+            &[],
+            &mut editing(fx.work.clone(), None),
+        )
+        .expect("publish");
+        let error = outcomes[0].result.clone().expect_err("still on");
+        for part in ["updated #7", "may still be on", "GitHub answered 502"] {
+            assert!(error.message().contains(part), "{error}");
+        }
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert_eq!(reported(&mut out, &mut err, &outcomes), 1);
     }
 }
 

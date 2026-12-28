@@ -1,0 +1,11 @@
+load("@rules_dx//capnproto:defs.bzl", "capnproto_library")
+
+capnproto_library(
+    name = "mp_capnp",
+    srcs = [
+        "proxy.capnp",
+        "types.capnp",
+    ],
+    strip_import_prefix = "/include",
+    visibility = ["//visibility:public"],
+)

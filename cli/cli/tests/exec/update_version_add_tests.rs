@@ -1,5 +1,5 @@
-use dx_error::code::ErrorCode;
 use super::test_support::Harness;
+use dx_error::code::ErrorCode;
 use dx_plan::args;
 use dx_testing::cli;
 use std::fs;

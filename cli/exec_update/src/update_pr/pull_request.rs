@@ -125,10 +125,15 @@ pub(super) fn enable_auto_merge(forge: &dyn Forge, number: u64) -> String {
     }
 }
 
-fn disable_auto_merge(forge: &dyn Forge, number: u64) {
-    if let Err(error) = forge.set_auto_merge(number, false) {
-        tracing::info!(%error, %number, "cannot disable auto-merge");
-    }
+fn disable_auto_merge(forge: &dyn Forge, number: u64) -> Result<(), DxError> {
+    forge.set_auto_merge(number, false).map_err(|error| {
+        DxError::new(
+            error.kind(),
+            format!(
+                "auto-merge may still be on for #{number}, so it can merge by itself; cannot turn it off: {error}"
+            ),
+        )
+    })
 }
 
 pub(super) fn auto_merge_when_checked(
@@ -136,16 +141,17 @@ pub(super) fn auto_merge_when_checked(
     number: u64,
     base: &str,
     opened: bool,
-) -> String {
+) -> Result<String, DxError> {
     let reason = match forge.requires_check(base) {
-        Ok(true) => return enable_auto_merge(forge, number),
+        Ok(true) => return Ok(enable_auto_merge(forge, number)),
         Ok(false) => format!("{base} requires no check, so the update could merge untested"),
         Err(error) => format!("cannot tell whether {base} requires a check: {error}"),
     };
     if !opened {
-        disable_auto_merge(forge, number);
+        disable_auto_merge(forge, number)
+            .map_err(|error| DxError::new(error.kind(), format!("{error}; {reason}")))?;
     }
-    format!("; auto-merge left off: {reason}")
+    Ok(format!("; auto-merge left off: {reason}"))
 }
 
 fn clean_head(git: &Git<'_>) -> Result<(String, String), DxError> {
@@ -543,11 +549,13 @@ fn publish_one(
         (created.number, format!("opened {}", created.url))
     };
     if automerge(rules.automerge, &group) {
-        let note = auto_merge_when_checked(forge, number, base, existing.is_none());
+        let note = auto_merge_when_checked(forge, number, base, existing.is_none())
+            .map_err(|error| DxError::new(error.kind(), format!("{done}; {error}")))?;
         return Ok(Some(format!("{done}{note}")));
     }
     if existing.is_some() && !unchanged {
-        disable_auto_merge(forge, number);
+        disable_auto_merge(forge, number)
+            .map_err(|error| DxError::new(error.kind(), format!("{done}; {error}")))?;
     }
     Ok(Some(done))
 }

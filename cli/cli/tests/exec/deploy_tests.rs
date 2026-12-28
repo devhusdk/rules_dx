@@ -1,5 +1,5 @@
-use dx_error::code::ErrorCode;
 use super::test_support::{Harness, Launch, invocation};
+use dx_error::code::ErrorCode;
 use dx_plan::args::parse;
 use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::resolve::QueryResult;

@@ -1,7 +1,6 @@
 package php
 
 import (
-	"encoding/xml"
 	"path"
 	"strings"
 
@@ -44,7 +43,7 @@ func readBootstrap(c *config.Config, rel string) (string, error) {
 			Bootstrap string `xml:"bootstrap,attr"`
 		}
 		err := common.ReadManifest(c.RepoRoot, file, func(content []byte) error {
-			return xml.Unmarshal(content, &manifest)
+			return common.NewXMLDecoder(content).Decode(&manifest)
 		})
 		return phpunitConfig{bootstrap: manifest.Bootstrap, err: err}
 	})

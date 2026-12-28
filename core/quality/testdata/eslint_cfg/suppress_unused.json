@@ -1,0 +1,12 @@
+{
+	"matrix/eslint_suppressed.js": {
+		"no-unused-vars": {
+			"count": 3
+		}
+	},
+	"matrix/eslint_gone.js": {
+		"no-undef": {
+			"count": 1
+		}
+	}
+}

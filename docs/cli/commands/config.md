@@ -113,6 +113,21 @@ Then run `dx check`.
 - Stylelint suppresses errors only. A rule that your config gives the severity `warning` still shows.
 - dx reads no `stylelint-suppressions.json` in a subfolder.
 
+### ESLint suppressions
+
+When your repo has an `eslint-suppressions.json` in the root, `dx check` hides the errors that it lists, with or without your own ESLint config. To write the file with your own ESLint, run:
+
+```shell
+npx eslint . --suppress-all
+```
+
+Then run `dx check`.
+
+- The file holds a count for each rule in each file. When a file has more errors of a rule than its count, `dx check` shows all of them.
+- An entry that is no longer needed does not fail `dx check`.
+- ESLint suppresses errors only. A rule that your config sets to `warn` still shows.
+- dx reads no `eslint-suppressions.json` in a subfolder.
+
 ### ansible-lint config
 
 When your repo has an ansible-lint config in the root, such as `.ansible-lint`, `dx check` uses it instead of the config rules_dx ships. To start from a copy of the shipped rules, run:

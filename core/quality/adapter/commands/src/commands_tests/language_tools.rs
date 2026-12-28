@@ -126,6 +126,7 @@ fn cases() -> Vec<(&'static str, Invocation)> {
                 Some(Path::new("/scratch")),
                 false,
                 None,
+                None,
             ),
         ),
         (
@@ -135,6 +136,7 @@ fn cases() -> Vec<(&'static str, Invocation)> {
                 &LycheeFiles::Named(&[file]),
                 Some(Path::new("/scratch")),
                 true,
+                None,
                 None,
             ),
         ),
@@ -146,6 +148,7 @@ fn cases() -> Vec<(&'static str, Invocation)> {
                 None,
                 false,
                 Some(Path::new("/scratch/lychee.toml")),
+                None,
             ),
         ),
         (
@@ -158,6 +161,7 @@ fn cases() -> Vec<(&'static str, Invocation)> {
                 },
                 None,
                 false,
+                None,
                 None,
             ),
         ),

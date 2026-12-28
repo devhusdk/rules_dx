@@ -219,10 +219,12 @@ dart_binary(
 
 ### Cross-compiling
 
-Build for another platform with `--platform`, or list it in `platforms` on the target:
+You can build a program for Linux from another platform. Use `--platform`, or list
+the platform in `platforms` on the target:
 
 ```sh
 dx build --platform linux_arm64 //app:cli
 ```
 
-`exe` and `aot-snapshot` outputs cross-compile. `dart_test` runs on the host.
+`exe` and `aot-snapshot` outputs cross-compile. To build them for macOS or
+Windows, use a machine with that OS and processor. `dart_test` runs on the host.

@@ -58,10 +58,7 @@ fn lease_refusal(invocation: &Invocation, workspace: &Path) -> Option<String> {
 }
 
 const fn slot_exempt(command: Command) -> bool {
-    matches!(
-        command,
-        Command::Worktree | Command::Completion
-    )
+    matches!(command, Command::Worktree | Command::Completion)
 }
 
 const fn slot_command(invocation: &Invocation) -> Command {

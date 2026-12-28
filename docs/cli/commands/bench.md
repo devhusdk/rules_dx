@@ -122,17 +122,19 @@ Compare runs of the same build mode. A baseline does not record its mode.
 
 `--compare <path|ref>` reads a `dx-bench/v1` file: one test's `dx-bench.json` or a merged `last.json`. A relative path starts at the workspace root.
 
-A value that is not a file is a branch name. `dx bench` asks the GitHub API for the newest `dx-bench-<platform>` artifact that a workflow run on that branch uploaded, and downloads it. It reads `last.json` from the artifact, else the first JSON file in it. Set `GITHUB_TOKEN` or `GH_TOKEN`. The repository comes from `GITHUB_REPOSITORY` or the `origin` remote. When GitHub refuses a request, dx exits `36` with `bench_compare`. With `--offline`, a branch name exits `2`, because the artifact is a download.
+A value that is not a file is a branch name. `dx bench` asks the GitHub API for the newest `dx-bench-<platform>` artifact that a workflow run on that branch uploaded, and downloads it. It reads `last.json` from the artifact, else the first JSON file in it. Set `GITHUB_TOKEN` or `GH_TOKEN`. Set `DX_BENCH_ARTIFACT_SUFFIX` when the artifact name ends in a suffix, such as `-second`. The repository comes from `GITHUB_REPOSITORY` or the `origin` remote. When GitHub refuses a request, dx exits `36` with `bench_compare`. With `--offline`, a branch name exits `2`, because the artifact is a download.
 
 With a baseline, the text table gains `baseline` and `delta %` columns. JSON adds `baseline` and `delta_pct` to each result of a `benchmark` event that the baseline covers.
 
 `--max-regression <pct>` needs `--compare`. Without it, dx exits `2`. A result is a regression when it is slower than its baseline by more than `<pct>` percent and by more than two standard deviations (the larger stddev of the two). A `B/op` or `allocs/op` result that goes from 0 to more than 0 is also a regression. Each regression prints a `bench_regression` line on stderr, and the run exits `1`.
 
+With `--max-regression`, each result without a baseline prints a `no baseline` line on stderr. When the baseline has results but none of yours is among them, the run prints `bench_compare` and exits `1`.
+
 ## Output
 
 - Text prints one table per target with `name`, `mean`, `stddev` and `unit`.
 - `--output=json` prints one event per line: `command_started`, one `benchmark` event per target, and `command_finished`. A `benchmark` event has `target` and `results`, with `name`, `mean`, `stddev`, `unit` and `iterations` for each result. The [stream rules](README.md#output) apply.
-- Both modes write the merged document to `.cache/dx/bench/last.json`.
+- When the run exits `0`, both modes write the merged document to `.cache/dx/bench/last.json`. A failed run keeps the previous file.
 - A missing or invalid `dx-bench.json` prints a `bench_results` line on stderr. JSON also has an `error` event for it, as for each `bench_regression`.
 - In a workspace without benchmarks, text prints `the workspace has no test tagged dx-bench` on stderr and JSON has a `workspace_without_benchmarks` notice. Both modes write a document without targets, and dx exits `0`. A narrower scope without benchmarks fails with `no_tests`.
 - Benchmarks that cannot build for the platform are [skipped](build.md#skipped-targets), and dx says how many.

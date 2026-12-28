@@ -1,10 +1,131 @@
 {
   "ecosystem": "hex",
   "inputs": {
-    "mix.exs": "43229a2856a9a8487ebeb134ef789071c999356810d0d96623521d1021fc6e1e",
-    "mix.lock": "39c87fe43e2284395e691f6e6aed6e132db6de8d815c9e89e579de19b5c5ccb0"
+    "mix.exs": "c9e7b21bc47ed4e2a229c5f51af601e9654cd622feac2d466cfdbdc173d89f76",
+    "mix.lock": "d98b9bcaba1adbf5bdfd953b056e0b61b846dc845a2e60c0e09b838ffb39abd9"
   },
   "packages": [
+    {
+      "archives": [
+        {
+          "sha256": "3427232caf0835f94680e5bcf082408a70b48ad68a5f5c0b02a3bea9f3a075b9",
+          "urls": [
+            "https://repo.hex.pm/tarballs/cc_precompiler-0.1.11.tar"
+          ]
+        }
+      ],
+      "deps": [
+        "elixir_make"
+      ],
+      "name": "cc_precompiler",
+      "provides": [
+        "CCPrecompiler",
+        "CCPrecompiler.CompilationScript",
+        "CCPrecompiler.UniversalBinary",
+        "app:cc_precompiler"
+      ],
+      "version": "0.1.11"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "ff441940bfd9ef5cced632e0e36d4ac823abeb9cae2767203fb9b4ccd1bd83cb",
+          "urls": [
+            "https://repo.hex.pm/tarballs/db_connection-2.10.3.tar"
+          ]
+        }
+      ],
+      "deps": [
+        "telemetry"
+      ],
+      "name": "db_connection",
+      "provides": [
+        "DBConnection",
+        "DBConnection.App",
+        "DBConnection.Backoff",
+        "DBConnection.Connection",
+        "DBConnection.ConnectionError",
+        "DBConnection.ConnectionPool",
+        "DBConnection.ConnectionPool.Pool",
+        "DBConnection.Holder",
+        "DBConnection.LogEntry",
+        "DBConnection.Ownership",
+        "DBConnection.Ownership.Manager",
+        "DBConnection.Ownership.Proxy",
+        "DBConnection.OwnershipError",
+        "DBConnection.Pool",
+        "DBConnection.PrepareStream",
+        "DBConnection.Query",
+        "DBConnection.SensitiveData",
+        "DBConnection.Stream",
+        "DBConnection.Task",
+        "DBConnection.TelemetryListener",
+        "DBConnection.Util",
+        "DBConnection.Watcher",
+        "app:db_connection"
+      ],
+      "version": "2.10.3"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "ce1eaa234bc87f0279718e793fd6f8ad35b4e8ee8d412329e3879eee8d40adba",
+          "urls": [
+            "https://repo.hex.pm/tarballs/elixir_make-0.10.1.tar"
+          ]
+        }
+      ],
+      "deps": [],
+      "name": "elixir_make",
+      "provides": [
+        "ElixirMake",
+        "ElixirMake.Artefact",
+        "ElixirMake.Compiler",
+        "ElixirMake.Downloader",
+        "ElixirMake.Downloader.Httpc",
+        "ElixirMake.Precompiler",
+        "Mix.Tasks.Compile.ElixirMake",
+        "Mix.Tasks.ElixirMake.Checksum",
+        "Mix.Tasks.ElixirMake.Precompile",
+        "app:elixir_make"
+      ],
+      "version": "0.10.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "022abd2dd731eb0f766f3b4bb717dc7d9212a132f8ecee736fb0afa6725b563f",
+          "urls": [
+            "https://repo.hex.pm/tarballs/exqlite-0.44.0.tar"
+          ]
+        }
+      ],
+      "deps": [
+        "cc_precompiler",
+        "db_connection",
+        "elixir_make"
+      ],
+      "extra": {
+        "c_code": true
+      },
+      "name": "exqlite",
+      "provides": [
+        "Exqlite",
+        "Exqlite.Basic",
+        "Exqlite.Connection",
+        "Exqlite.Error",
+        "Exqlite.Flags",
+        "Exqlite.Pragma",
+        "Exqlite.Query",
+        "Exqlite.Result",
+        "Exqlite.Sqlite3",
+        "Exqlite.Sqlite3NIF",
+        "Exqlite.Stream",
+        "Exqlite.TypeExtension",
+        "app:exqlite"
+      ],
+      "version": "0.44.0"
+    },
     {
       "archives": [
         {
@@ -32,6 +153,29 @@
         "app:jason"
       ],
       "version": "1.4.4"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "17a63581cf2e832a238287f5fe6811e8ca1f333249f1376ad653164a3c4770d4",
+          "urls": [
+            "https://repo.hex.pm/tarballs/telemetry-1.4.3.tar"
+          ]
+        }
+      ],
+      "deps": [],
+      "name": "telemetry",
+      "provides": [
+        "app:telemetry",
+        "telemetry",
+        "telemetry_app",
+        "telemetry_ets",
+        "telemetry_handler_table",
+        "telemetry_pt",
+        "telemetry_sup",
+        "telemetry_test"
+      ],
+      "version": "1.4.3"
     }
   ],
   "schema": 1

@@ -37,6 +37,10 @@ const ASSETS: &str = "assets";
 
 const SPARSE: &str = "sparse";
 
+const C_CODE: &str = "c_code";
+
+const NIFS: &str = include_str!("../../../lock/nifs.json");
+
 const GITHUB: &str = "https://github.com/";
 
 const SETUP: &str = concat!(
@@ -180,6 +184,18 @@ where
     fn sources(&self) -> Vec<String> {
         Vec::new()
     }
+
+    #[inline]
+    fn warnings(&self, lock: &Lock) -> Vec<String> {
+        let built: BTreeMap<String, Value> = serde_json::from_str(NIFS).unwrap_or_default();
+        lock.packages
+            .iter()
+            .filter(|package| {
+                package.extra.contains_key(C_CODE) && !built.contains_key(&package.name)
+            })
+            .map(|package| unbuilt_c_code(&package.name))
+            .collect()
+    }
 }
 
 #[inline]
@@ -188,6 +204,16 @@ pub fn unsupported_mix_entry(mix_lock: &str) -> Option<String> {
     let mut entries = mix_entries(mix_lock).ok()?;
     entries.retain(|(_, entry)| !is_short(entry));
     mix_packages(&entries).err().map(|error| error.to_string())
+}
+
+fn unbuilt_c_code(name: &str) -> String {
+    format!(
+        "the Hex package {name} has C code, which dx does not build, so calls into that code fail \
+         when the program runs. To build it, write third_party/{name}.BUILD.bazel with an \
+         erlang_nif for the C code and an app that lists it in nifs, next to a BUILD.bazel that \
+         may be empty. Then add this to MODULE.bazel: hex.annotation(package = \"{name}\", \
+         build_file = \"//third_party:{name}.BUILD.bazel\")"
+    )
 }
 
 fn is_incomplete(mix_lock: &str, old: Option<&Lock>) -> bool {
@@ -400,10 +426,10 @@ fn fetch(package: &mut Package, download: &dyn Download) -> Result<(), Error> {
         let url = archive.urls.first().map(String::as_str).unwrap_or_default();
         let bytes = download.bytes(url).map_err(failed)?;
         let sha256 = dx_digest::sha256_hex(&bytes);
-        let provided = if git {
+        let contents = if git {
             archive.sha256 = sha256;
             if assets {
-                Ok(BTreeSet::new())
+                Ok(modules::Contents::default())
             } else {
                 modules::in_repository(&package.name, &bytes)
             }
@@ -414,7 +440,11 @@ fn fetch(package: &mut Package, download: &dyn Download) -> Result<(), Error> {
                 "{url} has sha256 {sha256}, which is not the checksum in the lock"
             ))));
         };
-        package.provides = provided.map_err(failed)?.into_iter().collect();
+        let contents = contents.map_err(failed)?;
+        if contents.has_c_code {
+            let _old: Option<Value> = package.extra.insert(C_CODE.to_owned(), Value::Bool(true));
+        }
+        package.provides = contents.provides.into_iter().collect();
     }
     Ok(())
 }

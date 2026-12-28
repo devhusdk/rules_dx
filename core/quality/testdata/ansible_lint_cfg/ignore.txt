@@ -1,0 +1,2 @@
+playbooks/ansible_root.yml name[casing]
+playbooks/ansible_root.yml no-changed-when

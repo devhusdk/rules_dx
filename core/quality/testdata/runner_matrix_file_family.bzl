@@ -21,6 +21,45 @@ _RUBOCOP_ROOT = "# frozen_string_literal: true\n# typed: strict\n\nx = 1\n"
 _PHPSTAN_ROOT = "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Stan;\n\nfunction first(): int\n{\n    return \"1\";\n}\n\nfunction second(): int\n{\n    return \"2\";\n}\n"
 _PHPSTAN_LOOSE = "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Stan;\n\n/** @deprecated use same() */\nfunction loose(int $a, int $b): bool\n{\n    return $a == $b;\n}\n\nfunction caller(): bool\n{\n    return loose(1, 2);\n}\n"
 
+_ANSIBLE_ROOT = "---\n- name: Root play\n  hosts: all\n  tasks:\n    - name: lower case\n      ansible.builtin.command: echo hi\n"
+
+def _ansible_root(name, config, files = {}):
+    srcs = [config] + files.keys()
+    return matrix_case(
+        name = name,
+        capability = "lint",
+        tool = "ansible_lint",
+        binary = "//core/quality/tools/python:ansible_lint",
+        source_class = "ansible",
+        generated = {"playbooks/ansible_root.yml": _ANSIBLE_ROOT},
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
+        config_tools = ["ansible_lint"],
+        config_files = [config],
+        config_rels = [".ansible-lint"],
+        toolfile_tools = ["ansible_lint" for _ in srcs],
+        toolfile_srcs = srcs,
+        toolfile_rels = [".ansible-lint"] + files.values(),
+    )
+
+def _redocly_root(name, config, files = {}, runner_failure = False):
+    srcs = [config] + files.keys()
+    return matrix_case(
+        name = name,
+        capability = "lint",
+        tool = "redocly",
+        binary = "//javascript/private/quality/bin:redocly",
+        source_class = "api_spec",
+        generated = {"matrix/api_spec_root_config.yaml": "openapi: 3.1.0\ninfo:\n  title: Pets\n  version: 1.0.0\npaths:\n  /pets:\n    get:\n      operationId: listPets\n      responses:\n        \"200\":\n          description: Pets.\n"},
+        platforms = ["linux_x86_64"],
+        config_tools = ["redocly"],
+        config_files = [config],
+        config_rels = ["redocly.yaml"],
+        toolfile_tools = ["redocly" for _ in srcs],
+        toolfile_srcs = srcs,
+        toolfile_rels = ["redocly.yaml"] + files.values(),
+        runner_failure = runner_failure,
+    )
+
 def _phpstan_root(name, config, files = {}, source = _PHPSTAN_ROOT):
     srcs = [config, "//php/private/tools:phpstan_autoload.php"] + files.keys()
     return matrix_case(
@@ -2631,6 +2670,24 @@ FILE_FAMILY_CASES = [
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config = "//core/quality/configs/ansible_lint:config.yaml",
     ),
+    _ansible_root(
+        name = "matrix_ansible_root_rule_off",
+        config = ":ansible_lint_cfg/rule_off.yml",
+    ),
+    _ansible_root(
+        name = "matrix_ansible_root_profile_min",
+        config = ":ansible_lint_cfg/profile_min.yml",
+    ),
+    _ansible_root(
+        name = "matrix_ansible_root_ignore",
+        config = ":ansible_lint_cfg/production.yml",
+        files = {":ansible_lint_cfg/ignore.txt": ".ansible-lint-ignore"},
+    ),
+    _ansible_root(
+        name = "matrix_ansible_root_ignore_shipped",
+        config = "//core/quality/configs/ansible_lint:config.yaml",
+        files = {":ansible_lint_cfg/ignore.txt": ".config/ansible-lint-ignore.txt"},
+    ),
     matrix_case(
         name = "matrix_bicep_lint_config",
         capability = "lint",
@@ -3648,6 +3705,20 @@ FILE_FAMILY_CASES = [
         platforms = ["linux_x86_64"],
         config = ":redocly_cfg/unknown_rule.yaml",
         siblings = [":api_spec/schemas/pet.yaml"],
+        runner_failure = True,
+    ),
+    _redocly_root(
+        name = "matrix_api_spec_root_minimal",
+        config = ":redocly_cfg/minimal.yaml",
+    ),
+    _redocly_root(
+        name = "matrix_api_spec_root_ignore",
+        config = ":redocly_cfg/minimal.yaml",
+        files = {":redocly_cfg/lint_ignore.yaml": ".redocly.lint-ignore.yaml"},
+    ),
+    _redocly_root(
+        name = "matrix_api_spec_root_extends_path",
+        config = ":redocly_cfg/extends_path.yaml",
         runner_failure = True,
     ),
     matrix_case(

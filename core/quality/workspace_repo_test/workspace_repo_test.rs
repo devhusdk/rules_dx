@@ -34,7 +34,7 @@ def dx_generated_policy(name, **_kwargs):
     native.filegroup(name = name)
 "#;
 
-    const FAMILIES: &str = "--repo_env=DX_FAMILIES=cloudformation,csharp,css,dockerfile,fsharp,gherkin,javascript,json,julia,kotlin,latex,lua,markdown,perl,php,python,qml,ruby,swift";
+    const FAMILIES: &str = "--repo_env=DX_FAMILIES=ansible,api_spec,cloudformation,csharp,css,dockerfile,fsharp,gherkin,javascript,json,julia,kotlin,latex,lua,markdown,perl,php,python,qml,ruby,swift";
 
     const OFF_TOOLS_BUILD: &str = r#"load("@dx_workspace//:defs.bzl", "OFF_TOOL_FLAGS")
 
@@ -387,6 +387,32 @@ def dx_generated_policy(name, **_kwargs):
             let listing = format!("--repo_env=DX_CONFIGS={configs}");
             let files = bound(&case, &listing, "stylelint", config);
             assert_eq!(files, set(&[config, suppressions]), "{config}");
+        }
+
+        for (tool, config, ignores) in [
+            (
+                "ansible_lint",
+                ".config/ansible-lint.yaml",
+                &[".config/ansible-lint-ignore.txt", ".ansible-lint-ignore"][..],
+            ),
+            (
+                "redocly",
+                "redocly.yaml",
+                &[".redocly.lint-ignore.yaml"][..],
+            ),
+        ] {
+            case.write(config, "");
+            let listing = format!("--repo_env=DX_CONFIGS={config}");
+            assert_eq!(
+                bound(&case, &listing, tool, config),
+                set(&[config]),
+                "{tool}"
+            );
+            for ignore in ignores {
+                case.write(ignore, "");
+                let files = bound(&case, &listing, tool, ignore);
+                assert_eq!(files, set(&[config, ignore]), "{ignore}");
+            }
         }
 
         for (tool, file) in [

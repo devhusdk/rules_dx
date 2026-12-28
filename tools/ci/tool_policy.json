@@ -97,6 +97,7 @@
 		],
 		"core/jammy/pins.json": ["packages"],
 		"core/msys2/pins.json": ["cells"],
+		"core/native_launcher/pins.json": ["archives/dx_hermetic_launcher"],
 		"core/patchelf/pins.json": ["cells"],
 		"core/portable_git/pins.json": ["cells"],
 		"core/quality/artifacts/pins.json": [
@@ -433,7 +434,7 @@
 			"archives/rules_powershell",
 			"cells"
 		],
-		"python/pins.json": ["archives/dx_hermetic_launcher", "stripped/3.12"],
+		"python/pins.json": ["stripped/3.12"],
 		"qt/pins.json": [
 			"archives/dejavu/dejavu-fonts-ttf-2.37.tar.bz2",
 			"archives/icu/LICENSE",

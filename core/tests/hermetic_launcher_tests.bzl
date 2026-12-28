@@ -8,7 +8,7 @@ visibility("private")
 _TEMPLATE = "@hermetic_launcher//launcher:template_toolchain_type"
 _FINALIZER = "@hermetic_launcher//launcher:finalizer_toolchain_type"
 _VENV = "//python/private/toolchain:venv_launcher_toolchain_type"
-_BUILT = "python/private/toolchain/venv_launcher/bin/"
+_BUILT = "core/native_launcher/bin/"
 
 _ProbeInfo = provider(doc = "Resolved launcher files by kind.", fields = ["files"])
 

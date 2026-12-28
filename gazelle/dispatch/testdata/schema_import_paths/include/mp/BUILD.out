@@ -1,0 +1,24 @@
+load("@rules_dx//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+capnproto_library(
+    name = "mp_capnp",
+    srcs = [
+        "proxy.capnp",
+        "types.capnp",
+    ],
+    strip_import_prefix = "/include",
+    visibility = ["//visibility:public"],
+)
+
+capnproto_cc_library(
+    name = "mp_capnp_cc",
+    visibility = ["//visibility:public"],
+    deps = [":mp_capnp"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

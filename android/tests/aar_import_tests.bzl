@@ -152,6 +152,8 @@ def aar_import_tests(name, entries, package, size = "small"):
         data = [name + "_links", name + "_manifest"],
         dep_group = "dx-python-tools-test",
         env = {"MANIFEST": "$(rootpath %s_manifest)" % name},
+        # Why: Windows keeps the configuration in output paths, so the ABIs share no action there.
+        args = select({"@platforms//os:windows": ["-k", "own_native_library"], "//conditions:default": []}),
         target_compatible_with = SDK_COMPATIBLE_WITH,
         deps = ["@dx_quality_pypi//pytest"],
     )

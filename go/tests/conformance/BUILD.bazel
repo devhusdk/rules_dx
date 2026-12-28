@@ -3,7 +3,7 @@ load("@rules_go//go:def.bzl", upstream_go_library = "go_library", upstream_go_te
 load("//core:defs.bzl", "starlark_library")
 load("//go:defs.bzl", "go_binary", "go_library", "go_test")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_early_exit_test", "dx_conformance_suite")
 
 package(default_testonly = True)
 
@@ -111,28 +111,6 @@ go_test(
     tags = ["manual"],
 )
 
-[
-    rust_test(
-        name = "premature_%s_exit_test" % call,
-        size = "small",
-        srcs = ["//rust/tests/premature_exit:premature_exit_test.rs"],
-        crate_root = "//rust/tests/premature_exit:premature_exit_test.rs",
-        data = [":premature_exit_subject_test"],
-        env = {
-            "EXIT_WITH": call,
-            "SUBJECT": "$(rlocationpath :premature_exit_subject_test)",
-        },
-        deps = [
-            "//cli/test_scratch:dx_test_scratch",
-            "//tools/testing:dx_testing",
-        ],
-    )
-    for call in [
-        "os",
-        "syscall",
-    ]
-]
-
 go_binary(
     name = "runfiles_hello",
     srcs = ["runfiles_main.go"],
@@ -146,6 +124,7 @@ dx_conformance_suite(
     size = "small",
     binary = ":hello",
     covered_source = "greet.go",
+    early_exit = {"subject": ":premature_exit_subject_test"},
     empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "TestFailingCase",
@@ -184,4 +163,10 @@ dx_conformance_suite(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+dx_conformance_early_exit_test(
+    name = "syscall_early_exit_test",
+    env = {"EXIT_WITH": "syscall"},
+    subject = ":premature_exit_subject_test",
 )

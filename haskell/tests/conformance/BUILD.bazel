@@ -101,6 +101,7 @@ dx_conformance_suite(
     },
     not_applicable = {
         "cross_test:windows_x86_64": "haskell supports no other windows platform",
+        "early_exit_test": "haskell_test runs a program with no test framework; its exit code is the one test",
         "empty_test": "haskell_test runs a program with no test framework; its exit code is the one test",
     },
     passing_test = ":pass_subject_test",

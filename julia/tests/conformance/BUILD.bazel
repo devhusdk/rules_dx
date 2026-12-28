@@ -4,7 +4,7 @@ load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//julia:defs.bzl", "julia_binary", "julia_library", "julia_test")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_early_exit_test", "dx_conformance_suite", "dx_typecheck_error_test")
 
 package(default_testonly = True)
 
@@ -80,30 +80,6 @@ julia_test(
     tags = ["manual"],
 )
 
-[
-    rust_test(
-        name = "premature_%s_test" % call,
-        size = "small",
-        srcs = ["//rust/tests/premature_exit:premature_exit_test.rs"],
-        crate_root = "//rust/tests/premature_exit:premature_exit_test.rs",
-        data = [":premature_exit_subject_test"],
-        env = {
-            "EXIT_WITH": call,
-            "SUBJECT": "$(rlocationpath :premature_exit_subject_test)",
-        },
-        deps = [
-            "//cli/test_scratch:dx_test_scratch",
-            "//tools/testing:dx_testing",
-        ],
-    )
-    for call in [
-        "exit",
-        "exit_without_results",
-        "libc_exit",
-        "task_exit",
-    ]
-]
-
 dx_conformance_suite(
     name = "",
     size = "small",
@@ -111,6 +87,7 @@ dx_conformance_suite(
     covered_source = "Greet.jl",
     cross_runfile = "julia",
     cross_runfile_platforms = EMULATED_BY,
+    early_exit = {"subject": ":premature_exit_subject_test"},
     empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failing case",
@@ -187,3 +164,16 @@ toml_library(
         "Project.toml",
     ],
 )
+
+[
+    dx_conformance_early_exit_test(
+        name = "premature_%s_test" % call,
+        env = {"EXIT_WITH": call},
+        subject = ":premature_exit_subject_test",
+    )
+    for call in [
+        "exit_without_results",
+        "libc_exit",
+        "task_exit",
+    ]
+]

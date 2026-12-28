@@ -3,7 +3,7 @@ load("@rules_dx//core:defs.bzl", "json_library", "starlark_library", "toml_libra
 load("//java:defs.bzl", "java_test")
 load("//scala:defs.bzl", "scala_binary", "scala_library", "scala_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
-load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_fail_test", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_early_exit_test", "dx_conformance_fail_test", "dx_conformance_suite")
 
 package(default_testonly = True)
 
@@ -157,53 +157,14 @@ scala_test(
     runner = "sbt",
     tags = ["manual"],
     deps = [
-        ":conformance",
         "@maven//:org_scalameta_munit_2_13",
     ],
-)
-
-java_test(
-    name = "exit_munit_test",
-    size = "small",
-    data = [
-        ":exit_munit_subject_test",
-        ":fail_munit_subject_test",
-    ],
-    env = {
-        "EXITING_TEST": "$(rlocationpath :exit_munit_subject_test)",
-        "FAILING_TEST": "$(rlocationpath :fail_munit_subject_test)",
-    },
-    test_class = "conformance.PrematureExitTest",
-    runtime_deps = ["//java/tests/conformance:premature_exit"],
 )
 
 scala_test(
     name = "exit_spec_subject_test",
     srcs = ["ExitSpec.scala"],
     tags = ["manual"],
-    deps = [":conformance"],
-)
-
-scala_test(
-    name = "fail_spec_subject_test",
-    srcs = ["FailSpec.scala"],
-    tags = ["manual"],
-    deps = [":conformance"],
-)
-
-java_test(
-    name = "exit_spec_test",
-    size = "small",
-    data = [
-        ":exit_spec_subject_test",
-        ":fail_spec_subject_test",
-    ],
-    env = {
-        "EXITING_TEST": "$(rlocationpath :exit_spec_subject_test)",
-        "FAILING_TEST": "$(rlocationpath :fail_spec_subject_test)",
-    },
-    test_class = "conformance.PrematureExitTest",
-    runtime_deps = ["//java/tests/conformance:premature_exit"],
 )
 
 scala_test(
@@ -310,6 +271,7 @@ dx_conformance_suite(
     build_tools = {"helper_scala_dependency_analyzer": "scalac loads it as a plugin, because the toolchain sets strict_deps_mode"},
     covered_source = "Greet.scala",
     cross_runfile = "java",
+    early_exit = {"subject": ":exit_spec_subject_test"},
     empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failingCase",
@@ -364,4 +326,9 @@ starlark_library(
 toml_library(
     name = "toml_files",
     srcs = ["libs.versions.toml"],
+)
+
+dx_conformance_early_exit_test(
+    name = "munit_early_exit_test",
+    subject = ":exit_munit_subject_test",
 )

@@ -10,9 +10,12 @@
 #include <QString>
 #include <atomic>
 #include <cstdlib>
+#include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <iostream>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <thread>
 
@@ -26,6 +29,7 @@ struct State {
   bool suite_started = false;
   bool finish_registered = false;
   bool finished = false;
+  std::string premature_exit_file;
   std::thread::id main_thread = std::this_thread::get_id();
   QHooks::AddQObjectCallback previous_hook = nullptr;
 };
@@ -33,11 +37,15 @@ struct State {
 #ifdef QT_QUICKTEST_LIB
 constexpr bool loggers_start_suite = true;
 
+bool onlyListsFunctions() { return QTest::printAvailableFunctions; }
+
 bool selectsFunctions() {
-  return QTest::printAvailableFunctions || !QTest::testFunctions.isEmpty();
+  return onlyListsFunctions() || !QTest::testFunctions.isEmpty();
 }
 #else
 constexpr bool loggers_start_suite = false;
+
+bool onlyListsFunctions() { return false; }
 
 bool selectsFunctions() { return false; }
 #endif
@@ -47,14 +55,32 @@ State &state() {
   return state;
 }
 
+void armPrematureExit() {
+  if (!state().premature_exit_file.empty()) {
+    std::ofstream{state().premature_exit_file};
+  }
+}
+
+void disarmPrematureExit() {
+  if (!state().premature_exit_file.empty()) {
+    std::remove(state().premature_exit_file.c_str());
+  }
+}
+
 class CountingLogger : public QAbstractTestLogger {
 public:
   CountingLogger() : QAbstractTestLogger(nullptr) { state().logging = true; }
   ~CountingLogger() override { state().logging = false; }
   Q_DISABLE_COPY_MOVE(CountingLogger)
 
-  void startLogging() override { state().suite_started = true; }
-  void stopLogging() override { state().suite_started = true; }
+  void startLogging() override {
+    state().suite_started = true;
+    armPrematureExit();
+  }
+  void stopLogging() override {
+    state().suite_started = true;
+    disarmPrematureExit();
+  }
 
   void enterTestFunction(const char *function) override {
     state().suite_started = true;
@@ -82,6 +108,9 @@ public:
 
 void finish() {
   state().finished = true;
+  if (onlyListsFunctions()) {
+    disarmPrematureExit();
+  }
   if (!state().suite_started || state().has_tests || selectsFunctions()) {
     return;
   }
@@ -113,6 +142,7 @@ void joinLoggers() {
       state().has_tests = true;
     }
     QTestLog::addLogger(std::make_unique<CountingLogger>());
+    armPrematureExit();
   }
 }
 
@@ -127,6 +157,9 @@ void objectAdded(QObject *object) {
 
 struct Hook {
   Hook() {
+    state().premature_exit_file =
+        qEnvironmentVariable("TEST_PREMATURE_EXIT_FILE").toStdString();
+    qunsetenv("TEST_PREMATURE_EXIT_FILE");
     const QHooks::AddQObjectCallback added = &objectAdded;
     std::memcpy(static_cast<void *>(&state().previous_hook),
                 &qtHookData[QHooks::AddQObject], sizeof(quintptr));

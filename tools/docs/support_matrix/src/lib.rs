@@ -15,6 +15,7 @@ const SUITE_TESTS: [&str; 8] = [
     "build_test",
     "pass_test",
     "fail_test",
+    "early_exit_test",
     "empty_test",
     "coverage_test",
     "cross_test",

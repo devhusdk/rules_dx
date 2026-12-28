@@ -5,6 +5,8 @@ kotlin_library(
     name = "shop",
     srcs = [
         "CartTest.kt",
+        "CouponTest.kt",
+        "PriceTest.kt",
         "TestData.kt",
     ],
     visibility = ["//visibility:public"],
@@ -14,6 +16,34 @@ kotlin_test(
     name = "cart_test",
     srcs = ["CartTest.kt"],
     test_class = "shop.CartTest",
+    deps = [":shop"],
+)
+
+kotlin_test(
+    name = "coupon_test",
+    srcs = ["CouponTest.kt"],
+    test_class = "shop.CouponTest",
+    deps = [":shop"],
+)
+
+kotlin_test(
+    name = "expiry_test",
+    srcs = ["ExpiryTest.kt"],
+    test_class = "shop.ExpiryTest",
+    deps = [":shop"],
+)
+
+kotlin_test(
+    name = "price_test",
+    srcs = ["PriceTest.kt"],
+    test_class = "shop.PriceTest",
+    deps = [":shop"],
+)
+
+kotlin_test(
+    name = "receipt_test",
+    srcs = ["ReceiptTest.kt"],
+    test_class = "shop.ReceiptTest",
     deps = [":shop"],
 )
 

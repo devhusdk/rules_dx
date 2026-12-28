@@ -2,12 +2,14 @@ use core::fmt::Display;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::{Ecosystem, PnpmLayout, ResolvedSet};
 use dx_adopt::{SourceTree, UnlockedManifest};
+use dx_atomic_fs::path_io::if_exists;
 use dx_error::Location;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common;
 use dx_exec_core::common::Env;
 use dx_exec_reports::{lock_tools, uv_tools};
 use dx_plan::args::GenerateRequest;
+use dx_process_core::owned_dir::OwnedDir;
 use dx_update::backend;
 use dx_update::backend::UvClosure;
 use std::fs;
@@ -42,6 +44,13 @@ impl<'tree> Wiring<'tree> {
         self.say(
             err,
             dx_output::NoticeEvent::warning(NoticeCode::WiringFailed, message),
+        );
+    }
+
+    pub(super) fn warn(&mut self, err: &mut dyn Write, message: String) {
+        self.say(
+            err,
+            dx_output::NoticeEvent::warning(NoticeCode::Wiring, message),
         );
     }
 
@@ -477,14 +486,41 @@ pub(super) fn seed_resolver_lock(
         .iter()
         .map(|pair| (pair.0.as_str(), pair.1.as_str()))
         .collect();
-    report_seed(
-        env.workspace,
-        env.err,
-        wiring,
-        lock,
-        &hub.ecosystem,
-        env.runner.run(&argv, env.workspace, &run_env_2),
-    );
+    let status = with_warnings(env, wiring, |env, sink| {
+        let mut set_env = run_env_2.clone();
+        set_env.extend(sink);
+        env.runner.run(&argv, env.workspace, &set_env)
+    });
+    report_seed(env.workspace, env.err, wiring, lock, &hub.ecosystem, status);
+}
+
+pub(super) fn with_warnings<'tree, T>(
+    env: &mut Env<'tree>,
+    wiring: &mut Wiring<'_>,
+    run: impl FnOnce(&mut Env<'tree>, Option<(&str, &str)>) -> T,
+) -> T {
+    let sink = OwnedDir::create(&std::env::temp_dir(), "dx-lock-warnings");
+    let path = sink.as_ref().ok().map(|dir| dir.path().join("warnings"));
+    let entry = path
+        .as_deref()
+        .and_then(Path::to_str)
+        .map(|path| (dx_lock::WARNINGS_ENV, path));
+    let out = run(env, entry);
+    if let Err(error) = &sink {
+        wiring.warn(env.err, format!("lock warnings not collected: {error}"));
+    }
+    let Some(path) = path else {
+        return out;
+    };
+    match if_exists(fs::read_to_string(&path)) {
+        Ok(text) => {
+            for line in text.iter().flat_map(|text| text.lines()) {
+                wiring.warn(env.err, line.to_owned());
+            }
+        }
+        Err(error) => wiring.warn(env.err, format!("lock warnings not read: {error}")),
+    }
+    out
 }
 
 fn seed_flutter_lock(

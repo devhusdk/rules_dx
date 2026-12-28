@@ -26,8 +26,6 @@ check_path() {
     MODULE.bazel | .bazelversion | core/modules/bcr_newest.json | \
       pins.json | */pins.json | core/quality/artifacts/tools.lock.json | \
       core/pins_data.bzl | core/quality_pins_data.bzl | core/pins/*.bzl | \
-      gazelle/erlang/otp/modules.txt | \
-      gazelle/haskell/boot_modules.txt | \
       patches/*.patch) return ;;
     *) ;;
     esac

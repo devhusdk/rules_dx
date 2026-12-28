@@ -1,4 +1,4 @@
-use super::wiring::{Wiring, unread};
+use super::wiring::{Wiring, unread, with_warnings};
 use dx_adopt::{ResolverSet, UnlockedManifest};
 use dx_exec_core::common::Env;
 use dx_exec_reports::lock_tools;
@@ -168,7 +168,12 @@ pub(super) fn lock_sets(
         if launcher.is_some() {
             set_env.extend(lock_tools::launcher_env(workspace));
         }
-        match env.runner.run_quietly(&argv, env.workspace, &set_env) {
+        let status = with_warnings(env, wiring, |env, sink| {
+            let mut set_env = set_env.clone();
+            set_env.extend(sink);
+            env.runner.run_quietly(&argv, env.workspace, &set_env)
+        });
+        match status {
             Ok(status) if status.code == Some(0i32) => wiring.wrote(),
             Ok(status) => wiring.failed(
                 env.err,

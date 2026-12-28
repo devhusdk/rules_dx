@@ -89,6 +89,7 @@ pub struct Php<'download> {
     manifest: String,
     version_file: PathBuf,
     state: String,
+    extensions_file: Option<PathBuf>,
 }
 
 struct Release {
@@ -201,7 +202,15 @@ impl<'download> Php<'download> {
             manifest: spec.manifest.first().cloned().unwrap_or_default(),
             version_file: php_version,
             state: spec.state.first().cloned().unwrap_or_default(),
+            extensions_file: None,
         }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn checking_extensions(mut self, loaded: PathBuf) -> Self {
+        self.extensions_file = Some(loaded);
+        self
     }
 
     fn releases(&self, name: &str, php: &Version) -> Result<Vec<Pick>, Error> {
@@ -584,6 +593,47 @@ impl Resolver for Php<'_> {
     fn toolchain_inputs(&self) -> Vec<PathBuf> {
         vec![self.version_file.clone()]
     }
+
+    #[inline]
+    fn warnings(&self, lock: &Lock) -> Vec<String> {
+        let Some(path) = &self.extensions_file else {
+            return Vec::new();
+        };
+        match fs::read_to_string(path) {
+            Ok(loaded) => missing_extensions(&loaded, lock),
+            Err(error) => vec![format!(
+                "PHP extensions not checked: {}: {error}",
+                path.display()
+            )],
+        }
+    }
+}
+
+fn missing_extensions(loaded: &str, lock: &Lock) -> Vec<String> {
+    let loaded: BTreeSet<String> = loaded.lines().map(str::to_ascii_lowercase).collect();
+    lock.packages
+        .iter()
+        .filter_map(|package| {
+            let require = package.extra.get("composer_manifest")?.get("require")?;
+            let missing: Vec<&str> = require
+                .as_object()?
+                .keys()
+                .filter_map(|name| name.strip_prefix("ext-"))
+                .filter(|name| !loaded.contains(&name.to_ascii_lowercase()))
+                .collect();
+            (!missing.is_empty()).then(|| {
+                format!(
+                    "{} {} requires PHP extensions that the pinned PHP on this machine does not \
+                     provide: {}. Every target that depends on it fails to build. Remove the \
+                     package from composer.json, or keep it out of deps with \
+                     \"# gazelle:dx_ignore_import php <import>\" in the BUILD.bazel file",
+                    package.name,
+                    package.version,
+                    missing.join(", ")
+                )
+            })
+        })
+        .collect()
 }
 
 impl Need {
@@ -1597,11 +1647,11 @@ fn requirements<'set>(
 pub fn run_process(args: &[String]) -> i32 {
     dx_lock::with_tools(
         "php_lock",
-        ["--php-version"],
+        ["--php-version", "--php-extensions"],
         args,
-        |[php_version], rest| {
+        |[php_version, extensions], rest| {
             dx_lock::run_hub("composer", Spec::from, rest, |_, spec, http| {
-                Box::new(Php::new(spec, php_version, http))
+                Box::new(Php::new(spec, php_version, http).checking_extensions(extensions))
             })
         },
     )

@@ -17,7 +17,7 @@ flatbuffers_library(
     name = "all",
     deps = [
         ":line",
-        "//fbs/api",
+        "//fbs/api:api_fbs",
     ],
 )
 

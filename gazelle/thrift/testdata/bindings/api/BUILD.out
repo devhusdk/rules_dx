@@ -1,27 +1,29 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library", "thrift_library", "thrift_rust_library")
+load("@rules_dx//thrift:defs.bzl", "thrift_cc_library", "thrift_library")
+load("@rules_dx//thrift:java.bzl", "thrift_java_library")
+load("@rules_dx//thrift:rust.bzl", "thrift_rust_library")
 
 thrift_library(
-    name = "api",
+    name = "api_thrift",
     srcs = ["point.thrift"],
     visibility = ["//visibility:public"],
 )
 
 thrift_cc_library(
-    name = "api_cc",
+    name = "api_thrift_cc",
     visibility = ["//visibility:public"],
-    deps = [":api"],
+    deps = [":api_thrift"],
 )
 
 thrift_java_library(
-    name = "api_java",
+    name = "api_thrift_java",
     visibility = ["//visibility:public"],
-    deps = [":api"],
+    deps = [":api_thrift"],
 )
 
 thrift_rust_library(
-    name = "api_rust",
-    library = ":api",
+    name = "api_thrift_rust",
+    library = ":api_thrift",
     visibility = ["//visibility:public"],
 )
 

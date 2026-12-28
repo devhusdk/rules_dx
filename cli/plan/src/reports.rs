@@ -44,8 +44,6 @@ pub enum ReportError {
     JunitRender { detail: String },
     #[error("missing source snapshot for ranged finding in {path:?}")]
     MissingSnapshot { path: String },
-    #[error("{path} is not UTF-8 (invalid byte at offset {offset})")]
-    NonUtf8Snapshot { path: String, offset: usize },
     #[error("more than one standard report targets stdout")]
     MultipleStdoutReports,
     #[error("a byte range without a path cannot be located")]

@@ -80,14 +80,6 @@ writes the lock.
   nothing to import.
 - `dx generate` reads your `dune` files to pick the right target for each `.ml`
   file. See [Generate](#generate).
-- dx doesn't use the name of a dune library yet. If your code uses
-  `Inventory.Stock` or `open Inventory`, and the library `inventory` has no
-  `inventory.ml`, add that file with one line for each module. Dune accepts it
-  too:
-
-  ```ocaml
-  module Stock = Stock
-  ```
 
 ### Compiler libraries
 
@@ -98,6 +90,10 @@ modules, or of packages you build by hand:
 - `@rules_dx//ocaml:str`: the `Str` module.
 - `@rules_dx//ocaml:threads`: the `Thread` and `Event` modules. It
   brings `unix` with it.
+- `@rules_dx//ocaml:compiler_libs`: the modules of the compiler itself, such as
+  `Parsetree` and `Location`. Dune calls it `compiler-libs.common`. Generate
+  adds it for the modules that parse, print and walk source code. For any
+  other module of the compiler, list it yourself.
 
 ### Dune libraries
 
@@ -131,6 +127,51 @@ ocaml_dune_library(
 The package is copied to `<name>_ocamlpath/<package>` in findlib layout.
 `ocaml/tests/fixtures/dune_lib` is a working example.
 
+### Preprocessors
+
+A ppx rewrites a source file before it compiles. `ocaml_ppx` links the ppx
+libraries you name into one program, and `ppx` runs that program on a file:
+
+```python
+load("@rules_dx//ocaml:defs.bzl", "ocaml_module", "ocaml_ppx")
+
+ocaml_ppx(
+    name = "ppx_deriving_show_driver",
+    libraries = ["ppx_deriving.show"],
+    deps = ["@opam//ppx_deriving"],
+)
+
+ocaml_module(
+    name = "cart",
+    src = "cart.ml",
+    ppx = ":ppx_deriving_show_driver",
+    deps = ["@opam//ppx_deriving"],
+)
+```
+
+- `libraries` names the ppx libraries as `(preprocess (pps ...))` in a `dune`
+  file does.
+- `deps` names the opam packages of those libraries.
+- `ppx_args` on the module holds the options for the program.
+- The module lists the package in its own `deps` too, because the rewritten code
+  can call it.
+
+`dx generate` writes all of this when a `dune` file has `(preprocess (pps ...))`
+and `opam.lock.json` holds the packages. It does not read `per_module`,
+`staged_pps`, `action`, or options with `%{...}`. Set `ppx` yourself for those.
+Generate keeps a `ppx` you wrote.
+
+For a ppx library in your own workspace, write the program yourself. Make an
+`ocaml_binary`, name it in `ppx`, and give it this `main`:
+
+```ocaml
+module _ = Ppx_shop
+
+let () = Ppxlib.Driver.standalone ()
+```
+
+`Ppx_shop` is your library. The first line makes generate add it to `deps`.
+
 ## Generate
 
 `dx generate` writes an `ocaml_test` for each `*_test.ml` file, an
@@ -151,6 +192,33 @@ When the directory has a `dune` file, that file decides instead:
 - A `rule` that copies `greet.v5.ml` to `greet.ml` makes the module `Greet`
   from `greet.v5.ml`. An `enabled_if` on `%{ocaml_version}` picks the file for
   your compiler.
+- A `(preprocess (pps ...))` becomes a [preprocessor](#preprocessors).
+
+A dune `library` also keeps its module names apart, as dune does. Code outside
+the library writes `Shop.Cart`, so another library can have a `Cart` too:
+
+```starlark
+ocaml_module(
+    name = "cart",
+    src = "cart.ml",
+    library = "shop",
+)
+
+ocaml_library(
+    name = "shop",
+    manifest = [":cart"],
+    module_name = "shop",
+)
+```
+
+- Generate adds `library` to each module of the library. In your own targets, it
+  is the name of the library that the module belongs to.
+- When the library has no `shop.ml`, generate writes the `ocaml_library`. Its
+  `module_name` makes the module `Shop`, with one entry for each module in
+  `manifest`. When you have a `shop.ml`, that file is the module `Shop`, and
+  other code sees only what it names, such as `module Cart = Cart`.
+- A library with `(wrapped false)`, a virtual library, and a library in a
+  directory with `include_subdirs` keep their plain module names.
 
 A `dune` file written in OCaml syntax is not read. Targets you already have in
 the BUILD file stay as they are.
@@ -177,8 +245,8 @@ Generate finds the `ocaml_module` targets of your workspace, the
 `ocaml_signature` targets that no module uses as `sig`, and the libraries of
 the compiler. It also finds every public module of each package in
 `opam.lock.json`, such as `Lwt_list` from `lwt`. For a module of an
-`ocaml_dune_library` or an `ocaml_library`, add one line to the BUILD file of
-the package or of a parent directory:
+`ocaml_dune_library`, add one line to the BUILD file of the package or of a
+parent directory:
 
 ```starlark
 # gazelle:resolve ocaml Greet //greet
@@ -279,8 +347,9 @@ files.
 
 A target that sets its own `ppx` is left alone. To cover such a target:
 
-1. Link `@rules_dx//ocaml:bisect_ppx_rewriter` into your ppxlib driver, the
-   `ocaml_binary` that `ppx` names. Dune builds this library, so it is not
+1. Add `bisect_ppx` to the `libraries` of the `ocaml_ppx` that `ppx` names, and
+   `@rules_dx//ocaml:bisect_ppx_rewriter` to its `deps`. When `ppx` names an
+   `ocaml_binary`, add only the dep. Dune builds this library, so it is not
    available on Windows arm64.
 2. Set `coverage_ppx = True` on the target.
 

@@ -1,9 +1,10 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//ocaml:defs.bzl", "ocaml_module")
+load("@rules_dx//ocaml:defs.bzl", "ocaml_library", "ocaml_module")
 
 ocaml_module(
     name = "cart",
     src = "cart.ml",
+    library = "shop",
     visibility = ["//visibility:public"],
     deps = [":stock"],
 )
@@ -11,6 +12,17 @@ ocaml_module(
 ocaml_module(
     name = "stock",
     src = "stock.new.ml",
+    library = "shop",
+    visibility = ["//visibility:public"],
+)
+
+ocaml_library(
+    name = "shop",
+    manifest = [
+        ":cart",
+        ":stock",
+    ],
+    module_name = "shop",
     visibility = ["//visibility:public"],
 )
 

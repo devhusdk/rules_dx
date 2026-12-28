@@ -1,15 +1,17 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library", "thrift_library", "thrift_rust_library")
+load("@rules_dx//thrift:defs.bzl", "thrift_cc_library", "thrift_library")
+load("@rules_dx//thrift:java.bzl", "thrift_java_library")
+load("@rules_dx//thrift:rust.bzl", "thrift_rust_library")
 
 thrift_library(
-    name = "selected",
+    name = "selected_thrift",
     srcs = ["length.thrift"],
     visibility = ["//visibility:public"],
 )
 
 thrift_rust_library(
-    name = "selected_rust",
-    library = ":selected",
+    name = "selected_thrift_rust",
+    library = ":selected_thrift",
     visibility = ["//visibility:public"],
     deps = ["//tools:helper"] + select({
         "//tools:fast": ["//tools:quick"],
@@ -18,15 +20,15 @@ thrift_rust_library(
 )
 
 thrift_cc_library(
-    name = "selected_cc",
+    name = "selected_thrift_cc",
     visibility = ["//visibility:public"],
-    deps = [":selected"],
+    deps = [":selected_thrift"],
 )
 
 thrift_java_library(
-    name = "selected_java",
+    name = "selected_thrift_java",
     visibility = ["//visibility:public"],
-    deps = [":selected"],
+    deps = [":selected_thrift"],
 )
 
 starlark_library(

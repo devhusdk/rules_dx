@@ -1,1 +1,1 @@
-let () = Report.print Cart.total
+let () = Report.print Shop.Cart.total

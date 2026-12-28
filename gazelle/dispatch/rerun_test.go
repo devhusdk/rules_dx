@@ -1295,10 +1295,10 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			steps: []fixture.Step{
 				{
 					Write: files{"../../MODULE.bazel": "bazel_dep(name = \"rules_cc\")\nbazel_dep(name = \"rules_dx\")\ncargo = use_extension(\"@rules_dx//rust:extensions.bzl\", \"cargo\")\ncargo.from_cargo(name = \"crates\", cargo_lock = \"//:Cargo.lock\", cargo_toml = \"//:Cargo.toml\")\nuse_repo(cargo, \"crates\")\n", "a.fbs": "table A {}\n"},
-					Want:  files{"demo": "flatbuffers_library", "demo_cc": "flatbuffers_cc_library", "demo_rust": "flatbuffers_rust_library"},
+					Want:  files{"demo_fbs": "flatbuffers_library", "demo_fbs_cc": "flatbuffers_cc_library", "demo_fbs_rust": "flatbuffers_rust_library"},
 				},
-				{Write: files{"b.fbs": "table B {}\n"}, Want: files{"demo.srcs": `["a.fbs","b.fbs"]`, "demo_cc": "flatbuffers_cc_library", "demo_rust": "flatbuffers_rust_library"}},
-				{Replace: "name = \"demo_cc\",", New: "name = \"demo_cc\",\n    tags = [\"manual\"],", Remove: []string{"a.fbs", "b.fbs"}, Want: files{"demo": "", "demo_cc": "flatbuffers_cc_library", "demo_rust": ""}},
+				{Write: files{"b.fbs": "table B {}\n"}, Want: files{"demo_fbs.srcs": `["a.fbs","b.fbs"]`, "demo_fbs_cc": "flatbuffers_cc_library", "demo_fbs_rust": "flatbuffers_rust_library"}},
+				{Replace: "name = \"demo_fbs_cc\",", New: "name = \"demo_fbs_cc\",\n    tags = [\"manual\"],", Remove: []string{"a.fbs", "b.fbs"}, Want: files{"demo_fbs": "", "demo_fbs_cc": "flatbuffers_cc_library", "demo_fbs_rust": ""}},
 			},
 		},
 		{

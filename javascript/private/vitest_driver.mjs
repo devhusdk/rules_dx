@@ -6,6 +6,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const CONFIG = /[\\/]vite(?:st)?\.config\.[^\\/]+$/;
 const DECLARATION = /\.d\.[cm]?ts$/;
 const MODULE = /\.[cm]?[jt]sx?$/;
+const QUOTED_WORD = /(?:'[^']*'|\\.|[^\s'\\])+/g;
+const QUOTE = /'([^']*)'|\\(.)/g;
 const TEST_MODULE = /[._](?:test|spec)\.[cm]?[jt]sx?$/;
 const COMPILED = {
 	".ts": [".js"],
@@ -108,9 +110,8 @@ function copyWithLinkedPackages(source, target) {
 }
 
 function modulesOf(list) {
-	return list
-		.split(" ")
-		.map((file) => path.resolve(tree, file))
+	return (list.match(QUOTED_WORD) ?? [])
+		.map((word) => path.resolve(tree, word.replace(QUOTE, "$1$2")))
 		.filter((file) => MODULE.test(file) && !DECLARATION.test(file));
 }
 

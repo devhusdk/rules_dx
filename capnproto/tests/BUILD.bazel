@@ -1,4 +1,6 @@
-load("//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_java_library", "capnproto_library", "capnproto_rust_library")
+load("//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_library")
+load("//capnproto:java.bzl", "capnproto_java_library")
+load("//capnproto:rust.bzl", "capnproto_rust_library")
 load("//cc:defs.bzl", "cc_test")
 load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:failure_test.bzl", "failure_tests")
@@ -56,7 +58,10 @@ cc_test(
     ),
     linkstatic = True,
     visibility = ["//capnproto/tests/conformance:__pkg__"],
-    deps = [":shapes_cc"],
+    deps = [
+        ":shapes_cc",
+        "//capnproto:capnp",
+    ],
 )
 
 capnproto_cc_library(
@@ -77,6 +82,7 @@ cc_test(
     deps = [
         ":shapes_cc",
         ":shapes_cc_again",
+        "//capnproto:capnp",
     ],
 )
 
@@ -250,7 +256,10 @@ cc_test(
         ["/std:c++17"],
         ["-std=c++17"],
     ),
-    deps = [":relative_cc"],
+    deps = [
+        ":relative_cc",
+        "//capnproto:capnp",
+    ],
 )
 
 module_srcs(name = "module_srcs")

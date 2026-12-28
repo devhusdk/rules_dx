@@ -1,7 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
-load("//swift:defs.bzl", "swift_fuzz_test")
+load("//swift:defs.bzl", "swift_fuzz_test", "swift_library")
 
 package(default_testonly = True)
 
@@ -19,6 +19,35 @@ dx_fuzz_run_test(
     ]],
     data = [":parse_fuzz"],
     seed = "corpus/planted",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+swift_library(
+    name = "guided",
+    srcs = ["guided.swift"],
+    module_name = "Guided",
+)
+
+swift_fuzz_test(
+    name = "guided_fuzz",
+    srcs = ["guided_fuzz.swift"],
+    deps = [":guided"],
+)
+
+dx_fuzz_run_test(
+    name = "guided_fuzz_run_test",
+    timeout = "short",
+    commands = [[
+        "libfuzzer",
+        "$(rootpath :guided_fuzz)",
+    ]],
+    data = [":guided_fuzz"],
+    options = [
+        "--runs",
+        "2000000",
+        "--seed",
+        "1",
+    ],
     target_compatible_with = ["@platforms//os:linux"],
 )
 

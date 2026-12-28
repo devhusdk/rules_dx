@@ -1,3 +1,4 @@
+load("@bazel_lib//lib:params_file.bzl", "params_file")
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
@@ -15,6 +16,7 @@ go_library(
         "dune.go",
         "lang.go",
         "parser.go",
+        "ppx.go",
         "sexp.go",
         "stdlib.go",
         "stubs.go",
@@ -26,7 +28,6 @@ go_library(
     importpath = "github.com/devhusdk/rules_dx/gazelle/ocaml",
     visibility = [
         "//gazelle/dispatch:__pkg__",
-        "//gazelle/ocaml/stdlib_modules:__pkg__",
         "@dx_gazelle//:__pkg__",
     ],
     deps = [
@@ -44,15 +45,26 @@ go_library(
     ],
 )
 
+params_file(
+    name = "stdlib_modules_inputs",
+    out = "stdlib_mlis.params",
+    args = ["$(execpaths @dx_ocaml_src//:stdlib_mlis)"],
+    data = ["@dx_ocaml_src//:stdlib_mlis"],
+)
+
 run_binary(
     name = "stdlib_modules",
-    srcs = ["@dx_ocaml_src//:stdlib_mlis"],
+    srcs = [
+        "stdlib_mlis.params",
+        "@dx_ocaml_src//:stdlib_mlis",
+    ],
     outs = ["stdlib_modules.txt"],
     args = [
+        "interfaces",
         "$(execpath stdlib_modules.txt)",
-        "$(execpaths @dx_ocaml_src//:stdlib_mlis)",
+        "@$(execpath stdlib_mlis.params)",
     ],
-    tool = "//gazelle/ocaml/stdlib_modules",
+    tool = "//gazelle/stdlibgen",
 )
 
 copy_file(
@@ -70,6 +82,7 @@ go_test(
         "dune_test.go",
         "lang_test.go",
         "parser_test.go",
+        "ppx_test.go",
         "stubs_test.go",
     ],
     embed = [":ocaml"],

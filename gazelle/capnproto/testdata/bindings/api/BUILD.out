@@ -1,27 +1,29 @@
-load("@rules_dx//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_java_library", "capnproto_library", "capnproto_rust_library")
+load("@rules_dx//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_library")
+load("@rules_dx//capnproto:java.bzl", "capnproto_java_library")
+load("@rules_dx//capnproto:rust.bzl", "capnproto_rust_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 
 capnproto_library(
-    name = "api",
+    name = "api_capnp",
     srcs = ["point.capnp"],
     visibility = ["//visibility:public"],
 )
 
 capnproto_cc_library(
-    name = "api_cc",
+    name = "api_capnp_cc",
     visibility = ["//visibility:public"],
-    deps = [":api"],
+    deps = [":api_capnp"],
 )
 
 capnproto_java_library(
-    name = "api_java",
+    name = "api_capnp_java",
     visibility = ["//visibility:public"],
-    deps = [":api"],
+    deps = [":api_capnp"],
 )
 
 capnproto_rust_library(
-    name = "api_rust",
-    library = ":api",
+    name = "api_capnp_rust",
+    library = ":api_capnp",
     visibility = ["//visibility:public"],
 )
 

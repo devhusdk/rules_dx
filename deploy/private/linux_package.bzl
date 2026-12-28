@@ -24,8 +24,25 @@ def linux_package_config(package, version, arch, maintainer, description, conten
         "mtime": _MTIME,
         "name": package,
         "platform": "linux",
+        "rpm": {"buildhost": "localhost"},
         "version": version,
     })
+
+def _is_program(target):
+    """Returns whether a target is built to run; a plain file also names itself as its executable."""
+    return target[DefaultInfo].files_to_run.repo_mapping_manifest != None
+
+def _installed_file(ctx, target):
+    """Returns the one file a target installs."""
+    info = target[DefaultInfo]
+    if info.files_to_run.executable != None:
+        return info.files_to_run.executable
+    files = info.files.to_list()
+    if len(files) != 1:
+        fail("linux_package_deploy " + str(ctx.label) + ": " +
+             str(target.label) + " provides " + str(len(files)) +
+             " files, want exactly one")
+    return files[0]
 
 def _linux_package_impl(ctx):
     """Runs nfpm once for one package format."""
@@ -33,27 +50,19 @@ def _linux_package_impl(ctx):
     inputs = []
     config = ctx.actions.declare_file(ctx.label.name + ".nfpm.yaml")
     stage = "%s/%s.stage" % (config.dirname, ctx.label.name)
-    for target, dst in ctx.attr.contents.items():
+    installs = [(ctx.attr.binary, ctx.attr.install_path, True)] + [
+        (target, dst, _is_program(target))
+        for target, dst in ctx.attr.extra_files.items()
+    ]
+    for target, dst, program in installs:
         dst_error = linux_package_dst_error(dst)
         if dst_error != "":
             fail(dst_error + " (in " + str(ctx.label) + ")")
-        info = target[DefaultInfo]
-        executable = info.files_to_run.executable
-        if executable != None:
-            src = executable
-        else:
-            files = info.files.to_list()
-            if len(files) != 1:
-                fail("linux_package_deploy " + str(ctx.label) + ": " +
-                     str(target.label) + " provides " + str(len(files)) +
-                     " files, want exactly one")
-            src = files[0]
         contents_src = stage + "/" + str(len(inputs))
-        inputs.append(src)
-        mode = 493 if executable != None else 420
+        inputs.append(_installed_file(ctx, target))
         contents.append({
             "dst": dst,
-            "file_info": {"mode": mode, "mtime": _MTIME},
+            "file_info": {"mode": 493 if program else 420, "mtime": _MTIME},
             "src": contents_src,
             "type": "file",
         })
@@ -105,13 +114,14 @@ linux_package = rule(
     implementation = _linux_package_impl,
     cfg = platforms_transition(single = "linux_package_deploy"),
     attrs = {
-        "contents": attr.label_keyed_string_dict(
-            allow_files = True,
-            mandatory = True,
-            doc = "Files to install, mapped to their absolute install path.",
-        ),
+        "binary": attr.label(allow_files = True, mandatory = True, doc = "Program to install."),
         "description": attr.string(mandatory = True, doc = "Package description."),
+        "extra_files": attr.label_keyed_string_dict(
+            allow_files = True,
+            doc = "More files to install, mapped to their absolute install path.",
+        ),
         "format": attr.string(mandatory = True, values = LINUX_PACKAGE_FORMATS, doc = "Package format."),
+        "install_path": attr.string(mandatory = True, doc = "Absolute install path of binary."),
         "maintainer": attr.string(mandatory = True, doc = "Maintainer, as 'Name <email>'."),
         "package": attr.string(mandatory = True, doc = "Package name."),
         "version": attr.string(mandatory = True, doc = "Package version."),
@@ -162,18 +172,17 @@ def linux_package_deploy(
     if formats_error != "":
         fail(formats_error + where)
 
-    contents = {binary: install_path or "/usr/bin/" + pkg}
-    contents.update(extra_files)
-
     artifacts = []
     for fmt in formats:
         target = name + "_" + fmt
         linux_package(
             name = target,
             platforms = [str(label) for label in platform_labels(platforms)],
-            contents = contents,
+            binary = binary,
             description = description or pkg,
+            extra_files = extra_files,
             format = fmt,
+            install_path = install_path or "/usr/bin/" + pkg,
             maintainer = maintainer,
             package = pkg,
             version = version,

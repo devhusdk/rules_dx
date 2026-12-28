@@ -19,6 +19,12 @@ go_deps.from_file(go_mod = "//:go.mod")
 If you copy these lines by hand, also run `bazel mod tidy`, which adds the
 `use_repo` for your modules.
 
+Without Go on your machine, run `go mod tidy` with the Go that rules_dx fetches:
+
+```sh
+bazel run @@rules_go+//go -- mod tidy
+```
+
 To add another module and refresh the lock:
 
 ```sh

@@ -46,7 +46,10 @@ namespace RulesDx
                 };
                 runner.Start();
                 done.Wait();
-                _ = global::System.Threading.SpinWait.SpinUntil(() => runner.Status == AssemblyRunnerStatus.Idle, -1);
+                _ = global::System.Threading.SpinWait.SpinUntil(
+                    () => runner.Status == AssemblyRunnerStatus.Idle,
+                    -1
+                );
             }
             return failed == 0 ? 0 : 1;
         }

@@ -92,6 +92,7 @@ var indexKinds = []string{CudaKind, QtLibraryKind, QtModuleKind, QtRustKind}
 
 type ccLang struct {
 	*common.SingleLang
+	sourceIncludes map[label.Label][]string
 }
 
 func (l *ccLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
@@ -107,7 +108,7 @@ func (l *ccLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve
 func (l *ccLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	if set, ok := raw.(common.ImportSet); ok && leafKinds[r.Kind()] && r.Attr("dynamic_deps") == nil {
 		set.Projects = slices.Clip(set.Projects)
-		for _, library := range implementations(c, ix, set.Names, from) {
+		for _, library := range l.implementations(c, ix, set.Names, from) {
 			if !slices.Contains(set.Projects, library) {
 				set.Projects = append(set.Projects, library)
 			}
@@ -184,7 +185,7 @@ func isPlaced(name string) bool {
 }
 
 func NewLanguage() language.Language {
-	return &ccLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
+	return &ccLang{sourceIncludes: map[label.Label][]string{}, SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		Kinds:        ccKinds,
@@ -197,7 +198,7 @@ func NewLanguage() language.Language {
 			QtTestKind:     "@rules_dx//qt:defs.bzl",
 			QtBinaryKind:   "@rules_dx//qt:defs.bzl",
 			QtModuleKind:   "@rules_dx//qt:defs.bzl",
-			QtRustKind:     "@rules_dx//qt:defs.bzl",
+			QtRustKind:     "@rules_dx//qt:rust.bzl",
 		},
 		IndexKinds:     indexKinds,
 		Directives:     []string{common.CudaArchsDirective},
@@ -230,7 +231,8 @@ func languageHeaders(name string) (pkg, target string, ok bool) {
 	case name == "jni.h":
 		return "java", "jni", true
 	default:
-		return "", "", false
+		target, ok = capnprotoTarget(name)
+		return "capnproto", target, ok
 	}
 }
 
@@ -290,7 +292,7 @@ func noticeUndeclaredModules(args language.GenerateArgs, parsed lexCache) {
 			if len(modules) == 0 {
 				continue
 			}
-			common.NoticeSkippedFile(path.Join(args.Rel, name), fmt.Sprintf(
+			common.NoticeSkippedFileOnce("module "+strings.Join(modules, " "), path.Join(args.Rel, name), fmt.Sprintf(
 				"includes <%s> from the Bazel module %s, which MODULE.bazel does not declare: unless your own target provides it, run `dx add --apply bazel:%s <version>`",
 				include, strings.Join(modules, " or "), modules[0]))
 		}
@@ -409,8 +411,12 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 			if usesQt(parsed, contents) || common.ExistingRule(args.File, QtLibraryKind, r.Name()) != nil {
 				r.SetKind(QtLibraryKind)
 				setMocHeaders(r, parsed, contents)
+				if r.Attr(mocHdrs) == nil {
+					setHeaderLanguage(r, parsed, contents)
+				}
 				return setQtModules(args.File, r, parsed, contents, "core")
 			}
+			setHeaderLanguage(r, parsed, contents)
 			return nil
 		},
 		Binaries: &common.BinarySpec{

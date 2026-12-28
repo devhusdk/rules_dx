@@ -73,7 +73,9 @@ How packages load:
   that the pinned PHP does not have. The error names the package once, also
   when many programs need it. Remove the package from `composer.json`, or keep it
   out of `deps`: add `# gazelle:dx_ignore_import php <import>` to the
-  `BUILD.bazel` file and run `dx generate --apply`.
+  `BUILD.bazel` file and run `dx generate --apply`. `dx generate --apply`
+  warns about such a package when it writes the lock. It checks the PHP of the
+  machine that runs it.
 - Bazel builds each package once. A target links the packages it needs under
   `vendor/<name>/` and writes their lock entries into
   `vendor/composer/installed.json`. The same `composer dump-autoload` then

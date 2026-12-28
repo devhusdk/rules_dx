@@ -31,10 +31,19 @@ or `mvn`.
    dx test
    ```
 
-5. If the repo has a Makefile, CMake files, a Gradle or Maven build, or npm
+5. If you still run other tools that read every file below the root, exclude
+   `bazel-*` in them. These are links to Bazel's build outputs, and a tool that
+   follows them reads thousands of files that are not yours. For Sphinx, add
+   the pattern to `conf.py`:
+
+   ```python
+   exclude_patterns = ["bazel-*"]
+   ```
+
+6. If the repo has a Makefile, CMake files, a Gradle or Maven build, or npm
    scripts, [move its build scripts](#move-your-build-scripts).
 
-6. Commit the files listed in [What to commit](#what-to-commit).
+7. Commit the files listed in [What to commit](#what-to-commit).
 
 ## What `dx init --apply` writes
 

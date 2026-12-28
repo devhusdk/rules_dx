@@ -61,6 +61,7 @@ starlark_library(
         "native_gem.bzl",
         "rust_gems.bzl",
         "sorbet.BUILD.bazel",
+        "stdlib.bzl",
         "toolchain.bzl",
     ],
 )

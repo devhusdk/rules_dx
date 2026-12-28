@@ -15,6 +15,7 @@ const (
 	typesName        = "framework_types"
 	typesSourcesKind = "javascript_types_sources"
 	typesSourcesName = "types_srcs"
+	globalsName      = "global_types"
 )
 
 var typesKinds = map[string]rule.KindInfo{
@@ -138,7 +139,7 @@ func dropStaleTypes(args language.GenerateArgs, result *language.GenerateResult)
 	}
 	for _, r := range args.File.Rules {
 		ours := r.Kind() == typesKind && r.Name() == typesName ||
-			r.Kind() == typesSourcesKind && r.Name() == typesSourcesName ||
+			r.Kind() == typesSourcesKind && (r.Name() == typesSourcesName || r.Name() == globalsName) ||
 			r.Kind() == configKind && r.Name() == configName && r.Attr("generated_types") != nil && !common.IsFile(args.Config, path.Join(args.Rel, tsconfigFile))
 		if ours && common.ExistingRule(&rule.File{Rules: result.Gen}, r.Kind(), r.Name()) == nil {
 			result.Empty = append(result.Empty, rule.NewRule(r.Kind(), r.Name()))

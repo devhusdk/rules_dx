@@ -1,5 +1,4 @@
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
-load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("//gazelle:generation.bzl", "language_generation_test")
@@ -38,24 +37,15 @@ go_library(
 )
 
 run_binary(
-    name = "boot_modules_generated",
-    srcs = [
-        "//haskell:ghc_exe",
-        "//haskell:ghc_files",
-    ],
-    outs = ["generated/boot_modules.txt"],
+    name = "boot_modules",
+    srcs = ["@dx_haskell_boot_packages//:package_configs"],
+    outs = ["boot_modules.txt"],
     args = [
-        "$(execpath //haskell:ghc_exe)",
-        "$(execpath generated/boot_modules.txt)",
+        "haskell",
+        "$(execpath boot_modules.txt)",
+        "$(execpaths @dx_haskell_boot_packages//:package_configs)",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
-    tool = "//gazelle/haskell/boot_modules",
-)
-
-write_source_files(
-    name = "update_boot_modules",
-    files = {"boot_modules.txt": "generated/boot_modules.txt"},
-    visibility = ["//core/modules:__pkg__"],
+    tool = "//gazelle/stdlibgen",
 )
 
 language_generation_test(name = "generation_test")

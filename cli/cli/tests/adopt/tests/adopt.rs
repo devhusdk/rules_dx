@@ -190,6 +190,33 @@ fn init_maps_the_imports_that_a_locked_wheel_holds() {
 }
 
 #[test]
+fn init_copies_project_settings_when_generate_fails() {
+    let (_guard, root, home) = setup("adopt-failed-generate");
+    fs::create_dir_all(root.join("lib")).expect("lib");
+    write(
+        &root.join("lib/Lib.csproj"),
+        "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>disable</Nullable></PropertyGroup></Project>",
+    );
+    write(
+        &root.join("lib/BUILD.bazel"),
+        "csharp_library(\n    name = \"lib\",\n)\n",
+    );
+    let imported = "{\"manifest\":\"Directory.Packages.props\",\"unmoved\":[],\"attributes\":{\"lib\":[{\"name\":\"nullable\",\"on\":{\"every\":[\"csharp_library\"]},\"value\":\"disable\"}]}}";
+    let env = [
+        ("DX_FAKE_GAZELLE", "missing-gazelle"),
+        ("DX_FAKE_IMPORT", imported),
+    ];
+    let out = dx_with_env(&root, &home, &["init", "--apply"], &env);
+    assert_ne!(out.code, 0i32, "{}{}", out.stdout, out.stderr);
+    assert!(
+        read(&root.join("lib/BUILD.bazel")).contains("nullable = \"disable\""),
+        "{}{}",
+        out.stdout,
+        out.stderr
+    );
+}
+
+#[test]
 fn init_apply_streams_events_in_an_agent_session() {
     let (_guard, root, home) = setup("adopt-agent");
     let agent = [("CLAUDECODE", "1")];

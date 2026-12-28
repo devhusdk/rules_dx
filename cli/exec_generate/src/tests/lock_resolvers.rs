@@ -105,6 +105,26 @@ fn generate_apply_runs_the_maven_resolver_for_a_missing_lock() {
 }
 
 #[test]
+fn a_resolver_warning_reaches_the_terminal_and_json_without_failing_the_lock() {
+    let hub = dx_families::hub("maven").expect("setup.hubs entry maven");
+    for (mode, args) in [
+        ("plain", ["generate", "--apply"].as_slice()),
+        ("json", ["generate", "--apply", "--output=json"].as_slice()),
+    ] {
+        let mut harness = Harness::new(&format!("generate-lock-warning-{mode}"));
+        harness.write_source(&hub.manifest, "");
+        harness.write_source("BUILD.bazel", "");
+        harness.intended = Some(intended_witness("default", true, "", ""));
+        harness.lock_warnings = Some("first package\nsecond package\n".to_owned());
+        let (_, out, err) = harness.run(args);
+        let shown = if mode == "json" { &out } else { &err };
+        for warning in ["first package", "second package"] {
+            assert!(shown.contains(warning), "{out}{err}");
+        }
+    }
+}
+
+#[test]
 fn a_flutter_project_gets_its_first_lock_from_the_flutter_sdk() {
     let mut harness = Harness::new("generate-flutter-lock");
     let hub = dx_families::hub("pub").expect("setup.hubs entry pub");
@@ -326,11 +346,16 @@ fn apply_runs_the_built_launcher_without_bazel_run() {
     );
     let workspace = harness.workspace.to_string_lossy().into_owned();
     let env = &harness.seen_env.borrow()[at];
+    let set: Vec<(&str, &str)> = env
+        .iter()
+        .filter(|(key, _)| key != dx_lock::WARNINGS_ENV)
+        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .collect();
     assert_eq!(
-        *env,
+        set,
         [
-            ("BUILD_WORKSPACE_DIRECTORY".to_owned(), workspace.clone()),
-            ("BUILD_WORKING_DIRECTORY".to_owned(), workspace)
+            ("BUILD_WORKSPACE_DIRECTORY", workspace.as_str()),
+            ("BUILD_WORKING_DIRECTORY", workspace.as_str())
         ]
     );
 }

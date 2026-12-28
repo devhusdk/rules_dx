@@ -47,6 +47,24 @@ swift_platforms_transition = platforms_transition(
     outputs = SWIFT_PLATFORM_SETTINGS,
     platforms = _swift_upstream_platforms,
 )
+
+_FUZZ = str(Label("//swift/private:fuzz_flag"))
+
+def _swift_program_transition(fuzz):
+    """Returns the transition of a program, which sets whether libFuzzer reads the coverage of the Swift modules it links."""
+
+    def _settings(settings, attr, platforms):
+        return swift_platform_settings(settings, attr, platforms) | {_FUZZ: fuzz}
+
+    return platforms_transition(
+        _settings,
+        inputs = SWIFT_PLATFORM_SETTINGS,
+        outputs = SWIFT_PLATFORM_SETTINGS + [_FUZZ],
+        platforms = _swift_upstream_platforms,
+    )
+
+_swift_program_platforms_transition = _swift_program_transition(fuzz = False)
+_swift_fuzz_platforms_transition = _swift_program_transition(fuzz = True)
 SWIFT_WINDOWS_RUNTIME_DLLS = select({
     Label("//swift/private/platforms:is_windows_aarch64"): [Label("@dx_swift_windows_aarch64//:runtime_dlls")],
     Label("//swift/private/platforms:is_windows_x86_64"): [Label("@dx_swift_windows_x86_64//:runtime_dlls")],
@@ -113,20 +131,24 @@ def _swift_executable_providers(ctx, upstream):
         runfiles = _swift_profile_tool_runfiles(ctx),
     )]
 
-_swift_binary_forward = dx_executable_forward_rule(
-    _SWIFT,
-    "executable",
-    dx_forward_spec(
-        provides = DX_EXEC_PROVIDES,
-        extra_attrs = SWIFT_PLATFORM_ATTRS | dx_runtime_dlls_attr() | _swift_profile_tool_attrs("exec"),
-        extra_providers = _swift_executable_providers,
-        upstream_aspects = [swift_modules_aspect],
-        upstream_cfg = swift_platforms_transition,
-        toolchains = binary_check_toolchains(),
-        cfg = dx_msvc_crt_reset_transition,
-        sibling_files = dx_runtime_dlls,
-    ),
-)
+def _swift_binary_forward_rule(upstream_cfg):
+    return dx_executable_forward_rule(
+        _SWIFT,
+        "executable",
+        dx_forward_spec(
+            provides = DX_EXEC_PROVIDES,
+            extra_attrs = SWIFT_PLATFORM_ATTRS | dx_runtime_dlls_attr() | _swift_profile_tool_attrs("exec"),
+            extra_providers = _swift_executable_providers,
+            upstream_aspects = [swift_modules_aspect],
+            upstream_cfg = upstream_cfg,
+            toolchains = binary_check_toolchains(),
+            cfg = dx_msvc_crt_reset_transition,
+            sibling_files = dx_runtime_dlls,
+        ),
+    )
+
+_swift_binary_forward = _swift_binary_forward_rule(_swift_program_platforms_transition)
+_swift_fuzz_binary_forward = _swift_binary_forward_rule(_swift_fuzz_platforms_transition)
 
 def _swift_test_coverage(ctx, upstream):
     return dx_native_test_coverage(
@@ -145,7 +167,7 @@ _swift_forward_test = dx_executable_forward_rule(
         extra_attrs = SWIFT_PLATFORM_ATTRS | dx_runtime_dlls_attr() | dx_lcov_merger_attr() | dx_native_coverage_attrs() | _swift_profile_tool_attrs(config.exec(exec_group = "test")),
         extra_providers = _swift_executable_providers,
         upstream_aspects = [swift_modules_aspect],
-        upstream_cfg = swift_platforms_transition,
+        upstream_cfg = _swift_program_platforms_transition,
         coverage_providers = _swift_test_coverage,
         coverage_tools = dx_native_coverage_tools(),
         toolchains = dx_native_coverage_toolchains() + binary_check_toolchains(),
@@ -218,13 +240,25 @@ def swift_package_library(name, srcs, settings, visibility = None, **kwargs):
     upstream_kwargs = dx_append_flags(upstream_kwargs, "features", _STATIC + _INDEX)
     _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs)
 
+_FUZZ_COPTS = ["-sanitize=fuzzer,address"]
+
 def _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs, checks = None, outputs = None):
+    upstream_kwargs = dx_append_flags(upstream_kwargs, "copts", select({
+        Label("//swift/private:fuzz"): _FUZZ_COPTS,
+        "//conditions:default": [],
+    }))
     dx_wrap(name, _swift_library, _swift_library_forward, srcs, checks = checks, outputs = outputs, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = srcs or [], extra_forward_kwargs = {"hdrs": kwargs.get("hdrs"), "swift_platforms": swift_linux_platforms()}, **kwargs)
+
+def _declare_binary(name, forward_rule, srcs, visibility, kwargs):
+    kwargs = swift_kwargs(kwargs)
+    dx_wrap_binary(name, _swift_binary, forward_rule, srcs, checks = SWIFT_CHECKS, visibility = visibility, upstream_kwargs = _swift_coverage_kwargs(kwargs), quality_srcs = srcs or [], extra_forward_kwargs = _swift_forward_kwargs(), **kwargs)
 
 def swift_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Wraps swift_binary and builds it with the pinned Swift."""
-    kwargs = swift_kwargs(kwargs)
-    dx_wrap_binary(name, _swift_binary, _swift_binary_forward, srcs, checks = SWIFT_CHECKS, visibility = visibility, upstream_kwargs = _swift_coverage_kwargs(kwargs), quality_srcs = srcs or [], extra_forward_kwargs = _swift_forward_kwargs(), **kwargs)
+    _declare_binary(name, _swift_binary_forward, srcs, visibility, kwargs)
+
+def _swift_fuzz_binary(name, *, srcs = None, visibility = None, **kwargs):
+    _declare_binary(name, _swift_fuzz_binary_forward, srcs, visibility, kwargs)
 
 def _swift_forward_kwargs():
     """Returns the forwarder kwargs naming the platform and the Swift runtime DLLs."""
@@ -267,13 +301,13 @@ def swift_fuzz_test(name, *, srcs = None, visibility = None, tags = None, copts 
     """A libFuzzer binary with AddressSanitizer plus a `<name>_run` runner for `dx fuzz`. Linux only."""
     binary_kwargs = {
         "srcs": srcs,
-        "copts": ["-sanitize=fuzzer,address"] + (copts or []),
+        "copts": _FUZZ_COPTS + (copts or []),
         "linkopts": linkopts or [],
         "deps": (kwargs.pop("deps", None) or []) + [Label("//swift/private/toolchain:libfuzzer"), Label("//swift/private/toolchain:asan_runtime")],
         "features": (kwargs.pop("features", None) or []) + ["swift.no_entry_point_rename"],
         "target_compatible_with": SWIFT_FUZZ_COMPATIBLE_WITH,
     }
-    dx_fuzz_test(name, swift_binary, binary_kwargs, tags = tags, visibility = visibility, pinned_libfuzzer = False, **kwargs)
+    dx_fuzz_test(name, _swift_fuzz_binary, binary_kwargs, tags = tags, visibility = visibility, pinned_libfuzzer = False, **kwargs)
 
 _swift_benchmark_lib = dx_private_dep_rule(
     Label("//swift/private/bench"),

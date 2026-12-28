@@ -1,5 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//capnproto:defs.bzl", "capnproto_library", "capnproto_rust_library")
+load("//capnproto:defs.bzl", "capnproto_library")
+load("//capnproto:rust.bzl", "capnproto_rust_library")
 
 package(default_visibility = ["//capnproto:__subpackages__"])
 

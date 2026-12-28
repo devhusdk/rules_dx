@@ -2,7 +2,7 @@
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core:resources.bzl", "dx_tiny_resources")
-load(":constants.bzl", "QT_CC_HDRS", "QT_GENERATED", "QT_QML_SRCS", "QT_TOOL_ENV")
+load(":constants.bzl", "QT_CC_HDRS", "QT_CC_SRCS", "QT_GENERATED", "QT_QML_SRCS", "QT_TOOL_ENV")
 load(":providers.bzl", "QtInfo")
 load(":text.bzl", "qt_identifier", "qt_module_path", "qt_qmldir", "qt_qrc", "qt_relative", "qt_stem", "qt_version_parts")
 load(":validate.bzl", "qt_uri_error")
@@ -39,7 +39,28 @@ def _flag_args(ctx):
         args.append("-D" + define)
     return args
 
+def _run_moc(ctx, src, flags, include_flags, inputs, outputs):
+    args = ctx.actions.args()
+    args.add_all(flags)
+    args.add("-o", outputs[0])
+    args.add("-I.")
+    args.add("-I" + ctx.bin_dir.path)
+    for format, values in include_flags:
+        args.add_all(values, format_each = format)
+    args.add_all(_flag_args(ctx))
+    args.add(src)
+    ctx.actions.run(
+        executable = ctx.executable.moc,
+        arguments = [args],
+        inputs = inputs,
+        outputs = outputs,
+        env = QT_TOOL_ENV,
+        mnemonic = "QtMoc",
+        progress_message = "Running moc on %{input}",
+    )
+
 def _moc(ctx, include_flags, headers, generated):
+    inputs = depset(ctx.files.moc_hdrs + ctx.files.hdrs + generated, transitive = headers)
     sources = []
     metatypes = []
     for header in ctx.files.moc_hdrs:
@@ -49,28 +70,29 @@ def _moc(ctx, include_flags, headers, generated):
         include = header.short_path
         if include.startswith("../"):
             include = include[3:].partition("/")[2]
-        args = ctx.actions.args()
-        args.add("--output-json")
-        args.add("-o", out)
-        args.add("-f" + include)
-        args.add("-I.")
-        args.add("-I" + ctx.bin_dir.path)
-        for format, values in include_flags:
-            args.add_all(values, format_each = format)
-        args.add_all(_flag_args(ctx))
-        args.add(header)
-        ctx.actions.run(
-            executable = ctx.executable.moc,
-            arguments = [args],
-            inputs = depset(ctx.files.moc_hdrs + ctx.files.hdrs + generated, transitive = headers),
-            outputs = [out, json],
-            env = QT_TOOL_ENV,
-            mnemonic = "QtMoc",
-            progress_message = "Running moc on %{input}",
-        )
+        _run_moc(ctx, header, ["--output-json", "-f" + include], include_flags, inputs, [out, json])
         sources.append(out)
         metatypes.append(json)
     return sources, metatypes
+
+def _moc_included(ctx, include_flags, headers, generated):
+    """Returns the `<name>.moc` files that the sources in `moc_srcs` include."""
+    private_headers = [f for f in ctx.files.srcs if "." + f.extension in QT_CC_HDRS]
+    readable = ctx.files.moc_hdrs + ctx.files.hdrs + private_headers + generated
+    outputs = []
+    names = {}
+    for src in ctx.files.moc_srcs:
+        qt_relative(ctx, src, "moc source")
+        if src not in ctx.files.srcs:
+            fail(str(ctx.label) + ": moc source '" + str(src.owner) + "' must also be in srcs")
+        name = qt_stem(src) + ".moc"
+        if name in names:
+            fail(str(ctx.label) + ": moc sources '" + names[name] + "' and '" + str(src.owner) + "' both produce " + name + "; give each its own target")
+        names[name] = str(src.owner)
+        out = ctx.actions.declare_file(QT_GENERATED + "/" + _base(ctx) + "/" + name)
+        _run_moc(ctx, src, [], include_flags, depset([src] + readable, transitive = headers), [out])
+        outputs.append(out)
+    return outputs
 
 def _collect(ctx, metatypes):
     out = ctx.actions.declare_file(QT_GENERATED + "/" + _base(ctx) + "/" + _base(ctx) + "_metatypes.json")
@@ -253,6 +275,7 @@ def _qt_generate_impl(ctx):
         DefaultInfo(files = depset(module_files)),
         OutputGroupInfo(
             qt_hdrs = depset(public),
+            qt_mocs = depset(_moc_included(ctx, include_flags, headers, public)),
             qt_srcs = depset(sources),
         ),
         QtInfo(metatypes = depset([collected] if collected != None else [], transitive = [dep_metatypes]), translations = translations),
@@ -272,12 +295,14 @@ qt_generate = rule(
         "metatypes": attr.label_list(allow_files = [".json"], doc = "Qt module metatypes for qmltyperegistrar."),
         "moc": attr.label(cfg = "exec", executable = True, doc = "moc executable."),
         "moc_hdrs": attr.label_list(allow_files = QT_CC_HDRS, doc = "Headers moc reads."),
+        "moc_srcs": attr.label_list(allow_files = QT_CC_SRCS, doc = "Sources that include their own moc output."),
         "qml_depends": attr.string_list(doc = "QML modules the qmldir depends on."),
         "qml_srcs": attr.label_list(allow_files = QT_QML_SRCS, doc = "QML and JavaScript module sources."),
         "qmltyperegistrar": attr.label(cfg = "exec", executable = True, doc = "qmltyperegistrar executable."),
         "rcc": attr.label(cfg = "exec", executable = True, doc = "rcc executable."),
         "resource_prefix": attr.string(default = "/", doc = "Resource path prefix."),
         "resources": attr.label_list(allow_files = True, doc = "Files compiled into Qt resources."),
+        "srcs": attr.label_list(allow_files = True, doc = "Sources of the target, whose headers moc may include."),
         "translations": attr.label_list(allow_files = [".ts"], doc = "Qt Linguist sources compiled into resources."),
         "uic": attr.label(cfg = "exec", executable = True, doc = "uic executable."),
         "uri": attr.string(doc = "QML module URI."),

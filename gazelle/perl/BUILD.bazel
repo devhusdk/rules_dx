@@ -1,15 +1,11 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("//gazelle:generation.bzl", "language_generation_test")
-load("//perl:defs.bzl", "perl_binary", "perl_test")
+load("//perl:defs.bzl", "perl_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
-
-exports_files(
-    ["corelist.txt"],
-    visibility = ["//perl/private/tools/lock:__pkg__"],
-)
 
 go_library(
     name = "perl",
@@ -24,7 +20,7 @@ go_library(
         "stdlib.go",
         "support.go",
     ],
-    embedsrcs = ["corelist.txt"],
+    embedsrcs = [":corelist"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/perl",
     visibility = [
         "//gazelle/dispatch:__pkg__",
@@ -44,24 +40,20 @@ go_library(
     ],
 )
 
+run_binary(
+    name = "corelist",
+    outs = ["corelist.txt"],
+    args = ["$(execpath corelist.txt)"],
+    tool = ":corelist_dump",
+    visibility = ["//perl/private/tools/lock:__pkg__"],
+)
+
 language_generation_test(name = "generation_test")
 
 perl_binary(
     name = "corelist_dump",
     srcs = ["corelist_dump.pl"],
     main = "corelist_dump.pl",
-)
-
-perl_test(
-    name = "corelist_test",
-    srcs = ["corelist_dump.pl"],
-    args = [
-        "--check",
-        "$(rootpath corelist.txt)",
-    ],
-    data = ["corelist.txt"],
-    main = "corelist_dump.pl",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 go_test(

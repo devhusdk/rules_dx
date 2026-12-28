@@ -120,13 +120,9 @@ func orderSourcesByDependency(sources []string, contents map[string][]byte, pars
 		stem := common.Stem(src, SupportedExts)
 		n, ok := byStem[stem]
 		if !ok {
-			id := common.ClassIdentity(src, SupportedExts)
-			n = &sourceNode{stem: stem, declared: map[string]bool{id: true}, deps: make(map[*sourceNode]string)}
+			n = &sourceNode{stem: stem, declared: make(map[string]bool), deps: make(map[*sourceNode]string)}
 			byStem[stem] = n
 			nodes = append(nodes, n)
-			if _, taken := owner[id]; !taken {
-				owner[id] = n
-			}
 		}
 		n.files = append(n.files, src)
 	}
@@ -140,8 +136,16 @@ func orderSourcesByDependency(sources []string, contents map[string][]byte, pars
 	}
 	declaredBy := make(map[string][]*sourceNode)
 	for _, n := range nodes {
+		id := common.ClassIdentity(n.first(), SupportedExts)
 		for _, src := range n.files {
-			for _, name := range ParseDeclaredNames(contents[src]) {
+			names := ParseDeclaredNames(contents[src])
+			if _, declared := parseTopDecl(maskedLines(contents[src])); !declared || slices.Contains(names, id) {
+				n.declared[id] = true
+				if _, taken := owner[id]; !taken {
+					owner[id] = n
+				}
+			}
+			for _, name := range names {
 				if n.declared[name] {
 					continue
 				}

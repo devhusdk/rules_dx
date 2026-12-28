@@ -169,6 +169,15 @@ function readManifest(string $path): array
 }
 
 /** @param list<string> $args */
+function loaded(array $args): void
+{
+    if (count($args) !== 1) {
+        fail("usage: tool.php loaded <out>");
+    }
+    file_put_contents($args[0], implode("\n", get_loaded_extensions()) . "\n");
+}
+
+/** @param list<string> $args */
 function extensions(array $args): void
 {
     if (count($args) < 3) {
@@ -532,6 +541,9 @@ match ($command) {
     "lint" => lint(expandParamFile($rest)),
     "autoload" => autoload(expandParamFile($rest)),
     "extensions" => extensions($rest),
+    "loaded" => loaded($rest),
     "package" => package(expandParamFile($rest)),
-    default => fail("usage: tool.php lint|autoload|extensions|package ..."),
+    default => fail(
+        "usage: tool.php lint|autoload|extensions|loaded|package ...",
+    ),
 };

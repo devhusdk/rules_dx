@@ -1,5 +1,5 @@
 use super::git::{git_output_of, git_state_of, local_tag_commit};
-use super::tree::read_batch;
+use super::tree::{TreeFile, consumer_files, read_batch};
 use super::{
     Candidate, CandidateError, GitError, candidate_module_file, remote_tag_commit,
     stage_local_registry,
@@ -17,6 +17,22 @@ const PEELED: &str = "b948904f2f0f479b8f8197694b30184b0d2ed1c1";
 type Check = fn(&CandidateError) -> bool;
 
 const MODULE: &str = "module(\n    name = \"rules_dx\",\n    version = \"0.0.0\",\n    compatibility_level = 1,\n)\n\nbazel_dep(name = \"rules_cc\", version = \"0.1.1\")\nsingle_version_override(\n    module_name = \"rules_cc\",\n    patches = [\"//patches:x.patch\"],\n    patch_strip = 1,\n)\next = use_extension(\"//lib:ext.bzl\", \"ext\")\nuse_repo(ext, \"thing\")\n";
+
+#[test]
+fn the_consumer_gets_configs_the_build_generates() {
+    let consumer = TreeFile {
+        data: b"module(name = \"consumer\")\n".to_vec(),
+        mode: 0o644,
+        path: "e2e/MODULE.bazel".to_owned(),
+    };
+    let generated = consumer_files(&[consumer]).expect("consumer files");
+    assert!(!generated.is_empty());
+    assert!(
+        generated
+            .iter()
+            .all(|file| file.path.starts_with("e2e/.dx/"))
+    );
+}
 
 #[test]
 fn candidate_identity_is_one_version_and_commit() {

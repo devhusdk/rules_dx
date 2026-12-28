@@ -30,6 +30,7 @@ rust_library(
     srcs = [":shipped_configs_gen"],
     compile_data = ["//core/quality/configs:files"],
     visibility = VIS_CLI + [
+        "//deploy/private/release:__pkg__",
         "//tools/testing:__pkg__",
         "//tools/testing/consumer:__pkg__",
     ],

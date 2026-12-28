@@ -29,8 +29,6 @@ go_library(
 )
 "#;
 
-const CGO_ON_WINDOWS: &str = "cgo needs the MinGW (GNU) ABI on Windows, and the Windows toolchains of rules_dx use the MSVC ABI";
-
 const FIRST_CC_BUILD: &str = r#"load("@rules_dx//cc:defs.bzl", "cc_library")
 
 cc_library(
@@ -528,14 +526,7 @@ pub fn commands_analyse_without_cc(var: &str) {
     }
     let families = format!("--repo_env=DX_FAMILIES=cc,{}", guard.langs.join(","));
     plan(&case, "build", Some(&families), &["//first:first"]);
-    if OS == "windows" {
-        let msvc = case.bazel(&["build", "--nobuild", &families, "//cgo:cgo"]);
-        let text = msvc.combined();
-        assert!(!msvc.status.success(), "//cgo:cgo: {text}");
-        assert!(text.contains(CGO_ON_WINDOWS), "//cgo:cgo: {text}");
-    } else {
-        plan(&case, "build", Some(&families), &["//cgo:cgo"]);
-    }
+    plan(&case, "build", Some(&families), &["//cgo:cgo"]);
 }
 
 #[inline]

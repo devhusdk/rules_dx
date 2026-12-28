@@ -33,21 +33,41 @@ def build_file(package, lang = "elixir"):
         "",
     ])
 
+def assets_build_file(package):
+    """Returns the BUILD file text of a decoded lock package that holds only files."""
+    return "\n".join([
+        "filegroup(",
+        '    name = "%s",' % package["name"],
+        '    srcs = glob(["**"], exclude = ["BUILD.bazel"]),',
+        '    visibility = ["//visibility:public"],',
+        ")",
+        "",
+    ])
+
+def package_folder(package):
+    """Returns the path of the folder a decoded lock package uses in its archive, with a leading slash, or an empty string for the whole archive."""
+    sparse = package.get("extra", {}).get("sparse")
+    return "/" + sparse if sparse else ""
+
+def _written_build_file(rctx, package):
+    if package.get("extra", {}).get("assets"):
+        return assets_build_file(package)
+    return build_file(package, "elixir" if rctx.path(package["name"] + "/" + rctx.attr.manifest).exists else "erlang")
+
 def _hex_repo_impl(rctx):
     packages = json.decode(rctx.attr.lock)["packages"]
     hex_extract(rctx, [struct(
-        output = package["name"],
+        output = package["name"] + package_folder(package),
         package = package["name"],
         sha256 = archive["sha256"],
-        strip_prefix = archive.get("strip_prefix", ""),
+        strip_prefix = archive["strip_prefix"] + package_folder(package) if archive.get("strip_prefix") else "",
         urls = archive["urls"],
         version = package["version"],
     ) for package in packages for archive in package["archives"]])
     for package in packages:
         name = package["name"]
         annotated = rctx.attr.build_files.get(name)
-        lang = "elixir" if rctx.path(name + "/" + rctx.attr.manifest).exists else "erlang"
-        rctx.file(name + "/BUILD.bazel", rctx.read(annotated) if annotated else build_file(package, lang))
+        rctx.file(name + "/BUILD.bazel", rctx.read(annotated) if annotated else _written_build_file(rctx, package))
     rctx.file("BUILD.bazel", "")
     return rctx.repo_metadata(reproducible = True)
 

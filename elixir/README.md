@@ -51,9 +51,26 @@ A package from GitHub works like one from Hex:
 ```
 
 The lock pins its commit and a checksum. A package that follows a branch keeps
-the commit in `mix.lock`. `sparse`, `subdir`, `submodules`, other git
-hosts, `:path` packages and private Hex repositories fail with a message that
-names the package.
+the commit in `mix.lock`. `subdir`, `submodules`, other git hosts, `:path`
+packages and private Hex repositories fail with a message that names the
+package.
+
+A package with `app: false` and `compile: false` holds only files, such as the
+icons of a new Phoenix app:
+
+```elixir
+{:heroicons,
+ github: "tailwindlabs/heroicons",
+ tag: "v2.2.0",
+ sparse: "optimized",
+ app: false,
+ compile: false,
+ depth: 1}
+```
+
+`@hex//heroicons` is then a `filegroup` of these files, and `sparse` names the
+one folder it holds. The files keep their path: `optimized/24/solid/star.svg`.
+`sparse` on a package with code fails.
 
 ### Your own BUILD file for a package
 

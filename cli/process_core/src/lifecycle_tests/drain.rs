@@ -107,3 +107,13 @@ fn a_drain_retries_interrupts_and_keeps_what_it_read_after_an_error() {
         Drain::Ready(buf) if buf == b"ok"
     ));
 }
+
+#[test]
+fn a_pipe_still_open_at_the_deadline_keeps_what_was_read() {
+    let (open, rx) = mpsc::channel();
+    open.send(b"so far".to_vec()).expect("receiver");
+    assert!(matches!(
+        collect(&rx, Instant::now()),
+        Drain::Late(buf) if buf == b"so far"
+    ));
+}

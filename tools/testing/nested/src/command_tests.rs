@@ -1,4 +1,6 @@
-use crate::capture::{SERVER_LOG_LINES, call_deadline, call_deadline_floor, capture};
+use crate::capture::{
+    SERVER_LOG_LINES, call_deadline, call_deadline_floor, capture, output_within,
+};
 use crate::command::{apply_env_at, command_head, sh_toolchain_applies, toolchain_bash};
 use crate::layout::HOME_DIR;
 use crate::testkit::probe_command;
@@ -28,6 +30,21 @@ fn call_deadline_follows_the_test_timeout_above_the_floor() {
     assert_eq!(
         call_deadline(Os::Windows, Some("1000")),
         Duration::from_mins(25)
+    );
+}
+
+#[test]
+fn a_stopped_command_reports_what_it_printed() {
+    let scratch = dx_test_scratch::tempdir("dx-nested-stopped-");
+    let started = scratch.path().join("started");
+    let mut command = probe_command(&["stall", &dx_testing::path_text(&started)]);
+    let error = output_within(&mut command, Duration::from_hours(1), &|| {
+        started.exists().then_some(15i32)
+    })
+    .expect_err("the command is stopped");
+    assert!(
+        error.ends_with("after printing:\nbuilt\nfetching\n"),
+        "{error}"
     );
 }
 

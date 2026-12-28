@@ -185,7 +185,7 @@ def _dune_commands(target):
 
 def _dune_ignores_coverage_impl(ctx):
     env = analysistest.begin(ctx)
-    plain = _dune_commands(ctx.attr.plain)
+    plain = _dune_commands(ctx.attr.plain[0])
     asserts.equals(env, 1, len(plain))
     asserts.equals(env, plain, _dune_commands(analysistest.target_under_test(env)))
     return analysistest.end(env)

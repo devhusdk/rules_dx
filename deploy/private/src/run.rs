@@ -476,6 +476,20 @@ pub(crate) fn pages_redact(text: &str, token: &str) -> String {
     }
 }
 
+const FAILURE_LINES: usize = 40;
+
+pub(crate) fn stream_lines(stdout: &[u8], stderr: &[u8], token: &str) -> Vec<String> {
+    let mut text = String::from_utf8_lossy(stdout).into_owned();
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str(&String::from_utf8_lossy(stderr));
+    if !token.is_empty() {
+        text = text.replace(token, "[redacted]");
+    }
+    tail_lines(text.lines(), FAILURE_LINES)
+}
+
 pub(crate) fn tail_lines<'src>(lines: impl Iterator<Item = &'src str>, keep: usize) -> Vec<String> {
     let lines_next: Vec<&str> = lines.collect();
     lines_next
@@ -646,6 +660,19 @@ mod tests {
                 .to_string(),
             "t: f declares no plain version"
         );
+    }
+
+    #[test]
+    fn stream_lines_keep_stdout_and_stderr_apart_and_hide_the_token() {
+        assert_eq!(
+            stream_lines(b"Pushing", b"ERROR: denied for s3cr3t\n", "s3cr3t"),
+            ["Pushing", "ERROR: denied for [redacted]"]
+        );
+        assert_eq!(
+            stream_lines(b"Pushing\n", b"ERROR: denied", ""),
+            ["Pushing", "ERROR: denied"]
+        );
+        assert_eq!(stream_lines(b"", b"ERROR: denied", ""), ["ERROR: denied"]);
     }
 
     #[test]

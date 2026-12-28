@@ -39,8 +39,8 @@ use dx_exec_core::common::{
     PhaseRun, REASON_BREAKS_BUILD, REASON_INCOMPLETE_COLLECTION, SourceRead, bazel_exit_event,
     bazel_failure_code, bep_error_code, check_stdout_write, emit_built, emit_event, error_event_of,
     findings_summary, host_failed, operational_output, own_account, pre_exec, preset_rewritten,
-    read_build_events, read_output_events, remove_scratch, report_failure,
-    resolve_failed, run_bazel_to_end, stopped_bazel, temp_path_not_utf8, warn_scope_excluded,
+    read_build_events, read_output_events, remove_scratch, report_failure, resolve_failed,
+    run_bazel_to_end, stopped_bazel, temp_path_not_utf8, warn_scope_excluded,
 };
 use dx_exec_core::failure::report_next;
 use dx_exec_core::guidance::{apply_hint, rerun_hint};
@@ -1350,9 +1350,13 @@ fn run_quality_build(
         let seen = &mut printed.borrow_mut();
         let output = request.common.output;
         let reported = match &found {
-            Some(found) => {
-                report_collected(found, &foreign, output, (&mut *env.out, &mut *env.err), seen)
-            }
+            Some(found) => report_collected(
+                found,
+                &foreign,
+                output,
+                (&mut *env.out, &mut *env.err),
+                seen,
+            ),
             None => report_unseen(bep, &foreign, output, (&mut *env.out, &mut *env.err), seen),
         };
         match reported {

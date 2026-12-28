@@ -672,11 +672,8 @@ fn a_failure_set_read_once_reports_like_reading_the_stream_each_time() {
         (&mut read_out, &mut read_err),
         &mut BTreeSet::new(),
     );
-    let collected = dx_bep::collect_build_failures(
-        fs::File::open(&bep)
-            .map(std::io::BufReader::new)
-            .expect("bep"),
-    );
+    let collected =
+        dx_bep::collect_build_failures(fs::File::open(&bep).map(io::BufReader::new).expect("bep"));
     let mut printed = BTreeSet::new();
     for round in 0..2 {
         let (mut out, mut err) = (Vec::new(), Vec::new());

@@ -103,6 +103,20 @@ impl Git<'_> {
     }
 }
 
+pub(crate) fn tracked_files(root: &Path) -> Result<BTreeSet<String>, DxError> {
+    let tree = SourceTree::settled(root);
+    let git = Git { tree: &tree };
+    let inside = git.run(&["rev-parse", "--is-inside-work-tree"], None)?;
+    if inside.is_none_or(|answer| !answer.success()) {
+        return Ok(BTreeSet::new());
+    }
+    git.stdout(&["ls-files", "-z", "--cached"])?
+        .split(|byte| *byte == 0)
+        .filter(|part| !part.is_empty())
+        .map(|field| git_path(field).map(str::to_owned))
+        .collect()
+}
+
 fn has_manifest(root: &Path, dir: &str) -> Result<bool, AdoptError> {
     let base = root.join(dir);
     if SOURCE_MANIFESTS

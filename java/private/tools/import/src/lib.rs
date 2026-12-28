@@ -1,6 +1,7 @@
 extern crate alloc;
 
 mod builds;
+mod bundles;
 mod catalog;
 mod gradle;
 mod merge;
@@ -32,10 +33,20 @@ pub struct Maven {
 
 #[inline]
 pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
-    let (gradle, others): (Vec<String>, Vec<String>) = request
+    let (catalog, builds): (Vec<String>, Vec<String>) = request
         .files
         .iter()
         .cloned()
+        .partition(|file| file == merge::CATALOG);
+    let existing = catalog
+        .first()
+        .map(|file| {
+            std::fs::read_to_string(request.root.join(file))
+                .map_err(|error| Error::new(format!("{file}: {error}")))
+        })
+        .transpose()?;
+    let (gradle, others): (Vec<String>, Vec<String>) = builds
+        .into_iter()
         .partition(|file| gradle::is_build_file(file));
     let (sbt, maven): (Vec<String>, Vec<String>) = others
         .into_iter()
@@ -47,7 +58,7 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
     let mut projects = maven_projects(&tools.maven, &request.root, &maven)?;
     projects.extend(builds::projects(&tools.gradle, &request.root, &gradle)?);
     projects.extend(builds::projects(&tools.sbt, &request.root, &sbt)?);
-    merge::imported(Output { projects })
+    merge::imported(Output { projects }, existing.as_deref())
 }
 
 fn maven_projects(

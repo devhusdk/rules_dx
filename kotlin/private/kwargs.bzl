@@ -16,6 +16,9 @@ _KOTLIN_TEST_ROOTS = [
 def kotlin_has_own_opts(kwargs):
     return kwargs.get("kotlinc_opts") != None or kwargs.get("warnings_as_errors") != None
 
+def kotlin_has_own_javac_opts(kwargs):
+    return kwargs.get("javac_opts") != None or kwargs.get("kotlinc_opts") != None
+
 def kotlin_kotlinc_opts_with_warnings_as_errors(name, kwargs):
     """Returns kwargs with kotlinc_opts and javac_opts routed through the shared defaults or per-target options rules."""
     out = dx_without_warnings_attr(kwargs)
@@ -23,7 +26,7 @@ def kotlin_kotlinc_opts_with_warnings_as_errors(name, kwargs):
         out["kotlinc_opts"] = ":" + name + "_kotlinc_opts"
     else:
         out["kotlinc_opts"] = str(Label("//kotlin/private:warnings_as_errors"))
-    out["javac_opts"] = ":" + name + "_javac_opts" if kwargs.get("javac_opts") != None else str(Label("//kotlin/private:javac_lint"))
+    out["javac_opts"] = ":" + name + "_javac_opts" if kotlin_has_own_javac_opts(kwargs) else str(Label("//kotlin/private:javac_lint"))
     return out
 
 def kotlin_test_class(name, srcs, package):

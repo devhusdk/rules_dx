@@ -1,0 +1,11 @@
+{
+	"name": "shop",
+	"type": "module",
+	"imports": {
+		"#lib/*": "./src/lib/*",
+		"#pad": "left-pad"
+	},
+	"dependencies": {
+		"left-pad": "1.3.0"
+	}
+}

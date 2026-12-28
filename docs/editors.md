@@ -1,34 +1,19 @@
 # Use JetBrains IDEs and other editors
 
-This page helps you point VS Code, JetBrains IDEs and other editors at the
-interpreters, SDKs and tools `dx` manages.
+This page helps you point your editor at the interpreters, SDKs and tools `dx`
+manages.
 
 ## Steps
 
-1. Write the editor settings. `dx init --apply` writes `.vscode/settings.json`
-   and `.vscode/extensions.json` for the languages in the repo:
+1. Run `dx sync`. It writes editor files under `.cache/dx/ide/` and links ruff,
+   biome, shellcheck and clangd into `.cache/dx/bin`.
 
-   ```sh
-   dx init --apply
-   ```
+2. For VS Code, `dx init --apply` writes `.vscode/settings.json` and
+   `.vscode/extensions.json`. It never changes existing files: to refresh them,
+   move yours away, run it again and copy your settings back.
 
-   It never changes a file that is already there. To get the current dx
-   settings, move your file away, run the command and copy your own settings
-   back.
-
-2. Fill the files those settings point at:
-
-   ```sh
-   dx sync
-   ```
-
-   `dx sync` writes the editor files under `.cache/dx/ide/`. It also links
-   ruff, biome, shellcheck and clangd into `.cache/dx/bin` from the copies
-   Bazel already fetched.
-
-3. Open the repo in your editor. Exclude `bazel-*` and `.cache/dx/ide/` from
-   indexing. The VS Code settings already exclude both from the file watcher
-   and search.
+3. Open the repo. Exclude `bazel-*` and `.cache/dx/ide/` from indexing (the VS
+   Code settings already do for search and file watching).
 
 ## Example: IntelliJ IDEA, GoLand, PyCharm
 
@@ -69,28 +54,11 @@ The `@pypi` hub is the Bazel repository that holds the Python packages from
 `uv.lock`. When two hubs hold the same package, your editor sees the one from
 `@pypi`.
 
-## VS Code settings
+## VS Code
 
-The settings use the `.cache/dx/bin` links for `ruff.path`, `biome.lsp.bin`,
-`shellcheck.executablePath` and `clangd.path`. ruff, biome and shellcheck are
-only set when a selected language runs them. For eslint they set
-`eslint.nodePath` and `eslint.runtime`, so the extension runs the ESLint and
-Node.js that dx manages.
+The settings point ruff, biome, shellcheck and clangd at the `.cache/dx/bin`
+links, and ESLint at the ESLint and Node.js dx manages. Tools find their config
+themselves: the [root file](cli/commands/config.md#root-files) or the one in the
+nearest folder above the source file.
 
-ruff, biome and eslint find their config themselves: the [root file](cli/commands/config.md#root-files) or
-the one in the nearest folder above the source file.
-
-## VS Code extensions
-
-`dx init --apply` recommends one VS Code extension per language with files in
-the tree, in `.vscode/extensions.json`. These languages get one too:
-
-| Files                      | Extension                                                     |
-| -------------------------- | ------------------------------------------------------------- |
-| `.dart`                    | `Dart-Code.dart-code`                                         |
-| `.astro`                   | `astro-build.astro-vscode` (also `bradlc.vscode-tailwindcss`) |
-| `.hs`                      | `haskell.haskell`                                             |
-| `.ex`, `.exs`              | `elixir-lsp.vscode-elixir-ls`                                 |
-| `.jl`                      | `julialang.language-julia`                                    |
-| `.bicep`, `.bicepparam`    | `ms-azuretools.vscode-bicep`                                  |
-| `.cmake`, `CMakeLists.txt` | `ms-vscode.cmake-tools`                                       |
+`dx init --apply` recommends an extension for each language in your repo.

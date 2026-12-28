@@ -247,8 +247,19 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if module && !slices.Contains(deps, manifest) {
 			deps = append(deps, manifest)
 		}
+		source, err := common.TSConfigSource(args.Config, args.Rel)
+		if err != nil {
+			rep.Fail(common.InPackage(args.Rel), "typescript: %s: read tsconfig.json: %v", args.Rel, err)
+			return language.GenerateResult{}
+		}
+		deps = slices.DeleteFunc(deps, func(dep string) bool { return strings.TrimPrefix(dep, ":") == source })
 		cfg := newConfig()
-		common.CarryAttr(args.File, cfg, "src")
+		if existing := common.ExistingRule(args.File, configKind, configName); existing != nil && existing.AttrString("src") != tsconfigFile {
+			common.CarryAttr(args.File, cfg, "src")
+		}
+		if cfg.AttrString("src") == tsconfigFile {
+			cfg.SetAttr("src", source)
+		}
 		var globals globalTypes
 		if !inProject {
 			globals, err = projectGlobals(args.Config, args.Rel, rep)
@@ -568,6 +579,7 @@ func configGoes(args language.GenerateArgs) bool {
 		return false
 	}
 	want := newConfig()
+	common.CarryAttr(args.File, want, "src")
 	common.CarryAttr(args.File, want, "deps")
 	common.CarryAttr(args.File, want, "types")
 	return common.SameAttrs(args.File, cfg, want)

@@ -1,32 +1,21 @@
 # Kotlin
 
-This directory helps you build, run and test Kotlin code with rules_dx.
+Build, run and test Kotlin code with rules_dx.
 The [Kotlin page](https://devhusdk.github.io/rules_dx/docs/languages/kotlin.html) shows setup, every rule and the tools dx runs.
 
 ## Checks
 
-To run one check of one target, name both:
-
-```sh
-dx lint //app:server
-```
-
-Use `dx format` or `dx typecheck` for the other checks.
-
-To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
-
-Each `kotlin_library`, `kotlin_binary` and `kotlin_test` also declares its checks as targets: `<name>.format`, `<name>.lint` and
-`<name>.typecheck`. For `kotlin_fuzz_test` and `kotlin_bench`, they start with `<name>_bin`
-instead of `<name>`. These names are reserved. If your `BUILD` file already has a
-target with one of them, Bazel stops with an error that the name is already used.
-Rename your target, or turn that check off with its tag.
+`dx lint //app:server` checks one target. Tag it `no-format`, `no-lint` or
+`no-typecheck` to turn a check off. The target names `<name>.format`,
+`<name>.lint` and `<name>.typecheck` are reserved (`<name>_bin.*` for
+`kotlin_fuzz_test` and `kotlin_bench`).
 
 ## Dependencies
 
 ### Internal members
 
-To use the `internal` members of a `kotlin_library`, list it in `associates`.
-The target then joins the Kotlin module of that library:
+List a `kotlin_library` in `associates` to use its `internal` members, and not in
+`deps` too. `dx generate` does this for targets under `src/test`.
 
 ```python
 kotlin_library(
@@ -36,17 +25,10 @@ kotlin_library(
 )
 ```
 
-Don't list it in `deps` too. You can list several libraries: the target joins the
-module of the first one and uses the `internal` members of all of them.
-
-For a target under `src/test`, `dx generate` does this for you: it puts the
-Kotlin libraries of the same project folder in `associates`.
-
 ### Multiplatform code
 
-A `kotlin_library` compiles the common code of a multiplatform module together
-with its JVM code. List the common files in `common_srcs` too, so each `expect`
-declaration finds its `actual` one:
+Compile common and JVM code in one `kotlin_library`, with the common files also in
+`common_srcs`:
 
 ```python
 kotlin_library(
@@ -61,86 +43,61 @@ kotlin_library(
 
 ### Third-party dependencies
 
-List your Maven artifacts in `gradle/libs.versions.toml`:
+List Maven artifacts in `gradle/libs.versions.toml`:
 
 ```toml
 [libraries]
 guava = "com.google.guava:guava:33.4.0-jre"
 ```
 
-Then run `dx generate --apply`. It writes `maven_install.json`, adds the
-`@maven` hub to `MODULE.bazel` and fills in the `deps` of your targets. A hub
-is one Bazel repository that holds a target for every locked artifact.
-
-To add another package and refresh the lock:
+Run `dx generate --apply`. It writes `maven_install.json`, adds the `@maven` hub
+(a Bazel repository with a target per locked artifact) and fills in `deps`. If you
+already pin a `maven_install.json` with rules_jvm_external, dx reads it.
 
 ```sh
 dx add --apply maven:com.google.code.gson:gson 2.13.1
 ```
 
-Each artifact is the label `@maven//:<group>_<artifact>`, with dots and dashes
-turned into underscores, for example `@maven//:com_google_guava_guava`. If you
-already pin a `maven_install.json` with rules_jvm_external, `dx generate`
-reads that one.
-
-For a Kotlin multiplatform library, such as `io.mockk:mockk`, dx also locks the
-artifact with the classes for the JVM, `@maven//:io_mockk_mockk_jvm`.
+The label of an artifact is `@maven//:<group>_<artifact>` with dots and dashes as
+underscores, such as `@maven//:com_google_guava_guava`. For a multiplatform
+library, dx also locks the JVM artifact, such as `@maven//:io_mockk_mockk_jvm`.
 
 ### Writing targets
 
-Compiler warnings fail the build. Set `warnings_as_errors = False` on a target
-to allow them.
+Warnings fail the build unless you set `warnings_as_errors = False`.
 
-`kotlin_test` without `test_class` runs every top-level test class in `srcs`. Set
-`test_class` to run only that class. The Java sources of a target get the same lint as
-`java_library`. To change it, point `javac_opts` at a `kt_javac_options` target
-with your own `x_lint`. Kotlin and Java sources compile for the Java version in
-`--java_language_version`. To change it for one target, set `jvm_target`, such as
-`"11"`, in its [compiler options](#compiler-options). With `jvm_target = "1.8"`, a target with Java sources
-also needs `-options` and `-classfile` in its `x_lint`, because javac warns about
-Java 8. Other attributes pass through to `kt_jvm_library`, `kt_jvm_binary` and
-`kt_jvm_test`.
+`kotlin_test` without `test_class` runs every top-level test class in `srcs`.
+Java sources get the same lint as `java_library`; change it with a
+`kt_javac_options` target in `javac_opts`. To compile one target for another Java
+version, set `jvm_target`, such as `"11"`, in its
+[compiler options](#compiler-options). With `"1.8"` and Java sources, add
+`-options` and `-classfile` to `x_lint`. Other attributes pass to the
+`kt_jvm_*` rules.
 
 ### Compiler options
 
-`kotlinc_opts` takes the label of a `kt_kotlinc_options` target. That rule comes
-from rules_kotlin, so add it to your `MODULE.bazel`:
-
-```python
-bazel_dep(name = "rules_kotlin")
-```
-
-Then write the target, for example in `tools/kotlin/BUILD.bazel`:
-
-```python
-load("@rules_kotlin//kotlin:core.bzl", "kt_kotlinc_options")
-
-kt_kotlinc_options(
-    name = "java_11",
-    jvm_target = "11",
-    visibility = ["//visibility:public"],
-)
-```
-
-Set `kotlinc_opts = "//tools/kotlin:java_11"` on each target that needs it.
-`dx init` and `dx generate` do not set the `compilerOptions` of a Gradle build.
-`dx init` lists its opt-ins. Set them yourself:
+`kotlinc_opts` takes a `kt_kotlinc_options` target from rules_kotlin, so add
+`bazel_dep(name = "rules_kotlin")` to `MODULE.bazel`:
 
 ```python
 load("@rules_kotlin//kotlin:core.bzl", "kt_kotlinc_options")
 
 kt_kotlinc_options(
     name = "opt_ins",
+    jvm_target = "11",
     visibility = ["//visibility:public"],
     x_optin = ["kotlin.ExperimentalStdlibApi"],
 )
 ```
 
+Then set `kotlinc_opts = "//tools/kotlin:opt_ins"` on each target. `dx init` and
+`dx generate` don't copy `compilerOptions` from Gradle; `dx init` lists the
+opt-ins.
+
 ### Compiler plugins
 
-`dx init` and `dx generate` do not carry over a Kotlin compiler plugin from
-Gradle. `dx init` lists the plugins it finds. Declare each one yourself. For `kotlinx.serialization`, add the `bazel_dep` from
-[compiler options](#compiler-options), and this target:
+Gradle compiler plugins aren't carried over either; `dx init` lists them. For
+`kotlinx.serialization`:
 
 ```python
 load("@rules_kotlin//kotlin:core.bzl", "kt_compiler_plugin")
@@ -153,11 +110,7 @@ kt_compiler_plugin(
     visibility = ["//visibility:public"],
     deps = ["@rules_kotlin//kotlin/compiler:kotlinx-serialization-compiler-plugin"],
 )
-```
 
-Then list it in `plugins` of each target with a `@Serializable` class:
-
-```python
 kotlin_library(
     name = "user",
     srcs = ["User.kt"],
@@ -166,15 +119,11 @@ kotlin_library(
 )
 ```
 
-`dx generate` keeps both `plugins` and `kotlinc_opts`.
+`dx generate` keeps `plugins` and `kotlinc_opts`.
 
 ## Tests
 
-`dx generate` writes no test for `src/androidTest` or `src/androidInstrumentedTest`.
-Those tests run on an Android device, and dx does not build them. It names each
-file it skips.
-
-Run JUnit 4 tests as they are. For a JUnit Jupiter test (JUnit 5 and later), set `runner`:
+JUnit 4 tests run as they are. For JUnit 5 and later, set `runner`:
 
 ```starlark
 load("@rules_dx//kotlin:defs.bzl", "kotlin_test")
@@ -192,36 +141,12 @@ kotlin_test(
 )
 ```
 
-`test_class` is the package and class of the test. Leave it out to run
-[every test class in `srcs`](#writing-targets). `dx generate` writes all of
-this for you, and adds the engine and the launcher to your lock. It leaves
-`test_class` out when the file has another class that can hold tests.
+`dx generate` writes this for you. A JUnit Platform test with no tests fails.
+Android instrumented tests get no target.
 
-Tests that use `kotlin.test.Test` work too. List `org.jetbrains.kotlin:kotlin-test`
-in your version catalog. `dx generate` adds `kotlin-test-junit5` to your lock, or
-`kotlin-test-junit` when the lock has JUnit 4 and no Jupiter. If you list one of them
-yourself, it uses that one.
-
-[Kotest](https://kotest.io) specs use the same `runner`. List `io.kotest:kotest-runner-junit5-jvm` in your
-version catalog. `dx generate` then writes a test for each spec in a file such as `GreetSpec.kt` or `GreetTest.kt`:
-
-```starlark
-kotlin_test(
-    name = "greet_spec",
-    srcs = ["GreetSpec.kt"],
-    runner = "junit_platform",
-    test_class = "greet.GreetSpec",
-    runtime_deps = [
-        "@maven//:io_kotest_kotest_runner_junit5_jvm",
-        "@maven//:org_junit_platform_junit_platform_launcher",
-    ],
-    deps = ["@maven//:io_kotest_kotest_framework_api_jvm"],
-)
-```
-
-A `kotlin_test` with this `runner`, or whose `main_class` is the JUnit console launcher,
-`org.junit.platform.console.ConsoleLauncher`, fails when the classes it selects
-have no test. A filter that matches nothing, or a disabled test, does not.
+`kotlin.test.Test` works with `org.jetbrains.kotlin:kotlin-test` in your catalog.
+[Kotest](https://kotest.io) specs work with `io.kotest:kotest-runner-junit5-jvm`:
+`dx generate` writes a test for each spec in a `*Spec.kt` or `*Test.kt` file.
 
 ## Quality
 
@@ -231,26 +156,18 @@ have no test. A filter that matches nothing, or a disabled test, does not.
 | Lint      | `ast_grep`, `detekt`, `typos` |
 | Typecheck | `kotlinc`                     |
 
-`dx typecheck` runs no `javac` check with Error Prone on the Java files of a
-Kotlin target, and prints a note that names them. To check them, move them to a
-`java_library`.
-
-None of them needs a config file. To use your own `detekt.yml` or a baseline, see
-[detekt config](../docs/cli/commands/config.md#detekt-config).
-
-### Shipped config
-
-| `detekt`                                                              | `kotlinc`                                                                                                                                  |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Every rule except `AbsentOrWrongFileLicense`; findings fail the check | Compiler warnings plus `-Wextra`, `-Xreport-all-warnings`, `-Werror` and, unless the target sets its own `kotlinc_opts`, `-Xjsr305=strict` |
-
-detekt runs without a classpath, so it skips the rules that need type
-information.
+`detekt` runs every rule except `AbsentOrWrongFileLicense`, without a classpath,
+so rules needing types are skipped. `kotlinc` uses `-Wextra` and `-Werror`, plus
+`-Xjsr305=strict` unless you set `kotlinc_opts`. For your own `detekt.yml` or
+baseline, see [detekt config](../docs/cli/commands/config.md#detekt-config).
+Java files in a Kotlin target are not typechecked with Error Prone; move them to a
+`java_library` for that.
 
 ## Bench and fuzz
 
-`kotlin_fuzz_test` builds a Jazzer fuzz target for `dx fuzz`, like
-`java_fuzz_test`:
+`kotlin_bench` runs JMH benchmarks like `java_bench`. `kotlin_fuzz_test` is a
+Jazzer target for [`dx fuzz`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/fuzz.md). The class has
+`fuzzerTestOneInput(data: ByteArray)` in an `object`, marked `@JvmStatic`:
 
 ```python
 load("@rules_dx//kotlin:defs.bzl", "kotlin_fuzz_test")
@@ -261,11 +178,6 @@ kotlin_fuzz_test(
     target_class = "pkg.ParseFuzz",
 )
 ```
-
-The target class needs a static `fuzzerTestOneInput(data: ByteArray)`. Put it
-in an `object` and mark it `@JvmStatic`.
-
-`kotlin_bench` runs JMH benchmarks for `dx bench`, like `java_bench`.
 
 ## Platforms
 

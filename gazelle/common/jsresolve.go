@@ -19,6 +19,7 @@ type JSLookup struct {
 	Hint        string
 	Asset       bool
 	With        []label.Label
+	Package     string
 }
 
 func ModuleNames(root string) []string { return []string{root, path.Join(root, "index")} }
@@ -51,15 +52,16 @@ func (s moduleSearch) run(c *config.Config, name moduleRef, local bool) JSLookup
 			}
 		}
 		if self, ok := selfImportOf(c, name.root); ok {
-			for _, file := range self.files {
-				ref := aliasRef(file, s.exts)
-				if found, foundOK := s.find(ref, ModuleNames(ref.root)); foundOK {
-					found.With = append(found.With, self.manifest)
-					return found
-				}
-				if s.isAsset(c, file) {
-					return JSLookup{Matched: file, Asset: true}
-				}
+			if found, foundOK := s.inManifest(c, self.manifest, self.files); foundOK {
+				return found
+			}
+		}
+		if sub, ok := subpathImportOf(c, name.root+name.ext); ok {
+			if found, foundOK := s.inManifest(c, sub.manifest, sub.files); foundOK {
+				return found
+			}
+			if len(sub.packages) > 0 {
+				return JSLookup{Matched: name.root, Package: sub.packages[0], With: []label.Label{sub.manifest}}
 			}
 		}
 	}
@@ -71,6 +73,28 @@ func (s moduleSearch) run(c *config.Config, name moduleRef, local bool) JSLookup
 		return found
 	}
 	return JSLookup{Matched: name.root}
+}
+
+func (s moduleSearch) inManifest(c *config.Config, manifest label.Label, files []string) (JSLookup, bool) {
+	for _, file := range files {
+		ref := aliasRef(file, s.exts)
+		if found, ok := s.find(ref, ModuleNames(ref.root)); ok {
+			found.With = append(found.With, manifest)
+			return found, true
+		}
+		if s.isAsset(c, file) {
+			return JSLookup{Matched: file, Asset: true}, true
+		}
+	}
+	return JSLookup{}, false
+}
+
+func aliasCandidates(c *config.Config, spec string) []string {
+	out := tsPathsFor(c).Candidates(spec)
+	if sub, ok := subpathImportOf(c, spec); ok {
+		out = append(out, sub.files...)
+	}
+	return out
 }
 
 func (s moduleSearch) isAsset(c *config.Config, cand string) bool {

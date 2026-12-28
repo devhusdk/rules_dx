@@ -1692,6 +1692,7 @@ dependencies = [
  "thiserror 2.0.20",
  "toml",
  "toml_edit",
+ "yaml_serde",
 ]
 
 [[package]]
@@ -1908,7 +1909,6 @@ dependencies = [
 name = "dx_exec_audit"
 version = "0.0.0"
 dependencies = [
- "chrono",
  "serde_json",
  "spdx",
  "thiserror 2.0.20",
@@ -2339,7 +2339,6 @@ version = "0.0.0"
 dependencies = [
  "jsonschema",
  "serde_json",
- "spdx",
 ]
 
 [[package]]

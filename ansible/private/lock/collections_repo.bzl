@@ -1,6 +1,7 @@
 """The cached repository rule that lays out the locked Galaxy collections."""
 
 load("//core:fetch.bzl", "fetch_pinned")
+load("//core:package_metadata.bzl", "with_package_metadata", "write_locked_metadata")
 
 visibility(["//ansible/..."])
 
@@ -125,12 +126,13 @@ def _collections_repo_impl(rctx):
     missing = ansible_missing_deps(packages, manifests)
     if missing:
         _fail("\n".join(missing))
+    write_locked_metadata(rctx, "ansible", packages)
     for name in manifests:
-        rctx.file(name + "/BUILD.bazel", _COLLECTION_BUILD.format(
+        rctx.file(name + "/BUILD.bazel", with_package_metadata(_COLLECTION_BUILD.format(
             name = name,
             base = "ansible_collections/" + name.replace(".", "/"),
             srcs = _labels(["//%s:files" % dep for dep in ansible_with_deps(name, manifests)]),
-        ))
+        ), [name]))
     rctx.file("BUILD.bazel", _COLLECTIONS_BUILD.format(srcs = _labels(["//" + name for name in manifests])))
     return rctx.repo_metadata(reproducible = True)
 

@@ -87,6 +87,7 @@ starlark_library(
         "native_test.bzl",
         "no_coverage.bzl",
         "node_test.bzl",
+        "outputs.bzl",
         "package_metadata.bzl",
         "packaging.bzl",
         "pinned_archive.bzl",

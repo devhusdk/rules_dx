@@ -27,7 +27,10 @@ pub use package_json::PackageJson;
 pub use packages_props::PackagesProps;
 pub use pubspec::Pubspec;
 pub use pyproject::Pyproject;
-pub use version_catalog::{VersionCatalog, catalog_words, is_catalog_alias, long_catalog_alias};
+pub use version_catalog::{
+    CatalogBundle, CatalogLibrary, VersionCatalog, amend_catalog, catalog_words, is_catalog_alias,
+    long_catalog_alias,
+};
 
 pub const DEV: &str = "dev";
 pub const NORMAL: &str = "";

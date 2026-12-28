@@ -307,6 +307,17 @@ fn found_hubs<'hub>(
             keeps_manifest |= carries;
             carries
         });
+        keeps_manifest |= root.join(&hub.manifest).is_file()
+            && hub
+                .lock
+                .as_deref()
+                .is_some_and(|resolved| !root.join(resolved).exists())
+            && files.iter().any(|file| {
+                import
+                    .settings_in
+                    .iter()
+                    .any(|pattern| name_matches(pattern, base(file)))
+            });
         renamed.retain(|file| files.contains(file));
         if files.is_empty() {
             continue;
@@ -1161,6 +1172,36 @@ mod tests {
             let dir = tempdir("dx-import-settings-");
             write(dir.path(), manifest, "<Project />\n").unwrap();
             write(dir.path(), "app/lib/app.csproj", "<Project />\n").unwrap();
+            assert_eq!(planned(dir.path(), "", &hubs).unwrap(), planned_lines);
+        }
+    }
+
+    #[test]
+    fn a_plain_manifest_without_a_lock_is_amended_from_project_files_with_settings() {
+        let mut maven = hub(
+            "gradle/libs.versions.toml",
+            &["build.gradle", "pom.xml"],
+            "//java:import",
+        );
+        maven.ecosystem = "maven".to_owned();
+        maven.lock = Some("maven_install.json".to_owned());
+        maven.import.as_mut().unwrap().settings_in = vec!["build.gradle".to_owned()];
+        let hubs = [maven];
+        for (files, planned_lines) in [
+            (
+                &["build.gradle"][..],
+                &[
+                    "would import build.gradle, gradle/libs.versions.toml into gradle/libs.versions.toml",
+                ][..],
+            ),
+            (&["pom.xml"], &[]),
+            (&["build.gradle", "maven_install.json"], &[]),
+        ] {
+            let dir = tempdir("dx-import-amend-");
+            write(dir.path(), "gradle/libs.versions.toml", "[libraries]\n").unwrap();
+            for file in files {
+                write(dir.path(), file, "{}\n").unwrap();
+            }
             assert_eq!(planned(dir.path(), "", &hubs).unwrap(), planned_lines);
         }
     }

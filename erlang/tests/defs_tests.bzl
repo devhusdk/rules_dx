@@ -9,7 +9,7 @@ load("//core:platform_key.bzl", "strip_exe")
 load("//core/testing:check_targets.bzl", "declared_check_kinds")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_contains", "expect_equal", "starlark_test")
 load("//erlang/private:app.bzl", "erlang_app_rejection")
-load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "erlang_bytecode_rejection", "erlang_nif", "erlang_nif_rejection", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "split_test_sources", "test_app_label")
+load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "erlang_bytecode_rejection", "erlang_nif", "erlang_nif_rejection", "escript_nif_message", "lcov_sources", "native_priv_files", "nif_linkopts", "nif_priv_path", "split_test_sources", "test_app_label")
 load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_priv", "release_priv_path")
 load("//erlang/private:launch.bzl", "otp_launch_descriptor")
 load("//erlang/private:providers.bzl", "BeamInfo")
@@ -104,9 +104,11 @@ def erlang_wrapper_contract_tests(name, size):
             expect_contains("nif refusal names label", escript_nif_message("//x:cli", [("app", "x/priv/a.so")]), "//x:cli"),
             expect_contains("nif refusal names app and file", escript_nif_message("//x:cli", [("app", "x/priv/a.so")]), "app: x/priv/a.so"),
             expect_contains("nif refusal says how to fix", escript_nif_message("//x:cli", []), "ship the app in a release or run it with erlang_app"),
-            expect_equal("lcov finds example apps", lcov_apps_dirs(["erlang/tests/fixtures/erlang_app/store/src/kv_store.erl", "erlang/tests/fixtures/erlang_app/proto/src/p.erl"]), "erlang/tests/fixtures/erlang_app"),
-            expect_equal("lcov joins sorted roots", lcov_apps_dirs(["erlang/tests/fixtures/erlang_app/store/src/kv_store.erl", "erlang/tests/runtime/src/dx_runtime_probe.erl"]), "erlang/tests:erlang/tests/fixtures/erlang_app"),
-            expect_equal("lcov skips non app sources", lcov_apps_dirs(["a/src/x.erl", "a/b/src/x.hrl", "lib/a.erl", "x/y/lib/z.erl"]), ""),
+            expect_equal(
+                "lcov names a generated source under bazel-bin",
+                lcov_sources([struct(is_source = True, short_path = "src/a.erl"), struct(is_source = False, short_path = "app/src/b.erl")]),
+                "src/a.erl\nbazel-bin/app/src/b.erl\n",
+            ),
             expect_equal("apps forward target_compatible_with", beam_app_forward_kwargs(False, [], None, {"target_compatible_with": ["@platforms//:incompatible"]}), {"target_compatible_with": ["@platforms//:incompatible"]}),
             expect_equal("test apps forward target_compatible_with", beam_app_forward_kwargs(True, [], None, {"target_compatible_with": ["@platforms//:incompatible"]}), {"testonly": True, "target_compatible_with": ["@platforms//:incompatible"]}),
             expect_equal("apps omit unset target_compatible_with", beam_app_forward_kwargs(False, [], None, {}), {}),

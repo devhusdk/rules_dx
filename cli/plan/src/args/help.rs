@@ -275,8 +275,7 @@ pub(crate) fn exit_codes(command: Command) -> String {
 }
 
 const fn keeps_bazel_code(command: Command) -> bool {
-    matches!(command, Command::Init)
-        || (runs_bazel(command) && !matches!(command, Command::Status))
+    matches!(command, Command::Init) || (runs_bazel(command) && !matches!(command, Command::Status))
 }
 
 const fn runs_tests(command: Command) -> bool {

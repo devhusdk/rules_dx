@@ -14,6 +14,7 @@ load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwarg
 load("//core/quality:coverage_sources.bzl", "library_coverage_info")
 load("//core/quality:pipeline.bzl", "upstream_tags")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//deploy/private:sbom.bzl", "dx_sbom")
 load("//javascript/private:defs.bzl", "javascript_fuzz_binary")
 load("//javascript/private:drivers.bzl", "javascript_driver")
 load("//javascript/private:jest.bzl", "javascript_jest_config")
@@ -416,6 +417,7 @@ def typescript_binary(name, *, srcs = None, main = None, library = None, deps = 
         visibility = visibility,
         **typescript_binary_forward_kwargs(data, kwargs),
     )
+    dx_sbom(name, [":" + name], kwargs, visibility = visibility)
 
 _typescript_test = node_test_forward_rule("typescript_*", TS_SOURCE_EXTS, TS_SOURCE_SPECS, _TS_PROJECT_ATTR)
 

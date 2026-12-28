@@ -8,6 +8,7 @@ use toml_edit::{Array, DocumentMut, InlineTable, Item, Key, Table, TableLike, Va
 #[derive(Clone, Copy, Debug)]
 pub struct VersionCatalog;
 
+const BUNDLES: &str = "bundles";
 const LIBRARIES: &str = "libraries";
 const VERSION: &str = "version";
 const VERSIONS: &str = "versions";
@@ -78,6 +79,169 @@ fn free_alias(libraries: &Table, name: &str) -> Result<String, Error> {
         )));
     }
     Ok(long)
+}
+
+#[derive(Debug)]
+pub struct CatalogLibrary {
+    pub module: String,
+    pub fields: Vec<(&'static str, String)>,
+}
+
+#[derive(Debug)]
+pub struct CatalogBundle {
+    pub name: String,
+    pub members: Vec<usize>,
+}
+
+const VARIANT: [&str; 2] = ["classifier", "package"];
+
+const BOM: &str = "is_bom";
+
+fn variant<'a>(value: impl Fn(&str) -> Option<&'a str>) -> [Option<&'a str>; 2] {
+    VARIANT.map(value)
+}
+
+fn unused_alias(libraries: &Table, module: &str) -> String {
+    let (group, artifact) = module.split_once(':').unwrap_or(("", module));
+    let taken: BTreeSet<String> = libraries
+        .iter()
+        .map(|(key, _)| catalog_words(key))
+        .collect();
+    let short = catalog_words(artifact);
+    if is_catalog_alias(&short) && !taken.contains(&short) {
+        return short;
+    }
+    let long = long_catalog_alias(group, &short);
+    let mut name = long.clone();
+    let mut next = 2u32;
+    while taken.contains(&name) {
+        name = format!("{long}-{next}");
+        next = next.saturating_add(1);
+    }
+    name
+}
+
+fn marked_bom(item: &mut Item) -> bool {
+    let coordinates = item
+        .as_str()
+        .and_then(|text| text.rsplit_once(':'))
+        .map(|(module, version)| (module.to_owned(), version.to_owned()));
+    if let Some((module, version)) = coordinates {
+        let mut library = InlineTable::new();
+        let _module = library.insert("module", module.into());
+        let _version = library.insert(VERSION, version.into());
+        *item = toml_edit::value(library);
+    }
+    if let Some(table) = item.as_inline_table_mut() {
+        if table.contains_key(BOM) {
+            return false;
+        }
+        if let Some((_, last)) = table.iter_mut().last() {
+            last.decor_mut().set_suffix("");
+        }
+        let _marked = table.insert(BOM, "true".into());
+        if let Some(mark) = table.get_mut(BOM) {
+            mark.decor_mut().set_suffix(" ");
+        }
+        return true;
+    }
+    let Some(table) = item.as_table_like_mut() else {
+        return false;
+    };
+    if table.contains_key(BOM) {
+        return false;
+    }
+    drop(table.insert(BOM, toml_edit::value("true")));
+    true
+}
+
+#[inline]
+pub fn amend_catalog(
+    text: &str,
+    wanted: &[CatalogLibrary],
+    bundles: &[CatalogBundle],
+) -> Result<String, Error> {
+    let mut doc = editable(text)?;
+    let table = doc
+        .entry(LIBRARIES)
+        .or_insert_with(toml_edit::table)
+        .as_table_mut()
+        .ok_or_else(|| Error::new("[libraries] is not a table"))?;
+    let is_sorted = table.iter().map(|(key, _)| key).is_sorted();
+    let mut changed = false;
+    let mut aliases = Vec::with_capacity(wanted.len());
+    for library in wanted {
+        let wanted_variant = variant(|name| {
+            library
+                .fields
+                .iter()
+                .find(|field| field.0 == name)
+                .map(|field| field.1.as_str())
+        });
+        let found = table.iter().find_map(|(alias, item)| {
+            let (module, _) = module_and_pin(item)?;
+            let fields = item.as_table_like();
+            let same = module == library.module
+                && variant(|name| fields?.get(name)?.as_str()) == wanted_variant;
+            same.then(|| alias.to_owned())
+        });
+        if let Some(alias) = found {
+            if library.fields.iter().any(|field| field.0 == BOM) {
+                changed |= table.get_mut(&alias).is_some_and(marked_bom);
+            }
+            aliases.push(alias);
+            continue;
+        }
+        let mut entry = InlineTable::new();
+        let _module = entry.insert("module", library.module.as_str().into());
+        for (name, value) in &library.fields {
+            let _field = entry.insert(*name, value.as_str().into());
+        }
+        let alias = unused_alias(table, &library.module);
+        drop(table.insert(&alias, toml_edit::value(entry)));
+        aliases.push(alias);
+        changed = true;
+    }
+    if is_sorted && changed {
+        table.sort_values();
+    }
+    changed |= add_bundles(&mut doc, &aliases, bundles)?;
+    if !changed {
+        return Ok(text.to_owned());
+    }
+    Ok(doc.to_string())
+}
+
+fn add_bundles(
+    doc: &mut DocumentMut,
+    aliases: &[String],
+    bundles: &[CatalogBundle],
+) -> Result<bool, Error> {
+    if bundles.is_empty() {
+        return Ok(false);
+    }
+    let table = doc
+        .entry(BUNDLES)
+        .or_insert_with(toml_edit::table)
+        .as_table_mut()
+        .ok_or_else(|| Error::new("[bundles] is not a table"))?;
+    let mut changed = false;
+    for bundle in bundles {
+        if table.contains_key(&bundle.name) {
+            continue;
+        }
+        let mut members: Vec<&str> = bundle
+            .members
+            .iter()
+            .filter_map(|&member| aliases.get(member))
+            .map(String::as_str)
+            .collect();
+        members.sort_unstable();
+        let listed: Array = members.into_iter().collect();
+        drop(table.insert(&bundle.name, toml_edit::value(listed)));
+        changed = true;
+    }
+    Ok(changed)
 }
 
 fn module_and_pin(item: &Item) -> Option<(String, Pin<'_>)> {

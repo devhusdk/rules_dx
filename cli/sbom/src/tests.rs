@@ -289,83 +289,44 @@ fn purl_without_a_name_has_no_name_or_version() {
 }
 
 #[test]
-fn cyclonedx_reference_errors_reject_an_empty_bom_ref() {
-    let mut document = cyclonedx::CycloneDxDocument::new("app", CREATED, "dx");
-    document.add_library(cyclonedx::CdxComponent {
-        kind: "library".to_owned(),
-        name: "a".to_owned(),
-        ..cyclonedx::CdxComponent::default()
-    });
+fn purl_packages_name_what_an_sbom_lists() {
+    let listed = |locator| {
+        purl_package(locator).map(|package| {
+            let checksums: Vec<_> = package
+                .checksums
+                .into_iter()
+                .map(|checksum| (checksum.algorithm, checksum.value))
+                .collect();
+            (package.name, package.version, checksums)
+        })
+    };
+    let found = |name: &str, version: &str| Some((name.to_owned(), version.to_owned(), Vec::new()));
     assert_eq!(
-        cyclonedx::reference_errors(&document),
-        [
-            "component 'a' has an empty bom-ref",
-            "dependency names undeclared bom-ref ''",
-            "dependency names undeclared bom-ref ''",
-        ]
+        listed("pkg:npm/%40scope/name@1.0.0"),
+        found("@scope/name", "1.0.0")
     );
-}
-
-#[test]
-fn cyclonedx_reference_errors_reject_repeated_dependency_refs() {
-    let mut document = cyclonedx::CycloneDxDocument::new("app", CREATED, "dx");
-    document.add_library(cyclonedx::CdxComponent {
-        kind: "library".to_owned(),
-        bom_ref: "a".to_owned(),
-        name: "a".to_owned(),
-        ..cyclonedx::CdxComponent::default()
-    });
-    let mut repeated = document.clone();
-    repeated.dependencies[0].depends_on.push("a".to_owned());
     assert_eq!(
-        cyclonedx::reference_errors(&repeated),
-        ["dependency 'root' depends on 'a' twice"]
+        listed("pkg:maven/com.google.guava/guava@33.0"),
+        found("com.google.guava:guava", "33.0")
     );
-    let mut listed = document;
-    listed.dependencies.push(cyclonedx::CdxDependency {
-        reference: "a".to_owned(),
-        depends_on: Vec::new(),
-    });
     assert_eq!(
-        cyclonedx::reference_errors(&listed),
-        ["dependency 'a' is listed twice"]
+        listed("pkg:generic/tool?checksum=sha256:ab,sha1:cd"),
+        Some((
+            "tool".to_owned(),
+            String::new(),
+            vec![
+                ("SHA256".to_owned(), "ab".to_owned()),
+                ("SHA1".to_owned(), "cd".to_owned())
+            ]
+        ))
     );
-}
-
-#[test]
-fn cyclonedx_add_library_hangs_off_the_root_entry() {
-    let mut document = cyclonedx::CycloneDxDocument::new("app", CREATED, "dx");
-    document.dependencies.push(cyclonedx::CdxDependency {
-        reference: "other".to_owned(),
-        depends_on: Vec::new(),
-    });
-    document.add_library(cyclonedx::CdxComponent {
-        kind: "library".to_owned(),
-        bom_ref: "a".to_owned(),
-        name: "a".to_owned(),
-        ..cyclonedx::CdxComponent::default()
-    });
-    let root = document
-        .dependencies
-        .iter()
-        .find(|dependency| dependency.reference == cyclonedx::ROOT_REF)
-        .expect("root entry");
-    assert_eq!(root.depends_on, vec!["a".to_owned()]);
-    assert!(
-        document
-            .dependencies
-            .iter()
-            .filter(|dependency| dependency.reference != cyclonedx::ROOT_REF)
-            .all(|dependency| dependency.depends_on.is_empty()),
-        "{:?}",
-        document.dependencies
-    );
-}
-
-#[test]
-fn cyclonedx_license_choices_trim_whitespace() {
-    assert_eq!(
-        cyclonedx::license_choices(" MIT "),
-        cyclonedx::license_choices("MIT")
-    );
+    for bad in [
+        "name",
+        "pkg:generic",
+        "pkg:generic/",
+        "pkg:generic/a?checksum=ab",
+        "pkg:generic/%zz",
+    ] {
+        assert_eq!(listed(bad), None, "{bad}");
+    }
 }

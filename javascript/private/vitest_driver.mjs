@@ -234,10 +234,33 @@ async function testFiles() {
 	return modules.filter((_, index) => holding[index]).sort();
 }
 
+function sourceNames(name) {
+	const module = path.extname(name);
+	return Object.keys(COMPILED)
+		.filter((source) => COMPILED[source].includes(module))
+		.map((source) => name.slice(0, -module.length) + source);
+}
+
+function testFilter() {
+	try {
+		return new RegExp(TESTBRIDGE_TEST_ONLY);
+	} catch (error) {
+		return stop(
+			`test filter ${TESTBRIDGE_TEST_ONLY} is not a regular expression: ${error.message}`,
+		);
+	}
+}
+
+function matching(files) {
+	const filter = testFilter();
+	return files.filter((file) => {
+		const name = path.relative(copy, file).split(path.sep).join("/");
+		return [name, ...sourceNames(name)].some((other) => filter.test(other));
+	});
+}
+
 function selected(files) {
-	const wanted = TESTBRIDGE_TEST_ONLY
-		? files.filter((file) => new RegExp(TESTBRIDGE_TEST_ONLY).test(file))
-		: files;
+	const wanted = TESTBRIDGE_TEST_ONLY ? matching(files) : files;
 	if (wanted.length === 0) {
 		stop(`no test file matches the test filter ${TESTBRIDGE_TEST_ONLY}`);
 	}
@@ -288,12 +311,9 @@ function snapshotPath(testPath, extension) {
 	const dir = path.join(path.dirname(testPath), "__snapshots__");
 	const name = path.basename(testPath);
 	const own = path.join(dir, name + extension);
-	const module = path.extname(name);
-	const sources = Object.keys(COMPILED)
-		.filter((source) => COMPILED[source].includes(module))
-		.map((source) =>
-			path.join(dir, name.slice(0, -module.length) + source + extension),
-		);
+	const sources = sourceNames(name).map((source) =>
+		path.join(dir, source + extension),
+	);
 	return [own, ...sources].find((candidate) => fs.existsSync(candidate)) ?? own;
 }
 

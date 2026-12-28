@@ -1,0 +1,54 @@
+Upstream: held (aran/rules_dart)
+Why: A repository holding only a fetched pub package's files had no package metadata, so an SBOM listed it beside the package as a second, unlabeled entry. It now states the same purl as the package's own repository
+--- a/dart/pub/private/pub_files.bzl
++++ b/dart/pub/private/pub_files.bzl
+@@ -16,6 +16,7 @@
+ """
+ 
+ load("//dart/pub:pub_files_root.bzl", "write_pub_files_root")
++load("//dart/pub/private:build_content.bzl", "pub_git_purl", "pub_hosted_purl")
+ load("//dart/pub/private:pub_archive.bzl", "fetch_pub_archive")
+ load("//dart/pub/private:pub_files_names.bzl", "files_root_prefix", _FILES_LOAD = "FILES_LOAD", _FILES_MARKER = "FILES_MARKER")
+ load("//dart/pub/private:pub_git.bzl", "fetch_pub_git")
+@@ -25,8 +26,22 @@
+ FILES_LOAD = _FILES_LOAD
+ FILES_MARKER = _FILES_MARKER
+ 
+-def _finish(rctx, fetched, reproducible = True):
++_METADATA_BUILD = """load("{rule}", "package_metadata")
++
++package_metadata(
++    name = "package_metadata",
++    purl = "{purl}",
++    visibility = ["//visibility:public"],
++)
++"""
++
++def _finish(rctx, fetched, purl, reproducible = True):
+     write_pub_files_root(rctx, fetched)
++    rctx.file("_package_metadata/BUILD.bazel", _METADATA_BUILD.format(
++        rule = Label("@package_metadata//rules:package_metadata.bzl"),
++        purl = purl,
++    ))
++    rctx.file("REPO.bazel", 'repo(default_package_metadata = ["//_package_metadata:package_metadata"])\n')
+     return rctx.repo_metadata(reproducible = reproducible)
+ 
+ def _pub_archive_files_impl(rctx):
+@@ -43,7 +58,7 @@
+         "version": rctx.attr.version,
+         "sha256": rctx.attr.sha256,
+         "base_url": rctx.attr.base_url,
+-    }, reproducible = extracted)
++    }, pub_hosted_purl(rctx.attr.package_name, rctx.attr.version, rctx.attr.sha256, rctx.attr.base_url), reproducible = extracted)
+ 
+ pub_archive_files = repository_rule(
+     implementation = _pub_archive_files_impl,
+@@ -74,7 +89,7 @@
+         "resolved_ref": rctx.attr.resolved_ref,
+         "path": rctx.attr.path,
+         "lock": str(rctx.attr.lock) if rctx.attr.lock else "",
+-    })
++    }, pub_git_purl(rctx.attr.package_name, rctx.attr.version, rctx.attr.url, rctx.attr.resolved_ref, rctx.attr.path))
+ 
+ pub_git_files = repository_rule(
+     implementation = _pub_git_files_impl,

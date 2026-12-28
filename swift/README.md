@@ -302,6 +302,8 @@ Builds write no index store; build with
   Linux are left out of the unpacked toolchain. The Swift REPL needs LLDB, so
   it does not run.
 - C++ resolution stays with `@llvm`.
+- C++ code that a Swift program links compiles with libstdc++ 11.5, the C++ library
+  of the Swift runtime. `-lz` links the zlib of the package set statically.
 
 A Linux build host needs glibc 2.35 or newer. The Swift tools run on the host CPU
 and build for `aarch64` and `x86_64` Linux alike. Binaries and tests link the

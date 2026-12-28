@@ -7,6 +7,8 @@
 
 intptr_t dx_stubs_add_one(intptr_t number);
 
+CAMLprim value dx_stubs_add_one_boxed(value number);
+
 CAMLprim value dx_stubs_twice(value number);
 
 #endif

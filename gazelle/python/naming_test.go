@@ -10,9 +10,8 @@ func TestIsTestFile(t *testing.T) {
 		{"helper_test.py", true},
 		{"pkg/helper_test.py", true},
 		{"helper.py", false},
-		{"test_helper.py", true},
-		{"pkg/test_x.py", true},
-		{"test_.py", false},
+		{"test_helper.py", false},
+		{"pkg/test_x.py", false},
 		{"test_x.pyi", false},
 		{"conftest.py", false},
 		{"tests/helper.py", false},
@@ -23,6 +22,30 @@ func TestIsTestFile(t *testing.T) {
 	for _, tc := range cases {
 		if got := IsTestFile(tc.name); got != tc.want {
 			t.Errorf("IsTestFile(%q) = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestMisnamedTest(t *testing.T) {
+	const function, class = "def test_a(): pass\n", "import unittest\nclass A(unittest.TestCase):\n    def test_a(self): pass\n"
+	for _, tc := range []struct {
+		name, content string
+		want          bool
+	}{
+		{"test_x.py", function, true},
+		{"pkg/tests.py", "import pytest\n" + function, true},
+		{"test.py", class, true},
+		{"test_x.py", "if __name__ == '__main__':\n    check()\n", true},
+		{"testx.py", class, true},
+		{"test_helpers.py", "def build(): pass\n", false},
+		{"testutils.py", function, false},
+		{"tests.py", function, false},
+		{"x_test.py", class, false},
+		{"checks.py", class, false},
+		{"test_x.pyi", function, false},
+	} {
+		if got := misnamedTest(tc.name, ParseModule([]byte(tc.content))); got != tc.want {
+			t.Errorf("misnamedTest(%q, %q) = %v, want %v", tc.name, tc.content, got, tc.want)
 		}
 	}
 }

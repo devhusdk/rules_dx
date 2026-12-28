@@ -11,8 +11,6 @@ use crate::args;
 use crate::args::BuildMode;
 pub use crate::args::WorkflowVerb;
 
-pub const COVERAGE_COMBINED_REPORT_FLAG: &str = "--combined_report=lcov";
-
 pub const COVERAGE_SOURCES_GROUP_FLAG: &str = "--output_groups=+dx_coverage_sources";
 pub(crate) const COVERAGE_BUILT_GROUP_FLAG: &str = "--output_groups=+dx_built";
 
@@ -55,32 +53,24 @@ const fn workflow_defaults(verb: WorkflowVerb) -> &'static [&'static str] {
     }
 }
 
-pub(crate) fn coverage_options() -> [String; 4] {
+pub(crate) fn coverage_options() -> [String; 3] {
     [
-        COVERAGE_COMBINED_REPORT_FLAG.to_owned(),
         COVERAGE_ALL_TARGETS_FLAG.to_owned(),
         coverage_sources_aspect_flag(),
         COVERAGE_SOURCES_GROUP_FLAG.to_owned(),
     ]
 }
 
-pub(crate) fn coverage_guards() -> [ProtectedFlag; 2] {
-    [
-        ProtectedFlag::new(
-            Vec::new(),
-            "combined_report".to_owned(),
-            Some(COVERAGE_COMBINED_REPORT_FLAG.to_owned()),
-        ),
-        ProtectedFlag::new(
-            vec![
-                "--build_tests_only=false".to_owned(),
-                "--build_tests_only=0".to_owned(),
-                "--build_tests_only=no".to_owned(),
-            ],
-            "build_tests_only".to_owned(),
-            None,
-        ),
-    ]
+pub(crate) fn coverage_guard() -> ProtectedFlag {
+    ProtectedFlag::new(
+        vec![
+            "--build_tests_only=false".to_owned(),
+            "--build_tests_only=0".to_owned(),
+            "--build_tests_only=no".to_owned(),
+        ],
+        "build_tests_only".to_owned(),
+        None,
+    )
 }
 
 #[inline]
@@ -111,7 +101,7 @@ pub fn workflow_options(
 pub fn workflow_protected(verb: WorkflowVerb) -> Vec<ProtectedFlag> {
     let mut protected = Vec::new();
     if verb == WorkflowVerb::Coverage {
-        protected.extend(coverage_guards());
+        protected.push(coverage_guard());
     }
     if verb == WorkflowVerb::Bench {
         for (name, required) in [
@@ -214,11 +204,40 @@ mod tests {
                 "--@rules_dx//config:clippy_output_diagnostics=true",
                 "--@rules_dx//config:rustc_output_diagnostics=true",
                 "--remote_download_outputs=minimal",
-                "--remote_download_regex=.*/testlogs/.*",
+                r"--remote_download_regex=.*/testlogs/.*/(coverage\.dat|test\.[^/]*(/.*)?|test_attempts/.*)",
                 "--remote_download_regex=.*\\.dx_coverage_sources\\.txt",
                 "//...",
             ]
         );
+    }
+
+    #[test]
+    fn reports_are_downloaded_without_the_raw_coverage_profiles() {
+        let patterns = REPORT_DOWNLOAD_REGEX_FLAGS.map(|flag| {
+            let pattern = flag
+                .strip_prefix("--remote_download_regex=")
+                .expect("download flag");
+            regex::Regex::new(&format!("^(?:{pattern})$")).expect("pattern")
+        });
+        for (file, downloaded) in [
+            ("test.log", true),
+            ("test.xml", true),
+            ("coverage.dat", true),
+            ("shard_1_of_2/coverage.dat", true),
+            ("test.outputs/outputs.zip", true),
+            ("test.outputs/shots/one.png", true),
+            ("test.outputs_manifest/MANIFEST", true),
+            ("test_attempts/attempt_1.xml", true),
+            ("_coverage/1-2.profraw", false),
+            ("shard_1_of_2/_coverage/runtime_objects_list.txt", false),
+        ] {
+            let path = format!("bazel-out/k8-fastbuild/testlogs/a/x/{file}");
+            assert_eq!(
+                patterns.iter().any(|pattern| pattern.is_match(&path)),
+                downloaded,
+                "{path}"
+            );
+        }
     }
 
     #[test]
@@ -545,40 +564,28 @@ mod tests {
     }
 
     #[test]
-    fn coverage_plan_requires_combined_lcov_report() {
-        let plan = plan_workflow(WorkflowVerb::Coverage, &resolved(&[]), &[], None, None, &[])
-            .expect("plan");
-        assert!(
-            plan.argv
-                .iter()
-                .any(|arg| arg == COVERAGE_COMBINED_REPORT_FLAG)
-        );
-        let repeated = plan_workflow(
+    fn coverage_leaves_the_combined_report_to_the_user() {
+        let user = strings(&["--combined_report=none"]);
+        let plan = plan_workflow(
             WorkflowVerb::Coverage,
             &resolved(&[]),
-            &strings(&[COVERAGE_COMBINED_REPORT_FLAG]),
+            &user,
             None,
             None,
             &[],
         )
-        .expect("repeated required flag is accepted");
-        assert!(
-            repeated
-                .argv
-                .iter()
-                .any(|arg| arg == COVERAGE_COMBINED_REPORT_FLAG)
-        );
-        let err = plan_workflow(
-            WorkflowVerb::Coverage,
-            &resolved(&[]),
-            &strings(&["--combined_report=json"]),
-            None,
-            None,
-            &[],
-        )
-        .expect_err("conflicting combined_report must fail");
-        assert!(err.kind() == ErrorKind::Usage, "got {err:?}");
-        let err_second = plan_workflow(
+        .expect("plan");
+        let chosen: Vec<&String> = plan
+            .argv
+            .iter()
+            .filter(|arg| arg.starts_with("--combined_report"))
+            .collect();
+        assert_eq!(chosen, [&user[0]]);
+    }
+
+    #[test]
+    fn a_workflow_refuses_another_event_file() {
+        let error = plan_workflow(
             WorkflowVerb::Test,
             &resolved(&[]),
             &strings(&["--build_event_binary_file=/tmp/other.json"]),
@@ -587,7 +594,7 @@ mod tests {
             &[],
         )
         .expect_err("BEP override must fail");
-        assert!(err_second.kind() == ErrorKind::Usage, "got {err_second:?}");
+        assert!(error.kind() == ErrorKind::Usage, "got {error:?}");
     }
 
     #[test]
@@ -749,7 +756,7 @@ mod tests {
         };
         let remote = position("--config=remote");
         for flag in [
-            COVERAGE_COMBINED_REPORT_FLAG,
+            COVERAGE_ALL_TARGETS_FLAG,
             DOWNLOAD_MINIMAL_FLAG,
             REPORT_DOWNLOAD_REGEX_FLAGS[0],
             REPORT_DOWNLOAD_REGEX_FLAGS[1],

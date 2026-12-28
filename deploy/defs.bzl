@@ -27,7 +27,6 @@ load(
     _oci_deploy = "oci_deploy",
     _oci_image = "oci_image",
     _oci_image_from_binary = "oci_image_from_binary",
-    _octopus_deploy = "octopus_deploy",
     _opam_deploy = "opam_deploy",
     _packagist_deploy = "packagist_deploy",
     _powershell_gallery_deploy = "powershell_gallery_deploy",
@@ -37,7 +36,6 @@ load(
     _rubygems_deploy = "rubygems_deploy",
 )
 load("//deploy/private:qt.bzl", _qt_bundle_runtime = "qt_bundle_runtime", _qt_consumer_archive = "qt_consumer_archive")
-load("//deploy/private/offline:offline.bzl", _offline_bundle = "offline_bundle")
 
 DeployInfo = _DeployInfo
 NativeRuntimeInfo = _NativeRuntimeInfo
@@ -65,9 +63,7 @@ nuget_deploy = _nuget_deploy
 oci_deploy = _oci_deploy
 oci_image_from_binary = _oci_image_from_binary
 oci_image = _oci_image
-octopus_deploy = _octopus_deploy
 opam_deploy = _opam_deploy
-offline_bundle = _offline_bundle
 packagist_deploy = _packagist_deploy
 powershell_gallery_deploy = _powershell_gallery_deploy
 pub_deploy = _pub_deploy

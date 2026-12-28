@@ -24,15 +24,17 @@ const (
 )
 
 var swiftKinds = map[string]rule.KindInfo{
-	LibraryKind:  common.LibraryKindInfo(),
-	BinaryKind:   common.LibraryKindInfo(),
-	TestKind:     common.LibraryKindInfo(),
+	LibraryKind:  common.LibraryKindInfo(modeAttr),
+	BinaryKind:   common.LibraryKindInfo(modeAttr),
+	TestKind:     common.LibraryKindInfo(modeAttr),
 	importKind:   {},
 	IOSAppKind:   appKindInfo,
 	MacOSAppKind: appKindInfo,
 }
 
 var manifestName = regexp.MustCompile(`^Package(@swift-\d+(\.\d+){0,2})?\.swift$`)
+
+const modeAttr = "language_mode"
 
 var flutterModules = []string{"Flutter", "FlutterMacOS"}
 
@@ -98,9 +100,26 @@ func (l *swiftLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Re
 	l.SingleLang.Resolve(c, ix, rc, r, raw, from)
 }
 
+const linuxMainFile = "LinuxMain.swift"
+
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	res := generateSources(args, kinds, rep)
+	_, targets, found := targetsAbove(args.Config, args.Rel)
+	for _, r := range res.Gen {
+		switch {
+		case r.Kind() != LibraryKind && r.Kind() != BinaryKind && r.Kind() != TestKind:
+		case !found:
+			common.CarryAttr(args.File, r, modeAttr)
+		case targets.mode != "":
+			r.SetAttr(modeAttr, targets.mode)
+		}
+	}
+	return res
+}
+
+func generateSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	reportManifest(args, rep)
 	args, _, joined := targetFolders.Join(args, kinds, languageName, rep)
 	if !joined {
@@ -109,6 +128,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	target, inPackage := targetAt(args.Config, args.Rel)
 	if inPackage {
 		args.RegularFiles = targetFiles(args, kinds, target)
+	} else if _, targets, found := targetsAbove(args.Config, args.Rel); found && len(targets.roots) > 0 {
+		args.RegularFiles = withoutLinuxMain(args, kinds)
 	}
 	parsed := parseCache{}
 	entries, appKind := appEntries(args, parsed, rep)
@@ -184,6 +205,17 @@ func targetFiles(args language.GenerateArgs, kinds map[string]rule.KindInfo, tar
 		if len(owners.Of(file)) == 0 && !manifestName.MatchString(file) {
 			common.NoticeSkippedFile(path.Join(args.Rel, file), fmt.Sprintf("is in no target: %s leaves it out of target %q", manifestFile, target.name))
 		}
+		return true
+	})
+}
+
+func withoutLinuxMain(args language.GenerateArgs, kinds map[string]rule.KindInfo) []string {
+	owners := common.FileOwners(args, kinds)
+	return slices.DeleteFunc(slices.Clone(args.RegularFiles), func(file string) bool {
+		if file != linuxMainFile || len(owners.Of(file)) > 0 {
+			return false
+		}
+		common.NoticeSkippedFile(path.Join(args.Rel, file), fmt.Sprintf("is in no target of %s", manifestFile))
 		return true
 	})
 }

@@ -1170,6 +1170,7 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
             ],
             vec![
                 "dx: audit_failed: audit security: 0 secret findings, 1 vulnerability finding, 0 uncovered files or hubs",
+                ErrorCode::AuditFailed.explanation(),
                 ErrorCode::AuditFailed.next()
             ]
         )
@@ -1194,6 +1195,7 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
                 dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
             ),
             "dx: audit_failed: audit license: 1 license finding".to_owned(),
+            ErrorCode::AuditFailed.explanation().to_owned(),
             ErrorCode::AuditFailed.next().to_owned()
         ]
     );
@@ -1237,99 +1239,6 @@ fn audit_reports_sarif_to_file() {
     let typed: Sarif = serde_json::from_str(&sarif).expect("typed SARIF");
     assert_eq!(typed.runs.len(), 1);
     assert_eq!(typed.runs[0].tool.driver.name, "license");
-}
-
-#[test]
-fn license_spdx_report_is_valid_and_repeatable() {
-    use dx_plan::args::parse;
-    let runner = AuditRunner::clean();
-    let mut documents = Vec::new();
-    for _ in 0i32..2i32 {
-        let harness = Harness::new("audit-reports-spdx");
-        write_hubs(&harness);
-        write_cargo_license_set(&harness);
-        let invocation = parse(&[
-            "license".to_owned(),
-            "//cc/private/tools/context:hello".to_owned(),
-            "--report=spdx=out.spdx.json".to_owned(),
-        ])
-        .expect("parse");
-        let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
-        assert_eq!(code, 0i32, "{out_text}{err_text}");
-        documents.push(fs::read_to_string(harness.workspace.join("out.spdx.json")).expect("spdx"));
-    }
-    assert_eq!(documents[0], documents[1]);
-    assert_eq!(
-        dx_sbom_schema::spdx_errors(&documents[0]),
-        Vec::<String>::new()
-    );
-    let value: serde_json::Value = serde_json::from_str(&documents[0]).expect("spdx JSON");
-    let serde = value["packages"]
-        .as_array()
-        .expect("packages")
-        .iter()
-        .find(|package| package["name"] == "serde")
-        .expect("serde package");
-    assert_eq!(serde["versionInfo"], "1.0.100");
-    assert_eq!(serde["licenseConcluded"], "MIT");
-}
-
-#[test]
-fn license_writes_spdx_and_cyclonedx_from_one_run() {
-    use dx_plan::args::parse;
-    let runner = AuditRunner::clean();
-    let mut documents = Vec::new();
-    for _ in 0i32..2i32 {
-        let harness = Harness::new("audit-reports-cyclonedx");
-        write_hubs(&harness);
-        write_cargo_license_set(&harness);
-        let invocation = parse(&[
-            "license".to_owned(),
-            "//cc/private/tools/context:hello".to_owned(),
-            "--report=spdx=out.spdx.json".to_owned(),
-            "--report=cyclonedx=out.cdx.json".to_owned(),
-        ])
-        .expect("parse");
-        let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
-        assert_eq!(code, 0i32, "{out_text}{err_text}");
-        let spdx = fs::read_to_string(harness.workspace.join("out.spdx.json")).expect("spdx");
-        assert_eq!(dx_sbom_schema::spdx_errors(&spdx), Vec::<String>::new());
-        documents
-            .push(fs::read_to_string(harness.workspace.join("out.cdx.json")).expect("cyclonedx"));
-    }
-    assert_eq!(documents[0], documents[1]);
-    assert_eq!(
-        dx_sbom_schema::cyclonedx_errors(&documents[0]),
-        Vec::<String>::new()
-    );
-    let value: serde_json::Value = serde_json::from_str(&documents[0]).expect("cyclonedx JSON");
-    let serde = value["components"]
-        .as_array()
-        .expect("components")
-        .iter()
-        .find(|component| component["name"] == "serde")
-        .expect("serde component");
-    assert_eq!(serde["version"], "1.0.100");
-    assert_eq!(serde["licenses"][0]["license"]["id"], "MIT");
-}
-
-#[test]
-fn security_rejects_the_spdx_report() {
-    use dx_plan::args::parse;
-    let runner = AuditRunner::clean();
-    let harness = Harness::new("audit-reports-spdx-security");
-    write_hubs(&harness);
-    let invocation = parse(&["security".to_owned(), "--report=spdx=x".to_owned()]);
-    let invocation = invocation.expect("parse");
-    let (code, out, err) = harness.execute_with(&invocation, &runner);
-    assert_eq!(
-        (code, out.as_str(), dx_notes(&err)),
-        (
-            2i32,
-            "",
-            vec!["unsupported report format \"spdx\" for security: want sarif"]
-        )
-    );
 }
 
 #[test]

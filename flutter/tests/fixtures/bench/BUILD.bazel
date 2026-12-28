@@ -1,0 +1,38 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
+load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
+load("@rules_dx//dart:defs.bzl", "dart_package_metadata")
+load("@rules_dx//flutter:defs.bzl", "flutter_bench")
+
+package(default_testonly = True)
+
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "dx_flutter_bench_probe",
+)
+
+flutter_bench(
+    name = "pump_bench",
+    main = "pump_bench.dart",
+    package = ":pubspec-metadata",
+    deps = [
+        "@dx_dart_bench_deps//:benchmark_harness",
+        "@dx_flutter_deps//:flutter",
+        "@dx_flutter_deps//:flutter_test",
+    ],
+)
+
+dx_runner_attr_test(
+    name = "pump_bench_default_size",
+    expected = {"size": "small"},
+    runner = "pump_bench",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["pubspec.yaml"],
+)

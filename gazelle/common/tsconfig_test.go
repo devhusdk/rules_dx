@@ -226,6 +226,54 @@ func TestJSFindTSPaths(t *testing.T) {
 	}
 }
 
+func TestJSFindSubpathImports(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"package.json": `{"imports": {"#lib": "./src/index.js", "#lib/*": "./src/*", "#code/*.js": "./src/*.ts",
+			"#native": {"browser": "native-dep", "default": "./src/util.js"}, "#dep": "@scope/dep", "#out": "../out.js"}}`,
+		"src/logo.svg": "<svg/>",
+	})
+	cfg := resolveConfig(t, root, "")
+	if err := ConfigureTSPaths(cfg, ""); err != nil {
+		t.Fatal(err)
+	}
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return jsFakeResolver{} })
+	for _, name := range []string{"index", "util"} {
+		r := rule.NewRule("js_library", name)
+		r.SetAttr("imps", []string{"src/" + name})
+		index.AddRule(config.New(), r, rule.EmptyFile("src/BUILD.bazel", "src"))
+	}
+	index.Finish()
+	for _, tc := range []struct{ name, ext, want string }{
+		{"#lib", "", "//src:index with //:package_json"},
+		{"#lib/util", ".js", "//src:util with //:package_json"},
+		{"#code/util", ".js", "//src:util with //:package_json"},
+		{"#native", "", "//src:util with //:package_json"},
+		{"#dep", "", "package @scope/dep with //:package_json"},
+		{"#lib/logo.svg", "", "asset"},
+		{"#lib/gone", "", "none"},
+		{"#out", "", "none"},
+		{"#other", "", "none"},
+	} {
+		found := JSFind("js")(cfg, index, ImportRef{Root: tc.name, ModuleExt: tc.ext})
+		got := "none"
+		switch {
+		case found.Asset:
+			got = "asset"
+		case found.Package != "":
+			got = "package " + found.Package
+		case len(found.Matches) == 1:
+			got = found.Matches[0].Label.String()
+		}
+		for _, with := range found.With {
+			got += " with " + with.String()
+		}
+		if got != tc.want {
+			t.Errorf("%q = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestConfigureTSPathsOnce(t *testing.T) {
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{
@@ -365,5 +413,35 @@ func TestGitIgnoredTSConfigParent(t *testing.T) {
 				t.Errorf("hint = %q, want %q", got, want)
 			}
 		})
+	}
+}
+
+func TestExtendsResolvesWorkspacePackagesAndNamesAbsentOnes(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"pnpm-workspace.yaml":                 "packages:\n  - packages/*\n  - apps/*\n",
+		"packages/config/package.json":        `{"name": "@repo/config"}`,
+		"packages/config/next.json":           `{"compilerOptions": {"paths": {"@/*": ["./src/*"]}}}`,
+		"packages/exported/package.json":      `{"name": "exported", "exports": {"./base": "./presets/base.json"}}`,
+		"packages/exported/presets/base.json": `{"compilerOptions": {"paths": {"~/*": ["./lib/*"]}}}`,
+		"apps/web/tsconfig.json":              `{"extends": "@repo/config/next.json"}`,
+		"apps/api/tsconfig.json":              `{"extends": "exported/base"}`,
+		"apps/cli/tsconfig.json":              `{"extends": "@tsconfig/absent/tsconfig.json"}`,
+	})
+	if got := candidatesFor(t, root, "apps/web", "@/x"); got != "packages/config/src/x" {
+		t.Errorf("workspace file: %q", got)
+	}
+	if got := candidatesFor(t, root, "apps/api", "~/x"); got != "packages/exported/presets/lib/x" {
+		t.Errorf("workspace export: %q", got)
+	}
+	noted := captureStderr(t, func() {
+		if _, _, err := LoadTSPaths(&config.Config{RepoRoot: root}, "apps/cli"); err != nil {
+			t.Error(err)
+		}
+	})
+	for _, want := range []string{"//apps/cli/tsconfig.json", "@tsconfig/absent is not installed", "pnpm install"} {
+		if !strings.Contains(noted, want) {
+			t.Errorf("note %q lacks %q", noted, want)
+		}
 	}
 }

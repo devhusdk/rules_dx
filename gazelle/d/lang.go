@@ -341,10 +341,10 @@ func generateDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep
 			if err != nil {
 				return err
 			}
-			if _, err := ModuleOf(args.Rel, src, info.Module); err != nil {
+			if _, err = ModuleOf(args.Rel, src, info.Module); err != nil {
 				return err
 			}
-			if importRoot, err := ImportRoot(args.Rel, src, info.Module); err == nil && importRoot != "." {
+			if importRoot, rootErr := ImportRoot(args.Rel, src, info.Module); rootErr == nil && importRoot != "." {
 				r.SetAttr("imports", []string{importRoot})
 			}
 			return trackStringImports(args, r, map[string][]byte{src: content}, srcs)
@@ -439,7 +439,37 @@ func trackStringImports(args language.GenerateArgs, r *rule.Rule, contents map[s
 			refs[src] = slices.DeleteFunc(slices.Clone(info.StringImports), func(ref string) bool { return strings.ContainsAny(path.Clean(ref), "/\\") })
 		}
 	}
-	return entries.SetFileRefs(r, "string_srcs", nil, refs, nil)
+	if err := entries.SetFileRefs(r, "string_srcs", nil, refs, nil); err != nil {
+		if hinted := dubStringImport(args, r.Kind(), refs); hinted != nil {
+			return hinted
+		}
+		return err
+	}
+	return nil
+}
+
+func dubStringImport(args language.GenerateArgs, kind string, refs map[string][]string) error {
+	dub := dubOf(args.Config)
+	if dub == nil || dub.project == nil {
+		return nil
+	}
+	dirs := dub.project.StringImportPaths
+	if len(dirs) == 0 {
+		dirs = []string{"views"}
+	}
+	for _, src := range slices.Sorted(maps.Keys(refs)) {
+		for _, raw := range refs[src] {
+			if slices.Contains(args.RegularFiles, path.Join(path.Dir(src), raw)) {
+				continue
+			}
+			for _, dir := range dirs {
+				if found := path.Join(dub.rel, dir, raw); common.IsFile(args.Config, found) {
+					return fmt.Errorf("%s reads %q from the DUB string import path at %s, which generation does not support; write this %s by hand and add # gazelle:exclude", src, raw, found, kind)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

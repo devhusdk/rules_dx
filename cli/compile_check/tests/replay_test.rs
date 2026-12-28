@@ -138,20 +138,19 @@ fn appends(env: &Env) -> Result<(), String> {
 
     let none_out = env.path("none.out");
     let missing = env.path("missing");
-    let _unused = env.run(
-        "e",
-        &["--append", "4", &none_out, "--line", "-c"],
-        &["x", "0", &missing],
-    );
     ensure_eq(
-        &env.read("e.exit")?,
-        &"2",
-        "missing append source is an error",
+        &env.run(
+            "e",
+            &["--append", "4", &none_out, "--line", "-c"],
+            &["x", "0", &missing],
+        ),
+        &1i32,
+        "a missing append source fails the replay",
     )?;
     ensure_eq(
-        &env.read("e.log")?,
-        &"compile_check: no file at argv[4] to append to",
-        "the error names the missing source",
+        &env.tmp.join("e.exit").exists(),
+        &false,
+        "a failed setup leaves no result to cache",
     )?;
     Ok(())
 }
@@ -172,17 +171,15 @@ fn scratch_replays(env: &Env) -> Result<(), String> {
 
     fs::write(env.tmp.join("blocker"), "").map_err(|error| format!("write blocker: {error}"))?;
     let blocked = env.path("blocker/scratch");
-    let _unused = env.run("i", &["--scratch", &blocked], &["step ran", "0"]);
     ensure_eq(
-        &env.read("i.exit")?,
-        &"2",
-        "an uncreatable scratch is an error",
+        &env.run("i", &["--scratch", &blocked], &["step ran", "0"]),
+        &1i32,
+        "an uncreatable scratch fails the replay",
     )?;
-    let log = env.read("i.log")?;
     ensure_eq(
-        &(log.starts_with(&format!("compile_check: {blocked}: ")) && !log.contains("step ran")),
-        &true,
-        "the error names the scratch and no step runs",
+        &env.tmp.join("i.log").exists(),
+        &false,
+        "no step runs without its scratch",
     )?;
     Ok(())
 }
@@ -195,6 +192,16 @@ fn basics(env: &Env) -> Result<(), String> {
     )?;
     ensure_eq(&env.read("a.exit")?, &"3", "status is the exit code")?;
     ensure_eq(&env.read("a.log")?, &"one", "the step logs")?;
+    ensure_eq(
+        &env.run("k", &[], &["out of memory", "137"]),
+        &1i32,
+        "a killed compiler fails the replay",
+    )?;
+    ensure_eq(
+        &env.tmp.join("k.exit").exists(),
+        &false,
+        "a killed compiler leaves no result to cache",
+    )?;
     Ok(())
 }
 

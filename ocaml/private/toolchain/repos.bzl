@@ -61,11 +61,12 @@ ocaml_dune_library(
     deps = {deps},
     dune = "{dune}",
     libraries = {libraries},
+    optional_libraries = {optional},
     package = "{package}",
     stubs = {stubs},
     workspace = "dune-project",
 )
-""".format(name = name or package, package = package, libraries = repr(libraries), stubs = repr(stubs), dune = dune, rule = rule, deps = repr(deps), cc_libs = repr(cc_libs))
+""".format(name = name or package, package = package, libraries = repr(libraries), optional = repr(libraries + stubs), stubs = repr(stubs), dune = dune, rule = rule, deps = repr(deps), cc_libs = repr(cc_libs))
 
 def unbuilt_package_build(package, message):
     """Returns the BUILD file of a package the hub cannot build, whose target fails with the message."""

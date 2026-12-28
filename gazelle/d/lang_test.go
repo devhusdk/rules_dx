@@ -324,6 +324,26 @@ func TestDubRootMismatchFails(t *testing.T) {
 	}
 }
 
+func TestAStringImportFromADubViewsFolderNamesTheFile(t *testing.T) {
+	for manifest, found := range map[string]string{
+		`{"name": "app"}`: "views/index.html",
+		`{"name": "app", "stringImportPaths": ["templates"]}`: "templates/index.html",
+	} {
+		root := t.TempDir()
+		treetest.Write(t, root, map[string]string{"dub.json": manifest, found: "x\n"})
+		dir := filepath.Join(root, "source")
+		regular := treetest.Write(t, dir, map[string]string{"app.d": "enum page = import(\"index.html\");\n"})
+		c := config.New()
+		c.RepoRoot = root
+		lang := NewLanguage()
+		lang.Configure(c, "", nil)
+		lang.GenerateRules(language.GenerateArgs{Config: c, Dir: dir, Rel: "source", RegularFiles: regular})
+		if !failed(lang) || !strings.Contains(errorsOf(lang), "string import path at "+found) {
+			t.Errorf("%s: errors = %q", manifest, errorsOf(lang))
+		}
+	}
+}
+
 func TestDubUnreadableManifest(t *testing.T) {
 	for _, tc := range []struct {
 		name    string

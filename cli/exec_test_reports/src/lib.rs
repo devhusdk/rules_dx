@@ -13,7 +13,7 @@ mod tests;
 use crate::changed_coverage::ChangedGate;
 use crate::coverage_candidate::{Candidate, Unavailable, candidate, tracked_orphans};
 use alloc::collections::BTreeMap;
-use core::num::NonZeroUsize;
+use core::slice;
 use dx_bep::{
     ArtifactReader, Foreign, OutputLocations, TestEvents, TestResultFile, TestResultRecord,
     collect_test_events,
@@ -27,13 +27,13 @@ use dx_exec_core::common::{
     emit_built, emit_event, kept_child, report_dx_error, report_failed, report_write_failed,
     write_report_document,
 };
-use dx_exec_core::failure::{report_bazel_next, report_next};
+use dx_exec_core::failure::{Failure, report_bazel_next, report_failure, report_next};
 use dx_exec_core::guidance::{EVIDENCE_GAP_NEXT, REPORT_BUG_NEXT};
 use dx_exec_reports::build_failures::report_own_build_failures;
 use dx_exec_reports::failure_reports::write_failure_reports;
 use dx_exec_reports::skipped_targets::skipped_notice;
 use dx_lcov::{
-    CellAccount, SOURCES_OUTPUT_GROUP, SourceManifest, compact_lcov_reports, parse_source_manifest,
+    CellAccount, SOURCES_OUTPUT_GROUP, SourceManifest, parse_source_manifest, render_lcov,
 };
 use dx_output::Severity;
 
@@ -58,20 +58,20 @@ use dx_plan::args::Invocation;
 use dx_plan::plan::WorkflowVerb;
 use dx_plan::reports::{
     Destination, JunitCase, JunitMessage, PlannedReport, ReportError, StandardFormat,
-    junit_infrastructure_case, parse_test_xml, render_junit, validate_lcov,
+    junit_infrastructure_case, parse_test_xml, read_lcov, render_junit,
 };
-use dx_plan::resolve::QueryRunner;
-use dx_source_stamp::par_map;
+use dx_plan::resolve::{QueryRunner, run_label_query_file};
 pub use live::{LiveTests, Streamed};
 use std::io::{BufReader, Write};
 use std::path::Path;
-use std::thread;
 
 use report::{
     ReportSink, account_sources, announce_incomplete, coverage_event, coverage_sources,
     coverage_summary, coverage_threshold, emit_outcome, emit_outcomes, read_events, render_report,
     sources_report,
 };
+
+const WORKSPACE_TESTS: &str = r#"tests(//...) except attr(tags, "[\[ ]manual[,\]]", tests(//...))"#;
 
 struct Ctx<'input> {
     bazel_code: i32,
@@ -97,12 +97,13 @@ struct RunInputs<'input> {
 }
 
 struct Gathered {
+    all_filtered: bool,
     complete: bool,
     detail: String,
     empty_coverage: usize,
     events: TestEvents,
     explained: bool,
-    lcov_documents: Vec<String>,
+    lcov: String,
     no_collector: Vec<(String, String)>,
     reported: Vec<TestOutcome>,
     sources: Sources,
@@ -118,7 +119,7 @@ struct Emitted {
 struct PlannedRun<'input> {
     complete: bool,
     detail: &'input str,
-    lcov_documents: &'input [String],
+    lcov: &'input str,
     sources_document: Option<&'input str>,
     suites: &'input [(String, Vec<JunitCase>)],
     verb: WorkflowVerb,
@@ -127,7 +128,7 @@ struct PlannedRun<'input> {
 struct CoverageInputs<'input> {
     account: Option<&'input CellAccount>,
     invocation: &'input Invocation,
-    lcov_documents: &'input [String],
+    lcov: &'input [String],
     query_runner: &'input dyn QueryRunner,
     sources: &'input Sources,
     verb: WorkflowVerb,
@@ -242,6 +243,7 @@ fn gather(
     if joined.is_some() {
         events.filtered.clear();
     }
+    let mut all_filtered = false;
     if verb == WorkflowVerb::Test
         && bazel_code == BAZEL_NO_TESTS
         && whole_repo
@@ -250,7 +252,10 @@ fn gather(
         && events.skipped.is_empty()
         && events.gaps.is_empty()
     {
-        return Ok(None);
+        all_filtered = !events.filtered.is_empty() || has_tests(ctx, out, err)?;
+        if !all_filtered {
+            return Ok(None);
+        }
     }
     let reader = REPORT_ARTIFACTS;
     let mut evidence = Evidence::default();
@@ -260,7 +265,7 @@ fn gather(
     let summaries = summary_statuses(&events);
     let Collected {
         mut suites,
-        lcov_documents,
+        lcov,
         sources,
         mut reported,
         gap,
@@ -268,11 +273,12 @@ fn gather(
         empty_coverage,
         follow_on,
     } = if verb == WorkflowVerb::Test {
-        collect_test_xml(&events, &summaries, &reader, evidence, err)
+        collect_test_xml(&events, &summaries, &reader, evidence, all_filtered, err)
     } else {
         collect_lcov(&events, &summaries, &reader, evidence, sources, err)
     };
-    let complete = (bazel_code == 0i32 || bazel_code == BAZEL_TESTS_FAILED) && gap.is_none();
+    let complete =
+        (bazel_code == 0i32 || bazel_code == BAZEL_TESTS_FAILED || all_filtered) && gap.is_none();
     let detail = gap.unwrap_or_default();
     let nothing_ran = failure_count > 0 && events.results.is_empty();
     if verb == WorkflowVerb::Test && !complete && !nothing_ran {
@@ -280,17 +286,30 @@ fn gather(
     }
     mark_superseded_attempts(&mut reported);
     Ok(Some(Gathered {
+        all_filtered,
         complete,
         detail,
         empty_coverage,
         events,
         explained: failure_count > 0 && follow_on,
-        lcov_documents,
+        lcov: render_lcov(&lcov),
         no_collector,
         reported,
         sources,
         suites,
     }))
+}
+
+fn has_tests(ctx: &Ctx<'_>, out: &mut dyn Write, err: &mut dyn Write) -> Result<bool, i32> {
+    run_label_query_file(
+        WORKSPACE_TESTS,
+        "//...",
+        ctx.workspace,
+        ctx.query_runner,
+        &ctx.invocation.bazel_startup_options,
+    )
+    .map(|tests| !tests.is_empty())
+    .map_err(|error| report_failure(ctx.invocation.output, out, err, &Failure::resolve(&error)))
 }
 
 fn emit_phase(
@@ -314,7 +333,7 @@ fn emit_phase(
     let Gathered {
         events,
         suites,
-        lcov_documents,
+        lcov,
         sources,
         reported,
         no_collector,
@@ -322,6 +341,7 @@ fn emit_phase(
         complete,
         detail,
         explained,
+        ..
     } = gathered;
     let complete_outcome = *complete;
     let counts = emit_outcomes(
@@ -354,12 +374,10 @@ fn emit_phase(
         Ok(landed) => reports_ok &= landed,
         Err(exit) => return Err(kept_child(err, bazel_code, exit)),
     }
-    let compacted = compact(lcov_documents);
-    let merged_documents = compacted.as_deref().unwrap_or(lcov_documents);
     let account = (verb == WorkflowVerb::Coverage && detail.is_empty()).then(|| {
         account_coverage(
             sources,
-            merged_documents,
+            slice::from_ref(lcov),
             invocation,
             workspace,
             query_runner,
@@ -373,7 +391,7 @@ fn emit_phase(
     let planned = PlannedRun {
         verb,
         suites,
-        lcov_documents,
+        lcov,
         detail,
         sources_document: sources_document.as_deref(),
         complete: complete_outcome,
@@ -398,7 +416,7 @@ fn emit_phase(
         query_runner,
         account: account.as_ref(),
         sources,
-        lcov_documents: merged_documents,
+        lcov: slice::from_ref(lcov),
     };
     let (threshold_ok, sources_ok, changed_ok) =
         coverage_gates(&inputs, out, err).map_err(|exit| kept_child(err, bazel_code, exit))?;
@@ -429,14 +447,17 @@ fn finish(
     } else {
         i32::from(!(gathered.complete && emitted.reports_ok && emitted.gates_ok))
     };
-    let no_tests = bazel_code == BAZEL_NO_TESTS && reported.is_empty();
-    if no_tests {
+    let no_tests = if gathered.all_filtered {
+        Some("a test filter removed every test")
+    } else if bazel_code == BAZEL_NO_TESTS && reported.is_empty() {
+        Some("no test targets match the scope")
+    } else {
+        None
+    };
+    if let Some(message) = no_tests {
         dx_output::write_stderr(
             err,
-            format_args!(
-                "dx: {}: no test targets match the scope\n",
-                ErrorCode::NoTests.name()
-            ),
+            format_args!("dx: {}: {message}\n", ErrorCode::NoTests.name()),
         );
         report_next(err, ErrorCode::NoTests);
     } else if invocation.output != OutputMode::Json
@@ -532,25 +553,16 @@ fn write_results_reports(
     Ok(landed_all)
 }
 
-fn compact(documents: &[String]) -> Option<Vec<String>> {
-    let workers = thread::available_parallelism().map_or(1, NonZeroUsize::get);
-    let size = documents.len().div_ceil(workers).max(1);
-    let chunks: Vec<&[String]> = documents.chunks(size).collect();
-    par_map(&chunks, |chunk| compact_lcov_reports(chunk).ok())
-        .into_iter()
-        .collect()
-}
-
 fn account_coverage(
     sources: &mut Sources,
-    lcov_documents: &[String],
+    lcov: &[String],
     invocation: &Invocation,
     workspace: &Path,
     query_runner: &dyn QueryRunner,
     whole_repo: bool,
     targets: &[String],
 ) -> CellAccount {
-    let mut account = account_sources(sources, lcov_documents, targets, workspace);
+    let mut account = account_sources(sources, lcov, targets, workspace);
     sources.candidate = candidate(workspace, query_runner);
     if whole_repo {
         match tracked_orphans(workspace, query_runner, &invocation.bazel_startup_options) {
@@ -578,7 +590,7 @@ fn write_planned_reports(
         let document = match render_report(
             run.verb,
             run.suites,
-            run.lcov_documents,
+            run.lcov,
             run.detail,
             planned.format,
             run.sources_document,
@@ -614,7 +626,7 @@ fn coverage_gates(
         query_runner,
         account,
         sources,
-        lcov_documents,
+        lcov,
     } = *inputs;
     let coverage = verb == WorkflowVerb::Coverage;
     let enforced = invocation
@@ -649,7 +661,7 @@ fn coverage_gates(
         let gate = ChangedGate {
             minimum: invocation.coverage_minimums.min_changed_lines,
             account,
-            lcov_documents,
+            lcov,
             workspace,
             runner: query_runner,
             output: invocation.output,
@@ -666,7 +678,7 @@ fn emit_exit_events(
     invocation: &Invocation,
     bazel_code: i32,
     counts: &TestCounts,
-    no_tests: bool,
+    no_tests: Option<&str>,
 ) -> Result<(), i32> {
     if bazel_code == BAZEL_TESTS_FAILED && counts.failed > 0 {
         let message = format!(
@@ -677,15 +689,10 @@ fn emit_exit_events(
             out,
             bazel_exit_event(ErrorCode::TestsFailed, &message, bazel_code, "execute"),
         )
-    } else if no_tests {
+    } else if let Some(message) = no_tests {
         emit_built(
             out,
-            bazel_exit_event(
-                ErrorCode::NoTests,
-                "no test targets match the scope",
-                bazel_code,
-                "execute",
-            ),
+            bazel_exit_event(ErrorCode::NoTests, message, bazel_code, "execute"),
         )
     } else if bazel_code != 0 {
         emit_built(
@@ -729,7 +736,7 @@ fn finish_without_tests(
     let empty = PlannedRun {
         verb,
         suites: &[],
-        lcov_documents: &[],
+        lcov: "",
         detail: "",
         sources_document: None,
         complete: true,

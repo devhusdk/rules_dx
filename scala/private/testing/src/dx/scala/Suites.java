@@ -29,6 +29,7 @@ final class Suites {
           "weaver.framework.CatsEffect",
           "hedgehog.sbt.Framework",
           "minitest.runner.Framework",
+          "verify.runner.Framework",
           "com.novocode.junit.JUnitFramework",
           "com.github.sbt.junit.jupiter.api.JupiterFramework",
           "org.scalacheck.ScalaCheckFramework",

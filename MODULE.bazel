@@ -439,8 +439,6 @@ go_repository = use_repo_rule("@gazelle//internal:go_repository.bzl", "go_reposi
 go_repository(
     name = "com_github_odvcencio_gotreesitter",
     importpath = "github.com/odvcencio/gotreesitter",
-    patch_args = ["-p1"],
-    patches = ["//patches:gotreesitter/no_generated_package_info.patch"],
     sum = "h1:dV+ToYtz58Kn6jnVko71TvwQeWPVIL9qnup2zA9axbU=",
     version = "v0.59.0",
 )
@@ -1640,66 +1638,6 @@ dx_pins.archive(
     pins = "//java:pins.json",
 )
 dx_pins.archive(
-    name = "dx_java17_classes_linux_arm64",
-    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
-    pins = "//java:pins.json",
-    required = [
-        "lib/jrt-fs.jar",
-        "lib/modules",
-        "release",
-    ],
-)
-dx_pins.archive(
-    name = "dx_java17_classes_linux_x86_64",
-    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
-    pins = "//java:pins.json",
-    required = [
-        "lib/jrt-fs.jar",
-        "lib/modules",
-        "release",
-    ],
-)
-dx_pins.archive(
-    name = "dx_java17_classes_macos_arm64",
-    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
-    pins = "//java:pins.json",
-    required = [
-        "lib/jrt-fs.jar",
-        "lib/modules",
-        "release",
-    ],
-)
-dx_pins.archive(
-    name = "dx_java17_classes_macos_x86_64",
-    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
-    pins = "//java:pins.json",
-    required = [
-        "lib/jrt-fs.jar",
-        "lib/modules",
-        "release",
-    ],
-)
-dx_pins.archive(
-    name = "dx_java17_classes_windows_arm64",
-    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
-    pins = "//java:pins.json",
-    required = [
-        "lib/jrt-fs.jar",
-        "lib/modules",
-        "release",
-    ],
-)
-dx_pins.archive(
-    name = "dx_java17_classes_windows_x86_64",
-    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
-    pins = "//java:pins.json",
-    required = [
-        "lib/jrt-fs.jar",
-        "lib/modules",
-        "release",
-    ],
-)
-dx_pins.archive(
     name = "dx_javabuilder_blaze_javac_main",
     patches = [
         "//patches:java_tools/declared_class_path.patch",
@@ -1864,6 +1802,7 @@ dx_pins.archive(
         "//patches:rules_dotnet/nupkg_once_extracted.patch",
         "//patches:rules_dotnet/package_interceptors.patch",
         "//patches:rules_dotnet/program_deps_json.patch",
+        "//patches:rules_dotnet/package_metadata.patch",
     ],
     pins = "//dotnet:pins.json",
     starlark = "BUILD.bazel",
@@ -2191,6 +2130,7 @@ dx_pins.archive(
         "//patches:rules_haskell/cabal_llvm_backend.patch",
         "//patches:rules_haskell/binary_cabal_data.patch",
         "//patches:rules_haskell/cabal_header_paths.patch",
+        "//patches:rules_haskell/shared_link_no_pie.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -2205,6 +2145,7 @@ dx_pins.archive(
     name = "dx_elvis_core",
     build = "//erlang/private:elvis_core.BUILD.bazel",
     dropped = ["src/elvis_core.app.src"],
+    patches = ["//patches:elvis_core/groups_without_files.patch"],
     pins = "//erlang:pins.json",
 )
 dx_pins.archive(
@@ -2267,6 +2208,7 @@ dx_pins.archive(
         "//patches:rules_julia/fixed_working_directory.patch",
         "//patches:rules_julia/package_extensions.patch",
         "//patches:rules_julia/omit_deps.patch",
+        "//patches:rules_julia/package_metadata.patch",
         "//patches:rules_julia/package_cpu_target.patch",
         "//patches:rules_julia/runtime_directories.patch",
         "//patches:rules_julia/link_time.patch",
@@ -2808,12 +2750,6 @@ use_repo(
     "dx_gradle",
     "dx_gradle_wrapper",
     "dx_grpc_csharp_plugin",
-    "dx_java17_classes_linux_arm64",
-    "dx_java17_classes_linux_x86_64",
-    "dx_java17_classes_macos_arm64",
-    "dx_java17_classes_macos_x86_64",
-    "dx_java17_classes_windows_arm64",
-    "dx_java17_classes_windows_x86_64",
     "dx_javabuilder_blaze_javac_main",
     "dx_javabuilder_build_request",
     "dx_javabuilder_jacoco_processor",
@@ -3149,6 +3085,7 @@ single_version_override(
         "//patches:rules_dart/relative_imports_across_targets.patch",
         "//patches:rules_dart/cc_toolchain_when_needed.patch",
         "//patches:rules_dart/premature_exit.patch",
+        "//patches:rules_dart/files_package_metadata.patch",
         "//patches:rules_dart/trimmed_analyzer_source.patch",
     ],
     version = "0.12.1",
@@ -3207,6 +3144,7 @@ use_repo(
     "flutter_chrome_for_testing_mac_arm64",
     "flutter_chrome_for_testing_mac_x64",
     "flutter_chrome_for_testing_win64",
+    "flutter_dev_root",
     "flutter_ios_engine",
     "flutter_ios_usb",
     "flutter_linux_runtime_amd64",
@@ -3866,6 +3804,7 @@ single_version_override(
         "//patches/rules_py:dep_group_repeated_include.patch",
         "//patches/rules_py:pytest_main_named_files.patch",
         "//patches/rules_py:builtin_wheel_patch.patch",
+        "//patches/rules_py:package_metadata.patch",
     ],
     version = "2.0.0-rc1",
 )
@@ -3893,6 +3832,8 @@ single_version_override(
         "//patches:rules_js/launcher_bindir.patch",
         "//patches:rules_js/windows_hermetic_launcher.patch",
         "//patches:rules_js/native_patch.patch",
+        "//patches:rules_js/package_metadata.patch",
+        "//patches:rules_js/extract_listable_folders.patch",
     ],
     version = "3.6.1",
 )
@@ -4297,6 +4238,11 @@ crate.annotation_select(
     crate = "blake3",
     repositories = ["dx_crates"],
     triples = ["x86_64-pc-windows-msvc"],
+)
+crate.annotation(
+    crate = "lcov",
+    repositories = ["dx_crates"],
+    rustc_flags = ["-Copt-level=3"],
 )
 crate.annotation(
     crate = "ring",

@@ -590,6 +590,13 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             ["app/.credo.exs", "credo.exs"],
         ),
         (
+            "erlang",
+            "lint",
+            "elvis",
+            &["elvis.config"][..],
+            ["app/elvis.config", "elvis.cfg"],
+        ),
+        (
             "fsharp",
             "lint",
             "fsharplint",

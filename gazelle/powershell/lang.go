@@ -358,7 +358,11 @@ func scanSources(args language.GenerateArgs, roots []string, joins func(name str
 			set[name] = true
 		}
 		if isModuleFile(file) {
-			for _, loaded := range loadedScripts(args, file, script, rep) {
+			loadedFiles, listed := loadedScripts(args, file, script, rep)
+			if !listed {
+				return nil, nil, false
+			}
+			for _, loaded := range loadedFiles {
 				if !found[loaded] {
 					found[loaded] = true
 					queue = append(queue, loaded)
@@ -377,31 +381,33 @@ func scanSources(args language.GenerateArgs, roots []string, joins func(name str
 	return slices.Sorted(maps.Keys(found)), slices.Sorted(maps.Keys(set)), true
 }
 
-func loadedScripts(args language.GenerateArgs, module string, script Script, rep common.Reporter) []string {
+func loadedScripts(args language.GenerateArgs, module string, script Script, rep common.Reporter) ([]string, bool) {
 	var out []string
+	otherPackage := func(rel string) bool {
+		return common.IsPackage(args.Config, rel) || common.Excluded(args.Config, rel)
+	}
 	for _, folder := range script.Folders {
 		root := path.Join(args.Rel, path.Dir(module), folder.Path)
-		if info, err := os.Stat(filepath.Join(args.Config.RepoRoot, filepath.FromSlash(root))); err != nil || !info.IsDir() {
+		if otherPackage(root) {
 			continue
 		}
-		err := common.WalkDir(args.Config, root, func(rel string, d fs.DirEntry, err error) error {
+		err := common.WalkFollow(os.DirFS(args.Config.RepoRoot), root, func(rel string, dir bool) error {
 			switch {
-			case err != nil:
-				common.NoteSkipped(languageName, rel, err)
-			case d.IsDir():
-				if common.IsPackage(args.Config, rel) || common.Excluded(args.Config, rel) || rel != root && !folder.Recurse {
+			case dir:
+				if !folder.Recurse || otherPackage(rel) {
 					return fs.SkipDir
 				}
-			case d.Type().IsRegular() && path.Ext(rel) == scriptExt && !IsTestSource(rel) && !common.Excluded(args.Config, rel) && !common.GitIgnored(args.Config, rel, false, languageName, rep.Fail):
+			case path.Ext(rel) == scriptExt && !IsTestSource(rel) && !common.Excluded(args.Config, rel) && !common.GitIgnored(args.Config, rel, false, languageName, rep.Fail):
 				out = append(out, strings.TrimPrefix(strings.TrimPrefix(rel, args.Rel), "/"))
 			}
 			return nil
 		})
 		if err != nil {
-			common.NoteSkipped(languageName, root, err)
+			rep.Fail(common.InPackage(args.Rel), "powershell: %s: read %s, which %s dot-sources: %v", args.Rel, root, module, err)
+			return nil, false
 		}
 	}
-	return out
+	return out, true
 }
 
 func readScript(args language.GenerateArgs, file string, rep common.Reporter) (Script, bool) {
@@ -410,7 +416,7 @@ func readScript(args language.GenerateArgs, file string, rep common.Reporter) (S
 }
 
 func readContent(args language.GenerateArgs, file string, rep common.Reporter) ([]byte, Script, bool) {
-	content, err := common.ReadSource(filepath.Join(args.Dir, file))
+	content, err := common.ReadText(filepath.Join(args.Dir, file))
 	if err != nil {
 		rep.Fail(common.InPackage(args.Rel), "powershell: %s: read %s: %v", args.Rel, file, err)
 		return nil, Script{}, false

@@ -1,54 +1,42 @@
 # Quality tools
 
-This page helps you find which tools check your files, change a rule and swap in your own build of a tool.
+This page helps you see which tools check your files, change a rule and swap in your own build of a tool.
 
-[`dx lint`, `dx typecheck` and `dx format`](quality.md) run these tools. To change a ruff or biome rule, edit the `ruff.toml` or `biome.json` that dx wrote in the workspace root:
+[`dx lint`, `dx typecheck` and `dx format`](quality.md) run them. To change a ruff or biome rule, edit the `ruff.toml` or `biome.json` that dx wrote in the workspace root:
 
 ```toml
 extend = ".cache/dx/config/ruff/base.toml"
 line-length = 120
 ```
 
-Run `dx lint` again. See [Root files](config.md#root-files).
-
-For another tool, start from a copy of the config that rules_dx ships:
+For another tool, start from a copy of the shipped config:
 
 ```sh
 dx config override taplo
 ```
 
-This writes `.taplo.toml` in the workspace root. Edit it and run `dx lint` again.
+This writes `.taplo.toml`. Edit it and run `dx lint` again.
 
-Every tool runs by default for each language it supports, except the few that [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists with the reason. To pick others, see [Choose tools](quality.md#choose-tools).
+Every tool runs by default for each language it supports, except those [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists. To pick others, see [Choose tools](quality.md#choose-tools).
 
 ## Change a rule
 
-rules_dx ships a strict config for many tools. The [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files) names the file each tool reads and says which tools have a config you can copy. The shipped configs are in [`core/quality/configs`](https://github.com/devhusdk/rules_dx/tree/main/core/quality/configs), one directory per tool. Read them to see which rules are on.
+The [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files) names the file each tool reads and which configs you can copy. The shipped configs are in [`core/quality/configs`](https://github.com/devhusdk/rules_dx/tree/main/core/quality/configs).
 
-You can change a tool's config in four ways:
+You can change a config in four ways:
 
-- **Root file.** Put the tool's own config file, such as `ruff.toml` or `.rubocop.yml`, at the workspace root. dx uses it for every target, instead of the config it ships. See [RuboCop config](config.md#rubocop-config), [PHPStan config](config.md#phpstan-config), [detekt config](config.md#detekt-config), [Stylelint suppressions](config.md#stylelint-suppressions), [ESLint suppressions](config.md#eslint-suppressions), [ansible-lint config](config.md#ansible-lint-config), [Redocly config](config.md#redocly-config), [actionlint config](config.md#actionlint-config) and [configs you copy](config.md#configs-you-copy) for what those files may hold. For some tools, `dx config override <tool>` writes the file for you. The config table lists them. It fails when the file already exists.
-- **Subfolder.** For ruff, biome and clippy, put the config file in a folder. It applies to the files below it and replaces the root file there. A `biome.json` in a folder [needs `"root": false`](config.md#config-in-a-subfolder). Bicep also reads the `bicepconfig.json` nearest above each file.
-- **One target.** Wrap a config file in a `dx_tool_config` and list it in the `aspect_hints` of the target. Bazel passes `aspect_hints` on to the checks that run on that target.
-- **Every target, from any path.** Set `--@rules_dx//config:config_<tool>` in `.bazelrc` to a `dx_tool_config`. A `workspace_policy` you wrote yourself ignores this flag unless it sets `shipped_bases` or extends the default policy.
+- **Root file.** Put the tool's own config file, such as `ruff.toml` or `.rubocop.yml`, at the workspace root, and dx uses it instead of its own. What some may hold: [RuboCop](config.md#rubocop-config), [PHPStan](config.md#phpstan-config), [detekt](config.md#detekt-config), [Stylelint](config.md#stylelint-suppressions), [ESLint](config.md#eslint-suppressions), [ansible-lint](config.md#ansible-lint-config), [Redocly](config.md#redocly-config), [actionlint](config.md#actionlint-config), [configs you copy](config.md#configs-you-copy).
+- **Subfolder.** For ruff, biome and clippy, a config in a folder replaces the root one for the files below it. A nested `biome.json` [needs `"root": false`](config.md#config-in-a-subfolder). Bicep reads the nearest `bicepconfig.json`.
+- **One target.** Wrap the file in a `dx_tool_config` and list it in the target's `aspect_hints`.
+- **Every target, from any path.** Set `--@rules_dx//config:config_<tool>` in `.bazelrc`. A `workspace_policy` of your own ignores this unless it sets `shipped_bases` or extends the default.
 
-```starlark
-load("@rules_dx//core:defs.bzl", "dx_tool_config")
-
-dx_tool_config(
-    name = "ruff_config",
-    src = "ruff.toml",
-    tool = "ruff",
-)
-```
-
-When a tool's own config file is in the workspace root, dx does not read it and no flag in `.bazelrc` binds a config for that tool, every dx command that updates `.dx` prints a warning. It names the file and the flag to set:
+Some tools read a root file dx does not pick up by itself. dx then warns:
 
 ```text
 dx: warning: dx check does not read .globalconfig for roslyn; wrap it in a dx_tool_config and set --@rules_dx//config:config_roslyn in .bazelrc
 ```
 
-To use that file, add a `dx_tool_config` for it to `BUILD.bazel` in the root, then point the flag at it in `.bazelrc`:
+Do what it says. There is no warning when `.bazelrc` sets your own `--@rules_dx//config:workspace`.
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "dx_tool_config")
@@ -64,26 +52,22 @@ dx_tool_config(
 build --@rules_dx//config:config_roslyn=//:roslyn_config
 ```
 
-dx prints no warning when `.bazelrc` sets your own `--@rules_dx//config:workspace` policy, because dx cannot tell which configs that policy binds.
-
-A `dx_tool_config` does not check the file in its `src`. `dx generate` lists that file in a library, such as a `toml_library`. If you do not use `dx generate`, list it yourself.
-
-To skip a check for one target, add the tag `no-lint`, `no-format` or `no-typecheck`.
+`dx_tool_config` does not check the file in its `src`; `dx generate` lists it in a library. To skip a check for one target, tag it `no-lint`, `no-format` or `no-typecheck`.
 
 ## Tool config files
 
-Some tools have limits on what your config may say:
+Some tools limit what your config may say:
 
-- `ruff` resolves `src`, `exclude` and `per-file-ignores` against the directory of the config file.
-- The file that `extend` names in a `ruff.toml`, the files that `extends` names in a `biome.json`, the `StylesPath` of a `.vale.ini`, the files that `inherit_from` names in a `.rubocop.yml`, and the files that a `phpstan.neon` names, must be inside the repo. They may also name the base under `.cache/dx/config/`. When one is missing, that tool fails and names the path.
-- `buf.yaml` may not list `deps`, or use YAML merge keys or tags, because dx runs `buf` offline. Declare imported protos in the `deps` of your `protobuf_library`.
-- The `regal` config may not set `capabilities.from.url`, or use YAML merge keys or tags. `capabilities.from.file` must be a relative path without `..`. You can also pin `capabilities.from.engine` and `version`.
-- `sqlfluff` ignores inline `noqa` comments.
-- `spotbugs` uses your config as an exclude filter and then reports low-confidence findings too.
+- `ruff` resolves `src`, `exclude` and `per-file-ignores` against the config file's directory.
+- Files named by `extend` (`ruff.toml`), `extends` (`biome.json`), `StylesPath` (`.vale.ini`), `inherit_from` (`.rubocop.yml`) and `phpstan.neon` must be in the repo, or be a base under `.cache/dx/config/`.
+- `buf.yaml` may not list `deps` or use YAML merge keys or tags, because `buf` runs offline. Declare imported protos in `deps` of the `protobuf_library`.
+- The `regal` config may not set `capabilities.from.url` or use merge keys or tags; `capabilities.from.file` must be relative without `..`.
+- `sqlfluff` ignores inline `noqa`.
+- With your config, `spotbugs` treats it as an exclude filter and reports low-confidence findings too.
 
 ### A buf module in a folder
 
-When your `.proto` files are in a folder such as `proto/`, name it in `buf.yaml` and give your `protobuf_library` the same folder as `strip_import_prefix`:
+When your `.proto` files are in a folder, name it in `buf.yaml` and give `protobuf_library` the same folder as `strip_import_prefix`:
 
 ```yaml
 ---
@@ -113,14 +97,9 @@ dx_quality_tool(
 dx lint -- --@rules_dx//config:tool_ruff=//tools:my_ruff
 ```
 
-Findings keep the tool's name. To use your build on every run, set the flag in `.bazelrc`.
+Put the flag in `.bazelrc` to use it every time. Findings keep the tool's name, and `@rules_dx//config:tool_<name>_default` is the shipped build.
 
-- The flag is `tool_<name>` for most tools. `errcheck`, `govet` and `staticcheck` share `tool_golint`. `trivy_config` and `trivy_image_config` share `tool_trivy`. `avro_tools` uses `tool_avro`.
-- Compilers and other tools that come from a Bazel toolchain, such as `clippy`, have no flag. Change the toolchain instead.
-- A flag that names any other kind of target fails and tells you how to wrap it.
-- `@rules_dx//config:tool_<name>_default` is the build that rules_dx uses by default.
-- Bazel downloads a tool the first time a check needs it.
-- `bazel query 'deps(//...)'` downloads only the tools that your own rules depend on, such as OPA for `rego_test`, `flatc` for FlatBuffers code and Helm for `helm_chart_deploy`.
+The flag is `tool_<name>`, except that `errcheck`, `govet` and `staticcheck` share `tool_golint`, the trivy tools share `tool_trivy`, and `avro_tools` uses `tool_avro`. Tools from a Bazel toolchain, such as `clippy`, have no flag; change the toolchain.
 
 ## Native languages
 
@@ -150,30 +129,27 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 
 ### C, C++, CUDA and Objective-C
 
-- `clang_syntax` and `nvcc_syntax` rerun your compile commands without writing objects. `nvcc_syntax` still compiles the device code, so it is slow. To turn one off, set `typecheck = []` for `cc` or `cuda` in a [`dx.tools` tag](config.md#dxtools).
-- `nvcc_syntax` skips a `cuda_library` with only headers. It checks them through the sources that include them.
-- For a library with only headers, `clang_syntax` parses each header on its own. In other libraries it checks headers through the sources that include them. A library with only `.inc`, `.inl`, `.ipp` or `.tcc` files is skipped with a note, because those files need not parse on their own.
-- `clang_tidy` reports findings only in the file it checks: each source, or each header of a library with only headers. A compile error in an included header still fails.
-- `clang_tidy` fails on a compiler flag it can't model and names the flag.
+- `clang_syntax` and `nvcc_syntax` rerun your compile commands without writing objects; `nvcc_syntax` is slow. Turn one off with `typecheck = []` for `cc` or `cuda` in a [`dx.tools` tag](config.md#dxtools).
+- Headers are checked through the sources that include them. In a header-only library, each header is checked on its own, except `cuda_library` (skipped by `nvcc_syntax`). A library of only `.inc`, `.inl`, `.ipp` or `.tcc` files is skipped.
+- `clang_tidy` reports findings only in your sources, not in the headers they include, except in header-only libraries.
+- `clang_tidy` fails on a compiler flag it can't model and names it.
 
 ### Rust
 
-- `clippy` turns warnings into errors. Tests skip some lints, such as `unwrap_used`.
+- `clippy` warnings are errors. Tests skip some lints, such as `unwrap_used`.
 - `#[allow]` is a finding. Use `#[expect(<lint>, reason = "...")]`.
-- A crate uses the nearest `clippy.toml` or `.clippy.toml`, in the folder of its root source file, such as `src/lib.rs`, or one above it. Your editor uses the same file. Files do not merge, and `.clippy.toml` wins in a folder with both. Test targets use only the file at the workspace root.
-- To give one target another file, set `clippy_config` on it.
-- `unsafe` code is a finding. Set `allow_unsafe_code = True` on the target that needs it, and write a `// SAFETY:` comment on each `unsafe` block. It can't be combined with `lint_config`.
+- A crate uses the nearest `clippy.toml` or `.clippy.toml` at or above its root source file (`.clippy.toml` wins, files don't merge). Test targets use only the root one. Set `clippy_config` on a target to give it another.
+- `unsafe` is a finding. Set `allow_unsafe_code = True` on the target and write a `// SAFETY:` comment per block. It can't be combined with `lint_config`.
 
 ### Go
 
-- `errcheck` also reports `_ = f()` and unchecked type assertions such as `v.(string)`.
-- `govet` runs two checks of dx's own. `exitdefer` warns about `os.Exit` or `log.Fatal` after a `defer` in the same block, because the deferred call never runs. `insecuretls` reports `InsecureSkipVerify: true` and `ssh.InsecureIgnoreHostKey()` outside test files, as an error. It accepts `InsecureSkipVerify` in a file that sets `VerifyConnection` or `VerifyPeerCertificate`.
-- `//lint:ignore` needs a reason after the rule.
-- `modfmt` runs on the `go_module` family.
+- `errcheck` also reports `_ = f()` and unchecked type assertions.
+- `govet` adds `exitdefer` (`os.Exit` or `log.Fatal` after a `defer`) and `insecuretls` (`InsecureSkipVerify: true` or `ssh.InsecureIgnoreHostKey()` outside tests, unless the file verifies itself).
+- `//lint:ignore` needs a reason.
 
 ### Zig
 
-`zig_ast_check` also fails on these patterns:
+`zig_ast_check` also fails on:
 
 | Rule                | Pattern                                                               |
 | ------------------- | --------------------------------------------------------------------- |
@@ -185,7 +161,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 
 ### Swift
 
-`swiftlint` runs next to `swift_lint` and looks for likely bugs. Rules that need SourceKit do not run.
+`swiftlint` runs next to `swift_lint` and looks for likely bugs, without rules that need SourceKit.
 
 ## JVM and .NET
 
@@ -249,24 +225,22 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 
 ### Ruby
 
-`dx lint` skips the `Layout` cops of `rubocop`, because `dx format` checks them.
+`dx lint` skips `rubocop`'s `Layout` cops, which `dx format` checks.
 
 ### PHP
 
-`phpstan` needs a rule and a reason in each ignore comment: `@phpstan-ignore return.type (why)`. For more findings on one line, list each with its own reason: `@phpstan-ignore argument.type (why), return.type (why)`.
+Each ignore comment needs a rule and a reason: `@phpstan-ignore return.type (why)`, comma-separated for several.
 
 ### Perl
 
-`perlcritic` also fails on these patterns:
+`perlcritic` also fails on:
 
 | Rule                         | Pattern                                                                                                  |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `guard/reasonless_no_critic` | `## no critic (Policy)` with no reason. Add one: `## no critic (ProhibitNoStrict) # symbol table lookup` |
-| `guard/warnings_not_fatal`   | `use warnings` without `FATAL => 'all'`. Write `use warnings FATAL => 'all';`                            |
+| `guard/warnings_not_fatal`   | `use warnings` without `FATAL => 'all'`                                                                  |
 
 ### Dart
-
-The lint check of `dart` also fails on these comments:
 
 | Rule                    | Pattern                                                              |
 | ----------------------- | -------------------------------------------------------------------- |
@@ -275,23 +249,21 @@ The lint check of `dart` also fails on these comments:
 
 ### PowerShell
 
-`psscriptanalyzer` also fails on these patterns:
+`psscriptanalyzer` also fails on:
 
 | Rule                           | Pattern                                                                                                                                                                                 |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `guard/script_preamble`        | A script that does not start with `Set-StrictMode -Version Latest` (or `3.0`) and `$ErrorActionPreference = 'Stop'`. Files that hold definitions or Pester blocks and nothing else pass |
 | `guard/reasonless_suppression` | `SuppressMessageAttribute` without a `Justification`                                                                                                                                    |
-| `guard/silenced_error`         | `-ErrorAction SilentlyContinue` or `-ErrorAction Ignore` with no comment on the same line or the line above                                                                             |
+| `guard/silenced_error`         | `-ErrorAction SilentlyContinue` or `Ignore` with no comment on the same line or the line above                                                                                          |
 
 ### Shell
 
-- `shellcheck` follows `source` lines into the scripts of `srcs` and `deps`, and reports its findings as warnings.
-- `shfmt` indents with two spaces. To simplify code too, set `simplify = true` in your own config. It then writes `"\$PATH"` as `'$PATH'`, which `shellcheck` reports as `SC2016`.
-- Put the key of an associative array in quotes, as in `${given["a-b"]}`. `shfmt` reads an unquoted `a-b` as a subtraction and would write `a - b`, which is another key. `dx format` reports such a key and leaves the file as it is. For an indexed array that the file does not declare, write `${list[i - 1]}` with the spaces. With `minify = true` in your own config, write `${list[i-1]}` without them.
+`shellcheck` follows `source` into the `srcs` and `deps` scripts and reports findings as warnings. `shfmt` indents two spaces. Setting `simplify = true` turns `"\$PATH"` into `'$PATH'`, which `shellcheck` reports as `SC2016`. Quote associative array keys (`${given["a-b"]}`), or `dx format` reports them.
 
 ### Erlang
 
-With warnings as errors on, `erlc` needs a `-spec` on every exported function outside tests. Functions that `leex` generates have none, so put `-compile(nowarn_missing_spec).` first in the `Erlang code.` section of the `.xrl` file. To turn warnings as errors off, set `warnings_as_errors = False` on the target.
+`erlc` needs a `-spec` on every exported function outside tests. For `leex` output, put `-compile(nowarn_missing_spec).` first in the `.xrl` `Erlang code.` section.
 
 ## Web
 
@@ -308,13 +280,11 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 
 ### Templates
 
-`djlint` always lints HTML templates. It formats them only when you have a config for it, because reformatting a template can change what the page shows.
-
-To turn formatting on, add a `djlint.toml`, `.djlint.toml` or `.djlintrc` at the workspace root, or wrap a config in a `dx_tool_config`. `dx init` writes a `djlint.toml` for a new workspace that has no templates yet.
+`djlint` always lints HTML templates, but formats them only when you have a config (`djlint.toml`, `.djlint.toml`, `.djlintrc` or a `dx_tool_config`), because reformatting can change the page.
 
 ### Files your ESLint config leaves out
 
-When your own ESLint config has no entry for a file type, such as `.ts` or `.vue`, `eslint` does not check those files. Each gets an `info` finding, `not-checked`, that does not fail the run. Files your config ignores are skipped. To check `.mdx` files, add the config of `eslint-plugin-mdx` to yours:
+When your own ESLint config has no entry for a file type, `eslint` skips those files with a `not-checked` info finding. For `.mdx`, add `eslint-plugin-mdx`:
 
 ```js
 import * as mdx from "eslint-plugin-mdx";
@@ -324,15 +294,13 @@ export default [mdx.flat];
 
 ### GraphQL
 
-`graphql_eslint` runs in the lint and typecheck checks. The shipped config names no schema, so the lint check runs only the rules that need none, such as naming and duplicate fields. A file with type definitions gets the schema rules, and any other file gets the operation rules.
-
-To check queries against your schema, name it in a `graphql_eslint` config, with a path from the workspace root:
+To check queries against your schema, name it in a `graphql_eslint` config with a workspace-relative path, and [bind the config](#change-a-rule) with the schema in `data`:
 
 ```json
 { "schema": "api/schema.graphql" }
 ```
 
-[Bind the config](#change-a-rule) with a `dx_tool_config` that lists the schema in `data`. The rules that need a schema then run too. The typecheck of `graphql_eslint` checks the schema and your queries against it. Without a schema it checks nothing, and each file gets an `info` finding, `not-checked`, that does not fail the run.
+Without a schema, lint runs only rules that need none, and typecheck gives a `not-checked` info finding.
 
 ## Config, data and build files
 
@@ -381,76 +349,46 @@ To check queries against your schema, name it in a `graphql_eslint` config, with
 
 ### Spelling
 
-`typos` accepts US and UK spelling. Add your own words to `typos.toml` at the workspace root. That file replaces the [shipped one](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/typos/config.toml), so start from a copy of it. `typos` does not check its own config, which has to quote the words it lists. `--apply` fixes the spelling in Markdown, reStructuredText, AsciiDoc and `.txt` files. In all other files, and in file names, a misspelled word can be a name that another file uses, so `typos` only reports it.
+`typos` accepts US and UK spelling. To add words, copy the [shipped `typos.toml`](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/typos/config.toml) to the workspace root. `--apply` fixes prose files (Markdown, reStructuredText, AsciiDoc, `.txt`); elsewhere it only reports.
 
 ### JSON, YAML and TOML schemas
 
-`dx typecheck` checks a file against the JSON Schema it names. A file that names none is not checked.
+`dx typecheck` checks a file against the JSON Schema it names, a file in your repo given by a relative path. Files that name none are not checked, nor are Helm `templates/`.
 
-| File                | How it names a schema                                                                                    |
-| ------------------- | -------------------------------------------------------------------------------------------------------- |
-| `*.json`, `*.jsonc` | `"$schema": "./service.schema.json"` in the top-level object                                             |
-| `*.yaml`, `*.yml`   | `# yaml-language-server: $schema=./service.schema.json` above the document, or a top-level `$schema` key |
-| `*.toml`            | `#:schema ./service.schema.json` above the first key or table, or a top-level `"$schema"` key            |
+| File                | How it names a schema                                                                                |
+| ------------------- | ---------------------------------------------------------------------------------------------------- |
+| `*.json`, `*.jsonc` | `"$schema": "./service.schema.json"` in the top-level object                                         |
+| `*.yaml`, `*.yml`   | `# yaml-language-server: $schema=./service.schema.json` above the document, or a top-level `$schema` |
+| `*.toml`            | `#:schema ./service.schema.json` above the first key or table, or a top-level `"$schema"`            |
 
-Files under the `templates/` directory of a Helm chart are not checked, because they are not YAML until Helm renders them.
-
-A file that names a schema by a web address gets a warning, because dx downloads no schema.
-
-The schema is a file of your repo, named by its path relative to the file. `dx generate --apply` lists both in one library target:
+`dx generate --apply` adds the schema (and what it `$ref`s) to the library:
 
 ```starlark
-load("@rules_dx//core:defs.bzl", "json_library", "toml_library", "yaml_library")
+load("@rules_dx//core:defs.bzl", "json_library")
 
 json_library(
     name = "json_files",
     srcs = ["service.json"],
     schemas = ["service.schema.json"],
 )
-
-toml_library(
-    name = "toml_files",
-    srcs = ["service.toml"],
-    schemas = ["service.schema.json"],
-)
-
-yaml_library(
-    name = "yaml_files",
-    srcs = ["service.yaml"],
-    schemas = ["service.schema.json"],
-)
 ```
 
-`ansible_library`, `api_spec_library`, `cloudformation_library`, `helm_library` and `kubernetes_library` take `schemas` too. So do `javascript_library` and `javascript_binary`, for the `*.json` and `*.jsonc` files in their `srcs`.
+YAML and TOML libraries, the Ansible, API spec, CloudFormation, Helm and Kubernetes libraries, and JavaScript targets take `schemas` too. In targets you write, list `$ref` files yourself.
 
-When the schema is in another package, `dx generate` adds a public `filegroup` named `schema_linked_files` to that package and lists it in `schemas`, such as `//config:schema_linked_files`.
+| Rule                           | Fix                                             |
+| ------------------------------ | ----------------------------------------------- |
+| `schema_check/schema-mismatch` | Change the file so it follows the schema.       |
+| `schema_check/schema-missing`  | Add the file to `schemas`, or correct the path. |
+| `schema_check/schema-remote`   | dx downloads no schema. Save a copy and add it. |
+| `schema_check/schema-invalid`  | Correct the schema.                             |
+| `schema_check/schema-unread`   | Name one schema, written as above.              |
+| `schema_check/syntax`          | Correct the syntax of the file.                 |
 
-`dx generate` lists every file the schema refers to with `$ref` as well. In a target you write yourself, list them too.
-
-| Rule                           | Fix                                                                                                                     |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| `schema_check/schema-mismatch` | Change the file so it follows the schema.                                                                               |
-| `schema_check/schema-missing`  | Add the file to `schemas`, or correct the path.                                                                         |
-| `schema_check/schema-remote`   | dx downloads no schema. Save a copy next to the file, name it with the line the finding shows, and add it to `schemas`. |
-| `schema_check/schema-invalid`  | Correct the schema, which is not a usable JSON Schema.                                                                  |
-| `schema_check/schema-unread`   | Name one schema, written exactly as the table above shows.                                                              |
-| `schema_check/syntax`          | Correct the syntax of the file.                                                                                         |
-
-A schema that names a JSON Schema draft in `$schema` is checked against that draft.
-
-A schema without `$schema` is read as draft 2019-09. Name draft 2020-12 to use `prefixItems` or `$dynamicRef`, and draft 4 to use `exclusiveMinimum: true`.
-
-Every `format` that the draft defines is checked, and so are `semver` and `semver-requirement`.
-
-To turn the check off for one target, give it the tag `no-typecheck`. For one language, set this in `MODULE.bazel`:
-
-```starlark
-dx.tools(language = "json", typecheck = [])
-```
+A schema without `$schema` is read as draft 2019-09. Name draft 2020-12 for `prefixItems` or `$dynamicRef`, and draft 4 for `exclusiveMinimum: true`. To turn the check off, tag the target `no-typecheck`, or set `dx.tools(language = "json", typecheck = [])`.
 
 ### SQL
 
-`dx generate` writes one `sql_library` per directory. It does not know which database you use, so `sqlfluff` reads the files as standard SQL. Syntax of one database, such as `ON CONFLICT` in PostgreSQL, is then an `Unable to lex` or `Found unparsable section` error. Set `dialect` on the target in its `BUILD.bazel`, and `dx generate` keeps it:
+`sqlfluff` reads files as standard SQL, so database syntax gives `Unable to lex` or `Found unparsable section`. Set the dialect on the target (`dx generate` keeps it), or in the file name such as `users.mysql.sql`:
 
 ```starlark
 sql_library(
@@ -460,22 +398,9 @@ sql_library(
 )
 ```
 
-For the names you can use, set a wrong one, such as `dialect = "postgres"`, and run `dx build`. The error lists them all: `invalid value in 'dialect' attribute: has to be one of ...`. You can also put the dialect in a file name, such as `users.mysql.sql`. When the target sets a `dialect` too, both must be the same.
+A wrong value in a `dx build` lists the valid ones. A `dialect` in your `.sqlfluff` (SQLFluff names, such as `postgres`) covers files without one.
 
-If your `.sqlfluff` sets `dialect`, `sqlfluff` uses it for every file whose target and file name set none. It takes the names of SQLFluff, such as `postgres`:
-
-```ini
-[sqlfluff]
-dialect = postgres
-```
-
-`sqlfluff` skips a file above 20 KB, and `dx check` then fails. To check such files, copy the shipped config to `.sqlfluff` in the workspace root:
-
-```sh
-dx config override sqlfluff
-```
-
-Then add this line under `[sqlfluff]`, and commit `.sqlfluff` and `.dx/bazelrc`:
+Files above 20 KB are skipped and fail `dx check`. To check them, run `dx config override sqlfluff`, add this, and commit `.sqlfluff` and `.dx/bazelrc`:
 
 ```ini
 [sqlfluff]
@@ -484,7 +409,7 @@ large_file_skip_byte_limit = 0
 
 ### OpenAPI and AsyncAPI
 
-`dx generate` lists a YAML spec in the `srcs` of an `api_spec_library`. When the spec is split over files with `$ref`, list the other files in `refs` yourself, and `dx generate` keeps them:
+When a spec is split with `$ref`, list every file it reaches in `refs` (`.yaml`, `.yml`, `.json`), or you get `api-spec-unresolved-ref`:
 
 ```starlark
 api_spec_library(
@@ -494,78 +419,35 @@ api_spec_library(
 )
 ```
 
-List every file that the spec reaches, also through another file. `refs` takes `.yaml`, `.yml` and `.json` files. A `$ref` to a file that is not listed, or of another type, is reported as `api-spec-unresolved-ref`, and `redocly` does not check the spec until you fix it.
-
 ### Rego
 
-`opa` reads policies as Rego v1. A policy for OPA 0.x (Rego v0) then fails format, typecheck and its tests with `` `if` keyword is required before rule body ``. Convert the policies with [OPA](https://www.openpolicyagent.org/docs/v0-upgrade):
-
-```sh
-opa fmt --write --v0-v1 policy
-```
-
-To run the tests of policies that must stay v0, set `args` on each test in its `BUILD.bazel`. `dx generate` keeps it. Turn off the format and typecheck of their targets with the tags `no-format` and `no-typecheck`:
-
-```starlark
-rego_test(
-    name = "authz_test",
-    srcs = ["authz_test.rego"],
-    args = ["--v0-compatible"],
-    tags = [
-        "no-format",
-        "no-typecheck",
-    ],
-    deps = [":policy"],
-)
-```
+`opa` reads Rego v1. Convert v0 policies with `opa fmt --write --v0-v1 <dir>` ([upgrade guide](https://www.openpolicyagent.org/docs/v0-upgrade)). To keep v0, set `args = ["--v0-compatible"]` on the `rego_test` and tag the targets `no-format` and `no-typecheck`.
 
 ### Dockerfiles
 
-The shipped `hadolint` config turns inline ignores off, so `# hadolint ignore=` does not silence a finding. `hadolint` also fails on these patterns:
+Inline `# hadolint ignore=` is off in the shipped config. `hadolint` also fails on:
 
-| Rule                      | Pattern                                                                                                                          |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `guard/reasonless_ignore` | `# hadolint ignore=` with no reason. If your own config allows ignores, write `# hadolint ignore=DL3008 # apt pins drift weekly` |
-| `guard/unpinned_image`    | `FROM` an image without an `@sha256:` digest. `scratch` and earlier build stages pass                                            |
-| `guard/tls_off`           | `curl` or `wget` in `RUN` with certificate checks turned off                                                                     |
+| Rule                      | Pattern                                                                                       |
+| ------------------------- | --------------------------------------------------------------------------------------------- |
+| `guard/reasonless_ignore` | `# hadolint ignore=` with no reason. Write `# hadolint ignore=DL3008 # apt pins drift weekly` |
+| `guard/unpinned_image`    | `FROM` an image without an `@sha256:` digest. `scratch` and earlier build stages pass         |
+| `guard/tls_off`           | `curl` or `wget` in `RUN` with certificate checks turned off                                  |
 
 ### Makefiles
 
-`checkmake` also fails with `guard/syntax` on files that GNU make cannot read:
-
-- an `if` directive without `endif`, or an `else` or `endif` without its `if`
-- a `define` without `endef`, or an `endef` without its `define`
-- a `$(` or `${` that nothing closes
-
-It does not run `make`, so it does not find other errors, such as a missing separator. In an Automake file and in a file where it cannot tell a recipe line from a directive, it checks only `$(` and `${`.
+`checkmake` also fails with `guard/syntax` on unbalanced `if`/`endif`, `define`/`endef`, `$(` or `${`. It does not run `make`.
 
 ### Kubernetes
 
-The Kubernetes tools run on charts and on YAML files with top-level `apiVersion` and `kind` keys. `kubeconform` runs with `-strict`, so duplicate keys fail.
-
-Manifests and rendered charts are checked against schemas once the target names a `kubernetes_schemas` target in `aspect_hints`. Without one, `helm` still lints and renders the chart, and `dx lint` prints which files `kubeconform` skipped.
-
-`helm` and `trivy_config` check chart files only in a `helm_library`. In any other target `dx lint` prints which chart files they skipped.
+Charts and YAML with top-level `apiVersion` and `kind` count as Kubernetes; `kubeconform` runs `-strict`. Manifests are validated once the target names a `kubernetes_schemas` target in `aspect_hints`. Chart files are only checked in a `helm_library`; `dx lint` names what it skipped.
 
 ### Terraform modules
 
-`trivy_config` and `terraform` typecheck follow local modules only. A `module` whose `source` is not a plain `./` or `../` path to files of the target gets a `dx/terraform-module-source` error, and the tools skip its directory. Copy the module into your repo and point `source` at it.
-
-A problem in a file of a dependency shows up on one of your files and names the other file.
-
-`terraform` typecheck reads only the `providers` of the target. [`dx generate`](generate.md#files-that-are-only-checked) adds those that `terraform.lock.json` has. In these cases it checks nothing and gives an `info` finding, `not-checked`, that does not fail the run:
-
-- A provider is missing from `providers`.
-- `terraform.lock.json` has no archive of a provider for your platform.
-- The module takes a provider configuration from its caller, with `configuration_aliases`. The typecheck of the caller covers it.
+`trivy_config` and `terraform` typecheck follow only local `./` or `../` module sources in the target; others get `dx/terraform-module-source`, so copy the module into your repo. Typecheck also reports `not-checked` when a provider is missing from `providers` or has no archive for your platform, or the module takes a provider from its caller.
 
 ### Pkl
 
-`dx typecheck` evaluates each module. A module that names another one in `import`, `amends` or `extends` needs the target of that module in `deps`. [`dx generate`](generate.md#files-that-are-only-checked) adds it.
-
-- In a module that amends another one, each property needs a value.
-- Any other module can leave a typed property without a value, for the modules that amend it. The properties with a value are checked. A value you forgot in such a module gets no finding.
-- A module that imports or reads `https://`, `package://` or `@dependency/` gets an `info` finding, `not-checked`, because dx evaluates without the network. It does not fail the run.
+`dx typecheck` evaluates each module; imported modules need their target in `deps` (`dx generate` adds it). An amending module needs a value for every property; in any other module, a value you forget gets no finding. Modules that import `https://`, `package://` or `@dependency/` are `not-checked`, since there is no network.
 
 ## Schema languages
 
@@ -579,10 +461,10 @@ A problem in a file of a dependency shows up on one of your files and names the 
 
 ### FlatBuffers
 
-`flatc` lints each `flatbuffers_library`:
+List included libraries in `deps`:
 
 ```starlark
-load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_library")
+load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_conform_test", "flatbuffers_library")
 
 flatbuffers_library(
     name = "order",
@@ -591,13 +473,9 @@ flatbuffers_library(
 )
 ```
 
-List the libraries that your schemas include in `deps`. Otherwise the lint fails with `include '<path>' is outside the declared inputs of <schema>`.
-
-To catch breaking changes, compare a library with an older copy:
+To catch breaking changes against an older copy, add a test (with `root` and `baseline_root` when a library holds several schemas):
 
 ```starlark
-load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_conform_test")
-
 flatbuffers_conform_test(
     name = "order_conform_test",
     baseline = "//api/v1:order",
@@ -605,25 +483,9 @@ flatbuffers_conform_test(
 )
 ```
 
-`bazel test` then fails on a breaking change and prints the message from `flatc`. Set `root` and `baseline_root` when a library holds more than one schema.
-
 ### Cap'n Proto
 
-`capnp` lints each `capnproto_library`:
-
-```starlark
-load("@rules_dx//capnproto:defs.bzl", "capnproto_library")
-
-capnproto_library(
-    name = "order",
-    srcs = ["order.capnp"],
-    deps = ["//item"],
-)
-```
-
-List the libraries that your schemas import in `deps`. The schemas in `/capnp/`, such as `/capnp/c++.capnp`, need no dep.
-
-An import that starts with `/` starts at the repository root. When your schemas import each other by the path below a folder, such as `/mp/proxy.capnp` for `include/mp/proxy.capnp`, set that folder as `strip_import_prefix`:
+List imported libraries in `deps`; `/capnp/` schemas need none. When schemas import each other by a path below a folder, such as `/mp/proxy.capnp` for `include/mp/proxy.capnp`, set `strip_import_prefix`:
 
 ```starlark
 capnproto_library(
@@ -633,11 +495,7 @@ capnproto_library(
 )
 ```
 
-- `/include` starts at the repository root, and `include` at the package. Every schema in `srcs` must be below the folder.
-- The generated code uses the same path. C++ includes `mp/proxy.capnp.h`.
-- `dx generate` keeps the value, but does not find the library by the shorter path. Name the library in the root `BUILD.bazel` or in that of the importing package: `# gazelle:resolve capnproto /mp/proxy.capnp //include/mp`. For C++ code, name the `capnproto_cc_library`: `# gazelle:resolve cc mp/proxy.capnp.h //include/mp:mp_cc`.
-- Two libraries with the same import path fail the build of a target that needs both.
-- In such a library, import each schema of the same folder in one way. If one file imports `types.capnp` and another imports `/mp/types.capnp`, the lint can fail with `Duplicate ID`.
+`/include` starts at the repo root, `include` at the package. `dx generate` keeps the value and resolves imports and C++ `#include` lines by the shorter path. It doesn't add the attribute for you. Import each schema one way, or lint can fail with `Duplicate ID`.
 
 ## Docs and markup
 
@@ -651,11 +509,9 @@ capnproto_library(
 | `latexindent`    | Format LaTeX                                                                                              |        |
 | `chktex`         | Lint LaTeX                                                                                                |        |
 
-`vale` reads AsciiDoc only in an `asciidoc_library` and reStructuredText only in an `rst_library`. In any other target `dx lint` prints which files it skipped.
+`vale` reads AsciiDoc only in an `asciidoc_library` and reStructuredText only in an `rst_library`. Its `Dx` style flags `TODO`, placeholders and filler words; turn off filler with `Dx.Filler = NO` under `[*]` in `.vale.ini`.
 
-`lychee` never uses the network in `dx lint` and `dx check`: it checks links to files in the repository and leaves out links to other sites. The file a page links to must be in `srcs` or `links` of the same target. [`dx generate`](generate.md#files-that-are-only-checked) fills `links`.
-
-A link in any page but Markdown that starts with `/`, such as `/img/logo.svg`, is relative to the root of the site. Name that folder in the library that lists the page, as a path from the workspace root:
+`lychee` checks links between repo files (other sites only with `dx lint --online`). A linked file must be in `srcs` or `links` of the target; `dx generate` fills `links`. For links starting with `/`, set the site root, or `root_dir` in `lychee.toml`:
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "html_library")
@@ -668,19 +524,4 @@ html_library(
 )
 ```
 
-`dx generate` keeps the `site_root` you write. You can also set `root_dir = "docs/site"` in `lychee.toml`, for every page that uses this config. Without either, `dx lint` prints an `info` finding, `no-site-root`, for each such link. It does not fail the run. In Markdown such a link is relative to the workspace root, unless the `markdown_library` sets `site_root`.
-
-`lychee` skips a page that a JavaScript rule lists, such as the `html` of a `javascript_web_app`, because these rules have no `links`. `dx lint` prints which pages it skipped.
-
-In reStructuredText and AsciiDoc, `lychee` checks links, images and included files. A link to `install.html` or `install` is also right when `install.rst` or `install.adoc` exists. If you set `fallback_extensions` in `lychee.toml`, your list is used instead. `lychee` does not check:
-
-- links that depend on a tool: Sphinx roles and `toctree` entries, and AsciiDoc links with an attribute such as `{url}`
-- `#` fragments
-- in an AsciiDoc file without a document title, or in an Antora `pages` or `partials` folder: relative links other than `include`
-
-Some links work only in the built docs. `dx generate` sets `site_builder` on these pages, so `lychee` does not report them:
-
-- `sphinx`: Markdown pages in a Sphinx folder whose `conf.py` loads `myst_parser` or `myst_nb`. A link to a file that does not end like a page or an asset, such as `[the guide](guide)` or `[a class](demo.Box)`, is not checked. Sphinx warns about these.
-- `javadoc`: `src/main/javadoc/overview.html`. Links to `.html` files are not checked.
-
-In the shipped `vale` config, findings of the `Dx` style are errors and a repeated word is a warning. The `Dx` style reports markers such as `TODO` and placeholders. It also reports filler words such as `leverage`. To turn that off, add `Dx.Filler = NO` below `[*]` in `.vale.ini`.
+It does not check `#` fragments, Sphinx roles and `toctree` entries, AsciiDoc attribute links or pages listed by JavaScript rules. It also skips relative links, other than `include`, in AsciiDoc files with no title or in Antora `pages` and `partials`. In pages `dx generate` marks as built by Sphinx or Javadoc, some links between built pages are not checked.

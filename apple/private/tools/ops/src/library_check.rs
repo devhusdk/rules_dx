@@ -5,6 +5,7 @@ use std::path::Path;
 
 use dx_error::tool::{Failure, Outcome, reject, usage};
 
+use crate::signing::lipo_archs;
 use crate::util::has_extension;
 use crate::xcode::{Tools, components, newest};
 
@@ -90,26 +91,23 @@ pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
         } else {
             (format!("framework binary {name}"), "framework")
         };
-        let lipo = tools.xcrun(&["lipo", "-archs", input]);
-        if !lipo.success() {
-            return Err(reject(format!("{what} is not a Mach-O file")));
-        }
-        let archs = lipo.stdout.trim_end_matches('\n');
+        let archs = lipo_archs(tools, Path::new(input), &what)?
+            .map_err(|out| reject(out.explain(format!("{what} is not a Mach-O file"))))?;
         if !archs.split(' ').any(|have| have == arch) {
             return Err(reject(format!(
                 "{what} carries {archs}, want {arch} for {cell}"
             )));
         }
         let otool = tools.xcrun(&["otool", "-arch", arch, "-l", input]);
-        let loads = if otool.success() {
-            otool.stdout
-        } else {
-            String::new()
-        };
+        if !otool.success() {
+            return Err(reject(
+                otool.explain(format!("cannot read the load commands of {what}")),
+            ));
+        }
         let Declared {
             platforms,
             versions,
-        } = declared(&loads, version_min);
+        } = declared(&otool.stdout, version_min);
         if platforms.is_empty() {
             return Err(reject(format!(
                 "{what} declares no build platform; rebuild it for {sdk}"

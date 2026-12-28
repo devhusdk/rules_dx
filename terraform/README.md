@@ -23,12 +23,9 @@ dx does not run Terraform tests. Run them with `terraform test`. `dx typecheck` 
 `dx generate` adds the `*.tftest.hcl` and `*.tfmock.hcl` files of the module folder and of
 its `tests/` folder to `srcs` of the `terraform_library`.
 
-To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
-
-Each `terraform_library` also declares its checks as targets: `<name>.format`, `<name>.lint` and
-`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
-target with one of them, Bazel stops with an error that the name is already used.
-Rename your target, or turn that check off with its tag.
+Turn a check off with the tag `no-format`, `no-lint` or `no-typecheck`. Each
+library declares `<name>.format`, `<name>.lint` and `<name>.typecheck`, so don't
+reuse those names.
 
 ## License
 

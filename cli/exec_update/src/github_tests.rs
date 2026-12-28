@@ -120,3 +120,25 @@ fn a_check_is_required_by_the_branch_protection_or_by_a_rule() {
         assert_eq!(got.ok(), want, "{shown} {:?}", requests(&log));
     }
 }
+
+#[test]
+fn auto_merge_is_only_turned_off_where_it_is_on() {
+    for (auto_merge, off, graphql) in [("null", true, false), ("{}", false, true)] {
+        let pull = format!(r#"{{"node_id":"PR_7","auto_merge":{auto_merge}}}"#);
+        let (api, log) = serve(move |target| {
+            (target == "/repos/o/r/pulls/7").then(|| Reply {
+                body: pull.clone().into_bytes(),
+                content_type: "application/json",
+            })
+        })
+        .expect("serve");
+        let got = github(&api, Some("t")).set_auto_merge(7, false);
+        let asked = requests(&log);
+        assert_eq!(got.is_ok(), off, "{got:?} {asked:?}");
+        assert_eq!(
+            asked.iter().any(|target| target.ends_with("/graphql")),
+            graphql,
+            "{asked:?}"
+        );
+    }
+}

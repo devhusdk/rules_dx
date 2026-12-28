@@ -7,6 +7,7 @@ import dx.quality.worker.Request;
 import java.io.File;
 import java.io.IOException;
 import java.io.StringWriter;
+import java.io.Writer;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -81,8 +82,12 @@ public final class JavacCheck {
     final boolean werror = options.removeIf("-Werror"::equals);
     final List<String> args = JavacArguments.build(request, options, classes);
     final DiagnosticCollector<JavaFileObject> collector = new DiagnosticCollector<>();
-    int exit = compile(compiler, collector, request, args, inputs, plugins);
+    final StringWriter output = new StringWriter();
+    int exit = compile(compiler, output, collector, request, args, inputs, plugins);
     final List<Entry> entries = JavacDiagnostics.convert(collector.getDiagnostics(), names);
+    if (exit != 0 && !JavacDiagnostics.hasError(entries) && !output.toString().isBlank()) {
+      entries.add(JavacDiagnostics.output(output.toString()));
+    }
     if (werror && JavacDiagnostics.hasWarning(entries)) {
       entries.add(JavacDiagnostics.werror());
       exit = 1;
@@ -93,6 +98,7 @@ public final class JavacCheck {
 
   private static int compile(
       final JavaCompiler compiler,
+      final Writer output,
       final DiagnosticCollector<JavaFileObject> collector,
       final Request request,
       final List<String> args,
@@ -109,12 +115,7 @@ public final class JavacCheck {
       final boolean succeeded =
           compiler
               .getTask(
-                  new StringWriter(),
-                  files,
-                  collector,
-                  args,
-                  null,
-                  files.getJavaFileObjectsFromFiles(units))
+                  output, files, collector, args, null, files.getJavaFileObjectsFromFiles(units))
               .call();
       return succeeded ? 0 : 1;
     }

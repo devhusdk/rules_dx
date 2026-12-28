@@ -1167,7 +1167,7 @@ fn bicep_lint(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<File
 }
 
 const BICEP_UNRESTORED_HINT: &str =
-    " (declare the module with bicep.registry_module in MODULE.bazel and add it to deps)";
+    " (lock the module with bicep.lock in MODULE.bazel, run `dx update --apply`, and add it to deps)";
 
 fn bicep_syntax(
     tool_id: &str,

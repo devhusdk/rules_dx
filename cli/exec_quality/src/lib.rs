@@ -1,8 +1,6 @@
 extern crate alloc;
 
 pub mod accept;
-mod breaking_base;
-mod breaking_roots;
 pub mod check_build;
 mod generated_drift;
 mod link_check;
@@ -41,8 +39,8 @@ use dx_exec_core::common::{
     PhaseRun, REASON_BREAKS_BUILD, REASON_INCOMPLETE_COLLECTION, SourceRead, bazel_exit_event,
     bazel_failure_code, bep_error_code, check_stdout_write, emit_built, emit_event, error_event_of,
     findings_summary, host_failed, operational_output, own_account, pre_exec, preset_rewritten,
-    read_build_metrics, read_output_events, remove_scratch, report_dx_error, report_failure,
-    resolve_failed, run_bazel_to_end, stopped_bazel, temp_path_not_utf8, warn_scope_excluded,
+    read_build_events, read_output_events, remove_scratch, report_failure, resolve_failed,
+    run_bazel_to_end, stopped_bazel, temp_path_not_utf8, warn_scope_excluded,
 };
 use dx_exec_core::failure::report_next;
 use dx_exec_core::guidance::{apply_hint, rerun_hint};
@@ -55,7 +53,7 @@ use dx_output::{
     Severity, command_finished, meets_threshold, notice_event, quality_started,
 };
 use dx_path::host::Os;
-use dx_plan::args::{BREAKING_AGAINST_OPTION, Command, Invocation, QualityRequest};
+use dx_plan::args::{Command, Invocation, QualityRequest};
 use dx_plan::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
 use dx_plan::plan::{
     BuildPlan, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with, platform_option,
@@ -822,12 +820,6 @@ fn run_quality_request(
             &temp_path_not_utf8(Os::host()),
         );
     };
-    let rewritten = match rewrite_breaking_base(request, &mut env) {
-        Ok(rewritten) => rewritten,
-        Err(exit) => return exit,
-    };
-    let raw = request;
-    let request = rewritten.as_ref().unwrap_or(request);
     let bound = bound_config_files(&request.targets, env.workspace);
     let mut local = ScopeMemo::default();
     let memo = shared
@@ -887,7 +879,7 @@ fn run_quality_request(
         stdout_report,
     };
     let (mut collected, build_run) =
-        match run_rounds(request, raw, &mut env, kind, &round, (shared, notices)) {
+        match run_rounds(request, request, &mut env, kind, &round, (shared, notices)) {
             Ok(done) => done,
             Err(exit) => return exit,
         };
@@ -1341,7 +1333,12 @@ fn run_quality_build(
     (build, checks): (&BuildPlan, &SelectedChecks),
     (bep, host, printed): (&Path, Option<&str>, &RefCell<BTreeSet<String>>),
 ) -> Result<(BuildRun, dx_bep::Foreign, Option<Rc<dx_bep::OutputEvents>>), i32> {
-    let (ran, readout) = launch_build(request, env, &build.argv, bep);
+    let LaunchedBuild {
+        events,
+        failures: found,
+        ran,
+        readout,
+    } = launch_build(request, env, &build.argv, bep);
     let bazel_code = finished_build(ran, request, env, kind, bep)?;
     let foreign = dx_bep::Foreign {
         owners: checks.owners.clone(),
@@ -1350,13 +1347,19 @@ fn run_quality_build(
     let failures = if bazel_code == 0i32 {
         Vec::new()
     } else {
-        match report_unseen(
-            bep,
-            &foreign,
-            request.common.output,
-            (&mut *env.out, &mut *env.err),
-            &mut printed.borrow_mut(),
-        ) {
+        let seen = &mut printed.borrow_mut();
+        let output = request.common.output;
+        let reported = match &found {
+            Some(found) => report_collected(
+                found,
+                &foreign,
+                output,
+                (&mut *env.out, &mut *env.err),
+                seen,
+            ),
+            None => report_unseen(bep, &foreign, output, (&mut *env.out, &mut *env.err), seen),
+        };
+        match reported {
             Ok(reported) => vec![BuildFailure {
                 broken_files: reported.broken_files,
                 build_stage: reported.build_stage,
@@ -1376,7 +1379,7 @@ fn run_quality_build(
         actions: readout.counts,
         failures,
     };
-    Ok((run, foreign, None))
+    Ok((run, foreign, events))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1433,12 +1436,19 @@ pub(crate) fn mark_scope(
     })
 }
 
+pub(crate) struct LaunchedBuild {
+    pub events: Option<Rc<dx_bep::OutputEvents>>,
+    pub failures: Option<dx_bep::BuildFailures>,
+    pub ran: Result<BazelEnd, i32>,
+    pub readout: BuildReadout,
+}
+
 pub(crate) fn launch_build(
     request: &QualityRequest,
     env: &mut Env<'_>,
     argv: &[String],
     bep: &Path,
-) -> (Result<BazelEnd, i32>, BuildReadout) {
+) -> LaunchedBuild {
     let ran = run_bazel_to_end(
         request.common.output,
         env.out,
@@ -1448,7 +1458,14 @@ pub(crate) fn launch_build(
         argv,
         &[],
     );
-    (ran, read_build_metrics(bep, env.actions))
+    let (readout, read) = read_build_events(bep, env.actions);
+    let (events, failures) = read.unzip();
+    LaunchedBuild {
+        events: events.map(Rc::new),
+        failures,
+        ran,
+        readout,
+    }
 }
 
 pub(crate) fn finished_build(
@@ -1534,39 +1551,6 @@ fn plan_quality_reports(
         return Err(exit);
     }
     Ok(planned_reports)
-}
-
-fn rewrite_breaking_base(
-    request: &QualityRequest,
-    env: &mut Env<'_>,
-) -> Result<Option<QualityRequest>, i32> {
-    if !request
-        .bazel_options
-        .iter()
-        .any(|option| option.starts_with(BREAKING_AGAINST_OPTION))
-    {
-        return Ok(None);
-    }
-    let context = breaking_base::Context {
-        workspace: env.workspace,
-        runner: env.runner,
-        query_runner: env.query_runner,
-        startup: &request.bazel_startup_options,
-        temp_dir: env.temp_dir,
-    };
-    match breaking_base::resolve_options(&request.bazel_options, &context) {
-        Ok(bazel_options) => Ok(Some(QualityRequest {
-            bazel_options,
-            ..request.clone()
-        })),
-        Err(error) => Err(report_dx_error(
-            request.common.output,
-            env.out,
-            env.err,
-            ErrorCode::InvalidArguments,
-            &error,
-        )),
-    }
 }
 
 fn announce_quality_start(

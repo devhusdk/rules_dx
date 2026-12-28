@@ -53,8 +53,6 @@ load(":nuget.bzl", "nuget_deploy")
 load(":nuget_tests.bzl", "nuget_config_content_tests", "nuget_unit_tests")
 load(":oci.bzl", "oci_deploy")
 load(":oci_tests.bzl", "oci_layout_fixture", "oci_unit_tests")
-load(":octopus.bzl", "octopus_deploy")
-load(":octopus_tests.bzl", "octopus_unit_tests")
 load(":opam.bzl", "opam_deploy")
 load(":opam_tests.bzl", "opam_unit_tests")
 load(":packagist.bzl", "packagist_deploy")
@@ -138,7 +136,6 @@ rust_library(
         "src/nuget.rs",
         "src/oci.rs",
         "src/oci_scan.rs",
-        "src/octopus.rs",
         "src/opam.rs",
         "src/packagist.rs",
         "src/powershell_gallery.rs",
@@ -415,7 +412,6 @@ rust_test(
         "src/oci_tests/mod.rs",
         "src/oci_tests/platform.rs",
         "src/oci_tests/zstd.rs",
-        "src/octopus.rs",
         "src/opam.rs",
         "src/packagist.rs",
         "src/powershell_gallery.rs",
@@ -689,7 +685,6 @@ config_runfiles_tests(
         ],
         "nuget_demo": ["nuget_demo.0.0.0.nupkg"],
         "oci_demo": ["oci_demo.tar"],
-        "octopus_demo": ["octopus_demo.0.0.0.tar.gz"],
         "powershell_gallery_demo": [
             "DxDemo.psd1",
             "DxDemo.psm1",
@@ -994,7 +989,7 @@ deploy_verify_test(
     name = "github_demo_verify",
     env = {
         "DX_GITHUB_ASSETS": "github_demo.spdx.json release_demo.tar.gz release_demo.tar.gz.sha256",
-        "DX_GITHUB_SBOM": "github_demo.spdx.json 2 packages",
+        "DX_GITHUB_SBOM": "github_demo.spdx.json 1 package",
         "DX_GITHUB_TAG": "v0.0.0-dryrun",
     },
     files = {
@@ -1844,24 +1839,6 @@ oci_deploy(
     scan = "off",
 )
 
-copy_file(
-    name = "octopus_demo_package",
-    src = ":release_demo_archive",
-    out = "octopus_demo.0.0.0.tar.gz",
-)
-
-octopus_deploy(
-    name = "octopus_demo",
-    srcs = ":octopus_demo_package",
-    channel = "Default",
-    deploy_to = ["Production"],
-    project = "octopus_demo",
-    registry_url = "https://octopus.example.invalid",
-    version = "0.0.0",
-)
-
-octopus_unit_tests(name = "octopus_unit")
-
 module_srcs(name = "module_srcs")
 
 archive_deploy(
@@ -1943,7 +1920,6 @@ standard_attrs_unit_tests(
     "nuget_demo": ["//deploy/private:nuget_demo_nupkg"],
     "oci_demo": ["//deploy/private:oci_demo_tar"],
     "oci_demo_layout": ["//deploy/private:oci_demo_layout_dir"],
-    "octopus_demo": ["//deploy/private:octopus_demo_package"],
     "opam-demo": ["//deploy/private:testdata/opam/opam"],
     "packagist-demo": ["//deploy/private:testdata/packagist/composer.json"],
     "pub-demo-alias": ["//deploy/private:pub_demo_package"],
@@ -1995,7 +1971,6 @@ failure_tests(
     "maven_demo": "maven_deploy: staged com.example:maven_demo:0.0.0 (build_mode: <unset>)",
     "npm_demo": "npm_deploy: staged npm-demo (tag latest, access public, build_mode: <unset>)",
     "nuget_demo": "nuget_deploy: staged nuget_demo 0.0.0 (build_mode: <unset>)",
-    "octopus_demo": "octopus_deploy: staged octopus_demo 0.0.0 (build_mode: <unset>)",
     "opam-demo": "opam_deploy: would open a pull request to ocaml/opam-repository adding packages/opam-demo/opam-demo.1.0.0/opam (build_mode: <unset>)",
     "packagist-demo": "packagist_deploy: would request an update of acme/demo from https://github.com/acme/demo (build_mode: <unset>)",
     "powershell_gallery_demo": "powershell_gallery_deploy: staged DxDemo 1.0.0 (build_mode: <unset>)",
@@ -2080,8 +2055,6 @@ starlark_library(
         "nuget_tests.bzl",
         "oci.bzl",
         "oci_tests.bzl",
-        "octopus.bzl",
-        "octopus_tests.bzl",
         "opam.bzl",
         "opam_tests.bzl",
         "packagist.bzl",
@@ -2123,7 +2096,6 @@ starlark_library(
         "validate_npm.bzl",
         "validate_nuget.bzl",
         "validate_oci.bzl",
-        "validate_octopus.bzl",
         "validate_opam.bzl",
         "validate_packagist.bzl",
         "validate_powershell_gallery.bzl",

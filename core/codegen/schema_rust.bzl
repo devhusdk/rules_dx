@@ -129,6 +129,8 @@ def _crate_aliases(runtimes, deps, aliases):
 
 def schema_rust_library(srcs_rule, runtimes, name, library, crate_name, deps, codegen_path, kwargs):
     """Declares NAME_generated, the crate sources srcs_rule generates from library, and the rust_library compiling them against runtimes, by crate name, and deps, which has the Rust libraries of the deps of library and any other crate."""
+    if deps != None and type(deps) != "list":
+        fail(display_label(native.package_relative_label(name)) + ": deps must be a plain list, not select(), because the macro reads each dep while the package loads")
     generated = name + "_generated"
     aliases = kwargs.get("aliases") or {}
     names = _crate_aliases(runtimes, deps or [], aliases)

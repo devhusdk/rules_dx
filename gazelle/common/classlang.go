@@ -200,6 +200,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					case len(s.SbtFrameworks) > 0:
 						setJVMRunner(args, r, sbtRunner(args.Config, readParsed(args, r.AttrStrings("srcs"), parseFile), s.SbtFrameworks))
 					}
+					if isTest := tests != nil && r.Kind() == tests.Kind; s.Resources && (isTest || s.Binary && r.Kind() == s.MainRule) {
+						addRuntimeLabels(args, r, isTest)
+					}
 					if s.Resources && r.Kind() != s.MainRule {
 						setResources(args, r, args.Rel)
 					}

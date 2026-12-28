@@ -71,6 +71,8 @@ test_suite(
         "//erlang/tests/fixtures/negative/listed_srcs:listed_srcs_fail_on_warnings_test",
         "//erlang/tests/fixtures/negative/missing_dep:undeclared_dep_hides_header_test",
         "//erlang/tests/fixtures/negative/undeclared_header:nif_header_hidden_test",
+        "//erlang/tests/fixtures/nested_src:eunit",
+        "//erlang/tests/fixtures/nested_src:eunit_coverage_test",
         "//erlang/tests/fixtures/nif_cpp:eunit",
         "//erlang/tests/fixtures/nif_cpp:macos_nif_coverage_test",
         "//erlang/tests/fixtures/nif_cpp:nif_cpp_release_layout_test",

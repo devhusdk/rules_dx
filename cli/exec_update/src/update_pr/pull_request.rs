@@ -11,6 +11,7 @@ use super::WORKFLOW_SKIP;
 use super::command::program;
 use super::command::push;
 use super::export;
+use super::moved_locks;
 use crate::github::Forge;
 use crate::github::OpenPr;
 use crate::patch_drop::PatchDrops;
@@ -125,10 +126,15 @@ pub(super) fn enable_auto_merge(forge: &dyn Forge, number: u64) -> String {
     }
 }
 
-fn disable_auto_merge(forge: &dyn Forge, number: u64) {
-    if let Err(error) = forge.set_auto_merge(number, false) {
-        tracing::info!(%error, %number, "cannot disable auto-merge");
-    }
+fn disable_auto_merge(forge: &dyn Forge, number: u64) -> Result<(), DxError> {
+    forge.set_auto_merge(number, false).map_err(|error| {
+        DxError::new(
+            error.kind(),
+            format!(
+                "auto-merge may still be on for #{number}, so it can merge by itself; cannot turn it off: {error}"
+            ),
+        )
+    })
 }
 
 pub(super) fn auto_merge_when_checked(
@@ -136,16 +142,17 @@ pub(super) fn auto_merge_when_checked(
     number: u64,
     base: &str,
     opened: bool,
-) -> String {
+) -> Result<String, DxError> {
     let reason = match forge.requires_check(base) {
-        Ok(true) => return enable_auto_merge(forge, number),
+        Ok(true) => return Ok(enable_auto_merge(forge, number)),
         Ok(false) => format!("{base} requires no check, so the update could merge untested"),
         Err(error) => format!("cannot tell whether {base} requires a check: {error}"),
     };
     if !opened {
-        disable_auto_merge(forge, number);
+        disable_auto_merge(forge, number)
+            .map_err(|error| DxError::new(error.kind(), format!("{error}; {reason}")))?;
     }
-    format!("; auto-merge left off: {reason}")
+    Ok(format!("; auto-merge left off: {reason}"))
 }
 
 fn clean_head(git: &Git<'_>) -> Result<(String, String), DxError> {
@@ -500,6 +507,9 @@ fn publish_one(
     }
     commit_all(&git, &group)?;
     let mut text = body(&group, &lock_numstat(&numstat, locks));
+    let moves = moved_locks::moves(root, &git, sha, &rules.sets, &group, &numstat)?;
+    text.push_str(&moves.text());
+    let merge = automerge(rules.automerge, &group) && moves.allow(rules.automerge);
     let before = |path: &str| git(&["show", &format!("{sha}:{path}")]);
     text.push_str(&changed_sources(&group, root, &before)?);
     text.push_str(&digest_sources(&group, root, rules.fetch)?);
@@ -507,7 +517,7 @@ fn publish_one(
     if let Some(ref dir) = rules.export {
         let record = serde_json::json!({
             "body": text,
-            "merge": automerge(rules.automerge, &group),
+            "merge": merge,
             "title": group.title,
         });
         return export::update(dir, &git, (branch, sha), &record).map(Some);
@@ -542,12 +552,14 @@ fn publish_one(
                 })?;
         (created.number, format!("opened {}", created.url))
     };
-    if automerge(rules.automerge, &group) {
-        let note = auto_merge_when_checked(forge, number, base, existing.is_none());
+    if merge {
+        let note = auto_merge_when_checked(forge, number, base, existing.is_none())
+            .map_err(|error| DxError::new(error.kind(), format!("{done}; {error}")))?;
         return Ok(Some(format!("{done}{note}")));
     }
     if existing.is_some() && !unchanged {
-        disable_auto_merge(forge, number);
+        disable_auto_merge(forge, number)
+            .map_err(|error| DxError::new(error.kind(), format!("{done}; {error}")))?;
     }
     Ok(Some(done))
 }

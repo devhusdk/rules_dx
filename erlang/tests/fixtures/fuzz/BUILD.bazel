@@ -1,0 +1,30 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_fuzz_test")
+load("//core:platform_key.bzl", "platform_constraints")
+load("//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
+
+package(default_testonly = True)
+
+erlang_app(name = "parser")
+
+erlang_fuzz_test(
+    name = "parse_fuzz",
+    srcs = ["parse_fuzz.erl"],
+    deps = [":parser"],
+)
+
+dx_fuzz_run_test(
+    name = "parse_fuzz_run_test",
+    timeout = "short",
+    commands = [[
+        "libfuzzer",
+        "$(rootpath :parse_fuzz)",
+    ]],
+    data = [":parse_fuzz"],
+    target_compatible_with = platform_constraints("linux_x86_64"),
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

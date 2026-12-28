@@ -305,6 +305,15 @@ pub(super) fn wire_cargo_members(
         }
     };
     let path = &plan.edit.path;
+    for submodule in &plan.unchecked {
+        wiring.failed(
+            env.err,
+            format!("{path} has members in {submodule}, a git submodule that is not checked out; run git submodule update --init {submodule}"),
+        );
+    }
+    if plan.added.is_empty() && plan.gone.is_empty() {
+        return;
+    }
     let changes = [("add", &plan.added), ("drop", &plan.gone)]
         .into_iter()
         .filter(|change| !change.1.is_empty())

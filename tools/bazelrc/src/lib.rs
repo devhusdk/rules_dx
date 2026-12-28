@@ -198,8 +198,8 @@ const WINDOWS_FLAGS: [Flag; 7] = [
         "On Windows, build host tools on the MSVC-ABI host.",
     ),
     (
-        "common:windows --extra_execution_platforms=@rules_dx//tools/platforms:windows_msvc_host,@rules_dx//tools/platforms:host",
-        "On Windows, prefer the MSVC-ABI host for actions and keep the plain host as a fallback.",
+        "common:windows --extra_execution_platforms=@rules_dx//tools/platforms:windows_msvc_host,@rules_dx//tools/platforms:host,@rules_dx//tools/platforms:windows_mingw_host",
+        "On Windows, prefer the MSVC-ABI host for actions, keep the plain host as a fallback and run MinGW tests on the MinGW host.",
     ),
     (
         "common:windows --override_platform_cpu_name=@rules_dx//tools/platforms:windows_msvc_host=wx",

@@ -64,7 +64,7 @@ use std::process;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::PoisonError;
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const STOP_AT_ENV: &str = "DX_STOP_AT";
 
@@ -217,6 +217,10 @@ fn install_deadline() {
 
 fn announce_deadline() {
     eprintln!("dx: {STOP_AT_ENV} reached: stopping and writing the results so far");
+}
+
+fn announce_warm_limit() {
+    eprintln!("dx: --warm time limit reached: stopping; what finished stays cached");
 }
 
 #[cfg(unix)]
@@ -616,6 +620,10 @@ fn run() -> i32 {
         Ok(invocation) => invocation,
         Err(code) => return code,
     };
+    if let Some(seconds) = invocation.warm {
+        let limit = Duration::from_secs(u64::from(seconds));
+        lifecycle::stop_at(SystemTime::now() + limit, announce_warm_limit);
+    }
     if let Some(code) = init_run(&invocation) {
         return code;
     }
@@ -722,5 +730,11 @@ fn run() -> i32 {
         write_stderr(&mut err, format_args!("dx: warning: {warning}\n"));
     }
     remove_run_dir(temp_dir);
-    state_loss::exit_code(code)
+    let code = state_loss::exit_code(code);
+    let cancelled = dx_process_core::interrupted().is_some() && !lifecycle::deadline_passed();
+    let ended = exec::warm_exit_code(invocation.warm.is_some(), cancelled, code);
+    if ended != code {
+        eprintln!("dx: --warm: exiting 0, though the build did not finish");
+    }
+    ended
 }

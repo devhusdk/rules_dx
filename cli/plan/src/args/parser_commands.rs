@@ -1078,6 +1078,21 @@ fn platform_becomes_the_bazel_platforms_option() {
 }
 
 #[test]
+fn warm_takes_an_optional_time_limit_on_build() {
+    for (words, warm) in [
+        (["build", "//app/..."].as_slice(), None),
+        (&["build", "--warm", "//app/..."], Some(270)),
+        (&["build", "--warm=90", "//app/..."], Some(90)),
+    ] {
+        let parsed = parse(&strings(words)).expect("build");
+        assert_eq!(parsed.warm, warm, "{words:?}");
+        assert_eq!(parsed.targets, ["//app/..."], "{words:?}");
+    }
+    drop(parse(&strings(&["build", "--warm=0"])).unwrap_err());
+    drop(parse(&strings(&["test", "--warm"])).unwrap_err());
+}
+
+#[test]
 fn all_platforms_takes_no_other_platform_and_no_timings() {
     let mut plain = parse(&strings(&["build", "--all-platforms", "--", "--jobs=4"]))
         .expect("all platforms alone");

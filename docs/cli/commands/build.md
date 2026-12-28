@@ -22,6 +22,7 @@ dx build --platform linux_arm64 //app:server
 dx build --all-platforms //...
 dx build --plan-only src/server/main.rs
 dx build --timings //...
+dx build --warm //app/...
 dx build --report failures=failures.json //...
 dx build //app:server -- --local_resources=cpu=4
 ```
@@ -31,7 +32,7 @@ To build a program and start it, use [`dx run`](run.md). To run tests, use [`dx 
 ## Usage
 
 ```text
-dx build [--offline] [--here] [--plan-only] [--platform <name>|--all-platforms] [--debug|--release] [--timings] [scope ...] [-- bazel-options ...]
+dx build [--offline] [--here] [--plan-only] [--platform <name>|--all-platforms] [--debug|--release] [--timings] [--warm[=SECONDS]] [scope ...] [-- bazel-options ...]
 ```
 
 ## Flags
@@ -46,6 +47,7 @@ dx build [--offline] [--here] [--plan-only] [--platform <name>|--all-platforms] 
 | `--debug`                                                                              | Compiles with the `dx_build_debug` [build mode](#build-modes).                                                     |
 | `--release`                                                                            | Compiles with the `dx_build_release` [build mode](#build-modes).                                                   |
 | `--timings`                                                                            | Prints [where the build time went](#timings).                                                                      |
+| `--warm[=<seconds>]`                                                                   | [Fills the cache](#fill-the-cache) within a time limit and exits 0.                                                |
 | `--report failures=<path>`                                                             | Writes the [failures](#failures-report) as JSON. Repeatable. `-` is stdout.                                        |
 | `-o`, `--output`                                                                       | [Shared flag](README.md#shared-flags).                                                                             |
 | `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags).                                                                            |
@@ -128,6 +130,18 @@ dx drops the command lines Bazel prints. `redacted_lines` counts them.
 | Bazel's code | Bazel failed.                                                                                                        |
 
 See [Exit codes](README.md#exit-codes) for the codes every command shares.
+
+## Fill the cache
+
+Use `--warm` in a setup script, so a later session starts from a warm cache:
+
+```sh
+dx build --warm //app/...
+```
+
+The build stops after 270 seconds, or after the number you give, such as `--warm=120`. What it
+finished stays cached. dx exits 0 even when the build stopped or failed, so your script goes on. A
+usage error still fails, and so does <kbd>Ctrl</kbd>+<kbd>C</kbd>.
 
 ## Build modes
 

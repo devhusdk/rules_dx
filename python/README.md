@@ -158,7 +158,18 @@ deps = [
 ```
 
 A pytest test under a `tests` or `test` folder gets each package below it that
-has data files, so it can open them by path.
+has data files, so it can open them by path. A test can't change the files in
+`data`. Copy them to `tmp_path` and change the copy:
+
+```python
+import shutil
+from pathlib import Path
+
+
+def test_write(tmp_path: Path) -> None:
+    files = shutil.copytree(Path(__file__).parent / "files", tmp_path / "files")
+    (files / "a.txt").write_text("two")
+```
 
 `importlib.metadata` finds your own project the same way as after `uv sync`.
 This needs a project that uv installs: it has a `[build-system]` table or

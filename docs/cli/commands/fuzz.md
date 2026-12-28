@@ -67,7 +67,27 @@ Declare fuzz targets in a `BUILD` file, the file in each package directory that 
 - `<name>_bin` is the private program. `ocaml_fuzz_test` has none: `<name>` holds the source itself.
 - `<name>_run` is the runner dx calls.
 
-`args` goes to `<name>`, `env` goes to `<name>_run`, and `target_compatible_with`, `deprecation` and `toolchains` go to `<name>` and `<name>_bin`. `args` and `env` can use the make variables of `toolchains`. `go_fuzz_test` also passes `size`, `timeout`, `env`, `data`, `flaky`, `local` and `shard_count` to `<name>`. Other attributes go to `<name>_bin`. `ocaml_fuzz_test` takes the attributes of `ocaml_test`. Your `tags` go to all of these targets, and `<name>` also gets `dx-fuzz`. A fuzz target is always `testonly`, so `testonly = False` is an error.
+A fuzz target is not a test, so only `dx fuzz` runs it. `dx test` neither builds nor runs it. `dx build` and `bazel test` build it without running it. It takes no `size`, `timeout`, `flaky`, `local` or `shard_count`.
+
+Go keeps the seed inputs of a `Fuzz` function next to your unit tests, so `go_fuzz_test` runs neither the seeds nor the `Test` functions in `srcs` outside `dx fuzz`. To run them with `dx test`, put the same `srcs` in a `go_test` too:
+
+```starlark
+go_test(
+    name = "parse_test",
+    srcs = ["parse_test.go"],
+    embed = [":parse"],
+)
+
+go_fuzz_test(
+    name = "parse_fuzz",
+    srcs = ["parse_test.go"],
+    embed = [":parse"],
+)
+```
+
+If you commit seed files under `testdata/fuzz/`, add `data = glob(["testdata/**"])` to both targets.
+
+`args` goes to `<name>`, `env` goes to `<name>_run`, and `target_compatible_with`, `deprecation` and `toolchains` go to `<name>` and `<name>_bin`. `args` and `env` can use the make variables of `toolchains`. Other attributes go to `<name>_bin`. `ocaml_fuzz_test` takes the attributes of `ocaml_binary`. Your `tags` go to all of these targets, and `<name>` also gets `dx-fuzz`. A fuzz target is always `testonly`, so `testonly = False` is an error.
 
 `dx fuzz` runs the program with the `args` and `env` of the target, also when it replays a crash:
 
@@ -86,7 +106,7 @@ cc_fuzz_test(
 - When `args` and dx set the same flag, such as `-max_total_time`, the value from dx wins.
 - A replay leaves out arguments that do not start with `-`, such as a corpus directory, for the libFuzzer and Jazzer engines.
 - Go and Jazzer programs start in a temporary directory. dx makes a file path in `args` absolute, but not one in `env`.
-- With `ocaml_fuzz_test`, `args` can only hold `-r <n>` or `--repeat=<n>`, the number of inputs per seed (500 by default), `-v` or `--verbose`, and `-s <n>` or `--seed=<n>`. The seed counts only for `dx test`: `dx fuzz` picks its own.
+- With `ocaml_fuzz_test`, `args` can only hold `-r <n>` or `--repeat=<n>`, the number of inputs per seed (500 by default), `-v` or `--verbose`, and `-s <n>` or `--seed=<n>`. `dx fuzz` picks its own seeds, so it ignores `-s`.
 
 | Language   | Macro                                                           | Load from                        | Notes                                                                                                                                                                                                                                                                                                             |
 | ---------- | --------------------------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

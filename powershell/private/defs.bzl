@@ -33,7 +33,7 @@ _pwsh_library_forward = dx_library_forward_rule(
     ),
 )
 
-_pwsh_binary_forward = dx_executable_forward_rule(
+_pwsh_forward_binary = dx_executable_forward_rule(
     _POWERSHELL,
     "executable",
     dx_forward_spec(
@@ -93,7 +93,7 @@ def powershell_source_library(name, **kwargs):
 
 def powershell_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Binary of optional .ps1 srcs; no other defaults."""
-    dx_wrap_binary(name, _pwsh_binary, _pwsh_binary_forward, srcs, checks = POWERSHELL_CHECKS, visibility = visibility, **kwargs)
+    dx_wrap_binary(name, _pwsh_binary, _pwsh_forward_binary, srcs, checks = POWERSHELL_CHECKS, visibility = visibility, **kwargs)
 
 def powershell_test(name, *, srcs = None, deps = None, visibility = None, **kwargs):
     """Test of required .ps1 srcs, size small. The pinned Pester comes after deps, so a script whose Pester blocks run outside Invoke-Pester fails."""

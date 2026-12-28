@@ -3,7 +3,6 @@
 load("//core:rlocation.bzl", "rlocation_path")
 load("//deploy/private/release:signing.bzl", "SIGNING_COSIGN_VERSION")
 load("//deploy/private/release/cosign:cosign.bzl", "CosignInfo")
-load(":api_compat.bzl", "API_COMPAT_ATTRS", "api_compat_error")
 load(":config.bzl", "DxRegistryArtifactsInfo", "deploy_attrs", "deploy_config")
 load(":deployment.bzl", "tool_deployment")
 load(":sbom.bzl", "deploy_sbom")
@@ -55,14 +54,6 @@ def _github_config_impl(ctx):
     if collision_error != "":
         fail("github_deploy " + str(ctx.label) + ": " + collision_error)
 
-    apidiff_rloc = ""
-    go_rloc = ""
-    apidiff_runfiles = ctx.runfiles()
-    if ctx.attr.api_compat != "off" and ctx.attr.apidiff and ctx.attr.go:
-        apidiff_rloc = rlocation_path(ctx, ctx.executable.apidiff)
-        go_rloc = rlocation_path(ctx, ctx.file.go)
-        apidiff_runfiles = ctx.runfiles(files = [ctx.executable.apidiff]).merge(ctx.attr.apidiff[DefaultInfo].default_runfiles).merge(ctx.attr.go[DefaultInfo].default_runfiles)
-
     cosign_rloc = ""
     cosign_sha256 = ""
     cosign_runfiles = ctx.runfiles()
@@ -78,12 +69,7 @@ def _github_config_impl(ctx):
         ctx,
         "github",
         {
-            "api_baseline": ctx.attr.api_baseline,
-            "api_compat": ctx.attr.api_compat,
-            "apidiff_rloc": apidiff_rloc,
             "gh_rloc": rlocation_path(ctx, ctx.file.gh),
-            "go_rloc": go_rloc,
-            "go_modules": ctx.attr.go_modules,
             "sign": ctx.attr.sign,
             "cosign_rloc": cosign_rloc,
             "cosign_sha256": cosign_sha256,
@@ -96,18 +82,13 @@ def _github_config_impl(ctx):
             "notes_rloc": rlocation_path(ctx, ctx.file.notes_file) if ctx.file.notes_file else "",
             "notes_diff": ctx.attr.notes_diff,
         },
-        ctx.runfiles(files = asset_files + registry_files + cosign_files + [ctx.file.gh] + ctx.files.gh_files + ([ctx.file.notes_file] if ctx.file.notes_file else [])).merge(runfiles).merge(apidiff_runfiles).merge(cosign_runfiles),
+        ctx.runfiles(files = asset_files + registry_files + cosign_files + [ctx.file.gh] + ctx.files.gh_files + ([ctx.file.notes_file] if ctx.file.notes_file else [])).merge(runfiles).merge(cosign_runfiles),
     )
 
 _github_config = rule(
     doc = "Writes the deploy config for one draft release.",
     implementation = _github_config_impl,
-    attrs = API_COMPAT_ATTRS | {
-        "apidiff": attr.label(
-            doc = "The apidiff binary; set when api_compat is on.",
-            executable = True,
-            cfg = "exec",
-        ),
+    attrs = {
         "gh": attr.label(
             default = Label("//deploy/private/pins:gh"),
             allow_single_file = True,
@@ -120,18 +101,12 @@ _github_config = rule(
             cfg = "exec",
             doc = "Files the pinned gh needs at run time.",
         ),
-        "go": attr.label(
-            doc = "The go binary apidiff runs; set when api_compat is on.",
-            allow_single_file = True,
-            cfg = "exec",
-        ),
         "cosign": attr.label(
             doc = "The pinned cosign binary; set when sign is not off.",
             cfg = "exec",
             providers = [CosignInfo],
         ),
         "sign": attr.string(mandatory = True, doc = "'auto', 'off' or 'required'."),
-        "go_modules": attr.string_list(doc = "Workspace-relative directories of the Go modules to check."),
         "artifacts": attr.label_list(mandatory = True, doc = "Files to attach as release assets."),
         "registry_deploys": attr.label_list(
             doc = "crates_deploy and maven_deploy targets whose artifacts get a gh attestation verify line in the release body.",
@@ -147,7 +122,7 @@ _github_config = rule(
     },
 )
 
-def github_deploy(name, artifacts, release_tag = "", tag_from_head = False, build_mode = "release", sbom = None, notes = "commits", notes_file = None, notes_diff = [], api_compat = "fail", api_baseline = None, go_modules = [], sign = "auto", registry_deploys = [], attach = True, size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
+def github_deploy(name, artifacts, release_tag = "", tag_from_head = False, build_mode = "release", sbom = None, notes = "commits", notes_file = None, notes_diff = [], sign = "auto", registry_deploys = [], attach = True, size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
     """Publishes pinned files as a draft-only GitHub Release."""
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
     if tag_from_head:
@@ -167,21 +142,12 @@ def github_deploy(name, artifacts, release_tag = "", tag_from_head = False, buil
     if sign not in ["auto", "off", "required"]:
         fail("github_deploy: sign must be 'auto', 'off' or 'required', got '" + sign + "' (in " + native.package_name() + ":" + name + ")")
 
-    api_error = api_compat_error("github_deploy", api_compat, api_baseline)
-    if api_error != "":
-        fail(api_error + " (in " + native.package_name() + ":" + name + ")")
-    checked = api_compat != "off"
     bom = deploy_sbom(name, artifacts, tags)
     _github_config(
         name = name + "_config",
-        api_baseline = api_baseline,
-        api_compat = api_compat,
-        apidiff = Label("//deploy/private/pins:apidiff") if checked else None,
-        go = Label("//deploy/private/pins:go") if checked else None,
         artifacts = artifacts + ([bom] if bom else []),
         attach = attach,
         registry_deploys = registry_deploys,
-        go_modules = go_modules,
         cosign = Label("//deploy/private/release/cosign") if sign != "off" else None,
         sign = sign,
         deploy_name = name,

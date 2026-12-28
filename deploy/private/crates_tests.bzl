@@ -1,8 +1,6 @@
 """Unit and analysis tests for the crates.io publisher."""
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//tools/testing:analysis_actions.bzl", "sole_file_write")
 load(":validate_crates.bzl", "crates_name_error", "crates_version_error")
 
 visibility("private")
@@ -63,39 +61,4 @@ def crates_unit_tests(name):
                 "only [A-Za-z0-9._-+]",
             ),
         ],
-    )
-
-def _fail_config_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    content = sole_file_write(env)
-    config = json.decode(content)["config"]
-    asserts.equals(env, "fail", config["api_compat"], "config must default api_compat to fail")
-    asserts.equals(env, "registry", config["api_baseline"], "config must default api_baseline to registry")
-    return analysistest.end(env)
-
-_fail_config_test = analysistest.make(_fail_config_test_impl)
-
-def _warn_config_test_impl(ctx):
-    env = analysistest.begin(ctx)
-    content = sole_file_write(env)
-    asserts.equals(env, "warn", json.decode(content)["config"]["api_compat"])
-    return analysistest.end(env)
-
-_warn_config_test = analysistest.make(_warn_config_test_impl)
-
-def crates_config_content_tests(name):
-    """Checks that the crates config carries the api_compat mode as written."""
-    _fail_config_test(
-        name = name + "_fail",
-        size = "small",
-        target_under_test = ":crates_demo_config",
-    )
-    _warn_config_test(
-        name = name + "_warn",
-        size = "small",
-        target_under_test = ":crates_warn_config",
-    )
-    native.test_suite(
-        name = name,
-        tests = [name + "_fail", name + "_warn"],
     )

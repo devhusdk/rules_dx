@@ -3,7 +3,6 @@
 load("//core:msvc_crt.bzl", "dx_msvc_crt_reset_transition")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
-load(":api_compat.bzl", "API_COMPAT_ATTRS", "api_compat_error")
 load(":config.bzl", "deploy_attrs", "deploy_config")
 load(":deployment.bzl", "tool_deployment")
 load(":validate_pypi.bzl", "PYPI_DEFAULT_REGISTRY_URL", "pypi_name_error", "pypi_registry_url_error", "pypi_wheel_error")
@@ -25,19 +24,12 @@ def _pypi_config_impl(ctx):
     wheel_rloc = rlocation_path(ctx, wheel_file)
 
     values = {
-        "api_baseline": ctx.attr.api_baseline,
-        "api_compat": ctx.attr.api_compat,
-        "api_package": ctx.attr.api_package or ctx.attr.dist_name.replace("-", "_"),
-        "api_src": ctx.attr.api_src,
         "dist_name": ctx.attr.dist_name,
         "registry_url": ctx.attr.registry_url,
         "wheel_rloc": wheel_rloc,
     }
     attestations_available = DxUnavailableToolInfo not in ctx.attr._pypi_attestations
     values["attestations_rloc"] = rlocation_path(ctx, ctx.executable._pypi_attestations) if attestations_available else ""
-    griffe = ctx.attr._griffe[DefaultInfo]
-    if ctx.attr.api_compat != "off":
-        values["griffe_rloc"] = rlocation_path(ctx, ctx.executable._griffe)
     files = [wheel_file]
     if ctx.attr.sdist:
         sdist = ctx.attr.sdist[0]
@@ -56,25 +48,12 @@ def _pypi_config_impl(ctx):
     runfiles = ctx.runfiles(files = files)
     if attestations_available:
         runfiles = runfiles.merge(ctx.attr._pypi_attestations[DefaultInfo].default_runfiles)
-    if ctx.attr.api_compat != "off":
-        runfiles = runfiles.merge(griffe.default_runfiles)
     return deploy_config(ctx, "pypi", values, runfiles)
 
 _pypi_config = rule(
     implementation = _pypi_config_impl,
     doc = "Writes the deploy config for one PyPI deployment.",
-    attrs = API_COMPAT_ATTRS | {
-        "api_package": attr.string(
-            doc = "Import name of the package griffe checks; defaults to the distribution name.",
-        ),
-        "api_src": attr.string(
-            doc = "Workspace-relative source directory griffe reads at the git baseline.",
-        ),
-        "_griffe": attr.label(
-            default = Label("//core/quality/tools/python:griffe_check"),
-            executable = True,
-            cfg = "exec",
-        ),
+    attrs = {
         "_pypi_attestations": attr.label(
             default = Label("//core/quality/tools/python:pypi_attestations_tool"),
             executable = True,
@@ -102,21 +81,12 @@ _pypi_config = rule(
     },
 )
 
-def pypi_deploy(name, wheel, sdist = None, registry_url = PYPI_DEFAULT_REGISTRY_URL, build_mode = "release", sbom = None, api_compat = "fail", api_baseline = None, api_package = "", api_src = "", size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
+def pypi_deploy(name, wheel, sdist = None, registry_url = PYPI_DEFAULT_REGISTRY_URL, build_mode = "release", sbom = None, size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
     """Publishes one wheel plus an optional sdist as a local-first PyPI deployment."""
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
     name_error = pypi_name_error(name)
     if name_error != "":
         fail(name_error + " (in " + native.package_name() + ":" + name + ")")
-    api_error = api_compat_error("pypi_deploy", api_compat, api_baseline)
-    if api_error != "":
-        fail(api_error + " (in " + native.package_name() + ":" + name + ")")
-    if api_compat == "off" and (api_package != "" or api_src != ""):
-        fail("pypi_deploy: api_package and api_src have no effect with api_compat = \"off\"; remove them (in " +
-             native.package_name() + ":" + name + ")")
-    if api_baseline == "git" and api_src == "":
-        fail("pypi_deploy: api_baseline = \"git\" needs api_src (in " +
-             native.package_name() + ":" + name + ")")
     registry_error = pypi_registry_url_error(registry_url)
     if registry_error != "":
         fail(registry_error + " (in " + native.package_name() + ":" + name + ")")
@@ -124,10 +94,6 @@ def pypi_deploy(name, wheel, sdist = None, registry_url = PYPI_DEFAULT_REGISTRY_
     _pypi_config(
         name = name + "_config",
         dist_name = name,
-        api_baseline = api_baseline,
-        api_compat = api_compat,
-        api_package = api_package,
-        api_src = api_src,
         registry_url = registry_url,
         sdist = sdist,
         wheel = wheel,

@@ -1,4 +1,5 @@
-load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_java_library")
+load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library")
+load("@rules_dx//flatbuffers:java.bzl", "flatbuffers_java_library")
 load("//core:defs.bzl", "starlark_library")
 load("//flatbuffers:defs.bzl", "flatbuffers_library")
 

@@ -1,4 +1,5 @@
-load("@rules_dx//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library")
+load("@rules_dx//thrift:defs.bzl", "thrift_cc_library")
+load("@rules_dx//thrift:java.bzl", "thrift_java_library")
 load("@rules_dx//thrift:rust.bzl", "thrift_rust_library")
 load("//core:defs.bzl", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")

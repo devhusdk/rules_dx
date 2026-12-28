@@ -4690,6 +4690,7 @@ dx_pins.archive(
 dx_pins.archive(
     name = "dx_capnproto_java",
     build = "//capnproto/private:java.BUILD.bazel",
+    files = {"runtime/BUILD.bazel": "//capnproto/private:java_runtime.BUILD.bazel"},
     pins = "//capnproto:pins.json",
 )
 dx_pins.archive(

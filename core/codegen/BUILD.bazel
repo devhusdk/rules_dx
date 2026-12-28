@@ -46,6 +46,7 @@ starlark_library(
         "codegen.bzl",
         "codegen_tests.bzl",
         "schema.bzl",
+        "schema_java.bzl",
         "schema_rust.bzl",
     ],
 )

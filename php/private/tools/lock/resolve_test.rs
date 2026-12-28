@@ -10,7 +10,7 @@ mod tests {
     use std::io;
     use std::path::Path;
 
-    use dx_lock::{Download, Error, Lock, Outcome, Resolver as _, Scratch, Spec};
+    use dx_lock::{Args, Download, Error, Lock, Outcome, Resolver as _, Scratch, Spec};
     use dx_lock_testing::NoFetch;
     use php_lock::Php;
 
@@ -212,6 +212,63 @@ mod tests {
         let remote = Remote(RefCell::default());
         assert_eq!(lock(dir.path(), &remote), Ok(Outcome::Written));
         assert_eq!(archives(&remote), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_first_lock_keeps_the_versions_of_a_composer_lock() {
+        let release = |version: &str| {
+            json!({
+                "version": version,
+                "dist": {"type": "zip", "url": format!("https://example.com/{version}.zip")},
+            })
+        };
+        let releases = json!([release("2.1.0"), release("2.0.0"), release("1.0.0")]);
+        let files = ["a/one", "a/two", "a/three", "a/new"].map(|name| (name, releases.clone()));
+        let manifest = json!({
+            "require": {"a/one": "*", "a/two": "^2.0", "a/new": "*"},
+            "require-dev": {"a/three": "*"},
+        });
+        let state = json!({
+            "packages": [
+                {"name": "A/One", "version": "v1.0.0"},
+                {"name": "a/two", "version": "1.0.0"},
+            ],
+            "packages-dev": [{"name": "a/three", "version": "2.0.0"}],
+        });
+        let hub = dx_families::hub("composer").expect("composer is registered");
+        let spec = Spec::from(hub);
+        let php = pinned(PHP);
+        let remote = Catalog(&files);
+        let resolver = Php::new(&spec, php.path().join("php_version"), &remote);
+        for (upgrade_all, upgrade, want) in [
+            (false, vec![], ["2.1.0", "1.0.0", "2.0.0", "2.1.0"]),
+            (
+                false,
+                vec!["a/one".to_owned()],
+                ["2.1.0", "2.1.0", "2.0.0", "2.1.0"],
+            ),
+            (true, vec![], ["2.1.0"; 4]),
+        ] {
+            let dir = set(&manifest.to_string());
+            fs::write(dir.path().join("composer.lock"), state.to_string()).expect("composer.lock");
+            let args = Args {
+                upgrade,
+                upgrade_all,
+                ..dx_lock_testing::args(dir.path(), false)
+            };
+            assert_eq!(
+                dx_lock::run(&spec, &args, &resolver, &NoFetch),
+                Ok(Outcome::Written)
+            );
+            let text = fs::read_to_string(dir.path().join("composer.lock.json")).expect("lock");
+            let versions: Vec<String> = Lock::from_json(&text)
+                .expect("json")
+                .packages
+                .into_iter()
+                .map(|package| package.version)
+                .collect();
+            assert_eq!(versions, want, "{args:?}");
+        }
     }
 
     fn provides(dir: &Path) -> BTreeMap<String, Vec<String>> {

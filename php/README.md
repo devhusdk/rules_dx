@@ -47,10 +47,11 @@ $path = Runfiles::create()->rlocation('_main/app/data.txt');
 
 List your requirements in `composer.json`. Then:
 
-1. Run `dx generate --apply`. It resolves the requirements from the
-   Packagist API and writes `composer.lock.json` and the `composer.lock` that
-   Composer reads beside `composer.json`. For a `composer.json` at the root
-   it also adds the `@composer` hub to `MODULE.bazel`. A hub is one Bazel
+1. Run `dx generate --apply`. It resolves the requirements from the Packagist
+   API and writes `composer.lock.json` and the `composer.lock` that Composer
+   reads beside `composer.json`. When you already have a `composer.lock`, its
+   versions stay where they still fit. For a `composer.json` at the root it
+   also adds the `@composer` hub to `MODULE.bazel`. A hub is one Bazel
    repository that holds a target for every locked package.
 2. Put a package in the `deps` of a `php_library`, `php_binary` or
    `php_test` as `@composer//<vendor>/<name>`, for example

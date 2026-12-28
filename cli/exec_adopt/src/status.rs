@@ -337,8 +337,8 @@ fn bindings(workspace: &Path) -> Bindings {
         problems.push(problem_check("workspace", error.to_string()));
         BTreeSet::new()
     });
-    let configs = config::listed(workspace, &settings, &families, &root_files)
-        .unwrap_or_else(|error| {
+    let configs =
+        config::listed(workspace, &settings, &families, &root_files).unwrap_or_else(|error| {
             problems.push(problem_check("workspace", error.to_string()));
             Vec::new()
         });
@@ -570,11 +570,7 @@ fn print_status_text(
     {
         return exit;
     }
-    let config_lines = report
-        .bound
-        .configs
-        .iter()
-        .map(config_line);
+    let config_lines = report.bound.configs.iter().map(config_line);
     let tool_lines = report.bound.tools.iter().map(|entry| {
         format!(
             "tools {} {}: {}",

@@ -683,6 +683,34 @@ func TestResolveGoModTargetNames(t *testing.T) {
 	}
 }
 
+func TestResolveGoModulesThatBazelModulesProvide(t *testing.T) {
+	cases := []struct {
+		name, imp, want string
+		modules         map[string]string
+	}{
+		{"rules_go package", "github.com/bazelbuild/rules_go/go/tools/bazel", "@io_bazel//go/tools/bazel", map[string]string{"rules_go": "io_bazel"}},
+		{"gazelle package", "github.com/bazelbuild/bazel-gazelle/language", "@bazel_gazelle//language", map[string]string{"gazelle": "bazel_gazelle"}},
+		{"gazelle major version", "github.com/bazel-contrib/bazel-gazelle/v2/rule", "@gazelle//v2/rule", map[string]string{"gazelle": "gazelle"}},
+		{"no bazel_dep keeps the Go repository", "github.com/bazelbuild/bazel-gazelle/language", "@com_github_bazelbuild_bazel_gazelle//language", nil},
+		{"longer name is another module", "github.com/bazelbuild/rules_go_extra/pkg", "@com_github_bazelbuild_rules_go_extra//pkg", map[string]string{"rules_go": "rules_go"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			l := newLang()
+			cfg := fixture.ResolverConfig(t, nil)
+			cfg.RepoRoot = t.TempDir()
+			cfg.ModuleToApparentName = func(module string) string { return c.modules[module] }
+			fixture.Write(t, cfg.RepoRoot, "go.mod", "module example.test\n\ngo 1.22\n\nrequire (\n\tgithub.com/bazelbuild/rules_go v0.66.0\n\tgithub.com/bazelbuild/rules_go_extra v1.0.0\n\tgithub.com/bazelbuild/bazel-gazelle v0.45.0\n\tgithub.com/bazel-contrib/bazel-gazelle/v2 v2.0.0\n)\n")
+			l.Configure(cfg, "", nil)
+			r := rule.NewRule(LibraryKind, "app")
+			l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapImportSet([]string{c.imp}), label.New("", "app", "app"))
+			if got := strings.Join(r.AttrStrings("deps"), ","); got != c.want {
+				t.Errorf("deps = %q, want %q, errors %v", got, c.want, l.Errors())
+			}
+		})
+	}
+}
+
 func TestResolveDuplicateLeafPackagesStayDistinct(t *testing.T) {
 	l := newLang()
 	index := resolverIndex(l,

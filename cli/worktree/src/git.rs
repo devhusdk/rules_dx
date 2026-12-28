@@ -132,7 +132,10 @@ where
                 ))
             }
         }
-        ChildOutcome::TimedOut => Err(stop().map_or_else(
+        ChildOutcome::TimedOut {
+            stderr: _stderr,
+            stdout: _stdout,
+        } => Err(stop().map_or_else(
             || WorktreeError::git(args, "timed out"),
             WorktreeError::stopped,
         )),

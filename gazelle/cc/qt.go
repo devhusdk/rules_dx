@@ -138,7 +138,7 @@ func findQtSources(args language.GenerateArgs, parsed lexCache) (qtSources, erro
 			return found, err
 		}
 		file := parsed.get(content)
-		if file.definesQtTest() && !programs[src] {
+		if (file.definesQtTest() || IsPrefixedTestSource(src) && file.runsTests()) && !programs[src] {
 			found.tests[src] = true
 		}
 		output := strings.TrimSuffix(src, path.Ext(src)) + mocExt

@@ -27,6 +27,14 @@ type lexed struct {
 
 type lexCache map[string]lexed
 
+var testFrameworkDirs = []string{"catch2/", "doctest/", "gmock/", "gtest/"}
+
+func (l lexed) runsTests() bool {
+	return l.main || slices.ContainsFunc(slices.Concat(l.quoted, l.systemPaths()), func(include string) bool {
+		return slices.ContainsFunc(testFrameworkDirs, func(dir string) bool { return strings.HasPrefix(include, dir) })
+	})
+}
+
 func (c lexCache) get(content []byte) lexed {
 	if l, ok := c[string(content)]; ok {
 		return l

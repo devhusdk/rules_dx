@@ -106,6 +106,41 @@ lock's sha256 and applies the pinned `.cabal` revision. Nothing is resolved
 at fetch time. Libraries build with `haskell_cabal_library` and executables
 with `haskell_cabal_binary`. Haddock is off for these packages.
 
+## Tests
+
+`dx generate` does not write a `haskell_test`, so write one yourself for each
+test program, in the `BUILD.bazel` file of its directory:
+
+```starlark
+load("@rules_dx//haskell:defs.bzl", "haskell_test")
+
+haskell_test(
+    name = "slug_test",
+    srcs = ["Main.hs"],
+    deps = [
+        "//src",
+        "@rules_dx//haskell/lib:base",
+    ],
+)
+```
+
+- One file in `srcs` has the `main`. The test fails when `main` exits with
+  another code than `0`.
+- List everything the test imports in `deps`: your own libraries, `base` and
+  the other libraries of GHC from `@rules_dx//haskell/lib`, and each Hackage
+  package as `@hackage//:<package>`. `dx generate` does not add them.
+- For a file with a `main`, such as the `test/Main.hs` of `cabal init`,
+  `dx generate --apply` writes a `haskell_binary`. Change that target to a
+  `haskell_test` and keep its `deps`. The next run leaves it alone.
+- A file named `*Spec.hs`, `*Test.hs` or `*Tests.hs` gets no target until you
+  write one.
+
+Then run it:
+
+```sh
+dx test //test:slug_test
+```
+
 ## Quality
 
 | Check     | Default tools                          |

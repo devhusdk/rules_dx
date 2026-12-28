@@ -182,7 +182,12 @@ impl<'a> Terraform<'a> {
 
 impl Resolver for Terraform<'_> {
     #[inline]
-    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
+    fn resolve(
+        &self,
+        scratch: &Scratch,
+        old: Option<&Lock>,
+        _known: Option<&Lock>,
+    ) -> Result<Resolution, Error> {
         let wanted = read_requirements(scratch.set())?;
         let state_versions = pinned(scratch, &self.state);
         let mut packages = Vec::new();

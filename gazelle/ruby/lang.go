@@ -63,6 +63,9 @@ func (l *rubyLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resol
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	if isRailsRoot(args.Config, args.Rel) {
+		return generateRails(args, rep)
+	}
 	args, _, ok := sourceRoots.Join(args, kinds, languageName, rep)
 	if !ok {
 		return language.GenerateResult{}
@@ -186,4 +189,5 @@ func gemRepo(c *config.Config, name string) string {
 func init() {
 	common.RegisterLanguage(NewLanguage)
 	common.RegisterProjectFolders(sourceRoots)
+	common.RegisterFolderOwner(railsOwner)
 }

@@ -37,7 +37,7 @@ load("//helm:defs.bzl", "helm_library")
 load("//java:defs.bzl", "java_bench", "java_binary", "java_fuzz_test", "java_library", "java_test")
 load("//java:grpc.bzl", "java_grpc_library")
 load("//java:proto.bzl", "java_proto_library")
-load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascript_fuzz_test", "javascript_library", "javascript_test", "javascript_wasm_bindgen_library", "javascript_web_app", "javascript_web_bundle")
+load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascript_fuzz_test", "javascript_library", "javascript_test", "javascript_wasm_bindgen_library", "javascript_web_app", "javascript_web_bundle", "javascript_web_server")
 load("//julia:defs.bzl", "julia_bench", "julia_binary", "julia_library", "julia_package_test", "julia_standalone_binary", "julia_test")
 load("//kotlin:defs.bzl", "kotlin_bench", "kotlin_binary", "kotlin_fuzz_test", "kotlin_library", "kotlin_test")
 load("//kubernetes:defs.bzl", "kubernetes_library")
@@ -203,6 +203,7 @@ ENTRY_MACROS = {
     "javascript_wasm_bindgen_library": _refuses(javascript_wasm_bindgen_library, bindgen = ":a"),
     "javascript_web_app": _refuses(javascript_web_app, bindgen = ":a", html = "a.html"),
     "javascript_web_bundle": _refuses(javascript_web_bundle, app = ":a", bundler = ":b", bundler_args = ["--out={OUT}"]),
+    "javascript_web_server": _takes(javascript_web_server, app = ":a"),
     "julia_bench": _takes(julia_bench, srcs = ["a.jl"]),
     "julia_binary": _takes(julia_binary, srcs = ["a.jl"]),
     "julia_library": _takes(julia_library, srcs = ["A.jl"]),

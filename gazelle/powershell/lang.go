@@ -1,7 +1,10 @@
 package powershell
 
 import (
+	"io/fs"
 	"maps"
+	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -172,7 +175,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			own[ModuleName(src)] = true
 		}
 		var ok bool
-		if libSrcs, libImports, ok = scanSources(args, modules, func(name string) bool { return present[name] && !IsTestSource(name) }, rep); !ok {
+		if libSrcs, libImports, ok = scanSources(args, modules, func(name string) bool {
+			return (present[name] || strings.Contains(name, "/") && common.IsFile(args.Config, path.Join(args.Rel, name))) && !IsTestSource(name)
+		}, rep); !ok {
 			return language.GenerateResult{}
 		}
 		libImports = slices.DeleteFunc(libImports, func(name string) bool { return own[name] })
@@ -204,7 +209,15 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	entries := common.NewEntries(args, kinds)
 	for i, src := range tests {
-		scripts, imports, ok := scanSources(args, []string{src}, func(name string) bool { return present[name] }, rep)
+		script, ok := readScript(args, src, rep)
+		if !ok {
+			return language.GenerateResult{}
+		}
+		roots := []string{src}
+		if script.Runs {
+			roots = append(roots, listedScripts(args, testNames[i], present)...)
+		}
+		scripts, imports, ok := scanSources(args, roots, func(name string) bool { return present[name] }, rep)
 		if !ok {
 			return language.GenerateResult{}
 		}
@@ -227,6 +240,16 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Imports = append(result.Imports, common.WrapImportSet(imports))
 	}
 	return common.MergeStaleOwned(args, result, kinds, owns(args, kinds, append(testNames, conventional)...))
+}
+
+func listedScripts(args language.GenerateArgs, test string, present map[string]bool) []string {
+	r := common.ExistingRule(args.File, TestKind, test)
+	if r == nil {
+		return nil
+	}
+	return slices.DeleteFunc(common.LocalSources(args.File, r, "data"), func(name string) bool {
+		return !isScript(name) || !present[name]
+	})
 }
 
 func owns(args language.GenerateArgs, kinds map[string]rule.KindInfo, names ...string) func(*rule.Rule) bool {
@@ -260,7 +283,16 @@ func scanSources(args language.GenerateArgs, roots []string, joins func(name str
 		for _, name := range script.Imports {
 			set[name] = true
 		}
-		for _, helper := range script.Siblings {
+		if isModuleFile(file) {
+			for _, loaded := range loadedScripts(args, file, script, rep) {
+				if !found[loaded] {
+					found[loaded] = true
+					queue = append(queue, loaded)
+				}
+			}
+		}
+		for _, sibling := range script.Siblings {
+			helper := path.Join(path.Dir(file), sibling)
 			if found[helper] || !joins(helper) {
 				continue
 			}
@@ -269,6 +301,33 @@ func scanSources(args language.GenerateArgs, roots []string, joins func(name str
 		}
 	}
 	return slices.Sorted(maps.Keys(found)), slices.Sorted(maps.Keys(set)), true
+}
+
+func loadedScripts(args language.GenerateArgs, module string, script Script, rep common.Reporter) []string {
+	var out []string
+	for _, folder := range script.Folders {
+		root := path.Join(args.Rel, path.Dir(module), folder.Path)
+		if info, err := os.Stat(filepath.Join(args.Config.RepoRoot, filepath.FromSlash(root))); err != nil || !info.IsDir() {
+			continue
+		}
+		err := common.WalkDir(args.Config, root, func(rel string, d fs.DirEntry, err error) error {
+			switch {
+			case err != nil:
+				common.NoteSkipped(languageName, rel, err)
+			case d.IsDir():
+				if common.IsPackage(args.Config, rel) || common.Excluded(args.Config, rel) || rel != root && !folder.Recurse {
+					return fs.SkipDir
+				}
+			case d.Type().IsRegular() && path.Ext(rel) == scriptExt && !IsTestSource(rel) && !common.Excluded(args.Config, rel) && !common.GitIgnored(args.Config, rel, false, languageName, rep.Fail):
+				out = append(out, strings.TrimPrefix(strings.TrimPrefix(rel, args.Rel), "/"))
+			}
+			return nil
+		})
+		if err != nil {
+			common.NoteSkipped(languageName, root, err)
+		}
+	}
+	return out
 }
 
 func readScript(args language.GenerateArgs, file string, rep common.Reporter) (Script, bool) {

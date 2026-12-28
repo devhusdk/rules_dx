@@ -52,6 +52,7 @@ type family struct {
 	besideUpstream bool
 	leavesOut      func(c *config.Config, dir string) bool
 	depsByHand     bool
+	loadsData      bool
 	references     referencesFunc
 	collect        func(args language.GenerateArgs, rep common.Reporter) (srcs, subcharts []string)
 	plan           func(args language.GenerateArgs, r *rule.Rule, files []common.SourceFile)
@@ -73,7 +74,7 @@ const cmakeKind = "cmake_library"
 var dedicatedFamilies = []family{
 	{kind: "dockerfile_library", target: "dockerfile", defs: "dockerfile:defs.bzl", isSource: isDockerfile},
 	{kind: cmakeKind, target: "cmake", defs: "cmake:defs.bzl", isSource: isCMake},
-	{kind: "bicep_library", target: "bicep", defs: "bicep:defs.bzl", isSource: isBicep},
+	{kind: "bicep_library", target: "bicep", defs: "bicep:defs.bzl", isSource: isBicep, references: bicepReferences, plan: planBicep, loadsData: true},
 	{kind: asciidocKind, target: asciidocName, defs: "asciidoc:defs.bzl", isSource: isAsciiDoc},
 	{kind: "cloudformation_library", target: "cloudformation", defs: "cloudformation:defs.bzl", isSource: isCloudFormationYAMLName, sniff: isCloudFormation},
 	{kind: "cloudformation_library", target: "cloudformation_json", defs: "cloudformation:defs.bzl", isSource: isCloudFormationJSONName, sniff: isCloudFormationJSON, sniffAll: true},
@@ -318,6 +319,9 @@ func kinds() map[string]rule.KindInfo {
 		}
 		for _, attr := range f.resolved {
 			info.ResolveAttrs[attr] = true
+		}
+		if f.loadsData {
+			info.MergeableAttrs["data"] = true
 		}
 		if f.depsByHand {
 			delete(info.MergeableAttrs, "deps")

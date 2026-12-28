@@ -1,0 +1,19 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//powershell:defs.bzl", "powershell_library")
+
+powershell_library(
+    name = "loader",
+    srcs = [
+        "Loader.psm1",
+        "Private/Get-Hidden.ps1",
+        "Public/Get-Loaded.ps1",
+        "Public/Nested/Get-Deep.ps1",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

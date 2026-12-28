@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:defs.bzl", "starlark_library", "xml_library")
 load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests")
 load("//php:defs.bzl", "php_binary", "php_library", "php_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test", "dx_conformance_suite")
@@ -12,6 +12,12 @@ _PHPUNIT_ISSUES = [
     "output",
     "warning",
 ]
+
+_UNREAD_ANNOTATIONS = {
+    "data": "testDefault() runs without its data sets: PHPUnit does not read the annotation @dataProvider. Add the attribute #[\\PHPUnit\\Framework\\Attributes\\DataProvider]",
+    "hook": "checkMore() never runs: PHPUnit does not read the annotation @postCondition. Add the attribute #[\\PHPUnit\\Framework\\Attributes\\PostCondition]",
+    "test": "Conformance\\Tests\\UnreadAnnotationsTest::itIsLost() never runs: PHPUnit does not read the annotation @test. Add the attribute #[\\PHPUnit\\Framework\\Attributes\\Test]",
+}
 
 php_library(
     name = "conformance",
@@ -102,6 +108,29 @@ php_test(
     for issue in _PHPUNIT_ISSUES
 ]
 
+php_test(
+    name = "read_annotations_test",
+    size = "small",
+    srcs = ["test/ReadAnnotationsTest.php"],
+)
+
+php_test(
+    name = "unread_annotations_subject_test",
+    testonly = True,
+    srcs = ["test/UnreadAnnotationsTest.php"],
+    config = "test/lenient.xml",
+    tags = ["manual"],
+)
+
+[
+    dx_conformance_fail_test(
+        name = "unread_%s_annotation_fails_test" % kind,
+        subject = ":unread_annotations_subject_test",
+        text = text,
+    )
+    for kind, text in _UNREAD_ANNOTATIONS.items()
+]
+
 check_tools_tests(
     name = "own_checks",
     only_classes = ["php"],
@@ -188,4 +217,9 @@ php_library(
     name = "conformance_test_support",
     testonly = True,
     srcs = ["test/bootstrap.php"],
+)
+
+xml_library(
+    name = "xml_files",
+    srcs = ["test/lenient.xml"],
 )

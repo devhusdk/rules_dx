@@ -156,10 +156,12 @@ impl Exit {
     #[inline]
     #[must_use]
     pub fn of(status: ExitStatus) -> Self {
-        Self::from_parts(status.code(), backend::termination_signal(status))
+        Self::new(status.code(), backend::termination_signal(status))
     }
 
-    pub(crate) fn from_parts(code: Option<i32>, signal: Option<i32>) -> Self {
+    #[inline]
+    #[must_use]
+    pub fn new(code: Option<i32>, signal: Option<i32>) -> Self {
         code.map_or_else(|| Self::Signal(signal.unwrap_or(0i32)), Self::Code)
     }
 

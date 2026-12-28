@@ -77,7 +77,7 @@ impl Captured {
     #[inline]
     #[must_use]
     pub fn exit(&self) -> Exit {
-        Exit::from_parts(self.code, self.signal)
+        Exit::new(self.code, self.signal)
     }
 
     #[inline]

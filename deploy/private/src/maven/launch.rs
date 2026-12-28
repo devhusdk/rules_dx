@@ -1,13 +1,11 @@
-use super::api::maven_api_check;
 use super::coordinates::{maven_central_completeness_error, maven_coordinates_check};
 use super::error::MavenError;
 use super::live::{maven_live_gate, maven_upload_bundle};
 use super::pom::maven_pom_version;
 use super::repo::{MavenFiles, maven_build_file_repo, maven_bundle_zip};
 use super::signing::MavenSigner;
-use super::{MAVEN_CENTRAL_CLASSIFIERS, MAVEN_CENTRAL_READ_URL, MAVEN_PUBLISHER_URL};
+use super::{MAVEN_CENTRAL_CLASSIFIERS, MAVEN_PUBLISHER_URL};
 use crate::Env;
-use crate::api_compat::{ApiCheckMode, Baseline, conclude};
 use crate::config::{stderr_line, stdout_line};
 use crate::http;
 use crate::run::OwnerGate;
@@ -17,13 +15,9 @@ use std::path::{Path, PathBuf};
 
 #[derive(Default)]
 pub(crate) struct MavenLaunch<'input> {
-    pub(crate) api_baseline: &'input str,
-    pub(crate) api_compat: &'input str,
     pub(crate) artifact: &'input str,
     pub(crate) group: &'input str,
-    pub(crate) japicmp_rloc: &'input str,
     pub(crate) jar_rloc: &'input str,
-    pub(crate) java_rloc: &'input str,
     pub(crate) javadoc_rloc: &'input str,
     pub(crate) pom_rloc: &'input str,
     pub(crate) sources_rloc: &'input str,
@@ -43,10 +37,6 @@ pub(crate) fn maven_main(env: &Env, spec: &MavenLaunch<'_>, argv: &[String]) -> 
         group,
         artifact,
         version,
-        api_compat,
-        api_baseline,
-        japicmp_rloc,
-        java_rloc,
     } = *spec;
     if argv.len() > 2 {
         stderr_line(format_args!(
@@ -99,34 +89,6 @@ pub(crate) fn maven_main(env: &Env, spec: &MavenLaunch<'_>, argv: &[String]) -> 
             return 1;
         };
         extra.push((classifier, path));
-    }
-    let mode = ApiCheckMode::parse(api_compat);
-    let (Some(mode_next), Some(baseline)) = (mode, Baseline::parse(api_baseline)) else {
-        stderr_line(format_args!(
-            "maven_deploy: invalid api_compat '{api_compat}' or api_baseline '{api_baseline}'"
-        ));
-        return 1;
-    };
-    if mode_next != ApiCheckMode::Off {
-        let tools = (run.resolve(java_rloc), run.resolve(japicmp_rloc));
-        let (Some(java), Some(japicmp)) = tools else {
-            return 1;
-        };
-        let checked = maven_api_check(
-            env,
-            (&java, &japicmp),
-            baseline,
-            (group, artifact, version_ref),
-            &jar,
-            MAVEN_CENTRAL_READ_URL,
-        )
-        .and_then(|outcome| {
-            conclude("maven_deploy", mode_next, version_ref, outcome).map_err(MavenError::ApiCheck)
-        });
-        if let Err(error) = checked {
-            report(&error);
-            return 1;
-        }
     }
     let classified: Vec<(&str, &Path)> = extra
         .iter()

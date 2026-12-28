@@ -119,9 +119,9 @@ fn signal_exit_is_distinct_from_an_exit_code() {
     assert_eq!(exit, Exit::Code(3));
     assert_eq!(Exit::Code(0).code(), Some(0i32));
     assert_eq!(Exit::Signal(15).code(), None);
-    assert_eq!(Exit::from_parts(Some(1i32), Some(9i32)), Exit::Code(1));
-    assert_eq!(Exit::from_parts(None, Some(9i32)), Exit::Signal(9));
-    assert_eq!(Exit::from_parts(None, None), Exit::Signal(0));
+    assert_eq!(Exit::new(Some(1i32), Some(9i32)), Exit::Code(1));
+    assert_eq!(Exit::new(None, Some(9i32)), Exit::Signal(9));
+    assert_eq!(Exit::new(None, None), Exit::Signal(0));
 }
 
 #[test]

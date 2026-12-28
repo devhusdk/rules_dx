@@ -9,7 +9,7 @@ load("//core/quality:support.bzl", "SUPPORT_RECORDS")
 load("//qt/private/toolchain:pins.bzl", QT_IDENTITIES = "IDENTITIES")
 load("//tools/docs/languages:pages.bzl", "LANGUAGE_TITLES")
 load("//tools/testing/conformance:defs.bzl", "ConformanceManifestInfo")
-load(":languages.bzl", "API_COMPAT_TOOLS", "BENCH", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "GAPS", "LANGUAGES", "LIMITED_RULES", "NOT_LANGUAGES", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "ROWS", "SECTIONS", "TARGET_PLATFORMS", "UNSUPPORTED_HOSTS")
+load(":languages.bzl", "BENCH", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "GAPS", "LANGUAGES", "LIMITED_RULES", "NOT_LANGUAGES", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "ROWS", "SECTIONS", "TARGET_PLATFORMS", "UNSUPPORTED_HOSTS")
 
 visibility("private")
 
@@ -173,7 +173,6 @@ def support_matrix_facts_dict():
             "tool": record["tool"],
         })
     return {
-        "api_compat_tools": API_COMPAT_TOOLS,
         "bench": BENCH,
         "dependencies": DEPENDENCIES,
         "fuzz": FUZZ,

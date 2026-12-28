@@ -3032,6 +3032,7 @@ single_version_override(
         "//patches:bazel_linux_packages/compressed_downloads.patch",
         "//patches:bazel_linux_packages/lockfile_without_keys.patch",
         "//patches:bazel_linux_packages/macos_host.patch",
+        "//patches:bazel_linux_packages/stored_archives.patch",
     ],
     version = "0.5.0",
 )

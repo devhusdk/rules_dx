@@ -17,6 +17,7 @@ go_library(
         "adopt.go",
         "bootstrap.go",
         "composer.go",
+        "data.go",
         "doc.go",
         "lang.go",
         "naming.go",
@@ -57,6 +58,7 @@ go_test(
     name = "php_test",
     size = "small",
     srcs = [
+        "data_test.go",
         "lang_test.go",
         "naming_test.go",
         "parser_test.go",

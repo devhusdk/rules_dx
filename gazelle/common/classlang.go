@@ -223,6 +223,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					dir.IsSource, dir.Tests = isSource, nil
 				}
 			}
+			linked := s.linkedProjects(args, references)
 			settings := projectSettings(args.Config, projectFiles(args))
 			result := GenerateSingleDir(args, kinds, dir, rep)
 			for i, r := range result.Gen {
@@ -249,6 +250,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					}
 				}
 				set.Projects = testProjects
+				set.Linked = linked
 				for _, reference := range references {
 					set.Nearby = append(set.Nearby, reference.dir)
 				}

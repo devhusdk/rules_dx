@@ -1,7 +1,7 @@
 use super::{
     Advisory, LockedPackage, PackageSource, Unassessed, UnassessedReason, VersionScope,
     VulnFinding, canonical_severity, family_assess, go_assess, is_version_family, maven_assess,
-    normalize_level, nuget_assess, pypi_assess, ruby_assess,
+    normalize_level, nuget_assess, precedence_assess, pypi_assess, ruby_assess,
 };
 use crate::exception;
 use crate::exception::{
@@ -35,6 +35,19 @@ pub(crate) fn version_assess(set: &str, scope: &str, version: &str) -> VersionSc
         "cpan" => family_assess("cpan", scope, version),
         family if is_version_family(family) => family_assess(family, scope, version),
         _ => literal_assess(scope, version),
+    }
+}
+
+fn advisory_assess(set: &str, scope: &str, version: &str) -> VersionScope {
+    let assessed = version_assess(set, scope, version);
+    let skips_prereleases = matches!(version_syntax(set), "cargo" | "npm");
+    if skips_prereleases
+        && assessed == VersionScope::Unaffected
+        && precedence_assess(scope, version) == VersionScope::Affected
+    {
+        VersionScope::Affected
+    } else {
+        assessed
     }
 }
 
@@ -93,14 +106,18 @@ pub(crate) fn version_affected(set: &str, scope: &str, version: &str) -> bool {
     version_assess(set, scope, version) == VersionScope::Affected
 }
 
+fn affects(advisory: &Advisory, version: &str) -> bool {
+    advisory_assess(&advisory.set, &advisory.versions, version) == VersionScope::Affected
+}
+
 #[must_use]
 #[inline]
 pub fn fixes_advisory(advisories: &[Advisory], package: &str, current: &str, latest: &str) -> bool {
     advisories.iter().any(|advisory| {
         !advisory.id.trim().is_empty()
             && same_package(&advisory.set, &advisory.package, package)
-            && version_affected(&advisory.set, &advisory.versions, current)
-            && !version_affected(&advisory.set, &advisory.versions, latest)
+            && affects(advisory, current)
+            && !affects(advisory, latest)
     })
 }
 
@@ -206,7 +223,7 @@ pub fn match_packages(
                     package.platform.as_deref(),
                 )
             } else {
-                version_assess(&package.set, &advisory.versions, &package.version)
+                advisory_assess(&package.set, &advisory.versions, &package.version)
             };
             match scope {
                 VersionScope::Unaffected => continue,

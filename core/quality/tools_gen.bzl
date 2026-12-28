@@ -240,9 +240,16 @@ _SUPPRESSION_HEADER = """// Generated from core/quality/tools.bzl.
 pub const MARKERS: &[crate::suppression_guard::Markers] = &[
 """
 
+_BESIDES = {
+    "": "crate::suppression_guard::Beside::Never",
+    "above": "crate::suppression_guard::Beside::Above",
+    "around": "crate::suppression_guard::Beside::Around",
+}
+
 def _suppression_form(tool, form):
     unparsed = unparsed_suffixes(form.suffixes)
     fields = [
+        ("beside", _BESIDES[form.beside]),
         ("enforced", _bool(form.enforced_by)),
         ("parsed", [suffix for suffix in form.suffixes if suffix not in unparsed]),
         ("pattern", _str(ignore_pattern(form))),

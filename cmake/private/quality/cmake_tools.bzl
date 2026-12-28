@@ -7,7 +7,7 @@ visibility(["//tools/quality"])
 TOOLS = [
     tool(
         id = "cmakelint",
-        suppressions = markers([ignore(["lint_cmake:"], [".cmake", "CMakeLists.txt"])]),
+        suppressions = markers([ignore(["lint_cmake:"], [".cmake", "CMakeLists.txt"], reason = "(?:[ \\t]*,?[ \\t]*[+-][\\w/]+)+\\s*$", template = "# {reason}\n# lint_cmake: -{rules}", beside = "above")]),
         adapters = {"lint": ["cmake"]},
         config = config(
             suffixes = [".cmakelintrc"],

@@ -389,7 +389,8 @@ Dialyzer checks code against its `@spec` contracts, which the compiler does not.
 - The sources of an `elixir_test` are not checked. dx prints a note that names
   them.
 - `dx typecheck` checks nothing in an `elixir_library`, because it compiles nothing.
-- Silence one with `@dialyzer {:nowarn_function, name: arity}`.
+- Silence one with `@dialyzer {:nowarn_function, name: arity}`, and write why in
+  a comment on the line above.
 
 To use another dialyzer, wrap it in a `dx_quality_tool` and pass that to
 `--@rules_dx//config:tool_dialyzer`. Erlang uses the same flag.

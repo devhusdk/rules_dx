@@ -216,6 +216,7 @@ single_version_override(
     patch_strip = 1,
     patches = _LLVM_RUNTIMES_PATCHES + [
         "//patches/llvm:linux_link_pthread.patch",
+        "//patches/llvm:target_system_name.patch",
         "//patches/llvm:prebuilt_runtimes_newer_glibc.patch",
         "//patches/llvm:tools_no_rules_python.patch",
     ],
@@ -2162,6 +2163,7 @@ dx_pins.archive(
         "//patches:rules_haskell/th_cxx_runtimes.patch",
         "//patches:rules_haskell/cabal_llvm_backend.patch",
         "//patches:rules_haskell/binary_cabal_data.patch",
+        "//patches:rules_haskell/cabal_header_paths.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",

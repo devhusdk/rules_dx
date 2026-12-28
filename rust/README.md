@@ -220,6 +220,26 @@ compile_data = glob(["assets/**"]),
 When the folder has its own `BUILD.bazel`, `glob` finds nothing there. Name the
 target of that folder in place of the `glob`.
 
+A path that starts with `env!("CARGO_MANIFEST_DIR")` works too:
+
+```rust
+const PRICES: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/prices.txt"));
+```
+
+In a test, `CARGO_MANIFEST_DIR` is the path of the package from the repository
+root, and `include_str!` does not find the file there. `dx generate` adds this
+line to a test that includes a file this way:
+
+```python
+rustc_env = {"CARGO_MANIFEST_DIR": "$${pwd}/path/to/package"},
+```
+
+Add the line yourself when the include is inside a `macro_rules!` macro. A test
+cannot include a file this way and also use `env!("CARGO_MANIFEST_DIR")` for
+something else, because the build refuses a test that contains the path of the
+build folder. In such a test, write the path from the source file:
+`include_str!("prices.txt")`.
+
 ### SQLx
 
 `sqlx::query!` and `sqlx::query_as!` read the `.sqlx` folder that

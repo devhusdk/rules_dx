@@ -14,8 +14,16 @@ import (
 )
 
 type IncludeRef struct {
-	Path    string
-	CfgTest bool
+	Path         string
+	FromManifest bool
+	CfgTest      bool
+}
+
+func (r IncludeRef) file(source, pkg string) (string, bool) {
+	if r.FromManifest {
+		return path.Join(pkg, "."+r.Path), true
+	}
+	return path.Join(path.Dir(source), r.Path), !path.IsAbs(r.Path)
 }
 
 const (
@@ -26,22 +34,31 @@ const (
 var includeMacros = map[string]bool{"include": true, "include_bytes": true, "include_str": true}
 
 func (w *walker) macroIncludes(call syntaxNode, cfgTest bool, facts *FileFacts) {
+	for _, c := range call.children() {
+		if c.kind() == "token_tree" {
+			w.macroFiles(macroName(call), c, cfgTest, facts)
+		}
+	}
+}
+
+func macroName(call syntaxNode) string {
 	name := call.field("macro")
 	if isScopedPath(name) {
 		name = name.field("name")
 	}
 	if !name.valid() {
+		return ""
+	}
+	return name.text()
+}
+
+func (w *walker) macroFiles(name string, args syntaxNode, cfgTest bool, facts *FileFacts) {
+	if includeMacros[name] {
+		w.include(args, cfgTest, facts)
 		return
 	}
-	for _, c := range call.children() {
-		if c.kind() != "token_tree" {
-			continue
-		}
-		if includeMacros[name.text()] {
-			w.include(c, cfgTest, facts)
-		}
-		w.tokenIncludes(c, cfgTest, facts)
-	}
+	facts.KeepsManifestDir = facts.KeepsManifestDir || readsManifestDir(name, args)
+	w.tokenIncludes(args, cfgTest, facts)
 }
 
 func (w *walker) attributeIncludes(attr syntaxNode, cfgTest bool, facts *FileFacts) {
@@ -64,35 +81,92 @@ func (w *walker) tokenIncludes(tt syntaxNode, cfgTest bool, facts *FileFacts) {
 		if c.kind() != "token_tree" {
 			continue
 		}
-		if i >= 2 && kids[i-1].text() == "!" && includeMacros[kids[i-2].text()] {
-			w.include(c, cfgTest, facts)
-		}
-		w.tokenIncludes(c, cfgTest, facts)
+		w.macroFiles(macroNameBefore(kids, i), c, cfgTest, facts)
 	}
 }
 
-func (w *walker) include(args syntaxNode, cfgTest bool, facts *FileFacts) {
-	var parts []syntaxNode
-	for _, c := range args.children() {
-		if !c.isComment() {
-			parts = append(parts, c)
+func macroNameBefore(tokens []syntaxNode, i int) string {
+	if i < 2 || tokens[i-1].text() != "!" {
+		return ""
+	}
+	return tokens[i-2].text()
+}
+
+func readsManifestDir(macro string, args syntaxNode) bool {
+	if macro != "env" && macro != "option_env" {
+		return false
+	}
+	parts := macroArgs(args)
+	return len(parts) > 0 && isStringLiteral(parts[0]) && stringLiteralValue(parts[0]) == common.CargoManifestDirEnv
+}
+
+func namesManifestDir(args syntaxNode) bool {
+	kids := args.children()
+	for i, c := range kids {
+		if c.kind() == "token_tree" && (readsManifestDir(macroNameBefore(kids, i), c) || namesManifestDir(c)) {
+			return true
 		}
 	}
-	if len(parts) == 4 && parts[2].text() == "," {
-		parts = slices.Delete(parts, 2, 3)
+	return false
+}
+
+func isStringLiteral(n syntaxNode) bool {
+	return n.kind() == "string_literal" || n.kind() == "raw_string_literal"
+}
+
+func macroArgs(args syntaxNode) []syntaxNode {
+	parts := slices.DeleteFunc(args.children(), syntaxNode.isComment)
+	if len(parts) < 2 {
+		return nil
 	}
-	if len(parts) != 3 || parts[1].kind() != "string_literal" && parts[1].kind() != "raw_string_literal" {
+	parts = parts[1 : len(parts)-1]
+	if len(parts) > 0 && parts[len(parts)-1].text() == "," {
+		parts = parts[:len(parts)-1]
+	}
+	return parts
+}
+
+func (w *walker) include(args syntaxNode, cfgTest bool, facts *FileFacts) {
+	facts.IncludesManifestDir = facts.IncludesManifestDir || namesManifestDir(args)
+	parts := macroArgs(args)
+	if len(parts) == 1 && isStringLiteral(parts[0]) {
+		facts.Includes = append(facts.Includes, IncludeRef{Path: stringLiteralValue(parts[0]), CfgTest: cfgTest})
 		return
 	}
-	facts.Includes = append(facts.Includes, IncludeRef{Path: stringLiteralValue(parts[1]), CfgTest: cfgTest})
+	if name, ok := manifestPath(parts); ok {
+		facts.Includes = append(facts.Includes, IncludeRef{Path: name, FromManifest: true, CfgTest: cfgTest})
+	}
+}
+
+func manifestPath(tokens []syntaxNode) (string, bool) {
+	last := len(tokens) - 1
+	if last < 2 || macroNameBefore(tokens, last) != "concat" {
+		return "", false
+	}
+	parts := macroArgs(tokens[last])
+	first := slices.IndexFunc(parts, func(n syntaxNode) bool { return n.text() == "," })
+	if first < 1 || !readsManifestDir(macroNameBefore(parts, first-1), parts[first-1]) {
+		return "", false
+	}
+	var name strings.Builder
+	for i, part := range parts[first+1:] {
+		switch {
+		case i%2 == 1 && part.text() == ",":
+		case i%2 == 0 && isStringLiteral(part):
+			name.WriteString(stringLiteralValue(part))
+		default:
+			return "", false
+		}
+	}
+	return name.String(), strings.HasPrefix(name.String(), "/")
 }
 
 func includedFiles(tree map[string]*FileFacts, pkg string, wanted func(testOnly bool) bool) []string {
 	files := make(map[string]bool)
 	for source, facts := range tree {
 		for _, ref := range facts.Includes {
-			file := path.Join(path.Dir(source), ref.Path)
-			if path.IsAbs(ref.Path) || tree[file] != nil || !wanted(facts.TestOnly || ref.CfgTest) {
+			file, found := ref.file(source, pkg)
+			if !found || tree[file] != nil || !wanted(facts.TestOnly || ref.CfgTest) {
 				continue
 			}
 			if pkg != "" {
@@ -184,4 +258,55 @@ func lostItsCrate(args language.GenerateArgs, r *rule.Rule) bool {
 	}
 	return slices.ContainsFunc(sources, func(src string) bool { return src != "" && entries.Gone(src) }) &&
 		entries.CouldHaveWritten(r.Attr(compileDataAttr), crates)
+}
+
+func setManifestUse(r *rule.Rule, tree map[string]*FileFacts) {
+	var use manifestUse
+	for _, facts := range tree {
+		use.included = use.included || facts.IncludesManifestDir
+		use.kept = use.kept || facts.KeepsManifestDir
+	}
+	r.SetPrivateAttr(manifestUseAttr, use)
+}
+
+type manifestUse struct{ included, kept bool }
+
+const manifestUseAttr = "dx_manifest_use"
+
+func withoutManifestDirs(args language.GenerateArgs, gen []*rule.Rule) (restore func()) {
+	value := common.CargoManifestDir(args.Rel)
+	had := make(map[*rule.Rule]bool)
+	prior := func(r *rule.Rule) *rule.Rule {
+		if args.File == nil {
+			return nil
+		}
+		return matchingRule(args.File.Rules, r)
+	}
+	for _, r := range gen {
+		old := prior(r)
+		if old == nil || r.PrivateAttr(manifestUseAttr) == nil || keptAttr(old, rustcEnvAttr) {
+			continue
+		}
+		if text, ok := rustcEnvValue(old, common.CargoManifestDirEnv).(*bzl.StringExpr); ok && text.Value == value {
+			had[r] = true
+			deleteRustcEnv(old, common.CargoManifestDirEnv)
+		}
+	}
+	return func() {
+		for _, r := range gen {
+			use := common.As[manifestUse](r.PrivateAttr(manifestUseAttr))
+			if use.kept || !use.included && !had[r] {
+				continue
+			}
+			target := r
+			if old := prior(r); old != nil && old.Attr(rustcEnvAttr) != nil {
+				target = old
+			}
+			_, plain := target.Attr(rustcEnvAttr).(*bzl.DictExpr)
+			if target.Attr(rustcEnvAttr) != nil && !plain || keptAttr(target, rustcEnvAttr) || rustcEnvValue(target, common.CargoManifestDirEnv) != nil {
+				continue
+			}
+			setRustcEnv(target, common.CargoManifestDirEnv, value)
+		}
+	}
 }

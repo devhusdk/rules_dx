@@ -1,6 +1,6 @@
 # dx: written once, yours to edit
 
-load("@rules_dx//core:defs.bzl", "go_module_library", "markdown_library", "starlark_library", "yaml_library")
+load("@rules_dx//core:defs.bzl", "go_module_library", "markdown_library", "starlark_library", "toml_library", "yaml_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 
 go_library(
@@ -35,6 +35,12 @@ starlark_library(
         "MODULE.bazel",
         "REPO.bazel",
     ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["djlint.toml"],
     visibility = ["//visibility:public"],
 )
 

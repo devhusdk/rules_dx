@@ -1,0 +1,12 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//perl/private/lock:package.bzl", "cpan_package")
+
+cpan_package(
+    name = "DxFallback",
+    deps = [],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

@@ -25,7 +25,7 @@ def _native_link(ctx, args, merged):
     libraries = add_c_libraries(args, cc_common.merge_cc_infos(cc_infos = merged.ccinfos), merged.deps.cc_dsos, toolchain.windows)
     args.add_all(ctx.attr.cc_linkopts, before_each = "-cclib")
     return struct(
-        inputs = depset(libraries.static + libraries.shared, transitive = merged.deps.ofiles + merged.deps.afiles),
+        inputs = depset(libraries.inputs, transitive = merged.deps.ofiles + merged.deps.afiles),
         runfiles = libraries.shared,
         dllibs = [],
     )

@@ -6,7 +6,8 @@ module RulesDxEmptyTest
 
     ENV["RUBYOPT"] = ENV.fetch("RUBYOPT").sub(/-r\S*#{Regexp.escape(File.basename(__FILE__))}/, "").strip
     test_process = Process.pid
-    premature_exit_file = create_premature_exit_file
+    premature_exit_file = create_premature_exit_file if File.basename($PROGRAM_NAME, ".*") == "rspec"
+    watch_minitest_run
     at_exit do
       if Process.pid == test_process
         File.delete(premature_exit_file) if premature_exit_file
@@ -16,9 +17,27 @@ module RulesDxEmptyTest
   end
 
   def self.create_premature_exit_file
-    return unless File.basename($PROGRAM_NAME, ".*") == "rspec"
-
     ENV.delete("TEST_PREMATURE_EXIT_FILE")&.tap { |file| File.write(file, "") }
+  end
+
+  def self.watch_minitest_run
+    name = Module.instance_method(:name)
+    TracePoint.new(:end) do |trace|
+      next unless name.bind_call(trace.self) == "Minitest" && trace.self.respond_to?(:run)
+
+      trace.disable
+      trace.self.singleton_class.prepend(MinitestRun)
+    end.enable
+  end
+
+  module MinitestRun
+    def run(...)
+      test_process = Process.pid
+      premature_exit_file = RulesDxEmptyTest.create_premature_exit_file
+      super
+    ensure
+      File.delete(premature_exit_file) if premature_exit_file && Process.pid == test_process
+    end
   end
 
   def self.passed?

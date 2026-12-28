@@ -2,7 +2,7 @@ load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("//core:defs.bzl", "html_library", "json_library", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library", "javascript_test")
 load("//tools/testing:web_hello.bzl", "dx_web_app")
-load("//typescript:defs.bzl", "typescript_library")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library")
 load("//vue:defs.bzl", "vue_build", "vue_library")
 
 package(default_testonly = True)
@@ -38,7 +38,10 @@ dx_web_app(
     client_test = True,
     config = "vite.config.mjs",
     library = vue_library,
-    library_deps = [":support"],
+    library_deps = [
+        ":support",
+        ":tsconfig",
+    ],
     library_srcs = glob([
         "src/**/*.vue",
         "src/**/*.d.ts",
@@ -84,13 +87,13 @@ typescript_library(
         "src/entry-server.ts",
         "src/main.ts",
     ],
-    declaration_srcs = ["src/env.d.ts"],
     isolated_typecheck = False,
     tsconfig = {"compilerOptions": {
         "declaration": True,
         "skipLibCheck": True,
     }},
     deps = [
+        ":components",
         "//:node_modules/pinia",
         "//:node_modules/vue",
     ],
@@ -114,4 +117,10 @@ starlark_library(
 json_library(
     name = "json_files",
     srcs = ["package.json"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
 )

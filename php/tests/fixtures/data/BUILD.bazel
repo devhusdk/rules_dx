@@ -40,6 +40,11 @@ php_library(
     ],
 )
 
+php_library(
+    name = "data_only",
+    srcs = ["src/DataOnly.php"],
+)
+
 php_binary(
     name = "print",
     data = ["bin/print.txt"],

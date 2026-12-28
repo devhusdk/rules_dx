@@ -1,0 +1,96 @@
+# gazelle:resolve ocaml Weighing //ocaml/tests/fixtures/dune_cc_libs:weigh
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:failure_test.bzl", "failure_tests")
+load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_test")
+load("//ocaml/tests/fixtures/native:defs.bzl", "sys_cell_test")
+load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
+
+ocaml_dune_library(
+    name = "scale",
+    srcs = glob(["scale/*"]) + [
+        "dune-project",
+        "scale.opam",
+    ],
+    cc_libs = {"mass-units": "//ocaml/tests/fixtures/dune_cc_libs/mass"},
+    dune = "//ocaml:dune",
+    libraries = ["scale"],
+    package = "scale",
+    stubs = ["scale_stubs"],
+    workspace = "dune-project",
+)
+
+ocaml_dune_library(
+    name = "weigh",
+    srcs = glob(["weigh/*"]) + [
+        "dune-project",
+        "weigh.opam",
+    ],
+    dune = "//ocaml:dune",
+    libraries = ["weighing"],
+    package = "weigh",
+    workspace = "dune-project",
+    deps = [":scale"],
+)
+
+ocaml_test(
+    name = "scale_test",
+    main = "scale_test.ml",
+    deps = [":weigh"],
+)
+
+sys_cell_test(
+    name = "scale_native_test",
+    size = "small",
+    target = ":scale_test",
+)
+
+rebuilt_identical_test(
+    name = "scale_identical_test",
+    size = "small",
+    given_toolchains = [
+        "cc",
+        "coreutils",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+    targets = [":scale"],
+)
+
+[
+    ocaml_dune_library(
+        name = "scale_" + library,
+        srcs = [
+            "dune-project",
+            "scale.opam",
+        ],
+        cc_libs = {"mass": "//ocaml/tests/fixtures/dune_cc_libs/mass:" + library},
+        dune = "//ocaml:dune",
+        libraries = ["scale"],
+        package = "scale",
+        tags = ["manual"],
+        workspace = "dune-project",
+    )
+    for library in [
+        "headers",
+        "spaced",
+    ]
+]
+
+failure_tests(
+    name = "cc_libs_failure_tests",
+    cases = {
+        "headers_only_test": (
+            ":scale_headers",
+            "cc_libs needs a static library for mass, but",
+        ),
+        "spaced_define_test": (
+            ":scale_spaced",
+            "dune cannot pass a C define with a space: DX_MASS_LABEL=net weight",
+        ),
+    },
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

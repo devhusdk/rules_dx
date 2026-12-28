@@ -6,9 +6,9 @@ load("//core/testing:build_text.bzl", "build_targets")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "copied_softlink_paths", "decode_packages", "installed_paths", "placeholder_files", "relative_prefix", "release_header", "relocated")
 load("//ocaml/private/toolchain:ocaml.bzl", "dist_program", "msvc_assembler", "native_cc_env", "runtime_lib_globs")
-load("//ocaml/private/toolchain:opam.bzl", "pick_annotation")
+load("//ocaml/private/toolchain:opam.bzl", "native_package_error", "native_packages", "no_cc_libs_reason", "pick_annotation", "unbuilt_message", "with_builtin_dune")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
-load("//ocaml/private/toolchain:repos.bzl", "bytecode_fallback_build", "dist_repository_name", "dune_package_build", "hub_build")
+load("//ocaml/private/toolchain:repos.bzl", "bytecode_fallback_build", "dist_repository_name", "dune_package_build", "hub_build", "unbuilt_package_build")
 
 visibility("private")
 
@@ -16,12 +16,29 @@ def _file(path):
     dirname, _, basename = path.rpartition("/")
     return struct(basename = basename, dirname = dirname, path = path)
 
+def _native(package, hub = "opam", cc_libs = {}):
+    return struct(cc_libs = cc_libs, hub = hub, package = package)
+
+def _module(hubs, native, is_root = False):
+    return struct(is_root = is_root, tags = struct(lock = [struct(name = hub) for hub in hubs], native_package = native))
+
+def _native_error(*native):
+    error = native_package_error(
+        [_module(["opam"], native, is_root = True), _module(["dep"], [_native("missing", "nowhere")])],
+        {"dep": {"ssl": None}, "opam": {"cmdliner": no_cc_libs_reason(struct(build_file = "//:x"), False), "ocamlfind": no_cc_libs_reason(None, True), "ssl": no_cc_libs_reason(None, False)}},
+    )
+    return error[0] if error else None
+
+def _locked(name, extra):
+    return with_builtin_dune({"extra": extra, "name": name, "version": "1.14"})
+
 def _checks():
     registered = LANGS["ocaml"]["toolchains"]
     bytecode = {extra["name"]: extra["platforms"] for extra in registered["extra"]}
     hub = build_targets(hub_build())
     linux = OCAML_CELLS["linux_x86_64"]
     ocaml = [p for p in linux.packages if p.name == "ocaml"][0]
+    zarith = _locked("zarith", {"opam_manual": True})
     macos = {p.name: p for p in OCAML_CELLS["macos_arm64"].packages}
     return [
         expect_equal("every cell with native code has a registered native toolchain", sorted(registered["platforms"]), sorted([name for name, cell in OCAML_CELLS.items() if "sys" in cell.emitters])),
@@ -191,6 +208,29 @@ def _checks():
         expect_equal("crowbar default", str(pick_annotation("crowbar", {}).build_file), str(Label("//ocaml/private:crowbar.BUILD.bazel"))),
         expect_equal("consumer annotation replaces the default", pick_annotation("crowbar", {"crowbar": struct(build_file = "x")}).build_file, "x"),
         expect_equal("unknown package has no annotation", pick_annotation("astring", {}), None),
+        expect_contains("dune package build passes the C libraries", dune_package_build("a", ["a"], "//d", "//r:d.bzl", cc_libs = {"openssl": "@@openssl+//:ssl"}), "cc_libs = {\"openssl\": \"@@openssl+//:ssl\"}"),
+        expect_equal(
+            "a hub gets the C libraries of its own module and of the root module, which wins",
+            {hub: {package: tag.cc_libs for package, tag in tags.items()} for hub, tags in native_packages([
+                _module(["opam"], [_native("ssl", cc_libs = {"openssl": "root"}), _native("ssl", "dep", {"openssl": "root"})], is_root = True),
+                _module(["dep"], [_native("ssl", "dep", {"openssl": "dep"}), _native("lz4", "dep", {"liblz4": "dep"}), _native("lz4", cc_libs = {"liblz4": "dep"})]),
+            ]).items()},
+            {"dep": {"lz4": {"liblz4": "dep"}, "ssl": {"openssl": "root"}}, "opam": {"ssl": {"openssl": "root"}}},
+        ),
+        expect_equal("C libraries for packages dune builds, in every hub", _native_error(_native("ssl"), _native("ssl", "dep")), None),
+        expect_equal("C libraries for an unknown hub", _native_error(_native("ssl", "other")), "no opam.lock tag has the name other; found"),
+        expect_equal("C libraries for an unlocked package", _native_error(_native("lwt")), "opam.native_package names lwt, which the lock of hub opam does not hold; found"),
+        expect_equal("C libraries for an annotated package", _native_error(_native("cmdliner")), "opam.native_package cannot give cmdliner C libraries, because //:x builds it; found"),
+        expect_equal("C libraries for a package without a dune build", _native_error(_native("ocamlfind")), "opam.native_package cannot give ocamlfind C libraries, because dune does not build it; found"),
+        expect_contains("zarith gets a dune file with its locked version", zarith["extra"]["opam_dune"], "let version = \\\"1.14\\\""),
+        expect_equal("dune builds zarith, so its dependents keep it", zarith["extra"].get("opam_manual"), None),
+        expect_equal("a lock that already has a dune file for zarith keeps it", _locked("zarith", {"opam_dune": "x"})["extra"], {"opam_dune": "x"}),
+        expect_contains("zarith without its C library names the tag to add", unbuilt_message(zarith, "deps", None, None), "opam.native_package(\n    cc_libs = {\"gmp\": \"@gmp//:gmp\"},\n    hub = \"deps\",\n    package = \"zarith\",\n)"),
+        expect_equal("zarith with its C library builds", unbuilt_message(zarith, "deps", None, _native("zarith")), None),
+        expect_contains("a package dune does not build names the annotation to add", unbuilt_message(_locked("ocamlfind", {"opam_manual": True}), "deps", None, None), "package = \"ocamlfind\""),
+        expect_equal("an annotated package builds", unbuilt_message(_locked("ocamlfind", {"opam_manual": True}), "deps", struct(build_file = "x"), None), None),
+        expect_equal("a dune package builds", unbuilt_message(_locked("ssl", {}), "deps", None, None), None),
+        expect_contains("an unbuilt package fails with its message", unbuilt_package_build("ocamlfind", "say \"why\"\n"), "message = \"say \\\"why\\\"\\n\""),
     ]
 
 ocaml_metadata_tests = load_tests(_checks)

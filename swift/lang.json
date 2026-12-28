@@ -38,16 +38,6 @@
 		"windows_arm64",
 		"windows_x86_64"
 	],
-	"limits": {
-		"swift_fuzz": {
-			"title": "swift_fuzz_test",
-			"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
-			"evidence": {
-				"vendor": "https://download.swift.org/swift-6.4.2-release/windows10/swift-6.4.2-RELEASE/swift-6.4.2-RELEASE-windows10.exe"
-			},
-			"reason": "the Swift toolchain for Windows ships no libFuzzer"
-		}
-	},
 	"toolchains": {
 		"type": "@rules_dx//swift/private/toolchain:toolchain_type",
 		"platforms": ["linux_arm64", "linux_x86_64"],

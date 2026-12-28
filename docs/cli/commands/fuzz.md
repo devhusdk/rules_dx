@@ -98,7 +98,7 @@ A few things about `args`:
 | Java       | `java_fuzz_test(name, srcs, target_class)`                      | `@rules_dx//java:defs.bzl`       | Jazzer. `target_class` has a static `fuzzerTestOneInput(byte[])`.                                                                                                                   |
 | Kotlin     | `kotlin_fuzz_test(name, srcs, target_class)`                    | `@rules_dx//kotlin:defs.bzl`     | Like Java, on an `object` with `@JvmStatic`.                                                                                                                                        |
 | Scala      | `scala_fuzz_test(name, srcs, target_class)`                     | `@rules_dx//scala:defs.bzl`      | Like Java, on a top-level `object`.                                                                                                                                                 |
-| Swift      | `swift_fuzz_test(name, srcs)`                                   | `@rules_dx//swift:defs.bzl`      | libFuzzer. Export `LLVMFuzzerTestOneInput` with `@_cdecl`. Linux and macOS.                                                                                                         |
+| Swift      | `swift_fuzz_test(name, srcs)`                                   | `@rules_dx//swift:defs.bzl`      | libFuzzer. Export `LLVMFuzzerTestOneInput` with `@_cdecl`. AddressSanitizer checks on Linux and macOS, not Windows.                                                                |
 
 Where `main` is not set, it is picked as in [Main entry points](README.md#main-entry-points).
 

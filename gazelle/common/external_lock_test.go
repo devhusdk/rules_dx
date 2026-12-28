@@ -133,7 +133,10 @@ func TestLockLookupNugetNamespaces(t *testing.T) {
 		{"name": "Shop.Extras", "provides": ["Shop.Data", "Shop.Extras", "Shop.Odd"]},
 		{"name": "Rpc.Core.Api", "provides": ["Rpc.Core"]},
 		{"name": "Tools", "provides": ["Rpc.Core", "Split"]},
-		{"name": "Other", "provides": ["Split"]}]}`)
+		{"name": "Other", "provides": ["Split"]},
+		{"name": "Fake.Core.Context", "provides": ["Fake.Core"]},
+		{"name": "Fake.Core.Target", "provides": ["Fake.Core"]}]}`)
+	dotFile(t, root, "Directory.Packages.props", `<Project><ItemGroup><PackageVersion Include="Fake.Core.Target" Version="6.1.4" /></ItemGroup></Project>`)
 	dotFile(t, root, "legacy/nuget.lock.json", `{"ecosystem": "nuget", "packages": [{"name": "Newtonsoft.Json", "provides": ["Newtonsoft.Json"]}]}`)
 	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
 		t.Fatal(errs)
@@ -161,6 +164,7 @@ func TestLockLookupNugetNamespaces(t *testing.T) {
 		{"namespace a package shares with its extension", "Shop.Data", "@nuget//shop", cfg},
 		{"namespace only an extension provides", "Shop.Odd", "@nuget//shop.extras", cfg},
 		{"namespace shorter than its package", "Rpc.Core", "@nuget//rpc.core.api", cfg},
+		{"namespace of packages of which the project names one", "Fake.Core", "@nuget//fake.core.target", cfg},
 		{"namespace of unrelated packages", "Split", "@nuget//tools,@nuget//other", cfg},
 		{"namespace above every package", "Azure", "", cfg},
 		{"second set", "Newtonsoft.Json", "@nuget_legacy//newtonsoft.json", legacy},

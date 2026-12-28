@@ -93,7 +93,10 @@ func (l *luaLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolv
 	return l.Indexed(r, f, specs)
 }
 
-const benchKind = "lua_bench"
+const (
+	benchKind = "lua_bench"
+	fuzzKind  = "lua_fuzz_test"
+)
 
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
@@ -110,7 +113,7 @@ func mainOf(f *rule.File, r *rule.Rule, files []string) string {
 	return srcs[0]
 }
 
-func isBinary(kind string) bool { return kind == BinaryKind || kind == benchKind }
+func isBinary(kind string) bool { return kind == BinaryKind || kind == benchKind || kind == fuzzKind }
 
 func claimedByProgram(owners *common.Owners, f *rule.File, files []string) map[string]bool {
 	claimed := owners.Where(func(o common.Owner) bool { return o.Ours() && isBinary(o.Kind) })

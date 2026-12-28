@@ -527,8 +527,7 @@ fn execute(
         if engine == Engine::Go {
             let _wrap: &mut Command = command.env("GO_TEST_WRAP", "0");
         }
-        if engine == Engine::Dotnet
-            && env::var_os("RUNFILES_DIR").is_none()
+        if env::var_os("RUNFILES_DIR").is_none()
             && let Some(parent) = env::current_dir()
                 .ok()
                 .and_then(|dir| dir.parent().map(Path::to_path_buf))

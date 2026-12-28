@@ -99,7 +99,7 @@ lua_binary(
 }
 
 func TestGenerateLeavesDefaultMainOut(t *testing.T) {
-	for _, kind := range []string{BinaryKind, benchKind} {
+	for _, kind := range []string{BinaryKind, benchKind, fuzzKind} {
 		result := generate(t, "app", `load("@rules_dx//lua:defs.bzl", "`+kind+`")`+"\n"+``+kind+`(name = "tool", srcs = ["extra.lua"])`, map[string]string{
 			"app/hello.lua": "return {}\n",
 			"app/tool.lua":  "return {}\n",

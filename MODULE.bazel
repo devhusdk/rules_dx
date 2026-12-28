@@ -1538,6 +1538,15 @@ dx_pins.archive(
     pins = "//lua:pins.json",
 )
 dx_pins.archive(
+    name = "dx_luzer",
+    build = "//lua/private:luzer.BUILD.bazel",
+    patches = [
+        "//patches:luzer/error_is_crash.patch",
+        "//patches:luzer/launcher_rerun.patch",
+    ],
+    pins = "//lua:pins.json",
+)
+dx_pins.archive(
     name = "dx_penlight",
     build = "//lua/private:penlight.BUILD.bazel",
     pins = "//lua:pins.json",
@@ -2832,6 +2841,7 @@ use_repo(
     "dx_luacov_reporter_lcov",
     "dx_luafilesystem",
     "dx_luals",
+    "dx_luzer",
     "dx_msys2__windows_x86_64",
     "dx_netcore_ref",
     "dx_ninja__linux_arm64",

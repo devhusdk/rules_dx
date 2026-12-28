@@ -467,7 +467,7 @@ mod tests {
                     )
                 } else {
                     Error::missing(
-                        "psr/log-implementation: not found; it is required by acme/app. If another package provides it, require that package in composer.json",
+                        "psr/log-implementation: not found on Packagist, the only repository the lock reads; it is required by acme/app. If another package provides it, require that package in composer.json",
                     )
                 };
                 assert_eq!(outcome, Err(want), "{case}");
@@ -1749,7 +1749,10 @@ mod tests {
                 )],
                 "acme/lib requires acme/base dev-main, which allows no stable release",
             ),
-            (vec![], "acme/lib: not found"),
+            (
+                vec![],
+                "acme/lib: not found on Packagist, the only repository the lock reads",
+            ),
             (
                 vec![
                     (
@@ -1962,7 +1965,9 @@ mod tests {
             let dir = set(&json!({"require": require}).to_string());
             assert_eq!(
                 lock(dir.path(), &catalog),
-                Err(Error::missing("acme/typo: not found")),
+                Err(Error::missing(
+                    "acme/typo: not found on Packagist, the only repository the lock reads"
+                )),
                 "{require}"
             );
         }

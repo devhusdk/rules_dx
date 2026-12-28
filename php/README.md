@@ -139,6 +139,9 @@ The lock refuses:
   a `minimum-stability` other than `stable`;
 - `composer-plugin` packages without a `psr-4`, `psr-0`, `classmap` or `files`
   autoload entry: they only hold a plugin, and plugins never run;
+- packages that are not on Packagist. It does not read `repositories` in
+  `composer.json`. When Packagist has a package with the same name, it locks that
+  one;
 - packages without a zip dist (source-only);
 - a `php` requirement in `composer.json` that excludes the pinned PHP.
 

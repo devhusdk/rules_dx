@@ -5,7 +5,7 @@ use dx_process::{
 
 use super::{
     BuildPlan, DOCS_SHARD_OUTPUT_GROUP, DOCS_SITE_OUTPUT_GROUP, DOCS_TOOLS_OUTPUT_GROUP,
-    KEEP_GOING_FLAG, LINK_REQUEST_OUTPUT_GROUP, OUTPUT_GROUP, REPORT_DOWNLOAD_REGEX_FLAG,
+    KEEP_GOING_FLAG, LINK_REQUEST_OUTPUT_GROUP, OUTPUT_GROUP, REPORT_DOWNLOAD_REGEX_FLAGS,
     SKIP_INCOMPATIBLE_FLAG, SKIP_OUTPUT_GROUP, bep_guards, bep_options,
     checks_with_coverage_download_options, dev_argv, download_flag, download_guards,
     registry::docs_aspects,
@@ -193,7 +193,7 @@ pub fn plan_checks_with_tests(
         required.extend(coverage_options());
         required.push(COVERAGE_BUILT_GROUP_FLAG.to_owned());
     } else {
-        required.push(REPORT_DOWNLOAD_REGEX_FLAG.to_owned());
+        required.extend(REPORT_DOWNLOAD_REGEX_FLAGS.map(str::to_owned));
     }
     with_global_policy(|policy| {
         shaped_plan(
@@ -671,7 +671,8 @@ mod tests {
         let covered = [
             "coverage",
             DOWNLOAD_MINIMAL_FLAG,
-            REPORT_DOWNLOAD_REGEX_FLAG,
+            REPORT_DOWNLOAD_REGEX_FLAGS[0],
+            REPORT_DOWNLOAD_REGEX_FLAGS[1],
             CHECK_DOWNLOAD_REGEX_FLAG,
             COVERAGE_COMBINED_REPORT_FLAG,
             COVERAGE_ALL_TARGETS_FLAG,
@@ -682,7 +683,8 @@ mod tests {
         let tested = [
             "test",
             COVERAGE_ALL_TARGETS_FLAG,
-            REPORT_DOWNLOAD_REGEX_FLAG,
+            REPORT_DOWNLOAD_REGEX_FLAGS[0],
+            REPORT_DOWNLOAD_REGEX_FLAGS[1],
         ];
         let user = strings(&["--config=ci"]);
         let scope = resolved(&["//..."]);

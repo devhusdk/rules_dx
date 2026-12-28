@@ -25,8 +25,10 @@ pub(crate) struct Project {
     pub(crate) plugins: Vec<String>,
     pub(crate) profiles: BTreeMap<String, Vec<String>>,
     pub(crate) repositories: Vec<String>,
+    pub(crate) runtime_projects: Vec<String>,
     pub(crate) scala: Option<String>,
     pub(crate) system: Vec<Library>,
+    pub(crate) test_projects: Vec<String>,
     pub(crate) unused: Vec<String>,
 }
 
@@ -40,6 +42,8 @@ pub(crate) struct Library {
     pub(crate) group: String,
     pub(crate) line: Option<u32>,
     pub(crate) packaging: Option<String>,
+    pub(crate) runtime: bool,
+    pub(crate) test_runtime: bool,
     pub(crate) unresolved: Option<String>,
     pub(crate) version: Option<String>,
 }

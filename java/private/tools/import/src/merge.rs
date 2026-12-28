@@ -1,3 +1,4 @@
+use crate::bundles;
 use crate::catalog;
 use crate::projects::{Key, Library, Output, Project};
 use crate::scala;
@@ -69,10 +70,11 @@ pub(crate) fn imported(mut output: Output, existing: Option<&str>) -> Result<Imp
         notes(project, &used, &mut unmoved);
     }
     let entries: Vec<Entry> = boms.into_iter().chain(libraries).collect();
+    let bundles = bundles::bundles(output, &entries);
     let manifest = match existing {
-        Some(existing) => catalog::amended(existing, &entries)
+        Some(existing) => catalog::amended(existing, &entries, &bundles)
             .map_err(|error| Error::new(format!("{CATALOG}: {error}")))?,
-        None => catalog::text(&entries),
+        None => catalog::text(&entries, &bundles),
     };
     Ok(Imported {
         manifest,

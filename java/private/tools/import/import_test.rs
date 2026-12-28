@@ -309,6 +309,11 @@ kit-jvm = { module = "org.multi:kit-jvm", version = "1" }
 lib = { module = "a:lib", version.ref = "lib" }
 lib-tests = { module = "a:lib", version.ref = "lib", classifier = "tests" }
 part = { module = "org.bom:part", version = "2.5" }
+
+[bundles]
+runtime-api = ["lib", "part"]
+runtime-web = ["kit-jvm", "lib", "part"]
+testRuntime-web = ["lib-tests"]
 "#
         );
         assert_eq!(
@@ -355,6 +360,9 @@ a-lib = { module = \"a:lib\", version = \"1.10\" }
 all = { group = \"org.bom\", name = \"all\", version = \"2\", is_bom = \"true\" }
 lib = \"org.other:lib:3\"
 part = { module = \"org.bom:part\", version = \"2.5\" }
+
+[bundles]
+runtime = [\"a-lib\", \"part\"]
 "
         );
     }

@@ -1,6 +1,7 @@
 extern crate alloc;
 
 mod builds;
+mod bundles;
 mod catalog;
 mod gradle;
 mod merge;

@@ -36,8 +36,9 @@ use_repo(julia_pkg, "my_julia_deps")
 Packages precompile without their dependencies' extensions unless they fail
 without them, so call extension-dependent code inside a function, not in a `const`.
 
-A library that reads its own files must use `pkgdir(@__MODULE__)`; `@__DIR__`
-points at a deleted build folder. List the files in `data`:
+A library finds its own files with `@__DIR__` or `pkgdir(@__MODULE__)`. On
+macOS and Windows, and in a `julia_standalone_binary`, use `pkgdir`. List the
+files in `data`:
 
 ```python
 julia_library(
@@ -48,10 +49,9 @@ julia_library(
 ```
 
 ```julia
-load() = read(joinpath(pkgdir(@__MODULE__), "src", "table.csv"), String)
+load() = read(joinpath(@__DIR__, "table.csv"), String)
 ```
 
-Set `precompile = False` to keep `@__DIR__`, at the cost of slower loading.
 Precompiling fails with `--spawn_strategy=local`; see
 [Builds without a sandbox](../docs/bazel-for-dx-users.md#builds-without-a-sandbox).
 

@@ -225,7 +225,6 @@ mod tests {
             ("DX_PLATFORMS", r#"["linux_x86_64"]"#),
             ("DX_SCOPE", "//a:t"),
             ("DX_TASK", "test"),
-            ("DX_TEST_TIMEOUT", "600"),
             ("GITHUB_OUTPUT", output.as_str()),
         ];
         env.extend_from_slice(inputs);
@@ -313,7 +312,7 @@ mod tests {
             assert_eq!(
                 harness.read("output"),
                 format!(
-                    "scope={scope}\ntask={name}\ntest_timeout=600\nflags={flags}\nrelocate={relocate}\nsimulator={simulator}\nsimulator_runtime=\n"
+                    "scope={scope}\ntask={name}\ntest_timeout=\nflags={flags}\nrelocate={relocate}\nsimulator={simulator}\nsimulator_runtime=\n"
                 )
             );
             assert!(harness.calls().is_empty(), "{inputs:?}");
@@ -376,7 +375,6 @@ mod tests {
             (
                 "DX_TEST_TIMEOUT",
                 &[
-                    ("", "whole seconds"),
                     ("1.5", "whole seconds"),
                     ("10s", "whole seconds"),
                     ("$(id)", "whole seconds"),
@@ -491,7 +489,6 @@ mod tests {
         let mut all = vec![
             ("DX_FLAGS", "--config=x --y"),
             ("DX_SCOPE", "//a/... -//a:b"),
-            ("DX_TEST_TIMEOUT", "60"),
         ];
         all.extend_from_slice(env);
         harness.run("DX_RUN_TASK_SH", &[], &all)
@@ -509,12 +506,25 @@ mod tests {
                 calls[0].ends_with(" //a/... -//a:b --config=x --y"),
                 "{calls:?}"
             );
+            assert!(!calls[0].contains(" --test_timeout"), "{calls:?}");
+            assert_eq!(harness.read("evidence/evidence.log"), "out\nerr\n");
+        }
+    }
+
+    #[test]
+    fn a_given_test_timeout_reaches_the_test_run_only() {
+        for name in ["build", "test"] {
+            let harness = Harness::new("bazel", PASS);
+            let inputs = [("DX_TASK", name), ("DX_TEST_TIMEOUT", "60")];
+            dx_testing::assert_success(&validate(&harness, &inputs));
+            assert!(harness.read("output").contains("\ntest_timeout=60\n"));
+            dx_testing::assert_success(&task(&harness, &inputs));
+            let calls = harness.calls();
             assert_eq!(
                 calls[0].contains(" --test_timeout=60 "),
                 name == "test",
                 "{calls:?}"
             );
-            assert_eq!(harness.read("evidence/evidence.log"), "out\nerr\n");
         }
     }
 

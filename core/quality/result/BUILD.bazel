@@ -13,6 +13,7 @@ rust_library(
         "src/lib.rs",
     ],
     visibility = VIS_QUALITY_CLI + [
+        "//core/quality/tests/testdata/scalafix_aux:__pkg__",
         "//tools/docs/site:__pkg__",
         "//tools/quality/check_coverage:__pkg__",
         "//tools/testing/conformance:__pkg__",

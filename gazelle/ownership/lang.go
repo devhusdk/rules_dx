@@ -561,10 +561,11 @@ func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep comm
 	}
 	listed = left.addFileGroups(merged, entries, listed)
 	resources := common.FinishResourceGroup(args, common.MergedRules(merged))
+	testData := common.FinishTestData(args, common.MergedRules(merged))
 	return language.GenerateResult{
-		Gen:     slices.Concat(result.Gen, listed.Gen, resources.Gen),
-		Imports: slices.Concat(result.Imports, listed.Imports, resources.Imports),
-		Empty:   slices.Concat(result.Empty, listed.Empty, resources.Empty),
+		Gen:     slices.Concat(result.Gen, listed.Gen, resources.Gen, testData.Gen),
+		Imports: slices.Concat(result.Imports, listed.Imports, resources.Imports, testData.Imports),
+		Empty:   slices.Concat(result.Empty, listed.Empty, resources.Empty, testData.Empty),
 	}
 }
 

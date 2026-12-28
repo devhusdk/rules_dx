@@ -52,7 +52,7 @@ esac
 "#;
 
     const CURL: &str = r#"echo "$*" >> downloads
-cp "assets/${9##*/}" "$8"
+if [ -e "published/${9##*/}" ]; then cp "published/${9##*/}" "$8"; else cp "assets/${9##*/}" "$8"; fi
 "#;
 
     const CREATE: &str = "api repos/owner/repo/releases --include --method POST ";
@@ -350,6 +350,261 @@ cp "assets/${9##*/}" "$8"
         assert_ne!(workspace.pushed(), before);
     }
 
+    const LIBRARY: &str = "dx-maven-resolver-any.jar";
+    const PROGRAMS: [&str; 2] = ["dx-deadnix-linux-x86_64", "dx-deadnix-macos-arm64"];
+
+    fn tar_gz(members: &[(&str, &str)]) -> Vec<u8> {
+        let mut tar = dx_archive::TarStream::new(Vec::new());
+        for (name, text) in members {
+            let size = u64::try_from(text.len()).expect("a size");
+            tar.add_file_from(name, size, &mut text.as_bytes(), 0o644)
+                .expect("add");
+        }
+        dx_archive::gzip(&tar.finish().expect("finish")).expect("gzip")
+    }
+
+    fn write_bytes(workspace: &Workspace, path: &str, bytes: &[u8]) {
+        let path = workspace.0.path().join(path);
+        std::fs::create_dir_all(path.parent().expect("a directory")).expect("create");
+        std::fs::write(path, bytes).expect("write");
+    }
+
+    fn built_from(workspace: &Workspace, asset: &str, members: &[(&str, &str)]) {
+        for build in ["assets", "second"] {
+            write_bytes(
+                workspace,
+                &format!("{build}/{asset}.source.tar.gz"),
+                &tar_gz(members),
+            );
+        }
+    }
+
+    fn keep_only(workspace: &Workspace, assets: &[&str]) {
+        for build in ["assets", "second"] {
+            for entry in std::fs::read_dir(workspace.0.path().join(build)).expect("list") {
+                let path = entry.expect("an entry").path();
+                let name = path.file_name().expect("a name").to_string_lossy();
+                if !assets.iter().any(|asset| name.starts_with(asset)) {
+                    std::fs::remove_file(&path).expect("remove");
+                }
+            }
+        }
+    }
+
+    fn stale_library() -> serde_json::Value {
+        serde_json::json!({
+            "inputs_sha256": "old",
+            "release": "prebuilt-maven_resolver-000000000000",
+            "sha256": {"any": "0"},
+        })
+    }
+
+    fn named(workspace: &Workspace, command: &str, tools: &str) -> Output {
+        let args: &[&str] = match command {
+            "plan" => &["--out", "plan"],
+            "check" => &["--plan", "plan", "--out", "checked"],
+            "publish" => &[
+                "--plan",
+                "plan",
+                "--attested",
+                "checked",
+                "--repo",
+                "owner/repo",
+                "--commit",
+                "https://commit",
+                "--run",
+                "https://run",
+            ],
+            _ => &[
+                "--plan", "plan", "--dir", "branch", "--branch", "topic", "--inputs", "{}",
+            ],
+        };
+        workspace.list_held();
+        let all = [
+            &[
+                command, "--assets", "assets", "--second", "second", "--tools", tools,
+            ][..],
+            args,
+        ];
+        workspace.run(&all.concat())
+    }
+
+    fn refused(done: &Output, reason: &str) {
+        dx_testing::assert_exit_code(done, 1);
+        let stderr = dx_testing::exit_codes::stderr(done);
+        assert!(stderr.contains(reason), "{stderr}");
+    }
+
+    fn with_one_stale_pin(published: Option<&[(&str, &str)]>) -> Workspace {
+        let workspace = Workspace::new();
+        let mut pinned: serde_json::Value = serde_json::from_str(NO_PINS).expect("JSON");
+        pinned["tools"]["maven_resolver"] = stale_library();
+        workspace.branch_with(&pinned.to_string());
+        keep_only(&workspace, &PROGRAMS);
+        for program in PROGRAMS {
+            built_from(
+                &workspace,
+                program,
+                &[
+                    ("program-source/rules_dx/shared.rs", "new"),
+                    ("program-source/rules_dx/program.rs", "program"),
+                ],
+            );
+        }
+        if let Some(members) = published {
+            write_bytes(
+                &workspace,
+                &format!("published/{LIBRARY}.source.tar.gz"),
+                &tar_gz(members),
+            );
+        }
+        for command in ["plan", "check", "publish"] {
+            dx_testing::assert_success(&named(&workspace, command, "deadnix"));
+        }
+        workspace
+    }
+
+    #[test]
+    fn named_tools_are_published_and_pinned_and_every_other_pin_stays() {
+        let workspace = with_one_stale_pin(Some(&[
+            ("library-source/rules_dx/shared.rs", "new"),
+            ("library-source/rules_dx/library.rs", "library"),
+        ]));
+        let done = named(&workspace, "pin", "deadnix");
+        dx_testing::assert_success(&done);
+        let pins = workspace.pushed();
+        assert_eq!(pins["tools"]["maven_resolver"], stale_library());
+        assert!(pins["tools"]["deadnix"]["release"].is_string(), "{pins}");
+        let tags: Vec<String> = workspace
+            .releases()
+            .into_iter()
+            .map(|(tag, _)| tag)
+            .collect();
+        assert_eq!(tags.len(), 1, "{tags:?}");
+        assert!(tags[0].starts_with("prebuilt-deadnix-"), "{tags:?}");
+        let printed = String::from_utf8_lossy(&done.stdout);
+        assert!(!printed.contains("::warning::"), "{printed}");
+    }
+
+    #[test]
+    fn a_named_tool_warns_of_a_pinned_tool_built_from_other_bytes_of_a_shared_source() {
+        let workspace = with_one_stale_pin(Some(&[("library-source/rules_dx/shared.rs", "old")]));
+        let done = named(&workspace, "pin", "deadnix");
+        dx_testing::assert_success(&done);
+        let printed = String::from_utf8_lossy(&done.stdout);
+        for part in [
+            "::warning::maven_resolver is pinned to a build from other sources",
+            "rules_dx/shared.rs",
+            "Name it in tools too.",
+        ] {
+            assert!(printed.contains(part), "{printed}");
+        }
+        assert_eq!(
+            workspace.pushed()["tools"]["maven_resolver"],
+            stale_library()
+        );
+    }
+
+    #[test]
+    fn a_pinned_tool_whose_sources_cannot_be_read_stops_the_pin() {
+        let workspace = with_one_stale_pin(None);
+        let before = workspace.pushed();
+        refused(&named(&workspace, "pin", "deadnix"), LIBRARY);
+        assert_eq!(workspace.pushed(), before);
+    }
+
+    #[test]
+    fn a_set_that_differs_from_the_named_tools_reaches_neither_github_nor_the_branch() {
+        let workspace = Workspace::new();
+        workspace.branch();
+        refused(&named(&workspace, "plan", "nope"), "no recipe builds nope");
+        refused(&named(&workspace, "plan", "deadnix"), LIBRARY);
+        assert!(!workspace.0.path().join("plan").exists());
+
+        workspace.plan();
+        for command in ["check", "publish", "pin"] {
+            refused(
+                &named(&workspace, command, "deadnix"),
+                "not named: maven_resolver",
+            );
+        }
+
+        keep_only(&workspace, &PROGRAMS);
+        refused(
+            &named(&workspace, "plan", "deadnix,maven_resolver"),
+            &format!("not built: assets/{LIBRARY}"),
+        );
+        dx_testing::assert_success(&named(&workspace, "plan", "deadnix"));
+        for command in ["check", "publish", "pin"] {
+            refused(
+                &named(&workspace, command, "deadnix,maven_resolver"),
+                "not built: maven_resolver",
+            );
+        }
+        assert_eq!(workspace.releases(), BTreeSet::new());
+        assert_eq!(
+            workspace.calls("api repos/owner/repo/releases "),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn an_empty_tool_list_means_every_tool() {
+        let workspace = Workspace::new();
+        dx_testing::assert_success(&named(&workspace, "plan", ""));
+        dx_testing::assert_success(&named(&workspace, "check", ""));
+        let every = workspace.read("checked");
+        workspace.plan();
+        assert_eq!(workspace.read("checked"), every);
+        keep_only(&workspace, &PROGRAMS);
+        refused(
+            &named(&workspace, "plan", ""),
+            &format!("not built: assets/{LIBRARY}"),
+        );
+    }
+
+    #[test]
+    fn a_run_is_refused_before_its_builds_when_main_changed_what_it_builds() {
+        let workspace = Workspace::new();
+        let current = |merged, tools| {
+            workspace.run(&[
+                "current",
+                "--branch-inputs",
+                r#"{"deadnix":"a","maven_resolver":"b"}"#,
+                "--inputs",
+                merged,
+                "--tools",
+                tools,
+            ])
+        };
+        let moved = r#"{"deadnix":"a","maven_resolver":"c","new":"d"}"#;
+        dx_testing::assert_success(&current(moved, "deadnix"));
+        refused(&current(moved, ""), "inputs of maven_resolver,");
+        refused(&current("{}", "deadnix"), "inputs of deadnix,");
+        refused(&current("[]", ""), "--inputs: ");
+    }
+
+    #[test]
+    fn hosts_are_those_that_build_the_named_tools() {
+        let workspace = Workspace::new();
+        let hosts = |tools| workspace.run(&["hosts", "--tools", tools, "--out", "outputs"]);
+        for (tools, platforms) in [
+            ("maven_resolver", r#"["linux_x86_64"]"#),
+            (
+                "maven_resolver,deadnix",
+                r#"["linux_x86_64","macos_arm64"]"#,
+            ),
+        ] {
+            dx_testing::assert_success(&hosts(tools));
+            assert_eq!(
+                workspace.read("outputs"),
+                format!("platforms={platforms}\n")
+            );
+        }
+        refused(&hosts("nope"), "no recipe builds nope");
+        refused(&hosts(""), "names no tool");
+    }
+
     #[test]
     fn a_plan_is_published_whole_then_pinned_on_the_branch_and_a_second_run_changes_nothing() {
         let workspace = Workspace::new();
@@ -403,7 +658,7 @@ cp "assets/${9##*/}" "$8"
     #[test]
     fn two_builds_that_differ_in_any_file_give_no_plan() {
         let line = registry().lines().next().expect("an asset").to_owned();
-        let [tool, platform, asset] = line.split(' ').collect::<Vec<_>>()[..] else {
+        let [tool, platform, asset, _] = line.split(' ').collect::<Vec<_>>()[..] else {
             panic!("{line}");
         };
         let workspace = Workspace::new();
@@ -569,7 +824,7 @@ cp "assets/${9##*/}" "$8"
     #[test]
     fn a_plan_that_hides_a_differing_second_build_reaches_neither_github_nor_the_branch() {
         let line = registry().lines().next().expect("an asset").to_owned();
-        let [tool, platform, asset] = line.split(' ').collect::<Vec<_>>()[..] else {
+        let [tool, platform, asset, _] = line.split(' ').collect::<Vec<_>>()[..] else {
             panic!("{line}");
         };
         let workspace = Workspace::new();

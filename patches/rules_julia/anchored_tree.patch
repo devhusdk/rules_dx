@@ -1,0 +1,48 @@
+Upstream: held (periareon/rules_julia)
+--- a/julia/private/RulesJuliaInit.jl
++++ b/julia/private/RulesJuliaInit.jl
+@@ -196,6 +196,7 @@
+         runfiles_dir = abspath(runfiles_dir)
+     end
+     ENV["RUNFILES_DIR"] = runfiles_dir
++    anchor_directory(runfiles_dir)
+ 
+     # Expose build-time precompile caches and add the include paths to LOAD_PATH.
+     # A cached package writes its coverage to the path it was built at, so
+--- a/julia/private/precompile.jl
++++ b/julia/private/precompile.jl
+@@ -141,7 +141,7 @@
+     # The cache stores the path of every file it was built from, so the packages
+     # are installed at a path that is the same in every build: next to the depot.
+     output = abspath(depot_flag)
+-    tree = install_beside(manifest, output)
++    tree = anchor_directory(install_beside(manifest, output))
+     depot = stable_path(basename(output))
+ 
+     # Julia writes new caches to the first depot. The tree and dependency
+--- a/julia/private/rules_julia_common.jl
++++ b/julia/private/rules_julia_common.jl
+@@ -109,6 +109,23 @@
+ end
+ 
+ """
++    anchor_directory(path) -> String
++
++Return a name of the directory `path` that is the same in the build and in the
++program that runs. On Linux the directory is kept open on a fixed descriptor, so
++that the `@__DIR__` of a precompiled package also names a directory at run time.
++"""
++function anchor_directory(path)
++    Sys.islinux() || return path
++    directory = Base.Filesystem.open(path, Base.Filesystem.JL_O_RDONLY)
++    Libc.dup(Base.fd(directory), RawFD(ANCHOR_FD))
++    close(directory)
++    return "/proc/self/fd/$ANCHOR_FD"
++end
++
++const ANCHOR_FD = 199
++
++"""
+     install_beside(manifest, output) -> String
+ 
+ Change to the directory where the outputs are made, install the tree of

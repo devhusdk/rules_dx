@@ -792,15 +792,22 @@ fn run_refresh(
         )
         .err()
         .unwrap_or(0i32),
-        Err(failure) => refresh_failed(
-            edit,
-            invocation,
-            out,
-            err,
-            manifest,
-            ErrorCode::UpdateFailed,
-            &with_rollback(failure, &guard.restore(workspace)),
-        ),
+        Err(failure) => {
+            let manifests = [manifest.to_owned()];
+            let failure = match dependency_sets::python_advice(workspace, &manifests) {
+                Some(advice) => failure.reworded(format!("{}; {advice}", failure.message())),
+                None => failure,
+            };
+            refresh_failed(
+                edit,
+                invocation,
+                out,
+                err,
+                manifest,
+                ErrorCode::UpdateFailed,
+                &with_rollback(failure, &guard.restore(workspace)),
+            )
+        }
     };
     match plan {
         RefreshPlan::Backend(BackendPlan::Noop) => finish(Ok(()), refreshed(verb.noop_note)),

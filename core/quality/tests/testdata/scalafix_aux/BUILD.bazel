@@ -63,6 +63,21 @@ scala_library(
 )
 
 scala_library(
+    name = "imports_lib",
+    srcs = ["Imports.scala"],
+    tags = ["manual"],
+    warnings_as_errors = False,
+)
+
+scala_library(
+    name = "imports3_lib",
+    srcs = ["Imports3.scala"],
+    scala_version = "3.3.9",
+    tags = ["manual"],
+    warnings_as_errors = False,
+)
+
+scala_library(
     name = "core",
     srcs = ["Core.scala"],
     aspect_hints = [":types"],
@@ -131,6 +146,16 @@ scalafix_results(
 )
 
 scalafix_results(
+    name = "imports_lib_results",
+    target = ":imports_lib",
+)
+
+scalafix_results(
+    name = "imports3_lib_results",
+    target = ":imports3_lib",
+)
+
+scalafix_results(
     name = "unused3_lib_results",
     target = ":unused3_lib",
 )
@@ -141,7 +166,11 @@ rust_test(
     srcs = ["scalafix_aux_test.rs"],
     crate_root = "scalafix_aux_test.rs",
     data = [
+        "Imports.scala",
+        "Imports3.scala",
         ":core_test_results",
+        ":imports3_lib_results",
+        ":imports_lib_results",
         ":unused3_lib_results",
         ":unused_lib_results",
         ":uses_api_results",
@@ -151,7 +180,10 @@ rust_test(
     ],
     env = {"SCALA_SUFFIXES": " ".join([version_suffix(version) for version in SCALA_RELEASES])},
     tags = ["no-coverage"],
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//core/quality/result:quality_result",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 module_srcs(

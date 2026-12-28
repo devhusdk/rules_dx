@@ -141,6 +141,7 @@ struct Round<'round> {
 }
 
 struct Notices<'run> {
+    committed_unchecked: Option<&'run str>,
     bound: &'run [String],
     checks: &'run SelectedChecks,
     notified: &'run mut Notified,
@@ -156,6 +157,13 @@ struct Slot<'slot> {
 
 impl Notices<'_> {
     fn emit(self, request: &QualityRequest, env: &mut Env<'_>) -> Result<(), i32> {
+        report_committed_unchecked(
+            self.committed_unchecked,
+            request.command.name(),
+            request.common.output,
+            env.out,
+            env.err,
+        )?;
         if !self.bound.is_empty() && !self.notified.bound_configs {
             notify_bound_configs(request, env, self.bound)?;
             self.notified.bound_configs = true;
@@ -342,7 +350,7 @@ pub fn guard_build_output(
     output: OutputMode,
     out: &mut dyn Write,
     err: &mut dyn Write,
-) -> Option<i32> {
+) -> Result<Option<String>, i32> {
     let scanned = match base {
         Err(BaseError::Git(detail)) => Err(DxError::infra(detail.clone())),
         _ => build_output::scan(tree, base.ok()),
@@ -350,7 +358,7 @@ pub fn guard_build_output(
     match scanned {
         Err(error) => {
             let message = format!("build-output check failed: {error}");
-            Some(report_failure(
+            Err(report_failure(
                 output,
                 out,
                 err,
@@ -365,18 +373,35 @@ pub fn guard_build_output(
                     .iter()
                     .map(|finding| format!("{}: {}", finding.path, finding.reason))
                     .collect();
-                return Some(operational_build_output(output, out, err, &lines));
+                return Err(operational_build_output(output, out, err, &lines));
             }
-            let note = report.committed_skipped?;
-            let message = format!("build-output check: {note}");
-            if output == OutputMode::Json {
-                let notice = NoticeEvent::warning(NoticeCode::FilesUnchecked, message);
-                return emit_built(out, notice_event(&notice)).err();
-            }
-            dx_output::write_stderr(err, format_args!("dx: {message}\n"));
-            None
+            Ok(report
+                .committed_skipped
+                .map(|note| format!("build-output check: {note}")))
         }
     }
+}
+
+#[inline]
+pub fn report_committed_unchecked(
+    note: Option<&str>,
+    command: &str,
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<(), i32> {
+    let Some(note) = note else {
+        return Ok(());
+    };
+    if output == OutputMode::Json {
+        let notice = NoticeEvent {
+            related_command: Some(command.to_owned()),
+            ..NoticeEvent::warning(NoticeCode::FilesUnchecked, note)
+        };
+        return emit_built(out, notice_event(&notice));
+    }
+    dx_output::write_stderr(err, format_args!("dx: {note}\n"));
+    Ok(())
 }
 
 pub(crate) fn read_skip_notes(
@@ -803,7 +828,7 @@ fn run_quality_request(
             let (shared, notified, capture) = checks.split();
             (Some(shared), notified, capture)
         });
-    let planned_reports = match plan_quality_reports(request, &mut env) {
+    let (planned_reports, committed_unchecked) = match plan_quality_reports(request, &mut env) {
         Ok(planned) => planned,
         Err(exit) => return exit,
     };
@@ -865,6 +890,7 @@ fn run_quality_request(
     let notices = Notices {
         bound: &bound,
         checks: &checks,
+        committed_unchecked: committed_unchecked.as_deref(),
         notified: &mut *notified,
         unchecked: &unchecked,
         unplaced: &unplaced,
@@ -1531,7 +1557,7 @@ fn shared_build_run(
 fn plan_quality_reports(
     request: &QualityRequest,
     env: &mut Env<'_>,
-) -> Result<Vec<PlannedReport>, i32> {
+) -> Result<(Vec<PlannedReport>, Option<String>), i32> {
     let planned_reports = plan_reports(
         env.workspace,
         request.command,
@@ -1539,18 +1565,18 @@ fn plan_quality_reports(
         &request.common.output,
     )
     .map_err(|error| pre_exec(request.common.output, env.out, env.err, &error.to_string()))?;
-    if request.guards_build_output()
-        && let Some(exit) = guard_build_output(
+    let committed_unchecked = if request.guards_build_output() {
+        guard_build_output(
             env.tree,
             base_commit(env.workspace, env.query_runner).as_deref(),
             request.common.output,
             env.out,
             env.err,
-        )
-    {
-        return Err(exit);
-    }
-    Ok(planned_reports)
+        )?
+    } else {
+        None
+    };
+    Ok((planned_reports, committed_unchecked))
 }
 
 fn announce_quality_start(

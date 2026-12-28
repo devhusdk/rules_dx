@@ -1,10 +1,10 @@
 """Tests that a recipe's actions do not depend on the command line's target and host flags, that FAMILIES names prebuilt tools, that no recipe action takes the host's Xcode, that recipes share the tools they build, and that source mode builds a prebuilt tool from source."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//cli/prebuilt:tools.bzl", "PREBUILT_TOOLS")
+load("//cli/prebuilt:tools.bzl", "ANY_HOST", "PREBUILT_TOOLS")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
-load(":recipe.bzl", "ANY_HOST", "FAMILIES", "recipe_keys", "recipe_name")
+load(":recipe.bzl", "FAMILIES", "recipe_keys", "recipe_name")
 
 visibility("private")
 

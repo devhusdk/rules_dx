@@ -255,7 +255,7 @@ fn parse_rust_diagnostics(
         };
         let children = lenient_children(&diagnostic.children);
         let mut suggestions = Vec::new();
-        collect_suggestions(tool, &children, checked, &mut suggestions)?;
+        collect_suggestions(tool, &children, checked, &mut 0, &mut suggestions)?;
         let rule_id = diagnostic.code.map_or_else(String::new, |rule| rule.code);
         if RULES_WITH_BREAKING_FIXES.contains(&rule_id.as_str()) {
             for suggestion in &mut suggestions {
@@ -369,15 +369,23 @@ fn collect_suggestions(
     tool: &'static str,
     messages: &[ClippyMessage],
     file: &str,
+    groups: &mut u64,
     out: &mut Vec<Suggestion>,
 ) -> Result<(), ParseError> {
     for message in messages {
-        for span in &message.spans {
+        let replacements = message
+            .spans
+            .iter()
+            .filter(|span| span.suggested_replacement.is_some());
+        let mut group = Vec::new();
+        let mut whole = true;
+        for span in replacements {
             if let (Some(replacement), Some(applicability)) = (
                 span.suggested_replacement.as_ref(),
-                span.suggestion_applicability.as_ref(),
-            ) && let Some(applicability) = fix_applicability(applicability)
-                && checked_source(&[file], &span.file_name).is_some()
+                span.suggestion_applicability
+                    .as_deref()
+                    .and_then(fix_applicability),
+            ) && checked_source(&[file], &span.file_name).is_some()
             {
                 if span.byte_start > span.byte_end {
                     return Err(ParseError::Shape {
@@ -385,15 +393,28 @@ fn collect_suggestions(
                         detail: format!("inverted suggestion span in {}", message.message),
                     });
                 }
-                out.push(Suggestion {
+                group.push(Suggestion {
                     start: span.byte_start,
                     end: span.byte_end,
+                    group: *groups,
                     replacement: replacement.as_bytes().to_vec(),
                     applicability,
                 });
+            } else {
+                whole = false;
             }
         }
-        collect_suggestions(tool, &lenient_children(&message.children), file, out)?;
+        if whole && !group.is_empty() {
+            out.append(&mut group);
+            *groups += 1;
+        }
+        collect_suggestions(
+            tool,
+            &lenient_children(&message.children),
+            file,
+            groups,
+            out,
+        )?;
     }
     Ok(())
 }
@@ -479,6 +500,7 @@ mod tests {
             vec![Suggestion {
                 start: 19,
                 end: 33,
+                group: 0,
                 replacement: b"\"x\".is_empty()".to_vec(),
                 applicability: FixApplicability::Safe,
             }]
@@ -680,6 +702,7 @@ mod tests {
             vec![Suggestion {
                 start: 0,
                 end: 1,
+                group: 0,
                 replacement: b"y".to_vec(),
                 applicability: FixApplicability::Unsafe,
             }]

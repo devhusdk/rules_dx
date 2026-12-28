@@ -1,13 +1,20 @@
 # Python
 
-This directory helps you build, run and test Python code with rules_dx.
-The [Python page](https://devhusdk.github.io/rules_dx/docs/languages/python.html) shows setup, every rule and the tools dx runs.
+Build, run and test Python code with rules_dx. The
+[Python page](https://devhusdk.github.io/rules_dx/docs/languages/python.html)
+lists setup, every rule and the tools dx runs.
 
 ## Dependencies
 
-Add the package to `pyproject.toml`, then run `dx generate --apply`. dx writes
-`uv.lock` if it is missing, and adds the `pypi` hub to `MODULE.bazel`. A hub
-is a Bazel repository that holds one target per locked package:
+Add the package to `pyproject.toml` and run `dx generate --apply`, or add it in
+one step:
+
+```sh
+dx add --apply pypi:requests
+```
+
+dx writes `uv.lock` if it is missing and adds the `pypi` hub (a repository with
+one target per locked package) to `MODULE.bazel`:
 
 ```starlark
 uv = use_extension("@rules_dx//python:extensions.bzl", "uv")
@@ -20,50 +27,31 @@ uv.project(
 use_repo(uv, "pypi")
 ```
 
-To add another package and refresh the lock:
-
-```sh
-dx add --apply pypi:requests
-```
-
-An import whose top-level module matches a package in `uv.lock` resolves to
-`@pypi//<name>`. With another `hub_name`, it resolves to that hub.
-
-When the import has another name, such as `markdown_it` from `markdown-it-py`,
-`dx generate --apply` looks in the wheels that `uv.lock` lists. It then adds the
-mapping to a `BUILD.bazel` file for you:
+Imports resolve to `@pypi//<name>`. When the import name differs from the
+package, `dx generate --apply` finds it in the locked wheels and writes the
+mapping for you:
 
 ```starlark
 # gazelle:resolve python markdown_it @pypi//markdown_it_py
-```
-
-When several locked packages share the top-level module, such as `google`, it
-maps the first part of the name that only one of them has:
-
-```starlark
 # gazelle:resolve python google.auth @pypi//google_auth
-# gazelle:resolve python google.cloud.storage @pypi//google_cloud_storage
 ```
 
-Add the line yourself when the package has no wheel, or when several packages
-have the same module.
+Add the line yourself when the package has no wheel or two packages provide the
+same module.
 
-dx picks wheels that run on glibc 2.28 and macOS 14.0, whatever the build
-machine has. When a package only has wheels for a newer version, set that
-version in `.bazelrc`:
+Wheels must run on glibc 2.28 and macOS 14.0. If a package only has newer ones,
+raise the version in `.bazelrc`:
 
 ```text
 common:linux --@@rules_py+//py:platform_version=2.39
 ```
 
-A package without a wheel that fits is built from its source distribution. A
-Windows DLL that comes prebuilt with its PDB in there stays as it is.
+A package without a fitting wheel is built from source.
 
 ### Move an existing project
 
-Run `dx init --apply` in a project that has no `pyproject.toml` with a
-`[project]` table yet. dx reads these files in every folder and writes one
-`pyproject.toml` at the root:
+Run `dx init --apply` in a project whose `pyproject.toml` has no `[project]`
+table. dx writes one at the root from these files:
 
 | Tool           | Files                                                         |
 | -------------- | ------------------------------------------------------------- |
@@ -74,35 +62,24 @@ Run `dx init --apply` in a project that has no `pyproject.toml` with a
 | PDM            | `pyproject.toml`, `pdm.lock`                                  |
 | conda, pixi    | the PyPI packages in `environment.yml` and `pixi.toml`        |
 
-- dx keeps the versions of an old lock in `uv.lock` when they still fit.
-- When the packages fit no later Python than the one dx runs, dx locks them for
-  that one only and writes its range in `requires-python`.
-- When the packages of some folders exclude each other on every Python, or no
-  version of a package fits what each folder asks for, dx makes a dependency
-  group for each set of folders that fits together, and lists the groups under
-  `conflicts` in `[tool.uv]`. Such a group also holds the development packages
-  and extras of its folders. dx writes which folder belongs to which group in
-  `[tool.dx.dep-group-folders]`.
-- Development packages become dependency groups. Extras stay extras.
-- dx names what it can't move, such as conda packages, scripts and the login of
-  a private package index, and says what to do about it.
-- dx runs `setup.py` to read it. Run the import only on code you trust.
+It keeps old locked versions when they still fit. Development packages become
+dependency groups and extras stay extras. When folders need incompatible
+versions, dx makes a group for each set that fits and records it in
+`[tool.dx.dep-group-folders]`. It names what it can't move, such as conda
+packages or private index logins. dx runs `setup.py` to read it, so only do this
+with code you trust.
 
 ### Dependency groups
 
-A program or a test gets only the packages of the group that its `dep_group`
-names. The groups are the names in `[dependency-groups]` of `pyproject.toml`,
-and each also has the project's own `dependencies` and what its extras in
-`[project.optional-dependencies]` need. Without that table there is one group
-with the name of the project.
+A program or test gets only the packages of its `dep_group`, which is a name in
+`[dependency-groups]`. Every group also has the project `dependencies`. Without
+the table there is one group, named after the project. An extra listed under
+`[tool.uv]` `conflicts` belongs to no group: name it in one, such as
+`gpu = ["shop[cuda]"]`.
 
-An extra that you list under `conflicts` in `[tool.uv]` is in no group. Name it in
-the group that needs it, such as `gpu = ["shop[cuda]"]` in the project `shop`.
-
-`dx generate --apply` writes the `dep_group` of each `python_binary`,
-`python_test` and `python_bench` that has none, also of those you wrote yourself. It takes the
-group that has all the packages the target uses. When several do, it takes the
-group you name for the folder, else the one with the most packages:
+`dx generate --apply` sets `dep_group` on each `python_binary`, `python_test` and
+`python_bench` that has none, picking a group with everything the target imports.
+To prefer a group for some folders (paths relative to `pyproject.toml`):
 
 ```toml
 [tool.dx.dep-group-folders]
@@ -110,116 +87,51 @@ ads = ["src/ads"]
 shared = ["src/mail", "src/shop"]
 ```
 
-The folders are relative to `pyproject.toml`, and also count for the folders in
-them. A group you wrote stays, unless no project has it any more. When no group
-fits, dx prints which packages are missing. Bazel skips such a target in
-`//...`, and dx says so. Put the packages in one group, then run dx again.
-
-The `dep_group` of a `python_library` only tells `dx check` which packages to
-check it with. A program that uses the library picks its own. dx writes one when
-you name a group for the folder. Without one, `dx check` takes each package from
-the first group, by name, that has it. `dx check` skips a library when its group
-lacks a package that the library or one of its `deps` uses.
+If no group fits, dx lists the missing packages and Bazel skips the target in
+`//...`. A library's `dep_group` only affects `dx check`.
 
 ### Writing targets
 
-`python_test` runs pytest by default, so pytest must be in your project
-dependencies. To run a `main` script instead, set `runner = "plain"`.
-A plain script fails when it defines a `test_*` function, a `TestCase` or a
-`Test*` class that nothing in the file names or could find, such as an imported
-runner. Drop `runner = "plain"` to run such a test with pytest.
-The check stays silent when the rest of the file uses anything imported, even a
-`ROOT = Path(...)` constant, a `-> Path` annotation on a helper or
-`sys.exit(0)`: a forgotten test in such a script is not reported.
-`dx generate` sets `runner = "plain"` for a test file that calls
-`unittest.main()`, does not import `pytest`, and defines no bare `test`
-functions. Every other test gets `@pypi//pytest`. With either runner,
+Name each test file `*_test.py` and put it next to the file it tests. `dx generate`
+fails on a `test_*.py` file or a `tests.py` that holds tests, and prints the
+`git mv` that renames it.
+
+`python_test` runs pytest, so add `pytest` to your dependencies. To run a plain
+`main` script, set `runner = "plain"`; `dx generate` does this for files that
+call `unittest.main()` without importing pytest. A plain script with `test_*`
+functions that nothing runs fails. A test file with no tests fails too.
+
+Warnings fail a test. Set `warnings_as_errors = False` to allow them.
 `tempfile` writes under `TEST_TMPDIR`.
 
-If you also run `pytest` without dx, name your test folders. Otherwise pytest
-collects the tests of every package through the `bazel-*` links:
+pytest reads the nearest `pytest.toml`, `pytest.ini`, `pyproject.toml`,
+`tox.ini` or `setup.cfg`, and `dx generate` adds it to each test's `data`. Every
+`pytest-*` package of the `dep_group` is included. If you also run `pytest`
+outside dx, set `testpaths` so it skips the `bazel-*` links.
 
-```toml
-[tool.pytest.ini_options]
-testpaths = ["app"]
-```
+A test under `tests/` can open data files by path but can't change them, so copy
+them to `tmp_path` first.
 
-A test file that skips itself, or that `collect_ignore` names, passes. A file
-without tests fails.
+`importlib.metadata` sees your project when uv would install it (`[build-system]`
+or `tool.uv.package = true`): `dx generate` adds a `project_metadata` target.
+Re-run it after changing the name, version or entry points.
 
-pytest reads its settings from the nearest `pytest.toml` or `pytest.ini` above
-the test, or from a `pyproject.toml`, `tox.ini` or `setup.cfg` with a pytest
-section. `dx generate` makes a `pytest_config` target for that file and adds it
-to the `data` of each `python_test` under it that runs pytest.
+Each folder with an `__init__.py` gets one `python_library`, so add the file to
+folders you import from. Folders that import each other in a circle are merged
+into one library; `tests` folders and folders with their own `BUILD.bazel` stay
+separate.
 
-`dx generate` finds dependencies by their imports. A pytest plugin needs no
-import, so each pytest test also gets every `pytest-*` package of its
-`dep_group`.
-
-A pytest test under a `tests` or `test` folder gets each package below it that
-has data files, so it can open them by path. A test can't change the files in
-`data`. Copy them to `tmp_path` and change the copy:
-
-```python
-import shutil
-from pathlib import Path
-
-
-def test_write(tmp_path: Path) -> None:
-    files = shutil.copytree(Path(__file__).parent / "files", tmp_path / "files")
-    (files / "a.txt").write_text("two")
-```
-
-`importlib.metadata` finds your own project the same way as after `uv sync`.
-This needs a project that uv installs: it has a `[build-system]` table or
-`tool.uv.package = true`. `dx generate` then makes a `project_metadata` target
-with the name, version and entry points from `pyproject.toml`. Run it again
-after you change them. A version that is `dynamic` reads as `0.0.0`.
-
-Each folder with an `__init__.py` gets one `python_library` with its files. Add
-the file to a folder that other code imports: `from tools.hosts import load`
-needs `tools/__init__.py`. When
-folders of a package import each other in a circle, the top folder of the
-package gets one library with all their files. A test beside such files is named
-after its folder too, such as `json_test_tag`. These folders keep their own
-targets:
-
-- a folder named `tests` or `test`, with everything below it
-- a folder with its own `BUILD.bazel` file
-
-A package that has a `conftest.py` in another subfolder stays split. dx then
-names the dependency that it leaves out.
-
-`python_test` runs the interpreter with `-Werror`, so a warning fails the
-test. On one target, set `warnings_as_errors = False` to allow warnings.
-
-`python_bench` is a `python_test` for `dx bench`. List `pytest-benchmark` in
-your project dependencies and `@pypi//pytest_benchmark` in `deps`.
-`dx generate --apply` sets `dep_group` to the group that has it. Each benchmark becomes one row of
-`dx-bench.json`, in seconds.
-
-`dx test` runs each benchmark once and measures nothing, so `benchmark.stats` is
-`None` there. It also runs the tests in the file that do not use `benchmark`;
-`dx bench` skips them.
+For benchmarks use `python_bench` with `pytest-benchmark`
+(`@pypi//pytest_benchmark` in `deps`). `dx bench` writes each to
+`dx-bench.json` in seconds; `dx test` runs them once without measuring, and
+`benchmark.stats` is `None` there.
 
 ### Django
 
-`dx generate` reads the settings module that `manage.py` names in
-`DJANGO_SETTINGS_MODULE`, and the settings files it imports with `import *`. It
-adds these to the `deps` of `manage_bin`:
-
-- the settings module
-- what `INSTALLED_APPS`, `MIDDLEWARE`, `ROOT_URLCONF`, `WSGI_APPLICATION` and
-  `ASGI_APPLICATION` name
-- the `migrations`, `templatetags` and `management/commands` folders of your apps
-
-It reads names written as strings in lists and tuples. Add the rest to the
-`deps` of `manage_bin` by hand, for example an app from an environment variable
-or a package that only `STORAGES` names. When dx finds no package for a name, it
-prints a notice and goes on.
-
-Add your templates, static files and tests in the `BUILD.bazel` file next to
-`manage.py`:
+`dx generate` reads the settings module from `manage.py` and adds it, your apps,
+middleware, URLconf, migrations and commands to the `deps` of `manage_bin`. It
+only sees names written as strings, so add anything else by hand. Add templates,
+static files and tests next to `manage.py`:
 
 ```starlark
 load("@rules_dx//python:defs.bzl", "python_library", "python_test")
@@ -235,31 +147,32 @@ python_library(
 python_test(
     name = "django_test",
     srcs = ["manage.py"],
-    args = ["test"],
+    args = [
+        "test",
+        "--pattern=*_test.py",
+    ],
     main = "manage.py",
     runner = "plain",
     deps = [":site"],
 )
 ```
 
-Add `":site"` to the `deps` of `manage_bin` too. `dx generate --apply` adds the
-apps to `django_test` as well.
+Add `":site"` to the `deps` of `manage_bin` too, then:
 
-Run the server with `dx run //:manage_bin -- runserver`.
+```sh
+dx run //:manage_bin -- runserver
+```
 
-`dx test` runs `manage.py test`, and counts it as one test. Django finds the
-tests in each app itself, so in the folders below `django_test` a `tests.py`
-stays in the library of its app. If a warning stops the tests, set
-`warnings_as_errors = False` on `django_test`.
-
-Without a `django_test`, `dx generate` writes a pytest target for each `tests.py`
-with tests in it, and these need your settings. When you add `django_test`
-later, delete those targets and run `dx generate --apply` again.
+`dx test` runs `manage.py test` as one test. Django looks for `test*.py` unless
+you pass `--pattern=*_test.py`, so rename the `tests.py` that `startapp` writes,
+for example to `views_test.py`. Without a `django_test`, `dx generate` writes a
+pytest target per `*_test.py` file with tests, which needs your settings; delete
+those when you add `django_test`.
 
 ### FastAPI
 
-`dx generate` writes a `python_binary` for `app/main.py` when the file starts
-the server:
+`dx generate` writes a `python_binary` for `app/main.py` when it starts the
+server:
 
 ```python
 import uvicorn
@@ -272,8 +185,6 @@ if __name__ == "__main__":
     uvicorn.run(app, host="127.0.0.1", port=8000)
 ```
 
-Then add the import to `deps` and run it:
-
 ```sh
 dx generate --apply
 dx run //app:app_bin
@@ -283,33 +194,19 @@ Tests that use `TestClient` need no setup.
 
 ### Run a package
 
-With a `demo/__main__.py`, run `dx generate --apply`, then:
+With a `demo/__main__.py`:
 
 ```sh
+dx generate --apply
 dx run //demo:__main___bin
 ```
 
-If `__main__.py` has a relative import, such as `from .main import greet`, the
-binary runs it as `python -m demo` does:
-
-```starlark
-python_binary(
-    name = "__main___bin",
-    imports = [".."],
-    main = "__main__.py",
-    main_module = "demo.__main__",
-    deps = [":demo"],
-)
-```
-
-`main_module` is the module to run. `main` is the file it is in.
+If `__main__.py` uses relative imports, the target sets
+`main_module = "demo.__main__"` so it runs like `python -m demo`.
 
 ### Protobuf and gRPC
 
-`python_proto_library` generates the Python module of a `protobuf_library`.
-`python_grpc_library` generates the client and server stubs of the services in
-a `protobuf_library`. The `protobuf_library` can be in any package. Add `grpcio` to
-`pyproject.toml`, then:
+Add `grpcio` to `pyproject.toml`, then:
 
 ```starlark
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
@@ -333,15 +230,12 @@ python_grpc_library(
 )
 ```
 
-- It generates stubs for the `.proto` files of `proto` only. Give each
-  `protobuf_library` with a service its own `python_grpc_library`.
-- `grpc` names the `grpcio` target. The default is `@pypi//grpcio`. In a folder with its
-  own `pyproject.toml`, `dx generate` writes the target of that folder.
+Each `python_grpc_library` covers only the `.proto` files of its `proto`. `grpc`
+names the `grpcio` target (default `@pypi//grpcio`).
 
-The stubs need a `grpcio` at least as new as the `grpcio-tools` that
-generated them. With an older one, the import fails with
-`The grpc package installed is at version`. Then generate the stubs with your
-own `grpcio-tools`:
+The stubs need a `grpcio` at least as new as the `grpcio-tools` that made them.
+If the import fails with `The grpc package installed is at version`, generate
+with your own `grpcio-tools`:
 
 1. Add `grpcio-tools` at the version of your `grpcio`, such as `1.74.0`:
 
@@ -393,11 +287,11 @@ Every `python_grpc_library` of the build uses that one tool.
 To change a `ruff` rule, edit `ruff.toml` at the workspace root; dx binds it.
 See [Tool config files](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality-tools.md#tool-config-files).
 
-- `ty` uses the `ty.toml` at the workspace root instead of the config rules_dx ships. To start from a copy of the shipped rules, run `dx config override ty`. See [Configs you copy](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/config.md#configs-you-copy).
-- `ast_grep` reports comments that turn a check off without a reason, such as `# noqa: F401`. See [Block lint suppressions](https://github.com/devhusdk/rules_dx/blob/main/docs/ast-grep.md).
-- `pydoclint` compares numpy-style docstrings with the code: arguments, return values and exceptions. Write a type as in the signature, such as `count : int`, not `count : int, optional`. It does not check docstrings in another style.
+- A root `ty.toml` replaces the shipped `ty` config. Start from a copy with `dx config override ty`. See [Configs you copy](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/config.md#configs-you-copy).
+- `ast_grep` reports suppressions without a reason, such as `# noqa: F401`. See [Block lint suppressions](https://github.com/devhusdk/rules_dx/blob/main/docs/ast-grep.md).
+- `pydoclint` checks numpy-style docstrings. Write types as in the signature (`count : int`, not `count : int, optional`).
 
-To turn one of them off, remove it in `MODULE.bazel`:
+To turn one off:
 
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
@@ -406,42 +300,27 @@ dx.tools(language = "python", lint = ["-pydoclint"])
 
 ### Run or turn off one check
 
-To run one check of one target, name both:
-
 ```sh
 dx lint //app:server
 ```
 
-Use `dx format` or `dx typecheck` for the other checks.
-
-To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
-
-Each Python target also declares its checks as targets: `<name>.format`, `<name>.lint` and
-`<name>.typecheck`. For `python_fuzz_test`, they start with `<name>_bin`
-instead of `<name>`. These names are reserved. If your `BUILD` file already has a
-target with one of them, Bazel stops with an error that the name is already used.
-Rename your target, or turn that check off with its tag.
+Use `dx format` or `dx typecheck` for the other checks. Turn a check off for a
+target with the tag `no-format`, `no-lint` or `no-typecheck`. Each target also
+declares `<name>.format`, `<name>.lint` and `<name>.typecheck`
+(`<name>_bin.*` for `python_fuzz_test`), so don't reuse those names.
 
 ## Toolchain
 
-rules_dx fetches its own Python. To name the version in your root
-`MODULE.bazel`:
+rules_dx fetches Python. You can name the version in your root `MODULE.bazel`:
 
 ```starlark
 python = use_extension("@rules_dx//python:extensions.bzl", "python")
 python.toolchain(python_version = "3.12")
 ```
 
-Python 3.12 is the only version that rules_dx pins. Set `requires-python` in
-`pyproject.toml` so that it allows 3.12, such as `">=3.12"`, and lock again.
-With `">=3.13"`, `uv.lock` has no wheels for 3.12, and dx tries to build the
-packages from source.
-`dx generate` names the `pyproject.toml` whose
-`requires-python` leaves out this version.
-
-A version rules_dx does not pin fails and lists the pinned ones. Only the one
-`python.toolchain` tag of the root module counts. A tag in a dependency's `MODULE.bazel`
-is ignored.
+3.12 is the only pinned version, so `requires-python` must allow it, such as
+`">=3.12"`. With `">=3.13"`, packages are built from source. Only the root
+module's tag counts.
 
 ## Packaging
 
@@ -458,38 +337,22 @@ python_extension(
 )
 ```
 
-`dx generate` does not know which module the extension provides. Name it in the
-root `BUILD.bazel` file, here for an extension in the folder `ext`:
+Tell `dx generate` which module it provides, in the root `BUILD.bazel`, then run
+`dx generate --apply`:
 
 ```starlark
 # gazelle:resolve python fast //ext:fast
 ```
 
-Then run `dx generate --apply`. It adds the extension to the `deps` of each
-target that has `import fast`.
-
-The extension builds with the hermetic C++ toolchain, and the hermetic
-interpreter imports it. Hermetic means Bazel fetches a pinned copy, so
-nothing comes from the host. These compiler and platform pairs build it:
-
-| Compiler | Platform                  |
-| -------- | ------------------------- |
-| LLVM     | linux_x86_64, linux_arm64 |
-| GCC      | linux_x86_64, linux_arm64 |
-| clang-cl | windows_x86_64            |
-| cl.exe   | windows_x86_64            |
-
-Any other pair fails at analysis, the step where Bazel reads BUILD files
-before it runs anything. On Windows the extension links the dynamic CRT, so
-an app that ships it must also ship `msvcp140` and `vcruntime140*` from
-the hermetic MSVC runtime.
+It builds with the hermetic (Bazel-fetched) C++ toolchain: LLVM or GCC on Linux
+x86_64 and arm64, clang-cl or cl.exe on Windows x86_64. On Windows, ship
+`msvcp140` and `vcruntime140*` with your app.
 
 ### Rust modules
 
-`dx generate` writes a `rust_shared_library` for a PyO3 module that you build
-with maturin, but does not connect it to your Python package. The import stops
-with `ModuleNotFoundError`. Connect them yourself in the `BUILD.bazel` file of
-the Python package. This example is for `module-name = "demo._native"`:
+`dx generate` writes a `rust_shared_library` for a PyO3/maturin module but does
+not connect it to your package, so the import fails with `ModuleNotFoundError`.
+For `module-name = "demo._native"` on Linux:
 
 ```starlark
 load("@rules_dx//python:defs.bzl", "python_library")
@@ -517,19 +380,14 @@ python_library(
 )
 ```
 
-- The `genrule` copies the Rust library to the file name that Python looks for.
-  These lines work on Linux.
-- `data` also lists the Rust library itself, because the copy needs the C++
-  runtime that comes with it.
-- `pyi_srcs` lists the type stub, so `dx typecheck` knows the functions of the
-  module.
-
+The `genrule` gives the library the file name Python looks for, `data` brings
+its C++ runtime, and `pyi_srcs` lets `dx typecheck` see the functions.
 `dx generate --apply` keeps these lines.
 
 ### Runfiles
 
-`python_binary` needs a runfiles directory; a runfiles manifest alone is not
-enough. On Windows, `.dx/bazelrc` turns the directory on.
+`python_binary` needs a runfiles directory, not just a manifest. On Windows
+`.dx/bazelrc` turns it on.
 
 ## Platforms
 

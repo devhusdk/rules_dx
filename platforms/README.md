@@ -14,13 +14,16 @@ rust_binary(
 
 `dx build //:agent` now builds for Linux on arm64 from any host. Dependencies build for the same platform.
 
-Each entry is a platform name like `linux_x86_64`, an OS name like `linux`, or the label of your own `platform` target. A target without `platforms` builds for the platform of the build: the host, or the one you pass to `dx`:
+Each entry is a platform name (`linux_x86_64`), an OS name (`linux`) or your
+own `platform` target. Without `platforms`, a target builds for the host, or
+for what you pass:
 
 ```sh
 dx build --platform linux_arm64 //:agent
 ```
 
-When the build is for none of the listed platforms, the target builds for the first entry. If that entry is an OS name, the target builds for the first full name in the list with that OS, or else for this default:
+If the build's platform isn't listed, the target builds for the first entry.
+For an OS name, that is the first full name in the list with that OS, or else:
 
 | OS        | Default          |
 | --------- | ---------------- |
@@ -32,21 +35,20 @@ When the build is for none of the listed platforms, the target builds for the fi
 | `web`     | `web_wasm32`     |
 | `windows` | `windows_x86_64` |
 
-To link a Linux program against musl instead of glibc, add `_musl` to the name: `linux_arm64_musl` or `linux_x86_64_musl`.
-
-The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the names, and the hosts that can't build for them.
-
-On Linux, `dx` runs only on distributions that use glibc. It does not run on musl distributions such as Alpine.
+Add `_musl` (`linux_x86_64_musl`, `linux_arm64_musl`) to link against musl
+instead of glibc. `dx` itself needs a glibc distribution, so it doesn't run on
+Alpine. The
+[support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html)
+lists the names and which hosts can't build them.
 
 ## Build for every listed platform
 
-`dx build` builds a target for one platform. In CI, build each target for every platform it lists:
+`dx build` builds each target for one platform. In CI, build all of them
+([details](../docs/cli/commands/build.md#platforms)):
 
 ```sh
 dx build --all-platforms //...
 ```
-
-[`dx build`](../docs/cli/commands/build.md#platforms) lists what it does with failures and skipped targets.
 
 ## Pick values per platform
 
@@ -67,18 +69,16 @@ cc_binary(
 )
 ```
 
-A key is one of these. The most specific key wins.
-
-1. A platform name, such as `linux_arm64`.
-2. An OS name, such as `linux`.
-3. A group: `apple` (iOS and macOS), `posix` (Android, iOS, Linux and macOS) or `wasm` (WASI and web).
-4. `default`, for every other platform. Without it, those platforms fail the build.
-
-When two groups cover the same OS, add a key for that OS.
+A key is, from most to least specific: a platform name (`linux_arm64`), an OS
+name (`linux`), a group (`apple` for iOS and macOS, `posix` for Android, iOS,
+Linux and macOS, `wasm` for WASI and web), or `default`. Without `default`,
+unmatched platforms fail the build. When two groups cover the same OS, add a key
+for that OS.
 
 ## Set the oldest OS version
 
-`min_os` on a binary, test or app sets the oldest version of Android, iOS or macOS it runs on. It covers everything the target links:
+`min_os` on a binary, test or app sets the oldest Android, iOS or macOS it runs
+on, for everything it links:
 
 ```starlark
 load("@rules_dx//cc:defs.bzl", "cc_binary")
@@ -90,15 +90,14 @@ cc_binary(
 )
 ```
 
-An OS you leave out keeps its default. The defaults are also the lowest versions rules_dx supports. They are under `min_os` in [platforms.json](platforms.json).
+Defaults are under `min_os` in [platforms.json](platforms.json); they are also
+the lowest supported. On iOS, the build checks C, C++, Rust and Swift programs
+after linking.
 
-For iOS, the build checks each C, C++, Rust and Swift binary and test after linking. It fails when the program is built for another platform or needs a newer iOS version.
-
-On a library, `min_os` only checks. An app, binary or test that builds the library for an older version fails with an error that names the library and the version it needs. Set `min_os` on that app, binary or test.
-
-A library with `min_os` is tagged `manual`. `//...` builds and lints it at its own `min_os` through the target `<name>_min_os`. Depend on `<name>`, never on `<name>_min_os`.
-
-A library that lists its own `platforms` builds for its `min_os` when it moves to its platform.
+On a library, `min_os` only checks: an app that builds it for an older version
+fails and names the library, so set `min_os` on the app. A library with
+`min_os` is tagged `manual`; `//...` builds it through `<name>_min_os`. Depend
+on `<name>`.
 
 ## Package for several platforms
 
@@ -121,7 +120,7 @@ android_apk(
 )
 ```
 
-How many platforms a rule takes, and what it makes for each:
+What each packaging rule takes and makes:
 
 - [Android apps](../android/README.md)
 - [Apple apps and frameworks](../apple/README.md)
@@ -131,11 +130,12 @@ How many platforms a rule takes, and what it makes for each:
 
 ## Run tests
 
-A test runs on the platform it builds for, so it needs an execution platform of that kind. A test with `platforms = ["wasip1_wasm32"]` needs none: it runs under Wasmtime on the host.
+A test needs an execution platform that matches what it builds for. Except
+`wasip1_wasm32`, which runs under Wasmtime on your machine.
 
 ## Build WebAssembly
 
-Two platform names build WebAssembly: `wasip1_wasm32` for modules that run outside a browser, and `web_wasm32` for the browser.
+`wasip1_wasm32` is for modules outside a browser, `web_wasm32` for the browser.
 
 | Language                              | `wasip1_wasm32`                         | `web_wasm32`                                    |
 | ------------------------------------- | --------------------------------------- | ----------------------------------------------- |
@@ -146,10 +146,4 @@ Two platform names build WebAssembly: `wasip1_wasm32` for modules that run outsi
 | [Rust](../rust/README.md#webassembly) | Builds and tests                        | Builds, and tests with `rust_wasm_bindgen_test` |
 | [Zig](../zig/README.md#webassembly)   | Builds and tests                        | Builds                                          |
 
-A rule of any other language fails and names the platform it cannot build for.
-
-What is missing, and why:
-
-- C++ has no standard library on `wasip1_wasm32`: the LLVM toolchain does not build one for WASI yet.
-- `web_wasm32` has no C library, because a browser has no system calls for one to use.
-- Dart has no `wasip1_wasm32`: the WebAssembly that its compiler writes needs a JavaScript host.
+Other languages fail and name the platform they can't build for.

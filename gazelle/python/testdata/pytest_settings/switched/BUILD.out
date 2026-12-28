@@ -8,8 +8,8 @@ filegroup(
 )
 
 python_test(
-    name = "test_switched",
-    srcs = ["test_switched.py"],
+    name = "switched_test",
+    srcs = ["switched_test.py"],
     data = [":pytest_config"],
     imports = ["."],
     deps = ["@pypi//pytest"],

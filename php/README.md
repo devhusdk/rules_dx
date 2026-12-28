@@ -230,6 +230,12 @@ deprecation is missing.
 - Each package takes its own `.php` files plus every `.php` under `src/`
   that has no `BUILD` file of its own. One library holds a whole tree, so
   namespaces that refer to each other do not form dependency cycles.
+- Files that only configure a tool get no target: `.php-cs-fixer.php`,
+  `.php-cs-fixer.dist.php`, `.phpstorm.meta.php`, `ecs.php`,
+  `monorepo-builder.php`, `phpstan-baseline.php`, `rector.php`,
+  `rector.dist.php`, `scoper.inc.php` and `*.neon.php`. The same names below
+  `src/`, `tests/` or `test/` are code. To lint and format one, list it in a
+  `php_library` of your own, which `dx generate` keeps.
 - Any other folder gets its own library. When folders under a directory that
   `autoload` or `autoload-dev` in `composer.json` names use each other in a
   circle, that directory gets one library with all their files, and a test in

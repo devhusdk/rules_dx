@@ -254,6 +254,14 @@ typescript_binary(
 )
 ```
 
+`dx generate` writes the first two targets for you when `MODULE.bazel` has this
+line. Without it, `dx generate` fails on the import of a generated module with
+`unresolved import`:
+
+```starlark
+bazel_dep(name = "aspect_rules_ts")
+```
+
 Import the module from the directory of the `.proto` file:
 
 ```ts

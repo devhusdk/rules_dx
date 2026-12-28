@@ -1,6 +1,6 @@
 use crate::list::{eol, indent, line_end, line_of, line_start, part, replace};
 use crate::{DEV, Dependency, Error, Format, Manifest, NORMAL, New};
-use dx_lockfiles::cabal::{Depend, package};
+use dx_lockfiles::cabal::{Depend, package, spec_version};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Cabal;
@@ -15,12 +15,13 @@ impl Format for Cabal {
             )));
         }
         let is_dev = new.group == DEV;
+        let requirement = readable(text, new.requirement)?;
         let found = depends(text)?;
         if let Some(old) = found
             .iter()
             .find(|entry| entry.dev == is_dev && entry.name == new.name)
         {
-            return change(text, old, new.requirement);
+            return change(text, old, &requirement);
         }
         let first = found
             .iter()
@@ -36,7 +37,7 @@ impl Format for Cabal {
             .iter()
             .rfind(|entry| entry.field == first.field)
             .unwrap_or(first);
-        let entry = format!("{} {}", new.name, new.requirement);
+        let entry = format!("{} {requirement}", new.name);
         append(text, last, &entry)
     }
 
@@ -160,6 +161,19 @@ fn depends(text: &str) -> Result<Vec<Depend>, Error> {
     Ok(package(text)
         .map_err(|error| Error::new(error.to_string()))?
         .depends)
+}
+
+fn readable(text: &str, requirement: &str) -> Result<String, Error> {
+    let Some(version) = requirement.strip_prefix("^>=") else {
+        return Ok(requirement.to_owned());
+    };
+    let spec = spec_version(text).map_err(|error| Error::new(error.to_string()))?;
+    if spec.is_some_and(|major| major >= 2) {
+        return Ok(requirement.to_owned());
+    }
+    let next = next_major(version)
+        .ok_or_else(|| Error::new(format!("{version:?} is not a version number")))?;
+    Ok(format!(">={version} && <{next}"))
 }
 
 fn next_major(version: &str) -> Option<String> {

@@ -32,7 +32,7 @@ pub use self::lock_files::{
     cabal_freeze, cargo_lock, composer_lock, cpanfile_snapshot, dub_selections, gemfile_lock,
     json_locks, julia_manifest, luarocks_lock, mix_lock, package_resolved,
 };
-pub use self::members::{cabal_packages, locked_members};
+pub use self::members::{cabal_manifests, cabal_packages, locked_members};
 pub(crate) use self::npm::shares_pnpm_lock;
 pub use self::npm::{PnpmLayout, npm_ignore_workspace, pnpm_layout};
 pub use self::selectors::{Selectors, select, split_selectors};

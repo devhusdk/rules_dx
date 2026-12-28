@@ -88,6 +88,8 @@ cc_library(
             "/FI$(execpath flang-rt/lib/runtime/stl-overrides.h)",
         ],
         "@rules_cc//cc/compiler:msvc-cl": [
+            "/D__SIZE_TYPE__=size_t",
+            "/D_WIN32_WINNT=0x0A00",
             "/EHs-c-",
             "/GR-",
         ],

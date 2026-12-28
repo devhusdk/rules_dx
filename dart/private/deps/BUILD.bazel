@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
@@ -8,12 +8,6 @@ exports_files([
     "pubspec.lock",
     "pubspec.yaml",
 ])
-
-dx_lock_check(
-    name = "dx_dart_deps_lock_check",
-    ecosystem = "pub",
-    set = "dx_dart_deps",
-)
 
 module_srcs(name = "module_srcs")
 
@@ -26,3 +20,5 @@ starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
+
+dx_dependency_set(name = "dx_dart_deps")

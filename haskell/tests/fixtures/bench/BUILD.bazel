@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("@rules_dx//tools/testing:bench_output.bzl", "dx_bench_output_test")
 load("//core:fuzz_bench_tests.bzl", "dx_sized_bench_test")
 load("//core/testing:check_targets.bzl", "check_results_tests")
@@ -77,12 +77,6 @@ check_results_tests(
     owner = "sum_bench_bin",
 )
 
-dx_lock_check(
-    name = "haskell_bench_hackage_lock_check",
-    ecosystem = "cabal",
-    set = "haskell_bench_hackage",
-)
-
 haskell_library(
     name = "bench_lib",
     srcs = ["src/Bench.hs"],
@@ -94,3 +88,5 @@ starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
+
+dx_dependency_set(name = "haskell_bench_hackage")

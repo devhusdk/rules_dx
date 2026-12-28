@@ -1,7 +1,7 @@
 use super::dep_edit::{self, ConfiguredTarget, EditIo, EditVerb};
-use super::update_add_missing::{Registries, manifest_for};
 use super::update_outdated::registry_fetch;
 use super::update_prune::removal;
+use super::update_registries::{Registries, manifest_for};
 use core::slice;
 use dx_depcheck::Removal;
 use dx_ecosystems::{Language, UpdateSet};

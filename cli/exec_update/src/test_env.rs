@@ -63,14 +63,6 @@ impl QueryRunner for GraphRules<'_> {
     }
 }
 
-pub(crate) const CARGO_AND_NPM: &str = r#"crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
-crate.from_cargo(name = "crates", cargo_lock = "//rs:Cargo.lock", cargo_toml = "//rs:Cargo.toml")
-use_repo(crate, "crates")
-npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
-npm.npm_translate_lock(name = "npm", pnpm_lock = "//web:pnpm-lock.yaml")
-use_repo(npm, "npm")
-"#;
-
 pub(crate) fn all_sets(root: &Path) -> Vec<ResolvedTarget> {
     dependency_sets::load(root)
         .expect("sets")

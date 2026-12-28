@@ -1,5 +1,6 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@npm_node_app//:defs.bzl", "npm_link_all_packages")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("//core:defs.bzl", "json_library", "markdown_library", "starlark_library", "yaml_library")
 
 exports_files([
@@ -33,3 +34,5 @@ yaml_library(
     testonly = True,
     srcs = ["pnpm-workspace.yaml"],
 )
+
+dx_dependency_set(name = "dx_js_node_app")

@@ -14,15 +14,22 @@ dx updates one [dependency set](dependency-sets.md) at a time. A dependency set 
 
 ```sh
 dx update --apply go
-dx update --apply --prune --add-missing crates
+dx update --apply --prune crates
 dx update --apply crates:anyhow 1.0.100
 dx update --pr crates
+```
+
+Each set also has three targets, such as `crates.update`, `crates.license` and `crates.security`, where your BUILD files declare the set. `bazel run` on one runs `dx update`, `dx license` or `dx security` on that set. `dx generate --apply` writes them.
+
+```sh
+bazel run //:crates.update
+bazel run //:crates.update -- --apply
 ```
 
 ## Usage
 
 ```text
-dx update [--apply [--prune] [--add-missing]] [--offline] [selector ...]
+dx update [--apply [--prune]] [--offline] [selector ...]
 dx update --outdated [--fail-on info|warning|error] [selector ...]
 dx update --pr [--automerge=none|patch|minor|all] [--min-age=<days>] [--allow-major] [--max-prs=<n>] [--export=<dir>] [selector ...]
 dx update [--apply] [--offline] <set:package> <version>
@@ -31,23 +38,22 @@ dx update --apply <set:package>
 
 ## Flags
 
-| Flag                                                         | What it does                                                                                                                                        |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--apply`                                                    | Writes the updates instead of only checking.                                                                                                        |
-| `--prune`                                                    | Needs `--apply`. Removes unused dependencies from the manifests. Not with `--pr`.                                                                   |
-| `--add-missing`                                              | Needs `--apply`. Declares dependencies that a target uses but no manifest declares, at their latest stable version. Not with `--offline` or `--pr`. |
-| `--outdated`                                                 | Lists packages whose newest stable version is outside the declared range. Not with `--apply` or a version.                                          |
-| `--pr`                                                       | Opens or refreshes one pull request per dependency set. Not with `--outdated`, `--apply`, `--offline` or a version.                                 |
-| `--automerge=none\|patch\|minor\|all`                        | Auto-merge level. Default `patch`. Needs `--pr`.                                                                                                    |
-| `--min-age=<days>`                                           | Skips versions published fewer than this many days ago. Default `7`. `0` turns it off. At most `36500`. Needs `--pr`.                               |
-| `--allow-major`                                              | Includes major version updates. Needs `--pr`.                                                                                                       |
-| `--max-prs=<n>`                                              | Opens no new pull request once `n` `dx-update/` pull requests are open. Default `5`. Needs `--pr`.                                                  |
-| `--export=<dir>`                                             | Writes each update to this directory and changes nothing on GitHub. Needs `--pr`. See [Export](#export).                                            |
-| `--offline`                                                  | Runs without network. A set that cannot run offline fails with `offline_required`.                                                                  |
-| `--fail-on info\|warning\|error`                             | Needs `--outdated`. Unused and missing dependencies are warnings, so `warning` (the default) and `info` exit `1` when any is listed.                |
-| `--bazel-startup-option <token>`                             | Passes one Bazel startup option to every Bazel run. Repeatable. Takes `--output_base=<path>` or `--output_user_root=<path>`.                        |
-| `-o`, `--output text\|json`                                  | Sets the output format. Default `text`, or `json` when a coding agent runs dx. JSON streams events while the command runs.                          |
-| `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color` | [Global flags](README.md#global-flags).                                                                                                             |
+| Flag                                                         | What it does                                                                                                                         |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `--apply`                                                    | Writes the updates instead of only checking.                                                                                         |
+| `--prune`                                                    | Needs `--apply`. Removes unused dependencies from the manifests. Not with `--pr`.                                                    |
+| `--outdated`                                                 | Lists packages whose newest stable version is outside the declared range. Not with `--apply` or a version.                           |
+| `--pr`                                                       | Opens or refreshes one pull request per dependency set. Not with `--outdated`, `--apply`, `--offline` or a version.                  |
+| `--automerge=none\|patch\|minor\|all`                        | Auto-merge level. Default `patch`. Needs `--pr`.                                                                                     |
+| `--min-age=<days>`                                           | Skips versions published fewer than this many days ago. Default `7`. `0` turns it off. At most `36500`. Needs `--pr`.                |
+| `--allow-major`                                              | Includes major version updates. Needs `--pr`.                                                                                        |
+| `--max-prs=<n>`                                              | Opens no new pull request once `n` `dx-update/` pull requests are open. Default `5`. Needs `--pr`.                                   |
+| `--export=<dir>`                                             | Writes each update to this directory and changes nothing on GitHub. Needs `--pr`. See [Export](#export).                             |
+| `--offline`                                                  | Runs without network. A set that cannot run offline fails with `offline_required`.                                                   |
+| `--fail-on info\|warning\|error`                             | Needs `--outdated`. Unused and missing dependencies are warnings, so `warning` (the default) and `info` exit `1` when any is listed. |
+| `--bazel-startup-option <token>`                             | Passes one Bazel startup option to every Bazel run. Repeatable. Takes `--output_base=<path>` or `--output_user_root=<path>`.         |
+| `-o`, `--output text\|json`                                  | Sets the output format. Default `text`, or `json` when a coding agent runs dx. JSON streams events while the command runs.           |
+| `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color` | [Global flags](README.md#global-flags).                                                                                              |
 
 `--report` and options after `--` exit `2`.
 
@@ -77,7 +83,7 @@ dx update --outdated apps/web   # list newer versions in those sets
 
 ## Check and apply
 
-A check validates the selected sets and writes nothing. `--apply` refreshes the locks.
+A check validates the selected sets and writes nothing. `--apply` refreshes the locks. This is the only check that your lock files are current: `bazel build` and `dx check` do not look.
 
 - `--apply` runs the pinned tool of each set, such as cargo, pnpm or uv. [Dependency Sets](dependency-sets.md) says what runs for each.
 - `uv`, `ruby`, `cabal` and `cpan` sets run their lock tool in check mode: current, or failed when stale.
@@ -87,13 +93,13 @@ A check validates the selected sets and writes nothing. `--apply` refreshes the 
 - Sets dx cannot check report `unsupported` and fail the run. Refresh them with `dx update --apply <set>`. A bare `dx update` exits `1` when any set is unsupported.
 - Checks that run Bazel restore any manifest or lock they changed and fail the set with `check_wrote`, naming the restored paths.
 - When a set fails under `--apply`, dx puts its manifests and locks back as they were and names them in the failure line: `<paths> (restored)`. The other sets keep their updates. If dx cannot put a file back, the line names the file and what to do.
-- When no set was updated, dx also puts `MODULE.bazel.lock` back. When `--prune` or `--add-missing` fails, it puts every selected set back. Both print `dx: update_restored: <paths> (restored)` on stderr.
+- When no set was updated, dx also puts `MODULE.bazel.lock` back. When `--prune` fails, it puts every selected set back. Both print `dx: update_restored: <paths> (restored)` on stderr.
 - When the updated sets are fine but `MODULE.bazel.lock` cannot be refreshed, the run fails, restores that file and prints the `bazel mod deps` command to run after you fix the error.
 - If you stop dx during an update, it restores nothing. Review the changes with `git diff`.
 - A check with `--offline` runs without downloads for `cargo`, `npm` and `uv` sets, for `maven` sets whose lock rules_jvm_external wrote, and for Flutter `pub` sets. A `composer` check ignores the flag. The other sets fail with `offline_required`.
 - For every set, `--apply --offline` fails with `offline_required`, unless [Dependency Sets](dependency-sets.md) says otherwise.
 
-### Prune and add missing
+### Prune
 
 `--prune` deletes the declarations that `--outdated` lists as `unused:`, then refreshes the locks. It deletes an entry only when the entry has its own line. An entry that shares its line with others, or that spans several lines, stays, and you remove it by hand:
 
@@ -101,29 +107,11 @@ A check validates the selected sets and writes nothing. `--apply` refreshes the 
 dx: update_unpruned: <set>: <name> (<manifest>:<line>): the entry shares its line with others or spans several lines; remove it by hand
 ```
 
-Before it deletes anything, dx checks that your BUILD files are current. If `dx generate` has pending changes, no manifest is changed and the run fails. Run `dx generate --apply` first. `--prune` and `--add-missing` also fail when Bazel cannot read your BUILD files, and dx then puts your manifests back as they were. Packages that dx could not check stay, and each prints `dx: update_unchecked:` with the reason. Each removal prints on stderr:
+Before it deletes anything, dx checks that your BUILD files are current. If `dx generate` has pending changes, no manifest is changed and the run fails. Run `dx generate --apply` first. `--prune` also fails when Bazel cannot read your BUILD files, and dx then puts your manifests back as they were. Packages that dx could not check stay, and each prints `dx: update_unchecked:` with the reason. Each removal prints on stderr:
 
 ```text
 dx: update_pruned: <set>: <name> (removed from <manifest>:<line>): no target used it; if needed, declare it again and add <label> to deps or data
 ```
-
-`--add-missing` declares the packages that `--outdated` lists as `missing:` for `cargo`, `npm`, `uv` and `ruby` sets, at the latest stable version, then refreshes the locks once. Each addition prints on stderr:
-
-```text
-dx: update_added: <set>: <name> <version> (added to <manifest>)
-```
-
-`--add-missing` takes the names from the lock file and looks up each one in the public registry of the language. This sends the name to that registry. [`dx add`](add.md) without a version also looks up names that the lock file does not know. If a public package has the same name as your private one, it adds the public package, so declare your private packages by hand.
-
-dx does not look up a new package, and fails for it, when:
-
-- The lock file has the package from another registry.
-- `cargo`: `.cargo/config.toml` in the set directory or a folder above it sets another default registry or replaces crates.io.
-- `npm`: `.npmrc` or `pnpm-workspace.yaml` in the set directory sets another registry for its scope or for all packages.
-- `ruby`: a `source` line of the `Gemfile` outside a block names another registry or an address that dx cannot read, or `.bundle/config` sets a mirror for rubygems.org.
-- `uv`: `uv.toml` exists, or `[tool.uv]` names an index.
-
-dx does not read your own settings outside the workspace.
 
 ## Output
 
@@ -293,7 +281,7 @@ Unused dependencies:
 
 Missing dependencies:
 
-- A package is missing when a target uses its label and the lock file holds it, but no manifest of the set declares it: `missing: <set>: <name> (used by <label>)`, with the first such target. Workspace members and packages that a member declares are not listed.
+- A package is missing when a target uses its label and the lock file holds it, but no manifest of the set declares it: ``missing: <set>: <name> (used by <label>); add it with `dx add` or to the manifest by hand``, with the first such target. Workspace members and packages that a member declares are not listed.
 - When several sets share a hub, the set with the manifest nearest to the target lists the package.
 - An import that no `deps` entry covers is not listed here. `dx generate` reports it.
 - JSON emits an `update_missing` warning per missing entry.
@@ -301,7 +289,8 @@ Missing dependencies:
 For both:
 
 - The run exits `1` when any unused or missing entry is listed, unless `--fail-on=error`.
-- Fix them with `dx update --apply --prune` and `dx update --apply --add-missing`. [Prune and add missing](#prune-and-add-missing) says what each can edit.
+- Fix unused entries with `dx update --apply --prune`. [Prune](#prune) says what it can edit.
+- Declare a missing package with [`dx add`](add.md), or write it in the manifest by hand.
 
 ### Exit codes of `--outdated`
 

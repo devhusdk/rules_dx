@@ -13,6 +13,7 @@ load(":build_text_tests.bzl", "build_text_tests")
 load(":cells_tests.bzl", "cells_tests")
 load(":check_targets_tests.bzl", "check_targets_tests")
 load(":config_tests.bzl", "config_subject_tests")
+load(":dependency_set_tests.bzl", "dependency_set_tests")
 load(":entry_tests.bzl", "entry_tests")
 load(":exec_tests.bzl", "exec_gate_tests")
 load(":execution_tests.bzl", "fixture_execution_tests")
@@ -24,7 +25,6 @@ load(":hub_tests.bzl", "hub_tests")
 load(":jammy_runtime_tests.bzl", "jammy_runtime_tests")
 load(":license_tests.bzl", "license_tests")
 load(":limit_gate_tests.bzl", "limit_gate_tests")
-load(":lock_check_tests.bzl", "lock_check_tests")
 load(":lock_hub_tests.bzl", "duplicate_hub", "lock_hub_tests", "repeated_hub")
 load(":module_tags_tests.bzl", "foreign_tag", "module_tags_tests", "repeated_name", "repeated_tag")
 load(":native_coverage_tests.bzl", "native_coverage_tests")
@@ -202,7 +202,7 @@ proto_unit_tests(name = "proto_unit")
 
 harness_link_tests(name = "harness_link")
 
-lock_check_tests(name = "lock_check")
+dependency_set_tests(name = "dependency_set")
 
 hermetic_launcher_tests(
     name = "hermetic_launcher",
@@ -379,6 +379,7 @@ starlark_library(
         "cells_tests.bzl",
         "check_targets_tests.bzl",
         "config_tests.bzl",
+        "dependency_set_tests.bzl",
         "direct_sources.bzl",
         "entry_point.bzl",
         "entry_tests.bzl",
@@ -392,7 +393,6 @@ starlark_library(
         "jammy_runtime_tests.bzl",
         "license_tests.bzl",
         "limit_gate_tests.bzl",
-        "lock_check_tests.bzl",
         "lock_hub_tests.bzl",
         "module_tags_tests.bzl",
         "native_coverage_tests.bzl",

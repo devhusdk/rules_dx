@@ -18,7 +18,7 @@ const TestKind = "kotlin_test"
 
 var SupportedExts = []string{".kt"}
 
-var testNames = common.TestNames{Prefix: "Test", Suffixes: []string{"Test", "Tests", "TestCase"}}
+var testNames = common.TestNames{Prefix: "Test", Suffixes: []string{"Test", "Tests", "TestCase"}, FrameworkSuffixes: map[string]string{"Spec": common.Kotest}}
 
 var sourceRoots = common.NewJVMSourceRoots(languageName, SupportedExts, testNames, Parse, fileClass).WithSourceSets(projectSets)
 

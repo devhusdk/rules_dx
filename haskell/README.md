@@ -99,6 +99,13 @@ haskell_cabal_paths(
 The module has `version`, read from the `.cabal` file. It has no functions for
 data files, such as `getDataFileName`.
 
+### Use the `MIN_VERSION` macros
+
+Code with `{-# LANGUAGE CPP #-}` can test the version of a package, such as
+`#if MIN_VERSION_base(4,18,0)`. Set `version` on each target that does so, for
+example `version = "0.1.0.0"`. Without it the macros are not defined and the
+build fails with `'MIN_VERSION_base' is not defined`.
+
 ### How Hackage packages build
 
 Each Hackage package becomes one repository. Bazel fetches its sdist by the

@@ -203,9 +203,12 @@
 			"archives/cosign_windows_x86_64"
 		],
 		"dotnet/pins.json": [
+			"archives/aspnetcore_ref",
 			"archives/csharpier",
 			"archives/fantomas",
+			"archives/fsharp_core",
 			"archives/libfuzzer_dotnet",
+			"archives/netcore_ref",
 			"archives/rules_dotnet"
 		],
 		"elixir/pins.json": [

@@ -2,6 +2,7 @@ package dx.java.maven;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.apache.maven.model.Dependency;
 import org.apache.maven.model.DependencyManagement;
@@ -66,7 +67,8 @@ final class PomReader {
         .setTwoPhaseBuilding(true)
         .setLocationTracking(true)
         .setSystemProperties(System.getProperties())
-        .setModelResolver(new PomResolver(files, repositories, List.of(repositories.central())));
+        .setModelResolver(
+            new PomResolver(files, repositories, Map.of("central", repositories.central())));
   }
 
   static List<Dependency> managed(final ModelBase model) {

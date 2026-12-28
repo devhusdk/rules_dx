@@ -15,6 +15,7 @@ julia_library(
 julia_test(
     name = "App_test",
     srcs = ["test/runtests.jl"],
+    data = ["test/fixtures/number.txt"],
     deps = [":App"],
 )
 

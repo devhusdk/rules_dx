@@ -91,7 +91,7 @@ pub fn low(
 #[inline]
 pub fn low_message(path: &Path, free: u64) -> String {
     format!(
-        "{} free at {}; free disk space with `dx worktree prune --apply`",
+        "{} free at {}; free disk space with `dx clean --disk --apply`",
         ops::size(free),
         path.display()
     )
@@ -227,10 +227,7 @@ mod tests {
     fn low_message_names_the_free_space_and_the_path() {
         let message = low_message(Path::new("/out"), 512u64 << 20u32);
         assert!(message.contains("free at /out;"), "{message}");
-        assert!(
-            message.ends_with("`dx worktree prune --apply`"),
-            "{message}"
-        );
+        assert!(message.ends_with("`dx clean --disk --apply`"), "{message}");
     }
 
     #[test]

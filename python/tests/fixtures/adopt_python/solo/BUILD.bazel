@@ -19,6 +19,7 @@ python_test(
         ":pure",
         "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
+        "@dx_pypi_fixtures//pytest_benchmark",
     ],
 )
 

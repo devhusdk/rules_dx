@@ -3,7 +3,6 @@ use std::ffi::OsString;
 
 use clap::{Args, Parser, ValueEnum};
 use dx_platform_names::PLATFORM_NAMES;
-use dx_platforms::HOST_PLATFORMS;
 
 use super::command::COMMANDS;
 use super::invocation::ReportRequest;
@@ -180,6 +179,7 @@ pub(crate) struct Flags {
     pub capabilities: bool,
     pub ci: Option<Ci>,
     pub clean_bazel: bool,
+    pub clean_disk: bool,
     pub color: Option<String>,
     pub compare: Option<String>,
     pub coverage: bool,
@@ -536,7 +536,7 @@ flag_group! {
             value_delimiter = ',',
             value_name = "LIST",
             value_parser = host_key,
-            help = "Lint for each listed host, such as linux_arm64, from this host (comma list; repeatable; not with --apply or --diff)"
+            help = "Lint for each listed host or platform, such as linux_arm64 or web_wasm32, from this host (comma list; repeatable; not with --apply or --diff)"
         )]
         hosts: Vec<String>,
     }
@@ -710,6 +710,13 @@ flag_group! {
     ExpungeFlag, {
         #[arg(long, overrides_with = "expunge", conflicts_with = "clean_bazel", help = "Also run `bazel clean --expunge` (not with --bazel)")]
         expunge: bool,
+    }
+}
+
+flag_group! {
+    CleanDiskFlag, {
+        #[arg(long = "disk", overrides_with = "clean_disk", conflicts_with_all = ["clean_bazel", "expunge"], help = "Instead, list old slots, Bazel output bases and downloads to delete, or delete them with --apply (not with --bazel or --expunge)")]
+        clean_disk: bool,
     }
 }
 
@@ -894,7 +901,7 @@ flag_group! {
             value_name = "DAYS",
             overrides_with = "download_age",
             value_parser = clap::value_parser!(u32).range(..=36_500),
-            help = "List repository cache downloads unused for this many days, or delete them with --apply (prune only; default 30; max 36500)"
+            help = "List repository cache downloads unused for this many days, or delete them with --apply (needs --disk; default 30; max 36500)"
         )]
         download_age: Option<u32>,
     }
@@ -902,7 +909,7 @@ flag_group! {
 
 flag_group! {
     BasesFlag, {
-        #[arg(long, overrides_with = "bases", help = "List every free slot's output base that Bazel placed, or delete them with --apply (prune only)")]
+        #[arg(long, overrides_with = "bases", help = "List every free slot's output base that Bazel placed, or delete them with --apply (needs --disk)")]
         bases: bool,
     }
 }
@@ -1125,6 +1132,10 @@ command_args! {
         output: OutputFlag,
         bazel: CleanBazelFlag,
         expunge: ExpungeFlag,
+        disk: CleanDiskFlag,
+        apply: ApplyFlag,
+        bases: BasesFlag,
+        download_age: DownloadAgeFlag,
     };
     Update => 14, SelectorTail, {
         output: OutputFlag,
@@ -1178,12 +1189,9 @@ command_args! {
     Worktree => 22, ActionTail, {
         output: OutputFlag,
         path_only: PathOnlyFlag,
-        apply: ApplyFlag,
         create: CreateFlag,
         force: ForceFlag,
         disk: DiskFlag,
-        bases: BasesFlag,
-        download_age: DownloadAgeFlag,
     };
     Fuzz => 23, ScopeTail, {
         output: OutputFlag,
@@ -1228,12 +1236,12 @@ fn report_request(raw: &str) -> Result<ReportRequest, dx_error::DxError> {
 }
 
 fn host_key(raw: &str) -> Result<String, dx_error::DxError> {
-    if HOST_PLATFORMS.contains(&raw) {
+    if PLATFORM_NAMES.contains(&raw) {
         Ok(raw.to_owned())
     } else {
         Err(dx_error::DxError::usage(format!(
             "unknown host {raw:?}: want {}",
-            HOST_PLATFORMS.join("|")
+            PLATFORM_NAMES.join("|")
         )))
     }
 }

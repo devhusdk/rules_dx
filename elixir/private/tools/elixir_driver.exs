@@ -70,6 +70,7 @@ defmodule DxElixirDriver do
         opts: [],
         requires: [],
         apps: [],
+        mix_apps: [],
         configs: [],
         package: "",
         erl_libs: []
@@ -104,7 +105,10 @@ defmodule DxElixirDriver do
       {"MIX_HOME", Path.join(dir, ".mix")},
       {"MIX_PATH", false},
       {"PATH", path}
-      | erl_libs_env(Enum.map(config.erl_libs, &Path.join(srcdir, &1)))
+      | erl_libs_env(
+          mix_build(dir, srcdir, config) ++
+            Enum.map(config.erl_libs, &Path.join(srcdir, &1))
+        )
     ]
 
     {helpers, tests} =
@@ -172,6 +176,21 @@ defmodule DxElixirDriver do
       true ->
         System.halt(0)
     end
+  end
+
+  defp mix_build(dir, srcdir, config) do
+    lib = Path.join([dir, "_build", "test", "lib"])
+
+    copied =
+      for app <- config.mix_apps,
+          root <- config.erl_libs,
+          source = Path.join([srcdir, root, app]),
+          File.dir?(source) do
+        File.mkdir_p!(lib)
+        File.cp_r!(source, Path.join(lib, app))
+      end
+
+    if copied == [], do: [], else: [lib]
   end
 
   defp elixirc(out, args) do
@@ -332,6 +351,9 @@ defmodule DxElixirDriver do
 
   defp parse(["--app", app | rest], config),
     do: parse(rest, %{config | apps: [app | config.apps]})
+
+  defp parse(["--mix-app", app | rest], config),
+    do: parse(rest, %{config | mix_apps: [app | config.mix_apps]})
 
   defp parse(["--mix-config", spec | rest], config),
     do: parse(rest, %{config | configs: [spec | config.configs]})

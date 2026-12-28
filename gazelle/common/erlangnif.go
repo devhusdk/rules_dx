@@ -75,3 +75,11 @@ func ProjectFiles(args language.GenerateArgs, dir, manifest string, keep func(na
 func IsLocalPath(src string) bool {
 	return src != "" && !strings.ContainsAny(src, ":\\") && !strings.HasPrefix(src, "/") && !strings.Contains("/"+src+"/", "/../")
 }
+
+func TestData(args language.GenerateArgs, dir, manifest, languageName string, rep Reporter, isSource func(file string) bool) ([]string, error) {
+	return ProjectFiles(args, dir, manifest, func(file string) bool {
+		return !strings.HasPrefix(path.Base(file), ".") && !isSource(file) &&
+			!slices.Contains(args.Config.ValidBuildFileNames, path.Base(file)) && IsLocalPath(file) &&
+			!GitIgnored(args.Config, path.Join(args.Rel, file), false, languageName, rep.Fail)
+	})
+}

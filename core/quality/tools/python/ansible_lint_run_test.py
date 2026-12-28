@@ -16,6 +16,7 @@ from ansible_lint_runner import (
     write_files,
 )
 
+INVALID_CONFIG = 3
 VAULT = """$ANSIBLE_VAULT;1.1;AES256
 63663964333362343066633137633261653463366463376535653862316235373264623662663063
 6161326634373934666536323237353639356365333066350a336466326164353935316264376362
@@ -330,3 +331,80 @@ if __name__ == "__main__":
                 text = pathlib.Path(root, "site.yml").read_text(encoding="utf-8")
             assert run.returncode in {0, VIOLATIONS_FOUND}, run.stderr
             assert text == LOWER_CASE_COMMAND
+
+    @pytest.mark.parametrize(
+        ("config", "message"),
+        [
+            (
+                "skip_list: [name\n",
+                (
+                    "lint/config.yml:2:1: invalid YAML: while parsing a flow sequence: "
+                    "did not find expected ',' or ']'"
+                ),
+            ),
+            (
+                "profile: min\n---\nprofile: basic\n",
+                (
+                    "lint/config.yml:2:1: invalid YAML: expected a single document in the "
+                    "stream: but found another document"
+                ),
+            ),
+            (
+                "# é\nprofile: !unknown min\n",
+                (
+                    "lint/config.yml:2:10: invalid YAML: "
+                    "could not determine a constructor for the tag '!unknown'"
+                ),
+            ),
+            (
+                "# é\nprofile: \x01min\n",
+                (
+                    "lint/config.yml:2:10: invalid YAML: "
+                    "control characters are not allowed"
+                ),
+            ),
+            (
+                "unknown: 1\n",
+                (
+                    "Invalid configuration file lint/config.yml. $ Additional properties "
+                    "are not allowed ('unknown' was unexpected). "
+                    "See https://docs.ansible.com/projects/lint/configuring/"
+                ),
+            ),
+        ],
+        ids=["syntax", "documents", "tag", "character", "key"],
+    )
+    def test_a_broken_config_is_named_in_one_line(
+        self, config: str, message: str
+    ) -> None:
+        """The only output is the project's path of the config and what is wrong."""
+        run = run_lint(
+            {
+                "lint/config.yml": config,
+                "site.yml": PLAYBOOK.format(method="ansible.builtin.sudo"),
+            },
+            ["-c", "lint/config.yml"],
+        )
+        assert (run.returncode, run.stdout) == (INVALID_CONFIG, ""), run.stderr
+        (line,) = run.stderr.splitlines()
+        assert message in line
+        assert str(pathlib.Path(tempfile.gettempdir())) not in line
+
+    def test_another_error_of_the_config_shows_in_full(self) -> None:
+        """An exception that is no YAML error keeps its traceback."""
+        run = run_lint(
+            {
+                "lint.yml": "skip_list: [2026-01-01]\n",
+                "site.yml": PLAYBOOK.format(method="ansible.builtin.sudo"),
+            },
+            ["-c", "lint.yml"],
+        )
+        assert run.returncode not in {0, VIOLATIONS_FOUND, INVALID_CONFIG}
+        assert "Traceback" in run.stderr
+        assert "TypeError" in run.stderr
+
+    def test_invalid_yaml_in_a_playbook_is_a_finding(self) -> None:
+        """A playbook that is not YAML is reported on its file."""
+        code, findings = lint({"site.yml": "---\n- name: [Report\n"})
+        assert code == VIOLATIONS_FOUND
+        assert {path for _, path, _ in findings} == {"site.yml"}

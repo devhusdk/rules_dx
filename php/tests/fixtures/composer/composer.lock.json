@@ -1,11 +1,45 @@
 {
   "ecosystem": "composer",
   "inputs": {
-    "composer.json": "72e7a350ba50e7d5b56c6def230f0408db0f9cad3fd275c52bf575c1425abd59",
-    "composer.lock": "d20c16e2a0b7339a4e795937c3e850ef1e9edd427ad1eaa374b0e935d10f923f",
+    "composer.json": "b064c6504b7d10c947b8ffdd0fecacddf830e5532de35e7c8647d8c474bf78fb",
+    "composer.lock": "3218be0157942583506a516d42a2036fb3c5d8712101eb30c89966a4794a6f2c",
     "php_version": "eb04a91e00b87b247b12e0caeab5cbbc58accf07c2c146d9519996efdd55d653"
   },
   "packages": [
+    {
+      "archives": [
+        {
+          "sha256": "42d4a26c75ad1a112c6f2aa6b113ca7e92cd7dd0c0e766fe6144c84c218dbbf0",
+          "strip_prefix": "composer-semver-b3f93f7",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/composer/semver/zipball/b3f93f75858c53e9f064d1eacc6a8a00949ea643"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "composer_manifest": {
+          "autoload": {
+            "psr-4": {
+              "Composer\\Semver\\": "src"
+            }
+          },
+          "name": "composer/semver",
+          "require": {
+            "php": "^5.3.2 || ^7.0 || ^8.0"
+          },
+          "type": "library",
+          "version": "3.6.2",
+          "version_normalized": "3.6.2.0"
+        }
+      },
+      "name": "composer/semver",
+      "provides": [
+        "Composer\\Semver"
+      ],
+      "version": "3.6.2"
+    },
     {
       "archives": [
         {

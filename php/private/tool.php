@@ -417,6 +417,12 @@ function stageAutoloader(string $work, string $out): void
     foreach (["composer.json", "vendor/autoload.php"] as $path) {
         stage($work . "/" . $path, $out . "/" . $path);
     }
+    foreach (["autoload_files.php", "include_paths.php"] as $optional) {
+        file_put_contents(
+            $out . "/vendor/composer/" . $optional,
+            "<?php\n\nreturn [];\n",
+        );
+    }
     foreach (scandir($work . "/vendor/composer") ?: [] as $file) {
         if (is_file($work . "/vendor/composer/" . $file)) {
             stage(

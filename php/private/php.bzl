@@ -83,14 +83,25 @@ def _lint(ctx, srcs):
     )
     return [marker]
 
+_COMPOSER_FILES = [
+    "ClassLoader.php",
+    "InstalledVersions.php",
+    "LICENSE",
+    "autoload_classmap.php",
+    "autoload_files.php",
+    "autoload_namespaces.php",
+    "autoload_psr4.php",
+    "autoload_real.php",
+    "autoload_static.php",
+    "include_paths.php",
+    "installed.json",
+    "installed.php",
+]
+
 def stage_root(path):
     """Returns the one output below the autoload root that holds a staged source: its top folder, or a deeper one under `vendor`, which the package links share."""
     parts = path.split("/")
-    if parts[0] != "vendor":
-        return parts[0]
-    if parts[1] == "composer":
-        return "vendor/composer"
-    return "/".join(parts[:3])
+    return "/".join(parts[:3]) if parts[0] == "vendor" else parts[0]
 
 def _autoload(ctx, info, suffix, test = False, bootstrap = None):
     """Stages every source under <name>.php/, links the shared package copies into its vendor folder and runs an offline composer dump-autoload."""
@@ -105,8 +116,12 @@ def _autoload(ctx, info, suffix, test = False, bootstrap = None):
     outputs = {
         "composer.json": ctx.actions.declare_file(root + "/composer.json"),
         "vendor/autoload.php": autoload,
-        "vendor/composer": ctx.actions.declare_directory(root + "/vendor/composer"),
     }
+
+    # Why: a folder would hold the links to packages of the vendor `composer`, such as composer/semver.
+    for name in _COMPOSER_FILES:
+        path = "vendor/composer/" + name
+        outputs[path] = ctx.actions.declare_file(root + "/" + path)
     if test:
         outputs["vendor/bootstrap.php"] = ctx.actions.declare_file(root + "/vendor/bootstrap.php")
     for src in info.transitive_srcs.to_list() + ([bootstrap] if bootstrap else []):

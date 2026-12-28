@@ -294,6 +294,10 @@ func cargoPackageEnv(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bo
 	})
 }
 
+func RegisterWrittenAttr(attr string, kinds []string, written func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool) {
+	writtenAttrs[attr] = ofKinds(written, kinds...)
+}
+
 var typescriptKinds = []string{"typescript_library", "typescript_binary", "typescript_test"}
 
 var omittedDefaults = map[string]attrCheck{

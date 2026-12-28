@@ -1,0 +1,19 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "xml_library")
+
+filegroup(
+    name = "phpunit_config",
+    srcs = ["phpunit.xml"],
+    visibility = ["//nested:__subpackages__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+xml_library(
+    name = "xml_files",
+    srcs = ["phpunit.xml"],
+    visibility = ["//visibility:public"],
+)

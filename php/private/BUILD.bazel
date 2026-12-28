@@ -17,6 +17,7 @@ exports_files([
     "fuzz_driver.php",
     "pcov.BUILD.bazel",
     "php.bzl",
+    "phpunit_runner.php",
     "providers.bzl",
     "shared_autoload.php",
     "tool.php",
@@ -30,6 +31,7 @@ module_srcs(
         "UnreadAnnotations.php",
         "fuzz_driver.php",
         "pcov.BUILD.bazel",
+        "phpunit_runner.php",
         "shared_autoload.php",
         "tool.php",
     ],
@@ -38,6 +40,13 @@ module_srcs(
 php_library(
     name = "fuzz_driver",
     srcs = ["fuzz_driver.php"],
+)
+
+php_library(
+    name = "phpunit_runner",
+    testonly = True,
+    srcs = ["phpunit_runner.php"],
+    deps = [":phpunit"],
 )
 
 php_library(

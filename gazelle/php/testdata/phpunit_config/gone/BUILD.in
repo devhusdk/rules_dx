@@ -1,0 +1,7 @@
+load("@rules_dx//php:defs.bzl", "php_test")
+
+php_test(
+    name = "e_test",
+    srcs = ["ETest.php"],
+    config = "phpunit.xml",
+)

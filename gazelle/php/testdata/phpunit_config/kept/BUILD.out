@@ -1,0 +1,20 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "xml_library")
+load("@rules_dx//php:defs.bzl", "php_test")
+
+php_test(
+    name = "c_test",
+    srcs = ["CTest.php"],
+    config = "phpunit.strict.xml",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+xml_library(
+    name = "xml_files",
+    srcs = ["phpunit.strict.xml"],
+    visibility = ["//visibility:public"],
+)

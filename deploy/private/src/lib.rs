@@ -26,7 +26,6 @@ mod npm;
 mod nuget;
 mod oci;
 mod oci_scan;
-mod octopus;
 mod opam;
 mod packagist;
 mod powershell_gallery;
@@ -62,7 +61,6 @@ pub use npm::*;
 pub(crate) use nuget::{NugetApiCheck, NugetPackage, nuget_main_checked};
 pub(crate) use oci::{OciLayout, OciTarget, archive_oci_layout, oci_main, oci_visit_layer};
 pub(crate) use oci_scan::{OciChecks, ScanMode};
-pub use octopus::*;
 pub(crate) use opam::opam_main;
 pub(crate) use packagist::packagist_main;
 pub(crate) use powershell_gallery::powershell_gallery_main;
@@ -119,17 +117,6 @@ mod tests {
     #[test]
     fn launchers_reject_extra_arguments() {
         let argv = vec!["prog".to_owned(), "out".to_owned(), "extra".to_owned()];
-        let spec = OctopusLaunch {
-            package_rloc: "demo.tar.gz",
-            package: "demo",
-            deploy_name: "demo",
-            project: "demo",
-            channel: "Default",
-            version: "1.0.0",
-            deploy_to: &[],
-            space_default: "",
-            url_default: "https://octopus.example.invalid",
-        };
         assert_eq!(archive_main(&Env::default(), "a", "b", "c", &argv), 1i32);
         assert_eq!(
             pypi_main(
@@ -196,7 +183,6 @@ mod tests {
             ),
             1i32
         );
-        assert_eq!(octopus_main(&Env::default(), &spec, &argv), 1i32);
         assert_eq!(npm_deploy_main(&Env::default(), &argv, "a", "b"), 1i32);
     }
 
@@ -272,18 +258,6 @@ mod tests {
             ),
             1i32
         );
-        let spec = OctopusLaunch {
-            package_rloc: missing,
-            package: "demo",
-            deploy_name: "demo",
-            project: "demo",
-            channel: "Default",
-            version: "1.0.0",
-            deploy_to: &[],
-            space_default: "",
-            url_default: "https://octopus.example.invalid",
-        };
-        assert_eq!(octopus_main(&env, &spec, &argv), 1i32);
         fs::remove_dir_all(&outdir).expect("cleanup");
     }
 
@@ -304,7 +278,6 @@ mod tests {
             &GITHUB_GATE,
             &MAVEN_GATE,
             &OCI_GATE,
-            &OCTOPUS_GATE,
             &NPM_GATE,
             &PUB_GATE,
             &HELM_GATE,
@@ -517,7 +490,6 @@ mod tests {
             ("maven_demo-0.0.0.jar", &b"jar"[..]),
             ("maven_demo-0.0.0.pom", maven_pom.as_bytes()),
             ("release_demo.tar.gz", &b"package"[..]),
-            ("octopus_demo.1.0.0.tar.gz", &b"package"[..]),
             (
                 Ecosystem::Cargo.manifest_name(),
                 &b"[package]\nname = \"crates_demo\"\nversion = \"1.0.0\"\n"[..],
@@ -637,24 +609,11 @@ mod tests {
             ),
             0i32
         );
-        let spec = OctopusLaunch {
-            package_rloc: "octopus_demo.1.0.0.tar.gz",
-            package: "octopus_demo",
-            deploy_name: "octopus_demo",
-            project: "octopus_demo",
-            channel: "Default",
-            version: "1.0.0",
-            deploy_to: &["Production".to_owned(), "Staging".to_owned()],
-            space_default: "Spaces",
-            url_default: "https://octopus.example.invalid",
-        };
-        assert_eq!(octopus_main(&env, &spec, &argv), 0i32);
         assert!(outdir.join("pypi_demo-wheelhouse").is_dir());
         assert!(outdir.join("maven_demo-repo").is_dir());
         assert!(outdir.join("github_demo-release").is_dir());
         assert!(outdir.join("crates_demo-vendor").is_dir());
         assert!(outdir.join("nuget_demo-feed").is_dir());
-        assert!(outdir.join("octopus_demo-drop").is_dir());
         assert!(outdir.join("app-oci-layout").is_dir());
         fs::remove_dir_all(&outdir).expect("cleanup");
     }
@@ -806,23 +765,5 @@ mod tests {
         )
         .expect_err("non-tar image");
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
-
-        let package = scratch.path().join("release_demo.zip");
-        fs::write(&package, b"package").expect("write package");
-        let error_next = octopus_build_drop(
-            &package,
-            &outdir,
-            &OctopusDrop {
-                deploy_name: "octopus_demo",
-                project: "octopus_demo",
-                channel: "Default",
-                version: "1.0.0",
-                deploy_to: &[],
-                space: "",
-                server: "https://octopus.example.invalid",
-            },
-        )
-        .expect_err("non-tar.gz package");
-        assert_eq!(error_next.kind(), io::ErrorKind::InvalidInput);
     }
 }

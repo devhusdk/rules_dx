@@ -53,7 +53,6 @@ Publish with `dx deploy --apply <label>`, the credentials and an
 | Hackage               | [`hackage_deploy`](#hackage_deploy)                                            |
 | LuaRocks              | [`luarocks_deploy`](#luarocks_deploy)                                          |
 | Container registry    | [`oci_image_from_binary`](#oci_image_from_binary), [`oci_deploy`](#oci_deploy) |
-| Octopus Deploy        | [`octopus_deploy`](#octopus_deploy)                                            |
 | PyPI                  | [`pypi_deploy`](#pypi_deploy)                                                  |
 | Helm chart repository | [`helm_chart_deploy`](#helm_chart_deploy)                                      |
 | opam                  | [`opam_deploy`](#opam_deploy)                                                  |
@@ -1620,93 +1619,6 @@ A live run refuses, with exit code 1, when:
 - `OCI_PUBLISH_APPROVED=1` is missing.
 - `scan = "fail"` and the scan finds something or cannot run.
 - `sign = "required"` and there is neither `COSIGN_KEY` nor an OIDC token.
-
-## octopus_deploy
-
-Use `octopus_deploy` to stage one package for Octopus Deploy, push it to an
-Octopus server and create a release.
-
-```starlark
-load("@rules_dx//deploy:defs.bzl", "octopus_deploy")
-
-octopus_deploy(
-    name = "octopus_demo",
-    channel = "Default",
-    deploy_to = ["Production"],
-    project = "octopus_demo",
-    registry_url = "https://octopus.example.com",
-    srcs = ":octopus_demo_package",
-)
-```
-
-- `srcs`: required. One `.tar.gz` named `<package>.<version>.tar.gz`.
-- `project`: required. The Octopus project.
-- `registry_url`: required. The server, an https URL. `OCTOPUS_URL` overrides
-  it.
-- `package`: the Octopus package id. Defaults to `name`.
-- `channel`: defaults to `Default`.
-- `version`: empty by default, which takes the version from the archive file
-  name. When you set it, it must match that version.
-- `deploy_to`: the environments to deploy the release to. Defaults to `[]`.
-- `space`: empty by default, which means the default space. `OCTOPUS_SPACE`
-  overrides it.
-- `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
-
-Check it first. This needs no credentials and pushes nothing:
-
-```sh
-dx deploy //pkg:octopus_demo
-```
-
-The dry run checks the package and the spec, and stages `<name>-drop/` with
-the package and a `would-run.txt`. That file lists the space and the Octopus
-API requests a live run sends, with `{spaceId}` in place of the space id. It
-sends nothing.
-
-Before you publish, you need:
-
-- An Octopus API key for `OCTOPUS_API_TOKEN`.
-
-Publish:
-
-```sh
-OCTOPUS_PUBLISH_APPROVED=1 OCTOPUS_API_TOKEN=... \
-dx deploy --apply //pkg:octopus_demo
-```
-
-`dx` calls the Octopus REST API over https and checks the server certificate.
-It sends, in order:
-
-1. `GET /api/spaces/all` to find the space id. An empty `space` picks the
-   server's default space. Otherwise the space matches by name, ignoring case,
-   then by id.
-2. `POST /api/<spaceId>/packages/raw?overwriteMode=FailIfExists` with the
-   package.
-3. `POST /api/<spaceId>/releases/create/v1` for `project`, `channel` and the
-   version.
-4. `POST /api/<spaceId>/deployments/create/untenanted/v1` with every
-   `deploy_to` entry. Skipped when `deploy_to` is empty.
-
-Deployments are queued, not awaited. The key goes only in the
-`X-Octopus-ApiKey` header. Redirects are not followed. Errors show the server's
-`ErrorMessage` with the key replaced by `[redacted]`.
-
-If the version is already on the server, the upload fails, the run exits 1 and
-the hint names `FailIfExists`. That includes a rerun after a failed release or
-deployment step.
-
-A live run refuses, with exit code 1, when:
-
-- The version is `0.0.0` or `0.0.0-dryrun`.
-- The server URL is not https, or holds a user or password.
-- `OCTOPUS_API_TOKEN` is missing.
-- `OCTOPUS_PUBLISH_APPROVED=1` is missing.
-
-A live run fails, with exit code 1, when:
-
-- The server rejects the key (HTTP 401 or 403).
-- No space matches `space`, or the server has no default space.
-- Any request fails or returns a status outside 2xx.
 
 ## pypi_deploy
 

@@ -48,7 +48,7 @@ pub(crate) fn existing_caller(root: &Path) -> io::Result<Option<String>> {
     Ok(found)
 }
 
-const RELEASE_SECRETS: [&str; 25] = [
+const RELEASE_SECRETS: [&str; 24] = [
     "CLOUDFLARE_API_TOKEN",
     "CONAN_LOGIN_USERNAME",
     "CONAN_PASSWORD",
@@ -67,7 +67,6 @@ const RELEASE_SECRETS: [&str; 25] = [
     "NUGET_API_TOKEN",
     "OCI_API_TOKEN",
     "OCI_API_USER",
-    "OCTOPUS_API_TOKEN",
     "OPAM_API_TOKEN",
     "PACKAGIST_API_TOKEN",
     "PACKAGIST_USERNAME",

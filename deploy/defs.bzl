@@ -27,7 +27,6 @@ load(
     _oci_deploy = "oci_deploy",
     _oci_image = "oci_image",
     _oci_image_from_binary = "oci_image_from_binary",
-    _octopus_deploy = "octopus_deploy",
     _opam_deploy = "opam_deploy",
     _packagist_deploy = "packagist_deploy",
     _powershell_gallery_deploy = "powershell_gallery_deploy",
@@ -64,7 +63,6 @@ nuget_deploy = _nuget_deploy
 oci_deploy = _oci_deploy
 oci_image_from_binary = _oci_image_from_binary
 oci_image = _oci_image
-octopus_deploy = _octopus_deploy
 opam_deploy = _opam_deploy
 packagist_deploy = _packagist_deploy
 powershell_gallery_deploy = _powershell_gallery_deploy

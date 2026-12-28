@@ -42,7 +42,6 @@ pub(crate) enum DeployConfig {
     Npm(NpmConfig),
     Nuget(NugetConfig),
     Oci(OciConfig),
-    Octopus(OctopusConfig),
     Opam(OpamConfig),
     Packagist(PackagistConfig),
     PowershellGallery(PowershellGalleryConfig),
@@ -402,21 +401,6 @@ pub(crate) struct OciConfig {
     #[serde(default = "default_oci_sign")]
     pub sign: String,
     pub tag: String,
-}
-
-#[derive(Debug, PartialEq, Eq, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-#[non_exhaustive]
-pub(crate) struct OctopusConfig {
-    pub channel: String,
-    pub deploy_name: String,
-    pub deploy_to: Vec<String>,
-    pub package: String,
-    pub package_rloc: String,
-    pub project: String,
-    pub registry_url: String,
-    pub space: String,
-    pub version: String,
 }
 
 pub(crate) fn stdout_line(args: fmt::Arguments<'_>) {
@@ -824,21 +808,6 @@ pub(crate) fn run_deploy_config(env: &Env, config: &DeployConfig, argv: &[String
             }
             code
         }
-        DeployConfig::Octopus(ref octopus) => crate::octopus_main(
-            env,
-            &crate::OctopusLaunch {
-                package_rloc: &octopus.package_rloc,
-                package: &octopus.package,
-                deploy_name: &octopus.deploy_name,
-                project: &octopus.project,
-                channel: &octopus.channel,
-                version: &octopus.version,
-                deploy_to: &octopus.deploy_to,
-                space_default: &octopus.space,
-                url_default: &octopus.registry_url,
-            },
-            argv,
-        ),
     }
 }
 
@@ -1133,22 +1102,6 @@ mod tests {
                 cosign_rloc: String::new(),
                 cosign_version: String::new(),
                 cosign_sha256: String::new(),
-            }))
-        );
-        assert_eq!(
-            parse(
-                r#"{"kind":"octopus","config":{"package_rloc":"p","package":"pk","deploy_name":"d","project":"x","channel":"c","version":"1","deploy_to":["A,B","C"],"space":"","registry_url":"https://x"}}"#
-            ),
-            Ok(DeployConfig::Octopus(OctopusConfig {
-                package_rloc: "p".to_owned(),
-                package: "pk".to_owned(),
-                deploy_name: "d".to_owned(),
-                project: "x".to_owned(),
-                channel: "c".to_owned(),
-                version: "1".to_owned(),
-                deploy_to: vec!["A,B".to_owned(), "C".to_owned()],
-                space: String::new(),
-                registry_url: "https://x".to_owned(),
             }))
         );
     }
@@ -1479,17 +1432,6 @@ mod tests {
                 cosign_rloc: String::new(),
                 cosign_version: String::new(),
                 cosign_sha256: String::new(),
-            }),
-            DeployConfig::Octopus(OctopusConfig {
-                package_rloc: "a".to_owned(),
-                package: "demo".to_owned(),
-                deploy_name: "demo".to_owned(),
-                project: "demo".to_owned(),
-                channel: "Default".to_owned(),
-                version: "1.0.0".to_owned(),
-                deploy_to: vec!["Production".to_owned()],
-                space: String::new(),
-                registry_url: "https://octopus.invalid".to_owned(),
             }),
             DeployConfig::AnsibleGalaxy(AnsibleGalaxyConfig {
                 collection_name: "dx.demo".to_owned(),

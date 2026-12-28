@@ -2,47 +2,28 @@ Upstream: held (tweag/rules_haskell)
 
 --- a/haskell/private/cabal_wrapper.py
 +++ b/haskell/private/cabal_wrapper.py
-@@ -151,25 +151,45 @@
+@@ -151,25 +151,28 @@
  
  recache_db()
  
 -def ghcversion_file():
 -    """Returns the rts ghcversion.h relative to the working directory.
-+def path_in_execroot(path):
-+    """Returns path relative to the working directory, or None outside the execroot.
++def ghc_header_args(directory):
++    """Returns options that keep GHC's header paths out of interface files.
  
 -    GHC force-includes this header in every CPP run and records its path in
 -    the interface files. Inside the execroot the default path is absolute and
 -    names the sandbox, so pass it relative to keep interface files
 -    reproducible. Returns None if the header is not inside the execroot.
-+    ghc-pkg reports resolved paths. The toolchain repository resolves into the
-+    repository contents cache, whose directory names are random, so map such a
-+    path back through the toolchain directory.
-+    """
-+    toolchain_dir = os.path.dirname(os.path.dirname(ghc))
-+    try:
-+        within = os.path.relpath(os.path.realpath(path), os.path.dirname(os.path.dirname(os.path.realpath(ghc))))
-+    except ValueError:
-+        within = os.pardir
-+    if within.split(os.sep)[0] != os.pardir:
-+        path = os.path.join(toolchain_dir, within)
-+    try:
-+        if os.path.commonpath([path, execroot]) != execroot:
-+            return None
-+    except ValueError:
-+        return None
-+    return os.path.relpath(path)
-+
-+def ghc_header_args():
-+    """Returns options that keep GHC's header paths out of interface files.
-+
 +    GHC force-includes ghcversion.h in every CPP run and records the path of
-+    each included header in the interface files.
++    each included header in the interface files. ghc-pkg reports those headers
++    at resolved paths, which differ between machines, so copy them into
++    directory and name them relative to the working directory.
      """
      dirs = subprocess.check_output([ghc_pkg, "field", "rts", "include-dirs", "--simple-output", "--global"], universal_newlines=True).split()
-     for d in dirs:
-         header = os.path.abspath(os.path.join(d, "ghcversion.h"))
-         if os.path.isfile(header):
+-    for d in dirs:
+-        header = os.path.abspath(os.path.join(d, "ghcversion.h"))
+-        if os.path.isfile(header):
 -            try:
 -                if os.path.commonpath([header, execroot]) == execroot:
 -                    return os.path.relpath(header)
@@ -50,23 +31,28 @@ Upstream: held (tweag/rules_haskell)
 -                pass
 -            return None
 -    return None
-+            relative = path_in_execroot(header)
-+            if relative is None:
-+                return []
++    for include_dir in dirs:
++        if os.path.isfile(os.path.join(include_dir, "ghcversion.h")):
++            for root, _, files in os.walk(include_dir):
++                target = os.path.join(directory, os.path.relpath(root, include_dir))
++                os.makedirs(target, exist_ok=True)
++                for file in files:
++                    shutil.copyfile(os.path.join(root, file), os.path.join(target, file))
++            relative = os.path.relpath(directory)
 +            return [
-+                "--ghc-option=-ghcversion-file=" + relative,
-+                "--ghc-option=-optP-I" + os.path.dirname(relative),
++                "--ghc-option=-ghcversion-file=" + os.path.join(relative, "ghcversion.h"),
++                "--ghc-option=-optP-I" + relative,
 +            ]
 +    return []
  
  @contextmanager
  def mkdtemp(prefix):
-@@ -379,7 +399,7 @@
+@@ -379,7 +382,7 @@
          "--with-strip=" + strip,
          "--enable-deterministic", \
          ] +
 -        [ "--ghc-option=-ghcversion-file=" + f for f in [ghcversion_file()] if f ] +
-+        ghc_header_args() +
++        ghc_header_args(os.path.join(distdir, "rts")) +
          [ "--ghc-option=" + flag.replace("$CC", cc).replace("$LD", ld) for flag in toolchain_info["ghc_cc_args"] ] +
          [ "--hsc2hs-option=-c" + cc,
            "--hsc2hs-option=-l" + cc,

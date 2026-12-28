@@ -95,6 +95,7 @@ FUNCTIONAL_CASES = [
         "absent": ["Defined but not used", "Fatal error"],
         "linux_arm64": True,
         "macos_arm64": True,
+        "windows_arm64": True,
         "windows_x86_64": True,
     },
     {
@@ -108,6 +109,7 @@ FUNCTIONAL_CASES = [
         "absent": [],
         "linux_arm64": True,
         "macos_arm64": True,
+        "windows_arm64": True,
         "windows_x86_64": True,
     },
     {
@@ -146,6 +148,7 @@ FUNCTIONAL_CASES = [
         "class": "haskell",
         "contains": [],
         "absent": ["is unused"],
+        "windows_arm64": True,
         "windows_x86_64": True,
     },
     {
@@ -157,6 +160,7 @@ FUNCTIONAL_CASES = [
         "class": "haskell",
         "contains": ["unused is unused"],
         "absent": [],
+        "windows_arm64": True,
         "windows_x86_64": True,
     },
     {
@@ -168,6 +172,7 @@ FUNCTIONAL_CASES = [
         "class": "haskell",
         "contains": ["unused is unused"],
         "absent": ["Fatal error", "idle is unused"],
+        "windows_arm64": True,
         "windows_x86_64": True,
     },
     typecheck_case("ghc", "haskell", "ignored", "//core/quality/testdata/haskell_owned:ignored", ["Defined but not used", "reported"], ["Data.List", "Fatal error"]),

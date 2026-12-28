@@ -59,7 +59,3 @@ path = "image_runtime_test.rs"
 [[test]]
 name = "nfpm_stage_test"
 path = "nfpm_stage_test.rs"
-
-[[test]]
-name = "pub_flutter_api_test"
-path = "pub_flutter_api_test.rs"

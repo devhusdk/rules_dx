@@ -176,14 +176,7 @@ pub fn execute_test_reports(request: TestReportsRequest<'_>) -> i32 {
         Ok(phase) => phase,
         Err(code) => return code,
     };
-    let mut gathered = match gather(
-        &ctx,
-        failure_count,
-        results_complete,
-        actions.clone(),
-        out,
-        err,
-    ) {
+    let gathered = match gather(&ctx, failure_count, out, err) {
         Ok(gathered) => gathered,
         Err(code) => return code,
     };
@@ -194,6 +187,9 @@ pub fn execute_test_reports(request: TestReportsRequest<'_>) -> i32 {
         results_reports,
         run_id,
         stdout_report,
+    };
+    let Some(mut gathered) = gathered else {
+        return finish_without_tests(&ctx, &run, results_complete, out, err);
     };
     let emitted = match emit_phase(&ctx, &run, &mut gathered, out, err) {
         Ok(emitted) => emitted,
@@ -206,11 +202,9 @@ pub fn execute_test_reports(request: TestReportsRequest<'_>) -> i32 {
 fn gather(
     ctx: &Ctx<'_>,
     failure_count: usize,
-    results_complete: &mut bool,
-    actions: Option<ActionCounts>,
     out: &mut dyn Write,
     err: &mut dyn Write,
-) -> Result<Gathered, i32> {
+) -> Result<Option<Gathered>, i32> {
     let Ctx {
         invocation,
         workspace,
@@ -256,8 +250,7 @@ fn gather(
         && events.skipped.is_empty()
         && events.gaps.is_empty()
     {
-        *results_complete = true;
-        return Err(no_tests_in_workspace(invocation.output, out, err, actions));
+        return Ok(None);
     }
     let reader = REPORT_ARTIFACTS;
     let mut evidence = Evidence::default();
@@ -286,7 +279,7 @@ fn gather(
         suites.push(junit_infrastructure_case(&detail));
     }
     mark_superseded_attempts(&mut reported);
-    Ok(Gathered {
+    Ok(Some(Gathered {
         complete,
         detail,
         empty_coverage,
@@ -297,7 +290,7 @@ fn gather(
         reported,
         sources,
         suites,
-    })
+    }))
 }
 
 fn emit_phase(
@@ -712,12 +705,61 @@ fn emit_exit_events(
     }
 }
 
-fn no_tests_in_workspace(
-    output: OutputMode,
+fn finish_without_tests(
+    ctx: &Ctx<'_>,
+    run: &RunInputs<'_>,
+    results_complete: &mut bool,
     out: &mut dyn Write,
     err: &mut dyn Write,
-    actions: Option<ActionCounts>,
 ) -> i32 {
+    let Ctx {
+        invocation,
+        workspace,
+        verb,
+        bazel_code,
+        ..
+    } = *ctx;
+    let mut sink = ReportSink {
+        out: &mut *out,
+        err: &mut *err,
+        output: invocation.output,
+        workspace,
+        stdout_report: run.stdout_report,
+    };
+    let empty = PlannedRun {
+        verb,
+        suites: &[],
+        lcov_documents: &[],
+        detail: "",
+        sources_document: None,
+        complete: true,
+    };
+    let written = write_results_reports(
+        &mut sink,
+        run.results_reports,
+        &[],
+        true,
+        bazel_code,
+        run.run_id,
+    )
+    .and_then(|landed| write_planned_reports(&mut sink, run.planned_reports, &empty, landed));
+    let landed = match written {
+        Ok(landed) => landed && run.failure_reports_ok,
+        Err(exit) => return kept_child(err, bazel_code, exit),
+    };
+    *results_complete = landed;
+    no_tests_in_workspace(ctx, run, landed, out, err)
+}
+
+fn no_tests_in_workspace(
+    ctx: &Ctx<'_>,
+    run: &RunInputs<'_>,
+    landed: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let output = ctx.invocation.output;
+    let code = i32::from(!landed);
     let message = "the workspace has no test targets";
     match output {
         OutputMode::Json => {
@@ -731,10 +773,11 @@ fn no_tests_in_workspace(
                 return exit;
             }
             let finished = command_finished(
-                0,
+                code,
                 &FinishedCounts {
-                    results_complete: Some(true),
-                    actions,
+                    results_complete: Some(landed),
+                    run_id: (!run.results_reports.is_empty()).then(|| run.run_id.to_owned()),
+                    actions: run.actions.clone(),
                     ..FinishedCounts::default()
                 },
             );
@@ -747,5 +790,5 @@ fn no_tests_in_workspace(
         }
         OutputMode::Diff => {}
     }
-    0
+    code
 }

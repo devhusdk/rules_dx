@@ -26,5 +26,6 @@ starlark_library(
         "flang_rt.BUILD.bazel",
         "flang_rt_source.BUILD.bazel",
         "kwargs.bzl",
+        "llvm_built.bzl",
     ],
 )

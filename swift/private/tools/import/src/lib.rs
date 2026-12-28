@@ -46,6 +46,12 @@ struct Resource {
     rule: BTreeMap<String, serde_json::Value>,
 }
 
+impl Resource {
+    fn is_copy(&self) -> bool {
+        self.rule.contains_key("copy")
+    }
+}
+
 #[derive(Deserialize)]
 struct ToolsVersion {
     #[serde(rename = "_version")]
@@ -252,6 +258,7 @@ fn moved_targets(
         let folder = file.rsplit_once('/').map_or("", |(folder, _)| folder);
         let mut left = Vec::new();
         let mut set = Vec::new();
+        let mut resources = Vec::new();
         let tests = targets.iter().filter(|target| target.is_test()).count();
         let others = targets.len().saturating_sub(tests);
         for target in targets {
@@ -260,6 +267,9 @@ fn moved_targets(
                 Some(code) if !moved.contains_key(&target.name) => {
                     if !target.settings.is_empty() {
                         set.push(target.name.clone());
+                    }
+                    if target.resources.iter().any(|found| !found.is_copy()) {
+                        resources.push(target.name.clone());
                     }
                     let _new = moved.insert(target.name, code);
                 }
@@ -272,6 +282,11 @@ fn moved_targets(
                 "the build settings of",
                 set,
                 "write them on the Swift targets in your BUILD files",
+            ),
+            (
+                "the processed or embedded resources of",
+                resources,
+                "list them in the resources of the Swift targets in your BUILD files",
             ),
         ] {
             if !names.is_empty() {
@@ -321,7 +336,7 @@ impl Target {
         let copied: Vec<String> = self
             .resources
             .iter()
-            .filter(|resource| resource.rule.contains_key("copy"))
+            .filter(|resource| resource.is_copy())
             .map(|resource| format!(".copy({:?})", resource.path))
             .collect();
         if !copied.is_empty() {

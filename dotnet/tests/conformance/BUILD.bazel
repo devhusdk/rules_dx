@@ -70,6 +70,10 @@ dx_conformance_suite(
     binary = ":hello",
     covered_source = "Greet.cs",
     cross_runfile = "dotnet",
+    early_exit = {
+        "subject": "//dotnet/tests/exit:csharp_nunit_subject_test",
+        "text": "the process ended before every test had run",
+    },
     empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failing_case",

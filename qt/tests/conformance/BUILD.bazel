@@ -45,6 +45,14 @@ qt_cc_test(
     deps = [":greet"],
 )
 
+qt_cc_test(
+    name = "early_exit_subject_test",
+    size = "small",
+    srcs = ["early_exit_test.cc"],
+    moc_hdrs = ["early_exit_test.h"],
+    tags = ["manual"],
+)
+
 qt_cc_binary(
     name = "runfiles_hello",
     srcs = ["runfiles_main.cc"],
@@ -92,6 +100,7 @@ dx_conformance_suite(
     binary = ":hello",
     covered_source = "greet.cc",
     cross_platforms = "//qt:qt_",
+    early_exit = {"subject": ":early_exit_subject_test"},
     empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failingCase",

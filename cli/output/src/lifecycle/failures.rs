@@ -74,6 +74,7 @@ fn error_map(
     }
     let mut map = base("error");
     let _unused88 = map.insert("code".to_owned(), Value::from(code.name()));
+    let _explanation = map.insert("explanation".to_owned(), Value::from(code.explanation()));
     let _unused89 = map.insert("message".to_owned(), Value::String(message.to_owned()));
     if let Some(path_text) = path {
         let _unused90 = map.insert("path".to_owned(), Value::String(path_text.to_owned()));

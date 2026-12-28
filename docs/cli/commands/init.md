@@ -100,7 +100,7 @@ Init writes no `dx` tags in `MODULE.bazel`, and no `security.toml` or `license.t
 
 ## Import
 
-`dx init` moves the packages of an old build into the one manifest per language that dx reads. It looks for the old files in every folder. A language that has its dx manifest already is skipped. For npm, Yarn and Bun projects the [lock](#npm-yarn-and-bun-locks) decides instead.
+`dx init` moves the packages of an old build into the one manifest per language that dx reads. It looks for the old files in every folder. A language that has its dx manifest already is skipped, and `dx init` names the old files it did not read while that language has no lock. For npm, Yarn and Bun projects the [lock](#npm-yarn-and-bun-locks) decides instead.
 
 Some manifests are scripts, such as a `Gemfile`. dx reads only the plain form of these files. A file with variables, loops or conditions is imported too: dx writes the plain file, and keeps yours under a new name, such as `Gemfile.old`.
 
@@ -532,7 +532,7 @@ missing or out of date. Plain `bazel` skips the import while the file does not e
 
 - With the import, dx adds `common --registry=https://bcr.bazel.build`, unless the repository
   already sets a `--registry` of its own. A registry in your own `~/.bazelrc` then comes last. See
-  [Registries](lock.md#registries).
+  [Registries](update.md#registries).
 - Opt out of the preset by commenting its import out (`# try-import ...`); the
   file may then be deleted. The import is added only when no line, active or
   commented, names `.dx/bazelrc`.

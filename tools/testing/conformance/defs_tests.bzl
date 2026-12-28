@@ -1,7 +1,7 @@
 """Tests for the conformance suite definitions."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":defs.bzl", "TESTS", "check_targets_error", "empty_error", "identical_error", "identical_targets", "pending_error", "quality_config")
+load(":defs.bzl", "TESTS", "check_targets_error", "early_exit_error", "empty_error", "identical_error", "identical_targets", "pending_error", "quality_config")
 
 visibility("private")
 
@@ -29,6 +29,11 @@ def _checks():
         expect_equal("identical_test may compile nothing for a reason", identical_error({"compiles_nothing": "scripts are links"}, [":hello"], True), ""),
         expect_equal("identical_test without a mnemonic or a reason fails", identical_error({}, [":hello"], True), "identical needs either the mnemonics in compiles or a compiles_nothing reason"),
         expect_equal("identical_test with a mnemonic and a reason fails", identical_error({"compiles": ["Compile"], "compiles_nothing": "scripts are links"}, [":hello"], True), "identical needs either the mnemonics in compiles or a compiles_nothing reason"),
+        expect_equal("early_exit_test without a subject fails", early_exit_error({}, True), "early_exit_test needs an early_exit subject, or a not_applicable entry"),
+        expect_equal("early_exit_test without a subject may be not applicable", early_exit_error({}, False), ""),
+        expect_equal("early_exit_test with a subject passes", early_exit_error({"subject": ":exits"}, True), ""),
+        expect_equal("a subject of an early_exit_test that is not applicable fails", early_exit_error({"subject": ":exits"}, False), "early_exit is set but early_exit_test is not applicable"),
+        expect_equal("an unknown early_exit key fails", early_exit_error({"target": ":exits"}, True), "early_exit has unknown key \"target\""),
         expect_equal("empty_test without a subject fails", empty_error({}, True), "empty_test needs an empty subject, or a not_applicable entry"),
         expect_equal("empty_test with only a text fails", empty_error({"text": "no tests"}, True), "empty_test needs an empty subject, or a not_applicable entry"),
         expect_equal("empty_test without a subject may be not applicable", empty_error({}, False), ""),

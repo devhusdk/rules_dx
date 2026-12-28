@@ -26,7 +26,6 @@ dx license --report spdx=sbom.spdx.json --report cyclonedx=sbom.cdx.json
 
 ```text
 dx security [--here] [--offline] [--fail-on info|warning|error] [--report sarif=<dest>] [--accept <advisory>[:<package>]|package:<set>:<package>:<source>[:<revision>] --reason <text> --expires <YYYY-MM-DD>] [scope...] [-- bazel-options...]
-dx security --verify <file> --repo <owner/name> [--bundle <file>.sigstore.json]
 dx license  [--here] [--offline] [--fail-on info|warning|error] [--report sarif|spdx|cyclonedx=<dest>] [--accept <package> --reason <text> --expires <YYYY-MM-DD>] [scope...]
 ```
 
@@ -36,16 +35,13 @@ dx license  [--here] [--offline] [--fail-on info|warning|error] [--report sarif|
 | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--here`                                                                               | Uses the current directory tree. Not with scopes.                                                                                                       |
 | `--offline`                                                                            | Runs without network. `dx security` uses the [advisory data](#advisory-data) on disk and fails when there is none. `dx license` needs no advisory data. |
-| `--fail-on info\|warning\|error`                                                       | Fails on findings at this severity or above. Default `warning`. Not with `--accept` or `--verify`.                                                      |
-| `--report sarif=<dest>`                                                                | Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout. No report goes with `--accept` or `--verify`.              |
+| `--fail-on info\|warning\|error`                                                       | Fails on findings at this severity or above. Default `warning`. Not with `--accept`.                                                      |
+| `--report sarif=<dest>`                                                                | Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout. No report goes with `--accept`.              |
 | `--report spdx=<dest>`                                                                 | `dx license` only. Writes an SPDX 2.3 JSON SBOM (software bill of materials) of the scoped dependencies and their licenses.                             |
 | `--report cyclonedx=<dest>`                                                            | `dx license` only. Writes a CycloneDX 1.6 JSON SBOM of the scoped dependencies with purl, version and license.                                          |
 | `--accept <finding>`                                                                   | Adds an exception for a finding instead of reporting it. Needs `--reason` and `--expires`. Repeatable. See [Accept a finding](#accept-a-finding).       |
 | `--reason <text>`                                                                      | Why the accepted finding is allowed. Needs `--accept`.                                                                                                  |
 | `--expires <YYYY-MM-DD>`                                                               | When the exception must be reviewed again. Needs `--accept`.                                                                                            |
-| `--verify <file>`                                                                      | `dx security` only. Checks a downloaded asset against its Sigstore bundle. Needs `--repo`.                                                              |
-| `--repo <owner/name>`                                                                  | The GitHub repository that must have signed the asset. Needs `--verify`.                                                                                |
-| `--bundle <file>`                                                                      | The Sigstore bundle. Default `<file>.sigstore.json`. Needs `--verify`.                                                                                  |
 | `-o`, `--output`                                                                       | [Shared flag](README.md#shared-flags).                                                                                                                  |
 | `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags).                                                                                                                 |
 
@@ -162,7 +158,7 @@ Both commands share these.
 | Code | Meaning                                                                                                                                                                                                                                                                                                                                                                                     |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `0`  | Success.                                                                                                                                                                                                                                                                                                                                                                                    |
-| `1`  | A finding at or above `--fail-on`, an unassessed package or missing advisory data in `dx security`, a [package list](#package-lists) that `MODULE.bazel` uses and dx cannot check, an expired or unmatched entry in `security.toml` or `license.toml`, a `security.toml`, `license.toml` or `Cargo.toml` that dx cannot read or parse, a failed `--verify`, or another operational failure. |
+| `1`  | A finding at or above `--fail-on`, an unassessed package or missing advisory data in `dx security`, a [package list](#package-lists) that `MODULE.bazel` uses and dx cannot check, an expired or unmatched entry in `security.toml` or `license.toml`, a `security.toml`, `license.toml` or `Cargo.toml` that dx cannot read or parse, or another operational failure. |
 | `2`  | Usage error, a scope that matches no target, a file that no target owns, a scope whose packages Bazel cannot load, a workspace with [no dependency set](#scopes) and a package list or hub that needs one, an `--accept` that matches no finding, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load.                                                   |
 | `36` | dx could not read `MODULE.bazel` or a directory it searches for lock files, or `--accept` could not read or write `security.toml` or `license.toml`, for example because of file permissions.                                                                                                                                                                                               |
 
@@ -189,6 +185,8 @@ Both commands share these.
 ### Bazel modules
 
 `dx security` and `dx license` also check the modules in `MODULE.bazel.lock`, which is where C and C++ dependencies such as `zlib` and `curl` come from. They do so with no scope, `//...`, `MODULE.bazel` or `MODULE.bazel.lock`. You need no dependency set.
+
+When `MODULE.bazel` declares a `bazel_dep` but there is no `MODULE.bazel.lock`, or the lock lists no registry files, the run names Bazel modules as not checked and is not `clean`. Run `dx lock --apply` to make the lock.
 
 ```text
 MODULE.bazel.lock: warning: curl@8.8.0.bcr.3 vulnerable to CVE-2024-6197 (severity Medium; fixed in 8.9.0) [vuln/CVE-2024-6197]
@@ -308,7 +306,7 @@ When the scope holds `oci_deploy` targets, the rule that publishes a container i
 - Findings take the severities of [lock file advisories](#vulnerabilities).
 - An `[[exception]]` covers an image finding when its `scanner` is `oci`, or its `path` is a label pattern that matches the `oci_deploy` target, such as `//app/...`.
 - With no `oci_deploy` in scope, nothing is built and the output is unchanged.
-- Options after `--` go to that image build, such as `dx security -- --config=ci`. They do not combine with `--verify`.
+- Options after `--` go to that image build, such as `dx security -- --config=ci`.
 - Under `--offline`, the scan uses the trivy database on disk. With none, it fails with `audit_failed`.
 
 ## `security.toml`
@@ -436,20 +434,6 @@ dx license --accept some-package --reason "Reviewed by legal." --expires 2027-03
 - An entry that is already there is not added again. It gets the new `--reason` and `--expires`.
 - The edit keeps comments and order. A missing file is created with the `#:schema` line, and dx writes the schema to `.dx/schema/`. Commit both.
 
-## Verify a downloaded asset
-
-```sh
-dx security --verify dx-linux-x86_64.tar.gz --repo devhusdk/rules_dx --bundle dx-sha256sums.txt.sigstore.json
-```
-
-`dx security --verify <file> --repo <owner/name>` checks one downloaded asset, such as a release archive, against its Sigstore bundle. It runs no audit, and it does not combine with scopes, `--here`, `--fail-on`, `--report` or `--accept`.
-
-- A bundle from `cosign sign-blob` is checked with `cosign verify-blob`. An attestation bundle from `actions/attest` is checked with `cosign verify-blob-attestation` for SLSA provenance v1.
-- cosign is the cosign rules_dx pins. Set `DX_COSIGN_BIN` to an absolute path to use another copy.
-- The signing certificate must come from a GitHub Actions workflow in `<owner/name>` (`https://token.actions.githubusercontent.com`). The signer identity is printed.
-- `gh attestation verify <file> --repo <owner/name>` runs too, so the [GitHub CLI](https://cli.github.com/) must be on `PATH`.
-- A changed byte, a different signer, a missing bundle or a missing `gh` exits `1`.
-
 ## Advisory Data
 
 `dx security` downloads current advisory data when it runs. `dx license` uses none. The data is:
@@ -471,4 +455,3 @@ A run never falls back to older data. When a source cannot be reached, the run f
 - `--offline` asks and downloads nothing, and uses the data on disk. With none, it fails with `offline_required`. For the trivy database the code is `audit_failed`.
 - `DX_ADVISORY_BASE=<url>` reads the downloads from a mirror, except the trivy database: `https://<host>/<path>` becomes `<url>/<host>/<path>`. `https://` and `file://` bases work. A `file://` base cannot answer for Bazel modules and `zig` packages, so dx names them as not checked.
 - The trivy database comes from trivy's own source. dx passes no environment variables to trivy, so `TRIVY_DB_REPOSITORY` has no effect.
-- To carry the data to an airgapped host, see [Offline bundle](offline-bundle.md).

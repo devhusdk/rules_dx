@@ -11,6 +11,7 @@ use dx_output::{
     config_file_event,
 };
 use dx_plan::args::Invocation;
+use dx_settings::Settings;
 
 use dx_adopt::ownership;
 use dx_atomic_fs::StagedFile;
@@ -35,19 +36,6 @@ impl Entry {
             None => DX_BASE.to_owned(),
             Some(_) => format!("override of {}", self.base),
         }
-    }
-
-    fn text_line(&self) -> String {
-        let root = self.root.as_deref().unwrap_or("-");
-        let mut line = format!("{}  {}  {}", self.tool, root, self.relation());
-        if self.root.is_none() {
-            line.push(' ');
-            line.push_str(&self.base);
-        }
-        if self.edited {
-            line.push_str("  edited");
-        }
-        line
     }
 }
 
@@ -102,18 +90,37 @@ fn entry(
     }))
 }
 
-fn selected(workspace: &Path) -> Result<Vec<Entry>, DxError> {
-    let settings = dx_settings::load(workspace)?;
-    let families = dx_adopt::detected_families(&dx_adopt::SourceTree::changing(workspace))
-        .map_err(|error| error.in_workspace(workspace))?;
-    let root_files = root_names(workspace)?;
-    let tools = dx_generate::selected_configs(&settings, &families);
-    let mut entries: Vec<Entry> = tools
-        .into_iter()
-        .filter_map(|tool| entry(workspace, tool, &root_files).transpose())
-        .collect::<Result<_, _>>()?;
-    entries.sort_by_key(|entry| entry.tool);
-    Ok(entries)
+pub(super) fn listed(
+    workspace: &Path,
+    settings: &Settings,
+    families: &BTreeSet<String>,
+    root_files: &BTreeSet<String>,
+) -> Result<Vec<ConfigFileEvent>, DxError> {
+    let mut events = Vec::new();
+    for tool in dx_generate::selected_configs(settings, families) {
+        if let Some(entry) = entry(workspace, tool, root_files)? {
+            let based = entry.root.is_none();
+            events.extend(
+                files(&entry)
+                    .into_iter()
+                    .filter(|event| based || event.role == "root"),
+            );
+        }
+    }
+    for (tool, file) in dx_generate::bound_configs(settings, families, root_files) {
+        if events.iter().all(|event| event.tool != tool) {
+            events.push(ConfigFileEvent {
+                tool: tool.to_owned(),
+                file,
+                role: "root".to_owned(),
+                base: None,
+                edited: None,
+                patch: None,
+            });
+        }
+    }
+    events.sort_by(|left, right| left.tool.cmp(&right.tool));
+    Ok(events)
 }
 
 fn one(workspace: &Path, tool: &str) -> Result<Entry, DxError> {
@@ -125,7 +132,7 @@ fn one(workspace: &Path, tool: &str) -> Result<Entry, DxError> {
         .transpose()?
         .ok_or_else(|| {
             DxError::usage(format!(
-                "unknown tool {tool:?}: it has no dx-owned base to list"
+                "unknown tool {tool:?}: it has no dx-owned base to diff"
             ))
         })
 }
@@ -358,30 +365,7 @@ pub(super) fn execute_config(
                 Err(error) => return fail(out, err, &error),
             }
         }
-        [tool] => match one(workspace, tool) {
-            Ok(entry) => {
-                let events = files(&entry);
-                let lines: Vec<String> = events.iter().map(|event| event.file.clone()).collect();
-                emit_files(invocation, out, &events, &lines)
-            }
-            Err(error) => return fail(out, err, &error),
-        },
-        _ => match selected(workspace) {
-            Ok(entries) => {
-                let mut events = Vec::new();
-                let mut lines = Vec::new();
-                for entry in &entries {
-                    let all = files(entry);
-                    events.extend(
-                        all.into_iter()
-                            .filter(|event| event.role == "root" || entry.root.is_none()),
-                    );
-                    lines.push(entry.text_line());
-                }
-                emit_files(invocation, out, &events, &lines)
-            }
-            Err(error) => return fail(out, err, &error),
-        },
+        _ => return fail(out, err, &DxError::usage("expected diff or override and a tool")),
     };
     if let Err(code) = result {
         return code;
@@ -398,7 +382,7 @@ mod tests {
 
     use super::*;
     use crate::execute_adoption;
-    use crate::test_support::{env, events_of_kind, invocation, json_events};
+    use crate::test_support::{env, invocation};
     use dx_error::ErrorKind;
     use serde_json::Value;
 
@@ -445,39 +429,11 @@ mod tests {
     }
 
     #[test]
-    fn lists_one_line_per_selected_tool() {
-        let scratch = workspace(FILES);
-        let (code, out) = run(scratch.path(), &["config"]);
-        assert_eq!(code, 0i32, "{out}");
-        assert!(
-            out.contains("tombi  -  dx base .cache/dx/config/tombi/base.toml\n"),
-            "{out}"
-        );
-        assert!(
-            out.contains("ruff  ruff.toml  override of .cache/dx/config/ruff/base.toml\n"),
-            "{out}"
-        );
-        assert!(!out.contains("edited"), "{out}");
-    }
-
-    #[test]
-    fn marks_a_root_file_with_the_override_header() {
-        let mut files = FILES.to_vec();
-        files.push(("ruff.toml", "# dx: override of base abc123\n[lint]\n"));
-        let scratch = workspace(&files);
-        let (_, out) = run(scratch.path(), &["config"]);
-        assert!(
-            out.contains("ruff  ruff.toml  override of .cache/dx/config/ruff/base.toml  edited\n"),
-            "{out}"
-        );
-    }
-
-    #[test]
     fn a_root_file_that_cannot_be_read_is_an_error() {
         let scratch = workspace(&[]);
         let root = scratch.path().join("ruff.toml");
         fs::create_dir_all(&root).expect("a directory as the root file");
-        let (code, err) = run_err(scratch.path(), &["config", "ruff"]);
+        let (code, err) = run_err(scratch.path(), &["config", "diff", "ruff"]);
         assert_eq!(code, 36i32, "{err}");
         assert!(
             err.contains(&format!("cannot read {}: ", root.display())),
@@ -489,40 +445,12 @@ mod tests {
     fn a_workspace_root_that_cannot_be_listed_is_an_error() {
         let scratch = workspace(&[]);
         let gone = scratch.path().join("gone");
-        let (code, err) = run_err(&gone, &["config", "ruff"]);
+        let (code, err) = run_err(&gone, &["config", "diff", "ruff"]);
         assert_eq!(code, 1i32, "{err}");
         assert!(
             err.contains(&format!("cannot list {}: ", gone.display())),
             "{err}"
         );
-    }
-
-    #[test]
-    fn a_tool_lists_the_files_it_reads_in_order() {
-        let mut files = FILES.to_vec();
-        files.push((".hlint.yaml", "- warn: {name: y}\n"));
-        let scratch = workspace(&files);
-        let (code, out) = run(scratch.path(), &["config", "hlint"]);
-        assert_eq!(code, 0i32);
-        assert_eq!(out, ".hlint.yaml\n.cache/dx/config/hlint/base.yaml\n");
-        let (_, out_2) = run(scratch.path(), &["config", "ruff"]);
-        assert_eq!(out_2, "ruff.toml\n.cache/dx/config/ruff/base.toml\n");
-    }
-
-    #[test]
-    fn json_has_one_event_per_tool() {
-        let scratch = workspace(FILES);
-        let (code, out) = run(scratch.path(), &["config", "--output=json"]);
-        assert_eq!(code, 0i32);
-        let events = json_events(&out);
-        let files = events_of_kind(&events, "config_file");
-        let ruff = files
-            .iter()
-            .find(|file| file["tool"] == "ruff")
-            .expect("ruff");
-        assert_eq!(ruff["role"], "root");
-        assert_eq!(ruff["path"], "ruff.toml");
-        assert_eq!(ruff["edited"], false);
     }
 
     #[test]
@@ -709,7 +637,7 @@ mod tests {
     #[test]
     fn unknown_tool_and_missing_override_fail() {
         let scratch = workspace(FILES);
-        assert_ne!(run(scratch.path(), &["config", "nope"]).0, 0i32);
+        assert_ne!(run(scratch.path(), &["config", "diff", "nope"]).0, 0i32);
         assert_ne!(run(scratch.path(), &["config", "diff", "hlint"]).0, 0i32);
     }
 
@@ -720,7 +648,7 @@ mod tests {
         assert_eq!(unknown.kind(), ErrorKind::Usage);
         let taken = override_tool(scratch.path(), "ruff").expect_err("root file exists");
         assert_eq!(taken.kind(), ErrorKind::Failure);
-        let (code, _) = run_err(scratch.path(), &["config", "nope"]);
+        let (code, _) = run_err(scratch.path(), &["config", "diff", "nope"]);
         assert_eq!(code, 2i32);
     }
 }

@@ -183,19 +183,30 @@ fn a_scope_without_an_answer_is_refused() {
 const MODULES_LOCK: &str =
     r#"{"registryFileHashes":{"https://bcr.bazel.build/modules/zlib/1.3.1/source.json":"00"}}"#;
 
-fn module_set_of(lock: Option<&str>, command: Command, scopes: &[&str]) -> Option<String> {
+const DEPENDS: &str = "module(name = \"app\")\nbazel_dep(name = \"zlib\", version = \"1.3.1\")\n";
+
+fn module_set_of(
+    module: &str,
+    lock: Option<&str>,
+    command: Command,
+    scopes: &[&str],
+) -> Result<Option<String>, &'static str> {
     let workspace = dx_test_scratch::scratch("audit-module-set").expect("scratch");
-    write_file(workspace.path(), "MODULE.bazel", "module(name = \"app\")\n");
+    write_file(workspace.path(), "MODULE.bazel", module);
     if let Some(lock) = lock {
         write_file(workspace.path(), "MODULE.bazel.lock", lock);
     }
     let registry = Registry { sets: Vec::new() };
-    module_set(command, workspace.path(), &registry, &strings(scopes)).map(|set| set.name)
+    module_set(command, workspace.path(), &registry, &strings(scopes))
+        .map(|found| found.map(|set| set.name))
 }
 
 #[test]
 fn audits_of_the_whole_workspace_check_locked_bazel_modules() {
-    let bazel = Some("bazel".to_owned());
+    let bazel = Ok(Some("bazel".to_owned()));
+    let unasked = Ok(None);
+    let unregistered = Err("MODULE.bazel.lock lists no registry files");
+    let unlocked = Err("no MODULE.bazel.lock");
     for (lock, command, scopes, expected) in [
         (Some(MODULES_LOCK), Command::Security, "//...", &bazel),
         (
@@ -204,22 +215,33 @@ fn audits_of_the_whole_workspace_check_locked_bazel_modules() {
             "MODULE.bazel",
             &bazel,
         ),
-        (Some(MODULES_LOCK), Command::Security, "//app/...", &None),
+        (Some(MODULES_LOCK), Command::Security, "//app/...", &unasked),
         (Some(MODULES_LOCK), Command::License, "//...", &bazel),
-        (Some(MODULES_LOCK), Command::License, "//app/...", &None),
+        (Some(MODULES_LOCK), Command::License, "//app/...", &unasked),
         (
             Some(r#"{"registryFileHashes":{}}"#),
             Command::Security,
             "//...",
-            &None,
+            &unregistered,
         ),
-        (None, Command::Security, "//...", &None),
+        (None, Command::Security, "//...", &unlocked),
+        (None, Command::Security, "//app/...", &unasked),
         (Some("not a lock"), Command::Security, "//...", &bazel),
     ] {
         assert_eq!(
-            &module_set_of(lock, command, &[scopes]),
+            &module_set_of(DEPENDS, lock, command, &[scopes]),
             expected,
             "{lock:?} {scopes}"
         );
     }
+    assert_eq!(
+        module_set_of(
+            "module(name = \"app\")\n",
+            None,
+            Command::Security,
+            &["//..."]
+        ),
+        unasked,
+        "without a bazel_dep there is no module to leave unchecked"
+    );
 }

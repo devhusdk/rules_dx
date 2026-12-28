@@ -5,11 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 
-/** The ExitPlatformTest fixture, which ends the JVM after a failure. */
+/** The ExitPlatformTest fixture, which ends the JVM after a failure when asked to. */
 final class ExitPlatformTest {
   /** Ends the JVM as a program does that a test calls. */
   public static void main(String[] args) {
-    System.exit(0);
+    if (System.getenv("EXIT_EARLY") != null) {
+      System.exit(0);
+    }
   }
 
   @AfterAll
@@ -19,6 +21,7 @@ final class ExitPlatformTest {
 
   @Test
   void failingCase() {
-    assertEquals("goodbye world", Greet.greet("world"));
+    assertEquals(null, System.getenv("EXIT_EARLY"));
+    assertEquals("hello world", Greet.greet("world"));
   }
 }

@@ -26,6 +26,40 @@ bazel run //:crates.update
 bazel run //:crates.update -- --apply
 ```
 
+## MODULE.bazel.lock
+
+`MODULE.bazel.lock` records which versions of your Bazel modules the build uses. Run `dx update` with no selector, for example in CI, to check that it is current:
+
+```sh
+dx update
+dx update --apply
+```
+
+The check runs `bazel mod deps --lockfile_mode=error` and writes nothing. `--apply` runs `bazel mod deps --lockfile_mode=update` and keeps the new file. With selectors, `--apply` refreshes the file only when it updated a set, and a check skips it. `--offline` skips it too. A workspace with no lock file is not checked.
+
+### Registries
+
+The lock records the registry of every module, so it must not depend on one machine. A registry counts as the repository's own when the root `.bazelrc`, or a file in the repository that it imports, sets it. `user.bazelrc` and imported files that git ignores do not count. If an outer repository ignores the whole workspace, only the ignore rules of the workspace itself decide.
+
+A registry can also come from `~/.bazelrc`, the system `bazel.bazelrc`, a file in `BAZELRC`, `user.bazelrc` or the command line. Then these commands stop, leave `MODULE.bazel.lock` alone and name the file and line:
+
+- `dx update --apply`, also when `dx update --pr` runs it, before it refreshes the lock. Updated sets keep their changes.
+- `dx generate --apply`, and the generate step of `dx check --apply` and `dx init --apply`, before that step runs Bazel.
+- `dx init --apply`, before it refreshes the lock for a new `.bazelversion`. It puts `.bazelversion` back.
+- `dx upgrade --apply`, before it writes a file.
+
+No other command checks. `dx build`, `dx test` and plain `bazel build` can still write such a registry to the lock, unless `--lockfile_mode` is `error` or `off`.
+
+To go on, list the registries this repository uses in its `.bazelrc`:
+
+```text
+common --registry=https://bcr.bazel.build
+```
+
+- Bazel asks the registries in order, and a registry from `~/.bazelrc` comes after yours. dx then writes the lock as usual. A module that none of your registries has still comes from the one in `~/.bazelrc`.
+- A registry in the system file, or in a `user.bazelrc` imported above your `--registry` lines, comes before yours. Remove it there, or list the same registries first in the repository's `.bazelrc`.
+- [`dx init --apply`](init.md#bazel-preset) adds this line when it adds the preset import and the repository sets no `--registry` of its own. No other command adds a registry.
+
 ## Usage
 
 ```text
@@ -122,7 +156,7 @@ JSON emits these events:
 - `command_started`.
 - One event per set. A `notice` is `update_set_success`, `update_set_current` or `update_set_pinned`. An `error` has a code such as `update_failed`, `update_set_unsupported`, `check_wrote`, `offline_required` or `backend_unavailable`.
 - An `update_unchecked` notice, when dx left out part of what you [selected](#selectors).
-- An `update_failed` error, when `MODULE.bazel.lock` could not be refreshed.
+- For `MODULE.bazel.lock`, a notice `update_set_current` or `update_set_success`, or an error: `lock_stale` when the check finds it out of date, `lock_failed` when Bazel cannot check it, and `update_failed` when it could not be refreshed. `lock_stale` also covers an error in `MODULE.bazel` that Bazel reports the same way.
 - An `update_recovery` notice with the commands to run next, when a set failed or is unsupported.
 - `command_finished`.
 
@@ -135,7 +169,7 @@ Text prints `dx: <code>: <message>` on stderr per failure, then a count of the u
 | Code | Meaning                                                                                                                                                                                                                                 |
 | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `0`  | Success.                                                                                                                                                                                                                                |
-| `1`  | A set is unsupported or failed; a pending widen without `--apply`; a failed lookup; an unused or missing dependency at `--fail-on`; a refreshed `MODULE.bazel.lock` with an entry other than `general`; or another operational failure. |
+| `1`  | A set is unsupported or failed; a stale `MODULE.bazel.lock`; a pending widen without `--apply`; a failed lookup; an unused or missing dependency at `--fail-on`; a refreshed `MODULE.bazel.lock` with an entry other than `general`; or another operational failure. |
 | `2`  | Usage or scope error, an unknown set, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load.                                                                                                           |
 | `36` | A read or write failure, a tool that dx finds but cannot start, a `git` that cannot start or times out, or a registry that dx cannot reach.                                                                                             |
 
@@ -149,7 +183,7 @@ dx update --outdated crates
 dx update --outdated github-actions bazel:.bazelversion
 ```
 
-`--outdated` reads registries and writes nothing. It asks Bazel which dependencies your targets use, but builds none of them. For an `opam` set it runs the pinned opam through Bazel to get a copy of the opam package list, unless `DX_OPAM_SNAPSHOT_DIR` names one. It ignores yanked versions and prereleases. It skips path, git, workspace and renamed entries; the npm specs `workspace:`, `file:`, `link:`, `portal:`, `catalog:`, `npm:`, `git`, `github:`, `http` and `owner/repo`; and PyPI direct references or requirements without a version specifier.
+`--outdated` reads registries and writes nothing. It asks Bazel which dependencies your targets use, but builds none of them. For an `opam` set it runs the pinned opam through Bazel to get a copy of the opam package list, unless `DX_OPAM_SNAPSHOT_DIR` names one. It ignores yanked versions and prereleases. It never lists a version older than your requirement allows. It skips path, git, workspace and renamed entries; the npm specs `workspace:`, `file:`, `link:`, `portal:`, `catalog:`, `npm:`, `git`, `github:`, `http`, `owner/repo` and dist-tags such as `latest` or `next`; and PyPI direct references or requirements without a version specifier.
 
 When a manifest has merge conflict markers, the lookup of its set fails and names the file. Resolve the conflict, then run it again.
 
@@ -169,7 +203,7 @@ This table says what dx reads and skips where that is not obvious:
 | `cpan`       | `requires` modules of `cpanfile` against the latest release on MetaCPAN.                                                                                                                                                                                                                                                                                                                 |
 | `dub`        | Selections of `dub.selections.json` against `code.dlang.org` (`/api/packages/<name>/latest`). Skips branch pins such as `~master`. Prints no apply command.                                                                                                                                                                                                                              |
 | `fpm`        | Git dependencies of the lock file that are pinned to a version tag, against the version tags of their GitHub repository.                                                                                                                                                                                                                                                                 |
-| `go`         | Direct `require` lines of `go.mod` against proxy.golang.org. Skips indirect and replaced modules.                                                                                                                                                                                                                                                                                        |
+| `go`         | Direct `require` lines of `go.mod` against proxy.golang.org. Skips indirect and replaced modules. With no tagged version, compares the proxy's `@latest`. With only prerelease tags, prints `unknown`. A failed request for a publish date is a failed lookup.                                                                                                                           |
 | `hex`        | `packages` of `hex.lock.json` against hex.pm.                                                                                                                                                                                                                                                                                                                                            |
 | `julia`      | `[deps]` of `Project.toml`, as locked in `Manifest.toml`, against the General registry (`Versions.toml`). Skips standard libraries without a locked version.                                                                                                                                                                                                                             |
 | `luarocks`   | Packages of `luarocks.lock.json` against luarocks.org. Prints no apply command.                                                                                                                                                                                                                                                                                                          |
@@ -180,7 +214,7 @@ This table says what dx reads and skips where that is not obvious:
 | `powershell` | Modules of the lock file against the PowerShell Gallery.                                                                                                                                                                                                                                                                                                                                 |
 | `pub`        | Packages of `pubspec.lock` against pub.dev.                                                                                                                                                                                                                                                                                                                                              |
 | `ruby`       | Versioned `gem` lines of the Gemfile against rubygems.org. Lists the newest version also when in range.                                                                                                                                                                                                                                                                                  |
-| `swiftpm`    | Pins against the newest semver tag on GitHub.                                                                                                                                                                                                                                                                                                                                            |
+| `swiftpm`    | Pins against the newest semver tag on GitHub. Reads more pages of tags until one holds a version. With no version tag, prints `unknown`.                                                                                                                                                                                                                                                 |
 | `terraform`  | Providers of the lock file against registry.terraform.io or registry.opentofu.org.                                                                                                                                                                                                                                                                                                       |
 | `uv`         | `project.dependencies`, `project.optional-dependencies` and `dependency-groups` against PyPI.                                                                                                                                                                                                                                                                                            |
 | `zig`        | Archives of the lock file that are GitHub version tags, against the version tags of the repository.                                                                                                                                                                                                                                                                                      |
@@ -352,6 +386,7 @@ A set in which every package fails is reset and not pushed; the next set runs. T
 - For a `0.x` version, a minor bump counts as major.
 - An update that holds a prerelease is never merged automatically.
 - A refresh that raises a pull request above the level turns auto-merge off.
+- When dx cannot turn auto-merge off on an open pull request, the pull request can still merge by itself. Its line is an error that says so and why, and the exit code is `1`, or `36` for a network failure.
 - A version with no publish date is kept, and the body says `age unknown`. For `pins` it is a failed lookup instead.
 - A `pins` update is merged like any other package. The body says where the digest of each download comes from, and names each quality tool whose checksum comes from another source than before. An update fails when the pinned download has a published checksum and the new one has none.
 
@@ -446,11 +481,11 @@ One `set:package` and one version move that requirement to the new version, whic
 | `npm`, `uv`      | `package.json` or `pyproject.toml`, then refreshes the lock. In an `npm` set with members, every `package.json` that declares the package. A `catalog:` or `workspace:` entry stays as it is. An npm version with `^`, `~` or `=` becomes the exact version. A `uv` requirement keeps its operator, and one without a version becomes `>=`.                                                                                                                                                                                                                                                                                                                                                                              |
 | `nuget`          | `Version` of the `PackageVersion` entry in `Directory.Packages.props`, keeping the brackets of an exact version such as `[1.2.3]`, then the nuget lock step.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `opam`           | Constraint in `depends:` of the `.opam` file. See [opam](dependency-sets.md#opam).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `pub`            | Constraint in `dependencies` or `dev_dependencies` of `pubspec.yaml`, then the pub lock step with the package upgraded. See [pub](dependency-sets.md#pub).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `pub`            | Constraint in `dependencies` or `dev_dependencies` of `pubspec.yaml`, then the pub lock step with the package upgraded. A `>=a <b` range gets the new lower bound, and an upper bound that excludes the new version moves to the next breaking version. See [pub](dependency-sets.md#pub).                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `ruby`           | Literal requirement on the gem's Gemfile line, then the ruby lock step with the gem upgraded.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `swiftpm`        | `from:` or `exact:` version in `Package.swift`, then `swift package update <package>`. See [swiftpm](dependency-sets.md#swiftpm).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
-A package that is not declared, or whose constraint is not one literal version, is refused. For example, dx refuses `>=2,<3`, `1.2.*`, an `npm:` alias and a Git address, and names the line. Change those by hand.
+A package that is not declared, or whose constraint is not one literal version, is refused. For example, dx refuses `>=2,<3`, `<3`, `>1`, `1.2.*`, an `npm:` alias and a Git address, and names the line. Change those by hand. A pub `>=1.0.0 <2.0.0` range is the exception: see the `pub` row.
 
 After the edit, dx refreshes the lock:
 

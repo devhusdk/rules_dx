@@ -74,6 +74,7 @@ dx_conformance_suite(
     failing_test = ":fail_subject_test",
     lang = "rego",
     not_applicable = {
+        "early_exit_test": "a rego policy cannot end the process that runs its tests",
         "build_test": "rego has no binary rule",
         "coverage_test": "rego_test has no coverage instrumentation",
         "cross_test": "rego has no binary rule",

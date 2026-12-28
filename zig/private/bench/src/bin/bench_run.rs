@@ -32,7 +32,7 @@ fn main() -> ExitCode {
         env: Vec::new(),
         once_args: Vec::new(),
         once_env: Vec::new(),
-        parse,
+        parse: |text| Ok(parse(text)),
     })
 }
 

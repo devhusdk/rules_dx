@@ -56,7 +56,7 @@ mod tests {
         ("TIME_ZONE", &["differs from byte 5: ", REPLAY]),
         (
             "TIME_ZONE_DEFAULT_ENV",
-            &["differs from byte 5: ", REBUILD, "RebuiltIdenticalToy"],
+            &["differs from byte 5: ", UNMAPPED, "RebuiltIdenticalToy"],
         ),
         ("TOOL_OUTPUT", &["both builds use one output of "]),
         ("TOOL_RUNFILE", &["both builds use one output of "]),

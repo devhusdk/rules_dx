@@ -47,6 +47,8 @@ _TOOLCHAINS = {
     "zig": ["@@+zig_sdk+zig_"],
 }
 
+_VARIED = [value.split("=")[0] for values in _VARIANTS.values() for value in values]
+
 def _name(file):
     """Returns the path of file without its configuration directory."""
     return file.path.split("/", 3)[-1] if file.path.startswith("bazel-out/") else file.path
@@ -184,10 +186,14 @@ def _pairs(first, second):
     problems += [_error("only the second build has %s %s: %s" % identity) for identity in others if identity not in found]
     return pairs, roots, problems
 
+def _with_varied(record, other):
+    """Returns record with the variables the builds differ in taken from other."""
+    env = {name: value for name, value in record["env"].items() if name not in _VARIED}
+    return record | {"env": env | {name: value for name, value in other["env"].items() if name in _VARIED}}
+
 def _command(record, roots):
     """Returns the arguments and environment of record, without the variables the builds differ in and with each configuration directory in roots replaced by its value."""
-    varied = [value.split("=")[0] for values in _VARIANTS.values() for value in values]
-    command = json.encode([record["argv"], {name: value for name, value in record["env"].items() if name not in varied}])
+    command = json.encode([record["argv"], {name: value for name, value in record["env"].items() if name not in _VARIED}])
     for root in sorted(roots, key = len, reverse = True):
         command = command.replace(root, roots[root])
     return command
@@ -211,7 +217,7 @@ def _unstable_problems(pairs, files, unstable):
 def _compared_actions(variants, tools, given, unstable, compiles, compiles_nothing, unmapped):
     """Returns the manifest entries of the actions of both variants, except those with a mnemonic in unstable, the files they need and the problems that leave a file without a second build.
 
-    Where unmapped, Bazel keeps the configuration in every path, so for an action whose two keys differ in nothing but that and the varied variables, a replay against the first build decides where it can run.
+    Where unmapped, Bazel keeps the configuration in every path, so for an action whose two keys differ in nothing but that and the varied variables, a replay against the first build with the variables of the second decides where it can run.
     """
     first, second = [_collect(targets, given) for targets in variants]
     tools = {tool.name: tool.paths for tool in tools + [tool for target in variants[0] for tool in target[ReplayInfo].tools.to_list()]}
@@ -242,7 +248,7 @@ def _compared_actions(variants, tools, given, unstable, compiles, compiles_nothi
             problems.append(_error("both builds share %s %s, and it cannot be replayed: %s" % (action.label, action.mnemonic, reason)))
             continue
         staged += [action.files if replayed else depset(action.outputs), depset(other.outputs)]
-        builds.append(_build(action.label, action.mnemonic, action.outputs, other.outputs, record if replayed else None, moved))
+        builds.append(_build(action.label, action.mnemonic, action.outputs, other.outputs, (_with_varied(record, other_record) if moved else record) if replayed else None, moved))
     compared = {build["mnemonic"]: True for build in builds}
     problems += [_difference("compiles", [mnemonic], "the test compares no %s action" % mnemonic) for mnemonic in compiles if mnemonic not in compared]
     if not compared and not compiles_nothing and not problems:

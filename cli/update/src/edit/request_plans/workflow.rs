@@ -34,61 +34,45 @@ pub(crate) fn plan_github_workflow(
                     "{package:?} sits in a workflow with aliases or merge keys"
                 )));
             }
-            let matched: Vec<usize> = parsed
-                .pins
-                .iter()
-                .enumerate()
-                .filter(|entry| targets_package(entry.1.kind, &entry.1.value))
-                .map(|(index, _)| index)
-                .collect();
-            match *matched.as_slice() {
-                [] => Err(EditError::NotFound {
-                    manifest: WORKFLOW_DIR.to_owned(),
-                    package: package.to_owned(),
-                }),
-                [ref index] => {
-                    let Some(pin) = parsed.pins.get(*index) else {
-                        return Err(unsupported(format!(
-                            "{package:?} has no replaceable @SHA pin"
-                        )));
-                    };
-                    let no_pin = || unsupported(format!("{package:?} has no replaceable @SHA pin"));
-                    let renamed =
-                        tag.and_then(|wanted| gha::replace_version_comment(content, pin, wanted));
-                    let base = renamed.as_deref().unwrap_or(content);
-                    let out = gha::replace_pin_reference(base, pin, sha).ok_or_else(no_pin)?;
-                    let reparsed = gha::parse_workflow_pins(&out)
-                        .map_err(|error| unsupported(error.to_string()))?;
-                    let (action, _) = gha::split_pin(&pin.value).ok_or_else(no_pin)?;
-                    let expected = format!("{action}@{sha}");
-                    let kept = reparsed.pins.len() == parsed.pins.len()
-                        && reparsed.pins.iter().zip(&parsed.pins).enumerate().all(
-                            |(at, (after, before))| {
-                                if at == *index {
-                                    after.value == expected
-                                        && match (renamed.is_some(), tag) {
-                                            (true, Some(wanted)) => after
-                                                .comment
-                                                .as_deref()
-                                                .is_some_and(|cand| cand.starts_with(wanted)),
-                                            _ => after.comment == before.comment,
-                                        }
-                                } else {
-                                    after.value == before.value
-                                }
-                            },
-                        );
-                    if !kept {
-                        return Err(unsupported("edit did not round-trip".to_owned()));
-                    }
-                    Ok(out)
+            let no_pin = || unsupported(format!("{package:?} has no replaceable @SHA pin"));
+            let mut out = content.to_owned();
+            let mut wanted = parsed.pins;
+            let mut is_found = false;
+            for pin in wanted
+                .iter_mut()
+                .rev()
+                .filter(|pin| targets_package(pin.kind, &pin.value))
+            {
+                is_found = true;
+                if let Some(version_tag) = tag
+                    && let Some(renamed) = gha::replace_version_comment(&out, pin, version_tag)
+                {
+                    out = renamed;
+                    pin.comment = pin.comment.as_deref().map(|comment| {
+                        let old = comment.split_whitespace().next().unwrap_or(comment);
+                        comment.replacen(old, version_tag, 1)
+                    });
                 }
-                ref many => Err(EditError::Ambiguous {
+                out = gha::replace_pin_reference(&out, pin, sha).ok_or_else(no_pin)?;
+                let (action, _) = gha::split_pin(&pin.value).ok_or_else(no_pin)?;
+                pin.value = format!("{action}@{sha}");
+            }
+            if !is_found {
+                return Err(EditError::NotFound {
                     manifest: WORKFLOW_DIR.to_owned(),
                     package: package.to_owned(),
-                    count: many.len(),
-                }),
+                });
             }
+            let edited =
+                gha::parse_workflow_pins(&out).map_err(|error| unsupported(error.to_string()))?;
+            let is_kept = edited.pins.len() == wanted.len()
+                && edited.pins.iter().zip(&wanted).all(|(after, want)| {
+                    after.value == want.value && after.comment == want.comment
+                });
+            if !is_kept {
+                return Err(unsupported("edit did not round-trip".to_owned()));
+            }
+            Ok(out)
         }
         WidenVersion::Semver(_)
         | WidenVersion::Gem(_)

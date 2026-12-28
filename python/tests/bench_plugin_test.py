@@ -42,6 +42,15 @@ def test_broken(benchmark):
     benchmark(fail)
 """
 
+UNLOADABLE = """
+raise ValueError("broken benchmark")
+"""
+
+UNUSED = """
+def test_plain():
+    pass
+"""
+
 
 def run_bench(
     tmp_path: Path, source: str, *args: str, dx_bench: str | None = None
@@ -107,8 +116,37 @@ def test_dx_bench_measures(tmp_path: Path) -> None:
     }
 
 
-def test_broken_benchmark_fails(tmp_path: Path) -> None:
-    """A benchmark that raises in its one run fails the test."""
-    result = run_bench(tmp_path, BROKEN)
-    assert result.returncode == 1
+@pytest.mark.parametrize("dx_bench", [None, "1"])
+@pytest.mark.parametrize(
+    ("source", "code", "results"),
+    [
+        (BROKEN, 1, None),
+        (BROKEN + BENCH, 1, ["test_auto", "test_pedantic"]),
+        (UNLOADABLE, 2, None),
+    ],
+    ids=["alone", "beside_others", "at_import"],
+)
+def test_broken_benchmark_shows_its_error(
+    tmp_path: Path,
+    source: str,
+    code: int,
+    results: list[str] | None,
+    dx_bench: str | None,
+) -> None:
+    """A benchmark that raises fails the test with its own error, measured or not."""
+    result = run_bench(tmp_path, source, "--benchmark-max-time=0", dx_bench=dx_bench)
+    assert result.returncode == code, result.stdout + result.stderr
     assert "ValueError: broken benchmark" in result.stdout
+    assert "PytestBenchmarkWarning" not in result.stdout + result.stderr
+    written = tmp_path / "dx-bench.json"
+    assert written.exists() == (dx_bench == "1" and results is not None)
+    if written.exists():
+        rows = json.loads(written.read_text(encoding="utf-8"))["results"]
+        assert [row["name"].rpartition("::")[2] for row in rows] == results
+
+
+def test_no_benchmark_is_an_error(tmp_path: Path) -> None:
+    """Under dx bench a file whose tests measure nothing fails and says so."""
+    result = run_bench(tmp_path, UNUSED, dx_bench="1")
+    assert result.returncode != 0
+    assert "no benchmarks have been run" in result.stderr

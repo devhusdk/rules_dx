@@ -3,6 +3,8 @@ load("//core:platform_key.bzl", "platform_settings")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs.bzl", "python_library")
 
+# gazelle:dx_ignore_import python pytest
+
 package(default_visibility = [
     "//:__pkg__",
     "//python:__subpackages__",

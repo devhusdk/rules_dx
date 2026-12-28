@@ -21,11 +21,7 @@ dx deploy [--debug|--release] <pattern> [-- app-args ...]
 
 ## Dry run and publish
 
-<<<<<<< HEAD
 Without `--apply`, dx builds the target and runs its launcher with `DX_DEPLOY_LIVE=0`: it stages, validates and prints what it would publish, needing no credentials. A plain executable that isn't a deploy rule is only built.
-=======
-Without `--apply`, dx builds the target, then runs its launcher with `DX_DEPLOY_LIVE=0`. The launcher stages, validates and prints what it would publish. It uploads nothing and needs no credentials.
->>>>>>> 1606722f631d52bf05dddaee9fd98b3c923673db
 
 With `--apply`, `DX_DEPLOY_LIVE=1`, and the launcher needs its approval variable (such as `NPM_PUBLISH_APPROVED=1`) and registry credentials from your shell or CI. The deploy rules reference lists both. A plain executable then runs too.
 

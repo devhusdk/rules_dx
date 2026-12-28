@@ -121,7 +121,6 @@ maven_deploy(
   `name`.
 - `sources`, `javadoc`: one `.jar` each. Central needs both, so a live run
   refuses without them.
-- `api_compat`, `api_baseline`: see [Public API compatibility](#public-api-compatibility).
 
 The pom must match `group`, `artifact` and `version` and have the fields Central
 requires. The error names what is missing.
@@ -163,7 +162,6 @@ npm_deploy(
 - `access`: `public` (default) or `restricted`, which needs a scope.
 - `provenance`: `required` (default for public, needs npmjs.org and a CI OIDC
   identity) or `none` (default for restricted).
-- `api_compat`, `api_baseline`.
 
 Live: `NPM_PUBLISH_APPROVED=1`, `NPM_API_TOKEN`. Every run refuses when
 `NPM_PUBLISH_DRY_RUN` is set; leave out `--apply` instead.
@@ -387,7 +385,7 @@ crates_deploy(
 ```
 
 - `crate`: required, the crate files including `Cargo.toml`.
-- `package`, `version`, `api_compat`, `api_baseline`.
+- `package`, `version`.
 
 Live: `CRATES_PUBLISH_APPROVED=1`, `CRATES_API_TOKEN`. It also refuses
 `CRATES_ALLOW_DIRTY=1`.
@@ -463,9 +461,7 @@ github_deploy(
   release. Adds `gh attestation verify` lines to the body.
 - `attach`: `True` (default) also uploads their jar, pom and `.crate` files.
   Publish those first, as `reusable-release.yml` does.
-- `go_modules`: module directories that `api_compat` checks. Default: the root
-  `go.mod`.
-- `api_compat`, `api_baseline`, `sbom`.
+- `sbom`.
 
 The dry run stages `<name>-release/` with `would-run.txt`, and prints asset
 sizes of the latest release so you can set a budget.
@@ -549,7 +545,7 @@ pub_deploy(
 - `srcs`: required, with `pubspec.yaml` and a `CHANGELOG.md` heading for the
   version.
 - `registry_url`: default `https://pub.dev`.
-- `package`, `version`, `api_compat`, `api_baseline`.
+- `package`, `version`.
 
 Live: `PUB_PUBLISH_APPROVED=1`, `PUB_API_TOKEN`, and `dart` (or `flutter`) on
 `PATH`.
@@ -569,7 +565,6 @@ nuget_deploy(
 
 - `nupkg`: required. `package` and `version` must match the nuspec.
 - `registry_url`: default `https://api.nuget.org/v3/index.json`.
-- `api_compat`, `api_baseline`.
 
 Live: `NUGET_PUBLISH_APPROVED=1`, `NUGET_API_TOKEN`. A version already on the
 source is skipped and exits 0.
@@ -855,9 +850,6 @@ pypi_deploy(
 - `wheel`: required. Build one with `py_wheel` from `rules_python`.
 - `sdist`: `name-version.tar.gz` matching the wheel.
 - `registry_url`: default `https://upload.pypi.org/legacy/`.
-- `api_compat`, `api_baseline`, and `api_package` (import name, default the
-  distribution name) and `api_src` (source directory, needed for
-  `api_baseline = "git"`).
 
 The dry run writes `<name>-wheelhouse/` with the files and a
 `simple-index/`, and prints which auth it would use.
@@ -1071,29 +1063,3 @@ These have no deploy rule. Push a git tag, and add `github_deploy` with that
 - dub: push a semver tag such as `v1.2.0`.
 
 For PHP, run `composer validate`, push a tag, then `packagist_deploy`.
-
-## Public API compatibility
-
-`crates_deploy`, `maven_deploy`, `npm_deploy`, `pypi_deploy`, `nuget_deploy`,
-`pub_deploy` and `github_deploy` compare the public API with the highest earlier
-release and list breaking changes.
-
-- `api_compat`: `fail` (default) refuses breaking changes unless the major
-  version goes up. `warn` prints them. `off` skips the check.
-- `api_baseline`: `registry` (default) compares with the published version,
-  `git` with the highest earlier `v*` tag.
-
-A first release passes, and a release that can't be fetched is skipped with a
-reason. If the tool itself fails, such as on code that doesn't compile, `fail`
-still refuses. griffe reads Python 3.12 source; if it prints `could not check`
-for a module, compare it by hand and deploy with `warn`.
-
-| Rule                 | Tool                       |
-| -------------------- | -------------------------- |
-| `crates_deploy`      | cargo-semver-checks        |
-| `maven_deploy`       | japicmp                    |
-| `npm_deploy`         | api-extractor              |
-| `pypi_deploy`        | griffe                     |
-| `nuget_deploy`       | Microsoft.DotNet.ApiCompat |
-| `pub_deploy`         | dart_apitool               |
-| `github_deploy` (Go) | apidiff                    |

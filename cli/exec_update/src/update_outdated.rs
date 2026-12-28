@@ -35,6 +35,7 @@ use dx_update::backend;
 use dx_update::discover::LookupError;
 use dx_update::discover::Overridden;
 use dx_update::discover::ParseFault;
+use dx_update::discover::locked::{self, Source};
 use dx_update::discover::{
     Candidate, Fetch, Findings, Origins, Registry, Scope, bcr, cabal, cargo, composer, containers,
     cpan, dub, github, go, hex, julia, luarocks, maven, npm, nuget, opam, pub_dev, pypi, ruby,
@@ -739,14 +740,24 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         Ecosystem::LuaRocks => collect_luarocks(acc, cx),
         Ecosystem::Pub => collect_pub_dev(acc, cx),
         Ecosystem::Hex => collect_hex(acc, cx),
-        Ecosystem::Apt
-        | Ecosystem::Bazel
-        | Ecosystem::PowerShell
-        | Ecosystem::Fpm
-        | Ecosystem::Zig
-        | Ecosystem::Ansible
-        | Ecosystem::Bicep
-        | Ecosystem::Terraform => acc.unsupported.push(name.to_owned()),
+        Ecosystem::Ansible => collect_locked(acc, cx, Source::AnsibleGalaxy, Registry::Galaxy),
+        Ecosystem::Bicep => collect_locked(acc, cx, Source::Mcr, Registry::Mcr),
+        Ecosystem::Fpm | Ecosystem::Zig => {
+            collect_locked(acc, cx, Source::GitHubTags, Registry::Forge);
+        }
+        Ecosystem::PowerShell => collect_locked(
+            acc,
+            cx,
+            Source::PowerShellGallery,
+            Registry::PowerShellGallery,
+        ),
+        Ecosystem::Terraform => collect_locked(
+            acc,
+            cx,
+            Source::TerraformRegistry,
+            Registry::TerraformRegistry,
+        ),
+        Ecosystem::Apt | Ecosystem::Bazel => acc.unsupported.push(name.to_owned()),
     }
 }
 
@@ -1120,6 +1131,35 @@ fn collect_hex(acc: &mut Acc, cx: &Ctx<'_>) {
         cx.scope(),
         prereleases,
         hex::DEFAULT_BASE,
+        fetch,
+    ));
+}
+
+fn collect_locked(acc: &mut Acc, cx: &Ctx<'_>, source: Source, registry: Registry) {
+    let Ctx {
+        workspace,
+        target,
+        name,
+        prereleases,
+        fetch,
+        ..
+    } = *cx;
+    let _unused20 = acc.registries.insert(name.to_owned(), registry);
+    let locks: Vec<String> = dependency_sets::json_locks(&target.set).cloned().collect();
+    let packages = read_files(
+        workspace,
+        name,
+        &locks,
+        &mut acc.reads,
+        dx_lockfiles::hub::packages,
+    )
+    .concat();
+    acc.found.merge(locked::outdated(
+        source,
+        name,
+        &packages,
+        cx.scope(),
+        prereleases,
         fetch,
     ));
 }
@@ -3457,19 +3497,16 @@ pub(crate) mod tests {
                 ],
             }),
             Ecosystem::Bicep => Some(BrokenCase {
-                unread: &[
-                    ("bicep.lock.json", "--outdated does not cover Bicep"),
-                    ("main.bicep", "--outdated does not cover Bicep"),
-                ],
+                unread: &[("main.bicep", "--outdated reads the Bicep lock")],
                 module: "bicep = use_extension(\"@rules_dx//bicep:extensions.bzl\", \"bicep\")\nbicep.lock(name = \"deps\", lock = \"//app:bicep.lock.json\")\n",
                 files: &[
                     ("bicep.lock.json", "{\"packages\": []}"),
                     ("main.bicep", ""),
                 ],
-                broken: &[],
+                broken: &[("bicep.lock.json", "{\n")],
             }),
             Ecosystem::Terraform => Some(BrokenCase {
-                unread: &[("main.tf", "--outdated does not cover Terraform")],
+                unread: &[("main.tf", "--outdated reads the Terraform lock")],
                 module: "terraform = use_extension(\"@rules_dx//terraform:extensions.bzl\", \"terraform\")\nterraform.lock(name = \"deps\", lock = \"//app:terraform.lock.json\")\n",
                 files: &[
                     ("terraform.lock.json", "{\"packages\": []}"),

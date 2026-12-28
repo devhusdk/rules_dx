@@ -56,6 +56,9 @@ the v8 provider.
 
 Without `testMatch` or `testRegex` in its `config`, Jest runs the files in
 `srcs` named `*.test.*`, `*.spec.*` or `*_test.*`, and those in `__tests__`.
+With `--test_filter`, Jest runs the files whose path matches that regular
+expression, and ignores `testMatch` and `testRegex`. With `shard_count`, each
+shard runs a part of the files, and a shard without files passes.
 
 Set `runner = "vitest"` to run the test with Vitest. `config` is then the label
 of the library that holds the Vitest or Vite configuration file. For coverage,

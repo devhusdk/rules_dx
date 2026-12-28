@@ -1,8 +1,13 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const { JS_BINARY__RUNFILES, JS_BINARY__WORKSPACE, TESTBRIDGE_TEST_ONLY } =
-	process.env;
+const {
+	JS_BINARY__RUNFILES,
+	JS_BINARY__WORKSPACE,
+	TEST_SHARD_INDEX,
+	TEST_TOTAL_SHARDS,
+	TESTBRIDGE_TEST_ONLY,
+} = process.env;
 const DISCOVERY = ["preset", "projects", "testMatch", "testRegex"];
 const DISCOVERY_ARGUMENT = /^--(?:preset|projects|testMatch|testRegex)(?:=|$)/;
 const TEST_MATCH = [
@@ -31,17 +36,29 @@ async function projectConfig() {
 
 function choosesTests(config) {
 	return (
-		Boolean(TESTBRIDGE_TEST_ONLY) ||
 		DISCOVERY.some((key) => config[key] !== undefined) ||
 		process.argv.some((argument) => DISCOVERY_ARGUMENT.test(argument))
 	);
+}
+
+function discovery(config) {
+	if (TESTBRIDGE_TEST_ONLY) {
+		return { testMatch: undefined };
+	}
+	return choosesTests(config) ? {} : { testMatch: TEST_MATCH };
+}
+
+function emptyShard() {
+	const lastShard = Number(TEST_TOTAL_SHARDS) - 1;
+	return Number(TEST_SHARD_INDEX) < lastShard ? { passWithNoTests: true } : {};
 }
 
 export default async function jestConfig() {
 	const config = await projectConfig();
 	return {
 		...config,
-		...(choosesTests(config) ? {} : { testMatch: TEST_MATCH }),
+		...discovery(config),
+		...emptyShard(),
 		reporters: [
 			...(config.reporters ?? ["default"]),
 			runfile(settings.reporter),

@@ -2,20 +2,27 @@ use super::{MODULE, expand, hub_block, planned, pnpm_settings};
 use crate::lock_hubs::{LockHubs, plan_pnpm_tool};
 use dx_test_scratch::{tempdir, write};
 
+fn paths(files: &[(&str, &str)]) -> Vec<String> {
+    pnpm_settings(files)
+        .into_iter()
+        .map(|settings| settings.path)
+        .collect()
+}
+
 #[test]
 fn a_wired_pnpm_lock_without_allow_builds_gets_pnpm_settings() {
     assert_eq!(
-        pnpm_settings(&[
+        paths(&[
             (expand("<npm:lock>"), ""),
             (expand("apps/web/<npm:lock>"), "")
         ]),
         ["pnpm-workspace.yaml", "apps/web/pnpm-workspace.yaml"]
     );
-    assert_eq!(pnpm_settings(&[]), Vec::<String>::new());
+    assert_eq!(paths(&[]), Vec::<String>::new());
     assert_eq!(
-        pnpm_settings(&[
+        paths(&[
             (expand("<npm:lock>"), ""),
-            ("pnpm-workspace.yaml", "packages: []\n"),
+            ("pnpm-workspace.yaml", "allowBuilds: {}\n"),
             (expand("apps/web/<npm:lock>"), ""),
         ]),
         ["apps/web/pnpm-workspace.yaml"]
@@ -29,6 +36,23 @@ fn a_wired_pnpm_lock_without_allow_builds_gets_pnpm_settings() {
             ])
             .is_empty(),
             "{manifest}"
+        );
+    }
+}
+
+#[test]
+fn an_existing_pnpm_workspace_keeps_its_text_and_gains_allow_builds() {
+    for existing in ["packages:\n  - apps/*\n", "packages: []"] {
+        let settings = pnpm_settings(&[
+            (expand("<npm:lock>"), ""),
+            ("pnpm-workspace.yaml", existing),
+        ]);
+        let [only] = settings.as_slice() else {
+            panic!("{settings:?}")
+        };
+        assert_eq!(
+            only.text,
+            format!("{}\nallowBuilds: {{}}\n", existing.trim_end_matches('\n'))
         );
     }
 }

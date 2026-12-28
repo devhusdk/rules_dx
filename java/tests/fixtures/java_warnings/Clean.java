@@ -1,8 +1,10 @@
 package warnings;
 
+import java.util.List;
+
 /** Compiles without warnings. */
 public final class Clean {
-  int one() {
-    return 1;
+  List<Integer> items() {
+    return List.of(1);
   }
 }

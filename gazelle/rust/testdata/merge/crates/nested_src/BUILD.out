@@ -5,6 +5,7 @@ rust_binary(
     name = "outer",
     srcs = ["outer.rs"],
     edition = "2021",
+    version = "0.1.0",
     deps = ["//crates/nested_src/src:core"],
 )
 

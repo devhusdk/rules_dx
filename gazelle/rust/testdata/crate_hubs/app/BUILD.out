@@ -4,6 +4,7 @@ load("@rules_dx//rust:defs.bzl", "rust_library")
 rust_library(
     name = "app",
     srcs = ["src/lib.rs"],
+    version = "0.1.0",
     visibility = ["//visibility:public"],
     deps = ["@third_party//serde"],
 )

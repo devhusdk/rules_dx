@@ -70,7 +70,7 @@ func (t cargoTarget) crate() string {
 }
 
 func (m *cargoManifest) defaults() crateDefaults {
-	return crateDefaults{edition: m.edition, features: m.defaultCfgs}
+	return crateDefaults{edition: m.edition, features: m.defaultCfgs, version: m.version, description: m.description}
 }
 
 func (m *cargoManifest) libCrateName() string {
@@ -90,6 +90,7 @@ type cargoManifest struct {
 	packageName   string
 	edition       string
 	version       string
+	description   string
 	targets       []cargoTarget
 	auto          map[string]*bool
 	normalDeps    map[string]cargoDependency
@@ -105,9 +106,11 @@ type cargoManifest struct {
 	declaresEdition  bool
 	inheritVersion   bool
 	inheritEdition   bool
+	inheritDesc      bool
 	workspacePath    string
 	workspaceVersion string
 	workspaceEdition string
+	workspaceDesc    string
 	workspaceMembers []string
 	workspaceExclude []string
 
@@ -563,6 +566,7 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 		}{
 			{"version", pkg.Version, &manifest.version, &manifest.inheritVersion},
 			{"edition", pkg.Edition, &manifest.edition, &manifest.inheritEdition},
+			{"description", pkg.Description, &manifest.description, &manifest.inheritDesc},
 		} {
 			switch v := field.value.(type) {
 			case nil:
@@ -594,6 +598,7 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 	if ws := doc.Workspace; ws != nil {
 		manifest.workspaceVersion = ws.Package.Version
 		manifest.workspaceEdition = ws.Package.Edition
+		manifest.workspaceDesc = ws.Package.Description
 		for _, member := range ws.Members {
 			manifest.workspaceMembers = append(manifest.workspaceMembers, path.Clean(member))
 		}
@@ -857,6 +862,8 @@ func (m *cargoManifest) inheritsWorkspace() (string, bool) {
 		return "package.version", true
 	case m.inheritEdition:
 		return "package.edition", true
+	case m.inheritDesc:
+		return "package.description", true
 	}
 	return "", false
 }
@@ -870,6 +877,7 @@ func (m *cargoManifest) inheritWorkspacePackage(rootRel string, root *cargoManif
 	}{
 		{"version", m.inheritVersion, root.workspaceVersion, &m.version},
 		{"edition", m.inheritEdition, root.workspaceEdition, &m.edition},
+		{"description", m.inheritDesc, root.workspaceDesc, &m.description},
 	} {
 		if !field.inherit {
 			continue

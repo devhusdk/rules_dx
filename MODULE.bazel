@@ -72,6 +72,7 @@ rules_rust.patch(
         "//patches:rules_rust/coverage_binary_config.patch",
         "//patches:rules_rust/crate_hash_short_path.patch",
         "//patches:rules_rust/build_script_path_mapping.patch",
+        "//patches:rules_rust/build_script_binary_version.patch",
         "//patches:rules_rust/build_script_flags_one_pass.patch",
         "//patches:rules_rust/build_script_directory_data.patch",
         "//patches:rules_rust/build_script_runfiles_tags.patch",

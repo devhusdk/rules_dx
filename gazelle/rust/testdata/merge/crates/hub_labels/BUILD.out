@@ -8,6 +8,7 @@ rust_library(
     aliases = aliases() | {"@crates//serde_json": "json"},
     crate_name = "hub_labels",
     crate_root = "src/lib.rs",
+    version = "0.1.0",
     visibility = ["//visibility:public"],
     deps = [
         "//tools:helper",
@@ -26,6 +27,7 @@ rust_test(
     aliases = aliases() | {"@crates//serde_json": "json"},
     coverage_lib = ":hub_labels",
     crate_name = "hub_labels",
+    version = "0.1.0",
     deps = [
         "//tools:helper",
         "@crates//rand-0.8.5",

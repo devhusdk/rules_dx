@@ -548,8 +548,10 @@ on the target, for example `edition = "2021"`. In a package with a
 ### Name, version and description
 
 `env!("CARGO_PKG_NAME")` is the name of the target. `clap` prints it, the
-version and the description for `--version` and `--help`. Set the last two on
-the target yourself, and change them when `Cargo.toml` changes:
+version and the description for `--version` and `--help`.
+
+`dx generate` copies the version and description from `Cargo.toml`, and keeps
+them up to date:
 
 ```python
 rust_binary(

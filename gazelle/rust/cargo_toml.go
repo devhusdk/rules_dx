@@ -35,8 +35,9 @@ type cargoTOMLPlatform struct {
 
 type cargoTOMLWorkspace struct {
 	Package struct {
-		Version string `toml:"version"`
-		Edition string `toml:"edition"`
+		Version     string `toml:"version"`
+		Edition     string `toml:"edition"`
+		Description string `toml:"description"`
 	} `toml:"package"`
 	Dependencies map[string]any `toml:"dependencies"`
 	Members      []string       `toml:"members"`
@@ -48,6 +49,7 @@ type cargoTOMLPackage struct {
 	Workspace    string `toml:"workspace"`
 	Version      any    `toml:"version"`
 	Edition      any    `toml:"edition"`
+	Description  any    `toml:"description"`
 	Build        any    `toml:"build"`
 	Autolib      *bool  `toml:"autolib"`
 	Autobins     *bool  `toml:"autobins"`
@@ -145,7 +147,7 @@ func cargoTOMLError(manifestPath string, err error) error {
 			switch key[len(key)-1] {
 			case "harness", "test", "bench", "proc-macro", "autolib", "autobins", "autotests", "autoexamples":
 				msg = "must be true or false"
-			case "name", "path", "workspace", "version", "edition":
+			case "name", "path", "workspace", "version", "edition", "description":
 				msg = "must be a string"
 			case "crate-type", "required-features":
 				msg = "must be a list of strings"

@@ -180,6 +180,30 @@ Set `mix_env` to `dev`, `prod` or `test` to use one environment for builds and
 tests. `dx generate` leaves out `config/runtime.exs`, and it does not read the
 configuration of an umbrella root or of Hex packages.
 
+## Test Mix tasks
+
+`elixir_test` starts Mix before your test files load, so a test can call a Mix
+task. `Mix.env()` is `:test`, unless `mix_env` on an app in `deps` names another
+environment.
+
+When the task reads your project, for example with `Mix.Project.get!/0`, add
+`mix.exs` to `data`. It must be in the same package as the test:
+
+```starlark
+elixir_test(
+    name = "shop_test",
+    srcs = glob(["test/**/*.exs"]),
+    data = ["mix.exs"],
+    deps = [":shop"],
+)
+```
+
+- Also add the files that `mix.exs` reads, such as a `VERSION` file.
+- The test uses the apps in `deps`. When a task runs `compile`, `loadpaths` or
+  `app.start` with `Mix.Task.run`, nothing happens, as in `mix test`. There is
+  no `_build` or `deps` directory.
+- Mix does not read your `~/.mix` or `~/.hex`.
+
 ## Run a program
 
 An `elixir_app` is a library, so `dx run` can't start it. To run a program, use

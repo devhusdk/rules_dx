@@ -529,6 +529,7 @@ jobs:
           set -- --lockfile_mode=error "${bazel_args[@]}"
           bazel run "$@" "@$RULES_DX_REPO//dx/launch:dx" -- tool_resolve --label "@$RULES_DX_REPO//core/quality/artifacts:gitleaks" --var DX_GITLEAKS_BIN -- "$@"
       - name: Audit against current advisories
+        id: audit
         env:
           DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
         run: |
@@ -572,7 +573,7 @@ jobs:
           trap 'kill "$heartbeat"' EXIT
           bazel run "$@" "@$RULES_DX_REPO//dx/launch:dx" -- security //... -- "$@"
       - name: Look for licenses that are not allowed
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.audit.conclusion != 'skipped' }}
         env:
           DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
         run: read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}" && bazel run --lockfile_mode=error "${bazel_args[@]}" "@$RULES_DX_REPO//dx/launch:dx" -- license //...

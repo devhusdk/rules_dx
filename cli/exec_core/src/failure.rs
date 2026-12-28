@@ -80,6 +80,7 @@ impl Failure {
             | DependencySetsError::InvalidName { .. }
             | DependencySetsError::InvalidRepository { .. }
             | DependencySetsError::InvalidToml { .. }
+            | DependencySetsError::InvalidYaml { .. }
             | DependencySetsError::MissingFile { .. }
             | DependencySetsError::MissingPinnedLock { .. }
             | DependencySetsError::Module { .. }

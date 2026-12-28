@@ -4,6 +4,7 @@ load("@rules_dx//swift:defs.bzl", "swift_test")
 swift_test(
     name = "ToolTests",
     srcs = ["ToolTests.swift"],
+    language_mode = "5",
     deps = ["//Examples/greet"],
 )
 

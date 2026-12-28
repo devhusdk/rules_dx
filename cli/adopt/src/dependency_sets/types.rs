@@ -141,6 +141,8 @@ pub enum DependencySetsError {
         line: Option<usize>,
         rel: String,
     },
+    #[error("invalid {rel}: {detail}")]
+    InvalidYaml { detail: String, rel: String },
     #[error("dependency set {name:?} is missing {path} (declared in {rel})")]
     MissingFile {
         name: String,
@@ -218,7 +220,8 @@ impl DependencySetsError {
             Self::InvalidToml { line, ref rel, .. } => {
                 Some(Location::new(rel.as_str()).with_line(line))
             }
-            Self::MissingFile { ref rel, .. }
+            Self::InvalidYaml { ref rel, .. }
+            | Self::MissingFile { ref rel, .. }
             | Self::NotUtf8 { ref rel, .. }
             | Self::OutsideWorkspace { ref rel, .. }
             | Self::Read { ref rel, .. } => Some(Location::new(rel.as_str())),

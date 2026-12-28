@@ -100,6 +100,12 @@ These are errors of Swift 6 itself, so `@diagnose` does not silence them:
 | A public declaration uses an internal type            | Write `public import` for the module.         |
 | A member comes from a module the file does not import | Import that module.                           |
 
+## Tests
+
+A `swift_test` that ends the process before its XCTest and Swift Testing tests
+have run fails, also with `exit(0)`. A test with its own `main`
+(`discover_tests = False`) keeps its exit code.
+
 ## Quality
 
 ### Format and lint

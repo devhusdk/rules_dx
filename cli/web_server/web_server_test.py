@@ -1,6 +1,7 @@
 """Tests request resolution for the staged web server."""
 
 import contextlib
+import errno
 import http.client
 import ipaddress
 import re
@@ -219,7 +220,7 @@ class TestWebServer:
         """Check a restart binds the port it just served."""
         server = self._serve_in_thread()
         port = server.server_address[1]
-        with pytest.raises(OSError):
+        with pytest.raises(OSError, match=str(errno.EADDRINUSE)):
             web_server.make_server("127.0.0.1", port)
         with socket.create_connection(("127.0.0.1", port)) as client:
             client.sendall(

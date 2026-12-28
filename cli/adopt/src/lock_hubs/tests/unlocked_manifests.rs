@@ -672,3 +672,19 @@ fn a_package_json_that_gets_no_lock_is_noted_with_the_step_that_makes_one() {
         }
     }
 }
+
+#[test]
+fn a_package_under_another_package_managers_root_gets_no_pnpm_lock() {
+    let package = "apps/web/package.json";
+    for (root, wanted) in [
+        ("{\"packageManager\": \"yarn@4.9.2\"}", vec![]),
+        ("{\"packageManager\": \"npm@11.0.0\"}", vec![]),
+        ("{}", vec![package]),
+    ] {
+        assert_eq!(
+            unlocked(&[("package.json", root), (package, NEEDS)]),
+            wanted,
+            "{root}"
+        );
+    }
+}

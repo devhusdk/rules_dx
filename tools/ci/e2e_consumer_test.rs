@@ -509,7 +509,7 @@ rust_binary(
         let mut staged = vec![("dx_archive".to_owned(), archive)];
         for (tool, path) in release_tools() {
             let target = asset(&tool);
-            fs::copy(&path, &target).expect("stage a release asset");
+            let _bytes = fs::copy(&path, &target).expect("stage a release asset");
             staged.push((tool, target));
         }
         for (tool, path) in staged {

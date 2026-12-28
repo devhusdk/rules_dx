@@ -326,6 +326,27 @@ fn wants_pnpm_lock(root: &Path, dir: &str) -> Result<bool, AdoptError> {
     }
     Ok(match json.get("packageManager").and_then(Value::as_str) {
         Some(manager) => manager.starts_with("pnpm@"),
-        None => json.get("workspaces").is_none() && !has_foreign_root_above(root, dir)?,
+        None => {
+            json.get("workspaces").is_none()
+                && !has_foreign_root_above(root, dir)?
+                && !has_other_manager_above(root, dir)?
+        }
     })
+}
+
+fn has_other_manager_above(root: &Path, dir: &str) -> Result<bool, AdoptError> {
+    let mut above = dir;
+    while !above.is_empty() {
+        above = above.rsplit_once('/').map_or("", |(parent, _)| parent);
+        let manifest = in_dir(above, manifest_of("npm")?);
+        if let Some(text) = read_listed(root, &manifest)?
+            && package_json(&manifest, &text)?
+                .get("packageManager")
+                .and_then(Value::as_str)
+                .is_some_and(|manager| !manager.starts_with("pnpm@"))
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }

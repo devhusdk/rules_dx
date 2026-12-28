@@ -1,10 +1,10 @@
 """OCaml toolchain pin and acquisition tests."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
-load("//core/pins:dx_ocaml.bzl", "DATA")
+load("@dx_pins_data//:dx_ocaml.bzl", "DATA")
 load("//core/testing:build_text.bzl", "build_targets")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
-load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "copied_softlink_paths", "decode_packages", "installed_paths", "placeholder_files", "relative_prefix", "relocated")
+load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "copied_softlink_paths", "decode_packages", "installed_paths", "placeholder_files", "relative_prefix", "release_header", "relocated")
 load("//ocaml/private/toolchain:ocaml.bzl", "dist_program", "msvc_assembler", "native_cc_env", "runtime_lib_globs")
 load("//ocaml/private/toolchain:opam.bzl", "pick_annotation")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
@@ -137,6 +137,11 @@ def _checks():
             relocated("C:\\p/Library/lib\nC:\\p\\Library\\lib\n", "C:\\p", "lib/ocaml/ld.conf", True),
             "../../lib\n../..\\lib\n",
         ),
+        expect_equal(
+            "a debug build of a stub does not select the debug runtime",
+            release_header("#ifdef DEBUG\n#if defined(A) && !defined(DEBUG)\n#ifdef DEBUGGER\n"),
+            "#ifdef CAML_DEBUG_RUNTIME\n#if defined(A) && !defined(CAML_DEBUG_RUNTIME)\n#ifdef DEBUGGER\n",
+        ),
         expect_equal("a Unix build prefix is replaced", relocated("/p/lib\n", "/p", "lib/ocaml/ld.conf", False), "../../lib\n"),
         expect_equal(
             "ml64 and its runtime are found under either spelling of the host directory",
@@ -173,6 +178,7 @@ def _checks():
             ]),
             ["bin/ocamlrun", "lib/libzstd.so.1"],
         ),
+        expect_contains("dune package build leaves out names that are no labels", dune_package_build("a", ["a"], "//d", "//r:d.bzl"), "\"**/*:*\", \"**/*:*/**\""),
         expect_contains("dune package build passes hub deps", dune_package_build("a", ["a"], "//d", "//r:d.bzl", ["//b"]), "deps = [\"//b\"]"),
         expect_contains("dune package build names the libraries", dune_package_build("a-b", ["a_b", "unix/a_unix"], "//d", "//r:d.bzl"), "libraries = [\"a_b\", \"unix/a_unix\"]"),
         expect_equal(

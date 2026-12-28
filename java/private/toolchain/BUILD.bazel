@@ -1,12 +1,12 @@
 load("@bazel_skylib//rules:select_file.bzl", "select_file")
+load("@dx_pins_data//:pins_data.bzl", "ARCHIVES")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//core/modules:platform_keys.bzl", "HOST_PLATFORMS")
+load("@rules_dx//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("@rules_dx//core/modules:versions.bzl", "JAVA_MAJOR")
 load("@rules_dx//java:defs.bzl", "java_binary", "java_library")
 load("@rules_java//java:repositories.bzl", "JAVA_TOOLS_CONFIG")
 load("@rules_java//java/toolchains:java_package_configuration.bzl", "java_package_configuration")
 load("@rules_java//toolchains:default_java_toolchain.bzl", "bootclasspath", "default_java_toolchain")
-load("//core:pins_data.bzl", "ARCHIVES")
 load("//core:platform_key.bzl", "platform_constraints", "platform_settings")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//java/private/toolchain/hub:versions.bzl", "DX_LANGUAGE_VERSIONS")
@@ -170,7 +170,7 @@ starlark_test(
     size = "small",
     checks = [
         expect_equal(
-            "the dx_javabuilder_* pins in java/pins.json are from the java_tools release of rules_java; re-pin them to its version and source_revision, re-apply patches/java_tools and run dx run //core/modules:update_pins_data",
+            "the dx_javabuilder_* pins in java/pins.json are from the java_tools release of rules_java; re-pin them to its version and source_revision, re-apply patches/java_tools",
             {name: ARCHIVES[name]["version"] for name in _JAVABUILDER_PINS},
             {name: JAVA_TOOLS_CONFIG["version"] for name in _JAVABUILDER_PINS},
         ),

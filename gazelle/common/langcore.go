@@ -663,6 +663,7 @@ type SingleDirSpec struct {
 	NameSuffix    string
 	RootHint      func(args language.GenerateArgs) string
 	Parse         func(content []byte) ParsedSource
+	ParseAt       func(name string, content []byte) ParsedSource
 	DefinesMain   func(content []byte) bool
 	MainRule      string
 	ParseImports  func(content []byte) []string
@@ -694,7 +695,14 @@ func (spec SingleDirSpec) parseSource(content []byte, main bool) ParsedSource {
 }
 
 func (spec SingleDirSpec) parseFile(name string, content []byte) ParsedSource {
-	parsed := spec.parseSource(content, spec.IsMainFile == nil || spec.IsMainFile(name))
+	main := spec.IsMainFile == nil || spec.IsMainFile(name)
+	var parsed ParsedSource
+	if spec.ParseAt != nil {
+		parsed = spec.ParseAt(name, content)
+		parsed.Main = main && parsed.Main
+	} else {
+		parsed = spec.parseSource(content, main)
+	}
 	parsed.Main = parsed.Main || spec.IsEntryFile != nil && spec.IsEntryFile(name)
 	return parsed
 }
@@ -1336,6 +1344,12 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 		return
 	}
 	union := UnionLabels(from, r.AttrStrings(spec.Attr), slices.Concat(imported.deps, runtimeData(c, r, spec.Attr), graph.unnamedDeps(r, from, spec)))
+	gone := depsOnMissingFolders(c, r.Attr(spec.Attr), from, imported.deps)
+	if len(gone) > 0 {
+		union = slices.DeleteFunc(union, func(dep string) bool { return slices.Contains(gone, dep) })
+		r.DelAttr(spec.Attr)
+		noticeGoneDeps(r, fileBuildPath(&rule.File{Pkg: from.Pkg}), spec, gone)
+	}
 	if kept := graph.withoutCycles(c, from, union); len(kept) > 0 {
 		r.SetAttr(spec.Attr, KeepSelects(from, kept))
 	}

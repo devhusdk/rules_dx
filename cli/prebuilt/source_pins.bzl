@@ -1,8 +1,8 @@
 """Collects every file rules_dx pins on the source host of GitHub, for the source_files archive and its index."""
 
+load("@dx_pins_data//:pins_data.bzl", "ARCHIVES", "DATA", "PINS")
+load("@dx_pins_data//:quality_pins_data.bzl", "quality_data")
 load("//core:fetch.bzl", "is_source_url", "source_file_path")
-load("//core:pins_data.bzl", "ARCHIVES", "DATA", "PINS")
-load("//core:quality_pins_data.bzl", "quality_data")
 load("//deploy/private/release:inventory_texts.bzl", "inventory_text_pins")
 load("//tools/bazelisk:release.bzl", "bazel_source_pins")
 

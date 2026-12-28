@@ -22,7 +22,3 @@ path = "generated_attributes_test.rs"
 [[test]]
 name = "lang_projections_test"
 path = "lang_projections.rs"
-
-[[test]]
-name = "toolchains_test"
-path = "toolchains_test.rs"

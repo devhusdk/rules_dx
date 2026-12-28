@@ -38,13 +38,18 @@ bad.svelte(4,30): error TS2345: Argument of type 'string' is not assignable to p
         "bad": "bad.exit.expected",
         "broken": "broken.exit.expected",
         "clean": "clean.exit.expected",
+        "unchecked": "unchecked.exit.expected",
     },
     libraries = {
         "bad": ":bad",
         "broken": ":broken",
         "clean": ":clean",
+        "unchecked": ":unchecked",
     },
-    stdout_expected = {"clean": "clean.stdout.expected"},
+    stdout_expected = {
+        "clean": "clean.stdout.expected",
+        "unchecked": "unchecked.stdout.expected",
+    },
 )
 
 starlark_library(
@@ -60,5 +65,11 @@ javascript_library(
 svelte_library(
     name = "clean",
     srcs = ["clean.svelte"],
+    deps = [":lib"],
+)
+
+svelte_library(
+    name = "unchecked",
+    srcs = ["unchecked.svelte"],
     deps = [":lib"],
 )

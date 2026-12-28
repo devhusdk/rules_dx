@@ -42,6 +42,10 @@ To add another package and refresh the lock:
 dx add --apply hackage:containers
 ```
 
+`dx add` needs one `.cabal` file, beside `cabal.project`. When `packages` names
+folders, add the package to `build-depends` in the `.cabal` file of the folder
+instead, and run `dx generate --apply`. It refreshes the lock too.
+
 dx chooses from the packages that Hackage had at the `index-state:` of
 `cabal.project`. Without that line it uses the `index-state:` of
 `cabal.project.freeze`, and for the first lock the newest one.
@@ -176,8 +180,13 @@ flags and family setup.
 ### Compiler warnings
 
 `haskell_library`, `haskell_binary` and `haskell_test` compile with the
-rules_dx warning set ahead of your `ghcopts`. Warnings are errors unless
-`warnings_as_errors = False`.
+rules_dx warning set ahead of your `ghcopts`. Warnings fail the build. Set
+`warnings_as_errors = False` on a target to allow them. For the whole
+repository, add this line to `.bazelrc`:
+
+```text
+common --@rules_dx//config:warnings_as_errors=false
+```
 
 The warning set passes `-Weverything` and turns off
 `-Wimplicit-prelude`, `-Wmissing-safe-haskell-mode`, `-Wunsafe`, `-Wsafe`,

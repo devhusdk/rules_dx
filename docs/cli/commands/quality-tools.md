@@ -173,7 +173,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 - `clang_syntax` and `nvcc_syntax` rerun your compile commands without writing objects. `nvcc_syntax` still compiles the device code, so it is slow. To turn one off, set `typecheck = []` for `cc` or `cuda` in a [`dx.tools` tag](config.md#dxtools).
 - `nvcc_syntax` skips a `cuda_library` with only headers. It checks them through the sources that include them.
 - For a library with only headers, `clang_syntax` parses each header on its own. In other libraries it checks headers through the sources that include them. A library with only `.inc`, `.inl`, `.ipp` or `.tcc` files is skipped with a note, because those files need not parse on their own.
-- `clang_tidy` drops warnings in headers from external repos and in generated headers. A compile error there still fails.
+- `clang_tidy` reports findings only in the file it checks: each source, or each header of a library with only headers. A compile error in an included header still fails.
 - `clang_tidy` fails on a compiler flag it can't model and names the flag.
 
 ### Rust
@@ -482,6 +482,56 @@ sql_library(
 
 For the names you can use, set a wrong one, such as `dialect = "postgres"`, and run `dx build`. The error lists them all: `invalid value in 'dialect' attribute: has to be one of ...`. You can also put the dialect in a file name, such as `users.mysql.sql`. When the target sets a `dialect` too, both must be the same.
 
+`sqlfluff` skips a file above 20 KB, and `dx check` then fails. To check such files, copy the shipped config to `.sqlfluff` in the workspace root:
+
+```sh
+dx config override sqlfluff
+```
+
+Then add this line under `[sqlfluff]`, and commit `.sqlfluff` and `.dx/bazelrc`:
+
+```ini
+[sqlfluff]
+large_file_skip_byte_limit = 0
+```
+
+### OpenAPI and AsyncAPI
+
+`dx generate` lists a YAML spec in the `srcs` of an `api_spec_library`. When the spec is split over files with `$ref`, list the other files in `refs` yourself, and `dx generate` keeps them:
+
+```starlark
+api_spec_library(
+    name = "api_spec",
+    srcs = ["openapi.yaml"],
+    refs = glob(["components/**/*.yaml"]),
+)
+```
+
+List every file that the spec reaches, also through another file. `refs` takes `.yaml`, `.yml` and `.json` files. A `$ref` to a file that is not listed, or of another type, is reported as `api-spec-unresolved-ref`, and `redocly` does not check the spec until you fix it.
+
+### Rego
+
+`opa` reads policies as Rego v1. A policy for OPA 0.x (Rego v0) then fails format, typecheck and its tests with `` `if` keyword is required before rule body ``. Convert the policies with [OPA](https://www.openpolicyagent.org/docs/v0-upgrade):
+
+```sh
+opa fmt --write --v0-v1 policy
+```
+
+To run the tests of policies that must stay v0, set `args` on each test in its `BUILD.bazel`. `dx generate` keeps it. Turn off the format and typecheck of their targets with the tags `no-format` and `no-typecheck`:
+
+```starlark
+rego_test(
+    name = "authz_test",
+    srcs = ["authz_test.rego"],
+    args = ["--v0-compatible"],
+    tags = [
+        "no-format",
+        "no-typecheck",
+    ],
+    deps = [":policy"],
+)
+```
+
 ### Dockerfiles
 
 The shipped `hadolint` config turns inline ignores off, so `# hadolint ignore=` does not silence a finding. `hadolint` also fails on these patterns:
@@ -559,6 +609,38 @@ flatbuffers_conform_test(
 ```
 
 `bazel test` then fails on a breaking change and prints the message from `flatc`. Set `root` and `baseline_root` when a library holds more than one schema.
+
+### Cap'n Proto
+
+`capnp` lints each `capnproto_library`:
+
+```starlark
+load("@rules_dx//capnproto:defs.bzl", "capnproto_library")
+
+capnproto_library(
+    name = "order",
+    srcs = ["order.capnp"],
+    deps = ["//item"],
+)
+```
+
+List the libraries that your schemas import in `deps`. The schemas in `/capnp/`, such as `/capnp/c++.capnp`, need no dep.
+
+An import that starts with `/` starts at the repository root. When your schemas import each other by the path below a folder, such as `/mp/proxy.capnp` for `include/mp/proxy.capnp`, set that folder as `strip_import_prefix`:
+
+```starlark
+capnproto_library(
+    name = "mp",
+    srcs = ["proxy.capnp"],
+    strip_import_prefix = "/include",
+)
+```
+
+- `/include` starts at the repository root, and `include` at the package. Every schema in `srcs` must be below the folder.
+- The generated code uses the same path. C++ includes `mp/proxy.capnp.h`.
+- `dx generate` keeps the value, but does not find the library by the shorter path. Name the library in the root `BUILD.bazel` or in that of the importing package: `# gazelle:resolve capnproto /mp/proxy.capnp //include/mp`. For C++ code, name the `capnproto_cc_library`: `# gazelle:resolve cc mp/proxy.capnp.h //include/mp:mp_cc`.
+- Two libraries with the same import path fail the build of a target that needs both.
+- In such a library, import each schema of the same folder in one way. If one file imports `types.capnp` and another imports `/mp/types.capnp`, the lint can fail with `Duplicate ID`.
 
 ## Docs and markup
 

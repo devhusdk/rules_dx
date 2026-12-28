@@ -26,6 +26,16 @@ fn snapshot(files: &BTreeMap<String, String>) -> Vec<FileSnapshot> {
         .collect()
 }
 
+pub(crate) fn add_unchanged(result: &mut QualityResult, files: &BTreeMap<String, &[u8]>) {
+    for side in [&mut result.original_snapshot, &mut result.terminal_snapshot] {
+        side.extend(files.iter().map(|(path, bytes)| FileSnapshot {
+            path: path.clone(),
+            digest: digest(bytes).to_vec(),
+        }));
+        side.sort_by(|left, right| left.path.cmp(&right.path));
+    }
+}
+
 fn minimal_edit(original: &str, terminal: &str) -> Edit {
     let orig = original.as_bytes();
     let term = terminal.as_bytes();
@@ -82,14 +92,21 @@ fn sort_diagnostics(diagnostics: &mut [Diagnostic]) {
     });
 }
 
+#[derive(Debug)]
+pub struct Request<'files> {
+    pub capability: i32,
+    pub texts: BTreeMap<String, String>,
+    pub not_utf8: BTreeMap<String, &'files [u8]>,
+}
+
 #[inline]
-pub fn validate_request<F>(
+pub fn validate_request<'files, F>(
     producer: &str,
     capability: &str,
     stages: &[StageSpec],
-    files: &[FileInput],
+    files: &'files [FileInput],
     tool_known: F,
-) -> Result<(i32, BTreeMap<String, String>), RunnerError>
+) -> Result<Request<'files>, RunnerError>
 where
     F: Fn(&str) -> bool,
 {
@@ -116,27 +133,32 @@ where
             return Err(RunnerError::EmptyStageSources { stage: index });
         }
     }
-    let mut initial: BTreeMap<String, String> = BTreeMap::new();
+    let mut texts: BTreeMap<String, String> = BTreeMap::new();
+    let mut not_utf8: BTreeMap<String, &[u8]> = BTreeMap::new();
     for file in files {
-        if initial.contains_key(&file.path) {
+        if texts.contains_key(&file.path) || not_utf8.contains_key(&file.path) {
             return Err(RunnerError::DuplicateFile {
                 path: file.path.clone(),
             });
         }
-        let text = core::str::from_utf8(&file.bytes).map_err(|error| RunnerError::InvalidUtf8 {
-            path: file.path.clone(),
-            reason: error.to_string(),
-        })?;
-        let _unused = initial.insert(file.path.clone(), text.to_owned());
+        if let Ok(text) = core::str::from_utf8(&file.bytes) {
+            let _unused = texts.insert(file.path.clone(), text.to_owned());
+        } else {
+            let _unused = not_utf8.insert(file.path.clone(), file.bytes.as_slice());
+        }
     }
     for stage in stages {
         for path in &stage.source_paths {
-            if !initial.contains_key(path) {
+            if !texts.contains_key(path) && !not_utf8.contains_key(path) {
                 return Err(RunnerError::MissingFile { path: path.clone() });
             }
         }
     }
-    Ok((capability_value, initial))
+    Ok(Request {
+        capability: capability_value,
+        texts,
+        not_utf8,
+    })
 }
 
 #[inline]
@@ -212,9 +234,13 @@ pub fn assemble(
 pub(crate) fn stage_subset(
     stage: &StageSpec,
     files: &BTreeMap<String, String>,
+    not_utf8: &BTreeMap<String, &[u8]>,
 ) -> Result<BTreeMap<String, String>, RunnerError> {
     let mut out = BTreeMap::new();
     for path in &stage.source_paths {
+        if not_utf8.contains_key(path) {
+            continue;
+        }
         let body = files
             .get(path)
             .ok_or_else(|| RunnerError::MissingFile { path: path.clone() })?;
@@ -239,7 +265,7 @@ mod tests {
         };
         let files = BTreeMap::new();
         assert_eq!(
-            stage_subset(&stage, &files),
+            stage_subset(&stage, &files, &BTreeMap::new()),
             Err(RunnerError::MissingFile {
                 path: "src/missing.rs".to_owned(),
             })

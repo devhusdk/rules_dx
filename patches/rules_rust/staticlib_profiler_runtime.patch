@@ -1,0 +1,41 @@
+Upstream: held (hermeticbuild/rules_rust), held (bazelbuild/rules_rust)
+Why: A coverage build of a C++ or Qt program that links a `rust_static_library` fails on Windows with `unresolved external symbol __llvm_profile_runtime`. rustc leaves `profiler_builtins` out of a static library, and `link.exe` has no driver that adds a profiler runtime, so a `rust_static_library` for the MSVC ABI passes `profiler_builtins` on to the final link of a coverage build
+diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
+index 5d7f57f..9c9dc3a 100644
+--- a/rust/private/rustc.bzl
++++ b/rust/private/rustc.bzl
+@@ -3421,6 +3421,18 @@ def establish_cc_info(
+                 _get_std_and_alloc_info(ctx, toolchain, crate_info, True).linking_context.linker_inputs,
+                 include_final_link_requirements = False,
+             ))
++        if crate_info.type == "staticlib" and cc_toolchain and toolchain.target_abi == "msvc" and toolchain.coverage_supported and ctx.configuration.coverage_enabled:
++            # rustc bundles every rlib but profiler_builtins, and link.exe has no
++            # driver that adds a profiler runtime for the instrumented crates.
++            nonstatic_linker_inputs.append(cc_common.create_linker_input(
++                owner = crate_info.owner or ctx.label,
++                libraries = depset([cc_common.create_library_to_link(
++                    actions = ctx.actions,
++                    feature_configuration = feature_configuration,
++                    cc_toolchain = cc_toolchain,
++                    **{"pic_static_library" if use_pic else "static_library": toolchain.profiler_builtins}
++                )]),
++            ))
+         if nonstatic_linker_inputs:
+             linking_context = cc_common.create_linking_context(
+                 linker_inputs = depset(nonstatic_linker_inputs, order = "topological"),
+diff --git a/rust/private/toolchain.bzl b/rust/private/toolchain.bzl
+index 08329ac..a8cca47 100644
+--- a/rust/private/toolchain.bzl
++++ b/rust/private/toolchain.bzl
+@@ -676,6 +676,11 @@ def _rust_toolchain_impl(ctx):
+         linker_preference = linker_preference,
+         linker_type = ctx.attr.linker_type or None,
+         coverage_supported = bool(ctx.file.llvm_cov) and ctx.attr.rust_std[rust_common.stdlib_info].has_profiler_builtins,
++        profiler_builtins = ([
++            f
++            for f in ctx.attr.rust_std[rust_common.stdlib_info].dot_a_files
++            if "profiler_builtins" in f.basename
++        ] or [None])[0],
+         llvm_cov = ctx.file.llvm_cov,
+         llvm_profdata = ctx.file.llvm_profdata,
+         llvm_lib = ctx.files.llvm_lib,

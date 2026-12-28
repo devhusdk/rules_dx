@@ -27,6 +27,8 @@ Without `--apply`, dx changes nothing. It checks that it can add the package, pr
 
 Without a version, dx takes the latest stable one. A `bazel` set needs a version.
 
+In a `cabal`, `cargo`, `composer`, `julia`, `opam`, `pub` or `uv` set, the version you give is the lowest one you accept. The lock can hold a newer one. To allow only one version, write that in the manifest, such as `anyhow = "=1.0.100"` in `Cargo.toml`, and run `dx update --apply <set>`.
+
 dx keeps your comments and formatting. It refuses a package that the manifest already declares.
 
 ### Choose the manifest

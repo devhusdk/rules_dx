@@ -1,0 +1,5 @@
+namespace mixed;
+
+table Tile {
+  side: int;
+}

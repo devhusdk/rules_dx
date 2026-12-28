@@ -49,7 +49,7 @@ dx.tools(language = "java", lint = ["-ast_grep"])
 
 ## Use your own rules
 
-The shipped rules for the file types ast-grep parses are in [`core/quality/configs/ast_grep`](https://github.com/devhusdk/rules_dx/tree/main/core/quality/configs/ast_grep). The rules for other file types are built in and always run with the tool. To replace the shipped rules, write an [ast-grep rule file](https://ast-grep.github.io/guide/rule-config.html) and bind it in a `BUILD.bazel` file:
+rules_dx ships rules for the file types ast-grep parses. The rules for other file types are built in and always run with the tool. To replace the shipped rules, write an [ast-grep rule file](https://ast-grep.github.io/guide/rule-config.html) and bind it in a `BUILD.bazel` file:
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "dx_tool_config")

@@ -111,7 +111,8 @@ powershell_test(
 ```
 
 - The test fails when an `It` fails, or when the file holds none. Skipped tests
-  count as tests.
+  count as tests. It also fails when a test ends the process, as with
+  `[Environment]::Exit(0)`.
 - To run some of the tests, name them as `Describe.Context.It`, or give a part of
   that: `dx test //:greeter_test -- --test_filter=Get-Greeting.greets`. A name that
   holds a placeholder such as `<Name>` matches as you wrote it, not with its value.
@@ -144,6 +145,9 @@ too, and end each line with `# keep`.
 - Every `powershell_test` can load the pinned Pester without listing it. A script
   that imports Pester itself gets the version you list in `deps` instead.
 - A script that does not use Pester is one test: its exit code.
+- Such a script also fails when it uses a command or dot-sources a file that
+  PowerShell does not find, even if it ends with `exit 0`. Catch the error, or probe with
+  `Get-Command -ErrorAction SilentlyContinue`, when the command may be missing.
 
 ### Formatting and linting
 

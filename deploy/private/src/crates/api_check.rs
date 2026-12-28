@@ -4,8 +4,8 @@ use super::manifest_name;
 use super::registry::published_below;
 use crate::Env;
 use crate::api_compat::{
-    ApiCheckMode, Baseline, Outcome, changes_or_failure, conclude, export_git_dir,
-    previous_git_tag, workspace_dir,
+    ApiCheckMode, Baseline, Outcome, compared, conclude, export_git_dir, previous_git_tag,
+    workspace_dir,
 };
 use crate::run::run_publish;
 use crate::stage::{stage_mapped, tempfile_stage_dir};
@@ -20,7 +20,7 @@ pub(super) fn semver_changes(output: &str) -> Vec<String> {
         .collect()
 }
 
-fn crates_api_check(
+pub(super) fn crates_api_check(
     cargo: &Cargo<'_>,
     mapped: &[(PathBuf, String)],
     version: &str,
@@ -101,12 +101,13 @@ fn crates_api_check(
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    let changes = if output.success() {
-        Vec::new()
-    } else {
-        changes_or_failure(semver_changes(&text), false, "cargo-semver-checks", &text)
-    };
-    Ok(Outcome::Compared { previous, changes })
+    Ok(compared(
+        previous,
+        semver_changes(&text),
+        output.success(),
+        "cargo-semver-checks",
+        &text,
+    ))
 }
 
 pub(super) fn crates_api_report(

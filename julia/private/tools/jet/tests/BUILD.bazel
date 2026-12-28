@@ -1,0 +1,28 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
+load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+rust_test(
+    name = "jet_cli_test",
+    srcs = ["jet_cli_test.rs"],
+    data = ["//julia/private/tools/jet:jet_exec"],
+    env = {"JULIA_JET": "$(rootpath //julia/private/tools/jet:jet_exec)"},
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

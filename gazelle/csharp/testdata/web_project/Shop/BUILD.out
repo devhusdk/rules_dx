@@ -10,7 +10,10 @@ csharp_library(
     framework_references = ["Microsoft.AspNetCore.App"],
     internals_visible_to = ["Program"],
     visibility = ["//visibility:public"],
-    deps = ["@nuget//acme.redis"],
+    deps = [
+        "//Clock",
+        "@nuget//acme.redis",
+    ],
 )
 
 csharp_binary(
@@ -20,6 +23,7 @@ csharp_binary(
         "Program.cs",
     ],
     framework_references = ["Microsoft.AspNetCore.App"],
+    visibility = ["//visibility:public"],
     deps = [
         ":Shop",
         "//Clock",

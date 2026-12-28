@@ -30,6 +30,7 @@ build_test(
     name = "modes_build_test",
     size = "small",
     targets = [
+        "//typescript/tests/fixtures/global_declarations:version",
         "//typescript/tests/fixtures/modes:chosen",
         "//typescript/tests/fixtures/modes:coupled",
         "//typescript/tests/fixtures/modes:isolated",

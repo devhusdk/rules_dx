@@ -19,6 +19,12 @@ go_deps.from_file(go_mod = "//:go.mod")
 If you copy these lines by hand, also run `bazel mod tidy`, which adds the
 `use_repo` for your modules.
 
+Without Go on your machine, run `go mod tidy` with the Go that rules_dx fetches:
+
+```sh
+bazel run @@rules_go+//go -- mod tidy
+```
+
 To add another module and refresh the lock:
 
 ```sh
@@ -60,6 +66,14 @@ go_proto_library(
         "@org_golang_google_grpc//status",
     ],
 )
+```
+
+The generated package has no `.go` file in your folder, so `go mod tidy` stops with
+`cannot find module providing package example.com/app/greeter`. Add `-e` to write
+`go.mod` and `go.sum` anyway, then run `dx generate --apply`:
+
+```sh
+go mod tidy -e
 ```
 
 To run other protoc plugins, list their `go_proto_compiler` targets in `compilers`.

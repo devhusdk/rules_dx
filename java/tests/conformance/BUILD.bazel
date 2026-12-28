@@ -204,6 +204,119 @@ java_test(
     deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
 )
 
+java_test(
+    name = "exit_platform_subject_test",
+    srcs = ["ExitPlatformTest.java"],
+    runner = "junit_platform",
+    tags = ["manual"],
+    test_class = "conformance.ExitPlatformTest",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = [
+        ":conformance",
+        "@maven//:org_junit_jupiter_junit_jupiter_api",
+    ],
+)
+
+java_library(
+    name = "premature_exit",
+    testonly = True,
+    srcs = ["PrematureExitTest.java"],
+    visibility = ["//scala/tests/conformance:__pkg__"],
+    deps = [
+        "@maven//:junit_junit",
+        "@rules_java//java/runfiles",
+    ],
+)
+
+java_test(
+    name = "exit_platform_test",
+    size = "small",
+    data = [
+        ":exit_platform_subject_test",
+        ":fail_platform_subject_test",
+    ],
+    env = {
+        "EXITING_TEST": "$(rlocationpath :exit_platform_subject_test)",
+        "FAILING_TEST": "$(rlocationpath :fail_platform_subject_test)",
+    },
+    test_class = "conformance.PrematureExitTest",
+    runtime_deps = [":premature_exit"],
+)
+
+java_test(
+    name = "AllTests",
+    srcs = [
+        "src/test/java/conformance/AllTests.java",
+        "src/test/java/conformance/BaseTest.java",
+        "src/test/java/conformance/ListedTest.java",
+        "src/test/java/conformance/Names.java",
+        "src/test/java/conformance/OtherTest.java",
+    ],
+    tags = ["manual"],
+    deps = [
+        ":conformance",
+        "@maven//:junit_junit",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "test_classes_test",
+    cases = {
+        "conformance.ListedTest#greets": "passed",
+        "conformance.OtherTest#greets": "failure expected:<[goodbye] world> but was:<[hello] world>",
+    },
+    subject = ":AllTests",
+    text = "conformance.OtherTest",
+)
+
+java_test(
+    name = "named_test_class_test",
+    srcs = [
+        "src/test/java/conformance/AllTests.java",
+        "src/test/java/conformance/BaseTest.java",
+        "src/test/java/conformance/ListedTest.java",
+        "src/test/java/conformance/Names.java",
+        "src/test/java/conformance/OtherTest.java",
+    ],
+    test_class = "conformance.ListedTest",
+    deps = [
+        ":conformance",
+        "@maven//:junit_junit",
+    ],
+)
+
+java_test(
+    name = "FirstPlatformTest",
+    srcs = [
+        "src/test/java/conformance/FirstPlatformTest.java",
+        "src/test/java/conformance/Names.java",
+        "src/test/java/conformance/SecondPlatformTest.java",
+    ],
+    runner = "junit_platform",
+    tags = ["manual"],
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = [
+        ":conformance",
+        "@maven//:org_junit_jupiter_junit_jupiter_api",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "platform_test_classes_test",
+    cases = {
+        "conformance.FirstPlatformTest#greets": "passed",
+        "conformance.SecondPlatformTest#greets": "failure expected: <goodbye world> but was: <hello world>",
+    },
+    subject = ":FirstPlatformTest",
+    text = "conformance.SecondPlatformTest",
+)
+
 dx_conformance_fail_test(
     name = "fail_platform_test",
     subject = ":fail_platform_subject_test",

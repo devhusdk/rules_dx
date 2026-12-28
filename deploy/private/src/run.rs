@@ -1,7 +1,7 @@
 use crate::archive::basename;
 use crate::config::{stderr_line, stdout_line};
 use crate::env_source::names_match;
-use crate::stage::copy_verified;
+use crate::stage::{copy_verified, runfiles_variable};
 use crate::{Env, deploy_outdir, resolve_runfile, resolve_runfile_anchored};
 use alloc::collections::BTreeMap;
 use alloc::fmt;
@@ -399,6 +399,17 @@ fn minimal_env(source: &Env, keep: &[&str], extra: &[(&str, &str)]) -> BTreeMap<
     env
 }
 
+pub(crate) fn runfiles_command(
+    env: &Env,
+    program: &Path,
+    keep: &[&[&str]],
+    extra: &[(&str, &str)],
+) -> Command {
+    let mut cmd = scrubbed_command(env, program, keep, extra);
+    let _unused4 = cmd.envs(runfiles_variable(env));
+    cmd
+}
+
 pub(crate) fn scrubbed_command(
     env: &Env,
     program: &Path,
@@ -715,6 +726,27 @@ mod tests {
                 !env.iter()
                     .any(|line| line.starts_with(&format!("{dropped}="))),
                 "{dropped} passed a prefix entry: {env:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn runfiles_command_passes_an_absolute_runfiles_path() {
+        let scratch = scratch_dir();
+        let tool = stub_tool(scratch.path(), "env-dump");
+        let tree = scratch.path().join("tree");
+        fs::create_dir_all(&tree).expect("tree");
+        let manifest = scratch.path().join("tree_manifest");
+        fs::write(&manifest, "").expect("manifest");
+        for (key, path) in [
+            ("RUNFILES_DIR", &tree),
+            ("RUNFILES_MANIFEST_FILE", &manifest),
+        ] {
+            let source = Env::from([(key, path.to_str().expect("UTF-8"))]);
+            let env = child_env(&mut runfiles_command(&source, &tool, &[], &[]));
+            assert!(
+                env.contains(&format!("{key}={}", path.display())),
+                "{env:?}"
             );
         }
     }

@@ -1,8 +1,8 @@
 """Platform coverage tests for the pinned browser tools."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
+load("@dx_pins_data//:dx_rust.bzl", "DATA")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//core/pins:dx_rust.bzl", "DATA")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//rust/private/toolchain:browser_pins.bzl", "BROWSER_TOOLS", "artifact_errors", "browser_platforms", "hub_build")
 

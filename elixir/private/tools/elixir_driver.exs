@@ -3,6 +3,15 @@ defmodule DxElixirDriver do
 
   @write_done "done = System.fetch_env!(~s(DX_EX_UNIT_DONE)); System.at_exit(fn _ -> File.write!(done, []) end)"
 
+  @run_suite "Application.load(:ex_unit); ran = :counters.new(1, []); " <>
+               "ExUnit.after_suite(fn _ -> :counters.add(ran, 1, 1) end); " <>
+               "System.at_exit(fn status -> " <>
+               "if status == 0 and :counters.get(ran, 1) == 0 do " <>
+               "{:ok, _} = Application.ensure_all_started(:ex_unit); " <>
+               "if ExUnit.run().failures > 0, " <>
+               "do: exit({:shutdown, Application.fetch_env!(:ex_unit, :exit_status)}) " <>
+               "end end)"
+
   @built_tasks ~w(loadconfig deps.loadpaths loadpaths compile app.config app.start)
 
   @load_project "undefined = Code.get_compiler_option(:no_warn_undefined); " <>
@@ -24,7 +33,7 @@ defmodule DxElixirDriver do
   end
 
   def main(["compile", out, app_file, warnings_as_errors | rest]) do
-    {mix_exs, rest} = values("--mix-exs", rest, [])
+    {mix_exs, _} = values("--mix-exs", rest, [])
     {output, status} = elixirc(out, rest)
     IO.write(:stderr, output)
 
@@ -125,7 +134,8 @@ defmodule DxElixirDriver do
             @write_done,
             "-e",
             "Mix.start(); Mix.env(:test)"
-            | config.opts ++ configs ++ project ++ starts ++ requires
+            | config.opts ++
+                configs ++ project ++ starts ++ ["-e", @run_suite] ++ requires
           ]),
         cd: dir,
         env:
@@ -164,7 +174,8 @@ defmodule DxElixirDriver do
     end
   end
 
-  defp elixirc(out, [package | args]) do
+  defp elixirc(out, args) do
+    {mix_exs, [package | args]} = values("--mix-exs", args, [])
     {erl_libs, rest} = values("--erl-libs", args, [])
     {erlang, rest} = values("--erlang", rest, [])
     {configs, rest} = values("--mix-config", rest, [])
@@ -183,7 +194,8 @@ defmodule DxElixirDriver do
       opts = ["-pa", Path.expand(out), "-o", Path.expand(out) | opts]
 
       configure =
-        Enum.flat_map(configs, &configure(&1, ".")) ++
+        Enum.flat_map(mix_exs, &["-e", load(&1)]) ++
+          Enum.flat_map(configs, &configure(&1, ".")) ++
           allow_undefined(undefined)
 
       args = ["+elixirc" | opts ++ Enum.map(srcs, &Path.expand/1)]
@@ -228,8 +240,7 @@ defmodule DxElixirDriver do
     result = Path.expand(out <> ".application")
 
     code =
-      "{:ok, _} = Application.ensure_all_started(:mix); Mix.env(:prod); " <>
-        "Code.compile_file(~S|#{Path.basename(mix_exs)}|); " <>
+      load(mix_exs) <>
         "project = Mix.Project.get!(); " <>
         "spec = if function_exported?(project, :application, 0), do: project.application(), else: []; " <>
         "File.write!(~S|#{result}|, :erlang.term_to_binary(spec))"
@@ -248,6 +259,11 @@ defmodule DxElixirDriver do
         System.halt(status)
     end
   end
+
+  defp load(mix_exs),
+    do:
+      "{:ok, _} = Application.ensure_all_started(:mix); Mix.env(:prod); " <>
+        "Code.compile_file(~S|#{Path.basename(mix_exs)}|); "
 
   defp merge_application(props, spec) do
     {extra, spec} = Keyword.pop(spec, :extra_applications, [])

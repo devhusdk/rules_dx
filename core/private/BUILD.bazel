@@ -17,6 +17,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "licenses_extension.bzl",
+        "pins_data.bzl",
         "pins_extension.bzl",
         "platform_constraints.bzl",
         "toolchain_target.bzl",

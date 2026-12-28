@@ -1,11 +1,12 @@
 use core::fmt::Display;
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, Cursor};
 use std::path::{Path, PathBuf};
 
 use dx_error::code::ErrorCode;
 
-use crate::protocol::LaunchError;
+use crate::protocol::{self, LaunchError};
+use dx_archive::{EntryKind, Limits};
 use dx_atomic_fs::StagedFile;
 use dx_error::{docs_url, stdio};
 use dx_http::{Client, Error as HttpError, Settings};
@@ -150,7 +151,12 @@ pub fn install(request: &Request<'_>) -> Result<PathBuf, LaunchError> {
     let client = client(request.url)?;
     dx_atomic_fs::remove_stale_staging(dest);
     let mut part = PartFile::create(dest).map_err(|error| not_writable(&error))?;
-    let got = download(&client, request, &mut part)?;
+    let archive = download(&client, request, part.staged.path())?;
+    unpack(request, archive, part.staged.file_mut()).map_err(|error| {
+        LaunchError::of(ErrorCode::FetchFailed, unpack_message(request.url, &error))
+    })?;
+    let got =
+        dx_digest::sha256_file_hex(part.staged.path()).map_err(|error| not_writable(&error))?;
     if !dx_digest::verify(request.sha256, &got) {
         return Err(LaunchError::of(
             ErrorCode::FetchFailed,
@@ -196,6 +202,10 @@ fn mismatch_message(url: &str, want: &str, got: &str) -> String {
     format!(
         "refusing to run the download from {url}: want sha256 {want}, got {got}; run dx again, and if it repeats a proxy or mirror may be rewriting downloads{NEXT_STEP}"
     )
+}
+
+fn unpack_message(url: &str, error: &dyn Display) -> String {
+    format!("cannot unpack the download from {url}: {error}; run dx again{NEXT_STEP}")
 }
 
 fn http_status_message(code: u16, version: &str, url: &str) -> String {
@@ -255,16 +265,36 @@ fn fetch_message(request: &Request<'_>, staged: &Path, error: HttpError) -> Stri
     }
 }
 
-fn download(
-    client: &Client,
-    request: &Request<'_>,
-    part: &mut PartFile,
-) -> Result<String, LaunchError> {
-    let path = part.staged.path().to_path_buf();
+fn download(client: &Client, request: &Request<'_>, staged: &Path) -> Result<Vec<u8>, LaunchError> {
     client
-        .download_into(request.url, &[], part.staged.file_mut(), MAX_BINARY_BYTES)
-        .map_err(|error| fetch_message(request, &path, error))
+        .bytes(request.url, &[], MAX_BINARY_BYTES)
+        .map_err(|error| fetch_message(request, staged, error))
         .map_err(|message| LaunchError::of(ErrorCode::FetchFailed, message))
+}
+
+fn unpack(request: &Request<'_>, archive: Vec<u8>, sink: &mut File) -> io::Result<()> {
+    let member = protocol::archive_member(request.asset);
+    let mut found = false;
+    dx_archive::visit(
+        Cursor::new(archive),
+        protocol::archive_format(request.asset),
+        Limits::default(),
+        |name, kind, body| {
+            if kind == EntryKind::File && name == member {
+                found = true;
+                let _bytes = io::copy(body, sink)?;
+            }
+            Ok(())
+        },
+    )?;
+    if found {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("no file {member} in the archive"),
+        ))
+    }
 }
 
 #[cfg(unix)]

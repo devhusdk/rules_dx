@@ -1,11 +1,12 @@
 """The Ruby module extension: the portable Ruby toolchain pinned in pins.json and gem hubs built from dx locks."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
+load("@dx_pins_data//:dx_ruby.bzl", "DATA")
 load("@rules_ruby//ruby:deps.bzl", "rb_register_toolchains")
 load("//core:module_tags.bzl", "root_tags", "unique_tags")
 load("//core:pins.bzl", "create_hubs", "lock_tag")
-load("//core/pins:dx_ruby.bzl", "DATA")
 load(":gems.bzl", "ruby_gems_repos")
+load(":stdlib.bzl", "ruby_stdlib_repo")
 
 visibility(["//ruby"])
 
@@ -26,6 +27,13 @@ def _ruby_impl(module_ctx):
         resolved_version = RUBY_VERSION,
         seven_zip = Label("@dx_seven_zip_host//:7z.exe"),
     )
+    stdlib_archive = "ruby-{}.x86_64_linux.tar.gz".format(RUBY_VERSION)
+    ruby_stdlib_repo(
+        name = "dx_ruby_stdlib",
+        archive = stdlib_archive,
+        sha256 = PORTABLE_RUBY_CHECKSUMS[stdlib_archive],
+        version = RUBY_VERSION,
+    )
     in_rules_dx = any([mod.name == "rules_dx" and mod.is_root for mod in module_ctx.modules])
     native_gems = unique_tags(module_ctx.modules, "ruby", "native_gem", lambda tag: "gem %s of hub %s" % (tag.gem, tag.hub))
     hubs = [tag.name for tag in root_tags(module_ctx.modules, "lock")]
@@ -36,7 +44,7 @@ def _ruby_impl(module_ctx):
         module_ctx,
         "ruby",
         lambda tag: [ruby_gems_repos(module_ctx, tag, _GEMFILE, [native_gem for native_gem in native_gems if native_gem.hub == tag.name])],
-        direct = ["ruby", "dx_ruby_toolchains"] if in_rules_dx else [],
+        direct = ["ruby", "dx_ruby_stdlib", "dx_ruby_toolchains"] if in_rules_dx else [],
     )
 
 _native_gem_tag = tag_class(

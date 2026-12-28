@@ -2,21 +2,21 @@ load("@rules_dx//avro:defs.bzl", "avro_cc_library", "avro_java_library", "avro_l
 load("@rules_dx//core:defs.bzl", "starlark_library")
 
 avro_library(
-    name = "api",
+    name = "api_avro",
     srcs = ["point.avdl"],
     visibility = ["//visibility:public"],
 )
 
 avro_cc_library(
-    name = "api_cc",
+    name = "api_avro_cc",
     visibility = ["//visibility:public"],
-    deps = [":api"],
+    deps = [":api_avro"],
 )
 
 avro_java_library(
-    name = "api_java",
+    name = "api_avro_java",
     visibility = ["//visibility:public"],
-    deps = [":api"],
+    deps = [":api_avro"],
 )
 
 starlark_library(

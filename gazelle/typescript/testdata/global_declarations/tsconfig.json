@@ -1,0 +1,4 @@
+{
+	"include": ["src", "types/**/*.d.ts"],
+	"exclude": ["src/legacy.d.ts"]
+}

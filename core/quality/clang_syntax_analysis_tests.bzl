@@ -355,6 +355,11 @@ def clang_syntax_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata/clang_syntax:header_only_cpp_dep",
     )
+    _header_only_cpp_test(
+        name = name + "_header_only_cpp_tag",
+        size = "small",
+        target_under_test = "//core/quality/testdata/clang_syntax:header_only_cpp_tag",
+    )
     _header_only_cpp_std_test(
         name = name + "_header_only_cpp_std",
         size = "small",
@@ -410,4 +415,4 @@ def clang_syntax_analysis_tests(name):
         size = "small",
         target_under_test = "//core/quality/testdata/clang_syntax:dirty",
     )
-    native.test_suite(name = name, tests = [name + "_other_configs_unread", name + "_windows", name + "_macos_objc_env", name + "_objc_header_tidy", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_windows_resources", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_imported", name + "_consumer_forwarded", name + "_without_cuda", name + "_shared_header_tool", name + "_parsed_c_header_tidy", name + "_cuda_note"])
+    native.test_suite(name = name, tests = [name + "_other_configs_unread", name + "_windows", name + "_macos_objc_env", name + "_objc_header_tidy", name + "_no_tidy_config", name + "_tidy_without_config", name + "_sourceless", name + "_windows_resources", name + "_header_only", name + "_header_only_cpp_dep", name + "_header_only_cpp_tag", name + "_header_only_cpp_std", name + "_header_only_c_api", name + "_forwarded", name + "_imported", name + "_consumer_forwarded", name + "_without_cuda", name + "_shared_header_tool", name + "_parsed_c_header_tidy", name + "_cuda_note"])

@@ -123,6 +123,10 @@ func (s externalSource) provides(name string) bool {
 
 func (s externalSource) lookup(name string) ([]label.Label, string) {
 	labels, hint := s.Manifest.Lookup(s.Repo, name)
+	return s.imported(labels, hint)
+}
+
+func (s externalSource) imported(labels []label.Label, hint string) ([]label.Label, string) {
 	if s.Tag == nil {
 		return labels, hint
 	}
@@ -482,6 +486,23 @@ func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, st
 		return inheritedExternal(c).typesAbove(name), hint
 	}
 	return nil, hint
+}
+
+func LockedPackage(c *config.Config, ecosystem, name string) []label.Label {
+	order, _ := sourcesFor(c, ecosystem)
+	for _, sources := range order.groups {
+		for _, src := range sources {
+			lock, locked := src.Manifest.(*lockManifest)
+			if !locked {
+				continue
+			}
+			if _, known := lock.empty[lock.key(name)]; known {
+				labels, _ := src.imported([]label.Label{lock.label(src.Repo, lock.key(name))}, "")
+				return labels
+			}
+		}
+	}
+	return nil
 }
 
 func externalProviders(c *config.Config, ecosystem, name string) []label.Label {

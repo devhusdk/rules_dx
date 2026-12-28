@@ -136,6 +136,14 @@ The check stays silent when the rest of the file uses anything imported, even a
 functions. Every other test gets `@pypi//pytest`. With either runner,
 `tempfile` writes under `TEST_TMPDIR`.
 
+If you also run `pytest` without dx, name your test folders. Otherwise pytest
+collects the tests of every package through the `bazel-*` links:
+
+```toml
+[tool.pytest.ini_options]
+testpaths = ["app"]
+```
+
 A test file that skips itself, or that `collect_ignore` names, passes. A file
 without tests fails.
 
@@ -208,6 +216,87 @@ your project dependencies and `@pypi//pytest_benchmark` in `deps`, and set
 `None` there. It also runs the tests in the file that do not use `benchmark`;
 `dx bench` skips them.
 
+### Django
+
+`dx generate` finds what your code imports. Django also loads your settings,
+apps, migrations and middleware by the names in `settings.py`. List those once,
+in a library next to `manage.py`:
+
+```starlark
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library", "python_test")
+
+python_library(
+    name = "site",
+    data = glob([
+        "static/**",
+        "templates/**",
+    ]),
+    deps = [
+        ":manage",
+        "//accounts",
+        "//accounts/migrations",
+        "//config",
+        "@pypi//whitenoise",
+    ],
+)
+
+python_binary(
+    name = "manage_bin",
+    dep_group = "dev",
+    main = "manage.py",
+    deps = [":site"],
+)
+
+python_test(
+    name = "django_test",
+    srcs = ["manage.py"],
+    args = ["test"],
+    dep_group = "dev",
+    main = "manage.py",
+    runner = "plain",
+    deps = [":site"],
+)
+```
+
+- `//config` is the folder with `settings.py`. `dep_group` is the name that
+  `dx generate` wrote on `manage_bin`.
+- List each app and its `migrations` folder. Without the migrations, Django
+  reports `no such table`.
+- List each package that only `INSTALLED_APPS` or `MIDDLEWARE` names.
+
+Run the server with `dx run //:manage_bin -- runserver`.
+
+`dx test` runs `manage.py test`, and counts it as one test. You need the
+`django_test` target: dx does not see a file named `tests.py` as a test, and
+passes without running it. If a warning stops the tests, set
+`warnings_as_errors = False` on `django_test`.
+
+### FastAPI
+
+`dx generate` writes a `python_binary` for `app/main.py`, but that file only
+defines the app. The program then ends at once with exit code 0. Start the
+server in the file:
+
+```python
+import uvicorn
+from fastapi import FastAPI
+
+app = FastAPI()
+
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="127.0.0.1", port=8000)
+```
+
+Then add the import to `deps` and run it:
+
+```sh
+dx generate --apply
+dx run //app:app_bin
+```
+
+Tests that use `TestClient` need no setup.
+
 ### Run a package
 
 These steps give you a target that starts the package `demo` as
@@ -276,8 +365,12 @@ generated them. With an older one, the import fails with
 `The grpc package installed is at version`. Then generate the stubs with your
 own `grpcio-tools`:
 
-1. Add `grpcio-tools` to `pyproject.toml` at the version of your `grpcio`, and
-   run `dx generate --apply`.
+1. Add `grpcio-tools` at the version of your `grpcio`, such as `1.74.0`:
+
+   ```sh
+   dx add --apply pypi:grpcio-tools 1.74.0
+   ```
+
 2. Add `tools/grpc_protoc.py`:
 
    ```python
@@ -291,6 +384,8 @@ own `grpcio-tools`:
 3. Add its target to `tools/BUILD.bazel`:
 
    ```starlark
+   # gazelle:resolve python grpc_tools @pypi//grpcio_tools
+
    load("@rules_dx//python:defs.bzl", "python_binary")
 
    python_binary(
@@ -300,6 +395,8 @@ own `grpcio-tools`:
        deps = ["@pypi//grpcio_tools"],
    )
    ```
+
+   The first line tells `dx generate` which package has `grpc_tools`.
 
 4. Name the target in your `.bazelrc`:
 
@@ -359,6 +456,11 @@ python = use_extension("@rules_dx//python:extensions.bzl", "python")
 python.toolchain(python_version = "3.12")
 ```
 
+Python 3.12 is the only version that rules_dx pins. Set `requires-python` in
+`pyproject.toml` so that it allows 3.12, such as `">=3.12"`, and lock again.
+With `">=3.13"`, `uv.lock` has no wheels for 3.12, and dx tries to build the
+packages from source.
+
 A version rules_dx does not pin fails and lists the pinned ones. Only the one
 `python.toolchain` tag of the root module counts. A tag in a dependency's `MODULE.bazel`
 is ignored.
@@ -377,6 +479,16 @@ python_extension(
     srcs = ["fast.cc"],
 )
 ```
+
+`dx generate` does not know which module the extension provides. Name it in the
+root `BUILD.bazel` file, here for an extension in the folder `ext`:
+
+```starlark
+# gazelle:resolve python fast //ext:fast
+```
+
+Then run `dx generate --apply`. It adds the extension to the `deps` of each
+target that has `import fast`.
 
 The extension builds with the hermetic C++ toolchain, and the hermetic
 interpreter imports it. Hermetic means Bazel fetches a pinned copy, so

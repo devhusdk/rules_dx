@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_scala_root_one_rule
+capability LINT
+stages 1
+stage scalafix classes=scala sources=core/quality/testdata/profiles/scala/Strict.scala
+completed_rounds 1
+convergence STABLE
+initial 1
+initial ERROR scalafix DisableSyntax.var core/quality/testdata/profiles/scala/Strict.scala 118 121 fixable=false "mutable state should be avoided"
+terminal 1
+terminal ERROR scalafix DisableSyntax.var core/quality/testdata/profiles/scala/Strict.scala 118 121 fixable=false "mutable state should be avoided"
+replacements 0

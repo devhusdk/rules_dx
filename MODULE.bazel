@@ -97,6 +97,7 @@ rules_rust.patch(
         "//patches:rules_rust/extern_noprelude.patch",
         "//patches:rules_rust/library_apple_deployment_target.patch",
         "//patches:rules_rust/clippy_nested_configs.patch",
+        "//patches:rules_rust/staticlib_profiler_runtime.patch",
     ],
     strip = 1,
 )
@@ -211,6 +212,7 @@ single_version_override(
     module_name = "llvm",
     patch_strip = 1,
     patches = _LLVM_RUNTIMES_PATCHES + [
+        "//patches/llvm:linux_link_pthread.patch",
         "//patches/llvm:prebuilt_runtimes_newer_glibc.patch",
         "//patches/llvm:tools_no_rules_python.patch",
     ],
@@ -640,6 +642,7 @@ single_version_override(
 )
 
 # Why: Raises grpc's protoc-gen-validate to its newest release
+# With: grpc
 single_version_override(
     module_name = "protoc-gen-validate",
     version = "1.3.3",
@@ -1246,6 +1249,9 @@ use_repo(dx_langs, "dx_langs")
 dx_module_file = use_extension("//core/modules:extensions.bzl", "dx_module_file")
 use_repo(dx_module_file, "dx_module_file")
 
+dx_tools_registry = use_extension("//tools/quality:extensions.bzl", "dx_tools_registry")
+use_repo(dx_tools_registry, "dx_tools_registry")
+
 dx_licenses = use_extension("//core:extensions.bzl", "dx_licenses")
 use_repo(dx_licenses, "dx_licenses")
 
@@ -1255,11 +1261,10 @@ dx.settings(
     coverage_min = 100,
     generate_targets = [
         "//core/modules:update_lang_projections",
-        "//core/quality:tools_registry",
         "//core/modules:update_all",
     ],
 )
-use_repo(dx, "dx_workspace")
+use_repo(dx, "dx_ast_grep", "dx_workspace")
 
 apple = use_extension("//apple:extensions.bzl", "apple")
 use_repo(apple, "dx_apple_xcode")
@@ -1286,6 +1291,8 @@ inventory_texts = use_extension("//deploy/private/release:inventory_texts.bzl", 
 use_repo(inventory_texts, "dx_inventory_texts")
 
 dx_pins = use_extension("//core/private:pins_extension.bzl", "dx_pins")
+use_repo(dx_pins, "dx_pins_data")
+
 dx_pins.pin(
     name = "dx_sorbet",
     build = "//ruby/private:sorbet.BUILD.bazel",
@@ -1717,6 +1724,12 @@ dx_pins.archive(
     pins = "//java:pins.json",
 )
 dx_pins.archive(
+    name = "dx_pmd_core_src",
+    build = "//java/private:pmd_core.BUILD.bazel",
+    patches = ["//patches:pmd/lone_surrogates.patch"],
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
     name = "dx_sbt_launch",
     pins = "//java:pins.json",
 )
@@ -1738,6 +1751,12 @@ dx_pins.archive(
     pins = "//cuda:pins.json",
 )
 dx_pins.archive(
+    name = "dx_aspnetcore_ref",
+    build = "//dotnet/private:ref_assemblies.BUILD.bazel",
+    key = "aspnetcore_ref",
+    pins = "//dotnet:pins.json",
+)
+dx_pins.archive(
     name = "dx_csharpier",
     build = "//dotnet/private:csharpier.BUILD.bazel",
     key = "csharpier",
@@ -1747,6 +1766,18 @@ dx_pins.archive(
     name = "dx_fantomas",
     build = "//dotnet/private:fantomas.BUILD.bazel",
     key = "fantomas",
+    pins = "//dotnet:pins.json",
+)
+dx_pins.archive(
+    name = "dx_fsharp_core",
+    build = "//dotnet/private:fsharp_core.BUILD.bazel",
+    key = "fsharp_core",
+    pins = "//dotnet:pins.json",
+)
+dx_pins.archive(
+    name = "dx_netcore_ref",
+    build = "//dotnet/private:ref_assemblies.BUILD.bazel",
+    key = "netcore_ref",
     pins = "//dotnet:pins.json",
 )
 dx_pins.archive(
@@ -1779,6 +1810,10 @@ dx_pins.archive(
         "//patches:rules_dotnet/nuget_references.patch",
         "//patches:rules_dotnet/startup_hook.patch",
         "//patches:rules_dotnet/tools_registered_sdk.patch",
+        "//patches:rules_dotnet/runtime_pack_on_publish.patch",
+        "//patches:rules_dotnet/nupkg_once_extracted.patch",
+        "//patches:rules_dotnet/package_interceptors.patch",
+        "//patches:rules_dotnet/program_deps_json.patch",
     ],
     pins = "//dotnet:pins.json",
     starlark = "BUILD.bazel",
@@ -2588,6 +2623,7 @@ dx_pins.archive(
         "//patches:julia/nested_preserve_lifetime.patch",
         "//patches:julia/deterministic_codegen_order.patch",
         "//patches:julia/nonnull_for_analyzer.patch",
+        "//patches:julia/host_independent_printable.patch",
         "//patches:julia/ordered_type_cache.patch",
     ],
     pins = "//julia:pins.json",
@@ -2721,6 +2757,7 @@ use_repo(
     "cosign_windows_x86_64",
     "cuda_redistrib_json",
     "dx_archive_starlark",
+    "dx_aspnetcore_ref",
     "dx_cmake__linux_arm64",
     "dx_cmake__linux_x86_64",
     "dx_cmake__macos_arm64",
@@ -2749,6 +2786,7 @@ use_repo(
     "dx_fortran_toolchains__linux_arm64",
     "dx_fortran_toolchains__linux_x86_64",
     "dx_fortran_toolchains__macos_arm64",
+    "dx_fsharp_core",
     "dx_gazelle_cc",
     "dx_gcc_toolchain",
     "dx_gradle",
@@ -2791,6 +2829,7 @@ use_repo(
     "dx_luafilesystem",
     "dx_luals",
     "dx_msys2__windows_x86_64",
+    "dx_netcore_ref",
     "dx_ninja__linux_arm64",
     "dx_ninja__linux_x86_64",
     "dx_ninja__macos_arm64",
@@ -2800,6 +2839,7 @@ use_repo(
     "dx_ocaml_src",
     "dx_opam_repository",
     "dx_penlight",
+    "dx_pmd_core_src",
     "dx_powershell_toolchains__linux_arm64",
     "dx_powershell_toolchains__linux_x86_64",
     "dx_powershell_toolchains__macos_arm64",
@@ -2943,7 +2983,7 @@ ruby.lock(
     name = "dx_rubocop",
     lock = "//ruby/private/quality/rubocop:ruby.lock.json",
 )
-use_repo(ruby, "dx_rubocop", "dx_ruby_toolchains", "ruby")
+use_repo(ruby, "dx_rubocop", "dx_ruby_stdlib", "dx_ruby_toolchains", "ruby")
 
 ruby_dev = use_extension("//ruby:extensions.bzl", "ruby", dev_dependency = True)
 ruby_dev.lock(
@@ -3122,6 +3162,7 @@ single_version_override(
         "//patches:rules_flutter/web_sdk_without_dart_bin.patch",
         "//patches:rules_flutter/dev_root_published_sky_engine.patch",
         "//patches:rules_flutter/module_aspect_public.patch",
+        "//patches:rules_flutter/go_router_pub_extension.patch",
     ],
     version = "0.4.1",
 )
@@ -3393,6 +3434,7 @@ erlang = use_extension("//erlang/private/toolchain:extensions.bzl", "erlang")
 use_repo(
     erlang,
     "dx_erlang_argparse",
+    "dx_erlang_modules",
     "dx_erlang_toolchains",
     "dx_erlang_toolchains__linux_arm64",
     "dx_erlang_toolchains__linux_x86_64",
@@ -3560,6 +3602,7 @@ use_repo(composer, php_fixture_vendor = "composer_php.tests.fixtures.composer")
 haskell = use_extension("//haskell:extensions.bzl", "haskell")
 use_repo(
     haskell,
+    "dx_haskell_boot_packages",
     "dx_haskell_toolchains",
     "dx_haskell_toolchains__linux_arm64",
     "dx_haskell_toolchains__linux_arm64_musl",
@@ -4670,6 +4713,7 @@ dx_pins.archive(
         "//patches:capnproto/no_virtual_includes.patch",
         "//patches:capnproto/compile_warnings.patch",
         "//patches:capnproto/rooted_includes.patch",
+        "//patches:capnproto/test_case_warnings.patch",
     ],
     pins = "//capnproto:pins.json",
 )
@@ -4681,6 +4725,7 @@ dx_pins.archive(
 dx_pins.archive(
     name = "dx_capnproto_java",
     build = "//capnproto/private:java.BUILD.bazel",
+    files = {"runtime/BUILD.bazel": "//capnproto/private:java_runtime.BUILD.bazel"},
     pins = "//capnproto:pins.json",
 )
 dx_pins.archive(

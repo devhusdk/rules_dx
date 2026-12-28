@@ -1,8 +1,8 @@
 """Tests that compare each tool's pins with what its upstream serves."""
 
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@dx_pins_data//:quality_pins_data.bzl", "quality_data")
 load("//core:native_test.bzl", "native_test")
-load("//core:quality_pins_data.bzl", "quality_data")
 
 visibility(["//core/quality/artifacts/..."])
 

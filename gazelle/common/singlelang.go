@@ -31,6 +31,7 @@ type ImportSet struct {
 	Web       bool
 	Packages  []string
 	Nearby    []string
+	Linked    []linkedProject
 }
 
 func WrapImportSet(names []string) any { return ImportSet{Names: names} }
@@ -107,6 +108,7 @@ type SingleLangSpec struct {
 
 	KindDefs       map[string]string
 	IndexKinds     []string
+	ProgramKind    string
 	IsIndexSource  func(name string) bool
 	CompilesSource func(name string) bool
 	Directives     []string
@@ -250,6 +252,9 @@ func (l *SingleLang) loads(apparentName func(string) string) []rule.LoadInfo {
 }
 
 func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	if f != nil && r.Kind() == l.spec.ProgramKind {
+		return []resolve.ImportSpec{l.programImport(f.Pkg)}
+	}
 	if r.Kind() != l.spec.LibraryKind && !slices.Contains(l.spec.IndexKinds, r.Kind()) {
 		return nil
 	}
@@ -425,6 +430,28 @@ func (l *SingleLang) Failed() bool { return FailedIn(l.errors, l.generating) }
 
 func (l *SingleLang) Errors() []string { return Messages(l.errors) }
 
+func (l *SingleLang) programImport(dir string) resolve.ImportSpec {
+	return resolve.ImportSpec{Lang: l.spec.LanguageName, Imp: "program:" + dir}
+}
+
+func (l *SingleLang) linkedLibraries(c *config.Config, ix *resolve.RuleIndex, linked []linkedProject, from label.Label) []string {
+	var out []string
+	for _, project := range linked {
+		imports := []resolve.ImportSpec{l.programImport(project.dir)}
+		for _, namespace := range project.namespaces {
+			imports = append(imports, resolve.ImportSpec{Lang: l.spec.LanguageName, Imp: namespace})
+		}
+		for _, imp := range imports {
+			for _, match := range ix.FindRulesByImportWithConfig(c, imp, l.spec.LanguageName) {
+				if match.Label.Pkg == project.dir && match.Label != from {
+					out = append(out, match.Label.Rel(from.Repo, from.Pkg).String())
+				}
+			}
+		}
+	}
+	return UnionStrings(nil, out)
+}
+
 func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	spec := l.ResolveSpecFor(c, r, from)
 	if l.spec.ShadowsStdLib {
@@ -443,6 +470,7 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		spec.Origins, spec.Unqualified, spec.Qualified = set.Origins, set.Unqualified, set.Qualified
 		spec.Implicit = slices.Concat(spec.Implicit, set.Projects, set.Runtime)
 		spec.ProjectDirs = set.Nearby
+		spec.Implicit = append(spec.Implicit, l.linkedLibraries(c, ix, set.Linked, from)...)
 		if set.Web || writtenWeb(r) {
 			platform := spec.IsStdLib
 			spec.IsStdLib = func(name string) bool { return platform(name) || isAspNetCorePlatform(name) }

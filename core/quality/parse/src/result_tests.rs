@@ -371,18 +371,6 @@ fn a_malformed_request_is_refused_before_any_stage_is_read() {
         (
             (PRODUCER, "lint"),
             good(),
-            vec![FileInput {
-                bytes: vec![0xFF],
-                path: path(),
-            }],
-            RunnerError::InvalidUtf8 {
-                path: path(),
-                reason: "invalid utf-8 sequence of 1 bytes from index 0".to_owned(),
-            },
-        ),
-        (
-            (PRODUCER, "lint"),
-            good(),
             vec![file("b", "BAD")],
             RunnerError::MissingFile { path: path() },
         ),

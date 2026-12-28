@@ -1,9 +1,9 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//maven_import:data.bzl", "all_crate_deps")
+load("@dx_pins_data//:pins_data.bzl", "ARCHIVES")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_java//java:defs.bzl", "java_import")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
-load("//core:pins_data.bzl", "ARCHIVES")
 load("//core:platform_key.bzl", "except_on")
 load("//java:defs.bzl", "java_binary", "java_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -14,6 +14,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 java_import(
     name = "resolver",
     jars = ["@dx_prebuilt//:maven_resolver_deploy.jar"],
+    visibility = ["//java/private/tools/lock:__pkg__"],
 )
 
 java_library(
@@ -41,7 +42,10 @@ java_binary(
     name = "maven_projects",
     main_class = "dx.java.maven.MavenProjects",
     visibility = ["@dx_prebuilt//:__pkg__"],
-    runtime_deps = [":maven_projects_lib"],
+    runtime_deps = [
+        ":maven_projects_lib",
+        "//java/private/tools/lock:maven_lock_lib",
+    ],
 )
 
 rust_library(

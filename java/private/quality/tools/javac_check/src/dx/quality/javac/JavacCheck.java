@@ -1,17 +1,18 @@
 package dx.quality.javac;
 
+import dx.quality.worker.CompilerLoader;
 import dx.quality.worker.Diagnostics;
 import dx.quality.worker.Diagnostics.Entry;
 import dx.quality.worker.Request;
 import java.io.File;
 import java.io.IOException;
 import java.io.StringWriter;
-import java.nio.charset.StandardCharsets;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.tools.DiagnosticCollector;
@@ -29,6 +30,7 @@ public final class JavacCheck {
     "srcjar",
     "classpath",
     "bootclasspath",
+    "errorpronepath",
     "processorpath",
     "processor",
     "javacopt",
@@ -46,13 +48,24 @@ public final class JavacCheck {
     }
     final Path work = Files.createTempDirectory("javac_check");
     try {
-      return run(compiler, parsed, work);
+      return CompilerLoader.within(
+          parsed.all("errorpronepath"),
+          loader -> run(compiler, parsed, work, loader),
+          (urls, platform) ->
+              URLClassLoader.newInstance(
+                  urls.toArray(new URL[0]), ClassLoader.getSystemClassLoader()));
+    } catch (ReflectiveOperationException err) {
+      throw new IOException(err);
     } finally {
       Diagnostics.delete(work);
     }
   }
 
-  private static String run(final JavaCompiler compiler, final Request request, final Path work)
+  private static String run(
+      final JavaCompiler compiler,
+      final Request request,
+      final Path work,
+      final ClassLoader plugins)
       throws IOException {
     final Path classes = Files.createDirectory(work.resolve("classes"));
     final Map<String, String> names = new ConcurrentHashMap<>();
@@ -68,7 +81,7 @@ public final class JavacCheck {
     final boolean werror = options.removeIf("-Werror"::equals);
     final List<String> args = JavacArguments.build(request, options, classes);
     final DiagnosticCollector<JavaFileObject> collector = new DiagnosticCollector<>();
-    int exit = compile(compiler, collector, request, args, inputs);
+    int exit = compile(compiler, collector, request, args, inputs, plugins);
     final List<Entry> entries = JavacDiagnostics.convert(collector.getDiagnostics(), names);
     if (werror && JavacDiagnostics.hasWarning(entries)) {
       entries.add(JavacDiagnostics.werror());
@@ -83,10 +96,10 @@ public final class JavacCheck {
       final DiagnosticCollector<JavaFileObject> collector,
       final Request request,
       final List<String> args,
-      final List<String> inputs)
+      final List<String> inputs,
+      final ClassLoader plugins)
       throws IOException {
-    try (StandardJavaFileManager files =
-        compiler.getStandardFileManager(collector, Locale.ROOT, StandardCharsets.UTF_8)) {
+    try (StandardJavaFileManager files = PluginFileManager.open(collector, plugins)) {
       final List<Path> bootclasspath = paths(request, "bootclasspath");
       if (!bootclasspath.isEmpty()) {
         files.setLocationFromPaths(StandardLocation.PLATFORM_CLASS_PATH, bootclasspath);

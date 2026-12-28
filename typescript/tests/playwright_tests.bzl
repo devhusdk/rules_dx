@@ -1,9 +1,9 @@
 """Analysis tests for the platforms typescript_playwright_test accepts."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@dx_pins_data//:dx_playwright.bzl", "DATA")
 load("//core:cells.bzl", "unsupported")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
-load("//core/pins:dx_playwright.bzl", "DATA")
 load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//typescript/private/playwright:pins.bzl", "playwright_compatible_with")

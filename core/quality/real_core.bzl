@@ -1,8 +1,8 @@
 """The real aspect engine: request building and shard aspects. Families reach it through hooks."""
 
+load("@dx_langs//:langs.bzl", "QUALITY_ATTR_ASPECTS")
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set", "dx_quality_worker_resources")
-load("//core/modules:quality_members.bzl", "QUALITY_ATTR_ASPECTS")
 load("//core/quality:adapters.bzl", "CHECK_ONLY_CLASSES", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "UNSAFE_FIX_TOOLS")
 load("//core/quality:hosted_env.bzl", "HOSTED_ENV")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "check_only_sources", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes", "stage_sources")

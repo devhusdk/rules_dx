@@ -15,7 +15,10 @@ tests/shape_test.cpp
 
 `dx generate` sets `strip_include_prefix` on the library under `include/`, so
 `#include "geometry/shape.h"` works. A test or binary that includes a header also
-depends on the library whose source file has the same name as the header.
+depends on the library that has its source. That is the library with a source
+file of the same name, such as `shape.cpp`, or else with a source in a folder of
+the same name, such as `src/geometry/area.cpp`, that includes the header. It
+also gets the libraries that those sources need.
 
 If a program or test does not link and reports `undefined symbol`, a target uses
 a header without the library that has its source. Add that library to the `deps`
@@ -28,27 +31,15 @@ deps = [
 ],
 ```
 
-dx finds a header of your own only when the include has quotes. An include in
-angle brackets, such as `#include <geometry/shape.h>`, adds nothing to `deps`,
-and the build stops with `'geometry/shape.h' file not found`. Write the include
-with quotes. To keep the angle brackets, name the target of each header folder
-in the `BUILD.bazel` file at the root of your repository, then run
-`dx generate --apply`:
+dx finds a header of your own by the path in the include, with quotes or with
+angle brackets.
+
+`dx check` reads a `.h` file as C unless its library is C++. `dx generate` adds
+the tag `c++` to a library without sources whose header declares a namespace,
+class or template. Add the tag yourself for any other C++ header:
 
 ```starlark
-# gazelle:resolve_regexp cc ^geometry/[^/]+$ //include/geometry
-```
-
-The pattern covers the headers directly in `geometry/`. Add one line for each
-folder below it. If dx says that such a header comes from a Bazel module with
-the name of your own project, don't add that module. Both ways above stop the
-message.
-
-`dx check` reads a `.h` file under `include/` as C. For C++ headers, name a C++
-standard on the `cc_library` in that folder, or name the files `.hpp`:
-
-```starlark
-copts = ["-std=c++20"],
+tags = ["c++"],
 ```
 
 ## Dependencies
@@ -89,6 +80,44 @@ folders below it:
 ```
 
 The page of the module in the registry links to its targets.
+
+#### Header-only libraries
+
+For a library of only headers that the registry does not have, download its
+source in `MODULE.bazel`:
+
+```starlark
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "lefticus_tools",
+    build_file = "//third_party:lefticus_tools.BUILD.bazel",
+    sha256 = "f3dbbe988a1211f6a4135c8279b00eb1976ab111eac1d2ecd6a29a5aba6f7cf7",
+    strip_prefix = "tools-8f3702fb70bfee80ef28e48472dc62bdb4713b1f",
+    urls = ["https://github.com/lefticus/tools/archive/8f3702fb70bfee80ef28e48472dc62bdb4713b1f.tar.gz"],
+)
+```
+
+List its headers in `third_party/lefticus_tools.BUILD.bazel`. The folder also
+needs a `BUILD.bazel` file, which can be empty:
+
+```starlark
+load("@rules_dx//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "tools",
+    hdrs = glob(["include/**/*.hpp"]),
+    includes = ["include"],
+    visibility = ["//visibility:public"],
+)
+```
+
+Tell dx which includes it provides, in the `BUILD.bazel` file at the root of
+your repository, then run `dx generate --apply`:
+
+```starlark
+# gazelle:resolve_regexp cc ^lefticus/tools/ @lefticus_tools//:tools
+```
 
 If you come from Conan or vcpkg, `dx init --apply` adds your packages to
 `MODULE.bazel`, see
@@ -188,6 +217,53 @@ make_library(
 Linux arm64. `make_library` works on Linux and macOS. Both need `bash`, which
 Git for Windows includes.
 
+`cmake_library` has no network. A project that downloads its own dependencies,
+with `FetchContent` or CPM, fails in it. Add those dependencies as modules and
+let dx build the sources.
+
+### Move your own CMake project
+
+`dx init --apply` writes the targets of your sources. Move the rest of your
+CMake files by hand:
+
+| In CMake                            | With dx                                                        |
+| ----------------------------------- | -------------------------------------------------------------- |
+| `find_package`, `FetchContent`, CPM | [A module](#packages), or [an archive](#header-only-libraries) |
+| `CMAKE_CXX_STANDARD 23`             | `build --cxxopt=-std=c++23` in `.bazelrc`                      |
+| `target_compile_definitions`        | `defines`, or `local_defines` for one target only              |
+| `configure_file`                    | [`expand_template`](#files-from-configure_file)                |
+| `add_test`, `catch_discover_tests`  | [A test file](#tests) with the name `<name>_test.cpp`          |
+
+#### Files from `configure_file`
+
+`expand_template` fills in a template. You list each value. Put this in the
+`BUILD.bazel` file beside `config.hpp.in`:
+
+```starlark
+load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
+load("@rules_dx//cc:defs.bzl", "cc_library")
+
+expand_template(
+    name = "config_header",
+    out = "myproject/config.hpp",
+    substitutions = {
+        "@PROJECT_NAME@": "myproject",
+        "@PROJECT_VERSION@": "1.2.0",
+    },
+    template = "config.hpp.in",
+)
+
+cc_library(
+    name = "config",
+    hdrs = ["myproject/config.hpp"],
+    includes = ["."],
+    visibility = ["//visibility:public"],
+)
+```
+
+Run `dx generate --apply`. It adds `bazel_skylib` to `MODULE.bazel`, and
+`:config` to the targets that include `<myproject/config.hpp>`.
+
 ## Protobuf and gRPC
 
 `dx generate` writes a `cc_proto_library` for each `protobuf_library` when
@@ -232,6 +308,11 @@ Use `dx format` or `dx typecheck` for the other checks. `clang_format` formats,
 `clang_tidy` and `typos` lint, and `clang_syntax` typechecks: it reruns your compile
 commands without writing objects. On Objective-C, `clang_tidy` and `clang_syntax`
 run on macOS only.
+
+`clang_tidy` uses the `.clang-tidy` at the workspace root instead of the config
+rules_dx ships. To start from a copy of the shipped checks, run
+`dx config override clang_tidy`. See
+[configs you copy](../docs/cli/commands/config.md#configs-you-copy).
 
 To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
 
@@ -311,26 +392,13 @@ on Linux, `libgreet_shared.dylib` on macOS and `greet_shared.dll` on Windows. Se
 ## Tests
 
 Name a test file `<name>_test.cpp`. `dx generate` then writes a `cc_test` for
-it. A file named `test_<name>.cpp` gets no `cc_test`: it joins a `cc_library`,
-and `dx test` does not run it. `dx test` still passes, even when it finds no
-tests at all. Rename such files, or replace that `cc_library` in the
-`BUILD.bazel` file of their folder with a test:
+it. These names get one too when the file has a `main` or includes GoogleTest,
+Catch2 or doctest:
 
-```starlark
-load("@rules_dx//cc:defs.bzl", "cc_test")
+- `test_<name>.cpp`, `test.cpp` and `tests.cpp`
+- `<name>_tests.cpp`, `<name>Test.cpp` and `<name>Tests.cpp`
 
-cc_test(
-    name = "geometry_test",
-    srcs = glob(["test_*.cpp"]),
-    deps = [
-        "@googletest//:gtest_main",  # keep
-    ],
-)
-```
-
-This makes one test from all the files. `dx generate --apply` adds your own
-libraries to `deps`. It does not add `gtest_main`, the `main` of a GoogleTest
-program, to a test you write.
+Without either, such a file joins a `cc_library`.
 
 A `cc_test` that links GoogleTest and has no test case fails. A filter that
 matches nothing, or a disabled test, does not. A program without GoogleTest

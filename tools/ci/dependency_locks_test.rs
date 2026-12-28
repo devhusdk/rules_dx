@@ -41,6 +41,10 @@ mod tests {
             "the depcheck tests read it, and no build fetches its packages",
         ),
         (
+            "helm/tests/conformance/Chart.lock",
+            "it locks no chart, and the conformance tests read it as a file of the chart",
+        ),
+        (
             "java/tests/fixtures/maven_lock/golden.lock.json",
             "it is the text the lock writer must produce, and no build fetches its packages",
         ),

@@ -218,8 +218,56 @@ A macro that reads a file at compile time only sees the files in
 the files yourself, and `dx generate` keeps them:
 
 ```python
-compile_data = glob(["migrations/**"]),
+compile_data = glob(["assets/**"]),
 ```
+
+When the folder has its own `BUILD.bazel`, `glob` finds nothing there. Name the
+target of that folder in place of the `glob`.
+
+### SQLx
+
+`sqlx::query!` and `sqlx::query_as!` read the `.sqlx` folder that
+`cargo sqlx prepare` writes, and run Cargo to find it. Add both to the crate
+that has the queries:
+
+```python
+compile_data = glob([".sqlx/*.json"]) + [
+    "Cargo.toml",
+    "@rules_dx//rust:cargo_binary",
+],
+rustc_env = {"CARGO": "$(execpath @rules_dx//rust:cargo_binary)"},
+```
+
+`sqlx::migrate!` and `#[sqlx::test]` read the migrations. `dx generate` makes a
+target for them. Add it to each crate that uses one of the two macros:
+
+```python
+compile_data = ["//migrations:sql"],
+```
+
+SQLite also needs a patch, because the build script of `libsqlite3-sys` keeps
+the path of its folder, and the build refuses that. Save this as
+`libsqlite3-sys.patch` at the repository root:
+
+```diff
+--- a/build.rs
++++ b/build.rs
+@@ -146,1 +146,1 @@
+-                let dir = format!("{}/{lib_name}", env!("CARGO_MANIFEST_DIR"));
++                let dir = format!("{}/{lib_name}", env::var("CARGO_MANIFEST_DIR").unwrap());
+```
+
+Name it in `MODULE.bazel`:
+
+```starlark
+cargo.annotation(
+    crate = "libsqlite3-sys",
+    patch_args = ["-p1"],
+    patches = ["//:libsqlite3-sys.patch"],
+)
+```
+
+The line number is that of version 0.40.0.
 
 ## Build scripts
 
@@ -249,6 +297,43 @@ fn main() -> Result<()> {
         PathBuf::from(env::var_os("OUT_DIR").unwrap_or_default())
     };
     fs::write(dir.join("table.txt"), "1")
+}
+```
+
+A script that reads a file outside its own package needs the file in `data`.
+Export the file in the `BUILD.bazel` of its folder:
+
+```python
+exports_files(["table.txt"])
+```
+
+Then add it to the `rust_build_script`:
+
+```python
+data = ["//shared:table.txt"],
+```
+
+Cargo finds this file at `../shared/table.txt`. In a Bazel build, it is at
+`../_main/shared/table.txt`: `_main` stands for the root of your workspace. Let
+the script try both:
+
+```rust
+//! Copies the shared table.
+
+use std::env;
+use std::fs;
+use std::io::Result;
+use std::path::{Path, PathBuf};
+
+fn main() -> Result<()> {
+    let cargo = Path::new("../shared/table.txt");
+    let source = if cargo.exists() {
+        cargo
+    } else {
+        Path::new("../_main/shared/table.txt")
+    };
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap_or_default());
+    fs::copy(source, out.join("table.txt")).map(|_| ())
 }
 ```
 
@@ -595,12 +680,33 @@ rust_binary(
 
 `rust_wasm_bindgen_binary` builds for `wasm32-unknown-unknown` and emits
 the JavaScript bindings: `<name>.js`, `<name>_bg.wasm` and the type
-declarations. Guard browser-only code with
+declarations. The files are in the folder `<name>_bindgen` of the package in
+`bazel-bin`. Guard browser-only code with
 `#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]`. When no dep
 brings the `wasm_bindgen` crate, it is added to `deps`, so
 `use wasm_bindgen::prelude::*` works without another `bazel_dep`. When a dep
 already brings it, it is not added; a binary that also uses it in its own code
 lists `@rules_dx//rust:wasm_bindgen` in `deps`.
+
+In a library, put the crate behind the same condition. Otherwise `dx check`
+reports it as unused, because it checks the library for your machine:
+
+```starlark
+load("@rules_dx//rust:defs.bzl", "rust_library")
+
+rust_library(
+    name = "page",
+    srcs = ["page.rs"],
+    deps = select({
+        "@platforms//cpu:wasm32": ["@rules_dx//rust:wasm_bindgen"],
+        "//conditions:default": [],
+    }),
+)
+```
+
+The condition needs the `platforms` module. `dx generate --apply` adds it to
+`MODULE.bazel`. `dx check` does not list findings in the browser-only code of a
+library.
 
 The bindings load in a browser as an ES module. For another place, set `target`
 to `bundler`, `nodejs`, `no-modules` or `deno`. `bindgen_flags` go to the
@@ -616,6 +722,107 @@ rust_wasm_bindgen_binary(
     target = "nodejs",
 )
 ```
+
+The crate exports the functions that have `#[wasm_bindgen]`. It also needs a
+`main`, which can be empty:
+
+```rust
+//! Greets from WebAssembly.
+
+use wasm_bindgen::prelude::wasm_bindgen;
+
+/// Returns a greeting.
+#[wasm_bindgen]
+#[must_use]
+pub fn greet(name: &str) -> String {
+    format!("Hello, {name}!")
+}
+
+fn main() {}
+```
+
+#### Use it in a web page
+
+`javascript_web_app` puts your page, the bindings and the `.wasm` file in one
+folder:
+
+```python
+load("@rules_dx//javascript:defs.bzl", "javascript_web_app")
+
+javascript_web_app(
+    name = "site",
+    bindgen = ":tool_web",
+    html = "index.html",
+)
+```
+
+In `index.html`, import the bindings by their file name and wait for the
+default export, which loads the `.wasm` file:
+
+```html
+<p id="greeting"></p>
+<script type="module">
+  import init, { greet } from "./tool_web.js";
+  await init();
+  document.getElementById("greeting").textContent = greet("Ada");
+</script>
+```
+
+The folder is `bazel-bin/<package>/site`. A browser does not load modules from
+a `file://` page, so serve the folder:
+
+```sh
+dx build //web:site
+python3 -m http.server --directory bazel-bin/web/site
+```
+
+To serve other files with the page, map each one to its path in `assets`, such
+as `assets = {"logo.svg": "images/logo.svg"}`.
+
+#### Use it in Node.js
+
+Build with `target = "nodejs"`, then wrap the target in a
+`javascript_wasm_bindgen_library` so JavaScript targets can depend on it:
+
+```python
+# gazelle:resolve javascript nodeapp/tool_node_bindgen/tool_node :tool_node_js
+
+load("@rules_dx//javascript:defs.bzl", "javascript_binary", "javascript_wasm_bindgen_library")
+load("@rules_dx//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary")
+
+rust_wasm_bindgen_binary(
+    name = "tool_node",
+    srcs = ["main.rs"],
+    target = "nodejs",
+)
+
+javascript_wasm_bindgen_library(
+    name = "tool_node_js",
+    bindgen = ":tool_node",
+)
+
+javascript_binary(
+    name = "greet",
+    srcs = ["greet.mjs"],
+    data = [":tool_node_js"],
+)
+```
+
+The first line tells `dx generate` which target the import comes from. It names
+the module by its path from the workspace root, without `.js`. This is the
+`BUILD.bazel` of the folder `nodeapp`, and `greet.mjs` is next to it:
+
+```js
+import { greet } from "./tool_node_bindgen/tool_node.js";
+
+process.stdout.write(`${greet("Ada")}\n`);
+```
+
+```sh
+dx run //nodeapp:greet
+```
+
+#### Test it in a browser
 
 To test browser code, write `#[wasm_bindgen_test]` cases in a file with a
 `fn main`:
@@ -634,7 +841,7 @@ to the test crate. To run the cases of an existing browser binary instead, set
 `crate = ":tool_web"` in place of `srcs`.
 
 Browser tests run in a Firefox that Bazel fetches, on every platform Rust
-supports, and never remotely. A Linux host needs GTK 3.
+supports, and never remotely. A build without a browser test fetches no browser. A Linux host needs GTK 3.
 
 #### Your own wasm-bindgen version
 

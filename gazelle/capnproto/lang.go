@@ -48,6 +48,7 @@ func generated(source common.IDLSource) common.GeneratedNames {
 func NewLanguage() language.Language {
 	return common.NewIDLLanguage(common.IDLSpec{
 		Name:        languageName,
+		NameSuffix:  "_capnp",
 		Kind:        LibraryKind,
 		Defs:        "capnproto:defs.bzl",
 		Exts:        SupportedExts,

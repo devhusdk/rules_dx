@@ -70,6 +70,7 @@ Then run `dx check` and commit `.dx/bazelrc` with the config.
 - Set no `level` when you include the shipped rules, and do not include the two extensions below. PHPStan would run each shared rule twice, so errors double and a baseline no longer fits. Without the shipped rules, set a `level`.
 - dx uses the first of `.phpstan.neon`, `phpstan.neon`, `.phpstan.neon.dist`, `phpstan.neon.dist`, `.phpstan.dist.neon` and `phpstan.dist.neon`, and none in a subfolder.
 - A baseline, `.neon` or `.php`, counts when `includes` names it.
+- From a `.php` file in `includes`, `dx check` also takes each `.neon` or `.neon.dist` file that the file names as a whole quoted string, such as `__DIR__ . '/phpstan-baseline.neon'`.
 - Write plain paths inside the repo in `includes`, `bootstrapFiles`, `scanFiles` and `stubFiles`. `dx check` fails on a parameter such as `%rootDir%` there. It does not read `scanDirectories`: list the files in `scanFiles`.
 - You can include the rules of `phpstan-strict-rules` and `phpstan-deprecation-rules` from `vendor/phpstan/`. `dx check` uses its own copy of both, and fails on any other file in `vendor/`. It loads no extension on its own, also when you use `phpstan/extension-installer`.
 - For the bleeding edge rules, include `phar://phpstan.phar/conf/bleedingEdge.neon`.
@@ -161,6 +162,14 @@ Then run `dx check` and commit `.dx/bazelrc` with the config. The [config table]
 - `ty`: dx passes the import paths of each target itself, so a module in `root` or `extra-paths` is found only when a target in `deps` has it. Remove `python` and `typeshed` from `[environment]`: `dx typecheck` fails on a folder it does not have.
 - `ty`: dx does not read `[tool.ty]` in `pyproject.toml`. Move it to `ty.toml`.
 - `ty`: the shipped config accepts any import in a notebook. Keep its `[[overrides]]` section if you want that.
+- `fortitude`: a file that `dx check` names is checked even when `exclude` lists it. Set `force-exclude = true` to leave it out.
+- `fortitude`: dx does not read `[tool.fortitude]` in `pyproject.toml` or `[extra.fortitude]` in `fpm.toml`. Move it to `.fortitude.toml`.
+- `tflint`: dx has only the Terraform rules that tflint contains. `dx lint` fails on a `plugin` block for another ruleset, such as `aws`, on `version` or `source` in `plugin "terraform"`, and on `varfile`. dx lints each module folder on its own, so `call_module_type` has no effect.
+- `luals`: `workspace.library` can name a folder in your workspace or one below `${3rd}/`. A file in that folder is found only when a target in `deps` has it. `dx typecheck` fails on any other path, such as `$VIMRUNTIME`, and on `runtime.plugin`. If your editor needs one, give dx a second config through a [`dx_tool_config`](quality-tools.md#tool-config-files).
+- `luals`: dx sets `workspace.checkThirdParty` and `diagnostics.libraryFiles` itself.
+- `clang_tidy`: set `Checks`. clang-tidy has no checks of its own when you leave it out, and `dx lint` fails when none is on. `dx lint` also fails on `InheritParentConfig: true`, because dx reads no config above the workspace root.
+- `clang_tidy`: `HeaderFilterRegex` has no effect. dx reports findings only in the file it checks, not in the headers that file includes.
+- `scalafix`: dx has only the rules that scalafix contains. `dx lint` fails on an `include`, on a rule that starts with `file:`, `github:`, `https:` or `dependency:`, and when `rules` is empty.
 - `hadolint`: `dx check` still asks for a digest on each base image and a reason in each ignore comment.
 - `perlcritic`: `dx check` still asks for `use warnings FATAL => 'all'` and a reason in each `## no critic`.
 

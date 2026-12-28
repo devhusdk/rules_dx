@@ -83,7 +83,9 @@ Some defaults and options changed. These settings work in both versions:
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `TS5101` for `baseUrl`                   | Remove `baseUrl`, and start each path in `paths` with `./`, such as `"@/*": ["./src/*"]`.                           |
 | `TS5107` for `moduleResolution`          | Set `"module": "esnext"` and `"moduleResolution": "bundler"`, or set both to `"nodenext"`.                          |
+| `TS5107` for `target`                    | Set `"target": "es2015"` or newer.                                                                                  |
 | `TS2304` or `TS2593` for a global name   | List the packages that declare it in `types`, such as `["node", "vitest/globals"]`. Then run `dx generate --apply`. |
+| `TS2591` for a Node.js name or module    | Run `dx add --apply --group=dev npm:@types/node` and add `"node"` to `types`. Then run `dx generate --apply`.       |
 | `TS2882` for an import such as `./a.css` | Set `"noUncheckedSideEffectImports": false`.                                                                        |
 
 ### Writing targets
@@ -202,9 +204,16 @@ JavaScript file. To allow the import, set one of these in the `tsconfig.json`:
 the v8 provider. Coverage reports name the `.ts` sources, not the compiled
 `.js` files; a `transpiler` other than `tsc` must write source maps for that.
 
+Without `testMatch` or `testRegex` in its `config`, Jest runs the files in
+`srcs` named `*.test.*`, `*.spec.*` or `*_test.*`, and those in `__tests__`.
+
 Set `runner = "vitest"` to run the test with Vitest. `config` is then the label
 of the library that holds the Vitest or Vite configuration file. For coverage,
 add `@vitest/coverage-v8` to `package.json` and to `deps`.
+Vitest runs the files in `srcs` with a test name, such as `greet.test.ts`, and
+the other files in `srcs` that call `test`, `it`, `describe` or `suite`.
+If a test fails with `Vitest cannot be imported in a CommonJS module`, set
+`"type": "module"` in the root `package.json` and run `dx generate --apply`.
 List the snapshot files of the test in `data`, such as
 `__snapshots__/greet.test.ts.snap`. A library lists the CSS files it imports in
 its `data`.
@@ -248,6 +257,14 @@ typescript_binary(
         "//:node_modules/@bufbuild/protobuf",
     ],
 )
+```
+
+`dx generate` writes the first two targets for you when `MODULE.bazel` has this
+line. Without it, `dx generate` fails on the import of a generated module with
+`unresolved import`:
+
+```starlark
+bazel_dep(name = "aspect_rules_ts")
 ```
 
 Import the module from the directory of the `.proto` file:

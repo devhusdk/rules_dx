@@ -9,7 +9,7 @@ public final class JUnitPlatformRunner {
   private JUnitPlatformRunner() {}
 
   /** Runs every top-level class in the test jar. */
-  public static void main(String[] args) throws IOException {
+  public static void main(String[] args) throws IOException, ReflectiveOperationException {
     System.setProperty(
         "bazel.test_suite",
         TestJar.classes().stream()

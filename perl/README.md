@@ -9,8 +9,8 @@ The [Perl page](https://devhusdk.github.io/rules_dx/docs/languages/perl.html) sh
 
 List your dependencies in `cpanfile`, each on its own line, such as
 `requires 'Moo', '2.005005';`. dx reads the file as a plain list and does not
-run it, so an `if` or a variable is an error that names the line. Run
-`carton install`, which writes `cpanfile.snapshot`. Then:
+run it, so an `if` or a variable is an error that names the line. A module that
+ships with Perl, such as `Test::More`, needs nothing more. Then:
 
 1. In `MODULE.bazel`, declare the lock that step 2 writes:
 
@@ -26,10 +26,12 @@ run it, so an `if` or a variable is an error that names the line. Run
    `@cpan` is a hub: one Bazel repository that holds a target for every
    locked package.
 
-2. Run `dx generate --apply`. It writes `cpan.lock.json`, which pins each
+2. Run `dx update --apply cpan`. If you have no `cpanfile.snapshot`, the
+   pinned Carton writes it. Then dx writes `cpan.lock.json`, which pins each
    distribution of `cpanfile.snapshot` to a URL and a sha256.
-   It also adds the distributions that your code loads to the `deps` of your
-   targets.
+
+3. Run `dx generate --apply`. It adds the distributions that your code loads to
+   the `deps` of your targets.
 
 By hand, depend on a distribution as `@cpan//Text-CSV`, or on a script under
 its `bin/` or `script/` as `@cpan//Perl-Tidy:bin_perltidy`.
@@ -41,6 +43,33 @@ dx add --apply cpan:Moo
 ```
 
 A wrong digest fails the fetch.
+
+### Modules with C code
+
+dx does not compile the C code (XS) of a CPAN module. A module that needs it,
+such as `DBI`, `HTML::Parser` or `Moose`, builds, but fails when your program
+loads it: `Can't locate loadable object for module`. Dancer2 loads
+`HTML::Parser`, so it does not run either. Mojolicious is pure Perl and works.
+
+`dx update --apply cpan` still writes the lock for such a module. Carton compiles
+it on your machine, so you need a C compiler and `make` there.
+
+## Start a Mojolicious app
+
+1. `dx generate` leaves the configuration file out. Add it to the `data` of your
+   `perl_library`:
+
+   ```starlark
+   data = ["my_app.yml"],
+   ```
+
+2. Start the program in `script/`. Arguments after `--` go to it:
+
+   ```sh
+   dx run //script:my_app_bin -- daemon -l http://127.0.0.1:3000
+   ```
+
+3. Open `http://127.0.0.1:3000`.
 
 ## Generate
 

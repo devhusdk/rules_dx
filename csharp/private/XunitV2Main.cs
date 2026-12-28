@@ -44,9 +44,14 @@ namespace RulesDx
                     );
                     done.Set();
                 };
+                global::System.AppContext.SetSwitch("RulesDx.TestsRunning", true);
                 runner.Start();
                 done.Wait();
-                _ = global::System.Threading.SpinWait.SpinUntil(() => runner.Status == AssemblyRunnerStatus.Idle, -1);
+                _ = global::System.Threading.SpinWait.SpinUntil(
+                    () => runner.Status == AssemblyRunnerStatus.Idle,
+                    -1
+                );
+                global::System.AppContext.SetSwitch("RulesDx.TestsRunning", false);
             }
             return failed == 0 ? 0 : 1;
         }

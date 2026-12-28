@@ -4,6 +4,8 @@ use super::{
 };
 
 const FORTITUDE_CHECK_TAIL: &[&str] = &[
+    "--no-fix",
+    "--no-fix-only",
     "--no-respect-gitignore",
     "--progress-bar",
     "off",

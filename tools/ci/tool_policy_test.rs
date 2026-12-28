@@ -125,12 +125,6 @@ mod tests {
         );
     }
 
-    const GENERATED_PINS: [&str; 3] = [
-        "core/pins/",
-        "core/pins_data.bzl",
-        "core/quality_pins_data.bzl",
-    ];
-
     fn is_test(path: &str) -> bool {
         path.split('/').any(|part| {
             matches!(part, "testdata" | "tests")
@@ -177,26 +171,26 @@ mod tests {
     }
 
     #[test]
-    fn download_hashes_are_only_in_generated_bzl_files() {
+    fn no_bzl_file_holds_a_download_hash() {
         let snapshot = read_json(&env_file("DX_SOURCES_JSON")).expect("read the source snapshot");
         let files = snapshot
             .as_object()
             .expect("the snapshot maps paths to texts");
-        let (generated, written): (Vec<_>, Vec<_>) = files
+        let sources: Vec<_> = files
             .iter()
-            .filter(|&(path, text)| {
+            .filter(|&(path, _)| {
                 Path::new(path)
                     .extension()
                     .is_some_and(|extension| extension == "bzl")
                     && !is_test(path)
-                    && holds_hash(text.as_str().expect("a snapshot entry is text"))
             })
+            .collect();
+        assert!(!sources.is_empty(), "the snapshot holds no .bzl file");
+        let written: Vec<&str> = sources
+            .into_iter()
+            .filter(|&(_, text)| holds_hash(text.as_str().expect("a snapshot entry is text")))
             .map(|(path, _)| path.as_str())
-            .partition(|path| GENERATED_PINS.iter().any(|pins| path.starts_with(pins)));
-        assert!(
-            !generated.is_empty(),
-            "the snapshot holds no generated pins"
-        );
+            .collect();
         assert!(
             written.is_empty(),
             "these files hold a download hash, which dx update cannot see; move it to a pins.json:\n{}",

@@ -14,7 +14,10 @@ python_library(
 
 python_library(
     name = "sitecustomize",
-    srcs = ["sitecustomize.py"],
+    srcs = [
+        "dx_pytest_exit.py",
+        "sitecustomize.py",
+    ],
     imports = ["."],
     visibility = ["//:__subpackages__"],
     deps = [
@@ -27,6 +30,7 @@ module_srcs(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
+        "dx_pytest_exit.py",
         "dx_script_tests.py",
         "sitecustomize.py",
     ],

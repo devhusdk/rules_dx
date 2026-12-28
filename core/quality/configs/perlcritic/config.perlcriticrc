@@ -1,5 +1,6 @@
 severity = 1
 only = 1
+program-extensions = .pl .psgi .t
 
 # Excluded policies, each with its reason class:
 # CodeLayout::RequireTidyCode: formatter conflict, perltidy owns layout and this policy shells out to a second perltidy run

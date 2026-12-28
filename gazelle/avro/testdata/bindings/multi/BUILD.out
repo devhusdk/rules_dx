@@ -2,7 +2,7 @@ load("@rules_dx//avro:defs.bzl", "avro_cc_library", "avro_java_library", "avro_l
 load("@rules_dx//core:defs.bzl", "starlark_library")
 
 avro_library(
-    name = "multi",
+    name = "multi_avro",
     srcs = [
         "path.avdl",
         "point.avdl",
@@ -11,15 +11,15 @@ avro_library(
 )
 
 avro_cc_library(
-    name = "multi_cc",
+    name = "multi_avro_cc",
     visibility = ["//visibility:public"],
-    deps = [":multi"],
+    deps = [":multi_avro"],
 )
 
 avro_java_library(
-    name = "multi_java",
+    name = "multi_avro_java",
     visibility = ["//visibility:public"],
-    deps = [":multi"],
+    deps = [":multi_avro"],
 )
 
 starlark_library(

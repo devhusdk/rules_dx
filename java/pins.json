@@ -219,6 +219,15 @@
         "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-launcher/6.1.3/junit-platform-launcher-6.1.3.jar"
       ]
     },
+    "dx_pmd_core_src": {
+      "version": "7.29.0",
+      "type": "zip",
+      "sha256": "dc789e1ad76b2857d56a6d3dfa49c0a2e9c496326844e3beb77fe488f67d38e3",
+      "urls": [
+        "https://maven-central.storage-download.googleapis.com/maven2/net/sourceforge/pmd/pmd-core/7.29.0/pmd-core-7.29.0-sources.jar",
+        "https://repo1.maven.org/maven2/net/sourceforge/pmd/pmd-core/7.29.0/pmd-core-7.29.0-sources.jar"
+      ]
+    },
     "dx_sbt_launch": {
       "version": "2.1.4",
       "type": "jar",

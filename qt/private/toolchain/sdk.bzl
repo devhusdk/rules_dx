@@ -1,6 +1,6 @@
 """The Qt release, mirrors and Windows font every cell shares."""
 
-load("//core/pins:dx_qt.bzl", "DATA")
+load("@dx_pins_data//:dx_qt.bzl", "DATA")
 
 visibility(["//deploy/private", "//qt/tests"])
 

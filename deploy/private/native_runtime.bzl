@@ -1,4 +1,4 @@
-"""Metadata for native runtime libraries that a consumer archive may ship."""
+"""Metadata for native runtime libraries that a package may ship."""
 
 load(":validate_native_runtime.bzl", "native_runtime_error")
 
@@ -45,7 +45,7 @@ def _native_runtime_impl(ctx):
 
 native_runtime = rule(
     implementation = _native_runtime_impl,
-    doc = "Declares one native runtime library for consumer_archive.",
+    doc = "Declares one native runtime library for the packaging rules.",
     attrs = {
         "notice": attr.label(
             doc = "License notice shipped with app_local files.",

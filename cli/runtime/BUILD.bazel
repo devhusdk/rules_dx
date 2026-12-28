@@ -15,7 +15,7 @@ rust_binary(
         "//cli/lcov:dx_lcov",
         "//d/private/tools/coverage:dx_d_coverage",
         "//dotnet/private/tools/coverage:dx_coverlet",
-        "//php/private/coverage:dx_php_coverage",
+        "//php/private/coverage/merger:dx_php_coverage",
         "//rego/private/launcher:dx_opa_test",
         "//rust/private/tools/bench_report:dx_bench_report",
         "//rust/private/tools/shard_runner:dx_shard_runner",

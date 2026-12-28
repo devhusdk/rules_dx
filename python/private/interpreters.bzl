@@ -1,10 +1,10 @@
 """The rules_dx python extension: the pinned interpreters and one hub that names the default version's toolchains per platform."""
 
+load("@dx_pins_data//:dx_python.bzl", _PINS = "DATA")
 load("@rules_py//py/private/interpreter:repository.bzl", "python_interpreter")
 load("//core:module_tags.bzl", "only_tag")
 load("//core:platform_key.bzl", "arch_name")
 load("//core/modules:versions.bzl", "PYTHON_VERSION")
-load("//core/pins:dx_python.bzl", _PINS = "DATA")
 
 visibility(["//python", "//python/tests"])
 

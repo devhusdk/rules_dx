@@ -28,6 +28,6 @@ julia_src_gen = rule(
         "out": attr.output(doc = "The generated file.", mandatory = True),
         "srcs": attr.label_list(doc = "Files the mode reads.", allow_files = True),
         "tools": attr.label_list(doc = "Executables the mode runs.", allow_files = True, cfg = "exec"),
-        "_gen": attr.label(default = Label("//julia/private/tools:julia_src_gen"), executable = True, cfg = "exec"),
+        "_gen": attr.label(default = Label("//julia/private/tools/rust:julia_src_gen"), executable = True, cfg = "exec"),
     },
 )

@@ -8,57 +8,92 @@ const SYSTEM_IMPORTS: [(&str, &[&str]); 3] = [
         &[
             "ld-linux-aarch64.so.1",
             "ld-linux-x86-64.so.2",
+            "libanl.so.1",
             "libc.so.6",
             "libdl.so.2",
             "libgcc_s.so.1",
             "libm.so.6",
+            "libmvec.so.1",
             "libpthread.so.0",
+            "libresolv.so.2",
             "librt.so.1",
+            "libutil.so.1",
         ],
     ),
-    (
-        "macos",
-        &[
-            "/System/Library/Frameworks/*",
-            "/usr/lib/libSystem.B.dylib",
-            "/usr/lib/libc++.1.dylib",
-            "/usr/lib/libiconv.2.dylib",
-            "/usr/lib/libobjc.A.dylib",
-            "/usr/lib/libresolv.9.dylib",
-        ],
-    ),
+    ("macos", &["/System/Library/Frameworks/*", "/usr/lib/*"]),
     (
         "windows",
         &[
             "advapi32.dll",
             "api-ms-win-*",
             "authz.dll",
+            "avrt.dll",
             "bcrypt.dll",
             "bcryptprimitives.dll",
+            "cfgmgr32.dll",
+            "combase.dll",
+            "comctl32.dll",
+            "comdlg32.dll",
+            "credui.dll",
             "crypt32.dll",
+            "d2d1.dll",
+            "d3d11.dll",
+            "d3d12.dll",
+            "d3d9.dll",
             "dbghelp.dll",
             "dnsapi.dll",
+            "dwmapi.dll",
+            "dwrite.dll",
+            "dxgi.dll",
+            "ext-ms-win-*",
+            "gdi32.dll",
+            "gdiplus.dll",
+            "hid.dll",
             "icuuc.dll",
+            "imm32.dll",
             "iphlpapi.dll",
             "kernel32.dll",
             "mpr.dll",
+            "msimg32.dll",
+            "msvcrt.dll",
+            "mswsock.dll",
             "ncrypt.dll",
             "netapi32.dll",
+            "normaliz.dll",
             "ntdll.dll",
             "ole32.dll",
+            "oleacc.dll",
             "oleaut32.dll",
+            "opengl32.dll",
+            "pdh.dll",
+            "powrprof.dll",
+            "propsys.dll",
             "psapi.dll",
+            "rpcrt4.dll",
+            "rstrtmgr.dll",
             "secur32.dll",
+            "setupapi.dll",
+            "shcore.dll",
             "shell32.dll",
             "shlwapi.dll",
             "synchronization.dll",
             "ucrtbase.dll",
+            "urlmon.dll",
             "user32.dll",
             "userenv.dll",
+            "usp10.dll",
+            "uxtheme.dll",
             "version.dll",
+            "wevtapi.dll",
             "winhttp.dll",
+            "wininet.dll",
             "winmm.dll",
+            "winspool.drv",
+            "wintrust.dll",
+            "wldap32.dll",
             "ws2_32.dll",
+            "wsock32.dll",
+            "wtsapi32.dll",
         ],
     ),
 ];
@@ -133,7 +168,7 @@ fn missing_imports(
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ImportsError {
-    #[error("{}", finding_lines(.0))]
+    #[error("{}{}", finding_lines(.0), runtime_advice(.0))]
     Findings(Vec<ImportFinding>),
     #[error("need at least one <member=path>")]
     NoMembers,
@@ -163,6 +198,19 @@ fn finding_lines(findings: &[ImportFinding]) -> String {
         .map(ToString::to_string)
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+fn runtime_advice(findings: &[ImportFinding]) -> String {
+    let first = findings.iter().find_map(|finding| match *finding {
+        ImportFinding::NotShipped { ref imports, .. } => imports.first(),
+        ImportFinding::NotImage { .. } => None,
+    });
+    first.map_or_else(String::new, |import| {
+        let name = import.rsplit('/').next().unwrap_or_default();
+        format!(
+            "\nadd a native_runtime target to `runtime` for each library: ship it with redistribution = \"app_local\", srcs and notice, or, when the system has it, use redistribution = \"os_supplied\" and provides = [{name:?}]"
+        )
+    })
 }
 
 pub(crate) fn check_imports(args: &[String]) -> Result<(), ImportsError> {
@@ -349,6 +397,13 @@ mod tests {
             "@rpath/libfoo.dylib",
             &["libfoo.dylib".to_owned()]
         ));
+        assert!(import_allowed(
+            "macos",
+            "/usr/lib/swift/libswiftCore.dylib",
+            &[]
+        ));
+        assert!(import_allowed("windows", "GDI32.dll", &[]));
+        assert!(import_allowed("linux", "libresolv.so.2", &[]));
         assert!(!import_allowed(
             "macos",
             "/opt/homebrew/lib/libfoo.dylib",
@@ -475,7 +530,7 @@ mod tests {
         ]);
         assert_eq!(
             findings.to_string(),
-            "a.so: not a readable binary image: cut short\napp: not shipped and not a system import: [\"libqt.so.6\"]"
+            "a.so: not a readable binary image: cut short\napp: not shipped and not a system import: [\"libqt.so.6\"]\nadd a native_runtime target to `runtime` for each library: ship it with redistribution = \"app_local\", srcs and notice, or, when the system has it, use redistribution = \"os_supplied\" and provides = [\"libqt.so.6\"]"
         );
         assert_eq!(
             check_imports(&strings(&["NOTICE"]))

@@ -164,6 +164,11 @@ func IsFile(c *config.Config, rel string) bool {
 	return err == nil && exists && !dir
 }
 
+func isMissing(c *config.Config, rel string) bool {
+	exists, _, err := pathKind(c, rel)
+	return err == nil && !exists
+}
+
 var errDirectory = errors.New("is a directory")
 
 func HasManifest(c *config.Config, rel string) (bool, error) {

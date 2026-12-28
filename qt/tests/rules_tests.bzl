@@ -1,6 +1,7 @@
 """Unit and analysis tests for the Qt rules."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_platforms//:host.bzl", "HOST")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
@@ -12,6 +13,7 @@ load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/quality:native_config.bzl", "DxClangTidyProfileInfo")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//qt:defs.bzl", "qt_cc_library")
 load("//qt/private:bundle.bzl", "QT_CONF", "qt_bundle_members", "qt_display_rejection", "qt_plugins_rejection", "qt_runtime_members")
 load("//qt/private:cells.bzl", "qt_consumer_identity")
 load("//qt/private:defs.bzl", "QT_BUNDLE_MACOS_RUNPATH", "qt_library_stem")
@@ -701,6 +703,19 @@ _tidy_profile_test = _host_test(
     extra_target_under_test_aspects = [clang_syntax_aspect],
 )
 
+def _user_tidy_config_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    info = analysistest.target_under_test(env)[ClangSyntaxInfo]
+    asserts.true(env, info.tidy_config.endswith("/own.clang-tidy"), info.tidy_config)
+    asserts.equals(env, [], info.tidy_disabled_checks)
+    return analysistest.end(env)
+
+_user_tidy_config_test = _host_test(
+    _user_tidy_config_test_impl,
+    config_settings = {str(Label("//config:config_clang_tidy")): str(Label("//cc/tests/fixtures/clang_tidy:own_config"))},
+    extra_target_under_test_aspects = [clang_syntax_aspect],
+)
+
 def qt_rules_tests(name):
     """Declares the Qt rules unit and analysis tests."""
     starlark_test(
@@ -726,6 +741,12 @@ def qt_rules_tests(name):
         name = name + "_tidy_profile_plain",
         size = "small",
         target_under_test = ":plain",
+    )
+    _user_tidy_config_test(
+        name = name + "_tidy_profile_user_config",
+        size = "small",
+        target_under_test = ":gui",
+        target_compatible_with = _HOST_COMPATIBLE_WITH,
     )
     _module_test(
         name = name + "_module",
@@ -886,6 +907,11 @@ def qt_rules_tests(name):
         size = "small",
         target_under_test = "//qt/tests/fixtures/other:custom_generator_bridge",
     )
+    twins = ["first/twin.cc", "second/twin.cc"]
+    for twin in twins:
+        write_file(name = name + "_" + twin.partition("/")[0] + "_twin", out = twin, content = [], tags = ["manual"])
+    qt_cc_library(name = "twin_moc_sources", srcs = twins, moc_srcs = twins, tags = ["manual"])
+    qt_cc_library(name = "unlisted_moc_source", moc_srcs = twins[:1], tags = ["manual"])
     failures = {
         "bad_depends": "qml_depends uri 'QtQml.2Models' segment '2Models' must start with a letter",
         "bad_uri": "uri '1Bad' segment '1Bad' must start with a letter",
@@ -893,6 +919,8 @@ def qt_rules_tests(name):
         "bundle_unknown_module": "//qt/tests:bundle_unknown_module: QML module 'Tasks.Missing' is not in the import tree",
         "clashing_translations": "translated_other both embed :/i18n/de.qm",
         "twin_translations": "both produce de.qm",
+        "twin_moc_sources": "rules_test_second_twin' both produce twin.moc; give each its own target",
+        "unlisted_moc_source": "rules_test_first_twin' must also be in srcs",
         "foreign": "shared.h' must be in package qt/tests; give it its own target",
         "rust_foreign": "bridge '" + str(Label("//qt/tests/fixtures/other:bridge.rs")) + "' must be in package qt/tests; give it its own target",
     }
@@ -906,5 +934,5 @@ def qt_rules_tests(name):
         )
     native.test_suite(
         name = name,
-        tests = [":" + name + "_" + suffix for suffix in ["unit", "tidy_profile_qt", "tidy_profile_qt_test", "tidy_profile_plain", "platforms", "module", "rust_module", "rust_dynamic_crt", "rust_static_crt", "bridge", "bridge_generator", "compile", "moc", "uic", "widgets", "lrelease", "runpath", "test_runpath", "frameworks", "linux_frameworks", "bundle", "macos_runpath", "macos_test_runpath", "macos_bundle", "library_link"] + sorted(failures.keys())],
+        tests = [":" + name + "_" + suffix for suffix in ["unit", "tidy_profile_qt", "tidy_profile_qt_test", "tidy_profile_plain", "tidy_profile_user_config", "platforms", "module", "rust_module", "rust_dynamic_crt", "rust_static_crt", "bridge", "bridge_generator", "compile", "moc", "uic", "widgets", "lrelease", "runpath", "test_runpath", "frameworks", "linux_frameworks", "bundle", "macos_runpath", "macos_test_runpath", "macos_bundle", "library_link"] + sorted(failures.keys())],
     )

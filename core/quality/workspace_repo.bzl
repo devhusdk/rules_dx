@@ -4,6 +4,7 @@ load("//config:tool_defaults.bzl", "RESOLVED_TOOLS", "TOOL_DEFAULTS")
 load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
 load("//core/quality:root_config.bzl", "base_path", "root_name", "root_text", "shipped_files")
 load("//core/quality:tools.bzl", "TOOLS")
+load("//core/quality/configs/ast_grep:pack.bzl", "GENERATED_CONFIGS")
 
 visibility(["//core/...", "//tools/testing/conformance"])
 
@@ -34,6 +35,8 @@ _DEPENDENCY_KEYS = ["dependencies", "devDependencies", "optionalDependencies"]
 
 _YAML_EMPTY = ["", "null", "~"]
 
+_YAML_FALSE = ["false", "n", "no", "off"]
+
 _YAML_UNREADABLE = ["*", "?", "[", "{", "<%", "://"]
 
 _YAML_UNREADABLE_START = ["&", "!", "|", ">"]
@@ -42,10 +45,12 @@ _NEON_UNREADABLE = ["%", "("]
 
 _FLOW_ENDS = {"[": "]", "{": "}"}
 
+_FETCHED_RULES = ["dependency:", "file:", "github:", "http:", "https:"]
+
 _MAX_ENTRIES = 1000000
 
 _BASES = {
-    path: Label("//core/quality/configs/%s:%s" % tuple(shipped.split("/", 1)))
+    path: shipped
     for tool in TOOLS
     for path, shipped in shipped_files(tool).items()
 }
@@ -310,6 +315,33 @@ def referenced_paths(spec, text):
             found += _values(syntax, value.strip())
     return found
 
+def _hocon_settings(text):
+    found = []
+    in_rules = False
+    for line in text.splitlines():
+        before = ""
+        for index, part in enumerate(line.split("\"")):
+            if index % 2:
+                if before.replace("(", " ").strip().split(" ")[0] == "include":
+                    found.append("include \"%s\"" % part)
+                elif in_rules and [scheme for scheme in _FETCHED_RULES if part.startswith(scheme)]:
+                    found.append(part)
+                continue
+            before = part.replace("//", "#").partition("#")[0]
+            starts_setting = "=" in before or ":" in before
+            in_rules = "rules" in before if starts_setting else in_rules and "]" not in before
+            if before != part:
+                break
+        in_rules = in_rules and "]" not in before
+    return found
+
+def refused_settings(spec, text):
+    """Lists the settings in a config file that a `yaml:<key>` spec turns on at the top level, or for `hocon` the includes and the scalafix rules that are not built in."""
+    if spec == "hocon":
+        return _hocon_settings(text)
+    key = spec.partition(":")[2]
+    return ["%s: %s" % (key, value) for value in referenced_paths(spec, text) if value.lower() not in _YAML_FALSE]
+
 def root_problem(config, path, text):
     """Returns why a config below the root stops its tool, or an empty string: the tool takes it for a second root config."""
     key = config.root_key
@@ -478,16 +510,41 @@ def _package_labels(rctx, text, folder):
     labels = [_package_label(rctx, package, folder) for package in imported_packages(text)]
     return [label for label in labels if label]
 
+def php_neon_literals(text):
+    """Lists the quoted strings of a PHP file that name a NEON file, without the slash that joins one to `__DIR__`."""
+    return [
+        literal.lstrip("/")
+        for quote in ["'", "\""]
+        for line in text.splitlines()
+        for literal in line.split(quote)[1::2]
+        if literal.endswith((".neon", ".neon.dist"))
+    ]
+
+def _present(rctx, value, folder):
+    """Returns whether a file in folder names a file of the workspace, and watches it."""
+    path = normalized(value, folder)
+    if not path:
+        return False
+    file = rctx.workspace_root.get_child(path)
+    rctx.watch(file)
+    return file.exists and not file.is_dir
+
 def _binding(rctx, tool, file, given):
     """Returns the tool_binding() of one config: the files it names, through other configs too; given lists files the repo makes itself."""
-    if not tool.config.references:
+    if not tool.config.references and not tool.config.refused:
         return tool_binding(file)
     found = {}
     problem = root_problem(tool.config, file, rctx.read(rctx.workspace_root.get_child(file))) if "/" in file else ""
     problems = [problem] if problem else []
+    for spec, reason in tool.config.refused.items():
+        problems += [
+            "%s: remove `%s` for %s: %s" % (file, setting, tool.id, reason)
+            for setting in refused_settings(spec, rctx.read(rctx.workspace_root.get_child(file)))
+        ]
     pending = [file]
     packages = {}
     read = {}
+    included = {}
     for _ in range(_MAX_ENTRIES):
         if not pending:
             break
@@ -499,7 +556,10 @@ def _binding(rctx, tool, file, given):
         folder = current.rpartition("/")[0]
         if "js" in tool.config.references:
             packages.update({label: True for label in _package_labels(rctx, text, folder)})
-        for spec, value in [(spec, value) for spec in tool.config.references for value in referenced_paths(spec, text)]:
+        values = [(spec, value) for spec in tool.config.references for value in referenced_paths(spec, text)]
+        if current in included:
+            values += [("neon:includes", value) for value in php_neon_literals(text) if _present(rctx, value, folder)]
+        for spec, value in values:
             path = normalized(value, folder)
             supplied, problem = provided_reference(tool, value, path)
             files = []
@@ -520,6 +580,8 @@ def _binding(rctx, tool, file, given):
                     problem = "no such file or directory in the workspace"
                 elif files == [path]:
                     pending.append(path)
+                    if spec == "neon:includes" and path.endswith(".php"):
+                        included[path] = True
             if problem:
                 problems.append("%s: the %s reference `%s` cannot be bound: %s" % (current, tool.id, value, problem))
             found.update({path: True for path in files})
@@ -568,9 +630,12 @@ def _bind(rctx, tool, owned):
 
 def _link(rctx, path):
     """Puts a file at its workspace path in this repo: a shipped base, or the user's file."""
-    if path in _BASES:
-        rctx.watch(_BASES[path])
-        rctx.symlink(_BASES[path], path)
+    if _BASES.get(path) in GENERATED_CONFIGS:
+        rctx.file(path, GENERATED_CONFIGS[_BASES[path]], executable = False)
+    elif path in _BASES:
+        source = Label("//core/quality/configs/%s:%s" % tuple(_BASES[path].split("/", 1)))
+        rctx.watch(source)
+        rctx.symlink(source, path)
     else:
         rctx.symlink(rctx.workspace_root.get_child(path), path)
 

@@ -1,0 +1,40 @@
+load("//core:defs.bzl", "starlark_library")
+load("//ocaml:defs.bzl", "ocaml_module", "ocaml_signature")
+
+ocaml_signature(
+    name = "item_sig",
+    src = "item.mli",
+    library = "store",
+)
+
+ocaml_module(
+    name = "item",
+    src = "item.ml",
+    library = "store",
+    sig = ":item_sig",
+)
+
+ocaml_module(
+    name = "shelf",
+    src = "shelf.ml",
+    library = "store",
+    sig = "shelf.mli",
+    deps = [":item"],
+)
+
+ocaml_module(
+    name = "store",
+    src = "store.ml",
+    library = "store",
+    visibility = ["//ocaml/tests/fixtures/wrapped:__subpackages__"],
+    deps = [
+        ":item",
+        ":shelf",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -19,6 +19,7 @@ _NONE = """filegroup(
 """
 
 CELL_ALIASES = {
+    "compiler_libs": "//:compiler_libs",
     "headers": "//:headers",
     "runtime_libs": "//:runtime_libs",
     "stdlib": "//:stdlib",
@@ -55,7 +56,7 @@ package(default_visibility = ["//visibility:public"])
 
 ocaml_dune_library(
     name = "{name}",
-    srcs = glob(["**"], exclude = ["**/BUILD", "**/BUILD.bazel"]),
+    srcs = glob(["**"], exclude = ["**/BUILD", "**/BUILD.bazel", "**/*:*", "**/*:*/**"]),
     deps = {deps},
     dune = "{dune}",
     libraries = {libraries},

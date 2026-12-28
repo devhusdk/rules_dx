@@ -1,9 +1,9 @@
 """Declares the Swift tools for Apple targets and the rules_swift toolchains for Linux targets, native and cross, with the sysroot's link libraries."""
 
+load("@dx_pins_data//:pins_data.bzl", "PINS")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_swift//swift/toolchains:swift_toolchain.bzl", "swift_toolchain")
 load("@rules_swift//swift/toolchains:swift_tools.bzl", "swift_tools")
-load("//core:pins_data.bzl", "PINS")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_MACOS_CELL")
 
 visibility("public")

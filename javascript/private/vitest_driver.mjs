@@ -5,8 +5,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const CONFIG = /[\\/]vite(?:st)?\.config\.[^\\/]+$/;
 const DECLARATION = /\.d\.[cm]?ts$/;
+const CONFIG_SOURCES = { ".js": ".ts", ".mjs": ".mts", ".cjs": ".cts" };
 const MODULE = /\.[cm]?[jt]sx?$/;
+const QUOTED_WORD = /(?:'[^']*'|\\.|[^\s'\\])+/g;
+const QUOTE = /'([^']*)'|\\(.)/g;
 const TEST_MODULE = /[._](?:test|spec)\.[cm]?[jt]sx?$/;
+const TEST_CALL = /^(?:describe|it|suite|test)$/;
+const TEST_MODIFIER =
+	/^(?:concurrent|each|fails|for|only|runIf|sequential|shuffle|skip|skipIf|todo)$/;
 const COMPILED = {
 	".ts": [".js"],
 	".tsx": [".js", ".jsx"],
@@ -90,6 +96,18 @@ function writeSources(dir) {
 	}
 }
 
+function writeConfigSource(config) {
+	const extension = path.extname(config);
+	const source = CONFIG_SOURCES[extension];
+	if (!CONFIG.test(config) || !source) {
+		return;
+	}
+	const original = config.slice(0, -extension.length) + source;
+	if (!fs.existsSync(original)) {
+		fs.copyFileSync(config, original);
+	}
+}
+
 function copyWithLinkedPackages(source, target) {
 	fs.mkdirSync(target, { recursive: true });
 	const linked = path.basename(source) === "node_modules";
@@ -101,6 +119,7 @@ function copyWithLinkedPackages(source, target) {
 		} else if (!fs.statSync(from).isDirectory()) {
 			fs.copyFileSync(from, to);
 			fs.chmodSync(to, WRITABLE);
+			writeConfigSource(to);
 		} else if (!name.endsWith(".runfiles")) {
 			copyWithLinkedPackages(from, to);
 		}
@@ -108,9 +127,8 @@ function copyWithLinkedPackages(source, target) {
 }
 
 function modulesOf(list) {
-	return list
-		.split(" ")
-		.map((file) => path.resolve(tree, file))
+	return (list.match(QUOTED_WORD) ?? [])
+		.map((word) => path.resolve(tree, word.replace(QUOTE, "$1$2")))
 		.filter((file) => MODULE.test(file) && !DECLARATION.test(file));
 }
 
@@ -129,14 +147,91 @@ function configFile() {
 	return config;
 }
 
-function testFiles() {
+function namesTest(callee) {
+	switch (callee.type) {
+		case "Identifier":
+			return TEST_CALL.test(callee.name);
+		case "CallExpression":
+			return namesTest(callee.callee);
+		case "TaggedTemplateExpression":
+			return namesTest(callee.tag);
+		case "MemberExpression":
+			return (
+				TEST_MODIFIER.test(callee.property.name) && namesTest(callee.object)
+			);
+		default:
+			return false;
+	}
+}
+
+function declaresTest(node, called = false) {
+	if (Array.isArray(node)) {
+		return node.some((child) => declaresTest(child, called));
+	}
+	if (!node || typeof node !== "object") {
+		return false;
+	}
+	if (/Function|^Class/.test(node.type) && !called) {
+		return false;
+	}
+	if (node.type === "CallExpression") {
+		return (
+			namesTest(node.callee) ||
+			declaresTest(node.callee, true) ||
+			declaresTest(node.arguments, true)
+		);
+	}
+	return Object.values(node).some((child) => declaresTest(child));
+}
+
+async function moduleParser() {
+	const vitePackage = resolvePackage(
+		path.dirname(vitestNode),
+		"vite/package.json",
+	);
+	const { parseAst, transformWithEsbuild, transformWithOxc } = await import(
+		pathToFileURL(path.join(path.dirname(vitePackage), "dist/node/index.js"))
+			.href
+	);
+	return async (code, file, lang) => {
+		if (transformWithOxc) {
+			return parseAst(code, { jsx: true, lang });
+		}
+		const plain = await transformWithEsbuild(code, file, {
+			loader: lang,
+			sourcemap: false,
+			tsconfigRaw: "{}",
+		});
+		return parseAst(plain.code);
+	};
+}
+
+async function holdsTests(file, parse) {
+	const lang = /\.[cm]?ts$/.test(file) ? "ts" : "tsx";
+	try {
+		const { body } = await parse(fs.readFileSync(file, "utf8"), file, lang);
+		return declaresTest(body);
+	} catch (error) {
+		return stop(
+			`cannot tell whether ${path.relative(tree, file)} holds tests: ${error.message}`,
+		);
+	}
+}
+
+async function testFiles() {
 	const modules = modulesOf(DX_VITEST_SRCS);
 	const named = modules.filter((file) => TEST_MODULE.test(file));
-	const files = named.length > 0 ? named : modules;
-	if (files.length === 0) {
+	if (modules.length === 0) {
 		stop("srcs hold no JavaScript or TypeScript test file");
 	}
-	return files.sort();
+	if (named.length === 0 || named.length === modules.length) {
+		return modules.sort();
+	}
+	const parse = await moduleParser();
+	const holding = await Promise.all(
+		modules.map((file) => named.includes(file) || holdsTests(file, parse)),
+	);
+	return modules.filter((_, index) => holding[index]).sort();
 }
 
 function selected(files) {
@@ -230,19 +325,18 @@ const configPath = configFile();
 const testRoot = configPath
 	? path.dirname(configPath)
 	: path.join(copy, path.relative(workspace, process.cwd()));
-const chosen = selected(testFiles());
-if (chosen.length === 0) {
-	process.exit(0);
-}
 copyWithLinkedPackages(workspace, copy);
 if (covered) {
 	writeSources(copy);
 }
 process.chdir(testRoot);
 process.env.CI ??= "true";
-const { parseCLI, startVitest } = await import(
-	pathToFileURL(resolvePackage(testRoot, "vitest/node")).href
-);
+const vitestNode = resolvePackage(testRoot, "vitest/node");
+const { parseCLI, startVitest } = await import(pathToFileURL(vitestNode).href);
+const chosen = selected(await testFiles());
+if (chosen.length === 0) {
+	process.exit(0);
+}
 const { filter, options } = parseCLI([
 	"vitest",
 	"run",

@@ -1,5 +1,9 @@
 """The C libraries of an OCaml link."""
 
+load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
+load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("//core:platform_key.bzl", "target_is_macos", "target_is_windows")
+
 visibility("private")
 
 def _static(library):
@@ -21,11 +25,19 @@ def recorded_libraries(linker_input):
     """Returns the flags that make a .cmxa archive name the static libraries of one linker input."""
     return [flag for library in linker_input.libraries if _static(library) for flag in ("-cclib", _recorded_name(_static(library)))]
 
+def _c_libraries(cc_info, dsos):
+    libraries = [library for linker_input in cc_info.linking_context.linker_inputs.to_list() for library in linker_input.libraries]
+    return struct(
+        static = [library for library in libraries if _static(library)],
+        shared = [library for library in libraries if library.dynamic_library and not _static(library)],
+        dsos = depset(transitive = dsos).to_list(),
+    )
+
 def add_c_libraries(args, cc_info, dsos, windows):
     """Adds the C libraries to the arguments of a native link and returns the static and the shared ones."""
-    libraries = [library for linker_input in cc_info.linking_context.linker_inputs.to_list() for library in linker_input.libraries]
-    static = [_static(library) for library in libraries if _static(library)]
-    shared = [library.dynamic_library for library in libraries if library.dynamic_library and not _static(library)] + depset(transitive = dsos).to_list()
+    libraries = _c_libraries(cc_info, dsos)
+    static = [_static(library) for library in libraries.static]
+    shared = [library.dynamic_library for library in libraries.shared] + libraries.dsos
     if windows and shared:
         fail("OCaml programs link C libraries statically on Windows, but there is no static library for {}".format(", ".join([library.basename for library in shared])))
     args.add_all(static + shared, before_each = "-ccopt", format_each = "-L%s", map_each = _dirname, uniquify = True)
@@ -34,3 +46,48 @@ def add_c_libraries(args, cc_info, dsos, windows):
     for directory in depset([_runtime_dir(library) for library in shared]).to_list():
         args.add_all(["-ccopt", "-rpath", "-ccopt", directory])
     return struct(static = static, shared = shared)
+
+def bytecode_c_libraries(ctx, name, cc_info, dsos):
+    """Returns the shared C libraries ocamlrun loads for the C libraries of a program: one that links all the static ones, then the shared ones."""
+    libraries = _c_libraries(cc_info, dsos)
+    shared = [library.dynamic_library for library in libraries.shared] + libraries.dsos
+    if not libraries.static + shared:
+        return []
+    if target_is_windows(ctx):
+        fail("{}: bytecode programs cannot link the C libraries of cc_deps on Windows; build with --@rules_dx//ocaml:emitter=sys".format(ctx.label))
+    if not libraries.static:
+        return shared
+    cc_toolchain = find_cc_toolchain(ctx)
+    features = cc_common.configure_features(
+        ctx = ctx,
+        cc_toolchain = cc_toolchain,
+        requested_features = ctx.features,
+        unsupported_features = ctx.disabled_features,
+    )
+    static = [
+        cc_common.create_library_to_link(
+            actions = ctx.actions,
+            feature_configuration = features,
+            cc_toolchain = cc_toolchain,
+            static_library = library.static_library,
+            pic_static_library = library.pic_static_library,
+            alwayslink = True,
+        )
+        for library in libraries.static
+    ]
+    linker_inputs = cc_info.linking_context.linker_inputs.to_list()
+    linked = cc_common.link(
+        name = name,
+        actions = ctx.actions,
+        feature_configuration = features,
+        cc_toolchain = cc_toolchain,
+        linking_contexts = [cc_common.create_linking_context(linker_inputs = depset([cc_common.create_linker_input(
+            owner = ctx.label,
+            libraries = depset(static + libraries.shared),
+            user_link_flags = [flag for linker_input in linker_inputs for flag in linker_input.user_link_flags] +
+                              (["-Wl,-undefined,dynamic_lookup"] if target_is_macos(ctx) else []),
+            additional_inputs = depset([file for linker_input in linker_inputs for file in linker_input.additional_inputs]),
+        )]))],
+        output_type = "dynamic_library",
+    ).library_to_link
+    return [linked.resolved_symlink_dynamic_library or linked.dynamic_library] + shared

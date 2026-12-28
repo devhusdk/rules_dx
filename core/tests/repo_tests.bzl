@@ -1,12 +1,12 @@
 """Unit tests for the repository rule helpers."""
 
+load("@dx_pins_data//:pins_data.bzl", "PINS")
 load("//core:archive_starlark.bzl", "copy_starlark")
 load("//core:cell_archive.bzl", "cell_fetch")
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:drop.bzl", "drop_paths", "unshipped_error")
 load("//core:fetch.bzl", "digest_error", "fetch_pinned", "gem_extract", "output_error")
 load("//core:fetch_files.bzl", "fetch_files")
-load("//core:pins_data.bzl", "PINS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
 visibility("private")

@@ -20,8 +20,8 @@ without `noUndeclaredVariables` and `noUnusedVariables`: it does not know global
 `dx check` lints Qt targets with the strict clang-tidy config plus a Qt profile.
 The profile accepts Qt's own `q*.h` headers and cxx-qt generated headers in
 `misc-include-cleaner`, and `qt_cc_test` and QtTest targets skip
-`readability-convert-member-functions-to-static`. A `dx_tool_config(tool = "clang_tidy")` you bind
-replaces the profile.
+`readability-convert-member-functions-to-static`. A `.clang-tidy` at the workspace root, or a
+`dx_tool_config(tool = "clang_tidy")` you bind, replaces the config and the profile.
 
 To run one check of one target, name both:
 
@@ -300,6 +300,51 @@ fails in the same way.
 `dx lint` and `dx format` see only the hand-written C, C++ and QML files.
 Generated `moc`, `uic`, `rcc` and registration sources are never checked.
 
+### A test in one source file
+
+A Qt test often holds its class, `QTEST_MAIN` and the include of its own `.moc`
+file in one source:
+
+```cpp
+#include <QObject>
+#include <QTest>
+
+namespace {
+class TestSum : public QObject {
+  Q_OBJECT
+
+private slots:
+  void adds() { QCOMPARE(1 + 1, 2); }
+};
+} // namespace
+
+QTEST_MAIN(TestSum)
+
+#include "tst_sum.moc"
+```
+
+`dx generate` writes its target, with the source in both `srcs` and
+`moc_srcs`. A source with `QTEST_MAIN`, `QTEST_GUILESS_MAIN` or
+`QTEST_APPLESS_MAIN` gets a `qt_cc_test`, whatever its name:
+
+```python
+load("@rules_dx//qt:defs.bzl", "qt_cc_test")
+
+qt_cc_test(
+    name = "tst_sum",
+    srcs = ["tst_sum.cpp"],
+    moc_srcs = ["tst_sum.cpp"],
+)
+```
+
+`moc` writes `<name>.moc` for each source in `moc_srcs`. Include it by that
+name, without a folder.
+
+`qt_cc_library`, `qt_cc_binary` and `qt_qml_module` take `moc_srcs` too. Two
+sources with the same file name, such as `a/tst_sum.cpp` and `b/tst_sum.cpp`,
+need a target each. Put a class with `QML_ELEMENT` in a header in `moc_hdrs`:
+`moc_srcs` registers no QML types.
+
 ### API docs
 
 `dx docs` documents the `hdrs` and `moc_hdrs` of each `qt_cc_library` and
@@ -313,7 +358,7 @@ library, run `bazel build //path:lib.docs`.
 library generated from them. Load it from `@rules_dx//qt:defs.bzl`:
 
 ```python
-load("@rules_dx//qt:defs.bzl", "qt_rust_library")
+load("@rules_dx//qt:rust.bzl", "qt_rust_library")
 
 qt_rust_library(
     name = "model",

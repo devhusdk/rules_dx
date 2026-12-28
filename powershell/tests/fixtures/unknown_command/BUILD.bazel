@@ -1,0 +1,49 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//powershell:defs.bzl", "powershell_source_library")
+load("//powershell:defs.bzl", "powershell_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
+
+package(default_testonly = True)
+
+powershell_test(
+    name = "uncaught_subject_test",
+    srcs = ["Uncaught.ps1"],
+    tags = ["manual"],
+)
+
+[
+    dx_conformance_fail_test(
+        name = case + "_test",
+        args = [case],
+        subject = ":uncaught_subject_test",
+        text = "The term '%s' is not" % command,
+    )
+    for case, command in {
+        "at_the_end": "missing-tool",
+        "exit_zero": "missing-tool",
+        "in_function": "missing-tool",
+        "missing_file": "Get-Two",
+        "other_catch": "missing-tool",
+    }.items()
+]
+
+powershell_test(
+    name = "handled_test",
+    srcs = ["Handled.ps1"],
+    data = ["Helper.ps1"],
+)
+
+powershell_source_library(
+    name = "powershell_files",
+    srcs = ["Helper.ps1"],
+)
+
+powershell_source_library(
+    name = "powershell_sources",
+    srcs = ["Uncaught.ps1"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

@@ -1,6 +1,6 @@
 """Versions of the pinned quality tools that code outside //core reads."""
 
-load("//core:quality_pins_data.bzl", "quality_data")
+load("@dx_pins_data//:quality_pins_data.bzl", "quality_data")
 
 visibility(["//cli/update/...", "//ocaml/tests/...", "//tools/docs/ocaml/..."])
 

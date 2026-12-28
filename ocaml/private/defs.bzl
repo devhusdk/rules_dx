@@ -26,6 +26,7 @@ load(
     _OCamlDepsInfo = "OCamlDepsInfo",
     _OCamlExecutableInfo = "OCamlExecutableInfo",
     _OCamlLibraryInfo = "OCamlLibraryInfo",
+    _OCamlMemberInfo = "OCamlMemberInfo",
     _OCamlModuleInfo = "OCamlModuleInfo",
     _OCamlSignatureInfo = "OCamlSignatureInfo",
 )
@@ -50,6 +51,7 @@ _FORWARDED = [
     CcInfo,
     _OCamlArchiveInfo,
     _OCamlLibraryInfo,
+    _OCamlMemberInfo,
     _OCamlModuleInfo,
     _OCamlSignatureInfo,
 ]

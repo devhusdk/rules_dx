@@ -1,4 +1,6 @@
-load("//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_java_library", "capnproto_library", "capnproto_rust_library")
+load("//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_library")
+load("//capnproto:java.bzl", "capnproto_java_library")
+load("//capnproto:rust.bzl", "capnproto_rust_library")
 load("//cc:defs.bzl", "cc_test")
 load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:failure_test.bzl", "failure_tests")
@@ -9,6 +11,9 @@ load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs_tests.bzl", "capnp_library_tests")
 load(":failure_tests.bzl", "capnp_undeclared_rust_test")
+
+# gazelle:resolve cc mp/proxy.capnp.h :stripped_cc
+# gazelle:resolve cc unit/unit.capnp.h :stripped_cc
 
 package(default_visibility = ["//visibility:private"])
 
@@ -56,7 +61,10 @@ cc_test(
     ),
     linkstatic = True,
     visibility = ["//capnproto/tests/conformance:__pkg__"],
-    deps = [":shapes_cc"],
+    deps = [
+        ":shapes_cc",
+        "//capnproto:capnp",
+    ],
 )
 
 capnproto_cc_library(
@@ -77,6 +85,7 @@ cc_test(
     deps = [
         ":shapes_cc",
         ":shapes_cc_again",
+        "//capnproto:capnp",
     ],
 )
 
@@ -250,7 +259,87 @@ cc_test(
         ["/std:c++17"],
         ["-std=c++17"],
     ),
-    deps = [":relative_cc"],
+    deps = [
+        ":relative_cc",
+        "//capnproto:capnp",
+    ],
+)
+
+capnproto_cc_library(
+    name = "stripped_cc",
+    deps = ["//capnproto/tests/fixtures/stripped/example"],
+)
+
+cc_test(
+    name = "cc_strip_import_prefix_test",
+    srcs = ["cc_strip_import_prefix_test.cc"],
+    copts = on_windows(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ),
+    deps = [
+        ":stripped_cc",
+        "//capnproto:capnp",
+    ],
+)
+
+capnproto_java_library(
+    name = "stripped_java",
+    deps = [
+        "//capnproto/tests/fixtures/stripped/example",
+        "//capnproto/tests/fixtures/stripped/example:unit",
+        "//capnproto/tests/fixtures/stripped/include/mp",
+    ],
+)
+
+java_test(
+    name = "JavaStripImportPrefixTest",
+    srcs = ["JavaStripImportPrefixTest.java"],
+    main_class = "capnproto.tests.JavaStripImportPrefixTest",
+    test_class = "capnproto.tests.JavaStripImportPrefixTest",
+    use_testrunner = False,
+    deps = [":stripped_java"],
+)
+
+capnproto_rust_library(
+    name = "stripped_mp_rs",
+    library = "//capnproto/tests/fixtures/stripped/include/mp",
+)
+
+capnproto_rust_library(
+    name = "stripped_unit_rs",
+    library = "//capnproto/tests/fixtures/stripped/example:unit",
+)
+
+capnproto_rust_library(
+    name = "stripped_example_rs",
+    library = "//capnproto/tests/fixtures/stripped/example",
+    deps = [
+        ":stripped_mp_rs",
+        ":stripped_unit_rs",
+    ],
+)
+
+rust_test(
+    name = "rust_strip_import_prefix_test",
+    srcs = ["rs_strip_import_prefix_test.rs"],
+    crate_name = "rs_strip_import_prefix_test",
+    deps = [
+        ":stripped_example_rs",
+        ":stripped_mp_rs",
+        ":stripped_unit_rs",
+        "//capnproto:runtime_rust",
+    ],
+)
+
+failure_tests(
+    name = "strip_import_prefix_failure_tests",
+    cases = {
+        "strip_clash_cc_test": ("//capnproto/tests/fixtures/dup:strip_clash_cc", "two different files claim the import path common.capnp: capnproto/tests/fixtures/dup/a/common.capnp and capnproto/tests/fixtures/dup/b/common.capnp"),
+        "strip_clash_test": ("//capnproto/tests/fixtures/dup:strip_clash", "two different files claim the import path common.capnp: capnproto/tests/fixtures/dup/a/common.capnp and capnproto/tests/fixtures/dup/b/common.capnp"),
+        "strip_elsewhere_test": ("//capnproto/tests/fixtures/dup:strip_elsewhere", ".capnp file 'capnproto/tests/fixtures/dup/a/common.capnp' is not under the specified strip prefix 'capnproto/tests/fixtures/dup/b/'"),
+        "strip_uplevel_test": ("//capnproto/tests/fixtures/dup:strip_uplevel", "should be normalized (without uplevel references or '.' path segments)"),
+    },
 )
 
 module_srcs(name = "module_srcs")

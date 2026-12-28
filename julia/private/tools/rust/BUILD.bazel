@@ -1,0 +1,41 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
+load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+rust_test(
+    name = "format_cli_test",
+    srcs = ["format_cli_test.rs"],
+    data = ["//julia/private/tools:julia_format_exec"],
+    env = {"JULIA_FORMAT": "$(rootpath //julia/private/tools:julia_format_exec)"},
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_binary(
+    name = "julia_src_gen",
+    srcs = ["src/bin/julia_src_gen.rs"],
+    visibility = ["//julia:__subpackages__"],
+    deps = ["//cli/process_core:dx_process_core"],
+)
+
+rust_test(
+    name = "julia_src_gen_bin_test",
+    crate = ":julia_src_gen",
+    deps = [],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)

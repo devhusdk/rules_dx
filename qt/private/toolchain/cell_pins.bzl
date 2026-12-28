@@ -1,6 +1,6 @@
 """The SDK archives and Linux runtime closures qt/pins.json pins per cell."""
 
-load("//core/pins:dx_qt.bzl", "DATA")
+load("@dx_pins_data//:dx_qt.bzl", "DATA")
 load(":license_pins.bzl", "QT_LICENSE_PINS")
 
 visibility("private")

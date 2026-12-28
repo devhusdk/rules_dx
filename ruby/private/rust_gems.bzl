@@ -18,6 +18,7 @@ def _rust_gems_impl(ctx):
         "path": script.path,
         "rustc": toolchain.rustc.path,
         "sysroot": toolchain.sysroot,
+        "target": toolchain.target_triple.str,
     }
     ctx.actions.expand_template(
         template = ctx.file._template,

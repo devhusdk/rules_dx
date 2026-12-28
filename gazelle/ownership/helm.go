@@ -78,7 +78,7 @@ func chartFiles(args language.GenerateArgs, rep common.Reporter) (srcs, subchart
 		base := path.Base(name)
 		rel := path.Join(args.Rel, name)
 		switch {
-		case slices.Contains(args.Config.ValidBuildFileNames, base), strings.HasPrefix(base, ".") && base != ".helmignore":
+		case slices.Contains(args.Config.ValidBuildFileNames, base), slices.Contains(workspaceFiles, name), strings.HasPrefix(base, ".") && base != ".helmignore":
 		case common.Excluded(args.Config, rel), common.GitIgnored(args.Config, rel, false, languageName, rep.Fail):
 		case isSubchartArchive(name):
 			subcharts = append(subcharts, name)

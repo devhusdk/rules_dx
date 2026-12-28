@@ -46,9 +46,19 @@ OCamlModuleInfo = provider(
         "modname": "The module name.",
         "struct": "The .cmo or .cmx file.",
         "ofile": "The .o file of a .cmx file.",
+        "aliases": "The OCamlModuleInfo of each module that only names the siblings of this one.",
     },
-    init = _defaults({"modname": None, "struct": None, "ofile": None}),
+    init = _defaults({"modname": None, "struct": None, "ofile": None, "aliases": []}),
 )[0]
+
+OCamlMemberInfo = provider(
+    doc = "The place of one OCaml module or signature in its library.",
+    fields = {
+        "library": "The library's module name.",
+        "name": "The name the library's other modules use.",
+        "modname": "The name the compiler uses.",
+    },
+)
 
 OCamlSignatureInfo = provider(
     doc = "One compiled OCaml signature.",
@@ -56,8 +66,9 @@ OCamlSignatureInfo = provider(
         "cmi": "The .cmi file.",
         "cmti": "The .cmti file.",
         "xmo": "Whether cross-module optimisation is on; False means -opaque.",
+        "aliases": "The OCamlModuleInfo of each module that only names the siblings of this one.",
     },
-    init = _defaults({"cmi": None, "cmti": None, "xmo": None}),
+    init = _defaults({"cmi": None, "cmti": None, "xmo": None, "aliases": []}),
 )[0]
 
 OCamlExecutableInfo = provider(

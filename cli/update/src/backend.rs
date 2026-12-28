@@ -3,7 +3,7 @@ mod bazel;
 mod cabal;
 mod cargo;
 mod composer;
-mod cpan;
+pub(crate) mod cpan;
 mod go;
 mod hex;
 mod maven;
@@ -1148,7 +1148,7 @@ fn swift_argv(
 fn carton_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> {
     Ok(vec![(
         "PERL_CARTON_PATH".to_owned(),
-        tool_cache(&set.name, "carton", "local")?,
+        tool_cache(&set.name, "carton", &cpan::install_dir_name(set)?)?,
     )])
 }
 

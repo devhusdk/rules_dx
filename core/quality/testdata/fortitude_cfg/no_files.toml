@@ -1,0 +1,3 @@
+[check]
+exclude = ["*.f90"]
+force-exclude = true

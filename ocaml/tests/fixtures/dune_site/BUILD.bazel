@@ -1,7 +1,8 @@
+# gazelle:dx_ignore_import ocaml Plug__
 # gazelle:resolve ocaml Plug //ocaml/tests/fixtures/dune_site:plug
 
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_test")
+load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_module", "ocaml_test")
 load("//ocaml/tests/fixtures/native:defs.bzl", "sys_cell_test")
 
 ocaml_dune_library(
@@ -57,6 +58,20 @@ sys_cell_test(
     name = "plug_native_test",
     size = "small",
     target = ":plug_test",
+)
+
+ocaml_module(
+    name = "plug_module",
+    src = "plug/plug.ml",
+    module_name = "plug_module",
+    opts = [
+        "-open",
+        "Plug__",
+    ],
+    deps = [
+        ":dune-site",
+        ":plug",
+    ],
 )
 
 starlark_library(

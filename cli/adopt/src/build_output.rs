@@ -18,15 +18,17 @@ pub const MAX_FILE_BYTES: u64 = 0x10_0000;
 
 pub(crate) const BAZEL_LOCK: &str = "MODULE.bazel.lock";
 
-pub const BUILD_OUTPUT_DIRS: [&str; 4] = ["target", "node_modules", "__pycache__", ".gradle"];
+pub const BUILD_OUTPUT_DIRS: [&str; 5] =
+    ["target", "node_modules", "__pycache__", ".gradle", ".venv"];
 
-pub const IGNORE_LINES: [&str; 10] = [
+pub const IGNORE_LINES: [&str; 11] = [
     "target/",
     "/bazel-*",
     "node_modules/",
     "__pycache__/",
     "*.pyc",
     ".gradle/",
+    ".venv/",
     "/build/",
     "/.cache/dx/",
     "/.vscode/.rules_rust_analyzer/",
@@ -896,7 +898,7 @@ mod tests {
 
     #[test]
     fn init_ignore_lines_cover_the_build_directories() {
-        for dir in ["target", "node_modules", "__pycache__", ".gradle"] {
+        for dir in BUILD_OUTPUT_DIRS {
             assert!(IGNORE_LINES.contains(&format!("{dir}/").as_str()), "{dir}");
         }
         for line in [

@@ -77,12 +77,15 @@ mod tests {
         let (code, events, output) = build(&case);
         assert_eq!(code, 0, "{output}");
         let finding = restart(&events).unwrap_or_else(|| panic!("no {RULE} finding:\n{output}"));
-        assert_eq!(finding["severity"], "error", "{output}");
+        assert_eq!(finding["severity"], "warning", "{output}");
         let message = finding["message"].as_str().expect("message");
         assert!(message.starts_with("`bazel "), "{message}");
         assert!(message.contains("only in old server: "), "{message}");
         assert!(message.contains("-Ddx.state_loss=1"), "{message}");
-        assert!(output.contains(&format!("dx: error: {RULE}: ")), "{output}");
+        assert!(
+            output.contains(&format!("dx: warning: {RULE}: ")),
+            "{output}"
+        );
         assert_eq!(finished(&events)["exit_code"], 0, "{output}");
     }
 }

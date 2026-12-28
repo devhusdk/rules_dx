@@ -1,0 +1,71 @@
+Upstream: held (periareon/rules_julia)
+Why: a julia_test that ends its process with status 0 inside a test set passes, although the failures of the test set are only reported at its end. The file that Bazel names in `TEST_PREMATURE_EXIT_FILE` exists from the first test set to an exit outside every test set. `//julia/tests/conformance:premature_exit_test` and its siblings check it
+--- a/julia/private/RulesJuliaInit.jl
++++ b/julia/private/RulesJuliaInit.jl
+@@ -292,12 +292,16 @@
+ const TEST = Base.PkgId(Base.UUID("8dfed614-e22c-5e08-85e1-65c5234f0b40"), "Test")
+ const TEST_LOADED = Threads.Atomic{Bool}(false)
+ const HAS_TEST_RESULT = Threads.Atomic{Bool}(false)
++const PREMATURE_EXIT_FILE = Ref("")
++const TEST_SET_STARTED = Threads.Atomic{Bool}(false)
+ 
+ # A test that loads `Test` and makes no result with it has no tests. One that does
+ # not load `Test` is a program, and its exit code is its result.
+ function fail_without_test_results()
++    PREMATURE_EXIT_FILE[] = pop!(ENV, "TEST_PREMATURE_EXIT_FILE", "")
+     push!(Base.package_callbacks, watch_test_results)
+     atexit(report_no_test_results)
++    isempty(PREMATURE_EXIT_FILE[]) || atexit(report_unfinished_test_sets)
+ end
+ 
+ # `Test` records nothing for a `@test` outside a test set, and a test set of
+@@ -362,11 +366,40 @@
+                 end
+                 return result
+             end
++            function _check_testset(
++                testsettype::Type{<:AbstractTestSet},
++                @nospecialize(testsetname),
++            )
++                $create_premature_exit_file()
++                return invoke(_check_testset, Tuple{Any,Any}, testsettype, testsetname)
++            end
+         end,
+     )
+     return
+ end
+ 
++function create_premature_exit_file()
++    Threads.atomic_xchg!(TEST_SET_STARTED, true) && return
++    isempty(PREMATURE_EXIT_FILE[]) || touch(PREMATURE_EXIT_FILE[])
++    return
++end
++
++function report_unfinished_test_sets(code::Int32)
++    TEST_SET_STARTED[] || return
++    if Base.invokelatest(Base.loaded_modules[TEST].get_testset_depth) == 0
++        rm(PREMATURE_EXIT_FILE[]; force = true)
++    elseif code == 0
++        target = get(ENV, "TEST_TARGET", "This target")
++        println(
++            stderr,
++            target,
++            " ended before its test sets had finished. Remove the call of exit.",
++        )
++        exit(1)
++    end
++    return
++end
++
+ function report_no_test_results(code::Int32)
+     code == 0 && TEST_LOADED[] && !HAS_TEST_RESULT[] || return
+     target = get(ENV, "TEST_TARGET", "This target")
+@@ -383,6 +416,8 @@
+     precompile(fail_without_test_results, ())
+     precompile(watch_test_results, (Base.PkgId,))
+     precompile(report_no_test_results, (Int32,))
++    precompile(create_premature_exit_file, ())
++    precompile(report_unfinished_test_sets, (Int32,))
+     precompile(report_overwritten_methods, (UInt, Int32))
+     precompile(Base.visit, (CollectOverwritten, Core.TypeMapEntry))
+ end

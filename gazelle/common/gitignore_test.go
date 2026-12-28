@@ -43,3 +43,29 @@ func TestGitIgnored(t *testing.T) {
 		}
 	}
 }
+
+func TestGitIgnoredFolder(t *testing.T) {
+	root := t.TempDir()
+	treetest.Write(t, root, map[string]string{
+		".gitignore":        "/named/\n*.log\n",
+		"named/a":           "",
+		"inside/.gitignore": "*\n",
+		"inside/sub/a":      "",
+		"kept/.gitignore":   "*\n!.gitignore\n",
+		"kept/a":            "",
+		"partly/.gitignore": "*\n!a\n",
+		"partly/a":          "",
+		"partly/b":          "",
+		"logs/a.log":        "",
+		"lines/.gitignore":  "*.tmp\n",
+		"lines/a":           "",
+	})
+	c := &config.Config{RepoRoot: root, Exts: map[string]any{}}
+	for rel, want := range map[string]bool{
+		"": false, "named": true, "inside": true, "inside/sub": true, "kept": true, "partly": false, "logs": true, "lines": false, "missing": false,
+	} {
+		if got := GitIgnoredFolder(c, rel, "test", func(PackageRef, string, ...any) { t.Error("refused") }); got != want {
+			t.Errorf("%q: got %v, want %v", rel, got, want)
+		}
+	}
+}

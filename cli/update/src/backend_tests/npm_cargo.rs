@@ -1,7 +1,8 @@
 use super::{abs, dir_arg, no_head, ws};
 use crate::backend::{
     BackendError, BackendPlan, CARGO_CHECK_SELECTIVE, CheckPlan, Request, UvClosure,
-    cargo_tool_labels, check_configured, null_device, plan_configured, runs_bazel, strings,
+    cargo_tool_labels, check_configured, null_device, plan_configured, plan_configured_edit,
+    runs_bazel, strings,
 };
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
 use dx_error::code::ErrorCode;
@@ -288,6 +289,26 @@ fn cargo_run(dir: &str, command: &[&str]) -> Vec<String> {
 
 pub(super) fn cargo_fetch(head: &BazelHead, args: &[&str]) -> Vec<String> {
     [head.argv("fetch"), strings(args)].concat()
+}
+
+#[test]
+fn a_cargo_manifest_edit_locks_only_what_changed() {
+    let planned = plan_configured_edit(&Request {
+        workspace: ws(),
+        set: &cargo_set("crates", "apps/rs", "crates"),
+        selection: &Selection::Full,
+        offline: false,
+        head: &no_head(),
+        closure: &cargo_tools(),
+    })
+    .expect("cargo update");
+    assert_eq!(
+        planned,
+        BackendPlan::Run {
+            argv: cargo_run("apps/rs", &["update", "--workspace"]),
+            env: cargo_env(),
+        }
+    );
 }
 
 #[test]

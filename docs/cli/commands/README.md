@@ -223,6 +223,9 @@ A finding turns exit code `0` into `1` when dx caused it:
   started dx through `bazel run`, the first call counts too.
 - A `bazel_analysis_discarded` finding also needs an earlier `build`, `test`,
   `coverage`, `run`, `cquery` or `aquery` call in the run.
+- The first analysis after the shim's `bazel run` does not count when you asked
+  for other build options, such as `--release` or options after `--`. Put
+  options you always use in `.bazelrc` to keep the cache.
 
 Any other finding only reports, and the exit code stays as it was.
 `command_finished` counts them in `diagnostics.error` and `diagnostics.warning`.

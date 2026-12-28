@@ -97,9 +97,7 @@ you to set `main_class`.
 
 `java_test` without `test_class` runs every top-level test class in `srcs`. Helper
 classes without tests do no harm. A class that a JUnit 4 suite in `srcs` lists runs
-only as part of the suite. Set `test_class` to run only that class. The build asks
-for it when neither the source with the name of the target nor the package path has
-a Java root, such as `src/test/java`.
+only as part of the suite. Set `test_class` to run only that class.
 
 ### Resources
 
@@ -224,7 +222,8 @@ java_test(
 
 `test_class` is the package and class of the test. Leave it out to run
 [every test class in `srcs`](#writing-targets). `dx generate` writes all of
-this for you, and adds the engine and the launcher to your lock.
+this for you, and adds the engine and the launcher to your lock. It leaves
+`test_class` out when the file has another class that can hold tests.
 
 A `java_test` with this `runner`, or whose `main_class` is the JUnit console launcher,
 `org.junit.platform.console.ConsoleLauncher`, fails when the classes it selects
@@ -305,12 +304,7 @@ java_library(
 ```
 
 On one target, set `warnings_as_errors = False` to drop `-Werror` and report
-every Error Prone check as a warning. To do it for the whole repository, add
-this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+every Error Prone check as a warning.
 
 ## JDK
 

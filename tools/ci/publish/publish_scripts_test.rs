@@ -251,13 +251,11 @@ mod tests {
             .collect();
         let uploaded = harness.read("out/files.list");
         for [kind, _, asset] in &entries {
-            if *kind != "shim" {
-                assert_eq!(
-                    listed.iter().filter(|file| *file == asset).count(),
-                    1,
-                    "{asset} in the checksum manifests"
-                );
-            }
+            assert_eq!(
+                listed.iter().filter(|file| *file == asset).count(),
+                1,
+                "{asset} in the checksum manifests"
+            );
             assert_eq!(
                 uploaded.lines().filter(|file| file == asset).count(),
                 usize::from(*kind != "dx"),

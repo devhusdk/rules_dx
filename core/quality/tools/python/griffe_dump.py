@@ -232,7 +232,7 @@ def _load(root: str, package: str, docstyle: str) -> Dynamic:
             allow_inspection=False,
             docstring_parser=docstyle,
         )
-        module = loader.load(package)
+        module = loader.load(package, try_relative_path=False)
         loader.resolve_aliases(implicit=False, external=False)
     except griffe_error as error:
         raise RuntimeError(str(error)) from error

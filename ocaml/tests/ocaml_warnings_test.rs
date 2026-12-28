@@ -17,10 +17,6 @@ mod tests {
             "a type annotation picks the record or constructor, as the OCaml manual teaches",
         ),
         (
-            41,
-            "a constructor of two types in scope takes the last one unless the type is known",
-        ),
-        (
             42,
             "a compatibility warning that fights type-directed disambiguation",
         ),
@@ -57,6 +53,7 @@ mod tests {
         (71, "let[@tail_mod_cons] f x = x\n"),
         (73, "module F () = struct end\nmodule M = F (struct end)\n"),
         (33, "open List\nlet x = 1\n"),
+        (41, "type a = X | Y\ntype b = X | Z\nlet f = X\n"),
     ];
 
     static RUNS: AtomicUsize = AtomicUsize::new(0);

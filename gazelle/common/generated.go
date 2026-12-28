@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -143,6 +144,12 @@ func HasOwnMain(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *r
 	return own || entries.classify(srcs[0]) != FileEntry
 }
 
+const GoTestDataDir = "testdata"
+
+func GoTestData() rule.GlobValue {
+	return rule.GlobValue{Patterns: []string{GoTestDataDir + "/**"}}
+}
+
 type attrCheck func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool
 
 func anyValue(language.GenerateArgs, *rule.Rule, build.Expr) bool { return true }
@@ -206,6 +213,8 @@ func featuresOfTestedCrate(args language.GenerateArgs, r *rule.Rule, value build
 	})
 }
 
+var notIdentifier = regexp.MustCompile(`\W+`)
+
 var writtenAttrs = map[string]attrCheck{
 	"alwayslink": func(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue(true)) && slices.ContainsFunc(r.AttrKeys(), func(attr string) bool { return GeneratedAndroidAttr(attr, r.Attr(attr)) })
@@ -228,9 +237,12 @@ var writtenAttrs = map[string]attrCheck{
 		return slices.Contains(JestConfigs, value)
 	}), vitestSuffix("vitest_config", "vite_config"), textValue(isVitestConfig)),
 	"crate_features": anyOf(omittedCrateFeatures, ofKinds(anyOf(defaultCrateFeatures, featuresOfTestedCrate), rustCrateKinds...)),
-	"data": anyOf(ofKinds(anyValue, "elixir_app"), func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+	"data": anyOf(ofKinds(anyValue, "elixir_app"), ofKinds(onlyValue(GoTestData()), "go_test", "go_bench"), func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{ManifestName("julia")}))
 	}),
+	"dep_group": ofKinds(textValue(func(args language.GenerateArgs, _ *rule.Rule, group string) bool {
+		return !GonePythonDepGroup(args.Config, group)
+	}), "python_bench", "python_binary", "python_library", "python_test"),
 	"edition":       anyValue,
 	"emit_warnings": ofKinds(onlyValue(true), "rust_build_script"),
 	"gpu_archs": func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
@@ -241,7 +253,8 @@ var writtenAttrs = map[string]attrCheck{
 		return strings.HasSuffix(value, ".main")
 	}),
 	"module_name": anyOf(textValue(func(_ language.GenerateArgs, r *rule.Rule, value string) bool {
-		return strings.TrimPrefix(value, "_") == strings.TrimPrefix(r.Name(), "_")
+		module := func(name string) string { return strings.Trim(notIdentifier.ReplaceAllString(name, "_"), "_") }
+		return module(value) == module(r.Name())
 	}), ofKinds(anyValue, "ocaml_library")),
 	"node_modules": anyOf(onlyValue(RootNodeModules), vitestSuffix("node_modules")),
 	"node_options": onlyValue([]string{"--experimental-vm-modules"}),

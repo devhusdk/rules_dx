@@ -1,0 +1,9 @@
+(executables
+ (names check tool))
+
+(rule
+ (alias runtest)
+ (deps
+  (:exe check.exe))
+ (action
+  (run %{exe} --color=always)))

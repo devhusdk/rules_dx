@@ -1,0 +1,16 @@
+load("@rules_dx//rego:defs.bzl", "rego_library", "rego_test")
+
+rego_library(
+    name = "bundle",
+    srcs = [
+        "policy.rego",
+        "test_more.rego",
+        "test_policy.rego",
+    ],
+)
+
+rego_test(
+    name = "checks",
+    srcs = ["test_policy.rego"],
+    deps = [":bundle"],
+)

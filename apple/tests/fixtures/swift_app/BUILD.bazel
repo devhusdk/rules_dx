@@ -100,7 +100,10 @@ apple_ios_app_test(
     device_type = "iPhone 16",
     min_os = {"ios": "18.0"},
     os_version = "18.5",
-    tags = ["row:apple"],
+    tags = [
+        "exclusive",
+        "row:apple",
+    ],
     target_compatible_with = exec_only("macos_arm64", "apple"),
     deps = [":ledger_xctests"],
 )
@@ -111,6 +114,7 @@ apple_ios_app_test(
     app = ":ledger_app_x86_64",
     device_type = "iPhone 16",
     os_version = "18.5",
+    tags = ["exclusive"],
     target_compatible_with = exec_only("macos_x86_64", "apple"),
     deps = [":ledger_xctests"],
 )

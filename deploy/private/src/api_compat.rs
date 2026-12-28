@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process_core::capture::{self, RunError};
 use dx_semver::Version;
+use dx_tool_sys::text::strip_ansi;
 
 use crate::Env;
 use crate::http;
@@ -274,7 +275,8 @@ pub(crate) fn compared(
 }
 
 pub(crate) fn failure_lines(output: &str) -> Vec<String> {
-    let lines: Vec<&str> = output
+    let plain = strip_ansi(output);
+    let lines: Vec<&str> = plain
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
@@ -636,7 +638,7 @@ mod tests {
             ("\nboom\n", vec!["boom"]),
             ("1\n2\n 3 \n\n4\n5\n6\n", vec!["2", "3", "4", "5", "6"]),
             (
-                "start\nerror[E1]: a\nnote\n1\n2\n3\n4\nerror: b\n",
+                "start\n\u{1b}[31merror[E1]: a\u{1b}[39m\nnote\n1\n2\n3\n4\nerror: b\n",
                 vec!["error[E1]: a", "1", "2", "3", "4", "error: b"],
             ),
         ] {

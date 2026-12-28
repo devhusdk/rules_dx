@@ -3,7 +3,9 @@ use super::error::PypiError;
 use super::wheel::pypi_check_pair;
 use crate::Env;
 use crate::archive::basename;
-use crate::run::{PUBLISH_CHILD_ENV_KEEP, exit_text, run_publish, scrubbed_command};
+use crate::run::{
+    PUBLISH_CHILD_ENV_KEEP, exit_text, run_publish, runfiles_command, scrubbed_command,
+};
 use crate::stage::copy_verified;
 use core::iter;
 use std::fs;
@@ -14,7 +16,7 @@ use std::path::{Path, PathBuf};
 const TWINE_CHILD_ENV_EXTRA: &[&str] = &["REQUESTS_CA_BUNDLE"];
 
 fn pypi_sign(env: &Env, signer: &Path, files: &[PathBuf]) -> Result<Vec<PathBuf>, PypiError> {
-    let mut cmd = scrubbed_command(env, signer, &[PUBLISH_CHILD_ENV_KEEP, PYPI_OIDC_ENV], &[]);
+    let mut cmd = runfiles_command(env, signer, &[PUBLISH_CHILD_ENV_KEEP, PYPI_OIDC_ENV], &[]);
     let _unused9 = cmd.arg("sign").args(files);
     let out = run_publish(&mut cmd).map_err(PypiError::SignRun)?;
     if !out.success() {

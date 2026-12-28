@@ -4,7 +4,7 @@ use crate::api_compat::{
     Baseline, Outcome, compared, fetch, fetch_to, highest_below, previous_git_tag,
 };
 use crate::archive::archive_extract;
-use crate::run::{PUBLISH_CHILD_ENV_KEEP, run_publish, scrubbed_command};
+use crate::run::{PUBLISH_CHILD_ENV_KEEP, run_publish, runfiles_command};
 use crate::stage::tempfile_stage_dir;
 use std::fs;
 use std::path::Path;
@@ -24,8 +24,10 @@ pub(super) fn griffe_changes(output: &str) -> Vec<String> {
     output
         .lines()
         .filter(|line| {
-            line.split_once(".py:")
-                .is_some_and(|(_, rest)| rest.starts_with(|ch: char| ch.is_ascii_digit()))
+            [".py:", ".pyi:"].iter().any(|suffix| {
+                line.split_once(suffix)
+                    .is_some_and(|(_, rest)| rest.starts_with(|ch: char| ch.is_ascii_digit()))
+            })
         })
         .map(str::to_owned)
         .collect()
@@ -141,7 +143,7 @@ pub(super) fn pypi_api_check(
     };
     let outcome = match found {
         Ok((previous, args)) => {
-            let mut cmd = scrubbed_command(env, griffe, &[PUBLISH_CHILD_ENV_KEEP], &[]);
+            let mut cmd = runfiles_command(env, griffe, &[PUBLISH_CHILD_ENV_KEEP], &[]);
             let _unused3 = cmd
                 .args(["check", check.package])
                 .args(&args)

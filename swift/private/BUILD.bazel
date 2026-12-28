@@ -22,6 +22,7 @@ config_setting(
     name = "fuzz_windows",
     constraint_values = ["@platforms//os:windows"],
     flag_values = {":fuzz_flag": "True"},
+    visibility = ["//visibility:public"],
 )
 
 config_setting(
@@ -31,6 +32,7 @@ config_setting(
         ":fuzz_flag": "True",
         "@llvm//config:fuzzer_selected_config": "true",
     },
+    visibility = ["//visibility:public"],
 )
 
 config_setting(

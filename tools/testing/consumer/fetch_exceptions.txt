@@ -7,13 +7,14 @@ apple_support++toolchain_env+apple_support_toolchain_env *  # written by a repos
 apple_support++xcode_configure_extension+local_config_xcode *  # written by a repository rule, downloads nothing; every C++ toolchain resolution loads it
 aspect_rules_js+ *  # prettier checks Markdown and runs on Node.js; without Markdown only its rule code loads
 aspect_rules_js++npm+dx_npm_tools* *  # prettier checks Markdown and runs on Node.js; without Markdown only its rule code loads
+make+ perl  # Makefile.PL of a CPAN distribution with C code needs GNU make
 protobuf+ *  # rules_js runs prettier on Markdown, and its js_library loads protobuf to accept proto_library deps
 protobuf++proto_bazel_features+proto_bazel_features *  # rules_js runs prettier on Markdown, and its js_library loads protobuf to accept proto_library deps
 protobuf++protoc+prebuilt_protoc.{os}_{cpu} scala  # rules_scala compiles the .proto files of its compiler worker
 rules_android+ flutter  # rules_flutter loads its Android rules
 rules_apple+ flutter  # rules_flutter loads its iOS rules
 rules_cc+ *  # Bazel's own tools load it, so every Bazel build fetches it
-rules_cc_autoconf+ ruby  # native gems get a pkg-config of the build, and its rules load it
+rules_cc_autoconf+ perl ruby  # GNU make builds CPAN C code and native gems get a pkg-config of the build; both load its rules
 rules_cc++cc_configure_extension+local_config_cc_toolchains *  # written by a repository rule, downloads nothing; every C++ toolchain resolution loads it
 rules_cc++compatibility_proxy+cc_compatibility_proxy *  # written by a repository rule, downloads nothing; rules_cc loads it
 rules_dart+ flutter  # Flutter builds on Dart

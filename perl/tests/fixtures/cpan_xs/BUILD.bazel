@@ -8,6 +8,7 @@ package(
 )
 
 # gazelle:resolve perl DxFallback //perl/tests/fixtures/cpan_xs/cpan/DxFallback
+# gazelle:resolve perl DxNativeUser //perl/tests/fixtures/cpan_xs/cpan/DxNativeUser
 
 perl_test(
     name = "check_xs_test",
@@ -21,6 +22,16 @@ perl_test(
     name = "fallback_test",
     srcs = ["t/fallback.t"],
     deps = ["//perl/tests/fixtures/cpan_xs/cpan/DxFallback"],
+)
+
+perl_test(
+    name = "native_test",
+    srcs = ["t/native.t"],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    deps = ["//perl/tests/fixtures/cpan_xs/cpan/DxNativeUser"],
 )
 
 program_checked_test(

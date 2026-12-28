@@ -46,32 +46,46 @@ A wrong digest fails the fetch.
 
 ### Modules with C code
 
-dx does not compile the C code (XS) of a CPAN module. If your program cannot
-start without it, `dx build` fails and names the distribution:
+`dx build` and `dx test` compile the C code (XS) of a CPAN module for you. You
+need no C compiler or `make` on your machine for this. `dx` runs the
+`Makefile.PL` of the module with GNU make and the C toolchain of your Bazel
+build.
+
+`dx` does not compile the code:
+
+- on Windows
+- when you build for another platform
+- for a distribution that has no `Makefile.PL`
+- with the `xs` flag off
+
+A module that needs a C library of your system can fail to compile.
+
+On Linux, a Perl that loads compiled code needs glibc. On a system without
+glibc, such as Alpine, turn the flag off in `.bazelrc`. You then get a static
+Perl that loads no compiled code:
 
 ```text
-The CPAN distribution HTML-Parser has C code (XS), which dx does not compile, and //:app does not start without it.
+common --@rules_dx//perl:xs=False
 ```
 
-This stops programs that load `DBI`, `HTML::Parser`, `Moose`, `LWP` or Dancer2.
-Use a pure-Perl module instead. Mojolicious is pure Perl and works.
-
-A module that also has a pure-Perl version of its C code builds and runs. For
-some modules you choose that version with a variable, such as
-`env = {"PERL_PARAMS_UTIL_PP": "1"}`. On Linux, `DateTime` and some others also
-need this line in `.bazelrc`:
+If your program cannot start without code that was not compiled, `dx build`
+fails and names the distribution:
 
 ```text
-common --@rules_dx//perl:xs=True
+The CPAN distribution HTML-Parser has C code (XS), which dx did not compile for this build, and //:app does not start without it.
 ```
+
+A module that also has a pure-Perl version of its C code builds and runs then.
+For some modules you choose that version with a variable, such as
+`env = {"PERL_PARAMS_UTIL_PP": "1"}`.
 
 To find this out, the build compiles your program with `perl -c`, which runs its
 `use` lines and `BEGIN` blocks. It does not find a module that your program loads
 later with `require`. It does not check a program that sets `env_inherit`, one
 you build for another platform, or a library that no program uses.
 
-`dx update --apply cpan` still writes the lock for such a module. Carton compiles
-it on your machine, so you need a C compiler and `make` there.
+`dx update --apply cpan` writes the lock with Carton. Carton compiles modules
+with C code on your machine, so you need a C compiler and `make` there.
 
 ## Start a Mojolicious app
 

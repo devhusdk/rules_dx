@@ -1,4 +1,5 @@
 use super::{no_head, ws};
+use crate::backend::cpan::{CONFIRM_INSTALLED, RECORD_INSTALLED, REUSE_OR_EMPTY_INSTALL_DIR};
 use crate::backend::{
     BackendError, BackendPlan, CheckPlan, Request, UvClosure, check_configured, plan_configured,
 };
@@ -165,19 +166,16 @@ fn cpan_update_runs_carton_then_the_lock_step() {
         panic!("expected a sequence");
     };
     assert_eq!(runs.len(), 3);
-    for (run, (command, empties_the_folder)) in runs.iter().zip([
-        (["install"].as_slice(), true),
-        (&["update", "Try::Tiny"], false),
+    for (run, (command, setup)) in runs.iter().zip([
+        (["install"].as_slice(), REUSE_OR_EMPTY_INSTALL_DIR),
+        (&["update", "Try::Tiny"], RECORD_INSTALLED),
     ]) {
         let carton = &run.argv;
         let tail = carton
             .iter()
             .position(|arg| arg.starts_with("--run_under="))
             .expect("run_under");
-        assert_eq!(
-            carton[tail].ends_with("&& rm -rf \"$PERL_CARTON_PATH\" &&"),
-            empties_the_folder
-        );
+        assert!(carton[tail].ends_with(setup), "{}", carton[tail]);
         assert_eq!(
             carton[tail + 1..],
             [&["@rules_dx//perl/private/tools:carton", "--"], command].concat()
@@ -188,6 +186,10 @@ fn cpan_update_runs_carton_then_the_lock_step() {
         }));
     }
     let step = &runs[2].argv;
+    assert!(
+        step.iter().any(|arg| arg.ends_with(CONFIRM_INSTALLED)),
+        "{step:?}"
+    );
     assert_eq!(
         step[step.len() - 4..step.len() - 1],
         ["@rules_dx//perl/private/tools/lock", "--", "--dir"]

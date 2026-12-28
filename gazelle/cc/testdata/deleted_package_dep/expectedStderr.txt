@@ -1,0 +1,1 @@
+cc_binary "main" in app/BUILD.bazel loses //lib from deps: that folder does not exist

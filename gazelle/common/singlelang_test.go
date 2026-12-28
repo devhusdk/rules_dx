@@ -1684,7 +1684,14 @@ func TestResolveAmbiguousImportPrefersExistingDep(t *testing.T) {
 			if tc.existing != "" {
 				r.SetAttr("deps", []string{tc.existing})
 			}
-			l.Resolve(resolverConfig(t, directives), index, nil, r, WrapImportSet([]string{"Shared"}), label.New("demo_repo", "app", "app"))
+			cfg := resolverConfig(t, directives)
+			cfg.RepoRoot = t.TempDir()
+			for _, pkg := range []string{"lib/a", "lib/b", "lib/c"} {
+				if err := os.MkdirAll(filepath.Join(cfg.RepoRoot, pkg), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			l.Resolve(cfg, index, nil, r, WrapImportSet([]string{"Shared"}), label.New("demo_repo", "app", "app"))
 			if got := strings.Join(r.AttrStrings("deps"), ","); got != tc.want {
 				t.Errorf("deps = %q, want %q", got, tc.want)
 			}

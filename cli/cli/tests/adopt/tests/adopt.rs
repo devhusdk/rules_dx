@@ -149,8 +149,20 @@ fn init_lists_the_imports_that_generate_cannot_place() {
         out.stdout,
         out.stderr
     );
+    assert!(
+        !out.stderr.contains("unresolved import Acme.Tools"),
+        "{}",
+        out.stderr
+    );
     let generated = dx_with_env(&root, &home, &["generate", "--apply"], &env);
     assert_ne!(generated.code, 0i32, "{}", generated.stdout);
+    assert!(
+        generated
+            .stderr
+            .contains("Generation failed:\nunresolved import Acme.Tools"),
+        "{}",
+        generated.stderr
+    );
 }
 
 #[test]

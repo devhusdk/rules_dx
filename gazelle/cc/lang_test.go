@@ -736,28 +736,30 @@ func TestResolveTestLinksTheImplementingLibrary(t *testing.T) {
 }
 
 func TestIncludeOfAnUndeclaredModuleIsNamed(t *testing.T) {
-	regular := []string{"demo.cc"}
-	args := fixture.Args(t, "pkg/demo", map[string]string{
-		"pkg/demo/demo.cc": "#include <string>\n#include <gtest/gtest.h>\n#include <fmt/core.h>\n",
-	}, regular)
-	args.Config.ModuleToApparentName = func(module string) string {
-		if module == "fmt" {
-			return module
+	for _, written := range []string{"<gtest/gtest.h>", `"gtest/gtest.h"`} {
+		regular := []string{"demo.cc"}
+		args := fixture.Args(t, "pkg/demo", map[string]string{
+			"pkg/demo/demo.cc": "#include <string>\n#include " + written + "\n#include <fmt/core.h>\n",
+		}, regular)
+		args.Config.ModuleToApparentName = func(module string) string {
+			if module == "fmt" {
+				return module
+			}
+			return ""
 		}
-		return ""
-	}
-	common.TakeSkippedFiles()
-	l := common.MustAs[*ccLang](NewLanguage())
-	l.Before(context.Background())
-	result := l.GenerateRules(args)
-	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
-	index.Finish()
-	for i, r := range result.Gen {
-		l.Resolve(fixture.ResolverConfig(t, nil), index, nil, r, result.Imports[i], label.New("", "pkg/demo", r.Name()))
-	}
-	notices := common.TakeSkippedFiles()
-	if len(notices) != 1 || notices[0].Path != "pkg/demo/demo.cc" || !strings.Contains(notices[0].Message, "dx add --apply bazel:googletest <version>") {
-		t.Errorf("notices = %+v, want one that names googletest", notices)
+		common.TakeSkippedFiles()
+		l := common.MustAs[*ccLang](NewLanguage())
+		l.Before(context.Background())
+		result := l.GenerateRules(args)
+		index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
+		index.Finish()
+		for i, r := range result.Gen {
+			l.Resolve(fixture.ResolverConfig(t, nil), index, nil, r, result.Imports[i], label.New("", "pkg/demo", r.Name()))
+		}
+		notices := common.TakeSkippedFiles()
+		if len(notices) != 1 || notices[0].Path != "pkg/demo/demo.cc" || !strings.Contains(notices[0].Message, "dx add --apply bazel:googletest <version>") || !strings.Contains(notices[0].Message, "includes "+written+" from") {
+			t.Errorf("notices = %+v, want one that names googletest", notices)
+		}
 	}
 }
 

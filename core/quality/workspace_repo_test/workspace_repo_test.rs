@@ -286,8 +286,13 @@ def dx_generated_policy(name, **_kwargs):
         );
         case.write(
             "stan/more.neon",
-            "includes: [baseline.php]\nparameters:\n\tbootstrapFiles:\n\t\t- boot.php\n\tscanFiles:\n\t\t- ../scan.php\n",
+            "includes: [baseline.php, by-version.neon.php]\nparameters:\n\tbootstrapFiles:\n\t\t- boot.php\n\tscanFiles:\n\t\t- ../scan.php\n",
         );
+        case.write(
+            "stan/by-version.neon.php",
+            "<?php\nreturn [\"includes\" => [__DIR__ . \"/version.neon\", __DIR__ . '/missing-' . PHP_MAJOR_VERSION . '.neon']];\n",
+        );
+        case.write("stan/version.neon", "parameters:\n\tignoreErrors: []\n");
         for file in [
             "scan.php",
             "stan/a.stub",
@@ -307,7 +312,9 @@ def dx_generated_policy(name, **_kwargs):
                 "stan/a.stub",
                 "stan/baseline.php",
                 "stan/boot.php",
+                "stan/by-version.neon.php",
                 "stan/more.neon",
+                "stan/version.neon",
             ]),
             "files that a PHPStan config names"
         );

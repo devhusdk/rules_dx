@@ -447,7 +447,12 @@ pub type LibraryTargets = (BTreeMap<String, Vec<String>>, BTreeMap<String, Value
 
 impl Resolver for Swift<'_> {
     #[inline]
-    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
+    fn resolve(
+        &self,
+        scratch: &Scratch,
+        old: Option<&Lock>,
+        _known: Option<&Lock>,
+    ) -> Result<Resolution, Error> {
         let mut kept = Vec::new();
         let mut described = Vec::new();
         let (root, pins) = self.pins(scratch)?;

@@ -359,7 +359,12 @@ impl<'download> Opam<'download> {
 
 impl Resolver for Opam<'_> {
     #[inline]
-    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
+    fn resolve(
+        &self,
+        scratch: &Scratch,
+        _old: Option<&Lock>,
+        known: Option<&Lock>,
+    ) -> Result<Resolution, Error> {
         let manifests = names(scratch, MANIFEST_SUFFIX)?;
         let mut pins = locked_pins(scratch, &manifests)?;
         if is_incomplete(scratch, &manifests, &pins)? {
@@ -367,7 +372,7 @@ impl Resolver for Opam<'_> {
             pins = locked_pins(scratch, &manifests)?;
         }
         Ok(Resolution {
-            packages: self.packages(&pins, old)?,
+            packages: self.packages(&pins, known)?,
         })
     }
 

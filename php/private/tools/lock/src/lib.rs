@@ -290,14 +290,14 @@ impl<'download> Php<'download> {
     fn locked(
         &self,
         chosen: &Chosen,
-        old: Option<&Lock>,
+        known: Option<&Lock>,
     ) -> Result<(BTreeMap<String, Locked>, BTreeSet<String>), Error> {
         let mut locked: BTreeMap<String, Locked> = chosen
             .iter()
             .filter_map(|(name, package)| {
                 let version = package.entry.get("version").and_then(Value::as_str)?;
                 let url = package.entry.get("dist")?.get("url")?.as_str()?;
-                let kept = unchanged(old, name, version, url)?;
+                let kept = unchanged(known, name, version, url)?;
                 Some((name.clone(), Locked::kept(&package.entry, kept)?))
             })
             .collect();
@@ -673,7 +673,12 @@ impl<'download> Php<'download> {
 
 impl Resolver for Php<'_> {
     #[inline]
-    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
+    fn resolve(
+        &self,
+        scratch: &Scratch,
+        old: Option<&Lock>,
+        known: Option<&Lock>,
+    ) -> Result<Resolution, Error> {
         let text = fs::read_to_string(scratch.set().join(&self.manifest))
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let document: Value = serde_json::from_str(&text)
@@ -705,7 +710,7 @@ impl Resolver for Php<'_> {
         }
         let offered = all_offers(&root_offers, &chosen);
         let production_set = production_closure(&production, &chosen, &offered)?;
-        let (mut locked, shared) = self.locked(&chosen, old)?;
+        let (mut locked, shared) = self.locked(&chosen, known)?;
         let owners = class_owners(&load_order(&chosen), &locked, &shared);
         let mut packages = Vec::new();
         let mut state = State::after(&self.read_state(scratch)?);
@@ -1831,12 +1836,13 @@ fn same(left: &Chosen, right: &Chosen) -> bool {
 }
 
 fn unchanged<'lock>(
-    old: Option<&'lock Lock>,
+    known: Option<&'lock Lock>,
     name: &str,
     version: &str,
     url: &str,
 ) -> Option<&'lock Package> {
-    old?.locked(name, version, url)
+    known?
+        .locked(name, version, url)
         .filter(|package| package.extra.contains_key("composer_manifest"))
 }
 

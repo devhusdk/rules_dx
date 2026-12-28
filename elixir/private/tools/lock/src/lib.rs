@@ -119,7 +119,12 @@ where
     Get: Fn(&Scratch) -> Result<(), Error>,
 {
     #[inline]
-    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
+    fn resolve(
+        &self,
+        scratch: &Scratch,
+        old: Option<&Lock>,
+        known: Option<&Lock>,
+    ) -> Result<Resolution, Error> {
         let read = |name: &str| fs::read_to_string(scratch.set().join(name)).ok();
         let mix = &self.mix;
         match read(mix).filter(|text| !is_incomplete(text, old)) {
@@ -151,7 +156,7 @@ where
         let mut git = git_packages(scratch)?;
         for package in &mut packages {
             let found = git.remove(&package.name).filter(|_| is_git(package));
-            let locked = locked(package, old).filter(|locked| {
+            let locked = locked(package, known).filter(|locked| {
                 found
                     .as_ref()
                     .is_none_or(|&(assets, _)| assets == is_assets(locked))

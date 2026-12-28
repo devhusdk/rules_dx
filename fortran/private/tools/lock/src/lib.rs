@@ -177,7 +177,12 @@ impl fmt::Debug for Fpm<'_> {
 
 impl Resolver for Fpm<'_> {
     #[inline]
-    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
+    fn resolve(
+        &self,
+        scratch: &Scratch,
+        old: Option<&Lock>,
+        known: Option<&Lock>,
+    ) -> Result<Resolution, Error> {
         let text = fs::read_to_string(scratch.set().join(&self.manifest))
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let roots = parse_dependencies(&text, true)
@@ -205,12 +210,15 @@ impl Resolver for Fpm<'_> {
                 }
                 continue;
             }
-            let kept = old
+            let kept = known
                 .and_then(|lock| lock.locked(&dependency.name, &reference, &url))
                 .filter(|package| from_package(package).as_ref() == Some(&dependency))
                 .and_then(|package| {
-                    let deps: Option<Vec<Dependency>> =
-                        package.deps.iter().map(|dep| from_lock(old, dep)).collect();
+                    let deps: Option<Vec<Dependency>> = package
+                        .deps
+                        .iter()
+                        .map(|dep| from_lock(known, dep))
+                        .collect();
                     Some((package.clone(), deps?))
                 });
             let (package, deps) = match kept {
@@ -374,8 +382,13 @@ fn source_form(path: &str) -> Option<bool> {
     }
 }
 
-fn from_lock(old: Option<&Lock>, name: &str) -> Option<Dependency> {
-    from_package(old?.packages.iter().find(|package| package.name == name)?)
+fn from_lock(known: Option<&Lock>, name: &str) -> Option<Dependency> {
+    from_package(
+        known?
+            .packages
+            .iter()
+            .find(|package| package.name == name)?,
+    )
 }
 
 fn from_package(package: &Package) -> Option<Dependency> {

@@ -53,6 +53,29 @@ impl ModuleFile {
             .collect())
     }
 
+    #[inline]
+    pub fn maven_repositories(&self, hub: &str) -> Result<Vec<&str>, ModuleError> {
+        let proxies = self.maven_proxies();
+        let mut repositories = Vec::new();
+        for call in &self.calls {
+            let Some((proxy, "install")) = call.name.rsplit_once('.') else {
+                continue;
+            };
+            if !proxies.contains(&proxy) || install_name(call)? != hub {
+                continue;
+            }
+            let Some(value) = call.arg("repositories") else {
+                continue;
+            };
+            let computed = ModuleError::ComputedMavenRepositories { line: call.line };
+            for item in value.as_list().ok_or_else(|| computed.clone())? {
+                let literal = item.as_str_literal().ok_or_else(|| computed.clone())?;
+                repositories.push(literal.value.as_str());
+            }
+        }
+        Ok(repositories)
+    }
+
     #[must_use]
     #[inline]
     pub fn maven_from_tomls(&self) -> Vec<(&str, &str)> {

@@ -216,10 +216,17 @@ fn reachability_is_asked_every_time() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let mut state = resolve(&[], &[]);
     state.host = "127.0.0.1".to_owned();
-    state.port = listener.local_addr().unwrap().port();
-    assert!(state.reachable());
-    drop(listener);
-    assert!(!state.reachable());
+    let listening = listener.local_addr().unwrap();
+    let client = TcpStream::connect(listening).unwrap();
+    let not_listening = client.local_addr().unwrap();
+    for (address, reachable) in [
+        (not_listening, false),
+        (listening, true),
+        (not_listening, false),
+    ] {
+        state.port = address.port();
+        assert_eq!(state.reachable(), reachable, "{address}");
+    }
 }
 
 fn keyed_state(port: u16) -> RemoteState {

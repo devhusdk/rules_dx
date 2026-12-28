@@ -9,6 +9,7 @@ import pathlib
 import platform
 import shutil
 import sys
+import tokenize
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import override
@@ -17,8 +18,30 @@ sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
 
 from tool_bootstrap import Dynamic, import_module
 
+PYTHON_SUFFIXES = (".py", ".pyi")
 FORMAT = 1
 DOCSTYLES = ("google", "numpy", "sphinx")
+
+
+class SourcePath(pathlib.Path):
+    """Path whose Python source is decoded the way Python decodes it.
+
+    griffe reads every source as UTF-8 and drops a module that declares another
+    encoding.
+    """
+
+    @override
+    def read_text(
+        self,
+        encoding: str | None = None,
+        errors: str | None = None,
+        newline: str | None = None,
+    ) -> str:
+        """Return the text, by the declared encoding if this is a Python source."""
+        if self.suffix not in PYTHON_SUFFIXES:
+            return super().read_text(encoding=encoding, errors=errors)
+        with tokenize.open(str(self)) as source:
+            return source.read()
 
 
 class _FailOnError(logging.Handler):
@@ -45,7 +68,7 @@ def _encoder() -> Dynamic:
         @override
         def default(self, o: object) -> object:
             """Encode one object."""
-            if isinstance(o, expression):
+            if isinstance(o, (expression, SourcePath)):
                 return str(o)
             return super().default(o)
 
@@ -190,9 +213,9 @@ def _check_sources(root: str, package: str) -> None:
             if file.suffix in (".so", ".pyd"):
                 msg = f"compiled module {file.relative_to(base)} is not supported"
                 raise RuntimeError(msg)
-            if file.suffix in (".py", ".pyi"):
+            if file.suffix in PYTHON_SUFFIXES:
                 try:
-                    ast.parse(file.read_text(encoding="utf-8"), str(file))
+                    ast.parse(SourcePath(file).read_text(), str(file))
                 except (SyntaxError, ValueError) as error:
                     msg = f"{file.relative_to(base)}: {error}"
                     raise RuntimeError(msg) from error
@@ -223,6 +246,7 @@ def _load(root: str, package: str, docstyle: str) -> Dynamic:
     """
     loader_class = import_module("griffe").GriffeLoader
     griffe_error = import_module("griffe").GriffeError
+    import_module("griffe._internal.finder").Path = SourcePath
     handler = _FailOnError()
     logger = logging.getLogger("griffe")
     logger.addHandler(handler)

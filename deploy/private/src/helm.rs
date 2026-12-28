@@ -3,7 +3,7 @@ use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, PUBLISH_TIMEOUT, deploy_build_mode, exit_text,
     pages_redact, resolve_version, scrubbed_command,
 };
-use crate::stage::copy_verified;
+use crate::stage::{PrivateConfigDir, copy_verified};
 use core::error;
 use core::fmt;
 use dx_process_core::capture;
@@ -297,10 +297,17 @@ fn helm_main_with(
         Ok(creds) => creds,
         Err(code) => return code,
     };
+    let home = match PrivateConfigDir::create("dx-deploy-helm-") {
+        Ok(dir) => dir,
+        Err(error) => {
+            drop(writeln!(io::stderr(), "helm_chart_deploy: {error}"));
+            return 1;
+        }
+    };
     let helm = Helm {
         env: env.clone(),
         program,
-        home: outdir.join(format!("{name}-helm-home")),
+        home: home.path().to_path_buf(),
         secret: creds
             .as_ref()
             .map(|pair| pair.1.clone())
@@ -345,9 +352,7 @@ fn helm_main_with(
         drop(writeln!(io::stdout(), "  package: {}", package.display()));
         return 0;
     };
-    let pushed = helm_push(&helm, launch, &package, &user, &token);
-    dx_atomic_fs::discard_dir(&helm.home);
-    i32::from(!pushed)
+    i32::from(!helm_push(&helm, launch, &package, &user, &token))
 }
 
 pub(crate) fn helm_main(env: &Env, launch: &HelmLaunch<'_>, argv: &[String]) -> i32 {
@@ -504,9 +509,14 @@ mod tests {
             } else {
                 package
             };
-            logging_script(&helm, &format!("cat > /dev/null\n{written}\n{body}"));
+            let record = "cat > /dev/null\necho \"$HELM_REGISTRY_CONFIG\" > \"$0.registry\"";
+            logging_script(&helm, &format!("{record}\n{written}\n{body}"));
             assert_eq!(run(&fx, &helm, "1.2.3", &live), code, "{name}");
             let out = fx.dir.path().join("out");
+            let registry = fs::read_to_string(fx.dir.path().join("helm.sh.registry")).expect(name);
+            let home = Path::new(registry.trim_end()).parent().expect(name);
+            assert!(!home.starts_with(&out), "{name}: {registry}");
+            assert!(!home.exists(), "{name}: {registry}");
             let expected = [
                 format!("lint {}", out.join("demo-chart").display()),
                 format!(

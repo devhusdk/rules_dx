@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using BenchmarkDotNet.Attributes;
 using DxBench;
 using Xunit;
@@ -77,6 +78,30 @@ namespace BenchFixture
         public void FilterWithoutMatchFails()
         {
             Assert.Equal((1, false), Run(null, "*Absent*"));
+        }
+
+        [Fact]
+        public void DxBenchMeasuresAClassWithAJobAttributeOncePerCase()
+        {
+            var (status, results) = Measure("*CountedBench*");
+            Assert.Equal(0, status);
+            var names = results
+                .Split("\"name\":\"")
+                .Skip(1)
+                .Select(part => part.Split('"')[0])
+                .ToArray();
+            Assert.NotEmpty(names);
+            Assert.Equal(names.Distinct(), names);
+        }
+
+        private static (int Status, string Results) Measure(string filter)
+        {
+            var (status, measured) = Run("1", filter);
+            var outputs = Environment.GetEnvironmentVariable("TEST_UNDECLARED_OUTPUTS_DIR")!;
+            return (
+                status,
+                measured ? File.ReadAllText(Path.Combine(outputs, "dx-bench.json")) : ""
+            );
         }
 
         [Fact]

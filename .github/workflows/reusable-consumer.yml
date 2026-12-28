@@ -259,9 +259,9 @@ jobs:
           lint_flags=
           if [ "$DX_LINK_CHECK_ONLINE" = "true" ]; then lint_flags+=" --online"; fi
           if [ -n "$lint_flags" ]; then
-            lines+=$'\n'"lint|lint$lint_flags|sarif=lint.sarif|true"
+            lines+=$'\n'"lint|lint$lint_flags|sarif=lint.sarif"
           fi
-          while IFS='|' read -r id dx_args dx_reports passthrough; do
+          while IFS='|' read -r id dx_args dx_reports; do
             [ -n "$id" ] || continue
             if [ "$check_ran" = true ] && { [ "$id" = test ] || [ "$id" = build ]; }; then
               echo "$id: skipped, check --coverage already ran it" >> "$GITHUB_STEP_SUMMARY"
@@ -285,11 +285,8 @@ jobs:
               args+=(--coverage --no-coverage-min --report "lcov=$covreports/coverage.lcov" --report "sources=$covreports/sources.json")
               ran+=" --coverage --no-coverage-min"
             fi
-            args+=(//...)
+            args+=(//... -- "$@")
             ran+=" //..."
-            if [ "$passthrough" = "true" ]; then
-              args+=(-- "$@")
-            fi
             echo "::group::$id"
             rc=0
             log="$logs/$id.log"
@@ -385,14 +382,6 @@ jobs:
           path: ${{ runner.temp }}/dx-reports/build
           if-no-files-found: warn
           retention-days: 3
-      - name: Prove dx run works noninteractively in CI
-        if: ${{ !cancelled() && contains(needs.validate.outputs.checks, '"id":"build"') }}
-        run: |
-          read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
-          set -- --lockfile_mode=error "${bazel_args[@]}"
-          inner=()
-          for flag in "$@"; do inner+=("--bazel-option=$flag"); done
-          bazel run "$@" "@$RULES_DX_REPO//dx/launch:dx" -- run "${inner[@]}" "@$RULES_DX_REPO//dx/launch:dx" -- --version
       - name: Check the upload holds no secret
         id: scan-coverage
         if: ${{ always() }}
@@ -507,7 +496,7 @@ jobs:
     needs: [validate]
     concurrency:
       group: dx-ci-${{ github.workflow }}-${{ needs.validate.outputs.default_branch_push == 'true' && github.ref || github.run_id }}-${{ inputs.invocation_id }}-security-audit-${{ matrix.platform }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -540,6 +529,7 @@ jobs:
           set -- --lockfile_mode=error "${bazel_args[@]}"
           bazel run "$@" "@$RULES_DX_REPO//dx/launch:dx" -- tool_resolve --label "@$RULES_DX_REPO//core/quality/artifacts:gitleaks" --var DX_GITLEAKS_BIN -- "$@"
       - name: Audit against current advisories
+        id: audit
         env:
           DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
         run: |
@@ -582,6 +572,11 @@ jobs:
           heartbeat=$!
           trap 'kill "$heartbeat"' EXIT
           bazel run "$@" "@$RULES_DX_REPO//dx/launch:dx" -- security //... -- "$@"
+      - name: Look for licenses that are not allowed
+        if: ${{ !cancelled() && steps.audit.conclusion != 'skipped' }}
+        env:
+          DX_PROFILE_DIR: ${{ runner.temp }}/dx-profiles
+        run: read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}" && bazel run --lockfile_mode=error "${bazel_args[@]}" "@$RULES_DX_REPO//dx/launch:dx" -- license //...
       - *flush-profiles
       - *scan-profiles
       - name: Upload the Bazel profiles

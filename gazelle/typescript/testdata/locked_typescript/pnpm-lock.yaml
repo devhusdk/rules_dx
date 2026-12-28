@@ -1,0 +1,31 @@
+lockfileVersion: '9.0'
+
+importers:
+
+  .: {}
+
+  new:
+    devDependencies:
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  old:
+    devDependencies:
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+packages:
+
+  typescript@5.9.3:
+    resolution: {integrity: sha512-AAAA}
+
+  typescript@6.0.3:
+    resolution: {integrity: sha512-BBBB}
+
+snapshots:
+
+  typescript@5.9.3: {}
+
+  typescript@6.0.3: {}

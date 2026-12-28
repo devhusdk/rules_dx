@@ -97,6 +97,7 @@ rules_rust.patch(
         "//patches:rules_rust/extern_noprelude.patch",
         "//patches:rules_rust/library_apple_deployment_target.patch",
         "//patches:rules_rust/clippy_nested_configs.patch",
+        "//patches:rules_rust/staticlib_profiler_runtime.patch",
     ],
     strip = 1,
 )

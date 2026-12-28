@@ -1,6 +1,7 @@
 package fortran
 
 import (
+	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -101,6 +102,70 @@ func TestProgramsInATestDirectoryAreTests(t *testing.T) {
 			fixture.RerunAt(t, NewLanguage, rel, "", fixture.Step{Write: sources, Want: want}, fixture.Step{Remove: []string{"check.f90"}, Want: map[string]string{"check": "", "check_test": "", library + ".srcs": want[library+".srcs"]}})
 		})
 	}
+}
+
+func TestAProgramInATestDirectoryIsNoTest(t *testing.T) {
+	type files = map[string]string
+	const manifest = "../../fpm.toml"
+	listed := func(fields string) string { return "name = \"app\"\n\n[[executable]]\nname = \"convert\"\n" + fields }
+	written := func(kind, name string) string {
+		return kind + "(\n    name = \"" + name + "\",\n    srcs = [\"convert.f90\"],\n)\n"
+	}
+	sources := files{"convert.f90": mainProgram, "check.f90": mainProgram, "greet.f90": greetModule}
+	with := func(more files) files {
+		all := maps.Clone(sources)
+		maps.Copy(all, more)
+		return all
+	}
+	for name, tc := range map[string]struct {
+		build string
+		steps []fixture.Step
+	}{
+		"fpm.toml lists it": {"", []fixture.Step{
+			{Write: with(files{manifest: listed("source-dir = \"./test/unit/\"\nmain = \"convert.f90\"\n")}), Want: files{"convert": BinaryKind, "convert.srcs": `["convert.f90"]`, "convert_test": "", "check_test": TestKind, "unit.srcs": `["greet.f90"]`}},
+			{Remove: []string{"convert.f90"}, Want: files{"convert": "", "convert_test": "", "check_test": TestKind}},
+		}},
+		"fpm.toml lists the default file": {"", []fixture.Step{
+			{Write: with(files{"main.f90": mainProgram, manifest: listed("source-dir = \"test/unit\"\n")}), Want: files{"main": BinaryKind, "main_test": "", "convert_test": TestKind}},
+		}},
+		"fpm.toml lists a file named like a test": {"", []fixture.Step{
+			{Write: files{"load_test.f90": "program load\nend program load\n", manifest: listed("source-dir = \"test/unit\"\nmain = \"load_test.f90\"\n")}, Want: files{"load_test": BinaryKind}},
+		}},
+		"fpm.toml lists a file elsewhere": {"", []fixture.Step{
+			{Write: with(files{manifest: listed("main = \"convert.f90\"\n")}), Want: files{"convert": "", "convert_test": TestKind}},
+		}},
+		"the nearest fpm.toml lists nothing": {"", []fixture.Step{
+			{Write: with(files{"../fpm.toml": "name = \"inner\"\n", manifest: listed("source-dir = \"test/unit\"\nmain = \"convert.f90\"\n")}), Want: files{"convert": "", "convert_test": TestKind}},
+		}},
+		"a binary has it": {written(BinaryKind, "convert"), []fixture.Step{
+			{Write: sources, Want: files{"convert": BinaryKind, "convert_test": "", "check_test": TestKind}},
+			{Want: files{"convert": BinaryKind, "convert_test": ""}},
+		}},
+		"a binary with another name has it": {written(BinaryKind, "tool"), []fixture.Step{
+			{Write: sources, Want: files{"tool": BinaryKind, "tool.srcs": `["convert.f90"]`, "convert": "", "convert_test": "", "unit.srcs": `["greet.f90"]`}},
+		}},
+		"a test has it": {written(TestKind, "convert_test"), []fixture.Step{
+			{Write: with(files{manifest: listed("source-dir = \"test/unit\"\nmain = \"convert.f90\"\n")}), Want: files{"convert": "", "convert_test": TestKind}},
+		}},
+	} {
+		t.Run(name, func(t *testing.T) { fixture.RerunAt(t, NewLanguage, "test/unit", tc.build, tc.steps...) })
+	}
+}
+
+func TestABrokenManifestIsReported(t *testing.T) {
+	for content, want := range map[string][]string{
+		"name = \"app\"\n":           nil,
+		"[[executable]\n":            {"cannot read the manifest: "},
+		"[[executable]]\nmain = 1\n": {"cannot read the manifest: "},
+	} {
+		lang := NewLanguage()
+		fixture.GenerateAndFinish(lang, fixture.Args(t, "test", map[string]string{"fpm.toml": content, "test/check.f90": mainProgram}, []string{"check.f90"}))
+		fixture.WantRefusals(t, lang, want)
+	}
+	args := fixture.Args(t, "test", map[string]string{"fpm.toml/x": "", "test/check.f90": mainProgram}, []string{"check.f90"})
+	lang := NewLanguage()
+	fixture.GenerateAndFinish(lang, args)
+	fixture.WantRefusals(t, lang, []string{"cannot read the manifest: "})
 }
 
 func TestAnIncludeBelowThePackageIsNoSource(t *testing.T) {

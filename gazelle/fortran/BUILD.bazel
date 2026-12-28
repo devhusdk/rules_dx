@@ -12,6 +12,7 @@ go_library(
         "lang.go",
         "naming.go",
         "parser.go",
+        "project.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/fortran",
     visibility = [
@@ -20,6 +21,7 @@ go_library(
     ],
     deps = [
         "//gazelle/common",
+        "@com_github_pelletier_go_toml_v2//:go-toml",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//v2/rule",

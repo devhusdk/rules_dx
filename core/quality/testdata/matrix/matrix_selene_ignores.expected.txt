@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_selene_ignores
+capability LINT
+stages 1
+stage selene classes=lua sources=matrix/ignores/selene/plain_0/a.lua,matrix/ignores/selene/plain_1/a.lua,matrix/ignores/selene/reasoned_0/a.lua,matrix/ignores/selene/reasoned_1/a.lua,matrix/ignores/selene/reasonless_0/a.lua,matrix/ignores/selene/reasonless_1/a.lua
+completed_rounds 1
+convergence STABLE
+initial 2
+initial WARNING selene unused_variable matrix/ignores/selene/plain_0/a.lua 7 13 fixable=false "unused is assigned a value, but never used"
+initial WARNING selene unused_variable matrix/ignores/selene/plain_1/a.lua 7 13 fixable=false "unused is assigned a value, but never used"
+terminal 2
+terminal WARNING selene unused_variable matrix/ignores/selene/plain_0/a.lua 7 13 fixable=false "unused is assigned a value, but never used"
+terminal WARNING selene unused_variable matrix/ignores/selene/plain_1/a.lua 7 13 fixable=false "unused is assigned a value, but never used"
+replacements 0

@@ -1,3 +1,4 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
 load("//tools/docs/languages:pages.bzl", "LANGUAGES")
@@ -49,12 +50,15 @@ quality_configs_docs(
     page = "quality-configs.md",
 )
 
-genrule(
+run_binary(
     name = "support_matrix",
     testonly = True,
     outs = ["support-matrix.md"],
-    cmd = "$(execpath //tools/docs/support_matrix:update) --matrix $@",
-    tools = ["//tools/docs/support_matrix:update"],
+    args = [
+        "--matrix",
+        "$@",
+    ],
+    tool = "//tools/docs/support_matrix:update",
 )
 
 copy_file(
@@ -75,7 +79,7 @@ copy_file(
     out = "error-codes.md",
 )
 
-genrule(
+run_binary(
     name = "supported_surface",
     testonly = True,
     srcs = [
@@ -84,17 +88,19 @@ genrule(
         "@dx_test_tags_sources//:sources.json",
     ],
     outs = ["supported-surface.md"],
-    cmd = " ".join([
-        "$(execpath //tools/docs/supported_surface:supported_surface_bin)",
-        "--public $(execpath //tools/api:public_labels.txt)",
-        "--sources $(execpath @dx_test_tags_sources//:sources.json)",
-        "--upstream $(execpath //tools/docs/supported_surface:upstream.json)",
+    args = [
+        "--public",
+        "$(execpath //tools/api:public_labels.txt)",
+        "--sources",
+        "$(execpath @dx_test_tags_sources//:sources.json)",
+        "--upstream",
+        "$(execpath //tools/docs/supported_surface:upstream.json)",
         "$@",
-    ]),
-    tools = ["//tools/docs/supported_surface:supported_surface_bin"],
+    ],
+    tool = "//tools/docs/supported_surface:supported_surface_bin",
 )
 
-genrule(
+run_binary(
     name = "language_pages",
     testonly = True,
     srcs = [
@@ -103,14 +109,13 @@ genrule(
         "@dx_test_tags_sources//:sources.json",
     ],
     outs = ["languages/%s.md" % lang for lang in LANGUAGES],
-    cmd = " ".join([
-        "DX_CONSUMER_JSON=$(rlocationpath @dx_consumer_fixtures//:consumer.json)",
-        "DX_FILES_JSON=$(rlocationpath @dx_test_tags_sources//:files.json)",
-        "DX_SOURCES_JSON=$(rlocationpath @dx_test_tags_sources//:sources.json)",
-        "$(execpath //tools/docs/languages:languages_bin)",
-        "$(RULEDIR)/languages",
-    ] + LANGUAGES),
-    tools = ["//tools/docs/languages:languages_bin"],
+    args = ["$(RULEDIR)/languages"] + LANGUAGES,
+    env = {
+        "DX_CONSUMER_JSON": "$(rlocationpath @dx_consumer_fixtures//:consumer.json)",
+        "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
+        "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
+    },
+    tool = "//tools/docs/languages:languages_bin",
 )
 
 module_srcs(

@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_djlint_ignores
+capability LINT
+stages 1
+stage djlint classes=html_template sources=matrix/ignores/djlint/plain_0/a.html,matrix/ignores/djlint/plain_1/a.html,matrix/ignores/djlint/reasoned_0/a.html,matrix/ignores/djlint/reasoned_1/a.html,matrix/ignores/djlint/reasonless_0/a.html,matrix/ignores/djlint/reasonless_1/a.html
+completed_rounds 1
+convergence STABLE
+initial 2
+initial WARNING djlint H013 matrix/ignores/djlint/plain_0/a.html 7 7 fixable=false "Img tag should have an alt attribute."
+initial WARNING djlint H013 matrix/ignores/djlint/plain_1/a.html 7 7 fixable=false "Img tag should have an alt attribute."
+terminal 2
+terminal WARNING djlint H013 matrix/ignores/djlint/plain_0/a.html 7 7 fixable=false "Img tag should have an alt attribute."
+terminal WARNING djlint H013 matrix/ignores/djlint/plain_1/a.html 7 7 fixable=false "Img tag should have an alt attribute."
+replacements 0

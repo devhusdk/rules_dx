@@ -1,0 +1,17 @@
+producer //core/quality/testdata:matrix_luals_ignores
+capability TYPECHECK
+stages 1
+stage luals classes=lua sources=matrix/ignores/luals/plain_0/a.lua,matrix/ignores/luals/plain_1/a.lua,matrix/ignores/luals/plain_2/a.lua,matrix/ignores/luals/plain_3/a.lua,matrix/ignores/luals/reasoned_0/a.lua,matrix/ignores/luals/reasoned_1/a.lua,matrix/ignores/luals/reasoned_2/a.lua,matrix/ignores/luals/reasoned_3/a.lua,matrix/ignores/luals/reasonless_0/a.lua,matrix/ignores/luals/reasonless_1/a.lua,matrix/ignores/luals/reasonless_2/a.lua,matrix/ignores/luals/reasonless_3/a.lua
+completed_rounds 1
+convergence STABLE
+initial 4
+initial WARNING luals luals/unused-local matrix/ignores/luals/plain_0/a.lua 7 7 fixable=false "Unused local `unused`."
+initial WARNING luals luals/unused-local matrix/ignores/luals/plain_1/a.lua 6 6 fixable=false "Unused local `unused`."
+initial WARNING luals luals/unused-local matrix/ignores/luals/plain_2/a.lua 7 7 fixable=false "Unused local `unused`."
+initial WARNING luals luals/unused-local matrix/ignores/luals/plain_3/a.lua 7 7 fixable=false "Unused local `unused`."
+terminal 4
+terminal WARNING luals luals/unused-local matrix/ignores/luals/plain_0/a.lua 7 7 fixable=false "Unused local `unused`."
+terminal WARNING luals luals/unused-local matrix/ignores/luals/plain_1/a.lua 6 6 fixable=false "Unused local `unused`."
+terminal WARNING luals luals/unused-local matrix/ignores/luals/plain_2/a.lua 7 7 fixable=false "Unused local `unused`."
+terminal WARNING luals luals/unused-local matrix/ignores/luals/plain_3/a.lua 7 7 fixable=false "Unused local `unused`."
+replacements 0

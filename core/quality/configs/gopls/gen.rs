@@ -3,7 +3,6 @@ extern crate alloc;
 use alloc::collections::BTreeMap;
 use std::env;
 use std::fs;
-use std::io::{self, Write as _};
 
 fn quoted_names(path: &str) -> Result<Vec<String>, String> {
     let text = fs::read_to_string(path).map_err(|error| format!("read {path}: {error}"))?;
@@ -17,8 +16,8 @@ fn quoted_names(path: &str) -> Result<Vec<String>, String> {
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
-    let (Some(govet), Some(staticcheck), None) = (args.first(), args.get(1), args.get(2)) else {
-        return Err("usage: gen <govet config> <staticcheck config>".to_owned());
+    let [govet, staticcheck, out] = args.as_slice() else {
+        return Err("usage: gen <govet config> <staticcheck config> <out>".to_owned());
     };
     let mut analyses = BTreeMap::new();
     for name in quoted_names(govet)?
@@ -38,7 +37,5 @@ fn main() -> Result<(), String> {
         "{{\n\t\"ui.diagnostic.staticcheck\": false,\n\t\"ui.diagnostic.analyses\": {{\n{}\n\t}}\n}}\n",
         entries.join(",\n")
     );
-    io::stdout()
-        .write_all(document.as_bytes())
-        .map_err(|error| format!("write stdout: {error}"))
+    fs::write(out, document).map_err(|error| format!("write {out}: {error}"))
 }

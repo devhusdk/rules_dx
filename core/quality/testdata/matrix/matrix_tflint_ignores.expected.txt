@@ -1,0 +1,17 @@
+producer //core/quality/testdata:matrix_tflint_ignores
+capability LINT
+stages 1
+stage tflint classes=terraform sources=matrix/ignores/tflint/plain_0/main.tf,matrix/ignores/tflint/plain_1/main.tf,matrix/ignores/tflint/reasoned_0/main.tf,matrix/ignores/tflint/reasoned_1/main.tf,matrix/ignores/tflint/reasonless_0/main.tf,matrix/ignores/tflint/reasonless_1/main.tf
+completed_rounds 1
+convergence STABLE
+initial 4
+initial WARNING tflint terraform_standard_module_structure matrix/ignores/tflint/plain_0/main.tf 45 62 fixable=false "variable \"unused\" should be moved from matrix/ignores/tflint/plain_0/main.tf to variables.tf"
+initial WARNING tflint terraform_unused_declarations matrix/ignores/tflint/plain_0/main.tf 45 62 fixable=false "variable \"unused\" is declared but not used"
+initial WARNING tflint terraform_standard_module_structure matrix/ignores/tflint/plain_1/main.tf 46 63 fixable=false "variable \"unused\" should be moved from matrix/ignores/tflint/plain_1/main.tf to variables.tf"
+initial WARNING tflint terraform_unused_declarations matrix/ignores/tflint/plain_1/main.tf 46 63 fixable=false "variable \"unused\" is declared but not used"
+terminal 4
+terminal WARNING tflint terraform_standard_module_structure matrix/ignores/tflint/plain_0/main.tf 45 62 fixable=false "variable \"unused\" should be moved from matrix/ignores/tflint/plain_0/main.tf to variables.tf"
+terminal WARNING tflint terraform_unused_declarations matrix/ignores/tflint/plain_0/main.tf 45 62 fixable=false "variable \"unused\" is declared but not used"
+terminal WARNING tflint terraform_standard_module_structure matrix/ignores/tflint/plain_1/main.tf 46 63 fixable=false "variable \"unused\" should be moved from matrix/ignores/tflint/plain_1/main.tf to variables.tf"
+terminal WARNING tflint terraform_unused_declarations matrix/ignores/tflint/plain_1/main.tf 46 63 fixable=false "variable \"unused\" is declared but not used"
+replacements 0

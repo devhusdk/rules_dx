@@ -1,13 +1,21 @@
 """Quality tool rows for the shell family."""
 
-load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "ignore", "markers", "row", "severity", "tool")
+load("//core/quality:tool_defs.bzl", "NO_MARKERS", "RULE_NAME", "config", "ignore", "markers", "row", "severity", "tool")
 
 visibility(["//tools/..."])
 
 TOOLS = [
     tool(
         id = "shellcheck",
-        suppressions = markers([ignore(["shellcheck disable"], [".bash", ".sh"])]),
+        suppressions = markers([
+            ignore(
+                ["shellcheck disable"],
+                [".bash", ".sh"],
+                pattern = "shellcheck\\s(([^\\s#]\\S*)?\\s)*disable=",
+                reason = "\"?" + RULE_NAME + "(\\s*,\\s*" + RULE_NAME + ")*\"?((\\s+[^\\s#]\\S*)*\\s+)?#",
+                template = "# shellcheck disable={rules} # {reason}",
+            ),
+        ]),
         adapters = {"lint": ["shell"]},
         config = config(suffixes = [".shellcheckrc", "shellcheckrc"], files = [".shellcheckrc"], ships_config = True),
         severity = severity(default = "warning", categories = {"not-a-shell-script": "info"}),

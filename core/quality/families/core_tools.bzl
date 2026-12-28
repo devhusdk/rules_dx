@@ -41,6 +41,7 @@ _AST_GREP_CLASSES = {
         "objc",
         "ocaml",
         "php",
+        "pkl",
         "python",
         "qml",
         "rego",
@@ -177,7 +178,15 @@ TOOLS = [
     ),
     tool(
         id = "buildifier",
-        suppressions = markers([ignore(["buildifier: disable", "buildozer: disable"], [".bazel", ".bzl", ".star", "BUILD", "WORKSPACE"])]),
+        suppressions = markers([
+            ignore(
+                ["buildifier: disable", "buildozer: disable"],
+                [".bazel", ".bzl", ".star", "BUILD", "WORKSPACE"],
+                pattern = "(?i)(?P<reason>[^#\\n]*?)(?P<marker>build(ifier|ozer): disable)",
+                reason = "=[\\w-]+(\\s*,\\s*[\\w-]+)*\\s*$",
+                template = "# {reason} buildifier: disable={rules}",
+            ),
+        ]),
         adapters = {
             "format": ["starlark"],
             "lint": ["starlark"],
@@ -271,7 +280,29 @@ TOOLS = [
     ),
     tool(
         id = "graphql_eslint",
-        suppressions = markers([ignore(["eslint-disable"], [".gql", ".graphql"])]),
+        suppressions = markers([
+            ignore(
+                ["eslint-disable"],
+                [".gql", ".graphql"],
+                pattern = "eslint-disable-next-line",
+                reason = "(-next-line|-line)?\\s+[@\\w](?s:.*?)\\s-{2,}\\s",
+                template = "# eslint-disable-next-line {rules} -- {reason}",
+            ),
+            ignore(
+                ["eslint-disable"],
+                [".gql", ".graphql"],
+                pattern = "eslint-disable-line",
+                reason = "(-next-line|-line)?\\s+[@\\w](?s:.*?)\\s-{2,}\\s",
+                template = "# eslint-disable-line {rules} -- {reason}",
+            ),
+            ignore(
+                ["eslint-disable"],
+                [".gql", ".graphql"],
+                pattern = "eslint-disable",
+                reason = "(-next-line|-line)?\\s+[@\\w](?s:.*?)\\s-{2,}\\s",
+                template = "# eslint-disable {rules} -- {reason}",
+            ),
+        ]),
         adapters = {
             "lint": ["graphql"],
             "typecheck": ["graphql"],
@@ -616,7 +647,22 @@ TOOLS = [
     ),
     tool(
         id = "tombi",
-        suppressions = markers([ignore(["#:tombi lint", "tombi: lint"], [".toml"])]),
+        suppressions = markers([
+            ignore(
+                ["#:tombi lint"],
+                [".toml"],
+                pattern = "^#:tombi\\s*(\"lint\"|'lint'|lint)",
+                reason = "([^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*#",
+                template = "#:tombi lint.disabled = true # {reason}",
+            ),
+            ignore(
+                ["tombi: lint"],
+                [".toml"],
+                pattern = "#\\s*tombi:\\s*(\"lint\"|'lint'|lint)",
+                reason = "[^#\\n]*?\\brules\\b([^#\"'\\n]|\"[^\"\\n]*\"|'[^'\\n]*')*#",
+                template = "# tombi: lint.rules.{rules}.disabled = true # {reason}",
+            ),
+        ]),
         adapters = {
             "format": ["toml"],
             "lint": ["toml"],
@@ -645,7 +691,23 @@ TOOLS = [
     ),
     tool(
         id = "trivy_config",
-        suppressions = markers([ignore(["tfsec:ignore", "trivy:ignore"], [".bicep", ".bicepparam", ".containerfile", ".dockerfile", ".template", ".tf", ".tfvars", ".yaml", ".yml", "Containerfile", "Dockerfile"])]),
+        suppressions = markers([
+            ignore(
+                ["tfsec:ignore"],
+                [".containerfile", ".dockerfile", ".template", ".tf", ".tfvars", ".yaml", ".yml", "Containerfile", "Dockerfile"],
+                pattern = "tfsec:ignore:",
+                reason = "\\w\\S*\\s",
+                template = "# tfsec:ignore:{rules} {reason}",
+            ),
+            ignore(
+                ["trivy:ignore"],
+                [".containerfile", ".dockerfile", ".template", ".tf", ".tfvars", ".yaml", ".yml", "Containerfile", "Dockerfile"],
+                pattern = "trivy:ignore:",
+                reason = "\\w\\S*\\s",
+                template = "# trivy:ignore:{rules} {reason}",
+            ),
+            ignore(["tfsec:ignore", "trivy:ignore"], [".bicep", ".bicepparam"]),
+        ]),
         adapters = {"lint": ["bicep", "cloudformation", "dockerfile", "helm", "kubernetes", "terraform"]},
         concerns = {"lint": "security"},
         config = config(suffixes = [".txt"], ships_config = True),
@@ -721,7 +783,15 @@ TOOLS = [
     ),
     tool(
         id = "zizmor",
-        suppressions = markers([ignore(["zizmor: ignore"], [".yaml", ".yml"])]),
+        suppressions = markers([
+            ignore(
+                ["zizmor: ignore"],
+                [".yaml", ".yml"],
+                pattern = "zizmor: ignore",
+                reason = "\\[[^\\]]*\\]\\s",
+                template = "# zizmor: ignore[{rules}] {reason}",
+            ),
+        ]),
         adapters = {"lint": ["github_workflow"]},
         concerns = {"lint": "security"},
         config = config(suffixes = [".txt"], ships_config = True),

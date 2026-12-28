@@ -107,6 +107,27 @@ _NESTED_PACKAGES = {
 
 _MANIFEST = json.encode({"dependencies": {"one": "1.0.0"}, "devDependencies": {"@acme/two": "1.0.0"}, "name": "three"})
 
+_RULESET = """<?xml version="1.0"?>
+<ruleset name="Acme">
+    <!-- <rule ref="./no.xml"/> <autoload>no.php</autoload> -->
+    <arg name="basepath" value="."/>
+    <arg value="sp"/>
+    <arg value="a>b" name='bootstrap'/>
+    <autoload>load.php</autoload>
+    <config name="testVersion" value="8.3-"/>
+    <config name="installed_paths" value="vendor/acme"/>
+    <file>src/app</file>
+    <rule ref="./sniffs/Acme"/><rule ref = 'tools/more.xml'><exclude name="Acme.Names"/></rule>
+    <rule
+        ref="base.xml"
+    />
+    <rule ref="PSR12"/>
+    <rule ref="Generic.PHP.LowerCaseConstant"><properties><property name="path" value="./a/b"/></properties></rule>
+    <rule ref="../up.xml"/>
+    <rule ref=".."/>
+</ruleset>
+"""
+
 _COMMENTED = """// "extends": "./no.json"
 {
   /* a, } */
@@ -189,6 +210,28 @@ def workspace_repo_unit_tests(name):
                 "TOML references count above the first table, outside comments",
                 referenced_paths("toml:extend", _TOML),
                 ["lint/base.toml"],
+            ),
+            expect_equal(
+                "a dotted TOML reference is a key of that table",
+                referenced_paths("toml:lint.extend", _TOML + "[other]\nextend = \"no.toml\"\n[ lint ] # again\nextend = \"more.toml\"\n"),
+                ["table.toml", "more.toml"],
+            ),
+            expect_equal(
+                "the standard libraries of selene are names joined by a plus",
+                [
+                    referenced_paths("std:toml:std", "std = \"lua53+std/acme\" # why\n[selene]\nstd = \"no\"\n"),
+                    referenced_paths("std:toml:selene.base", "base = \"no\"\n[selene]\nbase = \"own\"\n"),
+                    referenced_paths("std:yaml:base", "---\nbase: lua51+own\n"),
+                ],
+                [["lua53", "std/acme"], ["own"], ["lua51", "own"]],
+            ),
+            expect_equal(
+                "a supplied name is no start of another name",
+                [
+                    provided_reference(struct(config = struct(provided = ["lua51"]), id = "tool"), value, value)
+                    for value in ["lua51", "lua51.toml", "lua51_acme"]
+                ],
+                [(True, ""), (False, ""), (False, "")],
             ),
             expect_equal(
                 "INI references are comma lists with keys of any case",
@@ -337,6 +380,16 @@ def workspace_repo_unit_tests(name):
                 [True, True, True, False, False, False, False],
             ),
             expect_equal(
+                "the rules of a PHP_CodeSniffer ruleset that name a path are references",
+                referenced_paths("phpcs", _RULESET),
+                ["./sniffs/Acme", "tools/more.xml", "base.xml", "../up.xml", ".."],
+            ),
+            expect_equal(
+                "a PHP_CodeSniffer ruleset may not load more PHP code",
+                refused_settings("phpcs", _RULESET),
+                ["<autoload>", "<arg name=\"bootstrap\">", "<config name=\"installed_paths\">"],
+            ),
+            expect_equal(
                 "a clang-tidy config may not inherit from a folder above the workspace",
                 [
                     refused_settings("yaml:InheritParentConfig", text)
@@ -367,6 +420,20 @@ def workspace_repo_unit_tests(name):
                     ["github:o/r"],
                     [],
                 ],
+            ),
+            expect_equal(
+                "a Credo config may not load plugins or checks",
+                [
+                    refused_settings("credo", text)
+                    for text in [
+                        "%{configs: [%{name: \"default\", plugins: [], requires: [ # none\n  ]}]}\n",
+                        "%{configs: [\n  %{\n    requires: [\n      \"./checks/a.ex\"\n    ],\n    plugins: [{Acme, []}]\n  }\n]}\n",
+                        "%{configs: [%{requires: checks}]}\n",
+                        "# requires: [\"a.ex\"]\n%{configs: [%{name: \" requires: a\", files: %{excluded: [~r\"/a#b/\"]}, plugins: [Acme]}]}\n",
+                        "%{requires: [Acme]}\n",
+                    ]
+                ],
+                [[], ["plugins", "requires"], ["requires"], ["plugins"], ["requires"]],
             ),
             expect_equal(
                 "a reference in a folder resolves from that folder",

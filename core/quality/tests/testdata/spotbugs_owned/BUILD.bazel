@@ -10,6 +10,8 @@ _LINTED = [
     "collide",
     "dep",
     "implicit_test",
+    "module",
+    "package",
     "uses_api",
 ]
 
@@ -60,12 +62,25 @@ java_library(
     ],
 )
 
+java_library(
+    name = "module",
+    srcs = ["module-info.java"],
+    tags = ["manual"],
+)
+
+java_library(
+    name = "package",
+    srcs = ["package-info.java"],
+    tags = ["manual"],
+)
+
 java_test(
     name = "app_test",
     srcs = ["CleanTest.java"],
     test_class = "spotbugs_owned.CleanTest",
     deps = [
         ":app",
+        ":package",
         "@maven//:junit_junit",
     ],
 )
@@ -74,7 +89,10 @@ java_test(
     name = "implicit_test",
     srcs = ["ImplicitTest.java"],
     test_class = "spotbugs_owned.ImplicitTest",
-    deps = [":app"],
+    deps = [
+        ":app",
+        ":package",
+    ],
 )
 
 [

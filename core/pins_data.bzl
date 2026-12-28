@@ -401,6 +401,15 @@ PINS = {
                 ],
                 "version": "6.1.3",
             },
+            "dx_pmd_core_src": {
+                "sha256": "dc789e1ad76b2857d56a6d3dfa49c0a2e9c496326844e3beb77fe488f67d38e3",
+                "type": "zip",
+                "urls": [
+                    "https://maven-central.storage-download.googleapis.com/maven2/net/sourceforge/pmd/pmd-core/7.29.0/pmd-core-7.29.0-sources.jar",
+                    "https://repo1.maven.org/maven2/net/sourceforge/pmd/pmd-core/7.29.0/pmd-core-7.29.0-sources.jar",
+                ],
+                "version": "7.29.0",
+            },
             "dx_sbt_launch": {
                 "sha256": "0468fd6c76774fed16639f62354796102b49199bf1f2b6371a0e1449f20d1c75",
                 "type": "jar",
@@ -1873,6 +1882,15 @@ ARCHIVES = {
             "https://github.com/lunarmodules/Penlight/archive/refs/tags/1.15.0.tar.gz",
         ],
         "version": "1.15.0",
+    },
+    "dx_pmd_core_src": {
+        "sha256": "dc789e1ad76b2857d56a6d3dfa49c0a2e9c496326844e3beb77fe488f67d38e3",
+        "type": "zip",
+        "urls": [
+            "https://maven-central.storage-download.googleapis.com/maven2/net/sourceforge/pmd/pmd-core/7.29.0/pmd-core-7.29.0-sources.jar",
+            "https://repo1.maven.org/maven2/net/sourceforge/pmd/pmd-core/7.29.0/pmd-core-7.29.0-sources.jar",
+        ],
+        "version": "7.29.0",
     },
     "dx_psscriptanalyzer": {
         "output": "PSScriptAnalyzer",

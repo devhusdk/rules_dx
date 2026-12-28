@@ -23,8 +23,8 @@ load("//cuda:defs.bzl", "cuda_binary", "cuda_library", "cuda_objects", "cuda_tes
 load("//d:defs.bzl", "d_bench", "d_binary", "d_fuzz_test", "d_library", "d_test")
 load("//dart:defs.bzl", "dart_bench", "dart_binary", "dart_fuzz_test", "dart_library", "dart_test")
 load("//dockerfile:defs.bzl", "dockerfile_library")
-load("//elixir:defs.bzl", "elixir_app", "elixir_bench", "elixir_escript_archive", "elixir_library", "elixir_test")
-load("//erlang:defs.bzl", "erlang_app", "erlang_bench", "erlang_ct_test", "erlang_escript_archive", "erlang_nif", "erlang_test")
+load("//elixir:defs.bzl", "elixir_app", "elixir_bench", "elixir_escript_archive", "elixir_fuzz_test", "elixir_library", "elixir_test")
+load("//erlang:defs.bzl", "erlang_app", "erlang_bench", "erlang_ct_test", "erlang_escript_archive", "erlang_fuzz_test", "erlang_nif", "erlang_test")
 load("//flatbuffers:defs.bzl", "flatbuffers_conform_test", "flatbuffers_library")
 load("//flatbuffers:rust.bzl", "flatbuffers_rust_library")
 load("//flutter:defs.bzl", "flutter_android_app", "flutter_app", "flutter_ios_app", "flutter_library", "flutter_test", "flutter_web_app", "flutter_web_bundle")
@@ -150,12 +150,14 @@ ENTRY_MACROS = {
     "elixir_app": _takes(elixir_app, srcs = ["lib/a.ex"]),
     "elixir_bench": _takes(elixir_bench, srcs = ["a.exs"]),
     "elixir_escript_archive": _takes(elixir_escript_archive, app = ":a", main_module = "A"),
+    "elixir_fuzz_test": _takes(elixir_fuzz_test, main = "a.exs"),
     "elixir_library": _wraps(elixir_library, srcs = [":a.exs"], deps = [":b"]),
     "elixir_test": _takes(elixir_test, srcs = ["a.exs"]),
     "erlang_app": _takes(erlang_app, variants = ["_test_app"], srcs = ["src/a.erl"]),
     "erlang_bench": _takes(erlang_bench, app = ":a", srcs = ["test/a_SUITE.erl"]),
     "erlang_ct_test": _takes(erlang_ct_test, app = ":a", srcs = ["test/a_SUITE.erl"]),
     "erlang_escript_archive": _takes(erlang_escript_archive, app = ":a"),
+    "erlang_fuzz_test": _takes(erlang_fuzz_test, main = "fuzz_a.erl"),
     "erlang_nif": _takes(erlang_nif, min_os_on = ["_{}_c", "_{}_c_min_os"], srcs = ["a.c"]),
     "erlang_test": _takes(erlang_test, app = ":a", srcs = ["test/a_tests.erl"]),
     "flatbuffers_conform_test": _refuses(flatbuffers_conform_test, baseline = ":a", library = ":b"),

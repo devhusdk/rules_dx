@@ -13,8 +13,10 @@ load(
     _erlang_test = "erlang_test",
     _erlang_xrl_yrl = "erlang_xrl_yrl",
 )
+load("//erlang/private:fuzz.bzl", _erlang_fuzz_test = "erlang_fuzz_test")
 
 ErlangAppInfo = _ErlangAppInfo
+erlang_fuzz_test = _erlang_fuzz_test
 erlang_xrl_yrl = _erlang_xrl_yrl
 erlang_nif = _erlang_nif
 erlang_release = _erlang_release

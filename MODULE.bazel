@@ -1461,6 +1461,22 @@ dx_pins.data(
     name = "dx_d",
     pins = "//d:pins.json",
 )
+dx_pins.archive(
+    name = "dx_ex_fuzz",
+    build = "//elixir/private/fuzz:ex_fuzz.BUILD.bazel",
+    patches = ["//patches:ex_fuzz/nif_path.patch"],
+    pins = "//elixir:pins.json",
+)
+dx_pins.archive(
+    name = "dx_ex_fuzz_nif__linux_arm64",
+    build = "//elixir/private/fuzz:ex_fuzz_nif.BUILD.bazel",
+    pins = "//elixir:pins.json",
+)
+dx_pins.archive(
+    name = "dx_ex_fuzz_nif__linux_x86_64",
+    build = "//elixir/private/fuzz:ex_fuzz_nif.BUILD.bazel",
+    pins = "//elixir:pins.json",
+)
 dx_pins.data(
     name = "dx_elixir",
     pins = "//elixir:pins.json",
@@ -2820,6 +2836,9 @@ use_repo(
     "dx_erlfmt",
     "dx_error_prone",
     "dx_error_prone_dataflow",
+    "dx_ex_fuzz",
+    "dx_ex_fuzz_nif__linux_arm64",
+    "dx_ex_fuzz_nif__linux_x86_64",
     "dx_fantomas",
     "dx_fortran_toolchains",
     "dx_fortran_toolchains__linux_arm64",

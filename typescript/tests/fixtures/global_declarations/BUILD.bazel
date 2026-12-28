@@ -18,7 +18,10 @@ typescript_config(
     src = "tsconfig.json",
     globals = ["//typescript/tests/fixtures/global_declarations/types:global_types"],
     visibility = ["//visibility:public"],
-    deps = ["//:node_modules/vite"],
+    deps = [
+        "//:node_modules/vite",
+        "//:package_json",
+    ],
 )
 
 starlark_library(

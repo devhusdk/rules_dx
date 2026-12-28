@@ -45,6 +45,7 @@ typescript_config(
     name = "loose_config",
     src = "tsconfig.json",
     visibility = ["//visibility:public"],
+    deps = ["//:package_json"],
 )
 
 typescript_config(
@@ -96,6 +97,7 @@ vue_library(
     deps = [
         ":strict_config",
         ":typed_config",
+        "//:node_modules/vue",
     ],
 )
 

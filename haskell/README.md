@@ -230,7 +230,9 @@ it as a finding.
 `partial-strict`, `dollar`, `use-lens` and `generalise-for-conciseness`, and
 bans the partial functions `head`, `tail`, `init`, `last`, `fromJust`, `!!`,
 `read`, `error`, `undefined`, `foldl1`, `foldr1`, `maximum`, `minimum` and
-`genericIndex`, the unsafe and debug modules, and per-file `OPTIONS_GHC` flags.
+`genericIndex`, the unsafe and debug modules, and the `OPTIONS_GHC` flags that
+turn every warning off or turn type errors into warnings. To turn off one
+warning in a file, write why above the pragma.
 
 ### Run or turn off one check
 

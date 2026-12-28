@@ -35,6 +35,8 @@ const (
 
 	materialIcons  = "material_icons"
 	cupertinoIcons = "cupertino_icons"
+
+	flutterTestPackage = "flutter_test"
 )
 
 var bundleAttrs = []string{"assets", "shaders", "fonts"}

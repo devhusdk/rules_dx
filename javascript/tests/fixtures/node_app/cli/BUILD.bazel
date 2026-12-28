@@ -82,4 +82,5 @@ typescript_config(
     testonly = True,
     src = "tsconfig.json",
     visibility = ["//visibility:public"],
+    deps = ["//javascript/tests/fixtures/node_app:package_json"],
 )

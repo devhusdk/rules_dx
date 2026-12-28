@@ -1,5 +1,5 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
-load("//core:defs.bzl", "html_library", "json_library", "starlark_library")
+load("//core:defs.bzl", "html_library", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library", "javascript_test")
 load("//tools/testing:web_hello.bzl", "dx_web_app")
 load("//typescript:defs.bzl", "typescript_config", "typescript_library")
@@ -114,13 +114,15 @@ starlark_library(
     srcs = ["BUILD.bazel"],
 )
 
-json_library(
-    name = "json_files",
-    srcs = ["package.json"],
-)
-
 typescript_config(
     name = "tsconfig",
     src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+    deps = [":package_json"],
+)
+
+javascript_library(
+    name = "package_json",
+    srcs = ["package.json"],
     visibility = ["//visibility:public"],
 )

@@ -1,0 +1,6 @@
+load("@rules_dx//fortran:defs.bzl", "fortran_binary")
+
+fortran_binary(
+    name = "convert",
+    srcs = ["convert.f90"],
+)

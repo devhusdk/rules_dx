@@ -8,7 +8,10 @@ visibility(["//tools/quality"])
 TOOLS = [
     tool(
         id = "ghc",
-        suppressions = markers([ignore([" -Wno-", " -Wwarn", " -fno-warn-", "OPTIONS_GHC -w "], [".hs"])]),
+        suppressions = markers([
+            ignore([" -Wno-", " -Wwarn=", " -fno-warn-"], [".hs"], reason = "[\\w-]", template = "-- {reason}\n{-# OPTIONS_GHC -Wno-{rules} #-}", beside = "around"),
+            ignore([" -Wwarn", "OPTIONS_GHC -w "], [".hs"], pattern = " +-Wwarn(?:[^=]|$)| +-Wno-(?:all|default|error|everything|extra)(?:[^\\w=-]|$)|OPTIONS_GHC +-w "),
+        ]),
         adapters = {"typecheck": ["haskell"]},
         support = [
             row(
@@ -23,7 +26,10 @@ TOOLS = [
     ),
     tool(
         id = "hlint",
-        suppressions = markers([ignore(["HLINT ignore", "HLint: ignore"], [".hs"])]),
+        suppressions = markers([
+            ignore(["HLINT ignore"], [".hs"], reason = "[^\"}]*\"[^\"]+\"", template = "-- {reason}\n{- HLINT ignore \"{rules}\" -}", beside = "around"),
+            ignore(["HLint: ignore"], [".hs"], reason = "[ \\t]+[^\" \\t][^\"]*\"", template = "-- {reason}\n{-# ANN module \"HLint: ignore {rules}\" #-}", beside = "around"),
+        ]),
         severity = severity(categories = {"Avoid restricted": "error"}, floor = "info"),
         adapters = {"lint": ["haskell"]},
         config = config(

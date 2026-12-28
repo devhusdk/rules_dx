@@ -82,7 +82,7 @@ Why: Strict deps asked for a library that the source cannot name, because it als
 +        }
 +    }
 +
-+    currentRun.units.foreach(unit => named.traverse(unit.body))
++    currentRun.units.filterNot(_.isJava).foreach(unit => named.traverse(unit.body))
 +    jars.toMap
 +  }
  }

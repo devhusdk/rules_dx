@@ -451,46 +451,68 @@ mod tests {
     }
 
     const CODES: &[(&str, &str)] = &[
+        ("ansible_lint_suppression", "no-changed-when"),
         ("bicep_suppression", "no-unused-params"),
         ("buildifier_suppression", "unused-variable"),
         ("chktex_suppression", "8"),
         ("clang_syntax_suppression", "-Wunused-variable"),
         ("clang_tidy_suppression", "bugprone-branch-clone"),
+        ("cmakelint_suppression", "linelength"),
+        ("credo_suppression", "Credo.Check.Warning.IoInspect"),
         ("csc_suppression", "CS0168"),
         ("deadnix_suppression", ""),
         ("djlint_suppression", "H006"),
+        ("dialyzer_suppression", "no_match"),
         (
             "dscanner_suppression",
             "dscanner.style.phobos_naming_convention",
         ),
+        ("elixirc_suppression", "a: 0"),
+        ("elvis_suppression", "no_tabs"),
+        ("erlc_suppression", "unused_vars"),
         ("eslint_suppression", "no-var"),
         ("fortitude_suppression", "C001"),
         ("fsc_suppression", "40"),
+        ("fsharplint_suppression", "RedundantNewKeyword"),
+        ("ghc_suppression", "orphans"),
         ("graphql_eslint_suppression", "no-anonymous-operations"),
+        ("hlint_suppression", "Use head"),
+        ("javac_suppression", "unchecked"),
+        ("kotlinc_suppression", "MagicNumber"),
         ("luals_suppression", "unused-local"),
         ("nvcc_syntax_suppression", "177"),
+        ("ocaml_suppression", "32"),
         ("phpcs_suppression", "PSR12.Files.FileHeader"),
         ("pkl_lsp_suppression", "UnusedLocal"),
         ("pmd_suppression", ""),
+        ("qmllint_suppression", "unqualified"),
+        ("regal_suppression", "todo-comment"),
         ("roslyn_suppression", "CA1822"),
         ("ruff_suppression", "F401"),
+        ("scalac_suppression", "deprecation"),
         ("scalafix_suppression", "DisableSyntax.var"),
         ("selene_suppression", "unused_variable"),
         ("shellcheck_suppression", "SC2086"),
         ("spotbugs_suppression", "NP_ALWAYS_NULL"),
+        ("swift_lint_suppression", "NeverForceUnwrap"),
         ("swiftc_suppression", "DeprecatedDeclaration"),
         ("swiftlint_suppression", "force_cast"),
         ("tflint_suppression", "terraform_required_version"),
         ("tombi_suppression", "key-empty"),
         ("trivy_config_suppression", "DS002"),
         ("ty_suppression", "invalid-assignment"),
+        ("yamllint_suppression", "truthy"),
         ("zizmor_suppression", "dangerous-triggers"),
     ];
 
     const AROUND: &[(&str, &str, &str)] = &[
         (".cs", "", "class A {}\n"),
+        (".ex", "defmodule A do\n", "end\n"),
+        (".hs", "", "module A where\n"),
         (".java", "", "class A {}\n"),
+        (".kt", "", "class A\n"),
         (".php", "<?php\n", ""),
+        (".sc", "", "class A\n"),
         (".swift", "", "func a() {}\n"),
     ];
 
@@ -521,7 +543,10 @@ mod tests {
                     ("", Some(form.reasonless)),
                     ("1.", Some(form.reasonless)),
                 ] {
-                    let comment = template.replace("<rule>", code).replace("<reason>", reason);
+                    let comment = template
+                        .replace(", then on the next line: ", "\n")
+                        .replace("<rule>", code)
+                        .replace("<reason>", reason);
                     let text = format!("{before}{comment}\n{after}");
                     let found = if form.parsed.is_empty() {
                         suppression_guard(&name, &text, false)

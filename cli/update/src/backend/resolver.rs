@@ -60,7 +60,12 @@ fn upgrade_flags<'input>(
             | Ecosystem::Zig => Ok(vec!["--upgrade-all"]),
         },
         Selection::Packages(ref names) => match set.ecosystem {
-            Ecosystem::Fpm | Ecosystem::Julia | Ecosystem::Opam | Ecosystem::Pub => Ok(names
+            Ecosystem::Cabal
+            | Ecosystem::Dub
+            | Ecosystem::Fpm
+            | Ecosystem::Julia
+            | Ecosystem::Opam
+            | Ecosystem::Pub => Ok(names
                 .iter()
                 .flat_map(|name| ["--upgrade", name.as_str()])
                 .collect()),
@@ -72,14 +77,12 @@ fn upgrade_flags<'input>(
             | Ecosystem::Apt
             | Ecosystem::Bicep
             | Ecosystem::Terraform
-            | Ecosystem::Dub
             | Ecosystem::LuaRocks
             | Ecosystem::Zig => Err(BackendError::Unsupported {
                 set: set.name.clone(),
                 reason: "the lock step resolves the whole set; edit the version in its manifest and update the whole set",
             }),
             Ecosystem::Bazel
-            | Ecosystem::Cabal
             | Ecosystem::Cargo
             | Ecosystem::Composer
             | Ecosystem::Cpan

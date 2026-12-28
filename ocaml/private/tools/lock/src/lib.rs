@@ -250,6 +250,77 @@ impl<'download> Opam<'download> {
         })
     }
 
+    fn unsolved(
+        &self,
+        scratch: &Scratch,
+        manifests: &[String],
+        pins: &BTreeMap<String, String>,
+    ) -> Result<Option<BTreeMap<String, String>>, Error> {
+        if names(scratch, LOCKED_SUFFIX)?.is_empty() {
+            return Ok(Some(BTreeMap::new()));
+        }
+        let own = own(manifests);
+        let mut kept = pins.clone();
+        let mut roots = BTreeSet::new();
+        let mut is_missing = false;
+        for name in manifests {
+            let text = read(scratch, name)?;
+            let failed = |error: dx_lockfiles::Error| Error::new(format!("{name} {error}"));
+            for field in ["depends", "depopts"] {
+                for dep in opam::dependencies(&text, field).map_err(failed)? {
+                    if dep.tooling || own.contains(dep.name.as_str()) {
+                        continue;
+                    }
+                    let condition = dep.condition.and_then(|range| text.get(range));
+                    if let Some(version) = pins.get(&dep.name) {
+                        if !opam::allows(condition.unwrap_or_default(), version).map_err(failed)? {
+                            let _excluded = kept.remove(&dep.name);
+                        }
+                    } else if field == "depends" && !opam::is_toolchain(&dep.name) {
+                        is_missing = true;
+                    }
+                    let _new = roots.insert(dep.name);
+                }
+            }
+        }
+        if !is_missing {
+            for name in self.unneeded(roots, pins)? {
+                let _unneeded = kept.remove(&name);
+            }
+        }
+        Ok((is_missing || kept.len() < pins.len()).then_some(kept))
+    }
+
+    fn unneeded(
+        &self,
+        roots: BTreeSet<String>,
+        pins: &BTreeMap<String, String>,
+    ) -> Result<Vec<String>, Error> {
+        let snapshot = self.snapshot()?;
+        let mut open: Vec<String> = roots.into_iter().collect();
+        let mut reached = BTreeSet::new();
+        while let Some(name) = open.pop() {
+            if let Some(version) = pins.get(&name)
+                && !opam::is_toolchain(&name)
+                && !reached.contains(&name)
+            {
+                let entry = Self::entry(&snapshot, &name, version)?;
+                open.extend(entry.deps.into_iter().chain(entry.optional));
+                let _new = reached.insert(name);
+            }
+        }
+        let mut unneeded = Vec::new();
+        for (name, version) in pins {
+            if !opam::is_toolchain(name)
+                && !reached.contains(name)
+                && Self::entry(&snapshot, name, version)?.source.is_some()
+            {
+                unneeded.push(name.clone());
+            }
+        }
+        Ok(unneeded)
+    }
+
     fn read(&self, name: &str, version: &str, archive: &Archive) -> Result<Vec<u8>, Error> {
         let mut problems = Vec::new();
         for url in &archive.urls {
@@ -367,8 +438,8 @@ impl Resolver for Opam<'_> {
     ) -> Result<Resolution, Error> {
         let manifests = names(scratch, MANIFEST_SUFFIX)?;
         let mut pins = locked_pins(scratch, &manifests)?;
-        if is_incomplete(scratch, &manifests, &pins)? {
-            self.solve(scratch, &manifests, &pins)?;
+        if let Some(kept) = self.unsolved(scratch, &manifests, &pins)? {
+            self.solve(scratch, &manifests, &kept)?;
             pins = locked_pins(scratch, &manifests)?;
         }
         Ok(Resolution {
@@ -429,30 +500,6 @@ fn locked_pins(scratch: &Scratch, manifests: &[String]) -> Result<BTreeMap<Strin
         }
     }
     Ok(pins)
-}
-
-fn is_incomplete(
-    scratch: &Scratch,
-    manifests: &[String],
-    pins: &BTreeMap<String, String>,
-) -> Result<bool, Error> {
-    if names(scratch, LOCKED_SUFFIX)?.is_empty() {
-        return Ok(true);
-    }
-    let own = own(manifests);
-    for name in manifests {
-        let wanted = opam::dependencies(&read(scratch, name)?, "depends")
-            .map_err(|error| Error::new(format!("{name} {error}")))?;
-        if wanted.iter().any(|dep| {
-            !dep.tooling
-                && !opam::is_toolchain(&dep.name)
-                && !own.contains(dep.name.as_str())
-                && !pins.contains_key(&dep.name)
-        }) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
 }
 
 fn names(scratch: &Scratch, suffix: &str) -> Result<Vec<String>, Error> {

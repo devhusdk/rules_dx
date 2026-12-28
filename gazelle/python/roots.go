@@ -45,7 +45,7 @@ func folderNeeds(dir string, files []string) map[string]map[string]bool {
 	grouped := make(map[string]bool)
 	modules := make(map[string]string)
 	for _, name := range files {
-		if !strings.HasSuffix(name, ".py") || IsTestFile(name) || IsConftest(name) {
+		if !strings.HasSuffix(name, ".py") || IsTestFile(path.Join(top, name)) || IsConftest(name) {
 			continue
 		}
 		content, err := common.ReadSource(filepath.Join(dir, filepath.FromSlash(name)))

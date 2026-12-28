@@ -141,7 +141,7 @@ fn module_not_found(stderr: &str) -> Option<Hint> {
     };
     let checkout = if name == RULES_DX {
         format!(
-            ", or, for an unpublished version, get a rules_dx checkout and add `local_path_override(module_name = \"{RULES_DX}\", path = \"<the checkout>\")` to MODULE.bazel"
+            "; rules_dx is not in the Bazel Central Registry, so run `dx init --apply` to add the release's archive_override, or, for an unpublished version, get a rules_dx checkout and add `local_path_override(module_name = \"{RULES_DX}\", path = \"<the checkout>\")` to MODULE.bazel"
         )
     } else {
         String::new()
@@ -820,9 +820,11 @@ mod tests {
         )
         .expect("a missing module has a hint");
         assert_eq!(hint.code, ErrorCode::ModuleNotFound);
-        let (advice, rest) = hint.next.split_once('`').expect("a line to paste");
+        let [advice, command, _, snippet, _] = hint.next.split('`').collect::<Vec<_>>()[..] else {
+            panic!("a command and a line to paste expected: {}", hint.next);
+        };
         assert!(advice.contains("--registry"), "{advice}");
-        let (snippet, _) = rest.split_once('`').expect("the line ends");
+        assert_eq!(command, "dx init --apply");
         let module = ModuleFile::parse(snippet).expect("the line parses");
         let [call] = module.calls() else {
             panic!("one call expected: {snippet}");

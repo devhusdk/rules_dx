@@ -2,8 +2,8 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//python:defs.bzl", "python_test")
 
 python_test(
-    name = "mock_test",
-    srcs = ["mock_test.py"],
+    name = "test_mock",
+    srcs = ["test_mock.py"],
     dep_group = "dev",
     imports = ["."],
     deps = [

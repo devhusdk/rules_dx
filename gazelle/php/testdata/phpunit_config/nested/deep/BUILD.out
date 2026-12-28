@@ -1,0 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//php:defs.bzl", "php_test")
+
+php_test(
+    name = "d_test",
+    srcs = ["DTest.php"],
+    config = "//nested:phpunit_config",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

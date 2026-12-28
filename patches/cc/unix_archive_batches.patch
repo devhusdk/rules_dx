@@ -1,4 +1,4 @@
-Upstream: held (rust-lang/cc-rs)
+Upstream: rust-lang/cc-rs#2188
 Why: Splits archiver calls by path length only on Windows hosts, because llvm-lib then orders members by where the build ran. Applied to rules_dx's own `dx_crates` and not exported to consumers.
 --- a/src/lib.rs
 +++ b/src/lib.rs

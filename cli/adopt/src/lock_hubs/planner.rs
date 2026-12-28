@@ -20,7 +20,9 @@ use core::slice;
 use dx_error::DxError;
 use dx_families::Hub;
 use dx_gomod::{GoModFile, GoReplacementTarget};
+use dx_ecosystems::pep503_name;
 use dx_lockfiles::pubspec_lock::{self, Source};
+use dx_lockfiles::uv as uv_lock;
 use dx_module_bazel::{
     Arg, ExtensionUse, ModuleError, ModuleFile, NewTag, RepoImport, Value, respell_rules_dx,
     rules_dx_repo_of_files,
@@ -135,6 +137,7 @@ struct Planner<'plan> {
     text: String,
     tree: &'plan SourceTree,
     tree_files: OnceCell<Arc<Listing>>,
+    unsummed: Vec<String>,
 }
 
 impl Planner<'_> {
@@ -331,7 +334,7 @@ impl Planner<'_> {
             match dx_gomod::parse_mod(&text) {
                 Ok(parsed) if parsed.require.is_empty() => {}
                 Ok(parsed) => {
-                    if reader.is_some() || self.has_go_sum(&dir, &manifest)? {
+                    if reader.is_some() || self.has_go_sum(&dir, &manifest, false)? {
                         folders.push(GoFolder {
                             dir,
                             manifest,
@@ -469,14 +472,19 @@ impl Planner<'_> {
         if modules.is_empty() {
             return Ok(());
         }
+        let mut is_missing_sum = false;
         for (dir, manifest, parsed) in &used {
             let needs_sum = parsed
                 .require
                 .iter()
                 .any(|entry| !own.contains(entry.module.as_str()));
             let sum = in_dir(dir, lock_of("go")?);
-            if needs_sum && !self.has_go_sum(dir, manifest)? {
-                return Ok(());
+            let needs_sibling = parsed
+                .require
+                .iter()
+                .any(|entry| own.contains(entry.module.as_str()));
+            if needs_sum && !self.has_go_sum(dir, manifest, needs_sibling)? {
+                is_missing_sum = true;
             }
             if !needs_sum && !parsed.require.is_empty() && !self.exists(&sum) {
                 self.notes.push(format!(
@@ -484,6 +492,9 @@ impl Planner<'_> {
                 ));
                 return Ok(());
             }
+        }
+        if is_missing_sum {
+            return Ok(());
         }
         let folder = work
             .strip_suffix(GO_WORK)
@@ -1008,20 +1019,32 @@ impl Planner<'_> {
         Ok(allowed)
     }
 
-    fn has_go_sum(&mut self, dir: &str, manifest: &str) -> Result<bool, AdoptError> {
+    fn has_go_sum(
+        &mut self,
+        dir: &str,
+        manifest: &str,
+        needs_sibling: bool,
+    ) -> Result<bool, AdoptError> {
         let sum = in_dir(dir, lock_of("go")?);
-        let found = self.exists(&sum);
-        if !found {
+        if self.exists(&sum) {
+            return Ok(true);
+        }
+        let fix = if needs_sibling {
             let folder = if dir.is_empty() {
                 String::new()
             } else {
                 format!(" in {dir}")
             };
-            self.notes.push(format!(
-                "{manifest} not wired: {sum} is missing. Run `go mod tidy`{folder} (without Go on your machine: `bazel run @@rules_go+//go -- mod tidy`), then `dx generate --apply`"
-            ));
-        }
-        Ok(found)
+            format!(
+                "Run `go mod tidy`{folder} (without Go on your machine: `bazel run @@rules_go+//go -- mod tidy`), then `dx generate --apply`"
+            )
+        } else {
+            self.unsummed.push(dir.to_owned());
+            "`dx generate --apply` writes it".to_owned()
+        };
+        self.notes
+            .push(format!("{manifest} not wired: {sum} is missing. {fix}"));
+        Ok(false)
     }
 
     fn go_work_of(&self, dir: &str) -> Option<Result<String, AdoptError>> {
@@ -1096,6 +1119,127 @@ impl Planner<'_> {
             groups.push((hub, tags));
         }
         self.add_free(uv, groups)
+    }
+
+    fn uv_members(&mut self) -> Result<(), AdoptError> {
+        let uv = hub_of("uv")?;
+        let text = self.text.clone();
+        let planned = ModuleFile::parse(&text).map_err(refuse)?;
+        let files: Vec<&ModuleFile> = std::iter::once(&planned)
+            .chain(self.files.iter().copied().skip(1))
+            .collect();
+        let mut locks: BTreeSet<&str> = BTreeSet::new();
+        let mut overridden: Vec<(&str, Option<&str>)> = Vec::new();
+        for file in &files {
+            if let Ok(projects) = file.uv_projects() {
+                locks.extend(projects.iter().map(|project| project.lock));
+            }
+            for (binding, _) in file.hub_bindings(&uv.extension, uv.extension_name()) {
+                let tag_name = format!("{binding}.override_package");
+                overridden.extend(
+                    file.calls()
+                        .iter()
+                        .filter(|call| call.name == tag_name)
+                        .filter_map(|call| Some((call.str("name")?, call.str("lock")))),
+                );
+            }
+        }
+        let mut tags = Vec::new();
+        for label in locks {
+            let Ok(path) = dx_module_bazel::label_path(label) else {
+                continue;
+            };
+            for (name, target) in self.uv_member_targets(&path)? {
+                let done = overridden.iter().any(|&(named, lock)| {
+                    pep503_name(named) == name && lock.is_none_or(|lock| lock == label)
+                });
+                if !done {
+                    tags.push(tag(
+                        "override_package",
+                        vec![
+                            ("name", string(&name)),
+                            ("lock", string(label)),
+                            ("target", string(&target)),
+                        ],
+                    ));
+                }
+            }
+        }
+        if tags.is_empty() {
+            return Ok(());
+        }
+        self.add(uv, &tags, &[])
+    }
+
+    fn uv_member_targets(&mut self, path: &str) -> Result<Vec<(String, String)>, AdoptError> {
+        let Some(text) = read_if_exists(self.root, path)?.filter(|text| !text.trim().is_empty())
+        else {
+            return Ok(Vec::new());
+        };
+        let lock = match uv_lock::lock(&text) {
+            Ok(lock) => lock,
+            Err(error) => {
+                self.notes
+                    .push(format!("{path} not read for workspace members: {error}"));
+                return Ok(Vec::new());
+            }
+        };
+        let dir = path.rsplit_once('/').map_or("", |split| split.0);
+        let project = self.uv_project_name(dir)?;
+        let mut targets = Vec::new();
+        for package in lock.packages {
+            let uv_lock::Source::Editable(source) = package.source else {
+                continue;
+            };
+            if source == "." || project.as_ref() == Some(&package.name) {
+                continue;
+            }
+            let target = match joined(dir, &source) {
+                Some(member) => self.python_package(&member, &package.name)?,
+                None => None,
+            };
+            match target {
+                Some(target) => targets.push((package.name, format!("//{target}"))),
+                None => self.notes.push(format!(
+                    "no Python package found for {} of {path}; add `uv.override_package` with `target` for it",
+                    package.name
+                )),
+            }
+        }
+        Ok(targets)
+    }
+
+    fn uv_project_name(&self, dir: &str) -> Result<Option<String>, AdoptError> {
+        let manifest = in_dir(dir, manifest_of("uv")?);
+        Ok(read_if_exists(self.root, &manifest)?
+            .and_then(|text| text.parse::<toml::Table>().ok())
+            .and_then(|table| {
+                let name = table.get("project")?.get("name")?.as_str()?;
+                Some(pep503_name(name))
+            }))
+    }
+
+    fn python_package(&self, member: &str, name: &str) -> Result<Option<String>, AdoptError> {
+        let module = name.replace('-', "_");
+        let listing = self.listing()?;
+        let packages: BTreeSet<&str> = listing
+            .files
+            .iter()
+            .filter_map(|file| file.strip_suffix("/__init__.py"))
+            .collect();
+        let sources = in_dir(member, "src");
+        for candidate in [in_dir(&sources, &module), in_dir(member, &module)] {
+            if packages.contains(candidate.as_str()) {
+                return Ok(Some(candidate));
+            }
+        }
+        let mut below = packages.iter().filter(|package| {
+            package
+                .rsplit_once('/')
+                .is_some_and(|split| split.0 == sources)
+        });
+        let only = below.next().filter(|_| below.next().is_none());
+        Ok(only.map(|package| (*package).to_owned()))
     }
 
     fn note_ignored_lock(&mut self, lock: &str, hub: &str) {
@@ -1192,6 +1336,7 @@ fn add_hubs(plan: &mut Planner<'_>) -> Result<(), AdoptError> {
     plan.report_missing_locks();
     plan.cargo()?;
     plan.uv()?;
+    plan.uv_members()?;
     plan.npm()?;
     plan.pnpm()?;
     plan.pub_()?;
@@ -1277,6 +1422,7 @@ fn plan_over(
         text: text.clone(),
         tree,
         tree_files: OnceCell::new(),
+        unsummed: Vec::new(),
     };
     run(&mut plan)?;
     let edit = (plan.text != text).then(|| ModuleEdit {
@@ -1287,5 +1433,6 @@ fn plan_over(
     Ok(LockHubs {
         edit,
         notes: plan.notes,
+        unsummed: plan.unsummed,
     })
 }

@@ -41,6 +41,10 @@ kotlin_library(
 )
 ```
 
+With both `src/commonTest` and `src/jvmTest`, `dx generate` writes one `kotlin_test`
+in `src/`. It holds them and the other JVM `*Test` source sets, as Gradle's
+`jvmTest` task does.
+
 ### Third-party dependencies
 
 List Maven artifacts in `gradle/libs.versions.toml`:

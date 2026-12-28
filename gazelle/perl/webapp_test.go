@@ -3,6 +3,11 @@ package perl
 import (
 	"slices"
 	"testing"
+
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+
+	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
 func TestTheSettingsOfAWebAppAreFound(t *testing.T) {
@@ -25,6 +30,27 @@ func TestTheSettingsOfAWebAppAreFound(t *testing.T) {
 			got := slices.DeleteFunc(slices.Clone(names), func(name string) bool { return !named(name) })
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("settings = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestOnlyNamedModulesHaveSettings(t *testing.T) {
+	root := t.TempDir()
+	mojo := "sub startup {\n  shift->plugin('Config');\n}\n"
+	fixture.WriteAll(t, root, map[string]string{"lib/.pm": mojo, "lib/MyApp.pm": mojo})
+	args := language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{".conf", "my_app.conf"}}
+	for name, tc := range map[string]struct {
+		src  string
+		want []string
+	}{
+		"a module":              {"lib/MyApp.pm", []string{"my_app.conf"}},
+		"a file without a name": {"lib/.pm", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := settingsFiles(args, []string{tc.src})
+			if err != nil || !slices.Equal(got, tc.want) {
+				t.Errorf("settingsFiles = %q, %v, want %q", got, err, tc.want)
 			}
 		})
 	}

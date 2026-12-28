@@ -65,6 +65,7 @@ exec "$BUILT_DX" "$@"
         let done = dx_testing::hermetic_env(&mut command, &work.join("home"))
             .env("PATH", format!("{}:/usr/bin:/bin", tools.display()))
             .env("BUILT_DX", dx_testing::dx_binary())
+            .env("DX_RELEASE_BASE_URL", dx_testing::http::release_base())
             .env("DX_WRAPPER", &wrapper)
             .env("RUNNER_TEMP", &temp)
             .env("SEEN_MODULES", &seen)

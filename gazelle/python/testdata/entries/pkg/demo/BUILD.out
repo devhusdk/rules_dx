@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//python:defs.bzl", "python_binary", "python_library", "python_test")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
 
 # A user-owned rule must survive generation unchanged.
 filegroup(
@@ -12,16 +12,6 @@ python_library(
     srcs = ["helper.py"],
     imports = ["."],
     visibility = ["//visibility:public"],
-)
-
-python_test(
-    name = "helper_test",
-    srcs = ["helper_test.py"],
-    imports = ["."],
-    deps = [
-        ":helper",
-        "@pypi//pytest",
-    ],
 )
 
 python_library(

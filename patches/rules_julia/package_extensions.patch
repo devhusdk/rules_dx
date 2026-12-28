@@ -1,4 +1,4 @@
-Upstream: held (periareon/rules_julia)
+Upstream: periareon/rules_julia#70
 --- a/julia/private/precompile.jl
 +++ b/julia/private/precompile.jl
 @@ -24,21 +24,104 @@

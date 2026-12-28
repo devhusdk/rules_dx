@@ -214,10 +214,12 @@ For a manifest at the root, `--apply` can write the first lock and add the hub t
 
 A few limits:
 
-- `package.json` needs a dependency and `packageManager: pnpm@<version>`, or a `pnpm-workspace.yaml`. npm, Yarn and Bun locks are imported by [`dx init --apply`](init.md#npm-yarn-and-bun-locks), and Poetry or PDM projects by [`dx init --apply`](init.md#import).
+- `package.json` needs a dependency, with `packageManager` set to `pnpm@<version>` or left out, or a `pnpm-workspace.yaml`. `workspaces` need a `packageManager`. npm, Yarn and Bun locks are imported by [`dx init --apply`](init.md#npm-yarn-and-bun-locks), and Poetry or PDM projects by [`dx init --apply`](init.md#import).
+- A `go.mod` with requirements and no `go.sum` gets one from `go mod download all`, run with the pinned Go. `go.mod` must already list what you import. A `go.work` module that requires another one needs `go mod tidy` from you.
 - Other manifests (and a `cpanfile` without a `cpanfile.snapshot`) need you to declare the lock in `MODULE.bazel` first, as the [page for your language](https://devhusdk.github.io/rules_dx/) shows. dx then writes the lock.
 - dx writes no root lock when `MODULE.bazel` already uses that extension, and leaves stanzas you wrote alone. A taken repository name is reported.
 - Manifests in other directories get their own lock and hub named after the directory, such as `@crates_tools` or `@npm_apps_web`. Members of a Cargo, uv or pnpm workspace use the workspace lock. A `go.mod` elsewhere is wired when `.go` files use it (a `go.work` wires all its modules at once). That needs `--experimental_isolated_extension_usages`, which `dx init` sets.
+- For a uv workspace member that another project installs, dx adds a `uv.override_package` tag that targets its `src/<name>` or `<name>` package, or says which member needs one.
 - dx skips `testdata`, `fixtures`, `target`, `node_modules`, hidden and `bazel-` directories, excluded ones and other Bazel modules.
 - For a wired pnpm lock, dx adds `allowBuilds: {}` to `pnpm-workspace.yaml` if unset, and runs `pnpm install --lockfile-only` for new `package.json` entries.
 - A `maven.override` points `protobuf-java` at `@protobuf//java/core` when you use `java_proto_library`.
@@ -245,7 +247,7 @@ When you delete the main file of a binary, dx removes the binary, unless you add
 - JUnit Jupiter and Kotest tests get `runner = "junit_platform"`. Scala tests with another framework than ScalaTest get `runner = "sbt"`. Kotest needs `io.kotest:kotest-runner-junit5-jvm` in your catalog.
 - Each `main` gets a `java_binary`, `kotlin_binary` or `scala_binary` with `main_class`. A test-named file with only a `main` is a program.
 - `src/{main,test}/resources` become `resource_files` libraries in `runtime_deps`.
-- Libraries needed only at run time: list them in a catalog [bundle](https://docs.gradle.org/current/userguide/version_catalogs.html) named `runtime`, or `testRuntime` for tests only (`runtime-app` for the folder `app`). These names are reserved: binaries and tests get the members in `runtime_deps`, and `dx generate` prints what it added. Delete an entry from `runtime_deps` yourself after removing it from the bundle.
+- Libraries needed only at run time: list them in a catalog [bundle](https://docs.gradle.org/current/userguide/version_catalogs.html) named `runtime`, or `testRuntime` for tests only (`runtime-app` for the folder `app`). These names are reserved: binaries and tests get the members in `runtime_deps`, and `dx generate` prints what it added. Delete an entry from `runtime_deps` yourself after removing it from the bundle. If the library also left the Maven lock file, `dx generate` fails and names the line.
 - Maven excludes in `pom.xml` are honored. Build logic (`buildSrc`, Gradle and sbt plugin projects) gets no targets.
 - Kotlin tests under `src/test` use `associates` to reach `internal` code. In a target you edited, move new deps there yourself. Kotlin multiplatform builds the JVM and Android sources only.
 - Scala cross projects build for the JVM only, and versioned folders such as `src/main/scala-2.13` only when they match `scala_version`.
@@ -264,7 +266,7 @@ Each main (C# `Main` or top-level statements; F# `[<EntryPoint>]` or top-level c
 
 ### Python
 
-- Each `*_test.py` file gets a `python_test`; no other name does. `dx generate` fails on a `test*.py` file with tests, such as `tests.py`, and names the `git mv` to run.
+- Each `test_*.py` file in a `tests/` folder gets a `python_test`; no other file does. `dx generate` fails on another file that holds tests, such as `tests.py` or `views_test.py`, and names the `git mv` to run.
 - A `__main__.py`, a `main.py` that runs code, an `if __name__` file or a top-level `main()` call gets a `python_binary`. Tests, `conftest.py` and `__init__.py` get none, and a file with a relative import only as `__main__.py` or `main.py` in a package.
 - Binaries, tests and benchmarks get the [dependency group](https://github.com/devhusdk/rules_dx/blob/main/python/README.md#dependency-groups) with all their packages, unless you set `dep_group`.
 - `import conftest` resolves to the nearest `conftest.py`; a library that imports it is `testonly`.
@@ -358,6 +360,7 @@ Good to know:
 - A Pkl file depends on the modules it imports or amends.
 - A file listed in your own rule of the same kind stays there.
 - To skip a file entirely, list it in a `filegroup` tagged `no-format`, `no-lint` and `no-typecheck`, or add its directory to `ignore_directories` in `REPO.bazel`. `# gazelle:exclude` alone drops it from the targets, and then [`dx check`](check.md#scopes) fails.
+- Template fragments that a tool copies into a new project, such as the `template` folder of `create-vue`, cannot build on their own. Leave them out with `ignore_directories(["template"])` in `REPO.bazel`.
 - A page with no template tag skips `djlint`. To keep it, list it in your own `html_template_library`, which also works for names such as `base.jinja`.
 
 ### Rules you write yourself

@@ -331,7 +331,7 @@ def dependency_files_test(name, runtimes, size = "small", platform = None, targe
     python_test(
         name = name,
         size = size,
-        srcs = ["path_mapping_test.py"],
+        srcs = ["test_path_mapping.py"],
         data = [name + "_first", name + "_first_manifest", name + "_second", name + "_second_manifest"],
         dep_group = "dx-python-tools-test",
         env = {

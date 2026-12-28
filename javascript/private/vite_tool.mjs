@@ -8,6 +8,7 @@ import { stripVTControlCharacters } from "node:util";
 
 const DIAGNOSTICS = 1;
 const WRITABLE_MODE = 0o755;
+const STEP_OUTPUT_LIMIT = 268_435_456;
 const MODULE_LINK = /^(?:.*\/)?node_modules\//;
 const BIN = `/${process.env.BAZEL_BINDIR}/`;
 const SCOPE = ".bazel-bin";
@@ -487,11 +488,19 @@ function generateTypes({ prefix, tree, config }) {
 	const run = spawnSync(
 		process.execPath,
 		[packageBin(root, step.package), ...step.command],
-		{ cwd: root, encoding: "utf8" },
+		{ cwd: root, encoding: "utf8", maxBuffer: STEP_OUTPUT_LIMIT },
 	);
 	if (run.status !== 0) {
-		const said = stripVTControlCharacters(`${run.stdout}${run.stderr}`);
+		const said = stripVTControlCharacters(
+			`${run.stdout ?? ""}${run.stderr ?? ""}`,
+		);
 		process.stderr.write(hideBinLink(root, said).replaceAll(root, prefix));
+		const died = run.error?.message ?? run.signal;
+		if (died) {
+			usage(
+				`\`${[step.package, ...step.command].join(" ")}\` did not finish: ${died}`,
+			);
+		}
 		process.exit(DIAGNOSTICS);
 	}
 	const generated = step.outs.map((out) => path.join(root, out));

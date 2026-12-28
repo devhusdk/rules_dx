@@ -1,0 +1,20 @@
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
+
+exports_files([
+    "composer.json",
+    "composer.lock",
+    "composer.lock.json",
+])
+
+dx_dependency_set(name = "composer_php.tests.fixtures.phpunit9")
+
+json_library(
+    name = "json_files",
+    srcs = ["composer.json"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

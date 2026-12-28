@@ -23,7 +23,10 @@ perl_library(
     tags = ["manual"],
 )
 
-exports_files(["check_xs.pl"])
+exports_files([
+    "check_xs.pl",
+    "xs_build.pl",
+])
 
 module_srcs(name = "module_srcs")
 
@@ -37,10 +40,16 @@ starlark_library(
         "program_check.bzl",
         "repositories.bzl",
         "source_specs.bzl",
+        "xs_build.bzl",
     ],
 )
 
 perl_binary(
     name = "check_xs_bin",
     srcs = ["check_xs.pl"],
+)
+
+perl_binary(
+    name = "xs_build_bin",
+    srcs = ["xs_build.pl"],
 )

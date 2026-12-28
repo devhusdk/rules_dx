@@ -12,11 +12,13 @@ go_library(
     name = "ruby",
     srcs = [
         "doc.go",
+        "glob.go",
         "lang.go",
         "naming.go",
         "parser.go",
         "rails.go",
         "roots.go",
+        "rspec.go",
         "stdlib.go",
     ],
     embedsrcs = ["stdlib.txt"],

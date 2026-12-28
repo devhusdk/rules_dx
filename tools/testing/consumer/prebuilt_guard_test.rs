@@ -29,8 +29,6 @@ go_library(
 )
 "#;
 
-const CGO_ON_WINDOWS: &str = "cgo needs the MinGW (GNU) ABI on Windows, and the Windows toolchains of rules_dx use the MSVC ABI";
-
 const FIRST_CC_BUILD: &str = r#"load("@rules_dx//cc:defs.bzl", "cc_library")
 
 cc_library(
@@ -426,10 +424,10 @@ pub fn fetches_no_foreign_repo(var: &str) {
     let exceptions = lazy_repos(&runfile("DX_FETCH_EXCEPTIONS"))
         .unwrap_or_else(|error| panic!("fetch_exceptions.txt: {error}"));
     let lang = guard.langs.first().map(String::as_str).unwrap_or_default();
-    let fetched = repos_outside_exceptions(&all, &exceptions, lang);
+    let fetched = repos_outside_exceptions(&all, &exceptions, lang, OS);
     let owners = repo_owners(&rules);
     let mut problems = if builds_on(&rules, lang, &key) {
-        stale_exceptions(&all, &exceptions, lang)
+        stale_exceptions(&all, &exceptions, lang, OS)
     } else {
         Vec::new()
     };
@@ -528,14 +526,7 @@ pub fn commands_analyse_without_cc(var: &str) {
     }
     let families = format!("--repo_env=DX_FAMILIES=cc,{}", guard.langs.join(","));
     plan(&case, "build", Some(&families), &["//first:first"]);
-    if OS == "windows" {
-        let msvc = case.bazel(&["build", "--nobuild", &families, "//cgo:cgo"]);
-        let text = msvc.combined();
-        assert!(!msvc.status.success(), "//cgo:cgo: {text}");
-        assert!(text.contains(CGO_ON_WINDOWS), "//cgo:cgo: {text}");
-    } else {
-        plan(&case, "build", Some(&families), &["//cgo:cgo"]);
-    }
+    plan(&case, "build", Some(&families), &["//cgo:cgo"]);
 }
 
 #[inline]

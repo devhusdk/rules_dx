@@ -77,9 +77,43 @@ Some tools have limits on what your config may say:
 - `ruff` resolves `src`, `exclude` and `per-file-ignores` against the directory of the config file.
 - The file that `extend` names in a `ruff.toml`, the files that `extends` names in a `biome.json`, the `StylesPath` of a `.vale.ini`, the files that `inherit_from` names in a `.rubocop.yml`, and the files that a `phpstan.neon` names, must be inside the repo. They may also name the base under `.cache/dx/config/`. When one is missing, that tool fails and names the path.
 - `buf.yaml` may not list `deps`, or use YAML merge keys or tags, because dx runs `buf` offline. Declare imported protos in the `deps` of your `protobuf_library`.
+- `buf.yaml` in the workspace root may not name a module folder, such as `path: proto`. `dx lint` and `dx typecheck` then stop with `no .proto files were targeted`. See [A buf module in a folder](#a-buf-module-in-a-folder).
 - The `regal` config may not set `capabilities.from.url`, or use YAML merge keys or tags. `capabilities.from.file` must be a relative path without `..`. You can also pin `capabilities.from.engine` and `version`.
 - `sqlfluff` ignores inline `noqa` comments.
 - `spotbugs` uses your config as an exclude filter and then reports low-confidence findings too.
+
+### A buf module in a folder
+
+When your `.proto` files are in a folder such as `proto/`, and your `protobuf_library` has that folder as `strip_import_prefix`, keep `buf.yaml` in the folder instead of the workspace root. Leave out `modules`:
+
+```yaml
+---
+version: v2
+lint:
+  use:
+    - STANDARD
+    - COMMENT_MESSAGE
+```
+
+Add a `dx_tool_config` to `proto/BUILD.bazel`:
+
+```starlark
+load("@rules_dx//core:defs.bzl", "dx_tool_config")
+
+dx_tool_config(
+    name = "buf_config",
+    src = "buf.yaml",
+    tool = "buf",
+)
+```
+
+Name it in `.bazelrc`:
+
+```text
+build --@rules_dx//config:config_buf=//proto:buf_config
+```
+
+Then run `dx generate --apply`. To run `buf` itself with the same rules, give it the folder: `buf lint proto`.
 
 ## Use your own build of a tool
 
@@ -564,5 +598,18 @@ In reStructuredText and AsciiDoc, `lychee` checks links, images and included fil
 - links that depend on a tool: Sphinx roles and `toctree` entries, and AsciiDoc links with an attribute such as `{url}`
 - `#` fragments
 - in an AsciiDoc file without a document title, or in an Antora `pages` or `partials` folder: relative links other than `include`
+
+Some links work only in the built docs, not in the repository. `lychee` reports them as `File not found`. Examples are a MyST link to a page without its extension, such as `[the guide](guide)`, a MyST link to a Python object, and the links in a Javadoc `overview.html`. Run `dx config override lychee`, and add a pattern for each to `exclude` in the `lychee.toml` it writes:
+
+```toml
+exclude = [
+  "^file:.*/%7B[^/]*%7D$",
+  "^file:.*/docs/guide$",
+  '^file:.*/docs/demo\.[^/]*$',
+  "^file:.*/src/main/javadoc/",
+]
+```
+
+A pattern matches the full address of the file that the link points to. Keep the first pattern, which dx ships for MDX. Keep your patterns narrow: `lychee` no longer reports a broken link that matches one. Then run `dx generate --apply`, so dx also checks the new `lychee.toml`.
 
 In the shipped `vale` config, findings of the `Dx` style are errors and a repeated word is a warning. The `Dx` style reports markers such as `TODO` and placeholders. It also reports filler words such as `leverage`. To turn that off, add `Dx.Filler = NO` below `[*]` in `.vale.ini`.

@@ -14,7 +14,7 @@ visibility(["//api_spec/private", "//capnproto/private", "//core/quality/testdat
 SCHEMA_DOCS_ATTRS = DOCS_ATTRS
 
 def _spec_files(info):
-    return info.roots, info.files.to_list()
+    return info.roots, [file for file in info.files.to_list() if file.extension in ("json", "yaml", "yml")]
 
 def _schema_files(info):
     return info.direct_srcs, []

@@ -1,9 +1,10 @@
 """Hermetic npm pack feed publisher for dx deploy."""
 
-load("@bazel_skylib//lib:shell.bzl", "shell")
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("//core:rlocation.bzl", "rlocation_path")
 load(":config.bzl", "deploy_attrs", "deploy_config", "deploy_identity")
 load(":deployment.bzl", "tool_deployment")
+load(":validate.bzl", "run_binary_arg")
 load(":validate_npm.bzl", "npm_access_error", "npm_package_error", "npm_provenance_error", "npm_registry_url_error", "npm_tag_error")
 
 visibility("private")
@@ -74,12 +75,21 @@ def npm_deploy(name, package = "", dist_tag = "latest", srcs = None, registry_ur
     (tarball, feed) = npm_filenames(name)
     pack_target = name + "_pack"
 
-    native.genrule(
+    run_binary(
         name = pack_target,
         srcs = srcs,
         outs = [tarball, feed],
-        tools = [_DX],
-        cmd = "$(execpath " + str(_DX) + ") npm_packer " + shell.quote(package) + " " + shell.quote(dist_tag) + " " + shell.quote(registry_url) + " " + shell.quote(access) + " " + shell.quote(provenance) + " $(OUTS) $(SRCS)",
+        args = [
+            "npm_packer",
+            run_binary_arg(package),
+            run_binary_arg(dist_tag),
+            run_binary_arg(registry_url),
+            run_binary_arg(access),
+            run_binary_arg(provenance),
+            "$(execpath " + tarball + ")",
+            "$(execpath " + feed + ")",
+        ] + ["$(execpaths " + str(src) + ")" for src in srcs],
+        tool = _DX,
         **attrs,
     )
 

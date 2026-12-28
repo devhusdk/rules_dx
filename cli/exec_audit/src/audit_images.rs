@@ -29,6 +29,7 @@ const CONFIG_KIND: &str = "_oci_config";
 const IMAGE_GROUP: &str = "--output_groups=dx_oci_image";
 
 pub(super) struct ImagesInputs<'input> {
+    pub advisory_base: Option<&'input str>,
     pub bazel: &'input QueryBazel<'input>,
     pub bazel_options: &'input [String],
     pub exceptions: &'input [&'input RiskException],
@@ -41,7 +42,6 @@ pub(super) struct ImagesInputs<'input> {
     pub runner: &'input dyn dx_process::Runner,
     pub scopes: &'input [String],
     pub temp_dir: &'input Path,
-    pub today: &'input str,
     pub workspace: &'input Path,
 }
 
@@ -249,8 +249,8 @@ impl<'trivy> Scanner<'trivy> {
         };
         let cache = image_scan::trivy_cache(
             Some(inputs.workspace),
-            inputs.today,
             inputs.offline,
+            &|| image_scan::trivy_database_version(inputs.advisory_base),
             &download,
         )?;
         Ok(Self {

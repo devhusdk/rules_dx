@@ -23,7 +23,8 @@ var zigKinds = map[string]rule.KindInfo{
 }
 
 func testKindInfo() rule.KindInfo {
-	info := common.LibraryKindInfo("main", moduleAttr)
+	info := mainKindInfo()
+	info.MergeableAttrs[moduleAttr] = true
 	info.SubstituteAttrs = map[string]bool{moduleAttr: true}
 	return info
 }
@@ -97,7 +98,8 @@ func generatePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 		}
 		return f
 	}
-	files := readModuleFiles(args, facts)
+	files := readFiles(args, facts, isModuleSource)
+	withTests := readFiles(args, facts, func(file string) bool { return isModuleSource(file) || isTestFile(file) })
 	rules := rulesOf(args)
 	inBinaries := files.onlyInBinaries(args, rules, rep)
 	inLibrary := files.reachFromLibrary(inBinaries.only)
@@ -141,15 +143,15 @@ func generatePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 		Wrap:  common.WrapImportSet,
 		Stale: rules.stale,
 		Tests: &common.TestSpec{
-			Kind: TestKind,
-			IsSource: func(file string) bool {
-				return isSupported(file) && IsTestSource(file) && !IsBuildScript(file)
-			},
-			Name: func(src string) (string, error) { return common.SnakeName(src, SupportedExts) },
+			Kind:      TestKind,
+			IsSource:  isTestFile,
+			Name:      testName,
+			Generated: rules.generatedTest,
+			Imports:   func(src string, _ common.ParsedSource) []string { return withTests.imports(src, nil) },
 			Make: func(name, src string, _ []byte, _ common.ParsedSource) (*rule.Rule, error) {
 				r := rule.NewRule(TestKind, name)
 				r.SetAttr("main", src)
-				return r, nil
+				return r, withTests.setTestSources(args, joined, r, src)
 			},
 		},
 	}, rep)

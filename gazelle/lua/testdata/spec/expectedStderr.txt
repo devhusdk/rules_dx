@@ -1,0 +1,1 @@
+lua: skipped .busted: the generated spec tests do not read it or its helper; add exports_files([".busted"]) to the root BUILD.bazel and name both files in data of each spec test

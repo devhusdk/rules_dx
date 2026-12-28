@@ -1,0 +1,3 @@
+<template>
+  <p>ready</p>
+</template>

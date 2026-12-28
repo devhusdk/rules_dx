@@ -68,6 +68,10 @@ func adoption(args language.GenerateArgs, pkgDotted string) common.Adoption {
 	}
 }
 
+func moduleName(file, pkgDotted string) string {
+	return packageOf(file, pkgDotted) + "." + strings.TrimSuffix(path.Base(file), ".py")
+}
+
 func packageOf(file, pkgDotted string) string {
 	dir := path.Dir(file)
 	if dir == "." {

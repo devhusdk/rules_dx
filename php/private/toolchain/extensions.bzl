@@ -2,7 +2,7 @@
 
 load("//core:pinned_archive.bzl", "pinned_archive")
 load(":cells.bzl", "PHP_CELLS")
-load(":repos.bzl", "SOURCES_BUILD", "VERSION_FILE", "phar_build", "runtime_build", "runtime_repository_name")
+load(":repos.bzl", "SOURCES_BUILD", "VERSION_FILE", "fuzz_build", "phar_build", "runtime_build", "runtime_repository_name")
 
 visibility("private")
 
@@ -41,6 +41,21 @@ def _php_impl(mctx):
             name = name,
             files = {"BUILD.bazel": SOURCES_BUILD},
             required = ["src"],
+            sha256 = pin["sha256"],
+            strip_prefix = pin["strip_prefix"],
+            urls = pin["urls"],
+        )
+    for name, pin, marker in [
+        ("dx_php_fuzzer", tools["php_fuzzer"], "src/Fuzzer.php"),
+        ("dx_php_fuzzer_getopt", tools["php_fuzzer_getopt"], "src/GetOpt.php"),
+        ("dx_php_fuzzer_interceptor", tools["php_fuzzer_interceptor"], "src/Interceptor.php"),
+        ("dx_php_fuzzer_parser", tools["php_fuzzer_parser"], "lib/PhpParser/Node.php"),
+    ]:
+        pinned_archive(
+            name = name,
+            files = {"BUILD.bazel": fuzz_build(marker)},
+            patches = [Label(patch) for patch in pin.get("patches", [])],
+            required = [marker],
             sha256 = pin["sha256"],
             strip_prefix = pin["strip_prefix"],
             urls = pin["urls"],

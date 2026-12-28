@@ -25,6 +25,7 @@ type ClassLangSpec struct {
 	PackageIDs     bool
 	Parse          func(content []byte) ParsedSource
 	IsStdLib       func(name string) bool
+	Provided       func(c *config.Config, r *rule.Rule, name string) bool
 	Candidates     func(name string) []string
 	OrderSrcs      func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error)
 	MakeRule       func(name string, sources []string, headers []string) *rule.Rule
@@ -39,6 +40,7 @@ type ClassLangSpec struct {
 	SharedNames    bool
 	Peers          []string
 	CompileDeps    []string
+	Associates     bool
 	DefaultImport  func(name string) string
 	SourceSets     SourceSetPicker
 	CommonSource   func(src string) bool
@@ -111,12 +113,14 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		IsTestSource:   isTest,
 		SharedTests:    true,
 		IsStdLib:       s.IsStdLib,
+		Provided:       s.Provided,
 		Companions:     s.Companions,
 		UnresolvedHint: s.UnresolvedHint,
 		Candidates:     s.Candidates,
 		SharedNames:    s.SharedNames,
 		Peers:          s.Peers,
 		CompileDeps:    s.CompileDeps,
+		Associates:     s.Associates,
 		DefaultImport:  s.DefaultImport,
 		SourceSets:     s.SourceSets,
 		PrefersProject: s.Dotnet,
@@ -311,6 +315,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	}
 	if s.CommonSource != nil {
 		spec.Kinds[s.LibraryKind] = LibraryKindInfo(commonSourcesAttr)
+	}
+	if s.Associates {
+		spec.Kinds[s.LibraryKind].ResolveAttrs[associatesAttr] = true
+		spec.Kinds[tests.Kind].ResolveAttrs[associatesAttr] = true
 	}
 	if s.LibraryKind == JavaLibraryKind {
 		spec.Kinds[s.LibraryKind].NonEmptyAttrs[ResourcesAttr] = true

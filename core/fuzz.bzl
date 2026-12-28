@@ -6,7 +6,7 @@ load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE")
 load(":fuzz_bench.bzl", "dx_public_tags", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
 load(":no_coverage.bzl", "no_coverage_transition")
 
-visibility(["//cc/...", "//core/...", "//d/...", "//dotnet/...", "//fortran/...", "//go/...", "//java/...", "//javascript/...", "//lua/...", "//ocaml/...", "//python/...", "//rust/...", "//swift/...", "//typescript/..."])
+visibility(["//cc/...", "//core/...", "//d/...", "//dotnet/...", "//fortran/...", "//go/...", "//java/...", "//javascript/...", "//lua/...", "//ocaml/...", "//php/...", "//python/...", "//ruby/...", "//rust/...", "//swift/...", "//typescript/..."])
 
 def _asan_fuzzer_transition_impl(_settings, attr):
     return {

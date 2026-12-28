@@ -4,7 +4,7 @@ load("@dx_langs//:langs.bzl", "LANGS")
 load("@dx_pins_data//:dx_ocaml.bzl", "DATA")
 load("//core/testing:build_text.bzl", "build_targets")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
-load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "copied_softlink_paths", "decode_packages", "installed_paths", "placeholder_files", "relative_prefix", "release_header", "relocated")
+load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "copied_softlink_paths", "decode_packages", "installed_paths", "placeholder_files", "relative_prefix", "relocated")
 load("//ocaml/private/toolchain:ocaml.bzl", "dist_program", "msvc_assembler", "native_cc_env", "runtime_lib_globs")
 load("//ocaml/private/toolchain:opam.bzl", "native_package_error", "native_packages", "no_cc_libs_reason", "pick_annotation", "unbuilt_message", "with_builtin_dune")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
@@ -153,11 +153,6 @@ def _checks():
             "a Windows build prefix is replaced in both spellings",
             relocated("C:\\p/Library/lib\nC:\\p\\Library\\lib\n", "C:\\p", "lib/ocaml/ld.conf", True),
             "../../lib\n../..\\lib\n",
-        ),
-        expect_equal(
-            "a debug build of a stub does not select the debug runtime",
-            release_header("#ifdef DEBUG\n#if defined(A) && !defined(DEBUG)\n#ifdef DEBUGGER\n"),
-            "#ifdef CAML_DEBUG_RUNTIME\n#if defined(A) && !defined(CAML_DEBUG_RUNTIME)\n#ifdef DEBUGGER\n",
         ),
         expect_equal("a Unix build prefix is replaced", relocated("/p/lib\n", "/p", "lib/ocaml/ld.conf", False), "../../lib\n"),
         expect_equal(

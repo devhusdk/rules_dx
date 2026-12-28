@@ -3,7 +3,10 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 module_srcs(
     name = "module_srcs",
-    srcs = glob(["*.bzl"]) + ["BUILD.bazel"],
+    srcs = glob([
+        "*.bzl",
+        "patches/*.patch",
+    ]) + ["BUILD.bazel"],
 )
 
 starlark_library(

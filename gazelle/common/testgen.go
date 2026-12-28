@@ -19,6 +19,8 @@ type TestSpec struct {
 	Name       func(src string) (string, error)
 	Make       func(name, src string, content []byte, parsed ParsedSource) (*rule.Rule, error)
 	IsImplicit func(imp string) bool
+	Generated  func(r *rule.Rule) bool
+	Imports    func(src string, parsed ParsedSource) []string
 
 	PackageNames []string
 
@@ -43,6 +45,13 @@ func (t *TestSpec) makeRule(name, src string, content []byte, parsed ParsedSourc
 	return r, nil
 }
 
+func (t *TestSpec) imports(src string, parsed ParsedSource) []string {
+	if t.Imports == nil {
+		return parsed.Imports
+	}
+	return t.Imports(src, parsed)
+}
+
 func (t *TestSpec) generatedKind(kind string) bool {
 	return kind == t.Kind || slices.Contains(t.AltKinds, kind)
 }
@@ -58,6 +67,9 @@ func isLocalTestSrc(src string) bool {
 func (t *TestSpec) generatedTest(r *rule.Rule) bool {
 	if !t.generatedKind(r.Kind()) {
 		return false
+	}
+	if t.Generated != nil {
+		return t.Generated(r)
 	}
 	srcs := r.AttrStrings("srcs")
 	if r.Attr("srcs") == nil {

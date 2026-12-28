@@ -514,7 +514,7 @@ LANGUAGES = [
     _language(
         "php",
         bench = "php_bench",
-        fuzz = _unbuilt("PHP-Fuzzer"),
+        fuzz = "php_fuzz_test",
         deps = "`packagist`",
         doc = struct(tool = "phpdocumentor"),
         dead_code = {"phpcs": ["Generic.CodeAnalysis.UnusedFunctionParameter"]},
@@ -563,7 +563,7 @@ LANGUAGES = [
     _language(
         "ruby",
         bench = "ruby_bench",
-        fuzz = _unbuilt("ruzzy"),
+        fuzz = "ruby_fuzz_test",
         deps = "`ruby`",
         doc = struct(tool = "yard"),
         dead_code = {"rubocop": ["Lint/UselessAssignment"]},

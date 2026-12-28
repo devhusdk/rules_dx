@@ -54,6 +54,7 @@ func NewLanguage() language.Language {
 		PackageIDs:     true,
 		Parse:          Parse,
 		IsStdLib:       IsStdLib,
+		Provided:       provided,
 		Candidates:     common.JVMCandidates,
 		Peers:          []string{"java", "twirl"},
 		DefaultImport:  DefaultImport,

@@ -216,8 +216,10 @@ fn module_patches(source: &str) -> Result<serde_json::Value, String> {
     let mut runtimes = BTreeSet::new();
     let mut tags = Vec::new();
     for call in module.calls() {
-        if let Some(value) = call.arg("patches") {
-            collect(call, value, &mut applied)?;
+        for arg in ["patches", "post_install_patches"] {
+            if let Some(value) = call.arg(arg) {
+                collect(call, value, &mut applied)?;
+            }
         }
         archives.extend(pruned(call)?);
         if !call.name.contains('.') && call.name.ends_with("_override") {
@@ -494,6 +496,11 @@ single_version_override(
     module_name = "baz",
     version = "1.0",
 )
+
+uv.override_package(
+    name = "qux",
+    post_install_patches = ["//patches/qux:d.patch"],
+)
 "#;
 
     const BAR_PATCHES: &str = r#"["//patches:bar/c.patch"]"#;
@@ -515,7 +522,7 @@ single_version_override(
         assert_eq!(
             good(MODULE),
             json!({
-                "applied": ["bar/c.patch", "foo/a.patch", "foo/b.patch"],
+                "applied": ["bar/c.patch", "foo/a.patch", "foo/b.patch", "qux/d.patch"],
                 "overrides": [
                     {
                         "name": "foo",
@@ -604,7 +611,7 @@ single_version_override(
         assert!(!source.contains(r#"name: "baz""#), "{source}");
         assert_eq!(
             error(&raised.replace("# With: foo", "# With: gone")),
-            "MODULE.bazel:26: dep is With: gone, which has no override above it"
+            "MODULE.bazel:31: dep is With: gone, which has no override above it"
         );
     }
 

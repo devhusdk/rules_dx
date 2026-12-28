@@ -287,6 +287,7 @@ fn warnings_as_errors(stderr: &str) -> Option<Hint> {
         "Error (warning ",
         "incurred under -Werror",
         "using the --warnings-as-errors option",
+        "compile: warnings being treated as errors",
     ];
     let stderr = strip_ansi(stderr);
     let check = error_prone_check(&stderr);
@@ -440,6 +441,7 @@ mod tests {
             "Error (warning 32 [unused-value-declaration]): unused value x.",
             "Compilation failed due to warnings while using the --warnings-as-errors option",
             "error: No warnings can be incurred under -Werror.",
+            "compile: warnings being treated as errors",
         ] {
             let stderr = format!(
                 "ERROR: /w/BUILD.bazel:3:10: Compiling a failed: (Exit 1): compiler failed\n{output}\n"

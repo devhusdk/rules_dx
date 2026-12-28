@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use super::{
-    BootstrapError, Command, Options, host_launcher, installed_name, is_plain_date, manifest_entry,
-    parse_args, pinned, run,
+    BootstrapError, Command, Options, host_launcher, installed_name, manifest_entry, parse_args,
+    pinned, run,
 };
 use core::error::Error;
 use core::time::Duration;
@@ -315,33 +315,6 @@ fn the_default_install_dir_is_under_home_then_userprofile() {
 }
 
 #[test]
-fn a_plain_date_is_a_real_calendar_day() {
-    for good in ["2026-01-01", "2024-02-29", "2000-02-29", "2026-12-31"] {
-        assert!(is_plain_date(good), "{good}");
-    }
-    for bad in [
-        "",
-        "2026-1-01",
-        "2026/01/01",
-        "2026-13-01",
-        "2026-00-10",
-        "2026-01-00",
-        "2026-04-31",
-        "2026-02-29",
-        "1900-02-29",
-        "2026-01-3a",
-        "202a-01-01",
-        "2026-0a-01",
-        "+026-01-01",
-        " 2026-01-01",
-        "2026-01-011",
-        "2026-01-\u{e9}1",
-    ] {
-        assert!(!is_plain_date(bad), "{bad}");
-    }
-}
-
-#[test]
 fn an_old_staging_file_from_an_interrupted_install_is_removed() {
     let (root, options) = bundle_with_launcher("dx-bootstrap-stale-", b"launcher");
     let bin = root.path().join("bin");
@@ -360,19 +333,18 @@ fn an_old_staging_file_from_an_interrupted_install_is_removed() {
     assert!(bin.join("bazel").exists());
 }
 
-fn fetched_day(root: &Path, day: &str) -> PathBuf {
-    let dir = root.join("fetched").join(day);
+fn fetched_data(root: &Path) -> PathBuf {
+    let dir = root.join("fetched").join("advisory");
     fs::create_dir_all(dir.join("trivy").join("db")).expect("trivy dir");
     fs::write(dir.join("cargo.json"), b"[]").expect("cargo advisories");
     fs::write(dir.join("trivy").join("db").join("metadata.json"), b"{}").expect("trivy");
     dir
 }
 
-fn advisory_dir(options: &Options, day: &str) -> PathBuf {
+fn workspace_advisories(options: &Options) -> PathBuf {
     Path::new(&options.workspace)
         .join(".cache/dx")
         .join("advisory")
-        .join(day)
 }
 
 #[test]
@@ -384,12 +356,12 @@ fn bootstrap_without_advisory_data_installs_only_the_launcher() {
 }
 
 #[test]
-fn a_fetched_advisory_day_is_copied_whole_into_the_workspace() {
+fn fetched_advisory_data_is_copied_whole_into_the_workspace() {
     let (root, mut options) = bundle_with_launcher("dx-bootstrap-advisory-", b"launcher");
-    let fetched = fetched_day(root.path(), "2026-01-01");
+    let fetched = fetched_data(root.path());
     options.advisory = Some(fetched.to_string_lossy().into_owned());
     run(&options, "linux", "x86_64").expect("bootstrap");
-    let copied = advisory_dir(&options, "2026-01-01");
+    let copied = workspace_advisories(&options);
     assert_eq!(fs::read(copied.join("cargo.json")).expect("cargo"), b"[]");
     assert_eq!(
         fs::read(copied.join("trivy").join("db").join("metadata.json")).expect("trivy"),
@@ -400,7 +372,7 @@ fn a_fetched_advisory_day_is_copied_whole_into_the_workspace() {
 #[test]
 fn read_only_advisory_data_copies_twice() {
     let (root, mut options) = bundle_with_launcher("dx-bootstrap-read-only-", b"launcher");
-    let fetched = fetched_day(root.path(), "2026-01-01");
+    let fetched = fetched_data(root.path());
     let asset = host_launcher("linux", "x86_64").expect("launcher");
     for path in [
         root.path().join("bazelisk").join(asset),
@@ -414,7 +386,7 @@ fn read_only_advisory_data_copies_twice() {
     options.advisory = Some(fetched.to_string_lossy().into_owned());
     run(&options, "linux", "x86_64").expect("bootstrap");
     run(&options, "linux", "x86_64").expect("bootstrap");
-    let copied = advisory_dir(&options, "2026-01-01").join("cargo.json");
+    let copied = workspace_advisories(&options).join("cargo.json");
     assert_eq!(fs::read(&copied).expect("cargo"), b"[]");
     #[cfg(unix)]
     {
@@ -428,26 +400,14 @@ fn read_only_advisory_data_copies_twice() {
 }
 
 #[test]
-fn advisory_data_that_is_not_a_fetched_day_is_refused_before_install() {
-    let (root, mut options) = bundle_with_launcher("dx-bootstrap-not-a-day-", b"launcher");
-    let fetched = fetched_day(root.path(), "latest");
-    let raw = fetched.to_string_lossy().into_owned();
-    options.advisory = Some(raw.clone());
-    let error = refusal(&options, "linux", "x86_64");
-    assert!(
-        matches!(error, BootstrapError::AdvisoryNotADay(_)),
-        "{error:?}"
-    );
-    assert_eq!(
-        error.to_string(),
-        format!("advisory dir must be a .cache/dx/advisory/YYYY-MM-DD day: {raw}")
-    );
-    assert!(!root.path().join("bin").exists());
-    options.advisory = Some("/nonexistent/advisory/2026-01-01".to_owned());
+fn a_missing_advisory_dir_is_refused_before_install() {
+    let (root, mut options) = bundle_with_launcher("dx-bootstrap-no-data-", b"launcher");
+    options.advisory = Some("/nonexistent/advisory".to_owned());
     assert_eq!(
         refused(&options, "linux", "x86_64"),
-        "advisory dir does not exist: /nonexistent/advisory/2026-01-01"
+        "advisory dir does not exist: /nonexistent/advisory"
     );
+    assert!(!root.path().join("bin").exists());
 }
 
 #[test]
@@ -459,7 +419,7 @@ fn a_link_in_advisory_data_is_refused() {
     };
     for target in targets {
         let (root, mut options) = bundle_with_launcher("dx-bootstrap-link-", b"launcher");
-        let fetched = fetched_day(root.path(), "2026-01-01");
+        let fetched = fetched_data(root.path());
         let link = fetched.join("npm.json");
         link_entry(&fetched.join(target), &link).expect("link");
         options.advisory = Some(fetched.to_string_lossy().into_owned());

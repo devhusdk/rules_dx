@@ -108,6 +108,26 @@ fn sqlfluff_runs_once_for_each_dialect_of_the_tool_or_the_suffixes() {
             &["db/a.sql", "db/b.postgresql.sql", "db/c.transactsql.sql"]
         )]
     );
+    let configured = Shard {
+        config: Some(("db/.sqlfluff", "[sqlfluff]\ndialect = duckdb\n")),
+        files: &[
+            ("db/a.sql", SQL),
+            ("db/b.postgresql.sql", SQL),
+            ("db/lake/c.sql", SQL),
+        ],
+        tool_files: &[("db/lake/.sqlfluff", "[sqlfluff]\ndialect = trino\n")],
+        ..SQLFLUFF.shard
+    };
+    let mut by_config = runs(&configured.planned());
+    by_config.sort();
+    assert_eq!(
+        by_config,
+        [
+            run("duckdb", &["db/a.sql"]),
+            run("postgres", &["db/b.postgresql.sql"]),
+            run("trino", &["db/lake/c.sql"]),
+        ]
+    );
 }
 
 #[test]
@@ -479,6 +499,33 @@ fn buf_names_the_import_that_does_not_compile() {
     for wrong in ["invalid tool output", "unchecked file"] {
         assert!(!error.contains(wrong), "{error}");
     }
+}
+
+#[test]
+fn buf_checks_a_file_of_a_config_module_where_the_config_looks_for_it() {
+    const ORDER: &str =
+        "syntax = \"proto3\";\n\npackage order.v1;\n\nimport \"item/v1/item.proto\";\n";
+    const ITEM: &str = "syntax = \"proto3\";\n\npackage item.v1;\n";
+    let planned = Shard {
+        capability: "lint",
+        config: Some(("buf.yaml", "version: v2\nmodules:\n  - path: proto\n")),
+        files: &[("proto/order/v1/order.proto", ORDER)],
+        ..BUF
+    }
+    .planned_with(|root, doc| {
+        doc["resolves"] = staged(
+            root,
+            &[
+                ("order/v1/order.proto", ORDER),
+                ("item/v1/item.proto", ITEM),
+            ],
+        );
+    });
+    let check = planned.check();
+    let checked = format!("{SCRATCH}/proto/order/v1/order.proto");
+    assert!(argv_pairs(&check.argv, "--path").contains(&checked));
+    let dependency = format!("{SCRATCH}/proto/item/v1/item.proto");
+    assert_eq!(made_file(check, &dependency), ITEM);
 }
 
 #[test]

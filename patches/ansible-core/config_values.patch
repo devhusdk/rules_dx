@@ -1,0 +1,45 @@
+Upstream: held (ansible/ansible)
+Why: A templated default was parsed as Python and warned for some paths, and Windows drive paths were split at their colon.
+--- a/ansible/config/manager.py
++++ b/ansible/config/manager.py
+@@ -9,13 +9,14 @@
+ import functools
+ import os
+ import os.path
++import re
+ import sys
+ import stat
+ import tempfile
+ import typing as t
+ 
+ from collections.abc import Mapping, Sequence
+-from jinja2.nativetypes import NativeEnvironment
++from jinja2 import Environment
+ 
+ from ansible._internal._datatag import _tags
+ from ansible.errors import AnsibleOptionsError, AnsibleError, AnsibleUndefinedConfigEntry, AnsibleRequiredOptionError
+@@ -189,7 +190,10 @@
+ 
+         case 'pathspec':
+             if isinstance(value, str):
+-                value = value.split(os.pathsep)
++                if os.name == 'nt':
++                    value = re.sub(r';|:(?![\\/])|(?<!^[A-Za-z])(?<![;:][A-Za-z]):', ';', value).split(';')
++                else:
++                    value = value.split(os.pathsep)
+ 
+             if isinstance(value, Sequence) and not isinstance(value, bytes) and all(isinstance(x, str) for x in value):
+                 return [resolve_path(x, basedir=basedir) for x in value]
+@@ -402,9 +406,9 @@
+             # template default values if possible
+             # NOTE: cannot use is_template due to circular dep
+             try:
+-                # FIXME: This really should be using an immutable sandboxed native environment, not just native environment
+-                template = NativeEnvironment().from_string(value)
+-                value = template.render(variables)
++                # FIXME: This really should be using an immutable sandboxed environment
++                template = Environment().compile_expression(value.removeprefix('{{').removesuffix('}}'))
++                value = template(variables)
+             except Exception as ex:
+                 self._errors.append((f'Failed to template default for config {key_name}.', ex))
+         return value

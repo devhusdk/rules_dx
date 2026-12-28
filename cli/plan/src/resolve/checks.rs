@@ -6,7 +6,7 @@ use dx_adopt::SourceTree;
 use dx_path::label::Label;
 use dx_path::pattern::pattern_covers;
 
-use super::config_scope::without_file_owners;
+use super::config_scope::{with_target_name, without_file_owners};
 use super::exclude::covered;
 use super::placed::Holders;
 use super::query::run_partial_query_file;
@@ -54,7 +54,9 @@ pub struct Checks {
     files: BTreeSet<String>,
     found: BTreeMap<String, Check>,
     leads_to: BTreeMap<String, BTreeSet<String>>,
+    named: BTreeSet<String>,
     opt_outs: BTreeMap<String, BTreeSet<String>>,
+    turned_off: BTreeMap<String, BTreeSet<String>>,
     unchecked: BTreeMap<String, Unchecked>,
     unsure: BTreeSet<String>,
 }
@@ -67,6 +69,7 @@ pub struct SelectedChecks {
     pub owners: BTreeMap<String, String>,
     pub unchecked: BTreeSet<String>,
     pub unsure: BTreeSet<String>,
+    pub without_checks: BTreeSet<String>,
 }
 
 impl SelectedChecks {
@@ -111,7 +114,9 @@ impl Checks {
     pub(super) fn add(&mut self, other: Self) {
         self.files.extend(other.files);
         self.found.extend(other.found);
+        self.named.extend(other.named);
         self.opt_outs.extend(other.opt_outs);
+        self.turned_off.extend(other.turned_off);
         self.unchecked.extend(other.unchecked);
         self.unsure.extend(other.unsure);
         for (name, owners) in other.leads_to {
@@ -263,6 +268,11 @@ impl Checks {
             {
                 self.reach(&in_package(public), name);
             }
+        } else {
+            let turned_off = opt_outs(tags);
+            if !turned_off.is_empty() {
+                drop(self.turned_off.insert((*name).to_owned(), turned_off));
+            }
         }
         Ok(false)
     }
@@ -281,6 +291,27 @@ impl Checks {
 
     pub(super) fn is_unchecked(&self, name: &str) -> bool {
         self.unchecked.contains_key(name)
+    }
+
+    pub(super) fn name(&mut self, targets: BTreeSet<String>) {
+        self.named.extend(targets);
+    }
+
+    fn accounts_for(&self, name: &str, command: Command, selected: &SelectedChecks) -> bool {
+        let tag = opt_out_tag(command);
+        let leads = self.leads_to.get(name);
+        let is_reached =
+            |label: &str| label == name || leads.is_some_and(|leads| leads.contains(label));
+        self.opt_outs.keys().any(|owner| is_reached(owner))
+            || selected.unchecked.iter().any(|target| is_reached(target))
+            || self
+                .turned_off
+                .iter()
+                .any(|(target, tags)| tags.contains(&tag) && is_reached(target))
+            || self.found.iter().any(|(label, check)| {
+                check.command == command
+                    && (is_reached(label) || is_reached(&check.owner) || is_reached(&check.target))
+            })
     }
 
     pub(super) fn reach(&mut self, name: &str, owner: &str) {
@@ -302,10 +333,9 @@ impl Checks {
         (scopes, files): (&[String], &BTreeSet<String>),
     ) -> Result<SelectedChecks, ResolveError> {
         let mut selected = self.select(resolved, excludes, command)?;
+        let by_label = without_file_owners(resolved, scopes);
         if !files.is_empty() {
-            let named_otherwise = self
-                .select(&without_file_owners(resolved, scopes), excludes, command)?
-                .unchecked;
+            let named_otherwise = self.select(&by_label, excludes, command)?.unchecked;
             selected.unchecked.retain(|name| {
                 named_otherwise.contains(name)
                     || self
@@ -314,6 +344,13 @@ impl Checks {
                         .is_some_and(|target| !target.files.is_disjoint(files))
             });
         }
+        selected.without_checks = by_label
+            .targets
+            .iter()
+            .map(|target| with_target_name(target))
+            .filter(|target| self.named.contains(target))
+            .filter(|target| !self.accounts_for(target, command, &selected))
+            .collect();
         Ok(selected)
     }
 

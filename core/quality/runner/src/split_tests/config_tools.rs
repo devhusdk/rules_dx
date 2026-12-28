@@ -436,7 +436,7 @@ fn the_bound_ast_grep_config_decides_whether_a_reason_is_enough() {
         (
             allowed,
             "# noqa: F401",
-            &["This ruff ignore gives no reason. Write: # noqa: <rule> <reason>"][..],
+            &["This ruff ignore needs a rule and a reason. Write: # noqa: <rule> <reason>"][..],
         ),
         (
             banned,
@@ -493,7 +493,9 @@ fn ast_grep_reports_a_notebook_marker_in_the_cell_that_holds_it() {
         ("# noqa: F401 the plugin loads it", &[][..]),
         (
             "# noqa: F401",
-            &["cell 1, line 1: This ruff ignore gives no reason. Write: # noqa: <rule> <reason>"][..],
+            &[
+                "cell 1, line 1: This ruff ignore needs a rule and a reason. Write: # noqa: <rule> <reason>",
+            ][..],
         ),
     ] {
         let source = json!({

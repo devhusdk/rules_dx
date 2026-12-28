@@ -462,7 +462,7 @@ pub fn is_nested_config(path: &str) -> bool {
 }
 
 fn nested_in(config: &'static ToolConfig, path: &str) -> bool {
-    (is_clippy(config) || !config.root_text.is_empty())
+    (is_clippy(config) || config.nearest || !config.root_text.is_empty())
         && !config.root_only
         && path
             .rsplit_once('/')

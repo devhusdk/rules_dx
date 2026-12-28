@@ -26,13 +26,13 @@ const quotedPrefix = "quoted "
 const runfilesClass = `Bazel\Runfiles\Runfiles`
 
 var phpKinds = map[string]rule.KindInfo{
-	LibraryKind: common.LibraryKindInfo("autoload_files"),
+	LibraryKind: kindInfo("autoload_files"),
 	TestKind:    testKindInfo(),
-	BinaryKind:  common.LibraryKindInfo(),
+	BinaryKind:  kindInfo(),
 }
 
 func testKindInfo() rule.KindInfo {
-	info := common.LibraryKindInfo(bootstrapAttr)
+	info := kindInfo(bootstrapAttr)
 	info.ResolveAttrs[bootstrapAttr] = true
 	return info
 }
@@ -78,6 +78,7 @@ func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remot
 		raw = common.WrapImportSet(names)
 	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
+	resolveData(c, ix, r, from)
 }
 
 func resolveQuoted(c *config.Config, ix *resolve.RuleIndex, names []string, external func(name string) ([]label.Label, string)) []string {
@@ -172,7 +173,7 @@ func extensionless(name string) bool { return path.Ext(name) == "" }
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	rep.Adopt(adoption(args))
+	rep.Adopt(adoption(args, kinds, rep))
 	args, _, ok := sourceRoots.Join(args, kinds, languageName, rep)
 	if !ok {
 		return language.GenerateResult{}
@@ -207,7 +208,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if rep.Failed() {
 		return result
 	}
-	return pkg.withAutoloadLibraries(args, kinds, result, rep)
+	result = pkg.withAutoloadLibraries(args, kinds, result, rep)
+	planGeneratedData(args, kinds, result.Gen, rep)
+	return result
 }
 
 func (p packageSources) withAutoloadLibraries(args language.GenerateArgs, kinds map[string]rule.KindInfo, result language.GenerateResult, rep common.Reporter) language.GenerateResult {

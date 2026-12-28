@@ -5,7 +5,9 @@ use super::config_tools::{
     ARM_DIR_REL, DOCKER_ARCHIVE_REL, helm_chart_root, preflight_binary, preflight_invocation,
     structure_test_configs, terraform_scans, trivy_severities,
 };
-use super::schema::{breaking_image, check_buf_config, matching_import};
+use super::schema::{
+    breaking_image, buf_module_paths, check_buf_config, matching_import, module_of,
+};
 use super::split::{CheckInput, SplitCheck, tokenized};
 use super::sqlfluff::plan_sqlfluff;
 use super::staging::qml_import_roots_of_texts;
@@ -717,9 +719,12 @@ fn buf_steps(
     made: &mut Made,
 ) -> Result<Vec<Invocation>, RunnerError> {
     const TOOL: &str = "buf";
-    if let Some(text) = buf_config_text(input, around)? {
+    let modules = if let Some(text) = buf_config_text(input, around)? {
         check_buf_config(TOOL, &text)?;
-    }
+        buf_module_paths(TOOL, &text)?
+    } else {
+        Vec::new()
+    };
     let binary = &input.tool.binary;
     let scratch_root = input.scratch_root;
     let cwd = scratch_root.join(RealBackend::cwd_rel(TOOL, input.tool.config_rel.as_deref()));
@@ -745,9 +750,32 @@ fn buf_steps(
         .map(|candidate| (candidate.0, candidate.1.as_path(), candidate.2.clone()))
         .collect();
     let mut targets: Vec<PathBuf> = Vec::with_capacity(files.len());
+    let mut module_roots = Vec::new();
     for name in files {
+        let original = staged_path(scratch_root, name);
+        if let Some(module) = module_of(&modules, name, &borrowed) {
+            module_roots.push(module.clone());
+            targets.push(original);
+            continue;
+        }
         let copy = matching_import(name, source(TOOL, name, around.sources)?, &borrowed);
-        targets.push(copy.unwrap_or_else(|| staged_path(scratch_root, name)));
+        targets.push(copy.unwrap_or(original));
+    }
+    if let Some(first) = module_roots.first() {
+        for import in &borrowed {
+            let present = modules.iter().any(|module| {
+                let path = format!("{module}/{}", import.0);
+                around.sources.iter().any(|found| found.path == path)
+            });
+            if present {
+                continue;
+            }
+            let staged = staged_path(&cwd, &format!("{first}/{}", import.0));
+            made.files.push((
+                tokenized(TOOL, root, staged.as_os_str())?,
+                text(TOOL, import.0, &import.2)?,
+            ));
+        }
     }
     let refs: Vec<&Path> = targets.iter().map(PathBuf::as_path).collect();
     let image_dir = scratch_root.join(".dx-buf-out");
@@ -766,14 +794,40 @@ fn buf_steps(
         commands::buf_lint_check(binary, &refs, &cwd, input.config)
     }];
     if !typecheck && let Some(image) = breaking_image(TOOL, input.tool)? {
+        let originals = originals_of_copies(input.scratch_root, around, &borrowed);
+        let excluded: Vec<&Path> = originals
+            .iter()
+            .filter_map(|original| original.strip_prefix(&cwd).ok())
+            .filter(|original| {
+                !module_roots
+                    .iter()
+                    .any(|module| original.starts_with(module))
+            })
+            .collect();
         steps.push(commands::buf_breaking_check(
             binary,
             &image,
+            &excluded,
             &cwd,
             input.config,
         ));
     }
     Ok(steps)
+}
+
+fn originals_of_copies(
+    scratch_root: &Path,
+    around: &Surroundings<'_>,
+    copies: &[(&str, &Path, Vec<u8>)],
+) -> Vec<PathBuf> {
+    let mut originals = Vec::new();
+    for found in around.sources {
+        let staged = staged_path(scratch_root, &found.path);
+        if matching_import(&found.path, &found.bytes, copies).is_some_and(|copy| copy != staged) {
+            originals.push(staged);
+        }
+    }
+    originals
 }
 
 fn buf_config_text(

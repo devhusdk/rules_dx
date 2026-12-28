@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -320,5 +321,41 @@ func TestGenerateBinariesForRunnableScripts(t *testing.T) {
 				t.Errorf("imports = %s, want %s", got, tc.imports)
 			}
 		})
+	}
+}
+
+func TestGenerateShipsTheFilesAManifestNames(t *testing.T) {
+	files := map[string]string{
+		"Greet.psd1": "@{\n  RootModule = 'Greet.psm1'\n" +
+			"  RequiredAssemblies = @('lib/Mine.dll', 'System.Web', 'lib\\Other.dll')\n" +
+			"  TypesToProcess = 'Greet.types.ps1xml'\n" +
+			"  FormatsToProcess = @(\"$PSScriptRoot/Greet.format.ps1xml\")\n" +
+			"  ScriptsToProcess = @('init/Start.ps1')\n" +
+			"  FileList = 'Greet.psm1', '.\\about.txt'\n}\n",
+		"Greet.psm1":          "function Get-Greeting { 'hi' }\n",
+		"Greet.types.ps1xml":  "<Types/>\n",
+		"Greet.format.ps1xml": "<Configuration/>\n",
+		"about.txt":           "about\n",
+		"lib/Mine.dll":        "",
+		"lib/Other.dll":       "",
+		"init/Start.ps1":      "Import-Module Shared\n",
+	}
+	lang := NewLanguage()
+	result := generateArgs(t, lang, "pkg/greet", nil, files)
+	if common.MustAs[*pwshLang](lang).Failed() {
+		t.Fatal("generation failed")
+	}
+	if got, want := names(result), "powershell_library:greet:Greet.psd1+Greet.psm1+init/Start.ps1"; got != want {
+		t.Fatalf("rules = %s, want %s", got, want)
+	}
+	want := []string{"Greet.format.ps1xml", "Greet.types.ps1xml", "about.txt", "lib/Mine.dll", "lib/Other.dll"}
+	written := rule.EmptyFile("BUILD.bazel", "pkg/greet")
+	result.Gen[0].Insert(written)
+	written.Sync()
+	if got := written.Rules[0].AttrStrings("data"); !slices.Equal(got, want) {
+		t.Errorf("data = %v, want %v", got, want)
+	}
+	if got := common.MustAs[common.ImportSet](result.Imports[0]).Names; strings.Join(got, ",") != "Shared" {
+		t.Errorf("library imports = %v", got)
 	}
 }

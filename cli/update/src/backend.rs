@@ -822,10 +822,12 @@ pub fn plan_configured(request: &Request<'_>) -> Result<BackendPlan, BackendErro
 
 #[inline]
 pub fn plan_configured_edit(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
-    if request.set.ecosystem != Ecosystem::Cargo {
-        return plan_configured(request);
-    }
-    let planned = cargo::plan_edit(request)?;
+    let plan = match request.set.ecosystem {
+        Ecosystem::Cargo => cargo::plan_edit,
+        Ecosystem::Uv => uv::plan_edit,
+        _ => return plan_configured(request),
+    };
+    let planned = plan(request)?;
     let extra = resolver_env(request.workspace, request.head);
     Ok(plan_with_env(planned, &extra))
 }

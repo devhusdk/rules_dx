@@ -277,7 +277,7 @@ pub(crate) fn configured_set(
                     &format!(
                         "{} needs {} in set {}",
                         verb.command,
-                        manifest_need(set.ecosystem, kind_next),
+                        manifest_need(set.ecosystem, kind_next, manifests.is_empty()),
                         set.name
                     ),
                 ));
@@ -1181,7 +1181,7 @@ fn refresh_plan(
             return Some((name, plan.map(RefreshPlan::InDir)));
         }
         ConfiguredKind::Uv => (
-            Selection::Full,
+            wanted(),
             match tools {
                 Some((runner, query_runner)) if !invocation.offline => {
                     uv_tools::configured_uv_closure(
@@ -1219,10 +1219,11 @@ fn refresh_plan(
     Some((name, plan.map(RefreshPlan::Backend)))
 }
 
-fn manifest_need(ecosystem: Ecosystem, kind: ConfiguredKind) -> String {
+fn manifest_need(ecosystem: Ecosystem, kind: ConfiguredKind, is_missing: bool) -> String {
     match kind {
         ConfiguredKind::Cargo => format!("at least one {}", ecosystem.manifest_name()),
         ConfiguredKind::Composer => "exactly one composer manifest".to_owned(),
+        ConfiguredKind::Cabal if is_missing => "a .cabal file".to_owned(),
         ConfiguredKind::Cabal => "exactly one .cabal file".to_owned(),
         ConfiguredKind::Opam => "exactly one .opam file".to_owned(),
         ConfiguredKind::Maven

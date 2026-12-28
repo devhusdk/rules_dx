@@ -577,15 +577,15 @@ fn format_of(set: UpdateSet, configured: Option<&ConfiguredSet>) -> Option<&'sta
 
 fn configured_refresh_selector(set: &ConfiguredSet, package: &str) -> String {
     match set.kind {
-        ConfiguredKind::Npm => format!("{}:{package}", set.name),
-        ConfiguredKind::Uv
-        | ConfiguredKind::Bazel
+        ConfiguredKind::Bazel
         | ConfiguredKind::Cargo
         | ConfiguredKind::Maven
         | ConfiguredKind::Nuget
         | ConfiguredKind::Cabal
         | ConfiguredKind::Go => set.name.clone(),
-        ConfiguredKind::Ruby
+        ConfiguredKind::Npm
+        | ConfiguredKind::Uv
+        | ConfiguredKind::Ruby
         | ConfiguredKind::Cpan
         | ConfiguredKind::Pub
         | ConfiguredKind::Composer

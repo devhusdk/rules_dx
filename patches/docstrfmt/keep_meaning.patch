@@ -1,0 +1,267 @@
+Upstream: held (LilSpazJoekp/docstrfmt)
+Why: formatting changed what documents say, so keep indents, targets and csv-table lines, and refuse the rest
+
+--- a/site-packages/docstrfmt/docstrfmt.py
++++ b/site-packages/docstrfmt/docstrfmt.py
+@@ -491,6 +491,12 @@
+             in_run = start is not None
+             is_target = isinstance(child, nodes.target)
+             if in_run and not is_target:
++                if any(
++                    "refuri" not in t.attributes and "refname" not in t.attributes
++                    for t in node.children[start:i]
++                ):
++                    start = None
++                    continue
+                 # Anonymous targets have a value of `[]` for "names", which will sort to the top. Also,
+                 # it's important here that `sorted` is stable, or anonymous targets could break.
+                 node.children[start:i] = sorted(  # type: ignore[arg-type]
+@@ -1157,11 +1163,17 @@
+         if in_substitution:
+             del parts[0]  # No need for the leading .. or the image:: part
+ 
+-        yield " ".join(parts)
++        yield " ".join(parts).replace("\n", "\n" + " " * context.manager.indent_width)
+         # Just rely on the order being stable, hopefully.
+         leading_space = "" if in_substitution else " " * context.manager.indent_width
+         for k, v in directive.options.items():
+-            yield f"{leading_space}:{k}:" if v is None else f"{leading_space}:{k}: {v}"
++            if v is None:
++                yield f"{leading_space}:{k}:"
++                continue
++            prefix = f"{leading_space}:{k}: "
++            first, *rest = str(v).split("\n")
++            yield f"{prefix}{first}"
++            yield from _with_spaces(len(prefix), rest)
+ 
+         if is_code_block:
+             text = "\n".join(directive.content.data)
+@@ -2272,7 +2284,7 @@
+             .. _target-name: https://example.com
+ 
+         """
+-        if not isinstance(node.parent, (nodes.document, nodes.section)):
++        if isinstance(node.parent, nodes.TextElement):
+             return
+         try:
+             body = f" {node.attributes['refuri']}"
+--- a/site-packages/docstrfmt/main.py
++++ b/site-packages/docstrfmt/main.py
+@@ -42,6 +42,7 @@
+ from . import DEFAULT_EXCLUDE, SECTION_CHARS, Manager, __version__
+ from .debug import dump_node
+ from .exceptions import InvalidRstErrors
++from .meaning import check as check_meaning
+ from .util import FileCache, LineResolver, plural
+ 
+ if TYPE_CHECKING:
+@@ -365,6 +366,8 @@
+     output = manager.format_node(line_length, doc)
+     error_count = manager.error_count
+     misformatted = False
++    if output != input_string:
++        check_meaning(manager, input_string, output)
+     if output == input_string:
+         reporter.print(f"File '{str(file)}' is formatted correctly. Nice!", 1)
+         if raw_output:
+--- a/site-packages/docstrfmt/meaning.py
++++ b/site-packages/docstrfmt/meaning.py
+@@ -0,0 +1,187 @@
++"""Tell whether formatting changed what a document says."""
++
++from __future__ import annotations
++
++import ast
++from dataclasses import dataclass, field
++from doctest import DocTestParser
++from typing import TYPE_CHECKING, Any
++
++from docutils import nodes
++from docutils.parsers import rst
++from docutils.utils import new_document
++
++if TYPE_CHECKING:
++    from .docstrfmt import Manager
++
++CODE = ("code", "code-block", "sourcecode")
++VERSIONS = ("deprecated", "versionadded", "versionchanged", "versionremoved")
++LAYOUT = frozenset(
++    ("backrefs", "bullet", "colwidth", "colwidths", "dupnames", "ids", "target")
++)
++
++
++class ChangedMeaningError(Exception):
++    """Formatting would change what the document says."""
++
++
++def _words(value: object) -> str:
++    return " ".join(str(value).split())
++
++
++def _lines(text: str) -> tuple[str, ...]:
++    return tuple(line.rstrip() for line in text.strip("\n").splitlines())
++
++
++def _python(text: str) -> object:
++    try:
++        return ast.dump(ast.parse(text))
++    except (SyntaxError, ValueError):
++        return _lines(text)
++
++
++def _doctest(text: str) -> object:
++    return tuple(
++        (_python(example.source), _lines(example.want))
++        for example in DocTestParser().get_examples(text)
++    )
++
++
++@dataclass(frozen=True)
++class _Said:
++    """One node, equal to another that says the same on any line."""
++
++    kind: str
++    attributes: object
++    body: object
++    line: int | None = field(default=None, compare=False)
++
++
++class _Reader:
++    """Read a document as what it says, without its layout."""
++
++    def __init__(self, manager: Manager) -> None:
++        self.manager = manager
++
++    def read(self, text: str) -> Any:
++        self.manager._patch_unknown_directives(text)
++        document = new_document(str(self.manager.current_file), self.manager.settings)
++        document.reporter.report_level = 5
++        document.reporter.halt_level = 5
++        rst.Parser().parse(text, document)
++        return self.node(document)
++
++    def node(self, node: nodes.Node) -> Any:
++        if isinstance(node, nodes.Text):
++            return _words(node.astext())
++        if isinstance(node, nodes.doctest_block):
++            return _Said(node.tagname, (), _doctest(node.astext()), node.line)
++        if isinstance(node, nodes.literal_block):
++            classes = node["classes"]
++            if classes[:1] == ["code"]:
++                language = " ".join(classes[1:2])
++                body = self.code(language, node.astext())
++                return _Said("code", (language, ()), body, node.line)
++            return _Said(node.tagname, (), _lines(node.astext()), node.line)
++        if isinstance(node, nodes.field_list):
++            return _Said(node.tagname, (), tuple(self.fields(node)), node.line)
++        if node.tagname == "directive":
++            return self.directive(node["directive"], node.line)
++        attributes = tuple(
++            sorted(
++                (key, _words(value))
++                for key, value in node.attributes.items()
++                if key not in LAYOUT and value not in ([], "")
++            )
++        )
++        return _Said(node.tagname, attributes, tuple(self.children(node)), node.line)
++
++    def children(self, node: nodes.Element) -> list[Any]:
++        found: list[Any] = []
++        targets: list[nodes.Element] = []
++
++        def flush() -> None:
++            if all("refuri" in one or "refname" in one for one in targets):
++                targets.sort(key=lambda one: one["names"])
++            found.extend(self.node(one) for one in targets)
++            targets.clear()
++
++        for child in node.children:
++            if isinstance(child, nodes.system_message):
++                continue
++            if isinstance(child, nodes.target) and not isinstance(
++                node, nodes.TextElement
++            ):
++                targets.append(child)
++                continue
++            flush()
++            found.append(self.node(child))
++        flush()
++        return found
++
++    def fields(self, node: nodes.Element) -> list[Any]:
++        said = [(one, one[0].astext().partition(" ")) for one in node.children]
++        types = {name: one[1].astext() for one, (kind, _, name) in said if kind == "type"}
++        params = {name for _, (kind, _, name) in said if kind == "param"}
++        found = []
++        for one, (kind, space, name) in said:
++            if kind == "type" and name in params:
++                continue
++            if kind == "param" and name in types:
++                name = f"{types[name]} {name}"
++            title = _words(f"{kind}{space}{name}")
++            found.append(_Said("field", (), (title, self.node(one[1])), one.line))
++        return found
++
++    def code(self, language: str, text: str) -> object:
++        if language == "python":
++            return _doctest(text) if text.startswith(">>>") else _python(text)
++        if language == "rst":
++            return self.read(text)
++        return _lines(text)
++
++    def directive(self, directive: Any, line: int | None) -> Any:
++        name = "code" if directive.name in CODE else directive.name
++        arguments = list(directive.arguments)
++        content = list(directive.content)
++        if name in VERSIONS and len(arguments) > 1:
++            content = [*arguments[1:], *content]
++            arguments = arguments[:1]
++        text = "\n".join(content)
++        if name == "code":
++            language = arguments[0] if arguments else ""
++            body = self.code(language, text)
++        elif directive.raw:
++            body = _lines(text)
++        else:
++            body = self.read(text)
++        options = tuple(
++            sorted((key, _words(value)) for key, value in directive.options.items())
++        )
++        said = (_words(" ".join(arguments)), options)
++        return _Said(name, said, body, line or directive.content_offset)
++
++
++def _changed_line(before: object, after: object, line: int) -> int:
++    """Return the line of the innermost node the change is in."""
++    if isinstance(before, _Said) and isinstance(after, _Said):
++        line = before.line or line
++        if (before.kind, before.attributes) != (after.kind, after.attributes):
++            return line
++        return _changed_line(before.body, after.body, line)
++    if isinstance(before, tuple) and isinstance(after, tuple):
++        for one, other in zip(before, after):
++            if one != other:
++                return _changed_line(one, other, line)
++    return line
++
++
++def check(manager: Manager, before: str, after: str) -> None:
++    """Raise when the formatted text says something else than the source."""
++    reader = _Reader(manager)
++    source, formatted = reader.read(before), reader.read(after)
++    if source != formatted:
++        raise ChangedMeaningError(
++            f"line {_changed_line(source, formatted, 1)}: formatting would change"
++            " what the document says, so the file is left as it is"
++        )
+--- a/site-packages/docstrfmt/rst_extras.py
++++ b/site-packages/docstrfmt/rst_extras.py
+@@ -127,7 +127,7 @@
+     add_directive("include", misc.Include)
+     add_directive("unicode", misc.Unicode)
+     add_directive("list-table", tables.ListTable, raw=False)
+-    add_directive("csv-table", tables.CSVTable, raw=False)
++    add_directive("csv-table", tables.CSVTable)
+     add_directive("rst-table", tables.RSTTable, raw=False)
+     add_directive("rst-class", misc.Class)
+     add_directive("math", body.MathBlock)

@@ -4,20 +4,28 @@ use super::{
 };
 
 pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
-    let Request { set, selection, .. } = *request;
-    match *selection {
-        Selection::Full => {
-            request.online()?;
-            Ok(BackendPlan::Run {
-                argv: configured_uv_argv(request, false, false)?,
-                env: vec![],
-            })
-        }
-        Selection::Packages(_) => Err(BackendError::Unsupported {
-            set: set.name.clone(),
-            reason: "uv repin refreshes the whole uv lock; select the set without a package",
-        }),
-    }
+    let upgrades = match *request.selection {
+        Selection::Full => vec!["--upgrade".to_owned()],
+        Selection::Packages(ref packages) => packages
+            .iter()
+            .map(|package| format!("--upgrade-package={package}"))
+            .collect(),
+    };
+    lock(request, upgrades)
+}
+
+pub(super) fn plan_edit(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    lock(request, Vec::new())
+}
+
+fn lock(request: &Request<'_>, upgrades: Vec<String>) -> Result<BackendPlan, BackendError> {
+    request.online()?;
+    let mut argv = configured_uv_argv(request, false, false)?;
+    argv.extend(upgrades);
+    Ok(BackendPlan::Run {
+        argv,
+        env: Vec::new(),
+    })
 }
 
 pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
@@ -34,7 +42,7 @@ pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
         }),
         Selection::Packages(_) => Err(BackendError::Unsupported {
             set: set.name.clone(),
-            reason: "uv repin refreshes the whole uv lock; select the set without a package",
+            reason: "uv checks the whole lock; select the set without a package",
         }),
     }
 }

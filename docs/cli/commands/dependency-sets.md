@@ -223,11 +223,11 @@ export "$(dx tool_resolve --label @rules_dx//core/quality/artifacts:uv --var DX_
 export "$(dx tool_resolve --label @rules_dx//python:interpreter_tool --var DX_UV_PYTHON --print)"
 ```
 
-- `--apply` runs `uv lock` in the set directory and writes that lock only. A check runs `uv lock --check` and fails with `` `uv lock` exited 1 `` when stale.
+- `--apply` runs `uv lock --upgrade` in the set directory, which moves every package to the newest version that your ranges allow, and writes that lock only. With `set:package` it runs `uv lock --upgrade-package <package>`, which moves only that package. A check runs `uv lock --check` and fails with `` `uv lock` exited 1 `` when stale.
 - Both pass `--no-config --no-cache --no-python-downloads --python <DX_UV_PYTHON>` with an empty environment, so `HOME`, `XDG_CONFIG_HOME` and user `uv.toml` are ignored. `no-build-package` and `no-binary-package` under `[tool.uv]` are passed on as flags. A check with `--offline` adds `--offline`; a lock that needs a download fails with `` `uv lock` exited 1 ``, the same exit as a stale lock.
 - The set is unsupported when your shell sets `UV_INDEX_URL`, `UV_EXTRA_INDEX_URL`, `UV_DEFAULT_INDEX`, `UV_INDEX`, `UV_FIND_LINKS`, `UV_NO_INDEX`, `UV_INDEX_STRATEGY`, `UV_CONFIG_FILE`, `UV_EXCLUDE_NEWER`, `UV_INSECURE_HOST` or `UV_NO_BUILD_ISOLATION`.
 - A `uv.toml` in the set directory or a parent inside the workspace makes the set unsupported. So does a `pyproject.toml` with `[tool.uv.workspace]` in such a parent. A `[tool.uv]` key other than `sources`, `workspace`, `dev-dependencies`, `default-groups`, `conflicts`, `package`, `managed`, `override-dependencies`, `constraint-dependencies`, `no-build-package` or `no-binary-package` also makes the set unsupported.
-- `set:package` without a version is unsupported: the set refreshes as a whole.
+- A check with `set:package` is unsupported: uv checks the whole lock.
 - dx reads `uv.lock` version 1, any revision. A package without a name or a known source is an error that names the file and the line.
 - `dx security` matches every `uv.lock` package against the `pypi` advisories with PEP 440 versions and PEP 503 names. Workspace members and directories inside the workspace are skipped. Other packages from outside pypi.org are [unassessed](audit.md#packages-outside-a-registry). A `security.toml` exception uses `set = "<name>"` and a PEP 440 `versions` range.
 
@@ -395,7 +395,7 @@ use_repo(zig, "zig")
 
 - `zig.lock.json` is `lock`; `build.zig.zon` is the manifest and must sit beside it. Each `.url` dependency needs an `https://` archive URL and a `.hash`. A `.hash` that is missing or does not match the archive fails, and the error prints the right one. `.path` dependencies are skipped.
 - `dx update --apply <set>` runs the pinned Zig resolver, which downloads each new or changed archive and rewrites `zig.lock.json`. `dx update` runs it in check mode. It does not move versions, `<set>:<package>` is refused. `dx update --outdated` checks archives that are GitHub version tags.
-- `dx security` has no advisory source for zig, so it reports the set as not checked.
+- `dx security` checks zig packages like [Bazel modules](audit.md#bazel-modules), by the source each one comes from.
 
 ## opam
 

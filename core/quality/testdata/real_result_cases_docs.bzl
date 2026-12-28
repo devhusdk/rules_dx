@@ -59,7 +59,7 @@ DOCS_CASES = [
     split_case("lychee", "lint", "rst", "rst_links_clean", "//core/quality/testdata/rst_links:site_root", "core/quality/testdata/rst_links/site/guide.rst", "notes.txt", config = "default"),
     split_case("lychee", "lint", "rst", "rst_links_no_root", "//core/quality/testdata/rst_links:no_root", "core/quality/testdata/rst_links/site/guide.rst", "/notes.txt: not checked", config = "default"),
     split_case("lychee", "lint", "rst", "rst_links_dirty", "//core/quality/testdata/rst_links:broken", "core/quality/testdata/rst_links/broken.rst", "gone.rst", config = "default"),
-    split_clean_case("typstyle", "typst", "//core/quality/tests/fixtures/consumer_policy:clean_typst", ["main.typ", "helpers.typ"]),
+    split_clean_case("typstyle", "typst", "//core/quality/tests/fixtures/consumer_policy:clean_typst", ["main.typ", "helpers.typ"], ["core/quality/tests/fixtures/consumer_policy/typst_module/main.typ", "core/quality/tests/fixtures/consumer_policy/typst_module/lib/helpers.typ"]),
     split_case("tinymist", "lint", "typst", "clean", "//core/quality/testdata/split_sources:typst_clean", "core/quality/testdata/split_sources/clean.typ", "unknown_name", config = "default"),
     split_case("tinymist", "lint", "typst", "dirty", "//core/quality/testdata/split_sources:typst_dirty", "core/quality/testdata/split_sources/dirty.typ", "unknown_name", config = "default"),
     split_case("tinymist", "lint", "typst", "today_clean", "//core/quality/testdata/split_sources:typst_today", "core/quality/testdata/split_sources/today.typ", "assertion failed", config = "default"),

@@ -1,4 +1,4 @@
-"""python_test startup: the pytest plugin that notices an early exit, a check that a plain script runs its tests, temp files under TEST_TMPDIR, and LCOV line coverage under `bazel coverage`."""
+"""python_test startup: the pytest plugin that notices an early exit, a check that a plain script runs its tests, temp files under TEST_TMPDIR, real paths inside the runfiles, and LCOV line coverage under `bazel coverage`."""
 
 import atexit
 import importlib
@@ -9,6 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 from types import FrameType
 
+import dx_runfiles_paths
 import rules_py_launcher_env
 
 _PYTEST_RUNNER_OPTION = "-Xdx_pytest_runner"
@@ -159,3 +160,4 @@ _check_plain_script()
 _load_exit_plugin()
 rules_py_launcher_env.set_test_tmpdir()
 _install()
+dx_runfiles_paths.install()

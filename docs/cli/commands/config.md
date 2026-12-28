@@ -204,7 +204,7 @@ When your repo has a config for one of these formatters in the root, such as `.c
 - `dx config override` does not work for these tools. Write the file yourself.
 - `latexindent`: the plain tool reads these files only with `-l`, and then merges all of them. `dx format` reads the first one only.
 - `prettier`: dx does not read a JavaScript or TypeScript config, the `prettier` key in `package.json`, or `.prettierignore`.
-- `prettier`: `dx format` fails when your config has a `plugins` key that names an npm package. dx loads the plugins for XML, Gherkin, PHP, Astro, Svelte and Dockerfiles itself, so remove the key. If your editor needs it, give dx a second config without `plugins` through a [`dx_tool_config`](quality-tools.md#tool-config-files).
+- `prettier`: `plugins` can name `prettier-plugin-astro`, `prettier-plugin-svelte`, `prettier-plugin-gherkin`, `prettier-plugin-sh`, `@prettier/plugin-xml` and `@prettier/plugin-php`. dx uses its own version of each, and loads it for its file types also when you do not name it. `dx format` fails on any other npm package there. If your editor needs one, give dx a second config without it through a [`dx_tool_config`](quality-tools.md#tool-config-files).
 
 ### Config in a subfolder
 

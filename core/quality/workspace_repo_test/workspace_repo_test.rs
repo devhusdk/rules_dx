@@ -683,6 +683,36 @@ def dx_generated_policy(name, **_kwargs):
             "a package that rules_dx ships and the user links"
         );
 
+        let dart = || {
+            let labels = case.bazel(&[
+                "query",
+                "--repo_env=DX_FAMILIES=dart",
+                "--repo_env=DX_CONFIGS=analysis_options.yaml",
+                "--output=label_kind",
+                "deps(@dx_workspace//:dart, 1)",
+            ]);
+            assert!(labels.status.success(), "{}", labels.combined());
+            labels.stdout
+        };
+        case.write(
+            "analysis_options.yaml",
+            "include: package:lints/core.yaml\n",
+        );
+        case.write("BUILD.bazel", "");
+        let plain = dart();
+        assert!(plain.contains("dx_tool_config rule "), "{plain}");
+        case.write(
+            "BUILD.bazel",
+            "load(\"//core:defs.bzl\", dart_config = \"dx_tool_config\")\n\ndart_config(\n    name = \"options\",\n    src = \"analysis_options.yaml\",\n    tool = \"dart\",\n    visibility = [\"//visibility:public\"],\n)\n",
+        );
+        let wrapped = dart();
+        assert!(
+            wrapped
+                .lines()
+                .any(|line| line == "dx_tool_config rule //:options"),
+            "a config that a target wraps later: {wrapped}"
+        );
+
         let clippy = |listed: &str| {
             let listing = format!("--repo_env=DX_CONFIGS={listed}");
             let rust = "--repo_env=DX_FAMILIES=rust";

@@ -17,13 +17,13 @@ def hello_record(lcov)
   end
 end
 
-def probe_coverage
-  dir = File.join(ENV.fetch("TEST_TMPDIR"), "child")
+def probe_coverage(name)
+  dir = File.join(ENV.fetch("TEST_TMPDIR"), name)
   Dir.mkdir(dir)
-  child = File.join(File.dirname(__FILE__), "hello_test.rb")
+  child = File.join(File.dirname(__FILE__), name)
   ok = system({ "COVERAGE_DIR" => dir }, RbConfig.ruby, child)
   probe_fail("child '#{child}' exited #{$?.inspect}") unless ok # LCOV_EXCL_LINE - reason: failure path, issue: 3954
-  lcov = Dir.glob("*.dat", base: dir).map { |name| File.read(File.join(dir, name)) }.join
+  lcov = Dir.glob("*.dat", base: dir).map { |report| File.read(File.join(dir, report)) }.join
   record = hello_record(lcov)
   probe_fail("no SF:#{HELLO_SF} in child LCOV:\n#{lcov}") if record.nil? # LCOV_EXCL_LINE - reason: failure path, issue: 3954
   sf = record.lines.find { |line| line.start_with?("SF:") }.chomp
@@ -33,7 +33,7 @@ def probe_coverage
 end
 
 if ENV["COVERAGE"] == "1"
-  probe_coverage
+  %w[hello_test.rb hello_from_root.rb].each { |name| probe_coverage(name) }
 else
   # LCOV_EXCL_START - reason: runs only outside coverage, issue: 3954
   probe_fail("SimpleCov loaded outside coverage") if defined?(SimpleCov)

@@ -13,6 +13,7 @@ use_repo(dx_langs, "dx_langs")
 dx = use_extension("//core:extensions.bzl", "dx")
 dx.tools(language = "cc", format = [], lint = ["clang_tidy"], typecheck = [])
 dx.tools(language = "css", format = [], lint = ["ast_grep", "stylelint"])
+dx.tools(language = "elixir", format = [], lint = ["credo"], typecheck = [])
 dx.tools(language = "fortran", format = [], lint = ["fortitude"], typecheck = [])
 dx.tools(language = "javascript", format = [], lint = ["eslint"])
 dx.tools(language = "json", format = [], lint = ["biome"])
@@ -44,7 +45,7 @@ def dx_generated_policy(name, **_kwargs):
     native.filegroup(name = name)
 "#;
 
-    const FAMILIES: &str = "--repo_env=DX_FAMILIES=ansible,api_spec,cc,cloudformation,csharp,css,dockerfile,fortran,fsharp,gherkin,javascript,json,julia,kotlin,latex,lua,markdown,perl,php,python,qml,ruby,scala,swift,terraform";
+    const FAMILIES: &str = "--repo_env=DX_FAMILIES=ansible,api_spec,cc,cloudformation,csharp,css,dockerfile,elixir,fortran,fsharp,gherkin,javascript,json,julia,kotlin,latex,lua,markdown,perl,php,python,qml,ruby,scala,swift,terraform";
 
     const OFF_TOOLS_BUILD: &str = r#"load("@dx_workspace//:defs.bzl", "OFF_TOOL_FLAGS")
 
@@ -515,6 +516,12 @@ def dx_generated_policy(name, **_kwargs):
         );
         for (tool, root, text, want) in [
             (
+                "credo",
+                ".credo.exs",
+                "%{configs: [%{name: \"default\", requires: [\"./checks/a.ex\"]}]}\n",
+                ".credo.exs: remove `requires`",
+            ),
+            (
                 "phpcs",
                 "phpcs.xml",
                 "<ruleset><rule ref=\"vendor/acme\"/></ruleset>\n",
@@ -548,6 +555,8 @@ def dx_generated_policy(name, **_kwargs):
         for (tool, file) in [
             ("cfn_lint", ".cfnlintrc.yml"),
             ("clang_tidy", ".clang-tidy"),
+            ("credo", ".credo.exs"),
+            ("credo", "config/.credo.exs"),
             ("csharpier", ".csharpierrc.yml"),
             ("fortitude", ".fortitude.toml"),
             ("fsharplint", "fsharplint.json"),

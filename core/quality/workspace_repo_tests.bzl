@@ -422,6 +422,20 @@ def workspace_repo_unit_tests(name):
                 ],
             ),
             expect_equal(
+                "a Credo config may not load plugins or checks",
+                [
+                    refused_settings("credo", text)
+                    for text in [
+                        "%{configs: [%{name: \"default\", plugins: [], requires: [ # none\n  ]}]}\n",
+                        "%{configs: [\n  %{\n    requires: [\n      \"./checks/a.ex\"\n    ],\n    plugins: [{Acme, []}]\n  }\n]}\n",
+                        "%{configs: [%{requires: checks}]}\n",
+                        "# requires: [\"a.ex\"]\n%{configs: [%{name: \" requires: a\", files: %{excluded: [~r\"/a#b/\"]}, plugins: [Acme]}]}\n",
+                        "%{requires: [Acme]}\n",
+                    ]
+                ],
+                [[], ["plugins", "requires"], ["requires"], ["plugins"], ["requires"]],
+            ),
+            expect_equal(
                 "a reference in a folder resolves from that folder",
                 [normalized(value, "a/b") for value in ["../ruff.toml", "c.toml", "../../../up.toml"]],
                 ["a/ruff.toml", "a/b/c.toml", None],

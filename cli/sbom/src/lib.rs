@@ -1,7 +1,5 @@
 extern crate alloc;
 
-pub mod cyclonedx;
-
 #[cfg(test)]
 mod tests;
 use alloc::collections::BTreeSet;

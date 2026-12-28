@@ -20,7 +20,7 @@ impl CommandSpec {
 #[inline]
 pub fn spec(command: Command) -> CommandSpec {
     match command {
-        Command::Lint | Command::Typecheck | Command::Security => CommandSpec {
+        Command::Lint | Command::Typecheck | Command::Security | Command::License => CommandSpec {
             command,
             reports: &[StandardFormat::Sarif],
         },
@@ -79,14 +79,6 @@ pub fn spec(command: Command) -> CommandSpec {
             command,
             reports: &[],
         },
-        Command::License => CommandSpec {
-            command,
-            reports: &[
-                StandardFormat::Sarif,
-                StandardFormat::Spdx,
-                StandardFormat::Cyclonedx,
-            ],
-        },
     }
 }
 
@@ -139,8 +131,6 @@ mod tests {
             StandardFormat::Sources,
             StandardFormat::Failures,
             StandardFormat::Results,
-            StandardFormat::Spdx,
-            StandardFormat::Cyclonedx,
         ] {
             assert_eq!(StandardFormat::parse(format.name()), Some(format));
         }
@@ -159,8 +149,6 @@ mod tests {
             StandardFormat::Sources,
             StandardFormat::Failures,
             StandardFormat::Results,
-            StandardFormat::Spdx,
-            StandardFormat::Cyclonedx,
         ] {
             assert!(
                 Command::value_variants()

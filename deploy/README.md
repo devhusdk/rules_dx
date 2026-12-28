@@ -1905,8 +1905,8 @@ Exit codes:
 ## sbom
 
 An SBOM (software bill of materials) lists the packages inside something you
-ship. Every `*_deploy` macro that ships files, and every `rust_binary`, has one
-as `<name>.sbom`. You declare nothing:
+ship. Every `*_deploy` macro that ships files, and every `*_binary` target you
+write with a rules_dx macro, has one as `<name>.sbom`. You declare nothing:
 
 ```starlark
 load("@rules_dx//deploy:defs.bzl", "github_deploy")
@@ -1930,7 +1930,8 @@ attests it to the image. A build of `//...` skips it.
 It lists the third-party packages that your files depend on, with their
 version, license and package URL. It reads them from the build targets, so you
 do not name lock files. A package with no information is listed by the name of
-its repository, with the license `NOASSERTION`.
+its repository, with the license `NOASSERTION`. Many C and C++ packages carry
+no information, so their entries have only that name.
 
 ```starlark
 github_deploy(

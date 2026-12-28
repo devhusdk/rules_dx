@@ -144,7 +144,7 @@ dx test //... --report junit=out/junit.xml --report failures=out/failures.json
 | `coverage`                      | `lcov`, `sources`, `failures`, `results`                         |
 | `lint`, `typecheck`, `security` | `sarif`                                                          |
 | `check`                         | `sarif`, `results`, and with `--coverage` also `lcov`, `sources` |
-| `license`                       | `sarif`, `spdx`, `cyclonedx`                                     |
+| `license`                       | `sarif`                                                          |
 
 ## Output
 

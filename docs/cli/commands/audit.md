@@ -19,7 +19,6 @@ More examples:
 dx security --offline --fail-on warning
 dx security --report sarif=security.sarif //apps/web/...
 dx license --fail-on error //...
-dx license --report spdx=sbom.spdx.json --report cyclonedx=sbom.cdx.json
 ```
 
 ## Usage
@@ -27,7 +26,7 @@ dx license --report spdx=sbom.spdx.json --report cyclonedx=sbom.cdx.json
 ```text
 dx security [--here] [--offline] [--fail-on info|warning|error] [--report sarif=<dest>] [--accept <advisory>[:<package>]|package:<set>:<package>:<source>[:<revision>] --reason <text> --expires <YYYY-MM-DD>] [scope...] [-- bazel-options...]
 dx security --verify <file> --repo <owner/name> [--bundle <file>.sigstore.json]
-dx license  [--here] [--offline] [--fail-on info|warning|error] [--report sarif|spdx|cyclonedx=<dest>] [--accept <package> --reason <text> --expires <YYYY-MM-DD>] [scope...]
+dx license  [--here] [--offline] [--fail-on info|warning|error] [--report sarif=<dest>] [--accept <package> --reason <text> --expires <YYYY-MM-DD>] [scope...]
 ```
 
 ## Flags
@@ -38,8 +37,6 @@ dx license  [--here] [--offline] [--fail-on info|warning|error] [--report sarif|
 | `--offline`                                                                            | Runs without network. `dx security` uses the [advisory data](#advisory-data) on disk and fails when there is none. `dx license` needs no advisory data. |
 | `--fail-on info\|warning\|error`                                                       | Fails on findings at this severity or above. Default `warning`. Not with `--accept` or `--verify`.                                                      |
 | `--report sarif=<dest>`                                                                | Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout. No report goes with `--accept` or `--verify`.              |
-| `--report spdx=<dest>`                                                                 | `dx license` only. Writes an SPDX 2.3 JSON SBOM (software bill of materials) of the scoped dependencies and their licenses.                             |
-| `--report cyclonedx=<dest>`                                                            | `dx license` only. Writes a CycloneDX 1.6 JSON SBOM of the scoped dependencies with purl, version and license.                                          |
 | `--accept <finding>`                                                                   | Adds an exception for a finding instead of reporting it. Needs `--reason` and `--expires`. Repeatable. See [Accept a finding](#accept-a-finding).       |
 | `--reason <text>`                                                                      | Why the accepted finding is allowed. Needs `--accept`.                                                                                                  |
 | `--expires <YYYY-MM-DD>`                                                               | When the exception must be reviewed again. Needs `--accept`.                                                                                            |
@@ -148,7 +145,9 @@ JSON emits `command_started`, the events below and `command_finished`. Each find
 
 ## Reports
 
-`dx security` writes `sarif`. `dx license` writes `sarif`, `spdx` and `cyclonedx`.
+`dx security` and `dx license` write `sarif`. For a list of the packages in
+something you ship, build its
+[`.sbom` target](https://github.com/devhusdk/rules_dx/blob/main/deploy/README.md#sbom).
 
 - A relative destination is relative to the workspace root. Parent directories must exist.
 - Two reports with the same destination fail before anything runs.

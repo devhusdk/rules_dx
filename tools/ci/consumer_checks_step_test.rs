@@ -87,7 +87,6 @@ local_path_override(
             .arg(checks_script(&steps))
             .env("BAZEL_CONFIG", "")
             .env("BB_ARGS", "")
-            .env("DX_BUF_BREAKING", "false")
             .env("DX_CHECK_LINES", "check|check||true")
             .env("DX_LINK_CHECK_ONLINE", "false")
             .env("GITHUB_STEP_SUMMARY", &summary)

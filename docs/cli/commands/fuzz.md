@@ -151,7 +151,7 @@ dx: fuzz_crash: //pkg:parser crashed
 next: run `dx run //pkg:parser_run -- --repro .cache/dx/fuzz/pkg/parser/crash-<hash>` to replay the crash.
 ```
 
-A runner that stops for another reason prints `dx: fuzz_failed: <runner> exited <code>` and a `next:` line. dx then goes on with the next target. Run `dx explain fuzz_crash` or `dx explain fuzz_failed` to read more. No `dx-fuzz` target in scope prints `dx: no dx-fuzz targets in scope`.
+A runner that stops for another reason prints `dx: fuzz_failed: <runner> exited <code>` and a `next:` line. dx then goes on with the next target. No `dx-fuzz` target in scope prints `dx: no dx-fuzz targets in scope`.
 
 Press Ctrl-C to stop. dx exits `130`, starts no further target and records no crash. An OCaml program that is killed with `SIGKILL`, often for lack of memory, is not a crash either.
 

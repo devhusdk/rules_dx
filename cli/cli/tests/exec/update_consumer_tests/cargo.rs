@@ -405,7 +405,8 @@ fn module_config_errors_skip_the_usage_banner_that_selector_errors_print() {
             wrong_manifest,
             "update",
             format!(
-                "dx: invalid_config: invalid MODULE.bazel: dependency set \"crates\" manifest \"rs/cargo.toml\" must be named Cargo.toml for ecosystem cargo\n{}\n",
+                "dx: invalid_config: invalid MODULE.bazel: dependency set \"crates\" manifest \"rs/cargo.toml\" must be named Cargo.toml for ecosystem cargo\n{}\n{}\n",
+                ErrorCode::InvalidConfig.explanation(),
                 ErrorCode::InvalidConfig.next()
             ),
         ),

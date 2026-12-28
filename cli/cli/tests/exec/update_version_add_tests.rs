@@ -1,3 +1,4 @@
+use dx_error::code::ErrorCode;
 use super::test_support::Harness;
 use dx_plan::args;
 use dx_testing::cli;
@@ -40,7 +41,8 @@ fn check_mode_reports_pending_add_without_writing() {
     assert_eq!(
         err,
         format!(
-            "dx: package_edit_failed: add pending: dx_crates:serde 1.0.200 is not declared in {CARGO_PATH}\nnext: run `dx add dx_crates:serde 1.0.200 --apply`.\n"
+            "dx: package_edit_failed: add pending: dx_crates:serde 1.0.200 is not declared in {CARGO_PATH}\n{}\nnext: run `dx add dx_crates:serde 1.0.200 --apply`.\n",
+            ErrorCode::PackageEditFailed.explanation()
         )
     );
     assert_eq!(read(&harness, CARGO_PATH), before);
@@ -170,7 +172,10 @@ fn configured_cargo_set_adds_to_its_own_manifest_and_repins() {
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
         err,
-        "dx: package_edit_failed: add pending: crates:anyhow 1.0.0 is not declared in rs/a/Cargo.toml\nnext: run `dx add crates:anyhow 1.0.0 --apply`.\n"
+        format!(
+            "dx: package_edit_failed: add pending: crates:anyhow 1.0.0 is not declared in rs/a/Cargo.toml\n{}\nnext: run `dx add crates:anyhow 1.0.0 --apply`.\n",
+            ErrorCode::PackageEditFailed.explanation()
+        )
     );
     assert_unchanged(
         &harness,
@@ -301,7 +306,10 @@ fn configured_npm_set_adds_to_its_own_package_json() {
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
         err,
-        "dx: package_edit_failed: add pending: web:left-pad 1.3.0 is not declared in web/package.json\nnext: run `dx add web:left-pad 1.3.0 --apply`.\n"
+        format!(
+            "dx: package_edit_failed: add pending: web:left-pad 1.3.0 is not declared in web/package.json\n{}\nnext: run `dx add web:left-pad 1.3.0 --apply`.\n",
+            ErrorCode::PackageEditFailed.explanation()
+        )
     );
     assert_unchanged(&harness, &[("web/package.json", PACKAGE_JSON)]);
     let (code_2, out_2, err_2) = harness.run(&["add", "web:left-pad", "1.3.0", "--apply"]);
@@ -353,7 +361,10 @@ fn configured_go_set_add_check_names_its_go_mod() {
     assert_eq!(code, 1i32, "{err}");
     assert_eq!(
         err,
-        "dx: package_edit_failed: add pending: go:github.com/pkg/errors 0.9.1 is not declared in third_party/go/go.mod\nnext: run `dx add go:github.com/pkg/errors 0.9.1 --apply`.\n"
+        format!(
+            "dx: package_edit_failed: add pending: go:github.com/pkg/errors 0.9.1 is not declared in third_party/go/go.mod\n{}\nnext: run `dx add go:github.com/pkg/errors 0.9.1 --apply`.\n",
+            ErrorCode::PackageEditFailed.explanation()
+        )
     );
     assert_unchanged(&harness, &[("third_party/go/go.mod", go_mod)]);
 }
@@ -462,7 +473,10 @@ fn remove_takes_the_package_out_of_the_manifest_and_refreshes_the_whole_set() {
     assert_eq!(code, 1i32, "{err}");
     assert_eq!(
         err,
-        "dx: package_edit_failed: remove pending: crates:serde is declared in rs/a/Cargo.toml\nnext: run `dx remove crates:serde --apply`.\n"
+        format!(
+            "dx: package_edit_failed: remove pending: crates:serde is declared in rs/a/Cargo.toml\n{}\nnext: run `dx remove crates:serde --apply`.\n",
+            ErrorCode::PackageEditFailed.explanation()
+        )
     );
     assert_unchanged(&harness, &[("rs/a/Cargo.toml", CARGO_A)]);
     let (applied, out, applied_err) = harness.run(&["remove", "crates:serde", "--apply"]);

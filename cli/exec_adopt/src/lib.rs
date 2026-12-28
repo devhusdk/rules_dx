@@ -6,7 +6,6 @@ mod claude_md;
 mod completion;
 mod config;
 mod copilot_md;
-mod explain;
 mod import;
 mod init;
 mod init_files;
@@ -105,7 +104,6 @@ fn execute_with(invocation: &Invocation, env: AdoptEnv<'_>, patches: &[Module]) 
         Command::Status => status::execute_status(invocation, env),
         Command::Config => config::execute_config(invocation, env.workspace, env.out, env.err),
         Command::Completion => completion::execute_completion(invocation, env.out, env.err),
-        Command::Explain => explain::execute_explain(invocation, env.out, env.err),
         Command::Security
         | Command::License
         | Command::Lint
@@ -120,7 +118,6 @@ fn execute_with(invocation: &Invocation, env: AdoptEnv<'_>, patches: &[Module]) 
         | Command::Deploy
         | Command::Check
         | Command::Clean
-        | Command::Lock
         | Command::Add
         | Command::Remove
         | Command::Update
@@ -276,11 +273,6 @@ mod tests {
             &["upgrade", "--to=2.0.0", "--output=json"],
             &["completion", "bash"],
         ]);
-    }
-
-    #[test]
-    fn explain_output_truncation_fails_at_each_document_boundary() {
-        truncation_fails_at_each_document_boundary(&[&["explain"], &["explain", "lock_stale"]]);
     }
 
     #[test]

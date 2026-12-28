@@ -240,6 +240,9 @@ var writtenAttrs = map[string]attrCheck{
 	"data": anyOf(ofKinds(anyValue, "elixir_app"), ofKinds(onlyValue(GoTestData()), "go_test", "go_bench"), func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{ManifestName("julia")}))
 	}),
+	"dep_group": ofKinds(textValue(func(args language.GenerateArgs, _ *rule.Rule, group string) bool {
+		return !GonePythonDepGroup(args.Config, group)
+	}), "python_bench", "python_binary", "python_library", "python_test"),
 	"edition":       anyValue,
 	"emit_warnings": ofKinds(onlyValue(true), "rust_build_script"),
 	"gpu_archs": func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {

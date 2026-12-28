@@ -4,7 +4,7 @@ dependencies = ["idna"]
 
 [dependency-groups]
 prod = []
-test = ["pytest"]
+test = ["pytest", "pytest-benchmark"]
 
 [tool.dx.dep-group-folders]
 prod = ["app"]

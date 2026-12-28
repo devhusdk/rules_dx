@@ -84,6 +84,20 @@ pub fn project_packages(project: &str) -> Vec<&str> {
 }
 
 #[inline]
+pub fn spec_version(text: &str) -> Result<Option<u64>, Error> {
+    Ok(
+        top_level(checked(text)?, "cabal-version").and_then(|version| {
+            version
+                .trim_start_matches(|ch: char| !ch.is_ascii_digit())
+                .split(|ch: char| !ch.is_ascii_digit())
+                .next()?
+                .parse()
+                .ok()
+        }),
+    )
+}
+
+#[inline]
 pub fn version(text: &str) -> Result<Vec<u64>, Error> {
     top_level(checked(text)?, "version")
         .and_then(|version| version.split('.').map(|part| part.parse().ok()).collect())

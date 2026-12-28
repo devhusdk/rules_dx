@@ -51,6 +51,36 @@ fn unparsed(rel: &str) -> impl Fn(Error) -> DependencySetsError {
     }
 }
 
+#[inline]
+pub fn cabal_manifests(
+    workspace: &Path,
+    manifest: &str,
+) -> Result<Vec<String>, DependencySetsError> {
+    let Some(text) = read(workspace, manifest)? else {
+        return Ok(Vec::new());
+    };
+    let dir = manifest.rsplit_once('/').map_or("", |(dir, _)| dir);
+    let dirs = subdirs(workspace);
+    let files = file_names(workspace);
+    let listed = project_packages(&text);
+    if listed.is_empty() {
+        return matching_in(dir, ".", CABAL_FILES, &files);
+    }
+    let mut found = Vec::new();
+    for package in listed.iter().filter(|package| !package.contains("://")) {
+        let entry = package.trim_end_matches('/');
+        let (member, file) = if name_matches(CABAL_FILES, entry) {
+            entry.rsplit_once('/').unwrap_or((".", entry))
+        } else {
+            (entry, CABAL_FILES)
+        };
+        for rel in member_dirs(manifest, dir, member, &dirs)? {
+            found.extend(matching_in(dir, &rel, file, &files)?);
+        }
+    }
+    Ok(found)
+}
+
 fn members_of(
     workspace: &Path,
     set: &DependencySet,
@@ -113,26 +143,7 @@ fn members_of(
                 .collect();
             Ok(at(&dir, &projects, manifest))
         }
-        Ecosystem::Cabal => {
-            let Some(text) = read(workspace, manifest)? else {
-                return Ok(Vec::new());
-            };
-            let listed = project_packages(&text);
-            if listed.is_empty() {
-                return matching(&dir, CABAL_FILES, &files);
-            }
-            let mut found = Vec::new();
-            for package in listed.iter().filter(|package| !package.contains("://")) {
-                let entry = package.trim_end_matches('/');
-                let (member, file) = if name_matches(CABAL_FILES, entry) {
-                    entry.rsplit_once('/').unwrap_or((".", entry))
-                } else {
-                    (entry, CABAL_FILES)
-                };
-                found.extend(globbed(&[member], file)?);
-            }
-            Ok(found)
-        }
+        Ecosystem::Cabal => cabal_manifests(workspace, manifest),
         Ecosystem::Hex => {
             let Some(text) = read(workspace, manifest)? else {
                 return Ok(Vec::new());

@@ -34,6 +34,7 @@ single_version_override(
         "//patches:rules_rs/nested_path_dependencies.patch",
         "//patches:rules_rs/registered_toolchains_lazy.patch",
         "//patches:rules_rs/path_dependency_aliases.patch",
+        "//patches:rules_rs/crate_build_paths.patch",
     ],
     version = "0.2.7",
 )
@@ -1243,7 +1244,7 @@ single_version_override(
 )
 
 ruby_coverage = use_extension("//ruby/private/coverage:extensions.bzl", "ruby_coverage")
-use_repo(ruby_coverage, "dx_ruby_bench_gems", "dx_ruby_coverage_gems")
+use_repo(ruby_coverage, "dx_ruby_bench_gems", "dx_ruby_coverage_gems", "dx_ruby_fuzz_gems")
 
 dx_platforms = use_extension("//platforms/private:extension.bzl", "dx_platforms")
 use_repo(dx_platforms, "dx_platforms")

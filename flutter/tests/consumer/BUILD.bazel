@@ -1,6 +1,7 @@
 # dx: written once, yours to edit
 
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "toml_library", "yaml_library")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("@rules_dx//dart:defs.bzl", "dart_package_metadata")
 load("@rules_dx//flutter:defs.bzl", "flutter_library")
 
@@ -14,6 +15,8 @@ flutter_library(
     srcs = ["lib/greet.dart"],
     package = ":pubspec-metadata",
 )
+
+dx_dependency_set(name = "pub_deps")
 
 markdown_library(
     name = "markdown_files",

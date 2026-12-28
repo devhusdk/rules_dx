@@ -2,8 +2,10 @@ use super::*;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use core::cell::Cell;
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 #[cfg(windows)]
 use dx_process_core::capture;
+use std::sync::Mutex;
 
 const SFX: &str = "TVotc3R1Yi1jb250YWlucy1uby1zaWduYXR1cmU3eryvJxwABIK7nK4aAAAAAAAAAKgAAAAAAAAA6mj8PAEAA2Jhc2gAAQAGd3JhcHBlcgABAAJnaXQAAQQGAAMJCAsHCgG0Lue0PsAhBk0Ef+sABwsDAAEhIQEWASEhARYBISEBFgwEBwMACAoB3IIFvtKEVM98YY5RAAAFAxFhAHUAcwByAC8AYgBpAG4ALwBiAGEAcwBoAC4AZQB4AGUAAABjAG0AZAAvAGcAaQB0AC4AZQB4AGUAAAB1AGMAcgB0ADYANAAvAGIAaQBuAC8AZwBpAHQALgBlAHgAZQAAAAAA";
 const SFX_SHA256: &str = "148b60fa773848f72622ebd9745e5ce3fe63a812e59c421612ac518c99c1aacf";
@@ -30,15 +32,31 @@ fn portable_git() -> PortableGit {
     }
 }
 
-fn writes_sfx<'input>(
-    sha: &'input str,
-    calls: &'input Cell<u32>,
-) -> impl Fn(&Path) -> Result<String, String> + 'input {
-    move |dest| {
-        calls.set(calls.get() + 1);
+fn downloads(run: impl Fn(&Path) -> Result<String, String> + Send + Sync + 'static) -> Download {
+    Arc::new(run)
+}
+
+fn writes_sfx(sha: &str, calls: &Arc<AtomicU32>) -> Download {
+    let sha = sha.to_owned();
+    let calls = Arc::clone(calls);
+    downloads(move |dest| {
+        let _previous = calls.fetch_add(1, Ordering::SeqCst);
         fs::write(dest, bytes(SFX)).map_err(|error| error.to_string())?;
-        Ok(sha.to_owned())
-    }
+        Ok(sha.clone())
+    })
+}
+
+fn provide(cache: &Path, pin: &Pin, download: Download) -> Result<PortableGit, String> {
+    ensure(cache, pin, download, &|| false)
+}
+
+fn entries(cache: &Path) -> Vec<OsString> {
+    let mut names: Vec<_> = fs::read_dir(cache.join("portable-git"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    names.sort();
+    names
 }
 
 #[test]
@@ -87,9 +105,9 @@ fn extract_never_writes_outside_the_destination() {
 #[test]
 fn ensure_fetches_once_and_reuses_the_cache() {
     let cache = dx_test_scratch::tempdir("dx-portable-git-");
-    let calls = Cell::new(0);
+    let calls = Arc::default();
     let download = writes_sfx(SFX_SHA256, &calls);
-    let first = ensure(cache.path(), &fixture_pin(), &download).expect("first");
+    let first = provide(cache.path(), &fixture_pin(), Arc::clone(&download)).expect("first");
     assert_eq!(
         first.root,
         cache.path().join("portable-git").join("1.0.0.1-x86_64")
@@ -100,47 +118,43 @@ fn ensure_fetches_once_and_reuses_the_cache() {
         fs::read(first.git_for(Some(OsStr::new("UCRT64")))).unwrap(),
         b"wrapper"
     );
-    let second = ensure(cache.path(), &fixture_pin(), &download).expect("second");
+    let second = provide(cache.path(), &fixture_pin(), download).expect("second");
     assert_eq!(second, first);
-    assert_eq!(calls.get(), 1);
-    let leftovers: Vec<_> = fs::read_dir(cache.path().join("portable-git"))
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name())
-        .collect();
-    assert_eq!(leftovers, ["1.0.0.1-x86_64"]);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(entries(cache.path()), [INSTALL_LOCK, "1.0.0.1-x86_64"]);
 }
 
 #[test]
 fn ensure_refuses_a_download_with_the_wrong_checksum() {
     let cache = dx_test_scratch::tempdir("dx-portable-git-");
-    let calls = Cell::new(0);
     let wrong = "0".repeat(64);
-    let error = ensure(cache.path(), &fixture_pin(), &writes_sfx(&wrong, &calls)).unwrap_err();
+    let download = writes_sfx(&wrong, &Arc::default());
+    let error = provide(cache.path(), &fixture_pin(), download).unwrap_err();
     assert!(error.contains("expected 148b60fa"), "{error}");
     assert!(
         error.starts_with("PortableGit-1.0.0.1-64-bit.7z.exe has"),
         "{error}"
     );
-    let portable = cache.path().join("portable-git");
-    assert_eq!(fs::read_dir(portable).unwrap().count(), 0);
+    assert_eq!(entries(cache.path()), [INSTALL_LOCK]);
 }
 
 #[test]
 fn ensure_refuses_an_archive_without_the_real_git() {
     let cache = dx_test_scratch::tempdir("dx-portable-git-");
-    let calls = Cell::new(0);
     let pin = Pin {
         prefix: "clangarm64",
         ..fixture_pin()
     };
-    let error = ensure(cache.path(), &pin, &writes_sfx(SFX_SHA256, &calls)).unwrap_err();
+    let download = writes_sfx(SFX_SHA256, &Arc::default());
+    let error = provide(cache.path(), &pin, download).unwrap_err();
     assert!(error.contains("does not contain clangarm64"), "{error}");
 }
 
 #[test]
 fn ensure_reports_a_failed_download() {
     let cache = dx_test_scratch::tempdir("dx-portable-git-");
-    let error = ensure(cache.path(), &fixture_pin(), &|_| Err("offline".to_owned())).unwrap_err();
+    let download = downloads(|_| Err("offline".to_owned()));
+    let error = provide(cache.path(), &fixture_pin(), download).unwrap_err();
     assert_eq!(error, "offline");
 }
 
@@ -150,15 +164,81 @@ fn ensure_replaces_an_unfinished_install() {
     let root = cache.path().join("portable-git").join("1.0.0.1-x86_64");
     fs::create_dir_all(root.join("usr")).unwrap();
     fs::write(root.join("usr").join("stale"), b"x").unwrap();
-    let calls = Cell::new(0);
-    let git = ensure(
-        cache.path(),
-        &fixture_pin(),
-        &writes_sfx(SFX_SHA256, &calls),
-    )
-    .unwrap();
+    let download = writes_sfx(SFX_SHA256, &Arc::default());
+    let git = provide(cache.path(), &fixture_pin(), download).unwrap();
     assert!(git.bash().is_file());
     assert!(!root.join("usr").join("stale").exists());
+}
+
+#[test]
+fn ensure_waits_for_another_install_instead_of_replacing_it() {
+    let cache = dx_test_scratch::tempdir("dx-portable-git-");
+    let parent = cache.path().join("portable-git");
+    let other = lock_installs(&parent, &|| false).expect("other dx");
+    let root = parent.join("1.0.0.1-x86_64");
+    let calls = Arc::default();
+    let download = writes_sfx(SFX_SHA256, &calls);
+    let held = Cell::new(Some(other));
+    let git = ensure(cache.path(), &fixture_pin(), download, &|| {
+        if let Some(lock) = held.take() {
+            fs::create_dir_all(&root).unwrap();
+            fs::write(root.join("in-use"), b"x").unwrap();
+            fs::write(root.join(MARKER), b"sha").unwrap();
+            drop(lock);
+        }
+        false
+    })
+    .expect("install");
+    assert_eq!(git.root, root);
+    assert!(root.join("in-use").is_file());
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn ensure_removes_the_staging_folders_of_stopped_runs() {
+    let cache = dx_test_scratch::tempdir("dx-portable-git-");
+    let abandoned = cache
+        .path()
+        .join("portable-git")
+        .join("0.9-x86_64.partial-1");
+    fs::create_dir_all(&abandoned).unwrap();
+    fs::write(abandoned.join("half"), b"x").unwrap();
+    let download = writes_sfx(SFX_SHA256, &Arc::default());
+    let _git = provide(cache.path(), &fixture_pin(), download).expect("install");
+    assert_eq!(entries(cache.path()), [INSTALL_LOCK, "1.0.0.1-x86_64"]);
+}
+
+#[test]
+fn an_interrupt_ends_a_silent_download_and_its_staging() {
+    let cache = dx_test_scratch::tempdir("dx-portable-git-");
+    let interrupted = Arc::new(AtomicBool::new(false));
+    let (release, blocked) = mpsc::channel::<()>();
+    let blocked = Mutex::new(blocked);
+    let raise = Arc::clone(&interrupted);
+    let download = downloads(move |dest| {
+        fs::write(dest, b"half").map_err(|error| error.to_string())?;
+        raise.store(true, Ordering::SeqCst);
+        let _released = blocked.lock().unwrap().recv();
+        Err("released".to_owned())
+    });
+    let error = ensure(cache.path(), &fixture_pin(), download, &|| {
+        interrupted.load(Ordering::SeqCst)
+    })
+    .unwrap_err();
+    assert_eq!(error, INTERRUPTED);
+    assert_eq!(entries(cache.path()), [INSTALL_LOCK]);
+    drop(release);
+}
+
+#[test]
+fn an_interrupt_ends_the_wait_for_another_install() {
+    let cache = dx_test_scratch::tempdir("dx-portable-git-");
+    let _other = lock_installs(&cache.path().join("portable-git"), &|| false).expect("other dx");
+    let calls = Arc::default();
+    let download = writes_sfx(SFX_SHA256, &calls);
+    let error = ensure(cache.path(), &fixture_pin(), download, &|| true).unwrap_err();
+    assert_eq!(error, INTERRUPTED);
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
 }
 
 #[test]

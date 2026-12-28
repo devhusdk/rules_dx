@@ -1,9 +1,16 @@
 #[cfg(test)]
 #[path = "portable_git_tests.rs"]
 mod portable_git_tests;
+use alloc::sync::Arc;
+use core::fmt::Display;
+use core::time::Duration;
 use std::ffi::{OsStr, OsString};
+use std::fs::{File, OpenOptions, TryLockError};
 use std::io::Cursor;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::thread;
 
+use dx_error::stdio;
 use dx_http::Client;
 use dx_http::Settings;
 use dx_path::host::Os;
@@ -20,6 +27,10 @@ const SIGNATURE: [u8; 6] = [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C];
 const MAX_SIGNATURE_CANDIDATES: usize = 16;
 const DOWNLOAD_LIMIT: u64 = 1 << 30;
 const MARKER: &str = ".dx-complete";
+const INSTALL_LOCK: &str = ".lock";
+const PARTIAL: &str = ".partial-";
+const INTERRUPTED: &str = "interrupted";
+const STOP_POLL: Duration = Duration::from_millis(50);
 
 pub const PINS: [Pin; 2] = [
     Pin {
@@ -114,11 +125,14 @@ pub fn pin_for(arch: &str) -> Option<&'static Pin> {
     PINS.iter().find(|pin| pin.arch == arch)
 }
 
+pub type Download = Arc<dyn Fn(&Path) -> Result<String, String> + Send + Sync>;
+
 #[inline]
 pub fn ensure(
     cache_root: &Path,
     pin: &Pin,
-    download: &dyn Fn(&Path) -> Result<String, String>,
+    download: Download,
+    stop: &dyn Fn() -> bool,
 ) -> Result<PortableGit, String> {
     let parent = cache_root.join("portable-git");
     let name = format!("{}-{}", pin.version, pin.arch);
@@ -129,10 +143,78 @@ pub fn ensure(
     if git.root.join(MARKER).is_file() {
         return Ok(git);
     }
-    let staging = parent.join(format!("{name}.partial-{}", process::id()));
-    let result = stage(&staging, pin, download).and_then(|content| install(&content, &git.root));
-    dx_atomic_fs::discard_dir(&staging);
+    let lock = lock_installs(&parent, stop)?;
+    if git.root.join(MARKER).is_file() {
+        return Ok(git);
+    }
+    remove_abandoned(&parent);
+    let staging = parent.join(format!("{name}{PARTIAL}{}", process::id()));
+    let (sender, staged) = mpsc::channel();
+    let (work_dir, work_pin, destination) = (staging.clone(), *pin, git.root.clone());
+    let _detached = thread::spawn(move || {
+        let result = stage(&work_dir, &work_pin, &*download)
+            .and_then(|content| install(&content, &destination));
+        dx_atomic_fs::discard_dir(&work_dir);
+        drop(lock);
+        drop(sender.send(result));
+    });
+    let result = loop {
+        if stop() {
+            break Err(INTERRUPTED.to_owned());
+        }
+        match staged.recv_timeout(STOP_POLL) {
+            Ok(result) => break result,
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => {
+                break Err("the PortableGit install stopped unexpectedly".to_owned());
+            }
+        }
+    };
+    if result.is_err() {
+        dx_atomic_fs::discard_dir(&staging);
+    }
     result.map(|()| git)
+}
+
+fn lock_installs(parent: &Path, stop: &dyn Fn() -> bool) -> Result<File, String> {
+    fs::create_dir_all(parent)
+        .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
+    let path = parent.join(INSTALL_LOCK);
+    let failed = |error: &dyn Display| format!("cannot lock {}: {error}", path.display());
+    let file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path)
+        .map_err(|error| failed(&error))?;
+    let mut waiting = false;
+    loop {
+        match dx_atomic_fs::lock_exclusive(&file, STOP_POLL) {
+            Ok(()) => return Ok(file),
+            Err(TryLockError::WouldBlock) => {}
+            Err(TryLockError::Error(error)) => return Err(failed(&error)),
+        }
+        if stop() {
+            return Err(INTERRUPTED.to_owned());
+        }
+        if !waiting {
+            waiting = true;
+            stdio::eprint_line(format_args!(
+                "dx: waiting for another dx to install PortableGit"
+            ));
+        }
+    }
+}
+
+fn remove_abandoned(parent: &Path) {
+    let Ok(entries) = fs::read_dir(parent) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_name().to_string_lossy().contains(PARTIAL) {
+            dx_atomic_fs::discard_dir(entry.path());
+        }
+    }
 }
 
 fn stage(
@@ -174,14 +256,8 @@ fn stage(
 
 fn install(content: &Path, root: &Path) -> Result<(), String> {
     dx_atomic_fs::discard_dir(root);
-    match fs::rename(content, root) {
-        Ok(()) => Ok(()),
-        Err(_) if root.join(MARKER).is_file() => Ok(()),
-        Err(error) => Err(format!(
-            "cannot move PortableGit to {}: {error}",
-            root.display()
-        )),
-    }
+    fs::rename(content, root)
+        .map_err(|error| format!("cannot move PortableGit to {}: {error}", root.display()))
 }
 
 #[inline]
@@ -220,10 +296,19 @@ pub fn provision(env_get: EnvGet<'_>) -> Result<PortableGit, String> {
     let cache_root = protocol::cache_root(env_get, Os::Windows)
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "cannot find a cache directory; set DX_CACHE_DIR".to_owned())?;
-    ensure(&cache_root, pin, &|dest| fetch(pin, dest))
+    ensure(
+        &cache_root,
+        pin,
+        Arc::new(|dest: &Path| fetch(pin, dest)),
+        &|| dx_process_core::interrupted().is_some(),
+    )
 }
 
 fn fetch(pin: &Pin, dest: &Path) -> Result<String, String> {
+    stdio::eprint_line(format_args!(
+        "dx: downloading PortableGit {} from {}",
+        pin.version, pin.url
+    ));
     let client = Client::new(Settings::default()).map_err(|error| error.to_string())?;
     client
         .download_to(pin.url, &[], dest, DOWNLOAD_LIMIT)

@@ -2,6 +2,7 @@
 mod tests {
     use dx_test_scratch::{TempDir, tempdir, write_file};
     use dx_testing::CommandExt as _;
+    use std::path::Path;
     use std::process::{Command, Output};
 
     const BAZEL: &str = r#"base=$PWD/root/default
@@ -143,6 +144,81 @@ esac
     fn standard_libraries_pass_only_when_every_host_compiled_the_same_bytes() {
         dx_testing::assert_success(&compared("2"));
         dx_testing::assert_exit_code(&compared("3"), 1);
+    }
+
+    #[test]
+    fn staging_again_replaces_the_read_only_files_of_the_run_before() {
+        let dir = tempdir("prebuilt-stage");
+        let source = dir.path().join("runfiles/_main/dx-tool");
+        let staged = dir.path().join("out/dx-tool");
+        let kept = dir.path().join("kept");
+        write_file(dir.path(), "runfiles/_main/dx-tool", "old");
+        let stage = || {
+            Command::new(dx_testing::env_file("DX_PREBUILT_STAGE"))
+                .arg("out")
+                .current_dir(dir.path())
+                .env_remove("BUILD_WORKING_DIRECTORY")
+                .env_remove("RUNFILES_MANIFEST_FILE")
+                .env("RUNFILES_DIR", dir.path().join("runfiles"))
+                .env("DX_PREBUILT_RECIPES", "_main/dx-tool")
+                .run_output()
+                .expect("run stage")
+        };
+        let read_only = |path: &Path| {
+            let mut permissions = std::fs::metadata(path).expect("metadata").permissions();
+            permissions.set_readonly(true);
+            std::fs::set_permissions(path, permissions).expect("make read-only");
+        };
+        read_only(&source);
+        dx_testing::assert_success(&stage());
+        std::fs::hard_link(&staged, &kept).expect("link");
+        std::fs::remove_file(&source).expect("remove");
+        write_file(dir.path(), "runfiles/_main/dx-tool", "new");
+        read_only(&source);
+        dx_testing::assert_success(&stage());
+        assert_eq!(dx_testing::read(&staged), "new");
+        assert_eq!(dx_testing::read(&kept), "old");
+    }
+
+    #[test]
+    fn a_second_standard_library_build_replaces_the_digests() {
+        let dir = workspace(&[]);
+        dx_testing::shell_script(
+            &dir.path().join("bin/bazel"),
+            "case \"$*\" in\n*info*) echo \"$PWD/bin-dir\" ;;\nesac\n",
+        );
+        let digests = [
+            "stdlib_bytecode_linux_x86_64.sha256",
+            "stdlib_bytecode_windows_x86_64.sha256",
+        ];
+        let build = |text: &str| {
+            for digest in digests {
+                write_file(dir.path(), &format!("bin-dir/python/tests/{digest}"), text);
+            }
+            Command::new("bash")
+                .arg(dx_testing::env_file("DX_PREBUILT_STDLIB"))
+                .args(["build", "out"])
+                .current_dir(dir.path())
+                .env(
+                    "PATH",
+                    dx_testing::path_prepended([dir.path().join("bin").as_path()]),
+                )
+                .run_output()
+                .expect("run stdlib.sh")
+        };
+        dx_testing::assert_success(&build("old"));
+        for digest in digests {
+            std::fs::hard_link(dir.path().join("out").join(digest), dir.path().join(digest))
+                .expect("link");
+        }
+        dx_testing::assert_success(&build("new"));
+        for digest in digests {
+            assert_eq!(
+                dx_testing::read(&dir.path().join("out").join(digest)),
+                "new"
+            );
+            assert_eq!(dx_testing::read(&dir.path().join(digest)), "old");
+        }
     }
 
     #[test]

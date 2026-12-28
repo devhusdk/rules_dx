@@ -593,7 +593,10 @@ fn prune_and_the_sweep_drop_old_downloads_of_a_repository_cache_a_workspace_rc_n
     dx_test_scratch::write(
         &workspace,
         ".bazelrc",
-        &format!("common --repository_cache={}\n", cache.display()),
+        &format!(
+            "common --repository_cache={}\n",
+            cache.display().to_string().replace('\\', "/")
+        ),
     )
     .unwrap();
     let _base = output_base(&roots, "upstream", &workspace);

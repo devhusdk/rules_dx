@@ -248,6 +248,7 @@ fn execute_adoption(invocation: &Invocation, env: Env<'_>) -> i32 {
         err,
         ..
     } = env;
+    let release_base = env::var(dx_module_bazel::RELEASE_BASE_ENV).ok();
     dx_exec_adopt::execute_adoption(
         invocation,
         AdoptEnv {
@@ -269,6 +270,10 @@ fn execute_adoption(invocation: &Invocation, env: Env<'_>) -> i32 {
             },
             registry: &|url: &str| {
                 dx_exec_update::registry_fetch(workspace, &invocation.bazel_head()).get(url)
+            },
+            release_base: release_base.as_deref(),
+            release_source: &|url: &str| {
+                dx_exec_update::release_fetch(workspace, &invocation.bazel_head(), url)
             },
             runner,
             workspace,

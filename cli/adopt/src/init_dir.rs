@@ -3,6 +3,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use dx_path::state::{CACHE_DIR, DX_DIR};
+use dx_module_bazel::ModuleFile;
 use dx_portable_name::is_reserved_device;
 
 use super::{AdoptError, DX_VERSION};
@@ -158,7 +159,12 @@ fn is_fresh_module(path: &Path) -> bool {
     else {
         return false;
     };
-    fresh_module_file(module).content == text
+    let Some(rest) = text.strip_prefix(&fresh_module_file(module).content) else {
+        return false;
+    };
+    rest.trim().is_empty()
+        || ModuleFile::parse(rest)
+            .is_ok_and(|added| added.is_only_release_override(DX_VERSION, None))
 }
 
 #[must_use]

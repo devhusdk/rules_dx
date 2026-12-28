@@ -74,7 +74,9 @@ fn run_dx(root: &Path, args: &[&str]) -> Result<dx_testing::Run, String> {
     let gazelle_bin = dx_testing::resolve_runfiles(&dx_testing::env_text("DX_GAZELLE_BIN"));
     let gazelle = dx_testing::path_text(&gazelle_bin);
     let gazelle_args = dx_testing::env_text("DX_FAKE_GAZELLE_ARGS");
+    let releases = dx_testing::http::unpublished_release_base();
     let envs = [
+        ("DX_RELEASE_BASE_URL", releases.as_str()),
         ("DX_FAKE_GAZELLE", gazelle.as_str()),
         ("DX_FAKE_GAZELLE_ARGS", gazelle_args.as_str()),
         ("PATH", bin.as_str()),

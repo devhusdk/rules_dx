@@ -1670,6 +1670,22 @@ fn consumer_module_drops_the_init_header_and_module_call() {
     );
 }
 
+#[test]
+fn consumer_module_replaces_the_release_override_with_the_checkout() {
+    let init = format!(
+        "{SNIPPET}\narchive_override(\n    module_name = \"rules_dx\",\n    urls = [\"https://example.invalid/a.tar.gz\"],\n)\n"
+    );
+    let module = consumer_module(&init, Path::new("/src")).expect("module");
+    let overrides: Vec<String> = ModuleFile::parse(&module)
+        .expect("consumer MODULE.bazel parses")
+        .calls()
+        .iter()
+        .filter(|call| call.name.ends_with("_override"))
+        .map(|call| call.name.clone())
+        .collect();
+    assert_eq!(overrides, ["local_path_override"], "{module}");
+}
+
 fn module_names(module: &str) -> Vec<Option<String>> {
     ModuleFile::parse(module)
         .expect("consumer MODULE.bazel parses")

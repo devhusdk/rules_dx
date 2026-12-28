@@ -274,6 +274,29 @@ pub fn registry_fetch(workspace: &Path, head: &dx_process::BazelHead) -> impl Fe
     HttpFetch::new(backend::downloader_config(workspace, head).as_deref())
 }
 
+#[inline]
+pub fn release_fetch(
+    workspace: &Path,
+    head: &dx_process::BazelHead,
+    url: &str,
+) -> Result<Option<String>, DxError> {
+    let config = backend::downloader_config(workspace, head);
+    let settings = dx_http::Settings {
+        https_only: !dx_module_bazel::is_loopback_http(url),
+        ..http_settings()
+    };
+    let text = dx_http::Client::for_downloads(settings, config.as_deref()).and_then(|client| {
+        client
+            .with_github_token(dx_process::github_token)
+            .text(url, &[], DOCUMENT_LIMIT)
+    });
+    match text {
+        Ok(text) => Ok(Some(text)),
+        Err(dx_http::Error::Status { code: 404, .. }) => Ok(None),
+        Err(error) => Err(http_error(error)),
+    }
+}
+
 pub(crate) fn execute_update_outdated(invocation: &Invocation, env: Env<'_>) -> i32 {
     let fetch = registry_fetch(env.workspace, &invocation.bazel_head());
     run(invocation, env, &fetch)

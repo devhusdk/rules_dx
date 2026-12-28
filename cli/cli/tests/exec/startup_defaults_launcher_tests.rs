@@ -62,7 +62,8 @@ fn run_dx(dir: &Path, words: &[&str], envs: &[(&str, &str)]) -> (ExitStatus, Str
         .current_dir(dir)
         .env("BAZEL_SH", "bash")
         .env("PATH", dx_test_git::path_with_git([]))
-        .env(WARN_BELOW_ENV, "0");
+        .env(WARN_BELOW_ENV, "0")
+        .env("DX_RELEASE_BASE_URL", dx_testing::http::release_base());
     for entry in envs {
         let (name, value) = (&entry.0, &entry.1);
         let _unused_2 = command.env(name, value);

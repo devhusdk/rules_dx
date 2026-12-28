@@ -39,6 +39,7 @@ use dx_error::{DxError, Location};
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_generate::GITLAB_CI;
 use dx_module_bazel::{MODULE_BAZEL, ModuleFile, rules_dx_repo};
+use crate::release_override::{self, Releases};
 use dx_plan::args::Ci;
 use dx_process::operational_code;
 use dx_process::root_lock::ROOT_LOCK;
@@ -276,6 +277,7 @@ fn plan_module(
     files: &[InitFile],
     licenses: &BTreeSet<String>,
     patches: Option<&[Module]>,
+    releases: Releases<'_>,
 ) -> Result<UserPatches, AdoptError> {
     let on_disk = read_to_string_if_exists(&root.join(MODULE_BAZEL))
         .map_err(|error| AdoptError::path_io(root, &error))?;
@@ -313,6 +315,19 @@ fn plan_module(
         }
         plan.notes.extend(vendored.notes);
         plan.removals = vendored.removals;
+    }
+    let release = release_override::plan(root, &text, releases).map_err(|detail| {
+        AdoptError::ModulePin {
+            detail: detail.with_location(Some(Location::new(MODULE_BAZEL))),
+            path: MODULE_BAZEL.to_owned(),
+        }
+    })?;
+    match release {
+        release_override::Plan::Keep => {}
+        release_override::Plan::Add(added) => text = added,
+        release_override::Plan::Unpublished(url) => plan.notes.push(format!(
+            "{prefix}{MODULE_BAZEL}: no archive_override for rules_dx, because {url} does not exist; the Bazel Central Registry does not have rules_dx, so add a registry or an override that does"
+        )),
     }
     if text != old {
         plan.edits.push(ModuleEdit {
@@ -410,6 +425,7 @@ fn locked_pin(root: &Path) -> Result<Option<Vec<u8>>, AdoptError> {
 }
 
 pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: &[Module]) -> i32 {
+    let releases = Releases::of(&env);
     let AdoptEnv {
         workspace,
         runner,
@@ -485,6 +501,7 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
         &planned,
         &licenses,
         builds_before_generate.then_some(patches),
+        releases,
     ) {
         Ok(module) => module,
         Err(error) => {
@@ -1831,7 +1848,14 @@ mod tests {
         let module = scratch.path().join("MODULE.bazel");
         fs::create_dir_all(&module).expect("a directory as the module file");
         let ids = BTreeSet::from(["x".to_owned()]);
-        let error = plan_module(scratch.path(), "", &[], &ids, None).expect_err("unreadable");
+        let error = plan_module(
+            scratch.path(),
+            "",
+            &[],
+            &ids,
+            None,
+            crate::release_override::Releases::listing(),
+        ).expect_err("unreadable");
         let message = error.to_string();
         assert!(
             message.starts_with(&format!("cannot read {}: ", module.display())),

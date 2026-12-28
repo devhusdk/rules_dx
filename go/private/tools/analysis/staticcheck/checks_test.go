@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/pelletier/go-toml/v2"
@@ -138,5 +139,22 @@ func TestConfigListsSingleChecks(t *testing.T) {
 func TestQuickfixAnalyzersAreLoaded(t *testing.T) {
 	if !slices.Contains(names2(selectAnalyzers(config.Config{Checks: []string{"QF*"}})), "QF1001") {
 		t.Error("QF1001 should load from the quickfix set")
+	}
+}
+
+func TestUnknownChecksAndKeysAreRejected(t *testing.T) {
+	for name, tc := range map[string]struct{ body, want string }{
+		"check":  {`checks = ["SA10001"]`, "SA10001"},
+		"negated": {`checks = ["inherit", "-SA10001"]`, "-SA10001"},
+		"glob":   {`checks = ["XY*"]`, "XY*"},
+		"key":    {`check = ["SA1000"]`, "check"},
+	} {
+		err := configure(writeConf(t, tc.body))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want an error naming %q, got %v", name, tc.want, err)
+		}
+	}
+	if err := configure(writeConf(t, `checks = ["all", "-ST1000", "SA*", "u1000", "inherit"]`)); err != nil {
+		t.Error(err)
 	}
 }

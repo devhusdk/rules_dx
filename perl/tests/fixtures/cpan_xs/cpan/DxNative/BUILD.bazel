@@ -10,7 +10,10 @@ cpan_package(
 perl_library(
     name = "module_sources",
     testonly = True,
-    srcs = ["lib/DxNative.pm"],
+    srcs = [
+        "Makefile.PL",
+        "lib/DxNative.pm",
+    ],
     includes = ["lib"],
 )
 

@@ -1,26 +1,31 @@
 use strict;
-use warnings;
+use warnings FATAL => 'all';
 
+use English             qw(-no_match_vars);
 use ExtUtils::MakeMaker qw(WriteMakefile);
 
-open my $header, '>', 'dxnative.h' or die "dxnative.h: $!\n";
-print {$header} "#define DX_STEP 2\n" or die "dxnative.h: $!\n";
-close $header or die "dxnative.h: $!\n";
+our $VERSION = '1.0';
+my $name    = 'DxNative';
+my $include = 'dxnative.h';
+
+open my $header, '>', $include or die "$include: $OS_ERROR\n";
+print {$header} "#define DX_STEP 2\n" or die "$include: $OS_ERROR\n";
+close $header                         or die "$include: $OS_ERROR\n";
 
 sub MY::postamble {
-    return <<'MAKE';
-$(OBJECT) : answer.h
+    return <<"MAKE";
+\$(OBJECT) : answer.h
 
 answer.h : mkanswer
-	$(PERL) mkanswer >answer.h
+	\$(PERL) mkanswer >answer.h
 MAKE
 }
 
 WriteMakefile(
-    NAME    => 'DxNative',
-    VERSION => '1.0',
+    NAME    => $name,
+    VERSION => $VERSION,
     PM      => {
-        'lib/DxNative.pm' => '$(INST_LIB)/DxNative.pm',
-        'dxnative.h'      => '$(INST_ARCHAUTODIR)/dxnative.h',
+        "lib/$name.pm" => "\$(INST_LIB)/$name.pm",
+        $include       => "\$(INST_ARCHAUTODIR)/$include",
     },
 );

@@ -1891,6 +1891,7 @@ dx_pins.archive(
         "//patches:rules_perl/toolchain_type_alias.patch",
         "//patches:rules_perl/macos_pod.patch",
         "//patches:rules_perl/empty_test_fails.patch",
+        "//patches:rules_perl/build_scripts.patch",
     ],
     pins = "//perl:pins.json",
     starlark = "BUILD.bazel",

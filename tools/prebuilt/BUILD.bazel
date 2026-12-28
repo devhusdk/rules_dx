@@ -379,6 +379,7 @@ starlark_library(
         "source_files_tests.bzl",
         "stripped_archive.bzl",
         "stripped_archive_inputs.bzl",
+        "stripped_archive_inputs_repo.bzl",
     ],
     visibility = ["//visibility:public"],
 )

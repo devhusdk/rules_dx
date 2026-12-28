@@ -13,6 +13,7 @@ load("//ocaml/private/rules:deps.bzl", "DEPS_ORDER")
 load("//ocaml/private/rules:providers.bzl", "OCamlDepsInfo", "OCamlExecutableInfo")
 load("//ocaml/private/toolchain:ocaml.bzl", "DROPPED_LINK_OPTS", "archive_ext", "cc_drivers", "find_basename", "msvc_assembler", "msvc_env", "msvc_runtime_path", "native_cc_env")
 load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE")
+load(":dune_cc_libs.bzl", "DUNE_CC_LIBS_ATTRS", "DuneCcLibsInfo", "dune_cc_env", "dune_cc_libs")
 load(":kwargs.bzl", "OCAML_NATIVE_COMPATIBLE_WITH")
 
 visibility("public")
@@ -223,13 +224,15 @@ _dx_dune_bootstrap = rule(
 )
 
 def _packages(ctx):
-    """Returns the installed opam packages dune finds the deps in, and the environment that names them."""
+    """Returns the installed opam packages dune finds the deps in, the environment that names them, and the C archives they link with."""
     dep_info = [dep[OCamlDepsInfo] for dep in ctx.attr.deps]
     sigs = depset(transitive = [d.sigs for d in dep_info])
     dirs = {_abs(f.dirname): True for f in sigs.to_list() if f.is_directory}
+    cc_archives = depset(transitive = [dep[DuneCcLibsInfo].archives for dep in ctx.attr.deps if DuneCcLibsInfo in dep])
     return struct(
+        cc_archives = cc_archives,
         env = {"OCAMLPATH": path_list_separator(target_is_windows(ctx)).join(sorted(dirs))} if dirs else {},
-        inputs = depset(transitive = [sigs] + [d.archives for d in dep_info] + [d.afiles for d in dep_info]),
+        inputs = depset(transitive = [sigs, cc_archives] + [d.archives for d in dep_info] + [d.afiles for d in dep_info]),
     )
 
 def _build_executable(ctx, workspace, srcs, target, packages):
@@ -241,7 +244,7 @@ def _build_executable(ctx, workspace, srcs, target, packages):
     ctx.actions.run(
         executable = ctx.executable._dx,
         arguments = [args],
-        env = context.env | packages.env,
+        env = dune_cc_env(context.env, packages.cc_archives, [], target_is_windows(ctx)) | packages.env,
         outputs = [out],
         inputs = depset(srcs + [dune], transitive = [context.inputs, packages.inputs]),
         mnemonic = "DxDuneBuild",
@@ -250,7 +253,7 @@ def _build_executable(ctx, workspace, srcs, target, packages):
     return DefaultInfo(files = depset([out]), executable = out)
 
 def _dune_build_impl(ctx):
-    return [_build_executable(ctx, ctx.file.workspace, ctx.files.srcs, ctx.attr.target, struct(env = {}, inputs = depset()))]
+    return [_build_executable(ctx, ctx.file.workspace, ctx.files.srcs, ctx.attr.target, struct(cc_archives = depset(), env = {}, inputs = depset()))]
 
 _dx_dune_build = rule(
     implementation = _dune_build_impl,
@@ -311,6 +314,8 @@ def _dune_library_impl(ctx):
     extension = ".cmxa" if native else ".cma"
     tree = ctx.actions.declare_directory(ctx.label.name + "_ocamlpath/" + package)
     packages = _packages(ctx)
+    cc_libs = dune_cc_libs(ctx, windows)
+    cc_archives = depset(cc_libs.archives, transitive = [packages.cc_archives])
     declare = lambda path: ctx.actions.declare_file("{}_archive/{}".format(ctx.label.name, path))
     stubs = {path: declare(path) for path in [_stubs_path(stub, archive_ext(windows)) for stub in ctx.attr.stubs]}
     archives = {path: declare(path) for path in [library + extension for library in libraries]}
@@ -333,16 +338,16 @@ def _dune_library_impl(ctx):
     ctx.actions.run(
         executable = ctx.executable._dx,
         arguments = [args],
-        env = context.env | packages.env,
+        env = dune_cc_env(context.env, cc_archives, cc_libs.compile_flags, windows) | packages.env | cc_libs.env,
         outputs = [tree] + outputs,
-        inputs = depset(ctx.files.srcs + [dune], transitive = [context.inputs, packages.inputs]),
+        inputs = depset(ctx.files.srcs + [dune], transitive = [context.inputs, packages.inputs, cc_archives, cc_libs.inputs]),
         mnemonic = "DxDuneLibrary",
         progress_message = "Building %{label} with dune",
     )
     deps = [dep[OCamlDepsInfo] for dep in ctx.attr.deps if OCamlDepsInfo in dep]
     merge = lambda field, direct: depset(direct, transitive = [getattr(d, field) for d in deps], order = DEPS_ORDER)
     cc_infos = [dep[CcInfo] for dep in ctx.attr.deps if CcInfo in dep]
-    if stubs and native:
+    if native and (stubs or cc_libs.libraries):
         cc_infos.append(CcInfo(linking_context = cc_common.create_linking_context(linker_inputs = depset([
             cc_common.create_linker_input(
                 owner = ctx.label,
@@ -353,7 +358,9 @@ def _dune_library_impl(ctx):
                         alwayslink = True,
                     )
                     for file in stubs.values()
-                ]),
+                ] + cc_libs.libraries),
+                user_link_flags = [flag for linker_input in cc_libs.linker_inputs for flag in linker_input.user_link_flags],
+                additional_inputs = depset([file for linker_input in cc_libs.linker_inputs for file in linker_input.additional_inputs]),
             ),
         ]))))
     cc_info = cc_common.merge_cc_infos(cc_infos = cc_infos)
@@ -368,6 +375,7 @@ def _dune_library_impl(ctx):
             dllibs = merge("dllibs", shared.values()),
         ),
         cc_info,
+        DuneCcLibsInfo(archives = cc_archives),
         OutputGroupInfo(archive = depset(archives.values())),
         QualitySourcesInfo(direct_sources = {}),
     ]
@@ -375,7 +383,7 @@ def _dune_library_impl(ctx):
 _dx_dune_library = rule(
     implementation = _dune_library_impl,
     doc = "Builds one package of a dune workspace and exposes its libraries to the deps of OCaml targets.",
-    attrs = _WORKSPACE_ATTRS | {
+    attrs = _WORKSPACE_ATTRS | DUNE_CC_LIBS_ATTRS | {
         "deps": attr.label_list(providers = [OCamlDepsInfo], doc = "Other OCaml libraries the package needs."),
         "libraries": attr.string_list(mandatory = True, doc = "The libraries to link, each after those it needs: the dune (name), after its folder in the installed package if it has one, for example unix/lwt_unix. Empty for a package that has only programs."),
         "package": attr.string(mandatory = True, doc = "The opam package, built with dune build -p."),

@@ -1,0 +1,11 @@
+(library
+ (name weighing)
+ (public_name weigh)
+ (modules weighing)
+ (libraries scale))
+(executable
+ (name weigh)
+ (public_name weigh)
+ (package weigh)
+ (modules weigh)
+ (libraries weighing))

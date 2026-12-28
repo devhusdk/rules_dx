@@ -180,7 +180,8 @@ fn a_scope_without_an_answer_is_refused() {
     }
 }
 
-const MODULES_LOCK: &str = r#"{"registryFileHashes":{"https://bcr.bazel.build/modules/zlib/1.3.1/source.json":"00"}}"#;
+const MODULES_LOCK: &str =
+    r#"{"registryFileHashes":{"https://bcr.bazel.build/modules/zlib/1.3.1/source.json":"00"}}"#;
 
 fn module_set_of(lock: Option<&str>, command: Command, scopes: &[&str]) -> Option<String> {
     let workspace = dx_test_scratch::scratch("audit-module-set").expect("scratch");
@@ -197,13 +198,27 @@ fn security_over_the_whole_workspace_checks_locked_bazel_modules() {
     let bazel = Some("bazel".to_owned());
     for (lock, command, scopes, expected) in [
         (Some(MODULES_LOCK), Command::Security, "//...", &bazel),
-        (Some(MODULES_LOCK), Command::Security, "MODULE.bazel", &bazel),
+        (
+            Some(MODULES_LOCK),
+            Command::Security,
+            "MODULE.bazel",
+            &bazel,
+        ),
         (Some(MODULES_LOCK), Command::Security, "//app/...", &None),
         (Some(MODULES_LOCK), Command::License, "//...", &None),
-        (Some(r#"{"registryFileHashes":{}}"#), Command::Security, "//...", &None),
+        (
+            Some(r#"{"registryFileHashes":{}}"#),
+            Command::Security,
+            "//...",
+            &None,
+        ),
         (None, Command::Security, "//...", &None),
         (Some("not a lock"), Command::Security, "//...", &bazel),
     ] {
-        assert_eq!(&module_set_of(lock, command, &[scopes]), expected, "{lock:?} {scopes}");
+        assert_eq!(
+            &module_set_of(lock, command, &[scopes]),
+            expected,
+            "{lock:?} {scopes}"
+        );
     }
 }

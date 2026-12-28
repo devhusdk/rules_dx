@@ -49,8 +49,7 @@ impl Fake {
             return Ok(source.clone().into_bytes());
         }
         if let Some(body) = body {
-            let request: Value =
-                serde_json::from_slice(body).map_err(|error| error.to_string())?;
+            let request: Value = serde_json::from_slice(body).map_err(|error| error.to_string())?;
             let results: Vec<Value> = request["queries"]
                 .as_array()
                 .ok_or("no queries")?
@@ -73,7 +72,11 @@ fn batch_result(query: &Value) -> Value {
             .collect()
     };
     let repository = query["package"]["name"].as_str();
-    match (repository, query["version"].as_str(), query["commit"].as_str()) {
+    match (
+        repository,
+        query["version"].as_str(),
+        query["commit"].as_str(),
+    ) {
         (Some(TAGGED | BARE | PAGED), None, None) => json!({"vulns": hits(&[
             if repository == Some(BARE) { "OSV-BARE" } else { "OSV-1" },
         ])}),
@@ -167,9 +170,7 @@ fn found(upstream: &Upstream) -> Vec<(&str, &str)> {
 }
 
 fn mixed(fake: &mut Fake) -> Vec<Candidate> {
-    let release = |repository: &str, tag: &str| {
-        json!({"url": format!("{repository}/releases/download/{tag}/source.tar.gz")})
-    };
+    let release = |repository: &str, tag: &str| json!({"url": format!("{repository}/releases/download/{tag}/source.tar.gz")});
     let mut candidates = vec![
         fake.registry("tagged", "1.2.0.bcr.1", &release(TAGGED, "v1.2.0")),
         fake.registry("paged", "2.0.0", &release(PAGED, "2.0.0")),
@@ -279,8 +280,14 @@ fn a_file_mirror_checks_nothing_and_says_so() {
     let candidates = [archive("tagged", &format!("{TAGGED}/archive/v1.2.0.zip"))];
     let scratch = dx_test_scratch::tempdir("dx-upstream-");
 
-    let upstream = check(&fake, scratch.path(), Some("file:///mirror"), false, &candidates)
-        .expect("skipped");
+    let upstream = check(
+        &fake,
+        scratch.path(),
+        Some("file:///mirror"),
+        false,
+        &candidates,
+    )
+    .expect("skipped");
 
     assert_eq!(upstream.packages, []);
     assert_eq!(

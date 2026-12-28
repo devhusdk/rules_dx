@@ -188,10 +188,9 @@ fn repository(remote: &str) -> Result<String, Unmatched> {
         .and_then(|rest| rest.split_once(':'))
     {
         Some((host, path)) => format!("https://{host}/{path}"),
-        None => remote.strip_prefix("ssh://git@").map_or_else(
-            || remote.to_owned(),
-            |rest| format!("https://{rest}"),
-        ),
+        None => remote
+            .strip_prefix("ssh://git@")
+            .map_or_else(|| remote.to_owned(), |rest| format!("https://{rest}")),
     };
     if !url.starts_with("https://") {
         return Err(Unmatched::NoRepository);

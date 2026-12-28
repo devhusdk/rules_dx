@@ -61,15 +61,15 @@ dx security apps/web            # the lock files the targets in this folder use
 dx security npm                 # one dependency set
 ```
 
-| Scope                                                                                    | Lock files dx checks                                    |
-| ---------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| None, `//...` or `MODULE.bazel`                                                          | Every dependency set                                    |
+| Scope                                                                                    | Lock files dx checks                                           |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| None, `//...` or `MODULE.bazel`                                                          | Every dependency set                                           |
 | `MODULE.bazel.lock`                                                                      | None. `dx security` checks the [Bazel modules](#bazel-modules) |
-| A dependency set name, such as `npm`                                                     | That set                                                |
-| A lock file or manifest of a set, such as `apps/rs/Cargo.lock` or `//apps/rs:Cargo.lock` | The set that owns the file                              |
-| A target, such as `//apps/web:server`                                                    | The sets the target uses, wherever their lock files are |
-| Any other file, such as `apps/web/server.ts`                                             | The sets used by the targets that own the file          |
-| A folder, such as `apps/web` or `//apps/web/...`                                         | The sets used by the targets in the folder              |
+| A dependency set name, such as `npm`                                                     | That set                                                       |
+| A lock file or manifest of a set, such as `apps/rs/Cargo.lock` or `//apps/rs:Cargo.lock` | The set that owns the file                                     |
+| A target, such as `//apps/web:server`                                                    | The sets the target uses, wherever their lock files are        |
+| Any other file, such as `apps/web/server.ts`                                             | The sets used by the targets that own the file                 |
+| A folder, such as `apps/web` or `//apps/web/...`                                         | The sets used by the targets in the folder                     |
 
 - dx follows everything a target depends on, including targets in external repositories, and names one target that uses each lock file.
 - dx reads each selected lock file whole.

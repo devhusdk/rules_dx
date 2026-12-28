@@ -28,10 +28,22 @@ pub type Ask<'ask> = dyn Fn(&str, Option<&[u8]>) -> Result<Vec<u8>, String> + Sy
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Origin {
-    Registry { registry: String, digest: String },
-    Archive { url: String, strip_prefix: Option<String> },
-    Commit { remote: String, commit: String },
-    Tag { remote: String, tag: String },
+    Registry {
+        registry: String,
+        digest: String,
+    },
+    Archive {
+        url: String,
+        strip_prefix: Option<String>,
+    },
+    Commit {
+        remote: String,
+        commit: String,
+    },
+    Tag {
+        remote: String,
+        tag: String,
+    },
     Local,
 }
 
@@ -220,12 +232,16 @@ impl Lookup<'_> {
                 }
             }
         }
-        let queries: Vec<Value> = asked.iter().map(|(_, reference)| query(reference)).collect();
+        let queries: Vec<Value> = asked
+            .iter()
+            .map(|(_, reference)| query(reference))
+            .collect();
         let hits = self.query_all(&queries)?;
         let records = self.records(hits.iter().flatten())?;
         for ((candidate, _), matched) in asked.into_iter().zip(hits) {
             let advisories = self.advisories(candidate, &matched, &records);
-            if !advisories.is_empty() && (candidate.patched || candidate.version.contains(".bcr.")) {
+            if !advisories.is_empty() && (candidate.patched || candidate.version.contains(".bcr."))
+            {
                 found.patched.push(candidate.label());
             }
             found.advisories.extend(advisories);
@@ -280,7 +296,8 @@ impl Lookup<'_> {
             candidate.version
         );
         let name = format!("source-{digest}.json");
-        let mismatch = || self.unreadable(format!("{url} does not match the digest in the lock file"));
+        let mismatch =
+            || self.unreadable(format!("{url} does not match the digest in the lock file"));
         let bytes = self.cached(&name, &url, || {
             let bytes = (self.ask)(&advisory::source_url(&url, self.base), None)
                 .map_err(|detail| self.failed(detail))?;
@@ -381,8 +398,11 @@ impl Lookup<'_> {
         let url = format!("{API}/querybatch");
         let name = format!("query-{}.json", dx_digest::sha256_hex(body.as_bytes()));
         let ask = || {
-            (self.ask)(&advisory::source_url(&url, self.base), Some(body.as_bytes()))
-                .map_err(|detail| self.failed(detail))
+            (self.ask)(
+                &advisory::source_url(&url, self.base),
+                Some(body.as_bytes()),
+            )
+            .map_err(|detail| self.failed(detail))
         };
         let bytes = if self.offline {
             self.cached(&name, &url, ask)?
@@ -417,11 +437,7 @@ impl Lookup<'_> {
         &self,
         hits: impl Iterator<Item = &'hit Hit>,
     ) -> Result<BTreeMap<Hit, Record>, AdvisoryLoadError> {
-        let wanted: Vec<Hit> = hits
-            .cloned()
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect();
+        let wanted: Vec<Hit> = hits.cloned().collect::<BTreeSet<_>>().into_iter().collect();
         let records = parallel(&wanted, &|hit| self.record(hit))?;
         Ok(wanted.into_iter().zip(records).collect())
     }
@@ -496,9 +512,7 @@ impl Lookup<'_> {
         let path = self.path(name);
         let folder = advisory::cache_path(self.workspace, "osv");
         fs::create_dir_all(&folder)
-            .and_then(|()| {
-                dx_atomic_fs::write_atomic(&path, bytes).map_err(std::io::Error::other)
-            })
+            .and_then(|()| dx_atomic_fs::write_atomic(&path, bytes).map_err(std::io::Error::other))
             .map_err(|error| AdvisoryLoadError::Read {
                 rel: path.display().to_string(),
                 error,

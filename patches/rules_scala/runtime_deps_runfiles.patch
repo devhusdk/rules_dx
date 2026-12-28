@@ -1,0 +1,16 @@
+Upstream: held (bazel-contrib/rules_scala)
+Why: The runfiles left out the data of runtime_deps, so a test could not open those files by path
+--- a/scala/private/phases/phase_default_info.bzl
++++ b/scala/private/phases/phase_default_info.bzl
+@@ -48,7 +48,10 @@
+                 # TODO:
+                 # Per Bazel documentation, we should avoid using collect_data. The core phases need to be updated
+                 # before we can make the adjustment.
+-                runfiles = ctx.runfiles(transitive_files = depset(direct = direct, transitive = runfiles), collect_data = True),
++                runfiles = ctx.runfiles(
++                    transitive_files = depset(direct = direct, transitive = runfiles),
++                    collect_data = True,
++                ).merge_all([dep[DefaultInfo].default_runfiles for dep in ctx.attr.runtime_deps]),
+             ),
+         },
+     )

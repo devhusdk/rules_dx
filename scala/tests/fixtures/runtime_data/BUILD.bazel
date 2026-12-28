@@ -1,0 +1,42 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_library")
+load("@rules_dx//scala:defs.bzl", "scala_library", "scala_test")
+
+package(default_testonly = True)
+
+java_library(
+    name = "resource_files",
+    data = ["cart.txt"],
+    resources = ["cart.txt"],
+)
+
+scala_library(
+    name = "cart",
+    srcs = ["Cart.scala"],
+)
+
+scala_library(
+    name = "cart_with_files",
+    srcs = ["Cart.scala"],
+    runtime_deps = [":resource_files"],
+)
+
+scala_test(
+    name = "test_runtime_deps_test",
+    size = "small",
+    srcs = ["CartTest.scala"],
+    runtime_deps = [":resource_files"],
+    deps = [":cart"],
+)
+
+scala_test(
+    name = "library_runtime_deps_test",
+    size = "small",
+    srcs = ["CartTest.scala"],
+    deps = [":cart_with_files"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

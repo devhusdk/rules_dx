@@ -1,8 +1,9 @@
 """Unit tests for oci_image_from_binary."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core:failure_test.bzl", "failure_test")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
-load(":image.bzl", "IMAGE_RUNTIME_LAYOUT", "image_app_runfile", "image_binary_name", "image_default_main", "image_dotnet_entrypoint", "image_entrypoint", "image_program_link", "image_runtime_dest")
+load(":image.bzl", "IMAGE_RUNTIME_LAYOUT", "app_entrypoint", "image_app_entrypoint", "image_app_runfile", "image_binary_name", "image_entrypoint", "image_main_error", "image_program_link", "image_runtime_dest")
 load(":validate_image.bzl", "image_options_error")
 
 visibility("private")
@@ -42,41 +43,6 @@ def image_unit_tests(name):
                 "server",
             ),
             expect_equal(
-                "image_default_main names the python script of a label",
-                image_default_main("python", "//app:server", "other"),
-                "app/server.py",
-            ),
-            expect_equal(
-                "image_default_main uses the package for a local label",
-                image_default_main("node", ":server", "app"),
-                "app/server.js",
-            ),
-            expect_equal(
-                "image_default_main reads a bare package label",
-                image_default_main("python", "//app/server", ""),
-                "app/server/server.py",
-            ),
-            expect_equal(
-                "image_default_main reads a bare package node label",
-                image_default_main("node", "//app/server", ""),
-                "app/server/server.js",
-            ),
-            expect_equal(
-                "image_default_main reads a root label",
-                image_default_main("python", "//:server", "app"),
-                "server.py",
-            ),
-            expect_equal(
-                "image_default_main leaves dotnet to the binary",
-                image_default_main("dotnet", "//app:server", "other"),
-                None,
-            ),
-            expect_equal(
-                "image_default_main leaves java alone",
-                image_default_main("java", ":server", "app"),
-                None,
-            ),
-            expect_equal(
                 "image_options_error accepts the defaults",
                 image_options_error(":server", None, [_AMD64]),
                 "",
@@ -112,11 +78,6 @@ def image_unit_tests(name):
                 "",
             ),
             expect_equal(
-                "image_options_error wants main for python",
-                image_options_error(":server", "python", [_AMD64]),
-                "oci_image_from_binary: base 'python' needs main, the workspace path of the entry script",
-            ),
-            expect_equal(
                 "image_options_error accepts a java base with main_class",
                 image_options_error(":server", "java", [_AMD64], main_class = "app.Server"),
                 "",
@@ -142,57 +103,64 @@ def image_unit_tests(name):
                 (["/app/server"], {}),
             ),
             expect_equal(
-                "image_entrypoint runs python from the runfiles",
-                image_entrypoint("python", "server", main = "app/server.py"),
-                (
-                    ["/usr/bin/python3", "/app/server.runfiles/_main/app/server.py"],
-                    {"PYTHONPATH": "/app/server.runfiles/_main"},
-                ),
-            ),
-            expect_equal(
                 "image_options_error accepts a node base with main",
                 image_options_error(":server", "node", [_AMD64], main = "app/server.js"),
                 "",
             ),
             expect_equal(
-                "image_options_error wants main for node",
-                image_options_error(":server", "node", [_AMD64]),
-                "oci_image_from_binary: base 'node' needs main, the workspace path of the entry script",
-            ),
-            expect_equal(
-                "image_entrypoint runs node from the runfiles",
-                image_entrypoint("node", "server", main = "app/server.js"),
-                (["/nodejs/bin/node", "/app/server.runfiles/_main/app/server.js"], {}),
-            ),
-            expect_equal(
-                "image_options_error leaves the dotnet assembly to the binary",
-                image_options_error(":server", "dotnet", [_AMD64]),
+                "image_options_error leaves the main file to the binary",
+                image_options_error(":server", "python", [_AMD64]),
                 "",
             ),
             expect_equal(
-                "image_dotnet_entrypoint runs the assembly next to the runtime config",
-                image_dotnet_entrypoint("/usr/bin/dotnet", "server.dll.sh", "_main", "app/server/net10.0/Named.Server.runtimeconfig.json"),
+                "image_entrypoint runs the base's python",
+                image_entrypoint("python", "server"),
+                (["/usr/bin/python3"], {"PYTHONPATH": "/app/server.runfiles/_main"}),
+            ),
+            expect_equal(
+                "image_entrypoint runs the base's node",
+                image_entrypoint("node", "server"),
+                (["/nodejs/bin/node"], {}),
+            ),
+            expect_equal(
+                "image_app_entrypoint runs a script from the runfiles",
+                image_app_entrypoint("python", "/usr/bin/python3", "server", "_main", "app/main.py"),
+                ["/usr/bin/python3", "/app/server.runfiles/_main/app/main.py"],
+            ),
+            expect_equal(
+                "image_app_entrypoint runs a script of another repository",
+                image_app_entrypoint("node", "/nodejs/bin/node", "server", "_main", "../tools/app/main.js"),
+                ["/nodejs/bin/node", "/app/server.runfiles/tools/app/main.js"],
+            ),
+            expect_equal(
+                "image_app_entrypoint gives dotnet the runfiles to probe",
+                image_app_entrypoint("dotnet", "/usr/bin/dotnet", "server.dll.sh", "_main", "app/server/net10.0/Named.Server.dll"),
                 ["/usr/bin/dotnet", "exec", "--additionalprobingpath", "/app/server.dll.sh.runfiles", "/app/server.dll.sh.runfiles/_main/app/server/net10.0/Named.Server.dll"],
             ),
             expect_equal(
-                "image_dotnet_entrypoint runs an assembly of the root package",
-                image_dotnet_entrypoint("/usr/bin/dotnet", "server.dll.sh", "_main", "server/net10.0/server.runtimeconfig.json"),
-                ["/usr/bin/dotnet", "exec", "--additionalprobingpath", "/app/server.dll.sh.runfiles", "/app/server.dll.sh.runfiles/_main/server/net10.0/server.dll"],
+                "image_main_error accepts a runfile",
+                image_main_error("//app:image", "//app:server", "app/main.py", {"app/main.py": True}, ["app/dist"]),
+                None,
             ),
             expect_equal(
-                "image_dotnet_entrypoint runs an assembly of another repository",
-                image_dotnet_entrypoint("/usr/bin/dotnet", "server.dll.sh", "_main", "../tools/server/net10.0/server.runtimeconfig.json"),
-                ["/usr/bin/dotnet", "exec", "--additionalprobingpath", "/app/server.dll.sh.runfiles", "/app/server.dll.sh.runfiles/tools/server/net10.0/server.dll"],
+                "image_main_error accepts a path that is not normalized",
+                image_main_error("//app:image", "//app:server", "./app/main.py", {"app/main.py": True}, ["app/dist"]),
+                None,
             ),
             expect_equal(
-                "image_dotnet_entrypoint prefers main",
-                image_dotnet_entrypoint("/usr/bin/dotnet", "server.dll.sh", "_main", "app/server/net10.0/server.runtimeconfig.json", "app/other.dll"),
-                ["/usr/bin/dotnet", "exec", "--additionalprobingpath", "/app/server.dll.sh.runfiles", "/app/server.dll.sh.runfiles/_main/app/other.dll"],
+                "image_main_error accepts a file in a runfiles directory",
+                image_main_error("//app:image", "//app:server", "app/dist/main.js", {"app/main.py": True}, ["app/dist"]),
+                None,
             ),
             expect_equal(
-                "image_dotnet_entrypoint runs main without a runtime config",
-                image_dotnet_entrypoint("/usr/bin/dotnet", "server.dll.sh", "_main", main = "app/other.dll"),
-                ["/usr/bin/dotnet", "exec", "--additionalprobingpath", "/app/server.dll.sh.runfiles", "/app/server.dll.sh.runfiles/_main/app/other.dll"],
+                "image_main_error rejects a file next to a runfiles directory",
+                image_main_error("//app:image", "//app:server", "app/dist.js", {"app/main.py": True}, ["app/dist"]),
+                "//app:image: app/dist.js is not in the image. Set main to the workspace path of a file in the runfiles of //app:server.",
+            ),
+            expect_equal(
+                "image_main_error wants main when the binary names none",
+                image_main_error("//app:image", "//app:server", None, {"app/main.py": True}, ["app/dist"]),
+                "//app:image: cannot read the main file of //app:server. Set main to the workspace path of the file to run.",
             ),
             expect_equal(
                 "image_entrypoint runs java from the jar directory",
@@ -216,9 +184,9 @@ def image_unit_tests(name):
             ),
             expect_equal(
                 "image_entrypoint runs python from the runtime layer",
-                image_entrypoint("python", "server", main = "app/server.py", runtime = True),
+                image_entrypoint("python", "server", runtime = True),
                 (
-                    ["/opt/python/bin/python3", "/app/server.runfiles/_main/app/server.py"],
+                    ["/opt/python/bin/python3"],
                     {"PYTHONPATH": "/app/server.runfiles/_main"},
                 ),
             ),
@@ -229,8 +197,8 @@ def image_unit_tests(name):
             ),
             expect_equal(
                 "image_entrypoint runs node from the runtime layer",
-                image_entrypoint("node", "server", main = "app/server.js", runtime = True),
-                (["/opt/node/bin/node", "/app/server.runfiles/_main/app/server.js"], {}),
+                image_entrypoint("node", "server", runtime = True),
+                (["/opt/node/bin/node"], {}),
             ),
             expect_equal(
                 "image_entrypoint points dotnet at its runtime layer",
@@ -328,3 +296,21 @@ def image_base_tests(name):
             target_under_test = "//deploy/private/image_demo:" + image,
         )
     native.test_suite(name = name, tests = tests)
+
+def image_missing_main_tests(name):
+    """Declares the entrypoint of an image whose main is not a runfile of its binary and the test that expects it to fail."""
+    app_entrypoint(
+        name = name + "_entrypoint",
+        base = "python",
+        binary = "//deploy/private/image_demo:image_py_binary",
+        image = "//app:image",
+        main = "hello.py",
+        program = "/usr/bin/python3",
+        tags = ["manual"],
+    )
+    failure_test(
+        name = name,
+        size = "small",
+        target = ":" + name + "_entrypoint",
+        expected_failure_substring = "//app:image: hello.py is not in the image. Set main to the workspace path of a file in the runfiles of //deploy/private/image_demo:hello_py.",
+    )

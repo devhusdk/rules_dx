@@ -35,7 +35,7 @@ load(":hex.bzl", "hex_deploy")
 load(":hex_tests.bzl", "hex_unit_tests")
 load(":homebrew.bzl", "homebrew_tap_deploy")
 load(":homebrew_tests.bzl", "homebrew_unit_tests")
-load(":image_tests.bzl", "image_base_tests", "image_unit_tests")
+load(":image_tests.bzl", "image_base_tests", "image_missing_main_tests", "image_unit_tests")
 load(":linux_package_tests.bzl", "linux_package_unit_tests")
 load(":luarocks.bzl", "luarocks_deploy")
 load(":luarocks_tests.bzl", "luarocks_unit_tests")
@@ -1812,6 +1812,8 @@ oci_deploy(
 image_unit_tests(name = "image_unit")
 
 image_base_tests(name = "image_base_tests")
+
+image_missing_main_tests(name = "image_missing_main")
 
 oci_unit_tests(name = "oci_unit")
 

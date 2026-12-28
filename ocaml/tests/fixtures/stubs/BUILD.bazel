@@ -35,6 +35,60 @@ sys_cell_test(
     target = ":stubs_test",
 )
 
+cc_library(
+    name = "limit_headers",
+    testonly = True,
+    hdrs = ["limit.h"],
+)
+
+cc_library(
+    name = "limit",
+    testonly = True,
+    srcs = ["limit.c"],
+    deps = [":limit_headers"],
+)
+
+filegroup(
+    name = "limit_archive",
+    testonly = True,
+    srcs = [":limit"],
+    output_group = "archive",
+)
+
+cc_library(
+    name = "capped",
+    testonly = True,
+    srcs = ["capped.c"],
+    hdrs = ["capped.h"],
+    additional_linker_inputs = [":limit_archive"],
+    linkopts = ["$(execpath :limit_archive)"],
+    deps = [
+        ":limit_headers",
+        "//ocaml:headers",
+    ],
+)
+
+ocaml_module(
+    name = "capped_ocaml",
+    testonly = True,
+    src = "capped.ml",
+    cc_deps = [":capped"],
+    module_name = "capped",
+)
+
+ocaml_test(
+    name = "capped_test",
+    main = "capped_test.ml",
+    target_compatible_with = CC_DEPS_COMPATIBLE_WITH,
+    deps = [":capped_ocaml"],
+)
+
+sys_cell_test(
+    name = "linkopts_native_test",
+    size = "small",
+    target = ":capped_test",
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

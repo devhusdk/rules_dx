@@ -1,0 +1,25 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//rust:defs.bzl", "rust_binary")
+
+rust_binary(
+    name = "greeter",
+    srcs = ["src/main.rs"],
+    version = "0.1.0",
+    visibility = ["//tests:__pkg__"],
+    deps = [],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)

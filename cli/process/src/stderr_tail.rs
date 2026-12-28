@@ -1,6 +1,7 @@
 use crate::{bazel_place, rc};
 use alloc::collections::VecDeque;
 use core::fmt;
+use dx_bep::FailureEvidence;
 use dx_error::Location;
 #[cfg(unix)]
 use dx_os_sys::tty;
@@ -18,6 +19,7 @@ const KEEP_BYTES: usize = 256 * 1024;
 
 static CWD: Mutex<PathBuf> = Mutex::new(PathBuf::new());
 static TAIL: Mutex<VecDeque<u8>> = Mutex::new(VecDeque::new());
+static EVIDENCE: Mutex<Option<FailureEvidence>> = Mutex::new(None);
 
 pub(crate) struct Tee;
 
@@ -71,6 +73,21 @@ pub fn copied(cwd: &Path) -> StreamOutput {
 pub(crate) fn start(cwd: &Path) {
     cwd.clone_into(&mut CWD.lock().unwrap_or_else(PoisonError::into_inner));
     TAIL.lock().unwrap_or_else(PoisonError::into_inner).clear();
+    record_evidence(None);
+}
+
+pub(crate) fn record_evidence(evidence: Option<FailureEvidence>) {
+    *EVIDENCE.lock().unwrap_or_else(PoisonError::into_inner) = evidence;
+}
+
+#[inline]
+#[must_use]
+pub fn last_bazel_evidence() -> FailureEvidence {
+    EVIDENCE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+        .unwrap_or_default()
 }
 
 #[inline]
@@ -82,7 +99,14 @@ pub fn last_bazel_cwd() -> PathBuf {
 #[inline]
 #[must_use]
 pub fn last_bazel_error() -> Option<Location> {
-    bazel_place::first_error(&last_bazel_stderr(), &last_bazel_cwd())
+    let cwd = last_bazel_cwd();
+    match last_bazel_evidence().location {
+        Some(at) => {
+            let line = usize::try_from(at.line).unwrap_or_default();
+            Some(bazel_place::place(&at.file, line, &cwd))
+        }
+        None => bazel_place::first_error(&last_bazel_stderr(), &cwd),
+    }
 }
 
 #[inline]

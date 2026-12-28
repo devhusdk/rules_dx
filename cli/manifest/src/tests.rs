@@ -3,7 +3,8 @@ use crate::{
     PackageJson, PackagesProps, Pubspec, Pyproject, VersionCatalog,
 };
 
-const CABAL: &str = "name: demo
+const CABAL: &str = "cabal-version: 3.0
+name: demo
 library
   build-depends:
       base >=4 && <5
@@ -156,11 +157,11 @@ fn reads_group_name_requirement_and_line() {
             &Cabal,
             CABAL,
             &[
-                "4||base|>=4 && <5|",
-                "5||aeson|^>=2.2|",
-                "6||text||",
-                "9|dev|base||",
-                "9|dev|hspec|==2.*|",
+                "5||base|>=4 && <5|",
+                "6||aeson|^>=2.2|",
+                "7||text||",
+                "10|dev|base||",
+                "10|dev|hspec|==2.*|",
             ],
         ),
         (
@@ -314,6 +315,12 @@ fn edits_change_only_the_named_package() {
             CABAL,
             Box::new(add(NORMAL, "aeson", "^>=2.3")),
             vec![("^>=2.2", "^>=2.3")],
+        ),
+        (
+            &Cabal,
+            "cabal-version: >= 1.10\nlibrary\n  build-depends: base\n",
+            Box::new(add(NORMAL, "lens", "^>=0.8.1")),
+            vec![("base\n", "base, lens >=0.8.1 && <0.9\n")],
         ),
         (
             &Cabal,
@@ -819,10 +826,20 @@ fn what_a_format_cannot_hold_is_refused() {
         name: "a",
         requirement: "1",
     };
-    let cases: [(&str, Result<String, Error>); 20] = [
+    let cases: [(&str, Result<String, Error>); 21] = [
         (
             "use one of: dev, build, workspace",
             CargoToml.add(CARGO, &new),
+        ),
+        (
+            "workspace root with no package",
+            CargoToml.add(
+                "[workspace]\nmembers = [\"app\"]\n",
+                &New {
+                    group: NORMAL,
+                    ..new
+                },
+            ),
         ),
         ("use one of: dev", Cabal.add(CABAL, &new)),
         ("use one of: dev", ComposerJson.add(COMPOSER, &new)),

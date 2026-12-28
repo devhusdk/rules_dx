@@ -1,0 +1,87 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//ocaml:defs.bzl", "ocaml_binary", "ocaml_dune_library", "ocaml_module", "ocaml_ppx", "ocaml_test")
+
+filegroup(
+    name = "workspace",
+    srcs = glob([
+        "src/*",
+        "*.opam",
+    ]) + ["dune-project"],
+)
+
+ocaml_dune_library(
+    name = "ppxlib",
+    srcs = [":workspace"],
+    dune = "//ocaml:dune",
+    libraries = ["ppxlib"],
+    package = "ppxlib",
+    workspace = "dune-project",
+)
+
+ocaml_dune_library(
+    name = "ppx_added",
+    srcs = [":workspace"],
+    dune = "//ocaml:dune",
+    libraries = ["ppx_added"],
+    package = "ppx_added",
+    workspace = "dune-project",
+    deps = [":ppxlib"],
+)
+
+ocaml_ppx(
+    name = "driver",
+    libraries = ["ppx_added"],
+    deps = [
+        ":ppx_added",
+        ":ppxlib",
+    ],
+)
+
+ocaml_module(
+    name = "ppxlib_module",
+    src = "src/ppxlib.ml",
+    module_name = "ppxlib",
+)
+
+ocaml_module(
+    name = "ppx_added_module",
+    src = "src/ppx_added.ml",
+    module_name = "ppx_added",
+    deps = [":ppxlib_module"],
+)
+
+ocaml_module(
+    name = "basket",
+    src = "basket.ml",
+    ppx = ":driver",
+)
+
+ocaml_test(
+    name = "basket_test",
+    size = "small",
+    main = "basket_test.ml",
+    deps = [
+        ":bag",
+        ":basket",
+    ],
+)
+
+ocaml_binary(
+    name = "own_driver",
+    main = "own_driver.ml",
+    deps = [
+        ":ppx_added_module",
+        ":ppxlib_module",
+    ],
+)
+
+ocaml_module(
+    name = "bag",
+    src = "bag.ml",
+    ppx = ":own_driver",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

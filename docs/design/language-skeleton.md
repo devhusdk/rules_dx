@@ -1,6 +1,6 @@
 # Language skeleton design
 
-This page fixes the shape of every language directory. A language directory is a root directory with a `lang.json`. Platform and packaging directories such as `android` and `msix` are language directories. `docs/design/layout.md` fixes the repository around them.
+This page fixes the shape of a language directory. It is a root directory with a `lang.json`. Platform and packaging directories such as `android` and `msix` are language directories.
 
 ## Membership
 
@@ -67,12 +67,12 @@ These names are reserved inside `<lang>/private/` for code with that role.
 ## Toolchains
 
 - A language that defines its own toolchain declares `//<lang>:toolchain_type`.
-- The manifest `toolchains` field describes the `toolchain()` targets. `dx run //core/modules:update_lang_projections` writes them to `toolchains/<lang>/BUILD.bazel`, so Bazel picks a toolchain without fetching a repository.
+- The manifest `toolchains` field describes the `toolchain()` targets. `toolchains/<lang>/BUILD.bazel` calls `lang_toolchains`, which declares them from the field, so Bazel picks a toolchain without fetching a repository.
 - A `toolchain()` that the field cannot describe stands in `<lang>/private/toolchain`, or in a template that a `dx_toolchains.package` tag adds to `@dx_toolchains`. An extension writes `toolchain()` targets to a hub of its own only when consumer tags or an upstream table decide which targets exist, not what they hold.
 - A language that uses an upstream rule set's toolchain registers the upstream repository instead.
 - `MODULE.bazel` registers whole packages, such as `//toolchains/<lang>:all`. Bazel registers the targets of a package in name order, so where order matters the names carry it.
-- Only `dx_pins` uses `pins.json`, through one `dx_pins.pin` tag per file in `MODULE.bazel`. It loads the checked-in `//core:pins_data.bzl` instead of reading the files, so it records no file input. The `dx_quality_*` data is in `//core:quality_pins_data.bzl`, whose `quality_data()` decodes it on each call, so only its text stays in the memory of the Bazel server. `dx update` regenerates these files when it bumps a pin. After editing a `pins.json` or a `dx_pins` tag by hand, run `dx run //core/modules:update_pins_data`.
-- A `dx_pins.pin` tag with `build` declares one repository per platform. When the `<lang>` extension declares the repositories, the tag leaves `build` out and the extension reads the pins from `//core:pins_data.bzl`.
+- Only `dx_pins` uses `pins.json`, through one `dx_pins.pin` tag per file in `MODULE.bazel`. It writes them into `@dx_pins_data`, which `.bzl` files load, so no generated copy is checked in. The `dx_quality_*` data is in `@dx_pins_data//:quality_pins_data.bzl`, whose `quality_data()` decodes it on each call, so only its text stays in the memory of the Bazel server.
+- A `dx_pins.pin` tag with `build` declares one repository per platform. When the `<lang>` extension declares the repositories, the tag leaves `build` out and the extension reads the pins from `@dx_pins_data//:pins_data.bzl`.
 - `<dir>/extensions.bzl` exports only extensions a consumer uses. Other extensions stay in `private/`.
 - Every toolchain and SDK a public rule resolves is declared without `dev_dependency`. A consumer adds no `register_toolchains` line.
 - The `<lang>` extension declares the default repos when no module sets a tag. Its consumer tag only picks another pinned version.
@@ -86,11 +86,11 @@ These names are reserved inside `<lang>/private/` for code with that role.
 - A unit test of a private tool program sits in that program's package; no other test sits in `private/`.
 - A suite loads private symbols through the package visibility of `//<lang>/private`. `defs.bzl` exports nothing for tests.
 - A language with executable macros calls `dx_wrapper_contract_tests` from `//core:conformance.bzl` in `tests/BUILD.bazel`.
-- A language defines no copy of the shared test macros in `core/` and `tools/testing/`.
+- A language copies no shared test macro of `core/` or `tools/testing/`.
 
 ## Fixtures
 
-- `<lang>/tests/conformance/` holds the conformance fixtures of `docs/design/tests.md`: the smallest targets of the language.
+- `<lang>/tests/conformance/` holds the conformance fixtures of `docs/design/conformance.md`: the smallest targets of the language.
 - `<lang>/tests/consumer/` holds the consumer fixture of `docs/design/consumer-setup.md`.
 - Every other fixture lives in `<lang>/tests/fixtures/<name>/`. `<name>` is lower-case with underscores.
 - A fixture that is a workspace of its own lives in `tests/fixtures/<name>/repo/`.
@@ -101,7 +101,7 @@ These names are reserved inside `<lang>/private/` for code with that role.
 
 - `docs/languages/<lang>.md` is generated from `Install`, `Rules` and the README sections.
 - `<lang>/README.md` is the hand-written guide. Its first line is `# <title>`.
-- Its `##` headings come from this ordered list: `Dependencies`, `Generate`, `Quality`, `Coverage`, `Bench and fuzz`, `API docs`, `Packaging`, `Toolchain`, `Platforms`, `License`.
+- Its `##` headings follow this list: `Dependencies`, `Generate`, `Quality`, `Coverage`, `Bench and fuzz`, `API docs`, `Packaging`, `Toolchain`, `Platforms`, `License`.
 - Any other topic is a `###` heading under one of them.
 - It has no `Install`, `Start` or `Rules` section.
 

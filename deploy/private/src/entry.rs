@@ -85,7 +85,7 @@ fn archive_with_args(argv: &[String]) -> i32 {
         else {
             return crate::bin_usage(
                 "archiver",
-                "--image-base|--image-check <out> <image> <program> --base <name=layout>... [--layer <tar>]...",
+                "--image-base|--image-check <out> <image> <program> --base <name=layout>... [--layer <tar>]... [--runtime-config <json>]",
             );
         };
         let dst = Path::new(dst_arg);
@@ -139,14 +139,35 @@ fn archive_with_args(argv: &[String]) -> i32 {
 #[inline]
 #[must_use]
 pub fn hasher(argv: &[String]) -> i32 {
-    let (Some(src_arg), Some(dst_arg), None) = (argv.get(1), argv.get(2), argv.get(3)) else {
-        return crate::bin_usage("hasher", "<src> <out>");
+    let mut operands = argv.get(1..).unwrap_or_default();
+    let env = operands
+        .first()
+        .and_then(|first| first.strip_prefix("--env="));
+    if env.is_some() {
+        operands = operands.get(1..).unwrap_or_default();
+    }
+    let Some((dst, sources)) = operands
+        .split_last()
+        .filter(|(_, sources)| !sources.is_empty() && (env.is_none() || sources.len() == 1))
+    else {
+        return crate::bin_usage("hasher", "[--env=NAME] <src>... <out>");
     };
-    let src = Path::new(src_arg);
-    let dst = Path::new(dst_arg);
-    match crate::hash_file(src, dst) {
+    let mut text = String::new();
+    for source in sources {
+        let src = Path::new(source);
+        let line = match env {
+            Some(name) => crate::env_line(src, name),
+            None => crate::checksum_line(src),
+        };
+        match line {
+            Ok(line) => text.push_str(&line),
+            Err(error) => return crate::bin_cannot("hasher", "hash", src, error),
+        }
+    }
+    let dst = Path::new(dst);
+    match fs::write(dst, text) {
         Ok(()) => 0,
-        Err(error) => crate::bin_cannot("hasher", "hash", src, error),
+        Err(error) => crate::bin_cannot("hasher", "write", dst, error),
     }
 }
 
@@ -321,6 +342,22 @@ mod tests {
         let digest = dir.path().join("payload.sha256");
         assert_eq!(hasher(&argv(&["hasher", &text(&src), &text(&digest)])), 0);
         assert!(digest.is_file());
+        let line = text(&digest);
+        let listed = dir.path().join("SHA256SUMS");
+        assert_eq!(
+            hasher(&argv(&["hasher", &text(&src), &text(&src), &text(&listed)])),
+            0
+        );
+        let one = fs::read_to_string(&line).unwrap();
+        assert_eq!(fs::read_to_string(&listed).unwrap(), one.repeat(2));
+        let env = dir.path().join("payload.env");
+        assert_eq!(
+            hasher(&argv(&["hasher", "--env=KEY", &text(&src), &text(&env)])),
+            0
+        );
+        let hex = one.split(' ').next().unwrap();
+        assert_eq!(fs::read_to_string(&env).unwrap(), format!("KEY={hex}\n"));
+        assert_eq!(hasher(&argv(&["hasher", &text(&env)])), 1);
         assert_eq!(
             hasher(&argv(&[
                 "hasher",

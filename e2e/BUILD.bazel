@@ -1,5 +1,6 @@
 load("@npm//:defs.bzl", "npm_link_all_packages")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library", "yaml_library")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("@rules_dx//core:platform_key.bzl", "platform_constraints")
 load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("@rules_dx//rust:defs.bzl", "rust_test")
@@ -9,6 +10,7 @@ rust_test(
     name = "hello_test",
     size = "small",
     srcs = ["hello_test.rs"],
+    data = ["package.json"],
 )
 
 resolved_cc_toolchain(
@@ -77,3 +79,9 @@ toml_library(
     ],
     visibility = ["//visibility:public"],
 )
+
+dx_dependency_set(name = "crates")
+
+dx_dependency_set(name = "npm")
+
+dx_dependency_set(name = "pypi")

@@ -12,6 +12,7 @@ load(":defs_tests.bzl", "javascript_wrapper_contract_tests")
 load(":dev_hub_tests.bzl", "dev_hub_tests")
 load(":launcher_tests.bzl", "native_js_binary", "source_launcher_toolchains", "windows_launcher_tests")
 load(":libc_tests.bzl", "libc_select_tests")
+load(":node_headers_tests.bzl", "node_headers_tests")
 load(":platform_store_tests.bzl", "platform_store_tests")
 load(":runfiles_tests.bzl", "js_runfiles_probe")
 
@@ -47,6 +48,11 @@ javascript_binary(
 
 libc_select_tests(
     name = "libc_select_test",
+    size = "small",
+)
+
+node_headers_tests(
+    name = "node_headers_test",
     size = "small",
 )
 
@@ -100,6 +106,7 @@ javascript_test(
         ":biome",
         ":shipped_biome_config",
         ":shipped_eslint_config",
+        ":shipped_eslint_excluded",
         ":shipped_eslint_overlap",
         "//javascript/private/quality/bin:eslint_packages",
         "//javascript/private/quality/bin:eslint_rules_mjs",
@@ -385,6 +392,7 @@ starlark_library(
         "dev_hub_tests.bzl",
         "launcher_tests.bzl",
         "libc_tests.bzl",
+        "node_headers_tests.bzl",
         "platform_store_tests.bzl",
         "runfiles_tests.bzl",
     ],

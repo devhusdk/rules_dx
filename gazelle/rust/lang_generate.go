@@ -259,7 +259,11 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		}
 		root := path.Join(args.Rel, target.path)
 		if !existsSet[root] {
-			if walkedSet[root] || inNestedPackage(args.Config, args.Rel, root) {
+			if inNestedPackage(args.Config, args.Rel, root) {
+				noticeNestedTarget(args.Config, root, target.logical)
+				continue
+			}
+			if walkedSet[root] {
 				continue
 			}
 			l.fail(common.InPackage(args.Rel), "rust: %s: Cargo target %s(%s) root %s does not exist", manifestPath, target.kind, target.name, target.path)
@@ -345,7 +349,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			use := binariesUsedIn(tree)
 			if use.packageName {
 				use.names = append(use.names, manifest.packageName)
-				r.SetAttr("rustc_env", map[string]string{"CARGO_PKG_NAME": manifest.packageName})
+				setRustcEnv(r, packageNameEnv, manifest.packageName)
 			}
 			r.SetPrivateAttr(usedBinariesAttr, use)
 		}
@@ -572,9 +576,10 @@ func dropStaleAliasesCall(f *rule.File, gen []*rule.Rule) {
 func followManifest(f *rule.File, gen []*rule.Rule, manifest *cargoManifest) {
 	for _, r := range gen {
 		prior := matchingRule(f.Rules, r)
-		if prior == nil || prior.ShouldKeep() || prior.Kind() != r.Kind() || r.Attr("crate_root") == nil {
+		if prior == nil || prior.ShouldKeep() || prior.Kind() != r.Kind() || r.Attr("crate_root") == nil && r.Attr("crate") == nil {
 			continue
 		}
+		followDescription(prior, r)
 		for _, key := range []string{"edition", "pkg_name", "version"} {
 			old, value := prior.AttrString(key), r.AttrString(key)
 			if old == "" || old == value || keptAttr(prior, key) || key == "edition" && !manifest.declaresEdition {
@@ -715,11 +720,10 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 	}
 	r := crateRule(scriptKind, scriptName, scriptName, root, tree, args.Rel, false)
 	r.SetAttr("edition", manifest.edition)
-	if manifest.version != "" {
-		r.SetAttr("version", manifest.version)
-	}
 	r.SetAttr("pkg_name", manifest.packageName)
 	manifest.defaults().setFeatures(r)
+	manifest.defaults().setVersion(r)
+	manifest.defaults().setDescription(r)
 	r.SetAttr("use_cc_toolchain", 1)
 	r.SetAttr("use_default_shell_env", 0)
 	scriptDeps := *manifest
@@ -756,6 +760,21 @@ func inNestedPackage(c *config.Config, rel, name string) bool {
 		nested = nested || common.IsPackage(c, dir)
 	}
 	return false
+}
+
+func noticeNestedTarget(c *config.Config, root, name string) {
+	pkg := ""
+	for dir := range common.Parents(root) {
+		if common.IsPackage(c, dir) {
+			pkg = dir
+			break
+		}
+	}
+	inPackage := strings.TrimPrefix(root, pkg+"/")
+	if common.Lists(common.BuildFile(c, pkg), rustKinds, func(src string) bool { return src == inPackage }) {
+		return
+	}
+	common.NoticeSkippedFile(root, fmt.Sprintf("is in no target: it is the root of the Cargo target %s, but %s has its own build file; move the file or write the target in that folder by hand", name, pkg))
 }
 
 type sourceOwner struct {
@@ -1459,8 +1478,60 @@ func allowEmptyWhenGated(test *rule.Rule, root *FileFacts) {
 }
 
 type crateDefaults struct {
-	edition  string
-	features []string
+	edition     string
+	features    []string
+	version     string
+	description string
+}
+
+const (
+	packageNameEnv        = "CARGO_PKG_NAME"
+	packageDescriptionEnv = "CARGO_PKG_DESCRIPTION"
+)
+
+func setRustcEnv(r *rule.Rule, key, value string) {
+	entry := &bzl.KeyValueExpr{Key: &bzl.StringExpr{Value: key}, Value: &bzl.StringExpr{Value: value}}
+	env := &bzl.DictExpr{ForceMultiLine: true}
+	if old, ok := r.Attr("rustc_env").(*bzl.DictExpr); ok {
+		env.List = slices.DeleteFunc(slices.Clone(old.List), func(kv *bzl.KeyValueExpr) bool { return dictKey(kv) == key })
+	}
+	env.List = append(env.List, entry)
+	slices.SortFunc(env.List, func(a, b *bzl.KeyValueExpr) int { return strings.Compare(dictKey(a), dictKey(b)) })
+	r.SetAttr("rustc_env", env)
+}
+
+func dictKey(kv *bzl.KeyValueExpr) string {
+	if text, ok := kv.Key.(*bzl.StringExpr); ok {
+		return text.Value
+	}
+	return ""
+}
+
+func followDescription(prior, generated *rule.Rule) {
+	env, ok := generated.Attr("rustc_env").(*bzl.DictExpr)
+	if !ok || prior.Attr("rustc_env") == nil || keptAttr(prior, "rustc_env") {
+		return
+	}
+	if _, plain := prior.Attr("rustc_env").(*bzl.DictExpr); !plain {
+		return
+	}
+	for _, kv := range env.List {
+		if value, text := kv.Value.(*bzl.StringExpr); text && dictKey(kv) == packageDescriptionEnv {
+			setRustcEnv(prior, packageDescriptionEnv, value.Value)
+		}
+	}
+}
+
+func (d crateDefaults) setVersion(r *rule.Rule) {
+	if d.version != "" && d.version != "0.0.0" {
+		r.SetAttr("version", d.version)
+	}
+}
+
+func (d crateDefaults) setDescription(r *rule.Rule) {
+	if d.description != "" {
+		setRustcEnv(r, packageDescriptionEnv, d.description)
+	}
 }
 
 func setInitialAttrs(args language.GenerateArgs, r *rule.Rule, defaults crateDefaults) {
@@ -1470,14 +1541,24 @@ func setInitialAttrs(args language.GenerateArgs, r *rule.Rule, defaults crateDef
 	if r.Attr("crate_root") != nil && (defaults.edition != rulesDxEdition || r.Kind() == benchmarkKind) {
 		r.SetAttr("edition", defaults.edition)
 	}
+	defaults.setVersion(r)
 	if unitTestOf(r) == "" {
 		defaults.setFeatures(r)
+		defaults.setDescription(r)
 	}
 }
 
 func (d crateDefaults) setFeatures(r *rule.Rule) {
 	if len(d.features) > 0 {
 		r.SetAttr("crate_features", d.features)
+	}
+}
+
+func (d crateDefaults) setTestDescription(gen []*rule.Rule) {
+	for _, t := range gen {
+		if unitTestOf(t) != "" && t.Attr("crate") == nil && t.Attr("rustc_env") == nil {
+			d.setDescription(t)
+		}
 	}
 }
 
@@ -1768,6 +1849,7 @@ func mergeStale(args language.GenerateArgs, files []string, defaults crateDefaul
 	desired := ruleKeys(result.Gen)
 	stays := remainingRules(args, files, defaults, names, result.Gen, result.Gen)
 	missing, gone := absentSources(args)
+	var removed []string
 	for _, existing := range args.File.Rules {
 		if _, owned := rustKinds[existing.Kind()]; !owned || common.HeldName(existing) || desired[ruleKey(existing)] {
 			continue
@@ -1779,8 +1861,28 @@ func mergeStale(args language.GenerateArgs, files []string, defaults crateDefaul
 			continue
 		}
 		result.Empty = append(result.Empty, rule.NewRule(existing.Kind(), existing.Name()))
+		if !existing.ShouldKeep() {
+			removed = append(removed, ":"+existing.Name())
+		}
 	}
+	dropRemoved(args.File, result, removed)
 	return result
+}
+
+func dropRemoved(file *rule.File, result language.GenerateResult, removed []string) {
+	for i, raw := range result.Imports {
+		current, ok := raw.(targetImports)
+		old := matchingRule(file.Rules, result.Gen[i])
+		if !ok || old == nil {
+			continue
+		}
+		for _, item := range common.ListStrings(old.Attr("deps")) {
+			if slices.Contains(removed, item.Value) {
+				current.cargoDeps.replaced = append(slices.Clip(current.cargoDeps.replaced), item.Value)
+			}
+		}
+		result.Imports[i] = current
+	}
 }
 
 func ruleKey(r *rule.Rule) string { return r.Kind() + "\x00" + r.Name() }

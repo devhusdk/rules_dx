@@ -166,7 +166,6 @@ const FIX_SPECS: &[FixSpec] = &[
         ))
     }),
     FixSpec::plain("topiary", commands::topiary_fix),
-    FixSpec::optional("typos", commands::typos_fix),
     FixSpec::plain("typstyle", commands::typstyle_fix),
     FixSpec::custom("yamlfmt", |fix| {
         let CheckInput {
@@ -299,6 +298,7 @@ enum Route {
     Keep,
     Spec(&'static FixSpec),
     Sqlfluff,
+    Typos,
 }
 
 pub(super) struct SplitGroup {
@@ -315,6 +315,7 @@ pub(super) struct SplitFix {
     pub crash: Vec<String>,
     pub groups: Vec<SplitGroup>,
     pub invocation: Invocation,
+    pub made: Vec<(PathBuf, String)>,
     pub match_newlines: bool,
     pub outputs_only: bool,
     pub placeholders: Vec<String>,
@@ -411,7 +412,7 @@ fn scalafix(fix: &FixInput<'_>) -> Result<Invocation, RunnerError> {
     let classpath = super::staging::scalafix_classpath(check.staged, check.scratch_root).classpath;
     let jars: Vec<&Path> = classpath.iter().map(PathBuf::as_path).collect();
     let context = commands::ScalafixContext {
-        args: &check.tool.args,
+        args: &super::explicit_steps::scalafix_args(check.tool),
         config,
         sourceroot: check.scratch_root,
         classpath: &jars,
@@ -541,6 +542,7 @@ fn fix_route(tool_id: &str, fix: &FixInput<'_>) -> Result<Route, RunnerError> {
         "keep_sorted" if !tool.upstream_diagnostics.is_empty() => Ok(Route::Keep),
         "sqlfluff" if fix.formats() => Ok(Route::Sqlfluff),
         "sqlfluff" => Ok(Route::Keep),
+        "typos" => Ok(Route::Typos),
         _ => match fix_spec(tool_id, fix.formats()) {
             Some(spec) if spec.format_only && !fix.formats() => Ok(Route::Keep),
             Some(spec) => Ok(Route::Spec(spec)),
@@ -612,6 +614,7 @@ fn sqlfluff_split_fix(
         crash: Vec::new(),
         groups,
         invocation,
+        made: Vec::new(),
         match_newlines: false,
         outputs_only: false,
         placeholders: Vec::new(),
@@ -619,13 +622,97 @@ fn sqlfluff_split_fix(
     }))
 }
 
+const CAPITALIZED_WORD: &str = r"\b\w*\p{Lu}\w*\b";
+
+fn keeping_names(
+    tool_id: &str,
+    bound: Option<&[u8]>,
+    config: Option<&Path>,
+) -> Result<String, RunnerError> {
+    let read_error = |err: String| execution(tool_id, format!("read config: {err}"));
+    let text = match (bound, config) {
+        (Some(bytes), _) => {
+            String::from_utf8(bytes.to_vec()).map_err(|err| read_error(err.to_string()))?
+        }
+        (None, Some(path)) => {
+            std::fs::read_to_string(path).map_err(|err| read_error(err.to_string()))?
+        }
+        (None, None) => String::new(),
+    };
+    let mut table: toml::Table =
+        toml::from_str(&text).map_err(|err| execution(tool_id, err.to_string()))?;
+    table
+        .entry("default")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()))
+        .as_table_mut()
+        .ok_or_else(|| {
+            execution(
+                tool_id,
+                "`default` in the typos config is not a table".to_owned(),
+            )
+        })?
+        .entry("extend-ignore-re")
+        .or_insert_with(|| toml::Value::Array(Vec::new()))
+        .as_array_mut()
+        .ok_or_else(|| {
+            execution(
+                tool_id,
+                "`extend-ignore-re` in the typos config is not a list".to_owned(),
+            )
+        })?
+        .push(toml::Value::String(CAPITALIZED_WORD.to_owned()));
+    Ok(table.to_string())
+}
+
+fn typos_split_fix(tool_id: &str, input: &CheckInput<'_>) -> Result<SplitFix, RunnerError> {
+    let CheckInput { scratch, tool, .. } = *input;
+    let merged = keeping_names(tool_id, tool.bound_config(), input.config)?;
+    let config = scratch.root().join(".dx-typos-fix.toml");
+    let invocation = commands::typos_fix(&tool.binary, &[Path::new(FILES)], Some(&config));
+    let batch_budget = invocation
+        .argv
+        .first()
+        .map_or(0, |program| commands::argv_budget(program));
+    Ok(SplitFix {
+        accept: vec![0i32],
+        batch_budget,
+        cell_sources: false,
+        clean_report: clean_report(tool_id, input.capability),
+        crash: Vec::new(),
+        groups: Vec::new(),
+        invocation,
+        made: vec![(config, merged)],
+        match_newlines: false,
+        outputs_only: false,
+        placeholders: Vec::new(),
+        quiet_stderr: false,
+    })
+}
+
 fn clean_report(tool_id: &str, capability: &str) -> CleanReport {
     match (tool_id, capability) {
         ("eslint", _) => CleanReport::MessageList,
         ("buildifier", _) | ("psscriptanalyzer", "format") => CleanReport::FileStates,
-        ("keep_sorted" | "typos", "lint") | ("clang_format" | "rustfmt" | "taplo", "format") => {
-            CleanReport::Blank
+        ("keep_sorted" | "typos", "lint")
+        | (
+            "clang_format" | "cue" | "gofumpt" | "nixfmt" | "ormolu" | "ruff" | "rustfmt" | "shfmt"
+            | "stylua" | "taplo",
+            "format",
+        ) => CleanReport::Blank,
+        (
+            "google_java_format" | "jsonnetfmt" | "julia_format" | "ktfmt" | "modfmt" | "pkl"
+            | "scalafmt" | "terraform" | "topiary" | "zig_fmt",
+            "format",
+        ) => CleanReport::Listed,
+        ("bicep" | "buf" | "opa" | "perltidy" | "qmlformat" | "swift_format", "format") => {
+            CleanReport::Rewrite
         }
+        (
+            "biome" | "csharpier" | "dart" | "djlint" | "docstrfmt" | "erlfmt" | "fantomas"
+            | "gersemi" | "latexindent" | "mbake" | "mix_format" | "prettier" | "remark" | "tombi"
+            | "yamlfmt",
+            "format",
+        ) => CleanReport::Exit,
         _ => CleanReport::None,
     }
 }
@@ -640,6 +727,7 @@ pub(super) fn split_fix(
         Route::Keep => return Ok(None),
         Route::Spec(spec) => spec,
         Route::Sqlfluff => return sqlfluff_split_fix(tool_id, fix.check, names),
+        Route::Typos => return typos_split_fix(tool_id, fix.check).map(Some),
     };
     let invocation = spec.invocation(fix)?;
     let batch_budget = if spec.single_file {
@@ -658,6 +746,7 @@ pub(super) fn split_fix(
         crash: spec.crash.iter().map(|&line| line.to_owned()).collect(),
         groups: Vec::new(),
         invocation,
+        made: Vec::new(),
         match_newlines: keeps_source_newlines(tool_id),
         outputs_only: tool_id == "notebook_outputs",
         placeholders: placeholders(known, spec.placeholders),

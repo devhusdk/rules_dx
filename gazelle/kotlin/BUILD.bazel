@@ -2,7 +2,7 @@ load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("@rules_java//java:defs.bzl", "java_binary", "java_import")
-load("//gazelle:generation.bzl", "language_generation_test")
+load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -53,6 +53,11 @@ run_binary(
 language_generation_test(
     name = "generation_test",
     size = "medium",
+)
+
+second_run_test(
+    name = "second_run_test",
+    testdata = ":generation_testdata",
 )
 
 java_import(
@@ -126,6 +131,7 @@ go_test(
         "parser_test.go",
         "stdlib_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":kotlin"],
     deps = [
         "//gazelle/common/fixture",

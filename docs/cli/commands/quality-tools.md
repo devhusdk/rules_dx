@@ -27,8 +27,8 @@ rules_dx ships a strict config for many tools. The [config table](https://devhus
 
 You can change a tool's config in four ways:
 
-- **Root file.** Put the tool's own config file, such as `ruff.toml` or `.rubocop.yml`, at the workspace root. dx uses it for every target, instead of the config it ships. See [RuboCop config](config.md#rubocop-config), [PHPStan config](config.md#phpstan-config), [detekt config](config.md#detekt-config), [Stylelint suppressions](config.md#stylelint-suppressions), [ansible-lint config](config.md#ansible-lint-config), [Redocly config](config.md#redocly-config) and [configs you copy](config.md#configs-you-copy) for what those files may hold. For some tools, `dx config override <tool>` writes the file for you. The config table lists them. It fails when the file already exists.
-- **Subfolder.** For ruff, biome and clippy, put the config file in a folder. It applies to the files below it and replaces the root file there. A `biome.json` in a folder [needs `"root": false`](config.md#config-in-a-subfolder).
+- **Root file.** Put the tool's own config file, such as `ruff.toml` or `.rubocop.yml`, at the workspace root. dx uses it for every target, instead of the config it ships. See [RuboCop config](config.md#rubocop-config), [PHPStan config](config.md#phpstan-config), [detekt config](config.md#detekt-config), [Stylelint suppressions](config.md#stylelint-suppressions), [ESLint suppressions](config.md#eslint-suppressions), [ansible-lint config](config.md#ansible-lint-config), [Redocly config](config.md#redocly-config), [actionlint config](config.md#actionlint-config) and [configs you copy](config.md#configs-you-copy) for what those files may hold. For some tools, `dx config override <tool>` writes the file for you. The config table lists them. It fails when the file already exists.
+- **Subfolder.** For ruff, biome and clippy, put the config file in a folder. It applies to the files below it and replaces the root file there. A `biome.json` in a folder [needs `"root": false`](config.md#config-in-a-subfolder). Bicep also reads the `bicepconfig.json` nearest above each file.
 - **One target.** Wrap a config file in a `dx_tool_config` and list it in the `aspect_hints` of the target. Bazel passes `aspect_hints` on to the checks that run on that target.
 - **Every target, from any path.** Set `--@rules_dx//config:config_<tool>` in `.bazelrc` to a `dx_tool_config`. A `workspace_policy` you wrote yourself ignores this flag unless it sets `shipped_bases` or extends the default policy.
 
@@ -77,43 +77,23 @@ Some tools have limits on what your config may say:
 - `ruff` resolves `src`, `exclude` and `per-file-ignores` against the directory of the config file.
 - The file that `extend` names in a `ruff.toml`, the files that `extends` names in a `biome.json`, the `StylesPath` of a `.vale.ini`, the files that `inherit_from` names in a `.rubocop.yml`, and the files that a `phpstan.neon` names, must be inside the repo. They may also name the base under `.cache/dx/config/`. When one is missing, that tool fails and names the path.
 - `buf.yaml` may not list `deps`, or use YAML merge keys or tags, because dx runs `buf` offline. Declare imported protos in the `deps` of your `protobuf_library`.
-- `buf.yaml` in the workspace root may not name a module folder, such as `path: proto`. `dx lint` and `dx typecheck` then stop with `no .proto files were targeted`. See [A buf module in a folder](#a-buf-module-in-a-folder).
 - The `regal` config may not set `capabilities.from.url`, or use YAML merge keys or tags. `capabilities.from.file` must be a relative path without `..`. You can also pin `capabilities.from.engine` and `version`.
 - `sqlfluff` ignores inline `noqa` comments.
 - `spotbugs` uses your config as an exclude filter and then reports low-confidence findings too.
 
 ### A buf module in a folder
 
-When your `.proto` files are in a folder such as `proto/`, and your `protobuf_library` has that folder as `strip_import_prefix`, keep `buf.yaml` in the folder instead of the workspace root. Leave out `modules`:
+When your `.proto` files are in a folder such as `proto/`, name it in `buf.yaml` and give your `protobuf_library` the same folder as `strip_import_prefix`:
 
 ```yaml
 ---
 version: v2
+modules:
+  - path: proto
 lint:
   use:
     - STANDARD
-    - COMMENT_MESSAGE
 ```
-
-Add a `dx_tool_config` to `proto/BUILD.bazel`:
-
-```starlark
-load("@rules_dx//core:defs.bzl", "dx_tool_config")
-
-dx_tool_config(
-    name = "buf_config",
-    src = "buf.yaml",
-    tool = "buf",
-)
-```
-
-Name it in `.bazelrc`:
-
-```text
-build --@rules_dx//config:config_buf=//proto:buf_config
-```
-
-Then run `dx generate --apply`. To run `buf` itself with the same rules, give it the folder: `buf lint proto`.
 
 ## Use your own build of a tool
 
@@ -173,7 +153,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 - `clang_syntax` and `nvcc_syntax` rerun your compile commands without writing objects. `nvcc_syntax` still compiles the device code, so it is slow. To turn one off, set `typecheck = []` for `cc` or `cuda` in a [`dx.tools` tag](config.md#dxtools).
 - `nvcc_syntax` skips a `cuda_library` with only headers. It checks them through the sources that include them.
 - For a library with only headers, `clang_syntax` parses each header on its own. In other libraries it checks headers through the sources that include them. A library with only `.inc`, `.inl`, `.ipp` or `.tcc` files is skipped with a note, because those files need not parse on their own.
-- `clang_tidy` drops warnings in headers from external repos and in generated headers. A compile error there still fails.
+- `clang_tidy` reports findings only in the file it checks: each source, or each header of a library with only headers. A compile error in an included header still fails.
 - `clang_tidy` fails on a compiler flag it can't model and names the flag.
 
 ### Rust
@@ -482,6 +462,63 @@ sql_library(
 
 For the names you can use, set a wrong one, such as `dialect = "postgres"`, and run `dx build`. The error lists them all: `invalid value in 'dialect' attribute: has to be one of ...`. You can also put the dialect in a file name, such as `users.mysql.sql`. When the target sets a `dialect` too, both must be the same.
 
+If your `.sqlfluff` sets `dialect`, `sqlfluff` uses it for every file whose target and file name set none. It takes the names of SQLFluff, such as `postgres`:
+
+```ini
+[sqlfluff]
+dialect = postgres
+```
+
+`sqlfluff` skips a file above 20 KB, and `dx check` then fails. To check such files, copy the shipped config to `.sqlfluff` in the workspace root:
+
+```sh
+dx config override sqlfluff
+```
+
+Then add this line under `[sqlfluff]`, and commit `.sqlfluff` and `.dx/bazelrc`:
+
+```ini
+[sqlfluff]
+large_file_skip_byte_limit = 0
+```
+
+### OpenAPI and AsyncAPI
+
+`dx generate` lists a YAML spec in the `srcs` of an `api_spec_library`. When the spec is split over files with `$ref`, list the other files in `refs` yourself, and `dx generate` keeps them:
+
+```starlark
+api_spec_library(
+    name = "api_spec",
+    srcs = ["openapi.yaml"],
+    refs = glob(["components/**/*.yaml"]),
+)
+```
+
+List every file that the spec reaches, also through another file. `refs` takes `.yaml`, `.yml` and `.json` files. A `$ref` to a file that is not listed, or of another type, is reported as `api-spec-unresolved-ref`, and `redocly` does not check the spec until you fix it.
+
+### Rego
+
+`opa` reads policies as Rego v1. A policy for OPA 0.x (Rego v0) then fails format, typecheck and its tests with `` `if` keyword is required before rule body ``. Convert the policies with [OPA](https://www.openpolicyagent.org/docs/v0-upgrade):
+
+```sh
+opa fmt --write --v0-v1 policy
+```
+
+To run the tests of policies that must stay v0, set `args` on each test in its `BUILD.bazel`. `dx generate` keeps it. Turn off the format and typecheck of their targets with the tags `no-format` and `no-typecheck`:
+
+```starlark
+rego_test(
+    name = "authz_test",
+    srcs = ["authz_test.rego"],
+    args = ["--v0-compatible"],
+    tags = [
+        "no-format",
+        "no-typecheck",
+    ],
+    deps = [":policy"],
+)
+```
+
 ### Dockerfiles
 
 The shipped `hadolint` config turns inline ignores off, so `# hadolint ignore=` does not silence a finding. `hadolint` also fails on these patterns:
@@ -491,6 +528,16 @@ The shipped `hadolint` config turns inline ignores off, so `# hadolint ignore=` 
 | `guard/reasonless_ignore` | `# hadolint ignore=` with no reason. If your own config allows ignores, write `# hadolint ignore=DL3008 # apt pins drift weekly` |
 | `guard/unpinned_image`    | `FROM` an image without an `@sha256:` digest. `scratch` and earlier build stages pass                                            |
 | `guard/tls_off`           | `curl` or `wget` in `RUN` with certificate checks turned off                                                                     |
+
+### Makefiles
+
+`checkmake` also fails with `guard/syntax` on files that GNU make cannot read:
+
+- an `if` directive without `endif`, or an `else` or `endif` without its `if`
+- a `define` without `endef`, or an `endef` without its `define`
+- a `$(` or `${` that nothing closes
+
+It does not run `make`, so it does not find other errors, such as a missing separator. In an Automake file and in a file where it cannot tell a recipe line from a directive, it checks only `$(` and `${`.
 
 ### Kubernetes
 
@@ -559,6 +606,38 @@ flatbuffers_conform_test(
 ```
 
 `bazel test` then fails on a breaking change and prints the message from `flatc`. Set `root` and `baseline_root` when a library holds more than one schema.
+
+### Cap'n Proto
+
+`capnp` lints each `capnproto_library`:
+
+```starlark
+load("@rules_dx//capnproto:defs.bzl", "capnproto_library")
+
+capnproto_library(
+    name = "order",
+    srcs = ["order.capnp"],
+    deps = ["//item"],
+)
+```
+
+List the libraries that your schemas import in `deps`. The schemas in `/capnp/`, such as `/capnp/c++.capnp`, need no dep.
+
+An import that starts with `/` starts at the repository root. When your schemas import each other by the path below a folder, such as `/mp/proxy.capnp` for `include/mp/proxy.capnp`, set that folder as `strip_import_prefix`:
+
+```starlark
+capnproto_library(
+    name = "mp",
+    srcs = ["proxy.capnp"],
+    strip_import_prefix = "/include",
+)
+```
+
+- `/include` starts at the repository root, and `include` at the package. Every schema in `srcs` must be below the folder.
+- The generated code uses the same path. C++ includes `mp/proxy.capnp.h`.
+- `dx generate` keeps the value, but does not find the library by the shorter path. Name the library in the root `BUILD.bazel` or in that of the importing package: `# gazelle:resolve capnproto /mp/proxy.capnp //include/mp`. For C++ code, name the `capnproto_cc_library`: `# gazelle:resolve cc mp/proxy.capnp.h //include/mp:mp_cc`.
+- Two libraries with the same import path fail the build of a target that needs both.
+- In such a library, import each schema of the same folder in one way. If one file imports `types.capnp` and another imports `/mp/types.capnp`, the lint can fail with `Duplicate ID`.
 
 ## Docs and markup
 

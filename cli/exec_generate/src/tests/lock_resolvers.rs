@@ -105,6 +105,26 @@ fn generate_apply_runs_the_maven_resolver_for_a_missing_lock() {
 }
 
 #[test]
+fn a_resolver_warning_reaches_the_terminal_and_json_without_failing_the_lock() {
+    let hub = dx_families::hub("maven").expect("setup.hubs entry maven");
+    for (mode, args) in [
+        ("plain", ["generate", "--apply"].as_slice()),
+        ("json", ["generate", "--apply", "--output=json"].as_slice()),
+    ] {
+        let mut harness = Harness::new(&format!("generate-lock-warning-{mode}"));
+        harness.write_source(&hub.manifest, "");
+        harness.write_source("BUILD.bazel", "");
+        harness.intended = Some(intended_witness("default", true, "", ""));
+        harness.lock_warnings = Some("first package\nsecond package\n".to_owned());
+        let (_, out, err) = harness.run(args);
+        let shown = if mode == "json" { &out } else { &err };
+        for warning in ["first package", "second package"] {
+            assert!(shown.contains(warning), "{out}{err}");
+        }
+    }
+}
+
+#[test]
 fn a_flutter_project_gets_its_first_lock_from_the_flutter_sdk() {
     let mut harness = Harness::new("generate-flutter-lock");
     let hub = dx_families::hub("pub").expect("setup.hubs entry pub");
@@ -139,6 +159,59 @@ fn a_flutter_project_gets_its_first_lock_from_the_flutter_sdk() {
     );
     let resolver = hub.resolver.as_deref().expect("resolver");
     assert!(harness.resolver_runs(resolver).is_empty(), "{out}{err}");
+}
+
+fn swift_generate(name: &str, app_code: i32) -> (Vec<Vec<String>>, String) {
+    let mut harness = Harness::new(name);
+    let hub = dx_families::hub("swiftpm").expect("setup.hubs entry swiftpm");
+    harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+    harness.write_source("BUILD.bazel", "");
+    harness.write_source(&hub.manifest, "");
+    harness.intended = Some(intended_witness("default", true, "", ""));
+    harness.app_code = Some(app_code);
+    let (_, out, err) = harness.run(&["generate", "--apply"]);
+    let resolver = hub.resolver.as_deref().expect("resolver");
+    let tool = dx_families::command("swift", "swift").expect("command");
+    let runs = harness
+        .build_argv
+        .borrow()
+        .iter()
+        .filter_map(|argv| {
+            let start = argv.iter().position(|arg| arg == tool || arg == resolver)?;
+            argv.iter()
+                .any(|arg| arg == "--")
+                .then(|| argv[start..].to_vec())
+        })
+        .map(|argv| {
+            argv.into_iter()
+                .map(|arg| arg.replace(&*harness.workspace.to_string_lossy(), "."))
+                .collect()
+        })
+        .collect();
+    (runs, format!("{out}{err}"))
+}
+
+#[test]
+fn a_swift_project_gets_its_first_versions_from_swift_package() {
+    let resolve = [
+        "@rules_dx//swift/private/tools:swift",
+        "--",
+        "package",
+        "resolve",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    let lock = ["@rules_dx//swift/private/tools/lock", "--", "--dir", "."]
+        .map(str::to_owned)
+        .to_vec();
+    let (runs, shown) = swift_generate("generate-swift-lock", 0i32);
+    assert_eq!(runs, [resolve.clone(), lock], "{shown}");
+    let (failed, notes) = swift_generate("generate-swift-lock-fails", 1i32);
+    assert_eq!(failed, [resolve], "{notes}");
+    assert!(
+        notes.contains("swiftpm.lock.json not written: swift package resolve exited 1"),
+        "{notes}"
+    );
 }
 
 fn mix_project(name: &str, mode: &str) -> (Harness, &'static dx_families::Hub) {
@@ -326,11 +399,16 @@ fn apply_runs_the_built_launcher_without_bazel_run() {
     );
     let workspace = harness.workspace.to_string_lossy().into_owned();
     let env = &harness.seen_env.borrow()[at];
+    let set: Vec<(&str, &str)> = env
+        .iter()
+        .filter(|(key, _)| key != dx_lock::WARNINGS_ENV)
+        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .collect();
     assert_eq!(
-        *env,
+        set,
         [
-            ("BUILD_WORKSPACE_DIRECTORY".to_owned(), workspace.clone()),
-            ("BUILD_WORKING_DIRECTORY".to_owned(), workspace)
+            ("BUILD_WORKSPACE_DIRECTORY", workspace.as_str()),
+            ("BUILD_WORKING_DIRECTORY", workspace.as_str())
         ]
     );
 }
@@ -582,8 +660,8 @@ fn a_pubspec_it_cannot_read_is_reported_once_beside_the_other_locks() {
                 .borrow()
                 .iter()
                 .flatten()
-                .any(|pair| pair.0 == GENERATE_ENV_LOCK_SETS),
-            "{name}: the lock checks are left as they are"
+                .any(|pair| pair.0 == GENERATE_ENV_DEPENDENCY_SETS),
+            "{name}: the dependency set targets are left as they are"
         );
     }
 }
@@ -1008,4 +1086,144 @@ fn generate_without_apply_names_the_first_lock_of_each_folder() {
         ["one", "two"].map(|dir| format!("would create {dir}/{lock}; run dx generate --apply"))
     );
     assert!(!harness.workspace.join("one").join(lock).exists());
+}
+
+#[test]
+fn generate_refreshes_a_pnpm_lock_that_lacks_a_declared_package() {
+    let manifest = "{\"packageManager\": \"pnpm@9.1.0\", \"dependencies\": {\"a\": \"1.0.0\", \"b\": \"1.0.0\"}}";
+    let module = "module(name = \"app\")\nnpm = use_extension(\"@rules_dx//javascript:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//web:pnpm-lock.yaml\")\nuse_repo(npm, \"npm\")\n";
+    let locked = |names: &[&str]| {
+        let mut entries = String::new();
+        let mut packages = String::new();
+        for name in names {
+            writeln!(
+                entries,
+                "      {name}: {{specifier: 1.0.0, version: 1.0.0}}"
+            )
+            .expect("write");
+            writeln!(packages, "  {name}@1.0.0: {{}}").expect("write");
+        }
+        format!(
+            "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n{entries}packages:\n{packages}snapshots:\n{packages}"
+        )
+    };
+    let lock = format!("web/{}", Ecosystem::Npm.lockfile());
+    let pending = format!("{lock} has no entry for b; run dx generate --apply");
+    for (names, stale) in [(vec!["a"], true), (vec!["a", "b"], false)] {
+        for (mode, args) in [
+            ("check", vec!["generate"]),
+            ("default", vec!["generate", "--apply"]),
+        ] {
+            let mut harness = Harness::new("generate-stale-pnpm-lock");
+            harness.write_source("MODULE.bazel", module);
+            harness.write_source("BUILD.bazel", "");
+            harness.write_source("web/BUILD.bazel", "");
+            harness.write_source(&format!("web/{}", manifest_of(Ecosystem::Npm)), manifest);
+            harness.write_source(&lock, &locked(&names));
+            harness.intended = Some(intended_witness(mode, true, "", ""));
+            let (_, out, err) = harness.run(&args);
+            let web = harness.workspace.join("web").display().to_string();
+            let pnpm = backend::pnpm_label();
+            let install = bazel_argv(
+                "run",
+                &[],
+                &[&pnpm, "--", "--dir", &web, "install", "--lockfile-only"],
+            );
+            assert_eq!(
+                harness.build_argv.borrow().contains(&install),
+                stale && mode == "default",
+                "{mode} {names:?} {out}{err}"
+            );
+            assert_eq!(
+                dx_notes(&err).contains(&pending.as_str()),
+                stale && mode == "check",
+                "{mode} {names:?} {out}{err}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_uv_lock_that_fails_on_the_python_version_names_the_setting() {
+    for (requires, named) in [
+        (">=3.13", true),
+        ("<3.12", true),
+        (">=3.12.1", false),
+        ("==3.12.*", false),
+    ] {
+        let mut harness = Harness::new("generate-seed-uv-python");
+        harness.launch_codes = vec![2i32];
+        harness.write_source(
+            &format!("api/{}", manifest_of(Ecosystem::Uv)),
+            &format!("[project]\nname = \"api\"\nrequires-python = \"{requires}\"\n"),
+        );
+        let runner = harness.runner();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let pinned = |name: &str| Some(harness.workspace.join(name).display().to_string());
+        let closure = UvClosure {
+            uv: pinned("uv"),
+            python: pinned("python"),
+            ..UvClosure::default()
+        };
+        let mut wiring = Wiring::default();
+        seed_uv_lock(
+            &mut harness.env(&runner, &mut out, &mut err),
+            &mut wiring,
+            &closure,
+            "api",
+            &format!("api/{}", Ecosystem::Uv.lockfile()),
+        );
+        let err = String::from_utf8_lossy(&err).into_owned();
+        assert!(wiring.failed, "{requires} {err}");
+        assert_eq!(
+            err.contains(&format!(
+                "api/pyproject.toml has requires-python = \"{requires}\""
+            )),
+            named,
+            "{err}"
+        );
+        assert_eq!(err.contains("uv lock exited 2"), !named, "{err}");
+    }
+}
+
+#[test]
+fn generate_warns_when_a_locked_project_leaves_out_the_python_version() {
+    let module = "module(name = \"app\")\nuv = use_extension(\"@rules_dx//python:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi\", lock = \"//:uv.lock\", pyproject = \"//:pyproject.toml\")\nuse_repo(uv, \"pypi\")\n";
+    let lock = "version = 1\nrevision = 3\n\n[manifest]\nmembers = [\"app\", \"lib\"]\n\n[[package]]\nname = \"app\"\nversion = \"1\"\nsource = { virtual = \".\" }\n\n[[package]]\nname = \"lib\"\nversion = \"1\"\nsource = { editable = \"lib\" }\n";
+    let project = |requires: &str| {
+        format!("[project]\nname = \"app\"\nversion = \"1\"\nrequires-python = \"{requires}\"\n")
+    };
+    for (root, member, named) in [
+        (">=3.12", ">=3.10", vec![]),
+        (">=3.13", ">=3.10", vec!["pyproject.toml"]),
+        (">=3.12", ">=3.13", vec!["lib/pyproject.toml"]),
+    ] {
+        for (mode, args) in [
+            ("check", vec!["generate"]),
+            ("default", vec!["generate", "--apply"]),
+        ] {
+            let mut harness = Harness::new("generate-uv-python-range");
+            harness.write_source("MODULE.bazel", module);
+            harness.write_source("BUILD.bazel", "");
+            harness.write_source("lib/BUILD.bazel", "");
+            harness.write_source(
+                "pyproject.toml",
+                &format!(
+                    "{}\n[tool.uv.workspace]\nmembers = [\"lib\"]\n",
+                    project(root)
+                ),
+            );
+            harness.write_source("lib/pyproject.toml", &project(member));
+            harness.write_source("uv.lock", lock);
+            harness.intended = Some(intended_witness(mode, true, "", ""));
+            let (code, out, err) = harness.run(&args);
+            let notes = dx_notes(&err);
+            let seen: Vec<&str> = notes
+                .iter()
+                .filter_map(|note| Some(note.split_once(" has requires-python")?.0))
+                .collect();
+            assert_eq!(seen, named, "{mode} {root} {member} {out}{err}");
+            assert_eq!(code, 0i32, "{mode} {root} {member} {out}{err}");
+        }
+    }
 }

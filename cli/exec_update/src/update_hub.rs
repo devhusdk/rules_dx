@@ -4,7 +4,7 @@ use dx_adopt::dependency_sets::{
     self, DependencySet, Ecosystem, GO_CONFIG_REPOSITORY, ResolvedSet, go_repository_names,
     json_locks,
 };
-use dx_depcheck::{DeclaredDep, HubLabels, Origin, WorkspaceCrate};
+use dx_depcheck::{DeclaredDep, HubLabels, Origin, WorkspaceCrate, depcheck_failed};
 use dx_ecosystems::Language;
 use dx_error::DxError;
 use dx_exec_core::lock_files::match_length;
@@ -13,10 +13,9 @@ use dx_path::label::{Label, Repo};
 use std::path::Path;
 
 use crate::guard::package_manifests;
-use crate::update_add_missing::manifest_for;
 use crate::update_graph::Graph;
 use crate::update_outdated::named_module_files;
-use crate::update_unused::depcheck_failed;
+use crate::update_registries::manifest_for;
 
 const BAZELRC: &str = ".bazelrc";
 
@@ -229,6 +228,14 @@ impl Hub {
                 .is_some_and(|package| self.own.iter().any(|table| table.is_indirect(package)))
     }
 
+    fn bundled(&self, label: &Label<'_>, repo: &str) -> BTreeSet<String> {
+        self.own
+            .iter()
+            .flat_map(|table| table.bundled(label, repo))
+            .map(str::to_owned)
+            .collect()
+    }
+
     fn package(&self, label: &Label<'_>, repo: &str, hub: Option<&str>) -> Option<String> {
         let siblings = self.siblings.iter().flat_map(|table| &table.labels);
         self.own
@@ -307,6 +314,11 @@ impl<'q> Hubs<'q> {
             let Some(repo) = repo_in(sets, own, &label) else {
                 continue;
             };
+            let bundled = hub.bundled(&label, repo);
+            if !bundled.is_empty() {
+                hub.used.extend(bundled);
+                continue;
+            }
             if let Some(package) = hub.package(&label, repo, hub_name) {
                 if matches!(label.repo, Repo::Apparent(_)) {
                     let _first = hub
@@ -333,6 +345,13 @@ impl<'q> Hubs<'q> {
             let Some(repo) = repo_in(sets, own, &label) else {
                 continue;
             };
+            let bundled = hub.bundled(&label, repo);
+            if !bundled.is_empty() {
+                for package in bundled {
+                    let _first = hub.named.entry(package).or_insert_with(|| file.clone());
+                }
+                continue;
+            }
             if let Some(package) = hub.package(&label, repo, hub_name) {
                 for twin in hub.twins(&package) {
                     let _first = hub.named.entry(twin).or_insert_with(|| file.clone());

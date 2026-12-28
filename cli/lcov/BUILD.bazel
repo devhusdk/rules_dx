@@ -14,6 +14,7 @@ rust_library(
         "src/clover.rs",
         "src/cobertura.rs",
         "src/functions.rs",
+        "src/go_build.rs",
         "src/ignores.rs",
         "src/ignores_find.rs",
         "src/ignores_policy.rs",
@@ -29,7 +30,7 @@ rust_library(
         "src/xml.rs",
     ],
     visibility = VIS_CLI_TOOLS + [
-        "//php/private/coverage:__pkg__",
+        "//php/private/coverage/merger:__pkg__",
         "//zig/tests/fixtures/sancov:__pkg__",
     ],
     deps = all_crate_deps(normal = True) + [
@@ -52,6 +53,8 @@ rust_test(
         "src/cobertura.rs",
         "src/cobertura_tests.rs",
         "src/functions.rs",
+        "src/go_build.rs",
+        "src/go_build_tests.rs",
         "src/ignores.rs",
         "src/ignores_find.rs",
         "src/ignores_policy.rs",

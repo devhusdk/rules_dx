@@ -21,6 +21,11 @@ impl Format for PackageJson {
     }
 
     #[inline]
+    fn is_set_elsewhere(&self, requirement: &str) -> bool {
+        requirement.starts_with("catalog:") || requirement.starts_with("workspace:")
+    }
+
+    #[inline]
     fn read(&self, text: &str) -> Result<Manifest, Error> {
         SECTIONS.read(text)
     }

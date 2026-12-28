@@ -630,16 +630,25 @@ fn powershell_consistency_flags_old_install() {
 }
 
 #[test]
-fn ruby_consistency_accepts_pessimistic() {
-    for (locked, want) in [("3.13.0", 0), ("4.0.0", 1)] {
+fn ruby_consistency_compares_the_version_without_its_platform() {
+    for (required, locked, want) in [
+        ("~> 3.13", "rspec (3.13.0)", 0),
+        ("~> 3.13", "rspec (4.0.0)", 1),
+        (
+            "3.13.0",
+            "rspec (3.13.0)\n    rspec (3.13.0-arm64-darwin)\n    rspec (3.13.0-x86_64-linux-gnu)",
+            0,
+        ),
+        ("3.13.0", "rspec (3.13.1-x86_64-linux-gnu)", 1),
+    ] {
         let dir = dx_test_scratch::tempdir("dx-depcheck-");
         dx_testing::write(
             &dir.path().join("Gemfile"),
-            "source \"https://rubygems.org\"\n\ngem \"rspec\", \"~> 3.13\"\n",
+            format!("source \"https://rubygems.org\"\n\ngem \"rspec\", \"{required}\"\n"),
         );
         dx_testing::write(
             &dir.path().join("Gemfile.lock"),
-            format!("GEM\n  remote: https://rubygems.org/\n  specs:\n    rspec ({locked})\n"),
+            format!("GEM\n  remote: https://rubygems.org/\n  specs:\n    {locked}\n"),
         );
         let mut out = String::new();
         let mut err = String::new();

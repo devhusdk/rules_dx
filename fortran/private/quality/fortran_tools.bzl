@@ -24,9 +24,17 @@ TOOLS = [
     ),
     tool(
         id = "fortitude",
-        suppressions = markers([ignore(["! allow("], [".f", ".f03", ".f08", ".f90", ".f95"])]),
+        suppressions = markers([
+            ignore(
+                ["! allow("],
+                [".f", ".f03", ".f08", ".f90", ".f95"],
+                pattern = "!+\\s*allow\\(",
+                reason = "[^)]*\\)(?P<reason>[^)!]*)(![^)]*)?$",
+                template = "! allow({rules}) {reason}",
+            ),
+        ]),
         adapters = {"lint": ["fortran"]},
-        config = config(suffixes = [".toml"], ships_config = True, pyproject_table = "fortitude", unread = ["fortitude.toml", ".fortitude.toml"]),
+        config = config(suffixes = [".toml"], files = [".fortitude.toml", "fortitude.toml"], ext = "toml", comment = "#", ships_config = True, pyproject_table = "fortitude"),
         severity = severity(
             categories = {
                 "C": "error",

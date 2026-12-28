@@ -137,7 +137,32 @@ func (l *dispatchLang) CheckFlags(_ *flag.FlagSet, c *config.Config) error {
 
 func (*dispatchLang) KnownDirectives() []string { return []string{common.FixtureTestonlyDirective} }
 
+const skippedKey = "dx_git_ignored"
+
+type skippedFolder struct{ langs []string }
+
+func skipGitIgnored(c *config.Config, rel string, f *rule.File, fail common.FailFunc) {
+	skipped, inside := c.Exts[skippedKey].(skippedFolder)
+	if f == nil {
+		if !inside && common.GitIgnoredFolder(c, rel, languageName, fail) {
+			c.Exts[skippedKey] = skippedFolder{c.Langs}
+			c.Langs = []string{languageName}
+		}
+		return
+	}
+	if !inside {
+		return
+	}
+	delete(c.Exts, skippedKey)
+	if !slices.ContainsFunc(f.Directives, func(d rule.Directive) bool { return d.Key == "lang" }) {
+		c.Langs = skipped.langs
+	}
+}
+
 func (l *dispatchLang) Configure(c *config.Config, rel string, f *rule.File) {
+	if c != nil {
+		skipGitIgnored(c, rel, f, l.fail)
+	}
 	l.trackDirectives(c, rel, f)
 	if l.manifest != nil && rel == "" {
 		common.SetRunScope(c, func(dir string) bool { return l.manifest.ScopeIndex(dir) >= 0 })
@@ -292,7 +317,9 @@ func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 		common.Errors.Add(l.filter(l.updated, common.Errors.Drain())...)
 	}
 	all := common.Errors.Take()
-	if os.Getenv(common.EnvListUnresolved) != "" && common.NoticeUnplacedImports(all) {
+	list := os.Getenv(common.EnvListUnresolved)
+	reportsAgain := list == common.ListUnresolvedNextRun
+	if list != "" && !reportsAgain && common.NoticeUnplacedImports(all) {
 		all = nil
 	}
 	if len(all) == 0 {
@@ -313,6 +340,9 @@ func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 		if l.manifest != nil {
 			if err := l.manifest.EmitFailed(all); err != nil {
 				all = append(all, common.GenerationError{Language: languageName, Message: err.Error()})
+			} else if reportsAgain {
+				exitProcess(1)
+				return
 			}
 		}
 		reportFailure(common.SortErrors(all))
@@ -341,6 +371,11 @@ func (*dispatchLang) Name() string { return languageName }
 func (*dispatchLang) Kinds() map[string]rule.KindInfo { return nil }
 
 func (l *dispatchLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
+	if args.Config != nil {
+		if _, skipped := args.Config.Exts[skippedKey]; skipped {
+			return language.GenerateResult{}
+		}
+	}
 	l.updated = append(l.updated, args.Rel)
 	if args.Config != nil {
 		l.configs = append(l.configs, args.Config)

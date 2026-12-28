@@ -1,8 +1,8 @@
 """Julia real quality aspects."""
 
+load("@dx_langs//:langs.bzl", "LOCK_REGISTRY")
 load("@rules_julia//julia:julia_info.bzl", "JuliaInfo")
 load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
-load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core/quality:carried_tools.bzl", "carried_tools_aspect")
 load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "upstream_files", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_target_tool")

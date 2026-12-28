@@ -10,17 +10,33 @@ This page helps you control lint suppressions, such as `# noqa`, `// NOLINT`, `e
 dx lint
 ```
 
-Each suppression is a finding on its line, with the rule id `<tool>_suppression`, such as `ruff_suppression`. Remove it and fix what the linter reported instead.
+A suppression without a reason is a finding on its line, with the rule id `<tool>_suppression`, such as `ruff_suppression`. Remove it and fix what the linter reported, or give a reason.
 
 ## Give a reason
 
-An ignore of `pydoclint`, `ruff` or `ty` passes when it names the rule and gives a reason in the same comment:
+For most tools, an ignore passes when it names the rule, where the tool takes one, and gives a reason next to it:
 
 ```python
 import os  # noqa: F401 the plugin loads it
 ```
 
-Without a reason it is a finding, and the message shows the form to write. Each ignore on a line needs its own reason. An ignore that names no rule, such as a bare `# noqa`, is a finding of `ruff` or `ty`.
+Without them it is a finding, and the message shows the form to write. For example:
+
+| Tool                | Form                                                           |
+| ------------------- | -------------------------------------------------------------- |
+| `buildifier`        | `# <reason> buildifier: disable=<rule>`                        |
+| `clang_tidy`        | `// NOLINT(<rule>): <reason>`                                  |
+| `csc`, `roslyn`     | `#pragma warning disable <rule> // <reason>`                   |
+| `eslint`            | `// eslint-disable-next-line <rule> -- <reason>`               |
+| `pydoclint`, `ruff` | `# noqa: <rule> <reason>`                                      |
+| `shellcheck`        | `# shellcheck disable=<rule> # <reason>`                       |
+| `spotbugs`          | `@SuppressFBWarnings(value = "<rule>", justification = "...")` |
+
+- Each ignore on a line needs its own reason. A comment that follows the ignore, such as `# noqa: F401  # pragma: no cover`, is not a reason.
+- A reason needs a letter. Do not write a rule name in a `djlint` reason: djlint reads it as one more rule.
+- Write a `buildifier` reason before the ignore. buildifier also turns off each warning whose name is in the text after `disable=`: `# buildifier: disable=print it loads x` turns off `load` too.
+- An ignore that names no rule fails too, even with a reason. `all` and `*` are not rules. `ruff` or `ty` reports a bare `# noqa` or `# ty: ignore`.
+- For the other tools, such as `yamllint`, an ignore is a finding even with a reason. The message then says to fix the cause.
 
 ## Ban every suppression
 
@@ -49,7 +65,7 @@ dx.tools(language = "java", lint = ["-ast_grep"])
 
 ## Use your own rules
 
-The shipped rules for the file types ast-grep parses are in [`core/quality/configs/ast_grep`](https://github.com/devhusdk/rules_dx/tree/main/core/quality/configs/ast_grep). The rules for other file types are built in and always run with the tool. To replace the shipped rules, write an [ast-grep rule file](https://ast-grep.github.io/guide/rule-config.html) and bind it in a `BUILD.bazel` file:
+rules_dx ships rules for the file types ast-grep parses. The rules for other file types are built in and always run with the tool. To replace the shipped rules, write an [ast-grep rule file](https://ast-grep.github.io/guide/rule-config.html) and bind it in a `BUILD.bazel` file:
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "dx_tool_config")

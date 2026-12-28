@@ -379,3 +379,108 @@ func TestGenerateMainReportsUnresolvedImportsOfAGeneratedBinary(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveUsingRelativeToEnclosingNamespace(t *testing.T) {
+	for _, tc := range []struct{ name, src, want string }{
+		{"file scoped", "namespace Tool.App;\n\nusing Internal;\n\nclass Runner {}\n", "//inner"},
+		{"block", "namespace Tool\n{\n    using Internal;\n\n    class Runner {}\n}\n", "//inner"},
+		{"above the namespace", "using Internal;\n\nnamespace Tool;\n\nclass Runner {}\n", "//outer"},
+		{"global alias", "namespace Tool;\n\nusing global::Internal;\n\nclass Runner {}\n", "//outer"},
+		{"no enclosing match", "namespace Other;\n\nusing Internal;\n\nclass Runner {}\n", "//outer"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.Write(t, root, "inner/Helper.cs", "namespace Tool.Internal;\n\nclass Helper {}\n")
+			fixture.Write(t, root, "outer/Other.cs", "namespace Internal;\n\nclass Other {}\n")
+			lang := common.MustAs[*common.SingleLang](NewLanguage())
+			lang.Before(context.Background())
+			index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
+				return lang
+			})
+			for _, lib := range []struct{ pkg, src string }{{"inner", "Helper.cs"}, {"outer", "Other.cs"}} {
+				r := rule.NewRule(LibraryKind, lib.pkg)
+				r.SetAttr("srcs", []string{lib.src})
+				index.AddRule(config.New(), r, rule.EmptyFile(filepath.Join(root, lib.pkg, "BUILD.bazel"), lib.pkg))
+			}
+			index.Finish()
+			result := lang.GenerateRules(fixture.Args(t, "app", map[string]string{"app/Runner.cs": tc.src}, []string{"Runner.cs"}))
+			if len(result.Gen) != 1 {
+				t.Fatalf("rules = %d, want 1", len(result.Gen))
+			}
+			lang.Resolve(fixture.ResolverConfig(t, nil), index, nil, result.Gen[0], result.Imports[0], label.New("", "app", "app"))
+			if lang.Failed() {
+				t.Fatal(fixture.Refusal(t, lang))
+			}
+			if got := strings.Join(result.Gen[0].AttrStrings("deps"), ","); got != tc.want {
+				t.Errorf("deps = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestResolveLinksReferencedProjectsOfTheSameNamespace(t *testing.T) {
+	args := fixture.Args(t, "ext", map[string]string{
+		"ext/Ext.csproj": `<Project Sdk="Microsoft.NET.Sdk"><ItemGroup>` +
+			`<ProjectReference Include="../core/Core.csproj" />` +
+			`<ProjectReference Include="../gen/Gen.csproj" OutputItemType="Analyzer" />` +
+			`</ItemGroup></Project>`,
+		"ext/More.cs":      "namespace Acme;\n\nclass More {}\n",
+		"core/Core.csproj": `<Project Sdk="Microsoft.NET.Sdk" />`,
+		"core/Text.cs":     "namespace Acme;\n\nclass Text {}\n",
+		"gen/Gen.csproj":   `<Project Sdk="Microsoft.NET.Sdk" />`,
+		"gen/Gen.cs":       "namespace Acme;\n\nclass Gen {}\n",
+	}, []string{"Ext.csproj", "More.cs"})
+	lang := common.MustAs[*common.SingleLang](NewLanguage())
+	lang.Before(context.Background())
+	index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
+		return lang
+	})
+	for _, lib := range []struct{ pkg, src string }{{"core", "Text.cs"}, {"gen", "Gen.cs"}} {
+		r := rule.NewRule(LibraryKind, lib.pkg)
+		r.SetAttr("srcs", []string{lib.src})
+		index.AddRule(config.New(), r, rule.EmptyFile(filepath.Join(args.Config.RepoRoot, lib.pkg, "BUILD.bazel"), lib.pkg))
+	}
+	index.Finish()
+	result := lang.GenerateRules(args)
+	if len(result.Gen) != 1 {
+		t.Fatalf("rules = %d, want 1", len(result.Gen))
+	}
+	lang.Resolve(args.Config, index, nil, result.Gen[0], result.Imports[0], label.New("", "ext", "ext"))
+	if lang.Failed() {
+		t.Fatal(fixture.Refusal(t, lang))
+	}
+	if got := strings.Join(result.Gen[0].AttrStrings("deps"), ","); got != "//core" {
+		t.Errorf("deps = %q, want //core", got)
+	}
+}
+
+func TestResolveLinksAReferencedProgramWithoutANamespace(t *testing.T) {
+	args := fixture.Args(t, "tests", map[string]string{
+		"tests/Tests.csproj": `<Project Sdk="Microsoft.NET.Sdk"><ItemGroup>` +
+			`<ProjectReference Include="../app/App.csproj" />` +
+			`</ItemGroup></Project>`,
+		"tests/More.cs":  "namespace Acme.Tests;\n\nclass More {}\n",
+		"app/App.csproj": `<Project Sdk="Microsoft.NET.Sdk.Web" />`,
+		"app/Program.cs": "System.Console.WriteLine();\n",
+	}, []string{"Tests.csproj", "More.cs"})
+	lang := common.MustAs[*common.SingleLang](NewLanguage())
+	lang.Before(context.Background())
+	index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
+		return lang
+	})
+	program := rule.NewRule(BinaryKind, "Program")
+	program.SetAttr("srcs", []string{"Program.cs"})
+	index.AddRule(config.New(), program, rule.EmptyFile(filepath.Join(args.Config.RepoRoot, "app", "BUILD.bazel"), "app"))
+	index.Finish()
+	result := lang.GenerateRules(args)
+	if len(result.Gen) != 1 {
+		t.Fatalf("rules = %d, want 1", len(result.Gen))
+	}
+	lang.Resolve(args.Config, index, nil, result.Gen[0], result.Imports[0], label.New("", "tests", "tests"))
+	if lang.Failed() {
+		t.Fatal(fixture.Refusal(t, lang))
+	}
+	if got := strings.Join(result.Gen[0].AttrStrings("deps"), ","); got != "//app:Program" {
+		t.Errorf("deps = %q, want //app:Program", got)
+	}
+}

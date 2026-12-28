@@ -135,7 +135,11 @@ def _libraries(package, dirs, libdir, files, dynamic = False, profiling = False)
         if glob_matches(pattern, name)
     ]
 
-def package_imports(repo, packages, libdir, headers, files):
+def exec_path(path):
+    """Returns the BUILD expression for the exec path of a file of the repository, which leaves out the repository's name so that equal toolchains have equal files."""
+    return "\"external/\" + repo_name() + {}".format(repr("/" + path))
+
+def package_imports(packages, libdir, headers, files):
     """Returns the haskell_import BUILD text and library names of packages whose header and library dirs map to their sorted files."""
     imports = []
     for package in packages:
@@ -146,7 +150,7 @@ def package_imports(repo, packages, libdir, headers, files):
             id = package.id,
             deps = repr(package.depends),
             hdrs = repr([directory + "/" + header for directory in include_dirs for header in headers.get(directory, [])]),
-            includes = repr(["external/{}/{}".format(repo, directory) for directory in include_dirs]),
+            includes = "[{}]".format(", ".join([exec_path(directory) for directory in include_dirs])),
             linkopts = repr(package.ld_options + ["-l" + library for library in package.extra_libraries]),
             shared_libraries = repr(_libraries(package, dynamic_dirs, libdir, files, dynamic = True)),
             static_libraries = repr(_libraries(package, package.library_dirs, libdir, files)),

@@ -6,21 +6,60 @@ module RulesDxEmptyTest
 
     ENV["RUBYOPT"] = ENV.fetch("RUBYOPT").sub(/-r\S*#{Regexp.escape(File.basename(__FILE__))}/, "").strip
     test_process = Process.pid
-    at_exit { fail_when_empty if Process.pid == test_process && passed? }
+    premature_exit_file = create_premature_exit_file if File.basename($PROGRAM_NAME, ".*") == "rspec"
+    watch_minitest_run
+    at_exit do
+      if Process.pid == test_process
+        File.delete(premature_exit_file) if premature_exit_file
+        fail_when_unfinished if passed?
+      end
+    end
+  end
+
+  def self.create_premature_exit_file
+    ENV.delete("TEST_PREMATURE_EXIT_FILE")&.tap { |file| File.write(file, "") }
+  end
+
+  def self.watch_minitest_run
+    name = Module.instance_method(:name)
+    TracePoint.new(:end) do |trace|
+      next unless name.bind_call(trace.self) == "Minitest" && trace.self.respond_to?(:run)
+
+      trace.disable
+      trace.self.singleton_class.prepend(MinitestRun)
+    end.enable
+  end
+
+  module MinitestRun
+    def run(...)
+      test_process = Process.pid
+      premature_exit_file = RulesDxEmptyTest.create_premature_exit_file
+      super
+    ensure
+      File.delete(premature_exit_file) if premature_exit_file && Process.pid == test_process
+    end
   end
 
   def self.passed?
     $!.nil? || ($!.is_a?(SystemExit) && $!.success?)
   end
 
-  def self.fail_when_empty
+  def self.fail_when_unfinished
     target = ENV.fetch("TEST_TARGET")
     begin
       empty = empty?
+      unfinished = unfinished?
     rescue StandardError => e
       abort "#{target}: rules_dx cannot read the tests that RSpec or Minitest registered: #{e.class}: #{e.message}"
     end
     abort "#{target} contains no tests. Add one, or remove the target." if empty
+    abort "#{target}: the process ended before every example had run. Remove the call of exit." if unfinished
+  end
+
+  def self.unfinished?
+    return false unless defined?(RSpec::Core::World)
+
+    RSpec.world.filtered_examples.values.flatten.any? { |example| example.execution_result.status.nil? }
   end
 
   def self.empty?

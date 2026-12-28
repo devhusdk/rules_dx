@@ -121,6 +121,29 @@ fn a_cargo_folder_hub_takes_a_free_name() {
 }
 
 #[test]
+fn a_taken_root_hub_name_leaves_the_folder_hubs_wired() {
+    let dir = tempdir("lock_hubs_cargo_taken_root");
+    let module = format!("{MODULE}bazel_dep(name = \"crates\", version = \"1.0.0\")\n");
+    let hubs = plan_in(
+        dir.path(),
+        &module,
+        &[
+            ("", "[workspace]\nexclude = [\"tools\"]\n"),
+            ("tools", WORKSPACE),
+        ],
+    );
+    assert_eq!(hubs.notes.len(), 1, "{:?}", hubs.notes);
+    let file = ModuleFile::parse(new_text(&hubs)).expect("module");
+    let names: Vec<&str> = file
+        .cargo_hubs()
+        .expect("hubs")
+        .iter()
+        .map(|hub| hub.name)
+        .collect();
+    assert_eq!(names, ["crates_tools"]);
+}
+
+#[test]
 fn a_cargo_lock_that_cargo_does_not_read_gets_a_note() {
     let dir = tempdir("lock_hubs_cargo_member");
     let hubs = plan_in(

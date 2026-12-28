@@ -278,6 +278,16 @@ fn owned_graph() -> GraphQuery {
                 "//own:hand.lint",
                 check("hand", "//own:hand", &["dx-manual-owner"]),
             ),
+            ("//own:image", Node::Rule("oci_image", Vec::new())),
+            (
+                "//own:image_quality",
+                tagged(&["dx-public-image", "dx-public-index"]),
+            ),
+            (
+                "//own:image_quality.lint",
+                check("image_quality", "//own:image_quality", &[]),
+            ),
+            ("//own:index", leads("oci_image_index", "//own:image")),
             ("//own:min", tagged(&[])),
             ("//own:min.lint", check("min", "//own:min_min_os", &[])),
             ("//own:min_min_os", tagged(&[])),
@@ -291,10 +301,14 @@ fn owned_graph() -> GraphQuery {
             ),
             ("//far:deep", leads("alias", "//own/deep:deep")),
             ("//far:hand", leads("alias", "//own:hand")),
+            ("//far:image", leads("alias", "//own:image")),
             ("//far:min", leads("alias", "//own:min_min_os")),
             ("//far:own", leads("alias", "//own:own")),
             ("//far:quiet", leads("alias", "//own:quiet")),
-            ("//far:suite", leads("test_suite", "//own:own")),
+            (
+                "//far:suite",
+                Node::Rule("test_suite", strings(&["//own:image", "//own:own"])),
+            ),
             ("//far:twice", leads("alias", "//far:own")),
         ]
         .map(|(name, node)| (name.to_owned(), node)),
@@ -322,53 +336,71 @@ fn every_owner_in_scope_is_checked_or_noted() {
         (&["//own/deep"], &["deep"], none, none),
         (&["//far:own"], &["own"], none, none),
         (&["//far:twice"], &["own"], none, none),
-        (&["//far:suite"], &["own"], none, none),
+        (&["//far:suite"], &["image_quality", "own"], none, none),
+        (&["//own:image"], &["image_quality"], none, none),
+        (&["//own:index"], &["image_quality"], none, none),
+        (&["//far:image"], &["image_quality"], none, none),
         (&["//far:min"], &["min"], none, none),
         (&["//far:hand"], &["hand"], none, none),
         (&["//far:quiet"], &[], none, quiet),
         (&["//far:deep"], &["deep"], none, none),
-        (&["//far/..."], &["min", "own"], hand, quiet),
+        (
+            &["//far/..."],
+            &["image_quality", "min", "own"],
+            hand,
+            quiet,
+        ),
         (
             &["//far:all", "//far:deep"],
-            &["deep", "min", "own"],
+            &["deep", "image_quality", "min", "own"],
             hand,
             quiet,
         ),
-        (&["//own/..."], &["fz_bin", "min", "own"], hand, quiet),
+        (
+            &["//own/..."],
+            &["fz_bin", "image_quality", "min", "own"],
+            hand,
+            quiet,
+        ),
         (
             &["//own/...", "//own/deep/..."],
-            &["deep", "fz_bin", "min", "own"],
+            &["deep", "fz_bin", "image_quality", "min", "own"],
             hand,
             quiet,
         ),
-        (&["//..."], &["fz_bin", "min", "own"], hand, quiet),
+        (
+            &["//..."],
+            &["fz_bin", "image_quality", "min", "own"],
+            hand,
+            quiet,
+        ),
         (
             &["//...", "//own/deep/..."],
-            &["deep", "fz_bin", "min", "own"],
+            &["deep", "fz_bin", "image_quality", "min", "own"],
             hand,
             quiet,
         ),
         (
             &["//...", "//own/deep"],
-            &["deep", "fz_bin", "min", "own"],
+            &["deep", "fz_bin", "image_quality", "min", "own"],
             hand,
             quiet,
         ),
         (
             &["//...", "//far:deep"],
-            &["deep", "fz_bin", "min", "own"],
+            &["deep", "fz_bin", "image_quality", "min", "own"],
             hand,
             quiet,
         ),
         (
             &["//...", "//far:hand"],
-            &["fz_bin", "hand", "min", "own"],
+            &["fz_bin", "hand", "image_quality", "min", "own"],
             none,
             quiet,
         ),
         (
             &["//...", "//own:hand"],
-            &["fz_bin", "hand", "min", "own"],
+            &["fz_bin", "hand", "image_quality", "min", "own"],
             none,
             quiet,
         ),
@@ -476,6 +508,89 @@ fn a_named_target_that_no_check_covers_is_noted() {
             Vec::from_iter(selected.unchecked),
             strings(unchecked),
             "{targets:?}"
+        );
+    }
+}
+
+#[test]
+fn a_named_target_that_no_check_belongs_to_is_told_apart() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let graph = owned_graph();
+    let tagged =
+        |tags: &[&str]| Node::Attributed("genrule", vec![("tags", "STRING_LIST", strings(tags))]);
+    let alias = |to: &str| Node::Attributed("alias", vec![("actual", "LABEL", strings(&[to]))]);
+    write(root, "gen/notes.txt", "").unwrap();
+    graph.nodes.borrow_mut().extend(
+        [
+            ("//gen:calm", tagged(&["no-lint"])),
+            ("//gen:made", tagged(&[])),
+            ("//gen:notes.txt", Node::Source),
+            ("//gen:gen", tagged(&[])),
+            ("//lead:calm", alias("//gen:calm")),
+            ("//lead:made", alias("//gen:made")),
+            ("//lead:own", alias("//own:own")),
+        ]
+        .map(|(name, node)| (name.to_owned(), node)),
+    );
+    for (scopes, resolved, command, noted) in [
+        (
+            &["//gen:made"][..],
+            &["//gen:made"][..],
+            Command::Lint,
+            &["//gen:made"][..],
+        ),
+        (&["//gen"], &["//gen"], Command::Lint, &["//gen:gen"]),
+        (
+            &["//gen:notes.txt"],
+            &["//gen:notes.txt"],
+            Command::Lint,
+            &["//gen:notes.txt"],
+        ),
+        (
+            &["//lead:made"],
+            &["//lead:made"],
+            Command::Lint,
+            &["//lead:made"],
+        ),
+        (&["//lead:own"], &["//lead:own"], Command::Lint, &[]),
+        (&["//own:own"], &["//own:own"], Command::Lint, &[]),
+        (&["//gen:calm"], &["//gen:calm"], Command::Lint, &[]),
+        (&["//lead:calm"], &["//lead:calm"], Command::Lint, &[]),
+        (
+            &["//gen:calm"],
+            &["//gen:calm"],
+            Command::Format,
+            &["//gen:calm"],
+        ),
+        (&["//gen/..."], &["//gen/..."], Command::Lint, &[]),
+        (&["//gen:absent"], &["//gen:absent"], Command::Lint, &[]),
+        (&["gen/notes.txt"], &["//gen:made"], Command::Lint, &[]),
+        (
+            &["//...", "//gen:made"],
+            &["//...", "//gen:made"],
+            Command::Lint,
+            &["//gen:made"],
+        ),
+    ] {
+        let resolved = labels(&strings(resolved));
+        let mut checks = widened(&resolved.targets, root, &graph).checks;
+        checks
+            .keep_unchecked_sources(&dx_adopt::SourceTree::settled(root))
+            .expect("files");
+        let scopes = strings(scopes);
+        let selected = checks
+            .select_for_files(
+                &resolved,
+                &[],
+                command,
+                (&scopes, &named_files(&scopes, root)),
+            )
+            .expect("select");
+        assert_eq!(
+            Vec::from_iter(selected.without_checks),
+            strings(noted),
+            "{scopes:?} {command:?}"
         );
     }
 }

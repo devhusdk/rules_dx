@@ -1,0 +1,20 @@
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library", "kotlin_test")
+
+kotlin_library(
+    name = "shop",
+    srcs = ["Carts.kt"],
+    visibility = ["//visibility:public"],
+    deps = ["//src/main/kotlin/shop"],
+)
+
+kotlin_test(
+    name = "cart_test",
+    srcs = ["CartTest.kt"],
+    test_class = "shop.CartTest",
+    deps = [
+        ":shop",
+        "//other/src/main/kotlin/tax",
+        "//src/main/kotlin/money",
+        "//src/main/kotlin/shop",
+    ],
+)

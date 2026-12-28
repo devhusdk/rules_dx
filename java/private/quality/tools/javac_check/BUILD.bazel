@@ -9,6 +9,12 @@ java_library(
         "src/dx/quality/javac/JavacArguments.java",
         "src/dx/quality/javac/JavacCheck.java",
         "src/dx/quality/javac/JavacDiagnostics.java",
+        "src/dx/quality/javac/PluginFileManager.java",
+    ],
+    javacopts = [
+        "--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
+        "--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
+        "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
     ],
     deps = ["//java/private/quality/tools/worker"],
 )

@@ -69,7 +69,10 @@ alias(
 elixir_library(
     name = "loose",
     testonly = True,
-    srcs = ["test_helper.exs"],
+    srcs = [
+        "autorun/test_helper.exs",
+        "test_helper.exs",
+    ],
 )
 
 elixir_escript_archive(
@@ -111,6 +114,24 @@ elixir_test(
     ],
     tags = ["manual"],
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+)
+
+elixir_test(
+    name = "autorun_subject_test",
+    srcs = [
+        "autorun/test_helper.exs",
+        "fail_test.exs",
+    ],
+    tags = ["manual"],
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+    deps = [":greet_app"],
+)
+
+dx_conformance_fail_test(
+    name = "autorun_test",
+    subject = ":autorun_subject_test",
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+    text = "failing_case",
 )
 
 elixir_test(

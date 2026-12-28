@@ -5,6 +5,7 @@ rust_library(
     name = "outer",
     srcs = ["src/lib.rs"],
     edition = "2021",
+    version = "0.1.0",
     visibility = ["//visibility:public"],
     deps = [],
 )

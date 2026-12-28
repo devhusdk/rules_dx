@@ -17,6 +17,7 @@ NATIVE_CASES = [
     ),
     matrix_case(
         name = "matrix_c_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "clang_format",
         binary = "//core/quality/testdata:llvm_clang_format",
@@ -124,6 +125,7 @@ NATIVE_CASES = [
     ),
     matrix_case(
         name = "matrix_go_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "gofumpt",
         binary = "//go/private/tools/analysis/dx_go:dx_gofumpt",

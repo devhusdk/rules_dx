@@ -16,6 +16,8 @@ var pytestRefs = []common.ImportRef{
 	{Spec: coverageImport, Root: coverageImport, Optional: true, Implied: true},
 }
 
+var benchRefs = append(slices.Clone(pytestRefs), common.ImportRef{Spec: benchImport, Root: benchImport, Implied: true})
+
 func adoption(args language.GenerateArgs, pkgDotted string) common.Adoption {
 	owners := common.FileOwners(args, pythonKinds)
 	kinds := maps.Clone(pythonKinds)
@@ -48,6 +50,11 @@ func adoption(args language.GenerateArgs, pkgDotted string) common.Adoption {
 				for _, ref := range slices.Concat(found, mentioned) {
 					out.Mentioned = append(out.Mentioned, ref.Spec)
 				}
+				if r.Kind() != libraryKind {
+					settings, settingsErr := djangoRefs(args.Config, args.Rel, module.DjangoSettings)
+					out.Partial = out.Partial || settingsErr != nil
+					refs = append(refs, settings...)
+				}
 				if strings.HasSuffix(file.Name, ".py") && !inLibrary(file.Name) {
 					refs = append(refs, found...)
 				}
@@ -57,10 +64,17 @@ func adoption(args language.GenerateArgs, pkgDotted string) common.Adoption {
 			if runner := r.AttrString("runner"); r.Kind() == testKind && (r.Attr("runner") == nil || runner == "pytest") {
 				refs = append(refs, pytestRefs...)
 			}
+			if r.Kind() == benchKind {
+				refs = append(refs, benchRefs...)
+			}
 			out.Imports = common.WrapRefImportSet(mergeRefs(refs))
 			return out
 		},
 	}
+}
+
+func moduleName(file, pkgDotted string) string {
+	return packageOf(file, pkgDotted) + "." + strings.TrimSuffix(path.Base(file), ".py")
 }
 
 func packageOf(file, pkgDotted string) string {

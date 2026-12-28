@@ -55,15 +55,6 @@ fn sarif_snapshot_failures_name_their_cause_and_fix() {
                 .to_owned(),
             next: "a source file changed while dx ran; run the command again.",
         },
-        SnapshotCase {
-            name: "sarif-nonutf8",
-            bytes: b"x = 1\n\xff",
-            change: |_| {},
-            message:
-                "failed to render SARIF report: src/a.py is not UTF-8 (invalid byte at offset 6)"
-                    .to_owned(),
-            next: "save the source file as UTF-8, or drop the SARIF report, and run the command again.",
-        },
     ];
     for SnapshotCase {
         name,

@@ -129,6 +129,8 @@ pages list the rest.
 `--report <format>=<dest>` writes one report file. Pass it again for more.
 A relative destination starts at the workspace root. Its parent directory must
 already exist. Two reports with the same path fail before anything runs.
+Write reports to a folder that git ignores. In any other folder, `dx generate`
+takes them for files of your project.
 
 ```sh
 dx lint //... --report sarif=out/lint.sarif
@@ -221,6 +223,9 @@ A finding turns exit code `0` into `1` when dx caused it:
   started dx through `bazel run`, the first call counts too.
 - A `bazel_analysis_discarded` finding also needs an earlier `build`, `test`,
   `coverage`, `run`, `cquery` or `aquery` call in the run.
+- The first analysis after the shim's `bazel run` does not count when you asked
+  for other build options, such as `--release` or options after `--`. Put
+  options you always use in `.bazelrc` to keep the cache.
 
 Any other finding only reports, and the exit code stays as it was.
 `command_finished` counts them in `diagnostics.error` and `diagnostics.warning`.
@@ -312,7 +317,7 @@ A flag on the command line wins over these.
 | `DX_REMOTE_CACHE_KEY=<key>`        | Key of the [remote cache](../../remote-cache.md). Wins over the key files.                                                                                                                                                 |
 | `DX_REMOTE_CACHE_OFF=1`            | Turns the remote cache off for one run.                                                                                                                                                                                    |
 | `DX_REMOTE_CACHE_READ_ONLY=1`      | Turns remote cache uploads off for one run. `0` turns them on in a `dx worktree` slot.                                                                                                                                     |
-| `DX_AUDIT_TODAY=<YYYY-MM-DD>`      | The date `dx security` and `dx license` use for expiry and the advisory cache. Default today in UTC.                                                                                                                       |
+| `DX_AUDIT_TODAY=<YYYY-MM-DD>`      | The date `dx security` and `dx license` use for expiry. Default today in UTC.                                                                                                                                              |
 | `DX_ADVISORY_BASE=<url>`           | Mirror that `dx security` reads advisory downloads from. See [Advisory data](audit.md#advisory-data).                                                                                                                      |
 | `DX_STOP_AT=<seconds>`             | Unix time at which dx stops the run as on Ctrl-C, kills what still runs after 10 seconds, writes its results, and exits non-zero.                                                                                          |
 | `DX_AGENT_BYPASS=1`                | Turns worktree slot-cap and lease refusals into warnings, in `dx worktree` and in commands run in a leased slot. `dx worktree hook guard` sets it in `bypassPermissions` mode. See [bypass mode](worktree.md#bypass-mode). |
@@ -342,8 +347,8 @@ How it picks and runs dx:
    `DX_VERSION`, it is the shim's own version, so `dx init` can start a
    project.
 2. The binary is `<cache>/bin/<version>/dx-<os>-<arch>` (`.exe` on Windows),
-   downloaded from the GitHub release when it is missing. A cached binary runs
-   with no network access.
+   unpacked from the GitHub release archive when it is missing. A cached binary
+   runs with no network access.
 3. The shim runs only a binary with the expected sha256. The sha256 comes from
    your `MODULE.bazel.lock`, where Bazel records it, so commit that file. With
    `DX_VERSION`, it is `DX_SHA256`. With no `MODULE.bazel`, or for the shim's
@@ -406,12 +411,14 @@ Shim environment:
 - `DX_VERSION=<semver>`: run this version instead of the `MODULE.bazel`
   version. It needs `DX_SHA256`.
 - `DX_SHA256=<sha256>`: the sha256 of the `DX_VERSION` binary for your
-  platform. Copy it from `dx-sha256sums.txt` of that release.
+  platform. Copy it from `dx-sha256sums.txt` of that release. It is the sha256
+  of the unpacked binary, not of the archive.
 - `DX_CACHE_DIR=<dir>`: cache root, an absolute path. Otherwise
   `$XDG_CACHE_HOME/dx` when that is absolute, then `~/.cache/dx`
   (`%USERPROFILE%\.cache\dx` on Windows). Empty values count as unset.
-- `DX_RELEASE_BASE_URL=<url>`: download from `<url>/v<version>/<asset>`
-  instead of the GitHub release. It must be `https://` with a host and no
+- `DX_RELEASE_BASE_URL=<url>`: download from `<url>/v<version>/<archive>`
+  instead of the GitHub release. `<archive>` is `dx-<os>-<arch>.tar.gz`, or
+  `.zip` on Windows. It must be `https://` with a host and no
   credentials, or `http://` to `127.0.0.1`, `[::1]` or `localhost`. The
   expected sha256 stays the same.
 

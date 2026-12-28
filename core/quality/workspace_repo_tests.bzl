@@ -3,7 +3,7 @@
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":tools.bzl", "TOOLS")
-load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "flag_tools", "folder_files", "go_line_version", "imported_packages", "is_unreadable", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "provided_reference", "referenced_paths", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
+load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates", "config_target", "flag_tools", "folder_files", "go_line_version", "imported_packages", "is_unreadable", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "provided_reference", "referenced_paths", "refused_settings", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
 
 visibility(["//core/quality/tests"])
 
@@ -100,12 +100,51 @@ _NESTED = {
     "c": tool_binding("c/ruff.toml", ["a/b.toml"], ["no more"]),
 }
 
+_WRAPPED = """dart_config(
+    name = "options",
+    src = "analysis_options.yaml",
+    deps = ["@pub_deps//:lints"],
+)
+
+dx_tool_config(
+    name = "ruff",
+    src = "ruff.toml",
+    tool = "ruff",
+)
+
+dart_config(
+    name = "other",
+    src = ":other.yaml",
+)
+"""
+
 _NESTED_PACKAGES = {
     "a": tool_binding("a/eslint.config.mjs", packages = ["@@//:node_modules/one", "@@//a:node_modules/@acme/two"]),
     "c": tool_binding("c/eslint.config.mjs", packages = ["@@//a:node_modules/@acme/two"]),
 }
 
 _MANIFEST = json.encode({"dependencies": {"one": "1.0.0"}, "devDependencies": {"@acme/two": "1.0.0"}, "name": "three"})
+
+_RULESET = """<?xml version="1.0"?>
+<ruleset name="Acme">
+    <!-- <rule ref="./no.xml"/> <autoload>no.php</autoload> -->
+    <arg name="basepath" value="."/>
+    <arg value="sp"/>
+    <arg value="a>b" name='bootstrap'/>
+    <autoload>load.php</autoload>
+    <config name="testVersion" value="8.3-"/>
+    <config name="installed_paths" value="vendor/acme"/>
+    <file>src/app</file>
+    <rule ref="./sniffs/Acme"/><rule ref = 'tools/more.xml'><exclude name="Acme.Names"/></rule>
+    <rule
+        ref="base.xml"
+    />
+    <rule ref="PSR12"/>
+    <rule ref="Generic.PHP.LowerCaseConstant"><properties><property name="path" value="./a/b"/></properties></rule>
+    <rule ref="../up.xml"/>
+    <rule ref=".."/>
+</ruleset>
+"""
 
 _COMMENTED = """// "extends": "./no.json"
 {
@@ -189,6 +228,28 @@ def workspace_repo_unit_tests(name):
                 "TOML references count above the first table, outside comments",
                 referenced_paths("toml:extend", _TOML),
                 ["lint/base.toml"],
+            ),
+            expect_equal(
+                "a dotted TOML reference is a key of that table",
+                referenced_paths("toml:lint.extend", _TOML + "[other]\nextend = \"no.toml\"\n[ lint ] # again\nextend = \"more.toml\"\n"),
+                ["table.toml", "more.toml"],
+            ),
+            expect_equal(
+                "the standard libraries of selene are names joined by a plus",
+                [
+                    referenced_paths("std:toml:std", "std = \"lua53+std/acme\" # why\n[selene]\nstd = \"no\"\n"),
+                    referenced_paths("std:toml:selene.base", "base = \"no\"\n[selene]\nbase = \"own\"\n"),
+                    referenced_paths("std:yaml:base", "---\nbase: lua51+own\n"),
+                ],
+                [["lua53", "std/acme"], ["own"], ["lua51", "own"]],
+            ),
+            expect_equal(
+                "a supplied name is no start of another name",
+                [
+                    provided_reference(struct(config = struct(provided = ["lua51"]), id = "tool"), value, value)
+                    for value in ["lua51", "lua51.toml", "lua51_acme"]
+                ],
+                [(True, ""), (False, ""), (False, "")],
             ),
             expect_equal(
                 "INI references are comma lists with keys of any case",
@@ -337,6 +398,62 @@ def workspace_repo_unit_tests(name):
                 [True, True, True, False, False, False, False],
             ),
             expect_equal(
+                "the rules of a PHP_CodeSniffer ruleset that name a path are references",
+                referenced_paths("phpcs", _RULESET),
+                ["./sniffs/Acme", "tools/more.xml", "base.xml", "../up.xml", ".."],
+            ),
+            expect_equal(
+                "a PHP_CodeSniffer ruleset may not load more PHP code",
+                refused_settings("phpcs", _RULESET),
+                ["<autoload>", "<arg name=\"bootstrap\">", "<config name=\"installed_paths\">"],
+            ),
+            expect_equal(
+                "a clang-tidy config may not inherit from a folder above the workspace",
+                [
+                    refused_settings("yaml:InheritParentConfig", text)
+                    for text in [
+                        "---\nChecks: '-*'\nInheritParentConfig: true # above\n",
+                        "InheritParentConfig: false\n",
+                        "# InheritParentConfig: true\nChecks: '-*'\n",
+                    ]
+                ],
+                [["InheritParentConfig: true"], [], []],
+            ),
+            expect_equal(
+                "includes and rules that scalafix would fetch or compile are refused",
+                [
+                    refused_settings("hocon", text)
+                    for text in [
+                        "include \"a.conf\"\ninclude required(file(\"b.conf\"))\n",
+                        "rules = [\n  RemoveUnused, \"file:rules/A.scala\"\n  \"github:o/r\" // \"file:c\"\n]\n",
+                        "rules += \"dependency:A@o:a:1\"\ntriggered.rules = [\"https://x.y/A.scala\"]\n",
+                        "rules = \"github:o/r\"\nmessage = \"https://x.y\"\n",
+                        "# include \"a.conf\"\nrules = [DisableSyntax]\nDisableSyntax.regex = [{ pattern = \"include\", message = \"https://x.y\" }]\n",
+                    ]
+                ],
+                [
+                    ["include \"a.conf\"", "include \"b.conf\""],
+                    ["file:rules/A.scala", "github:o/r"],
+                    ["dependency:A@o:a:1", "https://x.y/A.scala"],
+                    ["github:o/r"],
+                    [],
+                ],
+            ),
+            expect_equal(
+                "a Credo config may not load plugins or checks",
+                [
+                    refused_settings("credo", text)
+                    for text in [
+                        "%{configs: [%{name: \"default\", plugins: [], requires: [ # none\n  ]}]}\n",
+                        "%{configs: [\n  %{\n    requires: [\n      \"./checks/a.ex\"\n    ],\n    plugins: [{Acme, []}]\n  }\n]}\n",
+                        "%{configs: [%{requires: checks}]}\n",
+                        "# requires: [\"a.ex\"]\n%{configs: [%{name: \" requires: a\", files: %{excluded: [~r\"/a#b/\"]}, plugins: [Acme]}]}\n",
+                        "%{requires: [Acme]}\n",
+                    ]
+                ],
+                [[], ["plugins", "requires"], ["requires"], ["plugins"], ["requires"]],
+            ),
+            expect_equal(
                 "a reference in a folder resolves from that folder",
                 [normalized(value, "a/b") for value in ["../ruff.toml", "c.toml", "../../../up.toml"]],
                 ["a/ruff.toml", "a/b/c.toml", None],
@@ -383,6 +500,11 @@ def workspace_repo_unit_tests(name):
                 "a package binds for the folders whose configs import it, or for all when the root config does",
                 package_folders(tool_binding("eslint.config.mjs", nested = _NESTED_PACKAGES, packages = ["@@//:node_modules/one"])),
                 {"@@//:node_modules/one": [""], "@@//a:node_modules/@acme/two": ["a", "c"]},
+            ),
+            expect_equal(
+                "a config binds through the target that wraps it, whatever its name",
+                [config_target("dart_config", src, _WRAPPED) for src in ["analysis_options.yaml", "other.yaml", "ruff.toml", "missing.yaml"]],
+                ["options", "other", "", ""],
             ),
             expect_equal(
                 "references resolve from the workspace root and never leave it",

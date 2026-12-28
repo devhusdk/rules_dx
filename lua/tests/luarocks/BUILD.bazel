@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("@rules_dx//lua:defs.bzl", "lua_library", "lua_test")
 
 exports_files(
@@ -49,14 +49,10 @@ lua_test(
     ],
 )
 
-dx_lock_check(
-    name = "rocks_lua.tests.luarocks_lock_check",
-    ecosystem = "luarocks",
-    set = "rocks_lua.tests.luarocks",
-)
-
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )
+
+dx_dependency_set(name = "rocks_lua.tests.luarocks")

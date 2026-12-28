@@ -51,7 +51,8 @@ final class JavacArguments {
     } else {
       args.addAll(List.of("-processor", String.join(",", processors)));
     }
-    final List<String> processorpath = request.all("processorpath");
+    final List<String> processorpath = new ArrayList<>(request.all("errorpronepath"));
+    processorpath.addAll(request.all("processorpath"));
     if (!processorpath.isEmpty()) {
       args.addAll(List.of("-processorpath", String.join(File.pathSeparator, processorpath)));
     }

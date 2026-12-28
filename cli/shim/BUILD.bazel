@@ -1,3 +1,4 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@dx_crates//dx_shim:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:platform_key.bzl", "on_windows")
@@ -21,6 +22,7 @@ rust_library(
         "src/spec.rs",
     ],
     deps = all_crate_deps(normal = True) + [
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
@@ -44,12 +46,17 @@ config_setting(
     values = {"compilation_mode": "opt"},
 )
 
-genrule(
+run_binary(
     name = "own_dx_env",
     srcs = ["//cli/cli:dx"],
     outs = ["own_dx.env"],
-    cmd = "$(execpath @dx_prebuilt//dx:hasher) hasher $(execpath //cli/cli:dx) $@ && read -r hash _ < $@ && echo DX_SHIM_DX_SHA256=$$hash > $@",
-    tools = ["@dx_prebuilt//dx:hasher"],
+    args = [
+        "hasher",
+        "--env=DX_SHIM_DX_SHA256",
+        "$(execpath //cli/cli:dx)",
+        "$@",
+    ],
+    tool = "@dx_prebuilt//dx:hasher",
 )
 
 rust_binary(
@@ -86,6 +93,7 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/adopt:dx_adopt",
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
@@ -112,6 +120,7 @@ rust_library(
     srcs = ["tests/support/server.rs"],
     deps = [
         ":dx_shim",
+        "//cli/archive:dx_archive",
     ],
 )
 

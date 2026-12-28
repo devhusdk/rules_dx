@@ -14,7 +14,27 @@ To start a repository, run [`dx init`](../docs/cli/commands/init.md).
 
 - [shared-rust](https://github.com/devhusdk/rules_dx/tree/main/examples/shared-rust): one Rust task board built for the command line, the browser, WASI, Android and Apple.
 
-  Its `BUILD.bazel` works only inside rules_dx. In your repository, load the rules with `@rules_dx` in front, such as `@rules_dx//rust:defs.bzl`, and leave out what it loads from `//core` and `//tools`.
+  Its `BUILD.bazel` works only inside rules_dx. To build the native, browser and WASI apps in your repository, copy the folder and change it:
+
+  1. In `BUILD.bazel` and `adler2.BUILD.bazel`, load the rules from `@rules_dx`, such as `@rules_dx//rust:defs.bzl`. Write `//rust:wasm_bindgen` as `@rules_dx//rust:wasm_bindgen`.
+  2. Remove the loads from `//core` and `//tools` and the targets that use them. Also remove the tests that use targets from `//cli`, `//deploy`, `//rust` or `//tools`.
+  3. Replace `":web_wasm32"` with `"@platforms//cpu:wasm32"`, then run `dx generate --apply` to add the `platforms` module.
+  4. Declare the `adler2` crate in `MODULE.bazel`. Change `shared-rust` to the folder you copied to:
+
+     ```starlark
+     http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+     http_archive(
+         name = "shared_tasks_adler2",
+         build_file = "//shared-rust:adler2.BUILD.bazel",
+         sha256 = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa",
+         strip_prefix = "adler2-2.0.1",
+         type = "tar.gz",
+         urls = ["https://static.crates.io/crates/adler2/adler2-2.0.1.crate"],
+     )
+     ```
+
+  `tasks_apk` needs the [Android setup](https://github.com/devhusdk/rules_dx/blob/main/android/README.md). Remove it if you don't build for Android.
 
 ```sh
 dx test //examples/...

@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+    use core::slice;
     use dx_adopt::CiProvider;
     use std::collections::BTreeSet;
     use std::fs;
@@ -7,8 +8,14 @@ mod tests {
     const ATTRIBUTES: &str = ".gitattributes";
     const MARK: &str = "linguist-generated";
 
-    fn committed() -> String {
-        fs::read_to_string(dx_testing::env_file("DX_GITATTRIBUTES")).expect("attributes")
+    fn committed() -> Vec<(String, String)> {
+        dx_testing::env_rootpaths("DX_GITATTRIBUTES")
+            .iter()
+            .map(|path| {
+                let text = fs::read_to_string(path.resolve()).expect("attributes");
+                (path.as_str().to_owned(), text)
+            })
+            .collect()
     }
 
     fn scaffolded() -> String {
@@ -42,10 +49,12 @@ mod tests {
         paths
     }
 
-    fn marked(attributes: &str, paths: &BTreeSet<String>) -> BTreeSet<String> {
+    fn marked(attributes: &[(String, String)], paths: &BTreeSet<String>) -> BTreeSet<String> {
         let scratch = dx_test_scratch::tempdir("dx-attributes-");
         let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
-        dx_testing::write(&scratch.path().join(ATTRIBUTES), attributes);
+        for (path, text) in attributes {
+            dx_testing::write(&scratch.path().join(path), text);
+        }
         dx_test_git::paths_with_attribute(scratch.path(), MARK, "true", &paths)
             .into_iter()
             .collect()
@@ -63,7 +72,7 @@ mod tests {
         let generated = queried("DX_GENERATED_FILES");
         let mut paths = queried("DX_GENERATED_NEIGHBOURS");
         paths.extend(generated.iter().cloned());
-        let mut expected = marked(&scaffolded(), &paths);
+        let mut expected = marked(&[(ATTRIBUTES.to_owned(), scaffolded())], &paths);
         expected.extend(generated);
         assert_eq!(marked(&committed(), &paths), expected);
     }
@@ -71,13 +80,18 @@ mod tests {
     #[test]
     fn no_mark_is_stale() {
         let generated = queried("DX_GENERATED_FILES");
-        let committed = committed();
         let scaffolded = scaffolded();
-        let stale: Vec<&str> = mark_lines(&committed)
-            .difference(&mark_lines(&scaffolded))
-            .copied()
-            .filter(|line| marked(line, &generated).is_empty())
+        let known = mark_lines(&scaffolded);
+        let stale: Vec<(String, String)> = committed()
+            .iter()
+            .flat_map(|(path, text)| {
+                mark_lines(text)
+                    .into_iter()
+                    .map(|line| (path.clone(), line.to_owned()))
+            })
+            .filter(|(_, line)| !known.contains(line.as_str()))
+            .filter(|mark| marked(slice::from_ref(mark), &generated).is_empty())
             .collect();
-        assert_eq!(stale, Vec::<&str>::new());
+        assert_eq!(stale, Vec::<(String, String)>::new());
     }
 }

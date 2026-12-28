@@ -103,7 +103,51 @@ func (s ClassLangSpec) testProjects(args language.GenerateArgs, kinds map[string
 	return out
 }
 
+type linkedProject struct {
+	dir        string
+	namespaces []string
+}
+
+func (s ClassLangSpec) linkedProjects(args language.GenerateArgs, references []projectReference) []linkedProject {
+	var out []linkedProject
+	for _, reference := range references {
+		if !reference.linked || reference.dir == args.Rel {
+			continue
+		}
+		namespaces := Cached(args.Config, "linked_project"+s.LanguageName, reference.dir, func() []string {
+			target, ok := s.Projects.argsOf(args.Config, reference.dir)
+			if !ok {
+				return nil
+			}
+			var names []string
+			sources := slices.DeleteFunc(slices.Clone(target.RegularFiles), func(name string) bool { return !HasExt(name, s.Exts) })
+			for _, source := range readParsed(target, sources, s.Parse) {
+				names = UnionStrings(names, source.Packages)
+			}
+			return names
+		})
+		out = append(out, linkedProject{dir: reference.dir, namespaces: namespaces})
+	}
+	return out
+}
+
 func (p ParsedSource) hasTests() bool { return p.Tests }
+
+var testAttributes = map[string]bool{
+	"Test": true, "TestCase": true, "TestCaseSource": true, "TestMethod": true, "DataTestMethod": true,
+}
+
+func IsTestAttribute(name string) bool {
+	name = strings.TrimSuffix(name[strings.LastIndex(name, ".")+1:], "Attribute")
+	return testAttributes[name] || strings.HasSuffix(name, "Fact") || strings.HasSuffix(name, "Theory")
+}
+
+func (s SingleDirSpec) asProjectProgram(kind string) SingleDirSpec {
+	s.AltKinds = []string{s.LibraryKind}
+	s.LibraryKind = kind
+	s.Binaries, s.Friends = nil, false
+	return s
+}
 
 func (s SingleDirSpec) asProjectTest(tests *TestSpec, isSource func(name string) bool) SingleDirSpec {
 	s.AltKinds = []string{s.LibraryKind}
@@ -174,7 +218,11 @@ func (p ParsedSource) uses(namespace string) bool {
 }
 
 func (p ParsedSource) mayTest() bool {
-	return p.Tests || p.Main || slices.ContainsFunc([]string{"NUnit", "Xunit", "Microsoft.VisualStudio.TestTools"}, p.uses)
+	return p.Main || p.usesTests()
+}
+
+func (p ParsedSource) usesTests() bool {
+	return p.Tests || slices.ContainsFunc([]string{"NUnit", "Xunit", "Microsoft.VisualStudio.TestTools"}, p.uses)
 }
 
 func projectReplacing(ix func(name string) []resolve.FindResult, pkg label.Label, name string) []resolve.FindResult {

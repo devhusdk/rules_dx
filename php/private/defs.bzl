@@ -3,17 +3,18 @@
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:coverage_tools.bzl", "coverage_tool")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_require_srcs")
+load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_support.bzl", "compatible_with", "lang_support")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_pick_kwargs", "dx_without_platform_kwargs", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//php/private/coverage:coverage.bzl", "PhpPcovInfo", "coverage_descriptor")
-load("//php/private/quality:checks.bzl", "PHP_CHECKS", "PHP_SOURCE_SPECS")
+load("//php/private/quality:checks.bzl", "PHP_CHECKS", "PHP_PROGRAM_SPECS", "PHP_SOURCE_SPECS")
 load("//php/private/toolchain:cells.bzl", "PHP_CELLS")
 load("//tools/docs/php:aspect.bzl", "PHP_DOCS_ATTRS", "php_library_docs")
-load(":php.bzl", "PHP_SOURCE_EXTS", _php_binary = "php_binary", _php_library = "php_library", _php_test = "php_test")
+load(":php.bzl", "PHP_SOURCE_EXTS", _php_binary = "php_binary", _php_fuzz_binary = "php_fuzz_binary", _php_library = "php_library", _php_test = "php_test")
 load(":providers.bzl", "PhpTestInfo", _PhpInfo = "PhpInfo")
 
 visibility(["//php", "//php/private/coverage", "//php/private/tools", "//php/tests", "//php/tests/fixtures/composer", "//php/tests/fixtures/hello", "//tools/docs/php"])
@@ -25,6 +26,14 @@ PLATFORM_SUPPORT = lang_support("php", PHP_CELLS)
 PHP_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 
 _PHP = dx_language_spec(what = "php_*", quality_specs = PHP_SOURCE_SPECS, allow_files = PHP_SOURCE_EXTS)
+
+def _validate_program(ctx):
+    for src in ctx.attr.srcs:
+        files = src[DefaultInfo].files.to_list()
+        if not [f for f in files if not f.extension or "." + f.extension in PHP_SOURCE_EXTS]:
+            fail("{}: {} is not a PHP program; list files that end in {} or have no extension.".format(ctx.label, src.label, ", ".join(PHP_SOURCE_EXTS)))
+
+_PHP_PROGRAM = dx_language_spec(what = "php_*", quality_specs = PHP_PROGRAM_SPECS, allow_files = True, validate = _validate_program)
 
 _php_library_forward = dx_library_forward_rule(
     _PHP,
@@ -38,7 +47,7 @@ _php_library_forward = dx_library_forward_rule(
 )
 
 _php_forward_binary = dx_executable_forward_rule(
-    _PHP,
+    _PHP_PROGRAM,
     "executable",
     dx_forward_spec(
         quiet_providers = [_PhpInfo],
@@ -107,6 +116,28 @@ def php_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     kwargs = dx_language_kwargs(kwargs, compatible_with = PHP_COMPATIBLE_WITH)
     upstream = dict(kwargs, main = main)
     dx_wrap_binary(name, _php_binary, _php_forward_binary, srcs, checks = PHP_CHECKS, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+
+def _php_fuzz_program(name, *, main, deps, visibility = None, **kwargs):
+    dx_wrap_binary(name, _php_fuzz_binary, _php_forward_binary, None, visibility = visibility, upstream_kwargs = dict(kwargs, deps = deps, main = main), quality_srcs = [main], **kwargs)
+
+def php_fuzz_test(name, *, srcs = None, main = None, tags = None, visibility = None, **kwargs):
+    """Fuzzes the PHP harness in main with PHP-Fuzzer under dx fuzz. main is name.php, else the single src, and returns the closure to fuzz."""
+    main = dx_infer_main("php_fuzz_test", name, main, srcs, dx_main_candidates(name, ".php"))
+    sources = list(srcs or [])
+    if main not in sources:
+        sources.append(main)
+    platform = dx_pick_kwargs(kwargs, ("min_os", "platforms"))
+    dx_fuzz_test(
+        name,
+        php_library,
+        {"srcs": sources},
+        tags = tags,
+        visibility = visibility,
+        fuzz_rule = _php_fuzz_program,
+        fuzz_kwargs = {"deps": [":" + name + "_bin"], "main": main} | platform,
+        compatible_with = PHP_COMPATIBLE_WITH,
+        **dx_without_platform_kwargs(kwargs),
+    )
 
 def _php_checked_test(name, srcs, checked_srcs, visibility = None, **kwargs):
     """Runs srcs with PHPUnit and gives checked_srcs to the quality checks."""

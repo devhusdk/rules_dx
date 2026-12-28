@@ -3,7 +3,7 @@
 load("//core/testing:providers.bzl", "DxSubjectInfo", "display_label")
 load(":validate_resources.bzl", "resource_mapping_error", "resource_path_error")
 
-visibility(["//deploy/tests/fixtures/consumer_archive"])
+visibility(["//deploy/tests/fixtures/consumer_archive", "//deploy/tests/fixtures/program_runfiles"])
 
 DxResourcesInfo = provider(
     doc = "Staged resource identity for dx resource consumers.",

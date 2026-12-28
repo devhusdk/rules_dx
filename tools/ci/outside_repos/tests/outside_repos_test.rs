@@ -80,6 +80,7 @@ esac
                 expect_failed_tests: Vec::new(),
                 expect_findings: None,
                 user_steps: Vec::new(),
+                allow_warnings: None,
             },
             runner: Runner {
                 dx: tools.join("dx"),
@@ -609,45 +610,63 @@ esac
     }
 
     #[test]
-    fn a_bazel_flag_that_a_failed_build_asks_for_is_added_before_the_build() {
-        let flag = "common --@rules_dx//config:warnings_as_errors=false";
-        let asks = |line: &str| {
-            json!({
-                "event": "error",
-                "code": "warnings_as_errors",
-                "message": "bazel failed",
-                "next": format!("fix it, or add `{line}` to .bazelrc"),
-            })
-            .to_string()
+    fn a_target_that_fails_on_a_warning_is_allowed_to_warn() {
+        let asks = r#"{"event":"error","code":"warnings_as_errors","message":"bazel failed"}"#;
+        let other = r#"{"event":"error","code":"bazel_failed","message":"no route"}"#;
+        let failure = |target: &str| {
+            json!({"event": "build_failure", "target": target, "message": "compile failed"})
+                .to_string()
         };
-        let failure =
-            r#"{"event":"build_failure","target":"//:greeter","message":"compile failed"}"#;
-        for (line, want) in [
-            (flag, None),
+        let greeter = failure("//app:greeter_upstream");
+        let second = failure("//app:other_upstream_beam_files");
+        let of_test_app = failure("//app:greeter_test_app_upstream_beam_files");
+        let test_app = failure("//app:greeter_test_app");
+        let unknown = failure("//app:absent_upstream");
+        let allowed = |count: u32| {
+            format!("[ \"$(grep -c 'warnings_as_errors = False' app/BUILD.bazel)\" -lt {count} ]")
+        };
+        let fails = |lines: &[&str]| only("build", lines, 1);
+        let both = format!(
+            "if {}; then\n{}elif {}; then\n{}fi\n",
+            allowed(1),
+            fails(&[&greeter, asks, RED]),
+            allowed(2),
+            fails(&[&second, asks, RED]),
+        );
+        for (body, want) in [
+            (both, None),
             (
-                "common --color=yes",
-                Some("dx does not ask for the user step"),
+                format!(
+                    "if {}; then\n{}fi\n",
+                    allowed(1),
+                    fails(&[&of_test_app, &test_app, asks, RED])
+                ),
+                None,
+            ),
+            (String::new(), Some("dx does not ask to allow warnings")),
+            (
+                fails(&[&greeter, other, RED]),
+                Some("dx does not ask to allow warnings"),
+            ),
+            (fails(&[&greeter, asks, RED]), Some("dx still asks")),
+            (
+                fails(&[&unknown, asks, RED]),
+                Some("no BUILD file declares //app:absent"),
             ),
         ] {
             let mut fixture = fixture(
-                "outside-flag",
+                "outside-warnings",
                 &format!(
-                    "if ! grep -qxF '{flag}' .bazelrc 2>/dev/null; then\n{}fi\n",
-                    only("build", &[&asks(line), failure, RED], 1)
+                    "mkdir -p app\n[ -f app/BUILD.bazel ] || printf 'a(\\n    name = \"greeter\",\\n)\\n\\nb(\\n    name = \"other\",\\n)\\n' > app/BUILD.bazel\n{body}"
                 ),
             );
-            fixture.repo.user_steps = vec![UserStep {
-                path: ".bazelrc".to_owned(),
-                line: flag.to_owned(),
-                reason: "greeter has warnings".to_owned(),
-            }];
+            fixture.repo.allow_warnings = Some("greeter has warnings".to_owned());
             let report = report_of(&fixture);
             if let Some(want) = want {
-                assert_fails(&report, "user_flags", want);
-                assert_fails(&report, "build", "bazel failed");
+                assert_fails(&report, "allow_warnings", want);
             } else {
                 assert_eq!(report["repos"][0]["passed"], json!(true), "{report}");
-                assert_eq!(step_of(&report, "user_flags"), step("user_flags"));
+                assert_eq!(step_of(&report, "allow_warnings"), step("allow_warnings"));
                 assert_eq!(step_of(&report, "build"), rerun_step("build"));
             }
         }
@@ -861,6 +880,7 @@ esac
                 json!([{"target": "//:cli_test", "case": "TestBuild", "reason": ""}]),
             ),
             ("user_steps", step),
+            ("allow_warnings", json!("")),
         ] {
             let mut unexplained = entry(COMMIT, &["go"]);
             unexplained[key] = value;

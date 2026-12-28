@@ -56,7 +56,8 @@ dx test //app:list_spec
   )
   ```
 
-  Without them the specs run with the defaults of busted, and nothing says so.
+  Without them the specs run with the defaults of busted. `dx generate` prints
+  a note when a root `.busted` is not in `data`.
 
 ## Dependencies
 
@@ -240,9 +241,12 @@ of plain `require` calls, found with a Lua parser.
   library. Without `main`, the binary runs `<name>.lua`, or its only src.
 - Standard library modules and `runfiles` need no dep.
 - A third-party module resolves through the lock. You need no directive.
-- `require` inside `pcall` or `xpcall` is optional and is skipped, as are
-  dynamic names, an aliased `require` (`local r = require`) and text in
-  comments or strings.
+- A `require` inside `pcall` or `xpcall`, the module in
+  `pcall(require, "x")`, and a `require` that runs only when that call failed
+  are optional. `dx generate` adds the dep when a target or locked rock has the
+  module, and says nothing when none does.
+- Dynamic names, an aliased `require` (`local r = require`) and text in
+  comments or strings are skipped.
 - `import_prefix` is never generated. A hand-written library that sets it or
   `strip_import_prefix` is indexed under the names they give.
 
@@ -279,8 +283,9 @@ never reads an `.editorconfig`, or a `stylua.toml` in a subfolder.
 ### Lint with selene
 
 selene parses Lua 5.2 to 5.5. The default config uses `std = "lua53+lua54"`.
-Bind a `dx_tool_config(tool = "selene")` to change lints or the standard
-library. selene has no autofix.
+To change lints or the standard library, put a `selene.toml` in the workspace
+root. See [configs you copy](../docs/cli/commands/config.md#configs-you-copy).
+selene has no autofix.
 
 ### Type check with LuaLS
 
@@ -288,10 +293,12 @@ library. selene has no autofix.
 
 - Modules of `deps` are staged as a library and never reported. Only the
   target's own sources are.
-- Bind a `dx_tool_config(tool = "luals")`, a plain `.luarc.json` (never `.jsonc`), to set
-  globals or diagnostics.
-- dx always sets the runtime version, the library, `libraryFiles` and the
-  output paths.
+- `luals` uses the `.luarc.json` or `.luarc.jsonc` at the workspace root instead
+  of the config rules_dx ships. Set the Lua version, globals and diagnostics
+  there. To start from a copy of the shipped rules, run
+  `dx config override luals`. See
+  [configs you copy](../docs/cli/commands/config.md#configs-you-copy).
+- Without `runtime.version` in your file, luals checks for Lua 5.4.
 - `--@rules_dx//config:tool_luals` takes a `dx_quality_tool` of another
   `lua-language-server`.
 

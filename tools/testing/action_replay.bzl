@@ -3,7 +3,8 @@
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core/codegen:schema.bzl", "SchemaCcInfo", "SchemaJavaInfo")
+load("//core/codegen:schema.bzl", "SchemaCcInfo")
+load("//core/codegen:schema_java.bzl", "SchemaJavaInfo")
 load("//core/quality:quality_tool.bzl", "DxQualityToolInfo")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
@@ -104,8 +105,9 @@ def maps_paths(execution_info):
 
 def _action_inputs(target, action):
     """Returns the inputs of action, with the headers a C++ compile discovers only when it runs."""
-    if action.mnemonic == "CppCompile" and CcInfo in target:
-        return depset(transitive = [action.inputs, target[CcInfo].compilation_context.headers])
+    cc_info = target[CcInfo] if CcInfo in target else target[SchemaCcInfo].cc_info if SchemaCcInfo in target else None
+    if action.mnemonic == "CppCompile" and cc_info:
+        return depset(transitive = [action.inputs, cc_info.compilation_context.headers])
     return action.inputs
 
 def replay_tool(ctx, tool):

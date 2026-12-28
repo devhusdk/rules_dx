@@ -106,6 +106,8 @@ def _dist_impl(rctx):
     packages = decode_packages(rctx.attr.packages)
     for package in packages:
         _install_package(rctx, package)
+    for patch in rctx.attr.patches:
+        rctx.patch(patch, strip = 1)
     rctx.delete("_conda")
     rctx.file(VERSION_FILE, rctx.attr.version + "\n")
     rctx.file("REPO.bazel", "")
@@ -123,6 +125,7 @@ dist_repo = repository_rule(
     attrs = {
         "emitters": attr.string_list(mandatory = True, doc = "Code emitters the cell's compiler supports."),
         "packages": attr.string(mandatory = True, doc = "JSON of the cell's packages in OCAML_CELLS."),
+        "patches": attr.label_list(default = ["//ocaml/private/toolchain:patches/debug_runtime_macro.patch"], allow_files = [".patch"], doc = "Patches applied at the root of the installed tree."),
         "version": attr.string(mandatory = True, doc = "OCaml version of the packages."),
         "windows": attr.bool(doc = "Whether the packages are laid out for Windows."),
     },

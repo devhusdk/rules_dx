@@ -10,20 +10,23 @@ import (
 )
 
 const (
-	AppKind      = "elixir_app"
-	TestKind     = "elixir_test"
-	EscriptKind  = "elixir_escript_archive"
-	LibDir       = "lib"
-	configEntry  = "config/config.exs"
-	SrcDir       = "src"
-	IncludeDir   = "include"
-	TestDir      = "test"
-	TestHelper   = "test_helper.exs"
-	testSuffix   = "_test"
-	cliSuffix    = "_cli"
-	languageName = "elixir"
-	erlExt       = ".erl"
-	hrlExt       = ".hrl"
+	AppKind         = "elixir_app"
+	TestKind        = "elixir_test"
+	EscriptKind     = "elixir_escript_archive"
+	BinaryKind      = "elixir_binary"
+	LibDir          = "lib"
+	configEntry     = "config/config.exs"
+	runtimeConfig   = "config/runtime.exs"
+	phoenixEndpoint = "Phoenix.Endpoint"
+	SrcDir          = "src"
+	IncludeDir      = "include"
+	TestDir         = "test"
+	TestHelper      = "test_helper.exs"
+	testSuffix      = "_test"
+	cliSuffix       = "_cli"
+	languageName    = "elixir"
+	erlExt          = ".erl"
+	hrlExt          = ".hrl"
 )
 
 var MixFile = common.ManifestName("hex")
@@ -66,6 +69,8 @@ type Mix struct {
 	ExtraApps []string
 
 	NoWarnUndefined []string
+
+	Deps, TestDeps []string
 }
 
 func ParseMix(content []byte) Mix {
@@ -125,6 +130,7 @@ func ParseMix(content []byte) Mix {
 	}
 	m.Env, m.ExtraApps = applicationKeys(toks)
 	m.NoWarnUndefined = noWarnUndefined(toks)
+	m.Deps, m.TestDeps = startedDeps(toks)
 	return m
 }
 

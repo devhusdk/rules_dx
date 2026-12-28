@@ -394,7 +394,12 @@ struct Members {
 
 impl Resolver for Dub<'_> {
     #[inline]
-    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
+    fn resolve(
+        &self,
+        scratch: &Scratch,
+        old: Option<&Lock>,
+        _known: Option<&Lock>,
+    ) -> Result<Resolution, Error> {
         let read = |name: &str| {
             fs::read_to_string(scratch.set().join(name))
                 .map_err(|error| Error::new(format!("{name}: {error}")))

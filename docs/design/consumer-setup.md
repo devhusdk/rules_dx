@@ -1,6 +1,6 @@
 # Consumer setup design
 
-This page fixes what a consumer writes to use rules_dx, and what rules_dx writes and carries for them. `dx init`, the root `MODULE.bazel`, the language extensions, the README and the release follow it.
+This page fixes what a consumer writes to use rules_dx, and what rules_dx writes and carries for them.
 
 ## One command
 

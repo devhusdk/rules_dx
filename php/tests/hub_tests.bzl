@@ -3,7 +3,7 @@
 load("//core:pins.bzl", "lock_problems")
 load("//core/testing:build_text.bzl", "build_targets", "parse_build")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
-load("//php/private/lock:hub.bzl", "build_file", "shared_build_file")
+load("//php/private/lock:hub.bzl", "build_file", "dependency_cycles", "shared_build_file")
 load("//php/private/lock:repo.bzl", "composer_problems")
 
 visibility("private")
@@ -63,6 +63,33 @@ def _lock_checks():
 def _target(text, name):
     return build_targets(text)[name]
 
+_CIRCLE = [
+    _package("acme/app", deps = ["acme/disk"]),
+    _package("acme/disk", deps = ["acme/local", "psr/http-message"]),
+    _package("acme/local", deps = ["acme/disk", "psr/http-factory"]),
+    _FACTORY,
+    _MESSAGE,
+]
+
+def _cycle_checks():
+    cycles = dependency_cycles(_CIRCLE)
+    disk = build_targets(build_file(_CIRCLE[1], cycles["acme/disk"]))
+    return [
+        expect_equal("packages that need each other are one circle, without what they need or what needs them", cycles, {
+            "acme/disk": ["acme/disk", "acme/local"],
+            "acme/local": ["acme/disk", "acme/local"],
+        }),
+        expect_equal("a package that requires itself is a circle of one", dependency_cycles([_package("acme/self", deps = ["acme/self"])]), {"acme/self": ["acme/self"]}),
+        expect_equal("two circles stay apart when one needs the other", dependency_cycles([
+            _package("a/a", deps = ["a/b"]),
+            _package("a/b", deps = ["a/a", "b/a"]),
+            _package("b/a", deps = ["b/b"]),
+            _package("b/b", deps = ["b/a"]),
+        ]), {"a/a": ["a/a", "a/b"], "a/b": ["a/a", "a/b"], "b/a": ["b/a", "b/b"], "b/b": ["b/a", "b/b"]}),
+        expect_equal("the target of a package in a circle brings the whole circle", [disk["disk"].kind, disk["disk"].kwargs["deps"]], ["php_composer_cycle", ["//acme/disk:disk.own", "//acme/local:local.own"]]),
+        expect_equal("the package itself keeps only the deps outside the circle", [disk["disk.own"].kind, disk["disk.own"].kwargs["deps"]], ["php_composer_package", ["//psr/http-message"]]),
+    ]
+
 def _checks():
     return [
         expect_equal("a package target is the last name segment", _target(_WITH_DEPS, "http-factory").kind, "php_composer_package"),
@@ -77,4 +104,4 @@ def _checks():
         expect_equal("the load is the php rules", parse_build(_NO_DEPS).calls[0].args, [str(Label("//php/private:php.bzl")), "php_composer_package"]),
     ]
 
-php_hub_tests = load_tests(_checks, _lock_checks)
+php_hub_tests = load_tests(_checks, _lock_checks, _cycle_checks)

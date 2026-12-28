@@ -14,7 +14,13 @@ LIBRARY_ATTRS = ["copts", "defines", "deps", "hdrs", "includes", "srcs"]
 
 SHARED_ATTRS = ["tags", "target_compatible_with", "testonly"]
 
-STRICT_COPTS = ["-fimplicit-none", "-fimplicit-none-ext", "-std=f2018", "-pedantic"]
+STRICT_COPTS = [
+    "-fimplicit-none",
+    "-fimplicit-none-ext",
+    "-std=f2018",
+    "-pedantic",
+    "-Wno-f202-x-allocatable-breaking-change",
+]
 
 WARNINGS_AS_ERRORS_COPTS = ["-Werror"]
 
@@ -29,6 +35,9 @@ def fortran_package_kwargs(kwargs):
     out = dx_language_kwargs(kwargs, FORTRAN_COMPATIBLE_WITH)
     out["copts"] = (out.get("copts") or []) + select({
         Label("//fortran:kcov_build"): ["-g"],
+        "//conditions:default": [],
+    }) + select({
+        Label("@llvm//config:fuzzer_enabled"): ["-emit-llvm"],
         "//conditions:default": [],
     })
     return out

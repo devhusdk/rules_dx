@@ -19,6 +19,12 @@ go_deps.from_file(go_mod = "//:go.mod")
 If you copy these lines by hand, also run `bazel mod tidy`, which adds the
 `use_repo` for your modules.
 
+Without Go on your machine, run `go mod tidy` with the Go that rules_dx fetches:
+
+```sh
+bazel run @@rules_go+//go -- mod tidy
+```
+
 To add another module and refresh the lock:
 
 ```sh
@@ -62,12 +68,23 @@ go_proto_library(
 )
 ```
 
+The generated package has no `.go` file in your folder, so `go mod tidy` stops with
+`cannot find module providing package example.com/app/greeter`. Add `-e` to write
+`go.mod` and `go.sum` anyway, then run `dx generate --apply`:
+
+```sh
+go mod tidy -e
+```
+
 To run other protoc plugins, list their `go_proto_compiler` targets in `compilers`.
 
 ## Tests
 
 A `go_test` without a test, example, fuzz target or benchmark fails. A filter
 that matches nothing, an empty shard or a skipped test does not.
+
+A test that ends the process before all tests have run fails, also with
+`os.Exit(0)`. A `TestMain` that calls `os.Exit(0)` without `m.Run` still passes.
 
 `runtime.Caller` returns a path without the folder of your checkout, such as
 `logger_test.go`. With `go test` it is an absolute path. In a test, compare only
@@ -141,12 +158,7 @@ dx.tools(language = "cc")
 ```
 
 With `cgo = True`, a warning in the C or C++ sources of the target fails the
-build. Set `warnings_as_errors = False` on the target to allow warnings. For the
-whole repository, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+build. Set `warnings_as_errors = False` on the target to allow warnings.
 
 When `cgo` is a `select`, C and C++ warnings do not fail the build. Add
 `-Werror` to `copts` in a `select` with the same conditions to change that.

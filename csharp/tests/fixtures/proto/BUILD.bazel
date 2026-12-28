@@ -38,14 +38,32 @@ csharp_proto_library(
     deps = ["@nuget//google.protobuf"],
 )
 
+protobuf_library(
+    name = "greeter_proto",
+    srcs = ["protofixture/v1/greeter.proto"],
+    strip_import_prefix = "/csharp/tests/fixtures/proto",
+)
+
+csharp_proto_library(
+    name = "greeter_cs_proto",
+    proto = ":greeter_proto",
+    services = ["greeter.proto"],
+    deps = [
+        "@nuget//google.protobuf",
+        "@nuget//grpc.core.api",
+    ],
+)
+
 csharp_test(
     name = "proto_test",
     srcs = ["ProtoTest.cs"],
     runner = "xunit",
     deps = [
+        ":greeter_cs_proto",
         ":hyphenated_cs_proto",
         ":order_cs_proto",
         "@nuget//google.protobuf",
+        "@nuget//grpc.core.api",
         "@nuget//xunit.v3",
     ],
 )

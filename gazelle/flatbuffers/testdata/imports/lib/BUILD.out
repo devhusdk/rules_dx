@@ -2,7 +2,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_library")
 
 flatbuffers_library(
-    name = "lib",
+    name = "lib_fbs",
     srcs = [
         "path.fbs",
         "point.fbs",

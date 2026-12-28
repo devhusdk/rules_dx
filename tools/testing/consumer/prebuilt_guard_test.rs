@@ -10,6 +10,7 @@ use prebuilt_guard::{
     stub_url, target_guard_build, target_guard_bzl, unrecognized_linters, wrapper_build,
 };
 use repo_owners::RepoOwners;
+use serde_json::Value;
 use std::env::consts::ARCH;
 use std::env::consts::OS;
 use std::fs;
@@ -212,7 +213,9 @@ fn guarded(var: &str) -> Guarded {
     let targeted = target_keys(&registry, &runfile("DX_PREBUILT_TARGET_TOOLS"));
     let bundle = bundle_tools(&runfile("DX_PREBUILT_PYTHON_HUB_TARGETS"))
         .unwrap_or_else(|error| panic!("python_hub_targets.txt: {error}"));
-    let extra = stub_pins(&tools, &targeted, &bundle, platform);
+    let mut other_hosts = targeted.clone();
+    other_hosts.extend(released_elsewhere(&registry, &bundle, &tools));
+    let extra = stub_pins(&tools, &other_hosts, &bundle, platform);
     let (case, rules) = consumer_case(&guard.langs[0], &composed, &extra);
     Guarded {
         bundle,
@@ -407,7 +410,11 @@ pub fn builds_fetch_no_on_demand_repo(var: &str) {
 #[inline]
 pub fn fetches_no_foreign_repo(var: &str) {
     let Guarded {
-        case, guard, rules, ..
+        case,
+        guard,
+        key,
+        rules,
+        ..
     } = guarded(var);
     let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
     let lazy = lazy_repos(&runfile("DX_LAZY_REPOS"))
@@ -421,7 +428,11 @@ pub fn fetches_no_foreign_repo(var: &str) {
     let lang = guard.langs.first().map(String::as_str).unwrap_or_default();
     let fetched = repos_outside_exceptions(&all, &exceptions, lang);
     let owners = repo_owners(&rules);
-    let mut problems = stale_exceptions(&all, &exceptions, lang);
+    let mut problems = if builds_on(&rules, lang, &key) {
+        stale_exceptions(&all, &exceptions, lang)
+    } else {
+        Vec::new()
+    };
     problems.extend(eager_repos(&fetched, &lazy, &langs, OS));
     problems.extend(
         manifest_langs(&rules)
@@ -768,7 +779,7 @@ fn loads_of_the_quality_pins(case: &Case, lang: &str) -> Option<String> {
     );
     files
         .iter()
-        .find(|file| file.ends_with("//core:quality_pins_data.bzl"))
+        .find(|file| file.ends_with("dx_pins_data//:quality_pins_data.bzl"))
         .map(|file| format!("a consumer package loads {file}, the pins of every quality tool"))
 }
 
@@ -800,8 +811,9 @@ fn check_targets(case: &Case, flag: Option<&str>, pattern: &str) -> Vec<String> 
 fn plan_checks(case: &Case, langs: &[&str], pattern: &str) {
     let off = settings_off(langs);
     let checks = check_targets(case, off.as_deref(), pattern);
-    let labels: Vec<&str> = checks.iter().map(String::as_str).collect();
-    plan(case, "build", off.as_deref(), &labels);
+    let mut patterns = vec!["--skip_incompatible_explicit_targets"];
+    patterns.extend(checks.iter().map(String::as_str));
+    plan(case, "build", off.as_deref(), &patterns);
 }
 
 fn expunge(case: &Case) {
@@ -815,6 +827,18 @@ fn manifest_langs(rules: &Path) -> Vec<String> {
         .filter(|dir| dir.join("lang.json").is_file())
         .filter_map(|dir| Some(dir.file_name()?.to_string_lossy().into_owned()))
         .collect()
+}
+
+fn builds_on(rules: &Path, lang: &str, key: &str) -> bool {
+    let manifest = rules.join(lang).join("lang.json");
+    let value: Value = serde_json::from_str(&dx_testing::read(&manifest))
+        .unwrap_or_else(|error| panic!("{}: {error}", manifest.display()));
+    value
+        .get("platforms")
+        .and_then(Value::as_array)
+        .unwrap_or_else(|| panic!("{} lists no platforms", manifest.display()))
+        .iter()
+        .any(|platform| platform.as_str() == Some(key))
 }
 
 fn repo_owners(rules: &Path) -> RepoOwners {
@@ -1083,6 +1107,19 @@ fn stub_pins(
     tags
 }
 
+fn released_elsewhere(
+    registry: &str,
+    bundle: &[BundleTool],
+    host: &BTreeMap<String, String>,
+) -> BTreeMap<String, Vec<String>> {
+    let names: Vec<&str> = bundle
+        .iter()
+        .map(|python| python.name.as_str())
+        .filter(|name| !host.contains_key(*name))
+        .collect();
+    target_keys(registry, &names.join(" "))
+}
+
 fn target_keys(registry: &str, names: &str) -> BTreeMap<String, Vec<String>> {
     let wanted: Vec<&str> = names.split_whitespace().collect();
     let mut keys: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -1158,6 +1195,28 @@ mod tests {
                 ("jmh_generate".to_owned(), "any".to_owned()),
             ])
         );
+    }
+
+    #[test]
+    fn a_python_tool_without_an_archive_for_the_host_is_pinned_on_the_others() {
+        let registry = "yamllint linux_x86_64 y\nyamllint macos_arm64 y\ndx linux_x86_64 d\n";
+        let bundle = bundle_tools("yamllint yamllint\n").expect("parses");
+        for (key, elsewhere) in [
+            (
+                "macos_x86_64",
+                BTreeMap::from([(
+                    "yamllint".to_owned(),
+                    vec!["linux_x86_64".to_owned(), "macos_arm64".to_owned()],
+                )]),
+            ),
+            ("linux_x86_64", BTreeMap::new()),
+        ] {
+            assert_eq!(
+                released_elsewhere(registry, &bundle, &host_tools(registry, key)),
+                elsewhere,
+                "{key}"
+            );
+        }
     }
 
     #[test]

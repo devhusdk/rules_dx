@@ -38,7 +38,22 @@ TOOLS = [
     ),
     tool(
         id = "clang_syntax",
-        suppressions = markers([ignore(["#pragma GCC diagnostic ignored", "#pragma clang diagnostic ignored"], [".c", ".cc", ".cpp", ".cu", ".cuh", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".m", ".mm", ".tcc"])]),
+        suppressions = markers([
+            ignore(
+                ["#pragma GCC diagnostic ignored"],
+                [".c", ".cc", ".cpp", ".cu", ".cuh", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".m", ".mm", ".tcc"],
+                pattern = "^#\\s*pragma\\s+GCC\\s+diagnostic\\s+ignored",
+                reason = "[^/\\n]*/[/*]",
+                template = "#pragma GCC diagnostic ignored \"{rules}\" // {reason}",
+            ),
+            ignore(
+                ["#pragma clang diagnostic ignored"],
+                [".c", ".cc", ".cpp", ".cu", ".cuh", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".m", ".mm", ".tcc"],
+                pattern = "^#\\s*pragma\\s+clang\\s+diagnostic\\s+ignored",
+                reason = "[^/\\n]*/[/*]",
+                template = "#pragma clang diagnostic ignored \"{rules}\" // {reason}",
+            ),
+        ]),
         adapters = {"typecheck": ["c", "cpp", "objc", "objcpp"]},
         support = [
             row(
@@ -61,9 +76,38 @@ TOOLS = [
     ),
     tool(
         id = "clang_tidy",
-        suppressions = markers([ignore(["NOLINT"], [".c", ".cc", ".cpp", ".cu", ".cuh", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".m", ".mm", ".tcc"])]),
+        suppressions = markers([
+            ignore(
+                ["NOLINT"],
+                [".c", ".cc", ".cpp", ".cu", ".cuh", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".m", ".mm", ".tcc"],
+                pattern = "NOLINTNEXTLINE",
+                reason = "\\([^)\\n]*\\w[^)\\n]*\\):?",
+                template = "// NOLINTNEXTLINE({rules}): {reason}",
+            ),
+            ignore(
+                ["NOLINT"],
+                [".c", ".cc", ".cpp", ".cu", ".cuh", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".m", ".mm", ".tcc"],
+                pattern = "NOLINTBEGIN",
+                reason = "\\([^)\\n]*\\w[^)\\n]*\\):?",
+                template = "// NOLINTBEGIN({rules}): {reason}",
+            ),
+            ignore(
+                ["NOLINT"],
+                [".c", ".cc", ".cpp", ".cu", ".cuh", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".m", ".mm", ".tcc"],
+                pattern = "NOLINT(NEXTLINE|BEGIN)?([0-9_]|\\b)",
+                reason = "\\([^)\\n]*\\w[^)\\n]*\\):?",
+                template = "// NOLINT({rules}): {reason}",
+            ),
+        ]),
         adapters = {"lint": ["c", "cpp", "cuda", "objc", "objcpp"]},
-        config = config(suffixes = [".clang-tidy"], ships_config = True, unread = [".clang-tidy"]),
+        config = config(
+            suffixes = [".clang-tidy"],
+            files = [".clang-tidy"],
+            ext = "clang-tidy",
+            comment = "#",
+            ships_config = True,
+            refused = {"yaml:InheritParentConfig": "dx reads no config above the workspace root"},
+        ),
         severity = severity(categories = {
             "bugprone-": "warning",
             "cert-": "warning",
@@ -106,7 +150,15 @@ TOOLS = [
     ),
     tool(
         id = "nvcc_syntax",
-        suppressions = markers([ignore(["#pragma nv_diag_suppress"], [".cu", ".cuh"])]),
+        suppressions = markers([
+            ignore(
+                ["#pragma nv_diag_suppress"],
+                [".cu", ".cuh"],
+                pattern = "^#\\s*pragma\\s+nv_diag_suppress",
+                reason = "[^/\\n]*/[/*]",
+                template = "#pragma nv_diag_suppress {rules} // {reason}",
+            ),
+        ]),
         adapters = {"typecheck": ["cuda"]},
         support = [
             row(

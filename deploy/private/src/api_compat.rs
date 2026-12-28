@@ -4,12 +4,14 @@ use std::path::{Path, PathBuf};
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process_core::capture::{self, RunError};
 use dx_semver::Version;
+use dx_tool_sys::text::strip_ansi;
 
 use crate::Env;
 use crate::http;
-use crate::run;
 
 const REPORT_LINES: usize = 40;
+
+const FAILURE_LINES: usize = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ApiCheckMode {
@@ -65,12 +67,17 @@ pub(crate) enum Outcome {
         unchecked: Vec<String>,
     },
     Skipped(String),
+    ToolFailed {
+        previous: String,
+        tool: &'static str,
+        lines: Vec<String>,
+    },
 }
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ApiCheckError {
     #[error("{rule}: api compat: {reason} ({previous} -> {next})")]
-    Breaking {
+    Refused {
         rule: String,
         reason: String,
         previous: String,
@@ -113,6 +120,13 @@ fn unchecked_refusal(mode: ApiCheckMode, bump: Option<Bump>, unchecked: usize) -
         return None;
     }
     Some(format!("{unchecked} module(s) could not be checked"))
+}
+
+fn failure_refusal(mode: ApiCheckMode, bump: Option<Bump>, tool: &str) -> Option<String> {
+    if mode != ApiCheckMode::Fail || bump == Some(Bump::Major) {
+        return None;
+    }
+    Some(format!("{tool} failed, so the API was not compared"))
 }
 
 pub(crate) fn highest_below<'input, Versions>(versions: Versions, next: &str) -> Option<String>
@@ -171,6 +185,20 @@ pub(crate) fn conclude(
     if mode == ApiCheckMode::Off {
         return Ok(());
     }
+    let bump_from = |previous: &str| {
+        required_bump(
+            previous.trim_start_matches('v'),
+            next.trim_start_matches('v'),
+        )
+    };
+    let refuse = |reason: String, previous: String| {
+        Err(ApiCheckError::Refused {
+            rule: rule.to_owned(),
+            reason,
+            previous,
+            next: next.to_owned(),
+        })
+    };
     let (previous, changes, unchecked) = match outcome {
         Outcome::FirstRelease => {
             drop(writeln!(
@@ -182,6 +210,21 @@ pub(crate) fn conclude(
         Outcome::Skipped(why) => {
             drop(writeln!(io::stdout(), "api compat: skipped: {why}"));
             return Ok(());
+        }
+        Outcome::ToolFailed {
+            previous,
+            tool,
+            lines,
+        } => {
+            drop(writeln!(
+                io::stdout(),
+                "api compat: {tool} failed, nothing compared ({previous} -> {next})"
+            ));
+            for line in &lines {
+                drop(writeln!(io::stdout(), "api compat: {tool}: {line}"));
+            }
+            return failure_refusal(mode, bump_from(&previous), tool)
+                .map_or(Ok(()), |reason| refuse(reason, previous));
         }
         Outcome::Compared { previous, changes } => (previous, changes, Vec::new()),
         Outcome::Incomplete {
@@ -208,40 +251,53 @@ pub(crate) fn conclude(
     for line in &unchecked {
         drop(writeln!(io::stdout(), "api compat: {line}"));
     }
-    let bump = required_bump(
-        previous.trim_start_matches('v'),
-        next.trim_start_matches('v'),
-    );
+    let bump = bump_from(&previous);
     let refusal = breaking_refusal(mode, bump, count)
         .or_else(|| unchecked_refusal(mode, bump, unchecked.len()));
-    refusal.map_or(Ok(()), |reason| {
-        Err(ApiCheckError::Breaking {
-            rule: rule.to_owned(),
-            reason,
-            previous,
-            next: next.to_owned(),
-        })
-    })
+    refusal.map_or(Ok(()), |reason| refuse(reason, previous))
 }
 
-pub(crate) fn changes_or_failure(
+pub(crate) fn compared(
+    previous: String,
     changes: Vec<String>,
     success: bool,
-    tool: &str,
+    tool: &'static str,
     output: &str,
-) -> Vec<String> {
+) -> Outcome {
     if success || !changes.is_empty() {
-        return changes;
+        return Outcome::Compared { previous, changes };
     }
-    let tail = run::tail_lines(
-        output
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty()),
-        5,
-    )
-    .join(" | ");
-    vec![format!("{tool} failed: {tail}")]
+    Outcome::ToolFailed {
+        previous,
+        tool,
+        lines: failure_lines(output),
+    }
+}
+
+pub(crate) fn failure_lines(output: &str) -> Vec<String> {
+    let plain = strip_ansi(output);
+    let lines: Vec<&str> = plain
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let tail = lines.len().saturating_sub(FAILURE_LINES);
+    let is_error = |line: &str| {
+        line.get(.."error".len())
+            .is_some_and(|start| start.eq_ignore_ascii_case("error"))
+    };
+    let errors: Vec<&str> = lines
+        .iter()
+        .take(tail)
+        .copied()
+        .filter(|line| is_error(line))
+        .take(FAILURE_LINES)
+        .collect();
+    errors
+        .iter()
+        .chain(lines.iter().skip(tail))
+        .map(|line| (*line).to_owned())
+        .collect()
 }
 
 pub(crate) fn workspace_dir(env: &Env) -> PathBuf {
@@ -453,7 +509,7 @@ mod tests {
         );
     }
 
-    fn compared(previous: &str, changes: &[&str]) -> Outcome {
+    fn found(previous: &str, changes: &[&str]) -> Outcome {
         Outcome::Compared {
             previous: previous.to_owned(),
             changes: changes.iter().map(|change| (*change).to_owned()).collect(),
@@ -480,9 +536,9 @@ mod tests {
             "x_deploy",
             ApiCheckMode::Fail,
             "1.3.0",
-            compared("1.2.0", &["gone"]),
+            found("1.2.0", &["gone"]),
         );
-        assert!(matches!(refused, Err(ApiCheckError::Breaking { .. })));
+        assert!(matches!(refused, Err(ApiCheckError::Refused { .. })));
         let message = refused.expect_err("refused").to_string();
         assert!(
             message.contains("1 breaking API change(s)") && message.contains("(1.2.0 -> 1.3.0)"),
@@ -492,7 +548,7 @@ mod tests {
             "x_deploy",
             ApiCheckMode::Fail,
             "v1.3.0",
-            compared("v1.2.0", &["a", "b"]),
+            found("v1.2.0", &["a", "b"]),
         );
         let tags = refused_tags.expect_err("refused").to_string();
         assert!(tags.contains("2 breaking API change(s)") && tags.contains("(v1.2.0 -> v1.3.0)"));
@@ -500,7 +556,7 @@ mod tests {
 
     #[test]
     fn conclude_allows_a_major_bump_warn_off_and_no_changes() {
-        let gone = || compared("1.2.0", &["gone"]);
+        let gone = || found("1.2.0", &["gone"]);
         assert!(matches!(
             conclude("x_deploy", ApiCheckMode::Fail, "2.0.0", gone()),
             Ok(())
@@ -514,12 +570,7 @@ mod tests {
             Ok(())
         ));
         assert!(matches!(
-            conclude(
-                "x_deploy",
-                ApiCheckMode::Fail,
-                "1.2.1",
-                compared("1.2.0", &[])
-            ),
+            conclude("x_deploy", ApiCheckMode::Fail, "1.2.1", found("1.2.0", &[])),
             Ok(())
         ));
     }
@@ -550,23 +601,57 @@ mod tests {
     }
 
     #[test]
-    fn changes_or_failure_reports_a_tool_failure_without_changes() {
+    fn conclude_reports_a_tool_failure_without_calling_it_breaking() {
+        let run = |mode, next| {
+            let failed = Outcome::ToolFailed {
+                previous: "1.2.0".to_owned(),
+                tool: "t",
+                lines: vec!["boom".to_owned()],
+            };
+            conclude("x_deploy", mode, next, failed).map_err(|error| error.to_string())
+        };
         assert_eq!(
-            changes_or_failure(vec![], true, "t", "x"),
-            Vec::<String>::new()
+            run(ApiCheckMode::Fail, "1.3.0"),
+            Err(
+                "x_deploy: api compat: t failed, so the API was not compared (1.2.0 -> 1.3.0)"
+                    .to_owned()
+            )
         );
-        assert_eq!(
-            changes_or_failure(vec!["a".to_owned()], false, "t", "x"),
-            vec!["a"]
-        );
-        assert_eq!(
-            changes_or_failure(vec![], false, "t", "\nboom\n"),
-            vec!["t failed: boom"]
-        );
-        assert_eq!(
-            changes_or_failure(vec![], false, "t", "1\n2\n 3 \n\n4\n5\n6\n"),
-            vec!["t failed: 2 | 3 | 4 | 5 | 6"]
-        );
+        assert_eq!(run(ApiCheckMode::Fail, "2.0.0"), Ok(()));
+        assert_eq!(run(ApiCheckMode::Warn, "1.3.0"), Ok(()));
+    }
+
+    #[test]
+    fn compared_keeps_a_tool_failure_apart_from_changes() {
+        let run = |changes: &[&str], success, output| {
+            compared(
+                "1.2.0".to_owned(),
+                changes.iter().map(|change| (*change).to_owned()).collect(),
+                success,
+                "t",
+                output,
+            )
+        };
+        assert_eq!(run(&[], true, "x"), found("1.2.0", &[]));
+        assert_eq!(run(&["a"], false, "x"), found("1.2.0", &["a"]));
+        for (output, lines) in [
+            ("\nboom\n", vec!["boom"]),
+            ("1\n2\n 3 \n\n4\n5\n6\n", vec!["2", "3", "4", "5", "6"]),
+            (
+                "start\n\u{1b}[31merror[E1]: a\u{1b}[39m\nnote\n1\n2\n3\n4\nerror: b\n",
+                vec!["error[E1]: a", "1", "2", "3", "4", "error: b"],
+            ),
+        ] {
+            assert_eq!(
+                run(&[], false, output),
+                Outcome::ToolFailed {
+                    previous: "1.2.0".to_owned(),
+                    tool: "t",
+                    lines: lines.into_iter().map(str::to_owned).collect(),
+                },
+                "{output}"
+            );
+        }
     }
 
     #[test]

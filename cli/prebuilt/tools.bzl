@@ -4,7 +4,7 @@ load("//core/modules:lock_tools.bzl", "LOCK_TOOLS")
 load("//core/modules:platforms.bzl", "EMULATED_BY", "GLIBC_FLOOR", "HOST_PLATFORMS", "PLATFORMS")
 load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JVM_CHECK_HEAP_FLAGS", "JVM_HOST_FLAGS", "PYTHON_VERSION", "SHORT_RUN_JVM_FLAGS")
 
-visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle", "//deploy/private/release", "//julia/private/runtime", "//tools/ci", "//tools/prebuilt", "//tools/testing/subcommands"])
+visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle", "//d/private/toolchain", "//deploy/private/release", "//julia/private/runtime", "//tools/ci", "//tools/prebuilt", "//tools/testing/subcommands"])
 
 RELEASE_HOSTS = sorted([PLATFORMS[name]["names"]["release"] for name in HOST_PLATFORMS])
 
@@ -115,7 +115,6 @@ DX_SUBCOMMANDS = {
     "env_shard_writer": "@rules_dx//core/env/private/tools/env_shard:env_shard_writer",
     "haskell_cabal_paths": "@rules_dx//haskell/private/tools/cabal_paths:haskell_cabal_paths",
     "hasher": "@rules_dx//deploy/private:hasher",
-    "lock_check": "@rules_dx//cli/lock:lock_check",
     "lsp_check": "@rules_dx//core/quality/lsp_check:lsp_check",
     "npm_packer": "@rules_dx//deploy/private:npm_packer",
     "oapi_codegen": "@rules_dx//api_spec/private/codegen:oapi_codegen",
@@ -254,6 +253,11 @@ ARCHIVES = {
         keyed = True,
         platforms = ["any"],
     ),
+    "ldc_runtime": struct(
+        asset = "dx-ldc-runtime-{platform}.tar.gz",
+        keyed = True,
+        platforms = TOOLS["ldc2"].platforms,
+    ),
     "llvm_runtimes": struct(
         asset = "dx-llvm-runtimes-{platform}.tar.zst",
         keyed = True,
@@ -281,6 +285,17 @@ def registry_lines(tools = TOOLS):
         for tool in tools
         for key in TOOLS[tool].platforms
     ])
+
+DX_ARCHIVE = "dx_archive"
+
+def dx_archive_name(key):
+    """Returns the name of the release archive that holds dx on the platform key."""
+    os, _ = split_key(key)
+    return asset_name("dx", key) + (".zip" if os == "windows" else ".tar.gz")
+
+def dx_archive_lines():
+    """Returns one "dx_archive <key> <asset>" line per archive of dx, sorted, for fill_pins."""
+    return sorted(["{} {} {}".format(DX_ARCHIVE, key, dx_archive_name(key)) for key in TOOLS["dx"].platforms])
 
 _GMP_ASSETS = ["dx-haskell-gmp-LICENSE", "dx-haskell-gmp-ghc-source.tar.xz", "dx-haskell-gmp-source.patch", "dx-haskell-gmp-source.tar.xz"]
 

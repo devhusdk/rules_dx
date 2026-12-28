@@ -15,7 +15,10 @@ php_library(
 php_binary(
     name = "pkg",
     main = "bin/pkg.php",
-    deps = [":greeter"],
+    deps = [
+        ":format",
+        ":greeter",
+    ],
 )
 
 starlark_library(

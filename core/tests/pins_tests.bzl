@@ -1,8 +1,8 @@
 """The checks every pins.json shares."""
 
+load("@dx_pins_data//:pins_data.bzl", "ARCHIVES", "DATA", "PINS")
+load("@dx_pins_data//:quality_pins_data.bzl", "quality_data")
 load("//core:pinned_archive.bzl", "ARCHIVE_TYPES")
-load("//core:pins_data.bzl", "ARCHIVES", "DATA", "PINS")
-load("//core:quality_pins_data.bzl", "quality_data")
 load("//core:toolchain.bzl", "digest_problems", "pin_checks")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests")

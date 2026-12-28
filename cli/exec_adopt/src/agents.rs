@@ -28,7 +28,7 @@ pub(crate) fn block() -> String {
     let config = Command::Config.name();
     format!(
         "{BEGIN}\n\n\
-         - Start: `{dx} {worktree} add <branch>`. Finish: `{dx} {worktree} release`. Work in the slot it prints, not in the main checkout.\n\
+         - Start: in a checkout only you use (a cloud session, a container, your tool's own worktree), work there. In a shared one, run `{dx} {worktree} add <branch>`, work in the slot it prints, then `{dx} {worktree} release`.\n\
          - Fix first: `{dx} {check} --apply <paths>`.\n\
          - Then verify: `{dx} {test} <paths>`.\n\
          - Before a PR: `{dx} {check} <paths>`. CI runs the full gate.\n\

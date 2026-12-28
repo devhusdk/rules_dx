@@ -16,8 +16,8 @@ _JAVA_SORTED = {
 }
 
 _ERROR_PRONE_JARS = [
-    "processorpath=$(execpath @dx_error_prone//jar)",
-    "processorpath=$(execpath @dx_error_prone_dataflow//jar)",
+    "errorpronepath=$(execpath @dx_error_prone//jar)",
+    "errorpronepath=$(execpath @dx_error_prone_dataflow//jar)",
 ]
 
 _ERROR_PRONE_CONFIG = ["errorprone=$(execpath //core/quality/configs/errorprone:config.flags)"]
@@ -134,6 +134,10 @@ JAVAC_CASES = {
     ]),
     "error_prone_findings": _error_prone(_JAVA_FINDINGS, ["-Werror"]),
     "error_prone_off": _error_prone(_JAVA_STYLE, ["-Xep:MissingBraces:OFF", "-Werror"]),
+    "error_prone_release": _error_prone(
+        {"source=p/Clean.java": "package p;\nfinal class Clean {\n  int f() {\n    return 1;\n  }\n}\n"},
+        ["--release", "17"],
+    ),
     "module": check_case({
         "source=app/Use.java": "package app;\nclass Use { String f() { return demo.text.Shout.of(\"a\"); } }\n",
         "source=module-info.java": "module app { requires demo.text; }\n",

@@ -1,0 +1,5 @@
+filegroup(
+    name = "assemblies",
+    srcs = ["lib/netstandard2.1/FSharp.Core.dll"],
+    visibility = ["//visibility:public"],
+)

@@ -9,6 +9,7 @@ use dx_adopt::dependency_sets::ResolvedSet;
 use dx_audit::locks;
 use dx_audit::locks::{BazelInventory, GoBuilds};
 use dx_audit::ubuntu;
+use dx_audit::upstream::Upstream;
 use dx_audit::vuln::LockedPackage;
 use dx_audit::vuln::PackageSource;
 use dx_audit::vuln::VULN_RULE_PREFIX;
@@ -515,34 +516,44 @@ pub(crate) fn bazel_inputs_for_configured(
     Ok((inventory, lock_rel))
 }
 
-pub(crate) fn bazel_coverage_diagnostic(
+pub(crate) fn unrecorded_note(inventory: &BazelInventory, lock_rel: &str) -> Option<String> {
+    let extensions = &inventory.unrecorded_extensions;
+    (!extensions.is_empty()).then(|| {
+        format!(
+            "{} root module extensions have no entry in {lock_rel} (reproducible, or the lock is stale), so their repos are not listed: {}",
+            extensions.len(),
+            extensions.join(", ")
+        )
+    })
+}
+
+pub(crate) fn upstream_coverage_diagnostic(
     set: &ResolvedSet,
-    inventory: &BazelInventory,
+    found: &Upstream,
+    note: Option<&str>,
     lock_rel: &str,
 ) -> DiagnosticEvent {
-    use dx_audit::locks::BazelSource;
-    let inputs = &inventory.inputs;
-    let count = |source: BazelSource| inputs.iter().filter(|input| input.source == source).count();
     let mut message = format!(
-        "{}: {} Bazel inputs not assessed ({} registry, {} archive override, {} http archive, {} git, {} local, {} repo rule, {} module extension); no advisory source maps Bazel module or archive identities",
+        "{}: {} packages checked against OSV by source tag or commit",
         set.name,
-        inputs.len(),
-        count(BazelSource::Registry),
-        count(BazelSource::ArchiveOverride),
-        count(BazelSource::HttpArchive),
-        count(BazelSource::GitOverride),
-        count(BazelSource::LocalOverride),
-        count(BazelSource::RepoRule),
-        count(BazelSource::Extension),
+        found.packages.len()
     );
-    if !inventory.unrecorded_extensions.is_empty() {
-        write!(
-            message,
-            "; {} root module extensions have no entry in {lock_rel} (reproducible, or the lock is stale), so their repos are not listed: {}",
-            inventory.unrecorded_extensions.len(),
-            inventory.unrecorded_extensions.join(", ")
-        )
-        .unwrap_or_default();
+    let mut add = |part: std::fmt::Arguments<'_>| message.write_fmt(part).unwrap_or_default();
+    for (reason, names) in &found.unmatched {
+        add(format_args!(
+            "; {} not checked, {reason}: {}",
+            names.len(),
+            names.join(", ")
+        ));
+    }
+    if !found.patched.is_empty() {
+        add(format_args!(
+            "; this build patches {}, so check whether a patch already fixes what is reported",
+            found.patched.join(", ")
+        ));
+    }
+    if let Some(note) = note {
+        add(format_args!("; {note}"));
     }
     DiagnosticEvent {
         rule: Some(format!("{VULN_RULE_PREFIX}/no-advisory-coverage")),

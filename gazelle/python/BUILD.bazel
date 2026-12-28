@@ -13,6 +13,7 @@ go_library(
         "adopt.go",
         "data.go",
         "depgroup.go",
+        "django.go",
         "doc.go",
         "lang.go",
         "metadata.go",
@@ -23,6 +24,7 @@ go_library(
         "roots.go",
         "ruff.go",
         "stdlib.go",
+        "testfiles.go",
     ],
     embedsrcs = [
         ":stdlib_modules",
@@ -74,6 +76,7 @@ go_test(
     name = "python_test",
     size = "small",
     srcs = [
+        "django_test.go",
         "lang_test.go",
         "naming_test.go",
         "parser_test.go",
@@ -81,6 +84,7 @@ go_test(
         "roots_test.go",
         "ruff_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":python"],
     deps = [
         "//gazelle/common/fixture",

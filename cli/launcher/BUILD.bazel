@@ -12,6 +12,7 @@ rust_binary(
     srcs = [
         "src/launch.rs",
         "src/main.rs",
+        "src/own_tree.rs",
     ],
     crate_name = "launcher",
     crate_root = "src/main.rs",
@@ -31,6 +32,7 @@ rust_test(
         "src/launch.rs",
         "src/launch_tests.rs",
         "src/main.rs",
+        "src/own_tree.rs",
     ],
     crate_name = "launcher",
     crate_root = "src/main.rs",

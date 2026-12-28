@@ -74,9 +74,10 @@ func Parse(content []byte) common.ParsedSource {
 		src.Unqualified = common.UnqualifiedNames([]string{pkg}, names, src.Imports)
 	}
 	src.AddQualifiedClasses(tree, "navigation_expression", "user_type")
-	src.TestHelper = onlyAbstract(tree)
 	src.Expects = expects(tree)
 	src.TestCases = common.HasTestCases(tree, "delegation_specifier")
+	src.TestClasses = testClasses(tree)
+	src.TestHelper = onlyAbstract(tree) || src.OnlyProgram()
 	return src
 }
 
@@ -131,15 +132,27 @@ func usedMembers(tree *treesitter.Tree) []string {
 
 func onlyAbstract(tree *treesitter.Tree) bool {
 	types := topLevel(tree, "class_declaration")
-	return len(types) > 0 && len(topLevel(tree, "object_declaration")) == 0 && !slices.ContainsFunc(types, func(n *treesitter.Node) bool {
-		if tree.FirstChild(n, "interface") != nil {
-			return false
-		}
-		modifiers := tree.FirstChild(n, "modifiers")
-		return modifiers == nil || !slices.ContainsFunc(modifiers.Children(), func(m *treesitter.Node) bool {
-			return tree.Text(m) == "abstract" || tree.Text(m) == "sealed"
-		})
+	return len(types) > 0 && len(topLevel(tree, "object_declaration")) == 0 && !slices.ContainsFunc(types, func(n *treesitter.Node) bool { return isConcrete(tree, n) })
+}
+
+func isConcrete(tree *treesitter.Tree, class *treesitter.Node) bool {
+	if tree.FirstChild(class, "interface") != nil {
+		return false
+	}
+	modifiers := tree.FirstChild(class, "modifiers")
+	return modifiers == nil || !slices.ContainsFunc(modifiers.Children(), func(m *treesitter.Node) bool {
+		return tree.Text(m) == "abstract" || tree.Text(m) == "sealed"
 	})
+}
+
+func testClasses(tree *treesitter.Tree) []string {
+	var names []string
+	for _, n := range topLevel(tree, "class_declaration") {
+		if isConcrete(tree, n) && common.MayHoldTests(tree, n, "delegation_specifier") {
+			names = append(names, typeName(tree, n))
+		}
+	}
+	return names
 }
 
 func expects(tree *treesitter.Tree) bool {

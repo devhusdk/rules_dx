@@ -101,7 +101,6 @@ rules_dx++quality_maven+org_xmlresolver_xmlresolver_data_5_3_3
 rules_java+
 rules_java++toolchains+remote_java_tools
 rules_java++toolchains+remote_java_tools_linux
-rules_java++toolchains+remotejdk17_linux
 rules_java++toolchains+remotejdk25_linux
 rules_jvm_external+
 rules_license+

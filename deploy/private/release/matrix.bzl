@@ -1,5 +1,6 @@
 """Release matrix for the dx standalone archives: one cell per OS and CPU."""
 
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("//core:platform_key.bzl", "exe_name", "platform_constraints", "platform_cpu")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//deploy/private:archive.bzl", "archive_filenames", "consumer_archive")
@@ -145,13 +146,13 @@ def release_cells(name, cells = RELEASE_MATRIX, app = "//cli/cli:dx", pdb = "//c
                 target_compatible_with = constraints,
                 tools = ["@bazel_tools//tools/zip:zipper"],
             )
-            native.genrule(
+            run_binary(
                 name = cell_name + "_pdb_checksum",
                 srcs = [":" + cell_name + "_pdb_archive"],
                 outs = [symbols + ".sha256"],
-                cmd = "$(execpath " + str(Label("@dx_prebuilt//dx:hasher")) + ") hasher $(execpath :" + cell_name + "_pdb_archive) $(OUTS)",
+                args = ["hasher", "$(execpath :" + cell_name + "_pdb_archive)", "$@"],
                 target_compatible_with = constraints,
-                tools = [Label("@dx_prebuilt//dx:hasher")],
+                tool = Label("@dx_prebuilt//dx:hasher"),
             )
             sbom_release(
                 name = cell_name + "_pdb_sbom",

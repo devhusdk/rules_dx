@@ -86,7 +86,14 @@ TOOLS = [
     ),
     tool(
         id = "pmd",
-        suppressions = markers([ignore(["NOPMD"], [".java"])]),
+        suppressions = markers([
+            ignore(
+                ["NOPMD"],
+                [".java"],
+                reason = "\\s*",
+                template = "// NOPMD - {reason}",
+            ),
+        ]),
         adapters = {"lint": ["java"]},
         config = config(suffixes = [".xml"], ships_config = True),
         severity = severity(
@@ -122,9 +129,29 @@ TOOLS = [
     ),
     tool(
         id = "scalafix",
-        suppressions = markers([ignore(["scalafix:off", "scalafix:ok"], [".sc", ".scala"])]),
+        suppressions = markers([
+            ignore(
+                ["scalafix:off"],
+                [".sc", ".scala"],
+                reason = "\\s+\\w[^;\\n]*;",
+                template = "// scalafix:off {rules}; {reason}",
+            ),
+            ignore(
+                ["scalafix:ok"],
+                [".sc", ".scala"],
+                reason = "\\s+\\w[^;\\n]*;",
+                template = "// scalafix:ok {rules}; {reason}",
+            ),
+        ]),
         adapters = {"lint": ["scala"]},
-        config = config(suffixes = [".conf"], ships_config = True, unread = [".scalafix.conf"]),
+        config = config(
+            suffixes = [".conf"],
+            files = [".scalafix.conf"],
+            ext = "conf",
+            comment = "#",
+            ships_config = True,
+            refused = {"hocon": "dx reads only this file and has only the rules that scalafix contains"},
+        ),
         support = [
             row(
                 capability = "lint",
@@ -151,7 +178,14 @@ TOOLS = [
     ),
     tool(
         id = "spotbugs",
-        suppressions = markers([ignore(["@SuppressFBWarnings"], [".java"])]),
+        suppressions = markers([
+            ignore(
+                ["@SuppressFBWarnings"],
+                [".java"],
+                reason = "(?s:.*?)\\b(value\\s*=(?s:.*?)\\bjustification\\s*=\\s*(?P<reason>\"[^\"]*\"|[\\w.]+)|justification\\s*=\\s*(\"[^\"]*\\pL[^\"]*\"|[\\w.]+)(\\s*,\\s*\\w+\\s*=\\s*(\"[^\"]*\"|\\{[^}]*\\}|[\\w.]+))*?\\s*,\\s*value\\s*=)",
+                template = "@SuppressFBWarnings(value = \"{rules}\", justification = \"{reason}\")",
+            ),
+        ]),
         adapters = {"lint": ["java"]},
         concerns = {"lint": "bytecode"},
         config = config(suffixes = [".xml"], ships_config = True),

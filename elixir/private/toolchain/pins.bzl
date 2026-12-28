@@ -1,6 +1,6 @@
 """Pinned Elixir distribution identities; the archive data is in pins.json."""
 
-load("//core/pins:dx_elixir.bzl", "DATA")
+load("@dx_pins_data//:dx_elixir.bzl", "DATA")
 
 visibility(["//elixir/private", "//elixir/tests", "//elixir/tests/fixtures/runtime"])
 

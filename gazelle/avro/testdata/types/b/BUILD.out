@@ -2,15 +2,15 @@ load("@rules_dx//avro:defs.bzl", "avro_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 
 avro_library(
-    name = "b",
+    name = "b_avro",
     srcs = [
         "end.avsc",
         "line.avsc",
     ],
     visibility = ["//visibility:public"],
     deps = [
-        "//a",
-        "//c",
+        "//a:a_avro",
+        "//c:c_avro",
     ],
 )
 

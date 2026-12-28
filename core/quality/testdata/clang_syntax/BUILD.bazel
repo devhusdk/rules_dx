@@ -142,6 +142,16 @@ cc_library(
 )
 
 cc_library(
+    name = "header_only_cpp_tag",
+    hdrs = ["widget.h"],
+    tags = [
+        "c++",
+        "manual",
+    ],
+    visibility = ["//core/quality/tests:__pkg__"],
+)
+
+cc_library(
     name = "c_impl",
     implementation_deps = [":cpp_dep"],
 )
@@ -384,6 +394,27 @@ check_target_result_test(
         "` should be `the`",
     ],
     target = ":textual_dirty.lint",
+)
+
+exports_files(
+    [
+        "ignored.c",
+        "tidy_ignored.c",
+    ],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+cc_library(
+    name = "ignored",
+    srcs = ["ignored.c"],
+    tags = ["manual"],
+)
+
+cc_library(
+    name = "tidy_ignored",
+    srcs = ["tidy_ignored.c"],
+    aspect_hints = [":tidy_config"],
+    tags = ["manual"],
 )
 
 starlark_library(

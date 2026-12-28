@@ -5,7 +5,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 copy_file(
     name = "lock_registry",
-    src = "//core/modules:generated/lock_registry.json",
+    src = "@dx_langs//:lock_registry.json",
     out = "lock_registry.json",
 )
 

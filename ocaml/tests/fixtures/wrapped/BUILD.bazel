@@ -1,0 +1,18 @@
+load("//core:defs.bzl", "starlark_library")
+load("//ocaml:defs.bzl", "ocaml_test")
+
+ocaml_test(
+    name = "wrapped_test",
+    size = "small",
+    visibility = ["//ocaml/tests/fixtures/native:__pkg__"],
+    deps = [
+        "//ocaml/tests/fixtures/wrapped/basket",
+        "//ocaml/tests/fixtures/wrapped/store",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

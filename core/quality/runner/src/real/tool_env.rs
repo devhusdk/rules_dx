@@ -336,13 +336,15 @@ pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
         "dart" => &[0, 1, 2, 3, 65],
         "fantomas" => &[0, 1, 99],
         "gersemi" => &[0, 1, 123],
-        "jsonnetfmt" | "opa" | "prettier" | "remark" | "rubocop" | "tflint" | "vale" => &[0, 1, 2],
+        "jsonnetfmt" | "mbake" | "opa" | "prettier" | "remark" | "rubocop" | "tflint" | "vale" => {
+            &[0, 1, 2]
+        }
         "ormolu" => &[0, 3, 4, 5, 6, 11, 100, 102],
         "pkl" => &[0, 1, 11],
         "pmd" => &[0, 4, 5],
         "qmllint" => &[-1, 0, 255],
         "detekt" | "regal" => &[0, 2, 3],
-        "scalafix" => &[0, 32, 64, 96],
+        "scalafix" => &[0, 32, 64, 96, 256],
         "weeder" => &[0, 228],
         "zizmor" => &[0, 10, 11, 12, 13, 14],
         _ => &[0, 1],
@@ -396,12 +398,13 @@ pub(super) fn fix_results(tool_id: &str) -> Results {
         "gersemi" => (&[0, 1, 123], Report::Files),
         "ormolu" => (&[0, 3, 4, 5, 6, 11, 102], Report::Files),
         "perltidy" | "prettier" | "remark" => (&[0, 2], Report::Files),
-        "scalafix" => (&[0, 2, 16, 18, 64, 66, 80, 82], Report::Files),
+        "scalafix" => (&[0, 2, 16, 18, 64, 66, 80, 82, 256], Report::Files),
         "typos" => (&[0, 2], Report::None),
         _ => (&[0, 1, 2], Report::Files),
     };
     let phrases: &[&str] = match tool_id {
         "rubocop" => &RUBOCOP_MISSING,
+        "scalafix" => &["No rules requested to run"],
         "sqlfluff" => &[" unfixable linting violations found]"],
         _ => &[],
     };

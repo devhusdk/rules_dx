@@ -1,0 +1,7 @@
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+
+protobuf_library(
+    name = "x_proto",
+    srcs = ["tag.proto"],
+    strip_import_prefix = "/kept/schemas",
+)

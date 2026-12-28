@@ -317,11 +317,51 @@ func TestGenerateLibraryOnlyWithoutTestSources(t *testing.T) {
 	}
 }
 
-func TestGenerateTestOnlyDirFails(t *testing.T) {
-	got := fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/demo_test.go": "package demo_test\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n",
+func TestGenerateTestOnlyDir(t *testing.T) {
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"pkg/demo/demo_test.go": "package demo_test\n\nimport (\n\t\"testing\"\n\n\t\"rules_dx/stuff/thing\"\n)\n\nfunc TestX(t *testing.T) {}\n",
 	}, []string{"demo_test.go"})
-	fixture.WantRefusal(t, got, "go: pkg/demo: test sources demo_test.go without non-test sources;")
+	if len(result.Gen) != 1 {
+		t.Fatalf("generated %d rules, want the go_test alone", len(result.Gen))
+	}
+	got := result.Gen[0]
+	if got.Kind() != TestKind || got.Name() != "demo_test" || got.Attr("embed") != nil || got.Attr("data") != nil {
+		t.Fatalf("test = %s(%s) embed %v data %v, want go_test(demo_test) without either", got.Kind(), got.Name(), got.AttrStrings("embed"), got.Attr("data"))
+	}
+	if imports := importNames(t, result.Imports[0]); strings.Join(imports, ",") != "rules_dx/stuff/thing" {
+		t.Errorf("test imports = %+v, want [rules_dx/stuff/thing]", imports)
+	}
+}
+
+func TestGenerateTestOnlyDirOfTwoPackagesFails(t *testing.T) {
+	got := fixture.Refuse(t, NewLanguage(), map[string]string{
+		"pkg/demo/a_test.go": "package a\n",
+		"pkg/demo/b_test.go": "package b_test\n",
+	}, []string{"a_test.go", "b_test.go"})
+	fixture.WantRefusal(t, got, "go: pkg/demo: mixed packages a, b in one directory;")
+}
+
+func TestGenerateTestData(t *testing.T) {
+	for _, tc := range []struct {
+		name, file string
+		want       bool
+	}{
+		{"a file", "testdata/a.txt", true},
+		{"a nested file", "testdata/deep/a.txt", true},
+		{"a package of its own", "testdata/BUILD.bazel", false},
+		{"no folder", "notes/a.txt", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := fixture.Generate(t, NewLanguage(), map[string]string{
+				"pkg/demo/demo.go":      "package demo\n",
+				"pkg/demo/demo_test.go": "package demo\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n",
+				"pkg/demo/" + tc.file:   "x\n",
+			}, []string{"demo.go", "demo_test.go"})
+			if got := result.Gen[1].Attr("data") != nil; got != tc.want {
+				t.Errorf("data set = %t, want %t", got, tc.want)
+			}
+		})
+	}
 }
 
 func TestGenerateMismatchedTestPackageFails(t *testing.T) {
@@ -603,6 +643,31 @@ func TestResolveExternalGoMod(t *testing.T) {
 	errs := l.Errors()
 	if len(errs) != 2 || !strings.Contains(errs[0], "only an indirect require") || !strings.Contains(errs[1], `unresolved import "github.com/unrequired/y"; add a go_library with that importpath, require its module directly in go.mod`) {
 		t.Errorf("errors = %v", errs)
+	}
+}
+
+func TestResolveGoModTargetNames(t *testing.T) {
+	cases := []struct {
+		name, module, imp, want string
+	}{
+		{"module gazelle names go_default_library", "", "github.com/google/cel-go/cel", "@com_github_google_cel_go//cel:go_default_library"},
+		{"override asks for go_default_library", `go_deps.gazelle_override(path = "example.org/old", directives = ["gazelle:go_naming_convention go_default_library"])`, "example.org/old/pkg", "@org_example_old//pkg:go_default_library"},
+		{"override drops the default", `go_deps.gazelle_override(path = "github.com/google/cel-go", directives = ["gazelle:proto disable"])`, "github.com/google/cel-go/cel", "@com_github_google_cel_go//cel"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			l := newLang()
+			cfg := fixture.ResolverConfig(t, nil)
+			cfg.RepoRoot = t.TempDir()
+			fixture.Write(t, cfg.RepoRoot, "go.mod", "module example.test\n\ngo 1.22\n\nrequire (\n\tgithub.com/google/cel-go v0.26.1\n\texample.org/old v1.0.0\n)\n")
+			fixture.Write(t, cfg.RepoRoot, "MODULE.bazel", "go_deps = use_extension(\"@rules_dx//go:extensions.bzl\", \"go_deps\")\n"+c.module+"\n")
+			l.Configure(cfg, "", nil)
+			r := rule.NewRule(LibraryKind, "app")
+			l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapImportSet([]string{c.imp}), label.New("", "app", "app"))
+			if got := strings.Join(r.AttrStrings("deps"), ","); got != c.want {
+				t.Errorf("deps = %q, want %q, errors %v", got, c.want, l.Errors())
+			}
+		})
 	}
 }
 

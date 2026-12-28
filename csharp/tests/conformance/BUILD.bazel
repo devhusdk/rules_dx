@@ -6,8 +6,10 @@ load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tes
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
 load("//dotnet/tests:content_root_tests.bzl", "content_root_tests")
+load("//dotnet/tests:program_reference_tests.bzl", "program_reference_tests")
 load("//dotnet/tests:resource_name_tests.bzl", "resource_name_tests")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
+load("//dotnet/tests:runtime_pack_tests.bzl", "runtime_pack_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
 load("//tools/testing/conformance:quality.bzl", "dotnet_format_subject", "dotnet_lint_subject")
 
@@ -89,6 +91,12 @@ csharp_test(
     deps = ["@nuget//xunit.v3"],
 )
 
+csharp_test(
+    name = "base_directory_test",
+    srcs = ["BaseDirectoryTest.cs"],
+    content_files = ["data.txt"],
+)
+
 csharp_binary(
     name = "runfiles_hello",
     srcs = ["RunfilesMain.cs"],
@@ -124,6 +132,20 @@ rid_tests(
     name = "rid_test",
     srcs = ["Hello.cs"],
     binary = csharp_binary,
+    upstream_binary = upstream_csharp_binary,
+    deps = [":greet"],
+)
+
+program_reference_tests(
+    name = "program_reference_test",
+    srcs = ["Hello.cs"],
+    binary = csharp_binary,
+    upstream_binary = upstream_csharp_binary,
+)
+
+runtime_pack_tests(
+    name = "runtime_pack_test",
+    srcs = ["Hello.cs"],
     upstream_binary = upstream_csharp_binary,
     deps = [":greet"],
 )

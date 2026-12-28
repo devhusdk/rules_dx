@@ -64,6 +64,15 @@ func moduleNamed(c *config.Config, dir, stem string) string {
 	return ""
 }
 
+func runsJest(c *config.Config, rel string) (bool, error) {
+	_, _, declared, err := nearestDeclaring(c, rel, vitestRunner, jestRunner, "jest-cli")
+	if err != nil || !declared {
+		return false, err
+	}
+	runner, err := usualRunner(c, rel)
+	return runner == jestRunner, err
+}
+
 func usualRunner(c *config.Config, rel string) (string, error) {
 	top, manifest, _, err := nearestDeclaring(c, rel, vitestRunner, jestRunner, "jest-cli")
 	if err != nil {
@@ -132,10 +141,10 @@ func vitestSettings(args language.GenerateArgs) (settings map[string]string, fou
 	return settings, true, nil
 }
 
-func isVitest(r *rule.Rule) bool { return r.AttrString("runner") == vitestRunner }
+func IsVitest(r *rule.Rule) bool { return r.AttrString("runner") == vitestRunner }
 
 func ofVitest(match func(value string) bool) attrCheck {
-	return textValue(func(_ language.GenerateArgs, r *rule.Rule, value string) bool { return isVitest(r) && match(value) })
+	return textValue(func(_ language.GenerateArgs, r *rule.Rule, value string) bool { return IsVitest(r) && match(value) })
 }
 
 func vitestSuffix(suffixes ...string) attrCheck {
@@ -145,7 +154,7 @@ func vitestSuffix(suffixes ...string) attrCheck {
 }
 
 func isVitestConfig(args language.GenerateArgs, r *rule.Rule, value string) bool {
-	if !isVitest(r) || args.Config == nil {
+	if !IsVitest(r) || args.Config == nil {
 		return false
 	}
 	settings, found, err := vitestSettings(args)

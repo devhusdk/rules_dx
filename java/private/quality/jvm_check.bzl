@@ -168,7 +168,8 @@ def _jvm_check_impl(target, ctx):
 
     (log, args) = jvm_check_args(target, ctx, "javac", sources, srcjars, classpath)
     args.add_all(boot_classpath, format_each = "bootclasspath=%s")
-    args.add_all(depset(transitive = [error_prone_jars, processor_jars], order = "preorder"), format_each = "processorpath=%s")
+    args.add_all(error_prone_jars, format_each = "errorpronepath=%s")
+    args.add_all(processor_jars, format_each = "processorpath=%s")
     args.add(error_prone_flags, format = "errorprone=%s")
     args.add_all(classes, format_each = "processor=%s")
     args.add_all(options, format_each = "javacopt=%s")

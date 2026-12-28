@@ -57,6 +57,9 @@ fn checked_file<'input>(files: &[&'input str], path: &str) -> Option<&'input str
         return Some(file);
     }
     let normalized = path.replace('\\', "/");
+    if let Some(file) = own_virtual_include(files, &normalized) {
+        return Some(file);
+    }
     if !is_absolute(path) {
         return files
             .iter()
@@ -66,6 +69,20 @@ fn checked_file<'input>(files: &[&'input str], path: &str) -> Option<&'input str
     files.iter().copied().find(|candidate| {
         !candidate.starts_with('/')
             && normalized.ends_with(&format!("/{}", candidate.replace('\\', "/")))
+    })
+}
+
+fn own_virtual_include<'input>(files: &[&'input str], path: &str) -> Option<&'input str> {
+    let (root, linked) = path.split_once("/_virtual_includes/")?;
+    let (_, package) = root.rsplit_once("/bin/")?;
+    let (_, include) = linked.split_once('/')?;
+    files.iter().copied().find(|candidate| {
+        candidate
+            .strip_prefix(package)
+            .is_some_and(|inside| inside.starts_with('/'))
+            && candidate
+                .strip_suffix(include)
+                .is_some_and(|before| before.ends_with('/'))
     })
 }
 
@@ -87,6 +104,15 @@ fn outside_user_sources(path: &str) -> bool {
     }
 }
 
+fn is_header(path: &str) -> bool {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    name.rsplit_once('.').is_some_and(|(_, extension)| {
+        ["h", "hh", "hpp", "hxx", "h++", "cuh", "inc", "ipp", "tpp"]
+            .iter()
+            .any(|header| extension.eq_ignore_ascii_case(header))
+    })
+}
+
 #[inline]
 pub fn parse_clang_tidy(
     stderr: &[u8],
@@ -97,6 +123,7 @@ pub fn parse_clang_tidy(
     let mut findings = Vec::new();
     let mut seen = false;
     let mut failed = false;
+    let mut left_to_owner = false;
     let mut context: Vec<&str> = Vec::new();
     for line in lines(TOOL, stderr)? {
         if include_entry(line).is_some() {
@@ -122,6 +149,10 @@ pub fn parse_clang_tidy(
                     });
                 }
                 if outside_user_sources(relative) {
+                    continue;
+                }
+                if is_header(relative) {
+                    left_to_owner = true;
                     continue;
                 }
                 return Err(ParseError::UnknownFile {
@@ -182,7 +213,9 @@ pub fn parse_clang_tidy(
             ),
         ));
     }
-    require_findings(TOOL, &findings, code)?;
+    if !(left_to_owner && findings.is_empty()) {
+        require_findings(TOOL, &findings, code)?;
+    }
     Ok(findings)
 }
 
@@ -191,6 +224,27 @@ mod tests {
     use super::*;
 
     const DIRTY: &str = "cc/tests/fixtures/clang_tidy/Sample.c:4:3: warning: do not use 'else' after 'return' [readability-else-after-return]\n";
+
+    #[test]
+    fn a_finding_in_a_header_of_another_target_is_left_to_its_owner() {
+        let note = "app/main.cpp:3:21: note: template instantiated here\n";
+        let header = "lib/box.hpp:11:13: error: virtual member [portability-template-virtual-member-function,-warnings-as-errors]\n";
+        let only_header = format!("{header}{note}");
+        let findings = parse_clang_tidy(only_header.as_bytes(), Some(1i32), &["app/main.cpp"])
+            .expect("parsed");
+        assert!(findings.is_empty(), "{findings:?}");
+        let both = format!("{only_header}app/main.cpp:4:1: warning: odd [misc-odd]\n");
+        let mixed =
+            parse_clang_tidy(both.as_bytes(), Some(1i32), &["app/main.cpp"]).expect("parsed");
+        assert_eq!(mixed.len(), 1);
+        let source = "lib/box.cpp:1:1: warning: odd [misc-odd]\n";
+        let unknown = parse_clang_tidy(source.as_bytes(), Some(0i32), &["app/main.cpp"])
+            .expect_err("an unchecked source");
+        assert!(
+            matches!(unknown, ParseError::UnknownFile { .. }),
+            "{unknown}"
+        );
+    }
 
     #[test]
     fn a_failed_run_reports_the_unlocated_diagnostics() {
@@ -511,19 +565,42 @@ mod tests {
                 "{generated}"
             );
         }
-        for unknown in [
+        for owned_elsewhere in [
             "cc/other.h:1:1: warning: w [misc-x]\n",
             "bazel-out/k8-fastbuild/bin/cc/_virtual_includes/lib/cc/a.h:1:1: warning: w [misc-x]\n",
-            "/s/execroot/_main/bazel-out/k8-fastbuild/bin/cc/_virtual_includes/lib/cc/a.h:1:1: warning: w [misc-x]\n",
         ] {
-            assert!(
-                matches!(
-                    parse_clang_tidy(unknown.as_bytes(), Some(0i32), &[file]),
-                    Err(ParseError::UnknownFile { .. })
-                ),
-                "{unknown}"
-            );
+            let left = parse_clang_tidy(owned_elsewhere.as_bytes(), Some(0i32), &[file])
+                .expect("a header of another target");
+            assert!(left.is_empty(), "{owned_elsewhere}");
         }
+        for own in [
+            "bazel-out/k8-fastbuild/bin/cc/_virtual_includes/lib/lib/a.h:1:1: warning: w [misc-x]\n",
+            "/s/execroot/_main/bazel-out/k8-fastbuild/bin/cc/_virtual_includes/lib/lib/a.h:1:1: warning: w [misc-x]\n",
+        ] {
+            let found = parse_clang_tidy(own.as_bytes(), Some(0i32), &["cc/include/lib/a.h"])
+                .expect("the header of this target");
+            assert_eq!(found[0].file, "cc/include/lib/a.h", "{own}");
+        }
+        assert!(matches!(
+            parse_clang_tidy(
+                b"cc/other.cc:1:1: warning: w [misc-x]\n",
+                Some(0i32),
+                &[file]
+            ),
+            Err(ParseError::UnknownFile { .. })
+        ));
+    }
+
+    #[test]
+    fn a_stripped_include_prefix_that_overlaps_the_package_maps_to_its_header() {
+        let log = "bazel-out/k8-fastbuild/bin/include/geo/_virtual_includes/geo/geo/area.hpp:4:1: error: unknown type name 'API' [clang-diagnostic-error]\n";
+        let found = parse_clang_tidy(log.as_bytes(), Some(1i32), &["include/geo/area.hpp"])
+            .expect("the header of this target");
+        assert_eq!(found[0].file, "include/geo/area.hpp");
+        assert!(matches!(
+            parse_clang_tidy(log.as_bytes(), Some(1i32), &["include/other/geo/area.hpp"]),
+            Err(ParseError::Incomplete { .. })
+        ));
     }
 
     #[test]

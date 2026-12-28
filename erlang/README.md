@@ -141,6 +141,43 @@ path. Write other test rules by hand.
 
 ## Program
 
+### Start an application
+
+`erlang_binary` starts an app, such as a Cowboy server, with all its
+dependencies. It runs until the app stops or you press Ctrl+C twice.
+`dx generate` writes one named `server` when the `.app.src` has `mod` and
+`rebar.config` has no escript settings for the app:
+
+```starlark
+load("@rules_dx//erlang:defs.bzl", "erlang_binary")
+
+erlang_binary(
+    name = "server",
+    app = ":kv",
+    sys_config = "config/sys.config",
+)
+```
+
+```sh
+dx run //:server
+```
+
+- The app needs a module that starts it: `mod` in the `.app.src`, or
+  `app_module` on the `erlang_app`.
+- `sys_config` is the file that `{shell, [{config, ...}]}` in `rebar.config`
+  names. `dx generate` sets it when that file is in the same package as the
+  app. In an umbrella project, where `rebar.config` is in a parent folder, set
+  it yourself.
+- If the package already uses the name `server`, the target is `<app>_server`.
+- If you wrote an `erlang_binary` for the app under another name, `dx generate`
+  adds none.
+- `dx run` starts the app in the directory of its `BUILD.bazel`.
+- Arguments after `--` are in `init:get_plain_arguments()`.
+- Set variables with `env`, or pass on your own with `env_inherit`.
+- Restart it after a code change.
+
+### Build an escript
+
 To build a command-line program, wrap the application in an escript:
 
 ```starlark
@@ -255,11 +292,6 @@ the files it did not check. To check a module, put it in an `erlang_app`.
 
 Compiler warnings fail the build. Set `warnings_as_errors = False` on an
 `erlang_app`, `erlang_bytecode`, `erlang_test` or `erlang_ct_test` to allow them.
-For the whole repository, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
 
 ### Run or turn off one check
 

@@ -1,6 +1,6 @@
 """Pinned OCaml compiler package identities; the archive data is in pins.json."""
 
-load("//core/pins:dx_ocaml.bzl", "DATA")
+load("@dx_pins_data//:dx_ocaml.bzl", "DATA")
 
 visibility(["//core/tests", "//ocaml/private/quality", "//ocaml/private/tools/lock", "//ocaml/tests"])
 

@@ -7,7 +7,7 @@ load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_
 load("//core/testing:defs.bzl", "expect_equal", "expect_true")
 load("//java:defs.bzl", "java_binary", "java_library", "java_test")
 load("//java/private:jazzer.bzl", "jazzer_target_class")
-load("//java/private:kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS", "java_android_kwargs", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "junit_runner_kwargs", "jvm_platforms_name_android")
+load("//java/private:kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS", "java_android_kwargs", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "junit_runner_kwargs", "jvm_platforms_name_android", "jvm_test_classes_kwargs")
 load("//java/private/quality/tools:hosted_jars.bzl", "hosted_jars")
 load("//java/tests:unused_deps_map_test.bzl", "unused_deps_map_test")
 load("//rust:defs.bzl", "rust_test")
@@ -154,6 +154,28 @@ java_test(
     },
     jvm_flags = _SHORT_RUN_JVM_FLAGS + ERROR_PRONE_JVM_FLAGS,
     main_class = "dx.quality.javac.JavacInputsTest",
+    use_testrunner = False,
+    deps = [
+        ":tests",
+        "//java/private/quality/tools/javac_check:javac_check_lib",
+    ],
+)
+
+java_test(
+    name = "javac_reuse_test",
+    srcs = ["src/dx/quality/javac/JavacReuseTest.java"],
+    data = [
+        "//core/quality/configs/errorprone:config.flags",
+        "@dx_error_prone//jar",
+        "@dx_error_prone_dataflow//jar",
+    ],
+    env = {
+        "ERROR_PRONE_CONFIG": "$(rlocationpath //core/quality/configs/errorprone:config.flags)",
+        "ERROR_PRONE_DATAFLOW_JAR": "$(rlocationpath @dx_error_prone_dataflow//jar)",
+        "ERROR_PRONE_JAR": "$(rlocationpath @dx_error_prone//jar)",
+    },
+    jvm_flags = _SHORT_RUN_JVM_FLAGS + ERROR_PRONE_JVM_FLAGS,
+    main_class = "dx.quality.javac.JavacReuseTest",
     use_testrunner = False,
     deps = [
         ":tests",
@@ -586,7 +608,9 @@ rust_test(
         "//core/quality/configs/detekt:files",
         "//core/quality/configs/pmd:files",
         "//core/quality/configs/wartremover:files",
+        "@dx_pmd//:net_sourceforge_pmd_pmd_core",
         "@dx_pmd//:net_sourceforge_pmd_pmd_java",
+        "@dx_pmd_core_src//:META-INF/maven/net.sourceforge.pmd/pmd-core/pom.properties",
         "@dx_wartremover_2_13_18//jar",
         "@dx_wartremover_3_3_9//jar",
         "@dx_wartremover_3_6_4//jar",
@@ -597,6 +621,8 @@ rust_test(
         "WARTREMOVER_2_13_JAR": "$(rootpath @dx_wartremover_2_13_18//jar)",
         "WARTREMOVER_3_6_JAR": "$(rootpath @dx_wartremover_3_6_4//jar)",
         "WARTREMOVER_3_JAR": "$(rootpath @dx_wartremover_3_3_9//jar)",
+        "PMD_CORE_JAR": "$(rootpath @dx_pmd//:net_sourceforge_pmd_pmd_core)",
+        "PMD_CORE_SRC_POM": "$(rootpath @dx_pmd_core_src//:META-INF/maven/net.sourceforge.pmd/pmd-core/pom.properties)",
         "PMD_JAR": "$(rootpath @dx_pmd//:net_sourceforge_pmd_pmd_java)",
     },
     deps = [
@@ -955,6 +981,51 @@ dx_wrapper_contract_tests(
                 {"main_class": "a.B"},
                 None,
             ),
+        ),
+        expect_equal(
+            "a test that names its class or its main class, or has no srcs, does not select the classes of its jar",
+            [
+                jvm_test_classes_kwargs("T", srcs, kwargs, None) == kwargs
+                for srcs, kwargs in [
+                    (
+                        ["T.java"],
+                        {"test_class": "a.T"},
+                    ),
+                    (
+                        ["T.java"],
+                        {"main_class": "a.B"},
+                    ),
+                    (
+                        ["T.java"],
+                        {"use_testrunner": False},
+                    ),
+                    ([], {}),
+                    (
+                        ["T.java"],
+                        {},
+                    ),
+                ]
+            ],
+            [True] * 4 + [False],
+        ),
+        expect_equal(
+            "a test that selects the classes of its jar needs no source with its name",
+            [
+                jvm_test_classes_kwargs(
+                    "pair_test",
+                    ["PairTest.java"],
+                    {},
+                    inferred,
+                )["test_class"]
+                for inferred in [
+                    "demo.PairTest",
+                    None,
+                ]
+            ],
+            [
+                "demo.PairTest",
+                "pair_test",
+            ],
         ),
         expect_equal(
             "an unknown runner is rejected",

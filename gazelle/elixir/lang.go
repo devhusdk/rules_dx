@@ -16,6 +16,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 const UnresolvedHint = "add an elixir_app that defines that module, a # gazelle:resolve elixir mapping on the module or a prefix of it (for example # gazelle:resolve elixir Jason @hex//jason)"
@@ -40,6 +41,10 @@ var elixirKinds = map[string]rule.KindInfo{
 		NonEmptyAttrs:  map[string]bool{"main_module": true},
 		MergeableAttrs: map[string]bool{"app": true, "main_module": true},
 	},
+	BinaryKind: {
+		NonEmptyAttrs:  map[string]bool{"app": true},
+		MergeableAttrs: map[string]bool{"app": true, "runtime_config": true},
+	},
 }
 
 type elixirLang struct {
@@ -50,7 +55,7 @@ func NewLanguage() language.Language {
 	return &elixirLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    AppKind,
-		ExtraKinds:     []string{TestKind, EscriptKind},
+		ExtraKinds:     []string{TestKind, EscriptKind, BinaryKind},
 		Kinds:          elixirKinds,
 		DefsPackage:    "elixir:defs.bzl",
 		ImportAttr:     "srcs",
@@ -101,7 +106,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	if !slices.Contains(args.RegularFiles, MixFile) {
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""), writtenEscripts(args.File)...)
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""), writtenPrograms(args.File)...)
 	}
 	fail := func(format string, a ...any) language.GenerateResult {
 		rep.Fail(common.InPackage(args.Rel), "elixir: %s: "+format, append([]any{args.Rel}, a...)...)
@@ -113,7 +118,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	mix := ParseMix(manifest)
 	if mix.Umbrella {
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, ownsNothingBut(), writtenEscripts(args.File)...)
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, ownsNothingBut(), writtenPrograms(args.File)...)
 	}
 	lib, err := common.ProjectFiles(args, LibDir, MixFile, IsLibSource)
 	if err != nil {
@@ -134,7 +139,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	lib, tests = common.Placeable(args, kinds, lib), common.Placeable(args, kinds, tests)
 	if len(lib) == 0 && len(tests) == 0 {
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, ownsNothingBut(), writtenEscripts(args.File)...)
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, ownsNothingBut(), writtenPrograms(args.File)...)
 	}
 	if mix.App == "" {
 		return fail("%s has no literal app: atom; set app: :name in project/0", MixFile)
@@ -173,7 +178,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		sort.Strings(tests)
 	}
 	var claimants []common.Claimant
-	escript := ""
+	escript, server, serverApp := "", "", ""
 	if len(lib) > 0 {
 		for _, app := range names {
 			claimants = append(claimants, common.Claimant{Name: app, Source: args.Rel, Kind: AppKind})
@@ -181,6 +186,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if mix.Escript != "" && !hasOtherEscript(args.File, names[0]+cliSuffix) {
 			escript = names[0] + cliSuffix
 			claimants = append(claimants, common.Claimant{Name: escript, Source: args.Rel, Kind: EscriptKind})
+		}
+		if mix.Mod != "" {
+			server, serverApp = common.ServerOf(args, BinaryKind, names, testName, escript)
+		}
+		if server != "" {
+			claimants = append(claimants, common.Claimant{Name: server, Source: args.Rel, Kind: BinaryKind})
 		}
 	}
 	if len(tests) > 0 {
@@ -190,11 +201,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return fail("%v; rename the handwritten rule or add # gazelle:exclude for this directory", checkErr)
 	}
 	var result language.GenerateResult
+	phoenix := false
 	if len(lib) > 0 {
 		imports, infos, externalErr := external(args.Dir, mix.App, lib)
 		if externalErr != nil {
 			return fail("%v", externalErr)
 		}
+		imports = append(imports, appRefs(mix.Deps...)...)
+		phoenix = slices.ContainsFunc(infos, func(info fileInfo) bool { _, uses := info.refs[phoenixEndpoint]; return uses })
 		data, dataErr := compileData(args, lib, infos)
 		if dataErr != nil {
 			return fail("%v", dataErr)
@@ -241,9 +255,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 		r := rule.NewRule(TestKind, testName)
 		r.SetAttr("srcs", tests)
+		imports = append(imports, appRefs(mix.TestDeps...)...)
 		if len(names) == 1 {
-			underTest := common.ErlangAppImport + mix.App
-			imports = append(imports, common.ImportRef{Spec: underTest, Root: underTest, Optional: true})
+			imports = append(imports, appRefs(mix.App)...)
 		}
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(imports))
@@ -252,7 +266,28 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, escriptRule(escript, names[0], mix.Escript))
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
-	return common.MergeStaleOwned(args, result, kinds, ownsNothingBut(slices.Concat(lib, tests)...), writtenEscripts(args.File)...)
+	if server != "" {
+		r := serverRule(server, serverApp, phoenix, common.IsFile(args.Config, path.Join(args.Rel, runtimeConfig)))
+		if old := common.ExistingRule(args.File, BinaryKind, server); old != nil {
+			r.DelAttr("env")
+			if config := old.Attr("runtime_config"); config != nil && old.AttrString("runtime_config") != runtimeConfig {
+				r.SetAttr("runtime_config", config)
+			}
+		}
+		common.MarkFixtureTestonly(args, r)
+		result.Gen = append(result.Gen, r)
+		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
+	}
+	return common.MergeStaleOwned(args, result, kinds, ownsNothingBut(slices.Concat(lib, tests)...), writtenPrograms(args.File)...)
+}
+
+func appRefs(apps ...string) []common.ImportRef {
+	refs := make([]common.ImportRef, 0, len(apps))
+	for _, app := range apps {
+		name := common.ErlangAppImport + app
+		refs = append(refs, common.ImportRef{Spec: name, Root: name, Optional: true})
+	}
+	return refs
 }
 
 func escriptRule(name, app, mainModule string) *rule.Rule {
@@ -262,13 +297,30 @@ func escriptRule(name, app, mainModule string) *rule.Rule {
 	return r
 }
 
+func serverRule(name, app string, phoenix, configured bool) *rule.Rule {
+	r := rule.NewRule(BinaryKind, name)
+	r.SetAttr("app", ":"+app)
+	if phoenix {
+		r.SetAttr("env", map[string]string{"PHX_SERVER": "true"})
+	}
+	if configured {
+		r.SetAttr("runtime_config", runtimeConfig)
+	}
+	return r
+}
+
+func servesPages(env build.Expr) bool {
+	dict, ok := env.(*build.DictExpr)
+	return ok && len(dict.List) == 1 && common.SameExpr(dict.List[0].Key, &build.StringExpr{Value: "PHX_SERVER"}) && common.SameExpr(dict.List[0].Value, &build.StringExpr{Value: "true"})
+}
+
 func hasOtherEscript(file *rule.File, name string) bool {
 	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
 		return r.Kind() == EscriptKind && r.Name() != name
 	})
 }
 
-func writtenEscripts(file *rule.File) []*rule.Rule {
+func writtenPrograms(file *rule.File) []*rule.Rule {
 	if file == nil {
 		return nil
 	}
@@ -278,7 +330,13 @@ func writtenEscripts(file *rule.File) []*rule.Rule {
 			written = append(written, escriptRule(r.Name(), app, r.AttrString("main_module")))
 		}
 	}
-	return written
+	return append(written, common.WrittenServers(file, BinaryKind, func(name, app string, r *rule.Rule) *rule.Rule {
+		server := serverRule(name, app, false, r.Attr("runtime_config") != nil)
+		if env := r.Attr("env"); servesPages(env) {
+			server.SetAttr("env", env)
+		}
+		return server
+	})...)
 }
 
 func erlangSources(args language.GenerateArgs) ([]string, error) {
@@ -349,7 +407,7 @@ func mixConfigFiles(args language.GenerateArgs) ([]string, error) {
 		return nil, nil
 	}
 	return common.ProjectFiles(args, path.Dir(configEntry), MixFile, func(file string) bool {
-		return path.Ext(file) == ".exs" && path.Base(file) != "runtime.exs"
+		return path.Ext(file) == ".exs" && file != runtimeConfig
 	})
 }
 

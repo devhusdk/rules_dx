@@ -742,7 +742,11 @@ func TestEmitMatchesFinalizeGolden(t *testing.T) {
 	lostDeps.add(BuildNotice{Path: "a/pkg/BUILD.bazel", Message: "dot_binary \"old\" is deleted"})
 	TakeDepNotices()
 	depNotices.add(BuildNotice{Path: "a/pkg/BUILD.bazel", Message: "dot_library \"lib\" does not need \":old\""})
-	noticeUnplaced(GenerationError{Message: "dot: unresolved import \"gone\"", Fix: Fix{File: "a/pkg/BUILD.bazel", Directive: "# gazelle:dx_ignore_import dot gone"}})
+	gone := GenerationError{Language: "dot", Package: InPackage("a/pkg"), Kind: KindUnresolvedImport, Import: "gone", Message: "dot: unresolved import \"gone\"", Fix: Fix{File: "a/pkg/BUILD.bazel", Directive: "# gazelle:dx_ignore_import dot gone"}}
+	for _, module := range []string{"gone.b", "gone.a"} {
+		gone.Modules = []string{module}
+		unplacedImports.Add(gone)
+	}
 	TakeSkippedFiles()
 	NoticeSkippedFile("a/pkg/helper.dot", "is in no target")
 	TakeUncheckedFiles()
@@ -1044,5 +1048,19 @@ func TestTakeAncestorOwnedSortsDedupesAndEmpties(t *testing.T) {
 	}
 	if again := TakeAncestorOwned(); len(again) != 0 {
 		t.Fatalf("second TakeAncestorOwned() = %v, want empty", again)
+	}
+}
+
+func TestSkippedFileNoticedOnce(t *testing.T) {
+	TakeSkippedFiles()
+	NoticeSkippedFileOnce("module demo", "b/one.cc", "includes <demo/b.h>")
+	NoticeSkippedFileOnce("module demo", "a/one.cc", "includes <demo/a.h>")
+	NoticeSkippedFile("c/two.cc", "is in no target")
+	want := []BuildNotice{
+		{Path: "a/one.cc", Message: "a/one.cc includes <demo/a.h>", once: "module demo"},
+		{Path: "c/two.cc", Message: "c/two.cc is in no target"},
+	}
+	if got := TakeSkippedFiles(); !slices.Equal(got, want) {
+		t.Fatalf("TakeSkippedFiles() = %+v, want %+v", got, want)
 	}
 }

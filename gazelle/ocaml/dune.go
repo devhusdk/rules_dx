@@ -21,7 +21,11 @@ const (
 	ocamlSyntaxStart = "(*"
 	everyModule      = ":standard"
 	ocamlVersion     = "%{ocaml_version}"
+	testAlias        = "runtest"
+	notInstalled     = "-"
 )
+
+var programExts = []string{".exe", ".bc"}
 
 //go:embed pins.json
 var pinsText []byte
@@ -38,9 +42,17 @@ var compilerVersion = sync.OnceValue(func() []int {
 })
 
 type dunePackage struct {
-	programs map[string]string
-	modules  [][]sexp
-	copies   map[string]string
+	programs  map[string]string
+	modules   [][]sexp
+	copies    map[string]string
+	libraries []duneLibrary
+	made      map[string]bool
+	passes    []pass
+}
+
+type duneLibrary struct {
+	name    string
+	modules []sexp
 }
 
 func readDune(args language.GenerateArgs, rep common.Reporter) *dunePackage {
@@ -51,17 +63,28 @@ func readDune(args language.GenerateArgs, rep common.Reporter) *dunePackage {
 	if !ok {
 		return nil
 	}
-	dune := &dunePackage{programs: make(map[string]string), copies: make(map[string]string)}
+	dune := &dunePackage{programs: make(map[string]string), copies: make(map[string]string), made: make(map[string]bool)}
 	copied := make(map[string]int)
+	joined := false
+	checked, installed := make(map[string]bool), make(map[string]bool)
 	for _, stanza := range stanzas {
 		kind := ""
 		switch stanza.head() {
 		case "library":
+			dune.libraries = append(dune.libraries, duneLibrary{stanza.wrapper(), stanza.modules()})
 		case "executable", "executables":
 			kind = BinaryKind
 		case "test", "tests":
 			kind = TestKind
+		case "include_subdirs":
+			joined = !slices.Equal(atoms(stanza.list[1:]), []string{"no"})
+			continue
+		case "alias":
+			stanza.addChecked(checked)
+			continue
 		case "rule":
+			dune.makes(stanza)
+			stanza.addChecked(checked)
 			if source, target := copyRule(stanza); target != "" && stanza.enabled() {
 				dune.copies[target] = source
 				copied[target]++
@@ -75,18 +98,29 @@ func readDune(args language.GenerateArgs, rep common.Reporter) *dunePackage {
 			modules = []sexp{}
 		}
 		dune.modules = append(dune.modules, modules)
+		dune.passes = append(dune.passes, pass{modules, stanza.ppx()})
 		if kind == "" || !stanza.enabled() {
 			continue
 		}
+		public := stanza.atomsOf("public_name", "public_names")
 		for _, field := range []string{"name", "names"} {
 			names, _ := stanza.field(field)
-			for _, name := range atoms(names) {
+			for i, name := range atoms(names) {
 				dune.programs[syntax.ModuleName(name)] = kind
+				installed[syntax.ModuleName(name)] = i < len(public) && public[i] != notInstalled
 			}
 		}
 	}
 	if len(dune.modules) == 0 {
 		return nil
+	}
+	for module := range checked {
+		if dune.programs[module] == BinaryKind && !installed[module] {
+			dune.programs[module] = TestKind
+		}
+	}
+	if joined {
+		dune.libraries = nil
 	}
 	for target, count := range copied {
 		if count > 1 {
@@ -136,6 +170,74 @@ func (d *dunePackage) builds(stem string) bool {
 
 func (d *dunePackage) kind(stem string) string {
 	return cmp.Or(d.programs[syntax.ModuleName(stem)], ModuleKind)
+}
+
+func (d *dunePackage) makes(rule sexp) {
+	for _, item := range rule.list {
+		if stem, source := strings.CutSuffix(item.atom, sourceExt); item.leaf && source {
+			d.made[syntax.ModuleName(stem)] = true
+		}
+		d.makes(item)
+	}
+}
+
+func (d *dunePackage) library(stem string) string {
+	if d == nil {
+		return ""
+	}
+	for _, library := range d.libraries {
+		if library.builds(syntax.ModuleName(stem)) {
+			return library.name
+		}
+	}
+	return ""
+}
+
+func (d *dunePackage) names(library string) bool {
+	return d != nil && slices.ContainsFunc(d.libraries, func(l duneLibrary) bool { return l.name == library })
+}
+
+func (d *dunePackage) unnamedLibraries(files []string) []string {
+	if d == nil {
+		return nil
+	}
+	var names []string
+	for _, library := range d.libraries {
+		module := syntax.ModuleName(library.name)
+		written := d.made[module] || slices.ContainsFunc(files, func(file string) bool {
+			stem, ext, _ := strings.Cut(file, ".")
+			return strings.HasPrefix(ext, "ml") && syntax.ModuleName(stem) == module
+		})
+		if library.name != "" && !(written && library.builds(module)) {
+			names = append(names, library.name)
+		}
+	}
+	return names
+}
+
+func (l duneLibrary) builds(module string) bool { return l.modules == nil || holds(l.modules, module) }
+
+func (s sexp) wrapper() string {
+	if !s.enabled() {
+		return ""
+	}
+	for _, field := range []string{"implements", "virtual_modules", "stdlib"} {
+		if _, written := s.field(field); written {
+			return ""
+		}
+	}
+	if wrapped, written := s.field("wrapped"); written && !slices.Equal(atoms(wrapped), []string{"true"}) {
+		return ""
+	}
+	if _, chosen := s.field("modules"); chosen && s.modules() == nil {
+		return ""
+	}
+	for _, field := range []string{"name", "public_name"} {
+		if names, _ := s.field(field); len(names) == 1 && isModuleName(names[0].atom) {
+			return names[0].atom
+		}
+	}
+	return ""
 }
 
 func isModuleName(stem string) bool {
@@ -248,22 +350,80 @@ func parseVersion(text string) ([]int, bool) {
 	return version, true
 }
 
-func copyRule(stanza sexp) (source, target string) {
-	fields := func(names ...string) []string {
-		for _, name := range names {
-			if items, written := stanza.field(name); written {
-				return atoms(items)
+func (s sexp) atomsOf(fields ...string) []string {
+	for _, name := range fields {
+		if items, written := s.field(name); written {
+			return atoms(items)
+		}
+	}
+	return nil
+}
+
+func (s sexp) action() sexp {
+	if written, ok := s.field("action"); ok {
+		return sexp{list: written}
+	}
+	return s
+}
+
+func (s sexp) addChecked(checked map[string]bool) {
+	aliases := s.atomsOf("alias", "aliases")
+	if s.head() == "alias" {
+		aliases = s.atomsOf("name")
+	}
+	if !slices.Contains(aliases, testAlias) || !s.enabled() {
+		return
+	}
+	for _, step := range s.action().list {
+		s.addRun(step, checked)
+	}
+}
+
+func (s sexp) addRun(step sexp, checked map[string]bool) {
+	switch step.head() {
+	case "run":
+		if len(step.list) > 1 {
+			if module := s.program(step.list[1].atom); module != "" {
+				checked[module] = true
 			}
 		}
-		return nil
+	case "progn", "concurrent", "setenv", "chdir", "no-infer":
+		for _, inner := range step.list[1:] {
+			s.addRun(inner, checked)
+		}
 	}
+}
+
+func (s sexp) program(operand string) string {
+	if variable, ok := strings.CutPrefix(operand, "%{"); ok {
+		variable = strings.TrimSuffix(variable, "}")
+		kind, file, inline := strings.Cut(variable, ":")
+		switch deps, _ := s.field("deps"); {
+		case inline && (kind == "exe" || kind == "dep"):
+			operand = file
+		case variable == "deps":
+			operand = strings.Join(atoms(deps), " ")
+		default:
+			operand = strings.Join(sexp{list: deps}.atomsOf(":"+variable), " ")
+		}
+	}
+	operand = path.Clean(operand)
+	for _, ext := range programExts {
+		if name, ok := strings.CutSuffix(operand, ext); ok && isModuleName(name) {
+			return syntax.ModuleName(name)
+		}
+	}
+	return ""
+}
+
+func copyRule(stanza sexp) (source, target string) {
 	expand := func(operand string) string {
 		var values []string
 		switch operand {
 		case "%{deps}":
-			values = fields("deps")
+			values = stanza.atomsOf("deps")
 		case "%{target}", "%{targets}":
-			values = fields("target", "targets")
+			values = stanza.atomsOf("target", "targets")
 		default:
 			if dep, ok := strings.CutPrefix(operand, "%{dep:"); ok {
 				operand = strings.TrimSuffix(dep, "}")
@@ -275,10 +435,7 @@ func copyRule(stanza sexp) (source, target string) {
 		}
 		return values[0]
 	}
-	action := stanza
-	if written, ok := stanza.field("action"); ok {
-		action = sexp{list: written}
-	}
+	action := stanza.action()
 	for _, name := range []string{"copy", "copy#"} {
 		if operands, ok := action.field(name); ok && len(operands) == 2 {
 			source, target = expand(operands[0].atom), expand(operands[1].atom)

@@ -1,9 +1,8 @@
 """The language list behind docs/support-matrix.md."""
 
-load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
+load("@dx_langs//:langs.bzl", "LANGS", "LOCK_REGISTRY", "NON_LANGUAGES")
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION")
 load("//core:platform.bzl", "PLATFORM_LABELS")
-load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core/modules:platforms.bzl", TABLE = "PLATFORMS")
 load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
@@ -337,7 +336,7 @@ LANGUAGES = [
     _language(
         "dart",
         bench = "dart_bench",
-        fuzz = _unbuilt("fuzz.dart"),
+        fuzz = "dart_fuzz_test",
         deps = "`pub`",
         doc = struct(tool = "dart doc"),
         dead_code = {"dart": ["unused_element"]},
@@ -370,7 +369,7 @@ LANGUAGES = [
     _language(
         "flutter",
         bench = _unbuilt("benchmarkWidgets"),
-        fuzz = _unbuilt("fuzz.dart"),
+        fuzz = gap("`fuzz.dart` runs on the Dart VM, which cannot load Flutter code; use `dart_fuzz_test` for code that does not import Flutter"),
         deps = "`pub`",
         doc = struct(tool = "dart doc"),
         dead_code = {"dart": ["unused_element"]},
@@ -378,7 +377,7 @@ LANGUAGES = [
     _language(
         "fortran",
         bench = _unbuilt("benchmark.f"),
-        fuzz = _unbuilt("libFuzzer"),
+        fuzz = "fortran_fuzz_test",
         deps = "the `fpm.lock` tag of the `fpm` extension builds the locked packages; `dx security` and `dx license` read it, `dx update` runs the fpm lock step",
         doc = struct(tool = "ford"),
         dead_code = {"fortitude": ["C191 unreachable-statement"]},
@@ -480,7 +479,7 @@ LANGUAGES = [
     _language(
         "lua",
         bench = "lua_bench",
-        fuzz = _unbuilt("luzer"),
+        fuzz = "lua_fuzz_test",
         deps = "`luarocks` (no advisories)",
         doc = struct(tool = "ldoc"),
         dead_code = {"selene": ["unused_variable"]},
@@ -531,7 +530,7 @@ LANGUAGES = [
     _language(
         "php",
         bench = "php_bench",
-        fuzz = _unbuilt("PHP-Fuzzer"),
+        fuzz = "php_fuzz_test",
         deps = "`packagist`",
         doc = struct(tool = "phpdocumentor"),
         dead_code = {"phpcs": ["Generic.CodeAnalysis.UnusedFunctionParameter"]},
@@ -580,7 +579,7 @@ LANGUAGES = [
     _language(
         "ruby",
         bench = "ruby_bench",
-        fuzz = _unbuilt("ruzzy"),
+        fuzz = "ruby_fuzz_test",
         deps = "`ruby`",
         doc = struct(tool = "yard"),
         dead_code = {"rubocop": ["Lint/UselessAssignment"]},

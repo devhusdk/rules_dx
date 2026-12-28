@@ -23,8 +23,8 @@ public final class JavacInputsTest {
         held,
         List.of(
             SOURCE + write(held, "p/Held.java", "package p;\nfinal class Held {}\n"),
-            "processorpath=" + runfile("ERROR_PRONE_JAR"),
-            "processorpath=" + runfile("ERROR_PRONE_DATAFLOW_JAR"),
+            "errorpronepath=" + runfile("ERROR_PRONE_JAR"),
+            "errorpronepath=" + runfile("ERROR_PRONE_DATAFLOW_JAR"),
             "errorprone=" + runfile("ERROR_PRONE_CONFIG")));
     CheckTestSupport.ok();
   }

@@ -35,7 +35,7 @@ unreadable or invalid board, or a missing asset.
 dx run //examples/shared-rust:tasks -- \
   --asset=$PWD/examples/shared-rust/assets/notes.txt \
   $PWD/examples/shared-rust/assets/board.txt "add Ship it" "done 2"
-dx run //examples/shared-rust:serve
+dx run //examples/shared-rust:server
 dx test //examples/shared-rust:wasi_test
 ```
 
@@ -46,7 +46,8 @@ it and follow its log:
 dx run //examples/shared-rust:tasks_apk -- --log
 ```
 
-For Apple, build the same core into a macOS CLI and an XCFramework:
+For Apple, build the same core into a macOS CLI and an XCFramework. This needs a
+Mac; on other machines dx skips it:
 
 ```sh
 dx test //apple/tests/fixtures/shared_core:core_build_test

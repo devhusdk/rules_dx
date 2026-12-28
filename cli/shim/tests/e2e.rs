@@ -54,7 +54,7 @@ mod tests {
             let server = Server::start().expect("server");
             let (asset, _) = release_server::host_asset().expect("supported host");
             let fake = fake_dx();
-            server.release(VERSION, &asset, &fake);
+            server.release(VERSION, &asset, &fake).expect("release");
             let workspace = dx_test_scratch::tempdir("dx-shim-");
             fs::write(workspace.path().join("MODULE.bazel"), module(VERSION)).expect("module");
             write_lock(workspace.path(), VERSION, &fake);
@@ -261,10 +261,7 @@ mod tests {
         dx_testing::assert_success(&fixture.run(&["one"]));
         let output = fixture
             .command(fixture.workspace.path(), &["two"])
-            .env(
-                "DX_RELEASE_BASE_URL",
-                release_server::dead_base().expect("dead base"),
-            )
+            .env("DX_RELEASE_BASE_URL", release_server::DEAD_BASE)
             .run_output()
             .expect("run");
         dx_testing::assert_success(&output);
@@ -276,7 +273,10 @@ mod tests {
         let fixture = Fixture::new();
         let (asset, _) = release_server::host_asset().expect("supported host");
         let fake = fake_dx();
-        fixture.server.release("1.2.4", &asset, &fake);
+        fixture
+            .server
+            .release("1.2.4", &asset, &fake)
+            .expect("release");
         let root = fixture.workspace.path();
         fs::write(root.join("MODULE.bazel"), module("1.2.4")).expect("bump");
         write_lock(root, "1.2.4", &fake);
@@ -303,6 +303,21 @@ mod tests {
             "run --check_direct_dependencies=off @rules_dx//dx/launch:dx -- bumped\nrun --check_direct_dependencies=off @rules_dx//dx/launch:dx -- unlocked\n"
         );
         assert_eq!(fixture.server.hits(), 0usize);
+    }
+
+    #[test]
+    fn a_lock_check_through_bazel_leaves_the_lock_alone() {
+        let fixture = Fixture::new();
+        let root = fixture.workspace.path();
+        let (bin, log) = Fixture::stub_bazel();
+        fs::remove_file(root.join("MODULE.bazel.lock")).expect("rm lock");
+        for words in [&["lock"][..], &["lock", "--apply"]] {
+            dx_testing::assert_success(&fixture.run_with_bazel(bin.path(), words));
+        }
+        assert_eq!(
+            fs::read_to_string(log).expect("log"),
+            "run --check_direct_dependencies=off --lockfile_mode=off @rules_dx//dx/launch:dx -- lock\nrun --check_direct_dependencies=off @rules_dx//dx/launch:dx -- lock --apply\n"
+        );
     }
 
     #[test]
@@ -351,6 +366,30 @@ mod tests {
         let output = fixture.run(&["three"]);
         dx_testing::assert_success(&output);
         assert_eq!(stdout(&output), "shim=1\narg=[three]\n");
+    }
+
+    #[test]
+    fn a_newer_version_downloads_its_archive_and_keeps_the_older_binary() {
+        const NEWER: &str = "1.3.0";
+        let fixture = Fixture::new();
+        let root = fixture.workspace.path();
+        let (asset, file) = release_server::host_asset().expect("supported host");
+        let newer = [fake_dx(), b"newer".to_vec()].concat();
+        dx_testing::assert_success(&fixture.run(&["old"]));
+        fixture
+            .server
+            .release(NEWER, &asset, &newer)
+            .expect("release");
+        fs::write(root.join("MODULE.bazel"), module(NEWER)).expect("module");
+        write_lock(root, NEWER, &newer);
+        let hits = fixture.server.hits();
+        let output = fixture.run(&["new"]);
+        dx_testing::assert_success(&output);
+        assert_eq!(stdout(&output), "shim=1\narg=[new]\n");
+        assert_eq!(fixture.server.hits(), hits + 1);
+        let installed = fixture.cache.path().join("bin").join(NEWER).join(file);
+        assert_eq!(fs::read(installed).expect("newer dx"), newer);
+        assert_eq!(fs::read(fixture.cached_dx()).expect("older dx"), fake_dx());
     }
 
     #[test]
@@ -1046,9 +1085,10 @@ mod tests {
     #[cfg(unix)]
     fn interrupt_download(fixture: &Fixture, signal: &str) -> ExitStatus {
         let (asset, _) = release_server::host_asset().expect("supported host");
-        fixture
-            .server
-            .route(&format!("/v{VERSION}/{asset}"), Reply::Stall);
+        fixture.server.route(
+            &format!("/v{VERSION}/{}", protocol::archive_name(&asset)),
+            Reply::Stall,
+        );
         let mut child = fixture
             .command(fixture.workspace.path(), &["--version"])
             .stdout(Stdio::null())
@@ -1084,7 +1124,10 @@ mod tests {
     fn assert_the_next_run_downloads_dx(fixture: &Fixture) {
         assert!(!fixture.cached_dx().exists());
         let (asset, _) = release_server::host_asset().expect("supported host");
-        fixture.server.release(VERSION, &asset, &fake_dx());
+        fixture
+            .server
+            .release(VERSION, &asset, &fake_dx())
+            .expect("release");
         let output = fixture.run(&["after"]);
         dx_testing::assert_success(&output);
         assert_eq!(stdout(&output), "shim=1\narg=[after]\n");

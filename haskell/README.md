@@ -42,6 +42,10 @@ To add another package and refresh the lock:
 dx add --apply hackage:containers
 ```
 
+`dx add` needs one `.cabal` file, beside `cabal.project`. When `packages` names
+folders, add the package to `build-depends` in the `.cabal` file of the folder
+instead, and run `dx generate --apply`. It refreshes the lock too.
+
 dx chooses from the packages that Hackage had at the `index-state:` of
 `cabal.project`. Without that line it uses the `index-state:` of
 `cabal.project.freeze`, and for the first lock the newest one.
@@ -83,10 +87,38 @@ a `package.yaml` or `.cabal` files and no `cabal.project` yet:
 - From `stack.yaml` it takes the folders, the snapshot, `extra-deps` and
   `flags`. `cabal.project.freeze` then holds the versions that Stack chose.
   When the snapshot is for another GHC series than the one rules_dx builds
-  with, a package that does not work with the new GHC gets another version.
+  with, a package whose bounds exclude the new GHC gets another version. An old
+  package can still fail to compile. Then run `dx update --apply hackage`,
+  which moves every package to its newest version.
 - For a `package.yaml` without a `.cabal` file it writes the `.cabal` file.
 - What it cannot move, such as the `nix` and `docker` settings of Stack, it
   names on stderr.
+
+`dx generate --apply` copies options from the `.cabal` file to `ghcopts` of
+each library and binary it writes. It takes the `default-extensions`, and from
+`ghc-options` the `-X` and `-f` options, except the `-fwarn-` and `-fno-warn-`
+ones. A binary also gets `-threaded`, `-rtsopts` and `-with-rtsopts`:
+
+```starlark
+haskell_binary(
+    name = "Main",
+    srcs = ["Main.hs"],
+    ghcopts = [
+        "-XOverloadedStrings",
+        "-threaded",
+    ],
+    deps = ["@hackage//:warp"],
+)
+```
+
+It leaves out options inside an `if` or `else` block, `-W` and `-O` options, and
+the options of `package.yaml` when there is no `.cabal` file. Write those you
+need in `ghcopts` yourself. It never changes a `ghcopts` that is already there,
+so update it by hand, or delete it and generate again, when you change the
+`.cabal` file. A `haskell_test` you write needs its own `ghcopts`.
+
+A Warp server needs `-threaded`, also when it runs in a `haskell_test`. Without
+it, the server starts but fails every request.
 
 ### Use the version of a package
 
@@ -176,8 +208,8 @@ flags and family setup.
 ### Compiler warnings
 
 `haskell_library`, `haskell_binary` and `haskell_test` compile with the
-rules_dx warning set ahead of your `ghcopts`. Warnings are errors unless
-`warnings_as_errors = False`.
+rules_dx warning set ahead of your `ghcopts`. Warnings fail the build. Set
+`warnings_as_errors = False` on a target to allow them.
 
 The warning set passes `-Weverything` and turns off
 `-Wimplicit-prelude`, `-Wmissing-safe-haskell-mode`, `-Wunsafe`, `-Wsafe`,

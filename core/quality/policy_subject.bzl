@@ -35,8 +35,9 @@ def _policy_subject_impl(ctx):
     configs = {} if ctx.attr.family_ids else policy_config_targets(ctx.attr.policy[QualityPolicyInfo], ctx.attr._config_flags)
     for tool_id in sorted(configs.keys()):
         path = configs[tool_id][DxNativeConfigInfo].config.short_path
-        if ctx.attr.fold_shipped_configs and path.startswith(_SHIPPED_PREFIX):
-            path = "shipped:" + path[len(_SHIPPED_PREFIX):].split("/")[0]
+        package = configs[tool_id].label.package
+        if ctx.attr.fold_shipped_configs and package.startswith(_SHIPPED_PREFIX):
+            path = "shipped:" + package[len(_SHIPPED_PREFIX):].split("/")[0]
         fields["config." + tool_id] = path
     return [
         DefaultInfo(files = depset([])),

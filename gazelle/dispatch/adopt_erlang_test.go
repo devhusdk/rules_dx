@@ -10,7 +10,8 @@ import (
 )
 
 const (
-	loadErlang = "load(\"@rules_dx//erlang:defs.bzl\", \"erlang_app\", \"erlang_escript_archive\", \"erlang_nif\", \"erlang_test\")\n\n"
+	loadErlang = "load(\"@rules_dx//erlang:defs.bzl\", \"erlang_app\", \"erlang_binary\", \"erlang_escript_archive\", \"erlang_nif\", \"erlang_test\")\n\n"
+	shopServer = "{application, shop, [{vsn, \"1.0\"}, {mod, {shop, []}}]}.\n"
 	shopApp    = "{application, shop, [{vsn, \"1.0\"}, {modules, []}, {applications, [kernel, stdlib]}]}.\n"
 )
 
@@ -45,6 +46,39 @@ func TestErlangTargetsWithTheirOwnNames(t *testing.T) {
 				{Write: files{"rebar.config": "{escript_main_app, shop}.\n{escript_emu_args, \"%%! +S 1\\n\"}.\n"}, Want: files{"shop.headers": `["shebang","{emu_args,\"+S1-escriptmainshop\"}"]`}},
 				{Remove: []string{"src/shop.erl", "src/cart.erl"}, Want: files{"shop": "", "shop_app": ""}},
 			},
+		},
+		{
+			name: "an application with a start module gets a server, which leaves with it",
+			steps: []fixture.Step{
+				{Write: files{"src/shop.app.src": shopServer, "src/shop.erl": module("shop")}, Want: files{"shop": "erlang_app", "server": "erlang_binary", "server.app": `":shop"`, "server.sys_config": ""}},
+				{Write: files{"rebar.config": "{shell, [{apps, [shop]}, {config, \"config/sys.config\"}]}.\n"}, Want: files{"server.sys_config": ""}},
+				{Write: files{"config/sys.config": "[].\n"}, Want: files{"server.sys_config": `"config/sys.config"`}},
+				{Remove: []string{"config/sys.config"}, Want: files{"server": "erlang_binary", "server.sys_config": ""}},
+				{Remove: []string{"src/shop.erl"}, Want: files{"shop": "", "server": ""}},
+			},
+		},
+		{
+			name:  "a server that someone wrote keeps its configuration",
+			build: loadErlang + erlangTarget("erlang_app", "shop", `srcs = ["src/shop.erl"]`) + erlangTarget("erlang_binary", "server", `app = ":shop"`, `sys_config = "config/prod.config"`),
+			steps: []fixture.Step{{
+				Write: files{"src/shop.app.src": shopServer, "src/shop.erl": module("shop"), "rebar.config": "{shell, [{config, \"config/sys.config\"}]}.\n", "config/sys.config": "[].\n", "config/prod.config": "[].\n"},
+				Want:  files{"server.sys_config": `"config/prod.config"`, "shop_server": ""},
+			}},
+		},
+		{
+			name:  "a program that someone wrote for the application stays the only one",
+			build: loadErlang + erlangTarget("erlang_app", "shop", `srcs = ["src/shop.erl"]`) + erlangTarget("erlang_binary", "till", `app = ":shop"`),
+			steps: []fixture.Step{{
+				Write: files{"src/shop.app.src": shopServer, "src/shop.erl": module("shop")},
+				Want:  files{"till.app": `":shop"`, "server": "", "shop_server": ""},
+			}},
+		},
+		{
+			name: "an application with an escript gets no server",
+			steps: []fixture.Step{{
+				Write: files{"rebar.config": "{escript_name, till}.\n", "src/shop.app.src": shopServer, "src/shop.erl": module("shop")},
+				Want:  files{"till": "erlang_escript_archive", "server": ""},
+			}},
 		},
 		{
 			name:  "an application that has the name keeps it",

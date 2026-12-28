@@ -10,6 +10,7 @@ go_library(
     srcs = [
         "adopt.go",
         "doc.go",
+        "globals.go",
         "lang.go",
         "naming.go",
         "types.go",
@@ -38,6 +39,7 @@ go_test(
         "lang_test.go",
         "naming_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":typescript"],
     deps = [
         "//gazelle/common/fixture",

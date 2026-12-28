@@ -17,6 +17,7 @@ def _scalafix_dialect_case(name, source):
 JVM_CASES = [
     {
         "name": "real_result_pmd_clean",
+        "clean": [{"tool": "pmd", "path": "core/quality/testdata/jvmclean/Clean.java"}],
         "target": "//core/quality/testdata/jvmclean:java_clean",
         "config": "shared",
         "tool": "pmd",
@@ -27,6 +28,7 @@ JVM_CASES = [
     },
     {
         "name": "real_result_detekt_clean",
+        "clean": [{"tool": "detekt", "path": "core/quality/testdata/jvmclean/Clean.kt"}],
         "target": "//core/quality/testdata/jvmclean:kotlin_clean",
         "config": "shared",
         "tool": "detekt",
@@ -104,6 +106,18 @@ JVM_CASES = [
         "class": "scala",
         "contains": ["missing_deps", "sc_kept_helper"],
         "absent": ["Fatal error"],
+        "linux_arm64": True,
+        "macos_arm64": True,
+    },
+    {
+        "name": "real_result_scalac_unnamed_dep",
+        "target": "//scala/tests/fixtures/unnamed_deps:caller_2_13_18",
+        "config": "shared",
+        "tool": "scalac",
+        "capability": "typecheck",
+        "class": "scala",
+        "contains": [],
+        "absent": ["missing_deps", "Fatal error"],
         "linux_arm64": True,
         "macos_arm64": True,
     },

@@ -1,4 +1,10 @@
-import { existsSync, readFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +24,8 @@ const PLUGINS = {
 	"prettier-plugin-gherkin": [".feature"],
 	"@prettier/plugin-php": [".php"],
 };
+const PHP_PLUGIN = "@prettier/plugin-php";
+const PHP_SHEBANG = /^#!.*[/ \t]php[0-9.]*([ \t]|$)/;
 const DOCKERFILE_PLUGIN = "prettier-plugin-sh";
 const RESERVED = [
 	"--config",
@@ -91,6 +99,13 @@ function isHelmOnly(arg) {
 	}
 	return false;
 }
+function isPhpProgram(file) {
+	if (file.startsWith("-") || path.extname(file) !== "" || !existsSync(file)) {
+		return false;
+	}
+	const [firstLine] = readFileSync(file, "utf8").split("\n", 1);
+	return PHP_SHEBANG.test(firstLine);
+}
 function isDockerfileName(file) {
 	const base = path.basename(file);
 	if (base.endsWith(".dockerignore")) {
@@ -121,7 +136,36 @@ function pluginsFor(names) {
 	if (lower.some(isDockerfileName)) {
 		needed.push(DOCKERFILE_PLUGIN);
 	}
+	if (names.some(isPhpProgram) && !needed.includes(PHP_PLUGIN)) {
+		needed.push(PHP_PLUGIN);
+	}
 	return needed.map((name) => fileURLToPath(import.meta.resolve(name)));
+}
+// Why: prettier looks up the plugins a config names from the working directory, which holds none of the plugins dx ships.
+async function linkConfigPlugins(config, sources) {
+	const { resolveConfig } = await import("prettier");
+	const configs = await Promise.all(
+		sources.map((file) =>
+			resolveConfig(file, { config, editorconfig: false }).catch(() => null),
+		),
+	);
+	const named = new Set(configs.flatMap((found) => found?.plugins ?? []));
+	const shipped = [...Object.keys(PLUGINS), DOCKERFILE_PLUGIN];
+	for (const name of shipped.filter((entry) => named.has(entry))) {
+		const stub = path.resolve("node_modules", name);
+		if (!existsSync(stub)) {
+			mkdirSync(stub, { recursive: true });
+			writeFileSync(
+				path.join(stub, "package.json"),
+				JSON.stringify({ type: "module", main: "index.js" }),
+			);
+			writeFileSync(
+				path.join(stub, "index.js"),
+				`import * as plugin from ${JSON.stringify(import.meta.resolve(name))};\nexport default plugin.default ?? plugin;\n`,
+			);
+			process.on("exit", () => rmSync(stub, { recursive: true }));
+		}
+	}
 }
 function inChart(file) {
 	let dir = path.dirname(path.resolve(file));
@@ -138,6 +182,7 @@ async function isOtherChartFile(arg) {
 	if (
 		arg.startsWith("-") ||
 		arg.toLowerCase().endsWith(".template") ||
+		isPhpProgram(arg) ||
 		!inChart(arg)
 	) {
 		return false;
@@ -162,12 +207,21 @@ if (
 ) {
 	process.exit(0);
 }
-const files = forwarded
-	.filter((arg) => !arg.startsWith("-"))
-	.map((arg) => arg.toLowerCase());
-const plugins = pluginsFor(files).map((plugin) => `--plugin=${plugin}`);
+const paths = forwarded.filter((arg) => !arg.startsWith("-"));
+const files = paths.map((arg) => arg.toLowerCase());
+if (dxConfig !== undefined) {
+	await linkConfigPlugins(dxConfig, paths);
+}
+const plugins = pluginsFor(paths).map((plugin) => `--plugin=${plugin}`);
+const phpPrograms = paths.some(isPhpProgram);
 const dockerfiles = files.length > 0 && files.every(isDockerfileName);
 const parser = dockerfiles ? ["--parser=dockerfile"] : [];
+if (
+	phpPrograms &&
+	paths.every((arg) => arg.toLowerCase().endsWith(".php") || isPhpProgram(arg))
+) {
+	parser.push("--parser=php");
+}
 function templateParser(file) {
 	const lower = file.toLowerCase();
 	if (lower.endsWith(".json")) {

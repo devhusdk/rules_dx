@@ -1,0 +1,41 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_binary", "elixir_library", "elixir_test")
+
+elixir_app(
+    name = "server",
+    testonly = True,
+    srcs = ["lib/server.ex"],
+    app_module = "Server",
+    app_version = "0.1.0",
+    mix_config = ["config/config.exs"],
+    deps = ["//elixir/tests/fixtures/mix_config"],
+)
+
+elixir_binary(
+    name = "run",
+    testonly = True,
+    app = ":server",
+    runtime_config = "config/runtime.exs",
+)
+
+elixir_test(
+    name = "server_test",
+    srcs = [
+        "test/server_test.exs",
+        "test/test_helper.exs",
+    ],
+    tools = [":run"],
+)
+
+elixir_library(
+    name = "elixir_files",
+    srcs = [
+        "config/config.exs",
+        "config/runtime.exs",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

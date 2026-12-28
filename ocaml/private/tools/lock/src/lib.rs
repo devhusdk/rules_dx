@@ -12,13 +12,14 @@ use std::fs;
 use std::io::{self, Cursor, ErrorKind};
 use std::path::{Path, PathBuf};
 
+use bzip2::read::MultiBzDecoder;
 use dx_archive::{EntryKind, Format, Limits};
 use dx_atomic_fs::write_scratch;
 use dx_lock::{
     Archive, Download, Error, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
     Upgrade,
 };
-use dx_lockfiles::opam::{self, Checksum, LOCKED_SUFFIX, Source};
+use dx_lockfiles::opam::{self, Checksum, Dependency, LOCKED_SUFFIX, Source};
 use dx_os_sys_core::fs::link_dir;
 use dx_path::without_verbatim;
 use libraries::{Contents, Files};
@@ -41,6 +42,8 @@ const MANIFEST_SUFFIX: &str = ".opam";
 const SWITCH: &str = "dx";
 
 pub const UNPINNED: &str = "opam_unpinned";
+
+const PLATFORM_VARIABLES: [&str; 5] = ["arch", "os", "os-distribution", "os-family", "os-version"];
 
 const DUNE: &str = "opam_dune";
 
@@ -75,6 +78,7 @@ impl fmt::Debug for Opam<'_> {
 struct Entry {
     deps: BTreeSet<String>,
     optional: BTreeSet<String>,
+    platform_deps: BTreeSet<String>,
     source: Option<Source>,
 }
 
@@ -88,7 +92,8 @@ struct Links {
 impl Links {
     fn follow(&mut self, entry: &Entry, entries: &BTreeMap<String, Entry>) {
         for dep in &entry.deps {
-            if !self.seen.insert(dep.clone()) {
+            let is_other_platform = entry.platform_deps.contains(dep) && !entries.contains_key(dep);
+            if is_other_platform || !self.seen.insert(dep.clone()) {
                 continue;
             }
             match entries.get(dep) {
@@ -221,17 +226,26 @@ impl<'download> Opam<'download> {
             }
         })?;
         let failed = |error: dx_lockfiles::Error| Error::new(format!("{name} {version} {error}"));
-        let named = |field: &str| {
+        let named = |field: &str| -> Result<Vec<Dependency>, Error> {
             Ok(opam::dependencies(&text, field)
                 .map_err(failed)?
                 .into_iter()
                 .filter(|dep| !dep.dev && !opam::is_toolchain(&dep.name) && dep.name != name)
-                .map(|dep| dep.name)
                 .collect())
         };
+        let deps = named("depends")?;
         Ok(Entry {
-            deps: named("depends")?,
-            optional: named("depopts")?,
+            platform_deps: deps
+                .iter()
+                .filter(|dep| {
+                    dep.filter
+                        .split(' ')
+                        .any(|word| PLATFORM_VARIABLES.contains(&word))
+                })
+                .map(|dep| dep.name.clone())
+                .collect(),
+            deps: deps.into_iter().map(|dep| dep.name).collect(),
+            optional: named("depopts")?.into_iter().map(|dep| dep.name).collect(),
             source: opam::source(&text).map_err(failed)?,
         })
     }
@@ -345,7 +359,12 @@ impl<'download> Opam<'download> {
 
 impl Resolver for Opam<'_> {
     #[inline]
-    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
+    fn resolve(
+        &self,
+        scratch: &Scratch,
+        _old: Option<&Lock>,
+        known: Option<&Lock>,
+    ) -> Result<Resolution, Error> {
         let manifests = names(scratch, MANIFEST_SUFFIX)?;
         let mut pins = locked_pins(scratch, &manifests)?;
         if is_incomplete(scratch, &manifests, &pins)? {
@@ -353,7 +372,7 @@ impl Resolver for Opam<'_> {
             pins = locked_pins(scratch, &manifests)?;
         }
         Ok(Resolution {
-            packages: self.packages(&pins, old)?,
+            packages: self.packages(&pins, known)?,
         })
     }
 
@@ -487,11 +506,11 @@ fn files(bytes: &[u8], format: Format) -> io::Result<Files> {
         max_entries: 1 << 16_i32,
         ..Limits::default()
     };
-    dx_archive::visit(Cursor::new(bytes), format, limits, |path, kind, body| {
-        let Some((_, name)) = path.trim_start_matches("./").split_once('/') else {
+    let add = |entry: &dx_archive::Entry<'_>, body: &mut dyn io::Read| {
+        let Some((_, name)) = entry.name.trim_start_matches("./").split_once('/') else {
             return Ok(());
         };
-        if kind != EntryKind::File {
+        if entry.kind != EntryKind::File {
             return Ok(());
         }
         let text = if libraries::is_wanted(name) {
@@ -503,7 +522,17 @@ fn files(bytes: &[u8], format: Format) -> io::Result<Files> {
         };
         let _new = found.insert(name.to_owned(), text);
         Ok(())
-    })?;
+    };
+    match format {
+        Format::Tar => dx_archive::visit_decoded_layer(bytes, limits, add),
+        Format::TarBz2 => dx_archive::visit_decoded_layer(MultiBzDecoder::new(bytes), limits, add),
+        Format::TarGz => dx_archive::visit_decoded_layer(
+            dx_archive::gunzip(bytes, limits.max_total_bytes)?.as_slice(),
+            limits,
+            add,
+        ),
+        Format::Zip => dx_archive::visit_entries(Cursor::new(bytes), format, limits, add),
+    }?;
     Ok(found)
 }
 
@@ -578,4 +607,37 @@ pub fn run_process(args: &[String]) -> i32 {
             })
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use bzip2::Compression;
+    use bzip2::write::BzEncoder;
+    use dx_archive_testing::RawTar;
+    use std::io::Write as _;
+
+    use super::*;
+
+    #[test]
+    fn an_archive_with_a_file_name_that_windows_refuses_is_read() {
+        let mut writer = RawTar::new();
+        for name in ["top/fuzz/id:000000,src:000001", "top/aux.ml"] {
+            writer.add_file(name, b"").expect("append");
+        }
+        let tar = writer.finish().expect("tar");
+        let mut encoder = BzEncoder::new(Vec::new(), Compression::fast());
+        encoder.write_all(&tar).expect("compress");
+        for (format, bytes) in [
+            (Format::TarBz2, encoder.finish().expect("tar.bz2")),
+            (Format::TarGz, dx_archive::gzip(&tar).expect("tar.gz")),
+            (Format::Tar, tar),
+        ] {
+            let found = files(&bytes, format).expect("files");
+            assert_eq!(
+                found.keys().collect::<Vec<_>>(),
+                ["aux.ml", "fuzz/id:000000,src:000001"],
+                "{format:?}"
+            );
+        }
+    }
 }

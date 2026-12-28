@@ -1,6 +1,6 @@
 """Writes the versions dx init scaffolds as a Rust source file."""
 
-load("//core/pins:dx_playwright.bzl", "DATA")
+load("@dx_pins_data//:dx_playwright.bzl", "DATA")
 load(
     ":versions.bzl",
     "TYPESCRIPT_VERSION",

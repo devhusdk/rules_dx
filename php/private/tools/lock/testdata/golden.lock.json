@@ -2,7 +2,7 @@
   "ecosystem": "composer",
   "inputs": {
     "composer.json": "569ca07dbed2322ea3841ccbb98719420f7f732c90ab75d6f8aca2802a20f8a5",
-    "composer.lock": "afdcf436180f3118051d5dd9e78e5602046ae097e8b811b3deab471b8928a8df",
+    "composer.lock": "40be230923bb50f0c55ae5d4e82156f19704371c2107979534e5eb277f5ab1e1",
     "php_version": "b7e530399dd53b0a87eb2b22dcdb8849f8495587263dffe62a41276f413581e1"
   },
   "packages": [
@@ -21,6 +21,7 @@
         "psr/http-message"
       ],
       "extra": {
+        "composer_functions": [],
         "composer_manifest": {
           "autoload": {
             "psr-4": {
@@ -56,6 +57,7 @@
       ],
       "deps": [],
       "extra": {
+        "composer_functions": [],
         "composer_manifest": {
           "name": "psr/http-message",
           "type": "library",

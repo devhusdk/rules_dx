@@ -1,16 +1,21 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-genrule(
+run_binary(
     name = "gen_gopls",
     srcs = [
         "//core/quality/configs/govet:config.json",
         "//core/quality/configs/staticcheck:config.conf",
     ],
     outs = ["gopls.json"],
-    cmd = "$(execpath :gen) $(execpath //core/quality/configs/govet:config.json) $(execpath //core/quality/configs/staticcheck:config.conf) > $@",
-    tools = [":gen"],
+    args = [
+        "$(execpath //core/quality/configs/govet:config.json)",
+        "$(execpath //core/quality/configs/staticcheck:config.conf)",
+        "$@",
+    ],
+    tool = ":gen",
     visibility = ["//visibility:private"],
 )
 

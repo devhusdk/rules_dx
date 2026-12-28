@@ -276,6 +276,7 @@ const ESLINT: ToolCase = ToolCase {
         "${scratch}/cfg/eslint.config.mjs",
         "-f",
         "json",
+        "--pass-on-unpruned-suppressions",
         "${files}",
     ],
     clean: exit(
@@ -295,6 +296,7 @@ const ESLINT: ToolCase = ToolCase {
             "${scratch}/cfg/eslint.config.mjs",
             "-f",
             "json",
+            "--pass-on-unpruned-suppressions",
             "--fix",
             "${files}",
         ],

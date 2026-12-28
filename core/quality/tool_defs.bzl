@@ -28,6 +28,7 @@ def config(
         root_key = "",
         pyproject_table = "",
         references = [],
+        refused = {},
         provided = [],
         kind = "file",
         ships_config = False,
@@ -38,10 +39,12 @@ def config(
         extensions = [],
         init_order = 0,
         rule_keys = [],
+        config_rule = "",
         lists_findings = False,
         unread = [],
-        format_needs_config = False):
-    """Returns a tool's config metadata; beside lists the files that the tool takes next to its config and no config names, such as a baseline, of which dx binds the first one present, base_file and the base_files it needs are paths in the tool's shipped config folder, root_only is for a tool that reads one config per run, root_key is the key by which a tool tells its root config, from whose folder it matches paths, provided lists the starts of the references that dx or the tool itself supplies, lists_findings marks a config that quotes the text its tool reports, so the tool never checks it, unread lists the root files the plain tool reads and dx does not, and format_needs_config marks a formatter that can change what a file renders, so it formats only targets that have a config of the tool."""
+        format_needs_config = False,
+        nearest = False):
+    """Returns a tool's config metadata; beside lists the files that the tool takes next to its config and no config names, such as a baseline, of which dx binds the first one present, base_file and the base_files it needs are paths in the tool's shipped config folder, root_only is for a tool that reads one config per run, root_key is the key by which a tool tells its root config, from whose folder it matches paths, provided lists the references that dx or the tool itself supplies, a folder with a slash at its end, refused maps the specs of refused_settings() to the reason why dx cannot follow such a setting, config_rule names the rule that a root BUILD file wraps the config in to give it dependencies, lists_findings marks a config that quotes the text its tool reports, so the tool never checks it, unread lists the root files the plain tool reads and dx does not, and format_needs_config marks a formatter that can change what a file renders, so it formats only targets that have a config of the tool, and nearest marks a tool that reads the config closest above each file, so a config in a folder is bound too."""
     if binds_base == None:
         binds_base = ships_config and kind == "file"
     if binds_base and (kind != "file" or not ships_config):
@@ -55,6 +58,7 @@ def config(
         base_files = base_files,
         beside = beside,
         comment = comment,
+        config_rule = config_rule,
         ext = ext,
         extend_base = extend_base,
         extensions = extensions,
@@ -64,9 +68,11 @@ def config(
         init_order = init_order,
         kind = kind,
         lists_findings = lists_findings,
+        nearest = nearest,
         provided = provided,
         pyproject_table = pyproject_table,
         references = references,
+        refused = refused,
         root_key = root_key,
         root_name = root_name,
         root_only = root_only,
@@ -115,7 +121,7 @@ def _ignore(texts = [], suffixes = [], pattern = "", reason = "", template = "",
     return struct(enforced_by = enforced_by, never = never, never_errors = never_errors, pattern = pattern, place = place, reason = reason, separator = separator, suffixes = suffixes, template = template, texts = texts)
 
 def ignore(texts, suffixes, pattern = "", reason = "", template = "", enforced_by = "", place = "", never = []):
-    """Returns one form of a tool's ignore, found by its texts, or by pattern where a text says too little: a finding, unless words follow what the reason regex matches after the marker, or the rule enforced_by already reports it. A text that starts with @, # or - is code and has to start its line or syntax node. With a place, dx check --accept-existing writes the template there, except for the rules in never."""
+    """Returns one form of a tool's ignore, found by its texts, or by pattern where a text says too little: a finding, unless words follow what the reason regex matches after the marker or stand in the group named reason, or the rule enforced_by already reports it. A text that starts with @, # or - is code and has to start its line or syntax node. A pattern that begins before the marker names it with the group marker. RULE_NAME matches one rule, and not the word all. With a place, dx check --accept-existing writes the template there, except for the rules in never."""
     if not texts or "" in texts or not suffixes or "" in suffixes:
         fail("ignore: name the texts and the file name endings")
     if bool(reason) != bool(template) or (reason and enforced_by):
@@ -131,6 +137,8 @@ def markers(ignores):
     if not ignores:
         fail("markers: name the ignores")
     return _suppressions(ignores = ignores)
+
+RULE_NAME = "(?:[\\w&&[^a]][\\w-]*|a(?:[-\\w&&[^l]][\\w-]*)?|al(?:[-\\w&&[^l]][\\w-]*)?|all[\\w-]+)"
 
 def own_guard(rule, template = "", place = "", separator = "", never = [], never_errors = False):
     """Returns the declaration of a tool whose suppression markers a rule already reports, with that rule. With a template and a place, dx check --accept-existing writes the template there, with separator between its rules, except for the rules in never, and with never_errors for errors. A template that ends in {rule} ({reason}) repeats that part for each finding."""

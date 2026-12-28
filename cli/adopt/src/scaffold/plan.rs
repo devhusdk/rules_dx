@@ -1,7 +1,8 @@
 use super::editor::{EditorTools, render_editor_recommendations, render_editor_settings};
 use super::workflow::{
-    CONSUMER_WORKFLOW_PATH, CiProvider, DEFAULT_BRANCH_FALLBACK, RELEASE_WORKFLOW_PATH,
-    detect_default_branch, render_consumer_caller_for, render_gitlab_caller, render_release_caller,
+    CONSUMER_CALLER, CONSUMER_WORKFLOW_PATH, CiProvider, DEFAULT_BRANCH_FALLBACK,
+    RELEASE_WORKFLOW_PATH, detect_default_branch, existing_caller, render_consumer_caller_for,
+    render_gitlab_caller, render_release_caller,
 };
 use super::{FileKind, ScaffoldFile, with_header};
 use crate::AdoptError;
@@ -33,7 +34,7 @@ pub(crate) const ENVRC_CONTENT: &str = concat!(
     "watch_file .cache/dx/current\n",
 );
 
-pub(super) const IGNORED_DIRS: [&str; 2] = ["**/node_modules", state::LOCAL_DIR];
+pub(super) const IGNORED_DIRS: [&str; 3] = ["**/node_modules", "**/.venv", state::LOCAL_DIR];
 
 const EOL_ATTRIBUTES: &str = concat!(
     "* text=auto eol=lf\n",
@@ -65,7 +66,7 @@ pub(crate) fn devcontainer_json(repo: &str) -> String {
     )
 }
 
-pub(super) fn generated_patterns() -> Vec<&'static str> {
+fn generated_patterns() -> Vec<&'static str> {
     iter::once(BAZEL_LOCK)
         .chain(dx_ecosystems::lock_files().iter().map(String::as_str))
         .collect()
@@ -170,6 +171,16 @@ pub fn plan_init_files_at(
         &tools,
         provider,
     )?;
+    if let Some(caller) = existing_caller(root).map_err(|error| AdoptError::ReadFile {
+        detail: error.to_string(),
+        path: ".github/workflows".to_owned(),
+    })? {
+        for file in &mut files {
+            if file.path == CONSUMER_CALLER {
+                file.path.clone_from(&caller);
+            }
+        }
+    }
     if !root.join(RELEASE_CALLER).exists() && !deployments.exist(&tree)? {
         files.retain(|file| file.path != RELEASE_CALLER);
     }
@@ -238,7 +249,7 @@ pub(super) fn plan_init_files_full(
             ScaffoldFile {
                 content: render_consumer_caller_for(repo, branch),
                 kind: FileKind::CiPin(CONSUMER_WORKFLOW_PATH),
-                path: ".github/workflows/ci.yml".to_owned(),
+                path: CONSUMER_CALLER.to_owned(),
             },
             ScaffoldFile {
                 content: with_header(

@@ -33,7 +33,15 @@ function Invoke-DxPester {
         $config.CodeCoverage.Path = @($sources | ForEach-Object { $_.Path })
     }
     $session = $PSCmdlet.SessionState
+    # Why: Bazel fails a test that leaves this file behind, and a test that ends the process leaves it.
+    $exitFile = $env:TEST_PREMATURE_EXIT_FILE
+    if ($exitFile) {
+        [System.IO.File]::WriteAllText($exitFile, '')
+    }
     $result = $session.InvokeCommand.InvokeScript($session, [scriptblock]::Create('Invoke-Pester -Configuration $args[0]'), $config)[0]
+    if ($exitFile) {
+        [System.IO.File]::Delete($exitFile)
+    }
     if (-not $result) {
         exit 1
     }
@@ -65,6 +73,41 @@ function Get-DxTestScript {
     )
     $path = Get-DxRunfilesPath $Rlocation
     [pscustomobject]@{ Path = $path; HoldsPesterBlocks = Test-DxPesterFile $path }
+}
+
+function Get-DxErrorOutput {
+    <#
+    .SYNOPSIS
+        Returns the command that prints the errors of a test script, and the table where it notes an unknown command.
+    .DESCRIPTION
+        The command is named Out-Default, because PowerShell lets a native program write straight to
+        the console only in front of a command with that name.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param()
+    $command = New-Item -Path Function: -Name Out-Default -Value {
+        param(
+            [Parameter(Mandatory)]
+            [hashtable]$Found,
+            [Parameter(ValueFromPipeline)]
+            [System.Management.Automation.ErrorRecord]$ErrorRecord
+        )
+        begin {
+            $console = { Microsoft.PowerShell.Core\Out-Default }.GetSteppablePipeline()
+            $console.Begin($true)
+        }
+        process {
+            if ($ErrorRecord.FullyQualifiedErrorId -eq 'CommandNotFoundException') {
+                $Found.UnknownCommand = $true
+            }
+            $console.Process($_)
+        }
+        end {
+            $console.End()
+        }
+    }
+    [pscustomobject]@{ Command = $command; Found = @{ UnknownCommand = $false } }
 }
 
 function Test-DxPesterFile {
@@ -289,4 +332,4 @@ function ConvertTo-DxXmlText {
     return $Text -replace '[^\t\n\r\x20-\uFFFD]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]', [char]0xFFFD
 }
 
-Export-ModuleMember -Function Get-DxTestScript, Invoke-DxPester
+Export-ModuleMember -Function Get-DxErrorOutput, Get-DxTestScript, Invoke-DxPester

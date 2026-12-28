@@ -1,5 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//capnproto:defs.bzl", "capnproto_library", "capnproto_rust_library")
+load("//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_library")
+load("//capnproto:rust.bzl", "capnproto_rust_library")
 
 package(default_visibility = ["//capnproto:__subpackages__"])
 
@@ -35,6 +36,50 @@ capnproto_rust_library(
     name = "dup_rs",
     library = ":dup",
     tags = ["manual"],
+)
+
+capnproto_library(
+    name = "strip_uplevel",
+    srcs = ["a/common.capnp"],
+    strip_import_prefix = "../dup",
+    tags = ["manual"],
+)
+
+capnproto_library(
+    name = "strip_elsewhere",
+    srcs = ["a/common.capnp"],
+    strip_import_prefix = "b",
+    tags = ["manual"],
+)
+
+capnproto_library(
+    name = "strip_a",
+    srcs = ["a/common.capnp"],
+    strip_import_prefix = "a",
+)
+
+capnproto_library(
+    name = "strip_b",
+    srcs = ["b/common.capnp"],
+    strip_import_prefix = "b",
+)
+
+capnproto_library(
+    name = "strip_clash",
+    tags = ["manual"],
+    deps = [
+        ":strip_a",
+        ":strip_b",
+    ],
+)
+
+capnproto_cc_library(
+    name = "strip_clash_cc",
+    tags = ["manual"],
+    deps = [
+        ":strip_a",
+        ":strip_b",
+    ],
 )
 
 starlark_library(

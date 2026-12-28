@@ -28,6 +28,7 @@ public final class JavacCheckTest {
     srcjar();
     sorted();
     JavacErrorProneCases.acceptsCleanCode();
+    JavacErrorProneCases.acceptsRelease();
     JavacErrorProneCases.findings();
     JavacErrorProneCases.consumerEnabled();
     JavacErrorProneCases.consumerOff();

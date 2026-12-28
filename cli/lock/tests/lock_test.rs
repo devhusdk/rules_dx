@@ -26,7 +26,12 @@ mod tests {
     }
 
     impl Resolver for Registry {
-        fn resolve(&self, scratch: &Scratch, _: Option<&Lock>) -> Result<Resolution, Error> {
+        fn resolve(
+            &self,
+            scratch: &Scratch,
+            _: Option<&Lock>,
+            _: Option<&Lock>,
+        ) -> Result<Resolution, Error> {
             self.starts.set(self.starts.get().saturating_add(1));
             let mut command = scratch.command(dx_testing::env_file("FIXTURE_RESOLVER"));
             let _configured = command.arg(dx_testing::env_file("REGISTRY_INDEX"));
@@ -41,7 +46,12 @@ mod tests {
     struct Fixed(Vec<Package>);
 
     impl Resolver for Fixed {
-        fn resolve(&self, _: &Scratch, _: Option<&Lock>) -> Result<Resolution, Error> {
+        fn resolve(
+            &self,
+            _: &Scratch,
+            _: Option<&Lock>,
+            _: Option<&Lock>,
+        ) -> Result<Resolution, Error> {
             Ok(Resolution {
                 packages: self.0.clone(),
             })
@@ -67,7 +77,12 @@ mod tests {
     }
 
     impl Resolver for Remembers {
-        fn resolve(&self, _: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
+        fn resolve(
+            &self,
+            _: &Scratch,
+            old: Option<&Lock>,
+            _known: Option<&Lock>,
+        ) -> Result<Resolution, Error> {
             let names = old.map(|lock| {
                 lock.packages
                     .iter()
@@ -86,7 +101,12 @@ mod tests {
     struct DropsState;
 
     impl Resolver for DropsState {
-        fn resolve(&self, scratch: &Scratch, _: Option<&Lock>) -> Result<Resolution, Error> {
+        fn resolve(
+            &self,
+            scratch: &Scratch,
+            _: Option<&Lock>,
+            _: Option<&Lock>,
+        ) -> Result<Resolution, Error> {
             fs::remove_file(scratch.set().join("fixture.state"))
                 .map_err(|error| Error::new(error.to_string()))?;
             Ok(Resolution {
@@ -101,8 +121,13 @@ mod tests {
     }
 
     impl Resolver for Toolchain {
-        fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
-            self.registry.resolve(scratch, old)
+        fn resolve(
+            &self,
+            scratch: &Scratch,
+            old: Option<&Lock>,
+            known: Option<&Lock>,
+        ) -> Result<Resolution, Error> {
+            self.registry.resolve(scratch, old, known)
         }
 
         fn toolchain_inputs(&self) -> Vec<PathBuf> {
@@ -151,7 +176,12 @@ mod tests {
     struct Parts(RefCell<Vec<String>>);
 
     impl Resolver for Parts {
-        fn resolve(&self, scratch: &Scratch, _: Option<&Lock>) -> Result<Resolution, Error> {
+        fn resolve(
+            &self,
+            scratch: &Scratch,
+            _: Option<&Lock>,
+            _: Option<&Lock>,
+        ) -> Result<Resolution, Error> {
             let mut names: Vec<String> = fs::read_dir(scratch.set())
                 .map_err(|error| Error::new(error.to_string()))?
                 .filter_map(Result::ok)
@@ -177,7 +207,12 @@ mod tests {
             Ok(vec!["one/fixture.json".to_owned()])
         }
 
-        fn resolve(&self, scratch: &Scratch, _: Option<&Lock>) -> Result<Resolution, Error> {
+        fn resolve(
+            &self,
+            scratch: &Scratch,
+            _: Option<&Lock>,
+            _: Option<&Lock>,
+        ) -> Result<Resolution, Error> {
             drop(
                 self.0
                     .replace(text(&scratch.set().join("one/fixture.json"))),
@@ -1224,6 +1259,11 @@ mod tests {
             serde_json::from_str(&text(&dx_testing::env_file("GOLDEN"))).expect("golden is JSON");
         for extra in [
             serde_json::json!({
+                "composer_duplicate_classes": ["Both"],
+                "composer_functions": [],
+                "composer_manifest": {"name": "acme/one", "type": "library"},
+            }),
+            serde_json::json!({
                 "fpm_branch": "main",
                 "fpm_defines": ["MAXRANK=7"],
                 "fpm_include_dirs": ["include", "extra/include"],
@@ -1234,6 +1274,8 @@ mod tests {
             serde_json::json!({
                 "swift_c_standard": null,
                 "swift_cxx_standard": "c++20",
+                "swift_declared_traits": {"Quiet": [], "default": ["Quiet"]},
+                "swift_requests": {"b": [{"name": "Quiet", "traits": ["Fast"]}]},
                 "swift_products": {"A": ["A"]},
                 "swift_targets": {"A": {"deps": [], "module": "A", "path": "Sources/A", "product_deps": ["b:B"], "srcs": ["Sources/A/a.swift"]}},
             }),

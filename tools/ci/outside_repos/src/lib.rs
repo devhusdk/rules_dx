@@ -20,7 +20,7 @@ pub const STEP_TIMEOUT: Duration = Duration::from_secs(3600);
 
 pub const REPO_TIMEOUT: Duration = Duration::from_secs(18_000);
 
-const BAZELRC: &str = ".bazelrc";
+const ALLOWANCE: &str = "    warnings_as_errors = False,";
 const BUILD: &[&str] = &["build", "--output=json"];
 const COMMIT_LENGTH: usize = 40;
 const DISPOSABLE: &str = "github-hosted";
@@ -40,6 +40,8 @@ pub struct Repo {
     pub expect_findings: Option<ExpectFindings>,
     #[serde(default)]
     pub user_steps: Vec<UserStep>,
+    #[serde(default)]
+    pub allow_warnings: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -78,25 +80,11 @@ pub struct UserStep {
     pub reason: String,
 }
 
-impl UserStep {
-    fn is_flag(&self) -> bool {
-        self.path == BAZELRC
-    }
-}
-
 impl Repo {
     #[inline]
     #[must_use]
     pub fn name(&self) -> &str {
         self.url.rsplit('/').next().unwrap_or(&self.url)
-    }
-
-    fn steps_of(&self, flags: bool) -> Vec<UserStep> {
-        self.user_steps
-            .iter()
-            .filter(|step| step.is_flag() == flags)
-            .cloned()
-            .collect()
     }
 }
 
@@ -109,7 +97,7 @@ pub enum Step {
     Generate,
     Baseline,
     Check,
-    UserFlags,
+    AllowWarnings,
     Build,
     Test,
 }
@@ -123,7 +111,7 @@ impl Step {
             Self::Generate => "generate",
             Self::Baseline => "baseline",
             Self::Check => "check",
-            Self::UserFlags => "user_flags",
+            Self::AllowWarnings => "allow_warnings",
             Self::Build => "build",
             Self::Test => "test",
         }
@@ -228,7 +216,6 @@ struct Event {
     correlation: Option<String>,
     #[serde(default)]
     skipped: Vec<Skipped>,
-    next: Option<String>,
     exit_code: Option<i32>,
     results_complete: Option<bool>,
 }
@@ -263,12 +250,6 @@ impl Event {
     }
 
     fn asks_for(&self, step: &UserStep) -> bool {
-        if step.is_flag() {
-            return self
-                .next
-                .as_ref()
-                .is_some_and(|next| next.contains(&format!("`{}`", step.line)));
-        }
         self.fix
             .as_ref()
             .is_some_and(|fix| fix.path == step.path && fix.directive == step.line)
@@ -308,7 +289,7 @@ enum Rule<'run> {
     ExitCode,
     Events,
     Tests(&'run [FailedTest]),
-    UserFlags(&'run [UserStep]),
+    Warnings,
     UserSteps(&'run [UserStep]),
     Baseline(&'run [FailedTest]),
     Findings(&'run Judge<'run>),
@@ -318,7 +299,7 @@ impl Rule<'_> {
     const fn judges_red(&self) -> bool {
         match self {
             Self::ExitCode | Self::Events => false,
-            Self::UserFlags(_) | Self::UserSteps(_) | Self::Baseline(_) => true,
+            Self::Warnings | Self::UserSteps(_) | Self::Baseline(_) => true,
             Self::Findings(judge) => judge.expected.is_some(),
             Self::Tests(expected) => !expected.is_empty(),
         }
@@ -389,6 +370,7 @@ pub fn parse_list(text: &str) -> Result<Vec<Repo>, String> {
             .map(|expected| &expected.reason)
             .chain(repo.expect_failed_tests.iter().map(|test| &test.reason))
             .chain(repo.user_steps.iter().map(|step| &step.reason))
+            .chain(&repo.allow_warnings)
             .any(|reason| reason.trim().is_empty())
         {
             return Err(format!("{url}: an exception has no reason"));
@@ -603,7 +585,7 @@ impl Runner {
             self.use_checkout(workspace)?;
             if self.add_user_steps(repo, workspace, &mut steps)? {
                 save(&steps)?;
-                let args = if repo.steps_of(false).is_empty() {
+                let args = if repo.user_steps.is_empty() {
                     FIRST_RUN
                 } else {
                     LATER_RUN
@@ -633,7 +615,7 @@ impl Runner {
         steps: &mut Vec<StepResult>,
         save: &Save<'_>,
     ) -> Result<(), String> {
-        self.add_user_flags(repo, workspace, steps)?;
+        self.allow_warnings(repo, workspace, steps)?;
         save(steps)?;
         let own = self.own_files(workspace)?;
         let expected = repo.expect_findings.as_ref();
@@ -756,46 +738,68 @@ impl Runner {
         workspace: &Workspace,
         steps: &mut Vec<StepResult>,
     ) -> Result<bool, String> {
-        let wanted = repo.steps_of(false);
+        let wanted = &repo.user_steps;
         if wanted.is_empty() {
             return Ok(true);
         }
-        let rule = Rule::UserSteps(&wanted);
+        let rule = Rule::UserSteps(wanted);
         steps.push(self.generate(repo, workspace, Step::UserSteps, FIRST_RUN, &rule)?);
-        self.add_asked(repo, workspace, Step::UserSteps, &wanted)
-    }
-
-    fn add_user_flags(
-        &self,
-        repo: &Repo,
-        workspace: &Workspace,
-        steps: &mut Vec<StepResult>,
-    ) -> Result<(), String> {
-        let wanted = repo.steps_of(true);
-        if wanted.is_empty() {
-            return Ok(());
-        }
-        let rule = Rule::UserFlags(&wanted);
-        steps.push(self.dx(repo, workspace, Step::UserFlags, BUILD, &rule)?);
-        let _added = self.add_asked(repo, workspace, Step::UserFlags, &wanted)?;
-        Ok(())
-    }
-
-    fn add_asked(
-        &self,
-        repo: &Repo,
-        workspace: &Workspace,
-        asked_by: Step,
-        wanted: &[UserStep],
-    ) -> Result<bool, String> {
-        let events = self.events(repo, asked_by)?;
-        if not_asked(wanted, &events).is_some() {
+        if not_asked(wanted, &self.events(repo, Step::UserSteps)?).is_some() {
             return Ok(false);
         }
         for step in wanted {
             add_line(&workspace.repo().join(&step.path), &step.line)?;
         }
         Ok(true)
+    }
+
+    fn allow_warnings(
+        &self,
+        repo: &Repo,
+        workspace: &Workspace,
+        steps: &mut Vec<StepResult>,
+    ) -> Result<(), String> {
+        if repo.allow_warnings.is_none() {
+            return Ok(());
+        }
+        let mut allowed = BTreeSet::new();
+        let mut spent = 0u64;
+        loop {
+            let mut result =
+                self.dx(repo, workspace, Step::AllowWarnings, BUILD, &Rule::Warnings)?;
+            spent = spent.saturating_add(result.cold_ms);
+            result.cold_ms = spent;
+            let events = self.events(repo, Step::AllowWarnings)?;
+            let asked = events
+                .iter()
+                .any(|event| event.code.as_deref() == Some("warnings_as_errors"));
+            let mut added = false;
+            if result.passed && asked {
+                for target in events
+                    .iter()
+                    .filter(|event| event.name == "build_failure")
+                    .filter_map(|event| event.target.as_deref())
+                {
+                    let rule = rule_of(target);
+                    if allowed.insert(rule.to_owned()) {
+                        result.failure = allow_rule(&workspace.repo(), rule)?;
+                        result.passed = result.failure.is_none();
+                        added = result.passed;
+                    }
+                }
+                if result.passed && !added {
+                    result.failure =
+                        Some("dx still asks to allow warnings that are allowed".to_owned());
+                }
+            } else if result.passed && allowed.is_empty() {
+                result.failure = Some("dx does not ask to allow warnings".to_owned());
+            }
+            result.passed = result.failure.is_none();
+            if !added {
+                steps.push(result);
+                return Ok(());
+            }
+        }
     }
 
     fn generate(
@@ -952,8 +956,8 @@ impl Runner {
         if let Rule::UserSteps(steps) = rule {
             return Ok(other_than_asked(steps, &events, status));
         }
-        if let Rule::UserFlags(steps) = rule {
-            return Ok(not_asked(steps, &events).or_else(|| cut_off(&events, status)));
+        if matches!(rule, Rule::Warnings) {
+            return Ok(cut_off(&events, status));
         }
         if let Rule::Tests(expected @ [_, ..]) = rule {
             return Ok(other_failed_tests(expected, &events, status));
@@ -1341,6 +1345,40 @@ fn read(path: &Path) -> Result<String, String> {
     fs::read(path)
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
         .map_err(|error| format!("read {}: {error}", path.display()))
+}
+
+fn rule_of(target: &str) -> &str {
+    target
+        .rsplit_once("_upstream")
+        .map_or(target, |(rule, _part)| rule)
+}
+
+fn allow_rule(root: &Path, rule: &str) -> Result<Option<String>, String> {
+    let Some((package, name)) = rule
+        .strip_prefix("//")
+        .and_then(|label| label.split_once(':'))
+    else {
+        return Ok(Some(format!("{rule} is not a target of the repository")));
+    };
+    let dir = root.join(package);
+    for candidate in std::iter::once(name).chain(name.strip_suffix("_test_app")) {
+        let named = format!("    name = \"{candidate}\",\n");
+        for file in ["BUILD.bazel", "BUILD"] {
+            let path = dir.join(file);
+            if !path.is_file() {
+                continue;
+            }
+            let text = read(&path)?;
+            if text.contains(&named) {
+                if !text.contains(&format!("{named}{ALLOWANCE}\n")) {
+                    let allowed = text.replacen(&named, &format!("{named}{ALLOWANCE}\n"), 1);
+                    write(&path, allowed.as_bytes())?;
+                }
+                return Ok(None);
+            }
+        }
+    }
+    Ok(Some(format!("no BUILD file declares {rule}")))
 }
 
 fn add_line(path: &Path, line: &str) -> Result<(), String> {

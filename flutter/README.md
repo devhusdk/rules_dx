@@ -18,24 +18,37 @@ Your `MODULE.bazel` needs only `bazel_dep(name = "rules_dx")`.
 [`tests/consumer`](https://github.com/devhusdk/rules_dx/blob/main/flutter/tests/consumer) is a minimal project.
 To use another Flutter version, see [Toolchain](#toolchain).
 
-When your code imports pub packages, add a `pubspec.lock` and declare a hub
-with the `pub` extension. A hub is a Bazel repository that holds one target
-per locked package:
+### Pub packages
 
-```python
-pub = use_extension("@rules_dx//flutter:extensions.bzl", "pub")
-pub.from_lock(
-    name = "my_flutter_deps",
-    lock = "//app:pubspec.lock",
-)
-use_repo(pub, "my_flutter_deps")
-```
+List the packages in the `pubspec.yaml` of your app. Then:
 
-To write or refresh `pubspec.lock` for a package directory, run `pub get`
-from the pinned Flutter SDK:
+1. Write `pubspec.lock` with `pub get` from the pinned Flutter SDK. Run it again
+   when you change the packages by hand:
+
+   ```sh
+   bazel run @rules_dx//flutter:pub -- get --directory app
+   ```
+
+2. Run `dx generate --apply`. It adds the `@pub_deps` hub to `MODULE.bazel` and
+   the packages that you import to `deps`. A hub is a Bazel repository that
+   holds one target per locked package:
+
+   ```python
+   pub = use_extension("@rules_dx//flutter:extensions.bzl", "pub")
+   pub.from_lock(
+       name = "pub_deps",
+       lock = "//app:pubspec.lock",
+   )
+   use_repo(pub, "pub_deps")
+   ```
+
+Write the lock before you add these lines by hand. Without it, Bazel stops with
+an error.
+
+To add another package and refresh the lock:
 
 ```sh
-bazel run @rules_dx//flutter:pub -- get --directory <dir>
+dx add --apply pub_deps:http
 ```
 
 ## Quality
@@ -82,14 +95,14 @@ flutter_library(
     srcs = ["lib/home.dart", "lib/main.dart"],
     assets = ["images/logo.png"],
     package = ":pubspec-metadata",
-    deps = ["@my_flutter_deps//:flutter"],
+    deps = ["@pub_deps//:flutter"],
 )
 
 flutter_app(
     name = "shop_app",
     main = "lib/main.dart",
     package = ":pubspec-metadata",
-    deps = [":shop", "@my_flutter_deps//:flutter"],
+    deps = [":shop", "@pub_deps//:flutter"],
 )
 
 flutter_web_app(
@@ -103,6 +116,9 @@ flutter_web_app(
   of `pubspec.yaml` names. A font with a weight or style gets a
   `flutter_font`. With `uses-material-design: true`, the library also depends
   on `@rules_dx//flutter:material_icons`.
+- The app depends on the library when `lib/main.dart` imports another file of
+  the package, or when the library has assets, shaders or fonts. Otherwise
+  the app depends on `material_icons` itself.
 - It tells you about an asset that is missing, and about one with `flavors`,
   which you add by hand.
 - An app, a font family or a `glob()` that you wrote stays as you wrote it.
@@ -182,3 +198,45 @@ flutter.use_sdk(name = "next")
 
 To use it for one build, pass `--@rules_dx//flutter:sdk=next`. If you name an
 SDK that you did not declare, the build fails and lists the names you can use.
+
+### Your own Flutter checkout
+
+To build with the framework of your flutter/flutter checkout and the engine of a
+release, add this to `MODULE.bazel`:
+
+```python
+bazel_dep(name = "rules_flutter", version = "0.4.1")
+
+local_framework = use_repo_rule("@rules_flutter//flutter:local_sdk.bzl", "flutter_local_framework")
+
+local_framework(name = "my_framework")
+
+flutter = use_extension("@rules_dx//flutter:extensions.bzl", "flutter")
+flutter.custom_framework(
+    name = "mine",
+    flutter_version = "3.50.2",
+    framework = "@my_framework",
+)
+flutter.use_sdk(name = "mine")
+```
+
+Then put the path of your checkout in `user.bazelrc`:
+
+```text
+common --repo_env=FLUTTER_CHECKOUT=/home/me/flutter
+```
+
+The next build uses your edits to the framework.
+
+If you also built the engine in the checkout, you need only the path and these
+lines:
+
+```python
+flutter = use_extension("@rules_dx//flutter:extensions.bzl", "flutter")
+flutter.checkout(name = "local")
+flutter.use_sdk(name = "local")
+```
+
+For `flutter.custom_engine` and `flutter.custom_sdk`, see
+[Replacing one half](https://github.com/aran/rules_flutter#replacing-one-half)
+in the rules_flutter README.

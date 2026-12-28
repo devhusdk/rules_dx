@@ -1,7 +1,7 @@
 {
   "ecosystem": "nuget",
   "inputs": {
-    "Directory.Packages.props": "9d06397fe1d079de10333439439ec4cbec2c029ed0136132159aa79697ebd008",
+    "Directory.Packages.props": "448538c242b3378b62eb007e5b7ed8055a6b26d26bbbe508627e5a8cf9e762cc",
     "target_framework": "1deed2da8e01d678a85ca593ddeed74463f49a0aaee5b7a85f3e17610cad14f2"
   },
   "packages": [
@@ -214,6 +214,29 @@
         "Pb.Enumvalue"
       ],
       "version": "3.37.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "321a9cab545678fb701292fe00bf0a8d96d2db0c8de603b68bc378918bf36ee0",
+          "type": "zip",
+          "urls": [
+            "https://api.nuget.org/v3-flatcontainer/grpc.core.api/2.85.0/grpc.core.api.2.85.0.nupkg"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "nuget_sha512": "sha512-cST3EWMGNmsEqHFPIRwSrhgd1B3bEvUlWss8IpjcjqQV1I8oN6fGZj75KdqFkuU0zdv8RZWDBaA9A8yYIN3KGQ=="
+      },
+      "name": "Grpc.Core.Api",
+      "provides": [
+        "Grpc.Core",
+        "Grpc.Core.Api",
+        "Grpc.Core.Interceptors",
+        "Grpc.Core.Utils"
+      ],
+      "version": "2.85.0"
     },
     {
       "archives": [

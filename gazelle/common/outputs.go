@@ -40,6 +40,20 @@ func MayBeOutput(args language.GenerateArgs, kinds map[string]rule.KindInfo) fun
 	}
 }
 
+func unknownWriter(args language.GenerateArgs, kinds map[string]rule.KindInfo) func(name string) bool {
+	computed := args.File != nil && slices.ContainsFunc(args.File.Rules, computesOutputs)
+	undeclared := sync.OnceValue(func() *macroOutputs { return undeclaredOutputs(args, kinds) })
+	return func(name string) bool {
+		writers := undeclared()
+		return (computed || writers.hasUnknown()) && !writers.namesByPattern(name)
+	}
+}
+
+func computesOutputs(r *rule.Rule) bool {
+	outs, ok := r.Attr("outs").(*build.ListExpr)
+	return ok && slices.ContainsFunc(outs.List, computedItem)
+}
+
 func packageOutputs(args language.GenerateArgs, rules []*rule.Rule) map[string]bool {
 	declared := RuleOutputs(rules...)
 	outputs := maps.Clone(declared)

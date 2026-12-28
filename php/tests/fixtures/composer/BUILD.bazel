@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("@rules_dx//php:defs.bzl", "php_binary", "php_library", "php_test")
 load("@rules_dx//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("@rules_dx//php/private:php.bzl", "php_autoload_tree", "php_composer_package", "php_package_tree", "php_shared_autoload")
@@ -11,7 +11,7 @@ package(
     default_visibility = ["//visibility:public"],
 )
 
-# gazelle:dx_ignore_import php Composer\InstalledVersions
+# gazelle:resolve php Symfony\Component\Runtime\SymfonyRuntime :runtime
 
 exports_files([
     "composer.json",
@@ -53,7 +53,10 @@ php_library(
 php_binary(
     name = "main",
     main = "bin/main.php",
-    deps = [":factory_deprecations"],
+    deps = [
+        ":factory",
+        ":factory_deprecations",
+    ],
 )
 
 php_test(
@@ -67,36 +70,82 @@ php_test(
     ],
 )
 
-php_binary(
-    name = "missing",
-    main = "bin/missing.php",
-    tags = [
-        "negative-fixture",
-        "no-typecheck",
-    ],
-)
-
 php_test(
     name = "cli_test",
     testonly = True,
     srcs = ["test/CliTest.php"],
     data = [
+        "bin/console",
         ":autoload_a",
         ":autoload_b",
+        ":console",
         ":main",
-        ":missing",
         "//php/private:shared_autoload.php",
         "//php/private:tool.php",
+        "//php/tests/fixtures/composer/missing",
+        "@php_composer//:composer.phar",
     ],
     env = {
+        "COMPOSER_PHAR": "$(rootpath @php_composer//:composer.phar)",
+        "CONSOLE_BIN": "$(rootpath :console)",
         "MAIN_BIN": "$(rootpath :main)",
-        "MISSING_BIN": "$(rootpath :missing)",
+        "MISSING_BIN": "$(rootpath //php/tests/fixtures/composer/missing)",
         "SHARED_AUTOLOAD": "$(rootpath //php/private:shared_autoload.php)",
         "TOOL": "$(rootpath //php/private:tool.php)",
         "TREE_A": "$(rootpaths :autoload_a)",
         "TREE_B": "$(rootpaths :autoload_b)",
     },
-    deps = ["@php_fixture_vendor//psr/http-message"],
+    deps = [
+        ":runtime",
+        "@php_fixture_vendor//psr/http-message",
+    ],
+)
+
+php_binary(
+    name = "console",
+    main = "bin/console",
+    deps = [":runtime"],
+)
+
+php_package_tree(
+    name = "runtime_files",
+    srcs = glob(["runtime/**"]),
+    files_root = "php/tests/fixtures/composer/runtime",
+    package = "symfony/runtime",
+)
+
+php_composer_package(
+    name = "runtime",
+    srcs = glob(["runtime/**"]),
+    autoload = ":autoload",
+    files_root = "runtime",
+    manifest_json = '{"name": "symfony/runtime", "version": "1.0.0", "autoload": {"psr-4": {"Symfony\\\\Component\\\\Runtime\\\\": ""}}}',
+    package = "symfony/runtime",
+    tree = ":runtime_files",
+    version = "1.0.0",
+)
+
+php_library(
+    name = "runtime_sources",
+    testonly = True,
+    srcs = ["runtime/SymfonyRuntime.php"],
+)
+
+php_test(
+    name = "package_cycle_test",
+    testonly = True,
+    srcs = ["test/PackageCycleTest.php"],
+    deps = [
+        "@php_fixture_vendor//league/flysystem",
+        "@php_fixture_vendor//league/flysystem-local",
+    ],
+)
+
+php_test(
+    name = "composer_vendor_test",
+    testonly = True,
+    srcs = ["test/ComposerVendorTest.php"],
+    deps = ["@php_fixture_vendor//composer/semver"],
 )
 
 php_shared_autoload(name = "autoload")
@@ -106,6 +155,13 @@ php_package_tree(
     srcs = ["cli/bin/cli.php"],
     files_root = "php/tests/fixtures/composer/cli",
     package = "dx/cli",
+)
+
+php_library(
+    name = "cli_sources",
+    testonly = True,
+    srcs = ["cli/bin/cli.php"],
+    deps = ["@php_fixture_vendor//psr/http-message"],
 )
 
 php_composer_package(
@@ -148,12 +204,6 @@ dx_typecheck_error_test(
     target = ":factory_type_dirty.typecheck",
 )
 
-dx_lock_check(
-    name = "composer_php.tests.fixtures.composer_lock_check",
-    ecosystem = "composer",
-    set = "composer_php.tests.fixtures.composer",
-)
-
 json_library(
     name = "json_files",
     srcs = ["composer.json"],
@@ -163,3 +213,5 @@ starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
+
+dx_dependency_set(name = "composer_php.tests.fixtures.composer")

@@ -6,16 +6,23 @@ load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:child_runfiles.bzl", "child_runfiles")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+exports_files(
+    [".gitattributes"],
+    visibility = ["//core/modules:__pkg__"],
+)
+
 go_library(
     name = "php",
     srcs = [
         "adopt.go",
         "bootstrap.go",
         "composer.go",
+        "data.go",
         "doc.go",
         "lang.go",
         "naming.go",
         "parser.go",
+        "programs.go",
         "roots.go",
         "stdlib.go",
     ],
@@ -51,10 +58,12 @@ go_test(
     name = "php_test",
     size = "small",
     srcs = [
+        "data_test.go",
         "lang_test.go",
         "naming_test.go",
         "parser_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":php"],
     deps = [
         "//gazelle/common/fixture",

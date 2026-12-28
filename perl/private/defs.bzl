@@ -8,6 +8,7 @@ load("//core:platform_support.bzl", "compatible_with")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//perl/private:platforms.bzl", PERL_SUPPORT = "PLATFORM_SUPPORT")
+load("//perl/private:program_check.bzl", "PROGRAM_CHECK_ATTRS", "declare_program_check")
 load("//perl/private:source_specs.bzl", "PERL_PROGRAM_SPECS", "PERL_SOURCE_EXTS", "PERL_SOURCE_SPECS")
 load("//perl/private/quality:checks.bzl", "PERL_CHECKS")
 load("//tools/docs/perl:aspect.bzl", "PERL_DOCS_ATTRS", "perl_library_docs")
@@ -43,8 +44,27 @@ _perl_binary_forward = dx_executable_forward_rule(
     "executable",
     dx_forward_spec(
         provides = DX_EXEC_PROVIDES,
+        extra_attrs = PROGRAM_CHECK_ATTRS,
     ),
 )
+
+def _perl_test_options(ctx, upstream, options = []):
+    """Returns the environment whose PERL5OPT loads DxRunfiles in every perl the test starts, then options, then the options of upstream. On Windows the launcher copies the runfiles, so no path leads out of them."""
+    module = ctx.file._perl_runfiles
+    windows = target_is_windows(ctx)
+    options = ([] if windows else ["-I" + module.short_path.rpartition("/")[0], "-MDxRunfiles"]) + options
+    own = dx_forwarded_run_environment(upstream).environment.get("PERL5OPT")
+    options += [own] if own else []
+    return {"PERL5OPT": " ".join(options)} if options else {}
+
+def _perl_test_environment(ctx, upstream):
+    """Loads DxRunfiles outside coverage; _perl_test_coverage sets the environment under coverage."""
+    if ctx.configuration.coverage_enabled:
+        return []
+    return [dx_forwarded_run_environment(upstream, _perl_test_options(ctx, upstream))]
+
+def _perl_test_runfiles(ctx):
+    return ctx.runfiles(files = [ctx.file._perl_runfiles])
 
 def _perl_test_coverage(ctx, upstream):
     """Loads the Devel::DxLcov collector in every perl the test starts."""
@@ -59,10 +79,7 @@ def _perl_test_coverage(ctx, upstream):
     dirs = [collector[0].short_path.removesuffix("/Devel/DxLcov.pm")]
     if upstream_env.get("PERL5LIB"):
         dirs.append(upstream_env["PERL5LIB"])
-    env = {
-        "PERL5LIB": sep.join(dirs),
-        "PERL5OPT": " ".join(["-d:DxLcov"] + ([upstream_env["PERL5OPT"]] if upstream_env.get("PERL5OPT") else [])),
-    }
+    env = {"PERL5LIB": sep.join(dirs)} | _perl_test_options(ctx, upstream, ["-d:DxLcov"])
     return struct(
         instrumented = instrumented,
         env = dx_forwarded_run_environment(upstream, env),
@@ -74,12 +91,15 @@ _perl_forward_test = dx_executable_forward_rule(
     "test",
     dx_forward_spec(
         provides = DX_EXEC_PROVIDES,
-        extra_attrs = dx_lcov_merger_attr() | {
+        extra_attrs = dx_lcov_merger_attr() | PROGRAM_CHECK_ATTRS | {
             "deps": attr.label_list(doc = "Perl libraries the target depends on.", providers = [PerlInfo]),
             "_perl_coverage": attr.label(default = Label("//perl/private/coverage:collector")),
+            "_perl_runfiles": attr.label(default = Label("//perl/private/runfiles:DxRunfiles.pm"), allow_single_file = True),
             "_windows_os": windows_os_attr(),
         },
         coverage_providers = _perl_test_coverage,
+        coverage_runfiles = _perl_test_runfiles,
+        extra_providers = _perl_test_environment,
     ),
 )
 
@@ -93,14 +113,14 @@ def perl_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     main = dx_infer_main("perl_binary", name, main, srcs, dx_main_candidates(name, ".pl"))
     kwargs = dx_language_kwargs(kwargs, PERL_COMPATIBLE_WITH)
     upstream = dict(kwargs, main = main)
-    dx_wrap_binary(name, _perl_binary, _perl_binary_forward, srcs, checks = PERL_CHECKS, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_binary(name, _perl_binary, _perl_binary_forward, srcs, checks = PERL_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = declare_program_check(name, dict(upstream, srcs = srcs)), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def perl_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over perl_test. main is name.pl, else the single src."""
     main = dx_infer_main("perl_test", name, main, srcs, dx_main_candidates(name, ".pl"))
     kwargs = dx_language_kwargs(kwargs, PERL_COMPATIBLE_WITH)
     upstream = dict(kwargs, main = main)
-    dx_wrap_test(name, _perl_test, _perl_forward_test, srcs, checks = PERL_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = {"deps": kwargs.get("deps", [])}, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_test(name, _perl_test, _perl_forward_test, srcs, checks = PERL_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = declare_program_check(name, dict(upstream, srcs = srcs, testonly = True)) | {"deps": kwargs.get("deps", [])}, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 _perl_benchmark_lib = dx_private_dep_rule(
     Label("//perl/private:bench"),

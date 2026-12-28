@@ -53,6 +53,11 @@ final class JavacErrorProneCases {
     expect(log.contains(NO_DIAGNOSTICS), "Error Prone is silent on clean code", log);
   }
 
+  static void acceptsRelease() throws IOException {
+    final String log = log("error_prone_release");
+    expect(log.contains(EXIT_OK), "--release works with Error Prone", log);
+  }
+
   static void findings() throws IOException {
     final String log = log("error_prone_findings");
     expect(log.contains(EXIT_FAILED), "Error Prone findings fail the build", log);

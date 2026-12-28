@@ -11,7 +11,7 @@ use core::str;
 use std::fs;
 use std::io::{self, Cursor};
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::thread;
 
 pub(crate) const PARALLEL_MAX: u32 = 16;
@@ -123,6 +123,88 @@ fn client(limits: FetchLimits) -> Result<dx_http::Client, FetchError> {
         detail: error.to_string(),
         url: String::new(),
     })
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Reply {
+    Changed { body: Vec<u8>, etag: Option<String> },
+    Unchanged,
+}
+
+pub(crate) fn ask(url: &str, etag: Option<&str>) -> Result<Reply, FetchError> {
+    let failed = |detail: String| FetchError::Fetch {
+        detail,
+        url: url.to_owned(),
+    };
+    if !advisory::is_accepted_url(url) {
+        return Err(FetchError::BadUrl {
+            url: url.to_owned(),
+        });
+    }
+    if let Some(source) = advisory::file_url_path(url) {
+        let body = fs::read(&source).map_err(|error| failed(error.to_string()))?;
+        return Ok(Reply::Changed { body, etag: None });
+    }
+    let condition: Vec<(&str, &str)> = etag.iter().map(|&value| ("If-None-Match", value)).collect();
+    let response = client(DEFAULT_LIMITS)?
+        .send(
+            dx_http::Method::Get,
+            url,
+            &condition,
+            dx_http::Body::Empty,
+            BODY_LIMIT,
+        )
+        .map_err(|error| failed(error.to_string()))?;
+    let served = response
+        .headers
+        .get("etag")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    reply(response.status, etag.is_some(), served, response.body).map_err(failed)
+}
+
+static CLIENT: OnceLock<Result<dx_http::Client, FetchError>> = OnceLock::new();
+
+#[inline]
+pub fn query(url: &str, body: Option<&[u8]>) -> Result<Vec<u8>, String> {
+    if !advisory::is_accepted_url(url) {
+        return Err(FetchError::BadUrl {
+            url: url.to_owned(),
+        }
+        .to_string());
+    }
+    if let Some(source) = advisory::file_url_path(url) {
+        return fs::read(&source).map_err(|error| format!("{url}: {error}"));
+    }
+    let client = CLIENT
+        .get_or_init(|| client(DEFAULT_LIMITS))
+        .as_ref()
+        .map_err(ToString::to_string)?;
+    let (method, content) = match body {
+        Some(bytes) => (dx_http::Method::Post, dx_http::Body::Bytes(bytes)),
+        None => (dx_http::Method::Get, dx_http::Body::Empty),
+    };
+    let response = client
+        .send(method, url, &[], content, BODY_LIMIT)
+        .map_err(|error| format!("{url}: {error}"))?;
+    if (200..=299).contains(&response.status) {
+        Ok(response.body)
+    } else {
+        Err(format!("{url} answered status {}", response.status))
+    }
+}
+
+pub(crate) fn reply(
+    status: u16,
+    conditional: bool,
+    etag: Option<String>,
+    body: Vec<u8>,
+) -> Result<Reply, String> {
+    match status {
+        304 if conditional => Ok(Reply::Unchanged),
+        200..=299 => Ok(Reply::Changed { body, etag }),
+        other => Err(format!("the source answered status {other}")),
+    }
 }
 
 #[inline]

@@ -12,3 +12,7 @@ expect() {
 finish() {
   [ "${failures}" -eq 0 ]
 }
+
+source_file() {
+  realpath "${BASH_SOURCE[0]}"
+}

@@ -70,6 +70,7 @@ Then run `dx check` and commit `.dx/bazelrc` with the config.
 - Set no `level` when you include the shipped rules, and do not include the two extensions below. PHPStan would run each shared rule twice, so errors double and a baseline no longer fits. Without the shipped rules, set a `level`.
 - dx uses the first of `.phpstan.neon`, `phpstan.neon`, `.phpstan.neon.dist`, `phpstan.neon.dist`, `.phpstan.dist.neon` and `phpstan.dist.neon`, and none in a subfolder.
 - A baseline, `.neon` or `.php`, counts when `includes` names it.
+- From a `.php` file in `includes`, `dx check` also takes each `.neon` or `.neon.dist` file that the file names as a whole quoted string, such as `__DIR__ . '/phpstan-baseline.neon'`.
 - Write plain paths inside the repo in `includes`, `bootstrapFiles`, `scanFiles` and `stubFiles`. `dx check` fails on a parameter such as `%rootDir%` there. It does not read `scanDirectories`: list the files in `scanFiles`.
 - You can include the rules of `phpstan-strict-rules` and `phpstan-deprecation-rules` from `vendor/phpstan/`. `dx check` uses its own copy of both, and fails on any other file in `vendor/`. It loads no extension on its own, also when you use `phpstan/extension-installer`.
 - For the bleeding edge rules, include `phar://phpstan.phar/conf/bleedingEdge.neon`.
@@ -112,6 +113,21 @@ Then run `dx check`.
 - Stylelint suppresses errors only. A rule that your config gives the severity `warning` still shows.
 - dx reads no `stylelint-suppressions.json` in a subfolder.
 
+### ESLint suppressions
+
+When your repo has an `eslint-suppressions.json` in the root, `dx check` hides the errors that it lists, with or without your own ESLint config. To write the file with your own ESLint, run:
+
+```shell
+npx eslint . --suppress-all
+```
+
+Then run `dx check`.
+
+- The file holds a count for each rule in each file. When a file has more errors of a rule than its count, `dx check` shows all of them.
+- An entry that is no longer needed does not fail `dx check`.
+- ESLint suppresses errors only. A rule that your config sets to `warn` still shows.
+- dx reads no `eslint-suppressions.json` in a subfolder.
+
 ### ansible-lint config
 
 When your repo has an ansible-lint config in the root, such as `.ansible-lint`, `dx check` uses it instead of the config rules_dx ships. To start from a copy of the shipped rules, run:
@@ -141,6 +157,26 @@ Then run `dx check` and commit `.dx/bazelrc` with the config.
 - `extends` can name only the rulesets that Redocly has built in, such as `recommended`. `dx check` fails on a path or a URL there, and on the keys `plugins` and `resolve`.
 - `dx check` hides the findings that a `.redocly.lint-ignore.yaml` in the root lists, but only when you have your own `redocly.yaml`. Redocly looks for the file next to its config.
 
+### actionlint config
+
+When your repo has a `.github/actionlint.yaml`, or a `.github/actionlint.yml`, `dx check` uses it for your GitHub workflows. If you have both, dx reads the `.yaml` file, as actionlint does. Use it to list the labels of your own runners, or to ignore messages in some workflows:
+
+```yaml
+self-hosted-runner:
+  labels:
+    - gpu-box
+paths:
+  .github/workflows/nightly.yml:
+    ignore:
+      - label "beta-box" is unknown
+```
+
+Run `dx sync` after you add the file, and commit `.dx/bazelrc` with it.
+
+- Paths in `paths` start at the workspace root. Each `ignore` entry is a regular expression that matches the message.
+- `dx check` fails when actionlint can't read the file. actionlint skips a key it does not know, so check the spelling of a key that has no effect.
+- `dx config override` does not work for actionlint. Write the file yourself.
+
 ### Configs you copy
 
 Some tools read one config file that cannot extend another, such as `hadolint` and its `.hadolint.yaml`. When your repo has that file in the root, `dx check` uses it instead of the config rules_dx ships. To start from a copy of the shipped rules, run:
@@ -161,6 +197,22 @@ Then run `dx check` and commit `.dx/bazelrc` with the config. The [config table]
 - `ty`: dx passes the import paths of each target itself, so a module in `root` or `extra-paths` is found only when a target in `deps` has it. Remove `python` and `typeshed` from `[environment]`: `dx typecheck` fails on a folder it does not have.
 - `ty`: dx does not read `[tool.ty]` in `pyproject.toml`. Move it to `ty.toml`.
 - `ty`: the shipped config accepts any import in a notebook. Keep its `[[overrides]]` section if you want that.
+- `fortitude`: a file that `dx check` names is checked even when `exclude` lists it. Set `force-exclude = true` to leave it out.
+- `fortitude`: dx does not read `[tool.fortitude]` in `pyproject.toml` or `[extra.fortitude]` in `fpm.toml`. Move it to `.fortitude.toml`.
+- `tflint`: dx has only the Terraform rules that tflint contains. `dx lint` fails on a `plugin` block for another ruleset, such as `aws`, on `version` or `source` in `plugin "terraform"`, and on `varfile`. dx lints each module folder on its own, so `call_module_type` has no effect.
+- `luals`: `workspace.library` can name a folder in your workspace or one below `${3rd}/`. A file in that folder is found only when a target in `deps` has it. `dx typecheck` fails on any other path, such as `$VIMRUNTIME`, and on `runtime.plugin`. If your editor needs one, give dx a second config through a [`dx_tool_config`](quality-tools.md#tool-config-files).
+- `luals`: dx sets `workspace.checkThirdParty` and `diagnostics.libraryFiles` itself.
+- `clang_tidy`: set `Checks`. clang-tidy has no checks of its own when you leave it out, and `dx lint` fails when none is on. `dx lint` also fails on `InheritParentConfig: true`, because dx reads no config above the workspace root.
+- `clang_tidy`: `HeaderFilterRegex` has no effect. dx reports findings only in the file it checks, not in the headers that file includes.
+- `scalafix`: dx has only the rules that scalafix contains. `dx lint` fails on an `include`, on a rule that starts with `file:`, `github:`, `https:` or `dependency:`, and when `rules` is empty.
+- `credo`: `checks: %{enabled: [...]}` replaces the list of checks, and `checks: [...]` changes the default list of Credo. `dx lint` fails on `requires` and `plugins`, because dx has only the checks that Credo contains.
+- `credo`: `included` has no effect, because dx checks the files of each target. dx does not check a file that `excluded` matches. The plain tool merges `.credo.exs` and `config/.credo.exs`, and dx reads only the first one.
+- `phpcs`: a `<rule ref>` can name a ruleset, a sniff or a folder in your repo. A path that starts with a dot starts at the folder of its ruleset, any other path at the workspace root. `dx lint` fails on a path that is not in your repo, such as one below `vendor`, and on `<autoload>`, `bootstrap`, `filter` and `installed_paths`. So a standard from Composer does not work.
+- `phpcs`: `<file>` and `basepath` have no effect. dx checks the files of each target.
+- `selene`: `std` and the `base` of a library can name files in your repo, such as `std/acme.yml` for `std = "lua54+std/acme"`. All of them start at the workspace root. `dx lint` fails on a library that is neither in your repo nor built in. For `roblox`, run `selene generate-roblox-std` and commit `roblox.yml`.
+- `selene`: a lint you leave out has the default level of selene. `exclude` has no effect, because dx checks the files of each target.
+- `swiftlint`: `child_config`, `parent_config` and `baseline` can name files in your repo. `dx lint` fails on a URL or a file that is missing, which the plain tool can ignore.
+- `swiftlint`: `included` and `excluded` have no effect. dx checks the files of each target. The default rule `statement_position` does not run, because it needs SourceKit. `dx lint` fails when you turn on another rule that needs it, such as `indentation_width`.
 - `hadolint`: `dx check` still asks for a digest on each base image and a reason in each ignore comment.
 - `perlcritic`: `dx check` still asks for `use warnings FATAL => 'all'` and a reason in each `## no critic`.
 
@@ -172,7 +224,7 @@ When your repo has a config for one of these formatters in the root, such as `.c
 - `dx config override` does not work for these tools. Write the file yourself.
 - `latexindent`: the plain tool reads these files only with `-l`, and then merges all of them. `dx format` reads the first one only.
 - `prettier`: dx does not read a JavaScript or TypeScript config, the `prettier` key in `package.json`, or `.prettierignore`.
-- `prettier`: `dx format` fails when your config has a `plugins` key that names an npm package. dx loads the plugins for XML, Gherkin, PHP, Astro, Svelte and Dockerfiles itself, so remove the key. If your editor needs it, give dx a second config without `plugins` through a [`dx_tool_config`](quality-tools.md#tool-config-files).
+- `prettier`: `plugins` can name `prettier-plugin-astro`, `prettier-plugin-svelte`, `prettier-plugin-gherkin`, `prettier-plugin-sh`, `@prettier/plugin-xml` and `@prettier/plugin-php`. dx uses its own version of each, and loads it for its file types also when you do not name it. `dx format` fails on any other npm package there. If your editor needs one, give dx a second config without it through a [`dx_tool_config`](quality-tools.md#tool-config-files).
 
 ### Config in a subfolder
 

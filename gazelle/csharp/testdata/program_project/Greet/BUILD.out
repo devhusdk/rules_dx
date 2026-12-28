@@ -1,0 +1,24 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "xml_library")
+load("@rules_dx//csharp:defs.bzl", "csharp_binary")
+
+csharp_binary(
+    name = "Greet",
+    srcs = [
+        "Greeter.cs",
+        "Program.cs",
+        "Text/Line.cs",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+xml_library(
+    name = "xml_files",
+    srcs = ["Greet.csproj"],
+    visibility = ["//visibility:public"],
+)

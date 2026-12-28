@@ -57,8 +57,8 @@ func TestGenerateLibraryAndTests(t *testing.T) {
 		t.Errorf("library imports = %v", libImports)
 	}
 	testImports := common.MustAs[common.ImportSet](result.Imports[2]).Names
-	if !reflect.DeepEqual(testImports, []string{"Demo\\Sub\\Thing"}) {
-		t.Errorf("test imports = %v, want PHPUnit dropped", testImports)
+	if !reflect.DeepEqual(testImports, []string{"Demo\\Sub\\Thing", "PHPUnit\\Framework\\TestCase"}) {
+		t.Errorf("test imports = %v", testImports)
 	}
 }
 
@@ -110,13 +110,33 @@ func TestGenerateNestedPackageOwnsItsSources(t *testing.T) {
 	}
 }
 
-func TestGenerateNeverEmitsBinaries(t *testing.T) {
+func TestGenerateEmitsNoBinaryWithoutAShebang(t *testing.T) {
 	result := fixture.GenerateAt(t, NewLanguage(), "pkg/tool", map[string]string{
 		"pkg/tool/bin/run.php": "<?php\necho 1;\n",
 	}, []string{})
 	if len(result.Gen) != 0 {
 		t.Errorf("generated %d rules for a script-only directory, want none", len(result.Gen))
 	}
+}
+
+func TestGenerateWritesBinariesForPrograms(t *testing.T) {
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{
+			Write: map[string]string{
+				"area.php":      "#!/usr/bin/env php\n<?php\nuse Demo\\Missing;\nnew Missing();\n",
+				"serve":         "<?php\necho 1;\n",
+				"tool.php":      "<?php\necho 1;\n",
+				"Lib.php":       "<?php\nclass Lib {}\n",
+				"composer.json": `{"bin": ["serve"]}`,
+			},
+			Want: map[string]string{
+				"area_bin": BinaryKind, "area_bin.srcs": `["area.php"]`,
+				"serve_bin": BinaryKind, "serve_bin.srcs": `["serve"]`,
+				"demo": LibraryKind, "demo.srcs": `["Lib.php","tool.php"]`,
+			},
+			Refused: []string{"php: //pkg/demo:area_bin: unresolved import \"Demo\\\\Missing\"; no composer.lock.json is in scope; for a package from composer.json, declare composer.lock.json in MODULE.bazel with a lock tag of @rules_dx//php:extensions.bzl, and run dx generate --apply; add a local php_library that declares the class, or a # gazelle:resolve / resolve_regexp mapping; or add \"# gazelle:dx_ignore_import php Demo\\Missing\" to pkg/demo/BUILD.bazel"},
+		},
+	)
 }
 
 func generateFailing(t *testing.T, root, locked string) {
@@ -255,6 +275,34 @@ func TestResolveDoesNotTreatNamespacedNamesAsBuiltins(t *testing.T) {
 	}
 }
 
+func TestResolveSkipsNamesThatAreAlwaysLoaded(t *testing.T) {
+	names := []string{`Composer\Autoload\ClassLoader`, `Composer\InstalledVersions`, `Dom\HTMLDocument`, `Pdo\Mysql`, `PHPUnit\Framework\TestCase`}
+	lang, r := resolveImports(t, names)
+	if lang.Failed() {
+		t.Fatalf("imports were reported: %v", lang.Errors())
+	}
+	if deps := r.AttrStrings("deps"); len(deps) != 0 {
+		t.Errorf("deps = %v, want none", deps)
+	}
+	unknown, _ := resolveImports(t, []string{`Composer\Semver\Semver`, `Pdo\Missing`})
+	if errs := unknown.Errors(); len(errs) != 2 {
+		t.Errorf("errors = %v, want one for each name that nothing loads", errs)
+	}
+}
+
+func TestProvidersOfNamesThatAreAlwaysLoaded(t *testing.T) {
+	const directives = "# gazelle:dx_external composer app/composer.lock.json\n"
+	files := map[string]string{
+		"composer.lock.json": `{"ecosystem": "composer", "packages": [
+			{"name": "google/protobuf", "provides": ["Google\\Protobuf"]},
+			{"name": "phpunit/phpunit", "provides": ["PHPUnit\\Framework\\TestCase"]}]}`,
+		"Own.php":  "<?php\nnamespace PHPUnit\\Own;\nclass Base {}\n",
+		"Main.php": "<?php\nnew \\Google\\Protobuf\\Timestamp();\nnew \\PHPUnit\\Own\\Base();\nclass Main extends \\PHPUnit\\Framework\\TestCase {}\n",
+	}
+	build := directives + "php_library(name = \"own\", srcs = [\"Own.php\"])\n"
+	fixture.CheckMergedDeps(t, NewLanguage, files, build, `[":own", "@composer//google/protobuf"]`)
+}
+
 func TestResolveMapsRunfilesClassToRulesDx(t *testing.T) {
 	for repo, apparentName := range fixture.RulesDxNames() {
 		lang, r := resolveRenamed(t, []string{"Bazel\\Runfiles\\Runfiles"}, apparentName)
@@ -343,12 +391,13 @@ php_binary(name = "hello", main = "bin/hello.php", deps = [":greeter"])
 	want := []string{
 		"php_library format src/Hello/Format/Upper.php",
 		"php_library greeter src/Hello/Greeter.php",
+		"php_binary hello ",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("generated %v, want %v", got, want)
 	}
-	if len(result.Imports) != 2 {
-		t.Fatalf("imports = %v, want two sets", result.Imports)
+	if len(result.Imports) != 3 {
+		t.Fatalf("imports = %v, want three sets", result.Imports)
 	}
 	if names, _ := common.UnwrapImportSet(result.Imports[1]); !reflect.DeepEqual(names, []string{`Hello\Format\Upper`}) {
 		t.Errorf("imports = %v, want greeter importing Hello\\Format\\Upper", result.Imports)
@@ -543,17 +592,12 @@ func TestGeneratePlacesTestTreeFiles(t *testing.T) {
 				t.Fatalf("errors = %v", lang.Errors())
 			}
 			var got []string
-			for i, r := range result.Gen {
+			for _, r := range result.Gen {
 				line := r.Kind() + " " + r.Name() + " srcs=" + strings.Join(r.AttrStrings("srcs"), ",") + " autoload=" + strings.Join(r.AttrStrings("autoload_files"), ",")
 				if r.AttrBool("testonly") {
 					line += " testonly"
 				}
 				got = append(got, line)
-				for _, name := range common.MustAs[common.ImportSet](result.Imports[i]).Names {
-					if strings.HasPrefix(name, `PHPUnit\`) {
-						t.Errorf("%s imports %s, want PHPUnit dropped", r.Name(), name)
-					}
-				}
 			}
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("rules = %q, want %q", got, tc.want)
@@ -795,6 +839,17 @@ func TestImportsReportUnreadableSource(t *testing.T) {
 	for _, attr := range []string{"srcs", "autoload_files"} {
 		fixture.CheckUnreadableSource(t, NewLanguage, LibraryKind, attr, "functions.php")
 	}
+}
+
+func TestFunctionsOfComposerPackages(t *testing.T) {
+	const directives = "# gazelle:dx_external composer app/composer.lock.json\n"
+	files := map[string]string{
+		"composer.lock.json": `{"ecosystem": "composer", "packages": [
+			{"name": "acme/debug", "provides": [], "extra": {"composer_functions": ["Debug\\show"]}},
+			{"name": "symfony/deprecation-contracts", "provides": [], "extra": {"composer_functions": ["trigger_deprecation"]}}]}`,
+		"Main.php": "<?php\nuse function Debug\\show;\n\\trigger_deprecation('acme/app', '1.0', 'Old.');\nshow();\n",
+	}
+	fixture.CheckMergedDeps(t, NewLanguage, files, directives+"php_library(name = \"main\", srcs = [\"Main.php\"])\n", `["@composer//acme/debug", "@composer//symfony/deprecation-contracts"]`)
 }
 
 func TestQuotedClassesOfComposerPackages(t *testing.T) {

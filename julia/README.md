@@ -38,6 +38,22 @@ Add `platforms = ["x86_64-linux", "aarch64-macos"]` to fetch artifacts only for 
 
 A package precompiles without the extensions of its dependencies, unless it fails without them. So a constant such as `const X = Foo.has(1)` keeps the value that `Foo` gives without its extension. Call `Foo.has(1)` in a function instead.
 
+A `julia_library` that reads its own data files has to find them with `pkgdir(@__MODULE__)`. In a precompiled package, `@__DIR__` and `@__FILE__` name a build folder that is gone when your code runs. List the files in `data`:
+
+```python
+julia_library(
+    name = "Stats",
+    srcs = ["src/Stats.jl"],
+    data = ["src/table.csv"],
+)
+```
+
+```julia
+load() = read(joinpath(pkgdir(@__MODULE__), "src", "table.csv"), String)
+```
+
+To keep `@__DIR__`, set `precompile = False` on the library. It then loads more slowly.
+
 Precompiling a package fails with `--spawn_strategy=local`. See
 [Builds without a sandbox](../docs/bazel-for-dx-users.md#builds-without-a-sandbox).
 
@@ -66,6 +82,10 @@ when only a dependency loads `Test`; add one `@test` to the script to fix it.
 A test that runs on a Distributed worker counts when the worker returns its
 result or test set. When it returns `nothing`, the target has no tests. A
 script that does not load `Test` is one test: its exit code.
+
+A test set reports its failures when it ends. A `julia_test` that ends the
+process inside a test set fails, also with `exit(0)`. After the last test set,
+`exit(0)` still passes.
 
 ## Standalone binaries
 
@@ -102,11 +122,7 @@ build stops with `No matching toolchains found` for
 `julia_binary` and `julia_test` run with `--depwarn=error` and
 `--warn-overwrite=yes`, so a deprecated call throws, and a program that
 redefines a method exits with 1. Set `warnings_as_errors = False` on one target
-to drop both, or turn them off for the whole build in `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+to drop both.
 
 All these tools and `typos` run by default:
 

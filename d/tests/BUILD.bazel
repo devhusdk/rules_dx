@@ -98,15 +98,19 @@ dx_wrapper_contract_tests(
         ),
         expect_equal(
             "an opted-in target passes its dopts on",
-            type(d_kwargs(
+            d_kwargs(
                 "k",
                 "t",
                 {
                     "dopts": ["-release"],
                     "allow_unchecked_dopts": True,
                 },
-            )["dopts"]),
-            "select",
+            )["dopts"],
+            [
+                "-release",
+                "-w",
+                "-de",
+            ],
         ),
         expect_equal(
             "modules and interface files are owned in order",
@@ -213,6 +217,11 @@ rebuilt_identical_test(
 d_library(
     name = "count_tests",
     srcs = ["//d/private:count_tests.d"],
+)
+
+d_library(
+    name = "fuzz_options",
+    srcs = ["//d/private:fuzz_options.d"],
 )
 
 starlark_library(

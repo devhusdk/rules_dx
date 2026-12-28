@@ -1,6 +1,7 @@
 """Minimal Python wrappers."""
 
 load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_py//py:defs.bzl", _PyInfo = "PyInfo", _PyWheelsInfo = "PyWheelsInfo", _py_binary = "py_binary", _py_library = "py_library", _py_pytest_test = "py_pytest_test", _py_test = "py_test")
 load("//core:cells.bzl", "compat_cases")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_require_srcs")
@@ -105,12 +106,33 @@ def _x86_64_on_windows_arm64(kwargs):
         "//conditions:default": None,
     })}
 
-def python_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
-    """Wrapper over py_binary. main is name.py, else the single src. x86_64_on_windows_arm64 runs it as x86_64 under emulation there, for wheels that have no arm64 build."""
+def python_binary(name, *, srcs = None, main = None, main_module = None, visibility = None, **kwargs):
+    """Wrapper over py_binary. main is name.py, else the single src. main_module runs that module as python -m does, and main then only names the file it is in. x86_64_on_windows_arm64 runs it as x86_64 under emulation there, for wheels that have no arm64 build."""
     emulation = _x86_64_on_windows_arm64(kwargs)
     srcs = srcs if srcs != None else []
-    main = python_main("python_binary", name, main, srcs)
-    dx_wrap_binary(name, _py_binary, _python_forward_binary, srcs, checks = PYTHON_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), extra_forward_kwargs = emulation | _stubs(kwargs), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    if main_module == None:
+        main = python_main("python_binary", name, main, srcs)
+    entry, upstream_srcs = main, srcs
+    if main_module != None:
+        entry, upstream_srcs = _module_entry(name, main_module, kwargs), srcs + [src for src in [main] if src != None and src not in srcs]
+    dx_wrap_binary(name, _py_binary, _python_forward_binary, upstream_srcs, checks = PYTHON_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = entry), extra_forward_kwargs = emulation | _stubs(kwargs), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+
+def _module_entry(name, module, kwargs):
+    entry = name + "_main_module.py"
+    write_file(
+        name = name + "_main_module",
+        out = entry,
+        content = [
+            "import runpy",
+            "",
+            "runpy.run_module({}, run_name=\"__main__\", alter_sys=True)".format(repr(module)),
+            "",
+        ],
+        tags = dx_upstream_tags(kwargs.get("tags")),
+        testonly = kwargs.get("testonly", False),
+        visibility = ["//visibility:private"],
+    )
+    return entry
 
 def python_test_rejection(kind, name, runner, kwargs):
     """Returns the rejection for a bad pytest or plain runner or its kwargs, or None."""
@@ -124,7 +146,7 @@ def python_test_rejection(kind, name, runner, kwargs):
 _python_test_sitecustomize = dx_private_dep_rule(
     Label("//python/private/coverage:sitecustomize"),
     _DX_PY_LIBRARY_PROVIDES,
-    "Provides the sitecustomize every python_test loads: temp files under TEST_TMPDIR with either runner, a check that a plain script runs its tests, and coverage under bazel coverage.",
+    "Provides the sitecustomize every python_test loads: temp files under TEST_TMPDIR with either runner, a check that the tests of the target run to their end, and coverage under bazel coverage.",
 )
 
 _python_runner_plugin = dx_private_dep_rule(
@@ -155,6 +177,7 @@ def _python_test(name, *, kind, srcs = None, main = None, runner = "pytest", vis
         dx_wrap_test(name, _py_test, _python_forward_test, srcs, checks = PYTHON_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), extra_forward_kwargs = emulation | _stubs(kwargs), quality_srcs = dx_entry_quality_srcs(main, srcs), upstream_env = True, **kwargs)
     else:
         dx_require_srcs(kind, name, srcs)
+        kwargs = dx_append_flags(kwargs, "interpreter_options", ["-Xdx_pytest_runner"])
         dx_wrap_test(name, _py_pytest_test, _python_forward_test, srcs, checks = PYTHON_CHECKS, visibility = visibility, extra_forward_kwargs = emulation | _stubs(kwargs), upstream_env = True, **kwargs)
 
 def python_test(name, *, srcs = None, main = None, runner = "pytest", visibility = None, **kwargs):

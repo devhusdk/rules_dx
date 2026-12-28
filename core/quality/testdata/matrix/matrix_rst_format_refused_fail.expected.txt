@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_rst_format_refused_fail
+capability FORMAT
+stages 1
+stage docstrfmt classes=rst sources=matrix/rst_format_refused/index.rst
+completed_rounds 1
+convergence STABLE
+initial 1
+initial ERROR docstrfmt failed matrix/rst_format_refused/index.rst - - fixable=false "docstrfmt cannot format this file: ChangedMeaningError: line 6: formatting would change what the document says, so the file is left as it is"
+terminal 1
+terminal ERROR docstrfmt failed matrix/rst_format_refused/index.rst - - fixable=false "docstrfmt cannot format this file: ChangedMeaningError: line 6: formatting would change what the document says, so the file is left as it is"
+replacements 0

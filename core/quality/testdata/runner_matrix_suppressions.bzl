@@ -31,6 +31,7 @@ _SAMPLES = {
     "json": ("a.json", "{} // biome-ignore lint: x\n"),
     "jsonc": ("a.jsonc", "{} // biome-ignore lint: x\n"),
     "jsx": ("a.jsx", "// eslint-disable-next-line\n"),
+    "jupyter": ("a.ipynb", "{\"cells\": [{\"cell_type\": \"code\", \"id\": \"a\", \"metadata\": {}, \"outputs\": [], \"source\": [\"import os  # noqa: F401\"]}], \"metadata\": {}, \"nbformat\": 4, \"nbformat_minor\": 5}\n"),
     "kotlin": ("A.kt", "@Suppress(\"unused\")\nclass A\n"),
     "kubernetes": ("pod.yaml", "kind: Pod # trivy:ignore:KSV001\n"),
     "latex": ("a.tex", "a -- b % chktex 8\n"),
@@ -42,6 +43,7 @@ _SAMPLES = {
     "objcpp": ("a.mm", "int a; // NOLINT\n"),
     "ocaml": ("a.ml", "[@@@ocaml.warning \"-32\"]\n"),
     "php": ("a.php", "<?php\n$a = 1; // phpcs:ignore\n"),
+    "pkl": ("a.pkl", "// noinspection Deprecated\nretries = 3\n"),
     "python": ("a.py", "import os  # noqa: F401\n"),
     "python_stub": ("a.pyi", "import os  # noqa: F401\n"),
     "qml": ("A.qml", "// qmllint disable\n"),
@@ -102,6 +104,167 @@ _LINTERS = {
     "ruff": "@dx_tools//:ruff",
 }
 
+def _ignored(tool, class_id, name, binary, forms, capability = "lint", **extra):
+    return struct(tool = tool, class_id = class_id, name = name, binary = binary, forms = forms, capability = capability, extra = extra)
+
+def _form(text, ignore, separator = " ", closer = ""):
+    return struct(text = text, bare = ignore + closer, reasoned = ignore + separator + _REASON.strip() + closer)
+
+_GRAPHQL = "query User {\n  user(id: \"1\") {\n    id\n%s  }\n}\n"
+
+_GRAPHQL_RULE = "@graphql-eslint/fields-on-correct-type"
+
+_LUA = "@@\nlocal unused = 1\n"
+
+_PHP = "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\n%s\n{\n    return $a;\n}\n"
+
+_PHP_FUNCTION = "function add(int $a, int $b): int"
+
+_PHP_RULE = "Generic.CodeAnalysis.UnusedFunctionParameter"
+
+_SWIFT = "func tuned(_ pitch: Int) -> Bool {\n%s}\n"
+
+_TERRAFORM = "terraform {\n  required_version = \">= 1.5\"\n}\n\nvariable \"unused\" {%s\n  description = \"Unused.\"\n  type        = string\n}\n"
+
+_TERRAFORM_RULES = "terraform_unused_declarations, terraform_standard_module_structure"
+
+_WORKFLOW = "name: ci\non: issues\npermissions: {}\nconcurrency:\n  group: ci\n  cancel-in-progress: true\njobs:\n  a:\n    name: a\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ${{ github.event.issue.title }}@@\n"
+
+_PKL_LSP_PATH_TOOLS = {
+    "java": "//java/private/quality/tools:pkl_lsp_java",
+    "pkl-lsp-natives.jar": "//java/private/quality/tools:pkl_lsp_natives",
+    "pkl-lsp.jar": "//java/private/quality/tools:pkl_lsp_jar",
+}
+
+_IGNORED = [
+    _ignored("bicep", "bicep", "main.bicep", "@dx_tools//:bicep", [
+        _form("@@\nparam unused string\n", "#disable-next-line no-unused-params", " // "),
+        _form("@@\nparam unused string\n", "#disable-diagnostics no-unused-params", " // "),
+    ], config = ":bicep_cfg/bicepconfig.json"),
+    _ignored("buildifier", "starlark", "a.bzl", "@dx_tools//:buildifier", [
+        struct(text = "\"\"\"Matrix fixture.\"\"\"\n\n@@\nprint(\"a\")\n", bare = "# buildifier: disable=print", reasoned = "#" + _REASON + " buildifier: disable=print"),
+    ]),
+    _ignored("chktex", "latex", "a.tex", "@dx_tools//:chktex", [
+        _form("a -- b @@\n", "% chktex 8"),
+        _form("@@\na -- b\n", "% chktex-file 8"),
+    ]),
+    _ignored("deadnix", "nix", "a.nix", "//rust/private/quality/tools:deadnix", [
+        _form("let\n  a = 1;\n  @@\n  b = 2;\nin\na\n", "# deadnix: skip"),
+    ]),
+    _ignored("djlint", "html_template", "a.html", "//core/quality/tools/python:djlint", [
+        _form("@@\n<div>\n<img src=\"x\">\n</div>\n", "{# djlint:off H013", closer = " #}"),
+        _form("@@\n<div>\n<img src=\"x\">\n</div>\n", "<!-- DJLINT:OFF H013", closer = " -->"),
+    ]),
+    _ignored("dscanner", "d", "a.d", "@dx_d_dscanner//:dscanner", [
+        _form("@@\nmodule a;\n\nprivate void Bad_name() {}\n", "@(\"nolint(dscanner.style.phobos_naming_convention)", "\", \"", "\")"),
+        _form("@@\nmodule a;\n\nprivate void Bad_name() {}\n", "@nolint(\"dscanner.style.phobos_naming_convention\")", " // "),
+    ], config = "//core/quality/configs/dscanner:config.ini"),
+    _ignored("eslint", "javascript", "a.js", "//javascript/private/quality/bin:eslint", [
+        _form("@@\nconst unused = 1;\n", "// eslint-disable-next-line no-unused-vars", " -- "),
+        _form("const unused = 1; @@\n", "// eslint-disable-line no-unused-vars", " -- "),
+        _form("@@\nconst unused = 1;\n", "/* eslint-disable no-unused-vars", " -- ", " */"),
+    ], config = ":eslint_cfg/eslint.config.js"),
+    _ignored("fortitude", "fortran", "a.f90", "@dx_tools//:fortitude", [
+        _form("@@\nprogram p\n  integer :: i\nend program p\n", "! allow(C001)"),
+    ]),
+    _ignored("graphql_eslint", "graphql", "a.graphql", "//javascript/private/quality/bin:graphql_eslint", [
+        _form(_GRAPHQL % "    @@\n    email\n", "# eslint-disable-next-line " + _GRAPHQL_RULE, " -- "),
+        _form(_GRAPHQL % "    email @@\n", "# eslint-disable-line " + _GRAPHQL_RULE, " -- "),
+        _form("@@\n" + _GRAPHQL % "    email\n", "# eslint-disable " + _GRAPHQL_RULE, " -- "),
+    ], config = ":graphql_cfg/graphql.json", toolfile_tools = ["graphql_eslint", "graphql_eslint"], toolfile_srcs = [":graphql_cfg/graphql.json", ":graphql_cfg/schema.graphql"]),
+    _ignored("luals", "lua", "a.lua", "//lua/private/tools:luals", [
+        _form(_LUA, "---@diagnostic disable-next-line: unused-local"),
+        _form("local unused = 1 @@\n", "---@diagnostic disable-line: unused-local"),
+        _form(_LUA, "---@diagnostic disable: unused-local"),
+        _form(_LUA, "--[[@diagnostic disable: unused-local", closer = " ]]"),
+    ], capability = "typecheck", config = "//core/quality/configs/luals:config.json"),
+    _ignored("phpcs", "php", "a.php", "//php/private/tools:phpcs", [
+        _form(_PHP % (_PHP_FUNCTION + " @@"), "// phpcs:ignore " + _PHP_RULE, " -- "),
+        _form(_PHP % ("@@\n" + _PHP_FUNCTION), "// phpcs:disable " + _PHP_RULE, " -- "),
+        _form(_PHP % ("@@\n" + _PHP_FUNCTION), "// phpcs:ignoreFile", " -- "),
+    ]),
+    _ignored("pkl_lsp", "pkl", "a.pkl", "//java/private/quality/tools:pkl_lsp", [
+        _form("wide: Number = 1\n\n@@\nnarrow: Int = wide\n", "// noinspection TypeMismatch"),
+        _form("wide: Number = 1\n\n@@\nnarrow: Int = wide\n", "// see noinspection TypeMismatch"),
+    ], path_tool_owners = ["pkl_lsp"] * len(_PKL_LSP_PATH_TOOLS), path_tool_names = _PKL_LSP_PATH_TOOLS.keys(), path_tool_binaries = _PKL_LSP_PATH_TOOLS.values()),
+    _ignored("pmd", "java", "A.java", "//java/private/quality/tools:pmd", [
+        _form("import java.util.ArrayList; @@\n\nclass A {}\n", "// NOPMD", " - "),
+    ], config = ":pmd_cfg/pmd.xml"),
+    _ignored("selene", "lua", "a.lua", "//rust/private/quality/tools:selene_tool", [
+        _form(_LUA, "-- selene: allow(unused_variable)"),
+        _form(_LUA, "--# selene: allow(unused_variable)"),
+    ]),
+    _ignored("shellcheck", "shell", "a.sh", "@dx_tools//:shellcheck", [
+        _form("#!/usr/bin/env bash\necho start\n@@\necho $1\n", "# shellcheck disable=SC2086", " # "),
+    ]),
+    _ignored("swiftlint", "swift", "a.swift", "@dx_tools//:swiftlint", [
+        _form(_SWIFT % "  @@\n  return pitch == pitch\n", "// swiftlint:disable:next identical_operands", " - "),
+        _form(_SWIFT % "  return pitch == pitch @@\n", "// swiftlint:disable:this identical_operands", " - "),
+        _form(_SWIFT % "  return pitch == pitch\n  @@\n", "// swiftlint:disable:previous identical_operands", " - "),
+        _form(_SWIFT % "  @@\n  return pitch == pitch\n  // swiftlint:enable identical_operands\n", "// swiftlint:disable identical_operands", " - "),
+        _form(_SWIFT % "  @@\n  return pitch == pitch\n", "// swiftlint:disable identical_operands", " - "),
+    ], config = "//core/quality/configs/swiftlint:config.yml"),
+    _ignored("tflint", "terraform", "main.tf", "@dx_tools//:tflint", [
+        _form(_TERRAFORM % " @@", "# tflint-ignore: " + _TERRAFORM_RULES, " # "),
+        _form("@@\n" + _TERRAFORM % "", "# tflint-ignore-file: " + _TERRAFORM_RULES, " # "),
+    ], tool_env = ["tflint=CHECKPOINT_DISABLE=1"]),
+    _ignored("tombi", "toml", "a.toml", "@dx_tools//:tombi", [
+        _form("@@\n\"\" = 1\n", "# tombi: lint.rules.key-empty.disabled = true", " # "),
+        _form("@@\n\n\"\" = 1\n", "#:tombi lint.disabled = true", " # "),
+    ]),
+    _ignored("trivy_config", "dockerfile", "Dockerfile", "@dx_tools//:trivy", [
+        _form("@@\nFROM alpine:latest\nUSER 1000\nHEALTHCHECK NONE\n", "# trivy:ignore:DS-0001"),
+        _form("@@\nFROM alpine:latest\nUSER 1000\nHEALTHCHECK NONE\n", "# tfsec:ignore:DS-0001"),
+    ]),
+    _ignored("zizmor", "github_workflow", "ci.yml", "@dx_tools//:zizmor", [
+        _form(_WORKFLOW, " # zizmor: ignore[template-injection]"),
+    ]),
+]
+
+def _variants(entry, names):
+    return {
+        "matrix/ignores/%s/%s_%s/%s" % (entry.tool, name, index, entry.name): form.text.replace("@@", {"plain": "", "reasoned": form.reasoned, "reasonless": form.bare}[name])
+        for index, form in enumerate(entry.forms)
+        for name in names
+    }
+
+def _tool_case(entry):
+    return matrix_case(
+        name = "matrix_%s_ignores" % entry.tool,
+        capability = entry.capability,
+        tool = entry.tool,
+        source_class = entry.class_id,
+        binary = entry.binary,
+        generated = _variants(entry, ["plain", "reasoned", "reasonless"]),
+        platforms = ["linux_x86_64"],
+        **entry.extra,
+    )
+
+def _guard_case(name, variant):
+    generated = {}
+    for entry in _IGNORED:
+        generated.update(_variants(entry, [variant]))
+    return matrix_case(
+        name = name,
+        capability = "lint",
+        tool = "ast_grep",
+        source_class = ",".join(sorted({entry.class_id: True for entry in _IGNORED})),
+        binary = _LINTERS["ast_grep"],
+        generated = generated,
+    )
+
+_IGNORED_SOURCES = {
+    "//core/quality/testdata/clang_syntax:ignored.c": "c",
+    "//core/quality/testdata/clang_syntax:tidy_ignored.c": "c",
+    "//core/quality/testdata/dotnet_owned:Ignored.cs": "csharp",
+    "//core/quality/testdata/dotnet_owned:TypecheckIgnored.cs": "csharp",
+    "//core/quality/testdata/fsharp_owned:Ignored.fs": "fsharp",
+    "//core/quality/testdata/nvcc_syntax:ignored.cu": "cuda",
+    "//core/quality/testdata/profiles/scala:Ignored.scala": "scala",
+    "//core/quality/testdata:spotbugs_matrix/SpotbugsIgnored.java": "java",
+    "//swift/tests/conformance:IgnoredWarnings.swift": "swift",
+}
+
 SUPPRESSION_CASES = [
     matrix_case(
         name = "matrix_python_lint_ignores_with_reasons",
@@ -126,7 +289,7 @@ SUPPRESSION_CASES = [
         source_class = "python",
         binary = _LINTERS["ast_grep"],
         generated = _ignores("banned", _REASON) | _python("banned", "blanket", "import os  # noqa\n") | _python("banned", "ty_blanket", "label: int = \"text\"  # ty: ignore\n"),
-        config = "//core/quality/configs/ast_grep:ban.yml",
+        config = "@dx_ast_grep//:ban.yml",
     ),
     matrix_case(
         name = "matrix_python_typecheck_ignores_with_reasons",
@@ -145,5 +308,46 @@ SUPPRESSION_CASES = [
         binary = "@dx_tools//:ast_grep",
         generated = {_path(class_id): text for class_id, (_, text) in _SAMPLES.items()},
         stages = ["ast_grep;%s;%s" % (",".join(_SAMPLES.keys()), ",".join(sorted([_path(class_id) for class_id in _SAMPLES])))],
+    ),
+] + [_tool_case(entry) for entry in _IGNORED] + [
+    _guard_case("matrix_ast_grep_ignores_with_reasons", "reasoned"),
+    _guard_case("matrix_ast_grep_ignores_without_reasons", "reasonless"),
+    matrix_case(
+        name = "matrix_spotbugs_ignores",
+        capability = "lint",
+        tool = "spotbugs",
+        binary = "//java/private/quality/tools:spotbugs",
+        source_class = "java",
+        src = ":spotbugs_matrix/SpotbugsIgnored.java",
+        platforms = ["linux_x86_64"],
+        toolfile_tools = ["spotbugs"],
+        toolfile_srcs = [":spotbugs_ignored"],
+        toolfile_rels = ["dx-spotbugs/owned/core/quality/testdata/libspotbugs_ignored.jar"],
+    ),
+    matrix_case(
+        name = "matrix_scalafix_ignores",
+        capability = "lint",
+        tool = "scalafix",
+        binary = "@dx_scala_toolchains//:scalafix_impl",
+        source_class = "scala",
+        srcs = ["//core/quality/testdata/profiles/scala:Ignored.scala"],
+        path = "core/quality/testdata/profiles/scala/Ignored.scala",
+        args_tool = "scalafix",
+        args_values = ["--scalac-options", "-Wunused"],
+        platforms = ["linux_x86_64"],
+        toolfile_tools = ["scalafix", "scalafix", "scalafix"],
+        toolfile_srcs = ["//core/quality/testdata/profiles/scala:ignored", "@maven//:org_scala_lang_scala_library", "//core/quality/configs/scalafix:config.conf"],
+        toolfile_rels = ["dx-scalafix/owned/core/quality/testdata/profiles/scala/libignored.jar", "dx-scalafix/aux/0-scala-library.jar", ""],
+        config_tools = ["scalafix"],
+        config_files = ["//core/quality/configs/scalafix:config.conf"],
+    ),
+    matrix_case(
+        name = "matrix_ast_grep_ignores_in_sources",
+        capability = "lint",
+        tool = "ast_grep",
+        source_class = ",".join(sorted({class_id: True for class_id in _IGNORED_SOURCES.values()})),
+        binary = _LINTERS["ast_grep"],
+        srcs = _IGNORED_SOURCES.keys(),
+        path = ",".join(sorted([label.removeprefix("//").replace(":", "/") for label in _IGNORED_SOURCES])),
     ),
 ]

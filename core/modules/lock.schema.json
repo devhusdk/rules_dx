@@ -124,6 +124,9 @@
 				},
 				"cabal_setup_deps": { "$ref": "#/$defs/strings" },
 				"cabal_tools": { "$ref": "#/$defs/strings" },
+				"composer_duplicate_classes": { "$ref": "#/$defs/strings" },
+				"composer_functions": { "$ref": "#/$defs/strings" },
+				"composer_manifest": { "type": "object" },
 				"fpm_branch": { "type": "string", "minLength": 1 },
 				"fpm_defines": { "$ref": "#/$defs/strings" },
 				"fpm_include_dirs": { "$ref": "#/$defs/strings" },
@@ -180,6 +183,26 @@
 				},
 				"swift_c_standard": { "type": ["string", "null"], "minLength": 1 },
 				"swift_cxx_standard": { "type": ["string", "null"], "minLength": 1 },
+				"swift_declared_traits": {
+					"type": "object",
+					"minProperties": 1,
+					"additionalProperties": { "$ref": "#/$defs/strings" }
+				},
+				"swift_requests": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["name", "traits"],
+							"properties": {
+								"name": { "type": "string", "minLength": 1 },
+								"traits": { "$ref": "#/$defs/strings" }
+							}
+						}
+					}
+				},
 				"swift_products": {
 					"type": "object",
 					"additionalProperties": {

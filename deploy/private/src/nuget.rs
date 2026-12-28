@@ -1,7 +1,7 @@
 use crate::Env;
 use crate::api_compat::{
-    ApiCheckError, ApiCheckMode, Baseline, Outcome, changes_or_failure, conclude, fetch_to_with,
-    fetch_with, highest_below, previous_git_tag, workspace_dir,
+    ApiCheckError, ApiCheckMode, Baseline, Outcome, compared, conclude, fetch_to_with, fetch_with,
+    highest_below, previous_git_tag, workspace_dir,
 };
 use crate::archive::basename;
 use crate::http;
@@ -708,10 +708,13 @@ fn nuget_api_check(
         String::from_utf8_lossy(&output_checked.stderr)
     );
     let success = output_checked.success();
-    Ok(Outcome::Compared {
+    Ok(compared(
         previous,
-        changes: changes_or_failure(apicompat_changes(&text), success, "ApiCompat", &text),
-    })
+        apicompat_changes(&text),
+        success,
+        "ApiCompat",
+        &text,
+    ))
 }
 
 #[cfg(test)]

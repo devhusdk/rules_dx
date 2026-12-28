@@ -1,9 +1,9 @@
 """The pinned Git for Windows, cut down to the files local repositories need."""
 
+load("@dx_pins_data//:dx_portable_git.bzl", "DATA")
+load("@dx_pins_data//:dx_seven_zip.bzl", _SEVEN_ZIP = "DATA")
 load("//core:fetch.bzl", "fetch_pin")
 load("//core:seven_zip.bzl", "seven_zip_extract", "seven_zip_extractors", "seven_zip_fetch")
-load("//core/pins:dx_portable_git.bzl", "DATA")
-load("//core/pins:dx_seven_zip.bzl", _SEVEN_ZIP = "DATA")
 
 visibility("private")
 

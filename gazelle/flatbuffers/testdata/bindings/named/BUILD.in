@@ -1,13 +1,14 @@
-load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_library", "flatbuffers_rust_library")
+load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_library")
+load("@rules_dx//flatbuffers:rust.bzl", "flatbuffers_rust_library")
 
 flatbuffers_library(
-    name = "named",
+    name = "named_fbs",
     srcs = ["size.fbs"],
     visibility = ["//visibility:public"],
 )
 
 flatbuffers_rust_library(
     name = "crate",
-    library = ":named",
+    library = ":named_fbs",
     visibility = ["//visibility:public"],
 )

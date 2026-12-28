@@ -659,6 +659,7 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
             let dir = scratch.path().join("ws");
             copy_tree(&root.join(workspace), &dir)?;
             fix_library_default(&dir)?;
+            add_standard_packages(&mut env, &scratch.path().join("standard"))?;
             let goal = format!("./{target}");
             run(
                 &root.join(dune),

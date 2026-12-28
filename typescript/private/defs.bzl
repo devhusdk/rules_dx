@@ -11,11 +11,13 @@ load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:node_test.bzl", "ROOT_NODE_MODULES", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_inputs", "node_test_runner_rejection", "node_test_wrap_args", "node_vitest_upstream_attrs")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_quality_sources", "dx_split_output_kwargs", "dx_upstream_tags", "dx_wrap_forward_kwargs", "dx_wrap_test", "dx_wrap_upstream_kwargs")
+load("//core/quality:coverage_sources.bzl", "library_coverage_info")
 load("//core/quality:pipeline.bzl", "upstream_tags")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//javascript/private:defs.bzl", "javascript_fuzz_binary")
 load("//javascript/private:drivers.bzl", "javascript_driver")
-load("//javascript/private:source_specs.bzl", "JSON_SPECS", "TS_DECLARATION_SUFFIXES", "TS_SOURCE_SPECS")
+load("//javascript/private:jest.bzl", "javascript_jest_config")
+load("//javascript/private:source_specs.bzl", "JSON_SPECS", "TS_DECLARATION_SUFFIXES", "TS_SOURCE_EXTS", "TS_SOURCE_SPECS")
 load("//javascript/private/quality:checks.bzl", "TYPESCRIPT_CHECKS", "TYPESCRIPT_CONFIG_CHECKS")
 load("//tools/docs/typescript:aspect.bzl", "TYPESCRIPT_DOCS_ATTRS", "typescript_library_docs")
 load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
@@ -57,9 +59,10 @@ _DX_TS_LIBRARY_PROVIDES = [
     QualitySourcesInfo,
 ]
 
-_DX_TS_SOURCE_EXTS = [".ts", ".tsx", ".mts", ".cts"]
+_TYPESCRIPT = dx_language_spec(what = "typescript_*", quality_specs = TS_SOURCE_SPECS, allow_files = TS_SOURCE_EXTS)
 
-_TYPESCRIPT = dx_language_spec(what = "typescript_*", quality_specs = TS_SOURCE_SPECS, allow_files = _DX_TS_SOURCE_EXTS)
+def _typescript_library_coverage(ctx, _upstream):
+    return library_coverage_info(ctx, TS_SOURCE_EXTS)
 
 _typescript_library_forward = dx_library_forward_rule(
     _TYPESCRIPT,
@@ -68,6 +71,7 @@ _typescript_library_forward = dx_library_forward_rule(
         required_providers = [(_JsInfo, "JsInfo"), (_TsConfigInfo, "TsConfigInfo")],
         upstream_providers = [[_JsInfo]],
         extra_attrs = TYPESCRIPT_DOCS_ATTRS,
+        extra_providers = _typescript_library_coverage,
     ),
 )
 
@@ -247,36 +251,47 @@ def typescript_library(name, srcs = None, declaration_srcs = None, visibility = 
     """Minimal wrapper over ts_project. tsconfig defaults to //:tsconfig, transpiler to tsc; declaration and isolated typecheck are on by default. srcs may be omitted for a declaration-only project, declaration_srcs holds declaration files, which dx checks too. The upstream is manual with the rewritten tags."""
     _typescript_wrap_library(name, srcs, declaration_srcs = declaration_srcs, visibility = visibility, **kwargs)
 
-def _typed_options(typed, package, types, generated):
-    """Returns the compilerOptions of the config that replaces the types of its base or adds generated ones."""
-    if not generated:
+def _typed_options(typed, package, types, generated, globals_index):
+    """Returns the compilerOptions of the config that replaces the types of its base or adds generated or global ones."""
+    if not generated and not globals_index:
         return {"types": types}
     ups = len(package.split("/")) + 1 if package else 1
+    roots = [
+        relative_file(directory.path + "/dx_types", typed.path)
+        for directory in generated
+        if directory.is_directory
+    ]
+    names = ["dx"] if generated else []
+    if globals_index:
+        roots.append(relative_file(globals_index.dirname.removesuffix("/dx_globals"), typed.path))
+        names.append("dx_globals")
     return {
-        "typeRoots": ["../" * (up + 1) + "node_modules" + scope for scope in ["/@types", ""] for up in range(ups)] + [
-            relative_file(directory.path + "/dx_types", typed.path)
-            for directory in generated
-            if directory.is_directory
-        ],
-        "types": ["dx"] + types,
+        "typeRoots": ["../" * (up + 1) + "node_modules" + scope for scope in ["/@types", ""] for up in range(ups)] + roots,
+        "types": names + types,
     }
 
 def _ts_config_impl(ctx):
     quality = dx_quality_sources([ctx.file.src], JSON_SPECS, str(ctx.label))
     generated = ctx.files.generated_types
-    if not ctx.attr.types and not generated:
+    declared = depset(transitive = [target[_JsInfo].types for target in ctx.attr.globals]).to_list()
+    if not ctx.attr.types and not generated and not declared:
         return ctx.super() + [quality]
     default, js, config = ctx.super()
     src = default.files.to_list()[0]
     typed = ctx.actions.declare_file("dx_tsconfig/%s.json" % ctx.label.name)
+    index = None
+    if declared:
+        index = ctx.actions.declare_file("dx_tsconfig/%s_globals/dx_globals/index.d.ts" % ctx.label.name)
+        ctx.actions.write(index, "".join(["/// <reference path=\"%s\" />\n" % relative_file(file.path, index.path) for file in declared]))
+    added = [index] + declared if index else []
     ctx.actions.write(typed, json.encode({
-        "compilerOptions": _typed_options(typed, ctx.label.package, ctx.attr.types, generated),
+        "compilerOptions": _typed_options(typed, ctx.label.package, ctx.attr.types, generated, index),
         "extends": relative_file(src.path, typed.path),
     }))
     return [
         DefaultInfo(files = depset([typed]), runfiles = default.default_runfiles),
         js,
-        _TsConfigInfo(deps = depset([typed] + generated, transitive = [config.deps])),
+        _TsConfigInfo(deps = depset([typed] + generated + added, transitive = [config.deps])),
         quality,
     ]
 
@@ -286,6 +301,7 @@ ts_config = rule(
     parent = _ts_config,
     attrs = {
         "generated_types": attr.label(allow_files = True, doc = "A framework_types target whose generated types every target that uses this config also sees."),
+        "globals": attr.label_list(providers = [_JsInfo], doc = "javascript_types_sources targets whose declaration files every target that uses this config also compiles with."),
         "types": attr.string_list(doc = "The compilerOptions.types of every target that uses this config, in place of those of src. Empty keeps those of src, unless generated_types is set."),
     },
 )
@@ -401,7 +417,7 @@ def typescript_binary(name, *, srcs = None, main = None, library = None, deps = 
         **typescript_binary_forward_kwargs(data, kwargs),
     )
 
-_typescript_test = node_test_forward_rule("typescript_*", _DX_TS_SOURCE_EXTS, TS_SOURCE_SPECS, _TS_PROJECT_ATTR)
+_typescript_test = node_test_forward_rule("typescript_*", TS_SOURCE_EXTS, TS_SOURCE_SPECS, _TS_PROJECT_ATTR)
 
 def typescript_test_rejection(name, runner, node_modules, main, kwargs):
     """Returns the rejection for bad typescript_test arguments, or None."""
@@ -470,6 +486,7 @@ def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
         data = list(data or []) + vitest.data
     else:
         upstream = _jest_test
+        kwargs["config"] = javascript_jest_config(name, kwargs.get("config"), kwargs.get("tags"))
         upstream_kwargs = node_jest_upstream_attrs(inputs.node_modules, kwargs, native.package_relative_label(inputs.package_json))
     a = node_test_wrap_args(name, srcs, [":" + name + "_ts_upstream"] + list(deps or []) + list(data or []), inputs.package_json, upstream_kwargs, env_inherit, kwargs)
     dx_wrap_test(name, upstream, _typescript_test, None, visibility = visibility, checks = TYPESCRIPT_CHECKS, quality_srcs = typescript_upstream_srcs(srcs, declaration_srcs), upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs | {"ts_project": name + "_ts_upstream"}, **a.kwargs)
@@ -537,7 +554,7 @@ def typescript_fuzz_test(name, *, srcs, main = None, node_modules = ROOT_NODE_MO
 
 _PLAYWRIGHT_BROWSER = [Label("@dx_playwright_chromium//:" + name) for name in ("browsers", "closure", "marker")]
 
-_playwright_test = node_test_forward_rule("typescript_playwright_test", _DX_TS_SOURCE_EXTS, TS_SOURCE_SPECS)
+_playwright_test = node_test_forward_rule("typescript_playwright_test", TS_SOURCE_EXTS, TS_SOURCE_SPECS)
 
 def typescript_playwright_test(name, *, srcs, config, node_modules = ROOT_NODE_MODULES, app = None, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
     """Runs Playwright tests in a pinned headless Chromium; app is started by the config's webServer from DX_PLAYWRIGHT_APP."""

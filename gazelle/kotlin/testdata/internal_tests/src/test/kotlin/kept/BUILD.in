@@ -1,0 +1,11 @@
+load("@rules_dx//kotlin:defs.bzl", "kotlin_test")
+
+kotlin_test(
+    name = "kept_test",
+    srcs = ["KeptTest.kt"],
+    test_class = "kept.KeptTest",
+    deps = [
+        "//src/main/kotlin/money",  # keep
+        "//src/main/kotlin/shop",
+    ],
+)

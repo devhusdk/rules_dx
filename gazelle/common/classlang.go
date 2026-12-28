@@ -25,10 +25,12 @@ type ClassLangSpec struct {
 	PackageIDs     bool
 	Parse          func(content []byte) ParsedSource
 	IsStdLib       func(name string) bool
+	Provided       func(c *config.Config, r *rule.Rule, name string) bool
 	Candidates     func(name string) []string
 	OrderSrcs      func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error)
 	MakeRule       func(name string, sources []string, headers []string) *rule.Rule
 	External       string
+	LowerObjects   bool
 	Tests          *TestSpec
 	TestClass      bool
 	SbtFrameworks  []SbtFramework
@@ -38,6 +40,7 @@ type ClassLangSpec struct {
 	SharedNames    bool
 	Peers          []string
 	CompileDeps    []string
+	Associates     bool
 	DefaultImport  func(name string) string
 	SourceSets     SourceSetPicker
 	CommonSource   func(src string) bool
@@ -57,7 +60,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if s.Projects != nil && s.Projects.circles != nil {
 		parse = s.Projects.circles.take
 	}
-	helpers := testHelpers{parse: parse, exts: s.Exts, named: s.TestNames, read: make(map[string]ParsedSource), absorbed: make(map[string]ParsedSource)}
+	helpers := testHelpers{parse: parse, exts: s.Exts, named: s.TestNames, byContent: s.Dotnet, read: make(map[string]ParsedSource), absorbed: make(map[string]ParsedSource)}
 	compiled := s.Exts
 	if s.Projects.absorbs() {
 		compiled = append(slices.Clone(s.Exts), absorbedExt)
@@ -71,7 +74,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if s.Tests != nil {
 		t := *s.Tests
 		if t.IsSource == nil {
-			t.IsSource = func(name string) bool { return isSource(name) && isTest(name) && !helpers.in(name) }
+			t.IsSource = func(name string) bool {
+				return isSource(name) && (isTest(name) && !helpers.in(name) || helpers.declared[name])
+			}
 		}
 		if s.TestClass {
 			t.Make = func(name, src string, _ []byte, parsed ParsedSource) (*rule.Rule, error) {
@@ -79,13 +84,15 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					return nil, parsed.PackageErr
 				}
 				class := identity(src)
+				several := parsed.testsBeside(class)
 				if parsed.Package != "" {
 					class = parsed.Package + "." + class
 				}
 				r := rule.NewRule(t.Kind, name)
 				r.SetAttr("srcs", []string{src})
 				r.SetAttr(testClassAttr, class)
-				r.SetPrivateAttr(junitKey, junitOf(parsed))
+				r.SetPrivateAttr(junitKey, junitUseOf(parsed))
+				r.SetPrivateAttr(allClassesKey, several)
 				return r, nil
 			}
 		}
@@ -106,16 +113,19 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		IsTestSource:   isTest,
 		SharedTests:    true,
 		IsStdLib:       s.IsStdLib,
+		Provided:       s.Provided,
 		Companions:     s.Companions,
 		UnresolvedHint: s.UnresolvedHint,
 		Candidates:     s.Candidates,
 		SharedNames:    s.SharedNames,
 		Peers:          s.Peers,
 		CompileDeps:    s.CompileDeps,
+		Associates:     s.Associates,
 		DefaultImport:  s.DefaultImport,
 		SourceSets:     s.SourceSets,
 		PrefersProject: s.Dotnet,
 		External:       s.External,
+		LowerObjects:   s.LowerObjects,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
 			if s.Resources && inResources(args.Config, args.Rel) {
 				return language.GenerateResult{}
@@ -158,7 +168,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					if s.Projects.isTestModule(args.Config, args.Rel, name) {
 						return false
 					}
-					return absorbed[name] || !given[name] && isSource(name) && (!isTest(name) || helpers.in(name) || helpers.shared[name])
+					return absorbed[name] || !given[name] && isSource(name) && !helpers.declared[name] && (!isTest(name) || helpers.in(name) || helpers.shared[name])
 				},
 				DirName:     DirTargetName,
 				NameSuffix:  s.nameSuffix(args),
@@ -186,12 +196,12 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 						}
 					case tests == nil || r.Kind() != tests.Kind:
 					case s.TestClass:
-						setJVMRunner(args, r, junitRunner(args.Config, As[string](r.PrivateAttr(junitKey))))
+						setJVMRunner(args, r, testRunner(args.Config, As[junitUse](r.PrivateAttr(junitKey))))
 					case len(s.SbtFrameworks) > 0:
 						setJVMRunner(args, r, sbtRunner(args.Config, readParsed(args, r.AttrStrings("srcs"), parseFile), s.SbtFrameworks))
 					}
 					if s.Resources && r.Kind() != s.MainRule {
-						setResources(args, r)
+						setResources(args, r, args.Rel)
 					}
 				}
 				return result
@@ -219,9 +229,16 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					args.RegularFiles = files
 					dir = dir.asProjectTest(shared, isSource)
 					dir.Globals = nil
+				case programProject(args.Config, args.Rel) && !slices.ContainsFunc(all, ParsedSource.usesTests):
+					dir.IsSource, dir.Tests = isSource, nil
+					dir = dir.asProjectProgram(s.MainRule)
 				case !slices.ContainsFunc(all, ParsedSource.mayTest):
 					dir.IsSource, dir.Tests = isSource, nil
 				}
+			}
+			linked := s.linkedProjects(args, references)
+			if s.Dotnet && dir.OrderSrcs != nil {
+				dir.OrderSrcs = projectOrdered(dir.OrderSrcs, compileOrder(args))
 			}
 			settings := projectSettings(args.Config, projectFiles(args))
 			result := GenerateSingleDir(args, kinds, dir, rep)
@@ -249,6 +266,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					}
 				}
 				set.Projects = testProjects
+				set.Linked = linked
 				for _, reference := range references {
 					set.Nearby = append(set.Nearby, reference.dir)
 				}
@@ -264,6 +282,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					}
 					set = setDotnetRunner(args, r, set, sources)
 				}
+				if r.Kind() == s.MainRule && s.Projects != nil && s.Projects.IsRoot(args.Config, args.Rel) && ShouldSetVisibility(args) {
+					r.SetAttr("visibility", []string{"//visibility:public"})
+				}
 				set.Web = s.setFramework(args, r, sources, settings.web)
 				if ExistingRule(args.File, r.Kind(), r.Name()) == nil {
 					set.Packages = settings.packages
@@ -272,6 +293,23 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			}
 			return result
 		},
+	}
+	if s.Projects != nil && s.Projects.sets != nil && s.Projects.sets.TestRoots != nil {
+		generate := spec.Generate
+		spec.Generate = func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
+			roots := s.Projects.joinedTests(args.Config, args.Rel)
+			if roots == nil {
+				return generate(args, kinds, rep)
+			}
+			main, test := splitJoinedTest(args, roots)
+			result := generate(main, kinds, rep)
+			test.OtherGen = slices.Concat(test.OtherGen, result.Gen)
+			joined := s.generateJoinedTest(test, kinds, tests, roots, parse, rep)
+			result.Gen = append(result.Gen, joined.Gen...)
+			result.Imports = append(result.Imports, joined.Imports...)
+			result.Empty = append(result.Empty, joined.Empty...)
+			return result
+		}
 	}
 	if tests != nil {
 		if s.TestClass {
@@ -295,6 +333,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if s.CommonSource != nil {
 		spec.Kinds[s.LibraryKind] = LibraryKindInfo(commonSourcesAttr)
 	}
+	if s.Associates {
+		spec.Kinds[s.LibraryKind].ResolveAttrs[associatesAttr] = true
+		spec.Kinds[tests.Kind].ResolveAttrs[associatesAttr] = true
+	}
 	if s.LibraryKind == JavaLibraryKind {
 		spec.Kinds[s.LibraryKind].NonEmptyAttrs[ResourcesAttr] = true
 	}
@@ -304,6 +346,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if s.Binaries != nil {
 		spec.Kinds[s.MainRule] = LibraryKindInfo(frameworkAttr)
 		spec.ExtraKinds = append(spec.ExtraKinds, s.MainRule)
+	}
+	if s.Dotnet {
+		spec.ProgramKind = s.MainRule
 	}
 	if s.ClassIDs {
 		spec.Identity = identity
@@ -362,6 +407,16 @@ func (s ClassLangSpec) nameSuffix(args language.GenerateArgs) string {
 		return "_" + s.LanguageName
 	}
 	return ""
+}
+
+type orderSrcs = func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error)
+
+func projectOrdered(order orderSrcs, listed map[string]int) orderSrcs {
+	return func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error) {
+		ordered, err := order(name, sources, contents, parsed)
+		slices.SortStableFunc(ordered, func(a, b string) int { return listed[a] - listed[b] })
+		return ordered, err
+	}
 }
 
 func NewClassLang(s ClassLangSpec) *SingleLang { return NewSingleLang(s.Spec()) }

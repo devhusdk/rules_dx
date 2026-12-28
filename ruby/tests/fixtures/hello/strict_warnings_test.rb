@@ -28,7 +28,7 @@ message = raised { Warning.warn("#{library}:1: warning: old\n", category: :depre
 expect("a warning from a library does not raise", message.nil?)
 expect("a plain message does not raise", raised { warn "note" }.nil?)
 
-preload = ENV.fetch("RUBYOPT")[/-r\S*strict_warnings\S*/]
+preload = ENV.fetch("RUBYOPT")[/-r\S*rules_dx_strict_warnings\.rb/]
 elsewhere = ENV.fetch("TEST_TMPDIR")
 {
   "with the same environment" => {},

@@ -36,6 +36,12 @@ kotlin_library(
 )
 ```
 
+Don't list it in `deps` too. You can list several libraries: the target joins the
+module of the first one and uses the `internal` members of all of them.
+
+For a target under `src/test`, `dx generate` does this for you: it puts the
+Kotlin libraries of the same project folder in `associates`.
+
 ### Multiplatform code
 
 A `kotlin_library` compiles the common code of a multiplatform module together
@@ -83,15 +89,10 @@ artifact with the classes for the JVM, `@maven//:io_mockk_mockk_jvm`.
 ### Writing targets
 
 Compiler warnings fail the build. Set `warnings_as_errors = False` on a target
-to allow them. For the whole repository, add this line to `.bazelrc`:
+to allow them.
 
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
-
-`kotlin_test` works out `test_class` from the source that has the name of the
-target, such as `GreetTest.kt` for a target `GreetTest` in `src/test/kotlin`.
-For any other name, set it. The Java sources of a target get the same lint as
+`kotlin_test` without `test_class` runs every top-level test class in `srcs`. Set
+`test_class` to run only that class. The Java sources of a target get the same lint as
 `java_library`. To change it, point `javac_opts` at a `kt_javac_options` target
 with your own `x_lint`. Kotlin and Java sources compile for the Java version in
 `--java_language_version`. To change it for one target, set `jvm_target`, such as
@@ -158,6 +159,10 @@ kotlin_library(
 
 ## Tests
 
+`dx generate` writes no test for `src/androidTest` or `src/androidInstrumentedTest`.
+Those tests run on an Android device, and dx does not build them. It names each
+file it skips.
+
 Run JUnit 4 tests as they are. For a JUnit Jupiter test (JUnit 5 and later), set `runner`:
 
 ```starlark
@@ -176,13 +181,32 @@ kotlin_test(
 )
 ```
 
-`test_class` is the package and class of the test. `dx generate` writes all of
-this for you, and adds the engine and the launcher to your lock.
+`test_class` is the package and class of the test. Leave it out to run
+[every test class in `srcs`](#writing-targets). `dx generate` writes all of
+this for you, and adds the engine and the launcher to your lock. It leaves
+`test_class` out when the file has another class that can hold tests.
 
 Tests that use `kotlin.test.Test` work too. List `org.jetbrains.kotlin:kotlin-test`
 in your version catalog. `dx generate` adds `kotlin-test-junit5` to your lock, or
 `kotlin-test-junit` when the lock has JUnit 4 and no Jupiter. If you list one of them
 yourself, it uses that one.
+
+[Kotest](https://kotest.io) specs use the same `runner`. List `io.kotest:kotest-runner-junit5-jvm` in your
+version catalog. `dx generate` then writes a test for each spec in a file such as `GreetSpec.kt` or `GreetTest.kt`:
+
+```starlark
+kotlin_test(
+    name = "greet_spec",
+    srcs = ["GreetSpec.kt"],
+    runner = "junit_platform",
+    test_class = "greet.GreetSpec",
+    runtime_deps = [
+        "@maven//:io_kotest_kotest_runner_junit5_jvm",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = ["@maven//:io_kotest_kotest_framework_api_jvm"],
+)
+```
 
 A `kotlin_test` with this `runner`, or whose `main_class` is the JUnit console launcher,
 `org.junit.platform.console.ConsoleLauncher`, fails when the classes it selects

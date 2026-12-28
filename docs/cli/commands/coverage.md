@@ -94,6 +94,8 @@ In the `sources` report, `owned` gives each source file one of these values:
 | `unsupported` | dx does not measure this kind of file.                         |
 | `absent`      | It should count, but no test reported it.                      |
 
+The `data` of a test is test code. For a `javascript_test`, the JavaScript and TypeScript libraries that `data` lists count as production code, unless they are `testonly`. A library that only another library depends on does not count.
+
 `absent` lists the absent files again. `orphans` lists the tracked files no target owns. `errors` has the messages. `candidate` has the Git commit and whether there were uncommitted changes. `covered_lines` and `eligible_lines` are the totals, and `lines` has both numbers for each measured file. `minimum` is `coverage_min`, and `status` is `pass` or `fail`, as in the `coverage` event.
 
 ## Exit codes
@@ -143,6 +145,7 @@ An unreported source is a problem when it is in a package of your scope. With `/
 - C and C++ headers, and TypeScript `.d.ts` files.
 - Rust and Go files without functions.
 - Rust code under a `cfg` that is false on this platform, and module files that every `mod` line puts under such a `cfg`. Measure those on the other platform.
+- Go files that a `//go:build` line or a file name ending such as `_windows.go` leaves out on this platform. A file whose build line depends on another tag, such as your own, is still a problem.
 
 ### Changed lines
 
@@ -193,13 +196,16 @@ Each marker, also `LCOV_EXCL_STOP`, needs both of these on its own line or the l
 
 Write the marker in a comment of the file's language:
 
-| Comment | Languages                                                                                    |
-| ------- | -------------------------------------------------------------------------------------------- |
-| `//`    | Rust, Go, JavaScript, TypeScript, Java, Kotlin, Scala, C#, F#, D, PHP, Zig, Swift, C and C++ |
-| `#`     | Python, Ruby, Perl, PowerShell and Julia                                                     |
-| `%`     | Erlang                                                                                       |
-| `--`    | Haskell and Lua                                                                              |
-| `(* *)` | OCaml                                                                                        |
+| Comment | Languages                                                                                                |
+| ------- | -------------------------------------------------------------------------------------------------------- |
+| `//`    | Rust, Go, JavaScript, TypeScript, Java, Kotlin, Scala, C#, F#, D, PHP, Zig, Swift, Dart, C, C++ and CUDA |
+| `#`     | Python, Ruby, Perl, PowerShell, Julia and Elixir                                                         |
+| `%`     | Erlang                                                                                                   |
+| `--`    | Haskell and Lua                                                                                          |
+| `(* *)` | OCaml                                                                                                    |
+| `!`     | Fortran                                                                                                  |
+
+CUDA coverage measures host code only. Kernels run on the GPU and show as unreached, so put their bodies between `LCOV_EXCL_START` and `LCOV_EXCL_STOP`.
 
 A marker that covers no measured line is a problem, and so are markers that exclude every measured line of a file. With `coverage_min` set, both fail the run. In Rust, a marker on code that this platform does not compile is fine.
 

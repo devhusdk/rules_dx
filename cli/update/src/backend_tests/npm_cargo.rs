@@ -1,7 +1,8 @@
 use super::{abs, dir_arg, no_head, ws};
 use crate::backend::{
     BackendError, BackendPlan, CARGO_CHECK_SELECTIVE, CheckPlan, Request, UvClosure,
-    cargo_tool_labels, check_configured, null_device, plan_configured, runs_bazel, strings,
+    cargo_tool_labels, check_configured, null_device, plan_configured, plan_configured_edit,
+    runs_bazel, strings,
 };
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
 use dx_error::code::ErrorCode;
@@ -98,27 +99,36 @@ fn configured_npm_update_runs_the_consumer_pnpm_in_the_set_directory() {
     };
     assert!(runs_bazel(&argv));
     assert!(argv.contains(&"--output_base=/ob".to_owned()), "{argv:?}");
-    let planned_2 = plan_configured(&Request {
-        workspace: ws(),
-        set: &set,
-        selection: &Selection::Packages(vec!["@types/node".to_owned(), "react".to_owned()]),
-        offline: false,
-        head: &no_head(),
-        closure: &UvClosure::default(),
-    })
-    .expect("npm selective update");
-    assert_eq!(
-        planned_2,
-        BackendPlan::Run {
-            argv: npm_run(
-                &no_head(),
-                &[],
-                "apps/web",
-                &["update", "@types/node", "react", "--lockfile-only"]
-            ),
-            env: npm_env_expected(),
-        }
-    );
+    let mut with_member = set.clone();
+    with_member
+        .manifests
+        .push("apps/web/ui/package.json".to_owned());
+    for (selected, update) in [
+        (&set, &["update"][..]),
+        (&with_member, &["--recursive", "update"]),
+    ] {
+        let selective = plan_configured(&Request {
+            workspace: ws(),
+            set: selected,
+            selection: &Selection::Packages(vec!["@types/node".to_owned(), "react".to_owned()]),
+            offline: false,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        })
+        .expect("npm selective update");
+        let command = [
+            update,
+            &["@types/node", "react", "--lockfile-only", "--no-save"],
+        ]
+        .concat();
+        assert_eq!(
+            selective,
+            BackendPlan::Run {
+                argv: npm_run(&no_head(), &[], "apps/web", &command),
+                env: npm_env_expected(),
+            }
+        );
+    }
 }
 
 #[test]
@@ -288,6 +298,26 @@ fn cargo_run(dir: &str, command: &[&str]) -> Vec<String> {
 
 pub(super) fn cargo_fetch(head: &BazelHead, args: &[&str]) -> Vec<String> {
     [head.argv("fetch"), strings(args)].concat()
+}
+
+#[test]
+fn a_cargo_manifest_edit_locks_only_what_changed() {
+    let planned = plan_configured_edit(&Request {
+        workspace: ws(),
+        set: &cargo_set("crates", "apps/rs", "crates"),
+        selection: &Selection::Full,
+        offline: false,
+        head: &no_head(),
+        closure: &cargo_tools(),
+    })
+    .expect("cargo update");
+    assert_eq!(
+        planned,
+        BackendPlan::Run {
+            argv: cargo_run("apps/rs", &["update", "--workspace"]),
+            env: cargo_env(),
+        }
+    );
 }
 
 #[test]

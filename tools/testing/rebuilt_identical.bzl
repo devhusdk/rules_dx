@@ -47,6 +47,8 @@ _TOOLCHAINS = {
     "zig": ["@@+zig_sdk+zig_"],
 }
 
+_VARIED = [value.split("=")[0] for values in _VARIANTS.values() for value in values]
+
 def _name(file):
     """Returns the path of file without its configuration directory."""
     return file.path.split("/", 3)[-1] if file.path.startswith("bazel-out/") else file.path
@@ -65,13 +67,14 @@ def _outputs(files):
     """Returns files in the form an action record lists its outputs."""
     return {"outputs": [[f.path, f.is_directory] for f in files]}
 
-def _build(label, mnemonic, first, second, action = None):
+def _build(label, mnemonic, first, second, action = None, replay_decides = False):
     """Returns the manifest entry that compares the files of both builds, and replays action when both share it."""
     return {
         "action": action,
         "first": _outputs(first),
         "label": label,
         "mnemonic": mnemonic,
+        "replay_decides": replay_decides,
         "second": _outputs(second),
     }
 
@@ -181,7 +184,23 @@ def _pairs(first, second):
                 continue
             pairs.append((action, partner))
     problems += [_error("only the second build has %s %s: %s" % identity) for identity in others if identity not in found]
-    return pairs, problems
+    return pairs, roots, problems
+
+def _with_varied(record, other):
+    """Returns record with the variables the builds differ in taken from other."""
+    env = {name: value for name, value in record["env"].items() if name not in _VARIED}
+    return record | {"env": env | {name: value for name, value in other["env"].items() if name in _VARIED}}
+
+def _command(record, roots):
+    """Returns the arguments and environment of record, without the variables the builds differ in and with each configuration directory in roots replaced by its value."""
+    command = json.encode([record["argv"], {name: value for name, value in record["env"].items() if name not in _VARIED}])
+    for root in sorted(roots, key = len, reverse = True):
+        command = command.replace(root, roots[root])
+    return command
+
+def _copies_apart(first, second):
+    """Returns whether two actions that Bazel runs itself read different files."""
+    return second != None and [f.path for f in first.inputs.to_list()] != [f.path for f in second.inputs.to_list()]
 
 def _unstable_problems(pairs, files, unstable):
     """Returns the problems with the mnemonics in unstable: one without an action hides nothing, and one that writes a default output or a runfile hides a difference in the result."""
@@ -195,12 +214,16 @@ def _unstable_problems(pairs, files, unstable):
         if f.path in default
     ]
 
-def _compared_actions(variants, tools, given, unstable, compiles, compiles_nothing):
-    """Returns the manifest entries of the actions of both variants, except those with a mnemonic in unstable, the files they need and the problems that leave a file without a second build."""
+def _compared_actions(variants, tools, given, unstable, compiles, compiles_nothing, unmapped):
+    """Returns the manifest entries of the actions of both variants, except those with a mnemonic in unstable, the files they need and the problems that leave a file without a second build.
+
+    Where unmapped, Bazel keeps the configuration in every path, so for an action whose two keys differ in nothing but that and the varied variables, a replay against the first build with the variables of the second decides where it can run.
+    """
     first, second = [_collect(targets, given) for targets in variants]
     tools = {tool.name: tool.paths for tool in tools + [tool for target in variants[0] for tool in target[ReplayInfo].tools.to_list()]}
     problems = _file_problems(first, second, given)
-    pairs, unpaired = _pairs(first, second)
+    pairs, roots, unpaired = _pairs(first, second)
+    back = {other: root for root, other in roots.items()}
     problems += unpaired + _unstable_problems(pairs, first.results, unstable)
     builds = []
     staged = []
@@ -209,26 +232,28 @@ def _compared_actions(variants, tools, given, unstable, compiles, compiles_nothi
             continue
         record = json.decode(action.record)
         other_record = json.decode(other.record)
-        replayed = record["argv"] == other_record["argv"] and record["env"] == other_record["env"]
+        shared = record["argv"] == other_record["argv"] and record["env"] == other_record["env"]
         if action.mnemonic in unstable:
-            if replayed:
+            if shared:
                 problems.append(_error("both builds share the unstable %s of %s, so they cannot show that its outputs differ" % (action.mnemonic, action.label)))
             continue
         dangling = [_name(f) for f in action.outputs if f.is_symlink]
         if dangling:
             problems.append(_error("%s %s writes an unresolved symlink, which the test cannot read: %s" % (action.label, action.mnemonic, dangling[0])))
             continue
+        moved = bool(unmapped and not shared and not skip_reason(record, tools) and _command(record, {}) == _command(other_record, back))
+        replayed = shared or moved
         reason = skip_reason(record, tools) if replayed else ""
         if reason:
             problems.append(_error("both builds share %s %s, and it cannot be replayed: %s" % (action.label, action.mnemonic, reason)))
             continue
         staged += [action.files if replayed else depset(action.outputs), depset(other.outputs)]
-        builds.append(_build(action.label, action.mnemonic, action.outputs, other.outputs, record if replayed else None))
+        builds.append(_build(action.label, action.mnemonic, action.outputs, other.outputs, (_with_varied(record, other_record) if moved else record) if replayed else None, moved))
     compared = {build["mnemonic"]: True for build in builds}
     problems += [_difference("compiles", [mnemonic], "the test compares no %s action" % mnemonic) for mnemonic in compiles if mnemonic not in compared]
     if not compared and not compiles_nothing and not problems:
         problems.append(_error("the targets have no spawn action to build twice"))
-    links = [(f, other) for f, other in zip(first.results, second.results) if f.path in first.links and f.path != other.path]
+    links = [(f, other) for f, other in zip(first.results, second.results) if f.path in first.links and f.path != other.path and not (unmapped and _copies_apart(first.links[f.path], second.links.get(other.path)))]
     for f, other in links:
         staged.append(depset([link for link in [f, other] if not link.is_symlink]))
         builds.append(_build(first.links[f.path].label, first.links[f.path].mnemonic, [f], [other]))
@@ -293,7 +318,7 @@ def _impl(ctx):
     if bool(ctx.attr.pending) != bool(ctx.attr.expected or ctx.attr.intermittent):
         fail("pending needs a difference in expected or intermittent, and they need pending")
     variants = [ctx.split_attr.targets[variant] for variant in _VARIANTS]
-    compared = _compared_actions(variants, [replay_tool(ctx, tool) for tool in ctx.attr.tools], tuple([prefix for name in ctx.attr.given_toolchains for prefix in _TOOLCHAINS[name]]), ctx.attr.unstable_mnemonics, ctx.attr.compiles, ctx.attr.compiles_nothing)
+    compared = _compared_actions(variants, [replay_tool(ctx, tool) for tool in ctx.attr.tools], tuple([prefix for name in ctx.attr.given_toolchains for prefix in _TOOLCHAINS[name]]), ctx.attr.unstable_mnemonics, ctx.attr.compiles, ctx.attr.compiles_nothing, target_is_windows(ctx))
     return _check_providers(
         ctx,
         compared,

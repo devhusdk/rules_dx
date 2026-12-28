@@ -9,7 +9,8 @@ load("//asciidoc:defs.bzl", "asciidoc_library")
 load("//astro:defs.bzl", "astro_build", "astro_library", "astro_test")
 load("//avro:defs.bzl", "avro_library")
 load("//bicep:defs.bzl", "bicep_library")
-load("//capnproto:defs.bzl", "capnproto_library", "capnproto_rust_library")
+load("//capnproto:defs.bzl", "capnproto_library")
+load("//capnproto:rust.bzl", "capnproto_rust_library")
 load("//cc:defs.bzl", "cc_bench", "cc_binary", "cc_fuzz_test", "cc_library", "cc_objc_library", "cc_shared_library", "cc_test")
 load("//cc:grpc.bzl", "cc_grpc_library")
 load("//cc:proto.bzl", "cc_proto_library")
@@ -20,13 +21,14 @@ load("//csharp:defs.bzl", "csharp_bench", "csharp_binary", "csharp_fuzz_test", "
 load("//csharp:proto.bzl", "csharp_proto_library")
 load("//cuda:defs.bzl", "cuda_binary", "cuda_library", "cuda_objects", "cuda_test")
 load("//d:defs.bzl", "d_bench", "d_binary", "d_fuzz_test", "d_library", "d_test")
-load("//dart:defs.bzl", "dart_bench", "dart_binary", "dart_library", "dart_test")
+load("//dart:defs.bzl", "dart_bench", "dart_binary", "dart_fuzz_test", "dart_library", "dart_test")
 load("//dockerfile:defs.bzl", "dockerfile_library")
 load("//elixir:defs.bzl", "elixir_app", "elixir_bench", "elixir_escript_archive", "elixir_library", "elixir_test")
 load("//erlang:defs.bzl", "erlang_app", "erlang_bench", "erlang_ct_test", "erlang_escript_archive", "erlang_nif", "erlang_test")
-load("//flatbuffers:defs.bzl", "flatbuffers_conform_test", "flatbuffers_library", "flatbuffers_rust_library")
+load("//flatbuffers:defs.bzl", "flatbuffers_conform_test", "flatbuffers_library")
+load("//flatbuffers:rust.bzl", "flatbuffers_rust_library")
 load("//flutter:defs.bzl", "flutter_android_app", "flutter_app", "flutter_ios_app", "flutter_library", "flutter_test", "flutter_web_app", "flutter_web_bundle")
-load("//fortran:defs.bzl", "fortran_binary", "fortran_library", "fortran_test")
+load("//fortran:defs.bzl", "fortran_binary", "fortran_fuzz_test", "fortran_library", "fortran_test")
 load("//fsharp:defs.bzl", "fsharp_bench", "fsharp_binary", "fsharp_fuzz_test", "fsharp_library", "fsharp_test")
 load("//go:defs.bzl", "go_bench", "go_binary", "go_fuzz_test", "go_library", "go_test")
 load("//go:proto.bzl", "go_proto_library")
@@ -35,26 +37,27 @@ load("//helm:defs.bzl", "helm_library")
 load("//java:defs.bzl", "java_bench", "java_binary", "java_fuzz_test", "java_library", "java_test")
 load("//java:grpc.bzl", "java_grpc_library")
 load("//java:proto.bzl", "java_proto_library")
-load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascript_fuzz_test", "javascript_library", "javascript_test", "javascript_wasm_bindgen_library", "javascript_web_app", "javascript_web_bundle")
+load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascript_fuzz_test", "javascript_library", "javascript_test", "javascript_wasm_bindgen_library", "javascript_web_app", "javascript_web_bundle", "javascript_web_server")
 load("//julia:defs.bzl", "julia_bench", "julia_binary", "julia_library", "julia_package_test", "julia_standalone_binary", "julia_test")
 load("//kotlin:defs.bzl", "kotlin_bench", "kotlin_binary", "kotlin_fuzz_test", "kotlin_library", "kotlin_test")
 load("//kubernetes:defs.bzl", "kubernetes_library")
-load("//lua:defs.bzl", "lua_bench", "lua_binary", "lua_library", "lua_test")
+load("//lua:defs.bzl", "lua_bench", "lua_binary", "lua_fuzz_test", "lua_library", "lua_test")
 load("//make:defs.bzl", "make_library")
 load("//mdx:defs.bzl", "mdx_build", "mdx_library", "mdx_test")
 load("//msix:defs.bzl", "msix_package", "msix_sign")
-load("//ocaml:defs.bzl", "ocaml_bench", "ocaml_binary", "ocaml_dune_library", "ocaml_fuzz_test", "ocaml_library", "ocaml_module", "ocaml_signature", "ocaml_test")
+load("//ocaml:defs.bzl", "ocaml_bench", "ocaml_binary", "ocaml_dune_library", "ocaml_fuzz_test", "ocaml_library", "ocaml_module", "ocaml_ppx", "ocaml_signature", "ocaml_test")
 load("//perl:defs.bzl", "perl_bench", "perl_binary", "perl_library", "perl_test")
-load("//php:defs.bzl", "php_bench", "php_binary", "php_library", "php_test")
+load("//php:defs.bzl", "php_bench", "php_binary", "php_fuzz_test", "php_library", "php_test")
 load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_source_library", "powershell_test")
 load("//protobuf:defs.bzl", "protobuf_library")
 load("//python:defs.bzl", "python_bench", "python_binary", "python_extension", "python_fuzz_test", "python_library", "python_metadata", "python_test")
 load("//python:grpc.bzl", "python_grpc_library")
 load("//python:proto.bzl", "python_proto_library")
-load("//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_qml_module", "qt_rust_cc_library", "qt_rust_library")
+load("//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_qml_module", "qt_rust_cc_library")
+load("//qt:rust.bzl", "qt_rust_library")
 load("//rego:defs.bzl", "rego_library", "rego_test")
 load("//rst:defs.bzl", "rst_library")
-load("//ruby:defs.bzl", "ruby_bench", "ruby_binary", "ruby_library", "ruby_test")
+load("//ruby:defs.bzl", "ruby_bench", "ruby_binary", "ruby_fuzz_test", "ruby_library", "ruby_test")
 load("//rust:defs.bzl", "rust_bench", "rust_binary", "rust_build_script", "rust_fuzz_test", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
 load("//rust:proto.bzl", "rust_proto_library", "rust_proto_transform")
 load("//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
@@ -63,7 +66,8 @@ load("//sql:defs.bzl", "sql_library")
 load("//svelte:defs.bzl", "svelte_build", "svelte_library", "svelte_test")
 load("//swift:defs.bzl", "swift_bench", "swift_binary", "swift_fuzz_test", "swift_library", "swift_source_library", "swift_test")
 load("//terraform:defs.bzl", "terraform_library")
-load("//thrift:defs.bzl", "thrift_library", "thrift_rust_library")
+load("//thrift:defs.bzl", "thrift_library")
+load("//thrift:rust.bzl", "thrift_rust_library")
 load("//typescript:defs.bzl", "typescript_bench", "typescript_binary", "typescript_config", "typescript_fuzz_test", "typescript_library", "typescript_playwright_test", "typescript_test")
 load("//vue:defs.bzl", "vue_build", "vue_library", "vue_test")
 load("//zig:defs.bzl", "zig_bench", "zig_binary", "zig_library", "zig_test")
@@ -139,6 +143,7 @@ ENTRY_MACROS = {
     "d_test": _takes(d_test, srcs = ["a.d"]),
     "dart_bench": _takes(dart_bench, main = "a.dart"),
     "dart_binary": _takes(dart_binary, main = "a.dart"),
+    "dart_fuzz_test": _takes(dart_fuzz_test, on = "_bin", main = "a.dart"),
     "dart_library": _takes(dart_library, srcs = ["lib/a.dart"]),
     "dart_test": _takes(dart_test, main = "a.dart"),
     "dockerfile_library": _wraps(dockerfile_library, srcs = [":Dockerfile"], deps = [":b"]),
@@ -164,6 +169,7 @@ ENTRY_MACROS = {
     "flutter_web_app": _takes(flutter_web_app, app = ":a"),
     "flutter_web_bundle": _refuses(flutter_web_bundle, app = ":a"),
     "fortran_binary": _takes(fortran_binary, variants = [".debug_symbols"], srcs = ["a.f90"]),
+    "fortran_fuzz_test": _takes(fortran_fuzz_test, on = "_bin", variants = ["_bin.debug_symbols"], srcs = ["a.f90"]),
     "fortran_library": _takes(fortran_library, srcs = ["a.f90"]),
     "fortran_test": _takes(fortran_test, srcs = ["a.f90"]),
     "fsharp_bench": _takes(fsharp_bench, srcs = ["A.fs"]),
@@ -198,6 +204,7 @@ ENTRY_MACROS = {
     "javascript_wasm_bindgen_library": _refuses(javascript_wasm_bindgen_library, bindgen = ":a"),
     "javascript_web_app": _refuses(javascript_web_app, bindgen = ":a", html = "a.html"),
     "javascript_web_bundle": _refuses(javascript_web_bundle, app = ":a", bundler = ":b", bundler_args = ["--out={OUT}"]),
+    "javascript_web_server": _takes(javascript_web_server, app = ":a"),
     "julia_bench": _takes(julia_bench, srcs = ["a.jl"]),
     "julia_binary": _takes(julia_binary, srcs = ["a.jl"]),
     "julia_library": _takes(julia_library, srcs = ["A.jl"]),
@@ -212,6 +219,7 @@ ENTRY_MACROS = {
     "kubernetes_library": _wraps(kubernetes_library, srcs = [":a.yaml"], deps = [":b"]),
     "lua_bench": _takes(lua_bench, main = "a.lua"),
     "lua_binary": _takes(lua_binary, main = "a.lua"),
+    "lua_fuzz_test": _takes(lua_fuzz_test, on = "_bin", main = "a.lua"),
     "lua_library": _takes(lua_library, srcs = ["a.lua"]),
     "lua_test": _takes(lua_test, main = "a.lua"),
     "make_library": _wraps(make_library, srcs = [":Makefile"], deps = [":b"]),
@@ -226,6 +234,7 @@ ENTRY_MACROS = {
     "ocaml_fuzz_test": _takes(ocaml_fuzz_test, main = "a.ml"),
     "ocaml_library": _takes(ocaml_library, manifest = [":a"]),
     "ocaml_module": _takes(ocaml_module, src = "a.ml"),
+    "ocaml_ppx": _refuses(ocaml_ppx, libraries = ["a"], deps = [":a"]),
     "ocaml_signature": _takes(ocaml_signature, src = "a.mli"),
     "ocaml_test": _takes(ocaml_test, main = "a.ml"),
     "perl_bench": _takes(perl_bench, srcs = ["a.pl"]),
@@ -234,6 +243,7 @@ ENTRY_MACROS = {
     "perl_test": _takes(perl_test, srcs = ["a.t"]),
     "php_bench": _takes(php_bench, srcs = ["ABench.php"]),
     "php_binary": _takes(php_binary, main = "a.php"),
+    "php_fuzz_test": _takes(php_fuzz_test, main = "a.php"),
     "php_library": _takes(php_library, srcs = ["A.php"]),
     "php_test": _takes(php_test, srcs = ["ATest.php"]),
     "powershell_binary": _takes(powershell_binary, srcs = ["a.ps1"]),
@@ -262,6 +272,7 @@ ENTRY_MACROS = {
     "rst_library": _wraps(rst_library, srcs = [":a.rst"], deps = [":b"]),
     "ruby_bench": _takes(ruby_bench, srcs = ["a.rb"]),
     "ruby_binary": _takes(ruby_binary, srcs = ["a.rb"], main = "a.rb"),
+    "ruby_fuzz_test": _takes(ruby_fuzz_test, on = "_bin", main = "a.rb"),
     "ruby_library": _takes(ruby_library, srcs = ["a.rb"]),
     "ruby_test": _takes(ruby_test, srcs = ["a.rb"]),
     "rust_bench": _takes(rust_bench, on = "_bin", srcs = ["a.rs"], crate_root = "a.rs"),

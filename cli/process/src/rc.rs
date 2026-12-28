@@ -618,7 +618,7 @@ impl BazelRcPolicy {
             let read = |path: &Path| fs::read_to_string(path).ok();
             policy.use_remote_cache(setup, &env_get, &read);
             if let Ok(Some(state)) = policy.remote.as_mut() {
-                state.check_key(cache_dir.as_deref(), &env_get, &read);
+                state.check_key(&env_get, &read);
             }
         }
         policy.ensure_remote_cache_helper(cache_dir.as_deref());

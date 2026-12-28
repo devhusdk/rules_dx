@@ -166,7 +166,7 @@ HELPER_DEFAULTS = {
     "helper_haskell_extract": "@dx_prebuilt//dx:haskell_extract",
     "helper_javac_check": "@dx_prebuilt//:javac_check",
     "helper_javadoc_extract": "@dx_prebuilt//:javadoc_extract",
-    "helper_jdk_classes": "@rules_java//toolchains:platformclasspath",
+    "helper_jdk_classes": "//java/private/toolchain:classes_17",
     "helper_julia_doc_dump": "//tools/docs/julia:doc_dump_tool",
     "helper_julia_extract": "@dx_prebuilt//dx:julia_extract",
     "helper_jvm_convert": "@dx_prebuilt//dx:jvm_convert",

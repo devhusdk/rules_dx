@@ -1,0 +1,28 @@
+{
+  "ecosystem": "bicep",
+  "inputs": {},
+  "packages": [
+    {
+      "archives": [
+        {
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "urls": ["https://example.com/a"]
+        }
+      ],
+      "name": "mcr.microsoft.com/bicep/avm/ptn/alz/ama",
+      "provides": ["br:mcr.microsoft.com/bicep/avm/ptn/alz/ama:0.1.0"],
+      "version": "0.1.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "urls": ["https://example.com/b"]
+        }
+      ],
+      "name": "mcr.microsoft.com/bicep/avm/utl/types",
+      "provides": ["br:mcr.microsoft.com/bicep/avm/utl/types:1.0.0"],
+      "version": "1.0.0"
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+load("@rules_dx//core:defs.bzl", "css_library", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
+load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_library", "typescript_test")
+
+typescript_library(
+    name = "main",
+    srcs = ["main.ts"],
+    data = [
+        "notes.txt",
+        "theme.css",
+        "//:imported_files",
+    ],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+    deps = ["//:node_modules/tslib"],
+)
+
+javascript_library(
+    name = "view",
+    srcs = ["view.js"],
+    data = [
+        "//:imported_files",
+        "//app/parts:imported_files",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+javascript_test(
+    name = "view_test",
+    srcs = ["view.test.js"],
+    data = [
+        "__snapshots__/view.test.js.snap",
+        "notes.txt",
+        ":view",
+        "//:imported_files",
+        "//:node_modules/vitest",
+        "//app/parts:imported_files",
+    ],
+    runner = "vitest",
+)
+
+javascript_library(
+    name = "plain",
+    srcs = ["plain.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "run",
+    srcs = ["run.js"],
+    data = ["theme.css"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_binary(
+    name = "run_bin",
+    data = [":run"],
+    main = "run.js",
+)
+
+typescript_test(
+    name = "main_test",
+    srcs = ["main.test.ts"],
+    data = ["__snapshots__/main.test.ts.snap"],
+    isolated_typecheck = False,
+    runner = "vitest",
+    deps = [
+        ":main",
+        "//:node_modules/tslib",
+        "//:node_modules/vitest",
+    ],
+)
+
+typescript_binary(
+    name = "main_bin",
+    library = ":main",
+    main = "main.ts",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["theme.css"],
+    visibility = ["//visibility:public"],
+)

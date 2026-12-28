@@ -1,8 +1,10 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_java_library", "flatbuffers_library", "flatbuffers_rust_library")
+load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_library")
+load("@rules_dx//flatbuffers:java.bzl", "flatbuffers_java_library")
+load("@rules_dx//flatbuffers:rust.bzl", "flatbuffers_rust_library")
 
 flatbuffers_library(
-    name = "multi",
+    name = "multi_fbs",
     srcs = [
         "path.fbs",
         "point.fbs",
@@ -11,20 +13,20 @@ flatbuffers_library(
 )
 
 flatbuffers_cc_library(
-    name = "multi_cc",
+    name = "multi_fbs_cc",
     visibility = ["//visibility:public"],
-    deps = [":multi"],
+    deps = [":multi_fbs"],
 )
 
 flatbuffers_java_library(
-    name = "multi_java",
+    name = "multi_fbs_java",
     visibility = ["//visibility:public"],
-    deps = [":multi"],
+    deps = [":multi_fbs"],
 )
 
 flatbuffers_rust_library(
-    name = "multi_rust",
-    library = ":multi",
+    name = "multi_fbs_rust",
+    library = ":multi_fbs",
     visibility = ["//visibility:public"],
 )
 

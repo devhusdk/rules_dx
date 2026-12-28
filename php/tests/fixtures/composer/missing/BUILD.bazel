@@ -1,0 +1,23 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//php:defs.bzl", "php_binary")
+
+# gazelle:ignore
+
+package(
+    default_testonly = True,
+    default_visibility = ["//visibility:public"],
+)
+
+php_binary(
+    name = "missing",
+    main = "missing.php",
+    tags = [
+        "negative-fixture",
+        "no-typecheck",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

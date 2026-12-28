@@ -32,8 +32,14 @@ file comes after every sibling it uses:
 - a sibling's file-level module (`module Demo.Types`), by `open` or by name;
 - a sibling found by `open`, matched by file name.
 
-A file with an `[<EntryPoint>]` function gets its own `fsharp_binary` that
-depends on the library of the directory.
+A folder with a `.fsproj` file takes the sources of its subfolders, compiled in
+the order of its `Compile` items where no dependency says otherwise. When the
+project builds a program (`OutputType` `Exe` or `WinExe`, or a web project
+without `OutputType`), it becomes one `fsharp_binary` named after the folder.
+
+Elsewhere, a file with an `[<EntryPoint>]` function, or with top-level
+statements and no namespace or module, gets its own `fsharp_binary` that depends
+on the library of the directory.
 
 A `Name.fsi` signature file goes right before its `Name.fs`. A `.fsi` without
 a matching `.fs` fails. When two files need each other, generation stops and
@@ -129,11 +135,7 @@ turn it off for one target. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 Compiler warnings fail the build. Set `warnings_as_errors = False` on a target
-to allow them. For the whole repository, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+to allow them.
 
 ### Run or turn off one check
 
@@ -154,8 +156,8 @@ Rename your target, or turn that check off with its tag.
 
 ## Tests
 
-A file whose name ends in `Test` or `Tests`, such as `ParserTests.fs`, gets its own
-`fsharp_test`. `dx generate` sets its `runner`, which starts the tests, and adds
+A file whose name ends in `Test` or `Tests`, such as `ParserTests.fs`, or that has a
+test attribute, such as `[<Fact>]`, gets its own `fsharp_test`. `dx generate` sets its `runner`, which starts the tests, and adds
 the runner's package to `deps` when your lock has it:
 
 | `runner`     | Tests    | Package                |

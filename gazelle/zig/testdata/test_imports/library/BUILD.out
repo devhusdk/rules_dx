@@ -1,0 +1,25 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//zig:defs.bzl", "zig_library", "zig_test")
+
+zig_library(
+    name = "library",
+    srcs = ["deep.zig"],
+    main = "library.zig",
+    visibility = ["//visibility:public"],
+)
+
+zig_test(
+    name = "library_test",
+    srcs = [
+        "deep.zig",
+        "library.zig",
+    ],
+    main = "library_test.zig",
+    deps = [":library"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

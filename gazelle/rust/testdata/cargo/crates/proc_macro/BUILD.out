@@ -6,6 +6,7 @@ rust_proc_macro(
     name = "flavors_derive",
     srcs = ["source/derive.rs"],
     edition = "2021",
+    version = "1.2.0",
     visibility = ["//visibility:public"],
     deps = all_crate_deps(normal = True),
 )
@@ -13,6 +14,7 @@ rust_proc_macro(
 rust_test(
     name = "flavors_derive_test",
     crate = ":flavors_derive",
+    version = "1.2.0",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

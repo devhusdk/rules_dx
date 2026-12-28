@@ -108,16 +108,18 @@ for platform in "${platforms[@]}"; do
     tar -xzOf "${archive}" dx >"${asset}"
     ;;
   esac
-  add_with_sum "${asset}"
-  cat "${asset}.sha256" >>"${sums}"
+  need "${asset}"
+  hashed="$(sha256sum "${asset}")"
+  echo "${hashed}" >>"${sums}"
   add_archive "${archive}"
   need "${shim}"
-  read -r hash _ <"${asset}.sha256"
+  read -r hash _ <<<"${hashed}"
   if ! grep -qaF "${hash}" "${shim}"; then
     echo "out/${shim} does not hold the sha256 of out/${asset}" >&2
     exit 1
   fi
   add_with_sum "${shim}"
+  cat "${shim}.sha256" >>"${sums}"
   while read -r job binary; do
     add_with_sum "${binary}"
     cat "${binary}.sha256" >>"${manifests[${job}]}"

@@ -2,7 +2,7 @@
 
 load("//core:repo.bzl", "hub_repo")
 load("//elixir/private:hex.bzl", "hex_package")
-load(":archives.bzl", "otp_repo")
+load(":archives.bzl", "otp_beams_repo", "otp_repo")
 load(":pins.bzl", "CELLS", "ERTS_VERSION", "HEX_SOURCES", "OTP_RELEASE", "OTP_VERSION")
 load(":repos.bzl", "HEX_BUILD", "HUB_NAME", "cell_repository_name", "hub_build", "otp_pin")
 
@@ -21,6 +21,7 @@ def _erlang_impl(mctx):
             otp_version = OTP_VERSION,
             pin = otp_pin(cell),
         )
+    otp_beams_repo(name = "dx_erlang_modules", pin = otp_pin("linux_x86_64"))
     hub_repo(name = HUB_NAME, files = {"BUILD.bazel": hub_build()})
     for name, hex in sorted(HEX_SOURCES.items()):
         hex_package(

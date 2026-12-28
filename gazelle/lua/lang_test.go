@@ -99,7 +99,7 @@ lua_binary(
 }
 
 func TestGenerateLeavesDefaultMainOut(t *testing.T) {
-	for _, kind := range []string{BinaryKind, benchKind} {
+	for _, kind := range []string{BinaryKind, benchKind, fuzzKind} {
 		result := generate(t, "app", `load("@rules_dx//lua:defs.bzl", "`+kind+`")`+"\n"+``+kind+`(name = "tool", srcs = ["extra.lua"])`, map[string]string{
 			"app/hello.lua": "return {}\n",
 			"app/tool.lua":  "return {}\n",
@@ -211,10 +211,10 @@ func TestMisnamedNamesTheLibraryThatHasTheFile(t *testing.T) {
 	l := common.MustAs[*luaLang](NewLanguage())
 	l.libraries["code/pk/x.lua"] = "//code/pk:pk"
 	want := `//code/pk:pk has code/pk/x.lua; set strip_import_prefix = "/code" on it`
-	if got := l.misnamed("pk.x"); got != want {
+	if got := l.misnamed(nil, "", "pk.x"); got != want {
 		t.Errorf("hint = %q, want %q", got, want)
 	}
-	if got := l.misnamed("other"); got != "" {
+	if got := l.misnamed(nil, "", "other"); got != "" {
 		t.Errorf("hint = %q, want none", got)
 	}
 }

@@ -1,8 +1,8 @@
 """Schema tests for the support matrix facts."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
+load("@dx_pins_data//:dx_doxygen.bzl", DOXYGEN = "DATA")
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION", "MSVC_CL_BUILD")
-load("//core/pins:dx_doxygen.bzl", DOXYGEN = "DATA")
 load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load(":facts.bzl", "column_problems", "support_matrix_facts_dict", "tool_not_applicable")

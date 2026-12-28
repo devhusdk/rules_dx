@@ -1,10 +1,10 @@
 """The dx_apple_xcode repository that holds the Xcode license gate and the selected Xcode version, and the apple module extension."""
 
+load("@dx_pins_data//:dx_apple.bzl", "DATA")
 load("//apple/private/provisioning:validate.bzl", "provisioning_version_is_dotted")
 load("//core:license.bzl", "APPLE_XCODE", "accepted", "unaccepted")
 load("//core:module_tags.bzl", "only_tag")
 load("//core:repo.bzl", "hub_repo")
-load("//core/pins:dx_apple.bzl", "DATA")
 
 visibility(["//apple", "//apple/tests"])
 

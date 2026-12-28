@@ -22,6 +22,7 @@ pub mod module_lock;
 pub mod module_pin;
 pub mod ownership;
 mod placeable;
+mod pnpm_locks;
 pub mod preflight;
 pub mod preset;
 pub mod preset_fragment;
@@ -55,9 +56,9 @@ pub use licenses::{
 pub use load_graph::{bazelrc_flag_labels, bazelrc_flag_targets, script_labels};
 pub use loaded_deps::plan_loaded_deps;
 pub use lock_hubs::{
-    LockHubs, PNPM_SETTINGS, ResolverSet, Unlocked, UnlockedManifest, lock_inputs, plan_lock_hubs,
-    plan_lock_hubs_for_init, plan_pnpm_settings, plan_pnpm_tool, resolver_sets, unlocked_manifests,
-    wires_npm_folder,
+    LockHubs, PNPM_SETTINGS, PnpmSettings, ResolverSet, Unlocked, UnlockedManifest, lock_inputs,
+    plan_lock_hubs, plan_lock_hubs_for_init, plan_pnpm_settings, plan_pnpm_tool, resolver_sets,
+    unlocked_manifests, wires_npm_folder,
 };
 pub use module_deps::{is_rules_dx_root, module_deps};
 pub use module_pin::{
@@ -67,6 +68,10 @@ pub use module_pin::{
 pub use ownership::Ownership;
 pub use placeable::{
     Placeable, holder_packages, placeable_files, root_loads_rules_dx, sources_by_name,
+};
+pub use pnpm_locks::{
+    PnpmProjects, StalePnpmLock, pnpm_importers, pnpm_lock_unusable, read_pnpm_lock,
+    stale_pnpm_locks,
 };
 pub use preflight::{Finding, Preflight, preflight, render_plan_text};
 pub use preset::{

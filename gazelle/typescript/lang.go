@@ -36,8 +36,8 @@ var allKinds = func() map[string]rule.KindInfo {
 }()
 
 var typescriptKinds = map[string]rule.KindInfo{
-	libraryKind: libraryKindInfo(),
-	testKind:    common.LibraryKindInfo(),
+	libraryKind: common.WithData(libraryKindInfo()),
+	testKind:    common.WithData(common.LibraryKindInfo()),
 	binaryKind:  binaryKindInfo(),
 	configKind:  configKindInfo(),
 	packageKind: {
@@ -50,12 +50,12 @@ func configKindInfo() rule.KindInfo {
 	return rule.KindInfo{
 		MatchAttrs:     []string{"src"},
 		NonEmptyAttrs:  map[string]bool{"src": true},
-		MergeableAttrs: map[string]bool{"src": true, "deps": true, "types": true, "generated_types": true},
+		MergeableAttrs: map[string]bool{"src": true, "deps": true, "types": true, "generated_types": true, "globals": true},
 	}
 }
 
 func binaryKindInfo() rule.KindInfo {
-	info := common.LibraryKindInfo("main", "library")
+	info := common.WithData(common.LibraryKindInfo("main", "library"))
 	info.NonEmptyAttrs["library"] = true
 	info.SubstituteAttrs = map[string]bool{"library": true}
 	return info
@@ -223,6 +223,11 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		common.FailManifest(rep, projectErr)
 		return language.GenerateResult{}
 	}
+	globalFiles, globalsErr := generateGlobals(args, &result, rep)
+	if globalsErr != nil {
+		rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, globalsErr)
+		return language.GenerateResult{}
+	}
 	if err := generateTypes(args, project, inProject, &result, rep); err != nil {
 		rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
@@ -233,26 +238,47 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			rep.Fail(common.InPackage(args.Rel), "typescript: %s: read tsconfig.json: %v", args.Rel, err)
 			return language.GenerateResult{}
 		}
-		module, err := common.IsRootModulePackage(args.Config, args.Rel)
+		manifestDir, module, err := common.ModuleManifestDir(args.Config, args.Rel)
 		if err != nil {
 			common.FailManifest(rep, err)
 			return language.GenerateResult{}
 		}
-		if manifest := ":" + common.PackageJSONName; module && !slices.Contains(deps, manifest) {
+		manifest := label.New("", manifestDir, common.PackageJSONName).Rel("", args.Rel).String()
+		if module && !slices.Contains(deps, manifest) {
 			deps = append(deps, manifest)
 		}
 		cfg := newConfig()
 		common.CarryAttr(args.File, cfg, "src")
+		var globals globalTypes
+		if !inProject {
+			globals, err = projectGlobals(args.Config, args.Rel, rep)
+			if err != nil {
+				rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, err)
+				return language.GenerateResult{}
+			}
+		}
+		for _, dep := range globals.deps {
+			if !slices.Contains(deps, dep) {
+				deps = append(deps, dep)
+			}
+		}
 		if len(deps) > 0 {
 			cfg.SetAttr("deps", deps)
 		}
-		if types := common.AmbientTSTypes(args.Config); len(types) > 0 {
+		types := common.AmbientTSTypes(args.Config)
+		if len(globals.labels) > 0 {
+			cfg.SetAttr("globals", globals.labels)
+			if len(types) == 0 {
+				types = common.TSTypeNames(args.Config)
+			}
+		}
+		if len(types) > 0 {
 			cfg.SetAttr("types", types)
 		}
 		result.Gen = append(result.Gen, cfg)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
-	if len(sources) == 0 {
+	if len(sources) == 0 && len(globalFiles) == 0 {
 		return mergeStale(args, result, nil)
 	}
 	modules := make(map[string]bool, len(sources))
@@ -262,7 +288,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	owned := ownedDeclarations(args)
 	var decls []string
 	for _, name := range files {
-		if IsDeclaration(name) && !modules[ModuleName(name)] && !owned[name] {
+		if IsDeclaration(name) && !modules[ModuleName(name)] && !owned[name] && (len(sources) > 0 || slices.Contains(globalFiles, name)) {
 			decls = append(decls, name)
 		}
 	}
@@ -450,10 +476,11 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		common.FailManifest(rep, err)
 		return language.GenerateResult{}
 	}
-	if packaged {
+	if packaged && len(sources) > 0 {
 		result = common.AddNpmPackage(result, packageKind, packageName, libraries)
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
+	common.CarryData(args.File, result.Gen, libraryKind, testKind, binaryKind)
 	return mergeStale(args, result, tests.Left())
 }
 

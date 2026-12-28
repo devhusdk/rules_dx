@@ -1,11 +1,19 @@
-"""Test-only rules that build a target under the native OCaml emitter."""
+"""Test-only rules that build a target under the native OCaml emitter, and where C libraries link."""
 
 load("//core:wrapper.bzl", "dx_lcov_merger_attr")
 
 visibility([
+    "//ocaml/tests/fixtures/dune_cc_libs",
     "//ocaml/tests/fixtures/dune_lib",
+    "//ocaml/tests/fixtures/dune_site",
     "//ocaml/tests/fixtures/stubs",
 ])
+
+CC_DEPS_COMPATIBLE_WITH = select({
+    "//ocaml/private/toolchain:windows_sys": [],
+    "@platforms//os:windows": ["@platforms//:incompatible"],
+    "//conditions:default": [],
+})
 
 _EMITTER = str(Label("//ocaml/private/toolchain:emitter"))
 

@@ -1,0 +1,34 @@
+load("@rules_dx//api_spec:defs.bzl", "api_spec_library")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "yaml_library")
+
+api_spec_library(
+    name = "api_spec",
+    srcs = ["openapi.yaml"],
+    data = ["docs/items.md"],
+    refs = [
+        "components/Item.json",
+        "paths/items.yaml",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["docs/items.md"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = [
+        "paths/unrelated.yaml",
+        "redocly.yaml",
+    ],
+    visibility = ["//visibility:public"],
+)

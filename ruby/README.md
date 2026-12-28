@@ -15,7 +15,8 @@ an `if`, a variable or `eval_gemfile` is an error that names the line. Then:
    rubygems.org API and writes `ruby.lock.json` and `Gemfile.lock` beside
    `Gemfile`. For a `Gemfile` at the root it also adds the `@gems` hub to
    `MODULE.bazel`. A hub is one Bazel repository that holds a target for every
-   locked package.
+   locked package. If `Gemfile.lock` already exists, dx keeps its platforms and
+   the builds locked for them, and adds the `ruby` platform.
 2. Depend on the whole bundle as `@gems`, or on one gem as `@gems//<name>`.
    `dx generate` adds the gem that a `require` names.
 
@@ -42,14 +43,15 @@ with `BUNDLE_FROZEN=true`, so Bundler never rewrites the lock.
 
 On Linux, native gems compile with the C++ toolchain of the build, not with a
 compiler on the machine. A `configure` script inside a gem uses that toolchain
-too. On macOS native gems compile with Xcode, and on Windows with the compiler
+too, also when it runs `cc` by name. A gem that builds its own library can read it
+with `pkg-config`, which finds no library of the machine. On macOS native gems compile with Xcode, and on Windows with the compiler
 that comes with the pinned Ruby.
 
 On Linux the `@gems` hub fetches that toolchain only when a gem has a native
 extension.
 
-On Linux native gems do not see the headers, libraries, `pkg-config` and
-`pg_config` of the machine. A gem that links to a library, such as `pg` to
+On Linux native gems do not see the headers, libraries and `pg_config` of the
+machine. A gem that links to a library, such as `pg` to
 `libpq`, needs that library from the build. Name it in `MODULE.bazel` with a
 `native_gem` tag next to the `lock` tag:
 
@@ -121,10 +123,61 @@ printed. Child Rubies follow the same rule.
 
 A test that sets `RUBYOPT` in `env` replaces this setup.
 
+## Rails
+
+Run `dx generate` to test and start a Rails app. Your `Gemfile` needs the
+`rails` gem.
+
+```sh
+dx generate
+dx test
+dx run //:server -- db:prepare
+dx run //:server
+```
+
+A folder with `config/application.rb` and `bin/rails` is a Rails app. It gets
+three targets:
+
+| Target       | What it does                                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `rails_app`  | A `ruby_library` with the whole app.                                                                                     |
+| `server`     | Starts `bin/rails server` in your source tree.                                                                           |
+| `rails_test` | Runs the tests in `test`, except `test/system`, on a copy of the app. It loads your schema into the test database first. |
+
+Arguments after `--` go to `bin/rails`. Options alone go to the server:
+
+```sh
+dx run //:server -- -p 4000
+dx run //:server -- db:migrate
+```
+
+`.env` files, `config/**/*.key` files and SQLite databases are left out of the
+targets, so your secret keys never reach a remote cache.
+
+The `sqlite3` gem needs SQLite from the build. Add this to `MODULE.bazel`, below
+the `ruby.lock` tag:
+
+```starlark
+bazel_dep(name = "sqlite3", version = "3.55.0")
+
+ruby.native_gem(
+    gem = "sqlite3",
+    hub = "gems",
+    libs = {"sqlite3": "@sqlite3"},
+    options = ["--enable-system-libraries"],
+)
+```
+
 ## Generate
 
 `dx generate` writes `ruby_library`, `ruby_binary` and `ruby_test` targets from
-your `.rb` files and `require` lines. A `*_spec.rb` file gets the RSpec bin of
+your `.rb` files and `require` lines. These files are tests:
+
+- `*_test.rb` and `*_spec.rb`.
+- `test_*.rb` and `spec_*.rb` in a `test` or `spec` folder, except helpers such
+  as `test_helper.rb`.
+
+A `*_spec.rb` file gets the RSpec bin of
 your gem lock as `main`, unless it requires `minitest/autorun`,
 `rspec/autorun` or `test/unit`.
 
@@ -142,11 +195,12 @@ Run it with `dx run` and its label, such as `dx run //exe:area`.
 
 A program or test can also `require` a file by its path below the last `lib`
 folder: `require "geometry"` loads `lib/geometry.rb`, and
-`require "geometry/rectangle"` loads `lib/geometry/rectangle.rb`. This works for
-its own `srcs`, for its `deps` and for what those depend on. Load a file that is
-not in a `lib` folder with `require_relative`.
+`require "geometry/rectangle"` loads `lib/geometry/rectangle.rb`. A file in a
+`spec` or `test` folder loads the same way, so `require "spec_helper"` loads
+`spec/spec_helper.rb`. This works for its own `srcs`, for its `deps` and for
+what those depend on. Load any other file with `require_relative`.
 
-When two `lib` folders have a file with the same path, Ruby takes the first one
+When two of these folders have a file with the same path, Ruby takes the first one
 in this order: a `RUBYLIB` in `env`, the target's own `srcs`, then `deps` in the
 order you list them.
 

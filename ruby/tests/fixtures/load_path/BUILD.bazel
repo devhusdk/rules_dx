@@ -69,6 +69,20 @@ ruby_test(
 )
 
 ruby_library(
+    name = "spec_helper",
+    srcs = ["spec/spec_helper.rb"],
+)
+
+ruby_test(
+    name = "helper_test",
+    srcs = ["spec/helper_test.rb"],
+    deps = [
+        ":spec_helper",
+        "//ruby/tests/fixtures/rspec:spec_helper",
+    ],
+)
+
+ruby_library(
     name = "extra",
     srcs = ["extra/extra.rb"],
 )

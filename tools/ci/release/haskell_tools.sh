@@ -48,7 +48,7 @@ macos-*)
   ;;
 *) ;;
 esac
-bazel test ${flags[@]+"${flags[@]}"} //tools/testing:haskell_action_replay_test
+bazel test //tools/testing:haskell_action_replay_test
 bazel run //tools/testing:determinism_check -- relocated --bazel "${bazel}" --out "${RUNNER_TEMP}/determinism" ${flags[@]+"${flags[@]}"} "${target}"
 cp "${asset}" "${RUNNER_TEMP}/hpc-lcov-check${suffix}"
 "${RUNNER_TEMP}/hpc-lcov-check${suffix}" +RTS --info -RTS

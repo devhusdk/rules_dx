@@ -7,9 +7,31 @@ visibility(["//tools/quality"])
 TOOLS = [
     tool(
         id = "luals",
-        suppressions = markers([ignore(["---@diagnostic"], [".lua"])]),
+        suppressions = markers([
+            ignore(
+                ["---@diagnostic disable"],
+                [".lua"],
+                pattern = "^--(-|\\[=*\\[)\\s*@diagnostic\\s+disable-next-line",
+                reason = "\\s*:\\s*[\\w-]+(\\s*,\\s*[\\w-]+)*\\s",
+                template = "---@diagnostic disable-next-line: {rules} {reason}",
+            ),
+            ignore(
+                ["---@diagnostic disable"],
+                [".lua"],
+                pattern = "^--(-|\\[=*\\[)\\s*@diagnostic\\s+disable-line",
+                reason = "\\s*:\\s*[\\w-]+(\\s*,\\s*[\\w-]+)*\\s",
+                template = "---@diagnostic disable-line: {rules} {reason}",
+            ),
+            ignore(
+                ["---@diagnostic disable"],
+                [".lua"],
+                pattern = "^--(-|\\[=*\\[)\\s*@diagnostic\\s+disable",
+                reason = "(-next-line|-line)?\\s*:\\s*[\\w-]+(\\s*,\\s*[\\w-]+)*\\s",
+                template = "---@diagnostic disable: {rules} {reason}",
+            ),
+        ]),
         adapters = {"typecheck": ["lua"]},
-        config = config(suffixes = [".json"], ships_config = True, unread = [".luarc.json", ".luarc.jsonc"]),
+        config = config(suffixes = [".json", ".jsonc"], files = [".luarc.json", ".luarc.jsonc"], ext = "json", ships_config = True),
         severity = severity(default = "warning", categories = {
             "luals/assign-type-mismatch": "error",
             "luals/cast-type-mismatch": "error",
@@ -29,9 +51,32 @@ TOOLS = [
     ),
     tool(
         id = "selene",
-        suppressions = markers([ignore(["selene: allow"], [".lua"])]),
+        suppressions = markers([
+            ignore(
+                ["selene: allow"],
+                [".lua"],
+                pattern = "^--#\\s*selene\\s*:\\s*allow\\s*\\(",
+                reason = "[^)]*\\)",
+                template = "--# selene: allow({rules}) {reason}",
+            ),
+            ignore(
+                ["selene: allow"],
+                [".lua"],
+                pattern = "selene\\s*:\\s*allow\\s*\\(",
+                reason = "[^)]*\\)",
+                template = "-- selene: allow({rules}) {reason}",
+            ),
+        ]),
         adapters = {"lint": ["lua"]},
-        config = config(suffixes = [".toml"], ships_config = True, unread = ["selene.toml"]),
+        config = config(
+            suffixes = [".toml"],
+            files = ["selene.toml"],
+            ext = "toml",
+            comment = "#",
+            references = ["std:toml:std", "std:toml:selene.base", "std:yaml:base"],
+            provided = ["lua51", "lua52", "lua53", "lua54", "luau"],
+            ships_config = True,
+        ),
         severity = severity(default = "warning"),
         support = [
             row(

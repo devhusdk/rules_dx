@@ -83,8 +83,12 @@ pub fn parse_sorbet(
 }
 
 fn header(line: &str) -> Option<(&str, u64, &str)> {
-    for (at, _) in line.match_indices(':') {
-        let Some(rest) = line.get(at + 1..) else {
+    located(line, ":").or_else(|| located(line, "#L"))
+}
+
+fn located<'a>(line: &'a str, separator: &str) -> Option<(&'a str, u64, &'a str)> {
+    for (at, _) in line.match_indices(separator) {
+        let Some(rest) = line.get(at + separator.len()..) else {
             continue;
         };
         let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
@@ -189,6 +193,18 @@ mod tests {
                 .err()
                 .is_some()
         );
+    }
+
+    #[test]
+    fn sorbet_counts_errors_located_in_its_bundled_rbi_files() {
+        let found = parse_sorbet(
+            b"https://github.com/sorbet/sorbet/tree/abc/rbi/stdlib/webrick.rbi#L1108: Duplicate type member `Elem` https://srb.help/4011\n/s/a.rb:2: m https://srb.help/7003\nErrors: 2\n",
+            Some(100i32),
+            &["/s/a.rb"],
+        )
+        .expect("parsed");
+        let files: Vec<_> = found.iter().map(|entry| entry.file.as_str()).collect();
+        assert_eq!(files, vec!["/s/a.rb"]);
     }
 
     #[test]

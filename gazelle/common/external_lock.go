@@ -4,6 +4,7 @@ import (
 	"cmp"
 	_ "embed"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"path"
 	"regexp"
@@ -123,22 +124,48 @@ var lockRegistry = func() []lockRegistryEntry {
 
 func init() {
 	for _, e := range lockRegistry {
-		externalParsers[e.Ecosystem] = externalParser{
+		parser := externalParser{
 			Discover:    e.Lock,
 			DefaultRepo: e.Hub,
 			HubPerSet:   true,
 			Tag:         &lockTag{Ecosystem: e.Ecosystem, Hub: "name", Lock: "lock"},
 			Parse:       parseLockManifest(e),
 		}
+		if e.Ecosystem == "nuget" {
+			parser.Catalog, parser.Listed = e.Manifest, listNuGetPackages
+		}
+		externalParsers[e.Ecosystem] = parser
 	}
 }
 
 type lockManifest struct {
-	entry    lockRegistryEntry
-	provides map[string][]string
-	named    map[string]string
-	empty    map[string]bool
-	products map[string]map[string][]string
+	entry     lockRegistryEntry
+	provides  map[string][]string
+	functions map[string][]string
+	named     map[string]string
+	empty     map[string]bool
+	products  map[string]map[string][]string
+	listed    map[string]bool
+}
+
+func listNuGetPackages(manifest externalManifest, catalog []byte) (externalManifest, error) {
+	var props struct {
+		Groups []struct {
+			Versions []projectInclude `xml:"PackageVersion"`
+			Global   []projectInclude `xml:"GlobalPackageReference"`
+		} `xml:"ItemGroup"`
+	}
+	if err := xml.Unmarshal(catalog, &props); err != nil {
+		return nil, err
+	}
+	listed := *MustAs[*lockManifest](manifest)
+	listed.listed = map[string]bool{}
+	for _, group := range props.Groups {
+		for _, include := range slices.Concat(group.Versions, group.Global) {
+			listed.listed[listed.key(include.Include)] = true
+		}
+	}
+	return &listed, nil
 }
 
 func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalManifest, error) {
@@ -149,8 +176,9 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 				Name     string   `json:"name"`
 				Provides []string `json:"provides"`
 				Extra    struct {
-					SwiftProducts map[string][]string `json:"swift_products"`
-					SwiftTargets  map[string]struct {
+					ComposerFunctions []string            `json:"composer_functions"`
+					SwiftProducts     map[string][]string `json:"swift_products"`
+					SwiftTargets      map[string]struct {
 						Module string `json:"module"`
 					} `json:"swift_targets"`
 				} `json:"extra"`
@@ -162,7 +190,7 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 		if lock.Ecosystem != entry.Ecosystem {
 			return nil, fmt.Errorf("%s is a lock of ecosystem %q, not %q", path, lock.Ecosystem, entry.Ecosystem)
 		}
-		m := &lockManifest{entry: entry, provides: map[string][]string{}, named: map[string]string{}, empty: map[string]bool{}, products: map[string]map[string][]string{}}
+		m := &lockManifest{entry: entry, provides: map[string][]string{}, functions: map[string][]string{}, named: map[string]string{}, empty: map[string]bool{}, products: map[string]map[string][]string{}}
 		for _, p := range lock.Packages {
 			pkg := m.key(p.Name)
 			m.empty[pkg] = len(p.Provides) == 0
@@ -180,6 +208,9 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 					})
 				}
 				m.products[pkg] = byModule
+			}
+			for _, function := range p.Extra.ComposerFunctions {
+				m.functions[function] = append(m.functions[function], pkg)
 			}
 			for _, imp := range p.Provides {
 				imp = m.key(imp)
@@ -240,6 +271,9 @@ func writtenMajor(found label.Label, written []label.Label) []label.Label {
 }
 
 func (m *lockManifest) Lookup(repo, name string) ([]label.Label, string) {
+	if pkgs := m.functions[name]; len(pkgs) > 0 {
+		return m.labels(repo, name, pkgs), ""
+	}
 	if pkgs := m.find(m.key(name)); len(pkgs) > 0 {
 		return m.labels(repo, name, pkgs), ""
 	}
@@ -287,6 +321,10 @@ func (m *lockManifest) find(name string) []string {
 	below := slices.DeleteFunc(slices.Clone(pkgs), func(pkg string) bool { return !strings.HasPrefix(pkg, name+".") })
 	if len(below) == 1 {
 		return below
+	}
+	named := slices.DeleteFunc(slices.Clone(pkgs), func(pkg string) bool { return !m.listed[pkg] })
+	if len(named) == 1 {
+		return named
 	}
 	return pkgs
 }

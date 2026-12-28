@@ -34,7 +34,7 @@ const (
 var linkDefs = "@" + common.HubName("npm") + "//:defs.bzl"
 
 var javascriptKinds = map[string]rule.KindInfo{
-	libraryKind: common.LibraryKindInfo(),
+	libraryKind: common.WithData(common.LibraryKindInfo()),
 	testKind:    testKindInfo(),
 	binaryKind:  binaryKindInfo(),
 	linkKind:    {NonEmptyAttrs: map[string]bool{}},
@@ -157,15 +157,20 @@ func madeBySync(c *config.Config, file string, rep common.Reporter) bool {
 	return err == nil && slices.ContainsFunc(common.ParseImportRefs(content, path.Dir(file)), importsSyncState)
 }
 
-// Why: git ignores the files that `dx sync` writes, so no target can provide them.
-func placeable(c *config.Config, refs []common.ImportRef, rep common.Reporter) []common.ImportRef {
+// Why: git ignores the files that `dx sync` writes, and the browser loads what importmap.php names, so no target can provide them.
+func placeable(c *config.Config, refs []common.ImportRef, browser map[string]bool, rep common.Reporter) []common.ImportRef {
 	return slices.DeleteFunc(refs, func(ref common.ImportRef) bool {
-		return importsSyncState(ref) || ref.Relative && madeBySync(c, ref.Root+ref.ModuleExt, rep)
+		return !ref.Relative && browser[ref.Spec] || importsSyncState(ref) || ref.Relative && madeBySync(c, ref.Root+ref.ModuleExt, rep)
 	})
 }
 
 func generateRules(args language.GenerateArgs, rep common.Reporter) language.GenerateResult {
-	rep.Adopt(adoption(args, rep))
+	browser, err := common.ImportMapNames(args.Config, args.Rel)
+	if err != nil {
+		rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, err)
+		return language.GenerateResult{}
+	}
+	rep.Adopt(adoption(args, browser, rep))
 	var sources []string
 	for _, name := range args.RegularFiles {
 		if isSource(name) && !madeBySync(args.Config, path.Join(args.Rel, name), rep) {
@@ -203,7 +208,12 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 		common.FailManifest(rep, err)
 		return language.GenerateResult{}
 	}
-	if args.Rel == "" && common.IsFile(args.Config, npmManifestFile) || vitest || exported {
+	manifestDir, module, err := common.ModuleManifestDir(args.Config, args.Rel)
+	if err != nil {
+		common.FailManifest(rep, err)
+		return language.GenerateResult{}
+	}
+	if args.Rel == "" && common.IsFile(args.Config, npmManifestFile) || module && manifestDir == args.Rel || vitest || exported {
 		pj := rule.NewRule(libraryKind, common.PackageJSONName)
 		pj.SetAttr("srcs", []string{npmManifestFile})
 		pj.SetAttr("visibility", []string{"//visibility:public"})
@@ -240,7 +250,7 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 
 	plans := common.ReadJSSources(args, naming, sources, rep)
 	for i := range plans {
-		plans[i].Refs = placeable(args.Config, plans[i].Refs, rep)
+		plans[i].Refs = placeable(args.Config, plans[i].Refs, browser, rep)
 	}
 	if rep.Failed() {
 		return language.GenerateResult{}
@@ -341,6 +351,7 @@ func manages(file *rule.File, p common.JSSource) func(*rule.Rule) bool {
 }
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult, left map[string]bool) language.GenerateResult {
+	common.CarryData(args.File, result.Gen, libraryKind)
 	result = common.DropPackageWithoutManifest(args, javascriptKinds, result, packageKind, packageName)
 	stale := staleRules(args)
 	return common.MergeStaleOwned(args, result, javascriptKinds, func(r *rule.Rule) bool { return !(r.Kind() == testKind && left[r.Name()]) && stale(r) })

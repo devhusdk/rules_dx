@@ -13,10 +13,22 @@ import (
 type TestNames struct {
 	Prefix   string
 	Suffixes []string
+
+	FrameworkSuffixes map[string]string
 }
 
 func (n TestNames) match(name string, exts []string) bool {
-	return IsTestSource(name, exts, n.Suffixes) || n.prefixed(name, exts)
+	return IsTestSource(name, exts, n.Suffixes) || n.prefixed(name, exts) || len(n.frameworks(name, exts)) > 0
+}
+
+func (n TestNames) frameworks(name string, exts []string) []string {
+	var found []string
+	for suffix, framework := range n.FrameworkSuffixes {
+		if IsTestSource(name, exts, []string{suffix}) {
+			found = append(found, framework)
+		}
+	}
+	return found
 }
 
 func (n TestNames) prefixed(name string, exts []string) bool {
@@ -25,7 +37,7 @@ func (n TestNames) prefixed(name string, exts []string) bool {
 }
 
 func (n TestNames) isTest(name string, exts []string, src ParsedSource) bool {
-	return !src.TestHelper && (IsTestSource(name, exts, n.Suffixes) || src.TestCases && n.prefixed(name, exts))
+	return !src.TestHelper && (IsTestSource(name, exts, n.Suffixes) || src.TestCases && (n.prefixed(name, exts) || slices.ContainsFunc(n.frameworks(name, exts), src.uses)))
 }
 
 var testParents = []string{"Test", "Tests", "TestCase", "TestBase", "Suite", "Spec", "Specification"}
@@ -38,8 +50,7 @@ func HasTestCases(tree *treesitter.Tree, parentKind string) bool {
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 		switch tree.Type(n) {
 		case "annotation", "marker_annotation":
-			name := typeName(strings.TrimPrefix(tree.Text(n), "@"))
-			found = found || strings.HasSuffix(name, "Test") || slices.Contains([]string{"RunWith", "Suite", "TestFactory", "TestTemplate"}, name)
+			found = found || isTestAnnotation(tree, n)
 		case parentKind:
 			name := typeName(strings.TrimPrefix(tree.Text(n), "extends"))
 			found = found || slices.ContainsFunc(testParents, func(suffix string) bool { return strings.HasSuffix(name, suffix) })
@@ -47,6 +58,29 @@ func HasTestCases(tree *treesitter.Tree, parentKind string) bool {
 		return !found
 	})
 	return found
+}
+
+func isTestAnnotation(tree *treesitter.Tree, n *treesitter.Node) bool {
+	name := typeName(strings.TrimPrefix(tree.Text(n), "@"))
+	return strings.HasSuffix(name, "Test") || slices.Contains([]string{"RunWith", "Suite", "TestFactory", "TestTemplate"}, name)
+}
+
+func MayHoldTests(tree *treesitter.Tree, class *treesitter.Node, parentKinds ...string) bool {
+	found := slices.ContainsFunc(parentKinds, func(kind string) bool { return tree.FirstChild(class, kind) != nil })
+	tree.Walk(class, func(n *treesitter.Node) bool {
+		kind := tree.Type(n)
+		found = found || (kind == "annotation" || kind == "marker_annotation") && isTestAnnotation(tree, n)
+		return !found
+	})
+	return found
+}
+
+func (p ParsedSource) OnlyProgram() bool {
+	return p.Main && !p.TestCases && len(p.TestClasses) == 0
+}
+
+func (p ParsedSource) testsBeside(class string) bool {
+	return slices.ContainsFunc(p.TestClasses, func(name string) bool { return name != class })
 }
 
 func typeName(text string) string {
@@ -63,7 +97,10 @@ type testHelpers struct {
 	named  TestNames
 	names  map[string]bool
 	shared map[string]bool
-	read   map[string]ParsedSource
+
+	byContent bool
+	declared  map[string]bool
+	read      map[string]ParsedSource
 
 	absorbed map[string]ParsedSource
 }
@@ -71,9 +108,11 @@ type testHelpers struct {
 func (h *testHelpers) start(args language.GenerateArgs, projects *ProjectFolders) {
 	h.names = make(map[string]bool)
 	h.shared = projects.sharedTestsIn(args.Config, args.Rel)
+	h.declared = make(map[string]bool)
 	clear(h.read)
 	for _, name := range args.RegularFiles {
-		if !h.named.match(name, h.exts) {
+		named := h.named.match(name, h.exts)
+		if !named && !(h.byContent && HasExt(name, h.exts)) {
 			continue
 		}
 		content, err := ReadSource(filepath.Join(args.Dir, name))
@@ -82,6 +121,10 @@ func (h *testHelpers) start(args language.GenerateArgs, projects *ProjectFolders
 		}
 		src := h.parse(content)
 		h.read[string(content)] = src
+		if !named {
+			h.declared[name] = src.hasTests()
+			continue
+		}
 		h.names[name] = !h.named.isTest(name, h.exts, src) || leftOutBySurefire(args.Config, path.Join(args.Rel, name))
 	}
 }

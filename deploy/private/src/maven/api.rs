@@ -2,8 +2,7 @@ use super::coordinates::maven_group_path;
 use super::error::MavenError;
 use crate::Env;
 use crate::api_compat::{
-    Baseline, Outcome, changes_or_failure, fetch, fetch_to, previous_git_tag, previous_release,
-    workspace_dir,
+    Baseline, Outcome, compared, fetch, fetch_to, previous_git_tag, previous_release, workspace_dir,
 };
 use crate::run::{PUBLISH_CHILD_ENV_KEEP, run_publish, scrubbed_command};
 use crate::tempfile_stage_dir;
@@ -87,13 +86,17 @@ pub(super) fn maven_api_compare(
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    let changes = if output.success() {
+    let success = output.success();
+    let changes = if success {
         Vec::new()
     } else {
-        changes_or_failure(japicmp_changes(&text), false, "japicmp", &text)
+        japicmp_changes(&text)
     };
-    Ok(Outcome::Compared {
-        previous: previous.to_owned(),
+    Ok(compared(
+        previous.to_owned(),
         changes,
-    })
+        success,
+        "japicmp",
+        &text,
+    ))
 }

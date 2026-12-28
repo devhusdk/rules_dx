@@ -275,7 +275,7 @@ func (result *targetImports) addMappedPaths(c *config.Config, imports targetImpo
 				_, found := scope[name]
 				return found
 			})
-			if _, found := peekOverride(c, name); !found || inManifest {
+			if _, found := peekOverride(c, name); inManifest || !found && !builtinCrates[name] {
 				continue
 			}
 			if imports.declared[name] {
@@ -498,8 +498,8 @@ func (d cargoDeps) pathDepsIn(calls []bzl.Expr) map[label.Label]bool {
 		}
 		for _, scope := range scopes {
 			for _, dir := range d.pathDeps[scope] {
-				if rel := providerRelOf(d.from.Pkg, dir); rel != "" && !escapesRepo(rel) {
-					labels[label.New("", rel, path.Base(rel))] = true
+				if provider, found := providerLabel(providerRelOf(d.from.Pkg, dir)); found {
+					labels[provider] = true
 				}
 			}
 		}
@@ -906,6 +906,10 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 			l.errors = append(l.errors, common.AmbiguousImportError(c, "rust", from, name, formatMatches(matches)))
 			continue
 		}
+		if builtinCrates[name] && len(matches) == 0 && !imports.declared[name] {
+			deps[builtinLabel(c, from, name)] = true
+			continue
+		}
 		if !imports.declared[name] && addLocked(name) {
 			continue
 		}
@@ -1027,10 +1031,18 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 
 func unindexedProvider(c *config.Config, pkg, dir string) (label.Label, bool) {
 	rel := providerRelOf(pkg, dir)
-	if dir == "" || rel == "" || escapesRepo(rel) || !common.HasBuildFile(c, rel) {
+	if dir == "" || !common.HasBuildFile(c, rel) {
 		return label.NoLabel, false
 	}
-	return label.New("", rel, path.Base(rel)), true
+	return providerLabel(rel)
+}
+
+func providerLabel(rel string) (label.Label, bool) {
+	name, err := common.Normalize(path.Base(rel))
+	if rel == "" || escapesRepo(rel) || err != nil {
+		return label.NoLabel, false
+	}
+	return label.New("", rel, name), true
 }
 
 func canonicalLabels(from label.Label, deps []string) []label.Label {

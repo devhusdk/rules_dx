@@ -1,7 +1,7 @@
 use super::dep_edit::{self, ConfiguredTarget, EditIo, EditVerb};
-use super::update_add_missing::{Registries, manifest_for};
 use super::update_outdated::registry_fetch;
 use super::update_prune::removal;
+use super::update_registries::{Registries, manifest_for};
 use core::slice;
 use dx_depcheck::Removal;
 use dx_ecosystems::{Language, UpdateSet};
@@ -39,6 +39,17 @@ const REMOVE_VERB: EditVerb = EditVerb {
 const UNDECLARED_ID: &str = "00000000-0000-0000-0000-000000000000";
 
 const UNDECLARED_VERSION: &str = "0.0.0";
+
+const UNDECLARED_DIGEST: &str =
+    "sha256:0000000000000000000000000000000000000000000000000000000000000000";
+
+fn undeclared_version(set: &str) -> &'static str {
+    if set == UpdateSet::Containers.name() {
+        UNDECLARED_DIGEST
+    } else {
+        UNDECLARED_VERSION
+    }
+}
 
 struct Planned {
     edited: String,
@@ -205,9 +216,12 @@ fn target_of(
     if head.is_empty() || !UpdateSet::builtin_names().contains(&head) {
         return Err(dep_edit::unknown_set_error(workspace, head));
     }
-    UpdateRequest::parse(selector, version.unwrap_or(UNDECLARED_VERSION))
-        .map(|request| request.target())
-        .map_err(|error| error.to_string())
+    UpdateRequest::parse(
+        selector,
+        version.unwrap_or_else(|| undeclared_version(head)),
+    )
+    .map(|request| request.target())
+    .map_err(|error| error.to_string())
 }
 
 fn plan_add(
@@ -218,6 +232,10 @@ fn plan_add(
     target: DepTarget,
     set: Option<&ConfiguredTarget>,
 ) -> Result<Planned, Refusal> {
+    if version.is_none() && target.set == UpdateSet::Containers {
+        let reason = format!("give a digest: `dx add {selector} sha256:<digest>`");
+        return Err(failed("add", selector, &reason).into());
+    }
     let group = invocation.group.as_deref().unwrap_or_default();
     let nearest = set.and_then(|found| manifest_for(&found.manifests, &invocation.folder));
     let request_for = |wanted: &str, id: &str| -> Result<AddRequest, DxError> {
@@ -240,7 +258,10 @@ fn plan_add(
             })
             .map_err(|error| failed("add", selector, &error.to_string()))
     };
-    let probe = request_for(version.unwrap_or(UNDECLARED_VERSION), UNDECLARED_ID)?;
+    let probe = request_for(
+        version.unwrap_or_else(|| undeclared_version(target.set.name())),
+        UNDECLARED_ID,
+    )?;
     let manifest = probe.target_manifest().to_owned();
     let text = read_manifest(workspace, "add", selector, &manifest)?;
     let probed = insert(&probe, &text)?;

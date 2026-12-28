@@ -12,6 +12,7 @@ PLATFORMS
 
 DEPENDENCIES
   blake3-rb (= 1.8.3.0)
+  bundler (= 2.6.9)
 
 CHECKSUMS
   blake3-rb (1.8.3.0) sha256=7b039108419a5618cfbfeb2898e0bcf788d45b65443ef7e9d54fc9ceb1d75fc3

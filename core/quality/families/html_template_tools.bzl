@@ -7,7 +7,15 @@ visibility(["//tools/..."])
 TOOLS = [
     tool(
         id = "djlint",
-        suppressions = markers([ignore(["djlint:off"], [".gohtml", ".hbs", ".htm", ".html", ".j2", ".jinja", ".jinja2", ".njk", ".tmpl"])]),
+        suppressions = markers([
+            ignore(
+                ["djlint:off"],
+                [".gohtml", ".hbs", ".htm", ".html", ".j2", ".jinja", ".jinja2", ".njk", ".tmpl"],
+                pattern = "(?i)djlint:\\s*off",
+                reason = "([\\s,]+[A-Z][0-9]{3})+(?P<reason>\\s([^A-Z]|([A-Z]+[0-9]{0,2})+([^A-Z0-9]|$))*)$",
+                template = "<!-- djlint:off {rules} {reason} -->",
+            ),
+        ]),
         adapters = {
             "format": ["html_template"],
             "lint": ["html_template"],

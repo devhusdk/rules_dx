@@ -1,0 +1,31 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//perl:defs.bzl", "perl_library", "perl_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//perl/tests:__pkg__"],
+)
+
+perl_library(
+    name = "print_usedl",
+    srcs = ["lib/PrintUsedl.pm"],
+)
+
+perl_test(
+    name = "shared_objects_test",
+    srcs = ["t/shared_objects.t"],
+    data = [
+        "lib/PrintUsedl.pm",
+        "//perl/private/tools:carton",
+    ],
+    env = {
+        "CARTON": "$(rlocationpath //perl/private/tools:carton)",
+        "PRINT_USEDL": "$(rlocationpath lib/PrintUsedl.pm)",
+    },
+    deps = ["//perl:runfiles"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

@@ -91,7 +91,7 @@ func (p *ProjectFolders) mixedInto(c *config.Config, dir string, into *ProjectFo
 		shared := by.sharedTestsAt(c, dir, roots)
 		library := make(map[string]bool)
 		for _, file := range files {
-			src, ok := by.circles.load(absPath(c, dir), file, by.Exts, shared)
+			src, ok := by.circles.load(absPath(c, dir), file, by.Exts, shared[file])
 			if !ok {
 				continue
 			}

@@ -48,6 +48,10 @@ second `nuget.lock` tag, named after the directory: `nuget_legacy` for
 `csharp_proto_library` needs Google.Protobuf. List it as shown above and put
 `@nuget//google.protobuf` in `deps`.
 
+For gRPC, also list Grpc.Core.Api, or a package that depends on it such as
+Grpc.AspNetCore. `dx generate` then sets `services` to the protos that declare a
+service, and you get client and server classes for them.
+
 ## Null checks
 
 Every `csharp_*` target compiles with nullable reference types on: the
@@ -71,9 +75,11 @@ fails on a comment that is not valid XML.
 ## Generate
 
 `dx generate` writes `csharp_library`, `csharp_binary` and `csharp_test`
-targets from your `.cs` files and their `using` directives. A file with a
-`Main` method or top-level statements gets its own `csharp_binary` that
-depends on the library of its folder. The library lists the binary and its
+targets from your `.cs` files and their `using` directives. A project that
+builds a program (`OutputType` `Exe` or `WinExe`, or a web project without
+`OutputType`) becomes one `csharp_binary` named after its folder, with all its
+sources. Elsewhere, a file with a `Main` method or top-level statements gets its
+own `csharp_binary` that depends on the library of its folder. The library lists the binary and its
 tests in `internals_visible_to`, so they can use its `internal` types. A
 `using` of a namespace that a local library declares resolves to that library.
 When several declare it, the one inside the project, or inside a project it
@@ -85,8 +91,8 @@ the namespace. A version at the end of a package name does not count, so
 `Xunit` resolves to `xunit.v3`. A target that lists packages of another major
 version, such as `xunit.assert`, keeps those.
 
-A folder with a `.csproj` file gets one library, as in MSBuild: the sources in
-its subfolders join it. A subfolder with its own project or `BUILD.bazel` file
+A folder with a `.csproj` file gets one library or binary, as in MSBuild: the
+sources in its subfolders join it. A subfolder with its own project or `BUILD.bazel` file
 keeps its own targets, and `bin` and `obj` are left out. A folder that is in no
 project gets a library of its own.
 
@@ -184,11 +190,7 @@ from `roslyn`. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 Compiler warnings fail the build. Set `warnings_as_errors = False` on a target
-to allow them. For the whole repository, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+to allow them.
 
 ### Run or turn off one check
 
@@ -209,8 +211,8 @@ Rename your target, or turn that check off with its tag.
 
 ## Tests
 
-A file whose name ends in `Test` or `Tests`, such as `ParserTests.cs`, gets its own
-`csharp_test`. `dx generate` sets its `runner`, which starts the tests, and adds
+A file whose name ends in `Test` or `Tests`, such as `ParserTests.cs`, or that has a
+test attribute, such as `[Fact]`, gets its own `csharp_test`. `dx generate` sets its `runner`, which starts the tests, and adds
 the runner's package to `deps` when your lock has it:
 
 | `runner`     | Tests    | Package                |
@@ -235,6 +237,16 @@ A `csharp_test` that runs xUnit v2, xUnit v3 or NUnit and contains no test fails
 So does one that runs MSTest: its own runner reports this. A filter that matches
 nothing does not fail an xUnit or NUnit test. A skipped test counts as a test.
 A test with its own `main` that runs no framework passes when it returns 0.
+
+### Test an ASP.NET Core app
+
+A test that starts your app with `WebApplicationFactory<Program>` needs no extra
+setup in its `BUILD.bazel` file. Add a `ProjectReference` to the app in the
+`.csproj` of the test, then run `dx generate --apply` and `dx test`.
+
+If the app reads an `appsettings.json`, the test reads it too when the app lists
+it in [`content_files`](#content-files). `dx init --apply` lists it when it
+imports the project. For a later app, add it yourself.
 
 ## Coverage
 

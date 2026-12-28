@@ -70,7 +70,8 @@ pub fn parse_fortitude_for(
             detail: err.to_string(),
             tool: TOOL,
         })?;
-    if diagnostics.is_empty() != (code == Some(0i32)) {
+    let fails = diagnostics.iter().any(|found| found.severity != "info");
+    if fails != (code == Some(1i32)) {
         return Err(ParseError::shape(
             TOOL,
             format!(
@@ -132,6 +133,18 @@ mod tests {
                 TextPosition { line: 1, column: 1 },
                 Some(TextPosition { line: 2, column: 1 })
             )
+        );
+    }
+
+    #[test]
+    fn fortitude_exits_zero_when_every_diagnostic_is_info() {
+        let info = DIRTY.replace("\"error\"", "\"info\"");
+        let findings = parse_fortitude(info.as_bytes(), Some(0i32), &FILES).expect("parsed");
+        assert_eq!(findings[0].finding.severity, ToolSeverity::Info);
+        assert!(
+            parse_fortitude(info.as_bytes(), Some(1i32), &FILES)
+                .err()
+                .is_some()
         );
     }
 

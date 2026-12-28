@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_setting")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -10,6 +11,17 @@ exports_files([
 exports_files(
     ["library.bzl"],
     visibility = ["//tools/api:__pkg__"],
+)
+
+bool_setting(
+    name = "fuzz_flag",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "fuzz",
+    flag_values = {":fuzz_flag": "True"},
+    visibility = ["//visibility:public"],
 )
 
 module_srcs(

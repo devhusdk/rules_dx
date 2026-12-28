@@ -15,6 +15,54 @@ filegroup(
 )
 
 alias(
+    name = "capnp",
+    actual = "@dx_capnproto//src/capnp:capnp",
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "capnp_rpc",
+    actual = "@dx_capnproto//src/capnp:capnp-rpc",
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "json",
+    actual = "@dx_capnproto//src/capnp/compat:json",
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "kj",
+    actual = "@dx_capnproto//src/kj:kj",
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "kj_async",
+    actual = "@dx_capnproto//src/kj:kj-async",
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "kj_gzip",
+    actual = "@dx_capnproto//src/kj/compat:kj-gzip",
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "kj_http",
+    actual = "@dx_capnproto//src/kj/compat:kj-http",
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "kj_test",
+    actual = "@dx_capnproto//src/kj:kj-test",
+    visibility = ["//visibility:public"],
+)
+
+alias(
     name = "runtime_rust",
     actual = "@dx_capnproto_rust//:capnp",
     visibility = ["//visibility:public"],
@@ -22,12 +70,14 @@ alias(
 
 alias(
     name = "runtime_java",
-    actual = "@dx_capnproto_java//:runtime",
+    actual = "@dx_capnproto_java//runtime",
     visibility = ["//visibility:public"],
 )
 
 exports_files([
     "defs.bzl",
+    "java.bzl",
+    "rust.bzl",
     "lang.json",
 ])
 
@@ -48,6 +98,8 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "java.bzl",
+        "rust.bzl",
     ],
     visibility = ["//visibility:public"],
 )

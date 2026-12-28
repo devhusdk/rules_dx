@@ -32,12 +32,6 @@ var libraryHeaders = map[string][]string{
 	"@brotli//:brotlidec":                {"brotli/decode.h"},
 	"@brotli//:brotlienc":                {"brotli/encode.h"},
 	"@cairo//:cairo":                     {"cairo-ft.h", "cairo-pdf.h", "cairo-ps.h", "cairo-svg.h", "cairo.h", "cairo/"},
-	"@capnp-cpp//src/capnp:capnp":        {"capnp/"},
-	"@capnp-cpp//src/capnp:capnp-rpc":    {"capnp/ez-rpc.h", "capnp/rpc-twoparty.h", "capnp/rpc.h"},
-	"@capnp-cpp//src/capnp/compat:json":  {"capnp/compat/json.h"},
-	"@capnp-cpp//src/kj:kj":              {"kj/"},
-	"@capnp-cpp//src/kj:kj-async":        {"kj/async-io.h", "kj/async-queue.h", "kj/async-unix.h", "kj/async-win32.h", "kj/async.h", "kj/timer.h"},
-	"@capnp-cpp//src/kj/compat:kj-http":  {"kj/compat/http.h", "kj/compat/url.h"},
 	"@capnp-cpp//src/kj/compat:kj-tls":   {"kj/compat/tls.h"},
 	"@cjson//:cjson":                     {"cjson/cJSON.h"},
 	"@cpptrace//:cpptrace":               {"cpptrace/", "ctrace/"},
@@ -115,6 +109,42 @@ var libraryHeaders = map[string][]string{
 	"@simdjson//:simdjson":               {"simdjson.h"},
 	"@xxhash//:xxhash":                   {"xxhash.h"},
 	"@zlib//:zlib":                       {"zconf.h", "zlib.h"},
+}
+
+// Why: generated Cap'n Proto code compiles against the copy rules_dx pins, so a second copy in the same binary would break it.
+var capnprotoHeaders = map[string][]string{
+	"capnp":     {"capnp/"},
+	"capnp_rpc": {"capnp/ez-rpc.h", "capnp/rpc-twoparty.capnp.h", "capnp/rpc-twoparty.h", "capnp/rpc.capnp.h", "capnp/rpc.h"},
+	"json":      {"capnp/compat/json.capnp.h", "capnp/compat/json.h"},
+	"kj":        {"kj/"},
+	"kj_async":  {"kj/async-io.h", "kj/async-queue.h", "kj/async-unix.h", "kj/async-win32.h", "kj/async.h", "kj/timer.h"},
+	"kj_gzip":   {"kj/compat/gzip.h"},
+	"kj_http":   {"kj/compat/http.h", "kj/compat/url.h"},
+	"kj_test":   {"kj/compat/gtest.h", "kj/test.h"},
+}
+
+var headerCapnproto = sync.OnceValue(func() map[string][]string { return byHeader(capnprotoHeaders) })
+
+var stockSchemaHeaders = []string{"capnp/c++.capnp.h", "capnp/compat/json.capnp.h", "capnp/rpc-twoparty.capnp.h", "capnp/rpc.capnp.h", "capnp/schema.capnp.h", "capnp/stream.capnp.h"}
+
+func capnprotoTarget(include string) (string, bool) {
+	if include == "kj/compat/tls.h" || strings.HasSuffix(include, ".capnp.h") && !slices.Contains(stockSchemaHeaders, include) {
+		return "", false
+	}
+	targets := closest(headerCapnproto(), include)
+	if len(targets) == 0 {
+		return "", false
+	}
+	return targets[0], true
+}
+
+func closest(libraries map[string][]string, include string) []string {
+	for name := include; name != ""; name = name[:strings.LastIndex(strings.TrimSuffix(name, "/"), "/")+1] {
+		if found := libraries[name]; len(found) > 0 {
+			return found
+		}
+	}
+	return nil
 }
 
 var mainHeaders = map[string][]string{

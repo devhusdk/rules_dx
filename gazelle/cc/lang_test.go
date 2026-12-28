@@ -43,9 +43,13 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 		t.Errorf("library hdrs = %q, want helper.h", got)
 	}
 	got := common.MustAs[common.ImportSet](result.Imports[0])
-	if strings.Join(got.Names, ",") != "pkg/demo/helper.h,stuff/thing.h" {
+	if strings.Join(required(got), ",") != "pkg/demo/helper.h,stuff/thing.h" {
 		t.Errorf("library imports = %+v, want [pkg/demo/helper.h stuff/thing.h]", got.Names)
 	}
+}
+
+func required(set common.ImportSet) []string {
+	return slices.DeleteFunc(slices.Clone(set.Names), func(name string) bool { return strings.HasPrefix(name, systemInclude) })
 }
 
 func TestGenerateTestSourcesGetTestRule(t *testing.T) {
@@ -60,7 +64,7 @@ func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "demo.cc" {
 		t.Errorf("library srcs = %q, want demo.cc", got)
 	}
-	if got := common.MustAs[common.ImportSet](result.Imports[0]); len(got.Names) != 0 {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]); len(required(got)) != 0 {
 		t.Errorf("library imports = %+v, want empty", got.Names)
 	}
 	test := result.Gen[1]
@@ -207,6 +211,29 @@ func TestResolveSameNamedHeadersByPath(t *testing.T) {
 	}
 }
 
+func TestSchemaHeaderWithoutRulesCcNamesIt(t *testing.T) {
+	root := t.TempDir()
+	treetest.Write(t, root, map[string]string{
+		"MODULE.bazel":    "bazel_dep(name = \"rules_dx\")\n",
+		"api/point.capnp": "",
+		"app/shape.fbs":   "",
+	})
+	cfg := fixture.ResolverConfig(t, nil)
+	cfg.RepoRoot = root
+	for _, include := range []struct{ pkg, name, schema string }{
+		{"app", "api/point.capnp.h", "api/point.capnp"},
+		{"app", "shape_generated.h", "app/shape.fbs"},
+	} {
+		want := "the C++ binding of " + include.schema + " is written only then"
+		if got := missingSchemaBinding(cfg, include.pkg, include.name); !strings.Contains(got, want) {
+			t.Errorf("%s: hint = %q, want %q", include.name, got, want)
+		}
+	}
+	if got := missingSchemaBinding(cfg, "app", "other_types.h"); got != "" {
+		t.Errorf("header without a schema: hint = %q", got)
+	}
+}
+
 func TestGenerateRootPackage(t *testing.T) {
 	fixture.CheckRootLibrary(t, NewLanguage(), LibraryKind, map[string]string{"lib.cc": "#include <string>\n"}, "lib.cc")
 }
@@ -317,10 +344,10 @@ func TestResolveMappedAngleIncludesInCcAndCuda(t *testing.T) {
 	if len(res.Gen) != 2 || len(res.Imports) != 2 || res.Gen[0].Name() != "demo" || res.Gen[1].Name() != "demo_cuda" {
 		t.Fatalf("result = %+v", res)
 	}
-	if got := strings.Join(common.MustAs[common.ImportSet](res.Imports[0]).Names, ","); got != "vendor/v.h" {
+	if got := strings.Join(required(common.MustAs[common.ImportSet](res.Imports[0])), ","); got != "vendor/v.h" {
 		t.Errorf("cc imports = %q, want vendor/v.h", got)
 	}
-	if got := strings.Join(common.MustAs[common.ImportSet](res.Imports[1]).Names, ","); got != "pkg/demo/k.cuh,vendor/v.h" {
+	if got := strings.Join(required(common.MustAs[common.ImportSet](res.Imports[1])), ","); got != "pkg/demo/k.cuh,vendor/v.h" {
 		t.Errorf("cuda imports = %q, want pkg/demo/k.cuh,vendor/v.h", got)
 	}
 }
@@ -709,20 +736,92 @@ func TestResolveTestLinksTheImplementingLibrary(t *testing.T) {
 }
 
 func TestIncludeOfAnUndeclaredModuleIsNamed(t *testing.T) {
-	regular := []string{"demo.cc"}
-	args := fixture.Args(t, "pkg/demo", map[string]string{
-		"pkg/demo/demo.cc": "#include <string>\n#include <gtest/gtest.h>\n#include <fmt/core.h>\n",
-	}, regular)
-	args.Config.ModuleToApparentName = func(module string) string {
-		if module == "fmt" {
-			return module
+	for _, written := range []string{"<gtest/gtest.h>", `"gtest/gtest.h"`} {
+		regular := []string{"demo.cc"}
+		args := fixture.Args(t, "pkg/demo", map[string]string{
+			"pkg/demo/demo.cc": "#include <string>\n#include " + written + "\n#include <fmt/core.h>\n",
+		}, regular)
+		args.Config.ModuleToApparentName = func(module string) string {
+			if module == "fmt" {
+				return module
+			}
+			return ""
 		}
-		return ""
+		common.TakeSkippedFiles()
+		l := common.MustAs[*ccLang](NewLanguage())
+		l.Before(context.Background())
+		result := l.GenerateRules(args)
+		index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
+		index.Finish()
+		for i, r := range result.Gen {
+			l.Resolve(fixture.ResolverConfig(t, nil), index, nil, r, result.Imports[i], label.New("", "pkg/demo", r.Name()))
+		}
+		notices := common.TakeSkippedFiles()
+		if len(notices) != 1 || notices[0].Path != "pkg/demo/demo.cc" || !strings.Contains(notices[0].Message, "dx add --apply bazel:googletest <version>") || !strings.Contains(notices[0].Message, "includes "+written+" from") {
+			t.Errorf("notices = %+v, want one that names googletest", notices)
+		}
 	}
-	common.TakeSkippedFiles()
-	NewLanguage().GenerateRules(args)
-	notices := common.TakeSkippedFiles()
-	if len(notices) != 1 || notices[0].Path != "pkg/demo/demo.cc" || !strings.Contains(notices[0].Message, "dx add --apply bazel:googletest <version>") {
-		t.Errorf("notices = %+v, want one that names googletest", notices)
+}
+
+func TestResolveFollowsTheSourcesOfImplementingLibraries(t *testing.T) {
+	root := t.TempDir()
+	treetest.Write(t, filepath.Join(root, "src", "report"), map[string]string{"report.cpp": "#include \"report/report.h\"\n#include \"geometry/shape.h\"\n"})
+	treetest.Write(t, filepath.Join(root, "src", "geometry"), map[string]string{"area.cpp": "#include \"geometry/shape.h\"\n#include \"report/report.h\"\n"})
+	l := common.MustAs[*ccLang](NewLanguage())
+	l.Before(context.Background())
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
+	for _, name := range []string{"report", "geometry"} {
+		header := rule.NewRule(LibraryKind, name)
+		header.SetAttr("hdrs", []string{map[string]string{"report": "report.h", "geometry": "shape.h"}[name]})
+		header.SetAttr("strip_include_prefix", "/include")
+		index.AddRule(config.New(), header, rule.EmptyFile(filepath.Join(root, "include", name, "BUILD.bazel"), "include/"+name))
+	}
+	for name, src := range map[string]string{"report": "report.cpp", "geometry": "area.cpp"} {
+		source := rule.NewRule(LibraryKind, name)
+		source.SetAttr("srcs", []string{src})
+		index.AddRule(config.New(), source, rule.EmptyFile(filepath.Join(root, "src", name, "BUILD.bazel"), "src/"+name))
+	}
+	for name, include := range map[string]string{"cli": "store/store.h", "store": "stdio.h"} {
+		treetest.Write(t, filepath.Join(root, name), map[string]string{name + ".c": "#include \"" + name + "/" + name + ".h\"\n#include \"" + include + "\"\n"})
+		library := rule.NewRule(LibraryKind, name)
+		library.SetAttr("srcs", []string{name + ".c"})
+		library.SetAttr("hdrs", []string{name + ".h"})
+		index.AddRule(config.New(), library, rule.EmptyFile(filepath.Join(root, name, "BUILD.bazel"), name))
+	}
+	index.Finish()
+	for include, want := range map[string]string{
+		"report/report.h": "//include/report,//src/geometry,//src/report",
+		"cli/cli.h":       "//cli",
+	} {
+		r := rule.NewRule(BinaryKind, "app")
+		l.Resolve(fixture.ResolverConfig(t, nil), index, nil, r, common.WrapImportSet([]string{include}), label.New("", "app", "app"))
+		if got := strings.Join(r.AttrStrings("deps"), ","); got != want {
+			t.Errorf("deps of a binary including %s = %q, want %q", include, got, want)
+		}
+	}
+}
+
+func TestGenerateTagsHeaderOnlyCppLibraries(t *testing.T) {
+	cases := []struct {
+		name   string
+		header string
+		want   string
+	}{
+		{"namespace", "#pragma once\nnamespace geometry {\nint Area(int w, int h);\n}\n", "c++"},
+		{"template", "#ifndef A_H\n#define A_H\ntemplate <typename T> T twice(T v);\n#endif\n", "c++"},
+		{"class", "class Shape {\n int w;\n};\n", "c++"},
+		{"c header with a guarded c++ block", "#ifdef __cplusplus\nnamespace compat {}\n#endif\nint area(int w);\n", ""},
+		{"c header naming c++ words", "// template <x>\nint class_of(int namespace_id);\n", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			regular := treetest.Write(t, dir, map[string]string{"shape.h": tc.header})
+			cfg := &config.Config{RepoRoot: dir, Exts: map[string]any{}}
+			res := NewLanguage().GenerateRules(language.GenerateArgs{Config: cfg, Dir: dir, Rel: "geometry", RegularFiles: regular})
+			if len(res.Gen) != 1 || strings.Join(res.Gen[0].AttrStrings("tags"), ",") != tc.want {
+				t.Fatalf("generated %d rules, want one library with tags %q", len(res.Gen), tc.want)
+			}
+		})
 	}
 }

@@ -1,0 +1,22 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//qt:defs.bzl", "qt_cc_library", "qt_cc_test")
+
+qt_cc_library(
+    name = "tests",
+    srcs = ["worker.cpp"],
+    moc_srcs = ["worker.cpp"],
+    visibility = ["//visibility:public"],
+)
+
+qt_cc_test(
+    name = "tst_simple",
+    srcs = ["tst_simple.cpp"],
+    moc_srcs = ["tst_simple.cpp"],
+    deps = [":tests"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

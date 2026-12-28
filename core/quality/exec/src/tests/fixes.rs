@@ -2,7 +2,8 @@ use super::{command, fix, plan, run_plan, running, stage, step, temp};
 use crate::engine::ExecError;
 use crate::execute;
 use crate::schema::{
-    Capture, CleanReport, Convergence, FILES, FixGroup, PathTool, Report, Results, SCRATCH,
+    Capture, CleanReport, Convergence, FILES, FixGroup, IF_CHANGED, PathTool, Report, Results, Run,
+    SCRATCH,
 };
 use alloc::collections::BTreeMap;
 use dx_testing::fake_tool;
@@ -182,6 +183,63 @@ fn a_fix_is_captured_and_checked_again() {
     );
     let codes: Vec<Option<i32>> = capture.runs.iter().map(|run| run.code).collect();
     assert_eq!(codes, vec![Some(1i32), Some(0i32)]);
+}
+
+#[test]
+fn an_argument_for_changed_files_reaches_only_runs_on_files_that_differ_from_the_source() {
+    let root = temp("if_changed");
+    let mut append = fix("append", 24_000);
+    append.command = running(vec![
+        fake_tool(),
+        format!("{IF_CHANGED}error"),
+        "append".to_owned(),
+        FILES.to_owned(),
+    ]);
+    append.results.codes = vec![0, 70];
+    let mut fixed = stage(&["a.toml"], Some(append));
+    fixed.checks = Vec::new();
+    let mut checked = stage(&["a.toml", "b.toml"], None);
+    checked.checks = vec![step(running(vec![
+        fake_tool(),
+        "echo".to_owned(),
+        format!("{IF_CHANGED}changed"),
+        "source".to_owned(),
+    ]))];
+    let capture = run_plan(
+        &root,
+        &plan(
+            &root,
+            &[("a.toml", "a"), ("b.toml", "b")],
+            vec![fixed, checked],
+        ),
+    );
+    assert_eq!(
+        (capture.changed, capture.rounds, capture.convergence),
+        (
+            BTreeMap::from([("a.toml".to_owned(), "a!".to_owned())]),
+            2,
+            Convergence::Stable
+        )
+    );
+    let runs: Vec<(bool, Vec<&str>, String)> = capture
+        .runs
+        .iter()
+        .map(|run| {
+            (
+                run.recheck,
+                run.batch.iter().map(String::as_str).collect(),
+                String::from_utf8_lossy(&run.stdout).trim().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        runs,
+        [
+            (false, vec!["a.toml", "b.toml"], "source".to_owned()),
+            (true, vec!["b.toml"], "source".to_owned()),
+            (true, vec!["a.toml"], "changed".to_owned()),
+        ]
+    );
 }
 
 #[test]
@@ -547,6 +605,138 @@ fn a_clean_check_skips_the_fix_only_when_its_clean_report_proves_it() {
             want,
             "{clean_report:?} {check:?}"
         );
+    }
+}
+
+#[test]
+fn a_check_proves_clean_only_the_files_it_covers_and_does_not_name() {
+    let texts = BTreeMap::from([
+        ("a.toml".to_owned(), "a\n".to_owned()),
+        ("d/b.toml".to_owned(), "b\n".to_owned()),
+    ]);
+    let both = ["a.toml", "d/b.toml"];
+    let only_a = ["a.toml"];
+    let staged = format!("{SCRATCH}/a.toml\n");
+    let windows = format!("{SCRATCH}\\d\\b.toml\r\n");
+    let every = format!("a.toml\n{SCRATCH}/d/b.toml\n");
+    let cases = [
+        (CleanReport::Listed, &both[..], Some(0), "", "", &both[..]),
+        (CleanReport::Listed, &both, Some(0), "", "note", &both),
+        (CleanReport::Listed, &both, Some(1), "", "", &[]),
+        (
+            CleanReport::Listed,
+            &both,
+            Some(1),
+            &staged,
+            "",
+            &["d/b.toml"],
+        ),
+        (CleanReport::Listed, &both, Some(1), &windows, "", &only_a),
+        (
+            CleanReport::Listed,
+            &both,
+            Some(1),
+            "./a.toml\n",
+            "",
+            &["d/b.toml"],
+        ),
+        (
+            CleanReport::Listed,
+            &both,
+            Some(0),
+            "a.toml\n",
+            "",
+            &["d/b.toml"],
+        ),
+        (CleanReport::Listed, &both, Some(1), &every, "", &[]),
+        (
+            CleanReport::Listed,
+            &both,
+            Some(1),
+            &staged,
+            "b:1: error",
+            &[],
+        ),
+        (
+            CleanReport::Listed,
+            &both,
+            Some(1),
+            "a.toml\nc.toml\n",
+            "",
+            &[],
+        ),
+        (CleanReport::Listed, &both, None, &staged, "", &[]),
+        (
+            CleanReport::Exit,
+            &both,
+            Some(0),
+            "2 files checked",
+            "",
+            &both,
+        ),
+        (CleanReport::Exit, &both, Some(1), "", "", &[]),
+        (CleanReport::Exit, &both, None, "", "", &[]),
+        (CleanReport::Rewrite, &only_a, Some(0), "a\n", "", &only_a),
+        (CleanReport::Rewrite, &only_a, Some(0), "A\n", "", &[]),
+        (CleanReport::Rewrite, &only_a, Some(1), "a\n", "", &[]),
+        (CleanReport::Rewrite, &both, Some(0), "a\n", "", &[]),
+        (CleanReport::Blank, &both, Some(1), &staged, "", &[]),
+    ];
+    for (report, batch, code, stdout, stderr, want) in cases {
+        let run = Run {
+            batch: batch.iter().map(|&path| path.to_owned()).collect(),
+            code,
+            stderr: stderr.as_bytes().to_vec(),
+            stdout: stdout.as_bytes().to_vec(),
+            ..Run::default()
+        };
+        let clean: Vec<&str> = report.clean_files(&run, &texts).into_iter().collect();
+        assert_eq!(clean, want, "{report:?} {code:?} {stdout:?} {stderr:?}");
+    }
+}
+
+#[test]
+fn a_fix_takes_only_the_files_that_no_check_proved_clean() {
+    for (name, report, budget, modes, want) in [
+        (
+            "the check names a.toml",
+            CleanReport::Listed,
+            None,
+            &["names"][..],
+            &["a.toml"][..],
+        ),
+        (
+            "one process per file",
+            CleanReport::Exit,
+            Some(0),
+            &["names"],
+            &["a.toml"],
+        ),
+        (
+            "a second check says nothing about b.toml",
+            CleanReport::Listed,
+            None,
+            &["names", "check"],
+            &["a.toml", "b.toml"],
+        ),
+        (
+            "the report proves nothing",
+            CleanReport::None,
+            None,
+            &["names"],
+            &["a.toml", "b.toml"],
+        ),
+    ] {
+        let root = temp("only_unproven");
+        let mut fixer = fix("append", 24_000);
+        fixer.clean_report = report;
+        let mut only = stage(&["a.toml", "b.toml"], Some(fixer));
+        only.check_budget = budget;
+        only.checks = modes.iter().map(|mode| step(command(mode))).collect();
+        let mut planned = plan(&root, &[("a.toml", "low"), ("b.toml", "HIGH")], vec![only]);
+        planned.max_rounds = 1;
+        let changed: Vec<String> = run_plan(&root, &planned).changed.into_keys().collect();
+        assert_eq!(changed, want, "{name}");
     }
 }
 

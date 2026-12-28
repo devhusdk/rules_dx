@@ -6,10 +6,10 @@ java_library(
     srcs = ["App.java"],
     visibility = ["//visibility:public"],
     deps = [
-        "//avro/api:api_java",
-        "//capnp/api:api_java",
-        "//fbs/api:api_java",
-        "//thrift/shapes:shapes_java",
+        "//avro/api:api_avro_java",
+        "//capnp/api:api_capnp_java",
+        "//fbs/api:api_fbs_java",
+        "//thrift/shapes:shapes_thrift_java",
     ],
 )
 

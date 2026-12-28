@@ -3,7 +3,7 @@ mod bazel;
 mod cabal;
 mod cargo;
 mod composer;
-mod cpan;
+pub(crate) mod cpan;
 mod go;
 mod hex;
 mod maven;
@@ -93,7 +93,7 @@ const MAVEN_ONE_PACKAGE: &str =
 const CARGO_CHECK_SELECTIVE: &str =
     "the crate extension checks the whole lock file; select the set without a package";
 
-const SWIFT_SCRIPT: &str = r#"dir=$1; apply=$2; shift 2; tmp=$(mktemp -d) || exit 1; cp -R "$dir"/. "$tmp"; (cd "$tmp" && "$@"); code=$?; if [ $code -eq 0 ] && ! cmp -s "$tmp/$state" "$dir/$state"; then if [ "$apply" = apply ]; then cp "$tmp/$state" "$dir/$state"; code=$?; else echo "$state is out of date; run dx update" >&2; code=1; fi; fi; rm -rf "$tmp"; exit $code"#;
+const SWIFT_SCRIPT: &str = r#"dir=$1; apply=$2; shift 2; tmp=$(mktemp -d) || exit 1; cp -R "$dir"/. "$tmp"; (cd "$tmp" && "$@"); code=$?; if [ $code -eq 0 ] && [ -e "$tmp/$state" ] && ! cmp -s "$tmp/$state" "$dir/$state"; then if [ "$apply" = apply ]; then cp "$tmp/$state" "$dir/$state"; code=$?; else echo "$state is out of date; run dx update" >&2; code=1; fi; fi; rm -rf "$tmp"; exit $code"#;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum BackendPlan {
@@ -120,6 +120,7 @@ pub enum StagedTool {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StagedRun {
+    pub added: Option<String>,
     pub argv_head: Vec<String>,
     pub env: Vec<(String, String)>,
     pub inputs: Vec<String>,
@@ -149,6 +150,17 @@ impl StagedRun {
             }
         }
         Ok(argv)
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn get_argv(&self, scratch: &Path, module: &str, version: &str) -> Vec<String> {
+        let mut argv = self.argv_head.clone();
+        argv.push("-C".to_owned());
+        argv.push(scratch.join("out").to_string_lossy().into_owned());
+        argv.push("get".to_owned());
+        argv.push(format!("{module}/...@{version}"));
+        argv
     }
 
     #[must_use]
@@ -726,6 +738,25 @@ pub fn plan_flutter_lock(
     })
 }
 
+#[inline]
+pub fn plan_swift_state(
+    workspace: &Path,
+    set: &ResolvedSet,
+    head: &dx_process::BazelHead,
+) -> Result<DirRun, BackendError> {
+    Ok(DirRun {
+        argv: swift_argv(
+            workspace,
+            set,
+            head,
+            true,
+            &strings(&["package", "resolve"]),
+        )?,
+        dir: set.dir.clone(),
+        env: Vec::new(),
+    })
+}
+
 #[must_use]
 #[inline]
 pub fn downloader_config(workspace: &Path, head: &dx_process::BazelHead) -> Option<PathBuf> {
@@ -784,6 +815,18 @@ fn check_with_env(mut plan: CheckPlan, extra: &[(String, String)]) -> CheckPlan 
 #[inline]
 pub fn plan_configured(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
     let (plan, _) = backend_of(request, request.set.ecosystem.plan_backend())?;
+    let planned = plan(request)?;
+    let extra = resolver_env(request.workspace, request.head);
+    Ok(plan_with_env(planned, &extra))
+}
+
+#[inline]
+pub fn plan_configured_edit(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    let plan = match request.set.ecosystem {
+        Ecosystem::Cargo => cargo::plan_edit,
+        Ecosystem::Uv => uv::plan_edit,
+        _ => return plan_configured(request),
+    };
     let planned = plan(request)?;
     let extra = resolver_env(request.workspace, request.head);
     Ok(plan_with_env(planned, &extra))
@@ -905,6 +948,7 @@ fn go_staged(request: &Request<'_>) -> Result<StagedRun, BackendError> {
     let mut inputs = set.manifests.clone();
     inputs.push(sum.clone());
     Ok(StagedRun {
+        added: None,
         argv_head: bazel(
             &pin_head,
             "run",
@@ -955,6 +999,7 @@ fn hex_staged(
     );
     argv_head.extend(packages.iter().cloned());
     Ok(StagedRun {
+        added: None,
         argv_head,
         env: Vec::new(),
         inputs,
@@ -1148,7 +1193,7 @@ fn swift_argv(
 fn carton_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> {
     Ok(vec![(
         "PERL_CARTON_PATH".to_owned(),
-        tool_cache(&set.name, "carton", "local")?,
+        tool_cache(&set.name, "carton", &cpan::install_dir_name(set)?)?,
     )])
 }
 

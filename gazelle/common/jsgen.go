@@ -6,6 +6,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -91,6 +92,17 @@ func (n JSNaming) Generates(args language.GenerateArgs, r *rule.Rule) bool {
 	return true
 }
 
+func (n JSNaming) isTest(args language.GenerateArgs, src string, content []byte) (bool, error) {
+	if n.IsTest(src) {
+		return true, nil
+	}
+	inTests := slices.Contains(strings.Split(path.Dir(path.Join(args.Rel, src)), "/"), jestTestsDir)
+	if !inTests || HasExt(src, declarationSuffixes) || !callsJestTests(content) {
+		return false, nil
+	}
+	return runsJest(args.Config, args.Rel)
+}
+
 func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, rep Reporter) []JSSource {
 	var sources []JSSource
 	names := NewWebNames(args)
@@ -105,22 +117,68 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 			rep.Fail(InPackage(args.Rel), "%s: %s: %v", naming.Language, args.Rel, err)
 			continue
 		}
+		test, err := naming.isTest(args, src, content)
+		if err != nil {
+			FailManifest(rep, err)
+			return nil
+		}
 		entry, err := naming.isProgram(args, src, content)
 		if err != nil {
 			FailManifest(rep, err)
 			return nil
 		}
-		refs := withoutGeneratedModules(args.Config, args.Rel, ParseSourceImportRefs(args.Config, src, content, path.Join(args.Rel, path.Dir(src))))
+		dir := path.Join(args.Rel, path.Dir(src))
+		refs := ParseSourceImportRefs(args.Config, src, content, dir)
+		runtime, err := jsxRuntime(args.Config, dir, src, content)
+		if err != nil {
+			rep.Fail(InPackage(args.Rel), "%s: %s: %v", naming.Language, args.Rel, err)
+			continue
+		}
+		helpers, err := importedHelpers(args.Config, dir, src)
+		if err != nil {
+			rep.Fail(InPackage(args.Rel), "%s: %s: %v", naming.Language, args.Rel, err)
+			continue
+		}
+		refs = withoutGeneratedModules(args.Config, args.Rel, slices.Concat(refs, runtime, helpers))
 		sources = append(sources, JSSource{
 			Name:    name,
 			Src:     src,
-			Test:    naming.IsTest(src),
+			Test:    test,
 			Imports: packagesOf(refs),
-			Entry:   entry,
+			Entry:   entry && !test,
 			Refs:    naming.resolvable(args.Config, refs),
 		})
 	}
 	return sources
+}
+
+const helpersPackage = "tslib"
+
+func importedHelpers(c *config.Config, dir, src string) ([]ImportRef, error) {
+	if len(compiledNames(src)) == 0 {
+		return nil, nil
+	}
+	modes, err := NearestTSModes(c, dir)
+	if err != nil || !modes.ImportsHelpers {
+		return nil, err
+	}
+	return []ImportRef{{Spec: helpersPackage, Root: helpersPackage, Optional: true}}, nil
+}
+
+func jsxRuntime(c *config.Config, dir, src string, content []byte) ([]ImportRef, error) {
+	if !HasExt(src, []string{".tsx"}) {
+		return nil, nil
+	}
+	used, pragma := scanJSX(content)
+	if !used {
+		return nil, nil
+	}
+	modes, err := NearestTSModes(c, dir)
+	if err != nil || !modes.ImportsJSXRuntime && pragma == "" {
+		return nil, err
+	}
+	spec := cmp.Or(pragma, modes.JSXImportSource) + "/jsx-runtime"
+	return parseRefs(nil, dir, func(_ []byte, add func(ImportRef)) { add(ImportRef{Spec: spec}) }), nil
 }
 
 const (
@@ -207,7 +265,7 @@ func (n JSNaming) isNodeTest(args language.GenerateArgs, r *rule.Rule) bool {
 }
 
 func (n JSNaming) LostTest(args language.GenerateArgs, r *rule.Rule) bool {
-	return n.Generates(args, r) && (r.AttrString("runner") == "" || (isVitest(r) && !KeptAttr(r, "runner") || n.isNodeTest(args, r)) && !HasSourceOnDisk(args, r))
+	return n.Generates(args, r) && (r.AttrString("runner") == "" || (IsVitest(r) && !KeptAttr(r, "runner") || n.isNodeTest(args, r)) && !HasSourceOnDisk(args, r))
 }
 
 type JSTests struct {

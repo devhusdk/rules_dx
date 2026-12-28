@@ -6,6 +6,7 @@ use core::mem;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use dx_error::stdio;
 use dx_tool_sys::text::strip_ansi;
+use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::io::{self, Write};
 use std::path::Path;
@@ -41,14 +42,18 @@ const ANALYZING_VERBS: [&str; 6] = ["build", "test", "coverage", "run", "cquery"
 static BAZEL_MOVED: AtomicBool = AtomicBool::new(false);
 static SHIM_LAUNCHED: AtomicBool = AtomicBool::new(false);
 static MODES_SWITCH: AtomicBool = AtomicBool::new(false);
+static OPTIONS_ASKED: AtomicBool = AtomicBool::new(false);
 const MODE_OPTIONS: [&str; 2] = ["--compilation_mode", "--host_compilation_mode"];
 static SWITCHED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static RC_CHANGED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 const CHANGED_ONE: (&str, &str) = ("Build option ", " has changed");
 const CHANGED_MANY: (&str, &str) = ("Build options ", " have changed");
 const OPTION_SEPARATORS: [&str; 3] = [", and ", " and ", ", "];
-const VALUES_START: &str = " ('";
-const VALUES_END: &str = "')";
+const VALUES_START: &str = " (";
+const VALUES_END: char = ')';
+const VALUES_LAST: [&str; 2] = ["'", "<default>"];
+const HIDDEN: &str = " more have changed";
+const ALIAS_PACKAGE: &str = "//config:";
 const COVERAGE_MODE: &str = "--collect_code_coverage";
 const COVERAGE_SWITCH: [&str; 3] = [
     COVERAGE_MODE,
@@ -100,6 +105,7 @@ pub struct Loss {
 struct Owned {
     analysis: bool,
     any: bool,
+    first_after_shim: bool,
 }
 
 impl Owned {
@@ -362,6 +368,7 @@ fn owned(argv: &[String]) -> Owned {
     Owned {
         analysis: earlier_analysis || shim,
         any: earlier || shim,
+        first_after_shim: shim && !earlier_analysis,
     }
 }
 
@@ -382,7 +389,8 @@ fn record(argv: &[String], owned: Owned, text: &str) {
             && (switched_only(&event.detail, argv)
                 || coverage_switch(&event.detail)
                 || rc_change(&event.detail)
-                || mode_switch(&event.detail))
+                || mode_switch(&event.detail)
+                || (owned.first_after_shim && asked_change(&event.detail)))
         {
             continue;
         }
@@ -407,6 +415,11 @@ pub fn expect_other_bazel() {
 #[inline]
 pub fn expect_mode_switch() {
     MODES_SWITCH.store(true, Ordering::Relaxed);
+}
+
+#[inline]
+pub fn expect_asked_options() {
+    OPTIONS_ASKED.store(true, Ordering::Relaxed);
 }
 
 #[inline]
@@ -442,8 +455,22 @@ fn flag(name: &str) -> String {
 
 fn rc_change(detail: &str) -> bool {
     let known = RC_CHANGED.lock().unwrap_or_else(PoisonError::into_inner);
-    changed_options(detail)
-        .is_some_and(|changed| changed.iter().all(|option| known.contains(&flag(option))))
+    let aliased = known.iter().any(|name| name.starts_with(ALIAS_PACKAGE));
+    changed_options(&shown(detail)).is_some_and(|changed| {
+        changed
+            .iter()
+            .all(|option| known.contains(&flag(option)) || (aliased && option.contains("//")))
+    })
+}
+
+fn shown(detail: &str) -> Cow<'_, str> {
+    detail
+        .strip_suffix(HIDDEN)
+        .and_then(|rest| rest.rsplit_once(", and "))
+        .filter(|(_, count)| count.parse::<usize>().is_ok())
+        .map_or(Cow::Borrowed(detail), |(listed, _)| {
+            Cow::Owned(format!("{listed}{}", CHANGED_MANY.1))
+        })
 }
 
 fn switched_only(detail: &str, argv: &[String]) -> bool {
@@ -464,6 +491,10 @@ fn mode_switch(detail: &str) -> bool {
     MODES_SWITCH.load(Ordering::Relaxed)
         && changed_options(detail)
             .is_some_and(|changed| changed.iter().all(|option| MODE_OPTIONS.contains(option)))
+}
+
+fn asked_change(detail: &str) -> bool {
+    OPTIONS_ASKED.load(Ordering::Relaxed) && changed_options(detail).is_some()
 }
 
 fn coverage_switch(detail: &str) -> bool {
@@ -487,9 +518,13 @@ fn changed_options(detail: &str) -> Option<Vec<&str>> {
         }
         names.push(name);
         list = match rest.strip_prefix(VALUES_START) {
-            Some(values) => values
-                .match_indices(VALUES_END)
-                .find_map(|(at, end)| next_option(values.get(at.saturating_add(end.len())..)?))?,
+            Some(values) => values.match_indices(VALUES_END).find_map(|(at, end)| {
+                let inside = values.get(..at)?;
+                VALUES_LAST
+                    .iter()
+                    .any(|last| inside.ends_with(last))
+                    .then(|| next_option(values.get(at.saturating_add(end.len())..)?))?
+            })?,
             None => next_option(rest)?,
         };
     }

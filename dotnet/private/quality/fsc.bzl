@@ -1,10 +1,11 @@
 """Replays the F# compilation of a target and records the fsc diagnostics."""
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
-load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo")
+load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetTargetingPackInfo")
+load("@rules_dotnet//dotnet/private/sdk:packs.bzl", "SHARED_FRAMEWORKS")
 load("//core:resources.bzl", "dx_node_resources")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
-load("//core/quality:sources.bzl", "language_helper_admits")
+load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits", "single_target")
 load(":tfm.bzl", "merged_tfm_info")
 
 visibility(["//dotnet/..."])
@@ -20,6 +21,11 @@ FscInfo = provider(
         "statuses": "list of File: fsc exit code per target framework.",
         "tfms": "list of string: target framework per entry, in ascending version order.",
     },
+)
+
+FsharpFrameworkInfo = provider(
+    doc = "The shared frameworks, such as ASP.NET Core, that an F# target adds to the .NET runtime.",
+    fields = {"refs": "list of File: the reference assemblies of these frameworks."},
 )
 
 _WARNON = [
@@ -94,4 +100,25 @@ fsc_aspect = aspect(
         "_capture": helper_attr("capture"),
     },
     toolchains = [config_common.toolchain_type(_TOOLCHAIN, mandatory = False)],
+)
+
+_SHARED_FRAMEWORK_PACKS = [framework + ".Ref" for framework in SHARED_FRAMEWORKS]
+
+def _fsharp_framework_impl(_target, ctx):
+    attrs = ctx.rule.attr
+    if ctx.rule.kind not in FSHARP_KINDS:
+        upstream = forwarded_upstream(attrs, FsharpFrameworkInfo)
+        return [upstream[FsharpFrameworkInfo]] if upstream != None else []
+    return [FsharpFrameworkInfo(refs = [
+        ref
+        for pack in single_target(attrs._targeting_pack)[DotnetTargetingPackInfo].assembly_compile_infos
+        if pack.name in _SHARED_FRAMEWORK_PACKS
+        for ref in pack.refs
+    ])]
+
+fsharp_framework_aspect = aspect(
+    implementation = _fsharp_framework_impl,
+    doc = "Reads the shared frameworks that an F# target compiles against.",
+    attr_aspects = ["upstream"],
+    propagation_predicate = language_helper_admits("dotnet"),
 )

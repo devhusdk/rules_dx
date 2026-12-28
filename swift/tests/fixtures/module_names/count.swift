@@ -2,5 +2,7 @@ import _9_lives_kit
 
 @main
 struct Count {
-  static func main() { print("\(lives) lives") }
+  static let text = "\(lives) lives"
+
+  static func main() { print(text) }
 }

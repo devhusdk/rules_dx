@@ -2,7 +2,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//thrift:defs.bzl", "thrift_library")
 
 thrift_library(
-    name = "lib",
+    name = "lib_thrift",
     srcs = [
         "path.thrift",
         "point.thrift",

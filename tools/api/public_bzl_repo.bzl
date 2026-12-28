@@ -6,7 +6,9 @@ _PUBLIC_NAMES = [
     "defs.bzl",
     "extensions.bzl",
     "grpc.bzl",
+    "java.bzl",
     "proto.bzl",
+    "rust.bzl",
     "wasm_bindgen.bzl",
 ]
 

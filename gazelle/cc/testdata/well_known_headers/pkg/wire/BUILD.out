@@ -1,0 +1,22 @@
+load("@rules_dx//cc:defs.bzl", "cc_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+cc_test(
+    name = "wire_test",
+    srcs = ["wire_test.cc"],
+    deps = [
+        "@rules_dx//capnproto:capnp",
+        "@rules_dx//capnproto:capnp_rpc",
+        "@rules_dx//capnproto:json",
+        "@rules_dx//capnproto:kj",
+        "@rules_dx//capnproto:kj_async",
+        "@rules_dx//capnproto:kj_http",
+        "@rules_dx//capnproto:kj_test",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

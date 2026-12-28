@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_java//java/common:java_common.bzl", "java_common")
 load("//core/modules:versions.bzl", "JAVA_MAJOR")
+load("//core/quality:quality_tool.bzl", "helper_target")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "target_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
@@ -31,18 +32,31 @@ def _jdk_without_jmods_impl(env, target):
 
 jdk_without_jmods_test = target_test(_jdk_without_jmods_impl)
 
-def _class_files_impl(env, target):
-    system = target[java_common.JavaToolchainInfo]._bootclasspath_info._system_inputs.to_list()
+_JAVA_17_ON_DEFAULT_JDK = {
+    "//command_line_option:java_language_version": "17",
+    "//command_line_option:java_runtime_version": "remotejdk_" + JAVA_MAJOR,
+}
+
+def _assert_class_files(env, classes):
+    system = classes._system_inputs.to_list()
     asserts.equals(env, ["jrt-fs.jar", "modules", "release"], sorted([file.basename for file in system]))
     for file in system:
         asserts.false(env, "remotejdk17_" in file.owner.repo_name, "%s is from a whole second JDK" % file.path)
 
+def _class_files_impl(env, target):
+    _assert_class_files(env, target[java_common.JavaToolchainInfo]._bootclasspath_info)
+
 java_class_files_test = target_test(
     _class_files_impl,
-    config_settings = {
-        "//command_line_option:java_language_version": "17",
-        "//command_line_option:java_runtime_version": "remotejdk_" + JAVA_MAJOR,
-    },
+    config_settings = _JAVA_17_ON_DEFAULT_JDK,
+)
+
+def _check_classes_impl(env, target):
+    _assert_class_files(env, helper_target(target)[java_common.BootClassPathInfo])
+
+java_check_classes_test = target_test(
+    _check_classes_impl,
+    config_settings = _JAVA_17_ON_DEFAULT_JDK,
 )
 
 def _lint_impl(env, _target):

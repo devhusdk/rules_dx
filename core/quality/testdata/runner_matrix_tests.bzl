@@ -3,7 +3,7 @@
 load("//core:canonical.bzl", "is_canonical", "strip_canonical")
 load("//core:platform_key.bzl", "on_os", "platform_constraints")
 load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
-load("//core/quality:adapters.bzl", "CHECK_ONLY_CLASSES")
+load("//core/quality:adapters.bzl", "CHECK_ONLY_CLASSES", "REAL_ADAPTERS")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:pipeline.bzl", "real_request_stage")
 load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
@@ -54,6 +54,12 @@ def _clean_report(producer, capability, stages):
         ["completed_rounds 1", "convergence STABLE", "initial 0", "terminal 0", "replacements 0", ""],
     )
 
+def _scratch_rel(f):
+    rel = native_config_scratch_rel(f.short_path)
+    if rel == None:
+        fail("runner_matrix_test: " + f.short_path + " escapes the scratch")
+    return rel
+
 def _runner_matrix_test_impl(ctx):
     harness = ctx.executable._harness
     upstream_only = all([_request_stage(s, ctx.attr.capability)["tool"] in ctx.attr.upstream_tools for s in ctx.attr.stages])
@@ -96,7 +102,7 @@ def _runner_matrix_test_impl(ctx):
     tool_files = []
     for i, tool in enumerate(ctx.attr.toolfile_tools):
         f = _single_file(ctx.attr.toolfile_srcs[i])
-        rel = f.short_path
+        rel = _scratch_rel(f)
         if i < len(ctx.attr.toolfile_rels) and ctx.attr.toolfile_rels[i]:
             rel = ctx.attr.toolfile_rels[i]
         tool_files.append((tool, rel, f))
@@ -105,23 +111,17 @@ def _runner_matrix_test_impl(ctx):
             tool_files.append((tool, ctx.attr.toolfile_group_prefixes[i] + f.short_path.split("/", 2)[2], f))
     configs = {}
     for i, tool in enumerate(ctx.attr.config_tools):
-        configs[tool] = _single_file(ctx.attr.config_files[i]).short_path
+        configs[tool] = _scratch_rel(_single_file(ctx.attr.config_files[i]))
         if i < len(ctx.attr.config_rels) and ctx.attr.config_rels[i]:
             configs[tool] = ctx.attr.config_rels[i]
     for i, tool in enumerate(ctx.attr.base_tools):
         if tool in configs:
             fail("runner_matrix_test: tool '" + tool + "' already has a config; its shipped config would bind it twice")
         info = ctx.attr.bases[i][DxNativeConfigInfo]
-        config_rel = native_config_scratch_rel(info.config.short_path)
-        if config_rel == None:
-            fail("runner_matrix_test: shipped config " + info.config.short_path + " escapes the scratch")
-        rel = staged_config_rel(tool, config_rel)
+        rel = staged_config_rel(tool, _scratch_rel(info.config))
         configs[tool] = rel
         for f in sorted(info.closure.to_list(), key = lambda f: f.short_path):
-            closure_rel = native_config_scratch_rel(f.short_path)
-            if closure_rel == None:
-                fail("runner_matrix_test: shipped config file " + f.short_path + " escapes the scratch")
-            tool_files.append((tool, rel if f == info.config else closure_rel, f))
+            tool_files.append((tool, rel if f == info.config else _scratch_rel(f), f))
     editions = {}
     for i, tool in enumerate(ctx.attr.edition_tools):
         editions[tool] = ctx.attr.edition_values[i]
@@ -224,6 +224,7 @@ def _runner_matrix_test_impl(ctx):
         "name": ctx.label.name,
         "printer_key": rlocation_path(ctx, printer),
         "producer": producer,
+        "rewrites": ctx.attr.rewrites,
         "runner_failure": ctx.attr.runner_failure,
         "drop_messages": ctx.attr.drop_messages,
         "resolves": manifest_resolves,
@@ -386,6 +387,9 @@ _runner_matrix_test = rule(
         "drop_messages": attr.bool(
             doc = "Whether the golden leaves out each diagnostic's message text, for tools whose wording changes between versions.",
         ),
+        "rewrites": attr.bool(
+            doc = "Whether the run must rewrite a file before it settles.",
+        ),
         "runner_failure": attr.bool(
             default = False,
         ),
@@ -497,6 +501,7 @@ _FORWARDED_DEFAULTS = {
     "upstream_tools": [],
     "upstream_srcs": [],
     "upstream_generated": {},
+    "rewrites": False,
     "runner_failure": False,
     "drop_messages": False,
     "ambient_files": {},
@@ -543,17 +548,42 @@ def matrix_case(name, capability, tool, source_class, binary = None, src = None,
         case["toolfile_rels"] = rels + ["dx-selene/lua54.yml"]
     return case
 
+def _unproven_on_correct_files(proven):
+    """Lists each tool that can rewrite or report a file but that no case runs on a correct one."""
+    return [
+        "%s:%s" % (capability, tool)
+        for tool, capabilities in REAL_ADAPTERS.items()
+        for capability in ["format", "lint"]
+        if capability in capabilities and "%s:%s" % (capability, tool) not in proven
+    ]
+
+def _unproven_rewrites(cases):
+    """Lists each format tool that no case makes rewrite a file."""
+    rewriting = {
+        stage.partition(";")[0]: True
+        for case in cases
+        if case["capability"] == "format" and case.get("rewrites")
+        for stage in case["stages"]
+    }
+    return [tool for tool, capabilities in REAL_ADAPTERS.items() if "format" in capabilities and tool not in rewriting]
+
 def runner_matrix_suite(name, cases, extra_cases = []):
     """Instantiates one _runner_matrix_test per matrix case plus a suite; extra_cases are existing tests.
 
     A case with a matrix/<case>.expected.txt file must report exactly that. Every other case must report nothing.
+    Every format and lint tool needs one such case, or an extra case that lists it in `correct`.
+    Every format tool also needs a case with `rewrites`, so its own output is shown to settle.
     """
     goldens = {path: True for path in native.glob(["matrix/*.expected.txt"])}
     tests = []
+    proven = {claim: True for case in extra_cases for claim in case.get("correct", [])}
     for case in cases:
         base_tools = _base_tools(case)
         golden = "matrix/" + case["name"] + ".expected.txt"
         forwarded = {key: case.get(key, default) for key, default in _FORWARDED_DEFAULTS.items()}
+        if golden not in goldens and not forwarded["runner_failure"]:
+            for stage in case["stages"]:
+                proven["%s:%s" % (case["capability"], stage.partition(";")[0])] = True
         _runner_matrix_test(
             name = case["name"],
             capability = case["capability"],
@@ -569,6 +599,12 @@ def runner_matrix_suite(name, cases, extra_cases = []):
         tests.append(":" + case["name"])
     if goldens:
         fail("runner_matrix_suite: no case is named after " + ", ".join(goldens.keys()))
+    unproven = _unproven_on_correct_files(proven)
+    if unproven:
+        fail("runner_matrix_suite: add a case without a golden, so a correct file is shown to stay as it is, for " + ", ".join(unproven))
+    unrewritten = _unproven_rewrites(cases)
+    if unrewritten:
+        fail("runner_matrix_suite: set `rewrites` on a case that changes a file, for " + ", ".join(unrewritten))
     native.test_suite(name = name, tests = tests + [":" + case["name"] for case in extra_cases])
 
     for platform in SUPPORT_PLATFORMS:

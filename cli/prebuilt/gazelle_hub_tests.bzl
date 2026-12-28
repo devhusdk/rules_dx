@@ -50,7 +50,7 @@ def _checks():
         expect_equal("duplicates collapse", _names(hub_languages([python, python, astro, python])), ["astro", "python", "dispatch"]),
         expect_equal("order is by name", _names(hub_languages([python, astro])), ["astro", "python", "dispatch"]),
         expect_equal("dispatch stays last when listed", _names(hub_languages([DISPATCH, astro])), ["astro", "dispatch"]),
-        expect_equal("the build is one gazelle binary of each language", {name: (call.kind, call.kwargs["languages"]) for name, call in build_targets(render_hub_build([python])).items()}, {"gazelle": ("gazelle_binary", [str(python), str(DISPATCH)])}),
+        expect_equal("the build is one gazelle binary of each language", {name: (call.kind, call.kwargs.get("languages", call.kwargs.get("upstream"))) for name, call in build_targets(render_hub_build([python])).items()}, {"gazelle": ("dx_msvc_binary", ":gazelle_binary"), "gazelle_binary": ("gazelle_binary", [str(python), str(DISPATCH)])}),
         expect_equal("gazelle ships on every dx platform", TOOLS["gazelle"].platforms, TOOLS["dx"].platforms),
         expect_true("rules_dx as root builds from source", _source([_mod("rules_dx", True)])),
         expect_equal("rules_dx as root drops the release pins", release_pins(plan_root([_mod("rules_dx", True)], "dx_gazelle", ["gazelle"]), {"gazelle": {"linux_x86_64": _HASH}}), {}),
@@ -74,7 +74,7 @@ def _checks():
         expect_equal("source mode builds the source gazelle", full_targets["gazelle"].kwargs["actual"].args[0][FROM_SOURCE], ":gazelle_source"),
         expect_equal("a platform matches only with prebuilt tools", full_targets[windows.key].kwargs["flag_values"], {PREBUILT_FLAG: "true"}),
         expect_equal("an unpinned platform builds from source", partial_targets["gazelle"].kwargs["actual"].args[0][":linux_aarch64"], ":gazelle_source"),
-        expect_equal("the source gazelle lists the languages", (partial_targets["gazelle_source"].kind, partial_targets["gazelle_source"].kwargs["languages"]), ("gazelle_binary", [str(python), str(DISPATCH)])),
+        expect_equal("the source gazelle lists the languages", (partial_targets["gazelle_source_binary"].kind, partial_targets["gazelle_source_binary"].kwargs["languages"]), ("gazelle_binary", [str(python), str(DISPATCH)])),
         expect_true("a partial hub loads gazelle_binary", ["@gazelle//:def.bzl", "gazelle_binary"] in [call.args for call in parse_build(partial).calls if call.kind == "load"]),
     ]
 

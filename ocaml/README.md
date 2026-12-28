@@ -337,7 +337,14 @@ is an error.
 
 A target whose `opts` list sets `-w`, `-warn-error` or `-alert` fails to load.
 To use your own warning flags, for example on third-party code, set
-`warnings_as_errors = False`. To turn off an option that the toolchain sets,
+`warnings_as_errors = False`. To keep warnings from failing the build in the
+whole repository, add this line to `.bazelrc`:
+
+```text
+common --@rules_dx//config:warnings_as_errors=false
+```
+
+To turn off an option that the toolchain sets,
 add its `-no` form to `opts`, for example `-no-short-paths`.
 
 ## Coverage

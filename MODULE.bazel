@@ -4708,6 +4708,34 @@ dx_pins.archive(
     pins = "//avro:pins.json",
 )
 dx_pins.archive(
+    name = "dx_avro_java",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_commons_codec",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_commons_compress",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_commons_io",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_jackson_annotations",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_jackson_core",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_jackson_databind",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
     name = "dx_capnproto",
     build = "//capnproto/private:root.BUILD.bazel",
     license = "MIT",
@@ -4742,6 +4770,13 @@ dx_pins.archive(
 use_repo(
     dx_pins,
     "dx_avro_cpp",
+    "dx_avro_java",
+    "dx_avro_java_commons_codec",
+    "dx_avro_java_commons_compress",
+    "dx_avro_java_commons_io",
+    "dx_avro_java_jackson_annotations",
+    "dx_avro_java_jackson_core",
+    "dx_avro_java_jackson_databind",
     "dx_capnproto",
     "dx_capnproto_java",
     "dx_capnproto_rust",

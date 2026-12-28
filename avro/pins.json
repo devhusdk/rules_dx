@@ -7,6 +7,62 @@
         "https://archive.apache.org/dist/avro/avro-1.12.2/avro-src-1.12.2.tar.gz"
       ],
       "version": "1.12.2"
+    },
+    "dx_avro_java": {
+      "sha256": "6522e2a146b859ad158bb024dcc3b0bc826680794a2523b0881dafcbd59ce2df",
+      "type": "jar",
+      "urls": [
+        "https://repo1.maven.org/maven2/org/apache/avro/avro/1.12.2/avro-1.12.2.jar"
+      ],
+      "version": "1.12.2"
+    },
+    "dx_avro_java_commons_codec": {
+      "sha256": "5c3881e4f556855e9c532927ee0c9dfde94cc66760d5805c031a59887070af5f",
+      "type": "jar",
+      "urls": [
+        "https://repo1.maven.org/maven2/commons-codec/commons-codec/1.19.0/commons-codec-1.19.0.jar"
+      ],
+      "version": "1.19.0"
+    },
+    "dx_avro_java_commons_compress": {
+      "sha256": "e1522945218456f3649a39bc4afd70ce4bd466221519dba7d378f2141a4642ca",
+      "type": "jar",
+      "urls": [
+        "https://repo1.maven.org/maven2/org/apache/commons/commons-compress/1.28.0/commons-compress-1.28.0.jar"
+      ],
+      "version": "1.28.0"
+    },
+    "dx_avro_java_commons_io": {
+      "sha256": "df90bba0fe3cb586b7f164e78fe8f8f4da3f2dd5c27fa645f888100ccc25dd72",
+      "type": "jar",
+      "urls": [
+        "https://repo1.maven.org/maven2/commons-io/commons-io/2.20.0/commons-io-2.20.0.jar"
+      ],
+      "version": "2.20.0"
+    },
+    "dx_avro_java_jackson_annotations": {
+      "sha256": "21ddb598807d3a51a876704eb979d9296e1c6a6f47ab1826ff88c6d6a127a2d0",
+      "type": "jar",
+      "urls": [
+        "https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.22/jackson-annotations-2.22.jar"
+      ],
+      "version": "2.22"
+    },
+    "dx_avro_java_jackson_core": {
+      "sha256": "941ff029bcdb93e83d209ce516c1a7fb8bbac07d0a2fa122f5bf194b2cd7b4f4",
+      "type": "jar",
+      "urls": [
+        "https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-core/2.22.1/jackson-core-2.22.1.jar"
+      ],
+      "version": "2.22.1"
+    },
+    "dx_avro_java_jackson_databind": {
+      "sha256": "7dcd7e53bec1f56c7ad278bd1ca0840bebcc595d61ce44d6a8439abb75b965b2",
+      "type": "jar",
+      "urls": [
+        "https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.22.1/jackson-databind-2.22.1.jar"
+      ],
+      "version": "2.22.1"
     }
   }
 }

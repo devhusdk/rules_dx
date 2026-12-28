@@ -35,5 +35,6 @@ starlark_library(
         "providers.bzl",
         "root.BUILD.bazel",
         "rust.BUILD.bazel",
+        "rust.bzl",
     ],
 )

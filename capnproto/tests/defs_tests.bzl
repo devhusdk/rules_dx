@@ -1,9 +1,10 @@
 """Analysis tests for capnproto_library."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//capnproto/private:codegen.bzl", "capnproto_cc_aspect", "capnproto_cc_library", "capnproto_java_aspect", "capnproto_rust_library")
+load("//capnproto/private:codegen.bzl", "capnproto_cc_aspect", "capnproto_cc_library", "capnproto_java_aspect")
 load("//capnproto/private:defs.bzl", "capnproto_library", "std_import_path")
 load("//capnproto/private:providers.bzl", "CapnprotoInfo")
+load("//capnproto/private:rust.bzl", "capnproto_rust_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//core:stage.bzl", "schema_root")

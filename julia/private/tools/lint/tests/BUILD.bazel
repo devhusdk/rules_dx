@@ -1,0 +1,56 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//julia:defs.bzl", "julia_library")
+load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
+load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+rust_test(
+    name = "lint_cli_test",
+    srcs = ["lint_cli_test.rs"],
+    data = [
+        "testdata/buggy.jl",
+        "testdata/clean.jl",
+        "testdata/unicode.jl",
+        "//julia/private/tools/lint:julialint_exec",
+    ],
+    env = {"JULIA_LINT": "$(rootpath //julia/private/tools/lint:julialint_exec)"},
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+)
+
+julia_library(
+    name = "clean_files",
+    testonly = True,
+    srcs = ["testdata/clean.jl"],
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
+)
+
+filegroup(
+    name = "broken_files",
+    testonly = True,
+    srcs = [
+        "testdata/buggy.jl",
+        "testdata/unicode.jl",
+    ],
+    tags = [
+        "negative-fixture",
+        "no-format",
+        "no-lint",
+        "no-typecheck",
+    ],
+)

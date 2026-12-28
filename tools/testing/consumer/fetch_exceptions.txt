@@ -63,6 +63,5 @@ rules_python+ *  # yamllint checks YAML and runs on Python
 rules_python++config+rules_python_internal *  # yamllint checks YAML and runs on Python
 rules_python++python+pythons_hub rst  # docstrfmt formats reST and runs on Python
 rules_python++python+pythons_hub* haskell  # leak: cause not traced yet
-rules_rs+ capnproto flatbuffers haskell julia php qt thrift  # leak: cause not traced yet
-rules_rs++rules_rust+rules_rust capnproto flatbuffers julia php qt thrift  # leak: cause not traced yet
+rules_rs+ haskell  # Haskell musl toolchains match the rules_rs musl constraint, the one musl platforms set
 rules_swift+ flutter  # rules_flutter loads its iOS rules

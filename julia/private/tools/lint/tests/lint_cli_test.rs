@@ -33,7 +33,7 @@ mod tests {
             .iter()
             .map(|fixture| {
                 let source = resolve_runfiles(&format!(
-                    "_main/julia/private/tools/lint/testdata/{fixture}"
+                    "_main/julia/private/tools/lint/tests/testdata/{fixture}"
                 ));
                 let file = dir.join(fixture);
                 let copied =

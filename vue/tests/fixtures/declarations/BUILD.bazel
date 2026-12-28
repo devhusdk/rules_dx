@@ -17,6 +17,7 @@ vue_library(
 vue_library(
     name = "PlainLabel",
     srcs = ["PlainLabel.vue"],
+    tags = ["manual"],
     deps = [
         ":tsconfig",
         "//:node_modules/vue",

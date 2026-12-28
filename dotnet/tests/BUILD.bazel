@@ -98,9 +98,9 @@ starlark_test(
             [DOTNET_FRAMEWORK],
         ),
         expect_equal(
-            "empty kwargs follow the warnings flag",
-            type(dotnet_with_defaults("lib", {})["treat_warnings_as_errors"]),
-            "select",
+            "empty kwargs turn warnings into errors",
+            dotnet_with_defaults("lib", {})["treat_warnings_as_errors"],
+            True,
         ),
         expect_equal(
             "explicit kwargs win",

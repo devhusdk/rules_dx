@@ -231,7 +231,7 @@ dx turns on squash auto-merge when your repository allows it and the base branch
 
 ### Pull request text
 
-The body lists each `old -> new` with registry, compare and release links, and the changed lock files. A lock tool can also move another package that the update needs. The body doesn't list it and `--min-age` and `--automerge` don't look at it, so read the lock diff.
+The body lists each `old -> new` with registry, compare and release links, and the changed lock files. A lock tool can also move, add or remove another package that the update needs. The body lists each one under `The lock tool also moved`, and `--automerge` counts it: a new package or a new prerelease needs `all`. `--min-age` doesn't check the age of these packages. When dx can't read a changed lock file, the body says so, and only `--automerge=all` merges it.
 
 ### Skipped updates
 

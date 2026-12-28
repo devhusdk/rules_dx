@@ -21,7 +21,7 @@ load("//flutter/private:checks.bzl", "FLUTTER_CHECKS")
 load("//flutter/private:platforms.bzl", FLUTTER_SUPPORT = "PLATFORM_SUPPORT")
 load("//tools/docs/dart:aspect.bzl", "DART_DOCS_ATTRS", "dart_library_docs")
 
-visibility(["//flutter", "//flutter/tests/conformance", "//flutter/tests/fixtures/flutter_app/app", "//flutter/tests/fixtures/flutter_app/web"])
+visibility(["//flutter", "//flutter/tests", "//flutter/tests/conformance", "//flutter/tests/fixtures/flutter_app/app", "//flutter/tests/fixtures/flutter_app/web"])
 
 flutter_gen_l10n = _flutter_gen_l10n
 

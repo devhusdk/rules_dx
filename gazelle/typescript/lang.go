@@ -50,7 +50,7 @@ func configKindInfo() rule.KindInfo {
 	return rule.KindInfo{
 		MatchAttrs:     []string{"src"},
 		NonEmptyAttrs:  map[string]bool{"src": true},
-		MergeableAttrs: map[string]bool{"src": true, "deps": true, "types": true, "generated_types": true},
+		MergeableAttrs: map[string]bool{"src": true, "deps": true, "types": true, "generated_types": true, "globals": true},
 	}
 }
 
@@ -223,6 +223,10 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		common.FailManifest(rep, projectErr)
 		return language.GenerateResult{}
 	}
+	if err := generateGlobals(args, &result, rep); err != nil {
+		rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, err)
+		return language.GenerateResult{}
+	}
 	if err := generateTypes(args, project, inProject, &result, rep); err != nil {
 		rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
@@ -243,10 +247,30 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		}
 		cfg := newConfig()
 		common.CarryAttr(args.File, cfg, "src")
+		var globals globalTypes
+		if !inProject {
+			globals, err = projectGlobals(args.Config, args.Rel, rep)
+			if err != nil {
+				rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, err)
+				return language.GenerateResult{}
+			}
+		}
+		for _, dep := range globals.deps {
+			if !slices.Contains(deps, dep) {
+				deps = append(deps, dep)
+			}
+		}
 		if len(deps) > 0 {
 			cfg.SetAttr("deps", deps)
 		}
-		if types := common.AmbientTSTypes(args.Config); len(types) > 0 {
+		types := common.AmbientTSTypes(args.Config)
+		if len(globals.labels) > 0 {
+			cfg.SetAttr("globals", globals.labels)
+			if len(types) == 0 {
+				types = common.TSTypeNames(args.Config)
+			}
+		}
+		if len(types) > 0 {
 			cfg.SetAttr("types", types)
 		}
 		result.Gen = append(result.Gen, cfg)

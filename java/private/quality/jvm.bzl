@@ -62,9 +62,14 @@ def jvm_classpath(java_info, owned, fallback = []):
         compile.append(java_info.compilation_info.compilation_classpath)
     return real_classpath(owned = owned, runtime = runtime, compile = compile, fallback = fallback)
 
+_CLASSLESS = ["module-info.java", "package-info.java"]
+
 def _spotbugs_hook(target, ctx, resolved, _capability, _what, _shared):
     if JavaInfo not in target:
         return without(resolved, "spotbugs", LISTED_ONLY)
+    paths = [path for planned in resolved if planned["tool"] == "spotbugs" for path in planned["sources"]]
+    if all([path.split("/")[-1] in _CLASSLESS for path in paths]):
+        return without(resolved, "spotbugs", "the target declares no class to check")
     owned = {}
     for output in target[JavaInfo].java_outputs:
         if output.class_jar != None and ".." not in output.class_jar.short_path.split("/"):

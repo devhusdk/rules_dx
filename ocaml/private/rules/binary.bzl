@@ -1,7 +1,9 @@
 """The ocaml_binary rule: compiles one .ml file and links it into an executable."""
 
+load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
-load(":cc.bzl", "add_c_libraries")
+load("//core:platform_key.bzl", "macos_os_attr", "windows_os_attr")
+load(":cc.bzl", "add_c_libraries", "bytecode_c_libraries")
 load(":compile.bzl", "PATH_MAPPED", "TOOLCHAIN_TYPE", "compile_options")
 load(":deps.bzl", "LINKED_PROVIDERS", "deps_depset", "merge_deps")
 load(":module.bzl", "MODULE_ATTRS", "compile_module")
@@ -24,19 +26,25 @@ def _native_link(ctx, args, merged):
     )
 
 def _bytecode_link(ctx, args, merged):
+    c_libraries = bytecode_c_libraries(ctx, ctx.label.name + "_cc_deps", cc_common.merge_cc_infos(cc_infos = merged.ccinfos), merged.deps.cc_dsos)
     dllibs = {}
-    for file in depset(transitive = merged.deps.dllibs).to_list():
+    for file in depset(transitive = merged.deps.dllibs).to_list() + c_libraries:
         if file.basename in dllibs:
             fail("{}: two packages have C stubs in a file named {}".format(ctx.label, file.basename))
         dllibs[file.basename] = ctx.actions.declare_file("{}.dllibs/{}".format(ctx.label.name, file.basename))
         ctx.actions.symlink(output = dllibs[file.basename], target_file = file)
+    args.add_all([file.basename for file in c_libraries], before_each = "-dllib")
     stublibs = ctx.toolchains[TOOLCHAIN_TYPE].dllibs
     args.add("-without-runtime")
     args.add("-I", stublibs[0].dirname)
     args.add("-dllpath", stublibs[0].short_path.rpartition("/")[0])
     args.add("-dllpath", stublibs[0].dirname)
     args.add_all(dllibs.values(), before_each = "-I", map_each = _dirname, uniquify = True)
-    return struct(inputs = depset(stublibs + dllibs.values()), runfiles = dllibs.values(), dllibs = dllibs.values())
+    return struct(
+        inputs = depset(stublibs + dllibs.values() + c_libraries),
+        runfiles = dllibs.values() + c_libraries,
+        dllibs = dllibs.values(),
+    )
 
 def _link_deps(ctx, main):
     prologue = merge_deps(ctx.attr.prologue)
@@ -96,8 +104,11 @@ ocaml_binary = rule(
         "linkopts": attr.string_list(doc = "Options of the link."),
         "cc_linkopts": attr.string_list(doc = "Options for the C linker of a native executable."),
         "exe_name": attr.string(doc = "The executable's file name; defaults to the target name and .bc or .exe."),
+        "_macos": macos_os_attr(),
+        "_windows_os": windows_os_attr(),
     },
     executable = True,
     provides = [OCamlExecutableInfo],
-    toolchains = [TOOLCHAIN_TYPE],
+    fragments = ["apple", "cpp"],
+    toolchains = [TOOLCHAIN_TYPE] + use_cc_toolchain(),
 )

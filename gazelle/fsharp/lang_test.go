@@ -187,6 +187,23 @@ func TestGenerateAmbiguousDeclaredNameIgnored(t *testing.T) {
 	}
 }
 
+func TestGenerateOrderIgnoresTheNameOfAFileThatDoesNotDeclareIt(t *testing.T) {
+	got := generatedSrcs(t, map[string]string{
+		"pkg/demo/Kinds.fs":  "namespace Demo\n\ntype Kind =\n    | Record\n    | Other\n",
+		"pkg/demo/Record.fs": "namespace Demo\n\ntype RecordPart = { Kind: Kind }\n",
+	})
+	if got != "Kinds.fs,Record.fs" {
+		t.Errorf("library srcs = %q, want Kinds.fs,Record.fs", got)
+	}
+}
+
+func TestGenerateTestsByAttributeAndTopLevelPrograms(t *testing.T) {
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"Adding.fs": "module Adding\n\n[<Fact>]\nlet adds () = ()\n"}, Want: map[string]string{"adding": TestKind, "adding.srcs": `["Adding.fs"]`}},
+		fixture.Step{Remove: []string{"Adding.fs"}, Write: map[string]string{"Program.fs": "printfn \"Hello\"\n"}, Want: map[string]string{"Program": BinaryKind, "Program.srcs": `["Program.fs"]`}},
+	)
+}
+
 func orderedSources(sources []string, contents map[string][]byte) ([]string, error) {
 	parsed := make(map[string]common.ParsedSource, len(contents))
 	for src, content := range contents {
@@ -210,7 +227,7 @@ func TestOrderSourcesByDependencyUnit(t *testing.T) {
 		[]string{"Demo.fs", "Lib.fs"},
 		map[string][]byte{
 			"Demo.fs": []byte("namespace Demo\n\nopen Acme.Lib\n"),
-			"Lib.fs":  []byte("namespace Acme\n"),
+			"Lib.fs":  []byte("module Acme.Lib\n"),
 		},
 	)
 	if err != nil || strings.Join(ordered, ",") != "Lib.fs,Demo.fs" {

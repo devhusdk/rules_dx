@@ -110,13 +110,33 @@ func TestGenerateNestedPackageOwnsItsSources(t *testing.T) {
 	}
 }
 
-func TestGenerateNeverEmitsBinaries(t *testing.T) {
+func TestGenerateEmitsNoBinaryWithoutAShebang(t *testing.T) {
 	result := fixture.GenerateAt(t, NewLanguage(), "pkg/tool", map[string]string{
 		"pkg/tool/bin/run.php": "<?php\necho 1;\n",
 	}, []string{})
 	if len(result.Gen) != 0 {
 		t.Errorf("generated %d rules for a script-only directory, want none", len(result.Gen))
 	}
+}
+
+func TestGenerateWritesBinariesForPrograms(t *testing.T) {
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{
+			Write: map[string]string{
+				"area.php":      "#!/usr/bin/env php\n<?php\nuse Demo\\Missing;\nnew Missing();\n",
+				"serve":         "<?php\necho 1;\n",
+				"tool.php":      "<?php\necho 1;\n",
+				"Lib.php":       "<?php\nclass Lib {}\n",
+				"composer.json": `{"bin": ["serve"]}`,
+			},
+			Want: map[string]string{
+				"area_bin": BinaryKind, "area_bin.srcs": `["area.php"]`,
+				"serve_bin": BinaryKind, "serve_bin.srcs": `["serve"]`,
+				"demo": LibraryKind, "demo.srcs": `["Lib.php","tool.php"]`,
+			},
+			Refused: []string{"php: //pkg/demo:area_bin: unresolved import \"Demo\\\\Missing\"; no composer.lock.json is in scope; for a package from composer.json, declare composer.lock.json in MODULE.bazel with a lock tag of @rules_dx//php:extensions.bzl, and run dx generate --apply; add a local php_library that declares the class, or a # gazelle:resolve / resolve_regexp mapping; or add \"# gazelle:dx_ignore_import php Demo\\Missing\" to pkg/demo/BUILD.bazel"},
+		},
+	)
 }
 
 func generateFailing(t *testing.T, root, locked string) {
@@ -343,12 +363,13 @@ php_binary(name = "hello", main = "bin/hello.php", deps = [":greeter"])
 	want := []string{
 		"php_library format src/Hello/Format/Upper.php",
 		"php_library greeter src/Hello/Greeter.php",
+		"php_binary hello ",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("generated %v, want %v", got, want)
 	}
-	if len(result.Imports) != 2 {
-		t.Fatalf("imports = %v, want two sets", result.Imports)
+	if len(result.Imports) != 3 {
+		t.Fatalf("imports = %v, want three sets", result.Imports)
 	}
 	if names, _ := common.UnwrapImportSet(result.Imports[1]); !reflect.DeepEqual(names, []string{`Hello\Format\Upper`}) {
 		t.Errorf("imports = %v, want greeter importing Hello\\Format\\Upper", result.Imports)

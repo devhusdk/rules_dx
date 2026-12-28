@@ -15,13 +15,15 @@ import (
 
 var grammar = sync.OnceValue(func() *ts.Language { return ruby.Language() })
 
-func Parse(content []byte, rel string) common.ParsedSource {
+func Parse(content []byte, rel string) common.ParsedSource { return parseIn(content, rel, rel) }
+
+func parseIn(content []byte, pkg, dir string) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
-	return common.ParsedSource{Main: treeDefinesMain(tree), Imports: treeImports(tree, rel)}
+	return common.ParsedSource{Main: treeDefinesMain(tree), Imports: treeImports(tree, pkg, dir)}
 }
 
-func treeImports(tree *treesitter.Tree, rel string) []string {
+func treeImports(tree *treesitter.Tree, pkg, dir string) []string {
 	set := make(map[string]struct{})
 	var visit func(n *treesitter.Node) bool
 	visit = func(n *treesitter.Node) bool {
@@ -40,7 +42,7 @@ func treeImports(tree *treesitter.Tree, rel string) []string {
 			return true
 		}
 		if name == "require_relative" {
-			if id := relativeImport(rel, req); id != "" {
+			if id := relativeImport(pkg, dir, req); id != "" {
 				set[id] = struct{}{}
 			}
 		} else if !strings.HasPrefix(req, ".") {
@@ -150,12 +152,12 @@ func requireCall(tree *treesitter.Tree, n *treesitter.Node) (name, spec string, 
 	return "", "", false
 }
 
-func relativeImport(rel, spec string) string {
+func relativeImport(pkg, dir, spec string) string {
 	if strings.HasPrefix(spec, "/") {
 		return ""
 	}
-	id := path.Clean(path.Join(rel, strings.TrimSuffix(spec, ".rb")))
-	if id == "." || id == ".." || strings.HasPrefix(id, "../") || path.Dir(id) == path.Clean(rel) {
+	id := path.Clean(path.Join(dir, strings.TrimSuffix(spec, ".rb")))
+	if id == "." || id == ".." || strings.HasPrefix(id, "../") || path.Dir(id) == path.Clean(pkg) {
 		return ""
 	}
 	return "//" + id

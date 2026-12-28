@@ -28,6 +28,12 @@ config_setting(
     flag_values = {":emitter": "sys"},
 )
 
+config_setting(
+    name = "windows_sys",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {":emitter": "sys"},
+)
+
 [
     config_setting(
         name = "cell_" + cell + "_sys",

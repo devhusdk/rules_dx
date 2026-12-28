@@ -247,36 +247,47 @@ def typescript_library(name, srcs = None, declaration_srcs = None, visibility = 
     """Minimal wrapper over ts_project. tsconfig defaults to //:tsconfig, transpiler to tsc; declaration and isolated typecheck are on by default. srcs may be omitted for a declaration-only project, declaration_srcs holds declaration files, which dx checks too. The upstream is manual with the rewritten tags."""
     _typescript_wrap_library(name, srcs, declaration_srcs = declaration_srcs, visibility = visibility, **kwargs)
 
-def _typed_options(typed, package, types, generated):
-    """Returns the compilerOptions of the config that replaces the types of its base or adds generated ones."""
-    if not generated:
+def _typed_options(typed, package, types, generated, globals_index):
+    """Returns the compilerOptions of the config that replaces the types of its base or adds generated or global ones."""
+    if not generated and not globals_index:
         return {"types": types}
     ups = len(package.split("/")) + 1 if package else 1
+    roots = [
+        relative_file(directory.path + "/dx_types", typed.path)
+        for directory in generated
+        if directory.is_directory
+    ]
+    names = ["dx"] if generated else []
+    if globals_index:
+        roots.append(relative_file(globals_index.dirname.removesuffix("/dx_globals"), typed.path))
+        names.append("dx_globals")
     return {
-        "typeRoots": ["../" * (up + 1) + "node_modules" + scope for scope in ["/@types", ""] for up in range(ups)] + [
-            relative_file(directory.path + "/dx_types", typed.path)
-            for directory in generated
-            if directory.is_directory
-        ],
-        "types": ["dx"] + types,
+        "typeRoots": ["../" * (up + 1) + "node_modules" + scope for scope in ["/@types", ""] for up in range(ups)] + roots,
+        "types": names + types,
     }
 
 def _ts_config_impl(ctx):
     quality = dx_quality_sources([ctx.file.src], JSON_SPECS, str(ctx.label))
     generated = ctx.files.generated_types
-    if not ctx.attr.types and not generated:
+    declared = depset(transitive = [target[_JsInfo].types for target in ctx.attr.globals]).to_list()
+    if not ctx.attr.types and not generated and not declared:
         return ctx.super() + [quality]
     default, js, config = ctx.super()
     src = default.files.to_list()[0]
     typed = ctx.actions.declare_file("dx_tsconfig/%s.json" % ctx.label.name)
+    index = None
+    if declared:
+        index = ctx.actions.declare_file("dx_tsconfig/%s_globals/dx_globals/index.d.ts" % ctx.label.name)
+        ctx.actions.write(index, "".join(["/// <reference path=\"%s\" />\n" % relative_file(file.path, index.path) for file in declared]))
+    added = [index] + declared if index else []
     ctx.actions.write(typed, json.encode({
-        "compilerOptions": _typed_options(typed, ctx.label.package, ctx.attr.types, generated),
+        "compilerOptions": _typed_options(typed, ctx.label.package, ctx.attr.types, generated, index),
         "extends": relative_file(src.path, typed.path),
     }))
     return [
         DefaultInfo(files = depset([typed]), runfiles = default.default_runfiles),
         js,
-        _TsConfigInfo(deps = depset([typed] + generated, transitive = [config.deps])),
+        _TsConfigInfo(deps = depset([typed] + generated + added, transitive = [config.deps])),
         quality,
     ]
 
@@ -286,6 +297,7 @@ ts_config = rule(
     parent = _ts_config,
     attrs = {
         "generated_types": attr.label(allow_files = True, doc = "A framework_types target whose generated types every target that uses this config also sees."),
+        "globals": attr.label_list(providers = [_JsInfo], doc = "javascript_types_sources targets whose declaration files every target that uses this config also compiles with."),
         "types": attr.string_list(doc = "The compilerOptions.types of every target that uses this config, in place of those of src. Empty keeps those of src, unless generated_types is set."),
     },
 )

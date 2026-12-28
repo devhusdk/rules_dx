@@ -8,6 +8,7 @@ rust_library(
     name = "perl_lock_lib",
     srcs = ["src/lib.rs"],
     clippy_config = "//cli:clippy.toml",
+    compile_data = ["//gazelle/perl:corelist.txt"],
     crate_name = "perl_lock",
     visibility = ["//cli/lock_tools:__pkg__"],
     deps = [

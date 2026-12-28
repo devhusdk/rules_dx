@@ -54,3 +54,25 @@ helm_library(
     subcharts = ["charts/redis-20.1.0.tgz"],
 )
 ```
+
+### Charts with dependencies
+
+`dx lint` renders the chart without network access, so the archives of its dependencies must be in the repository.
+Without them it reports `found in Chart.yaml, but missing in charts/ directory`.
+
+1. Download the archives with Helm:
+
+   ```sh
+   helm dependency update charts/app
+   ```
+
+2. If `.gitignore` has a line for `charts/app/charts/` or `*.tgz`, remove it. dx leaves out files that Git ignores.
+3. Add the archives to `subcharts`:
+
+   ```sh
+   dx generate --apply
+   ```
+
+4. Commit `Chart.lock` and the archives.
+
+To update a dependency, change its version in `Chart.yaml` and repeat the steps.

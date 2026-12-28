@@ -1,4 +1,5 @@
-load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_library", "flatbuffers_rust_library")
+load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_library")
+load("@rules_dx//flatbuffers:rust.bzl", "flatbuffers_rust_library")
 
 flatbuffers_library(
     name = "written",

@@ -302,7 +302,7 @@ def _dune_library_impl(ctx):
     deps = [dep[OCamlDepsInfo] for dep in ctx.attr.deps if OCamlDepsInfo in dep]
     merge = lambda field, direct: depset(direct, transitive = [getattr(d, field) for d in deps], order = DEPS_ORDER)
     cc_infos = [dep[CcInfo] for dep in ctx.attr.deps if CcInfo in dep]
-    if stubs:
+    if stubs and native:
         cc_infos.append(CcInfo(linking_context = cc_common.create_linking_context(linker_inputs = depset([
             cc_common.create_linker_input(
                 owner = ctx.label,

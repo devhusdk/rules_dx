@@ -135,7 +135,7 @@ fn the_app_launches_on_the_template() {
         simulators: &simulators,
         udid: &udid,
     });
-    simulators.must(&["bootstatus", &udid, "-b"]);
+    drop(simulators.must(&["bootstatus", &udid, "-b"]));
     step(start, "boot");
     let deadline = Instant::now() + dx_test_wait::time_left();
 

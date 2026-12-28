@@ -586,7 +586,9 @@ rust_test(
         "//core/quality/configs/detekt:files",
         "//core/quality/configs/pmd:files",
         "//core/quality/configs/wartremover:files",
+        "@dx_pmd//:net_sourceforge_pmd_pmd_core",
         "@dx_pmd//:net_sourceforge_pmd_pmd_java",
+        "@dx_pmd_core_src//:META-INF/maven/net.sourceforge.pmd/pmd-core/pom.properties",
         "@dx_wartremover_2_13_18//jar",
         "@dx_wartremover_3_3_9//jar",
         "@dx_wartremover_3_6_4//jar",
@@ -597,6 +599,8 @@ rust_test(
         "WARTREMOVER_2_13_JAR": "$(rootpath @dx_wartremover_2_13_18//jar)",
         "WARTREMOVER_3_6_JAR": "$(rootpath @dx_wartremover_3_6_4//jar)",
         "WARTREMOVER_3_JAR": "$(rootpath @dx_wartremover_3_3_9//jar)",
+        "PMD_CORE_JAR": "$(rootpath @dx_pmd//:net_sourceforge_pmd_pmd_core)",
+        "PMD_CORE_SRC_POM": "$(rootpath @dx_pmd_core_src//:META-INF/maven/net.sourceforge.pmd/pmd-core/pom.properties)",
         "PMD_JAR": "$(rootpath @dx_pmd//:net_sourceforge_pmd_pmd_java)",
     },
     deps = [

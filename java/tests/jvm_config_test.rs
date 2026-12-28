@@ -303,6 +303,19 @@ fn pmd_all_rules() -> Set {
 }
 
 #[test]
+fn the_patched_pmd_core_sources_are_of_the_pinned_pmd() {
+    let sources = std::fs::read_to_string(env_file("PMD_CORE_SRC_POM")).expect("read the sources");
+    assert_eq!(
+        jar_entry(
+            &env_file("PMD_CORE_JAR"),
+            "META-INF/maven/net.sourceforge.pmd/pmd-core/pom.properties"
+        ),
+        sources,
+        "pin dx_pmd_core_src in java/pins.json to the version in java/private/deps/pmd/gradle/libs.versions.toml"
+    );
+}
+
+#[test]
 fn pmd_config_is_every_rule_of_the_pinned_pmd_minus_the_documented_exclusions() {
     let all = pmd_all_rules();
     assert!(!all.is_empty(), "read no PMD rules");

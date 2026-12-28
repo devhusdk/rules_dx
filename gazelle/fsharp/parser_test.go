@@ -141,6 +141,26 @@ func TestParseReferencedNames(t *testing.T) {
 	}
 }
 
+func TestParseFindsTestsAndTopLevelPrograms(t *testing.T) {
+	for _, tc := range []struct {
+		name, source string
+		tests, main  bool
+	}{
+		{"xunit fact", "module T\n\nopen Xunit\n\n[<Fact>]\nlet a () = ()\n", true, false},
+		{"attribute with arguments", "module T\n\n[<Xunit.Theory(Skip = \"x\")>]\nlet a () = ()\n", true, false},
+		{"nunit test", "module T\n\n[<TestAttribute>]\nlet a () = ()\n", true, false},
+		{"library", "module T\n\n[<Literal>]\nlet a = 1\n", false, false},
+		{"console template", "// hello\nprintfn \"Hello\"\n", false, true},
+		{"only opens", "open System\n", false, false},
+		{"empty", "", false, false},
+		{"namespace after a directive", "#nowarn \"40\"\nnamespace N\ntype T = class end\n", false, false},
+	} {
+		if got := Parse([]byte(tc.source)); got.Tests != tc.tests || got.Main != tc.main {
+			t.Errorf("%s: Tests = %v, Main = %v", tc.name, got.Tests, got.Main)
+		}
+	}
+}
+
 func TestDefinesMain(t *testing.T) {
 	if !Parse([]byte("module Main\n\n[<EntryPoint>]\nlet main _ = 0\n")).Main {
 		t.Error("DefinesMain missed an entry point")

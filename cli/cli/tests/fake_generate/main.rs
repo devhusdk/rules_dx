@@ -109,6 +109,12 @@ fn bazel(args: &[String]) -> Result<Option<i32>, String> {
             ),
         )?;
     }
+    if let Ok(imported) = env::var("DX_FAKE_IMPORT")
+        && let Some(out) = args.iter().skip_while(|arg| *arg != "--out").nth(1)
+    {
+        write(out, &imported)?;
+        return Ok(Some(0));
+    }
     if args.iter().any(|arg| arg == "generate-lockfile") {
         write("Cargo.lock", "# lock\n")?;
     }

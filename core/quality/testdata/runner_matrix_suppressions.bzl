@@ -31,6 +31,7 @@ _SAMPLES = {
     "json": ("a.json", "{} // biome-ignore lint: x\n"),
     "jsonc": ("a.jsonc", "{} // biome-ignore lint: x\n"),
     "jsx": ("a.jsx", "// eslint-disable-next-line\n"),
+    "jupyter": ("a.ipynb", "{\"cells\": [{\"cell_type\": \"code\", \"id\": \"a\", \"metadata\": {}, \"outputs\": [], \"source\": [\"import os  # noqa: F401\"]}], \"metadata\": {}, \"nbformat\": 4, \"nbformat_minor\": 5}\n"),
     "kotlin": ("A.kt", "@Suppress(\"unused\")\nclass A\n"),
     "kubernetes": ("pod.yaml", "kind: Pod # trivy:ignore:KSV001\n"),
     "latex": ("a.tex", "a -- b % chktex 8\n"),

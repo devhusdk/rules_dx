@@ -3,6 +3,7 @@ package rust
 import (
 	"maps"
 	"math/rand/v2"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -1925,5 +1926,24 @@ func TestCargoDepsMergeDedupsLocalAlias(t *testing.T) {
 	got := exprString(depsConcatExpr{extra: []string{":codegen_shard"}, policy: cargoDeps{from: label.New("", "cli/codegen_shard", "x")}}.Merge(existing))
 	if got != `["//cli/codegen_shard"]` {
 		t.Errorf("deps merge = %s, want only the written label", got)
+	}
+}
+
+func TestUnindexedProviderNamesTheTargetAsGenerationDoes(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "libs", "tk-encode"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "libs", "tk-encode", "BUILD.bazel"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.New()
+	cfg.RepoRoot = root
+	cfg.ValidBuildFileNames = []string{"BUILD.bazel"}
+
+	got, found := unindexedProvider(cfg, "libs/app", "../tk-encode")
+
+	if want := "//libs/tk-encode:tk_encode"; !found || got.String() != want {
+		t.Errorf("unindexedProvider = %v, %v, want %s", got, found, want)
 	}
 }

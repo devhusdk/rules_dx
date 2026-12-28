@@ -19,6 +19,7 @@ _NONE = """filegroup(
 """
 
 CELL_ALIASES = {
+    "compiler_libs": "//:compiler_libs",
     "headers": "//:headers",
     "runtime_libs": "//:runtime_libs",
     "stdlib": "//:stdlib",

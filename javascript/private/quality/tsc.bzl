@@ -144,8 +144,6 @@ def _tsc_js_run(ctx, target, name, framework, files, base, base_info):
     options = {"noEmit": True}
     if framework != None or any([f.extension in _JS_EXTENSIONS for f in files]):
         options |= {"allowJs": True, "isolatedDeclarations": False}
-    if framework != None:
-        options["checkJs"] = True
 
     # Why: no action has the base that `dx sync` writes, so tsc cannot resolve the import of it in a root config.
     bases = ctx.actions.declare_file("dx_tsc/%s.bases.d.ts" % name)
@@ -229,7 +227,7 @@ def _project_files_impl(target, ctx):
     copies = [f for action in target.actions for f in action.outputs.to_list()]
     framework_types = getattr(ctx.rule.files, "generated_types", [])
     generated = [f for f in ctx.rule.files.deps if not f.is_source] + framework_types
-    transitive = [target[DefaultInfo].files]
+    transitive = [target[DefaultInfo].files] + [dep[JsInfo].types for dep in getattr(ctx.rule.attr, "globals", [])]
     for dep in deps:
         if JsInfo in dep:
             info = dep[JsInfo]

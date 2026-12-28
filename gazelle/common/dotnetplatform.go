@@ -18,12 +18,8 @@ var (
 
 func parseNamespaceList(text string) map[string]struct{} {
 	set := make(map[string]struct{})
-	for line := range strings.SplitSeq(text, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		set[line] = struct{}{}
+	for name := range strings.FieldsSeq(text) {
+		set[name] = struct{}{}
 	}
 	return set
 }

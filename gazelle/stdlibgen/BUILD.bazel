@@ -1,36 +1,63 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//go:defs.bzl", "go_binary", "go_library", "go_test")
+load("//csharp:defs.bzl", "csharp_library")
+load("//fsharp:defs.bzl", "fsharp_library")
+load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
 
-go_library(
+python_library(
     name = "stdlibgen_lib",
     srcs = [
-        "classfile.go",
-        "main.go",
+        "dotnet_metadata.py",
+        "stdlibgen.py",
     ],
-    importpath = "github.com/devhusdk/rules_dx/gazelle/stdlibgen",
+    imports = ["."],
 )
 
-go_binary(
+python_binary(
     name = "stdlibgen",
-    embed = [":stdlibgen_lib"],
+    imports = ["."],
+    main = "stdlibgen.py",
     visibility = [
+        "//gazelle/common:__pkg__",
         "//gazelle/elixir:__pkg__",
+        "//gazelle/julia:__pkg__",
         "//gazelle/kotlin:__pkg__",
+        "//gazelle/ocaml:__pkg__",
         "//gazelle/scala:__pkg__",
     ],
+    deps = [":stdlibgen_lib"],
 )
 
-go_test(
+csharp_library(
+    name = "shapes",
+    testonly = True,
+    srcs = ["testdata/Shapes.cs"],
+)
+
+fsharp_library(
+    name = "tools",
+    testonly = True,
+    srcs = ["testdata/Tools.fs"],
+)
+
+python_test(
     name = "stdlibgen_test",
     size = "small",
-    srcs = [
-        "classfile.go",
-        "main.go",
-        "main_test.go",
+    srcs = ["stdlibgen_test.py"],
+    data = [
+        ":shapes",
+        ":tools",
     ],
+    env = {
+        "SHAPES": "$(rootpaths :shapes)",
+        "TOOLS": "$(rootpaths :tools)",
+    },
+    imports = ["."],
+    main = "stdlibgen_test.py",
+    runner = "plain",
+    deps = [":stdlibgen_lib"],
 )
 
 module_srcs(name = "module_srcs")

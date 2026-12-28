@@ -386,11 +386,10 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
             },
         )
     };
-    match run_generate(out, err) {
-        Ok(0) => {}
-        Ok(code) => return finish(out, code),
+    let generated = match run_generate(out, err) {
+        Ok(code) => code,
         Err(exit) => return exit,
-    }
+    };
     if !attributes.is_empty() {
         let copied = dx_exec_check::relay_command(
             (init, INIT_ATTRIBUTES_PHASE),
@@ -412,11 +411,16 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
             Ok(code) => return finish(out, code),
             Err(exit) => return exit,
         }
-        match run_generate(out, err) {
-            Ok(0) => {}
-            Ok(code) => return finish(out, code),
-            Err(exit) => return exit,
+        if generated == 0 {
+            match run_generate(out, err) {
+                Ok(0) => {}
+                Ok(code) => return finish(out, code),
+                Err(exit) => return exit,
+            }
         }
+    }
+    if generated != 0 {
+        return finish(out, generated);
     }
     match dx_generate::sync(&root, SHIPPED_CONFIGS, &mut || {
         dx_adopt::detected(&changed_tree)

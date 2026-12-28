@@ -60,7 +60,18 @@ unless ENV["DX_CARGO_HOME"] == home
     if [ -n "$CC" ]; then
       export DX_CC="$CC" DX_CXX="$CXX"
       clang_args="$CC "
-      export BINDGEN_EXTRA_CLANG_ARGS="${clang_args#* }"
+      clang_args="${clang_args#* }"
+      expand() {
+        while :; do
+          case "$clang_args" in
+            *"$1"*) clang_args="${clang_args%%"$1"*}$2${clang_args#*"$1"}" ;;
+            *) break ;;
+          esac
+        done
+      }
+      expand __BAZEL_XCODE_DEVELOPER_DIR__ "$DEVELOPER_DIR"
+      expand __BAZEL_XCODE_SDKROOT__ "$SDKROOT"
+      export BINDGEN_EXTRA_CLANG_ARGS="--target=#{settings.fetch("target")} $clang_args"
       export CC=#{File.join(compilers, "cc").shellescape} CXX=#{File.join(compilers, "cxx").shellescape}
       export DX_LINKER=#{File.join(compilers, "linker").shellescape}
     fi

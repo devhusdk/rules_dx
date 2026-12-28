@@ -33,7 +33,7 @@ load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
 load(":bundle.bzl", "qt_plugins_rejection", _qt_bundle = "qt_bundle")
 load(":cells.bzl", "QT_COMPATIBLE_WITH")
 load(":checks.bzl", "QT_CHECKS", "QT_SOURCE_SPECS", "qt_library_checks")
-load(":constants.bzl", "QT_CC_HDRS", "QT_GENERATED", "QT_QML_SRCS", "QT_REPOSITORY")
+load(":constants.bzl", "QT_CC_HDRS", "QT_CC_SRCS", "QT_GENERATED", "QT_QML_SRCS", "QT_REPOSITORY")
 load(":generate.bzl", _qt_generate = "qt_generate")
 load(":platform.bzl", "QT_PLATFORMS_ATTR", "QT_PLATFORM_TRANSITION", "qt_platform_labels")
 load(":providers.bzl", "QtInfo")
@@ -48,8 +48,6 @@ _QT_TIDY_PROFILE_TEST = Label("//qt/private:clang_tidy_profile_test")
 qt_bundle = _qt_bundle
 QT_BUNDLE_RUNPATH = "-Wl,--disable-new-dtags,-rpath,$$ORIGIN/resources/lib"
 QT_BUNDLE_MACOS_RUNPATH = "-Wl,-rpath,@executable_path/resources/lib"
-
-_CC_SRCS = [".c", ".cc", ".cpp", ".cxx"]
 
 _QML_MODULES = ["qml", "quick", "quick_test"]
 
@@ -76,7 +74,7 @@ _SOURCE_ATTRS = {
     "hdrs": attr.label_list(allow_files = QT_CC_HDRS, doc = "Owned headers."),
     "moc_hdrs": attr.label_list(allow_files = QT_CC_HDRS, doc = "Owned headers moc reads."),
     "qml_srcs": attr.label_list(allow_files = QT_QML_SRCS, doc = "Owned QML sources."),
-    "srcs": attr.label_list(allow_files = _CC_SRCS + QT_CC_HDRS, doc = "Owned C++ sources."),
+    "srcs": attr.label_list(allow_files = QT_CC_SRCS + QT_CC_HDRS, doc = "Owned C++ sources."),
     "textual_hdrs": attr.label_list(allow_files = True, doc = "Owned files that other sources include as text."),
 }
 
@@ -282,7 +280,7 @@ def _include_copts(name):
     directory = "/".join(parts) if len(parts) > 0 else "."
     return _pic_copts() + ["-I" + directory, "-I$(BINDIR)/" + directory, "-I$(BINDIR)/" + directory + "/" + QT_GENERATED + "/" + name]
 
-def _generate(name, qt, deps, hdrs, moc_hdrs, forms, copts, defines, resources, resource_prefix, translations, qml_srcs, uri, qml_depends, version, tags, testonly, target_compatible_with):
+def _generate(name, qt, deps, srcs, hdrs, moc_hdrs, moc_srcs, forms, copts, defines, resources, resource_prefix, translations, qml_srcs, uri, qml_depends, version, tags, testonly, target_compatible_with):
     uses_qml = uri != None
     _qt_generate(
         name = name + "_qt",
@@ -296,12 +294,14 @@ def _generate(name, qt, deps, hdrs, moc_hdrs, forms, copts, defines, resources, 
         metatypes = [qt + "//:metatypes"] if uses_qml else [],
         moc = qt + "//:moc",
         moc_hdrs = moc_hdrs,
+        moc_srcs = moc_srcs,
         qml_depends = qml_depends,
         qml_srcs = qml_srcs,
         qmltyperegistrar = qt + "//:qmltyperegistrar" if uses_qml else None,
         rcc = qt + "//:rcc",
         resource_prefix = resource_prefix,
         resources = resources,
+        srcs = srcs,
         translations = translations,
         uic = qt + "//:uic",
         uri = uri if uses_qml else "",
@@ -327,6 +327,17 @@ def _generate(name, qt, deps, hdrs, moc_hdrs, forms, copts, defines, resources, 
         testonly = testonly,
         visibility = ["//visibility:private"],
     )
+    native.filegroup(
+        name = name + "_qt_mocs",
+        srcs = [":" + name + "_qt"],
+        output_group = "qt_mocs",
+        tags = dx_upstream_tags(tags),
+        testonly = testonly,
+        visibility = ["//visibility:private"],
+    )
+
+def _compiler_inputs(name, kwargs):
+    return (kwargs.get("additional_compiler_inputs") or []) + [":" + name + "_qt_mocs"]
 
 def _qt_deps(qt, deps, modules, forms):
     wanted = modules + ["widgets"] if forms and "widgets" not in modules else modules
@@ -342,7 +353,7 @@ def _gate(kwargs):
 def _system_headers(kwargs):
     kwargs["features"] = kwargs.get("features", []) + ["external_include_paths"]
 
-def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, qml_srcs, uri, qml_depends, version, copts, visibility, kwargs, owned = True):
+def _library(name, srcs, hdrs, moc_hdrs, moc_srcs, forms, resources, resource_prefix, translations, deps, modules, qt, qml_srcs, uri, qml_depends, version, copts, visibility, kwargs, owned = True):
     outputs = {"docs": cc_library_docs} if owned else {}
     options, kwargs = dx_split_output_kwargs(outputs, kwargs)
     _gate(kwargs)
@@ -353,7 +364,7 @@ def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, tran
     testonly = kwargs.get("testonly", None)
     compatible = kwargs.get("target_compatible_with", None)
     upstream_linkopts = kwargs.pop("linkopts", [])
-    _generate(name, qt, effective_deps, hdrs, moc_hdrs, forms, copts + _include_copts(name), kwargs.get("defines", []) + kwargs.get("local_defines", []), resources, resource_prefix, translations, qml_srcs, uri, qml_depends, version, tags, testonly, compatible)
+    _generate(name, qt, effective_deps, srcs, hdrs, moc_hdrs, moc_srcs, forms, copts + _include_copts(name), kwargs.get("defines", []) + kwargs.get("local_defines", []), resources, resource_prefix, translations, qml_srcs, uri, qml_depends, version, tags, testonly, compatible)
     _cc_library(
         name = name + "_upstream",
         srcs = srcs + [":" + name + "_qt_srcs"],
@@ -365,7 +376,7 @@ def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, tran
         linkopts = upstream_linkopts,
         tags = dx_upstream_tags(tags),
         visibility = ["//visibility:private"],
-        **dx_without_platform_kwargs(kwargs),
+        **dx_without_platform_kwargs(kwargs | {"additional_compiler_inputs": _compiler_inputs(name, kwargs)}),
     )
     dx_declare_library(
         _qt_library_forward,
@@ -390,6 +401,7 @@ def qt_cc_library(
         srcs = None,
         hdrs = [],
         moc_hdrs = [],
+        moc_srcs = [],
         forms = [],
         resources = [],
         resource_prefix = "/",
@@ -404,7 +416,7 @@ def qt_cc_library(
     qt = qt or QT_REPOSITORY
     srcs = srcs or []
     deps = deps or []
-    _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, [], None, [], "1.0", copts, visibility, kwargs)
+    _library(name, srcs, hdrs, moc_hdrs, moc_srcs, forms, resources, resource_prefix, translations, deps, modules, qt, [], None, [], "1.0", copts, visibility, kwargs)
 
 def qt_qml_module(
         name,
@@ -415,6 +427,7 @@ def qt_qml_module(
         srcs = None,
         hdrs = [],
         moc_hdrs = [],
+        moc_srcs = [],
         resources = [],
         resource_prefix = "/",
         translations = [],
@@ -428,7 +441,7 @@ def qt_qml_module(
     qt = qt or QT_REPOSITORY
     srcs = srcs or []
     deps = deps or []
-    _library(name, srcs, hdrs, moc_hdrs, [], resources, resource_prefix, translations, deps, modules, qt, qml_srcs, uri, qml_depends, version, copts, visibility, kwargs)
+    _library(name, srcs, hdrs, moc_hdrs, moc_srcs, [], resources, resource_prefix, translations, deps, modules, qt, qml_srcs, uri, qml_depends, version, copts, visibility, kwargs)
 
 def _uses_qml(modules):
     return len([module for module in modules if module in _QML_MODULES]) > 0
@@ -450,7 +463,7 @@ def _count_tests(test, qt, modules):
     """Returns the library that fails a Qt Test program without a test function. The `quick_test` module does the same itself, so a test that gets Qt Quick Test through a dependency is covered too."""
     return [qt + "//:count_tests"] if test and "test" in modules else []
 
-def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, plugins, copts, visibility, kwargs):
+def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, moc_srcs, forms, resources, resource_prefix, translations, deps, modules, qt, plugins, copts, visibility, kwargs):
     _gate(kwargs)
     _tidy_profile(kwargs, rule_kind == "test" or "test" in modules)
     platforms = qt_platform_labels(kwargs.pop("platforms", []))
@@ -460,7 +473,7 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resourc
     effective_deps = _qt_deps(qt, deps, modules, forms)
     test = rule_kind == "test"
     tags = kwargs.get("tags", None)
-    _generate(name, qt, effective_deps, hdrs, moc_hdrs, forms, copts + _include_copts(name), kwargs.get("defines", []) + kwargs.get("local_defines", []), resources, resource_prefix, translations, [], None, [], "1.0", tags, True if test else kwargs.get("testonly", None), kwargs.get("target_compatible_with", None))
+    _generate(name, qt, effective_deps, srcs, hdrs, moc_hdrs, moc_srcs, forms, copts + _include_copts(name), kwargs.get("defines", []) + kwargs.get("local_defines", []), resources, resource_prefix, translations, [], None, [], "1.0", tags, True if test else kwargs.get("testonly", None), kwargs.get("target_compatible_with", None))
     upstream_kwargs = dict(kwargs)
     _system_headers(upstream_kwargs)
     upstream_kwargs.setdefault("linkstatic", on_windows(True, False))
@@ -476,6 +489,7 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resourc
         visibility = ["//visibility:private"],
     )
     upstream_kwargs["copts"] = copts + _include_copts(name)
+    upstream_kwargs["additional_compiler_inputs"] = _compiler_inputs(name, kwargs)
     upstream_kwargs["deps"] = effective_deps + [":" + name + "_qt_frameworks"] + _qml_plugin_deps(qt, modules) + _windows_console(test or kwargs.get("testonly", False), modules) + _count_tests(test, qt, modules)
     wrap = dx_wrap_test if test else dx_wrap_binary
     wrap(
@@ -508,6 +522,7 @@ def qt_cc_binary(
         srcs = None,
         hdrs = [],
         moc_hdrs = [],
+        moc_srcs = [],
         forms = [],
         resources = [],
         resource_prefix = "/",
@@ -523,7 +538,7 @@ def qt_cc_binary(
     qt = qt or QT_REPOSITORY
     srcs = srcs or []
     deps = deps or []
-    _executable("binary", name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, plugins, copts, visibility, kwargs)
+    _executable("binary", name, srcs, hdrs, moc_hdrs, moc_srcs, forms, resources, resource_prefix, translations, deps, modules, qt, plugins, copts, visibility, kwargs)
 
 def qt_cc_test(
         name,
@@ -531,6 +546,7 @@ def qt_cc_test(
         srcs = None,
         hdrs = [],
         moc_hdrs = [],
+        moc_srcs = [],
         forms = [],
         resources = [],
         resource_prefix = "/",
@@ -546,7 +562,7 @@ def qt_cc_test(
     qt = qt or QT_REPOSITORY
     srcs = srcs or []
     deps = deps or []
-    _executable("test", name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, plugins, copts, visibility, kwargs)
+    _executable("test", name, srcs, hdrs, moc_hdrs, moc_srcs, forms, resources, resource_prefix, translations, deps, modules, qt, plugins, copts, visibility, kwargs)
 
 def _output_group(name, target, group, testonly = None):
     native.filegroup(
@@ -624,6 +640,7 @@ def qt_rust_cc_library(
         [":" + name + "_bridge_srcs"],
         [":" + name + "_bridge_hdrs"],
         [":" + name + "_bridge_moc"],
+        [],
         [],
         [],
         "/",

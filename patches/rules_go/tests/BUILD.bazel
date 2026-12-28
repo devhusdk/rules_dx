@@ -7,6 +7,7 @@ load(":deprecated_deps_tests.bzl", "no_deprecated_deps_test")
 load(":pure_attribute_tests.bzl", "pure_attribute_exec_tools_shared_test")
 load(":stdlib_archives.bzl", "go_stdlib_archives")
 load(":tool_binary_gomaxprocs_tests.bzl", "tool_binary_gomaxprocs_test")
+load(":windows_cdep_runfiles_tests.bzl", "windows_cdep_runfiles_test")
 
 go_stdlib_archives(
     name = "stdlib_archives",
@@ -151,6 +152,11 @@ no_deprecated_deps_test(
     target_under_test = "@rules_go//go:def",
 )
 
+windows_cdep_runfiles_test(
+    name = "windows_cdep_runfiles_test",
+    target_under_test = "//go/tests/fixtures/cgo:cxx_test",
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = [
@@ -159,6 +165,7 @@ starlark_library(
         "pure_attribute_tests.bzl",
         "stdlib_archives.bzl",
         "tool_binary_gomaxprocs_tests.bzl",
+        "windows_cdep_runfiles_tests.bzl",
     ],
     visibility = ["//visibility:public"],
 )

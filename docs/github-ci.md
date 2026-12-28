@@ -72,7 +72,7 @@ The other jobs:
 | Job                               | What it does                                                                                                  |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `validate (inputs)`               | Checks the inputs. Runs first.                                                                                |
-| `security-audit`                  | Runs `dx security //...` with current advisory data, then `dx license //...`, on each platform.                                         |
+| `security-audit`                  | Runs `dx security //...` with current advisory data, then `dx license //...`, on each platform.               |
 | `coverage`                        | Fails when line coverage is below `coverage_min`. A missed minimum doesn't turn `checks` red.                 |
 | `fuzz`, `bench`, `deploy dry run` | Run when their inputs are set.                                                                                |
 | `dx-ci (aggregate)`               | The overall result of `validate`, `checks`, `security-audit` and `coverage`. A skipped required job fails it. |

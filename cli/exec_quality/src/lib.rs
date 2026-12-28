@@ -55,7 +55,6 @@ use dx_output::{
     Severity, command_finished, meets_threshold, notice_event, quality_started,
 };
 use dx_path::host::Os;
-use dx_platforms::HOST_PLATFORMS;
 use dx_plan::args::{BREAKING_AGAINST_OPTION, Command, Invocation, QualityRequest};
 use dx_plan::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
 use dx_plan::plan::{
@@ -69,6 +68,7 @@ use dx_plan::resolve::{
     ScopedSources, SelectedChecks, Unplaced, bound_config_files, exclude, exclude_inert,
     named_files, opt_out_tag, unchecked_files, unplaced_files,
 };
+use dx_platforms::HOST_PLATFORMS;
 use dx_process::interrupted_code;
 use dx_process::runner::StopHold;
 use dx_process_core::interrupted;

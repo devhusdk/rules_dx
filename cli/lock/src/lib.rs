@@ -1039,15 +1039,13 @@ pub fn run(
     let upgrade = args.upgrade();
     if upgrade.is_none()
         && old.as_ref().is_some_and(|lock| {
-            inputs
-                .digests(dir, &toolchain)
-                .is_ok_and(|now| {
-                    lock.is_fresh(&spec.ecosystem, &now)
-                        || args.check
-                            && inputs.state.is_empty()
-                            && without_state(lock, &spec.state)
-                                .is_ok_and(|bare| bare.is_fresh(&spec.ecosystem, &now))
-                })
+            inputs.digests(dir, &toolchain).is_ok_and(|now| {
+                lock.is_fresh(&spec.ecosystem, &now)
+                    || args.check
+                        && inputs.state.is_empty()
+                        && without_state(lock, &spec.state)
+                            .is_ok_and(|bare| bare.is_fresh(&spec.ecosystem, &now))
+            })
         })
     {
         return Ok(Outcome::Fresh);

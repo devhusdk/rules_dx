@@ -1237,7 +1237,10 @@ mod tests {
     fn a_broken_lock_stops_the_run_unless_everything_is_upgraded() {
         let lock = "fixture.lock.json";
         for (bytes, reason) in [
-            (&b"<<<<<<< HEAD\n{}\n"[..], "merge conflict marker on line 1"),
+            (
+                &b"<<<<<<< HEAD\n{}\n"[..],
+                "merge conflict marker on line 1",
+            ),
             (&b"{\"ecosystem\": "[..], "cannot read the lock"),
             (&b"\xff\xfe"[..], "cannot read the lock"),
         ] {
@@ -1265,7 +1268,12 @@ mod tests {
                 ..args(set.path(), false)
             };
             assert_eq!(
-                run(&spec(), &everything, &Parts::default(), &Archives::default()),
+                run(
+                    &spec(),
+                    &everything,
+                    &Parts::default(),
+                    &Archives::default()
+                ),
                 Ok(Outcome::Written)
             );
         }

@@ -55,8 +55,7 @@ enum Unwritten<'path> {
     Nothing(DxError),
 }
 
-#[derive(Default)]
-#[derive(Debug)]
+#[derive(Default, Debug)]
 struct Overrides {
     conflicts: usize,
     unmerged: Vec<String>,
@@ -224,14 +223,7 @@ fn refresh_files(
     notes: &mut Vec<String>,
 ) -> Result<(), DxError> {
     let mut applied = Applied::default();
-    let refreshed = init_files::apply(
-        workspace,
-        "",
-        files,
-        Mode::Refresh,
-        &mut applied,
-        notes,
-    );
+    let refreshed = init_files::apply(workspace, "", files, Mode::Refresh, &mut applied, notes);
     wrote.extend(applied.wrote);
     refreshed?;
     let plan =
@@ -466,8 +458,8 @@ fn upgrade_with(
             }
             Err(error) => {
                 let message = format!("cannot find the newest rules_dx: {}", error.message());
-                let failure =
-                    upgrade_failed(&message, error.exit_code()).with_next("pass `--to <version>`.".to_owned());
+                let failure = upgrade_failed(&message, error.exit_code())
+                    .with_next("pass `--to <version>`.".to_owned());
                 return fail(invocation, out, err, &failure);
             }
         },

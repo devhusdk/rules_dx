@@ -68,7 +68,7 @@ mod tests {
     struct Archives<'files> {
         catalog: Catalog<'files>,
         fetched: RefCell<Vec<String>>,
-        members: &'files [(&'files str, &'files [&'files str])],
+        members: &'files [(&'files str, &'files [(&'files str, &'files str)])],
     }
 
     impl Download for Archives<'_> {
@@ -87,8 +87,8 @@ mod tests {
                 .ok_or_else(|| Error::missing("not found"))?;
             let failed = |error: io::Error| Error::new(error.to_string());
             let mut writer = dx_archive_testing::RawZip::new();
-            for member in *members {
-                writer.add_file(member, b"<?php").map_err(failed)?;
+            for (member, source) in *members {
+                writer.add_file(member, source.as_bytes()).map_err(failed)?;
             }
             writer.finish().map_err(failed)
         }
@@ -505,17 +505,17 @@ mod tests {
                 (
                     "one",
                     &[
-                        "top/src/A.php",
-                        "top/src/Deep/B.php",
-                        "top/src/notes.txt",
-                        "top/src/not-a-class.php",
-                        "top/more/C.php",
-                        "top/own/D.php",
-                        "top/srcs/E.php",
+                        ("top/src/A.php", "<?php"),
+                        ("top/src/Deep/B.php", "<?php"),
+                        ("top/src/notes.txt", "<?php"),
+                        ("top/src/not-a-class.php", "<?php"),
+                        ("top/more/C.php", "<?php"),
+                        ("top/own/D.php", "<?php"),
+                        ("top/srcs/E.php", "<?php"),
                     ],
                 ),
-                ("two", &["F.php", "lib/G.php"]),
-                ("three", &["src/H.php"]),
+                ("two", &[("F.php", "<?php"), ("lib/G.php", "<?php")]),
+                ("three", &[("src/H.php", "<?php")]),
             ],
         };
         let manifest = |names: &[&str]| {
@@ -548,6 +548,217 @@ mod tests {
                 "{names:?}"
             );
             assert_eq!(*remote.fetched.borrow(), fetched, "{names:?}");
+        }
+    }
+
+    fn autoloading(name: &str, autoload: &Value, require: &Value) -> Value {
+        json!([{
+            "version": "1.0.0",
+            "dist": {"type": "zip", "url": format!("https://example.com/{name}.zip")},
+            "autoload": autoload,
+            "require": require,
+        }])
+    }
+
+    fn classmap_of(autoload: &Value, members: &[(&str, &str)]) -> Vec<String> {
+        let remote = Archives {
+            catalog: Catalog(&[("a/one", autoloading("one", autoload, &json!({})))]),
+            fetched: RefCell::default(),
+            members: &[("one", members)],
+        };
+        let dir = set(r#"{"require": {"a/one": "^1.0"}}"#);
+        assert_eq!(lock(dir.path(), &remote), Ok(Outcome::Written));
+        provides(dir.path()).remove("a/one").expect("a/one")
+    }
+
+    #[test]
+    fn a_classmap_is_locked_as_the_classes_its_files_declare() {
+        for (source, want) in [
+            (
+                "<?php final class A {} interface B extends C {} trait D {} enum E: int {} abstract class F extends G {} readonly class H implements I {}",
+                ["A", "B", "D", "E", "F", "H"].as_slice(),
+            ),
+            (
+                "<?php namespace X\\Y; class A {} namespace Z { CLASS B {} } namespace { class C {} }",
+                &["C", "X\\Y\\A", "Z\\B"],
+            ),
+            (
+                "<?php if (\\PHP_VERSION_ID < 80600) {\n    enum SortDirection\n    {\n        case Ascending;\n    }\n}",
+                &["SortDirection"],
+            ),
+            (
+                "<?php // class A {}\n# class B {}\n/* class C {} */ #[Attr] class D {} // ?> class E {} <?php class F {}",
+                &["D", "F"],
+            ),
+            ("<?php class /* the */ A // name\n{}", &["A"]),
+            (
+                r#"<?php $a = 'class A {} \' class B {}'; $b = "class C {} \" class D {}"; $c = `class E {}`; class F {}"#,
+                &["F"],
+            ),
+            (
+                r#"<?php $a = "{$b["class A {}"]} class B {} ${c["}"]} class C {}"; class D {}"#,
+                &["D"],
+            ),
+            (
+                "<?php $a = <<<EOT\nclass A {} {$b['EOT']}\n  EOTS class B {}\n  EOT . 'x'; class C {}",
+                &["C"],
+            ),
+            (
+                "<?php f(<<<'EOT'\n{$ class A {} \\\nEOT, <<<\"END\"\nEND); class B {}",
+                &["B"],
+            ),
+            (
+                "<?php echo A::class; $b->class; $class = 1; new class extends C {}; new class {}; function enum(): D {} f(class: 1); class E { function trait() {} }",
+                &["E"],
+            ),
+            (
+                "class A {} <?xml class B {} ?> <?= 1 ?> class C {} <?php class D {}",
+                &["D"],
+            ),
+            (
+                "<?php namespace\\f(); class A {} __halt_compiler(); class B {}",
+                &["A"],
+            ),
+            (
+                "<?php class Enum {} enum Class_: string {}",
+                &["Class_", "Enum"],
+            ),
+            ("<?php $a = 'class A {}", &[]),
+            ("", &[]),
+        ] {
+            assert_eq!(
+                classmap_of(&json!({"classmap": ["src"]}), &[("top/src/a.php", source)]),
+                want,
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_classmap_reads_its_own_files_and_folders() {
+        let files = [
+            ("top/One.php", "<?php class One {}"),
+            ("top/One.phpt", "<?php class Phpt {}"),
+            ("top/lib/Two.inc", "<?php class Two {}"),
+            ("top/lib/deep/Three.php", "<?php class Three {}"),
+            ("top/lib/deep/.hidden/Four.php", "<?php class Four {}"),
+            ("top/library/Five.php", "<?php class Five {}"),
+            ("top/addons/a/lib/Six.php", "<?php class Six {}"),
+        ];
+        for (autoload, want) in [
+            (json!({"classmap": ["lib/"]}), ["Three", "Two"].as_slice()),
+            (
+                json!({"classmap": ["./One.php", "lib/deep"]}),
+                &["One", "Three"],
+            ),
+            (json!({"classmap": ["addons/*/lib/"]}), &["Six"]),
+            (
+                json!({"classmap": [""]}),
+                &["Five", "One", "Six", "Three", "Two"],
+            ),
+            (
+                json!({"classmap": ["."], "exclude-from-classmap": ["/lib/", "One.ph"]}),
+                &["Five", "One", "Six"],
+            ),
+            (
+                json!({"classmap": ["."], "exclude-from-classmap": ["**/deep", "*/a", "lib*/Five.php"]}),
+                &["One", "Two"],
+            ),
+            (
+                json!({"classmap": ["."], "exclude-from-classmap": ["*/Three.php"]}),
+                &["Five", "One", "Six", "Three", "Two"],
+            ),
+            (json!({"exclude-from-classmap": ["lib"]}), &[]),
+        ] {
+            assert_eq!(classmap_of(&autoload, &files), want, "{autoload}");
+        }
+    }
+
+    #[test]
+    fn a_class_below_a_namespace_of_its_package_is_not_listed() {
+        assert_eq!(
+            classmap_of(
+                &json!({"psr-4": {"Own\\": ""}, "classmap": ["stubs"]}),
+                &[(
+                    "top/stubs/a.php",
+                    "<?php namespace Own { class A {} } namespace Owner { class B {} } namespace { class Own {} class C {} }"
+                )],
+            ),
+            ["C", "Own", "Owner\\B"]
+        );
+    }
+
+    #[test]
+    fn a_class_of_several_packages_is_locked_for_one() {
+        let classmap =
+            |name: &str, require: &Value| autoloading(name, &json!({"classmap": ["src"]}), require);
+        let files = [
+            ("a/base", classmap("base", &json!({}))),
+            ("a/user", classmap("user", &json!({"a/base": "^1.0"}))),
+            ("a/peer", classmap("peer", &json!({}))),
+            (
+                "a/psr",
+                autoloading("psr", &json!({"psr-4": {"Psr\\": "src"}}), &json!({})),
+            ),
+        ];
+        let remote = Archives {
+            catalog: Catalog(&files),
+            fetched: RefCell::default(),
+            members: &[
+                (
+                    "base",
+                    &[(
+                        "top/src/a.php",
+                        "<?php namespace { class Both {} class Base {} } namespace Psr { class A {} class B {} }",
+                    )],
+                ),
+                ("user", &[("top/src/a.php", "<?php class Both {}")]),
+                (
+                    "peer",
+                    &[("top/src/a.php", "<?php class Both {} class Psr {}")],
+                ),
+                ("psr", &[("top/src/A.php", "<?php")]),
+            ],
+        };
+        let dir = set("{}");
+        let base = ["Base", "Psr\\A", "Psr\\B"].as_slice();
+        for (names, want, fetched) in [
+            (
+                ["a/base"].as_slice(),
+                [["Base", "Both", "Psr\\A", "Psr\\B"].as_slice()].as_slice(),
+                ["base"].as_slice(),
+            ),
+            (&["a/user"], &[base, &["Both"]], &["user"]),
+            (
+                &["a/peer", "a/user"],
+                &[base, &["Psr"], &["Both"]],
+                &["peer"],
+            ),
+            (&["a/peer", "a/base"], &[base, &["Both", "Psr"]], &[]),
+            (&["a/base"], &[&["Base", "Both", "Psr\\A", "Psr\\B"]], &[]),
+            (
+                &["a/base", "a/psr"],
+                &[&["Base", "Both", "Psr\\B"], &["Psr"]],
+                &["psr"],
+            ),
+            (
+                &["a/base", "a/peer", "a/psr"],
+                &[&["Base", "Psr\\B"], &["Both", "Psr"], &["Psr\\A"]],
+                &["peer", "psr"],
+            ),
+            (&["a/base"], &[&["Base", "Both", "Psr\\A", "Psr\\B"]], &[]),
+        ] {
+            let require: BTreeMap<&str, &str> = names.iter().map(|name| (*name, "^1.0")).collect();
+            let manifest = json!({"require": require}).to_string();
+            fs::write(dir.path().join("composer.json"), &manifest).expect("edit");
+            remote.fetched.borrow_mut().clear();
+            assert_eq!(lock(dir.path(), &remote), Ok(Outcome::Written), "{names:?}");
+            let kept = provides(dir.path());
+            assert_eq!(kept.values().collect::<Vec<_>>(), want, "{names:?}");
+            assert_eq!(*remote.fetched.borrow(), fetched, "{names:?}");
+            let fresh = set(&manifest);
+            assert_eq!(lock(fresh.path(), &remote), Ok(Outcome::Written));
+            assert_eq!(provides(fresh.path()), kept, "{names:?}");
         }
     }
 

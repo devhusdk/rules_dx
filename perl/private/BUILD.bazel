@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_setting")
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//perl:defs.bzl", "perl_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs.bzl", "perl_library")
 
@@ -22,6 +23,8 @@ perl_library(
     tags = ["manual"],
 )
 
+exports_files(["check_xs.pl"])
+
 module_srcs(name = "module_srcs")
 
 starlark_library(
@@ -31,7 +34,13 @@ starlark_library(
         "defs.bzl",
         "hub.bzl",
         "platforms.bzl",
+        "program_check.bzl",
         "repositories.bzl",
         "source_specs.bzl",
     ],
+)
+
+perl_binary(
+    name = "check_xs_bin",
+    srcs = ["check_xs.pl"],
 )

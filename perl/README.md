@@ -46,10 +46,29 @@ A wrong digest fails the fetch.
 
 ### Modules with C code
 
-dx does not compile the C code (XS) of a CPAN module. A module that needs it,
-such as `DBI`, `HTML::Parser` or `Moose`, builds, but fails when your program
-loads it: `Can't locate loadable object for module`. Dancer2 loads
-`HTML::Parser`, so it does not run either. Mojolicious is pure Perl and works.
+dx does not compile the C code (XS) of a CPAN module. If your program cannot
+start without it, `dx build` fails and names the distribution:
+
+```text
+The CPAN distribution HTML-Parser has C code (XS), which dx does not compile, and //:app does not start without it.
+```
+
+This stops programs that load `DBI`, `HTML::Parser`, `Moose`, `LWP` or Dancer2.
+Use a pure-Perl module instead. Mojolicious is pure Perl and works.
+
+A module that also has a pure-Perl version of its C code builds and runs. For
+some modules you choose that version with a variable, such as
+`env = {"PERL_PARAMS_UTIL_PP": "1"}`. On Linux, `DateTime` and some others also
+need this line in `.bazelrc`:
+
+```text
+common --@rules_dx//perl:xs=True
+```
+
+To find this out, the build compiles your program with `perl -c`, which runs its
+`use` lines and `BEGIN` blocks. It does not find a module that your program loads
+later with `require`. It does not check a program that sets `env_inherit`, one
+you build for another platform, or a library that no program uses.
 
 `dx update --apply cpan` still writes the lock for such a module. Carton compiles
 it on your machine, so you need a C compiler and `make` there.

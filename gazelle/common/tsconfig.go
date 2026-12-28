@@ -86,12 +86,17 @@ type tsRawOptions struct {
 type tsModes struct {
 	isolatedDeclarations *bool
 	jsx                  *string
+	jsxImportSource      *string
 }
 
 type TSModes struct {
 	IsolatedDeclarations bool
 	PreserveJSX          bool
+	ImportsJSXRuntime    bool
+	JSXImportSource      string
 }
+
+const defaultJSXImportSource = "react"
 
 func NearestTSModes(c *config.Config, rel string) (TSModes, error) {
 	dir, ok := NearestDir(c, rel, tsConfigName)
@@ -102,8 +107,16 @@ func NearestTSModes(c *config.Config, rel string) (TSModes, error) {
 	if err != nil {
 		return TSModes{}, fmt.Errorf("tsconfig: //%s: %w", path.Join(dir, tsConfigName), err)
 	}
-	isolated, jsx := raw.modes.isolatedDeclarations, raw.modes.jsx
-	return TSModes{IsolatedDeclarations: isolated != nil && *isolated, PreserveJSX: jsx != nil && strings.EqualFold(*jsx, "preserve")}, nil
+	isolated, modes := raw.modes.isolatedDeclarations, TSModes{JSXImportSource: defaultJSXImportSource}
+	modes.IsolatedDeclarations = isolated != nil && *isolated
+	if jsx := raw.modes.jsx; jsx != nil {
+		modes.PreserveJSX = strings.EqualFold(*jsx, "preserve")
+		modes.ImportsJSXRuntime = modes.PreserveJSX || strings.EqualFold(*jsx, "react-jsx") || strings.EqualFold(*jsx, "react-jsxdev")
+	}
+	if source := raw.modes.jsxImportSource; source != nil {
+		modes.JSXImportSource = *source
+	}
+	return modes, nil
 }
 
 func (o *tsRawOptions) merge(from tsRawOptions) {
@@ -120,6 +133,7 @@ func (o *tsRawOptions) merge(from tsRawOptions) {
 	o.astro = o.astro || from.astro
 	o.modes.isolatedDeclarations = cmp.Or(from.modes.isolatedDeclarations, o.modes.isolatedDeclarations)
 	o.modes.jsx = cmp.Or(from.modes.jsx, o.modes.jsx)
+	o.modes.jsxImportSource = cmp.Or(from.modes.jsxImportSource, o.modes.jsxImportSource)
 }
 
 func LoadTSPaths(c *config.Config, rel string) (*TSPaths, bool, error) {
@@ -181,6 +195,7 @@ func parseTSConfig(repoRoot, file string) (tsConfigFile, error) {
 			Paths                map[string][]string `json:"paths"`
 			IsolatedDeclarations *bool               `json:"isolatedDeclarations"`
 			JSX                  *string             `json:"jsx"`
+			JSXImportSource      *string             `json:"jsxImportSource"`
 			Types                []string            `json:"types"`
 		} `json:"compilerOptions"`
 	}
@@ -188,7 +203,7 @@ func parseTSConfig(repoRoot, file string) (tsConfigFile, error) {
 		return tsConfigFile{}, fmt.Errorf("%s: %v", relDisplay(repoRoot, file), unmarshalErr)
 	}
 	options := doc.CompilerOptions
-	out := tsConfigFile{baseURL: options.BaseURL, paths: options.Paths, modes: tsModes{options.IsolatedDeclarations, options.JSX}, types: options.Types, include: doc.Include, files: doc.Files, exclude: doc.Exclude}
+	out := tsConfigFile{baseURL: options.BaseURL, paths: options.Paths, modes: tsModes{options.IsolatedDeclarations, options.JSX, options.JSXImportSource}, types: options.Types, include: doc.Include, files: doc.Files, exclude: doc.Exclude}
 	if len(doc.Extends) > 0 && string(doc.Extends) != "null" {
 		var one string
 		if unmarshalErr := json.Unmarshal(doc.Extends, &one); unmarshalErr == nil {

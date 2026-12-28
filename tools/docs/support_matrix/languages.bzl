@@ -336,7 +336,7 @@ LANGUAGES = [
     _language(
         "dart",
         bench = "dart_bench",
-        fuzz = _unbuilt("fuzz.dart"),
+        fuzz = "dart_fuzz_test",
         deps = "`pub`",
         doc = struct(tool = "dart doc"),
         dead_code = {"dart": ["unused_element"]},
@@ -369,7 +369,7 @@ LANGUAGES = [
     _language(
         "flutter",
         bench = _unbuilt("benchmarkWidgets"),
-        fuzz = _unbuilt("fuzz.dart"),
+        fuzz = gap("`fuzz.dart` runs on the Dart VM, which cannot load Flutter code; use `dart_fuzz_test` for code that does not import Flutter"),
         deps = "`pub`",
         doc = struct(tool = "dart doc"),
         dead_code = {"dart": ["unused_element"]},
@@ -579,7 +579,7 @@ LANGUAGES = [
     _language(
         "ruby",
         bench = "ruby_bench",
-        fuzz = _unbuilt("ruzzy"),
+        fuzz = "ruby_fuzz_test",
         deps = "`ruby`",
         doc = struct(tool = "yard"),
         dead_code = {"rubocop": ["Lint/UselessAssignment"]},

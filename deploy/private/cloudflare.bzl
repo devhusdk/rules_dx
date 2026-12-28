@@ -1,9 +1,10 @@
 """Explicit-apply Cloudflare Pages publisher for dx deploy."""
 
-load("@bazel_skylib//lib:shell.bzl", "shell")
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("//core:rlocation.bzl", "rlocation_path")
 load(":config.bzl", "deploy_attrs", "deploy_config")
 load(":deployment.bzl", "tool_deployment")
+load(":validate.bzl", "run_binary_arg")
 load(":validate_cloudflare.bzl", "cloudflare_pages_error")
 
 visibility("private")
@@ -66,19 +67,20 @@ def cloudflare_pages_deploy(name, account_id, project, branch, production_branch
     check_target = name + "_check"
 
     if site:
-        native.genrule(
+        run_binary(
             name = check_target,
             srcs = [site],
             outs = [name + ".pages.json"],
-            tools = [_DX],
-            cmd = "$(execpath " + str(_DX) + ") cloudflare_verify " + " ".join([
-                shell.quote(account_id),
-                shell.quote(project),
-                shell.quote(branch),
-                shell.quote(production_branch),
+            args = [
+                "cloudflare_verify",
+                run_binary_arg(account_id),
+                run_binary_arg(project),
+                run_binary_arg(branch),
+                run_binary_arg(production_branch),
                 "$(execpath " + site + ")",
                 "$@",
-            ]),
+            ],
+            tool = _DX,
             **attrs,
         )
 

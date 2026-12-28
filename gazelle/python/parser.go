@@ -28,6 +28,8 @@ type Module struct {
 	RunsCode  bool
 	OnlyTests bool
 	TestCases bool
+
+	DjangoSettings []string
 }
 
 func ParseModule(content []byte) Module {
@@ -38,6 +40,7 @@ func ParseModule(content []byte) Module {
 	if tree.Root == nil {
 		return module
 	}
+	module.DjangoSettings = djangoSettingsModules(tree)
 	definesTest, runsCode := false, false
 	usesPytest := slices.ContainsFunc(module.Imports, func(imp Import) bool { return imp.Level == 0 && imp.Module == pytestImport })
 	for _, n := range tree.Root.Children() {

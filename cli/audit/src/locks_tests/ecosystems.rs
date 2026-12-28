@@ -704,6 +704,18 @@ fn a_julia_package_comes_from_each_registry_of_its_entry() {
 }
 
 #[test]
+fn a_hex_git_package_is_not_a_private_registry() {
+    let url = "https://github.com/acme/a/archive/ca56a014be0338ac0f695645aed8042e4117efe6.tar.gz";
+    let text = format!(
+        r#"{{"packages": [{{"name": "a", "version": "1.0.0", "archives": [{{"urls": ["{url}"]}}]}}]}}"#
+    );
+    assert_eq!(
+        sources_of(parse_hex_lock(&text)),
+        [PackageSource::Git(url.to_owned())]
+    );
+}
+
+#[test]
 fn a_package_comes_from_the_host_of_each_archive() {
     let rows: [(Parser, &str, &str); 2] = [
         (

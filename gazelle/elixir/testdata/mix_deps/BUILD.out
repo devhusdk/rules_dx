@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_library", "elixir_test")
+load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_binary", "elixir_library", "elixir_test")
 
 elixir_app(
     name = "demo",
@@ -25,6 +25,11 @@ elixir_test(
         ":demo",
         "@hex//lazy_html",
     ],
+)
+
+elixir_binary(
+    name = "server",
+    app = ":demo",
 )
 
 starlark_library(

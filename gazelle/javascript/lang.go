@@ -208,7 +208,12 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 		common.FailManifest(rep, err)
 		return language.GenerateResult{}
 	}
-	if args.Rel == "" && common.IsFile(args.Config, npmManifestFile) || vitest || exported {
+	manifestDir, module, err := common.ModuleManifestDir(args.Config, args.Rel)
+	if err != nil {
+		common.FailManifest(rep, err)
+		return language.GenerateResult{}
+	}
+	if args.Rel == "" && common.IsFile(args.Config, npmManifestFile) || module && manifestDir == args.Rel || vitest || exported {
 		pj := rule.NewRule(libraryKind, common.PackageJSONName)
 		pj.SetAttr("srcs", []string{npmManifestFile})
 		pj.SetAttr("visibility", []string{"//visibility:public"})

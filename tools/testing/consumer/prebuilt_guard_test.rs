@@ -10,6 +10,7 @@ use prebuilt_guard::{
     stub_url, target_guard_build, target_guard_bzl, unrecognized_linters, wrapper_build,
 };
 use repo_owners::RepoOwners;
+use serde_json::Value;
 use std::env::consts::ARCH;
 use std::env::consts::OS;
 use std::fs;
@@ -409,7 +410,11 @@ pub fn builds_fetch_no_on_demand_repo(var: &str) {
 #[inline]
 pub fn fetches_no_foreign_repo(var: &str) {
     let Guarded {
-        case, guard, rules, ..
+        case,
+        guard,
+        key,
+        rules,
+        ..
     } = guarded(var);
     let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
     let lazy = lazy_repos(&runfile("DX_LAZY_REPOS"))
@@ -423,7 +428,11 @@ pub fn fetches_no_foreign_repo(var: &str) {
     let lang = guard.langs.first().map(String::as_str).unwrap_or_default();
     let fetched = repos_outside_exceptions(&all, &exceptions, lang);
     let owners = repo_owners(&rules);
-    let mut problems = stale_exceptions(&all, &exceptions, lang);
+    let mut problems = if builds_on(&rules, lang, &key) {
+        stale_exceptions(&all, &exceptions, lang)
+    } else {
+        Vec::new()
+    };
     problems.extend(eager_repos(&fetched, &lazy, &langs, OS));
     problems.extend(
         manifest_langs(&rules)
@@ -818,6 +827,18 @@ fn manifest_langs(rules: &Path) -> Vec<String> {
         .filter(|dir| dir.join("lang.json").is_file())
         .filter_map(|dir| Some(dir.file_name()?.to_string_lossy().into_owned()))
         .collect()
+}
+
+fn builds_on(rules: &Path, lang: &str, key: &str) -> bool {
+    let manifest = rules.join(lang).join("lang.json");
+    let value: Value = serde_json::from_str(&dx_testing::read(&manifest))
+        .unwrap_or_else(|error| panic!("{}: {error}", manifest.display()));
+    value
+        .get("platforms")
+        .and_then(Value::as_array)
+        .unwrap_or_else(|| panic!("{} lists no platforms", manifest.display()))
+        .iter()
+        .any(|platform| platform.as_str() == Some(key))
 }
 
 fn repo_owners(rules: &Path) -> RepoOwners {

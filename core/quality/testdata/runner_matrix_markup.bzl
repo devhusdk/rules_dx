@@ -315,6 +315,18 @@ MARKUP_CASES = [
         runner_failure = True,
     ),
     matrix_case(
+        name = "matrix_prettier_config_shipped_plugins_pass",
+        capability = "format",
+        tool = "prettier",
+        binary = "//javascript/private/quality/bin:prettier",
+        source_class = "graphql",
+        generated = {
+            "matrix/prettier_cfg_shipped.graphql": "type Query {\n  hello: String\n}\n",
+        },
+        config = ":prettier_cfg/shipped_plugins.json",
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
         name = "matrix_prettier_root_overrides",
         capability = "format",
         tool = "prettier",

@@ -1,0 +1,13 @@
+Upstream: held (ansible/ansible-lint)
+Why: The schema rule listed become methods for files that name none.
+--- a/ansiblelint/rules/schema.py
++++ b/ansiblelint/rules/schema.py
+@@ -118,6 +118,8 @@
+     ) -> list[MatchError]:
+         """Retrieve all matches related to fields for the given data block."""
+         results = []
++        if "become_method" not in data:
++            return results
+         kind = "tasks" if not file else file.kind
+         for key, values in self.field_checks.items():
+             if key in data:

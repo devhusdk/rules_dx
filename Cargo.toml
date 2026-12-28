@@ -20,6 +20,7 @@ members = [
   "cc/tests/gcc_linux_arm64",
   "cc/tests/gcc_linux_x86_64",
   "cc/tests/msvc_x86_64",
+  "tools/ci/affected_tests",
   "tools/ci/docs_scope",
   "tools/ci/fill_pins",
   "tools/ci/input_validation",

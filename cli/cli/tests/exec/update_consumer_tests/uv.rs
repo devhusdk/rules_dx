@@ -609,12 +609,10 @@ fn consumer_unknown_and_unowned_selectors_fail_closed() {
 }
 
 #[test]
-fn consumer_selective_package_is_unsupported_without_launch() {
+fn consumer_selective_check_is_unsupported_without_launch() {
     let runner = ScriptRunner::new(&[]);
-    let (code, out, err, _) = run_consumer(
-        &["update", "--apply", "deps-frontend:anyio", "--output=json"],
-        &runner,
-    );
+    let (code, out, err, _) =
+        run_consumer(&["update", "deps-frontend:anyio", "--output=json"], &runner);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
         set_outcomes(&out),

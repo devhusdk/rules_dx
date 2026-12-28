@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_avro_lint_avsc_library
+capability LINT
+stages 1
+stage avro_tools classes=avro sources=matrix/avro_library/broken.avsc,matrix/avro_library/clean.avsc,matrix/avro_library/mode.avsc,matrix/avro_library/undefined.avsc,matrix/avro_library/user.avsc
+completed_rounds 1
+convergence STABLE
+initial 2
+initial ERROR avro_tools error matrix/avro_library/broken.avsc - - fixable=false "Invalid default for field a: 5 not a \"string\""
+initial ERROR avro_tools error matrix/avro_library/undefined.avsc - - fixable=false "Undefined schema: fixtures.Nope"
+terminal 2
+terminal ERROR avro_tools error matrix/avro_library/broken.avsc - - fixable=false "Invalid default for field a: 5 not a \"string\""
+terminal ERROR avro_tools error matrix/avro_library/undefined.avsc - - fixable=false "Undefined schema: fixtures.Nope"
+replacements 0

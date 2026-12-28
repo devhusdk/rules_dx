@@ -50,6 +50,11 @@ func adoption(args language.GenerateArgs, pkgDotted string) common.Adoption {
 				for _, ref := range slices.Concat(found, mentioned) {
 					out.Mentioned = append(out.Mentioned, ref.Spec)
 				}
+				if r.Kind() != libraryKind {
+					settings, settingsErr := djangoRefs(args.Config, args.Rel, module.DjangoSettings)
+					out.Partial = out.Partial || settingsErr != nil
+					refs = append(refs, settings...)
+				}
 				if strings.HasSuffix(file.Name, ".py") && !inLibrary(file.Name) {
 					refs = append(refs, found...)
 				}

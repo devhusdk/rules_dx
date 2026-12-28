@@ -2,6 +2,7 @@
 
 Use `dx worktree` to give each AI agent session its own warm checkout, called a slot.
 A slot keeps its build state between branches, so a new branch builds quickly.
+A cloud session or container already has a checkout of its own, so it needs no slot.
 
 Lease a slot for a branch, work in it, then give it back:
 
@@ -449,6 +450,8 @@ the error code, what went wrong and a `next:` line.
 
 In the main checkout it lets that second group run and prints
 `hookSpecificOutput.additionalContext` set to `tip: dx worktree add <branch> gives you an isolated slot`.
+In a Claude Code cloud session (`CLAUDE_CODE_REMOTE=true`) the checkout is yours alone, so `guard` prints no tip.
+
 Read-only git, `gh` and `dx worktree add`, `release` and `list` stay allowed.
 
 For Cursor and Gemini CLI, `guard` prefixes a `dx` command with `export DX_WORKTREE_SESSION=<id>`.

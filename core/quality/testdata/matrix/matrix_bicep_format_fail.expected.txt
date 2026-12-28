@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_bicep_format_fail
+capability FORMAT
+stages 1
+stage bicep classes=bicep sources=matrix/dirty.bicep
+completed_rounds 2
+convergence STABLE
+initial 1
+initial WARNING bicep - matrix/dirty.bicep 0 0 fixable=true "file is not formatted"
+terminal 0
+replacements 1
+replacement matrix/dirty.bicep 6 50 "name string = 'demo'\noutput greeting string = "

@@ -17,6 +17,23 @@ pub(super) fn check_buf_config(tool_id: &str, text: &str) -> Result<(), RunnerEr
     buf_preflight::check_config(text).map_err(|err| execution(tool_id, err))
 }
 
+pub(super) fn buf_module_paths(tool_id: &str, text: &str) -> Result<Vec<String>, RunnerError> {
+    buf_preflight::module_paths(text).map_err(|err| execution(tool_id, err))
+}
+
+pub(super) fn module_of<'a>(
+    modules: &'a [String],
+    workspace: &str,
+    imports: &[(&str, &Path, Vec<u8>)],
+) -> Option<&'a String> {
+    modules.iter().find(|module| {
+        workspace
+            .strip_prefix(module.as_str())
+            .and_then(|rest| rest.strip_prefix('/'))
+            .is_some_and(|rest| imports.iter().any(|import| import.0 == rest))
+    })
+}
+
 pub(super) fn breaking_image(
     tool_id: &str,
     tool: &super::RealTool,

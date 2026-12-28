@@ -5,3 +5,7 @@ package shop;
 message Cart {
   string id = 1;
 }
+
+service CartService {
+  rpc GetCart(Cart) returns (Cart);
+}

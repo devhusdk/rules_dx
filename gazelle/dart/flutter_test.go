@@ -81,6 +81,48 @@ func TestTheFlutterApplicationIsWritten(t *testing.T) {
 	}
 }
 
+func TestTheFlutterApplicationDependsOnWhatItUses(t *testing.T) {
+	const (
+		main     = "import 'package:flutter/widgets.dart';\n"
+		material = "flutter:\n  uses-material-design: true\n"
+		assets   = "flutter:\n  assets: [data/items.json]\n"
+	)
+	for name, tc := range map[string]struct {
+		pubspec string
+		main    string
+		build   string
+		want    []string
+	}{
+		"only a main file":              {main: main, want: []string{"flutter"}},
+		"another file of the package":   {main: main + "import 'home.dart';\n", want: []string{"flutter", "shop"}},
+		"another file by package":       {main: main + "import 'package:shop/home.dart';\n", want: []string{"flutter", "shop"}},
+		"icons":                         {pubspec: "  cupertino_icons: any\n" + material, main: main, want: []string{"cupertino_icons", "flutter", "material_icons"}},
+		"icons that the library brings": {pubspec: material, main: main + "import 'home.dart';\n", want: []string{"flutter", "shop"}},
+		"assets":                        {pubspec: assets, main: main, want: []string{"flutter", "shop"}},
+		"assets of a library by hand":   {main: main, build: `flutter_library(name = "core", srcs = ["lib/main.dart"], assets = ["data/items.json"])`, want: []string{"flutter", "shop"}},
+		"assets of another library":     {main: main, build: `flutter_library(name = "data", assets = ["data/items.json"])`, want: []string{"flutter"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			common.TakeSkippedFiles()
+			result, errs := generate(t, map[string]string{"pubspec.yaml": flutterPubspec + tc.pubspec, "lib/main.dart": tc.main, "lib/home.dart": "", "data/items.json": ""}, tc.build)
+			if len(errs) > 0 {
+				t.Fatalf("errors: %v", errs)
+			}
+			var got []string
+			for i, r := range result.Gen {
+				if r.Kind() == appKind {
+					refs, _ := common.UnwrapRefImportSet(result.Imports[i])
+					got = common.RefRoots(refs)
+				}
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("imports = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func checkNotice(t *testing.T, want string) {
 	t.Helper()
 	var messages []string

@@ -3,6 +3,7 @@ mod update_consumer;
 use super::chosen::{Chosen, choose};
 use super::guard::{ApplyGuard, Rollback};
 use super::update_graph::Graph;
+use super::update_outdated::split_builtin;
 use super::{step, update_prune, update_unused};
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::{self, ResolvedTarget};
@@ -115,6 +116,12 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
         "update dispatch guards commands"
     );
     let verbose = invocation.chatty();
+    if let Some(builtin) = first_builtin(&invocation.targets) {
+        let failure = Failure::invalid_arguments(&format!(
+            "`{builtin}` is not a dependency set, so dx update refreshes nothing for it; run `dx update --outdated {builtin}`"
+        ));
+        return report_failure(invocation.output, env.out, env.err, &failure);
+    }
     let registry = match dependency_sets::load(env.workspace) {
         Ok(Some(registry)) => registry,
         Ok(None) => {
@@ -175,6 +182,11 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
         }
         Err(code) => code,
     }
+}
+
+fn first_builtin(targets: &[String]) -> Option<&String> {
+    let (_, rest) = split_builtin(targets);
+    targets.iter().find(|target| !rest.contains(target))
 }
 
 fn edit_or_restore(

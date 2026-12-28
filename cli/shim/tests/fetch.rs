@@ -180,10 +180,7 @@ mod tests {
     #[test]
     fn offline_names_the_version_url_and_no_fallback() {
         let cache = dx_test_scratch::tempdir("dx-shim-fetch-");
-        let url = format!(
-            "{}/v{VERSION}/{ASSET}.tar.gz",
-            release_server::dead_base().expect("dead base")
-        );
+        let url = format!("{}/v{VERSION}/{ASSET}.tar.gz", release_server::DEAD_BASE);
         let err = install(&url, &dest(&cache), b"binary").expect_err("refused");
         assert!(
             err.starts_with(&format!("dx: download failed for dx {VERSION}: {url}: ")),

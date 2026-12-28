@@ -4,6 +4,7 @@ load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pin")
 load("//core:hub.bzl", "render_select")
 load("//core:seven_zip.bzl", "decode_seven_zip", "seven_zip_extract", "seven_zip_fetch")
+load(":pins.bzl", "LDC_RUNTIME_FILES", "LDC_RUNTIME_GLOBS")
 
 visibility(["//d/tests"])
 
@@ -22,7 +23,7 @@ ADDON_DIR = "_dx_addon"
 IMPORT_FLAGS = ["-I={D_COMPILER_ROOT}/import"]
 
 def ldc_required_paths(cell):
-    """Returns the paths one LDC cell's archive must provide."""
+    """Returns the paths one LDC cell's release must provide."""
     return [cell.ldc, cell.compiler, "etc/ldc2.conf", cell.druntime, cell.phobos]
 
 def ldc_unused(cell, paths):
@@ -109,6 +110,22 @@ ldc_imports(
 {bootstrap_driver}
 
 filegroup(
+    name = "runtime_binaries",
+    srcs = [
+        "{compiler}",
+        "{dub}",
+    ],
+)
+
+filegroup(
+    name = "runtime_files",
+    srcs = {runtime_files} + [
+        "{druntime}",
+        "{phobos}",
+    ] + glob({runtime_globs}),
+)
+
+filegroup(
     name = "dub",
     srcs = ["{dub}"],
 )
@@ -161,15 +178,19 @@ def _bin_and_lib_paths(rctx):
 
 def _ldc_impl(rctx):
     cell = decode_ldc(rctx.attr.pin)
-    if cell.archive.endswith(".7z"):
+    required = ldc_required_paths(cell)
+    if rctx.attr.release:
+        fetch_pin(rctx, json.decode(rctx.attr.runtime_archive))
+        required.remove(cell.ldc)
+    elif cell.archive.endswith(".7z"):
         _extract_7z(rctx, cell)
     else:
         fetch_pin(rctx, cell, strip_prefix = cell.strip_prefix)
     if cell.addon:
         _overlay_addon(rctx, cell.addon)
-    for path in ldc_required_paths(cell):
+    for path in required:
         if not rctx.path(path).exists:
-            fail("LDC archive " + cell.archive + " has no " + path)
+            fail("LDC of " + cell.archive + " has no " + path)
     for path in ldc_unused(cell, _bin_and_lib_paths(rctx)):
         rctx.delete(path)
     deb_closure(rctx, lambda package: package.urls, cell.runtime, CLOSURE_DIR)
@@ -177,7 +198,7 @@ def _ldc_impl(rctx):
         rctx.file(CLOSURE_MARKER, "")
     rctx.file(VERSION_FILE, rctx.attr.version + "\n")
     rctx.file("REPO.bazel", "")
-    rctx.file("BUILD.bazel", ldc_build(cell))
+    rctx.file("BUILD.bazel", ldc_build(cell, rctx.attr.release))
     return rctx.repo_metadata(reproducible = True)
 
 def d_compiler(repo):
@@ -193,10 +214,16 @@ def _driver(cell, name, ldmd2, data):
         ldmd2 = ldmd2,
     )
 
-def ldc_build(cell):
-    """Renders the BUILD file of one LDC cell."""
+def ldc_bootstrap(cell, release = ""):
+    """Renders the bootstrap_dmd target of one LDC cell, which is that of the repo release when the cell's own files leave upstream's compiler out."""
+    if release:
+        return 'alias(\n    name = "bootstrap_dmd",\n    actual = "@{}//:bootstrap_dmd",\n)'.format(release)
+    return _driver(cell, "bootstrap_dmd", cell.compiler, '["{}", ":compiler_files"] + _CONFIG'.format(cell.ldc))
+
+def ldc_build(cell, release = ""):
+    """Renders the BUILD file of one LDC cell; release is the repo ldc_bootstrap takes."""
     return LDC_BUILD.format(
-        bootstrap_driver = _driver(cell, "bootstrap_dmd", cell.compiler, '["{}", ":compiler_files"] + _CONFIG'.format(cell.ldc)),
+        bootstrap_driver = ldc_bootstrap(cell, release),
         driver = _driver(cell, "dmd", COMPILER_DIR + "/" + cell.compiler, '[":ldc2", ":imports", ":compiler_files"] + ["{}/" + path for path in _CONFIG]'.format(COMPILER_DIR)),
         built_ldc = Label("@dx_prebuilt//:ldc2"),
         closure_glob = '        "' + CLOSURE_DIR + '/lib/**",\n' if cell.runtime else "",
@@ -211,14 +238,18 @@ def ldc_build(cell):
         linkopts = repr(cell.linkopts),
         phobos = cell.phobos,
         runtime_deps = repr([str(Label(dep)) for dep in cell.runtime_deps]),
+        runtime_files = repr(LDC_RUNTIME_FILES),
+        runtime_globs = repr(LDC_RUNTIME_GLOBS + cell.data_globs),
         version_file = VERSION_FILE,
     )
 
 ldc_repo = repository_rule(
     implementation = _ldc_impl,
-    doc = "Acquires one pinned LDC release plus its native runtime closure.",
+    doc = "Acquires one pinned LDC release, or the prebuilt archive of the files of it that builds read, plus its native runtime closure.",
     attrs = {
         "pin": attr.string(mandatory = True, doc = "JSON of the host cell, from ldc_pin."),
+        "release": attr.string(doc = "Repo of the whole release, set when runtime_archive replaces it."),
+        "runtime_archive": attr.string(doc = "JSON of the sha256 and urls of the prebuilt archive, read when release is set."),
         "version": attr.string(mandatory = True, doc = "LDC version of the release."),
     },
 )

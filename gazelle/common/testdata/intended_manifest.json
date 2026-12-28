@@ -55,6 +55,12 @@
 			"fix": {
 				"file": "a/pkg/BUILD.bazel",
 				"directive": "# gazelle:dx_ignore_import dot gone"
+			},
+			"unresolved": {
+				"language": "dot",
+				"package": "a/pkg",
+				"import": "gone",
+				"modules": ["gone.a", "gone.b"]
 			}
 		},
 		{

@@ -118,7 +118,8 @@ bugs that `swift-format` and the compiler miss.
 compiles, such as `Package.swift` and plugin files, so `dx format` and `dx lint`
 cover them too.
 
-To choose your own rules or layout, put a `.swift-format` in the workspace root.
+To choose your own rules or layout, put a `.swift-format` in the workspace root,
+and a `.swiftlint.yml` for `swiftlint`.
 See [configs you copy](../docs/cli/commands/config.md#configs-you-copy).
 
 To turn the tools off, edit `MODULE.bazel`:

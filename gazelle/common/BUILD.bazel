@@ -196,6 +196,7 @@ go_library(
         "qttranslation.go",
         "registry.go",
         "remedy.go",
+        "server.go",
         "sharedtests.go",
         "shebang.go",
         "singlelang.go",

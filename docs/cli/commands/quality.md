@@ -135,7 +135,7 @@ See [Exit codes](README.md#exit-codes) for the codes every command shares.
 
 ## Silence one finding
 
-Use the tool's own comment on the line. For example:
+Use the tool's own comment on the line and [give a reason](../../ast-grep.md#give-a-reason). For example:
 
 | Tool                               | Form                                                                         |
 | ---------------------------------- | ---------------------------------------------------------------------------- |
@@ -146,7 +146,7 @@ Use the tool's own comment on the line. For example:
 | `errcheck`, `govet`, `staticcheck` | `//lint:ignore <rule> <reason>` on the line above                            |
 | `dart`                             | `// ignore: <rule> -- <reason>` on the line above                            |
 | `phpstan`                          | `// @phpstan-ignore <rule> (<reason>)` on the line above                     |
-| `shellcheck`                       | `# shellcheck disable=SC<n>`                                                 |
+| `shellcheck`                       | `# shellcheck disable=SC<n> # <reason>`                                      |
 
 To write these comments for all the findings you have now, run [`dx check --accept-existing`](check.md#accept-the-findings-you-have-now). It works for the tools that dx can write a comment for, and says which findings are left.
 

@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_scala_format_fail
+capability FORMAT
+stages 1
+stage scalafmt classes=scala sources=matrix/ScalafmtDirty.scala
+completed_rounds 2
+convergence STABLE
+initial 1
+initial WARNING scalafmt - matrix/ScalafmtDirty.scala - - fixable=true "file is not formatted"
+terminal 0
+replacements 1
+replacement matrix/ScalafmtDirty.scala 33 50 " Int, b: Int): Int = a + "

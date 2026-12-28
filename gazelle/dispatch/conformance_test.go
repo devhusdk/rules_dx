@@ -288,16 +288,11 @@ func (r conformanceRow) inertFiles() []string {
 	return r.inert
 }
 
-func composedByName() map[string]func() language.Language {
-	out := map[string]func() language.Language{}
-	for i, lang := range composedLanguages() {
-		out[lang.Name()] = func() language.Language { return composedLanguages()[i] }
-	}
-	return out
-}
-
 func TestConformanceRowsMatchComposedLanguages(t *testing.T) {
-	composed := composedByName()
+	composed := map[string]bool{}
+	for _, lang := range composedLanguages() {
+		composed[lang.Name()] = true
+	}
 	for _, name := range slices.Sorted(mapKeys(composed)) {
 		if _, ok := conformanceRows[name]; !ok {
 			t.Errorf("%s is composed into dispatch but has no conformance row", name)

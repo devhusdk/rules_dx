@@ -854,3 +854,22 @@ fn the_cargo_members_are_not_written_before_the_tools_are_built() {
         .expect("manifest time");
     assert_eq!(modified, written);
 }
+
+#[test]
+fn unplaced_imports_are_listed_only_when_every_lock_is_written() {
+    let notice = |message: &str| NoticeEvent::warning(NoticeCode::WiringFailed, message.to_owned());
+    let mut unplaced = notice("unresolved import Acme.Tools");
+    unplaced.fix = Some((
+        "BUILD.bazel".to_owned(),
+        "# gazelle:dx_ignore_import php Acme.Tools".to_owned(),
+    ));
+    let other = notice("another notice");
+    let mut kept = vec![unplaced, other.clone()];
+    let written = [NoticeEvent::info(NoticeCode::Wiring, "locked".to_owned())];
+    assert_eq!(leave_out_unplaced(&mut kept, &written), 0);
+    assert_eq!(kept.len(), 2);
+    let failed = [notice("lock of composer not written")];
+    assert_eq!(leave_out_unplaced(&mut kept, &failed), 1);
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].message, other.message);
+}

@@ -459,7 +459,7 @@ with code `init_plan_partial`.
 
 ```text
 <!-- dx:begin -->
-- Start: `dx worktree add <branch>`. Finish: `dx worktree release`. Work in the slot it prints, not in the main checkout.
+- Start: in a checkout only you use (a cloud session, a container, your tool's own worktree), work there. In a shared one, run `dx worktree add <branch>`, work in the slot it prints, then `dx worktree release`.
 - Fix first: `dx check --apply <paths>`.
 - Then verify: `dx test <paths>`.
 - Before a PR: `dx check <paths>`. CI runs the full gate.

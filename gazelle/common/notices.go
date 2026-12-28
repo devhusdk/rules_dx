@@ -36,7 +36,17 @@ type BuildNotice struct {
 	Path    string `json:"path"`
 	Message string `json:"message"`
 	Fix     Fix    `json:"fix,omitzero"`
-	once    string
+
+	Unresolved *UnresolvedImport `json:"unresolved,omitempty"`
+
+	once string
+}
+
+type UnresolvedImport struct {
+	Language string   `json:"language"`
+	Package  string   `json:"package"`
+	Import   string   `json:"import"`
+	Modules  []string `json:"modules,omitempty"`
 }
 
 func compareBuildNotices(a, b BuildNotice) int {
@@ -49,7 +59,20 @@ func TakeMissingMains() []BuildNotice { return missingMains.take(compareBuildNot
 
 func TakeLostDeps() []BuildNotice { return lostDeps.take(compareBuildNotices) }
 
-func TakeDepNotices() []BuildNotice { return depNotices.take(compareBuildNotices) }
+var unplacedImports = &ErrorSink{}
+
+func TakeDepNotices() []BuildNotice {
+	notices := depNotices.take(compareBuildNotices)
+	for _, e := range unplacedImports.Take() {
+		notice := BuildNotice{Path: e.Fix.File, Message: e.Message, Fix: e.Fix}
+		if e.Kind == KindUnresolvedImport {
+			notice.Unresolved = &UnresolvedImport{Language: e.Language, Package: e.Package.Rel, Import: e.Import, Modules: e.Modules}
+		}
+		notices = append(notices, notice)
+	}
+	slices.SortFunc(notices, compareBuildNotices)
+	return notices
+}
 
 func TakeSkippedFiles() []BuildNotice {
 	seen := make(map[string]bool)
@@ -73,7 +96,7 @@ func NoticeUnplacedImports(entries []GenerationError) bool {
 		return false
 	}
 	for _, e := range entries {
-		noticeUnplaced(e)
+		unplacedImports.Add(e)
 	}
 	return true
 }
@@ -114,6 +137,36 @@ func NoticeMissingMains(args language.GenerateArgs) {
 		}
 		NoticeBroken(args.File, r, missing)
 	}
+	noticeUnsureSources(args, entries, rules, outputs)
+}
+
+func noticeUnsureSources(args language.GenerateArgs, entries *Entries, rules []*rule.Rule, outputs map[string]bool) {
+	unknown := unknownWriter(args, entries.kinds)
+	for _, r := range rules {
+		if _, owned := entries.kinds[r.Kind()]; !owned || HeldName(r) || r.ShouldKeep() || HasComputedSources(r) {
+			continue
+		}
+		var files []string
+		for _, src := range ruleSources(args.File, r) {
+			name, local := LocalSource(args.Rel, src)
+			if local && !outputs[name] && entries.classify(src) == MissingEntry && unknown(name) {
+				files = append(files, path.Join(args.Rel, name))
+			}
+		}
+		if len(files) == 0 {
+			continue
+		}
+		slices.Sort(files)
+		NoticeUnsureSources(args.File, r, slices.Compact(files))
+	}
+}
+
+func NoticeUnsureSources(file *rule.File, r *rule.Rule, files []string) {
+	missing := files[0] + " does not exist, and dx cannot tell whether a macro writes it"
+	if len(files) > 1 {
+		missing = strings.Join(files, ", ") + " do not exist, and dx cannot tell whether a macro writes them"
+	}
+	noticeMain(file, r, "stays: "+missing+`; delete the target if none does, or add "# keep" above it`)
 }
 
 func NoticeExcludedOnly(args language.GenerateArgs) {

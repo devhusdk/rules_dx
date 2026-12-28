@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_selene_root_one_lint
+capability LINT
+stages 1
+stage selene classes=lua sources=matrix/selene_root.lua
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING selene empty_if matrix/selene_root.lua 53 74 fixable=false "empty if block"
+terminal 1
+terminal WARNING selene empty_if matrix/selene_root.lua 53 74 fixable=false "empty if block"
+replacements 0

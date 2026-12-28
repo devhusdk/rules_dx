@@ -8,9 +8,14 @@ mod tests {
 
     const PLANTED_CRASH_STATUS: i32 = 77;
 
+    const SET_BY_BAZEL_TEST: [&str; 3] = ["RUNFILES_DIR", "RUNFILES_MANIFEST_FILE", "TEST_SRCDIR"];
+
     fn runner(words: &[&str]) -> Command {
         let mut command = Command::new(dx_testing::env_file("FUZZ_RUN"));
         let _args = command.args(words);
+        for name in SET_BY_BAZEL_TEST {
+            let _unset = command.env_remove(name);
+        }
         command
     }
 

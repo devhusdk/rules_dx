@@ -1,5 +1,5 @@
 Upstream: held (bazel-contrib/rules_ruby)
-Why: the configure script of SQLite in the `sqlite3` gem runs `cc` by name and ignores `CC`, and its `extconf.rb` needs `pkg-config` to read the library it built. The install hides both programs of the machine, so the gem did not build. `cc` is now a script that runs the compiler of the toolchain, and `pkg-config` is built with that toolchain and finds no library of the machine
+Why: the configure script of SQLite in the `sqlite3` gem runs `cc` by name and ignores `CC`, and its `extconf.rb` needs `pkg-config` to read the library it built. The install hides both programs of the machine, so the gem did not build. `cc` is now a script that runs the compiler of the toolchain, and `pkg-config` is built with that toolchain and finds no library of the machine. `pkg-config` is built only for x86_64 and arm64, so that an install on another CPU does not need a C++ toolchain before it uses one
 
 diff -ru a/ruby/private/bundle_install.bzl b/ruby/private/bundle_install.bzl
 --- a/ruby/private/bundle_install.bzl
@@ -12,11 +12,32 @@ diff -ru a/ruby/private/bundle_install.bzl b/ruby/private/bundle_install.bzl
 +    libraries = RbConfig.expand([*options, *libraries, *cc["LIBS"]].join(" "), config)
 +    File.write(script, "#!/bin/sh\\nexec #{RbConfig::CONFIG["CC"]} -Wno-unused-command-line-argument \\"$@\\" #{libraries}\\n", perm: 0o755) unless File.exist?(script)
 +    link = File.join(ENV["RULES_RUBY_TOOLS"], "pkg-config")
-+    File.symlink(RbConfig.expand(cc["PKG_CONFIG"].join, config), link) unless File.symlink?(link)
++    File.symlink(RbConfig.expand(cc["PKG_CONFIG"].join, config), link) unless cc["PKG_CONFIG"].empty? || File.symlink?(link)
 +    ENV["PKG_CONFIG_LIBDIR"] ||= ""
    end
    config["RPATHFLAG"] = ""
    config.keys.each do |key|
+diff -ru a/ruby/private/bundle_install/BUILD b/ruby/private/bundle_install/BUILD
+--- a/ruby/private/bundle_install/BUILD
++++ b/ruby/private/bundle_install/BUILD
+@@ -17,6 +17,17 @@
+     visibility = ["//visibility:public"],
+ )
+ 
++alias(
++    name = "pkg_config",
++    actual = select({
++        "@platforms//cpu:aarch64": "@pkgconf//:pkg-config",
++        "@platforms//cpu:x86_64": "@pkgconf//:pkg-config",
++        "//conditions:default": ":no_pkg_config",
++    }),
++)
++
++filegroup(name = "no_pkg_config")
++
+ cc_install(
+     name = "cc_install",
+     visibility = ["//visibility:public"],
 diff -ru a/ruby/private/cc_install.bzl b/ruby/private/cc_install.bzl
 --- a/ruby/private/cc_install.bzl
 +++ b/ruby/private/cc_install.bzl
@@ -25,8 +46,8 @@ diff -ru a/ruby/private/cc_install.bzl b/ruby/private/cc_install.bzl
      )
      runtimes = cc_toolchain.static_runtime_lib(feature_configuration = features)
 -    inputs = depset(transitive = [cc_toolchain.all_files, runtimes])
-+    pkg_config = ctx.executable._pkg_config
-+    inputs = depset([pkg_config], transitive = [cc_toolchain.all_files, runtimes])
++    pkg_config = ctx.files._pkg_config
++    inputs = depset(pkg_config, transitive = [cc_toolchain.all_files, runtimes])
  
      # One file for each output root, for the paths of the roots.
      by_root = {file.root.path: file for file in inputs.to_list() if file.root.path}
@@ -35,20 +56,19 @@ diff -ru a/ruby/private/cc_install.bzl b/ruby/private/cc_install.bzl
          for shared in [False, True]
      ]
 -    settings = []
-+    settings = [("PKG_CONFIG", pkg_config.path)]
++    settings = [("PKG_CONFIG", file.path) for file in pkg_config]
      for name, action in [("CC", ACTION_NAMES.c_compile), ("CXX", ACTION_NAMES.cpp_compile), ("AR", ACTION_NAMES.cpp_link_static_library)]:
          tool = cc_common.get_tool_for_action(feature_configuration = features, action_name = action)
          settings.append((name, tool if tool.startswith("/") else _EXECROOT + "/" + tool))
-@@ -121,7 +122,13 @@
+@@ -121,7 +122,12 @@
  
  cc_install = rule(
      implementation = _cc_install_impl,
 -    attrs = _ATTRS,
 +    attrs = _ATTRS | {
 +        "_pkg_config": attr.label(
-+            cfg = "target",
-+            default = "@pkgconf//:pkg-config",
-+            executable = True,
++            allow_files = True,
++            default = "//ruby/private/bundle_install:pkg_config",
 +        ),
 +    },
      doc = "Describes the compiler, its flags and its files to the Ruby that installs the gems.",

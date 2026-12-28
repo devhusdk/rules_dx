@@ -1,6 +1,8 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("@rules_dx//ruby:defs.bzl", "ruby_binary", "ruby_library", "ruby_test")
+load("//core/testing:defs.bzl", "starlark_test")
+load("//ruby/private:docs_testing.bzl", "ruby_library_docs")
 load(":coverage_tests.bzl", "instrumented_files_test")
 
 package(
@@ -73,6 +75,26 @@ instrumented_files_test(
         "ruby/tests/fixtures/hello/hello_test.rb",
     ],
     target_under_test = ":hello_test",
+)
+
+ruby_library_docs(
+    name = "hello_docs",
+    testonly = True,
+    target = ":hello",
+)
+
+starlark_test(
+    name = "program_docs_test",
+    size = "small",
+    expected_observations = """subject //ruby/tests/fixtures/hello:hello_docs
+subject //ruby/tests/fixtures/hello:hello_lib.docs
+file hello_lib.ir.pb
+""",
+    mode = "analysis",
+    subjects = [
+        ":hello_lib.docs",
+        ":hello_docs",
+    ],
 )
 
 starlark_library(

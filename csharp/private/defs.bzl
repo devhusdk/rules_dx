@@ -16,7 +16,7 @@ _CSHARP = dx_language_spec(what = "csharp_*", quality_specs = CSHARP_SOURCE_SPEC
 
 _csharp_library_forward = dx_library_forward_rule(_CSHARP, dotnet_library_forward_spec(DOTNET_DOCS_ATTRS))
 
-_csharp_binary_forward = dx_executable_forward_rule(_CSHARP, "executable", dotnet_binary_forward_spec())
+_csharp_forward_binary = dx_executable_forward_rule(_CSHARP, "executable", dotnet_binary_forward_spec())
 
 _csharp_forward_test = dx_executable_forward_rule(_CSHARP, "test", dotnet_test_forward_spec())
 
@@ -40,7 +40,7 @@ def csharp_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Binary with the framework of the pinned SDK and nullable enable; warnings as errors follow the repo config."""
     kwargs = dotnet_content_root(kwargs)
     upstream = _with_defaults(kwargs)
-    dx_wrap_binary(name, _csharp_binary, _csharp_binary_forward, srcs, checks = CSHARP_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = dotnet_tfm_forward_kwargs(name, upstream), **kwargs)
+    dx_wrap_binary(name, _csharp_binary, _csharp_forward_binary, srcs, checks = CSHARP_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = dotnet_tfm_forward_kwargs(name, upstream), **kwargs)
 
 def csharp_test(name, *, srcs = None, runner = None, visibility = None, **kwargs):
     """Test with the framework of the pinned SDK, nullable enable, warnings as errors following the repo config, size small; srcs required. runner nunit, xunit or xunit_v2 adds the Main that runs the tests."""

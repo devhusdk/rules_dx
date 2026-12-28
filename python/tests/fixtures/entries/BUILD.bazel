@@ -1,5 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core/testing:defs.bzl", "starlark_test")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
+load("//python/private:docs_testing.bzl", "python_library_docs")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
 package(default_testonly = True)
@@ -65,6 +67,37 @@ python_test(
     dep_group = "hello",
     imports = ["."],
     runner = "plain",
+)
+
+python_binary(
+    name = "python",
+    testonly = True,
+    srcs = [
+        "tool.py",
+        "tool_util.py",
+    ],
+    imports = ["."],
+    main = "tool.py",
+)
+
+python_library_docs(
+    name = "python_docs",
+    testonly = True,
+    target = ":python",
+)
+
+starlark_test(
+    name = "program_docs_test",
+    size = "small",
+    expected_observations = """subject //python/tests/fixtures/entries:helper.docs
+file helper.ir.pb
+subject //python/tests/fixtures/entries:python_docs
+""",
+    mode = "analysis",
+    subjects = [
+        ":helper.docs",
+        ":python_docs",
+    ],
 )
 
 starlark_library(

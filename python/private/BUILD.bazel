@@ -41,6 +41,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "docs_testing.bzl",
         "extension.bzl",
         "extensions.bzl",
         "grpc.bzl",

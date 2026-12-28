@@ -1,0 +1,178 @@
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("//core:platform_key.bzl", "platform_settings")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":defs.bzl", "import_library", "launcher_image", "stub_toolchain")
+
+exports_files(["pins.json"])
+
+_RUNTIME = "@dx_hermetic_launcher//launcher/private/runtime:"
+
+_RELEASE = "@dx_hermetic_launcher//tools/release:"
+
+_SUFFIXES = {
+    "linux_arm64": "aarch64-linux",
+    "linux_x86_64": "x86_64-linux",
+    "macos_arm64": "aarch64-macos",
+    "macos_x86_64": "x86_64-macos",
+    "windows_arm64": "aarch64-windows.exe",
+    "windows_x86_64": "x86_64-windows.exe",
+}
+
+_WINDOWS = [key for key in _SUFFIXES if key.startswith("windows_")]
+
+_SYSTEM_DLLS = [
+    "kernel32",
+    "shell32",
+]
+
+_LIBS = {
+    key: [
+        "lib/{}-{}.lib".format(key, dll)
+        for dll in _SYSTEM_DLLS
+    ] if key in _WINDOWS else [_RELEASE + "libSystem.tbd"] if key.startswith("macos_") else []
+    for key in _SUFFIXES
+}
+
+_TEMPLATES = {
+    key: [
+        "bin/{}-{}".format(kind, suffix)
+        for kind in [
+            "runfiles-stub",
+            "runfiles-stub-large",
+        ]
+    ]
+    for key, suffix in _SUFFIXES.items()
+}
+
+_ACCEPTED_TEMPLATES = {
+    key: [
+        template
+        for template_key in ([] if key in _WINDOWS else [key]) + _WINDOWS
+        for template in _TEMPLATES[template_key]
+    ]
+    for key in _SUFFIXES
+}
+
+platform_settings(
+    name = "platform_settings",
+    names = _SUFFIXES.keys(),
+)
+
+[
+    import_library(
+        name = "{}_{}".format(dll, key),
+        out = "lib/{}-{}.lib".format(key, dll),
+        definition = _RELEASE + dll + ".def",
+        platform = key,
+        tags = ["manual"],
+    )
+    for key in _WINDOWS
+    for dll in _SYSTEM_DLLS
+]
+
+[
+    launcher_image(
+        name = "{}_{}".format(
+            "large_template" if "-large-" in out else "template",
+            key,
+        ),
+        src = _RUNTIME + "stub.cc",
+        out = out,
+        hdrs = [_RUNTIME + "headers"],
+        large = "-large-" in out,
+        libs = _LIBS[key],
+        linker_script = _RUNTIME + "linux.ld" if key.startswith("linux_") else None,
+        platform = key,
+        tags = ["manual"],
+        visibility = ["//python/private/toolchain/venv_launcher:__pkg__"],
+    )
+    for key, outs in _TEMPLATES.items()
+    for out in outs
+]
+
+[
+    launcher_image(
+        name = "finalizer_" + key,
+        src = "@dx_hermetic_launcher//:finalize-stub/main.cc",
+        out = "bin/finalize-stub-" + suffix,
+        hdrs = [
+            "@dx_hermetic_launcher//:finalizer_sources",
+            _RUNTIME + "headers",
+        ],
+        libs = _LIBS[key],
+        platform = key,
+        tags = ["manual"],
+        templates = _ACCEPTED_TEMPLATES[key],
+    )
+    for key, suffix in _SUFFIXES.items()
+]
+
+alias(
+    name = "finalizer",
+    actual = select({
+        ":" + key: ":finalizer_" + key
+        for key in _SUFFIXES
+    }),
+    tags = ["manual"],
+    visibility = [
+        "//core/native_launcher/tests:__pkg__",
+        "//python/private/toolchain/venv_launcher:__pkg__",
+    ],
+)
+
+stub_toolchain(
+    name = "stub",
+    finalizer = ":finalizer",
+    large_template = select({
+        ":" + key: ":large_template_" + key
+        for key in _SUFFIXES
+    }),
+    tags = ["manual"],
+    template = select({
+        ":" + key: ":template_" + key
+        for key in _SUFFIXES
+    }),
+    visibility = [
+        "//javascript/tests:__pkg__",
+        "//python/private/toolchain:__pkg__",
+    ],
+)
+
+alias(
+    name = "host_template",
+    testonly = True,
+    actual = select({
+        ":" + key: ":large_template_" + key
+        for key in _SUFFIXES
+    }),
+    tags = ["manual"],
+    visibility = ["//core/native_launcher/tests:__pkg__"],
+)
+
+filegroup(
+    name = "accepted_templates",
+    testonly = True,
+    srcs = select({
+        ":" + key: templates
+        for key, templates in _ACCEPTED_TEMPLATES.items()
+    }),
+    tags = ["manual"],
+    visibility = ["//core/native_launcher/tests:__pkg__"],
+)
+
+module_srcs(name = "module_srcs")
+
+json_library(
+    name = "json_files",
+    srcs = ["pins.json"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)

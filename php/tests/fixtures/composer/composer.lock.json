@@ -1,11 +1,125 @@
 {
   "ecosystem": "composer",
   "inputs": {
-    "composer.json": "5bf4da6d9dc4ea79772c399d13a71bc608f86086441d8f64dde99ea1ec852312",
-    "composer.lock": "43ff2c0fc3413696da8756af574b03042fc9038176654eda0103ecc3a60ebc7b",
+    "composer.json": "72e7a350ba50e7d5b56c6def230f0408db0f9cad3fd275c52bf575c1425abd59",
+    "composer.lock": "d20c16e2a0b7339a4e795937c3e850ef1e9edd427ad1eaa374b0e935d10f923f",
     "php_version": "eb04a91e00b87b247b12e0caeab5cbbc58accf07c2c146d9519996efdd55d653"
   },
   "packages": [
+    {
+      "archives": [
+        {
+          "sha256": "bfc414966ecdab46d18e64975a6344f7574a409afef5774f4e182d3e60792fe1",
+          "strip_prefix": "thephpleague-flysystem-f7fb152",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/thephpleague/flysystem/zipball/f7fb152932f30072d573510cbd4dd657d6475b25"
+          ]
+        }
+      ],
+      "deps": [
+        "league/flysystem-local",
+        "league/mime-type-detection"
+      ],
+      "extra": {
+        "composer_manifest": {
+          "autoload": {
+            "psr-4": {
+              "League\\Flysystem\\": "src"
+            }
+          },
+          "name": "league/flysystem",
+          "require": {
+            "league/flysystem-local": "^3.0.0",
+            "league/mime-type-detection": "^1.0.0",
+            "php": "^8.0.2"
+          },
+          "type": "library",
+          "version": "3.36.0",
+          "version_normalized": "3.36.0.0"
+        }
+      },
+      "name": "league/flysystem",
+      "provides": [
+        "League\\Flysystem"
+      ],
+      "version": "3.36.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "07fbe87a87563bcf4e3403fbf301855b3a46b8d23b03d420bc92b1341e26e971",
+          "strip_prefix": "thephpleague-flysystem-local-a099b24",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/thephpleague/flysystem-local/zipball/a099b24dce160f3b2239043d13d47c4a1a214ea4"
+          ]
+        }
+      ],
+      "deps": [
+        "league/flysystem",
+        "league/mime-type-detection"
+      ],
+      "extra": {
+        "composer_manifest": {
+          "autoload": {
+            "psr-4": {
+              "League\\Flysystem\\Local\\": ""
+            }
+          },
+          "name": "league/flysystem-local",
+          "require": {
+            "ext-fileinfo": "*",
+            "league/flysystem": "^3.0.0",
+            "league/mime-type-detection": "^1.0.0",
+            "php": "^8.0.2"
+          },
+          "type": "library",
+          "version": "3.35.3",
+          "version_normalized": "3.35.3.0"
+        }
+      },
+      "name": "league/flysystem-local",
+      "provides": [
+        "League\\Flysystem\\Local"
+      ],
+      "version": "3.35.3"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "660321223c2dc58b27e4d038f5bc54da98ca862d096c725735696ba1ea4f8905",
+          "strip_prefix": "thephpleague-mime-type-detection-f5f47ef",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/thephpleague/mime-type-detection/zipball/f5f47eff7c48ed1003069a2ca67f316fb4021c76"
+          ]
+        }
+      ],
+      "deps": [],
+      "extra": {
+        "composer_manifest": {
+          "autoload": {
+            "psr-4": {
+              "League\\MimeTypeDetection\\": "src"
+            }
+          },
+          "name": "league/mime-type-detection",
+          "require": {
+            "ext-fileinfo": "*",
+            "php": "^7.4 || ^8.0"
+          },
+          "type": "library",
+          "version": "1.17.0",
+          "version_normalized": "1.17.0.0"
+        }
+      },
+      "name": "league/mime-type-detection",
+      "provides": [
+        "League\\MimeTypeDetection"
+      ],
+      "version": "1.17.0"
+    },
     {
       "archives": [
         {

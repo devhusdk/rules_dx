@@ -66,5 +66,5 @@ pub(crate) fn run(argv0: &OsStr, args: Vec<OsString>) -> Result<i32, String> {
             .env("BUILD_PATH_PREFIX_MAP", map),
     )
     .map_err(|error| format!("{NAME}: cannot run {}: {error}", compiler.to_string_lossy()))?;
-    Ok(exit.code().unwrap_or(1))
+    Ok(exit.shell_code())
 }

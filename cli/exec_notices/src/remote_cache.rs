@@ -100,7 +100,8 @@ pub fn warn_if_off(
         let state = policy.remote.as_ref().ok().and_then(Option::as_ref);
         let key_file = state.and_then(|state| match &state.status {
             RemoteStatus::MissingKey(path) => path.as_ref().map(|file| file.display().to_string()),
-            RemoteStatus::RejectedKey(Credential::File(path)) => Some(path.display().to_string()),
+            RemoteStatus::RejectedKey(Credential::File(path))
+            | RemoteStatus::UnreadableKey { path, .. } => Some(path.display().to_string()),
             RemoteStatus::Active(_)
             | RemoteStatus::HelperFailed(_)
             | RemoteStatus::RejectedKey(_)
@@ -204,7 +205,7 @@ mod tests {
                 Ok(Some("x-buildbuddy-api-key".to_owned()))
             }),
             &env_get,
-            &read,
+            &|path| Ok(read(path)),
         );
         policy
     }

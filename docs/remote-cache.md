@@ -45,6 +45,7 @@ Every checkout and every `dx worktree` slot on the machine now uses the cache. E
 - When the cache fails or does not answer, Bazel builds on your machine. The build does not fail.
 - The local disk cache stays on. Bazel uses both.
 - When the cache rejects your key, dx builds on your machine and prints one line that says where the bad key is. dx tests the key each time it runs. It tests a key on `grpcs://` and `grpc://` caches only.
+- A key file dx cannot read is named with the reason, so fix its permissions or remove what is in the way.
 - Without a key, dx builds without the cache, also with a `--config` that names it, and prints one line that says how to fix it. With `--output=json`, both messages are a `remote_cache_off` notice whose `path` is the key file.
 - When your command line sets a different `--remote_cache`, dx adds no key and leaves the cache to it.
 - Plain `bazel` reads the address too, but not the key. Use `dx`, or add your own `--credential_helper` to `user.bazelrc`.

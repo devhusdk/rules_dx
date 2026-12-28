@@ -26,7 +26,7 @@ fn resolve(env: &[(&str, &str)], files: &[(&Path, &str)]) -> RemoteState {
     RemoteState::resolve(
         buildbuddy(),
         &|name| env.get(name).cloned(),
-        &|path| files.get(path).cloned(),
+        &|path| Ok(files.get(path).cloned()),
         || false,
     )
     .expect("state")
@@ -134,7 +134,7 @@ fn the_environment_wins_over_the_key_file_and_a_blank_file_counts_as_missing() {
         let mut state = RemoteState::resolve(
             RemoteCache::new(URL.to_owned(), header, false),
             &|_| None,
-            &|_| None,
+            &|_| Ok(None),
             || true,
         )
         .expect("state");
@@ -229,7 +229,7 @@ fn keyed_state(port: u16) -> RemoteState {
         false,
     );
     let env = |name: &str| (name == KEY_ENV).then(|| "k3y".to_owned());
-    RemoteState::resolve(cache, &env, &|_| None, || false).expect("state")
+    RemoteState::resolve(cache, &env, &|_| Ok(None), || false).expect("state")
 }
 
 fn checked(port: u16, key: &str) -> RemoteState {

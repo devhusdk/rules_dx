@@ -510,6 +510,25 @@ mod tests {
     }
 
     #[test]
+    fn usings_with_no_free_file_name_are_named_for_a_person_to_add() {
+        let own = app("", r#"<Using Include="Own" /><Using Include="Other" />"#);
+        let imported = import(
+            &[
+                ("a/A.csproj", &own),
+                ("a/GlobalUsings.cs", "global using Other;\n"),
+                ("a/ImplicitUsings.cs", "global using Third;\n"),
+            ],
+            &["a/A.csproj"],
+        )
+        .unwrap();
+        assert!(imported.extra.is_empty(), "{:?}", imported.extra);
+        assert_eq!(
+            left(&imported),
+            ["a/GlobalUsings.cs: `global using Own;`, which the project file adds"]
+        );
+    }
+
+    #[test]
     fn a_project_with_two_test_frameworks_runs_the_one_of_the_locked_framework() {
         let nunit = r#"<PackageReference Include="NUnit" Version="4.0.0" />"#;
         let old = r#"<PackageReference Include="xunit" Version="2.9.0" Condition="'$(TargetFramework)' != 'net10.0'" />"#;

@@ -3,11 +3,13 @@ use crate::dependency_sets::{self, DependencySetsError, Registry};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::fmt;
-use dx_atomic_fs::path_io::{PathIoError, read_file_if_exists};
+use dx_atomic_fs::path_io::{PathIoError, if_exists, read_file_if_exists};
 use dx_generate::{ShippedConfigs, SyncError, SyncReport};
 use dx_module_bazel::IgnoredDirs;
 use dx_path::state;
-use dx_process_core::capture::{self, outside_repository};
+use dx_process_core::capture::{self, RunError, outside_repository};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -222,6 +224,7 @@ impl SourceTree {
 
     pub(crate) fn tracked(&self) -> Option<BTreeSet<String>> {
         self.run_ls_files(capture::git_isolated(&self.root), &["--cached"])
+            .ok()
             .map(|listed| paths(&listed).collect())
             .or_else(|| outside_repository(&self.root).then(BTreeSet::new))
     }
@@ -233,7 +236,7 @@ impl SourceTree {
     fn list(&self) -> Result<Listing, PathIoError> {
         let made = dx_generate::made_by_dx(&self.root)?;
         let written = |path: &String| !made.contains(path.as_str());
-        let git = self.git_listing();
+        let git = self.git_listing()?;
         let mut files: Vec<String> = if let Some(listed) = git.as_ref() {
             paths(&listed.tracked)
                 .chain(paths(&listed.untracked).filter(written))
@@ -249,9 +252,13 @@ impl SourceTree {
         Ok(Listing { files, git })
     }
 
-    fn git_listing(&self) -> Option<GitListing> {
-        if !self.root.join(".git").exists() {
-            return None;
+    fn git_listing(&self) -> Result<Option<GitListing>, PathIoError> {
+        let failed = |source| PathIoError::List {
+            path: self.root.clone(),
+            source,
+        };
+        if !holds_git_entry(&self.root).map_err(failed)? {
+            return Ok(None);
         }
         let mut git = capture::git_isolated(&self.root);
         if let Some(parent) = self
@@ -262,20 +269,28 @@ impl SourceTree {
         {
             let _ceiling = git.env("GIT_CEILING_DIRECTORIES", parent);
         }
-        let listed =
-            self.run_ls_files(git, &["-t", "--cached", "--others", "--exclude-standard"])?;
-        Some(split_tagged(&listed))
+        let listed = self
+            .run_ls_files(git, &["-t", "--cached", "--others", "--exclude-standard"])
+            .map_err(|error| failed(io::Error::other(error)))?;
+        Ok(Some(split_tagged(&listed)))
     }
 
-    fn run_ls_files(&self, mut git: Command, which: &[&str]) -> Option<Vec<u8>> {
+    fn run_ls_files(&self, mut git: Command, which: &[&str]) -> Result<Vec<u8>, RunError> {
         (self.configure)(&mut git);
         let out = capture::run_checked(
             git.args(["ls-files", "-z"]).args(which),
             capture::DEFAULT_TIMEOUT,
-        )
-        .ok()?;
-        Some(out.stdout)
+        )?;
+        Ok(out.stdout)
     }
+}
+
+fn holds_git_entry(root: &Path) -> io::Result<bool> {
+    let entry = root.join(".git");
+    let Some(found) = if_exists(fs::symlink_metadata(&entry))? else {
+        return Ok(false);
+    };
+    Ok(!found.is_dir() || if_exists(fs::symlink_metadata(entry.join("HEAD")))?.is_some())
 }
 
 fn split_tagged(listed: &[u8]) -> GitListing {
@@ -310,7 +325,6 @@ pub(crate) fn empty_configs() -> Vec<(&'static str, &'static str)> {
 mod tests {
     use super::*;
     use dx_test_scratch::{tempdir, write};
-    use std::fs;
     use std::thread;
 
     #[test]
@@ -501,6 +515,16 @@ mod tests {
             })
             .collect();
         assert_eq!(read, [("app/BUILD.bazel", Ok(""))]);
+    }
+
+    #[test]
+    fn a_repository_git_cannot_read_is_an_error_not_a_walk() {
+        let dir = tempdir("dx-source-tree-refused-");
+        let root = dir.path();
+        dx_test_git::init_main(root, root);
+        write(root, ".git/config", "[").unwrap();
+        let error = SourceTree::settled(root).listing().unwrap_err().to_string();
+        assert!(error.contains("bad config"), "{error}");
     }
 
     #[test]

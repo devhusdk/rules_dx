@@ -94,7 +94,7 @@ fn run_launcher(program: &std::ffi::OsStr, args: &[OsString]) -> i32 {
 #[cfg(not(unix))]
 fn run_launcher(program: &std::ffi::OsStr, args: &[OsString]) -> i32 {
     match dx_process_core::lifecycle::run_command_streamed(Command::new(program).args(args)) {
-        Ok(exit) => exit.code().unwrap_or(1),
+        Ok(exit) => exit.shell_code(),
         Err(error) => {
             shared::warn(&format!(
                 "nested bazel shim: cannot run {}: {error}",

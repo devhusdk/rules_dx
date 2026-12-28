@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/testing:defs.bzl", "starlark_test")
-load("//scala:defs.bzl", "scala_library")
+load("//scala:defs.bzl", "scala_library", "scala_test")
 load("//scala/private/quality:scalac_check.bzl", "ScalacCheckInfo", "scalac_check_aspect")
 load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES", "version_suffix")
 
@@ -31,7 +31,7 @@ def scalac_check_scalatest_test(name, target, size = "small"):
     )
 
 def scalac_check_version_test(name, clean, size = "small"):
-    """Declares a test that the scalac check of every supported Scala version accepts `clean` + version suffix + `_test`, a defaulted generic argument and a higher-kinded type argument, and reports a wart."""
+    """Declares a test that the scalac check of every supported Scala version accepts `clean` + version suffix + `_test`, a defaulted generic argument and a higher-kinded type argument, reports a wart, and lets a test leave a value unused."""
     write_file(
         name = name + "_null_source",
         testonly = True,
@@ -75,6 +75,20 @@ def scalac_check_version_test(name, clean, size = "small"):
             "",
         ],
     )
+    write_file(
+        name = name + "_statement_source",
+        testonly = True,
+        out = name + "_sources/StatementSpec.scala",
+        content = [
+            "class StatementSpec extends org.scalatest.funsuite.AnyFunSuite {",
+            "  test(\"appends\") {",
+            "    new java.lang.StringBuilder().append(\"a\")",
+            "    assert(true)",
+            "  }",
+            "}",
+            "",
+        ],
+    )
     file_checks = {}
     for version in SCALA_RELEASES:
         prefix = name + version_suffix(version)
@@ -113,6 +127,14 @@ def scalac_check_version_test(name, clean, size = "small"):
         )
         _log(name = prefix + "_higher_kinded_log", target = ":" + prefix + "_higher_kinded", testonly = True)
         file_checks[":" + prefix + "_higher_kinded_log"] = _CLEAN
+        scala_test(
+            name = prefix + "_statement",
+            srcs = [":" + name + "_statement_source"],
+            scala_version = version,
+            tags = ["manual"],
+        )
+        _log(name = prefix + "_statement_log", target = ":" + prefix + "_statement", testonly = True)
+        file_checks[":" + prefix + "_statement_log"] = _CLEAN
         _log(name = prefix + "_clean_log", target = clean + version_suffix(version) + "_test", testonly = True)
         file_checks[":" + prefix + "_null_log"] = "[wartremover:Null]"
         file_checks[":" + prefix + "_clean_log"] = _CLEAN

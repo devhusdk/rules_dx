@@ -9,7 +9,6 @@ use crate::scaffold::workflow::detect_default_branch;
 use crate::scaffold::workflow::pick_default_branch;
 use crate::scaffold::workflow::remote_is_gitlab;
 use crate::scaffold::workflow::render_consumer_caller;
-use crate::scaffold::workflow::render_consumer_caller_for;
 use crate::scaffold::workflow::render_gitlab_caller;
 use dx_module_bazel::RULES_DX;
 use std::fs;
@@ -249,49 +248,52 @@ fn dx_update_workflow_is_generic() {
 }
 
 #[test]
-fn default_branch_prefers_origin_then_config_then_main() {
-    let pick = |origin: Option<String>, configured: Option<String>| {
-        pick_default_branch(origin, || configured)
+fn default_branch_prefers_what_the_repository_has_over_a_guess() {
+    let pick = |known: Option<&str>, current: Option<&str>, configured: Option<&str>| {
+        let owned = |name: Option<&str>| name.map(str::to_owned);
+        let branch = pick_default_branch(owned(known), || owned(current), || owned(configured));
+        (branch.name, branch.guessed)
     };
-    assert_eq!(pick(Some("trunk".into()), Some("dev".into())), "trunk");
-    assert_eq!(pick(Some("a b".into()), Some("dev".into())), "dev");
-    assert_eq!(pick(None, Some("dev".into())), "dev");
-    assert_eq!(pick(None, None), "main");
-    assert_eq!(pick(Some("a b".into()), Some(String::new())), "main");
+    for (known, current, configured, name, guessed) in [
+        (Some("trunk"), Some("topic"), Some("dev"), "trunk", false),
+        (Some("a b"), Some("master"), Some("dev"), "master", false),
+        (None, Some("topic"), Some("dev"), "topic", true),
+        (None, None, Some("dev"), "dev", true),
+        (Some("a b"), None, Some(""), "main", true),
+    ] {
+        assert_eq!(
+            pick(known, current, configured),
+            (name.to_owned(), guessed),
+            "{known:?} {current:?} {configured:?}"
+        );
+    }
 }
 
 #[test]
-fn detects_default_branch_from_git_config_and_falls_back() {
+fn detects_the_branch_a_repository_has() {
     let scratch = dx_test_scratch::tempdir("dx-adopt-branch-");
     let dir = scratch.path();
     dx_test_git::init_main(dir, dir);
-    let _config = dx_test_git::git_ok(dir, dir, &["config", "init.defaultBranch", "trunk"]);
-    assert_eq!(detect_default_branch(dir), "trunk");
-    assert!(render_consumer_caller_for(RULES_DX, "trunk").contains("branches: [trunk]"));
+    let git = |args: &[&str]| dx_test_git::git_ok(dir, dir, args);
+    drop(git(&["config", "init.defaultBranch", "trunk"]));
+    drop(git(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/gone",
+    ]));
+    drop(git(&["commit", "--quiet", "--allow-empty", "-m", "first"]));
+    drop(git(&["branch", "--move", "master"]));
+    drop(git(&["switch", "--quiet", "-c", "topic"]));
+    assert_eq!(detect_default_branch(dir).name, "master");
+    drop(git(&["branch", "--delete", "master"]));
+    assert_eq!(detect_default_branch(dir).name, "topic");
+    drop(git(&["switch", "--quiet", "--detach"]));
+    assert_eq!(detect_default_branch(dir).name, "trunk");
     scratch.close().expect("cleanup");
     assert_eq!(
-        detect_default_branch(Path::new("/nonexistent-dx-dir")),
+        detect_default_branch(Path::new("/nonexistent-dx-dir")).name,
         "main"
     );
-}
-
-#[test]
-fn ignores_origin_head_pointing_at_missing_branch() {
-    let scratch = dx_test_scratch::tempdir("dx-adopt-stale-head-");
-    let dir = scratch.path();
-    dx_test_git::init_main(dir, dir);
-    let _config = dx_test_git::git_ok(dir, dir, &["config", "init.defaultBranch", "trunk"]);
-    let _head = dx_test_git::git_ok(
-        dir,
-        dir,
-        &[
-            "symbolic-ref",
-            "refs/remotes/origin/HEAD",
-            "refs/remotes/origin/master",
-        ],
-    );
-    assert_eq!(detect_default_branch(dir), "trunk");
-    scratch.close().expect("cleanup");
 }
 
 #[test]

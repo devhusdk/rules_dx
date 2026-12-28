@@ -113,7 +113,7 @@ impl Machine {
         let env_get = |name: &str| self.env.get(name).cloned();
         let read = |path: &Path| self.read_naming_buildbuddy(Path::new(workspace), path);
         let mut policy = BazelRcPolicy::from_env(&env_get, Path::new(workspace), &read);
-        policy.use_remote_cache(&KEYLESS_HELPERS, &env_get, &read);
+        policy.use_remote_cache(&KEYLESS_HELPERS, &env_get, &|path| Ok(read(path)));
         add_helper(&mut policy);
         policy
     }
@@ -122,7 +122,7 @@ impl Machine {
         let env_get = |name: &str| self.env.get(name).cloned();
         let read = |path: &Path| self.files.get(path).cloned();
         let mut policy = BazelRcPolicy::from_env(&env_get, Path::new("/ws"), &read);
-        policy.use_remote_cache(setup, &env_get, &read);
+        policy.use_remote_cache(setup, &env_get, &|path| Ok(read(path)));
         add_helper(&mut policy);
         policy
     }
@@ -486,7 +486,7 @@ impl Machine {
         };
         let mut policy = BazelRcPolicy::from_env_in(&env_get, Path::new("/ws"), &read, Some(LANE));
         if remote {
-            policy.use_remote_cache(&KEYLESS_HELPERS, &env_get, &read);
+            policy.use_remote_cache(&KEYLESS_HELPERS, &env_get, &|path| Ok(read(path)));
         }
         add_helper(&mut policy);
         policy.sandbox_base = None;

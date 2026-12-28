@@ -70,9 +70,9 @@ dx_wrapper_contract_tests(
             DEFAULT_LIBRARY_GHCOPTS + ["-Wno-missing-export-lists"],
         ),
         expect_equal(
-            "warnings follow the repo flag by default",
-            type(haskell_upstream_kwargs({})["ghcopts"]),
-            "select",
+            "warnings are errors by default",
+            haskell_upstream_kwargs({})["ghcopts"],
+            DEFAULT_GHCOPTS + ["-Werror"] + PANIC_FREE_GHCOPTS,
         ),
         expect_equal(
             "user ghcopts and -Werror follow the default warnings",

@@ -20,7 +20,7 @@ dx status [--all] [--capabilities] [--files] [--output text|json]
 
 | Flag                             | What it does                                                                                                                                     |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--all`                          | Also shows the checks that pass, the config each tool reads and the tools of each language.                                                       |
+| `--all`                          | Also shows the checks that pass, the config each tool reads and the tools of each language.                                                      |
 | `--capabilities`                 | Adds one capability record per command and one for `workspace:tools`.                                                                            |
 | `--files`                        | Adds one record per file `dx init` writes: its path, what dx owns (`whole`, `extends`, `keys`, `block`, `lines`, `pin` or `once`) and its state. |
 | `-o, --output text\|json`        | Choose the output format.                                                                                                                        |

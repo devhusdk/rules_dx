@@ -88,10 +88,8 @@ cc_library(
             "/FI$(execpath flang-rt/lib/runtime/stl-overrides.h)",
         ],
         "@rules_cc//cc/compiler:msvc-cl": [
-            "/I.",
             "/EHs-c-",
             "/GR-",
-            "/FI$(execpath flang-rt/lib/runtime/stl-overrides.h)",
         ],
         "//conditions:default": [
             "-Wno-unused-template",

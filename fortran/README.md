@@ -117,9 +117,11 @@ The default policy selects these tools for the `fortran` family:
 Fortran targets build with `-fimplicit-none -fimplicit-none-ext -std=f2018
 -pedantic -Werror`, so implicit typing, implicit external procedures,
 nonstandard extensions and warnings fail the build. `-pedantic` turns on every
-usage warning Flang has. Flang names the warning in each message, and
-`copts = ["-Wno-<name>"]` turns that one off. Flang does not take gfortran's
-warning names, nor `-fcheck`, `-ffpe-trap`, `-finit-real` and `-fbacktrace`.
+usage warning Flang has. Only its warning about allocatable strings passed to
+`move_alloc` or another intrinsic is off, because it is about a later standard.
+Flang names the warning in each message, and `copts = ["-Wno-<name>"]` turns
+that one off. Flang does not take gfortran's warning names, nor
+`-fcheck`, `-ffpe-trap`, `-finit-real` and `-fbacktrace`.
 Locked fpm packages build without these flags. Set `warnings_as_errors = False`
 on one target to drop only `-Werror`, or turn it off for the whole build in
 `.bazelrc`:

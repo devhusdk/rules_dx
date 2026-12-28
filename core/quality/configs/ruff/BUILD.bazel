@@ -17,7 +17,7 @@ filegroup(
         ["**"],
         exclude = [
             "BUILD.bazel",
-            "*_test.py",
+            "tests/**",
         ],
     ),
     visibility = ["//visibility:public"],

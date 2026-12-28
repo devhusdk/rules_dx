@@ -2856,3 +2856,35 @@ func TestGenerateCopiesPackageVersionAndDescription(t *testing.T) {
 		})
 	}
 }
+
+func TestGenerateTurnsOnFeaturesThatOtherMembersAskFor(t *testing.T) {
+	const lib = "[package]\nname = \"demo\"\nedition = \"2024\"\n[features]\ndefault = []\nusb = []\nserial = [\"usb\"]\nlog = []\n"
+	const app = "[package]\nname = \"app\"\nedition = \"2024\"\n"
+	for _, tc := range []struct {
+		name, root, app, want string
+	}{
+		{"nothing asks", "", app + "[dependencies]\ndemo = { path = \"../demo\" }\n", "default"},
+		{"the dependency lists it", "", app + "[dependencies]\ndemo = { path = \"../demo\", features = [\"serial\"] }\n", "default serial usb"},
+		{"a default feature forwards it", "", app + "[features]\ndefault = [\"usb\"]\nusb = [\"demo/usb\"]\n[dependencies]\ndemo = { path = \"../demo\" }\n", "default usb"},
+		{"a feature that is off", "", app + "[features]\nusb = [\"demo/usb\"]\n[dependencies]\ndemo = { path = \"../demo\" }\n", "default"},
+		{"an optional dependency that is off", "", app + "[dependencies]\ndemo = { path = \"../demo\", optional = true, features = [\"usb\"] }\n", "default"},
+		{"the workspace and the member list them", "[workspace.dependencies]\ndemo = { path = \"crates/demo\", features = [\"log\"] }\n", app + "[dependencies]\ndemo = { workspace = true, features = [\"usb\"] }\n", "default log usb"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := fixture.Args(t, "crates/demo", map[string]string{
+				"Cargo.toml":             "[workspace]\nmembers = [\"crates/*\"]\n" + tc.root,
+				"crates/demo/Cargo.toml": lib,
+				"crates/demo/src/lib.rs": "pub fn f() {}\n",
+				"crates/app/Cargo.toml":  tc.app,
+			}, []string{"Cargo.toml"})
+			l := &rustLang{}
+			result := l.GenerateRules(withSubdirs(args))
+			if len(l.errors) != 0 || len(result.Gen) == 0 {
+				t.Fatalf("errors = %v, rules = %d", l.errors, len(result.Gen))
+			}
+			if got := strings.Join(result.Gen[0].AttrStrings("crate_features"), " "); got != tc.want {
+				t.Errorf("crate_features = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

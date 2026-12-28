@@ -164,15 +164,21 @@ dx build --all-platforms //...
 
 ### Skipped targets
 
-`dx build`, `dx test` and `dx coverage` skip the targets in your scope that cannot build for the platform, and say how many:
+`dx build`, `dx test`, `dx coverage` and `dx bench` skip the targets in your scope that cannot build for the platform, and say how many:
 
 ```text
 dx: skipped 3 targets incompatible with this platform; dx status --all lists what it lacks
 ```
 
+A Python target whose `dep_group` does not have a package it needs is skipped too, on every platform. It has its own line, which names one such target and package:
+
+```text
+dx: skipped 2 targets whose dep_group lacks a package, such as pytest for //app:parse_test; dx generate --apply sets the dep_group
+```
+
 With `--all-platforms`, the line for each other platform names it.
 
-In JSON this is a `targets_skipped` notice. `skipped` has an entry per reason with the `labels` of the targets and the `reason`, such as `Haskell is not supported on windows_arm64. Reason: ...` or the constraint the platform lacks. `reason` is absent when Bazel does not name one.
+In JSON each line is a `targets_skipped` notice. `skipped` has an entry per reason with the `labels` of the targets and the `reason`, such as `Haskell is not supported on windows_arm64. Reason: ...` or the constraint the platform lacks. `reason` is absent when Bazel does not name one.
 
 To fail on these targets instead, pass `-- --noskip_incompatible_explicit_targets`.
 

@@ -99,7 +99,7 @@ fn known_severity_word(text: &str) -> Option<String> {
     }
 }
 
-fn osv_severity_text(vuln: &schema::Vulnerability, affected: &schema::Affected) -> String {
+pub(crate) fn osv_severity_text(vuln: &schema::Vulnerability, affected: &schema::Affected) -> String {
     if let Some(list) = affected.severity.as_ref() {
         for entry in list {
             if let Some(word) = known_severity_word(&entry.score) {

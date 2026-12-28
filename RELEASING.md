@@ -88,9 +88,13 @@ dx deploy //cli/cli:github_tag_draft
 GITHUB_PUBLISH_APPROVED=1 dx deploy --apply //cli/cli:github_tag_draft
 ```
 
-The first deploy is a dry run: it stages the draft and prints what it would do. The second creates a draft release for the tag at `HEAD`, with the release notes and no files. The tag must already be on GitHub.
+The first deploy is a dry run: it stages the draft and prints what it would do. Check that it prints `tag: v0.0.1`. When no tag points at `HEAD`, it prints `notes: unavailable` and still exits `0`. The second creates a draft release for the tag at `HEAD`, with the release notes and no files. The tag must already be on GitHub.
 
-The notes list the commits since the previous `v*` tag, or every commit when there is none. A list too long for GitHub is cut and ends with the `git log` command that shows the rest. For the first release, replace the notes of the draft with your own text.
+The notes list the commits since the previous `v*` tag, or every commit when there is none. A list too long for GitHub is cut and ends with the `git log` command that shows the rest. For the first release, write your own notes in a file and put them in the draft:
+
+```sh
+gh release edit v0.0.1 --notes-file <file>
+```
 
 ## 5. Build and upload the release files
 

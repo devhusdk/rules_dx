@@ -152,10 +152,11 @@ def _dx_sbom_impl(ctx):
     args.add(listing, format = "@%s")
     args.add_all([out, ctx.attr.package_name, ctx.attr.supplier])
     args.add(packages, format = "--packages=%s")
+    args.add_all(ctx.files._licenses, format_each = "--licenses=%s")
     ctx.actions.run(
         executable = ctx.executable._dx,
         arguments = [args],
-        inputs = depset([listing, packages], transitive = [artifacts] + [info.files for info in infos]),
+        inputs = depset([listing, packages], transitive = [artifacts, depset(ctx.files._licenses)] + [info.files for info in infos]),
         outputs = [out],
         mnemonic = "DxSbom",
         progress_message = "Writing SPDX SBOM " + out.short_path,
@@ -175,6 +176,10 @@ _sbom = rule(
         ),
         "package_name": attr.string(mandatory = True, doc = "Name of the described package."),
         "supplier": attr.string(default = "NOASSERTION", doc = "Organization that ships the package."),
+        "_licenses": attr.label(
+            default = Label("@dx_workspace//:license_inventory"),
+            allow_files = True,
+        ),
         "_dx": attr.label(
             default = Label("@dx_prebuilt//dx:release_tool"),
             executable = True,

@@ -1933,6 +1933,18 @@ do not name lock files. A package with no information is listed by the name of
 its repository, with the license `NOASSERTION`. Many C and C++ packages carry
 no information, so their entries have only that name.
 
+To set a missing license, or correct one, add an entry to `license.toml` at
+your workspace root. `dx license` reads the same entries. The license in the
+entry replaces the one the package states:
+
+```toml
+[[inventory]]
+package = "left-pad"
+family = "npm"
+versions = "1.3.0"
+license = "WTFPL"
+```
+
 ```starlark
 github_deploy(
     name = "app_release",

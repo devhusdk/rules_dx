@@ -31,6 +31,7 @@ pub use provenance::ProvenanceError;
 pub use spdx::SpdxError;
 pub use tool::release_tool_run;
 
+pub use packages::PackageList;
 pub use dx_release_notice::{
     NoticeError, NoticeTextError, bin_cannot_write, bin_error, bin_usage, inventory,
     notice_entry_body, notice_entry_header, notice_header_count, notice_text_matches,
@@ -196,6 +197,8 @@ pub enum SbomError {
     Listing { listing: String },
     #[error("{0}")]
     Manifest(#[source] DxError),
+    #[error("cannot read the license inventory of {}: {reason}", .path.display())]
+    Licenses { path: PathBuf, reason: String },
     #[error("cannot read package metadata {}: {reason}", .path.display())]
     Metadata { path: PathBuf, reason: String },
     #[error("package list {} has the unreadable line '{line}'", .path.display())]
@@ -604,7 +607,7 @@ pub fn write_spdx(
     supplier: &str,
     inventory: Option<&Path>,
     runtimes: Option<&Path>,
-    packages: Option<&Path>,
+    packages: Option<PackageList<'_>>,
 ) -> Result<(), SbomError> {
     let subject = read_subject(src)?;
     let mut crates: Vec<SbomEntry> = match inventory {
@@ -615,8 +618,8 @@ pub fn write_spdx(
             .collect(),
         None => Vec::new(),
     };
-    if let Some(path) = packages {
-        crates.extend(packages::read_packages(path)?);
+    if let Some(listed) = packages {
+        crates.extend(packages::read_packages(listed)?);
     }
     let records = match runtimes {
         Some(path) => runtimes::read_records(path).map_err(SbomError::Runtimes)?,

@@ -42,7 +42,7 @@ mod tests {
 
     #[test]
     fn spdx_rejects_unknown_flags() {
-        for bad in ["--packages", "--bogus"] {
+        for bad in ["--packages", "--licenses", "--bogus"] {
             let mut argv = argv_for("spdx", 4);
             argv.push(bad.to_owned());
             assert_eq!(parse(&argv), Err(bad_flag(bad)), "{bad}");
@@ -71,6 +71,7 @@ mod tests {
                 package: "dx".to_owned(),
                 supplier: "rules_dx".to_owned(),
                 inventory: None,
+                licenses: None,
                 runtimes: None,
                 packages: None,
             })
@@ -91,6 +92,7 @@ mod tests {
             "dx",
             "rules_dx",
             "--packages=packages.list",
+                "--licenses=license.toml",
             "inv",
         ]))
         else {
@@ -308,6 +310,7 @@ enum Invocation {
     Spdx {
         dst: PathBuf,
         inventory: Option<PathBuf>,
+        licenses: Option<PathBuf>,
         package: String,
         packages: Option<PathBuf>,
         runtimes: Option<PathBuf>,
@@ -336,7 +339,7 @@ enum ToolError {
 
 fn bad_flag(flag: &str) -> ParseError {
     ParseError::BadFlag(format!(
-        "unknown or malformed spdx flag {flag}; use --runtimes=<path> or --packages=<path>"
+        "unknown or malformed spdx flag {flag}; use --runtimes=<path>, --packages=<path> or --licenses=<path>"
     ))
 }
 
@@ -344,7 +347,9 @@ fn parse(argv: &[String]) -> Result<Invocation, ParseError> {
     let (spec, rest) = ARGS.split(argv)?;
     if spec.kind == Kind::Spdx {
         for arg in rest.iter().skip(4).filter(|arg| arg.starts_with("--")) {
-            let known = arg.starts_with("--runtimes=") || arg.starts_with("--packages=");
+            let known = ["--runtimes=", "--packages=", "--licenses="]
+                .iter()
+                .any(|flag| arg.starts_with(flag));
             if !known {
                 return Err(bad_flag(arg));
             }
@@ -367,7 +372,12 @@ fn parse(argv: &[String]) -> Result<Invocation, ParseError> {
                 .iter()
                 .find_map(|arg| arg.strip_prefix("--packages="))
                 .map(PathBuf::from);
+            let licenses = extra
+                .iter()
+                .find_map(|arg| arg.strip_prefix("--licenses="))
+                .map(PathBuf::from);
             Invocation::Spdx {
+                licenses,
                 src: PathBuf::from(src),
                 dst: PathBuf::from(dst),
                 package: package.clone(),
@@ -416,6 +426,7 @@ fn execute(invocation: &Invocation) -> Result<(), ToolError> {
             package,
             supplier,
             inventory,
+            licenses,
             runtimes,
             packages,
         } => crate::write_spdx(
@@ -425,7 +436,10 @@ fn execute(invocation: &Invocation) -> Result<(), ToolError> {
             supplier,
             inventory.as_deref(),
             runtimes.as_deref(),
-            packages.as_deref(),
+            packages.as_deref().map(|list| crate::PackageList {
+                list,
+                licenses: licenses.as_deref(),
+            }),
         )?,
         Invocation::Provenance { src, dst, builder } => {
             crate::write_provenance(src, dst, builder)?;

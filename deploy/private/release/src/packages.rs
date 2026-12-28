@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use dx_audit::license_policy::{LicenseInventory, load_licenses};
+use dx_audit::locks::first_inventory_match;
+use dx_audit::vuln::LockedPackage;
 use dx_sbom::{NOASSERTION, license_error, purl_package};
 use serde::Deserialize;
 
@@ -9,6 +12,20 @@ use crate::{SbomEntry, SbomError, path_io};
 const LICENSE_ATTRIBUTE: &str = "build.bazel.attribute.license";
 
 const UNLABELED_COMMENT: &str = "No package metadata.";
+
+const FAMILIES_BY_PURL_TYPE: [(&str, &str); 5] = [
+    ("gem", "ruby"),
+    ("golang", "go"),
+    ("hackage", "cabal"),
+    ("pypi", "uv"),
+    ("swift", "swiftpm"),
+];
+
+#[derive(Clone, Copy, Debug)]
+pub struct PackageList<'a> {
+    pub list: &'a Path,
+    pub licenses: Option<&'a Path>,
+}
 
 #[derive(Deserialize)]
 struct Metadata {
@@ -27,7 +44,15 @@ struct LicenseKind {
     identifier: String,
 }
 
-pub(crate) fn read_packages(list: &Path) -> Result<Vec<SbomEntry>, SbomError> {
+pub(crate) fn read_packages(packages: PackageList<'_>) -> Result<Vec<SbomEntry>, SbomError> {
+    let PackageList {
+        list,
+        licenses: inventory_file,
+    } = packages;
+    let inventory = match inventory_file {
+        Some(path) => read_inventory(path)?,
+        None => Vec::new(),
+    };
     let text = path_io::read_to_string(list)?;
     let mut labeled: BTreeMap<String, (SbomEntry, Vec<String>)> = BTreeMap::new();
     let mut unlabeled = Vec::new();
@@ -43,6 +68,13 @@ pub(crate) fn read_packages(list: &Path) -> Result<Vec<SbomEntry>, SbomError> {
                     path: PathBuf::from(path),
                     reason: format!("'{}' is not a package URL", metadata.purl),
                 })?;
+                let family = family(&metadata.purl);
+                let locked = LockedPackage::new(family, &package.name, &package.version);
+                let license = match first_inventory_match(&locked, &inventory) {
+                    Some(entry) => Some(entry.license.clone()),
+                    None if family == "cargo" => license.map(|expression| slashes_as_or(&expression)),
+                    None => license,
+                };
                 let (_, licenses) = labeled.entry(metadata.purl.clone()).or_insert_with(|| {
                     let entry = SbomEntry {
                         checksums: package.checksums,
@@ -80,6 +112,34 @@ pub(crate) fn read_packages(list: &Path) -> Result<Vec<SbomEntry>, SbomError> {
         })
         .chain(unlabeled)
         .collect())
+}
+
+fn read_inventory(path: &Path) -> Result<Vec<LicenseInventory>, SbomError> {
+    let text = path_io::read_to_string(path)?;
+    let policy = load_licenses(Some(&text)).map_err(|problem| SbomError::Licenses {
+        path: path.to_path_buf(),
+        reason: problem.to_string(),
+    })?;
+    Ok(policy.inventory)
+}
+
+fn family(purl: &str) -> &str {
+    let kind = purl
+        .strip_prefix("pkg:")
+        .and_then(|rest| rest.split_once('/'))
+        .map_or("", |(kind, _)| kind);
+    FAMILIES_BY_PURL_TYPE
+        .iter()
+        .find_map(|&(purl_type, family)| (purl_type == kind).then_some(family))
+        .unwrap_or(kind)
+}
+
+fn slashes_as_or(license: &str) -> String {
+    license
+        .split('/')
+        .map(str::trim)
+        .collect::<Vec<_>>()
+        .join(" OR ")
 }
 
 fn read_json<T>(path: &Path) -> Result<T, SbomError>

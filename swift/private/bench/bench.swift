@@ -15,15 +15,18 @@ private struct Document: Codable {
 
 /// Times body over iterations and records the result as dx-bench/v1 JSON.
 public func dxBench(_ name: String, iterations: Int = 1000, _ body: () -> Void) {
+  let environment = ProcessInfo.processInfo.environment
+  let measuring = environment["DX_BENCH"] == "1"
+  let iterations = measuring ? iterations : 1
   var samples: [Double] = []
-  for _ in 0..<10 {
+  for _ in 0..<(measuring ? 10 : 1) {
     let start = DispatchTime.now().uptimeNanoseconds
     for _ in 0..<iterations { body() }
     samples.append(Double(DispatchTime.now().uptimeNanoseconds - start) / Double(iterations))
   }
   let mean = samples.reduce(0, +) / Double(samples.count)
   let variance = samples.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(samples.count)
-  let dir = ProcessInfo.processInfo.environment["TEST_UNDECLARED_OUTPUTS_DIR"] ?? "."
+  let dir = environment["TEST_UNDECLARED_OUTPUTS_DIR"] ?? "."
   let url = URL(fileURLWithPath: dir).appendingPathComponent("dx-bench.json")
   do {
     try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)

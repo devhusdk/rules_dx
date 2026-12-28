@@ -196,6 +196,7 @@ class TestAnsibleLintMain:
                     return_value=types.SimpleNamespace(_run_cli_entrypoint=entry),
                 ),
                 mock.patch.object(ansible_lint_main, "take_defaults_unparsed"),
+                mock.patch.object(ansible_lint_main, "explain_a_broken_config"),
                 mock.patch.object(ansible_lint_main, "name_modules_like_ansible"),
                 mock.patch.object(ansible_lint_main, "report_rule_errors"),
                 mock.patch.object(ansible_lint_main, "hide_ignored_findings"),

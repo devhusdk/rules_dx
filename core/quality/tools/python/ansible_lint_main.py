@@ -593,6 +593,45 @@ def fix_what_the_command_line_names() -> None:
     collection.known_transform_tags = known_transform_tags
 
 
+def explain_a_broken_config() -> None:
+    """Report a config that is not YAML in one line, with its path in the project.
+
+    ansible-lint shows a traceback for most of these errors, and names the scratch
+    copy of the config.
+    """
+    cli: Dynamic = importlib.import_module("ansiblelint.cli")
+    parse = import_module("ansiblelint.loaders").yaml_load_safe
+    yaml = import_module("yaml")
+    stop, validate = vars(cli)["_fatal_config_error"], cli.validate_file_schema
+
+    def stop_with_project_path(message: str) -> None:
+        stop(message.replace(f"{pathlib.Path.cwd().resolve().as_posix()}/", ""))
+
+    def validate_config(file: Dynamic) -> Dynamic:
+        text = file.content
+        try:
+            parse(text)
+        except yaml.MarkedYAMLError as error:
+            mark = error.problem_mark
+            line, column = mark.line, mark.column
+            reason = ": ".join(filter(None, (error.context, error.problem)))
+        except yaml.reader.ReaderError as error:
+            # Why: libyaml counts the position in bytes.
+            before = text.encode()[: error.position].decode()
+            line = before.count("\n")
+            column, reason = len(before.rpartition("\n")[2]), error.reason
+        else:
+            return validate(file)
+        path = file.abspath.resolve().as_posix()
+        stop_with_project_path(
+            f"{path}:{line + 1}:{column + 1}: invalid YAML: {reason}"
+        )
+        return []
+
+    cli.__dict__["_fatal_config_error"] = stop_with_project_path
+    cli.validate_file_schema = validate_config
+
+
 def name_modules_like_ansible() -> None:
     """Import a module under the full name that Ansible's plugin loader gives it.
 
@@ -676,6 +715,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     sys.argv = [str(pathlib.Path(shims, "ansible-lint")), *args]
     take_defaults_unparsed()
     entry = import_module("ansiblelint.__main__").__dict__["_run_cli_entrypoint"]
+    explain_a_broken_config()
     name_modules_like_ansible()
     report_rule_errors()
     hide_ignored_findings()

@@ -274,8 +274,8 @@ for it.
 ### Start an application
 
 `elixir_binary` starts an app with all its dependencies and runs until the app
-stops or you press Ctrl+C twice, like `mix run --no-halt`. Write it yourself:
-`dx generate` does not add one.
+stops or you press Ctrl+C twice, like `mix run --no-halt`. `dx generate` writes
+one named `server` when `mix.exs` has `mod:` in `application/0`:
 
 ```starlark
 load("@rules_dx//elixir:defs.bzl", "elixir_binary")
@@ -289,8 +289,12 @@ elixir_binary(
 ```
 
 Start it with `dx run //:server`. A Phoenix app serves pages when `PHX_SERVER`
-is set.
+is set, so `dx generate` sets it for an app with a `Phoenix.Endpoint`.
 
+- `runtime_config` is there when the app has a `config/runtime.exs`.
+- If the package already uses the name `server`, the target is `<app>_server`.
+- If you wrote an `elixir_binary` for the app under another name, `dx generate`
+  adds none.
 - The app needs `app_module`, the module that `mod:` in `mix.exs` names.
 - It reads the `mix_config` of the app and of its dependencies at each start,
   then `runtime_config`. The environment is the one the app was built with.

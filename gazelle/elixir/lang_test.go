@@ -18,6 +18,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 func generate(t *testing.T, lang language.Language, rel string, file *rule.File, files map[string]string) language.GenerateResult {
@@ -425,5 +426,71 @@ elixir_escript_archive(name = "tally_cli", app = ":tally", main_module = "Tally.
 	}
 	if strings.Join(removed, ",") != "tally,tally_cli" {
 		t.Errorf("removed = %v, want the app and its escript", removed)
+	}
+}
+
+func TestGenerateServer(t *testing.T) {
+	const (
+		manifest = "defmodule T do\n  def project, do: [app: :shop]\n  def application, do: [mod: {Shop.Application, []}]\nend\n"
+		endpoint = "defmodule Shop.Endpoint do\n  use Phoenix.Endpoint, otp_app: :shop\nend\n"
+		app      = "elixir_app(name = \"shop\", srcs = [\"lib/shop.ex\"])\n\n"
+	)
+	for name, tc := range map[string]struct {
+		build string
+		files map[string]string
+		want  string
+	}{
+		"plain app":                 {want: `server app=":shop"`},
+		"no application module":     {files: map[string]string{"mix.exs": "defmodule T do\n  def project, do: [app: :shop]\nend\n"}},
+		"runtime configuration":     {files: map[string]string{"config/runtime.exs": "import Config\n"}, want: `server app=":shop" runtime_config="config/runtime.exs"`},
+		"phoenix endpoint":          {files: map[string]string{"lib/endpoint.ex": endpoint}, want: `server app=":shop" env={"PHX_SERVER":"true"}`},
+		"the file server.js exists": {files: map[string]string{"server.js": ""}, want: `shop_server app=":shop"`},
+		"another rule has the name": {build: app + `filegroup(name = "server")`, want: `shop_server app=":shop"`},
+		"another program starts it": {build: app + `elixir_binary(name = "run", app = ":shop")`},
+		"written environment":       {build: app + `elixir_binary(name = "server", app = ":shop", env = {"PORT": "1"})`, files: map[string]string{"lib/endpoint.ex": endpoint}, want: `server app=":shop"`},
+		"written configuration": {
+			build: app + `elixir_binary(name = "server", app = ":shop", runtime_config = "//config:prod.exs")`,
+			files: map[string]string{"config/runtime.exs": "import Config\n"}, want: `server app=":shop" runtime_config="//config:prod.exs"`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := map[string]string{"mix.exs": manifest, "lib/shop.ex": "defmodule Shop do\nend\n"}
+			maps.Copy(files, tc.files)
+			lang := NewLanguage()
+			result := generate(t, lang, "shop", buildFile(t, tc.build), files)
+			if common.MustAs[*elixirLang](lang).Failed() {
+				t.Fatal(errorsText(lang))
+			}
+			got := ""
+			for _, r := range result.Gen {
+				if r.Kind() != BinaryKind {
+					continue
+				}
+				got = r.Name()
+				for _, key := range r.AttrKeys() {
+					if key != "name" {
+						got += " " + key + "=" + strings.Join(strings.Fields(build.FormatString(r.Attr(key))), "")
+					}
+				}
+			}
+			if got = strings.ReplaceAll(got, ",}", "}"); got != tc.want {
+				t.Errorf("server = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestServerLeavesWithItsApp(t *testing.T) {
+	manifest := "defmodule T do\n  def project, do: [app: :shop]\n  def application, do: [mod: {Shop, []}]\nend\n"
+	file := buildFile(t, `elixir_app(name = "shop", srcs = ["lib/shop.ex"])
+
+elixir_binary(name = "server", app = ":shop", env = {"PHX_SERVER": "true"}, runtime_config = "config/runtime.exs")
+`)
+	var removed []string
+	for _, r := range generate(t, NewLanguage(), "shop", file, map[string]string{"mix.exs": manifest}).Empty {
+		removed = append(removed, r.Name())
+	}
+	if strings.Join(removed, ",") != "shop,server" {
+		t.Errorf("removed = %v, want the app and its server", removed)
 	}
 }

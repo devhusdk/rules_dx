@@ -341,26 +341,174 @@ let package = Package(
         );
     }
 
-    #[test]
-    fn a_pinned_package_with_dependencies_is_fetched_once_and_refused() {
-        let manifest = MANIFEST.replace("name: \"app\"", "name: \"multi\"");
+    fn lock_with_dependency(pins: &str) -> (Result<Outcome, Error>, serde_json::Value) {
         let mut writer = dx_archive::TarWriter::new();
-        writer
-            .add_file(
-                &format!("multi-{REVISION}/Package.swift"),
-                manifest.as_bytes(),
-                0o644,
-            )
-            .expect("entry");
-        let bytes = writer.finish().expect("tar.gz");
-        let dir = set("https://github.com/example/multi");
-        let archives = Archives::new(bytes);
-        let error = lock(dir.path(), &archives).expect_err("refused");
-        assert_eq!(archives.urls.borrow().as_slice(), [archive_url()]);
+        for (path, text) in [
+            (
+                format!("multi-{REVISION}/Package.swift"),
+                r#"// swift-tools-version:5.9
+import PackageDescription
+
+let package = Package(
+    name: "multi",
+    products: [.library(name: "Lib", targets: ["Lib"])],
+    dependencies: [.package(url: "https://github.com/example/other", from: "1.0.0")],
+    targets: [
+        .target(name: "Lib", dependencies: ["CMapped", "CSystem", .product(name: "Other", package: "other")]),
+        .target(name: "CMapped"),
+        .systemLibrary(name: "CSystem"),
+    ]
+)
+"#,
+            ),
+            (
+                format!("multi-{REVISION}/Sources/Lib/Lib.swift"),
+                "import Other\n",
+            ),
+            (
+                format!("multi-{REVISION}/Sources/CMapped/mapped.c"),
+                "int mapped(void) { return 1; }\n",
+            ),
+            (
+                format!("multi-{REVISION}/Sources/CMapped/include/mapped.h"),
+                "int mapped(void);\n",
+            ),
+            (
+                format!("multi-{REVISION}/Sources/CMapped/include/module.modulemap"),
+                "module CMapped { header \"mapped.h\" export * }\n",
+            ),
+            (
+                format!("multi-{REVISION}/Sources/CSystem/module.modulemap"),
+                "module CSystem [system] { header \"system.h\" export * }\n",
+            ),
+            (
+                format!("multi-{REVISION}/Sources/CSystem/system.h"),
+                "#include <stdio.h>\n",
+            ),
+            (
+                format!("other-{REVISION}/Package.swift"),
+                r#"// swift-tools-version:5.9
+import PackageDescription
+
+let package = Package(
+    name: "other",
+    products: [.library(name: "Other", targets: ["Other"])],
+    targets: [.target(name: "Other")]
+)
+"#,
+            ),
+            (
+                format!("other-{REVISION}/Sources/Other/Other.swift"),
+                "public let other = 1\n",
+            ),
+        ] {
+            writer
+                .add_file(&path, text.as_bytes(), 0o644)
+                .expect("entry");
+        }
+        let archives = Archives::new(writer.finish().expect("tar.gz"));
+        let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
+        let dir = bare(MANIFEST);
+        fs::write(dir.path().join(hub.state.as_deref().expect("state")), pins).expect("state");
+        let outcome = lock(dir.path(), &archives);
+        let written = fs::read(dir.path().join(hub.lock.as_deref().expect("lock")))
+            .map_or(serde_json::Value::Null, |bytes| {
+                serde_json::from_slice(&bytes).expect("json")
+            });
+        (outcome, written)
+    }
+
+    #[test]
+    fn a_package_that_depends_on_another_is_locked_with_it() {
+        let mut pins: serde_json::Value =
+            serde_json::from_str(&state("https://github.com/example/multi")).expect("json");
+        let mut other = pins["pins"][0].clone();
+        other["identity"] = "other".into();
+        other["location"] = "https://github.com/example/other".into();
+        pins["pins"].as_array_mut().expect("pins").push(other);
+        let (outcome, lock) = lock_with_dependency(&pins.to_string());
+        assert_eq!(outcome, Ok(Outcome::Written));
+        let multi = &lock["packages"][0];
+        assert_eq!(multi["deps"], serde_json::json!(["other"]));
+        let targets = &multi["extra"]["swift_targets"];
+        assert_eq!(
+            targets["Lib"]["product_deps"],
+            serde_json::json!(["other:Other"])
+        );
+        assert_eq!(
+            [
+                (
+                    &targets["CMapped"]["kind"],
+                    &targets["CMapped"]["module_map"]
+                ),
+                (
+                    &targets["CSystem"]["kind"],
+                    &targets["CSystem"]["module_map"]
+                ),
+            ],
+            [
+                (
+                    &"clang".into(),
+                    &"Sources/CMapped/include/module.modulemap".into()
+                ),
+                (&"system".into(), &"Sources/CSystem/module.modulemap".into()),
+            ]
+        );
+        assert_eq!(lock["packages"][1]["name"], "other");
+    }
+
+    #[test]
+    fn a_package_whose_dependency_has_no_pin_names_the_update_command() {
+        let (outcome, _) = lock_with_dependency(&state("https://github.com/example/multi"));
+        let error = outcome.expect_err("no pin").to_string();
         assert!(
-            error.to_string().contains("declares dependencies"),
+            error.contains("pin multi: product Other is in no pin that builds"),
             "{error}"
         );
+        assert!(error.contains("`dx update --apply <set>`"), "{error}");
+    }
+
+    #[test]
+    fn unsafe_flags_are_recorded_for_the_tool_they_name_without_failing_on_warnings() {
+        let unsafe_flags = |tool: &str, flags: &[&str]| serde_json::json!({"tool": tool, "kind": {"unsafeFlags": {"_0": flags}}});
+        for (module_type, tool, expected) in [
+            (
+                "SwiftTarget",
+                "swift",
+                serde_json::json!({
+                    "copts": ["-Xfrontend", "-require-explicit-sendable"],
+                    "defines": ["Fast", "Inline"],
+                    "language_mode": "6",
+                    "linkopts": ["-Xlinker", "-one", "-Xlinker", "-two"],
+                }),
+            ),
+            (
+                "ClangTarget",
+                "c",
+                serde_json::json!({
+                    "copts": ["-Xfrontend", "-require-explicit-sendable"],
+                    "include": "Sources/Lib/include",
+                    "kind": "clang",
+                    "linkopts": ["-Xlinker", "-one", "-Xlinker", "-two"],
+                }),
+            ),
+        ] {
+            let settings = settings_of(
+                module_type,
+                &serde_json::json!([
+                    unsafe_flags(
+                        tool,
+                        &[
+                            "-Xfrontend",
+                            "-require-explicit-sendable",
+                            "-warnings-as-errors"
+                        ]
+                    ),
+                    unsafe_flags("linker", &["-Xlinker", "-one", "-Xlinker", "-two"]),
+                ]),
+            );
+            assert_eq!(settings.expect("settings"), expected, "{module_type}");
+        }
     }
 
     #[test]
@@ -765,10 +913,6 @@ let package = Package(
     #[test]
     fn a_setting_that_cannot_be_recorded_is_refused_with_its_target() {
         for (kind, message) in [
-            (
-                serde_json::json!({"unsafeFlags": {"_0": ["-Ounchecked"]}}),
-                "target Lib uses unsafeFlags, which a locked package may not use",
-            ),
             (
                 serde_json::json!({"swiftLanguageMode": {"_0": "7"}}),
                 "target Lib uses swiftLanguageMode 7; supported are 4, 4.2, 5, 6",

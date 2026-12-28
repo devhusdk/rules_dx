@@ -58,6 +58,7 @@ struct Settings {
     language_mode: Option<&'static str>,
     linkopts: Vec<String>,
     strict_memory_safety: bool,
+    unsafe_flags: Vec<String>,
     upcoming_features: Vec<String>,
 }
 
@@ -115,9 +116,6 @@ impl<'a> Swift<'a> {
         let dumped = self
             .package_json(scratch, &package, &["dump-package"])
             .map_err(failed)?;
-        if !elements(dumped.get("dependencies")).is_empty() {
-            return Err(failed("declares dependencies on other packages; only packages without dependencies are supported".to_owned()));
-        }
         let traits = enabled_traits(&dumped, pin.traits.as_ref()).map_err(failed)?;
         let list = Vec::from_iter(traits.iter().map(String::as_str)).join(",");
         let mut args = Vec::new();
@@ -131,7 +129,16 @@ impl<'a> Swift<'a> {
             .package_json(scratch, &package, &args)
             .map_err(failed)?;
         let (products, targets) = library_targets(&described).map_err(failed)?;
-        let settings = target_settings(&dumped, &targets, &traits).map_err(failed)?;
+        let mut settings = target_settings(&dumped, &targets, &traits).map_err(failed)?;
+        for fields in settings.values_mut() {
+            let Some(include) = fields.get("include").and_then(Value::as_str) else {
+                continue;
+            };
+            let module_map = joined(include, "module.modulemap");
+            if package.join(&module_map).is_file() {
+                fields.extend([("module_map".to_owned(), json!(module_map))]);
+            }
+        }
         Ok(Described {
             pin,
             products,
@@ -585,19 +592,13 @@ fn applies(
 }
 
 impl Settings {
-    fn add(
-        &mut self,
-        kind: &str,
-        value: &Value,
-        swift: bool,
-        platform: &str,
-    ) -> Result<(), String> {
+    fn add(&mut self, tool: &str, kind: &str, value: &Value, platform: &str) -> Result<(), String> {
         let values = value
             .as_str()
             .map_or_else(|| strings(value), |one| vec![one.to_owned()]);
         let first = values.first().map(String::as_str).unwrap_or_default();
         match kind {
-            "define" if swift => self.defines.extend(
+            "define" if tool == "swift" => self.defines.extend(
                 values
                     .iter()
                     .map(|define| define.split('=').next().unwrap_or_default().to_owned()),
@@ -626,6 +627,12 @@ impl Settings {
             }
             "interoperabilityMode" if first == "Cxx" => self.cxx_interoperability = true,
             "strictMemorySafety" => self.strict_memory_safety = true,
+            "unsafeFlags" if tool == "linker" => self.linkopts.extend(values),
+            "unsafeFlags" => self.unsafe_flags.extend(
+                values
+                    .into_iter()
+                    .filter(|flag| flag != "-warnings-as-errors"),
+            ),
             "interoperabilityMode"
             | "linkedFramework"
             | "treatAllWarnings"
@@ -670,6 +677,7 @@ impl Settings {
         if self.strict_memory_safety {
             copts.push("-strict-memory-safety".to_owned());
         }
+        copts.extend(self.unsafe_flags);
         let lists = [
             ("copts", copts),
             ("defines", self.defines),
@@ -704,7 +712,7 @@ pub fn target_settings(
             continue;
         };
         let path = field(described, "path").map_err(|error| error.to_string())?;
-        let swift = described["module_type"] != "ClangTarget";
+        let swift = described["module_type"] == "SwiftTarget";
         let mut settings = Vec::new();
         for setting in elements(target.get("settings")) {
             let tool = setting["tool"].as_str().unwrap_or_default();
@@ -712,24 +720,19 @@ pub fn target_settings(
                 .as_object()
                 .and_then(|kind| kind.iter().next())
                 .ok_or_else(|| format!("target {name} has a setting with no kind"))?;
-            if kind == "unsafeFlags" {
-                return Err(format!(
-                    "target {name} uses unsafeFlags, which a locked package may not use"
-                ));
-            }
             if tool != "linker" && (tool == "swift") != swift {
                 continue;
             }
-            settings.push((kind, &value["_0"], &setting["condition"]));
+            settings.push((tool, kind, &value["_0"], &setting["condition"]));
         }
         let mut variants = BTreeMap::new();
         for platform in PLATFORMS {
             for configuration in CONFIGURATIONS {
                 let mut found = Settings::default();
-                for &(kind, value, condition) in &settings {
+                for &(tool, kind, value, condition) in &settings {
                     if applies(condition, platform, configuration, traits) {
                         found
-                            .add(kind, value, swift, platform)
+                            .add(tool, kind, value, platform)
                             .map_err(|error| format!("target {name} uses {error}"))?;
                     }
                 }
@@ -751,7 +754,12 @@ pub fn target_settings(
             &[same] => same.clone(),
             _ => Map::from_iter([("variants".to_owned(), json!(variants))]),
         };
-        if !swift {
+        if described["module_type"] == "SystemLibraryTarget" {
+            fields = Map::from_iter([
+                ("include".to_owned(), json!(path)),
+                ("kind".to_owned(), json!("system")),
+            ]);
+        } else if !swift {
             let include = target["publicHeadersPath"].as_str().unwrap_or("include");
             fields.extend([
                 ("include".to_owned(), json!(joined(path, include))),
@@ -789,8 +797,12 @@ pub fn library_targets(described: &Value) -> Result<LibraryTargets, String> {
                 .get(target_name.as_str())
                 .ok_or_else(|| format!("target {target_name} is not described"))?;
             let module_type = target["module_type"].as_str().unwrap_or_default();
-            if !matches!(module_type, "SwiftTarget" | "ClangTarget") || target["type"] != "library"
-            {
+            let builds = match module_type {
+                "SwiftTarget" | "ClangTarget" => target["type"] == "library",
+                "SystemLibraryTarget" => true,
+                _ => false,
+            };
+            if !builds {
                 continue 'products;
             }
             pending.extend(strings(&target["target_dependencies"]));
@@ -882,7 +894,7 @@ fn target_json(
             }
             None => {
                 return Err(Error::new(format!(
-                    "pin {identity}: product {product} is in no pin"
+                    "pin {identity}: product {product} is in no pin that builds; packages with macros or plugins are not supported, and `dx update --apply <set>` adds a missing pin, where <set> is the name of the swiftpm hub"
                 )));
             }
         };

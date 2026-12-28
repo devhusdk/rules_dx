@@ -80,14 +80,6 @@ writes the lock.
   nothing to import.
 - `dx generate` reads your `dune` files to pick the right target for each `.ml`
   file. See [Generate](#generate).
-- dx doesn't use the name of a dune library yet. If your code uses
-  `Inventory.Stock` or `open Inventory`, and the library `inventory` has no
-  `inventory.ml`, add that file with one line for each module. Dune accepts it
-  too:
-
-  ```ocaml
-  module Stock = Stock
-  ```
 
 ### Compiler libraries
 
@@ -98,6 +90,10 @@ modules, or of packages you build by hand:
 - `@rules_dx//ocaml:str`: the `Str` module.
 - `@rules_dx//ocaml:threads`: the `Thread` and `Event` modules. It
   brings `unix` with it.
+- `@rules_dx//ocaml:compiler_libs`: the modules of the compiler itself, such as
+  `Parsetree` and `Location`. Dune calls it `compiler-libs.common`. Generate
+  adds it for the modules that parse, print and walk source code. For any
+  other module of the compiler, list it yourself.
 
 ### Dune libraries
 
@@ -152,6 +148,32 @@ When the directory has a `dune` file, that file decides instead:
   from `greet.v5.ml`. An `enabled_if` on `%{ocaml_version}` picks the file for
   your compiler.
 
+A dune `library` also keeps its module names apart, as dune does. Code outside
+the library writes `Shop.Cart`, so another library can have a `Cart` too:
+
+```starlark
+ocaml_module(
+    name = "cart",
+    src = "cart.ml",
+    library = "shop",
+)
+
+ocaml_library(
+    name = "shop",
+    manifest = [":cart"],
+    module_name = "shop",
+)
+```
+
+- Generate adds `library` to each module of the library. In your own targets, it
+  is the name of the library that the module belongs to.
+- When the library has no `shop.ml`, generate writes the `ocaml_library`. Its
+  `module_name` makes the module `Shop`, with one entry for each module in
+  `manifest`. When you have a `shop.ml`, that file is the module `Shop`, and
+  other code sees only what it names, such as `module Cart = Cart`.
+- A library with `(wrapped false)`, a virtual library, and a library in a
+  directory with `include_subdirs` keep their plain module names.
+
 A `dune` file written in OCaml syntax is not read. Targets you already have in
 the BUILD file stay as they are.
 
@@ -177,8 +199,8 @@ Generate finds the `ocaml_module` targets of your workspace, the
 `ocaml_signature` targets that no module uses as `sig`, and the libraries of
 the compiler. It also finds every public module of each package in
 `opam.lock.json`, such as `Lwt_list` from `lwt`. For a module of an
-`ocaml_dune_library` or an `ocaml_library`, add one line to the BUILD file of
-the package or of a parent directory:
+`ocaml_dune_library`, add one line to the BUILD file of the package or of a
+parent directory:
 
 ```starlark
 # gazelle:resolve ocaml Greet //greet

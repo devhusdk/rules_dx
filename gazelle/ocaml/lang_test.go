@@ -218,6 +218,10 @@ ocaml_module(name = "impl", src = "greet.ml", sig = ":hello_sig")
 `, "let x = Queue.y", `[":queue"]`},
 		{"stdlib", modules, "let x = Queue.create Greet.y", `[":greet"]`},
 		{"toolchain library", modules, "let x = Unix.time ()", `["@rules_dx//ocaml:unix"]`},
+		{"compiler library", modules, "let x = Parse.y Location.none", `["@rules_dx//ocaml:compiler_libs"]`},
+		{"own module named as in the compiler library", `ocaml_module(name = "parse", src = "greet.ml")
+`, "let x = Parse.y", `[":parse"]`},
+		{"compiler library name behind an open", modules, "open Greet\nlet x = Parse.y", `[":greet"]`},
 		{"own toolchain name", `ocaml_module(name = "str", src = "greet.ml")
 `, "let x = Str.y", `[":str"]`},
 		{"directive", "# gazelle:resolve ocaml Greet @opam//greet\n" + modules, "let x = Greet.y", `["@opam//greet"]`},
@@ -319,7 +323,7 @@ func TestGenerateNamesAroundOtherLanguages(t *testing.T) {
 }
 
 func TestImportsResolveThroughTheLock(t *testing.T) {
-	source := "let x = Astring.y Mirage_clock.y (Queue.create ()) (Unix.time ())"
+	source := "let x = Astring.y Mirage_clock.y Parse.y (Queue.create ()) (Unix.time ())"
 	for repo, apparentName := range fixture.RulesDxNames() {
 		fixture.CheckLockedImports(t, NewLanguage(), fixture.LockedImports{
 			ApparentName: apparentName,
@@ -328,9 +332,10 @@ func TestImportsResolveThroughTheLock(t *testing.T) {
 			Content: `{"ecosystem": "opam", "packages": [
 				{"name": "astring", "provides": ["Astring"]},
 				{"name": "mirage-clock", "provides": ["Mirage_clock"]},
+				{"name": "parse", "provides": ["Parse"]},
 				{"name": "queue", "provides": ["Queue"]}]}`,
 			Imports: common.WrapRefImportSet(ParseImplementation([]byte(source), Prelude{})),
-			Deps:    strings.ReplaceAll("@REPO//ocaml:unix,@opam//astring,@opam//mirage-clock", "REPO", repo),
+			Deps:    strings.ReplaceAll("@REPO//ocaml:unix,@opam//astring,@opam//mirage-clock,@opam//parse", "REPO", repo),
 		})
 	}
 }

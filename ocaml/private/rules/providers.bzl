@@ -50,6 +50,15 @@ OCamlModuleInfo = provider(
     init = _defaults({"modname": None, "struct": None, "ofile": None}),
 )[0]
 
+OCamlMemberInfo = provider(
+    doc = "The place of one OCaml module or signature in its library.",
+    fields = {
+        "library": "The library's module name.",
+        "name": "The name the library's other modules use.",
+        "modname": "The name the compiler uses.",
+    },
+)
+
 OCamlSignatureInfo = provider(
     doc = "One compiled OCaml signature.",
     fields = {

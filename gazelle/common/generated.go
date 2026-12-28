@@ -232,9 +232,9 @@ var writtenAttrs = map[string]attrCheck{
 	"main_function": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return strings.HasSuffix(value, ".main")
 	}),
-	"module_name": textValue(func(_ language.GenerateArgs, r *rule.Rule, value string) bool {
+	"module_name": anyOf(textValue(func(_ language.GenerateArgs, r *rule.Rule, value string) bool {
 		return strings.TrimPrefix(value, "_") == strings.TrimPrefix(r.Name(), "_")
-	}),
+	}), ofKinds(anyValue, "ocaml_library")),
 	"node_modules": anyOf(onlyValue(RootNodeModules), vitestSuffix("node_modules")),
 	"node_options": onlyValue([]string{"--experimental-vm-modules"}),
 	"package_json": anyOf(onlyValue(RootPackageJSON), vitestSuffix("package_json")),

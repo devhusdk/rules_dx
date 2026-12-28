@@ -30,9 +30,10 @@ _COMPILERS = {
 }
 
 _LIBRARIES = {
-    "str": struct(native = "libcamlstrnat", deps = []),
-    "threads": struct(native = "libthreadsnat", deps = [":unix"]),
-    "unix": struct(native = "libunixnat", deps = []),
+    "compiler_libs": struct(archive = "compiler-libs/ocamlcommon", stubs = ["libcomprmarsh"], deps = []),
+    "str": struct(archive = "str/str", stubs = ["libcamlstrnat"], deps = []),
+    "threads": struct(archive = "threads/threads", stubs = ["libthreadsnat"], deps = [":unix"]),
+    "unix": struct(archive = "unix/unix", stubs = ["libunixnat"], deps = []),
 }
 
 _COMPILE_STDLIB = {
@@ -281,18 +282,19 @@ def runtime_lib_globs(native, windows):
 
 def _compiler_library(name, library, compiled, windows):
     """Declares one library that comes with the compiler."""
-    root = "{}/{}/".format(STDLIB, name)
+    archive = "{}/{}".format(STDLIB, library.archive)
+    root = archive.rpartition("/")[0] + "/"
     sys = Label("//ocaml/private/toolchain:emitter_sys")
     ext = archive_ext(windows)
-    bytecode = root + name + ".cma"
+    bytecode = archive + ".cma"
     ocaml_import(
         name = name,
         afiles = select({
-            sys: ["{}/{}{}".format(STDLIB, library.native, ext), root + name + ext],
+            sys: ["{}/{}{}".format(STDLIB, stub, ext) for stub in library.stubs] + [archive + ext],
             "//conditions:default": [],
         }) if compiled else [],
         archive = select({
-            sys: root + name + ".cmxa",
+            sys: archive + ".cmxa",
             "//conditions:default": bytecode,
         }) if compiled else bytecode,
         sigs = native.glob([root + "*.cmi"] + ([root + "*.cmx"] if compiled else [])),

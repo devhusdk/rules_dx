@@ -38,9 +38,16 @@ var compilerVersion = sync.OnceValue(func() []int {
 })
 
 type dunePackage struct {
-	programs map[string]string
-	modules  [][]sexp
-	copies   map[string]string
+	programs  map[string]string
+	modules   [][]sexp
+	copies    map[string]string
+	libraries []duneLibrary
+	made      map[string]bool
+}
+
+type duneLibrary struct {
+	name    string
+	modules []sexp
 }
 
 func readDune(args language.GenerateArgs, rep common.Reporter) *dunePackage {
@@ -51,17 +58,23 @@ func readDune(args language.GenerateArgs, rep common.Reporter) *dunePackage {
 	if !ok {
 		return nil
 	}
-	dune := &dunePackage{programs: make(map[string]string), copies: make(map[string]string)}
+	dune := &dunePackage{programs: make(map[string]string), copies: make(map[string]string), made: make(map[string]bool)}
 	copied := make(map[string]int)
+	joined := false
 	for _, stanza := range stanzas {
 		kind := ""
 		switch stanza.head() {
 		case "library":
+			dune.libraries = append(dune.libraries, duneLibrary{stanza.wrapper(), stanza.modules()})
 		case "executable", "executables":
 			kind = BinaryKind
 		case "test", "tests":
 			kind = TestKind
+		case "include_subdirs":
+			joined = !slices.Equal(atoms(stanza.list[1:]), []string{"no"})
+			continue
 		case "rule":
+			dune.makes(stanza)
 			if source, target := copyRule(stanza); target != "" && stanza.enabled() {
 				dune.copies[target] = source
 				copied[target]++
@@ -87,6 +100,9 @@ func readDune(args language.GenerateArgs, rep common.Reporter) *dunePackage {
 	}
 	if len(dune.modules) == 0 {
 		return nil
+	}
+	if joined {
+		dune.libraries = nil
 	}
 	for target, count := range copied {
 		if count > 1 {
@@ -136,6 +152,74 @@ func (d *dunePackage) builds(stem string) bool {
 
 func (d *dunePackage) kind(stem string) string {
 	return cmp.Or(d.programs[syntax.ModuleName(stem)], ModuleKind)
+}
+
+func (d *dunePackage) makes(rule sexp) {
+	for _, item := range rule.list {
+		if stem, source := strings.CutSuffix(item.atom, sourceExt); item.leaf && source {
+			d.made[syntax.ModuleName(stem)] = true
+		}
+		d.makes(item)
+	}
+}
+
+func (d *dunePackage) library(stem string) string {
+	if d == nil {
+		return ""
+	}
+	for _, library := range d.libraries {
+		if library.builds(syntax.ModuleName(stem)) {
+			return library.name
+		}
+	}
+	return ""
+}
+
+func (d *dunePackage) names(library string) bool {
+	return d != nil && slices.ContainsFunc(d.libraries, func(l duneLibrary) bool { return l.name == library })
+}
+
+func (d *dunePackage) unnamedLibraries(files []string) []string {
+	if d == nil {
+		return nil
+	}
+	var names []string
+	for _, library := range d.libraries {
+		module := syntax.ModuleName(library.name)
+		written := d.made[module] || slices.ContainsFunc(files, func(file string) bool {
+			stem, ext, _ := strings.Cut(file, ".")
+			return strings.HasPrefix(ext, "ml") && syntax.ModuleName(stem) == module
+		})
+		if library.name != "" && !(written && library.builds(module)) {
+			names = append(names, library.name)
+		}
+	}
+	return names
+}
+
+func (l duneLibrary) builds(module string) bool { return l.modules == nil || holds(l.modules, module) }
+
+func (s sexp) wrapper() string {
+	if !s.enabled() {
+		return ""
+	}
+	for _, field := range []string{"implements", "virtual_modules", "stdlib"} {
+		if _, written := s.field(field); written {
+			return ""
+		}
+	}
+	if wrapped, written := s.field("wrapped"); written && !slices.Equal(atoms(wrapped), []string{"true"}) {
+		return ""
+	}
+	if _, chosen := s.field("modules"); chosen && s.modules() == nil {
+		return ""
+	}
+	for _, field := range []string{"name", "public_name"} {
+		if names, _ := s.field(field); len(names) == 1 && isModuleName(names[0].atom) {
+			return names[0].atom
+		}
+	}
+	return ""
 }
 
 func isModuleName(stem string) bool {

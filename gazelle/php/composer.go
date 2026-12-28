@@ -56,6 +56,7 @@ func (a autoloadPaths) folders() []string {
 type composerDev struct {
 	dir              string
 	autoload, always autoloadPaths
+	bin              []string
 	err              error
 }
 
@@ -68,13 +69,18 @@ func nearestComposerDev(c *config.Config, rel string) (composerDev, error) {
 		var manifest struct {
 			Autoload    autoloadPaths `json:"autoload"`
 			AutoloadDev autoloadPaths `json:"autoload-dev"`
+			Bin         pathList      `json:"bin"`
 		}
 		err := common.ReadManifest(c.RepoRoot, path.Join(dir, composerManifest), func(content []byte) error {
 			return json.Unmarshal(content, &manifest)
 		})
-		return composerDev{dir: dir, autoload: manifest.AutoloadDev, always: manifest.Autoload, err: err}
+		return composerDev{dir: dir, autoload: manifest.AutoloadDev, always: manifest.Autoload, bin: manifest.Bin, err: err}
 	})
 	return dev, dev.err
+}
+
+func (d composerDev) runs(file string) bool {
+	return slices.ContainsFunc(d.bin, func(name string) bool { return path.Join(d.dir, name) == file })
 }
 
 func (d composerDev) covers(rel string) bool {

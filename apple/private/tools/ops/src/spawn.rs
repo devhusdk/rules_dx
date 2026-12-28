@@ -1,8 +1,7 @@
 use std::ffi::OsString;
 use std::path::Path;
 
-use dx_error::exit_byte;
-use dx_error::tool::{Failure, Outcome, reject, usage};
+use dx_error::tool::{Failure, Outcome, usage};
 
 use crate::simctl::template;
 use crate::xcode::Tools;
@@ -83,10 +82,10 @@ pub fn run(
     .chain(vars.iter().cloned())
     .map(|(name, value)| (format!("SIMCTL_CHILD_{name}"), value))
     .collect();
-    match tools.xcrun_inherit_with(&spawn, env) {
-        None => Err(reject(format!(
-            "xcrun simctl spawn ended without an exit code, so {program} has no result"
-        ))),
-        code => Ok(exit_byte(code)),
-    }
+    tools
+        .xcrun_inherit_with(&spawn, env)
+        .map_err(|failure| Failure {
+            message: format!("{}, so {program} has no result", failure.message),
+            ..failure
+        })
 }

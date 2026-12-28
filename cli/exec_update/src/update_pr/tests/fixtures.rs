@@ -387,6 +387,7 @@ pub(super) fn rules() -> Rules<'static> {
         max_prs: 5,
         patches: PatchDrops::default(),
         report: &|_| {},
+        sets: Vec::new(),
     }
 }
 

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use dx_error::tool::{Failure, Outcome, reject, usage};
 
-use crate::signing::value;
+use crate::signing::{lipo_archs, value};
 use crate::util::{in_work_dir, unzip};
 use crate::xcode::{Tools, components};
 
@@ -141,15 +141,9 @@ impl Check<'_> {
                 "library {identifier} has no binary {path}/{name}"
             )));
         }
-        let lipo = self
-            .tools
-            .xcrun(&["lipo", "-archs", &binary.to_string_lossy()]);
-        if !lipo.success() {
-            return Err(reject(format!(
-                "binary {identifier}/{path}/{name} is not a Mach-O file"
-            )));
-        }
-        let archs = lipo.stdout.trim_end_matches('\n').to_owned();
+        let shown = format!("binary {identifier}/{path}/{name}");
+        let archs = lipo_archs(self.tools, &binary, &shown)?
+            .map_err(|out| reject(out.explain(format!("{shown} is not a Mach-O file"))))?;
         let plist = framework.join("Info.plist");
         if !plist.is_file() {
             return Err(reject(format!(

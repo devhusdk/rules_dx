@@ -297,3 +297,34 @@ fn the_system_rc_is_under_program_data_on_windows_and_etc_elsewhere() {
         Some(PathBuf::from("/etc/bazel.bazelrc"))
     );
 }
+
+#[test]
+fn lines_are_split_the_way_bazel_splits_them() {
+    for (line, tokens) in [
+        (r"build C:\Users\me", &["build", "C:Usersme"][..]),
+        (r#"build "C:\\a b\"c" d"#, &["build", r#"C:\a b"c"#, "d"]),
+        (
+            r"build 'a\\b' c\ d \# # gone",
+            &["build", r"a\b", "c d", "#"],
+        ),
+        ("build a#gone", &["build", "a"]),
+        ("build 'a#b' \"\"", &["build", "a#b", ""]),
+    ] {
+        assert_eq!(tokenize(line), tokens, "{line}");
+    }
+}
+
+#[test]
+fn a_quoted_token_reads_back_unchanged() {
+    for token in [
+        r"--disk_cache=C:\Users\me\disk-cache",
+        r"--disk_cache=C:\Users\Jane Doe\cache",
+        r#"--test_env=A="b" 'c' #d"#,
+        r"\\server\share\",
+        "--plain=x",
+        "",
+    ] {
+        let line = format!("build {}", quote(token));
+        assert_eq!(tokenize(&line), ["build", token], "{line}");
+    }
+}

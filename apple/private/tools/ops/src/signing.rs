@@ -1,6 +1,7 @@
 use crate::xcode::CODESIGN;
 use alloc::collections::BTreeSet;
 use dx_error::exit_byte;
+use dx_error::stdio::eprint_line;
 use dx_error::tool::{Failure, missing, reject, usage};
 use std::collections::HashMap;
 use std::fs;
@@ -8,7 +9,7 @@ use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::util::Env;
+use crate::util::{Env, Output};
 use crate::xcode::{OPENSSL, PLUTIL, SECURITY, Tools};
 
 #[derive(Debug)]
@@ -83,7 +84,7 @@ impl<'a> Keychain<'a> {
     ) -> Result<Self, Failure> {
         let listing = tools.tool(SECURITY, &["list-keychains", "-d", "user"]);
         if !listing.success() {
-            return Err(usage("cannot list the user keychains"));
+            return Err(usage(listing.explain("cannot list the user keychains")));
         }
         let saved = search_list(&listing.stdout);
         let secret = random(tools)?;
@@ -136,27 +137,41 @@ impl<'a> Keychain<'a> {
                 format!("cannot grant codesign access to the {label} keychain"),
             ),
         ];
+        let redacted = |mut out: Output| {
+            for hidden in [&secret, &identity.password] {
+                if !hidden.is_empty() {
+                    out.stderr = out.stderr.replace(hidden.as_str(), "<redacted>");
+                }
+            }
+            out
+        };
         for (args, message) in steps {
-            if !tools.tool(SECURITY, &args).success() {
-                return Err(usage(message));
+            tools.check_stop()?;
+            let out = tools.tool(SECURITY, &args);
+            if !out.success() {
+                return Err(usage(redacted(out).explain(message)));
             }
         }
+        dx_atomic_fs::discard_file(&identity.p12);
+        tools.check_stop()?;
         keychain.saved = Some(saved.clone());
         let mut list = vec!["list-keychains", "-d", "user", "-s", &at];
         list.extend(saved.iter().map(String::as_str));
-        if !tools.tool(SECURITY, &list).success() {
-            return Err(usage(format!(
+        let added = tools.tool(SECURITY, &list);
+        if !added.success() {
+            return Err(usage(redacted(added).explain(format!(
                 "cannot add the {label} keychain to the search list"
-            )));
+            ))));
         }
         let found = tools.tool(SECURITY, &["find-identity", "-v", "-p", "codesigning", &at]);
         if !found.success() || !found.stdout.contains(&identity.sha1) {
-            return Err(usage(format!(
+            return Err(usage(redacted(found).explain(format!(
                 "{} holds no valid code signing identity {}",
                 cert.display(),
                 identity.sha1
-            )));
+            ))));
         }
+        tools.check_stop()?;
         Ok(keychain)
     }
 }
@@ -167,12 +182,23 @@ impl Drop for Keychain<'_> {
         if let Some(saved) = &self.saved {
             let mut list = vec!["list-keychains", "-d", "user", "-s"];
             list.extend(saved.iter().map(String::as_str));
-            drop(self.tools.tool(SECURITY, &list));
+            let restored = self.tools.tool(SECURITY, &list);
+            if !restored.success() {
+                eprint_line(format_args!(
+                    "{}",
+                    restored.explain("warning: cannot restore the keychain search list")
+                ));
+            }
         }
-        drop(
-            self.tools
-                .tool(SECURITY, &["delete-keychain", &text(&self.path)]),
-        );
+        let deleted = self
+            .tools
+            .tool(SECURITY, &["delete-keychain", &text(&self.path)]);
+        if !deleted.success() && self.path.exists() {
+            eprint_line(format_args!(
+                "{}",
+                deleted.explain("warning: cannot delete the signing keychain")
+            ));
+        }
     }
 }
 
@@ -286,13 +312,7 @@ pub fn macho(path: &Path) -> bool {
     }
     let mut magic = [0u8; 4];
     let read = File::open(path).and_then(|mut file| file.read_exact(&mut magic));
-    read.is_ok()
-        && matches!(
-            magic,
-            [0xce | 0xcf, 0xfa, 0xed, 0xfe]
-                | [0xfe, 0xed, 0xfa, 0xce | 0xcf]
-                | [0xca, 0xfe, 0xba, 0xbe | 0xbf]
-        )
+    read.is_ok() && mach_magic(&magic)
 }
 
 #[must_use]
@@ -303,19 +323,48 @@ pub fn value(tools: &Tools<'_>, key: &str, file: &Path) -> Option<String> {
         .then(|| out.stdout.trim_end_matches('\n').to_owned())
 }
 
+fn object_file(file: &Path) -> bool {
+    use std::io::Read as _;
+    let mut magic = Vec::new();
+    let read = File::open(file).and_then(|file| file.take(8).read_to_end(&mut magic));
+    read.is_ok() && (magic == b"!<arch>\n" || magic.get(..4).is_some_and(mach_magic))
+}
+
+fn mach_magic(magic: &[u8]) -> bool {
+    matches!(
+        magic,
+        [0xce | 0xcf, 0xfa, 0xed, 0xfe]
+            | [0xfe, 0xed, 0xfa, 0xce | 0xcf]
+            | [0xca, 0xfe, 0xba, 0xbe | 0xbf]
+    )
+}
+
+pub(crate) fn lipo_archs(
+    tools: &Tools<'_>,
+    file: &Path,
+    what: &str,
+) -> Result<Result<String, Output>, Failure> {
+    let out = tools.xcrun(&["lipo", "-archs", &text(file)]);
+    if out.success() {
+        return Ok(Ok(out.stdout.trim_end_matches('\n').to_owned()));
+    }
+    if out.code.is_none() {
+        return Err(missing(
+            out.explain(format!("cannot run xcrun lipo on {what}")),
+        ));
+    }
+    if object_file(file) {
+        return Err(reject(
+            out.explain(format!("cannot read the architectures of {what}")),
+        ));
+    }
+    Ok(Err(out))
+}
+
 #[inline]
 pub fn archs(tools: &Tools<'_>, binary: &str, executable: &str) -> Result<String, Failure> {
-    let out = tools.xcrun(&["lipo", "-archs", binary]);
-    if out.code.is_none() {
-        return Err(missing(format!(
-            "cannot start xcrun: {}",
-            out.stderr.trim()
-        )));
-    }
-    if !out.success() {
-        return Err(reject(format!("{executable} is not a Mach-O file")));
-    }
-    Ok(out.stdout.trim_end_matches('\n').to_owned())
+    lipo_archs(tools, Path::new(binary), executable)?
+        .map_err(|out| reject(out.explain(format!("{executable} is not a Mach-O file"))))
 }
 
 #[must_use]
@@ -401,9 +450,8 @@ pub fn base64_decode(encoded: &str) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-#[must_use]
 #[inline]
-pub fn fingerprint(tools: &Tools<'_>, file: &Path, form: &str) -> Option<String> {
+pub fn fingerprint(tools: &Tools<'_>, file: &Path, form: &str) -> Result<String, Output> {
     let out = tools.tool(
         OPENSSL,
         &[
@@ -417,15 +465,14 @@ pub fn fingerprint(tools: &Tools<'_>, file: &Path, form: &str) -> Option<String>
             "-sha1",
         ],
     );
-    let line = out.stdout.lines().next()?;
-    let print = line
-        .rsplit_once('=')?
-        .1
-        .chars()
-        .filter(|ch| *ch != ':')
-        .collect::<String>()
-        .to_uppercase();
-    (out.success() && !print.is_empty()).then_some(print)
+    let print = out
+        .stdout
+        .lines()
+        .next()
+        .and_then(|line| line.rsplit_once('='))
+        .map(|(_, print)| print.replace(':', "").to_uppercase())
+        .filter(|print| out.success() && !print.is_empty());
+    print.ok_or(out)
 }
 
 fn random(tools: &Tools<'_>) -> Result<String, Failure> {
@@ -434,7 +481,7 @@ fn random(tools: &Tools<'_>) -> Result<String, Failure> {
     if out.success() && !secret.is_empty() {
         Ok(secret)
     } else {
-        Err(usage("cannot create a random password"))
+        Err(usage(out.explain("cannot create a random password")))
     }
 }
 
@@ -445,11 +492,11 @@ pub fn read_identity(
     cert: &Path,
     password_file: &Path,
 ) -> Result<Identity, Failure> {
-    let unreadable = || {
-        usage(format!(
+    let unreadable = |out: &Output| {
+        usage(out.explain(format!(
             "cannot read {} with the password in --password-file",
             cert.display()
-        ))
+        )))
     };
     let source = format!("file:{}", password_file.display());
     let pem = work.join("identity.pem");
@@ -475,31 +522,33 @@ pub fn read_identity(
         ],
     );
     let p12 = work.join("identity.p12");
-    let exported = read.success()
-        && tools
-            .tool(
-                OPENSSL,
-                &[
-                    "pkcs12",
-                    "-export",
-                    "-in",
-                    &text(&pem),
-                    "-passout",
-                    &format!("file:{}", transfer.display()),
-                    "-keypbe",
-                    "PBE-SHA1-3DES",
-                    "-certpbe",
-                    "PBE-SHA1-3DES",
-                    "-macalg",
-                    "sha1",
-                    "-out",
-                    &text(&p12),
-                ],
-            )
-            .success();
+    let exported = if read.success() {
+        tools.tool(
+            OPENSSL,
+            &[
+                "pkcs12",
+                "-export",
+                "-in",
+                &text(&pem),
+                "-passout",
+                &format!("file:{}", transfer.display()),
+                "-keypbe",
+                "PBE-SHA1-3DES",
+                "-certpbe",
+                "PBE-SHA1-3DES",
+                "-macalg",
+                "sha1",
+                "-out",
+                &text(&p12),
+            ],
+        )
+    } else {
+        read
+    };
     dx_atomic_fs::discard_file(&pem);
-    if !exported || fs::metadata(&p12).map_or(true, |meta| meta.len() == 0) {
-        return Err(unreadable());
+    dx_atomic_fs::discard_file(&transfer);
+    if !exported.success() || fs::metadata(&p12).map_or(true, |meta| meta.len() == 0) {
+        return Err(unreadable(&exported));
     }
     let certs = work.join("identity-cert.pem");
     let listed = tools.tool(
@@ -519,10 +568,11 @@ pub fn read_identity(
     let fingerprinted = if listed.success() {
         fingerprint(tools, &certs, "PEM")
     } else {
-        None
+        Err(listed)
     };
-    let sha1 = fingerprinted
-        .ok_or_else(|| usage(format!("{} holds no signing certificate", cert.display())))?;
+    let sha1 = fingerprinted.map_err(|out| {
+        usage(out.explain(format!("{} holds no signing certificate", cert.display())))
+    })?;
     Ok(Identity {
         p12,
         password,
@@ -540,6 +590,7 @@ fn search_list(listing: &str) -> Vec<String> {
 
 #[inline]
 pub fn codesign(tools: &Tools<'_>, args: &[&str]) -> Result<(), Failure> {
+    tools.check_stop()?;
     let out = tools.tool(CODESIGN, args);
     if out.success() {
         return Ok(());
@@ -557,13 +608,15 @@ pub fn codesign(tools: &Tools<'_>, args: &[&str]) -> Result<(), Failure> {
     })
 }
 
-#[must_use]
 #[inline]
-pub fn describe(tools: &Tools<'_>, flags: &[&str], target: &Path) -> Option<String> {
+pub fn describe(tools: &Tools<'_>, flags: &[&str], target: &Path) -> Result<String, Output> {
     let mut args = flags.to_vec();
     let at = text(target);
     args.push(&at);
     let out = tools.tool(CODESIGN, &args);
-    out.success()
-        .then(|| format!("{}{}", out.stdout, out.stderr))
+    if out.success() {
+        Ok(format!("{}{}", out.stdout, out.stderr))
+    } else {
+        Err(out)
+    }
 }

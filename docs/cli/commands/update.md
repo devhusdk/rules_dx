@@ -35,7 +35,7 @@ dx update
 dx update --apply
 ```
 
-The check runs `bazel mod deps --lockfile_mode=error` and writes nothing. `--apply` runs `bazel mod deps --lockfile_mode=update` and keeps the new file. With selectors, `--apply` refreshes the file only when it updated a set, and a check skips it. `--offline` skips it too. A workspace with no lock file is not checked.
+The check runs `bazel mod deps --lockfile_mode=error` and writes nothing. `--apply` runs `bazel mod deps --lockfile_mode=update` and keeps the new file. With selectors, `--apply` refreshes the file only when it updated a set, and a check skips it. `--offline` skips it too. With no lock file, dx prints `not checked:` or `not updated:` with the command that creates it, and JSON emits an `update_unchecked` notice. The exit code is unchanged.
 
 ### Registries
 
@@ -399,7 +399,9 @@ The body lists each package as `old -> new` with:
 - a `prerelease` mark;
 - the changed lock files with line counts.
 
-A lock tool can also move or add another package that an update needs. The body does not list such a package, and `--min-age` and `--automerge` do not look at it. Read the lock diff to see it.
+A lock tool can also move, add or remove another package that an update needs. The body lists each one under `The lock tool also moved`, and `--automerge` counts it: a new package or a new prerelease needs `all`. `--min-age` does not check the age of these packages.
+
+When dx cannot read a changed lock file, the body says so, and only `--automerge=all` merges it.
 
 ### Skipped updates
 

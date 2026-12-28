@@ -158,7 +158,10 @@ fn only_unix_hosts_get_a_nested_writable_path() {
     let shared = scratch.path().join("dx-nested");
     let machine = Machine::local().file(
         "/ws/.bazelrc",
-        &format!("test --test_env=DX_NESTED_SHARED={}\n", shared.display()),
+        &format!(
+            "test {}\n",
+            dx_rc::quote(&format!("--test_env=DX_NESTED_SHARED={}", shared.display()))
+        ),
     );
     let lines = dx_rc::load_rc(
         &|name| machine.env.get(name).cloned(),

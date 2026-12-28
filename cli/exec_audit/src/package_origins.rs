@@ -30,19 +30,34 @@ pub fn package_origins(workspace: &Path, set: &ResolvedSet) -> Result<Origins, A
 
 fn locked_packages(workspace: &Path, set: &ResolvedSet) -> Result<Vec<LockedPackage>, AuditError> {
     let policy = audit_policy::load_security_policy(workspace)?;
-    let files: Vec<&String> = match set.ecosystem {
-        Ecosystem::Go => set.manifests.iter().collect(),
-        Ecosystem::Hex => dependency_sets::json_locks(set).collect(),
-        _ => set.locks.iter().collect(),
-    };
     let mut packages = Vec::new();
-    for rel in files {
+    for rel in version_files(set) {
         if let Some(text) = audit_policy::read_policy_text(workspace, rel)? {
             packages.append(&mut parse_one_lock(workspace, set.ecosystem, rel, &text)?);
         }
     }
     let _mirrored = resolve_mirrors(&policy, &mut packages);
     Ok(packages)
+}
+
+#[must_use]
+#[inline]
+pub fn version_files(set: &ResolvedSet) -> Vec<&String> {
+    match set.ecosystem {
+        Ecosystem::Go => set.manifests.iter().collect(),
+        Ecosystem::Hex => dependency_sets::json_locks(set).collect(),
+        _ => set.locks.iter().collect(),
+    }
+}
+
+#[inline]
+pub fn lock_packages(
+    workspace: &Path,
+    ecosystem: Ecosystem,
+    rel: &str,
+    text: &str,
+) -> Result<Vec<LockedPackage>, AuditError> {
+    parse_one_lock(workspace, ecosystem, rel, text)
 }
 
 fn locked_registries(

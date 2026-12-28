@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use dx_error::tool::{Failure, Outcome, reject, usage};
 
-use crate::signing::{descendants, is_link, value};
+use crate::signing::{descendants, is_link, lipo_archs, value};
 use crate::util::{in_work_dir, unzip};
 use crate::xcode::{CODESIGN, Tools, components, newest};
 
@@ -91,11 +91,9 @@ impl Check<'_> {
             self.name,
             file.strip_prefix(&self.root).unwrap_or(file).display()
         );
-        let lipo = self.tools.xcrun(&["lipo", "-archs", &path]);
-        if !lipo.success() {
+        let Ok(archs) = lipo_archs(self.tools, file, &rel)? else {
             return Ok(None);
-        }
-        let archs = lipo.stdout.trim_end_matches('\n');
+        };
         if archs != self.arch {
             return Err(reject(format!(
                 "{rel} carries '{archs}', want {}",
@@ -105,7 +103,12 @@ impl Check<'_> {
         let otool = self
             .tools
             .xcrun(&["otool", "-arch", self.arch, "-l", &path]);
-        let found = parse_loads(if otool.success() { &otool.stdout } else { "" });
+        if !otool.success() {
+            return Err(reject(
+                otool.explain(format!("cannot read the load commands of {rel}")),
+            ));
+        }
+        let found = parse_loads(&otool.stdout);
         let platforms: Vec<&str> = found.platforms.iter().map(String::as_str).collect();
         if platforms != ["1"] {
             return Err(reject(format!(

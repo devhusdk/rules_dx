@@ -152,7 +152,11 @@ fn a_clean_check_is_not_rerun_until_an_input_changes() {
     let outside = dx_test_scratch::tempdir("dx-generate-outside-rc-");
     let rc = outside.path().join("extra.rc");
     dx_test_scratch::write_settled(outside.path(), "extra.rc", "build --jobs=1\n").expect("rc");
-    write_settled(&harness, ".bazelrc", &format!("import {}\n", rc.display()));
+    write_settled(
+        &harness,
+        ".bazelrc",
+        &format!("import {}\n", rc.display().to_string().replace('\\', "/")),
+    );
     run("import");
     let imported = launches();
     dx_test_scratch::write_settled(outside.path(), "extra.rc", "build --jobs=2\n").expect("rc");

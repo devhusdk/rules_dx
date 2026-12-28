@@ -184,6 +184,15 @@ mod tests {
             stderr(&no_action)
         );
 
+        let header_only = workspace(PROBE, "/usr/bin/gcc");
+        let partly = qualify(&header_only, &["--target", "//pkg:headers"]);
+        assert_exit_code(&partly, 1);
+        assert!(
+            stderr(&partly).contains("no compile action for //pkg:headers"),
+            "{}",
+            stderr(&partly)
+        );
+
         let other_compiler = workspace(PROBE, "/usr/bin/clang");
         let no_banner = qualify(&other_compiler, &[]);
         assert_exit_code(&no_banner, 1);

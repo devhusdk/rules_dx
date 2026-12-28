@@ -6,6 +6,13 @@ url="https://github\.com/(${name}/${name})/(pull|issues)/([0-9]+)"
 short="(${name}/${name})#([0-9]+)"
 bare='#([0-9]+)'
 release_word='(^|[^[:alnum:]_])release([^[:alnum:]_]|$)'
+errors="${RUNNER_TEMP:?}/lookup-errors"
+
+warn_lookup_failed() {
+  local error
+  error="$(<"${errors}")"
+  echo "::warning title=Lookup failed::#${1}: could not look up ${2}: ${error//$'\n'/%0A}"
+}
 
 ask_for_blocker() {
   local issue=$1 comments
@@ -18,17 +25,26 @@ This issue has the \`blocked\` label but no \`Blocked on:\` line in its body. Ad
 }
 
 check_release() {
-  local issue=$1 repo=$2 number=$3 sha tag status
-  sha="$(gh api "repos/${repo}/pulls/${number}" --jq 'select(.merged_at != null) | .merge_commit_sha' 2>/dev/null)" || sha=
+  local issue=$1 repo=$2 number=$3 ref=$4 sha tag status
+  if ! sha="$(gh api "repos/${repo}/pulls/${number}" --jq 'select(.merged_at != null) | .merge_commit_sha' 2>"${errors}")"; then
+    warn_lookup_failed "${issue}" "${ref}"
+    return
+  fi
   if [[ -z ${sha} ]]; then
     return
   fi
-  tag="$(gh api "repos/${repo}/releases/latest" --jq .tag_name 2>/dev/null)" || tag=
-  if [[ -z ${tag} ]]; then
-    echo "::warning title=No release to check::#${issue}: ${repo} has no latest GitHub release"
+  if ! tag="$(gh api "repos/${repo}/releases/latest" --jq .tag_name 2>"${errors}")"; then
+    if grep -Fq "(HTTP 404)" "${errors}"; then
+      echo "::warning title=No release to check::#${issue}: ${repo} has no latest GitHub release"
+    else
+      warn_lookup_failed "${issue}" "${ref}"
+    fi
     return
   fi
-  status="$(gh api "repos/${repo}/compare/${tag}...${sha}" --jq .status 2>/dev/null)" || status=
+  if ! status="$(gh api "repos/${repo}/compare/${tag}...${sha}" --jq .status 2>"${errors}")"; then
+    warn_lookup_failed "${issue}" "${ref}"
+    return
+  fi
   if [[ ${status} == behind || ${status} == identical ]]; then
     settled=true
     how="released in ${tag}"
@@ -36,8 +52,13 @@ check_release() {
 }
 
 check_closed() {
-  local repo=$1 number=$2
-  settled="$(gh api "repos/${repo}/issues/${number}" --jq 'if .pull_request then (.pull_request.merged_at != null) else (.state == "closed") end' 2>/dev/null)" || settled=unknown
+  local issue=$1 repo=$2 number=$3 ref=$4
+  local closed
+  if ! closed="$(gh api "repos/${repo}/issues/${number}" --jq 'if .pull_request then (.pull_request.merged_at != null) else (.state == "closed") end' 2>"${errors}")"; then
+    warn_lookup_failed "${issue}" "${ref}"
+    return
+  fi
+  settled="${closed}"
   how=closed
 }
 
@@ -84,9 +105,9 @@ while IFS=$'\t' read -r issue line <&3; do
     settled=false
     how=
     if [[ ${release} == true && ${repo,,} != "${GH_REPO,,}" ]]; then
-      check_release "${issue}" "${repo}" "${number}"
+      check_release "${issue}" "${repo}" "${number}" "${ref}"
     else
-      check_closed "${repo}" "${number}"
+      check_closed "${issue}" "${repo}" "${number}" "${ref}"
     fi
     written+="${written:+, }${ref} ${how}"
     if [[ ${settled} != true ]]; then

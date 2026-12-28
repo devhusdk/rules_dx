@@ -79,7 +79,10 @@ fn update_check_reports_the_root_lock_and_never_writes_it() {
         let harness = locked_workspace("update-lock-check", recorded);
         let (code, out, err) = harness.run(&["update", "--output=json"]);
         assert_eq!(code, want_exit, "{out}{err}");
-        assert!(event_codes(&json_events(&out)).contains(&want_code), "{out}");
+        assert!(
+            event_codes(&json_events(&out)).contains(&want_code),
+            "{out}"
+        );
         assert_eq!(lock_text(&harness), "kept\n");
         assert_eq!(lockfile_modes(&harness), ["error"]);
     }

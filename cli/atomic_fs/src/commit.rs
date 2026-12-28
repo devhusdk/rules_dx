@@ -4,7 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use super::managed::{
-    EntryKind, PointerKind, classify, create_pointer, publish_pointer, remove_managed,
+    EntryKind, PointerKind, classify, create_pointer, publish_pointer_with, remove_managed,
 };
 #[cfg(test)]
 use core::cell::Cell;
@@ -184,23 +184,47 @@ fn under_a_file(path: &Path) -> bool {
 
 #[inline]
 pub fn publish_pointer_swap(swap: &PointerSwap) -> Result<(), CommitError> {
+    publish_pointer_swap_with(swap, cfg!(windows), &|from, to| fs::rename(from, to))
+}
+
+fn publish_pointer_swap_with(
+    swap: &PointerSwap,
+    clear_directory_link: bool,
+    rename: &dyn Fn(&Path, &Path) -> io::Result<()>,
+) -> Result<(), CommitError> {
     clear_stale_stage(&swap.stage)?;
     create_pointer(&swap.target, &swap.stage, swap.kind).map_err(|error| CommitError::Install {
         reason: format!("cannot stage {}: {error}", swap.stage.display()),
     })?;
-    publish_pointer(&swap.stage, &swap.current, swap.kind, cfg!(windows)).map_err(|error| {
+    let prior = present(&swap.current);
+    publish_pointer_with(
+        &swap.stage,
+        &swap.current,
+        swap.kind,
+        clear_directory_link,
+        rename,
+    )
+    .map_err(|error| {
+        let outcome = match (prior, present(&swap.current)) {
+            (true, true) => "; the prior pointer is preserved",
+            (true, false) => "; no pointer is there now, run the command again",
+            (false, _) => "",
+        };
         CommitError::Install {
             reason: format!(
-                "cannot publish {}: {error}; the prior pointer is preserved",
+                "cannot publish {}: {error}{outcome}",
                 swap.current.display()
             ),
         }
     })
 }
 
+fn present(path: &Path) -> bool {
+    classify(path).is_ok_and(|kind| kind != EntryKind::Missing)
+}
+
 #[inline]
 pub fn recover_tree_swap(swap: &TreeSwap) -> Result<(), CommitError> {
-    let present = |path: &Path| classify(path).is_ok_and(|kind| kind != EntryKind::Missing);
     if !present(&swap.retired) || present(&swap.current) {
         return Ok(());
     }
@@ -220,7 +244,7 @@ fn publish_tree_swap_with(
     swap: &TreeSwap,
     rename: &dyn Fn(&Path, &Path) -> io::Result<()>,
 ) -> Result<(), CommitError> {
-    let retired = classify(&swap.current).is_ok_and(|kind| kind != EntryKind::Missing);
+    let retired = present(&swap.current);
     if retired {
         rename(&swap.current, &swap.retired).map_err(|error| CommitError::Install {
             reason: format!("cannot retire current tree: {error}"),

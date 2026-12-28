@@ -3,7 +3,7 @@ use std::os::unix::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
 
 use dx_apple_ops::spawn::run;
-use dx_apple_ops::util::{Cmd, Output, Runner as _, System};
+use dx_apple_ops::util::{Cmd, Output};
 use dx_apple_ops::xcode::{Tools, XCRUN};
 use dx_apple_ops_fake::{Fake, args, fail, ok};
 use dx_error::tool::Outcome;
@@ -132,17 +132,13 @@ fn the_exit_code_of_the_test_is_returned() {
 
 #[test]
 fn a_spawn_killed_by_a_signal_fails() {
-    let fake = booted(|| Output {
-        code: System.inherit(&Cmd {
-            args: args(&["-c", "kill -KILL $$"]),
-            env: Vec::new(),
-            program: "/bin/sh".to_owned(),
-        }),
-        ..Output::default()
-    });
+    let fake = booted(|| fail(-9, ""));
     let failure = start(&fake, &request(), []).unwrap_err();
-    assert_eq!(failure.code, 1);
-    assert!(failure.message.contains(BINARY), "{}", failure.message);
+    assert_eq!(failure.code, 137);
+    assert_eq!(
+        failure.message,
+        format!("{XCRUN} was ended by signal 9, so {BINARY} has no result")
+    );
 }
 
 #[test]

@@ -7,7 +7,7 @@ PhpInfo = provider(
     fields = {
         "autoload_files": "Depset of sources Composer requires on every run (its `files` autoload).",
         "package_files": "Depset of every file of the Composer packages of the target and its deps, manifests included.",
-        "packages": "Depset of Composer package structs: name, version, manifest (File), root (exec path of the package root), tree (the shared copy, None for a package without files) and autoload (the autoload.php beside that copy).",
+        "packages": "Depset of Composer package structs: name, version, manifest (File), root (exec path of the package root), tree (the shared copy, None for a package without files), autoload (the autoload.php beside that copy) and extensions (the marker that PHP has the extensions it requires, None when it requires none).",
         "transitive_srcs": "Depset of every PHP source of the target and its deps.",
     },
 )

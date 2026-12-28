@@ -128,7 +128,12 @@ def _autoload(ctx, info, suffix, bootstrap = None):
     ctx.actions.run(
         executable = php.interpreter,
         arguments = ["-n", ctx.file._tool.path, "autoload", args],
-        inputs = depset([ctx.file._tool, ctx.file._composer] + ([bootstrap] if bootstrap else []), transitive = [info.transitive_srcs, info.package_files]),
+        inputs = depset(
+            [ctx.file._tool, ctx.file._composer] +
+            ([bootstrap] if bootstrap else []) +
+            [package.extensions for package in info.packages.to_list() if package.extensions],
+            transitive = [info.transitive_srcs, info.package_files],
+        ),
         outputs = outputs.values(),
         mnemonic = "PhpAutoload",
         progress_message = "Writing the Composer autoloader of %{label}",
@@ -373,6 +378,27 @@ php_package_tree = rule(
     toolchains = [EXEC_TOOLCHAIN_TYPE],
 )
 
+def _check_extensions(ctx):
+    """Checks once per package, not in each program, that PHP has the extensions the package requires; returns the marker, or None when it requires none."""
+    extensions = [
+        name.removeprefix("ext-")
+        for name in json.decode(ctx.attr.manifest_json).get("require") or {}
+        if name.startswith("ext-")
+    ]
+    if not extensions:
+        return None
+    marker = ctx.actions.declare_file(ctx.label.name + ".extensions.ok")
+    ctx.actions.run(
+        executable = ctx.toolchains[EXEC_TOOLCHAIN_TYPE].php.interpreter,
+        arguments = ["-n", ctx.file._tool.path, "extensions", marker.path, ctx.attr.package] + extensions,
+        inputs = [ctx.file._tool],
+        outputs = [marker],
+        mnemonic = "PhpExtensions",
+        progress_message = "Checking the PHP extensions of %{label}",
+        toolchain = EXEC_TOOLCHAIN_TYPE,
+    )
+    return marker
+
 def _php_composer_package_impl(ctx):
     deps = [dep[PhpInfo] for dep in ctx.attr.deps]
     manifest = ctx.actions.declare_file(ctx.label.name + ".installed.json")
@@ -383,6 +409,7 @@ def _php_composer_package_impl(ctx):
         manifest = manifest,
         tree = ctx.file.tree if ctx.files.srcs else None,
         autoload = ctx.file.autoload,
+        extensions = _check_extensions(ctx),
         root = "/".join([part for part in [ctx.label.repo_root, ctx.label.package, ctx.attr.files_root] if part]),
     )
     return [
@@ -407,6 +434,8 @@ php_composer_package = rule(
         "srcs": attr.label_list(allow_files = True, doc = "Every file of the package."),
         "tree": attr.label(mandatory = True, allow_single_file = True, doc = "The php_package_tree of the package."),
         "version": attr.string(mandatory = True, doc = "The locked package version."),
+        "_tool": attr.label(default = _TOOL, allow_single_file = True, cfg = "exec", doc = "The build-time helper script."),
     },
     provides = [PhpInfo],
+    toolchains = [EXEC_TOOLCHAIN_TYPE],
 )

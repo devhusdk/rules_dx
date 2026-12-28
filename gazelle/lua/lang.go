@@ -190,7 +190,7 @@ func (l *luaLang) generate(args language.GenerateArgs, kinds map[string]rule.Kin
 	for i, r := range result.Gen {
 		if names, ok := common.UnwrapImportSet(result.Imports[i]); ok && parsed[r] != nil {
 			result.Imports[i] = common.ImportSet{
-				ImportScope: common.ImportScope{Conditional: parsed[r].conditional(names)},
+				Conditional: parsed[r].conditional(names),
 				Names:       names,
 			}
 		}

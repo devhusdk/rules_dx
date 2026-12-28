@@ -178,6 +178,7 @@ def _checks():
             ]),
             ["bin/ocamlrun", "lib/libzstd.so.1"],
         ),
+        expect_contains("dune package build leaves out names that are no labels", dune_package_build("a", ["a"], "//d", "//r:d.bzl"), "\"**/*:*\", \"**/*:*/**\""),
         expect_contains("dune package build passes hub deps", dune_package_build("a", ["a"], "//d", "//r:d.bzl", ["//b"]), "deps = [\"//b\"]"),
         expect_contains("dune package build names the libraries", dune_package_build("a-b", ["a_b", "unix/a_unix"], "//d", "//r:d.bzl"), "libraries = [\"a_b\", \"unix/a_unix\"]"),
         expect_equal(

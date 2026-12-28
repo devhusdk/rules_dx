@@ -5,6 +5,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
+    use bzip2 as _;
     use dx_archive::gzip;
     use dx_archive_testing::RawTar;
     use dx_lock::{Args, Download, Error, Lock, Outcome, Spec};
@@ -54,7 +55,13 @@ url {
 
     const COMPILER: &str = "5.5.2";
 
-    const CONF_SUM: &str = "opam-version: \"2.0\"\ndepends: [\"fmt-lite\"]\nflags: conf\n";
+    const CONF_SUM: &str = r#"opam-version: "2.0"
+depends: [
+  "fmt-lite"
+  ("conf-sum-i686" {os = "win32"} | "conf-sum-x86_64" {os = "win32" & os-distribution != "cygwin"})
+]
+flags: conf
+"#;
 
     const CHECKER: &str = r#"opam-version: "2.0"
 depends: ["ocaml" "conf-sum"]
@@ -282,6 +289,24 @@ url { src: "http://example.org/checker-2.0.0.tbz" checksum: "sha256={sha256}" }
             .expect("packages");
         assert_eq!(packages[0].deps, Vec::<String>::new());
         assert_eq!(packages[0].extra[UNPINNED], serde_json::json!(["fmt-lite"]));
+    }
+
+    #[test]
+    fn a_dependency_for_another_platform_is_not_missing() {
+        let pins = [
+            ("checker", "2.0.0"),
+            ("conf-sum", "1"),
+            ("fmt-lite", "0.9.0"),
+        ]
+        .map(|(name, version)| (name.to_owned(), version.to_owned()));
+        let source = repository();
+        let site = Site::default();
+        let packages = opam(source.path(), &site)
+            .packages(&BTreeMap::from(pins), None)
+            .expect("packages");
+        assert_eq!(packages[0].name, "checker");
+        assert_eq!(packages[0].deps, ["fmt-lite"]);
+        assert_eq!(packages[0].extra.get(UNPINNED), None);
     }
 
     #[test]

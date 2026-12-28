@@ -17,4 +17,5 @@ name = "resolve_test"
 path = "resolve_test.rs"
 
 [dependencies]
+bzip2 = "0.6"
 serde_json = "1"

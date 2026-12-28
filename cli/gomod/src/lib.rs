@@ -583,14 +583,42 @@ pub fn remove_require(text: &str, module: &str) -> Result<String, GoEditError> {
     if lines.is_empty() {
         return Err(GoEditError::NotFound);
     }
-    let out: String = text
-        .split_inclusive('\n')
-        .zip(1_usize..)
-        .filter(|(_, line)| !lines.contains(line))
-        .map(|(kept, _)| kept)
-        .collect();
+    let out = without_lines(text, &lines);
     drop(parse_mod(&out).map_err(GoEditError::Invalid)?);
     Ok(out)
+}
+
+fn without_lines(text: &str, removed: &[usize]) -> String {
+    let mut kept: Vec<(usize, &str)> = Vec::new();
+    let mut lines = text
+        .split_inclusive('\n')
+        .zip(1_usize..)
+        .filter(|(_, line)| !removed.contains(line))
+        .map(|(raw, line)| (line, raw))
+        .peekable();
+    while let Some((line, raw)) = lines.next() {
+        let closed = kept
+            .iter()
+            .rposition(|last| !last.1.trim().is_empty())
+            .filter(|_| raw.trim() == ")")
+            .filter(|open| {
+                kept.get(*open).is_some_and(|(at, opening)| {
+                    opening.split_whitespace().eq(["require", "("])
+                        && removed.iter().any(|gone| (*at..line).contains(gone))
+                })
+            });
+        match closed {
+            Some(open) => {
+                kept.truncate(open);
+                let separated = kept.last().is_some_and(|last| last.1.trim().is_empty());
+                if separated && lines.peek().is_none_or(|next| next.1.trim().is_empty()) {
+                    kept.truncate(kept.len().saturating_sub(1));
+                }
+            }
+            None => kept.push((line, raw)),
+        }
+    }
+    kept.into_iter().map(|(_, raw)| raw).collect()
 }
 
 #[inline]

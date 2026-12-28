@@ -70,6 +70,7 @@ common:ci --build_metadata=DISABLE_COMMIT_STATUS_REPORTING=true
 common:ci --//config:cross_tests
 common:ci --repo_env=GOPROXY=https://proxy.golang.org|https://goproxy.io
 coverage:ci --config=ci-cov
+coverage:ci --combined_report=none
 common:ci-cov --collect_code_coverage
 common:ci-cov --instrument_test_targets
 common:ci-cov --instrumentation_filter=^//

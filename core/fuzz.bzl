@@ -1,12 +1,14 @@
 """The libFuzzer binary rule and runner shared by the fuzz macros."""
 
-load("//core:platform_key.bzl", "except_on", "exe_name", "on_windows", "only_on")
+load("//core:platform_key.bzl", "except_on", "exe_name", "on_os", "on_windows", "only_on")
 load("//core:wrapper.bzl", "dx_pick_kwargs", "dx_run_env_attrs", "dx_run_environment", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_symlink_with_siblings")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE")
 load(":fuzz_bench.bzl", "dx_public_tags", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
 load(":no_coverage.bzl", "no_coverage_transition")
 
 visibility(["//cc/...", "//core/...", "//d/...", "//dart/...", "//dotnet/...", "//elixir/...", "//erlang/...", "//fortran/...", "//go/...", "//java/...", "//javascript/...", "//lua/...", "//ocaml/...", "//php/...", "//python/...", "//ruby/...", "//rust/...", "//swift/...", "//typescript/..."])
+
+DX_LLVM_ASAN_DYLIB = on_os([], macos = [Label("@llvm//runtimes/compiler-rt:clang_rt.asan.shared")])
 
 def _asan_fuzzer_transition_impl(_settings, attr):
     return {
@@ -37,6 +39,7 @@ def _dx_fuzz_binary_impl(ctx):
 dx_fuzz_binary = rule(
     implementation = _dx_fuzz_binary_impl,
     attrs = dx_runtime_dlls_attr() | {
+        "runtime_dlls": attr.label_list(doc = "Shared libraries symlinked next to the executable, such as the AddressSanitizer dylib on macOS.", allow_files = [".dll", ".dylib"]),
         "binary": attr.label(doc = "Binary the runner executes.", executable = True, cfg = "target", mandatory = True),
         "data": attr.label_list(doc = "Files that `args` may expand; `binary` brings them at run time.", allow_files = True),
         "asan": attr.bool(default = True, doc = "Build `binary` with AddressSanitizer."),

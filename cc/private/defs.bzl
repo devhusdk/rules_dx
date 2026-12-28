@@ -11,7 +11,7 @@ load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
 load("//config:optional_cc.bzl", "MISSING_CC_LANGUAGE")
 load("//core:cc_driver.bzl", "on_cl")
 load("//core:debug_symbols.bzl", "dx_debug_symbols")
-load("//core:fuzz.bzl", "dx_fuzz_test", "dx_libfuzzer_inputs")
+load("//core:fuzz.bzl", "DX_LLVM_ASAN_DYLIB", "dx_fuzz_test", "dx_libfuzzer_inputs")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_reset_transition", "dx_msvc_crt_validate")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage", "dx_optional_cc_toolchain")
@@ -403,7 +403,7 @@ def cc_libfuzzer_inputs(name, tags):
 def cc_fuzz_test(name, *, srcs = None, deps = None, visibility = None, tags = None, copts = None, linkopts = None, **kwargs):
     """A libFuzzer binary with AddressSanitizer, which Windows leaves out."""
     fuzzer = cc_libfuzzer_inputs(name, tags)
-    dx_fuzz_test(name, cc_binary, {"srcs": srcs, "deps": (deps or []) + fuzzer.driver, "copts": fuzzer.copts + (copts or []), "linkopts": fuzzer.linkopts + (linkopts or [])}, tags = tags, visibility = visibility, windows_libfuzzer = True, **kwargs)
+    dx_fuzz_test(name, cc_binary, {"srcs": srcs, "deps": (deps or []) + fuzzer.driver, "copts": fuzzer.copts + (copts or []), "linkopts": fuzzer.linkopts + (linkopts or [])}, tags = tags, visibility = visibility, windows_libfuzzer = True, fuzz_kwargs = {"runtime_dlls": DX_LLVM_ASAN_DYLIB}, **kwargs)
 
 def cc_bench(name, *, srcs = None, visibility = None, tags = None, deps = None, **kwargs):
     """A Google Benchmark binary plus a `<name>` runner that writes dx-bench.json for `dx bench`."""

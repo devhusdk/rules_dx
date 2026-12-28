@@ -19,7 +19,10 @@ impl Captured {
     pub(crate) fn first_reason(&self) -> &str {
         self.text
             .lines()
-            .find(|line| !line.trim().is_empty() && !line.trim_start().starts_with("at "))
+            .find(|line| {
+                let line = line.trim_start();
+                !line.is_empty() && !line.starts_with("at ") && !line.starts_with("Picked up ")
+            })
             .unwrap_or_default()
     }
 

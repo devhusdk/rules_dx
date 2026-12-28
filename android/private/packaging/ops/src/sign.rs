@@ -353,14 +353,21 @@ fn upload_algorithm(keytool: &Path, key: &Key, shown: &str) -> Result<&'static s
             .arg("-alias")
             .arg(&key.alias),
     );
+    if listed.code.is_none() {
+        return Err(missing(format!(
+            "cannot sign {shown}: keytool did not run: {}",
+            listed.text.trim()
+        )));
+    }
     if !listed.success() {
         return Err(reject(format!(
-            "jarsigner could not sign {shown}: keystore or alias rejected"
+            "cannot sign {shown}: keytool could not read the upload key: {}",
+            listed.first_reason()
         )));
     }
     signature_algorithm(&listed.text).ok_or_else(|| {
         reject(format!(
-            "jarsigner could not sign {shown}: the upload key must be RSA or EC"
+            "cannot sign {shown}: the upload key must be RSA or EC"
         ))
     })
 }

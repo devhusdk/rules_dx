@@ -1,10 +1,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use dx_error::tool::{Failure, missing, usage};
+use dx_error::exit_byte;
+use dx_error::tool::{Failure, Outcome, missing, usage};
 
 use crate::signing::app_bundles;
-use crate::util::{Cmd, Env, Output, Runner};
+use crate::util::{Cmd, Env, Exit, Output, Runner};
 
 pub const XCRUN: &str = "/usr/bin/xcrun";
 pub const XCODE_SELECT: &str = "/usr/bin/xcode-select";
@@ -51,10 +52,32 @@ impl Tools<'_> {
         }
     }
 
-    #[must_use]
+    fn inherit(&self, cmd: &Cmd) -> Outcome {
+        let program = &cmd.program;
+        match self.runner.inherit(cmd) {
+            Ok(Exit::Signal(signal)) => Err(Failure {
+                code: signal_code(signal),
+                message: format!("{program} was ended by signal {signal}"),
+            }),
+            Ok(exit) => Ok(exit.byte()),
+            Err(error) => Err(missing(format!("cannot start {program}: {error}"))),
+        }
+    }
+
     #[inline]
-    pub fn run_program(&self, program: &str, args: &[&str]) -> Option<i32> {
-        self.runner.inherit(&self.cmd(program, args))
+    pub fn check_stop(&self) -> Result<(), Failure> {
+        match self.runner.stop_signal() {
+            Some(signal) => Err(Failure {
+                code: signal_code(signal),
+                message: format!("stopped by signal {signal}"),
+            }),
+            None => Ok(()),
+        }
+    }
+
+    #[inline]
+    pub fn run_program(&self, program: &str, args: &[&str]) -> Outcome {
+        self.inherit(&self.cmd(program, args))
     }
 
     #[must_use]
@@ -69,19 +92,21 @@ impl Tools<'_> {
         self.runner.capture(&self.cmd(XCRUN, args))
     }
 
-    #[must_use]
     #[inline]
-    pub fn xcrun_inherit(&self, args: &[&str]) -> Option<i32> {
+    pub fn xcrun_inherit(&self, args: &[&str]) -> Outcome {
         self.xcrun_inherit_with(args, Vec::new())
     }
 
-    #[must_use]
     #[inline]
-    pub fn xcrun_inherit_with(&self, args: &[&str], env: Vec<(String, String)>) -> Option<i32> {
+    pub fn xcrun_inherit_with(&self, args: &[&str], env: Vec<(String, String)>) -> Outcome {
         let mut cmd = self.cmd(XCRUN, args);
         cmd.env.extend(env);
-        self.runner.inherit(&cmd)
+        self.inherit(&cmd)
     }
+}
+
+fn signal_code(signal: i32) -> u8 {
+    exit_byte(Some(128i32.saturating_add(signal)))
 }
 
 #[must_use]

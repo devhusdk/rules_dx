@@ -52,7 +52,7 @@ var kinds = withBindings(map[string]rule.KindInfo{
 })
 
 func libraryKindInfo() rule.KindInfo {
-	info := common.LibraryKindInfo("data", stripAttr)
+	info := common.LibraryKindInfo("data", common.StripImportPrefixAttr)
 	info.ResolveAttrs[optionDeps] = true
 	return info
 }
@@ -204,7 +204,7 @@ func (l *protoLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []reso
 	if len(specs) > 0 {
 		for i := range specs {
 			if common.HasExt(specs[i].Imp, SupportedExts) {
-				specs[i].Imp = importPath(r, f.Pkg, specs[i].Imp)
+				specs[i].Imp = common.ImportPath(r, f.Pkg, specs[i].Imp)
 			}
 		}
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: bindingKey(keyLibrary, protoLabel(c, f.Pkg, r.Name()))})
@@ -287,7 +287,7 @@ func (l *protoLang) generateRules(args language.GenerateArgs, kinds map[string]r
 			}
 			r := rule.NewRule(LibraryKind, name)
 			r.SetAttr("srcs", srcs)
-			r.SetAttr(stripAttr, l.importRoot(args.Config, args.Rel, writtenStrip(args.File, name)))
+			r.SetAttr(common.StripImportPrefixAttr, l.importRoot(args.Config, args.Rel, writtenStrip(args.File, name)))
 			return r
 		},
 		Wrap: common.WrapImportSet,
@@ -311,7 +311,7 @@ func writtenStrip(file *rule.File, name string) string {
 	}
 	for _, r := range file.Rules {
 		if r.Name() == name {
-			return r.AttrString(stripAttr)
+			return r.AttrString(common.StripImportPrefixAttr)
 		}
 	}
 	return ""

@@ -22,6 +22,7 @@ rust_test(
         "check_versions.sh",
         "collect_checksums.sh",
         "consumer_names.sh",
+        "consumer_resolve.sh",
         "consumer_run.sh",
         "consumer_verify.sh",
         "dry_run.sh",
@@ -33,6 +34,7 @@ rust_test(
         "upload_assets.sh",
         "verify_bundle.sh",
         "verify_published.sh",
+        "//.github:workflows/reusable-release.yml",
         "//cli/prebuilt:release_assets",
         "//cli/prebuilt:version_registry",
     ],
@@ -44,6 +46,7 @@ rust_test(
         "DX_CHECK_VERSIONS_SH": "$(rootpath check_versions.sh)",
         "DX_COLLECT_CHECKSUMS_SH": "$(rootpath collect_checksums.sh)",
         "DX_CONSUMER_NAMES_SH": "$(rootpath consumer_names.sh)",
+        "DX_CONSUMER_RESOLVE_SH": "$(rootpath consumer_resolve.sh)",
         "DX_CONSUMER_RUN_SH": "$(rootpath consumer_run.sh)",
         "DX_CONSUMER_VERIFY_SH": "$(rootpath consumer_verify.sh)",
         "DX_DRY_RUN_SH": "$(rootpath dry_run.sh)",
@@ -61,6 +64,7 @@ rust_test(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
+        "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",
     ],
 )

@@ -1,5 +1,3 @@
-#[cfg(unix)]
-use dx_error::code::ErrorCode;
 use super::test_support::invocation;
 use super::test_support::{
     Harness, RENDERED_E0308, applied_change, change_effects, cut_off_bep, event, event_kinds,
@@ -7,6 +5,8 @@ use super::test_support::{
     refused_change, stderr_diagnostics, stderr_file,
 };
 use dx_digest::blake3 as digest;
+#[cfg(unix)]
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::PhaseEffects;
 use dx_exec_core::common::PhaseKind;
 use dx_exec_core::common::PhaseRun;

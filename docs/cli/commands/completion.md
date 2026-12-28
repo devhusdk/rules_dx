@@ -1,25 +1,26 @@
 # `dx completion`
 
-Use `dx completion` to get Tab completion for dx commands, flags and Bazel targets in your shell.
+Use `dx completion` to get Tab completion for dx commands, flags and Bazel targets.
 
 ```sh
 source <(dx completion bash)
 source <(dx completion zsh)
 dx completion fish | source
 dx completion powershell | Out-String | Invoke-Expression
-dx completion bash > ~/.cache/dx-completion.bash
 ```
 
-`dx completion` prints the completion script for one shell. It works outside a workspace too.
+It prints the script for one shell, inside or outside a workspace.
 
 ## Load it in every new shell
 
-- Bash: add `source <(dx completion bash)` to `~/.bashrc`.
-- Zsh: add `source <(dx completion zsh)` to `~/.zshrc`, after `compinit`.
-- Fish: add `dx completion fish | source` to `~/.config/fish/config.fish`.
-- PowerShell: add `dx completion powershell | Out-String | Invoke-Expression` to `$PROFILE`.
+Add the line for your shell to its startup file:
 
-Keep `dx` on your `PATH`. The script asks `dx` for candidates as you type.
+- bash: `~/.bashrc`
+- zsh: `~/.zshrc`, after `compinit`
+- fish: `~/.config/fish/config.fish`
+- PowerShell: `$PROFILE`
+
+Keep `dx` on your `PATH`; the script asks it for candidates as you type.
 
 ## Usage
 
@@ -27,40 +28,23 @@ Keep `dx` on your `PATH`. The script asks `dx` for candidates as you type.
 dx completion <shell>
 ```
 
-`<shell>` is one of `bash`, `zsh`, `fish` or `powershell`.
+`<shell>` is `bash`, `zsh`, `fish` or `powershell`.
 
 ## Flags
 
-| Flag                             | What it does                               |
-| -------------------------------- | ------------------------------------------ |
-| `--workspace <dir>`              | Use this workspace directory.              |
-| `-q, --quiet`                    | Hide summaries.                            |
-| `-v, --verbose`                  | Show more logs.                            |
-| `--color auto\|always\|never`    | Set color output.                          |
-| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
+| Flag                                                                                   | What it does                            |
+| -------------------------------------------------------------------------------------- | --------------------------------------- |
+| `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags). |
 
-`dx completion` takes no other flag. `--output=json`, `--diff` and `-- bazel-options` are usage errors. `DX_OUTPUT=json` falls back to text.
+Other flags and `--` are usage errors.
 
 ## Scopes
 
-Exactly one shell. Any other value fails with `unknown shell`.
-
-## Candidates
-
-As you type, completion offers:
-
-- every command and every flag;
-- the values each command takes in each position;
-- the Bazel packages of the workspace, as labels such as `//pkg`. A _package_ is a directory with a `BUILD.bazel` file;
-- the targets of one package, such as `//pkg:name`. A _target_ is one thing Bazel can build, run or test.
-
-The workspace is the one `--workspace` names, else the one you are in.
-
-To list the targets of a package, completion runs one `bazel query`. It gives up after about 1.5 seconds, or when another Bazel command holds the Bazel server, and offers package patterns only. Completion prints no errors while you type.
+Exactly one shell.
 
 ## Output
 
-Text only. `dx completion` writes no reports.
+Text only, no reports. Completion offers commands, flags, their values, packages (`//pkg`) and targets (`//pkg:name`). Listing targets runs `bazel query`; if that takes more than about 1.5 seconds or Bazel is busy, you get package patterns only.
 
 ## Exit codes
 

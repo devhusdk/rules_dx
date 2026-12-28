@@ -352,7 +352,7 @@ LANGUAGES = [
     ),
     _language(
         "flutter",
-        bench = _unbuilt("benchmarkWidgets"),
+        bench = "flutter_bench",
         fuzz = gap("`fuzz.dart` runs on the Dart VM, which cannot load Flutter code; use `dart_fuzz_test` for code that does not import Flutter"),
         deps = "`pub`",
         doc = struct(tool = "dart doc"),
@@ -360,7 +360,7 @@ LANGUAGES = [
     ),
     _language(
         "fortran",
-        bench = _unbuilt("benchmark.f"),
+        bench = "fortran_bench",
         fuzz = "fortran_fuzz_test",
         deps = "the `fpm.lock` tag of the `fpm` extension builds the locked packages; `dx security` and `dx license` read it, `dx update` runs the fpm lock step",
         doc = struct(tool = "ford"),
@@ -525,7 +525,7 @@ LANGUAGES = [
     ),
     _language(
         "powershell",
-        bench = _unbuilt("BenchmarkDotNet"),
+        bench = "powershell_bench",
         fuzz = gap("no coverage-guided fuzzer instruments PowerShell scripts"),
         deps = "`powershell` (no advisories)",
         doc = struct(tool = "pwsh"),

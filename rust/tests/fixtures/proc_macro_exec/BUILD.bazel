@@ -1,3 +1,4 @@
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//rust:defs.bzl", "rust_proc_macro", dx_rust_library = "rust_library", dx_rust_test = "rust_test")
 load("@rules_rust//rust:defs.bzl", "rust_doc_test", "rust_library", "rust_test", upstream_rust_proc_macro = "rust_proc_macro")
@@ -21,12 +22,18 @@ rust_library(
     edition = "2024",
 )
 
+package_metadata(
+    name = "macro_only_metadata",
+    purl = "pkg:generic/macro_only@1.0.0",
+)
+
 rust_library(
     name = "macro_only",
     srcs = ["macro_only.rs"],
     crate_name = "proc_macro_exec_macro_only",
     crate_root = "macro_only.rs",
     edition = "2024",
+    package_metadata = [":macro_only_metadata"],
 )
 
 rust_proc_macro(

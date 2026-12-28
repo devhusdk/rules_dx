@@ -1,7 +1,7 @@
 use crate::{
-    Cabal, CargoToml, CatalogLibrary, ComposerJson, DEV, Error, Format, GoMod, JuliaProject,
-    NORMAL, New, Opam, PackageJson, PackagesProps, Pubspec, Pyproject, VersionCatalog,
-    amend_catalog,
+    Cabal, CargoToml, CatalogBundle, CatalogLibrary, ComposerJson, DEV, Error, Format, GoMod,
+    JuliaProject, NORMAL, New, Opam, PackageJson, PackagesProps, Pubspec, Pyproject,
+    VersionCatalog, amend_catalog,
 };
 
 const CABAL: &str = "cabal-version: 3.0
@@ -1076,7 +1076,7 @@ version = \"2\"
         library("g:tool", &[("version", "9"), ("classifier", "tests")]),
         library("h:tool", &[("version", "9")]),
     ];
-    let amended = amend_catalog(text, &wanted).unwrap();
+    let amended = amend_catalog(text, &wanted, &[]).unwrap();
     assert_eq!(
         amended,
         "[libraries]
@@ -1091,5 +1091,38 @@ version = \"2\"
 is_bom = \"true\"
 "
     );
-    assert_eq!(amend_catalog(&amended, &wanted).unwrap(), amended);
+    assert_eq!(amend_catalog(&amended, &wanted, &[]).unwrap(), amended);
+}
+
+#[test]
+fn amending_a_catalog_adds_the_bundles_it_lacks_under_the_names_it_uses() {
+    let library = |module: &str| CatalogLibrary {
+        module: module.to_owned(),
+        fields: vec![("version", "9".to_owned())],
+    };
+    let bundle = |name: &str, members: &[usize]| CatalogBundle {
+        name: name.to_owned(),
+        members: members.to_vec(),
+    };
+    let text = "[libraries]
+kept = \"g:old:1\"
+
+[bundles]
+runtime = []
+";
+    let wanted = [library("g:old"), library("g:new")];
+    let bundles = [bundle("runtime", &[1]), bundle("testRuntime", &[1, 0])];
+    let amended = amend_catalog(text, &wanted, &bundles).unwrap();
+    assert_eq!(
+        amended,
+        "[libraries]
+kept = \"g:old:1\"
+new = { module = \"g:new\", version = \"9\" }
+
+[bundles]
+runtime = []
+testRuntime = [\"kept\", \"new\"]
+"
+    );
+    assert_eq!(amend_catalog(&amended, &wanted, &bundles).unwrap(), amended);
 }

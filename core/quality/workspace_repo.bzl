@@ -493,7 +493,7 @@ def go_line_version(text):
             return words[1]
     return _GO_UNSTATED
 
-def workspace_build(configs, policy, clippy_toml, nested_clippy = [], go_versions = {}):
+def workspace_build(configs, policy, clippy_toml, nested_clippy = [], go_versions = {}, license_inventory = []):
     """Renders the BUILD file; configs maps a tool id to its tool_binding(), nested_clippy lists the clippy config of each folder below the root, and go_versions maps the folder of each go.mod to its Go version."""
     text = """load("@rules_dx//core:defs.bzl", "dx_generated_policy", "dx_tool_config")
 load("@rules_dx//core/quality:go_versions.bzl", "go_versions")
@@ -529,6 +529,7 @@ package(default_visibility = ["//visibility:public"])
             text += _unbound(name, problems)
     text += "\nfilegroup(\n    name = \"clippy_config\",\n    srcs = %s,\n)\n" % _list([clippy_toml] if clippy_toml else [], 4)
     text += "\nfilegroup(\n    name = \"nested_clippy_configs\",\n    srcs = %s,\n)\n" % _list([_label(path) for path in nested_clippy], 4)
+    text += "\nfilegroup(\n    name = \"license_inventory\",\n    srcs = %s,\n)\n" % _list(license_inventory, 4)
     text += "\ngo_versions(\n    name = \"go_versions\",\n    versions = %s,\n)\n" % (_dict(go_versions, 4) if go_versions else "{}")
     text += "\ndx_generated_policy(\n    name = \"policy\",\n"
     families = policy.get("families", {})
@@ -781,6 +782,15 @@ def _go_versions(rctx, owned):
         if path.rpartition("/")[2] == _GO_MOD
     }
 
+def _license_inventory(rctx):
+    """Links the workspace license.toml, whose [[inventory]] licenses every <name>.sbom states."""
+    file = rctx.workspace_root.get_child("license.toml")
+    rctx.watch(file)
+    if not file.exists:
+        return []
+    rctx.symlink(file, "inventory/license.toml")
+    return ["inventory/license.toml"]
+
 def _dx_workspace_repo_impl(rctx):
     families = rctx.getenv("DX_FAMILIES")
     given = rctx.getenv("DX_CONFIGS")
@@ -815,7 +825,7 @@ def _dx_workspace_repo_impl(rctx):
         if not rctx.path(path).exists:
             _link(rctx, path)
     rctx.file("REPO.bazel", "")
-    rctx.file("BUILD.bazel", workspace_build(configs, policy, clippy_toml, nested_clippy, _go_versions(rctx, owned)))
+    rctx.file("BUILD.bazel", workspace_build(configs, policy, clippy_toml, nested_clippy, _go_versions(rctx, owned), _license_inventory(rctx)))
     rctx.file("defs.bzl", workspace_defs(configs, off))
     rctx.file("tool_resolvers.bzl", tool_resolvers_bzl(RESOLVED_TOOLS))
     return rctx.repo_metadata(reproducible = False)

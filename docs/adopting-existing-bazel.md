@@ -5,35 +5,25 @@ package at a time.
 
 ## Steps
 
-1. Commit a clean tree. Then run your tests with plain Bazel. They must pass
-   before you start.
+1. Commit a clean tree, and check that your tests pass with plain Bazel:
 
    ```sh
    bazel test //...
    ```
 
-   `//...` is a target pattern. It means every target in the repo. A target
-   is one thing Bazel can build or test, such as a library or a test.
-
 2. Install `dx` as in the [tutorial](tutorial.md#install).
 
-3. Add rules_dx to `MODULE.bazel`. `MODULE.bazel` is the file at the repo root
-   that names your Bazel module and the modules it depends on. Run
-   `dx --version`: it stops and prints the line to add, with the version filled
-   in:
+3. Add rules_dx to `MODULE.bazel`. `dx --version` stops and prints the line to
+   add, with the version filled in:
 
    ```python
    bazel_dep(name = "rules_dx", version = "...")
    ```
 
-   If the line lands below `rules_cc`, `dx init` moves it above. Bazel prefers
-   the toolchains, such as compilers, of the module that comes first.
+4. Delete `.bazelversion` if you have one. `dx init` writes the Bazel version
+   rules_dx needs.
 
-4. Delete `.bazelversion` if your repo has one. That file names the Bazel that
-   Bazelisk runs. `dx init` writes it again with the Bazel that rules_dx needs.
-
-5. Run `dx init` from the directory above your repo, answer its questions, then
-   run your tests again:
+5. Run `dx init` from the directory above your repo, then test again:
 
    ```sh
    cd ..
@@ -42,45 +32,23 @@ package at a time.
    bazel test //...
    ```
 
-   Until `dx init` has run, do not run Bazel or other `dx` commands in the repo.
-   They fail to load rules_dx, because `dx init` also writes the patches that
-   rules_dx needs.
+   Don't run Bazel or other `dx` commands in the repo before this: `dx init`
+   writes patches that rules_dx needs to load. It lists the files before
+   writing them, keeps your `MODULE.bazel` (moving the rules_dx line above
+   `rules_cc` if needed, so its compilers win), and ends by writing
+   `BUILD.bazel` files with `dx generate --apply`. Answer no to that question
+   to skip it. Commit `MODULE.bazel.lock`.
 
-   `dx init` lists the files before it writes them. It keeps your `MODULE.bazel`, and adds the
-   [`archive_override`](cli/commands/init.md#where-rules_dx-comes-from) that downloads rules_dx. It ends by running
-   `dx generate --apply`, which writes `BUILD.bazel` files. Answer no to that
-   question to skip the step. Commit `MODULE.bazel.lock`, the file where Bazel records
-   the exact versions it resolved.
+   To check format, lint and types in CI too, see
+   [Run it in CI without installing dx](cli/commands/check.md#run-it-in-ci-without-installing-dx).
 
-   `bazel test //...` does not check format, lint or types. To check them in CI,
-   see [Run it in CI without installing dx](cli/commands/check.md#run-it-in-ci-without-installing-dx).
-
-6. Build your existing targets through `dx`:
-
-   ```sh
-   dx build //pkg/...
-   ```
-
-   `//pkg/...` means every target under the `pkg` directory.
-
-7. Move one package. A package is a directory with a `BUILD.bazel` file.
-   Change its `load()` lines, which say which `.bzl` file each rule comes from.
-   The labels start with `@rules_dx//`. A label is a Bazel name for a file or
-   target: `@repo//path:name`.
-
-8. Check the package:
+6. Move one package (a directory with a `BUILD.bazel` file) at a time. Point
+   its `load()` lines at `@rules_dx//`, then check and test it:
 
    ```sh
    dx check //pkg/...
-   ```
-
-9. Test the package:
-
-   ```sh
    dx test //pkg/...
    ```
-
-10. Move the next package.
 
 ## Example
 

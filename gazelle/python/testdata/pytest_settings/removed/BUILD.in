@@ -7,8 +7,8 @@ filegroup(
 )
 
 python_test(
-    name = "test_removed",
-    srcs = ["test_removed.py"],
+    name = "removed_test",
+    srcs = ["removed_test.py"],
     data = [":pytest_config"],
     imports = [".."],
     deps = ["@pypi//pytest"],

@@ -170,6 +170,7 @@ go_library(
         "jvmmask.go",
         "jvmplatform.go",
         "jvmresources.go",
+        "jvmruntime.go",
         "jvmtest.go",
         "langcore.go",
         "leftalone.go",

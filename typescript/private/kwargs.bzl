@@ -1,7 +1,7 @@
 """Keyword-argument defaults shared by the typescript wrappers."""
 
+load("//core:outputs.bzl", "dx_pick_kwargs")
 load("//core:resources.bzl", "dx_without_cpu_tags")
-load("//core:wrapper.bzl", "dx_pick_kwargs")
 
 visibility(["//..."])
 

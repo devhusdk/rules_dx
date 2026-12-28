@@ -1,14 +1,12 @@
 # Tutorial
 
 This tutorial takes you from an empty directory to a passing `dx test` on
-Linux x86_64. You need `git` and `curl`. Every other tool comes through
-Bazel.
+Linux x86_64. You need `git` and `curl`; everything else comes through Bazel.
 
 ## Install
 
-Install Bazelisk as `bazel`. It downloads the Bazel version a project asks
-for. Install the `dx` shim from the latest release as `dx`. It downloads the
-`dx` version a project asks for.
+Install Bazelisk as `bazel` and the `dx` shim as `dx`. Each downloads the
+version a project asks for.
 
 ```sh
 mkdir -p ~/.local/bin
@@ -17,9 +15,8 @@ curl -fsSL -o ~/.local/bin/dx https://github.com/devhusdk/rules_dx/releases/late
 chmod +x ~/.local/bin/bazel ~/.local/bin/dx
 ```
 
-Put `~/.local/bin` on your `PATH` and open a new shell. Check that
-`dx --help` prints the commands. The first `dx` command downloads `dx` itself,
-so it takes longer than the next ones.
+Put `~/.local/bin` on your `PATH`, open a new shell and run `dx --help`. The
+first `dx` command downloads `dx`, so it is slower than the next ones.
 
 ## Start a workspace
 
@@ -28,19 +25,12 @@ dx init --apply my-app
 cd my-app
 ```
 
-`dx init --apply my-app` creates the `my-app` directory and makes it a
-Bazel workspace: a directory with a `MODULE.bazel` file. That file declares
-a module, the unit Bazel builds and other modules depend on. It depends on
-`rules_dx`, which Bazel downloads from the GitHub release. Init also
-writes `.bazelversion`, `.gitignore`, and CI and editor files.
+This creates `my-app` with a `MODULE.bazel` file, which makes it a Bazel
+module, plus `.bazelversion`, `.gitignore`, CI and editor files. To pick agent
+tools and CI provider yourself, run `dx init my-app` and answer its questions.
 
-To choose your agent tools and CI provider yourself, run `dx init my-app`
-instead. It asks, and shows the files before it writes them.
-
-Init then starts Bazel, which downloads itself and its dependencies. The first
-time, this can take several minutes. Init also prints `next:` lines about local
-tools and GitHub settings. Leave them for now: [Set up CI](#set-up-ci) covers
-GitHub.
+The first run downloads Bazel and can take several minutes. Ignore the `next:`
+lines for now; [Set up CI](#set-up-ci) covers GitHub.
 
 ## Add a hello package
 
@@ -85,17 +75,15 @@ if __name__ == "__main__":
     unittest.main()
 ```
 
-You do not write the `BUILD.bazel` yourself. Let `dx` write it from your
-sources and imports.
+Let `dx` write the `BUILD.bazel` from your sources and imports:
 
 ```sh
 dx generate --apply
 ```
 
-`hello/BUILD.bazel` now lists targets. A target is one thing Bazel can build
-or test, such as a library or a test. A label names it, like
-`//hello:hello_test`: the package path after `//`, then the target name after
-`:`. `//...` means every target in the workspace.
+`hello/BUILD.bazel` now lists targets, the things Bazel can build or test. A
+label names one: `//hello:hello_test` is the target `hello_test` in `hello`.
+`//...` means every target in the workspace.
 
 ## Build and test
 
@@ -104,14 +92,14 @@ dx build //...
 dx test //...
 ```
 
-The test passes. Run `dx test //...` again and it prints `(cached) PASSED`:
-nothing it reads has changed, so Bazel reuses the last result.
+Run `dx test //...` again and it prints `(cached) PASSED`: nothing changed, so
+Bazel reuses the result.
 
 ## Fix problems
 
-`dx check` runs generate, format, lint and typecheck. With no scope, or with
-`//...`, it also runs every test. `--apply` writes the fixes the tools can
-make, then checks again and reports what is left. It runs no tests.
+`dx check` generates, formats, lints and typechecks, and with no scope or
+`//...` also runs every test. `--apply` writes the fixes it can and reports
+what is left, without running tests.
 
 ```sh
 dx check --apply //...
@@ -168,9 +156,8 @@ dx test //...
 ## Set up CI
 
 `dx init` wrote a GitHub Actions workflow that runs the same checks on every
-pull request and on every push to `main`. Create an empty repository on GitHub.
-Then commit your files and push them, with the URL of your repository in place
-of the one below.
+pull request and push to `main`. Create an empty repository on GitHub, then
+push, with your own URL:
 
 ```sh
 git init -b main
@@ -180,15 +167,13 @@ git remote add origin https://github.com/YOUR-NAME/my-app.git
 git push -u origin main
 ```
 
-If you set `init.defaultBranch` in git, `dx init` wrote that branch name into
-`.github/workflows/ci.yml`. Use it in place of `main`.
+If you set `init.defaultBranch` in git, `dx init` used that branch name in
+`.github/workflows/ci.yml`; use it instead of `main`. Commit everything
+`git add .` picks up.
 
-Commit everything that `git add .` picks up. CI needs the files `dx` wrote,
-such as `.dx/bazelrc` and `MODULE.bazel.lock`.
-
-The push starts the `ci` workflow. Open the Actions tab of your repository to
-watch it. The `dx / dx-ci (aggregate)` check has the overall result.
-[GitHub CI](github-ci.md) shows the repository settings to make next.
+Watch the run in the Actions tab. The `dx / dx-ci (aggregate)` check is the
+overall result. [GitHub CI](github-ci.md) shows which repository settings to
+make next.
 
 ## Next steps
 

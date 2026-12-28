@@ -184,8 +184,9 @@ def _pairs(first, second):
     return pairs, roots, problems
 
 def _command(record, roots):
-    """Returns the arguments and environment of record, with each configuration directory in roots replaced by its value."""
-    command = json.encode([record["argv"], record["env"]])
+    """Returns the arguments and environment of record, without the variables the builds differ in and with each configuration directory in roots replaced by its value."""
+    varied = [value.split("=")[0] for values in _VARIANTS.values() for value in values]
+    command = json.encode([record["argv"], {name: value for name, value in record["env"].items() if name not in varied}])
     for root in sorted(roots, key = len, reverse = True):
         command = command.replace(root, roots[root])
     return command
@@ -209,7 +210,7 @@ def _unstable_problems(pairs, files, unstable):
 def _compared_actions(variants, tools, given, unstable, compiles, compiles_nothing, unmapped):
     """Returns the manifest entries of the actions of both variants, except those with a mnemonic in unstable, the files they need and the problems that leave a file without a second build.
 
-    Where unmapped, Bazel keeps the configuration in every path, so an action whose two keys differ in nothing else is replayed against the first build.
+    Where unmapped, Bazel keeps the configuration in every path, so an action whose two keys differ in nothing but that and the varied variables is replayed against the first build if it can be.
     """
     first, second = [_collect(targets, given) for targets in variants]
     tools = {tool.name: tool.paths for tool in tools + [tool for target in variants[0] for tool in target[ReplayInfo].tools.to_list()]}
@@ -234,7 +235,7 @@ def _compared_actions(variants, tools, given, unstable, compiles, compiles_nothi
             problems.append(_error("%s %s writes an unresolved symlink, which the test cannot read: %s" % (action.label, action.mnemonic, dangling[0])))
             continue
         replayed = shared
-        if unmapped and not shared and _command(record, {}) == _command(other_record, back):
+        if unmapped and not shared and not skip_reason(record, tools) and _command(record, {}) == _command(other_record, back):
             replayed = True
             other = action
         reason = skip_reason(record, tools) if replayed else ""

@@ -81,8 +81,10 @@ php_test(
         "//php/private:shared_autoload.php",
         "//php/private:tool.php",
         "//php/tests/fixtures/composer/missing",
+        "@php_composer//:composer.phar",
     ],
     env = {
+        "COMPOSER_PHAR": "$(rootpath @php_composer//:composer.phar)",
         "MAIN_BIN": "$(rootpath :main)",
         "MISSING_BIN": "$(rootpath //php/tests/fixtures/composer/missing)",
         "SHARED_AUTOLOAD": "$(rootpath //php/private:shared_autoload.php)",

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class CliTest extends TestCase
@@ -90,6 +91,99 @@ final class CliTest extends TestCase
             $this->checkExtensions($marker, "JSON", "phar"),
         );
         $this->assertFileExists($marker);
+    }
+
+    /** @return iterable<string, array{list<string>, list<string>}> */
+    public static function conflictingData(): iterable
+    {
+        yield "two data files" => [
+            ["--data", "one", "a.txt", "--data", "two", "a.txt"],
+            ["two different files for a.txt", "/one", "/two"],
+        ];
+        yield "a source and a data file" => [
+            ["--data", "two", "a.php", "--src", "one", "a.php"],
+            ["two different files for a.php", "/one", "/two"],
+        ];
+        yield "a data file that is not there" => [
+            ["--data", "one", "a.txt", "--data", "none", "a.txt"],
+            ["cannot read", "/none"],
+        ];
+        yield "a folder" => [
+            ["--data", ".", "templates"],
+            ["templates in data is a folder", "glob()"],
+        ];
+    }
+
+    /**
+     * @param list<string> $arguments
+     * @param list<string> $messages
+     */
+    #[DataProvider("conflictingData")]
+    public function testDataThatCannotBeStagedFails(
+        array $arguments,
+        array $messages,
+    ): void {
+        [$code, $out] = $this->autoload($arguments);
+        $this->assertSame(1, $code, $out);
+        foreach ($messages as $message) {
+            $this->assertStringContainsString($message, $out);
+        }
+    }
+
+    public function testAComposerJsonInDataReplacesTheGeneratedOne(): void
+    {
+        [$code, $out, $tree] = $this->autoload([
+            ...["--src", "class", "src/Staged.php"],
+            ...["--data", "one", "composer.json"],
+            ...["--data", "same", "composer.json"],
+        ]);
+        $this->assertSame(0, $code, $out);
+        $this->assertStringEqualsFile($tree . "/composer.json", "one");
+        $this->assertSame(
+            [0, "Staged"],
+            $this->start([
+                PHP_BINARY,
+                "-n",
+                "-r",
+                'require $argv[1] . "/vendor/autoload.php"; echo Staged::class, class_exists("Staged") ? "" : " is missing";',
+                "--",
+                $tree,
+            ]),
+        );
+    }
+
+    /**
+     * @param list<string> $arguments
+     * @return array{int, string, string}
+     */
+    private function autoload(array $arguments): array
+    {
+        $dir =
+            getenv("TEST_TMPDIR") .
+            "/" .
+            hash("sha256", $this->nameWithDataSet());
+        mkdir($dir);
+        file_put_contents($dir . "/one", "one");
+        file_put_contents($dir . "/same", "one");
+        file_put_contents($dir . "/two", "two");
+        file_put_contents($dir . "/class", "<?php class Staged {}");
+        foreach ($arguments as $index => $flag) {
+            if (in_array($flag, ["--src", "--data"], true)) {
+                $arguments[$index + 1] = $dir . "/" . $arguments[$index + 1];
+            }
+        }
+        [$code, $out] = $this->start([
+            PHP_BINARY,
+            "-n",
+            (string) getenv("TOOL"),
+            "autoload",
+            (string) getenv("COMPOSER_PHAR"),
+            $dir . "/tree",
+            "Dx_data",
+            ...$arguments,
+        ]);
+
+        return [$code, $out, $dir . "/tree"];
     }
 
     private function marker(): string

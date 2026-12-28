@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/testing:defs.bzl", "expect_equal", "label_string", "starlark_test")
-load("//php/private:php.bzl", "autoloader_suffix", "env_flag", "ini_flags", "launcher_descriptor", "lit", "rf", "rf_prefixed", "stage_root")
+load("//php/private:php.bzl", "autoloader_suffix", "env_flag", "ini_flags", "launcher_descriptor", "lit", "rf", "rf_prefixed", "stage_root", "staged_path_error")
 load("//php/private/coverage:coverage.bzl", "coverage_descriptor")
 load(":hub_tests.bzl", "php_hub_tests")
 load(":toolchain_tests.bzl", "php_metadata_tests", "php_version_test")
@@ -43,6 +43,34 @@ starlark_test(
                 "vendor/acme/lib",
                 "vendor/composer/autoload_real.php",
                 "vendor/composer/semver",
+            ],
+        ),
+        expect_equal(
+            "data replaces no file of the autoloader and no package",
+            [
+                path
+                for path in [
+                    "composer.json",
+                    "config/a.yaml",
+                    "vendor/acme/lib/src/C.php",
+                    "vendor/acme/other/C.php",
+                    "vendor/autoload.php",
+                    "vendor/autoload_runtime.php",
+                    "vendor/composer/installed.json",
+                ]
+                if staged_path_error(
+                    path,
+                    ["vendor/acme/lib"],
+                    [
+                        "vendor/autoload.php",
+                        "vendor/composer/installed.json",
+                    ],
+                )
+            ],
+            [
+                "vendor/acme/lib/src/C.php",
+                "vendor/autoload.php",
+                "vendor/composer/installed.json",
             ],
         ),
         expect_equal(
@@ -139,6 +167,7 @@ test_suite(
     name = "fixture_tests",
     testonly = True,
     tests = [
+        "//php/tests/fixtures/bench:data_of_another_repository_is_not_staged_test",
         "//php/tests/fixtures/bench:sum_bench_default_size",
         "//php/tests/fixtures/negative:declared_class_is_autoloaded_test",
         "//php/tests/fixtures/negative:dependency_without_php_info_fails_test",

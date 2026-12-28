@@ -760,7 +760,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	var headers []string
 	var tests []string
 	for _, name := range args.RegularFiles {
-		test := spec.Tests != nil && spec.Tests.IsSource(name)
+		test := spec.Tests != nil && spec.Tests.IsSource(name) && (spec.Tests.HoldsTests == nil || spec.Tests.HoldsTests(name))
 		if test {
 			tests = append(tests, name)
 		}

@@ -3362,6 +3362,19 @@ FILE_FAMILY_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_make_lint_syntax_fail",
+        capability = "lint",
+        tool = "checkmake",
+        binary = "@dx_tools//:checkmake",
+        source_class = "make",
+        generated = {
+            "matrix/make_syntax/call.mk": ".PHONY: call\ncall:\n\t@echo $(shell\n",
+            "matrix/make_syntax/endif.mk": ".PHONY: endif\nstop:\n\t@echo a\nendif\n",
+            "matrix/make_syntax/ifeq.mk": "ifeq (a,b)\n.PHONY: ifeq\nifeq:\n\t@echo a\n",
+            "matrix/make_syntax/reference.mk": "X = $(foo\n.PHONY: reference\nreference:\n\t@echo $(X)\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_rst_format_pass",
         capability = "format",
         tool = "docstrfmt",

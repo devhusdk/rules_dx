@@ -35,6 +35,8 @@ dx keeps your comments and formatting. It refuses a package that the manifest al
 
 When the set has more than one manifest, dx uses the nearest one at or above the directory you run it in. When none is above you, it uses the first manifest of the set.
 
+A `Cargo.toml` with `[workspace]` and no `[package]` holds no packages of its own. Run `dx add` in a member folder, or use `--group=workspace`.
+
 ### Choose the group
 
 A group says what you need the package for. Without `--group`, your code needs it at run time.
@@ -85,7 +87,7 @@ dx does not look up a name when the settings of your project point it at a priva
 
 ### Refresh the lock
 
-After the edit, dx runs the lock tool of the set. When that fails, dx keeps the edit, puts the lock back, and prints the command to run next. A `bazel` set has no lock tool to run, so review the diff and build. dx asks Bazel which version it uses. If your other dependencies need a newer one, dx puts your files back and names that version. With `--offline`, dx skips this check.
+After the edit, dx runs the lock tool of the set. Packages that are already locked keep their versions in a `cargo` set. In a `go` set, dx also adds the `// indirect` lines the new module needs. When that fails, dx keeps the edit, puts the lock back, and prints the command to run next. A `bazel` set has no lock tool to run, so review the diff and build. dx asks Bazel which version it uses. If your other dependencies need a newer one, dx puts your files back and names that version. With `--offline`, dx skips this check.
 
 ## Flags
 
@@ -110,7 +112,7 @@ One `set:package`, then an optional version. A set without a package, an unknown
 Text prints one line:
 
 ```text
-dx: added crates:anyhow at 1.0.100 to Cargo.toml and refreshed crates via `dx update --apply crates` automatically (resolver-owned)
+dx: added crates:anyhow at 1.0.100 to Cargo.toml and refreshed crates via `cargo update --workspace` automatically (resolver-owned)
 ```
 
 Without `--apply`, it prints the command that adds the package:

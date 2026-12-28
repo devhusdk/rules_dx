@@ -31,6 +31,11 @@ impl Format for CargoToml {
     fn add(&self, text: &str, new: &New<'_>) -> Result<String, Error> {
         let mut doc = editable(text)?;
         let path = path_of(new.group)?;
+        if new.group != WORKSPACE && doc.contains_key(WORKSPACE) && !doc.contains_key("package") {
+            return Err(Error::new(
+                "it is a workspace root with no package; run dx add in a member folder, such as `cd app`, or use --group=workspace",
+            ));
+        }
         if let Some(table) = table_mut(&mut doc, &path)
             && table.contains_key(new.name)
         {

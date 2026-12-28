@@ -15,6 +15,7 @@ type TestSpec struct {
 	Kind       string
 	AltKinds   []string
 	IsSource   func(name string) bool
+	HoldsTests func(name string) bool
 	Name       func(src string) (string, error)
 	Make       func(name, src string, content []byte, parsed ParsedSource) (*rule.Rule, error)
 	IsImplicit func(imp string) bool

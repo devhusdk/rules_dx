@@ -2,6 +2,7 @@
 
 load("//elixir/private:hex.bzl", "hex_extract")
 load("//elixir/private:sources.bzl", "ELIXIR_SOURCE_GLOBS")
+load("//core:package_metadata.bzl", "with_package_metadata", "write_locked_metadata")
 
 visibility(["//elixir/..."])
 
@@ -83,10 +84,11 @@ def _hex_repo_impl(rctx):
         version = package["version"],
     ) for package in packages for archive in package["archives"]])
     nifs = json.decode(rctx.read(rctx.attr._nifs))
+    write_locked_metadata(rctx, "hex", packages)
     for package in packages:
         name = package["name"]
         annotated = rctx.attr.build_files.get(name)
-        rctx.file(name + "/BUILD.bazel", rctx.read(annotated) if annotated else _written_build_file(rctx, package, nifs))
+        rctx.file(name + "/BUILD.bazel", with_package_metadata(rctx.read(annotated) if annotated else _written_build_file(rctx, package, nifs), [name]))
     rctx.file("BUILD.bazel", "")
     return rctx.repo_metadata(reproducible = True)
 

@@ -54,10 +54,13 @@ def write_package_metadata(rctx, license, texts, purl):
     ]))
 
 _PURL_TYPES = {
+    "cabal": "hackage",
     "composer": "composer",
     "cpan": "cpan",
+    "hex": "hex",
     "luarocks": "luarocks",
     "opam": "opam",
+    "ruby": "gem",
     "swiftpm": "swift",
 }
 
@@ -91,19 +94,30 @@ def _locked_purl(ecosystem, package):
         builder.add_qualifier("checksum", "sha256:" + archives[0]["sha256"])
     return builder.build()
 
-def lock_package_metadata_build(lock):
-    """Returns the BUILD file text of the folder that holds the package metadata of each package of a decoded dx lock."""
+def locked_metadata_build(ecosystem, packages):
+    """Returns the BUILD file text of the folder that holds the package metadata of each locked package."""
     return 'load("@package_metadata//rules:package_metadata.bzl", "package_metadata")\n' + "".join([
-        _LOCKED_METADATA.format(name = repr(package["name"]), purl = repr(_locked_purl(lock["ecosystem"], package)))
-        for package in lock["packages"]
+        _LOCKED_METADATA.format(name = repr(package["name"]), purl = repr(_locked_purl(ecosystem, package)))
+        for package in packages
     ])
 
-def with_package_metadata(text, package):
-    """Returns the BUILD file text of one locked package with its package metadata as the default of every target."""
-    metadata = "default_package_metadata = [{}]".format(repr("//{}:{}".format(PACKAGE_METADATA_FOLDER, package)))
+def write_locked_metadata(rctx, ecosystem, packages):
+    """Writes the package metadata of each locked package of a fetched repository."""
+    rctx.file(PACKAGE_METADATA_FOLDER + "/BUILD.bazel", locked_metadata_build(ecosystem, packages))
+
+def _default_metadata(names):
+    return "default_package_metadata = [{}]".format(", ".join([repr("//{}:{}".format(PACKAGE_METADATA_FOLDER, name)) for name in names]))
+
+def with_package_metadata(text, names):
+    """Returns a BUILD file text with the package metadata of the locked packages `names` as the default of every target."""
     lines = text.split("\n")
     for index, line in enumerate(lines):
         if line.startswith("package("):
-            lines[index] = "package({}, {}".format(metadata, line.removeprefix("package("))
+            lines[index] = "package({}, {}".format(_default_metadata(names), line.removeprefix("package("))
             return "\n".join(lines)
-    return "package({})\n{}".format(metadata, text)
+    return "package({})\n{}".format(_default_metadata(names), text)
+
+def write_repo_metadata(rctx, ecosystem, package):
+    """Points every target of a repository that holds one locked package at its package metadata."""
+    write_locked_metadata(rctx, ecosystem, [package])
+    rctx.file("REPO.bazel", "repo({})\n".format(_default_metadata([package["name"]])))

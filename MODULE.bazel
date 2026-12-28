@@ -1815,6 +1815,7 @@ dx_pins.archive(
         "//patches:rules_dotnet/nupkg_once_extracted.patch",
         "//patches:rules_dotnet/package_interceptors.patch",
         "//patches:rules_dotnet/program_deps_json.patch",
+        "//patches:rules_dotnet/package_metadata.patch",
     ],
     pins = "//dotnet:pins.json",
     starlark = "BUILD.bazel",
@@ -3838,6 +3839,7 @@ single_version_override(
         "//patches/rules_py:hub_project_extras.patch",
         "//patches/rules_py:dep_group_repeated_include.patch",
         "//patches/rules_py:pytest_main_named_files.patch",
+        "//patches/rules_py:package_metadata.patch",
     ],
     version = "2.0.0-rc1",
 )
@@ -3865,6 +3867,7 @@ single_version_override(
         "//patches:rules_js/launcher_bindir.patch",
         "//patches:rules_js/windows_hermetic_launcher.patch",
         "//patches:rules_js/native_patch.patch",
+        "//patches:rules_js/package_metadata.patch",
     ],
     version = "3.6.1",
 )

@@ -1,7 +1,7 @@
 """The checks on the shared lock hub."""
 
 load("//core:lock_repo.bzl", "write_build_files")
-load("//core:package_metadata.bzl", "lock_package_metadata_build", "with_package_metadata")
+load("//core:package_metadata.bzl", "locked_metadata_build", "with_package_metadata")
 load("//core:pins.bzl", "create_hubs", "hub_name", "lock_problems", "read_lock")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
@@ -102,7 +102,7 @@ def _metadata(direct = [], dev = []):
     return {"reproducible": True, "root_module_direct_deps": direct, "root_module_direct_dev_deps": dev}
 
 def _locked_purls(ecosystem, *packages):
-    text = lock_package_metadata_build(dict(_lock(_PINNED), ecosystem = ecosystem, packages = list(packages)))
+    text = locked_metadata_build(ecosystem, list(packages))
     return [line.removeprefix("    purl = ").removesuffix(",").strip("\"") for line in text.split("\n") if line.startswith("    purl = ")]
 
 def _checks():
@@ -181,7 +181,7 @@ def _checks():
         ),
         expect_equal(
             "the metadata of a package joins the package call of its BUILD file or adds one",
-            [with_package_metadata(text, "a") for text in ["filegroup()", 'load("x", "y")\n\npackage(default_visibility = [])']],
+            [with_package_metadata(text, ["a"]) for text in ["filegroup()", 'load("x", "y")\n\npackage(default_visibility = [])']],
             [
                 'package(default_package_metadata = ["//_dx_package_metadata:a"])\nfilegroup()',
                 'load("x", "y")\n\npackage(default_package_metadata = ["//_dx_package_metadata:a"], default_visibility = [])',

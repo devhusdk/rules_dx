@@ -79,10 +79,12 @@ def _sbom_aspect_impl(target, ctx):
     files = declared.values()
     seen = [depset(_external(target.label))]
     labeled = [depset(_external(target.label) if declared else [])]
+    ships_own_files = declared and _external(target.label)
     for attr in _EDGES:
         for dep in _targets(getattr(ctx.rule.attr, attr, [])):
             if DxSbomInfo not in dep:
-                seen.append(depset(_external(dep.label)))
+                if not ships_own_files:
+                    seen.append(depset(_external(dep.label)))
                 continue
             info = dep[DxSbomInfo]
             files.append(info.files)

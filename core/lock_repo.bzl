@@ -1,7 +1,7 @@
 """The cached repository rule that fetches the archives of a decoded dx lock, kept apart from //core:pins.bzl."""
 
 load(":fetch.bzl", "fetch_pinned")
-load(":package_metadata.bzl", "PACKAGE_METADATA_FOLDER", "lock_package_metadata_build", "with_package_metadata")
+load(":package_metadata.bzl", "with_package_metadata", "write_locked_metadata")
 
 visibility("//...")
 
@@ -26,9 +26,9 @@ def _write_build_file(rctx, folder, text):
 
 def write_build_files(rctx, name, build, files_root):
     """Writes the BUILD files of one package. With a files_root, that folder is a package of its own: Bazel reads its BUILD.bazel before a file of the archive named BUILD, or named build on a disk that ignores case. A file or folder of the archive named BUILD.bazel in any case goes first, so every platform has the same files."""
-    _write_build_file(rctx, name, with_package_metadata(build, name))
+    _write_build_file(rctx, name, with_package_metadata(build, [name]))
     if files_root:
-        _write_build_file(rctx, name + "/" + files_root, with_package_metadata(_FILES_BUILD, name))
+        _write_build_file(rctx, name + "/" + files_root, with_package_metadata(_FILES_BUILD, [name]))
 
 def _lock_repo_impl(rctx):
     lock = json.decode(rctx.attr.lock)
@@ -49,7 +49,7 @@ def _lock_repo_impl(rctx):
         rctx.patch(patch, strip = 1)
     for package in lock["packages"]:
         write_build_files(rctx, package["name"], rctx.attr.builds[package["name"]], rctx.attr.files_root)
-    rctx.file(PACKAGE_METADATA_FOLDER + "/BUILD.bazel", lock_package_metadata_build(lock))
+    write_locked_metadata(rctx, lock["ecosystem"], lock["packages"])
     for path, text in rctx.attr.files.items():
         rctx.file(path, text)
     rctx.file("BUILD.bazel", "")

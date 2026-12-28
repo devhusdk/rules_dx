@@ -4,6 +4,8 @@ load("@rules_dx//php/private:php.bzl", "php_autoload_tree", "php_composer_packag
 load("//core:failure_test.bzl", "failure_test")
 load("//php/tests/fixtures/negative:negative_tests.bzl", "php_autoload_input_test", "php_autoload_package_test")
 
+# gazelle:ignore
+
 package(default_visibility = ["//visibility:public"])
 
 filegroup(

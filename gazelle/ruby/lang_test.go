@@ -356,3 +356,22 @@ func TestGenerateMainRequiredBySibling(t *testing.T) {
 		fixture.Step{Remove: []string{"greet_test.rb"}, Want: map[string]string{"demo.srcs": `["greet.rb"]`, "greet.deps": `[":demo"]`, "greet_test": ""}},
 	)
 }
+
+func TestProgramDepsFollowItsRequires(t *testing.T) {
+	const guard = "puts \"area\" if __FILE__ == $PROGRAM_NAME\n"
+	const build = `load("@rules_dx//ruby:defs.bzl", "ruby_binary")
+
+ruby_binary(
+    name = "area",
+    srcs = ["area.rb"],
+    main = "area.rb",
+    deps = ["@gems//rainbow"],
+)
+`
+	lock := `{"ecosystem": "ruby", "packages": [{"name": "rainbow", "provides": ["rainbow"]}]}`
+	missing := "ruby: //:area: unresolved import \"tty-table\"; no package in ruby.lock.json provides tty-table; add it to Gemfile (ruby.lock.json); add a local one-source library or an exact # gazelle:resolve mapping; or add \"# gazelle:dx_ignore_import ruby tty-table\" to BUILD.bazel"
+	fixture.RerunAt(t, NewLanguage, "", build,
+		fixture.Step{Write: map[string]string{common.LockName("ruby"): lock, "area.rb": guard}, Want: map[string]string{"area": BinaryKind, "area.deps": ""}},
+		fixture.Step{Write: map[string]string{"area.rb": "require \"tty-table\"\n\n" + guard}, Refused: []string{missing}},
+	)
+}

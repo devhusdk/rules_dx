@@ -90,7 +90,7 @@ fn a_bad_value_names_its_flag() {
         (&["bench", "--max-regression=x"], "--max-regression"),
         (&["bench", "--max-regression=-1"], "--max-regression"),
         (
-            &["worktree", "prune", "--download-age=36501"],
+            &["clean", "--disk", "--download-age=36501"],
             "--download-age",
         ),
         (&["lint", "--hosts=plan9_x86_64"], "--hosts"),

@@ -276,6 +276,22 @@ func PythonDepGroup(c *config.Config, rel, written string, deps []label.Label) (
 	return "", "no dependency group has all of " + strings.Join(listed, ", ")
 }
 
+func PythonGroupPackages(c *config.Config, hub, group, prefix string) []string {
+	var found []string
+	for _, p := range pythonScopeOf(c).all {
+		if p.hub != hub {
+			continue
+		}
+		for name := range p.groups[group] {
+			if strings.HasPrefix(name, prefix) && !slices.Contains(found, name) {
+				found = append(found, name)
+			}
+		}
+	}
+	slices.Sort(found)
+	return found
+}
+
 // Why: the checks of a library without a dep_group take each package from a group that has it, so only a group named for the folder is better.
 func PythonLibraryDepGroup(c *config.Config, rel, written string, deps []label.Label) (group, problem string) {
 	if len(deps) == 0 {

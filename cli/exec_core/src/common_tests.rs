@@ -578,9 +578,9 @@ fn disk_full_names_exit_36_on_a_nearly_full_disk() {
     assert_eq!(
         err,
         format!(
-            "dx: disk_low: 1.0 MiB free at /ws; free disk space with `dx worktree prune --apply`\n\
+            "dx: disk_low: 1.0 MiB free at /ws; free disk space with `dx clean --disk --apply`\n\
              dx: disk_full: Bazel exited 36 with 1.0 MiB free at /ws; the disk is full\n{}\n\
-             next: free disk space (try `dx worktree prune --apply`) and run the command again.\n",
+             next: free disk space (try `dx clean --disk --apply`) and run the command again.\n",
             ErrorCode::DiskFull.explanation()
         )
     );
@@ -630,7 +630,7 @@ fn a_crash_or_a_signal_on_a_nearly_full_disk_names_the_disk() {
         assert_eq!(
             err,
             format!(
-                "dx: disk_low: 1.0 MiB free at /ws; free disk space with `dx worktree prune --apply`\n\
+                "dx: disk_low: 1.0 MiB free at /ws; free disk space with `dx clean --disk --apply`\n\
                  dx: disk_full: {ended} with 1.0 MiB free at /ws; the disk is full\n{}\n{}\n",
                 ErrorCode::DiskFull.explanation(),
                 ErrorCode::DiskFull.next()
@@ -655,7 +655,7 @@ fn other_exits_on_a_nearly_full_disk_only_warn() {
     assert_eq!(code, Ok(1i32));
     assert_eq!(
         err,
-        "dx: disk_low: 1.0 MiB free at /ws; free disk space with `dx worktree prune --apply`\n"
+        "dx: disk_low: 1.0 MiB free at /ws; free disk space with `dx clean --disk --apply`\n"
     );
     assert_eq!(
         runner.probed.borrow().len(),

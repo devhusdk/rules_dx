@@ -80,7 +80,7 @@ pub(crate) fn release_output(
 ) -> Result<(), i32> {
     start(out, invocation, "default")?;
     if invocation.output == OutputMode::Json {
-        warning_events(out, &released.warnings)?;
+        warning_events(out, invocation, &released.warnings)?;
         emit_event(
             out,
             &simple_event(

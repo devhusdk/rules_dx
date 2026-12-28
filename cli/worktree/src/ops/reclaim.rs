@@ -24,7 +24,7 @@ use super::slot::size;
 use super::trash::Trash;
 use super::{BASE_DEPTH, DAY_SECS, RELEASE_IDLE_SECS, STALE_AFTER_SECS, Trigger, Warning};
 
-pub(super) const PRUNE_ADVICE: &str = "; run dx worktree prune --apply";
+pub(super) const PRUNE_ADVICE: &str = "; run dx clean --disk --apply";
 
 pub(super) fn is_low(space: DiskSpace) -> bool {
     crate::disk::is_low(space.free, space.total)

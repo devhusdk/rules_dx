@@ -360,7 +360,7 @@ fn rendered_chart_note(chart: &str, note: &str, output: &str) -> Result<(), Stri
     fs::write(output, text).map_err(|error| format!("cannot write {output}: {error}"))
 }
 
-pub(crate) fn plan_args(args: &[String]) -> Result<(), String> {
+pub fn plan_args(args: &[String]) -> Result<(), String> {
     if let [mode, chart, note, output] = args
         && mode == "--rendered-chart-note"
     {

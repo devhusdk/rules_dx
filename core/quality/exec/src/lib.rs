@@ -83,7 +83,7 @@ fn run_hosted(
         .map_err(|err| ExecError(format!("cannot write {}: {err}", capture_path.display())))
 }
 
-fn run(args: &[String]) -> Result<(), String> {
+pub fn run(args: &[String]) -> Result<(), String> {
     let parsed = parse(args)?;
     let exec_root = env::current_dir().map_err(|err| format!("current dir: {err}"))?;
     let scratch_parent = env::temp_dir();

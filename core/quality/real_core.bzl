@@ -189,6 +189,7 @@ _REAL_BASE_ATTRS = {
     "_quality_plan": helper_attr("quality_plan"),
     "_quality_exec": helper_attr("quality_exec"),
     "_quality_parse": helper_attr("quality_parse"),
+    "_quality_step": attr.label(cfg = "exec", executable = True, default = Label("//core/quality/step:quality_step")),
 }
 
 _JVM_HOST_ATTRS = {
@@ -311,60 +312,87 @@ def _split_actions(ctx, splits):
         plan_inputs = depset(transitive = [splits[index].plan_inputs for index in indexes] + classpaths)
         inputs = depset(transitive = [splits[index].inputs for index in indexes] + classpaths)
         tools = [tool for shard in shards for tool in shard.tools]
-        plan_args = _worker_args(ctx)
-        for index in indexes:
-            plan_args.add("--output", plans[index])
-            plan_args.add("--parse-plan", parse_plans[index])
-            _add_request(plan_args, splits[index].request)
-        ctx.actions.run(
-            executable = helper_target(ctx.attr._quality_plan).files_to_run,
-            inputs = plan_inputs,
-            outputs = [plans[index] for index in indexes] + [parse_plans[index] for index in indexes],
-            arguments = ["quality_plan", plan_args],
-            mnemonic = "DxQualityPlan",
-            execution_requirements = quality_execution_requirements("plan"),
-            resource_set = dx_quality_worker_resources,
-            progress_message = "Dx quality plan " + capability + " (" + names + ") %{label}",
-        )
         spawned = [index for index in indexes if not splits[index].shard.hosted]
         in_host = [index for index in indexes if splits[index].shard.hosted]
-        for (kind, part) in [("exec", spawned), ("hosted", in_host)]:
-            if not part:
-                continue
-            part_shards = [splits[index].shard for index in part]
-            own = kind == "exec" and all([splits[index].only_sources for index in part])
-            part_inputs = depset(transitive = [splits[index].inputs for index in part]) if own else inputs
+        if spawned:
+            part_shards = [splits[index].shard for index in spawned]
+            own = all([splits[index].only_sources for index in spawned])
+            part_inputs = depset(transitive = [splits[index].inputs for index in spawned]) if own else inputs
             part_tools = [tool for shard in part_shards for tool in shard.tools] if own else tools
-            run = _exec_run(ctx, kind, [(plans[index], captures[index]) for index in part], hosted, part_tools)
+            plan_args = _worker_args(ctx)
+            exec_args = _worker_args(ctx)
+            parse_args = _worker_args(ctx)
+            exec_args.add("--then")
+            parse_args.add("--then")
+            for index in spawned:
+                plan_args.add("--output", plans[index])
+                plan_args.add("--parse-plan", parse_plans[index])
+                _add_request(plan_args, splits[index].request)
+                exec_args.add("--plan", plans[index])
+                exec_args.add("--capture", captures[index])
+                parse_args.add("--output", outs[index])
+                parse_args.add("--capture", captures[index])
+                parse_args.add("--parse-plan", parse_plans[index])
+                parse_args.add("--shard", splits[index].shard.name)
             ctx.actions.run(
-                executable = run.executable,
-                inputs = depset([plans[index] for index in part], transitive = [part_inputs]),
-                tools = run.tools,
-                outputs = [captures[index] for index in part],
-                arguments = run.args,
-                env = run.env,
+                executable = ctx.executable._quality_step,
+                inputs = part_inputs,
+                tools = part_tools,
+                outputs = [files[index] for index in spawned for files in [plans, parse_plans, captures, outs]],
+                arguments = [plan_args, exec_args, parse_args],
                 mnemonic = part_shards[0].mnemonic,
-                execution_requirements = quality_execution_requirements(kind),
+                execution_requirements = quality_execution_requirements("exec"),
                 resource_set = dx_quality_resource_set([tier for shard in part_shards for tier in shard.tiers]),
                 progress_message = "Dx real quality " + capability + " (" + ", ".join([shard.name for shard in part_shards]) + ") %{label}",
                 toolchain = part_shards[0].toolchain,
             )
-        parse_args = _worker_args(ctx)
-        for index in indexes:
-            parse_args.add("--output", outs[index])
-            parse_args.add("--capture", captures[index])
-            parse_args.add("--parse-plan", parse_plans[index])
-            parse_args.add("--shard", splits[index].shard.name)
-        ctx.actions.run(
-            executable = helper_target(ctx.attr._quality_parse).files_to_run,
-            inputs = depset([captures[index] for index in indexes] + [parse_plans[index] for index in indexes], transitive = [plan_inputs]),
-            outputs = [outs[index] for index in indexes],
-            arguments = ["quality_parse", parse_args],
-            mnemonic = "DxQualityParse",
-            execution_requirements = quality_execution_requirements("parse"),
-            resource_set = dx_quality_worker_resources,
-            progress_message = "Dx quality parse " + capability + " (" + names + ") %{label}",
-        )
+        if in_host:
+            plan_args = _worker_args(ctx)
+            for index in in_host:
+                plan_args.add("--output", plans[index])
+                plan_args.add("--parse-plan", parse_plans[index])
+                _add_request(plan_args, splits[index].request)
+            ctx.actions.run(
+                executable = helper_target(ctx.attr._quality_plan).files_to_run,
+                inputs = plan_inputs,
+                outputs = [plans[index] for index in in_host] + [parse_plans[index] for index in in_host],
+                arguments = ["quality_plan", plan_args],
+                mnemonic = "DxQualityPlan",
+                execution_requirements = quality_execution_requirements("plan"),
+                resource_set = dx_quality_worker_resources,
+                progress_message = "Dx quality plan " + capability + " (" + names + ") %{label}",
+            )
+            part_shards = [splits[index].shard for index in in_host]
+            run = _exec_run(ctx, "hosted", [(plans[index], captures[index]) for index in in_host], hosted, tools)
+            ctx.actions.run(
+                executable = run.executable,
+                inputs = depset([plans[index] for index in in_host], transitive = [inputs]),
+                tools = run.tools,
+                outputs = [captures[index] for index in in_host],
+                arguments = run.args,
+                env = run.env,
+                mnemonic = part_shards[0].mnemonic,
+                execution_requirements = quality_execution_requirements("hosted"),
+                resource_set = dx_quality_resource_set([tier for shard in part_shards for tier in shard.tiers]),
+                progress_message = "Dx real quality " + capability + " (" + ", ".join([shard.name for shard in part_shards]) + ") %{label}",
+                toolchain = part_shards[0].toolchain,
+            )
+            parse_args = _worker_args(ctx)
+            for index in in_host:
+                parse_args.add("--output", outs[index])
+                parse_args.add("--capture", captures[index])
+                parse_args.add("--parse-plan", parse_plans[index])
+                parse_args.add("--shard", splits[index].shard.name)
+            ctx.actions.run(
+                executable = helper_target(ctx.attr._quality_parse).files_to_run,
+                inputs = depset([captures[index] for index in in_host] + [parse_plans[index] for index in in_host], transitive = [plan_inputs]),
+                outputs = [outs[index] for index in in_host],
+                arguments = ["quality_parse", parse_args],
+                mnemonic = "DxQualityParse",
+                execution_requirements = quality_execution_requirements("parse"),
+                resource_set = dx_quality_worker_resources,
+                progress_message = "Dx quality parse " + capability + " (" + names + ") %{label}",
+            )
     return [_result_groups(split, outs[index]) for (index, split) in enumerate(splits)]
 
 def _result_groups(run, out):

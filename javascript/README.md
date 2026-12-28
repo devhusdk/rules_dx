@@ -54,6 +54,10 @@ named after the target, such as `<name>.js`, or its only source.
 `package_json` to use those of another package. On Windows, Jest coverage uses
 the v8 provider.
 
+A Jest test gets the `jest.config.js`, `.mjs` or `.cjs` of its folder, or else
+of the nearest folder above it, up to its `package.json`. `<rootDir>` is the
+folder of the test, so name other files in the config with `require.resolve`.
+
 Without `testMatch` or `testRegex` in its `config`, Jest runs the files in
 `srcs` named `*.test.*`, `*.spec.*` or `*_test.*`, and those in `__tests__`.
 With `--test_filter`, Jest runs the files whose path matches that regular

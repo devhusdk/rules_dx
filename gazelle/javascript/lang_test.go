@@ -702,6 +702,23 @@ func TestGenerateTestESMOptionAndJestConfig(t *testing.T) {
 	}
 }
 
+func TestGenerateTestInheritsAncestorJestConfig(t *testing.T) {
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"package.json":            "{\"devDependencies\": {\"jest-cli\": \"1\", \"jest-junit\": \"1\"}}\n",
+		"jest.config.js":          "module.exports = {};\n",
+		"pkg/demo/helper_test.js": "module.exports = {};\n",
+	}, []string{"helper_test.js"})
+	for _, r := range result.Gen {
+		if r.Kind() == testKind {
+			if got := r.AttrString("config"); got != "//:jest_config" {
+				t.Errorf("test config = %q, want //:jest_config", got)
+			}
+			return
+		}
+	}
+	t.Fatalf("missing %s in %v", testKind, result.Gen)
+}
+
 func TestGenerateTestWithoutJestConfigOrESM(t *testing.T) {
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"package.json":            "{\"devDependencies\": {\"jest-cli\": \"1\", \"jest-junit\": \"1\"}}\n",

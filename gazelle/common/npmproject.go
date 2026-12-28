@@ -7,10 +7,12 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
 var npmManifestFile = ManifestName("npm")
@@ -107,6 +109,25 @@ func JestConfig(c *config.Config, pkg string) string {
 	return ""
 }
 
+func inheritedJestConfig(args language.GenerateArgs) (string, error) {
+	if own := JestConfig(args.Config, args.Rel); own != "" {
+		return own, nil
+	}
+	top, _, _, err := nearestDeclaring(args.Config, args.Rel, jestRunner, "jest-cli")
+	if err != nil {
+		return "", err
+	}
+	for dir := range Ancestors(args.Rel) {
+		if file := moduleNamed(args.Config, dir, jestStem); file != "" {
+			return configLibrary(args, dir, file, jestStem), nil
+		}
+		if dir == top {
+			break
+		}
+	}
+	return "", nil
+}
+
 const (
 	RootNodeModules = "//:node_modules"
 	RootPackageJSON = "//:" + PackageJSONName
@@ -118,7 +139,19 @@ type JestSetup struct {
 	config string
 }
 
-func NewJestSetup(c *config.Config, pkg string) (*JestSetup, error) {
+func isInheritedJestConfig(args language.GenerateArgs, r *rule.Rule, value string) bool {
+	if IsVitest(r) || args.Config == nil {
+		return false
+	}
+	if strings.HasSuffix(value, ":"+strings.ReplaceAll(jestStem, ".", "_")) {
+		return true
+	}
+	config, err := inheritedJestConfig(args)
+	return err == nil && config == value
+}
+
+func NewJestSetup(args language.GenerateArgs) (*JestSetup, error) {
+	c, pkg := args.Config, args.Rel
 	declared, err := RootDeclares(c, "jest-cli", "jest-junit")
 	if err != nil {
 		return nil, err
@@ -130,7 +163,11 @@ func NewJestSetup(c *config.Config, pkg string) (*JestSetup, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &JestSetup{esm: esm, config: JestConfig(c, pkg)}, nil
+	config, err := inheritedJestConfig(args)
+	if err != nil {
+		return nil, err
+	}
+	return &JestSetup{esm: esm, config: config}, nil
 }
 
 func (s *JestSetup) Apply(r *rule.Rule) {

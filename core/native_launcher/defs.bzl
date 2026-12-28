@@ -5,20 +5,24 @@ visibility("private")
 _VERSION = "hermetic-launcher-dx"
 
 _COMPILE_FLAGS = [
-    "-std=c++14",
     "-Oz",
     "-ffreestanding",
     "-fno-stack-protector",
     "-fomit-frame-pointer",
-    "-fno-exceptions",
-    "-fno-rtti",
     "-ffunction-sections",
     "-fdata-sections",
     "-fno-unwind-tables",
     "-fno-asynchronous-unwind-tables",
     "-fno-ident",
-    "-Wno-c23-extensions",
 ]
+
+_CXX_FLAGS = [
+    "-std=c++14",
+    "-fno-exceptions",
+    "-fno-rtti",
+]
+
+_WINDOWS_COMPILE_FLAGS = ["-mno-incremental-linker-compatible"]
 
 _MACOS_LINK_FLAGS = [
     "-platform_version",
@@ -76,55 +80,84 @@ import_library = rule(
 )
 
 def _templates_header(templates):
-    lines = ["#define HL_VERSION \"%s\"" % _VERSION]
+    return "\n".join([
+        "#define HL_VERSION \"%s\"" % _VERSION,
+        "struct Template {",
+        "  const byte *data;",
+        "  usize size;",
+        "};",
+        "extern \"C\" const Template templates[%d];" % len(templates),
+        "",
+    ])
+
+def _templates_source(templates):
+    lines = []
     for index, template in enumerate(templates):
         lines += [
-            "static const byte template%d[] = {" % index,
+            "static const unsigned char template%d[] = {" % index,
             "#embed \"%s\"" % template.basename,
             "};",
         ]
     lines += [
-        "static const struct {",
-        "  const byte *data;",
-        "  usize size;",
+        "const struct {",
+        "  const unsigned char *data;",
+        "  __SIZE_TYPE__ size;",
         "} templates[] = {",
     ]
     lines += ["  {template%d, sizeof(template%d)}," % (index, index) for index in range(len(templates))]
     return "\n".join(lines + ["};", ""])
 
-def _compile(ctx, platform):
-    out = ctx.outputs.out
-    compiled = ctx.actions.declare_file(out.basename + ".o", sibling = out)
-    inputs = list(ctx.files.hdrs)
-    args = ctx.actions.args()
-    args.add(platform.triple, format = "--target=%s")
-    args.add_all(_COMPILE_FLAGS)
-    args.add_all(ctx.files.hdrs, before_each = "-I", map_each = _dirname, uniquify = True)
-    if ctx.files.templates:
-        header = ctx.actions.declare_file(out.basename + ".include/templates.h", sibling = out)
-        ctx.actions.write(header, _templates_header(ctx.files.templates))
-        args.add_all([header], before_each = "-I", map_each = _dirname)
-        args.add_all(ctx.files.templates, format_each = "--embed-dir=%s", map_each = _dirname, uniquify = True)
-        inputs += [header] + ctx.files.templates
-    args.add("-DHL_LARGE=%d" % int(ctx.attr.large))
-    args.add("-c", ctx.file.src)
+def _compile(ctx, platform, src, compiled, inputs, args):
+    common = ctx.actions.args()
+    common.add(platform.triple, format = "--target=%s")
+    common.add_all(_COMPILE_FLAGS)
+    if platform.os == "windows":
+        common.add_all(_WINDOWS_COMPILE_FLAGS)
+    args.add("-c", src)
     args.add("-o", compiled)
     ctx.actions.run(
         executable = ctx.file._clang,
-        arguments = [args],
-        inputs = [ctx.file.src] + inputs,
+        arguments = [common, args],
+        inputs = [src] + inputs,
         outputs = [compiled],
         mnemonic = "DxNativeLauncherCompile",
         progress_message = "Compiling native launcher %{output}",
     )
     return compiled
 
+def _compile_templates(ctx, platform):
+    out = ctx.outputs.out
+    source = ctx.actions.declare_file(out.basename + ".templates.c", sibling = out)
+    ctx.actions.write(source, _templates_source(ctx.files.templates))
+    args = ctx.actions.args()
+    args.add("-std=c23")
+    args.add_all(ctx.files.templates, format_each = "--embed-dir=%s", map_each = _dirname, uniquify = True)
+    compiled = ctx.actions.declare_file(out.basename + ".templates.o", sibling = out)
+    return _compile(ctx, platform, source, compiled, ctx.files.templates, args)
+
+def _compile_launcher(ctx, platform):
+    out = ctx.outputs.out
+    inputs = list(ctx.files.hdrs)
+    args = ctx.actions.args()
+    args.add_all(_CXX_FLAGS)
+    args.add_all(ctx.files.hdrs, before_each = "-I", map_each = _dirname, uniquify = True)
+    objects = []
+    if ctx.files.templates:
+        header = ctx.actions.declare_file(out.basename + ".include/templates.h", sibling = out)
+        ctx.actions.write(header, _templates_header(ctx.files.templates))
+        args.add_all([header], before_each = "-I", map_each = _dirname)
+        inputs.append(header)
+        objects.append(_compile_templates(ctx, platform))
+    args.add("-DHL_LARGE=%d" % int(ctx.attr.large))
+    compiled = ctx.actions.declare_file(out.basename + ".o", sibling = out)
+    return [_compile(ctx, platform, ctx.file.src, compiled, inputs, args)] + objects
+
 def _dirname(file):
     return file.dirname
 
-def _link(ctx, platform, compiled, linked):
+def _link(ctx, platform, objects, linked):
     args = ctx.actions.args()
-    inputs = [compiled] + ctx.files.libs
+    inputs = objects + ctx.files.libs
     if platform.os == "windows":
         args.add_all(["-flavor", "link"] + _WINDOWS_LINK_FLAGS)
         args.add(linked, format = "/out:%s")
@@ -137,7 +170,7 @@ def _link(ctx, platform, compiled, linked):
             args.add("-T", ctx.file.linker_script)
             inputs.append(ctx.file.linker_script)
         args.add("-o", linked)
-    args.add(compiled)
+    args.add_all(objects)
     args.add_all(ctx.files.libs)
     ctx.actions.run(
         executable = ctx.file._lld,
@@ -151,12 +184,12 @@ def _link(ctx, platform, compiled, linked):
 def _launcher_image_impl(ctx):
     platform = _PLATFORMS[ctx.attr.platform]
     out = ctx.outputs.out
-    compiled = _compile(ctx, platform)
+    objects = _compile_launcher(ctx, platform)
     if platform.os != "linux":
-        _link(ctx, platform, compiled, out)
+        _link(ctx, platform, objects, out)
         return
     linked = ctx.actions.declare_file(out.basename + ".sections", sibling = out)
-    _link(ctx, platform, compiled, linked)
+    _link(ctx, platform, objects, linked)
     args = ctx.actions.args()
     args.add("--strip-sections")
     args.add("-o", out)

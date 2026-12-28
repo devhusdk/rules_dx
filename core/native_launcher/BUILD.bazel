@@ -138,12 +138,12 @@ stub_toolchain(
     ],
 )
 
-alias(
-    name = "host_template",
+filegroup(
+    name = "host_templates",
     testonly = True,
-    actual = select({
-        ":" + key: ":large_template_" + key
-        for key in _SUFFIXES
+    srcs = select({
+        ":" + key: templates
+        for key, templates in _TEMPLATES.items()
     }),
     tags = ["manual"],
     visibility = ["//core/native_launcher/tests:__pkg__"],

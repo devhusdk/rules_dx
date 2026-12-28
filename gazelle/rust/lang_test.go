@@ -2888,3 +2888,55 @@ func TestGenerateTurnsOnFeaturesThatOtherMembersAskFor(t *testing.T) {
 		})
 	}
 }
+
+func TestGenerateAddsBuiltinCratesNamedOnlyByPath(t *testing.T) {
+	const manifest = "[package]\nname = \"demo\"\nedition = \"2024\"\n"
+	for name, tc := range map[string]struct {
+		source string
+		want   []string
+	}{
+		"path":         {source: "fn serve(_: tonic::Request<()>) {}\nfn main() { tokio::spawn(async {}); }\n", want: []string{"@rules_dx//rust:tokio", "@rules_dx//rust:tonic"}},
+		"local module": {source: "mod tonic {\n    pub struct Request;\n}\nfn serve(_: tonic::Request) {}\nfn main() {}\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := &rustLang{}
+			args := fixture.Args(t, "crates/demo", map[string]string{"crates/demo/Cargo.toml": manifest, "crates/demo/src/main.rs": tc.source}, nil)
+			result := l.GenerateRules(withSubdirs(args))
+			if len(result.Gen) != 1 || len(l.errors) != 0 {
+				t.Fatalf("generated %d rules, errors %v", len(result.Gen), l.errors)
+			}
+			l.Resolve(args.Config, resolverIndex(l), nil, result.Gen[0], result.Imports[0], label.New("", "crates/demo", "demo"))
+			if got := result.Gen[0].AttrStrings("deps"); !slices.Equal(got, tc.want) || len(l.errors) != 0 {
+				t.Errorf("deps = %q, want %q (errors %v)", got, tc.want, l.errors)
+			}
+		})
+	}
+}
+
+func TestCargoTargetInAFolderWithABuildFileIsNamed(t *testing.T) {
+	const manifest = "[package]\nname = \"demo\"\nedition = \"2024\"\n[[bin]]\nname = \"app\"\npath = \"app/main.rs\"\n"
+	for name, tc := range map[string]struct{ build, want string }{
+		"not written": {want: "demo/app/main.rs is in no target: it is the root of the Cargo target app, but demo/app has its own build file; move the file or write the target in that folder by hand"},
+		"written":     {build: `rust_binary(name = "app", srcs = ["main.rs"])`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			args := withSubdirs(fixture.Args(t, "demo", map[string]string{
+				"demo/Cargo.toml":      manifest,
+				"demo/app/main.rs":     "fn main() {}\n",
+				"demo/app/BUILD.bazel": tc.build,
+			}, []string{"Cargo.toml"}))
+			args.Config.Exts = map[string]any{}
+			common.CacheDirs(args.Config)
+			common.MarkPackage(args.Config, "demo/app")
+			common.TakeSkippedFiles()
+			NewLanguage().GenerateRules(args)
+			var notices []string
+			for _, taken := range common.TakeSkippedFiles() {
+				notices = append(notices, taken.Message)
+			}
+			if got := strings.Join(notices, "\n"); got != tc.want {
+				t.Errorf("notices = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

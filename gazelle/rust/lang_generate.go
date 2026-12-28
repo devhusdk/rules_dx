@@ -259,7 +259,11 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		}
 		root := path.Join(args.Rel, target.path)
 		if !existsSet[root] {
-			if walkedSet[root] || inNestedPackage(args.Config, args.Rel, root) {
+			if inNestedPackage(args.Config, args.Rel, root) {
+				noticeNestedTarget(args.Config, root, target.logical)
+				continue
+			}
+			if walkedSet[root] {
 				continue
 			}
 			l.fail(common.InPackage(args.Rel), "rust: %s: Cargo target %s(%s) root %s does not exist", manifestPath, target.kind, target.name, target.path)
@@ -756,6 +760,21 @@ func inNestedPackage(c *config.Config, rel, name string) bool {
 		nested = nested || common.IsPackage(c, dir)
 	}
 	return false
+}
+
+func noticeNestedTarget(c *config.Config, root, name string) {
+	pkg := ""
+	for dir := range common.Parents(root) {
+		if common.IsPackage(c, dir) {
+			pkg = dir
+			break
+		}
+	}
+	inPackage := strings.TrimPrefix(root, pkg+"/")
+	if common.Lists(common.BuildFile(c, pkg), rustKinds, func(src string) bool { return src == inPackage }) {
+		return
+	}
+	common.NoticeSkippedFile(root, fmt.Sprintf("is in no target: it is the root of the Cargo target %s, but %s has its own build file; move the file or write the target in that folder by hand", name, pkg))
 }
 
 type sourceOwner struct {

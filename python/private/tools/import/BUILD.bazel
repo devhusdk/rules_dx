@@ -1,3 +1,6 @@
+# gazelle:resolve python poetry @dx_quality_pypi//poetry_core
+# gazelle:resolve python yaml @dx_quality_pypi//pyyaml
+
 load("@dx_crates//python_import:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")

@@ -1,8 +1,9 @@
 load("//core:defs.bzl", "starlark_library")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
+load("//core:native_test.bzl", "native_test")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
-load("//d:defs.bzl", "d_fuzz_test")
+load("//d:defs.bzl", "d_fuzz_test", "d_library")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH")
 
 package(default_testonly = True)
@@ -23,6 +24,44 @@ dx_fuzz_run_test(
     data = [":parse_fuzz"],
     seed = "corpus/planted",
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+d_library(
+    name = "guided",
+    srcs = ["guided.d"],
+    target_compatible_with = D_COMPATIBLE_WITH,
+)
+
+d_fuzz_test(
+    name = "guided_fuzz",
+    srcs = ["guided_fuzz.d"],
+    target_compatible_with = D_COMPATIBLE_WITH,
+    deps = [":guided"],
+)
+
+dx_fuzz_run_test(
+    name = "guided_fuzz_run_test",
+    timeout = "short",
+    commands = [[
+        "libfuzzer",
+        "$(rootpath :guided_fuzz)",
+    ]],
+    data = [":guided_fuzz"],
+    options = [
+        "--runs",
+        "2000000",
+        "--seed",
+        "1",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+native_test(
+    name = "guided_fuzz_clean_test",
+    timeout = "short",
+    src = ":guided_fuzz",
+    args = ["-runs=10"],
+    target_compatible_with = D_COMPATIBLE_WITH,
 )
 
 d_fuzz_test(

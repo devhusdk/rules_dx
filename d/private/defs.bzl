@@ -92,19 +92,29 @@ def _cover(kwargs):
         "//conditions:default": [],
     }))
 
+def _fuzz_coverage(kwargs):
+    """Adds the coverage counters libFuzzer reads to dopts below a d_fuzz_test."""
+    return dx_append_flags(kwargs, "dopts", select({
+        Label("@llvm//config:fuzzer_enabled"): ["-fsanitize=fuzzer,address"],
+        "//conditions:default": [],
+    }))
+
 def d_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over the rules_d d_library rule."""
     kwargs = d_kwargs("d_library", name, kwargs)
-    kwargs = _cover(kwargs)
+    kwargs = _fuzz_coverage(_cover(kwargs))
     quality_srcs = d_quality_srcs(srcs, kwargs.get("string_srcs"))
     dx_wrap(name, _d_library, _d_library_forward, srcs, visibility = visibility, checks = D_CHECKS, outputs = {"docs": d_library_docs}, quality_srcs = quality_srcs, **kwargs)
 
-def d_binary(name, *, srcs = None, visibility = None, **kwargs):
-    """Thin wrapper over the rules_d d_binary rule."""
+def _declare_binary(name, srcs, visibility, kwargs, extra_srcs = []):
     kwargs = d_kwargs("d_binary", name, kwargs)
     quality_srcs = d_quality_srcs(srcs, kwargs.get("string_srcs"))
     upstream = dict(kwargs, tags = dx_upstream_tags(kwargs.get("tags", None)))
-    dx_wrap_binary(name, _d_binary, _d_binary_forward, srcs, visibility = visibility, checks = D_CHECKS, upstream_kwargs = upstream, quality_srcs = quality_srcs, **kwargs)
+    dx_wrap_binary(name, _d_binary, _d_binary_forward, (srcs or []) + extra_srcs if extra_srcs else srcs, visibility = visibility, checks = D_CHECKS, upstream_kwargs = upstream, quality_srcs = quality_srcs, **kwargs)
+
+def d_binary(name, *, srcs = None, visibility = None, **kwargs):
+    """Thin wrapper over the rules_d d_binary rule."""
+    _declare_binary(name, srcs, visibility, kwargs)
 
 _COUNT_TESTS = Label("//d/private:count_tests.d")
 
@@ -122,11 +132,17 @@ _d_fuzzer_driver = dx_private_dep_rule(
     "Provides the driver d_fuzz_test links when libFuzzer is not linked.",
 )
 
+_FUZZ_OPTIONS = Label("//d/private:fuzz_options.d")
+
+def _d_fuzz_binary(name, *, srcs = None, visibility = None, **kwargs):
+    """A d_binary without leak detection, which reports memory that only the D garbage collector refers to."""
+    _declare_binary(name, srcs, visibility, kwargs, extra_srcs = [_FUZZ_OPTIONS])
+
 def d_fuzz_test(name, *, srcs = None, visibility = None, tags = None, dopts = None, linkopts = None, **kwargs):
     """A libFuzzer binary with AddressSanitizer plus a `<name>_run` runner for `dx fuzz`."""
     fuzzer = dx_libfuzzer_inputs(name, _d_fuzzer_driver, dx_upstream_tags(tags), target_compatible_with = D_COMPATIBLE_WITH)
     deps = (kwargs.pop("deps", None) or []) + fuzzer.driver
-    dx_fuzz_test(name, d_binary, {"srcs": srcs, "deps": deps, "dopts": fuzzer.flags + (dopts or []), "linkopts": fuzzer.flags + (linkopts or [])}, tags = tags, visibility = visibility, compatible_with = D_COMPATIBLE_WITH, **kwargs)
+    dx_fuzz_test(name, _d_fuzz_binary, {"srcs": srcs, "deps": deps, "dopts": fuzzer.flags + (dopts or []), "linkopts": fuzzer.flags + (linkopts or [])}, tags = tags, visibility = visibility, compatible_with = D_COMPATIBLE_WITH, **kwargs)
 
 def d_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs):
     """A d_binary run by `dx bench`; it writes dx-bench.json to TEST_UNDECLARED_OUTPUTS_DIR."""

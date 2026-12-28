@@ -97,6 +97,21 @@ Then run `dx check` and commit `.dx/bazelrc` with the config.
 - Leave detekt's `XmlOutputReport` on. `dx check` reads that report, and fails without it.
 - `dx check` hides the findings that your baseline lists, with or without your own config. It uses the first of `detekt-baseline.xml` and `config/detekt/baseline.xml`.
 
+### Stylelint suppressions
+
+When your repo has a `stylelint-suppressions.json` in the root, `dx check` hides the errors that it lists, with or without your own Stylelint config. To write the file with your own Stylelint, run:
+
+```shell
+npx stylelint "**/*.css" --suppress
+```
+
+Then run `dx check`.
+
+- The file holds a count for each rule in each file. When a file has more errors of a rule than its count, `dx check` shows all of them.
+- An entry that is no longer needed does not fail `dx check`.
+- Stylelint suppresses errors only. A rule that your config gives the severity `warning` still shows.
+- dx reads no `stylelint-suppressions.json` in a subfolder.
+
 ### Configs you copy
 
 Some tools read one config file that cannot extend another, such as `hadolint` and its `.hadolint.yaml`. When your repo has that file in the root, `dx check` uses it instead of the config rules_dx ships. To start from a copy of the shipped rules, run:

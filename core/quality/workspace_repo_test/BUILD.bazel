@@ -14,6 +14,7 @@ nested_sources(
         "//core/quality/configs/phpstan:config.neon",
         "//core/quality/configs/rubocop:config.yml",
         "//core/quality/configs/ruff:config.toml",
+        "//core/quality/configs/stylelint:config.json",
         "//core/quality/configs/vale:styles/.vale-config/base.ini",
         "//core/quality/configs/vale:styles/Dx/Filler.yml",
         "//core/quality/configs/vale:styles/Dx/Markers.yml",

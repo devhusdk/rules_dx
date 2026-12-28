@@ -752,9 +752,19 @@ fn run_refresh(
     let request = edit.target;
     let update_selector = verb.refresh_selector(request);
     let refresh_command = verb.refresh_command(request);
+    let ran = if matches!(invocation.command, Command::Add | Command::Remove)
+        && request
+            .configured
+            .as_ref()
+            .is_some_and(|set| set.kind == ConfiguredKind::Cargo)
+    {
+        "cargo update --workspace"
+    } else {
+        &refresh_command
+    };
     let refreshed = |note: &str| {
         format!(
-            "{} and refreshed {update_selector} via `{refresh_command}` automatically ({note})",
+            "{} and refreshed {update_selector} via `{ran}` automatically ({note})",
             edit.edited
         )
     };
@@ -1186,7 +1196,13 @@ fn refresh_plan(
             },
         ),
     };
-    let plan = backend::plan_configured(&backend::Request {
+    let edits = matches!(invocation.command, Command::Add | Command::Remove);
+    let planner = if edits {
+        backend::plan_configured_edit
+    } else {
+        backend::plan_configured
+    };
+    let mut plan = planner(&backend::Request {
         workspace,
         set: &set,
         selection: &request,
@@ -1194,6 +1210,12 @@ fn refresh_plan(
         head: &invocation.bazel_head(),
         closure: &closure,
     });
+    if invocation.command == Command::Add
+        && let Ok(BackendPlan::Staged(ref mut run)) = plan
+        && run.tool == StagedTool::GoModDownload
+    {
+        run.added = Some(target.package.clone());
+    }
     Some((name, plan.map(RefreshPlan::Backend)))
 }
 

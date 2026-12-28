@@ -60,7 +60,7 @@ fn parse_prettier_check_for(
                 format!("unexpected stderr line: {trimmed:?}"),
             ));
         };
-        if path.starts_with("Code style issues") {
+        if path.starts_with("Code style issues") || path.starts_with("Ignored unknown option ") {
             continue;
         }
         let normalized = path.strip_prefix("./").unwrap_or(path);
@@ -395,6 +395,17 @@ mod tests {
         )
         .expect("parsed");
         assert!(clean_noise.is_empty(), "{clean_noise:?}");
+    }
+
+    #[test]
+    fn prettier_check_keeps_its_verdict_when_it_ignores_an_option() {
+        let ignored = "[warn] Ignored unknown option { xmlWhitespaceSensitivity: \"ignore\" }.\n";
+        let clean = parse_prettier_check(ignored.as_bytes(), Some(0i32), &["a.js"]).expect("clean");
+        assert!(clean.is_empty(), "{clean:?}");
+        let dirty = format!("{ignored}[warn] a.js\n");
+        let found = parse_prettier_check(dirty.as_bytes(), Some(1i32), &["a.js"]).expect("parsed");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].file, "a.js");
     }
 
     #[test]

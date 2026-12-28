@@ -25,6 +25,7 @@
             "Extra"
           ]
         },
+        "swift_requests": {},
         "swift_targets": {
           "CCore": {
             "deps": [],

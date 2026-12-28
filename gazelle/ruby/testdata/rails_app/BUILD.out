@@ -1,0 +1,78 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
+load("@rules_dx//ruby:defs.bzl", "ruby_binary", "ruby_library", "ruby_test")
+
+ruby_library(
+    name = "rails_app",
+    srcs = glob(
+        [
+            "app/**/*.rb",
+            "config/**/*.rb",
+        ],
+        exclude = [
+            "**/.env*",
+            "config/**/*.key",
+            "db/**/*.sqlite3*",
+            "vendor/bundle/**",
+        ],
+    ),
+    data = glob(
+        [
+            "Gemfile",
+            "config.ru",
+            "app/**",
+            "bin/**",
+            "config/**",
+            "test/**",
+        ],
+        exclude = [
+            "**/.env*",
+            "config/**/*.key",
+            "db/**/*.sqlite3*",
+            "vendor/bundle/**",
+        ],
+    ),
+    visibility = ["//visibility:public"],
+    deps = ["@gems"],
+)
+
+ruby_binary(
+    name = "server",
+    data = ["@rules_dx//ruby:rails_server"],
+    env = {
+        "DX_RAILS_ROOT": ".",
+    },
+    main = "@rules_dx//ruby:rails_server",
+    deps = [
+        ":rails_app",
+        "@gems",
+    ],
+)
+
+ruby_test(
+    name = "rails_test",
+    data = ["@rules_dx//ruby:rails_test_runner"],
+    env = {
+        "DX_RAILS_ROOT": ".",
+        "RAILS_ENV": "test",
+    },
+    main = "@rules_dx//ruby:rails_test_runner",
+    deps = [
+        ":rails_app",
+        "@gems",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["test/fixtures/posts.yml"],
+    visibility = ["//visibility:public"],
+)

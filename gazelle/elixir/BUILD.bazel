@@ -28,6 +28,7 @@ go_library(
         "//gazelle/common",
         "//gazelle/erlang",
         "//gazelle/erlang/otp",
+        "@com_github_bazelbuild_buildtools//build",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//resolve",
@@ -68,6 +69,7 @@ go_test(
         "parser_test.go",
         "stdlib_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":elixir"],
     deps = [
         "//gazelle/common/fixture",

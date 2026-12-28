@@ -134,7 +134,12 @@ impl<'registry> Bicep<'registry> {
 
 impl Resolver for Bicep<'_> {
     #[inline]
-    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
+    fn resolve(
+        &self,
+        scratch: &Scratch,
+        old: Option<&Lock>,
+        _known: Option<&Lock>,
+    ) -> Result<Resolution, Error> {
         let mut packages = Vec::new();
         for reference in read_references(scratch)? {
             let kept = old.and_then(|lock| {

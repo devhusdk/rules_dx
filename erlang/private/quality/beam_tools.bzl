@@ -9,7 +9,14 @@ TOOLS = [
         id = "credo",
         suppressions = markers([ignore(["credo:disable"], [".ex", ".exs"])]),
         adapters = {"lint": ["elixir"]},
-        config = config(suffixes = [".exs"], ships_config = True, unread = [".credo.exs", "config/.credo.exs"]),
+        config = config(
+            suffixes = [".exs"],
+            files = [".credo.exs", "config/.credo.exs"],
+            ext = "exs",
+            comment = "#",
+            refused = {"credo": "dx has only the checks that Credo contains"},
+            ships_config = True,
+        ),
         severity = severity(default = "warning"),
         support = [
             row(

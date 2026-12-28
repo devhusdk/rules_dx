@@ -9,6 +9,7 @@ load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:node_test.bzl", "ROOT_NODE_MODULES", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_inputs", "node_test_runner_rejection", "node_test_wrap_args", "node_vitest_upstream_attrs")
 load("//core:wasm_bindgen_info.bzl", "DxWasmBindgenInfo")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core/quality:coverage_sources.bzl", "library_coverage_info")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "SCHEMAS_ATTRS")
 load("//core/testing:providers.bzl", "display_label")
 load("//javascript/private:drivers.bzl", "javascript_driver")
@@ -37,6 +38,9 @@ TYPES_ATTR = {"types": attr.label_list(
     allow_files = True,
 )}
 
+def _javascript_library_coverage(ctx, _upstream):
+    return library_coverage_info(ctx, JS_SOURCE_EXTS)
+
 _javascript_library_forward = dx_library_forward_rule(
     dx_language_spec(what = "javascript_*", quality_specs = JS_LIBRARY_SOURCE_SPECS + TS_SOURCE_SPECS, allow_files = _JS_LIBRARY_EXTS),
     dx_forward_spec(
@@ -45,6 +49,7 @@ _javascript_library_forward = dx_library_forward_rule(
         upstream_providers = [[_JsInfo]],
         extra_attrs = SCHEMAS_ATTRS | JAVASCRIPT_DOCS_ATTRS | TYPES_ATTR,
         extra_quality_attrs = TYPES_ATTR.keys(),
+        extra_providers = _javascript_library_coverage,
     ),
 )
 
@@ -178,7 +183,12 @@ def javascript_fuzz_binary(name, **kwargs):
     """Declares the program of a fuzz test, without check targets because the library it loads has them."""
     _javascript_wrap_binary(name, False, **kwargs)
 
-_javascript_test = node_test_forward_rule("javascript_*", JS_SOURCE_EXTS, JS_SOURCE_SPECS)
+_javascript_test = node_test_forward_rule("javascript_*", JS_SOURCE_EXTS, JS_SOURCE_SPECS, {
+    "tested": attr.label_list(
+        doc = "The data the user lists. Coverage counts the sources of a library in it as production code.",
+        allow_files = True,
+    ),
+})
 
 javascript_forward_test = _javascript_test
 
@@ -192,6 +202,7 @@ def javascript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
     if rejection != None:
         fail(rejection)
     inputs = node_test_inputs(runner, node_modules, package_json)
+    tested = data
     if runner == "node":
         upstream = _js_test
         upstream_kwargs = {"entry_point": main}
@@ -207,7 +218,7 @@ def javascript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
         upstream_kwargs = node_jest_upstream_attrs(inputs.node_modules, kwargs, native.package_relative_label(inputs.package_json))
     quality_srcs = dx_entry_quality_srcs(main, srcs)
     a = node_test_wrap_args(name, quality_srcs, list(srcs or []) + (list(data) if data != None else []), inputs.package_json, upstream_kwargs, env_inherit, kwargs)
-    dx_wrap_test(name, upstream, _javascript_test, None, visibility = visibility, checks = JAVASCRIPT_CHECKS, quality_srcs = quality_srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs, **a.kwargs)
+    dx_wrap_test(name, upstream, _javascript_test, None, visibility = visibility, checks = JAVASCRIPT_CHECKS, quality_srcs = quality_srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs | {"tested": tested}, **a.kwargs)
 
 def _source_label(source):
     src = str(source)

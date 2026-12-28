@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -34,13 +34,9 @@ rust_test(
 
 module_srcs(name = "module_srcs")
 
-dx_lock_check(
-    name = "haskell_nixfmt_hackage_lock_check",
-    ecosystem = "cabal",
-    set = "haskell_nixfmt_hackage",
-)
-
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
+
+dx_dependency_set(name = "haskell_nixfmt_hackage")

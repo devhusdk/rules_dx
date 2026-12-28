@@ -1,0 +1,29 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+load("@rules_dx//python:proto.bzl", "python_proto_library")
+
+protobuf_library(
+    name = "v1_proto",
+    srcs = [
+        "item.proto",
+        "order.proto",
+    ],
+    strip_import_prefix = "/proto",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//kept/schemas/x:x_proto",
+        "//lib/api/vendor:vendor_proto",
+    ],
+)
+
+python_proto_library(
+    name = "v1_py_proto",
+    proto = ":v1_proto",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

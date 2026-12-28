@@ -144,7 +144,6 @@ def _generated_tsconfig(ctx, name, options, files, base):
     ctx.actions.write(defaults, json.encode({"compilerOptions": {
         "jsx": "preserve",
         "module": "ESNext",
-        "moduleResolution": "Bundler",
         "skipLibCheck": True,
         "target": "ES2022",
     }}))
@@ -334,7 +333,10 @@ def _vue_declarations_impl(target, ctx):
     (base, base_info) = configs.items()[0]
     prefix = components[0].root.path + "/" + (target.label.package + "/" if target.label.package else "")
     outputs = [ctx.actions.declare_file(f.path.removeprefix(prefix) + ".d.ts") for f in components]
-    tsconfig, defaults = _generated_tsconfig(ctx, target.label.name + ".declarations", _DECLARATION_OPTIONS, components + declarations, base)
+
+    # Why: two libraries over the same components write the same declarations, which Bazel accepts only if both actions read the same files.
+    name = outputs[0].path.removeprefix(prefix) + ".declarations"
+    tsconfig, defaults = _generated_tsconfig(ctx, name, _DECLARATION_OPTIONS, components + declarations, base)
     args = ctx.actions.args()
     args.add("--project", bin_relative(ctx, tsconfig))
     js_binary_lib.run_binary_action(

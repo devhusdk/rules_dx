@@ -42,6 +42,7 @@ fn a_nested_lock_beside_an_aspect_npm_binding_gets_its_own_binding() {
                 vec![web],
                 &["npm_web"]
             ),
+            hub_block("pnpm", vec![], &["pnpm"]),
         ]
     );
     write(dir.path(), MODULE_FILE, &first.edit.expect("an edit").new).unwrap();
@@ -71,6 +72,22 @@ fn a_nested_module_keeps_its_own_locks() {
 fn a_pnpm_lock_without_a_dependency_gets_no_hub() {
     let hubs = plan(&[(expand("<npm:lock>"), ""), (expand("<npm:manifest>"), "{}")]);
     assert_eq!(hubs, LockHubs::default());
+}
+
+#[test]
+fn a_pnpm_lock_in_an_older_format_is_named_instead_of_wired() {
+    let hubs = plan(&[
+        (expand("<npm:lock>"), "lockfileVersion: '6.0'\n"),
+        (
+            expand("<npm:manifest>"),
+            "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+        ),
+    ]);
+    assert!(hubs.edit.is_none());
+    let [note] = hubs.notes.as_slice() else {
+        panic!("{:?}", hubs.notes)
+    };
+    assert!(note.contains("install --lockfile-only"), "{note}");
 }
 
 #[test]
@@ -132,6 +149,7 @@ fn nested_uv_and_pnpm_locks_get_their_own_projects() {
                 ],
                 &["npm", "npm_examples_app"]
             ),
+            hub_block("pnpm", vec![], &["pnpm"]),
         ]
     );
 }
@@ -166,15 +184,18 @@ fn an_npmrc_beside_a_pnpm_lock_is_declared_without_its_content() {
     };
     assert_eq!(
         planned(&hubs),
-        [hub_block(
-            "npm",
-            vec![
-                with_npmrc("npm", "//"),
-                npm_lock("npm_docs", "//docs"),
-                with_npmrc("npm_web_app", "//web/app"),
-            ],
-            &["npm", "npm_docs", "npm_web_app"]
-        )]
+        [
+            hub_block(
+                "npm",
+                vec![
+                    with_npmrc("npm", "//"),
+                    npm_lock("npm_docs", "//docs"),
+                    with_npmrc("npm_web_app", "//web/app"),
+                ],
+                &["npm", "npm_docs", "npm_web_app"]
+            ),
+            hub_block("pnpm", vec![], &["pnpm"]),
+        ]
     );
     assert!(!format!("{hubs:?}").contains(secret));
 }
@@ -324,7 +345,7 @@ fn an_npm_folder_is_wired_only_when_generate_takes_it() {
 }
 
 #[test]
-fn pnpm_lock_gets_an_npm_hub() {
+fn pnpm_lock_gets_an_npm_hub_and_the_pnpm_tool() {
     let hubs = plan(&[
         (expand("<npm:lock>"), ""),
         (
@@ -334,7 +355,10 @@ fn pnpm_lock_gets_an_npm_hub() {
     ]);
     assert_eq!(
         planned(&hubs),
-        [hub_block("npm", vec![npm_lock("npm", "//")], &["npm"])]
+        [
+            hub_block("npm", vec![npm_lock("npm", "//")], &["npm"]),
+            hub_block("pnpm", vec![], &["pnpm"]),
+        ]
     );
 }
 

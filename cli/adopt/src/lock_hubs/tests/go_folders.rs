@@ -199,7 +199,7 @@ fn a_root_go_mod_without_go_sum_is_named_until_the_file_is_there() {
     assert_eq!(
         without.notes,
         [
-            "go.mod not wired: go.sum is missing. Run `go mod tidy`, then `dx generate --apply`"
+            "go.mod not wired: go.sum is missing. Run `go mod tidy` (without Go on your machine: `bazel run @@rules_go+//go -- mod tidy`), then `dx generate --apply`"
                 .to_owned()
         ]
     );

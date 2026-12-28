@@ -9,6 +9,7 @@ mod tests;
 pub(super) use command::program;
 
 use crate::chosen::choose_beside_builtins;
+use crate::dep_edit::configured_kind;
 use crate::github::Forge;
 use crate::github::GitHub;
 use crate::github::OpenPr;
@@ -16,6 +17,7 @@ use crate::patch_drop;
 use crate::patch_drop::PatchDrops;
 use crate::update_outdated::Builtins;
 use crate::update_outdated::Collected;
+use crate::update_outdated::builtin_registry;
 use crate::update_outdated::collect;
 use crate::update_outdated::emit_unknown;
 use crate::update_outdated::registry_fetch;
@@ -120,7 +122,7 @@ struct Advisories<'input> {
     ecosystems: &'input BTreeMap<String, Ecosystem>,
     found: Findings,
     loaded: BTreeMap<&'static str, Vec<Advisory>>,
-    today: String,
+    source: Option<String>,
     workspace: &'input Path,
 }
 
@@ -134,14 +136,12 @@ impl Advisories<'_> {
             return false;
         };
         let advisories = self.loaded.entry(family).or_insert_with(|| {
-            let base = advisory::source_base();
             advisory_live::load_advisories(
                 self.workspace,
                 family,
                 &candidate.set,
-                &self.today,
                 false,
-                base.as_deref(),
+                self.source.as_deref(),
             )
             .unwrap_or_else(|error| {
                 self.found
@@ -269,7 +269,7 @@ fn run(
     let day = day_number(&today);
     let advisories = RefCell::new(Advisories {
         workspace,
-        today,
+        source: advisory::source_base(),
         ecosystems: &ecosystems,
         loaded: BTreeMap::new(),
         found: Findings::default(),
@@ -287,7 +287,7 @@ fn run(
             return exit;
         }
     }
-    let items = match build_items(&kept, &registries, tools, json, out) {
+    let items = match build_items(&kept, (&registries, &ecosystems), tools, json, out) {
         Ok(items) => items,
         Err(exit) => return exit,
     };
@@ -432,7 +432,7 @@ fn cutoff_date(min_age: u32, audit_today: Option<&str>) -> Option<String> {
 
 fn build_items(
     kept: &[Candidate],
-    registries: &BTreeMap<String, Registry>,
+    (registries, ecosystems): (&BTreeMap<String, Registry>, &BTreeMap<String, Ecosystem>),
     tools: &Tools,
     json: bool,
     out: &mut dyn Write,
@@ -440,6 +440,14 @@ fn build_items(
     let mut items: Vec<Item> = Vec::new();
     let mut listings: BTreeMap<String, String> = BTreeMap::new();
     for candidate in kept {
+        let by_hand = builtin_registry(candidate).is_none()
+            && ecosystems
+                .get(&candidate.set)
+                .is_some_and(|&ecosystem| configured_kind(ecosystem, true).is_none());
+        if by_hand {
+            emit_skip(out, json, candidate, &"dx cannot edit this set")?;
+            continue;
+        }
         let Some(registry) = registry_for(registries, candidate) else {
             emit_skip(out, json, candidate, &"no registry")?;
             continue;

@@ -13,20 +13,17 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
 
-LOCK_SETS = {"DX_GENERATE_LOCK_SETS": json.encode([
+DEPENDENCY_SETS = {"DX_GENERATE_DEPENDENCY_SETS": json.encode([
     {
         "dir": "php",
-        "ecosystem": "composer",
         "name": "web",
     },
     {
         "dir": "jvm/scala3",
-        "ecosystem": "maven",
         "name": "scala3",
     },
     {
         "dir": ".",
-        "ecosystem": "cabal",
         "name": "hackage",
     },
 ])}
@@ -57,13 +54,15 @@ exports_files(
 go_library(
     name = "ownership",
     srcs = [
+        "api_spec.go",
+        "bicep.go",
+        "depsets.go",
         "doc.go",
         "file_groups.go",
         "helm.go",
         "lang.go",
         "leftovers.go",
         "links.go",
-        "lockcheck.go",
         "markup_links.go",
         "references.go",
         "schemas.go",
@@ -197,13 +196,13 @@ second_run_test(
 )
 
 filegroup(
-    name = "lock_check_testdata",
-    srcs = glob(["lock_check_testdata/**"]),
+    name = "dependency_set_testdata",
+    srcs = glob(["dependency_set_testdata/**"]),
 )
 
 testdata_files(
-    name = "lock_check_testdata_files",
-    dir = "lock_check_testdata",
+    name = "dependency_set_testdata_files",
+    dir = "dependency_set_testdata",
 )
 
 testdata_files(
@@ -212,24 +211,25 @@ testdata_files(
 )
 
 gazelle_generation_test(
-    name = "lock_check_generation_test",
+    name = "dependency_set_generation_test",
     size = "small",
-    env = LOCK_SETS,
+    env = DEPENDENCY_SETS,
     gazelle_binary = "//gazelle:gazelle_without_coverage",
     tags = ["no-coverage"],
-    test_data = [":lock_check_testdata"],
+    test_data = [":dependency_set_testdata"],
 )
 
 second_run_test(
-    name = "lock_check_second_run_test",
-    env = LOCK_SETS,
-    testdata = ":lock_check_testdata",
+    name = "dependency_set_second_run_test",
+    env = DEPENDENCY_SETS,
+    testdata = ":dependency_set_testdata",
 )
 
 go_test(
     name = "ownership_test",
     size = "small",
     srcs = [
+        "bicep_test.go",
         "file_groups_test.go",
         "lang_symlink_test.go",
         "lang_test.go",

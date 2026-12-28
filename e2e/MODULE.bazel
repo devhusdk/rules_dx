@@ -57,3 +57,6 @@ npm.npm_translate_lock(
     pnpm_lock = "//:pnpm-lock.yaml",
 )
 use_repo(npm, "npm")
+
+pnpm = use_extension("@rules_dx//javascript:extensions.bzl", "pnpm")
+use_repo(pnpm, "pnpm")

@@ -31,14 +31,12 @@ List your packages in `Package.swift`. Then:
 To add another package, run
 `dx add --apply swiftpkg:github.com/apple/swift-collections`. It edits
 `Package.swift` and writes both files again. When you edit `Package.swift`
-yourself, run step 2 again. `dx generate --apply` also writes both files when
-every requirement is `exact:`. For any other requirement that
-`Package.resolved` does not meet, it stops and names the package.
+yourself, run step 2 again. When `swiftpm.lock.json` is missing, `dx init --apply`
+and `dx generate --apply` add the stanza of step 1 and write both files. They keep
+the pins of `Package.resolved` that meet `Package.swift`.
 
 A package must be on github.com. The packages it depends on are locked with it.
-A trait that one package asks of another is not turned on: add the other package to
-your own `Package.swift` with that trait. A product that needs a macro, a plugin or
-a binary target is left out.
+A product that needs a macro, a plugin or a binary target is left out.
 
 A package compiles with the Swift settings its `Package.swift` declares: language
 mode (4, 4.2, 5 or 6), upcoming and experimental features, default isolation, C++
@@ -51,8 +49,9 @@ setting with a condition applies on the platforms, in the
 configuration (`release` is `-c opt`) and with the traits it names. Settings that
 only change warnings have no effect.
 
-A package gets its default traits, or the `traits:` that your `Package.swift`
-asks for. Each enabled trait is also a define, as in SwiftPM.
+A package gets every trait that your `Package.swift` or another locked package asks
+for with `traits:`. A dependency without `traits:` asks for the defaults. Each enabled
+trait is also a define, as in SwiftPM.
 
 `dx generate` fails and names the target for a setting or language mode it does not
 know. The defaults below apply only to your own targets.
@@ -100,6 +99,12 @@ These are errors of Swift 6 itself, so `@diagnose` does not silence them:
 | A public declaration uses an internal type            | Write `public import` for the module.         |
 | A member comes from a module the file does not import | Import that module.                           |
 
+## Tests
+
+A `swift_test` that ends the process before its XCTest and Swift Testing tests
+have run fails, also with `exit(0)`. A test with its own `main`
+(`discover_tests = False`) keeps its exit code.
+
 ## Quality
 
 ### Format and lint
@@ -113,7 +118,8 @@ bugs that `swift-format` and the compiler miss.
 compiles, such as `Package.swift` and plugin files, so `dx format` and `dx lint`
 cover them too.
 
-To choose your own rules or layout, put a `.swift-format` in the workspace root.
+To choose your own rules or layout, put a `.swift-format` in the workspace root,
+and a `.swiftlint.yml` for `swiftlint`.
 See [configs you copy](../docs/cli/commands/config.md#configs-you-copy).
 
 To turn the tools off, edit `MODULE.bazel`:
@@ -283,8 +289,27 @@ A build fails when a target and everything it links define one module name twice
 A C module, named with `swift_interop_hint`, counts too. The C part that a Swift
 module takes in with `-import-underlying-module` in `copts` does not.
 The error names both targets; set a different `module_name` on one of them.
-`dx generate` keeps the `module_name` you wrote. It writes one only for a target
-of a `Package.swift` whose name differs from the name of its folder.
+`dx generate` keeps the `module_name` you wrote. It writes one only for the
+`swift_binary` of a `Package.swift` target, and for a library of such a target
+whose name differs from the name of its folder.
+
+A `swift_test` can import the module of a `swift_binary`, as SwiftPM allows, but
+a library cannot. `dx generate` adds the binary to the `deps` of a test that has
+`@testable import App` when the `module_name` of the binary is `App`:
+
+```starlark
+swift_binary(
+    name = "app",
+    srcs = ["main.swift"],
+    module_name = "App",
+)
+
+swift_test(
+    name = "app_tests",
+    srcs = ["AppTests.swift"],
+    deps = [":app"],
+)
+```
 
 `dx generate` also adds the `cc_library` that provides an imported C module,
 when the library lists a `swift_interop_hint` of the same package with that

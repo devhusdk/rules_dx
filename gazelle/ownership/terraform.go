@@ -4,7 +4,9 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -21,12 +23,10 @@ import (
 )
 
 const (
-	terraformEcosystem = "terraform"
-	terraformKind      = "terraform_library"
-	terraformRegistry  = "registry.terraform.io"
-	terraformBuiltIn   = "terraform"
-	terraformTestDir   = "tests"
-
+	terraformEcosystem     = "terraform"
+	terraformKind          = "terraform_library"
+	terraformRegistry      = "registry.terraform.io"
+	terraformBuiltIn       = "terraform"
 	terraformProvidersAttr = "providers"
 )
 
@@ -135,7 +135,7 @@ func terraformReferences(c *config.Config, file string, content []byte) []string
 		}
 	}
 	dir := path.Dir(file)
-	if strings.HasSuffix(file, ".tftest.hcl") && path.Base(dir) == terraformTestDir {
+	if strings.HasSuffix(file, ".tftest.hcl") && path.Base(dir) == testDir {
 		dir = path.Dir(dir)
 	}
 	var out []string
@@ -149,6 +149,19 @@ func terraformReferences(c *config.Config, file string, content []byte) []string
 		}
 	}
 	return out
+}
+
+func isTerraformTest(name string) bool {
+	return strings.HasSuffix(name, ".tftest.hcl") || strings.HasSuffix(name, ".tfmock.hcl")
+}
+
+func holdsSource(c *config.Config, dir string, isSource func(string) bool) bool {
+	entries, err := os.ReadDir(filepath.Join(c.RepoRoot, filepath.FromSlash(dir)))
+	if err != nil {
+		common.NoteSkipped(languageName, dir, err)
+		return false
+	}
+	return slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return !e.IsDir() && isSource(e.Name()) })
 }
 
 func terraformFiles(c *config.Config, dir string) []string {

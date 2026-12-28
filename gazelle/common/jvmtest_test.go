@@ -26,6 +26,11 @@ func TestJVMTestRunner(t *testing.T) {
 		{name: "tests inherited where the lock has only Jupiter", packages: both, imports: "acme.Base", want: junitPlatform},
 		{name: "tests inherited where the lock has both", packages: both + " org.junit.runner", imports: "acme.Base"},
 		{name: "chosen where the lock has both", packages: both + " org.junit.runner", imports: "acme.Base", attr: runnerAttr, value: junitPlatform, want: junitPlatform},
+		{name: "Kotest", packages: both + " org.junit.runner io.kotest.runner.junit.platform", imports: "io.kotest.core.spec.style.StringSpec org.junit.Test", want: junitPlatform},
+		{name: "Kotest without its runner", packages: both + " org.junit.runner", imports: "io.kotest.core.spec.style.StringSpec"},
+		{name: "Kotest without the launcher", packages: "io.kotest.runner.junit.platform", imports: "io.kotest.core.spec.style.StringSpec"},
+		{name: "Kotest specs inherited", packages: both + " org.junit.runner io.kotest.runner.junit.platform", imports: "acme.Base io.kotest.matchers.shouldBe", want: junitPlatform},
+		{name: "Kotest matchers in a JUnit 4 test", packages: both + " org.junit.runner io.kotest.runner.junit.platform", imports: "io.kotest.matchers.shouldBe org.junit.Test"},
 		{name: "own runtime deps", packages: both, imports: "org.junit.jupiter.api.Test", attr: junitDepsAttr, value: "//app:driver", want: junitPlatform},
 		{name: "own main class", packages: both, imports: "org.junit.jupiter.api.Test", attr: "main_class", value: "acme.Main"},
 	} {
@@ -46,8 +51,8 @@ func TestJVMTestRunner(t *testing.T) {
 			}
 			args := language.GenerateArgs{Config: cfg, File: &rule.File{Rules: []*rule.Rule{old}}}
 			r := rule.NewRule(kind, "app_test")
-			r.SetPrivateAttr(junitKey, junitOf(ParsedSource{Imports: strings.Fields(tc.imports)}))
-			setJVMRunner(args, r, junitRunner(cfg, As[string](r.PrivateAttr(junitKey))))
+			r.SetPrivateAttr(junitKey, junitUseOf(ParsedSource{Imports: strings.Fields(tc.imports)}))
+			setJVMRunner(args, r, testRunner(cfg, As[junitUse](r.PrivateAttr(junitKey))))
 			if r.AttrString(runnerAttr) != tc.want {
 				t.Errorf("runner = %q, want %q", r.AttrString(runnerAttr), tc.want)
 			}

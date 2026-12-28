@@ -10,8 +10,6 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-const TODAY: &str = "2026-01-15";
-
 struct ImageQueries {
     calls: RefCell<Vec<Vec<String>>>,
     execroot: PathBuf,
@@ -122,6 +120,7 @@ impl Audit {
     fn run_in(&self, scopes: &[&str], excludes: &[&str]) -> ImagesResult {
         let workspace = self.temp.path().join("ws");
         run_images(&ImagesInputs {
+            advisory_base: Some("file:///dx-test-advisory-mirror-absent"),
             bazel: &QueryBazel {
                 query_runner: &self.queries,
                 startup: &[],
@@ -138,7 +137,6 @@ impl Audit {
             runner: &self.trivy,
             scopes: &strings(scopes),
             temp_dir: &self.temp.path().join("tmp"),
-            today: TODAY,
             workspace: &workspace,
         })
     }

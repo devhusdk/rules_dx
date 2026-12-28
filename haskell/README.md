@@ -94,8 +94,10 @@ a `package.yaml` or `.cabal` files and no `cabal.project` yet:
 - What it cannot move, such as the `nix` and `docker` settings of Stack, it
   names on stderr.
 
-The options in the `.cabal` file do not move. Write the `default-extensions`
-and the `ghc-options` that your code needs in `ghcopts` of the target:
+`dx generate --apply` copies options from the `.cabal` file to `ghcopts` of
+each library and binary it writes. It takes the `default-extensions`, and from
+`ghc-options` the `-X` and `-f` options, except the `-fwarn-` and `-fno-warn-`
+ones. A binary also gets `-threaded`, `-rtsopts` and `-with-rtsopts`:
 
 ```starlark
 haskell_binary(
@@ -108,6 +110,12 @@ haskell_binary(
     deps = ["@hackage//:warp"],
 )
 ```
+
+It leaves out options inside an `if` or `else` block, `-W` and `-O` options, and
+the options of `package.yaml` when there is no `.cabal` file. Write those you
+need in `ghcopts` yourself. It never changes a `ghcopts` that is already there,
+so update it by hand, or delete it and generate again, when you change the
+`.cabal` file. A `haskell_test` you write needs its own `ghcopts`.
 
 A Warp server needs `-threaded`, also when it runs in a `haskell_test`. Without
 it, the server starts but fails every request.
@@ -201,12 +209,7 @@ flags and family setup.
 
 `haskell_library`, `haskell_binary` and `haskell_test` compile with the
 rules_dx warning set ahead of your `ghcopts`. Warnings fail the build. Set
-`warnings_as_errors = False` on a target to allow them. For the whole
-repository, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+`warnings_as_errors = False` on a target to allow them.
 
 The warning set passes `-Weverything` and turns off
 `-Wimplicit-prelude`, `-Wmissing-safe-haskell-mode`, `-Wunsafe`, `-Wsafe`,

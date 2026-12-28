@@ -27,6 +27,22 @@ _VUE_TEST_ROWS = ["test source vue/tests/fixtures/hello/" + name for name in [
     "TypedGreeting.vue",
 ]]
 
+_FLUTTER_ROWS = ["%s source flutter/tests/fixtures/flutter_app/app/lib/%s" % (kind, name) for kind in ["prod", "test"] for name in [
+    "app.dart",
+    "main.dart",
+    "src/count_label.dart",
+    "src/home_page.dart",
+    "src/parts_list.dart",
+    "src/parts_model.dart",
+    "src/tip_banner.dart",
+]]
+
+_PYTHON_TEST_ROWS = ["test source python/private/coverage/" + name for name in [
+    "dx_script_tests.py",
+    "dx_pytest_exit.py",
+    "sitecustomize.py",
+]]
+
 def _coverage_fixture_impl(ctx):
     """Reports its srcs as instrumented files."""
     return [coverage_common.instrumented_files_info(ctx, source_attributes = ["srcs"], dependency_attributes = ["deps"])]
@@ -132,6 +148,10 @@ def _owned(names):
     """Returns the expected rows for fixture source files a production target owns."""
     return _rows("prod", names) + _rows("test", names)
 
+def _js_rows(test, support = []):
+    """Returns the expected rows of a JavaScript test that lists js_probe."""
+    return _rows("prod", ["js_probe.cjs"]) + _rows("test", ["js_part.cjs", "js_probe.cjs"] + support + [test])
+
 def coverage_sources_analysis_tests(name):
     """Instantiates the coverage source manifest tests as one suite."""
     split = ["lib.rs", "split.rs"]
@@ -157,6 +177,14 @@ def coverage_sources_analysis_tests(name):
         (tests_on, "vue_test", Label("//vue/tests/fixtures/hello:hello_test"), _VUE_TEST_ROWS),
         (tests_on, "perl_test", "perl_probe_test", _rows("test", ["perl_probe.t"])),
         (tests_on, "d_test", "d_probe_test", _rows("test", ["d_probe.d"])),
+        (tests_on, "go_test", "go_probe_test", _owned(["go_probe.go"]) + _rows("test", ["go_probe_test.go"])),
+        (tests_on, "python_test", "python_probe_test", _owned(["python_probe.py"]) + _PYTHON_TEST_ROWS + _rows("test", ["python_probe_test.py"])),
+        (tests_on, "typescript_test", "ts_probe_test", _owned(["ts_probe.mts"]) + _rows("test", ["ts_probe_test.mts"])),
+        (tests_on, "javascript_node_test", "js_node_probe_test", _js_rows("js_node_probe_test.cjs", ["js_support.cjs"])),
+        (tests_on, "javascript_jest_test", "js_jest_probe_test", _js_rows("js_jest_probe.test.cjs")),
+        (tests_on, "javascript_vitest_test", "js_vitest_probe_test", _js_rows("js_vitest_probe.test.mjs", ["js_vitest.config.mjs"])),
+        (tests_on, "javascript_typescript_library", "js_ts_probe_test", _owned(["ts_probe.mts"]) + _rows("test", ["js_ts_probe_test.mjs"])),
+        ({}, "flutter_test", Label("//flutter/tests/fixtures/flutter_app/app:app_test"), _FLUTTER_ROWS),
         (tests_on, "haskell_test", "haskell_probe_test", _rows("test", ["haskell_probe.hs"])),
         (tests_on, "powershell_test", "pwsh_probe_test", _rows("test", ["pwsh_probe.ps1"])),
         (x86_64, "x86_64", "arm_only_lib", _owned(["common.cc"])),

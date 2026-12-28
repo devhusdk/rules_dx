@@ -4,7 +4,7 @@ use dx_adopt::dependency_sets::{
     self, DependencySet, Ecosystem, GO_CONFIG_REPOSITORY, ResolvedSet, go_repository_names,
     json_locks,
 };
-use dx_depcheck::{DeclaredDep, HubLabels, Origin, WorkspaceCrate};
+use dx_depcheck::{DeclaredDep, HubLabels, Origin, WorkspaceCrate, depcheck_failed};
 use dx_ecosystems::Language;
 use dx_error::DxError;
 use dx_exec_core::lock_files::match_length;
@@ -13,10 +13,9 @@ use dx_path::label::{Label, Repo};
 use std::path::Path;
 
 use crate::guard::package_manifests;
-use crate::update_add_missing::manifest_for;
 use crate::update_graph::Graph;
 use crate::update_outdated::named_module_files;
-use crate::update_unused::depcheck_failed;
+use crate::update_registries::manifest_for;
 
 const BAZELRC: &str = ".bazelrc";
 

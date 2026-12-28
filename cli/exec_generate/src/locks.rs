@@ -1,5 +1,5 @@
 use super::wiring::{Wiring, unread, with_warnings};
-use dx_adopt::{ResolverSet, UnlockedManifest};
+use dx_adopt::{ResolverSet, SourceTree, UnlockedManifest};
 use dx_exec_core::common::Env;
 use dx_exec_reports::lock_tools;
 use dx_plan::args::GenerateRequest;
@@ -83,19 +83,14 @@ fn root_lock_seeded(set: &ResolverSet, unlocked: &[UnlockedManifest]) -> bool {
             .any(|found| found.dir.is_empty() && found.manifest == set.manifest)
 }
 
-pub(super) fn lock_check_sets(sets: &[ResolverSet]) -> Option<String> {
-    if sets.iter().any(|set| set.unread.is_some()) {
+pub(super) fn dependency_set_rows(tree: &SourceTree) -> Option<String> {
+    let registry = tree.dependency_sets().ok()?;
+    let sets = registry.iter().flat_map(|found| &found.sets);
+    if sets.clone().any(|set| set.unread.is_some()) {
         return None;
     }
     let rows: Vec<serde_json::Value> = sets
-        .iter()
-        .map(|set| {
-            serde_json::json!({
-                "dir": set.dir,
-                "ecosystem": set.ecosystem,
-                "name": set.name,
-            })
-        })
+        .map(|set| serde_json::json!({ "dir": set.dir(), "name": set.name }))
         .collect();
     Some(serde_json::Value::Array(rows).to_string())
 }

@@ -48,6 +48,10 @@ second `nuget.lock` tag, named after the directory: `nuget_legacy` for
 `csharp_proto_library` needs Google.Protobuf. List it as shown above and put
 `@nuget//google.protobuf` in `deps`.
 
+For gRPC, also list Grpc.Core.Api, or a package that depends on it such as
+Grpc.AspNetCore. `dx generate` then sets `services` to the protos that declare a
+service, and you get client and server classes for them.
+
 ## Null checks
 
 Every `csharp_*` target compiles with nullable reference types on: the
@@ -186,11 +190,7 @@ from `roslyn`. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 Compiler warnings fail the build. Set `warnings_as_errors = False` on a target
-to allow them. For the whole repository, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+to allow them.
 
 ### Run or turn off one check
 

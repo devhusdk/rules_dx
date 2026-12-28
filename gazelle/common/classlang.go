@@ -25,10 +25,12 @@ type ClassLangSpec struct {
 	PackageIDs     bool
 	Parse          func(content []byte) ParsedSource
 	IsStdLib       func(name string) bool
+	Provided       func(c *config.Config, r *rule.Rule, name string) bool
 	Candidates     func(name string) []string
 	OrderSrcs      func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error)
 	MakeRule       func(name string, sources []string, headers []string) *rule.Rule
 	External       string
+	LowerObjects   bool
 	Tests          *TestSpec
 	TestClass      bool
 	SbtFrameworks  []SbtFramework
@@ -38,6 +40,7 @@ type ClassLangSpec struct {
 	SharedNames    bool
 	Peers          []string
 	CompileDeps    []string
+	Associates     bool
 	DefaultImport  func(name string) string
 	SourceSets     SourceSetPicker
 	CommonSource   func(src string) bool
@@ -81,13 +84,15 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					return nil, parsed.PackageErr
 				}
 				class := identity(src)
+				several := parsed.testsBeside(class)
 				if parsed.Package != "" {
 					class = parsed.Package + "." + class
 				}
 				r := rule.NewRule(t.Kind, name)
 				r.SetAttr("srcs", []string{src})
 				r.SetAttr(testClassAttr, class)
-				r.SetPrivateAttr(junitKey, junitOf(parsed))
+				r.SetPrivateAttr(junitKey, junitUseOf(parsed))
+				r.SetPrivateAttr(allClassesKey, several)
 				return r, nil
 			}
 		}
@@ -108,16 +113,19 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		IsTestSource:   isTest,
 		SharedTests:    true,
 		IsStdLib:       s.IsStdLib,
+		Provided:       s.Provided,
 		Companions:     s.Companions,
 		UnresolvedHint: s.UnresolvedHint,
 		Candidates:     s.Candidates,
 		SharedNames:    s.SharedNames,
 		Peers:          s.Peers,
 		CompileDeps:    s.CompileDeps,
+		Associates:     s.Associates,
 		DefaultImport:  s.DefaultImport,
 		SourceSets:     s.SourceSets,
 		PrefersProject: s.Dotnet,
 		External:       s.External,
+		LowerObjects:   s.LowerObjects,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
 			if s.Resources && inResources(args.Config, args.Rel) {
 				return language.GenerateResult{}
@@ -188,12 +196,12 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 						}
 					case tests == nil || r.Kind() != tests.Kind:
 					case s.TestClass:
-						setJVMRunner(args, r, junitRunner(args.Config, As[string](r.PrivateAttr(junitKey))))
+						setJVMRunner(args, r, testRunner(args.Config, As[junitUse](r.PrivateAttr(junitKey))))
 					case len(s.SbtFrameworks) > 0:
 						setJVMRunner(args, r, sbtRunner(args.Config, readParsed(args, r.AttrStrings("srcs"), parseFile), s.SbtFrameworks))
 					}
 					if s.Resources && r.Kind() != s.MainRule {
-						setResources(args, r)
+						setResources(args, r, args.Rel)
 					}
 				}
 				return result
@@ -286,6 +294,23 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			return result
 		},
 	}
+	if s.Projects != nil && s.Projects.sets != nil && s.Projects.sets.TestRoots != nil {
+		generate := spec.Generate
+		spec.Generate = func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
+			roots := s.Projects.joinedTests(args.Config, args.Rel)
+			if roots == nil {
+				return generate(args, kinds, rep)
+			}
+			main, test := splitJoinedTest(args, roots)
+			result := generate(main, kinds, rep)
+			test.OtherGen = slices.Concat(test.OtherGen, result.Gen)
+			joined := s.generateJoinedTest(test, kinds, tests, roots, parse, rep)
+			result.Gen = append(result.Gen, joined.Gen...)
+			result.Imports = append(result.Imports, joined.Imports...)
+			result.Empty = append(result.Empty, joined.Empty...)
+			return result
+		}
+	}
 	if tests != nil {
 		if s.TestClass {
 			spec.Kinds[tests.Kind] = LibraryKindInfo(testClassAttr, runnerAttr)
@@ -307,6 +332,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	}
 	if s.CommonSource != nil {
 		spec.Kinds[s.LibraryKind] = LibraryKindInfo(commonSourcesAttr)
+	}
+	if s.Associates {
+		spec.Kinds[s.LibraryKind].ResolveAttrs[associatesAttr] = true
+		spec.Kinds[tests.Kind].ResolveAttrs[associatesAttr] = true
 	}
 	if s.LibraryKind == JavaLibraryKind {
 		spec.Kinds[s.LibraryKind].NonEmptyAttrs[ResourcesAttr] = true

@@ -30,6 +30,9 @@ pub mod registry;
 pub mod secrets;
 mod terraform_provider;
 pub mod ubuntu;
+pub mod upstream;
+mod upstream_record;
+mod upstream_reference;
 pub mod vuln;
 mod vuln_address;
 

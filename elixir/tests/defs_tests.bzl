@@ -41,7 +41,7 @@ def elixir_wrapper_contract_tests(name):
             expect_equal("elixir keeps user tags", elixir_kwargs({"tags": ["t"]})["tags"], ["t"]),
             expect_equal("default apps own the glob", app_sources({}, _glob), ["lib/**/*.ex,src/**/*.erl,src/**/*.hrl,include/**/*.hrl!"]),
             expect_equal("explicit srcs are the owned files", app_sources({"srcs": ["lib/a.ex"]}, _glob), ["lib/a.ex"]),
-            expect_equal("warnings follow the repo flag by default", type(elixir_app_kwargs({}, [])["elixirc_opts"]), "select"),
+            expect_equal("warnings are errors by default", elixir_app_kwargs({}, [])["elixirc_opts"], ["--warnings-as-errors"]),
             expect_equal("warnings can be forced on", elixir_app_kwargs({"warnings_as_errors": True}, [])["elixirc_opts"], ["--warnings-as-errors"]),
             expect_equal("warnings can be forced off", elixir_app_kwargs({"warnings_as_errors": False}, [])["elixirc_opts"], []),
             expect_equal("user options keep the flag", elixir_app_kwargs({"elixirc_opts": ["--no-docs"], "warnings_as_errors": True}, [])["elixirc_opts"], ["--no-docs", "--warnings-as-errors"]),

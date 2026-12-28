@@ -1,7 +1,9 @@
 """Thin dx wrappers over the core Lua rules."""
 
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
+load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
+load("//core:platform_key.bzl", "except_on")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//lua/private:lua.bzl", "write_entry", _core_lua_binary = "lua_binary", _core_lua_c_module = "lua_c_module", _core_lua_library = "lua_library", _core_lua_test = "lua_test")
@@ -99,6 +101,22 @@ def lua_test(name, *, srcs = None, main = None, args = None, visibility = None, 
         quality_srcs = owned
         inferred = _BUSTED_RUNNER
     dx_wrap_test(name, _core_lua_test, _lua_forward_test, owned, checks = LUA_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = inferred), quality_srcs = quality_srcs, args = args, **kwargs)
+
+def lua_fuzz_test(name, *, srcs = None, main = None, deps = None, visibility = None, tags = None, **kwargs):
+    """A luzer fuzz binary plus a runner for dx fuzz. main is name.lua, else the single src, and calls require("luzer").Fuzz."""
+    main = dx_infer_main("lua_fuzz_test", name, main, srcs, dx_main_candidates(name, ".lua"))
+    compatible_with = except_on([Label("@platforms//os:windows")])
+    dx_fuzz_test(
+        name,
+        lua_binary,
+        {"srcs": srcs, "main": main, "deps": (deps or []) + [Label("//lua/private/fuzz:luzer")], "target_compatible_with": compatible_with},
+        tags = tags,
+        visibility = visibility,
+        fuzz_rule = _lua_binary_forward,
+        fuzz_kwargs = {"upstream": ":" + name + "_bin_upstream", "srcs": dx_entry_quality_srcs(main, srcs)},
+        compatible_with = compatible_with,
+        **kwargs,
+    )
 
 _lua_runner_lib = dx_private_dep_rule(
     Label("//lua/private:bench"),

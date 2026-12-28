@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 _PROJECT = [
@@ -11,12 +11,6 @@ exports_files(_PROJECT + ["cabal.lock.json"])
 
 module_srcs(name = "module_srcs")
 
-dx_lock_check(
-    name = "haskell_weeder_hackage_lock_check",
-    ecosystem = "cabal",
-    set = "haskell_weeder_hackage",
-)
-
 markdown_library(
     name = "markdown_files",
     srcs = ["README.md"],
@@ -26,3 +20,5 @@ starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
+
+dx_dependency_set(name = "haskell_weeder_hackage")

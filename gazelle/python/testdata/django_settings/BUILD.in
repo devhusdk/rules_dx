@@ -1,0 +1,2 @@
+# gazelle:resolve python django @pypi//django
+# gazelle:resolve python whitenoise @pypi//whitenoise

@@ -1,0 +1,42 @@
+# gazelle:resolve python django @pypi//django
+# gazelle:resolve python whitenoise @pypi//whitenoise
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
+
+python_library(
+    name = "manage",
+    srcs = ["manage.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = ["@pypi//django"],
+)
+
+python_binary(
+    name = "manage_bin",
+    imports = ["."],
+    main = "manage.py",
+    deps = [
+        ":manage",
+        "//accounts",
+        "//accounts/management/commands",
+        "//accounts/migrations",
+        "//accounts/templatetags",
+        "//audit",
+        "//audit/migrations",
+        "//config",
+        "//config/settings",
+        "//pages",
+        "@pypi//django",
+        "@pypi//whitenoise",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

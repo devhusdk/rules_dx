@@ -3,7 +3,7 @@ use dx_process_core::capture::git_ignores_none;
 use generation_result::proto::{
     AncestorOwned, BuildNotice, Edit, FileResult, Fix, GenerationError, GenerationManifest,
     IgnoredImport, Mode, Modification, NameTaken, Scope, UncheckedFile, UncheckedReason,
-    UnusedDirective, WriteOutcome, file_result,
+    UnresolvedImport, UnusedDirective, WriteOutcome, file_result,
 };
 use serde::Deserialize;
 use serde::de::Error;
@@ -163,6 +163,31 @@ struct IntendedBuildNotice {
     fix: Option<IntendedFix>,
     message: String,
     path: String,
+    #[serde(default)]
+    unresolved: Option<IntendedUnresolved>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct IntendedUnresolved {
+    #[serde(rename = "import")]
+    import: String,
+    language: String,
+    #[serde(default)]
+    modules: Vec<String>,
+    package: String,
+}
+
+impl From<IntendedUnresolved> for UnresolvedImport {
+    #[inline]
+    fn from(item: IntendedUnresolved) -> Self {
+        Self {
+            language: item.language,
+            package: item.package,
+            import: item.import,
+            modules: item.modules,
+        }
+    }
 }
 
 impl From<IntendedBuildNotice> for BuildNotice {
@@ -172,6 +197,7 @@ impl From<IntendedBuildNotice> for BuildNotice {
             path: item.path,
             message: item.message,
             fix: item.fix.map(Into::into),
+            unresolved: item.unresolved.map(Into::into),
         }
     }
 }
@@ -947,19 +973,27 @@ mod tests {
                 .iter()
                 .any(|ignored| ignored.scope_index > 0u32)
         );
-        let fixes: Vec<_> = manifest
+        let unplaced: Vec<_> = manifest
             .dep_notices
             .into_iter()
-            .map(|notice| notice.fix)
+            .map(|notice| (notice.fix, notice.unresolved))
             .collect();
         assert_eq!(
-            fixes,
+            unplaced,
             [
-                Some(Fix {
-                    file: "a/pkg/BUILD.bazel".to_owned(),
-                    directive: "# gazelle:dx_ignore_import dot gone".to_owned(),
-                }),
-                None,
+                (
+                    Some(Fix {
+                        file: "a/pkg/BUILD.bazel".to_owned(),
+                        directive: "# gazelle:dx_ignore_import dot gone".to_owned(),
+                    }),
+                    Some(UnresolvedImport {
+                        language: "dot".to_owned(),
+                        package: "a/pkg".to_owned(),
+                        import: "gone".to_owned(),
+                        modules: vec!["gone.a".to_owned(), "gone.b".to_owned()],
+                    }),
+                ),
+                (None, None),
             ]
         );
         assert_eq!(

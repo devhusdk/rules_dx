@@ -7,7 +7,7 @@ load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench")
 load("//java/private/quality:checks.bzl", "JAVA_CHECKS", "JAVA_SOURCE_SPECS")
 load("//tools/docs/jvm:aspect.bzl", "JVM_DOCS_ATTRS", "jvm_library_docs")
-load(":kwargs.bzl", "java_android_kwargs", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "junit_console_kwargs", "junit_runner_kwargs", "jvm_test_classes_kwargs")
+load(":kwargs.bzl", "java_android_kwargs", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "junit_console_kwargs", "junit_runner_kwargs", "jvm_test_classes_kwargs")
 
 visibility(["//java", "//kotlin/private", "//scala/private"])
 
@@ -69,7 +69,9 @@ def java_test(name, *, srcs = None, visibility = None, **kwargs):
     kwargs, rejection = junit_runner_kwargs("java_test", name, kwargs)
     if rejection:
         fail(rejection)
-    upstream_kwargs = _java_entry_kwargs_or_fail(name, srcs, jvm_test_classes_kwargs(name, srcs, java_javacopts_with_warnings_as_errors(kwargs)), "test_class")
+    inferred_class = java_entry_class(name, srcs, native.package_name())
+    selected_kwargs = jvm_test_classes_kwargs(name, srcs, java_javacopts_with_warnings_as_errors(kwargs), inferred_class)
+    upstream_kwargs = _java_entry_kwargs_or_fail(name, srcs, selected_kwargs, "test_class")
     main_class = java_test_main_class(name, srcs, native.package_name(), kwargs, _TEST_RUNNER)
     if kwargs.get("use_testrunner") == False and main_class != None:
         upstream_kwargs = dict(upstream_kwargs, main_class = main_class)

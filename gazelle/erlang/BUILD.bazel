@@ -18,6 +18,7 @@ go_library(
         "needs.go",
         "options.go",
         "parser.go",
+        "server.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/erlang",
     visibility = [
@@ -51,6 +52,7 @@ go_test(
         "lang_test.go",
         "parser_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":erlang"],
     deps = [
         "//gazelle/common/fixture",

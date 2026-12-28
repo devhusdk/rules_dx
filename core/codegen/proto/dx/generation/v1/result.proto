@@ -107,6 +107,20 @@ message BuildNotice {
   string message = 2;
   // The directive that resolves an import dx cannot place.
   optional Fix fix = 3;
+  // Set when the target imports something that no target or lock provides.
+  optional UnresolvedImport unresolved = 4;
+}
+
+// An import of a target that no target or lock provides.
+message UnresolvedImport {
+  // Language extension that reported the import.
+  string language = 1;
+  // Package of the target; "" is the root package.
+  string package = 2;
+  // The import that no target or lock provides.
+  string import = 3;
+  // Full names of the modules behind the import, when it is only their first part.
+  repeated string modules = 4;
 }
 
 // One generation failure reported by a language extension.

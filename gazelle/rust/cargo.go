@@ -70,7 +70,7 @@ func (t cargoTarget) crate() string {
 }
 
 func (m *cargoManifest) defaults() crateDefaults {
-	return crateDefaults{edition: m.edition, features: m.defaultCfgs}
+	return crateDefaults{edition: m.edition, features: m.defaultCfgs, version: m.version, description: m.description}
 }
 
 func (m *cargoManifest) libCrateName() string {
@@ -90,6 +90,7 @@ type cargoManifest struct {
 	packageName   string
 	edition       string
 	version       string
+	description   string
 	targets       []cargoTarget
 	auto          map[string]*bool
 	normalDeps    map[string]cargoDependency
@@ -101,13 +102,20 @@ type cargoManifest struct {
 	build         *cargoBuild
 	features      map[string]bool
 	defaultCfgs   []string
+	featureTable  map[string][]string
+	builtDeps     []featureDep
+	pathDeps      []featureDep
+	sharedDeps    []featureDep
+	optionalDeps  map[string]bool
 
 	declaresEdition  bool
 	inheritVersion   bool
 	inheritEdition   bool
+	inheritDesc      bool
 	workspacePath    string
 	workspaceVersion string
 	workspaceEdition string
+	workspaceDesc    string
 	workspaceMembers []string
 	workspaceExclude []string
 
@@ -540,12 +548,9 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 		return nil, err
 	}
 	manifest.features = doc.declaredFeatures()
-	enabled := doc.enabledByDefault()
-	for _, feature := range slices.Sorted(maps.Keys(enabled)) {
-		if manifest.features[feature] {
-			manifest.defaultCfgs = append(manifest.defaultCfgs, feature)
-		}
-	}
+	manifest.featureTable = doc.Features
+	enabled := closeFeatures(doc.Features, "default")
+	manifest.defaultCfgs = manifest.declaredOf(enabled)
 	hasPackage := doc.Package != nil
 	hasWorkspace := doc.Workspace != nil
 	if pkg := doc.Package; pkg != nil {
@@ -563,6 +568,7 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 		}{
 			{"version", pkg.Version, &manifest.version, &manifest.inheritVersion},
 			{"edition", pkg.Edition, &manifest.edition, &manifest.inheritEdition},
+			{"description", pkg.Description, &manifest.description, &manifest.inheritDesc},
 		} {
 			switch v := field.value.(type) {
 			case nil:
@@ -594,6 +600,7 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 	if ws := doc.Workspace; ws != nil {
 		manifest.workspaceVersion = ws.Package.Version
 		manifest.workspaceEdition = ws.Package.Edition
+		manifest.workspaceDesc = ws.Package.Description
 		for _, member := range ws.Members {
 			manifest.workspaceMembers = append(manifest.workspaceMembers, path.Clean(member))
 		}
@@ -630,6 +637,17 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 	if buildErr := manifest.buildDependencies(manifestPath, depFields); buildErr != nil {
 		return nil, buildErr
 	}
+	manifest.builtDeps = featureDeps(depFields, "dependencies", "build-dependencies")
+	manifest.pathDeps = featureDeps(depFields, "dependencies", "build-dependencies", "dev-dependencies")
+	manifest.sharedDeps = featureDeps(depFields, "workspace")
+	manifest.optionalDeps = make(map[string]bool)
+	for _, table := range []string{"dependencies", "build-dependencies"} {
+		for key, byCfg := range depFields[table] {
+			if entry := byCfg[""]; entry != nil && entry.optional {
+				manifest.optionalDeps[key] = true
+			}
+		}
+	}
 	manifest.workspaceRoot = hasWorkspace
 	if manifest.packageName == "" {
 		if hasWorkspace && !hasPackage {
@@ -646,11 +664,6 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 	}
 	for i := range manifest.targets {
 		target := &manifest.targets[i]
-		for _, feature := range target.requiredFeatures {
-			if !enabled[feature] {
-				target.missingFeatures = append(target.missingFeatures, feature)
-			}
-		}
 		if target.name == "" && target.path == "" && (target.kind == exampleKind || target.kind == benchKind) {
 			return nil, fmt.Errorf("rust: %s: %s target needs a name or path", manifestPath, target.kind)
 		}
@@ -665,6 +678,7 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 			return nil, fmt.Errorf("rust: %s: Cargo target %q: %v", manifestPath, target.name, setErr)
 		}
 	}
+	manifest.markMissingFeatures(enabled)
 	if resolveErr := manifest.resolveLibFlavors(); resolveErr != nil {
 		return nil, fmt.Errorf("rust: %s: %v", manifestPath, resolveErr)
 	}
@@ -857,6 +871,8 @@ func (m *cargoManifest) inheritsWorkspace() (string, bool) {
 		return "package.version", true
 	case m.inheritEdition:
 		return "package.edition", true
+	case m.inheritDesc:
+		return "package.description", true
 	}
 	return "", false
 }
@@ -870,6 +886,7 @@ func (m *cargoManifest) inheritWorkspacePackage(rootRel string, root *cargoManif
 	}{
 		{"version", m.inheritVersion, root.workspaceVersion, &m.version},
 		{"edition", m.inheritEdition, root.workspaceEdition, &m.edition},
+		{"description", m.inheritDesc, root.workspaceDesc, &m.description},
 	} {
 		if !field.inherit {
 			continue
@@ -1066,5 +1083,17 @@ func caretUpper(want [3]int, n int) [3]int {
 		return bumpAt(want, 2)
 	default:
 		return bumpAt(want, 3)
+	}
+}
+
+func (m *cargoManifest) markMissingFeatures(enabled map[string]bool) {
+	for i := range m.targets {
+		target := &m.targets[i]
+		target.missingFeatures = nil
+		for _, feature := range target.requiredFeatures {
+			if !enabled[feature] {
+				target.missingFeatures = append(target.missingFeatures, feature)
+			}
+		}
 	}
 }

@@ -9,15 +9,30 @@ load("//elixir:defs.bzl", "elixir_app", "elixir_test")
 load("//erlang:defs.bzl", "erlang_app")
 load("//erlang/private:defs.bzl", "erlang_bytecode")
 load("//fortran:defs.bzl", "fortran_library", "fortran_test")
+load("//go:defs.bzl", "go_library", "go_test")
 load("//haskell:defs.bzl", "haskell_test")
+load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
 load("//perl:defs.bzl", "perl_test")
 load("//powershell:defs.bzl", "powershell_test")
+load("//python:defs.bzl", "python_library", "python_test")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_subject")
+load("//typescript:defs.bzl", "typescript_library", "typescript_test")
 load("//vue:defs.bzl", "vue_library")
 load("//zig:defs.bzl", "zig_library", "zig_test")
 
 package(default_visibility = ["//core/quality:__subpackages__"])
+
+_TSCONFIG = {
+    "compilerOptions": {
+        "declaration": True,
+        "isolatedDeclarations": True,
+        "module": "ESNext",
+        "moduleResolution": "Bundler",
+        "strict": True,
+        "target": "ES2022",
+    },
+}
 
 exports_files(
     ["BUILD.bazel"],
@@ -113,6 +128,118 @@ zig_test(
     name = "calc_test",
     main = "calc_test.zig",
     deps = [":calc_lib"],
+)
+
+go_library(
+    name = "go_probe",
+    srcs = ["go_probe.go"],
+    importpath = "rules_dx/core/quality/testdata/coverage_sources/goprobe",
+)
+
+go_test(
+    name = "go_probe_test",
+    size = "small",
+    srcs = ["go_probe_test.go"],
+    embed = [":go_probe"],
+)
+
+python_library(
+    name = "python_probe",
+    srcs = ["python_probe.py"],
+    imports = ["."],
+)
+
+python_test(
+    name = "python_probe_test",
+    size = "small",
+    srcs = ["python_probe_test.py"],
+    runner = "plain",
+    deps = [":python_probe"],
+)
+
+typescript_library(
+    name = "ts_probe",
+    srcs = ["ts_probe.mts"],
+    tsconfig = _TSCONFIG,
+)
+
+typescript_test(
+    name = "ts_probe_test",
+    size = "small",
+    srcs = ["ts_probe_test.mts"],
+    main = "ts_probe_test.mjs",
+    runner = "node",
+    tsconfig = _TSCONFIG,
+    deps = [":ts_probe"],
+)
+
+javascript_library(
+    name = "js_part",
+    srcs = ["js_part.cjs"],
+)
+
+javascript_library(
+    name = "js_probe",
+    srcs = ["js_probe.cjs"],
+    deps = [":js_part"],
+)
+
+javascript_library(
+    name = "js_support",
+    testonly = True,
+    srcs = ["js_support.cjs"],
+)
+
+javascript_binary(
+    name = "js_program",
+    srcs = ["js_program.cjs"],
+)
+
+javascript_test(
+    name = "js_node_probe_test",
+    size = "small",
+    srcs = ["js_node_probe_test.cjs"],
+    data = [
+        ":js_probe",
+        ":js_program",
+        ":js_support",
+    ],
+    main = "js_node_probe_test.cjs",
+    runner = "node",
+)
+
+javascript_test(
+    name = "js_jest_probe_test",
+    size = "small",
+    srcs = ["js_jest_probe.test.cjs"],
+    data = [":js_probe"],
+)
+
+javascript_library(
+    name = "js_vitest_config",
+    srcs = ["js_vitest.config.mjs"],
+)
+
+javascript_test(
+    name = "js_vitest_probe_test",
+    size = "small",
+    srcs = ["js_vitest_probe.test.mjs"],
+    config = ":js_vitest_config",
+    data = [
+        ":js_probe",
+        "//:node_modules/@vitest/coverage-v8",
+        "//:node_modules/vitest",
+    ],
+    runner = "vitest",
+)
+
+javascript_test(
+    name = "js_ts_probe_test",
+    size = "small",
+    srcs = ["js_ts_probe_test.mjs"],
+    data = [":ts_probe"],
+    main = "js_ts_probe_test.mjs",
+    runner = "node",
 )
 
 haskell_test(

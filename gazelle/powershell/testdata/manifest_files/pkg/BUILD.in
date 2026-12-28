@@ -1,0 +1,14 @@
+load("@rules_dx//powershell:defs.bzl", "powershell_library")
+
+powershell_library(
+    name = "pkg",
+    srcs = [
+        "Greet.psd1",
+        "Greet.psm1",
+    ],
+    data = [
+        "kept.txt",
+        "lib/Gone.dll",
+    ],
+    visibility = ["//visibility:public"],
+)

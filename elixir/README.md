@@ -164,6 +164,10 @@ What `dx generate` reads and skips:
   `extra_applications:`. They fill `app_version`, `app_module`, `app_env` and
   `extra_apps` when the rule has none, and `app_name` when the application is
   not named like the rule.
+- The packages in `deps:` of `mix.exs` go in the `deps` of the `elixir_app`,
+  also when no code names them, because Mix starts them with your application.
+  Packages only for `:test` go in the `elixir_test`. It leaves out packages
+  only for `:dev`, and those with `app: false` or `runtime: false`.
 - It also reads the [optional modules](#calls-to-optional-modules) and the
   [escript](#run-a-program) from `mix.exs`.
 - When the directory has `config/config.exs`, it lists the `.exs` files of
@@ -183,8 +187,9 @@ What `dx generate` reads and skips:
   Elixir one. It does not read the calls inside `.erl` files.
 - In a directory without a `mix.exs` it leaves your `elixir_app` and
   `elixir_test` as you wrote them.
-- `deps/` and `_build/` next to a `mix.exs` get no rules, so a checkout
-  after `mix deps.get` generates cleanly. It does not read a custom
+- `deps/` and `_build/` next to a `mix.exs` get no Elixir rules, and no rules
+  of any language when Git ignores them, so a checkout after `mix deps.get`
+  generates cleanly. It does not read a custom
   `deps_path` or `build_path`. Add `# gazelle:exclude <dir>` for it.
 
 ### Application settings
@@ -269,8 +274,8 @@ for it.
 ### Start an application
 
 `elixir_binary` starts an app with all its dependencies and runs until the app
-stops or you press Ctrl+C twice, like `mix run --no-halt`. Write it yourself:
-`dx generate` does not add one.
+stops or you press Ctrl+C twice, like `mix run --no-halt`. `dx generate` writes
+one named `server` when `mix.exs` has `mod:` in `application/0`:
 
 ```starlark
 load("@rules_dx//elixir:defs.bzl", "elixir_binary")
@@ -284,8 +289,12 @@ elixir_binary(
 ```
 
 Start it with `dx run //:server`. A Phoenix app serves pages when `PHX_SERVER`
-is set.
+is set, so `dx generate` sets it for an app with a `Phoenix.Endpoint`.
 
+- `runtime_config` is there when the app has a `config/runtime.exs`.
+- If the package already uses the name `server`, the target is `<app>_server`.
+- If you wrote an `elixir_binary` for the app under another name, `dx generate`
+  adds none.
 - The app needs `app_module`, the module that `mod:` in `mix.exs` names.
 - It reads the `mix_config` of the app and of its dependencies at each start,
   then `runtime_config`. The environment is the one the app was built with.
@@ -295,10 +304,6 @@ is set.
 - Arguments after `--` are in `System.argv()`.
 - Set variables with `env`, or pass on your own with `env_inherit`.
 - Restart it after a code change. Phoenix's code reloader does not run.
-- `dx generate` leaves out a package that only your configuration names. Add it
-  to `deps` of the app with `# keep`. For a new Phoenix app these are
-  `@hex//esbuild` and `@hex//tailwind`: without them the server restarts every
-  few seconds.
 - It does not build the files in `assets/`, so a new Phoenix app shows its pages
   without styles.
 
@@ -343,12 +348,7 @@ dx.tools(language = "elixir", lint = ["-credo"])
 ```
 
 Compiler warnings in an `elixir_app` fail the build. Set
-`warnings_as_errors = False` on the `elixir_app` to allow them. For the whole
-repository, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+`warnings_as_errors = False` on the `elixir_app` to allow them.
 
 ### Formatting
 
@@ -368,9 +368,10 @@ To use another `mix format` binary, wrap it in a `dx_quality_tool` and pass that
 
 - Each finding is a warning named `credo/<Category.Check>`.
 - A file Credo cannot parse is an error named `credo/syntax`.
-- rules_dx ships its own list of checks. Bind a
-  `dx_tool_config(tool = "credo")` to change them. `requires` and `plugins` are not
-  supported.
+- rules_dx ships its own list of checks. To change them, put a `.credo.exs` in the
+  workspace root. See
+  [configs you copy](../docs/cli/commands/config.md#configs-you-copy). `requires`
+  and `plugins` are not supported.
 - The compiler still checks types and warnings.
 
 To use another Credo binary, wrap it in a `dx_quality_tool` and pass that to

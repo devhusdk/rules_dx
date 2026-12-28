@@ -18,15 +18,17 @@ pub const MAX_FILE_BYTES: u64 = 0x10_0000;
 
 pub(crate) const BAZEL_LOCK: &str = "MODULE.bazel.lock";
 
-pub const BUILD_OUTPUT_DIRS: [&str; 4] = ["target", "node_modules", "__pycache__", ".gradle"];
+pub const BUILD_OUTPUT_DIRS: [&str; 5] =
+    ["target", "node_modules", "__pycache__", ".gradle", ".venv"];
 
-pub const IGNORE_LINES: [&str; 10] = [
+pub const IGNORE_LINES: [&str; 11] = [
     "target/",
     "/bazel-*",
     "node_modules/",
     "__pycache__/",
     "*.pyc",
     ".gradle/",
+    ".venv/",
     "/build/",
     "/.cache/dx/",
     "/.vscode/.rules_rust_analyzer/",
@@ -99,6 +101,20 @@ impl Git<'_> {
         let line = stderr.lines().next().unwrap_or("git failed").trim();
         Err(DxError::infra(line))
     }
+}
+
+pub(crate) fn tracked_files(root: &Path) -> Result<BTreeSet<String>, DxError> {
+    let tree = SourceTree::settled(root);
+    let git = Git { tree: &tree };
+    let inside = git.run(&["rev-parse", "--is-inside-work-tree"], None)?;
+    if inside.is_none_or(|answer| !answer.success()) {
+        return Ok(BTreeSet::new());
+    }
+    git.stdout(&["ls-files", "-z", "--cached"])?
+        .split(|byte| *byte == 0)
+        .filter(|part| !part.is_empty())
+        .map(|field| git_path(field).map(str::to_owned))
+        .collect()
 }
 
 fn has_manifest(root: &Path, dir: &str) -> Result<bool, AdoptError> {
@@ -896,7 +912,7 @@ mod tests {
 
     #[test]
     fn init_ignore_lines_cover_the_build_directories() {
-        for dir in ["target", "node_modules", "__pycache__", ".gradle"] {
+        for dir in BUILD_OUTPUT_DIRS {
             assert!(IGNORE_LINES.contains(&format!("{dir}/").as_str()), "{dir}");
         }
         for line in [

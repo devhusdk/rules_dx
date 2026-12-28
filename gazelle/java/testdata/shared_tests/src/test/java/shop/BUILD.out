@@ -5,6 +5,7 @@ java_library(
     name = "shop",
     srcs = [
         "CartTest.java",
+        "PriceTest.java",
         "TestData.java",
         "TestSuite.java",
         "Testimony.java",
@@ -23,6 +24,20 @@ java_test(
     name = "cart_test",
     srcs = ["CartTest.java"],
     test_class = "shop.CartTest",
+    deps = [":shop"],
+)
+
+java_test(
+    name = "price_test",
+    srcs = ["PriceTest.java"],
+    test_class = "shop.PriceTest",
+    deps = [":shop"],
+)
+
+java_test(
+    name = "receipt_test",
+    srcs = ["ReceiptTest.java"],
+    test_class = "shop.ReceiptTest",
     deps = [":shop"],
 )
 

@@ -1,0 +1,27 @@
+load("@rules_dx//powershell:defs.bzl", "powershell_library")
+load("//core:defs.bzl", "starlark_library")
+
+filegroup(
+    name = "module",
+    srcs = [
+        "DxDemo.psd1",
+        "DxDemo.psm1",
+    ],
+    visibility = ["//deploy/private:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+powershell_library(
+    name = "powershell_module",
+    testonly = True,
+    srcs = [
+        "DxDemo.psd1",
+        "DxDemo.psm1",
+    ],
+)

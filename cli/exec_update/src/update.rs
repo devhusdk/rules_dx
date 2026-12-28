@@ -3,7 +3,8 @@ mod update_consumer;
 use super::chosen::choose;
 use super::guard::{ApplyGuard, Rollback};
 use super::update_graph::Graph;
-use super::{step, update_add_missing, update_outdated, update_prune, update_unused};
+use super::update_outdated::split_builtin;
+use super::{step, update_prune, update_unused};
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::{self, ResolvedTarget};
 use dx_adopt::{SourceTree, UnlockedManifest};
@@ -24,7 +25,6 @@ use dx_plan::args::{Command, CommonOptions, GenerateRequest, Invocation, Operati
 use dx_plan::resolve::QueryRunner;
 use dx_process::root_lock;
 use dx_update::backend::BackendError;
-use dx_update::discover::Fetch;
 use dx_update::outcome;
 use dx_update::outcome::ReportedOutcome;
 use dx_update::outcome::ReportedStatus;
@@ -111,6 +111,12 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
         "update dispatch guards commands"
     );
     let verbose = invocation.chatty();
+    if let Some(builtin) = first_builtin(&invocation.targets) {
+        let failure = Failure::invalid_arguments(&format!(
+            "`{builtin}` is not a dependency set, so dx update refreshes nothing for it; run `dx update --outdated {builtin}`"
+        ));
+        return report_failure(invocation.output, env.out, env.err, &failure);
+    }
     let registry = match dependency_sets::load(env.workspace) {
         Ok(Some(registry)) => registry,
         Ok(None) => {
@@ -159,6 +165,11 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
         }
         Err(code) => code,
     }
+}
+
+fn first_builtin(targets: &[String]) -> Option<&String> {
+    let (_, rest) = split_builtin(targets);
+    targets.iter().find(|target| !rest.contains(target))
 }
 
 fn edit_or_restore(
@@ -245,10 +256,6 @@ fn edit_manifests(
     if invocation.prune {
         prune_unused(invocation, &graph, targets, generated, out, err)?;
     }
-    let fetch = update_outdated::registry_fetch(workspace, &invocation.bazel_head());
-    if invocation.add_missing {
-        add_missing(invocation, &graph, targets, &fetch, out, err)?;
-    }
     Ok(())
 }
 
@@ -322,51 +329,6 @@ fn prune_unused(
                     format_args!(
                         "dx: update_unpruned: {}: {} ({}:{}): the entry shares its line with others or spans several lines; remove it by hand\n",
                         item.set, item.name, item.manifest, item.line
-                    ),
-                );
-            }
-            Ok(())
-        }
-        Err(error) => Err(report_dx_error(
-            invocation.output,
-            out,
-            err,
-            ErrorCode::UpdateFailed,
-            &error,
-        )),
-    }
-}
-
-fn add_missing(
-    invocation: &Invocation,
-    graph: &Graph<'_>,
-    targets: &[ResolvedTarget],
-    fetch: &dyn Fetch,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> Result<(), i32> {
-    report_added(
-        invocation,
-        update_add_missing::add_missing(graph, targets, fetch, &invocation.bazel_startup_options),
-        out,
-        err,
-    )
-}
-
-fn report_added(
-    invocation: &Invocation,
-    added: Result<Vec<update_add_missing::Added>, DxError>,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> Result<(), i32> {
-    match added {
-        Ok(added_next) => {
-            for item in added_next {
-                dx_output::write_stderr(
-                    err,
-                    format_args!(
-                        "dx: update_added: {}: {} {} (added to {})\n",
-                        item.set, item.name, item.version, item.manifest
                     ),
                 );
             }
@@ -784,8 +746,8 @@ mod update_check;
 mod tests {
     use super::*;
     use crate::test_env::{
-        CARGO_AND_NPM, CannotStart, Content, ExitZero, GraphRules, HUBS, Hub, LAUNCH_ERRORS,
-        NoBazel, TestEnv, UNUSABLE_MANIFESTS, UV,
+        CannotStart, Content, ExitZero, GraphRules, HUBS, Hub, LAUNCH_ERRORS, NoBazel, TestEnv,
+        UNUSABLE_MANIFESTS, UV,
     };
     use dx_adopt::dependency_sets::{DependencySet, Ecosystem, RepoHub, ResolvedSet, Selection};
     use dx_exec_core::common::PhaseEffects;
@@ -862,32 +824,6 @@ mod tests {
         );
         assert!(out_owned.contains("command_finished"), "{out_owned}");
         assert!(!String::from_utf8_lossy(err).contains("usage"));
-    }
-
-    #[test]
-    fn a_failed_add_missing_is_a_runtime_error_on_stdout() {
-        let (dir, targets) =
-            workspace("{\n  \"dependencies\": {\n    \"react\": \"18.0.0\"\n  }\n}\n");
-        dx_test_scratch::write_file(dir.path(), "MODULE.bazel", CARGO_AND_NPM);
-        let query = GraphRules {
-            rules: &[
-                ("//web:bin", &["//web:node_modules/left-pad"]),
-                ("//web:node_modules/left-pad", &[]),
-            ],
-        };
-        let fetch =
-            |url: &str| -> Result<String, DxError> { Err(DxError::failure(format!("404 {url}"))) };
-        let (mut out, mut err) = (Vec::new(), Vec::new());
-        let code = add_missing(
-            &json_invocation("--add-missing"),
-            &Graph::new(dir.path(), &query, &[], &targets),
-            &targets,
-            &fetch,
-            &mut out,
-            &mut err,
-        )
-        .expect_err("fails");
-        assert_runtime_failure(code, dx_error::EXIT_FAILURE, &out, &err);
     }
 
     #[test]
@@ -1088,7 +1024,7 @@ mod tests {
             rules: &[("//web:node_modules/left-pad", &[])],
         };
         let pending = |_: &mut dyn Write| Err(DxError::failure("dx generate has pending changes"));
-        let cases: [Case<'_>; 5] = [
+        let cases: [Case<'_>; 4] = [
             (
                 "complete",
                 "--prune",
@@ -1105,13 +1041,6 @@ mod tests {
                 (true, false),
             ),
             ("no graph", "--prune", &NoBazel, &|_| Ok(()), (false, false)),
-            (
-                "no graph",
-                "--add-missing",
-                &NoBazel,
-                &|_| Ok(()),
-                (false, false),
-            ),
         ];
         for (name, flag, query, generated, want) in cases {
             let test = TestEnv::new("graph-state");
@@ -1292,54 +1221,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn a_failed_addition_undoes_the_prune_before_it() {
-        const BEFORE: &str = "{\n  \"dependencies\": {\n    \"left-pad\": \"1.3.0\",\n    \"react\": \"18.0.0\"\n  }\n}\n";
-        let test = TestEnv::new("prune-then-add");
-        test.cargo_set(
-            &Content::Bytes(b"[package]\nname = \"x\"\n"),
-            "version = 4\n\n[[package]]\nname = \"own-crate\"\nversion = \"1.5.0\"\nsource = \"sparse+https://own.example.com/index/\"\n",
-        );
-        let (dir, mut targets) = workspace(BEFORE);
-        let rust = dependency_sets::load(&test.workspace)
-            .expect("sets")
-            .expect("cargo set");
-        for path in ["MODULE.bazel", "rs/Cargo.toml", "rs/Cargo.lock"] {
-            let copied = fs::read_to_string(test.workspace.join(path)).expect(path);
-            dx_test_scratch::write_file(dir.path(), path, &copied);
-        }
-        targets.extend(whole(&rust.sets));
-        let manifest = dir.path().join(&targets[0].set.manifests[0]);
-        let args = [
-            "update",
-            "--output=json",
-            "--apply",
-            "--prune",
-            "--add-missing",
-        ];
-        let invocation = parse(&dx_testing::cli::strings(&args)).expect("parse");
-        let mut rules = UNUSED_PAD.rules.to_vec();
-        rules.push(("//rs:lib", &["@dx_crates//own-crate-1.5.0"]));
-        let (mut out, mut err) = (Vec::new(), Vec::new());
-        let code = edit_or_restore(
-            &invocation,
-            dir.path(),
-            &GraphRules { rules: &rules },
-            &targets,
-            &|_| Ok(()),
-            &mut out,
-            &mut err,
-        )
-        .map(drop)
-        .expect_err("fails");
-        let errors = String::from_utf8_lossy(&err);
-        assert_eq!(code, dx_error::EXIT_FAILURE, "{errors}");
-        assert_eq!(fs::read_to_string(&manifest).expect("manifest"), BEFORE);
-        assert!(errors.contains("update_pruned"), "{errors}");
-        assert!(errors.contains("update_restored"), "{errors}");
-        assert!(!errors.contains("no manifest was changed"), "{errors}");
     }
 
     #[test]

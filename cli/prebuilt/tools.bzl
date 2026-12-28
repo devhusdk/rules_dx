@@ -4,7 +4,7 @@ load("//core/modules:lock_tools.bzl", "LOCK_TOOLS")
 load("//core/modules:platforms.bzl", "EMULATED_BY", "GLIBC_FLOOR", "HOST_PLATFORMS", "PLATFORMS")
 load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JVM_CHECK_HEAP_FLAGS", "JVM_HOST_FLAGS", "PYTHON_VERSION", "SHORT_RUN_JVM_FLAGS")
 
-visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle", "//deploy/private/release", "//julia/private/runtime", "//tools/ci", "//tools/prebuilt", "//tools/testing/subcommands"])
+visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle", "//d/private/toolchain", "//deploy/private/release", "//julia/private/runtime", "//tools/ci", "//tools/prebuilt", "//tools/testing/subcommands"])
 
 RELEASE_HOSTS = sorted([PLATFORMS[name]["names"]["release"] for name in HOST_PLATFORMS])
 
@@ -115,7 +115,6 @@ DX_SUBCOMMANDS = {
     "env_shard_writer": "@rules_dx//core/env/private/tools/env_shard:env_shard_writer",
     "haskell_cabal_paths": "@rules_dx//haskell/private/tools/cabal_paths:haskell_cabal_paths",
     "hasher": "@rules_dx//deploy/private:hasher",
-    "lock_check": "@rules_dx//cli/lock:lock_check",
     "lsp_check": "@rules_dx//core/quality/lsp_check:lsp_check",
     "npm_packer": "@rules_dx//deploy/private:npm_packer",
     "oapi_codegen": "@rules_dx//api_spec/private/codegen:oapi_codegen",
@@ -253,6 +252,11 @@ ARCHIVES = {
         asset = "dx-flang-rt-source.tar.gz",
         keyed = True,
         platforms = ["any"],
+    ),
+    "ldc_runtime": struct(
+        asset = "dx-ldc-runtime-{platform}.tar.gz",
+        keyed = True,
+        platforms = TOOLS["ldc2"].platforms,
     ),
     "llvm_runtimes": struct(
         asset = "dx-llvm-runtimes-{platform}.tar.zst",

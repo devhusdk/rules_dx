@@ -1,7 +1,6 @@
 use dx_error::code::ErrorCode;
 use dx_error::docs_url;
 use dx_module_bazel::RULES_DX;
-use dx_plan::plan::rules_dx_repo;
 use dx_plan::resolve::no_targets;
 use dx_process::bazel_place::toplevel_call;
 use dx_tool_sys::text::strip_ansi;
@@ -27,7 +26,7 @@ pub fn classify(stderr: &str) -> Option<Hint> {
         .or_else(|| no_toolchain(stderr))
         .or_else(|| stale_generated(stderr))
         .or_else(|| swift_strict(stderr))
-        .or_else(|| warnings_as_errors(stderr, rules_dx_repo()))
+        .or_else(|| warnings_as_errors(stderr))
         .or_else(|| fetch_failed(stderr))
 }
 
@@ -278,7 +277,7 @@ fn swift_strict(stderr: &str) -> Option<Hint> {
     })
 }
 
-fn warnings_as_errors(stderr: &str, repo: &str) -> Option<Hint> {
+fn warnings_as_errors(stderr: &str) -> Option<Hint> {
     const SIGNS: &[&str] = &[
         "[-Werror",
         ", Werror=",
@@ -288,6 +287,7 @@ fn warnings_as_errors(stderr: &str, repo: &str) -> Option<Hint> {
         "Error (warning ",
         "incurred under -Werror",
         "using the --warnings-as-errors option",
+        "compile: warnings being treated as errors",
     ];
     let stderr = strip_ansi(stderr);
     let check = error_prone_check(&stderr);
@@ -300,7 +300,7 @@ fn warnings_as_errors(stderr: &str, repo: &str) -> Option<Hint> {
     Some(Hint {
         code: ErrorCode::WarningsAsErrors,
         next: format!(
-            "next: fix the compiler warnings above; or{one_check} allow warnings, for one target with `warnings_as_errors = False` in its BUILD file, or for the whole repository with the line `common --@{repo}//config:warnings_as_errors=false` in .bazelrc; then run the command again."
+            "next: fix the compiler warnings above; or{one_check} allow warnings for one target with `warnings_as_errors = False` in its BUILD file; then run the command again."
         ),
     })
 }
@@ -441,6 +441,7 @@ mod tests {
             "Error (warning 32 [unused-value-declaration]): unused value x.",
             "Compilation failed due to warnings while using the --warnings-as-errors option",
             "error: No warnings can be incurred under -Werror.",
+            "compile: warnings being treated as errors",
         ] {
             let stderr = format!(
                 "ERROR: /w/BUILD.bazel:3:10: Compiling a failed: (Exit 1): compiler failed\n{output}\n"
@@ -449,25 +450,17 @@ mod tests {
                 classify(&stderr),
                 hint(
                     ErrorCode::WarningsAsErrors,
-                    "next: fix the compiler warnings above; or allow warnings, for one target with `warnings_as_errors = False` in its BUILD file, or for the whole repository with the line `common --@rules_dx//config:warnings_as_errors=false` in .bazelrc; then run the command again.",
+                    "next: fix the compiler warnings above; or allow warnings for one target with `warnings_as_errors = False` in its BUILD file; then run the command again.",
                 ),
                 "{output}"
             );
         }
-        let renamed = warnings_as_errors("-Werror specified", "dx").expect("hint");
-        assert!(
-            renamed
-                .next
-                .contains("`common --@dx//config:warnings_as_errors=false`"),
-            "{}",
-            renamed.next
-        );
         let error_prone = "A.java:7: error: [JavaUtilDate] Date has a bad API.\n    (see https://errorprone.info/bugpattern/JavaUtilDate)\n";
         assert_eq!(
             classify(error_prone),
             hint(
                 ErrorCode::WarningsAsErrors,
-                "next: fix the compiler warnings above; or turn off one check of a target with `javacopts = [\"-Xep:JavaUtilDate:OFF\"]`; or allow warnings, for one target with `warnings_as_errors = False` in its BUILD file, or for the whole repository with the line `common --@rules_dx//config:warnings_as_errors=false` in .bazelrc; then run the command again.",
+                "next: fix the compiler warnings above; or turn off one check of a target with `javacopts = [\"-Xep:JavaUtilDate:OFF\"]`; or allow warnings for one target with `warnings_as_errors = False` in its BUILD file; then run the command again.",
             )
         );
         assert_eq!(classify(&error_prone.replace("error:", "warning:")), None);

@@ -17,7 +17,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-func resolved(t *testing.T, args language.GenerateArgs, build string) *rule.File {
+func resolved(t *testing.T, args language.GenerateArgs, build string, refusals ...string) *rule.File {
 	t.Helper()
 	file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(build))
 	if err != nil {
@@ -26,7 +26,7 @@ func resolved(t *testing.T, args language.GenerateArgs, build string) *rule.File
 	args.File = file
 	lang := NewLanguage()
 	result := fixture.GenerateAndFinish(lang, args)
-	fixture.WantRefusals(t, lang, nil)
+	fixture.WantRefusals(t, lang, refusals)
 	merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
 	index.Finish()
@@ -42,9 +42,10 @@ func TestGeneratedGroups(t *testing.T) {
 		fileGroup
 		kind, target, user, member, unnamed string
 		naming                              string
+		refusals                            []string
 	}{
 		{fileGroup: linkedFiles, kind: markdownKind, target: markdownName, user: "user.md", member: "a.txt", unnamed: "none", naming: "[a](%s)"},
-		{fileGroup: schemaFiles, kind: "json_library", target: "json_files", user: "user.json", member: "a.json", unnamed: "{}", naming: `{"$schema": "%s"}`},
+		{fileGroup: schemaFiles, kind: "json_library", target: "json_files", user: "user.json", member: "a.json", unnamed: "{}", naming: `{"$schema": "%s"}`, refusals: []string{"ownership: user: read user.json: "}},
 	} {
 		written := fmt.Sprintf("filegroup(name = %q, srcs = [%q])", group.name, group.member)
 		library := func(name, entry string) string {
@@ -106,7 +107,7 @@ func TestGeneratedGroups(t *testing.T) {
 			build := library(group.target, groupLabel)
 			args := fixture.Args(t, "user", map[string]string{"named/BUILD.bazel": written, "named/" + group.member: "{}", "user/BUILD.bazel": build, "user/" + group.user: naming}, []string{"BUILD.bazel", group.user})
 			fixture.MakeUnreadable(t, filepath.Join(args.Dir, group.user))
-			got := common.ExistingRule(resolved(t, args, build), group.kind, group.target)
+			got := common.ExistingRule(resolved(t, args, build, group.refusals...), group.kind, group.target)
 			if got == nil || strings.Join(got.AttrStrings(group.attr), " ") != groupLabel {
 				t.Errorf("the target no longer lists %s", groupLabel)
 			}

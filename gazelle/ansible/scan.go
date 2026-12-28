@@ -110,6 +110,16 @@ func (s *scanner) sources() []string {
 	return srcs
 }
 
+func (s *scanner) playbookSources() []string {
+	found := map[string]bool{}
+	for visit := range s.files {
+		if visit.kind == playbookFile && s.srcs[visit.file] {
+			found[s.local(visit.file)] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(found))
+}
+
 func (s *scanner) local(file string) string {
 	if s.args.Rel == "" {
 		return file

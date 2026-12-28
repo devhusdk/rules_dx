@@ -14,6 +14,18 @@ exports_files([
     "pins.json",
 ])
 
+filegroup(
+    name = "rails_server",
+    srcs = ["//ruby/private:rails_server.rb"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "rails_test_runner",
+    srcs = ["//ruby/private:rails_test_runner.rb"],
+    visibility = ["//visibility:public"],
+)
+
 module_srcs(
     name = "module_srcs",
     srcs = glob([

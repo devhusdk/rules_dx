@@ -1,8 +1,9 @@
 # gazelle:resolve ocaml Weighing //ocaml/tests/fixtures/dune_cc_libs:weigh
 
+load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:failure_test.bzl", "failure_tests")
-load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_test")
+load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_module", "ocaml_test")
 load("//ocaml/tests/fixtures/native:defs.bzl", "sys_cell_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 
@@ -88,6 +89,37 @@ failure_tests(
             "dune cannot pass a C define with a space: DX_MASS_LABEL=net weight",
         ),
     },
+)
+
+cc_library(
+    name = "scale_stubs",
+    srcs = ["scale/scale_stubs.c"],
+    hdrs = ["scale/scale_stubs.h"],
+    deps = [
+        "//ocaml:headers",
+        "//ocaml/tests/fixtures/dune_cc_libs/mass",
+    ],
+)
+
+ocaml_module(
+    name = "scale_module",
+    src = "scale/scale.ml",
+    cc_deps = [":scale_stubs"],
+    module_name = "scale",
+)
+
+ocaml_module(
+    name = "weighing_module",
+    src = "weigh/weighing.ml",
+    module_name = "weighing",
+    deps = [":scale_module"],
+)
+
+ocaml_module(
+    name = "weigh_module",
+    src = "weigh/weigh.ml",
+    module_name = "weigh",
+    deps = [":weigh"],
 )
 
 starlark_library(

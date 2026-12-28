@@ -1,6 +1,6 @@
 use core::fmt::Display;
 use dx_adopt::dependency_sets;
-use dx_adopt::dependency_sets::{Ecosystem, PnpmLayout, ResolvedSet};
+use dx_adopt::dependency_sets::{Ecosystem, PnpmLayout, PythonLeftOut, ResolvedSet};
 use dx_adopt::{SourceTree, UnlockedManifest};
 use dx_atomic_fs::path_io::if_exists;
 use dx_error::Location;
@@ -185,7 +185,66 @@ pub(super) fn wire_module<'tree>(
             fill_cargo_lock(request, env, &mut wiring, found, &lock);
         }
     }
+    wire_stale_pnpm_locks(request, env, &mut wiring);
+    warn_python_ranges(env, &mut wiring);
     (wiring, Some(unlocked))
+}
+
+fn warn_python_ranges(env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
+    let Ok(Some(registry)) = env.tree.dependency_sets() else {
+        return;
+    };
+    for set in &registry.sets {
+        match dependency_sets::locked_without_python(env.workspace, set) {
+            Ok(found) => {
+                for left_out in found {
+                    wiring.warn(
+                        env.err,
+                        format!(
+                            "{}, then run uv lock; until then, a package whose wheels all need a newer Python is built from source",
+                            allow_python(&left_out)
+                        ),
+                    );
+                }
+            }
+            Err(error) => wiring.failed(env.err, unread("Python versions", &error)),
+        }
+    }
+}
+
+fn allow_python(left_out: &PythonLeftOut) -> String {
+    let PythonLeftOut {
+        manifest,
+        python,
+        requires,
+    } = left_out;
+    format!(
+        "{manifest} has requires-python = \"{requires}\", but rules_dx runs Python {python}; change requires-python to allow {python}"
+    )
+}
+
+fn wire_stale_pnpm_locks(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
+    let Ok(Some(registry)) = env.tree.dependency_sets() else {
+        return;
+    };
+    let stale = match dx_adopt::stale_pnpm_locks(env.workspace, &registry) {
+        Ok(stale) => stale,
+        Err(error) => {
+            wiring.failed(env.err, unread("npm locks", &error));
+            return;
+        }
+    };
+    for dx_adopt::StalePnpmLock { dir, lock, missing } in stale {
+        if request.applies() {
+            seed_pnpm_lock(request, env, wiring, &dir, &lock);
+        } else {
+            let names = missing.into_iter().collect::<Vec<_>>().join(", ");
+            wiring.pending(
+                env.err,
+                format!("{lock} has no entry for {names}; run dx generate --apply"),
+            );
+        }
+    }
 }
 
 pub(super) fn seed_lock_builds(
@@ -361,23 +420,22 @@ pub(super) fn wire_pnpm_settings(
     wiring: &mut Wiring<'_>,
 ) {
     let workspace = tree.root();
-    let paths = match dx_adopt::plan_pnpm_settings(tree) {
-        Ok(paths) => paths,
+    let settings = match dx_adopt::plan_pnpm_settings(tree) {
+        Ok(settings) => settings,
         Err(error) => {
             wiring.failed(err, unread("pnpm settings", &error));
             return;
         }
     };
-    for path in paths {
+    for dx_adopt::PnpmSettings { path, text } in settings {
         if !apply {
             wiring.pending(
                 err,
-                format!("would create {path} with allowBuilds; run dx generate --apply"),
+                format!("{path} does not say allowBuilds; run dx generate --apply"),
             );
             continue;
         }
-        match dx_atomic_fs::write_atomic(&workspace.join(&path), dx_adopt::PNPM_SETTINGS.as_bytes())
-        {
+        match dx_atomic_fs::write_atomic(&workspace.join(&path), text.as_bytes()) {
             Ok(()) => wiring.info(err, format!("wrote {path}")),
             Err(error) => wiring.failed(err, format!("{path} not created: {error}")),
         }
@@ -480,6 +538,12 @@ pub(super) fn seed_resolver_lock(
         );
         return;
     }
+    if hub.ecosystem == Ecosystem::SwiftPm.name()
+        && let Err(detail) = pick_swift_versions(env, &head, hub, lock)
+    {
+        wiring.failed(env.err, format!("{lock} not written: {detail}"));
+        return;
+    }
     let argv = backend::resolver_run_argv(&head, &resolver, &["--dir", dir]);
     let run_env = backend::resolver_env(env.workspace, &head);
     let run_env_2: Vec<(&str, &str)> = run_env
@@ -523,6 +587,37 @@ pub(super) fn with_warnings<'tree, T>(
     out
 }
 
+fn root_set(hub: &dx_families::Hub, ecosystem: Ecosystem, lock: &str) -> ResolvedSet {
+    ResolvedSet {
+        dir: ".".to_owned(),
+        ecosystem,
+        locks: vec![lock.to_owned()],
+        manifests: vec![hub.manifest.clone()],
+        name: hub.hub.clone(),
+        repository: None,
+        unread: None,
+    }
+}
+
+fn pick_swift_versions(
+    env: &Env<'_>,
+    head: &dx_process::BazelHead,
+    hub: &dx_families::Hub,
+    lock: &str,
+) -> Result<(), String> {
+    let set = root_set(hub, Ecosystem::SwiftPm, lock);
+    let run =
+        backend::plan_swift_state(env.workspace, &set, head).map_err(|error| error.coded())?;
+    match env.runner.run(&run.argv, env.workspace, &[]) {
+        Ok(status) if status.code == Some(0i32) => Ok(()),
+        Ok(status) => Err(format!(
+            "swift package resolve exited {}; fix this, then run dx generate --apply again",
+            lock_tools::exit_text(status.code)
+        )),
+        Err(error) => Err(format!("swift package resolve: {error}")),
+    }
+}
+
 fn seed_flutter_lock(
     request: &GenerateRequest,
     env: &mut Env<'_>,
@@ -530,15 +625,7 @@ fn seed_flutter_lock(
     hub: &dx_families::Hub,
     lock: &str,
 ) {
-    let set = ResolvedSet {
-        dir: ".".to_owned(),
-        ecosystem: Ecosystem::Pub,
-        locks: vec![lock.to_owned()],
-        manifests: vec![hub.manifest.clone()],
-        name: hub.hub.clone(),
-        repository: None,
-        unread: None,
-    };
+    let set = root_set(hub, Ecosystem::Pub, lock);
     let head = lock_tools::keep_analysis_state(request.bazel_head());
     let run = match backend::plan_flutter_lock(env.workspace, &set, &head) {
         Ok(run) => run,
@@ -587,6 +674,21 @@ pub(super) fn seed_uv_lock(
         }
     };
     let run = run_online(env, &argv, &[]);
+    if run.as_ref().is_ok_and(|status| status.code != Some(0i32)) {
+        let manifest = Path::new(dir).join(manifest_of(Ecosystem::Uv));
+        if let Ok(Some(left_out)) =
+            dependency_sets::python_left_out(env.workspace, &manifest.to_string_lossy())
+        {
+            wiring.failed(
+                env.err,
+                format!(
+                    "{lock} not written: {}, then run dx generate --apply again",
+                    allow_python(&left_out)
+                ),
+            );
+            return;
+        }
+    }
     report_seed(env.workspace, env.err, wiring, lock, "uv lock", run);
 }
 

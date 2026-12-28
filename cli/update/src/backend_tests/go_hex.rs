@@ -34,6 +34,7 @@ fn configured_go_stages_go_mod_download_with_forced_env() {
     );
     let set = go_set();
     let expected = StagedRun {
+        added: None,
         tool: StagedTool::GoModDownload,
         argv_head: [
             head.clone().with_settings(Vec::new()).argv("run"),

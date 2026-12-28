@@ -152,14 +152,14 @@ fn consumer_accepts_the_patched_version() {
 }
 
 #[test]
-fn consumer_offline_reports_findings_from_older_cached_advisories() {
+fn consumer_offline_reports_findings_from_cached_advisories() {
     let harness = consumer_harness("stale", &uv_module(), true);
     let lock = lock_with(&registry_package("django", "3.2.0"));
     harness.write_source(
         &format!("apps/frontend/{}", Ecosystem::Uv.lockfile()),
         &lock,
     );
-    write_cached(&harness, "pypi", "2020-01-01", DJANGO_ADVISORY);
+    write_cached(&harness, "pypi", DJANGO_ADVISORY);
     let runner = clean_runner();
     let (code, out, err) = run_with(
         &["security", "--output=json", "--offline", "pypi-frontend"],

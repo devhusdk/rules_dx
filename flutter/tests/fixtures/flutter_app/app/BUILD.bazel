@@ -158,6 +158,7 @@ flutter_test(
     main = "test/app_test.dart",
     package = ":pubspec-metadata",
     tags = ["block-network"],
+    visibility = ["//core/quality/tests:__pkg__"],
     deps = [
         ":app",
         "@dx_flutter_app_deps//:flutter_test",

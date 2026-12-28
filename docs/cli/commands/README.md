@@ -223,6 +223,9 @@ A finding turns exit code `0` into `1` when dx caused it:
   started dx through `bazel run`, the first call counts too.
 - A `bazel_analysis_discarded` finding also needs an earlier `build`, `test`,
   `coverage`, `run`, `cquery` or `aquery` call in the run.
+- The first analysis after the shim's `bazel run` does not count when you asked
+  for other build options, such as `--release` or options after `--`. Put
+  options you always use in `.bazelrc` to keep the cache.
 
 Any other finding only reports, and the exit code stays as it was.
 `command_finished` counts them in `diagnostics.error` and `diagnostics.warning`.
@@ -314,7 +317,7 @@ A flag on the command line wins over these.
 | `DX_REMOTE_CACHE_KEY=<key>`        | Key of the [remote cache](../../remote-cache.md). Wins over the key files.                                                                                                                                                 |
 | `DX_REMOTE_CACHE_OFF=1`            | Turns the remote cache off for one run.                                                                                                                                                                                    |
 | `DX_REMOTE_CACHE_READ_ONLY=1`      | Turns remote cache uploads off for one run. `0` turns them on in a `dx worktree` slot.                                                                                                                                     |
-| `DX_AUDIT_TODAY=<YYYY-MM-DD>`      | The date `dx security` and `dx license` use for expiry and the advisory cache. Default today in UTC.                                                                                                                       |
+| `DX_AUDIT_TODAY=<YYYY-MM-DD>`      | The date `dx security` and `dx license` use for expiry. Default today in UTC.                                                                                                                                              |
 | `DX_ADVISORY_BASE=<url>`           | Mirror that `dx security` reads advisory downloads from. See [Advisory data](audit.md#advisory-data).                                                                                                                      |
 | `DX_STOP_AT=<seconds>`             | Unix time at which dx stops the run as on Ctrl-C, kills what still runs after 10 seconds, writes its results, and exits non-zero.                                                                                          |
 | `DX_AGENT_BYPASS=1`                | Turns worktree slot-cap and lease refusals into warnings, in `dx worktree` and in commands run in a leased slot. `dx worktree hook guard` sets it in `bypassPermissions` mode. See [bypass mode](worktree.md#bypass-mode). |

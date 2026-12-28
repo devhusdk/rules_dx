@@ -1,4 +1,4 @@
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("@rules_dx//zig:defs.bzl", "zig_test")
 load("//core:defs.bzl", "starlark_library")
 
@@ -26,8 +26,4 @@ starlark_library(
     visibility = ["//visibility:public"],
 )
 
-dx_lock_check(
-    name = "zig_zig.tests.fixtures.zig_deps_lock_check",
-    ecosystem = "zig",
-    set = "zig_zig.tests.fixtures.zig_deps",
-)
+dx_dependency_set(name = "zig_zig.tests.fixtures.zig_deps")

@@ -43,6 +43,7 @@ func kinds() map[string]rule.KindInfo {
 		NifKind:     ruleKind("srcs", "hdrs"),
 		TestKind:    test,
 		EscriptKind: ruleKind("app", "headers"),
+		BinaryKind:  ruleKind("app", "sys_config"),
 	}
 }
 
@@ -62,7 +63,7 @@ func NewLanguage() language.Language {
 	return &erlangLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    AppKind,
-		ExtraKinds:     []string{NifKind, TestKind, EscriptKind},
+		ExtraKinds:     []string{NifKind, TestKind, EscriptKind, BinaryKind},
 		Kinds:          kinds(),
 		DefsPackage:    "erlang:defs.bzl",
 		ImportAttr:     "srcs",
@@ -289,6 +290,15 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 		claimants = append(claimants, common.Claimant{Name: testName, Source: args.Rel, Kind: TestKind})
 	}
+	var server *rule.Rule
+	if meta.Module != "" && len(names) > 0 && program == nil {
+		if server, err = generatedServer(args, names, nifName, testName); err != nil {
+			return fail("%v", err)
+		}
+	}
+	if server != nil {
+		claimants = append(claimants, common.Claimant{Name: server.Name(), Source: args.Rel, Kind: BinaryKind})
+	}
 	if checkErr := common.CheckClaims(args.File, args.OtherGen, claimants); checkErr != nil {
 		return fail("%v; rename the handwritten rule or add # gazelle:exclude for this directory", checkErr)
 	}
@@ -410,6 +420,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, escript)
 		result.Imports = append(result.Imports, common.WrapImportSet(nil))
 	}
+	if server != nil {
+		result.Gen = append(result.Gen, server)
+		result.Imports = append(result.Imports, common.WrapImportSet(nil))
+	}
 	if len(tests) > 0 {
 		test := eunitRule(testName, testedApp, tests)
 		if existing := common.ExistingRule(args.File, TestKind, testName); existing != nil && existing.Attr("deps") != nil {
@@ -470,7 +484,7 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult, kind
 			return gone(r) || lostTest(r)
 		}
 		return false
-	}, slices.Concat(writtenTests(args), writtenEscripts(args))...)
+	}, slices.Concat(writtenTests(args), writtenEscripts(args), writtenServers(args))...)
 }
 
 func namedByApp(args language.GenerateArgs, nif string) bool {

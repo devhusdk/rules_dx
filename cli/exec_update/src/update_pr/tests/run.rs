@@ -384,35 +384,6 @@ fn a_failed_check_exits_1_unless_dx_itself_could_not_run_it() {
     }
 }
 
-#[cfg(unix)]
-#[test]
-fn an_advisory_file_dx_cannot_use_exits_by_cause() {
-    use std::os::unix::fs::PermissionsExt as _;
-    dx_test_scratch::obey_permissions();
-    for (mode, expected) in [
-        (0o000, dx_error::EXIT_INFRA),
-        (0o644, dx_error::EXIT_FAILURE),
-    ] {
-        let harness = TestEnv::new("update-pr-advisory-file");
-        harness.cargo_set(
-            &Content::Bytes(b"[dependencies]\nserde = \"=1.0.0\"\n"),
-            SERDE_LOCK,
-        );
-        dx_test_scratch::write_file(&harness.workspace, ".gitignore", ".cache/\n");
-        dx_test_scratch::write_file(
-            &harness.temp,
-            "registry/index.crates.io/se/rd/serde",
-            "{\"vers\":\"1.0.0\",\"yanked\":false}\n{\"vers\":\"1.0.1\",\"yanked\":false,\"pubtime\":\"2026-01-14T00:00:00Z\"}\n",
-        );
-        let file = advisory::day_dir(&harness.workspace, "2026-01-15").join("cargo.json");
-        fs::create_dir_all(file.parent().expect("parent")).expect("mkdir");
-        fs::write(&file, "not json").expect("write");
-        fs::set_permissions(&file, fs::Permissions::from_mode(mode)).expect("mode");
-        let (code, out, err) = run_pr_in(&harness, &[]);
-        assert_eq!(code, expected, "{mode:o}: {out}{err}");
-    }
-}
-
 #[test]
 fn run_covers_workflow_pins_and_bazelversion() {
     let release = "{\"tag_name\":\"v4.1.0\"}";
@@ -569,6 +540,33 @@ fn run_plans_ruby_sets() {
 }
 
 #[test]
+fn run_skips_a_set_dx_cannot_edit() {
+    let manifest = manifest_of(Ecosystem::Terraform);
+    let lock = lock_hubs::lock_of("terraform").expect("terraform lock");
+    let module = format!(
+        "terraform = use_extension(\"@rules_dx//terraform:extensions.bzl\", \"terraform\")\nterraform.lock(name = \"tf\", lock = \"//:{lock}\")\n"
+    );
+    let (code, out, err) = run_pr_with(
+        &[
+            ("MODULE.bazel", module.as_str()),
+            (manifest, ""),
+            (
+                lock,
+                r#"{"packages": [{"name": "registry.terraform.io/hashicorp/null", "version": "3.0.0"}]}"#,
+            ),
+        ],
+        &[(
+            "registry.terraform.io/v1/providers/hashicorp/null/versions",
+            r#"{"versions": [{"version": "3.2.0"}]}"#,
+        )],
+    );
+    assert_eq!(code, 0i32, "{out}{err}");
+    let line =
+        "skipped tf:registry.terraform.io/hashicorp/null 3.0.0 -> 3.2.0: dx cannot edit this set\n";
+    assert!(out.contains(line), "{out}{err}");
+}
+
+#[test]
 fn a_patched_module_drops_its_released_patches_before_the_other_steps() {
     use crate::patch_drop::tests::{MODULE_TEXT, RELEASED, module_candidate, patched_workspace};
     let dir = patched_workspace(MODULE_TEXT);
@@ -610,14 +608,18 @@ fn a_patched_module_drops_its_released_patches_before_the_other_steps() {
 #[test]
 fn an_update_that_fixes_an_advisory_is_urgent() {
     let harness = TestEnv::new("update-pr-advisory");
-    let day = advisory::day_dir(&harness.workspace, "2026-01-15");
-    fs::create_dir_all(&day).expect("mkdir");
-    fs::write(
-        day.join("cargo.json"),
-        r#"[{"id":"RUSTSEC-1","package":"serde","versions":"<1.0.200","severity":"high","fixed":["1.0.200"],"set":"cargo"}]"#,
-    )
-    .expect("write");
-    fs::write(day.join("npm.json"), "not json").expect("write");
+    let mirror = harness.temp.join("mirror");
+    let publish = |family: &str, body: &[u8]| {
+        let url = advisory::advisory_source(family).expect("source");
+        let rel = url.strip_prefix("https://").expect("https source");
+        dx_testing::write(&mirror.join(rel), body);
+    };
+    let entry = r#"{"id":"RUSTSEC-1","modified":"2020-01-01T00:00:00Z","affected":[{"package":{"ecosystem":"crates.io","name":"serde"},"ranges":[{"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"1.0.200"}]}]}]}"#;
+    let mut zip = dx_archive::ZipWriter::new();
+    zip.add_file("RUSTSEC-1.json", entry.as_bytes(), 0o644)
+        .expect("add");
+    publish("cargo", &zip.finish().expect("zip"));
+    publish("npm", b"not a zip");
     let ecosystems = BTreeMap::from([
         ("cargo".to_owned(), Ecosystem::Cargo),
         ("npm".to_owned(), Ecosystem::Npm),
@@ -625,7 +627,7 @@ fn an_update_that_fixes_an_advisory_is_urgent() {
     ]);
     let mut advisories = Advisories {
         workspace: &harness.workspace,
-        today: "2026-01-15".to_owned(),
+        source: advisory::file_url(&mirror),
         ecosystems: &ecosystems,
         loaded: BTreeMap::new(),
         found: Findings::default(),

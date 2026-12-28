@@ -26,13 +26,13 @@ const quotedPrefix = "quoted "
 const runfilesClass = `Bazel\Runfiles\Runfiles`
 
 var phpKinds = map[string]rule.KindInfo{
-	LibraryKind: common.LibraryKindInfo("autoload_files"),
+	LibraryKind: kindInfo("autoload_files"),
 	TestKind:    testKindInfo(),
-	BinaryKind:  common.LibraryKindInfo(),
+	BinaryKind:  kindInfo(),
 }
 
 func testKindInfo() rule.KindInfo {
-	info := common.LibraryKindInfo(bootstrapAttr)
+	info := kindInfo(bootstrapAttr)
 	info.ResolveAttrs[bootstrapAttr] = true
 	return info
 }
@@ -78,6 +78,7 @@ func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remot
 		raw = common.WrapImportSet(names)
 	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
+	resolveData(c, ix, r, from)
 }
 
 func resolveQuoted(c *config.Config, ix *resolve.RuleIndex, names []string, external func(name string) ([]label.Label, string)) []string {
@@ -172,7 +173,7 @@ func extensionless(name string) bool { return path.Ext(name) == "" }
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	rep.Adopt(adoption(args))
+	rep.Adopt(adoption(args, kinds, rep))
 	args, _, ok := sourceRoots.Join(args, kinds, languageName, rep)
 	if !ok {
 		return language.GenerateResult{}
@@ -198,7 +199,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return slices.Concat(pkg.packageLibrary(args, kinds, libName, library), pkg.supportLibrary(args, kinds, libName, support, len(library) > 0))
 		},
 		Test: func(src string) (common.PlannedRule, error) {
-			return planTest(args, src)
+			return planTest(args, src, pkg.testNames[src])
 		},
 		Programs: func() ([]common.PlannedRule, error) {
 			return pkg.planPrograms(args, kinds)
@@ -207,7 +208,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if rep.Failed() {
 		return result
 	}
-	return pkg.withAutoloadLibraries(args, kinds, result, rep)
+	result = pkg.withAutoloadLibraries(args, kinds, result, rep)
+	planGeneratedData(args, kinds, result.Gen, rep)
+	return result
 }
 
 func (p packageSources) withAutoloadLibraries(args language.GenerateArgs, kinds map[string]rule.KindInfo, result language.GenerateResult, rep common.Reporter) language.GenerateResult {
@@ -247,6 +250,7 @@ type packageSources struct {
 	dev                     composerDev
 	libraryUsesSupport      bool
 	programs                []string
+	testNames               map[string]string
 }
 
 type autoloadList struct {
@@ -316,12 +320,15 @@ func readPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, aut
 		}
 	}
 	pkg.tests = owners.WithoutHidden(pkg.tests, TestKind, TestTargetName)
-	generated := make(map[string]bool, len(pkg.tests))
-	for _, name := range pkg.tests {
-		target, nameErr := TestTargetName(name)
-		if nameErr != nil {
-			return packageSources{}, nameErr
-		}
+	pkg.testNames, err = testTargetNames(pkg.tests, func(src string) []string {
+		held, _ := owners.Names(src, TestKind)
+		return held
+	})
+	if err != nil {
+		return packageSources{}, err
+	}
+	generated := make(map[string]bool, len(pkg.testNames))
+	for _, target := range pkg.testNames {
 		generated[target] = true
 	}
 	for _, name := range others {

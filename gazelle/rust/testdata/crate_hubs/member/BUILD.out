@@ -4,6 +4,7 @@ load("@rules_dx//rust:defs.bzl", "rust_library")
 rust_library(
     name = "member",
     srcs = ["src/lib.rs"],
+    version = "0.1.0",
     visibility = ["//visibility:public"],
     deps = [
         "@dx_tools//:rand-0.7.3",

@@ -243,7 +243,7 @@ fn file_paths(labels: &BTreeSet<String>) -> impl Iterator<Item = String> {
         .map(|label| label.file_path())
 }
 
-fn with_target_name(scope: &str) -> String {
+pub(super) fn with_target_name(scope: &str) -> String {
     match Label::parse(scope) {
         Some(label) if !scope.contains(':') && label.name != "..." => {
             format!("{}//{}:{}", label.repo, label.package, label.name)
@@ -325,6 +325,11 @@ fn scoped_sources(
     };
     let (loaded, in_scope) = query(format!("set({})", quote_set(scopes)))?;
     let inert = in_scope.inert.clone();
+    let named: BTreeSet<String> = scopes
+        .iter()
+        .filter(|scope| in_scope.contains(scope))
+        .cloned()
+        .collect();
     let mut members = in_scope.names.clone();
     let mut graph = vec![in_scope];
     let mut asked = BTreeSet::new();
@@ -353,17 +358,28 @@ fn scoped_sources(
         holders.add(mem::take(&mut records.holders));
     }
     checks.hold(&holders);
+    checks.name(named);
     let mut packages_loaded = true;
     let patterns = patterns_of(scopes);
-    let unseen = reach_owners(&graph, &mut checks)
+    let mut reached = reach_owners(&graph, &checks);
+    let unseen = reached
+        .leads
+        .iter()
+        .map(|(_, owner)| owner)
+        .chain(&reached.ownerless)
+        .filter(|label| !covered(&patterns, label))
+        .cloned()
+        .collect::<BTreeSet<_>>()
         .into_iter()
-        .filter(|owner| !covered(&patterns, owner))
         .collect::<Vec<_>>();
     if !unseen.is_empty() {
         let (complete, records) = query(packages_expression(&unseen))?;
         checks.add(records.checks);
         packages_loaded = complete;
-        let _reached = reach_owners(&graph, &mut checks);
+        reached = reach_owners(&graph, &checks);
+    }
+    for (name, owner) in &reached.leads {
+        checks.reach(name, owner);
     }
     if !(loaded && packages_loaded) {
         checks.find_unsure(workspace, runner, startup_options)?;
@@ -414,8 +430,14 @@ fn patterns_of(scopes: &[String]) -> Vec<String> {
         .collect()
 }
 
-fn reach_owners(graph: &[Records], checks: &mut Checks) -> BTreeSet<String> {
-    let mut reached = BTreeSet::new();
+#[derive(Default)]
+struct Reached {
+    leads: BTreeSet<(String, String)>,
+    ownerless: BTreeSet<String>,
+}
+
+fn reach_owners(graph: &[Records], checks: &Checks) -> Reached {
+    let mut reached = Reached::default();
     for name in graph.first().into_iter().flat_map(|direct| &direct.names) {
         let mut seen = BTreeSet::new();
         let mut pending = vec![name];
@@ -426,13 +448,15 @@ fn reach_owners(graph: &[Records], checks: &mut Checks) -> BTreeSet<String> {
             let owners = checks.owners_at(at);
             if owners.is_empty() {
                 if checks.is_unchecked(at) {
-                    checks.reach(name, at);
+                    let _lead = reached.leads.insert((name.clone(), at.clone()));
+                }
+                if graph.iter().any(|records| records.may_be_public(at)) {
+                    let _ownerless = reached.ownerless.insert(at.clone());
                 }
                 pending.extend(graph.iter().flat_map(|records| records.followed(at)));
             }
             for owner in owners {
-                checks.reach(name, &owner);
-                let _owner = reached.insert(owner);
+                let _lead = reached.leads.insert((name.clone(), owner));
             }
         }
     }
@@ -746,6 +770,14 @@ impl Records {
             .into_iter()
             .flatten()
             .chain(self.edges.get(name).into_iter().flatten())
+    }
+
+    fn may_be_public(&self, label: &str) -> bool {
+        is_local(label)
+            && self
+                .classes
+                .get(label)
+                .is_some_and(|class| !EXPANDING_CLASSES.contains(&class.as_str()))
     }
 
     fn passes(&self, label: &str) -> bool {

@@ -1,7 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
 load("@rules_kotlin//kotlin:core.bzl", "kt_kotlinc_options")
-load(":kotlinc_opts_tests.bzl", "default_warnings_as_errors_test", "flag_off_test", "warnings_as_errors_test")
+load(":kotlinc_opts_tests.bzl", "warnings_as_errors_test")
 
 package(default_testonly = True)
 
@@ -17,18 +17,6 @@ warnings_as_errors_test(
     name = "warnings_as_errors_test",
     size = "small",
     target_under_test = ":custom_opts_kotlinc_opts",
-)
-
-flag_off_test(
-    name = "flag_off_test",
-    size = "small",
-    target_under_test = "@rules_dx//kotlin/private:warnings_as_errors",
-)
-
-default_warnings_as_errors_test(
-    name = "default_warnings_as_errors_test",
-    size = "small",
-    target_under_test = "@rules_dx//kotlin/private:warnings_as_errors",
 )
 
 kotlin_library(

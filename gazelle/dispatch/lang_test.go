@@ -746,7 +746,7 @@ func TestAfterResolvingDepsRestoresBuildFilesOnFailure(t *testing.T) {
 
 func TestAfterResolvingDepsListsUnplacedImports(t *testing.T) {
 	file := common.Fix{File: "a/BUILD.bazel", Directive: "# gazelle:dx_ignore_import go x"}
-	unresolved := common.GenerationError{Language: "go", Message: "go: unresolved", Kind: common.KindUnresolvedImport, Fix: file}
+	unresolved := common.GenerationError{Language: "go", Message: "go: unresolved", Kind: common.KindUnresolvedImport, Fix: file, Package: common.InPackage("a"), Import: "x"}
 	ambiguous := common.GenerationError{Language: "cc", Message: "cc: ambiguous", Kind: common.KindAmbiguousImport, Fix: file}
 	other := common.GenerationError{Language: "go", Message: "go: cannot parse"}
 	for _, tc := range []struct {
@@ -757,10 +757,11 @@ func TestAfterResolvingDepsListsUnplacedImports(t *testing.T) {
 	}{
 		{"only unplaced imports", "1", []common.GenerationError{unresolved, ambiguous}, []common.BuildNotice{
 			{Path: "a/BUILD.bazel", Message: "cc: ambiguous", Fix: file},
-			{Path: "a/BUILD.bazel", Message: "go: unresolved", Fix: file},
+			{Path: "a/BUILD.bazel", Message: "go: unresolved", Fix: file, Unresolved: &common.UnresolvedImport{Language: "go", Package: "a", Import: "x"}},
 		}},
 		{"beside another error", "1", []common.GenerationError{unresolved, other}, nil},
 		{"not asked to list", "", []common.GenerationError{unresolved}, nil},
+		{"the next run lists", common.ListUnresolvedNextRun, []common.GenerationError{unresolved}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out := filepath.Join(t.TempDir(), "intended.json")
@@ -777,9 +778,12 @@ func TestAfterResolvingDepsListsUnplacedImports(t *testing.T) {
 				t.Fatal(err)
 			}
 			common.Errors.Add(tc.errors...)
-			code, _ := stubExit(t)
+			code, printed := stubExit(t)
 			l.AfterResolvingDeps(context.Background())
 			_, statErr := os.Stat(build)
+			if tc.want == nil && (printed.Len() == 0) != (tc.list == common.ListUnresolvedNextRun) {
+				t.Fatalf("printed %q", printed.String())
+			}
 			if tc.want == nil {
 				if *code != 1 || !os.IsNotExist(statErr) {
 					t.Fatalf("exit code = %d, BUILD stat = %v, want 1 and no file", *code, statErr)

@@ -31,22 +31,22 @@ use dx_plan::args::{GenerateRequest, Invocation, stamp_options};
 use dx_plan::finalize::{FinalizeError, FinalizeInput, GazelleStatus, finalize};
 use dx_plan::generate::{ProjectedManifest, project, refused_lines, render_diff, text_lines};
 use dx_plan::plan::{
-    GENERATE_ENV_DROP_DEPS, GENERATE_ENV_INTENDED, GENERATE_ENV_LIST_UNRESOLVED,
-    GENERATE_ENV_LOCK_SETS, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE, generate_scope_json,
-    generate_scope_visits, intended_path, patch_path, plan_generate,
+    GENERATE_ENV_DEPENDENCY_SETS, GENERATE_ENV_DROP_DEPS, GENERATE_ENV_INTENDED,
+    GENERATE_ENV_LIST_UNRESOLVED, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE, GENERATE_LIST_NEXT_RUN,
+    generate_scope_json, generate_scope_visits, intended_path, patch_path, plan_generate,
 };
 use dx_plan::resolve::{ResolveError, ResolvedScope, module_head, resolve_for_generate};
 use dx_process::root_lock::require_workspace_registries_to_build;
 use dx_source_stamp::{SourceStamp, WorkspaceStamp};
 use dx_tool_resolve::Bazel as _;
-use locks::{lock_check_sets, lock_sets, resolver_sets, root_lock};
+use locks::{dependency_set_rows, lock_sets, resolver_sets, root_lock};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
 use targets::run_targets;
-use wheel_imports::map_imports;
+use wheel_imports::{Unread, map_imports};
 use wiring::{Wiring, wire, wire_module};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -277,7 +277,7 @@ fn run_generate_request(
         lock_sets(request, &mut env, &mut wiring, found, manifests, &resolved);
     }
     let locks = locks_from..wiring.notices.len();
-    let checked = sets.as_deref().and_then(lock_check_sets);
+    let declared = dependency_set_rows(env.tree);
     let launch = if unchanged {
         Launch::Unchanged
     } else {
@@ -293,7 +293,7 @@ fn run_generate_request(
         kind,
         &resolved,
         launch,
-        checked.as_deref(),
+        declared.as_deref(),
     )
     .and_then(|generated| {
         let mut again = |env_2: &mut Env<'_>, kind_2: &mut PhaseKind| {
@@ -303,7 +303,7 @@ fn run_generate_request(
                 kind_2,
                 &resolved,
                 Launch::Again,
-                checked.as_deref(),
+                declared.as_deref(),
             )
         };
         if apply {
@@ -330,6 +330,18 @@ fn run_generate_request(
             "a bazel_dep for each module the BUILD files use",
             dx_adopt::plan_loaded_deps(env.tree).map(|plan| (plan.notes, plan.edit)),
         );
+    }
+    if request.list_unresolved {
+        let left_out = leave_out_unplaced(
+            &mut projected.notices,
+            wiring.notices.get(locks.clone()).unwrap_or_default(),
+        );
+        if left_out > 0 {
+            wiring.info(
+                env.err,
+                format!("{left_out} unresolved imports are not listed until every lock is written"),
+            );
+        }
     }
     let at_root = generate_scope_visits(&resolved, ".");
     if apply && at_root && matches!(gazelle, GazelleStatus::Completed) {
@@ -457,11 +469,20 @@ fn settle(
 ) -> Result<Generated, i32> {
     let mut generated = first;
     let mut all = generated.projected.clone();
+    let mut looked_up = Vec::new();
     for run in 1..=MAX_RUNS {
         if !generated.projected.is_clean() {
             wiring.wrote();
         }
-        let mapped = map_imports(env, wiring, &generated.projected.errors);
+        let mut imports = generated.projected.unresolved.clone();
+        imports.retain(|import| !looked_up.contains(import));
+        let unread = if generated.projected.errors.is_empty() {
+            Unread::Warns
+        } else {
+            Unread::Fails
+        };
+        let mapped = map_imports(env, wiring, &imports, unread);
+        looked_up.extend(imports);
         if mapped {
             wiring.wrote();
         }
@@ -500,7 +521,7 @@ fn launch_generate(
     kind: &mut PhaseKind,
     resolved: &ResolvedScope,
     launch: Launch,
-    lock_check_sets: Option<&str>,
+    dependency_sets: Option<&str>,
 ) -> Result<Generated, i32> {
     let apply = request.applies();
     let patch = patch_path(env.temp_dir, env.pid, env.nonce);
@@ -555,10 +576,15 @@ fn launch_generate(
     if request.drop_deps {
         dispatch.push((GENERATE_ENV_DROP_DEPS, "1"));
     }
-    if request.list_unresolved && launch == Launch::Again {
-        dispatch.push((GENERATE_ENV_LIST_UNRESOLVED, "1"));
+    if request.list_unresolved {
+        let run = if launch == Launch::Again {
+            "1"
+        } else {
+            GENERATE_LIST_NEXT_RUN
+        };
+        dispatch.push((GENERATE_ENV_LIST_UNRESOLVED, run));
     }
-    dispatch.extend(lock_check_sets.map(|sets| (GENERATE_ENV_LOCK_SETS, sets)));
+    dispatch.extend(dependency_sets.map(|sets| (GENERATE_ENV_DEPENDENCY_SETS, sets)));
     let bazel_code = match run_bazel_output(
         request.common.output,
         env.out,
@@ -659,6 +685,18 @@ fn read_generated(
         gazelle,
         projected,
     })
+}
+
+fn leave_out_unplaced(notices: &mut Vec<NoticeEvent>, locking: &[NoticeEvent]) -> usize {
+    if locking
+        .iter()
+        .all(|notice| notice.code != NoticeCode::WiringFailed)
+    {
+        return 0;
+    }
+    let listed = notices.len();
+    notices.retain(|notice| notice.fix.is_none());
+    listed - notices.len()
 }
 
 fn emit_generate_events(

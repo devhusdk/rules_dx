@@ -40,10 +40,11 @@ const run = (command, args, cwd) => {
 
 const SCRIPTS = ["a.js", "a.jsx", "a.ts", "a.tsx"];
 const BLOCKS = ["a.mdx/1.js", "a.mdx/1.jsx", "a.mdx/1.ts", "a.mdx/1.tsx"];
+const UNREAD = ["a.astro", "a.mdx", "a.svelte", "a.vue"];
 const effective = JSON.parse(
 	run(
 		process.execPath,
-		[eslintRules, config, ...SCRIPTS, ...BLOCKS],
+		[eslintRules, config, ...SCRIPTS, ...BLOCKS, ...UNREAD],
 		scratch(),
 	),
 );
@@ -127,4 +128,27 @@ test("a rule that ESLint leaves to Biome is on in Biome", () => {
 		left.filter((rule) => !reportedByBiome(rule)),
 		[],
 	);
+});
+
+test("ESLint runs the rules it leaves to Biome on a file that Biome does not read", () => {
+	const left = [...blocks].filter(
+		(rule) =>
+			!scripts.has(rule) &&
+			!rule.includes("/") &&
+			BLOCKS.every((block) => rulesOn([block]).has(rule)),
+	);
+	assert.notEqual(left.length, 0);
+	const excluded = fs.readFileSync(path.join(shipped, "excluded.txt"), "utf8");
+	for (const file of UNREAD) {
+		const on = rulesOn([file]);
+		assert.deepEqual(
+			left.filter(
+				(rule) =>
+					!on.has(rule) &&
+					!excluded.includes(`*${path.extname(file)} ${rule}: `),
+			),
+			[],
+			file,
+		);
+	}
 });

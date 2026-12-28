@@ -19,6 +19,7 @@ fn with_refresh(
     );
     argv.extend(tail.iter().map(|arg| (*arg).to_owned()));
     Ok(StagedRun {
+        added: None,
         refresh: vec![Run {
             argv,
             env: Vec::new(),

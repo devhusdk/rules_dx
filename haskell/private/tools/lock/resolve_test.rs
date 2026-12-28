@@ -852,7 +852,7 @@ esac
             if let Some(names) = upgrade {
                 resolver.upgrade(&scratch, &names).expect("upgrade");
             }
-            let result = resolver.resolve(&scratch, None);
+            let result = resolver.resolve(&scratch, None, None);
             Run {
                 dir,
                 result,

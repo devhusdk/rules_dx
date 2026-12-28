@@ -1,0 +1,62 @@
+load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
+load("@rules_cc//cc:cc_import.bzl", "cc_import")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["LICENSE"])
+
+filegroup(
+    name = "init",
+    srcs = ["luzer/init.lua"],
+)
+
+expand_template(
+    name = "config",
+    out = "luzer/dx_config.c",
+    substitutions = {
+        "@LLVM_VERSION@": "",
+        "@CMAKE_PROJECT_VERSION@": "{version}",
+        "@ASAN_DSO@": "",
+        "@UBSAN_DSO@": "",
+    },
+    template = "luzer/config.c",
+)
+
+cc_library(
+    name = "luzer_impl",
+    srcs = [
+        "luzer/compat.c",
+        "luzer/compat.h",
+        "luzer/config.h",
+        "luzer/counters.c",
+        "luzer/counters.h",
+        "luzer/fuzzed_data_provider.cc",
+        "luzer/fuzzed_data_provider.h",
+        "luzer/luzer.c",
+        "luzer/luzer.h",
+        "luzer/macros.h",
+        "luzer/metrics.c",
+        "luzer/metrics.h",
+        "luzer/tracer.c",
+        "luzer/tracer.h",
+        ":config",
+    ],
+    copts = ["-fsanitize=fuzzer-no-link"],
+    includes = ["luzer"],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        ":fuzzer_no_main",
+        "@lua//:liblua",
+    ],
+    alwayslink = True,
+)
+
+cc_import(
+    name = "fuzzer_no_main",
+    static_library = "@llvm//runtimes/compiler-rt:clang_rt.fuzzer_no_main.static",
+    alwayslink = True,
+)

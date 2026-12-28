@@ -1,0 +1,30 @@
+load("@rules_dx//powershell:defs.bzl", "powershell_test")
+
+powershell_test(
+    name = "globbed_test",
+    srcs = ["Globbed.Tests.ps1"],
+    data = glob(["*.ps1"]),
+)
+
+powershell_test(
+    name = "gone_test",
+    srcs = ["Gone.Tests.ps1"],
+    data = ["Helper.ps1"],
+)
+
+powershell_test(
+    name = "listed_test",
+    srcs = ["Listed.Tests.ps1"],
+    data = ["Listed.Describe.ps1"],
+)
+
+powershell_test(
+    name = "written_test",
+    srcs = ["Written.Tests.ps1"],
+    data = [
+        "Removed.ps1",
+        "Unused.ps1",
+        "removed.json",
+        "settings.json",
+    ],
+)

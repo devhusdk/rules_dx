@@ -1,0 +1,34 @@
+Upstream: none (rules_dx only: fixes are chosen by dx, never by the project's config)
+Why: A write_list in the config replaced the rules that --fix names.
+--- a/ansiblelint/cli.py
++++ b/ansiblelint/cli.py
+@@ -281,15 +281,10 @@
+     ) -> list[str]:
+         """Determine the write_list value based on cli vs config.
+ 
+-        When --fix is not passed from command line the from_cli is an empty list,
+-        so we use the file.
+-
+-        When from_cli is not an empty list, we ignore the from_file value.
++        Only the command line chooses the fixes, so the file's value is not used.
+         """
+-        if not from_file:
+-            arguments = ["all"] if from_cli == [cls._default] else from_cli
+-        else:
+-            arguments = from_file
++        del from_file
++        arguments = ["all"] if from_cli == [cls._default] else from_cli
+         for magic_value in ("none", "all"):
+             if magic_value in arguments and len(arguments) > 1:
+                 msg = f"When passing '{magic_value}' to '--fix', you cannot pass other values."
+--- a/ansiblelint/rules/__init__.py
++++ b/ansiblelint/rules/__init__.py
+@@ -595,7 +595,7 @@
+             if issubclass(rule.__class__, TransformMixin):
+                 tags.add(rule.id)
+                 tags.update(rule.tags)
+-        return sorted(tags)
++        return sorted(tags | set(self.options.write_list))
+ 
+     def list_tags(self) -> str:
+         """Return a string with all the tags in the RulesCollection."""

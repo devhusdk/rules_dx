@@ -1,0 +1,11 @@
+load("@rules_dx//kotlin:defs.bzl", "kotlin_test")
+
+kotlin_test(
+    name = "money_test",
+    srcs = ["MoneyTest.kt"],
+    associates = [
+        "//src/main/kotlin/money",
+        "//src/main/kotlin/shop",
+    ],
+    test_class = "money.MoneyTest",
+)

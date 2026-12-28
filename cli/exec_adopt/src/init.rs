@@ -510,12 +510,11 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
     }
     let mut steps = Vec::new();
     if result.is_ok() {
-        steps.push(sync_step(
-            DX_RUNNER,
-            applied
-                .refused
-                .contains(&format!("{}.envrc", target.prefix)),
-        ));
+        let envrc = applied
+            .refused
+            .contains(&format!("{}.envrc", target.prefix))
+            .then(|| fs::read_to_string(target.root.join(".envrc")));
+        steps.push(sync_step(DX_RUNNER, envrc));
         steps.extend(github_steps(&planned));
         steps.extend(scripts);
     }
@@ -569,20 +568,33 @@ fn existing_files(target: &Target, planned: &[InitFile], module: &UserPatches) -
         .collect()
 }
 
-fn sync_step(runner: &str, envrc_refused: bool) -> String {
-    if envrc_refused {
-        format!(
-            "run `{runner} sync` to fill .cache/dx; .envrc already exists, so add these lines to it, then `direnv allow`: PATH_add .cache/dx/bin and watch_file .cache/dx/current"
-        )
-    } else {
-        format!("run `{runner} sync` to fill .cache/dx, then `direnv allow`")
+fn sync_step(runner: &str, kept_envrc: Option<std::io::Result<String>>) -> String {
+    let plain = || format!("run `{runner} sync` to fill .cache/dx, then `direnv allow`");
+    let wanted = ["PATH_add .cache/dx/bin", "watch_file .cache/dx/current"];
+    let (why, missing) = match kept_envrc {
+        None => return plain(),
+        Some(Err(error)) => (format!("cannot read .envrc ({error})"), wanted.to_vec()),
+        Some(Ok(text)) => (
+            ".envrc already exists".to_owned(),
+            wanted
+                .into_iter()
+                .filter(|line| !text.lines().any(|held| held.trim() == *line))
+                .collect(),
+        ),
+    };
+    if missing.is_empty() {
+        return plain();
     }
+    format!(
+        "run `{runner} sync` to fill .cache/dx; {why}, so add these lines to it, then `direnv allow`: {}",
+        missing.join(" and ")
+    )
 }
 
 fn github_steps(planned: &[InitFile]) -> Vec<String> {
     if planned
         .iter()
-        .any(|file| file.path == ".github/workflows/ci.yml")
+        .any(|file| file.path.eq_ignore_ascii_case(".github/workflows/ci.yml"))
     {
         dx_adopt::GITHUB_SETTINGS_STEPS
             .iter()
@@ -2059,6 +2071,45 @@ mod tests {
         );
         let (_, _, again) = run(&apply, &root);
         assert!(!next_lines(&again).contains(&step), "{again}");
+    }
+
+    #[test]
+    fn a_second_init_does_not_ask_for_envrc_lines_the_file_has() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-envrc-again-");
+        let root = scratch.path().to_path_buf();
+        let apply = invocation(&["init", "--apply", "--ci=gitlab"]);
+        for _ in 0..2 {
+            let (code, _, err) = run(&apply, &root);
+            assert_eq!(code, 0i32, "{err}");
+            assert_eq!(
+                next_lines(&err),
+                ["run `dx sync` to fill .cache/dx, then `direnv allow`"],
+                "{err}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_existing_ci_workflow_in_other_case_is_kept_as_the_caller() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-ci-case-");
+        let root = scratch.path().to_path_buf();
+        fs::create_dir_all(root.join(".github/workflows")).expect("workflows");
+        fs::write(root.join(".github/workflows/CI.yml"), "on: push\n").expect("seed");
+        let (code, out, err) = run(&invocation(&["init", "--apply"]), &root);
+        assert_eq!(code, 0i32, "{err}");
+        assert!(!wrote(&out).contains(&".github/workflows/ci.yml"), "{out}");
+        let names: Vec<String> = fs::read_dir(root.join(".github/workflows"))
+            .expect("list")
+            .map(|entry| {
+                entry
+                    .expect("entry")
+                    .file_name()
+                    .into_string()
+                    .expect("utf-8")
+            })
+            .filter(|name| name.eq_ignore_ascii_case("ci.yml"))
+            .collect();
+        assert_eq!(names, ["CI.yml"]);
     }
 
     #[test]

@@ -139,7 +139,6 @@ rust_binary(
         "//cli/exec_preset:dx_exec_preset",
         "//cli/exec_update:dx_exec_update",
         "//cli/http:dx_http",
-        "//cli/lock:dx_lock",
         "//cli/lock_tools:dx_lock_tools",
         "//cli/ocaml_cc_driver",
         "//cli/output:dx_output",

@@ -5,8 +5,8 @@ use dx_output::{ChangeEffect, ChangeEvent, ChangeKind, Edit, FinishedCounts, Not
 use generation_result::{
     Error, FileText, file_text,
     proto::{
-        Fix, GenerationManifest, Mode, UncheckedFile, UncheckedReason, UnusedDirective,
-        WriteOutcome,
+        Fix, GenerationManifest, Mode, UncheckedFile, UncheckedReason, UnresolvedImport,
+        UnusedDirective, WriteOutcome,
     },
 };
 
@@ -21,7 +21,6 @@ pub struct ProjectedError {
     pub kind: Option<String>,
     pub language: String,
     pub message: String,
-    pub modules: Vec<String>,
     pub package: Option<String>,
 }
 
@@ -76,6 +75,7 @@ pub struct ProjectedManifest {
     pub notices: Vec<NoticeEvent>,
     pub results_complete: bool,
     pub needs_hand_edit: bool,
+    pub unresolved: Vec<UnresolvedImport>,
 }
 
 impl ProjectedManifest {
@@ -100,6 +100,7 @@ impl ProjectedManifest {
             notices: Vec::new(),
             results_complete: true,
             needs_hand_edit: false,
+            unresolved: Vec::new(),
         }
     }
 
@@ -177,6 +178,9 @@ impl ProjectedManifest {
         }
         files.retain(|file| !file.changes_nothing());
         let mut notices = self.notices;
+        if next.results_complete {
+            notices.retain(|notice| !is_unresolved(notice));
+        }
         for notice in next.notices {
             if !notices.contains(&notice) {
                 notices.push(notice);
@@ -362,6 +366,10 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             let mut notice = NoticeEvent::info(code, item.message.clone());
             notice.path = Some(item.path.clone());
             notice.fix = item.fix.as_ref().map(fix_pair);
+            if let Some(unresolved) = &item.unresolved {
+                notice.language = Some(unresolved.language.clone());
+                notice.import = Some(unresolved.import.clone());
+            }
             notices.push(notice);
         }
     }
@@ -435,9 +443,24 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             kind: error.kind.clone(),
             import: error.import.clone(),
             fix: error.fix.as_ref().map(fix_pair),
-            modules: error.modules.clone(),
         })
         .collect();
+    let failed = manifest
+        .errors
+        .iter()
+        .filter(|error| error.kind.as_deref() == Some("unresolved_import"))
+        .filter_map(|error| {
+            Some(UnresolvedImport {
+                language: error.language.clone(),
+                package: error.package.clone().unwrap_or_default(),
+                import: error.import.clone()?,
+                modules: error.modules.clone(),
+            })
+        });
+    let of_named_targets = manifest
+        .dep_notices
+        .iter()
+        .filter_map(|notice| notice.unresolved.clone());
     Ok(ProjectedManifest {
         errors,
         files,
@@ -446,7 +469,12 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
         results_complete,
         needs_hand_edit: manifest.unused_directives.iter().any(is_stale)
             || manifest.unchecked_files.iter().any(is_unreadable_target),
+        unresolved: failed.chain(of_named_targets).collect(),
     })
+}
+
+fn is_unresolved(notice: &NoticeEvent) -> bool {
+    notice.code == NoticeCode::DepNotice && notice.import.is_some()
 }
 
 fn fix_pair(fix: &Fix) -> (String, String) {
@@ -860,6 +888,7 @@ mod tests {
             errors: vec![],
             results_complete: true,
             needs_hand_edit: false,
+            unresolved: vec![],
             is_check: true,
         };
         drop(render_diff(&projected).unwrap_err());
@@ -1088,8 +1117,50 @@ mod tests {
                 kind: None,
                 import: None,
                 fix: None,
-                modules: Vec::new(),
             }]
+        );
+    }
+
+    #[test]
+    fn a_later_run_drops_the_import_lines_it_no_longer_has() {
+        let mut manifest = default_manifest();
+        manifest.files.clear();
+        manifest.ignored_imports.clear();
+        let gone = |import: &str| proto::BuildNotice {
+            path: "pkg/BUILD.bazel".into(),
+            message: format!("unresolved import {import}"),
+            unresolved: Some(UnresolvedImport {
+                language: "python".into(),
+                package: "pkg".into(),
+                import: import.into(),
+                modules: Vec::new(),
+            }),
+            ..proto::BuildNotice::default()
+        };
+        manifest.dep_notices = vec![gone("mapped"), gone("missing")];
+        manifest.lost_deps = vec![proto::BuildNotice {
+            path: "pkg/BUILD.bazel".into(),
+            message: "lost".into(),
+            ..proto::BuildNotice::default()
+        }];
+        let first = project(&manifest).unwrap();
+        assert_eq!(
+            first.unresolved,
+            ["mapped", "missing"].map(|import| gone(import).unresolved.unwrap())
+        );
+        manifest.lost_deps.clear();
+        manifest.dep_notices = vec![gone("missing")];
+        let second = project(&manifest).unwrap();
+        assert_eq!(
+            text_lines(&first.clone().followed_by(second)),
+            ["lost", "unresolved import missing"]
+        );
+        manifest.dep_notices.clear();
+        manifest.scopes = vec![scope("//...", false)];
+        let stopped = project(&manifest).unwrap();
+        assert_eq!(
+            text_lines(&first.clone().followed_by(stopped)),
+            text_lines(&first)
         );
     }
 
@@ -1254,7 +1325,7 @@ mod tests {
         let item = |message: &str| proto::BuildNotice {
             path: "pkg/BUILD.bazel".into(),
             message: message.into(),
-            fix: None,
+            ..proto::BuildNotice::default()
         };
         let directive = "# gazelle:dx_ignore_import python gone";
         let unplaced = proto::BuildNotice {

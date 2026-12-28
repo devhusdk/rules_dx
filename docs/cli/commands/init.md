@@ -205,7 +205,7 @@ wrote pnpm-workspace.yaml
 - `pnpm-workspace.yaml` lists every project and workspace member. It also holds the settings that pnpm reads there, such as your `overrides`, `resolutions`, `catalog`, `trustedDependencies` and registries. Tokens and passwords are left out.
 - When the root `package.json` has settings that move, dx writes a new one and keeps yours as `package.json.old`. The other `package.json` files stay as they are.
 - dx names each locked version that `pnpm-lock.yaml` does not have, and each package with an install script. pnpm runs an install script only when you list the package under `allowBuilds` in `pnpm-workspace.yaml`.
-- dx reads a `pnpm-lock.yaml` with `lockfileVersion` 9.0. pnpm 8 and older write an older one, and dx then stops with `npm_translate_lock requires lock_version at least 9.0`. Write it again with pnpm 9 or newer, then run `dx init --apply` again:
+- dx reads a `pnpm-lock.yaml` with `lockfileVersion` 9.0. pnpm 8 and older write an older one. dx then leaves that folder unwired and names it. Write the lock again with pnpm 9 or newer, then run `dx generate --apply`:
 
   ```sh
   pnpm install --lockfile-only
@@ -286,13 +286,15 @@ A new `.claude/settings.json` also carries a `permissions.allow` list for the re
 
 ## Ignore files and editor settings
 
-The `.gitignore` lists `target/`, `/bazel-*`, `node_modules/`, `__pycache__/`, `*.pyc`, `.gradle/`, `/build/`, `/.cache/dx/`, `/.vscode/.rules_rust_analyzer/` and `/user.bazelrc`.
+The `.gitignore` lists `target/`, `/bazel-*`, `node_modules/`, `__pycache__/`, `*.pyc`, `.gradle/`, `.venv/`, `/build/`, `/.cache/dx/`, `/.vscode/.rules_rust_analyzer/` and `/user.bazelrc`.
+A folder line is left out when Git already tracks files in that folder, such as scripts in `build/`.
 
 The `REPO.bazel` tells Bazel and dx which directories to skip:
 
 ```python
 ignore_directories([
     "**/node_modules",
+    "**/.venv",
     ".cache/dx",
 ])
 ```
@@ -457,7 +459,7 @@ with code `init_plan_partial`.
 
 ```text
 <!-- dx:begin -->
-- Start: `dx worktree add <branch>`. Finish: `dx worktree release`. Work in the slot it prints, not in the main checkout.
+- Start: in a checkout only you use (a cloud session, a container, your tool's own worktree), work there. In a shared one, run `dx worktree add <branch>`, work in the slot it prints, then `dx worktree release`.
 - Fix first: `dx check --apply <paths>`.
 - Then verify: `dx test <paths>`.
 - Before a PR: `dx check <paths>`. CI runs the full gate.
@@ -540,9 +542,8 @@ missing or out of date. Plain `bazel` skips the import while the file does not e
   when git tracks a file in `.cache/dx/`.
 - If the root `.bazelrc` repeats lines the preset owns, or is a symlink, apply
   prints a note and adds no import.
-- Warnings are errors by default in the rules_dx wrappers. Add
-  `common --@rules_dx//config:warnings_as_errors=false` to the root `.bazelrc` to
-  turn that off repo-wide; a target can override it with `warnings_as_errors`.
+- Warnings are errors in the rules_dx wrappers. Set `warnings_as_errors = False`
+  on a target to allow them there.
 - Machine-specific flags go in `user.bazelrc`:
 
   ```sh

@@ -1,0 +1,15 @@
+producer //core/quality/testdata:matrix_phpcs_root_named_files
+capability LINT
+stages 1
+stage phpcs classes=php sources=matrix/phpcs_root_named_files.php
+completed_rounds 1
+convergence STABLE
+initial 3
+initial WARNING phpcs phpcs/Acme.Names.NoTemp.Found matrix/phpcs_root_named_files.php 33 33 fixable=false "Give the variable a real name"
+initial WARNING phpcs phpcs/Generic.PHP.LowerCaseConstant.Found matrix/phpcs_root_named_files.php 41 41 fixable=false "TRUE, FALSE and NULL must be lowercase; expected \"true\" but found \"TRUE\""
+initial WARNING phpcs phpcs/Acme.Names.NoTemp.Found matrix/phpcs_root_named_files.php 56 56 fixable=false "Give the variable a real name"
+terminal 3
+terminal WARNING phpcs phpcs/Acme.Names.NoTemp.Found matrix/phpcs_root_named_files.php 33 33 fixable=false "Give the variable a real name"
+terminal WARNING phpcs phpcs/Generic.PHP.LowerCaseConstant.Found matrix/phpcs_root_named_files.php 41 41 fixable=false "TRUE, FALSE and NULL must be lowercase; expected \"true\" but found \"TRUE\""
+terminal WARNING phpcs phpcs/Acme.Names.NoTemp.Found matrix/phpcs_root_named_files.php 56 56 fixable=false "Give the variable a real name"
+replacements 0

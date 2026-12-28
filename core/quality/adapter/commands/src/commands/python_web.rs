@@ -42,9 +42,9 @@ const BIOME_LINT_FIX_TAIL: &[&str] = &["--write", "--vcs-enabled=false"];
 
 const BIOME_UNSAFE_FIX_TAIL: &[&str] = &["--unsafe"];
 
-const ESLINT_MIDDLE: &[&str] = &["-f", "json"];
+const ESLINT_MIDDLE: &[&str] = &["-f", "json", "--pass-on-unpruned-suppressions"];
 
-const ESLINT_FIX_SUFFIX: &[&str] = &["-f", "json", "--fix"];
+const ESLINT_FIX_SUFFIX: &[&str] = &["-f", "json", "--pass-on-unpruned-suppressions", "--fix"];
 
 const PRETTIER_NO_EDITORCONFIG: &str = "--no-editorconfig";
 

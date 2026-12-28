@@ -4,12 +4,13 @@ use crate::audit_error::{AuditError, entry_problem, joined};
 use crate::audit_images;
 use crate::audit_locks::AuditTarget;
 use crate::audit_locks::LockPaths;
-use crate::audit_locks::bazel_coverage_diagnostic;
 use crate::audit_locks::bazel_inputs_for_configured;
 use crate::audit_locks::check_is_current;
 use crate::audit_locks::lock_texts_for_configured;
 use crate::audit_locks::package_ref;
 use crate::audit_locks::parse_locked_for_configured;
+use crate::audit_locks::unrecorded_note;
+use crate::audit_locks::upstream_coverage_diagnostic;
 use crate::audit_secrets::SecretsOutcome;
 use crate::audit_secrets::SecretsScan;
 use crate::audit_secrets::run_secrets;
@@ -17,12 +18,13 @@ use crate::audit_thresholds::meets_audit_threshold;
 use crate::audit_thresholds::severity_for_level;
 use crate::audit_unchecked::Unchecked;
 use crate::audit_uncovered::FoundFiles;
+use alloc::collections::BTreeMap;
 use core::mem;
 use dx_adopt::dependency_sets::Ecosystem;
-use dx_adopt::dependency_sets::ResolvedSet;
 use dx_audit::AuditFamily;
 use dx_audit::DEFAULT_SCOPE;
 use dx_audit::advisory;
+use dx_audit::advisory_fetch;
 use dx_audit::advisory_live::{AdvisoryLoadError, load_advisories};
 use dx_audit::exception;
 use dx_audit::exception::ExceptionProblem;
@@ -33,6 +35,7 @@ use dx_audit::exception::{ExceptionTarget, RiskException};
 use dx_audit::locks;
 use dx_audit::outcome::FamilyStatus;
 use dx_audit::ubuntu;
+use dx_audit::upstream::{self, Ask, Candidate, Lookup};
 use dx_audit::vuln;
 use dx_audit::vuln::Advisory;
 use dx_audit::vuln::AdvisoryKind;
@@ -103,6 +106,7 @@ struct PolicyChecks<'input> {
 struct TargetCtx<'input> {
     accepted_packages: &'input [&'input PackageException],
     live_exceptions: &'input [&'input RiskException],
+    ask: &'input Ask<'input>,
     offline: bool,
     policy: &'input SecurityPolicy,
     today: &'input str,
@@ -148,6 +152,7 @@ impl<'input> SecurityInputs<'input> {
         exceptions: &[&RiskException],
     ) -> audit_images::ImagesResult {
         audit_images::run_images(&audit_images::ImagesInputs {
+            advisory_base: advisory::source_base().as_deref(),
             workspace: self.workspace,
             runner: self.runner,
             bazel,
@@ -159,7 +164,6 @@ impl<'input> SecurityInputs<'input> {
             policy,
             exceptions,
             fail_on: self.fail_on,
-            today: self.today,
             offline: self.offline,
             bazel_options: self.bazel_options,
         })
@@ -230,7 +234,6 @@ fn collect_target(
     target: &AuditTarget<'_>,
     family: &str,
     policy: &SecurityPolicy,
-    today: &str,
     offline: bool,
 ) -> Result<Assessable, (ErrorCode, DxError)> {
     let set = target.set;
@@ -261,12 +264,10 @@ fn collect_target(
     let source = advisory::source_base();
     let base = source.as_deref();
     let mut advisories =
-        load_advisories(workspace, &family, &label, today, offline, base).map_err(fail)?;
+        load_advisories(workspace, &family, &label, offline, base).map_err(fail)?;
     advisories.append(
-        &mut advisory_live::load_yanked(
-            workspace, &family, &label, &packages, today, offline, base,
-        )
-        .map_err(fail)?,
+        &mut advisory_live::load_yanked(workspace, &family, &label, &packages, offline, base)
+            .map_err(fail)?,
     );
     Ok(Assessable {
         advisories,
@@ -275,6 +276,98 @@ fn collect_target(
         lock_paths,
         mirrored,
         packages,
+    })
+}
+
+struct UpstreamInputs {
+    candidates: Vec<Candidate>,
+    lock_paths: LockPaths,
+    note: Option<String>,
+}
+
+fn upstream_inputs(
+    workspace: &Path,
+    target: &AuditTarget<'_>,
+) -> Result<UpstreamInputs, AuditError> {
+    let set = target.set;
+    if set.ecosystem == Ecosystem::Bazel {
+        let (inventory, lock_rel) = bazel_inputs_for_configured(workspace, set)?;
+        return Ok(UpstreamInputs {
+            candidates: upstream::bazel_candidates(&inventory.inputs),
+            note: unrecorded_note(&inventory, &lock_rel),
+            lock_paths: LockPaths {
+                by_package: BTreeMap::new(),
+                fallback: lock_rel,
+            },
+        });
+    }
+    let texts = lock_texts_for_configured(workspace, set)?;
+    let (_, lock_paths) = parse_locked_for_configured(workspace, target, &texts)?;
+    check_is_current(workspace, set, &texts)?;
+    let mut candidates = Vec::new();
+    for (rel, text) in &texts {
+        candidates.extend(upstream::dx_lock_candidates(text).map_err(|error| {
+            AuditError::LockParse {
+                rel: rel.clone(),
+                detail: DxError::failure(error.to_string()),
+            }
+        })?);
+    }
+    Ok(UpstreamInputs {
+        candidates,
+        lock_paths,
+        note: None,
+    })
+}
+
+fn collect_upstream(
+    ctx: &TargetCtx<'_>,
+    target: &AuditTarget<'_>,
+    acc: &mut SecurityAcc,
+) -> Result<Assessable, (ErrorCode, DxError)> {
+    let set = target.set;
+    let label = set.name.clone();
+    let ecosystem = set.ecosystem.name();
+    let failed = |error: AuditError| {
+        (
+            error.code(),
+            DxError::from(&error).with_context(format!("failed to assess {label}")),
+        )
+    };
+    let UpstreamInputs {
+        candidates,
+        lock_paths,
+        note,
+    } = upstream_inputs(ctx.workspace, target).map_err(failed)?;
+    let source = advisory::source_base();
+    let found = Lookup {
+        ask: ctx.ask,
+        base: source.as_deref(),
+        is_mirror: &|registry| ctx.policy.is_mirror(registry),
+        label: &label,
+        offline: ctx.offline,
+        set: ecosystem,
+        workspace: ctx.workspace,
+    }
+    .check(&candidates)
+    .map_err(|error| failed(AuditError::from(error)))?;
+    let skipped = found.unmatched.values().map(Vec::len).sum::<usize>();
+    if skipped > 0 {
+        acc.unchecked.add_packages(ecosystem, skipped);
+    }
+    acc.diagnostics.push(upstream_coverage_diagnostic(
+        set,
+        &found,
+        note.as_deref(),
+        &lock_paths.fallback,
+    ));
+    Ok(Assessable {
+        advisories: found.advisories,
+        exception_set: ecosystem.to_owned(),
+        label,
+        lock_paths,
+        mirrored: Vec::new(),
+        packages: found.packages,
     })
 }
 
@@ -381,23 +474,6 @@ fn check_policy<'input>(
     }
 }
 
-fn assess_bazel_set(workspace: &Path, set: &ResolvedSet, acc: &mut SecurityAcc) {
-    match bazel_inputs_for_configured(workspace, set) {
-        Err(error) => {
-            acc.note_incomplete(
-                ErrorCode::AuditFailed,
-                DxError::from(&error).with_context(format!("failed to assess {}", set.name)),
-            );
-        }
-        Ok((inventory, lock_rel)) => {
-            acc.unchecked
-                .add_packages(set.ecosystem.name(), inventory.inputs.len());
-            acc.diagnostics
-                .push(bazel_coverage_diagnostic(set, &inventory, &lock_rel));
-        }
-    }
-}
-
 fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut SecurityAcc) {
     let TargetCtx {
         workspace,
@@ -406,6 +482,7 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
         live_exceptions,
         today,
         offline,
+        ..
     } = *ctx;
     let set = target.set;
     if let Some(error) = set.unread.as_ref() {
@@ -414,18 +491,18 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
             DxError::from(error).with_context(format!("failed to assess {}", set.name)),
         );
     }
-    if set.ecosystem == Ecosystem::Bazel {
-        assess_bazel_set(workspace, set, acc);
-        return;
-    }
-    let Some(family) = set.ecosystem.advisory_family() else {
+    let assessable = if matches!(set.ecosystem, Ecosystem::Bazel | Ecosystem::Zig) {
+        collect_upstream(ctx, target, acc)
+    } else if let Some(family) = set.ecosystem.advisory_family() {
+        collect_target(workspace, target, family, policy, offline)
+    } else {
         match count_locked(workspace, target) {
             Err(error) => acc.note_incomplete(ErrorCode::AuditFailed, error),
             Ok(count) => acc.unchecked.add_packages(set.ecosystem.name(), count),
         }
         return;
     };
-    let assessable = match collect_target(workspace, target, family, policy, today, offline) {
+    let assessable = match assessable {
         Err((code, error)) => {
             acc.note_incomplete(code, error);
             return;
@@ -636,6 +713,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
     );
     let policy_incomplete = joined(&exception_problems).or(secrets_incomplete);
     let ctx = TargetCtx {
+        ask: &advisory_fetch::query,
         workspace,
         policy: &policy,
         accepted_packages: &accepted_packages,

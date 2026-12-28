@@ -6,6 +6,7 @@ rust_library(
     name = "trailing",
     testonly = True,
     srcs = ["src/lib.rs"],
+    version = "0.1.0",
     visibility = ["//visibility:public"],
     deps = [],
 )

@@ -16,20 +16,6 @@ pub(crate) enum KeyAnswer {
 }
 
 impl KeyAnswer {
-    pub(crate) const fn name(self) -> &'static str {
-        match self {
-            Self::Accepted => "accepted",
-            Self::Rejected => "rejected",
-            Self::Untested => "untested",
-        }
-    }
-
-    pub(crate) fn named(name: &str) -> Option<Self> {
-        [Self::Accepted, Self::Rejected, Self::Untested]
-            .into_iter()
-            .find(|answer| answer.name() == name)
-    }
-
     fn of(response: &Response) -> Self {
         let grpc = response
             .header("content-type")

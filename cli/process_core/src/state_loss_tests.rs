@@ -305,10 +305,12 @@ fn only_an_earlier_analysis_makes_a_discard_fail() {
     let queried = Owned {
         analysis: false,
         any: true,
+        first_after_shim: false,
     };
     let analyzed = Owned {
         analysis: true,
         any: true,
+        first_after_shim: false,
     };
     assert!(!queried.fails(Kind::AnalysisDiscarded));
     assert!(analyzed.fails(Kind::AnalysisDiscarded));
@@ -397,6 +399,28 @@ fn an_option_dx_itself_changed_in_its_bazelrc_is_not_a_loss() {
     );
     let expected = "WARNING: Build options --features ('[]' -> '[x]') and --@@rules_dx+//config:added have changed, discarding analysis cache.\n";
     let other = "WARNING: Build options --features and --keep_going have changed, discarding analysis cache.\n";
+    for stderr in [expected, other] {
+        observe(
+            ["bazel", "build", "//:a"].iter().map(OsStr::new),
+            stderr.as_bytes(),
+        );
+    }
+    let details: Vec<String> = recorded()
+        .iter()
+        .map(|loss| loss.event.detail.clone())
+        .collect();
+    assert!(!details.iter().any(|detail| expected.contains(detail)));
+    assert!(details.iter().any(|detail| other.contains(detail)));
+}
+
+#[test]
+fn a_config_alias_dx_added_covers_the_flag_bazel_names() {
+    expect_rc_change(
+        "",
+        "build --@rules_dx//config:msvc_librarian=@rules_dx//rust:msvc_librarian\nbuild --@rules_dx//config:cuda_runtime=@rules_dx//cuda:runtime\n",
+    );
+    let expected = "WARNING: Build options --@@rules_rust+//cargo/settings:msvc_librarian (<default> -> '@@rules_dx+//rust:msvc_librarian'), --@@rules_rust+//rust/settings:clippy_output_diagnostics (<default> -> 'true'), --@@rules_cuda+//cuda:runtime (<default> -> '@@rules_dx+//cuda:runtime'), and 3 more have changed, discarding analysis cache.\n";
+    let other = "WARNING: Build options --@@rules_rust+//cargo/settings:msvc_librarian and --features have changed, discarding analysis cache.\n";
     for stderr in [expected, other] {
         observe(
             ["bazel", "build", "//:a"].iter().map(OsStr::new),

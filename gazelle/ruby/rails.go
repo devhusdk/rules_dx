@@ -1,0 +1,144 @@
+package ruby
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
+)
+
+const (
+	railsLibraryName = "rails_app"
+	railsServerName  = "server"
+	railsTestName    = "rails_test"
+	railsRootEnv     = "DX_RAILS_ROOT"
+)
+
+var railsFolders = []string{"app", "bin", "config", "db", "lib", "public", "test", "vendor"}
+
+var railsRootFiles = []string{".ruby-version", "Gemfile", "Gemfile.lock", "Rakefile", "config.ru"}
+
+var railsExcludes = []string{"**/.env*", "config/**/*.key", "db/**/*.sqlite3*", "vendor/bundle/**"}
+
+func isRailsRoot(c *config.Config, rel string) bool {
+	return common.IsFile(c, path.Join(rel, "config/application.rb")) && common.IsFile(c, path.Join(rel, "bin/rails"))
+}
+
+func railsOwner(c *config.Config, rel string) (string, bool) {
+	for dir := range common.Parents(rel) {
+		folder, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(rel, dir), "/"), "/")
+		if slices.Contains(railsFolders, folder) && isRailsRoot(c, dir) {
+			return "//" + dir + ":" + railsLibraryName, true
+		}
+	}
+	return "", false
+}
+
+func isRegular(file string) bool {
+	info, err := os.Stat(file)
+	return err == nil && info.Mode().IsRegular()
+}
+
+type railsFiles struct {
+	sources, data []string
+	tests         bool
+}
+
+func readRailsFiles(dir string) (railsFiles, error) {
+	var found railsFiles
+	for _, name := range railsRootFiles {
+		if isRegular(filepath.Join(dir, name)) {
+			found.data = append(found.data, name)
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return found, err
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() && isSupported(entry.Name()) {
+			found.sources = append(found.sources, entry.Name())
+		}
+	}
+	for _, folder := range railsFolders {
+		var files, ruby bool
+		if _, statErr := os.Stat(filepath.Join(dir, folder)); errors.Is(statErr, fs.ErrNotExist) {
+			continue
+		}
+		err = fs.WalkDir(os.DirFS(dir), folder, func(name string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil || entry.IsDir() {
+				return walkErr
+			}
+			files = true
+			ruby = ruby || isSupported(name)
+			found.tests = found.tests || folder == "test" && strings.HasSuffix(name, "_test.rb") && !strings.HasPrefix(name, "test/system/")
+			return nil
+		})
+		if err != nil {
+			return found, err
+		}
+		if files {
+			found.data = append(found.data, folder+"/**")
+		}
+		if ruby && folder != "test" && folder != "vendor" {
+			found.sources = append(found.sources, folder+"/**/*.rb")
+		}
+	}
+	return found, nil
+}
+
+func generateRails(args language.GenerateArgs, rep common.Reporter) language.GenerateResult {
+	repo := gemRepo(args.Config, "rails")
+	if repo == "" {
+		rep.Fail(common.InPackage(args.Rel), "ruby: //%s: a Rails app needs the rails gem in ruby.lock.json; add it to Gemfile", args.Rel)
+		return language.GenerateResult{}
+	}
+	files, err := readRailsFiles(args.Dir)
+	if err != nil {
+		rep.Fail(common.InPackage(args.Rel), "ruby: //%s: %v", args.Rel, err)
+		return language.GenerateResult{}
+	}
+	gems := "@" + repo
+	root := path.Clean("./" + args.Rel)
+	data := rule.GlobValue{Patterns: files.data, Excludes: railsExcludes}
+
+	library := rule.NewRule(LibraryKind, railsLibraryName)
+	library.SetAttr("srcs", rule.GlobValue{Patterns: files.sources, Excludes: railsExcludes})
+	library.SetAttr("data", data)
+	library.SetAttr("deps", []string{gems})
+	library.SetAttr("visibility", []string{"//visibility:public"})
+
+	server := rule.NewRule(BinaryKind, railsServerName)
+	setRailsMain(args.Config, server, "rails_server")
+	server.SetAttr("env", map[string]string{railsRootEnv: root})
+	server.SetAttr("deps", []string{":" + railsLibraryName, gems})
+
+	gen := []*rule.Rule{library, server}
+	if files.tests {
+		test := rule.NewRule(TestKind, railsTestName)
+		setRailsMain(args.Config, test, "rails_test_runner")
+		test.SetAttr("env", map[string]string{railsRootEnv: root, "RAILS_ENV": "test"})
+		test.SetAttr("deps", []string{":" + railsLibraryName, gems})
+		gen = append(gen, test)
+	}
+	imports := make([]any, len(gen))
+	for i := range imports {
+		imports[i] = common.WrapImportSet(nil)
+	}
+	return language.GenerateResult{Gen: gen, Imports: imports}
+}
+
+func setRailsMain(c *config.Config, r *rule.Rule, script string) {
+	main := common.RulesDxLabel(c, "ruby", script).String()
+	r.SetAttr("main", main)
+	r.SetAttr("data", []string{main})
+}

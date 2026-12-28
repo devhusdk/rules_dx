@@ -7,7 +7,7 @@ use dx_lock::check::{
     MAVEN_JUNIT_ENGINE, MAVEN_JUNIT_LAUNCHER, MAVEN_KOTLIN_TEST_JUNIT4, MAVEN_KOTLIN_TEST_JUPITER,
 };
 use dx_lock::{Download, HttpFetch, RESOLVER_TIMEOUT, Scratch};
-use portal::Portal;
+use portal::{Portal, explained};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{self, Write as _};
@@ -355,7 +355,7 @@ pub fn lock(tools: &Tools, request: &Request, downloads: &dyn Download) -> Resul
         } => Portal::new(gradle_plugins, &listed, is_gradle_plugin, downloads)?,
     };
     let rule = Rule::of(&request.dir);
-    let mut resolve = |wanted: &str| resolve_all(tools, rule, wanted, portal.as_mut());
+    let mut resolve = |wanted: &str| resolve_all(tools, rule, wanted, portal.as_mut(), downloads);
     let mut config = listed.clone();
     let (mut resolved, mut index) = resolve(&config)?;
     let mut variants = BTreeMap::new();
@@ -650,9 +650,11 @@ fn resolve_all(
     rule: Rule,
     config: &str,
     portal: Option<&mut Portal<'_>>,
+    downloads: &dyn Download,
 ) -> Result<(Vec<u8>, Index), String> {
     let Some(portal) = portal else {
-        return resolve(tools, rule, config);
+        return resolve(tools, rule, config)
+            .map_err(|error| explained(error, config, None, downloads));
     };
     loop {
         let error = match resolve(tools, rule, &portal.with_copies(config)?) {
@@ -660,7 +662,7 @@ fn resolve_all(
             Err(error) => error,
         };
         if !portal.copy_missing(&error)? {
-            return Err(error);
+            return Err(explained(error, config, Some(portal), downloads));
         }
     }
 }

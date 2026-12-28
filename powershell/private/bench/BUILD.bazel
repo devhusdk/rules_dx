@@ -1,0 +1,15 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//powershell/private:defs.bzl", "powershell_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+powershell_library(
+    name = "dx_bench",
+    srcs = ["DxBench/DxBench.psm1"],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

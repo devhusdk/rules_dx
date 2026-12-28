@@ -341,10 +341,10 @@ func generateDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep
 			if err != nil {
 				return err
 			}
-			if _, err := ModuleOf(args.Rel, src, info.Module); err != nil {
+			if _, err = ModuleOf(args.Rel, src, info.Module); err != nil {
 				return err
 			}
-			if importRoot, err := ImportRoot(args.Rel, src, info.Module); err == nil && importRoot != "." {
+			if importRoot, rootErr := ImportRoot(args.Rel, src, info.Module); rootErr == nil && importRoot != "." {
 				r.SetAttr("imports", []string{importRoot})
 			}
 			return trackStringImports(args, r, map[string][]byte{src: content}, srcs)

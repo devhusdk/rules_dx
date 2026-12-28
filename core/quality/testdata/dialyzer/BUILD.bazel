@@ -29,7 +29,10 @@ elixir_app(
 
 filegroup(
     name = "broken_on_purpose",
-    srcs = ["lib/dx_elixir_dirty.ex"],
+    srcs = [
+        "lib/dx_elixir_dirty.ex",
+        "lib/dx_elixir_ignored.ex",
+    ],
     tags = [
         "negative-fixture",
         "no-format",

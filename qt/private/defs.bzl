@@ -6,28 +6,9 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION", "CcCoverageProbeInfo", "cc_collects_coverage", "cc_coverage_mismatch")
 load("//core:coverage_tools.bzl", "coverage_tool_attrs", "coverage_tools_initializer")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage", "dx_optional_cc_toolchain")
+load("//core:outputs.bzl", "dx_pick_kwargs")
 load("//core:platform_key.bzl", "on_os", "on_windows")
-load(
-    "//core:wrapper.bzl",
-    "dx_declare_library",
-    "dx_forward_data_attr",
-    "dx_forwarded_runtime_providers",
-    "dx_lcov_merger_attr",
-    "dx_pick_kwargs",
-    "dx_quality_sources",
-    "dx_run_env_attrs",
-    "dx_run_environment",
-    "dx_split_output_kwargs",
-    "dx_symlink_default_info",
-    "dx_test_cpu_attr",
-    "dx_test_cpu_execution_info",
-    "dx_upstream",
-    "dx_upstream_tags",
-    "dx_without_platform_kwargs",
-    "dx_wrap_binary",
-    "dx_wrap_forward_kwargs",
-    "dx_wrap_test",
-)
+load("//core:wrapper.bzl", "dx_declare_library", "dx_forward_data_attr", "dx_forwarded_runtime_providers", "dx_lcov_merger_attr", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_split_output_kwargs", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_wrap_binary", "dx_wrap_forward_kwargs", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
 load(":bundle.bzl", "qt_plugins_rejection", _qt_bundle = "qt_bundle")

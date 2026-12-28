@@ -2,6 +2,7 @@
 
 load("//cli/launcher:defs.bzl", "native_launch_descriptor_path")
 load("//core:coverage_tools.bzl", "coverage_tool_attrs", "coverage_tools_initializer")
+load("//core:outputs.bzl", "DX_CHECK_OWN_TAGS", "DX_UPSTREAM_TAG", "dx_output_tags", "dx_pick_kwargs")
 load("//core:platform.bzl", "LIBRARY_MIN_OS_SUFFIX", "LIBRARY_PLATFORMS_ATTRS", "PLATFORMS_ATTRS", "check_library_min_os", "moved_platform_transition")
 load("//core:resources.bzl", "dx_test_cpu", "dx_test_execution_info", "dx_without_cpu_tags")
 load("//core:rlocation.bzl", "rlocation_path")
@@ -10,6 +11,7 @@ load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/exec:binary_check.bzl", "binary_check")
 load("//core/quality:pipeline.bzl", "HAS_CHECKS_TAG", "upstream_tags")
 load("//core/quality:sources.bzl", "CAPABILITIES", "LINKS_ATTRS", "QualitySourcesInfo", "SCHEMAS_ATTRS", "links_error", "quality_sources_info", "single_target", "site_root_error", "spec_source_files")
+load("//deploy/private:sbom.bzl", "dx_sbom")
 load("//platforms/private:min_os.bzl", "min_os_kwargs")
 load("//platforms/private:target.bzl", "platforms_kwargs")
 
@@ -83,10 +85,6 @@ _RUN_ENV_KEYS = ("env", "env_inherit")
 def _drop_run_env(out):
     for key in _RUN_ENV_KEYS:
         out.pop(key, None)
-
-def dx_pick_kwargs(kwargs, keys):
-    """Returns the entries of kwargs at keys that are not None."""
-    return {key: kwargs[key] for key in keys if kwargs.get(key) != None}
 
 def _run_kwargs(kwargs):
     """Returns args, env and env_inherit, plus data and toolchains only when args or env is set."""
@@ -704,8 +702,6 @@ def dx_binary_forward_kwargs(kwargs):
     """Returns the forwarder kwargs for one binary shape: the library keys plus run kwargs."""
     return dx_wrap_forward_kwargs(kwargs) | dx_pick_kwargs(kwargs, ("exec_compatible_with",)) | _run_kwargs(kwargs)
 
-DX_UPSTREAM_TAG = "manual"
-
 _RUN_ONLY_TAGS = ["no-sandbox"]
 
 def dx_upstream_tags(tags):
@@ -790,11 +786,9 @@ def dx_with_tag(tags, tag):
         out.append(tag)
     return out
 
-_CHECK_OWN_TAGS = [DX_UPSTREAM_TAG, HAS_CHECKS_TAG, "dx-manual-owner"]
-
 def _check_tags(kind, owner_tags):
     """Returns the tags of a check target: those of its owner, so that tag filters treat both alike, and those that dx finds checks by."""
-    copied = [tag for tag in owner_tags or [] if tag not in _CHECK_OWN_TAGS]
+    copied = [tag for tag in owner_tags or [] if tag not in DX_CHECK_OWN_TAGS]
     manual_owner = ["dx-manual-owner"] if DX_UPSTREAM_TAG in (owner_tags or []) else []
     return copied + [DX_UPSTREAM_TAG, "dx-check", "dx-" + kind] + manual_owner
 
@@ -803,12 +797,6 @@ def dx_owner_tags_error(name, tags):
     if HAS_CHECKS_TAG in (tags or []):
         return name + ": remove the tag " + HAS_CHECKS_TAG + "; only a macro that declares check targets sets it"
     return None
-
-def dx_output_tags(kind, owner_tags):
-    """Returns the tags of an output target, or None when the owner has the tag no-<kind>. They make it manual, dx leaves it out of every scope as it does a check target, and dx-output says that no command selects it."""
-    if "no-" + kind in (owner_tags or []):
-        return None
-    return [tag for tag in owner_tags or [] if tag not in _CHECK_OWN_TAGS] + [DX_UPSTREAM_TAG, "dx-check", "dx-output"]
 
 def _declare_outputs(owner, target, outputs, kwargs):
     """Declares the <name>.<kind> target of each output rule. Each is manual, so only a build that names it makes the output, and a no-<kind> tag turns it off."""
@@ -854,8 +842,8 @@ def dx_declare_checked(owner_rule, name, checks = None, checked_target = None, c
     owner_rule(name = name, **_checked_owner_kwargs(name, checks, kwargs))
     _declare_checks(name, checked_target or name, checks, kwargs, checks_compatible_with)
 
-def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, checks = None, checked_target = None, **kwargs):
-    """Instantiates one private upstream binary plus its public forwarder. checked_target is that of dx_declare_checked."""
+def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, checks = None, checked_target = None, declare_sbom = dx_sbom, **kwargs):
+    """Instantiates one private upstream binary plus its public forwarder and <name>.sbom. checked_target is that of dx_declare_checked."""
     effective = dx_binary_upstream_kwargs(upstream_kwargs if upstream_kwargs != None else kwargs, srcs)
     upstream_rule(
         name = name + "_upstream",
@@ -874,6 +862,7 @@ def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, u
         visibility = visibility,
         **forward_kwargs,
     )
+    declare_sbom(name, [":" + name], kwargs, visibility = visibility)
 
 DX_NO_COVERAGE_COLLECTOR_TAG = "dx-no-coverage-collector"
 

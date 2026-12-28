@@ -381,7 +381,6 @@ fn incomplete_result(error: &DxError) -> LicenseResult {
         code: ErrorCode::AuditFailed,
         detail: error.message().to_owned(),
         diagnostics: Vec::new(),
-        licensed: Vec::new(),
         location: error.location().cloned(),
         status: FamilyStatus::Incomplete,
         unchecked: None,
@@ -667,7 +666,6 @@ pub(super) fn run_license(
             .unchecked
             .detail(&base_detail, status == FamilyStatus::Clean, build.list_all),
         diagnostics,
-        licensed: collected.licensed_all,
         location: incomplete.and_then(|error| error.location().cloned()),
         status,
         unchecked: found.unchecked.note(),

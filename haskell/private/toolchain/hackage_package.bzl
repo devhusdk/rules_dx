@@ -1,6 +1,7 @@
 """The cached repository rule that fetches one Hackage package."""
 
 load("//core:fetch.bzl", "fetch_pinned")
+load("//core:package_metadata.bzl", "write_repo_metadata")
 load(":packages.bzl", "cabal_libraries", "is_sha256", "package_build")
 
 visibility(["//haskell/..."])
@@ -26,7 +27,7 @@ def _hackage_package_impl(rctx):
             sha256 = rctx.attr.cabal_sha256,
             canonical_id = rctx.attr.cabal_url,
         )
-    rctx.file("REPO.bazel", "")
+    write_repo_metadata(rctx, "cabal", {"archives": [{"sha256": rctx.attr.sha256, "urls": rctx.attr.urls}], "name": rctx.attr.package, "version": rctx.attr.version})
     libraries = cabal_libraries(rctx.read("{}.cabal".format(rctx.attr.package)))
     rctx.file("BUILD.bazel", package_build(rctx.attr.package, rctx.attr.version, rctx.attr.components, rctx.attr.deps, rctx.attr.tools, libraries, flags = rctx.attr.flags, setup_deps = rctx.attr.setup_deps, unoptimized = rctx.attr.unoptimized))
     return rctx.repo_metadata(reproducible = True)

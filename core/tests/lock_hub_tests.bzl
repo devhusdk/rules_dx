@@ -1,6 +1,7 @@
 """The checks on the shared lock hub."""
 
 load("//core:lock_repo.bzl", "write_build_files")
+load("//core:package_metadata.bzl", "locked_metadata_build", "pinned_purl", "with_package_metadata")
 load("//core:pins.bzl", "create_hubs", "hub_name", "lock_problems", "read_lock")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
@@ -108,6 +109,10 @@ def _package_files(files, files_root):
 def _metadata(direct = [], dev = []):
     return {"reproducible": True, "root_module_direct_deps": direct, "root_module_direct_dev_deps": dev}
 
+def _locked_purls(ecosystem, *packages):
+    text = locked_metadata_build(ecosystem, list(packages))
+    return [line.removeprefix("    purl = ").removesuffix(",").strip("\"") for line in text.split("\n") if line.startswith("    purl = ")]
+
 def _checks():
     pinned = _PINNED
     lock = _lock(pinned)
@@ -167,6 +172,44 @@ def _checks():
             ] * 4,
         ),
         expect_equal("a hub without a files folder writes one BUILD file", _package_files([], ""), {"pkg/BUILD.bazel": "of the hub"}),
+        expect_equal(
+            "a locked package is named in the purl type of its ecosystem, with the digest of its one archive",
+            [
+                _locked_purls("cpan", _package("Text-CSV", archive = {"sha256": _DIGEST, "urls": ["https://cpan.example/authors/id/I/IS/ISHIGAKI/Text-CSV-1.0.0.tar.gz"]})),
+                _locked_purls("composer", _package("composer/semver")),
+                _locked_purls("swiftpm", _package("swift-log", archive = {"sha256": _DIGEST, "urls": ["https://github.com/apple/swift-log/archive/1.0.0.tar.gz"]})),
+                _locked_purls("fixture", {"name": "alpha", "version": "1.0.0"}),
+            ],
+            [
+                ["pkg:cpan/ISHIGAKI/Text-CSV@1.0.0?checksum=sha256:" + _DIGEST],
+                ["pkg:composer/composer/semver@1.0.0?checksum=sha256:" + _DIGEST],
+                ["pkg:swift/github.com/apple/swift-log@1.0.0?checksum=sha256:" + _DIGEST],
+                ["pkg:generic/alpha@1.0.0"],
+            ],
+        ),
+        expect_equal(
+            "a pinned download is named in the purl type of the registry its URL points into",
+            [
+                pinned_purl("dx_adler2", "2.0.1", "", ["https://static.crates.io/crates/adler2/adler2-2.0.1.crate"]),
+                pinned_purl("dx_jmh_core", "1.37", "", ["https://repo1.maven.org/maven2/org/openjdk/jmh/jmh-core/1.37/jmh-core-1.37.jar"]),
+                pinned_purl("dx_cjson", "1.7.19", "", ["https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.19.tar.gz"]),
+                pinned_purl("dx_other", "1.0.0", _DIGEST, ["https://example.com/other-1.0.0.tar.gz"]),
+            ],
+            [
+                "pkg:cargo/adler2@2.0.1",
+                "pkg:maven/org.openjdk.jmh/jmh-core@1.37",
+                "pkg:github/davegamble/cjson@1.7.19",
+                "pkg:generic/dx_other@1.0.0?checksum=sha256:" + _DIGEST,
+            ],
+        ),
+        expect_equal(
+            "the metadata of a package joins the package call of its BUILD file or adds one",
+            [with_package_metadata(text, ["a"]) for text in ["filegroup()", 'load("x", "y")\n\npackage(default_visibility = [])']],
+            [
+                'package(default_package_metadata = ["//_dx_package_metadata:a"])\nfilegroup()',
+                'load("x", "y")\n\npackage(default_package_metadata = ["//_dx_package_metadata:a"], default_visibility = [])',
+            ],
+        ),
         expect_equal("the default hub keeps its name", hub_name("composer", ""), "composer"),
         expect_equal("another set is <hub>_<dir>", hub_name("composer", "tools/web"), "composer_tools.web"),
     ]

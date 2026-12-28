@@ -2,17 +2,15 @@
 #[path = "check_build_tests.rs"]
 mod tests;
 use crate::results::Collected;
-use crate::{Marked, finished_build, launch_build};
+use crate::{LaunchedBuild, Marked, finished_build, launch_build};
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::SourceTree;
 use dx_bep::{Foreign, aspect_key, target_key};
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
     BAZEL_INTERRUPTED, BAZEL_NO_TESTS, BAZEL_TESTS_FAILED, BazelEnd, BuildReadout, Env, FileChange,
-    PhaseKind, emit_built, host_failed, own_account, read_output_events, resolve_failed,
-    stopped_bazel,
+    PhaseKind, emit_built, host_failed, own_account, resolve_failed, stopped_bazel,
 };
-use dx_exec_reports::build_failures::read_build_failures;
 use dx_lcov::SOURCES_ASPECT;
 use dx_output::{
     ActionCounts, DiagnosticEvent, MnemonicCpu, NoticeEvent, OutputMode, notice_event,
@@ -685,8 +683,12 @@ impl SharedBuild {
         let Ok(plan) = planned else {
             return Ok(None);
         };
-        let (ran, readout) = launch_build(request, env, &plan.argv, bep);
-        let events = read_output_events(bep).ok().map(Rc::new);
+        let LaunchedBuild {
+            events,
+            failures,
+            ran,
+            readout,
+        } = launch_build(request, env, &plan.argv, bep);
         let cancelled = interrupted().is_some() && !deadline_passed();
         let stopped = ran == Ok(BazelEnd::Signalled) && events.is_some() && !cancelled;
         let code = if stopped {
@@ -702,9 +704,8 @@ impl SharedBuild {
         } else {
             failing_targets(events.as_deref(), code, request, env)
         };
-        let failures = (code != 0i32)
-            .then(|| read_build_failures(bep))
-            .flatten()
+        let failures = failures
+            .filter(|_| code != 0i32)
             .map(|found| {
                 if stopped {
                     found.without_cancelled()

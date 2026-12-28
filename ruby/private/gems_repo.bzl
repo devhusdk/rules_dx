@@ -2,6 +2,7 @@
 
 load("@dx_pins_data//:dx_ruby.bzl", "DATA")
 load("//core:fetch_files.bzl", "fetch_files")
+load("//core:package_metadata.bzl", "with_package_metadata", "write_locked_metadata")
 load(":cargo_lock.bzl", "cargo_crates")
 
 visibility(["//ruby/..."])
@@ -142,7 +143,8 @@ def _ruby_gems_impl(rctx):
     gemfile = rctx.attr.gemfile
     rctx.file(gemfile, _gemfile(packages))
     rctx.file(gemfile + ".lock", _gemfile_lock(packages))
-    rctx.file("BUILD.bazel", "\n".join([
+    write_locked_metadata(rctx, lock["ecosystem"], packages)
+    rctx.file("BUILD.bazel", with_package_metadata("\n".join([
         "load(\"@rules_dx//ruby/private:native_gem.bzl\", \"native_gem\")",
         "load(\"@rules_dx//ruby/private:rust_gems.bzl\", \"rust_gems\")",
         "load(\"@rules_ruby//ruby:defs.bzl\", \"rb_bundle_install\", \"rb_gem\", \"rb_gem_install\")",
@@ -150,13 +152,13 @@ def _ruby_gems_impl(rctx):
         "package(default_visibility = [\"//visibility:public\"])",
         "",
         "rb_bundle_install(\n    name = %r,\n    gemfile = %r,\n    gemfile_lock = %r,\n    gems = %r,\n    env = %r,\n    native_extensions = %r,\n    preload = %r,\n)\n" % (name, gemfile, gemfile + ".lock", gems, _RUNTIME_ENV, any([gem.native for gem in contents]), preload),
-    ] + fragments))
+    ] + fragments), [package["name"] for package in packages]))
     for package in packages:
-        rctx.file("%s/BUILD.bazel" % package["name"], "\n".join([
+        rctx.file("%s/BUILD.bazel" % package["name"], with_package_metadata("\n".join([
             "package(default_visibility = [\"//visibility:public\"])",
             "",
             "alias(\n    name = %r,\n    actual = %r,\n)\n" % (package["name"], "//:" + name),
-        ]))
+        ]), [package["name"]]))
     binaries = []
     for executable in executable_names([gem.executables for gem in contents]):
         rctx.file("%s/%s" % (_BINSTUBS, executable))

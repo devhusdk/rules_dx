@@ -12,16 +12,17 @@ load("//android/private/packaging:run.bzl", "ANDROID_RUN_ATTRS", "android_run_in
 load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST", "simulator_app_providers", "simulator_app_rule")
 load("//apple/private/ios:defs.bzl", "ios_app_transition")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
+load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "PLATFORM_LABELS", "platform_labels")
 load("//core:platform_support.bzl", "compatible_with")
-load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_platform_kwargs", "dx_without_platform_kwargs", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_platform_kwargs", "dx_private_dep_rule", "dx_without_platform_kwargs", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//dart/private/quality:checks.bzl", "DART_SOURCE_SPECS")
 load("//flutter/private:checks.bzl", "FLUTTER_CHECKS")
 load("//flutter/private:platforms.bzl", FLUTTER_SUPPORT = "PLATFORM_SUPPORT")
 load("//tools/docs/dart:aspect.bzl", "DART_DOCS_ATTRS", "dart_library_docs")
 
-visibility(["//flutter", "//flutter/tests/conformance", "//flutter/tests/fixtures/flutter_app/app", "//flutter/tests/fixtures/flutter_app/web"])
+visibility(["//flutter", "//flutter/tests/conformance", "//flutter/tests/fixtures/bench", "//flutter/tests/fixtures/flutter_app/app", "//flutter/tests/fixtures/flutter_app/web"])
 
 flutter_gen_l10n = _flutter_gen_l10n
 
@@ -109,6 +110,17 @@ def flutter_test(name, *, srcs = None, main = None, app = None, visibility = Non
     main = dx_infer_main("flutter_test", name, main, srcs, dx_main_candidates(name, ".dart", ["test"]))
     kwargs = dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH)
     dx_wrap_test(name, _flutter_test, _flutter_forward_test, srcs, visibility = visibility, checks = FLUTTER_CHECKS, upstream_kwargs = dict(kwargs, main = main, application = app), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+
+_flutter_benchmark_lib = dx_private_dep_rule(
+    Label("//dart/private/bench"),
+    [DartAnalyzableInfo, DartInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, OutputGroupInfo],
+    "Provides the dx_bench package flutter_bench links.",
+)
+
+def flutter_bench(name, *, srcs = None, main = None, app = None, deps = None, tags = None, **kwargs):
+    """A flutter_test run by dx bench: a testWidgets body awaits runAsyncBenchmarks from package:dx_bench."""
+    main = dx_infer_main("flutter_bench", name, main, srcs, dx_main_candidates(name, ".dart", ["test"]))
+    dx_lib_bench_test(name, _flutter_benchmark_lib, flutter_test, dict(kwargs, srcs = srcs, main = main, app = app, deps = deps), tags = tags)
 
 def flutter_app(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over flutter_application. main is name.dart, then lib/main.dart, else the single src."""

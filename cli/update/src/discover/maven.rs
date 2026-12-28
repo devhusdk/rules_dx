@@ -9,6 +9,8 @@ pub const DEFAULT_BASE: &str = "https://repo1.maven.org/maven2";
 
 const NOT_ON_CENTRAL: &str = "not on Maven Central";
 
+const PLATFORMS: [&str; 4] = ["android", "java", "jdk", "jre"];
+
 const PRERELEASE: [&str; 6] = ["snapshot", "alpha", "beta", "rc", "cr", "preview"];
 
 #[inline]
@@ -62,7 +64,10 @@ pub fn outdated_coordinates(
             continue;
         }
         let url = metadata_url(base, group, artifact_id);
-        match fetch.get(&url).and_then(|body| newest(&body, prereleases)) {
+        match fetch
+            .get(&url)
+            .and_then(|body| newest(&body, Some(current), prereleases))
+        {
             Ok(latest) => {
                 if ComparableVersion::new(&latest) > ComparableVersion::new(current) {
                     let prerelease = !is_release(&latest);
@@ -101,7 +106,7 @@ pub fn latest_stable(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String
         .split_once(':')
         .ok_or_else(|| DxError::failure("expected <group>:<artifact>"))?;
     let body = fetch.get(&metadata_url(base, group, artifact))?;
-    newest(&body, false)
+    newest(&body, None, false)
 }
 
 fn metadata_url(base: &str, group: &str, artifact: &str) -> String {
@@ -123,13 +128,37 @@ fn is_release(version: &str) -> bool {
     })
 }
 
-fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
-    let versions = body
+fn is_platform(token: &str) -> bool {
+    let token = token.to_ascii_lowercase();
+    PLATFORMS.iter().any(|word| {
+        token
+            .strip_prefix(word)
+            .is_some_and(|tail| tail.is_empty() || tail.starts_with(|ch: char| ch.is_ascii_digit()))
+    })
+}
+
+fn split_platform(version: &str) -> (String, String) {
+    let (platform, base): (Vec<&str>, Vec<&str>) = version
+        .split_inclusive(['-', '.'])
+        .partition(|token| is_platform(token.trim_end_matches(['-', '.'])));
+    let joined = |tokens: Vec<&str>| tokens.concat().trim_end_matches(['-', '.']).to_owned();
+    (joined(base), joined(platform).to_ascii_lowercase())
+}
+
+fn is_date(version: &str) -> bool {
+    let first = version.split(['-', '.']).next().unwrap_or(version);
+    first.len() == 8
+        && first.chars().all(|ch| ch.is_ascii_digit())
+        && (first.starts_with("19") || first.starts_with("20"))
+}
+
+fn newest(body: &str, current: Option<&str>, prereleases: bool) -> Result<String, DxError> {
+    let inside = body
         .split_once("<versions>")
         .and_then(|(_, rest)| rest.split_once("</versions>"))
         .map(|(inside, _)| inside)
         .ok_or_else(|| DxError::failure("no versions in maven-metadata.xml"))?;
-    versions
+    let mut versions: Vec<&str> = inside
         .split("<version>")
         .skip(1)
         .filter_map(|chunk| {
@@ -138,8 +167,25 @@ fn newest(body: &str, prereleases: bool) -> Result<String, DxError> {
                 .map(|(value, _)| value.trim())
         })
         .filter(|version| !version.is_empty() && (prereleases || is_release(version)))
-        .max_by_key(|version| ComparableVersion::new(version))
-        .map(str::to_owned)
+        .collect();
+    if !current.is_some_and(is_date) && !versions.iter().copied().all(is_date) {
+        versions.retain(|version| !is_date(version));
+    }
+    let pinned = current
+        .map(|version| split_platform(version).1)
+        .filter(|platform| !platform.is_empty());
+    versions
+        .into_iter()
+        .map(|version| (version, split_platform(version)))
+        .filter(|(_, (_, platform))| pinned.as_ref().is_none_or(|wanted| wanted == platform))
+        .max_by_key(|(version, (base, platform))| {
+            (
+                ComparableVersion::new(base),
+                platform.is_empty(),
+                ComparableVersion::new(version),
+            )
+        })
+        .map(|(version, _)| version.to_owned())
         .ok_or_else(|| DxError::failure("no release version"))
 }
 
@@ -311,6 +357,56 @@ mod tests {
             seen.into_inner(),
             ["https://m/org/apache/commons/commons-lang3/maven-metadata.xml"]
         );
+    }
+
+    #[test]
+    fn an_update_stays_in_the_pinned_variant_and_off_old_date_versions() {
+        let guava = &[
+            "33.5.0-android",
+            "33.5.0-jre",
+            "33.6.0-android",
+            "33.6.0-jre",
+        ][..];
+        let driver = &["13.6.2.jre8", "13.6.2.jre11", "13.6.3.jre8", "13.6.3.jre11"][..];
+        let plain = &["42.2.28", "42.2.29", "42.2.29.jre7"][..];
+        let collections = &["3.2.1", "3.2.2", "20031027.000000", "20040616"][..];
+        let dates = &["20250517", "20261213"][..];
+        for (listed, current, latest) in [
+            (guava, "33.5.0-android", Some("33.6.0-android")),
+            (guava, "33.6.0-android", None),
+            (guava, "33.5.0-jre", Some("33.6.0-jre")),
+            (guava, "21.0", Some("33.6.0-jre")),
+            (driver, "13.6.2.jre8", Some("13.6.3.jre8")),
+            (driver, "13.6.2.jre11", Some("13.6.3.jre11")),
+            (plain, "42.2.28", Some("42.2.29")),
+            (plain, "42.2.29", None),
+            (collections, "3.2.1", Some("3.2.2")),
+            (collections, "20031027.000000", Some("20040616")),
+            (dates, "20250517", Some("20261213")),
+        ] {
+            let found = outdated_coordinates(
+                "maven",
+                &[format!("g:a:{current}")],
+                &BTreeMap::new(),
+                Scope::public(&[]),
+                false,
+                DEFAULT_BASE,
+                &|_: &str| Ok(metadata(listed)),
+            );
+            assert_eq!(found.errors, Vec::<LookupError>::new(), "{current}");
+            let offered: Vec<&str> = found
+                .candidates
+                .iter()
+                .map(|cand| cand.latest.as_str())
+                .collect();
+            assert_eq!(offered, Vec::from_iter(latest), "{current}");
+        }
+        for (listed, latest) in [(collections, "3.2.2"), (dates, "20261213")] {
+            assert_eq!(
+                latest_stable("g:a", DEFAULT_BASE, &|_: &str| Ok(metadata(listed))),
+                Ok(latest.to_owned())
+            );
+        }
     }
 
     #[test]

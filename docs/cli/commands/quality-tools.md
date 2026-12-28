@@ -610,6 +610,38 @@ flatbuffers_conform_test(
 
 `bazel test` then fails on a breaking change and prints the message from `flatc`. Set `root` and `baseline_root` when a library holds more than one schema.
 
+### Cap'n Proto
+
+`capnp` lints each `capnproto_library`:
+
+```starlark
+load("@rules_dx//capnproto:defs.bzl", "capnproto_library")
+
+capnproto_library(
+    name = "order",
+    srcs = ["order.capnp"],
+    deps = ["//item"],
+)
+```
+
+List the libraries that your schemas import in `deps`. The schemas in `/capnp/`, such as `/capnp/c++.capnp`, need no dep.
+
+An import that starts with `/` starts at the repository root. When your schemas import each other by the path below a folder, such as `/mp/proxy.capnp` for `include/mp/proxy.capnp`, set that folder as `strip_import_prefix`:
+
+```starlark
+capnproto_library(
+    name = "mp",
+    srcs = ["proxy.capnp"],
+    strip_import_prefix = "/include",
+)
+```
+
+- `/include` starts at the repository root, and `include` at the package. Every schema in `srcs` must be below the folder.
+- The generated code uses the same path. C++ includes `mp/proxy.capnp.h`.
+- `dx generate` keeps the value, but does not find the library by the shorter path. Name the library in the root `BUILD.bazel` or in that of the importing package: `# gazelle:resolve capnproto /mp/proxy.capnp //include/mp`. For C++ code, name the `capnproto_cc_library`: `# gazelle:resolve cc mp/proxy.capnp.h //include/mp:mp_cc`.
+- Two libraries with the same import path fail the build of a target that needs both.
+- In such a library, import each schema of the same folder in one way. If one file imports `types.capnp` and another imports `/mp/types.capnp`, the lint can fail with `Duplicate ID`.
+
 ## Docs and markup
 
 | Tool             | Checks                                                                                                    | Not on |

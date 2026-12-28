@@ -34,7 +34,10 @@ starlark_library(
 
 toml_library(
     name = "toml_files",
-    srcs = ["Project.toml"],
+    srcs = [
+        "Project.toml",
+        "djlint.toml",
+    ],
     visibility = ["//visibility:public"],
 )
 

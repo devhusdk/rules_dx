@@ -213,6 +213,7 @@ _DEMO_IMAGES = [
     "//deploy/private/image_demo:" + name
     for name in [
         "image",
+        "image_aspnet_runtime",
         "image_cc",
         "image_dotnet",
         "image_dotnet_named",

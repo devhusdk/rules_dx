@@ -33,6 +33,14 @@ pub(crate) enum ImageBaseError {
         path: PathBuf,
         source: io::Error,
     },
+    MissingFrameworks {
+        frameworks: Vec<String>,
+        image: String,
+    },
+    RuntimeConfig {
+        path: PathBuf,
+        source: io::Error,
+    },
     Unfit {
         bases: Vec<UnfitBase>,
         image: String,
@@ -57,6 +65,23 @@ impl Display for ImageBaseError {
                 ref path,
                 ref source,
             } => write!(f, "cannot read image layer {}: {source}", path.display()),
+            Self::MissingFrameworks {
+                ref frameworks,
+                ref image,
+            } => write!(
+                f,
+                "{image}: the app cannot start in the image, which has no {}\n\
+                 The dotnet base has only Microsoft.NETCore.App. With runtime = True the image also has Microsoft.AspNetCore.App.",
+                frameworks.join(" and no ")
+            ),
+            Self::RuntimeConfig {
+                ref path,
+                ref source,
+            } => write!(
+                f,
+                "cannot read the runtime config {}: {source}",
+                path.display()
+            ),
             Self::Unfit {
                 ref bases,
                 ref image,
@@ -77,8 +102,10 @@ impl Display for ImageBaseError {
 impl error::Error for ImageBaseError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
-            Self::Copy { ref source, .. } | Self::Layer { ref source, .. } => Some(source),
-            Self::Unfit { .. } => None,
+            Self::Copy { ref source, .. }
+            | Self::Layer { ref source, .. }
+            | Self::RuntimeConfig { ref source, .. } => Some(source),
+            Self::MissingFrameworks { .. } | Self::Unfit { .. } => None,
         }
     }
 }
@@ -88,10 +115,17 @@ pub(crate) struct ImageBases<'args> {
     image: &'args str,
     layers: Vec<&'args Path>,
     program: &'args str,
+    runtime_config: Option<&'args Path>,
 }
 
 impl<'args> ImageBases<'args> {
     fn choose(&self) -> Result<&'args Path, ImageBaseError> {
+        let needed = self.runtime_config.map_or(Ok(Vec::new()), |path| {
+            read_frameworks(path).map_err(|source| ImageBaseError::RuntimeConfig {
+                path: path.to_path_buf(),
+                source,
+            })
+        })?;
         let mut unfit = Vec::new();
         for &(name, layout) in &self.bases {
             let base = OciLayout::read(layout).map_err(|source| ImageBaseError::Layer {
@@ -112,7 +146,14 @@ impl<'args> ImageBases<'args> {
             }
             let problems = root.start_problems(self.program, &base.architecture);
             if problems.is_empty() {
-                return Ok(layout);
+                let frameworks = root.missing_frameworks(self.program, &needed);
+                if frameworks.is_empty() {
+                    return Ok(layout);
+                }
+                return Err(ImageBaseError::MissingFrameworks {
+                    frameworks,
+                    image: self.image.to_owned(),
+                });
             }
             unfit.push(UnfitBase {
                 name: name.to_owned(),
@@ -135,6 +176,7 @@ impl<'args> ImageBases<'args> {
             image,
             layers: Vec::new(),
             program,
+            runtime_config: None,
         };
         for option in options.chunks(2) {
             match option {
@@ -143,6 +185,9 @@ impl<'args> ImageBases<'args> {
                     parsed.bases.push((name, Path::new(layout)));
                 }
                 [flag, value] if flag == "--layer" => parsed.layers.push(Path::new(value)),
+                [flag, value] if flag == "--runtime-config" => {
+                    parsed.runtime_config = Some(Path::new(value));
+                }
                 _ => return None,
             }
         }
@@ -327,6 +372,16 @@ impl Rootfs {
         problems
     }
 
+    fn missing_frameworks(&self, host: &str, needed: &[String]) -> Vec<String> {
+        let host = self.walk(host).unwrap_or_default();
+        let shared = join(split_path(&host).0, "shared");
+        needed
+            .iter()
+            .filter(|name| !matches!(self.find(&join(&shared, name)), Some(Content::Dir)))
+            .cloned()
+            .collect()
+    }
+
     fn put(&mut self, path: String, content: Content) {
         let replaced = self.nodes.get(&path).map(|node| &node.content);
         if matches!(replaced, Some(Content::Dir)) && !matches!(content, Content::Dir) {
@@ -454,6 +509,25 @@ fn read_content(body: &mut dyn Read) -> io::Result<Content> {
         .and_then(|line| line.strip_prefix("#!"))
         .and_then(|line| line.split_whitespace().next());
     Ok(interpreter.map_or(Content::Other, |path| Content::Script(path.to_owned())))
+}
+
+fn read_frameworks(config: &Path) -> io::Result<Vec<String>> {
+    let config: serde_json::Value = serde_json::from_slice(&fs::read(config)?)?;
+    let listed = config
+        .pointer("/runtimeOptions/frameworks")
+        .and_then(serde_json::Value::as_array);
+    config
+        .pointer("/runtimeOptions/framework")
+        .into_iter()
+        .chain(listed.into_iter().flatten())
+        .map(|framework| {
+            framework
+                .get("name")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+                .ok_or_else(|| io::Error::other("a framework has no name"))
+        })
+        .collect()
 }
 
 fn search_paths(objects: &[Loaded<'_>], needing: usize, name: &str) -> Vec<String> {
@@ -975,6 +1049,84 @@ mod tests {
              Pick a base that has these files, or link the binary statically."
         );
         assert!(!stamp.exists());
+    }
+
+    #[test]
+    fn an_image_without_a_framework_of_its_app_is_refused() {
+        const NETCORE: &str = "Microsoft.NETCore.App";
+        const ASPNET: &str = "Microsoft.AspNetCore.App";
+        let scratch = dx_test_scratch::tempdir("image-base-frameworks");
+        let dir = scratch.path();
+        let host = || {
+            Bytes(
+                "usr/share/dotnet/dotnet",
+                elf_file(elf::EM_X86_64, None, &[]),
+            )
+        };
+        let link = || Link("usr/bin/dotnet", "/usr/share/dotnet/dotnet");
+        let netcore = || {
+            Bytes(
+                "usr/share/dotnet/shared/Microsoft.NETCore.App/11.0.1/a.dll",
+                Vec::new(),
+            )
+        };
+        let aspnet = || {
+            Bytes(
+                "usr/share/dotnet/shared/Microsoft.AspNetCore.App/11.0.1/b.dll",
+                Vec::new(),
+            )
+        };
+        let console = layout(dir, "console", "linux/amd64", &[host(), link(), netcore()]);
+        let web = layout(
+            dir,
+            "web",
+            "linux/amd64",
+            &[host(), link(), netcore(), aspnet()],
+        );
+        let list = |names: &[&str]| {
+            let frameworks: Vec<_> = names
+                .iter()
+                .map(|name| serde_json::json!({"name": name, "version": "11.0.0"}))
+                .collect();
+            serde_json::json!({"runtimeOptions": {"frameworks": frameworks}})
+        };
+        let one = serde_json::json!({"runtimeOptions": {"framework": {"name": ASPNET}}});
+        let included =
+            serde_json::json!({"runtimeOptions": {"includedFrameworks": [{"name": ASPNET}]}});
+        let cases = [
+            (&console, list(&[NETCORE]), None),
+            (&console, list(&[NETCORE, ASPNET]), Some(ASPNET)),
+            (&console, one, Some(ASPNET)),
+            (&console, included, None),
+            (&web, list(&[NETCORE, ASPNET]), None),
+            (
+                &web,
+                list(&[ASPNET, "Microsoft.WindowsDesktop.App"]),
+                Some("Microsoft.WindowsDesktop.App"),
+            ),
+        ];
+        let path = dir.join("app.runtimeconfig.json");
+        for (base, config, missing) in cases {
+            fs::write(&path, config.to_string()).expect("config");
+            let args = [
+                "//pkg:image",
+                "/usr/bin/dotnet",
+                "--base",
+                &format!("dotnet={}", text(base)),
+                "--runtime-config",
+                &text(&path),
+            ]
+            .map(str::to_owned);
+            let bases = ImageBases::parse(&args).expect("arguments");
+            let expected = missing.map(|name| {
+                format!(
+                    "//pkg:image: the app cannot start in the image, which has no {name}\n\
+                     The dotnet base has only Microsoft.NETCore.App. With runtime = True the image also has Microsoft.AspNetCore.App."
+                )
+            });
+            let found = bases.choose().err().map(|error| error.to_string());
+            assert_eq!(found, expected, "{config}");
+        }
     }
 
     #[test]

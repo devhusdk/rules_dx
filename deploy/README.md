@@ -1448,9 +1448,10 @@ image runs the base's own, or the `runtime` layer's.
   binary, or the app a `python`, `java`, `node` or `dotnet` base runs.
 - `base`: the base image. `static` or `cc`, the distroless images in
   [Base images](#base-images), or `python`, `java`, `node` or `dotnet`.
-  `dotnet` has no ASP.NET Core, also with `runtime = True`, so an app that
-  needs it does not start.
-  Without it, the image uses `static` when the binary can start there and
+  `dotnet` has no ASP.NET Core, so an app that needs it also needs
+  `runtime = True`. The build fails when the image has no .NET framework that
+  the app needs.
+  Without `base`, the image uses `static` when the binary can start there and
   `cc` when the binary needs glibc.
 - `main`: the workspace path of the file that a `python`, `node` or `dotnet`
   base runs, such as `app/server.py`. Defaults to the main script of the
@@ -1463,8 +1464,8 @@ image runs the base's own, or the `runtime` layer's.
 - `runtime`: `True` or `False`, for the `python`, `java`, `node` and
   `dotnet` bases. Defaults to `False`. `True` replaces the base interpreter
   with a layer from the managed toolchain, installed under `/opt/<base>` on
-  the distroless `cc` image. The dotnet runtime runs with invariant
-  globalization.
+  the distroless `cc` image. The dotnet runtime includes ASP.NET Core and runs
+  with invariant globalization.
 - `platforms`: `linux_x86_64` or `linux_x86_64_musl`, `linux_arm64` or
   `linux_arm64_musl`, or one of each architecture for an image index.
   Defaults to `["linux_x86_64"]`.

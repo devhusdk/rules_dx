@@ -246,6 +246,7 @@ starlark_library(
         "fsc_tests.bzl",
         "fsharplint_tests.bzl",
         "interceptors_tests.bzl",
+        "program_reference_tests.bzl",
         "resource_name_tests.bzl",
         "rid_tests.bzl",
         "runtime_pack_tests.bzl",

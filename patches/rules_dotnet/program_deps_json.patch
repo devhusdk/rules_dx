@@ -1,0 +1,46 @@
+Upstream: held (bazel-contrib/rules_dotnet)
+Why: WebApplicationFactory starts an application only with its deps.json beside the test, where a build by MSBuild copies it for every referenced program, and a known content root.
+
+--- a/dotnet/private/rules/common/binary.bzl
++++ b/dotnet/private/rules/common/binary.bzl
+@@ -295,6 +295,18 @@
+ 
+     return (static_web_assets_info, static_web_files)
+ 
++def _stage_referenced_programs(ctx, out_dir, assembly_name):
++    """Puts the deps.json of each program in `deps` next to the assembly, keyed by program name."""
++    staged = {}
++    for dep in ctx.attr.deps:
++        # A wrapping rule forwards the output groups of a program, not DotnetBinaryInfo.
++        groups = dep[OutputGroupInfo] if OutputGroupInfo in dep else None
++        for deps_json in getattr(groups, "deps_json", depset()).to_list():
++            if deps_json.basename != assembly_name + ".deps.json" and deps_json.basename not in staged:
++                staged[deps_json.basename] = ctx.actions.declare_file("{}/{}".format(out_dir, deps_json.basename))
++                ctx.actions.symlink(output = staged[deps_json.basename], target_file = deps_json)
++    return {basename.removesuffix(".deps.json"): file for basename, file in staged.items()}
++
+ def build_binary(ctx, compile_action, toolchain, runtime_toolchain = None, winexe = False):
+     """Builds a .Net binary from a compilation action
+ 
+@@ -359,6 +371,8 @@
+     )
+     staged = appsetting_files + [entry.file for entry in runtime_provider.content_files]
+     staged += _stage_inherited_content_files(ctx, out_dir, inherited_content_files)
++    programs = _stage_referenced_programs(ctx, out_dir, assembly_name)
++    staged += programs.values()
+ 
+     # A dependency can bring in Windows Forms or WPF.
+     binary_frameworks = runtime_frameworks(runtime_provider, transitive_runtime_deps)
+@@ -439,7 +453,12 @@
+         coverage_common.instrumented_files_info(ctx, dependency_attributes = ["data", "deps"]),
+         static_web_assets_info,
+         RunEnvironmentInfo(
++            # WebApplicationFactory otherwise searches for a solution file to
++            # find the content root, which the runfiles do not have.
+             environment = {
++                "ASPNETCORE_TEST_CONTENTROOT_" + program.upper().replace(".", "_"): "."
++                for program in programs
++            } | {
+                 key: expand_variables(ctx, expand_locations(ctx, value, ctx.attr.data))
+                 for key, value in ctx.attr.envs.items()
+             },

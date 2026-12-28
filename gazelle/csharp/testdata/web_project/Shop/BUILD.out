@@ -23,6 +23,7 @@ csharp_binary(
         "Program.cs",
     ],
     framework_references = ["Microsoft.AspNetCore.App"],
+    visibility = ["//visibility:public"],
     deps = [
         ":Shop",
         "//Clock",

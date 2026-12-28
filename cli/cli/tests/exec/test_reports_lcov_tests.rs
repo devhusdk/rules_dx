@@ -22,6 +22,45 @@ fn coverage_lcov_file_report_succeeds() {
 }
 
 #[test]
+fn coverage_writes_one_record_for_a_file_that_several_tests_cover() {
+    let first = "TN:one\nSF:src/a.py\nFN:1,3,main\nFN:5,late\nFNDA:2,main\nFNDA:0,late\nFNF:2\nFNH:1\nBRDA:2,0,0,3\nBRDA:2,0,1,-\nBRF:2\nBRH:1\nDA:1,2\nDA:2,0\nLF:2\nLH:1\nend_of_record\n";
+    let second = "TN:two\nSF:src/a.py\nFN:1,3,main\nFNDA:5,main\nFNF:1\nFNH:1\nBRDA:2,0,0,4\nBRDA:2,0,1,0\nBRF:2\nBRH:1\nDA:1,3\nDA:5,1\nLF:2\nLH:2\nend_of_record\n";
+    let merged = "SF:src/a.py\nFN:5,late\nFN:1,3,main\nFNDA:0,late\nFNDA:7,main\nFNF:2\nFNH:1\nBRDA:2,0,0,7\nBRDA:2,0,1,0\nBRF:2\nBRH:1\nDA:1,5\nDA:2,0\nDA:5,1\nLF:3\nLH:2\nend_of_record\n";
+    for (name, third, want_code, want_gaps) in [
+        ("cov-merged", None, 0i32, vec![]),
+        (
+            "cov-merged-invalid",
+            Some("SF:src/a.py\nDA:1,9\n"),
+            1i32,
+            vec![gap("//a:third", 1, "invalid")],
+        ),
+    ] {
+        let harness = Harness::new(name);
+        let lines = [
+            ("//a:first", Some(first)),
+            ("//a:second", Some(second)),
+            ("//a:third", third),
+        ]
+        .into_iter()
+        .filter_map(|(label, document)| {
+            let file = format!("{}.dat", label.trim_start_matches("//a:"));
+            let uri = write_bep_artifact(&harness, &file, document?.as_bytes());
+            Some(test_result_line(label, &[(String::from("test.lcov"), uri)]))
+        })
+        .collect();
+        let covered = Harness {
+            raw_bep: Some(lines),
+            ..harness
+        };
+        let run = coverage_run(&covered, &["--report=lcov=out.lcov"]);
+        assert_eq!(run.code, want_code, "{name}: {}", run.out);
+        assert_eq!(run.gaps, want_gaps, "{name}");
+        let document = fs::read_to_string(covered.workspace.join("out.lcov")).expect("lcov");
+        assert_eq!(document, merged, "{name}");
+    }
+}
+
+#[test]
 fn coverage_invalid_tracefile_fails() {
     let harness = Harness::new("cov-bad");
     let uri = write_bep_artifact(&harness, "bad.dat", b"not lcov");

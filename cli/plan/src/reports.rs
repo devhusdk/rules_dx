@@ -9,7 +9,7 @@ pub mod sarif;
 
 pub use identity::finding_identity;
 pub use junit::{JunitCase, JunitMessage, junit_infrastructure_case, parse_test_xml, render_junit};
-pub use lcov::validate_lcov;
+pub use lcov::read_lcov;
 pub use planning::{
     Destination, PlannedReport, StandardFormat, format_names, plan_reports, resolve_destination,
 };

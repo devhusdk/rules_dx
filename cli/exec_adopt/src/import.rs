@@ -171,11 +171,31 @@ pub(crate) struct Done {
     pub(crate) wrote: Vec<(String, FileWrite)>,
 }
 
-fn found<'lang>(root: &Path, adapters: &Adapters<'lang>) -> Result<Vec<Found<'lang>>, DxError> {
+fn found<'lang>(
+    root: &Path,
+    adapters: &Adapters<'lang>,
+    unread: &mut Vec<String>,
+) -> Result<Vec<Found<'lang>>, DxError> {
     let tree = SourceTree::settled(root);
-    let mut all = found_hubs(root, &tree, adapters.hubs)?;
+    let mut all = found_hubs(root, &tree, adapters.hubs, unread)?;
     all.extend(found_modules(&tree, adapters.modules)?);
     Ok(all)
+}
+
+fn unread_note(root: &Path, hub: &Hub, files: &[String]) -> Option<String> {
+    let first_lock = hub.lock.as_deref()?;
+    let others: Vec<&str> = files
+        .iter()
+        .filter(|file| !name_matches(base(&hub.manifest), base(file)))
+        .map(String::as_str)
+        .collect();
+    (!others.is_empty() && !root.join(first_lock).exists()).then(|| {
+        format!(
+            "{} exists, so dx did not read {}; add what it lacks with dx add",
+            hub.manifest,
+            others.join(", ")
+        )
+    })
 }
 
 fn resolves_a_graph(versions: &BTreeMap<String, String>) -> bool {
@@ -228,6 +248,7 @@ fn found_hubs<'hub>(
     root: &Path,
     tree: &SourceTree,
     hubs: &'hub [Hub],
+    unread: &mut Vec<String>,
 ) -> Result<Vec<Found<'hub>>, DxError> {
     let mut all = Vec::new();
     for hub in hubs {
@@ -319,6 +340,7 @@ fn found_hubs<'hub>(
             }
         }
         if lock.is_none() && !keeps_manifest && there.iter().any(|name| !renamed.contains(name)) {
+            unread.extend(unread_note(root, hub, &files));
             continue;
         }
         let Some(first) = files.first() else {
@@ -353,7 +375,7 @@ pub(super) fn planned(
         return Ok(Vec::new());
     }
     let named = |path: &str| format!("{prefix}{path}");
-    Ok(found(root, adapters)?
+    Ok(found(root, adapters, &mut Vec::new())?
         .iter()
         .map(|import| {
             let files: Vec<String> = import.files.iter().map(|file| named(file)).collect();
@@ -390,13 +412,13 @@ fn import_with(invocation: &Invocation, env: ImportEnv<'_>, adapters: &Adapters<
     if json && let Err(exit) = emit_started(invocation, out) {
         return exit;
     }
-    let imports = match found(root, adapters) {
+    let mut done = Done::default();
+    let imports = match found(root, adapters, &mut done.notes) {
         Ok(imports) => imports,
         Err(error) => {
             return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error);
         }
     };
-    let mut done = Done::default();
     let head = invocation.bazel_head().with_options(Vec::new());
     let graph = Graph {
         head: &head,
@@ -1273,6 +1295,30 @@ mod tests {
             "dx: pyproject.toml:4: a plugin from https://(credentials)@example.invalid/x; write it by hand\n"
         );
         assert!(root.join("pyproject.toml").exists());
+    }
+
+    #[test]
+    fn build_files_beside_an_unlocked_catalog_are_named_as_unread() {
+        let dir = tempdir("dx-import-unread-");
+        let root = dir.path();
+        write(root, "gradle/libs.versions.toml", "[libraries]\n").unwrap();
+        write(root, "build.gradle.kts", "").unwrap();
+        let mut maven = hub(
+            "gradle/libs.versions.toml",
+            &["build.gradle.kts"],
+            "//java:import",
+        );
+        maven.lock = Some("maven_install.json".to_owned());
+        let hubs = [maven];
+        let (code, out, err) = import_hubs(root, &["init", "--apply"], "", &hubs);
+        assert_eq!((code, out.as_str()), (0i32, ""));
+        assert_eq!(
+            err,
+            "dx: gradle/libs.versions.toml exists, so dx did not read build.gradle.kts; add what it lacks with dx add\n"
+        );
+        write(root, "maven_install.json", "{}").unwrap();
+        let locked = import_hubs(root, &["init", "--apply"], "", &hubs);
+        assert_eq!((locked.0, locked.2.as_str()), (0i32, ""));
     }
 
     #[test]

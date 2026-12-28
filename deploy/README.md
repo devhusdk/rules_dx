@@ -1927,9 +1927,10 @@ This writes `app_release.spdx.json`, an SPDX JSON file. `dx deploy` builds it
 and stages it with the deployment. `github_deploy` uploads it, and `oci_deploy`
 attests it to the image. A build of `//...` skips it.
 
-It finds the Rust crates that your files depend on by itself. It does not find
-the packages of other languages: name their lock files in the `sbom` options.
-A package that is in neither place is missing from the list.
+It lists the third-party packages that your files depend on, with their
+version, license and package URL. It reads them from the build targets, so you
+do not name lock files. A package with no information is listed by the name of
+its repository, with the license `NOASSERTION`.
 
 ```starlark
 github_deploy(
@@ -1937,7 +1938,6 @@ github_deploy(
     artifacts = [":app"],
     sbom = {
         "package_name": "app",
-        "pnpm_lock": "//web:pnpm-lock.yaml",
         "supplier": "Example Org",
     },
 )
@@ -1947,11 +1947,6 @@ github_deploy(
   to the target's name.
 - `supplier`: who ships the package. Defaults to `NOASSERTION`, the SPDX word
   for "not stated".
-- `go_mod`: a `go.mod`.
-- `maven_lock`: a Maven lock file.
-- `pip_lock`: a Python lock file.
-- `pnpm_lock`: a `pnpm-lock.yaml`. Any other file name is an error. Each package
-  is listed with its version, checksum and npm package URL.
 
 Turn it off with the tag `no-sbom`. `homebrew_tap_deploy` has none, because the
 GitHub release it points at carries it.

@@ -114,6 +114,24 @@ elixir_test(
 )
 
 elixir_test(
+    name = "autorun_subject_test",
+    srcs = [
+        "autorun/test_helper.exs",
+        "fail_test.exs",
+    ],
+    tags = ["manual"],
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+    deps = [":greet_app"],
+)
+
+dx_conformance_fail_test(
+    name = "autorun_test",
+    subject = ":autorun_subject_test",
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+    text = "failing_case",
+)
+
+elixir_test(
     name = "halting_subject_test",
     srcs = [
         "halting_test.exs",

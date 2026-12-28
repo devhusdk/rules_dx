@@ -540,7 +540,13 @@ const WART_EXCLUDED_SCALA2: &[(&str, &[&str])] = &[
 
 #[test]
 fn wartremover_config_is_the_curated_set_of_each_pinned_plugin() {
-    let common = unique(lines("wartremover/config.txt"), "common warts");
+    let common = unique(
+        ["wartremover/config.txt", "wartremover/main.txt"]
+            .into_iter()
+            .flat_map(lines)
+            .collect(),
+        "common warts",
+    );
     let newer = "wartremover/plugin_3_6.txt";
     for (extras, jar, own_excluded) in [
         (

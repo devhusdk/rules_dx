@@ -158,6 +158,9 @@ func mavenEscape(s string) string {
 }
 
 func (m *mavenManifest) Lookup(repo, name string) ([]label.Label, string) {
+	if frameworks := m.packages[name]; name == kotlinTest+".*" && len(frameworks) > 0 {
+		return append(m.labels(repo, frameworks), m.labels(repo, m.packages[kotlinTest])...), ""
+	}
 	keys := append([]string{name}, JVMCandidates(name)...)
 	if top, member, ok := strings.Cut(name, "."); ok && member != "*" && !strings.Contains(member, ".") {
 		keys = append(keys, top)

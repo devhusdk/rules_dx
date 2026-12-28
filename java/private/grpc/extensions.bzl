@@ -3,6 +3,7 @@
 load("@dx_pins_data//:pins_data.bzl", "DATA", "PINS")
 load("//core:cell_archive.bzl", "cell_repo")
 load("//core:exec_alias_hub.bzl", "exec_alias_hub")
+load("//core/modules:platforms.bzl", "emulated_cells")
 load("//core:jammy_runtime.bzl", "jammy_packages")
 load("//core:repo.bzl", "hub_repo")
 load(":repo.bzl", "grpc_java_plugin_repo")
@@ -23,7 +24,7 @@ def _grpc_java_plugin_impl(mctx):
             patchelf = json.encode(DATA["dx_patchelf"]["cells"] if linux else {}),
             pin = json.encode(pin),
         )
-    hub_repo(name = NAME, files = {"BUILD.bazel": exec_alias_hub(NAME, cells.keys(), ["plugin"], "java", served_by = {"windows_arm64": "windows_x86_64"})})
+    hub_repo(name = NAME, files = {"BUILD.bazel": exec_alias_hub(NAME, cells.keys(), ["plugin"], "java", served_by = emulated_cells(cells.keys()))})
     return mctx.extension_metadata(reproducible = True)
 
 grpc_java_plugin = module_extension(

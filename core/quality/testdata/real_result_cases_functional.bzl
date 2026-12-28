@@ -94,6 +94,7 @@ FUNCTIONAL_CASES = [
         "absent": ["Defined but not used", "Fatal error"],
         "linux_arm64": True,
         "macos_arm64": True,
+        "windows_arm64": True,
         "windows_x86_64": True,
     },
     {
@@ -107,6 +108,7 @@ FUNCTIONAL_CASES = [
         "absent": [],
         "linux_arm64": True,
         "macos_arm64": True,
+        "windows_arm64": True,
         "windows_x86_64": True,
     },
     {
@@ -144,6 +146,7 @@ FUNCTIONAL_CASES = [
         "class": "haskell",
         "contains": [],
         "absent": ["is unused"],
+        "windows_arm64": True,
         "windows_x86_64": True,
     },
     {
@@ -155,6 +158,7 @@ FUNCTIONAL_CASES = [
         "class": "haskell",
         "contains": ["unused is unused"],
         "absent": [],
+        "windows_arm64": True,
         "windows_x86_64": True,
     },
     {
@@ -166,6 +170,7 @@ FUNCTIONAL_CASES = [
         "class": "haskell",
         "contains": ["unused is unused"],
         "absent": ["Fatal error", "idle is unused"],
+        "windows_arm64": True,
         "windows_x86_64": True,
     },
     split_case("hlint", "lint", "haskell", "clean", "//core/quality/testdata/split_sources:haskell_clean", "core/quality/testdata/split_sources/Clean.hs", "Avoid partial function"),

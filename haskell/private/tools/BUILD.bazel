@@ -1,5 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:cells.bzl", "cell_setting")
+load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//core:platform_support.bzl", "lang_cells")
 load("//haskell/private:kwargs.bzl", "HASKELL_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -7,7 +8,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 alias(
     name = "stack",
     actual = select({
-        cell_setting("//haskell/private/toolchain", cell): "@stack_%s//:tool" % cell
+        cell_setting("//haskell/private/toolchain", cell): "@stack_%s//:tool" % EMULATED_BY.get(cell, cell)
         for cell in lang_cells("haskell")
     }),
     target_compatible_with = HASKELL_COMPATIBLE_WITH,

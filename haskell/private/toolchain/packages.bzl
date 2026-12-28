@@ -1,6 +1,7 @@
 """Cabal lock helpers: package names, components, BUILD files and the hub of aliases."""
 
 load("//core:cells.bzl", "compat_cases")
+load("//core/modules:platforms.bzl", "EMULATED_BY")
 
 visibility(["//haskell/tests"])
 
@@ -53,13 +54,17 @@ def sublibraries(package):
     """Returns the sublibrary names of a package."""
     return [component[len("lib:"):] for component in components(package) if component.startswith("lib:")]
 
+def _locked_cell(cell):
+    return EMULATED_BY.get(cell, cell)
+
 def planned_cells(package, cells):
     """Returns the cells a lock package is planned for; the lock names them only when they are not all the cells."""
-    return package.get("extra", {}).get("cabal_platforms", cells)
+    planned = package.get("extra", {}).get("cabal_platforms", cells)
+    return [cell for cell in cells if _locked_cell(cell) in planned]
 
 def _cell_names(package, field, cell):
     extra = package.get("extra", {})
-    return extra.get("cabal_" + field, []) + extra.get("cabal_platform_" + field, {}).get(cell, [])
+    return extra.get("cabal_" + field, []) + extra.get("cabal_platform_" + field, {}).get(_locked_cell(cell), [])
 
 def _dependency_label(hub, names, name, cell, cells):
     name, _, sublibrary = name.partition(":")

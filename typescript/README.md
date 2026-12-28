@@ -381,8 +381,9 @@ export default defineConfig({
 go to `playwright/` in the undeclared outputs. `dx test --output=json` lists
 the outputs zip as `outputs_path` on each failed `test_outcome`.
 
-The test runs on Linux x86_64, Linux arm64, macOS arm64 and Windows x86_64.
-Other platforms skip it.
+The test runs on Linux x86_64, Linux arm64, macOS arm64, Windows x86_64 and
+Windows arm64. Other platforms skip it. On Windows arm64 the browser is the x64
+build, which Windows runs emulated.
 
 ## Bench and fuzz
 

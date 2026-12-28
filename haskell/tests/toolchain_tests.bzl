@@ -188,7 +188,7 @@ def _cell_checks(name):
     cell = CELLS[name]
     triple = cell.ghc_libdir_triple
     conf = package_conf(closure_library_dirs(_CONF.replace("{triple}", triple), CLOSURE_DIR))
-    arch_dir = {"linux_x86_64": "x86_64-linux-gnu", "linux_arm64": "aarch64-linux-gnu", "macos_arm64": "", "windows_x86_64": ""}[name]
+    arch_dir = {"linux_x86_64": "x86_64-linux-gnu", "linux_arm64": "aarch64-linux-gnu", "macos_arm64": "", "windows_arm64": "", "windows_x86_64": ""}[name]
     return [
         expect_equal(name + " every library ships a license", [package.package for package in cell.runtime if package.libraries and package.license == ""], []),
         expect_equal(name + " every library ships a copyright", [package.package for package in cell.runtime if package.libraries and package.copyright == ""], []),
@@ -375,11 +375,11 @@ def _checks():
             [path for path in _LIBDIR_FILES if path not in unused_profiling_files(_LIBDIR_FILES, static = True)],
             ["lib/base/Prelude.dyn_hi", "lib/base/Prelude.hi", "lib/libHSbase-ghc9.dylib", "lib/libHSbase.a", "lib/libHSrts_thr-ghc9.so"],
         ),
-        expect_equal("Win32 is compatible on the windows cell", hub["Win32"].kwargs["target_compatible_with"].args[0], {":windows_x86_64_platform": [], "//conditions:default": unsupported("haskell")}),
+        expect_equal("Win32 is compatible on the windows cell", hub["Win32"].kwargs["target_compatible_with"].args[0], {":windows_arm64_platform": [], ":windows_x86_64_platform": [], "//conditions:default": unsupported("haskell")}),
         expect_equal(
             "base is compatible on every qualified cell",
             hub["base"].kwargs["target_compatible_with"].args[0],
-            {":{}_platform".format(cell): [] for cell in ["linux_arm64_musl", "linux_x86_64_musl", "linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]} | {"//conditions:default": unsupported("haskell")},
+            {":{}_platform".format(cell): [] for cell in ["linux_arm64_musl", "linux_x86_64_musl", "linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]} | {"//conditions:default": unsupported("haskell")},
         ),
         expect_equal(
             "host programs come from the cc toolchain and host link flags are dropped",

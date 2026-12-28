@@ -335,6 +335,7 @@ string flag.
 ## Platforms
 
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. GHC
-9.12.5 has no Windows arm64 build.
+9.12.5 has no Windows arm64 build. On Windows arm64 you get the x64 GHC, which
+Windows runs emulated. The programs you build there are x64 programs, not arm64.
 
 On other platforms, Haskell targets are skipped.

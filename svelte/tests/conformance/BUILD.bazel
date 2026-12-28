@@ -90,6 +90,10 @@ dx_conformance_suite(
             "SvelteBuild",
             "SvelteSsrBuild",
         ],
+        "given_toolchains": [
+            "cc",
+            "rust",
+        ],
         "targets": [
             "//svelte/tests/fixtures/app:components",
             "//svelte/tests/fixtures/app:serve",

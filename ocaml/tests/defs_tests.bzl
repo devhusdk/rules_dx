@@ -9,6 +9,8 @@ load("//ocaml/private:providers.bzl", "OCamlCmtInfo")
 
 visibility(["//ocaml/tests/fixtures/bench", "//ocaml/tests/fixtures/dune_lib", "//ocaml/tests/fixtures/native", "//ocaml/tests/fixtures/ocaml_app/lexer", "//ocaml/tests/fixtures/runtime"])
 
+_OUTPUT_ROOT = "bazel-out/"
+
 def _coverage_files_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
@@ -164,6 +166,39 @@ _dune_compiler_headers_test = analysistest.make(_dune_compiler_headers_impl)
 def ocaml_dune_compiler_headers_test(name, target_under_test, **kwargs):
     """Asserts the C compiler dune calls reads its own headers from the inputs of the dune step."""
     _dune_compiler_headers_test(name = name, size = "small", target_under_test = target_under_test, **kwargs)
+
+def _without_configuration(value):
+    """Returns the value with the configuration directory of every output path in it dropped."""
+    head, _, rest = value.partition(_OUTPUT_ROOT)
+    return _OUTPUT_ROOT.join([head] + [part.partition("/")[2] for part in rest.split(_OUTPUT_ROOT) if part])
+
+def _dune_commands(target):
+    """Returns the command line and environment of each dune action of the target, the same for every configuration that runs the same command."""
+    return [
+        struct(
+            argv = [_without_configuration(arg) for arg in action.argv],
+            env = {name: _without_configuration(value) for name, value in action.env.items()},
+        )
+        for action in target.actions
+        if action.mnemonic.startswith("DxDune")
+    ]
+
+def _dune_ignores_coverage_impl(ctx):
+    env = analysistest.begin(ctx)
+    plain = _dune_commands(ctx.attr.plain[0])
+    asserts.equals(env, 1, len(plain))
+    asserts.equals(env, plain, _dune_commands(analysistest.target_under_test(env)))
+    return analysistest.end(env)
+
+_dune_ignores_coverage_test = analysistest.make(
+    _dune_ignores_coverage_impl,
+    attrs = {"plain": attr.label(mandatory = True, cfg = analysis_test_transition(settings = {"//command_line_option:collect_code_coverage": False}), doc = "The target under test, built without coverage.")},
+    config_settings = coverage_subject_settings(),
+)
+
+def ocaml_dune_ignores_coverage_test(name, target_under_test, **kwargs):
+    """Asserts the dune step of a target runs the same command with coverage as without."""
+    _dune_ignores_coverage_test(name = name, size = "small", target_under_test = target_under_test, plain = target_under_test, **kwargs)
 
 def _dune_not_cc_impl(ctx):
     env = analysistest.begin(ctx)

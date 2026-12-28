@@ -1,7 +1,6 @@
 """Local-first NuGet publisher for dx deploy."""
 
 load("//core:rlocation.bzl", "rlocation_path")
-load(":api_compat.bzl", "API_COMPAT_ATTRS", "api_compat_error")
 load(":config.bzl", "deploy_attrs", "deploy_config", "deploy_identity")
 load(":deployment.bzl", "tool_deployment")
 load(":validate_nuget.bzl", "NUGET_DEFAULT_REGISTRY_URL", "nuget_id_error", "nuget_nupkg_error", "nuget_registry_url_error", "nuget_version_error")
@@ -34,12 +33,6 @@ def _nuget_config_impl(ctx):
         files = [nupkg_file, runtime.files_to_run.executable],
         transitive_files = runtime.default_runfiles.files,
     )
-    if ctx.attr.api_compat != "off":
-        values["api_compat"] = ctx.attr.api_compat
-        values["api_baseline"] = ctx.attr.api_baseline
-        dll = [f for f in ctx.files._apicompat if f.basename == "Microsoft.DotNet.ApiCompat.Tool.dll"]
-        values["apicompat_rloc"] = rlocation_path(ctx, dll[0]) if dll else ""
-        runfiles = runfiles.merge(ctx.runfiles(files = ctx.files._apicompat))
     return deploy_config(ctx, "nuget", values, runfiles)
 
 _DOTNET_TOOLCHAIN = "@rules_dotnet//dotnet/toolchain:toolchain_type"
@@ -48,8 +41,7 @@ _nuget_config = rule(
     implementation = _nuget_config_impl,
     doc = "Writes the deploy config for one NuGet deployment.",
     toolchains = [config_common.toolchain_type(_DOTNET_TOOLCHAIN)],
-    attrs = API_COMPAT_ATTRS | {
-        "_apicompat": attr.label(default = Label("//deploy/private/pins:apicompat")),
+    attrs = {
         "deploy_name": attr.string(doc = "Deploy target name.", mandatory = True),
         "nupkg": attr.label(
             doc = "Single NuGet package file that is published.",
@@ -65,21 +57,16 @@ _nuget_config = rule(
     },
 )
 
-def nuget_deploy(name, nupkg, package = "", version = "", registry_url = NUGET_DEFAULT_REGISTRY_URL, build_mode = "release", sbom = None, api_compat = "fail", api_baseline = None, size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
+def nuget_deploy(name, nupkg, package = "", version = "", registry_url = NUGET_DEFAULT_REGISTRY_URL, build_mode = "release", sbom = None, size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
     """Publishes one nupkg after checking its nuspec id and version."""
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
     pkg, version = deploy_identity(name, package, version, nuget_id_error, nuget_version_error)
-    api_error = api_compat_error("nuget_deploy", api_compat, api_baseline)
-    if api_error != "":
-        fail(api_error + " (in " + native.package_name() + ":" + name + ")")
     registry_error = nuget_registry_url_error(registry_url)
     if registry_error != "":
         fail(registry_error + " (in " + native.package_name() + ":" + name + ")")
 
     _nuget_config(
         name = name + "_config",
-        api_baseline = api_baseline,
-        api_compat = api_compat,
         deploy_name = name,
         nupkg = nupkg,
         package = pkg,

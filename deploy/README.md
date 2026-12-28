@@ -69,8 +69,7 @@ writes for you, [`resources`](#resources), and the
 
 `dx deploy <label>` builds the target and runs a dry run. The dry run
 stages, checks and prints what it would publish. It uploads nothing and needs
-no credentials. The [API check](#public-api-compatibility) reads earlier
-releases from the registry.
+no credentials.
 
 `dx deploy --apply <label>` publishes. Each rule still needs its own
 `<X>_APPROVED=1` variable and credentials. dx never sets them: you set them in
@@ -120,7 +119,6 @@ maven_deploy(
 - `version`: empty by default, which publishes the version in the pom. When
   you set it, it must equal the pom's `<version>`.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
-- `api_compat`, `api_baseline`: see [Public API compatibility](#public-api-compatibility).
 
 The pom must match `group`, `artifact` and `version`. `groupId` may come
 from `parent`. `packaging` must be absent or `jar`. The pom also needs
@@ -208,7 +206,6 @@ npm_deploy(
   and `none` for `restricted`. `required` needs `access = "public"` and
   `registry.npmjs.org`.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
-- `api_compat`, `api_baseline`: see [Public API compatibility](#public-api-compatibility).
 
 Check it first. This needs no credentials:
 
@@ -597,7 +594,6 @@ crates_deploy(
 - `version`: empty by default, which publishes the version in `Cargo.toml`.
   When you set it, it must equal that version.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
-- `api_compat`, `api_baseline`: see [Public API compatibility](#public-api-compatibility).
 
 Check it first. This needs no credentials and uploads nothing:
 
@@ -796,9 +792,6 @@ devhusdk/rules_dx/.github/workflows/reusable-release.yml` line for each
 - `sbom`: options for the [package list](#sbom), which is also uploaded as a
   release asset.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
-- `api_compat`, `api_baseline`: see [Public API compatibility](#public-api-compatibility).
-- `go_modules`: the workspace-relative module directories that `api_compat`
-  checks. Empty means the `go.mod` at the root.
 
 Check it first. This publishes nothing:
 
@@ -1007,8 +1000,6 @@ pub_deploy(
   `CHANGELOG.md` needs a heading for it.
 - `registry_url`: an https URL. Defaults to `https://pub.dev`.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
-- `api_compat`, `api_baseline`: see [Public API compatibility](#public-api-compatibility).
-  Flutter packages skip the check on hosts without the pinned Flutter SDK.
 
 Check it first. This needs no credentials and uploads nothing:
 
@@ -1064,7 +1055,6 @@ nuget_deploy(
 - `registry_url`: an https URL. Defaults to
   `https://api.nuget.org/v3/index.json`.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
-- `api_compat`, `api_baseline`: see [Public API compatibility](#public-api-compatibility).
 
 Check it first. This needs no credentials and pushes nothing:
 
@@ -1649,12 +1639,6 @@ pypi_deploy(
 - `registry_url`: an https URL. Defaults to
   `https://upload.pypi.org/legacy/`.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
-- `api_compat`, `api_baseline`: see [Public API compatibility](#public-api-compatibility).
-- `api_package`: the import name the API check reads. Defaults to the
-  distribution name.
-- `api_src`: the workspace-relative source directory the API check reads at
-  the git tag. `api_baseline = "git"` needs it. `api_src` and `api_package`
-  are an error with `api_compat = "off"`.
 
 Project names are PEP 503 normalized: lowercased, with each run of `.`, `_`
 or `-` replaced by one `-`.
@@ -2191,45 +2175,6 @@ PHP, opam and CPAN have a deploy rule:
 - PHP: run `composer validate`, push a tag, then run `packagist_deploy`.
 - opam: run `opam_deploy`.
 - CPAN: run `cpan_deploy`.
-
-## Public API compatibility
-
-`crates_deploy`, `maven_deploy`, `npm_deploy`, `pypi_deploy`, `nuget_deploy`,
-`pub_deploy` and `github_deploy` check the public API the same way. Every run
-compares the version you deploy with the highest earlier release and lists
-the breaking changes.
-
-- `api_compat`: `fail`, `warn` or `off`. Defaults to `fail`. With `fail`,
-  breaking changes refuse the run unless the major version goes up. With
-  `warn`, they are only printed.
-- `api_baseline`: `registry` or `git`. Defaults to `registry`. `registry`
-  reads the highest published version below the new one from the registry.
-  `git` uses the highest `v*` tag below the new version. It is an error with
-  `api_compat = "off"`.
-
-A first release passes. When the earlier release cannot be fetched, the check
-prints why and is skipped. The tools are pinned and come with the rule.
-
-When the tool itself fails, for example because the code does not compile, the
-run prints the tool's errors and says that nothing was compared. `fail`
-refuses the run unless the major version goes up. `warn` lets it pass.
-
-griffe reads Python source with Python 3.12. A public module that it cannot
-parse, for example because of newer syntax, is not compared. If its source
-changed, `fail` prints `could not check` with the module and line, and refuses
-the run unless the major version goes up. Compare the module's public names by
-hand, then deploy with `warn`. A private module counts only if a public name
-comes from it.
-
-| Rule                 | Tool                       | `registry` reads                            | `git` reads                                     |
-| -------------------- | -------------------------- | ------------------------------------------- | ----------------------------------------------- |
-| `crates_deploy`      | cargo-semver-checks        | crates.io                                   | the crate directory at the tag                  |
-| `maven_deploy`       | japicmp                    | the jar from `maven-metadata.xml`           | the jar of the tag's version                    |
-| `npm_deploy`         | api-extractor              | the npm packument and tarball               | the tarball of the tag's version                |
-| `pypi_deploy`        | griffe                     | the PyPI JSON and its wheel                 | `api_src` at the tag                            |
-| `nuget_deploy`       | Microsoft.DotNet.ApiCompat | the feed's package versions and `.nupkg`    | the `.nupkg` of the tag's version from the feed |
-| `pub_deploy`         | dart_apitool               | the server's `api/packages/<name>` versions | the package directory at the tag                |
-| `github_deploy` (Go) | apidiff                    | proxy.golang.org                            | `go_modules` at the tag                         |
 
 ## Common behavior
 

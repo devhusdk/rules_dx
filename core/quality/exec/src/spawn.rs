@@ -17,6 +17,8 @@ pub(crate) use tree::shell_signal;
 
 pub const TIMEOUT: Duration = Duration::from_secs(120);
 
+const LAST_LINES: usize = 20;
+
 static FORK_GATE: RwLock<()> = RwLock::new(());
 
 #[derive(Debug)]
@@ -81,6 +83,23 @@ pub fn unended(tool: io::Result<()>, err: &io::Error) -> io::Error {
     }
 }
 
+fn last_output(err: io::Error, streams: [&[u8]; 2]) -> io::Error {
+    let text: Vec<_> = streams.iter().map(|bytes| String::from_utf8_lossy(bytes)).collect();
+    let lines: Vec<&str> = text
+        .iter()
+        .flat_map(|stream| stream.lines())
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    let kept = lines.split_at(lines.len().saturating_sub(LAST_LINES)).1;
+    if kept.is_empty() {
+        return err;
+    }
+    io::Error::new(
+        err.kind(),
+        format!("{err}; last output:\n{}", kept.join("\n")),
+    )
+}
+
 fn joined<T>(handle: JoinHandle<io::Result<T>>) -> io::Result<T> {
     handle
         .join()
@@ -131,7 +150,7 @@ pub fn run(
     let status = joined(waiter)?;
     let stdout = joined(stdout_reader)?;
     let stderr = joined(stderr_reader)?;
-    ended?;
+    ended.map_err(|err| last_output(err, [&stdout, &stderr]))?;
     Ok(Output {
         exit: status.code().ok_or_else(|| signal(status)),
         stderr,

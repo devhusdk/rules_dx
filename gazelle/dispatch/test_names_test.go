@@ -43,7 +43,7 @@ func TestTwoTestsWithOneNameAreRefused(t *testing.T) {
 		{"javascript", "a.test.js", "a.spec.js", "", `normalized name "a_test" claimed by a.spec.js, a.test.js`},
 		{"lua", "a-b_test.lua", "a_b_test.lua", "", `normalized name "a_b_test" claimed by a-b_test.lua, a_b_test.lua`},
 		{"perl", "t/a-b.t", "t/a_b.t", "", `normalized name "a_b_test" claimed by t/a-b.t, t/a_b.t`},
-		{"php", "tests/AATest.php", "tests/sub/AATest.php", "<?php\nclass AATest extends PHPUnit\\Framework\\TestCase {}", `normalized name "aa_test" claimed by tests/AATest.php, tests/sub/AATest.php`},
+		{"php", "tests/ABcTest.php", "tests/A_BcTest.php", "<?php\nclass ABcTest extends PHPUnit\\Framework\\TestCase {}", `normalized name "tests_a_bc_test" claimed by tests/ABcTest.php, tests/A_BcTest.php`},
 		{"typescript", "a.test.ts", "a.spec.ts", "", `normalized name "a_test" claimed by a.spec.ts, a.test.ts`},
 	} {
 		t.Run(tc.lang, func(t *testing.T) {

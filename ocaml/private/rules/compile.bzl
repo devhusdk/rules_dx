@@ -113,21 +113,25 @@ def run_compiler(ctx, mnemonic, src, options, sigs, outputs, cmi = None, native 
         toolchain = TOOLCHAIN_TYPE,
     )
 
-def alias_source(ctx, module, extension, members):
-    """Writes an OCaml source that gives each of members its own name and returns the file."""
-    src = ctx.actions.declare_file(WORK_DIR + module + ".src/" + module + extension)
+def compile_aliases(ctx, module, members):
+    """Compiles a module that gives each of members its own name, without reading them, and returns its OCamlModuleInfo and the files a compile reads."""
+    toolchain = ctx.toolchains[TOOLCHAIN_TYPE]
+    native = toolchain.target == "sys"
+    src = ctx.actions.declare_file(WORK_DIR + module + ".src/" + module + ".ml")
     names = {member.name: member.modname for member in members}
     ctx.actions.write(src, "".join(["module {} = {}\n".format(name, names[name]) for name in sorted(names)]))
-    return src
-
-def compile_aliases(ctx, src, outputs, native = False):
-    """Compiles an alias_source without reading the modules it names."""
-    toolchain = ctx.toolchains[TOOLCHAIN_TYPE]
+    struct_file = work_file(ctx, module + (".cmx" if native else ".cmo"))
+    object = work_file(ctx, module + toolchain.object_ext) if native else None
+    cmi = work_file(ctx, module + ".cmi")
     options = (toolchain.module_compile_opts if native else []) + toolchain.compile_opts + _ALIAS_OPTS
-    run_compiler(ctx, "CompileOcamlAliases", src, options, depset(), outputs, native = native)
+    run_compiler(ctx, "CompileOcamlAliases", src, options, depset(), [struct_file] + ([object] if native else []) + [cmi], native = native)
+    return struct(
+        module = OCamlModuleInfo(modname = module, struct = struct_file, ofile = object),
+        sigs = [cmi] + ([struct_file] if native else []),
+    )
 
 def source_scope(ctx, name, member, sigs):
-    """Returns the sigs, options and opened modules a source of the target compiles with; member's source gets the names of its siblings from the module name."""
+    """Returns the sigs, options and opened modules a source of the target compiles with, and the modules to link; member's source gets the names of its siblings from the module name."""
     opens = [dep[OCamlModuleInfo].modname for dep in ctx.attr.open]
     siblings = [
         dep[OCamlMemberInfo]
@@ -135,10 +139,16 @@ def source_scope(ctx, name, member, sigs):
         if member and OCamlMemberInfo in dep and dep[OCamlMemberInfo].library == member.library
     ]
     if not siblings:
-        return struct(sigs = deps_depset(transitive = sigs), opts = [], opens = opens, own = [])
-    cmi = work_file(ctx, name + ".cmi")
-    compile_aliases(ctx, alias_source(ctx, name, ".mli", siblings), [cmi])
-    return struct(sigs = deps_depset([cmi], sigs), opts = ["-no-alias-deps"], opens = opens + [name], own = [cmi])
+        return struct(sigs = deps_depset(transitive = sigs), opts = [], opens = opens, own = [], aliases = [])
+    aliases = compile_aliases(ctx, name, siblings)
+    return struct(sigs = deps_depset(aliases.sigs, sigs), opts = ["-no-alias-deps"], opens = opens + [name], own = aliases.sigs, aliases = [aliases.module])
+
+def linked_files(modules):
+    """Returns the .cmo or .cmx files and the .o files of the OCamlModuleInfo modules."""
+    return struct(
+        structs = [module.struct for module in modules],
+        ofiles = [module.ofile for module in modules if module.ofile],
+    )
 
 def compile_signature(ctx, module, src, scope):
     """Compiles the .mli src and returns its OCamlSignatureInfo."""
@@ -146,4 +156,4 @@ def compile_signature(ctx, module, src, scope):
     cmi = work_file(ctx, module + ".cmi")
     cmti = work_file(ctx, module + ".cmti") if "-bin-annot" in options else None
     run_compiler(ctx, "CompileOcamlSignature", rewritten_source(ctx, module, src), options, scope.sigs, [cmi] + ([cmti] if cmti else []), opens = scope.opens)
-    return OCamlSignatureInfo(cmi = cmi, cmti = cmti, xmo = "-opaque" not in options)
+    return OCamlSignatureInfo(cmi = cmi, cmti = cmti, xmo = "-opaque" not in options, aliases = scope.aliases)

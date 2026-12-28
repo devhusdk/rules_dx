@@ -2,7 +2,7 @@
 
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load(":compile.bzl", "COMPILE_ATTRS", "LIBRARY_ATTRS", "TOOLCHAIN_TYPE", "capitalized", "compile_options", "compile_signature", "member_info", "rewritten_source", "run_compiler", "source_scope", "work_file")
+load(":compile.bzl", "COMPILE_ATTRS", "LIBRARY_ATTRS", "TOOLCHAIN_TYPE", "capitalized", "compile_options", "compile_signature", "linked_files", "member_info", "rewritten_source", "run_compiler", "source_scope", "work_file")
 load(":deps.bzl", "LINKED_PROVIDERS", "deps_depset", "merge_deps")
 load(":providers.bzl", "OCamlDepsInfo", "OCamlMemberInfo", "OCamlModuleInfo", "OCamlSignatureInfo")
 
@@ -36,6 +36,7 @@ def compile_module(ctx, src, default_name, directory = "", member = None):
     merged = merge_deps(([sig] if signature else []) + ctx.attr.deps + ctx.attr.open + ctx.attr.cc_deps)
     deps = merged.deps
     scope = source_scope(ctx, module + "__siblings", member, deps.sigs)
+    interface_aliases = signature.aliases if signature else []
     if sig and not signature:
         signature = compile_signature(ctx, stem, ctx.file.sig, scope)
 
@@ -55,17 +56,19 @@ def compile_module(ctx, src, default_name, directory = "", member = None):
         native = native,
         opens = scope.opens,
     )
+    compiled = OCamlModuleInfo(modname = module, struct = struct_file, ofile = object, aliases = scope.aliases + interface_aliases)
+    linked = linked_files(scope.aliases + [compiled])
     inlinable = signature.xmo if signature else "-opaque" not in options
     cmti = signature.cmti if signature else None
     return struct(
         runfiles = ctx.runfiles(ctx.files.data).merge_all(merged.runfiles + [dep[DefaultInfo].default_runfiles for dep in ctx.attr.data]),
-        module = OCamlModuleInfo(modname = module, struct = struct_file, ofile = object),
+        module = compiled,
         deps = OCamlDepsInfo(
             sigs = deps_depset([cmi] + scope.own + ([struct_file] if native and inlinable else []), deps.sigs),
-            cli_link_deps = deps_depset([struct_file], deps.cli_link_deps),
+            cli_link_deps = deps_depset(linked.structs, deps.cli_link_deps),
             archives = deps_depset(transitive = deps.archives),
             afiles = deps_depset(transitive = deps.afiles),
-            ofiles = deps_depset([object] if object else [], deps.ofiles),
+            ofiles = deps_depset(linked.ofiles, deps.ofiles),
             cc_dsos = deps_depset(transitive = deps.cc_dsos),
             dllibs = deps_depset(transitive = deps.dllibs),
         ),

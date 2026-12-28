@@ -157,7 +157,7 @@ The last five traces stay in `.cache/dx/timings/<run id>.json.gz`, the report in
 
 ### Trace every Bazel call
 
-Set `DX_PROFILE_DIR` to keep a trace of every Bazel call dx makes, including those inside `dx check`:
+Set `DX_PROFILE_DIR` to keep a trace of every Bazel `build`, `test`, `coverage` and `run` call dx makes, including those inside `dx check`:
 
 ```sh
 DX_PROFILE_DIR=/tmp/dx-traces dx check

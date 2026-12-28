@@ -79,7 +79,7 @@ Both commands also search the whole workspace for package lists that belong to n
 | Not used by `MODULE.bazel`                    | Named as not checked                         |
 | A Maven, Cargo or npm hub without a lock file | Finding `unlocked-hub`                       |
 
-"Used" means `MODULE.bazel`, or a file it includes, names the file with a label such as `//app:requirements.txt`. Write it as a label if you want an error when the file is missing.
+"Used" means `MODULE.bazel`, or a file it includes, names the file with a label such as `//app:requirements.txt`, or with a plain path to a file that exists. Write it as a label if you want an error when the file is missing.
 
 To fix a finding, give the file a dependency set, or set the hub attribute the message names. You can't accept these findings. They are warnings in `dx security` (`vuln`) and errors in `dx license` (`license`).
 
@@ -122,7 +122,7 @@ A relative destination is relative to the workspace root, and its parent directo
 | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `0`  | Success.                                                                                                                                                                                                                                                                                                       |
 | `1`  | A finding at or above `--fail-on`, an unassessed package or missing advisory data, a used [package list](#package-lists) dx can't check, a bad, expired or unmatched entry in `security.toml` or `license.toml`, a `security.toml`, `license.toml` or `Cargo.toml` dx can't read or parse, or another failure. |
-| `2`  | Usage error, a scope that matches no target or loads no packages, a file no target owns, [no dependency set](#scopes) where one is needed, an `--accept` that matches no finding, or `invalid_config` for dependency sets dx can't load.                                                                       |
+| `2`  | Usage error, a scope that matches no target, a scope whose packages Bazel cannot load, a file no target owns, [no dependency set](#scopes) where one is needed, an `--accept` that matches no finding, or `invalid_config` for dependency sets dx can't load.                                                  |
 | `36` | dx could not read `MODULE.bazel` or a directory it searches, or `--accept` could not read or write `security.toml` or `license.toml`.                                                                                                                                                                          |
 
 ## Vulnerabilities

@@ -65,7 +65,7 @@ config ruff: ruff.toml  override of .cache/dx/config/ruff/base.toml  edited
 config taplo: .cache/dx/config/taplo/base.toml  dx base
 ```
 
-`--capabilities` adds `capability <name>` lines. `--files` adds `file <path> <owns> <state>` lines, where `owns` is `whole`, `extends`, `keys`, `block`, `lines`, `pin` or `once`, and `state` is `current`, `stale`, `missing`, `absent`, `unreadable`, `unknown` or `yours` (never rewritten). `release.yml` is only listed when your repo has a `deployment` target outside `# dx:exclude` folders.
+`--capabilities` adds `capability <name>` lines. `--files` adds `file <path> <owns> <state>` lines, where `owns` is `whole`, `extends`, `keys`, `block`, `lines`, `pin` or `once`, and `state` is `current`, `stale`, `missing`, `absent`, `unreadable`, `unknown` or `yours` (never rewritten). Without a `release.yml`, it is listed only when your repo has a `deployment` target outside `# dx:exclude` folders.
 
 JSON streams `command_started`, a `status` event per check (`name`, `severity`, `detail`, `hint`), then `command_finished`. `severity` is `warning`, `error`, or `info` for a passing check with `--all`, which also adds `config_file` (`tool`, `path`, `role` `root` or `base`, `base`, `edited`) and `tools` (`family`, `capability`, `tools`) events. `--capabilities` adds `capability` events (`name`, `source`, `availability`, `detail`, `flags`, `outputs`, `reports`, `scope_policy`, `effect`, `passthrough`), and `--files` adds `owned_file` events (`path`, `owns`, `state`).
 

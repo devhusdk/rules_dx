@@ -91,7 +91,7 @@ Your overrides win. A `single_version_override` of yours at the same version get
 
 ## The `.dx` tree
 
-Every dx command except `init`, `status` and `upgrade` first syncs `.dx` with the `dx` tags in `MODULE.bazel`: the `.dx/bazelrc` preset, `.dx/.gitattributes` (commit both) and the tool bases under `.cache/dx/config/`. Only languages with files in the tree are wired. Other files under `.dx` are deleted, except ones a root tool config still names (dx warns). If the sync fails, dx warns `.dx not refreshed` and carries on.
+Every dx command except `init`, `status`, `upgrade`, `completion` and `worktree` first syncs `.dx` with the `dx` tags in `MODULE.bazel`: the `.dx/bazelrc` preset, `.dx/.gitattributes` (commit both) and the tool bases under `.cache/dx/config/`. Only languages with files in the tree are wired. Other files under `.dx` are deleted, except ones a root tool config still names (dx warns). If the sync fails, dx warns `.dx not refreshed` and carries on.
 
 ## Directives
 
@@ -222,7 +222,7 @@ A few limits:
 - For a wired pnpm lock, dx adds `allowBuilds: {}` to `pnpm-workspace.yaml` if unset, and runs `pnpm install --lockfile-only` for new `package.json` entries.
 - A `maven.override` points `protobuf-java` at `@protobuf//java/core` when you use `java_proto_library`.
 
-Cargo workspaces: `--apply` keeps root `[workspace]` `members` in step with the crates in the repo, adding new ones and dropping removed ones (globs stay), then runs `cargo update --workspace`. Crates in another workspace or module, vendored crates and excluded directories are left out. A submodule member that isn't checked out stays.
+Cargo workspaces: `--apply` keeps root `[workspace]` `members` in step with the crates in the repo, adding new ones and dropping removed ones (globs stay), then runs `cargo update --workspace`. Crates in another workspace or module, vendored crates and excluded directories are left out, and so are crates under `examples/`; list those yourself. A submodule member that isn't checked out stays.
 
 `--apply` also writes an empty `BUILD.bazel` where a lock or workspace label needs one, and refreshes `MODULE.bazel.lock` (at the root, also `bazel mod tidy`). See [Registries](update.md#registries) if it rejects a `--registry`.
 

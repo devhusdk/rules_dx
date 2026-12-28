@@ -31,9 +31,10 @@ func libraryKindInfo() rule.KindInfo {
 		MatchAttrs:    []string{"srcs", "hdrs"},
 		NonEmptyAttrs: map[string]bool{"srcs": true, "hdrs": true},
 		MergeableAttrs: map[string]bool{
-			"srcs": true,
-			"hdrs": true,
-			"deps": true,
+			"srcs":      true,
+			"hdrs":      true,
+			"deps":      true,
+			textualHdrs: true,
 		},
 		ResolveAttrs: map[string]bool{"deps": true},
 	}
@@ -398,8 +399,11 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 		DirName:      DirTargetName,
 		DefinesMain:  func(content []byte) bool { return parsed.get(content).main },
 		MainRule:     BinaryKind,
-		ParseImports: func(content []byte) []string { return parsed.get(content).resolvableIncludes(args.Config) },
-		Mentions:     func(content []byte) []string { return parsed.get(content).systemPaths() },
+		ParseImports: func(content []byte) []string {
+			_, imports := expandTextual(args, parsed, content)
+			return imports
+		},
+		Mentions: func(content []byte) []string { return parsed.get(content).systemPaths() },
 		MakeRule: func(name string, sources []string, headers []string) *rule.Rule {
 			return libraryRule(LibraryKind, name, sources, headers)
 		},
@@ -408,6 +412,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 				r.SetAttr("alwayslink", true)
 			}
 			setIncludeRoot(args.File, args.Rel, r)
+			setTextualHeaders(args, r, parsed, contents)
 			if usesQt(parsed, contents) || common.ExistingRule(args.File, QtLibraryKind, r.Name()) != nil {
 				r.SetKind(QtLibraryKind)
 				setMocHeaders(r, parsed, contents)
@@ -432,6 +437,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 						r.SetKind(QtBinaryKind)
 					}
 				}
+				addTextualSources(args, r, parsed, content)
 				if r.Kind() != QtBinaryKind {
 					return nil
 				}
@@ -445,6 +451,9 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 				r, err := makeTest(args, name, src, content, parsed)
 				if err == nil && !parsed.get(content).main {
 					r.SetPrivateAttr(needsMainKey, true)
+				}
+				if err == nil {
+					addTextualSources(args, r, parsed, content)
 				}
 				return r, err
 			},

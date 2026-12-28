@@ -25,6 +25,7 @@ go_library(
         "naming.go",
         "parser.go",
         "qt.go",
+        "textual.go",
         "virtual.go",
     ],
     embedsrcs = [":module_headers"],

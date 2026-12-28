@@ -366,6 +366,37 @@ fn npm_updates_every_section_and_rejects_malformed_and_unselected_shapes() {
 }
 
 #[test]
+fn a_requirement_that_is_not_one_version_is_refused_with_its_line() {
+    for (selector, source, line, spec) in [
+        (
+            "cargo:react",
+            "[dependencies]\nreact = \">=1, <3\"\n",
+            2,
+            ">=1, <3",
+        ),
+        (
+            "npm:react",
+            "{\n  \"dependencies\": {\n    \"react\": \"npm:other@18.2.0\"\n  }\n}\n",
+            3,
+            "npm:other@18.2.0",
+        ),
+        (
+            "npm:react",
+            "{\n  \"dependencies\": {\n    \"react\": \"github:me/react#v1\"\n  }\n}\n",
+            3,
+            "github:me/react#v1",
+        ),
+    ] {
+        let update = UpdateRequest::parse_grammar(selector, "18.3.1").expect(selector);
+        let error = update.plan_edit(source).expect_err(spec).to_string();
+        assert!(
+            error.contains(&format!("line {line}: the version of `react` is `{spec}`")),
+            "{error}"
+        );
+    }
+}
+
+#[test]
 fn go_update_edits_the_requirement_not_the_comment() {
     let update = UpdateRequest::parse_grammar("go:example.com/pkg", "1.2.0").expect("go");
     let input = "module example.com/app\nrequire example.com/pkg v1.0.0 // pinned after v0.9.0\n";

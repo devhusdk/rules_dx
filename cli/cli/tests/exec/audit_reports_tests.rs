@@ -91,7 +91,7 @@ fn license_policy_read_failures_and_empty_default_are_explicit() {
         dx_exec_audit::load_license_policy(&harness.workspace)
             .expect("default")
             .tables
-            .allow
+            .permissive
             .contains("MIT")
     );
     fs::write(&path, [0xff]).expect("invalid utf8");
@@ -157,6 +157,9 @@ fn the_built_in_license_table_passes_only_its_allow_list() {
     for (license, rule) in [
         ("ISC", ""),
         ("Unlicense", ""),
+        ("Zlib", ""),
+        ("curl", ""),
+        ("0BSD", ""),
         ("MIT", "license/missing-notice-text"),
         ("Apache-2.0", "license/missing-notice-text"),
         ("BSD-2-Clause", "license/missing-notice-text"),
@@ -171,7 +174,7 @@ fn the_built_in_license_table_passes_only_its_allow_list() {
         ("CDDL-1.0", "license/CDDL-1.0"),
         ("GPL-2.0-only", "license/GPL-2.0-only"),
         ("GPL-3.0-or-later", "license/GPL-3.0-or-later"),
-        ("Zlib", "license/Zlib"),
+        ("WTFPL", "license/WTFPL"),
     ] {
         let (code, out, err) = run_with(
             &[
@@ -193,6 +196,33 @@ fn the_built_in_license_table_passes_only_its_allow_list() {
         }
         assert_eq!(code, 1i32, "{license} is not on it: {out}{err}");
         assert_eq!(sarif_rules(&out), [rule], "{license}: {out}{err}");
+    }
+}
+
+#[test]
+fn an_own_list_wins_over_the_built_in_permissive_licenses() {
+    for policy in [
+        "[policy.distributed]\ndeny = [\"Zlib\"]\n",
+        "[policy.distributed]\nreview = [\"Zlib\"]\n",
+        "[policy.families.cargo]\nreview = [\"Zlib\"]\n",
+        "[policy]\nblocked = [\"Zlib\"]\n",
+    ] {
+        let (code, out, err) = run_with(
+            &[
+                "license",
+                "//cc/private/tools/context:demo",
+                "--report=sarif=-",
+            ],
+            &AuditRunner::clean(),
+            &|harness| {
+                write_demo_license(harness, "Zlib");
+                let path = harness.workspace.join("license.toml");
+                let inventory = fs::read_to_string(&path).unwrap_or_default();
+                fs::write(path, format!("{policy}{inventory}")).expect("policy");
+            },
+        );
+        assert_eq!(code, 1i32, "{policy}: {out}{err}");
+        assert_eq!(sarif_rules(&out), ["license/Zlib"], "{policy}: {out}{err}");
     }
 }
 

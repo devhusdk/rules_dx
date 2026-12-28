@@ -35,6 +35,7 @@ notice_codes! {
     BuildEventsIncomplete = "build_events_incomplete",
     ChangesProposed = "changes_proposed",
     CleanRemoved = "clean_removed",
+    CloudSlot = "cloud_slot",
     CommitNotConventional = "commit_not_conventional",
     ConfigReadersUnchecked = "config_readers_unchecked",
     CoverageEmpty = "coverage_empty",

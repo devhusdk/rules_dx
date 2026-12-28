@@ -1060,7 +1060,7 @@ impl<C: Cli> Harness<C> {
         diagnostic.build_dep = Some(proto::BuildDep {
             package: "p".to_owned(),
             target: "unused_dep".to_owned(),
-            dependency: "clean".to_owned(),
+            label: "@@//p:clean".to_owned(),
             ..Default::default()
         });
         let result = Self::result_full(vec![diagnostic.clone()], vec![diagnostic], vec![], vec![]);

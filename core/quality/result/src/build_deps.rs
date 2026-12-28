@@ -60,12 +60,31 @@ fn find_list(
 
 #[must_use]
 #[inline]
-pub fn locate(text: &str, target: &str, dependency: &str) -> Option<(usize, usize)> {
+pub fn locate(text: &str, package: &str, target: &str, dependency: &str) -> Option<(usize, usize)> {
     let (rule, rule_end) = find_rule(text, target)?;
-    let (_, open, close) = find_list(text, rule, rule_end, "deps")?;
-    literals(sub(text, open, close), open)
-        .into_iter()
-        .find(|&(start, end)| target_name(sub(text, start + 1, end - 1)) == dependency)
+    let wanted = Label::parse(dependency, package);
+    let entries = |attr: &str| -> Vec<((usize, usize), Label<'_>)> {
+        let Some((_, open, close)) = find_list(text, rule, rule_end, attr) else {
+            return Vec::new();
+        };
+        literals(sub(text, open, close), open)
+            .into_iter()
+            .map(|(start, end)| {
+                let label = Label::parse(sub(text, start + 1, end - 1), package);
+                ((start, end), label)
+            })
+            .collect()
+    };
+    let deps = entries("deps");
+    if let Some(&(place, _)) = deps.iter().find(|&&(_, label)| label == wanted) {
+        return Some(place);
+    }
+    let maybe = |&&(_, label): &&((usize, usize), Label<'_>)| label.may_name(wanted);
+    let mut named = deps.iter().filter(maybe);
+    let &(place, _) = named.next()?;
+    let alone =
+        named.next().is_none() && !entries("proc_macro_deps").iter().any(|each| maybe(&each));
+    alone.then_some(place)
 }
 
 #[must_use]
@@ -101,15 +120,56 @@ fn literals(body: &str, offset: usize) -> Vec<(usize, usize)> {
     out
 }
 
-fn target_name(label: &str) -> &str {
-    match label.rsplit_once(':') {
-        Some((_, name)) => name,
-        None => label
-            .rsplit('/')
-            .next()
-            .unwrap_or(label)
-            .trim_start_matches('@'),
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Repo<'text> {
+    Apparent(&'text str),
+    Canonical(&'text str),
+}
+
+const MAIN_REPO: Repo<'static> = Repo::Canonical("");
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Label<'text> {
+    name: &'text str,
+    package: &'text str,
+    repo: Repo<'text>,
+}
+
+impl<'text> Label<'text> {
+    fn parse(label: &'text str, own_package: &'text str) -> Self {
+        let (outside, path) = label.split_once("//").unwrap_or((label, ""));
+        let repo = if let Some(name) = outside.strip_prefix("@@") {
+            Repo::Canonical(name)
+        } else {
+            match outside.strip_prefix('@') {
+                Some(name) if !name.is_empty() => Repo::Apparent(name),
+                _ => MAIN_REPO,
+            }
+        };
+        let (package, name) = if outside.len() < label.len() {
+            package_and_name(path)
+        } else if label.starts_with('@') {
+            ("", label.trim_start_matches('@'))
+        } else {
+            (own_package, label.trim_start_matches(':'))
+        };
+        Self {
+            name,
+            package,
+            repo,
+        }
     }
+
+    fn may_name(self, wanted: Self) -> bool {
+        matches!(self.repo, Repo::Apparent(_))
+            && self.name == wanted.name
+            && (wanted.repo != MAIN_REPO || self.package == wanted.package)
+    }
+}
+
+fn package_and_name(path: &str) -> (&str, &str) {
+    path.split_once(':')
+        .unwrap_or_else(|| (path, path.rsplit('/').next().unwrap_or(path)))
 }
 
 #[must_use]
@@ -213,10 +273,7 @@ pub fn short_label(
         .or_else(|| label.strip_prefix('@'))
         .unwrap_or(label);
     let rest = rest.strip_prefix("//")?;
-    let (pkg, name) = match rest.split_once(':') {
-        Some(parts) => parts,
-        None => (rest, rest.rsplit('/').next().unwrap_or(rest)),
-    };
+    let (pkg, name) = package_and_name(rest);
     if pkg == package {
         Some(format!(":{name}"))
     } else {
@@ -227,6 +284,8 @@ pub fn short_label(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const SERDE: &str = "@@+crate+crates//:serde";
 
     fn serde() -> String {
         format!(
@@ -252,7 +311,7 @@ mod tests {
     }
 
     fn cut(text: &str, target: &str, dependency: &str) -> Option<String> {
-        let (start, end) = locate(text, target, dependency)?;
+        let (start, end) = locate(text, "p", target, dependency)?;
         let (from, to) = removal(text, start, end);
         let mut fixed = text.to_owned();
         fixed.replace_range(from..to, "");
@@ -282,25 +341,25 @@ mod tests {
             ")\n",
         );
         assert!(!has_keep_tag(text, "bin"));
-        assert!(locate(text, "bin", "a").is_none());
-        let (start, end) = locate(text, "bin", "b").expect("located");
+        assert!(locate(text, "p", "bin", "@@//a:a").is_none());
+        let (start, end) = locate(text, "p", "bin", "@@//b:b").expect("located");
         assert_eq!(sub(text, start, end), "\"//b:b\"");
         let (deps, _) = locate_deps_list(text, "bin").expect("located");
         assert!(deps > text.find("rust_binary").expect("second rule"));
         let (at, _) = insertion(text, "bin", "//c:c").expect("inserted");
         assert!(at > deps);
-        assert!(locate(text, "missing", "a").is_none());
+        assert!(locate(text, "p", "missing", "@@//a:a").is_none());
     }
 
     #[test]
     fn finds_the_entry_and_removes_its_line() {
         let build = lib_build();
-        let (start, end) = locate(&build, "lib", "serde").expect("located");
+        let (start, end) = locate(&build, "p", "lib", SERDE).expect("located");
         assert_eq!(
             build.get(start..end).expect("string slice within bounds"),
             format!("\"{}\"", serde())
         );
-        let fixed = cut(&build, "lib", "serde").expect("cut");
+        let fixed = cut(&build, "lib", SERDE).expect("cut");
         assert!(!fixed.contains("serde"));
         assert!(fixed.contains("\"//util:used\",\n    ],"));
     }
@@ -309,7 +368,7 @@ mod tests {
     fn removes_an_inline_entry_with_its_comma() {
         let build = "rust_library(name = \"lib\", deps = [\"//a:a\", \"//b:b\"])\n";
         assert_eq!(
-            cut(build, "lib", "a").expect("cut"),
+            cut(build, "lib", "@@//a:a").expect("cut"),
             "rust_library(name = \"lib\", deps = [\"//b:b\"])\n"
         );
     }
@@ -317,7 +376,7 @@ mod tests {
     #[test]
     fn leaves_proc_macro_deps_alone() {
         let build = "rust_library(name = \"lib\", proc_macro_deps = [\"//a:a\"])\n";
-        assert!(locate(build, "lib", "a").is_none());
+        assert!(locate(build, "p", "lib", "@@//a:a").is_none());
     }
 
     #[test]
@@ -331,14 +390,90 @@ mod tests {
             "    ],\n",
             ")\n",
         );
-        let (start, end) = locate(build, "user", "dropped_helper").expect("located");
+        let dropped = "@@//core/quality/testdata/jvm_owned:dropped_helper";
+        let (start, end) = locate(build, "p", "user", dropped).expect("located");
         assert_eq!(
             build.get(start..end).expect("string slice within bounds"),
             "\"//core/quality/testdata/jvm_owned:dropped_helper\""
         );
-        let fixed = cut(build, "user", "dropped_helper").expect("cut");
+        let fixed = cut(build, "user", dropped).expect("cut");
         assert!(!fixed.contains("dropped_helper"));
         assert!(fixed.contains(":kept_helper"));
+    }
+
+    #[test]
+    fn tells_entries_with_the_same_target_name_apart() {
+        for (attrs, dependency, want) in [
+            (
+                r#"deps = ["//a:util", "//b:util"]"#,
+                "@@//b:util",
+                Some("//b:util"),
+            ),
+            (
+                r#"deps = ["//a:util", "//b:util"]"#,
+                "//a:util",
+                Some("//a:util"),
+            ),
+            (
+                r#"deps = ["//a:util", ":util"]"#,
+                "@@//p:util",
+                Some(":util"),
+            ),
+            (r#"deps = ["//a:util", "util"]"#, "@@//p:util", Some("util")),
+            (
+                r#"deps = ["@//a:util", "//b/util"]"#,
+                "@@//b/util:util",
+                Some("//b/util"),
+            ),
+            (
+                r#"deps = ["//a:util", "@//b:util"]"#,
+                "@@//b:util",
+                Some("@//b:util"),
+            ),
+            (
+                r#"deps = ["//a:util", "@@//b:util"]"#,
+                "@@//b:util",
+                Some("@@//b:util"),
+            ),
+            (
+                r#"deps = ["//a:util", "@me//b:util"]"#,
+                "@@//b:util",
+                Some("@me//b:util"),
+            ),
+            (
+                r#"deps = ["//a:util", "@x//:util"]"#,
+                "@@x+//:util",
+                Some("@x//:util"),
+            ),
+            (
+                r#"deps = ["//a:util", "@util"]"#,
+                "@@util+//:util",
+                Some("@util"),
+            ),
+            (
+                r#"deps = ["@@x+//:util", "@y//:util"]"#,
+                "@@x+//:util",
+                Some("@@x+//:util"),
+            ),
+            (r#"deps = ["//a:util", "//:alias"]"#, "@@//b:util", None),
+            (r#"deps = ["@x//:util", "//:alias"]"#, "@@//b:util", None),
+            (r#"deps = ["@x//:util", "@y//:util"]"#, "@@y+//:util", None),
+            (
+                r#"deps = ["//a:util"], proc_macro_deps = ["//b:util"]"#,
+                "@@//b:util",
+                None,
+            ),
+            (
+                r#"deps = ["@x//:util"], proc_macro_deps = ["@y//:util"]"#,
+                "@@y+//:util",
+                None,
+            ),
+        ] {
+            let text = format!("lib(\n    name = \"lib\",\n    {attrs},\n)\n");
+            let found = locate(&text, "p", "lib", dependency)
+                .map(|(start, end)| sub(&text, start + 1, end - 1));
+            assert_eq!(found, want, "{dependency} in {attrs}");
+        }
     }
 
     fn insert(text: &str, target: &str, label: &str) -> Option<String> {

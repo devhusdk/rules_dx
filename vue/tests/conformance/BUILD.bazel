@@ -15,7 +15,10 @@ vue_library(
     name = "conformance",
     srcs = ["HelloWorld.vue"],
     aspect_hints = ["//core/quality/testdata:eslint_cfg_vue"],
-    deps = [":helper_lib"],
+    deps = [
+        ":helper_lib",
+        "//:node_modules/vue",
+    ],
 )
 
 vue_library(
@@ -23,6 +26,7 @@ vue_library(
     srcs = ["LintDirty.vue"],
     aspect_hints = ["//core/quality/testdata:eslint_cfg_vue"],
     tags = ["manual"],
+    deps = ["//:node_modules/vue"],
 )
 
 vue_library(
@@ -30,6 +34,7 @@ vue_library(
     srcs = ["FormatDirty.vue"],
     aspect_hints = ["//core/quality/testdata:eslint_cfg_vue"],
     tags = ["manual"],
+    deps = ["//:node_modules/vue"],
 )
 
 vue_test(

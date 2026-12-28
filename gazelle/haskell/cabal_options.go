@@ -22,6 +22,7 @@ var (
 
 type cabalComponent struct {
 	library bool
+	test    bool
 	dirs    []string
 	mains   []string
 	modules []string
@@ -43,7 +44,7 @@ func cabalComponents(dir string, fields []cabalField) []cabalComponent {
 		case "common":
 			shared[first.title] = own
 		case "library", "executable", "test-suite", "benchmark", "foreign-library":
-			components = append(components, newComponent(dir, first.kind == "library", own))
+			components = append(components, newComponent(dir, first.kind, own))
 		}
 	}
 	return components
@@ -65,11 +66,13 @@ func withImports(fields []cabalField, shared map[string][]cabalField) []cabalFie
 	return out
 }
 
-func newComponent(dir string, library bool, fields []cabalField) cabalComponent {
-	component := cabalComponent{library: library}
+func newComponent(dir, kind string, fields []cabalField) cabalComponent {
+	component := cabalComponent{library: kind == "library", test: kind == "test-suite"}
 	var extensions, options []string
 	for _, field := range fields {
 		switch field.name {
+		case "type":
+			component.test = component.test && strings.EqualFold(strings.TrimSpace(field.value), "exitcode-stdio-1.0")
 		case "hs-source-dirs":
 			for _, name := range listed(field.value) {
 				component.dirs = append(component.dirs, sourceDir(dir, name))
@@ -142,10 +145,18 @@ func (p cabalPackage) componentOf(file string) *cabalComponent {
 	return best
 }
 
+func (p cabalPackage) testMain(file string) bool {
+	return slices.ContainsFunc(p.components, func(component cabalComponent) bool {
+		return component.test && slices.ContainsFunc(component.dirs, func(dir string) bool {
+			return slices.ContainsFunc(component.mains, func(main string) bool { return path.Join(dir, main) == file })
+		})
+	})
+}
+
 func setCabalOptions(args language.GenerateArgs, gen []*rule.Rule) {
 	pkg := nearestPackage(args.Config, args.Rel)
 	for _, r := range gen {
-		if r.Kind() != LibraryKind && r.Kind() != BinaryKind {
+		if r.Kind() != LibraryKind && r.Kind() != BinaryKind && r.Kind() != TestKind {
 			continue
 		}
 		var options []string
@@ -155,7 +166,7 @@ func setCabalOptions(args language.GenerateArgs, gen []*rule.Rule) {
 				continue
 			}
 			for _, option := range component.options {
-				if !slices.Contains(options, option) && (r.Kind() == BinaryKind || !linkOptionRe.MatchString(option)) {
+				if !slices.Contains(options, option) && (r.Kind() != LibraryKind || !linkOptionRe.MatchString(option)) {
 					options = append(options, option)
 				}
 			}

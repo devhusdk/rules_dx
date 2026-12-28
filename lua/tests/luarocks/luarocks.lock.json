@@ -24,6 +24,16 @@
         "say"
       ],
       "extra": {
+        "lua_deps": {
+          "dkjson": ">= 2.1.0",
+          "lua-term": ">= 0.1",
+          "lua_cliargs": ">= 3.0",
+          "luassert": ">= 1.9.0-1",
+          "luasystem": ">= 0.2.0",
+          "mediator_lua": ">= 1.1.1",
+          "penlight": ">= 1.15.0",
+          "say": ">= 1.4-1"
+        },
         "lua_modules": {
           "busted.block": "busted/block.lua",
           "busted.compatibility": "busted/compatibility.lua",
@@ -338,6 +348,9 @@
         "say"
       ],
       "extra": {
+        "lua_deps": {
+          "say": ">= 1.4.0-1"
+        },
         "lua_modules": {
           "luassert.array": "src/array.lua",
           "luassert.assert": "src/assert.lua",
@@ -517,6 +530,9 @@
         "luafilesystem"
       ],
       "extra": {
+        "lua_deps": {
+          "luafilesystem": ""
+        },
         "lua_modules": {
           "pl.Date": "lua/pl/Date.lua",
           "pl.List": "lua/pl/List.lua",

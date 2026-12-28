@@ -7,7 +7,7 @@ visibility(["//tools/quality"])
 TOOLS = [
     tool(
         id = "detekt",
-        suppressions = own_guard("ForbiddenSuppress"),
+        suppressions = own_guard("kotlinc_suppression"),
         adapters = {"lint": ["kotlin"]},
         config = config(
             suffixes = [".yml", ".yaml"],
@@ -42,7 +42,10 @@ TOOLS = [
     ),
     tool(
         id = "javac",
-        suppressions = markers([ignore(["@SuppressWarnings"], [".java"])]),
+        suppressions = markers([
+            ignore(["@SuppressWarnings"], [".java"], reason = "\\(\\s*(?:value\\s*=\\s*)?\\{?\\s*[\"\\w]", template = "// {reason}\n@SuppressWarnings(\"{rules}\")", beside = "around"),
+            ignore(["@SuppressWarnings"], [".java"], pattern = "^@([A-Za-z_.]+[.])?SuppressWarnings[^)]*\"(?i:all|PMD)\""),
+        ]),
         severity = severity(default = "error"),
         adapters = {"typecheck": ["java"]},
         support = [
@@ -57,7 +60,10 @@ TOOLS = [
     ),
     tool(
         id = "kotlinc",
-        suppressions = markers([ignore(["@Suppress", "@file:Suppress"], [".kt", ".kts"])]),
+        suppressions = markers([
+            ignore(["@Suppress", "@file:Suppress"], [".kt", ".kts"], reason = "\\(\\s*(?:names\\s*=\\s*\\[\\s*)?[\"\\w]", template = "// {reason}\n@Suppress(\"{rules}\")", beside = "around"),
+            ignore(["@Suppress", "@file:Suppress"], [".kt", ".kts"], pattern = "^@(file:)?([A-Za-z_.]+[.])?Suppress[^)]*\"(?i:(?:detekt[.:])?all|detekt)\""),
+        ]),
         severity = severity(default = "error"),
         adapters = {"typecheck": ["kotlin"]},
         support = [
@@ -114,7 +120,11 @@ TOOLS = [
     ),
     tool(
         id = "scalac",
-        suppressions = markers([ignore(["@nowarn"], [".sc", ".scala"])]),
+        suppressions = markers([
+            ignore(["@nowarn"], [".sc", ".scala"], reason = "\\(\\s*(?:value\\s*=\\s*)?\"+[^\"]+\"", template = "// {reason}\n@nowarn(\"cat={rules}\")", beside = "around"),
+            ignore(["@SuppressWarnings"], [".sc", ".scala"], reason = "\\(\\s*(?:value\\s*=\\s*)?Array\\(\\s*[\"\\w]", template = "// {reason}\n@SuppressWarnings(Array(\"{rules}\"))", beside = "around"),
+            ignore(["@SuppressWarnings"], [".sc", ".scala"], pattern = "^@([A-Za-z_.]+[.])?SuppressWarnings[^)]*\"(?i:all)\""),
+        ]),
         severity = severity(default = "error"),
         adapters = {"typecheck": ["scala"]},
         support = [

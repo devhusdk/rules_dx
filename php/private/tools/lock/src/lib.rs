@@ -10,6 +10,7 @@ use alloc::rc::Rc;
 use core::cell::OnceCell;
 use core::fmt;
 use core::mem;
+use declarations::Declared;
 use dx_lock::{
     Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec, Upgrade,
 };
@@ -265,7 +266,10 @@ impl<'download> Php<'download> {
             strip_prefix: dx_archive::top_dir(&names).unwrap_or_default().to_owned(),
             urls: vec![url.to_owned()],
         };
-        let mut classes = classmap::classes(entry, &archive.strip_prefix, names.len(), &bytes)
+        let Declared {
+            mut classes,
+            functions,
+        } = classmap::names(entry, &archive.strip_prefix, names.len(), &bytes)
             .map_err(|error| Error::new(format!("{name}: {url}: {error}")))?;
         let roots = autoload_roots(entry);
         for (prefix, dirs) in &roots {
@@ -280,7 +284,10 @@ impl<'download> Php<'download> {
         Ok(Locked {
             archive,
             classes,
-            extra: BTreeMap::from([("composer_manifest".to_owned(), manifest(entry))]),
+            extra: BTreeMap::from([
+                ("composer_functions".to_owned(), json!(functions)),
+                ("composer_manifest".to_owned(), manifest(entry)),
+            ]),
             is_read: true,
             roots: roots.into_keys().collect(),
             whole: BTreeSet::new(),

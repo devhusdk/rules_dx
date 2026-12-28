@@ -204,12 +204,14 @@ _LINKS_LIBRARIES = {
 
 def _lychee_hook(_target, ctx, resolved, _capability, _what, shared):
     site_root = getattr(ctx.rule.attr, "site_root", "")
+    site_builder = getattr(ctx.rule.attr, "site_builder", "")
+    built = [real_request_tool_env("DX_SITE_BUILDER", site_builder)] if site_builder else []
     classes = [class_id for stage in resolved if stage["tool"] == "lychee" for class_id in stage["classes"]]
     needs_root = [class_id for class_id in classes if class_id in _LINKS_LIBRARIES]
     if not needs_root:
-        return real_context(env = [real_request_tool_env("DX_SITE_ROOT", site_root)] if site_root else [])
+        return real_context(env = ([real_request_tool_env("DX_SITE_ROOT", site_root)] if site_root else []) + built)
     if hasattr(ctx.rule.attr, "links"):
-        return real_context(env = [real_request_tool_env("DX_SITE_ROOT", site_root)])
+        return real_context(env = [real_request_tool_env("DX_SITE_ROOT", site_root)] + built)
     direct_paths = {class_id: [f.short_path for f in files] for class_id, files in shared.direct_files.items()}
     return real_context(
         resolved = restrict_pipeline_classes(resolved, {"lychee": [class_id for class_id in classes if class_id not in needs_root]}, direct_paths),

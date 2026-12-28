@@ -280,6 +280,7 @@ func (spec SingleDirSpec) adoption(args language.GenerateArgs, kinds map[string]
 		}
 		var raw, names []string
 		var scope ImportScope
+		own := make(map[string]bool)
 		for _, file := range files {
 			known := spec.IsSource(file.Name) || spec.IsHeader != nil && spec.IsHeader(file.Name) ||
 				spec.Tests != nil && spec.Tests.IsSource(file.Name)
@@ -294,6 +295,9 @@ func (spec SingleDirSpec) adoption(args language.GenerateArgs, kinds map[string]
 			}
 			scope.merge(parsed, func(name string) bool { return slices.Contains(raw, name) })
 			raw = append(raw, parsed.Imports...)
+			if spec.Declares != nil {
+				own[spec.Declares(file.Content)] = true
+			}
 			if spec.Siblings != nil {
 				for sibling, id := range spec.Siblings(file.Content) {
 					out.Mentioned = append(out.Mentioned, id)
@@ -309,7 +313,7 @@ func (spec SingleDirSpec) adoption(args language.GenerateArgs, kinds map[string]
 		}
 		out.Mentioned = append(out.Mentioned, raw...)
 		raw = slices.DeleteFunc(raw, func(name string) bool {
-			return slices.ContainsFunc(files, func(file SourceFile) bool { return name == file.Name || name == path.Join(args.Rel, file.Name) })
+			return own[name] || slices.ContainsFunc(files, func(file SourceFile) bool { return name == file.Name || name == path.Join(args.Rel, file.Name) })
 		})
 		if test {
 			out.Imports = spec.wrap(names, spec.unresolvedImports(args, raw, spec.Tests.IsImplicit), scope)
@@ -525,7 +529,7 @@ func noticeGoneDeps(r *rule.Rule, buildFile string, spec ResolveSpec, gone []str
 	)})
 }
 
-func resolveAdopted(c *config.Config, r *rule.Rule, adopted adoptedRule, from label.Label, spec ResolveSpec, imported importedDeps) {
+func resolveAdopted(c *config.Config, r *rule.Rule, adopted adoptedRule, from label.Label, spec ResolveSpec, imported importedDeps, stale func(dep label.Label) bool) {
 	old := r.Attr(spec.Attr)
 	graph := buildGraphOf(c)
 	listed := listedDeps(r, adopted.file, spec)
@@ -544,6 +548,11 @@ func resolveAdopted(c *config.Config, r *rule.Rule, adopted adoptedRule, from la
 	drop := make(map[label.Label]bool)
 	for _, dep := range gone {
 		drop[CanonicalLabel(from, dep)] = true
+	}
+	for _, dep := range listed {
+		if target := CanonicalLabel(from, dep); stale(target) {
+			drop[target] = true
+		}
 	}
 	noticeGoneDeps(r, fileBuildPath(adopted.file), spec, gone)
 	if os.Getenv(EnvDropDeps) != "" {

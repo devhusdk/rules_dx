@@ -4,6 +4,7 @@ use dx_path::host::Os;
 use std::env;
 use std::ffi::OsString;
 use std::fs;
+use std::io::ErrorKind;
 use std::path;
 use std::path::{Path, PathBuf};
 
@@ -16,6 +17,10 @@ pub const SHIM_ENV: &str = "DX_NESTED_BAZEL_SHIM";
 pub const TMPDIR_ENV: &str = "TEST_TMPDIR";
 
 pub const REMOTE_RC: &str = "remote.bazelrc";
+
+const SYSTEM_RC: &str = "/etc/bazel.bazelrc";
+
+const TRUST_FLAG: &str = "--host_jvm_args=-Djavax.net.ssl.";
 
 const UPLOADS: &str = "common --remote_upload_local_results";
 
@@ -74,6 +79,25 @@ impl WindowsSymlinks {
     }
 }
 
+pub(crate) fn trust_options(rc: &Path) -> Result<Vec<String>, String> {
+    let text = match fs::read_to_string(rc) {
+        Ok(text) => text,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(format!("cannot read {}: {error}", rc.display())),
+    };
+    Ok(text
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix("startup "))
+        .flat_map(|flags| {
+            flags
+                .split_whitespace()
+                .take_while(|flag| !flag.starts_with('#'))
+        })
+        .filter(|flag| flag.starts_with(TRUST_FLAG))
+        .map(str::to_owned)
+        .collect())
+}
+
 fn disk_bytes(dir: &Path) -> Result<u64, String> {
     let held = dir.ancestors().find(|path| path.is_dir()).unwrap_or(dir);
     dx_os_sys::fs::space(held)
@@ -95,13 +119,15 @@ pub struct Config {
     pub root: PathBuf,
     pub shared: Option<PathBuf>,
     pub shim: Option<PathBuf>,
+    pub trust: Vec<String>,
     pub windows_symlinks: Option<WindowsSymlinks>,
 }
 
 impl Config {
     #[inline]
     pub fn from_env() -> Result<Self, String> {
-        let config = Self::from_parts(&|name| env::var_os(name), &resolve_runfile)?;
+        let mut config = Self::from_parts(&|name| env::var_os(name), &resolve_runfile)?;
+        config.trust = trust_options(Path::new(SYSTEM_RC))?;
         if let Some(mode) = config.windows_symlinks {
             let pinned = env::var(PINNED_ENV).map_err(|error| format!("{PINNED_ENV}: {error}"))?;
             let linked = dx_testing::runfile_is_link(&pinned)
@@ -170,6 +196,7 @@ impl Config {
             root,
             shared,
             shim,
+            trust: Vec::new(),
             windows_symlinks,
         })
     }

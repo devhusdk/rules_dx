@@ -7,7 +7,7 @@ visibility(["//tools/quality"])
 TOOLS = [
     tool(
         id = "credo",
-        suppressions = markers([ignore(["credo:disable"], [".ex", ".exs"])]),
+        suppressions = markers([ignore(["credo:disable"], [".ex", ".exs"], reason = "(?:-[\\w-]+(?::-?\\d+)?)?[ \\t]+[A-Z][\\w.]+\\s*$", template = "# {reason}\n# credo:disable-for-next-line {rules}", beside = "above")]),
         adapters = {"lint": ["elixir"]},
         config = config(
             suffixes = [".exs"],
@@ -29,7 +29,10 @@ TOOLS = [
     ),
     tool(
         id = "dialyzer",
-        suppressions = markers([ignore(["-dialyzer(", "@dialyzer"], [".erl", ".ex", ".exs", ".hrl"])]),
+        suppressions = markers([
+            ignore(["-dialyzer("], [".erl", ".hrl"], reason = "\\s*[\\w\\[{]", template = "% {reason}\n-dialyzer({rules}).", beside = "around"),
+            ignore(["@dialyzer"], [".ex", ".exs"], reason = "[\\s(]+[:\\w\\[{]", template = "# {reason}\n@dialyzer {rules}", beside = "around"),
+        ]),
         adapters = {"typecheck": ["erlang", "elixir"]},
         severity = severity(default = "error"),
         support = [
@@ -51,7 +54,7 @@ TOOLS = [
     ),
     tool(
         id = "elvis",
-        suppressions = markers([ignore(["-elvis("], [".erl", ".hrl"])]),
+        suppressions = markers([ignore(["-elvis("], [".erl", ".hrl"], reason = "\\s*\\[?\\s*\\{", template = "% {reason}\n-elvis([{elvis_style, {rules}, disable}]).", beside = "around")]),
         adapters = {"lint": ["erlang"]},
         config = config(suffixes = ["elvis.config", ".config"], ships_config = True, unread = ["elvis.config"]),
         severity = severity(default = "warning"),
@@ -66,7 +69,10 @@ TOOLS = [
     ),
     tool(
         id = "elixirc",
-        suppressions = markers([ignore(["@compile {:nowarn"], [".ex", ".exs"])]),
+        suppressions = markers([
+            ignore(["@compile {:no_warn_undefined", "@compile {:nowarn"], [".ex", ".exs"], reason = "(?:_\\w+)?\\s*,\\s*[\\w:{\\[]", template = "# {reason}\n@compile {:no_warn_undefined, {rules}}", beside = "around"),
+            ignore(["@compile {:no_warn_undefined"], [".ex", ".exs"], pattern = "@compile \\{:no_warn_undefined\\s*,\\s*:all\\b"),
+        ]),
         adapters = {"typecheck": ["elixir"]},
         concerns = {"typecheck": "unused_code"},
         severity = severity(default = "warning"),
@@ -82,7 +88,7 @@ TOOLS = [
     ),
     tool(
         id = "erlc",
-        suppressions = markers([ignore(["-compile(nowarn", "-compile([nowarn", "-compile({nowarn"], [".erl", ".hrl"])]),
+        suppressions = markers([ignore(["-compile(nowarn", "-compile([nowarn", "-compile({nowarn"], [".erl", ".hrl"], reason = "_\\w+", template = "% {reason}\n-compile(nowarn_{rules}).", beside = "around")]),
         adapters = {"typecheck": ["erlang"]},
         concerns = {"typecheck": "unused_code"},
         severity = severity(default = "warning"),

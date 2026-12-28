@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_ansible_lint_ignores
+capability LINT
+stages 1
+stage ansible_lint classes=ansible sources=matrix/ignores/ansible_lint/plain_0/playbooks/site.yml,matrix/ignores/ansible_lint/reasoned_0/playbooks/site.yml,matrix/ignores/ansible_lint/reasonless_0/playbooks/site.yml
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING ansible_lint name[casing] matrix/ignores/ansible_lint/plain_0/playbooks/site.yml 58 58 fixable=false "Task/Handler: lower case"
+terminal 1
+terminal WARNING ansible_lint name[casing] matrix/ignores/ansible_lint/plain_0/playbooks/site.yml 58 58 fixable=false "Task/Handler: lower case"
+replacements 0

@@ -135,7 +135,7 @@ func (w writtenRules) asWritten(r *rule.Rule) bool {
 	if r.Kind() == BinaryKind {
 		srcs = slices.DeleteFunc(srcs, func(file string) bool { return file == main })
 	} else {
-		ordered, err := OrderRootFirst(r.Name(), srcs)
+		ordered, err := OrderRootFirst(r.Name(), main, srcs, func(src string) bool { return files[src].main })
 		if err != nil || ordered[0] != main {
 			return false
 		}

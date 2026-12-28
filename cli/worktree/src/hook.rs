@@ -12,7 +12,7 @@ use serde_json::Value;
 use super::WorktreeError;
 use super::git;
 use super::host::Host;
-use super::ops::{self, AddRequest, Added, Locked, Released};
+use super::ops::{self, AddRequest, Added, Locked, Released, Warning};
 use super::pool::{HOLDER_ENV, Pool, Record, SESSION_ENV, Who};
 
 const KEYWORDS: &[&str] = &[
@@ -43,6 +43,19 @@ const SLOT_SWITCHING: &[&str] = &[
 const DX_MUTATING: &[&str] = &["build", "test", "check"];
 
 const CLOUD_SESSION: &str = "CLAUDE_CODE_REMOTE";
+
+#[must_use]
+pub fn cloud_session(env_get: &dyn Fn(&str) -> Option<String>) -> bool {
+    env_get(CLOUD_SESSION).is_some_and(|value| value == "true")
+}
+
+#[must_use]
+pub fn cloud_slot_warning(env_get: &dyn Fn(&str) -> Option<String>) -> Option<Warning> {
+    cloud_session(env_get).then(|| Warning {
+        code: NoticeCode::CloudSlot,
+        message: "this cloud session's own checkout is yours alone; work there, since a slot starts with no build state".to_owned(),
+    })
+}
 
 pub const MAIN_CHECKOUT_TIP: &str = "tip: dx worktree add <branch> gives you an isolated slot";
 
@@ -835,7 +848,7 @@ fn main_checkout_tip(
     input: &Value,
     env_get: &dyn Fn(&str) -> Option<String>,
 ) -> Option<&'static str> {
-    if env_get(CLOUD_SESSION).is_some_and(|value| value == "true") {
+    if cloud_session(env_get) {
         return None;
     }
     let command = input

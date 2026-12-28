@@ -144,8 +144,13 @@ func TestOwningPackageJSONAndHint(t *testing.T) {
 	if got := OwningPackageJSON(cachedConfig(t.TempDir()), "a"); got != "" {
 		t.Errorf("OwningPackageJSON without a manifest = %q", got)
 	}
-	if got, want := NpmMissingHint(c, "libs/greet", "chalk/ansi"), `add "chalk" to libs/greet/package.json dependencies`; got != want {
-		t.Errorf("hint = %q, want %q", got, want)
+	for name, want := range map[string]string{
+		"chalk/ansi": `add "chalk" to libs/greet/package.json dependencies`,
+		"vscode":     `add "@types/vscode" to libs/greet/package.json dependencies`,
+	} {
+		if got := NpmMissingHint(c, "libs/greet", name); got != want {
+			t.Errorf("hint for %q = %q, want %q", name, got, want)
+		}
 	}
 }
 

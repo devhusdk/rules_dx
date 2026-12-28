@@ -139,6 +139,8 @@ const LYCHEE: ToolCase = ToolCase {
         "--no-progress",
         "--include-fragments",
         "--no-ignore",
+        "--exclude",
+        "[$]FLUTTER_BASE_HREF$",
         "--root-dir",
         "${scratch}",
         "${files}",
@@ -407,7 +409,7 @@ const BICEP_REGISTRY: ToolCase = ToolCase {
         "infra/a.bicep",
         "BCP190",
         Error,
-        "The module is not valid: has not been restored (declare the module with bicep.registry_module in MODULE.bazel and add it to deps)",
+        "The module is not valid: has not been restored (lock the module with bicep.lock in MODULE.bazel, run `dx update --apply`, and add it to deps)",
     )],
     shard: Shard {
         files: &[(

@@ -818,13 +818,15 @@ fn selections(path: &Path) -> Result<BTreeMap<String, String>, Error> {
         Err(error) => return Err(Error::new(error.to_string())),
     };
     let found = dub::selections(&text).map_err(|error| Error::new(error.to_string()))?;
-    Ok(found
+    found
         .into_iter()
-        .filter_map(|(name, selection)| match selection {
-            Selection::Version(version) => Some((name, version)),
-            Selection::Path(_) | Selection::Repository { .. } => None,
+        .map(|(name, selection)| match selection {
+            Selection::Version(version) => Ok((name, version)),
+            Selection::Path(_) | Selection::Repository { .. } => Err(Error::new(format!(
+                "dub.selections.json: {name} is selected by path or repository; only registry versions are supported"
+            ))),
         })
-        .collect())
+        .collect()
 }
 
 fn selections_text(versions: &BTreeMap<String, String>) -> String {

@@ -24,8 +24,6 @@ pub enum GoExtractError {
     Json(#[from] JsonError),
     #[error("Go doc JSON is malformed: {0}")]
     Malformed(#[source] serde_json::Error),
-    #[error("Go doc JSON lists no exported symbols")]
-    NoSymbols,
     #[error("{at} is not an object")]
     NotObject { at: String },
     #[error(transparent)]
@@ -190,9 +188,6 @@ pub fn convert(json: &str) -> Result<DocIr, GoExtractError> {
         ..Symbol::default()
     }];
     let items = array(root, "items", at)?;
-    if items.is_empty() {
-        return Err(GoExtractError::NoSymbols);
-    }
     for (index, item) in items.iter().enumerate() {
         symbols.push(item_symbol(index, item, &prefix, &config)?);
     }

@@ -119,18 +119,6 @@ async function build(
 	};
 }
 
-function hostAllowsLinks() {
-	try {
-		fs.symlinkSync("f", path.join(scratchDir(), "rel"), "file");
-		return true;
-	} catch (error) {
-		if (process.platform === "win32" && error.code === "EPERM") {
-			return false;
-		}
-		throw error;
-	}
-}
-
 async function buildReadOnlyInput() {
 	const tree = buildTree();
 	const dir = path.join(tree.bin, tree.fixtures, "shared_classes");
@@ -197,12 +185,12 @@ const CASES = {
 			modules: VITE.filter((entry) => entry !== "node_modules/tailwindcss"),
 		}),
 	output_link: () =>
-		hostAllowsLinks()
-			? build(buildTree(), "output_link", [
-					"output_link/index.html",
-					"output_link/vite.config.mjs",
-				])
-			: null,
+		build(
+			buildTree(),
+			"output_link",
+			["output_link/index.html", "output_link/vite.config.mjs"],
+			{ modules: ["node_modules/.aspect_rules_js", "node_modules/vite"] },
+		),
 	read_only_input: buildReadOnlyInput,
 	two_checkouts: buildTwoCheckouts,
 	undeclared_input: () => build(buildTree(), "undeclared_input", TAILWIND_APP),

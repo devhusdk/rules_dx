@@ -16,6 +16,15 @@ const FIXED_FORM_EXTENSIONS: &[&str] = &["f", "F"];
 const FREE_FORM_EXTENSIONS: &[&str] = &["f90", "f95", "f03", "f08", "F90", "F95", "F03", "F08"];
 const GITHUB: &str = "https://github.com/";
 const HEAD: &str = "HEAD";
+const REFERENCE_KEYS: [&str; 4] = ["git", "tag", "rev", "branch"];
+const OTHER_KEYS: [&str; 6] = [
+    "path",
+    "namespace",
+    "v",
+    "preprocess",
+    "features",
+    "profile",
+];
 const LIBRARY_NAMES: &[&str] = &["blas", "hdf5", "mpi", "netcdf", "openmp"];
 const MEMBER_LIMIT: u64 = 8 << 20i32;
 
@@ -289,6 +298,7 @@ fn dependency(name: &str, value: &toml::Value) -> Result<Dependency, Error> {
     {
         return Ok(found);
     }
+    check_keys(name, value)?;
     let field = |key: &str| value.get(key).and_then(toml::Value::as_str);
     let git = field("git").ok_or_else(|| {
         Error::new(format!(
@@ -304,6 +314,24 @@ fn dependency(name: &str, value: &toml::Value) -> Result<Dependency, Error> {
         repo: github_repo(git)?,
         source,
     })
+}
+
+fn check_keys(name: &str, value: &toml::Value) -> Result<(), Error> {
+    for (key, field) in value.as_table().into_iter().flatten() {
+        if REFERENCE_KEYS.contains(&key.as_str()) {
+            if !field.is_str() {
+                return Err(Error::new(format!(
+                    "{name}: {key} is not a string; write it in quotes"
+                )));
+            }
+        } else if !OTHER_KEYS.contains(&key.as_str()) {
+            return Err(Error::new(format!(
+                "{name} has an unknown key {key}; dx reads {}",
+                REFERENCE_KEYS.join(", ")
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn parse_dependencies(text: &str, of_project: bool) -> Result<Needs, Error> {

@@ -23,14 +23,14 @@ func (m importedModules) elsewhere(module, file string) bool {
 	return len(files) > 1 || len(files) == 1 && !files[file]
 }
 
-func readImportedModules(c *config.Config) importedModules {
+func readImportedModules(c *config.Config, fail common.FailFunc) importedModules {
 	return common.Cached(c, "haskell_imports", "", func() importedModules {
 		found := importedModules{files: make(map[string]map[string]bool), paths: make(map[string]bool)}
 		found.err = common.WalkDir(c, "", func(rel string, d fs.DirEntry, err error) error {
 			switch {
 			case err != nil:
 				return err
-			case rel != "" && common.Excluded(c, rel), d.IsDir() && rel != "" && (strings.HasPrefix(d.Name(), ".") || common.Exists(c, path.Join(rel, "MODULE.bazel"))):
+			case rel != "" && (common.Excluded(c, rel) || common.GitIgnored(c, rel, d.IsDir(), languageName, fail)), d.IsDir() && d.Name() == cabalBuildDir, rel != "" && strings.HasPrefix(d.Name(), "."), d.IsDir() && rel != "" && common.Exists(c, path.Join(rel, "MODULE.bazel")):
 				if d.IsDir() {
 					return fs.SkipDir
 				}
@@ -43,7 +43,8 @@ func readImportedModules(c *config.Config) importedModules {
 			}
 			content, err := common.ReadSource(filepath.Join(c.RepoRoot, filepath.FromSlash(rel)))
 			if err != nil {
-				return err
+				common.NoteSkipped(languageName, rel, err)
+				return nil
 			}
 			for _, module := range Parse(content).Imports {
 				if found.files[module] == nil {
@@ -62,7 +63,7 @@ func importedElsewhere(args language.GenerateArgs, rep common.Reporter) func(mod
 		if module == "" || module == "Main" {
 			return false
 		}
-		found := readImportedModules(args.Config)
+		found := readImportedModules(args.Config, rep.Fail)
 		if found.err != nil {
 			rep.Fail(common.InPackage(args.Rel), "%s: %s: find the imports of %s: %v", languageName, args.Rel, module, found.err)
 			return false

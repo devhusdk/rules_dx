@@ -1,0 +1,1 @@
+tsconfig: skipped extends "astro/tsconfigs/strict" in //tsconfig.json: its options are not read because package astro is not installed; run pnpm install

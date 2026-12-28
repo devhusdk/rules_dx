@@ -10,7 +10,6 @@ _BUILDS = [
     "external_module",
     "missing_input",
     "missing_package",
-    "output_link",
     "read_only_input",
     "two_checkouts",
     "undeclared_input",
@@ -28,7 +27,6 @@ filegroup(
         "build_fail/**",
         "bundler_checks/**",
         "meeting/**",
-        "output_link/**",
         "shared_classes/**",
         "undeclared_input/**",
     ]),
@@ -62,7 +60,12 @@ filegroup(
 javascript_test(
     name = "build_errors_test",
     srcs = ["build_errors.test.js"],
-    data = [build + ".json" for build in _BUILDS],
+    data = [build + ".json" for build in _BUILDS] + glob(["output_link/**"]) + [
+        "record_build.mjs",
+        "//:node_modules/vite",
+        "//javascript/private:vite_tool_entry",
+    ],
+    env = {"VITE_TOOL": "$(rlocationpath //javascript/private:vite_tool_entry)"},
     node_options = ["--experimental-vm-modules"],
 )
 

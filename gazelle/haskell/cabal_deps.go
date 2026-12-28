@@ -34,6 +34,7 @@ func buildDepends(fields []cabalField) map[string]bool {
 type cabalPackage struct {
 	depends    map[string]bool
 	components []cabalComponent
+	err        error
 }
 
 func nearestPackage(c *config.Config, rel string) cabalPackage {
@@ -41,18 +42,17 @@ func nearestPackage(c *config.Config, rel string) cabalPackage {
 		if common.HasFileWithExt(c, dir, cabalExt) {
 			return common.Cached(c, "haskell_cabal_package", dir, func() cabalPackage {
 				found := cabalPackage{depends: make(map[string]bool)}
-				files, err := filepath.Glob(filepath.Join(c.RepoRoot, filepath.FromSlash(dir), "*"+cabalExt))
-				if err != nil {
-					return found
-				}
-				for _, file := range files {
-					if content, readErr := common.ReadSource(file); readErr == nil {
-						fields := cabalFields(string(content))
-						for name := range buildDepends(fields) {
-							found.depends[name] = true
-						}
-						found.components = append(found.components, cabalComponents(dir, fields)...)
+				for _, file := range common.FilesWithExt(c, dir, cabalExt) {
+					content, err := common.ReadSource(filepath.Join(c.RepoRoot, filepath.FromSlash(dir), file))
+					if err != nil {
+						found.err = err
+						return found
 					}
+					fields := cabalFields(string(content))
+					for name := range buildDepends(fields) {
+						found.depends[name] = true
+					}
+					found.components = append(found.components, cabalComponents(dir, fields)...)
 				}
 				return found
 			})

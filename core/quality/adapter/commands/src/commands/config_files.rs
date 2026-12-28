@@ -46,6 +46,8 @@ const LYCHEE_FIXED: &[&str] = &[
     "--no-progress",
     "--include-fragments",
     "--no-ignore",
+    "--exclude",
+    "[$]FLUTTER_BASE_HREF$",
 ];
 
 const TAPLO_LINT_SCHEMA_REL: &str = "dx-taplo-lint/schema.json";

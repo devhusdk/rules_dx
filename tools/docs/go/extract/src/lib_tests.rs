@@ -129,7 +129,6 @@ fn malformed_documents_are_rejected() {
             },
             "invalid importpath",
         ),
-        (document(json!([])), "no exported symbols"),
         (
             document(json!([item("thing", "X", "", "")])),
             "unknown kind 'thing'",
@@ -162,6 +161,15 @@ fn malformed_documents_are_rejected() {
     assert!(
         error.to_string().starts_with("Go doc JSON is malformed: "),
         "{error}"
+    );
+}
+
+#[test]
+fn a_package_with_no_items_is_one_module_page() {
+    let shard = convert(&document(json!([])).to_string()).unwrap();
+    assert!(
+        matches!(shard.symbols.as_slice(), [only] if only.kind == i32::from(SymbolKind::Module)),
+        "{shard:?}"
     );
 }
 
@@ -208,7 +216,11 @@ fn run_writes_nothing_on_failure() {
     let dir = scratch.path();
     let json = dir.join("in.json");
     let out = dir.join("out.pb");
-    fs::write(&json, document(json!([])).to_string()).unwrap();
+    fs::write(
+        &json,
+        document(json!([item("thing", "X", "", "")])).to_string(),
+    )
+    .unwrap();
     let options = Options {
         json: json.display().to_string(),
         out: out.display().to_string(),

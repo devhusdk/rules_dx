@@ -480,6 +480,31 @@ fn license_exceptions_only_approve_matching_current_findings() {
 }
 
 #[test]
+fn license_keeps_the_exceptions_of_a_set_whose_lock_it_cannot_read() {
+    let lock = &dx_ecosystems::Ecosystem::Cargo.lockfiles()[0];
+    let (code, out, err) = run_with(
+        &["license", "//cc/private/tools/context:demo"],
+        &AuditRunner::clean(),
+        &|harness| {
+            write_demo_license(harness, "GPL-3.0-only");
+            harness.write_source(&format!("cc/private/tools/context/{lock}"), "{");
+            harness.write_source(
+                "license.toml",
+                "[[exception]]\npackage = \"demo\"\nfamily = \"cargo\"\nlicense = \"GPL-3.0-only\"\nversions = \"1.0.0\"\nreason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
+            );
+        },
+    );
+    let message = format!(
+        "audit license: failed to assess cargo: could not parse cc/private/tools/context/{lock}: invalid lock: invalid key-value pair, expected key on line 1"
+    );
+    assert_eq!(
+        (code, stderr_diagnostics(&err)),
+        (1i32, vec![("audit_failed", message.as_str())]),
+        "{out}{err}"
+    );
+}
+
+#[test]
 fn license_accept_writes_an_exception_that_covers_the_finding() {
     let mut harness = Harness::new("audit-license-accept");
     harness.audit_today = Some(TEST_AUDIT_TODAY.to_owned());

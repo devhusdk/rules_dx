@@ -93,6 +93,26 @@ dx_conformance_fail_test(
 )
 
 powershell_test(
+    name = "exiting_subject_test",
+    srcs = ["Exiting.Tests.ps1"],
+    tags = ["manual"],
+)
+
+powershell_test(
+    name = "premature_exit_test",
+    srcs = ["PrematureExit.Tests.ps1"],
+    data = [
+        ":exiting_subject_test",
+        ":normal_subject_test",
+    ],
+    env = {
+        "EXITING_TEST": "$(rlocationpath :exiting_subject_test)",
+        "FAILING_TEST": "$(rlocationpath :normal_subject_test)",
+    },
+    deps = ["//powershell:runfiles"],
+)
+
+powershell_test(
     name = "normal_filter_test",
     srcs = ["Normal.Tests.ps1"],
     env = {"TESTBRIDGE_TEST_ONLY": "Get-PesterGreeting.greets"},

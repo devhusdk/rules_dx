@@ -111,7 +111,8 @@ powershell_test(
 ```
 
 - The test fails when an `It` fails, or when the file holds none. Skipped tests
-  count as tests.
+  count as tests. It also fails when a test ends the process, as with
+  `[Environment]::Exit(0)`.
 - To run some of the tests, name them as `Describe.Context.It`, or give a part of
   that: `dx test //:greeter_test -- --test_filter=Get-Greeting.greets`. A name that
   holds a placeholder such as `<Name>` matches as you wrote it, not with its value.

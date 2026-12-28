@@ -33,7 +33,15 @@ function Invoke-DxPester {
         $config.CodeCoverage.Path = @($sources | ForEach-Object { $_.Path })
     }
     $session = $PSCmdlet.SessionState
+    # Why: Bazel fails a test that leaves this file behind, and a test that ends the process leaves it.
+    $exitFile = $env:TEST_PREMATURE_EXIT_FILE
+    if ($exitFile) {
+        [System.IO.File]::WriteAllText($exitFile, '')
+    }
     $result = $session.InvokeCommand.InvokeScript($session, [scriptblock]::Create('Invoke-Pester -Configuration $args[0]'), $config)[0]
+    if ($exitFile) {
+        [System.IO.File]::Delete($exitFile)
+    }
     if (-not $result) {
         exit 1
     }

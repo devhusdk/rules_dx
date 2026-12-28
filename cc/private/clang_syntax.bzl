@@ -355,7 +355,7 @@ def _replay_args(ctx, command, replay):
 
 CcHeaderLanguageInfo = provider(
     doc = "Whether the .h headers of a C/C++ target are C++ headers.",
-    fields = {"cpp": "bool: the target, its upstream, a main-repo dep whose headers reach it or a direct external dep holds a C++ file, an extensionless header or a C++ standard."},
+    fields = {"cpp": "bool: the target, its upstream, a main-repo dep whose headers reach it or a direct external dep holds a C++ file, an extensionless header, a C++ standard or the tag c++."},
 )
 
 _CPP_EXTENSIONS = ["C", "H", "c++", "cc", "cpp", "cu", "cuh", "cxx", "h++", "hh", "hpp", "hxx", "ipp", "tcc"]
@@ -375,6 +375,8 @@ def _cpp_std_copts(rule):
     return [opt for opt in _literal_copts(rule) if opt.startswith(_CPP_STD_PREFIXES)]
 
 def _holds_cpp(rule):
+    if "c++" in getattr(rule.attr, "tags", []):
+        return True
     for name in ["srcs", "hdrs", "textual_hdrs"]:
         for f in getattr(rule.files, name, []):
             if f.extension in _CPP_EXTENSIONS:
@@ -401,7 +403,7 @@ def _header_language_edges(ctx):
 
 cc_header_language_aspect = aspect(
     implementation = _header_language_impl,
-    doc = "Marks a C/C++ target whose own files, copts or header-exporting deps are C++.",
+    doc = "Marks a C/C++ target whose own files, copts, tags or header-exporting deps are C++.",
     attr_aspects = _header_language_edges,
     required_providers = [CcInfo],
     provides = [CcHeaderLanguageInfo],

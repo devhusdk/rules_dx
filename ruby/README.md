@@ -254,9 +254,10 @@ Rename your target, or turn that check off with its tag.
 `ruby_binary` and `ruby_test` sources. It comes from the `sorbet-static` gem,
 so it needs no Ruby.
 
-- Sorbet follows the `# typed:` sigil of each file. A file without a sigil
-  is `typed: false`, which still reports syntax errors and unresolved
-  constants. `dx lint` rejects a written `# typed: false` or `# typed: ignore`.
+- Sorbet is opt-in. It runs on a target when at least one of the target's
+  `srcs` has a `# typed:` sigil.
+- On such a target, a file without a sigil is `typed: false`, which still
+  reports syntax errors and unresolved constants. `dx lint` rejects a written `# typed: false` or `# typed: ignore`.
 - It never reads `sorbet/config` in your source tree (`--no-config`) and uses
   no cache directory.
 - The sources and `.rbi` files of `deps` are passed along, so their

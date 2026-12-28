@@ -324,6 +324,7 @@ fn whole_file_excluded(path: &str, source: &str) -> bool {
         return false;
     }
     let marker = match line_comment_syntax(path) {
+        Some(LineComment::Bang) => "!",
         Some(LineComment::Hash) => "#",
         Some(LineComment::Percent) => "%",
         Some(LineComment::DashDash) => "--",

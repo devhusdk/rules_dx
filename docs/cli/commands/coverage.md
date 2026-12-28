@@ -193,13 +193,16 @@ Each marker, also `LCOV_EXCL_STOP`, needs both of these on its own line or the l
 
 Write the marker in a comment of the file's language:
 
-| Comment | Languages                                                                                    |
-| ------- | -------------------------------------------------------------------------------------------- |
-| `//`    | Rust, Go, JavaScript, TypeScript, Java, Kotlin, Scala, C#, F#, D, PHP, Zig, Swift, C and C++ |
-| `#`     | Python, Ruby, Perl, PowerShell and Julia                                                     |
-| `%`     | Erlang                                                                                       |
-| `--`    | Haskell and Lua                                                                              |
-| `(* *)` | OCaml                                                                                        |
+| Comment | Languages                                                                                                |
+| ------- | -------------------------------------------------------------------------------------------------------- |
+| `//`    | Rust, Go, JavaScript, TypeScript, Java, Kotlin, Scala, C#, F#, D, PHP, Zig, Swift, Dart, C, C++ and CUDA |
+| `#`     | Python, Ruby, Perl, PowerShell, Julia and Elixir                                                         |
+| `%`     | Erlang                                                                                                   |
+| `--`    | Haskell and Lua                                                                                          |
+| `(* *)` | OCaml                                                                                                    |
+| `!`     | Fortran                                                                                                  |
+
+CUDA coverage measures host code only. Kernels run on the GPU and show as unreached, so put their bodies between `LCOV_EXCL_START` and `LCOV_EXCL_STOP`.
 
 A marker that covers no measured line is a problem, and so are markers that exclude every measured line of a file. With `coverage_min` set, both fail the run. In Rust, a marker on code that this platform does not compile is fine.
 

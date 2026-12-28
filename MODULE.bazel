@@ -3672,6 +3672,18 @@ composer.lock(
 )
 use_repo(composer, php_fixture_vendor = "composer_php.tests.fixtures.composer")
 
+composer.lock(
+    name = "composer_php.tests.fixtures.phpunit9",
+    lock = "//php/tests/fixtures/phpunit9:composer.lock.json",
+)
+use_repo(composer, php_fixture_phpunit9 = "composer_php.tests.fixtures.phpunit9")
+
+composer.lock(
+    name = "composer_php.tests.fixtures.phpunit12",
+    lock = "//php/tests/fixtures/phpunit12:composer.lock.json",
+)
+use_repo(composer, php_fixture_phpunit12 = "composer_php.tests.fixtures.phpunit12")
+
 haskell = use_extension("//haskell:extensions.bzl", "haskell")
 use_repo(
     haskell,

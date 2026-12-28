@@ -1,0 +1,1936 @@
+{
+  "ecosystem": "composer",
+  "inputs": {
+    "composer.json": "3d9f5432a288a7b1d7500e1fe7f4a64b66f54594edee79d63d0b283908cc3724",
+    "composer.lock": "733abfe2a9128d30a7bdd25a35fabacc3b50f290d04d3d0c9759321389e4ed3c",
+    "php_version": "eb04a91e00b87b247b12e0caeab5cbbc58accf07c2c146d9519996efdd55d653"
+  },
+  "packages": [
+    {
+      "archives": [
+        {
+          "sha256": "22428cc09b01a808e9f79ca188aa7f667bf928558b3f52fc3c362ce78b03b3b1",
+          "strip_prefix": "doctrine-instantiator-bf3870f",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/doctrine/instantiator/zipball/bf3870fbe25c1b5f4febaf281be76d1e2d86df30"
+          ]
+        }
+      ],
+      "deps": [],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "psr-4": {
+              "Doctrine\\Instantiator\\": "src/"
+            }
+          },
+          "name": "doctrine/instantiator",
+          "require": {
+            "php": "^8.4"
+          },
+          "type": "library",
+          "version": "2.2.0",
+          "version_normalized": "2.2.0.0"
+        }
+      },
+      "name": "doctrine/instantiator",
+      "provides": [
+        "Doctrine\\Instantiator"
+      ],
+      "version": "2.2.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "56bd5cff0d8ac15818301fcc26712dfeffef322d2120bb4f4d67dca8089e6380",
+          "strip_prefix": "myclabs-DeepCopy-8680aa2",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/myclabs/DeepCopy/zipball/8680aa248f8e07bc8fb43f56f0f5fc77a0c96aae"
+          ]
+        }
+      ],
+      "deps": [],
+      "dev": true,
+      "extra": {
+        "composer_functions": [
+          "DeepCopy\\deep_copy"
+        ],
+        "composer_manifest": {
+          "autoload": {
+            "files": [
+              "src/DeepCopy/deep_copy.php"
+            ],
+            "psr-4": {
+              "DeepCopy\\": "src/DeepCopy/"
+            }
+          },
+          "name": "myclabs/deep-copy",
+          "require": {
+            "php": "^8.0"
+          },
+          "type": "library",
+          "version": "1.14.0",
+          "version_normalized": "1.14.0.0"
+        }
+      },
+      "name": "myclabs/deep-copy",
+      "provides": [
+        "DeepCopy"
+      ],
+      "version": "1.14.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "21358a723706918a3ec410711e8a55aeeb77237faa04bd1177604cd9013cebdc",
+          "strip_prefix": "nikic-PHP-Parser-95d3450",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/nikic/PHP-Parser/zipball/95d3450d7b8421795182fb4e310aa3c949423fa7"
+          ]
+        }
+      ],
+      "deps": [],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "psr-4": {
+              "PhpParser\\": "lib/PhpParser"
+            }
+          },
+          "name": "nikic/php-parser",
+          "require": {
+            "ext-json": "*",
+            "ext-tokenizer": "*",
+            "php": ">=7.4"
+          },
+          "type": "library",
+          "version": "v5.10.0",
+          "version_normalized": "5.10.0.0"
+        }
+      },
+      "name": "nikic/php-parser",
+      "provides": [
+        "PhpParser"
+      ],
+      "version": "v5.10.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "b4368b44d24c60a0561e1e1284daa8743dfb2fd78dafeaec84849b264f045a75",
+          "strip_prefix": "phar-io-manifest-54750ef",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/phar-io/manifest/zipball/54750ef60c58e43759730615a392c31c80e23176"
+          ]
+        }
+      ],
+      "deps": [
+        "phar-io/version"
+      ],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "phar-io/manifest",
+          "require": {
+            "ext-dom": "*",
+            "ext-libxml": "*",
+            "ext-phar": "*",
+            "ext-xmlwriter": "*",
+            "phar-io/version": "^3.0.1",
+            "php": "^7.2 || ^8.0"
+          },
+          "type": "library",
+          "version": "2.0.4",
+          "version_normalized": "2.0.4.0"
+        }
+      },
+      "name": "phar-io/manifest",
+      "provides": [
+        "PharIo\\Manifest\\Application",
+        "PharIo\\Manifest\\ApplicationName",
+        "PharIo\\Manifest\\Author",
+        "PharIo\\Manifest\\AuthorCollection",
+        "PharIo\\Manifest\\AuthorCollectionIterator",
+        "PharIo\\Manifest\\AuthorElement",
+        "PharIo\\Manifest\\AuthorElementCollection",
+        "PharIo\\Manifest\\BundledComponent",
+        "PharIo\\Manifest\\BundledComponentCollection",
+        "PharIo\\Manifest\\BundledComponentCollectionIterator",
+        "PharIo\\Manifest\\BundlesElement",
+        "PharIo\\Manifest\\ComponentElement",
+        "PharIo\\Manifest\\ComponentElementCollection",
+        "PharIo\\Manifest\\ContainsElement",
+        "PharIo\\Manifest\\CopyrightElement",
+        "PharIo\\Manifest\\CopyrightInformation",
+        "PharIo\\Manifest\\ElementCollection",
+        "PharIo\\Manifest\\ElementCollectionException",
+        "PharIo\\Manifest\\Email",
+        "PharIo\\Manifest\\Exception",
+        "PharIo\\Manifest\\ExtElement",
+        "PharIo\\Manifest\\ExtElementCollection",
+        "PharIo\\Manifest\\Extension",
+        "PharIo\\Manifest\\ExtensionElement",
+        "PharIo\\Manifest\\InvalidApplicationNameException",
+        "PharIo\\Manifest\\InvalidEmailException",
+        "PharIo\\Manifest\\InvalidUrlException",
+        "PharIo\\Manifest\\Library",
+        "PharIo\\Manifest\\License",
+        "PharIo\\Manifest\\LicenseElement",
+        "PharIo\\Manifest\\Manifest",
+        "PharIo\\Manifest\\ManifestDocument",
+        "PharIo\\Manifest\\ManifestDocumentException",
+        "PharIo\\Manifest\\ManifestDocumentLoadingException",
+        "PharIo\\Manifest\\ManifestDocumentMapper",
+        "PharIo\\Manifest\\ManifestDocumentMapperException",
+        "PharIo\\Manifest\\ManifestElement",
+        "PharIo\\Manifest\\ManifestElementException",
+        "PharIo\\Manifest\\ManifestLoader",
+        "PharIo\\Manifest\\ManifestLoaderException",
+        "PharIo\\Manifest\\ManifestSerializer",
+        "PharIo\\Manifest\\NoEmailAddressException",
+        "PharIo\\Manifest\\PhpElement",
+        "PharIo\\Manifest\\PhpExtensionRequirement",
+        "PharIo\\Manifest\\PhpVersionRequirement",
+        "PharIo\\Manifest\\Requirement",
+        "PharIo\\Manifest\\RequirementCollection",
+        "PharIo\\Manifest\\RequirementCollectionIterator",
+        "PharIo\\Manifest\\RequiresElement",
+        "PharIo\\Manifest\\Type",
+        "PharIo\\Manifest\\Url"
+      ],
+      "version": "2.0.4"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "4f6f4fab8bfeac95934cec75be23743e38b6d864876f52dcdd5b54e003fcab55",
+          "strip_prefix": "phar-io-version-4f7fd78",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/phar-io/version/zipball/4f7fd7836c6f332bb2933569e566a0d6c4cbed74"
+          ]
+        }
+      ],
+      "deps": [],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "phar-io/version",
+          "require": {
+            "php": "^7.2 || ^8.0"
+          },
+          "type": "library",
+          "version": "3.2.1",
+          "version_normalized": "3.2.1.0"
+        }
+      },
+      "name": "phar-io/version",
+      "provides": [
+        "PharIo\\Version\\AbstractVersionConstraint",
+        "PharIo\\Version\\AndVersionConstraintGroup",
+        "PharIo\\Version\\AnyVersionConstraint",
+        "PharIo\\Version\\BuildMetaData",
+        "PharIo\\Version\\ExactVersionConstraint",
+        "PharIo\\Version\\Exception",
+        "PharIo\\Version\\GreaterThanOrEqualToVersionConstraint",
+        "PharIo\\Version\\InvalidPreReleaseSuffixException",
+        "PharIo\\Version\\InvalidVersionException",
+        "PharIo\\Version\\NoBuildMetaDataException",
+        "PharIo\\Version\\NoPreReleaseSuffixException",
+        "PharIo\\Version\\OrVersionConstraintGroup",
+        "PharIo\\Version\\PreReleaseSuffix",
+        "PharIo\\Version\\SpecificMajorAndMinorVersionConstraint",
+        "PharIo\\Version\\SpecificMajorVersionConstraint",
+        "PharIo\\Version\\UnsupportedVersionConstraintException",
+        "PharIo\\Version\\Version",
+        "PharIo\\Version\\VersionConstraint",
+        "PharIo\\Version\\VersionConstraintParser",
+        "PharIo\\Version\\VersionConstraintValue",
+        "PharIo\\Version\\VersionNumber"
+      ],
+      "version": "3.2.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "12d11694f8f483426ddd61957af602bdb8e0ce785e79ed6c13f9ece6313c7211",
+          "strip_prefix": "sebastianbergmann-php-code-coverage-85402a8",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/php-code-coverage/zipball/85402a822d1ecf1db1096959413d35e1c37cf1a5"
+          ]
+        }
+      ],
+      "deps": [
+        "nikic/php-parser",
+        "phpunit/php-file-iterator",
+        "phpunit/php-text-template",
+        "sebastian/code-unit-reverse-lookup",
+        "sebastian/complexity",
+        "sebastian/environment",
+        "sebastian/lines-of-code",
+        "sebastian/version",
+        "theseer/tokenizer"
+      ],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "phpunit/php-code-coverage",
+          "require": {
+            "ext-dom": "*",
+            "ext-libxml": "*",
+            "ext-xmlwriter": "*",
+            "nikic/php-parser": "^4.19.1 || ^5.1.0",
+            "php": ">=7.3",
+            "phpunit/php-file-iterator": "^3.0.6",
+            "phpunit/php-text-template": "^2.0.4",
+            "sebastian/code-unit-reverse-lookup": "^2.0.3",
+            "sebastian/complexity": "^2.0.3",
+            "sebastian/environment": "^5.1.5",
+            "sebastian/lines-of-code": "^1.0.4",
+            "sebastian/version": "^3.0.2",
+            "theseer/tokenizer": "^1.2.3"
+          },
+          "type": "library",
+          "version": "9.2.32",
+          "version_normalized": "9.2.32.0"
+        }
+      },
+      "name": "phpunit/php-code-coverage",
+      "provides": [
+        "SebastianBergmann\\CodeCoverage\\BranchAndPathCoverageNotSupportedException",
+        "SebastianBergmann\\CodeCoverage\\CodeCoverage",
+        "SebastianBergmann\\CodeCoverage\\DeadCodeDetectionNotSupportedException",
+        "SebastianBergmann\\CodeCoverage\\Driver\\Driver",
+        "SebastianBergmann\\CodeCoverage\\Driver\\PathExistsButIsNotDirectoryException",
+        "SebastianBergmann\\CodeCoverage\\Driver\\PcovDriver",
+        "SebastianBergmann\\CodeCoverage\\Driver\\PcovNotAvailableException",
+        "SebastianBergmann\\CodeCoverage\\Driver\\PhpdbgDriver",
+        "SebastianBergmann\\CodeCoverage\\Driver\\PhpdbgNotAvailableException",
+        "SebastianBergmann\\CodeCoverage\\Driver\\Selector",
+        "SebastianBergmann\\CodeCoverage\\Driver\\WriteOperationFailedException",
+        "SebastianBergmann\\CodeCoverage\\Driver\\WrongXdebugVersionException",
+        "SebastianBergmann\\CodeCoverage\\Driver\\Xdebug2Driver",
+        "SebastianBergmann\\CodeCoverage\\Driver\\Xdebug2NotEnabledException",
+        "SebastianBergmann\\CodeCoverage\\Driver\\Xdebug3Driver",
+        "SebastianBergmann\\CodeCoverage\\Driver\\Xdebug3NotEnabledException",
+        "SebastianBergmann\\CodeCoverage\\Driver\\XdebugNotAvailableException",
+        "SebastianBergmann\\CodeCoverage\\Exception",
+        "SebastianBergmann\\CodeCoverage\\Filter",
+        "SebastianBergmann\\CodeCoverage\\InvalidArgumentException",
+        "SebastianBergmann\\CodeCoverage\\NoCodeCoverageDriverAvailableException",
+        "SebastianBergmann\\CodeCoverage\\NoCodeCoverageDriverWithPathCoverageSupportAvailableException",
+        "SebastianBergmann\\CodeCoverage\\Node\\AbstractNode",
+        "SebastianBergmann\\CodeCoverage\\Node\\Builder",
+        "SebastianBergmann\\CodeCoverage\\Node\\CrapIndex",
+        "SebastianBergmann\\CodeCoverage\\Node\\Directory",
+        "SebastianBergmann\\CodeCoverage\\Node\\File",
+        "SebastianBergmann\\CodeCoverage\\Node\\Iterator",
+        "SebastianBergmann\\CodeCoverage\\ParserException",
+        "SebastianBergmann\\CodeCoverage\\ProcessedCodeCoverageData",
+        "SebastianBergmann\\CodeCoverage\\RawCodeCoverageData",
+        "SebastianBergmann\\CodeCoverage\\ReflectionException",
+        "SebastianBergmann\\CodeCoverage\\ReportAlreadyFinalizedException",
+        "SebastianBergmann\\CodeCoverage\\Report\\Clover",
+        "SebastianBergmann\\CodeCoverage\\Report\\Cobertura",
+        "SebastianBergmann\\CodeCoverage\\Report\\Crap4j",
+        "SebastianBergmann\\CodeCoverage\\Report\\Html\\Dashboard",
+        "SebastianBergmann\\CodeCoverage\\Report\\Html\\Directory",
+        "SebastianBergmann\\CodeCoverage\\Report\\Html\\Facade",
+        "SebastianBergmann\\CodeCoverage\\Report\\Html\\File",
+        "SebastianBergmann\\CodeCoverage\\Report\\Html\\Renderer",
+        "SebastianBergmann\\CodeCoverage\\Report\\PHP",
+        "SebastianBergmann\\CodeCoverage\\Report\\Text",
+        "SebastianBergmann\\CodeCoverage\\Report\\Xml\\BuildInformation",
+        "SebastianBergmann\\CodeCoverage\\Report\\Xml\\Coverage",
+        "SebastianBergmann\\CodeCoverage\\Report\\Xml\\Directory",
+        "SebastianBergmann\\CodeCoverage\\Report\\Xml\\Facade",
+        "SebastianBergmann\\CodeCoverage\\Report\\Xml\\File",
+        "SebastianBergmann\\CodeCoverage\\Report\\Xml\\Method",
+        "SebastianBergmann\\CodeCoverage\\Report\\Xml\\Node",
+        "SebastianBergmann\\CodeCoverage\\Report\\Xml\\Project",
+        "SebastianBergmann\\CodeCoverage\\Report\\Xml\\Report",
+        "SebastianBergmann\\CodeCoverage\\Report\\Xml\\Source",
+        "SebastianBergmann\\CodeCoverage\\Report\\Xml\\Tests",
+        "SebastianBergmann\\CodeCoverage\\Report\\Xml\\Totals",
+        "SebastianBergmann\\CodeCoverage\\Report\\Xml\\Unit",
+        "SebastianBergmann\\CodeCoverage\\StaticAnalysisCacheNotConfiguredException",
+        "SebastianBergmann\\CodeCoverage\\StaticAnalysis\\CacheWarmer",
+        "SebastianBergmann\\CodeCoverage\\StaticAnalysis\\CachingFileAnalyser",
+        "SebastianBergmann\\CodeCoverage\\StaticAnalysis\\CodeUnitFindingVisitor",
+        "SebastianBergmann\\CodeCoverage\\StaticAnalysis\\ExecutableLinesFindingVisitor",
+        "SebastianBergmann\\CodeCoverage\\StaticAnalysis\\FileAnalyser",
+        "SebastianBergmann\\CodeCoverage\\StaticAnalysis\\IgnoredLinesFindingVisitor",
+        "SebastianBergmann\\CodeCoverage\\StaticAnalysis\\ParsingFileAnalyser",
+        "SebastianBergmann\\CodeCoverage\\TestIdMissingException",
+        "SebastianBergmann\\CodeCoverage\\UnintentionallyCoveredCodeException",
+        "SebastianBergmann\\CodeCoverage\\Util\\DirectoryCouldNotBeCreatedException",
+        "SebastianBergmann\\CodeCoverage\\Util\\Filesystem",
+        "SebastianBergmann\\CodeCoverage\\Util\\Percentage",
+        "SebastianBergmann\\CodeCoverage\\Version",
+        "SebastianBergmann\\CodeCoverage\\XmlException"
+      ],
+      "version": "9.2.32"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "d9b2fe0929a3a844490dd9d32dbbd09a19713e3356e0199b26bc0c181c6a0790",
+          "strip_prefix": "sebastianbergmann-php-file-iterator-cf1c2e7",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/php-file-iterator/zipball/cf1c2e7c203ac650e352f4cc675a7021e7d1b3cf"
+          ]
+        }
+      ],
+      "deps": [],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "phpunit/php-file-iterator",
+          "require": {
+            "php": ">=7.3"
+          },
+          "type": "library",
+          "version": "3.0.6",
+          "version_normalized": "3.0.6.0"
+        }
+      },
+      "name": "phpunit/php-file-iterator",
+      "provides": [
+        "SebastianBergmann\\FileIterator\\Facade",
+        "SebastianBergmann\\FileIterator\\Factory",
+        "SebastianBergmann\\FileIterator\\Iterator"
+      ],
+      "version": "3.0.6"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "d091fc2206ce86ff8664068b04952c8d8ff6dc12b7d864c1a8bf92c4adb416ef",
+          "strip_prefix": "sebastianbergmann-php-invoker-5a10147",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/php-invoker/zipball/5a10147d0aaf65b58940a0b72f71c9ac0423cc67"
+          ]
+        }
+      ],
+      "deps": [],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "phpunit/php-invoker",
+          "require": {
+            "php": ">=7.3"
+          },
+          "type": "library",
+          "version": "3.1.1",
+          "version_normalized": "3.1.1.0"
+        }
+      },
+      "name": "phpunit/php-invoker",
+      "provides": [
+        "SebastianBergmann\\Invoker\\Exception",
+        "SebastianBergmann\\Invoker\\Invoker",
+        "SebastianBergmann\\Invoker\\ProcessControlExtensionNotLoadedException",
+        "SebastianBergmann\\Invoker\\TimeoutException"
+      ],
+      "version": "3.1.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "98a2b504e34e4b99e433f6d738b877d5847ea9b2800f7d8534f147eebf3fc839",
+          "strip_prefix": "sebastianbergmann-php-text-template-5da5f67",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/php-text-template/zipball/5da5f67fc95621df9ff4c4e5a84d6a8a2acf7c28"
+          ]
+        }
+      ],
+      "deps": [],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "phpunit/php-text-template",
+          "require": {
+            "php": ">=7.3"
+          },
+          "type": "library",
+          "version": "2.0.4",
+          "version_normalized": "2.0.4.0"
+        }
+      },
+      "name": "phpunit/php-text-template",
+      "provides": [
+        "SebastianBergmann\\Template\\Exception",
+        "SebastianBergmann\\Template\\InvalidArgumentException",
+        "SebastianBergmann\\Template\\RuntimeException",
+        "SebastianBergmann\\Template\\Template"
+      ],
+      "version": "2.0.4"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "cacc8ec54d593bfaa1627bc67e110b0ef9d2f1d2ae98007d8b2bcc4fbc3f2f3c",
+          "strip_prefix": "sebastianbergmann-php-timer-5a63ce2",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/php-timer/zipball/5a63ce20ed1b5bf577850e2c4e87f4aa902afbd2"
+          ]
+        }
+      ],
+      "deps": [],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "phpunit/php-timer",
+          "require": {
+            "php": ">=7.3"
+          },
+          "type": "library",
+          "version": "5.0.3",
+          "version_normalized": "5.0.3.0"
+        }
+      },
+      "name": "phpunit/php-timer",
+      "provides": [
+        "SebastianBergmann\\Timer\\Duration",
+        "SebastianBergmann\\Timer\\Exception",
+        "SebastianBergmann\\Timer\\NoActiveTimerException",
+        "SebastianBergmann\\Timer\\ResourceUsageFormatter",
+        "SebastianBergmann\\Timer\\TimeSinceStartOfRequestNotAvailableException",
+        "SebastianBergmann\\Timer\\Timer"
+      ],
+      "version": "5.0.3"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "8c1570c77485d4691b29abc702b2b7eedb0903dfd58c3ae7caa568188361f9d8",
+          "strip_prefix": "sebastianbergmann-phpunit-1333945",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/phpunit/zipball/133394556c813b61aa3481a87bef8419d8ec95c0"
+          ]
+        }
+      ],
+      "deps": [
+        "doctrine/instantiator",
+        "myclabs/deep-copy",
+        "phar-io/manifest",
+        "phar-io/version",
+        "phpunit/php-code-coverage",
+        "phpunit/php-file-iterator",
+        "phpunit/php-invoker",
+        "phpunit/php-text-template",
+        "phpunit/php-timer",
+        "sebastian/cli-parser",
+        "sebastian/code-unit",
+        "sebastian/comparator",
+        "sebastian/diff",
+        "sebastian/environment",
+        "sebastian/exporter",
+        "sebastian/global-state",
+        "sebastian/object-enumerator",
+        "sebastian/resource-operations",
+        "sebastian/type",
+        "sebastian/version"
+      ],
+      "dev": true,
+      "extra": {
+        "composer_functions": [
+          "PHPUnit\\Framework\\any",
+          "PHPUnit\\Framework\\anything",
+          "PHPUnit\\Framework\\arrayHasKey",
+          "PHPUnit\\Framework\\assertArrayHasKey",
+          "PHPUnit\\Framework\\assertArrayNotHasKey",
+          "PHPUnit\\Framework\\assertClassHasAttribute",
+          "PHPUnit\\Framework\\assertClassHasStaticAttribute",
+          "PHPUnit\\Framework\\assertClassNotHasAttribute",
+          "PHPUnit\\Framework\\assertClassNotHasStaticAttribute",
+          "PHPUnit\\Framework\\assertContains",
+          "PHPUnit\\Framework\\assertContainsEquals",
+          "PHPUnit\\Framework\\assertContainsOnly",
+          "PHPUnit\\Framework\\assertContainsOnlyInstancesOf",
+          "PHPUnit\\Framework\\assertCount",
+          "PHPUnit\\Framework\\assertDirectoryDoesNotExist",
+          "PHPUnit\\Framework\\assertDirectoryExists",
+          "PHPUnit\\Framework\\assertDirectoryIsNotReadable",
+          "PHPUnit\\Framework\\assertDirectoryIsNotWritable",
+          "PHPUnit\\Framework\\assertDirectoryIsReadable",
+          "PHPUnit\\Framework\\assertDirectoryIsWritable",
+          "PHPUnit\\Framework\\assertDirectoryNotExists",
+          "PHPUnit\\Framework\\assertDirectoryNotIsReadable",
+          "PHPUnit\\Framework\\assertDirectoryNotIsWritable",
+          "PHPUnit\\Framework\\assertDoesNotMatchRegularExpression",
+          "PHPUnit\\Framework\\assertEmpty",
+          "PHPUnit\\Framework\\assertEqualXMLStructure",
+          "PHPUnit\\Framework\\assertEquals",
+          "PHPUnit\\Framework\\assertEqualsCanonicalizing",
+          "PHPUnit\\Framework\\assertEqualsIgnoringCase",
+          "PHPUnit\\Framework\\assertEqualsWithDelta",
+          "PHPUnit\\Framework\\assertFalse",
+          "PHPUnit\\Framework\\assertFileDoesNotExist",
+          "PHPUnit\\Framework\\assertFileEquals",
+          "PHPUnit\\Framework\\assertFileEqualsCanonicalizing",
+          "PHPUnit\\Framework\\assertFileEqualsIgnoringCase",
+          "PHPUnit\\Framework\\assertFileExists",
+          "PHPUnit\\Framework\\assertFileIsNotReadable",
+          "PHPUnit\\Framework\\assertFileIsNotWritable",
+          "PHPUnit\\Framework\\assertFileIsReadable",
+          "PHPUnit\\Framework\\assertFileIsWritable",
+          "PHPUnit\\Framework\\assertFileNotEquals",
+          "PHPUnit\\Framework\\assertFileNotEqualsCanonicalizing",
+          "PHPUnit\\Framework\\assertFileNotEqualsIgnoringCase",
+          "PHPUnit\\Framework\\assertFileNotExists",
+          "PHPUnit\\Framework\\assertFileNotIsReadable",
+          "PHPUnit\\Framework\\assertFileNotIsWritable",
+          "PHPUnit\\Framework\\assertFinite",
+          "PHPUnit\\Framework\\assertGreaterThan",
+          "PHPUnit\\Framework\\assertGreaterThanOrEqual",
+          "PHPUnit\\Framework\\assertInfinite",
+          "PHPUnit\\Framework\\assertInstanceOf",
+          "PHPUnit\\Framework\\assertIsArray",
+          "PHPUnit\\Framework\\assertIsBool",
+          "PHPUnit\\Framework\\assertIsCallable",
+          "PHPUnit\\Framework\\assertIsClosedResource",
+          "PHPUnit\\Framework\\assertIsFloat",
+          "PHPUnit\\Framework\\assertIsInt",
+          "PHPUnit\\Framework\\assertIsIterable",
+          "PHPUnit\\Framework\\assertIsNotArray",
+          "PHPUnit\\Framework\\assertIsNotBool",
+          "PHPUnit\\Framework\\assertIsNotCallable",
+          "PHPUnit\\Framework\\assertIsNotClosedResource",
+          "PHPUnit\\Framework\\assertIsNotFloat",
+          "PHPUnit\\Framework\\assertIsNotInt",
+          "PHPUnit\\Framework\\assertIsNotIterable",
+          "PHPUnit\\Framework\\assertIsNotNumeric",
+          "PHPUnit\\Framework\\assertIsNotObject",
+          "PHPUnit\\Framework\\assertIsNotReadable",
+          "PHPUnit\\Framework\\assertIsNotResource",
+          "PHPUnit\\Framework\\assertIsNotScalar",
+          "PHPUnit\\Framework\\assertIsNotString",
+          "PHPUnit\\Framework\\assertIsNotWritable",
+          "PHPUnit\\Framework\\assertIsNumeric",
+          "PHPUnit\\Framework\\assertIsObject",
+          "PHPUnit\\Framework\\assertIsReadable",
+          "PHPUnit\\Framework\\assertIsResource",
+          "PHPUnit\\Framework\\assertIsScalar",
+          "PHPUnit\\Framework\\assertIsString",
+          "PHPUnit\\Framework\\assertIsWritable",
+          "PHPUnit\\Framework\\assertJson",
+          "PHPUnit\\Framework\\assertJsonFileEqualsJsonFile",
+          "PHPUnit\\Framework\\assertJsonFileNotEqualsJsonFile",
+          "PHPUnit\\Framework\\assertJsonStringEqualsJsonFile",
+          "PHPUnit\\Framework\\assertJsonStringEqualsJsonString",
+          "PHPUnit\\Framework\\assertJsonStringNotEqualsJsonFile",
+          "PHPUnit\\Framework\\assertJsonStringNotEqualsJsonString",
+          "PHPUnit\\Framework\\assertLessThan",
+          "PHPUnit\\Framework\\assertLessThanOrEqual",
+          "PHPUnit\\Framework\\assertMatchesRegularExpression",
+          "PHPUnit\\Framework\\assertNan",
+          "PHPUnit\\Framework\\assertNotContains",
+          "PHPUnit\\Framework\\assertNotContainsEquals",
+          "PHPUnit\\Framework\\assertNotContainsOnly",
+          "PHPUnit\\Framework\\assertNotCount",
+          "PHPUnit\\Framework\\assertNotEmpty",
+          "PHPUnit\\Framework\\assertNotEquals",
+          "PHPUnit\\Framework\\assertNotEqualsCanonicalizing",
+          "PHPUnit\\Framework\\assertNotEqualsIgnoringCase",
+          "PHPUnit\\Framework\\assertNotEqualsWithDelta",
+          "PHPUnit\\Framework\\assertNotFalse",
+          "PHPUnit\\Framework\\assertNotInstanceOf",
+          "PHPUnit\\Framework\\assertNotIsReadable",
+          "PHPUnit\\Framework\\assertNotIsWritable",
+          "PHPUnit\\Framework\\assertNotNull",
+          "PHPUnit\\Framework\\assertNotRegExp",
+          "PHPUnit\\Framework\\assertNotSame",
+          "PHPUnit\\Framework\\assertNotSameSize",
+          "PHPUnit\\Framework\\assertNotTrue",
+          "PHPUnit\\Framework\\assertNull",
+          "PHPUnit\\Framework\\assertObjectEquals",
+          "PHPUnit\\Framework\\assertObjectHasAttribute",
+          "PHPUnit\\Framework\\assertObjectHasProperty",
+          "PHPUnit\\Framework\\assertObjectNotHasAttribute",
+          "PHPUnit\\Framework\\assertObjectNotHasProperty",
+          "PHPUnit\\Framework\\assertRegExp",
+          "PHPUnit\\Framework\\assertSame",
+          "PHPUnit\\Framework\\assertSameSize",
+          "PHPUnit\\Framework\\assertStringContainsString",
+          "PHPUnit\\Framework\\assertStringContainsStringIgnoringCase",
+          "PHPUnit\\Framework\\assertStringEndsNotWith",
+          "PHPUnit\\Framework\\assertStringEndsWith",
+          "PHPUnit\\Framework\\assertStringEqualsFile",
+          "PHPUnit\\Framework\\assertStringEqualsFileCanonicalizing",
+          "PHPUnit\\Framework\\assertStringEqualsFileIgnoringCase",
+          "PHPUnit\\Framework\\assertStringMatchesFormat",
+          "PHPUnit\\Framework\\assertStringMatchesFormatFile",
+          "PHPUnit\\Framework\\assertStringNotContainsString",
+          "PHPUnit\\Framework\\assertStringNotContainsStringIgnoringCase",
+          "PHPUnit\\Framework\\assertStringNotEqualsFile",
+          "PHPUnit\\Framework\\assertStringNotEqualsFileCanonicalizing",
+          "PHPUnit\\Framework\\assertStringNotEqualsFileIgnoringCase",
+          "PHPUnit\\Framework\\assertStringNotMatchesFormat",
+          "PHPUnit\\Framework\\assertStringNotMatchesFormatFile",
+          "PHPUnit\\Framework\\assertStringStartsNotWith",
+          "PHPUnit\\Framework\\assertStringStartsWith",
+          "PHPUnit\\Framework\\assertThat",
+          "PHPUnit\\Framework\\assertTrue",
+          "PHPUnit\\Framework\\assertXmlFileEqualsXmlFile",
+          "PHPUnit\\Framework\\assertXmlFileNotEqualsXmlFile",
+          "PHPUnit\\Framework\\assertXmlStringEqualsXmlFile",
+          "PHPUnit\\Framework\\assertXmlStringEqualsXmlString",
+          "PHPUnit\\Framework\\assertXmlStringNotEqualsXmlFile",
+          "PHPUnit\\Framework\\assertXmlStringNotEqualsXmlString",
+          "PHPUnit\\Framework\\at",
+          "PHPUnit\\Framework\\atLeast",
+          "PHPUnit\\Framework\\atLeastOnce",
+          "PHPUnit\\Framework\\atMost",
+          "PHPUnit\\Framework\\callback",
+          "PHPUnit\\Framework\\classHasAttribute",
+          "PHPUnit\\Framework\\classHasStaticAttribute",
+          "PHPUnit\\Framework\\containsEqual",
+          "PHPUnit\\Framework\\containsIdentical",
+          "PHPUnit\\Framework\\containsOnly",
+          "PHPUnit\\Framework\\containsOnlyInstancesOf",
+          "PHPUnit\\Framework\\countOf",
+          "PHPUnit\\Framework\\directoryExists",
+          "PHPUnit\\Framework\\equalTo",
+          "PHPUnit\\Framework\\equalToCanonicalizing",
+          "PHPUnit\\Framework\\equalToIgnoringCase",
+          "PHPUnit\\Framework\\equalToWithDelta",
+          "PHPUnit\\Framework\\exactly",
+          "PHPUnit\\Framework\\fileExists",
+          "PHPUnit\\Framework\\greaterThan",
+          "PHPUnit\\Framework\\greaterThanOrEqual",
+          "PHPUnit\\Framework\\identicalTo",
+          "PHPUnit\\Framework\\isEmpty",
+          "PHPUnit\\Framework\\isFalse",
+          "PHPUnit\\Framework\\isFinite",
+          "PHPUnit\\Framework\\isInfinite",
+          "PHPUnit\\Framework\\isInstanceOf",
+          "PHPUnit\\Framework\\isJson",
+          "PHPUnit\\Framework\\isNan",
+          "PHPUnit\\Framework\\isNull",
+          "PHPUnit\\Framework\\isReadable",
+          "PHPUnit\\Framework\\isTrue",
+          "PHPUnit\\Framework\\isType",
+          "PHPUnit\\Framework\\isWritable",
+          "PHPUnit\\Framework\\lessThan",
+          "PHPUnit\\Framework\\lessThanOrEqual",
+          "PHPUnit\\Framework\\logicalAnd",
+          "PHPUnit\\Framework\\logicalNot",
+          "PHPUnit\\Framework\\logicalOr",
+          "PHPUnit\\Framework\\logicalXor",
+          "PHPUnit\\Framework\\matches",
+          "PHPUnit\\Framework\\matchesRegularExpression",
+          "PHPUnit\\Framework\\never",
+          "PHPUnit\\Framework\\objectEquals",
+          "PHPUnit\\Framework\\objectHasAttribute",
+          "PHPUnit\\Framework\\onConsecutiveCalls",
+          "PHPUnit\\Framework\\once",
+          "PHPUnit\\Framework\\returnArgument",
+          "PHPUnit\\Framework\\returnCallback",
+          "PHPUnit\\Framework\\returnSelf",
+          "PHPUnit\\Framework\\returnValue",
+          "PHPUnit\\Framework\\returnValueMap",
+          "PHPUnit\\Framework\\stringContains",
+          "PHPUnit\\Framework\\stringEndsWith",
+          "PHPUnit\\Framework\\stringStartsWith",
+          "PHPUnit\\Framework\\throwException"
+        ],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ],
+            "files": [
+              "src/Framework/Assert/Functions.php"
+            ]
+          },
+          "name": "phpunit/phpunit",
+          "require": {
+            "doctrine/instantiator": "^1.5.0 || ^2",
+            "ext-dom": "*",
+            "ext-filter": "*",
+            "ext-json": "*",
+            "ext-libxml": "*",
+            "ext-mbstring": "*",
+            "ext-xmlwriter": "*",
+            "myclabs/deep-copy": "^1.13.4",
+            "phar-io/manifest": "^2.0.4",
+            "phar-io/version": "^3.2.1",
+            "php": ">=7.3",
+            "phpunit/php-code-coverage": "^9.2.32",
+            "phpunit/php-file-iterator": "^3.0.6",
+            "phpunit/php-invoker": "^3.1.1",
+            "phpunit/php-text-template": "^2.0.4",
+            "phpunit/php-timer": "^5.0.3",
+            "sebastian/cli-parser": "^1.0.2",
+            "sebastian/code-unit": "^1.0.8",
+            "sebastian/comparator": "^4.0.10",
+            "sebastian/diff": "^4.0.6",
+            "sebastian/environment": "^5.1.5",
+            "sebastian/exporter": "^4.0.9",
+            "sebastian/global-state": "^5.0.8",
+            "sebastian/object-enumerator": "^4.0.4",
+            "sebastian/resource-operations": "^3.0.4",
+            "sebastian/type": "^3.2.1",
+            "sebastian/version": "^3.0.2"
+          },
+          "type": "library",
+          "version": "9.6.39",
+          "version_normalized": "9.6.39.0"
+        }
+      },
+      "name": "phpunit/phpunit",
+      "provides": [
+        "PHPUnit\\Exception",
+        "PHPUnit\\Framework\\ActualValueIsNotAnObjectException",
+        "PHPUnit\\Framework\\Assert",
+        "PHPUnit\\Framework\\AssertionFailedError",
+        "PHPUnit\\Framework\\CodeCoverageException",
+        "PHPUnit\\Framework\\ComparisonMethodDoesNotAcceptParameterTypeException",
+        "PHPUnit\\Framework\\ComparisonMethodDoesNotDeclareBoolReturnTypeException",
+        "PHPUnit\\Framework\\ComparisonMethodDoesNotDeclareExactlyOneParameterException",
+        "PHPUnit\\Framework\\ComparisonMethodDoesNotDeclareParameterTypeException",
+        "PHPUnit\\Framework\\ComparisonMethodDoesNotExistException",
+        "PHPUnit\\Framework\\Constraint\\ArrayHasKey",
+        "PHPUnit\\Framework\\Constraint\\BinaryOperator",
+        "PHPUnit\\Framework\\Constraint\\Callback",
+        "PHPUnit\\Framework\\Constraint\\ClassHasAttribute",
+        "PHPUnit\\Framework\\Constraint\\ClassHasStaticAttribute",
+        "PHPUnit\\Framework\\Constraint\\Constraint",
+        "PHPUnit\\Framework\\Constraint\\Count",
+        "PHPUnit\\Framework\\Constraint\\DirectoryExists",
+        "PHPUnit\\Framework\\Constraint\\Exception",
+        "PHPUnit\\Framework\\Constraint\\ExceptionCode",
+        "PHPUnit\\Framework\\Constraint\\ExceptionMessage",
+        "PHPUnit\\Framework\\Constraint\\ExceptionMessageRegularExpression",
+        "PHPUnit\\Framework\\Constraint\\FileExists",
+        "PHPUnit\\Framework\\Constraint\\GreaterThan",
+        "PHPUnit\\Framework\\Constraint\\IsAnything",
+        "PHPUnit\\Framework\\Constraint\\IsEmpty",
+        "PHPUnit\\Framework\\Constraint\\IsEqual",
+        "PHPUnit\\Framework\\Constraint\\IsEqualCanonicalizing",
+        "PHPUnit\\Framework\\Constraint\\IsEqualIgnoringCase",
+        "PHPUnit\\Framework\\Constraint\\IsEqualWithDelta",
+        "PHPUnit\\Framework\\Constraint\\IsFalse",
+        "PHPUnit\\Framework\\Constraint\\IsFinite",
+        "PHPUnit\\Framework\\Constraint\\IsIdentical",
+        "PHPUnit\\Framework\\Constraint\\IsInfinite",
+        "PHPUnit\\Framework\\Constraint\\IsInstanceOf",
+        "PHPUnit\\Framework\\Constraint\\IsJson",
+        "PHPUnit\\Framework\\Constraint\\IsNan",
+        "PHPUnit\\Framework\\Constraint\\IsNull",
+        "PHPUnit\\Framework\\Constraint\\IsReadable",
+        "PHPUnit\\Framework\\Constraint\\IsTrue",
+        "PHPUnit\\Framework\\Constraint\\IsType",
+        "PHPUnit\\Framework\\Constraint\\IsWritable",
+        "PHPUnit\\Framework\\Constraint\\JsonMatches",
+        "PHPUnit\\Framework\\Constraint\\JsonMatchesErrorMessageProvider",
+        "PHPUnit\\Framework\\Constraint\\LessThan",
+        "PHPUnit\\Framework\\Constraint\\LogicalAnd",
+        "PHPUnit\\Framework\\Constraint\\LogicalNot",
+        "PHPUnit\\Framework\\Constraint\\LogicalOr",
+        "PHPUnit\\Framework\\Constraint\\LogicalXor",
+        "PHPUnit\\Framework\\Constraint\\ObjectEquals",
+        "PHPUnit\\Framework\\Constraint\\ObjectHasAttribute",
+        "PHPUnit\\Framework\\Constraint\\ObjectHasProperty",
+        "PHPUnit\\Framework\\Constraint\\Operator",
+        "PHPUnit\\Framework\\Constraint\\RegularExpression",
+        "PHPUnit\\Framework\\Constraint\\SameSize",
+        "PHPUnit\\Framework\\Constraint\\StringContains",
+        "PHPUnit\\Framework\\Constraint\\StringEndsWith",
+        "PHPUnit\\Framework\\Constraint\\StringMatchesFormatDescription",
+        "PHPUnit\\Framework\\Constraint\\StringStartsWith",
+        "PHPUnit\\Framework\\Constraint\\TraversableContains",
+        "PHPUnit\\Framework\\Constraint\\TraversableContainsEqual",
+        "PHPUnit\\Framework\\Constraint\\TraversableContainsIdentical",
+        "PHPUnit\\Framework\\Constraint\\TraversableContainsOnly",
+        "PHPUnit\\Framework\\Constraint\\UnaryOperator",
+        "PHPUnit\\Framework\\CoveredCodeNotExecutedException",
+        "PHPUnit\\Framework\\DataProviderTestSuite",
+        "PHPUnit\\Framework\\Error",
+        "PHPUnit\\Framework\\ErrorTestCase",
+        "PHPUnit\\Framework\\Error\\Deprecated",
+        "PHPUnit\\Framework\\Error\\Error",
+        "PHPUnit\\Framework\\Error\\Notice",
+        "PHPUnit\\Framework\\Error\\Warning",
+        "PHPUnit\\Framework\\Exception",
+        "PHPUnit\\Framework\\ExceptionWrapper",
+        "PHPUnit\\Framework\\ExecutionOrderDependency",
+        "PHPUnit\\Framework\\ExpectationFailedException",
+        "PHPUnit\\Framework\\IncompleteTest",
+        "PHPUnit\\Framework\\IncompleteTestCase",
+        "PHPUnit\\Framework\\IncompleteTestError",
+        "PHPUnit\\Framework\\InvalidArgumentException",
+        "PHPUnit\\Framework\\InvalidCoversTargetException",
+        "PHPUnit\\Framework\\InvalidDataProviderException",
+        "PHPUnit\\Framework\\InvalidParameterGroupException",
+        "PHPUnit\\Framework\\MissingCoversAnnotationException",
+        "PHPUnit\\Framework\\MockObject\\Api",
+        "PHPUnit\\Framework\\MockObject\\BadMethodCallException",
+        "PHPUnit\\Framework\\MockObject\\Builder\\Identity",
+        "PHPUnit\\Framework\\MockObject\\Builder\\InvocationMocker",
+        "PHPUnit\\Framework\\MockObject\\Builder\\InvocationStubber",
+        "PHPUnit\\Framework\\MockObject\\Builder\\MethodNameMatch",
+        "PHPUnit\\Framework\\MockObject\\Builder\\ParametersMatch",
+        "PHPUnit\\Framework\\MockObject\\Builder\\Stub",
+        "PHPUnit\\Framework\\MockObject\\CannotUseAddMethodsException",
+        "PHPUnit\\Framework\\MockObject\\CannotUseOnlyMethodsException",
+        "PHPUnit\\Framework\\MockObject\\ClassAlreadyExistsException",
+        "PHPUnit\\Framework\\MockObject\\ClassIsFinalException",
+        "PHPUnit\\Framework\\MockObject\\ClassIsReadonlyException",
+        "PHPUnit\\Framework\\MockObject\\ConfigurableMethod",
+        "PHPUnit\\Framework\\MockObject\\ConfigurableMethodsAlreadyInitializedException",
+        "PHPUnit\\Framework\\MockObject\\DuplicateMethodException",
+        "PHPUnit\\Framework\\MockObject\\Exception",
+        "PHPUnit\\Framework\\MockObject\\Generator",
+        "PHPUnit\\Framework\\MockObject\\IncompatibleReturnValueException",
+        "PHPUnit\\Framework\\MockObject\\InvalidMethodNameException",
+        "PHPUnit\\Framework\\MockObject\\Invocation",
+        "PHPUnit\\Framework\\MockObject\\InvocationHandler",
+        "PHPUnit\\Framework\\MockObject\\MatchBuilderNotFoundException",
+        "PHPUnit\\Framework\\MockObject\\Matcher",
+        "PHPUnit\\Framework\\MockObject\\MatcherAlreadyRegisteredException",
+        "PHPUnit\\Framework\\MockObject\\Method",
+        "PHPUnit\\Framework\\MockObject\\MethodCannotBeConfiguredException",
+        "PHPUnit\\Framework\\MockObject\\MethodNameAlreadyConfiguredException",
+        "PHPUnit\\Framework\\MockObject\\MethodNameConstraint",
+        "PHPUnit\\Framework\\MockObject\\MethodNameNotConfiguredException",
+        "PHPUnit\\Framework\\MockObject\\MethodParametersAlreadyConfiguredException",
+        "PHPUnit\\Framework\\MockObject\\MockBuilder",
+        "PHPUnit\\Framework\\MockObject\\MockClass",
+        "PHPUnit\\Framework\\MockObject\\MockMethod",
+        "PHPUnit\\Framework\\MockObject\\MockMethodSet",
+        "PHPUnit\\Framework\\MockObject\\MockObject",
+        "PHPUnit\\Framework\\MockObject\\MockTrait",
+        "PHPUnit\\Framework\\MockObject\\MockType",
+        "PHPUnit\\Framework\\MockObject\\OriginalConstructorInvocationRequiredException",
+        "PHPUnit\\Framework\\MockObject\\ReflectionException",
+        "PHPUnit\\Framework\\MockObject\\ReturnValueNotConfiguredException",
+        "PHPUnit\\Framework\\MockObject\\Rule\\AnyInvokedCount",
+        "PHPUnit\\Framework\\MockObject\\Rule\\AnyParameters",
+        "PHPUnit\\Framework\\MockObject\\Rule\\ConsecutiveParameters",
+        "PHPUnit\\Framework\\MockObject\\Rule\\InvocationOrder",
+        "PHPUnit\\Framework\\MockObject\\Rule\\InvokedAtIndex",
+        "PHPUnit\\Framework\\MockObject\\Rule\\InvokedAtLeastCount",
+        "PHPUnit\\Framework\\MockObject\\Rule\\InvokedAtLeastOnce",
+        "PHPUnit\\Framework\\MockObject\\Rule\\InvokedAtMostCount",
+        "PHPUnit\\Framework\\MockObject\\Rule\\InvokedCount",
+        "PHPUnit\\Framework\\MockObject\\Rule\\MethodName",
+        "PHPUnit\\Framework\\MockObject\\Rule\\Parameters",
+        "PHPUnit\\Framework\\MockObject\\Rule\\ParametersRule",
+        "PHPUnit\\Framework\\MockObject\\RuntimeException",
+        "PHPUnit\\Framework\\MockObject\\SoapExtensionNotAvailableException",
+        "PHPUnit\\Framework\\MockObject\\Stub",
+        "PHPUnit\\Framework\\MockObject\\Stub\\ConsecutiveCalls",
+        "PHPUnit\\Framework\\MockObject\\Stub\\Exception",
+        "PHPUnit\\Framework\\MockObject\\Stub\\ReturnArgument",
+        "PHPUnit\\Framework\\MockObject\\Stub\\ReturnCallback",
+        "PHPUnit\\Framework\\MockObject\\Stub\\ReturnReference",
+        "PHPUnit\\Framework\\MockObject\\Stub\\ReturnSelf",
+        "PHPUnit\\Framework\\MockObject\\Stub\\ReturnStub",
+        "PHPUnit\\Framework\\MockObject\\Stub\\ReturnValueMap",
+        "PHPUnit\\Framework\\MockObject\\Stub\\Stub",
+        "PHPUnit\\Framework\\MockObject\\UnknownClassException",
+        "PHPUnit\\Framework\\MockObject\\UnknownTraitException",
+        "PHPUnit\\Framework\\MockObject\\UnknownTypeException",
+        "PHPUnit\\Framework\\MockObject\\Verifiable",
+        "PHPUnit\\Framework\\NoChildTestSuiteException",
+        "PHPUnit\\Framework\\OutputError",
+        "PHPUnit\\Framework\\PHPTAssertionFailedError",
+        "PHPUnit\\Framework\\Reorderable",
+        "PHPUnit\\Framework\\RiskyTestError",
+        "PHPUnit\\Framework\\SelfDescribing",
+        "PHPUnit\\Framework\\SkippedTest",
+        "PHPUnit\\Framework\\SkippedTestCase",
+        "PHPUnit\\Framework\\SkippedTestError",
+        "PHPUnit\\Framework\\SkippedTestSuiteError",
+        "PHPUnit\\Framework\\SyntheticError",
+        "PHPUnit\\Framework\\SyntheticSkippedError",
+        "PHPUnit\\Framework\\Test",
+        "PHPUnit\\Framework\\TestBuilder",
+        "PHPUnit\\Framework\\TestCase",
+        "PHPUnit\\Framework\\TestFailure",
+        "PHPUnit\\Framework\\TestListener",
+        "PHPUnit\\Framework\\TestListenerDefaultImplementation",
+        "PHPUnit\\Framework\\TestResult",
+        "PHPUnit\\Framework\\TestSuite",
+        "PHPUnit\\Framework\\TestSuiteIterator",
+        "PHPUnit\\Framework\\UnintentionallyCoveredCodeError",
+        "PHPUnit\\Framework\\Warning",
+        "PHPUnit\\Framework\\WarningTestCase",
+        "PHPUnit\\Runner\\AfterIncompleteTestHook",
+        "PHPUnit\\Runner\\AfterLastTestHook",
+        "PHPUnit\\Runner\\AfterRiskyTestHook",
+        "PHPUnit\\Runner\\AfterSkippedTestHook",
+        "PHPUnit\\Runner\\AfterSuccessfulTestHook",
+        "PHPUnit\\Runner\\AfterTestErrorHook",
+        "PHPUnit\\Runner\\AfterTestFailureHook",
+        "PHPUnit\\Runner\\AfterTestHook",
+        "PHPUnit\\Runner\\AfterTestWarningHook",
+        "PHPUnit\\Runner\\BaseTestRunner",
+        "PHPUnit\\Runner\\BeforeFirstTestHook",
+        "PHPUnit\\Runner\\BeforeTestHook",
+        "PHPUnit\\Runner\\DefaultTestResultCache",
+        "PHPUnit\\Runner\\Exception",
+        "PHPUnit\\Runner\\Extension\\ExtensionHandler",
+        "PHPUnit\\Runner\\Extension\\PharLoader",
+        "PHPUnit\\Runner\\Filter\\ExcludeGroupFilterIterator",
+        "PHPUnit\\Runner\\Filter\\Factory",
+        "PHPUnit\\Runner\\Filter\\GroupFilterIterator",
+        "PHPUnit\\Runner\\Filter\\IncludeGroupFilterIterator",
+        "PHPUnit\\Runner\\Filter\\NameFilterIterator",
+        "PHPUnit\\Runner\\Hook",
+        "PHPUnit\\Runner\\NullTestResultCache",
+        "PHPUnit\\Runner\\PhptTestCase",
+        "PHPUnit\\Runner\\ResultCacheExtension",
+        "PHPUnit\\Runner\\StandardTestSuiteLoader",
+        "PHPUnit\\Runner\\TestHook",
+        "PHPUnit\\Runner\\TestListenerAdapter",
+        "PHPUnit\\Runner\\TestResultCache",
+        "PHPUnit\\Runner\\TestSuiteLoader",
+        "PHPUnit\\Runner\\TestSuiteSorter",
+        "PHPUnit\\Runner\\Version",
+        "PHPUnit\\TextUI\\CliArguments\\Builder",
+        "PHPUnit\\TextUI\\CliArguments\\Configuration",
+        "PHPUnit\\TextUI\\CliArguments\\Exception",
+        "PHPUnit\\TextUI\\CliArguments\\Mapper",
+        "PHPUnit\\TextUI\\Command",
+        "PHPUnit\\TextUI\\DefaultResultPrinter",
+        "PHPUnit\\TextUI\\Exception",
+        "PHPUnit\\TextUI\\Help",
+        "PHPUnit\\TextUI\\ReflectionException",
+        "PHPUnit\\TextUI\\ResultPrinter",
+        "PHPUnit\\TextUI\\RuntimeException",
+        "PHPUnit\\TextUI\\TestDirectoryNotFoundException",
+        "PHPUnit\\TextUI\\TestFileNotFoundException",
+        "PHPUnit\\TextUI\\TestRunner",
+        "PHPUnit\\TextUI\\TestSuiteMapper",
+        "PHPUnit\\TextUI\\XmlConfiguration\\CodeCoverage\\CodeCoverage",
+        "PHPUnit\\TextUI\\XmlConfiguration\\CodeCoverage\\FilterMapper",
+        "PHPUnit\\TextUI\\XmlConfiguration\\CodeCoverage\\Filter\\Directory",
+        "PHPUnit\\TextUI\\XmlConfiguration\\CodeCoverage\\Filter\\DirectoryCollection",
+        "PHPUnit\\TextUI\\XmlConfiguration\\CodeCoverage\\Filter\\DirectoryCollectionIterator",
+        "PHPUnit\\TextUI\\XmlConfiguration\\CodeCoverage\\Report\\Clover",
+        "PHPUnit\\TextUI\\XmlConfiguration\\CodeCoverage\\Report\\Cobertura",
+        "PHPUnit\\TextUI\\XmlConfiguration\\CodeCoverage\\Report\\Crap4j",
+        "PHPUnit\\TextUI\\XmlConfiguration\\CodeCoverage\\Report\\Html",
+        "PHPUnit\\TextUI\\XmlConfiguration\\CodeCoverage\\Report\\Php",
+        "PHPUnit\\TextUI\\XmlConfiguration\\CodeCoverage\\Report\\Text",
+        "PHPUnit\\TextUI\\XmlConfiguration\\CodeCoverage\\Report\\Xml",
+        "PHPUnit\\TextUI\\XmlConfiguration\\Configuration",
+        "PHPUnit\\TextUI\\XmlConfiguration\\Constant",
+        "PHPUnit\\TextUI\\XmlConfiguration\\ConstantCollection",
+        "PHPUnit\\TextUI\\XmlConfiguration\\ConstantCollectionIterator",
+        "PHPUnit\\TextUI\\XmlConfiguration\\ConvertLogTypes",
+        "PHPUnit\\TextUI\\XmlConfiguration\\CoverageCloverToReport",
+        "PHPUnit\\TextUI\\XmlConfiguration\\CoverageCrap4jToReport",
+        "PHPUnit\\TextUI\\XmlConfiguration\\CoverageHtmlToReport",
+        "PHPUnit\\TextUI\\XmlConfiguration\\CoveragePhpToReport",
+        "PHPUnit\\TextUI\\XmlConfiguration\\CoverageTextToReport",
+        "PHPUnit\\TextUI\\XmlConfiguration\\CoverageXmlToReport",
+        "PHPUnit\\TextUI\\XmlConfiguration\\Directory",
+        "PHPUnit\\TextUI\\XmlConfiguration\\DirectoryCollection",
+        "PHPUnit\\TextUI\\XmlConfiguration\\DirectoryCollectionIterator",
+        "PHPUnit\\TextUI\\XmlConfiguration\\Exception",
+        "PHPUnit\\TextUI\\XmlConfiguration\\Extension",
+        "PHPUnit\\TextUI\\XmlConfiguration\\ExtensionCollection",
+        "PHPUnit\\TextUI\\XmlConfiguration\\ExtensionCollectionIterator",
+        "PHPUnit\\TextUI\\XmlConfiguration\\File",
+        "PHPUnit\\TextUI\\XmlConfiguration\\FileCollection",
+        "PHPUnit\\TextUI\\XmlConfiguration\\FileCollectionIterator",
+        "PHPUnit\\TextUI\\XmlConfiguration\\Generator",
+        "PHPUnit\\TextUI\\XmlConfiguration\\Group",
+        "PHPUnit\\TextUI\\XmlConfiguration\\GroupCollection",
+        "PHPUnit\\TextUI\\XmlConfiguration\\GroupCollectionIterator",
+        "PHPUnit\\TextUI\\XmlConfiguration\\Groups",
+        "PHPUnit\\TextUI\\XmlConfiguration\\IniSetting",
+        "PHPUnit\\TextUI\\XmlConfiguration\\IniSettingCollection",
+        "PHPUnit\\TextUI\\XmlConfiguration\\IniSettingCollectionIterator",
+        "PHPUnit\\TextUI\\XmlConfiguration\\IntroduceCoverageElement",
+        "PHPUnit\\TextUI\\XmlConfiguration\\Loader",
+        "PHPUnit\\TextUI\\XmlConfiguration\\LogToReportMigration",
+        "PHPUnit\\TextUI\\XmlConfiguration\\Logging\\Junit",
+        "PHPUnit\\TextUI\\XmlConfiguration\\Logging\\Logging",
+        "PHPUnit\\TextUI\\XmlConfiguration\\Logging\\TeamCity",
+        "PHPUnit\\TextUI\\XmlConfiguration\\Logging\\TestDox\\Html",
+        "PHPUnit\\TextUI\\XmlConfiguration\\Logging\\TestDox\\Text",
+        "PHPUnit\\TextUI\\XmlConfiguration\\Logging\\TestDox\\Xml",
+        "PHPUnit\\TextUI\\XmlConfiguration\\Logging\\Text",
+        "PHPUnit\\TextUI\\XmlConfiguration\\Migration",
+        "PHPUnit\\TextUI\\XmlConfiguration\\MigrationBuilder",
+        "PHPUnit\\TextUI\\XmlConfiguration\\MigrationBuilderException",
+        "PHPUnit\\TextUI\\XmlConfiguration\\MigrationException",
+        "PHPUnit\\TextUI\\XmlConfiguration\\Migrator",
+        "PHPUnit\\TextUI\\XmlConfiguration\\MoveAttributesFromFilterWhitelistToCoverage",
+        "PHPUnit\\TextUI\\XmlConfiguration\\MoveAttributesFromRootToCoverage",
+        "PHPUnit\\TextUI\\XmlConfiguration\\MoveWhitelistExcludesToCoverage",
+        "PHPUnit\\TextUI\\XmlConfiguration\\MoveWhitelistIncludesToCoverage",
+        "PHPUnit\\TextUI\\XmlConfiguration\\PHPUnit",
+        "PHPUnit\\TextUI\\XmlConfiguration\\Php",
+        "PHPUnit\\TextUI\\XmlConfiguration\\PhpHandler",
+        "PHPUnit\\TextUI\\XmlConfiguration\\RemoveCacheTokensAttribute",
+        "PHPUnit\\TextUI\\XmlConfiguration\\RemoveEmptyFilter",
+        "PHPUnit\\TextUI\\XmlConfiguration\\RemoveLogTypes",
+        "PHPUnit\\TextUI\\XmlConfiguration\\TestDirectory",
+        "PHPUnit\\TextUI\\XmlConfiguration\\TestDirectoryCollection",
+        "PHPUnit\\TextUI\\XmlConfiguration\\TestDirectoryCollectionIterator",
+        "PHPUnit\\TextUI\\XmlConfiguration\\TestFile",
+        "PHPUnit\\TextUI\\XmlConfiguration\\TestFileCollection",
+        "PHPUnit\\TextUI\\XmlConfiguration\\TestFileCollectionIterator",
+        "PHPUnit\\TextUI\\XmlConfiguration\\TestSuite",
+        "PHPUnit\\TextUI\\XmlConfiguration\\TestSuiteCollection",
+        "PHPUnit\\TextUI\\XmlConfiguration\\TestSuiteCollectionIterator",
+        "PHPUnit\\TextUI\\XmlConfiguration\\UpdateSchemaLocationTo93",
+        "PHPUnit\\TextUI\\XmlConfiguration\\Variable",
+        "PHPUnit\\TextUI\\XmlConfiguration\\VariableCollection",
+        "PHPUnit\\TextUI\\XmlConfiguration\\VariableCollectionIterator",
+        "PHPUnit\\Util\\Annotation\\DocBlock",
+        "PHPUnit\\Util\\Annotation\\Registry",
+        "PHPUnit\\Util\\Blacklist",
+        "PHPUnit\\Util\\Cloner",
+        "PHPUnit\\Util\\Color",
+        "PHPUnit\\Util\\ErrorHandler",
+        "PHPUnit\\Util\\Exception",
+        "PHPUnit\\Util\\ExcludeList",
+        "PHPUnit\\Util\\FileLoader",
+        "PHPUnit\\Util\\Filesystem",
+        "PHPUnit\\Util\\Filter",
+        "PHPUnit\\Util\\GlobalState",
+        "PHPUnit\\Util\\InvalidDataSetException",
+        "PHPUnit\\Util\\Json",
+        "PHPUnit\\Util\\Log\\JUnit",
+        "PHPUnit\\Util\\Log\\TeamCity",
+        "PHPUnit\\Util\\PHP\\AbstractPhpProcess",
+        "PHPUnit\\Util\\PHP\\DefaultPhpProcess",
+        "PHPUnit\\Util\\PHP\\WindowsPhpProcess",
+        "PHPUnit\\Util\\Printer",
+        "PHPUnit\\Util\\Reflection",
+        "PHPUnit\\Util\\RegularExpression",
+        "PHPUnit\\Util\\Test",
+        "PHPUnit\\Util\\TestDox\\CliTestDoxPrinter",
+        "PHPUnit\\Util\\TestDox\\HtmlResultPrinter",
+        "PHPUnit\\Util\\TestDox\\NamePrettifier",
+        "PHPUnit\\Util\\TestDox\\ResultPrinter",
+        "PHPUnit\\Util\\TestDox\\TestDoxPrinter",
+        "PHPUnit\\Util\\TestDox\\TextResultPrinter",
+        "PHPUnit\\Util\\TestDox\\XmlResultPrinter",
+        "PHPUnit\\Util\\TextTestListRenderer",
+        "PHPUnit\\Util\\Type",
+        "PHPUnit\\Util\\VersionComparisonOperator",
+        "PHPUnit\\Util\\XdebugFilterScriptGenerator",
+        "PHPUnit\\Util\\Xml",
+        "PHPUnit\\Util\\XmlTestListRenderer",
+        "PHPUnit\\Util\\Xml\\Exception",
+        "PHPUnit\\Util\\Xml\\FailedSchemaDetectionResult",
+        "PHPUnit\\Util\\Xml\\Loader",
+        "PHPUnit\\Util\\Xml\\SchemaDetectionResult",
+        "PHPUnit\\Util\\Xml\\SchemaDetector",
+        "PHPUnit\\Util\\Xml\\SchemaFinder",
+        "PHPUnit\\Util\\Xml\\SnapshotNodeList",
+        "PHPUnit\\Util\\Xml\\SuccessfulSchemaDetectionResult",
+        "PHPUnit\\Util\\Xml\\ValidationResult",
+        "PHPUnit\\Util\\Xml\\Validator"
+      ],
+      "version": "9.6.39"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "6977848d482e18a3524e33d2b096b2c5ffe9aed0b92d7fafab9cd406a42d39a3",
+          "strip_prefix": "sebastianbergmann-cli-parser-2b56bea",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/cli-parser/zipball/2b56bea83a09de3ac06bb18b92f068e60cc6f50b"
+          ]
+        }
+      ],
+      "deps": [],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "sebastian/cli-parser",
+          "require": {
+            "php": ">=7.3"
+          },
+          "type": "library",
+          "version": "1.0.2",
+          "version_normalized": "1.0.2.0"
+        }
+      },
+      "name": "sebastian/cli-parser",
+      "provides": [
+        "SebastianBergmann\\CliParser\\AmbiguousOptionException",
+        "SebastianBergmann\\CliParser\\Exception",
+        "SebastianBergmann\\CliParser\\OptionDoesNotAllowArgumentException",
+        "SebastianBergmann\\CliParser\\Parser",
+        "SebastianBergmann\\CliParser\\RequiredOptionArgumentMissingException",
+        "SebastianBergmann\\CliParser\\UnknownOptionException"
+      ],
+      "version": "1.0.2"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "f51e89b8ecce2a310a2cef0d7e8256378540fe1da91daa7a25a5e50c0ae87413",
+          "strip_prefix": "sebastianbergmann-code-unit-1fc9f64",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/code-unit/zipball/1fc9f64c0927627ef78ba436c9b17d967e68e120"
+          ]
+        }
+      ],
+      "deps": [],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "sebastian/code-unit",
+          "require": {
+            "php": ">=7.3"
+          },
+          "type": "library",
+          "version": "1.0.8",
+          "version_normalized": "1.0.8.0"
+        }
+      },
+      "name": "sebastian/code-unit",
+      "provides": [
+        "SebastianBergmann\\CodeUnit\\ClassMethodUnit",
+        "SebastianBergmann\\CodeUnit\\ClassUnit",
+        "SebastianBergmann\\CodeUnit\\CodeUnit",
+        "SebastianBergmann\\CodeUnit\\CodeUnitCollection",
+        "SebastianBergmann\\CodeUnit\\CodeUnitCollectionIterator",
+        "SebastianBergmann\\CodeUnit\\Exception",
+        "SebastianBergmann\\CodeUnit\\FunctionUnit",
+        "SebastianBergmann\\CodeUnit\\InterfaceMethodUnit",
+        "SebastianBergmann\\CodeUnit\\InterfaceUnit",
+        "SebastianBergmann\\CodeUnit\\InvalidCodeUnitException",
+        "SebastianBergmann\\CodeUnit\\Mapper",
+        "SebastianBergmann\\CodeUnit\\NoTraitException",
+        "SebastianBergmann\\CodeUnit\\ReflectionException",
+        "SebastianBergmann\\CodeUnit\\TraitMethodUnit",
+        "SebastianBergmann\\CodeUnit\\TraitUnit"
+      ],
+      "version": "1.0.8"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "4a6a9beb03ba89c65df74e0200eef997aed640f362a94a224e61aa3ffe5f32c0",
+          "strip_prefix": "sebastianbergmann-code-unit-reverse-lookup-ac91f01",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/code-unit-reverse-lookup/zipball/ac91f01ccec49fb77bdc6fd1e548bc70f7faa3e5"
+          ]
+        }
+      ],
+      "deps": [],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "sebastian/code-unit-reverse-lookup",
+          "require": {
+            "php": ">=7.3"
+          },
+          "type": "library",
+          "version": "2.0.3",
+          "version_normalized": "2.0.3.0"
+        }
+      },
+      "name": "sebastian/code-unit-reverse-lookup",
+      "provides": [
+        "SebastianBergmann\\CodeUnitReverseLookup\\Wizard"
+      ],
+      "version": "2.0.3"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "2be31fd7f367bca3d6353a3be9dcab6089ad767512d2378cfbebb4c65e0d4dab",
+          "strip_prefix": "sebastianbergmann-comparator-e4df00b",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/comparator/zipball/e4df00b9b3571187db2831ae9aada2c6efbd715d"
+          ]
+        }
+      ],
+      "deps": [
+        "sebastian/diff",
+        "sebastian/exporter"
+      ],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "sebastian/comparator",
+          "require": {
+            "php": ">=7.3",
+            "sebastian/diff": "^4.0",
+            "sebastian/exporter": "^4.0"
+          },
+          "type": "library",
+          "version": "4.0.10",
+          "version_normalized": "4.0.10.0"
+        }
+      },
+      "name": "sebastian/comparator",
+      "provides": [
+        "SebastianBergmann\\Comparator\\ArrayComparator",
+        "SebastianBergmann\\Comparator\\Comparator",
+        "SebastianBergmann\\Comparator\\ComparisonFailure",
+        "SebastianBergmann\\Comparator\\DOMNodeComparator",
+        "SebastianBergmann\\Comparator\\DateTimeComparator",
+        "SebastianBergmann\\Comparator\\DoubleComparator",
+        "SebastianBergmann\\Comparator\\Exception",
+        "SebastianBergmann\\Comparator\\ExceptionComparator",
+        "SebastianBergmann\\Comparator\\Factory",
+        "SebastianBergmann\\Comparator\\MockObjectComparator",
+        "SebastianBergmann\\Comparator\\NumericComparator",
+        "SebastianBergmann\\Comparator\\ObjectComparator",
+        "SebastianBergmann\\Comparator\\ResourceComparator",
+        "SebastianBergmann\\Comparator\\RuntimeException",
+        "SebastianBergmann\\Comparator\\ScalarComparator",
+        "SebastianBergmann\\Comparator\\SplObjectStorageComparator",
+        "SebastianBergmann\\Comparator\\TypeComparator"
+      ],
+      "version": "4.0.10"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "cf9c65e4ff20ad35af517f646980680fe8634c8a55c50c74f1a37af6d1371ccd",
+          "strip_prefix": "sebastianbergmann-complexity-25f207c",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/complexity/zipball/25f207c40d62b8b7aa32f5ab026c53561964053a"
+          ]
+        }
+      ],
+      "deps": [
+        "nikic/php-parser"
+      ],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "sebastian/complexity",
+          "require": {
+            "nikic/php-parser": "^4.18 || ^5.0",
+            "php": ">=7.3"
+          },
+          "type": "library",
+          "version": "2.0.3",
+          "version_normalized": "2.0.3.0"
+        }
+      },
+      "name": "sebastian/complexity",
+      "provides": [
+        "SebastianBergmann\\Complexity\\Calculator",
+        "SebastianBergmann\\Complexity\\Complexity",
+        "SebastianBergmann\\Complexity\\ComplexityCalculatingVisitor",
+        "SebastianBergmann\\Complexity\\ComplexityCollection",
+        "SebastianBergmann\\Complexity\\ComplexityCollectionIterator",
+        "SebastianBergmann\\Complexity\\CyclomaticComplexityCalculatingVisitor",
+        "SebastianBergmann\\Complexity\\Exception",
+        "SebastianBergmann\\Complexity\\RuntimeException"
+      ],
+      "version": "2.0.3"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "b7a65f298dbcd8897ad0524bce9a20129878153d6ce50764fef238e6eac8bdb0",
+          "strip_prefix": "sebastianbergmann-diff-ba01945",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/diff/zipball/ba01945089c3a293b01ba9badc29ad55b106b0bc"
+          ]
+        }
+      ],
+      "deps": [],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "sebastian/diff",
+          "require": {
+            "php": ">=7.3"
+          },
+          "type": "library",
+          "version": "4.0.6",
+          "version_normalized": "4.0.6.0"
+        }
+      },
+      "name": "sebastian/diff",
+      "provides": [
+        "SebastianBergmann\\Diff\\Chunk",
+        "SebastianBergmann\\Diff\\ConfigurationException",
+        "SebastianBergmann\\Diff\\Diff",
+        "SebastianBergmann\\Diff\\Differ",
+        "SebastianBergmann\\Diff\\Exception",
+        "SebastianBergmann\\Diff\\InvalidArgumentException",
+        "SebastianBergmann\\Diff\\Line",
+        "SebastianBergmann\\Diff\\LongestCommonSubsequenceCalculator",
+        "SebastianBergmann\\Diff\\MemoryEfficientLongestCommonSubsequenceCalculator",
+        "SebastianBergmann\\Diff\\Output\\AbstractChunkOutputBuilder",
+        "SebastianBergmann\\Diff\\Output\\DiffOnlyOutputBuilder",
+        "SebastianBergmann\\Diff\\Output\\DiffOutputBuilderInterface",
+        "SebastianBergmann\\Diff\\Output\\StrictUnifiedDiffOutputBuilder",
+        "SebastianBergmann\\Diff\\Output\\UnifiedDiffOutputBuilder",
+        "SebastianBergmann\\Diff\\Parser",
+        "SebastianBergmann\\Diff\\TimeEfficientLongestCommonSubsequenceCalculator"
+      ],
+      "version": "4.0.6"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "f653465ac3278f2109df985a8cfab6bb8a0524f4f0861d4e993f001b872d0408",
+          "strip_prefix": "sebastianbergmann-environment-830c43a",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/environment/zipball/830c43a844f1f8d5b7a1f6d6076b784454d8b7ed"
+          ]
+        }
+      ],
+      "deps": [],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "sebastian/environment",
+          "require": {
+            "php": ">=7.3"
+          },
+          "type": "library",
+          "version": "5.1.5",
+          "version_normalized": "5.1.5.0"
+        }
+      },
+      "name": "sebastian/environment",
+      "provides": [
+        "SebastianBergmann\\Environment\\Console",
+        "SebastianBergmann\\Environment\\OperatingSystem",
+        "SebastianBergmann\\Environment\\Runtime"
+      ],
+      "version": "5.1.5"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "abe979ab6624fab6358a520fff2af5fdb052ea9b50817d9a1de87be2d659d1d6",
+          "strip_prefix": "sebastianbergmann-exporter-4352c1a",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/exporter/zipball/4352c1a3df741a7ba9e61af6fed51d1fee41cbf7"
+          ]
+        }
+      ],
+      "deps": [
+        "sebastian/recursion-context"
+      ],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "sebastian/exporter",
+          "require": {
+            "php": ">=7.3",
+            "sebastian/recursion-context": "^4.0"
+          },
+          "type": "library",
+          "version": "4.0.9",
+          "version_normalized": "4.0.9.0"
+        }
+      },
+      "name": "sebastian/exporter",
+      "provides": [
+        "SebastianBergmann\\Exporter\\Exporter"
+      ],
+      "version": "4.0.9"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "d988a1c4ec450cec9ee6f7b50f96f7ab61815267cb8be35e517190c4fb5bc125",
+          "strip_prefix": "sebastianbergmann-global-state-b678131",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/global-state/zipball/b6781316bdcd28260904e7cc18ec983d0d2ef4f6"
+          ]
+        }
+      ],
+      "deps": [
+        "sebastian/object-reflector",
+        "sebastian/recursion-context"
+      ],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "sebastian/global-state",
+          "require": {
+            "php": ">=7.3",
+            "sebastian/object-reflector": "^2.0",
+            "sebastian/recursion-context": "^4.0"
+          },
+          "type": "library",
+          "version": "5.0.8",
+          "version_normalized": "5.0.8.0"
+        }
+      },
+      "name": "sebastian/global-state",
+      "provides": [
+        "SebastianBergmann\\GlobalState\\CodeExporter",
+        "SebastianBergmann\\GlobalState\\Exception",
+        "SebastianBergmann\\GlobalState\\ExcludeList",
+        "SebastianBergmann\\GlobalState\\Restorer",
+        "SebastianBergmann\\GlobalState\\RuntimeException",
+        "SebastianBergmann\\GlobalState\\Snapshot"
+      ],
+      "version": "5.0.8"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "4fa88d32b1bdf8d2b0136bdfd9c591360a9867a2609c0ee3d7d857cdf2d28af9",
+          "strip_prefix": "sebastianbergmann-lines-of-code-e1e4a17",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/lines-of-code/zipball/e1e4a170560925c26d424b6a03aed157e7dcc5c5"
+          ]
+        }
+      ],
+      "deps": [
+        "nikic/php-parser"
+      ],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "sebastian/lines-of-code",
+          "require": {
+            "nikic/php-parser": "^4.18 || ^5.0",
+            "php": ">=7.3"
+          },
+          "type": "library",
+          "version": "1.0.4",
+          "version_normalized": "1.0.4.0"
+        }
+      },
+      "name": "sebastian/lines-of-code",
+      "provides": [
+        "SebastianBergmann\\LinesOfCode\\Counter",
+        "SebastianBergmann\\LinesOfCode\\Exception",
+        "SebastianBergmann\\LinesOfCode\\IllogicalValuesException",
+        "SebastianBergmann\\LinesOfCode\\LineCountingVisitor",
+        "SebastianBergmann\\LinesOfCode\\LinesOfCode",
+        "SebastianBergmann\\LinesOfCode\\NegativeValueException",
+        "SebastianBergmann\\LinesOfCode\\RuntimeException"
+      ],
+      "version": "1.0.4"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "c132dcacda3e4e0967aeabf068fa83f3f492a351c34bcd8f5101227ec01f0585",
+          "strip_prefix": "sebastianbergmann-object-enumerator-5c9eeac",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/object-enumerator/zipball/5c9eeac41b290a3712d88851518825ad78f45c71"
+          ]
+        }
+      ],
+      "deps": [
+        "sebastian/object-reflector",
+        "sebastian/recursion-context"
+      ],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "sebastian/object-enumerator",
+          "require": {
+            "php": ">=7.3",
+            "sebastian/object-reflector": "^2.0",
+            "sebastian/recursion-context": "^4.0"
+          },
+          "type": "library",
+          "version": "4.0.4",
+          "version_normalized": "4.0.4.0"
+        }
+      },
+      "name": "sebastian/object-enumerator",
+      "provides": [
+        "SebastianBergmann\\ObjectEnumerator\\Enumerator",
+        "SebastianBergmann\\ObjectEnumerator\\Exception",
+        "SebastianBergmann\\ObjectEnumerator\\InvalidArgumentException"
+      ],
+      "version": "4.0.4"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "4f673297cc7e85c41c8658c202e01ead4adae48d6c870ec070941bcfb50bb53c",
+          "strip_prefix": "sebastianbergmann-object-reflector-b4f479e",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/object-reflector/zipball/b4f479ebdbf63ac605d183ece17d8d7fe49c15c7"
+          ]
+        }
+      ],
+      "deps": [],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "sebastian/object-reflector",
+          "require": {
+            "php": ">=7.3"
+          },
+          "type": "library",
+          "version": "2.0.4",
+          "version_normalized": "2.0.4.0"
+        }
+      },
+      "name": "sebastian/object-reflector",
+      "provides": [
+        "SebastianBergmann\\ObjectReflector\\Exception",
+        "SebastianBergmann\\ObjectReflector\\InvalidArgumentException",
+        "SebastianBergmann\\ObjectReflector\\ObjectReflector"
+      ],
+      "version": "2.0.4"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "feb58753673125c8410b3009f33b6ba352837cf98bb2a8b60bed6185a3d0a86e",
+          "strip_prefix": "sebastianbergmann-recursion-context-c85be69",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/recursion-context/zipball/c85be6922b7fd365942b986b9a50397d65407611"
+          ]
+        }
+      ],
+      "deps": [],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "sebastian/recursion-context",
+          "require": {
+            "php": ">=7.3"
+          },
+          "type": "library",
+          "version": "4.0.7",
+          "version_normalized": "4.0.7.0"
+        }
+      },
+      "name": "sebastian/recursion-context",
+      "provides": [
+        "SebastianBergmann\\RecursionContext\\Context",
+        "SebastianBergmann\\RecursionContext\\Exception",
+        "SebastianBergmann\\RecursionContext\\InvalidArgumentException"
+      ],
+      "version": "4.0.7"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "c246e970082c25dcb0aa733fb4e77a70fa94bd7cb46c2d24f9be65fd74c3d3a0",
+          "strip_prefix": "sebastianbergmann-resource-operations-05d5692",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/resource-operations/zipball/05d5692a7993ecccd56a03e40cd7e5b09b1d404e"
+          ]
+        }
+      ],
+      "deps": [],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "sebastian/resource-operations",
+          "require": {
+            "php": ">=7.3"
+          },
+          "type": "library",
+          "version": "3.0.4",
+          "version_normalized": "3.0.4.0"
+        }
+      },
+      "name": "sebastian/resource-operations",
+      "provides": [
+        "SebastianBergmann\\ResourceOperations\\ResourceOperations"
+      ],
+      "version": "3.0.4"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "8507e504e5e67b8ac937a96373d980464fd8c1fa7211dd3f14fe2e2cccda6e2f",
+          "strip_prefix": "sebastianbergmann-type-75e2c2a",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/type/zipball/75e2c2a32f5e0b3aef905b9ed0b179b953b3d7c7"
+          ]
+        }
+      ],
+      "deps": [],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "sebastian/type",
+          "require": {
+            "php": ">=7.3"
+          },
+          "type": "library",
+          "version": "3.2.1",
+          "version_normalized": "3.2.1.0"
+        }
+      },
+      "name": "sebastian/type",
+      "provides": [
+        "SebastianBergmann\\Type\\CallableType",
+        "SebastianBergmann\\Type\\Exception",
+        "SebastianBergmann\\Type\\FalseType",
+        "SebastianBergmann\\Type\\GenericObjectType",
+        "SebastianBergmann\\Type\\IntersectionType",
+        "SebastianBergmann\\Type\\IterableType",
+        "SebastianBergmann\\Type\\MixedType",
+        "SebastianBergmann\\Type\\NeverType",
+        "SebastianBergmann\\Type\\NullType",
+        "SebastianBergmann\\Type\\ObjectType",
+        "SebastianBergmann\\Type\\Parameter",
+        "SebastianBergmann\\Type\\ReflectionMapper",
+        "SebastianBergmann\\Type\\RuntimeException",
+        "SebastianBergmann\\Type\\SimpleType",
+        "SebastianBergmann\\Type\\StaticType",
+        "SebastianBergmann\\Type\\TrueType",
+        "SebastianBergmann\\Type\\Type",
+        "SebastianBergmann\\Type\\TypeName",
+        "SebastianBergmann\\Type\\UnionType",
+        "SebastianBergmann\\Type\\UnknownType",
+        "SebastianBergmann\\Type\\VoidType"
+      ],
+      "version": "3.2.1"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "e1c5424e05207360f511745290144dcad1df69f1789fd97eb0d1819a145f47af",
+          "strip_prefix": "sebastianbergmann-version-c6c1022",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/sebastianbergmann/version/zipball/c6c1022351a901512170118436c764e473f6de8c"
+          ]
+        }
+      ],
+      "deps": [],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "sebastian/version",
+          "require": {
+            "php": ">=7.3"
+          },
+          "type": "library",
+          "version": "3.0.2",
+          "version_normalized": "3.0.2.0"
+        }
+      },
+      "name": "sebastian/version",
+      "provides": [
+        "SebastianBergmann\\Version"
+      ],
+      "version": "3.0.2"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "1e9d6a207878ecb85c948cb5b569a77f20bdcd99666ce2f03479dab175198524",
+          "strip_prefix": "theseer-tokenizer-b7489ce",
+          "type": "zip",
+          "urls": [
+            "https://api.github.com/repos/theseer/tokenizer/zipball/b7489ce515e168639d17feec34b8847c326b0b3c"
+          ]
+        }
+      ],
+      "deps": [],
+      "dev": true,
+      "extra": {
+        "composer_functions": [],
+        "composer_manifest": {
+          "autoload": {
+            "classmap": [
+              "src/"
+            ]
+          },
+          "name": "theseer/tokenizer",
+          "require": {
+            "ext-dom": "*",
+            "ext-tokenizer": "*",
+            "ext-xmlwriter": "*",
+            "php": "^7.2 || ^8.0"
+          },
+          "type": "library",
+          "version": "1.3.1",
+          "version_normalized": "1.3.1.0"
+        }
+      },
+      "name": "theseer/tokenizer",
+      "provides": [
+        "TheSeer\\Tokenizer\\Exception",
+        "TheSeer\\Tokenizer\\NamespaceUri",
+        "TheSeer\\Tokenizer\\NamespaceUriException",
+        "TheSeer\\Tokenizer\\Token",
+        "TheSeer\\Tokenizer\\TokenCollection",
+        "TheSeer\\Tokenizer\\TokenCollectionException",
+        "TheSeer\\Tokenizer\\Tokenizer",
+        "TheSeer\\Tokenizer\\XMLSerializer"
+      ],
+      "version": "1.3.1"
+    }
+  ],
+  "schema": 1
+}

@@ -874,3 +874,23 @@ func TestQuotedClassesOfComposerPackages(t *testing.T) {
 		})
 	}
 }
+
+func TestATestRunsTheLockedPHPUnit(t *testing.T) {
+	const (
+		directives = "# gazelle:dx_external composer app/composer.lock.json\n"
+		second     = "# gazelle:dx_external composer app/other/composer.lock.json\n"
+		held       = `{"ecosystem": "composer", "packages": [{"name": "phpunit/phpunit", "provides": []}]}`
+		other      = `{"ecosystem": "composer", "packages": [{"name": "acme/log", "provides": ["Acme\\Log"]}]}`
+	)
+	test := "<?php\nnew \\Own();\nfinal class MainTest extends \\PHPUnit\\Framework\\TestCase {}\n"
+	for _, tc := range []struct{ name, directives, lock, second, want string }{
+		{"locked", directives, held, "", `[":own", "@composer//phpunit/phpunit"]`},
+		{"not locked", directives, other, "", `[":own"]`},
+		{"in two locks", directives + second, held, held, `[":own"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{"composer.lock.json": tc.lock, "other/composer.lock.json": tc.second, "MainTest.php": test, "Own.php": "<?php\nclass Own {}\n"}
+			fixture.CheckMergedDeps(t, NewLanguage, files, tc.directives+"php_library(name = \"own\", srcs = [\"Own.php\"])\n", tc.want)
+		})
+	}
+}

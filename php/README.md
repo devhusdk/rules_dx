@@ -147,10 +147,32 @@ The lock refuses:
 - packages without a zip dist (source-only);
 - a `php` requirement in `composer.json` that excludes the pinned PHP.
 
-Do not depend on `phpunit/phpunit` from the lock. `php_test` uses the pinned
-PHPUnit phar, also when `composer.json` asks for another version.
-
 ## Tests
+
+### Choose the PHPUnit version
+
+Add `phpunit/phpunit` to `composer.json` and lock it. `php_test` then runs that
+version:
+
+```python
+php_test(
+    name = "app_test",
+    srcs = ["tests/AppTest.php"],
+    deps = [":app", "@composer//phpunit/phpunit"],
+)
+```
+
+`dx generate` adds this dep for you. When no lock has PHPUnit, or `deps` does
+not list it, the test runs the PHPUnit that rules_dx pins. When two locks in
+scope have it and neither is your main `composer` lock, add the dep yourself.
+
+You need PHPUnit 9.6 or newer. Within major versions 10, 11 and 12, you need
+10.5, 11.5 and 12.5.
+
+Your `phpunit.xml` must have a schema that your PHPUnit version reads. Run
+`phpunit --migrate-configuration` to update an old file.
+
+### What fails a test
 
 `php_test` runs PHPUnit with every PHP error level reported. Besides a failed
 assertion, these fail the test:
@@ -159,6 +181,10 @@ assertion, these fail the test:
 - a risky test, such as one without assertions;
 - output the test does not expect;
 - an empty suite.
+
+With PHPUnit 9, 10 or 11, a deprecation, notice or warning raised outside a
+test, such as while a file loads or in a data provider, is printed and does not
+fail the test. With PHPUnit 9, a `--test_filter` that matches nothing passes.
 
 The `failOn` settings of a `config` file do not change this. Its `beStrictAbout`
 settings do count. To allow tests without assertions, set
@@ -176,9 +202,9 @@ php_test(
 
 `dx generate` keeps a `config` you set that names another file.
 
-The pinned PHPUnit does not read annotations in comments, such as
-`@dataProvider`, `@depends` or `@test`. A test that gets its arguments from an
-annotation fails with `Too few arguments`. `php_test` also fails, and names the
+PHPUnit 12 and newer, the pinned one included, do not read annotations in
+comments, such as `@dataProvider`, `@depends` or `@test`. A test that gets its
+arguments from an annotation fails with `Too few arguments`. `php_test` also fails, and names the
 method and the attribute to add, when only an annotation says that:
 
 - a method is a test (`@test`);

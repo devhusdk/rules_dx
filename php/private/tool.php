@@ -322,7 +322,7 @@ function stage(string $path, string $target): void
 function writeBootstrap(string $out, ?string $bootstrap): void
 {
     $script =
-        "<?php\n\nrequire __DIR__ . '/autoload.php';\nDx\\PhpUnit\\UnreadAnnotations::register();\n";
+        "<?php\n\nrequire __DIR__ . '/autoload.php';\nif ((int) \\PHPUnit\\Runner\\Version::id() >= 12) {\n    Dx\\PhpUnit\\UnreadAnnotations::register();\n}\n";
     if ($bootstrap === null) {
         writeFile($out . "/vendor/bootstrap.php", $script);
         return;

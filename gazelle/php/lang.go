@@ -78,6 +78,11 @@ func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remot
 		names = withoutLoaded(c, ix, names, spec.External)
 		raw = common.WrapImportSet(names)
 	}
+	if r.Kind() == TestKind {
+		if locked, found := common.SoleLockedPackage(c, "composer", phpunitPackage); found {
+			spec.TypesConfigs = append(spec.TypesConfigs, locked.String())
+		}
+	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
 	resolveData(c, ix, r, from)
 }

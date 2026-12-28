@@ -4,6 +4,9 @@ use dx_lock::Error;
 use dx_lockfiles::beam_terms::{Term, erlang, option};
 use std::io::{self, Cursor, Read};
 
+const MAKE: &str = ":elixir_make";
+const MAKE_PACKAGE: &str = "{:elixir_make";
+const MIX_EXS: &str = "mix.exs";
 const APP_IMPORT: &str = "app:";
 const CONTENTS: &str = "contents.tar.gz";
 const CREATE: &str = "Module.create";
@@ -107,7 +110,17 @@ fn namespace(app: &str, names: &BTreeSet<String>) -> Option<String> {
         .then_some(name)
 }
 
-pub(crate) fn in_release(tarball: &[u8]) -> Result<BTreeSet<String>, Error> {
+#[derive(Default)]
+pub(crate) struct Contents {
+    pub(crate) has_c_code: bool,
+    pub(crate) provides: BTreeSet<String>,
+}
+
+fn runs_make(app: &str, mix_exs: &str) -> bool {
+    !MAKE.ends_with(app) && mix_exs.replace(MAKE_PACKAGE, "").contains(MAKE)
+}
+
+pub(crate) fn in_release(tarball: &[u8]) -> Result<Contents, Error> {
     let failed = |error: io::Error| Error::new(error.to_string());
     let mut metadata = None;
     let mut contents = None;
@@ -127,22 +140,24 @@ pub(crate) fn in_release(tarball: &[u8]) -> Result<BTreeSet<String>, Error> {
     .map_err(failed)?;
     let missing = |name: &str| Error::new(format!("the package has no {name}"));
     let app = application(&metadata.ok_or_else(|| missing(METADATA))?)?;
-    provided(&app, &contents.ok_or_else(|| missing(CONTENTS))?, |path| {
+    contents_of(&app, &contents.ok_or_else(|| missing(CONTENTS))?, |path| {
         Some(path)
     })
 }
 
-pub(crate) fn in_repository(app: &str, archive: &[u8]) -> Result<BTreeSet<String>, Error> {
-    provided(app, archive, |path| {
+pub(crate) fn in_repository(app: &str, archive: &[u8]) -> Result<Contents, Error> {
+    contents_of(app, archive, |path| {
         path.split_once('/').map(|(_, inside)| inside)
     })
 }
 
-fn provided(
+fn contents_of(
     app: &str,
     archive: &[u8],
     inside: impl Fn(&str) -> Option<&str>,
-) -> Result<BTreeSet<String>, Error> {
+) -> Result<Contents, Error> {
+    let mut has_c_src = false;
+    let mut made = None;
     let mut names = BTreeSet::from([format!("{APP_IMPORT}{app}")]);
     visit(
         Cursor::new(archive),
@@ -152,7 +167,10 @@ fn provided(
             let Some(path) = inside(path).filter(|_| kind == EntryKind::File) else {
                 return Ok(());
             };
-            if let Some(module) = erlang_module(path) {
+            has_c_src |= path.starts_with("c_src/");
+            if path == MIX_EXS {
+                made = Some(runs_make(app, &String::from_utf8_lossy(&read(body)?)));
+            } else if let Some(module) = erlang_module(path) {
                 let _new: bool = names.insert(module.to_owned());
             } else if is_elixir_source(path) {
                 names.extend(elixir_modules(&String::from_utf8_lossy(&read(body)?)));
@@ -162,7 +180,10 @@ fn provided(
     )
     .map_err(|error| Error::new(error.to_string()))?;
     names.extend(namespace(app, &names));
-    Ok(names)
+    Ok(Contents {
+        has_c_code: made.unwrap_or(has_c_src),
+        provides: names,
+    })
 }
 
 #[cfg(test)]
@@ -197,6 +218,30 @@ mod tests {
         ] {
             let found: Vec<String> = elixir_modules(source).into_iter().collect();
             assert_eq!(found, want, "{source}");
+        }
+    }
+
+    #[test]
+    fn a_package_that_compiles_with_make_has_c_code() {
+        for (app, mix_exs, want) in [
+            (
+                "lazy_html",
+                "compilers: [:elixir_make] ++ Mix.compilers(), deps: [{:elixir_make, \"~> 0.9\"}]",
+                true,
+            ),
+            (
+                "cc_precompiler",
+                "deps: [{:elixir_make, \"~> 0.9\"}]",
+                false,
+            ),
+            ("elixir_make", "app: :elixir_make", false),
+            (
+                "file_system",
+                "compilers: [:file_system | Mix.compilers()]",
+                false,
+            ),
+        ] {
+            assert_eq!(runs_make(app, mix_exs), want, "{app}");
         }
     }
 

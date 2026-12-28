@@ -96,11 +96,47 @@ elixir_app(
 ```
 
 - The version and the download still come from `hex.lock.json`.
+- The folder `third_party` needs a `BUILD.bazel` too. It may be empty.
 - Name the target like the package, so that `@hex//jason` finds it.
 - Another package of the hub is `//<name>`, for example `//decimal`.
 - The annotations of the root module apply to every hub. Those of a dependency
   apply only to the hubs it declares.
 - An annotation for a package that no lock holds is an error.
+
+### Packages with C code
+
+`exqlite`, the SQLite driver, builds with its C code and needs nothing from
+you. dx doesn't build the C code of any other package. The package still
+builds, but calls into that code fail when the program runs. When dx writes
+`hex.lock.json`, it prints a warning that names each such package.
+
+To build the C code, write
+[your own BUILD file](#your-own-build-file-for-a-package) with an `erlang_nif`:
+
+```starlark
+load("@rules_dx//elixir:defs.bzl", "elixir_app")
+load("@rules_dx//erlang:defs.bzl", "erlang_nif")
+
+erlang_nif(
+    name = "bcrypt_nif",
+    srcs = glob(["c_src/*.c", "c_src/*.h"]),
+    copts = ["-w"],
+)
+
+elixir_app(
+    name = "bcrypt_elixir",
+    app_version = "3.3.2",
+    mix_exs = "mix.exs",
+    nifs = [":bcrypt_nif"],
+    visibility = ["//visibility:public"],
+    warnings_as_errors = False,
+    deps = ["//comeonin"],
+)
+```
+
+- Name the `erlang_nif` like the library that the package loads from `priv/`.
+- `-w` turns off the C warnings, which are errors by default.
+- Copy the `-D` options of its `Makefile` to `local_defines`.
 
 ### Adopt a Mix project
 

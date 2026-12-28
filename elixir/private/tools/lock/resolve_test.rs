@@ -2,7 +2,7 @@
 mod tests {
     use dx_archive::gzip;
     use dx_archive_testing::RawTar;
-    use dx_lock::{Download, Error, Lock, Outcome, Scratch, Spec};
+    use dx_lock::{Download, Error, Lock, Outcome, Resolver as _, Scratch, Spec};
     use dx_lock_testing::{FixtureFetch, NoFetch};
     use elixir_lock::Hex;
     use std::fs;
@@ -468,6 +468,42 @@ end
         let names =
             ["Other", "Other.Client", "app:other", "other", "other_http"].map(str::to_owned);
         assert_eq!(provides, Ok(names.to_vec()));
+    }
+
+    #[test]
+    fn c_code_that_dx_does_not_build_gives_a_warning() {
+        for (name, file, want) in [
+            ("jiffy", "c_src/jiffy.c", true),
+            ("exqlite", "c_src/sqlite3_nif.c", false),
+            ("cowlib", "src/cowlib.erl", false),
+        ] {
+            let served = release(
+                &format!("{{<<\"app\">>,<<\"{name}\">>}}.\n"),
+                &[(file, b"")],
+            );
+            let mix_lock = format!(
+                "%{{\n  \"{name}\": {{:hex, :{name}, \"1.0.0\", \"\", [:rebar3], [], \"hexpm\", \"{}\"}},\n}}\n",
+                dx_digest::sha256_hex(&served.0)
+            );
+            let dir = set(&[
+                ("mix.exs", &mix_exs(&format!("{{:{name}, \"1.0.0\"}}"))),
+                ("mix.lock", &mix_lock),
+            ]);
+            let spec = spec();
+            let hex = Hex::new(&spec, &served, |_: &Scratch| Err(Error::new("mix ran")));
+            assert_eq!(
+                dx_lock_testing::lock(&spec, dir.path(), &hex, &NoFetch),
+                Ok(Outcome::Written)
+            );
+            let text = fs::read_to_string(dir.path().join(spec.lock_name())).expect("lock");
+            let warnings = hex.warnings(&Lock::from_json(&text).expect("lock"));
+            let annotation = format!("hex.annotation(package = \"{name}\"");
+            assert_eq!(warnings.len(), usize::from(want), "{name}");
+            assert!(
+                warnings.iter().all(|warning| warning.contains(&annotation)),
+                "{warnings:?}"
+            );
+        }
     }
 
     #[test]

@@ -1,12 +1,18 @@
-load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
+
+exports_files(
+    ["nifs.json"],
+    visibility = ["//elixir/private/tools/lock:__pkg__"],
+)
 
 module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
+        "*.json",
     ]) + ["BUILD.bazel"],
 )
 
@@ -17,4 +23,9 @@ starlark_library(
         "hex_repo.bzl",
         "hub.bzl",
     ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["nifs.json"],
 )

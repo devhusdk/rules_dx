@@ -3,7 +3,7 @@ load("@rules_dx//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library", "
 load("@rules_dx//thrift:rust.bzl", "thrift_rust_library")
 
 thrift_library(
-    name = "multi",
+    name = "multi_thrift",
     srcs = [
         "path.thrift",
         "point.thrift",
@@ -12,20 +12,20 @@ thrift_library(
 )
 
 thrift_cc_library(
-    name = "multi_cc",
+    name = "multi_thrift_cc",
     visibility = ["//visibility:public"],
-    deps = [":multi"],
+    deps = [":multi_thrift"],
 )
 
 thrift_java_library(
-    name = "multi_java",
+    name = "multi_thrift_java",
     visibility = ["//visibility:public"],
-    deps = [":multi"],
+    deps = [":multi_thrift"],
 )
 
 thrift_rust_library(
-    name = "multi_rust",
-    library = ":multi",
+    name = "multi_thrift_rust",
+    library = ":multi_thrift",
     visibility = ["//visibility:public"],
 )
 

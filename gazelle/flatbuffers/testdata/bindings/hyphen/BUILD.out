@@ -2,21 +2,21 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_java_library", "flatbuffers_library")
 
 flatbuffers_library(
-    name = "hyphen",
+    name = "hyphen_fbs",
     srcs = ["odd-name.fbs"],
     visibility = ["//visibility:public"],
 )
 
 flatbuffers_cc_library(
-    name = "hyphen_cc",
+    name = "hyphen_fbs_cc",
     visibility = ["//visibility:public"],
-    deps = [":hyphen"],
+    deps = [":hyphen_fbs"],
 )
 
 flatbuffers_java_library(
-    name = "hyphen_java",
+    name = "hyphen_fbs_java",
     visibility = ["//visibility:public"],
-    deps = [":hyphen"],
+    deps = [":hyphen_fbs"],
 )
 
 starlark_library(

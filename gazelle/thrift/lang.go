@@ -57,6 +57,7 @@ func generated(source common.IDLSource) common.GeneratedNames {
 func NewLanguage() language.Language {
 	return common.NewIDLLanguage(common.IDLSpec{
 		Name:        languageName,
+		NameSuffix:  "_thrift",
 		Kind:        LibraryKind,
 		Defs:        "thrift:defs.bzl",
 		Exts:        SupportedExts,

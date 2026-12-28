@@ -1,4 +1,4 @@
-#include "avro/api/api.hh"
+#include "avro/api/api_avro.hh"
 #include "capnp/api/kind.capnp.h"
 #include "fbs/api/point_generated.h"
 #include "shape_types.h"

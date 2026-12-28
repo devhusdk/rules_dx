@@ -3,33 +3,33 @@ load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_j
 load("@rules_dx//flatbuffers:rust.bzl", "flatbuffers_rust_library")
 
 flatbuffers_library(
-    name = "user",
+    name = "user_fbs",
     srcs = ["line.fbs"],
     visibility = ["//visibility:public"],
     deps = [
-        "//api",
-        "//named",
+        "//api:api_fbs",
+        "//named:named_fbs",
     ],
 )
 
 flatbuffers_cc_library(
-    name = "user_cc",
+    name = "user_fbs_cc",
     visibility = ["//visibility:public"],
-    deps = [":user"],
+    deps = [":user_fbs"],
 )
 
 flatbuffers_java_library(
-    name = "user_java",
+    name = "user_fbs_java",
     visibility = ["//visibility:public"],
-    deps = [":user"],
+    deps = [":user_fbs"],
 )
 
 flatbuffers_rust_library(
-    name = "user_rust",
-    library = ":user",
+    name = "user_fbs_rust",
+    library = ":user_fbs",
     visibility = ["//visibility:public"],
     deps = [
-        "//api:api_rust",
+        "//api:api_fbs_rust",
         "//named:crate",
     ],
 )

@@ -222,7 +222,7 @@ var writtenAttrs = map[string]attrCheck{
 	},
 	"app": ofKinds(textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return strings.HasPrefix(value, ":")
-	}), "erlang_escript_archive", "erlang_test"),
+	}), "erlang_binary", "erlang_escript_archive", "erlang_test"),
 	"app_description": anyValue,
 	"app_module":      anyValue,
 	"app_name":        anyValue,

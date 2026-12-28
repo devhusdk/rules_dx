@@ -23,6 +23,7 @@ cargo.from_cargo(
         "aarch64-apple-ios",
         "aarch64-apple-ios-sim",
         "aarch64-linux-android",
+        "aarch64-pc-windows-gnullvm",
         "aarch64-pc-windows-msvc",
         "aarch64-unknown-linux-gnu",
         "aarch64-unknown-linux-musl",
@@ -32,6 +33,7 @@ cargo.from_cargo(
         "x86_64-apple-darwin",
         "x86_64-apple-ios",
         "x86_64-linux-android",
+        "x86_64-pc-windows-gnullvm",
         "x86_64-pc-windows-msvc",
         "x86_64-unknown-linux-gnu",
         "x86_64-unknown-linux-musl",
@@ -41,6 +43,7 @@ use_repo(cargo, "crates")
 ```
 
 `platform_triples` lists every platform that rules_dx supports.
+A Windows build from Linux or macOS uses the `gnullvm` triples. A Windows host uses `msvc`.
 
 To add a crate and refresh the lock:
 

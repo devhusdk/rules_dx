@@ -1,0 +1,4 @@
+Checks: '-*,readability-identifier-length'
+CheckOptions:
+  readability-identifier-length.MinimumParameterNameLength: 5
+UseColor: true

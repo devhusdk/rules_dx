@@ -63,7 +63,14 @@ TOOLS = [
         id = "clang_tidy",
         suppressions = markers([ignore(["NOLINT"], [".c", ".cc", ".cpp", ".cu", ".cuh", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".m", ".mm", ".tcc"])]),
         adapters = {"lint": ["c", "cpp", "cuda", "objc", "objcpp"]},
-        config = config(suffixes = [".clang-tidy"], ships_config = True, unread = [".clang-tidy"]),
+        config = config(
+            suffixes = [".clang-tidy"],
+            files = [".clang-tidy"],
+            ext = "clang-tidy",
+            comment = "#",
+            ships_config = True,
+            refused = {"yaml:InheritParentConfig": "dx reads no config above the workspace root"},
+        ),
         severity = severity(categories = {
             "bugprone-": "warning",
             "cert-": "warning",

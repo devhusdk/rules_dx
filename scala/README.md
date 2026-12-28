@@ -140,6 +140,9 @@ there to `scala3`. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 `scalafix` gets the Scala version and the `-Xsource:3` option of the target too.
+It uses the `.scalafix.conf` at the workspace root instead of the config rules_dx
+ships. To start from a copy of the shipped rules, run `dx config override scalafix`.
+See [configs you copy](../docs/cli/commands/config.md#configs-you-copy).
 
 ### Shipped config
 

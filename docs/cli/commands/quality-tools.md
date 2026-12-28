@@ -173,7 +173,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 - `clang_syntax` and `nvcc_syntax` rerun your compile commands without writing objects. `nvcc_syntax` still compiles the device code, so it is slow. To turn one off, set `typecheck = []` for `cc` or `cuda` in a [`dx.tools` tag](config.md#dxtools).
 - `nvcc_syntax` skips a `cuda_library` with only headers. It checks them through the sources that include them.
 - For a library with only headers, `clang_syntax` parses each header on its own. In other libraries it checks headers through the sources that include them. A library with only `.inc`, `.inl`, `.ipp` or `.tcc` files is skipped with a note, because those files need not parse on their own.
-- `clang_tidy` drops warnings in headers from external repos and in generated headers. A compile error there still fails.
+- `clang_tidy` reports findings only in the file it checks: each source, or each header of a library with only headers. A compile error in an included header still fails.
 - `clang_tidy` fails on a compiler flag it can't model and names the flag.
 
 ### Rust

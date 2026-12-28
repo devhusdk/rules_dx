@@ -19,6 +19,20 @@ SCALA_DOTNET_CASES = [
         "config_files": ["//core/quality/configs/scalafix:config.conf"],
     },
     {
+        "name": "matrix_scala_root_one_rule",
+        "srcs": ["//core/quality/testdata/profiles/scala:Strict.scala"],
+        "capability": "lint",
+        "stages": ["scalafix;scala;core/quality/testdata/profiles/scala/Strict.scala"],
+        "tool_names": ["scalafix"],
+        "tool_binaries": ["@dx_scala_toolchains//:scalafix_impl"],
+        "toolfile_tools": ["scalafix"],
+        "toolfile_srcs": [":scalafix_cfg/.scalafix.conf"],
+        "toolfile_rels": [".scalafix.conf"],
+        "config_tools": ["scalafix"],
+        "config_files": [":scalafix_cfg/.scalafix.conf"],
+        "config_rels": [".scalafix.conf"],
+    },
+    {
         "name": "matrix_csharp_typecheck_pass",
         "generated": {
             "matrix/csc_clean.cs": "// Seed C# typecheck fixture.\nnamespace Fixtures.Csc;\n\npublic static class Greeter\n{\n}\n",

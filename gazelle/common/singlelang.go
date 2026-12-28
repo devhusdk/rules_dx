@@ -31,6 +31,7 @@ type ImportSet struct {
 	Web       bool
 	Packages  []string
 	Nearby    []string
+	Linked    []linkedProject
 }
 
 func WrapImportSet(names []string) any { return ImportSet{Names: names} }
@@ -425,6 +426,21 @@ func (l *SingleLang) Failed() bool { return FailedIn(l.errors, l.generating) }
 
 func (l *SingleLang) Errors() []string { return Messages(l.errors) }
 
+func (l *SingleLang) linkedLibraries(c *config.Config, ix *resolve.RuleIndex, linked []linkedProject, from label.Label) []string {
+	var out []string
+	for _, project := range linked {
+		for _, namespace := range project.namespaces {
+			imp := resolve.ImportSpec{Lang: l.spec.LanguageName, Imp: namespace}
+			for _, match := range ix.FindRulesByImportWithConfig(c, imp, l.spec.LanguageName) {
+				if match.Label.Pkg == project.dir && match.Label != from {
+					out = append(out, match.Label.Rel(from.Repo, from.Pkg).String())
+				}
+			}
+		}
+	}
+	return UnionStrings(nil, out)
+}
+
 func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	spec := l.ResolveSpecFor(c, r, from)
 	if l.spec.ShadowsStdLib {
@@ -443,6 +459,7 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		spec.Origins, spec.Unqualified, spec.Qualified = set.Origins, set.Unqualified, set.Qualified
 		spec.Implicit = slices.Concat(spec.Implicit, set.Projects, set.Runtime)
 		spec.ProjectDirs = set.Nearby
+		spec.Implicit = append(spec.Implicit, l.linkedLibraries(c, ix, set.Linked, from)...)
 		if set.Web || writtenWeb(r) {
 			platform := spec.IsStdLib
 			spec.IsStdLib = func(name string) bool { return platform(name) || isAspNetCorePlatform(name) }

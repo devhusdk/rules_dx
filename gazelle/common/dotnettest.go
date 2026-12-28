@@ -103,6 +103,34 @@ func (s ClassLangSpec) testProjects(args language.GenerateArgs, kinds map[string
 	return out
 }
 
+type linkedProject struct {
+	dir        string
+	namespaces []string
+}
+
+func (s ClassLangSpec) linkedProjects(args language.GenerateArgs, references []projectReference) []linkedProject {
+	var out []linkedProject
+	for _, reference := range references {
+		if !reference.linked || reference.dir == args.Rel {
+			continue
+		}
+		namespaces := Cached(args.Config, "linked_project"+s.LanguageName, reference.dir, func() []string {
+			target, ok := s.Projects.argsOf(args.Config, reference.dir)
+			if !ok {
+				return nil
+			}
+			var names []string
+			sources := slices.DeleteFunc(slices.Clone(target.RegularFiles), func(name string) bool { return !HasExt(name, s.Exts) })
+			for _, source := range readParsed(target, sources, s.Parse) {
+				names = UnionStrings(names, source.Packages)
+			}
+			return names
+		})
+		out = append(out, linkedProject{dir: reference.dir, namespaces: namespaces})
+	}
+	return out
+}
+
 func (p ParsedSource) hasTests() bool { return p.Tests }
 
 func (s SingleDirSpec) asProjectTest(tests *TestSpec, isSource func(name string) bool) SingleDirSpec {

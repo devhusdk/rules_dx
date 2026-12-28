@@ -58,7 +58,10 @@ dx bench //app:parse_bench -- --test_env=DX_BENCH_NONCE=$(date +%s)
 
 Bazel options after `--` are passed on. Options that change how often, how many, or whether cached tests run (`--runs_per_test`, `--cache_test_results`, `--nocache_test_results`, `--local_test_jobs`), and the protected flags of `dx test`, exit `2`.
 
-`dx test //...` also runs `dx-bench` tests, as plain tests. The `go_bench`, `rust_bench`, `cc_bench`, `haskell_bench`, `csharp_bench`, `fsharp_bench`, `python_bench`, `javascript_bench` and `typescript_bench` targets then run each benchmark once, to prove that it works, and do not measure it.
+`dx test //...` also runs `dx-bench` tests, as plain tests. Each `<lang>_bench` target then runs each benchmark once, to prove that it works, and does not measure it. Three of them differ:
+
+- `php_bench` calls each benchmark twice, because phpbench needs a warmup call. It ignores the time limits in `#[Assert]`.
+- The program of a `d_bench` or `zig_bench` target times itself, so it measures here too. To keep `dx test` quick, let the program run its loop once unless the environment variable `DX_BENCH` is `1`.
 
 ## Write a benchmark
 

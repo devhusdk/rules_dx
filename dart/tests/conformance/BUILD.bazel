@@ -2,6 +2,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//dart:defs.bzl", "dart_binary", "dart_library", "dart_package_metadata", "dart_test")
 load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
 
 package(default_testonly = True)
@@ -108,6 +109,45 @@ dart_test(
     deps = [
         "@dx_dart_deps//:test",
     ],
+)
+
+dart_test(
+    name = "premature_exit_subject_test",
+    main = "premature_exit_test.dart",
+    tags = ["manual"],
+    target_compatible_with = DART_COMPATIBLE_WITH,
+    deps = ["@dx_dart_deps//:test"],
+)
+
+[
+    rust_test(
+        name = "premature_exit_%s_test" % code,
+        size = "small",
+        srcs = ["//rust/tests/premature_exit:premature_exit_test.rs"],
+        crate_root = "//rust/tests/premature_exit:premature_exit_test.rs",
+        data = [":premature_exit_subject_test"],
+        env = {
+            "EXIT_WITH": code,
+            "SUBJECT": "$(rlocationpath :premature_exit_subject_test)",
+            "TEST_SHARD_INDEX": "0",
+            "TEST_TOTAL_SHARDS": "1",
+        },
+        target_compatible_with = DART_COMPATIBLE_WITH,
+        deps = [
+            "//cli/test_scratch:dx_test_scratch",
+            "//tools/testing:dx_testing",
+        ],
+    )
+    for code in [
+        "0",
+        "79",
+    ]
+]
+
+dart_test(
+    name = "plain_exit_test",
+    main = "plain_exit_test.dart",
+    target_compatible_with = DART_COMPATIBLE_WITH,
 )
 
 dart_binary(

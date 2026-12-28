@@ -213,12 +213,25 @@ your project dependencies and `@pypi//pytest_benchmark` in `deps`.
 
 ### Django
 
-`dx generate` finds what your code imports. Django also loads your settings,
-apps, migrations and middleware by the names in `settings.py`. List those once,
-in a library next to `manage.py`:
+`dx generate` reads the settings module that `manage.py` names in
+`DJANGO_SETTINGS_MODULE`, and the settings files it imports with `import *`. It
+adds these to the `deps` of `manage_bin`:
+
+- the settings module
+- what `INSTALLED_APPS`, `MIDDLEWARE`, `ROOT_URLCONF`, `WSGI_APPLICATION` and
+  `ASGI_APPLICATION` name
+- the `migrations`, `templatetags` and `management/commands` folders of your apps
+
+It reads names written as strings in lists and tuples. Add the rest to the
+`deps` of `manage_bin` by hand, for example an app from an environment variable
+or a package that only `STORAGES` names. When dx finds no package for a name, it
+prints a notice and goes on.
+
+Add your templates, static files and tests in the `BUILD.bazel` file next to
+`manage.py`:
 
 ```starlark
-load("@rules_dx//python:defs.bzl", "python_binary", "python_library", "python_test")
+load("@rules_dx//python:defs.bzl", "python_library", "python_test")
 
 python_library(
     name = "site",
@@ -226,38 +239,20 @@ python_library(
         "static/**",
         "templates/**",
     ]),
-    deps = [
-        ":manage",
-        "//accounts",
-        "//accounts/migrations",
-        "//config",
-        "@pypi//whitenoise",
-    ],
-)
-
-python_binary(
-    name = "manage_bin",
-    dep_group = "dev",
-    main = "manage.py",
-    deps = [":site"],
 )
 
 python_test(
     name = "django_test",
     srcs = ["manage.py"],
     args = ["test"],
-    dep_group = "dev",
     main = "manage.py",
     runner = "plain",
     deps = [":site"],
 )
 ```
 
-- `//config` is the folder with `settings.py`. `dep_group` is the name that
-  `dx generate` wrote on `manage_bin`.
-- List each app and its `migrations` folder. Without the migrations, Django
-  reports `no such table`.
-- List each package that only `INSTALLED_APPS` or `MIDDLEWARE` names.
+Add `":site"` to the `deps` of `manage_bin` too. `dx generate --apply` adds the
+apps to `django_test` as well.
 
 Run the server with `dx run //:manage_bin -- runserver`.
 
@@ -376,19 +371,17 @@ own `grpcio-tools`:
 3. Add its target to `tools/BUILD.bazel`:
 
    ```starlark
-   # gazelle:resolve python grpc_tools @pypi//grpcio_tools
-
    load("@rules_dx//python:defs.bzl", "python_binary")
 
    python_binary(
        name = "grpc_protoc",
        srcs = ["grpc_protoc.py"],
        visibility = ["//visibility:public"],
-       deps = ["@pypi//grpcio_tools"],
    )
    ```
 
-   The first line tells `dx generate` which package has `grpc_tools`.
+   Run `dx generate --apply`. It finds the package that has `grpc_tools` and
+   adds it to `deps`.
 
 4. Name the target in your `.bazelrc`:
 

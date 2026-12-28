@@ -57,7 +57,7 @@ load("//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_library", "qt_cc_test"
 load("//qt:rust.bzl", "qt_rust_library")
 load("//rego:defs.bzl", "rego_library", "rego_test")
 load("//rst:defs.bzl", "rst_library")
-load("//ruby:defs.bzl", "ruby_bench", "ruby_binary", "ruby_library", "ruby_test")
+load("//ruby:defs.bzl", "ruby_bench", "ruby_binary", "ruby_fuzz_test", "ruby_library", "ruby_test")
 load("//rust:defs.bzl", "rust_bench", "rust_binary", "rust_build_script", "rust_fuzz_test", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
 load("//rust:proto.bzl", "rust_proto_library", "rust_proto_transform")
 load("//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
@@ -271,6 +271,7 @@ ENTRY_MACROS = {
     "rst_library": _wraps(rst_library, srcs = [":a.rst"], deps = [":b"]),
     "ruby_bench": _takes(ruby_bench, srcs = ["a.rb"]),
     "ruby_binary": _takes(ruby_binary, srcs = ["a.rb"], main = "a.rb"),
+    "ruby_fuzz_test": _takes(ruby_fuzz_test, on = "_bin", main = "a.rb"),
     "ruby_library": _takes(ruby_library, srcs = ["a.rb"]),
     "ruby_test": _takes(ruby_test, srcs = ["a.rb"]),
     "rust_bench": _takes(rust_bench, on = "_bin", srcs = ["a.rs"], crate_root = "a.rs"),

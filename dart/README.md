@@ -101,8 +101,10 @@ workspace root; `dx generate` binds it to every Dart target. Start it with
 `dx config override dart`, which copies the shipped config there. Without the
 file, the shipped config applies.
 
-An `include: package:...` needs that package in Bazel. Wrap that config in a
-`dart_config` with the package in `deps`:
+An `include: package:...` needs that package in Bazel. List the package in
+`dev_dependencies` and update `pubspec.lock`. `dx generate` then writes a
+`dart_config` with the package in `deps` to the root `BUILD.bazel`, and binds it
+to every Dart target:
 
 ```starlark
 load("@rules_dx//dart:defs.bzl", "dart_config")
@@ -110,11 +112,13 @@ load("@rules_dx//dart:defs.bzl", "dart_config")
 dart_config(
     name = "analysis_options",
     src = "analysis_options.yaml",
-    deps = ["@my_pub_deps//:lints"],
+    visibility = ["//visibility:public"],
+    deps = ["@pub_deps//:lints"],
 )
 ```
 
-Then set `aspect_hints = [":analysis_options"]` on your targets. Format
+If you do not use `dx generate`, write the target yourself. To use another
+config for one target, list its `dart_config` in `aspect_hints`. Format
 ignores `deps`. The analyzer checks `analysis_options.yaml` too, so an
 include it cannot load or an unknown lint is an error. `dx generate` lists the
 file in a `yaml_library`, whose checks read it as YAML. If you do not use

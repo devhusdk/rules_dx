@@ -70,24 +70,27 @@ fn upgrade_flags<'input>(
             }),
             Ecosystem::Ansible
             | Ecosystem::Apt
-            | Ecosystem::Bazel
             | Ecosystem::Bicep
             | Ecosystem::Terraform
+            | Ecosystem::Dub
+            | Ecosystem::LuaRocks
+            | Ecosystem::Zig => Err(BackendError::Unsupported {
+                set: set.name.clone(),
+                reason: "the lock step resolves the whole set; edit the version in its manifest and update the whole set",
+            }),
+            Ecosystem::Bazel
             | Ecosystem::Cabal
             | Ecosystem::Cargo
             | Ecosystem::Composer
             | Ecosystem::Cpan
-            | Ecosystem::Dub
             | Ecosystem::Go
             | Ecosystem::Hex
-            | Ecosystem::LuaRocks
             | Ecosystem::Npm
             | Ecosystem::Nuget
             | Ecosystem::PowerShell
             | Ecosystem::Ruby
             | Ecosystem::SwiftPm
-            | Ecosystem::Uv
-            | Ecosystem::Zig => Err(BackendError::Unsupported {
+            | Ecosystem::Uv => Err(BackendError::Unsupported {
                 set: set.name.clone(),
                 reason: "the lock step resolves the whole set; name a version with `dx update <set>:<package> <version>` or update the whole set",
             }),

@@ -1,0 +1,11 @@
+{
+	"packages": {
+		"org.scala-lang:scala-reflect": [
+			"scala.reflect.api",
+			"scala.reflect.internal",
+			"scala.reflect.macros",
+			"scala.reflect.macros.blackbox",
+			"scala.reflect.runtime"
+		]
+	}
+}

@@ -46,7 +46,7 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 use targets::run_targets;
-use wheel_imports::map_imports;
+use wheel_imports::{Unread, map_imports};
 use wiring::{Wiring, wire, wire_module};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -331,6 +331,18 @@ fn run_generate_request(
             dx_adopt::plan_loaded_deps(env.tree).map(|plan| (plan.notes, plan.edit)),
         );
     }
+    if request.list_unresolved {
+        let left_out = leave_out_unplaced(
+            &mut projected.notices,
+            wiring.notices.get(locks.clone()).unwrap_or_default(),
+        );
+        if left_out > 0 {
+            wiring.info(
+                env.err,
+                format!("{left_out} unresolved imports are not listed until every lock is written"),
+            );
+        }
+    }
     let at_root = generate_scope_visits(&resolved, ".");
     if apply && at_root && matches!(gazelle, GazelleStatus::Completed) {
         run_targets(request, &mut env, &mut wiring);
@@ -457,11 +469,20 @@ fn settle(
 ) -> Result<Generated, i32> {
     let mut generated = first;
     let mut all = generated.projected.clone();
+    let mut looked_up = Vec::new();
     for run in 1..=MAX_RUNS {
         if !generated.projected.is_clean() {
             wiring.wrote();
         }
-        let mapped = map_imports(env, wiring, &generated.projected.errors);
+        let mut imports = generated.projected.unresolved.clone();
+        imports.retain(|import| !looked_up.contains(import));
+        let unread = if generated.projected.errors.is_empty() {
+            Unread::Warns
+        } else {
+            Unread::Fails
+        };
+        let mapped = map_imports(env, wiring, &imports, unread);
+        looked_up.extend(imports);
         if mapped {
             wiring.wrote();
         }
@@ -664,6 +685,18 @@ fn read_generated(
         gazelle,
         projected,
     })
+}
+
+fn leave_out_unplaced(notices: &mut Vec<NoticeEvent>, locking: &[NoticeEvent]) -> usize {
+    if locking
+        .iter()
+        .all(|notice| notice.code != NoticeCode::WiringFailed)
+    {
+        return 0;
+    }
+    let listed = notices.len();
+    notices.retain(|notice| notice.fix.is_none());
+    listed - notices.len()
 }
 
 fn emit_generate_events(

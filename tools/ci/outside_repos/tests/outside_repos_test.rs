@@ -619,6 +619,8 @@ esac
         };
         let greeter = failure("//app:greeter_upstream");
         let second = failure("//app:other_upstream_beam_files");
+        let of_test_app = failure("//app:greeter_test_app_upstream_beam_files");
+        let test_app = failure("//app:greeter_test_app");
         let unknown = failure("//app:absent_upstream");
         let allowed = |count: u32| {
             format!("[ \"$(grep -c 'warnings_as_errors = False' app/BUILD.bazel)\" -lt {count} ]")
@@ -633,6 +635,14 @@ esac
         );
         for (body, want) in [
             (both, None),
+            (
+                format!(
+                    "if {}; then\n{}fi\n",
+                    allowed(1),
+                    fails(&[&of_test_app, &test_app, asks, RED])
+                ),
+                None,
+            ),
             (String::new(), Some("dx does not ask to allow warnings")),
             (
                 fails(&[&greeter, other, RED]),

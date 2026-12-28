@@ -742,7 +742,11 @@ func TestEmitMatchesFinalizeGolden(t *testing.T) {
 	lostDeps.add(BuildNotice{Path: "a/pkg/BUILD.bazel", Message: "dot_binary \"old\" is deleted"})
 	TakeDepNotices()
 	depNotices.add(BuildNotice{Path: "a/pkg/BUILD.bazel", Message: "dot_library \"lib\" does not need \":old\""})
-	noticeUnplaced(GenerationError{Message: "dot: unresolved import \"gone\"", Fix: Fix{File: "a/pkg/BUILD.bazel", Directive: "# gazelle:dx_ignore_import dot gone"}})
+	gone := GenerationError{Language: "dot", Package: InPackage("a/pkg"), Kind: KindUnresolvedImport, Import: "gone", Message: "dot: unresolved import \"gone\"", Fix: Fix{File: "a/pkg/BUILD.bazel", Directive: "# gazelle:dx_ignore_import dot gone"}}
+	for _, module := range []string{"gone.b", "gone.a"} {
+		gone.Modules = []string{module}
+		unplacedImports.Add(gone)
+	}
 	TakeSkippedFiles()
 	NoticeSkippedFile("a/pkg/helper.dot", "is in no target")
 	TakeUncheckedFiles()

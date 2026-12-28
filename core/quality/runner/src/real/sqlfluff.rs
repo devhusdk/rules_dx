@@ -8,6 +8,7 @@ use super::{RealTool, RunnerError, Scratch, execution};
 
 struct ConfigRun {
     config: PathBuf,
+    dialect: Option<&'static str>,
     files: Vec<PathBuf>,
     merged: Option<String>,
 }
@@ -19,7 +20,12 @@ pub(super) struct SqlfluffRun {
     pub merged: Option<String>,
 }
 
-fn file_dialect(tool_id: &str, tool: &RealTool, file: &Path) -> Result<&'static str, RunnerError> {
+fn file_dialect(
+    tool_id: &str,
+    tool: &RealTool,
+    configured: Option<&'static str>,
+    file: &Path,
+) -> Result<&'static str, RunnerError> {
     if let Some(name) = tool.dialect.as_deref() {
         return sqlfluff_preflight::DIALECTS
             .iter()
@@ -34,7 +40,7 @@ fn file_dialect(tool_id: &str, tool: &RealTool, file: &Path) -> Result<&'static 
     match sqlfluff_preflight::suffix_dialect(basename) {
         Some(suffix) => sqlfluff_preflight::dialect_from_sql_library(suffix)
             .map_err(|err| execution(tool_id, err)),
-        None => Ok("ansi"),
+        None => Ok(configured.unwrap_or("ansi")),
     }
 }
 
@@ -51,7 +57,7 @@ pub(super) fn plan_sqlfluff(
         let mut by_dialect: BTreeMap<&'static str, Vec<PathBuf>> = BTreeMap::new();
         for file in run.files {
             by_dialect
-                .entry(file_dialect(tool_id, tool, &file)?)
+                .entry(file_dialect(tool_id, tool, run.dialect, &file)?)
                 .or_default()
                 .push(file);
         }
@@ -80,7 +86,7 @@ fn plan_configs(
         || fs::read_to_string(bound).map_err(|err| read_error(&err)),
         |bytes| String::from_utf8(bytes.to_vec()).map_err(|err| read_error(&err)),
     )?;
-    sqlfluff_preflight::check_config(&text).map_err(|err| execution(tool_id, err))?;
+    let dialect = sqlfluff_preflight::check_config(&text).map_err(|err| execution(tool_id, err))?;
     let mut nested = Vec::new();
     for entry in &tool.tool_files {
         let rel = &entry.0;
@@ -91,7 +97,7 @@ fn plan_configs(
         }
         let nested_text = String::from_utf8(bytes.clone())
             .map_err(|err| execution(tool_id, format!("{rel}: not UTF-8: {err}")))?;
-        sqlfluff_preflight::check_config(&nested_text)
+        let _dialect = sqlfluff_preflight::check_config(&nested_text)
             .map_err(|err| execution(tool_id, format!("{rel}: {err}")))?;
         nested.push((rel.replace('\\', "/"), nested_text));
     }
@@ -101,6 +107,7 @@ fn plan_configs(
         }
         return Ok(vec![ConfigRun {
             config: bound.to_path_buf(),
+            dialect,
             files: files.iter().map(|file| file.to_path_buf()).collect(),
             merged: None,
         }]);
@@ -123,10 +130,10 @@ fn plan_configs(
         .map_err(|err| execution(tool_id, format!("create {}: {err}", dir.display())))?;
     let mut runs = Vec::with_capacity(groups.len());
     for (index, group) in groups.iter().enumerate() {
-        let (config, merged) = match group.merged.as_ref() {
-            None => (bound.to_path_buf(), None),
+        let (config, dialect, merged) = match group.merged.as_ref() {
+            None => (bound.to_path_buf(), dialect, None),
             Some(merged) => {
-                sqlfluff_preflight::check_config(merged).map_err(|err| {
+                let merged_dialect = sqlfluff_preflight::check_config(merged).map_err(|err| {
                     execution(
                         tool_id,
                         format!(
@@ -140,11 +147,12 @@ fn plan_configs(
                 fs::write(&path, merged).map_err(|err| {
                     execution(tool_id, format!("write {}: {err}", path.display()))
                 })?;
-                (path, Some(merged.clone()))
+                (path, merged_dialect, Some(merged.clone()))
             }
         };
         runs.push(ConfigRun {
             config,
+            dialect,
             merged,
             files: group
                 .files

@@ -30,6 +30,7 @@ type mavenManifest struct {
 	packages map[string][]string
 	classes  map[string][]string
 	listed   map[string]bool
+	bundles  map[string][]string
 }
 
 func KotlinTestAnnotationOwners(c *config.Config, names []string) []string {
@@ -99,7 +100,8 @@ func parseMavenManifest(content []byte, _ string) (externalManifest, error) {
 
 func listMavenLibraries(m externalManifest, catalog []byte) (externalManifest, error) {
 	var parsed struct {
-		Libraries map[string]any `toml:"libraries"`
+		Libraries map[string]any      `toml:"libraries"`
+		Bundles   map[string][]string `toml:"bundles"`
 	}
 	if err := toml.Unmarshal(catalog, &parsed); err != nil {
 		return nil, err
@@ -110,8 +112,16 @@ func listMavenLibraries(m externalManifest, catalog []byte) (externalManifest, e
 			listed[MavenTargetName(module)] = true
 		}
 	}
+	bundles := map[string][]string{}
+	for name, aliases := range parsed.Bundles {
+		for _, alias := range aliases {
+			if module := catalogModule(parsed.Libraries[alias]); module != "" {
+				bundles[name] = append(bundles[name], MavenTargetName(module))
+			}
+		}
+	}
 	out := *MustAs[*mavenManifest](m)
-	out.listed = listed
+	out.listed, out.bundles = listed, bundles
 	return &out, nil
 }
 

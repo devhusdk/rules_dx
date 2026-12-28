@@ -160,6 +160,7 @@ dx: app/build.gradle: build plugins: org.springframework.boot; use a Bazel rule 
 - Gradle and sbt use the Java in `JAVA_HOME`, or else the `java` on your `PATH`. When that Java is too new or too old for your build, set `JAVA_HOME` to another one.
 - dx compiles your code as Java 17, whatever version the old build names. For a newer one, up to 25, add a line such as `build --java_language_version=21` to `.bazelrc`.
 - dx takes the versions that Gradle, Maven or sbt picks for you, such as those of a BOM (a list of versions that a project imports).
+- For Gradle, dx writes what each project needs when it runs into the `runtime` and `testRuntime` [bundles](generate.md) of the catalog, so `dx generate` adds those libraries to your binaries and tests.
 - A folder with both a `build.gradle` and a `pom.xml` is read as a Gradle project.
 - A `gradle/libs.versions.toml` that you already have keeps its lines. While there is no `maven_install.json`, dx still reads your Gradle builds, adds the libraries that the catalog lacks and marks the BOMs that they use. The old file then becomes `gradle/libs.versions.toml.old`.
 - dx reads your `~/.m2/settings.xml`, the `gradle.properties` and init scripts in your Gradle home, and the global settings and `repositories` in `~/.sbt`.

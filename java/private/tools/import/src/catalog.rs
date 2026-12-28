@@ -1,9 +1,11 @@
+use crate::bundles::Bundles;
 use crate::merge::Entry;
 use crate::projects::Key;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
 use dx_manifest::{
-    CatalogLibrary, amend_catalog, catalog_words, is_catalog_alias, long_catalog_alias,
+    CatalogBundle, CatalogLibrary, amend_catalog, catalog_words, is_catalog_alias,
+    long_catalog_alias,
 };
 use serde_json::json;
 
@@ -68,7 +70,7 @@ fn shared_name(group: &str, artifacts: &[String]) -> (String, String) {
     (short, long)
 }
 
-pub(crate) fn text(entries: &[Entry]) -> String {
+pub(crate) fn text(entries: &[Entry], bundles: &Bundles) -> String {
     let mut shared: BTreeMap<(&str, &str), Vec<String>> = BTreeMap::new();
     for entry in entries {
         if let Some((group, artifact)) = entry.key.module.split_once(':') {
@@ -95,6 +97,18 @@ pub(crate) fn text(entries: &[Entry]) -> String {
             .map(|entry| alias(&entry.key))
             .collect::<Vec<_>>(),
     );
+    let members: Vec<(&String, Vec<String>)> = bundles
+        .iter()
+        .map(|(name, members)| {
+            let mut listed: Vec<String> = members
+                .iter()
+                .filter_map(|&member| aliases.get(member))
+                .map(|alias| quoted(alias))
+                .collect();
+            listed.sort();
+            (name, listed)
+        })
+        .collect();
     let libraries: BTreeMap<String, String> = aliases
         .into_iter()
         .zip(entries)
@@ -111,6 +125,12 @@ pub(crate) fn text(entries: &[Entry]) -> String {
     out.push_str("[libraries]\n");
     for (name, library) in libraries {
         let _written = writeln!(out, "{name} = {library}");
+    }
+    if !members.is_empty() {
+        out.push_str("\n[bundles]\n");
+        for (name, listed) in members {
+            let _written = writeln!(out, "{name} = [{}]", listed.join(", "));
+        }
     }
     out
 }
@@ -151,7 +171,11 @@ fn fields(entry: &Entry) -> Vec<(&'static str, String)> {
     fields
 }
 
-pub(crate) fn amended(existing: &str, entries: &[Entry]) -> Result<String, dx_manifest::Error> {
+pub(crate) fn amended(
+    existing: &str,
+    entries: &[Entry],
+    bundles: &Bundles,
+) -> Result<String, dx_manifest::Error> {
     let wanted: Vec<CatalogLibrary> = entries
         .iter()
         .map(|entry| CatalogLibrary {
@@ -159,5 +183,12 @@ pub(crate) fn amended(existing: &str, entries: &[Entry]) -> Result<String, dx_ma
             fields: fields(entry),
         })
         .collect();
-    amend_catalog(existing, &wanted)
+    let named: Vec<CatalogBundle> = bundles
+        .iter()
+        .map(|(name, members)| CatalogBundle {
+            name: name.clone(),
+            members: members.clone(),
+        })
+        .collect();
+    amend_catalog(existing, &wanted, &named)
 }

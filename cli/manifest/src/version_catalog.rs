@@ -8,6 +8,7 @@ use toml_edit::{Array, DocumentMut, InlineTable, Item, Key, Table, TableLike, Va
 #[derive(Clone, Copy, Debug)]
 pub struct VersionCatalog;
 
+const BUNDLES: &str = "bundles";
 const LIBRARIES: &str = "libraries";
 const VERSION: &str = "version";
 const VERSIONS: &str = "versions";
@@ -86,6 +87,12 @@ pub struct CatalogLibrary {
     pub fields: Vec<(&'static str, String)>,
 }
 
+#[derive(Debug)]
+pub struct CatalogBundle {
+    pub name: String,
+    pub members: Vec<usize>,
+}
+
 const VARIANT: [&str; 2] = ["classifier", "package"];
 
 const BOM: &str = "is_bom";
@@ -149,7 +156,11 @@ fn marked_bom(item: &mut Item) -> bool {
 }
 
 #[inline]
-pub fn amend_catalog(text: &str, wanted: &[CatalogLibrary]) -> Result<String, Error> {
+pub fn amend_catalog(
+    text: &str,
+    wanted: &[CatalogLibrary],
+    bundles: &[CatalogBundle],
+) -> Result<String, Error> {
     let mut doc = editable(text)?;
     let table = doc
         .entry(LIBRARIES)
@@ -158,6 +169,7 @@ pub fn amend_catalog(text: &str, wanted: &[CatalogLibrary]) -> Result<String, Er
         .ok_or_else(|| Error::new("[libraries] is not a table"))?;
     let is_sorted = table.iter().map(|(key, _)| key).is_sorted();
     let mut changed = false;
+    let mut aliases = Vec::with_capacity(wanted.len());
     for library in wanted {
         let wanted_variant = variant(|name| {
             library
@@ -177,6 +189,7 @@ pub fn amend_catalog(text: &str, wanted: &[CatalogLibrary]) -> Result<String, Er
             if library.fields.iter().any(|field| field.0 == BOM) {
                 changed |= table.get_mut(&alias).is_some_and(marked_bom);
             }
+            aliases.push(alias);
             continue;
         }
         let mut entry = InlineTable::new();
@@ -186,15 +199,49 @@ pub fn amend_catalog(text: &str, wanted: &[CatalogLibrary]) -> Result<String, Er
         }
         let alias = unused_alias(table, &library.module);
         drop(table.insert(&alias, toml_edit::value(entry)));
+        aliases.push(alias);
         changed = true;
     }
+    if is_sorted && changed {
+        table.sort_values();
+    }
+    changed |= add_bundles(&mut doc, &aliases, bundles)?;
     if !changed {
         return Ok(text.to_owned());
     }
-    if is_sorted {
-        table.sort_values();
-    }
     Ok(doc.to_string())
+}
+
+fn add_bundles(
+    doc: &mut DocumentMut,
+    aliases: &[String],
+    bundles: &[CatalogBundle],
+) -> Result<bool, Error> {
+    if bundles.is_empty() {
+        return Ok(false);
+    }
+    let table = doc
+        .entry(BUNDLES)
+        .or_insert_with(toml_edit::table)
+        .as_table_mut()
+        .ok_or_else(|| Error::new("[bundles] is not a table"))?;
+    let mut changed = false;
+    for bundle in bundles {
+        if table.contains_key(&bundle.name) {
+            continue;
+        }
+        let mut members: Vec<&str> = bundle
+            .members
+            .iter()
+            .filter_map(|&member| aliases.get(member))
+            .map(String::as_str)
+            .collect();
+        members.sort_unstable();
+        let listed: Array = members.into_iter().collect();
+        drop(table.insert(&bundle.name, toml_edit::value(listed)));
+        changed = true;
+    }
+    Ok(changed)
 }
 
 fn module_and_pin(item: &Item) -> Option<(String, Pin<'_>)> {

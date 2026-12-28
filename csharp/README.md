@@ -270,13 +270,6 @@ The name of the variable ends in the assembly name of the app, in capitals and
 with `_` for each `.`. Give the app `visibility = ["//visibility:public"]`, or
 name the package of the test there.
 
-An app that uses `Microsoft.AspNetCore.OpenApi`, as `dotnet new webapi` makes it,
-also needs this line, or the build fails with `CS9137`:
-
-```starlark
-interceptors_namespaces = ["Microsoft.AspNetCore.OpenApi.Generated"],
-```
-
 ## Coverage
 
 `bazel coverage` and `dx coverage` run C# tests under coverlet and write LCOV.

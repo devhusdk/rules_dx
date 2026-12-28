@@ -1,0 +1,25 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library")
+
+package(default_testonly = True)
+
+typescript_library(
+    name = "answer",
+    testonly = True,
+    srcs = ["answer.ts"],
+    isolated_typecheck = False,
+    tsconfig = ":legacy_tsconfig",
+    visibility = ["//typescript/tests:__pkg__"],
+)
+
+typescript_config(
+    name = "legacy_tsconfig",
+    testonly = True,
+    src = "legacy.tsconfig.json",
+    ignore_deprecations = "6.0",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

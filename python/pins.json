@@ -1,5 +1,13 @@
 {
   "archives": {
+    "dx_atheris": {
+      "sha256": "1f0929c7bc3040f3fe4102e557718734190cf2d7718bbb8e3ce6d3eb56ef5bb3",
+      "strip_prefix": "atheris-3.0.0",
+      "urls": [
+        "https://files.pythonhosted.org/packages/f8/58/5965955898e16bee17c8379eae12194993bf641c4629016991248b862069/atheris-3.0.0.tar.gz"
+      ],
+      "version": "3.0.0"
+    },
     "dx_hermetic_launcher": {
       "sha256": "b97f9c83015530e7146f9dc3f1f4098f6e2ebccf68380f9bb2a548d962d04ef0",
       "strip_prefix": "hermetic-launcher-0dc01c7a8a4656afb921fd99e1d1014e24daf104",
@@ -7,6 +15,14 @@
         "https://github.com/hermeticbuild/hermetic-launcher/archive/0dc01c7a8a4656afb921fd99e1d1014e24daf104.tar.gz"
       ],
       "version": "0dc01c7a8a4656afb921fd99e1d1014e24daf104"
+    },
+    "dx_pybind11": {
+      "sha256": "a1cc06b524ab3edca51f8ad3895f9c4fa20b8b19283173dff4ae781449dc9639",
+      "strip_prefix": "pybind11-3.1.0",
+      "urls": [
+        "https://files.pythonhosted.org/packages/76/f3/95b0f40b31df41dbfe6bb0857419c9442c15839cbac4796f1c26ae0b6081/pybind11-3.1.0.tar.gz"
+      ],
+      "version": "3.1.0"
     }
   },
   "release": "20260303",

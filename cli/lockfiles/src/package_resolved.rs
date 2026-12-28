@@ -533,7 +533,9 @@ mod tests {
         );
         let error = pins(&text.replace("\"r1\"", "null")).expect_err("no revision");
         assert!(
-            error.to_string().starts_with("cannot read the pin \"Numerics\""),
+            error
+                .to_string()
+                .starts_with("cannot read the pin \"Numerics\""),
             "{error}"
         );
     }

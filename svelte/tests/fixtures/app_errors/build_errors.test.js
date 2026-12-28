@@ -82,6 +82,24 @@ test("two checkouts can build the same app at once", () => {
 	expect(leftovers).toEqual([]);
 });
 
+test("a types step may print more than a mebibyte", () => {
+	const { status, stderr } = recordedBuild("types_step_loud");
+	expect(stderr).toBe("");
+	expect(status).toBe(0);
+});
+
+const killed = recordedBuild("types_step_killed");
+const describeSignals = killed ? describe : describe.skip;
+
+describeSignals("on a host with signals", () => {
+	test("a killed types step names its command and the signal", () => {
+		const { status, stderr } = killed;
+		expect(status).toBe(2);
+		expect(stderr).toContain("syncing");
+		expect(stderr).toContain("`fake_sync killed` did not finish: SIGKILL");
+	});
+});
+
 test("a relative link in the output stays relative", () => {
 	const record = path.join(process.env.TEST_TMPDIR, "output_link.json");
 	const run = spawnSync(

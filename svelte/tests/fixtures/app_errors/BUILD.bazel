@@ -12,6 +12,8 @@ _BUILDS = [
     "missing_package",
     "read_only_input",
     "two_checkouts",
+    "types_step_killed",
+    "types_step_loud",
     "undeclared_input",
 ]
 

@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_kotlin)
+Upstream: bazel-contrib/rules_kotlin#1849
 Why: `common_srcs` names the common sources of a multiplatform target, so its `expect` declarations compile with the `actual` ones in one library
 diff --git a/kotlin/internal/jvm/attrs.bzl b/kotlin/internal/jvm/attrs.bzl
 --- a/kotlin/internal/jvm/attrs.bzl

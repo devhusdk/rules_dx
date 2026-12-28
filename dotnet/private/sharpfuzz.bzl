@@ -3,15 +3,12 @@
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo")
 load("//core:fuzz.bzl", "dx_fuzz_target")
 load("//core:wrapper.bzl", "dx_private_dep_rule")
-load("//core/platforms:limits.bzl", "limit_by_os")
 
 visibility(["//csharp/private", "//fsharp/private"])
 
 SHARPFUZZ = [
     Label("@nuget//sharpfuzz"),
 ]
-
-_SUPPORTED = limit_by_os("dotnet_fuzz")
 
 DxSharpFuzzInfo = provider(
     doc = "A target's runtime info with first-party assemblies instrumented by SharpFuzz.",
@@ -129,12 +126,10 @@ def sharpfuzz_fuzz(name, binary, srcs, deps, visibility, tags, kwargs):
             visibility = ["//visibility:private"],
         )
         instrumented.append(":" + wrapped)
-    kwargs = dict(kwargs)
-    kwargs["target_compatible_with"] = kwargs.get("target_compatible_with", _SUPPORTED)
     _libfuzzer_dotnet(
         name = name + "_libfuzzer_dotnet",
         tags = ["manual"],
-        target_compatible_with = kwargs["target_compatible_with"],
+        target_compatible_with = kwargs.get("target_compatible_with"),
         testonly = True,
         visibility = ["//visibility:private"],
     )

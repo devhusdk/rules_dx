@@ -74,6 +74,10 @@ func TakeDepNotices() []BuildNotice {
 	return notices
 }
 
+func NoticeAcceptedDeprecations(lock, version string) {
+	depNotices.add(BuildNotice{Path: lock, Message: lock + " locks TypeScript 5, so tsc accepts the options TypeScript 6 deprecates (ignore_deprecations = \"" + version + "\")"})
+}
+
 func TakeSkippedFiles() []BuildNotice {
 	seen := make(map[string]bool)
 	return slices.DeleteFunc(skippedSources.take(compareBuildNotices), func(notice BuildNotice) bool {

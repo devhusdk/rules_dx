@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_jvm_external)
+Upstream: bazel-contrib/rules_jvm_external#1677
 Why: Maven lets two artifacts depend on each other, as `com.android.tools.build:gradle` and `gradle-api` do, and the resolver stopped there. It now starts at the requested artifacts, leaves out each dependency that closes a cycle and prints the cycles Maven reports
 
 diff --git a/private/tools/java/com/github/bazelbuild/rules_jvm_external/resolver/maven/MavenResolver.java b/private/tools/java/com/github/bazelbuild/rules_jvm_external/resolver/maven/MavenResolver.java

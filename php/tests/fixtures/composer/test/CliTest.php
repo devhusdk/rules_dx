@@ -70,6 +70,47 @@ final class CliTest extends TestCase
         );
     }
 
+    public function testAMissingExtensionNamesThePackageAndANextStep(): void
+    {
+        $marker = $this->marker();
+        [$code, $out] = $this->checkExtensions($marker, "JSON", "dx_a", "dx_b");
+        $this->assertSame(1, $code, $out);
+        $this->assertFileDoesNotExist($marker);
+        $this->assertStringContainsString("acme/store", $out);
+        $this->assertStringContainsString("dx_a, dx_b", $out);
+        $this->assertStringNotContainsString("JSON", $out);
+        $this->assertStringContainsString("gazelle:dx_ignore_import php", $out);
+    }
+
+    public function testAPackageWhoseExtensionsAreThereBuilds(): void
+    {
+        $marker = $this->marker();
+        $this->assertSame(
+            [0, ""],
+            $this->checkExtensions($marker, "JSON", "phar"),
+        );
+        $this->assertFileExists($marker);
+    }
+
+    private function marker(): string
+    {
+        return getenv("TEST_TMPDIR") . "/" . $this->name() . ".ok";
+    }
+
+    /** @return array{int, string} */
+    private function checkExtensions(string $marker, string ...$names): array
+    {
+        return $this->start([
+            PHP_BINARY,
+            "-n",
+            (string) getenv("TOOL"),
+            "extensions",
+            $marker,
+            "acme/store",
+            ...array_values($names),
+        ]);
+    }
+
     /** @return array{int, string} */
     private function execute(string $variable): array
     {

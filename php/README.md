@@ -69,6 +69,11 @@ How packages load:
 
 - A package's `require`, `replace` and `provide` entries become its deps. A
   requirement that matches no package in the lock fails the build.
+- A program does not build when one of its packages requires a PHP extension
+  that the pinned PHP does not have. The error names the package once, also
+  when many programs need it. Remove the package from `composer.json`, or keep it
+  out of `deps`: add `# gazelle:dx_ignore_import php <import>` to the
+  `BUILD.bazel` file and run `dx generate --apply`.
 - Bazel builds each package once. A target links the packages it needs under
   `vendor/<name>/` and writes their lock entries into
   `vendor/composer/installed.json`. The same `composer dump-autoload` then
@@ -116,7 +121,8 @@ How the lock picks versions:
   names, or with a package that replaces such a release. The `conflict` entries
   of `composer.json` count too. It ignores a conflict with a name that packages
   only `provide`.
-- It does not check requirements on or conflicts with `ext-*`.
+- It does not check requirements on or conflicts with `ext-*`. The build checks
+  the requirements.
 - `dx update <set>:<package>` resolves that one package again.
 - It records each package's archive sha256 and PSR-4 namespaces. When packages
   share a namespace, it lists the classes of each one instead, so an import

@@ -157,44 +157,42 @@ function packageFiles(array $paths, array $packages): array
 }
 
 /**
- * @return array{string, array<mixed>, list<string>}
+ * @return array{string, array<mixed>}
  */
 function readManifest(string $path): array
 {
     $manifest = json_decode((string) file_get_contents($path), true);
-    if (
-        !is_array($manifest) ||
-        !is_string($manifest["name"] ?? null) ||
-        !is_array($manifest["require"] ?? [])
-    ) {
+    if (!is_array($manifest) || !is_string($manifest["name"] ?? null)) {
         fail("bad package manifest " . $path);
     }
-    return [
-        $manifest["name"],
-        $manifest,
-        array_map("strval", array_keys($manifest["require"] ?? [])),
-    ];
+    return [$manifest["name"], $manifest];
 }
 
-/** @param array<string, list<string>> $requirements */
-function checkExtensions(array $requirements): void
+/** @param list<string> $args */
+function extensions(array $args): void
 {
-    $loaded = array_map("strtolower", get_loaded_extensions());
-    foreach ($requirements as $name => $required) {
-        foreach ($required as $requirement) {
-            if (
-                str_starts_with($requirement, "ext-") &&
-                !in_array(strtolower(substr($requirement, 4)), $loaded, true)
-            ) {
-                fail(
-                    $name .
-                        " requires the PHP extension " .
-                        substr($requirement, 4) .
-                        ", which the pinned PHP does not provide",
-                );
-            }
-        }
+    if (count($args) < 3) {
+        fail("usage: tool.php extensions <marker> <package> <extension>...");
     }
+    [$marker, $package] = array_splice($args, 0, 2);
+    $loaded = array_map("strtolower", get_loaded_extensions());
+    $missing = array_filter(
+        $args,
+        static fn(string $name): bool => !in_array(
+            strtolower($name),
+            $loaded,
+            true,
+        ),
+    );
+    if ($missing !== []) {
+        fail(
+            $package .
+                " requires PHP extensions that the pinned PHP does not provide: " .
+                implode(", ", $missing) .
+                "\nRemove the package from composer.json, or keep it out of deps with \"# gazelle:dx_ignore_import php <import>\" in the BUILD.bazel file",
+        );
+    }
+    file_put_contents($marker, "ok\n");
 }
 
 /**
@@ -207,7 +205,6 @@ function autoloadInputs(array $args): array
     $files = [];
     $packages = [];
     $packagePaths = [];
-    $requirements = [];
     $bootstrap = null;
     while ($args !== []) {
         $flag = array_shift($args);
@@ -221,9 +218,7 @@ function autoloadInputs(array $args): array
             $files[] = array_shift($args);
         } elseif ($flag === "--package" && count($args) >= 2) {
             [$manifestPath, $root] = array_splice($args, 0, 2);
-            [$name, $manifest, $requirements[$name]] = readManifest(
-                $manifestPath,
-            );
+            [$name, $manifest] = readManifest($manifestPath);
             if (isset($packages[$name]) && $packages[$name][1] !== $root) {
                 fail(
                     "package " .
@@ -243,8 +238,6 @@ function autoloadInputs(array $args): array
     }
     ksort($staged, SORT_STRING);
     ksort($packages, SORT_STRING);
-    ksort($requirements, SORT_STRING);
-    checkExtensions($requirements);
     return [$staged, $files, $packages, $packagePaths, $bootstrap];
 }
 
@@ -538,6 +531,7 @@ $rest = array_slice($argv, 2);
 match ($command) {
     "lint" => lint(expandParamFile($rest)),
     "autoload" => autoload(expandParamFile($rest)),
+    "extensions" => extensions($rest),
     "package" => package(expandParamFile($rest)),
-    default => fail("usage: tool.php lint|autoload|package ..."),
+    default => fail("usage: tool.php lint|autoload|extensions|package ..."),
 };

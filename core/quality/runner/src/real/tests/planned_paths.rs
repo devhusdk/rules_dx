@@ -7,7 +7,7 @@ use quality_exec_schema::scratch::Scratch;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-fn plain_tool() -> RealTool {
+pub(super) fn plain_tool() -> RealTool {
     RealTool {
         args: Vec::new(),
         binary: PathBuf::from("tool"),

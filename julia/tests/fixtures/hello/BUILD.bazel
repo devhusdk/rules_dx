@@ -81,6 +81,20 @@ julia_library(
     srcs = ["WorkingDirectory.jl"],
 )
 
+julia_library(
+    name = "DataDir",
+    testonly = True,
+    srcs = ["DataDir.jl"],
+    data = ["data_dir.txt"],
+)
+
+julia_test(
+    name = "data_dir_test",
+    srcs = ["data_dir_test.jl"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":DataDir"],
+)
+
 rust_binary(
     name = "compiled_data",
     testonly = True,

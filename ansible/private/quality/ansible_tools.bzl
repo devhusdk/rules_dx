@@ -10,7 +10,14 @@ TOOLS = [
         id = "ansible_lint",
         suppressions = markers([ignore(["noqa"], [".yaml", ".yml"])]),
         adapters = {"lint": ["ansible"]},
-        config = config(suffixes = [".ansible-lint", ".yml", ".yaml"], ships_config = True, config_source = "ansible-lint moderate and production profiles", unread = [".ansible-lint", ".ansible-lint.yml", ".ansible-lint.yaml", ".config/ansible-lint.yml", ".config/ansible-lint.yaml"]),
+        config = config(
+            suffixes = [".ansible-lint", ".yml", ".yaml"],
+            files = [".ansible-lint", ".ansible-lint.yml", ".ansible-lint.yaml", ".config/ansible-lint.yml", ".config/ansible-lint.yaml"],
+            beside = [".ansible-lint-ignore", ".config/ansible-lint-ignore.txt"],
+            ext = "yaml",
+            ships_config = True,
+            config_source = "ansible-lint moderate and production profiles",
+        ),
         severity = severity(default = "warning", categories = {
             "command-instead-of-module": "error",
             "internal-error": "error",

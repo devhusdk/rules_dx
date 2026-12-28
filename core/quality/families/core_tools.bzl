@@ -520,7 +520,14 @@ TOOLS = [
         id = "redocly",
         suppressions = NO_MARKERS,
         adapters = {"lint": ["api_spec"]},
-        config = config(suffixes = [".yaml", ".yml"], ships_config = True, config_source = "redocly spec and an explicit rule list", unread = ["redocly.yaml"]),
+        config = config(
+            suffixes = [".yaml", ".yml"],
+            files = ["redocly.yaml"],
+            beside = [".redocly.lint-ignore.yaml"],
+            ext = "yaml",
+            ships_config = True,
+            config_source = "redocly spec and an explicit rule list",
+        ),
         severity = severity(default = "warning"),
         support = [
             row(

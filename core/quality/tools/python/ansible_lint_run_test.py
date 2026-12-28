@@ -90,6 +90,9 @@ dependencies:
     "roles/db/meta/main.yml": "---\ndependencies:\n",
     "roles/db/tasks/main.yml": "---\n",
 }
+LOWER_CASE_COMMAND = TASKS.format(
+    tasks="    - name: report\n      ansible.builtin.command: echo ready"
+)
 
 
 class TestAnsibleLintRun:
@@ -287,3 +290,43 @@ if __name__ == "__main__":
             run = run_in(root, ["--fix=yaml,key-order,jinja"])
             text = pathlib.Path(root, "site.yml").read_bytes().decode()
         assert text == TASKS.format(tasks=fixed), run.stderr
+
+    @pytest.mark.parametrize(
+        ("config", "code", "rules"),
+        [
+            ("profile: production\n", 0, []),
+            (
+                "strict: true\n",
+                VIOLATIONS_FOUND,
+                ["name[casing]"],
+            ),
+        ],
+        ids=["default", "strict"],
+    )
+    def test_an_ignored_finding_shows_only_when_it_fails(
+        self, config: str, code: int, rules: list[str]
+    ) -> None:
+        """An entry with `skip` always hides, and one without only if not strict."""
+        found, findings = lint(
+            {
+                ".ansible-lint-ignore": (
+                    "site.yml name[casing]\nsite.yml no-changed-when skip\n"
+                ),
+                "lint.yml": config,
+                "site.yml": LOWER_CASE_COMMAND,
+            },
+            ["-c", "lint.yml"],
+        )
+        assert (found, [finding[0] for finding in findings]) == (code, rules)
+
+    @pytest.mark.parametrize("config", ["write_list: [all]\n", "profile: min\n"])
+    def test_the_config_does_not_choose_the_fixes(self, config: str) -> None:
+        """Only the rules that `--fix` names change a file, in every profile."""
+        files = {"lint.yml": config, "site.yml": LOWER_CASE_COMMAND}
+        for flags in ([], ["--fix=yaml,key-order,jinja"]):
+            with tempfile.TemporaryDirectory() as root:
+                write_files(root, files)
+                run = run_in(root, ["-c", "lint.yml", *flags])
+                text = pathlib.Path(root, "site.yml").read_text(encoding="utf-8")
+            assert run.returncode in {0, VIOLATIONS_FOUND}, run.stderr
+            assert text == LOWER_CASE_COMMAND

@@ -8,10 +8,12 @@ nested_sources(
     srcs = [
         "//core/modules:lang_json_files",
         "//core/quality:core_aspects.json",
+        "//core/quality/configs/ansible_lint:config.yaml",
         "//core/quality/configs/biome:config.json",
         "//core/quality/configs/detekt:config.yml",
         "//core/quality/configs/eslint:config.mjs",
         "//core/quality/configs/phpstan:config.neon",
+        "//core/quality/configs/redocly:config.yaml",
         "//core/quality/configs/rubocop:config.yml",
         "//core/quality/configs/ruff:config.toml",
         "//core/quality/configs/stylelint:config.json",

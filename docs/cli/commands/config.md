@@ -112,6 +112,35 @@ Then run `dx check`.
 - Stylelint suppresses errors only. A rule that your config gives the severity `warning` still shows.
 - dx reads no `stylelint-suppressions.json` in a subfolder.
 
+### ansible-lint config
+
+When your repo has an ansible-lint config in the root, such as `.ansible-lint`, `dx check` uses it instead of the config rules_dx ships. To start from a copy of the shipped rules, run:
+
+```shell
+dx config override ansible_lint
+```
+
+Then run `dx check` and commit `.dx/bazelrc` with the config.
+
+- dx uses the first of `.ansible-lint`, `.ansible-lint.yml`, `.ansible-lint.yaml`, `.config/ansible-lint.yml` and `.config/ansible-lint.yaml`, and none in a subfolder.
+- `dx check` hides the findings that your ignore file lists, with or without your own config. It uses the first of `.ansible-lint-ignore` and `.config/ansible-lint-ignore.txt`.
+- When your config sets `strict: true`, only the ignore entries that end in `skip` hide a finding.
+- `exclude_paths` does not take out a file that a target lists, because dx gives ansible-lint each file by name. Remove the file from the target.
+- `write_list` has no effect. dx chooses the fixes itself.
+
+### Redocly config
+
+When your repo has a `redocly.yaml` in the root, `dx check` uses it instead of the config rules_dx ships. To start from a copy of the shipped rules, run:
+
+```shell
+dx config override redocly
+```
+
+Then run `dx check` and commit `.dx/bazelrc` with the config.
+
+- `extends` can name only the rulesets that Redocly has built in, such as `recommended`. `dx check` fails on a path or a URL there, and on the keys `plugins` and `resolve`.
+- `dx check` hides the findings that a `.redocly.lint-ignore.yaml` in the root lists, but only when you have your own `redocly.yaml`. Redocly looks for the file next to its config.
+
 ### Configs you copy
 
 Some tools read one config file that cannot extend another, such as `hadolint` and its `.hadolint.yaml`. When your repo has that file in the root, `dx check` uses it instead of the config rules_dx ships. To start from a copy of the shipped rules, run:

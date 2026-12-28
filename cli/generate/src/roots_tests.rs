@@ -275,14 +275,6 @@ fn a_config_dx_does_not_read_is_named_with_the_way_to_bind_it() {
             ][..],
         ),
         (
-            "ansible",
-            "lint",
-            "ansible_lint",
-            ".config/ansible-lint.yml",
-            "",
-            &["read .config/ansible-lint.yml for ansible_lint; wrap it"],
-        ),
-        (
             "css",
             "format",
             "prettier",
@@ -469,6 +461,26 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             "detekt",
             &["config/detekt/detekt.yml", "detekt.yml"][..],
             ["app/detekt.yml", "app/config/detekt/detekt.yml"],
+        ),
+        (
+            "ansible",
+            "lint",
+            "ansible_lint",
+            &[
+                ".ansible-lint",
+                ".ansible-lint.yml",
+                ".ansible-lint.yaml",
+                ".config/ansible-lint.yml",
+                ".config/ansible-lint.yaml",
+            ][..],
+            ["app/.ansible-lint", ".config/ansible-lint-ignore.txt"],
+        ),
+        (
+            "api_spec",
+            "lint",
+            "redocly",
+            &["redocly.yaml"][..],
+            ["app/redocly.yaml", ".redocly.lint-ignore.yaml"],
         ),
         (
             "cloudformation",

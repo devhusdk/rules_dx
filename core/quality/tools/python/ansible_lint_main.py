@@ -554,6 +554,45 @@ def report_rule_errors() -> None:
     internal_error.options = property(lambda _rule: options)
 
 
+def hide_ignored_findings() -> None:
+    """Leave the findings that the ignore file lists out of the report.
+
+    They do not fail ansible-lint, unless the config is strict, but its SARIF report
+    lists them without a mark.
+    """
+    app = import_module("ansiblelint.app").App
+    render = app.render_matches
+
+    def render_matches(self: Dynamic, matches: Sequence[Dynamic]) -> None:
+        strict = self.options.strict
+        render(self, [match for match in matches if strict or not match.ignored])
+
+    app.render_matches = render_matches
+
+
+def fix_what_the_command_line_names() -> None:
+    """Fix the rules that `--fix` names, whatever the config says.
+
+    A `write_list` in the config replaces those of `--fix`, and turns a run that only
+    reports into one that also fixes. A rule in `--fix` that the profile leaves out
+    ends ansible-lint.
+    """
+    fix_action = import_module("ansiblelint.cli").WriteArgAction
+
+    def merge_fixes(from_file: Dynamic, from_cli: Dynamic) -> Dynamic:
+        del from_file
+        return from_cli
+
+    fix_action.merge_fix_list_config = staticmethod(merge_fixes)
+    collection = import_module("ansiblelint.rules").RulesCollection
+    known_tags = collection.known_transform_tags
+
+    def known_transform_tags(rules: Dynamic) -> list[str]:
+        return sorted({*known_tags(rules), *rules.options.write_list})
+
+    collection.known_transform_tags = known_transform_tags
+
+
 def name_modules_like_ansible() -> None:
     """Import a module under the full name that Ansible's plugin loader gives it.
 
@@ -639,6 +678,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     entry = import_module("ansiblelint.__main__").__dict__["_run_cli_entrypoint"]
     name_modules_like_ansible()
     report_rule_errors()
+    hide_ignored_findings()
+    fix_what_the_command_line_names()
     answer_without_ansible_commands()
     return int(entry())
 

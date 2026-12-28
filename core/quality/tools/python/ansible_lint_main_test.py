@@ -198,6 +198,8 @@ class TestAnsibleLintMain:
                 mock.patch.object(ansible_lint_main, "take_defaults_unparsed"),
                 mock.patch.object(ansible_lint_main, "name_modules_like_ansible"),
                 mock.patch.object(ansible_lint_main, "report_rule_errors"),
+                mock.patch.object(ansible_lint_main, "hide_ignored_findings"),
+                mock.patch.object(ansible_lint_main, "fix_what_the_command_line_names"),
                 mock.patch.object(ansible_lint_main, "answer_without_ansible_commands"),
             ):
                 assert ansible_lint_main.main(argv) == 0

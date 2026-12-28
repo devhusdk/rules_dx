@@ -640,6 +640,13 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             &[".swift-format"][..],
             ["app/.swift-format", "swift-format.json"],
         ),
+        (
+            "swift",
+            "lint",
+            "swiftlint",
+            &[".swiftlint.yml"][..],
+            ["app/.swiftlint.yml", "swiftlint.yml"],
+        ),
     ] {
         for (at, name) in names.iter().enumerate() {
             let dir = workspace(&[]);

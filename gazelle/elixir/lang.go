@@ -43,7 +43,7 @@ var elixirKinds = map[string]rule.KindInfo{
 	},
 	BinaryKind: {
 		NonEmptyAttrs:  map[string]bool{"app": true},
-		MergeableAttrs: map[string]bool{"runtime_config": true},
+		MergeableAttrs: map[string]bool{"app": true, "runtime_config": true},
 	},
 }
 

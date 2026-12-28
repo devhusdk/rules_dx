@@ -236,6 +236,47 @@ So does one that runs MSTest: its own runner reports this. A filter that matches
 nothing does not fail an xUnit or NUnit test. A skipped test counts as a test.
 A test with its own `main` that runs no framework passes when it returns 0.
 
+### Test an ASP.NET Core app
+
+A test that starts your app with `WebApplicationFactory<Program>` reads two
+things that `dotnet test` puts in place: the `.deps.json` file of the app, and
+the folder with its `appsettings.json`. Set both in the `BUILD.bazel` file of the
+test. For an app `//src/Shop.Api:Program` with `out = "Shop.Api"`:
+
+```starlark
+filegroup(
+    name = "api_deps_json",
+    srcs = ["//src/Shop.Api:Program"],
+    output_group = "deps_json",
+)
+
+csharp_test(
+    name = "Shop_Api_Tests",
+    srcs = ["ApiTests.cs"],
+    content_files = [":api_deps_json"],
+    env = {"ASPNETCORE_TEST_CONTENTROOT_SHOP_API": "."},
+    framework_references = ["Microsoft.AspNetCore.App"],
+    runner = "xunit_v2",
+    deps = [
+        "//src/Shop.Api:Program",  # keep
+        "@nuget//microsoft.aspnetcore.mvc.testing",
+        "@nuget//xunit",
+        "@nuget//xunit.runner.utility",
+    ],
+)
+```
+
+The name of the variable ends in the assembly name of the app, in capitals and
+with `_` for each `.`. Give the app `visibility = ["//visibility:public"]`, or
+name the package of the test there.
+
+An app that uses `Microsoft.AspNetCore.OpenApi`, as `dotnet new webapi` makes it,
+also needs this line, or the build fails with `CS9137`:
+
+```starlark
+interceptors_namespaces = ["Microsoft.AspNetCore.OpenApi.Generated"],
+```
+
 ## Coverage
 
 `bazel coverage` and `dx coverage` run C# tests under coverlet and write LCOV.

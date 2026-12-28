@@ -126,6 +126,43 @@ fn an_import_maps_to_the_locked_package_whose_wheel_holds_it() {
     );
 }
 
+fn noticed(package: &str, import: &str) -> Vec<u8> {
+    let mut witness: serde_json::Value =
+        serde_json::from_slice(&intended_witness("default", true, "", "")).expect("parses");
+    witness["dep_notices"] = serde_json::json!([{
+        "path": format!("{package}/BUILD.bazel"),
+        "message": "no package",
+        "unresolved": {"language": "python", "package": package, "import": import},
+    }]);
+    serde_json::to_vec(&witness).expect("writes")
+}
+
+#[test]
+fn an_import_of_a_target_you_named_maps_too() {
+    let mut harness = Harness::new("wheel-imports-named");
+    write_hubs(&harness, &[""]);
+    harness.intended = Some(noticed("app", "markdown_it"));
+    let (code, out, err) = harness.run(&["generate", "--apply"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert_eq!(
+        build(&harness, "BUILD.bazel"),
+        "# gazelle:resolve python markdown_it @pypi//markdown_it_py\n"
+    );
+    assert_eq!(harness.build_argv.borrow().len(), 2, "{out}{err}");
+}
+
+#[test]
+fn an_unreadable_wheel_only_warns_for_a_target_you_named() {
+    let mut harness = Harness::new("wheel-imports-named-unread");
+    write_hubs(&harness, &[""]);
+    harness.write_source("google-auth.whl", "not a zip");
+    harness.intended = Some(noticed("app", "markdown_it"));
+    let (code, out, err) = harness.run(&["generate", "--apply"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(err.contains("Python wheels not read"), "{err}");
+    assert_eq!(build(&harness, "BUILD.bazel"), "");
+}
+
 #[test]
 fn packages_that_share_a_folder_map_by_the_shortest_name_only_one_has() {
     let mut harness = Harness::new("wheel-imports-shared");

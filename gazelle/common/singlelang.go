@@ -612,7 +612,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 	report := func(err GenerationError) { l.errors = append(l.errors, err) }
 	var reachable func(label.Label) bool
 	if adopted, ok := adoptionOf(r); ok {
-		report = noticeUnplaced
+		report = func(err GenerationError) { unplacedImports.Add(err) }
 		reachable = l.reachable(adopted, from.Pkg)
 	}
 	return ResolveSpec{

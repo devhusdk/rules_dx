@@ -36,7 +36,17 @@ type BuildNotice struct {
 	Path    string `json:"path"`
 	Message string `json:"message"`
 	Fix     Fix    `json:"fix,omitzero"`
-	once    string
+
+	Unresolved *UnresolvedImport `json:"unresolved,omitempty"`
+
+	once string
+}
+
+type UnresolvedImport struct {
+	Language string   `json:"language"`
+	Package  string   `json:"package"`
+	Import   string   `json:"import"`
+	Modules  []string `json:"modules,omitempty"`
 }
 
 func compareBuildNotices(a, b BuildNotice) int {
@@ -49,7 +59,20 @@ func TakeMissingMains() []BuildNotice { return missingMains.take(compareBuildNot
 
 func TakeLostDeps() []BuildNotice { return lostDeps.take(compareBuildNotices) }
 
-func TakeDepNotices() []BuildNotice { return depNotices.take(compareBuildNotices) }
+var unplacedImports = &ErrorSink{}
+
+func TakeDepNotices() []BuildNotice {
+	notices := depNotices.take(compareBuildNotices)
+	for _, e := range unplacedImports.Take() {
+		notice := BuildNotice{Path: e.Fix.File, Message: e.Message, Fix: e.Fix}
+		if e.Kind == KindUnresolvedImport {
+			notice.Unresolved = &UnresolvedImport{Language: e.Language, Package: e.Package.Rel, Import: e.Import, Modules: e.Modules}
+		}
+		notices = append(notices, notice)
+	}
+	slices.SortFunc(notices, compareBuildNotices)
+	return notices
+}
 
 func TakeSkippedFiles() []BuildNotice {
 	seen := make(map[string]bool)
@@ -73,7 +96,7 @@ func NoticeUnplacedImports(entries []GenerationError) bool {
 		return false
 	}
 	for _, e := range entries {
-		noticeUnplaced(e)
+		unplacedImports.Add(e)
 	}
 	return true
 }

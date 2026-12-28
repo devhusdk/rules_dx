@@ -403,10 +403,6 @@ func NoticeUnchecked(file *rule.File, r *rule.Rule, cause string) {
 	depNotices.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf("%s %q in %s: dx did not check its deps: %s", r.Kind(), r.Name(), buildFile, cause)})
 }
 
-func noticeUnplaced(err GenerationError) {
-	depNotices.add(BuildNotice{Path: err.Fix.File, Message: err.Message, Fix: err.Fix})
-}
-
 func withoutListedPackages(from label.Label, needed, locked, listed []string) []string {
 	return slices.DeleteFunc(slices.Clone(needed), func(need string) bool {
 		whole := CanonicalLabel(from, need)

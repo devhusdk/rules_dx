@@ -7,7 +7,7 @@ use dx_atomic_fs::path_io::{read_to_string, read_to_string_if_exists};
 use dx_exec_core::common::Env;
 use dx_http::{Client, Settings};
 use dx_lockfiles::uv;
-use dx_plan::generate::ProjectedError;
+use generation_result::proto::UnresolvedImport;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -32,48 +32,56 @@ struct Hub {
     name: String,
 }
 
-struct Unresolved<'errors> {
-    import: &'errors str,
-    modules: &'errors [String],
-    package: &'errors str,
+#[derive(Clone, Copy)]
+pub(super) enum Unread {
+    Fails,
+    Warns,
 }
 
 pub(super) fn map_imports(
     env: &mut Env<'_>,
     wiring: &mut Wiring<'_>,
-    errors: &[ProjectedError],
+    imports: &[UnresolvedImport],
+    unread: Unread,
 ) -> bool {
-    let unresolved: Vec<_> = errors.iter().filter_map(unresolved).collect();
+    let report = match unread {
+        Unread::Fails => Wiring::failed,
+        Unread::Warns => Wiring::warn,
+    };
+    let unresolved: Vec<_> = imports
+        .iter()
+        .filter(|import| import.language == "python")
+        .collect();
     if unresolved.is_empty() {
         return false;
     }
     let hubs = match uv_hubs(env.workspace) {
         Ok(hubs) => hubs,
         Err(message) => {
-            wiring.failed(env.err, message);
+            report(wiring, env.err, message);
             return false;
         }
     };
-    let mut wanted: BTreeMap<usize, Vec<&Unresolved<'_>>> = BTreeMap::new();
-    for error in &unresolved {
-        if let Some(hub) = nearest(&hubs, error.package) {
+    let mut wanted: BTreeMap<usize, Vec<&UnresolvedImport>> = BTreeMap::new();
+    for error in unresolved {
+        if let Some(hub) = nearest(&hubs, &error.package) {
             wanted.entry(hub).or_default().push(error);
         }
     }
     let mut mappings: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
-    for (at, imports) in wanted {
+    for (at, errors) in wanted {
         let Some(hub) = hubs.get(at) else {
             continue;
         };
-        let owners = match module_owners(env.workspace, hub, &imports) {
+        let owners = match module_owners(env.workspace, hub, &errors) {
             Ok(owners) => owners,
             Err(message) => {
-                wiring.failed(env.err, message);
+                report(wiring, env.err, message);
                 continue;
             }
         };
-        for error in imports {
-            let Some(dir) = directive_dir(&hubs, hub, error.package) else {
+        for error in errors {
+            let Some(dir) = directive_dir(&hubs, hub, &error.package) else {
                 continue;
             };
             for (module, package) in owned_modules(&owners, error) {
@@ -99,29 +107,12 @@ pub(super) fn map_imports(
     wrote
 }
 
-fn unresolved(error: &ProjectedError) -> Option<Unresolved<'_>> {
-    let is_import =
-        error.language == "python" && error.kind.as_deref() == Some("unresolved_import");
-    let package = match error.package.as_deref() {
-        None | Some(".") => "",
-        Some(package) => package,
-    };
-    is_import
-        .then_some(error.import.as_deref())
-        .flatten()
-        .map(|import| Unresolved {
-            import,
-            modules: &error.modules,
-            package,
-        })
-}
-
 fn owned_modules<'found>(
     owners: &'found BTreeMap<String, BTreeSet<String>>,
-    error: &Unresolved<'found>,
+    error: &'found UnresolvedImport,
 ) -> BTreeMap<&'found str, &'found String> {
-    iter::once(error.import)
-        .chain(error.modules.iter().map(String::as_str))
+    iter::once(&error.import)
+        .chain(&error.modules)
         .filter_map(|module| {
             module
                 .match_indices('.')
@@ -188,7 +179,7 @@ fn directive_dir<'dir>(hubs: &[Hub], hub: &'dir Hub, package: &'dir str) -> Opti
 fn module_owners(
     workspace: &Path,
     hub: &Hub,
-    wanted: &[&Unresolved<'_>],
+    wanted: &[&UnresolvedImport],
 ) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
     let path = workspace.join(&hub.lock);
     let lock = read_to_string(&path)
@@ -203,7 +194,7 @@ fn module_owners(
     let mut owners: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for ((package, _), names) in wheels.iter().zip(listed) {
         for modules in names.iter().filter_map(|name| modules(name)) {
-            let is_wanted = |error: &&Unresolved<'_>| {
+            let is_wanted = |error: &&UnresolvedImport| {
                 modules.first().map(String::as_str) == error.import.split('.').next()
             };
             if !wanted.iter().any(is_wanted) {

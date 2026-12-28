@@ -46,7 +46,7 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 use targets::run_targets;
-use wheel_imports::map_imports;
+use wheel_imports::{Unread, map_imports};
 use wiring::{Wiring, wire, wire_module};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -457,11 +457,20 @@ fn settle(
 ) -> Result<Generated, i32> {
     let mut generated = first;
     let mut all = generated.projected.clone();
+    let mut looked_up = Vec::new();
     for run in 1..=MAX_RUNS {
         if !generated.projected.is_clean() {
             wiring.wrote();
         }
-        let mapped = map_imports(env, wiring, &generated.projected.errors);
+        let mut imports = generated.projected.unresolved.clone();
+        imports.retain(|import| !looked_up.contains(import));
+        let unread = if generated.projected.errors.is_empty() {
+            Unread::Warns
+        } else {
+            Unread::Fails
+        };
+        let mapped = map_imports(env, wiring, &imports, unread);
+        looked_up.extend(imports);
         if mapped {
             wiring.wrote();
         }

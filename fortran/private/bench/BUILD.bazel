@@ -1,0 +1,17 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//fortran:defs.bzl", "fortran_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//fortran:__subpackages__"])
+
+fortran_library(
+    name = "dx_bench",
+    srcs = ["dx_bench.f90"],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

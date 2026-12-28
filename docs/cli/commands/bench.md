@@ -83,16 +83,19 @@ A missing or invalid file fails the run.
 
 Each declares `<name>` as a `dx-bench` test with `size = "small"` by default, and may build your code as a private `<name>_bin`. The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) names the macro for each language.
 
-| Macro (from `//<lang>:defs.bzl`)       | You write                                                                                                                                         | Unit                         |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| `go_bench(name, srcs, embed)`          | `Benchmark*` functions. Gazelle adds `<name>_bench` next to the `go_test`.                                                                        | `ns/op`, `B/op`, `allocs/op` |
-| `rust_bench`                           | A criterion or `#[bench]` target. Gazelle turns `[[bench]]` with `harness = false` into one.                                                      | `ns/iter`                    |
-| `d_bench(name, srcs)`                  | A program that writes `dx-bench.json` itself.                                                                                                     | yours                        |
-| `javascript_bench`, `typescript_bench` | A default-exported [tinybench](https://github.com/tinylibs/tinybench) `Bench`. List `tinybench` in the root `package.json` or set `node_modules`. | ms                           |
-| `perl_bench`                           | A script calling `DxBench::run_benchmarks([name => sub { ... }, ...])`.                                                                           | seconds per call             |
-| `ruby_bench`                           | `DxBench.run { \|x\| x.report("name") { ... } }` (benchmark-ips, no Gemfile entry needed).                                                        | seconds per call             |
-| `dart_bench`                           | A program calling `runBenchmarks([...])` from `package:dx_bench` with `BenchmarkBase` objects.                                                    | seconds per run              |
-| `php_bench`                            | phpbench files, one class per file named like it, with `#[Revs]` and `#[Iterations]`.                                                             | seconds per revolution       |
+| Macro (from `//<lang>:defs.bzl`)       | You write                                                                                                                                                     | Unit                         |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `go_bench(name, srcs, embed)`          | `Benchmark*` functions. Gazelle adds `<name>_bench` next to the `go_test`.                                                                                    | `ns/op`, `B/op`, `allocs/op` |
+| `rust_bench`                           | A criterion or `#[bench]` target. Gazelle turns `[[bench]]` with `harness = false` into one.                                                                  | `ns/iter`                    |
+| `d_bench(name, srcs)`                  | A program that writes `dx-bench.json` itself.                                                                                                                 | yours                        |
+| `javascript_bench`, `typescript_bench` | A default-exported [tinybench](https://github.com/tinylibs/tinybench) `Bench`. List `tinybench` in the root `package.json` or set `node_modules`.             | ms                           |
+| `perl_bench`                           | A script calling `DxBench::run_benchmarks([name => sub { ... }, ...])`.                                                                                       | seconds per call             |
+| `ruby_bench`                           | `DxBench.run { \|x\| x.report("name") { ... } }` (benchmark-ips, no Gemfile entry needed).                                                                    | seconds per call             |
+| `dart_bench`                           | A program calling `runBenchmarks([...])` from `package:dx_bench` with `BenchmarkBase` objects.                                                                | seconds per run              |
+| `php_bench`                            | phpbench files, one class per file named like it, with `#[Revs]` and `#[Iterations]`.                                                                         | seconds per revolution       |
+| `flutter_bench`                        | A `testWidgets` that awaits `runAsyncBenchmarks([...])` from `package:dx_bench`. Add `@dx_dart_bench_deps//:benchmark_harness` to `deps`. Runs in debug mode. | seconds per run              |
+| `fortran_bench(name, srcs)`            | A program calling `dx_benchmark("name", routine)` from `use dx_bench`, with a module subroutine that takes no arguments.                                      | seconds per call             |
+| `powershell_bench`                     | A script calling `Invoke-DxBench @{ name = { ... } }`.                                                                                                        | seconds per call             |
 
 ## Compare with a baseline
 

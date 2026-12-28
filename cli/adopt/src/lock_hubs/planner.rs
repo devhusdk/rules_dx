@@ -20,6 +20,7 @@ use core::slice;
 use dx_error::DxError;
 use dx_families::Hub;
 use dx_gomod::{GoModFile, GoReplacementTarget};
+use dx_lockfiles::pubspec_lock::{self, Source};
 use dx_module_bazel::{
     Arg, ExtensionUse, ModuleError, ModuleFile, NewTag, RepoImport, Value, respell_rules_dx,
     rules_dx_repo_of_files,
@@ -804,42 +805,110 @@ impl Planner<'_> {
 
     fn pub_(&mut self) -> Result<(), AdoptError> {
         let pubs = hub_of("pub")?;
-        let dirs = self.lock_dirs(lock_of("pub")?, &pubs.manifest)?;
-        let Some(dir) = dirs.first() else {
+        let lock_name = lock_of("pub")?;
+        let dirs = self.lock_dirs(lock_name, &pubs.manifest)?;
+        if dirs.is_empty() {
             return Ok(());
+        }
+        let mut wired: Vec<String> = Vec::new();
+        let mut names: Vec<String> = Vec::new();
+        for file in self.files {
+            let Ok(locks) = file.pub_locks() else {
+                self.notes.push(format!(
+                    "a pub.from_lock has computed arguments; {lock_name} not wired"
+                ));
+                return Ok(());
+            };
+            names.extend(locks.iter().map(|lock| lock.name.to_owned()));
+            wired.extend(
+                locks
+                    .iter()
+                    .filter_map(|lock| dx_module_bazel::label_path(lock.lock).ok()),
+            );
+        }
+        let has_root = self.exists(&pubs.manifest);
+        let mut flutter = pubs.clone();
+        FLUTTER_EXTENSION.clone_into(&mut flutter.extension);
+        let (mut dart_tags, mut flutter_tags) = (Vec::new(), Vec::new());
+        let (mut dart_hubs, mut flutter_hubs) = (Vec::new(), Vec::new());
+        for dir in dirs {
+            let lock = in_dir(&dir, lock_name);
+            if wired.contains(&lock) {
+                continue;
+            }
+            let resolve = match self.pub_path_packages(&dir, &lock)? {
+                Ok(found) => found,
+                Err(error) => {
+                    self.notes.push(format!("{lock}: {error}; not wired"));
+                    continue;
+                }
+            };
+            let takes_plain_name = names.is_empty() && !has_root;
+            let named_after = if takes_plain_name { "" } else { dir.as_str() };
+            let hub = self.free_hub_name(&pubs.hub, named_after, &names);
+            let mut attributes = vec![
+                ("name", string(&hub)),
+                ("lock", string(&dir_label(&dir, lock_name))),
+            ];
+            if !resolve.is_empty() {
+                attributes.push(("resolve", Arg::Dict(resolve)));
+            }
+            let is_flutter = flutter_pubspec(self.root, &in_dir(&dir, &pubs.manifest))
+                .map_err(|error| sets_refused(&error))?;
+            let (tags, hubs) = if is_flutter {
+                (&mut flutter_tags, &mut flutter_hubs)
+            } else {
+                (&mut dart_tags, &mut dart_hubs)
+            };
+            tags.push(tag("from_lock", attributes));
+            hubs.push(hub.clone());
+            names.push(hub);
+        }
+        for (eco, tags, hubs) in [
+            (pubs, dart_tags, dart_hubs),
+            (&flutter, flutter_tags, flutter_hubs),
+        ] {
+            if !tags.is_empty() {
+                let hub_names: Vec<&str> = hubs.iter().map(String::as_str).collect();
+                self.add(eco, &tags, &hub_names)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn pub_path_packages(
+        &self,
+        dir: &str,
+        lock: &str,
+    ) -> Result<Result<Vec<(String, String)>, dx_lockfiles::Error>, AdoptError> {
+        let text = read_listed(self.root, lock)?.unwrap_or_default();
+        if text.trim().is_empty() {
+            return Ok(Ok(Vec::new()));
+        }
+        let packages = match pubspec_lock::packages(&text) {
+            Ok(packages) => packages,
+            Err(error) => return Ok(Err(error)),
         };
-        let wired = self.files.iter().any(|file| {
-            [pubs.extension.as_str(), FLUTTER_EXTENSION]
-                .iter()
-                .any(|extension| {
-                    !file
-                        .hub_bindings(extension, pubs.extension_name())
-                        .is_empty()
+        let listing = self.listing()?;
+        let manifest = manifest_of("pub")?;
+        let found = packages
+            .into_iter()
+            .filter_map(|package| {
+                let Source::Path(path) = package.source else {
+                    return None;
+                };
+                if Path::new(&path).is_absolute() {
+                    return None;
+                }
+                let folder = joined(dir, &path)?;
+                let pubspec = in_dir(&folder, manifest);
+                (self.exists(&pubspec) && !listing.in_nested_module(&pubspec)).then(|| {
+                    let label = dir_label(&folder, &package.name);
+                    (package.name, label)
                 })
-        });
-        if wired {
-            return Ok(());
-        }
-        for other in dirs.iter().skip(1) {
-            self.notes.push(format!(
-                "{other}/{} is not wired; add a pub.from_lock for it",
-                lock_of("pub")?
-            ));
-        }
-        let tags = vec![tag(
-            "from_lock",
-            vec![
-                ("name", string(&pubs.hub)),
-                ("lock", string(&dir_label(dir, lock_of("pub")?))),
-            ],
-        )];
-        let is_flutter = flutter_pubspec(self.root, &in_dir(dir, &pubs.manifest))
-            .map_err(|error| sets_refused(&error))?;
-        let mut hub = pubs.clone();
-        if is_flutter {
-            FLUTTER_EXTENSION.clone_into(&mut hub.extension);
-        }
-        self.add(&hub, &tags, &[hub.hub.as_str()])
+            })
+            .collect();
+        Ok(Ok(found))
     }
 
     fn report_missing_locks(&mut self) {

@@ -170,6 +170,9 @@ func (p *ProjectFolders) owner(c *config.Config, rel string) (string, bool) {
 
 func (p *ProjectFolders) Join(args language.GenerateArgs, kinds map[string]rule.KindInfo, languageName string, rep Reporter) (joined language.GenerateArgs, mixed, ok bool) {
 	if p.leavesOut(args.Config, args.Rel) {
+		if p.sets != nil && androidInstrumented(args.Rel) {
+			p.noticeInstrumented(args)
+		}
 		return args, false, false
 	}
 	if p.circles != nil && slices.ContainsFunc(args.RegularFiles, func(name string) bool { return HasExt(name, p.Exts) }) {
@@ -216,6 +219,14 @@ func unreadFile(err error) string {
 		return failed.Path
 	}
 	return "."
+}
+
+func (p *ProjectFolders) noticeInstrumented(args language.GenerateArgs) {
+	for _, name := range args.RegularFiles {
+		if HasExt(name, p.Exts) {
+			NoticeSkippedFile(path.Join(args.Rel, name), "is in no target: it is an Android instrumented test, which runs on a device, and dx does not build those")
+		}
+	}
 }
 
 func projectOwner(c *config.Config, rel string) (string, bool) {

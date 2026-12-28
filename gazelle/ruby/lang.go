@@ -95,7 +95,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		ParseAt: func(name string, c []byte) common.ParsedSource {
 			dir := path.Join(args.Rel, path.Dir(name))
 			parsed := parseIn(c, args.Rel, dir)
-			globbed, err := globImports(args.Config.RepoRoot, args.Rel, dir, c)
+			globbed, err := referencedImports(args.Config.RepoRoot, args.Rel, dir, c)
 			if err != nil {
 				rep.Fail(common.InPackage(args.Rel), "%s: %v", name, err)
 			}

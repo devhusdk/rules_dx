@@ -151,6 +151,23 @@ func TestGenerateDepsFollowRequiredGlobs(t *testing.T) {
 	}
 }
 
+func TestGenerateDepsFollowNamedFiles(t *testing.T) {
+	for _, source := range []string{
+		"spawn(File.join(__dir__, \"integration\", \"app.rb\"))\n",
+		"spawn(File.expand_path('integration/app.rb', __dir__))\n",
+		"spawn(\"#{__dir__}/integration/app.rb\")\n",
+	} {
+		result := fixture.GenerateAt(t, NewLanguage(), "test", map[string]string{
+			"test/start.rb":           source + "File.join(__dir__, \"integration\", \"absent.rb\")\n",
+			"test/integration/app.rb": "puts 1\n",
+		}, []string{"start.rb"})
+		got := common.MustAs[common.ImportSet](result.Imports[0]).Names
+		if want := []string{"//test/integration/app"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("%q imports = %v, want %v", source, got, want)
+		}
+	}
+}
+
 func TestGenerateDeletedSpec(t *testing.T) {
 	const spec = "# gazelle:resolve ruby rspec @gems\n\nruby_test(\n    name = \"demo_spec\",\n    srcs = [\"demo_spec.rb\"],\n    args = [\"$(rootpath demo_spec.rb)\"],\n    main = \"@gems//bin:rspec\",\n    deps = [\"@gems\"],\n)\n"
 	content := map[string]string{"demo_spec.rb": "RSpec.describe 1\n"}

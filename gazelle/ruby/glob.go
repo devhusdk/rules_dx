@@ -15,22 +15,34 @@ import (
 
 const thisFile = "__this_file__"
 
-func requiredGlobs(content []byte) []string {
+func referencedPatterns(content []byte) []string {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
-	var globs []string
+	var globs, files []string
 	requiresValue := false
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 		if pattern, ok := globPattern(tree, n); ok {
 			globs = append(globs, pattern)
 		}
+		if file, ok := filePath(tree, n); ok {
+			files = append(files, file)
+		}
 		requiresValue = requiresValue || requiresVariable(tree, n)
 		return true
 	})
 	if !requiresValue {
-		return nil
+		return files
 	}
-	return globs
+	return append(files, globs...)
+}
+
+func filePath(tree *treesitter.Tree, n *treesitter.Node) (string, bool) {
+	switch tree.Type(n) {
+	case "call", "method_call", "string":
+		value, anchored := pathValue(tree, n)
+		return value, anchored && path.Ext(value) == ".rb" && !strings.ContainsAny(value, "*?")
+	}
+	return "", false
 }
 
 func requiresVariable(tree *treesitter.Tree, n *treesitter.Node) bool {
@@ -158,27 +170,45 @@ func globRegexp(pattern string) *regexp.Regexp {
 	return regexp.MustCompile("^" + expression + "$")
 }
 
-func globImports(repoRoot, pkg, dir string, content []byte) ([]string, error) {
+func matchingFiles(root fs.FS, pattern string) ([]string, error) {
+	wildcard := strings.IndexAny(pattern, "*?")
+	if wildcard < 0 {
+		info, err := fs.Stat(root, pattern)
+		if errors.Is(err, fs.ErrNotExist) || err == nil && info.IsDir() {
+			return nil, nil
+		}
+		return []string{pattern}, err
+	}
+	matches := globRegexp(pattern)
+	var files []string
+	err := fs.WalkDir(root, path.Clean(pattern[:strings.LastIndex(pattern[:wildcard], "/")+1]), func(name string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() && matches.MatchString(name) {
+			files = append(files, name)
+		}
+		return err
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return files, err
+}
+
+func referencedImports(repoRoot, pkg, dir string, content []byte) ([]string, error) {
+	root := os.DirFS(filepath.Clean(repoRoot))
 	var imports []string
-	for _, glob := range requiredGlobs(content) {
-		pattern := path.Join(dir, glob)
+	for _, reference := range referencedPatterns(content) {
+		pattern := path.Join(dir, reference)
 		if pattern == ".." || strings.HasPrefix(pattern, "../") {
 			continue
 		}
-		base := pattern[:strings.IndexAny(pattern, "*?")]
-		base = path.Clean(base[:strings.LastIndex(base, "/")+1])
-		matches := globRegexp(pattern)
-		err := fs.WalkDir(os.DirFS(filepath.Clean(repoRoot)), base, func(name string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() || !matches.MatchString(name) {
-				return err
-			}
+		files, err := matchingFiles(root, pattern)
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range files {
 			if file := strings.TrimSuffix(name, ".rb"); path.Dir(file) != path.Clean(pkg) {
 				imports = append(imports, "//"+file)
 			}
-			return nil
-		})
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
 		}
 	}
 	return imports, nil

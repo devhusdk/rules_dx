@@ -185,6 +185,17 @@ A generated spec also loads what the `--require` lines of the nearest `.rspec`
 name, with the `spec` and `lib` folders beside that file on the load path. Other
 `.rspec` options are not read.
 
+A generated target also depends on the Ruby files its sources name by path, such
+as a script that a test runs:
+
+```ruby
+app = File.join(__dir__, "integration", "app.rb")
+Dir[File.expand_path("support/**/*.rb", __dir__)].each { |f| require f }
+```
+
+The path must start at `__dir__` or `__FILE__` and end in `.rb`. A `Dir` glob
+counts when the same file calls `require` on a variable.
+
 A file gets a `ruby_binary` when it checks that it is the program that runs:
 
 ```ruby

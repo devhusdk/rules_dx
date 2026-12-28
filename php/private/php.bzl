@@ -467,3 +467,18 @@ php_composer_package = rule(
     provides = [PhpInfo],
     toolchains = [EXEC_TOOLCHAIN_TYPE],
 )
+
+def _php_composer_cycle_impl(ctx):
+    return [
+        _php_info(ctx, []),
+        DefaultInfo(files = depset(transitive = [dep[DefaultInfo].files for dep in ctx.attr.deps])),
+    ]
+
+php_composer_cycle = rule(
+    implementation = _php_composer_cycle_impl,
+    doc = "A Composer package that needs itself through its requirements. It brings every package of that circle, as Bazel allows no circle between targets.",
+    attrs = {
+        "deps": attr.label_list(mandatory = True, providers = [PhpInfo], doc = "The php_composer_package of every package in the circle."),
+    },
+    provides = [PhpInfo],
+)

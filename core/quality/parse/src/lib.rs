@@ -222,8 +222,78 @@ pub fn failure(tool_id: &str, err: ParseError) -> Failure {
     }
 }
 
+struct Reading {
+    explained: bool,
+    kept: Vec<FileFinding>,
+}
+
+impl Reading {
+    fn explained(kept: Vec<FileFinding>) -> Self {
+        Self {
+            explained: true,
+            kept,
+        }
+    }
+
+    fn kept_from(reported: usize, kept: Vec<FileFinding>) -> Self {
+        Self {
+            explained: reported > 0,
+            kept,
+        }
+    }
+
+    fn all(kept: Vec<FileFinding>) -> Self {
+        Self::kept_from(kept.len(), kept)
+    }
+
+    fn accept(self, tool_id: &str, out: &Output) -> Result<Vec<FileFinding>, Failure> {
+        if !self.explained && out.code != Some(0i32) {
+            return Err(exit_failure(tool_id, "no findings explain ", out));
+        }
+        Ok(self.kept)
+    }
+}
+
 #[inline]
 pub fn parse_output(
+    tool_id: &str,
+    parser: &str,
+    out: &Output,
+    batch: &Batch<'_>,
+) -> Result<Vec<FileFinding>, Failure> {
+    let reading = match parser {
+        "ast_grep" => ast_grep(tool_id, out, batch),
+        "bicep" => bicep_lint(tool_id, out, batch),
+        "bicep_build" => bicep_build(tool_id, out, batch),
+        "bicep_syntax" => bicep_syntax(tool_id, out, batch),
+        "buf_breaking" | "buf_build" | "buf_lint" => {
+            buf(tool_id, parser, out, batch).map(Reading::explained)
+        }
+        "buildifier" | "buildifier_format" => buildifier(tool_id, parser, out, batch),
+        "capnp" | "capnp_errors" | "flatc" | "flatc_errors" | "thrift" | "thrift_errors" => {
+            schema(tool_id, parser, out, batch)
+        }
+        "rustfmt" => rustfmt(tool_id, out, batch),
+        "scalafix" if batch.recheck && ran_no_rules(&out.stdout) => {
+            Ok(Reading::explained(Vec::new()))
+        }
+        "dart_lint"
+        | "dart_summaries_lint"
+        | "dart_summaries_typecheck"
+        | "dart_typecheck"
+        | "phpstan"
+        | "qmllint"
+        | "qmllint_typecheck"
+        | "sorbet"
+        | "spotbugs"
+        | "swift_lint"
+        | "weeder" => every_finding(tool_id, parser, out, batch).map(Reading::explained),
+        _ => every_finding(tool_id, parser, out, batch).map(Reading::all),
+    }?;
+    reading.accept(tool_id, out)
+}
+
+fn every_finding(
     tool_id: &str,
     parser: &str,
     out: &Output,
@@ -238,25 +308,17 @@ pub fn parse_output(
                 parse_asciidoctor(&out.stderr, out.code, name)
             });
         }
-        "ast_grep" => return ast_grep(tool_id, out, batch),
         "ansible_lint" => parse_ansible_lint(&out.stdout, &out.stderr, out.code, names),
         "avro_tools" => return avro(tool_id, out, batch),
-        "bicep" => return bicep_lint(tool_id, out, batch),
         "bicep_format" => {
             let (name, text) = sole_input(tool_id, batch)?;
             parse_bicep_format(&out.stdout, &out.stderr, out.code, text, name)
         }
-        "bicep_syntax" => return bicep_syntax(tool_id, out, batch),
         "biome" | "biome_format" => return biome(tool_id, parser, out, batch),
-        "capnp" | "capnp_errors" | "flatc" | "flatc_errors" | "thrift" | "thrift_errors" => {
-            return schema(tool_id, parser, out, batch);
-        }
-        "buf_breaking" | "buf_build" | "buf_lint" => return buf(tool_id, parser, out, batch),
         "buf_format" => {
             let (name, text) = sole_input(tool_id, batch)?;
             parse_buf_format(&out.stdout, &out.stderr, out.code, text, name)
         }
-        "buildifier" | "buildifier_format" => return buildifier(tool_id, parser, out, batch),
         "cfn_lint" => parse_cfn_lint(&out.stdout, &out.stderr, out.code, names),
         "checkmake" => {
             let inputs = inputs(tool_id, batch)?;
@@ -283,7 +345,6 @@ pub fn parse_output(
         }
         "csharpier" => parse_csharpier(&out.stderr, out.code, names),
         "cue" => parse_cue(&out.stdout, &out.stderr, out.code, names, cwd),
-        "bicep_build" => return bicep_build(tool_id, out, batch),
         "container_structure_test" => parse_container_structure_test(
             &out.stdout,
             &out.stderr,
@@ -457,8 +518,6 @@ pub fn parse_output(
         }
         "rubocop" => parse_rubocop(&out.stdout, &out.stderr, out.code, names, cwd),
         "ruff" | "ruff_format" => return ruff(tool_id, parser, out, batch),
-        "rustfmt" => return rustfmt(tool_id, out, batch),
-        "scalafix" if batch.recheck && ran_no_rules(&out.stdout) => return Ok(Vec::new()),
         "scalafix" => parse_scalafix(&out.stdout, &out.stderr, out.code, names),
         "scalafmt" => parse_scalafmt(&out.stdout, &out.stderr, out.code, names, cwd),
         "selene" => parse_selene(&out.stdout, out.code, names),
@@ -620,11 +679,12 @@ fn buildifier(
     parser: &str,
     out: &Output,
     batch: &Batch<'_>,
-) -> Result<Vec<FileFinding>, Failure> {
+) -> Result<Reading, Failure> {
     let texts = inputs(tool_id, batch)?;
     let reported = parse_buildifier(&out.stdout, &out.stderr, batch.names)
         .map_err(|err| failure(tool_id, err))?;
-    let mut kept = Vec::with_capacity(reported.len());
+    let reported_count = reported.len();
+    let mut kept = Vec::with_capacity(reported_count);
     for mut found in reported {
         if found.finding.severity == ToolSeverity::Error {
             if let Some((_, text)) = texts.iter().find(|(name, _)| *name == found.file) {
@@ -635,7 +695,7 @@ fn buildifier(
             kept.push(found);
         }
     }
-    Ok(kept)
+    Ok(Reading::kept_from(reported_count, kept))
 }
 
 fn clamp_to_text(finding: &mut Finding, text: &str) {
@@ -737,7 +797,7 @@ fn schema(
     parser: &str,
     out: &Output,
     batch: &Batch<'_>,
-) -> Result<Vec<FileFinding>, Failure> {
+) -> Result<Reading, Failure> {
     exited_cleanly(tool_id, out)?;
     let name = sole_name(tool_id, batch)?;
     let rel = sole_rel(tool_id, batch)?;
@@ -757,6 +817,7 @@ fn schema(
             (report.findings, report.dependencies)
         }
     };
+    let reported_count = found.len();
     inside_scratch(tool_id, rel, batch.cwd, &dependencies)?;
     if parser.ends_with("_errors") {
         found.retain(|each| each.finding.severity == ToolSeverity::Error);
@@ -765,7 +826,7 @@ fn schema(
         name.clone_into(&mut each.file);
         each.finding.message = without_scratch_root(&each.finding.message, batch.cwd);
     }
-    Ok(found)
+    Ok(Reading::kept_from(reported_count, found))
 }
 
 fn inside_scratch(
@@ -1030,7 +1091,10 @@ pub fn parse_helm(
             each.finding.start = TextPosition::FILE;
         }
     }
-    Ok(found)
+    let failed = template
+        .filter(|out| out.code != Some(0i32))
+        .unwrap_or(lint);
+    Reading::all(found).accept(tool_id, failed)
 }
 
 fn rendered_findings<'a>(
@@ -1141,7 +1205,7 @@ fn ruff(
     found.map_err(|err| failure(tool_id, err))
 }
 
-fn bicep_lint(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
+fn bicep_lint(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Reading, Failure> {
     let name = sole_name(tool_id, batch)?;
     let rel = sole_rel(tool_id, batch)?;
     let known = known(batch);
@@ -1163,16 +1227,12 @@ fn bicep_lint(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<File
             found.finding.message.push_str(BICEP_UNRESTORED_HINT);
         }
     }
-    Ok(mine)
+    Ok(Reading::explained(mine))
 }
 
 const BICEP_UNRESTORED_HINT: &str = " (lock the module with bicep.lock in MODULE.bazel, run `dx update --apply`, and add it to deps)";
 
-fn bicep_syntax(
-    tool_id: &str,
-    out: &Output,
-    batch: &Batch<'_>,
-) -> Result<Vec<FileFinding>, Failure> {
+fn bicep_syntax(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Reading, Failure> {
     let name = sole_name(tool_id, batch)?;
     let rel = sole_rel(tool_id, batch)?;
     let known = known(batch);
@@ -1189,7 +1249,7 @@ fn bicep_syntax(
                 tool_id: tool_id.to_owned(),
             })
         }
-        None => Ok(Vec::new()),
+        None => Ok(Reading::kept_from(linted.len(), Vec::new())),
     }
 }
 
@@ -1212,13 +1272,9 @@ fn checked_dir<'a>(batch: &Batch<'a>) -> &'a Path {
         .unwrap_or(batch.cwd)
 }
 
-fn bicep_build(
-    tool_id: &str,
-    out: &Output,
-    batch: &Batch<'_>,
-) -> Result<Vec<FileFinding>, Failure> {
+fn bicep_build(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Reading, Failure> {
     if out.code == Some(0i32) || bicep_build_compile_error(&out.stderr) {
-        return Ok(Vec::new());
+        return Ok(Reading::explained(Vec::new()));
     }
     Err(Failure::Execution {
         detail: format!(
@@ -1672,7 +1728,7 @@ fn lychee(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFind
     Ok(found)
 }
 
-fn rustfmt(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
+fn rustfmt(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Reading, Failure> {
     let known: Vec<&str> = batch
         .staged
         .iter()
@@ -1689,6 +1745,7 @@ fn rustfmt(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFin
         }
         Err(err) => return Err(failure(tool_id, err)),
     };
+    let reported_count = reported.len();
     let mut kept = Vec::new();
     for found in reported {
         if batch.staged.contains(&found.file.as_str()) {
@@ -1712,7 +1769,7 @@ fn rustfmt(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFin
             });
         }
     }
-    Ok(kept)
+    Ok(Reading::kept_from(reported_count, kept))
 }
 
 #[inline]
@@ -1864,7 +1921,7 @@ fn inputs<'a>(tool_id: &str, batch: &Batch<'a>) -> Result<Vec<(&'a str, &'a [u8]
         .collect())
 }
 
-fn ast_grep(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
+fn ast_grep(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Reading, Failure> {
     let pack = batch.subject.unwrap_or_default();
     let banned = bans_ignores(pack).map_err(|err| failure(tool_id, err))?;
     let checked = inputs(tool_id, batch)?
@@ -1896,7 +1953,8 @@ fn ast_grep(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFi
     for (script_name, ((_, source), ..)) in &sources {
         found.extend(suppression_guard(script_name, source, banned));
     }
-    let mut kept = Vec::with_capacity(found.len());
+    let reported_count = found.len();
+    let mut kept = Vec::with_capacity(reported_count);
     for entry in found {
         let Some(((script, source), name, text, rel)) = sources.get(entry.file.as_str()).copied()
         else {
@@ -1917,7 +1975,7 @@ fn ast_grep(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFi
         (*name).clone_into(&mut reported.file);
         kept.push(reported);
     }
-    Ok(kept)
+    Ok(Reading::kept_from(reported_count, kept))
 }
 
 fn python_script<'text>(

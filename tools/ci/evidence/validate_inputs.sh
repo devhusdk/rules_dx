@@ -65,7 +65,7 @@ done
   reject "${task} runs on linux_x86_64 only, got '${platforms}'"
 
 timeout="${DX_TEST_TIMEOUT-}"
-[[ ${timeout} =~ ^[0-9]+$ ]] || reject "test_timeout must be whole seconds, got '${timeout}'"
+[[ ${timeout} =~ ^[0-9]*$ ]] || reject "test_timeout must be whole seconds, got '${timeout}'"
 
 flags=
 simulator=false

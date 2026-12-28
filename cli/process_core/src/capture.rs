@@ -479,7 +479,10 @@ pub fn run_captured_with(
                 stderr,
             })
         }
-        ChildOutcome::TimedOut => Err(RunError::TimedOut {
+        ChildOutcome::TimedOut {
+            stderr: _stderr,
+            stdout: _stdout,
+        } => Err(RunError::TimedOut {
             command: label,
             timeout,
         }),

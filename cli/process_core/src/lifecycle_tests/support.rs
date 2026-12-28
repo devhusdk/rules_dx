@@ -106,7 +106,9 @@ pub(super) fn finished(outcome: ChildOutcome, expectation: &str) -> (Exit, Vec<u
             stdout,
         } => (exit, stdout, stderr),
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
-        ChildOutcome::TimedOut => panic!("{expectation}, got a timeout"),
+        ChildOutcome::TimedOut { stderr, stdout } => {
+            panic!("{expectation}, got a timeout after {stdout:?} and {stderr:?}")
+        }
         ChildOutcome::OutputTooLarge { limit } => {
             panic!("{expectation}, got output past {limit} bytes")
         } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104

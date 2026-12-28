@@ -9,6 +9,7 @@ load(":julia_tool.bzl", "dx_julia_tool")
 exports_files([
     "Manifest.bazel.json",
     "Manifest.toml",
+    "format.jl",
 ])
 
 julia_binary(

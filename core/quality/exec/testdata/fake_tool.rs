@@ -207,6 +207,11 @@ fn run(args: &[String]) -> io::Result<i32> {
             writeln!(io::stdout(), "{}", env::args().next().unwrap_or_default())?;
             Ok(0)
         }
+        "report_and_sleep" => {
+            writeln!(io::stderr(), "checking the first file")?;
+            thread::sleep(Duration::from_secs(60));
+            Ok(0)
+        }
         "sleep" => {
             thread::sleep(Duration::from_secs(60));
             Ok(0)

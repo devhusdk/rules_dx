@@ -1,6 +1,11 @@
 # Prebuilt release design
 
-This page fixes how the builds of `prebuilt-builds.md` are published and pinned.
+This page fixes how the builds of `prebuilt-builds.md` are published and pinned. `prebuilt-rebuilds.md` covers a run that names tools and the full rebuilds.
+
+## Changing an input
+
+- A pull request that changes an input of a prebuilt archive, such as a patch or a toolchain version, runs `prebuilt.yml` on its own branch and merges the input and its pins together.
+- `preflight` fails before any build when `main` changed an input of an archive the run would build. Merge `main` into the branch and dispatch again.
 
 ## Releases
 
@@ -32,6 +37,3 @@ The releases live in `devhusdk/rules_dx_prebuilts`, so the version releases of `
   `--source-ref` rejects a signature that an edited workflow made on another branch. Add `--predicate-type https://github.com/devhusdk/rules_dx/prebuilt-source/v1 --format json` to read the commit that was built.
 
 - A file is public before `main` pins it, so a branch that is never merged leaves releases behind. `.github/workflows/prebuilt-clean.yml` lists the ones that are older than 30 days and that `main`, a tag, a branch and an open pull request never pinned, in any file of any commit. It deletes them only when dispatched with `-f delete=true`. A shallow clone, a failed query or a history without the present pins ends the run before the first delete. Right before each deletion it reads the pins and the open pull requests again, and it stops while a run of `prebuilt.yml` has not finished. It takes no concurrency group of `publish`, because a run that joins a group cancels the one that waits in it.
-- A version release rebuilds the pinned tools from scratch: the `prebuilt` job of `release.yml` runs both builds of `build.sh` on every host.
-- The `prebuilt-verify` job gathers both builds of every host's assets and runs `release verify`. It fails when the builds differ, when an asset is not built, or when a tool's rebuilt sha256 differs from its pin in `cli/prebuilt/prebuilt.json`, naming the tool and both sha256s. It also fails when a pinned release is not public in the repository that `urls` names, lacks a file, or holds a binary with another digest, so a version never ships a pin that a consumer cannot download. A source or licence bundle that differs is reported. Otherwise it writes `dx-prebuilt-sha256sums.txt`, the sha256 of each pinned binary.
-- The `attest` job signs `dx-prebuilt-sha256sums.txt` with the release's other manifests, so `gh attestation verify` accepts each prebuilt binary the release pins, though the release does not ship it. `fill_pins` verifies only the version release's own assets.

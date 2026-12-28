@@ -191,6 +191,8 @@ def _ldc_impl(rctx):
     for path in required:
         if not rctx.path(path).exists:
             fail("LDC of " + cell.archive + " has no " + path)
+    for patch in rctx.attr.patches:
+        rctx.patch(patch, strip = 1)
     for path in ldc_unused(cell, _bin_and_lib_paths(rctx)):
         rctx.delete(path)
     deb_closure(rctx, lambda package: package.urls, cell.runtime, CLOSURE_DIR)
@@ -247,6 +249,7 @@ ldc_repo = repository_rule(
     implementation = _ldc_impl,
     doc = "Acquires one pinned LDC release, or the prebuilt archive of the files of it that builds read, plus its native runtime closure.",
     attrs = {
+        "patches": attr.label_list(doc = "Patches to the files of the release, applied with strip 1."),
         "pin": attr.string(mandatory = True, doc = "JSON of the host cell, from ldc_pin."),
         "release": attr.string(doc = "Repo of the whole release, set when runtime_archive replaces it."),
         "runtime_archive": attr.string(doc = "JSON of the sha256 and urls of the prebuilt archive, read when release is set."),

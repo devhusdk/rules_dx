@@ -1,9 +1,12 @@
 package staticcheck
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"go/token"
 	"os"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -79,8 +82,17 @@ func loadConfig(path string) (config.Config, error) {
 		return config.Config{}, err
 	}
 	var own config.Config
-	if err = toml.Unmarshal(data, &own); err != nil {
+	if err = toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&own); err != nil {
+		if unknown, ok := errors.AsType[*toml.StrictMissingError](err); ok {
+			return config.Config{}, fmt.Errorf("%s: unknown key\n%s", path, unknown.String())
+		}
 		return config.Config{}, fmt.Errorf("%s: %w", path, err)
+	}
+	names := checkNames(allAnalyzers())
+	for _, rule := range own.Checks {
+		if rule != "inherit" && len(selectChecks(names, []string{rule})) == 0 {
+			return config.Config{}, fmt.Errorf("%s: no check matches %q", path, rule)
+		}
 	}
 	return defaultConfig().Merge(own), nil
 }
@@ -112,18 +124,25 @@ func selectChecks(names, rules []string) map[string]bool {
 				}
 			}
 		default:
-			allowed[rule] = on
+			if slices.Contains(names, rule) {
+				allowed[rule] = on
+			}
 		}
 	}
 	return allowed
 }
 
-func selectAnalyzers(cfg config.Config) []*analysis.Analyzer {
-	all := allAnalyzers()
+func checkNames(all []*lint.Analyzer) []string {
 	names := make([]string, len(all))
 	for i, a := range all {
 		names[i] = strings.ToUpper(a.Analyzer.Name)
 	}
+	return names
+}
+
+func selectAnalyzers(cfg config.Config) []*analysis.Analyzer {
+	all := allAnalyzers()
+	names := checkNames(all)
 	allowed := selectChecks(names, cfg.Checks)
 	var out []*analysis.Analyzer
 	for i, a := range all {

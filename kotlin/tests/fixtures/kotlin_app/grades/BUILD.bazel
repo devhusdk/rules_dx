@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
 load("@rules_dx//java/tests:jvm_compile_tests.bzl", "jvm_classpath_test")
-load("@rules_dx//kotlin:defs.bzl", "kotlin_library", "kotlin_test")
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
 load("@rules_dx//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 
 package(
@@ -86,40 +86,7 @@ dx_coverage_test(
     name = "grade_reader_coverage_test",
     size = "small",
     covered_source = "GradeReader.kt",
-    subject = ":grade_reader_test",
-)
-
-kotlin_test(
-    name = "grade_reader_test",
-    srcs = ["GradeReaderTest.kt"],
-    test_class = "grades.GradeReaderTest",
-    deps = [
-        ":grades",
-        "@maven//:junit_junit",
-    ],
-)
-
-kotlin_test(
-    name = "stats_test",
-    srcs = ["StatsTest.kt"],
-    test_class = "grades.StatsTest",
-    deps = [
-        ":grades",
-        "@maven//:com_google_guava_guava",
-        "@maven//:junit_junit",
-    ],
-)
-
-kotlin_test(
-    name = "classpath_test",
-    srcs = ["ClasspathTest.kt"],
-    test_class = "grades.ClasspathTest",
-    deps = [
-        ":grades",
-        "@maven//:com_google_code_gson_gson",
-        "@maven//:com_google_guava_guava",
-        "@maven//:junit_junit",
-    ],
+    subject = "//kotlin/tests/fixtures/kotlin_app/grades/src/test/kotlin/grades:grade_reader_test",
 )
 
 starlark_library(

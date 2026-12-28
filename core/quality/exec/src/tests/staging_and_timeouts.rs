@@ -163,7 +163,32 @@ fn a_hung_tool_times_out() {
     let planned = plan(&root, &[("a.toml", "A")], vec![only]);
     let err =
         { execute(&planned, &root, &root, Duration::from_millis(50), None).expect_err("timeout") };
-    assert_eq!(err.0, "fake: spawn: tool timed out after 0s");
+    assert_eq!(
+        err.0,
+        format!(
+            "fake: spawn: {} on a.toml: tool timed out after 0s",
+            fake_tool()
+        )
+    );
+}
+
+#[test]
+fn a_tool_that_times_out_keeps_what_it_printed() {
+    let root = temp("timeout_output");
+    let mut only = stage(&["a.toml"], None);
+    only.checks = vec![step(running(vec![
+        fake_tool(),
+        "report_and_sleep".to_owned(),
+        FILES.to_owned(),
+    ]))];
+    let planned = plan(&root, &[("a.toml", "A")], vec![only]);
+    let err = execute(&planned, &root, &root, Duration::from_secs(2), None).expect_err("timeout");
+    assert!(
+        err.0
+            .ends_with("tool timed out after 2s; last output:\nchecking the first file"),
+        "{}",
+        err.0
+    );
 }
 
 #[test]

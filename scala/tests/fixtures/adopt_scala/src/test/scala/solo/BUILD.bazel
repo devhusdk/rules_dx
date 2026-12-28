@@ -1,0 +1,13 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//scala:defs.bzl", "scala_test")
+
+scala_test(
+    name = "pure_test",
+    srcs = ["PureTest.scala"],
+    deps = ["//scala/tests/fixtures/adopt_scala/src/main/scala/solo"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

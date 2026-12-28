@@ -12,8 +12,9 @@ This is the usual way to get Hex packages. List them in the `deps` of a
 
 1. Run `dx generate --apply`. It writes `hex.lock.json` from `mix.lock`, and
    makes the `mix.lock` when there is none. When `mix.lock` no longer meets
-   `mix.exs`, it runs Mix to lock the packages again. When `mix.exs` is at the
-   workspace root, it also adds this to `MODULE.bazel`:
+   `mix.exs`, or holds a package that nothing needs, it runs Mix to lock the
+   packages again. When `mix.exs` is at the workspace root, it also adds this to
+   `MODULE.bazel`:
 
    ```starlark
    hex = use_extension("@rules_dx//elixir:extensions.bzl", "hex")

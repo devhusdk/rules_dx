@@ -575,6 +575,7 @@ style:
         value: kotlin.io.print
       - reason: println does not allow you to configure the output stream. Use a logger instead.
         value: kotlin.io.println
+  # contradicting pair: the suppression guard accepts a suppression with a reason beside it
   ForbiddenSuppress:
     active: false
   ForbiddenVoid:

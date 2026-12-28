@@ -1102,8 +1102,8 @@ mod tests {
 
     #[test]
     fn evidence_runs_share_a_group_only_through_the_key() {
-        let document = ci_workflow::document(".github/workflows/evidence.yml")
-            .expect("evidence.yml parses");
+        let document =
+            ci_workflow::document(".github/workflows/evidence.yml").expect("evidence.yml parses");
         let group = |key: &str, run: &str| {
             interpolate(
                 text_at(&document, "/concurrency/group"),

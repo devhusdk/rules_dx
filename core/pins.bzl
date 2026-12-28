@@ -77,7 +77,9 @@ lock_tag = tag_class(attrs = LOCK_ATTRS)
 
 def read_lock(mctx, tag, validate = None):
     """Returns the decoded lock of a `lock` tag; fails, naming the file, when it cannot build a hub."""
-    lock = json.decode(mctx.read(tag.lock))
+    lock = json.decode(mctx.read(tag.lock), default = None)
+    if lock == None:
+        fail("%s is not valid JSON; restore it, or delete it and run `dx update --apply` to write it again" % tag.lock)
     problems = lock_problems(lock)
     if not problems and validate:
         problems = validate(lock)

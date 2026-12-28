@@ -24,25 +24,31 @@
 		]
 	},
 	"tools": ["fortitude"],
-	"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
-	"evidence": {
-		"windows_arm64": { "ours": 20156 },
-		"windows_x86_64": { "ours": 20156 }
-	},
-	"unsupported": {
-		"windows_arm64": "rules_dx builds flang-rt for Linux and macOS only",
-		"windows_x86_64": "rules_dx builds flang-rt for Linux and macOS only"
-	},
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
 	"toolchains": {
 		"type": "@rules_dx//fortran:toolchain_type",
-		"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
+		"platforms": [
+			"linux_arm64",
+			"linux_x86_64",
+			"macos_arm64",
+			"windows_arm64",
+			"windows_x86_64"
+		],
 		"target": "@dx_fortran_toolchains__{exec_os}_{exec_cpu}//:toolchain",
 		"side": "both",
 		"cross": [
 			["linux_arm64", "linux_x86_64"],
 			["linux_x86_64", "linux_arm64"],
 			["macos_arm64", "linux_arm64"],
-			["macos_arm64", "linux_x86_64"]
+			["macos_arm64", "linux_x86_64"],
+			["windows_arm64", "windows_x86_64"],
+			["windows_x86_64", "windows_arm64"]
 		]
 	},
 	"pins": ["pins.json"],

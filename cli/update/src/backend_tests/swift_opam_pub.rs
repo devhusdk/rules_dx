@@ -159,6 +159,60 @@ fn a_swift_run_copies_only_a_state_file_that_swift_wrote() {
     }
 }
 
+#[test]
+fn a_swift_run_whose_folder_cannot_be_copied_does_not_start_swift() {
+    use std::process::Command;
+    let scratch = dx_test_scratch::tempdir("dx-swift-copy-");
+    let argv = crate::backend::swift_argv(
+        scratch.path(),
+        &swift_set(),
+        &no_head(),
+        true,
+        &strings(&["package", "resolve"]),
+    )
+    .expect("argv");
+    let under = argv
+        .iter()
+        .find_map(|arg| arg.strip_prefix("--run_under="))
+        .expect("run_under");
+    let ran = scratch.path().join("ran");
+    let status = Command::new("sh")
+        .arg("-c")
+        .arg(format!("{under} touch '{}'", ran.display()))
+        .status()
+        .expect("sh");
+    assert_eq!(status.code(), Some(1));
+    assert!(!ran.exists());
+}
+
+#[test]
+fn a_local_swift_package_outside_the_copied_folder_is_refused() {
+    for (path, refused) in [
+        ("../Shared", true),
+        ("Vendor/../../Shared", true),
+        ("Vendor/../Shared", false),
+        ("/opt/Shared", false),
+    ] {
+        let scratch = dx_test_scratch::tempdir("dx-swift-local-");
+        let manifest = format!(
+            "let package = Package(\n    name: \"app\",\n    dependencies: [.package(path: \"{path}\")]\n)\n"
+        );
+        dx_test_scratch::write(scratch.path(), "app/Package.swift", &manifest).expect("manifest");
+        let planned = crate::backend::swift_argv(
+            scratch.path(),
+            &swift_set(),
+            &no_head(),
+            true,
+            &strings(&["package", "resolve"]),
+        );
+        assert_eq!(
+            matches!(planned, Err(BackendError::OutsidePath { .. })),
+            refused,
+            "{path}: {planned:?}"
+        );
+    }
+}
+
 fn opam_tail(selection: &Selection) -> String {
     let plan = plan_configured(&Request {
         workspace: ws(),

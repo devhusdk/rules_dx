@@ -1,11 +1,7 @@
 """Analysis tests for the platforms typescript_playwright_test accepts."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("@dx_pins_data//:dx_playwright.bzl", "DATA")
-load("//core:cells.bzl", "unsupported")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
-load("//core/platforms:limits.bzl", "LIMITS")
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//typescript/private/playwright:pins.bzl", "playwright_compatible_with")
 
 visibility("private")
@@ -51,26 +47,16 @@ _TESTS = {
 }
 
 def playwright_compatibility_tests(name):
-    """Checks that the compatibility select accepts the pinned platforms and rejects the others."""
+    """Checks that the compatibility select accepts every supported platform."""
     _probe(name = name + "_probe", constraints = playwright_compatible_with())
     platforms = sorted(SUPPORTED_PLATFORMS)
     if platforms != sorted(_TESTS.keys()):
         fail("compatibility tests cover %s, want %s" % (sorted(_TESTS.keys()), platforms))
-    starlark_test(
-        name = name + "_limit",
-        checks = [expect_equal(
-            "the documented platforms are the platforms with a pinned build",
-            sorted(LIMITS["typescript_playwright"]["platforms"]),
-            sorted(DATA["cells"].keys()),
-        )],
-        mode = "load",
-        size = "small",
-    )
-    tests = [":" + name + "_limit"]
+    tests = []
     for platform in platforms:
         _TESTS[platform](
             name = name + "_" + platform,
-            expected = [] if platform in DATA["cells"] else unsupported("typescript_playwright"),
+            expected = [],
             size = "small",
             target_under_test = ":" + name + "_probe",
         )

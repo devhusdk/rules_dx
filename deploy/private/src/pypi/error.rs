@@ -1,4 +1,3 @@
-use crate::api_compat::ApiCheckError;
 use alloc::string::FromUtf8Error;
 use dx_atomic_fs::path_io::PathIoError;
 use dx_process_core::capture::RunError;
@@ -18,8 +17,6 @@ pub(crate) struct PairMismatch {
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum PypiError {
     #[error("{0}")]
-    ApiCheck(#[source] ApiCheckError),
-    #[error("{0}")]
     Basename(#[source] io::Error),
     #[error("wheel {name} ships build-only file {path}")]
     BuildOnlyFile { name: String, path: String },
@@ -36,16 +33,12 @@ pub(crate) enum PypiError {
     Exchange(#[source] dx_http::Error),
     #[error("token exchange failed with HTTP {status}: {detail}")]
     ExchangeRefused { status: u16, detail: String },
-    #[error("griffe: {0}")]
-    Griffe(#[source] RunError),
     #[error("{0}")]
     HttpClient(#[source] dx_http::Error),
     #[error("CI identity token response has no value")]
     IdentityNoValue,
     #[error("CI identity token request failed: {0}")]
     IdentityRequest(#[source] dx_http::Error),
-    #[error("invalid api_baseline '{0}'")]
-    InvalidBaseline(String),
     #[error("invalid distribution name or version in {0:?}")]
     InvalidIdentity(String),
     #[error("invalid sdist filename {0:?}: want name-version.tar.gz")]
@@ -92,8 +85,6 @@ pub(crate) enum PypiError {
     SignRun(#[source] RunError),
     #[error("wheel {name} is named {tag} but its WHEEL file does not list that tag")]
     TagNotListed { name: String, tag: String },
-    #[error("{0}")]
-    TempDir(#[source] io::Error),
     #[error("unsupported artifact {0:?}: want a .whl or .tar.gz")]
     UnsupportedArtifact(String),
     #[error("{0}")]

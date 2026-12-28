@@ -47,7 +47,7 @@ dx run [--offline] [--platform <name>] [--debug|--release] [--timings] [--bazel-
 
 ## Scopes
 
-A scope is a label, a pattern, a file or a directory. A pattern such as `//tools/...` means every target in the directory `tools` and below it.
+A scope is a label, a pattern, a file or a directory. A pattern such as `//tools/...` means every target in the directory `tools` and below it. `//tools:all` means every target in `tools` alone.
 Directories, patterns and a run with no scope skip programs tagged `manual`, as `bazel build` does. Name one by its label to run it.
 
 - With no scope, dx runs the only program in the workspace. If there are several, it fails with `pass one of: ...` and lists up to 10.

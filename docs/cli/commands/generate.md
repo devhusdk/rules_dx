@@ -179,6 +179,7 @@ That also updates the locks, and writes the `<set>.license`, `<set>.security` an
 
 - Each `<ecosystem>.lock.json`, `pubspec.lock` and `maven_install.json` that dx writes is brought in step with its manifest. A lock that already matches needs no download.
 - When a file that a `<ecosystem>.lock.json` is made from has merge conflict markers, the lock step fails and names the file and the line. Resolve the conflict, then run it again.
+- A `<ecosystem>.lock.json` that has conflict markers or cannot be read as a lock fails the same way, so the locked versions are not lost. Restore it, or delete it to resolve every package again.
 - A `pubspec.lock` or `maven_install.json` that another tool wrote, such as `dart pub get`, counts as stale until one `dx generate --apply`. A `maven_install.json` that rules_jvm_external pins, with `__INPUT_ARTIFACTS_HASH`, is skipped.
 - A lock step that cannot run on your platform is skipped with a `not written` note. Run it on a platform it supports.
 
@@ -650,6 +651,8 @@ yaml_library(
 `elixir_library` comes from `@rules_dx//elixir:defs.bzl`, `powershell_source_library` from `@rules_dx//powershell:defs.bzl` and `swift_source_library` from `@rules_dx//swift:defs.bzl`. The other rules come from `@rules_dx//core:defs.bzl`.
 
 The targets whose name ends in `_files` appear only in a directory that has a `BUILD` file or gets one for another reason. They also list the files in subdirectories that have no `BUILD` file. A file that another rule lists as a source is left out. A file that a rule lists only in `data`, `embedsrcs` or `string_srcs`, or that only a deployment lists, is still added. To check files that no such directory holds, add an empty `BUILD.bazel` above them and run `dx generate --apply`.
+
+In a Git repository, dx asks `git` for the list of files. If `git` cannot give it, the command fails.
 
 These targets leave out:
 

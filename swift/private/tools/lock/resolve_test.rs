@@ -300,8 +300,8 @@ let package = Package(
         for (from, to, message, line) in [
             (
                 "\"version\" : 3",
-                "\"version\" : 1",
-                "unsupported lock version 1",
+                "\"version\" : 4",
+                "unsupported lock version 4",
                 13,
             ),
             ("\"pins\"", "\"pin\"", "unknown field `pin`", 2),

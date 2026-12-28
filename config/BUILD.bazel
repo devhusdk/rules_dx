@@ -199,11 +199,6 @@ alias(
 )
 
 alias(
-    name = "toolchain_linker_preference",
-    actual = "@rules_rust//rust/settings:toolchain_linker_preference",
-)
-
-alias(
     name = "toolchain_linker_wrapper",
     actual = "@rules_rust//rust/settings:toolchain_linker_wrapper",
 )

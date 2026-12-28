@@ -41,6 +41,12 @@ fn a_folder_belongs_to_the_nearest_pnpm_workspace_that_lists_it() {
             "apps/a/b",
             PnpmLayout::Outside,
         ),
+        (
+            ".",
+            "\"packages\": [\n  'apps/*',\n]\n",
+            "apps/web",
+            member(""),
+        ),
         ("js", "packages: [\"**\"]\n", "js/apps/web", member("js")),
         (
             ".",

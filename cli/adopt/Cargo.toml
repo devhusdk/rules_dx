@@ -21,3 +21,4 @@ toml = { version = "1", default-features = false, features = [
   "display",
 ] }
 toml_edit = "0.25"
+yaml_serde = "0.10"

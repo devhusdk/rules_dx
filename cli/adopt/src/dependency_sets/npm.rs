@@ -71,7 +71,7 @@ pub(super) fn npm_member_manifests(
     };
     let root = ParentWorkspace {
         dir: manifest_dir(&[manifest.to_owned()]),
-        packages: yaml_list(&text, "packages:"),
+        packages: yaml_list(&config, &text, "packages")?,
     };
     let packages = |dir: &str| {
         let mut names = dirs(dir)?;
@@ -144,7 +144,7 @@ fn nearest_parent_pnpm_workspace(
         if let Some(text) = listed_text(&workspace.join(&config)).map_err(read_failed(&config))? {
             return Ok(Some(ParentWorkspace {
                 dir: dir.to_owned(),
-                packages: yaml_list(&text, "packages:"),
+                packages: yaml_list(&config, &text, "packages")?,
             }));
         }
     }
@@ -172,36 +172,22 @@ pub fn pnpm_layout(workspace: &Path, folder: &str) -> Result<PnpmLayout, Depende
     })
 }
 
-pub(super) fn yaml_list(text: &str, key: &str) -> Vec<String> {
-    let clean = |item: &str| {
-        item.split(" #")
-            .next()
-            .unwrap_or("")
-            .trim()
-            .trim_matches(|ch| ch == '"' || ch == '\'')
-            .to_owned()
-    };
-    let mut out = Vec::new();
-    let mut lines = text.lines();
-    while let Some(line) = lines.next() {
-        let Some(rest) = line.strip_prefix(key) else {
-            continue;
-        };
-        let rest_text = rest.split(" #").next().unwrap_or("").trim();
-        if let Some(inline) = rest_text.strip_prefix('[') {
-            let items = inline.trim_end_matches(']');
-            out.extend(items.split(',').map(clean).filter(|item| !item.is_empty()));
-            break;
-        }
-        for item in lines.by_ref() {
-            let trimmed = item.trim();
-            match trimmed.strip_prefix("- ") {
-                Some(entry) => out.push(clean(entry)),
-                None if !trimmed.is_empty() && !trimmed.starts_with('#') => break,
-                None => {}
-            }
-        }
-        break;
-    }
-    out
+pub(super) fn yaml_list(
+    rel: &str,
+    text: &str,
+    key: &str,
+) -> Result<Vec<String>, DependencySetsError> {
+    let document: yaml_serde::Value =
+        yaml_serde::from_str(text).map_err(|error| DependencySetsError::InvalidYaml {
+            detail: error.to_string(),
+            rel: rel.to_owned(),
+        })?;
+    Ok(document
+        .get(key)
+        .and_then(yaml_serde::Value::as_sequence)
+        .into_iter()
+        .flatten()
+        .filter_map(yaml_serde::Value::as_str)
+        .map(str::to_owned)
+        .collect())
 }

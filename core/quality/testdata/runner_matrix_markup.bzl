@@ -327,6 +327,30 @@ MARKUP_CASES = [
         platforms = ["linux_x86_64"],
     ),
     matrix_case(
+        name = "matrix_prettier_config_tailwind_fail",
+        capability = "format",
+        tool = "prettier",
+        binary = "//javascript/private/quality/bin:prettier",
+        source_class = "astro",
+        generated = {
+            "matrix/prettier_cfg_tailwind_fail.astro": "<div class=\"p-4 flex\">Hello</div>\n",
+        },
+        config = ":prettier_cfg/tailwind.json",
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
+        name = "matrix_prettier_config_tailwind_pass",
+        capability = "format",
+        tool = "prettier",
+        binary = "//javascript/private/quality/bin:prettier",
+        source_class = "astro",
+        generated = {
+            "matrix/prettier_cfg_tailwind_pass.astro": "<div class=\"flex p-4\">Hello</div>\n",
+        },
+        config = ":prettier_cfg/tailwind.json",
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
         name = "matrix_prettier_root_overrides",
         capability = "format",
         tool = "prettier",

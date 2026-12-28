@@ -28,6 +28,7 @@ type Module struct {
 	RunsCode  bool
 	OnlyTests bool
 	TestCases bool
+	Broken    bool
 
 	DefinesTests bool
 
@@ -39,6 +40,7 @@ func ParseModule(content []byte) Module {
 	defer tree.Release()
 	var module Module
 	module.Imports, module.Mentioned = parseImports(tree)
+	module.Broken = tree.HasError
 	if tree.Root == nil {
 		return module
 	}

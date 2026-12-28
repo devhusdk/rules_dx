@@ -15,19 +15,21 @@ import (
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 type Project struct {
-	Name   string
-	UUID   string
-	Deps   map[string]string
-	Extras map[string]string
-	Test   []string
+	Name     string
+	UUID     string
+	Deps     map[string]string
+	Extras   map[string]string
+	WeakDeps map[string]string
+	Test     []string
 }
 
 type projectTOML struct {
-	Name    string              `toml:"name"`
-	UUID    string              `toml:"uuid"`
-	Deps    map[string]any      `toml:"deps"`
-	Extras  map[string]any      `toml:"extras"`
-	Targets map[string][]string `toml:"targets"`
+	Name     string              `toml:"name"`
+	UUID     string              `toml:"uuid"`
+	Deps     map[string]any      `toml:"deps"`
+	Extras   map[string]any      `toml:"extras"`
+	WeakDeps map[string]any      `toml:"weakdeps"`
+	Targets  map[string][]string `toml:"targets"`
 }
 
 func IsIdentifier(name string) bool {
@@ -64,13 +66,25 @@ func ParseProject(path string, content []byte) (Project, error) {
 	if p.Extras, err = uuidTable(path, "extras", raw.Extras); err != nil {
 		return Project{}, err
 	}
+	if p.WeakDeps, err = uuidTable(path, "weakdeps", raw.WeakDeps); err != nil {
+		return Project{}, err
+	}
 	p.Test = raw.Targets["test"]
 	for _, name := range p.Test {
-		if _, ok := p.Extras[name]; !ok {
-			return Project{}, fmt.Errorf("%s: [targets].test names %q, which is not in [extras]", path, name)
+		if _, ok := p.testUUID(name); !ok {
+			return Project{}, fmt.Errorf("%s: [targets].test names %q, which is not in [extras], [weakdeps] or [deps]", path, name)
 		}
 	}
 	return p, nil
+}
+
+func (p Project) testUUID(name string) (string, bool) {
+	for _, table := range []map[string]string{p.Extras, p.WeakDeps, p.Deps} {
+		if id, ok := table[name]; ok {
+			return id, true
+		}
+	}
+	return "", false
 }
 
 func isASCII(s string) bool {
@@ -101,7 +115,7 @@ func (p Project) TestDeps(override *Project) map[string]string {
 		maps.Copy(out, override.Deps)
 	} else {
 		for _, name := range p.Test {
-			out[name] = p.Extras[name]
+			out[name], _ = p.testUUID(name)
 		}
 	}
 	delete(out, p.Name)

@@ -287,6 +287,25 @@ fn a_withdrawable_bazel_build_keeps_its_stderr() {
 }
 
 #[test]
+fn a_captured_bazel_keeps_what_it_prints_on_stdout() {
+    use std::io::IsTerminal as _;
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::tempdir("dx-runner-");
+    let bazel_scratch = dx_test_scratch::tempdir("dx-runner-bazel-stdout");
+    let argv = [
+        bazel_probe(bazel_scratch.path()),
+        "--stdout-text=compile: warnings being treated as errors".to_owned(),
+        "--exit-code=1".to_owned(),
+    ];
+    let _tail = dx_testing::serial();
+    let status = runner().run(&argv, scratch.path(), &[]).expect("run");
+    assert_eq!(status.code, Some(1i32));
+    if !io::stderr().is_terminal() {
+        assert!(stderr_tail::last_bazel_stderr().contains("warnings being treated as errors"));
+    }
+}
+
+#[test]
 fn free_disk_bytes_delegates() {
     let scratch = dx_test_scratch::tempdir("dx-runner-");
     let cwd = scratch.path();

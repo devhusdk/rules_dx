@@ -23,6 +23,7 @@ const PLUGINS = {
 	],
 	"prettier-plugin-gherkin": [".feature"],
 	"@prettier/plugin-php": [".php"],
+	"prettier-plugin-tailwindcss": [],
 };
 const PHP_PLUGIN = "@prettier/plugin-php";
 const PHP_SHEBANG = /^#!.*[/ \t]php[0-9.]*([ \t]|$)/;

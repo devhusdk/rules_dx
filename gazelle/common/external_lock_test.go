@@ -139,7 +139,7 @@ func TestLockLookupNugetNamespaces(t *testing.T) {
 		{"name": "Other", "provides": ["Split"]},
 		{"name": "Fake.Core.Context", "provides": ["Fake.Core"]},
 		{"name": "Fake.Core.Target", "provides": ["Fake.Core"]}]}`)
-	dotFile(t, root, "Directory.Packages.props", `<Project><ItemGroup><PackageVersion Include="Fake.Core.Target" Version="6.1.4" /></ItemGroup></Project>`)
+	dotFile(t, root, "Directory.Packages.props", `<?xml version="1.0" encoding="iso-8859-1"?><Project><ItemGroup><PackageVersion Include="Fake.Core.Target" Version="6.1.4" /></ItemGroup></Project>`)
 	dotFile(t, root, "legacy/nuget.lock.json", `{"ecosystem": "nuget", "packages": [{"name": "Newtonsoft.Json", "provides": ["Newtonsoft.Json"]}]}`)
 	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
 		t.Fatal(errs)

@@ -9,6 +9,7 @@ swift_library(
         "Parsing/ParserTests.swift",
         "Text/Text.swift",
     ],
+    language_mode = "5",
     visibility = ["//visibility:public"],
     deps = ["//Common/Code"],
 )

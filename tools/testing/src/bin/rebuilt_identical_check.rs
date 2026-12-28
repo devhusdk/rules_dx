@@ -2,18 +2,22 @@ use dx_testing_action_replay::{
     Outputs, Surroundings, different, keep_pair, list, replay, run_each, same_output, short_base,
     staged_outputs, text,
 };
+use object::read::archive::ArchiveFile;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
 use std::iter;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const MANIFEST_ENV: &str = "DX_REBUILT_IDENTICAL_MANIFEST";
 
 const OUTPUTS_ENV: &str = "TEST_UNDECLARED_OUTPUTS_DIR";
+
+const SHOWN_RANGES: usize = 8;
 
 fn without_configuration(path: &str) -> &str {
     path.strip_prefix("bazel-out/")
@@ -65,6 +69,118 @@ impl Problem {
     }
 }
 
+#[derive(Debug, Default)]
+struct Difference {
+    bytes: usize,
+    ranges: usize,
+    shown: Vec<Range<usize>>,
+}
+
+impl Difference {
+    fn between(left: &[u8], right: &[u8]) -> Self {
+        let changed = left
+            .iter()
+            .zip(right)
+            .enumerate()
+            .filter(|(_, (a, b))| a != b)
+            .map(|(at, _)| at);
+        let added = left.len().min(right.len())..left.len().max(right.len());
+        let mut found = Self::default();
+        let mut end = None;
+        for at in changed.chain(added) {
+            found.bytes += 1;
+            if end != Some(at) {
+                found.ranges += 1;
+                if found.ranges <= SHOWN_RANGES {
+                    found.shown.push(at..at);
+                }
+            }
+            if found.ranges <= SHOWN_RANGES
+                && let Some(range) = found.shown.last_mut()
+            {
+                range.end = at + 1;
+            }
+            end = Some(at + 1);
+        }
+        found
+    }
+}
+
+struct Member {
+    name: String,
+    data: Range<usize>,
+}
+
+fn archive_members(bytes: &[u8]) -> Result<Vec<Member>, String> {
+    if !bytes.starts_with(&object::archive::MAGIC) {
+        return Ok(Vec::new());
+    }
+    let failed = |error: object::read::Error| error.to_string();
+    let offset = |value: u64| usize::try_from(value).map_err(|error| error.to_string());
+    ArchiveFile::parse(bytes)
+        .map_err(failed)?
+        .members()
+        .map(|member| {
+            let member = member.map_err(failed)?;
+            let (start, size) = member.file_range();
+            Ok(Member {
+                name: String::from_utf8_lossy(member.name()).into_owned(),
+                data: offset(start)?..offset(start + size)?,
+            })
+        })
+        .collect()
+}
+
+fn place(range: &Range<usize>, members: &[Member]) -> String {
+    let last = range.end - 1;
+    let bytes = if range.start == last {
+        last.to_string()
+    } else {
+        format!("{}-{last}", range.start)
+    };
+    match members.iter().find(|member| range.start < member.data.end) {
+        Some(Member { name, data }) if range.start < data.start => {
+            format!("{bytes} (before the data of {name})")
+        }
+        Some(Member { name, data }) => {
+            format!("{bytes} (from byte {} of {name})", range.start - data.start)
+        }
+        None => bytes,
+    }
+}
+
+fn places(left: &[u8], right: &[u8]) -> String {
+    let found = Difference::between(left, right);
+    let longer = if left.len() < right.len() {
+        right
+    } else {
+        left
+    };
+    let (members, unread) = match archive_members(longer) {
+        Ok(members) => (members, String::new()),
+        Err(error) => (
+            Vec::new(),
+            format!(", in an archive with no readable members: {error}"),
+        ),
+    };
+    let shown: Vec<String> = found
+        .shown
+        .iter()
+        .map(|range| place(range, &members))
+        .collect();
+    let hidden = found.ranges - shown.len();
+    let more = if hidden == 0 {
+        String::new()
+    } else {
+        format!(" and {hidden} more ranges")
+    };
+    format!(
+        "differs in {} bytes, at {}{more}{unread}",
+        found.bytes,
+        shown.join(", ")
+    )
+}
+
 struct Comparison<'run> {
     writer: &'run str,
     mnemonic: &'run str,
@@ -78,11 +194,9 @@ impl Comparison<'_> {
         let writer = self.writer;
         match outputs.each_ref().map(|files| files.get(path)) {
             [Some(left), Some(right)] => {
-                let offset = left.iter().zip(right).take_while(|(a, b)| a == b).count();
+                let places = places(left, right);
                 let sizes = format!("{} and {} bytes", left.len(), right.len());
-                format!(
-                    "differs from byte {offset}: {path} ({sizes}) in the {first} and the {second} of {writer}"
-                )
+                format!("{places}: {path} ({sizes}) in the {first} and the {second} of {writer}")
             }
             [Some(_), None] => format!("only in the {first} of {writer}: {path}"),
             _ => format!("only in the {second} of {writer}: {path}"),
@@ -274,7 +388,7 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{Problem, check_all, named, texts, verdict};
+    use super::{Problem, check_all, named, places, texts, verdict};
     use dx_test_scratch::{TempDir, tempdir, write_file};
     use dx_testing_action_replay::Outputs;
     use serde_json::{Value, json};
@@ -324,7 +438,7 @@ mod tests {
             [
                 "only in the second build of //pkg:it Make: pkg/out/new",
                 "only in the first build of //pkg:it Make: pkg/out/old",
-                "differs from byte 4: pkg/out/sub/b.txt (5 and 5 bytes) in the first build and the second build of //pkg:it Make",
+                "differs in 1 bytes, at 4: pkg/out/sub/b.txt (5 and 5 bytes) in the first build and the second build of //pkg:it Make",
             ]
         );
         let kept = scratch.path().join("kept/pkg/out/sub/b.txt");
@@ -334,6 +448,55 @@ mod tests {
             ["one 1", "one 2"]
         );
         assert!(!scratch.path().join("kept/pkg/out/a.txt").exists());
+    }
+
+    fn archive(members: &[(&str, &str)]) -> Vec<u8> {
+        let mut bytes = b"!<arch>\n".to_vec();
+        for (name, data) in members {
+            let header = format!("{name:<16}{:<32}{:<10}`\n{data}", 0i32, data.len());
+            bytes.extend(header.as_bytes());
+        }
+        bytes
+    }
+
+    #[test]
+    fn a_difference_names_its_size_and_ranges() {
+        for (left, right, wanted) in [
+            ("abcdef", "abXYeZ", "differs in 3 bytes, at 2-3, 5"),
+            ("abc", "abcde", "differs in 2 bytes, at 3-4"),
+            ("Xbc", "a", "differs in 3 bytes, at 0-2"),
+        ] {
+            assert_eq!(places(left.as_bytes(), right.as_bytes()), wanted);
+        }
+    }
+
+    #[test]
+    fn a_file_with_many_differences_shows_the_first_ranges() {
+        assert_eq!(
+            places("a.".repeat(500).as_bytes(), "b.".repeat(500).as_bytes()),
+            "differs in 500 bytes, at 0, 2, 4, 6, 8, 10, 12, 14 and 492 more ranges"
+        );
+    }
+
+    #[test]
+    fn a_difference_in_an_archive_names_the_member() {
+        let left = archive(&[("a.o/", "same"), ("b.o/", "one 11")]);
+        let mut right = archive(&[("a.o/", "same"), ("b.o/", "one 22")]);
+        right[72 + 20] = b'7';
+        assert_eq!(
+            places(&left, &right),
+            "differs in 3 bytes, at 92 (before the data of b.o), 136-137 (from byte 4 of b.o)"
+        );
+    }
+
+    #[test]
+    fn a_damaged_archive_still_shows_the_difference() {
+        let said = places(b"!<arch>\nshort 1", b"!<arch>\nshort 2");
+        let ranges = "differs in 1 bytes, at 14, in an archive with no readable members: ";
+        assert!(
+            said.len() > ranges.len() && said.starts_with(ranges),
+            "{said}"
+        );
     }
 
     #[test]

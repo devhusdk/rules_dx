@@ -53,10 +53,10 @@ mod tests {
         ("RUNFILE", &["_random_random.txt (", REPLAY]),
         ("SYMLINK", &["_symlink.link (", REBUILD]),
         ("TEMPLATE", &[UNSEEN, "_template of "]),
-        ("TIME_ZONE", &["differs from byte 5: ", REPLAY]),
+        ("TIME_ZONE", &[" bytes, at 5-", REPLAY]),
         (
             "TIME_ZONE_DEFAULT_ENV",
-            &["differs from byte 5: ", UNMAPPED, "RebuiltIdenticalToy"],
+            &[" bytes, at 5-", UNMAPPED, "RebuiltIdenticalToy"],
         ),
         ("TOOL_OUTPUT", &["both builds use one output of "]),
         ("TOOL_RUNFILE", &["both builds use one output of "]),

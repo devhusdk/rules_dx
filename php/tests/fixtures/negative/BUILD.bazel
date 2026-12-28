@@ -67,7 +67,7 @@ php_composer_package(
     name = "local_package",
     testonly = True,
     srcs = ["Answer.php"],
-    manifest_json = '{"name": "dx/local-package", "version": "1.0.0"}',
+    manifest_json = '{"name": "dx/local-package", "version": "1.0.0", "replace": {"dx/old-package": "self.version"}, "provide": {"dx/api": "2.0", "ext-ctype": "*"}}',
     package = "dx/local-package",
     tags = ["manual"],
     version = "1.0.0",

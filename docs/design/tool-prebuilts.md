@@ -1,11 +1,11 @@
 # Tool prebuilt design
 
-This page fixes how dx supplies a quality tool on a host where upstream ships no usable binary. `prebuilt-builds.md` covers how we build one, and `prebuilt-releases.md` how it is published.
+This page fixes how dx supplies a quality tool where upstream ships no usable binary. `prebuilt-builds.md` covers how we build one, and `prebuilt-releases.md` how it is published.
 
 ## Hosts
 
 - The qualified hosts are `linux_x86_64`, `linux_arm64`, `macos_arm64` and `windows_x86_64`.
-- For `windows_arm64` the release natively builds `dx`, its launcher and runtime, `gazelle`, `go` and every other tool whose `platforms` in `cli/prebuilt/tools.bzl` include it. A tool without a `windows_arm64` build, such as deadnix, selene, topiary, progenitor or the Haskell tools, resolves to its `windows_x86_64` artifact and runs it emulated.
+- For `windows_arm64` the release natively builds `dx`, its launcher and runtime, `gazelle`, `go` and each tool that lists it in `platforms` in `cli/prebuilt/tools.bzl`. A tool without a `windows_arm64` build, such as deadnix, selene, topiary, progenitor or the Haskell tools, resolves to its `windows_x86_64` artifact and runs it emulated.
 - A support row lists a host only when a matrix case ran there.
 - An unlisted host carries an `unsupported` reason, and the tool attribute resolves to `dx_unavailable_tool` there, which prints that reason.
 
@@ -60,7 +60,7 @@ This section applies to a rule-set module (`layout.md`).
 - When upstream ships no licence file, a checked-in copy of the notice ships, and a test matches it to the pinned source.
 - MPL-2.0 and BSD-3-Clause tools are redistributed unmodified, except `ldc2`, which is built with the patches in `patches/ldc`.
 - GPL-3.0 and LGPL-3.0 tools are redistributed only with the exact source archive the binary was built from, published as an asset of the same release.
-- A patched tool publishes its patches: the source archive holds the patched sources, and the release names the `rules_dx` commit with the files in `patches/`.
+- A patched tool publishes its patches: the source archive holds the patched sources, and the release names the `rules_dx` commit holding `patches/`.
 
 ## Tools
 

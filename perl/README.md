@@ -75,20 +75,13 @@ it on your machine, so you need a C compiler and `make` there.
 
 ## Start a Mojolicious app
 
-1. `dx generate` leaves the configuration file out. Add it to the `data` of your
-   `perl_library`:
-
-   ```starlark
-   data = ["my_app.yml"],
-   ```
-
-2. Start the program in `script/`. Arguments after `--` go to it:
+1. Start the program in `script/`. Arguments after `--` go to it:
 
    ```sh
    dx run //script:my_app_bin -- daemon -l http://127.0.0.1:3000
    ```
 
-3. Open `http://127.0.0.1:3000`.
+2. Open `http://127.0.0.1:3000`.
 
 ## Generate
 
@@ -97,9 +90,13 @@ it on your machine, so you need a C compiler and `make` there.
 - Each package takes its own `.pm` files plus every `.pm` under `lib/` that
   has no `BUILD` file of its own.
 - `use Runfiles` adds `@rules_dx//perl:runfiles` to `deps`.
-- The other files below `lib/`, `public/` and `templates/` go in the `data` of
-  the `perl_library`, so a module or web app can read them. Entries you added to `data`
-  stay. These files are left out:
+- The other files below `lib/`, `public/`, `templates/`, `views/` and
+  `environments/` go in the `data` of the `perl_library`, so a module or web app
+  can read them. So does the settings file beside `lib/`: `config.yml` when a
+  module uses `Dancer2`, and `my_app.yml` or `my_app.conf` when `MyApp` loads the
+  `NotYAMLConfig` or `Config` plugin of Mojolicious. Add a settings file with
+  another name yourself. Entries you added to `data` stay. These files are left
+  out:
   - hidden files, and files that git ignores or `# gazelle:exclude` names
   - files in a folder with its own `BUILD` file
   - sources of another language, such as `.py`

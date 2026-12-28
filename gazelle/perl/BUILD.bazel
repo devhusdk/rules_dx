@@ -16,6 +16,7 @@ go_library(
         "parser.go",
         "programs.go",
         "support.go",
+        "webapp.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/perl",
     visibility = [
@@ -46,6 +47,7 @@ go_test(
         "lang_test.go",
         "naming_test.go",
         "parser_test.go",
+        "webapp_test.go",
     ],
     data = glob(["testdata/**"]),
     embed = [":perl"],

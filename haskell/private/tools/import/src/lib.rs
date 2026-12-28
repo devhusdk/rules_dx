@@ -361,7 +361,7 @@ pub fn import(tools: &Tools<'_>, request: &Request) -> Result<Imported, Error> {
             unmoved.push(Unmoved {
                 file: project.file.clone(),
                 line: project.compiler_line,
-                next: format!("look at the versions in {FREEZE}: a package that needs the old compiler moves to another version"),
+                next: "when a package does not compile, run `dx update --apply hackage`: it moves every package to its newest version".to_owned(),
                 what: format!("the compiler {}, because rules_dx builds with {wanted}", project.compiler),
             });
         }

@@ -7,6 +7,7 @@ mod advisory_live;
 mod tests;
 
 mod audit_accept;
+mod audit_bazel_licenses;
 mod audit_cyclonedx;
 mod audit_error;
 mod audit_families;

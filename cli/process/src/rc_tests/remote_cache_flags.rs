@@ -599,7 +599,7 @@ fn nested_rc_after(policy: BazelRcPolicy, before: Option<&str>) -> Option<String
 fn nested_tests_get_the_remote_cache_when_a_file_holds_the_key() {
     let policy = Machine::local().key_file().remote_policy("/ws");
     let expected = format!(
-        "common \"--remote_cache={BUILDBUDDY}\"\ncommon \"--credential_helper=remote.buildbuddy.io=/xdg/helper.sh\"\n"
+        "common --remote_cache={BUILDBUDDY}\ncommon --credential_helper=remote.buildbuddy.io=/xdg/helper.sh\n"
     );
     assert_eq!(
         nested_rc_after(policy.clone(), None).as_deref(),
@@ -617,7 +617,7 @@ fn nested_tests_get_a_remote_cache_that_needs_no_key() {
     }
     assert_eq!(
         nested_rc_after(policy, None),
-        Some(format!("common \"--remote_cache={BUILDBUDDY}\"\n"))
+        Some(format!("common --remote_cache={BUILDBUDDY}\n"))
     );
 }
 

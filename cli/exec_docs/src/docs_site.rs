@@ -7,6 +7,7 @@ use dx_site_build::book::{Api, Book, build_book};
 use dx_site_check::rendered::broken_links;
 use std::collections::BTreeMap;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 const DOCS_DIR: &str = ".cache/dx/docs";
@@ -121,6 +122,22 @@ fn write_default_book(root: &Path) -> Result<(), dx_error::DxError> {
     Ok(())
 }
 
+fn replace_site(rendered: &Path, site: &Path, previous: &Path) -> Result<(), dx_error::DxError> {
+    let cannot_write =
+        |error: io::Error| failed(format!("cannot write {}: {error}", site.display()));
+    let kept = match fs::rename(site, previous) {
+        Ok(()) => true,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+        Err(error) => return Err(cannot_write(error)),
+    };
+    fs::rename(rendered, site).map_err(|error| {
+        if kept {
+            let _restored = fs::rename(previous, site);
+        }
+        cannot_write(error)
+    })
+}
+
 pub(crate) fn build_site(
     events: &OutputEvents,
     workspace: &Path,
@@ -132,7 +149,6 @@ pub(crate) fn build_site(
     let work = root.join("work");
     let site = root.join("site");
     dx_atomic_fs::discard_dir(&work);
-    dx_atomic_fs::discard_dir(&site);
     let default_book = work.join("book");
     if book_root.is_none() {
         write_default_book(&default_book)?;
@@ -159,8 +175,7 @@ pub(crate) fn build_site(
         let lines: Vec<String> = findings.iter().map(ToString::to_string).collect();
         return Err(failed(format!("site_check: {}", lines.join("\n"))));
     }
-    fs::rename(&rendered, &site)
-        .map_err(|error| failed(format!("cannot write {}: {error}", site.display())))?;
+    replace_site(&rendered, &site, &work.join("previous"))?;
     dx_atomic_fs::discard_dir(&work);
     Ok(site)
 }
@@ -208,6 +223,20 @@ mod tests {
                 "{targets:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_new_site_replaces_the_old_one_only_once_it_can() {
+        let dir = dx_test_scratch::tempdir("docs-replace-site");
+        let root = dir.path();
+        let [rendered, site, previous] =
+            ["rendered", "site", "previous"].map(|name| root.join(name));
+        dx_test_scratch::write_file(root, "site/index.html", "old");
+        assert!(replace_site(&rendered, &site, &previous).is_err());
+        assert_eq!(fs::read_to_string(site.join("index.html")).unwrap(), "old");
+        dx_test_scratch::write_file(root, "rendered/index.html", "new");
+        replace_site(&rendered, &site, &previous).unwrap();
+        assert_eq!(fs::read_to_string(site.join("index.html")).unwrap(), "new");
     }
 
     #[test]

@@ -180,7 +180,10 @@ with zipfile.ZipFile(path, "w") as z:
                 .collect();
             (
                 ran.status.code(),
-                ran.stdout.clone(),
+                ran.stdout
+                    .split_inclusive('\n')
+                    .filter(|line| !line.contains(": MODULE.bazel.lock does not exist; "))
+                    .collect(),
                 stderr.replace(self.index.url.as_str(), "<index>"),
             )
         }

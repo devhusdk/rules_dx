@@ -344,7 +344,8 @@ pub(super) fn merged_runs(harness: &Harness) -> Vec<Value> {
 
 pub(super) fn collection_failed(message: &str) -> String {
     format!(
-        "dx: collection_failed: {message}\n{}\n",
+        "dx: collection_failed: {message}\n{}\n{}\n",
+        ErrorCode::CollectionFailed.explanation(),
         ErrorCode::CollectionFailed.next()
     )
 }

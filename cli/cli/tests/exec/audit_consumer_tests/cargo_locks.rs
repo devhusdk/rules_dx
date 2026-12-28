@@ -230,7 +230,7 @@ fn consumer_cargo_license_comes_from_the_cached_crate_manifest() {
     fs::write(entry.join("file"), tar.finish().expect("archive")).expect("crate");
     harness.write_source(
         ".bazelrc",
-        &format!("common --repository_cache={}\n", cache.display()),
+        &format!("common --repository_cache={}\n", cache.display().to_string().replace('\\', "/")),
     );
     let runner = clean_runner();
     let (_, out, err) = run_with(&["license", "--output=json", "crates"], &runner, &harness);
@@ -240,6 +240,151 @@ fn consumer_cargo_license_comes_from_the_cached_crate_manifest() {
         "{out}{err}"
     );
     assert!(results_complete(&out), "{out}");
+}
+
+const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
+
+fn hubs_harness(name: &str, hubs: &[(&str, &str, &str)]) -> Harness {
+    let tags: String = hubs
+        .iter()
+        .map(|(hub, _, _)| {
+            format!("crate.from_cargo(name = \"{hub}\", cargo_lock = \"//{hub}:Cargo.lock\", cargo_toml = \"//{hub}:Cargo.toml\")\nuse_repo(crate, \"{hub}\")\n")
+        })
+        .collect::<Vec<_>>()
+        .concat();
+    let harness = consumer_harness(
+        name,
+        &format!("crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\n{tags}"),
+        false,
+    );
+    for (hub, dependency, source) in hubs {
+        harness.write_source(
+            &format!("{hub}/Cargo.toml"),
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+        );
+        harness.write_source(
+            &format!("{hub}/Cargo.lock"),
+            &format!("version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.1.0\"\ndependencies = [\"{dependency}\"]\n\n[[package]]\nname = \"{dependency}\"\nversion = \"1.0.0\"\nsource = \"{source}\"\n"),
+        );
+    }
+    harness
+}
+
+fn built_licenses(harness: &Harness, licenses: &[(&str, &str)]) -> Vec<u8> {
+    let mut events: Vec<String> = licenses
+        .iter()
+        .flat_map(|(name, license)| {
+            let file = format!("{name}.env");
+            let uri = write_bep_artifact(
+                harness,
+                &file,
+                format!("CARGO_PKG_NAME={name}\nCARGO_PKG_VERSION=1.0.0\nCARGO_PKG_LICENSE={license}\n").as_bytes(),
+            );
+            [
+                serde_json::json!({"id": {"namedSet": {"id": name}}, "namedSetOfFiles": {"files": [{"name": file, "uri": uri}]}}),
+                serde_json::json!({
+                    "id": {"targetCompleted": {"label": format!("@crates//{name}-1.0.0:{name}-1.0.0")}},
+                    "completed": {"success": true, "outputGroup": [
+                        {"name": "dx_crate_licenses", "fileSets": [{"id": name}]},
+                    ]},
+                }),
+            ]
+        })
+        .map(|event| event.to_string())
+        .collect();
+    events.push(LAST_EVENT.to_owned());
+    encode_bep(&events.join("\n")).expect("build events")
+}
+
+fn crate_builds(runner: &AuditRunner) -> Vec<Vec<String>> {
+    runner
+        .calls
+        .borrow()
+        .iter()
+        .filter(|argv| argv.iter().any(|arg| arg.starts_with("--aspects=")))
+        .map(|argv| {
+            argv.iter()
+                .filter(|arg| arg.starts_with('@'))
+                .cloned()
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn consumer_cargo_licenses_of_every_hub_come_from_one_build() {
+    let harness = hubs_harness(
+        "cargo-one-license-build",
+        &[("one", "left", CRATES_IO), ("two", "right", CRATES_IO)],
+    );
+    let runner = AuditRunner {
+        bep: Some(built_licenses(
+            &harness,
+            &[("left", "MIT"), ("right", "GPL-3.0-only")],
+        )),
+        ..clean_runner()
+    };
+    let (_, out, err) = run_with(&["license", "--output=json"], &runner, &harness);
+    let mut licenses = package_licenses(&out);
+    licenses.sort();
+    licenses.dedup();
+    assert_eq!(
+        licenses,
+        [("left", "MIT"), ("right", "GPL-3.0-only")]
+            .map(|(name, license)| (name.to_owned(), license.to_owned())),
+        "{out}{err}"
+    );
+    assert!(results_complete(&out), "{out}");
+    assert_eq!(
+        crate_builds(&runner),
+        [["@one//left-1.0.0", "@two//right-1.0.0"]]
+    );
+}
+
+#[test]
+fn a_failed_license_build_of_several_hubs_names_the_set() {
+    let harness = hubs_harness(
+        "cargo-failed-license-build",
+        &[("one", "left", CRATES_IO), ("two", "right", CRATES_IO)],
+    );
+    let runner = AuditRunner {
+        bep: Some(built_licenses(&harness, &[])),
+        code: Some(1),
+        ..clean_runner()
+    };
+    let (code, out, err) = run_with(&["license", "--output=json"], &runner, &harness);
+    assert_eq!(code, 1i32, "{out}{err}");
+    let (_, message) = error_event(&out);
+    assert!(
+        message.contains("failed to assess one: failed to read crate licenses through Bazel: bazel build of the crate licenses failed with exit 1"),
+        "{out}"
+    );
+    assert!(!results_complete(&out), "{out}");
+}
+
+#[test]
+fn hubs_that_lock_different_sources_of_one_crate_are_built_apart() {
+    let harness = hubs_harness(
+        "cargo-forked-license",
+        &[
+            ("one", "left", CRATES_IO),
+            (
+                "two",
+                "left",
+                "git+https://example.com/left?branch=main#abc123",
+            ),
+        ],
+    );
+    let runner = AuditRunner {
+        bep: Some(built_licenses(&harness, &[("left", "MIT")])),
+        ..clean_runner()
+    };
+    let (_, out, err) = run_with(&["license", "--output=json"], &runner, &harness);
+    assert!(results_complete(&out), "{out}{err}");
+    assert_eq!(
+        crate_builds(&runner),
+        [["@one//left-1.0.0"], ["@two//left-1.0.0"]]
+    );
 }
 
 #[test]

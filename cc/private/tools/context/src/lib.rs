@@ -363,6 +363,27 @@ impl AqueryGraph {
     }
 
     #[inline]
+    #[must_use]
+    pub fn without_compile<'a>(&self, labels: &'a [String]) -> Vec<&'a str> {
+        let compiled: BTreeSet<i64> = self
+            .actions
+            .iter()
+            .filter(|item| item.mnemonic == COMPILE_MNEMONIC)
+            .map(|item| item.target_id)
+            .collect();
+        labels
+            .iter()
+            .filter(|label| {
+                !self
+                    .targets
+                    .iter()
+                    .any(|target| compiled.contains(&target.id) && owns_label(&target.label, label))
+            })
+            .map(String::as_str)
+            .collect()
+    }
+
+    #[inline]
     pub fn retain_owned(&mut self, labels: &[String]) {
         let targets: BTreeMap<i64, &str> = self
             .targets

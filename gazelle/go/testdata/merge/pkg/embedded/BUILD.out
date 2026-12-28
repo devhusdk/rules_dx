@@ -23,6 +23,7 @@ go_library(
         "static/icons/star.txt",
         "version.txt",
     ],
+    importpath = "example.test/merge/pkg/embedded",
     visibility = ["//visibility:public"],
 )
 

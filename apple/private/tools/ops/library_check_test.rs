@@ -148,7 +148,7 @@ fn wrong_library_slices_fail_without_a_report() {
         (
             "",
             SIM_LOADS.to_owned(),
-            "library archive libledger.a is not a Mach-O file",
+            "library archive libledger.a is not a Mach-O file: not a Mach-O",
         ),
     ];
     for (archs, loads, want) in cases {
@@ -346,5 +346,56 @@ fn a_linked_program_is_checked_under_its_own_name() {
         ),
     ] {
         rejects(&program(&SIM_LOADS.replace(from, to)), want);
+    }
+}
+
+#[test]
+fn a_broken_tool_is_not_blamed_on_the_library() {
+    let root = tempdir("library-broken");
+    dx_test_scratch::write(root.path(), "libledger.a", "!<arch>\n").unwrap();
+    let archive = root
+        .path()
+        .join("libledger.a")
+        .to_string_lossy()
+        .into_owned();
+    let report = root.path().join("cell.txt").to_string_lossy().into_owned();
+    for (broken, code, want) in [
+        (
+            "lipo",
+            Some(1),
+            "cannot read the architectures of library archive libledger.a: license not accepted",
+        ),
+        (
+            "lipo",
+            None,
+            "cannot run xcrun lipo on library archive libledger.a: license not accepted",
+        ),
+        (
+            "otool",
+            Some(1),
+            "cannot read the load commands of library archive libledger.a: license not accepted",
+        ),
+    ] {
+        let fake = Fake::new(move |cmd| {
+            let tool = cmd.args.first().map(String::as_str);
+            if tool == Some(broken) {
+                dx_apple_ops::util::Output {
+                    code,
+                    ..fail(1, "license not accepted\n")
+                }
+            } else {
+                ok("arm64\n")
+            }
+        });
+        let tools = Tools {
+            developer_dir: None,
+            runner: &fake,
+        };
+        let mut argv = vec!["apple_ios_app", report.as_str()];
+        argv.extend_from_slice(&SIM);
+        argv.extend_from_slice(&["17.0", "16.4.0.16F6", "18.5", &archive]);
+        let failure = run(&tools, &args(&argv)).unwrap_err();
+        assert_eq!(failure.message, want);
+        assert_eq!(failure.code, if code.is_none() { 127 } else { 1 });
     }
 }

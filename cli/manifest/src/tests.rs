@@ -932,7 +932,7 @@ fn what_a_format_cannot_hold_is_refused() {
 
 #[test]
 fn a_new_version_keeps_the_operator() {
-    let cases: [(&dyn Format, &str, &str, Option<&str>); 67] = [
+    let cases: [(&dyn Format, &str, &str, Option<&str>); 78] = [
         (&CargoToml, "1", "1.2.4", Some("1.2.4")),
         (&CargoToml, "=1.2.3", "1.2.4", Some("=1.2.4")),
         (&CargoToml, "= 1.2.3-rc.1", "1.2.4", Some("= 1.2.4")),
@@ -1013,6 +1013,32 @@ fn a_new_version_keeps_the_operator() {
         (&Pubspec, "1.0.0", "2.0.0", Some("2.0.0")),
         (&Pubspec, ">=1.0.0", "2.0.0", Some(">=2.0.0")),
         (&Pubspec, ">=1.0.0 <3.0.0", "2.0.0", Some(">=2.0.0 <3.0.0")),
+        (&Pubspec, ">=1.0.0 <2.0.0", "2.1.0", Some(">=2.1.0 <3.0.0")),
+        (&Pubspec, ">=1.0.0 <2.0.0", "2.0.0", Some(">=2.0.0 <3.0.0")),
+        (
+            &Pubspec,
+            ">=1.0.0 <2.0.0",
+            "2.0.0-dev",
+            Some(">=2.0.0-dev <3.0.0"),
+        ),
+        (&Pubspec, ">=0.1.0 <0.2.0", "0.3.1", Some(">=0.3.1 <0.4.0")),
+        (
+            &Pubspec,
+            ">=1.0.0 <=2.0.0",
+            "2.0.0",
+            Some(">=2.0.0 <=2.0.0"),
+        ),
+        (&Pubspec, ">=1.0.0 <=2.0.0", "2.1.0", Some(">=2.1.0 <3.0.0")),
+        (
+            &Pubspec,
+            ">= 1.0.0 < 2.0.0",
+            "1.5.0",
+            Some(">=1.5.0 < 2.0.0"),
+        ),
+        (&Pubspec, ">=1.0.0 !=1.5.0", "1.6.0", None),
+        (&Opam, "< 13", "13.2.1", None),
+        (&Opam, "> 1.0", "2.1", None),
+        (&Opam, "<= 13", "13.2.1", Some("<= 13.2.1")),
         (&Pubspec, "any", "2.0.0", None),
         (&Pubspec, "", "2.0.0", None),
     ];

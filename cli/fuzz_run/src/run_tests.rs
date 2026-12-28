@@ -114,14 +114,15 @@ fn seeds_land_in_the_corpus_under_out_that_the_next_run_reuses() {
     fs::create_dir_all(&seeds).expect("seeds");
     fs::write(seeds.join("seed-1"), "x").expect("seed");
     let bin = scratch.path().join("absent");
-    let code = main_code(&strings(&[
+    let code = main_end(&strings(&[
         "libfuzzer",
         &bin.display().to_string(),
         "--out",
         &out.display().to_string(),
         "--corpus",
         &seeds.display().to_string(),
-    ]));
+    ]))
+    .code;
     assert_eq!(code, 127i32);
     assert_eq!(
         fs::read_to_string(out.join("corpus").join("seed-1")).expect("kept seed"),
@@ -313,7 +314,7 @@ fn go_rejects_a_seed_corpus_before_fuzzing() {
     let seeds = scratch.path().join("seeds");
     fs::create_dir_all(&seeds).expect("seeds");
     let bin = scratch.path().join("absent");
-    let code = main_code(&strings(&[
+    let code = main_end(&strings(&[
         "go",
         &bin.display().to_string(),
         "FuzzX",
@@ -321,7 +322,8 @@ fn go_rejects_a_seed_corpus_before_fuzzing() {
         &out.display().to_string(),
         "--corpus",
         &seeds.display().to_string(),
-    ]));
+    ]))
+    .code;
     assert_eq!(code, 2i32);
 }
 
@@ -329,7 +331,7 @@ fn go_rejects_a_seed_corpus_before_fuzzing() {
 fn fuzzing_without_out_is_a_usage_error_that_requires_out() {
     let scratch = dx_test_scratch::tempdir("dx-fuzz-no-out-");
     let bin = scratch.path().join("absent");
-    let code = main_code(&strings(&["libfuzzer", &bin.display().to_string()]));
+    let code = main_end(&strings(&["libfuzzer", &bin.display().to_string()])).code;
     assert_eq!(code, 2i32);
     assert!(USAGE.contains("_run -- --out <dir> "), "{USAGE}");
     assert!(!USAGE.contains("[--out"), "{USAGE}");
@@ -402,12 +404,72 @@ fn time_and_runs_together_are_a_usage_error() {
     );
 }
 
+#[cfg(unix)]
+fn crowbar_run_ending_in(body: &str) -> (End, Vec<String>) {
+    let scratch = dx_test_scratch::tempdir("dx-crowbar-signal-");
+    let out = scratch.path().join("out");
+    let bin = scratch.path().join("fuzz");
+    dx_testing::executable_script(&bin, body);
+    let end = main_end(&strings(&[
+        "crowbar",
+        &bin.display().to_string(),
+        "--out",
+        &out.display().to_string(),
+    ]));
+    let crashes = fs::read_dir(&out)
+        .expect("out")
+        .map(|entry| entry.expect("entry").file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| name != "corpus")
+        .collect();
+    (end, crashes)
+}
+
+#[cfg(unix)]
+#[test]
+fn an_interrupted_program_stops_the_run_and_records_no_crash() {
+    assert_eq!(
+        crowbar_run_ending_in("kill -INT $$"),
+        (
+            End {
+                code: 130,
+                signal: Some(2)
+            },
+            Vec::new()
+        )
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_killed_crowbar_program_is_no_crash() {
+    assert_eq!(
+        crowbar_run_ending_in("kill -KILL $$"),
+        (
+            End {
+                code: 137,
+                signal: None
+            },
+            Vec::new()
+        )
+    );
+}
+
+#[test]
+fn a_caught_interrupt_still_stops_the_run() {
+    use dx_process_core::lifecycle::Exit;
+    assert_eq!(stop_signal(Some(2), Exit::Code(0)), Some(2));
+    assert_eq!(stop_signal(None, Exit::Signal(15)), Some(15));
+    assert_eq!(stop_signal(None, Exit::Signal(6)), None);
+    assert_eq!(stop_signal(None, Exit::Code(77)), None);
+}
+
 #[test]
 fn go_rejects_a_seed_before_fuzzing() {
     let scratch = dx_test_scratch::tempdir("dx-fuzz-go-seed-");
     let out = scratch.path().join("out");
     let bin = scratch.path().join("absent");
-    let code = main_code(&strings(&[
+    let code = main_end(&strings(&[
         "go",
         &bin.display().to_string(),
         "FuzzX",
@@ -415,7 +477,8 @@ fn go_rejects_a_seed_before_fuzzing() {
         &out.display().to_string(),
         "--seed",
         "1",
-    ]));
+    ]))
+    .code;
     assert_eq!(code, 2i32);
     assert!(!out.exists(), "{}", out.display());
 }

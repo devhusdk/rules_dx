@@ -27,7 +27,7 @@ use dx_exec_core::common::{
     emit_built, emit_event, kept_child, report_dx_error, report_failed, report_write_failed,
     write_report_document,
 };
-use dx_exec_core::failure::{report_bazel_next, report_next};
+use dx_exec_core::failure::{Failure, report_bazel_next, report_failure, report_next};
 use dx_exec_core::guidance::{EVIDENCE_GAP_NEXT, REPORT_BUG_NEXT};
 use dx_exec_reports::build_failures::report_own_build_failures;
 use dx_exec_reports::failure_reports::write_failure_reports;
@@ -60,7 +60,7 @@ use dx_plan::reports::{
     Destination, JunitCase, JunitMessage, PlannedReport, ReportError, StandardFormat,
     junit_infrastructure_case, parse_test_xml, render_junit, validate_lcov,
 };
-use dx_plan::resolve::QueryRunner;
+use dx_plan::resolve::{QueryRunner, run_label_query_file};
 use dx_source_stamp::par_map;
 pub use live::{LiveTests, Streamed};
 use std::io::{BufReader, Write};
@@ -72,6 +72,8 @@ use report::{
     coverage_summary, coverage_threshold, emit_outcome, emit_outcomes, read_events, render_report,
     sources_report,
 };
+
+const WORKSPACE_TESTS: &str = r#"tests(//...) except attr(tags, "[\[ ]manual[,\]]", tests(//...))"#;
 
 struct Ctx<'input> {
     bazel_code: i32,
@@ -97,6 +99,7 @@ struct RunInputs<'input> {
 }
 
 struct Gathered {
+    all_filtered: bool,
     complete: bool,
     detail: String,
     empty_coverage: usize,
@@ -242,6 +245,7 @@ fn gather(
     if joined.is_some() {
         events.filtered.clear();
     }
+    let mut all_filtered = false;
     if verb == WorkflowVerb::Test
         && bazel_code == BAZEL_NO_TESTS
         && whole_repo
@@ -250,7 +254,10 @@ fn gather(
         && events.skipped.is_empty()
         && events.gaps.is_empty()
     {
-        return Ok(None);
+        all_filtered = !events.filtered.is_empty() || has_tests(ctx, out, err)?;
+        if !all_filtered {
+            return Ok(None);
+        }
     }
     let reader = REPORT_ARTIFACTS;
     let mut evidence = Evidence::default();
@@ -268,11 +275,12 @@ fn gather(
         empty_coverage,
         follow_on,
     } = if verb == WorkflowVerb::Test {
-        collect_test_xml(&events, &summaries, &reader, evidence, err)
+        collect_test_xml(&events, &summaries, &reader, evidence, all_filtered, err)
     } else {
         collect_lcov(&events, &summaries, &reader, evidence, sources, err)
     };
-    let complete = (bazel_code == 0i32 || bazel_code == BAZEL_TESTS_FAILED) && gap.is_none();
+    let complete =
+        (bazel_code == 0i32 || bazel_code == BAZEL_TESTS_FAILED || all_filtered) && gap.is_none();
     let detail = gap.unwrap_or_default();
     let nothing_ran = failure_count > 0 && events.results.is_empty();
     if verb == WorkflowVerb::Test && !complete && !nothing_ran {
@@ -280,6 +288,7 @@ fn gather(
     }
     mark_superseded_attempts(&mut reported);
     Ok(Some(Gathered {
+        all_filtered,
         complete,
         detail,
         empty_coverage,
@@ -291,6 +300,18 @@ fn gather(
         sources,
         suites,
     }))
+}
+
+fn has_tests(ctx: &Ctx<'_>, out: &mut dyn Write, err: &mut dyn Write) -> Result<bool, i32> {
+    run_label_query_file(
+        WORKSPACE_TESTS,
+        "//...",
+        ctx.workspace,
+        ctx.query_runner,
+        &ctx.invocation.bazel_startup_options,
+    )
+    .map(|tests| !tests.is_empty())
+    .map_err(|error| report_failure(ctx.invocation.output, out, err, &Failure::resolve(&error)))
 }
 
 fn emit_phase(
@@ -322,6 +343,7 @@ fn emit_phase(
         complete,
         detail,
         explained,
+        ..
     } = gathered;
     let complete_outcome = *complete;
     let counts = emit_outcomes(
@@ -429,14 +451,17 @@ fn finish(
     } else {
         i32::from(!(gathered.complete && emitted.reports_ok && emitted.gates_ok))
     };
-    let no_tests = bazel_code == BAZEL_NO_TESTS && reported.is_empty();
-    if no_tests {
+    let no_tests = if gathered.all_filtered {
+        Some("a test filter removed every test")
+    } else if bazel_code == BAZEL_NO_TESTS && reported.is_empty() {
+        Some("no test targets match the scope")
+    } else {
+        None
+    };
+    if let Some(message) = no_tests {
         dx_output::write_stderr(
             err,
-            format_args!(
-                "dx: {}: no test targets match the scope\n",
-                ErrorCode::NoTests.name()
-            ),
+            format_args!("dx: {}: {message}\n", ErrorCode::NoTests.name()),
         );
         report_next(err, ErrorCode::NoTests);
     } else if invocation.output != OutputMode::Json
@@ -666,7 +691,7 @@ fn emit_exit_events(
     invocation: &Invocation,
     bazel_code: i32,
     counts: &TestCounts,
-    no_tests: bool,
+    no_tests: Option<&str>,
 ) -> Result<(), i32> {
     if bazel_code == BAZEL_TESTS_FAILED && counts.failed > 0 {
         let message = format!(
@@ -677,15 +702,10 @@ fn emit_exit_events(
             out,
             bazel_exit_event(ErrorCode::TestsFailed, &message, bazel_code, "execute"),
         )
-    } else if no_tests {
+    } else if let Some(message) = no_tests {
         emit_built(
             out,
-            bazel_exit_event(
-                ErrorCode::NoTests,
-                "no test targets match the scope",
-                bazel_code,
-                "execute",
-            ),
+            bazel_exit_event(ErrorCode::NoTests, message, bazel_code, "execute"),
         )
     } else if bazel_code != 0 {
         emit_built(

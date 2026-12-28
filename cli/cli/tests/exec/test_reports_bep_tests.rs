@@ -6,6 +6,7 @@ use super::test_support::{
     Harness, cut_off_bep, event, event_codes, events_of_kind, json_events, next_steps,
     stderr_diagnostics, test_result_line, write_bep_artifact,
 };
+use dx_error::code::ErrorCode;
 use std::fs;
 
 fn not_found(harness: &Harness) -> String {
@@ -23,8 +24,9 @@ fn unreadable_bep_is_operational() {
     assert_eq!(
         err,
         format!(
-            "dx: unreadable_bep: failed to read build events: {}\nnext: results are incomplete; run the command again.\n",
-            not_found(&harness)
+            "dx: unreadable_bep: failed to read build events: {}\n{}\nnext: results are incomplete; run the command again.\n",
+            not_found(&harness),
+            ErrorCode::UnreadableBep.explanation()
         )
     );
 }
@@ -40,7 +42,10 @@ fn invalid_bep_is_operational() {
     assert_eq!(code, 1i32, "{err}");
     assert_eq!(
         err,
-        "dx: invalid_bep: invalid build events: event 1: undecodable event: failed to decode Protobuf message: invalid varint\nnext: results are incomplete; run the command again.\n"
+        format!(
+            "dx: invalid_bep: invalid build events: event 1: undecodable event: failed to decode Protobuf message: invalid varint\n{}\nnext: results are incomplete; run the command again.\n",
+            ErrorCode::InvalidBep.explanation()
+        )
     );
 }
 
@@ -166,7 +171,10 @@ fn cut_off_bep_with_bazel_success_is_operational() {
     assert_eq!(code, 1i32, "{err}");
     assert_eq!(
         err,
-        "dx: invalid_bep: invalid build events: event 2: cut off after 20 of 21 bytes\nnext: results are incomplete; run the command again.\n"
+        format!(
+            "dx: invalid_bep: invalid build events: event 2: cut off after 20 of 21 bytes\n{}\nnext: results are incomplete; run the command again.\n",
+            ErrorCode::InvalidBep.explanation()
+        )
     );
 }
 

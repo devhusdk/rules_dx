@@ -19,6 +19,7 @@ use super::host::{Download, OutputBase, Server};
 
 use super::pool::Record;
 use core::time::Duration;
+use std::borrow::Cow;
 use std::fs::File;
 use std::path::PathBuf;
 
@@ -36,6 +37,7 @@ const LINGER_STEP: Duration = Duration::from_millis(50);
 
 const HIDDEN: &str = "hidden processes";
 const UNREADABLE: &str = "unreadable";
+const UNDELETABLE: &str = "cannot delete";
 const IN_USE: &str = "in use";
 const SOURCE_DIR: &str = "source";
 const SOURCE_CHECKOUT_FILE: &str = "checkout";
@@ -450,6 +452,7 @@ impl PruneKept {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PruneDownloads {
+    pub age_days: u64,
     pub bytes: u64,
     pub cache: PathBuf,
     pub entries: Vec<Download>,
@@ -458,8 +461,9 @@ pub struct PruneDownloads {
 impl PruneDownloads {
     #[must_use]
     #[inline]
-    pub const fn new(bytes: u64, cache: PathBuf, entries: Vec<Download>) -> Self {
+    pub const fn new(age_days: u64, bytes: u64, cache: PathBuf, entries: Vec<Download>) -> Self {
         Self {
+            age_days,
             bytes,
             cache,
             entries,
@@ -471,15 +475,35 @@ impl PruneDownloads {
 #[non_exhaustive]
 pub struct PruneSkippedSlot {
     pub path: PathBuf,
-    pub reason: &'static str,
+    pub reason: Cow<'static, str>,
     pub slot: u32,
 }
 
 impl PruneSkippedSlot {
     #[must_use]
     #[inline]
-    pub const fn new(path: PathBuf, reason: &'static str, slot: u32) -> Self {
+    pub const fn new(path: PathBuf, reason: Cow<'static, str>, slot: u32) -> Self {
         Self { path, reason, slot }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PruneSkippedDownloads {
+    pub cache: PathBuf,
+    pub entries: usize,
+    pub reason: &'static str,
+}
+
+impl PruneSkippedDownloads {
+    #[must_use]
+    #[inline]
+    pub const fn new(cache: PathBuf, entries: usize, reason: &'static str) -> Self {
+        Self {
+            cache,
+            entries,
+            reason,
+        }
     }
 }
 
@@ -488,6 +512,7 @@ pub(crate) struct Applied {
     pub kept: Vec<PruneKept>,
     pub skipped_bases: Vec<PruneKeptBase>,
     pub skipped_caches: Vec<PruneSkippedCache>,
+    pub skipped_downloads: Vec<PruneSkippedDownloads>,
     pub skipped_slots: Vec<PruneSkippedSlot>,
     pub used_downloads: Vec<PathBuf>,
 }
@@ -499,6 +524,7 @@ pub struct Pruned {
     pub plan: PrunePlan,
     pub skipped_bases: Vec<PruneKeptBase>,
     pub skipped_caches: Vec<PruneSkippedCache>,
+    pub skipped_downloads: Vec<PruneSkippedDownloads>,
     pub skipped_slots: Vec<PruneSkippedSlot>,
     pub warnings: Vec<Warning>,
 }
@@ -511,6 +537,7 @@ impl Pruned {
         plan: PrunePlan,
         skipped_bases: Vec<PruneKeptBase>,
         skipped_caches: Vec<PruneSkippedCache>,
+        skipped_downloads: Vec<PruneSkippedDownloads>,
         skipped_slots: Vec<PruneSkippedSlot>,
         warnings: Vec<Warning>,
     ) -> Self {
@@ -519,6 +546,7 @@ impl Pruned {
             plan,
             skipped_bases,
             skipped_caches,
+            skipped_downloads,
             skipped_slots,
             warnings,
         }

@@ -178,7 +178,7 @@ func TestGenerateFixturePathSkipsTestonlyOnTests(t *testing.T) {
 }
 
 func TestMergeStale(t *testing.T) {
-	if got := mergeStale(language.GenerateArgs{}, language.GenerateResult{}); len(got.Empty) != 0 {
+	if got := mergeStale(language.GenerateArgs{}, language.GenerateResult{}, nil); len(got.Empty) != 0 {
 		t.Errorf("nil file stale = %v", got.Empty)
 	}
 	oldLib := rule.NewRule(libraryKind, "old")
@@ -188,7 +188,7 @@ func TestMergeStale(t *testing.T) {
 	rule.NewRule("filegroup", "keep").Insert(f)
 	f.Sync()
 	kept := rule.NewRule(libraryKind, "demo")
-	result := mergeStale(language.GenerateArgs{Dir: t.TempDir(), Rel: "pkg", File: f}, language.GenerateResult{Gen: []*rule.Rule{kept}})
+	result := mergeStale(language.GenerateArgs{Dir: t.TempDir(), Rel: "pkg", File: f}, language.GenerateResult{Gen: []*rule.Rule{kept}}, nil)
 	if len(result.Empty) != 1 || result.Empty[0].Name() != "old" {
 		t.Fatalf("stale = %v", result.Empty)
 	}
@@ -1236,5 +1236,23 @@ func TestResolvedDepsFillInConstants(t *testing.T) {
 			fixture.CheckMergedDeps(t, NewLanguage, map[string]string{"app.py": "import dep\nimport win\n"},
 				tc.top+resolve+"\npython_library(\n    name = \"app\",\n    srcs = [\"app.py\"],\n    deps = "+tc.deps+",\n)\n", tc.want)
 		})
+	}
+}
+
+func TestGenerateDropsTestOfExcludedFile(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"old_test.py", "tests.py"} {
+		fixture.Write(t, root, "pkg/"+name, "def test_a():\n    pass\n")
+	}
+	file, err := rule.LoadData(filepath.Join(root, "pkg", "BUILD.bazel"), "pkg", []byte(`python_test(name = "old_test", srcs = ["old_test.py"])
+python_test(name = "tests_test", srcs = ["tests.py"])
+python_test(name = "renamed_test", srcs = ["old_test.py"])
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := newLang().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg", File: file})
+	if len(result.Empty) != 1 || result.Empty[0].Name() != "old_test" {
+		t.Errorf("removed = %v, want only old_test", result.Empty)
 	}
 }

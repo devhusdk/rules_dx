@@ -23,6 +23,7 @@ go_library(
         "roots.go",
         "ruff.go",
         "stdlib.go",
+        "testfiles.go",
     ],
     embedsrcs = [
         ":stdlib_modules",

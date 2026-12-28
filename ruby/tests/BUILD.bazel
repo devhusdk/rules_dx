@@ -2,7 +2,7 @@ load("@dx_pins_data//:dx_ruby.bzl", "DATA")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//ruby/private:gems.bzl", "native_gem_problems")
-load("//ruby/private:gems_repo.bzl", "executable_names", "has_native_extension")
+load("//ruby/private:gems_repo.bzl", "executable_names", "has_native_extension", "locked_gem")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
@@ -78,6 +78,74 @@ starlark_test(
             ]]),
             ["bundle"],
         ),
+    ],
+    mode = "unit",
+)
+
+starlark_test(
+    name = "locked_gem_test",
+    size = "small",
+    checks = [
+        expect_equal(
+            host,
+            gem and (
+                gem.full_name,
+                gem.version,
+                gem.platform,
+                gem.pin["sha256"],
+            ),
+            want,
+        )
+        for host, gem, want in [
+            (
+                host,
+                locked_gem(
+                    {
+                        "archives": [
+                            {
+                                "platform": "linux_x86_64",
+                                "sha256": "linux",
+                                "urls": ["https://rubygems.org/gems/native-only-1.0.0-x86_64-linux.gem"],
+                            },
+                            {
+                                "platform": "macos_arm64",
+                                "sha256": "mac",
+                                "urls": ["https://rubygems.org/gems/native-only-1.0.0-universal-darwin.gem"],
+                            },
+                        ],
+                        "name": "native-only",
+                        "version": "1.0.0",
+                    },
+                    host,
+                ),
+                want,
+            )
+            for host, want in [
+                (
+                    "linux_x86_64",
+                    ("native-only-1.0.0-x86_64-linux", "1.0.0-x86_64-linux", "x86_64-linux", "linux"),
+                ),
+                (
+                    "macos_arm64",
+                    ("native-only-1.0.0-universal-darwin", "1.0.0-universal-darwin", "universal-darwin", "mac"),
+                ),
+                ("windows_x86_64", None),
+            ]
+        ] + [(
+            "source gem",
+            locked_gem(
+                {
+                    "archives": [{
+                        "sha256": "source",
+                        "urls": ["https://rubygems.org/gems/rack-3.1.8.gem"],
+                    }],
+                    "name": "rack",
+                    "version": "3.1.8",
+                },
+                "windows_x86_64",
+            ),
+            ("rack-3.1.8", "3.1.8", "", "source"),
+        )]
     ],
     mode = "unit",
 )

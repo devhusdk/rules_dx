@@ -20,6 +20,11 @@ an `if`, a variable or `eval_gemfile` is an error that names the line. Then:
 2. Depend on the whole bundle as `@gems`, or on one gem as `@gems//<name>`.
    `dx generate` adds the gem that a `require` names.
 
+Some gems, such as `sorbet-static`, ship only platform builds and no source.
+The lock records one build for each platform that has one, and the hub installs
+the one for your machine. A machine with no build gets an error that names the
+gem.
+
 To add another package and refresh the lock:
 
 ```sh

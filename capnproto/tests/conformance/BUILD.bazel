@@ -85,6 +85,7 @@ dx_conformance_suite(
         "build_test": "capnproto has no binary rule",
         "coverage_test": "capnproto has no test rule",
         "cross_test": "capnproto has no binary rule",
+        "early_exit_test": "capnproto has no test rule",
         "empty_test": "capnproto has no test rule",
         "fail_test": "capnproto has no test rule",
         "format_error_test": "no maintained .capnp formatter exists",

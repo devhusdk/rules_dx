@@ -14,6 +14,7 @@ go_library(
         "helper.go",
     ],
     data = ["README.txt"],
+    importpath = "example.test/merge/pkg/demo",
     tags = ["manual"],
     visibility = ["//visibility:public"],
 )

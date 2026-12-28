@@ -1170,6 +1170,7 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
             ],
             vec![
                 "dx: audit_failed: audit security: 0 secret findings, 1 vulnerability finding, 0 uncovered files or hubs",
+                ErrorCode::AuditFailed.explanation(),
                 ErrorCode::AuditFailed.next()
             ]
         )
@@ -1194,6 +1195,7 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
                 dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
             ),
             "dx: audit_failed: audit license: 1 license finding".to_owned(),
+            ErrorCode::AuditFailed.explanation().to_owned(),
             ErrorCode::AuditFailed.next().to_owned()
         ]
     );

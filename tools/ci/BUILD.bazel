@@ -270,6 +270,7 @@ nested_bazel_test(
     data = ["//.github:workflows/reusable-consumer.yml"],
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",
         "//tools/testing/nested:dx_nested_core",

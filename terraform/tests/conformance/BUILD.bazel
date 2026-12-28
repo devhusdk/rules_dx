@@ -109,6 +109,7 @@ dx_conformance_suite(
         "build_test": "terraform has no binary rule",
         "coverage_test": "terraform has no test rule",
         "cross_test": "terraform has no binary rule",
+        "early_exit_test": "terraform has no test rule",
         "empty_test": "terraform has no test rule",
         "fail_test": "terraform has no test rule",
         "identical_test": "terraform rules only collect source files; nothing is built",

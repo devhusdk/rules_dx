@@ -4,7 +4,6 @@ import (
 	"cmp"
 	_ "embed"
 	"encoding/json"
-	"encoding/xml"
 	"fmt"
 	"path"
 	"regexp"
@@ -155,7 +154,7 @@ func listNuGetPackages(manifest externalManifest, catalog []byte) (externalManif
 			Global   []projectInclude `xml:"GlobalPackageReference"`
 		} `xml:"ItemGroup"`
 	}
-	if err := xml.Unmarshal(catalog, &props); err != nil {
+	if err := NewXMLDecoder(catalog).Decode(&props); err != nil {
 		return nil, err
 	}
 	listed := *MustAs[*lockManifest](manifest)

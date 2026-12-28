@@ -1,3 +1,4 @@
+use core::fmt::Display;
 use core::time::Duration;
 use std::env;
 use std::ffi::OsString;
@@ -7,6 +8,7 @@ use std::process::Command;
 
 use dx_error::tool::{Failure, Outcome, usage};
 use dx_process_core::capture::run_captured;
+pub use dx_process_core::lifecycle::Exit;
 use dx_process_core::lifecycle::{
     self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec, StreamStdin,
 };
@@ -41,11 +43,23 @@ impl Output {
     pub fn success(&self) -> bool {
         self.code == Some(0)
     }
+
+    #[must_use]
+    #[inline]
+    pub fn explain(&self, what: impl Display) -> String {
+        let said = self.stderr.trim();
+        match self.code {
+            _ if !said.is_empty() => format!("{what}: {said}"),
+            None => format!("{what}: the tool ended without an exit code"),
+            Some(_) => what.to_string(),
+        }
+    }
 }
 
 pub trait Runner {
     fn capture(&self, cmd: &Cmd) -> Output;
-    fn inherit(&self, cmd: &Cmd) -> Option<i32>;
+    fn inherit(&self, cmd: &Cmd) -> io::Result<Exit>;
+    fn stop_signal(&self) -> Option<i32>;
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -69,7 +83,7 @@ impl Runner for System {
     }
 
     #[inline]
-    fn inherit(&self, cmd: &Cmd) -> Option<i32> {
+    fn inherit(&self, cmd: &Cmd) -> io::Result<Exit> {
         let argv = std::iter::once(OsString::from(&cmd.program))
             .chain(cmd.args.iter().map(OsString::from))
             .collect();
@@ -80,15 +94,21 @@ impl Runner for System {
             .collect();
         let mut spec = StreamSpec::new(
             argv,
-            env::current_dir().ok()?,
+            env::current_dir()?,
             EnvPolicy::Inherited { extra },
             lifecycle::stream_group(),
         );
         spec.stdin = StreamStdin::Null;
-        match lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None).ok()? {
-            StreamOutcome::Exited(exit) => exit.code(),
-            _ => None,
+        match lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None)? {
+            StreamOutcome::Exited(exit) => Ok(exit),
+            StreamOutcome::Cancelled { signal } => Ok(Exit::Signal(signal)),
+            _ => Err(io::Error::other("it was withdrawn before it ran")),
         }
+    }
+
+    #[inline]
+    fn stop_signal(&self) -> Option<i32> {
+        dx_process_core::interrupted()
     }
 }
 

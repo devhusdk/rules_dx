@@ -7,6 +7,7 @@ use crate::host::{
 };
 use crate::pool::Pool;
 use dx_atomic_fs::lease::ExclusiveLease;
+use std::borrow::Cow;
 use std::path::PathBuf;
 
 use super::list::stop_check;
@@ -22,7 +23,8 @@ use super::release::{
 use super::slot::delete_slot;
 use super::{
     Applied, BaseOwner, DAY_SECS, IN_USE, Leftover, PruneDownloads, PruneKept, PruneKeptBase,
-    PrunePlan, PruneRelease, PruneSkippedCache, PruneSkippedSlot, UNREADABLE,
+    PrunePlan, PruneRelease, PruneSkippedCache, PruneSkippedDownloads, PruneSkippedSlot,
+    UNDELETABLE, UNREADABLE,
 };
 
 pub(super) fn apply_releases(
@@ -33,7 +35,11 @@ pub(super) fn apply_releases(
     let mut skipped = Vec::new();
     for planned in &plan.releases {
         stop_check(host)?;
-        if let Some(reason) = release_idle(pool, host, planned).unwrap_or(Some("release failed")) {
+        let reason = release_idle(pool, host, planned).map_or_else(
+            |error| Some(Cow::Owned(error.to_string())),
+            |kept| kept.map(Cow::Borrowed),
+        );
+        if let Some(reason) = reason {
             skipped.push(PruneSkippedSlot {
                 path: planned.path.clone(),
                 reason,
@@ -92,7 +98,7 @@ pub(super) fn apply_slots(
         if let Some(reason) = left.slot {
             skipped_slots.push(PruneSkippedSlot {
                 path: slot.path.clone(),
-                reason,
+                reason: Cow::Borrowed(reason),
                 slot: slot.slot,
             });
         }
@@ -258,22 +264,40 @@ pub(super) fn apply_caches(
     Ok(skipped_caches)
 }
 
-pub(super) fn apply_downloads(
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Dropped {
+    Failed,
+    Removed,
+    Used,
+}
+
+fn apply_downloads(
     host: &dyn Host,
     plan: &PrunePlan,
-) -> Result<Vec<PathBuf>, WorktreeError> {
+) -> Result<(Vec<PathBuf>, Vec<PruneSkippedDownloads>), WorktreeError> {
     let mut used_downloads = Vec::new();
-    for entry in plan
-        .downloads
-        .iter()
-        .flat_map(|downloads| &downloads.entries)
-    {
-        stop_check(host)?;
-        if !drop_download(host, entry) {
-            used_downloads.push(entry.dir.clone());
+    let mut skipped = Vec::new();
+    for downloads in &plan.downloads {
+        let mut failed = 0usize;
+        for entry in &downloads.entries {
+            stop_check(host)?;
+            let dropped = drop_download(host, entry);
+            if dropped == Dropped::Failed {
+                failed = failed.saturating_add(1);
+            }
+            if dropped != Dropped::Removed {
+                used_downloads.push(entry.dir.clone());
+            }
+        }
+        if failed > 0 {
+            skipped.push(PruneSkippedDownloads::new(
+                downloads.cache.clone(),
+                failed,
+                UNDELETABLE,
+            ));
         }
     }
-    Ok(used_downloads)
+    Ok((used_downloads, skipped))
 }
 
 pub(crate) fn prune_apply(
@@ -289,11 +313,12 @@ pub(crate) fn prune_apply(
     let kept = apply_externals(pool, host, plan, &bases)?;
     apply_bases(pool, host, plan, &mut skipped)?;
     let skipped_caches = apply_caches(pool, host, plan)?;
-    let used_downloads = apply_downloads(host, plan)?;
+    let (used_downloads, skipped_downloads) = apply_downloads(host, plan)?;
     Ok(Applied {
         kept,
         skipped_bases: skipped,
         skipped_caches,
+        skipped_downloads,
         skipped_slots,
         used_downloads,
     })
@@ -319,6 +344,7 @@ pub(super) fn stale_downloads(
                 group.entries.push(entry);
             }
             None => groups.push(PruneDownloads {
+                age_days: age.div_euclid(DAY_SECS),
                 bytes: entry.bytes,
                 cache: entry.cache.clone(),
                 entries: vec![entry],
@@ -328,12 +354,12 @@ pub(super) fn stale_downloads(
     Ok(groups)
 }
 
-pub(super) fn drop_download(host: &dyn Host, entry: &Download) -> bool {
-    let Some(used) = download_used(&entry.dir) else {
-        return false;
-    };
-    if used != entry.used {
-        return false;
+pub(super) fn drop_download(host: &dyn Host, entry: &Download) -> Dropped {
+    if download_used(&entry.dir) != Some(entry.used) {
+        Dropped::Used
+    } else if host.remove_tree(&entry.dir) {
+        Dropped::Removed
+    } else {
+        Dropped::Failed
     }
-    host.remove_tree(&entry.dir)
 }

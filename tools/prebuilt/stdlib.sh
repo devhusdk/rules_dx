@@ -21,6 +21,7 @@ build)
   bin="${bin%$'\r'}"
   mkdir -p "$dir"
   for digest in "${digests[@]}"; do
+    rm -f "${dir}/${digest}.sha256"
     cp "${bin}/python/tests/${digest}.sha256" "${dir}/"
   done
   ;;

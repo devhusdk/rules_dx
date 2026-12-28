@@ -4,6 +4,7 @@ load("@rules_dx//go:defs.bzl", "go_library")
 go_library(
     name = "app",
     srcs = ["app.go"],
+    importpath = "example.test/kept/app",
     visibility = ["//visibility:public"],
     deps = [
         "//lib",

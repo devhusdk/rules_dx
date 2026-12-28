@@ -17,6 +17,7 @@ go_library(
     ] + select({
         "//conditions:default": ["//x:other.txt"],
     }),
+    importpath = "example.test/merge/pkg/embed_select",
     visibility = ["//visibility:public"],
 )
 

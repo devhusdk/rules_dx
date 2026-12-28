@@ -4,6 +4,7 @@ pub mod accept;
 pub mod backend;
 pub mod discover;
 pub mod edit;
+pub mod moved;
 pub mod outcome;
 pub mod patch_fix;
 pub mod pins;

@@ -273,3 +273,15 @@ fn a_slot_sets_its_worker_limit_unless_the_user_does() {
         );
     }
 }
+
+#[test]
+fn a_slot_disk_cache_path_reads_back_as_written() {
+    for path in [r"C:\Users\me\dx\disk-cache", r"C:\Users\Jane Doe\#1\cache"] {
+        let mut policy = slot_policy("", &[]);
+        policy.disk_cache = Some(path.to_owned());
+        let written = policy.slot_rc().join("\n");
+        let read = slot_policy(&written, &[]);
+        let options = dx_rc::effective_options(&read.rc_lines, "build", &[]);
+        assert_eq!(dx_rc::last_disk_cache(&options), Some(path), "{written}");
+    }
+}

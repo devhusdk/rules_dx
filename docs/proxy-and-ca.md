@@ -47,6 +47,8 @@ The file rewrites URLs.
 rewrite github.com/(.*) mirror.example.com/github/$1
 ```
 
+When one URL has several rewrites, `dx` tries them in order. If all of them fail, the error lists each URL and why it failed. A file counts as missing only when every URL answers 404.
+
 When your proxy blocks GitHub source archives or release assets, fetch them from the Bazel mirrors instead. Bazel tries the URLs in order and checks each archive's checksum. The last line keeps the GitHub URL.
 
 ```text

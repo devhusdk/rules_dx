@@ -431,14 +431,20 @@ fn repo_bazel_ignores_dx_state_and_keeps_what_the_user_wrote() {
         let (text, refused, ignored) = repo_bazel(seed);
         assert!(refused.is_empty(), "{text}");
         let ignored = ignored.expect("reads");
-        for dir in [LOCAL_DIR, "node_modules", "web/app/node_modules"] {
+        for dir in [
+            LOCAL_DIR,
+            "node_modules",
+            "web/app/node_modules",
+            ".venv",
+            "api/.venv",
+        ] {
             assert!(ignored.ignores(dir), "{dir}: {text}");
         }
         assert!(!ignored.ignores(DX_DIR), "{text}");
         assert_eq!(ignored.ignores("vendor"), seed == Some(listed), "{text}");
         assert!(seed != Some(own) || text.starts_with(own), "{text}");
     }
-    let covered = "ignore_directories([\"**/node_modules\", \".cache\"])\n";
+    let covered = "ignore_directories([\"**/node_modules\", \"**/.venv\", \".cache\"])\n";
     assert_eq!(repo_bazel(Some(covered)).0, covered);
     let computed = "ignore_directories(DIRS)\n";
     let (text, refused, _ignored) = repo_bazel(Some(computed));

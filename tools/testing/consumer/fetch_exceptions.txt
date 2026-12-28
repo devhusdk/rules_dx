@@ -1,14 +1,15 @@
 # Downloads that a consumer of one language makes although they belong to another.
 # `<canonical repo, or a prefix ending in *> <lang>...  # reason`, or `*` for any consumer.
-# `{cpu}` in a repo stands for the host CPU, in any of its spellings.
+# `{os}` and `{cpu}` in a repo stand for the host's, in any of their spellings.
 apple_support+ *  # Bazel's own tools load it, so every Bazel build fetches it
 apple_support++apple_cc_configure_extension+local_config_apple_cc_toolchains *  # written by a repository rule, downloads nothing; every C++ toolchain resolution loads it
-apple_support++xcode_configure_extension+local_config_xcode appimage cc cuda fortran go haskell msix qt zig  # written by a repository rule, downloads nothing; every C++ toolchain resolution loads it
+apple_support++toolchain_env+apple_support_toolchain_env *  # written by a repository rule, downloads nothing; every C++ toolchain resolution on macOS loads it
+apple_support++xcode_configure_extension+local_config_xcode *  # written by a repository rule, downloads nothing; every C++ toolchain resolution loads it
 aspect_rules_js+ *  # prettier checks Markdown and runs on Node.js; without Markdown only its rule code loads
 aspect_rules_js++npm+dx_npm_tools* *  # prettier checks Markdown and runs on Node.js; without Markdown only its rule code loads
 protobuf+ *  # rules_js runs prettier on Markdown, and its js_library loads protobuf to accept proto_library deps
 protobuf++proto_bazel_features+proto_bazel_features *  # rules_js runs prettier on Markdown, and its js_library loads protobuf to accept proto_library deps
-protobuf++protoc+prebuilt_protoc.linux_{cpu} scala  # rules_scala compiles the .proto files of its compiler worker
+protobuf++protoc+prebuilt_protoc.{os}_{cpu} scala  # rules_scala compiles the .proto files of its compiler worker
 rules_android+ flutter  # rules_flutter loads its Android rules
 rules_apple+ flutter  # rules_flutter loads its iOS rules
 rules_cc+ *  # Bazel's own tools load it, so every Bazel build fetches it
@@ -33,14 +34,15 @@ rules_dx++dx_pins+dx_javabuilder* avro kotlin scala  # Kotlin, Scala and Avro bu
 rules_dx++dx_pins+dx_katana_code elixir  # Elixir targets may hold Erlang sources, which erlfmt and Elvis check
 rules_dx++dx_pins+rules_dotnet csharp fsharp  # C# and F# build and check on the .NET SDK
 rules_dx++dx_pins+rules_powershell msix  # MSIX packages are built and signed by PowerShell
-rules_dx++erlang+dx_erlang_toolchains__linux_{cpu} elixir  # Elixir runs on Erlang
+rules_dx++erlang+dx_erlang_toolchains__{os}_{cpu} elixir  # Elixir runs on Erlang
 rules_dx++go+go_toolchains appimage msix  # the appimage and msix consumers build a Go binary
 rules_dx++go+io_bazel_rules_nogo appimage msix  # the appimage and msix consumers build a Go binary
-rules_dx++go+rules_dx__download_0_linux_{cpu} appimage msix  # the appimage and msix consumers build a Go binary
+rules_dx++go+rules_dx__download_0_{os}_{cpu} appimage msix  # the appimage and msix consumers build a Go binary
 rules_dx++nuget+dx_nuget fsharp  # C# and F# build and check on the .NET SDK
 rules_dx++nuget+dx_nuget_fsharplint fsharp  # C# and F# build and check on the .NET SDK
 rules_dx++python+dx_python_toolchains rst  # docstrfmt formats reST and runs on Python
 rules_dx++python+dx_python_toolchains* haskell  # generated hubs that download nothing; Haskell loads rules_python
+rules_dx++python+python_{cpu}_apple_darwin *  # yamllint checks YAML and runs on Python
 rules_dx++python+python_{cpu}_unknown_linux_gnu *  # yamllint checks YAML and runs on Python
 rules_dx++dx_pins+dx_pmd_core_src kotlin scala  # PMD, the Java linter, is built from its patched source
 rules_dx++quality_maven+dx_pmd kotlin scala  # Kotlin, Scala and Avro build on Java
@@ -56,7 +58,7 @@ rules_kotlin+ flutter  # rules_flutter loads its Android rules
 rules_kotlin++rules_kotlin_extensions+* flutter  # rules_flutter loads its Android rules
 rules_nodejs+ *  # prettier checks Markdown and runs on Node.js; without Markdown only its rule code loads
 rules_py+ *  # yamllint checks YAML and runs on Python
-rules_py++http_file+toml2json_linux_{cpu} rst  # yamllint checks YAML and runs on Python
+rules_py++http_file+toml2json_{os}_{cpu} rst  # yamllint checks YAML and runs on Python
 rules_py++python_config+rules_py_config *  # yamllint checks YAML and runs on Python
 rules_python+ *  # yamllint checks YAML and runs on Python
 rules_python++config+rules_python_internal *  # yamllint checks YAML and runs on Python

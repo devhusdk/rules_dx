@@ -196,26 +196,17 @@ def objc_library_tests(name, target, **kwargs):
     """Asserts objc_library is the plain upstream rule: ObjcInfo and CcInfo, no forwarder provider."""
     _objc_library_test(name = name, target_under_test = target, **kwargs)
 
-def _objc_werror_impl(expected):
-    def impl(env, actions):
-        compiles = [a for a in actions if a.mnemonic in ("ObjcCompile", "CppCompile")]
-        asserts.true(env, len(compiles) > 0, "no objc compile actions")
-        for action in compiles:
-            asserts.equals(env, expected, "-Werror" in action.argv, "compile argv: " + " ".join(action.argv))
+def _objc_werror_impl(env, actions):
+    compiles = [a for a in actions if a.mnemonic in ("ObjcCompile", "CppCompile")]
+    asserts.true(env, len(compiles) > 0, "no objc compile actions")
+    for action in compiles:
+        asserts.true(env, "-Werror" in action.argv, "compile argv: " + " ".join(action.argv))
 
-    return impl
+_objc_werror_test = actions_test(_objc_werror_impl)
 
-_objc_werror_on_test = actions_test(_objc_werror_impl(True))
-_objc_werror_off_test = actions_test(
-    _objc_werror_impl(False),
-    config_settings = {str(Label("//config:warnings_as_errors")): False},
-)
-
-def objc_warnings_tests(name, target, **kwargs):
-    """Asserts cc_objc_library compiles with -Werror, and without it under --@rules_dx//config:warnings_as_errors=false."""
-    _objc_werror_on_test(name = name + "_on", target_under_test = target, **kwargs)
-    _objc_werror_off_test(name = name + "_off", target_under_test = target, **kwargs)
-    native.test_suite(name = name, tests = [name + "_on", name + "_off"])
+def objc_warnings_test(name, target, **kwargs):
+    """Asserts cc_objc_library compiles with -Werror."""
+    _objc_werror_test(name = name, target_under_test = target, **kwargs)
 
 def _build_id_impl(env, actions):
     links = [a for a in actions if a.mnemonic == "CppLink"]

@@ -147,6 +147,18 @@ func TestYAMLSniff(t *testing.T) {
 		{"# c\nResources:\n  B:\n", isCloudFormation, true},
 		{"  Resources:\n", isCloudFormation, false},
 		{"key: value\n", isCloudFormation, false},
+		{"{\"Resources\": {}}\n", isCloudFormation, false},
+		{"{\"AWSTemplateFormatVersion\": \"2010-09-09\"}", isCloudFormationJSON, true},
+		{"\ufeff {\"Resources\": {\"B\": {\"Type\": \"AWS::S3::Bucket\"}}}", isCloudFormationJSON, true},
+		{"{\"Resources\": {\"B\": {\"Type\": \"file\"}}}", isCloudFormationJSON, false},
+		{"{\"nested\": {\"AWSTemplateFormatVersion\": 1}}", isCloudFormationJSON, false},
+		{"AWSTemplateFormatVersion: x\n", isCloudFormationJSON, false},
+		{"openapi: 3.1.0\n", isAPISpec, true},
+		{"swagger: \"2.0\"\n", isAPISpec, true},
+		{"{\n  \"openapi\": \"3.0.3\"\n}", isAPISpec, true},
+		{"{\"swagger\": \"2.0\"}", isAPISpec, true},
+		{"{\"info\": {\"openapi\": \"3.0.3\"}}", isAPISpec, false},
+		{strings.Repeat("# x\n", sniffBytes) + "openapi: 3.1.0\n", isAPISpec, false},
 	} {
 		if got := c.f([]byte(c.head)); got != c.want {
 			t.Errorf("%q: got %v, want %v", c.head, got, c.want)

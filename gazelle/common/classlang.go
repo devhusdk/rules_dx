@@ -29,6 +29,7 @@ type ClassLangSpec struct {
 	OrderSrcs      func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error)
 	MakeRule       func(name string, sources []string, headers []string) *rule.Rule
 	External       string
+	LowerObjects   bool
 	Tests          *TestSpec
 	TestClass      bool
 	SbtFrameworks  []SbtFramework
@@ -88,7 +89,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				r := rule.NewRule(t.Kind, name)
 				r.SetAttr("srcs", []string{src})
 				r.SetAttr(testClassAttr, class)
-				r.SetPrivateAttr(junitKey, junitOf(parsed))
+				r.SetPrivateAttr(junitKey, junitUseOf(parsed))
 				r.SetPrivateAttr(allClassesKey, several)
 				return r, nil
 			}
@@ -120,6 +121,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		SourceSets:     s.SourceSets,
 		PrefersProject: s.Dotnet,
 		External:       s.External,
+		LowerObjects:   s.LowerObjects,
 		Generate: func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
 			if s.Resources && inResources(args.Config, args.Rel) {
 				return language.GenerateResult{}
@@ -190,7 +192,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 						}
 					case tests == nil || r.Kind() != tests.Kind:
 					case s.TestClass:
-						setJVMRunner(args, r, junitRunner(args.Config, As[string](r.PrivateAttr(junitKey))))
+						setJVMRunner(args, r, testRunner(args.Config, As[junitUse](r.PrivateAttr(junitKey))))
 					case len(s.SbtFrameworks) > 0:
 						setJVMRunner(args, r, sbtRunner(args.Config, readParsed(args, r.AttrStrings("srcs"), parseFile), s.SbtFrameworks))
 					}

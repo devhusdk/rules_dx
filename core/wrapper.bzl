@@ -663,15 +663,10 @@ def dx_append_flags(kwargs, key, flags):
     return out
 
 def dx_warnings_as_errors(kwargs, on, off = []):
-    """Returns kwargs without warnings_as_errors and the value to use."""
+    """Returns kwargs without warnings_as_errors and on, or off when it is False."""
     out = dict(kwargs)
     setting = out.pop("warnings_as_errors", None)
-    if setting == None:
-        return out, select({
-            Label("//config:warnings_as_errors_on"): on,
-            "//conditions:default": off,
-        })
-    return out, (on if setting else off)
+    return out, (off if setting == False else on)
 
 def dx_warnings_flags(kwargs, attr, on, off = []):
     """Returns kwargs without warnings_as_errors and with the on or off flags appended at attr."""

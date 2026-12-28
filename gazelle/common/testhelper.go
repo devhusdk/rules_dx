@@ -13,10 +13,22 @@ import (
 type TestNames struct {
 	Prefix   string
 	Suffixes []string
+
+	FrameworkSuffixes map[string]string
 }
 
 func (n TestNames) match(name string, exts []string) bool {
-	return IsTestSource(name, exts, n.Suffixes) || n.prefixed(name, exts)
+	return IsTestSource(name, exts, n.Suffixes) || n.prefixed(name, exts) || len(n.frameworks(name, exts)) > 0
+}
+
+func (n TestNames) frameworks(name string, exts []string) []string {
+	var found []string
+	for suffix, framework := range n.FrameworkSuffixes {
+		if IsTestSource(name, exts, []string{suffix}) {
+			found = append(found, framework)
+		}
+	}
+	return found
 }
 
 func (n TestNames) prefixed(name string, exts []string) bool {
@@ -25,7 +37,7 @@ func (n TestNames) prefixed(name string, exts []string) bool {
 }
 
 func (n TestNames) isTest(name string, exts []string, src ParsedSource) bool {
-	return !src.TestHelper && (IsTestSource(name, exts, n.Suffixes) || src.TestCases && n.prefixed(name, exts))
+	return !src.TestHelper && (IsTestSource(name, exts, n.Suffixes) || src.TestCases && (n.prefixed(name, exts) || slices.ContainsFunc(n.frameworks(name, exts), src.uses)))
 }
 
 var testParents = []string{"Test", "Tests", "TestCase", "TestBase", "Suite", "Spec", "Specification"}

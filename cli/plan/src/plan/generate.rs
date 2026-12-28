@@ -11,6 +11,7 @@ pub const GENERATE_ENV_SCOPE: &str = "DX_GENERATE_SCOPE";
 pub const GENERATE_ENV_MODE: &str = "DX_GENERATE_MODE";
 pub const GENERATE_ENV_DROP_DEPS: &str = "DX_GENERATE_DROP_DEPS";
 pub const GENERATE_ENV_LIST_UNRESOLVED: &str = "DX_GENERATE_LIST_UNRESOLVED";
+pub const GENERATE_LIST_NEXT_RUN: &str = "next-run";
 pub const GENERATE_ENV_DEPENDENCY_SETS: &str = "DX_GENERATE_DEPENDENCY_SETS";
 
 #[derive(Debug, Clone, PartialEq, Eq)]

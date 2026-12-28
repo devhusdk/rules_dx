@@ -54,6 +54,7 @@ exports_files(
 go_library(
     name = "ownership",
     srcs = [
+        "bicep.go",
         "depsets.go",
         "doc.go",
         "file_groups.go",
@@ -227,6 +228,7 @@ go_test(
     name = "ownership_test",
     size = "small",
     srcs = [
+        "bicep_test.go",
         "file_groups_test.go",
         "lang_symlink_test.go",
         "lang_test.go",

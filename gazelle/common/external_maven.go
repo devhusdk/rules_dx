@@ -170,16 +170,36 @@ func (m *mavenManifest) Lookup(repo, name string) ([]label.Label, string) {
 		if len(targets) > 1 {
 			targets = m.withClass(key, name, targets)
 		}
-		if listed := slices.DeleteFunc(slices.Clone(targets), func(t string) bool { return !m.listed[t] }); len(listed) > 0 {
-			targets = listed
-		}
-		labels := make([]label.Label, 0, len(targets))
-		for _, t := range targets {
-			labels = append(labels, label.New(repo, "", t))
-		}
-		return labels, ""
+		return m.labels(repo, targets), ""
 	}
 	return nil, ""
+}
+
+func (m *mavenManifest) Objects(repo, name string) []label.Label {
+	keys := JVMCandidates(name)
+	if len(keys) == 0 {
+		return nil
+	}
+	object := keys[len(keys)-1]
+	if owners := m.classes[object]; len(owners) > 0 {
+		return m.labels(repo, owners)
+	}
+	owners := m.packages[object[:max(strings.LastIndexByte(object, '.'), 0)]]
+	if len(owners) != 1 || slices.ContainsFunc(strings.Split(name, "."), isJVMClass) {
+		return nil
+	}
+	return m.labels(repo, owners)
+}
+
+func (m *mavenManifest) labels(repo string, targets []string) []label.Label {
+	if listed := slices.DeleteFunc(slices.Clone(targets), func(t string) bool { return !m.listed[t] }); len(listed) > 0 {
+		targets = listed
+	}
+	labels := make([]label.Label, 0, len(targets))
+	for _, t := range targets {
+		labels = append(labels, label.New(repo, "", t))
+	}
+	return labels
 }
 
 func (m *mavenManifest) withClass(pkg, name string, targets []string) []string {

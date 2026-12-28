@@ -32,8 +32,8 @@ use dx_plan::finalize::{FinalizeError, FinalizeInput, GazelleStatus, finalize};
 use dx_plan::generate::{ProjectedManifest, project, refused_lines, render_diff, text_lines};
 use dx_plan::plan::{
     GENERATE_ENV_DEPENDENCY_SETS, GENERATE_ENV_DROP_DEPS, GENERATE_ENV_INTENDED,
-    GENERATE_ENV_LIST_UNRESOLVED, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE, generate_scope_json,
-    generate_scope_visits, intended_path, patch_path, plan_generate,
+    GENERATE_ENV_LIST_UNRESOLVED, GENERATE_ENV_MODE, GENERATE_ENV_SCOPE, GENERATE_LIST_NEXT_RUN,
+    generate_scope_json, generate_scope_visits, intended_path, patch_path, plan_generate,
 };
 use dx_plan::resolve::{ResolveError, ResolvedScope, module_head, resolve_for_generate};
 use dx_process::root_lock::require_workspace_registries_to_build;
@@ -555,8 +555,13 @@ fn launch_generate(
     if request.drop_deps {
         dispatch.push((GENERATE_ENV_DROP_DEPS, "1"));
     }
-    if request.list_unresolved && launch == Launch::Again {
-        dispatch.push((GENERATE_ENV_LIST_UNRESOLVED, "1"));
+    if request.list_unresolved {
+        let run = if launch == Launch::Again {
+            "1"
+        } else {
+            GENERATE_LIST_NEXT_RUN
+        };
+        dispatch.push((GENERATE_ENV_LIST_UNRESOLVED, run));
     }
     dispatch.extend(dependency_sets.map(|sets| (GENERATE_ENV_DEPENDENCY_SETS, sets)));
     let bazel_code = match run_bazel_output(

@@ -1,6 +1,7 @@
 package ownership
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -51,6 +52,7 @@ type family struct {
 	besideUpstream bool
 	leavesOut      func(c *config.Config, dir string) bool
 	depsByHand     bool
+	loadsData      bool
 	references     referencesFunc
 	collect        func(args language.GenerateArgs, rep common.Reporter) (srcs, subcharts []string)
 	plan           func(args language.GenerateArgs, r *rule.Rule, files []common.SourceFile)
@@ -62,7 +64,7 @@ const sniffBytes = 4096
 
 var (
 	cfnTemplate   = regexp.MustCompile(`(?m)^(?:AWSTemplateFormatVersion|Resources):`)
-	apiSpecRoot   = regexp.MustCompile(`(?m)^(?:openapi|asyncapi):`)
+	apiSpecRoot   = regexp.MustCompile(`(?m)^(?:openapi|asyncapi|swagger):`)
 	k8sAPIVersion = regexp.MustCompile(`(?m)^apiVersion:`)
 	k8sKind       = regexp.MustCompile(`(?m)^kind:`)
 )
@@ -72,15 +74,16 @@ const cmakeKind = "cmake_library"
 var dedicatedFamilies = []family{
 	{kind: "dockerfile_library", target: "dockerfile", defs: "dockerfile:defs.bzl", isSource: isDockerfile},
 	{kind: cmakeKind, target: "cmake", defs: "cmake:defs.bzl", isSource: isCMake},
-	{kind: "bicep_library", target: "bicep", defs: "bicep:defs.bzl", isSource: isBicep},
+	{kind: "bicep_library", target: "bicep", defs: "bicep:defs.bzl", isSource: isBicep, references: bicepReferences, plan: planBicep, loadsData: true},
 	{kind: asciidocKind, target: asciidocName, defs: "asciidoc:defs.bzl", isSource: isAsciiDoc},
-	{kind: "cloudformation_library", target: "cloudformation", defs: "cloudformation:defs.bzl", isSource: isYAML, sniff: isCloudFormation},
+	{kind: "cloudformation_library", target: "cloudformation", defs: "cloudformation:defs.bzl", isSource: isCloudFormationYAMLName, sniff: isCloudFormation},
+	{kind: "cloudformation_library", target: "cloudformation_json", defs: "cloudformation:defs.bzl", isSource: isCloudFormationJSONName, sniff: isCloudFormationJSON, sniffAll: true},
 	{kind: rstKind, target: rstName, defs: "rst:defs.bzl", isSource: isRst},
 	{kind: "sql_library", target: "sql", defs: "sql:defs.bzl", isSource: isSQL},
 	{kind: "make_library", target: "make", defs: "make:defs.bzl", isSource: isMake},
 	{kind: terraformKind, target: terraformEcosystem, defs: "terraform:defs.bzl", isSource: isTerraform, references: terraformReferences, plan: planProviders, resolved: []string{terraformProvidersAttr}},
 	{kind: "kubernetes_library", target: "kubernetes", defs: "kubernetes:defs.bzl", isSource: isYAML, sniff: isKubernetes},
-	{kind: "api_spec_library", target: "api_spec", defs: "api_spec:defs.bzl", isSource: isYAML, sniff: isAPISpec},
+	{kind: "api_spec_library", target: "api_spec", defs: "api_spec:defs.bzl", isSource: isAPISpecName, sniff: isAPISpec, sniffAll: true},
 	{kind: helmKind, target: helmTarget, defs: "helm:defs.bzl", isSource: isHelmChart, collect: chartFiles},
 }
 
@@ -182,9 +185,58 @@ func isYAML(name string) bool { return hasExtension("yaml")(name) }
 
 func isKubernetes(head []byte) bool { return k8sAPIVersion.Match(head) && k8sKind.Match(head) }
 
-func isAPISpec(head []byte) bool { return apiSpecRoot.Match(head) }
+func isCloudFormationYAMLName(name string) bool {
+	return isYAML(name) || path.Ext(name) == ".template"
+}
+
+func isCloudFormationJSONName(name string) bool {
+	ext := path.Ext(name)
+	return ext == ".json" || ext == ".template"
+}
+
+func isAPISpecName(name string) bool { return isYAML(name) || path.Ext(name) == ".json" }
+
+func jsonText(data []byte) ([]byte, bool) {
+	text := bytes.TrimSpace(bytes.TrimPrefix(data, []byte("\ufeff")))
+	return text, bytes.HasPrefix(text, []byte("{"))
+}
+
+func jsonRoot(text []byte, keys ...string) map[string]json.RawMessage {
+	var root map[string]json.RawMessage
+	if !slices.ContainsFunc(keys, func(key string) bool { return bytes.Contains(text, []byte(`"`+key+`"`)) }) || json.Unmarshal(text, &root) != nil {
+		return nil
+	}
+	return root
+}
+
+func isAPISpec(data []byte) bool {
+	if text, isJSON := jsonText(data); isJSON {
+		keys := []string{"openapi", "asyncapi", "swagger"}
+		root := jsonRoot(text, keys...)
+		return slices.ContainsFunc(keys, func(key string) bool { return root[key] != nil })
+	}
+	return apiSpecRoot.Match(data[:min(len(data), sniffBytes)])
+}
 
 func isCloudFormation(head []byte) bool { return cfnTemplate.Match(head) }
+
+func isCloudFormationJSON(data []byte) bool {
+	text, isJSON := jsonText(data)
+	if !isJSON {
+		return false
+	}
+	root := jsonRoot(text, "AWSTemplateFormatVersion", "Resources")
+	if root["AWSTemplateFormatVersion"] != nil {
+		return true
+	}
+	var resources map[string]struct{ Type string }
+	if json.Unmarshal(root["Resources"], &resources) != nil {
+		return false
+	}
+	return slices.ContainsFunc(slices.Collect(maps.Values(resources)), func(resource struct{ Type string }) bool {
+		return strings.Contains(resource.Type, "::")
+	})
+}
 
 func (f family) matches(name string, heads *headCache) bool {
 	if !f.isSource(path.Base(name)) {
@@ -212,18 +264,19 @@ type headKey struct {
 }
 
 type headCache struct {
-	args  language.GenerateArgs
-	rep   common.Reporter
-	heads map[headKey]fileHead
+	args   language.GenerateArgs
+	rep    common.Reporter
+	heads  map[headKey]fileHead
+	failed map[string]bool
 }
 
 func newHeadCache(args language.GenerateArgs, rep common.Reporter) *headCache {
-	return &headCache{args: args, rep: rep, heads: map[headKey]fileHead{}}
+	return &headCache{args: args, rep: rep, heads: map[headKey]fileHead{}, failed: map[string]bool{}}
 }
 
 func (c *headCache) read(name string, limit int64) fileHead {
 	key := headKey{name: name, limit: limit}
-	if head, ok := c.heads[key]; ok {
+	if head, ok := c.heads[key]; ok || c.failed[name] {
 		return head
 	}
 	head, err := readHead(filepath.Join(c.args.Dir, name), limit)
@@ -236,6 +289,7 @@ func (c *headCache) read(name string, limit int64) fileHead {
 		fmt.Fprintf(os.Stderr, "%s: %s: skipped %s: %v\n", languageName, c.args.Rel, name, err)
 	}
 	c.heads[key] = head
+	c.failed[name] = err != nil
 	return head
 }
 
@@ -265,6 +319,9 @@ func kinds() map[string]rule.KindInfo {
 		}
 		for _, attr := range f.resolved {
 			info.ResolveAttrs[attr] = true
+		}
+		if f.loadsData {
+			info.MergeableAttrs["data"] = true
 		}
 		if f.depsByHand {
 			delete(info.MergeableAttrs, "deps")

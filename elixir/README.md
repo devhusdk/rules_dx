@@ -183,8 +183,9 @@ What `dx generate` reads and skips:
   Elixir one. It does not read the calls inside `.erl` files.
 - In a directory without a `mix.exs` it leaves your `elixir_app` and
   `elixir_test` as you wrote them.
-- `deps/` and `_build/` next to a `mix.exs` get no rules, so a checkout
-  after `mix deps.get` generates cleanly. It does not read a custom
+- `deps/` and `_build/` next to a `mix.exs` get no Elixir rules, and no rules
+  of any language when Git ignores them, so a checkout after `mix deps.get`
+  generates cleanly. It does not read a custom
   `deps_path` or `build_path`. Add `# gazelle:exclude <dir>` for it.
 
 ### Application settings
@@ -343,12 +344,7 @@ dx.tools(language = "elixir", lint = ["-credo"])
 ```
 
 Compiler warnings in an `elixir_app` fail the build. Set
-`warnings_as_errors = False` on the `elixir_app` to allow them. For the whole
-repository, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+`warnings_as_errors = False` on the `elixir_app` to allow them.
 
 ### Formatting
 

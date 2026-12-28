@@ -47,6 +47,7 @@ go_test(
         "lang_symlink_test.go",
         "lang_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":ansible"],
     deps = ["//gazelle/common/fixture"],
 )

@@ -24,6 +24,7 @@
             "ArgumentParser"
           ]
         },
+        "swift_requests": {},
         "swift_targets": {
           "ArgumentParser": {
             "deps": [

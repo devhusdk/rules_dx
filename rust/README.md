@@ -199,11 +199,7 @@ Rename your target, or turn that check off with its tag.
 ### Warnings and unsafe code
 
 Rustc warnings fail the build. On one target, set `warnings_as_errors = False`
-to allow them. For the whole repository, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+to allow them.
 
 `dx lint` denies `unsafe` code. Set `allow_unsafe_code = True` on a target that
 needs it, and write a `// SAFETY:` comment on each `unsafe` block. See
@@ -744,15 +740,20 @@ fn main() {}
 #### Use it in a web page
 
 `javascript_web_app` puts your page, the bindings and the `.wasm` file in one
-folder:
+folder. `javascript_web_server` serves that folder:
 
 ```python
-load("@rules_dx//javascript:defs.bzl", "javascript_web_app")
+load("@rules_dx//javascript:defs.bzl", "javascript_web_app", "javascript_web_server")
 
 javascript_web_app(
     name = "site",
     bindgen = ":tool_web",
     html = "index.html",
+)
+
+javascript_web_server(
+    name = "server",
+    app = ":site",
 )
 ```
 
@@ -768,13 +769,14 @@ default export, which loads the `.wasm` file:
 </script>
 ```
 
-The folder is `bazel-bin/<package>/site`. A browser does not load modules from
-a `file://` page, so serve the folder:
+Start the server and open <http://127.0.0.1:8000>:
 
 ```sh
-dx build //web:site
-python3 -m http.server --directory bazel-bin/web/site
+dx run //web:server
 ```
+
+It only listens on your machine. To pick another port, set `port`, or pass it
+when you start the server with `dx run //web:server -- --port 9000`.
 
 To serve other files with the page, map each one to its path in `assets`, such
 as `assets = {"logo.svg": "images/logo.svg"}`.

@@ -28,9 +28,11 @@ const (
 	clientKind   = "api_spec_python_client"
 	testKind     = "python_test"
 	binaryKind   = "python_binary"
+	benchKind    = "python_bench"
 
 	pytestImport   = "pytest"
 	coverageImport = "coverage"
+	benchImport    = "pytest_benchmark"
 
 	conftestImport = "conftest"
 	runfilesImport = "python.runfiles"
@@ -43,6 +45,7 @@ var pythonKinds = map[string]rule.KindInfo{
 	libraryKind: common.LibraryKindInfo("imports", "aspect_hints", "data"),
 	clientKind:  {},
 	testKind:    common.LibraryKindInfo("imports", "aspect_hints", "data"),
+	benchKind:   common.LibraryKindInfo("imports", "aspect_hints", "data"),
 	binaryKind:  binaryKindInfo(),
 	ruffKind:    ruffKindInfo(),
 	metadataKind: {
@@ -992,6 +995,8 @@ func staleRules(args language.GenerateArgs, tests map[string]bool) func(*rule.Ru
 			return common.OwnsByName(args, "")(r) || lostOwnFile(r) || tests[generatedFor(r)]
 		case testKind:
 			return r.AttrString("runner") == "" && (!common.HasSourcesOnDisk(args, r) || IsTestFile(generatedFor(r))) || r.AttrString("runner") == "plain" && lostOwnFile(r)
+		case benchKind:
+			return !common.HasSourcesOnDisk(args, r)
 		case binaryKind:
 			return lostProgram(r)
 		case ruffKind:

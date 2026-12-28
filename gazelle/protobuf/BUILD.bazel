@@ -46,6 +46,7 @@ go_test(
         "parser_test.go",
         "sourcefolder_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":protobuf"],
     deps = [
         "//gazelle/common/fixture",

@@ -36,6 +36,9 @@ def fortran_package_kwargs(kwargs):
     out["copts"] = (out.get("copts") or []) + select({
         Label("//fortran:kcov_build"): ["-g"],
         "//conditions:default": [],
+    }) + select({
+        Label("@llvm//config:fuzzer_enabled"): ["-emit-llvm"],
+        "//conditions:default": [],
     })
     return out
 

@@ -14,6 +14,7 @@ let package = Package(
         .executableTarget(name: "greet", dependencies: [core], path: "Examples/greet"),
         .target(name: "Legacy"),
         .target(name: "Computed", exclude: ignored),
+        .testTarget(name: "ToolTests", dependencies: ["greet"]),
         .testTarget(name: "GreeterTests", dependencies: ["Greeter"], resources: [.copy("Fixtures")]),
     ]
 )

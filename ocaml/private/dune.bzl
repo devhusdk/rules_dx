@@ -10,12 +10,14 @@ load("//core:wrapper.bzl", "dx_language_kwargs")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ocaml/private/rules:deps.bzl", "DEPS_ORDER")
-load("//ocaml/private/rules:providers.bzl", "OCamlDepsInfo")
+load("//ocaml/private/rules:providers.bzl", "OCamlDepsInfo", "OCamlExecutableInfo")
 load("//ocaml/private/toolchain:ocaml.bzl", "DROPPED_LINK_OPTS", "archive_ext", "cc_drivers", "find_basename", "msvc_assembler", "msvc_env", "msvc_runtime_path", "native_cc_env")
 load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE")
 load(":kwargs.bzl", "OCAML_NATIVE_COMPATIBLE_WITH")
 
 visibility("public")
+
+_DRIVER = "driver"
 
 _RESOURCE_DIR = "-resource-dir="
 
@@ -220,22 +222,35 @@ _dx_dune_bootstrap = rule(
     fragments = ["apple", "cpp"],
 )
 
-def _dune_build_impl(ctx):
+def _packages(ctx):
+    """Returns the installed opam packages dune finds the deps in, and the environment that names them."""
+    dep_info = [dep[OCamlDepsInfo] for dep in ctx.attr.deps]
+    sigs = depset(transitive = [d.sigs for d in dep_info])
+    dirs = {_abs(f.dirname): True for f in sigs.to_list() if f.is_directory}
+    return struct(
+        env = {"OCAMLPATH": path_list_separator(target_is_windows(ctx)).join(sorted(dirs))} if dirs else {},
+        inputs = depset(transitive = [sigs] + [d.archives for d in dep_info] + [d.afiles for d in dep_info]),
+    )
+
+def _build_executable(ctx, workspace, srcs, target, packages):
     context = _context(ctx)
     dune = ctx.executable.dune
     out = ctx.actions.declare_file(exe_name(ctx.label.name, target_is_windows(ctx)))
     args = _args(ctx, context, "build")
-    args.add_all(["--workspace", ctx.file.workspace.dirname, "--dune", dune, "--target", ctx.attr.target, "--output", out])
+    args.add_all(["--workspace", workspace.dirname, "--dune", dune, "--target", target, "--output", out])
     ctx.actions.run(
         executable = ctx.executable._dx,
         arguments = [args],
-        env = context.env,
+        env = context.env | packages.env,
         outputs = [out],
-        inputs = depset(ctx.files.srcs + [dune], transitive = [context.inputs]),
+        inputs = depset(srcs + [dune], transitive = [context.inputs, packages.inputs]),
         mnemonic = "DxDuneBuild",
         progress_message = "Building %{label} with dune",
     )
-    return [DefaultInfo(files = depset([out]), executable = out)]
+    return DefaultInfo(files = depset([out]), executable = out)
+
+def _dune_build_impl(ctx):
+    return [_build_executable(ctx, ctx.file.workspace, ctx.files.srcs, ctx.attr.target, struct(env = {}, inputs = depset()))]
 
 _dx_dune_build = rule(
     implementation = _dune_build_impl,
@@ -246,6 +261,37 @@ _dx_dune_build = rule(
     executable = True,
     toolchains = _TOOLCHAINS,
     fragments = ["apple", "cpp"],
+)
+
+def driver_project(libraries):
+    """Returns the files of the dune project that links ppx libraries into one ppxlib driver."""
+    return {
+        "dune": "(executable\n (name {})\n (libraries {})\n (link_flags\n  (:standard -linkall)))\n".format(_DRIVER, " ".join({library: True for library in libraries + ["ppxlib"]})),
+        "dune-project": "(lang dune 3.0)\n",
+        _DRIVER + ".ml": "let () = Ppxlib.Driver.standalone ()\n",
+    }
+
+def _ppx_impl(ctx):
+    files = {name: ctx.actions.declare_file("{}_{}/{}".format(ctx.label.name, _DRIVER, name)) for name in driver_project([])}
+    for name, content in driver_project(ctx.attr.libraries).items():
+        ctx.actions.write(files[name], content)
+    return [
+        _build_executable(ctx, files["dune-project"], files.values(), _DRIVER + ".exe", _packages(ctx)),
+        OCamlExecutableInfo(),
+    ]
+
+_dx_ocaml_ppx = rule(
+    implementation = _ppx_impl,
+    doc = "Links the ppx libraries of opam packages into one program that the ppx attribute of OCaml targets takes.",
+    attrs = _TOOL_ATTRS | {
+        "deps": attr.label_list(mandatory = True, providers = [OCamlDepsInfo], doc = "The opam packages of the libraries, for example @opam//ppx_deriving."),
+        "dune": attr.label(default = "//ocaml:dune", executable = True, cfg = "exec", doc = "The dune executable."),
+        "libraries": attr.string_list(mandatory = True, allow_empty = False, doc = "The ppx libraries, as (preprocess (pps ...)) in a dune file names them, for example ppx_deriving.show."),
+    },
+    executable = True,
+    toolchains = _TOOLCHAINS,
+    fragments = ["apple", "cpp"],
+    provides = [DefaultInfo, OCamlExecutableInfo],
 )
 
 def _stubs_path(stub, extension):
@@ -264,13 +310,7 @@ def _dune_library_impl(ctx):
     windows = target_is_windows(ctx)
     extension = ".cmxa" if native else ".cma"
     tree = ctx.actions.declare_directory(ctx.label.name + "_ocamlpath/" + package)
-    dep_info = [dep[OCamlDepsInfo] for dep in ctx.attr.deps]
-    dep_sigs = depset(transitive = [d.sigs for d in dep_info])
-    dep_trees = depset(transitive = [dep_sigs] + [d.archives for d in dep_info] + [d.afiles for d in dep_info])
-    dep_dirs = {_abs(f.dirname): True for f in dep_sigs.to_list() if f.is_directory}
-    env = dict(context.env)
-    if dep_dirs:
-        env["OCAMLPATH"] = path_list_separator(windows).join(sorted(dep_dirs))
+    packages = _packages(ctx)
     declare = lambda path: ctx.actions.declare_file("{}_archive/{}".format(ctx.label.name, path))
     stubs = {path: declare(path) for path in [_stubs_path(stub, archive_ext(windows)) for stub in ctx.attr.stubs]}
     archives = {path: declare(path) for path in [library + extension for library in libraries]}
@@ -293,9 +333,9 @@ def _dune_library_impl(ctx):
     ctx.actions.run(
         executable = ctx.executable._dx,
         arguments = [args],
-        env = env,
+        env = context.env | packages.env,
         outputs = [tree] + outputs,
-        inputs = depset(ctx.files.srcs + [dune], transitive = [context.inputs, dep_trees]),
+        inputs = depset(ctx.files.srcs + [dune], transitive = [context.inputs, packages.inputs]),
         mnemonic = "DxDuneLibrary",
         progress_message = "Building %{label} with dune",
     )
@@ -357,3 +397,7 @@ def dx_dune_build(name, **kwargs):
 def ocaml_dune_library(name, **kwargs):
     """Builds a dune library package; the cells with native code are always appended to target_compatible_with."""
     _dx_dune_library(name = name, **dx_language_kwargs(kwargs, OCAML_NATIVE_COMPATIBLE_WITH))
+
+def ocaml_ppx(name, **kwargs):
+    """Builds a ppx program; the cells with native code are always appended to target_compatible_with."""
+    _dx_ocaml_ppx(name = name, **dx_language_kwargs(kwargs, OCAML_NATIVE_COMPATIBLE_WITH))

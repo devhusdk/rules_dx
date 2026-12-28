@@ -1,0 +1,6 @@
+(library (name ppxlib) (public_name ppxlib) (modules ppxlib))
+(library
+ (name ppx_added)
+ (public_name ppx_added)
+ (libraries ppxlib)
+ (modules ppx_added))

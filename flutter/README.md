@@ -18,24 +18,37 @@ Your `MODULE.bazel` needs only `bazel_dep(name = "rules_dx")`.
 [`tests/consumer`](https://github.com/devhusdk/rules_dx/blob/main/flutter/tests/consumer) is a minimal project.
 To use another Flutter version, see [Toolchain](#toolchain).
 
-When your code imports pub packages, add a `pubspec.lock` and declare a hub
-with the `pub` extension. A hub is a Bazel repository that holds one target
-per locked package:
+### Pub packages
 
-```python
-pub = use_extension("@rules_dx//flutter:extensions.bzl", "pub")
-pub.from_lock(
-    name = "my_flutter_deps",
-    lock = "//app:pubspec.lock",
-)
-use_repo(pub, "my_flutter_deps")
-```
+List the packages in the `pubspec.yaml` of your app. Then:
 
-To write or refresh `pubspec.lock` for a package directory, run `pub get`
-from the pinned Flutter SDK:
+1. Write `pubspec.lock` with `pub get` from the pinned Flutter SDK. Run it again
+   when you change the packages by hand:
+
+   ```sh
+   bazel run @rules_dx//flutter:pub -- get --directory app
+   ```
+
+2. Run `dx generate --apply`. It adds the `@pub_deps` hub to `MODULE.bazel` and
+   the packages that you import to `deps`. A hub is a Bazel repository that
+   holds one target per locked package:
+
+   ```python
+   pub = use_extension("@rules_dx//flutter:extensions.bzl", "pub")
+   pub.from_lock(
+       name = "pub_deps",
+       lock = "//app:pubspec.lock",
+   )
+   use_repo(pub, "pub_deps")
+   ```
+
+Write the lock before you add these lines by hand. Without it, Bazel stops with
+an error.
+
+To add another package and refresh the lock:
 
 ```sh
-bazel run @rules_dx//flutter:pub -- get --directory <dir>
+dx add --apply pub_deps:http
 ```
 
 ## Quality
@@ -82,14 +95,14 @@ flutter_library(
     srcs = ["lib/home.dart", "lib/main.dart"],
     assets = ["images/logo.png"],
     package = ":pubspec-metadata",
-    deps = ["@my_flutter_deps//:flutter"],
+    deps = ["@pub_deps//:flutter"],
 )
 
 flutter_app(
     name = "shop_app",
     main = "lib/main.dart",
     package = ":pubspec-metadata",
-    deps = [":shop", "@my_flutter_deps//:flutter"],
+    deps = [":shop", "@pub_deps//:flutter"],
 )
 
 flutter_web_app(

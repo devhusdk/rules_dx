@@ -208,6 +208,61 @@ your project dependencies and `@pypi//pytest_benchmark` in `deps`, and set
 `None` there. It also runs the tests in the file that do not use `benchmark`;
 `dx bench` skips them.
 
+### Django
+
+`dx generate` finds what your code imports. Django also loads your settings,
+apps, migrations and middleware by the names in `settings.py`. List those once,
+in a library next to `manage.py`:
+
+```starlark
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library", "python_test")
+
+python_library(
+    name = "site",
+    data = glob([
+        "static/**",
+        "templates/**",
+    ]),
+    deps = [
+        ":manage",
+        "//accounts",
+        "//accounts/migrations",
+        "//config",
+        "@pypi//whitenoise",
+    ],
+)
+
+python_binary(
+    name = "manage_bin",
+    dep_group = "dev",
+    main = "manage.py",
+    deps = [":site"],
+)
+
+python_test(
+    name = "django_test",
+    srcs = ["manage.py"],
+    args = ["test"],
+    dep_group = "dev",
+    main = "manage.py",
+    runner = "plain",
+    deps = [":site"],
+)
+```
+
+- `//config` is the folder with `settings.py`. `dep_group` is the name that
+  `dx generate` wrote on `manage_bin`.
+- List each app and its `migrations` folder. Without the migrations, Django
+  reports `no such table`.
+- List each package that only `INSTALLED_APPS` or `MIDDLEWARE` names.
+
+Run the server with `dx run //:manage_bin -- runserver`.
+
+`dx test` runs `manage.py test`, and counts it as one test. You need the
+`django_test` target: dx does not see a file named `tests.py` as a test, and
+passes without running it. If a warning stops the tests, set
+`warnings_as_errors = False` on `django_test`.
+
 ### Run a package
 
 These steps give you a target that starts the package `demo` as

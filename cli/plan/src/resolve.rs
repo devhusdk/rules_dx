@@ -54,7 +54,7 @@ pub use rule_graph::{
     resolve_offline, used_repositories,
 };
 pub use run_deploy::{
-    DeployInfo, DeployTarget, ReleaseDeployments, check_deployable, deploy_label_hint,
+    DeployInfo, DeployTarget, ReleaseDeployments, check_deployable, deploy_label_hint, is_test,
     release_deployments, resolve_deploy, resolve_run,
 };
 pub(crate) use test_map::tests_for_owners;

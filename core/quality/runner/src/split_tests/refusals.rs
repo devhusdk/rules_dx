@@ -134,7 +134,7 @@ fn an_input_a_tool_would_misread_has_no_plan() {
 #[test]
 fn a_config_that_loads_code_or_files_has_no_plan() {
     let sqlfluff = [
-        "[sqlfluff]\ndialect = postgres\n",
+        "[sqlfluff]\ndialect = postgresql\n",
         "[sqlfluff]\ntemplater = dbt\n",
         "[sqlfluff]\n[sqlfluff:templater:jinja]\nload_macros_from_path = m\n",
     ];

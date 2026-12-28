@@ -1,0 +1,12 @@
+producer //core/quality/testdata:matrix_buildifier_ignores
+capability LINT
+stages 1
+stage buildifier classes=starlark sources=matrix/ignores/buildifier/plain_0/a.bzl,matrix/ignores/buildifier/reasoned_0/a.bzl,matrix/ignores/buildifier/reasonless_0/a.bzl
+completed_rounds 2
+convergence STABLE
+initial 1
+initial ERROR buildifier print matrix/ignores/buildifier/plain_0/a.bzl 24 34 fixable=false "\"print()\" is a debug function and shouldn't be submitted."
+terminal 1
+terminal ERROR buildifier print matrix/ignores/buildifier/plain_0/a.bzl 23 33 fixable=false "\"print()\" is a debug function and shouldn't be submitted."
+replacements 1
+replacement matrix/ignores/buildifier/plain_0/a.bzl 23 24 ""

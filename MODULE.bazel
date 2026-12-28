@@ -383,6 +383,7 @@ single_version_override(
         "//patches/gazelle:several_go_mods.patch",
         "//patches/gazelle:rules_go_from_source.patch",
         "//patches/gazelle:host_sdk_from_rules_dx.patch",
+        "//patches/gazelle:shipped_protos.patch",
     ],
     version = "0.54.0",
 )
@@ -2381,6 +2382,7 @@ dx_pins.archive(
         "//patches:rules_scala/premature_exit.patch",
         "//patches:rules_scala/plugin_build_warnings.patch",
         "//patches:rules_scala/toolchain_classpath_first.patch",
+        "//patches:rules_scala/strict_deps_named_only.patch",
         "//patches:rules_scala/runtime_deps_runfiles.patch",
     ],
     pins = "//scala:pins.json",
@@ -3606,7 +3608,7 @@ luarocks.lock(
 use_repo(luarocks, "rocks_lua.tests.luarocks")
 
 php = use_extension("//php/private/toolchain:extensions.bzl", "php")
-use_repo(php, "dx_php_toolchains__linux_arm64", "dx_php_toolchains__linux_x86_64", "dx_php_toolchains__macos_arm64", "dx_php_toolchains__windows_arm64", "dx_php_toolchains__windows_x86_64", "dx_php_fuzzer", "dx_php_fuzzer_getopt", "dx_php_fuzzer_interceptor", "dx_php_fuzzer_parser", "dx_phpbench", "dx_phpcs", "dx_phpdocumentor", "dx_phpstan", "dx_phpstan_deprecation_rules", "dx_phpstan_strict_rules", "dx_unused_public", "dx_webmozart_assert", "php_composer", "php_phpunit")
+use_repo(php, "dx_php_fuzzer", "dx_php_fuzzer_getopt", "dx_php_fuzzer_interceptor", "dx_php_fuzzer_parser", "dx_php_toolchains__linux_arm64", "dx_php_toolchains__linux_x86_64", "dx_php_toolchains__macos_arm64", "dx_php_toolchains__windows_arm64", "dx_php_toolchains__windows_x86_64", "dx_phpbench", "dx_phpcs", "dx_phpdocumentor", "dx_phpstan", "dx_phpstan_deprecation_rules", "dx_phpstan_strict_rules", "dx_unused_public", "dx_webmozart_assert", "php_composer", "php_phpunit")
 
 register_toolchains("//toolchains/php:all")
 
@@ -3677,6 +3679,10 @@ use_repo(cabal_dev, "haskell_app_hackage", "haskell_bench_hackage", "haskell_exe
 d = use_extension("//d/private/toolchain:extensions.bzl", "d")
 use_repo(
     d,
+    "dx_d_ldc_release__linux_arm64",
+    "dx_d_ldc_release__linux_x86_64",
+    "dx_d_ldc_release__macos_arm64",
+    "dx_d_ldc_release__windows_x86_64",
     "dx_d_toolchains",
     "dx_d_toolchains__linux_arm64",
     "dx_d_toolchains__linux_arm64_to_linux_x86_64",

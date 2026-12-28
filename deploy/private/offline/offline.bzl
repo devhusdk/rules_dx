@@ -1,5 +1,6 @@
 """Vendored offline/airgap bundle trees."""
 
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 
 visibility(["//deploy"])
@@ -68,28 +69,21 @@ def offline_bundle(name, launchers):
     if basenames_err != "":
         fail(basenames_err + where)
     tree = []
-    sidecars = {}
+    copies = {}
     for (dir, dest, src) in offline_bundle_layout(launchers):
         stem = name + "_" + dir + "_" + _stem_key(dest)
         out = name + "/" + dir + "/" + dest
         copy_file(name = stem + "_copy", src = src, out = out)
-        sidecar = stem + ".sha256"
-        native.genrule(
-            name = stem + "_line",
-            srcs = [":" + out],
-            outs = [sidecar],
-            tools = [Label("@dx_prebuilt//dx:hasher")],
-            cmd = "$(execpath " + str(Label("@dx_prebuilt//dx:hasher")) + ") hasher $(execpath :" + out + ") $(OUTS)",
-        )
         tree.append(":" + out)
-        sidecars.setdefault(dir, []).append(":" + sidecar)
-    for dir in sorted(sidecars):
+        copies.setdefault(dir, []).append(":" + out)
+    for dir in sorted(copies):
         manifest = name + "/" + dir + "/SHA256SUMS"
-        native.genrule(
+        run_binary(
             name = name + "_" + dir + "_manifest",
-            srcs = sidecars[dir],
+            srcs = copies[dir],
             outs = [manifest],
-            cmd = "cat $(SRCS) > $(OUTS)",
+            args = ["hasher"] + ["$(execpath " + copy + ")" for copy in copies[dir]] + ["$@"],
+            tool = Label("@dx_prebuilt//dx:hasher"),
         )
         tree.append(":" + manifest)
     native.filegroup(name = name, srcs = tree)

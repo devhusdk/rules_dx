@@ -961,7 +961,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			if runElsewhere(args, spec, owners, r, src) {
 				continue
 			}
-			names := parsed.Imports
+			names := spec.Tests.imports(src, parsed)
 			if len(globals) > 0 {
 				names = UnionStrings(names, spec.globalImports(globals))
 				r.SetAttr("srcs", UnionStrings([]string{src}, globals))
@@ -1264,6 +1264,7 @@ type ResolveSpec struct {
 	Implicit            []string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
 	IsStdLib            func(name string) bool
+	Provided            func(name string) bool
 	Candidates          func(name string) []string
 	Lookups             func(pkg, name string) []string
 	WellKnown           map[string]string
@@ -1499,6 +1500,9 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		return found
 	}
 	keepOfStdLib := func(name string) {
+		if spec.Provided != nil && spec.Provided(name) {
+			return
+		}
 		var locked []label.Label
 		if spec.External != nil {
 			locked, _ = spec.External(name)

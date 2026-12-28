@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_zizmor_ignores
+capability LINT
+stages 1
+stage zizmor classes=github_workflow sources=matrix/ignores/zizmor/plain_0/ci.yml,matrix/ignores/zizmor/reasoned_0/ci.yml,matrix/ignores/zizmor/reasonless_0/ci.yml
+completed_rounds 1
+convergence STABLE
+initial 1
+initial ERROR zizmor template-injection matrix/ignores/zizmor/plain_0/ci.yml 170 170 fixable=false "code injection via template expansion"
+terminal 1
+terminal ERROR zizmor template-injection matrix/ignores/zizmor/plain_0/ci.yml 170 170 fixable=false "code injection via template expansion"
+replacements 0

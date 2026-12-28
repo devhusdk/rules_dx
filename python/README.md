@@ -376,19 +376,17 @@ own `grpcio-tools`:
 3. Add its target to `tools/BUILD.bazel`:
 
    ```starlark
-   # gazelle:resolve python grpc_tools @pypi//grpcio_tools
-
    load("@rules_dx//python:defs.bzl", "python_binary")
 
    python_binary(
        name = "grpc_protoc",
        srcs = ["grpc_protoc.py"],
        visibility = ["//visibility:public"],
-       deps = ["@pypi//grpcio_tools"],
    )
    ```
 
-   The first line tells `dx generate` which package has `grpc_tools`.
+   Run `dx generate --apply`. It finds the package that has `grpc_tools` and
+   adds it to `deps`.
 
 4. Name the target in your `.bazelrc`:
 
@@ -452,6 +450,8 @@ Python 3.12 is the only version that rules_dx pins. Set `requires-python` in
 `pyproject.toml` so that it allows 3.12, such as `">=3.12"`, and lock again.
 With `">=3.13"`, `uv.lock` has no wheels for 3.12, and dx tries to build the
 packages from source.
+`dx generate` names the `pyproject.toml` whose
+`requires-python` leaves out this version.
 
 A version rules_dx does not pin fails and lists the pinned ones. Only the one
 `python.toolchain` tag of the root module counts. A tag in a dependency's `MODULE.bazel`

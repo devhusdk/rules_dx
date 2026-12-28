@@ -1,6 +1,7 @@
 """NOTICE bundling for rules_dx's own release archives. Not a consumer API."""
 
-load("//deploy/private:validate.bzl", "genrule_arg")
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
+load("//deploy/private:validate.bzl", "run_binary_arg")
 
 visibility("private")
 
@@ -42,17 +43,17 @@ def notice_bundle(name, root, inventory, texts, runtimes = None, target_compatib
         tools = ["//deploy/private/release:notice_tool"],
         cmd = "list=$(OUTS).texts && printf '%s\\n' " +
               " ".join(["$(execpaths " + text + ")" for text in texts]) + " > $$list && " +
-              "$(execpath //deploy/private/release:notice_tool) notice $(execpath " + inventory + ") $(OUTS) " + genrule_arg(root) + " " +
+              "$(execpath //deploy/private/release:notice_tool) notice $(execpath " + inventory + ") $(OUTS) " + run_binary_arg(root) + " " +
               ("--runtimes=$(execpath " + runtimes + ") " if runtimes else "") + "@$$list && rm -f $$list",
     )
 
-    native.genrule(
+    run_binary(
         name = name + "_checksum",
         srcs = [":" + name + "_notice"],
         outs = [checksum],
+        args = ["hasher", "$(execpath :" + name + "_notice)", "$@"],
         target_compatible_with = target_compatible_with,
-        tools = [Label("@dx_prebuilt//dx:hasher")],
-        cmd = "$(execpath " + str(Label("@dx_prebuilt//dx:hasher")) + ") hasher $(execpath :" + name + "_notice) $(OUTS)",
+        tool = Label("@dx_prebuilt//dx:hasher"),
     )
 
     native.filegroup(

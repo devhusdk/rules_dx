@@ -45,6 +45,14 @@ _NEON_UNREADABLE = ["%", "("]
 
 _FLOW_ENDS = {"[": "]", "{": "}"}
 
+_STD_EXTS = [".toml", ".yml", ".yaml"]
+
+_RULESET_EXTS = (".xml", ".xml.dist")
+
+_RULESET_ARGS = ["bootstrap", "filter"]
+
+_CREDO_CODE = ["plugins", "requires"]
+
 _FETCHED_RULES = ["dependency:", "file:", "github:", "http:", "https:"]
 
 _MAX_ENTRIES = 1000000
@@ -261,6 +269,36 @@ def _neon_paths(path, text):
         lines = _yaml_block(key, "\n".join([line[margin:] for line in lines]))
     return _yaml_values(lines, ",")
 
+def _xml_tags(name, text):
+    """Lists the attributes of each XML element with a name, outside comments."""
+    parts = text.split("<!--")
+    plain = parts[0] + "".join([part.partition("-->")[2] for part in parts[1:]])
+    found = []
+    for tag in plain.split("<" + name)[1:]:
+        if not tag[:1].isspace() and tag[:1] not in ["/", ">"]:
+            continue
+        attributes = {}
+        for _ in range(len(tag)):
+            key, assigned, tag = tag.partition("=")
+            tag = tag.strip()
+            quote = tag[:1]
+            if not assigned or ">" in key or quote not in ["\"", "'"]:
+                break
+            value, _, tag = tag[1:].partition(quote)
+            attributes[key.strip()] = value
+        found.append(attributes)
+    return found
+
+def _ruleset_paths(text):
+    refs = [rule.get("ref", "") for rule in _xml_tags("rule", text)]
+    return [ref for ref in refs if ref.startswith(".") or "/" in ref or "\\" in ref or ref.endswith(_RULESET_EXTS)]
+
+def _ruleset_code(text):
+    found = ["<autoload>" for _ in _xml_tags("autoload", text)]
+    found += ["<arg name=\"%s\">" % arg["name"] for arg in _xml_tags("arg", text) if arg.get("name") in _RULESET_ARGS]
+    found += ["<config name=\"installed_paths\">" for config in _xml_tags("config", text) if config.get("name") == "installed_paths"]
+    return found
+
 def is_unreadable(spec, value):
     """Returns whether a value of a YAML or NEON reference spec is more than a plain path: a glob, a URL, a tag, an anchor, a block or ERB, and in NEON a parameter or an entity."""
     syntax = spec.partition(":")[0]
@@ -270,8 +308,9 @@ def is_unreadable(spec, value):
 
 def provided_reference(tool, value, path):
     """Returns whether dx or the tool supplies a reference, and why it does not when the reference is in a folder that dx fills itself."""
-    if [start for start in tool.config.provided if value.startswith(start) or (path or "").startswith(start)]:
-        return True, ""
+    for name in tool.config.provided:
+        if value == name or (name.endswith("/") and (value.startswith(name) or (path or "").startswith(name))):
+            return True, ""
     filled = [start for start in tool.config.provided if path and "://" not in start and start.partition("/")[0] == path.partition("/")[0]]
     problem = "the %s of dx does not have it, only %s" % (tool.id, " and ".join(filled)) if filled else ""
     return False, problem
@@ -291,9 +330,10 @@ def links_package(package, manifest, build):
         return False
     return "npm_link_all_packages(" in build or "\"node_modules/%s\"" % package in build
 
-def referenced_paths(spec, text):
-    """Lists the values of a `toml:<key>`, `ini:<key>`, `json:<key>`, `yaml:<key>`, `neon:<key>.<key>` or `js` reference spec in a config file; TOML keys count above the first table, YAML keys at the top level, and JSON values and JavaScript imports that name a package do not count. In `yaml:<key>:<suffix>` only a value that starts with a dot counts, and it may leave out the suffix."""
+def _spec_values(spec, text):
     syntax, _, key = spec.partition(":")
+    if syntax == "phpcs":
+        return _ruleset_paths(text)
     if syntax == "js":
         return [value for value in _js_imports(text) if value.startswith(".")]
     if syntax == "json":
@@ -303,17 +343,25 @@ def referenced_paths(spec, text):
         return _yaml_paths(name, suffix, text)
     if syntax == "neon":
         return _neon_paths(key, text)
+    table, _, key = key.rpartition(".") if syntax == "toml" else ("", "", key)
+    current = ""
     found = []
     for line in text.splitlines():
         line = line.strip()
         if line.startswith("#") or line.startswith(";"):
             continue
         if syntax == "toml" and line.startswith("["):
-            break
+            current = line[1:].partition("]")[0].strip()
         name, assigned, value = line.partition("=")
-        if assigned and name.strip().lower() == key.lower():
+        if assigned and current == table and name.strip().lower() == key.lower():
             found += _values(syntax, value.strip())
     return found
+
+def referenced_paths(spec, text):
+    """Lists the values of a `toml:<key>`, `toml:<table>.<key>`, `ini:<key>`, `json:<key>`, `yaml:<key>`, `neon:<key>.<key>`, `js` or `phpcs` reference spec in a config file; a TOML key without a table counts above the first table, YAML keys at the top level, and JSON values and JavaScript imports that name a package do not count. In `yaml:<key>:<suffix>` only a value that starts with a dot counts, and it may leave out the suffix. In `std:<spec>` each value of the other spec holds names of selene standard libraries, joined by a plus. For `phpcs` the rules that name a path count, and the names of standards and sniffs do not."""
+    inner = spec.removeprefix("std:")
+    values = _spec_values(inner, text)
+    return values if inner == spec else [name for value in values for name in value.split("+")]
 
 def _hocon_settings(text):
     found = []
@@ -335,10 +383,34 @@ def _hocon_settings(text):
         in_rules = in_rules and "]" not in before
     return found
 
+def _credo_code(text):
+    plain = []
+    for line in text.splitlines():
+        for index, part in enumerate(line.split("\"")):
+            if index % 2:
+                plain.append("text")
+                continue
+            code, comment, _ = part.partition("#")
+            plain.append(code)
+            if comment:
+                break
+    found = []
+    code = " ".join(plain).replace("{", " ").replace(",", " ")
+    for key in _CREDO_CODE:
+        for part in code.split(" %s:" % key)[1:]:
+            value = part.strip()
+            if not value.startswith("[") or not value[1:].strip().startswith("]"):
+                found.append(key)
+    return found
+
 def refused_settings(spec, text):
-    """Lists the settings in a config file that a `yaml:<key>` spec turns on at the top level, or for `hocon` the includes and the scalafix rules that are not built in."""
+    """Lists the settings in a config file that a `yaml:<key>` spec turns on at the top level, for `hocon` the includes and the scalafix rules that are not built in, for `phpcs` the settings that load more PHP code, or for `credo` the lists of plugins and checks to load."""
     if spec == "hocon":
         return _hocon_settings(text)
+    if spec == "phpcs":
+        return _ruleset_code(text)
+    if spec == "credo":
+        return _credo_code(text)
     key = spec.partition(":")[2]
     return ["%s: %s" % (key, value) for value in referenced_paths(spec, text) if value.lower() not in _YAML_FALSE]
 
@@ -529,6 +601,20 @@ def _present(rctx, value, folder):
     rctx.watch(file)
     return file.exists and not file.is_dir
 
+def _has_sniffs(rctx, folder):
+    """Returns whether a folder has the sniffs that phpcs loads next to a ruleset without a rule that names them, and watches for them."""
+    sniffs = rctx.workspace_root.get_child(normalized("Sniffs", folder))
+    rctx.watch(sniffs)
+    return sniffs.exists and sniffs.is_dir
+
+def _std_file(rctx, tool, name, folder):
+    """Returns the file of a selene standard library and why there is none: selene takes the first of these files next to its config, and the library it has built in after them."""
+    files = [name + ext for ext in _STD_EXTS]
+    for path in files:
+        if _present(rctx, path, folder):
+            return path, ""
+    return name, ("" if name in tool.config.provided else "the workspace has no %s, %s or %s" % tuple(files))
+
 def _binding(rctx, tool, file, given):
     """Returns the tool_binding() of one config: the files it names, through other configs too; given lists files the repo makes itself."""
     if not tool.config.references and not tool.config.refused:
@@ -536,11 +622,6 @@ def _binding(rctx, tool, file, given):
     found = {}
     problem = root_problem(tool.config, file, rctx.read(rctx.workspace_root.get_child(file))) if "/" in file else ""
     problems = [problem] if problem else []
-    for spec, reason in tool.config.refused.items():
-        problems += [
-            "%s: remove `%s` for %s: %s" % (file, setting, tool.id, reason)
-            for setting in refused_settings(spec, rctx.read(rctx.workspace_root.get_child(file)))
-        ]
     pending = [file]
     packages = {}
     read = {}
@@ -554,14 +635,27 @@ def _binding(rctx, tool, file, given):
         read[current] = True
         text = rctx.read(rctx.workspace_root.get_child(current))
         folder = current.rpartition("/")[0]
+        problems += [
+            "%s: remove `%s` for %s: %s" % (current, setting, tool.id, reason)
+            for spec, reason in tool.config.refused.items()
+            for setting in refused_settings(spec, text)
+        ]
         if "js" in tool.config.references:
             packages.update({label: True for label in _package_labels(rctx, text, folder)})
         values = [(spec, value) for spec in tool.config.references for value in referenced_paths(spec, text)]
         if current in included:
             values += [("neon:includes", value) for value in php_neon_literals(text) if _present(rctx, value, folder)]
+        if "phpcs" in tool.config.references and _has_sniffs(rctx, folder):
+            values.append(("phpcs", "./Sniffs"))
         for spec, value in values:
-            path = normalized(value, folder)
+            start = "" if spec == "phpcs" and not value.startswith(".") else folder
+            missing = ""
+            if spec.startswith("std:"):
+                start = file.rpartition("/")[0]
+                value, missing = _std_file(rctx, tool, value, start)
+            path = normalized(value, start)
             supplied, problem = provided_reference(tool, value, path)
+            problem = problem or missing
             files = []
             if supplied or problem:
                 pass
@@ -578,7 +672,9 @@ def _binding(rctx, tool, file, given):
                 files = _files_under(rctx, path)
                 if not files:
                     problem = "no such file or directory in the workspace"
-                elif files == [path]:
+                elif spec == "phpcs" and files != [path]:
+                    pending += [ruleset for ruleset in files if ruleset == path + "/ruleset.xml"]
+                elif files == [path] and not (spec == "phpcs" and path.endswith(".php")):
                     pending.append(path)
                     if spec == "neon:includes" and path.endswith(".php"):
                         included[path] = True

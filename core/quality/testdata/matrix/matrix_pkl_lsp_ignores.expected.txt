@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_pkl_lsp_ignores
+capability LINT
+stages 1
+stage pkl_lsp classes=pkl sources=matrix/ignores/pkl_lsp/plain_0/a.pkl,matrix/ignores/pkl_lsp/plain_1/a.pkl,matrix/ignores/pkl_lsp/reasoned_0/a.pkl,matrix/ignores/pkl_lsp/reasoned_1/a.pkl,matrix/ignores/pkl_lsp/reasonless_0/a.pkl,matrix/ignores/pkl_lsp/reasonless_1/a.pkl
+completed_rounds 1
+convergence STABLE
+initial 2
+initial WARNING pkl_lsp - matrix/ignores/pkl_lsp/plain_0/a.pkl 33 33 fixable=false "Type mismatch.\nRequired: Int\nActual: Number"
+initial WARNING pkl_lsp - matrix/ignores/pkl_lsp/plain_1/a.pkl 33 33 fixable=false "Type mismatch.\nRequired: Int\nActual: Number"
+terminal 2
+terminal WARNING pkl_lsp - matrix/ignores/pkl_lsp/plain_0/a.pkl 33 33 fixable=false "Type mismatch.\nRequired: Int\nActual: Number"
+terminal WARNING pkl_lsp - matrix/ignores/pkl_lsp/plain_1/a.pkl 33 33 fixable=false "Type mismatch.\nRequired: Int\nActual: Number"
+replacements 0

@@ -2,6 +2,7 @@ package ownership
 
 import (
 	"bytes"
+	"io/fs"
 	"maps"
 	"net/url"
 	"path"
@@ -134,12 +135,51 @@ func (l *leftovers) linksOf(page string) namedFiles {
 			if inside && isMarkup && !common.IsFile(c, file) {
 				file = sourceOf(c, file)
 			}
-			if inside && !slices.Contains(files, file) && common.IsFile(c, file) && !l.gitIgnored(file, false) && !l.bazelIgnored(file) {
+			if inside && !common.IsFile(c, file) && common.Exists(c, file) && !strings.HasPrefix(page, file+"/") && file != "." {
+				held, walkErr := l.folderFile(file)
+				if walkErr != nil {
+					common.NoteSkipped(languageName, file, walkErr)
+					complete = false
+				}
+				file = held
+			}
+			if inside && !slices.Contains(files, file) && l.linkable(file) {
 				files = append(files, file)
 			}
 		}
 		return namedFiles{files, complete}
 	})
+}
+
+const folderPage = "README.md"
+
+func (l *leftovers) linkable(file string) bool {
+	return common.IsFile(l.args.Config, file) && !l.gitIgnored(file, false) && !l.bazelIgnored(file)
+}
+
+func (l *leftovers) folderFile(dir string) (held string, err error) {
+	if l.gitIgnored(dir, true) {
+		return "", nil
+	}
+	c := l.args.Config
+	if readme := path.Join(dir, folderPage); l.linkable(readme) {
+		return readme, nil
+	}
+	err = common.WalkDir(c, dir, func(name string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case entry.IsDir():
+			if l.gitIgnored(name, true) {
+				return fs.SkipDir
+			}
+		case !strings.HasPrefix(path.Base(name), ".") && !slices.Contains(c.ValidBuildFileNames, path.Base(name)) && l.linkable(name):
+			held = name
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return held, err
 }
 
 const noSiteRoot = ".."

@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<ruleset name="named files">
+    <arg name="basepath" value="." />
+    <arg value="sp" />
+    <file>src</file>
+    <rule ref="tools/Acme" />
+</ruleset>

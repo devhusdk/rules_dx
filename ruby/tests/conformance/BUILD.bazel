@@ -2,7 +2,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "except_on")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//ruby:defs.bzl", "ruby_binary", "ruby_library", "ruby_test")
-load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_fail_test", "dx_conformance_suite", "dx_typecheck_error_test")
+load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_early_exit_test", "dx_conformance_fail_test", "dx_conformance_suite", "dx_typecheck_error_test")
 
 package(default_testonly = True)
 
@@ -106,6 +106,30 @@ ruby_test(
     main = "@gems//bin:rspec",
     tags = ["manual"],
     deps = ["@gems"],
+)
+
+ruby_test(
+    name = "early_exit_subject_test",
+    srcs = ["early_exit_spec.rb"],
+    main = "@gems//bin:rspec",
+    tags = ["manual"],
+    deps = ["@gems"],
+)
+
+ruby_test(
+    name = "exit_now_subject_test",
+    srcs = ["exit_now_spec.rb"],
+    main = "@gems//bin:rspec",
+    tags = ["manual"],
+    deps = ["@gems"],
+)
+
+ruby_test(
+    name = "minitest_early_exit_subject_test",
+    srcs = ["early_exit_minitest_test.rb"],
+    main = "early_exit_minitest_test.rb",
+    tags = ["manual"],
+    deps = ["@gems//minitest"],
 )
 
 ruby_test(
@@ -226,6 +250,10 @@ dx_conformance_suite(
     size = "small",
     binary = ":hello",
     covered_source = "greet.rb",
+    early_exit = {
+        "args": [package_name() + "/early_exit_spec.rb"],
+        "subject": ":early_exit_subject_test",
+    },
     empty = {
         "args": [package_name() + "/empty_spec.rb"],
         "subject": ":empty_subject_test",
@@ -309,4 +337,15 @@ dx_typecheck_error_test(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+dx_conformance_early_exit_test(
+    name = "exit_now_test",
+    args = [package_name() + "/exit_now_spec.rb"],
+    subject = ":exit_now_subject_test",
+)
+
+dx_conformance_early_exit_test(
+    name = "minitest_early_exit_test",
+    subject = ":minitest_early_exit_subject_test",
 )

@@ -63,6 +63,21 @@ kotlin_test(
 )
 
 kotlin_test(
+    name = "early_exit_subject_test",
+    srcs = ["EarlyExitTest.kt"],
+    main_class = "org.junit.platform.console.ConsoleLauncher",
+    tags = ["manual"],
+    test_class = "conformance.EarlyExitTest",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_console",
+        "@maven//:org_junit_platform_junit_platform_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
+)
+
+kotlin_test(
     name = "FirstTest",
     srcs = [
         "src/test/kotlin/conformance/FirstTest.kt",
@@ -135,6 +150,14 @@ dx_conformance_suite(
     binary = ":hello",
     covered_source = "Greet.kt",
     cross_runfile = "java",
+    early_exit = {
+        "args": [
+            "execute",
+            "--select-class",
+            "conformance.EarlyExitTest",
+        ],
+        "subject": ":early_exit_subject_test",
+    },
     empty = {
         "args": [
             "execute",

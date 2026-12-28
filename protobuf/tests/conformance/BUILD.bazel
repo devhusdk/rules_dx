@@ -37,6 +37,7 @@ dx_conformance_suite(
         "build_test": "protobuf has no binary rule",
         "coverage_test": "protobuf has no test rule",
         "cross_test": "protobuf has no binary rule",
+        "early_exit_test": "protobuf has no test rule",
         "empty_test": "protobuf has no test rule",
         "fail_test": "protobuf has no test rule",
         "identical_test": "protobuf has only checks; nothing is built",

@@ -288,10 +288,9 @@ fn a_body_over_the_limit_is_refused_without_a_retry() {
 
 #[test]
 fn a_refused_connection_is_reported() {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let url = format!("http://{}/a", listener.local_addr().expect("address"));
-    drop(listener);
-    let error = client(quick()).bytes(&url, &[], 1024).expect_err("refused");
+    let error = client(quick())
+        .bytes("http://127.0.0.1:0/a", &[], 1024)
+        .expect_err("refused");
     assert!(matches!(&error, Error::Transport { .. }), "{error}");
 }
 

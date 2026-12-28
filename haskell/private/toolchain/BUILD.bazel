@@ -51,6 +51,7 @@ starlark_library(
     name = "starlark_files",
     srcs = [
         "BUILD.bazel",
+        "boot.bzl",
         "extensions.bzl",
         "hackage_package.bzl",
         "hub.bzl",

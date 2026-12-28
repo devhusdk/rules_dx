@@ -256,9 +256,10 @@ def registration_fields(configuration: str) -> dict[str, str]:
     name = ""
     for line in configuration.splitlines():
         key, separator, value = line.partition(":")
-        if separator and not line.startswith(" "):
-            name, line = key, value
-        found[name] = found.get(name, "") + " " + line
+        starts = bool(separator) and not line.startswith(" ")
+        if starts:
+            name = key
+        found[name] = found.get(name, "") + " " + (value if starts else line)
     return found
 
 
@@ -277,7 +278,7 @@ def haskell_lines(files: list[str]) -> set[str]:
                 continue
             for name in module.split():
                 known = owners.get(name)
-                if known and "base" not in {known, package}:
+                if known is not None and "base" not in {known, package}:
                     message = f"{known} and {package} both own {name}"
                     raise ValueError(message)
                 if known != "base":
@@ -288,7 +289,9 @@ def haskell_lines(files: list[str]) -> set[str]:
 def otp_line(beam: str) -> str:
     """Return the module of an OTP beam file, followed by its application."""
     path = Path(beam)
-    return f"{path.name.removesuffix('.beam')} {path.parent.parent.name.rsplit('-', 1)[0]}"
+    return (
+        f"{path.name.removesuffix('.beam')} {path.parent.parent.name.rsplit('-', 1)[0]}"
+    )
 
 
 def ruby_feature(file: str) -> str:
@@ -297,6 +300,11 @@ def ruby_feature(file: str) -> str:
     if name.startswith("x86_64-linux/"):
         name = name.removeprefix("x86_64-linux/")
     return name.rsplit(".", 1)[0]
+
+
+def ruby_features(files: list[str]) -> set[str]:
+    """Return every name a Ruby program requires without a gem."""
+    return {ruby_feature(file) for file in files} | RUBY_BUILTINS
 
 
 def collect(mode: str, inputs: list[str]) -> set[str]:
@@ -308,12 +316,13 @@ def collect(mode: str, inputs: list[str]) -> set[str]:
         }
     if mode == "otp":
         return {otp_line(beam) for beam in inputs}
-    if mode == "ruby":
-        return {ruby_feature(file) for file in inputs} | RUBY_BUILTINS
-    if mode == "haskell":
-        return haskell_lines(inputs)
-    if mode == "julia":
-        return set(julia_stdlibs(inputs))
+    whole = {
+        "haskell": haskell_lines,
+        "julia": julia_stdlibs,
+        "ruby": ruby_features,
+    }
+    if mode in whole:
+        return set(whole[mode](inputs))
     readers_of_assemblies = {
         "namespaces": dotnet_metadata.namespaces,
         "fsharp": dotnet_metadata.fsharp_names,

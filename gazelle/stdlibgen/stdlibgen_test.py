@@ -114,13 +114,24 @@ class StdlibgenTest(unittest.TestCase):
         ]
         applications = ["lib/stdlib-7.1/ebin/lists.beam", "lib/ssl-11.4/ebin/ssl.beam"]
         ruby = ["r/stdlib/set.rb", "r/stdlib/x86_64-linux/etc.so"]
-        builtins = "complex\nenumerator\netc\nfiber\nrational\nruby2_keywords\nset\nthread\n"
+        builtins = (
+            "complex\nenumerator\netc\nfiber\nrational\nruby2_keywords\nset\nthread\n"
+        )
         configs = [
             self.source(f"{name}.conf", text)
             for name, text in [
-                ("owner", "name: owner\nexposed-modules:\n    Data.Own Data.Shared\nhidden-modules: H\n"),
-                ("again", "name: again\nexposed-modules:\n    Data.Again, Data.Own from o:Data.Own\n"),
-                ("base", "name: base\nexposed-modules:\n    Prelude, Data.Shared from o:Data.Shared\n"),
+                (
+                    "owner",
+                    "name: owner\nexposed-modules:\n    Data.Own Data.Shared\nhidden-modules: H\n",
+                ),
+                (
+                    "again",
+                    "name: again\nexposed-modules:\n    Data.Again, Data.Own from o:Data.Own\n",
+                ),
+                (
+                    "base",
+                    "name: base\nexposed-modules:\n    Prelude, Data.Shared from o:Data.Shared\n",
+                ),
                 ("rts", "name: rts\n"),
             ]
         ]

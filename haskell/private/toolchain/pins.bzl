@@ -1,6 +1,7 @@
 """Pinned GHC bindist and native closure identities; the archive data is in pins.json."""
 
 load("@dx_pins_data//:dx_haskell.bzl", "DATA")
+load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//core/private:platform_constraints.bzl", "cell_constraints")
 
 visibility(["//core/tests", "//haskell", "//haskell/lib", "//haskell/private", "//haskell/tests"])
@@ -17,6 +18,23 @@ _BOOT_PACKAGES = _PINS["boot_packages"]
 
 def _deb(package, cell):
     return _PINS["archives"]["deb__%s__%s" % (package, cell)]
+
+def _windows_cell(host):
+    return struct(
+        blocker = "",
+        exe_suffix = ".exe",
+        boot_packages = _BOOT_PACKAGES["windows"],
+        ghc_libdir_triple = "x86_64-windows",
+        host = host,
+        deb_arch = "",
+        locale = "C",
+        exec_compatible_with = cell_constraints(host),
+        ghc = _archive("ghc__windows_x86_64"),
+        cabal = _archive("cabal__windows_x86_64"),
+        runtime = [],
+        gmp_license = True,
+        mingw_cc = True,
+    )
 
 CELLS = {
     "linux_x86_64": struct(
@@ -97,21 +115,8 @@ CELLS = {
         runtime = [],
         gmp_license = True,
     ),
-    "windows_x86_64": struct(
-        blocker = "",
-        exe_suffix = ".exe",
-        boot_packages = _BOOT_PACKAGES["windows"],
-        ghc_libdir_triple = "x86_64-windows",
-        host = "windows_x86_64",
-        deb_arch = "",
-        locale = "C",
-        exec_compatible_with = cell_constraints("windows_x86_64"),
-        ghc = _archive("ghc__windows_x86_64"),
-        cabal = _archive("cabal__windows_x86_64"),
-        runtime = [],
-        gmp_license = True,
-        mingw_cc = True,
-    ),
+    "windows_arm64": _windows_cell("windows_arm64"),
+    "windows_x86_64": _windows_cell("windows_x86_64"),
 }
 
 def qualified_cells(cells = CELLS):
@@ -130,6 +135,7 @@ def lock_platforms():
             "triple": CELLS[cell].ghc.strip_prefix.removeprefix("ghc-{}-".format(GHC_VERSION)),
         }
         for cell in qualified_cells()
+        if cell not in EMULATED_BY
     }
 
 def lock_ghc():

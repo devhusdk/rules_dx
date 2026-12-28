@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use dx_error::DxError;
-use dx_process_core::capture::{Captured, DEFAULT_TIMEOUT, RunError, run_captured_with_input};
+use dx_process_core::capture::{Captured, DEFAULT_TIMEOUT, no_repository, run_captured_with_input};
 
 use crate::AdoptError;
 use crate::SourceTree;
@@ -63,9 +63,7 @@ struct Git<'src> {
 
 impl Git<'_> {
     fn ok_text(&self, args: &[&str]) -> Result<Option<String>, DxError> {
-        let Some(output) = self.run(args, None)? else {
-            return Ok(None);
-        };
+        let output = self.run(args, None)?;
         if !output.success() {
             return Ok(None);
         }
@@ -73,17 +71,11 @@ impl Git<'_> {
         Ok((!text.is_empty()).then_some(text))
     }
 
-    fn run(&self, args: &[&str], input: Option<&[u8]>) -> Result<Option<Captured>, DxError> {
+    fn run(&self, args: &[&str], input: Option<&[u8]>) -> Result<Captured, DxError> {
         let mut cmd = self.tree.git();
         let _args = cmd.args(args);
-        match run_captured_with_input(&mut cmd, input, DEFAULT_TIMEOUT) {
-            Ok(output) => Ok(Some(output)),
-            Err(RunError::Spawn {
-                command: _command,
-                source: _source,
-            }) => Ok(None),
-            Err(error) => Err(DxError::infra(error.to_string())),
-        }
+        run_captured_with_input(&mut cmd, input, DEFAULT_TIMEOUT)
+            .map_err(|error| DxError::infra(error.to_string()))
     }
 
     fn stdout(&self, args: &[&str]) -> Result<Vec<u8>, DxError> {
@@ -91,9 +83,7 @@ impl Git<'_> {
     }
 
     fn stdout_of(&self, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>, DxError> {
-        let output = self
-            .run(args, input)?
-            .ok_or_else(|| DxError::infra("git did not start"))?;
+        let output = self.run(args, input)?;
         if output.success() {
             return Ok(output.stdout);
         }
@@ -106,8 +96,8 @@ impl Git<'_> {
 pub(crate) fn tracked_files(root: &Path) -> Result<BTreeSet<String>, DxError> {
     let tree = SourceTree::settled(root);
     let git = Git { tree: &tree };
-    let inside = git.run(&["rev-parse", "--is-inside-work-tree"], None)?;
-    if inside.is_none_or(|answer| !answer.success()) {
+    let absent = matches!(root.try_exists(), Ok(false));
+    if absent || no_repository(root) {
         return Ok(BTreeSet::new());
     }
     git.stdout(&["ls-files", "-z", "--cached"])?
@@ -281,10 +271,7 @@ fn git_listing(git: &Git<'_>) -> Result<Option<GitListing>, DxError> {
     if listing.git.is_some() {
         return Ok(listing.git.clone());
     }
-    let Some(inside) = git.run(&["rev-parse", "--is-inside-work-tree"], None)? else {
-        return Ok(None);
-    };
-    if !inside.success() {
+    if no_repository(git.tree.root()) {
         return Ok(None);
     }
     let untracked = git.stdout(&["ls-files", "-z", "--others", "--exclude-standard"])?;
@@ -707,6 +694,21 @@ mod tests {
                 .expect("scan")
                 .committed_skipped
                 .is_none()
+        );
+    }
+
+    #[test]
+    fn tracked_files_are_empty_without_a_repository_and_an_error_when_git_cannot_read_one() {
+        let dir = dx_test_scratch::tempdir("dx-tracked-");
+        let root = dir.path();
+        assert!(tracked_files(&root.join("absent")).unwrap().is_empty());
+        dx_test_git::init_main(root, root);
+        fs::write(root.join(".git/config"), "[").unwrap();
+        let error = tracked_files(root).unwrap_err();
+        assert!(
+            error.message().contains("bad config"),
+            "{}",
+            error.message()
         );
     }
 

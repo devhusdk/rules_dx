@@ -33,7 +33,7 @@ fn checked_run_reports_stderr_of_a_failure() {
     .expect_err("non-zero exit fails");
     assert_eq!(error.stderr(), "boom");
     let text = error.to_string();
-    assert!(text.ends_with("failed: boom"), "{text}");
+    assert!(text.ends_with("failed with exit 2: boom"), "{text}");
 }
 
 #[test]
@@ -61,9 +61,17 @@ fn a_killed_child_keeps_its_signal_and_is_no_success() {
     assert_eq!(captured.shell_code(), 137i32);
     let error = captured.into_success().expect_err("a killed child failed");
     assert!(
-        error.to_string().ends_with("failed with a signal"),
+        error.to_string().ends_with("was killed by signal 9"),
         "{error}"
     );
+}
+
+#[test]
+fn a_killed_child_that_warned_is_still_named_as_killed() {
+    let mut captured = Captured::new(None, "tool".to_owned(), b"warning".to_vec(), Vec::new());
+    captured.signal = Some(9i32);
+    let error = captured.into_success().expect_err("a killed child failed");
+    assert_eq!(error.to_string(), "tool was killed by signal 9: warning");
 }
 
 #[test]

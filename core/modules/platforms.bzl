@@ -20,6 +20,10 @@ CPU_CONSTRAINTS = TABLE["cpu"]
 
 EMULATED_BY = {name: row["emulated_by"] for name, row in PLATFORMS.items() if "emulated_by" in row}
 
+def emulated_cells(cells):
+    """Returns {platform: cell} for each platform without its own cell that runs a listed cell emulated."""
+    return {platform: cell for platform, cell in EMULATED_BY.items() if cell in cells and platform not in cells}
+
 GLIBC_FLOOR = TABLE["glibc"]
 
 HOST_GLIBC_FLOOR = TABLE["host_glibc"]

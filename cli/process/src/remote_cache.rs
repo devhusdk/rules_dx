@@ -3,6 +3,7 @@
 mod tests;
 
 use core::time::Duration;
+use dx_atomic_fs::path_io::PathIoError;
 use dx_path::host::Os;
 use std::fs;
 use std::io;
@@ -59,7 +60,10 @@ pub enum RemoteStatus {
     MissingKey(Option<PathBuf>),
     RejectedKey(Credential),
     TurnedOff,
+    UnreadableKey { path: PathBuf, reason: String },
 }
+
+pub type ReadKey<'read> = dyn Fn(&Path) -> Result<Option<String>, PathIoError> + 'read;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -100,28 +104,37 @@ impl RemoteState {
     pub fn resolve(
         cache: RemoteCache,
         env_get: &dyn Fn(&str) -> Option<String>,
-        read_file: &dyn Fn(&Path) -> Option<String>,
+        read_key: &ReadKey<'_>,
         rc_has_key: impl FnOnce() -> bool,
     ) -> Option<Self> {
         let (host, port) = endpoint(&cache.url)?;
         let set = |name: &str| env_get(name).filter(|value| !value.trim().is_empty());
         let key_envs = key_envs(&host);
         let key_files = key_files(env_get, &host);
+        let mut unreadable = None;
+        let mut holds_key = |path: &&PathBuf| match read_key(path) {
+            Ok(text) => text.is_some_and(|key| !key.trim().is_empty()),
+            Err(error) => {
+                let _first: &RemoteStatus =
+                    unreadable.get_or_insert_with(|| RemoteStatus::UnreadableKey {
+                        path: (*path).clone(),
+                        reason: format!("cannot read {}: {}", path.display(), error.io_error()),
+                    });
+                false
+            }
+        };
         let status = if crate::is_ci_value(env_get(OFF_ENV).as_deref()) {
             RemoteStatus::TurnedOff
         } else if cache.header.is_none() {
             RemoteStatus::Active(Credential::NotNeeded)
         } else if let Some(name) = key_envs.iter().find(|name| set(name).is_some()) {
             RemoteStatus::Active(Credential::Env(name))
-        } else if let Some(path) = key_files
-            .iter()
-            .find(|path| read_file(path).is_some_and(|key| !key.trim().is_empty()))
-        {
+        } else if let Some(path) = key_files.iter().find(&mut holds_key) {
             RemoteStatus::Active(Credential::File(path.clone()))
         } else if rc_has_key() {
             RemoteStatus::Active(Credential::RcFiles)
         } else {
-            RemoteStatus::MissingKey(key_files.first().cloned())
+            unreadable.unwrap_or_else(|| RemoteStatus::MissingKey(key_files.first().cloned()))
         };
         Some(Self {
             cache,
@@ -150,6 +163,10 @@ impl RemoteState {
                 format!("set {KEY_ENV} or write the key to {}", path.display()),
             ),
             RemoteStatus::MissingKey(None) => ("no key found".to_owned(), format!("set {KEY_ENV}")),
+            RemoteStatus::UnreadableKey { reason, .. } => (
+                reason.clone(),
+                format!("make that file readable or set {KEY_ENV}"),
+            ),
             RemoteStatus::RejectedKey(Credential::Env(name)) => (
                 format!("it rejected the key from {name}"),
                 format!("set {name} to a working key"),

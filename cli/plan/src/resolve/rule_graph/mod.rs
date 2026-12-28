@@ -56,7 +56,7 @@ const ATTRS_FLAG: &str = "--proto:output_rule_attrs=";
 
 const SOURCES_ATTR: &str = "srcs";
 
-const RULE_ATTRS: &str = "apps,sets_min_os,size,tags,upstream,$default_tsconfig,$driver,$erlang_driver,$error_prone_config,$lua_filter,$perl_driver,$php_driver,$pwsh_script,$ruby_driver,$selene_std,$taplo_lint_schema,$warts,$warts_scala2,$warts_scala3";
+const RULE_ATTRS: &str = "apps,sets_min_os,size,tags,upstream,$default_tsconfig,$driver,$erlang_driver,$error_prone_config,$lua_filter,$perl_driver,$php_driver,$pwsh_script,$ruby_driver,$selene_std,$taplo_lint_schema,$warts,$warts_main,$warts_scala2,$warts_scala3";
 
 #[inline]
 pub fn query_flags() -> &'static [String] {

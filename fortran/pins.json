@@ -21,6 +21,20 @@
       "urls": [
         "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-1/flang-toolchain-23.1.8-darwin-arm64.tar.zst"
       ]
+    },
+    "windows_arm64": {
+      "binary": "bin/flang.exe",
+      "sha256": "754b65090bd06759010de5ee8eb07491003085c063fda5fa2aef6b6dbace51c5",
+      "urls": [
+        "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-1/flang-toolchain-23.1.8-windows-arm64.tar.zst"
+      ]
+    },
+    "windows_x86_64": {
+      "binary": "bin/flang.exe",
+      "sha256": "c016fbd8e7ffdde50c15d469280681cb60f294b399694bbc341833a603d5e1fb",
+      "urls": [
+        "https://github.com/hermeticbuild/hermetic-llvm/releases/download/llvm-23.1.8-1/flang-toolchain-23.1.8-windows-amd64.tar.zst"
+      ]
     }
   },
   "archives": {

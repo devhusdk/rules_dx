@@ -12,12 +12,20 @@ exports_files(["flang-rt/LICENSE.TXT"])
 expand_template(
     name = "config_h",
     out = "config.h",
-    substitutions = {
-        "#cmakedefine HAVE_BACKTRACE ${HAVE_BACKTRACE}": "#define HAVE_BACKTRACE 1",
-        "#cmakedefine01 HAVE_DECL_STRERROR_S": "#define HAVE_DECL_STRERROR_S 0",
-        "#cmakedefine01 HAVE_STRERROR_R": "#define HAVE_STRERROR_R 1",
-        "#define BACKTRACE_HEADER <${BACKTRACE_HEADER}>": "#define BACKTRACE_HEADER <execinfo.h>",
-    },
+    substitutions = select({
+        "@platforms//os:windows": {
+            "#cmakedefine HAVE_BACKTRACE ${HAVE_BACKTRACE}": "/* #undef HAVE_BACKTRACE */",
+            "#cmakedefine01 HAVE_DECL_STRERROR_S": "#define HAVE_DECL_STRERROR_S 1",
+            "#cmakedefine01 HAVE_STRERROR_R": "#define HAVE_STRERROR_R 0",
+            "#define BACKTRACE_HEADER <${BACKTRACE_HEADER}>": "",
+        },
+        "//conditions:default": {
+            "#cmakedefine HAVE_BACKTRACE ${HAVE_BACKTRACE}": "#define HAVE_BACKTRACE 1",
+            "#cmakedefine01 HAVE_DECL_STRERROR_S": "#define HAVE_DECL_STRERROR_S 0",
+            "#cmakedefine01 HAVE_STRERROR_R": "#define HAVE_STRERROR_R 1",
+            "#define BACKTRACE_HEADER <${BACKTRACE_HEADER}>": "#define BACKTRACE_HEADER <execinfo.h>",
+        },
+    }),
     template = "flang-rt/cmake/config.h.cmake.in",
 )
 
@@ -72,22 +80,43 @@ cc_library(
         "-U__FLOAT128__",
         "-U__SIZEOF_FLOAT128__",
     ],
-    cxxopts = [
-        "-fno-exceptions",
-        "-fno-rtti",
-        "-funwind-tables",
-        "-include",
-        "$(execpath flang-rt/lib/runtime/stl-overrides.h)",
-        "-Wno-unused-template",
-    ],
+    cxxopts = select({
+        "@rules_cc//cc/compiler:clang-cl": [
+            "-Wno-unused-template",
+            "/EHs-c-",
+            "/GR-",
+            "/FI$(execpath flang-rt/lib/runtime/stl-overrides.h)",
+        ],
+        "@rules_cc//cc/compiler:msvc-cl": [
+            "/EHs-c-",
+            "/GR-",
+            "/FI$(execpath flang-rt/lib/runtime/stl-overrides.h)",
+        ],
+        "//conditions:default": [
+            "-Wno-unused-template",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-funwind-tables",
+            "-include",
+            "$(execpath flang-rt/lib/runtime/stl-overrides.h)",
+        ],
+    }),
     includes = [
         "flang-rt/include",
         "flang/include",
         "libc",
     ],
-    linkopts = [
-        "-lm",
-        "-lpthread",
-    ],
+    linkopts = select({
+        "@platforms//os:windows": [
+            "/NODEFAULTLIB:flang_rt.runtime.dynamic.lib",
+            "/NODEFAULTLIB:flang_rt.runtime.dynamic_dbg.lib",
+            "/NODEFAULTLIB:flang_rt.runtime.static.lib",
+            "/NODEFAULTLIB:flang_rt.runtime.static_dbg.lib",
+        ],
+        "//conditions:default": [
+            "-lm",
+            "-lpthread",
+        ],
+    }),
     textual_hdrs = glob(["flang/include/flang/Runtime/**/*.inc"]) + ["config.h"],
 )

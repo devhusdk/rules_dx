@@ -2,6 +2,7 @@ use super::common::{FileFinding, ParseError, as_text, code_name, json_position, 
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "tflint";
+const PLUGIN_ADVICE: &str = "; dx has only the terraform plugin built into tflint, so remove other `plugin` blocks from the config, and `version` and `source` from `plugin \"terraform\"`";
 
 fn severity(value: &serde_json::Value) -> Result<ToolSeverity, ParseError> {
     match value.as_str() {
@@ -122,11 +123,20 @@ pub fn parse_tflint(
             (false, true) => summary.to_owned(),
             _ => message.to_owned(),
         };
-        let Some(range) = error.get("range").filter(|range| !range.is_null()) else {
+        let source = error
+            .get("range")
+            .and_then(|range| Some((range, range.get("filename")?.as_str()?)))
+            .filter(|&(_, name)| known_spelled(TOOL, files, name).is_ok());
+        let Some((range, _)) = source else {
+            let advice = if text.starts_with("Failed to initialize plugins") {
+                PLUGIN_ADVICE
+            } else {
+                ""
+            };
             return Err(ParseError::shape(
                 TOOL,
                 format!(
-                    "tflint failed: {}",
+                    "tflint failed: {}{advice}",
                     text.chars().take(300).collect::<String>()
                 ),
             ));
@@ -209,6 +219,25 @@ mod tests {
         let out = br#"{"issues":[],"errors":[{"message":"Failed to initialize plugins; Plugin \"aws\" not found. Did you run \"tflint --init\"?","severity":"error"}]}"#;
         let err = parse_tflint(out, Some(1i32), FILES).expect_err("never clean");
         assert!(err.to_string().contains("tflint --init"), "{err}");
+        assert!(
+            err.to_string().contains("remove other `plugin` blocks"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn an_error_outside_the_checked_files_fails_the_run_with_its_text() {
+        for name in ["", "/s/.tflint.hcl"] {
+            let out = format!(
+                r#"{{"issues":[],"errors":[{{"summary":"Failed to read file","message":"no x.tfvars","severity":"error","range":{{"filename":"{name}","start":{{"line":0,"column":0}},"end":{{"line":0,"column":0}}}}}}]}}"#
+            );
+            let err = parse_tflint(out.as_bytes(), Some(1i32), FILES).expect_err("never clean");
+            assert!(
+                err.to_string()
+                    .contains("tflint failed: Failed to read file: no x.tfvars"),
+                "{err}"
+            );
+        }
     }
 
     #[test]

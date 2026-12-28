@@ -8,11 +8,11 @@ load("//java/private:defs.bzl", "java_deploy_jar_target", "java_jmh_test")
 load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forward_rule", "jvm_test_forward_rule")
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench_generated")
-load("//java/private:kwargs.bzl", "junit_console_kwargs", "junit_runner_kwargs", "jvm_android_kwargs")
+load("//java/private:kwargs.bzl", "junit_console_kwargs", "junit_runner_kwargs", "jvm_android_kwargs", "jvm_test_classes_kwargs")
 load("//kotlin/private/quality:checks.bzl", "KOTLIN_CHECKS", "KOTLIN_SOURCE_SPECS")
 load("//tools/docs/kotlin:aspect.bzl", "KOTLIN_DOCS_ATTRS", "kotlin_library_docs")
 load(":javac_opts.bzl", "kotlin_javac_options")
-load(":kwargs.bzl", "kotlin_has_own_opts", "kotlin_kotlinc_opts_with_warnings_as_errors", "kotlin_test_entry_error", "kotlin_test_entry_kwargs")
+load(":kwargs.bzl", "kotlin_has_own_opts", "kotlin_kotlinc_opts_with_warnings_as_errors", "kotlin_test_class", "kotlin_test_entry_error", "kotlin_test_entry_kwargs")
 
 visibility(["//kotlin"])
 
@@ -52,14 +52,16 @@ def kotlin_binary(name, *, srcs = None, visibility = None, **kwargs):
     java_deploy_jar_target(name, visibility, kwargs, from_runtime_deps = True)
 
 def kotlin_test(name, *, srcs = None, visibility = None, **kwargs):
-    """Wraps kt_jvm_test with the dx test runner and warnings as errors. runner junit_platform runs JUnit 5 and later."""
+    """Wraps kt_jvm_test with warnings as errors and runs every test class in srcs without a test_class. runner junit_platform runs JUnit 5 and later."""
     package = native.package_name()
-    entry_error = kotlin_test_entry_error(name, srcs, package, kwargs)
+    runner = kwargs.get("runner")
     kwargs, rejection = junit_runner_kwargs("kotlin_test", name, kwargs)
+    selected_kwargs = jvm_test_classes_kwargs(name, srcs, kotlin_kotlinc_opts_with_warnings_as_errors(name, kwargs), kotlin_test_class(name, srcs, package))
+    entry_error = kotlin_test_entry_error(name, srcs, package, dict(selected_kwargs, runner = runner))
     if rejection or entry_error:
         fail(rejection or entry_error)
     _kotlin_declare_warnings_as_errors_opts(name, kwargs)
-    upstream_kwargs = kotlin_test_entry_kwargs(name, srcs, package, kotlin_kotlinc_opts_with_warnings_as_errors(name, kwargs))
+    upstream_kwargs = kotlin_test_entry_kwargs(name, srcs, package, selected_kwargs)
     dx_wrap_test(
         name,
         _kt_jvm_test,

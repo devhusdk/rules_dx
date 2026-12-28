@@ -147,7 +147,7 @@ def clang_syntax_argv(argv, src, identity):
     return struct(argv = out, error = "")
 
 def _config_flag(config, disabled_checks):
-    return (["--config-file=" + config] if config else []) + (["--checks=" + ",".join(["-" + check for check in disabled_checks])] if disabled_checks else []) + ["--header-filter="]
+    return (["--config-file=" + config] if config else []) + (["--checks=" + ",".join(["-" + check for check in disabled_checks])] if disabled_checks else []) + ["--header-filter=", "--use-color=false"]
 
 _MSVC_TIDY_UNSUPPORTED = {
     "Yc": "precompiled headers",

@@ -9,7 +9,6 @@ use crate::scaffold::apply::apply_scaffold;
 use crate::scaffold::entries;
 use crate::scaffold::plan::ENVRC_CONTENT;
 use crate::scaffold::plan::devcontainer_json;
-use crate::scaffold::plan::generated_patterns;
 use crate::scaffold::plan::plan_init_files;
 use crate::scaffold::plan::validate_init_module;
 use crate::scaffold::plan::{Deployments, plan_init_files_at};
@@ -311,19 +310,15 @@ fn scaffolded_attributes_mark_only_generated_files() {
 }
 
 #[test]
-fn rules_dx_marks_its_own_lock_files() {
+fn rules_dx_gitattributes_are_what_init_writes() {
     let attributes =
         fs::read_to_string(dx_testing::env_file("DX_GITATTRIBUTES")).expect("attributes");
-    let names: Vec<String> = generated_patterns()
+    let files = plan_init_files("rules_dx").expect("init plans");
+    let written = files
         .iter()
-        .map(|pattern| pattern.replace('*', "app"))
-        .collect();
-    let generated: Vec<&str> = names.iter().map(String::as_str).collect();
-    let paths = [generated.as_slice(), &[".bazelrc", "MODULE.bazel"]].concat();
-    assert_eq!(
-        with_attribute(&attributes, "linguist-generated", "true", &paths),
-        generated
-    );
+        .find(|file| file.path == ".gitattributes")
+        .expect("gitattributes");
+    assert_eq!(attributes, written.content);
 }
 
 #[test]

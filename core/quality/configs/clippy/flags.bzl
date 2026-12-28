@@ -1,4 +1,4 @@
-"""Clippy flags of the shipped config, generated from config.txt."""
+"""Clippy flags of the shipped config."""
 
 visibility(["//config", "//core/testing", "//rust/private/quality"])
 

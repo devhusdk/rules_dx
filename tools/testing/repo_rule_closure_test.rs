@@ -16,15 +16,17 @@ mod tests {
 
     const PLATFORM_TABLE: &str = "@dx_langs//:platform_table.bzl";
 
-    const PINS_DATA: &str = "core/pins_data.bzl";
+    const PINS_REPO: &str = "@dx_pins_data//:";
 
-    const PIN_ENTRIES: &str = "core/pins";
+    const PINS_TABLES: [&str; 2] = [
+        "@dx_pins_data//:pins_data.bzl",
+        "@dx_pins_data//:quality_pins_data.bzl",
+    ];
 
-    const CORE_DATA: [&str; 5] = [
+    const CORE_DATA: [&str; 4] = [
         "core/deploy_pins.bzl",
         "core/jammy_runtime.bzl",
         "core/modules/",
-        "core/pins/",
         "core/private/platform_constraints.bzl",
     ];
 
@@ -41,9 +43,12 @@ mod tests {
         ("core/modules/langs_repo.bzl", "core/modules/lang_data.bzl"),
         (
             "core/portable_git/repo.bzl",
-            "core/pins/dx_portable_git.bzl",
+            "@dx_pins_data//:dx_portable_git.bzl",
         ),
-        ("core/portable_git/repo.bzl", "core/pins/dx_seven_zip.bzl"),
+        (
+            "core/portable_git/repo.bzl",
+            "@dx_pins_data//:dx_seven_zip.bzl",
+        ),
         (
             "python/private/interpreters.bzl",
             "core/modules/platforms.bzl",
@@ -69,6 +74,11 @@ mod tests {
             "core/quality/workspace_repo.bzl",
             "dx_workspace_repo",
             "reads the tool configs of the workspace that DX_CONFIGS lists and DX_FAMILIES",
+        ),
+        (
+            "core/lock_repo.bzl",
+            "missing_lock_repo",
+            "always fails, so it makes no repository to cache",
         ),
         (
             "core/repo.bzl",
@@ -257,8 +267,8 @@ mod tests {
                 match stmt.node {
                     StmtP::Load(ref load) => {
                         let loaded = load.module.node.as_str();
-                        bzl.aggregate |=
-                            loaded.starts_with(AGGREGATE_REPO) && loaded != PLATFORM_TABLE;
+                        bzl.aggregate |= PINS_TABLES.contains(&loaded)
+                            || (loaded.starts_with(AGGREGATE_REPO) && loaded != PLATFORM_TABLE);
                         bzl.loads.push(load.module.node.clone());
                     }
                     StmtP::Def(ref def) => {
@@ -332,6 +342,13 @@ mod tests {
         }
     }
 
+    fn loaded_file(label: &str, from: &str) -> Option<String> {
+        if label.starts_with(PINS_REPO) {
+            return Some(label.to_owned());
+        }
+        resolve_load(label, from)
+    }
+
     fn closure(start: &str, files: &Files) -> BTreeSet<String> {
         let mut seen = BTreeSet::from([start.to_owned()]);
         let mut stack = vec![start.to_owned()];
@@ -340,7 +357,7 @@ mod tests {
                 continue;
             };
             for label in &bzl.loads {
-                if let Some(loaded) = resolve_load(label, &file)
+                if let Some(loaded) = loaded_file(label, &file)
                     && seen.insert(loaded.clone())
                 {
                     stack.push(loaded);
@@ -395,7 +412,9 @@ mod tests {
     fn load_set(file: &str, files: &Files) -> BTreeSet<String> {
         closure(file, files)
             .into_iter()
-            .filter(|reached| reached != file && files.contains_key(reached))
+            .filter(|reached| {
+                reached != file && (files.contains_key(reached) || reached.starts_with(PINS_REPO))
+            })
             .collect()
     }
 
@@ -422,7 +441,8 @@ mod tests {
 
     fn is_own_pins(rule: &str, loaded: &str) -> bool {
         loaded
-            .strip_prefix("core/pins/dx_")
+            .strip_prefix(PINS_REPO)
+            .and_then(|name| name.strip_prefix("dx_"))
             .zip(top_dir(rule))
             .and_then(|(name, dir)| name.strip_prefix(dir))
             .is_some_and(|rest| rest.starts_with(['.', '_']))
@@ -686,27 +706,6 @@ mod tests {
         found
     }
 
-    fn stale_pin_entries(files: &Files) -> Vec<String> {
-        let loaded: BTreeSet<String> = files
-            .get(PINS_DATA)
-            .map(|bzl| {
-                bzl.loads
-                    .iter()
-                    .filter_map(|label| resolve_load(label, PINS_DATA))
-                    .collect()
-            })
-            .unwrap_or_default();
-        files
-            .keys()
-            .filter(|file| {
-                file.rsplit_once('/')
-                    .is_some_and(|(dir, _)| dir == PIN_ENTRIES)
-                    && !loaded.contains(*file)
-            })
-            .cloned()
-            .collect()
-    }
-
     fn returns_reproducible(bzl: &Bzl, function: &str, seen: &mut BTreeSet<String>) -> bool {
         if !seen.insert(function.to_owned()) {
             return false;
@@ -786,7 +785,7 @@ mod tests {
         );
         assert!(
             found.is_empty(),
-            "any tool's or language's change would re-key these cached repository rules; pass the one value the rule needs as an attribute from its module extension, or load the entry from //core/pins:<name>.bzl:\n{}",
+            "any tool's or language's change would re-key these cached repository rules; pass the one value the rule needs as an attribute from its module extension, or load the entry from @dx_pins_data//:dx_<name>.bzl:\n{}",
             found.join("\n")
         );
     }
@@ -836,7 +835,7 @@ mod tests {
         let found = foreign_json_reads(&files);
         assert!(
             found.is_empty(),
-            "a cached repository rule's key covers every file it reads, so reading another family's JSON re-fetches it on every edit there; move the entry into a core/<name>/pins.json loaded as //core/pins:dx_<name>.bzl:\n{}",
+            "a cached repository rule's key covers every file it reads, so reading another family's JSON re-fetches it on every edit there; move the entry into a core/<name>/pins.json loaded as @dx_pins_data//:dx_<name>.bzl:\n{}",
             found.join("\n")
         );
     }
@@ -1004,18 +1003,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn every_pin_entry_file_is_a_pins_data_entry() {
-        let (_, files) = source_texts();
-        assert!(files.contains_key(PINS_DATA), "{PINS_DATA} is missing");
-        let stale = stale_pin_entries(&files);
-        assert!(
-            stale.is_empty(),
-            "these files are no dx_pins.data entry of {PINS_DATA}; delete them:\n{}",
-            stale.join("\n")
-        );
-    }
-
     fn texts(files: &[(&str, &str)]) -> Files {
         files
             .iter()
@@ -1060,14 +1047,10 @@ mod tests {
     #[test]
     fn a_rule_that_loads_one_entry_or_one_source_passes() {
         let repos = format!(
-            "\"\"\"Repos.\"\"\"\n\nload(\"//core/pins:dx_lang.bzl\", \"DATA\")\nload(\"//core/modules:platforms.bzl\", \"HOST_PLATFORMS\")\n\n{CACHED_RULE}"
+            "\"\"\"Repos.\"\"\"\n\nload(\"@dx_pins_data//:dx_lang.bzl\", \"DATA\")\nload(\"//core/modules:platforms.bzl\", \"HOST_PLATFORMS\")\n\n{CACHED_RULE}"
         );
         let found = offenders(&texts(&[
             ("lang/private/repos.bzl", &repos),
-            (
-                "core/pins/dx_lang.bzl",
-                "\"\"\"Generated by //core/modules:pins_data.\"\"\"\n",
-            ),
             (
                 "core/modules/platforms.bzl",
                 "\"\"\"Generated from platforms/platforms.json by //core/modules:lang_projections.\"\"\"\n",
@@ -1077,16 +1060,18 @@ mod tests {
     }
 
     #[test]
-    fn a_pin_entry_pins_data_no_longer_loads_is_stale() {
-        let stale = stale_pin_entries(&texts(&[
-            (
-                PINS_DATA,
-                "\"\"\"Generated from every dx_pins tag.\"\"\"\n\nload(\"//core/pins:dx_kept.bzl\", _dx_kept = \"DATA\")\n",
-            ),
-            ("core/pins/dx_kept.bzl", "DATA = {}\n"),
-            ("core/pins/dx_gone.bzl", "DATA = {}\n"),
-        ]));
-        assert_eq!(stale, ["core/pins/dx_gone.bzl"]);
+    fn a_cached_rule_loading_every_pin_is_found() {
+        for table in PINS_TABLES {
+            let repos = format!("load(\"{table}\", \"X\")\n\n{CACHED_RULE}");
+            let found = offenders(&texts(&[("lang/private/repos.bzl", &repos)]));
+            assert_eq!(
+                found,
+                (
+                    1,
+                    vec!["lang/private/repos.bzl loads lang/private/repos.bzl".to_owned()]
+                )
+            );
+        }
     }
 
     #[test]
@@ -1095,13 +1080,11 @@ mod tests {
             (
                 "lang/private/repos.bzl",
                 &format!(
-                    "load(\"//core:fetch.bzl\", \"fetch\")\nload(\"//core/pins:dx_lang.bzl\", \"DATA\")\nload(\"//core/pins:dx_lang_sdk.bzl\", \"SDK\")\nload(\"//lang/other:own.bzl\", \"O\")\n\n{CACHED_RULE}"
+                    "load(\"//core:fetch.bzl\", \"fetch\")\nload(\"@dx_pins_data//:dx_lang.bzl\", \"DATA\")\nload(\"@dx_pins_data//:dx_lang_sdk.bzl\", \"SDK\")\nload(\"//lang/other:own.bzl\", \"O\")\n\n{CACHED_RULE}"
                 ),
             ),
             ("lang/other/own.bzl", ""),
             ("core/fetch.bzl", ""),
-            ("core/pins/dx_lang.bzl", "DATA = {}\n"),
-            ("core/pins/dx_lang_sdk.bzl", "DATA = {}\n"),
         ]);
         assert_eq!(closure_drift(&files, &[]), Vec::<String>::new());
     }
@@ -1115,10 +1098,15 @@ mod tests {
                 data.to_owned()
             }
         });
-        let foreign = ["core/pins/dx_language.bzl", "other/defs.bzl"];
+        let foreign = ["@dx_pins_data//:dx_language.bzl", "other/defs.bzl"];
         for loaded in data.iter().map(String::as_str).chain(foreign) {
-            let (package, name) = loaded.rsplit_once('/').unwrap();
-            let load = format!("load(\"//{package}:{name}\", \"X\")\n");
+            let label = if loaded.starts_with(PINS_REPO) {
+                loaded.to_owned()
+            } else {
+                let (package, name) = loaded.rsplit_once('/').unwrap();
+                format!("//{package}:{name}")
+            };
+            let load = format!("load(\"{label}\", \"X\")\n");
             let direct = format!("{load}\n{CACHED_RULE}");
             let chained = format!("load(\"//core:helper.bzl\", \"H\")\n\n{CACHED_RULE}");
             let files = texts(&[

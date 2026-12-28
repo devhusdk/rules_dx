@@ -1,18 +1,23 @@
 extern crate alloc;
 
+mod classmap;
 mod content_hash;
+mod declarations;
+mod state;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::rc::Rc;
-use content_hash::content_hash;
 use core::cell::OnceCell;
 use core::fmt;
 use core::mem;
-use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_lock::{
+    Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec, Upgrade,
+};
 use dx_version_order::{ComposerConstraint as Constraint, ComposerVersion as Version};
 use serde_json::{Map, Value, json};
+use state::State;
 use std::fs;
-use std::io::Cursor;
+use std::io::{self, Cursor};
 use std::path::PathBuf;
 
 pub const METADATA: &str = "https://repo.packagist.org/p2";
@@ -23,6 +28,8 @@ const ROOT: &str = "the root";
 const ROUNDS: usize = 64;
 
 const TRIES: usize = 1000;
+
+const DUPLICATE_CLASSES: &str = "composer_duplicate_classes";
 
 const AUTOLOAD_KINDS: [&str; 4] = ["classmap", "files", "psr-0", "psr-4"];
 
@@ -41,6 +48,86 @@ type Chosen = BTreeMap<String, Pick>;
 type Pick = Rc<Release>;
 type Refused = BTreeSet<(String, Version)>;
 type Wanted = BTreeMap<String, Vec<Link>>;
+
+struct Locked {
+    archive: Archive,
+    classes: BTreeSet<String>,
+    extra: BTreeMap<String, Value>,
+    is_read: bool,
+    roots: BTreeSet<String>,
+    whole: BTreeSet<String>,
+}
+
+impl Locked {
+    fn kept(entry: &Map<String, Value>, old: &Package) -> Option<Self> {
+        let roots: BTreeSet<String> = autoload_roots(entry).into_keys().collect();
+        let mut extra = old.extra.clone();
+        let duplicates = extra.remove(DUPLICATE_CLASSES).unwrap_or_default();
+        let classes = duplicates
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .chain(old.provides.iter().map(String::as_str))
+            .filter(|name| !roots.contains(*name))
+            .map(str::to_owned)
+            .collect();
+        Some(Self {
+            archive: old.archives.first()?.clone(),
+            classes,
+            extra,
+            is_read: false,
+            whole: roots
+                .iter()
+                .filter(|root| old.provides.contains(root))
+                .cloned()
+                .collect(),
+            roots,
+        })
+    }
+
+    fn root_of(&self, class: &str) -> Option<&String> {
+        self.roots
+            .iter()
+            .filter(|root| is_within(class, root))
+            .max_by_key(|root| root.len())
+    }
+
+    fn mapped(&self) -> impl Iterator<Item = &String> {
+        self.classes
+            .iter()
+            .filter(|class| self.root_of(class).is_none())
+    }
+
+    fn listed<'locked>(
+        &'locked self,
+        shared: &'locked BTreeSet<String>,
+    ) -> impl Iterator<Item = &'locked String> {
+        self.classes
+            .iter()
+            .filter(|class| self.root_of(class).is_none_or(|root| shared.contains(root)))
+    }
+
+    fn provides(
+        &mut self,
+        name: &str,
+        shared: &BTreeSet<String>,
+        owners: &BTreeMap<String, String>,
+    ) -> Vec<String> {
+        let (own, duplicates): (Vec<String>, Vec<String>) = self
+            .listed(shared)
+            .cloned()
+            .partition(|class| owners.get(class).is_none_or(|owner| owner == name));
+        if !duplicates.is_empty() {
+            let _old = self
+                .extra
+                .insert(DUPLICATE_CLASSES.to_owned(), json!(duplicates));
+        }
+        let provided: BTreeSet<String> =
+            self.roots.difference(shared).cloned().chain(own).collect();
+        provided.into_iter().collect()
+    }
+}
 
 #[derive(Clone)]
 struct Clash {
@@ -84,6 +171,8 @@ pub struct Php<'download> {
 struct Release {
     conflicts: OnceCell<Vec<Need>>,
     entry: Map<String, Value>,
+    index: usize,
+    metadata: Rc<str>,
     needs: OnceCell<Vec<Need>>,
     runs: bool,
     version: Version,
@@ -91,7 +180,7 @@ struct Release {
 
 struct Search<'run> {
     conflicts: Vec<Need>,
-    kept: BTreeMap<&'run str, Version>,
+    kept: BTreeMap<String, Version>,
     php: Version,
     pinned: &'run str,
     refused: Refused,
@@ -145,11 +234,7 @@ impl fmt::Debug for Php<'_> {
 }
 
 impl<'download> Php<'download> {
-    fn archive(
-        &self,
-        name: &str,
-        entry: &Map<String, Value>,
-    ) -> Result<(Archive, Vec<String>), Error> {
+    fn read(&self, name: &str, entry: &Map<String, Value>) -> Result<Locked, Error> {
         let dist = entry
             .get("dist")
             .and_then(Value::as_object)
@@ -180,7 +265,59 @@ impl<'download> Php<'download> {
             strip_prefix: dx_archive::top_dir(&names).unwrap_or_default().to_owned(),
             urls: vec![url.to_owned()],
         };
-        Ok((archive, names))
+        let mut classes = classmap::classes(entry, &archive.strip_prefix, names.len(), &bytes)
+            .map_err(|error| Error::new(format!("{name}: {url}: {error}")))?;
+        let roots = autoload_roots(entry);
+        for (prefix, dirs) in &roots {
+            for dir in dirs {
+                classes.extend(
+                    names
+                        .iter()
+                        .filter_map(|member| class_in(prefix, &archive.strip_prefix, dir, member)),
+                );
+            }
+        }
+        Ok(Locked {
+            archive,
+            classes,
+            extra: BTreeMap::from([("composer_manifest".to_owned(), manifest(entry))]),
+            is_read: true,
+            roots: roots.into_keys().collect(),
+            whole: BTreeSet::new(),
+        })
+    }
+
+    fn locked(
+        &self,
+        chosen: &Chosen,
+        old: Option<&Lock>,
+    ) -> Result<(BTreeMap<String, Locked>, BTreeSet<String>), Error> {
+        let mut locked: BTreeMap<String, Locked> = chosen
+            .iter()
+            .filter_map(|(name, package)| {
+                let version = package.entry.get("version").and_then(Value::as_str)?;
+                let url = package.entry.get("dist")?.get("url")?.as_str()?;
+                let kept = unchanged(old, name, version, url)?;
+                Some((name.clone(), Locked::kept(&package.entry, kept)?))
+            })
+            .collect();
+        loop {
+            let shared = shared_namespaces(chosen, &locked);
+            let unread: Vec<(&String, &Pick)> = chosen
+                .iter()
+                .filter(|(name, _)| {
+                    locked
+                        .get(*name)
+                        .is_none_or(|package| needs_reading(package, &shared, &locked))
+                })
+                .collect();
+            if unread.is_empty() {
+                return Ok((locked, shared));
+            }
+            for (name, package) in unread {
+                drop(locked.insert(name.clone(), self.read(name, &package.entry)?));
+            }
+        }
     }
 
     #[inline]
@@ -202,6 +339,48 @@ impl<'download> Php<'download> {
         self
     }
 
+    fn kept_versions(
+        &self,
+        scratch: &Scratch,
+        old: Option<&Lock>,
+    ) -> Result<BTreeMap<String, Version>, Error> {
+        if let Some(lock) = old {
+            return Ok(lock
+                .packages
+                .iter()
+                .filter_map(|package| {
+                    Some((package.name.clone(), parse_version(&package.version)?))
+                })
+                .collect());
+        }
+        let state = self.read_state(scratch)?;
+        Ok(["packages", "packages-dev"]
+            .into_iter()
+            .filter_map(|key| state.get(key)?.as_array())
+            .flatten()
+            .filter_map(|package| {
+                Some((
+                    package_name(package)?,
+                    parse_version(package.get("version")?.as_str()?)?,
+                ))
+            })
+            .collect())
+    }
+
+    fn read_state(&self, scratch: &Scratch) -> Result<Value, Error> {
+        let failed = |error: &dyn fmt::Display| Error::new(format!("{}: {error}", self.state));
+        match fs::read(scratch.set().join(&self.state)) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| failed(&error)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Value::Null),
+            Err(error) => Err(failed(&error)),
+        }
+    }
+
+    fn write_state(&self, scratch: &Scratch, state: &str) -> Result<(), Error> {
+        dx_atomic_fs::write_scratch(&scratch.set().join(&self.state), state.as_bytes())
+            .map_err(|error| Error::new(format!("{}: {error}", self.state)))
+    }
+
     fn releases(&self, name: &str, php: &Version) -> Result<Vec<Pick>, Error> {
         let bytes = self
             .download
@@ -215,15 +394,20 @@ impl<'download> Php<'download> {
                     Error::new(format!("{name}: {error}"))
                 }
             })?;
-        let mut found: Vec<Pick> = expand(name, &bytes)?
+        let releases = expand(name, &bytes)?;
+        let metadata: Rc<str> = String::from_utf8_lossy(&bytes).into();
+        let mut found: Vec<Pick> = releases
             .into_iter()
-            .filter_map(|entry| {
+            .enumerate()
+            .filter_map(|(index, entry)| {
                 let version = parse_version(entry.get("version")?.as_str()?)?;
                 Some(Rc::new(Release {
                     conflicts: OnceCell::new(),
                     needs: OnceCell::new(),
                     runs: runs_on(php, &entry),
                     entry,
+                    index,
+                    metadata: Rc::clone(&metadata),
                     version,
                 }))
             })
@@ -237,7 +421,7 @@ impl<'download> Php<'download> {
         roots: &[Need],
         root_offers: &[Offer],
         conflicts: Vec<Need>,
-        old: Option<&Lock>,
+        kept: BTreeMap<String, Version>,
     ) -> Result<Chosen, Error> {
         let pinned = fs::read_to_string(&self.version_file)
             .map_err(|error| Error::new(format!("{}: {error}", self.version_file.display())))?;
@@ -273,11 +457,6 @@ impl<'download> Php<'download> {
                 )));
             }
         }
-        let kept = old
-            .into_iter()
-            .flat_map(|lock| &lock.packages)
-            .filter_map(|package| Some((package.name.as_str(), parse_version(&package.version)?)))
-            .collect();
         let mut search = Search {
             conflicts,
             kept,
@@ -509,7 +688,12 @@ impl Resolver for Php<'_> {
         let roots = Need::all(ROOT, required);
         let root_offers = offers(None, &root);
         let conflicts = Need::conflicts(ROOT, &root);
-        let chosen = self.select(&roots, &root_offers, conflicts, old)?;
+        let chosen = self.select(
+            &roots,
+            &root_offers,
+            conflicts,
+            self.kept_versions(scratch, old)?,
+        )?;
         let stability = document
             .get("minimum-stability")
             .and_then(Value::as_str)
@@ -521,10 +705,10 @@ impl Resolver for Php<'_> {
         }
         let offered = all_offers(&root_offers, &chosen);
         let production_set = production_closure(&production, &chosen, &offered)?;
-        let shared = shared_namespaces(&chosen);
+        let (mut locked, shared) = self.locked(&chosen, old)?;
+        let owners = class_owners(&load_order(&chosen), &locked, &shared);
         let mut packages = Vec::new();
-        let mut locked: Vec<Value> = Vec::new();
-        let mut locked_dev: Vec<Value> = Vec::new();
+        let mut state = State::after(&self.read_state(scratch)?);
         for (name, package) in &chosen {
             let version = package
                 .entry
@@ -532,57 +716,43 @@ impl Resolver for Php<'_> {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned();
-            let url = package
-                .entry
-                .get("dist")
-                .and_then(|dist| dist.get("url"))
-                .and_then(Value::as_str)
-                .unwrap_or_default();
             let dev = !production_set.contains(name);
-            let kept = unchanged(old, name, &version, url).and_then(|kept| {
-                Some((
-                    kept.archives.first()?.clone(),
-                    kept.extra.clone(),
-                    kept_provides(&package.entry, &shared, &kept.provides)?,
-                ))
-            });
-            let (archive, extra, provides) = if let Some(found) = kept {
-                found
-            } else {
-                let extra =
-                    BTreeMap::from([("composer_manifest".to_owned(), manifest(&package.entry))]);
-                let (archive, members) = self.archive(name, &package.entry)?;
-                let provides = provides(&package.entry, &shared, &archive.strip_prefix, &members);
-                (archive, extra, provides)
-            };
+            let mut found = locked
+                .remove(name)
+                .ok_or_else(|| Error::new(format!("{name} was not read")))?;
+            let provides = found.provides(name, &shared, &owners);
             packages.push(Package {
-                archives: vec![archive],
+                archives: vec![found.archive],
                 deps: edges(&chosen, &offered, &production_set, name)?,
                 dev,
-                extra,
+                extra: found.extra,
                 name: name.clone(),
                 provides,
                 version,
             });
-            if dev {
-                locked_dev.push(state_entry(&package.entry));
+            let (pretty, entry) = state.package(name, &package.metadata, package.index);
+            let section = if dev {
+                &mut state.dev
             } else {
-                locked.push(state_entry(&package.entry));
+                &mut state.packages
+            };
+            drop(section.insert(pretty, entry));
+        }
+        self.write_state(scratch, &state.text(&text, stability))?;
+        Ok(Resolution { packages })
+    }
+
+    #[inline]
+    fn upgrade(&self, scratch: &Scratch, upgrade: &Upgrade<'_>) -> Result<(), Error> {
+        let mut state = self.read_state(scratch)?;
+        for key in ["packages", "packages-dev"] {
+            if let Some(packages) = state.get_mut(key).and_then(Value::as_array_mut) {
+                packages.retain(|package| {
+                    package_name(package).is_none_or(|name| !upgrade.includes(&name))
+                });
             }
         }
-        let state = lock_state(
-            &document,
-            &content_hash(&text),
-            stability,
-            &locked,
-            &locked_dev,
-        );
-        dx_atomic_fs::write_scratch(
-            &scratch.set().join(&self.state),
-            to_php_json(&state).as_bytes(),
-        )
-        .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
-        Ok(Resolution { packages })
+        self.write_state(scratch, &state.to_string())
     }
 
     #[inline]
@@ -1291,33 +1461,6 @@ fn links(entry: &Map<String, Value>, key: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
-fn lock_state(
-    document: &Value,
-    hash: &str,
-    stability: &str,
-    locked: &[Value],
-    locked_dev: &[Value],
-) -> Value {
-    json!({
-        "_readme": [
-            "This file locks the dependencies of your project to a known state",
-            "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
-            "This file is @generated automatically",
-        ],
-        "content-hash": hash,
-        "packages": locked,
-        "packages-dev": locked_dev,
-        "aliases": [],
-        "minimum-stability": stability,
-        "stability-flags": [],
-        "prefer-stable": document.get("prefer-stable").and_then(Value::as_bool).unwrap_or(false),
-        "prefer-lowest": false,
-        "platform": platform_requirements(document, "require"),
-        "platform-dev": platform_requirements(document, "require-dev"),
-        "plugin-api-version": "2.6.0",
-    })
-}
-
 #[inline]
 #[must_use]
 pub fn manifest(entry: &Map<String, Value>) -> Value {
@@ -1407,50 +1550,99 @@ fn autoload_roots(entry: &Map<String, Value>) -> BTreeMap<String, Vec<&str>> {
     roots
 }
 
-fn shared_namespaces(chosen: &Chosen) -> BTreeSet<String> {
+fn is_within(class: &str, namespace: &str) -> bool {
+    class
+        .strip_prefix(namespace)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('\\'))
+}
+
+fn shared_namespaces(chosen: &Chosen, locked: &BTreeMap<String, Locked>) -> BTreeSet<String> {
+    let classes: BTreeSet<&String> = locked.values().flat_map(Locked::mapped).collect();
     let mut seen = BTreeSet::new();
     chosen
         .values()
         .flat_map(|package| autoload_roots(&package.entry).into_keys())
-        .filter(|prefix| !seen.insert(prefix.clone()))
+        .filter(|prefix| !seen.insert(prefix.clone()) || classes.contains(prefix))
         .collect()
 }
 
-fn kept_provides(
-    entry: &Map<String, Value>,
+fn needs_reading(
+    package: &Locked,
     shared: &BTreeSet<String>,
-    old: &[String],
-) -> Option<Vec<String>> {
-    let own: Vec<String> = autoload_roots(entry).into_keys().collect();
-    if !own.iter().any(|prefix| shared.contains(prefix)) {
-        return Some(own);
-    }
-    own.iter()
-        .all(|prefix| old.contains(prefix) != shared.contains(prefix))
-        .then(|| old.to_vec())
+    locked: &BTreeMap<String, Locked>,
+) -> bool {
+    !package.is_read
+        && (!package.whole.is_disjoint(shared)
+            || locked.values().flat_map(Locked::mapped).any(|class| {
+                package
+                    .root_of(class)
+                    .is_some_and(|root| !shared.contains(root))
+            }))
 }
 
-fn provides(
-    entry: &Map<String, Value>,
-    shared: &BTreeSet<String>,
-    strip_prefix: &str,
-    members: &[String],
-) -> Vec<String> {
-    let mut found = BTreeSet::new();
-    for (prefix, dirs) in autoload_roots(entry) {
-        if shared.contains(&prefix) {
-            for dir in dirs {
-                found.extend(
-                    members
-                        .iter()
-                        .filter_map(|member| class_in(&prefix, strip_prefix, dir, member)),
-                );
-            }
-        } else {
-            let _new = found.insert(prefix);
+fn load_order(chosen: &Chosen) -> Vec<&str> {
+    let mut users: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    for (name, package) in chosen {
+        for required in links(&package.entry, "require").into_keys() {
+            users.entry(required).or_default().push(name);
         }
     }
-    found.into_iter().collect()
+    let mut weights = BTreeMap::new();
+    let mut order: Vec<&str> = chosen.keys().map(String::as_str).collect();
+    order.sort_by_cached_key(|name| (load_weight(name, &users, &mut weights), *name));
+    order.reverse();
+    order
+}
+
+fn load_weight<'name>(
+    name: &'name str,
+    users: &BTreeMap<String, Vec<&'name str>>,
+    weights: &mut BTreeMap<&'name str, i64>,
+) -> i64 {
+    if let Some(weight) = weights.get(name) {
+        return *weight;
+    }
+    let _cycle = weights.insert(name, 0);
+    let mut weight = 0_i64;
+    for user in users.get(name).into_iter().flatten() {
+        weight = weight
+            .saturating_add(load_weight(user, users, weights))
+            .saturating_sub(1);
+    }
+    let _computing = weights.insert(name, weight);
+    weight
+}
+
+fn class_owners(
+    order: &[&str],
+    locked: &BTreeMap<String, Locked>,
+    shared: &BTreeSet<String>,
+) -> BTreeMap<String, String> {
+    let ordered = || {
+        order
+            .iter()
+            .filter_map(|name| Some((*name, locked.get(*name)?)))
+    };
+    let mut owners = BTreeMap::new();
+    let mapped: BTreeSet<&String> = locked.values().flat_map(Locked::mapped).collect();
+    for (name, package) in ordered() {
+        for class in &package.classes {
+            let is_claimed = package
+                .root_of(class)
+                .is_some_and(|root| shared.contains(root) || mapped.contains(class));
+            if is_claimed && !owners.contains_key(class) {
+                drop(owners.insert(class.clone(), name.to_owned()));
+            }
+        }
+    }
+    for (name, package) in ordered() {
+        for class in package.mapped() {
+            if !owners.contains_key(class) {
+                drop(owners.insert(class.clone(), name.to_owned()));
+            }
+        }
+    }
+    owners
 }
 
 fn class_in(prefix: &str, strip_prefix: &str, dir: &str, member: &str) -> Option<String> {
@@ -1513,21 +1705,12 @@ fn own_version<'entry>(entry: &'entry Map<String, Value>, constraint: &'entry st
     }
 }
 
-fn parse_version(text: &str) -> Option<Version> {
-    Version::parse(text).filter(|version| !version.is_prerelease())
+fn package_name(package: &Value) -> Option<String> {
+    Some(package.get("name")?.as_str()?.to_ascii_lowercase())
 }
 
-fn platform_requirements(document: &Value, key: &str) -> Value {
-    let required: Map<String, Value> = read_requires(document, key)
-        .into_iter()
-        .filter(|pair| is_platform(&pair.0))
-        .map(|(name, constraint)| (name, Value::String(constraint)))
-        .collect();
-    if required.is_empty() {
-        json!([])
-    } else {
-        Value::Object(required)
-    }
+fn parse_version(text: &str) -> Option<Version> {
+    Version::parse(text).filter(|version| !version.is_prerelease())
 }
 
 fn production_closure(
@@ -1579,17 +1762,6 @@ fn range(text: &str) -> Result<Constraint, String> {
         )),
         None => Ok(constraint),
     }
-}
-
-fn read_requires(json: &Value, key: &str) -> BTreeMap<String, String> {
-    json.get(key)
-        .and_then(Value::as_object)
-        .map(|map| {
-            map.iter()
-                .filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_owned())))
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 fn releases_in(text: &str) -> Result<Constraint, String> {
@@ -1656,33 +1828,6 @@ fn same(left: &Chosen, right: &Chosen) -> bool {
                 .get(name)
                 .is_some_and(|other| other.version == package.version)
         })
-}
-
-fn state_entry(entry: &Map<String, Value>) -> Value {
-    let mut out = entry.clone();
-    drop(out.remove("uid"));
-    drop(out.remove("version_normalized"));
-    drop(out.insert("notification-url".to_owned(), NOTIFICATION_URL.into()));
-    Value::Object(out)
-}
-
-fn to_php_json(value: &Value) -> String {
-    let pretty = serde_json::to_string_pretty(value).unwrap_or_default();
-    let mut text = pretty
-        .lines()
-        .map(|line| {
-            let indent = line.len().saturating_sub(line.trim_start().len());
-            format!(
-                "{}{}",
-                " ".repeat(indent.saturating_mul(2)),
-                line.trim_start()
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-        .replace('/', "\\/");
-    text.push('\n');
-    text
 }
 
 fn unchanged<'lock>(

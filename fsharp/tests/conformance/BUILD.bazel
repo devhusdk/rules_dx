@@ -58,6 +58,16 @@ fsharp_binary(
     ],
 )
 
+fsharp_binary(
+    name = "web",
+    srcs = ["Web.fs"],
+    framework_references = ["Microsoft.AspNetCore.App"],
+    deps = [
+        ":greet",
+        "@nuget//fsharp.core",
+    ],
+)
+
 fsharp_test(
     name = "pass_subject_test",
     srcs = ["PassTest.fs"],
@@ -220,7 +230,7 @@ dx_conformance_suite(
     },
     passing_test = ":pass_subject_test",
     quality = {
-        "clean": ":greet",
+        "clean": ":web",
         "format_dirty": ":format_dirty",
         "format_source": "quality/FormatDirty.fs",
         "format_subject": dotnet_format_subject,

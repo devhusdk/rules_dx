@@ -872,30 +872,115 @@ fn phpstan_neon_adds_unused_public_only_without_a_consumer_config() {
     );
 }
 
+fn luarc(consumer: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let module = Path::new("/s/dx-luals/mod");
+    luals_luarc(consumer.as_object().unwrap(), Some(module), &["dx-luals"])
+        .map(|text| serde_json::from_str(&text).unwrap())
+}
+
 #[test]
-fn luals_luarc_lets_our_keys_win_over_the_consumer_config() {
-    let consumer: serde_json::Value = serde_json::from_str(
-        r#"{"$schema":"x","runtime.version":"LuaJIT","workspace.library":["/elsewhere"],"diagnostics.globals":["vim"]}"#,
-    )
-    .unwrap();
-    let text = luals_luarc(&consumer, Some(Path::new("/s/dx-luals/mod")), &["dx-luals"]);
-    let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(parsed["runtime.version"], "Lua 5.4");
+fn luals_luarc_adds_what_a_run_needs_to_the_consumer_config() {
+    let user = serde_json::json!({
+        "version": "LuaJIT",
+        "path": ["src/?.lua", "?.lua"],
+    });
+    let workspace = serde_json::json!({
+        "checkThirdParty": "Ask",
+        "ignoreDir": ["gen"],
+        "library": ["${3rd}/luv/library", "./types"],
+    });
+    let want = serde_json::json!({
+        "diagnostics.globals": ["vim"],
+        "diagnostics.libraryFiles": "Disable",
+        "diagnostics.severity": {"undefined-global": "Error"},
+        "runtime.path": ["src/?.lua", "?.lua", "?/init.lua"],
+        "runtime.version": "LuaJIT",
+        "workspace.checkThirdParty": false,
+        "workspace.ignoreDir": ["gen", "dx-luals"],
+        "workspace.library": ["${3rd}/luv/library", "./types", "/s/dx-luals/mod"],
+    });
+    let severity = serde_json::json!({"undefined-global": "Error"});
+    for consumer in [
+        serde_json::json!({
+            "$schema": "x",
+            "diagnostics": {"globals": ["vim"], "severity": severity},
+            "runtime": user,
+            "workspace": workspace,
+        }),
+        serde_json::json!({
+            "Lua": {
+                "diagnostics": {"globals": ["vim"], "severity": severity},
+                "runtime": user,
+                "workspace": workspace,
+            },
+        }),
+        serde_json::json!({
+            "Lua.diagnostics.globals": ["vim"],
+            "Lua.runtime": user,
+            "diagnostics.severity": severity,
+            "workspace": workspace,
+        }),
+    ] {
+        assert_eq!(luarc(&consumer).unwrap(), want, "{consumer}");
+    }
+}
+
+#[test]
+fn luals_luarc_has_defaults_for_what_the_consumer_config_leaves_out() {
+    let want = serde_json::json!({
+        "diagnostics.libraryFiles": "Disable",
+        "runtime.path": ["?.lua", "?/init.lua"],
+        "runtime.version": "Lua 5.4",
+        "workspace.checkThirdParty": false,
+        "workspace.ignoreDir": [],
+        "workspace.library": [],
+    });
+    let text = luals_luarc(&serde_json::Map::new(), None, &[]).unwrap();
     assert_eq!(
-        parsed["workspace.library"],
-        serde_json::json!(["/s/dx-luals/mod"])
+        serde_json::from_str::<serde_json::Value>(&text).unwrap(),
+        want
     );
-    assert_eq!(parsed["diagnostics.globals"], serde_json::json!(["vim"]));
-    assert_eq!(parsed["diagnostics.libraryFiles"], "Disable");
-    assert_eq!(parsed["workspace.checkThirdParty"], false);
-    assert_eq!(
-        parsed["workspace.ignoreDir"],
-        serde_json::json!(["dx-luals"])
-    );
-    assert!(parsed.get("$schema").is_none());
-    let bare: serde_json::Value =
-        serde_json::from_str(&luals_luarc(&serde_json::json!({}), None, &[])).unwrap();
-    assert_eq!(bare["workspace.library"], serde_json::json!([]));
+}
+
+#[test]
+fn luals_luarc_fails_on_a_setting_that_a_run_cannot_honour() {
+    for (key, value, words) in [
+        ("runtime.plugin", serde_json::json!("plug.lua"), "plugins"),
+        ("runtime.plugin", serde_json::json!(["plug.lua"]), "plugins"),
+        (
+            "runtime.path",
+            serde_json::json!("?.lua"),
+            "`runtime.path` must be a list of strings",
+        ),
+        (
+            "workspace.library",
+            serde_json::json!({"/lib": true}),
+            "must be a list of strings",
+        ),
+        ("workspace.library", serde_json::json!(["/lib"]), "/lib"),
+        ("workspace.library", serde_json::json!(["../lib"]), "../lib"),
+        ("workspace.library", serde_json::json!(["~/lib"]), "~/lib"),
+        (
+            "workspace.library",
+            serde_json::json!(["C:\\lib"]),
+            "C:\\lib",
+        ),
+        (
+            "workspace.library",
+            serde_json::json!(["$VIMRUNTIME"]),
+            "$VIMRUNTIME",
+        ),
+        (
+            "workspace.library",
+            serde_json::json!(["${addons}/x"]),
+            "${addons}/x",
+        ),
+    ] {
+        let mut consumer = serde_json::Map::new();
+        let _absent = consumer.insert(key.to_owned(), value);
+        let err = luarc(&consumer.into()).unwrap_err();
+        assert!(err.contains(words), "{err}");
+    }
 }
 
 #[test]

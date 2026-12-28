@@ -35,6 +35,8 @@ _DEPENDENCY_KEYS = ["dependencies", "devDependencies", "optionalDependencies"]
 
 _YAML_EMPTY = ["", "null", "~"]
 
+_YAML_FALSE = ["false", "n", "no", "off"]
+
 _YAML_UNREADABLE = ["*", "?", "[", "{", "<%", "://"]
 
 _YAML_UNREADABLE_START = ["&", "!", "|", ">"]
@@ -42,6 +44,8 @@ _YAML_UNREADABLE_START = ["&", "!", "|", ">"]
 _NEON_UNREADABLE = ["%", "("]
 
 _FLOW_ENDS = {"[": "]", "{": "}"}
+
+_FETCHED_RULES = ["dependency:", "file:", "github:", "http:", "https:"]
 
 _MAX_ENTRIES = 1000000
 
@@ -311,6 +315,33 @@ def referenced_paths(spec, text):
             found += _values(syntax, value.strip())
     return found
 
+def _hocon_settings(text):
+    found = []
+    in_rules = False
+    for line in text.splitlines():
+        before = ""
+        for index, part in enumerate(line.split("\"")):
+            if index % 2:
+                if before.replace("(", " ").strip().split(" ")[0] == "include":
+                    found.append("include \"%s\"" % part)
+                elif in_rules and [scheme for scheme in _FETCHED_RULES if part.startswith(scheme)]:
+                    found.append(part)
+                continue
+            before = part.replace("//", "#").partition("#")[0]
+            starts_setting = "=" in before or ":" in before
+            in_rules = "rules" in before if starts_setting else in_rules and "]" not in before
+            if before != part:
+                break
+        in_rules = in_rules and "]" not in before
+    return found
+
+def refused_settings(spec, text):
+    """Lists the settings in a config file that a `yaml:<key>` spec turns on at the top level, or for `hocon` the includes and the scalafix rules that are not built in."""
+    if spec == "hocon":
+        return _hocon_settings(text)
+    key = spec.partition(":")[2]
+    return ["%s: %s" % (key, value) for value in referenced_paths(spec, text) if value.lower() not in _YAML_FALSE]
+
 def root_problem(config, path, text):
     """Returns why a config below the root stops its tool, or an empty string: the tool takes it for a second root config."""
     key = config.root_key
@@ -500,11 +531,16 @@ def _present(rctx, value, folder):
 
 def _binding(rctx, tool, file, given):
     """Returns the tool_binding() of one config: the files it names, through other configs too; given lists files the repo makes itself."""
-    if not tool.config.references:
+    if not tool.config.references and not tool.config.refused:
         return tool_binding(file)
     found = {}
     problem = root_problem(tool.config, file, rctx.read(rctx.workspace_root.get_child(file))) if "/" in file else ""
     problems = [problem] if problem else []
+    for spec, reason in tool.config.refused.items():
+        problems += [
+            "%s: remove `%s` for %s: %s" % (file, setting, tool.id, reason)
+            for setting in refused_settings(spec, rctx.read(rctx.workspace_root.get_child(file)))
+        ]
     pending = [file]
     packages = {}
     read = {}

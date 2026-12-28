@@ -35,6 +35,7 @@ go_test(
         "lang_test.go",
         "naming_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":javascript"],
     deps = [
         "//gazelle/common/fixture",

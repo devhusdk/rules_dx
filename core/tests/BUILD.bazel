@@ -31,6 +31,7 @@ load(":native_coverage_tests.bzl", "native_coverage_tests")
 load(":native_test_tests.bzl", "native_test_tests")
 load(":no_coverage_tests.bzl", "no_coverage_tests")
 load(":packaging_tests.bzl", "packaging_unit_tests")
+load(":pins_data_tests.bzl", "pins_data_tests")
 load(":pins_tests.bzl", "pins_tests")
 load(":platform_tests.bzl", "host_build_tests", "platform_constraints_tests", "platform_labels_tests", "platform_probe_tests", "platforms_transition_tests")
 load(":proto_tests.bzl", "proto_unit_tests")
@@ -91,6 +92,8 @@ ghcr_unit_tests(
 )
 
 cells_tests(name = "cells")
+
+pins_data_tests(name = "pins_data")
 
 pins_tests(name = "pins")
 
@@ -399,6 +402,7 @@ starlark_library(
         "native_test_tests.bzl",
         "no_coverage_tests.bzl",
         "packaging_tests.bzl",
+        "pins_data_tests.bzl",
         "pins_tests.bzl",
         "platform_subject.bzl",
         "platform_tests.bzl",

@@ -7,6 +7,11 @@ func TestIsTestFile(t *testing.T) {
 		name string
 		want bool
 	}{
+		{"core.test.svelte.js", true},
+		{"core.spec.svelte.js", true},
+		{"core.svelte.test.js", true},
+		{"core.svelte.js", false},
+		{"core.test.page.js", false},
 		{"helper_test.js", true},
 		{"pkg/helper_test.jsx", true},
 		{"helper_test.mjs", true},

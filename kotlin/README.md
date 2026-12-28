@@ -89,9 +89,8 @@ to allow them. For the whole repository, add this line to `.bazelrc`:
 common --@rules_dx//config:warnings_as_errors=false
 ```
 
-`kotlin_test` works out `test_class` from the source that has the name of the
-target, such as `GreetTest.kt` for a target `GreetTest` in `src/test/kotlin`.
-For any other name, set it. The Java sources of a target get the same lint as
+`kotlin_test` without `test_class` runs every top-level test class in `srcs`. Set
+`test_class` to run only that class. The Java sources of a target get the same lint as
 `java_library`. To change it, point `javac_opts` at a `kt_javac_options` target
 with your own `x_lint`. Kotlin and Java sources compile for the Java version in
 `--java_language_version`. To change it for one target, set `jvm_target`, such as
@@ -176,8 +175,10 @@ kotlin_test(
 )
 ```
 
-`test_class` is the package and class of the test. `dx generate` writes all of
-this for you, and adds the engine and the launcher to your lock.
+`test_class` is the package and class of the test. Leave it out to run
+[every test class in `srcs`](#writing-targets). `dx generate` writes all of
+this for you, and adds the engine and the launcher to your lock. It leaves
+`test_class` out when the file has another class that can hold tests.
 
 Tests that use `kotlin.test.Test` work too. List `org.jetbrains.kotlin:kotlin-test`
 in your version catalog. `dx generate` adds `kotlin-test-junit5` to your lock, or

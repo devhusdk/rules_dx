@@ -44,12 +44,22 @@ pub(crate) const COVERED_LANGUAGES: &[(&str, LineComment)] = &[
     (".hxx", LineComment::SlashSlash),
     (".zig", LineComment::SlashSlash),
     (".swift", LineComment::SlashSlash),
+    (".dart", LineComment::SlashSlash),
+    (".cu", LineComment::SlashSlash),
+    (".ex", LineComment::Hash),
+    (".exs", LineComment::Hash),
+    (".f", LineComment::Bang),
+    (".f90", LineComment::Bang),
+    (".f95", LineComment::Bang),
+    (".f03", LineComment::Bang),
+    (".f08", LineComment::Bang),
 ];
 
 const DECLARATION_SUFFIXES: &[&str] = &[".d.ts", ".d.mts", ".d.cts"];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum LineComment {
+    Bang,
     DashDash,
     Hash,
     ParenStar,

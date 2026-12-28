@@ -202,6 +202,12 @@ executable app
                 "stack.yaml:2 the compiler ghc-9.10.3, because rules_dx builds with ghc-9.12.5",
             ]
         );
+        let last = imported.unmoved.last().unwrap();
+        assert!(
+            last.next.contains("dx update --apply hackage"),
+            "{}",
+            last.next
+        );
     }
 
     #[test]

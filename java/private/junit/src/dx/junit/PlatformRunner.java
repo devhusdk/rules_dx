@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.nio.charset.Charset;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import org.junit.platform.engine.FilterResult;
 import org.junit.platform.engine.discovery.DiscoverySelectors;
@@ -24,7 +25,19 @@ public final class PlatformRunner {
   private PlatformRunner() {}
 
   /** Runs the classes that the system property bazel.test_suite names. */
-  public static void main(String[] args) throws IOException {
+  public static void main(String[] args) throws IOException, ReflectiveOperationException {
+    TestClasses.select(UnaryOperator.identity());
+    boolean passed;
+    PrematureExit.arm();
+    try {
+      passed = run();
+    } finally {
+      PrematureExit.disarm();
+    }
+    System.exit(passed ? 0 : 1);
+  }
+
+  private static boolean run() throws IOException {
     LauncherDiscoveryRequestBuilder request = LauncherDiscoveryRequestBuilder.request();
     for (String name : COMMA.split(System.getProperty("bazel.test_suite"), -1)) {
       request.selectors(DiscoverySelectors.selectClass(name));
@@ -43,7 +56,7 @@ public final class PlatformRunner {
       listener.getSummary().printTo(writer);
     }
     report.write();
-    System.exit(listener.getSummary().getTotalFailureCount() == 0 ? 0 : 1);
+    return listener.getSummary().getTotalFailureCount() == 0;
   }
 
   /** Keeps the test methods whose class#method matches, as Bazel's JUnit 4 runner does. */

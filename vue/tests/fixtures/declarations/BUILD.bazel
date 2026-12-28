@@ -1,0 +1,78 @@
+load("//core:defs.bzl", "starlark_library")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library")
+load("//typescript/private/quality:tsc_report.bzl", "tsc_framework_cases")
+load("//vue:defs.bzl", "vue_library")
+
+package(default_testonly = True)
+
+vue_library(
+    name = "TextLabel",
+    srcs = ["TextLabel.vue"],
+    deps = [
+        ":tsconfig",
+        "//:node_modules/vue",
+    ],
+)
+
+vue_library(
+    name = "PlainLabel",
+    srcs = ["PlainLabel.vue"],
+    deps = [
+        ":tsconfig",
+        "//:node_modules/vue",
+    ],
+)
+
+vue_library(
+    name = "WrongType",
+    srcs = ["WrongType.vue"],
+    tags = ["manual"],
+    deps = [
+        ":tsconfig",
+        "//:node_modules/vue",
+    ],
+)
+
+typescript_library(
+    name = "labels",
+    srcs = ["labels.ts"],
+    isolated_typecheck = False,
+    tsconfig = ":tsconfig",
+    visibility = ["//visibility:public"],
+    deps = [":TextLabel"],
+)
+
+typescript_library(
+    name = "wrong_props",
+    srcs = ["wrong_props.ts"],
+    isolated_typecheck = False,
+    tags = ["manual"],
+    tsconfig = ":tsconfig",
+    deps = [
+        ":PlainLabel",
+        ":WrongType",
+        "//vue/tests/fixtures/declarations/page:LabelPage",
+    ],
+)
+
+tsc_framework_cases(
+    name = "cases",
+    diagnostics = {
+        "wrong_props": """wrong_props.ts(5,67): error TS2322: Type 'number' is not assignable to type 'string'.
+wrong_props.ts(6,60): error TS2322: Type 'number' is not assignable to type 'string'.
+""",
+    },
+    exit_expected = {"wrong_props": "wrong_props.exit.expected"},
+    libraries = {"wrong_props": ":wrong_props"},
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

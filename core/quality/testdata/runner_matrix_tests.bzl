@@ -54,6 +54,12 @@ def _clean_report(producer, capability, stages):
         ["completed_rounds 1", "convergence STABLE", "initial 0", "terminal 0", "replacements 0", ""],
     )
 
+def _scratch_rel(f):
+    rel = native_config_scratch_rel(f.short_path)
+    if rel == None:
+        fail("runner_matrix_test: " + f.short_path + " escapes the scratch")
+    return rel
+
 def _runner_matrix_test_impl(ctx):
     harness = ctx.executable._harness
     upstream_only = all([_request_stage(s, ctx.attr.capability)["tool"] in ctx.attr.upstream_tools for s in ctx.attr.stages])
@@ -96,7 +102,7 @@ def _runner_matrix_test_impl(ctx):
     tool_files = []
     for i, tool in enumerate(ctx.attr.toolfile_tools):
         f = _single_file(ctx.attr.toolfile_srcs[i])
-        rel = f.short_path
+        rel = _scratch_rel(f)
         if i < len(ctx.attr.toolfile_rels) and ctx.attr.toolfile_rels[i]:
             rel = ctx.attr.toolfile_rels[i]
         tool_files.append((tool, rel, f))
@@ -105,23 +111,17 @@ def _runner_matrix_test_impl(ctx):
             tool_files.append((tool, ctx.attr.toolfile_group_prefixes[i] + f.short_path.split("/", 2)[2], f))
     configs = {}
     for i, tool in enumerate(ctx.attr.config_tools):
-        configs[tool] = _single_file(ctx.attr.config_files[i]).short_path
+        configs[tool] = _scratch_rel(_single_file(ctx.attr.config_files[i]))
         if i < len(ctx.attr.config_rels) and ctx.attr.config_rels[i]:
             configs[tool] = ctx.attr.config_rels[i]
     for i, tool in enumerate(ctx.attr.base_tools):
         if tool in configs:
             fail("runner_matrix_test: tool '" + tool + "' already has a config; its shipped config would bind it twice")
         info = ctx.attr.bases[i][DxNativeConfigInfo]
-        config_rel = native_config_scratch_rel(info.config.short_path)
-        if config_rel == None:
-            fail("runner_matrix_test: shipped config " + info.config.short_path + " escapes the scratch")
-        rel = staged_config_rel(tool, config_rel)
+        rel = staged_config_rel(tool, _scratch_rel(info.config))
         configs[tool] = rel
         for f in sorted(info.closure.to_list(), key = lambda f: f.short_path):
-            closure_rel = native_config_scratch_rel(f.short_path)
-            if closure_rel == None:
-                fail("runner_matrix_test: shipped config file " + f.short_path + " escapes the scratch")
-            tool_files.append((tool, rel if f == info.config else closure_rel, f))
+            tool_files.append((tool, rel if f == info.config else _scratch_rel(f), f))
     editions = {}
     for i, tool in enumerate(ctx.attr.edition_tools):
         editions[tool] = ctx.attr.edition_values[i]

@@ -45,16 +45,59 @@ turned into underscores, for example `@maven//:com_google_guava_guava`. If you
 already pin a `maven_install.json` with rules_jvm_external, `dx generate`
 reads that one.
 
+### Other Maven repositories
+
+dx locks from Maven Central, and from
+[a few others](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/init.md#maven-gradle-and-sbt-projects)
+for Android and Gradle libraries. When a library is in another repository, the
+lock stops with `is in none of the repositories that the lock reads`. Let
+rules_jvm_external write the lock instead. List every repository you need in
+`MODULE.bazel`:
+
+```starlark
+maven = use_extension("@rules_dx//java:extensions.bzl", "maven")
+maven.from_toml(
+    name = "maven",
+    libs_versions_toml = "//:gradle/libs.versions.toml",
+)
+maven.install(
+    name = "maven",
+    lock_file = "//:maven_install.json",
+    repositories = [
+        "https://repo1.maven.org/maven2/",
+        "https://packages.confluent.io/maven/",
+    ],
+)
+use_repo(maven, "maven")
+```
+
+Then write the lock, starting from an empty file:
+
+```sh
+rm -f maven_install.json
+touch maven_install.json
+RULES_JVM_EXTERNAL_REPIN=1 bazel run @maven//:pin
+dx generate --apply
+```
+
+After you change the catalog, run `dx update --apply maven`. dx does not add the
+JUnit engine and launcher to this lock. For JUnit 5 tests, list
+`org.junit.jupiter:junit-jupiter-engine` and
+`org.junit.platform:junit-platform-launcher` in the catalog too.
+
 ### Writing targets
 
 Warnings fail the build unless a target turns that off.
 
-`java_binary` and `java_test` work out `main_class` and `test_class` from the
-source that has the name of the target, such as `GreetTest.java` for a target
-`GreetTest`. Without such a source, or with `srcs` in a `select()`, the class
-comes from the package path and the target name. When that path has no Java root,
-such as `src/test/java`, the build fails and asks you to set `main_class` or
-`test_class`.
+`java_binary` works out `main_class` from the source that has the name of the
+target, such as `Greet.java` for a target `Greet`. Without such a source, or with
+`srcs` in a `select()`, the class comes from the package path and the target name.
+When that path has no Java root, such as `src/main/java`, the build fails and asks
+you to set `main_class`.
+
+`java_test` without `test_class` runs every top-level test class in `srcs`. Helper
+classes without tests do no harm. A class that a JUnit 4 suite in `srcs` lists runs
+only as part of the suite. Set `test_class` to run only that class.
 
 ### Resources
 
@@ -177,8 +220,10 @@ java_test(
 )
 ```
 
-`test_class` is the package and class of the test. `dx generate` writes all of
-this for you, and adds the engine and the launcher to your lock.
+`test_class` is the package and class of the test. Leave it out to run
+[every test class in `srcs`](#writing-targets). `dx generate` writes all of
+this for you, and adds the engine and the launcher to your lock. It leaves
+`test_class` out when the file has another class that can hold tests.
 
 A `java_test` with this `runner`, or whose `main_class` is the JUnit console launcher,
 `org.junit.platform.console.ConsoleLauncher`, fails when the classes it selects

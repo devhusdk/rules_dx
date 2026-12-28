@@ -60,6 +60,45 @@ common --@rules_dx//config:warnings_as_errors=false
 The Java sources of a target get the same lint as `java_library`. Other
 attributes pass through to `rules_scala`.
 
+### Programs from an sbt project
+
+`dx generate` writes a `scala_binary` for an object with a `main` method, an
+object that extends `App`, and a `@main` method. For an object that gets its
+`main` from a library, such as `IOApp` of cats-effect, write the binary
+yourself, in the `BUILD.bazel` next to the source:
+
+```starlark
+load("@rules_dx//scala:defs.bzl", "scala_binary")
+
+scala_binary(
+    name = "Main",
+    main_class = "com.example.quickstart.Main",
+    runtime_deps = [
+        ":quickstart",
+        "@maven//:ch_qos_logback_logback_classic",
+    ],
+)
+```
+
+Then start it with `dx run //src/main/scala/com/example/quickstart:Main`.
+
+List libraries that no source imports in `runtime_deps`, such as the ones
+marked `Runtime` in `build.sbt`. Without `logback-classic` here, the program
+runs but logs nothing.
+
+List a compiler plugin, `addCompilerPlugin` in `build.sbt`, in `plugins` of
+each target that needs it:
+
+```starlark
+scala_library(
+    name = "greeter",
+    srcs = ["Greeter.scala"],
+    plugins = ["@maven//:org_typelevel_kind_projector_2_13_18"],
+)
+```
+
+`dx generate` keeps both.
+
 ## Twirl templates
 
 `twirl_library` compiles [Twirl](https://www.playframework.com/documentation/latest/ScalaTemplates)
@@ -140,6 +179,9 @@ there to `scala3`. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 `scalafix` gets the Scala version and the `-Xsource:3` option of the target too.
+It uses the `.scalafix.conf` at the workspace root instead of the config rules_dx
+ships. To start from a copy of the shipped rules, run `dx config override scalafix`.
+See [configs you copy](../docs/cli/commands/config.md#configs-you-copy).
 
 ### Shipped config
 

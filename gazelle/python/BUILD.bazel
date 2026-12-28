@@ -23,6 +23,7 @@ go_library(
         "roots.go",
         "ruff.go",
         "stdlib.go",
+        "testfiles.go",
     ],
     embedsrcs = [
         ":stdlib_modules",
@@ -81,6 +82,7 @@ go_test(
         "roots_test.go",
         "ruff_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":python"],
     deps = [
         "//gazelle/common/fixture",

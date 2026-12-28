@@ -8,7 +8,10 @@ java_library(
     name = "test_jar",
     srcs = ["src/dx/scala/TestJar.java"],
     visibility = ["//visibility:private"],
-    deps = ["@rules_java//java/runfiles"],
+    deps = [
+        "//java/private/junit:jar_classes",
+        "@rules_java//java/runfiles",
+    ],
 )
 
 java_library(

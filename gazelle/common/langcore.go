@@ -636,6 +636,7 @@ type ParsedSource struct {
 	Definitions []string
 	TestHelper  bool
 	TestCases   bool
+	TestClasses []string
 	Expects     bool
 
 	PackageObject *ParsedSource
@@ -1149,7 +1150,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, owners *
 		}
 		parsed := spec.parseFile(file, content).in(filepath.Dir(filepath.Join(args.Dir, file)))
 		if parsed.Main {
-			if owned(file) && binaries[file].Rule == nil {
+			if spec.LibraryKind != spec.MainRule && owned(file) && binaries[file].Rule == nil {
 				skipped[file] = true
 				continue
 			}
@@ -1344,6 +1345,12 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 		return
 	}
 	union := UnionLabels(from, r.AttrStrings(spec.Attr), slices.Concat(imported.deps, runtimeData(c, r, spec.Attr), graph.unnamedDeps(r, from, spec)))
+	gone := depsOnMissingFolders(c, r.Attr(spec.Attr), from, imported.deps)
+	if len(gone) > 0 {
+		union = slices.DeleteFunc(union, func(dep string) bool { return slices.Contains(gone, dep) })
+		r.DelAttr(spec.Attr)
+		noticeGoneDeps(r, fileBuildPath(&rule.File{Pkg: from.Pkg}), spec, gone)
+	}
 	if kept := graph.withoutCycles(c, from, union); len(kept) > 0 {
 		r.SetAttr(spec.Attr, KeepSelects(from, kept))
 	}

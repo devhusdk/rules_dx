@@ -25,9 +25,9 @@ def _rust_srcs_impl(ctx):
     modules = schema_rust_modules(ctx, "capnproto_rust_library", info, _module_name)
     out_subdir = ctx.label.name + "_capnp_rs"
     generated = []
-    for src in info.direct_srcs:
-        dirname = src.short_path.rpartition("/")[0]
-        generated.append(ctx.actions.declare_file(out_subdir + "/" + (dirname + "/" if dirname else "") + modules[src.short_path] + ".rs"))
+    for entry in info.direct_imports:
+        dirname = entry.path.rpartition("/")[0]
+        generated.append(ctx.actions.declare_file(out_subdir + "/" + (dirname + "/" if dirname else "") + modules[entry.path] + ".rs"))
     lib = ctx.actions.declare_file(out_subdir + "/lib.rs")
     check_schema_imports(ctx, "capnp", [info])
     args = ctx.actions.args()
@@ -36,8 +36,8 @@ def _rust_srcs_impl(ctx):
     args.add_all("--root", info.direct_imports, map_each = schema_root, uniquify = True)
     args.add_all(info.transitive_imports, map_each = schema_root, uniquify = True, before_each = "--import-path")
     args.add_all("--out", [lib], map_each = schema_out_dir)
-    for src in info.direct_srcs:
-        args.add("--own", src.short_path)
+    for entry in info.direct_imports:
+        args.add("--own", entry.path)
     for dep in crates:
         for path in dep.schemas:
             args.add("--provide", path + "=" + dep.name)

@@ -1,6 +1,6 @@
 """The licence texts qt/pins.json pins."""
 
-load("//core/pins:dx_qt.bzl", "DATA")
+load("@dx_pins_data//:dx_qt.bzl", "DATA")
 
 visibility("private")
 

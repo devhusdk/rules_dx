@@ -3,9 +3,24 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 
 cc_library(
     name = "lib",
-    srcs = ["test_helper.cpp"],
+    srcs = [
+        "string_tests.cpp",
+        "test_helper.cpp",
+    ],
     hdrs = ["test_helper.h"],
     visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "area_test",
+    srcs = ["AreaTest.cpp"],
+    deps = [":lib"],
+)
+
+cc_test(
+    name = "math_tests",
+    srcs = ["math_tests.cpp"],
+    deps = [":lib"],
 )
 
 cc_test(
@@ -17,6 +32,12 @@ cc_test(
 cc_test(
     name = "test_shape",
     srcs = ["test_shape.cpp"],
+    deps = [":lib"],
+)
+
+cc_test(
+    name = "tests",
+    srcs = ["tests.cpp"],
     deps = [":lib"],
 )
 

@@ -37,16 +37,21 @@ const QtModuleKind = "qt_qml_module"
 
 const QtRustKind = "qt_rust_library"
 
-func IsTestSource(name string) bool {
-	base := path.Base(name)
-	stem, _, ok := strings.CutLast(base, ".")
-	if !ok {
-		stem = base
-	}
-	return strings.HasSuffix(stem, "_test")
+func IsTestSource(name string) bool { return strings.HasSuffix(sourceStem(name), "_test") }
+
+func IsNamedForTests(name string) bool {
+	s := sourceStem(name)
+	return strings.HasPrefix(s, "test_") || s == "test" || s == "tests" ||
+		slices.ContainsFunc([]string{"_tests", "Test", "Tests"}, func(suffix string) bool { return strings.HasSuffix(s, suffix) })
 }
 
-func IsPrefixedTestSource(name string) bool { return strings.HasPrefix(path.Base(name), "test_") }
+func sourceStem(name string) string {
+	base := path.Base(name)
+	if before, _, ok := strings.CutLast(base, "."); ok {
+		return before
+	}
+	return base
+}
 
 func IsSource(name string) bool { return common.HasExt(path.Base(name), SupportedSrcExts) }
 

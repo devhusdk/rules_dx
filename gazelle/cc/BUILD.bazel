@@ -25,6 +25,7 @@ go_library(
         "naming.go",
         "parser.go",
         "qt.go",
+        "roots.go",
         "textual.go",
         "virtual.go",
     ],

@@ -1,5 +1,6 @@
 """Rust browser binaries and tests bundled with wasm-bindgen."""
 
+load("@dx_pins_data//:dx_rust.bzl", PINS = "DATA")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//extensions/wasm_bindgen/private:wasm_bindgen_test.bzl", "rust_wasm_bindgen_test_binary")
 load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
@@ -13,7 +14,6 @@ load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wasm_bindgen_info.bzl", "DxWasmBindgenInfo")
 load("//core:wrapper.bzl", "dx_declare_checked", "dx_forwarded_test_kwargs", "dx_platform_kwargs", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_without_warnings_attr", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/modules:versions.bzl", "RUST_EDITION")
-load("//core/pins:dx_rust.bzl", PINS = "DATA")
 load("//rust/private/quality:checks.bzl", "RUST_CHECKS", "RUST_SOURCE_SPECS")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
 load("//rust/private/toolchain:browser_pins.bzl", "browser_platforms")

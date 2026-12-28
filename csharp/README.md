@@ -71,9 +71,11 @@ fails on a comment that is not valid XML.
 ## Generate
 
 `dx generate` writes `csharp_library`, `csharp_binary` and `csharp_test`
-targets from your `.cs` files and their `using` directives. A file with a
-`Main` method or top-level statements gets its own `csharp_binary` that
-depends on the library of its folder. The library lists the binary and its
+targets from your `.cs` files and their `using` directives. A project that
+builds a program (`OutputType` `Exe` or `WinExe`, or a web project without
+`OutputType`) becomes one `csharp_binary` named after its folder, with all its
+sources. Elsewhere, a file with a `Main` method or top-level statements gets its
+own `csharp_binary` that depends on the library of its folder. The library lists the binary and its
 tests in `internals_visible_to`, so they can use its `internal` types. A
 `using` of a namespace that a local library declares resolves to that library.
 When several declare it, the one inside the project, or inside a project it
@@ -85,8 +87,8 @@ the namespace. A version at the end of a package name does not count, so
 `Xunit` resolves to `xunit.v3`. A target that lists packages of another major
 version, such as `xunit.assert`, keeps those.
 
-A folder with a `.csproj` file gets one library, as in MSBuild: the sources in
-its subfolders join it. A subfolder with its own project or `BUILD.bazel` file
+A folder with a `.csproj` file gets one library or binary, as in MSBuild: the
+sources in its subfolders join it. A subfolder with its own project or `BUILD.bazel` file
 keeps its own targets, and `bin` and `obj` are left out. A folder that is in no
 project gets a library of its own.
 
@@ -238,44 +240,13 @@ A test with its own `main` that runs no framework passes when it returns 0.
 
 ### Test an ASP.NET Core app
 
-A test that starts your app with `WebApplicationFactory<Program>` reads two
-things that `dotnet test` puts in place: the `.deps.json` file of the app, and
-the folder with its `appsettings.json`. Set both in the `BUILD.bazel` file of the
-test. For an app `//src/Shop.Api:Program` with `out = "Shop.Api"`:
+A test that starts your app with `WebApplicationFactory<Program>` needs no extra
+setup in its `BUILD.bazel` file. Add a `ProjectReference` to the app in the
+`.csproj` of the test, then run `dx generate --apply` and `dx test`.
 
-```starlark
-filegroup(
-    name = "api_deps_json",
-    srcs = ["//src/Shop.Api:Program"],
-    output_group = "deps_json",
-)
-
-csharp_test(
-    name = "Shop_Api_Tests",
-    srcs = ["ApiTests.cs"],
-    content_files = [":api_deps_json"],
-    env = {"ASPNETCORE_TEST_CONTENTROOT_SHOP_API": "."},
-    framework_references = ["Microsoft.AspNetCore.App"],
-    runner = "xunit_v2",
-    deps = [
-        "//src/Shop.Api:Program",  # keep
-        "@nuget//microsoft.aspnetcore.mvc.testing",
-        "@nuget//xunit",
-        "@nuget//xunit.runner.utility",
-    ],
-)
-```
-
-The name of the variable ends in the assembly name of the app, in capitals and
-with `_` for each `.`. Give the app `visibility = ["//visibility:public"]`, or
-name the package of the test there.
-
-An app that uses `Microsoft.AspNetCore.OpenApi`, as `dotnet new webapi` makes it,
-also needs this line, or the build fails with `CS9137`:
-
-```starlark
-interceptors_namespaces = ["Microsoft.AspNetCore.OpenApi.Generated"],
-```
+If the app reads an `appsettings.json`, the test reads it too when the app lists
+it in [`content_files`](#content-files). `dx init --apply` lists it when it
+imports the project. For a later app, add it yourself.
 
 ## Coverage
 

@@ -21,6 +21,8 @@ test_suite(
         "//vue/tests/fixtures/app:site_client_test",
         "//vue/tests/fixtures/app:site_ssr_test",
         "//vue/tests/fixtures/app:site_static_test",
+        "//vue/tests/fixtures/declarations:wrong_props_exit_test",
+        "//vue/tests/fixtures/declarations:wrong_props_stdout_test",
         "//vue/tests/fixtures/typecheck:ambient_exit_test",
         "//vue/tests/fixtures/typecheck:bad_exit_test",
         "//vue/tests/fixtures/typecheck:bad_stdout_test",

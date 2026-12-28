@@ -37,7 +37,7 @@ TOOLS = [
         id = "tflint",
         suppressions = markers([ignore(["tflint-ignore"], [".tf", ".tfvars"])]),
         adapters = {"lint": ["terraform"]},
-        config = config(suffixes = [".hcl"], ships_config = True, unread = [".tflint.hcl", ".tflint.json"]),
+        config = config(suffixes = [".hcl", ".json"], files = [".tflint.hcl", ".tflint.json"], ext = "hcl", comment = "#", ships_config = True),
         severity = severity(default = "warning", categories = {
             "terraform_module_pinned_source": "error",
             "terraform_required_providers": "error",

@@ -11,6 +11,7 @@ import (
 
 const (
 	junitKey      = "_dx_junit"
+	allClassesKey = "_dx_all_test_classes"
 	junit4        = "org.junit.runner"
 	junitJupiter  = "org.junit.jupiter.api"
 	junitPlatform = "junit_platform"
@@ -113,6 +114,9 @@ func setJVMRunner(args language.GenerateArgs, r *rule.Rule, runner jvmRunner) {
 	}
 	if old.Attr("main_class") != nil || old.Attr("use_testrunner") != nil {
 		return
+	}
+	if As[bool](r.PrivateAttr(allClassesKey)) {
+		r.DelAttr(testClassAttr)
 	}
 	switch {
 	case old.Attr(runnerAttr) != nil:

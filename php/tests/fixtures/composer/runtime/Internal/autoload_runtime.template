@@ -1,0 +1,11 @@
+<?php
+
+if (true === (require_once __DIR__.'/autoload.php') || empty($_SERVER['SCRIPT_FILENAME'])) {
+    return;
+}
+
+$app = require $_SERVER['SCRIPT_FILENAME'];
+$class = $_SERVER['APP_RUNTIME'] ?? %runtime_class%;
+$options = json_decode($_SERVER['APP_RUNTIME_OPTIONS'] ?? '[]', true);
+
+exit((new $class($options + %runtime_options%))->run($app));

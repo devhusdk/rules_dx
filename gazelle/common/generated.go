@@ -89,6 +89,14 @@ func HasSourceOnDisk(args language.GenerateArgs, r *rule.Rule) bool {
 	})
 }
 
+func HasSourcesOnDisk(args language.GenerateArgs, r *rule.Rule) bool {
+	srcs := ruleSources(args.File, r)
+	return len(srcs) > 0 && AllMatch(srcs, func(src string) bool {
+		name, local := LocalSource(args.Rel, src)
+		return !local || sourceOnDisk(args.Dir, name)
+	})
+}
+
 func OwnsByName(args language.GenerateArgs, libName string) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool {
 		if libName != "" && r.Name() == libName {
@@ -133,6 +141,12 @@ func HasOwnMain(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *r
 		return own && (!generated || !isEntry(target+path.Ext(name)) || entries.editedBinary(r, target))
 	}
 	return own || entries.classify(srcs[0]) != FileEntry
+}
+
+const GoTestDataDir = "testdata"
+
+func GoTestData() rule.GlobValue {
+	return rule.GlobValue{Patterns: []string{GoTestDataDir + "/**"}}
 }
 
 type attrCheck func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool
@@ -220,7 +234,7 @@ var writtenAttrs = map[string]attrCheck{
 		return slices.Contains(JestConfigs, value)
 	}), vitestSuffix("vitest_config", "vite_config"), textValue(isVitestConfig)),
 	"crate_features": anyOf(omittedCrateFeatures, ofKinds(anyOf(defaultCrateFeatures, featuresOfTestedCrate), rustCrateKinds...)),
-	"data": anyOf(ofKinds(anyValue, "elixir_app"), func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+	"data": anyOf(ofKinds(anyValue, "elixir_app"), ofKinds(onlyValue(GoTestData()), "go_test", "go_bench"), func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{ManifestName("julia")}))
 	}),
 	"edition":       anyValue,

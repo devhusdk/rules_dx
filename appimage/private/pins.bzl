@@ -1,6 +1,6 @@
 """Pinned AppImage runtimes; the archive data is in pins.json."""
 
-load("//core/pins:dx_appimage.bzl", "DATA")
+load("@dx_pins_data//:dx_appimage.bzl", "DATA")
 
 visibility(["//appimage/tests"])
 

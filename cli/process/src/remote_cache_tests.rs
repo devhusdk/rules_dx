@@ -4,6 +4,8 @@ use dx_testing::http::{GRPC_ACCEPTS, GRPC_REJECTS, grpc_cache, requests};
 use std::collections::HashMap;
 use std::net::TcpListener;
 use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const URL: &str = "grpcs://remote.buildbuddy.io";
 const HEADER: &str = "x-buildbuddy-api-key";
@@ -210,36 +212,14 @@ fn the_written_helper_prints_the_header_bazel_reads() {
 }
 
 #[test]
-fn reachability_is_checked_once_and_remembered() {
-    let scratch = dx_test_scratch::tempdir("dx-remote-reach-");
+fn reachability_is_asked_every_time() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
     let mut state = resolve(&[], &[]);
     state.host = "127.0.0.1".to_owned();
-    state.port = port;
-    assert!(state.reachable(Some(scratch.path())));
+    state.port = listener.local_addr().unwrap().port();
+    assert!(state.reachable());
     drop(listener);
-    assert!(state.reachable(Some(scratch.path())), "remembered");
-    state.port = 0;
-    assert!(!state.reachable(None), "a port nothing can listen on");
-}
-
-#[test]
-fn an_old_reachability_answer_is_asked_again() {
-    let scratch = dx_test_scratch::tempdir("dx-remote-reach-");
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let mut state = resolve(&[], &[]);
-    state.host = "127.0.0.1".to_owned();
-    state.port = port;
-    dx_test_scratch::write_file(
-        scratch.path(),
-        &format!("dx/remote-cache/127.0.0.1-{port}.reachable"),
-        "no\n",
-    );
-    assert!(!state.reachable(Some(scratch.path())), "remembered");
-    dx_test_scratch::settle_tree(scratch.path()).unwrap();
-    assert!(state.reachable(Some(scratch.path())), "asked again");
+    assert!(!state.reachable());
 }
 
 fn keyed_state(port: u16) -> RemoteState {
@@ -252,9 +232,9 @@ fn keyed_state(port: u16) -> RemoteState {
     RemoteState::resolve(cache, &env, &|_| None, || false).expect("state")
 }
 
-fn checked(port: u16, cache_dir: Option<&Path>, key: &str) -> RemoteState {
+fn checked(port: u16, key: &str) -> RemoteState {
     let mut state = keyed_state(port);
-    state.check_key(cache_dir, &|_| Some(key.to_owned()), &|_| None);
+    state.check_key(&|_| Some(key.to_owned()), &|_| None);
     state
 }
 
@@ -281,36 +261,32 @@ fn only_an_answer_that_refuses_the_key_rejects_it() {
         ("503 Service Unavailable", &active, false),
     ] {
         let (port, _log) = grpc_cache(move |_| head).unwrap();
-        let state = checked(port, None, "k3y");
+        let state = checked(port, "k3y");
         assert_eq!(
             (&state.status, state.key_accepted),
             (status, accepted),
             "{head}"
         );
     }
-    let silent = checked(0, None, "k3y");
+    let silent = checked(0, "k3y");
     assert_eq!((&silent.status, silent.key_accepted), (&active, false));
 }
 
 #[test]
-fn a_key_is_asked_about_once_until_it_changes_or_the_answer_is_old() {
-    let scratch = dx_test_scratch::tempdir("dx-remote-key-");
-    let (port, log) = grpc_cache(|request| {
-        if request.header(HEADER) == Some("good") {
-            GRPC_ACCEPTS
-        } else {
+fn a_key_is_asked_about_every_time() {
+    let answers = Arc::new(AtomicUsize::new(0));
+    let asked = Arc::clone(&answers);
+    let (port, log) = grpc_cache(move |_| {
+        if asked.fetch_add(1, Ordering::SeqCst) == 0 {
             GRPC_REJECTS
+        } else {
+            GRPC_ACCEPTS
         }
     })
     .unwrap();
-    let active = |key: &str| checked(port, Some(scratch.path()), key).active();
-    assert_eq!([active("bad"), active("bad")], [false, false]);
-    assert_eq!(requests(&log).len(), 1);
-    assert_eq!([active("good"), active("good")], [true, true]);
+    let active = || checked(port, "k3y").active();
+    assert_eq!([active(), active()], [false, true]);
     assert_eq!(requests(&log).len(), 2);
-    dx_test_scratch::settle_tree(scratch.path()).unwrap();
-    assert!(active("good"));
-    assert_eq!(requests(&log).len(), 3);
 }
 
 #[test]
@@ -335,9 +311,7 @@ fn a_rejected_key_names_its_place_and_the_fix_but_not_the_key() {
         let mut state = keyed_state(port);
         state.status = RemoteStatus::Active(credential);
         let key = || Some("s3cr3t\n".to_owned());
-        state.check_key(None, &|_| key().map(|text| text.trim().to_owned()), &|_| {
-            key()
-        });
+        state.check_key(&|_| key().map(|text| text.trim().to_owned()), &|_| key());
         assert_eq!(
             state.gap(),
             Some(format!("remote cache {url} is off: {want}"))
@@ -356,7 +330,7 @@ fn a_cache_that_is_off_or_needs_no_key_of_ours_is_not_asked() {
     ] {
         let mut state = keyed_state(port);
         state.status = status.clone();
-        state.check_key(None, &|_| Some("k3y".to_owned()), &|_| None);
+        state.check_key(&|_| Some("k3y".to_owned()), &|_| None);
         assert_eq!(state.status, status);
     }
     assert_eq!(requests(&log), Vec::<String>::new());

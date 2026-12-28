@@ -91,6 +91,7 @@ test_suite(
         "//erlang/tests/fixtures/runtime:nif_coverage_test",
         "//erlang/tests/fixtures/runtime:nif_cpp_coverage_test",
         "//erlang/tests/fixtures/runtime:nif_native_collector_test",
+        "//erlang/tests/fixtures/server:server_test",
         "//erlang/tests/fixtures/tags:tags_test",
     ],
 )

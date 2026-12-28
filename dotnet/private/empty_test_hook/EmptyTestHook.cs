@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 
@@ -53,12 +54,46 @@ internal static class StartupHook
         | BindingFlags.Static
         | BindingFlags.FlattenHierarchy;
 
-    public static void Initialize() => AppDomain.CurrentDomain.ProcessExit += OnExit;
+    public static void Initialize()
+    {
+        UseRunfilesBaseDirectory();
+        AppDomain.CurrentDomain.ProcessExit += OnExit;
+    }
+
+    private static void UseRunfilesBaseDirectory()
+    {
+        string runfiles = Environment.GetEnvironmentVariable("TEST_SRCDIR");
+        string workspace = Environment.GetEnvironmentVariable("TEST_WORKSPACE");
+        string built = AppContext.BaseDirectory.Replace('\\', '/');
+        int output = built.LastIndexOf("/bazel-out/", StringComparison.Ordinal);
+        int bin = output < 0 ? -1 : built.IndexOf("/bin/", output, StringComparison.Ordinal);
+        if (runfiles == null || workspace == null || bin < 0)
+        {
+            return;
+        }
+
+        string relative = built.Substring(bin + "/bin/".Length);
+        string declared = relative.StartsWith("external/", StringComparison.Ordinal)
+            ? Path.Combine(runfiles, relative.Substring("external/".Length))
+            : Path.Combine(runfiles, workspace, relative);
+        if (Directory.Exists(declared))
+        {
+            AppDomain.CurrentDomain.SetData("APP_CONTEXT_BASE_DIRECTORY", declared);
+        }
+    }
 
     private static void OnExit(object sender, EventArgs args)
     {
         if (Environment.ExitCode != 0)
         {
+            return;
+        }
+
+        if (AppContext.TryGetSwitch("RulesDx.TestsRunning", out bool running) && running)
+        {
+            Fail(
+                ": the process ended before every test had run. Remove the call of Environment.Exit."
+            );
             return;
         }
 
@@ -80,10 +115,16 @@ internal static class StartupHook
             return;
         }
 
-        Console.Error.WriteLine(
-            Environment.GetEnvironmentVariable("TEST_TARGET")
-                + " contains no tests. Add one, or remove the target."
-        );
+        Fail(" contains no tests. Add one, or remove the target.");
+    }
+
+    private static void Fail(string reason)
+    {
+        using (StreamWriter error = new StreamWriter(Console.OpenStandardError()))
+        {
+            error.WriteLine(Environment.GetEnvironmentVariable("TEST_TARGET") + reason);
+        }
+
         Environment.ExitCode = 1;
     }
 

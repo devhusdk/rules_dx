@@ -1,7 +1,7 @@
 """Pinned Ubuntu 22.04 runtime package tests."""
 
+load("@dx_pins_data//:dx_jammy.bzl", "DATA")
 load("//core:jammy_runtime.bzl", "jammy_deb_urls", "jammy_packages")
-load("//core/pins:dx_jammy.bzl", "DATA")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
 visibility("private")

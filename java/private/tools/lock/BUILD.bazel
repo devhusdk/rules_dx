@@ -24,6 +24,7 @@ java_library(
         "src/dx/java/lock/MavenLock.java",
         "src/dx/java/lock/PinningResolver.java",
         "src/dx/java/lock/Pins.java",
+        "src/dx/java/lock/PomRequests.java",
     ],
     visibility = ["//java/private/tools/import:__pkg__"],
     deps = ["//java/private/tools/import:resolver"],

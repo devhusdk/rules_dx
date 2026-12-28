@@ -108,6 +108,7 @@ type SingleLangSpec struct {
 
 	KindDefs       map[string]string
 	IndexKinds     []string
+	ProgramKind    string
 	IsIndexSource  func(name string) bool
 	CompilesSource func(name string) bool
 	Directives     []string
@@ -250,18 +251,26 @@ func (l *SingleLang) loads(apparentName func(string) string) []rule.LoadInfo {
 	return loads
 }
 
-func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
-	if r.Kind() != l.spec.LibraryKind && !slices.Contains(l.spec.IndexKinds, r.Kind()) {
+func (l *SingleLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	program := f != nil && r.Kind() == l.spec.ProgramKind
+	wholeProject := program && programProject(c, f.Pkg)
+	if program && !wholeProject {
+		return []resolve.ImportSpec{l.programImport(f.Pkg)}
+	}
+	if !wholeProject && r.Kind() != l.spec.LibraryKind && !slices.Contains(l.spec.IndexKinds, r.Kind()) {
 		return nil
 	}
 	isSource := l.spec.IsImportSource
 	if l.spec.CompilesSource != nil {
 		isSource = l.spec.CompilesSource
 	}
-	if r.Kind() != l.spec.LibraryKind && l.spec.IsIndexSource != nil {
+	if !wholeProject && r.Kind() != l.spec.LibraryKind && l.spec.IsIndexSource != nil {
 		isSource = l.spec.IsIndexSource
 	}
 	var specs []resolve.ImportSpec
+	if wholeProject {
+		specs = append(specs, l.programImport(f.Pkg))
+	}
 	seen := make(map[string]bool)
 	packages := make(map[string]bool)
 	add := func(imp string) {
@@ -426,11 +435,18 @@ func (l *SingleLang) Failed() bool { return FailedIn(l.errors, l.generating) }
 
 func (l *SingleLang) Errors() []string { return Messages(l.errors) }
 
+func (l *SingleLang) programImport(dir string) resolve.ImportSpec {
+	return resolve.ImportSpec{Lang: l.spec.LanguageName, Imp: "program:" + dir}
+}
+
 func (l *SingleLang) linkedLibraries(c *config.Config, ix *resolve.RuleIndex, linked []linkedProject, from label.Label) []string {
 	var out []string
 	for _, project := range linked {
+		imports := []resolve.ImportSpec{l.programImport(project.dir)}
 		for _, namespace := range project.namespaces {
-			imp := resolve.ImportSpec{Lang: l.spec.LanguageName, Imp: namespace}
+			imports = append(imports, resolve.ImportSpec{Lang: l.spec.LanguageName, Imp: namespace})
+		}
+		for _, imp := range imports {
 			for _, match := range ix.FindRulesByImportWithConfig(c, imp, l.spec.LanguageName) {
 				if match.Label.Pkg == project.dir && match.Label != from {
 					out = append(out, match.Label.Rel(from.Repo, from.Pkg).String())

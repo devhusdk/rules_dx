@@ -1,6 +1,6 @@
 """The repository of the pinned 7-Zip extractor of the host."""
 
-load("//core/pins:dx_seven_zip.bzl", "DATA")
+load("@dx_pins_data//:dx_seven_zip.bzl", "DATA")
 load(":seven_zip.bzl", "seven_zip_extractors", "seven_zip_fetch")
 
 visibility("private")

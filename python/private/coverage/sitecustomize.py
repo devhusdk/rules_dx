@@ -1,4 +1,4 @@
-"""python_test startup: a check that a plain script runs its tests, temp files under TEST_TMPDIR, and LCOV line coverage under `bazel coverage`."""
+"""python_test startup: the pytest plugin that notices an early exit, a check that a plain script runs its tests, temp files under TEST_TMPDIR, and LCOV line coverage under `bazel coverage`."""
 
 import atexit
 import importlib
@@ -11,6 +11,7 @@ from types import FrameType
 
 import rules_py_launcher_env
 
+_PYTEST_RUNNER_OPTION = "-Xdx_pytest_runner"
 _PLAIN_RUNNER_OPTION = "-Xdx_plain_runner"
 
 type _Hits = dict[str, dict[int, int]]
@@ -128,6 +129,15 @@ def _check_plain_script() -> None:
         os._exit(1)
 
 
+def _load_exit_plugin() -> None:
+    """Make pytest load the plugin that notices an early exit."""
+    if _PYTEST_RUNNER_OPTION in sys.orig_argv:
+        plugins = os.environ.get("PYTEST_PLUGINS", "")
+        os.environ["PYTEST_PLUGINS"] = ",".join(
+            name for name in ("dx_pytest_exit", plugins) if name
+        )
+
+
 def _install() -> None:
     """Start tracing when the coverage environment is set up."""
     manifest = os.environ.get("COVERAGE_MANIFEST", "")
@@ -146,5 +156,6 @@ def _install() -> None:
 
 
 _check_plain_script()
+_load_exit_plugin()
 rules_py_launcher_env.set_test_tmpdir()
 _install()

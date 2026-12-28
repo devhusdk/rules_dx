@@ -11,6 +11,7 @@ starlark_library(
         "cc.bzl",
         "compile.bzl",
         "deps.bzl",
+        "dune_site.bzl",
         "import.bzl",
         "lex.bzl",
         "library.bzl",

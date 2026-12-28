@@ -288,10 +288,12 @@ library. selene has no autofix.
 
 - Modules of `deps` are staged as a library and never reported. Only the
   target's own sources are.
-- Bind a `dx_tool_config(tool = "luals")`, a plain `.luarc.json` (never `.jsonc`), to set
-  globals or diagnostics.
-- dx always sets the runtime version, the library, `libraryFiles` and the
-  output paths.
+- `luals` uses the `.luarc.json` or `.luarc.jsonc` at the workspace root instead
+  of the config rules_dx ships. Set the Lua version, globals and diagnostics
+  there. To start from a copy of the shipped rules, run
+  `dx config override luals`. See
+  [configs you copy](../docs/cli/commands/config.md#configs-you-copy).
+- Without `runtime.version` in your file, luals checks for Lua 5.4.
 - `--@rules_dx//config:tool_luals` takes a `dx_quality_tool` of another
   `lua-language-server`.
 

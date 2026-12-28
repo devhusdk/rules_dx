@@ -157,6 +157,8 @@ use_repo(maven, "maven")
 
 - `from_toml` and `install` need the same name. dx skips a `maven.install` that has no `lock_file` or no `from_toml`, and names what is missing. Import the hub with `use_repo` under its own name.
 - Several modules can add packages to `@maven`, such as protobuf. Name them in `known_contributing_modules` of `maven.install` to silence the warning.
+- Libraries often ask for different versions of the same library. The lock then takes the highest version, as Gradle and sbt do. When the folder with `gradle/` has a `pom.xml` and no Gradle or sbt build file, the lock takes the version that is the fewest steps away, as Maven does.
+- A version in your catalog or from your BOM always wins, also when a library asks for a higher one. To choose another version of a library, add it to the catalog.
 - `dx update --apply <set>` resolves the versions that the catalog names and rewrites `maven_install.json`. A check fails when the lock was not written for the current catalog. Both fail with `offline_required` under `--offline`.
 - To move one package, run `dx update --apply <set>:<group>:<artifact> <version>`. Without a version, `set:package` is refused.
 - `--outdated` compares the version in the lock, not the one in the catalog.

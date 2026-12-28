@@ -15,6 +15,7 @@ load("//core/quality:pipeline.bzl", "upstream_tags")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//javascript/private:defs.bzl", "javascript_fuzz_binary")
 load("//javascript/private:drivers.bzl", "javascript_driver")
+load("//javascript/private:jest.bzl", "javascript_jest_config")
 load("//javascript/private:source_specs.bzl", "JSON_SPECS", "TS_DECLARATION_SUFFIXES", "TS_SOURCE_SPECS")
 load("//javascript/private/quality:checks.bzl", "TYPESCRIPT_CHECKS", "TYPESCRIPT_CONFIG_CHECKS")
 load("//tools/docs/typescript:aspect.bzl", "TYPESCRIPT_DOCS_ATTRS", "typescript_library_docs")
@@ -482,6 +483,7 @@ def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
         data = list(data or []) + vitest.data
     else:
         upstream = _jest_test
+        kwargs["config"] = javascript_jest_config(name, kwargs.get("config"), kwargs.get("tags"))
         upstream_kwargs = node_jest_upstream_attrs(inputs.node_modules, kwargs, native.package_relative_label(inputs.package_json))
     a = node_test_wrap_args(name, srcs, [":" + name + "_ts_upstream"] + list(deps or []) + list(data or []), inputs.package_json, upstream_kwargs, env_inherit, kwargs)
     dx_wrap_test(name, upstream, _typescript_test, None, visibility = visibility, checks = TYPESCRIPT_CHECKS, quality_srcs = typescript_upstream_srcs(srcs, declaration_srcs), upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs | {"ts_project": name + "_ts_upstream"}, **a.kwargs)

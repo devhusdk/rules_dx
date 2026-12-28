@@ -1,10 +1,10 @@
 """Tests for the Swift toolchains."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@dx_pins_data//:pins_data.bzl", "PINS")
 load("@rules_swift//swift:providers.bzl", "SwiftToolchainInfo")
 load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "get_download_url")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
-load("//core:pins_data.bzl", "PINS")
 load("//core:platform_analysistest.bzl", "platform_actions_test")
 load("//core:platform_key.bzl", "arch_name")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests", "starlark_test")
@@ -68,7 +68,7 @@ def _linux_runtime_check(env, actions):
     for action in links:
         inputs = [file.path for file in action.inputs.to_list()]
         asserts.equals(env, [], [flag for flag in ["-L" + link_libs, "-lgcc_eh"] if flag not in action.argv], "flags the link lacks")
-        asserts.equals(env, [], [lib for lib in ["libcurl.so", "libgcc_eh.a", "libxml2.so"] if link_libs + "/" + lib not in inputs], "libraries the link does not read")
+        asserts.equals(env, [], [lib for lib in ["libcurl.so", "libgcc_eh.a", "libxml2.so", "libz.a"] if link_libs + "/" + lib not in inputs], "libraries the link does not read")
         archives = [arg.split("/")[-1] for arg in action.argv if arg.endswith(("/libstdc++.a", "/libc++.a"))]
         asserts.equals(env, "libstdc++.a", archives[0] if archives else None, "the first C++ standard library of the link")
         asserts.equals(env, [], [path for path in inputs if path.startswith(root + "bin/")], "Swift tools the link reads")

@@ -1,0 +1,73 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//php:defs.bzl", "php_binary", "php_library", "php_test")
+load("@rules_dx//php/private:php.bzl", "php_package_tree")
+
+# gazelle:ignore
+
+package(
+    default_testonly = True,
+    default_visibility = ["//visibility:public"],
+)
+
+write_file(
+    name = "generated",
+    out = "src/generated.txt",
+    content = ["generated"],
+)
+
+php_package_tree(
+    name = "tree",
+    srcs = ["tree/nested/deep.txt"],
+    files_root = "php/tests/fixtures/data/tree",
+    package = "dx/data",
+)
+
+php_library(
+    name = "reader",
+    testonly = True,
+    srcs = [
+        "src/Reader.php",
+        "src/SourceAndData.php",
+    ],
+    data = [
+        "src/DataOnly.php",
+        "src/SourceAndData.php",
+        "src/library.txt",
+        ":generated",
+        ":tree",
+        "//php/tests/fixtures/data/config:settings.txt",
+    ],
+)
+
+php_library(
+    name = "data_only",
+    srcs = ["src/DataOnly.php"],
+)
+
+php_binary(
+    name = "print",
+    data = ["bin/print.txt"],
+    main = "bin/print.php",
+)
+
+php_test(
+    name = "data_test",
+    testonly = True,
+    srcs = ["test/DataTest.php"],
+    data = [
+        "test/.settings",
+        "test/own.txt",
+        ":print",
+    ],
+    env = {"PRINT_BIN": "$(rootpath :print)"},
+    deps = [
+        ":reader",
+        "//php:runfiles",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

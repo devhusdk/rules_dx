@@ -18,6 +18,7 @@ load("//erlang/private/quality:checks.bzl", "ERLANG_CHECKS", "ERLANG_SOURCE_SPEC
 load("//erlang/private/toolchain:otp.bzl", "otp_runfiles")
 load("//tools/docs/beam:aspect.bzl", "BEAM_DOCS_ATTRS", "beam_library_docs")
 load(":app.bzl", _erlang_app = "erlang_app", _erlang_test_app = "erlang_test_app")
+load(":binary.bzl", _erlang_binary = "erlang_binary")
 load(":compile.bzl", "DEFAULT_TEST_ERLC_OPTS", _DEFAULT_ERLC_OPTS = "DEFAULT_ERLC_OPTS", _ErlcOptsInfo = "ErlcOptsInfo", _erlang_bytecode = "erlang_bytecode", _erlc_opts = "erlc_opts", _module_name = "module_name")
 load(":ct.bzl", _ct_test = "ct_test")
 load(":escript.bzl", _escript_archive = "escript_archive")
@@ -39,6 +40,8 @@ ErlangAppInfo = _ErlangAppInfo
 erlang_erlc_opts = _erlc_opts
 
 erlang_xrl_yrl = _erlang_xrl_yrl
+
+erlang_binary = _erlang_binary
 
 ERLANG_SOURCE_GLOBS = ["src/**/*.erl", "src/**/*.hrl", "include/**/*.hrl"]
 

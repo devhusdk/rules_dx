@@ -228,137 +228,10 @@ run_binary(
     tool = ":lang_projections",
 )
 
-PINS_DATA_NAMES = [
-    "dx_android",
-    "dx_appimage",
-    "dx_apple",
-    "dx_bep",
-    "dx_cc_gcc",
-    "dx_cosign",
-    "dx_cuda",
-    "dx_d",
-    "dx_deploy",
-    "dx_doxygen",
-    "dx_elixir",
-    "dx_erlang",
-    "dx_fortran",
-    "dx_haskell",
-    "dx_jammy",
-    "dx_julia",
-    "dx_msix",
-    "dx_ocaml",
-    "dx_patchelf",
-    "dx_playwright",
-    "dx_portable_git",
-    "dx_python",
-    "dx_qt",
-    "dx_ruby",
-    "dx_rust",
-    "dx_sbom",
-    "dx_seven_zip",
-]
-
-PINS_DATA_INPUTS = [
-    "//android:pins.json",
-    "//appimage:pins.json",
-    "//apple:pins.json",
-    "//avro:pins.json",
-    "//capnproto:pins.json",
-    "//cc:pins.json",
-    "//cli/bep/proto:pins.json",
-    "//cli/sbom/schema:pins.json",
-    "//cmake:pins.json",
-    "//core/coreutils:pins.json",
-    "//core/foreign_cc:pins.json",
-    "//core/git:pins.json",
-    "//core/jammy:pins.json",
-    "//core/msys2:pins.json",
-    "//core/patchelf:pins.json",
-    "//core/portable_git:pins.json",
-    "//core/quality/artifacts:tools.lock.json",
-    "//core/quality/artifacts:pins.json",
-    "//core/seven_zip:pins.json",
-    "//cuda:pins.json",
-    "//d:pins.json",
-    "//deploy/private/pins:pins.json",
-    "//deploy/private/release:pins.json",
-    "//dotnet:pins.json",
-    "//elixir:pins.json",
-    "//erlang:pins.json",
-    "//flatbuffers:pins.json",
-    "//fortran:pins.json",
-    "//haskell:pins.json",
-    "//java:pins.json",
-    "//julia:pins.json",
-    "//lua:pins.json",
-    "//msix:pins.json",
-    "//ocaml:pins.json",
-    "//perl:pins.json",
-    "//php:pins.json",
-    "//powershell:pins.json",
-    "//python:pins.json",
-    "//qt:pins.json",
-    "//ruby:pins.json",
-    "//rust:pins.json",
-    "//scala:pins.json",
-    "//swift:pins.json",
-    "//thrift:pins.json",
-    "//tools/coverage/kcov:pins.json",
-    "//tools/docs/cc:pins.json",
-    "//typescript:pins.json",
-    "//zig:pins.json",
-]
-
-rust_binary(
-    name = "pins_data",
-    srcs = ["pins_data.rs"],
-    visibility = ["//visibility:private"],
-    deps = [
-        "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/module_bazel:dx_module_bazel",
-        "@dx_crates//serde_json",
-    ],
-)
-
-rust_test(
-    name = "pins_data_test",
-    crate = ":pins_data",
-)
-
-run_binary(
-    name = "pins_data_generated",
-    srcs = ["//:MODULE.bazel"] + PINS_DATA_INPUTS,
-    outs = [
-        "generated/pins_data.bzl",
-        "generated/quality_pins_data.bzl",
-    ] + ["generated/pins/%s.bzl" % name for name in PINS_DATA_NAMES],
-    args = [
-        "$(execpath generated/pins_data.bzl)",
-        "$(execpath generated/quality_pins_data.bzl)",
-        "$(execpath //:MODULE.bazel)",
-        "--",
-    ] + ["$(execpath %s)" % label for label in PINS_DATA_INPUTS] + ["--"] + ["$(execpath generated/pins/%s.bzl)" % name for name in PINS_DATA_NAMES],
-    tool = ":pins_data",
-)
-
-write_source_files(
-    name = "update_pins_data",
-    check_that_out_file_exists = False,
-    files = {
-        "//core:pins_data.bzl": "generated/pins_data.bzl",
-        "//core:quality_pins_data.bzl": "generated/quality_pins_data.bzl",
-    } | {
-        "//core/pins:%s.bzl" % name: "generated/pins/%s.bzl" % name
-        for name in PINS_DATA_NAMES
-    },
-    visibility = ["//visibility:private"],
-)
-
 write_source_files(
     name = "update_lang_projections",
     testonly = True,
     additional_update_targets = [
-        ":update_pins_data",
         "//core/quality/configs/typos:update_config",
         "//core/quality/testdata:update_all_languages",
         "//core/quality/testdata:update_prebuilt_guard",
@@ -371,8 +244,6 @@ write_source_files(
     testonly = True,
     additional_update_targets = [
         ":update_lang_projections",
-        "//core/quality:tools_registry",
-        "//core/quality/configs/clippy:update_flags",
         "//patches/rules_py:update_pbs_index",
         "//tools/ci/maintenance:update",
     ],
@@ -409,18 +280,29 @@ genquery(
     scope = GENERATED_FILES_SCOPE,
 )
 
+filegroup(
+    name = "attributes",
+    testonly = True,
+    srcs = [
+        "//:.gitattributes",
+        "//core/quality/testdata:.gitattributes",
+        "//gazelle/php:.gitattributes",
+        "//tools/ci/maintenance:.gitattributes",
+    ],
+)
+
 rust_test(
     name = "generated_attributes_test",
     srcs = ["generated_attributes_test.rs"],
     data = [
+        ":attributes",
         ":generated_files",
         ":generated_neighbours",
-        "//:.gitattributes",
     ],
     env = {
         "DX_GENERATED_FILES": "$(rootpath :generated_files)",
         "DX_GENERATED_NEIGHBOURS": "$(rootpath :generated_neighbours)",
-        "DX_GITATTRIBUTES": "$(rootpath //:.gitattributes)",
+        "DX_GITATTRIBUTES": "$(rootpaths :attributes)",
     },
     deps = [
         "//cli/adopt:dx_adopt",

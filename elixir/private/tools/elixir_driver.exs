@@ -3,6 +3,15 @@ defmodule DxElixirDriver do
 
   @write_done "done = System.fetch_env!(~s(DX_EX_UNIT_DONE)); System.at_exit(fn _ -> File.write!(done, []) end)"
 
+  @run_suite "Application.load(:ex_unit); ran = :counters.new(1, []); " <>
+               "ExUnit.after_suite(fn _ -> :counters.add(ran, 1, 1) end); " <>
+               "System.at_exit(fn status -> " <>
+               "if status == 0 and :counters.get(ran, 1) == 0 do " <>
+               "{:ok, _} = Application.ensure_all_started(:ex_unit); " <>
+               "if ExUnit.run().failures > 0, " <>
+               "do: exit({:shutdown, Application.fetch_env!(:ex_unit, :exit_status)}) " <>
+               "end end)"
+
   @built_tasks ~w(loadconfig deps.loadpaths loadpaths compile app.config app.start)
 
   @load_project "undefined = Code.get_compiler_option(:no_warn_undefined); " <>
@@ -125,7 +134,8 @@ defmodule DxElixirDriver do
             @write_done,
             "-e",
             "Mix.start(); Mix.env(:test)"
-            | config.opts ++ configs ++ project ++ starts ++ requires
+            | config.opts ++
+                configs ++ project ++ starts ++ ["-e", @run_suite] ++ requires
           ]),
         cd: dir,
         env:

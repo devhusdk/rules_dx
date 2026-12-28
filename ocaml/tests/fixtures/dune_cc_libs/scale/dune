@@ -1,0 +1,18 @@
+(library
+ (name scale)
+ (public_name scale)
+ (foreign_stubs (language c) (names scale_stubs))
+ (c_library_flags -lmass (:include c_library_flags.sexp)))
+(rule
+ (targets c_library_flags.sexp)
+ (enabled_if (<> %{os_type} Win32))
+ (action
+  (with-stdout-to %{targets}
+   (progn
+    (echo "(")
+    (run %{env:PKG_CONFIG=} --libs "mass-units >= 1.2")
+    (echo ")")))))
+(rule
+ (targets c_library_flags.sexp)
+ (enabled_if (= %{os_type} Win32))
+ (action (with-stdout-to %{targets} (echo "(-lmass -lunits -lunits_2)"))))

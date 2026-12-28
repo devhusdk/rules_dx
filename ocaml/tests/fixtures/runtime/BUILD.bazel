@@ -190,14 +190,14 @@ cmt_check(
 
 cmt_check(
     name = "app_cmt",
-    expect = ["main.ml:main.cmt::"],
+    expect = ["main.ml:dune__exe__main.cmt::"],
     target = ":app",
 )
 
 cmt_check(
     name = "greet_test_cmt",
     testonly = True,
-    expect = ["greet_test.ml:greet_test.cmt:greet_test.mli:greet_test.cmti"],
+    expect = ["greet_test.ml:dune__exe__greet_test.cmt:greet_test.mli:dune__exe__greet_test.cmti"],
     target = ":greet_test",
 )
 

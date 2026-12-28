@@ -1,18 +1,24 @@
 package dx.java.lock;
 
+import com.github.bazelbuild.rules_jvm_external.Coordinates;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.NavigableMap;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
 import org.apache.maven.artifact.versioning.ComparableVersion;
+import org.apache.maven.artifact.versioning.InvalidVersionSpecificationException;
+import org.apache.maven.artifact.versioning.Restriction;
+import org.apache.maven.artifact.versioning.VersionRange;
 import org.apache.maven.model.Dependency;
 import org.apache.maven.model.DependencyManagement;
 import org.apache.maven.model.Model;
 import org.apache.maven.model.io.xpp3.MavenXpp3Writer;
-import org.eclipse.aether.artifact.Artifact;
 
 /** The versions that a resolver has to take, as a BOM in its local repository. */
 final class Pins {
@@ -29,21 +35,75 @@ final class Pins {
     this.repository = repository;
   }
 
-  boolean raise(final Artifact asked) {
-    final String library = asked.getGroupId() + ":" + asked.getArtifactId();
+  static Dependency dependency(final Coordinates library) {
+    return dependency(
+        library.getGroupId(),
+        library.getArtifactId(),
+        library.getExtension(),
+        library.getClassifier(),
+        library.getVersion());
+  }
+
+  static Dependency dependency(
+      final String group,
+      final String artifact,
+      final String type,
+      final String classifier,
+      final String version) {
     final Dependency file = new Dependency();
-    file.setGroupId(asked.getGroupId());
-    file.setArtifactId(asked.getArtifactId());
-    file.setType(asked.getExtension());
-    file.setClassifier(asked.getClassifier());
-    final boolean added = files.putIfAbsent(file.getManagementKey(), file) == null;
-    final ComparableVersion version = new ComparableVersion(asked.getVersion());
-    final ComparableVersion before = versions.get(library);
-    final boolean higher = before == null || version.compareTo(before) > 0;
-    if (higher) {
-      versions.put(library, version);
+    file.setGroupId(group);
+    file.setArtifactId(artifact);
+    file.setType(Objects.requireNonNullElse(type, "jar"));
+    file.setClassifier(classifier);
+    file.setVersion(version);
+    return file;
+  }
+
+  static String name(final Dependency library) {
+    return library.getGroupId() + ":" + library.getArtifactId();
+  }
+
+  /** Returns the version that a library is asked for in, and nothing for a range of versions. */
+  static Optional<ComparableVersion> version(final Dependency asked) {
+    try {
+      final VersionRange range = VersionRange.createFromVersionSpec(asked.getVersion());
+      return Optional.ofNullable(range.getRecommendedVersion())
+          .or(
+              () ->
+                  range.getRestrictions().stream()
+                      .filter(only -> only.getLowerBound() != null)
+                      .filter(only -> only.getLowerBound().equals(only.getUpperBound()))
+                      .map(Restriction::getLowerBound)
+                      .findFirst())
+          .map(version -> new ComparableVersion(version.toString()));
+    } catch (InvalidVersionSpecificationException error) {
+      return Optional.empty();
     }
-    return added || higher;
+  }
+
+  /** Returns whether a library got a higher version than before. */
+  boolean raise(final List<Dependency> asked) {
+    return asked.stream().map(this::raise).reduce(false, Boolean::logicalOr);
+  }
+
+  private boolean raise(final Dependency asked) {
+    final Optional<ComparableVersion> version = version(asked);
+    if (version.isEmpty()) {
+      return false;
+    }
+    final ComparableVersion before = versions.get(name(asked));
+    final boolean higher = before == null || version.get().compareTo(before) > 0;
+    if (higher) {
+      versions.put(name(asked), version.get());
+    }
+    final Dependency file =
+        dependency(
+            asked.getGroupId(),
+            asked.getArtifactId(),
+            asked.getType(),
+            asked.getClassifier(),
+            null);
+    return files.putIfAbsent(file.getManagementKey(), file) == null || higher;
   }
 
   String write() {
@@ -58,8 +118,7 @@ final class Pins {
         .values()
         .forEach(
             file -> {
-              final String library = file.getGroupId() + ":" + file.getArtifactId();
-              file.setVersion(versions.get(library).toString());
+              file.setVersion(versions.get(name(file)).toString());
               bom.getDependencyManagement().addDependency(file);
             });
     try {

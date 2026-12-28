@@ -1039,8 +1039,8 @@ python_fuzz_test(name = "parse_fuzz", srcs = ["parse_fuzz.py"], main = "parse_fu
 python_bench(name = "parse_bench", srcs = ["parse_bench.py"])
 `, []string{"parse_fuzz.py", "parse_bench.py", "b.py"})
 	gen := genByName(result)
-	if len(gen) != 1 || gen["b"] == nil || len(result.Empty) != 0 {
-		t.Fatalf("gen = %v, empty = %v, want only b", gen, result.Empty)
+	if len(gen) != 2 || gen["b"] == nil || gen["parse_bench"] == nil || gen["parse_bench"].Kind() != benchKind || len(result.Empty) != 0 {
+		t.Fatalf("gen = %v, empty = %v, want only b and the written benchmark", gen, result.Empty)
 	}
 }
 

@@ -134,6 +134,7 @@ swift_package_language_test(
     name = "package_user_test",
     size = "small",
     expect = [
+        "-DSWIFT_PACKAGE",
         "-enable-experimental-feature AccessLevelOnImport",
         "-swift-version 5",
     ],
@@ -151,6 +152,7 @@ swift_package_language_test(
     name = "package_language_test",
     size = "small",
     expect = [
+        "-DSWIFT_PACKAGE",
         "-default-isolation MainActor",
         "-enable-experimental-feature AccessLevelOnImport",
         "-enable-experimental-feature Extern",
@@ -165,6 +167,7 @@ swift_package_language_test(
     size = "small",
     expect = [
         "-DPACKAGE_DEBUG",
+        "-DSWIFT_PACKAGE",
         "-enable-experimental-feature AccessLevelOnImport",
         "-swift-version 4.2",
         "-swift-version 5",
@@ -177,6 +180,7 @@ swift_package_release_test(
     size = "small",
     expect = [
         "-DPACKAGE_RELEASE",
+        "-DSWIFT_PACKAGE",
         "-enable-experimental-feature AccessLevelOnImport",
         "-swift-version 6",
     ],

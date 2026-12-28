@@ -158,11 +158,13 @@ def _lock_checks():
         ),
     ]
 
+def _headers(path):
+    return [path + "/**/*" + extension for extension in [".h", ".hh", ".hpp", ".hxx", ".inc"]]
+
 def _checks():
     c_targets = build_targets(build_file(_C_PACKAGE))
     targets = build_targets(build_file(_PACKAGE))
     variants = build_targets(build_file(_VARIANTS))
-    headers = ["Sources/CCore/include/**/*" + ext for ext in [".h", ".hh", ".hpp", ".hxx", ".inc"]]
     return [
         expect_equal("a product named like its target has only the package alias", {name: call.kwargs["actual"] for name, call in build_targets(_SAME_NAME).items() if call.kind == "alias"}, {"same": ":Same"}),
         expect_equal("a product named like the package has no second alias", {name: call.kwargs["actual"] for name, call in build_targets(_PACKAGE_NAMED).items() if call.kind == "alias"}, {"A": ":Core"}),
@@ -192,13 +194,14 @@ def _checks():
         expect_equal("a product with another name is an alias", _attrs(targets["Lib"], ["actual"]), struct(kind = "alias", actual = ":LibCore")),
         expect_equal("the only product is the package label", _attrs(targets["lib-pkg"], ["actual"]), struct(kind = "alias", actual = ":Lib")),
         expect_equal(
-            "a C target is a cc_library with its include directory and interop hint that does not fail on upstream warnings",
-            _attrs(c_targets["CCore"], ["srcs", "hdrs", "defines", "includes", "aspect_hints", "warnings_as_errors", "copts"]),
+            "a C target is a cc_library with its include directory, the headers beside its sources, and an interop hint that does not fail on upstream warnings or an absent kind of header",
+            _attrs(c_targets["CCore"], ["srcs", "hdrs", "defines", "local_defines", "includes", "aspect_hints", "warnings_as_errors", "copts"]),
             struct(
                 kind = "cc_library",
-                srcs = _call("+", ["Sources/CCore/ccore.c"], _call("glob", ["Sources/CCore/private/**/*.h"])),
-                hdrs = _call("glob", headers),
+                srcs = _call("+", ["Sources/CCore/ccore.c"], _call("glob", _headers("Sources/CCore"), allow_empty = True, exclude = _headers("Sources/CCore/include"))),
+                hdrs = _call("glob", _headers("Sources/CCore/include"), allow_empty = True),
                 defines = [],
+                local_defines = ["SWIFT_PACKAGE=1"],
                 includes = ["Sources/CCore/include", "Sources/CCore/private"],
                 aspect_hints = [":CCore_hint"],
                 warnings_as_errors = False,
@@ -236,7 +239,7 @@ def _checks():
             _attrs(variants["CLib"], ["srcs", "defines", "includes", "linkopts"]),
             struct(
                 kind = "cc_library",
-                srcs = _call("+", ["Sources/CLib/c.c"], _call("glob", ["Sources/CLib/win/**/*.h"])),
+                srcs = _call("+", ["Sources/CLib/c.c"], _call("glob", _headers("Sources/CLib"), allow_empty = True, exclude = _headers("Sources/CLib/include"))),
                 defines = _call("select", {_LINUX_DEBUG: ["POSIX"], _WINDOWS_DEBUG: []}),
                 includes = _call("select", {_LINUX_DEBUG: ["Sources/CLib/include"], _WINDOWS_DEBUG: ["Sources/CLib/include", "Sources/CLib/win"]}),
                 linkopts = _call("select", {_LINUX_DEBUG: ["-lz"], _WINDOWS_DEBUG: []}),

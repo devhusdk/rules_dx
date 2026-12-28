@@ -158,7 +158,7 @@ def _package_language_impl(ctx):
     for action in actions:
         argv = action.argv
         flags = [" ".join(argv[i:i + 2]) for i in range(len(argv)) if argv[i] in _LANGUAGE_FLAGS]
-        flags += {arg: True for arg in argv if arg.startswith("-DPACKAGE_")}.keys()
+        flags += {arg: True for arg in argv if arg.startswith(("-DPACKAGE_", "-DSWIFT_PACKAGE"))}.keys()
         asserts.equals(env, sorted(ctx.attr.expect), sorted(flags))
     return analysistest.end(env)
 

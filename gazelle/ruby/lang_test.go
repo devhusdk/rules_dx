@@ -128,6 +128,29 @@ func TestGenerateSpecRequiresOptionsFile(t *testing.T) {
 	}
 }
 
+func TestGenerateDepsFollowRequiredGlobs(t *testing.T) {
+	for _, pattern := range []string{
+		`File.expand_path('support/**/*.rb', __dir__)`,
+		`File.expand_path("../support/**/*.rb", __FILE__)`,
+		`File.join(__dir__, "support", "**", "*.rb")`,
+		`"#{__dir__}/support/**/*.rb"`,
+		`"#{File.dirname(__FILE__)}/support/**/*.rb"`,
+	} {
+		for _, call := range []string{"Dir[" + pattern + "].each { |f| require f }\n", "Dir.glob(" + pattern + ").sort.each do |f|\n  require f\nend\n"} {
+			result := fixture.GenerateAt(t, NewLanguage(), "spec", map[string]string{
+				"spec/spec_helper.rb":           call,
+				"spec/support/app.rb":           "module App\n",
+				"spec/support/deep/examples.rb": "module Examples\n",
+				"spec/support/notes.txt":        "not ruby\n",
+			}, []string{"spec_helper.rb"})
+			got := common.MustAs[common.ImportSet](result.Imports[0]).Names
+			if want := []string{"//spec/support/app", "//spec/support/deep/examples"}; !reflect.DeepEqual(got, want) {
+				t.Errorf("%q imports = %v, want %v", call, got, want)
+			}
+		}
+	}
+}
+
 func TestGenerateDeletedSpec(t *testing.T) {
 	const spec = "# gazelle:resolve ruby rspec @gems\n\nruby_test(\n    name = \"demo_spec\",\n    srcs = [\"demo_spec.rb\"],\n    args = [\"$(rootpath demo_spec.rb)\"],\n    main = \"@gems//bin:rspec\",\n    deps = [\"@gems\"],\n)\n"
 	content := map[string]string{"demo_spec.rb": "RSpec.describe 1\n"}

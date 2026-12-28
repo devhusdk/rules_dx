@@ -93,7 +93,16 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		},
 		Parse: func(c []byte) common.ParsedSource { return Parse(c, args.Rel) },
 		ParseAt: func(name string, c []byte) common.ParsedSource {
-			return parseIn(c, args.Rel, path.Join(args.Rel, path.Dir(name)))
+			dir := path.Join(args.Rel, path.Dir(name))
+			parsed := parseIn(c, args.Rel, dir)
+			globbed, err := globImports(args.Config.RepoRoot, args.Rel, dir, c)
+			if err != nil {
+				rep.Fail(common.InPackage(args.Rel), "%s: %v", name, err)
+			}
+			parsed.Imports = append(parsed.Imports, globbed...)
+			slices.Sort(parsed.Imports)
+			parsed.Imports = slices.Compact(parsed.Imports)
+			return parsed
 		},
 		Siblings: func(c []byte) map[string]string { return requiredSiblings(c, args.Rel) },
 		IsStdLib: IsStdLib,

@@ -12,6 +12,7 @@ go_library(
     name = "ruby",
     srcs = [
         "doc.go",
+        "glob.go",
         "lang.go",
         "naming.go",
         "parser.go",

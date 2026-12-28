@@ -55,12 +55,15 @@ type family struct {
 	loadsData      bool
 	references     referencesFunc
 	collect        func(args language.GenerateArgs, rep common.Reporter) (srcs, subcharts []string)
+	isTest         func(name string) bool
 	plan           func(args language.GenerateArgs, r *rule.Rule, files []common.SourceFile)
 	resolved       []string
 	config         string
 }
 
 const sniffBytes = 4096
+
+const testDir = "tests"
 
 var (
 	cfnTemplate   = regexp.MustCompile(`(?m)^(?:AWSTemplateFormatVersion|Resources):`)
@@ -81,7 +84,7 @@ var dedicatedFamilies = []family{
 	{kind: rstKind, target: rstName, defs: "rst:defs.bzl", isSource: isRst},
 	{kind: "sql_library", target: "sql", defs: "sql:defs.bzl", isSource: isSQL},
 	{kind: "make_library", target: "make", defs: "make:defs.bzl", isSource: isMake},
-	{kind: terraformKind, target: terraformEcosystem, defs: "terraform:defs.bzl", isSource: isTerraform, references: terraformReferences, plan: planProviders, resolved: []string{terraformProvidersAttr}},
+	{kind: terraformKind, target: terraformEcosystem, defs: "terraform:defs.bzl", isSource: isTerraform, references: terraformReferences, plan: planProviders, resolved: []string{terraformProvidersAttr}, isTest: isTerraformTest},
 	{kind: "kubernetes_library", target: "kubernetes", defs: "kubernetes:defs.bzl", isSource: isYAML, sniff: isKubernetes},
 	{kind: "api_spec_library", target: "api_spec", defs: "api_spec:defs.bzl", isSource: isAPISpecName, sniff: isAPISpec, sniffAll: true},
 	{kind: helmKind, target: helmTarget, defs: "helm:defs.bzl", isSource: isHelmChart, collect: chartFiles},
@@ -372,6 +375,9 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 		} else {
 			srcs = slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool { return !f.matches(name, heads) })
 		}
+		if f.isTest != nil && len(srcs) > 0 {
+			srcs = append(srcs, testFiles(args, f.isTest, rep)...)
+		}
 		srcs = slices.DeleteFunc(srcs, func(name string) bool { return listed[name] })
 		r := f.rule(entries, srcs, owns)
 		if r == nil {
@@ -442,7 +448,38 @@ func (f family) couldWrite(args language.GenerateArgs, entry string) bool {
 	if f.collect != nil {
 		return local
 	}
+	if local && f.isTest != nil && f.isTest(path.Base(name)) {
+		return !strings.Contains(name, "/") || strings.HasPrefix(name, testDir+"/")
+	}
 	return local && !strings.Contains(name, "/") && f.isSource(name)
+}
+
+func testFiles(args language.GenerateArgs, isTest func(string) bool, rep common.Reporter) []string {
+	var out []string
+	for _, name := range args.RegularFiles {
+		if isTest(name) {
+			out = append(out, name)
+		}
+	}
+	if !slices.Contains(args.Subdirs, testDir) {
+		return out
+	}
+	root := path.Join(args.Rel, testDir)
+	err := common.WalkDir(args.Config, root, func(name string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			common.NoteSkipped(languageName, name, err)
+		case d.IsDir() && (common.IsPackage(args.Config, name) || common.Excluded(args.Config, name) || common.GitIgnored(args.Config, name, true, languageName, rep.Fail) || holdsSource(args.Config, name, isTerraform)):
+			return fs.SkipDir
+		case !d.IsDir() && d.Type().IsRegular() && isTest(d.Name()) && !common.Excluded(args.Config, name) && !common.GitIgnored(args.Config, name, false, languageName, rep.Fail):
+			out = append(out, strings.TrimPrefix(strings.TrimPrefix(name, args.Rel), "/"))
+		}
+		return nil
+	})
+	if err != nil {
+		common.NoteSkipped(languageName, root, err)
+	}
+	return out
 }
 
 func (f family) claims(rel string, srcs []string) []common.Claimant {

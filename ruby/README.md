@@ -15,7 +15,8 @@ an `if`, a variable or `eval_gemfile` is an error that names the line. Then:
    rubygems.org API and writes `ruby.lock.json` and `Gemfile.lock` beside
    `Gemfile`. For a `Gemfile` at the root it also adds the `@gems` hub to
    `MODULE.bazel`. A hub is one Bazel repository that holds a target for every
-   locked package.
+   locked package. If `Gemfile.lock` already exists, dx keeps its platforms and
+   the builds locked for them, and adds the `ruby` platform.
 2. Depend on the whole bundle as `@gems`, or on one gem as `@gems//<name>`.
    `dx generate` adds the gem that a `require` names.
 

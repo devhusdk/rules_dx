@@ -7,7 +7,6 @@ load("@rules_pkg//pkg:providers.bzl", "PackageFilegroupInfo", "PackageFilesInfo"
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//core:platform.bzl", "msvc_crt_static_flag", "platform_labels")
 load("//core:resources.bzl", "dx_light_resources")
-load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//core/quality:sources.bzl", "single_target")
 load(":image_checks.bzl", "oci_image")
 load(":program_runfiles.bzl", "ProgramInfo", "program_aspect")
@@ -33,8 +32,8 @@ def image_binary_name(binary):
     return binary.rsplit("/", 1)[-1]
 
 def image_default_main(base, binary, package):
-    """Returns the entry script or assembly a python, node or dotnet binary label implies, or None."""
-    ext = {"python": ".py", "node": ".js", "dotnet": ".dll"}.get(base)
+    """Returns the entry script a python or node binary label implies, or None."""
+    ext = {"python": ".py", "node": ".js"}.get(base)
     if not ext:
         return None
     pkg = package
@@ -44,13 +43,10 @@ def image_default_main(base, binary, package):
     elif not binary.startswith(":"):
         return None
     name = image_binary_name(binary)
-    path = (pkg + "/" if pkg else "") + name
-    if base == "dotnet":
-        return path + "/" + DOTNET_FRAMEWORK + "/" + name + ext
-    return path + ext
+    return (pkg + "/" if pkg else "") + name + ext
 
 def image_entrypoint(base, app, main = None, main_class = None, runtime = False):
-    """Returns the image entrypoint and environment for a base."""
+    """Returns the image entrypoint and environment for a base; for dotnet only the host, which image_dotnet_entrypoint completes."""
     if base == "python":
         root = "/app/" + app + ".runfiles/_main"
         return [("/opt/python" if runtime else "/usr") + "/bin/python3", root + "/" + main], {"PYTHONPATH": root}
@@ -58,14 +54,20 @@ def image_entrypoint(base, app, main = None, main_class = None, runtime = False)
         return [("/opt/node" if runtime else "/nodejs") + "/bin/node", "/app/" + app + ".runfiles/_main/" + main], {}
     if base == "dotnet":
         if runtime:
-            return ["/opt/dotnet/dotnet", "/app/" + app + ".dll.runfiles/_main/" + main], {
+            return ["/opt/dotnet/dotnet"], {
                 "DOTNET_ROOT": "/opt/dotnet",
                 "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT": "1",
             }
-        return ["/usr/bin/dotnet", "/app/" + app + ".dll.runfiles/_main/" + main], {}
+        return ["/usr/bin/dotnet"], {}
     if base == "java":
         return [("/opt/java" if runtime else "/usr") + "/bin/java", "-cp", "/app/lib/*", main_class or "@/app/lib/main.args"], {}
     return ["/app/" + app], {}
+
+def image_dotnet_entrypoint(host, root, workspace, runtime_config = None, main = ""):
+    """Returns the image entrypoint that runs main, or else the assembly next to runtime_config, from the runfiles in /app of the file root."""
+    runfiles = "/app/" + root + ".runfiles"
+    assembly = main or runtime_config.removesuffix(".runtimeconfig.json") + ".dll"
+    return [host, "exec", "--additionalprobingpath", runfiles, paths.normalize("%s/%s/%s" % (runfiles, workspace, assembly))]
 
 _EXTRA_RUSTC_FLAG = str(Label("@rules_rust//rust/settings:extra_rustc_flag"))
 
@@ -90,9 +92,13 @@ def image_program_link(root, workspace, short_path, program):
     path = paths.normalize("%s.runfiles/%s/%s" % (root, workspace, short_path))
     return path, "../" * path.count("/") + program
 
-_ProgramLinksInfo = provider(
-    doc = "The runfiles of an image's binary that are the program itself.",
-    fields = {"links": "Dict of String to String: path in /app to the relative link target."},
+_AppInfo = provider(
+    doc = "How an image's binary is laid out in /app.",
+    fields = {
+        "links": "Dict of String to String: path in /app of a runfile that is the program itself to the relative link target.",
+        "root": "String: name of the file in /app that the runfiles folder is named after.",
+        "runtime_config": "File: the .runtimeconfig.json of a .NET binary, or None.",
+    },
 )
 
 def _for_platform_impl(ctx):
@@ -103,9 +109,13 @@ def _for_platform_impl(ctx):
     same = program.same if program.executable in files else []
     kept = []
     links = {}
+    root = files[0].basename
+    runtime_configs = []
+    if OutputGroupInfo in binary:
+        runtime_configs = getattr(binary[OutputGroupInfo], "runtimeconfig_json", depset()).to_list()
     for f in runfiles.files.to_list():
         if f in same:
-            path, target = image_program_link(files[0].basename, ctx.workspace_name, f.short_path, program.executable.basename)
+            path, target = image_program_link(root, ctx.workspace_name, f.short_path, program.executable.basename)
             links[path] = target
         elif image_app_runfile(f.short_path, ctx.attr.runtime_repo):
             kept.append(f)
@@ -118,7 +128,11 @@ def _for_platform_impl(ctx):
                 root_symlinks = runfiles.root_symlinks,
             ),
         ),
-        _ProgramLinksInfo(links = links),
+        _AppInfo(
+            links = links,
+            root = root,
+            runtime_config = runtime_configs[0] if runtime_configs else None,
+        ),
     ]
 
 _for_platform = rule(
@@ -140,7 +154,7 @@ _for_platform = rule(
 )
 
 def _program_links_impl(ctx):
-    links = ctx.attr.binary[_ProgramLinksInfo].links
+    links = ctx.attr.binary[_AppInfo].links
     return [
         DefaultInfo(),
         PackageFilegroupInfo(
@@ -160,8 +174,37 @@ _program_links = rule(
         "binary": attr.label(
             doc = "The binary built for the platform.",
             mandatory = True,
-            providers = [_ProgramLinksInfo],
+            providers = [_AppInfo],
         ),
+    },
+)
+
+def _dotnet_entrypoint_impl(ctx):
+    app = ctx.attr.binary[_AppInfo]
+    if not ctx.attr.main and not app.runtime_config:
+        fail("%s: %s has no .runtimeconfig.json; set main on oci_image_from_binary to the workspace path of the assembly" % (ctx.label.name, ctx.attr.binary.label))
+    out = ctx.actions.declare_file(ctx.label.name + ".txt")
+    entrypoint = image_dotnet_entrypoint(
+        ctx.attr.host,
+        app.root,
+        ctx.workspace_name,
+        app.runtime_config.short_path if app.runtime_config else None,
+        ctx.attr.main,
+    )
+    ctx.actions.write(out, "\n".join(entrypoint) + "\n")
+    return [DefaultInfo(files = depset([out]))]
+
+_dotnet_entrypoint = rule(
+    implementation = _dotnet_entrypoint_impl,
+    doc = "Writes the entrypoint that runs the assembly of a .NET binary, one word per line.",
+    attrs = {
+        "binary": attr.label(
+            doc = "The binary built for the platform.",
+            mandatory = True,
+            providers = [_AppInfo],
+        ),
+        "host": attr.string(doc = "Path in the image of the dotnet host.", mandatory = True),
+        "main": attr.string(doc = "Workspace path of the assembly to run instead of the binary's own."),
     },
 )
 
@@ -370,6 +413,15 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 mode = "0755",
                 package_dir = "/app",
             )
+        image_command = entrypoint
+        if base == "dotnet":
+            _dotnet_entrypoint(
+                name = name + "_entrypoint" + suffix,
+                binary = name + "_binary" + suffix,
+                host = entrypoint[0],
+                main = main,
+            )
+            image_command = name + "_entrypoint" + suffix
         layers = [name + "_layer" + suffix]
         if runtime:
             layout = IMAGE_RUNTIME_LAYOUT[base]
@@ -401,7 +453,7 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
         oci_image(
             name = image,
             base = name + "_base" + suffix,
-            entrypoint = entrypoint,
+            entrypoint = image_command,
             env = env,
             structure_tests = structure_tests,
             tags = (tags or []) if single else (tags or []) + ["dx-public-" + name],

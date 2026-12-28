@@ -79,7 +79,7 @@ def image_options_error(binary, base, platforms, main = None, main_class = None,
         return "oci_image_from_binary: want one platform per architecture, got " + ", ".join(platforms)
     if runtime and base not in IMAGE_RUNTIMES:
         return "oci_image_from_binary: runtime only applies to the python, java, node and dotnet bases"
-    if base in ("python", "node", "dotnet") and not main:
+    if base in ("python", "node") and not main:
         return "oci_image_from_binary: base '" + base + "' needs main, the workspace path of the entry script"
     if base not in ("python", "java", "node", "dotnet") and (main or main_class):
         return "oci_image_from_binary: main and main_class only apply to the python, java, node and dotnet bases"

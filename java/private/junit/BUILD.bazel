@@ -43,6 +43,7 @@ java_library(
     name = "report",
     srcs = [
         "src/dx/junit/OpenStream.java",
+        "src/dx/junit/PrematureExit.java",
         "src/dx/junit/TestReport.java",
     ],
     visibility = ["//visibility:public"],

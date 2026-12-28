@@ -13,7 +13,7 @@ use std::fs::{self, File};
 use std::io::{self, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 
-use super::apply::drop_download;
+use super::apply::{Dropped, drop_download};
 use super::plan::{
     bazel_pins, drop_binary, free_slot_bases, orphan_kept_because, unpinned_bazel,
     unused_install_bases,
@@ -126,7 +126,7 @@ fn sweep_at(pool: &Pool, host: &dyn Host, now: u64) -> Option<Warning> {
     for entry in scan_downloads(&stores, &|| host.interrupted()) {
         if host.interrupted().is_none()
             && now.saturating_sub(entry.used) >= STALE_AFTER_SECS
-            && drop_download(host, &entry)
+            && drop_download(host, &entry) == Dropped::Removed
         {
             downloads = downloads.saturating_add(1);
         }

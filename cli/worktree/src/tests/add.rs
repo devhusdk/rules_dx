@@ -1526,7 +1526,7 @@ fn assert_prune_keeps(cases: &[(Blocker, &str)]) {
             .skipped_slots
             .iter()
             .filter(|skipped| skipped.slot == slot)
-            .map(|skipped| (skipped.slot, skipped.reason))
+            .map(|skipped| (skipped.slot, skipped.reason.as_ref()))
             .collect();
         assert_eq!(skipped, vec![(slot, reason)], "{blocker:?}");
         assert!(kept.exists(), "{blocker:?}");

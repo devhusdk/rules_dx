@@ -477,7 +477,9 @@ and `<name>_bin` is the binary. `size`, `timeout`, `args`, `data`, `env`,
 `flaky`, `shard_count`, `local`, `target_compatible_with` and `visibility` go
 to the test. `tags` goes to both. The other attributes go to the binary. The
 test writes `dx-bench.json` with one row per benchmark, in real time and in the
-unit the benchmark reports.
+unit the benchmark reports. A benchmark that calls `SkipWithError` fails the
+test, which prints its name and message. `SkipWithMessage` leaves the benchmark
+out and passes.
 
 ## API docs
 

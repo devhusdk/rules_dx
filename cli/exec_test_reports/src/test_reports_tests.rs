@@ -570,6 +570,7 @@ fn a_test_xml_over_the_artifact_limit_is_an_evidence_gap_naming_the_file() {
             &summaries,
             &account::CappedArtifacts { limit },
             Evidence::default(),
+            false,
             &mut Vec::new(),
         );
         let found: usize = collected.suites.iter().map(|suite| suite.1.len()).sum();

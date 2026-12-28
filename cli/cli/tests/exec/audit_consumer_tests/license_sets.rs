@@ -285,11 +285,8 @@ fn consumer_license_evaluates_the_packages_of_every_set() {
         })
         .collect();
     harness.write_source("license.toml", &inventory);
-    let (licensed_code, licensed_out, licensed_err) = run_with(
-        &["license", "--output=json"],
-        &runner,
-        &harness,
-    );
+    let (licensed_code, licensed_out, licensed_err) =
+        run_with(&["license", "--output=json"], &runner, &harness);
     assert_eq!(licensed_code, 0i32, "{licensed_out}{licensed_err}");
     assert_eq!(
         event_codes(&json_events(&licensed_out)),

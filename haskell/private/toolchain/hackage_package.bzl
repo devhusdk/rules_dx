@@ -1,8 +1,8 @@
 """The cached repository rule that fetches one Hackage package."""
 
 load("//core:fetch.bzl", "fetch_pinned")
-load(":packages.bzl", "cabal_libraries", "is_sha256", "package_build")
 load("//core:package_metadata.bzl", "write_repo_metadata")
+load(":packages.bzl", "cabal_libraries", "is_sha256", "package_build")
 
 visibility(["//haskell/..."])
 

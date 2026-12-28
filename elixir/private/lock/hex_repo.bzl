@@ -1,8 +1,8 @@
 """The cached hex repository: the locked Hex releases of one dx lock."""
 
+load("//core:package_metadata.bzl", "with_package_metadata", "write_locked_metadata")
 load("//elixir/private:hex.bzl", "hex_extract")
 load("//elixir/private:sources.bzl", "ELIXIR_SOURCE_GLOBS")
-load("//core:package_metadata.bzl", "with_package_metadata", "write_locked_metadata")
 
 visibility(["//elixir/..."])
 

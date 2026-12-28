@@ -1,6 +1,7 @@
 package python
 
 import (
+	"cmp"
 	"path"
 	"path/filepath"
 	"slices"
@@ -90,19 +91,23 @@ func maturinAt(c *config.Config, rel string) *maturinModule {
 	return nil
 }
 
-func maturinRule(args language.GenerateArgs, pkgDotted string) (*rule.Rule, []common.ImportRef, error) {
+func maturinRule(args language.GenerateArgs, pkgDotted string, generated []*rule.Rule) (*rule.Rule, []common.ImportRef, error) {
 	module := maturinAt(args.Config, args.Rel)
 	if module == nil {
 		return nil, nil, nil
 	}
 	target := maturinTarget{project: module.project}
-	if existing := common.ExistingRule(args.File, extensionKind, module.name); existing != nil {
+	name := extensionName(args.File, module.name, generated)
+	if existing := common.ExistingRule(args.File, extensionKind, name); existing != nil {
 		if existing.Attr("srcs") != nil {
 			return nil, nil, nil
 		}
 		target.library = existing.AttrString("library")
 	}
-	r := rule.NewRule(extensionKind, module.name)
+	r := rule.NewRule(extensionKind, name)
+	if name != module.name {
+		r.SetAttr("module_name", module.name)
+	}
 	r.SetPrivateAttr(maturinExt, target)
 	stub := module.name + ".pyi"
 	if !slices.Contains(args.RegularFiles, stub) {
@@ -115,6 +120,22 @@ func maturinRule(args language.GenerateArgs, pkgDotted string) (*rule.Rule, []co
 	}
 	refs, err := importRefs(ParseModule(content).Imports, packageOf(stub, pkgDotted))
 	return r, refs, err
+}
+
+func extensionName(f *rule.File, module string, generated []*rule.Rule) string {
+	if common.ExistingRule(f, extensionKind, module) != nil {
+		return module
+	}
+	taken := func(r *rule.Rule) bool { return r.Name() == module && r.Kind() != extensionKind }
+	if slices.ContainsFunc(generated, taken) || f != nil && slices.ContainsFunc(f.Rules, taken) {
+		return module + "_extension"
+	}
+	return module
+}
+
+func extensionModule(r *rule.Rule) string {
+	parts := strings.Split(cmp.Or(r.AttrString("module_name"), r.Name()), ".")
+	return parts[len(parts)-1]
 }
 
 func maturinCrate(pkg string) resolve.ImportSpec {

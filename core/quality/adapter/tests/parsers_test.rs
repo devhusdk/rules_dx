@@ -653,7 +653,7 @@ mod tests {
             jvm_unused_deps::parse_unused_dependencies("javac", input, input).map(|_| Vec::new())
         }),
         ("jvm_missing_dependencies", |input, _| {
-            jvm_unused_deps::parse_missing_dependencies("javac", input, input).map(|_| Vec::new())
+            jvm_unused_deps::parse_missing_dependencies("javac", input, input, input).map(|_| Vec::new())
         }),
         ("scalac_unused_dependencies", |input, _| {
             jvm_unused_deps::parse_scalac_unused_dependencies(input, input).map(|_| Vec::new())
@@ -755,7 +755,7 @@ mod tests {
         let mut jdeps = jdeps_entry("out/annotations.jar", 1);
         jdeps.extend(jdeps_entry("out/gson.jar", 0));
         let missing =
-            jvm_unused_deps::parse_missing_dependencies("javac", map.as_bytes(), &jdeps).unwrap();
+            jvm_unused_deps::parse_missing_dependencies("javac", map.as_bytes(), &jdeps, br#"{"tool":"javac","exit":0,"diagnostics":[]}"#).unwrap();
         let labels: Vec<&str> = missing.iter().map(|dep| dep.label.as_str()).collect();
         assert_eq!(labels, ["@m//:gson"]);
     }

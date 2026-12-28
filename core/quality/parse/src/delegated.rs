@@ -710,9 +710,12 @@ fn jvm_missing(
     let Some((name, map, jdeps)) = jvm_inputs(tool_id, upstream) else {
         return Ok(Vec::new());
     };
+    let Some(log) = upstream.ending(".json") else {
+        return Ok(Vec::new());
+    };
     parsed(
         tool_id,
-        jvm_unused_deps::parse_missing_dependencies(name, map, jdeps),
+        jvm_unused_deps::parse_missing_dependencies(name, map, jdeps, &log.bytes),
     )
 }
 

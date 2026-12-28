@@ -106,7 +106,8 @@ maven_deploy(
 )
 ```
 
-- `jar`, `pom`: required. The files to upload.
+- `jar`, `pom`: required. The files to upload. The name of the pom must end in
+  `.pom`.
 - `group`: required. The Maven group id.
 - `artifact`: defaults to `name`.
 - `sources`, `javadoc`: optional. One `.jar` each, staged as
@@ -538,10 +539,39 @@ binaries are skipped. Set `check_imports = False` to turn the check off.
 
 To ship the pinned GCC's `libstdc++.so.6` and `libgcc_s.so.1`, use
 `@rules_dx//cc:gcc_linux_libstdcxx`. It is an `app_local` runtime with the
-GCC Runtime Library Exception notice. Build the app with
-`extra_features = ["dynamic_libstdcxx"]` on `cc_toolchain_binary`, which
-adds `-Wl,-rpath,$ORIGIN`. List it in `runtime` next to
-`@rules_dx//cc:gcc_linux_glibc`.
+GCC Runtime Library Exception notice. Turn on GCC in `.bazelrc`:
+
+```text
+build --@rules_dx//cc:compiler=gcc
+```
+
+Then link the app dynamically and list both runtimes:
+
+```starlark
+load("@rules_dx//cc:defs.bzl", "cc_binary")
+load("@rules_dx//deploy:defs.bzl", "consumer_archive")
+
+cc_binary(
+    name = "tool",
+    srcs = ["tool.cc"],
+    features = ["dynamic_libstdcxx"],
+    linkstatic = False,
+)
+
+consumer_archive(
+    name = "tool_release",
+    app = ":tool",
+    min_runtime = "glibc-2.28",
+    notice = "NOTICE",
+    runtime = [
+        "@rules_dx//cc:gcc_linux_glibc",
+        "@rules_dx//cc:gcc_linux_libstdcxx",
+    ],
+)
+```
+
+Set `linkstatic = True` on each `cc_library` the app uses. Without it, the
+library becomes a `.so` file of its own that you must ship too.
 
 Examples: [Qt packaging](../qt/README.md#packaging) and
 [qt-rust](../qt/tests/fixtures/qt_rust/app/BUILD.bazel).
@@ -732,7 +762,8 @@ github_deploy(
 )
 ```
 
-- `artifacts`: required. The files to attach. Asset names must be unique.
+- `artifacts`: required. Targets that build the files to attach. Put a file
+  from your source tree in a `filegroup`. Asset names must be unique.
   An empty list creates a draft with release notes only.
 - `release_tag`: the tag. Defaults to `v0.0.0-dryrun`.
 - `tag_from_head`: `True` uses the tag that points at HEAD. Defaults to
@@ -1682,7 +1713,9 @@ pypi_deploy(
   directory.
 - `wheel`: required. One `.whl` file named
   `name-version-python-abi-platform.whl`. An optional build tag adds a sixth
-  field. Native wheels come from `py_wheel`. `pypi_deploy` never rebuilds an
+  field. To build one, add `bazel_dep(name = "rules_python", version = "...")`
+  to `MODULE.bazel` and load `py_wheel` from
+  `@rules_python//python:packaging.bzl`. `pypi_deploy` never rebuilds an
   extension from the sdist.
 - `sdist`: optional. One `.tar.gz` file named `name-version.tar.gz`. Its
   project and version must match the wheel's.

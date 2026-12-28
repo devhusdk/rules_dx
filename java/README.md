@@ -68,6 +68,52 @@ Resources are in a jar, also in tests. `Paths.get(url.toURI())` and
 `new File(url.getFile())` on a URL from `getResource` then fail, although they
 work with Maven. Read the resource with `getResourceAsStream`.
 
+### Spring Boot
+
+`dx generate` gives a target the libraries and folders that its code imports.
+A Spring Boot app also needs what no file imports: the starters, a database
+driver, and the folders where Spring looks for your classes. List them once,
+in a library next to the main class, such as `src/main/java/shop/BUILD.bazel`:
+
+```starlark
+load("@rules_dx//java:defs.bzl", "java_binary", "java_library")
+
+java_library(
+    name = "app",
+    visibility = ["//visibility:public"],
+    runtime_deps = [
+        ":shop",
+        "//src/main/java/shop/web",
+        "@maven//:org_springframework_boot_spring_boot_starter_webmvc",
+    ],
+)
+
+java_binary(
+    name = "ShopApplication",
+    main_class = "shop.ShopApplication",
+    runtime_deps = [":app"],
+)
+```
+
+Without the starter, the app prints the Spring banner and stops. Take the
+libraries from the `runtimeOnly` and starter lines of your old build.
+
+A test that starts Spring needs the library and the test starters too. Add them
+with `# keep`, so that `dx generate` leaves them there:
+
+```starlark
+    runtime_deps = [
+        "//src/main/java/shop:app",  # keep
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+        "@maven//:org_springframework_boot_spring_boot_starter_webmvc_test",  # keep
+    ],
+```
+
+If a test stops at `cannot access HttpServletResponse`, add
+`@maven//:org_apache_tomcat_embed_tomcat_embed_core` to its `deps`, also with
+`# keep`.
+
 ### Native methods
 
 A C or C++ library that includes `<jni.h>` needs

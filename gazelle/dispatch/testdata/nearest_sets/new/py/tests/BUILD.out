@@ -2,12 +2,13 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//python:defs.bzl", "python_test")
 
 python_test(
-    name = "fetch_test",
-    srcs = ["fetch_test.py"],
+    name = "test_six",
+    srcs = ["test_six.py"],
+    dep_group = "new",
     imports = ["."],
     deps = [
-        "@pypi//requests",
-        "@tools//pytest",
+        "@pypi_new_py//pytest",
+        "@pypi_new_py//six",
     ],
 )
 

@@ -2,12 +2,15 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//python:defs.bzl", "python_test")
 
 python_test(
-    name = "report_test",
-    srcs = ["report_test.py"],
+    name = "test_helper",
+    srcs = [
+        "test_helper.py",
+        "test_helper.pyi",
+    ],
     imports = ["."],
     deps = [
-        "@pypi//coverage",
-        "@tools//pytest",
+        "//pkg/demo:helper",
+        "@pypi//pytest",
     ],
 )
 

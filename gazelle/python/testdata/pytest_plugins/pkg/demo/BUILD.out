@@ -2,17 +2,7 @@
 # gazelle:dx_ignore_import python ignored_plugin
 
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//python:defs.bzl", "python_library", "python_test")
-
-python_test(
-    name = "builtin_test",
-    srcs = ["builtin_test.py"],
-    imports = ["."],
-    deps = [
-        ":conftest",
-        "@pypi//pytest",
-    ],
-)
+load("@rules_dx//python:defs.bzl", "python_library")
 
 python_library(
     name = "capture",
@@ -42,38 +32,6 @@ python_library(
     srcs = ["http_fixtures.py"],
     imports = ["."],
     visibility = ["//visibility:public"],
-)
-
-python_test(
-    name = "local_test",
-    srcs = ["local_test.py"],
-    imports = ["."],
-    deps = [
-        ":conftest",
-        "@pypi//pytest",
-    ],
-)
-
-python_test(
-    name = "plugin_test",
-    srcs = ["plugin_test.py"],
-    imports = ["."],
-    deps = [
-        ":conftest",
-        ":http_fixtures",
-        "//pkg/vendor:mapped",
-        "@pypi//pytest",
-    ],
-)
-
-python_test(
-    name = "prefixed_test",
-    srcs = ["prefixed_test.py"],
-    imports = ["."],
-    deps = [
-        ":conftest",
-        "@pypi//pytest",
-    ],
 )
 
 starlark_library(

@@ -1,0 +1,50 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_test")
+
+python_test(
+    name = "test_builtin",
+    srcs = ["test_builtin.py"],
+    imports = ["."],
+    deps = [
+        "//pkg/demo:conftest",
+        "@pypi//pytest",
+    ],
+)
+
+python_test(
+    name = "test_local",
+    srcs = ["test_local.py"],
+    imports = ["."],
+    deps = [
+        "//pkg/demo:conftest",
+        "@pypi//pytest",
+    ],
+)
+
+python_test(
+    name = "test_plugin",
+    srcs = ["test_plugin.py"],
+    imports = ["."],
+    deps = [
+        "//pkg/demo:conftest",
+        "//pkg/demo:http_fixtures",
+        "//pkg/vendor:mapped",
+        "@pypi//pytest",
+    ],
+)
+
+python_test(
+    name = "test_prefixed",
+    srcs = ["test_prefixed.py"],
+    imports = ["."],
+    deps = [
+        "//pkg/demo:conftest",
+        "@pypi//pytest",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

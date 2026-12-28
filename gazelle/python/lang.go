@@ -129,10 +129,10 @@ func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 	var specs, provided []resolve.ImportSpec
 	srcs := common.LocalSources(f, r, "srcs")
 	for _, src := range srcs {
-		if IsTestFile(src) {
+		p := path.Join(pkg, src)
+		if IsTestFile(p) {
 			continue
 		}
-		p := path.Join(pkg, src)
 		stub := strings.HasSuffix(src, ".pyi")
 		if stub && slices.Contains(srcs, strings.TrimSuffix(src, "i")) {
 			continue
@@ -496,7 +496,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	sort.Strings(sources)
-	tests := testSources(args, sources, rep)
+	tests := testSources(args, sources)
 	sourceKind := func(src string) string {
 		if tests[src] {
 			return testKind
@@ -578,9 +578,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		writes.files[src] = program{}
 	}
 	for _, src := range sources {
-		if namedLikeTest(src) && misnamedIn(args.Dir, src) {
-			file := path.Join(args.Rel, src)
-			rep.Fail(common.InPackage(args.Rel), "python: %s holds tests, and test files are named *_test.py: git mv %s %s", file, file, testNameFor(file))
+		if file := path.Join(args.Rel, src); namedLikeTest(file) && misnamedIn(args.Dir, src, file) {
+			rep.Fail(common.InPackage(args.Rel), "python: %s holds tests, and test files are tests/test_*.py: %s", file, testMove(file, projectDir(args.Config, args.Rel)))
 		}
 		test, kind := tests[src], sourceKind(src)
 		if leftAlone(src, kind) {
@@ -1013,7 +1012,7 @@ func staleRules(args language.GenerateArgs, tests map[string]bool) func(*rule.Ru
 		case libraryKind:
 			return common.OwnsByName(args, "")(r) || lostOwnFile(r) || tests[generatedFor(r)]
 		case testKind:
-			return r.AttrString("runner") == "" && (!common.HasSourcesOnDisk(args, r) || IsTestFile(generatedFor(r))) || r.AttrString("runner") == "plain" && lostOwnFile(r)
+			return r.AttrString("runner") == "" && (!common.HasSourcesOnDisk(args, r) || IsTestFile(path.Join(args.Rel, generatedFor(r)))) || r.AttrString("runner") == "plain" && lostOwnFile(r)
 		case benchKind:
 			return !common.HasSourcesOnDisk(args, r)
 		case binaryKind:
@@ -1025,9 +1024,9 @@ func staleRules(args language.GenerateArgs, tests map[string]bool) func(*rule.Ru
 	}
 }
 
-func misnamedIn(dir, src string) bool {
+func misnamedIn(dir, src, file string) bool {
 	content, err := common.ReadSource(filepath.Join(dir, src))
-	return err == nil && misnamedTest(src, ParseModule(content))
+	return err == nil && misnamedTest(file, ParseModule(content))
 }
 
 func init() {

@@ -53,7 +53,7 @@ def greet(name: str) -> str:
 
 Import a module by its file name: `hello/hello.py` is `hello`.
 
-Create `hello/hello_test.py`.
+Create `hello/tests/test_hello.py`.
 
 ```python
 """Tests for the greeting helper."""

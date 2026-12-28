@@ -33,7 +33,7 @@ python_test(
 python_test(
     name = "embed_snippets_unit_test",
     srcs = [
-        "embed_snippets_unit_test.py",
+        "tests/test_embed_snippets_unit.py",
     ],
     dep_group = "hello",
     imports = ["."],

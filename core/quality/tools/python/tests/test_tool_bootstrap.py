@@ -6,7 +6,7 @@ import pathlib
 import sys
 from collections.abc import Iterable, Iterator
 
-sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
+sys.path.insert(0, str(pathlib.Path(__file__).absolute().parents[1]))
 
 import pytest
 from link_directory import link_directory

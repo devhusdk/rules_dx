@@ -10,7 +10,7 @@ from unittest import mock
 
 from tool_bootstrap import Dynamic
 
-sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
+sys.path.insert(0, str(pathlib.Path(__file__).absolute().parents[1]))
 
 import griffe_dump
 import pytest

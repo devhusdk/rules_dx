@@ -61,7 +61,7 @@ run_binary(
 
 python_test(
     name = "applied_patches_test",
-    srcs = ["applied_patches_test.py"],
+    srcs = ["tests/test_applied_patches.py"],
     data = [
         ":module_patches.json",
         ":module_srcs",
@@ -92,7 +92,7 @@ nested_bazel_test(
 
 python_test(
     name = "pycache_symlinks_test",
-    srcs = ["pycache_symlinks_test.py"],
+    srcs = ["tests/test_pycache_symlinks.py"],
     data = ["@rules_python//python:repositories"],
     dep_group = "dx-python-tools-test",
     env = {"RULES_PYTHON_BZL": "$(rootpaths @rules_python//python:repositories)"},
@@ -105,7 +105,7 @@ python_test(
 
 python_test(
     name = "shipped_index_test",
-    srcs = ["shipped_index_test.py"],
+    srcs = ["tests/test_shipped_index.py"],
     data = [
         "@rules_py//py/private/interpreter:extension",
     ],
@@ -119,7 +119,7 @@ python_test(
 
 python_test(
     name = "reproducible_repos_test",
-    srcs = ["reproducible_repos_test.py"],
+    srcs = ["tests/test_reproducible_repos.py"],
     data = [
         ":module_patches.json",
         ":module_srcs",
@@ -139,8 +139,8 @@ python_binary(
 python_test(
     name = "upstream_test",
     srcs = [
+        "tests/test_upstream.py",
         "upstream.py",
-        "upstream_test.py",
     ],
     dep_group = "dx-python-tools-test",
     imports = ["."],

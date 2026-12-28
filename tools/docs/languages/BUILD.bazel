@@ -28,7 +28,7 @@ python_binary(
 python_test(
     name = "languages_links_test",
     srcs = [
-        "languages_links_test.py",
+        "tests/test_languages_links.py",
     ],
     dep_group = "hello",
     imports = ["."],

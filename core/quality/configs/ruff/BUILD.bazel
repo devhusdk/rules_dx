@@ -33,7 +33,7 @@ dx_tool_config(
 python_test(
     name = "exclusions_test",
     size = "small",
-    srcs = ["exclusions_test.py"],
+    srcs = ["tests/test_exclusions.py"],
     data = ["config.toml"],
     dep_group = "hello",
     env = {"RUFF_TOML": "$(rootpath config.toml)"},

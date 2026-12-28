@@ -4,7 +4,7 @@ import pathlib
 import subprocess
 import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
+sys.path.insert(0, str(pathlib.Path(__file__).absolute().parents[1]))
 
 import ford_dump
 

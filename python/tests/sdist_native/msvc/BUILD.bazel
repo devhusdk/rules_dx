@@ -86,7 +86,7 @@ msvc_sdist_tests(
 
 python_test(
     name = "build_helper_msvc_test",
-    srcs = ["build_helper_msvc_test.py"],
+    srcs = ["test_build_helper_msvc.py"],
     data = [
         "@rules_py//uv/private/pep517_whl/tools:build_helper.py",
         "@rules_rust//cargo:current_cargo_toolchain",
@@ -97,7 +97,7 @@ python_test(
         "CARGO": "$(rootpath @rules_rust//cargo:current_cargo_toolchain)",
     },
     imports = ["."],
-    main = "build_helper_msvc_test.py",
+    main = "test_build_helper_msvc.py",
     runner = "plain",
 )
 

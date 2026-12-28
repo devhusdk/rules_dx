@@ -37,7 +37,7 @@ js_binary(
 
 python_test(
     name = "ctrl_break_test",
-    srcs = ["ctrl_break_test.py"],
+    srcs = ["test_ctrl_break.py"],
     args = [
         "$(rootpath :interrupted)",
         "$(rootpath interrupted.py)",
@@ -49,27 +49,27 @@ python_test(
         ":interrupted_js",
     ],
     imports = ["."],
-    main = "ctrl_break_test.py",
+    main = "test_ctrl_break.py",
     runner = "plain",
     target_compatible_with = _WINDOWS,
 )
 
 python_test(
     name = "launch_test",
-    srcs = ["launch_test.py"],
+    srcs = ["test_launch.py"],
     args = ["$(rootpath :app)"],
     data = [":app"],
     imports = ["."],
-    main = "launch_test.py",
+    main = "test_launch.py",
     runner = "plain",
     target_compatible_with = _WINDOWS,
 )
 
 python_test(
     name = "regular_files_test",
-    srcs = ["regular_files_test.py"],
+    srcs = ["test_regular_files.py"],
     imports = ["."],
-    main = "regular_files_test.py",
+    main = "test_regular_files.py",
     runner = "plain",
     target_compatible_with = _WINDOWS,
     deps = [":first_party"],

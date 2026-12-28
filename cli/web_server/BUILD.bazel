@@ -13,7 +13,7 @@ python_library(
 
 python_test(
     name = "web_server_test",
-    srcs = ["web_server_test.py"],
+    srcs = ["tests/test_web_server.py"],
     dep_group = "hello",
     imports = ["."],
     deps = [
@@ -26,7 +26,7 @@ python_test(
 
 python_test(
     name = "web_server_symlink_test",
-    srcs = ["web_server_symlink_test.py"],
+    srcs = ["tests/test_web_server_symlink.py"],
     dep_group = "hello",
     imports = ["."],
     deps = [

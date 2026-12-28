@@ -4,7 +4,7 @@ load("//python:defs.bzl", "python_library", "python_test")
 python_test(
     name = "login_test",
     testonly = True,
-    srcs = ["login_test.py"],
+    srcs = ["test_login.py"],
     dep_group = "hello",
     imports = ["."],
     deps = [

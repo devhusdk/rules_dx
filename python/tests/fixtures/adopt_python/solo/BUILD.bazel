@@ -12,7 +12,7 @@ python_library(
 python_test(
     name = "pure_test",
     testonly = True,
-    srcs = ["pure_test.py"],
+    srcs = ["test_pure.py"],
     dep_group = "hello",
     imports = ["."],
     deps = [
@@ -25,7 +25,7 @@ python_test(
 
 python_test(
     name = "pure_unittest_test",
-    srcs = ["pure_unittest_test.py"],
+    srcs = ["test_pure_unittest.py"],
     dep_group = "hello",
     imports = ["."],
     runner = "plain",

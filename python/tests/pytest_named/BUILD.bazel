@@ -12,7 +12,7 @@ python_library(
 python_test(
     name = "skipped_module_test",
     size = "small",
-    srcs = ["skipped_module_test.py"],
+    srcs = ["test_skipped_module.py"],
     dep_group = "hello",
     imports = ["."],
     deps = [
@@ -26,7 +26,7 @@ python_test(
 python_test(
     name = "ignored_file_test",
     size = "small",
-    srcs = ["ignored_file_test.py"],
+    srcs = ["test_ignored_file.py"],
     dep_group = "hello",
     imports = ["."],
     deps = [
@@ -39,7 +39,7 @@ python_test(
 
 python_test(
     name = "empty_subject_test",
-    srcs = ["empty_test.py"],
+    srcs = ["test_empty.py"],
     dep_group = "hello",
     imports = ["."],
     tags = ["manual"],

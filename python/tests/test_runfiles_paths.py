@@ -11,7 +11,7 @@ _HERE = Path(__file__).resolve().parent
 
 def test_resolve_finds_only_declared_files() -> None:
     """Look beside this file for a data file and for one that is not in data."""
-    assert (_HERE / "temp_dir_test.py").is_file()
+    assert (_HERE / "test_temp_dir.py").is_file()
     assert not (_HERE / "BUILD.bazel").exists()
 
 

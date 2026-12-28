@@ -60,7 +60,7 @@ def workspace_root() -> pathlib.Path:
         The workspace root.
 
     """
-    return pathlib.Path(__file__).resolve().parents[4]
+    return pathlib.Path(__file__).resolve().parents[5]
 
 
 def declarations() -> list[tuple[str, Attrs]]:

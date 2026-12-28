@@ -9,7 +9,7 @@ import tempfile
 from collections.abc import Iterator
 from unittest import mock
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 import pytest
 import update
@@ -269,7 +269,7 @@ class TestTrivyPin:
 
         """
         platforms = update.TOOLS["trivy"]["platforms"]
-        lock_path = pathlib.Path(__file__).resolve().parent / "tools.lock.json"
+        lock_path = pathlib.Path(__file__).resolve().parents[1] / "tools.lock.json"
         locked = json.loads(lock_path.read_text(encoding="utf-8"))["trivy"]
         assert {key: artifact["url"] for key, artifact in locked.items()} == {
             key: platform["url"] for key, platform in platforms.items()
@@ -593,7 +593,7 @@ class TestLock:
         None
 
         """
-        path = pathlib.Path(__file__).resolve().parent / "tools.lock.json"
+        path = pathlib.Path(__file__).resolve().parents[1] / "tools.lock.json"
         text = path.read_text(encoding="utf-8")
         locked = json.loads(text)
         assert text == update.lock_content(locked)

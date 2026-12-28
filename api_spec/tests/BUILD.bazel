@@ -143,7 +143,7 @@ python_client_config_test(
 
 python_test(
     name = "client_python_test",
-    srcs = ["client_python_test.py"],
+    srcs = ["test_client_python.py"],
     data = [
         "Cargo.toml",
         "fixtures/refs/order.yaml",
@@ -153,7 +153,7 @@ python_test(
     ],
     dep_group = "dx-python-tools",
     imports = ["."],
-    main = "client_python_test.py",
+    main = "test_client_python.py",
     runner = "plain",
     deps = [
         ":petstore_py",

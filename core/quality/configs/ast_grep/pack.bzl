@@ -2,7 +2,7 @@
 
 load("//core/quality:suppression_markers.bzl", "GUARDED_TOOLS", "ignore_pattern", "parsed_languages", "suppression_message", "suppression_rule")
 
-visibility("private")
+visibility(["//core/..."])
 
 _KINDS = {
     "c": ["comment", "preproc_call"],
@@ -50,3 +50,5 @@ def ast_grep_pack(banned):
         for language in parsed_languages([suffix for form in forms for suffix in form.suffixes]):
             lines += _rule(tool, [form for form in forms if language in parsed_languages(form.suffixes)], language, banned)
     return lines
+
+GENERATED_CONFIGS = {"ast_grep/config.yml": "\n".join(ast_grep_pack(banned = False) + [""])}

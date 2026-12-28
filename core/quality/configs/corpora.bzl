@@ -52,8 +52,6 @@ CONFIG_XML = [
 
 CONFIG_YAML = [
     "ansible_lint/config.yaml",
-    "ast_grep/ban.yml",
-    "ast_grep/config.yml",
     "cfn_lint/config.yaml",
     "buf/config.yaml",
     "dart/config.yaml",
@@ -70,8 +68,6 @@ CONFIG_YAML = [
 ]
 
 _LISTED_BY_THEIR_PACKAGE = [
-    "ast_grep/ban.yml",
-    "ast_grep/config.yml",
     "fortitude/config.toml",
     "pydoclint/config.toml",
     "rustfmt/config.toml",

@@ -4,6 +4,7 @@ load("//config:tool_defaults.bzl", "RESOLVED_TOOLS", "TOOL_DEFAULTS")
 load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
 load("//core/quality:root_config.bzl", "base_path", "root_name", "root_text", "shipped_files")
 load("//core/quality:tools.bzl", "TOOLS")
+load("//core/quality/configs/ast_grep:pack.bzl", "GENERATED_CONFIGS")
 
 visibility(["//core/...", "//tools/testing/conformance"])
 
@@ -45,7 +46,7 @@ _FLOW_ENDS = {"[": "]", "{": "}"}
 _MAX_ENTRIES = 1000000
 
 _BASES = {
-    path: Label("//core/quality/configs/%s:%s" % tuple(shipped.split("/", 1)))
+    path: shipped
     for tool in TOOLS
     for path, shipped in shipped_files(tool).items()
 }
@@ -593,9 +594,12 @@ def _bind(rctx, tool, owned):
 
 def _link(rctx, path):
     """Puts a file at its workspace path in this repo: a shipped base, or the user's file."""
-    if path in _BASES:
-        rctx.watch(_BASES[path])
-        rctx.symlink(_BASES[path], path)
+    if _BASES.get(path) in GENERATED_CONFIGS:
+        rctx.file(path, GENERATED_CONFIGS[_BASES[path]], executable = False)
+    elif path in _BASES:
+        source = Label("//core/quality/configs/%s:%s" % tuple(_BASES[path].split("/", 1)))
+        rctx.watch(source)
+        rctx.symlink(source, path)
     else:
         rctx.symlink(rctx.workspace_root.get_child(path), path)
 

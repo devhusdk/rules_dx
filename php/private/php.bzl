@@ -112,6 +112,8 @@ _COMPOSER_FILES = [
     "installed.php",
 ]
 
+_RUNTIME = "vendor/autoload_runtime.php"
+
 def stage_root(path):
     """Returns the one output below the autoload root that holds a staged source: its top folder, or a deeper one under `vendor`, which the package links share."""
     parts = path.split("/")
@@ -147,7 +149,13 @@ def _autoload(ctx, info, suffix, test = False, bootstrap = None):
         outputs[path] = ctx.actions.declare_file(root + "/" + path)
     if test:
         outputs["vendor/bootstrap.php"] = ctx.actions.declare_file(root + "/vendor/bootstrap.php")
-    reserved = [path for path in outputs if path != "composer.json"]
+    runtime = "vendor/symfony/runtime" in links
+    prepend = "vendor/autoload.php"
+    if runtime:
+        prepend = "vendor/autoload_prepend.php"
+        for path in [prepend, _RUNTIME]:
+            outputs[path] = ctx.actions.declare_file(root + "/" + path)
+    reserved = [path for path in outputs if path not in ["composer.json", _RUNTIME]]
     srcs = info.transitive_srcs.to_list() + ([bootstrap] if bootstrap else [])
     for files, taken in [(srcs, []), (info.transitive_data.to_list(), reserved)]:
         for file in files:
@@ -191,11 +199,13 @@ def _autoload(ctx, info, suffix, test = False, bootstrap = None):
         link = ctx.actions.declare_directory(root + "/" + path)
         ctx.actions.symlink(output = link, target_file = package.tree)
         linked.append(link)
+    program_root = runfiles_path(ctx.workspace_name, autoload.short_path).removesuffix("/vendor/autoload.php")
     return struct(
         files = depset(outputs.values() + linked),
+        prepend = program_root + "/" + prepend,
         # Why: PHP resolves the links, so a package looks for ../../autoload.php beside its shared copy.
         run_files = depset(outputs.values() + linked + [package.autoload for package in links.values()]),
-        root = runfiles_path(ctx.workspace_name, autoload.short_path).removesuffix("/vendor/autoload.php"),
+        root = program_root,
     )
 
 def lit(text):
@@ -283,7 +293,7 @@ def _php_binary_impl(ctx):
     root = tree.root
     tokens = [
         lit("-d"),
-        rf_prefixed("auto_prepend_file=", root + "/vendor/autoload.php"),
+        rf_prefixed("auto_prepend_file=", tree.prepend),
         rf(root + "/" + external_path(ctx.file.main.short_path)),
     ]
     launcher, base = _write_launcher(ctx, tokens)

@@ -91,7 +91,7 @@ How packages load:
 - A class whose package is not in `deps` fails with `Class "..." not found`.
 - A `composer-plugin` package, such as `php-http/discovery`, is a plain library.
   Its classes load, but its plugin never runs, so nothing it would generate or
-  install is there.
+  install is there. `symfony/runtime` is the exception: see [Symfony](#symfony).
 - Package files are not linted.
 
 How the lock picks versions:
@@ -389,6 +389,7 @@ php_library(
     deps = [
         "//config",  # keep
         "@composer//symfony/browser-kit",  # keep
+        "@composer//symfony/runtime",  # keep
         "@composer//symfony/twig-bundle",  # keep
         "@composer//symfony/yaml",  # keep
     ],
@@ -406,23 +407,42 @@ to `phpunit.dist.xml`.
 - Files that a console command writes, such as `assets/vendor` and `var/sass`,
   must exist before the build. List them in `data`.
 
-`bin/console` and `public/index.php` do not run, because they need
-`vendor/autoload_runtime.php`. For the console, write a script that creates the
-kernel itself, and give it a `php_binary` with `":project"` in `deps`:
+`bin/console` and `public/index.php` load `vendor/autoload_runtime.php`. Every
+program and test with `@composer//symfony/runtime` in its `deps`, directly or
+not, gets that file. It follows `extra.runtime` of a `composer.json` in `data`.
+Your own `vendor/autoload_runtime.php` in `data` replaces it.
 
-```php
-<?php
+`dx generate` writes `console_bin` in `bin/BUILD.bazel`. Add `"//:project",  # keep`
+to its `deps` and the folders above to its `env`, then run a command:
 
-use App\Kernel;
-use Symfony\Bundle\FrameworkBundle\Console\Application;
-use Symfony\Component\Dotenv\Dotenv;
-
-(new Dotenv())->bootEnv(__DIR__ . "/.env");
-$kernel = new Kernel($_SERVER["APP_ENV"], (bool) $_SERVER["APP_DEBUG"]);
-(new Application($kernel))->run();
+```shell
+dx run //bin:console_bin -- about
 ```
 
-Give the `php_binary` the folders above in `env`, and start it with `dx run`.
+To start a web server, write a script `bin/serve`:
+
+```php
+#!/usr/bin/env php
+<?php
+
+$public = escapeshellarg(dirname(__DIR__) . "/public");
+passthru(escapeshellarg(PHP_BINARY) . " -n -S 127.0.0.1:8000 -t $public", $code);
+exit($code);
+```
+
+Run `dx generate --apply`. Give `serve_bin` the same `env` and these `deps`, then
+start it with `dx run //bin:serve_bin`:
+
+```starlark
+deps = [
+    "//:project",  # keep
+    "//public",  # keep
+],
+```
+
+- List the other files in `public/`, such as images, in the `data` of `//public`.
+- `bin/console` and `public/index.php` look for `vendor/` one folder up, so the
+  app must be at the root of the repository.
 
 ## Quality
 

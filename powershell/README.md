@@ -144,6 +144,9 @@ too, and end each line with `# keep`.
 - Every `powershell_test` can load the pinned Pester without listing it. A script
   that imports Pester itself gets the version you list in `deps` instead.
 - A script that does not use Pester is one test: its exit code.
+- Such a script also fails when it uses a command or dot-sources a file that
+  PowerShell does not find, even if it ends with `exit 0`. Catch the error, or probe with
+  `Get-Command -ErrorAction SilentlyContinue`, when the command may be missing.
 
 ### Formatting and linting
 

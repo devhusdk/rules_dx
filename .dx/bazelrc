@@ -274,9 +274,6 @@ startup --host_jvm_args=-XX:MaxRAMPercentage=50
 # Schedule local actions within a quarter of host memory.
 common --local_resources=memory=HOST_RAM*.25
 
-# Leave a quarter of the CPUs for the rest of the machine.
-common --local_resources=cpu=HOST_CPUS*.75
-
 # Give each local action its CPUs and memory in the order the actions asked, so one that needs several CPUs is not passed over by small ones.
 build --experimental_prevent_local_action_starvation
 
@@ -342,9 +339,6 @@ build --worker_max_instances=DxQualityPlan=HOST_CPUS*4
 
 # Run four quality parse workers per CPU, as for plans.
 build --worker_max_instances=DxQualityParse=HOST_CPUS*4
-
-# Under --config=ci, schedule local actions on every CPU.
-common:ci --local_resources=cpu=HOST_CPUS
 
 # Under --config=ci, keep no local disk cache.
 common:ci --disk_cache=

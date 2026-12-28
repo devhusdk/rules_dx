@@ -280,7 +280,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 32] = [
+const RESOURCE_FLAGS: [Flag; 31] = [
     (
         "common --local_resources=ios_simulator=1",
         "Run one iOS simulator test at a time, and let Bazel schedule it.",
@@ -316,10 +316,6 @@ const RESOURCE_FLAGS: [Flag; 32] = [
     (
         "common --local_resources=memory=HOST_RAM*.25",
         "Schedule local actions within a quarter of host memory.",
-    ),
-    (
-        "common --local_resources=cpu=HOST_CPUS*.75",
-        "Leave a quarter of the CPUs for the rest of the machine.",
     ),
     (
         "build --experimental_prevent_local_action_starvation",
@@ -515,11 +511,7 @@ const CI_PERFORMANCE_FLAGS: [Flag; 8] = [
     ),
 ];
 
-const CI_RESOURCE_FLAGS: [Flag; 3] = [
-    (
-        "common:ci --local_resources=cpu=HOST_CPUS",
-        "Under --config=ci, schedule local actions on every CPU.",
-    ),
+const CI_RESOURCE_FLAGS: [Flag; 2] = [
     (
         "common:ci --disk_cache=",
         "Under --config=ci, keep no local disk cache.",

@@ -63,11 +63,34 @@ struct Settings {
 
 impl<'a> Swift<'a> {
     fn api(&self, url: &str) -> Result<Value, Error> {
-        let bytes = self
-            .download
-            .bytes(url)
-            .map_err(|error| Error::new(format!("{url}: {error}")))?;
+        let bytes = self.download.bytes(url).map_err(|error| {
+            let message = format!("{url}: {error}");
+            if error.is_missing() {
+                Error::missing(message)
+            } else {
+                Error::new(message)
+            }
+        })?;
         serde_json::from_slice(&bytes).map_err(|error| Error::new(format!("{url}: {error}")))
+    }
+
+    fn tag(&self, owner: &str, repo: &str, version: &str) -> Result<Value, Error> {
+        for tag in [version.to_owned(), format!("v{version}")] {
+            let url = format!("https://api.github.com/repos/{owner}/{repo}/git/ref/tags/{tag}");
+            match self.api(&url) {
+                Err(error) if error.is_missing() => {}
+                Err(error) => return Err(error),
+                Ok(reference) => {
+                    return reference
+                        .get("object")
+                        .cloned()
+                        .ok_or_else(|| Error::new(format!("{url} has no object")));
+                }
+            }
+        }
+        Err(Error::new(format!(
+            "https://github.com/{owner}/{repo} has no tag {version} or v{version}"
+        )))
     }
 
     fn describe(&self, scratch: &Scratch, pin: Pin) -> Result<Described, Error> {
@@ -214,15 +237,9 @@ impl<'a> Swift<'a> {
         } in exact_dependencies(&self.manifest, &text, dumped)?
         {
             let at = |message: String| Error::new(format!("{}:{line}: {message}", self.manifest));
-            let reference =
-                format!("https://api.github.com/repos/{owner}/{repo}/git/ref/tags/{version}");
-            let response = self
-                .api(&reference)
+            let mut object = self
+                .tag(owner, repo, version)
                 .map_err(|error| at(error.to_string()))?;
-            let mut object = response
-                .get("object")
-                .cloned()
-                .ok_or_else(|| at(format!("{reference} has no object")))?;
             if object.get("type").and_then(Value::as_str) == Some("tag") {
                 let tag = field(&object, "url")
                     .map_err(|error| at(error.to_string()))?
@@ -235,7 +252,7 @@ impl<'a> Swift<'a> {
                     .ok_or_else(|| at(format!("{tag} has no object")))?;
             }
             let revision =
-                field(&object, "sha").map_err(|error| at(format!("{reference}: {error}")))?;
+                field(&object, "sha").map_err(|error| at(format!("{url} {version}: {error}")))?;
             pins.extend([(
                 repo.to_lowercase(),
                 (url.to_owned(), version.to_owned(), revision.to_owned()),

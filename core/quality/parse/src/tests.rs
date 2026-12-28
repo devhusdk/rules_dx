@@ -2416,3 +2416,53 @@ fn a_report_without_findings_passes_only_with_a_zero_exit() {
         })
     ));
 }
+
+#[test]
+fn a_tool_whose_findings_all_belong_elsewhere_passes_its_non_zero_exit() {
+    let staged = staged();
+    let files = texts(&[("a.swift", "let a = 1\n"), ("a.rb", "A\n"), ("a.dart", "a\n")]);
+    let scratch_file = |rel: &str| {
+        staged
+            .scratch
+            .resolve(Path::new(rel))
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned()
+    };
+    let formatter_only = format!(
+        "{}:1:1: error: [Indentation] unindent by 2 spaces\n",
+        scratch_file("a.swift")
+    );
+    let dependency_only =
+        "/elsewhere/dep.rb:3: dependency https://srb.help/7003\nErrors: 1\n".to_owned();
+    let type_error_only = serde_json::json!({"version": 1, "diagnostics": [{
+        "code": "invalid_assignment",
+        "severity": "ERROR",
+        "type": "COMPILE_TIME_ERROR",
+        "location": {"file": scratch_file("a.dart"), "range": {
+            "start": {"offset": 0, "line": 1, "column": 1},
+            "end": {"offset": 1, "line": 1, "column": 2},
+        }},
+        "problemMessage": "A value can't be assigned.",
+    }]})
+    .to_string();
+    for (parser, rel, code, stdout, stderr) in [
+        ("swift_lint", "a.swift", 1, "", formatter_only.as_str()),
+        ("sorbet", "a.rb", 100, "", dependency_only.as_str()),
+        ("dart_lint", "a.dart", 3, type_error_only.as_str(), ""),
+    ] {
+        let run = Run {
+            batch: batch(&[rel]),
+            code: Some(code),
+            stdout: staged.recorded(stdout.as_bytes()),
+            stderr: staged.recorded(stderr.as_bytes()),
+            ..Run::default()
+        };
+        assert_eq!(
+            paths(staged.diagnosed(&[parser], &[run], &files)),
+            Ok(Vec::new()),
+            "{parser}"
+        );
+    }
+}

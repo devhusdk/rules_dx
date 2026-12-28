@@ -277,7 +277,17 @@ pub fn parse_output(
         "scalafix" if batch.recheck && ran_no_rules(&out.stdout) => {
             Ok(Reading::explained(Vec::new()))
         }
-        "phpstan" | "qmllint" | "qmllint_typecheck" => {
+        "dart_lint"
+        | "dart_summaries_lint"
+        | "dart_summaries_typecheck"
+        | "dart_typecheck"
+        | "phpstan"
+        | "qmllint"
+        | "qmllint_typecheck"
+        | "sorbet"
+        | "spotbugs"
+        | "swift_lint"
+        | "weeder" => {
             every_finding(tool_id, parser, out, batch).map(Reading::explained)
         }
         _ => every_finding(tool_id, parser, out, batch).map(Reading::all),

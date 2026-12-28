@@ -766,14 +766,35 @@ fn buf_steps(
         commands::buf_lint_check(binary, &refs, &cwd, input.config)
     }];
     if !typecheck && let Some(image) = breaking_image(TOOL, input.tool)? {
+        let originals = originals_of_copies(input.scratch_root, around, &borrowed);
+        let excluded: Vec<&Path> = originals
+            .iter()
+            .filter_map(|original| original.strip_prefix(&cwd).ok())
+            .collect();
         steps.push(commands::buf_breaking_check(
             binary,
             &image,
+            &excluded,
             &cwd,
             input.config,
         ));
     }
     Ok(steps)
+}
+
+fn originals_of_copies(
+    scratch_root: &Path,
+    around: &Surroundings<'_>,
+    copies: &[(&str, &Path, Vec<u8>)],
+) -> Vec<PathBuf> {
+    let mut originals = Vec::new();
+    for found in around.sources {
+        let staged = staged_path(scratch_root, &found.path);
+        if matching_import(&found.path, &found.bytes, copies).is_some_and(|copy| copy != staged) {
+            originals.push(staged);
+        }
+    }
+    originals
 }
 
 fn buf_config_text(

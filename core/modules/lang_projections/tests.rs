@@ -2,13 +2,10 @@ use crate::aspects::{
     EXPORTS_BEGIN, EXPORTS_END, LOADS_BEGIN, LOADS_END, TABLES_BEGIN, TABLES_END,
     all_languages_bzl, load_lines, parse_loads, splice, table_symbols,
 };
-use crate::platforms::{
-    PLATFORMS_REFRESH, platform_keys_bzl, platform_table, platforms_bzl, platforms_rs,
-};
-use crate::quality::quality_members_bzl;
+use crate::platforms::{platform_table, platforms_rs};
 use crate::registries::{
-    LOCK_FILES_BEGIN, LOCK_FILES_END, REFRESH, ecosystems_languages_json, families_languages_json,
-    lock_registry_bzl, lock_registry_entries, lock_registry_json, typos_config_toml,
+    LOCK_FILES_BEGIN, LOCK_FILES_END, ecosystems_languages_json, families_languages_json,
+    typos_config_toml,
 };
 use crate::{parse, render};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -55,90 +52,6 @@ fn without(mut value: Value, keys: &[&str]) -> Value {
         }
     }
     value
-}
-
-fn json_decodes(text: &str) -> (String, BTreeMap<String, Value>) {
-    let mut skeleton = String::new();
-    let mut decoded = BTreeMap::new();
-    let mut rest = text;
-    while let Some((before, after)) = rest.split_once(" = json.decode(\"\"\"") {
-        let name = before.rsplit('\n').next().unwrap_or(before);
-        let (body, tail) = after
-            .split_once("\"\"\")")
-            .unwrap_or_else(|| panic!("{name} has no closing quotes: {text}"));
-        let value = serde_json::from_str(body)
-            .unwrap_or_else(|error| panic!("{name} is not JSON ({error}): {text}"));
-        let _previous = decoded.insert(name.to_owned(), value);
-        skeleton.push_str(before);
-        skeleton.push_str(" = json.decode(...)");
-        rest = tail;
-    }
-    skeleton.push_str(rest);
-    (skeleton, decoded)
-}
-
-#[test]
-fn quality_members_list_the_followed_attributes_and_the_inert_rules() {
-    let core = serde_json::json!({
-        "attr_aspects": {"bundle": ["aspect_hints"], "follows_crate": ["crate"]},
-        "inert": {"kinds": ["filegroup"], "rule_files": ["@bazel_lib//lib:transitions.bzl"]},
-    });
-    assert_eq!(
-        quality_members_bzl(&core).unwrap(),
-        format!(
-            "\"\"\"{REFRESH}\"\"\"\n\n\
-             visibility([\"//core/...\"])\n\n\
-             QUALITY_ATTR_ASPECTS = {{\n    \
-             \"bundle\": [\"aspect_hints\"],\n    \
-             \"follows_crate\": [\"crate\"],\n\
-             }}\n\n\
-             QUALITY_INERT = {{\n    \
-             \"kinds\": [\n        \
-             \"filegroup\",\n    \
-             ],\n    \
-             \"rule_files\": [\n        \
-             \"@bazel_lib//lib:transitions.bzl\",\n    \
-             ],\n\
-             }}\n"
-        )
-    );
-}
-
-#[test]
-fn lock_registry_skips_hubs_without_a_lock() {
-    let entries = lock_registry_entries(&sample()).unwrap();
-    assert_eq!(
-        lock_registry_bzl(&entries).unwrap(),
-        format!(
-            "\"\"\"{REFRESH}\"\"\"\n\n\
-             visibility([\"//core/...\", \"//deploy/...\", \"//elixir/...\", \"//julia/...\", \"//python/...\", \"//tools/...\"])\n\n\
-             LOCK_REGISTRY = {{\n    \
-             \"pip\": {{\n        \
-             \"hub\": \"pypi\",\n        \
-             \"imports\": \"provides\",\n        \
-             \"lock\": \"req.txt\",\n        \
-             \"manifest\": \"req.in\",\n        \
-             \"sources\": [\"*.cfg\", \"*.ini\"],\n        \
-             \"toolchain_inputs\": [\"@rules_dx//py:interpreter_version\"],\n    \
-             }},\n\
-             }}\n"
-        )
-    );
-    let json: Value = serde_json::from_str(&lock_registry_json(&entries).unwrap()).unwrap();
-    assert_eq!(
-        json,
-        serde_json::json!([{"declares": "req.in", "ecosystem": "pip", "extension": "@rules_dx//py:extensions.bzl", "hub": "pypi", "imports": "provides", "lock": "req.txt", "manifest": "req.in", "resolver": "@rules_dx//py/private/tools/lock", "tag": "project"}])
-    );
-}
-
-#[test]
-fn lock_registry_rejects_an_ecosystem_locked_twice() {
-    let mut found = sample();
-    let _unused = found.insert("py2".to_owned(), found["py"].clone());
-    assert_eq!(
-        lock_registry_entries(&found).unwrap_err(),
-        "setup.hubs ecosystem pip has two locks"
-    );
 }
 
 #[test]
@@ -288,28 +201,26 @@ fn parse_rejects_unknown_kinds() {
         parse(&args).unwrap_err(),
         "nope=x: expected <kind>=<path>, kind one of all_languages.bzl, all_languages_src, \
          core_aspects, ecosystems_languages.json, \
-         families_languages.json, languages_json, lock_files_json, lock_registry.bzl, \
-         lock_registry.json, quality_members.bzl, platform_keys.bzl, platforms.bzl, \
-         platforms.rs, platforms_json, toolchain_files.bzl, typos_config.toml, \
-         typos_config_src or \
-         toolchains/<lang>"
+         families_languages.json, languages_json, lock_files_json, \
+         platforms.rs, platforms_json, typos_config.toml, \
+         typos_config_src"
     );
-    let twice: Vec<OsString> = ["platforms.bzl=a", "platforms.bzl=b"]
+    let twice: Vec<OsString> = ["platforms.rs=a", "platforms.rs=b"]
         .map(OsString::from)
         .to_vec();
-    assert_eq!(parse(&twice).unwrap_err(), "platforms.bzl given twice");
-    let pair: Vec<OsString> = ["platforms.bzl=out", "languages_json=in"]
+    assert_eq!(parse(&twice).unwrap_err(), "platforms.rs given twice");
+    let pair: Vec<OsString> = ["platforms.rs=out", "languages_json=in"]
         .map(OsString::from)
         .to_vec();
     assert_eq!(
         parse(&pair).unwrap(),
         BTreeMap::from([
             ("languages_json", PathBuf::from("in")),
-            ("platforms.bzl", PathBuf::from("out")),
+            ("platforms.rs", PathBuf::from("out")),
         ])
     );
 }
-pub(super) fn sample_platforms() -> Value {
+fn sample_platforms() -> Value {
     serde_json::json!({
         "os": {"linux": ["@platforms//os:linux"], "web": ["@platforms//os:none", "@platforms//cpu:wasm32"]},
         "cpu": {"arm64": "@platforms//cpu:aarch64", "wasm32": "@platforms//cpu:wasm32"},
@@ -323,7 +234,21 @@ pub(super) fn sample_platforms() -> Value {
     })
 }
 
-pub(super) fn two_platforms() -> Value {
+#[test]
+fn platform_outputs_render_from_the_table_parsed_once_by_run() {
+    let named = BTreeMap::new();
+    let table = sample_platforms();
+    assert_eq!(
+        render("platforms.rs", &sample(), &no_core(), &named, Some(&table)).unwrap(),
+        "//! Platforms the rules support and the ones that can host the toolchain.\n\n/// Platforms that can host the toolchain.\npub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Platforms the rules support.\npub const SUPPORTED_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Hosts that no language supports, with the reason.\npub const UNSUPPORTED_HOSTS: [(&str, &str); 0] = [];\n/// Rust target triples of every platform and libc variant, sorted.\npub const RUST_TRIPLES: [&str; 2] = [\"aarch64-unknown-linux-gnu\", \"wasm32-unknown-unknown\"];\n"
+    );
+    assert_eq!(
+        render("platforms.rs", &sample(), &no_core(), &named, None).unwrap_err(),
+        "platforms outputs need platforms_json=<platforms.json>"
+    );
+}
+
+fn two_platforms() -> Value {
     let mut table = sample_platforms();
     table["cpu"]["x86_64"] = serde_json::json!("@platforms//cpu:x86_64");
     let mut second = table["platforms"]["linux_arm64"].clone();
@@ -332,126 +257,6 @@ pub(super) fn two_platforms() -> Value {
     table["platforms"]["linux_arm64"]["libc"] =
         serde_json::json!({"musl": {"rust": "r", "c": "c", "constraints": ["@l//:musl"]}});
     table
-}
-
-#[test]
-fn platforms_bzl_resolves_constraints_once_and_lists_hosts() {
-    let (skeleton, decoded) = json_decodes(&platforms_bzl(&sample_platforms()).unwrap());
-    let table = platform_table(&sample_platforms()).unwrap();
-    assert_eq!(
-        table.platforms["linux_arm64"]["constraints"],
-        serde_json::json!(["@platforms//os:linux", "@platforms//cpu:aarch64"])
-    );
-    assert_eq!(
-        table.platforms["web_wasm32"]["constraints"],
-        serde_json::json!(["@platforms//os:none", "@platforms//cpu:wasm32"])
-    );
-    assert_eq!(
-        skeleton,
-        format!(
-            "\"\"\"{PLATFORMS_REFRESH}\"\"\"\n\n\
-             visibility(\"public\")\n\n\
-             PLATFORMS = json.decode(...)\n\n\
-             OS_CONSTRAINTS = json.decode(...)\n\n\
-             CPU_CONSTRAINTS = json.decode(...)\n\n\
-             EMULATED_BY = json.decode(...)\n\n\
-             GLIBC_FLOOR = \"2.17\"\n\n\
-             HOST_GLIBC_FLOOR = \"2.31\"\n\n\
-             MIN_OS_FLOOR = json.decode(...)\n\n\
-             HOST_PLATFORMS = [\"linux_arm64\"]\n\n\
-             SUPPORTED_PLATFORMS = [\"linux_arm64\"]\n"
-        )
-    );
-    let mut platforms = sample_platforms()["platforms"].clone();
-    for (name, constraints) in [
-        (
-            "linux_arm64",
-            ["@platforms//os:linux", "@platforms//cpu:aarch64"],
-        ),
-        (
-            "web_wasm32",
-            ["@platforms//os:none", "@platforms//cpu:wasm32"],
-        ),
-    ] {
-        platforms[name]["constraints"] = serde_json::json!(constraints);
-        platforms[name]["libc"] = serde_json::json!({});
-    }
-    assert_eq!(
-        decoded,
-        BTreeMap::from([
-            (
-                "CPU_CONSTRAINTS".to_owned(),
-                sample_platforms()["cpu"].clone()
-            ),
-            ("EMULATED_BY".to_owned(), serde_json::json!({})),
-            (
-                "MIN_OS_FLOOR".to_owned(),
-                sample_platforms()["min_os"].clone()
-            ),
-            (
-                "OS_CONSTRAINTS".to_owned(),
-                sample_platforms()["os"].clone()
-            ),
-            ("PLATFORMS".to_owned(), platforms),
-        ])
-    );
-    assert_eq!(
-        platforms_rs(&sample_platforms()).unwrap(),
-        "//! Platforms the rules support and the ones that can host the toolchain.\n\n/// Platforms that can host the toolchain.\npub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Platforms the rules support.\npub const SUPPORTED_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Hosts that no language supports, with the reason.\npub const UNSUPPORTED_HOSTS: [(&str, &str); 0] = [];\n/// Rust target triples of every platform and libc variant, sorted.\npub const RUST_TRIPLES: [&str; 2] = [\"aarch64-unknown-linux-gnu\", \"wasm32-unknown-unknown\"];\n"
-    );
-}
-
-#[test]
-fn platform_keys_bzl_keeps_only_the_fields_repository_rules_read() {
-    let mut table = sample_platforms();
-    table["platforms"]["linux_arm64"]["libc"] =
-        serde_json::json!({"musl": {"rust": "aarch64-unknown-linux-musl"}});
-    let (skeleton, decoded) = json_decodes(&platform_keys_bzl(&table).unwrap());
-    assert_eq!(
-        skeleton,
-        format!(
-            "\"\"\"{PLATFORMS_REFRESH}\"\"\"\n\n\
-             visibility(\"public\")\n\n\
-             PLATFORMS = json.decode(...)\n\n\
-             HOST_PLATFORMS = [\"linux_arm64\"]\n"
-        )
-    );
-    assert_eq!(
-        decoded["PLATFORMS"],
-        serde_json::json!({
-            "linux_arm64": {"os": "linux", "cpu": "arm64", "constraints": ["@platforms//os:linux", "@platforms//cpu:aarch64"], "names": {"gnu": "gnu", "triple": "arm64-gnu"}},
-            "web_wasm32": {"os": "web", "cpu": "wasm32", "constraints": ["@platforms//os:none", "@platforms//cpu:wasm32"], "names": {"gnu": "mac", "triple": "aarch64-mac"}}
-        })
-    );
-}
-
-#[test]
-fn platform_outputs_render_from_the_table_parsed_once_by_run() {
-    let named = BTreeMap::new();
-    let table = sample_platforms();
-    assert_eq!(
-        render("platforms.rs", &sample(), &no_core(), &named, Some(&table)).unwrap(),
-        platforms_rs(&table).unwrap()
-    );
-    assert_eq!(
-        render(
-            "platform_keys.bzl",
-            &sample(),
-            &no_core(),
-            &named,
-            Some(&table)
-        )
-        .unwrap(),
-        platform_keys_bzl(&table).unwrap()
-    );
-    assert_eq!(
-        render("platforms.bzl", &sample(), &no_core(), &named, None).unwrap_err(),
-        "platforms outputs need platforms_json=<platforms.json>"
-    );
-    assert_eq!(
-        render("toolchains/py", &sample(), &no_core(), &named, None).unwrap_err(),
-        "toolchains outputs need platforms_json=<platforms.json>"
-    );
 }
 
 #[test]

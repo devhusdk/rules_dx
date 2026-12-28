@@ -14,6 +14,8 @@ mod tests {
 
     const AGGREGATE_REPO: &str = "@dx_langs//";
 
+    const PLATFORM_TABLE: &str = "@dx_langs//:platform_table.bzl";
+
     const PINS_DATA: &str = "core/pins_data.bzl";
 
     const PIN_ENTRIES: &str = "core/pins";
@@ -29,11 +31,7 @@ mod tests {
     const LOAD_EXCEPTIONS: &[(&str, &str)] = &[
         (
             "android/private/sdk/repos.bzl",
-            "core/modules/platform_keys.bzl",
-        ),
-        (
-            "android/private/toolchain/repos.bzl",
-            "core/modules/platform_keys.bzl",
+            "core/modules/platforms.bzl",
         ),
         (
             "android/private/toolchain/repos.bzl",
@@ -48,7 +46,7 @@ mod tests {
         ("core/portable_git/repo.bzl", "core/pins/dx_seven_zip.bzl"),
         (
             "python/private/interpreters.bzl",
-            "core/modules/platform_keys.bzl",
+            "core/modules/platforms.bzl",
         ),
         (
             "python/private/interpreters.bzl",
@@ -258,7 +256,9 @@ mod tests {
             for stmt in top {
                 match stmt.node {
                     StmtP::Load(ref load) => {
-                        bzl.aggregate |= load.module.node.starts_with(AGGREGATE_REPO);
+                        let loaded = load.module.node.as_str();
+                        bzl.aggregate |=
+                            loaded.starts_with(AGGREGATE_REPO) && loaded != PLATFORM_TABLE;
                         bzl.loads.push(load.module.node.clone());
                     }
                     StmtP::Def(ref def) => {
@@ -1025,6 +1025,14 @@ mod tests {
 
     fn loads(text: &str) -> Vec<String> {
         Bzl::parse("a.bzl", text).loads
+    }
+
+    #[test]
+    fn the_platform_table_is_no_aggregate() {
+        let repos =
+            format!("\"\"\"Repos.\"\"\"\n\nload(\"{PLATFORM_TABLE}\", \"TABLE\")\n\n{CACHED_RULE}");
+        let found = offenders(&texts(&[("lang/private/repos.bzl", &repos)]));
+        assert_eq!(found, (1, Vec::new()));
     }
 
     #[test]

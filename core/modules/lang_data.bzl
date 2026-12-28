@@ -24,6 +24,8 @@ _LANGS_VISIBILITY = [
     "@rules_dx//cc/private/quality",
     "@rules_dx//config/...",
     "@rules_dx//core/...",
+    "@rules_dx//deploy/...",
+    "@rules_dx//elixir/...",
     "@rules_dx//fortran/private/quality",
     "@rules_dx//gazelle",
     "@rules_dx//haskell/...",
@@ -31,8 +33,10 @@ _LANGS_VISIBILITY = [
     "@rules_dx//julia/...",
     "@rules_dx//ocaml/...",
     "@rules_dx//perl/...",
+    "@rules_dx//python/...",
     "@rules_dx//ruby/...",
     "@rules_dx//rust/tests",
+    "@rules_dx//toolchains/...",
     "@rules_dx//tools/...",
 ]
 
@@ -99,6 +103,41 @@ def lock_files(manifests):
                 found[lock] = True
     return sorted(found)
 
+_LOCK_KEYS = ["hub", "imports", "lock", "manifest", "sources", "state", "toolchain_inputs"]
+
+def _lock_hubs(manifests):
+    return [
+        hub
+        for manifest in manifests.values()
+        for hub in manifest.get("setup", {}).get("hubs", [])
+        if hub.get("lock") != None
+    ]
+
+def lock_registry_error(manifests):
+    """Returns why the locks of the manifests cannot be keyed by ecosystem, or an empty string."""
+    seen = {}
+    for hub in _lock_hubs(manifests):
+        ecosystem = hub["ecosystem"]
+        if ecosystem in seen:
+            return "setup.hubs ecosystem {} has two locks".format(ecosystem)
+        seen[ecosystem] = True
+    return ""
+
+def lock_registry(manifests, keys = _LOCK_KEYS):
+    """Returns the named keys of each hub that has a lock, keyed and ordered by ecosystem, without the empty ones."""
+    return {
+        hub["ecosystem"]: {key: hub[key] for key in keys if hub.get(key) not in [None, []]}
+        for hub in sorted(_lock_hubs(manifests), key = lambda hub: hub["ecosystem"])
+    }
+
+def platform_table_bzl(table):
+    """Returns the text of @dx_langs//:platform_table.bzl."""
+    return "\n".join([
+        '''"""platforms/platforms.json, for //core/modules:platforms.bzl."""\n''',
+        "visibility({})\n".format(json.encode(["@rules_dx//core/modules"])),
+        "TABLE = json.decode({})\n".format(repr(json.encode(table))),
+    ])
+
 def cc_langs(manifests):
     """Returns for each manifest name whether the language needs a C or C++ toolchain."""
     return {
@@ -118,13 +157,16 @@ def _rows(name, rows):
     ordered = json.decode(json.encode(rows))
     return "{} = {{\n{}}}\n".format(name, "".join(["    {}: {},\n".format(repr(key), repr(row)) for key, row in ordered.items()]))
 
-def langs_bzl(languages, families, non_languages):
+def langs_bzl(languages, core, non_languages):
     """Returns the text of @dx_langs//:langs.bzl."""
     return "\n".join([
         '"""What Starlark reads from every lang.json and core_aspects.json."""\n',
         "visibility({})\n".format(json.encode(_LANGS_VISIBILITY)),
         _rows("LANGS", starlark_langs(languages)),
-        _rows("CORE_FAMILIES", families),
+        _rows("CORE_FAMILIES", core_families(core)),
+        _rows("LOCK_REGISTRY", lock_registry(languages)),
+        _rows("QUALITY_ATTR_ASPECTS", core["attr_aspects"]),
+        _rows("QUALITY_INERT", core["inert"]),
         _rows("NON_LANGUAGES", starlark_langs(non_languages)),
         "LOCK_FILES = {}\n".format(json.encode_indent(lock_files(languages), indent = "    ")),
     ])

@@ -1,6 +1,6 @@
 """The module extension that vendors the crates of pinned Rust-backed sdists."""
 
-load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
+load("@dx_langs//:langs.bzl", "LOCK_REGISTRY")
 load(":sdist_cargo_vendor.bzl", "sdist_cargo_vendor_repo")
 
 visibility(["//tools/testing"])

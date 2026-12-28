@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:select_file.bzl", "select_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//core/modules:platform_keys.bzl", "HOST_PLATFORMS")
+load("@rules_dx//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("@rules_dx//core/modules:versions.bzl", "JAVA_MAJOR")
 load("@rules_dx//java:defs.bzl", "java_binary", "java_library")
 load("@rules_java//java:repositories.bzl", "JAVA_TOOLS_CONFIG")

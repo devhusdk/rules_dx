@@ -348,7 +348,7 @@ LANGUAGES = [
     _language(
         "elixir",
         bench = "elixir_bench",
-        fuzz = _unbuilt("ExFuzz"),
+        fuzz = "elixir_fuzz_test",
         deps = "`hex`",
         doc = struct(tool = "Code.fetch_docs"),
         dead_code = {"elixirc": ["unused variable", "unused function"]},
@@ -356,7 +356,7 @@ LANGUAGES = [
     _language(
         "erlang",
         bench = "erlang_bench",
-        fuzz = _unbuilt("ExFuzz"),
+        fuzz = "erlang_fuzz_test",
         deps = "`hex` from `" + LOCK_REGISTRY["hex"]["lock"] + "`",
         doc = struct(tool = "edoc"),
         dead_code = {"erlc": ["warn_unused_vars", "warn_unused_function"]},
@@ -447,7 +447,7 @@ LANGUAGES = [
     _language(
         "julia",
         bench = "julia_bench",
-        fuzz = _unbuilt("Fuzz.jl"),
+        fuzz = gap("Julia has no coverage-guided fuzzer: Fuzz.jl hashes each input and its result, not the code that ran"),
         deps = "`julia`",
         doc = struct(tool = "documenter"),
         dead_code = {"julialint": ["unused_binding", "unused_function_argument", "unused_type_parameter"]},

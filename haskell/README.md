@@ -154,14 +154,19 @@ with `haskell_cabal_binary`. Haddock is off for these packages.
 
 ## Tests
 
-`dx generate` does not write a `haskell_test`, so write one yourself for each
-test program, in the `BUILD.bazel` file of its directory:
+`dx generate --apply` writes a `haskell_test` for:
+
+- the `main-is` file of a `test-suite` with `type: exitcode-stdio-1.0` in a
+  `.cabal` file, such as `test/Main.hs` from `cabal init`. The target of
+  `Main.hs` is `Main_test`.
+- a file named `*Spec.hs`, `*Test.hs` or `*Tests.hs` that has a `main`. The
+  target of `SlugSpec.hs` is `SlugSpec`.
 
 ```starlark
 load("@rules_dx//haskell:defs.bzl", "haskell_test")
 
 haskell_test(
-    name = "slug_test",
+    name = "Main_test",
     srcs = ["Main.hs"],
     deps = [
         "//src",
@@ -170,21 +175,19 @@ haskell_test(
 )
 ```
 
-- One file in `srcs` has the `main`. The test fails when `main` exits with
-  another code than `0`.
-- List everything the test imports in `deps`: your own libraries, `base` and
-  the other libraries of GHC from `@rules_dx//haskell/lib`, and each Hackage
-  package as `@hackage//:<package>`. `dx generate` does not add them.
-- For a file with a `main`, such as the `test/Main.hs` of `cabal init`,
-  `dx generate --apply` writes a `haskell_binary`. Change that target to a
-  `haskell_test` and keep its `deps`. The next run leaves it alone.
-- A file named `*Spec.hs`, `*Test.hs` or `*Tests.hs` gets no target until you
-  write one.
+A test fails when `main` exits with another code than `0`.
+
+A `*Spec.hs`, `*Test.hs` or `*Tests.hs` file without a `main` runs only when a
+test program imports it. If none does, `dx generate` prints a line that the file
+is not run.
+
+You can also write a `haskell_test` yourself. `dx generate --apply` fills in its
+`deps`.
 
 Then run it:
 
 ```sh
-dx test //test:slug_test
+dx test //test:Main_test
 ```
 
 ## Quality

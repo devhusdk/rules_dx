@@ -26,6 +26,7 @@ const (
 var haskellKinds = map[string]rule.KindInfo{
 	LibraryKind: common.LibraryKindInfo(),
 	BinaryKind:  common.LibraryKindInfo("main_function"),
+	TestKind:    common.LibraryKindInfo("main_function"),
 	CabalPathsKind: {
 		MatchAttrs:     []string{"src"},
 		MergeableAttrs: map[string]bool{"src": true},
@@ -64,7 +65,7 @@ func NewLanguage() language.Language {
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		Kinds:          haskellKinds,
-		ExtraKinds:     []string{BinaryKind, CabalPathsKind},
+		ExtraKinds:     []string{BinaryKind, TestKind, CabalPathsKind},
 		IndexKinds:     []string{CabalPathsKind},
 		DefsPackage:    "haskell:defs.bzl",
 		ImportAttr:     "srcs",
@@ -90,12 +91,15 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	setups := cabalSetups(args, rep)
 	compiled := func(file string) bool { return isSupported(file) && !setups[file] }
 	imported := importedElsewhere(args, rep)
-	shared := sharedTests(args, common.FileOwners(args, kinds), imported, rep)
+	owners := common.FileOwners(args, kinds)
+	shared := sharedTests(args, owners, imported, rep)
+	tests := testSources(args)
+	noticeUnrunTests(args, owners, shared, tests, compiled, rep)
 	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
-		IsSource:     func(file string) bool { return compiled(file) && (!IsTestSource(file) || shared[file]) },
-		IsMainFile:   func(file string) bool { return !IsTestSource(file) },
+		IsSource:     func(file string) bool { return compiled(file) && (!tests(file) || shared[file]) },
+		IsMainFile:   func(file string) bool { return !tests(file) },
 		DirName:      DirTargetName,
 		Parse:        Parse,
 		MainRule:     BinaryKind,
@@ -112,7 +116,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				return nil
 			},
 		},
+		Tests:    testSpec(args, shared, compiled, tests, rep),
 		IsStdLib: IsStdLib,
+		Declares: ParseModule,
 		Wrap:     common.WrapImportSet,
 	}, rep)
 	setCabalOptions(args, result.Gen)
@@ -164,5 +170,5 @@ func setMainFunction(r, existing *rule.Rule, module string) {
 func init() {
 	common.RegisterLanguage(NewLanguage)
 	common.RegisterProjectFolders(sourceRoots)
-	common.RegisterWrittenAttr(optionsAttr, []string{LibraryKind, BinaryKind}, fromCabalOptions)
+	common.RegisterWrittenAttr(optionsAttr, []string{LibraryKind, BinaryKind, TestKind}, fromCabalOptions)
 }

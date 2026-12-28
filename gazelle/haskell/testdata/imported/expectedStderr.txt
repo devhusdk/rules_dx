@@ -1,0 +1,1 @@
+tests/Demo/AloneSpec.hs declares no main, so no haskell_test runs it: import it from a test program

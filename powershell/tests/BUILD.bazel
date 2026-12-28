@@ -30,6 +30,9 @@ test_suite(
     tests = [
         "//powershell/tests/fixtures/adopt_powershell/greet:greet_test",
         "//powershell/tests/fixtures/adopt_powershell/solo:pure_test",
+        "//powershell/tests/fixtures/bench:bench_report_test",
+        "//powershell/tests/fixtures/bench:sum_bench",
+        "//powershell/tests/fixtures/bench:sum_bench_default_size",
         "//powershell/tests/fixtures/coverage:coverage_test",
         "//powershell/tests/fixtures/runfiles:runfiles_test",
     ],

@@ -486,6 +486,7 @@ fn backend_error_status(error: &BackendError, verb: &str, name: &str) -> Status 
         ),
         BackendError::OfflineRequired { .. }
         | BackendError::NonUtf8Path { .. }
+        | BackendError::OutsidePath { .. }
         | BackendError::BackendUnavailable { .. }
         | BackendError::NoCacheDir { .. }
         | BackendError::Read { .. }

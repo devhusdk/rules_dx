@@ -49,7 +49,7 @@ dx format [--offline] [--apply] [--diff] [--here] [scope ...] [-- bazel-options 
 | `--report sarif=<dest>`                                                                | `lint` and `typecheck` only. Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout.                                          |
 | `--here`                                                                               | Uses the current directory tree. Not with scopes.                                                                                                                  |
 | `--online`                                                                             | `lint` only. Also checks external links. Needs network. Not with `--offline`.                                                                                      |
-| `--hosts <host,...>`                                                                   | `lint` only. Lints [for other hosts](#lint-for-other-hosts) and platforms. Repeatable. Not with `--apply` or `--diff`.                                                           |
+| `--hosts <host,...>`                                                                   | `lint` only. Lints [for other hosts](#lint-for-other-hosts) and platforms. Repeatable. Not with `--apply` or `--diff`.                                             |
 | `--max-findings <n>`                                                                   | Prints at most `n` findings per tool in JSON output. Default `50`; `0` prints all. Needs `--output json`.                                                          |
 | `--include-edits`                                                                      | Adds the full edits to the JSON `change` events. Needs `--output json`.                                                                                            |
 | `-o`, `--output`                                                                       | [Shared flag](README.md#shared-flags).                                                                                                                             |
@@ -92,7 +92,7 @@ JSON emits `command_started`, the events below and `command_finished`:
   - `stale_source`: the file changed while dx ran.
   - `unreadable_source`: dx could not read the file.
   - `invalid_edits`: the edits do not fit the file.
-  - `write_failed`: dx could not write the file.
+  - `write_failed`: dx could not write the file. The line also gives the system's error, as in `Not applied: a.py (write_failed: No space left on device)`. JSON output puts it in the `error` field of the `change` event.
   - `outside_workspace`: the file is a link to a file outside the workspace.
   - `incomplete_collection`: the run did not complete.
   - `breaks_build`: a target no longer builds with the lint fixes, so dx put the file back.

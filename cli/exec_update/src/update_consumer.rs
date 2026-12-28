@@ -740,6 +740,9 @@ fn run_staged(
         return;
     }
     record_named(attempted, details, &set.name, status, message);
+    if failure.is_some_and(|failed| failed.kind == ErrorKind::Infra) {
+        mark(details, set, true, None);
+    }
 }
 
 fn write_raising(

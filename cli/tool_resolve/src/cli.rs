@@ -89,7 +89,7 @@ pub fn run_process(args: &[String]) -> i32 {
         },
         Err(error) => {
             stdio::eprint_line(format_args!("{error}"));
-            ErrorKind::Failure.exit_code()
+            dx_error::DxError::from(error).exit_code()
         }
     }
 }

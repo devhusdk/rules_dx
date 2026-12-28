@@ -121,7 +121,6 @@ impl Consumer {
         fs::write(workspace.join("MODULE.bazel"), MODULE).expect("module");
         fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
         fs::write(workspace.join("src/main.rs"), "fn main() {}\n").expect("source");
-        dx_testing::empty_git_repo(&workspace);
         install_fake_bazel(&base.join("bin"));
         let mut cut = encode(&[
             r#"{"id":{"started":{}},"started":{}}"#,

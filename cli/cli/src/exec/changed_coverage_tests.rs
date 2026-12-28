@@ -312,7 +312,7 @@ fn gate_cases() -> Vec<GateCase> {
             lcov: HALF_LCOV,
             sources: &[],
             shallow: false,
-            git: Vec::new(),
+            git: vec![(1, String::new()); 5],
             minimum: 80,
             code: 1,
             gate: gate("unavailable", unresolved, 80, (0, 0)),

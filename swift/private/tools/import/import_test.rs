@@ -120,6 +120,7 @@ let package = Package(
                 "app/Package.swift: the products, platforms",
                 "app/Package.swift: the targets tool, gone",
                 "app/Package.swift: the build settings of own, extra",
+                "app/Package.swift: the processed or embedded resources of run",
             ]
         );
         assert_eq!(

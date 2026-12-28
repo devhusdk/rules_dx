@@ -68,9 +68,27 @@ impl Captured {
             return Ok(self);
         }
         Err(RunError::Failed {
+            exit: self.exit(),
             stderr: self.stderr_text(),
             command: self.command,
-            code: self.code,
+        })
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn exit(&self) -> Exit {
+        Exit::from_parts(self.code, self.signal)
+    }
+
+    #[inline]
+    pub fn into_git_stdout(self) -> Result<Vec<u8>, GitError> {
+        if self.success() {
+            return Ok(self.stdout);
+        }
+        Err(GitError::Exit {
+            exit: self.exit(),
+            stderr: self.stderr,
+            stdout: self.stdout,
         })
     }
 
@@ -127,7 +145,7 @@ impl Captured {
 #[non_exhaustive]
 pub enum RunError {
     Failed {
-        code: Option<i32>,
+        exit: Exit,
         command: String,
         stderr: String,
     },
@@ -151,7 +169,7 @@ impl RunError {
     pub fn stderr(&self) -> &str {
         if let Self::Failed {
             ref stderr,
-            code: ref _code,
+            exit: ref _exit,
             command: ref _command,
         } = *self
         {
@@ -184,17 +202,13 @@ impl fmt::Display for RunError {
             }
             Self::Failed {
                 ref command,
-                ref code,
+                ref exit,
                 ref stderr,
             } => {
-                let status = code.map_or_else(
-                    || "a signal".to_owned(),
-                    |exit_code| format!("exit {exit_code}"),
-                );
                 if stderr.is_empty() {
-                    write!(f, "{command} failed with {status}")
+                    write!(f, "{command} {exit}")
                 } else {
-                    write!(f, "{command} failed: {stderr}")
+                    write!(f, "{command} {exit}: {stderr}")
                 }
             }
         }
@@ -206,7 +220,7 @@ impl Error for RunError {
     fn description(&self) -> &str {
         match *self {
             Self::Failed {
-                code: ref _code,
+                exit: ref _exit,
                 command: ref _command,
                 stderr: ref _stderr,
             } => "command failed",
@@ -260,6 +274,8 @@ pub fn format_duration(duration: &Duration) -> String {
     }
 }
 
+pub const DEFAULT_BRANCH_CANDIDATES: [&str; 4] = ["origin/main", "main", "origin/master", "master"];
+
 #[inline]
 #[must_use]
 pub fn git(cwd: &Path) -> Command {
@@ -269,7 +285,7 @@ pub fn git(cwd: &Path) -> Command {
 #[inline]
 #[must_use]
 pub fn git_ignores(root: &Path, path: &Path) -> bool {
-    if env::var_os("GIT_DIR").is_none() && outside_repository(root) {
+    if no_repository(root) {
         return false;
     }
     check_ignore(&mut git(root), path)
@@ -289,6 +305,12 @@ pub fn git_ignores_in_workspace(workspace: &Path, path: &Path) -> bool {
 #[must_use]
 pub fn outside_repository(root: &Path) -> bool {
     matches!(repository_above(root), Ok(None))
+}
+
+#[inline]
+#[must_use]
+pub fn no_repository(root: &Path) -> bool {
+    env::var_os("GIT_DIR").is_none() && outside_repository(root)
 }
 
 fn repository_above(root: &Path) -> io::Result<Option<PathBuf>> {
@@ -472,7 +494,7 @@ pub fn run_captured_with(
 #[non_exhaustive]
 pub enum GitError {
     Exit {
-        code: Option<i32>,
+        exit: Exit,
         stderr: Vec<u8>,
         stdout: Vec<u8>,
     },
@@ -494,12 +516,8 @@ impl fmt::Display for GitError {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            Self::Exit { code, .. } => {
-                let status = code.map_or_else(
-                    || "a signal".to_owned(),
-                    |exit_code| format!("exit {exit_code}"),
-                );
-                write!(f, "git failed with {status}: {}", self.stderr_text())
+            Self::Exit { exit, .. } => {
+                write!(f, "git {exit}: {}", self.stderr_text())
             }
             Self::Run(ref error) => error.fmt(f),
         }
@@ -524,26 +542,8 @@ impl From<RunError> for GitError {
 }
 
 #[inline]
-pub fn git_stdout(
-    code: Option<i32>,
-    stdout: Vec<u8>,
-    stderr: Vec<u8>,
-) -> Result<Vec<u8>, GitError> {
-    if code == Some(0) {
-        Ok(stdout)
-    } else {
-        Err(GitError::Exit {
-            code,
-            stderr,
-            stdout,
-        })
-    }
-}
-
-#[inline]
 pub fn run_git_command(command: &mut Command, timeout: Duration) -> Result<Vec<u8>, GitError> {
-    let output = run_captured(command, timeout)?;
-    git_stdout(output.code, output.stdout, output.stderr)
+    run_captured(command, timeout)?.into_git_stdout()
 }
 
 #[inline]

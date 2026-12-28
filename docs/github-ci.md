@@ -60,11 +60,10 @@ The `ci.yml` that init writes uses your default branch under `push` (it tells yo
 
 Each platform gets a `checks (<platform>)` job, which runs these in order. A failing check doesn't stop the next one.
 
-| Check           | Command               | Reports                                                     |
-| --------------- | --------------------- | ----------------------------------------------------------- |
-| `check`         | `dx check --coverage` | `check.sarif`, and `coverage.lcov` in the coverage artifact |
-| `license-audit` | `dx license //...`    | none                                                        |
-| `build`         | `dx build --timings`  | `failures.json`                                             |
+| Check   | Command               | Reports                                                     |
+| ------- | --------------------- | ----------------------------------------------------------- |
+| `check` | `dx check --coverage` | `check.sarif`, and `coverage.lcov` in the coverage artifact |
+| `build` | `dx build --timings`  | `failures.json`                                             |
 
 [`dx check --coverage`](cli/commands/check.md) checks generated files, formatting, lint and types, builds everything and runs every test once. So the summary shows no separate build or test step. CI never builds without coverage, so run `dx build` to catch errors only a normal build has.
 
@@ -73,7 +72,7 @@ The other jobs:
 | Job                               | What it does                                                                                                  |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `validate (inputs)`               | Checks the inputs. Runs first.                                                                                |
-| `security-audit`                  | Runs `dx security //...` on each platform with current advisory data.                                         |
+| `security-audit`                  | Runs `dx security //...` with current advisory data, then `dx license //...`, on each platform.                                         |
 | `coverage`                        | Fails when line coverage is below `coverage_min`. A missed minimum doesn't turn `checks` red.                 |
 | `fuzz`, `bench`, `deploy dry run` | Run when their inputs are set.                                                                                |
 | `dx-ci (aggregate)`               | The overall result of `validate`, `checks`, `security-audit` and `coverage`. A skipped required job fails it. |

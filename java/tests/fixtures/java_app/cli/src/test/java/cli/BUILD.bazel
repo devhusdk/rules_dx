@@ -1,0 +1,16 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_test")
+
+package(default_visibility = ["//java/tests/fixtures/java_app:__subpackages__"])
+
+java_test(
+    name = "cli_test",
+    srcs = ["CliTest.java"],
+    test_class = "cli.CliTest",
+    deps = ["//java/tests/fixtures/java_app/cli"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

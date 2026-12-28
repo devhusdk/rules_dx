@@ -145,8 +145,8 @@ test_suite(
     name = "fixture_tests",
     testonly = True,
     tests = [
-        "//scala/tests/fixtures/adopt_scala/greet:greet_test",
-        "//scala/tests/fixtures/adopt_scala/solo:pure_test",
+        "//scala/tests/fixtures/adopt_scala/src/test/scala/greet:greet_test",
+        "//scala/tests/fixtures/adopt_scala/src/test/scala/solo:pure_test",
         "//scala/tests/fixtures/stdlib:stdlib_from_toolchain_test",
         "//scala/tests/fixtures/unnamed_deps:unnamed_deps_test",
     ],
@@ -170,8 +170,8 @@ scalac_check_version_test(
         target = target,
     )
     for name, target in [
-        ("greet", "//scala/tests/fixtures/adopt_scala/greet:greet_test"),
-        ("solo", "//scala/tests/fixtures/adopt_scala/solo:pure_test"),
+        ("greet", "//scala/tests/fixtures/adopt_scala/src/test/scala/greet:greet_test"),
+        ("solo", "//scala/tests/fixtures/adopt_scala/src/test/scala/solo:pure_test"),
     ]
 ]
 

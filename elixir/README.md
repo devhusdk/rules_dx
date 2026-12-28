@@ -263,8 +263,48 @@ elixir_test(
 
 ## Run a program
 
-An `elixir_app` is a library, so `dx run` can't start it. To run a program, use
-an escript. It calls `main/1` of `main_module`. `dx generate` writes one when
+An `elixir_app` is a library, so `dx run` can't start it. Add one of these rules
+for it.
+
+### Start an application
+
+`elixir_binary` starts an app with all its dependencies and runs until the app
+stops or you press Ctrl+C twice, like `mix run --no-halt`. Write it yourself:
+`dx generate` does not add one.
+
+```starlark
+load("@rules_dx//elixir:defs.bzl", "elixir_binary")
+
+elixir_binary(
+    name = "server",
+    app = ":shop",
+    env = {"PHX_SERVER": "true"},
+    runtime_config = "config/runtime.exs",
+)
+```
+
+Start it with `dx run //:server`. A Phoenix app serves pages when `PHX_SERVER`
+is set.
+
+- The app needs `app_module`, the module that `mod:` in `mix.exs` names.
+- It reads the `mix_config` of the app and of its dependencies at each start,
+  then `runtime_config`. The environment is the one the app was built with.
+- `dx run` starts it in the directory of its `BUILD.bazel` and reads the
+  configuration from your project, so a database file named there stays in
+  your project.
+- Arguments after `--` are in `System.argv()`.
+- Set variables with `env`, or pass on your own with `env_inherit`.
+- Restart it after a code change. Phoenix's code reloader does not run.
+- `dx generate` leaves out a package that only your configuration names. Add it
+  to `deps` of the app with `# keep`. For a new Phoenix app these are
+  `@hex//esbuild` and `@hex//tailwind`: without them the server restarts every
+  few seconds.
+- It does not build the files in `assets/`, so a new Phoenix app shows its pages
+  without styles.
+
+### Build an escript
+
+An escript is one file that calls `main/1` of `main_module`. `dx generate` writes one when
 `mix.exs` has `escript: [main_module: ...]`:
 
 ```starlark

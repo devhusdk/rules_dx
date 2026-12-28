@@ -1289,6 +1289,9 @@ dx_licenses_dev.accept(ids = [
 sbom_schemas = use_extension("//cli/sbom/schema:extensions.bzl", "sbom_schemas")
 use_repo(sbom_schemas, "dx_sbom_schemas")
 
+permissive_licenses = use_extension("//cli/audit/permissive:extensions.bzl", "permissive_licenses")
+use_repo(permissive_licenses, "dx_blueoak_licenses")
+
 dx_source_files = use_extension("//cli/prebuilt:source_files.bzl", "dx_source_files")
 use_repo(dx_source_files, "dx_source_files", "dx_source_index")
 

@@ -1,7 +1,6 @@
 use crate::run::OwnerGate;
 use dx_ecosystems::Ecosystem;
 
-mod api_check;
 mod cargo;
 mod deploy;
 mod error;
@@ -13,7 +12,7 @@ mod vendor;
 
 #[cfg(test)]
 pub(crate) use deploy::crates_main;
-pub(crate) use deploy::{CratesApiCheck, crates_main_checked};
+pub(crate) use deploy::{CratesToolchain, crates_main_checked};
 pub(crate) use error::CratesError;
 pub(crate) use manifest::crates_version;
 pub(crate) use registry::{CRATES_DL, CRATES_INDEX, fetch_published_crate};

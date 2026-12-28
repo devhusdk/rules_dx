@@ -172,8 +172,6 @@ pub struct Support {
 #[derive(Clone, Debug, Deserialize)]
 pub struct Facts {
     #[serde(default)]
-    pub api_compat_tools: BTreeMap<String, String>,
-    #[serde(default)]
     pub bench: BTreeMap<String, String>,
     #[serde(default)]
     pub conformance: Conformance,

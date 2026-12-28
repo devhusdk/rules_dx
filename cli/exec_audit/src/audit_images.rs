@@ -189,9 +189,8 @@ fn build_images(inputs: &ImagesInputs<'_>, configs: &[String]) -> Result<(), DxE
         .map_err(|error| DxError::infra(format!("failed to build images: {error}")))?;
     match status.code {
         Some(0) => Ok(()),
-        code => Err(DxError::failure(format!(
-            "failed to build images: bazel build exited with {}",
-            code.map_or_else(|| "a signal".to_owned(), |value| value.to_string())
+        _ => Err(DxError::failure(format!(
+            "failed to build images: bazel build {status}"
         ))),
     }
 }
@@ -241,9 +240,8 @@ impl<'trivy> Scanner<'trivy> {
                 Ok(())
             } else {
                 Err(DxError::infra(format!(
-                    "{}: trivy could not download its database (exit {:?})",
-                    ErrorCode::AdvisoryRefreshFailed.name(),
-                    status.code
+                    "{}: trivy could not download its database: trivy {status}",
+                    ErrorCode::AdvisoryRefreshFailed.name()
                 )))
             }
         };
@@ -310,10 +308,7 @@ impl<'trivy> Scanner<'trivy> {
         let text = fs::read_to_string(report);
         dx_atomic_fs::discard_file(report);
         if status.code != Some(0i32) {
-            return Err(DxError::failure(format!(
-                "trivy exited with {:?}",
-                status.code
-            )));
+            return Err(DxError::failure(format!("trivy {status}")));
         }
         parse_report(
             &text.map_err(|error| DxError::from_io(format!("trivy report: {error}"), &error))?,

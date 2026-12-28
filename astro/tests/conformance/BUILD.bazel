@@ -98,6 +98,10 @@ dx_conformance_suite(
             "AstroBuild",
             "DxAstroComponentMeta",
         ],
+        "given_toolchains": [
+            "cc",
+            "rust",
+        ],
         "targets": [
             "//astro/tests/fixtures/app:components",
             "//astro/tests/fixtures/app:serve",

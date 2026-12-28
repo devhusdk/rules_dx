@@ -1,0 +1,12 @@
+---
+openapi: 3.1.0
+info:
+  title: Split
+  version: "1"
+paths:
+  /items:
+    $ref: paths/items.yaml
+  /remote:
+    $ref: https://example.com/remote.yaml
+  /missing:
+    $ref: paths/missing.yaml

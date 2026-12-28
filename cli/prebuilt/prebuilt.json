@@ -87,6 +87,16 @@
 				"windows_x86_64": "6ca061db219e02654a6f667626e5f133597aab5988f0e0e41a43554877fc45ab"
 			}
 		},
+		"ldc_runtime": {
+			"inputs_sha256": "35805db60f47fd1a162b2035da84d96beec37e6d1e7b1edf60498a90acfaedce-5e332349c784d4e0b1c4622284803880f89d97ef1ef97c6b25aa4d6b094c5fed-60ae3d5e34287aa25433c7550520060a52f9f212e3d5ff6472a9067d8d17e47e-f2b24edc254d4b9944234f641de3c4b3a36d5752639ec30cb2bbe122931b2283--434111915",
+			"release": "prebuilt-ldc_runtime-e561006ab7c7",
+			"sha256": {
+				"linux_arm64": "582ea6b269884bcd1ad7aabb2a2140b17c26f099c1caddf7a55ebc7bb8bcf227",
+				"linux_x86_64": "8b33589e2246dcf3a3cd8af48f2eef139dfb0d4b94a3acb7277fc5f05f98fe2c",
+				"macos_arm64": "630467d0c8ac5937d685d06432d031735068af5d3a77e506c8399773c31454f5",
+				"windows_x86_64": "7c568b2c89224aebf5f6f735c67b69391009352cb89e21040bcf3f60f1a4dd13"
+			}
+		},
 		"llvm_runtimes": {
 			"inputs_sha256": "7bc43ff474b17f073f1ecd4ec03a788ed58d7935427b26b61226692e0d9951a0",
 			"release": "prebuilt-llvm_runtimes-de83af124766",

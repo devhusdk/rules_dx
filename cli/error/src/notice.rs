@@ -62,6 +62,7 @@ notice_codes! {
     MissingMain = "missing_main",
     NameTaken = "name_taken",
     NoReleaseDeployments = "no_release_deployments",
+    OnlyTestRuns = "only_test_runs",
     OrphanProcessGroupStopped = "orphan_process_group_stopped",
     PatchUpstreamReleased = "patch_upstream_released",
     PruneFailed = "prune_failed",

@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::advisory;
 use crate::advisory::{CACHE_REL, TRIVY_DIR};
 use crate::exception::{ExceptionTarget, RiskException, Scanner};
 use crate::vuln;
@@ -17,6 +16,10 @@ use dx_path::pattern::pattern_covers;
 
 const FETCH_TIMEOUT: Duration = Duration::from_mins(15);
 const LOCK_NAME: &str = "trivy.lock";
+const STAMP_NAME: &str = "dx-manifest";
+const DB_REPOSITORY: &str = "mirror.gcr.io/aquasec/trivy-db:2";
+const DB_MANIFEST_URL: &str = "https://mirror.gcr.io/v2/aquasec/trivy-db/manifests/2";
+const DB_MANIFEST_TYPES: &str = "application/vnd.oci.image.manifest.v1+json";
 pub const SEVERITIES: [&str; 4] = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
 
 pub const IMAGE_SET: &str = "oci";
@@ -171,6 +174,8 @@ pub fn trivy_download_args(cache: &Path) -> Vec<OsString> {
         "--quiet",
         "--disable-telemetry",
         "--skip-version-check",
+        "--db-repository",
+        DB_REPOSITORY,
         "--cache-dir",
     ]
     .iter()
@@ -181,38 +186,59 @@ pub fn trivy_download_args(cache: &Path) -> Vec<OsString> {
 }
 
 #[inline]
+pub fn trivy_database_version(base: Option<&str>) -> Result<Option<String>, DxError> {
+    if base.is_some() {
+        return Ok(None);
+    }
+    let failed = |detail: String| {
+        DxError::infra(format!(
+            "{}: could not ask {DB_MANIFEST_URL} for the trivy database version: {detail}",
+            ErrorCode::AdvisoryRefreshFailed.name()
+        ))
+    };
+    let headers = dx_http::Client::new(dx_http::Settings::default())
+        .and_then(|client| client.head(DB_MANIFEST_URL, &[("Accept", DB_MANIFEST_TYPES)]))
+        .map_err(|error| failed(error.to_string()))?;
+    headers
+        .get("docker-content-digest")
+        .and_then(|value| value.to_str().ok())
+        .map(|digest| Some(digest.to_owned()))
+        .ok_or_else(|| failed("the reply named no manifest digest".to_owned()))
+}
+
+#[inline]
 pub fn trivy_cache(
     workspace: Option<&Path>,
-    today: &str,
     offline: bool,
+    version: &dyn Fn() -> Result<Option<String>, DxError>,
     download: &dyn Fn(&Path) -> Result<(), DxError>,
 ) -> Result<Option<PathBuf>, DxError> {
     let Some(root) = workspace else {
         return Ok(None);
     };
-    let parent = advisory::day_dir(root, today);
+    let parent = root.join(CACHE_REL);
     let cache = parent.join(TRIVY_DIR);
-    if installed(&cache) {
-        return Ok(Some(cache));
-    }
     if offline {
-        let marker = format!("{TRIVY_DIR}/db/metadata.json");
-        return advisory::newest_day_with(root, &marker)
-            .map(|day| Some(day.join(TRIVY_DIR)))
-            .ok_or_else(|| {
-                DxError::infra(format!(
-                    "{}: no trivy database under {} and --offline forbids downloading one; run once without --offline",
-                    ErrorCode::AdvisoryRefreshFailed.name(),
-                    root.join(CACHE_REL).display()
-                ))
-            });
+        return if installed(&cache) {
+            Ok(Some(cache))
+        } else {
+            Err(DxError::infra(format!(
+                "{}: no trivy database under {} and --offline forbids downloading one; run once without --offline",
+                ErrorCode::AdvisoryRefreshFailed.name(),
+                parent.display()
+            )))
+        };
     }
     fs::create_dir_all(&parent)
         .map_err(|error| DxError::infra(format!("{}: {error}", parent.display())))?;
     let lock = parent.join(LOCK_NAME);
     let _lock = lease::acquire_exclusive_at(&lock, FETCH_TIMEOUT)
         .map_err(|error| DxError::infra(format!("{}: {error}", lock.display())))?;
-    if installed(&cache) {
+    let current = version()?;
+    if installed(&cache)
+        && current.is_some()
+        && fs::read_to_string(cache.join(STAMP_NAME)).ok() == current
+    {
         return Ok(Some(cache));
     }
     let swap = commit::TreeSwap {
@@ -220,11 +246,10 @@ pub fn trivy_cache(
         retired: parent.join("trivy.prev"),
         stage: parent.join("trivy.part"),
     };
-    let result = install(&swap, download);
+    let result = install(&swap, current.as_deref(), download);
     dx_atomic_fs::discard_dir(&swap.stage);
     dx_atomic_fs::discard_dir(&swap.retired);
     result?;
-    advisory::prune_other_days(root, today, TRIVY_DIR);
     Ok(Some(cache))
 }
 
@@ -234,6 +259,7 @@ fn installed(cache: &Path) -> bool {
 
 fn install(
     swap: &commit::TreeSwap,
+    version: Option<&str>,
     download: &dyn Fn(&Path) -> Result<(), DxError>,
 ) -> Result<(), DxError> {
     dx_atomic_fs::discard_dir(&swap.stage);
@@ -247,6 +273,11 @@ fn install(
             ErrorCode::AdvisoryRefreshFailed.name(),
             swap.stage.display()
         )));
+    }
+    if let Some(version) = version {
+        let stamp = swap.stage.join(STAMP_NAME);
+        dx_atomic_fs::write_atomic(&stamp, version.as_bytes())
+            .map_err(|error| DxError::infra(format!("{}: {error}", stamp.display())))?;
     }
     commit::publish_tree_swap(swap)
         .map_err(|error| DxError::infra(format!("{}: {error}", swap.current.display())))
@@ -337,15 +368,23 @@ mod tests {
         }
     }
 
+    fn version(name: &'static str) -> impl Fn() -> Result<Option<String>, DxError> {
+        move || Ok(Some(name.to_owned()))
+    }
+
+    fn unknown() -> Result<Option<String>, DxError> {
+        Ok(None)
+    }
+
     #[test]
     fn a_download_starts_clean_after_an_interrupted_one() {
         let dir = dx_test_scratch::tempdir("dx-audit-");
-        let day = dir.path().join(".cache/dx/advisory/2026-11-05");
+        let parent = dir.path().join(CACHE_REL);
         for left in ["trivy.part", "trivy.prev"] {
-            fs::create_dir_all(day.join(left)).expect("directory");
-            fs::write(day.join(left).join("half"), "half").expect("file");
+            fs::create_dir_all(parent.join(left)).expect("directory");
+            fs::write(parent.join(left).join("half"), "half").expect("file");
         }
-        let cache = trivy_cache(Some(dir.path()), "2026-11-05", false, &|stage| {
+        let cache = trivy_cache(Some(dir.path()), false, &version("a"), &|stage| {
             assert!(!stage.join("half").exists(), "stage keeps old files");
             fake_download(stage)
         })
@@ -353,8 +392,8 @@ mod tests {
         .expect("cache");
         assert!(installed(&cache));
         assert!(!cache.join("half").exists());
-        assert!(!day.join("trivy.part").exists());
-        assert!(!day.join("trivy.prev").exists());
+        assert!(!parent.join("trivy.part").exists());
+        assert!(!parent.join("trivy.prev").exists());
     }
 
     fn fake_download(stage: &Path) -> Result<(), DxError> {
@@ -370,59 +409,65 @@ mod tests {
     }
 
     #[test]
-    fn the_trivy_database_is_downloaded_once_per_day() {
+    fn the_trivy_database_is_downloaded_again_only_when_it_changed() {
         let dir = dx_test_scratch::tempdir("dx-audit-");
         let root = dir.path();
-        let first = trivy_cache(Some(root), "2026-11-05", false, &fake_download)
+        let first = trivy_cache(Some(root), false, &version("a"), &fake_download)
             .expect("downloads")
             .expect("cache");
-        assert_eq!(first, root.join(".cache/dx/advisory/2026-11-05/trivy"));
-        let again = trivy_cache(Some(root), "2026-11-05", false, &never_download)
+        let again = trivy_cache(Some(root), false, &version("a"), &never_download)
             .expect("reuses")
             .expect("cache");
         assert_eq!(again, first);
-        let next = trivy_cache(Some(root), "2026-11-06", false, &fake_download)
-            .expect("downloads")
-            .expect("cache");
-        assert!(installed(&next));
-        assert!(!first.exists(), "the older day is pruned");
+        let changed = trivy_cache(Some(root), false, &version("b"), &never_download)
+            .expect_err("a new version is downloaded");
         assert!(
-            !root
-                .join(".cache/dx/advisory/2026-11-06/trivy.part")
-                .exists()
+            changed.to_string().contains("must not download"),
+            "{changed}"
         );
+        let blind = trivy_cache(Some(root), false, &unknown, &never_download)
+            .expect_err("an unknown version is downloaded");
+        assert!(blind.to_string().contains("must not download"), "{blind}");
+        let error = trivy_cache(
+            Some(root),
+            false,
+            &|| Err(DxError::infra("unreachable")),
+            &never_download,
+        )
+        .expect_err("an unreachable source fails");
+        assert!(error.to_string().contains("unreachable"), "{error}");
     }
 
     #[test]
-    fn offline_uses_the_newest_database_on_disk_or_fails() {
+    fn offline_uses_the_database_on_disk_or_fails() {
         let dir = dx_test_scratch::tempdir("dx-audit-");
         let root = dir.path();
-        let error = trivy_cache(Some(root), "2026-11-06", true, &never_download)
+        let never_ask = || Err(DxError::failure("must not ask"));
+        let error = trivy_cache(Some(root), true, &never_ask, &never_download)
             .expect_err("nothing on disk");
         assert!(error.to_string().contains("--offline"), "{error}");
-        let _unused =
-            trivy_cache(Some(root), "2026-11-01", false, &fake_download).expect("downloads");
-        let cache = trivy_cache(Some(root), "2026-11-06", true, &never_download)
+        let first = trivy_cache(Some(root), false, &version("a"), &fake_download)
+            .expect("downloads")
+            .expect("cache");
+        let cache = trivy_cache(Some(root), true, &never_ask, &never_download)
             .expect("offline")
             .expect("cache");
-        assert_eq!(cache, root.join(".cache/dx/advisory/2026-11-01/trivy"));
+        assert_eq!(cache, first);
     }
 
     #[test]
     fn a_download_without_a_database_is_refused() {
         let dir = dx_test_scratch::tempdir("dx-audit-");
-        let error = trivy_cache(Some(dir.path()), "2026-11-06", false, &|_| Ok(()))
+        let error = trivy_cache(Some(dir.path()), false, &version("a"), &|_| Ok(()))
             .expect_err("empty download");
         assert!(error.to_string().contains("db/metadata.json"), "{error}");
-        assert!(!installed(
-            &dir.path().join(".cache/dx/advisory/2026-11-06/trivy")
-        ));
+        assert!(!installed(&dir.path().join(CACHE_REL).join("trivy")));
     }
 
     #[test]
     fn without_a_workspace_trivy_keeps_its_own_cache() {
         assert_eq!(
-            trivy_cache(None, "2026-11-06", false, &never_download),
+            trivy_cache(None, false, &unknown, &never_download),
             Ok(None)
         );
     }

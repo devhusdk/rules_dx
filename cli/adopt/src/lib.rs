@@ -22,6 +22,7 @@ pub mod module_lock;
 pub mod module_pin;
 pub mod ownership;
 mod placeable;
+mod pnpm_locks;
 pub mod preflight;
 pub mod preset;
 pub mod preset_fragment;
@@ -67,6 +68,10 @@ pub use module_pin::{
 pub use ownership::Ownership;
 pub use placeable::{
     Placeable, holder_packages, placeable_files, root_loads_rules_dx, sources_by_name,
+};
+pub use pnpm_locks::{
+    PnpmProjects, StalePnpmLock, pnpm_importers, pnpm_lock_unusable, read_pnpm_lock,
+    stale_pnpm_locks,
 };
 pub use preflight::{Finding, Preflight, preflight, render_plan_text};
 pub use preset::{

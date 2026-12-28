@@ -1,0 +1,13 @@
+Upstream: held (ansible/ansible-lint)
+Why: The args rule imported a module by its short name, which broke relative imports.
+--- a/ansiblelint/utils.py
++++ b/ansiblelint/utils.py
+@@ -1618,6 +1618,8 @@
+     if not isinstance(loaded_module, PluginLoadContext):  # pragma: no cover
+         msg = f"Failed to load plugin: {name}"
+         raise TypeError(msg)
++    loaded_module = copy.copy(loaded_module)
++    loaded_module.plugin_resolved_name = vars(loaded_module)["_python_module_name"]
+     return loaded_module
+ 
+ 

@@ -313,6 +313,50 @@ mod tests {
     }
 
     #[test]
+    fn run_empty_scope_says_when_only_a_test_runs() {
+        for (tests, notice) in [
+            (
+                "//app:only\n",
+                Some("this workspace has no program to run, only the test //app:only: running it"),
+            ),
+            ("", None),
+        ] {
+            for json in [false, true] {
+                let harness = Harness::new("run-only-test");
+                harness.query.script_stdout("//app:only\n");
+                harness.query.script_stdout("@@//app:only|True\n");
+                harness.query.script_stdout(tests);
+                let words: &[&str] = if json {
+                    &["run", "--output=json"]
+                } else {
+                    &["run"]
+                };
+                let (run, err) = probe_skips(&harness, words, &[Some(0i32), Some(0i32)]);
+                assert_eq!(run.code, 0i32, "{err}");
+                let messages: Vec<String> = if json {
+                    events_of_kind(&json_events(&run.out), "notice")
+                        .iter()
+                        .filter(|event| event["code"] == "only_test_runs")
+                        .filter_map(|event| event["message"].as_str().map(str::to_owned))
+                        .collect()
+                } else {
+                    err.lines()
+                        .filter_map(|line| line.strip_prefix("dx: "))
+                        .filter(|line| line.contains("only the test"))
+                        .map(str::to_owned)
+                        .collect()
+                };
+                assert_eq!(
+                    messages.first().map(String::as_str),
+                    notice,
+                    "{err}{}",
+                    run.out
+                );
+            }
+        }
+    }
+
+    #[test]
     fn run_file_without_runnable_is_a_scope_error() {
         let harness = Harness::new("run-norunnable");
         harness.write_source("pkg/BUILD.bazel", "");
@@ -827,13 +871,14 @@ use dx_exec_core::common::{
     bazel_failure_code, emit_built, emit_event, kept_child, pre_exec, report_failure,
     resolve_failed, run_bazel, run_bazel_app, run_bazel_app_withdrawable, run_bazel_withdrawable,
 };
+use dx_exec_core::failure::report_bazel_next;
 use dx_exec_reports::lock_tools::{incompatible_keys, label_key};
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, notice_event,
 };
 use dx_plan::args::Invocation;
 use dx_plan::plan::{BuildPlan, plan_run, plan_run_build, run_probe};
-use dx_plan::resolve::{QueryRunner, resolve_run};
+use dx_plan::resolve::{QueryRunner, is_test, resolve_run};
 use std::io::Write;
 use std::path::Path;
 
@@ -988,6 +1033,8 @@ impl Launcher<'_> {
             {
                 return Some(kept_child(err, code, exit));
             }
+        } else {
+            report_bazel_next(err, code);
         }
         Some(code)
     }
@@ -1067,7 +1114,29 @@ fn run_app(invocation: &Invocation, env: Env<'_>, withdraw: Option<&dyn Fn() -> 
         withdraw,
         workspace,
     };
-    run_targets(&launcher, out, err, &runnable, &skipped)
+    let mut notices: Vec<NoticeEvent> = skipped
+        .iter()
+        .map(|target| {
+            let message = format!("skipped {target}: incompatible with this platform");
+            NoticeEvent::info(NoticeCode::TargetsSkipped, message)
+        })
+        .collect();
+    if let ([], [target]) = (invocation.targets.as_slice(), runnable.as_slice()) {
+        match is_test(
+            target,
+            workspace,
+            query_runner,
+            &invocation.bazel_startup_options,
+        ) {
+            Ok(true) => notices.push(NoticeEvent::info(
+                NoticeCode::OnlyTestRuns,
+                format!("this workspace has no program to run, only the test {target}: running it"),
+            )),
+            Ok(false) => {}
+            Err(error) => return resolve_failed(invocation.output, out, err, &error),
+        }
+    }
+    run_targets(&launcher, out, err, &runnable, &notices)
 }
 
 fn incompatible_targets(
@@ -1094,21 +1163,17 @@ fn incompatible_targets(
         .collect())
 }
 
-fn report_skipped(
+fn report_notices(
     output: OutputMode,
     out: &mut dyn Write,
     err: &mut dyn Write,
-    skipped: &[String],
+    notices: &[NoticeEvent],
 ) -> Result<(), i32> {
-    for target in skipped {
-        let message = format!("skipped {target}: incompatible with this platform");
+    for notice in notices {
         match output {
-            OutputMode::Json => emit_built(
-                out,
-                notice_event(&NoticeEvent::info(NoticeCode::TargetsSkipped, message)),
-            )?,
+            OutputMode::Json => emit_built(out, notice_event(notice))?,
             OutputMode::Text { quiet: _quiet } => {
-                dx_output::write_stderr(err, format_args!("dx: {message}\n"));
+                dx_output::write_stderr(err, format_args!("dx: {}\n", notice.message));
             }
             OutputMode::Diff => {}
         }
@@ -1167,7 +1232,7 @@ fn run_targets(
     out: &mut dyn Write,
     err: &mut dyn Write,
     targets: &[String],
-    skipped: &[String],
+    notices: &[NoticeEvent],
 ) -> i32 {
     let invocation = launcher.invocation;
     let json = invocation.output == OutputMode::Json;
@@ -1193,7 +1258,7 @@ fn run_targets(
             }
         }
     }
-    if let Err(exit) = report_skipped(invocation.output, out, err, skipped) {
+    if let Err(exit) = report_notices(invocation.output, out, err, notices) {
         return exit;
     }
     if let Some(code) = launcher.prebuild(out, err, targets) {

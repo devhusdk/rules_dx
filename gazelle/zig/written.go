@@ -71,10 +71,31 @@ func (w writtenRules) elsewhere(o common.Owner, generated func(*rule.Rule) bool)
 	case !o.Ours():
 		return false
 	case o.Kind == TestKind:
-		return o.Attr != "main"
+		return o.Attr != "main" && (o.Attr != "srcs" || !w.generatedTest(common.ExistingRule(w.args.File, o.Kind, o.Name)))
 	}
 	r := common.ExistingRule(w.args.File, o.Kind, o.Name)
 	return r == nil || !generated(r)
+}
+
+func (w writtenRules) generatedTest(r *rule.Rule) bool {
+	if r == nil {
+		return false
+	}
+	main, srcs := r.AttrString("main"), r.AttrStrings("srcs")
+	if main == "" && len(srcs) == 1 {
+		main = srcs[0]
+	}
+	if !isTestFile(main) || strings.ContainsAny(main, ":\\@") || r.Attr("srcs") != nil && len(srcs) == 0 {
+		return false
+	}
+	name, err := testName(main)
+	return err == nil && name == r.Name() && !slices.ContainsFunc(srcs, func(src string) bool {
+		return !isModuleSource(src) && !isTestFile(src) || strings.ContainsAny(src, ":\\@") || strings.Contains(src, "/") && src != main && !w.inModule(src)
+	})
+}
+
+func (w writtenRules) inModule(file string) bool {
+	return slices.ContainsFunc(w.owners.Of(file), func(o common.Owner) bool { return o.Ours() && (o.Kind == LibraryKind || o.Kind == BinaryKind) })
 }
 
 func (w writtenRules) places(file string) bool { return w.placesBeside(file, w.generated) }
@@ -98,6 +119,9 @@ func (w writtenRules) runs(library *rule.Rule) bool {
 }
 
 func (w writtenRules) stale(r *rule.Rule) bool {
+	if r.Kind() == TestKind {
+		return w.generatedTest(r) && w.lost(r)
+	}
 	return w.named(r) && (w.lost(r) || r.Kind() == LibraryKind && w.runs(r)) && w.asWritten(r)
 }
 
@@ -156,7 +180,7 @@ func (w writtenRules) filesBefore(r *rule.Rule) (moduleFiles, bool) {
 			}
 		}
 	}
-	files := readModuleFiles(args, analyze)
+	files := readFiles(args, analyze, isModuleSource)
 	for _, file := range listed {
 		facts, present := files[file]
 		if !present && !entries.Gone(file) {

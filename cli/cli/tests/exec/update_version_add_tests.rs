@@ -423,6 +423,20 @@ fn add_without_a_version_needs_the_network_and_an_undeclared_package() {
 }
 
 #[test]
+fn add_of_an_image_without_a_digest_asks_for_one() {
+    let harness = Harness::new("add-image-digest");
+    let (code, _, err) = harness.run(&["add", "containers:alpine", "--apply"]);
+    assert_eq!(code, 1i32, "{err}");
+    assert_eq!(
+        err.lines().next(),
+        Some(
+            "dx: package_edit_failed: failed to add containers:alpine: give a digest: `dx add containers:alpine sha256:<digest>`"
+        ),
+        "{err}"
+    );
+}
+
+#[test]
 fn update_of_an_undeclared_package_names_dx_add() {
     let harness = Harness::new("update-undeclared");
     seed_cargo_set(&harness);

@@ -1087,3 +1087,143 @@ fn generate_without_apply_names_the_first_lock_of_each_folder() {
     );
     assert!(!harness.workspace.join("one").join(lock).exists());
 }
+
+#[test]
+fn generate_refreshes_a_pnpm_lock_that_lacks_a_declared_package() {
+    let manifest = "{\"packageManager\": \"pnpm@9.1.0\", \"dependencies\": {\"a\": \"1.0.0\", \"b\": \"1.0.0\"}}";
+    let module = "module(name = \"app\")\nnpm = use_extension(\"@rules_dx//javascript:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//web:pnpm-lock.yaml\")\nuse_repo(npm, \"npm\")\n";
+    let locked = |names: &[&str]| {
+        let mut entries = String::new();
+        let mut packages = String::new();
+        for name in names {
+            writeln!(
+                entries,
+                "      {name}: {{specifier: 1.0.0, version: 1.0.0}}"
+            )
+            .expect("write");
+            writeln!(packages, "  {name}@1.0.0: {{}}").expect("write");
+        }
+        format!(
+            "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n{entries}packages:\n{packages}snapshots:\n{packages}"
+        )
+    };
+    let lock = format!("web/{}", Ecosystem::Npm.lockfile());
+    let pending = format!("{lock} has no entry for b; run dx generate --apply");
+    for (names, stale) in [(vec!["a"], true), (vec!["a", "b"], false)] {
+        for (mode, args) in [
+            ("check", vec!["generate"]),
+            ("default", vec!["generate", "--apply"]),
+        ] {
+            let mut harness = Harness::new("generate-stale-pnpm-lock");
+            harness.write_source("MODULE.bazel", module);
+            harness.write_source("BUILD.bazel", "");
+            harness.write_source("web/BUILD.bazel", "");
+            harness.write_source(&format!("web/{}", manifest_of(Ecosystem::Npm)), manifest);
+            harness.write_source(&lock, &locked(&names));
+            harness.intended = Some(intended_witness(mode, true, "", ""));
+            let (_, out, err) = harness.run(&args);
+            let web = harness.workspace.join("web").display().to_string();
+            let pnpm = backend::pnpm_label();
+            let install = bazel_argv(
+                "run",
+                &[],
+                &[&pnpm, "--", "--dir", &web, "install", "--lockfile-only"],
+            );
+            assert_eq!(
+                harness.build_argv.borrow().contains(&install),
+                stale && mode == "default",
+                "{mode} {names:?} {out}{err}"
+            );
+            assert_eq!(
+                dx_notes(&err).contains(&pending.as_str()),
+                stale && mode == "check",
+                "{mode} {names:?} {out}{err}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_uv_lock_that_fails_on_the_python_version_names_the_setting() {
+    for (requires, named) in [
+        (">=3.13", true),
+        ("<3.12", true),
+        (">=3.12.1", false),
+        ("==3.12.*", false),
+    ] {
+        let mut harness = Harness::new("generate-seed-uv-python");
+        harness.launch_codes = vec![2i32];
+        harness.write_source(
+            &format!("api/{}", manifest_of(Ecosystem::Uv)),
+            &format!("[project]\nname = \"api\"\nrequires-python = \"{requires}\"\n"),
+        );
+        let runner = harness.runner();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let pinned = |name: &str| Some(harness.workspace.join(name).display().to_string());
+        let closure = UvClosure {
+            uv: pinned("uv"),
+            python: pinned("python"),
+            ..UvClosure::default()
+        };
+        let mut wiring = Wiring::default();
+        seed_uv_lock(
+            &mut harness.env(&runner, &mut out, &mut err),
+            &mut wiring,
+            &closure,
+            "api",
+            &format!("api/{}", Ecosystem::Uv.lockfile()),
+        );
+        let err = String::from_utf8_lossy(&err).into_owned();
+        assert!(wiring.failed, "{requires} {err}");
+        assert_eq!(
+            err.contains(&format!(
+                "api/pyproject.toml has requires-python = \"{requires}\""
+            )),
+            named,
+            "{err}"
+        );
+        assert_eq!(err.contains("uv lock exited 2"), !named, "{err}");
+    }
+}
+
+#[test]
+fn generate_warns_when_a_locked_project_leaves_out_the_python_version() {
+    let module = "module(name = \"app\")\nuv = use_extension(\"@rules_dx//python:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi\", lock = \"//:uv.lock\", pyproject = \"//:pyproject.toml\")\nuse_repo(uv, \"pypi\")\n";
+    let lock = "version = 1\nrevision = 3\n\n[manifest]\nmembers = [\"app\", \"lib\"]\n\n[[package]]\nname = \"app\"\nversion = \"1\"\nsource = { virtual = \".\" }\n\n[[package]]\nname = \"lib\"\nversion = \"1\"\nsource = { editable = \"lib\" }\n";
+    let project = |requires: &str| {
+        format!("[project]\nname = \"app\"\nversion = \"1\"\nrequires-python = \"{requires}\"\n")
+    };
+    for (root, member, named) in [
+        (">=3.12", ">=3.10", vec![]),
+        (">=3.13", ">=3.10", vec!["pyproject.toml"]),
+        (">=3.12", ">=3.13", vec!["lib/pyproject.toml"]),
+    ] {
+        for (mode, args) in [
+            ("check", vec!["generate"]),
+            ("default", vec!["generate", "--apply"]),
+        ] {
+            let mut harness = Harness::new("generate-uv-python-range");
+            harness.write_source("MODULE.bazel", module);
+            harness.write_source("BUILD.bazel", "");
+            harness.write_source("lib/BUILD.bazel", "");
+            harness.write_source(
+                "pyproject.toml",
+                &format!(
+                    "{}\n[tool.uv.workspace]\nmembers = [\"lib\"]\n",
+                    project(root)
+                ),
+            );
+            harness.write_source("lib/pyproject.toml", &project(member));
+            harness.write_source("uv.lock", lock);
+            harness.intended = Some(intended_witness(mode, true, "", ""));
+            let (code, out, err) = harness.run(&args);
+            let notes = dx_notes(&err);
+            let seen: Vec<&str> = notes
+                .iter()
+                .filter_map(|note| Some(note.split_once(" has requires-python")?.0))
+                .collect();
+            assert_eq!(seen, named, "{mode} {root} {member} {out}{err}");
+            assert_eq!(code, 0i32, "{mode} {root} {member} {out}{err}");
+        }
+    }
+}

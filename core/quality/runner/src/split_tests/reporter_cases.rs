@@ -16,6 +16,7 @@ const PHPCS: ToolCase = ToolCase {
         "-q",
         "--no-colors",
         "--no-cache",
+        "--basepath=",
         "--standard=PSR12",
         "--",
         "${files}",

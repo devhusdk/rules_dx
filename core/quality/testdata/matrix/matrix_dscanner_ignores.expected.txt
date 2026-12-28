@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_dscanner_ignores
+capability LINT
+stages 1
+stage dscanner classes=d sources=matrix/ignores/dscanner/plain_0/a.d,matrix/ignores/dscanner/plain_1/a.d,matrix/ignores/dscanner/reasoned_0/a.d,matrix/ignores/dscanner/reasoned_1/a.d,matrix/ignores/dscanner/reasonless_0/a.d,matrix/ignores/dscanner/reasonless_1/a.d
+completed_rounds 1
+convergence STABLE
+initial 2
+initial WARNING dscanner style_check matrix/ignores/dscanner/plain_0/a.d 25 25 fixable=false "Function name 'Bad_name' does not match style guidelines."
+initial WARNING dscanner style_check matrix/ignores/dscanner/plain_1/a.d 25 25 fixable=false "Function name 'Bad_name' does not match style guidelines."
+terminal 2
+terminal WARNING dscanner style_check matrix/ignores/dscanner/plain_0/a.d 25 25 fixable=false "Function name 'Bad_name' does not match style guidelines."
+terminal WARNING dscanner style_check matrix/ignores/dscanner/plain_1/a.d 25 25 fixable=false "Function name 'Bad_name' does not match style guidelines."
+replacements 0

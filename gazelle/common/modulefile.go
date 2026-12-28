@@ -69,6 +69,27 @@ func (t ModuleTag) String(key string) (string, TagString) {
 	return "", TagStringAbsent
 }
 
+func (t ModuleTag) Strings(key string) []string {
+	var values []string
+	for _, arg := range t.call.List {
+		assign, ok := arg.(*build.AssignExpr)
+		if !ok {
+			continue
+		}
+		lhs, lhsOK := assign.LHS.(*build.Ident)
+		list, listOK := assign.RHS.(*build.ListExpr)
+		if !lhsOK || !listOK || lhs.Name != key {
+			continue
+		}
+		for _, item := range list.List {
+			if value, read := stringValue(item); read {
+				values = append(values, value)
+			}
+		}
+	}
+	return values
+}
+
 func (t ModuleTag) isFalse(key string) bool {
 	return slices.ContainsFunc(t.call.List, func(arg build.Expr) bool {
 		assign, ok := arg.(*build.AssignExpr)

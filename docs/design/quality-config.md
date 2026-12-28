@@ -66,7 +66,7 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 - For every other tool with a base, a user override is a copy of the base in the workspace root. On `dx upgrade` the copy is merged with the new base using a 3-way merge.
 - The user's config replaces the shipped one, unless it extends the base.
 - Bazel binds each file a config names, and the files those name. A name that dx can't read or find fails that tool. dx never skips it silently.
-- A file that no config names, such as a detekt baseline or the Stylelint suppressions, has its paths in the `beside` list of its tool. Bazel binds the first that exists and notices one you add later.
+- A file that no config names, such as a detekt baseline or the ESLint suppressions, has its paths in the `beside` list of its tool. Bazel binds the first that exists and notices one you add later.
 - `DX_CONFIGS` in `.dx/bazelrc` lists the configs the user owns. When a Go linter runs, it also lists every `go.mod`, for its Go version. Bazel reads no other config from the workspace, so an ignored file never changes a result. Where a config names the base, Bazel supplies its own copy. When the user owns no `biome.json`, Bazel makes a root one itself, because Biome matches the paths in a config from the folder of its root config.
 - `.dx/bazelrc` is committed. `.cache/dx/` is gitignored and holds the base configs and machine-local settings.
 
@@ -89,4 +89,6 @@ A framework whose own command writes types is one `types_steps` entry in its `la
 - `dx security` itself names as not checked a list that `MODULE.bazel` doesn't use, and an ecosystem without advisories. They need no config entry and don't fail the run, but its result doesn't say clean.
 - A package from Git or a URL fails the run until someone has reviewed it and an `[[exception]]` accepts it.
 - SBOM is a report format, not a check.
-- Advisory data is downloaded when `dx security` runs and cached for the day in `.cache/dx/advisory/<date>/`.
+- Cached advisory data is valid only while its source says it is unchanged. Never expire it by age or date.
+- A source that cannot be reached fails the run. Only `--offline` reads the cache without asking.
+- Verdicts are not cached.

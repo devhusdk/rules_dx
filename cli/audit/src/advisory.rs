@@ -1,12 +1,11 @@
 use crate::ubuntu;
 use alloc::borrow::Cow;
 use std::env;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const CACHE_REL: &str = ".cache/dx/advisory";
 
-pub(crate) const SOURCE_BASE_ENV: &str = "DX_ADVISORY_BASE";
+pub const SOURCE_BASE_ENV: &str = "DX_ADVISORY_BASE";
 
 pub(crate) const TRIVY_DIR: &str = "trivy";
 
@@ -81,64 +80,8 @@ pub fn file_url(path: &Path) -> Option<String> {
 
 #[must_use]
 #[inline]
-pub fn day_dir(workspace: &Path, date: &str) -> PathBuf {
-    workspace.join(CACHE_REL).join(date)
-}
-
-#[must_use]
-#[inline]
-pub fn newest_day_with(workspace: &Path, rel: &str) -> Option<PathBuf> {
-    let root = workspace.join(CACHE_REL);
-    let mut days: Vec<String> = fs::read_dir(&root)
-        .ok()?
-        .flatten()
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| is_audit_date(name))
-        .collect();
-    days.sort_unstable();
-    days.into_iter()
-        .rev()
-        .map(|day| root.join(day))
-        .find(|day| day.join(rel).exists())
-}
-
-#[inline]
-pub fn prune_other_days(workspace: &Path, today: &str, name: &str) {
-    let root = workspace.join(CACHE_REL);
-    let Ok(entries) = fs::read_dir(&root) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let Ok(day) = entry.file_name().into_string() else {
-            continue;
-        };
-        if day == today || !is_audit_date(&day) {
-            continue;
-        }
-        let stale = entry.path().join(name);
-        if stale.is_dir() {
-            dx_atomic_fs::discard_dir(&stale);
-        } else {
-            dx_atomic_fs::discard_file(&stale);
-        }
-        drop(fs::remove_dir(entry.path()));
-    }
-}
-
-#[must_use]
-pub(crate) fn is_audit_date(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    if bytes.len() != 10 || bytes.get(4) != Some(&b'-') || bytes.get(7) != Some(&b'-') {
-        return false;
-    }
-    if !bytes
-        .iter()
-        .enumerate()
-        .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit())
-    {
-        return false;
-    }
-    chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").is_ok()
+pub fn cache_path(workspace: &Path, name: &str) -> PathBuf {
+    workspace.join(CACHE_REL).join(name)
 }
 
 #[cfg(test)]
@@ -229,38 +172,5 @@ mod tests {
         assert!(is_accepted_url("file:///opt/mirror/all.zip"));
         assert!(!is_accepted_url("http://osv.dev/all.zip"));
         assert!(!is_accepted_url(""));
-    }
-
-    #[test]
-    fn the_newest_day_holding_a_file_wins_and_other_days_are_pruned() {
-        let dir = dx_test_scratch::tempdir("dx-audit-");
-        let workspace = dir.path();
-        for (day, file) in [
-            ("2026-01-01", "cargo.json"),
-            ("2026-01-03", "npm.json"),
-            ("2026-01-02", "cargo.json"),
-        ] {
-            let path = day_dir(workspace, day).join(file);
-            fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
-            fs::write(&path, "[]").expect("write");
-        }
-        fs::create_dir_all(workspace.join(CACHE_REL).join("not-a-day")).expect("mkdir");
-        assert_eq!(
-            newest_day_with(workspace, "cargo.json"),
-            Some(day_dir(workspace, "2026-01-02"))
-        );
-        assert_eq!(newest_day_with(workspace, "go.json"), None);
-        prune_other_days(workspace, "2026-01-03", "cargo.json");
-        assert_eq!(newest_day_with(workspace, "cargo.json"), None);
-        assert!(!day_dir(workspace, "2026-01-01").exists());
-        assert!(day_dir(workspace, "2026-01-03").join("npm.json").is_file());
-    }
-
-    #[test]
-    fn audit_dates_are_strict() {
-        assert!(is_audit_date("2026-09-18"));
-        for bad in ["2026-9-18", "2026/09/18", "2026-13-01", "2026-0X-18", "x"] {
-            assert!(!is_audit_date(bad), "{bad}");
-        }
     }
 }

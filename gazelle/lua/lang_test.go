@@ -211,10 +211,10 @@ func TestMisnamedNamesTheLibraryThatHasTheFile(t *testing.T) {
 	l := common.MustAs[*luaLang](NewLanguage())
 	l.libraries["code/pk/x.lua"] = "//code/pk:pk"
 	want := `//code/pk:pk has code/pk/x.lua; set strip_import_prefix = "/code" on it`
-	if got := l.misnamed("pk.x"); got != want {
+	if got := l.misnamed(nil, "", "pk.x"); got != want {
 		t.Errorf("hint = %q, want %q", got, want)
 	}
-	if got := l.misnamed("other"); got != "" {
+	if got := l.misnamed(nil, "", "other"); got != "" {
 		t.Errorf("hint = %q, want none", got)
 	}
 }

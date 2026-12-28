@@ -1,0 +1,13 @@
+Upstream: held (ansible/ansible)
+Why: ansible-doc skipped every linked plugin as an alias, so it listed none in Bazel's sandbox.
+--- a/ansible/plugins/list.py
++++ b/ansible/plugins/list.py
+@@ -100,7 +100,7 @@
+                                 to_native(b_ext) in C.REJECT_EXTS,       # general extensions to ignore
+                                 b_ext in (b'.yml', b'.yaml', b'.json'),  # ignore docs files
+                                 plugin in IGNORE.get(bkey, ()),          # plugin in reject list
+-                                os.path.islink(full_path),               # skip aliases, author should document in 'aliases' field
++                                os.path.islink(full_path) and os.path.basename(os.path.realpath(full_path)) != os.path.basename(full_path),               # skip aliases, author should document in 'aliases' field
+                                 not docs and b_ext in (b''),             # ignore no ext when looking for docs files
+                         ]):
+                             continue

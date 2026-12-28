@@ -177,6 +177,30 @@ mod tests {
     }
 
     #[test]
+    fn the_content_hash_is_the_one_composer_computes() {
+        for (manifest, hash) in [
+            (
+                r#"{"require": {"psr/http-message": "^2.0", "php": ">=8.1", "psr/http-factory": "^1.1"}}"#,
+                "4693a6bd46ce1573caab5aace369e637",
+            ),
+            (
+                r#"{"version": "1.0", "name": "acme/app", "require": {"psr/http-factory": "^1.1"}, "extra": {"z": {}, "a": [1, true, null, 1.5, []], "text": "Blåbær 🫐 a/b \"q\" \n"}}"#,
+                "2290c70befe6d2d6f2b7d6a8613af294",
+            ),
+            (
+                r#"{"type": "project", "config": {"sort-packages": true, "platform": {"php": "8.4.2", "ext-intl": "1"}}, "prefer-stable": true, "require": {"psr/http-factory": "^1.1"}}"#,
+                "20be3fe466d3a3e8c881a6cfd8c574ef",
+            ),
+        ] {
+            let dir = set(manifest);
+            let _outcome = lock(dir.path(), &Remote(RefCell::default())).expect("lock");
+            let state = fs::read(dir.path().join("composer.lock")).expect("composer.lock");
+            let state: Value = serde_json::from_slice(&state).expect("json");
+            assert_eq!(state["content-hash"], hash, "{manifest}");
+        }
+    }
+
+    #[test]
     fn an_unchanged_package_is_not_downloaded_again() {
         let dir = set(MANIFEST);
         let _outcome = lock(dir.path(), &Remote(RefCell::default())).expect("first lock");

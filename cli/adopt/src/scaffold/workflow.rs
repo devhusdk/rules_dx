@@ -4,6 +4,8 @@ use crate::Ownership;
 use dx_generate::GITLAB_CI;
 use dx_module_bazel::RULES_DX;
 use dx_process_core::capture::{self, outside_repository};
+use std::fs;
+use std::io::{self, ErrorKind};
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -16,6 +18,35 @@ pub(crate) const CONSUMER_WORKFLOW_PATH: &str = ".github/workflows/reusable-cons
 pub const CONSUMER_WORKFLOW_PIN: &str = "4da106e0d3a6662f51ee2fc39c28c74fe45861f0";
 
 pub(crate) const RELEASE_WORKFLOW_PATH: &str = ".github/workflows/reusable-release.yml";
+
+pub(crate) const CONSUMER_CALLER: &str = ".github/workflows/ci.yml";
+
+pub(crate) fn existing_caller(root: &Path) -> io::Result<Option<String>> {
+    let Some((folder, name)) = CONSUMER_CALLER.rsplit_once('/') else {
+        return Ok(None);
+    };
+    let entries = match fs::read_dir(root.join(folder)) {
+        Ok(entries) => entries,
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            return Ok(None);
+        }
+        Err(error) => return Err(error),
+    };
+    let mut found = None;
+    for entry in entries {
+        let listed = entry?.file_name();
+        let Some(listed) = listed.to_str() else {
+            continue;
+        };
+        if listed == name {
+            return Ok(Some(CONSUMER_CALLER.to_owned()));
+        }
+        if listed.eq_ignore_ascii_case(name) {
+            found = Some(format!("{folder}/{listed}"));
+        }
+    }
+    Ok(found)
+}
 
 const RELEASE_SECRETS: [&str; 25] = [
     "CLOUDFLARE_API_TOKEN",
@@ -65,7 +96,7 @@ impl CiProvider {
         if root.join(GITLAB_CI).exists() {
             return Self::Gitlab;
         }
-        if root.join(".github/workflows/ci.yml").exists() {
+        if existing_caller(root).is_ok_and(|found| found.is_some()) {
             return Self::Github;
         }
         let gitlab_remote = !outside_repository(root)
@@ -164,7 +195,7 @@ pub(crate) fn render_consumer_caller_for(repo: &str, branch: &str) -> String {
     let body = format!(
         "name: ci\non:\n  pull_request: {{}}\n  merge_group:\n    types: [checks_requested]\n  push:\n    branches: [{branch}]\n  workflow_dispatch: {{}}\npermissions: {{}}\njobs:\n  dx:\n    uses: {CONSUMER_WORKFLOW_OWNER}/{CONSUMER_WORKFLOW_REPO}/{CONSUMER_WORKFLOW_PATH}@{CONSUMER_WORKFLOW_PIN}\n    with:\n      remote_cache: ${{{{ vars.DX_REMOTE_CACHE }}}}\n      deploy_dry_run: true\n{repo_line}    secrets:\n      BUILDBUDDY_API_KEY: ${{{{ secrets.BUILDBUDDY_API_KEY }}}}\n      REMOTE_CACHE_HEADER: ${{{{ secrets.REMOTE_CACHE_HEADER }}}}\n    permissions:\n      actions: read  # Why: the last job reads the results of the other jobs.\n      contents: read  # Why: each job checks out the repository.\n      pull-requests: write  # Why: the checks job comments its report on the pull request.\n",
     );
-    with_header(Ownership::Pin, ".github/workflows/ci.yml", &body)
+    with_header(Ownership::Pin, CONSUMER_CALLER, &body)
 }
 
 #[must_use]

@@ -106,9 +106,12 @@ data files, such as `getDataFileName`.
 ### Use the `MIN_VERSION` macros
 
 Code with `{-# LANGUAGE CPP #-}` can test the version of a package, such as
-`#if MIN_VERSION_base(4,18,0)`. Set `version` on each target that does so, for
-example `version = "0.1.0.0"`. Without it the macros are not defined and the
-build fails with `'MIN_VERSION_base' is not defined`.
+`#if MIN_VERSION_base(4,18,0)`. The macros are there for every package in the
+`deps` of the target, as in Cabal.
+
+To test the version of your own `haskell_library`, set `package_name` and
+`version` on that library, for example `package_name = "slug"` and
+`version = "0.1.0.0"`. Then `MIN_VERSION_slug` is there too.
 
 ### How Hackage packages build
 

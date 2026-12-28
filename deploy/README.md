@@ -1356,7 +1356,8 @@ oci_image_from_binary(
 )
 ```
 
-The binary and its runfiles go in one layer under `/app`. The entrypoint is
+The binary and its runfiles go in one layer under `/app`. The layer holds the
+binary once, and its paths in the runfiles are links to it. The entrypoint is
 `/app/<binary name>`. With a `python`, `node` or `dotnet` base, that layer
 leaves out the managed interpreter or runtime from the binary's runfiles: the
 image runs the base's own, or the `runtime` layer's.

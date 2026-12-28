@@ -1,8 +1,7 @@
+load("@bazel_lib//lib:params_file.bzl", "params_file")
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
-load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
-load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -29,22 +28,26 @@ go_test(
     embed = [":otp"],
 )
 
-run_binary(
-    name = "modules_generated",
-    srcs = ["modules.escript"],
-    outs = ["generated/modules.txt"],
-    args = [
-        "$(execpath modules.escript)",
-        "$(execpath generated/modules.txt)",
-    ],
-    target_compatible_with = ERLANG_COMPATIBLE_WITH,
-    tool = "//erlang/private/tools:escript_bin",
+params_file(
+    name = "modules_inputs",
+    out = "beams.params",
+    args = ["$(execpaths @dx_erlang_modules//:beams)"],
+    data = ["@dx_erlang_modules//:beams"],
 )
 
-write_source_files(
-    name = "update_modules",
-    files = {"modules.txt": "generated/modules.txt"},
-    visibility = ["//core/modules:__pkg__"],
+run_binary(
+    name = "modules",
+    srcs = [
+        "beams.params",
+        "@dx_erlang_modules//:beams",
+    ],
+    outs = ["modules.txt"],
+    args = [
+        "otp",
+        "$(execpath modules.txt)",
+        "@$(execpath beams.params)",
+    ],
+    tool = "//gazelle/stdlibgen",
 )
 
 module_srcs(name = "module_srcs")

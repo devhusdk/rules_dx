@@ -476,7 +476,6 @@ fn an_update_may_change_the_files_of_every_dependency_set() {
         .expect("the root module has dependency sets");
     let protected = |file: &str| file.starts_with(".github/") || file.starts_with("tools/ci/");
     let generated = [
-        "gazelle/erlang/otp/modules.txt",
         "gazelle/haskell/boot_modules.txt",
     ];
     github.hand_over(UPDATE, &mergeable("sets"), &|root| {

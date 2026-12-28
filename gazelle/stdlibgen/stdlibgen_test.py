@@ -112,7 +112,9 @@ class StdlibgenTest(unittest.TestCase):
             "y/ebin/Elixir.Access.beam",
             "z/ebin/Elixir.Kernel.beam",
         ]
+        applications = ["lib/stdlib-7.1/ebin/lists.beam", "lib/ssl-11.4/ebin/ssl.beam"]
         for mode, inputs, want in [
+            ("otp", applications, "lists stdlib\nssl ssl\n"),
             ("packages", [classes, sources], "a\na.pkg\na.pkg.inner\nb\nc.d\n"),
             ("members", [scala], "scala.Map\nscala.Option\nscala.math.abs\n"),
             ("beams", beams, "Access\nKernel\n"),

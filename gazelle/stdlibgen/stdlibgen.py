@@ -247,6 +247,12 @@ def julia_stdlibs(files: list[str]) -> Iterator[str]:
         yield f"{name} {uuids[name]}"
 
 
+def otp_line(beam: str) -> str:
+    """Return the module of an OTP beam file, followed by its application."""
+    path = Path(beam)
+    return f"{path.name.removesuffix('.beam')} {path.parent.parent.name.rsplit('-', 1)[0]}"
+
+
 def collect(mode: str, inputs: list[str]) -> set[str]:
     """Return the lines mode reads from inputs."""
     if mode == "beams":
@@ -254,6 +260,8 @@ def collect(mode: str, inputs: list[str]) -> set[str]:
             Path(beam).name.removeprefix("Elixir.").removesuffix(".beam")
             for beam in inputs
         }
+    if mode == "otp":
+        return {otp_line(beam) for beam in inputs}
     if mode == "julia":
         return set(julia_stdlibs(inputs))
     readers_of_assemblies = {
@@ -289,7 +297,7 @@ def expand(inputs: list[str]) -> list[str]:
 def main(args: list[str]) -> None:
     """Write the sorted names to the output file."""
     if len(args) < MIN_ARGS:
-        message = "usage: stdlibgen <packages|members|beams|interfaces|julia|namespaces|fsharp> <out> <input>..."
+        message = "usage: stdlibgen <packages|members|beams|interfaces|julia|otp|namespaces|fsharp> <out> <input>..."
         raise SystemExit(message)
     mode, out, *inputs = args
     text = "".join(line + "\n" for line in sorted(collect(mode, expand(inputs))))

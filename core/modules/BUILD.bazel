@@ -435,9 +435,6 @@ write_source_files(
         "//patches/rules_py:update_pbs_index",
         "//tools/ci/maintenance:update",
     ] + select({
-        "//core/platforms:erlang": ["//gazelle/erlang/otp:update_modules"],
-        "//conditions:default": [],
-    }) + select({
         "@platforms//os:linux": ["//gazelle/haskell:update_boot_modules"],
         "//conditions:default": [],
     }),

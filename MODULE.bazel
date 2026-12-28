@@ -3423,6 +3423,7 @@ erlang = use_extension("//erlang/private/toolchain:extensions.bzl", "erlang")
 use_repo(
     erlang,
     "dx_erlang_argparse",
+    "dx_erlang_modules",
     "dx_erlang_toolchains",
     "dx_erlang_toolchains__linux_arm64",
     "dx_erlang_toolchains__linux_x86_64",

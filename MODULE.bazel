@@ -3650,6 +3650,7 @@ cabal_dev.lock(
 use_repo(cabal_dev, "haskell_app_hackage", "haskell_bench_hackage", "haskell_exe_hackage")
 
 d = use_extension("//d/private/toolchain:extensions.bzl", "d")
+d.imports(patches = ["//patches:ldc/libfuzzer_lazy_runtime.patch"])
 use_repo(
     d,
     "dx_d_ldc_release__linux_arm64",

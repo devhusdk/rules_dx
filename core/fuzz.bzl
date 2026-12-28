@@ -170,8 +170,8 @@ def _by_libfuzzer(msvc, windows, unix, without):
     })
 
 def dx_libfuzzer_flags():
-    """Returns the compile flags of code below a binary that links the pinned libFuzzer outside Windows."""
-    return _by_libfuzzer([], [], ["-fsanitize=fuzzer,address"], [])
+    """Returns the compile flags of code below a binary that links the pinned libFuzzer, without AddressSanitizer on Windows."""
+    return _by_libfuzzer(["-fsanitize=fuzzer"], [], ["-fsanitize=fuzzer,address"], [])
 
 def dx_libfuzzer_inputs(name, driver_rule, driver_tags, msvc = False, **driver_kwargs):
     """Declares the fuzz driver and returns the compile flags, link flags and deps of a fuzz binary. With msvc, it links the pinned libFuzzer, without AddressSanitizer, on Windows too."""

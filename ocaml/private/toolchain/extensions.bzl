@@ -7,9 +7,9 @@ load("//core:repo.bzl", "hub_repo")
 load("//ocaml/private/quality:duniverse.bzl", DUNIVERSE_PACKAGES = "PACKAGES", DUNIVERSE_PATCHES = "PATCHES", DUNIVERSE_REPO = "REPO")
 load("//ocaml/private/quality:repos.bzl", "dx_ocaml_duniverse")
 load(":archives.bzl", "dist_repo")
-load(":opam.bzl", "native_package_error", "native_packages", "no_cc_libs_reason", "pick_annotation")
+load(":opam.bzl", "native_package_error", "native_packages", "no_cc_libs_reason", "pick_annotation", "unbuilt_message", "with_builtin_dune")
 load(":pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
-load(":repos.bzl", "HUB_NAME", "bytecode_fallback_build", "dist_repository_name", "dune_package_build", "hub_build")
+load(":repos.bzl", "HUB_NAME", "bytecode_fallback_build", "dist_repository_name", "dune_package_build", "hub_build", "unbuilt_package_build")
 
 visibility(["//ocaml"])
 
@@ -48,16 +48,22 @@ def _dune_files(package):
 def _declare_packages(mctx, tag, annotations, native):
     lock = read_lock(mctx, tag)
     picked = {package["name"]: pick_annotation(package["name"], annotations) for package in lock["packages"]}
+    locked = [package if picked[package["name"]] else with_builtin_dune(package) for package in lock["packages"]]
     by_hand = {
         package["name"]: True
-        for package in lock["packages"]
+        for package in locked
         if package.get("extra", {}).get("opam_manual") and not picked[package["name"]]
     }
     builds = {}
     files = {}
-    packages = [package for package in lock["packages"] if package["name"] not in by_hand]
-    for package in packages:
+    packages = []
+    for package in locked:
         name = package["name"]
+        message = unbuilt_message(package, tag.name, picked[name], native.get(name))
+        packages.append(package | {"archives": []} if message else package)
+        if message:
+            builds[name] = unbuilt_package_build(name, message)
+            continue
         if picked[name]:
             builds[name] = mctx.read(picked[name].build_file).replace("{hub}", tag.name)
             if not getattr(picked[name], "bytecode_only", False):
@@ -68,7 +74,7 @@ def _declare_packages(mctx, tag, annotations, native):
         if "opam_dune" in package.get("extra", {}):
             files.update(_dune_files(package))
     lock_repo(name = tag.name, lock = json.encode(lock | {"packages": packages}), builds = builds, files = files, strip_components = 1)
-    return {package["name"]: no_cc_libs_reason(picked[package["name"]], package["name"] in by_hand) for package in lock["packages"]}
+    return {package["name"]: no_cc_libs_reason(picked[package["name"]], package["name"] in by_hand) for package in locked}
 
 def _ocaml_impl(mctx):
     for name, cell in sorted(OCAML_CELLS.items()):

@@ -30,5 +30,6 @@ starlark_library(
         "ocaml_src.BUILD.bazel",
         "opam_repository.BUILD.bazel",
         "providers.bzl",
+        "unbuilt_package.bzl",
     ],
 )

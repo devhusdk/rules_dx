@@ -6,6 +6,8 @@ load("//ruby:defs.bzl", "ruby_test")
 load("//rust:defs.bzl", "rust_test")
 load("//zig:defs.bzl", "zig_test")
 
+exports_files(["premature_exit_test.rs"])
+
 rust_test(
     name = "rust_subject_test",
     srcs = ["exit_rust.rs"],

@@ -64,3 +64,12 @@ lock_repo = repository_rule(
         "strip_components": attr.int(doc = "How many leading directories to strip from each archive of a lock that names no strip_prefix."),
     },
 )
+
+def _missing_lock_repo_impl(rctx):
+    fail("%s does not exist; run `dx update --apply` to write it" % rctx.attr.lock)
+
+missing_lock_repo = repository_rule(
+    implementation = _missing_lock_repo_impl,
+    doc = "Stands in for the hub of a lock that is not written yet, so its extension still creates the other hubs.",
+    attrs = {"lock": attr.string(mandatory = True, doc = "The label of the lock.")},
+)

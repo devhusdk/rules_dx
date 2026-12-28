@@ -16,6 +16,7 @@ go_library(
         "lang.go",
         "naming.go",
         "parser.go",
+        "programs.go",
         "roots.go",
         "stdlib.go",
     ],

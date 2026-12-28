@@ -9,8 +9,8 @@ The [Perl page](https://devhusdk.github.io/rules_dx/docs/languages/perl.html) sh
 
 List your dependencies in `cpanfile`, each on its own line, such as
 `requires 'Moo', '2.005005';`. dx reads the file as a plain list and does not
-run it, so an `if` or a variable is an error that names the line. Run
-`carton install`, which writes `cpanfile.snapshot`. Then:
+run it, so an `if` or a variable is an error that names the line. A module that
+ships with Perl, such as `Test::More`, needs nothing more. Then:
 
 1. In `MODULE.bazel`, declare the lock that step 2 writes:
 
@@ -26,7 +26,8 @@ run it, so an `if` or a variable is an error that names the line. Run
    `@cpan` is a hub: one Bazel repository that holds a target for every
    locked package.
 
-2. Run `dx generate --apply`. It writes `cpan.lock.json`, which pins each
+2. Run `dx update --apply cpan`. If you have no `cpanfile.snapshot`, the
+   pinned Carton writes it. Then dx writes `cpan.lock.json`, which pins each
    distribution of `cpanfile.snapshot` to a URL and a sha256.
    It also adds the distributions that your code loads to the `deps` of your
    targets.

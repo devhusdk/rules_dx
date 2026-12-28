@@ -1,14 +1,14 @@
 load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//core:defs.bzl", "starlark_library")
-load("//core:platform_key.bzl", "only_on")
 load("//ocaml:defs.bzl", "ocaml_module", "ocaml_test")
 load("//ocaml/tests:defs_tests.bzl", "ocaml_sys_coverage_test")
-load(":defs.bzl", "sys_cell_test")
+load(":defs.bzl", "CC_DEPS_COMPATIBLE_WITH", "sys_cell_test")
 
 cc_library(
     name = "stub",
     srcs = ["stub.c"],
     hdrs = ["stub.h"],
+    deps = ["//ocaml:headers"],
 )
 
 cc_test(
@@ -38,7 +38,7 @@ ocaml_test(
     name = "native_test_bin",
     data = ["data.txt"],
     main = "native_test.ml",
-    target_compatible_with = only_on(["//ocaml/private/toolchain:emitter_sys"]),
+    target_compatible_with = CC_DEPS_COMPATIBLE_WITH,
     deps = [":stub_binding"],
 )
 

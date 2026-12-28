@@ -10,8 +10,10 @@ chart, a folder with a `Chart.yaml`. A chart in the `charts/` folder of another
 chart joins the `srcs` of that chart, and a `.tgz` there goes in `subcharts`.
 
 prettier formats `Chart.yaml`, `values.yaml` and the other plain YAML and
-JSON files in a chart. `dx format` leaves Go templates, the files under
-`templates/` next to a `Chart.yaml` and `*.tpl` files, as written.
+JSON files in a chart. `dx format` leaves these files as written:
+
+- Go templates: the files under `templates/` next to a `Chart.yaml`, and `*.tpl` files.
+- Files of a type prettier does not know, such as `Chart.lock` and `LICENSE`.
 
 ## Checks
 

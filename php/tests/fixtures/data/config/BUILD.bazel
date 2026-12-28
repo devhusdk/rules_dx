@@ -1,0 +1,10 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+package(default_visibility = ["//php/tests/fixtures/data:__pkg__"])
+
+exports_files(["settings.txt"])
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

@@ -204,13 +204,53 @@ function extensions(array $args): void
     file_put_contents($marker, "ok\n");
 }
 
+function digest(string $path): string
+{
+    $digest = is_file($path) ? hash_file("sha256", $path) : false;
+    if ($digest === false) {
+        fail("cannot read " . $path);
+    }
+    return $digest;
+}
+
+/**
+ * @param list<array{string, string}> $data
+ * @param array<string, string> $sources
+ * @return array<string, string>
+ */
+function dataFiles(array $data, array $sources): array
+{
+    $found = [];
+    foreach ($data as [$path, $target]) {
+        if (is_dir($path)) {
+            fail($target . " in data is a folder: list its files with glob()");
+        }
+        $other = $sources[$target] ?? ($found[$target] ?? $path);
+        if ($other !== $path && digest($other) !== digest($path)) {
+            fail(
+                "two different files for " .
+                    $target .
+                    ": " .
+                    $other .
+                    " and " .
+                    $path,
+            );
+        }
+        if (!isset($sources[$target])) {
+            $found[$target] = $path;
+        }
+    }
+    return $found;
+}
+
 /**
  * @param list<string> $args
- * @return array{array<string, string>, list<string>, array<string, array{array<mixed>, string, string}>, list<string>, ?string, bool}
+ * @return array{array<string, string>, array<string, string>, list<string>, array<string, array{array<mixed>, string, string}>, list<string>, ?string, bool}
  */
 function autoloadInputs(array $args): array
 {
     $staged = [];
+    $data = [];
     $files = [];
     $packages = [];
     $packagePaths = [];
@@ -221,6 +261,9 @@ function autoloadInputs(array $args): array
         if ($flag === "--src" && count($args) >= 2) {
             [$path, $target] = array_splice($args, 0, 2);
             $staged[$target] = $path;
+        } elseif ($flag === "--data" && count($args) >= 2) {
+            [$path, $target] = array_splice($args, 0, 2);
+            $data[] = [$path, $target];
         } elseif ($flag === "--bootstrap" && count($args) >= 2) {
             [$path, $bootstrap] = array_splice($args, 0, 2);
             $staged[$bootstrap] = $path;
@@ -250,7 +293,15 @@ function autoloadInputs(array $args): array
     }
     ksort($staged, SORT_STRING);
     ksort($packages, SORT_STRING);
-    return [$staged, $files, $packages, $packagePaths, $bootstrap, $isTest];
+    return [
+        $staged,
+        dataFiles($data, $staged),
+        $files,
+        $packages,
+        $packagePaths,
+        $bootstrap,
+        $isTest,
+    ];
 }
 
 function stage(string $path, string $target): void
@@ -438,12 +489,13 @@ function autoload(array $args): void
 {
     if (count($args) < 3) {
         fail(
-            "usage: tool.php autoload <composer.phar> <out dir> <suffix> [--src <path> <staged>]... [--file <staged>]... [--package <manifest> <root>]... [--package-file <path>]... [--test] [--bootstrap <path> <staged>]",
+            "usage: tool.php autoload <composer.phar> <out dir> <suffix> [--src <path> <staged>]... [--data <path> <staged>]... [--file <staged>]... [--package <manifest> <root>]... [--package-file <path>]... [--test] [--bootstrap <path> <staged>]",
         );
     }
     [$composer, $out, $suffix] = array_splice($args, 0, 3);
     [
         $staged,
+        $data,
         $files,
         $packages,
         $packagePaths,
@@ -528,6 +580,9 @@ function autoload(array $args): void
         fail("composer dump-autoload failed:\n" . trim($output));
     }
     stageAutoloader($work, $out);
+    foreach ($data as $target => $path) {
+        stage($path, $out . "/" . $target);
+    }
     removeTree($work);
     writeInstalledVersions($out, $composer, $packages);
     if ($isTest) {

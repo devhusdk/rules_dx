@@ -1,11 +1,9 @@
 use super::PYPI_GATE;
-use super::api_check::{PypiApiCheck, pypi_api_check};
 use super::auth::{PypiAuth, pypi_auth, pypi_credentials, pypi_mint_token};
 use super::error::PypiError;
 use super::upload::{PypiUpload, pypi_upload};
 use super::wheel::{pypi_artifact_identity, pypi_build_wheelhouse, pypi_check_pair};
 use crate::Env;
-use crate::api_compat::{ApiCheckMode, Outcome, conclude, workspace_dir};
 use crate::archive::basename;
 use crate::http;
 use crate::run::{DeployRun, OwnerGate, deploy_build_mode};
@@ -22,21 +20,13 @@ pub(crate) fn pypi_main(
     registry_url: &str,
     argv: &[String],
 ) -> i32 {
-    let off = PypiApiCheck {
-        mode: "off",
-        baseline: "registry",
-        package: "",
-        src: "",
-        griffe_rloc: "",
-        attestations_rloc: "",
-    };
     pypi_main_checked(
         env,
         wheel_rloc,
         sdist_rloc,
         dist_name,
         registry_url,
-        &off,
+        "",
         argv,
     )
 }
@@ -47,7 +37,7 @@ pub(crate) fn pypi_main_checked(
     sdist_rloc: &str,
     dist_name: &str,
     registry_url: &str,
-    api: &PypiApiCheck<'_>,
+    attestations_rloc: &str,
     argv: &[String],
 ) -> i32 {
     let Some(run) = DeployRun::start(
@@ -65,43 +55,8 @@ pub(crate) fn pypi_main_checked(
     let Some(sdist) = run.resolve_optional(sdist_rloc) else {
         return 1;
     };
-    let Some(mode) = ApiCheckMode::parse(api.mode) else {
-        drop(writeln!(
-            io::stderr(),
-            "pypi_deploy: invalid api_compat '{}'",
-            api.mode
-        ));
-        return 1;
-    };
-    let checked = pypi_check_pair(&wheel, sdist.as_deref()).and_then(|(project, version)| {
-        if mode == ApiCheckMode::Off {
-            return Ok(version);
-        }
-        let griffe = if api.griffe_rloc.is_empty() {
-            None
-        } else {
-            run.resolve(api.griffe_rloc)
-        };
-        let outcome = match griffe {
-            Some(griffe_next) => pypi_api_check(
-                env,
-                &griffe_next,
-                (&project, &version),
-                &wheel,
-                api,
-                &workspace_dir(env),
-            )?,
-            None => Outcome::Skipped("griffe is not available".to_owned()),
-        };
-        conclude("pypi_deploy", mode, &version, outcome).map_err(PypiError::ApiCheck)?;
-        Ok(version)
-    });
-    let version = match checked {
-        Ok(version) => version,
-        Err(PypiError::ApiCheck(error)) => {
-            drop(writeln!(io::stderr(), "{error}"));
-            return 1;
-        }
+    let version = match pypi_check_pair(&wheel, sdist.as_deref()) {
+        Ok((_, version)) => version,
         Err(error) => {
             drop(writeln!(io::stderr(), "pypi_deploy: {error}"));
             return 1;
@@ -127,14 +82,14 @@ pub(crate) fn pypi_main_checked(
         };
         let signer = if !attest {
             None
-        } else if api.attestations_rloc.is_empty() {
+        } else if attestations_rloc.is_empty() {
             drop(writeln!(
                 io::stderr(),
                 "pypi_deploy: attestation signing needs the pinned pypi-attestations; refusing"
             ));
             return 1;
         } else {
-            match run.resolve(api.attestations_rloc) {
+            match run.resolve(attestations_rloc) {
                 Some(signer) => Some(signer),
                 None => return 1,
             }

@@ -10,7 +10,6 @@ use rand::rngs::StdRng;
 use rand::{Rng as _, SeedableRng as _};
 use std::sync::OnceLock;
 
-mod api;
 mod classified;
 mod coordinates;
 mod gate;

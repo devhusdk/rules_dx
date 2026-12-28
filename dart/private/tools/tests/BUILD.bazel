@@ -20,6 +20,21 @@ rust_test(
 )
 
 rust_test(
+    name = "run_cli_test",
+    srcs = ["run_cli_test.rs"],
+    data = ["//dart/private/tools:dart"],
+    env = {"DART": "$(rootpath //dart/private/tools:dart)"},
+    target_compatible_with = DART_COMPATIBLE_WITH,
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
     name = "analyze_cli_test",
     srcs = ["analyze_cli_test.rs"],
     data = ["//dart/private/tools:dart"],

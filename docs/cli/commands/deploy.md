@@ -51,7 +51,7 @@ dx deploy [--debug|--release] <pattern> [-- app-args ...]
 
 ## Dry run
 
-Without `--apply`, dx builds the target, then runs its launcher with `DX_DEPLOY_LIVE=0`. The launcher stages, validates and prints what it would publish. It uploads nothing and needs no credentials. Rules with a public API check read earlier releases from the registry.
+Without `--apply`, dx builds the target, then runs its launcher with `DX_DEPLOY_LIVE=0`. The launcher stages, validates and prints what it would publish. It uploads nothing and needs no credentials.
 
 A plain executable target that is not a deploy rule is only built in a dry run.
 

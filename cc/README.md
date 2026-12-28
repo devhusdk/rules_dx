@@ -392,9 +392,13 @@ on Linux, `libgreet_shared.dylib` on macOS and `greet_shared.dll` on Windows. Se
 ## Tests
 
 Name a test file `<name>_test.cpp`. `dx generate` then writes a `cc_test` for
-it. A file named `test_<name>.cpp` gets one too when it has a `main` or
-includes GoogleTest, Catch2 or doctest. Without either, it joins a
-`cc_library`.
+it. These names get one too when the file has a `main` or includes GoogleTest,
+Catch2 or doctest:
+
+- `test_<name>.cpp`, `test.cpp` and `tests.cpp`
+- `<name>_tests.cpp`, `<name>Test.cpp` and `<name>Tests.cpp`
+
+Without either, such a file joins a `cc_library`.
 
 A `cc_test` that links GoogleTest and has no test case fails. A filter that
 matches nothing, or a disabled test, does not. A program without GoogleTest

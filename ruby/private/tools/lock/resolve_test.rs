@@ -2,6 +2,7 @@
 mod tests {
 
     use core::cell::RefCell;
+    use std::collections::BTreeMap;
     use std::fs;
     use std::path::Path;
 
@@ -115,6 +116,13 @@ mod tests {
         tar(&[("metadata.gz", &packed), ("data.tar.gz", &data)])
     }
 
+    fn gemfile(gems: &[&str]) -> String {
+        format!(
+            "source \"https://rubygems.org\"\ngem \"{}\"\n",
+            gems.join("\"\ngem \"")
+        )
+    }
+
     fn set(gemfile: &str) -> dx_lock_testing::TempDir {
         dx_lock_testing::dir_with(&[("Gemfile", gemfile)])
     }
@@ -217,6 +225,84 @@ mod tests {
             )
         );
         assert_eq!(lock(dir.path(), &Index::new(), true), Ok(Outcome::Fresh));
+    }
+
+    struct Served(BTreeMap<String, Vec<u8>>);
+
+    impl Download for Served {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            self.0
+                .get(url)
+                .cloned()
+                .ok_or_else(|| Error::new(format!("unexpected download of {url}")))
+        }
+    }
+
+    fn rails() -> Served {
+        let mut served = BTreeMap::new();
+        for (name, deps, files) in [
+            ("engine", "rails:= 1.0.0", ["lib/engine.rb"].as_slice()),
+            ("rails", "railties:= 1.0.0", ["README.md"].as_slice()),
+            (
+                "railties",
+                "",
+                ["lib/rails.rb", "lib/minitest/rails_plugin.rb"].as_slice(),
+            ),
+            ("tzinfo-data", "", ["README.md"].as_slice()),
+        ] {
+            let bytes = gem("lib", files);
+            let sum = dx_digest::sha256_hex(&bytes);
+            let _info = served.insert(
+                format!("https://rubygems.org/info/{name}"),
+                format!("---\n1.0.0 {deps}|checksum:{sum}\n").into_bytes(),
+            );
+            let _gem = served.insert(format!("https://rubygems.org/gems/{name}-1.0.0.gem"), bytes);
+        }
+        Served(served)
+    }
+
+    fn providers(dir: &Path, name: &str) -> Vec<String> {
+        let text = fs::read_to_string(dir.join("ruby.lock.json")).expect("lock");
+        Lock::from_json(&text)
+            .expect("lock parses")
+            .packages
+            .into_iter()
+            .filter(|package| package.provides.iter().any(|provided| provided == name))
+            .map(|package| package.name)
+            .collect()
+    }
+
+    #[test]
+    fn one_gem_provides_the_name_of_a_gem_without_ruby_files() {
+        for (gems, name, provider) in [
+            (["rails"].as_slice(), "rails", "rails"),
+            (["rails", "railties"].as_slice(), "rails", "rails"),
+            (["railties"].as_slice(), "rails", "railties"),
+            (["engine", "railties"].as_slice(), "rails", "railties"),
+            (["rails"].as_slice(), "minitest/rails_plugin", "railties"),
+            (["tzinfo-data"].as_slice(), "tzinfo-data", "tzinfo-data"),
+        ] {
+            let dir = set(&gemfile(gems));
+            assert_eq!(lock(dir.path(), &rails(), false), Ok(Outcome::Written));
+            assert_eq!(providers(dir.path(), name), [provider], "{gems:?}");
+        }
+    }
+
+    #[test]
+    fn the_provider_of_a_name_follows_the_gemfile_of_a_locked_project() {
+        let dir = set(&gemfile(&["rails"]));
+        assert_eq!(lock(dir.path(), &rails(), false), Ok(Outcome::Written));
+        for (gems, provider) in [
+            (["railties"].as_slice(), "railties"),
+            (["rails"].as_slice(), "rails"),
+            (["engine", "railties"].as_slice(), "railties"),
+            (["rails", "engine"].as_slice(), "rails"),
+        ] {
+            fs::write(dir.path().join("Gemfile"), gemfile(gems)).expect("Gemfile");
+            assert_eq!(lock(dir.path(), &rails(), false), Ok(Outcome::Written));
+            assert_eq!(providers(dir.path(), "rails"), [provider], "{gems:?}");
+            assert_eq!(lock(dir.path(), &rails(), true), Ok(Outcome::Fresh));
+        }
     }
 
     #[test]

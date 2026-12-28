@@ -19,6 +19,8 @@ const GEM_LIMITS: dx_archive::Limits = dx_archive::Limits {
     max_total_bytes: 256 << 20u32,
 };
 
+const GIVEN_AWAY: &str = "given_away";
+
 const MEMBER_LIMIT: u64 = 64 << 20u32;
 
 const PINS: &str = include_str!("../../../../pins.json");
@@ -143,8 +145,11 @@ impl<'download> Ruby<'download> {
                     .all(|archive| archive.sha256 == found.sha256)
             })
         {
+            let mut provides = package.provides.clone();
+            provides.extend(given_away(package));
             return Ok(Package {
                 extra: gem_deps(found),
+                provides,
                 ..package.clone()
             });
         }
@@ -160,8 +165,7 @@ impl<'download> Ruby<'download> {
                 found.sha256
             )));
         }
-        let provides =
-            gem_provides(name, &bytes).map_err(|error| failed(format!("{url}: {error}")))?;
+        let provides = gem_provides(&bytes).map_err(|error| failed(format!("{url}: {error}")))?;
         Ok(Package {
             archives: vec![Archive {
                 sha256: digest,
@@ -367,6 +371,7 @@ impl Resolver for Ruby<'_> {
             }
             drop(packages.insert(name.clone(), package));
         }
+        name_umbrella_gems(&mut packages, &root);
         let mut runtime = BTreeSet::new();
         let mut queue: Vec<String> = root
             .iter()
@@ -539,7 +544,7 @@ fn gem_entry(gem: &Gem, failed: &dyn Fn(&str) -> Error) -> Result<Wanted, Error>
     })
 }
 
-fn gem_provides(name: &str, bytes: &[u8]) -> Result<BTreeSet<String>, String> {
+fn gem_provides(bytes: &[u8]) -> Result<BTreeSet<String>, String> {
     let mut metadata = None;
     let mut data = None;
     dx_archive::visit(
@@ -621,9 +626,6 @@ fn gem_provides(name: &str, bytes: &[u8]) -> Result<BTreeSet<String>, String> {
         if let Some(root) = candidate.filter(|candidate_name| !candidate_name.is_empty()) {
             provides.extend([root.to_owned()]);
         }
-    }
-    if provides.is_empty() {
-        provides.extend([name.to_owned()]);
     }
     Ok(provides)
 }
@@ -730,6 +732,69 @@ fn kept_text(versions: &BTreeMap<String, String>, bundled: Option<&str>) -> Stri
     }
     push_bundled(&mut text, bundled);
     text
+}
+
+fn given_away(package: &Package) -> Vec<String> {
+    package
+        .extra
+        .get(GIVEN_AWAY)
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|name| name.as_str().map(str::to_owned))
+        .collect()
+}
+
+fn name_umbrella_gems(
+    packages: &mut BTreeMap<String, Package>,
+    declared: &BTreeMap<String, Wanted>,
+) {
+    let provided: BTreeSet<String> = packages
+        .values()
+        .flat_map(|package| package.provides.iter().cloned())
+        .collect();
+    let names: Vec<String> = packages.keys().cloned().collect();
+    for name in names {
+        let Some(umbrella) = packages.get(&name) else {
+            continue;
+        };
+        if umbrella.provides.iter().any(|root| *root != name) {
+            continue;
+        }
+        let owners: Vec<String> = umbrella
+            .deps
+            .iter()
+            .filter(|dep| **dep != name)
+            .filter(|dep| {
+                packages
+                    .get(*dep)
+                    .is_some_and(|package| package.provides.contains(&name))
+            })
+            .cloned()
+            .collect();
+        let takes = if owners.is_empty() {
+            !umbrella.provides.is_empty() || !provided.contains(&name)
+        } else {
+            declared.contains_key(&name)
+        };
+        if takes {
+            for owner in &owners {
+                if let Some(package) = packages.get_mut(owner) {
+                    package.provides.retain(|root| *root != name);
+                    let mut given = given_away(package);
+                    given.push(name.clone());
+                    drop(
+                        package
+                            .extra
+                            .insert(GIVEN_AWAY.to_owned(), serde_json::Value::from(given)),
+                    );
+                }
+            }
+        }
+        if let Some(package) = packages.get_mut(&name) {
+            package.provides = if takes { vec![name] } else { Vec::new() };
+        }
+    }
 }
 
 fn nested_root<'text>(rest: &'text str, top: &'text str, sub: &str) -> &'text str {

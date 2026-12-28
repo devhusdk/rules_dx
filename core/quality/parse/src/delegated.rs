@@ -201,6 +201,7 @@ pub fn diagnose(
     let rels: Vec<&str> = files.keys().map(String::as_str).collect();
     let texts: Vec<&[u8]> = files.values().map(String::as_bytes).collect();
     let batch = Batch {
+        argv: &[],
         around: &[],
         config: None,
         cwd: scratch.root(),

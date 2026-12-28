@@ -114,6 +114,7 @@ fn texts(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
 
 fn unchecked() -> Batch<'static> {
     Batch {
+        argv: &[],
         around: &[],
         config: None,
         cwd: Path::new(""),
@@ -1918,6 +1919,7 @@ fn findings_by_scratch_relative_name_land_on_the_staged_file() {
                 stdout: stdout.as_bytes().to_vec(),
             },
             &Batch {
+                argv: &[],
                 around: &[],
                 config: None,
                 cwd: root,
@@ -1966,6 +1968,7 @@ fn findings_by_workspace_name_land_on_the_staged_file() {
                 stdout: stdout.as_bytes().to_vec(),
             },
             &Batch {
+                argv: &[],
                 around: &[],
                 config: None,
                 cwd: Path::new("/s/scratch"),

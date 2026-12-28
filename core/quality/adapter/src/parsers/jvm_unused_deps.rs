@@ -415,7 +415,9 @@ mod tests {
         jdeps.extend(dependency("u.jar", 0));
         jdeps.extend(dependency("u2.jar", 1));
         jdeps.extend(dependency("i.jar", 2));
-        let found = parse_missing_dependencies("kotlinc", INDIRECT_MAP.as_bytes(), &jdeps, NAMING_ALL).unwrap();
+        let found =
+            parse_missing_dependencies("kotlinc", INDIRECT_MAP.as_bytes(), &jdeps, NAMING_ALL)
+                .unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].label, "//u:used");
         assert_eq!(found[0].target, "lib");
@@ -434,16 +436,21 @@ mod tests {
     fn jar_of_the_target_or_a_known_jar_is_not_missing() {
         let mut jdeps = dependency("own.jar", 0);
         jdeps.extend(dependency("std.jar", 0));
-        let found = parse_missing_dependencies("javac", INDIRECT_MAP.as_bytes(), &jdeps, NAMING_ALL).unwrap();
+        let found =
+            parse_missing_dependencies("javac", INDIRECT_MAP.as_bytes(), &jdeps, NAMING_ALL)
+                .unwrap();
         assert!(found.is_empty(), "{found:?}");
     }
 
     #[test]
     fn jar_of_a_direct_dep_or_export_is_not_missing() {
         let jdeps = dependency("a.jar", 0);
-        let found = parse_missing_dependencies("javac", INDIRECT_MAP.as_bytes(), &jdeps, NAMING_ALL).unwrap();
+        let found =
+            parse_missing_dependencies("javac", INDIRECT_MAP.as_bytes(), &jdeps, NAMING_ALL)
+                .unwrap();
         assert!(found.is_empty(), "{found:?}");
-        let actual = parse_missing_dependencies("javac", MAP.as_bytes(), &jdeps, NAMING_ALL).unwrap();
+        let actual =
+            parse_missing_dependencies("javac", MAP.as_bytes(), &jdeps, NAMING_ALL).unwrap();
         assert!(actual.is_empty(), "{actual:?}");
     }
 

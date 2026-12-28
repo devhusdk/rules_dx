@@ -441,9 +441,24 @@ def _family_entry(family, selection):
     lines = ["            %s: %s,\n" % (json.encode(key), _list(fields[key], 12)) for key in sorted(fields)]
     return "        %s: {\n%s        },\n" % (json.encode(family), "".join(lines))
 
-def tool_binding(src, data = [], problems = [], nested = {}, packages = []):
-    """Returns what a tool binds: its config, the files that one names, why other names are unbound, the same per folder with a config of its own, and the labels of the npm packages it imports."""
-    return struct(data = data, nested = nested, packages = packages, problems = problems, src = src)
+def tool_binding(src, data = [], problems = [], nested = {}, packages = [], target = ""):
+    """Returns what a tool binds: its config, the files that one names, why other names are unbound, the same per folder with a config of its own, the labels of the npm packages it imports, and the target of the user that wraps the config."""
+    return struct(data = data, nested = nested, packages = packages, problems = problems, src = src, target = target)
+
+def _string_attr(lines, attr):
+    for line in lines:
+        name, assigned, value = line.partition("=")
+        if assigned and name.strip() == attr:
+            return value.strip().removesuffix(",").strip("\"")
+    return ""
+
+def config_target(rule, src, build):
+    """Returns the name of the target of a rule that wraps a config in the text of its BUILD file, or an empty string."""
+    for call in ("\n" + build).split("\n" + rule + "(")[1:]:
+        lines = call.partition("\n)")[0].splitlines()
+        if _string_attr(lines, "src").removeprefix(":") == src:
+            return _string_attr(lines, "name")
+    return ""
 
 def folder_files(nested, bound):
     """Maps each file that the nested bindings need, and that is not bound for every folder, to the folders that need it."""
@@ -488,6 +503,9 @@ package(default_visibility = ["//visibility:public"])
 """
     for tool in sorted(configs):
         binding = configs[tool]
+        if binding.target:
+            text += "\nalias(\n    name = %s,\n    actual = %s,\n)\n" % (json.encode(tool), json.encode("@@//:" + binding.target))
+            continue
         unbound = {tool + "_unbound": binding.problems} if binding.problems else {}
         nested = {_label(path): ",".join(folders) for path, folders in folder_files(binding.nested, [binding.src] + binding.data).items()}
         nested_unbound = {}
@@ -566,6 +584,9 @@ def _text(rctx, path):
     rctx.watch(file)
     return rctx.read(file) if file.exists and not file.is_dir else ""
 
+def _build_text(rctx, prefix):
+    return _text(rctx, prefix + "BUILD.bazel") or _text(rctx, prefix + "BUILD")
+
 def _package_label(rctx, package, folder):
     """Returns the label that links an npm package for a config in folder, or None when no folder up to the root lists and links it."""
     parts = folder.split("/") if folder else []
@@ -573,7 +594,7 @@ def _package_label(rctx, package, folder):
         at = "/".join(parts[:depth])
         prefix = at + "/" if at else ""
         manifest = _text(rctx, prefix + "package.json")
-        if manifest and links_package(package, manifest, _text(rctx, prefix + "BUILD.bazel") or _text(rctx, prefix + "BUILD")):
+        if manifest and links_package(package, manifest, _build_text(rctx, prefix)):
             return "@@//%s:node_modules/%s" % (at, package)
     return None
 
@@ -717,6 +738,10 @@ def _bind(rctx, tool, owned):
     given = [] if root else [root_name(tool)]
     nested = {folder: _binding(rctx, tool, path, given) for folder, path in folders.items()}
     if root:
+        build = _build_text(rctx, "") if tool.config.config_rule else ""
+        target = config_target(tool.config.config_rule, root, build) if build else ""
+        if target:
+            return tool_binding(root, target = target)
         binding = _binding(rctx, tool, root, given)
         return tool_binding(root, binding.data + beside, binding.problems, nested, binding.packages)
     if not root_name(tool):
@@ -778,7 +803,7 @@ def _dx_workspace_repo_impl(rctx):
                 configs[tool.id] = binding
     linked = {path: True for path in nested_clippy + ([clippy_toml] if clippy_toml else [])}
     for binding in configs.values():
-        for part in [binding] + binding.nested.values():
+        for part in [] if binding.target else [binding] + binding.nested.values():
             linked.update({path: True for path in [part.src] + part.data})
     for path in sorted(linked):
         if not rctx.path(path).exists:

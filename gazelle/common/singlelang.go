@@ -80,6 +80,7 @@ type SingleLangSpec struct {
 	Places              func(name string) bool
 	IsStdLib            func(name string) bool
 	ShadowsStdLib       bool
+	Provided            func(c *config.Config, r *rule.Rule, name string) bool
 	UnresolvedHint      string
 	MissingExternalHint func(c *config.Config, pkg, name string) string
 	LocalHint           func(c *config.Config, pkg, name string) string
@@ -469,6 +470,11 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 			own := resolve.ImportSpec{Lang: l.spec.LanguageName, Imp: name}
 			return l.spec.IsStdLib(name) && len(ix.FindRulesByImportWithConfig(c, own, l.spec.LanguageName)) == 0
 		}
+	}
+	if l.spec.Provided != nil {
+		platform := spec.IsStdLib
+		spec.Provided = func(name string) bool { return l.spec.Provided(c, r, name) }
+		spec.IsStdLib = func(name string) bool { return platform(name) || spec.Provided(name) }
 	}
 	if l.spec.WellKnown != nil {
 		names, _ := UnwrapImportSet(raw)

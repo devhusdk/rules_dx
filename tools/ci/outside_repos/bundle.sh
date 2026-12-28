@@ -12,5 +12,8 @@ dx_path="$(command -v dx)"
 bazel_path="$(command -v bazel)"
 cp -L bazel-bin/tools/ci/outside_repos/outside_repos_bin "${dx_path}" "${bazel_path}" "${bundle}/bin/"
 cp tools/ci/outside_repos/repos.json "${bundle}/"
-repos="$(jq -c '[.[].url | split("/") | last]' tools/ci/outside_repos/repos.json)"
+repos="$(jq -c --arg only "${ONLY?}" '[.[].url | split("/") | last] as $all
+	| ($only | split(" ") | map(select(. != ""))) as $named
+	| if $named - $all != [] then error("repos.json has no project named \($named - $all | join(", "))")
+	elif $named == [] then $all else $named end' tools/ci/outside_repos/repos.json)"
 echo "repos=${repos}" >>"${GITHUB_OUTPUT:?}"

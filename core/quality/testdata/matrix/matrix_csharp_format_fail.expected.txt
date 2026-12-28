@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_csharp_format_fail
+capability FORMAT
+stages 1
+stage csharpier classes=csharp sources=matrix/csharpier_dirty.cs
+completed_rounds 2
+convergence STABLE
+initial 1
+initial WARNING csharpier - matrix/csharpier_dirty.cs - - fixable=true "file is not formatted"
+terminal 0
+replacements 1
+replacement matrix/csharpier_dirty.cs 16 83 "\npublic static class Adder\n{\n    public static int Add(int a, int b) => a + b;\n"

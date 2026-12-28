@@ -167,11 +167,22 @@ JS_CASES = [
     ),
     matrix_case(
         name = "matrix_mdx_remark_frontmatter_gfm_fail",
+        rewrites = True,
         capability = "format",
         tool = "remark",
         binary = "//javascript/private/quality/bin:remark",
         source_class = "mdx",
         src = ":real_gfm_dirty.mdx",
+    ),
+    matrix_case(
+        name = "matrix_mdx_remark_pass",
+        capability = "format",
+        tool = "remark",
+        binary = "//javascript/private/quality/bin:remark",
+        source_class = "mdx",
+        generated = {
+            "matrix/remark_clean.mdx": "# Title\n\nSome _text_ with a <Tag value={1} />.\n\n- one\n- two\n",
+        },
     ),
     matrix_case(
         name = "matrix_mdx_remark_parse_fail",

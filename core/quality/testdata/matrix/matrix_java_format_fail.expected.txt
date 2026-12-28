@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_java_format_fail
+capability FORMAT
+stages 1
+stage google_java_format classes=java sources=matrix/FormatDirty.java
+completed_rounds 2
+convergence STABLE
+initial 1
+initial WARNING google_java_format - matrix/FormatDirty.java - - fixable=true "file is not formatted"
+terminal 0
+replacements 1
+replacement matrix/FormatDirty.java 25 67 "\n  static int add(int a, int b) {\n    return a + b;\n  }\n"

@@ -57,6 +57,7 @@ DOTNET_CASES = [
     },
     {
         "name": "real_result_roslyn_clean",
+        "clean": [{"tool": "roslyn", "path": "core/quality/testdata/dotnet_owned/Clean.cs"}],
         "target": "//core/quality/testdata/dotnet_owned:clean",
         "config": "shared",
         "tool": "roslyn",

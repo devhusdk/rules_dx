@@ -104,6 +104,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_cue_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "cue",
         binary = "@dx_tools//:cue",
@@ -159,6 +160,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_jsonnet_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "jsonnetfmt",
         binary = "@dx_tools//:jsonnetfmt",
@@ -232,6 +234,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_typst_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "typstyle",
         binary = "@dx_tools//:typstyle",
@@ -348,6 +351,17 @@ FILE_FAMILY_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_d_lint_pass",
+        capability = "lint",
+        tool = "dscanner",
+        binary = "@dx_d_dscanner//:dscanner",
+        source_class = "d",
+        generated = {
+            "matrix/d_clean.d": "/// Adds nothing.\nmodule d_clean;\n",
+        },
+        config = "//core/quality/configs/dscanner:config.ini",
+    ),
+    matrix_case(
         name = "matrix_d_lint_syntax_error",
         capability = "lint",
         tool = "dscanner",
@@ -421,6 +435,18 @@ FILE_FAMILY_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_csharp_format_fail",
+        rewrites = True,
+        capability = "format",
+        tool = "csharpier",
+        binary = "//dotnet/private/quality/tools:csharpier",
+        source_class = "csharp",
+        generated = {
+            "matrix/csharpier_dirty.cs": "namespace Demo;\npublic static class Adder {public static int Add(int a,int b)=>a+b;}\n",
+        },
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
         name = "matrix_csharp_root_print_width",
         capability = "format",
         tool = "csharpier",
@@ -472,6 +498,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_latex_format_config",
+        rewrites = True,
         capability = "format",
         tool = "latexindent",
         binary = "@dx_tools//:latexindent",
@@ -544,6 +571,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_lua_root_quotes",
+        rewrites = True,
         capability = "format",
         tool = "stylua",
         binary = "@dx_tools//:stylua",
@@ -580,6 +608,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_cmake_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "gersemi",
         binary = "@dx_tools//:gersemi",
@@ -658,6 +687,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_haskell_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "ormolu",
         binary = "//haskell/private/tools/ormolu/bin",
@@ -774,6 +804,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_rego_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "opa",
         binary = "@dx_tools//:opa",
@@ -959,6 +990,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_pkl_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "pkl",
         binary = "@dx_tools//:pkl",
@@ -1087,6 +1119,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_go_module_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "modfmt",
         binary = "//go/private/tools/analysis/dx_go:dx_modfmt",
@@ -1108,6 +1141,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_terraform_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "terraform",
         binary = "@dx_tools//:terraform",
@@ -1391,6 +1425,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_yaml_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "yamlfmt",
         binary = "@dx_tools//:yamlfmt",
@@ -1423,6 +1458,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_shell_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "shfmt",
         binary = "@dx_tools//:shfmt",
@@ -1457,6 +1493,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_ruby_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "rubocop",
         binary = "//core/quality/testdata:fake_rubocop",
@@ -1477,6 +1514,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_html_template_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "djlint",
         binary = "//core/quality/tools/python:djlint",
@@ -1638,6 +1676,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_api_spec_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "prettier",
         binary = "//core/quality/testdata:fake_prettier_file_family",
@@ -2426,6 +2465,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_swift_format_profile",
+        rewrites = True,
         capability = "format",
         tool = "swift_format",
         binary = "//swift/private/tools:swift_format",
@@ -2465,6 +2505,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_perl_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "perltidy",
         binary = "//perl/private/tools:perltidy",
@@ -2658,6 +2699,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_powershell_format_crlf_fail",
+        rewrites = True,
         capability = "format",
         tool = "psscriptanalyzer",
         binary = "//powershell/private/quality:psscriptanalyzer",
@@ -2787,6 +2829,63 @@ FILE_FAMILY_CASES = [
         name = "matrix_ansible_root_ignore_shipped",
         config = "//core/quality/configs/ansible_lint:config.yaml",
         files = {":ansible_lint_cfg/ignore.txt": ".config/ansible-lint-ignore.txt"},
+    ),
+    matrix_case(
+        name = "matrix_bicep_format_fail",
+        rewrites = True,
+        capability = "format",
+        tool = "bicep",
+        binary = "@dx_tools//:bicep",
+        source_class = "bicep",
+        generated = {
+            "matrix/dirty.bicep": "param   name string='demo'\noutput greeting string=name\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_fsharp_format_fail",
+        rewrites = True,
+        capability = "format",
+        tool = "fantomas",
+        binary = "//dotnet/private/quality/tools:fantomas",
+        source_class = "fsharp",
+        generated = {
+            "matrix/fantomas_dirty.fs": "module Adder\nlet add   a b=a+b\n",
+        },
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
+        name = "matrix_julia_format_fail",
+        rewrites = True,
+        capability = "format",
+        tool = "julia_format",
+        binary = "//julia/private/tools:julia_format",
+        source_class = "julia",
+        generated = {
+            "matrix/julia_dirty.jl": "function add(a,b)\nreturn a+b\nend\n",
+        },
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
+        name = "matrix_zig_format_fail",
+        rewrites = True,
+        capability = "format",
+        tool = "zig_fmt",
+        binary = "//zig/private/tools:zig",
+        source_class = "zig",
+        generated = {
+            "matrix/zig_dirty.zig": "pub fn add(a: u32,b: u32) u32 {return a+b;}\n",
+        },
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
+        name = "matrix_bicep_format_pass",
+        capability = "format",
+        tool = "bicep",
+        binary = "@dx_tools//:bicep",
+        source_class = "bicep",
+        generated = {
+            "matrix/bicep_format_clean.bicep": "@description('Name.')\nparam name string\n\n@description('Value.')\noutput value string = name\n",
+        },
     ),
     matrix_case(
         name = "matrix_bicep_lint_config",
@@ -2991,6 +3090,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_sql_sqlfluff_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "sqlfluff",
         binary = "//core/quality/tools/python:sqlfluff",
@@ -3238,6 +3338,28 @@ FILE_FAMILY_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_github_workflow_actionlint_pass",
+        capability = "lint",
+        tool = "actionlint",
+        binary = "@dx_tools//:actionlint",
+        source_class = "github_workflow",
+        generated = {
+            "matrix/actionlint_clean.yml": "on: push\npermissions: {}\njobs:\n  build:\n    name: build\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo \"done\"\n",
+        },
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
+        name = "matrix_github_workflow_zizmor_pass",
+        capability = "lint",
+        tool = "zizmor",
+        binary = "@dx_tools//:zizmor",
+        source_class = "github_workflow",
+        generated = {
+            "matrix/zizmor_clean.yml": "name: ci\non: push\npermissions: {}\nconcurrency:\n  group: ci\n  cancel-in-progress: true\njobs:\n  build:\n    name: build\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo \"done\"\n",
+        },
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
         name = "matrix_github_workflow_actionlint_run_fail",
         capability = "lint",
         tool = "actionlint",
@@ -3401,6 +3523,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_make_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "mbake",
         binary = "//core/quality/tools/python:mbake",
@@ -3423,6 +3546,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_rst_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "docstrfmt",
         binary = "//core/quality/tools/python:docstrfmt",
@@ -3491,6 +3615,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_ocaml_format_mixed",
+        rewrites = True,
         capability = "format",
         tool = "topiary",
         binary = "//rust/private/quality/tools:topiary_tool",
@@ -3546,6 +3671,7 @@ FILE_FAMILY_CASES = [
     ),
     matrix_case(
         name = "matrix_nix_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "nixfmt",
         binary = "//core/quality/tools/nixfmt/bin:nixfmt",

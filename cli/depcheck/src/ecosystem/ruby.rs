@@ -65,6 +65,9 @@ pub fn parse_ruby_lock(path: &Path) -> Result<BTreeMap<String, String>, Depcheck
         .map_err(DepcheckError::LockFile)?
         .gems
         .iter()
-        .map(|gem| (normalize_lower(gem.name), gem.version.to_owned()))
+        .map(|gem| {
+            let (version, _) = gemfile_lock::split_platform(gem.version);
+            (normalize_lower(gem.name), version.to_owned())
+        })
         .collect())
 }

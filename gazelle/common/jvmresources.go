@@ -89,8 +89,8 @@ func providesResources(c *config.Config, root string) bool {
 	return holdsResources(c, root, func(string) bool { return true })
 }
 
-func setResources(args language.GenerateArgs, r *rule.Rule) {
-	module, set, ok := mavenModule(args.Rel)
+func setResources(args language.GenerateArgs, r *rule.Rule, folder string) {
+	module, set, ok := mavenModule(folder)
 	if !ok {
 		return
 	}

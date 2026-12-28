@@ -157,6 +157,7 @@ go_library(
         "importorigin.go",
         "jesttests.go",
         "joinedroots.go",
+        "joinedtests.go",
         "jsadopt.go",
         "jscycles.go",
         "jsdata.go",

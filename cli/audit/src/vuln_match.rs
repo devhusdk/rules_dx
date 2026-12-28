@@ -1,7 +1,7 @@
 use super::{
     Advisory, LockedPackage, PackageSource, Unassessed, UnassessedReason, VersionScope,
     VulnFinding, canonical_severity, family_assess, go_assess, is_version_family, maven_assess,
-    normalize_level, nuget_assess, pypi_assess, ruby_assess, split_gem_lock_version,
+    normalize_level, nuget_assess, pypi_assess, ruby_assess,
 };
 use crate::exception;
 use crate::exception::{
@@ -10,6 +10,7 @@ use crate::exception::{
 };
 use crate::terraform_provider;
 use alloc::collections::BTreeMap;
+use dx_lockfiles::gemfile_lock::split_platform;
 
 fn version_syntax(set: &str) -> &str {
     dx_ecosystems::Ecosystem::parse(set)
@@ -27,7 +28,7 @@ pub(crate) fn version_assess(set: &str, scope: &str, version: &str) -> VersionSc
         "maven" => maven_assess(scope, version),
         "nuget" => nuget_assess(scope, version),
         "ruby" => {
-            let (bare, platform) = split_gem_lock_version(version.trim());
+            let (bare, platform) = split_platform(version.trim());
             ruby_assess(scope, bare, platform)
         }
         "uv" => pypi_assess(scope, version),

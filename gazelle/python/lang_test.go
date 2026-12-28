@@ -97,6 +97,7 @@ func TestGenerateFailures(t *testing.T) {
 		want    string
 	}{
 		{"readError", map[string]string{}, []string{"missing.py"}, "read missing.py"},
+		{"syntaxError", map[string]string{"pkg/demo/merge.py": "<<<<<<< ours\nimport os\n=======\nimport sys\n>>>>>>> theirs\n"}, []string{"merge.py"}, "merge.py does not parse"},
 		{"emptyName", map[string]string{"pkg/demo/---.py": "x = 1\n"}, []string{"---.py"}, "empty target name"},
 		{"collision", map[string]string{
 			"pkg/demo/a-b.py": "x = 1\n",

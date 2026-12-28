@@ -147,18 +147,12 @@ _escript_binary = rule(
     toolchains = [_RUNTIME_TOOLCHAIN_TYPE],
 )
 
-def lcov_apps_dirs(short_paths):
-    """Returns the COVERDATA_TO_LCOV_APPS_DIRS value for `<root>/<app>/src/<mod>.erl` paths."""
-    roots = {}
-    for path in short_paths:
-        parts = path.split("/")
-        if len(parts) < 4 or not path.endswith(".erl") or parts[-2] != "src":
-            continue
-        roots["/".join(parts[:-3])] = True
-    return ":".join(sorted(roots.keys()))
+def lcov_sources(files):
+    """Returns the paths that coverage reports name the app modules by, one per line."""
+    return "".join([("" if f.is_source else "bazel-bin/") + f.short_path + "\n" for f in files])
 
 def _erlang_test_coverage(ctx, upstream):
-    """Returns coverage providers that put app sources where coverdata_to_lcov looks."""
+    """Returns coverage providers that list the app sources for coverdata_to_lcov."""
     seen = {}
     objects_lists = {}
     for app in ctx.attr.apps + flat_deps(ctx.attr.apps):
@@ -181,16 +175,15 @@ def _erlang_test_coverage(ctx, upstream):
         dependency_attributes = ["upstream", "apps"],
         metadata_files = metadata,
     )
-    env = {}
-    dirs = lcov_apps_dirs([f.short_path for f in sources])
-    if dirs:
-        env["COVERDATA_TO_LCOV_APPS_DIRS"] = dirs
+    listing = ctx.actions.declare_file(ctx.label.name + ".coverage_sources")
+    ctx.actions.write(listing, lcov_sources(sources))
+    env = {"COVERDATA_TO_LCOV_SOURCES": listing.short_path}
     if native != None:
         env.update(dx_native_coverage_tool_env(native.env.environment))
     return struct(
         instrumented = instrumented,
         env = dx_forwarded_run_environment(upstream, env),
-        runfiles = None,
+        runfiles = ctx.runfiles([listing]),
     )
 
 _erlang_forward_test = dx_executable_forward_rule(

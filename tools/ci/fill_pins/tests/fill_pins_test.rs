@@ -522,7 +522,7 @@ mod tests {
         assert_eq!(
             String::from_utf8_lossy(&refused.stderr),
             format!(
-                "dx-ci: gh attestation verify {} --bundle {} --repo {REPO} --cert-identity https://github.com/devhusdk/rules_dx/.github/workflows/release.yml@refs/tags/v1.2.3 --cert-oidc-issuer https://token.actions.githubusercontent.com --source-ref refs/tags/v1.2.3 --deny-self-hosted-runners failed: gh refused\n",
+                "dx-ci: gh attestation verify {} --bundle {} --repo {REPO} --cert-identity https://github.com/devhusdk/rules_dx/.github/workflows/release.yml@refs/tags/v1.2.3 --cert-oidc-issuer https://token.actions.githubusercontent.com --source-ref refs/tags/v1.2.3 --deny-self-hosted-runners exited with code 1: gh refused\n",
                 manifest.display(),
                 bundle.display()
             )

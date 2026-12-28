@@ -32,7 +32,7 @@ It takes no scope. If the registry can't be read, pass `--to`.
 - The rules_dx pin in `.github/workflows/ci.yml`, a `devhusdk/` Bazel in `.bazelversion` that is older, the dx block in `AGENTS.md`, and the `.dx/bazelrc` preset and `.dx/.gitattributes`.
 - Missing dx entries in your hooks files, the `AGENTS.md` import in `CLAUDE.md`, and the editor files in `.cache/dx/ide/`.
 
-Only files you already have are touched; it creates none of these, and leaves `.bazelrc` alone. When you go to another version, dx builds that version's `dx` and lets it write the files. If you interrupt an apply, run it again.
+It creates no `AGENTS.md`, `CLAUDE.md` or `ci.yml`, and leaves `.bazelrc` alone. When you go to another version, dx builds that version's `dx` and lets it write the files. If you interrupt an apply, run it again.
 
 ## Config overrides
 

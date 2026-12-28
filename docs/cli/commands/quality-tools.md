@@ -36,7 +36,7 @@ Some tools read a root file dx does not pick up by itself. dx then warns:
 dx: warning: dx check does not read .globalconfig for roslyn; wrap it in a dx_tool_config and set --@rules_dx//config:config_roslyn in .bazelrc
 ```
 
-Do what it says:
+Do what it says. There is no warning when `.bazelrc` sets your own `--@rules_dx//config:workspace`.
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "dx_tool_config")
@@ -131,6 +131,7 @@ The flag is `tool_<name>`, except that `errcheck`, `govet` and `staticcheck` sha
 
 - `clang_syntax` and `nvcc_syntax` rerun your compile commands without writing objects; `nvcc_syntax` is slow. Turn one off with `typecheck = []` for `cc` or `cuda` in a [`dx.tools` tag](config.md#dxtools).
 - Headers are checked through the sources that include them. In a header-only library, each header is checked on its own, except `cuda_library` (skipped by `nvcc_syntax`). A library of only `.inc`, `.inl`, `.ipp` or `.tcc` files is skipped.
+- `clang_tidy` reports findings only in your sources, not in the headers they include, except in header-only libraries.
 - `clang_tidy` fails on a compiler flag it can't model and names it.
 
 ### Rust
@@ -426,11 +427,11 @@ api_spec_library(
 
 Inline `# hadolint ignore=` is off in the shipped config. `hadolint` also fails on:
 
-| Rule                      | Pattern                                                                                         |
-| ------------------------- | ----------------------------------------------------------------------------------------------- |
-| `guard/reasonless_ignore` | `# hadolint ignore=` with no reason, such as `# hadolint ignore=DL3008 # apt pins drift weekly` |
-| `guard/unpinned_image`    | `FROM` an image without an `@sha256:` digest. `scratch` and earlier build stages pass           |
-| `guard/tls_off`           | `curl` or `wget` in `RUN` with certificate checks turned off                                    |
+| Rule                      | Pattern                                                                                       |
+| ------------------------- | --------------------------------------------------------------------------------------------- |
+| `guard/reasonless_ignore` | `# hadolint ignore=` with no reason. Write `# hadolint ignore=DL3008 # apt pins drift weekly` |
+| `guard/unpinned_image`    | `FROM` an image without an `@sha256:` digest. `scratch` and earlier build stages pass         |
+| `guard/tls_off`           | `curl` or `wget` in `RUN` with certificate checks turned off                                  |
 
 ### Makefiles
 
@@ -446,7 +447,7 @@ Charts and YAML with top-level `apiVersion` and `kind` count as Kubernetes; `kub
 
 ### Pkl
 
-`dx typecheck` evaluates each module; imported modules need their target in `deps` (`dx generate` adds it). An amending module needs a value for every property. Modules that import `https://`, `package://` or `@dependency/` are `not-checked`, since there is no network.
+`dx typecheck` evaluates each module; imported modules need their target in `deps` (`dx generate` adds it). An amending module needs a value for every property; in any other module, a value you forget gets no finding. Modules that import `https://`, `package://` or `@dependency/` are `not-checked`, since there is no network.
 
 ## Schema languages
 
@@ -523,4 +524,4 @@ html_library(
 )
 ```
 
-It does not check `#` fragments, Sphinx roles and `toctree` entries, AsciiDoc attribute links or pages listed by JavaScript rules.
+It does not check `#` fragments, Sphinx roles and `toctree` entries, AsciiDoc attribute links or pages listed by JavaScript rules. It also skips relative links, other than `include`, in AsciiDoc files with no title or in Antora `pages` and `partials`. In pages `dx generate` marks as built by Sphinx or Javadoc, some links between built pages are not checked.

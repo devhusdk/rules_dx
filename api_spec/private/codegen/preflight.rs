@@ -65,7 +65,8 @@ fn run(args: &[String]) -> Result<Vec<String>, String> {
     let parsed = parse(args)?;
     let mut docs = BTreeMap::new();
     for (short, path) in &parsed.docs {
-        let text = fs::read_to_string(path).map_err(|err| format!("read {path}: {err}"))?;
+        let bytes = fs::read(path).map_err(|err| format!("read {path}: {err}"))?;
+        let text = String::from_utf8_lossy(&bytes).into_owned();
         let _unused1 = docs.insert(short.clone(), text);
     }
     let lines = problems(&parsed.root, &docs);

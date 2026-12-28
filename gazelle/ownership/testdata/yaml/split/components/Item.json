@@ -1,0 +1,1 @@
+{ "Item": { "$ref": "#/Other" }, "Other": { "type": "string" } }

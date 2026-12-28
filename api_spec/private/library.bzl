@@ -13,7 +13,7 @@ API_SPEC_REF = "api_spec_ref"
 
 def _api_spec_library_impl(ctx):
     files = depset(
-        ctx.files.srcs + ctx.files.refs,
+        ctx.files.srcs + ctx.files.refs + ctx.files.data,
         transitive = [dep[ApiSpecInfo].files for dep in ctx.attr.deps],
     )
     return [
@@ -31,6 +31,7 @@ api_spec_library = rule(
     attrs = SCHEMAS_ATTRS | SCHEMA_DOCS_ATTRS | {
         "srcs": attr.label_list(allow_files = [".yaml", ".yml", ".json"], doc = "Root OpenAPI or AsyncAPI documents to lint."),
         "refs": attr.label_list(allow_files = [".yaml", ".yml", ".json"], doc = "Files the roots reach through relative $ref."),
+        "data": attr.label_list(allow_files = True, doc = "Files that are not YAML or JSON and that a $ref names."),
         "deps": attr.label_list(providers = [ApiSpecInfo], doc = "Spec libraries the roots reach through relative $ref."),
     },
 )

@@ -513,6 +513,89 @@ fn a_named_target_that_no_check_covers_is_noted() {
 }
 
 #[test]
+fn a_named_target_that_no_check_belongs_to_is_told_apart() {
+    let scratch = workspace();
+    let root = scratch.path();
+    let graph = owned_graph();
+    let tagged =
+        |tags: &[&str]| Node::Attributed("genrule", vec![("tags", "STRING_LIST", strings(tags))]);
+    let alias = |to: &str| Node::Attributed("alias", vec![("actual", "LABEL", strings(&[to]))]);
+    write(root, "gen/notes.txt", "").unwrap();
+    graph.nodes.borrow_mut().extend(
+        [
+            ("//gen:calm", tagged(&["no-lint"])),
+            ("//gen:made", tagged(&[])),
+            ("//gen:notes.txt", Node::Source),
+            ("//gen:gen", tagged(&[])),
+            ("//lead:calm", alias("//gen:calm")),
+            ("//lead:made", alias("//gen:made")),
+            ("//lead:own", alias("//own:own")),
+        ]
+        .map(|(name, node)| (name.to_owned(), node)),
+    );
+    for (scopes, resolved, command, noted) in [
+        (
+            &["//gen:made"][..],
+            &["//gen:made"][..],
+            Command::Lint,
+            &["//gen:made"][..],
+        ),
+        (&["//gen"], &["//gen"], Command::Lint, &["//gen:gen"]),
+        (
+            &["//gen:notes.txt"],
+            &["//gen:notes.txt"],
+            Command::Lint,
+            &["//gen:notes.txt"],
+        ),
+        (
+            &["//lead:made"],
+            &["//lead:made"],
+            Command::Lint,
+            &["//lead:made"],
+        ),
+        (&["//lead:own"], &["//lead:own"], Command::Lint, &[]),
+        (&["//own:own"], &["//own:own"], Command::Lint, &[]),
+        (&["//gen:calm"], &["//gen:calm"], Command::Lint, &[]),
+        (&["//lead:calm"], &["//lead:calm"], Command::Lint, &[]),
+        (
+            &["//gen:calm"],
+            &["//gen:calm"],
+            Command::Format,
+            &["//gen:calm"],
+        ),
+        (&["//gen/..."], &["//gen/..."], Command::Lint, &[]),
+        (&["//gen:absent"], &["//gen:absent"], Command::Lint, &[]),
+        (&["gen/notes.txt"], &["//gen:made"], Command::Lint, &[]),
+        (
+            &["//...", "//gen:made"],
+            &["//...", "//gen:made"],
+            Command::Lint,
+            &["//gen:made"],
+        ),
+    ] {
+        let resolved = labels(&strings(resolved));
+        let mut checks = widened(&resolved.targets, root, &graph).checks;
+        checks
+            .keep_unchecked_sources(&dx_adopt::SourceTree::settled(root))
+            .expect("files");
+        let scopes = strings(scopes);
+        let selected = checks
+            .select_for_files(
+                &resolved,
+                &[],
+                command,
+                (&scopes, &named_files(&scopes, root)),
+            )
+            .expect("select");
+        assert_eq!(
+            Vec::from_iter(selected.without_checks),
+            strings(noted),
+            "{scopes:?} {command:?}"
+        );
+    }
+}
+
+#[test]
 fn a_named_file_is_noted_only_when_no_check_covers_that_file() {
     let scratch = workspace();
     let root = scratch.path();

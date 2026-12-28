@@ -122,7 +122,7 @@ struct Advisories<'input> {
     ecosystems: &'input BTreeMap<String, Ecosystem>,
     found: Findings,
     loaded: BTreeMap<&'static str, Vec<Advisory>>,
-    today: String,
+    source: Option<String>,
     workspace: &'input Path,
 }
 
@@ -136,14 +136,12 @@ impl Advisories<'_> {
             return false;
         };
         let advisories = self.loaded.entry(family).or_insert_with(|| {
-            let base = advisory::source_base();
             advisory_live::load_advisories(
                 self.workspace,
                 family,
                 &candidate.set,
-                &self.today,
                 false,
-                base.as_deref(),
+                self.source.as_deref(),
             )
             .unwrap_or_else(|error| {
                 self.found
@@ -271,7 +269,7 @@ fn run(
     let day = day_number(&today);
     let advisories = RefCell::new(Advisories {
         workspace,
-        today,
+        source: advisory::source_base(),
         ecosystems: &ecosystems,
         loaded: BTreeMap::new(),
         found: Findings::default(),

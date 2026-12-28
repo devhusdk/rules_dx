@@ -2,7 +2,6 @@
 #[path = "lib_tests.rs"]
 mod lib_tests;
 
-use core::ops::Range;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
@@ -20,8 +19,6 @@ use std::fs;
 pub enum BootstrapError {
     #[error("advisory data holds something that is not a file or dir: {}", .0.display())]
     AdvisoryEntry(PathBuf),
-    #[error("advisory dir must be a .cache/dx/advisory/YYYY-MM-DD day: {0}")]
-    AdvisoryNotADay(String),
     #[error("advisory dir does not exist: {0}")]
     AdvisoryNotFound(String),
     #[error("bundle has no {0}/ dir: {1}")]
@@ -147,38 +144,6 @@ pub fn host_launcher(os: &str, arch: &str) -> Option<&'static str> {
     }
 }
 
-#[must_use]
-#[inline]
-pub fn is_plain_date(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    if !value.is_ascii()
-        || bytes.len() != 10
-        || bytes.get(4) != Some(&b'-')
-        || bytes.get(7) != Some(&b'-')
-    {
-        return false;
-    }
-    let digits = |range: Range<usize>| -> Option<u32> {
-        let part = value.get(range)?;
-        part.bytes()
-            .all(|byte| byte.is_ascii_digit())
-            .then(|| part.parse().ok())
-            .flatten()
-    };
-    let (Some(year), Some(month), Some(day)) = (digits(0..4), digits(5..7), digits(8..10)) else {
-        return false;
-    };
-    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
-    let last = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => return false,
-    };
-    (1..=last).contains(&day)
-}
-
 #[inline]
 pub fn manifest_entry(line: &str) -> Option<(String, String)> {
     let trimmed = line.trim();
@@ -210,7 +175,7 @@ pub fn run(options: &Options, os: &str, arch: &str) -> Result<(), BootstrapError
     if !bazelisk.is_dir() {
         return Err(BootstrapError::BundleMissingDir("bazelisk", raw.to_owned()));
     }
-    let advisory = options.advisory.as_deref().map(advisory_day).transpose()?;
+    let advisory = options.advisory.as_deref().map(advisory_dir).transpose()?;
     let Some(asset) = host_launcher(os, arch) else {
         return Err(BootstrapError::UnsupportedHost(
             os.to_owned(),
@@ -237,11 +202,9 @@ pub fn run(options: &Options, os: &str, arch: &str) -> Result<(), BootstrapError
 
     let installed = install(&launcher, &options.install_dir, asset, &want)?;
     let copied = advisory
-        .map(|(from, day)| {
-            let to = state::local_dir(Path::new(&options.workspace))
-                .join(ADVISORY)
-                .join(&day);
-            copy_tree(&from, &to).map(|()| (day, to))
+        .map(|from| {
+            let to = state::local_dir(Path::new(&options.workspace)).join(ADVISORY);
+            copy_tree(&from, &to).map(|()| to)
         })
         .transpose()?;
     let mut out = io::stdout().lock();
@@ -251,10 +214,10 @@ pub fn run(options: &Options, os: &str, arch: &str) -> Result<(), BootstrapError
         installed.display()
     )
     .unwrap_or_default();
-    if let Some((day, to)) = copied {
+    if let Some(to) = copied {
         writeln!(
             out,
-            "bootstrap-offline: copied the {day} advisory data to {}",
+            "bootstrap-offline: copied the advisory data to {}",
             to.display()
         )
         .unwrap_or_default();
@@ -275,15 +238,8 @@ fn existing_dir(raw: &str) -> Option<PathBuf> {
         .map(|path| dx_path::without_verbatim(&path))
 }
 
-fn advisory_day(raw: &str) -> Result<(PathBuf, String), BootstrapError> {
-    let dir = existing_dir(raw).ok_or_else(|| BootstrapError::AdvisoryNotFound(raw.to_owned()))?;
-    let day = dir
-        .file_name()
-        .and_then(|name| name.to_str())
-        .filter(|name| is_plain_date(name))
-        .ok_or_else(|| BootstrapError::AdvisoryNotADay(raw.to_owned()))?
-        .to_owned();
-    Ok((dir, day))
+fn advisory_dir(raw: &str) -> Result<PathBuf, BootstrapError> {
+    existing_dir(raw).ok_or_else(|| BootstrapError::AdvisoryNotFound(raw.to_owned()))
 }
 
 fn copy_tree(from: &Path, to: &Path) -> Result<(), BootstrapError> {

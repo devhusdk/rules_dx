@@ -125,6 +125,57 @@ fn client(limits: FetchLimits) -> Result<dx_http::Client, FetchError> {
     })
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Reply {
+    Changed { body: Vec<u8>, etag: Option<String> },
+    Unchanged,
+}
+
+pub(crate) fn ask(url: &str, etag: Option<&str>) -> Result<Reply, FetchError> {
+    let failed = |detail: String| FetchError::Fetch {
+        detail,
+        url: url.to_owned(),
+    };
+    if !advisory::is_accepted_url(url) {
+        return Err(FetchError::BadUrl {
+            url: url.to_owned(),
+        });
+    }
+    if let Some(source) = advisory::file_url_path(url) {
+        let body = fs::read(&source).map_err(|error| failed(error.to_string()))?;
+        return Ok(Reply::Changed { body, etag: None });
+    }
+    let condition: Vec<(&str, &str)> = etag.iter().map(|&value| ("If-None-Match", value)).collect();
+    let response = client(DEFAULT_LIMITS)?
+        .send(
+            dx_http::Method::Get,
+            url,
+            &condition,
+            dx_http::Body::Empty,
+            BODY_LIMIT,
+        )
+        .map_err(|error| failed(error.to_string()))?;
+    let served = response
+        .headers
+        .get("etag")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    reply(response.status, etag.is_some(), served, response.body).map_err(failed)
+}
+
+pub(crate) fn reply(
+    status: u16,
+    conditional: bool,
+    etag: Option<String>,
+    body: Vec<u8>,
+) -> Result<Reply, String> {
+    match status {
+        304 if conditional => Ok(Reply::Unchanged),
+        200..=299 => Ok(Reply::Changed { body, etag }),
+        other => Err(format!("the source answered status {other}")),
+    }
+}
+
 #[inline]
 pub fn fetch_many(downloads: &[(String, PathBuf)]) -> Result<(), FetchError> {
     fetch_many_with(downloads, DEFAULT_LIMITS, PARALLEL_MAX)

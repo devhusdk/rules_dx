@@ -82,4 +82,6 @@ The first line of the script must name `bash` or `sh`, such as `#!/usr/bin/env b
 
 A script gets its own path in `$0`. Files of the same package in `deps` and `data` are beside it, so `"$(dirname "$0")/names.sh"` finds them.
 
+On Linux and macOS a test finds only the files in its `deps` and `data`, also when it looks for them with `realpath "$0"`. On Windows, `realpath "$0"` can lead to your checkout, so use `dirname "$0"` there. A program that you start with `dx run` can also find other files in your checkout this way.
+
 `dx coverage` reports the programs that a `shell_test` starts, not the lines of the script.

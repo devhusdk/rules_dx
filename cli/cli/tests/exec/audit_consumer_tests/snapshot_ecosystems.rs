@@ -1,9 +1,9 @@
 use super::{
     MANIFEST, MANIFEST_DIGEST, NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness,
-    error_event, findings, hub_lock, manifest_of, named, results_complete, run_with,
+    error_event, findings, hub_lock, manifest_of, named, results_complete, run_online, run_with,
 };
 use crate::audit_live_tests::{stand_go_builds, write_advisory, write_cached};
-use crate::test_support::{Harness, TEST_AUDIT_TODAY};
+use crate::test_support::Harness;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_audit::advisory_fetch;
 use dx_audit::exception::ExceptionProblem;
@@ -258,7 +258,7 @@ fn an_apt_lock_is_checked_against_the_notices_of_its_ubuntu_release() {
         );
         harness.write_source("sys/ubuntu.lock.json", &lock(suite, version));
         harness.write_source("sys/other.lock.json", &lock("jammy", "2.35-0ubuntu3.10"));
-        write_cached(&harness, "ubuntu-22.04", TEST_AUDIT_TODAY, UBUNTU_ADVISORY);
+        write_cached(&harness, "ubuntu-22.04", UBUNTU_ADVISORY);
         let (got, out, err) = run_with(
             &["security", "--output=json", "sysroot"],
             &clean_runner(),
@@ -345,7 +345,7 @@ fn consumer_maven_missing_snapshot_fails_and_is_never_clean() {
         let mut argv = vec!["security", "--output=json"];
         argv.extend(extra);
         argv.push("maven");
-        let (code, out, err) = run_with(&argv, &runner, &harness);
+        let (code, out, err) = run_online(&argv, &runner, &harness);
         assert_ne!(code, 0i32, "{extra:?} {out}{err}");
         assert_unassessed(&out, "maven", "maven", extra.is_some());
     }
@@ -393,7 +393,7 @@ fn consumer_nuget_missing_snapshot_fails_and_is_never_clean() {
     let harness = nuget_harness("nuget-missing");
     write_advisory(&harness, "pypi", NO_ADVISORIES);
     let runner = clean_runner();
-    let (code, out, err) = run_with(&["security", "--output=json", "nuget"], &runner, &harness);
+    let (code, out, err) = run_online(&["security", "--output=json", "nuget"], &runner, &harness);
     assert_ne!(code, 0i32, "{out}{err}");
     assert_unassessed(&out, "nuget", "nuget", false);
 }
@@ -672,7 +672,7 @@ fn consumer_go_missing_snapshot_fails_and_is_never_clean() {
         let mut argv = vec!["security", "--output=json"];
         argv.extend(extra);
         argv.push("go");
-        let (code, out, err) = run_with(&argv, &runner, &harness);
+        let (code, out, err) = run_online(&argv, &runner, &harness);
         assert_ne!(code, 0i32, "{extra:?} {out}{err}");
         assert_unassessed(&out, "go", "go", extra.is_some());
     }
@@ -713,7 +713,6 @@ fn cpan_harness(name: &str, release: &str) -> Harness {
     write_cached(
         &harness,
         "cpan",
-        TEST_AUDIT_TODAY,
         core::str::from_utf8(&records).expect("utf8"),
     );
     harness

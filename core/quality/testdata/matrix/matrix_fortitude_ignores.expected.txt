@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_fortitude_ignores
+capability LINT
+stages 1
+stage fortitude classes=fortran sources=matrix/ignores/fortitude/plain_0/a.f90,matrix/ignores/fortitude/reasoned_0/a.f90,matrix/ignores/fortitude/reasonless_0/a.f90
+completed_rounds 1
+convergence STABLE
+initial 1
+initial ERROR fortitude C001 matrix/ignores/fortitude/plain_0/a.f90 1 11 fixable=false "program uses implicit typing"
+terminal 1
+terminal ERROR fortitude C001 matrix/ignores/fortitude/plain_0/a.f90 1 11 fixable=false "program uses implicit typing"
+replacements 0

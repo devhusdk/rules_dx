@@ -1,0 +1,8 @@
+load("@rules_dx//scala:defs.bzl", "scala_library")
+
+scala_library(
+    name = "facade",
+    srcs = ["Facade.scala"],
+    visibility = ["//visibility:public"],
+    deps = ["@maven//:org_scala_lang_scala_reflect"],
+)

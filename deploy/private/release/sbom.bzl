@@ -1,6 +1,6 @@
 """SBOM + provenance generation for releases."""
 
-load("//deploy/private:validate.bzl", "genrule_arg")
+load("//deploy/private:validate.bzl", "run_binary_arg")
 
 visibility("private")
 
@@ -34,7 +34,7 @@ def sbom_release(name, artifact, package_name = "dx", supplier = "rules_dx", bui
         srcs = [src_target] + inventory_srcs + runtimes_srcs,
         outs = [spdx],
         tools = ["//deploy/private/release:release_tool"],
-        cmd = "$(execpath //deploy/private/release:release_tool) spdx $(execpath " + src_target + ") $(OUTS) " + genrule_arg(package_name) + " " + genrule_arg(supplier) + inventory_arg + runtimes_arg,
+        cmd = "$(execpath //deploy/private/release:release_tool) spdx $(execpath " + src_target + ") $(OUTS) " + run_binary_arg(package_name) + " " + run_binary_arg(supplier) + inventory_arg + runtimes_arg,
         **kwargs,
     )
 
@@ -43,7 +43,7 @@ def sbom_release(name, artifact, package_name = "dx", supplier = "rules_dx", bui
         srcs = [src_target],
         outs = [provenance],
         tools = ["//deploy/private/release:release_tool"],
-        cmd = "$(execpath //deploy/private/release:release_tool) provenance $(execpath " + src_target + ") $(OUTS) " + genrule_arg(builder_id),
+        cmd = "$(execpath //deploy/private/release:release_tool) provenance $(execpath " + src_target + ") $(OUTS) " + run_binary_arg(builder_id),
         **kwargs,
     )
 

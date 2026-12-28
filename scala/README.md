@@ -273,6 +273,9 @@ scala_library(
 )
 ```
 
+Scala 2 targets get `scala-reflect` from the compiler, so `dx generate` does not
+add it to their `deps`. It does add the Maven library to Scala 3 targets.
+
 To build everything in one command with another version, pass the flag:
 
 ```sh

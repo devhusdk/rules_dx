@@ -119,7 +119,7 @@ func (l *SingleLang) adoptWritten(args language.GenerateArgs, result language.Ge
 			if dropped[name] {
 				continue
 			}
-			if !sourceOnDisk(args.Dir, name) {
+			if !sourceOnDisk(args.Dir, name) || excludedSource(args, name) {
 				state.partial = true
 				continue
 			}
@@ -401,10 +401,6 @@ func (l *SingleLang) reachable(adopted adoptedRule, pkg string) func(dep label.L
 func NoticeUnchecked(file *rule.File, r *rule.Rule, cause string) {
 	buildFile := fileBuildPath(file)
 	depNotices.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf("%s %q in %s: dx did not check its deps: %s", r.Kind(), r.Name(), buildFile, cause)})
-}
-
-func noticeUnplaced(err GenerationError) {
-	depNotices.add(BuildNotice{Path: err.Fix.File, Message: err.Message, Fix: err.Fix})
 }
 
 func withoutListedPackages(from label.Label, needed, locked, listed []string) []string {

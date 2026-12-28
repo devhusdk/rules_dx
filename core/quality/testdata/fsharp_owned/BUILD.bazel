@@ -63,6 +63,19 @@ fsharp_library(
     deps = ["@nuget//fsharp.core"],
 )
 
+exports_files(
+    ["Ignored.fs"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+fsharp_library(
+    name = "ignored",
+    testonly = True,
+    srcs = ["Ignored.fs"],
+    tags = ["manual"],
+    deps = ["@nuget//fsharp.core"],
+)
+
 starlark_library(
     name = "starlark_files",
     testonly = True,

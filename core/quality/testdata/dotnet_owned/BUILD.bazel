@@ -87,6 +87,28 @@ csharp_library(
     tags = ["manual"],
 )
 
+exports_files(
+    [
+        "Ignored.cs",
+        "TypecheckIgnored.cs",
+    ],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+csharp_library(
+    name = "ignored",
+    testonly = True,
+    srcs = ["Ignored.cs"],
+    tags = ["manual"],
+)
+
+csharp_library(
+    name = "typecheck_ignored",
+    testonly = True,
+    srcs = ["TypecheckIgnored.cs"],
+    tags = ["manual"],
+)
+
 starlark_library(
     name = "starlark_files",
     testonly = True,

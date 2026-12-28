@@ -67,7 +67,7 @@ func NewLanguage() language.Language {
 	return l
 }
 
-func (l *luaLang) misnamed(name string) string {
+func (l *luaLang) misnamed(_ *config.Config, _, name string) string {
 	stem := strings.ReplaceAll(name, ".", "/")
 	for _, file := range slices.Sorted(maps.Keys(l.libraries)) {
 		if listed, ok := l.rocks.paths[file]; ok && listed != name {

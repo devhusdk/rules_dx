@@ -80,9 +80,10 @@ type SingleLangSpec struct {
 	Places              func(name string) bool
 	IsStdLib            func(name string) bool
 	ShadowsStdLib       bool
+	Provided            func(c *config.Config, r *rule.Rule, name string) bool
 	UnresolvedHint      string
 	MissingExternalHint func(c *config.Config, pkg, name string) string
-	LocalHint           func(name string) string
+	LocalHint           func(c *config.Config, pkg, name string) string
 	QualifiedIDs        func(path string) ([]string, error)
 	Candidates          func(name string) []string
 	SharedNames         bool
@@ -470,6 +471,11 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 			return l.spec.IsStdLib(name) && len(ix.FindRulesByImportWithConfig(c, own, l.spec.LanguageName)) == 0
 		}
 	}
+	if l.spec.Provided != nil {
+		platform := spec.IsStdLib
+		spec.Provided = func(name string) bool { return l.spec.Provided(c, r, name) }
+		spec.IsStdLib = func(name string) bool { return platform(name) || spec.Provided(name) }
+	}
 	if l.spec.WellKnown != nil {
 		names, _ := UnwrapImportSet(raw)
 		spec.WellKnown = l.spec.WellKnown(c, names)
@@ -612,7 +618,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 	report := func(err GenerationError) { l.errors = append(l.errors, err) }
 	var reachable func(label.Label) bool
 	if adopted, ok := adoptionOf(r); ok {
-		report = noticeUnplaced
+		report = func(err GenerationError) { unplacedImports.Add(err) }
 		reachable = l.reachable(adopted, from.Pkg)
 	}
 	return ResolveSpec{
@@ -662,7 +668,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 				hint += "; "
 			}
 			if l.spec.LocalHint != nil {
-				if local := l.spec.LocalHint(name); local != "" {
+				if local := l.spec.LocalHint(c, from.Pkg, name); local != "" {
 					hint = local + "; " + hint
 				}
 			}

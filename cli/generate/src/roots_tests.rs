@@ -566,6 +566,13 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             ["app/.hadolint.yaml", "hadolint.yaml"],
         ),
         (
+            "elixir",
+            "lint",
+            "credo",
+            &[".credo.exs", "config/.credo.exs"][..],
+            ["app/.credo.exs", "credo.exs"],
+        ),
+        (
             "fsharp",
             "lint",
             "fsharplint",
@@ -620,11 +627,30 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             ["app/stylua.toml", "app/.stylua.toml"],
         ),
         (
+            "lua",
+            "lint",
+            "selene",
+            &["selene.toml"][..],
+            ["app/selene.toml", ".selene.toml"],
+        ),
+        (
             "perl",
             "lint",
             "perlcritic",
             &[".perlcriticrc"][..],
             ["app/.perlcriticrc", "perlcriticrc"],
+        ),
+        (
+            "php",
+            "lint",
+            "phpcs",
+            &[
+                ".phpcs.xml",
+                "phpcs.xml",
+                ".phpcs.xml.dist",
+                "phpcs.xml.dist",
+            ][..],
+            ["app/phpcs.xml", "ruleset.xml"],
         ),
         (
             "swift",
@@ -639,6 +665,13 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             "swift_lint",
             &[".swift-format"][..],
             ["app/.swift-format", "swift-format.json"],
+        ),
+        (
+            "swift",
+            "lint",
+            "swiftlint",
+            &[".swiftlint.yml"][..],
+            ["app/.swiftlint.yml", "swiftlint.yml"],
         ),
     ] {
         for (at, name) in names.iter().enumerate() {

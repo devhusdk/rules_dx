@@ -156,6 +156,18 @@ cuda_library(
     tags = ["manual"],
 )
 
+exports_files(
+    ["ignored.cu"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+cuda_library(
+    name = "ignored",
+    srcs = ["ignored.cu"],
+    gpu_archs = ["sm_89"],
+    tags = ["manual"],
+)
+
 starlark_library(
     name = "starlark_files",
     testonly = True,

@@ -144,7 +144,6 @@ def _generated_tsconfig(ctx, name, options, files, base):
     ctx.actions.write(defaults, json.encode({"compilerOptions": {
         "jsx": "preserve",
         "module": "ESNext",
-        "moduleResolution": "Bundler",
         "skipLibCheck": True,
         "target": "ES2022",
     }}))

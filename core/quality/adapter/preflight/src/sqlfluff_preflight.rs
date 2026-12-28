@@ -93,17 +93,30 @@ pub fn suffix_dialect(basename: &str) -> Option<&str> {
     dialect_from_sql_library(suffix).is_ok().then_some(suffix)
 }
 
-pub fn check_config(text: &str) -> Result<(), String> {
-    check(text)
+fn config_dialect(value: &str) -> Result<Option<&'static str>, String> {
+    if value.is_empty() || value.eq_ignore_ascii_case("none") {
+        return Ok(None);
+    }
+    DIALECTS
+        .iter()
+        .find(|known| **known == value)
+        .map(|known| Some(*known))
+        .ok_or_else(|| {
+            format!(
+                "sqlfluff has no `{value}` dialect; use one of {}",
+                DIALECTS.join(", ")
+            )
+        })
 }
 
-fn check(text: &str) -> Result<(), String> {
+pub fn check_config(text: &str) -> Result<Option<&'static str>, String> {
     let body = text
         .strip_prefix('\u{feff}')
         .unwrap_or(text)
         .replace("\r\n", "\n");
     let mut section = String::new();
     let mut templater: Option<String> = None;
+    let mut dialect = None;
     let mut in_key = false;
     let mut indent_level = 0usize;
     for (index, raw) in body.split(CONFIG_LINE_BREAKS).enumerate() {
@@ -149,9 +162,8 @@ fn check(text: &str) -> Result<(), String> {
         if section == "sqlfluff" {
             match key.as_str() {
                 "dialect" => {
-                    return Err(format!(
-                        "sqlfluff config line {number}: `dialect` is not allowed: dx passes the dialect of the sql_library or the file suffix"
-                    ));
+                    dialect = config_dialect(value)
+                        .map_err(|err| format!("sqlfluff config line {number}: {err}"))?;
                 }
                 "templater" => templater = Some(value.to_ascii_lowercase()),
                 _ => {}
@@ -166,7 +178,7 @@ fn check(text: &str) -> Result<(), String> {
             TEMPLATERS.join(", ")
         ));
     }
-    Ok(())
+    Ok(dialect)
 }
 
 fn sql_text(sql: &[u8]) -> Cow<'_, str> {
@@ -216,25 +228,37 @@ mod tests {
 
     #[test]
     fn a_config_without_a_dialect_passes() {
-        check_config("").unwrap();
-        check_config("\u{feff}[sqlfluff]\r\ntemplater = raw\r\n").unwrap();
-        check_config(
-            "# c\n[sqlfluff]\ntemplater = jinja\nexclude_rules =\n    LT01,\n    LT02\n[sqlfluff:rules:capitalisation.keywords]\ncapitalisation_policy = lower\n"
-        )
-        .unwrap();
-        check_config("[sqlfluff:core]\n").unwrap();
+        assert_eq!(check_config(""), Ok(None));
+        assert_eq!(
+            check_config("\u{feff}[sqlfluff]\r\ntemplater = raw\r\n"),
+            Ok(None)
+        );
+        assert_eq!(
+            check_config(
+                "# c\n[sqlfluff]\ntemplater = jinja\nexclude_rules =\n    LT01,\n    LT02\n[sqlfluff:rules:capitalisation.keywords]\ncapitalisation_policy = lower\n"
+            ),
+            Ok(None)
+        );
+        assert_eq!(check_config("[sqlfluff:core]\n"), Ok(None));
     }
 
     #[test]
-    fn a_dialect_in_the_config_is_refused() {
-        for text in [
-            "[sqlfluff]\ndialect = ansi\n",
-            "[sqlfluff]\nDialect: postgres\n",
-            "[sqlfluff]\ndialect = \n",
+    fn a_config_names_a_dialect_that_sqlfluff_has() {
+        for (text, want) in [
+            ("", None),
+            ("[sqlfluff]\ntemplater = raw\n", None),
+            ("[sqlfluff]\ndialect = \n", None),
+            ("[sqlfluff]\ndialect = None\n", None),
+            ("[sqlfluff:rules]\ndialect = duckdb\n", None),
+            ("\u{feff}[sqlfluff]\r\ndialect = duckdb\r\n", Some("duckdb")),
         ] {
-            let err = check_config(text).expect_err(text);
-            assert!(err.contains("`dialect` is not allowed"), "{err}");
+            assert_eq!(check_config(text), Ok(want), "{text}");
         }
+        let err = check_config("[sqlfluff]\ndialect = postgresql\n").unwrap_err();
+        assert!(
+            err.contains("line 2: sqlfluff has no `postgresql` dialect; use one of ansi, athena"),
+            "{err}"
+        );
     }
 
     #[test]
@@ -334,8 +358,13 @@ mod tests {
         let templater_err =
             check_config("[sqlfluff]\n  templater = python\n").expect_err("templater");
         assert!(templater_err.contains("python"), "{templater_err}");
-        assert!(check_config("[sqlfluff]\n  exclude_rules = x\n  templater = python\n").is_err());
-        check_config("[sqlfluff]\nexclude_rules =\n  library_path = x\n").unwrap();
+        let sibling_err = check_config("[sqlfluff]\n  exclude_rules = x\n  templater = python\n")
+            .expect_err("templater");
+        assert!(sibling_err.contains("python"), "{sibling_err}");
+        assert_eq!(
+            check_config("[sqlfluff]\nexclude_rules =\n  library_path = x\n"),
+            Ok(None)
+        );
     }
 
     #[test]
@@ -439,13 +468,24 @@ mod tests {
             assert!(err.contains("line 3: `library_path`"), "{err}");
         }
         for text in ["\u{b}", "\u{c}", "\u{85}", "\u{2028}"] {
-            check_config(&format!("[sqlfluff]\n# c{text}library_path = x\n")).unwrap();
+            assert_eq!(
+                check_config(&format!("[sqlfluff]\n# c{text}library_path = x\n")),
+                Ok(None)
+            );
         }
     }
 
     #[test]
     fn malformed_lines_are_refused() {
-        assert!(check_config("[sqlfluff\n").is_err());
-        assert!(check_config("[sqlfluff]\ndialect ansi\n").is_err());
+        for (text, want) in [
+            ("[sqlfluff\n", "line 1: unterminated section"),
+            (
+                "[sqlfluff]\ndialect ansi\n",
+                "line 2: expected `key = value`",
+            ),
+        ] {
+            let err = check_config(text).expect_err(text);
+            assert!(err.contains(want), "{err}");
+        }
     }
 }

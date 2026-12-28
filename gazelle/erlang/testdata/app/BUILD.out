@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//erlang:defs.bzl", "erlang_app")
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_binary")
 
 erlang_app(
     name = "demo",
@@ -14,6 +14,11 @@ erlang_app(
     app_version = "1.0.0",
     extra_apps = ["crypto"],
     visibility = ["//visibility:public"],
+)
+
+erlang_binary(
+    name = "server",
+    app = ":demo",
 )
 
 starlark_library(

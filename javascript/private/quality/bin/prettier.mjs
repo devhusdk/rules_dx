@@ -1,4 +1,10 @@
-import { existsSync, readFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -135,6 +141,32 @@ function pluginsFor(names) {
 	}
 	return needed.map((name) => fileURLToPath(import.meta.resolve(name)));
 }
+// Why: prettier looks up the plugins a config names from the working directory, which holds none of the plugins dx ships.
+async function linkConfigPlugins(config, sources) {
+	const { resolveConfig } = await import("prettier");
+	const configs = await Promise.all(
+		sources.map((file) =>
+			resolveConfig(file, { config, editorconfig: false }).catch(() => null),
+		),
+	);
+	const named = new Set(configs.flatMap((found) => found?.plugins ?? []));
+	const shipped = [...Object.keys(PLUGINS), DOCKERFILE_PLUGIN];
+	for (const name of shipped.filter((entry) => named.has(entry))) {
+		const stub = path.resolve("node_modules", name);
+		if (!existsSync(stub)) {
+			mkdirSync(stub, { recursive: true });
+			writeFileSync(
+				path.join(stub, "package.json"),
+				JSON.stringify({ type: "module", main: "index.js" }),
+			);
+			writeFileSync(
+				path.join(stub, "index.js"),
+				`import * as plugin from ${JSON.stringify(import.meta.resolve(name))};\nexport default plugin.default ?? plugin;\n`,
+			);
+			process.on("exit", () => rmSync(stub, { recursive: true }));
+		}
+	}
+}
 function inChart(file) {
 	let dir = path.dirname(path.resolve(file));
 	while (!existsSync(path.join(dir, "Chart.yaml"))) {
@@ -177,6 +209,9 @@ if (
 }
 const paths = forwarded.filter((arg) => !arg.startsWith("-"));
 const files = paths.map((arg) => arg.toLowerCase());
+if (dxConfig !== undefined) {
+	await linkConfigPlugins(dxConfig, paths);
+}
 const plugins = pluginsFor(paths).map((plugin) => `--plugin=${plugin}`);
 const phpPrograms = paths.some(isPhpProgram);
 const dockerfiles = files.length > 0 && files.every(isDockerfileName);

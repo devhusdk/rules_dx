@@ -150,12 +150,7 @@ fn respond_partial(out: &mut TcpStream) -> io::Result<()> {
     out.flush()
 }
 
-pub fn dead_base() -> io::Result<String> {
-    let listener = TcpListener::bind("127.0.0.1:0")?;
-    let addr = listener.local_addr()?;
-    drop(listener);
-    Ok(format!("http://{addr}/releases"))
-}
+pub const DEAD_BASE: &str = "http://127.0.0.1:1/releases";
 
 #[must_use]
 pub fn host_asset() -> Option<(String, String)> {

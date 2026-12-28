@@ -1,11 +1,30 @@
 use super::MODULE_BAZEL;
-use super::file_checks::{in_dir, parent_dirs, toml_table, uv_workspace_root};
-use super::types::{DependencySetsError, ResolvedSet};
+use super::file_checks::{in_dir, optional_toml, parent_dirs, toml_table, uv_workspace_root};
+use super::members::locked_members;
+use super::types::{DependencySet, DependencySetsError, ResolvedSet};
 use crate::lock_hubs::manifest_of;
+use dx_depcheck::satisfies_py;
+use dx_ecosystems::Ecosystem;
 use dx_path_resolve::workspace;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
+use std::sync::LazyLock;
+
+const PYTHON_PINS: &str = include_str!("../../../../python/pins.json");
+
+static PYTHON: LazyLock<Option<String>> = LazyLock::new(|| {
+    let pins: serde_json::Value = serde_json::from_str(PYTHON_PINS).ok()?;
+    let minor = pins.get("versions")?.get(0)?.as_str()?;
+    let (_, pin) = pins
+        .get("stripped")?
+        .get(minor)?
+        .as_object()?
+        .iter()
+        .next()?;
+    let release = pin.get("archive")?.as_str()?.strip_prefix("cpython-")?;
+    Some(release.split_once('+')?.0.to_owned())
+});
 
 const UV_PROJECT_KEYS: &[&str] = &[
     "conflicts",
@@ -84,6 +103,55 @@ pub(crate) fn below_uv_workspace(workspace: &Path, dir: &str) -> Result<bool, De
         }
     }
     Ok(false)
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PythonLeftOut {
+    pub manifest: String,
+    pub python: &'static str,
+    pub requires: String,
+}
+
+#[inline]
+pub fn python_left_out(
+    workspace: &Path,
+    manifest: &str,
+) -> Result<Option<PythonLeftOut>, DependencySetsError> {
+    let table = optional_toml(manifest, fs::read_to_string(workspace.join(manifest)))?;
+    let requires = table.and_then(|root| {
+        let range = root.get("project")?.get("requires-python")?.as_str()?;
+        Some(range.to_owned())
+    });
+    Ok(requires
+        .zip(PYTHON.as_deref())
+        .filter(|(range, python)| satisfies_py(range, python) == Some(false))
+        .map(|(range, python)| PythonLeftOut {
+            manifest: manifest.to_owned(),
+            python,
+            requires: range,
+        }))
+}
+
+#[inline]
+pub fn locked_without_python(
+    workspace: &Path,
+    set: &DependencySet,
+) -> Result<Vec<PythonLeftOut>, DependencySetsError> {
+    let locked = set
+        .locks
+        .first()
+        .is_some_and(|lock| fs::metadata(workspace.join(lock)).is_ok_and(|meta| meta.len() > 0));
+    if set.ecosystem != Ecosystem::Uv || !locked {
+        return Ok(Vec::new());
+    }
+    let mut manifests = set.manifests.clone();
+    manifests.extend(locked_members(workspace, set)?);
+    manifests.sort();
+    manifests.dedup();
+    manifests
+        .iter()
+        .filter_map(|manifest| python_left_out(workspace, manifest).transpose())
+        .collect()
 }
 
 fn tool_uv(

@@ -1,11 +1,16 @@
 ---
 name: outside-repos
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Run only these projects, as names separated by spaces.
+        type: string
+        default: ""
 permissions:
   contents: read
 concurrency:
-  group: outside-repos
+  group: outside-repos-${{ inputs.only }}
   cancel-in-progress: false
 env:
   GIT_CONFIG_COUNT: "1"
@@ -35,6 +40,8 @@ jobs:
         run: bash tools/ci/remote_cache_rc.sh
       - name: Put dx, the runner, Bazelisk and the source archive in one folder
         id: bundle
+        env:
+          ONLY: ${{ inputs.only }}
         run: bash tools/ci/outside_repos/bundle.sh
       - uses: ./.github/actions/upload-scanned
         with:

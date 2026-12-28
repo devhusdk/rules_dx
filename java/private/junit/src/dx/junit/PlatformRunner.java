@@ -25,6 +25,17 @@ public final class PlatformRunner {
 
   /** Runs the classes that the system property bazel.test_suite names. */
   public static void main(String[] args) throws IOException {
+    boolean passed;
+    PrematureExit.arm();
+    try {
+      passed = run();
+    } finally {
+      PrematureExit.disarm();
+    }
+    System.exit(passed ? 0 : 1);
+  }
+
+  private static boolean run() throws IOException {
     LauncherDiscoveryRequestBuilder request = LauncherDiscoveryRequestBuilder.request();
     for (String name : COMMA.split(System.getProperty("bazel.test_suite"), -1)) {
       request.selectors(DiscoverySelectors.selectClass(name));
@@ -43,7 +54,7 @@ public final class PlatformRunner {
       listener.getSummary().printTo(writer);
     }
     report.write();
-    System.exit(listener.getSummary().getTotalFailureCount() == 0 ? 0 : 1);
+    return listener.getSummary().getTotalFailureCount() == 0;
   }
 
   /** Keeps the test methods whose class#method matches, as Bazel's JUnit 4 runner does. */

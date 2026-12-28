@@ -678,17 +678,9 @@ In reStructuredText and AsciiDoc, `lychee` checks links, images and included fil
 - `#` fragments
 - in an AsciiDoc file without a document title, or in an Antora `pages` or `partials` folder: relative links other than `include`
 
-Some links work only in the built docs, not in the repository. `lychee` reports them as `File not found`. Examples are a MyST link to a page without its extension, such as `[the guide](guide)`, a MyST link to a Python object, and the links in a Javadoc `overview.html`. Run `dx config override lychee`, and add a pattern for each to `exclude` in the `lychee.toml` it writes:
+Some links work only in the built docs. `dx generate` sets `site_builder` on these pages, so `lychee` does not report them:
 
-```toml
-exclude = [
-  "^file:.*/%7B[^/]*%7D$",
-  "^file:.*/docs/guide$",
-  '^file:.*/docs/demo\.[^/]*$',
-  "^file:.*/src/main/javadoc/",
-]
-```
-
-A pattern matches the full address of the file that the link points to. Keep the first pattern, which dx ships for MDX. Keep your patterns narrow: `lychee` no longer reports a broken link that matches one. Then run `dx generate --apply`, so dx also checks the new `lychee.toml`.
+- `sphinx`: Markdown pages in a Sphinx folder whose `conf.py` loads `myst_parser` or `myst_nb`. A link to a file that does not end like a page or an asset, such as `[the guide](guide)` or `[a class](demo.Box)`, is not checked. Sphinx warns about these.
+- `javadoc`: `src/main/javadoc/overview.html`. Links to `.html` files are not checked.
 
 In the shipped `vale` config, findings of the `Dx` style are errors and a repeated word is a warning. The `Dx` style reports markers such as `TODO` and placeholders. It also reports filler words such as `leverage`. To turn that off, add `Dx.Filler = NO` below `[*]` in `.vale.ini`.

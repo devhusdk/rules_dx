@@ -49,6 +49,13 @@ fn is_online(tool: &RealTool) -> bool {
         .any(|entry| entry.0 == "DX_LINT_ONLINE" && entry.1 == "1")
 }
 
+fn builder(tool: &RealTool) -> Option<commands::SiteBuilder> {
+    tool.extra_env
+        .iter()
+        .find(|entry| entry.0 == "DX_SITE_BUILDER")
+        .and_then(|entry| commands::SiteBuilder::named(&entry.1))
+}
+
 fn root(tool: &RealTool, workspace: &Path) -> Option<PathBuf> {
     match tool
         .extra_env
@@ -81,6 +88,7 @@ pub(super) const SPLIT: SplitCheck = SplitCheck {
             root(input.tool, input.scratch_root).as_deref(),
             is_online(input.tool),
             input.config,
+            builder(input.tool),
         ))
     }),
     per_file_on_failure: |_| false,

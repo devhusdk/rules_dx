@@ -129,6 +129,7 @@ fn table_head() -> Vec<(&'static str, How)> {
                     Some(Path::new("/scratch")),
                     false,
                     Some(config),
+                    None,
                 )
             }),
         ),

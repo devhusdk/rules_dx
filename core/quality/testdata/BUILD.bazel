@@ -2661,6 +2661,10 @@ yaml_library(
     name = "yaml_files",
     testonly = True,
     srcs = [
+        "actionlint_cfg/both_labels.yaml",
+        "actionlint_cfg/ignored_path.yaml",
+        "actionlint_cfg/one_label.yaml",
+        "actionlint_cfg/wrong_type.yaml",
         "ansible_lint_cfg/ansible_lint.yml",
         "ansible_lint_cfg/production.yml",
         "ansible_lint_cfg/profile_min.yml",

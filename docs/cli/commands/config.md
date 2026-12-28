@@ -157,6 +157,26 @@ Then run `dx check` and commit `.dx/bazelrc` with the config.
 - `extends` can name only the rulesets that Redocly has built in, such as `recommended`. `dx check` fails on a path or a URL there, and on the keys `plugins` and `resolve`.
 - `dx check` hides the findings that a `.redocly.lint-ignore.yaml` in the root lists, but only when you have your own `redocly.yaml`. Redocly looks for the file next to its config.
 
+### actionlint config
+
+When your repo has a `.github/actionlint.yaml`, or a `.github/actionlint.yml`, `dx check` uses it for your GitHub workflows. If you have both, dx reads the `.yaml` file, as actionlint does. Use it to list the labels of your own runners, or to ignore messages in some workflows:
+
+```yaml
+self-hosted-runner:
+  labels:
+    - gpu-box
+paths:
+  .github/workflows/nightly.yml:
+    ignore:
+      - label "beta-box" is unknown
+```
+
+Run `dx sync` after you add the file, and commit `.dx/bazelrc` with it.
+
+- Paths in `paths` start at the workspace root. Each `ignore` entry is a regular expression that matches the message.
+- `dx check` fails when actionlint can't read the file. actionlint skips a key it does not know, so check the spelling of a key that has no effect.
+- `dx config override` does not work for actionlint. Write the file yourself.
+
 ### Configs you copy
 
 Some tools read one config file that cannot extend another, such as `hadolint` and its `.hadolint.yaml`. When your repo has that file in the root, `dx check` uses it instead of the config rules_dx ships. To start from a copy of the shipped rules, run:

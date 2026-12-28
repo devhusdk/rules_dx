@@ -120,7 +120,7 @@ def bundle_unit_tests(name):
             expect_equal("a check of some classes keeps only the shards and tools that run on them", {"real_biome_lint": ["biome"]}, _tools_of_classes(_BIOME_MEMBER, "lint", ["jsx", "go"])),
             expect_equal("a tool that runs on the classes only for another capability is left out", {}, _tools_of_classes(_BIOME_MEMBER, "typecheck", ["jsx"])),
             expect_equal("a tool is left out for a class that its family does not run it on", [["real_ansible_format"], []], [_tools_of_classes(_ANSIBLE_MEMBER, "format", [class_id]).keys() for class_id in ["ansible", "yaml"]]),
-            expect_equal("an attr that one core tool needs goes with that tool", [["_actionlint", "_actionlint_shellcheck"], ["_taplo", "_taplo_config", "_taplo_lint_schema"]], [_lint_attrs([class_id]) for class_id in ["github_workflow", "toml"]]),
+            expect_equal("an attr that one core tool needs goes with that tool", [["_actionlint", "_actionlint_config", "_actionlint_shellcheck"], ["_taplo", "_taplo_config", "_taplo_lint_schema"]], [_lint_attrs([class_id]) for class_id in ["github_workflow", "toml"]]),
             expect_equal("an aspect that one tool reads goes with that tool", [1, 2], [_cc_typecheck_requires(classes) for classes in [["c", "cpp"], ["c", "cuda"]]]),
             expect_equal("a check of some classes still follows the crate of a test", True, real_member_of_classes(real_member(_RUST_MEMBER.cfg, follows_crate = True), "format", ["rust"]).follows_crate),
             expect_equal("an empty bundle is rejected", "needs at least one lint shard", real_bundle_error("lint", [])),

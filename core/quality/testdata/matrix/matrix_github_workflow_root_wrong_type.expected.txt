@@ -1,0 +1,1 @@
+exec failed: actionlint: check exited 3, not a result code [0, 1] (config .github/actionlint.yaml): could not parse config file "$SCRATCH/.github/actionlint.yaml": yaml: unmarshal errors:   line 2: cannot unmarshal !!str `gpu-box` into struct { Labels []string "yaml:\"labels\"" }

@@ -147,7 +147,7 @@ fn ruby_runs_the_lock_step_and_upgrades_named_gems() {
 
 #[test]
 fn a_whole_set_lock_step_plans_and_checks_the_set_dir() {
-    let cases: [(Ecosystem, &str, &str, &[&str], &str); 8] = [
+    let cases: [(Ecosystem, &str, &str, &[&str], &str); 6] = [
         (
             Ecosystem::Ansible,
             "play",
@@ -161,20 +161,6 @@ fn a_whole_set_lock_step_plans_and_checks_the_set_dir() {
             "main.bicep",
             &["bicep.lock.json"],
             "@rules_dx//bicep/private/tools/lock",
-        ),
-        (
-            Ecosystem::Cabal,
-            "hs",
-            "cabal.project",
-            &["cabal.project.freeze", "cabal.lock.json"],
-            "@rules_dx//haskell/private/tools/lock",
-        ),
-        (
-            Ecosystem::Dub,
-            "native",
-            "dub.json",
-            &["dub.lock.json"],
-            "@rules_dx//d/private/tools/lock",
         ),
         (
             Ecosystem::LuaRocks,

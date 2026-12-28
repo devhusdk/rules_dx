@@ -16,6 +16,7 @@ python_library(
     name = "sitecustomize",
     srcs = [
         "dx_pytest_exit.py",
+        "dx_runfiles_paths.py",
         "sitecustomize.py",
     ],
     imports = ["."],
@@ -31,6 +32,7 @@ module_srcs(
     srcs = [
         "BUILD.bazel",
         "dx_pytest_exit.py",
+        "dx_runfiles_paths.py",
         "dx_script_tests.py",
         "sitecustomize.py",
     ],

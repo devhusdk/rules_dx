@@ -59,6 +59,7 @@ TS_CASES = [
     ),
     matrix_case(
         name = "matrix_jsx_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "biome",
         binary = BIOME_BINARY,

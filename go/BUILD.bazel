@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -11,6 +12,12 @@ exports_files([
 
 toolchain_type(
     name = "toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
+bool_flag(
+    name = "windows_cgo",
+    build_setting_default = False,
     visibility = ["//visibility:public"],
 )
 

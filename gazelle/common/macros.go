@@ -85,6 +85,13 @@ func (m *macroOutputs) mayWrite(name string) bool {
 	})
 }
 
+func (m *macroOutputs) hasUnknown() bool { return slices.Contains(m.patterns, anyName) }
+
+func (m *macroOutputs) namesByPattern(name string) bool {
+	named := &macroOutputs{patterns: slices.DeleteFunc(slices.Clone(m.patterns), func(pattern string) bool { return pattern == anyName })}
+	return named.mayWrite(name)
+}
+
 func (m starlarkReader) external(from label.Label) bool {
 	return from.Repo != "" && from.Repo != "@" && from.Repo != m.args.Config.RepoName
 }

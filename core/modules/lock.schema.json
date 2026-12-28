@@ -124,6 +124,9 @@
 				},
 				"cabal_setup_deps": { "$ref": "#/$defs/strings" },
 				"cabal_tools": { "$ref": "#/$defs/strings" },
+				"composer_duplicate_classes": { "$ref": "#/$defs/strings" },
+				"composer_functions": { "$ref": "#/$defs/strings" },
+				"composer_manifest": { "type": "object" },
 				"fpm_branch": { "type": "string", "minLength": 1 },
 				"fpm_defines": { "$ref": "#/$defs/strings" },
 				"fpm_include_dirs": { "$ref": "#/$defs/strings" },
@@ -172,6 +175,16 @@
 				"nuget_sha512": {
 					"type": "string",
 					"pattern": "^sha512-[A-Za-z0-9+/]{86}==$"
+				},
+				"lua_deps": {
+					"type": "object",
+					"minProperties": 1,
+					"additionalProperties": { "type": "string" }
+				},
+				"lua_platform_deps": {
+					"type": "object",
+					"minProperties": 1,
+					"additionalProperties": { "$ref": "#/$defs/strings" }
 				},
 				"lua_modules": {
 					"type": "object",

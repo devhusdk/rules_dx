@@ -71,7 +71,12 @@ TOOLS = [
         id = "actionlint",
         suppressions = NO_MARKERS,
         adapters = {"lint": ["github_workflow"]},
-        config = config(kind = "none", ships_config = True),
+        config = config(
+            suffixes = [".yaml", ".yml"],
+            files = [".github/actionlint.yaml", ".github/actionlint.yml"],
+            ships_config = True,
+            binds_base = False,
+        ),
         support = [
             row(
                 capability = "lint",
@@ -520,7 +525,7 @@ TOOLS = [
     ),
     tool(
         id = "qmllint",
-        suppressions = markers([ignore(["qmllint disable"], [".qml"])]),
+        suppressions = markers([ignore(["qmllint disable"], [".qml"], reason = "(?:[ \\t]+[\\w.-]+)+\\s*$", template = "// {reason}\n// qmllint disable {rules}", beside = "above")]),
         adapters = {
             "lint": ["qml"],
             "typecheck": ["qml"],

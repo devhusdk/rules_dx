@@ -32,6 +32,17 @@ ruby_test(
     ],
 )
 
+ruby_test(
+    name = "realpath_stub_spec",
+    srcs = ["realpath_stub_spec.rb"],
+    args = ["$(rootpath realpath_stub_spec.rb)"],
+    main = "@gems//bin:rspec",
+    deps = [
+        ":spec_helper",
+        "@gems",
+    ],
+)
+
 dx_direct_sources_test(
     name = "greeter_spec_quality_test",
     size = "small",

@@ -166,7 +166,7 @@ fn the_go_linters_fail_without_their_report() {
 #[test]
 fn an_unused_crate_is_a_diagnostic_without_a_path() {
     let log = concat!(
-        r#"{"$message_type":"dx_crate_deps","package":"p","target":"lib","crate":"lib","deps":{"serde":"serde"}}"#,
+        r#"{"$message_type":"dx_crate_deps","package":"p","target":"lib","crate":"lib","deps":{"serde":"@@crates//:serde"}}"#,
         "\n",
         r#"{"$message_type":"diagnostic","message":"external crate `serde` unused in `lib`: remove the dependency or add `use serde as _;`","code":{"code":"unused_crate_dependencies"},"level":"warning","spans":[],"children":[]}"#,
     );
@@ -184,8 +184,8 @@ fn an_unused_crate_is_a_diagnostic_without_a_path() {
         assert_eq!(found[0].rule_id, "unused_crate_dependencies");
         let dep = found[0].build_dep.as_ref().unwrap();
         assert_eq!(
-            (&*dep.package, &*dep.target, &*dep.dependency),
-            ("p", "lib", "serde")
+            (&*dep.package, &*dep.target, &*dep.label),
+            ("p", "lib", "@@crates//:serde")
         );
     }
 }
@@ -208,12 +208,8 @@ fn scalac_reports_unused_and_missing_dependencies_without_a_path() {
     let extra_dep = extra.build_dep.unwrap();
     assert!(!extra_dep.missing);
     assert_eq!(
-        (
-            &*extra_dep.package,
-            &*extra_dep.target,
-            &*extra_dep.dependency
-        ),
-        ("p", "lib", "gone")
+        (&*extra_dep.package, &*extra_dep.target, &*extra_dep.label),
+        ("p", "lib", "//p:gone")
     );
     let absent = reported(missing, far);
     assert_eq!(absent.rule_id, "missing_deps");

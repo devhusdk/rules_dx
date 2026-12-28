@@ -13,9 +13,6 @@ UNPROVEN_CLAIMS = {
     "actionlint:lint": [
         (["github_workflow"], _NOT_LINUX_X86_64),
     ],
-    "bicep:format": [
-        (["bicep"], _NOT_LINUX_X86_64),
-    ],
     "biome:format": [
         (["javascript", "jsonc", "jsx", "tsx"], _NOT_LINUX_X86_64),
         (["typescript"], _EVERY_PLATFORM),

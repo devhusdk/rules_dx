@@ -43,6 +43,13 @@ perl_test(
     deps = ["//perl:runfiles"],
 )
 
+perl_test(
+    name = "runfiles_paths_test",
+    testonly = True,
+    srcs = ["t/runfiles_paths.t"],
+    data = ["data.txt"],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

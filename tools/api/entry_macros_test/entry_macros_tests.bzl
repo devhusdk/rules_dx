@@ -21,7 +21,7 @@ load("//csharp:defs.bzl", "csharp_bench", "csharp_binary", "csharp_fuzz_test", "
 load("//csharp:proto.bzl", "csharp_proto_library")
 load("//cuda:defs.bzl", "cuda_binary", "cuda_library", "cuda_objects", "cuda_test")
 load("//d:defs.bzl", "d_bench", "d_binary", "d_fuzz_test", "d_library", "d_test")
-load("//dart:defs.bzl", "dart_bench", "dart_binary", "dart_library", "dart_test")
+load("//dart:defs.bzl", "dart_bench", "dart_binary", "dart_fuzz_test", "dart_library", "dart_test")
 load("//dockerfile:defs.bzl", "dockerfile_library")
 load("//elixir:defs.bzl", "elixir_app", "elixir_bench", "elixir_escript_archive", "elixir_library", "elixir_test")
 load("//erlang:defs.bzl", "erlang_app", "erlang_bench", "erlang_ct_test", "erlang_escript_archive", "erlang_nif", "erlang_test")
@@ -143,6 +143,7 @@ ENTRY_MACROS = {
     "d_test": _takes(d_test, srcs = ["a.d"]),
     "dart_bench": _takes(dart_bench, main = "a.dart"),
     "dart_binary": _takes(dart_binary, main = "a.dart"),
+    "dart_fuzz_test": _takes(dart_fuzz_test, on = "_bin", main = "a.dart"),
     "dart_library": _takes(dart_library, srcs = ["lib/a.dart"]),
     "dart_test": _takes(dart_test, main = "a.dart"),
     "dockerfile_library": _wraps(dockerfile_library, srcs = [":Dockerfile"], deps = [":b"]),

@@ -1,0 +1,12 @@
+producer //core/quality/testdata:matrix_make_format_missing_tab
+capability FORMAT
+stages 1
+stage mbake classes=make sources=matrix/make_missing_tab/Makefile
+completed_rounds 2
+convergence STABLE
+initial 2
+initial WARNING mbake - matrix/make_missing_tab/Makefile - - fixable=true "file is not formatted"
+initial ERROR mbake - matrix/make_missing_tab/Makefile 12 12 fixable=true "Missing required tab separator in recipe line"
+terminal 0
+replacements 1
+replacement matrix/make_missing_tab/Makefile 12 12 "\t"

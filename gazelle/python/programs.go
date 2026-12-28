@@ -20,6 +20,7 @@ type program struct {
 	src, binary, library string
 	runs, asModule       bool
 	tied                 error
+	settings             []string
 }
 
 type packagePrograms struct {
@@ -45,7 +46,7 @@ func programOf(src string, module Module, inPackage bool) program {
 		runs = module.RunsMain
 	}
 	asModule := runs && relative && entry && inPackage
-	return program{src: src, runs: runs && (!relative || asModule), asModule: asModule}
+	return program{src: src, runs: runs && (!relative || asModule), asModule: asModule, settings: module.DjangoSettings}
 }
 
 func mayBeProgram(src string) bool {

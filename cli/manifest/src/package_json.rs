@@ -1,5 +1,5 @@
 use crate::json::Sections;
-use crate::{Error, Format, Manifest, New};
+use crate::{Error, Format, Manifest, New, keep_one_of};
 
 #[derive(Clone, Copy, Debug)]
 pub struct PackageJson;
@@ -18,6 +18,16 @@ impl Format for PackageJson {
     #[inline]
     fn add(&self, text: &str, new: &New<'_>) -> Result<String, Error> {
         SECTIONS.add(text, new)
+    }
+
+    #[inline]
+    fn is_set_elsewhere(&self, requirement: &str) -> bool {
+        requirement.starts_with("catalog:") || requirement.starts_with("workspace:")
+    }
+
+    #[inline]
+    fn moved(&self, requirement: &str, version: &str) -> Option<String> {
+        keep_one_of(&["", "=", "^", "~"], requirement, version).map(|_| version.to_owned())
     }
 
     #[inline]

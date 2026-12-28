@@ -27,7 +27,10 @@ vue_test(
 vue_library(
     name = "HelloGreeting",
     srcs = ["HelloGreeting.vue"],
-    deps = [":helper"],
+    deps = [
+        ":helper",
+        "//:node_modules/vue",
+    ],
 )
 
 vue_library(
@@ -39,6 +42,7 @@ vue_library(
 vue_library(
     name = "StaticGreeting",
     srcs = ["StaticGreeting.vue"],
+    deps = ["//:node_modules/vue"],
 )
 
 vue_library(

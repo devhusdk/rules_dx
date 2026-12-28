@@ -368,12 +368,7 @@ pub fn parse_unused_references(
         })
         .map(|dep| UnusedDependency {
             crate_name: dep.label.clone(),
-            dependency: dep
-                .label
-                .rsplit(':')
-                .next()
-                .unwrap_or(&dep.label)
-                .to_owned(),
+            label: dep.label.clone(),
             package: deps_map.package.clone(),
             target: deps_map.target.clone(),
         })
@@ -793,7 +788,7 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].package, "app");
         assert_eq!(found[0].target, "lib");
-        assert_eq!(found[0].dependency, "unused");
+        assert_eq!(found[0].label, "@@//app:unused");
         assert_eq!(found[0].crate_name, "@@//app:unused");
     }
 

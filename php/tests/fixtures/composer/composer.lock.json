@@ -19,6 +19,7 @@
       ],
       "deps": [],
       "extra": {
+        "composer_functions": [],
         "composer_manifest": {
           "autoload": {
             "psr-4": {
@@ -56,6 +57,7 @@
         "league/mime-type-detection"
       ],
       "extra": {
+        "composer_functions": [],
         "composer_manifest": {
           "autoload": {
             "psr-4": {
@@ -95,6 +97,7 @@
         "league/mime-type-detection"
       ],
       "extra": {
+        "composer_functions": [],
         "composer_manifest": {
           "autoload": {
             "psr-4": {
@@ -132,6 +135,7 @@
       ],
       "deps": [],
       "extra": {
+        "composer_functions": [],
         "composer_manifest": {
           "autoload": {
             "psr-4": {
@@ -169,6 +173,7 @@
         "psr/http-message"
       ],
       "extra": {
+        "composer_functions": [],
         "composer_manifest": {
           "autoload": {
             "psr-4": {
@@ -209,6 +214,7 @@
       ],
       "deps": [],
       "extra": {
+        "composer_functions": [],
         "composer_manifest": {
           "autoload": {
             "psr-4": {
@@ -249,6 +255,9 @@
       ],
       "deps": [],
       "extra": {
+        "composer_functions": [
+          "trigger_deprecation"
+        ],
         "composer_manifest": {
           "autoload": {
             "files": [

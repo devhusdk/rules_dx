@@ -51,7 +51,10 @@ typescript_config(
     name = "tsconfig",
     src = "tsconfig.json",
     visibility = ["//visibility:public"],
-    deps = ["//:node_modules/@types/node"],
+    deps = [
+        "//:node_modules/@types/node",
+        "//:package_json",
+    ],
 )
 
 typescript_library(

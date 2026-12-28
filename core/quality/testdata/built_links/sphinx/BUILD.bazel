@@ -1,0 +1,23 @@
+load("//core:defs.bzl", "markdown_library", "starlark_library")
+load("//python:defs.bzl", "python_library")
+
+package(default_visibility = ["//core/quality/testdata:__pkg__"])
+
+markdown_library(
+    name = "markdown_files",
+    srcs = [
+        "guide.md",
+        "index.md",
+    ],
+    site_builder = "sphinx",
+)
+
+python_library(
+    name = "sphinx",
+    srcs = ["conf.py"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

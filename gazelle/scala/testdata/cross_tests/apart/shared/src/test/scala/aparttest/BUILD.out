@@ -1,0 +1,21 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//scala:defs.bzl", "scala_library", "scala_test")
+
+scala_library(
+    name = "aparttest",
+    srcs = ["SpecUtil.scala"],
+    visibility = ["//visibility:public"],
+    deps = ["//apart/jvm/src/test/scala/apart"],
+)
+
+scala_test(
+    name = "clock_spec",
+    srcs = ["ClockSpec.scala"],
+    deps = [":aparttest"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -110,7 +110,7 @@ mod live {
         fs::write(runfiles.join("npm-cli.js"), b"").expect("npm-cli");
         logging_script(
             &runfiles.join("node"),
-            "cp \"$3\" \"$0.published\"\nfor last; do :; done\ncp \"$last\" \"$0.npmrc\"",
+            "cp \"$4\" \"$0.published\"\nfor last; do :; done\ncp \"$last\" \"$0.npmrc\"",
         );
         npm_deploy_main_checked(
             &live_env(runfiles, runfiles, vars),
@@ -175,7 +175,7 @@ mod live {
         assert_eq!(
             command,
             format!(
-                "{} publish {} --tag latest --access public --provenance=false \
+                "--use-system-ca {} publish {} --tag latest --access public --provenance=false \
                  --registry https://registry.npmjs.org",
                 runfiles.join("npm-cli.js").display(),
                 out.join("npm_demo.tgz").display()

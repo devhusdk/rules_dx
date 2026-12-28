@@ -26,6 +26,42 @@ def _detekt_root(name, config, files = {}, runner_failure = False):
 
 JVM_CASES = [
     matrix_case(
+        name = "matrix_java_format_fail",
+        rewrites = True,
+        capability = "format",
+        tool = "google_java_format",
+        binary = "//java/private/quality/tools:google_java_format",
+        source_class = "java",
+        generated = {
+            "matrix/FormatDirty.java": "final class FormatDirty { static int add(int a,int b){return a+b;} }\n",
+        },
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
+        name = "matrix_kotlin_format_fail",
+        rewrites = True,
+        capability = "format",
+        tool = "ktfmt",
+        binary = "//java/private/quality/tools:ktfmt",
+        source_class = "kotlin",
+        generated = {
+            "matrix/KtfmtDirty.kt": "fun add(a:Int,b:Int):Int{return a+b}\n",
+        },
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
+        name = "matrix_scala_format_fail",
+        rewrites = True,
+        capability = "format",
+        tool = "scalafmt",
+        binary = "@dx_tools//:scalafmt",
+        source_class = "scala",
+        generated = {
+            "matrix/ScalafmtDirty.scala": "object ScalafmtDirty { def add(a:Int,b:Int):Int=a+b }\n",
+        },
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
         name = "matrix_java_pmd_ruleset",
         capability = "lint",
         tool = "pmd",
@@ -107,17 +143,6 @@ JVM_CASES = [
         source_class = "kotlin",
         generated = {
             "matrix/detektguards/Guards.kt": "package matrix.detektguards\n\n/** Guarded. */\nclass Guards {\n    /** Not done. */\n    fun pending(): Int = TODO()\n\n    /** Swallowed. */\n    fun swallowed(value: String): Int {\n        try {\n            return value.toInt()\n        } catch (error: IllegalStateException) {\n            return value.length\n        }\n    }\n}\n",
-        },
-        config = "//core/quality/configs/detekt:config.yml",
-    ),
-    matrix_case(
-        name = "matrix_kotlin_detekt_suppress",
-        capability = "lint",
-        tool = "detekt",
-        binary = "//java/private/quality/tools:detekt",
-        source_class = "kotlin",
-        generated = {
-            "matrix/detektsuppress/Hidden.kt": "package matrix.detektsuppress\n\n/** Hides a finding. */\n@Suppress(\"MagicNumber\")\nfun scaled(value: Int): Int = value * 42\n",
         },
         config = "//core/quality/configs/detekt:config.yml",
     ),

@@ -11,7 +11,7 @@ fn steps(lines: &str) -> String {
 }
 
 #[test]
-fn workflow_widen_requires_one_nonempty_pin() {
+fn workflow_widen_requires_a_nonempty_pin() {
     let sha = "a".repeat(40);
     let update = UpdateRequest::parse("github-actions:actions/checkout", &sha).expect("request");
     assert_eq!(update.target_manifest(), ".github/workflows");
@@ -22,12 +22,6 @@ fn workflow_widen_requires_one_nonempty_pin() {
     assert!(matches!(
         update.plan_edit(&steps("      - uses: actions/checkout@\n")),
         Err(EditError::UnsupportedManifest { manifest, .. }) if manifest == ".github/workflows"
-    ));
-    assert!(matches!(
-        update.plan_edit(&steps(
-            "      - uses: actions/checkout@v1\n      - uses: actions/checkout@v2\n"
-        )),
-        Err(EditError::Ambiguous { count: 2, manifest, .. }) if manifest == ".github/workflows"
     ));
     assert_eq!(
         update
@@ -235,6 +229,33 @@ fn resolved_tag_rewrites_the_version_comment() {
         plain.plan_edit(&workflow).expect("edit"),
         steps(&format!("      - uses: actions/checkout@{sha} # v4\n"))
     );
+}
+
+#[test]
+fn every_use_of_an_action_in_a_workflow_moves() {
+    let sha = "a".repeat(40);
+    let workflow = |[first, second, third]: [&str; 3]| {
+        format!(
+            "jobs:\n  a:\n    steps:\n      - uses: actions/checkout@{first}\n      - uses: actions/cache@v2 # v2\n  b:\n    steps:\n      - uses: 'actions/checkout@{second}\n      - uses: actions/checkout/sub@{third}\n"
+        )
+    };
+    let tag = UpdateRequest::parse("github-actions:actions/checkout", "v7.0.1").expect("tag");
+    let resolved = tag.with_resolved_sha(&sha).expect("resolved");
+    assert_eq!(
+        resolved
+            .plan_edit(&workflow(["v2 # v2", "v4' # v4 ours", "v10"]))
+            .expect("edit"),
+        workflow([
+            &format!("{sha} # v7.0.1"),
+            &format!("{sha}' # v7.0.1 ours"),
+            &sha
+        ])
+    );
+    let half_empty = workflow(["v2", "v4'", ""]);
+    assert!(matches!(
+        resolved.plan_edit(&half_empty),
+        Err(EditError::UnsupportedManifest { .. })
+    ));
 }
 
 #[test]

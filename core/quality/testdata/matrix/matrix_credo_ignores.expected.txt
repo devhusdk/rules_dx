@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_credo_ignores
+capability LINT
+stages 1
+stage credo classes=elixir sources=matrix/ignores/credo/plain_0/a.ex,matrix/ignores/credo/plain_1/a.ex,matrix/ignores/credo/reasoned_0/a.ex,matrix/ignores/credo/reasoned_1/a.ex,matrix/ignores/credo/reasonless_0/a.ex,matrix/ignores/credo/reasonless_1/a.ex
+completed_rounds 1
+convergence STABLE
+initial 2
+initial WARNING credo credo/Warning.IoInspect matrix/ignores/credo/plain_0/a.ex 66 66 fixable=false "There should be no calls to `IO.inspect/1`."
+initial WARNING credo credo/Warning.IoInspect matrix/ignores/credo/plain_1/a.ex 66 66 fixable=false "There should be no calls to `IO.inspect/1`."
+terminal 2
+terminal WARNING credo credo/Warning.IoInspect matrix/ignores/credo/plain_0/a.ex 66 66 fixable=false "There should be no calls to `IO.inspect/1`."
+terminal WARNING credo credo/Warning.IoInspect matrix/ignores/credo/plain_1/a.ex 66 66 fixable=false "There should be no calls to `IO.inspect/1`."
+replacements 0

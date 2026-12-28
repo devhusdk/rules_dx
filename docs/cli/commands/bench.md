@@ -135,6 +135,7 @@ With a baseline, the text table gains `baseline` and `delta %` columns. JSON add
 - Both modes write the merged document to `.cache/dx/bench/last.json`.
 - A missing or invalid `dx-bench.json` prints a `bench_results` line on stderr. JSON also has an `error` event for it, as for each `bench_regression`.
 - In a workspace without benchmarks, text prints `the workspace has no test tagged dx-bench` on stderr and JSON has a `workspace_without_benchmarks` notice. Both modes write a document without targets, and dx exits `0`. A narrower scope without benchmarks fails with `no_tests`.
+- Benchmarks that cannot build for the platform are [skipped](build.md#skipped-targets), and dx says how many.
 - `dx bench` writes no reports.
 
 ## Exit codes

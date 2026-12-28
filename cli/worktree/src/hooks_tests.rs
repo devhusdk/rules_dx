@@ -1549,3 +1549,20 @@ fn branch_names_are_made_from_the_agent_name() {
     assert_eq!(hook::branch_for("agent-1"), "worktree-agent-1");
     assert_eq!(hook::branch_for("a b/c"), "worktree-a-b-c");
 }
+
+#[test]
+fn only_a_cloud_session_is_told_it_needs_no_slot() {
+    for (value, told) in [(Some("true"), true), (Some("false"), false), (None, false)] {
+        let env_get = |name: &str| {
+            (name == "CLAUDE_CODE_REMOTE")
+                .then(|| value.map(str::to_owned))
+                .flatten()
+        };
+        let warning = hook::cloud_slot_warning(&env_get);
+        assert_eq!(
+            warning.map(|found| found.code),
+            told.then_some(NoticeCode::CloudSlot),
+            "{value:?}"
+        );
+    }
+}

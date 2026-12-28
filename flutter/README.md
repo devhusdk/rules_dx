@@ -95,6 +95,7 @@ flutter_library(
     srcs = ["lib/home.dart", "lib/main.dart"],
     assets = ["images/logo.png"],
     package = ":pubspec-metadata",
+    visibility = ["//visibility:public"],
     deps = ["@pub_deps//:flutter"],
 )
 
@@ -116,6 +117,9 @@ flutter_web_app(
   of `pubspec.yaml` names. A font with a weight or style gets a
   `flutter_font`. With `uses-material-design: true`, the library also depends
   on `@rules_dx//flutter:material_icons`.
+- The app depends on the library when `lib/main.dart` imports another file of
+  the package, or when the library has assets, shaders or fonts. Otherwise
+  the app depends on `material_icons` itself.
 - It tells you about an asset that is missing, and about one with `flavors`,
   which you add by hand.
 - An app, a font family or a `glob()` that you wrote stays as you wrote it.

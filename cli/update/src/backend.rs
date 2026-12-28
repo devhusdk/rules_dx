@@ -1,6 +1,5 @@
 mod apt;
 mod bazel;
-mod cabal;
 mod cargo;
 mod composer;
 pub(crate) mod cpan;
@@ -822,10 +821,12 @@ pub fn plan_configured(request: &Request<'_>) -> Result<BackendPlan, BackendErro
 
 #[inline]
 pub fn plan_configured_edit(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
-    if request.set.ecosystem != Ecosystem::Cargo {
-        return plan_configured(request);
-    }
-    let planned = cargo::plan_edit(request)?;
+    let plan = match request.set.ecosystem {
+        Ecosystem::Cargo => cargo::plan_edit,
+        Ecosystem::Uv => uv::plan_edit,
+        _ => return plan_configured(request),
+    };
+    let planned = plan(request)?;
     let extra = resolver_env(request.workspace, request.head);
     Ok(plan_with_env(planned, &extra))
 }
@@ -842,7 +843,6 @@ fn backend(name: &str) -> Option<(PlanFn, CheckFn)> {
     Some(match name {
         "apt" => (apt::plan, apt::check),
         "bazel" => (bazel::plan, bazel::check),
-        "cabal" => (cabal::plan, cabal::check),
         "cargo" => (cargo::plan, cargo::check),
         "composer" => (composer::plan, composer::check),
         "cpan" => (cpan::plan, cpan::check),

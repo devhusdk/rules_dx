@@ -5,6 +5,7 @@ use super::common::{
 use crate::{ColumnEncoding, Finding, LINE_END, TextPosition, ToolSeverity};
 
 const TOOL: &str = "scalafix";
+const NO_RULES: &str = "No rules requested to run";
 const TEST_ERROR: i32 = 32;
 const LINT_ERROR: i32 = 64;
 const SEVERITIES: [(&str, ToolSeverity); 3] = [
@@ -253,6 +254,12 @@ fn diff_findings(
 }
 
 #[inline]
+#[must_use]
+pub fn ran_no_rules(stdout: &[u8]) -> bool {
+    String::from_utf8_lossy(stdout).contains(NO_RULES)
+}
+
+#[inline]
 pub fn parse_scalafix(
     stdout: &[u8],
     stderr: &[u8],
@@ -266,14 +273,14 @@ pub fn parse_scalafix(
             format!("exit {} (killed)", code_name(None)),
         ));
     };
-    if code & !(TEST_ERROR | LINT_ERROR) != 0i32 {
-        return Err(failure(code, text, stderr));
-    }
-    if text.contains("No rules requested to run") {
+    if text.contains(NO_RULES) {
         return Err(ParseError::shape(
             TOOL,
             "no rules requested; set rules in the Scalafix config",
         ));
+    }
+    if code & !(TEST_ERROR | LINT_ERROR) != 0i32 {
+        return Err(failure(code, text, stderr));
     }
     let lines: Vec<&str> = text.lines().collect();
     let mut findings = Vec::new();
@@ -436,8 +443,10 @@ mod tests {
 
     #[test]
     fn an_empty_rule_set_is_not_a_clean_run() {
-        let err = parse("No rules requested to run\n", 0).expect_err("no rules");
-        assert!(err.to_string().contains("set rules"));
+        for code in [0i32, 256i32] {
+            let err = parse("No rules requested to run\n", code).expect_err("no rules");
+            assert!(err.to_string().contains("set rules"), "{err}");
+        }
     }
 
     #[test]

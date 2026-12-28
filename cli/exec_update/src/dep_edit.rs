@@ -263,7 +263,7 @@ pub(crate) fn configured_set(
                     report_dx_error(invocation.output, out, err, verb.failure_code, &error)
                 })?;
             let arity_ok =
-                if kind_next == ConfiguredKind::Cargo || invocation.command != Command::Update {
+                if kind_next.grammar().spans_manifests() || invocation.command != Command::Update {
                     !manifests.is_empty()
                 } else {
                     manifests.len() == 1
@@ -752,11 +752,10 @@ fn run_refresh(
     let request = edit.target;
     let update_selector = verb.refresh_selector(request);
     let refresh_command = verb.refresh_command(request);
-    let ran = if matches!(invocation.command, Command::Add | Command::Remove)
-        && request
-            .configured
-            .as_ref()
-            .is_some_and(|set| set.kind == ConfiguredKind::Cargo)
+    let ran = if request
+        .configured
+        .as_ref()
+        .is_some_and(|set| set.kind == ConfiguredKind::Cargo)
     {
         "cargo update --workspace"
     } else {
@@ -1148,6 +1147,9 @@ fn refresh_plan(
         | ConfiguredKind::SwiftPm
         | ConfiguredKind::Julia
         | ConfiguredKind::Hex => (wanted(), UvClosure::default()),
+        ConfiguredKind::Cabal if invocation.command == Command::Update => {
+            (wanted(), UvClosure::default())
+        }
         ConfiguredKind::Opam => (
             Selection::Packages(vec![target.package.clone()]),
             UvClosure::default(),
@@ -1181,7 +1183,7 @@ fn refresh_plan(
             return Some((name, plan.map(RefreshPlan::InDir)));
         }
         ConfiguredKind::Uv => (
-            Selection::Full,
+            wanted(),
             match tools {
                 Some((runner, query_runner)) if !invocation.offline => {
                     uv_tools::configured_uv_closure(
@@ -1196,7 +1198,8 @@ fn refresh_plan(
             },
         ),
     };
-    let edits = matches!(invocation.command, Command::Add | Command::Remove);
+    let edits = configured.kind == ConfiguredKind::Cargo
+        || matches!(invocation.command, Command::Add | Command::Remove);
     let planner = if edits {
         backend::plan_configured_edit
     } else {
@@ -1221,13 +1224,14 @@ fn refresh_plan(
 
 fn manifest_need(ecosystem: Ecosystem, kind: ConfiguredKind, is_missing: bool) -> String {
     match kind {
-        ConfiguredKind::Cargo => format!("at least one {}", ecosystem.manifest_name()),
+        ConfiguredKind::Cargo | ConfiguredKind::Npm => {
+            format!("at least one {}", ecosystem.manifest_name())
+        }
         ConfiguredKind::Composer => "exactly one composer manifest".to_owned(),
         ConfiguredKind::Cabal if is_missing => "a .cabal file".to_owned(),
         ConfiguredKind::Cabal => "exactly one .cabal file".to_owned(),
         ConfiguredKind::Opam => "exactly one .opam file".to_owned(),
         ConfiguredKind::Maven
-        | ConfiguredKind::Npm
         | ConfiguredKind::Uv
         | ConfiguredKind::Bazel
         | ConfiguredKind::Nuget

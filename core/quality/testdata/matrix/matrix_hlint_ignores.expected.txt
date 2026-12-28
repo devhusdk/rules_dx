@@ -1,0 +1,33 @@
+producer //core/quality/testdata:matrix_hlint_ignores
+capability LINT
+stages 1
+stage hlint classes=haskell sources=matrix/ignores/hlint/plain_0/A.hs,matrix/ignores/hlint/plain_1/A.hs,matrix/ignores/hlint/plain_2/A.hs,matrix/ignores/hlint/reasoned_0/A.hs,matrix/ignores/hlint/reasoned_1/A.hs,matrix/ignores/hlint/reasoned_2/A.hs,matrix/ignores/hlint/reasonless_0/A.hs,matrix/ignores/hlint/reasonless_1/A.hs,matrix/ignores/hlint/reasonless_2/A.hs
+completed_rounds 1
+convergence STABLE
+initial 12
+initial WARNING hlint Use concatMap matrix/ignores/hlint/plain_0/A.hs 59 85 fixable=false "Use concatMap: found `concat (map reverse names)`, perhaps `concatMap reverse names`"
+initial WARNING hlint Use fmap matrix/ignores/hlint/plain_0/A.hs 67 70 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+initial WARNING hlint Use concatMap matrix/ignores/hlint/plain_1/A.hs 59 85 fixable=false "Use concatMap: found `concat (map reverse names)`, perhaps `concatMap reverse names`"
+initial WARNING hlint Use fmap matrix/ignores/hlint/plain_1/A.hs 67 70 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+initial WARNING hlint Use concatMap matrix/ignores/hlint/plain_2/A.hs 59 85 fixable=false "Use concatMap: found `concat (map reverse names)`, perhaps `concatMap reverse names`"
+initial WARNING hlint Use fmap matrix/ignores/hlint/plain_2/A.hs 67 70 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+initial WARNING hlint Use fmap matrix/ignores/hlint/reasoned_0/A.hs 124 127 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+initial WARNING hlint Use fmap matrix/ignores/hlint/reasoned_1/A.hs 138 141 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+initial WARNING hlint Use fmap matrix/ignores/hlint/reasoned_2/A.hs 124 127 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+initial WARNING hlint Use fmap matrix/ignores/hlint/reasonless_0/A.hs 101 104 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+initial WARNING hlint Use fmap matrix/ignores/hlint/reasonless_1/A.hs 115 118 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+initial WARNING hlint Use fmap matrix/ignores/hlint/reasonless_2/A.hs 101 104 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+terminal 12
+terminal WARNING hlint Use concatMap matrix/ignores/hlint/plain_0/A.hs 59 85 fixable=false "Use concatMap: found `concat (map reverse names)`, perhaps `concatMap reverse names`"
+terminal WARNING hlint Use fmap matrix/ignores/hlint/plain_0/A.hs 67 70 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+terminal WARNING hlint Use concatMap matrix/ignores/hlint/plain_1/A.hs 59 85 fixable=false "Use concatMap: found `concat (map reverse names)`, perhaps `concatMap reverse names`"
+terminal WARNING hlint Use fmap matrix/ignores/hlint/plain_1/A.hs 67 70 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+terminal WARNING hlint Use concatMap matrix/ignores/hlint/plain_2/A.hs 59 85 fixable=false "Use concatMap: found `concat (map reverse names)`, perhaps `concatMap reverse names`"
+terminal WARNING hlint Use fmap matrix/ignores/hlint/plain_2/A.hs 67 70 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+terminal WARNING hlint Use fmap matrix/ignores/hlint/reasoned_0/A.hs 124 127 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+terminal WARNING hlint Use fmap matrix/ignores/hlint/reasoned_1/A.hs 138 141 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+terminal WARNING hlint Use fmap matrix/ignores/hlint/reasoned_2/A.hs 124 127 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+terminal WARNING hlint Use fmap matrix/ignores/hlint/reasonless_0/A.hs 101 104 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+terminal WARNING hlint Use fmap matrix/ignores/hlint/reasonless_1/A.hs 115 118 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+terminal WARNING hlint Use fmap matrix/ignores/hlint/reasonless_2/A.hs 101 104 fixable=false "Use fmap: found `map`, perhaps `fmap`"
+replacements 0

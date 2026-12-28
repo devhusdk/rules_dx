@@ -16,7 +16,7 @@ pub struct ExtensionImports(BTreeMap<Extension, Vec<RepoImport>>);
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct Extension {
     bzl: String,
-    isolated: Option<String>,
+    isolated: Option<(String, String)>,
     name: String,
 }
 
@@ -124,7 +124,9 @@ impl ModuleFile {
         let call = self.use_extension(binding, line)?;
         Some(Extension {
             bzl: extension_arg(call, 0, "extension_bzl_file")?.to_owned(),
-            isolated: call.is_isolated().then(|| binding.to_owned()),
+            isolated: call
+                .is_isolated()
+                .then(|| (binding.to_owned(), self.source.clone())),
             name: extension_arg(call, 1, "extension_name")?.to_owned(),
         })
     }

@@ -206,6 +206,7 @@ pub fn diagnose(
         cwd: scratch.root(),
         docs: &[],
         names: &names,
+        recheck: false,
         rels: &rels,
         staged: &names,
         subject: None,
@@ -650,7 +651,7 @@ fn build_dep_diagnostics(
             build_dep: Some(BuildDep {
                 package: item.package,
                 target: item.target,
-                dependency: item.dependency,
+                label: item.label,
                 ..Default::default()
             }),
             ..Default::default()
@@ -668,7 +669,6 @@ fn build_dep_diagnostics(
                     target: item.target,
                     missing: true,
                     label: item.label,
-                    ..Default::default()
                 }),
                 ..Default::default()
             });

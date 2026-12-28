@@ -1,0 +1,1 @@
+using '../net/vnet.bicep'

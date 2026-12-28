@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 
 exports_files([
     "pubspec.lock",
@@ -23,3 +24,5 @@ starlark_library(
     srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )
+
+dx_dependency_set(name = "dx_flutter_padded_archive")

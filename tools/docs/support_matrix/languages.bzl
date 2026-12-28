@@ -361,7 +361,7 @@ LANGUAGES = [
     _language(
         "fortran",
         bench = _unbuilt("benchmark.f"),
-        fuzz = _unbuilt("libFuzzer"),
+        fuzz = "fortran_fuzz_test",
         deps = "the `fpm.lock` tag of the `fpm` extension builds the locked packages; `dx security` and `dx license` read it, `dx update` runs the fpm lock step",
         doc = struct(tool = "ford"),
         dead_code = {"fortitude": ["C191 unreachable-statement"]},
@@ -463,7 +463,7 @@ LANGUAGES = [
     _language(
         "lua",
         bench = "lua_bench",
-        fuzz = _unbuilt("luzer"),
+        fuzz = "lua_fuzz_test",
         deps = "`luarocks` (no advisories)",
         doc = struct(tool = "ldoc"),
         dead_code = {"selene": ["unused_variable"]},

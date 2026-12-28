@@ -286,11 +286,6 @@ the files it did not check. To check a module, put it in an `erlang_app`.
 
 Compiler warnings fail the build. Set `warnings_as_errors = False` on an
 `erlang_app`, `erlang_bytecode`, `erlang_test` or `erlang_ct_test` to allow them.
-For the whole repository, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
 
 ### Run or turn off one check
 

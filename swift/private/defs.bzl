@@ -1,7 +1,7 @@
 """Swift wrappers that build for Linux and macOS."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("@rules_swift//swift:providers.bzl", "SwiftInfo", "SwiftSymbolGraphInfo")
+load("@rules_swift//swift:providers.bzl", "SwiftBinaryInfo", "SwiftInfo", "SwiftSymbolGraphInfo")
 load("@rules_swift//swift:swift_binary.bzl", _swift_binary = "swift_binary")
 load("@rules_swift//swift:swift_interop_hint.bzl", _swift_interop_hint = "swift_interop_hint")
 load("@rules_swift//swift:swift_library.bzl", _swift_library = "swift_library")
@@ -137,6 +137,7 @@ def _swift_binary_forward_rule(upstream_cfg):
         "executable",
         dx_forward_spec(
             provides = DX_EXEC_PROVIDES,
+            quiet_providers = [SwiftBinaryInfo, SwiftInfo],
             extra_attrs = SWIFT_PLATFORM_ATTRS | dx_runtime_dlls_attr() | _swift_profile_tool_attrs("exec"),
             extra_providers = _swift_executable_providers,
             upstream_aspects = [swift_modules_aspect],

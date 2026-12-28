@@ -5,7 +5,7 @@ load("//core:platform_key.bzl", "strip_exe")
 load("//core/testing:defs.bzl", "actions_test")
 load("//tools/testing:analysis_actions.bzl", "launch_descriptor_lines")
 
-visibility("private")
+visibility(["//core/tests"])
 
 def _subcommand_descriptor_impl(ctx):
     env = analysistest.begin(ctx)

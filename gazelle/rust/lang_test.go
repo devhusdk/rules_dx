@@ -2802,3 +2802,89 @@ rust_library(name = "lib", srcs = ["src/lib.rs"])
 		})
 	}
 }
+
+func TestGenerateCopiesPackageVersionAndDescription(t *testing.T) {
+	const source = "pub fn f() {}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn works() {}\n}\n"
+	const workspace = "[workspace]\n[workspace.package]\nversion = \"2.0.0\"\ndescription = \"Shared\"\n"
+	for _, tc := range []struct {
+		name     string
+		manifest string
+		build    string
+		version  string
+		env      string
+	}{
+		{"new crate", "version = \"1.2.3\"\ndescription = \"A small tool\"\n", "", "1.2.3", `{"CARGO_PKG_DESCRIPTION": "A small tool"}`},
+		{"changed manifest", "version = \"1.3.0\"\ndescription = \"A tool\"\n", `rust_library(name = "demo", srcs = ["src/lib.rs"], rustc_env = {"CARGO_PKG_DESCRIPTION": "A small tool", "MODE": "x"}, version = "1.2.3")`, "1.3.0", `{"CARGO_PKG_DESCRIPTION": "A tool", "MODE": "x"}`},
+		{"inherited from the workspace", "version.workspace = true\ndescription.workspace = true\n", "", "2.0.0", `{"CARGO_PKG_DESCRIPTION": "Shared"}`},
+		{"neither", "", "", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := fixture.Args(t, "crates/demo", map[string]string{
+				"Cargo.toml":             workspace,
+				"crates/demo/Cargo.toml": "[package]\nname = \"demo\"\nedition = \"2024\"\n" + tc.manifest,
+				"crates/demo/src/lib.rs": source,
+			}, []string{"Cargo.toml"})
+			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(tc.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			l := &rustLang{}
+			result := l.GenerateRules(withSubdirs(args))
+			if len(l.errors) != 0 {
+				t.Fatalf("errors = %v", l.errors)
+			}
+			merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, l.Kinds(), nil)
+			file.Sync()
+			if len(file.Rules) != 2 {
+				t.Fatalf("got %d rules, want the library and its test", len(file.Rules))
+			}
+			for _, r := range file.Rules {
+				env := ""
+				if value := r.Attr("rustc_env"); value != nil {
+					env = strings.Join(strings.Fields(strings.ReplaceAll(bzl.FormatString(value), ",\n}", "}")), " ")
+					env = strings.ReplaceAll(env, "{ ", "{")
+				}
+				wantEnv := tc.env
+				if r.Attr("crate") != nil {
+					wantEnv = ""
+				}
+				if r.AttrString("version") != tc.version || env != wantEnv {
+					t.Errorf("%s: version = %q and rustc_env = %q, want %q and %q", r.Name(), r.AttrString("version"), env, tc.version, wantEnv)
+				}
+			}
+		})
+	}
+}
+
+func TestGenerateTurnsOnFeaturesThatOtherMembersAskFor(t *testing.T) {
+	const lib = "[package]\nname = \"demo\"\nedition = \"2024\"\n[features]\ndefault = []\nusb = []\nserial = [\"usb\"]\nlog = []\n"
+	const app = "[package]\nname = \"app\"\nedition = \"2024\"\n"
+	for _, tc := range []struct {
+		name, root, app, want string
+	}{
+		{"nothing asks", "", app + "[dependencies]\ndemo = { path = \"../demo\" }\n", "default"},
+		{"the dependency lists it", "", app + "[dependencies]\ndemo = { path = \"../demo\", features = [\"serial\"] }\n", "default serial usb"},
+		{"a default feature forwards it", "", app + "[features]\ndefault = [\"usb\"]\nusb = [\"demo/usb\"]\n[dependencies]\ndemo = { path = \"../demo\" }\n", "default usb"},
+		{"a feature that is off", "", app + "[features]\nusb = [\"demo/usb\"]\n[dependencies]\ndemo = { path = \"../demo\" }\n", "default"},
+		{"an optional dependency that is off", "", app + "[dependencies]\ndemo = { path = \"../demo\", optional = true, features = [\"usb\"] }\n", "default"},
+		{"the workspace and the member list them", "[workspace.dependencies]\ndemo = { path = \"crates/demo\", features = [\"log\"] }\n", app + "[dependencies]\ndemo = { workspace = true, features = [\"usb\"] }\n", "default log usb"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := fixture.Args(t, "crates/demo", map[string]string{
+				"Cargo.toml":             "[workspace]\nmembers = [\"crates/*\"]\n" + tc.root,
+				"crates/demo/Cargo.toml": lib,
+				"crates/demo/src/lib.rs": "pub fn f() {}\n",
+				"crates/app/Cargo.toml":  tc.app,
+			}, []string{"Cargo.toml"})
+			l := &rustLang{}
+			result := l.GenerateRules(withSubdirs(args))
+			if len(l.errors) != 0 || len(result.Gen) == 0 {
+				t.Fatalf("errors = %v, rules = %d", l.errors, len(result.Gen))
+			}
+			if got := strings.Join(result.Gen[0].AttrStrings("crate_features"), " "); got != tc.want {
+				t.Errorf("crate_features = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

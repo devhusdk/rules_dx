@@ -5,6 +5,7 @@ rust_library(
     name = "plat",
     srcs = ["src/lib.rs"],
     edition = "2021",
+    version = "0.1.0",
     visibility = ["//visibility:public"],
     deps = select({
         "@rules_dx//platforms:is_android_arm64": ["//crates/api"],

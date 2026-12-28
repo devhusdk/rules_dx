@@ -10,9 +10,11 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
@@ -61,14 +63,39 @@ func NewLanguage() language.Language {
 }
 
 func (l *swiftLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
-	if r.Kind() != LibraryKind && r.Kind() != importKind {
+	name := r.AttrString("module_name")
+	switch r.Kind() {
+	case LibraryKind, importKind:
+		if name == "" {
+			name = ModuleName(r.Name())
+		}
+	case BinaryKind:
+		if name == "" {
+			return nil
+		}
+		name = programImport(name)
+	default:
 		return nil
 	}
-	name := r.AttrString("module_name")
-	if name == "" {
-		name = ModuleName(r.Name())
-	}
 	return l.Indexed(r, f, []resolve.ImportSpec{{Lang: languageName, Imp: name}})
+}
+
+func programImport(module string) string { return "program:" + module }
+
+func (l *swiftLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	if set, ok := raw.(common.ImportSet); ok && r.Kind() == TestKind {
+		provided := func(name string) bool {
+			return len(ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: languageName, Imp: name}, languageName)) > 0
+		}
+		set.Names = slices.Clone(set.Names)
+		for i, name := range set.Names {
+			if program := programImport(name); provided(program) && !provided(name) && !common.MappedByOverride(c, languageName, name) {
+				set.Names[i] = program
+			}
+		}
+		raw = set
+	}
+	l.SingleLang.Resolve(c, ix, rc, r, raw, from)
 }
 
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
@@ -185,8 +212,12 @@ func generateTarget(args language.GenerateArgs, kinds map[string]rule.KindInfo, 
 		Wrap:    common.WrapImportSet,
 	}, rep)
 	for _, r := range res.Gen {
-		if module := ModuleName(target.name); r.Kind() == LibraryKind && module != ModuleName(r.Name()) {
+		module := ModuleName(target.name)
+		if r.Kind() == BinaryKind || r.Kind() == LibraryKind && module != ModuleName(r.Name()) {
 			r.SetAttr("module_name", module)
+		}
+		if r.Kind() == BinaryKind && common.ShouldSetVisibility(args) {
+			r.SetAttr("visibility", []string{"//visibility:public"})
 		}
 	}
 	return res

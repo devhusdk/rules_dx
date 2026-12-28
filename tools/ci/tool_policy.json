@@ -39,7 +39,16 @@
 			"archives/runtime_aarch64",
 			"archives/runtime_x86_64"
 		],
-		"avro/pins.json": ["archives/dx_avro_cpp"],
+		"avro/pins.json": [
+			"archives/dx_avro_cpp",
+			"archives/dx_avro_java",
+			"archives/dx_avro_java_commons_codec",
+			"archives/dx_avro_java_commons_compress",
+			"archives/dx_avro_java_commons_io",
+			"archives/dx_avro_java_jackson_annotations",
+			"archives/dx_avro_java_jackson_core",
+			"archives/dx_avro_java_jackson_databind"
+		],
 		"capnproto/pins.json": [
 			"archives/dx_capnproto",
 			"archives/dx_capnproto_java",
@@ -327,6 +336,7 @@
 			"archives/dx_luacov",
 			"archives/dx_luacov_reporter_lcov",
 			"archives/dx_luafilesystem",
+			"archives/dx_luzer",
 			"archives/dx_penlight",
 			"archives/lua_app_inspect",
 			"cells"

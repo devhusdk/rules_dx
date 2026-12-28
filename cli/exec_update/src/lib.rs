@@ -10,13 +10,13 @@ mod step;
 #[cfg(test)]
 mod test_env;
 mod update;
-mod update_add_missing;
 mod update_graph;
 mod update_hub;
 mod update_outdated;
 mod update_peers;
 mod update_pr;
 mod update_prune;
+mod update_registries;
 mod update_unused;
 mod update_version;
 

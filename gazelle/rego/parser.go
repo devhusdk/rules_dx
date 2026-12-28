@@ -1,7 +1,9 @@
 package rego
 
 import (
+	"bytes"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -15,6 +17,8 @@ var (
 	packageRe = regexp.MustCompile(`(?m)^[ \t]*package[ \t]+` + reference)
 	importRe  = regexp.MustCompile(`(?m)^[ \t]*import[ \t]+` + reference + `(?:[ \t]+as[ \t]+` + identifier + `)?[ \t\r]*$`)
 	keyRe     = regexp.MustCompile(`\["([^"]+)"\]`)
+	ruleRe    = regexp.MustCompile(`^[ \t]*(default[ \t]+)?` + reference + `(\()?`)
+	stringRe  = regexp.MustCompile(`"(?:[^"\\\n]|\\.)*"`)
 	opaqueRe  = regexp.MustCompile("`[^`]*`|\"(?:[^\"\\\\\\n]|\\\\.)*\"|#[^\\n]*")
 )
 
@@ -49,4 +53,38 @@ func ParseImports(content []byte) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+type ruleKinds struct {
+	tests, others bool
+}
+
+func parseRules(content []byte) ruleKinds {
+	var found ruleKinds
+	depth, continued := 0, false
+	for line := range bytes.Lines(stripOpaque(content)) {
+		if m := ruleRe.FindSubmatch(line); m != nil && depth == 0 && !continued {
+			name := dotted(m[2])
+			switch {
+			case slices.Contains([]string{"package", "import", "else"}, name):
+			case len(m[3]) == 0 && slices.ContainsFunc(strings.Split(name, "."), func(term string) bool { return strings.HasPrefix(term, testPrefix) }):
+				found.tests = true
+			default:
+				found.others = true
+			}
+		}
+		code := stringRe.ReplaceAll(line, []byte(`""`))
+		for _, c := range code {
+			switch c {
+			case '{', '[', '(':
+				depth++
+			case '}', ']', ')':
+				depth--
+			}
+		}
+		if words := bytes.Fields(code); len(words) > 0 {
+			continued = slices.Contains([]string{"if", "=", ":="}, string(words[len(words)-1]))
+		}
+	}
+	return found
 }

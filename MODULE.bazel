@@ -72,6 +72,7 @@ rules_rust.patch(
         "//patches:rules_rust/coverage_binary_config.patch",
         "//patches:rules_rust/crate_hash_short_path.patch",
         "//patches:rules_rust/build_script_path_mapping.patch",
+        "//patches:rules_rust/build_script_binary_version.patch",
         "//patches:rules_rust/build_script_flags_one_pass.patch",
         "//patches:rules_rust/build_script_directory_data.patch",
         "//patches:rules_rust/build_script_runfiles_tags.patch",
@@ -1537,6 +1538,15 @@ dx_pins.archive(
     pins = "//lua:pins.json",
 )
 dx_pins.archive(
+    name = "dx_luzer",
+    build = "//lua/private:luzer.BUILD.bazel",
+    patches = [
+        "//patches:luzer/error_is_crash.patch",
+        "//patches:luzer/launcher_rerun.patch",
+    ],
+    pins = "//lua:pins.json",
+)
+dx_pins.archive(
     name = "dx_penlight",
     build = "//lua/private:penlight.BUILD.bazel",
     pins = "//lua:pins.json",
@@ -2226,6 +2236,7 @@ dx_pins.archive(
         "//patches:rules_julia/precompiled_entrypoint.patch",
         "//patches:rules_julia/windows_launcher_reads.patch",
         "//patches:rules_julia/empty_test_fails.patch",
+        "//patches:rules_julia/premature_exit.patch",
         "//patches:rules_julia/image_shards.patch",
         "//patches:rules_julia/image_host_facts.patch",
     ],
@@ -2365,6 +2376,7 @@ dx_pins.archive(
         "//patches:rules_scala/windows_coverage_launcher.patch",
         "//patches:rules_scala/sorted_sdeps.patch",
         "//patches:rules_scala/empty_test_fails.patch",
+        "//patches:rules_scala/premature_exit.patch",
         "//patches:rules_scala/plugin_build_warnings.patch",
         "//patches:rules_scala/toolchain_classpath_first.patch",
     ],
@@ -2784,6 +2796,7 @@ use_repo(
     "dx_luacov_reporter_lcov",
     "dx_luafilesystem",
     "dx_luals",
+    "dx_luzer",
     "dx_msys2__windows_x86_64",
     "dx_netcore_ref",
     "dx_ninja__linux_arm64",
@@ -2970,6 +2983,7 @@ single_version_override(
         "//patches:rules_swift/xcode_swift_tools.patch",
         "//patches:rules_swift/macos_package_extraction.patch",
         "//patches:rules_swift/no_unused_static_libgcc.patch",
+        "//patches:rules_swift/premature_exit.patch",
     ],
     version = "4.5.0",
 )
@@ -2983,6 +2997,7 @@ single_version_override(
         "//patches:bazel_linux_packages/compressed_downloads.patch",
         "//patches:bazel_linux_packages/lockfile_without_keys.patch",
         "//patches:bazel_linux_packages/macos_host.patch",
+        "//patches:bazel_linux_packages/stored_archives.patch",
     ],
     version = "0.5.0",
 )
@@ -3083,6 +3098,7 @@ single_version_override(
         "//patches:rules_dart/pubspec_reader_compile_path.patch",
         "//patches:rules_dart/relative_imports_across_targets.patch",
         "//patches:rules_dart/cc_toolchain_when_needed.patch",
+        "//patches:rules_dart/premature_exit.patch",
     ],
     version = "0.12.1",
 )
@@ -3840,6 +3856,7 @@ single_version_override(
         "//patches:aspect_rules_jest/coverage_workspace_paths.patch",
         "//patches:aspect_rules_jest/coverage_configuration.patch",
         "//patches:aspect_rules_jest/coverage_data_deps.patch",
+        "//patches:aspect_rules_jest/imports_in_runfiles.patch",
     ],
     version = "0.26.0",
 )
@@ -4654,6 +4671,34 @@ dx_pins.archive(
     pins = "//avro:pins.json",
 )
 dx_pins.archive(
+    name = "dx_avro_java",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_commons_codec",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_commons_compress",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_commons_io",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_jackson_annotations",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_jackson_core",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_jackson_databind",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
     name = "dx_capnproto",
     build = "//capnproto/private:root.BUILD.bazel",
     license = "MIT",
@@ -4688,6 +4733,13 @@ dx_pins.archive(
 use_repo(
     dx_pins,
     "dx_avro_cpp",
+    "dx_avro_java",
+    "dx_avro_java_commons_codec",
+    "dx_avro_java_commons_compress",
+    "dx_avro_java_commons_io",
+    "dx_avro_java_jackson_annotations",
+    "dx_avro_java_jackson_core",
+    "dx_avro_java_jackson_databind",
     "dx_capnproto",
     "dx_capnproto_java",
     "dx_capnproto_rust",

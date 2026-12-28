@@ -1,0 +1,47 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//core:defs.bzl", "markdown_library")
+load("//core:defs.bzl", "starlark_library")
+
+write_file(
+    name = "galaxy_yml",
+    testonly = True,
+    out = "galaxy.yml",
+    content = [
+        "---",
+        "namespace: dx",
+        "name: demo",
+        "version: 1.0.0",
+        "readme: README.md",
+        "authors:",
+        "  - rules_dx",
+        "description: Demo collection for ansible_galaxy_deploy.",
+        "license:",
+        "  - Apache-2.0",
+        "tags:",
+        "  - tools",
+        "repository: https://example.invalid/dx/demo",
+        "",
+    ],
+)
+
+filegroup(
+    name = "collection",
+    testonly = True,
+    srcs = [
+        "README.md",
+        ":galaxy_yml",
+    ],
+    visibility = ["//deploy/private:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+markdown_library(
+    name = "markdown_files",
+    srcs = ["README.md"],
+)

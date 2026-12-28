@@ -1,0 +1,43 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
+load("@rules_dx//svelte:defs.bzl", "svelte_library")
+
+svelte_library(
+    name = "layout",
+    srcs = ["+layout.svelte"],
+    visibility = ["//visibility:public"],
+    deps = ["//:tsconfig"],
+)
+
+svelte_library(
+    name = "page",
+    srcs = ["+page.svelte"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":Card",
+        "//:tsconfig",
+    ],
+)
+
+svelte_library(
+    name = "Card",
+    srcs = ["Card.svelte"],
+    visibility = ["//visibility:public"],
+    deps = ["//:tsconfig"],
+)
+
+javascript_types_sources(
+    name = "types_srcs",
+    data = [
+        "+layout.svelte",
+        "+page.svelte",
+        "Card.svelte",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -1,5 +1,6 @@
 load("@dx_npm_link//:defs.bzl", "npm_link_all_packages")
 load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library", "toml_library", "yaml_library")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -120,3 +121,11 @@ starlark_library(
         "REPO.bazel",
     ],
 )
+
+dx_dependency_set(name = "dx_crates")
+
+dx_dependency_set(name = "dx_npm")
+
+dx_dependency_set(name = "dx_swift_sysroot_linux_aarch64")
+
+dx_dependency_set(name = "dx_swift_sysroot_linux_x86_64")

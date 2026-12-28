@@ -181,7 +181,7 @@ fn configured_cargo_set_adds_to_its_own_manifest_and_repins() {
     assert_eq!(code_4, 0i32, "{out_3}{err_4}");
     assert_eq!(
         out_3,
-        "added crates:anyhow at 1.0.0 to rs/a/Cargo.toml and refreshed crates via `dx update --apply crates` automatically (resolver-owned)\n"
+        "added crates:anyhow at 1.0.0 to rs/a/Cargo.toml and refreshed crates via `cargo update --workspace` automatically (resolver-owned)\n"
     );
     assert_eq!(
         read(&harness, "rs/a/Cargo.toml"),
@@ -454,7 +454,7 @@ fn remove_takes_the_package_out_of_the_manifest_and_refreshes_the_whole_set() {
     assert_eq!(applied, 0i32, "{applied_err}");
     assert_eq!(
         out,
-        "removed crates:serde from rs/a/Cargo.toml and refreshed crates via `dx update --apply crates` automatically (resolver-owned)\n"
+        "removed crates:serde from rs/a/Cargo.toml and refreshed crates via `cargo update --workspace` automatically (resolver-owned)\n"
     );
     assert!(!read(&harness, "rs/a/Cargo.toml").contains("serde"));
     assert_unchanged(&harness, &[("rs/b/Cargo.toml", CARGO_B)]);

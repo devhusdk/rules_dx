@@ -10,7 +10,7 @@ dx remove --apply go:github.com/google/go-cmp
 
 The part before the first `:` is the [dependency set](dependency-sets.md): the name `MODULE.bazel` gives to one lock file and its manifests. The rest is the package. The command is the same in every language.
 
-To remove every package that no target uses, run [`dx update --apply --prune`](update.md#prune-and-add-missing).
+To remove every package that no target uses, run [`dx update --apply --prune`](update.md#prune).
 
 ## Usage
 
@@ -50,7 +50,7 @@ One `set:package`. A set without a package, an unknown set and a version are usa
 Text prints one line:
 
 ```text
-dx: removed crates:anyhow from Cargo.toml and refreshed crates via `dx update --apply crates` automatically (resolver-owned)
+dx: removed crates:anyhow from Cargo.toml and refreshed crates via `cargo update --workspace` automatically (resolver-owned)
 ```
 
 Without `--apply`, it prints the command that removes the package:

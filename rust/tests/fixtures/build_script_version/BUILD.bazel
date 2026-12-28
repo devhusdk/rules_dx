@@ -1,0 +1,25 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//rust:defs.bzl", "rust_build_script", "rust_test")
+
+rust_build_script(
+    name = "build_script",
+    srcs = ["build.rs"],
+    crate_name = "build_script",
+    crate_root = "build.rs",
+    edition = "2024",
+    version = "1.2.3",
+)
+
+rust_test(
+    name = "build_script_version_test",
+    size = "small",
+    srcs = ["version.rs"],
+    crate_root = "version.rs",
+    edition = "2024",
+    deps = [":build_script"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

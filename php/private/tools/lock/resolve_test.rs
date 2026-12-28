@@ -215,6 +215,29 @@ mod tests {
     }
 
     #[test]
+    fn an_upgrade_that_moves_nothing_downloads_no_package() {
+        let dir = set(MANIFEST);
+        let _outcome = lock(dir.path(), &Remote(RefCell::default())).expect("first lock");
+        let files = ["composer.lock", "composer.lock.json"].map(|name| dir.path().join(name));
+        let before = files.each_ref().map(|path| fs::read(path).expect("locked"));
+        let spec = Spec::from(dx_families::hub("composer").expect("composer is registered"));
+        let php = pinned(PHP);
+        let remote = Remote(RefCell::default());
+        let args = Args {
+            upgrade_all: true,
+            ..dx_lock_testing::args(dir.path(), false)
+        };
+        let resolver = Php::new(&spec, php.path().join("php_version"), &remote);
+        assert_eq!(
+            dx_lock::run(&spec, &args, &resolver, &NoFetch),
+            Ok(Outcome::Written)
+        );
+        assert_eq!(archives(&remote), Vec::<String>::new());
+        let after = files.each_ref().map(|path| fs::read(path).expect("locked"));
+        assert_eq!(after, before);
+    }
+
+    #[test]
     fn the_first_lock_keeps_the_versions_of_a_composer_lock() {
         let release = |version: &str| {
             json!({
@@ -2679,7 +2702,7 @@ mod tests {
             fs::write(scratch.set().join(&hub.manifest), manifest).expect("manifest");
             let catalog = Catalog(&entries);
             let outcome = Php::new(&spec, php.path().join("php_version"), &catalog)
-                .resolve(&scratch, None)
+                .resolve(&scratch, None, None)
                 .map(|resolution| -> Vec<(String, String)> {
                     resolution
                         .packages
@@ -2842,7 +2865,7 @@ mod tests {
                 fs::write(scratch.set().join(&hub.manifest), manifest).expect("manifest");
                 let catalog = Catalog(&entries);
                 let outcome = Php::new(&spec, php.path().join("php_version"), &catalog)
-                    .resolve(&scratch, None);
+                    .resolve(&scratch, None, None);
                 let error = outcome.as_ref().err().map(ToString::to_string);
                 assert_eq!(
                     outcome.is_ok(),

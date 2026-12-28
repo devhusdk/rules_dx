@@ -122,6 +122,7 @@ fn search_lists_add_plain_paths_then_keyed_paths_in_key_order() {
         file_lists: Vec::new(),
         files: Vec::new(),
         path_tools: Vec::new(),
+        name_lists: Vec::new(),
         search_lists: vec![SearchList {
             keys: Some(keys),
             list: list.clone(),

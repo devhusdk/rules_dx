@@ -36,16 +36,6 @@ rust_library(
     ],
 )
 
-rust_binary(
-    name = "lock_check",
-    srcs = ["src/main.rs"],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":dx_lock",
-        "//cli/subcommand:dx_subcommand",
-    ],
-)
-
 rust_test(
     name = "dx_lock_test",
     crate = ":dx_lock",

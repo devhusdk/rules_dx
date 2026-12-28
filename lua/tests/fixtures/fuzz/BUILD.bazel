@@ -1,0 +1,40 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
+load("//core:platform_key.bzl", "platform_constraints")
+load("//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
+load("//lua:defs.bzl", "lua_fuzz_test", "lua_library")
+
+package(default_testonly = True)
+
+lua_library(
+    name = "parse",
+    srcs = ["parse.lua"],
+)
+
+lua_fuzz_test(
+    name = "parse_fuzz",
+    srcs = ["parse_fuzz.lua"],
+    deps = [":parse"],
+)
+
+dx_fuzz_run_test(
+    name = "parse_fuzz_run_test",
+    timeout = "short",
+    commands = [[
+        "libfuzzer",
+        "$(rootpath :parse_fuzz)",
+    ]],
+    data = [":parse_fuzz"],
+    target_compatible_with = platform_constraints("linux_x86_64"),
+)
+
+dx_runner_attr_test(
+    name = "parse_fuzz_attrs",
+    expected = {"tags": ["dx-fuzz"]},
+    runner = "parse_fuzz",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

@@ -85,6 +85,29 @@ dx_conformance_fail_test(
     text = "conformance.SecondTest",
 )
 
+kotlin_test(
+    name = "snake_case_subject_test",
+    srcs = [
+        "src/test/kotlin/conformance/FirstTest.kt",
+        "src/test/kotlin/conformance/SecondTest.kt",
+    ],
+    tags = ["manual"],
+    deps = [
+        ":conformance",
+        "@maven//:junit_junit",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "snake_case_test_classes_test",
+    cases = {
+        "conformance.FirstTest#greets": "passed",
+        "conformance.SecondTest#greets": "failure expected:<[goodbye] world> but was:<[hello] world>",
+    },
+    subject = ":snake_case_subject_test",
+    text = "conformance.SecondTest",
+)
+
 kotlin_binary(
     name = "runfiles_hello",
     srcs = ["RunfilesMain.kt"],

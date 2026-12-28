@@ -1,0 +1,335 @@
+Upstream: held (lukasoyen/bazel_linux_packages)
+Why: With a committed lock, a project downloaded and kept the package lists of its Ubuntu release (59 MB) only to read four values the module extension already has, and kept every package archive (54 MB) in a `_download` repository beside the installed tree. The extension now passes those values on, `deb_install` downloads and unpacks the packages itself and keeps no archive, and an unpacked `Packages.xz` is deleted
+diff --git a/apt/extensions.bzl b/apt/extensions.bzl
+index bb2b7cf..4c26bea 100644
+--- a/apt/extensions.bzl
++++ b/apt/extensions.bzl
+@@ -92,10 +92,12 @@ def _apt_extension(module_ctx):
+ 
+                 input_data = json.encode(_input_data(cfg))
+                 sources = getattr(cfg, "sources", [cfg.name + "_repository"])
++                source_data = {name: json.encode(sources_by_name[name].data) for name in sources if name in sources_by_name}
+                 deb_download.index(
+                     name = cfg.name + "_index",
+                     apparent_name = cfg.name + "_index",
+                     sources = sources,
++                    source_data = source_data,
+                     resolved_lock = _fact_lock(module_ctx, cfg, sources_by_name, sources, facts),
+                     lockfile = cfg.lockfile,
+                     resolve_transitive = cfg.resolve_transitive,
+@@ -108,22 +110,15 @@ def _apt_extension(module_ctx):
+                     else:
+                         name = cfg.name
+ 
+-                    deb_download.download(
+-                        name = name + "_download",
+-                        apparent_name = name + "_download",
+-                        index = cfg.name + "_index",
+-                        architecture = arch,
+-                        lockfile = cfg.lockfile,
+-                        input_data = input_data,
+-                        sources = sources,
+-                        install_name = name,
+-                    )
+-
+                     deb_install(
+                         name = name,
+                         apparent_name = name,
+                         architecture = arch,
+-                        source = name + "_download",
++                        index = cfg.name + "_index",
++                        lockfile = cfg.lockfile,
++                        input_data = input_data,
++                        sources = sources,
++                        source_data = source_data,
+                         fix_rpath_with_patchelf = cfg.fix_rpath_with_patchelf,
+                         fix_relative_interpreter_with_patchelf = cfg.fix_relative_interpreter_with_patchelf,
+                         fix_absolute_interpreter_with_patchelf = cfg.fix_absolute_interpreter_with_patchelf,
+diff --git a/apt/private/BUILD.bazel b/apt/private/BUILD.bazel
+index 0e3edf3..dcd99d1 100644
+--- a/apt/private/BUILD.bazel
++++ b/apt/private/BUILD.bazel
+@@ -23,7 +23,10 @@ bzl_library(
+     name = "deb_install",
+     srcs = ["deb_install.bzl"],
+     visibility = ["//apt:__subpackages__"],
+-    deps = [":util"],
++    deps = [
++        ":deb_download",
++        ":util",
++    ],
+ )
+ 
+ bzl_library(
+diff --git a/apt/private/deb_download.bzl b/apt/private/deb_download.bzl
+index a22857b..401333d 100644
+--- a/apt/private/deb_download.bzl
++++ b/apt/private/deb_download.bzl
+@@ -48,9 +48,11 @@ def _resolve(rctx, input_data, repositories, include_transitive):
+ def _get_source(rctx, sources):
+     source_objs = []
+     for name in sources:
+-        source = util.get_repo_path(rctx, name, "source.json")
+-        obj = json.decode(rctx.read(rctx.path(source)))
+-        source_objs.append(obj)
++        data = rctx.attr.source_data.get(name)
++        if not data:
++            # Only a source of another module extension is read from its repository, because that downloads its package indices.
++            data = rctx.read(rctx.path(util.get_repo_path(rctx, name, "source.json")))
++        source_objs.append(json.decode(data))
+     return source_objs
+ 
+ def _get_input_data_with_sources(rctx):
+@@ -109,14 +111,6 @@ def _deb_index_impl(rctx):
+         return rctx.repo_metadata(reproducible = True)
+     return None
+ 
+-_BUILD_TMPL = """
+-alias(
+-    name="lock",
+-    actual="@{}//:lock",
+-    visibility = ["//visibility:public"]
+-)
+-"""
+-
+ def _find_data_file(rctx, folder, package_key):
+     # Debian data.tar files can be:
+     #  - .tar uncompressed, supported since dpkg 1.10.24
+@@ -132,10 +126,9 @@ def _find_data_file(rctx, folder, package_key):
+             return path
+     fail("{}: unable to find data file for {}".format(rctx.name, package_key))
+ 
+-def _extract_packages(rctx, lockf):
+-    data_files = dict()
+-
+-    package_folder = "packages"
++def _install_packages(rctx, lockf, install):
++    """Downloads the packages of the architecture and passes the data file of each to `install`, keeping none of them."""
++    package_folder = ".packages"
+ 
+     # Queue downloads up front; Bazel limits how many run concurrently.
+     downloads = []
+@@ -161,73 +154,48 @@ def _extract_packages(rctx, lockf):
+     for (package, package_key, archive, download) in downloads:
+         download.wait()
+         rctx.report_progress("Extracting package {}".format(package["name"]))
+-        rctx.extract(
+-            archive,
+-            output = "{}/{}".format(package_folder, package_key),
+-        )
++        folder = "{}/{}".format(package_folder, package_key)
++        rctx.extract(archive, output = folder)
+         rctx.delete(archive)
++        install(package_key, str(rctx.path(_find_data_file(rctx, package_folder, package_key))))
++        rctx.delete(folder)
+ 
+-        path = _find_data_file(rctx, package_folder, package_key)
+-
+-        arch = package["arch"]
+-        if arch not in data_files:
+-            data_files[arch] = []
+-
+-        # The label is written to JSON and later read from another repo mapping context.
+-        # buildifier: disable=canonical-repository
+-        data_files[arch].append("@@{}//:{}".format(rctx.name, path))
+-    return data_files
++    rctx.delete(package_folder)
+ 
+ def is_download_reproducible(packages, architecture):
+     """Whether every package downloaded for this architecture has a checksum."""
+     return all([package["sha256"] for package in packages if package["arch"] == architecture])
+ 
+-def _deb_download_impl(rctx):
+-    data_files = []
+-    reproducible = True
+-
++def _read_lock(rctx):
++    """Returns the lock to install from, or None if it has to be created or updated first."""
+     lock = rctx.attr.lockfile or util.get_repo_path(rctx, rctx.attr.index, "lock.json")
+ 
+     # Ensure the repository gets restarted once the lockfile exists.
+     rctx.watch(lock)
+ 
+-    lock_cmd = "bazel run @{}//:lock".format(rctx.attr.install_name)
++    lock_cmd = "bazel run @{}//:lock".format(rctx.attr.apparent_name)
+     if not rctx.path(lock).exists:
+         util.warning(
+             rctx,
+             "Lockfiles need to be created. Please run:\n" + lock_cmd,
+         )
+-    else:
+-        lockf = lockfile.from_json(rctx, rctx.read(lock))
+-        if rctx.attr.lockfile and not lockf.input_data_equals(_get_input_data_with_sources(rctx)):
+-            util.warning(
+-                rctx,
+-                "Lockfiles need to be recreated. Please run:\n" + lock_cmd,
+-            )
+-        else:
+-            data_files = _extract_packages(rctx, lockf)
+-            reproducible = is_download_reproducible(lockf.packages(), rctx.attr.architecture)
+-
+-    rctx.file(
+-        "index.json",
+-        json.encode_indent(data_files),
+-        executable = False,
+-    )
+-    rctx.file(
+-        "BUILD.bazel",
+-        _BUILD_TMPL.format(rctx.attr.index),
+-        executable = False,
+-    )
++        return None
+ 
+-    if hasattr(rctx, "repo_metadata"):
+-        return rctx.repo_metadata(reproducible = reproducible)
+-    return None
++    lockf = lockfile.from_json(rctx, rctx.read(lock))
++    if rctx.attr.lockfile and not lockf.input_data_equals(_get_input_data_with_sources(rctx)):
++        util.warning(
++            rctx,
++            "Lockfiles need to be recreated. Please run:\n" + lock_cmd,
++        )
++        return None
++    return lockf
+ 
+ _deb_index = repository_rule(
+     implementation = _deb_index_impl,
+     attrs = {
+         "apparent_name": attr.string(mandatory = True),
+         "sources": attr.string_list(mandatory = True),
++        "source_data": attr.string_dict(mandatory = True),
+         "lockfile": attr.label(),
+         "resolved_lock": attr.string(),
+         "resolve_transitive": attr.bool(default = True),
+@@ -238,25 +206,10 @@ _deb_index = repository_rule(
+         ),
+     },
+ )
+-_deb_download = repository_rule(
+-    implementation = _deb_download_impl,
+-    attrs = {
+-        "apparent_name": attr.string(mandatory = True),
+-        "lockfile": attr.label(),
+-        "index": attr.string(mandatory = True),
+-        "architecture": attr.string(mandatory = True),
+-        "input_data": attr.string(mandatory = True),
+-        "sources": attr.string_list(mandatory = True),
+-        "install_name": attr.string(mandatory = True),
+-    },
+-)
+ 
+ deb_download = struct(
+     resolve = _resolve,
+     index = _deb_index,
+-    download = _deb_download,
+-)
+-
+-DO_NOT_DEPEND_ON_THIS_TEST_ONLY = struct(
+-    extract_packages = _extract_packages,
++    read_lock = _read_lock,
++    install_packages = _install_packages,
+ )
+diff --git a/apt/private/deb_install.bzl b/apt/private/deb_install.bzl
+index d8e5f2b..a33c059 100644
+--- a/apt/private/deb_install.bzl
++++ b/apt/private/deb_install.bzl
+@@ -1,5 +1,6 @@
+ "repository rule for extracting debian archives into a install dir"
+ 
++load("//apt/private:deb_download.bzl", "deb_download", "is_download_reproducible")
+ load("//apt/private:util.bzl", "util")
+ 
+ def _correct_symlinks(rctx, busybox, path):
+@@ -264,27 +265,26 @@ def _deb_install_impl(rctx):
+     busybox = util.get_applet_runner(rctx)
+     patchelf = util.get_host_tool(rctx, "patchelf", "bin/patchelf") if rctx.attr.fix_rpath_with_patchelf else None
+     zstd = util.get_host_tool(rctx, "zstd", "zstd")
+-    index = json.decode(rctx.read(util.get_repo_path(rctx, rctx.attr.source, "index.json")))
++    lockf = deb_download.read_lock(rctx)
+     interpreter_path = None
+ 
+     # otherwise assume we are in the initial lockfile generation
+-    if index:
+-        if rctx.attr.architecture not in index:
++    if lockf:
++        packages = lockf.packages()
++        if not [package for package in packages if package["arch"] == rctx.attr.architecture]:
+             fail(
+-                "Misconfigured `install()`. Can not find the provided architecture {} in packages from {}".format(rctx.attr.architecture, rctx.attr.source),
++                "Misconfigured `install()`. Can not find the provided architecture {} in packages from {}".format(rctx.attr.architecture, rctx.attr.index),
+             )
+ 
+         architecture = rctx.attr.architecture
+         arch, multiarch, loader = _ARCHITECTURES.get(architecture, (architecture, architecture + "-linux-gnu", None))
+ 
+         manifest = dict()
+-        for package in index[rctx.attr.architecture]:
+-            label = Label(package)
+-            path = rctx.path(label)
+-            rctx.watch(path)
+-            rctx.report_progress("Extracting data from package {}/{}".format(path.dirname.basename, path.basename))
+-            data_tar = label.name.rpartition("/")[0] + "/data.tar"
+-            manifest[data_tar] = _install_data_file(rctx, busybox, zstd, str(path))
++
++        def install(package_key, path):
++            manifest["packages/{}/data.tar".format(package_key)] = _install_data_file(rctx, busybox, zstd, path)
++
++        deb_download.install_packages(rctx, lockf, install)
+ 
+         if rctx.attr.fix_rpath_with_patchelf:
+             interpreter_path = _fixup_executables(rctx, busybox, patchelf, arch, multiarch, loader)
+@@ -318,7 +318,7 @@ def _deb_install_impl(rctx):
+         "BUILD.bazel",
+         rctx.attr.build_file,
+         {
+-            "{target_name}": rctx.attr.source,
++            "{target_name}": rctx.attr.index,
+             "{glob_pattern}": ", ".join([repr(p) for p in rctx.attr.glob_pattern]),
+             "{glob_excludes}": ", ".join([repr(p) for p in rctx.attr.glob_excludes]),
+         } | rctx.attr.build_file_substitutions,
+@@ -326,7 +326,9 @@ def _deb_install_impl(rctx):
+     )
+ 
+     if hasattr(rctx, "repo_metadata"):
+-        return rctx.repo_metadata(reproducible = is_install_reproducible(rctx.attr))
++        return rctx.repo_metadata(reproducible = is_install_reproducible(rctx.attr) and (
++            not lockf or is_download_reproducible(lockf.packages(), rctx.attr.architecture)
++        ))
+     return None
+ 
+ deb_install = repository_rule(
+@@ -334,7 +336,11 @@ deb_install = repository_rule(
+     attrs = {
+         "apparent_name": attr.string(mandatory = True),
+         "architecture": attr.string(mandatory = True),
+-        "source": attr.string(mandatory = True),
++        "index": attr.string(mandatory = True),
++        "lockfile": attr.label(),
++        "input_data": attr.string(mandatory = True),
++        "sources": attr.string_list(mandatory = True),
++        "source_data": attr.string_dict(mandatory = True),
+         "fix_rpath_with_patchelf": attr.bool(mandatory = True),
+         "fix_relative_interpreter_with_patchelf": attr.bool(mandatory = True),
+         "fix_absolute_interpreter_with_patchelf": attr.bool(mandatory = True),
+diff --git a/apt/private/deb_repository.bzl b/apt/private/deb_repository.bzl
+index 5acd200..ca3a1cd 100644
+--- a/apt/private/deb_repository.bzl
++++ b/apt/private/deb_repository.bzl
+@@ -3,7 +3,7 @@
+ load(":util.bzl", "util")
+ load(":version_constraint.bzl", "version_constraint")
+ 
+-# Try the most common index formats first. Keep the archive for Bazel's cache
++# Try the most common index formats first. Delete the archive once it is unpacked
+ # and overwrite the decompressed Packages file on a retry.
+ _INDEX_FORMATS = [".xz", ".gz", ".bz2", ""]
+ 
+@@ -29,6 +29,8 @@ def _fetch_package_index(rctx, url, dist, comp, arch, integrity, check_for_failu
+         if download.success:
+             if ext:
+                 rctx.extract(output, output = target_triple)
++                if hasattr(rctx, "delete"):  # Module extensions already use a scratch directory.
++                    rctx.delete(output)
+             updated_integrity[dist_url] = download.integrity
+             break
+ 

@@ -2,7 +2,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_test")
 load("@rules_dx//erlang/private:defs.bzl", "erlang_bytecode", "erlang_erlc_opts")
 load("@rules_dx//erlang/tests:defs_tests.bzl", "erlang_test_erl_libs_test")
-load("//erlang/tests/fixtures/negative:negative_tests.bzl", "erlc_input_test", "erlc_warnings_as_errors_test", "erlc_warnings_flag_off_test")
+load("//erlang/tests/fixtures/negative:negative_tests.bzl", "erlc_input_test", "erlc_warnings_as_errors_test")
 
 erlang_app(
     name = "needs_dep",
@@ -13,25 +13,6 @@ erlang_app(
 erlc_warnings_as_errors_test(
     name = "erlc_fails_on_warnings_test",
     target = ":needs_dep_upstream_beam_files",
-)
-
-erlc_warnings_flag_off_test(
-    name = "erlc_follows_flag_off_test",
-    target = ":needs_dep_upstream_beam_files",
-)
-
-erlang_bytecode(
-    name = "strict_bytecode",
-    srcs = glob(["src/*.erl"]),
-    dest = "strict",
-    warnings_as_errors = True,
-    deps = ["//erlang/tests/fixtures/negative/base_dep"],
-)
-
-erlc_warnings_flag_off_test(
-    name = "attr_true_wins_over_flag_test",
-    expected = True,
-    target = ":strict_bytecode_upstream",
 )
 
 erlang_erlc_opts(
@@ -56,11 +37,6 @@ erlc_warnings_as_errors_test(
     target = ":bytecode_upstream",
 )
 
-erlc_warnings_flag_off_test(
-    name = "bytecode_follows_flag_off_test",
-    target = ":bytecode_upstream",
-)
-
 erlang_bytecode(
     name = "lenient_bytecode",
     srcs = glob(["src/*.erl"]),
@@ -72,7 +48,7 @@ erlang_bytecode(
 )
 
 erlc_warnings_as_errors_test(
-    name = "attr_false_wins_over_flag_test",
+    name = "attr_false_allows_warnings_test",
     expected = False,
     target = ":lenient_bytecode_upstream",
 )

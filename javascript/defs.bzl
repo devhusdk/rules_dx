@@ -1,5 +1,6 @@
 """Public JavaScript API."""
 
+load("//cli/web_server:server.bzl", _javascript_web_server = "javascript_web_server")
 load(
     "//javascript/private:defs.bzl",
     _javascript_bench = "javascript_bench",
@@ -26,3 +27,4 @@ javascript_web_app = _javascript_web_app
 javascript_framework_types = _javascript_framework_types
 javascript_types_sources = _javascript_types_sources
 javascript_web_bundle = _javascript_web_bundle
+javascript_web_server = _javascript_web_server

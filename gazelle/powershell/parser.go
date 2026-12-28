@@ -15,13 +15,17 @@ import (
 )
 
 var (
-	moduleFileRE  = regexp.MustCompile(`(?i)([A-Za-z0-9_][A-Za-z0-9_.\-]*)\.ps[dm]1\b`)
-	moduleIdentRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.\-]*$`)
-	requiresRE    = regexp.MustCompile(`(?i)^#requires\b`)
-	variablePath  = regexp.MustCompile(`\s\$(?:[\w:]+|\{[\w:]+\})[/\\][\w.*$]`)
-	loadsVariable = regexp.MustCompile(`^\s*[.&]\s*(?:[$(]|"[^"\r\n]*\$)`)
-	scriptText    = regexp.MustCompile(`(?i)\[scriptblock\]::create|\binvokescript\b`)
-	joinPathRE    = regexp.MustCompile(`(?i)^\(\s*join-path\s+(?:-path\s+)?(?:\$psscriptroot|\$\{psscriptroot\})\s+(?:-childpath\s+)?(?:'([^']*)'|"([^"]*)"|([^\s'"()]+))\s*\)`)
+	moduleFileRE    = regexp.MustCompile(`(?i)([A-Za-z0-9_][A-Za-z0-9_.\-]*)\.ps[dm]1\b`)
+	moduleIdentRE   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.\-]*$`)
+	requiresRE      = regexp.MustCompile(`(?i)^#requires\b`)
+	variablePath    = regexp.MustCompile(`\s\$(?:[\w:]+|\{[\w:]+\})[/\\][\w.*$]`)
+	loadsVariable   = regexp.MustCompile(`^\s*[.&]\s*(?:[$(]|"[^"\r\n]*\$)`)
+	scriptText      = regexp.MustCompile(`(?i)\[scriptblock\]::create|\binvokescript\b`)
+	runsTests       = regexp.MustCompile(`(?i)^\s*invoke-dxpester(?:\s+-path)?[\s:]*`)
+	listsFiles      = regexp.MustCompile(`(?i)^\s*(?:get-childitem|gci|ls|dir)\s`)
+	recurses        = regexp.MustCompile(`(?i)\s-r(?:ecurse)?\b`)
+	underScriptRoot = regexp.MustCompile(`(?i)(?:join-path\s+(?:-path\s+)?\$\{?psscriptroot\}?\s+(?:-childpath\s+)?|\$\{?psscriptroot\}?[/\\])(?:'([^']*)'|"([^"]*)"|([^\s'",;()|]+))`)
+	joinPathRE      = regexp.MustCompile(`(?i)^\(\s*join-path\s+(?:-path\s+)?(?:\$psscriptroot|\$\{psscriptroot\})\s+(?:-childpath\s+)?(?:'([^']*)'|"([^"]*)"|([^\s'"()]+))\s*\)`)
 )
 
 var grammar = sync.OnceValue(func() *ts.Language { return powershell.Language() })
@@ -51,6 +55,13 @@ type Script struct {
 	Imports  []string
 	Siblings []string
 	Computed bool
+	Runs     bool
+	Folders  []Folder
+}
+
+type Folder struct {
+	Path    string
+	Recurse bool
 }
 
 func ParseImports(content []byte, manifest bool) []string {
@@ -60,7 +71,8 @@ func ParseImports(content []byte, manifest bool) []string {
 func ParseScript(content []byte, manifest bool) Script {
 	imports := make(map[string]bool)
 	siblings := make(map[string]bool)
-	computed := false
+	computed, runs, sources := false, false, false
+	var folders []Folder
 	tree := treesitter.Parse(grammar(), maskVariablePaths(content))
 	defer tree.Release()
 	if tree.Root != nil {
@@ -78,11 +90,16 @@ func ParseScript(content []byte, manifest bool) Script {
 			case "command":
 				collectCommand(tree, n, add)
 				text := treesitter.Text(n, content)
-				if file := siblingScript(text); file != "" {
+				run := runsTests.FindString(text)
+				runs = runs || run != ""
+				if named := scriptTarget(text[len(run):]); run != "" && named != "" {
+					siblings[named] = true
+				} else if file := siblingScript(text); file != "" {
 					siblings[file] = true
 				} else if loadsVariable.MatchString(text) {
-					computed = true
+					computed, sources = true, true
 				}
+				folders = append(folders, listedFolders(text)...)
 			case "comment":
 				collectRequires(tree, content, n, add)
 			case "hash_entry":
@@ -93,7 +110,29 @@ func ParseScript(content []byte, manifest bool) Script {
 			return true
 		})
 	}
-	return Script{Imports: slices.Sorted(maps.Keys(imports)), Siblings: slices.Sorted(maps.Keys(siblings)), Computed: computed || scriptText.Match(content)}
+	if !sources {
+		folders = nil
+	}
+	return Script{Folders: folders, Imports: slices.Sorted(maps.Keys(imports)), Siblings: slices.Sorted(maps.Keys(siblings)), Computed: computed || scriptText.Match(content), Runs: runs}
+}
+
+func listedFolders(cmd string) []Folder {
+	if !listsFiles.MatchString(cmd) {
+		return nil
+	}
+	var out []Folder
+	for _, m := range underScriptRoot.FindAllStringSubmatch(cmd, -1) {
+		dir := strings.ReplaceAll(m[1]+m[2]+m[3], `\`, "/")
+		if last := path.Base(dir); strings.Contains(last, "*") {
+			dir = path.Dir(dir)
+		}
+		dir = path.Clean(dir)
+		if dir == "." || dir == ".." || strings.HasPrefix(dir, "../") || strings.HasPrefix(dir, "/") || strings.ContainsAny(dir, "*?$`") {
+			continue
+		}
+		out = append(out, Folder{Path: dir, Recurse: recurses.MatchString(cmd)})
+	}
+	return out
 }
 
 func maskVariablePaths(content []byte) []byte {
@@ -113,7 +152,10 @@ func siblingScript(cmd string) string {
 	if len(cmd) < 2 || (cmd[0] != '.' && cmd[0] != '&') || (cmd[1] != ' ' && cmd[1] != '\t') {
 		return ""
 	}
-	target := strings.TrimLeft(cmd[1:], " \t")
+	return scriptTarget(strings.TrimLeft(cmd[1:], " \t"))
+}
+
+func scriptTarget(target string) string {
 	var file string
 	if m := joinPathRE.FindStringSubmatch(target); m != nil {
 		file = m[1] + m[2] + m[3]

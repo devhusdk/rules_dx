@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("@rules_dx//julia:defs.bzl", "julia_binary")
 load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
@@ -54,8 +54,4 @@ toml_library(
     srcs = ["Project.toml"],
 )
 
-dx_lock_check(
-    name = "dx_julia_tools_lock_check",
-    ecosystem = "julia",
-    set = "dx_julia_tools",
-)
+dx_dependency_set(name = "dx_julia_tools")

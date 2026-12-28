@@ -26,22 +26,6 @@ dx_generated_policy(
     },
 )
 
-bool_flag(
-    name = "warnings_as_errors",
-    build_setting_default = True,
-    scope = "universal",
-)
-
-config_setting(
-    name = "warnings_as_errors_on",
-    flag_values = {":warnings_as_errors": "true"},
-)
-
-config_setting(
-    name = "warnings_as_errors_off",
-    flag_values = {":warnings_as_errors": "false"},
-)
-
 cross_tests_flag(name = "cross_tests")
 
 cross_tests_flag(name = "python_bundles")
@@ -241,7 +225,6 @@ settings_tests(name = "settings")
 exec_settings_subject(
     name = "exec_settings_under_test",
     prebuilt = False,
-    warnings_as_errors = False,
 )
 
 exec_settings_tests(name = "exec_settings")

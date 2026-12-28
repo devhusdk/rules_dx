@@ -1,0 +1,1 @@
+{"ecosystem": "ruby", "packages": [{"name": "rails", "provides": ["rails"]}]}

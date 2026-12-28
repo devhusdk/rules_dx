@@ -1,6 +1,6 @@
 use crate::test_support::Harness;
 use dx_cli_testing::{bazel_argv, dx_notes, intended_witness};
-use dx_plan::plan::{GENERATE_ENV_LOCK_SETS, PROBE_EXPR};
+use dx_plan::plan::{GENERATE_ENV_DEPENDENCY_SETS, PROBE_EXPR};
 
 fn untimed_notes(err: &str) -> Vec<&str> {
     dx_notes(err)
@@ -10,7 +10,7 @@ fn untimed_notes(err: &str) -> Vec<&str> {
 }
 
 #[test]
-fn check_leaves_the_lock_to_the_build_and_runs_no_resolver() {
+fn check_names_the_dependency_sets_and_runs_no_resolver() {
     let (mut harness, hub) = Harness::composer_lock("check-lock-to-build");
     harness.app_code = Some(1i32);
     let (code, out, err) = harness.run(&["check"]);
@@ -31,12 +31,8 @@ fn check_leaves_the_lock_to_the_build_and_runs_no_resolver() {
     let sets = seen
         .iter()
         .flatten()
-        .find_map(|pair| (pair.0 == GENERATE_ENV_LOCK_SETS).then_some(pair.1.as_str()));
-    assert_eq!(
-        sets,
-        Some(r#"[{"dir":"php","ecosystem":"composer","name":"web"}]"#),
-        "{seen:?}"
-    );
+        .find_map(|pair| (pair.0 == GENERATE_ENV_DEPENDENCY_SETS).then_some(pair.1.as_str()));
+    assert_eq!(sets, Some(r#"[{"dir":"php","name":"web"}]"#), "{seen:?}");
 }
 
 #[test]

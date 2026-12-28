@@ -1,8 +1,8 @@
 use crate::AdoptError;
 use crate::lock_hubs::lookup::hub_of;
 use crate::lock_hubs::{
-    LockHubs, MODULE_FILE, Unlocked, UnlockedManifest, lock_of, manifest_of, plan_lock_hubs,
-    plan_lock_hubs_for_init, plan_pnpm_settings, unlocked_manifests,
+    LockHubs, MODULE_FILE, PnpmSettings, Unlocked, UnlockedManifest, lock_of, manifest_of,
+    plan_lock_hubs, plan_lock_hubs_for_init, plan_pnpm_settings, unlocked_manifests,
 };
 use crate::source_tree::SourceTree;
 use dx_module_bazel::{Arg, ModuleFile, NewTag, RepoImport, Value};
@@ -195,7 +195,7 @@ fn plan_with(
     run(&SourceTree::changing(dir.path())).expect("plan")
 }
 
-pub(super) fn pnpm_settings(files: &[(&str, &str)]) -> Vec<String> {
+pub(super) fn pnpm_settings(files: &[(&str, &str)]) -> Vec<PnpmSettings> {
     let module = format!(
         "{MODULE}\nnpm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//:{}\")\nnpm.npm_translate_lock(name = \"web\", pnpm_lock = \"//apps/web:{}\")\nnpm.npm_translate_lock(name = \"ext\", pnpm_lock = \"@other//:{}\")\nuse_repo(npm, \"npm\", \"web\", \"ext\")\n",
         lock_of("npm").expect("hub"),

@@ -35,7 +35,7 @@ unreadable or invalid board, or a missing asset.
 dx run //examples/shared-rust:tasks -- \
   --asset=$PWD/examples/shared-rust/assets/notes.txt \
   $PWD/examples/shared-rust/assets/board.txt "add Ship it" "done 2"
-dx run //examples/shared-rust:serve
+dx run //examples/shared-rust:server
 dx test //examples/shared-rust:wasi_test
 ```
 

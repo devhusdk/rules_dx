@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
@@ -17,40 +17,6 @@ exports_files([
 
 module_srcs(name = "module_srcs")
 
-dx_lock_check(
-    name = "dx_nuget_lock_check",
-    ecosystem = "nuget",
-    set = "dx_nuget",
-)
-
-dx_lock_check(
-    name = "dx_nuget_docs_csharp_lock_check",
-    dir = "docs_csharp",
-    ecosystem = "nuget",
-    set = "dx_nuget_docs_csharp",
-)
-
-dx_lock_check(
-    name = "dx_nuget_docs_fsharp_lock_check",
-    dir = "docs_fsharp",
-    ecosystem = "nuget",
-    set = "dx_nuget_docs_fsharp",
-)
-
-dx_lock_check(
-    name = "dx_nuget_fsharplint_lock_check",
-    dir = "fsharplint",
-    ecosystem = "nuget",
-    set = "dx_nuget_fsharplint",
-)
-
-dx_lock_check(
-    name = "dx_nuget_referencetrimmer_lock_check",
-    dir = "referencetrimmer",
-    ecosystem = "nuget",
-    set = "dx_nuget_referencetrimmer",
-)
-
 starlark_library(
     name = "starlark_files",
     srcs = [
@@ -59,3 +25,13 @@ starlark_library(
         "framework.bzl",
     ],
 )
+
+dx_dependency_set(name = "dx_nuget")
+
+dx_dependency_set(name = "dx_nuget_docs_csharp")
+
+dx_dependency_set(name = "dx_nuget_docs_fsharp")
+
+dx_dependency_set(name = "dx_nuget_fsharplint")
+
+dx_dependency_set(name = "dx_nuget_referencetrimmer")

@@ -1,6 +1,8 @@
 extern crate alloc;
 
+mod ansible_galaxy;
 mod archive;
+mod bicep_registry;
 mod cloudflare;
 mod conan;
 mod config;
@@ -25,6 +27,7 @@ mod oci_scan;
 mod octopus;
 mod opam;
 mod packagist;
+mod powershell_gallery;
 mod pub_dev;
 mod pypi;
 mod registry;
@@ -32,10 +35,13 @@ mod rubygems;
 mod run;
 pub mod signing;
 mod stage;
+mod staged;
 #[cfg(test)]
 pub(crate) mod test_support;
 
+pub(crate) use ansible_galaxy::{AnsibleGalaxySpec, ansible_galaxy_main};
 pub use archive::*;
+pub(crate) use bicep_registry::{BicepRegistrySpec, bicep_registry_main};
 pub use cloudflare::*;
 pub(crate) use conan::{ConanLaunch, conan_main};
 pub use config::*;
@@ -57,6 +63,7 @@ pub(crate) use oci_scan::{OciChecks, ScanMode};
 pub use octopus::*;
 pub(crate) use opam::opam_main;
 pub(crate) use packagist::packagist_main;
+pub(crate) use powershell_gallery::powershell_gallery_main;
 pub(crate) use pub_dev::pub_main_checked;
 #[cfg(test)]
 pub(crate) use pypi::PYPI_GATE;
@@ -71,6 +78,8 @@ pub use stage::*;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ansible_galaxy::ANSIBLE_GALAXY_GATE;
+    use crate::bicep_registry::BICEP_REGISTRY_GATE;
     use crate::conan::CONAN_GATE;
     use crate::cpan::CPAN_GATE;
     use crate::crates::{CRATES_GATE, crates_main};
@@ -87,6 +96,7 @@ mod tests {
     use crate::oci::{OCI_GATE, oci_build_layout};
     use crate::opam::OPAM_GATE;
     use crate::packagist::PACKAGIST_GATE;
+    use crate::powershell_gallery::PSGALLERY_GATE;
     use crate::pub_dev::PUB_GATE;
     use crate::rubygems::RUBYGEMS_GATE;
     use crate::test_support::*;
@@ -295,6 +305,9 @@ mod tests {
             &PUB_GATE,
             &HELM_GATE,
             &HOMEBREW_TAP_GATE,
+            &PSGALLERY_GATE,
+            &ANSIBLE_GALAXY_GATE,
+            &BICEP_REGISTRY_GATE,
         ];
         let tools: BTreeSet<&str> = gates.iter().map(|gate| gate.tool).collect();
         let approvals: BTreeSet<&str> = gates.iter().map(|gate| gate.approved).collect();

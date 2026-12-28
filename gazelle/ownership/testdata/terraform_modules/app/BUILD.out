@@ -3,7 +3,12 @@ load("@rules_dx//terraform:defs.bzl", "terraform_library")
 
 terraform_library(
     name = "terraform",
-    srcs = ["main.tf"],
+    srcs = [
+        "main.tf",
+        "root.tftest.hcl",
+        "tests/mocks/s3.tfmock.hcl",
+        "tests/plans.tftest.hcl",
+    ],
     providers = [
         "@dx_terraform_providers//:aws",
         "@dx_terraform_providers//:custom",

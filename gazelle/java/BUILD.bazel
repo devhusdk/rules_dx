@@ -52,6 +52,7 @@ go_test(
         "lang_test.go",
         "parser_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":java"],
     deps = [
         "//gazelle/common/fixture",

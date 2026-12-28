@@ -56,10 +56,16 @@ $path = Resolve-BazelRunfile '_main/app/data.txt'
 modules and a `powershell_test` per `*.Tests.ps1` script. The
 `powershell/tests/fixtures/adopt_powershell` tree shows a full layout.
 
-A module often loads its functions from a folder such as `Public/`, with
-`Get-ChildItem` and a loop. `dx generate` does not see that and leaves the
-scripts out of the library. The functions are then missing in a test, and
-`dx docs` fails. Add the folder to `srcs` yourself with a `glob`:
+A module often loads its functions from a folder such as `Public/`:
+
+```powershell
+Get-ChildItem -Path (Join-Path $PSScriptRoot 'Public') -Filter '*.ps1' | ForEach-Object { . $_.FullName }
+```
+
+`dx generate` puts the scripts of that folder in `srcs` of the library. With
+`-Recurse`, it takes the folders below it too. The folder must be named in the
+`Get-ChildItem` line, below `$PSScriptRoot`. When the module names it through a
+variable, add the folder to `srcs` yourself:
 
 ```starlark
 load("@rules_dx//powershell:defs.bzl", "powershell_library")
@@ -71,9 +77,8 @@ powershell_library(
 )
 ```
 
-Then run `dx generate --apply`. It keeps the `glob`, and new scripts in the
-folder join the library. Do not list the scripts one by one: `dx generate` takes
-out each line that has no `# keep`.
+`dx generate` keeps the `glob`. Do not list the scripts one by one: it takes out
+each line that has no `# keep`.
 
 A PowerShell file that no other target lists goes in a
 `powershell_source_library` named `powershell_files`, so dx checks it. When a module in
@@ -116,8 +121,10 @@ powershell_test(
 - To run some of the tests, name them as `Describe.Context.It`, or give a part of
   that: `dx test //:greeter_test -- --test_filter=Get-Greeting.greets`. A name that
   holds a placeholder such as `<Name>` matches as you wrote it, not with its value.
-- A file that the tests read or dot-source goes in `data`. A module that they import
-  through a variable goes in `deps`, on a line that ends with `# keep`.
+- `dx generate` puts a script of the same folder that the tests dot-source in `data`,
+  as in `. "$PSScriptRoot/Helper.ps1"`, and reads the modules it imports. Add any other
+  file that the tests read to `data` yourself. A module that they import through a
+  variable goes in `deps`, on a line that ends with `# keep`.
 
 A script that needs its own setup can run the test files itself. Put the files in
 `data` and `@rules_dx//powershell:dx_coverage` in `deps`:
@@ -131,8 +138,9 @@ Import-Module DxCoverage
 Invoke-DxPester -Path (Join-Path $PSScriptRoot 'Greeter.Describe.ps1')
 ```
 
-`dx generate` does not read the files in `data`. List the modules they need in `deps`
-too, and end each line with `# keep`.
+`dx generate` reads the modules that these files import and writes them in `deps`. A file
+that the script names, as above, also goes in `data`. When the script names it through a
+variable, add it to `data` yourself.
 
 - `Invoke-DxPester` ends the script with exit code 1 when a test fails, or
   when the files hold no test.

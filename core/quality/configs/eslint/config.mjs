@@ -419,6 +419,11 @@ const blockRules = [
 		],
 		rules: biomeFramework,
 	},
+	{ files: ["**/*.{astro,mdx,svelte,vue}"], rules: biomeCore },
+	{
+		files: ["**/*.svelte"],
+		rules: { "prefer-const": "off", "svelte/prefer-const": "error" },
+	},
 	{ files: blocks("js,jsx,mjs,cjs,ts,tsx,mts,cts"), rules: biomeCore },
 	{ files: blocks("js,jsx,mjs,cjs"), rules: biomeJavascript },
 	{ files: blocks("ts,tsx,mts,cts"), rules: biomeTypescript },

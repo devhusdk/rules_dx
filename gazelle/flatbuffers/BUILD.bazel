@@ -28,6 +28,7 @@ go_test(
     name = "flatbuffers_test",
     size = "small",
     srcs = ["lang_test.go"],
+    data = glob(["testdata/**"]),
     embed = [":flatbuffers"],
 )
 

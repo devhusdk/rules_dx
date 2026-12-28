@@ -2,7 +2,7 @@
 
 load("@rules_shell//shell:sh_binary_info.bzl", "ShBinaryInfo")
 load("@rules_shell//shell:sh_info.bzl", "ShInfo")
-load("//core/quality:families/shell_tools_member.bzl", "TOOLS")
+load("//core/quality:families/shell_tools_member.bzl", "HOOKS", "HOOK_ORDER", "TOOLS")
 load("//core/quality:family_hooks.bzl", "upstream_files")
 load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
 
@@ -22,6 +22,8 @@ RECOGNIZER = _shell_sources
 _CFG = real_config(
     tools = TOOLS,
     shard = "shell",
+    hook_order = HOOK_ORDER,
+    context_hooks = HOOKS,
     source_recognizers = [RECOGNIZER],
 )
 

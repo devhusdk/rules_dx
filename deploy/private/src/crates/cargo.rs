@@ -60,10 +60,13 @@ pub(super) fn cargo_toolchain_env(
     }
     let path = lookup::join_around(dirs, run.env().var_os("PATH").unwrap_or_default(), []).ok()?;
     let text = |item: &Path| item.to_string_lossy().into_owned();
+    let sysroot = format!("--sysroot={}", text(rustc.parent()?.parent()?));
     let tool_env = vec![
         ("CARGO".to_owned(), text(&cargo)),
         ("RUSTC".to_owned(), text(&rustc)),
         ("RUSTDOC".to_owned(), text(&rustdoc)),
+        ("RUSTFLAGS".to_owned(), sysroot.clone()),
+        ("RUSTDOCFLAGS".to_owned(), sysroot),
         ("PATH".to_owned(), path.to_string_lossy().into_owned()),
     ];
     Some((cargo, tool_env))

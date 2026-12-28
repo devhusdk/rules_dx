@@ -8,9 +8,10 @@ load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//core:platform.bzl", "msvc_crt_static_flag", "platform_labels")
 load("//core:resources.bzl", "dx_light_resources")
 load("//core/quality:sources.bzl", "single_target")
+load("//core/testing:providers.bzl", "display_label")
 load(":image_checks.bzl", "oci_image")
 load(":program_runfiles.bzl", "ProgramInfo", "program_aspect")
-load(":validate_image.bzl", "IMAGE_BASES", "IMAGE_DEFAULT_BASES", "IMAGE_LABEL_PLATFORMS", "IMAGE_RUNTIMES", "image_options_error")
+load(":validate_image.bzl", "IMAGE_APP_BASES", "IMAGE_BASES", "IMAGE_DEFAULT_BASES", "IMAGE_LABEL_PLATFORMS", "IMAGE_RUNTIMES", "image_options_error")
 
 visibility(["//deploy/private/image_demo"])
 
@@ -31,27 +32,12 @@ def image_binary_name(binary):
         return binary.rsplit(":", 1)[1]
     return binary.rsplit("/", 1)[-1]
 
-def image_default_main(base, binary, package):
-    """Returns the entry script a python or node binary label implies, or None."""
-    ext = {"python": ".py", "node": ".js"}.get(base)
-    if not ext:
-        return None
-    pkg = package
-    if binary.startswith("//"):
-        label = binary[2:]
-        pkg = label.split(":")[0] if ":" in label else label
-    elif not binary.startswith(":"):
-        return None
-    name = image_binary_name(binary)
-    return (pkg + "/" if pkg else "") + name + ext
-
-def image_entrypoint(base, app, main = None, main_class = None, runtime = False):
-    """Returns the image entrypoint and environment for a base; for dotnet only the host, which image_dotnet_entrypoint completes."""
+def image_entrypoint(base, app, main_class = None, runtime = False):
+    """Returns the image entrypoint and environment for a base; for python, node and dotnet only the program, which image_app_entrypoint completes."""
     if base == "python":
-        root = "/app/" + app + ".runfiles/_main"
-        return [("/opt/python" if runtime else "/usr") + "/bin/python3", root + "/" + main], {"PYTHONPATH": root}
+        return [("/opt/python" if runtime else "/usr") + "/bin/python3"], {"PYTHONPATH": "/app/" + app + ".runfiles/_main"}
     if base == "node":
-        return [("/opt/node" if runtime else "/nodejs") + "/bin/node", "/app/" + app + ".runfiles/_main/" + main], {}
+        return [("/opt/node" if runtime else "/nodejs") + "/bin/node"], {}
     if base == "dotnet":
         if runtime:
             return ["/opt/dotnet/dotnet"], {
@@ -63,11 +49,20 @@ def image_entrypoint(base, app, main = None, main_class = None, runtime = False)
         return [("/opt/java" if runtime else "/usr") + "/bin/java", "-cp", "/app/lib/*", main_class or "@/app/lib/main.args"], {}
     return ["/app/" + app], {}
 
-def image_dotnet_entrypoint(host, root, workspace, runtime_config = None, main = ""):
-    """Returns the image entrypoint that runs main, or else the assembly next to runtime_config, from the runfiles in /app of the file root."""
+def image_app_entrypoint(base, program, root, workspace, main):
+    """Returns the image entrypoint in which program runs main, a workspace path, from the runfiles in /app of the file root."""
     runfiles = "/app/" + root + ".runfiles"
-    assembly = main or runtime_config.removesuffix(".runtimeconfig.json") + ".dll"
-    return [host, "exec", "--additionalprobingpath", runfiles, paths.normalize("%s/%s/%s" % (runfiles, workspace, assembly))]
+    options = ["exec", "--additionalprobingpath", runfiles] if base == "dotnet" else []
+    return [program] + options + [paths.normalize("%s/%s/%s" % (runfiles, workspace, main))]
+
+def image_main_error(image, binary, main, files, directories):
+    """Returns why the image cannot run main, or None: main must be one of files or lie in one of directories, all workspace paths."""
+    if not main:
+        return "%s: cannot read the main file of %s. Set main to the workspace path of the file to run." % (image, binary)
+    path = paths.normalize(main)
+    if path in files or [True for directory in directories if path.startswith(directory + "/")]:
+        return None
+    return "%s: %s is not in the image. Set main to the workspace path of a file in the runfiles of %s." % (image, main, binary)
 
 _EXTRA_RUSTC_FLAG = str(Label("@rules_rust//rust/settings:extra_rustc_flag"))
 
@@ -92,12 +87,40 @@ def image_program_link(root, workspace, short_path, program):
     path = paths.normalize("%s.runfiles/%s/%s" % (root, workspace, short_path))
     return path, "../" * path.count("/") + program
 
+_MainFileInfo = provider(
+    doc = "The file a script or .NET binary runs.",
+    fields = {"main": "String: its workspace path, or None."},
+)
+
+def _main_file_aspect_impl(target, ctx):
+    if OutputGroupInfo in target:
+        configs = getattr(target[OutputGroupInfo], "runtimeconfig_json", depset()).to_list()
+        if configs:
+            return [_MainFileInfo(main = configs[0].short_path.removesuffix(".runtimeconfig.json") + ".dll")]
+    for name in ["main", "entry_point"]:
+        main = getattr(ctx.rule.attr, name, None)
+        if type(main) == "Target":
+            files = main[DefaultInfo].files.to_list()
+            if len(files) == 1 and not files[0].is_directory:
+                return [_MainFileInfo(main = files[0].short_path)]
+    upstream = single_target(getattr(ctx.rule.attr, "upstream", None))
+    if upstream != None and _MainFileInfo in upstream:
+        return [upstream[_MainFileInfo]]
+    return [_MainFileInfo(main = None)]
+
+_main_file_aspect = aspect(
+    implementation = _main_file_aspect_impl,
+    attr_aspects = ["upstream"],
+    doc = "Collects the file that the binary of an image runs.",
+)
+
 _AppInfo = provider(
     doc = "How an image's binary is laid out in /app.",
     fields = {
+        "binary": "Label: the binary.",
         "links": "Dict of String to String: path in /app of a runfile that is the program itself to the relative link target.",
+        "main": "String: workspace path of the file the binary runs, or None.",
         "root": "String: name of the file in /app that the runfiles folder is named after.",
-        "runtime_config": "File: the .runtimeconfig.json of a .NET binary, or None.",
     },
 )
 
@@ -110,9 +133,6 @@ def _for_platform_impl(ctx):
     kept = []
     links = {}
     root = files[0].basename
-    runtime_configs = []
-    if OutputGroupInfo in binary:
-        runtime_configs = getattr(binary[OutputGroupInfo], "runtimeconfig_json", depset()).to_list()
     for f in runfiles.files.to_list():
         if f in same:
             path, target = image_program_link(root, ctx.workspace_name, f.short_path, program.executable.basename)
@@ -129,9 +149,10 @@ def _for_platform_impl(ctx):
             ),
         ),
         _AppInfo(
+            binary = binary.label,
             links = links,
+            main = binary[_MainFileInfo].main,
             root = root,
-            runtime_config = runtime_configs[0] if runtime_configs else None,
         ),
     ]
 
@@ -141,7 +162,7 @@ _for_platform = rule(
     attrs = {
         "binary": attr.label(
             doc = "Binary built for the platform.",
-            aspects = [program_aspect],
+            aspects = [program_aspect, _main_file_aspect],
             cfg = _platform_transition,
             mandatory = True,
         ),
@@ -179,32 +200,38 @@ _program_links = rule(
     },
 )
 
-def _dotnet_entrypoint_impl(ctx):
+def _app_entrypoint_impl(ctx):
     app = ctx.attr.binary[_AppInfo]
-    if not ctx.attr.main and not app.runtime_config:
-        fail("%s: %s has no .runtimeconfig.json; set main on oci_image_from_binary to the workspace path of the assembly" % (ctx.label.name, ctx.attr.binary.label))
+    main = ctx.attr.main or app.main
+    runfiles = ctx.attr.binary[DefaultInfo].default_runfiles
+    files = {link.path: True for link in runfiles.symlinks.to_list()}
+    directories = []
+    for f in runfiles.files.to_list():
+        if f.is_directory:
+            directories.append(f.short_path)
+        else:
+            files[f.short_path] = True
+    error = image_main_error(ctx.attr.image, display_label(app.binary), main, files, directories)
+    if error:
+        fail(error)
     out = ctx.actions.declare_file(ctx.label.name + ".txt")
-    entrypoint = image_dotnet_entrypoint(
-        ctx.attr.host,
-        app.root,
-        ctx.workspace_name,
-        app.runtime_config.short_path if app.runtime_config else None,
-        ctx.attr.main,
-    )
+    entrypoint = image_app_entrypoint(ctx.attr.base, ctx.attr.program, app.root, ctx.workspace_name, main)
     ctx.actions.write(out, "\n".join(entrypoint) + "\n")
     return [DefaultInfo(files = depset([out]))]
 
-_dotnet_entrypoint = rule(
-    implementation = _dotnet_entrypoint_impl,
-    doc = "Writes the entrypoint that runs the assembly of a .NET binary, one word per line.",
+app_entrypoint = rule(
+    implementation = _app_entrypoint_impl,
+    doc = "Writes the entrypoint that runs the main file of a python, node or .NET binary, one word per line.",
     attrs = {
+        "base": attr.string(doc = "Name of the base image.", mandatory = True, values = IMAGE_APP_BASES),
         "binary": attr.label(
             doc = "The binary built for the platform.",
             mandatory = True,
             providers = [_AppInfo],
         ),
-        "host": attr.string(doc = "Path in the image of the dotnet host.", mandatory = True),
-        "main": attr.string(doc = "Workspace path of the assembly to run instead of the binary's own."),
+        "image": attr.string(doc = "Label of the image, for messages.", mandatory = True),
+        "main": attr.string(doc = "Workspace path of the file to run instead of the binary's own."),
+        "program": attr.string(doc = "Path in the image of the interpreter or host that runs the file.", mandatory = True),
     },
 )
 
@@ -363,16 +390,15 @@ _image_base = rule(
 
 def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"], tags = None, main = None, main_class = None, runtime = False, structure_tests = [], visibility = None, testonly = None, target_compatible_with = None):
     """Builds an OCI image holding binary and its runfiles under /app."""
-    if not main and type(binary) == "string":
-        main = image_default_main(base, binary, native.package_name())
     if type(platforms) == "list":
         platforms = [str(label) for label in platform_labels(platforms)]
     error = image_options_error(binary, base, platforms, main, main_class, runtime)
     if error != "":
         fail(error + " (in " + native.package_name() + ":" + name + ")")
     app = image_binary_name(binary)
-    entrypoint, env = image_entrypoint(base, app, main, main_class, runtime)
+    entrypoint, env = image_entrypoint(base, app, main_class, runtime)
     single = len(platforms) == 1
+    image_label = "//%s:%s" % (native.package_name(), name)
 
     images = []
     for label in platforms:
@@ -414,12 +440,15 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 package_dir = "/app",
             )
         image_command = entrypoint
-        if base == "dotnet":
-            _dotnet_entrypoint(
+        if base in IMAGE_APP_BASES:
+            app_entrypoint(
                 name = name + "_entrypoint" + suffix,
+                base = base,
                 binary = name + "_binary" + suffix,
-                host = entrypoint[0],
+                image = image_label,
                 main = main,
+                program = entrypoint[0],
+                tags = tags or [],
             )
             image_command = name + "_entrypoint" + suffix
         layers = [name + "_layer" + suffix]
@@ -441,7 +470,7 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
         bases = ["cc"] if runtime else [base] if base else IMAGE_DEFAULT_BASES
         _image_base(
             name = name + "_base" + suffix,
-            image = "//%s:%s" % (native.package_name(), name),
+            image = image_label,
             bases = {str(Label(IMAGE_BASES[option][platform])): option for option in bases},
             layers = layers,
             program = entrypoint[0],

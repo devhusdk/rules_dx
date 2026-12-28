@@ -98,6 +98,12 @@ type ccLang struct {
 }
 
 func (l *ccLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
+	if folder, ok := common.FlutterDesktopFolder(args.Config, args.Rel); ok {
+		if folder == args.Rel {
+			common.NoticeSkippedFile(folder, "is in no target: the Flutter tool builds it, and rules_dx has no Flutter desktop app rule yet")
+		}
+		args.RegularFiles, args.GenFiles, args.Subdirs = nil, nil, nil
+	}
 	result := l.SingleLang.GenerateRules(args)
 	settleOwnHeaders(args, result, l)
 	return result

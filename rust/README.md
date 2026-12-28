@@ -640,6 +640,26 @@ brings the `wasm_bindgen` crate, it is added to `deps`, so
 already brings it, it is not added; a binary that also uses it in its own code
 lists `@rules_dx//rust:wasm_bindgen` in `deps`.
 
+In a library, put the crate behind the same condition. Otherwise `dx check`
+reports it as unused, because it checks the library for your machine:
+
+```starlark
+load("@rules_dx//rust:defs.bzl", "rust_library")
+
+rust_library(
+    name = "page",
+    srcs = ["page.rs"],
+    deps = select({
+        "@platforms//cpu:wasm32": ["@rules_dx//rust:wasm_bindgen"],
+        "//conditions:default": [],
+    }),
+)
+```
+
+The condition needs the `platforms` module. `dx generate --apply` adds it to
+`MODULE.bazel`. `dx check` does not list findings in the browser-only code of a
+library.
+
 The bindings load in a browser as an ES module. For another place, set `target`
 to `bundler`, `nodejs`, `no-modules` or `deno`. `bindgen_flags` go to the
 wasm-bindgen program:

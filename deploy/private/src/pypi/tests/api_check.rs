@@ -2,7 +2,9 @@ use crate::Env;
 use crate::api_compat::Outcome;
 use crate::pypi::PypiApiCheck;
 use crate::pypi::api_check::{griffe_changes, griffe_outcome, pypi_api_check, pypi_previous_wheel};
-use crate::test_support::{scratch_dir, stub_tool};
+use crate::stage::resolve_runfile;
+use crate::test_support::{runfiles_env, scratch_dir, stub_tool};
+use std::env;
 use std::fs;
 use std::path::Path;
 
@@ -51,8 +53,60 @@ fn api_check_with_a_git_baseline_runs_griffe_against_the_tag() {
 }
 
 #[test]
+fn api_check_with_the_pinned_griffe() {
+    let path = dx_testing::path_prepended(dx_test_git::git_program().parent());
+    let env = runfiles_env(&[("PATH", path.to_str())]);
+    let tool = resolve_runfile(&env, &env::var("DX_GRIFFE_CHECK").expect("griffe_check"))
+        .expect("pinned tool");
+    let scratch = scratch_dir();
+    let repo = scratch.path().join("repo");
+    let library = "def hello(): ...\n\n\ndef bye(): ...\n";
+    let _unused1 = dx_testing::write_at(&repo, "src/pkg/__init__.py", library);
+    dx_test_git::init_main(&repo, &repo);
+    dx_test_git::commit_all(&repo, &repo, "x");
+    dx_test_git::tag(&repo, &repo, "v1.2.0");
+    let check = PypiApiCheck {
+        mode: "fail",
+        baseline: "git",
+        package: "pkg",
+        src: "src",
+        griffe_rloc: "",
+        attestations_rloc: "",
+    };
+    for (source, removed) in [
+        (library, None),
+        (
+            "def hello(): ...\n",
+            Some("pkg.bye: Public object was removed"),
+        ),
+    ] {
+        let _unused3 = dx_testing::write_at(&repo, "src/pkg/__init__.py", source);
+        let outcome = pypi_api_check(
+            &env,
+            &tool,
+            ("pkg", "1.3.0"),
+            Path::new("unused.whl"),
+            &check,
+            &repo,
+        )
+        .expect("ran");
+        let Outcome::Compared { previous, changes } = outcome else {
+            panic!("{outcome:?}");
+        };
+        assert_eq!(previous, "1.2.0");
+        assert_eq!(changes.len(), usize::from(removed.is_some()), "{changes:?}");
+        assert!(
+            changes
+                .iter()
+                .all(|change| removed.is_some_and(|text| change.ends_with(text))),
+            "{changes:?}"
+        );
+    }
+}
+
+#[test]
 fn griffe_output_counts_one_breaking_change_per_line() {
-    let text = "src/a.py:3: a.f: Parameter was removed\nsrc/b.py:9: b.g: Public object was removed\nnote: x\n";
+    let text = "src/a.py:3: a.f: Parameter was removed\nsrc/b.pyi:9: b.g: Public object was removed\nnote: x\n";
     assert_eq!(griffe_changes(text).len(), 2);
 }
 
@@ -72,7 +126,6 @@ fn griffe_output_keeps_unchecked_modules_apart_from_breaking_changes() {
     for (success, output, changes) in [
         (true, "", vec![]),
         (false, breaking, vec![breaking.to_owned()]),
-        (false, "boom", vec!["griffe failed: boom".to_owned()]),
     ] {
         assert_eq!(
             run(success, output),
@@ -82,6 +135,14 @@ fn griffe_output_keeps_unchecked_modules_apart_from_breaking_changes() {
             }
         );
     }
+    assert_eq!(
+        run(false, "boom"),
+        Outcome::ToolFailed {
+            previous: "1.2.0".to_owned(),
+            tool: "griffe",
+            lines: vec!["boom".to_owned()],
+        }
+    );
 }
 
 #[test]

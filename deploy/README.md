@@ -1452,14 +1452,12 @@ image runs the base's own, or the `runtime` layer's.
   needs it does not start.
   Without it, the image uses `static` when the binary can start there and
   `cc` when the binary needs glibc.
-- `main`: the entry script of a `python` or `node` base. Defaults to the
-  binary's package and name with `.py` or `.js`, so `//app:server` runs
-  `app/server.py` and `//app/server` runs `app/server/server.py`. Set it to the
-  workspace path of the script when the script has another name. The build does
-  not notice a wrong path, and the container then stops at once. A `dotnet`
-  base runs the assembly the binary builds, whatever its name and framework.
-  Set `main` to the workspace path of another assembly in the binary's
-  runfiles to run that one instead.
+- `main`: the workspace path of the file that a `python`, `node` or `dotnet`
+  base runs, such as `app/server.py`. Defaults to the main script of the
+  `python_binary` or `javascript_binary`, the compiled main of the
+  `typescript_binary`, or the assembly that a .NET binary builds. Set it to run
+  another file in the binary's runfiles. The build fails when the file is not
+  there, or when the binary does not name its main file.
 - `main_class`: the class of a `java` base. Defaults to the `main_class` of
   the `java_binary`, written to an argument file next to the jars.
 - `runtime`: `True` or `False`, for the `python`, `java`, `node` and
@@ -2123,6 +2121,10 @@ the breaking changes.
 
 A first release passes. When the earlier release cannot be fetched, the check
 prints why and is skipped. The tools are pinned and come with the rule.
+
+When the tool itself fails, for example because the code does not compile, the
+run prints the tool's errors and says that nothing was compared. `fail`
+refuses the run unless the major version goes up. `warn` lets it pass.
 
 griffe reads Python source with Python 3.12. A public module that it cannot
 parse, for example because of newer syntax, is not compared. If its source

@@ -315,26 +315,9 @@ on Linux, `libgreet_shared.dylib` on macOS and `greet_shared.dll` on Windows. Se
 ## Tests
 
 Name a test file `<name>_test.cpp`. `dx generate` then writes a `cc_test` for
-it. A file named `test_<name>.cpp` gets no `cc_test`: it joins a `cc_library`,
-and `dx test` does not run it. `dx test` still passes, even when it finds no
-tests at all. Rename such files, or replace that `cc_library` in the
-`BUILD.bazel` file of their folder with a test:
-
-```starlark
-load("@rules_dx//cc:defs.bzl", "cc_test")
-
-cc_test(
-    name = "geometry_test",
-    srcs = glob(["test_*.cpp"]),
-    deps = [
-        "@googletest//:gtest_main",  # keep
-    ],
-)
-```
-
-This makes one test from all the files. `dx generate --apply` adds your own
-libraries to `deps`. It does not add `gtest_main`, the `main` of a GoogleTest
-program, to a test you write.
+it. A file named `test_<name>.cpp` gets one too when it has a `main` or
+includes GoogleTest, Catch2 or doctest. Without either, it joins a
+`cc_library`.
 
 A `cc_test` that links GoogleTest and has no test case fails. A filter that
 matches nothing, or a disabled test, does not. A program without GoogleTest

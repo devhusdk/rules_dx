@@ -2,7 +2,7 @@
 mod tests {
     use dx_archive::gzip;
     use dx_archive_testing::RawTar;
-    use dx_lock::{Download, Error, Lock, Outcome, Scratch, Spec};
+    use dx_lock::{Download, Error, Lock, Outcome, Resolver as _, Scratch, Spec};
     use dx_lock_testing::{FixtureFetch, NoFetch};
     use elixir_lock::Hex;
     use std::fs;
@@ -299,7 +299,7 @@ end
             dx_test_scratch::write_file(
                 &scratch.tmp(),
                 "git_deps.json",
-                "{\"cowlib\": [\"ranch\"], \"ranch\": []}",
+                "{\"cowlib\": [false, [\"ranch\"]], \"ranch\": [false, []]}",
             );
             Ok(())
         };
@@ -341,6 +341,82 @@ end
     }
 
     #[test]
+    fn a_git_package_without_code_is_locked_as_files() {
+        let manifest = |folder: &str, options: &str| {
+            mix_exs(&format!(
+                "{{:cowlib, github: \"ninenines/cowlib\", sparse: \"{folder}\"{options}}}, {{:ranch, github: \"a/ranch\"}}"
+            ))
+        };
+        let mix_lock = |folder: &str| {
+            git_lock(
+                "https://github.com/ninenines/cowlib",
+                &format!("sparse: \"{folder}\", depth: 1"),
+            )
+        };
+        let assets = ", app: false, compile: false";
+        let dir = set(&[
+            ("mix.exs", &manifest("lib", assets)),
+            ("mix.lock", &mix_lock("lib")),
+        ]);
+        let served = repository();
+        let relock = |has_code: bool| {
+            lock_from(dir.path(), &served, move |scratch: &Scratch| {
+                dx_test_scratch::write_file(
+                    &scratch.tmp(),
+                    "git_deps.json",
+                    &format!(
+                        "{{\"cowlib\": [{}, []], \"ranch\": [false, []]}}",
+                        !has_code
+                    ),
+                );
+                Ok(())
+            })
+        };
+        let cowlib = || {
+            let text = fs::read_to_string(dir.path().join(spec().lock_name())).expect("lock");
+            let package = Lock::from_json(&text).expect("lock").packages.remove(0);
+            let folder = package
+                .extra
+                .get("sparse")
+                .and_then(|value| value.as_str())
+                .map(str::to_owned);
+            (
+                folder,
+                package.extra.contains_key("assets"),
+                package.provides,
+            )
+        };
+        let files = |folder: &str| (Some(folder.to_owned()), true, Vec::<String>::new());
+
+        assert_eq!(relock(false), Ok(Outcome::Written));
+        assert_eq!(cowlib(), files("lib"));
+
+        dx_test_scratch::write_file(
+            dir.path(),
+            "mix.exs",
+            &format!("{}\n", manifest("lib", assets)),
+        );
+        assert_eq!(lock(dir.path()), Ok(Outcome::Written), "mix is not needed");
+        assert_eq!(cowlib(), files("lib"));
+
+        dx_test_scratch::write_file(dir.path(), "mix.exs", &manifest("src", assets));
+        dx_test_scratch::write_file(dir.path(), "mix.lock", &mix_lock("src"));
+        assert_eq!(relock(false), Ok(Outcome::Written));
+        assert_eq!(cowlib(), files("src"));
+
+        dx_test_scratch::write_file(dir.path(), "mix.exs", &manifest("src", ""));
+        let error = lock(dir.path()).expect_err("other options").to_string();
+        assert!(
+            error.contains("cowlib is locked with other `app` and `compile` options"),
+            "{error}"
+        );
+        assert_eq!(relock(true), Ok(Outcome::Written));
+        let (_, is_assets, provides) = cowlib();
+        assert!(!is_assets);
+        assert_eq!(provides, ["Cow", "app:cowlib", "cow_http"]);
+    }
+
+    #[test]
     fn a_git_package_that_is_no_whole_github_repository_fails() {
         for (source, options, reason) in [
             (
@@ -350,8 +426,8 @@ end
             ),
             (
                 "https://github.com/a/cowlib.git",
-                "sparse: \"apps/cowlib\"",
-                "entry cowlib sets sparse, which dx can't lock",
+                "subdir: \"apps/cowlib\"",
+                "entry cowlib sets subdir, which dx can't lock",
             ),
         ] {
             let text = git_lock(source, options);
@@ -392,6 +468,42 @@ end
         let names =
             ["Other", "Other.Client", "app:other", "other", "other_http"].map(str::to_owned);
         assert_eq!(provides, Ok(names.to_vec()));
+    }
+
+    #[test]
+    fn c_code_that_dx_does_not_build_gives_a_warning() {
+        for (name, file, want) in [
+            ("jiffy", "c_src/jiffy.c", true),
+            ("exqlite", "c_src/sqlite3_nif.c", false),
+            ("cowlib", "src/cowlib.erl", false),
+        ] {
+            let served = release(
+                &format!("{{<<\"app\">>,<<\"{name}\">>}}.\n"),
+                &[(file, b"")],
+            );
+            let mix_lock = format!(
+                "%{{\n  \"{name}\": {{:hex, :{name}, \"1.0.0\", \"\", [:rebar3], [], \"hexpm\", \"{}\"}},\n}}\n",
+                dx_digest::sha256_hex(&served.0)
+            );
+            let dir = set(&[
+                ("mix.exs", &mix_exs(&format!("{{:{name}, \"1.0.0\"}}"))),
+                ("mix.lock", &mix_lock),
+            ]);
+            let spec = spec();
+            let hex = Hex::new(&spec, &served, |_: &Scratch| Err(Error::new("mix ran")));
+            assert_eq!(
+                dx_lock_testing::lock(&spec, dir.path(), &hex, &NoFetch),
+                Ok(Outcome::Written)
+            );
+            let text = fs::read_to_string(dir.path().join(spec.lock_name())).expect("lock");
+            let warnings = hex.warnings(&Lock::from_json(&text).expect("lock"));
+            let annotation = format!("hex.annotation(package = \"{name}\"");
+            assert_eq!(warnings.len(), usize::from(want), "{name}");
+            assert!(
+                warnings.iter().all(|warning| warning.contains(&annotation)),
+                "{warnings:?}"
+            );
+        }
     }
 
     #[test]

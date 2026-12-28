@@ -1,0 +1,1 @@
+test_shape.cpp includes <gtest/gtest.h> from the Bazel module googletest, which MODULE.bazel does not declare: unless your own target provides it, run `dx add --apply bazel:googletest <version>`

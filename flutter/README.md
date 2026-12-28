@@ -195,3 +195,45 @@ flutter.use_sdk(name = "next")
 
 To use it for one build, pass `--@rules_dx//flutter:sdk=next`. If you name an
 SDK that you did not declare, the build fails and lists the names you can use.
+
+### Your own Flutter checkout
+
+To build with the framework of your flutter/flutter checkout and the engine of a
+release, add this to `MODULE.bazel`:
+
+```python
+bazel_dep(name = "rules_flutter", version = "0.4.1")
+
+local_framework = use_repo_rule("@rules_flutter//flutter:local_sdk.bzl", "flutter_local_framework")
+
+local_framework(name = "my_framework")
+
+flutter = use_extension("@rules_dx//flutter:extensions.bzl", "flutter")
+flutter.custom_framework(
+    name = "mine",
+    flutter_version = "3.50.2",
+    framework = "@my_framework",
+)
+flutter.use_sdk(name = "mine")
+```
+
+Then put the path of your checkout in `user.bazelrc`:
+
+```text
+common --repo_env=FLUTTER_CHECKOUT=/home/me/flutter
+```
+
+The next build uses your edits to the framework.
+
+If you also built the engine in the checkout, you need only the path and these
+lines:
+
+```python
+flutter = use_extension("@rules_dx//flutter:extensions.bzl", "flutter")
+flutter.checkout(name = "local")
+flutter.use_sdk(name = "local")
+```
+
+For `flutter.custom_engine` and `flutter.custom_sdk`, see
+[Replacing one half](https://github.com/aran/rules_flutter#replacing-one-half)
+in the rules_flutter README.

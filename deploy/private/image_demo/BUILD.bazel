@@ -92,7 +92,6 @@ oci_image_from_binary(
     name = "image_py",
     base = "python",
     binary = ":hello_py",
-    main = "deploy/private/image_demo/hello.py",
 )
 
 java_binary(
@@ -117,7 +116,6 @@ oci_image_from_binary(
     name = "image_node",
     base = "node",
     binary = ":hello_node",
-    main = "deploy/private/image_demo/hello.js",
 )
 
 csharp_binary(
@@ -155,7 +153,6 @@ oci_image_from_binary(
     name = "image_py_runtime",
     base = "python",
     binary = ":hello_py",
-    main = "deploy/private/image_demo/hello.py",
     runtime = True,
     target_compatible_with = ["@platforms//os:linux"],
 )
@@ -172,7 +169,6 @@ oci_image_from_binary(
     name = "image_node_runtime",
     base = "node",
     binary = ":hello_node",
-    main = "deploy/private/image_demo/hello.js",
     runtime = True,
     target_compatible_with = ["@platforms//os:linux"],
 )

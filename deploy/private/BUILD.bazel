@@ -35,7 +35,7 @@ load(":hex.bzl", "hex_deploy")
 load(":hex_tests.bzl", "hex_unit_tests")
 load(":homebrew.bzl", "homebrew_tap_deploy")
 load(":homebrew_tests.bzl", "homebrew_unit_tests")
-load(":image_tests.bzl", "image_base_tests", "image_unit_tests")
+load(":image_tests.bzl", "image_base_tests", "image_missing_main_tests", "image_unit_tests")
 load(":linux_package_tests.bzl", "linux_package_unit_tests")
 load(":luarocks.bzl", "luarocks_deploy")
 load(":luarocks_tests.bzl", "luarocks_unit_tests")
@@ -480,10 +480,12 @@ rust_test(
         ":maven_api_old_lib",
         ":maven_demo_lib",
         ":npm_demo_config",
+        "//core/quality/tools/python:griffe_check",
         "//deploy/private/pins:apidiff",
         "//deploy/private/pins:cargo_semver_checks",
         "//deploy/private/pins:japicmp",
         "//deploy/private/release/cosign",
+        "//javascript/private/quality/bin:api_extractor",
         "//tools/testing/stub_tool",
         "@ruby//:files",
         "@ruby//:ruby_file",
@@ -496,7 +498,9 @@ rust_test(
     ],
     env = {
         "APIDIFF_BIN": "$(rlocationpath //deploy/private/pins:apidiff)",
+        "DX_API_EXTRACTOR": "$(rlocationpath //javascript/private/quality/bin:api_extractor)",
         "DX_COSIGN_BIN": "$(rootpath //deploy/private/release/cosign)",
+        "DX_GRIFFE_CHECK": "$(rlocationpath //core/quality/tools/python:griffe_check)",
         "DX_NPM_CONFIG": "$(rlocationpath :npm_demo_config)",
         "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
         "DX_TEST_CARGO": "$(rlocationpath @rules_rust//cargo:current_cargo_toolchain)",
@@ -1808,6 +1812,8 @@ oci_deploy(
 image_unit_tests(name = "image_unit")
 
 image_base_tests(name = "image_base_tests")
+
+image_missing_main_tests(name = "image_missing_main")
 
 oci_unit_tests(name = "oci_unit")
 

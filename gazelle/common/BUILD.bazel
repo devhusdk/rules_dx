@@ -146,6 +146,7 @@ go_library(
         "external_npm.go",
         "external_pub.go",
         "external_python.go",
+        "flutter.go",
         "generated.go",
         "gitignore.go",
         "htmlscripts.go",

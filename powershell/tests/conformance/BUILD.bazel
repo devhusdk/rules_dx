@@ -206,6 +206,7 @@ json_library(
 powershell_source_library(
     name = "powershell_sources",
     srcs = [
+        "early_exit_test.ps1",
         "empty_test.ps1",
         "fail_test.ps1",
         "pass_test.ps1",

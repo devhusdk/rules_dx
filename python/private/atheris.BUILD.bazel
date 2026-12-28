@@ -1,0 +1,96 @@
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@rules_cc//cc:cc_import.bzl", "cc_import")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python/cc:py_extension.bzl", "py_extension")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["LICENSE"])
+
+_SOURCES = [
+    "__init__",
+    "function_hooks",
+    "import_hook",
+    "instrument_bytecode",
+    "utils",
+    "version_dependent",
+]
+
+[
+    copy_file(
+        name = module + "_py",
+        src = "src/" + module + ".py",
+        out = "atheris/" + module + ".py",
+    )
+    for module in _SOURCES
+]
+
+_EXTENSIONS = {
+    "core_with_libfuzzer": [
+        "core.cc",
+        "counters.cc",
+        "tracer.cc",
+        "util.cc",
+        "timeout.cc",
+    ],
+    "custom_crossover": [
+        "custom_crossover.cc",
+        "custom_crossover_module.cc",
+    ],
+    "custom_mutator": [
+        "custom_mutator.cc",
+        "custom_mutator_module.cc",
+    ],
+    "native": [
+        "atheris.cc",
+        "util.cc",
+        "fuzzed_data_provider.cc",
+        "codetable_gen.cc",
+    ],
+}
+
+[
+    cc_library(
+        name = module + "_cc",
+        srcs = ["src/native/" + source for source in sources] + glob(["src/native/*.h"]),
+        copts = ["-w"],
+        local_defines = [
+            "ATHERIS_MODULE_NAME=" + module,
+            "PYBIND11_DETAILED_ERROR_MESSAGES=1",
+            "VERSION_INFO=\\\"3.0.0\\\"",
+        ],
+        target_compatible_with = select({
+            "@platforms//os:windows": ["@platforms//:incompatible"],
+            "//conditions:default": [],
+        }),
+        deps = [
+            "@dx_pybind11//:headers",
+            "@rules_python//python/cc:current_py_cc_headers",
+        ] + ([":fuzzer_no_main"] if module == "core_with_libfuzzer" else []),
+        alwayslink = True,
+    )
+    for module, sources in _EXTENSIONS.items()
+]
+
+[
+    py_extension(
+        name = module,
+        module_name = "atheris/" + module,
+        deps = [":" + module + "_cc"],
+    )
+    for module in _EXTENSIONS
+]
+
+cc_import(
+    name = "fuzzer_no_main",
+    static_library = "@llvm//runtimes/compiler-rt:clang_rt.fuzzer_no_main.static",
+    alwayslink = True,
+)
+
+py_library(
+    name = "atheris",
+    srcs = [":" + module + "_py" for module in _SOURCES],
+    data = [":" + module for module in _EXTENSIONS],
+    imports = ["."],
+)

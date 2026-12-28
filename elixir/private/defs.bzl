@@ -1,10 +1,13 @@
 """Elixir rules: applications, tests, benchmarks and escripts."""
 
-load("//core:entry.bzl", "dx_require_srcs")
+load("//core:entry.bzl", "dx_infer_main", "dx_main_candidates", "dx_require_srcs")
+load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
+load("//core:platform_key.bzl", "only_on")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_declare_checked", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_split_output_kwargs", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
+load("//elixir/private:fuzz_program.bzl", "beam_fuzz_program", "split_platform_kwargs")
 load("//erlang:defs.bzl", "erlang_escript_archive")
 load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
 load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "nif_priv")
@@ -174,3 +177,23 @@ def elixir_bench(name, *, srcs, tags = None, deps = None, **kwargs):
     """elixir_test run by dx bench: DxBench.run in srcs runs Benchee and writes dx-bench.json."""
     dx_require_srcs("elixir_bench", name, srcs)
     dx_lib_bench_test(name, _elixir_benchmark_lib, elixir_test, dict(kwargs, srcs = srcs, deps = deps), tags = tags)
+
+def elixir_fuzz_test(name, *, srcs = None, main = None, tags = None, visibility = None, **kwargs):
+    """Fuzzes the Elixir harness in main with ex_fuzz under dx fuzz. main is name.exs, else the single src, and calls DxFuzz.fuzz."""
+    main = dx_infer_main("elixir_fuzz_test", name, main, srcs, dx_main_candidates(name, ".exs"))
+    sources = list(srcs or [])
+    if main not in sources:
+        sources.append(main)
+    deps = kwargs.pop("deps", None) or []
+    platform_kwargs, kwargs = split_platform_kwargs(kwargs)
+    dx_fuzz_test(
+        name,
+        elixir_library,
+        {"srcs": sources},
+        tags = tags,
+        visibility = visibility,
+        fuzz_rule = beam_fuzz_program,
+        fuzz_kwargs = platform_kwargs | {"data": kwargs.get("data") or [], "deps": deps, "script": main},
+        compatible_with = only_on([Label("@platforms//os:linux")]),
+        **kwargs,
+    )

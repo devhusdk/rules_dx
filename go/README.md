@@ -69,6 +69,10 @@ To run other protoc plugins, list their `go_proto_compiler` targets in `compiler
 A `go_test` without a test, example, fuzz target or benchmark fails. A filter
 that matches nothing, an empty shard or a skipped test does not.
 
+`runtime.Caller` returns a path without the folder of your checkout, such as
+`logger_test.go`. With `go test` it is an absolute path. In a test, compare only
+the end of the path.
+
 ## Quality
 
 | Check     | Default tools                               |

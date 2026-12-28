@@ -15,6 +15,8 @@ import (
 
 const (
 	mocHdrs = "moc_hdrs"
+	mocSrcs = "moc_srcs"
+	mocExt  = ".moc"
 	forms   = "forms"
 	bridges = "bridges"
 )
@@ -117,6 +119,66 @@ func companionMocHeaders(args language.GenerateArgs, src string, parsed lexCache
 		}
 	}
 	return contents, nil
+}
+
+type qtSources struct {
+	tests map[string]bool
+	mocs  map[string]string
+}
+
+func findQtSources(args language.GenerateArgs, parsed lexCache) (qtSources, error) {
+	found := qtSources{tests: map[string]bool{}, mocs: map[string]string{}}
+	programs := programSources(args)
+	for _, src := range args.RegularFiles {
+		if !IsSource(src) {
+			continue
+		}
+		content, err := common.ReadSource(filepath.Join(args.Dir, src))
+		if err != nil {
+			return found, err
+		}
+		file := parsed.get(content)
+		if file.definesQtTest() && !programs[src] {
+			found.tests[src] = true
+		}
+		output := strings.TrimSuffix(src, path.Ext(src)) + mocExt
+		if file.definesQtMeta() && slices.Contains(file.quoted, output) {
+			found.mocs[src] = output
+		}
+	}
+	return found, nil
+}
+
+func programSources(args language.GenerateArgs) map[string]bool {
+	sources := map[string]bool{}
+	if args.File == nil {
+		return sources
+	}
+	for _, r := range args.File.Rules {
+		if r.Kind() == BinaryKind || r.Kind() == QtBinaryKind {
+			for _, src := range common.LocalSources(args.File, r, sourcesField) {
+				sources[src] = true
+			}
+		}
+	}
+	return sources
+}
+
+func (q qtSources) isTest(src string) bool { return IsTestSource(src) || q.tests[src] }
+
+func (q qtSources) withoutOutputs(imports []string) []string {
+	outputs := slices.Collect(maps.Values(q.mocs))
+	return slices.DeleteFunc(imports, func(name string) bool { return slices.Contains(outputs, name) })
+}
+
+func (q qtSources) setMocSources(args language.GenerateArgs, r *rule.Rule) {
+	var sources []string
+	for _, src := range r.AttrStrings(sourcesField) {
+		if _, ok := q.mocs[src]; ok {
+			sources = append(sources, src)
+		}
+	}
+	setListed(args, r, mocSrcs, sources, func(name string) bool { return !slices.Contains(args.RegularFiles, name) })
 }
 
 func makeTest(args language.GenerateArgs, name, src string, content []byte, parsed lexCache) (*rule.Rule, error) {

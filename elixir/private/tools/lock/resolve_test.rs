@@ -421,6 +421,51 @@ end
     }
 
     #[test]
+    fn a_package_depends_on_an_optional_package_only_when_that_is_locked() {
+        let release = release("{<<\"app\">>,<<\"demo\">>}.\n", &[]);
+        let sha256 = dx_digest::sha256_hex(&release.0);
+        let entry = |name: &str, deps: &str| {
+            format!(
+                "  \"{name}\": {{:hex, :{name}, \"1.0.0\", \"\", [:mix], [{deps}], \"hexpm\", \"{sha256}\"}},\n"
+            )
+        };
+        let mail = entry(
+            "mail",
+            "{:web, \"~> 1.0\", [hex: :web, repo: \"hexpm\", optional: true]}, {:http, \"~> 1.0\", [hex: :http, repo: \"hexpm\", optional: true]}",
+        );
+        let mix_lock = format!("%{{\n{mail}{}}}\n", entry("web", ""));
+        let dir = set(&[
+            (
+                "mix.exs",
+                &mix_exs("{:mail, \"~> 1.0\"}, {:web, \"~> 1.0\"}"),
+            ),
+            ("mix.lock", &mix_lock),
+        ]);
+        let relock = |root: &Path| lock_from(root, &release, |_| Err(Error::new("mix ran")));
+        assert_eq!(relock(dir.path()), Ok(Outcome::Written));
+        let text = fs::read_to_string(dir.path().join(spec().lock_name())).expect("lock");
+        let deps: Vec<(String, Vec<String>)> = Lock::from_json(&text)
+            .expect("lock")
+            .packages
+            .into_iter()
+            .map(|package| (package.name, package.deps))
+            .collect();
+        assert_eq!(
+            deps,
+            [
+                ("mail".to_owned(), vec!["web".to_owned()]),
+                ("web".to_owned(), Vec::new())
+            ]
+        );
+        dx_test_scratch::write_file(dir.path(), "mix.exs", &mix_exs("{:mail, \"~> 1.0\"}"));
+        let error = relock(dir.path()).expect_err("unused").to_string();
+        assert!(
+            error.contains("web is locked, but nothing needs it"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn only_a_changed_package_is_downloaded_again() {
         let line = MIX_LOCK
             .lines()

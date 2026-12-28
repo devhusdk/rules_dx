@@ -655,6 +655,107 @@ rust_wasm_bindgen_binary(
 )
 ```
 
+The crate exports the functions that have `#[wasm_bindgen]`. It also needs a
+`main`, which can be empty:
+
+```rust
+//! Greets from WebAssembly.
+
+use wasm_bindgen::prelude::wasm_bindgen;
+
+/// Returns a greeting.
+#[wasm_bindgen]
+#[must_use]
+pub fn greet(name: &str) -> String {
+    format!("Hello, {name}!")
+}
+
+fn main() {}
+```
+
+#### Use it in a web page
+
+`javascript_web_app` puts your page, the bindings and the `.wasm` file in one
+folder:
+
+```python
+load("@rules_dx//javascript:defs.bzl", "javascript_web_app")
+
+javascript_web_app(
+    name = "site",
+    bindgen = ":tool_web",
+    html = "index.html",
+)
+```
+
+In `index.html`, import the bindings by their file name and wait for the
+default export, which loads the `.wasm` file:
+
+```html
+<p id="greeting"></p>
+<script type="module">
+  import init, { greet } from "./tool_web.js";
+  await init();
+  document.getElementById("greeting").textContent = greet("Ada");
+</script>
+```
+
+The folder is `bazel-bin/<package>/site`. A browser does not load modules from
+a `file://` page, so serve the folder:
+
+```sh
+dx build //web:site
+python3 -m http.server --directory bazel-bin/web/site
+```
+
+To serve other files with the page, map each one to its path in `assets`, such
+as `assets = {"logo.svg": "images/logo.svg"}`.
+
+#### Use it in Node.js
+
+Build with `target = "nodejs"`, then wrap the target in a
+`javascript_wasm_bindgen_library` so JavaScript targets can depend on it:
+
+```python
+# gazelle:resolve javascript nodeapp/tool_node_bindgen/tool_node :tool_node_js
+
+load("@rules_dx//javascript:defs.bzl", "javascript_binary", "javascript_wasm_bindgen_library")
+load("@rules_dx//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary")
+
+rust_wasm_bindgen_binary(
+    name = "tool_node",
+    srcs = ["main.rs"],
+    target = "nodejs",
+)
+
+javascript_wasm_bindgen_library(
+    name = "tool_node_js",
+    bindgen = ":tool_node",
+)
+
+javascript_binary(
+    name = "greet",
+    srcs = ["greet.mjs"],
+    data = [":tool_node_js"],
+)
+```
+
+The first line tells `dx generate` which target the import comes from. It names
+the module by its path from the workspace root, without `.js`. This is the
+`BUILD.bazel` of the folder `nodeapp`, and `greet.mjs` is next to it:
+
+```js
+import { greet } from "./tool_node_bindgen/tool_node.js";
+
+process.stdout.write(`${greet("Ada")}\n`);
+```
+
+```sh
+dx run //nodeapp:greet
+```
+
+#### Test it in a browser
+
 To test browser code, write `#[wasm_bindgen_test]` cases in a file with a
 `fn main`:
 

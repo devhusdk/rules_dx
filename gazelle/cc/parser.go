@@ -227,9 +227,13 @@ func qtModules(parsed lexCache, contents map[string][]byte) ([]string, error) {
 	return modules, nil
 }
 
-var qtMetaRe = regexp.MustCompile(`\b(Q_OBJECT|Q_GADGET)\b`)
+var qtMetaRe = regexp.MustCompile(`\b(Q_OBJECT|Q_GADGET|Q_NAMESPACE)\b`)
+
+var qtTestMainRe = regexp.MustCompile(`\bQTEST(_GUILESS|_APPLESS)?_MAIN\s*\(`)
 
 func (l lexed) definesQtMeta() bool { return qtMetaRe.Match(l.code) }
+
+func (l lexed) definesQtTest() bool { return qtTestMainRe.Match(l.code) }
 
 func usesQt(parsed lexCache, contents map[string][]byte) bool {
 	for _, content := range contents {

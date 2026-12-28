@@ -1,9 +1,8 @@
 """Unit tests for oci_image_from_binary."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
-load(":image.bzl", "IMAGE_RUNTIME_LAYOUT", "image_app_runfile", "image_binary_name", "image_default_main", "image_entrypoint", "image_runtime_dest")
+load(":image.bzl", "IMAGE_RUNTIME_LAYOUT", "image_app_runfile", "image_binary_name", "image_default_main", "image_dotnet_entrypoint", "image_entrypoint", "image_program_link", "image_runtime_dest")
 load(":validate_image.bzl", "image_options_error")
 
 visibility("private")
@@ -17,6 +16,16 @@ def image_unit_tests(name):
         name = name,
         mode = "unit",
         checks = [
+            expect_equal(
+                "image_program_link links a runfile of the main repository",
+                image_program_link("hello", "_main", "app/hello_upstream", "hello"),
+                ("hello.runfiles/_main/app/hello_upstream", "../../../hello"),
+            ),
+            expect_equal(
+                "image_program_link links a runfile of another repository",
+                image_program_link("hello", "_main", "../tools/hello", "hello"),
+                ("hello.runfiles/tools/hello", "../../hello"),
+            ),
             expect_equal(
                 "image_binary_name reads the target name",
                 image_binary_name("//app:server"),
@@ -48,11 +57,6 @@ def image_unit_tests(name):
                 "app/server/server.py",
             ),
             expect_equal(
-                "image_default_main reads a bare package dotnet label",
-                image_default_main("dotnet", "//app/server", ""),
-                "app/server/server/" + DOTNET_FRAMEWORK + "/server.dll",
-            ),
-            expect_equal(
                 "image_default_main reads a bare package node label",
                 image_default_main("node", "//app/server", ""),
                 "app/server/server.js",
@@ -63,9 +67,9 @@ def image_unit_tests(name):
                 "server.py",
             ),
             expect_equal(
-                "image_default_main names the dotnet assembly of a label",
+                "image_default_main leaves dotnet to the binary",
                 image_default_main("dotnet", "//app:server", "other"),
-                "app/server/" + DOTNET_FRAMEWORK + "/server.dll",
+                None,
             ),
             expect_equal(
                 "image_default_main leaves java alone",
@@ -161,14 +165,34 @@ def image_unit_tests(name):
                 (["/nodejs/bin/node", "/app/server.runfiles/_main/app/server.js"], {}),
             ),
             expect_equal(
-                "image_options_error wants main for dotnet",
+                "image_options_error leaves the dotnet assembly to the binary",
                 image_options_error(":server", "dotnet", [_AMD64]),
-                "oci_image_from_binary: base 'dotnet' needs main, the workspace path of the entry script",
+                "",
             ),
             expect_equal(
-                "image_entrypoint runs dotnet on the assembly in the runfiles",
-                image_entrypoint("dotnet", "server", main = "app/server/net10.0/server.dll"),
-                (["/usr/bin/dotnet", "/app/server.dll.runfiles/_main/app/server/net10.0/server.dll"], {}),
+                "image_dotnet_entrypoint runs the assembly next to the runtime config",
+                image_dotnet_entrypoint("/usr/bin/dotnet", "server.dll.sh", "_main", "app/server/net10.0/Named.Server.runtimeconfig.json"),
+                ["/usr/bin/dotnet", "exec", "--additionalprobingpath", "/app/server.dll.sh.runfiles", "/app/server.dll.sh.runfiles/_main/app/server/net10.0/Named.Server.dll"],
+            ),
+            expect_equal(
+                "image_dotnet_entrypoint runs an assembly of the root package",
+                image_dotnet_entrypoint("/usr/bin/dotnet", "server.dll.sh", "_main", "server/net10.0/server.runtimeconfig.json"),
+                ["/usr/bin/dotnet", "exec", "--additionalprobingpath", "/app/server.dll.sh.runfiles", "/app/server.dll.sh.runfiles/_main/server/net10.0/server.dll"],
+            ),
+            expect_equal(
+                "image_dotnet_entrypoint runs an assembly of another repository",
+                image_dotnet_entrypoint("/usr/bin/dotnet", "server.dll.sh", "_main", "../tools/server/net10.0/server.runtimeconfig.json"),
+                ["/usr/bin/dotnet", "exec", "--additionalprobingpath", "/app/server.dll.sh.runfiles", "/app/server.dll.sh.runfiles/tools/server/net10.0/server.dll"],
+            ),
+            expect_equal(
+                "image_dotnet_entrypoint prefers main",
+                image_dotnet_entrypoint("/usr/bin/dotnet", "server.dll.sh", "_main", "app/server/net10.0/server.runtimeconfig.json", "app/other.dll"),
+                ["/usr/bin/dotnet", "exec", "--additionalprobingpath", "/app/server.dll.sh.runfiles", "/app/server.dll.sh.runfiles/_main/app/other.dll"],
+            ),
+            expect_equal(
+                "image_dotnet_entrypoint runs main without a runtime config",
+                image_dotnet_entrypoint("/usr/bin/dotnet", "server.dll.sh", "_main", main = "app/other.dll"),
+                ["/usr/bin/dotnet", "exec", "--additionalprobingpath", "/app/server.dll.sh.runfiles", "/app/server.dll.sh.runfiles/_main/app/other.dll"],
             ),
             expect_equal(
                 "image_entrypoint runs java from the jar directory",
@@ -210,9 +234,9 @@ def image_unit_tests(name):
             ),
             expect_equal(
                 "image_entrypoint points dotnet at its runtime layer",
-                image_entrypoint("dotnet", "server", main = "a.dll", runtime = True),
+                image_entrypoint("dotnet", "server", runtime = True),
                 (
-                    ["/opt/dotnet/dotnet", "/app/server.dll.runfiles/_main/a.dll"],
+                    ["/opt/dotnet/dotnet"],
                     {"DOTNET_ROOT": "/opt/dotnet", "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT": "1"},
                 ),
             ),

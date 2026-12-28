@@ -38,7 +38,9 @@ To add another package and refresh the lock:
 dx add --apply hex:jason
 ```
 
-The hub holds one `elixir_app` per locked package.
+The hub holds one `elixir_app` per locked package. A package is also built with
+its optional packages that you locked: with `plug` in your `mix.exs`, `swoosh`
+has its `Plug` modules.
 
 ### Packages from git
 
@@ -135,7 +137,8 @@ What `dx generate` reads and skips:
 ### Application settings
 
 A Hex package takes its `application/0` entries, such as `mod:`, from its
-`mix.exs`, so it starts as it does under Mix. To do the same for your own
+`mix.exs`, so it starts as it does under Mix. Its code can also read
+`Mix.Project.config()` while it compiles. To do the same for your own
 target, set `mix_exs = "mix.exs"` on its `elixir_app`.
 
 ### Calls to optional modules

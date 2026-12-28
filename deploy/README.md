@@ -350,8 +350,12 @@ archive_deploy(
 )
 ```
 
-- `app`: required. One executable target. It is the only file in the
-  tarball.
+- `app`: required. One executable target. The tarball holds only the app and
+  the libraries in `runtime`, so the build fails when the app
+  [needs other files](#programs-that-need-other-files).
+- `runtime`: [`native_runtime`](#shared-libraries) targets for the shared
+  libraries the app needs. A library ships beside the app and its notice as
+  `notices/<name>`. Defaults to `[]`.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
 
 Build the files only:
@@ -378,6 +382,66 @@ For an app built with GCC on Linux, `@rules_dx//cc:gcc_linux_glibc` is an
 [`consumer_archive`](#consumer_archive) section explains runtimes.
 
 Example: [shared-rust](../examples/shared-rust/README.md#deploy).
+
+## Programs that need other files
+
+`archive_deploy`, `consumer_archive`, `linux_package_deploy` and
+`appimage_package` copy the program file, not the files Bazel puts beside it
+when it runs. A `python_binary` needs its interpreter and sources, and a
+program with `data` needs those files. When the package would leave such files
+out, the build fails with
+`<app> needs files at run time that the package leaves out: <files>`.
+
+- Package a Python, Java, Node.js or similar program with
+  [`oci_image_from_binary`](#oci_image_from_binary), which ships all its files.
+- For a compiled program with `data`, list the files in `runtime`,
+  `resources`, `extra_files` or the AppImage `data`, and open them at the path
+  where the package puts them.
+
+The check does not cover files that come from another repository unless
+`data` names them.
+
+### Shared libraries
+
+The same four rules read which shared libraries the packaged programs and
+libraries load. Each one must be in the package or be part of every supported
+Linux, macOS or Windows, such as `libc`, `libm`, `/usr/lib` on macOS and
+`kernel32.dll`. Otherwise the build fails and names the library:
+
+```text
+archiver: tool: not shipped and not a system import: ["libpq.so.5"]
+```
+
+Add a `native_runtime` target for the library to `runtime`. Ship the library
+with `app_local`, or use `os_supplied` when the user installs it another way:
+
+```starlark
+load("@rules_dx//deploy:defs.bzl", "archive_deploy", "native_runtime")
+
+native_runtime(
+    name = "libpq",
+    provides = ["libpq.so.5"],
+    redistribution = "os_supplied",
+    source = "the libpq5 package",
+    version = "16",
+)
+
+archive_deploy(
+    name = "tool_deploy",
+    app = ":tool",
+    runtime = [":libpq"],
+)
+```
+
+The [`consumer_archive`](#consumer_archive) section lists the attributes of
+`native_runtime`. For a library that ships, link the program with an rpath to
+the folder where the package puts it, such as `-Wl,-rpath,$ORIGIN`.
+
+`archive_deploy` lets Windows programs load the Visual C++ runtime
+(`vcruntime140.dll`, `msvcp140.dll`) without a setting, because most C++ and
+Rust programs need it. Windows does not include it. Ship it through `runtime`,
+or tell users to install the Visual C++ Redistributable. `consumer_archive`
+fails when it is neither shipped nor `os_supplied`.
 
 ## consumer_archive
 
@@ -409,7 +473,9 @@ bazel build //pkg:ledger_release //pkg:ledger_release_checksum
 `<name>.<format>.sha256`. The app has mode 0755 and every other file mode
 0644, in both formats.
 
-- `app`: required. One executable target, stored at the archive root.
+- `app`: required. One executable target, stored at the archive root. The
+  build fails when it [needs other files](#programs-that-need-other-files)
+  that neither `runtime` nor `resources` lists.
 - `min_runtime`: required. A non-empty requirement such as `glibc-2.34`.
 - `notice`: required. Exactly one file, stored as `NOTICE`.
 - `license_file`: optional. Exactly one file, stored as `LICENSE`.
@@ -466,7 +532,8 @@ The build also checks which libraries the app and each shipped runtime file
 load. Each one (ELF `DT_NEEDED`, Mach-O load command, PE import or delay-load import) must be
 shipped in the archive, be a system library for that format, or be listed in
 an `os_supplied` runtime's `provides`. Otherwise the build fails with
-`<member>: not shipped and not a system import: [...]`. Files that are not
+`<member>: not shipped and not a system import: [...]` and says what to add to
+`runtime`. Files that are not
 binaries are skipped. Set `check_imports = False` to turn the check off.
 
 To ship the pinned GCC's `libstdc++.so.6` and `libgcc_s.so.1`, use
@@ -824,7 +891,10 @@ linux_package_deploy(
 )
 ```
 
-- `binary`: required. The executable to install.
+- `binary`: required. The executable to install. The build fails when it, or
+  a program in `extra_files`,
+  [needs other files](#programs-that-need-other-files) that `extra_files`
+  does not list.
 - `version`: required. The package version, such as `1.2.3`. It must start
   with a digit.
 - `install_path`: where `binary` is installed. Defaults to
@@ -842,6 +912,11 @@ linux_package_deploy(
 - `extra_files`: more files, mapped to absolute install paths. They are
   installed as `0644`. A program that a rule such as `rust_binary` or
   `sh_binary` builds is installed as `0755`.
+- `runtime`: [`native_runtime`](#shared-libraries) targets for the shared
+  libraries that `binary` and `extra_files` need. A library is installed in
+  the folder of `install_path` and its notice as
+  `/usr/share/doc/<package>/notices/<name>`. To install a library elsewhere,
+  list it in `extra_files` instead. Defaults to `[]`.
 - `release_tag`, `tag_from_head`, `notes`, `notes_file`, `build_mode`,
   `sbom`: as for [`github_deploy`](#github_deploy).
 
@@ -1332,7 +1407,8 @@ oci_image_from_binary(
 )
 ```
 
-The binary and its runfiles go in one layer under `/app`. The entrypoint is
+The binary and its runfiles go in one layer under `/app`. The layer holds the
+binary once, and its paths in the runfiles are links to it. The entrypoint is
 `/app/<binary name>`. With a `python`, `node` or `dotnet` base, that layer
 leaves out the managed interpreter or runtime from the binary's runfiles: the
 image runs the base's own, or the `runtime` layer's.
@@ -1346,8 +1422,9 @@ image runs the base's own, or the `runtime` layer's.
 - `main`: the entry script of a `python` or `node` base. Defaults to the
   binary's package and name with `.py` or `.js`, so `//app:server` runs
   `app/server.py` and `//app/server` runs `app/server/server.py`. A `dotnet`
-  base defaults to `<pkg>/<name>/net11.0/<name>.dll`, so set `main` when the
-  binary builds for another framework.
+  base runs the assembly the binary builds, whatever its name and framework.
+  Set `main` to the workspace path of another assembly in the binary's
+  runfiles to run that one instead.
 - `main_class`: the class of a `java` base. Defaults to the `main_class` of
   the `java_binary`, written to an argument file next to the jars.
 - `runtime`: `True` or `False`, for the `python`, `java`, `node` and

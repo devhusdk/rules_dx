@@ -1,0 +1,38 @@
+load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+cc_library(
+    name = "test",
+    srcs = ["answer.cc"],
+    textual_hdrs = [
+        "more.inc",
+        "table.inc",
+        "tables/a.inc",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+cc_binary(
+    name = "tool",
+    srcs = [
+        "more.inc",
+        "tool.cc",
+    ],
+    deps = [":test"],
+)
+
+cc_test(
+    name = "answer_test",
+    srcs = [
+        "answer_test.cc",
+        "more.inc",
+        "table.inc",
+    ],
+    deps = [":test"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

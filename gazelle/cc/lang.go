@@ -31,9 +31,10 @@ func libraryKindInfo() rule.KindInfo {
 		MatchAttrs:    []string{"srcs", "hdrs"},
 		NonEmptyAttrs: map[string]bool{"srcs": true, "hdrs": true},
 		MergeableAttrs: map[string]bool{
-			"srcs": true,
-			"hdrs": true,
-			"deps": true,
+			"srcs":      true,
+			"hdrs":      true,
+			"deps":      true,
+			textualHdrs: true,
 		},
 		ResolveAttrs: map[string]bool{"deps": true},
 	}
@@ -45,6 +46,7 @@ func qtLibraryKindInfo() rule.KindInfo {
 	info.NonEmptyAttrs[mocHdrs] = true
 	info.MergeableAttrs[mocHdrs] = true
 	info.MergeableAttrs["modules"] = true
+	info.MergeableAttrs[mocSrcs] = true
 	return info
 }
 
@@ -52,9 +54,9 @@ var ccKinds = map[string]rule.KindInfo{
 	LibraryKind:   libraryKindInfo(),
 	QtLibraryKind: qtLibraryKindInfo(),
 	TestKind:      common.LibraryKindInfo(),
-	QtTestKind:    common.LibraryKindInfo("modules"),
+	QtTestKind:    common.LibraryKindInfo("modules", mocSrcs),
 	BinaryKind:    common.LibraryKindInfo(),
-	QtBinaryKind:  common.LibraryKindInfo("modules"),
+	QtBinaryKind:  common.LibraryKindInfo("modules", mocSrcs),
 	CudaKind: {
 		NonEmptyAttrs: map[string]bool{"srcs": true, "hdrs": true},
 		MergeableAttrs: map[string]bool{
@@ -389,17 +391,24 @@ func libraryRule(kind, name string, sources, headers []string) *rule.Rule {
 }
 
 func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, parsed lexCache, rep common.Reporter) language.GenerateResult {
+	qt, scanErr := findQtSources(args, parsed)
+	if scanErr != nil {
+		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, scanErr)
+	}
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
-		IsSource:     func(name string) bool { return IsSource(name) && !IsTestSource(name) },
+		IsSource:     func(name string) bool { return IsSource(name) && !qt.isTest(name) },
 		IsHeader:     func(name string) bool { return IsHeader(name) && !IsTestSource(name) },
 		IsMainFile:   IsSource,
 		DirName:      DirTargetName,
 		DefinesMain:  func(content []byte) bool { return parsed.get(content).main },
 		MainRule:     BinaryKind,
-		ParseImports: func(content []byte) []string { return parsed.get(content).resolvableIncludes(args.Config) },
-		Mentions:     func(content []byte) []string { return parsed.get(content).systemPaths() },
+		ParseImports: func(content []byte) []string {
+			_, imports := expandTextual(args, parsed, content)
+			return qt.withoutOutputs(imports)
+		},
+		Mentions: func(content []byte) []string { return parsed.get(content).systemPaths() },
 		MakeRule: func(name string, sources []string, headers []string) *rule.Rule {
 			return libraryRule(LibraryKind, name, sources, headers)
 		},
@@ -408,8 +417,10 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 				r.SetAttr("alwayslink", true)
 			}
 			setIncludeRoot(args.File, args.Rel, r)
+			setTextualHeaders(args, r, parsed, contents)
 			if usesQt(parsed, contents) || common.ExistingRule(args.File, QtLibraryKind, r.Name()) != nil {
 				r.SetKind(QtLibraryKind)
+				qt.setMocSources(args, r)
 				setMocHeaders(r, parsed, contents)
 				if r.Attr(mocHdrs) == nil {
 					setHeaderLanguage(r, parsed, contents)
@@ -432,9 +443,11 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 						r.SetKind(QtBinaryKind)
 					}
 				}
+				addTextualSources(args, r, parsed, content)
 				if r.Kind() != QtBinaryKind {
 					return nil
 				}
+				qt.setMocSources(args, r)
 				return setQtModules(args.File, r, parsed, one, "core")
 			},
 		},
@@ -443,12 +456,18 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 			AltKinds: []string{QtTestKind},
 			Make: func(name, src string, content []byte, _ common.ParsedSource) (*rule.Rule, error) {
 				r, err := makeTest(args, name, src, content, parsed)
-				if err == nil && !parsed.get(content).main {
+				if err == nil && !parsed.get(content).main && !parsed.get(content).definesQtTest() {
 					r.SetPrivateAttr(needsMainKey, true)
+				}
+				if err == nil {
+					addTextualSources(args, r, parsed, content)
+				}
+				if err == nil && r.Kind() == QtTestKind {
+					qt.setMocSources(args, r)
 				}
 				return r, err
 			},
-			IsSource: func(name string) bool { return IsSource(name) && IsTestSource(name) },
+			IsSource: func(name string) bool { return IsSource(name) && qt.isTest(name) },
 			Name:     func(src string) (string, error) { return common.SnakeName(src, SupportedSrcExts) },
 		},
 		Wrap: common.WrapImportSet,

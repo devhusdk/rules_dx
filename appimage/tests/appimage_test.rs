@@ -202,6 +202,24 @@ mod tests {
     }
 
     #[test]
+    fn a_runtime_library_and_its_notice_ship_in_the_image() {
+        let (_image_scratch, image) =
+            relocate(&from("DX_APPIMAGE_RUNTIME_LIB", ".AppImage"), "runtime");
+        let output = run_image(&image, &[]);
+        assert!(output.status.success(), "{}", output.combined());
+        assert!(
+            output.stdout.contains("greeting from libgreet"),
+            "{}",
+            output.stdout
+        );
+        assert!(
+            extract(&image)
+                .join("usr/share/licenses/dxhello/greet_app")
+                .is_file()
+        );
+    }
+
+    #[test]
     fn missing_library_fails_in_the_loader() {
         let (_image_scratch, image) = relocate(&from("DX_APPIMAGE_NOLIB", ".AppImage"), "nolib");
         let output = run_image(&image, &[]);

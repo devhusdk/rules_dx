@@ -2,7 +2,7 @@ load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("//cc:defs.bzl", "cc_binary")
 load("//core:defs.bzl", "starlark_library", "toml_library", "yaml_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
-load("//csharp:defs.bzl", "csharp_binary")
+load("//csharp:defs.bzl", "csharp_binary", "csharp_library")
 load("//deploy/private:image.bzl", "oci_image_from_binary")
 load("//deploy/private:oci.bzl", "oci_deploy")
 load("//go:defs.bzl", "go_binary")
@@ -129,6 +129,25 @@ oci_image_from_binary(
     name = "image_dotnet",
     base = "dotnet",
     binary = ":hello_dotnet",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+csharp_library(
+    name = "greeting",
+    srcs = ["Greeting.cs"],
+)
+
+csharp_binary(
+    name = "hello_dotnet_named",
+    srcs = ["HelloNamed.cs"],
+    out = "Hello.Named",
+    deps = [":greeting"],
+)
+
+oci_image_from_binary(
+    name = "image_dotnet_named",
+    base = "dotnet",
+    binary = ":hello_dotnet_named",
     target_compatible_with = ["@platforms//os:linux"],
 )
 

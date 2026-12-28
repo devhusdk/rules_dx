@@ -1037,10 +1037,12 @@ end
         let prefix = format!("archiver: {core}: not shipped and not a system import: ");
         let lines: Vec<&str> = stderr.lines().collect();
         let list = match lines.as_slice() {
-            [line] => line.strip_prefix(prefix.as_str()),
+            [line, _advice] => line.strip_prefix(prefix.as_str()),
             _ => None,
         }
-        .unwrap_or_else(|| panic!("one '{prefix}[...]' refusal expected:\n{stderr}"));
+        .unwrap_or_else(|| {
+            panic!("one '{prefix}[...]' refusal and its advice expected:\n{stderr}")
+        });
         let mut names: Vec<String> = serde_json::from_str::<Vec<String>>(list)
             .unwrap_or_else(|error| panic!("{error}: {stderr}"))
             .iter()

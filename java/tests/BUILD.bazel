@@ -162,6 +162,28 @@ java_test(
 )
 
 java_test(
+    name = "javac_reuse_test",
+    srcs = ["src/dx/quality/javac/JavacReuseTest.java"],
+    data = [
+        "//core/quality/configs/errorprone:config.flags",
+        "@dx_error_prone//jar",
+        "@dx_error_prone_dataflow//jar",
+    ],
+    env = {
+        "ERROR_PRONE_CONFIG": "$(rlocationpath //core/quality/configs/errorprone:config.flags)",
+        "ERROR_PRONE_DATAFLOW_JAR": "$(rlocationpath @dx_error_prone_dataflow//jar)",
+        "ERROR_PRONE_JAR": "$(rlocationpath @dx_error_prone//jar)",
+    },
+    jvm_flags = _SHORT_RUN_JVM_FLAGS + ERROR_PRONE_JVM_FLAGS,
+    main_class = "dx.quality.javac.JavacReuseTest",
+    use_testrunner = False,
+    deps = [
+        ":tests",
+        "//java/private/quality/tools/javac_check:javac_check_lib",
+    ],
+)
+
+java_test(
     name = "worker_test",
     srcs = ["src/dx/quality/worker/WorkerTest.java"],
     javacopts = ["-Xep:SystemOut:OFF"],

@@ -166,7 +166,6 @@ pub(crate) struct Flags {
     pub accept: Vec<String>,
     pub accept_existing: bool,
     pub accept_license: Vec<String>,
-    pub add_missing: bool,
     pub agents: Vec<Agent>,
     pub all: bool,
     pub allow_major: bool,
@@ -722,13 +721,6 @@ flag_group! {
 }
 
 flag_group! {
-    AddMissingFlag, {
-        #[arg(long = "add-missing", overrides_with = "add_missing", help = "Declare dependencies that a target uses but no manifest declares, at their latest stable version (needs --apply; not with --offline)")]
-        add_missing: bool,
-    }
-}
-
-flag_group! {
     GroupFlag, {
         #[arg(long, value_name = "NAME", overrides_with = "group", value_parser = non_empty, help = "The group to add the package to, such as dev (default: the packages your code needs at run time)")]
         group: Option<String>,
@@ -1141,7 +1133,6 @@ command_args! {
         apply: ApplyFlag,
         outdated: OutdatedFlag,
         prune: PruneFlag,
-        add_missing: AddMissingFlag,
         pr: PrFlag,
         automerge: AutomergeFlag,
         min_age: MinAgeFlag,

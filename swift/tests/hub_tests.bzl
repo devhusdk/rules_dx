@@ -92,6 +92,34 @@ _C_PACKAGE = {
     "version": "1.0.0",
 }
 
+_MIXED = _package("mixed", {"Tools": ["Tools", "Helper"], "Alone": ["Helper"], "CMapped": ["CMapped"]}, {
+    "Tools": _target("Tools", deps = ["Alone", "CSystem"]),
+    "Alone": _target("Alone"),
+    "Helper": _target("Helper", deps = ["Tools"]),
+    "CMapped": {
+        "copts": ["-fno-builtin"],
+        "defines": ["_GNU_SOURCE"],
+        "deps": ["CSystem"],
+        "include": "Sources/CMapped/include",
+        "kind": "clang",
+        "module": "CMapped",
+        "module_map": "Sources/CMapped/include/module.modulemap",
+        "path": "Sources/CMapped",
+        "product_deps": [],
+        "srcs": ["Sources/CMapped/c.c"],
+    },
+    "CSystem": {
+        "deps": [],
+        "include": "Sources/CSystem",
+        "kind": "system",
+        "module": "CSystem",
+        "module_map": "Sources/CSystem/module.modulemap",
+        "path": "Sources/CSystem",
+        "product_deps": [],
+        "srcs": [],
+    },
+})
+
 _CLANG_CL = str(Label("@rules_cc//cc/compiler:clang-cl"))
 _MSVC_CL = str(Label("@rules_cc//cc/compiler:msvc-cl"))
 _LINUX_DEBUG = str(Label("//swift/private/platforms:linux_debug"))
@@ -202,6 +230,57 @@ def _c_path_checks():
         ]
     ]
 
+def _mixed_checks():
+    targets = build_targets(build_file(_MIXED))
+    return [
+        expect_equal(
+            "a product keeps its name when a target that is not its only one has the same name",
+            [_attrs(targets[name], ["actual", "deps"]) for name in ["Tools", "Alone"]],
+            [
+                struct(kind = "swift_library_group", actual = None, deps = [":Tools_target", ":Helper"]),
+                struct(kind = "alias", actual = ":Helper", deps = None),
+            ],
+        ),
+        expect_equal(
+            "a target depends on the targets of its package, not on the products with their names",
+            [_attrs(targets[name], ["deps", "module_name"]) for name in ["Tools_target", "Helper"]],
+            [
+                struct(kind = "swift_package_library", deps = [":Alone_target", ":CSystem"], module_name = "Tools"),
+                struct(kind = "swift_package_library", deps = [":Tools_target"], module_name = "Helper"),
+            ],
+        ),
+        expect_equal(
+            "the defines and flags of a C target stay in it, and it links into programs only",
+            _attrs(targets["CMapped"], ["copts", "defines", "local_defines", "linkstatic"]),
+            struct(
+                kind = "cc_library",
+                copts = _call("+", ["-w"], ["-fno-builtin"]),
+                defines = None,
+                local_defines = _call("+", ["SWIFT_PACKAGE=1"], ["_GNU_SOURCE"]),
+                linkstatic = True,
+            ),
+        ),
+        expect_equal(
+            "a system library has its headers and no sources",
+            _attrs(targets["CSystem"], ["srcs", "hdrs", "includes", "aspect_hints"]),
+            struct(
+                kind = "cc_library",
+                srcs = None,
+                hdrs = _call("glob", _headers("Sources/CSystem"), allow_empty = True),
+                includes = ["Sources/CSystem"],
+                aspect_hints = [":CSystem_hint"],
+            ),
+        ),
+        expect_equal(
+            "the interop hint of a C target uses the module map of the package, if it has one",
+            [_attrs(targets[name + "_hint"], ["module_name", "module_map"]) for name in ["CMapped", "CSystem"]],
+            [
+                struct(kind = "swift_interop_hint", module_name = name, module_map = path + "/module.modulemap")
+                for name, path in [("CMapped", "Sources/CMapped/include"), ("CSystem", "Sources/CSystem")]
+            ],
+        ),
+    ]
+
 def _checks():
     c_targets = build_targets(build_file(_C_PACKAGE))
     targets = build_targets(build_file(_PACKAGE))
@@ -236,17 +315,16 @@ def _checks():
         expect_equal("the only product is the package label", _attrs(targets["lib-pkg"], ["actual"]), struct(kind = "alias", actual = ":Lib")),
         expect_equal(
             "a C target is a cc_library with its include directory, the headers beside its sources, and an interop hint that does not fail on upstream warnings or an absent kind of header",
-            _attrs(c_targets["CCore"], ["srcs", "hdrs", "defines", "local_defines", "includes", "aspect_hints", "warnings_as_errors", "copts"]),
+            _attrs(c_targets["CCore"], ["srcs", "hdrs", "local_defines", "includes", "aspect_hints", "warnings_as_errors", "copts"]),
             struct(
                 kind = "cc_library",
                 srcs = _call("+", ["Sources/CCore/ccore.c"], _call("glob", _headers("Sources/CCore"), allow_empty = True, exclude = _headers("Sources/CCore/include"))),
                 hdrs = _call("glob", _headers("Sources/CCore/include"), allow_empty = True),
-                defines = [],
-                local_defines = ["SWIFT_PACKAGE=1"],
+                local_defines = _call("+", ["SWIFT_PACKAGE=1"], []),
                 includes = ["Sources/CCore/include", "Sources/CCore/private"],
                 aspect_hints = [":CCore_hint"],
                 warnings_as_errors = False,
-                copts = ["-w"],
+                copts = _call("+", ["-w"], []),
             ),
         ),
         expect_equal(
@@ -277,11 +355,11 @@ def _checks():
         expect_equal("a Swift target keeps settings that differ by platform", _attrs(variants["Lib"], ["settings"]), struct(kind = "swift_package_library", settings = {"variants": _SWIFT_VARIANTS})),
         expect_equal(
             "a C target selects settings that differ by platform",
-            _attrs(variants["CLib"], ["srcs", "defines", "includes", "linkopts"]),
+            _attrs(variants["CLib"], ["srcs", "local_defines", "includes", "linkopts"]),
             struct(
                 kind = "cc_library",
                 srcs = _call("+", ["Sources/CLib/c.c"], _call("glob", _headers("Sources/CLib"), allow_empty = True, exclude = _headers("Sources/CLib/include"))),
-                defines = _call("select", {_LINUX_DEBUG: ["POSIX"], _WINDOWS_DEBUG: []}),
+                local_defines = _call("+", ["SWIFT_PACKAGE=1"], _call("select", {_LINUX_DEBUG: ["POSIX"], _WINDOWS_DEBUG: []})),
                 includes = _call("select", {_LINUX_DEBUG: ["Sources/CLib/include"], _WINDOWS_DEBUG: ["Sources/CLib/include", "Sources/CLib/win"]}),
                 linkopts = _call("select", {_LINUX_DEBUG: ["-lz"], _WINDOWS_DEBUG: []}),
             ),
@@ -289,4 +367,4 @@ def _checks():
         expect_equal("a product with several targets is a group", _attrs(c_targets["Multi"], ["deps"]), struct(kind = "swift_library_group", deps = [":Wrap", ":Extra"])),
     ]
 
-swift_hub_tests = load_tests(_checks, _c_path_checks, _lock_checks)
+swift_hub_tests = load_tests(_checks, _c_path_checks, _lock_checks, _mixed_checks)

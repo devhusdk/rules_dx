@@ -119,6 +119,7 @@ for platform in "${platforms[@]}"; do
     exit 1
   fi
   add_with_sum "${shim}"
+  cat "${shim}.sha256" >>"${sums}"
   while read -r job binary; do
     add_with_sum "${binary}"
     cat "${binary}.sha256" >>"${manifests[${job}]}"

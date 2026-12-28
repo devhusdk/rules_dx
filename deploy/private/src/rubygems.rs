@@ -14,7 +14,6 @@ use core::error;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_path::host::Os;
 use dx_path_resolve::lookup;
-use dx_process_core::capture;
 use dx_process_core::capture::RunError;
 use flate2::read::GzDecoder;
 use std::fs::File;
@@ -29,8 +28,6 @@ pub(crate) const RUBYGEMS_GATE: OwnerGate = OwnerGate {
 };
 
 const GEM_CHILD_ENV_EXTRA: &[&str] = &["GEM_HOME", "GEM_PATH"];
-
-const GEM_FAILURE_LINES: usize = 40;
 
 #[derive(Debug)]
 pub(crate) enum RubygemsError {
@@ -223,22 +220,6 @@ fn file_list_refusal(
     })
 }
 
-fn gem_failure_lines(output: &capture::Captured, token: &str) -> Vec<String> {
-    gem_stream_lines(&output.stdout, &output.stderr, token)
-}
-
-fn gem_stream_lines(stdout: &[u8], stderr: &[u8], token: &str) -> Vec<String> {
-    let mut text = String::from_utf8_lossy(stdout).into_owned();
-    if !text.is_empty() && !text.ends_with('\n') {
-        text.push('\n');
-    }
-    text.push_str(&String::from_utf8_lossy(stderr));
-    if !token.is_empty() {
-        text = text.replace(token, "[redacted]");
-    }
-    run::tail_lines(text.lines(), GEM_FAILURE_LINES)
-}
-
 fn gem_path(env: &Env, program: &Path) -> String {
     lookup::join_around(
         program.parent().map(Path::to_path_buf),
@@ -276,7 +257,7 @@ fn gem_build(
         return Err(RubygemsError::GemFailed {
             step: "gem build",
             status: exit_text(&output),
-            lines: gem_failure_lines(&output, ""),
+            lines: run::stream_lines(&output.stdout, &output.stderr, ""),
         });
     }
     Ok(gem)
@@ -301,7 +282,7 @@ fn gem_push(env: &Env, program: &Path, gem: &Path, token: &str) -> Result<(), Ru
     Err(RubygemsError::GemFailed {
         step: "gem push",
         status: exit_text(&output),
-        lines: gem_failure_lines(&output, token),
+        lines: run::stream_lines(&output.stdout, &output.stderr, token),
     })
 }
 
@@ -438,22 +419,6 @@ mod tests {
         assert_eq!(gem_name(Os::Windows), "gem.cmd");
         assert_eq!(gem_name(Os::Linux), "gem");
         assert_eq!(gem_name(Os::Macos), "gem");
-    }
-
-    #[test]
-    fn failure_lines_keep_stdout_and_stderr_apart() {
-        assert_eq!(
-            gem_stream_lines(b"Pushing gem", b"ERROR: denied for s3cr3t\n", "s3cr3t"),
-            ["Pushing gem", "ERROR: denied for [redacted]"]
-        );
-        assert_eq!(
-            gem_stream_lines(b"Pushing gem\n", b"ERROR: denied", ""),
-            ["Pushing gem", "ERROR: denied"]
-        );
-        assert_eq!(
-            gem_stream_lines(b"", b"ERROR: denied", ""),
-            ["ERROR: denied"]
-        );
     }
 
     #[test]

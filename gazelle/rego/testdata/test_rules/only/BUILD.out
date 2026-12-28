@@ -1,0 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//rego:defs.bzl", "rego_test")
+
+rego_test(
+    name = "checks_inline_test",
+    srcs = ["checks.rego"],
+    deps = ["//plain"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

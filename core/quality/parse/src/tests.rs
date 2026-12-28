@@ -316,6 +316,39 @@ fn a_hadolint_run_also_guards_the_input_text_of_each_file_it_checked() {
 }
 
 #[test]
+fn a_checkmake_run_also_guards_the_input_text_of_each_file_it_checked() {
+    let staged = staged();
+    let files = texts(&[
+        (
+            "Makefile",
+            "ifdef A
+all:
+",
+        ),
+        (
+            "rules.mk", "endif
+",
+        ),
+    ]);
+    let run = Run {
+        batch: batch(&["Makefile", "rules.mk"]),
+        code: Some(0),
+        ..Run::default()
+    };
+    assert_eq!(
+        staged.diagnosed(&["checkmake"], &[run], &files),
+        Ok(vec![
+            ("Makefile".to_owned(), Some(0), "missing 'endif'".to_owned()),
+            (
+                "rules.mk".to_owned(),
+                Some(0),
+                "extraneous 'endif'".to_owned()
+            ),
+        ])
+    );
+}
+
+#[test]
 fn checkmake_must_confirm_loading_the_config_the_plan_names() {
     let staged = staged();
     let files = texts(&[("Makefile", "all:\n")]);

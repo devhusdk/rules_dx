@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
@@ -18,41 +18,6 @@ exports_files([
 ])
 
 module_srcs(name = "module_srcs")
-
-dx_lock_check(
-    name = "dx_dokka_lock_check",
-    dir = "dokka",
-    ecosystem = "maven",
-    set = "dx_dokka",
-)
-
-dx_lock_check(
-    name = "dx_pmd_lock_check",
-    dir = "pmd",
-    ecosystem = "maven",
-    set = "dx_pmd",
-)
-
-dx_lock_check(
-    name = "dx_scala3_test_lock_check",
-    dir = "scala3_test",
-    ecosystem = "maven",
-    set = "dx_scala3_test",
-)
-
-dx_lock_check(
-    name = "dx_scalafix_2_13_18_lock_check",
-    dir = "scalafix_2_13_18",
-    ecosystem = "maven",
-    set = "dx_scalafix_2_13_18",
-)
-
-dx_lock_check(
-    name = "dx_twirl_lock_check",
-    dir = "twirl",
-    ecosystem = "maven",
-    set = "dx_twirl",
-)
 
 starlark_library(
     name = "starlark_files",
@@ -80,58 +45,32 @@ toml_library(
     ],
 )
 
-dx_lock_check(
-    name = "dx_scalafix_2_12_21_lock_check",
-    dir = "scalafix_2_12_21",
-    ecosystem = "maven",
-    set = "dx_scalafix_2_12_21",
-)
+dx_dependency_set(name = "dx_dokka")
 
-dx_lock_check(
-    name = "dx_scalafix_3_10_0_lock_check",
-    dir = "scalafix_3_10_0",
-    ecosystem = "maven",
-    set = "dx_scalafix_3_10_0",
-)
+dx_dependency_set(name = "dx_pmd")
 
-dx_lock_check(
-    name = "dx_scalafix_3_3_9_lock_check",
-    dir = "scalafix_3_3_9",
-    ecosystem = "maven",
-    set = "dx_scalafix_3_3_9",
-)
+dx_dependency_set(name = "dx_scala3_test")
 
-dx_lock_check(
-    name = "dx_scalafix_3_5_2_lock_check",
-    dir = "scalafix_3_5_2",
-    ecosystem = "maven",
-    set = "dx_scalafix_3_5_2",
-)
+dx_dependency_set(name = "dx_scalafix_2_12_21")
 
-dx_lock_check(
-    name = "dx_scalafix_3_6_4_lock_check",
-    dir = "scalafix_3_6_4",
-    ecosystem = "maven",
-    set = "dx_scalafix_3_6_4",
-)
+dx_dependency_set(name = "dx_scalafix_2_13_18")
 
-dx_lock_check(
-    name = "dx_scalafix_3_7_4_lock_check",
-    dir = "scalafix_3_7_4",
-    ecosystem = "maven",
-    set = "dx_scalafix_3_7_4",
-)
+dx_dependency_set(name = "dx_scalafix_3_10_0")
 
-dx_lock_check(
-    name = "dx_scalafix_3_8_4_lock_check",
-    dir = "scalafix_3_8_4",
-    ecosystem = "maven",
-    set = "dx_scalafix_3_8_4",
-)
+dx_dependency_set(name = "dx_scalafix_3_3_9")
 
-dx_lock_check(
-    name = "dx_scalafix_3_9_0_lock_check",
-    dir = "scalafix_3_9_0",
-    ecosystem = "maven",
-    set = "dx_scalafix_3_9_0",
-)
+dx_dependency_set(name = "dx_scalafix_3_5_2")
+
+dx_dependency_set(name = "dx_scalafix_3_6_4")
+
+dx_dependency_set(name = "dx_scalafix_3_7_4")
+
+dx_dependency_set(name = "dx_scalafix_3_8_4")
+
+dx_dependency_set(name = "dx_scalafix_3_9_0")
+
+dx_dependency_set(name = "dx_twirl")
+
+dx_dependency_set(name = "maven")
+
+dx_dependency_set(name = "rules_android_maven")

@@ -6,6 +6,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -91,6 +92,17 @@ func (n JSNaming) Generates(args language.GenerateArgs, r *rule.Rule) bool {
 	return true
 }
 
+func (n JSNaming) isTest(args language.GenerateArgs, src string, content []byte) (bool, error) {
+	if n.IsTest(src) {
+		return true, nil
+	}
+	inTests := slices.Contains(strings.Split(path.Dir(path.Join(args.Rel, src)), "/"), jestTestsDir)
+	if !inTests || HasExt(src, declarationSuffixes) || !callsJestTests(content) {
+		return false, nil
+	}
+	return runsJest(args.Config, args.Rel)
+}
+
 func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, rep Reporter) []JSSource {
 	var sources []JSSource
 	names := NewWebNames(args)
@@ -105,6 +117,11 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 			rep.Fail(InPackage(args.Rel), "%s: %s: %v", naming.Language, args.Rel, err)
 			continue
 		}
+		test, err := naming.isTest(args, src, content)
+		if err != nil {
+			FailManifest(rep, err)
+			return nil
+		}
 		entry, err := naming.isProgram(args, src, content)
 		if err != nil {
 			FailManifest(rep, err)
@@ -114,9 +131,9 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 		sources = append(sources, JSSource{
 			Name:    name,
 			Src:     src,
-			Test:    naming.IsTest(src),
+			Test:    test,
 			Imports: packagesOf(refs),
-			Entry:   entry,
+			Entry:   entry && !test,
 			Refs:    naming.resolvable(args.Config, refs),
 		})
 	}

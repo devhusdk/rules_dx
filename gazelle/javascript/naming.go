@@ -1,10 +1,6 @@
 package javascript
 
-import (
-	"path"
-
-	"github.com/devhusdk/rules_dx/gazelle/common"
-)
+import "github.com/devhusdk/rules_dx/gazelle/common"
 
 var SupportedExts = []string{".js", ".jsx", ".mjs", ".cjs"}
 
@@ -13,7 +9,7 @@ func isSource(name string) bool {
 }
 
 func IsTestFile(name string) bool {
-	return common.HasExt(path.Base(name), SupportedExts) && common.IsTestSource(name, SupportedExts, common.ScriptTestSuffixes)
+	return common.IsScriptTest(name, SupportedExts)
 }
 
 func ModuleName(name string) string { return common.Stem(name, SupportedExts) }

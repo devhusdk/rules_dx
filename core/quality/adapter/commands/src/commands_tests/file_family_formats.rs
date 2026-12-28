@@ -49,11 +49,16 @@ fn structured_checks_encode_pinned_shapes() {
             ("--path", "/scratch/proto/hello.proto"),
         ],
     );
-    let breaking = buf_breaking_check(Path::new(BIN), Path::new("/tmp/base.binpb"), root, None);
+    let base = Path::new("/tmp/base.binpb");
+    let original = Path::new("proto/hello.proto");
+    let breaking = buf_breaking_check(Path::new(BIN), base, &[original], root, None);
     assert_argv(
         &breaking,
         &["breaking", "--error-format=json"],
-        &[("--against", "/tmp/base.binpb")],
+        &[
+            ("--against", "/tmp/base.binpb"),
+            ("--exclude-path", "proto/hello.proto"),
+        ],
     );
     let config = Path::new("/scratch/buf.yaml");
     let check = buf_format_check(Path::new(BIN), &[proto], root, Some(config));

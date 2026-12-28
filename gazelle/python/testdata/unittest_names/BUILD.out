@@ -1,0 +1,13 @@
+# gazelle:resolve python pytest @pypi//pytest
+# gazelle:resolve python django @pypi//django
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

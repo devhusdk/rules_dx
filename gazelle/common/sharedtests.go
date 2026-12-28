@@ -2,6 +2,7 @@ package common
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"io/fs"
 	"maps"
@@ -80,37 +81,29 @@ func (p *ProjectFolders) tree(c *config.Config, root string) []string {
 }
 
 func (s *sourceCircles) sharedTests(dir string, files, exts []string) map[string]bool {
-	tests := make(map[string][]string)
-	for _, file := range files {
-		if s.names.match(file, exts) {
-			class := ClassIdentity(path.Base(file), exts)
-			tests[class] = append(tests[class], file)
-		}
-	}
-	shared := make(map[string]bool)
-	if len(tests) == 0 {
-		return shared
-	}
 	provided := make(map[string]map[string]bool)
-	var users []string
+	mentioned := make(map[string]map[string]bool)
 	for _, file := range files {
+		if !s.names.match(file, exts) {
+			continue
+		}
 		content, err := ReadSource(filepath.Join(dir, file))
 		if err != nil {
 			continue
 		}
-		own := ClassIdentity(path.Base(file), exts)
-		if mentionsOther(content, tests, own) {
-			users = append(users, file)
-		}
-		if s.names.match(file, exts) {
-			if src := s.keep(content); src.PackageErr == nil && src.Package != "" {
-				provided[src.Package+"."+own] = map[string]bool{file: true}
-			}
+		src := s.keep(content)
+		for _, name := range s.declared(src, file, exts) {
+			addTo(provided, src.Package+"."+name, file)
+			addTo(mentioned, name, file)
 		}
 	}
-	for _, file := range users {
+	shared := make(map[string]bool)
+	if len(provided) == 0 {
+		return shared
+	}
+	for _, file := range files {
 		content, err := ReadSource(filepath.Join(dir, file))
-		if err != nil {
+		if err != nil || !mentionsOther(content, mentioned, file) {
 			continue
 		}
 		for _, name := range s.needed(s.keep(content), provided) {
@@ -124,6 +117,24 @@ func (s *sourceCircles) sharedTests(dir string, files, exts []string) map[string
 	return shared
 }
 
+func (s *sourceCircles) declared(src ParsedSource, file string, exts []string) []string {
+	if src.PackageErr != nil || src.Package == "" {
+		return nil
+	}
+	names := []string{ClassIdentity(path.Base(file), exts)}
+	if src.Facade && s.fileClass != nil {
+		names = append(names, cmp.Or(src.FacadeName, s.fileClass(stemOf(path.Base(file)))))
+	}
+	return append(names, src.Definitions...)
+}
+
+func addTo(sets map[string]map[string]bool, key, member string) {
+	if sets[key] == nil {
+		sets[key] = make(map[string]bool)
+	}
+	sets[key][member] = true
+}
+
 func (s *sourceCircles) keep(content []byte) ParsedSource {
 	key := sha256.Sum256(content)
 	if src, ok := s.read.Load(key); ok {
@@ -134,9 +145,9 @@ func (s *sourceCircles) keep(content []byte) ParsedSource {
 	return src
 }
 
-func mentionsOther(content []byte, classes map[string][]string, own string) bool {
+func mentionsOther(content []byte, providers map[string]map[string]bool, file string) bool {
 	for word := range bytes.FieldsFuncSeq(content, func(r rune) bool { return r != '_' && r != '$' && !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
-		if classes[string(word)] != nil && string(word) != own {
+		if files := providers[string(word)]; len(files) > 1 || len(files) == 1 && !files[file] {
 			return true
 		}
 	}

@@ -1,7 +1,7 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("//core:platform_key.bzl", "only_on")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -31,13 +31,9 @@ build_test(
 
 module_srcs(name = "module_srcs")
 
-dx_lock_check(
-    name = "haskell_hlint_hackage_lock_check",
-    ecosystem = "cabal",
-    set = "haskell_hlint_hackage",
-)
-
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
+
+dx_dependency_set(name = "haskell_hlint_hackage")

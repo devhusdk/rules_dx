@@ -29,10 +29,6 @@ mod tests {
             "it pins tool archives, not packages of a hub",
         ),
         (
-            "core/tests/fixtures/lock_check/",
-            "it is the fresh or stale input of the lock check tests",
-        ),
-        (
             "deploy/private/sbom_demo/",
             "the release tests read it, and no build fetches its packages",
         ),

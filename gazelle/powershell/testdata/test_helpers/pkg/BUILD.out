@@ -1,0 +1,82 @@
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("@rules_dx//powershell:defs.bzl", "powershell_library", "powershell_source_library", "powershell_test")
+
+powershell_test(
+    name = "globbed_test",
+    srcs = ["Globbed.Tests.ps1"],
+    data = glob(["*.ps1"]),
+    deps = [":pkg"],
+)
+
+powershell_test(
+    name = "listed_test",
+    srcs = ["Listed.Tests.ps1"],
+    data = ["Listed.Describe.ps1"],
+    deps = [
+        ":pkg",
+        "@rules_dx//powershell:dx_coverage",
+    ],
+)
+
+powershell_test(
+    name = "written_test",
+    srcs = ["Written.Tests.ps1"],
+    data = [
+        "Deeper.ps1",
+        "Helper.ps1",
+        "Unused.ps1",
+        "removed.json",
+        "settings.json",
+    ],
+    deps = [":pkg"],
+)
+
+powershell_library(
+    name = "pkg",
+    srcs = ["Numbers.psm1"],
+    visibility = ["//visibility:public"],
+)
+
+powershell_test(
+    name = "direct_test",
+    srcs = ["Direct.Tests.ps1"],
+    data = [
+        "Deeper.ps1",
+        "Helper.ps1",
+    ],
+    deps = [":pkg"],
+)
+
+powershell_test(
+    name = "runner_test",
+    srcs = ["Runner.Tests.ps1"],
+    data = ["Runner.Describe.ps1"],
+    deps = [
+        ":pkg",
+        "@rules_dx//powershell:dx_coverage",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["settings.json"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+powershell_source_library(
+    name = "powershell_files",
+    srcs = [
+        "Deeper.ps1",
+        "Helper.ps1",
+        "Listed.Describe.ps1",
+        "Runner.Describe.ps1",
+        "Unused.ps1",
+    ],
+    visibility = ["//visibility:public"],
+)

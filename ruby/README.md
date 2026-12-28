@@ -43,14 +43,15 @@ with `BUNDLE_FROZEN=true`, so Bundler never rewrites the lock.
 
 On Linux, native gems compile with the C++ toolchain of the build, not with a
 compiler on the machine. A `configure` script inside a gem uses that toolchain
-too. On macOS native gems compile with Xcode, and on Windows with the compiler
+too, also when it runs `cc` by name. A gem that builds its own library can read it
+with `pkg-config`, which finds no library of the machine. On macOS native gems compile with Xcode, and on Windows with the compiler
 that comes with the pinned Ruby.
 
 On Linux the `@gems` hub fetches that toolchain only when a gem has a native
 extension.
 
-On Linux native gems do not see the headers, libraries, `pkg-config` and
-`pg_config` of the machine. A gem that links to a library, such as `pg` to
+On Linux native gems do not see the headers, libraries and `pg_config` of the
+machine. A gem that links to a library, such as `pg` to
 `libpq`, needs that library from the build. Name it in `MODULE.bazel` with a
 `native_gem` tag next to the `lock` tag:
 
@@ -124,92 +125,34 @@ A test that sets `RUBYOPT` in `env` replaces this setup.
 
 ## Rails
 
-A Rails app needs all its files when it starts, so write one test target and one
-server target by hand. Start with two files next to your `Gemfile`.
-
-`rails_test.rb` copies the app to a folder it can write to and runs every test:
-
-```ruby
-# frozen_string_literal: true
-
-require "rails/all"
-
-app = File.join(ENV.fetch("TEST_TMPDIR"), "app")
-system("cp", "-RL", Dir.pwd, app, exception: true)
-system("chmod", "-R", "u+w", app, exception: true)
-Dir.chdir(app)
-$LOAD_PATH.unshift(File.join(app, "test"))
-Dir[File.join(app, "test/**/*_test.rb")].each { |file| require file }
-```
-
-`rails.rb` runs `bin/rails` in your source tree:
-
-```ruby
-# frozen_string_literal: true
-
-require "rails/all"
-
-Dir.chdir(ENV.fetch("BUILD_WORKSPACE_DIRECTORY"))
-load File.expand_path("bin/rails")
-```
-
-Then add this to the root `BUILD.bazel`:
-
-```starlark
-load("@rules_dx//ruby:defs.bzl", "ruby_binary", "ruby_test")
-
-# gazelle:exclude app
-# gazelle:exclude config
-# gazelle:exclude db
-# gazelle:exclude lib
-# gazelle:exclude test
-
-ruby_binary(
-    name = "rails",
-    srcs = ["rails.rb"],
-    deps = ["@gems//rails"],
-)
-
-ruby_test(
-    name = "rails_test",
-    srcs = ["rails_test.rb"],
-    data = [
-        "Gemfile",
-        "Gemfile.lock",
-        "Rakefile",
-        "config.ru",
-    ] + glob(
-        [
-            "app/**",
-            "bin/**",
-            "config/**",
-            "db/**/*.rb",
-            "lib/**",
-            "public/**",
-            "test/**",
-        ],
-        exclude = [
-            "**/.env*",
-            "config/**/*.key",
-        ],
-    ),
-    env = {"RAILS_ENV": "test"},
-    deps = ["@gems//rails"],
-)
-```
-
-The `exclude` keeps secret keys such as `config/master.key` out of the test,
-because Bazel can send the files of a test to a remote cache or a remote worker.
-
-Delete every `BUILD.bazel` inside `app`, `config`, `db`, `lib` and `test`. A
-`glob` skips a folder that has one. dx then no longer lints the files in these
-folders.
+Run `dx generate` to test and start a Rails app. Your `Gemfile` needs the
+`rails` gem.
 
 ```sh
+dx generate
 dx test
-dx run //:rails -- db:prepare
-dx run //:rails -- server
+dx run //:server -- db:prepare
+dx run //:server
 ```
+
+A folder with `config/application.rb` and `bin/rails` is a Rails app. It gets
+three targets:
+
+| Target       | What it does                                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `rails_app`  | A `ruby_library` with the whole app.                                                                                     |
+| `server`     | Starts `bin/rails server` in your source tree.                                                                           |
+| `rails_test` | Runs the tests in `test`, except `test/system`, on a copy of the app. It loads your schema into the test database first. |
+
+Arguments after `--` go to `bin/rails`. Options alone go to the server:
+
+```sh
+dx run //:server -- -p 4000
+dx run //:server -- db:migrate
+```
+
+`.env` files, `config/**/*.key` files and SQLite databases are left out of the
+targets, so your secret keys never reach a remote cache.
 
 The `sqlite3` gem needs SQLite from the build. Add this to `MODULE.bazel`, below
 the `ruby.lock` tag:

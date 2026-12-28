@@ -1,9 +1,11 @@
+use crate::breaking_roots::{self, ImportRoots};
 use dx_error::DxError;
 use dx_exec_reports::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
 use dx_module_bazel::workspace_label;
 use dx_plan::args::BREAKING_AGAINST_OPTION;
 use dx_plan::resolve::{QueryRunner, commit_of, merge_base};
 use dx_process_core::capture;
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -11,10 +13,8 @@ const BASE_REPO: &str = "dx_buf_base";
 const IMAGE: &str = "image.binpb";
 const BASE_BUILD: &str = "exports_files([\"image.binpb\"])\n";
 
-const BUF: PinnedTool<'static> = PinnedTool {
-    var: "DX_BUF_BIN",
-    label: "@dx_tools//:buf",
-};
+const BUF_VAR: &str = "DX_BUF_BIN";
+const BUF_LABEL: &str = "@rules_dx//core/quality/artifacts:buf";
 
 pub(crate) struct Context<'input> {
     pub query_runner: &'input dyn QueryRunner,
@@ -65,12 +65,18 @@ fn build_image(reference: &str, context: &Context<'_>) -> Result<PathBuf, DxErro
         workspace: context.workspace,
         startup: context.startup,
     };
-    let buf = resolve_pinned(context.runner, &bazel, &BUF, false).map_err(|error| match error {
-        PinnedToolError::Invalid => DxError::usage("DX_BUF_BIN must be an absolute path"),
-        PinnedToolError::Unresolved { detail } => {
-            DxError::infra(format!("could not resolve buf: {detail}"))
-        }
-    })?;
+    let label = workspace_label(context.workspace, BUF_LABEL)?;
+    let tool = PinnedTool {
+        var: BUF_VAR,
+        label: &label,
+    };
+    let buf =
+        resolve_pinned(context.runner, &bazel, &tool, false).map_err(|error| match error {
+            PinnedToolError::Invalid => DxError::usage("DX_BUF_BIN must be an absolute path"),
+            PinnedToolError::Unresolved { detail } => {
+                DxError::infra(format!("could not resolve buf: {detail}"))
+            }
+        })?;
     let repo = context.temp_dir.join(format!("dx-buf-base-{sha}"));
     for (name, content) in [("REPO.bazel", ""), ("BUILD.bazel", BASE_BUILD)] {
         fs::create_dir_all(&repo)
@@ -83,13 +89,21 @@ fn build_image(reference: &str, context: &Context<'_>) -> Result<PathBuf, DxErro
             })?;
     }
     let image = repo.join(IMAGE);
-    let argv = vec![
-        buf.to_string_lossy().into_owned(),
-        "build".to_owned(),
-        format!(".git#ref={sha}"),
-        "-o".to_owned(),
-        image.to_string_lossy().into_owned(),
-    ];
+    let mut argv = vec![buf.to_string_lossy().into_owned(), "build".to_owned()];
+    let roots = import_roots(context)?;
+    if roots.changes_paths() {
+        let tree = context.temp_dir.join(format!("dx-buf-base-tree-{sha}"));
+        let checked = stage_commit(&sha, &roots, &tree, context)?;
+        argv.push(tree.to_string_lossy().into_owned());
+        for path in checked {
+            argv.push("--path".to_owned());
+            argv.push(tree.join(path).to_string_lossy().into_owned());
+        }
+    } else {
+        argv.push(format!(".git#ref={sha}"));
+    }
+    argv.push("-o".to_owned());
+    argv.push(image.to_string_lossy().into_owned());
     let result = context
         .query_runner
         .run_query(&argv, context.workspace)
@@ -106,6 +120,65 @@ fn build_image(reference: &str, context: &Context<'_>) -> Result<PathBuf, DxErro
     Ok(repo)
 }
 
+fn import_roots(context: &Context<'_>) -> Result<ImportRoots, DxError> {
+    let argv = breaking_roots::query_argv(context.startup)?;
+    let result = context
+        .query_runner
+        .run_query(&argv, context.workspace)
+        .map_err(|error| DxError::infra(format!("could not run bazel: {error}")))?;
+    breaking_roots::parse(result.code, &result.stdout, &result.stderr)
+}
+
+fn stage_commit(
+    sha: &str,
+    roots: &ImportRoots,
+    tree: &Path,
+    context: &Context<'_>,
+) -> Result<Vec<String>, DxError> {
+    let git = |args: &[&str]| {
+        let mut argv = vec![capture::git_program().to_string_lossy().into_owned()];
+        argv.extend(args.iter().map(|arg| (*arg).to_owned()));
+        let result = context
+            .query_runner
+            .run_query(&argv, context.workspace)
+            .map_err(|error| DxError::infra(format!("could not run git: {error}")))?;
+        if result.code != Some(0i32) {
+            return Err(DxError::infra(format!(
+                "git {} failed: {}",
+                args.join(" "),
+                String::from_utf8_lossy(&result.stderr).trim()
+            )));
+        }
+        Ok(result.stdout)
+    };
+    let listed = git(&["ls-tree", "-r", "-z", "--name-only", sha])?;
+    let committed: BTreeSet<String> = String::from_utf8_lossy(&listed)
+        .split('\0')
+        .filter(|path| {
+            Path::new(path)
+                .extension()
+                .is_some_and(|kind| kind == "proto")
+        })
+        .map(str::to_owned)
+        .collect();
+    let mut checked = Vec::new();
+    for file in roots.stage(&committed)? {
+        let bytes = git(&["show", &format!("{sha}:./{}", file.path)])?;
+        let target = tree.join(&file.import_path);
+        target
+            .parent()
+            .map_or(Ok(()), fs::create_dir_all)
+            .and_then(|()| dx_atomic_fs::write_scratch(&target, &bytes))
+            .map_err(|error| {
+                DxError::infra(format!("could not write {}: {error}", target.display()))
+            })?;
+        if file.checked {
+            checked.push(file.import_path);
+        }
+    }
+    Ok(checked)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -120,6 +193,7 @@ mod tests {
 
     struct Fake {
         buf_code: i32,
+        libraries: &'static str,
         calls: RefCell<Vec<Vec<String>>>,
         merge_base: Answer,
         rev_parse: Answer,
@@ -131,6 +205,9 @@ mod tests {
             let (code, stdout) = match argv.get(1).map(String::as_str) {
                 Some("rev-parse") => self.rev_parse,
                 Some("merge-base") => self.merge_base,
+                Some("ls-tree") => (Some(0i32), "proto/a.proto\0README.md\0"),
+                Some("show") => (Some(0i32), "syntax = \"proto3\";\n"),
+                _ if argv.iter().any(|arg| arg == "query") => (Some(0i32), self.libraries),
                 _ => (Some(self.buf_code), ""),
             };
             Ok(QueryResult {
@@ -171,6 +248,7 @@ mod tests {
         let fake = Fake {
             calls: RefCell::new(Vec::new()),
             buf_code,
+            libraries: "",
             merge_base,
             rev_parse,
         };
@@ -234,6 +312,7 @@ mod tests {
         let fake = Fake {
             calls: RefCell::new(Vec::new()),
             buf_code: 0,
+            libraries: "",
             merge_base: COMMIT,
             rev_parse: COMMIT,
         };
@@ -306,6 +385,43 @@ mod tests {
             assert_eq!(error.kind(), kind, "{name}: {error}");
             assert!(error.message().contains("origin/main"), "{name}: {error}");
         }
+    }
+
+    #[test]
+    fn an_import_root_builds_the_base_files_under_their_import_paths() {
+        let temp = dx_test_scratch::tempdir("dx-exec-quality-");
+        let fake = Fake {
+            calls: RefCell::new(Vec::new()),
+            buf_code: 0,
+            libraries: r#"{"type":"RULE","rule":{"name":"//proto:a_proto","attribute":[{"name":"srcs","stringListValue":["//proto:a.proto"]},{"name":"strip_import_prefix","stringValue":"/proto"}]}}"#,
+            merge_base: COMMIT,
+            rev_parse: COMMIT,
+        };
+        let context = Context {
+            workspace: temp.path(),
+            runner: &BufVar,
+            query_runner: &fake,
+            startup: &[],
+            temp_dir: temp.path(),
+        };
+        let options = [format!("{BREAKING_AGAINST_OPTION}=origin/main")];
+        drop(resolve_options(&options, &context).expect("resolved"));
+        let tree = temp.path().join("dx-buf-base-tree-abc123");
+        assert_eq!(
+            fs::read_to_string(tree.join("a.proto")).expect("staged"),
+            "syntax = \"proto3\";\n"
+        );
+        let calls = fake.calls.into_inner();
+        let build = calls.last().expect("buf call");
+        assert_eq!(
+            build[1..5],
+            [
+                "build".to_owned(),
+                tree.to_string_lossy().into_owned(),
+                "--path".to_owned(),
+                tree.join("a.proto").to_string_lossy().into_owned(),
+            ]
+        );
     }
 
     #[test]

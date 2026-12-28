@@ -6,6 +6,7 @@ rust_library(
     name = "tok",
     srcs = ["src/lib.rs"],
     aliases = aliases(),
+    version = "0.1.0",
     visibility = ["//visibility:public"],
     deps = all_crate_deps(normal = True),
 )

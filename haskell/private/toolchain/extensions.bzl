@@ -10,21 +10,24 @@ load(":repos.bzl", "cell_pin", "ghc_repo")
 
 visibility(["//haskell"])
 
+def _ghc_repos(name, **kwargs):
+    profiling_repo = name + "_profiling"
+    ghc_repo(name = name, profiling_repo = profiling_repo, version = GHC_VERSION, **kwargs)
+    ghc_repo(name = profiling_repo, version = GHC_VERSION, **kwargs)
+
 def _haskell_impl(mctx):
     for cell in sorted(ALL_CELLS):
-        ghc_repo(
+        _ghc_repos(
             name = cell_repo(HUB_NAME, cell),
             cell = cell_pin(ALL_CELLS[cell]),
-            version = GHC_VERSION,
         )
     for name, cross in sorted(CROSS_CELLS.items()):
-        ghc_repo(
+        _ghc_repos(
             name = cell_repo(HUB_NAME, name),
             cell = cell_pin(ALL_CELLS[cross.host]),
             target = cell_pin(ALL_CELLS[cross.target]),
             cc_target = cross.cc_target,
             llvm_backend = cross.llvm_backend,
-            version = GHC_VERSION,
         )
     haskell_hub(name = HUB_NAME)
     boot = ALL_CELLS["linux_x86_64"].ghc

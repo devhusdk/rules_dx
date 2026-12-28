@@ -142,6 +142,7 @@ pub struct RequestTool {
     pub env: Vec<(String, String)>,
     pub file_lists: Vec<Listed>,
     pub files: Vec<(String, String)>,
+    pub name_lists: Vec<Listed>,
     pub path_tools: Vec<PathTool>,
     pub search_lists: Vec<SearchList>,
     pub search_paths: Vec<PathBuf>,
@@ -222,6 +223,8 @@ struct ToolDoc {
     file_lists: Vec<String>,
     #[serde(default)]
     files: Vec<ToolFileDoc>,
+    #[serde(default)]
+    name_lists: Vec<String>,
     #[serde(default)]
     path_tools: Vec<PathToolDoc>,
     #[serde(default)]
@@ -446,6 +449,7 @@ fn check_tool(
     let search_paths = non_empty_paths("tool search path", tool_id, &doc.search_paths)?;
     let search_lists = check_search_lists(tool_id, &doc.search_lists, lists)?;
     let file_lists = all_listed("tool file list", &doc.file_lists, lists)?;
+    let name_lists = all_listed("tool name list", &doc.name_lists, lists)?;
     let dep_lists = all_listed("tool dependency list", &doc.dep_lists, lists)?;
     let classpath_lists = all_listed("tool classpath list", &doc.classpath_lists, lists)?;
     let dll_lists = all_listed("tool dll list", &doc.dll_lists, lists)?;
@@ -464,6 +468,7 @@ fn check_tool(
         args: doc.args.clone(),
         files,
         file_lists,
+        name_lists,
         dep_lists,
         classpath_lists,
         env,

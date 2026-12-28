@@ -1,0 +1,34 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//cc:defs.bzl", "cc_library")
+load("//swift:defs.bzl", "swift_interop_hint", "swift_test")
+
+package(default_visibility = ["//visibility:private"])
+
+swift_interop_hint(
+    name = "parts_hint",
+    module_name = "Parts",
+)
+
+cc_library(
+    name = "parts",
+    srcs = ["parts.cc"],
+    hdrs = ["parts.h"],
+    aspect_hints = [":parts_hint"],
+    linkopts = ["-lz"],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["@zlib"],
+)
+
+swift_test(
+    name = "link_test",
+    size = "small",
+    srcs = ["LinkTests.swift"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":parts"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

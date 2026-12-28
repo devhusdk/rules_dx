@@ -94,6 +94,7 @@ type SingleLangSpec struct {
 	Peers               []string
 	ProvidedBy          []string
 	CompileDeps         []string
+	Associates          bool
 	DefaultImport       func(name string) string
 	Companions          func(c *config.Config, names []string) []string
 	SourceSets          SourceSetPicker
@@ -113,6 +114,7 @@ type SingleLangSpec struct {
 	CompilesSource func(name string) bool
 	Directives     []string
 	External       string
+	LowerObjects   bool
 	Source         func(path string) ([]string, SourceAPI, error)
 	PackageClass   func(name string) string
 	ConfigureExt   func(c *config.Config, rel string, f *rule.File, rep Reporter)
@@ -251,21 +253,26 @@ func (l *SingleLang) loads(apparentName func(string) string) []rule.LoadInfo {
 	return loads
 }
 
-func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
-	if f != nil && r.Kind() == l.spec.ProgramKind {
+func (l *SingleLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	program := f != nil && r.Kind() == l.spec.ProgramKind
+	wholeProject := program && programProject(c, f.Pkg)
+	if program && !wholeProject {
 		return []resolve.ImportSpec{l.programImport(f.Pkg)}
 	}
-	if r.Kind() != l.spec.LibraryKind && !slices.Contains(l.spec.IndexKinds, r.Kind()) {
+	if !wholeProject && r.Kind() != l.spec.LibraryKind && !slices.Contains(l.spec.IndexKinds, r.Kind()) {
 		return nil
 	}
 	isSource := l.spec.IsImportSource
 	if l.spec.CompilesSource != nil {
 		isSource = l.spec.CompilesSource
 	}
-	if r.Kind() != l.spec.LibraryKind && l.spec.IsIndexSource != nil {
+	if !wholeProject && r.Kind() != l.spec.LibraryKind && l.spec.IsIndexSource != nil {
 		isSource = l.spec.IsIndexSource
 	}
 	var specs []resolve.ImportSpec
+	if wholeProject {
+		specs = append(specs, l.programImport(f.Pkg))
+	}
 	seen := make(map[string]bool)
 	packages := make(map[string]bool)
 	add := func(imp string) {
@@ -354,6 +361,9 @@ func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc,
 	keepGeneratedSources(args, l.spec.Kinds, result.Gen)
 	keepWrittenDeps(args, result.Gen)
 	rememberDepended(args, l.spec.Kinds, result.Gen)
+	if l.spec.Associates {
+		rememberAssociable(args, result.Gen)
+	}
 	forgetRegenerated(args, l.spec.Kinds, result.Gen)
 	markComputed(args, l.spec.Kinds, result.Gen)
 	if ShouldSetVisibility(args) {
@@ -590,7 +600,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 	var external func(name string) ([]label.Label, string)
 	if eco := l.spec.External; eco != "" {
 		external = func(name string) ([]label.Label, string) {
-			return writtenExternal(c, eco, name, dependedLabels(r, depsAttr(l.spec.Kinds[want]), from), As[[]label.Label](r.PrivateAttr(packageKey)))
+			return writtenExternal(c, eco, name, l.spec.LowerObjects, dependedLabels(r, depsAttr(l.spec.Kinds[want]), from), As[[]label.Label](r.PrivateAttr(packageKey)))
 		}
 	}
 	var missing func(pkg, name string) string
@@ -611,6 +621,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		WantKind:            want,
 		Attr:                depsAttr(l.spec.Kinds[want]),
 		CompileDeps:         l.spec.CompileDeps,
+		Associates:          l.spec.Associates,
 		DefaultImport:       l.spec.DefaultImport,
 		SourceSets:          l.spec.SourceSets,
 		Unwrap:              UnwrapImportSet,

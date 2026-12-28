@@ -1,0 +1,12 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_library", "javascript_test")
+
+javascript_library(
+    name = "price",
+    srcs = ["price.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_test(
+    name = "my_own_test",
+    srcs = ["mine.js"],
+)

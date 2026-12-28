@@ -543,10 +543,13 @@ fn wart_names(jar_env: &str) -> Set {
         .collect()
 }
 
-const WART_EXCLUDED_SCALA2: &[(&str, &[&str])] = &[(
-    "fires on the default argument call that Scala 2 types as Nothing",
-    &["Nothing"],
-)];
+const WART_EXCLUDED_SCALA2: &[(&str, &[&str])] = &[
+    ("fires on the _ of every F[_] that Scala 2 infers", &["Any"]),
+    (
+        "fires on the default argument call that Scala 2 types as Nothing",
+        &["Nothing"],
+    ),
+];
 
 #[test]
 fn wartremover_config_is_the_curated_set_of_each_pinned_plugin() {

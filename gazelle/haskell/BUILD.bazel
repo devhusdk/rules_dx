@@ -11,6 +11,8 @@ go_library(
     srcs = [
         "boot.go",
         "cabal_deps.go",
+        "cabal_fields.go",
+        "cabal_options.go",
         "cabal_paths.go",
         "doc.go",
         "imported.go",
@@ -27,6 +29,7 @@ go_library(
     ],
     deps = [
         "//gazelle/common",
+        "@com_github_bazelbuild_buildtools//build",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//repo",
@@ -55,9 +58,11 @@ go_test(
     size = "small",
     srcs = [
         "cabal_deps_test.go",
+        "cabal_options_test.go",
         "lang_test.go",
         "parser_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":haskell"],
     deps = [
         "//gazelle/common/fixture",

@@ -1,7 +1,9 @@
 package lua
 
 import (
+	"maps"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -20,7 +22,7 @@ func TestParseImports(t *testing.T) {
 		{"long string", "local s = [==[ require(\"s\") ]==]\n", nil},
 		{"field require", "local a = foo.require(\"x\")\n", nil},
 		{"method require", "local a = obj:require(\"x\")\n", nil},
-		{"pcall guard", "local ok = pcall(require, \"x\")\npcall(function() require(\"y\") end)\n", nil},
+		{"pcall guard", "local ok = pcall(require, \"x\")\npcall(function() require(\"y\") end)\n", []string{"x", "y"}},
 		{"concat arg", "local a = require(\"q\" .. v)\n", nil},
 		{"variable arg", "local a = require(name)\n", nil},
 		{"escape", "local a = require(\"a\\x2eb\")\n", nil},
@@ -32,6 +34,30 @@ func TestParseImports(t *testing.T) {
 	for _, tc := range cases {
 		if got := ParseImports([]byte(tc.src)); !reflect.DeepEqual(got, tc.want) && (len(got) != 0 || len(tc.want) != 0) {
 			t.Errorf("%s: ParseImports = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestParseRequiresMarksGuardedModulesOptional(t *testing.T) {
+	cases := []struct {
+		name string
+		src  string
+		want []string
+	}{
+		{"pcall argument", "local ok = pcall(require, \"x\")\n", []string{"x"}},
+		{"xpcall argument", "xpcall(require, debug.traceback, \"x\")\n", []string{"x"}},
+		{"protected function", "pcall(function() require(\"x\") end)\n", []string{"x"}},
+		{"fallback after failed probe", "local ok, m = pcall(require, \"x\")\nif not ok then m = require(\"y\") end\n", []string{"x", "y"}},
+		{"else of probe", "local ok = pcall(require, \"x\")\nif ok then require(\"z\") else require(\"y\") end\n", []string{"x", "y"}},
+		{"inline probe", "if not pcall(require, \"x\") then require(\"y\") end\n", []string{"x", "y"}},
+		{"unrelated condition", "if not ready then require(\"y\") end\n", nil},
+		{"required elsewhere", "pcall(require, \"x\")\nrequire(\"x\")\n", nil},
+	}
+	for _, tc := range cases {
+		_, optional := parseRequires([]byte(tc.src))
+		got := slices.Sorted(maps.Keys(optional))
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: optional = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

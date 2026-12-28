@@ -2,6 +2,7 @@ package java
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
@@ -186,5 +187,12 @@ class App extends c.d.Base<e.Arg> {
 	want := map[string]bool{"c.d.Base": true, "e.Arg": true, "f.g.Made": true, "h.i.Tool": true}
 	if got := Parse([]byte(src)).Conditional; !reflect.DeepEqual(got, want) {
 		t.Errorf("conditional = %v, want %v", got, want)
+	}
+}
+
+func TestParseListsTopLevelTypes(t *testing.T) {
+	src := Parse([]byte("package a;\npublic class One { class Inner {} }\nclass Two {}\ninterface Three {}\nenum Four {}\nrecord Five() {}\n@interface Six {}\n"))
+	if want := []string{"One", "Two", "Three", "Four", "Five", "Six"}; !slices.Equal(src.Definitions, want) {
+		t.Errorf("Definitions = %v, want %v", src.Definitions, want)
 	}
 }

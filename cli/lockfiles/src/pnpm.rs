@@ -105,6 +105,42 @@ fn locked_key(name: &str, version: &str) -> Option<String> {
     Some(format!("{name}@{version}"))
 }
 
+const BUILD_KEYS: [&str; 2] = ["allowBuilds", "onlyBuiltDependencies"];
+
+fn declares_builds(text: &str) -> Result<bool, Error> {
+    let mut found = false;
+    for document in Deserializer::from_str(text) {
+        let value = Value::deserialize(document).map_err(|error| Error {
+            line: error.location().map(|location| location.line()),
+            message: error.to_string(),
+        })?;
+        if value.is_null() {
+            continue;
+        }
+        let root = mapping(&value, "pnpm workspace")?;
+        found |= BUILD_KEYS.iter().any(|key| root.contains_key(*key));
+    }
+    Ok(found)
+}
+
+#[inline]
+pub fn with_build_settings(workspace: &str) -> Result<Option<String>, Error> {
+    if declares_builds(checked(workspace)?)? {
+        return Ok(None);
+    }
+    let separator = if workspace.is_empty() || workspace.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    let edited = format!("{workspace}{separator}allowBuilds: {{}}\n");
+    if declares_builds(&edited).unwrap_or(false) {
+        Ok(Some(edited))
+    } else {
+        Err(Error::new("add `allowBuilds: {}` to it by hand"))
+    }
+}
+
 #[inline]
 pub fn lock(text: &str) -> Result<Option<Lock>, Error> {
     let mut lock = None;
@@ -644,5 +680,27 @@ snapshots:
                 "unsupported pnpm lockfileVersion (missing); dx reads lockfileVersion 9.0"
             ))
         );
+    }
+
+    #[test]
+    fn build_settings_are_added_once_and_only_to_a_mapping() {
+        for (workspace, edited) in [
+            ("", Some("allowBuilds: {}\n")),
+            (
+                "packages:\n  - a\n",
+                Some("packages:\n  - a\nallowBuilds: {}\n"),
+            ),
+            ("allowBuilds:\n  a: true\n", None),
+            ("onlyBuiltDependencies: [a]\n", None),
+        ] {
+            assert_eq!(
+                with_build_settings(workspace),
+                Ok(edited.map(str::to_owned)),
+                "{workspace}"
+            );
+        }
+        for workspace in ["{packages: []}\n", "[a]\n", "a: [\n"] {
+            assert!(with_build_settings(workspace).is_err(), "{workspace}");
+        }
     }
 }

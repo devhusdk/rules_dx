@@ -125,7 +125,7 @@ def policy_analysis_tests(name):
 _PROFILE_CONFIG_FIELDS = {
     "config." + tool_id: "shipped:" + directory
     for tool_id, directory in base_dirs().items()
-} | {"config.ruff": "shipped:rustfmt"}
+} | {"config.ruff": "core/quality/configs/rustfmt/config.toml"}
 
 EXPECTED_PROFILE_OBSERVATIONS = "\n".join(
     ["subject //core/quality/tests:generated_policy_under_test"] +

@@ -72,6 +72,7 @@ rules_rust.patch(
         "//patches:rules_rust/coverage_binary_config.patch",
         "//patches:rules_rust/crate_hash_short_path.patch",
         "//patches:rules_rust/build_script_path_mapping.patch",
+        "//patches:rules_rust/build_script_binary_version.patch",
         "//patches:rules_rust/build_script_flags_one_pass.patch",
         "//patches:rules_rust/build_script_directory_data.patch",
         "//patches:rules_rust/build_script_runfiles_tags.patch",
@@ -353,6 +354,7 @@ single_version_override(
         "//patches:rules_go/registered_toolchains_lazy.patch",
         "//patches:rules_go/stdlib_path_mapping.patch",
         "//patches:rules_go/empty_test_fails.patch",
+        "//patches:rules_go/premature_exit.patch",
         "//patches:rules_go/cgo_toolchain_when_needed.patch",
         "//patches:rules_go/proto_deps_replace_compiler_deps.patch",
         "//patches:rules_go/go_sdk_from_any_module.patch",
@@ -724,6 +726,7 @@ single_version_override(
         "//patches:rules_kotlin/ksp_output_path_mapping.patch",
         "//patches:rules_kotlin/lazy_lcov_merger.patch",
         "//patches:rules_kotlin/common_srcs.patch",
+        "//patches:rules_kotlin/associates_of_several_libraries.patch",
     ],
     version = "2.5.0",
 )
@@ -1539,6 +1542,15 @@ dx_pins.archive(
     pins = "//lua:pins.json",
 )
 dx_pins.archive(
+    name = "dx_luzer",
+    build = "//lua/private:luzer.BUILD.bazel",
+    patches = [
+        "//patches:luzer/error_is_crash.patch",
+        "//patches:luzer/launcher_rerun.patch",
+    ],
+    pins = "//lua:pins.json",
+)
+dx_pins.archive(
     name = "dx_penlight",
     build = "//lua/private:penlight.BUILD.bazel",
     pins = "//lua:pins.json",
@@ -2228,6 +2240,7 @@ dx_pins.archive(
         "//patches:rules_julia/precompiled_entrypoint.patch",
         "//patches:rules_julia/windows_launcher_reads.patch",
         "//patches:rules_julia/empty_test_fails.patch",
+        "//patches:rules_julia/premature_exit.patch",
         "//patches:rules_julia/image_shards.patch",
         "//patches:rules_julia/image_host_facts.patch",
     ],
@@ -2367,8 +2380,10 @@ dx_pins.archive(
         "//patches:rules_scala/windows_coverage_launcher.patch",
         "//patches:rules_scala/sorted_sdeps.patch",
         "//patches:rules_scala/empty_test_fails.patch",
+        "//patches:rules_scala/premature_exit.patch",
         "//patches:rules_scala/plugin_build_warnings.patch",
         "//patches:rules_scala/toolchain_classpath_first.patch",
+        "//patches:rules_scala/runtime_deps_runfiles.patch",
     ],
     pins = "//scala:pins.json",
     starlark = "BUILD",
@@ -2433,6 +2448,7 @@ dx_pins.archive(
         "//patches:rules_ruby/java_runtime_of_jruby.patch",
         "//patches:rules_ruby/cxx_headers.patch",
         "//patches:rules_ruby/portable_ruby_urls.patch",
+        "//patches:rules_ruby/tools_by_name.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",
@@ -2832,6 +2848,7 @@ use_repo(
     "dx_luacov_reporter_lcov",
     "dx_luafilesystem",
     "dx_luals",
+    "dx_luzer",
     "dx_msys2__windows_x86_64",
     "dx_netcore_ref",
     "dx_ninja__linux_arm64",
@@ -3019,6 +3036,7 @@ single_version_override(
         "//patches:rules_swift/xcode_swift_tools.patch",
         "//patches:rules_swift/macos_package_extraction.patch",
         "//patches:rules_swift/no_unused_static_libgcc.patch",
+        "//patches:rules_swift/premature_exit.patch",
     ],
     version = "4.5.0",
 )
@@ -3032,6 +3050,7 @@ single_version_override(
         "//patches:bazel_linux_packages/compressed_downloads.patch",
         "//patches:bazel_linux_packages/lockfile_without_keys.patch",
         "//patches:bazel_linux_packages/macos_host.patch",
+        "//patches:bazel_linux_packages/stored_archives.patch",
     ],
     version = "0.5.0",
 )
@@ -3132,6 +3151,7 @@ single_version_override(
         "//patches:rules_dart/pubspec_reader_compile_path.patch",
         "//patches:rules_dart/relative_imports_across_targets.patch",
         "//patches:rules_dart/cc_toolchain_when_needed.patch",
+        "//patches:rules_dart/premature_exit.patch",
     ],
     version = "0.12.1",
 )
@@ -3589,7 +3609,7 @@ luarocks.lock(
 use_repo(luarocks, "rocks_lua.tests.luarocks")
 
 php = use_extension("//php/private/toolchain:extensions.bzl", "php")
-use_repo(php, "dx_php_toolchains__linux_arm64", "dx_php_toolchains__linux_x86_64", "dx_php_toolchains__macos_arm64", "dx_php_toolchains__windows_arm64", "dx_php_toolchains__windows_x86_64", "dx_phpbench", "dx_phpcs", "dx_phpdocumentor", "dx_phpstan", "dx_phpstan_deprecation_rules", "dx_phpstan_strict_rules", "dx_unused_public", "dx_webmozart_assert", "php_composer", "php_phpunit")
+use_repo(php, "dx_php_toolchains__linux_arm64", "dx_php_toolchains__linux_x86_64", "dx_php_toolchains__macos_arm64", "dx_php_toolchains__windows_arm64", "dx_php_toolchains__windows_x86_64", "dx_php_fuzzer", "dx_php_fuzzer_getopt", "dx_php_fuzzer_interceptor", "dx_php_fuzzer_parser", "dx_phpbench", "dx_phpcs", "dx_phpdocumentor", "dx_phpstan", "dx_phpstan_deprecation_rules", "dx_phpstan_strict_rules", "dx_unused_public", "dx_webmozart_assert", "php_composer", "php_phpunit")
 
 register_toolchains("//toolchains/php:all")
 
@@ -3894,6 +3914,7 @@ single_version_override(
         "//patches:aspect_rules_jest/coverage_workspace_paths.patch",
         "//patches:aspect_rules_jest/coverage_configuration.patch",
         "//patches:aspect_rules_jest/coverage_data_deps.patch",
+        "//patches:aspect_rules_jest/imports_in_runfiles.patch",
     ],
     version = "0.26.0",
 )
@@ -3910,7 +3931,10 @@ bazel_dep(name = "rules_nodejs", version = "6.7.7")
 single_version_override(
     module_name = "rules_nodejs",
     patch_strip = 1,
-    patches = ["//patches:rules_nodejs/registered_toolchains_lazy.patch"],
+    patches = [
+        "//patches:rules_nodejs/registered_toolchains_lazy.patch",
+        "//patches:rules_nodejs/one_openssl_platform.patch",
+    ],
     version = "6.7.7",
 )
 
@@ -4708,6 +4732,34 @@ dx_pins.archive(
     pins = "//avro:pins.json",
 )
 dx_pins.archive(
+    name = "dx_avro_java",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_commons_codec",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_commons_compress",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_commons_io",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_jackson_annotations",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_jackson_core",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_jackson_databind",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
     name = "dx_capnproto",
     build = "//capnproto/private:root.BUILD.bazel",
     license = "MIT",
@@ -4742,6 +4794,13 @@ dx_pins.archive(
 use_repo(
     dx_pins,
     "dx_avro_cpp",
+    "dx_avro_java",
+    "dx_avro_java_commons_codec",
+    "dx_avro_java_commons_compress",
+    "dx_avro_java_commons_io",
+    "dx_avro_java_jackson_annotations",
+    "dx_avro_java_jackson_core",
+    "dx_avro_java_jackson_databind",
     "dx_capnproto",
     "dx_capnproto_java",
     "dx_capnproto_rust",

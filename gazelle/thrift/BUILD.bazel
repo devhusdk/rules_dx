@@ -28,6 +28,7 @@ go_test(
     name = "thrift_test",
     size = "small",
     srcs = ["lang_test.go"],
+    data = glob(["testdata/**"]),
     embed = [":thrift"],
     deps = ["//gazelle/common/fixture"],
 )

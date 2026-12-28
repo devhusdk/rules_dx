@@ -15,6 +15,15 @@ _SHARED_AUTOLOAD = Label("//php/private:shared_autoload.php")
 
 _COMPOSER = Label("@php_composer//:composer.phar")
 
+_FUZZ_DRIVER = Label("//php/private:fuzz_driver.php")
+
+_FUZZ_LIBRARIES = [
+    (Label("@dx_php_fuzzer//:src/Fuzzer.php"), Label("@dx_php_fuzzer//:files")),
+    (Label("@dx_php_fuzzer_parser//:lib/PhpParser/Node.php"), Label("@dx_php_fuzzer_parser//:files")),
+    (Label("@dx_php_fuzzer_interceptor//:src/Interceptor.php"), Label("@dx_php_fuzzer_interceptor//:files")),
+    (Label("@dx_php_fuzzer_getopt//:src/GetOpt.php"), Label("@dx_php_fuzzer_getopt//:files")),
+]
+
 _PHPUNIT = Label("@php_phpunit//:phpunit.phar")
 _UNREAD_ANNOTATIONS = Label("//php/private:UnreadAnnotations.php")
 _PHPUNIT_FLAGS = [
@@ -128,33 +137,36 @@ def staged_path_error(path, package_links, reserved):
         return "the data file %s has the path of a file of the generated autoloader; leave the local vendor folder out of data" % path
     return None
 
+def stage_folder(name, paths):
+    """Returns the autoload root of a target, which names the set of outputs that it holds."""
+
+    # Why: PHP runs the real files, and Bazel leaves the outputs of an earlier build beside them, where `__DIR__` finds a file that is no longer declared.
+    return "_%x/%s.php" % (hash("\n".join(sorted(paths))) & 0xffffffff, name)
+
 def _autoload(ctx, info, suffix, test = False, bootstrap = None):
-    """Stages every source and data file under <name>.php/, links the shared package copies into its vendor folder and runs an offline composer dump-autoload."""
+    """Stages every source and data file under <name>.php/ in a folder of its own set of files, links the shared package copies into its vendor folder and runs an offline composer dump-autoload."""
     php = ctx.toolchains[EXEC_TOOLCHAIN_TYPE].php
-    root = ctx.label.name + ".php"
     links = {
         "vendor/" + package.name: package
         for package in info.packages.to_list()
         if package.tree
     }
-    autoload = ctx.actions.declare_file(root + "/vendor/autoload.php")
     outputs = {
-        "composer.json": ctx.actions.declare_file(root + "/composer.json"),
-        "vendor/autoload.php": autoload,
+        "composer.json": ctx.actions.declare_file,
+        "vendor/autoload.php": ctx.actions.declare_file,
     }
 
     # Why: a folder would hold the links to packages of the vendor `composer`, such as composer/semver.
     for name in _COMPOSER_FILES:
-        path = "vendor/composer/" + name
-        outputs[path] = ctx.actions.declare_file(root + "/" + path)
+        outputs["vendor/composer/" + name] = ctx.actions.declare_file
     if test:
-        outputs["vendor/bootstrap.php"] = ctx.actions.declare_file(root + "/vendor/bootstrap.php")
+        outputs["vendor/bootstrap.php"] = ctx.actions.declare_file
     runtime = "vendor/symfony/runtime" in links
     prepend = "vendor/autoload.php"
     if runtime:
         prepend = "vendor/autoload_prepend.php"
         for path in [prepend, _RUNTIME]:
-            outputs[path] = ctx.actions.declare_file(root + "/" + path)
+            outputs[path] = ctx.actions.declare_file
     reserved = [path for path in outputs if path not in ["composer.json", _RUNTIME]]
     srcs = info.transitive_srcs.to_list() + ([bootstrap] if bootstrap else [])
     for files, taken in [(srcs, []), (info.transitive_data.to_list(), reserved)]:
@@ -165,8 +177,10 @@ def _autoload(ctx, info, suffix, test = False, bootstrap = None):
                 fail("%s: %s" % (ctx.label, error))
             key = stage_root(path)
             if key not in outputs:
-                declare = ctx.actions.declare_file if key == path and not file.is_directory else ctx.actions.declare_directory
-                outputs[key] = declare(root + "/" + key)
+                outputs[key] = ctx.actions.declare_file if key == path and not file.is_directory else ctx.actions.declare_directory
+    root = stage_folder(ctx.label.name, outputs.keys() + links.keys())
+    staged = {path: declare(root + "/" + path) for path, declare in outputs.items()}
+    autoload = staged["vendor/autoload.php"]
     args = ctx.actions.args()
     args.add_all([ctx.file._composer, autoload.dirname.removesuffix("/vendor"), suffix])
     args.add_all(info.transitive_srcs, map_each = _src_args)
@@ -189,7 +203,7 @@ def _autoload(ctx, info, suffix, test = False, bootstrap = None):
             [package.extensions for package in info.packages.to_list() if package.extensions],
             transitive = [info.transitive_srcs, info.transitive_data, info.package_files],
         ),
-        outputs = outputs.values(),
+        outputs = staged.values(),
         mnemonic = "PhpAutoload",
         progress_message = "Writing the Composer autoloader of %{label}",
         toolchain = EXEC_TOOLCHAIN_TYPE,
@@ -201,10 +215,10 @@ def _autoload(ctx, info, suffix, test = False, bootstrap = None):
         linked.append(link)
     program_root = runfiles_path(ctx.workspace_name, autoload.short_path).removesuffix("/vendor/autoload.php")
     return struct(
-        files = depset(outputs.values() + linked),
+        files = depset(staged.values() + linked),
         prepend = program_root + "/" + prepend,
         # Why: PHP resolves the links, so a package looks for ../../autoload.php beside its shared copy.
-        run_files = depset(outputs.values() + linked + [package.autoload for package in links.values()]),
+        run_files = depset(staged.values() + linked + [package.autoload for package in links.values()]),
         root = program_root,
     )
 
@@ -304,6 +318,26 @@ def _php_binary_impl(ctx):
         _instrumented(ctx, ["main", "srcs"]),
     ]
 
+def _php_fuzz_binary_impl(ctx):
+    srcs = _program_srcs(ctx)
+    info = _php_info(ctx, srcs)
+    tree = _autoload(ctx, info, autoloader_suffix(ctx.label))
+    tokens = [
+        lit("-d"),
+        rf_prefixed("auto_prepend_file=", tree.prepend),
+        rf(runfiles_path(ctx.workspace_name, ctx.file._driver.short_path)),
+    ]
+    tokens += [rf(runfiles_path(ctx.workspace_name, marker.short_path)) for marker in ctx.files._markers]
+    tokens.append(rf(tree.root + "/" + external_path(ctx.file.main.short_path)))
+    launcher, base = _write_launcher(ctx, tokens)
+    extra = [ctx.file._driver] + ctx.files._markers + ctx.files._libraries
+    return [
+        info,
+        DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = _runfiles(ctx, extra, [tree.run_files], base)),
+        OutputGroupInfo(_validation = depset(_lint(ctx, srcs)), php_autoload = tree.files),
+        _instrumented(ctx, ["main", "srcs"]),
+    ]
+
 def _php_test_impl(ctx):
     srcs = list(ctx.files.srcs)
     info = _php_info(ctx, srcs)
@@ -357,6 +391,20 @@ php_binary = rule(
     attrs = _RUN_ATTRS | {
         "main": attr.label(mandatory = True, allow_single_file = True, doc = "The script PHP runs."),
         "srcs": attr.label_list(allow_files = True, doc = "More PHP sources of this binary."),
+    },
+    executable = True,
+    toolchains = [EXEC_TOOLCHAIN_TYPE, TOOLCHAIN_TYPE],
+)
+
+php_fuzz_binary = rule(
+    implementation = _php_fuzz_binary_impl,
+    doc = "Runs PHP-Fuzzer on the harness in main, with the libFuzzer flags that the fuzz runner passes.",
+    attrs = _RUN_ATTRS | {
+        "main": attr.label(mandatory = True, allow_single_file = True, doc = "The harness, which returns the closure to fuzz."),
+        "srcs": attr.label_list(allow_files = True, doc = "More PHP sources of this harness."),
+        "_driver": attr.label(default = _FUZZ_DRIVER, allow_single_file = True, doc = "The script that runs PHP-Fuzzer."),
+        "_libraries": attr.label_list(default = [files for _, files in _FUZZ_LIBRARIES], allow_files = True, doc = "PHP-Fuzzer and its libraries."),
+        "_markers": attr.label_list(default = [marker for marker, _ in _FUZZ_LIBRARIES], allow_files = True, doc = "One file of each library, which locates it."),
     },
     executable = True,
     toolchains = [EXEC_TOOLCHAIN_TYPE, TOOLCHAIN_TYPE],

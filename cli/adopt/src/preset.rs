@@ -1,3 +1,4 @@
+use alloc::collections::BTreeSet;
 use core::cell::RefCell;
 use std::fs;
 use std::io::{self, ErrorKind};
@@ -8,7 +9,7 @@ use dx_preset::PresetError;
 use dx_process_core::capture::git_ignores_in_workspace;
 
 use crate::Ownership;
-use crate::build_output::IGNORE_LINES;
+use crate::build_output::{IGNORE_LINES, tracked_files};
 use crate::error::AdoptError;
 use crate::module_deps::rules_dx_repo;
 use crate::module_pin::read_if_exists;
@@ -111,7 +112,11 @@ pub fn inspect_preset(root: &Path) -> Result<PresetState, AdoptError> {
     let text = read_if_exists(root, BAZELRC)?;
     let rc_exists = text.is_some();
     let rc_text = text.unwrap_or_default();
-    let ignore_text = ignore_with_missing(read_if_exists(root, GITIGNORE)?);
+    let tracked = tracked_files(root).map_err(|error| AdoptError::ReadFile {
+        detail: error.message().to_owned(),
+        path: ".git".to_owned(),
+    })?;
+    let ignore_text = ignore_with_missing(read_if_exists(root, GITIGNORE)?, &tracked);
     let repo = rules_dx_repo(root)?;
     Ok(PresetState {
         collisions: owned_collisions_in_content(&rc_text, &render(&repo)),
@@ -138,13 +143,27 @@ fn ignores(lines: &[&str], entry: &str) -> bool {
     })
 }
 
-fn ignore_with_missing(existing: Option<String>) -> Option<String> {
+fn hides(entry: &str, path: &str) -> bool {
+    let Some(dir) = entry.strip_suffix('/') else {
+        return false;
+    };
+    let folders = path.rsplit_once('/').map_or("", |(folders, _)| folders);
+    match dir.strip_prefix('/') {
+        Some(anchored) => folders
+            .strip_prefix(anchored)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/')),
+        None => folders.split('/').any(|folder| folder == dir),
+    }
+}
+
+fn ignore_with_missing(existing: Option<String>, tracked: &BTreeSet<String>) -> Option<String> {
     let new_file = existing.is_none();
     let mut text = existing.unwrap_or_default();
     let lines: Vec<&str> = text.lines().collect();
     let missing: Vec<&str> = IGNORE_LINES
         .into_iter()
         .filter(|entry| !ignores(&lines, entry))
+        .filter(|entry| !tracked.iter().any(|path| hides(entry, path)))
         .collect();
     if missing.is_empty() {
         return None;
@@ -577,11 +596,29 @@ mod tests {
 
     #[test]
     fn target_only_gitignore_gains_every_other_line() {
-        let text = ignore_with_missing(Some("target/\n".to_owned())).expect("missing");
+        let text =
+            ignore_with_missing(Some("target/\n".to_owned()), &BTreeSet::new()).expect("missing");
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines[0], "target/");
         assert_eq!(lines[1..], IGNORE_LINES[1..]);
-        assert_eq!(ignore_with_missing(Some(text)), None);
+        assert_eq!(ignore_with_missing(Some(text), &BTreeSet::new()), None);
+    }
+
+    #[test]
+    fn a_folder_line_that_would_hide_tracked_files_is_left_out() {
+        let cases = [
+            ("build/build.fs", "/build/", false),
+            ("docs/build/notes.md", "/build/", true),
+            ("build", "/build/", true),
+            ("src/acme/target/Foo.java", "target/", false),
+            ("src/target.rs", "target/", true),
+            (".cache/dx/kept", "/.cache/dx/", false),
+        ];
+        for (path, entry, added) in cases {
+            let tracked = BTreeSet::from([path.to_owned()]);
+            let text = ignore_with_missing(None, &tracked).expect("missing");
+            assert_eq!(text.lines().any(|line| line == entry), added, "{path}");
+        }
     }
 
     #[test]
@@ -604,7 +641,10 @@ mod tests {
             assert_eq!(ignores(&[line], entry), ignored, "{line} {entry}");
         }
         assert_eq!(
-            ignore_with_missing(None).expect("all").lines().count(),
+            ignore_with_missing(None, &BTreeSet::new())
+                .expect("all")
+                .lines()
+                .count(),
             IGNORE_LINES.len() + 1
         );
     }

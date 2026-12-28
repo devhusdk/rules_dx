@@ -2,9 +2,11 @@ load("@rules_dx//core:defs.bzl", "starlark_library", "xml_library")
 load("@rules_dx//fsharp:defs.bzl", "fsharp_binary")
 
 fsharp_binary(
-    name = "Program",
+    name = "Shop",
+    # do not sort: F# compile order, dependencies first
     srcs = ["Program.fs"],
     framework_references = ["Microsoft.AspNetCore.App"],
+    visibility = ["//visibility:public"],
     deps = ["@nuget//acme.redis"],
 )
 

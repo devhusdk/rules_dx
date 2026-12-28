@@ -13,9 +13,9 @@ use dx_path::label::{Label, Repo};
 use std::path::Path;
 
 use crate::guard::package_manifests;
-use crate::update_add_missing::manifest_for;
 use crate::update_graph::Graph;
 use crate::update_outdated::named_module_files;
+use crate::update_registries::manifest_for;
 use crate::update_unused::depcheck_failed;
 
 const BAZELRC: &str = ".bazelrc";

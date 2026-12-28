@@ -1,6 +1,6 @@
 # Language skeleton design
 
-This page fixes the shape of every language directory. A language directory is a root directory with a `lang.json`. Platform and packaging directories such as `android` and `msix` are language directories. `docs/design/layout.md` fixes the repository around them.
+This page fixes the shape of a language directory. It is a root directory with a `lang.json`. Platform and packaging directories such as `android` and `msix` are language directories.
 
 ## Membership
 
@@ -86,11 +86,11 @@ These names are reserved inside `<lang>/private/` for code with that role.
 - A unit test of a private tool program sits in that program's package; no other test sits in `private/`.
 - A suite loads private symbols through the package visibility of `//<lang>/private`. `defs.bzl` exports nothing for tests.
 - A language with executable macros calls `dx_wrapper_contract_tests` from `//core:conformance.bzl` in `tests/BUILD.bazel`.
-- A language defines no copy of the shared test macros in `core/` and `tools/testing/`.
+- A language copies no shared test macro of `core/` or `tools/testing/`.
 
 ## Fixtures
 
-- `<lang>/tests/conformance/` holds the conformance fixtures of `docs/design/tests.md`: the smallest targets of the language.
+- `<lang>/tests/conformance/` holds the conformance fixtures of `docs/design/conformance.md`: the smallest targets of the language.
 - `<lang>/tests/consumer/` holds the consumer fixture of `docs/design/consumer-setup.md`.
 - Every other fixture lives in `<lang>/tests/fixtures/<name>/`. `<name>` is lower-case with underscores.
 - A fixture that is a workspace of its own lives in `tests/fixtures/<name>/repo/`.
@@ -101,7 +101,7 @@ These names are reserved inside `<lang>/private/` for code with that role.
 
 - `docs/languages/<lang>.md` is generated from `Install`, `Rules` and the README sections.
 - `<lang>/README.md` is the hand-written guide. Its first line is `# <title>`.
-- Its `##` headings come from this ordered list: `Dependencies`, `Generate`, `Quality`, `Coverage`, `Bench and fuzz`, `API docs`, `Packaging`, `Toolchain`, `Platforms`, `License`.
+- Its `##` headings follow this list: `Dependencies`, `Generate`, `Quality`, `Coverage`, `Bench and fuzz`, `API docs`, `Packaging`, `Toolchain`, `Platforms`, `License`.
 - Any other topic is a `###` heading under one of them.
 - It has no `Install`, `Start` or `Rules` section.
 

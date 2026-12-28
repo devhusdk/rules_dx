@@ -24,6 +24,7 @@ mod tests {
         ("COMPILE_DATA", &["_random_random.txt (", REPLAY]),
         ("EXTERNAL_INPUT", &[UNSEEN, "defs.note of "]),
         ("EXTERNAL_INTERMEDIATE", &["defs.note (", REPLAY]),
+        #[cfg(not(windows))]
         (
             "HIDDEN_TOOL",
             &["RebuiltIdenticalToy, and it cannot be replayed: tools has no "],
@@ -31,9 +32,11 @@ mod tests {
         ("INTERMEDIATE", &["_intermediate_random.txt (", REPLAY]),
         ("LINK", &["no spawn action"]),
         ("NO_ACTION", &["no spawn action"]),
+        #[cfg(not(windows))]
         ("OUTPUT_PATH", &["_output_path_output_path.txt (", REBUILD]),
         ("PENDING_OTHER_FILE", &["_random_random.txt (", REPLAY]),
         ("PENDING_OTHER_MNEMONIC", &["_random_random.txt (", REPLAY]),
+        #[cfg(not(windows))]
         ("PENDING_REPLAY_ERROR", &["it cannot be replayed"]),
         (
             "PENDING_STABLE",
@@ -53,14 +56,15 @@ mod tests {
         ("TIME_ZONE", &["differs from byte 5: ", REPLAY]),
         (
             "TIME_ZONE_DEFAULT_ENV",
-            &["differs from byte 5: ", REBUILD, "RebuiltIdenticalToy"],
+            &["differs from byte 5: ", UNMAPPED, "RebuiltIdenticalToy"],
         ),
         ("TOOL_OUTPUT", &["both builds use one output of "]),
         ("TOOL_RUNFILE", &["both builds use one output of "]),
         ("TREE", &["_tree_random/sub/file (", REPLAY]),
         ("TWO_CONFIGURATIONS", &["_random_in_opt.txt (", REPLAY]),
-        ("UNMAPPED", &["_unmapped_random.txt (", REBUILD]),
-        ("UNMAPPED_INPUT", &["_unmapped_random.txt (", REBUILD]),
+        ("UNMAPPED", &["_unmapped_random.txt (", UNMAPPED]),
+        ("UNMAPPED_INPUT", &["_unmapped_random.txt (", UNMAPPED]),
+        #[cfg(not(windows))]
         (
             "UNSTABLE_MAPPED",
             &["both builds share the unstable RebuiltIdenticalToy of "],
@@ -82,6 +86,8 @@ mod tests {
 
     const REPLAY: &str = "in the build and the replay of";
 
+    const UNMAPPED: &str = if cfg!(windows) { REPLAY } else { REBUILD };
+
     const UNSEEN: &str = "no action the test sees writes ";
 
     #[test]
@@ -98,6 +104,12 @@ mod tests {
         }
     }
 
+    const STABLE_WITHOUT_PATH_MAPPING: &[&str] = if cfg!(windows) {
+        &["HIDDEN_TOOL", "OUTPUT_PATH", "UNSTABLE_MAPPED"]
+    } else {
+        &[]
+    };
+
     #[test]
     fn a_stable_target_passes() {
         for toy in [
@@ -113,7 +125,10 @@ mod tests {
             "STABLE_RUNFILE",
             "TWO_STABLE_CONFIGURATIONS",
             "UNSTABLE_INTERMEDIATE",
-        ] {
+        ]
+        .iter()
+        .chain(STABLE_WITHOUT_PATH_MAPPING)
+        {
             assert_eq!(run(toy), (true, String::new()), "{toy}");
         }
     }

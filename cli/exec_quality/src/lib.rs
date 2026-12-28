@@ -2,6 +2,7 @@ extern crate alloc;
 
 pub mod accept;
 mod breaking_base;
+mod breaking_roots;
 pub mod check_build;
 mod generated_drift;
 mod link_check;

@@ -32,6 +32,7 @@ go_test(
         "lang_test.go",
         "parser_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":astro"],
     deps = ["//gazelle/common/fixture"],
 )

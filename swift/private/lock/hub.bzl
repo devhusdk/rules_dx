@@ -103,15 +103,39 @@ def build_file(package):
         'load("%s", "cc_library")' % _CC_DEFS,
         "",
     ]
+    labels = {
+        name: name + "_target" if extra["swift_products"].get(name, [name]) != [name] else name
+        for name in extra["swift_targets"]
+    }
     names = {}
-    for name, target in extra["swift_targets"].items():
+    for target_name, target in extra["swift_targets"].items():
+        name = labels[target_name]
         names[name] = True
+        if target.get("kind") == "system":
+            lines += [
+                "swift_interop_hint(",
+                '    name = "%s_hint",' % name,
+                '    module_name = "%s",' % target["module"],
+                '    module_map = "%s",' % target["module_map"],
+                ")",
+                "",
+                "cc_library(",
+                '    name = "%s",' % name,
+                "    hdrs = glob(%s, allow_empty = True)," % _headers(target["include"]),
+                "    includes = %s," % list_literal([target["include"]]),
+                '    aspect_hints = [":%s_hint"],' % name,
+                "    warnings_as_errors = False,",
+                '    visibility = ["//visibility:public"],',
+                ")",
+                "",
+            ]
+            continue
         if not target["srcs"]:
             fail("target %s of %s has no sources" % (name, package["name"]))
         for src in target["srcs"]:
             if not _is_below(src, target["path"]):
                 fail("source %s of target %s is outside %s" % (src, name, target["path"]))
-        deps = [":" + dep for dep in target["deps"]]
+        deps = [":" + labels[dep] for dep in target["deps"]]
         for product_dep in target["product_deps"]:
             identity, product = product_dep.split(":")
             deps.append("//%s:%s" % (identity, product))
@@ -121,22 +145,23 @@ def build_file(package):
                 "swift_interop_hint(",
                 '    name = "%s_hint",' % name,
                 '    module_name = "%s",' % target["module"],
+            ] + (['    module_map = "%s",' % target["module_map"]] if "module_map" in target else []) + [
                 ")",
                 "",
                 "cc_library(",
                 '    name = "%s",' % name,
                 "    srcs = %s + glob(%s, allow_empty = True, exclude = %s)," % (list_literal(target["srcs"]), _headers(*_header_roots(target)), _headers(include)),
                 "    hdrs = glob(%s, allow_empty = True)," % _headers(include),
-                "    defines = %s," % _per_variant(target, lambda settings: settings.get("defines", [])),
-                '    local_defines = ["SWIFT_PACKAGE=1"],',
+                '    local_defines = ["SWIFT_PACKAGE=1"] + %s,' % _per_variant(target, lambda settings: settings.get("defines", [])),
                 "    conlyopts = %s," % _standard_flags_literal(extra["swift_c_standard"]),
                 "    cxxopts = %s," % _standard_flags_literal(extra["swift_cxx_standard"]),
                 "    includes = %s," % _per_variant(target, lambda settings: [include] + settings.get("header_paths", [])),
                 "    linkopts = %s," % _per_variant(target, lambda settings: settings.get("linkopts", [])),
                 "    deps = %s," % list_literal(deps),
                 '    aspect_hints = [":%s_hint"],' % name,
+                "    linkstatic = True,",
                 "    warnings_as_errors = False,",
-                '    copts = ["-w"],',
+                '    copts = ["-w"] + %s,' % _per_variant(target, lambda settings: settings.get("copts", [])),
                 '    visibility = ["//visibility:public"],',
                 ")",
                 "",
@@ -156,9 +181,9 @@ def build_file(package):
         ]
     for product, targets in extra["swift_products"].items():
         if product in names:
-            if targets != [product]:
-                fail("product %s of %s is also the name of another target" % (product, package["name"]))
-        elif len(targets) == 1:
+            continue
+        targets = [labels[target] for target in targets]
+        if len(targets) == 1:
             names[product] = True
             lines += [
                 "alias(",

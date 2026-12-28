@@ -172,6 +172,7 @@ impl Engine<'_> {
             let _unused = subset.insert(path, text);
         }
         let scratch = self.scratch(tool)?;
+        Self::stage_placeholders(&scratch, stage)?;
         self.stage_tool_files(index, &scratch, tool)?;
         let mut files = Vec::with_capacity(subset.len());
         let mut rels = Vec::with_capacity(subset.len());
@@ -222,7 +223,7 @@ impl Engine<'_> {
         texts: &Texts,
         recheck: bool,
         runs: &mut Vec<Run>,
-    ) -> Result<Vec<bool>, ExecError> {
+    ) -> Result<Vec<BTreeSet<String>>, ExecError> {
         let mut clean = Vec::with_capacity(self.plan.stages.len());
         for (index, stage) in self.plan.stages.iter().enumerate() {
             let before = runs.len();
@@ -231,9 +232,24 @@ impl Engine<'_> {
                 .fix
                 .as_ref()
                 .map_or(CleanReport::None, |fix| fix.clean_report);
-            clean.push(runs.get(before..).is_some_and(|added| {
-                !added.is_empty() && added.iter().all(|run| report.proves_clean(run))
-            }));
+            let mut proven: BTreeSet<&str> = BTreeSet::new();
+            let mut doubted: BTreeSet<&str> = BTreeSet::new();
+            for run in runs.iter().skip(before) {
+                let found = report.clean_files(run, texts);
+                doubted.extend(
+                    run.batch
+                        .iter()
+                        .map(String::as_str)
+                        .filter(|path| !found.contains(path)),
+                );
+                proven.extend(found);
+            }
+            clean.push(
+                proven
+                    .difference(&doubted)
+                    .map(|&path| path.to_owned())
+                    .collect(),
+            );
         }
         Ok(clean)
     }
@@ -241,7 +257,7 @@ impl Engine<'_> {
     fn converge(
         &self,
         initial: &Texts,
-        clean: &[bool],
+        clean: &[BTreeSet<String>],
     ) -> Result<(Texts, u32, Convergence), ExecError> {
         let mut sessions = BTreeMap::new();
         let outcome = self.rounds(&mut sessions, initial, clean);
@@ -412,9 +428,7 @@ impl Engine<'_> {
         let tool = stage.tool.as_str();
         let scratch = self.scratch(tool)?;
         self.stage_context(&scratch, tool)?;
-        for path in &stage.placeholders {
-            let _staged = Self::write(&scratch, tool, path, b"")?;
-        }
+        Self::stage_placeholders(&scratch, stage)?;
         self.stage_tool_files(index, &scratch, tool)?;
         Ok(Session {
             live: Vec::new(),
@@ -551,7 +565,7 @@ impl Engine<'_> {
         &self,
         sessions: &mut BTreeMap<usize, Session>,
         initial: &Texts,
-        clean: &[bool],
+        clean: &[BTreeSet<String>],
     ) -> Result<(Texts, u32, Convergence), ExecError> {
         let mut current = initial.clone();
         let mut seen: Vec<Texts> = Vec::new();
@@ -561,11 +575,19 @@ impl Engine<'_> {
             completed = round;
             let mut touched: BTreeSet<String> = BTreeSet::new();
             for (index, stage) in self.plan.stages.iter().enumerate() {
+                let known_clean = clean.get(index);
                 let mut picked: BTreeSet<&str> = BTreeSet::new();
                 let targets: Vec<String> = stage
                     .files
                     .iter()
-                    .filter(|path| round == 1 || dirty.contains(*path) || touched.contains(*path))
+                    .filter(|path| {
+                        if round == 1 {
+                            !known_clean.is_some_and(|files| files.contains(*path))
+                                || current.get(*path) != initial.get(*path)
+                        } else {
+                            dirty.contains(*path) || touched.contains(*path)
+                        }
+                    })
                     .filter(|path| picked.insert(path.as_str()))
                     .cloned()
                     .collect();
@@ -576,14 +598,6 @@ impl Engine<'_> {
                     if !current.contains_key(path) {
                         return Err(ExecError(format!("missing file {path:?}")));
                     }
-                }
-                let already_clean = round == 1
-                    && clean.get(index) == Some(&true)
-                    && targets
-                        .iter()
-                        .all(|path| current.get(path) == initial.get(path));
-                if already_clean {
-                    continue;
                 }
                 let mut fixed = self.fix(sessions, index, stage, &current, &targets)?;
                 for path in &targets {
@@ -880,6 +894,13 @@ impl Engine<'_> {
     fn stage_context(&self, scratch: &Scratch, tool: &str) -> Result<(), ExecError> {
         for (path, bytes) in &self.context {
             let _staged = Self::write(scratch, tool, path, bytes)?;
+        }
+        Ok(())
+    }
+
+    fn stage_placeholders(scratch: &Scratch, stage: &Stage) -> Result<(), ExecError> {
+        for path in &stage.placeholders {
+            let _staged = Self::write(scratch, &stage.tool, path, b"")?;
         }
         Ok(())
     }

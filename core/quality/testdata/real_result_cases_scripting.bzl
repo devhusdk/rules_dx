@@ -36,6 +36,7 @@ SCRIPTING_CASES = [
     split_case("eslint", "lint", "mdx", "mdx_not_covered", "//core/quality/testdata/eslint_mdx:page", "core/quality/testdata/eslint_mdx/page.mdx", "not-checked", config = "default"),
     split_case("eslint", "lint", "mdx", "mdx_covered", "//core/quality/testdata/eslint_mdx/covered:page", "core/quality/testdata/eslint_mdx/covered/page.mdx", "no-unused-expressions", config = "default"),
     _ruff_shipped_case("clean", ["ruff_shipped/clean.py"], ["D413", "D417", "F401", "Failed to"]),
+    split_case("ruff", "lint", "python", "first_party_clean", "//core/quality/testdata/ruff_first_party:shop_bin", "core/quality/testdata/ruff_first_party/shop/main.py", "I001"),
     shipped_dirty_case("julialint", "julia", "julia", ["Dirty.jl", "ambiguous `.` syntax"], ["Fatal error"]),
     _ruff_shipped_case("undocumented_param", ["ruff_shipped/undocumented_param.py", "D417"], []),
     _ruff_shipped_case("unused_argument_test", ["ruff_shipped/unused_argument_test.py", "ARG001"], []),

@@ -1,0 +1,39 @@
+Upstream: held (aran/rules_dart)
+Why: `exit(0)` in a test of `package:test` ends the VM of the runner with status 0, so the target passed and earlier failures were lost. Under Bazel, which sets `TEST_PREMATURE_EXIT_FILE`, a run that claims to pass or to have no tests, but whose JSON report has no `done` event, now fails. A test with a plain `main` keeps its status. `//dart/tests/conformance:premature_exit_0_test` and `:premature_exit_79_test` check it
+--- a/dart/private/tools/test_runner.dart
++++ b/dart/private/tools/test_runner.dart
+@@ -774,6 +774,16 @@
+     return 1;
+   }
+ 
++  if ((code == 0 || code == _noTestsRan) &&
++      env.containsKey('TEST_PREMATURE_EXIT_FILE') &&
++      !_runFinished(File(report))) {
++    stderr.writeln(
++      'dart_test: $testPath ended the process before the test run had '
++      'finished. Remove the call of exit.',
++    );
++    code = 1;
++  }
++
+   // A filter or a run's tags that select nothing here, or a shard that drew
+   // no cases, is not a failure: `bazel test //... --test_filter=x` has to pass
+   // every target the filter does not touch. The target's own tags selecting
+@@ -858,6 +868,17 @@
+   return code;
+ }
+ 
++bool _runFinished(File report) =>
++    report.existsSync() &&
++    report.readAsLinesSync().any((line) {
++      try {
++        final event = jsonDecode(line);
++        return event is Map && event['type'] == 'done';
++      } on FormatException {
++        return false;
++      }
++    });
++
+ /// Says on stderr that this run's tags select no case of [testPath], and which
+ /// tags it uses, so that a run across many targets passes those whose cases
+ /// have none of them. Returns the test's exit code: 0, or 1 when the suite

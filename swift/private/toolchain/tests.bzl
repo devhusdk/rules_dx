@@ -1,5 +1,6 @@
 """Tests for the Swift toolchains."""
 
+load("@bazel_linux_packages//apt/private:deb_download.bzl", "deb_download")
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@dx_pins_data//:pins_data.bzl", "PINS")
 load("@rules_swift//swift:providers.bzl", "SwiftToolchainInfo")
@@ -68,7 +69,7 @@ def _linux_runtime_check(env, actions):
     for action in links:
         inputs = [file.path for file in action.inputs.to_list()]
         asserts.equals(env, [], [flag for flag in ["-L" + link_libs, "-lgcc_eh"] if flag not in action.argv], "flags the link lacks")
-        asserts.equals(env, [], [lib for lib in ["libcurl.so", "libgcc_eh.a", "libxml2.so"] if link_libs + "/" + lib not in inputs], "libraries the link does not read")
+        asserts.equals(env, [], [lib for lib in ["libcurl.so", "libgcc_eh.a", "libxml2.so", "libz.a"] if link_libs + "/" + lib not in inputs], "libraries the link does not read")
         archives = [arg.split("/")[-1] for arg in action.argv if arg.endswith(("/libstdc++.a", "/libc++.a"))]
         asserts.equals(env, "libstdc++.a", archives[0] if archives else None, "the first C++ standard library of the link")
         asserts.equals(env, [], [path for path in inputs if path.startswith(root + "bin/")], "Swift tools the link reads")
@@ -294,13 +295,71 @@ def _linux_stub_checks():
         checks.append(expect_equal("stub {} missing filegroups".format(cpu), [n for n in _STUB_FILEGROUPS if repr(n) not in stub], []))
     return checks
 
+def _sysroot_packages_checks():
+    """Asserts the sysroot reads its lock without the package lists and keeps no archive it has installed."""
+    stored = {}
+    installed = []
+    source = {"architectures": ["amd64"], "components": ["main"], "suites": ["jammy"], "uri": "https://a.test/ubuntu"}
+    lock = {
+        "version": 2,
+        "input_data": {"architectures": ["amd64"], "packages": ["libc6-dev"], "sources": [source]},
+        "packages": [
+            {"name": "libc6-dev", "version": "1", "arch": "amd64", "sha256": "abc", "url": "https://a.test/libc6-dev.deb", "dependencies": []},
+        ],
+    }
+
+    def read(path):
+        if type(path) != "Label":
+            fail("reads {} from a package list repository".format(path))
+        return json.encode(lock)
+
+    def download(_url, sha256, output, block):
+        if sha256 != "abc" or block:
+            fail("downloads without the checksum or one at a time")
+        stored[output] = True
+        return struct(wait = lambda: None)
+
+    def extract(_archive, output):
+        stored[output + "/data.tar.zst"] = True
+
+    def delete(path):
+        for name in stored.keys():
+            if name == path or name.startswith(path + "/"):
+                stored.pop(name)
+
+    rctx = struct(
+        attr = struct(
+            apparent_name = "sysroot",
+            architecture = "amd64",
+            index = "sysroot_index",
+            input_data = json.encode({"architectures": ["amd64"], "packages": ["libc6-dev"]}),
+            lockfile = Label("//swift/private/toolchain:ubuntu22.04_amd64_sysroot.lock.json"),
+            source_data = {"sysroot_repository": json.encode(source)},
+            sources = ["sysroot_repository"],
+        ),
+        delete = delete,
+        download = download,
+        extract = extract,
+        name = "sysroot",
+        path = lambda path: struct(exists = type(path) == "Label" or path in stored),
+        read = read,
+        report_progress = lambda _message: None,
+        watch = lambda _path: None,
+    )
+    lockf = deb_download.read_lock(rctx)
+    deb_download.install_packages(rctx, lockf, lambda key, _path: installed.append(key))
+    return [
+        expect_equal("the sysroot installs the packages of its lock", len(installed), 1),
+        expect_equal("the sysroot keeps no package archive", stored.keys(), []),
+    ]
+
 def swift_linux_repo_test(name, size):
     """Asserts the Linux repository declares every target the toolchain consumes."""
     starlark_test(
         name = name,
         size = size,
         mode = "load",
-        checks = [expect_true("linux cpus", len(SWIFT_LINUX_CPUS) == 2)] + _linux_stub_checks() + _linux_fetch_checks(),
+        checks = [expect_true("linux cpus", len(SWIFT_LINUX_CPUS) == 2)] + _linux_stub_checks() + _linux_fetch_checks() + _sysroot_packages_checks(),
         file_checks = {
             "//swift/private/toolchain:archives.bzl": "\n".join([
                 "name = \"files\",",

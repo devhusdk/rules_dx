@@ -338,6 +338,7 @@ fn only_tools_that_read_staged_names_have_directories_expanded() {
         file_lists: Vec::new(),
         files: vec![("weeder.hie/0".to_owned(), hie.display().to_string())],
         path_tools: Vec::new(),
+        name_lists: Vec::new(),
         search_lists: Vec::new(),
         search_paths: Vec::new(),
         upstream: Vec::new(),

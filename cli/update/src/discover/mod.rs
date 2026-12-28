@@ -9,6 +9,7 @@ pub mod github;
 pub mod go;
 pub mod hex;
 pub mod julia;
+pub mod locked;
 pub mod luarocks;
 pub mod maven;
 pub mod npm;
@@ -189,6 +190,8 @@ pub enum Registry {
     Bcr,
     CodeDlang,
     Crates,
+    Forge,
+    Galaxy,
     GitHub,
     Go,
     Hackage,
@@ -197,15 +200,18 @@ pub enum Registry {
     JuliaGeneral,
     LuaRocksOrg,
     Maven,
+    Mcr,
     Metacpan,
     Npm,
     Nuget,
     Opam,
     Packagist,
+    PowerShellGallery,
     PubDev,
     Pypi,
     Rubygems,
     SwiftUrl,
+    TerraformRegistry,
 }
 
 impl Registry {
@@ -213,7 +219,22 @@ impl Registry {
     #[inline]
     pub fn url(self, package: &str) -> Option<String> {
         let url = match self {
-            Self::Image => return None,
+            Self::Forge | Self::Image => return None,
+            Self::Galaxy => format!(
+                "https://galaxy.ansible.com/ui/repo/published/{}/",
+                package.replace('.', "/")
+            ),
+            Self::Mcr => format!("https://{package}"),
+            Self::PowerShellGallery => {
+                format!("https://www.powershellgallery.com/packages/{package}")
+            }
+            Self::TerraformRegistry => match package.split_once('/') {
+                Some(("registry.opentofu.org", provider)) => {
+                    format!("https://search.opentofu.org/provider/{provider}")
+                }
+                Some((host, provider)) => format!("https://{host}/providers/{provider}"),
+                None => return None,
+            },
             Self::Bcr => format!("https://registry.bazel.build/modules/{package}"),
             Self::Hackage => format!("https://hackage.haskell.org/package/{package}"),
             Self::Crates => format!("https://crates.io/crates/{package}"),
@@ -525,6 +546,18 @@ mod tests {
             url(Registry::GitHub, "actions/checkout"),
             "https://github.com/actions/checkout/releases"
         );
+        assert_eq!(
+            url(Registry::Galaxy, "community.general"),
+            "https://galaxy.ansible.com/ui/repo/published/community/general/"
+        );
+        assert_eq!(
+            url(
+                Registry::TerraformRegistry,
+                "registry.terraform.io/hashicorp/null"
+            ),
+            "https://registry.terraform.io/providers/hashicorp/null"
+        );
+        assert_eq!(Registry::Forge.url("fsparse"), None);
         assert_eq!(
             url(Registry::BazelReleases, ".bazelversion"),
             "https://github.com/bazelbuild/bazel/releases"

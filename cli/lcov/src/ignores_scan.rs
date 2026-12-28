@@ -13,8 +13,20 @@ pub(crate) fn comment_text(path: &str, line: &str) -> String {
         Some(LineComment::Percent) => percent_comment(line).unwrap_or_default().to_owned(),
         Some(LineComment::DashDash) => dash_comment(line).unwrap_or_default().to_owned(),
         Some(LineComment::ParenStar) => paren_comment(line).unwrap_or_default().to_owned(),
+        Some(LineComment::Bang) => bang_comment(line).unwrap_or_default().to_owned(),
         None => String::new(),
     }
+}
+
+fn bang_comment(line: &str) -> Option<&str> {
+    let end = scan_with(line, bang_scan())?;
+    line.get(end..)
+}
+
+fn bang_scan() -> Option<&'static Regex> {
+    static SCAN: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r#""[^"]*"|'[^']*'|(?P<marker>!)"#).ok());
+    SCAN.as_ref()
 }
 
 fn dash_comment(line: &str) -> Option<&str> {

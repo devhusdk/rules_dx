@@ -94,23 +94,7 @@ pub struct Template {
 }
 
 #[inline]
-pub fn template(tools: &Tools<'_>, device_type: &str, runtime: &str) -> Result<String, Failure> {
-    let found = created_template(tools, device_type, runtime)?;
-    if found.booted {
-        return Ok(found.udid);
-    }
-    let udid = found.udid;
-    Err(usage(format!(
-        "the simulator \"dx-template {device_type} iOS {runtime}\" ({udid}) is not booted; boot it with xcrun simctl bootstatus {udid} -b"
-    )))
-}
-
-#[inline]
-pub fn created_template(
-    tools: &Tools<'_>,
-    device_type: &str,
-    runtime: &str,
-) -> Result<Template, Failure> {
+pub fn template(tools: &Tools<'_>, device_type: &str, runtime: &str) -> Result<Template, Failure> {
     let name = format!("dx-template {device_type} iOS {runtime}");
     let runtime_id = runtime_id(runtime);
     let listing = list(tools, &["devices"], "simulators")?;

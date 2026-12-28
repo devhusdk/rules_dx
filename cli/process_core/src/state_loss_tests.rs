@@ -305,10 +305,12 @@ fn only_an_earlier_analysis_makes_a_discard_fail() {
     let queried = Owned {
         analysis: false,
         any: true,
+        first_after_shim: false,
     };
     let analyzed = Owned {
         analysis: true,
         any: true,
+        first_after_shim: false,
     };
     assert!(!queried.fails(Kind::AnalysisDiscarded));
     assert!(analyzed.fails(Kind::AnalysisDiscarded));

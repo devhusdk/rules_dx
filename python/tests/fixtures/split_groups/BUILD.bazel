@@ -1,6 +1,7 @@
 # gazelle:resolve python markdown_it @dx_pypi_split//markdown_it_py
 
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
 dx_hello_output_test(
@@ -30,3 +31,5 @@ toml_library(
     name = "toml_files",
     srcs = ["pyproject.toml"],
 )
+
+dx_dependency_set(name = "dx_pypi_split-split_groups")

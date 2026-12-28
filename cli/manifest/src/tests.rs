@@ -819,10 +819,20 @@ fn what_a_format_cannot_hold_is_refused() {
         name: "a",
         requirement: "1",
     };
-    let cases: [(&str, Result<String, Error>); 20] = [
+    let cases: [(&str, Result<String, Error>); 21] = [
         (
             "use one of: dev, build, workspace",
             CargoToml.add(CARGO, &new),
+        ),
+        (
+            "workspace root with no package",
+            CargoToml.add(
+                "[workspace]\nmembers = [\"app\"]\n",
+                &New {
+                    group: NORMAL,
+                    ..new
+                },
+            ),
         ),
         ("use one of: dev", Cabal.add(CABAL, &new)),
         ("use one of: dev", ComposerJson.add(COMPOSER, &new)),

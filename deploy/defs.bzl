@@ -4,7 +4,9 @@ load(
     "//deploy/private:defs.bzl",
     _DeployInfo = "DeployInfo",
     _NativeRuntimeInfo = "NativeRuntimeInfo",
+    _ansible_galaxy_deploy = "ansible_galaxy_deploy",
     _archive_deploy = "archive_deploy",
+    _bicep_registry_deploy = "bicep_registry_deploy",
     _cloudflare_pages_deploy = "cloudflare_pages_deploy",
     _conan_deploy = "conan_deploy",
     _consumer_archive = "consumer_archive",
@@ -28,6 +30,7 @@ load(
     _octopus_deploy = "octopus_deploy",
     _opam_deploy = "opam_deploy",
     _packagist_deploy = "packagist_deploy",
+    _powershell_gallery_deploy = "powershell_gallery_deploy",
     _pub_deploy = "pub_deploy",
     _pypi_deploy = "pypi_deploy",
     _resources = "resources",
@@ -38,7 +41,9 @@ load("//deploy/private/offline:offline.bzl", _offline_bundle = "offline_bundle")
 
 DeployInfo = _DeployInfo
 NativeRuntimeInfo = _NativeRuntimeInfo
+ansible_galaxy_deploy = _ansible_galaxy_deploy
 archive_deploy = _archive_deploy
+bicep_registry_deploy = _bicep_registry_deploy
 cloudflare_pages_deploy = _cloudflare_pages_deploy
 conan_deploy = _conan_deploy
 consumer_archive = _consumer_archive
@@ -64,6 +69,7 @@ octopus_deploy = _octopus_deploy
 opam_deploy = _opam_deploy
 offline_bundle = _offline_bundle
 packagist_deploy = _packagist_deploy
+powershell_gallery_deploy = _powershell_gallery_deploy
 pub_deploy = _pub_deploy
 pypi_deploy = _pypi_deploy
 qt_bundle_runtime = _qt_bundle_runtime

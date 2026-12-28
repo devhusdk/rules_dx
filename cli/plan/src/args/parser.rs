@@ -355,7 +355,6 @@ where
         prune,
         clean_bazel,
         expunge,
-        add_missing,
         pr,
         automerge,
         min_age,
@@ -549,23 +548,11 @@ where
     if command == Command::Update && prune && !apply {
         return Err(unsupported(command, "--prune without --apply"));
     }
-    if command == Command::Update && add_missing && (!apply || offline) {
-        return Err(unsupported(
-            command,
-            if apply {
-                "--add-missing with --offline"
-            } else {
-                "--add-missing without --apply"
-            },
-        ));
-    }
     if command == Command::Update && pr {
         let culprit = if outdated {
             Some("--outdated")
         } else if prune {
             Some("--prune")
-        } else if add_missing {
-            Some("--add-missing")
         } else if apply {
             Some("--apply")
         } else if offline {
@@ -825,7 +812,6 @@ where
         prune,
         clean_bazel,
         expunge,
-        add_missing,
         pr,
         automerge,
         min_age,

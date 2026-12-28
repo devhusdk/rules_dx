@@ -215,10 +215,7 @@ fn ids_escape_unusual_characters() {
 }
 
 #[test]
-fn failures_are_rejected() {
-    type Case<'a> = (&'a str, &'a str, fn(&PythonExtractError) -> bool, &'a str);
-    let format = edited(|doc| doc["format"] = json!(2u64));
-    let module = edited(|doc| doc["module"]["path"] = json!("elsewhere"));
+fn a_package_without_a_public_api_has_only_its_module_page() {
     let empty = edited(|doc| doc["module"]["members"] = json!({}));
     let private = edited(|doc| {
         doc["module"]["exports"] = json!([]);
@@ -227,11 +224,27 @@ fn failures_are_rejected() {
             .unwrap()
             .retain(|name, _| name.starts_with('_'));
     });
+    for json in [empty, private] {
+        let shard = convert(&json, "mylib").unwrap();
+        let names: Vec<&str> = shard
+            .symbols
+            .iter()
+            .map(|symbol| symbol.display_name.as_str())
+            .collect();
+        assert_eq!(names, ["mylib"]);
+    }
+}
+
+#[test]
+fn failures_are_rejected() {
+    type Case<'a> = (&'a str, &'a str, fn(&PythonExtractError) -> bool, &'a str);
+    let format = edited(|doc| doc["format"] = json!(2u64));
+    let module = edited(|doc| doc["module"]["path"] = json!("elsewhere"));
     let unsafe_path = edited(|doc| {
         doc["module"]["members"]["LIMIT"]["filepath"] = json!("../escape.py");
     });
     let headless = edited(|doc| drop(doc.as_object_mut().unwrap().remove("griffe")));
-    let cases: [Case<'_>; 9] = [
+    let cases: [Case<'_>; 7] = [
         (
             "{",
             "mylib",
@@ -261,18 +274,6 @@ fn failures_are_rejected() {
             "mylib",
             |error| matches!(*error, PythonExtractError::ForeignModule { .. }),
             "griffe JSON module 'elsewhere' is not package 'mylib'",
-        ),
-        (
-            &empty,
-            "mylib",
-            |error| matches!(*error, PythonExtractError::NoPublicApi { .. }),
-            "griffe JSON lists no public Python API of package 'mylib'",
-        ),
-        (
-            &private,
-            "mylib",
-            |error| matches!(*error, PythonExtractError::NoPublicApi { .. }),
-            "griffe JSON lists no public Python API of package 'mylib'",
         ),
         (
             &unsafe_path,

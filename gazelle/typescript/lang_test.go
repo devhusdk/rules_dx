@@ -1298,6 +1298,24 @@ func TestGenerateWorkspacePackageListsLibraries(t *testing.T) {
 	}
 }
 
+func TestGenerateLeavesTheWorkspacePackageOfAJavaScriptFolderWithGlobalTypesToJavaScript(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "tsconfig.json", "{}\n")
+	fixture.Write(t, root, "package.json", jestManifest)
+	fixture.Write(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+	fixture.Write(t, root, "pnpm-workspace.yaml", "packages:\n  - 'libs/*'\n")
+	fixture.Write(t, root, "libs/greet/package.json", "{}\n")
+	fixture.Write(t, root, "libs/greet/index.js", "export const x = 1;\n")
+	fixture.Write(t, root, "libs/greet/env.d.ts", "declare const X: number;\n")
+	result, _ := generateAt(t, root, "libs/greet", "env.d.ts", "index.js")
+	if got := strings.Join(ruleOf(result, libraryKind, "env").AttrStrings("declaration_srcs"), ","); got != "env.d.ts" {
+		t.Errorf("env declaration_srcs = %q", got)
+	}
+	if pkg := ruleOf(result, packageKind, packageName); pkg != nil {
+		t.Errorf("npm_package = %v, want the one that JavaScript writes", pkg)
+	}
+}
+
 func TestMissingPackageHintNamesOwningManifest(t *testing.T) {
 	spec := newLang().ResolveSpecFor(&config.Config{RepoRoot: t.TempDir()}, rule.NewRule(libraryKind, "x"), label.New("", "pkg", "x"))
 	if spec.MissingExternalHint == nil {

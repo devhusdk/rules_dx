@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("@rules_dx//php:defs.bzl", "php_binary", "php_library", "php_test")
 load("@rules_dx//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("@rules_dx//php/private:php.bzl", "php_autoload_tree", "php_composer_package", "php_package_tree", "php_shared_autoload")
@@ -126,6 +126,12 @@ php_composer_package(
     version = "1.0.0",
 )
 
+php_library(
+    name = "runtime_sources",
+    testonly = True,
+    srcs = ["runtime/SymfonyRuntime.php"],
+)
+
 php_test(
     name = "package_cycle_test",
     testonly = True,
@@ -150,6 +156,13 @@ php_package_tree(
     srcs = ["cli/bin/cli.php"],
     files_root = "php/tests/fixtures/composer/cli",
     package = "dx/cli",
+)
+
+php_library(
+    name = "cli_sources",
+    testonly = True,
+    srcs = ["cli/bin/cli.php"],
+    deps = ["@php_fixture_vendor//psr/http-message"],
 )
 
 php_composer_package(
@@ -192,12 +205,6 @@ dx_typecheck_error_test(
     target = ":factory_type_dirty.typecheck",
 )
 
-dx_lock_check(
-    name = "composer_php.tests.fixtures.composer_lock_check",
-    ecosystem = "composer",
-    set = "composer_php.tests.fixtures.composer",
-)
-
 json_library(
     name = "json_files",
     srcs = ["composer.json"],
@@ -207,3 +214,5 @@ starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
 )
+
+dx_dependency_set(name = "composer_php.tests.fixtures.composer")

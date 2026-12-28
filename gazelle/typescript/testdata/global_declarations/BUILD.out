@@ -13,6 +13,7 @@ typescript_config(
     src = "tsconfig.json",
     globals = [
         "//src:global_types",
+        "//types/script:global_types",
         "//types:global_types",
     ],
     visibility = ["//visibility:public"],

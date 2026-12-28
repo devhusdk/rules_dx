@@ -70,12 +70,7 @@ saxpy<<<static_cast<unsigned int>((n + 255) / 256), 256, 0, stream>>>(n, a, x, y
 ```
 
 On one target, set `warnings_as_errors = False` to keep the warnings but not
-fail on them. To allow warnings in the whole repository, add this line to
-`.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+fail on them.
 
 `copts` and `host_copts` may not hide warnings or relax device code. Analysis
 fails on `-w`, `--disable-warnings`, `-Wno-*`, `--diag-suppress`,

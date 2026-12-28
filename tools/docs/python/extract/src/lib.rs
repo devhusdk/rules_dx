@@ -43,8 +43,6 @@ enum PythonExtractError {
     MissingHeader { key: String },
     #[error("griffe JSON has no module")]
     NoModule,
-    #[error("griffe JSON lists no public Python API of package '{package}'")]
-    NoPublicApi { package: String },
     #[error(transparent)]
     Sources(SourcesError),
     #[error("source '{staged}' is not in the srcs manifest")]
@@ -732,11 +730,6 @@ fn convert_mapped(
         if let Some(symbol) = reached_symbol(def_path, reach, &by_path, package, &config, map)? {
             symbols.push(symbol);
         }
-    }
-    if symbols.len() < 2 {
-        return Err(PythonExtractError::NoPublicApi {
-            package: package.to_owned(),
-        });
     }
     sorted_shard(LANGUAGE, package, symbols).map_err(PythonExtractError::InvalidIr)
 }

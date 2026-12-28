@@ -7,6 +7,7 @@ rust_library(
     crate_name = "bin_of_lib",
     crate_root = "src/lib.rs",
     edition = "2021",
+    version = "0.1.0",
     visibility = ["//visibility:public"],
     deps = [],
 )
@@ -16,12 +17,14 @@ rust_binary(
     srcs = ["src/bin/bin_of_lib.rs"],
     crate_name = "bin_of_lib",
     edition = "2021",
+    version = "0.1.0",
     deps = [":bin_of_lib"],
 )
 
 rust_test(
     name = "bin_of_lib_bin_test",
     crate = ":bin_of_lib_bin",
+    version = "0.1.0",
     deps = [],
 )
 

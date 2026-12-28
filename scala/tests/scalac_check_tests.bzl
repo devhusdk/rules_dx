@@ -31,7 +31,7 @@ def scalac_check_scalatest_test(name, target, size = "small"):
     )
 
 def scalac_check_version_test(name, clean, size = "small"):
-    """Declares a test that the scalac check of every supported Scala version accepts `clean` + version suffix + `_test` and a defaulted generic argument, and reports a wart."""
+    """Declares a test that the scalac check of every supported Scala version accepts `clean` + version suffix + `_test`, a defaulted generic argument and a higher-kinded type argument, and reports a wart."""
     write_file(
         name = name + "_null_source",
         testonly = True,
@@ -54,6 +54,26 @@ def scalac_check_version_test(name, clean, size = "small"):
         testonly = True,
         out = name + "_sources/Defaulted.scala",
         content = ["object Defaulted { val both: Int = Defaulting.first(1, 2) }", ""],
+    )
+    write_file(
+        name = name + "_higher_kinded_source",
+        testonly = True,
+        out = name + "_sources/Greeter.scala",
+        content = [
+            "trait Greeter[F[_]] {",
+            "  def greet(name: String): F[String]",
+            "}",
+            "",
+            "object Greeter {",
+            "  def twice[F[_]](g: Greeter[F]): Greeter[F] = g",
+            "",
+            "  def build[F[_]](g: Greeter[F]): F[String] = {",
+            "    val both = twice(g)",
+            "    both.greet(\"anna\")",
+            "  }",
+            "}",
+            "",
+        ],
     )
     file_checks = {}
     for version in SCALA_RELEASES:
@@ -83,6 +103,16 @@ def scalac_check_version_test(name, clean, size = "small"):
         )
         _log(name = prefix + "_defaulted_log", target = ":" + prefix + "_defaulted", testonly = True)
         file_checks[":" + prefix + "_defaulted_log"] = _CLEAN
+        scala_library(
+            name = prefix + "_higher_kinded",
+            testonly = True,
+            srcs = [":" + name + "_higher_kinded_source"],
+            scala_version = version,
+            scalacopts = ["-language:higherKinds"],
+            tags = ["manual"],
+        )
+        _log(name = prefix + "_higher_kinded_log", target = ":" + prefix + "_higher_kinded", testonly = True)
+        file_checks[":" + prefix + "_higher_kinded_log"] = _CLEAN
         _log(name = prefix + "_clean_log", target = clean + version_suffix(version) + "_test", testonly = True)
         file_checks[":" + prefix + "_null_log"] = "[wartremover:Null]"
         file_checks[":" + prefix + "_clean_log"] = _CLEAN

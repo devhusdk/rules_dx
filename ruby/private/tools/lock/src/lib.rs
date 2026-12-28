@@ -252,9 +252,14 @@ impl<'download> Ruby<'download> {
         Ok(true)
     }
 
-    fn describe(&self, name: &str, found: &Indexed, old: Option<&Lock>) -> Result<Package, Error> {
+    fn describe(
+        &self,
+        name: &str,
+        found: &Indexed,
+        known: Option<&Lock>,
+    ) -> Result<Package, Error> {
         let url = gem_url(name, &found.text);
-        if let Some(package) = old
+        if let Some(package) = known
             .and_then(|lock| lock.locked(name, &found.text, &url))
             .filter(|package| {
                 package
@@ -497,7 +502,12 @@ impl<'download> Ruby<'download> {
 
 impl Resolver for Ruby<'_> {
     #[inline]
-    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
+    fn resolve(
+        &self,
+        scratch: &Scratch,
+        old: Option<&Lock>,
+        known: Option<&Lock>,
+    ) -> Result<Resolution, Error> {
         let read = |name: &str| fs::read_to_string(scratch.set().join(name));
         let manifest = read(&self.manifest)
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
@@ -566,7 +576,7 @@ impl Resolver for Ruby<'_> {
         }
         let mut packages = BTreeMap::new();
         for (name, found) in &mut chosen {
-            let package = self.describe(name, found, old)?;
+            let package = self.describe(name, found, known)?;
             if let Some(archive) = package.archives.first() {
                 found.sha256.clone_from(&archive.sha256);
             }

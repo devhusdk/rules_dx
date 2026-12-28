@@ -24,7 +24,7 @@ load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//tools/docs/cc:aspect.bzl", "CC_DOCS_ATTRS", "cc_library_docs")
 
-visibility(["//apple/private/bundle", "//cc", "//cc/tests", "//cuda/private", "//cuda/private/toolchain", "//cuda/tests", "//erlang/private", "//ocaml/private", "//python/private", "//qt/private"])
+visibility(["//apple/private/bundle", "//cc", "//cc/tests", "//cuda/private", "//cuda/private/toolchain", "//cuda/tests", "//erlang/private", "//fortran/private", "//ocaml/private", "//python/private", "//qt/private"])
 
 _DX_CC_LIBRARY_PROVIDES = [
     CcInfo,
@@ -303,14 +303,9 @@ _MSVC_CL = Label("@rules_cc//cc/compiler:msvc-cl")
 
 def _werror(kwargs):
     """Returns -Werror for the compilers whose toolchain has no treat_warnings_as_errors feature: LLVM and GCC."""
-    setting = kwargs.get("warnings_as_errors")
-    if setting == None:
-        return select({
-            _MSVC_CL: [],
-            Label("//config:warnings_as_errors_off"): [],
-            "//conditions:default": ["-Werror"],
-        })
-    return select({_MSVC_CL: [], "//conditions:default": ["-Werror"]}) if setting else []
+    if kwargs.get("warnings_as_errors") == False:
+        return []
+    return select({_MSVC_CL: [], "//conditions:default": ["-Werror"]})
 
 def _cc_warnings_as_errors(kwargs):
     rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
@@ -401,9 +396,13 @@ _cc_driver_lib = dx_private_dep_rule(
     "Provides the driver cc_fuzz_test links when libFuzzer is not linked.",
 )
 
+def cc_libfuzzer_inputs(name, tags):
+    """Returns the libFuzzer flags of a fuzz test and the driver it links when libFuzzer is off."""
+    return dx_libfuzzer_inputs(name, _cc_driver_lib, dx_upstream_tags(tags))
+
 def cc_fuzz_test(name, *, srcs = None, deps = None, visibility = None, tags = None, copts = None, linkopts = None, **kwargs):
     """A libFuzzer binary with AddressSanitizer."""
-    fuzzer = dx_libfuzzer_inputs(name, _cc_driver_lib, dx_upstream_tags(tags))
+    fuzzer = cc_libfuzzer_inputs(name, tags)
     dx_fuzz_test(name, cc_binary, {"srcs": srcs, "deps": (deps or []) + fuzzer.driver, "copts": fuzzer.flags + (copts or []), "linkopts": fuzzer.flags + (linkopts or [])}, tags = tags, visibility = visibility, **kwargs)
 
 def cc_bench(name, *, srcs = None, visibility = None, tags = None, deps = None, **kwargs):

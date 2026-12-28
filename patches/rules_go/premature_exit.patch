@@ -1,0 +1,46 @@
+Upstream: held (bazel-contrib/rules_go)
+Why: a `go_test` that ends its process with status 0 before `m.Run` returns fails instead of passing. While the tests run, `os.Exit(0)` panics, as under `go test`, and the file that Bazel names in `TEST_PREMATURE_EXIT_FILE` exists, which also covers `syscall.Exit` and C code. A `TestMain` that exits without running the tests and a child process of a test keep their status. `//go/tests/conformance:premature_os_exit_test` and `:premature_syscall_exit_test` check it
+--- a/go/tools/builders/generate_test_main.go
++++ b/go/tools/builders/generate_test_main.go
+@@ -163,6 +163,27 @@
+ 	return tests, examples
+ }
+ 
++type prematureExitDeps struct {
++	testdeps.TestDeps
++	file string
++}
++
++func (d prematureExitDeps) SetPanicOnExit0(running bool) {
++	d.TestDeps.SetPanicOnExit0(running)
++	if d.file == "" {
++		return
++	}
++	var err error
++	if running {
++		err = os.WriteFile(d.file, nil, 0o666)
++	} else {
++		err = os.Remove(d.file)
++	}
++	if err != nil {
++		log.Fatalf("Failed to update TEST_PREMATURE_EXIT_FILE: %v", err)
++	}
++}
++
+ func main() {
+ 	// When the test process is originally spawned by Bazel,
+ 	// it should run in a test directory.
+@@ -212,7 +233,12 @@
+ 	{{end}}
+ 
+ 	tests, examples := testsInShard()
+-	m := testing.MainStart(testdeps.TestDeps{}, tests, benchmarks, fuzzTargets, examples)
++	prematureExitFile := os.Getenv("TEST_PREMATURE_EXIT_FILE")
++	_ = os.Unsetenv("TEST_PREMATURE_EXIT_FILE")
++	m := testing.MainStart(prematureExitDeps{file: prematureExitFile}, tests, benchmarks, fuzzTargets, examples)
++	if prematureExitFile != "" {
++		flag.Lookup("test.paniconexit0").Value.Set("true")
++	}
+ 
+ 	if filter := os.Getenv("TESTBRIDGE_TEST_ONLY"); filter != "" {
+ 		filters := strings.Split(filter, ",")

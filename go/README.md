@@ -83,6 +83,9 @@ To run other protoc plugins, list their `go_proto_compiler` targets in `compiler
 A `go_test` without a test, example, fuzz target or benchmark fails. A filter
 that matches nothing, an empty shard or a skipped test does not.
 
+A test that ends the process before all tests have run fails, also with
+`os.Exit(0)`. A `TestMain` that calls `os.Exit(0)` without `m.Run` still passes.
+
 `runtime.Caller` returns a path without the folder of your checkout, such as
 `logger_test.go`. With `go test` it is an absolute path. In a test, compare only
 the end of the path.
@@ -155,12 +158,7 @@ dx.tools(language = "cc")
 ```
 
 With `cgo = True`, a warning in the C or C++ sources of the target fails the
-build. Set `warnings_as_errors = False` on the target to allow warnings. For the
-whole repository, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+build. Set `warnings_as_errors = False` on the target to allow warnings.
 
 When `cgo` is a `select`, C and C++ warnings do not fail the build. Add
 `-Werror` to `copts` in a `select` with the same conditions to change that.

@@ -1,2 +1,3 @@
+crates/nested_src/src/bin/inner/main.rs is in no target: it is the root of the Cargo target inner, but crates/nested_src/src has its own build file; move the file or write the target in that folder by hand
 crates/foreign_crate/src/lib.rs is in rust_library "theirs", a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx
 crates/foreign_crate_cargo/src/lib.rs is in rust_library "theirs", a rule of another project; dx does not check it. To check it, list it in a target loaded from @rules_dx

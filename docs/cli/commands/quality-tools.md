@@ -542,6 +542,16 @@ The shipped `hadolint` config turns inline ignores off, so `# hadolint ignore=` 
 | `guard/unpinned_image`    | `FROM` an image without an `@sha256:` digest. `scratch` and earlier build stages pass                                            |
 | `guard/tls_off`           | `curl` or `wget` in `RUN` with certificate checks turned off                                                                     |
 
+### Makefiles
+
+`checkmake` also fails with `guard/syntax` on files that GNU make cannot read:
+
+- an `if` directive without `endif`, or an `else` or `endif` without its `if`
+- a `define` without `endef`, or an `endef` without its `define`
+- a `$(` or `${` that nothing closes
+
+It does not run `make`, so it does not find other errors, such as a missing separator. In an Automake file and in a file where it cannot tell a recipe line from a directive, it checks only `$(` and `${`.
+
 ### Kubernetes
 
 The Kubernetes tools run on charts and on YAML files with top-level `apiVersion` and `kind` keys. `kubeconform` runs with `-strict`, so duplicate keys fail.

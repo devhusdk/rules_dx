@@ -228,7 +228,7 @@ impl Planned {
         batches
     }
 
-    fn runs(&self, outs: &[Out<'_>]) -> Result<Vec<Run>, String> {
+    pub(super) fn runs(&self, outs: &[Out<'_>]) -> Result<Vec<Run>, String> {
         let stage = &self.plan.stages[0];
         let batches = self.batches();
         assert_eq!(

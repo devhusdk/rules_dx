@@ -91,6 +91,12 @@ csharp_test(
     deps = ["@nuget//xunit.v3"],
 )
 
+csharp_test(
+    name = "base_directory_test",
+    srcs = ["BaseDirectoryTest.cs"],
+    content_files = ["data.txt"],
+)
+
 csharp_binary(
     name = "runfiles_hello",
     srcs = ["RunfilesMain.cs"],

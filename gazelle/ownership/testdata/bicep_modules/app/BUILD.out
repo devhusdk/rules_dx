@@ -1,0 +1,38 @@
+load("@rules_dx//bicep:defs.bzl", "bicep_library")
+load("@rules_dx//core:defs.bzl", "json_library", "shell_binary", "starlark_library")
+
+bicep_library(
+    name = "bicep",
+    srcs = [
+        "main.bicep",
+        "prod.bicepparam",
+    ],
+    data = [
+        "config.json",
+        "scripts/setup.sh",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//net:bicep",
+        "//types:bicep",
+        "@bicep//mcr.microsoft.com/bicep/avm/ptn/alz/ama",
+        "@bicep//mcr.microsoft.com/bicep/avm/utl/types",
+    ],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["config.json"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+shell_binary(
+    name = "scripts_setup_bin",
+    srcs = ["scripts/setup.sh"],
+)

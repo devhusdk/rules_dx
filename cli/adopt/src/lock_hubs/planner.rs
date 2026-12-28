@@ -4,7 +4,7 @@ use super::paths::{Excludes, dir_label, hub_name, identifier, in_dir, root_label
 use super::resolvers::sets_refused;
 use super::tags::{string, tag};
 use super::unlocked::{npm_folder_declares, package_json, unsupported_mix_lock};
-use super::{LockHubs, MODULE_FILE, joined};
+use super::{LockHubs, MODULE_FILE, PNPM_SETTINGS, PnpmSettings, joined};
 use crate::AdoptError;
 use crate::cargo_paths::{cargo_workspace_above, is_vendored};
 use crate::dependency_sets::flutter_pubspec;
@@ -17,6 +17,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::cell::OnceCell;
 use core::slice;
+use dx_error::DxError;
 use dx_families::Hub;
 use dx_gomod::{GoModFile, GoReplacementTarget};
 use dx_module_bazel::{
@@ -712,7 +713,10 @@ impl Planner<'_> {
                 continue;
             }
             match npm_folder_declares(self.root, &dir) {
-                Ok(true) => dirs.push(dir),
+                Ok(true) => match self.unread_pnpm_lock(&lock)? {
+                    Some(note) => self.notes.push(note),
+                    None => dirs.push(dir),
+                },
                 Ok(false) => {}
                 Err(error) => self.notes.push(format!("{error}; {lock} not wired")),
             }
@@ -752,10 +756,22 @@ impl Planner<'_> {
         self.add(npm, &tags, &hub_names)
     }
 
-    fn pnpm_settings(&self) -> Result<Vec<String>, AdoptError> {
-        let mut paths: Vec<String> = Vec::new();
+    fn unread_pnpm_lock(&self, lock: &str) -> Result<Option<String>, AdoptError> {
+        let Some(text) = read_listed(self.root, lock)? else {
+            return Ok(None);
+        };
+        Ok(dx_lockfiles::pnpm::lock(&text).err().map(|error| {
+            let folder = lock.rsplit_once('/').map_or(".", |(folder, _)| folder);
+            format!(
+                "{lock}: {error}; not wired. Run `npx pnpm@10 install --lockfile-only` in {folder}, then `dx generate --apply`"
+            )
+        }))
+    }
+
+    fn pnpm_settings(&self) -> Result<Vec<PnpmSettings>, AdoptError> {
+        let mut found: Vec<PnpmSettings> = Vec::new();
         let Ok(wired) = self.wired_pnpm_locks() else {
-            return Ok(paths);
+            return Ok(found);
         };
         for path in wired {
             let beside = |name: &str| match path.rsplit_once('/') {
@@ -763,15 +779,29 @@ impl Planner<'_> {
                 None => name.to_owned(),
             };
             let workspace = beside("pnpm-workspace.yaml");
-            if !self.exists(&path) || paths.contains(&workspace) {
+            if !self.exists(&path) || found.iter().any(|known| known.path == workspace) {
                 continue;
             }
-            let declares_builds = self.declares_pnpm_builds(&beside(manifest_of("npm")?))?;
-            if !declares_builds && !self.exists(&workspace) {
-                paths.push(workspace);
+            if self.declares_pnpm_builds(&beside(manifest_of("npm")?))? {
+                continue;
+            }
+            let edited = match read_listed(self.root, &workspace)? {
+                None => Some(PNPM_SETTINGS.to_owned()),
+                Some(text) => dx_lockfiles::pnpm::with_build_settings(&text).map_err(|error| {
+                    AdoptError::ParseFile {
+                        detail: DxError::failure(error.to_string()),
+                        path: workspace.clone(),
+                    }
+                })?,
+            };
+            if let Some(text) = edited {
+                found.push(PnpmSettings {
+                    path: workspace,
+                    text,
+                });
             }
         }
-        Ok(paths)
+        Ok(found)
     }
 
     fn pub_(&mut self) -> Result<(), AdoptError> {
@@ -921,7 +951,7 @@ impl Planner<'_> {
                 format!(" in {dir}")
             };
             self.notes.push(format!(
-                "{manifest} not wired: {sum} is missing. Run `go mod tidy`{folder}, then `dx generate --apply`"
+                "{manifest} not wired: {sum} is missing. Run `go mod tidy`{folder} (without Go on your machine: `bazel run @@rules_go+//go -- mod tidy`), then `dx generate --apply`"
             ));
         }
         Ok(found)
@@ -1013,17 +1043,32 @@ impl Planner<'_> {
         }
     }
 
-    fn wired_pnpm_locks(&self) -> Result<Vec<String>, ModuleError> {
-        let mut wired = Vec::new();
-        for file in self.files {
-            wired.extend(
-                file.npm_translate_locks()?
-                    .into_iter()
-                    .filter_map(|lock| dx_module_bazel::label_path(lock.pnpm_lock?).ok()),
-            );
+    fn pnpm(&mut self) -> Result<(), AdoptError> {
+        let planned = ModuleFile::parse(&self.text).map_err(refuse)?;
+        let files = self.files.iter().copied().chain([&planned]);
+        if pnpm_locks(files).is_ok_and(|locks| !locks.is_empty()) {
+            add_pnpm(self)?;
         }
-        Ok(wired)
+        Ok(())
     }
+
+    fn wired_pnpm_locks(&self) -> Result<Vec<String>, ModuleError> {
+        pnpm_locks(self.files.iter().copied())
+    }
+}
+
+fn pnpm_locks<'file>(
+    files: impl Iterator<Item = &'file ModuleFile>,
+) -> Result<Vec<String>, ModuleError> {
+    let mut locks = Vec::new();
+    for file in files {
+        locks.extend(
+            file.npm_translate_locks()?
+                .into_iter()
+                .filter_map(|lock| dx_module_bazel::label_path(lock.pnpm_lock?).ok()),
+        );
+    }
+    Ok(locks)
 }
 
 fn binds_name(file: &ModuleFile, eco: &Hub) -> bool {
@@ -1061,6 +1106,7 @@ fn add_hubs(plan: &mut Planner<'_>) -> Result<(), AdoptError> {
     plan.cargo()?;
     plan.uv()?;
     plan.npm()?;
+    plan.pnpm()?;
     plan.pub_()?;
     plan.go()?;
     plan.maven()?;
@@ -1071,13 +1117,13 @@ fn add_hubs(plan: &mut Planner<'_>) -> Result<(), AdoptError> {
 }
 
 #[inline]
-pub fn plan_pnpm_settings(tree: &SourceTree) -> Result<Vec<String>, AdoptError> {
-    let mut paths = Vec::new();
+pub fn plan_pnpm_settings(tree: &SourceTree) -> Result<Vec<PnpmSettings>, AdoptError> {
+    let mut found = Vec::new();
     drop(plan_with(tree, |plan| {
-        paths = plan.pnpm_settings()?;
+        found = plan.pnpm_settings()?;
         Ok(())
     })?);
-    Ok(paths)
+    Ok(found)
 }
 
 #[inline]

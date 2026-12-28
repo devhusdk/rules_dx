@@ -99,10 +99,14 @@ func usesModule(name string) func(repoRoot string) bool {
 	return func(repoRoot string) bool { return ModuleDeps(repoRoot)[name] }
 }
 
+func usesJava(repoRoot string) bool {
+	return usesModule("rules_java")(repoRoot) || UsesExtension(repoRoot, "maven")
+}
+
 func IDLBindings(prefix string, rust bool) []IDLBinding {
 	bindings := []IDLBinding{
 		{prefix + "_cc_library", "_cc", usesModule("rules_cc"), "deps"},
-		{prefix + "_java_library", "_java", usesModule("rules_java"), "deps"},
+		{prefix + "_java_library", "_java", usesJava, "deps"},
 	}
 	if rust {
 		bindings = append(bindings, IDLBinding{prefix + "_rust_library", "_rust", UsesCargo, "library"})

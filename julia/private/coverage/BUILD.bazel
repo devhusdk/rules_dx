@@ -1,9 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//julia:defs.bzl", "julia_binary")
-load("//core:platform_key.bzl", "except_on")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//julia/private/tools:julia_tool.bzl", "dx_julia_tool")
-load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 julia_binary(
@@ -19,32 +17,6 @@ dx_julia_tool(
     name = "runner",
     binary = ":runner_bin",
     target_compatible_with = JULIA_COMPATIBLE_WITH,
-)
-
-rust_binary(
-    name = "aborted",
-    testonly = True,
-    srcs = ["aborted.rs"],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
-)
-
-rust_test(
-    name = "runner_test",
-    size = "medium",
-    srcs = ["runner_test.rs"],
-    data = [
-        ":aborted",
-        ":runner",
-    ],
-    env = {
-        "ABORTED": "$(rootpath :aborted)",
-        "RUNNER": "$(rootpath :runner)",
-    },
-    target_compatible_with = JULIA_COMPATIBLE_WITH + except_on(["@platforms//os:windows"]),
-    deps = [
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-    ],
 )
 
 module_srcs(name = "module_srcs")

@@ -70,7 +70,7 @@ const EXAMPLES: &[(Command, &[&str])] = &[
         Command::Check,
         &["check", "check --apply", "check --accept-existing"],
     ),
-    (Command::Clean, &["clean", "clean --bazel"]),
+    (Command::Clean, &["clean", "clean --bazel", "clean --disk"]),
     (Command::Lock, &["lock", "lock --apply"]),
     (Command::Update, &["update --outdated", "update --apply"]),
     (

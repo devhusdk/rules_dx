@@ -160,6 +160,23 @@ fn lint_platforms_builds_once_per_host_and_reports_each_language_once() {
 }
 
 #[test]
+fn lint_for_a_web_platform_builds_for_that_platform() {
+    let mut harness = Harness::new("platforms-web");
+    harness.write_source("MODULE.bazel", "module(name = \"rules_dx\")\n");
+    drop(harness.results.insert(
+        "//test:corpus".to_owned(),
+        harness.valid_result(vec![], vec![]),
+    ));
+    let (code, out, err) = harness.run(&["lint", "--hosts=web_wasm32", "--output=json"]);
+    assert_eq!(code, 0i32, "{out} {err}");
+    let builds = harness.build_argv.borrow();
+    assert_eq!(builds.len(), 1, "{builds:?}");
+    let options = platform_options(&builds[0]);
+    assert_eq!(options.len(), 1, "{builds:?}");
+    assert!(options[0].ends_with("//platforms:web_wasm32"), "{options:?}");
+}
+
+#[test]
 fn lint_without_platforms_passes_no_platform_option() {
     let mut harness = Harness::new("platforms-absent");
     harness.write_source("MODULE.bazel", "module(name = \"rules_dx\")\n");

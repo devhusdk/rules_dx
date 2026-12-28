@@ -7,6 +7,11 @@ visibility(["//core", "//core/tests", "//qt/tests", "//tools/docs/support_matrix
 
 WINDOWS_MSVC_HOST_CONSTRAINTS = ["@llvm//constraints/windows/abi:msvc"]
 
+WINDOWS_MINGW_CONSTRAINTS = [
+    "@llvm//constraints/windows/abi:gnullvm",
+    "@llvm//constraints/windows/crt:msvcrt",
+]
+
 HOST_PLATFORM = Label("//tools/platforms:" + HOST) if HOST in HOST_PLATFORMS else Label("@platforms//host")
 
 def moved_host_platform(name):

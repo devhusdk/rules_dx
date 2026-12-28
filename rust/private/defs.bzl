@@ -425,7 +425,9 @@ def rust_test(
         return
     shard_count = kwargs.get("shard_count")
     sharded = type(shard_count) == "int" and shard_count > 1
-    if sharded:
+    absolute_binaries = bool(cargo_binaries) and kwargs.get("use_libtest_harness") == False and "DX_RUNTIME_TOOL" not in (kwargs.get("env") or {})
+    launched = sharded or absolute_binaries
+    if launched:
         kwargs["env"] = (kwargs.get("env") or {}) | {"DX_RUNTIME_TOOL": "shard_runner"}
     kwargs = rust_target_lint(name, cross_lint_compile_only(kwargs))
     upstream_kwargs = _with_test_harness(rust_libstdcxx_upstream(kwargs, link = True))
@@ -440,7 +442,7 @@ def rust_test(
         forward_kwargs["coverage_lib"] = coverage_lib
     if runtime_dlls != None:
         forward_kwargs["runtime_dlls"] = runtime_dlls
-    if sharded:
+    if launched:
         forward_kwargs["shard_runner"] = Label("@dx_prebuilt//:runtime")
     dx_wrap_test(name, _rust_test, _rust_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, extra_forward_kwargs = forward_kwargs, upstream_env = True, checks = RUST_CHECKS, **kwargs)
 

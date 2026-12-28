@@ -1,6 +1,8 @@
 package python
 
 import (
+	"cmp"
+
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -49,5 +51,31 @@ func setDepGroup(c *config.Config, r *rule.Rule, from label.Label) {
 	}
 	if group != "" {
 		r.SetAttr(depGroupAttr, group)
+	}
+	if r.Kind() == testKind {
+		addGroupPlugins(c, r, from, cmp.Or(written, group))
+	}
+}
+
+// Why: pytest loads every installed plugin, and a test uses one through a fixture, a marker or a setting, so no import names it.
+func addGroupPlugins(c *config.Config, r *rule.Rule, from label.Label, group string) {
+	deps := r.AttrStrings("deps")
+	var plugins []string
+	for _, written := range deps {
+		pytest, err := label.Parse(written)
+		if err != nil || pytest.Pkg != pytestImport {
+			continue
+		}
+		for _, name := range common.PythonGroupPackages(c, pytest.Repo, group, pytestImport+"-") {
+			found, _ := common.ExternalLabels(c, languageName, name)
+			for _, plugin := range found {
+				if plugin.Repo == pytest.Repo {
+					plugins = append(plugins, plugin.Rel(from.Repo, from.Pkg).String())
+				}
+			}
+		}
+	}
+	if len(plugins) > 0 {
+		r.SetAttr("deps", common.UnionLabels(from, deps, plugins))
 	}
 }

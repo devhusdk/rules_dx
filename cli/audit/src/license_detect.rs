@@ -7,11 +7,17 @@ use spdx::detection::{LicenseType, Store, TextData};
 const CONFIDENT_SCORE: f32 = 0.97;
 const DECLARED_PREFIX: &str = "licenses/spdx:";
 const TERMS_END: &str = "END OF TERMS AND CONDITIONS";
+const NARROWEST_VERSION: &str = "-only";
+const SPDX_LINK: &str = "https://spdx.org/licenses/";
+const LINK_CHOICE: &str = r"\[[^\]]*\]\([^)\s]+\)(?:\s+OR\s+\[[^\]]*\]\([^)\s]+\))+";
+const LINK_TARGET: &str = r"\]\(([^)\s]+)\)";
+const IDENTIFIER_CHOICE: &str =
+    r"(?m)SPDX-License-Identifier:[ \t]*(\S+(?:[ \t]+OR[ \t]+\S+)+)[ \t\r]*$";
 const VERSION_CHOICES: [&str; 2] = ["-only", "-or-later"];
 const NAME_SLOTS: [(&str, &str); 3] = [
     (
-        r"(?s)(Neither\s+(?:the\s+)?names?(?:\s+of)?\s+).{1,120}?(\s+nor\s+)",
-        "the copyright holder",
+        r"(?s)(Neither\s+(?:the\s+)?names?)(?:\s+of)?\s+.{1,120}?(\s+nor\s+(?:the\s+)?names\s+of\s)",
+        " of the copyright holder",
     ),
     (
         r#"(?s)(IS\s+PROVIDED\s+BY\s+).{1,120}?(\s+["'`]+AS\s+IS)"#,
@@ -30,7 +36,21 @@ enum Verdict {
     Unmatched,
 }
 
+#[derive(Debug)]
+pub struct LicenseFile {
+    pub name: String,
+    pub text: String,
+}
+
+struct Judged<'input> {
+    file: &'input LicenseFile,
+    verdict: Verdict,
+}
+
 pub struct LicenseDetector {
+    identifier_choice: Regex,
+    link_choice: Regex,
+    link_target: Regex,
     slots: Vec<(Regex, String)>,
     store: Store,
 }
@@ -58,34 +78,125 @@ impl LicenseDetector {
                     .map_err(|error| DxError::infra(error.to_string()))?;
             }
         }
+        let compiled =
+            |pattern: &str| Regex::new(pattern).map_err(|error| DxError::infra(error.to_string()));
         let slots = NAME_SLOTS
             .iter()
             .map(|(pattern, standard)| {
-                Regex::new(pattern)
-                    .map(|regex| (regex, format!("${{1}}{standard}${{2}}")))
-                    .map_err(|error| DxError::infra(error.to_string()))
+                compiled(pattern).map(|regex| (regex, format!("${{1}}{standard}${{2}}")))
             })
             .collect::<Result<_, _>>()?;
-        Ok(Self { slots, store })
+        Ok(Self {
+            identifier_choice: compiled(IDENTIFIER_CHOICE)?,
+            link_choice: compiled(LINK_CHOICE)?,
+            link_target: compiled(LINK_TARGET)?,
+            slots,
+            store,
+        })
     }
 
     #[must_use]
     #[inline]
-    pub fn conclude(&self, declared: &BTreeSet<String>, files: &[String]) -> Option<String> {
-        let verdicts: Vec<Verdict> = files.iter().map(|text| self.judge(text)).collect();
+    pub fn conclude(
+        &self,
+        declared: &BTreeSet<String>,
+        files: &[LicenseFile],
+        readme: Option<&str>,
+    ) -> Option<String> {
+        let judged: Vec<Judged<'_>> = files
+            .iter()
+            .map(|file| Judged {
+                file,
+                verdict: self.judge(&file.text),
+            })
+            .collect();
         let ids: BTreeSet<Option<&str>> = declared.iter().map(|label| declared_id(label)).collect();
+        let stated = self.stated_choices(&judged, readme);
+        if let Some((first, rest)) = stated.split_first() {
+            let options = first.as_ref()?;
+            let agree = rest.iter().all(|other| other.as_ref() == Some(options))
+                && ids.iter().flatten().all(|id| options.contains(*id))
+                && judged.iter().all(|one| self.covered(one, options));
+            return agree.then(|| joined(options, " OR "));
+        }
         let mut kinds = ids.into_iter();
         match (kinds.next(), kinds.next()) {
             (_, Some(_)) => None,
-            (Some(Some(id)), None) => verdicts
+            (Some(Some(id)), None) => judged
                 .iter()
-                .all(|verdict| match verdict {
+                .all(|one| match &one.verdict {
                     Verdict::Exact(found) => found == id,
                     Verdict::AnyVersionOf(stem) => id.starts_with(stem.as_str()),
                     Verdict::Unmatched => true,
                 })
                 .then(|| id.to_owned()),
-            (Some(None) | None, None) => agreed(&verdicts),
+            (Some(None) | None, None) => every_one(&judged),
+        }
+    }
+
+    fn stated_choices(
+        &self,
+        judged: &[Judged<'_>],
+        readme: Option<&str>,
+    ) -> Vec<Option<BTreeSet<String>>> {
+        let mut stated = Vec::new();
+        for text in judged.iter().map(|one| one.file.text.as_str()) {
+            for chain in self.link_choice.find_iter(text) {
+                stated.push(
+                    self.targets(chain.as_str())
+                        .map(|target| linked_id(target, judged))
+                        .collect(),
+                );
+            }
+            for line in self.identifier_choice.captures_iter(text) {
+                let (_, [expression]) = line.extract();
+                stated.push(
+                    expression
+                        .split_whitespace()
+                        .filter(|word| *word != "OR")
+                        .map(|id| spdx::license_id(id).map(|_| id.to_owned()))
+                        .collect(),
+                );
+            }
+        }
+        for chain in readme
+            .into_iter()
+            .flat_map(|text| self.link_choice.find_iter(text))
+        {
+            let targets: Vec<&str> = self.targets(chain.as_str()).collect();
+            if !targets.iter().any(|target| named(judged, target).is_some()) {
+                continue;
+            }
+            let every_file_linked = judged
+                .iter()
+                .all(|one| targets.iter().any(|target| local(target) == one.file.name));
+            stated.push(if every_file_linked {
+                targets
+                    .iter()
+                    .map(|target| named(judged, target).and_then(option_of))
+                    .collect()
+            } else {
+                None
+            });
+        }
+        stated
+    }
+
+    fn targets<'input>(&'input self, chain: &'input str) -> impl Iterator<Item = &'input str> {
+        self.link_target.captures_iter(chain).map(|link| {
+            let (_, [target]) = link.extract();
+            target
+        })
+    }
+
+    fn covered(&self, one: &Judged<'_>, options: &BTreeSet<String>) -> bool {
+        match &one.verdict {
+            Verdict::Exact(found) => options.contains(found),
+            Verdict::AnyVersionOf(stem) => options.iter().any(|id| id.starts_with(stem.as_str())),
+            Verdict::Unmatched => {
+                self.link_choice.is_match(&one.file.text)
+                    || self.identifier_choice.is_match(&one.file.text)
+            }
         }
     }
 
@@ -131,12 +242,49 @@ fn declared_id(label: &str) -> Option<&str> {
     spdx::license_id(id).map(|_| id)
 }
 
-fn agreed(verdicts: &[Verdict]) -> Option<String> {
-    let (first, rest) = verdicts.split_first()?;
-    match first {
-        Verdict::Exact(id) if rest.iter().all(|other| other == first) => Some(id.clone()),
-        Verdict::Exact(_) | Verdict::AnyVersionOf(_) | Verdict::Unmatched => None,
+fn local(target: &str) -> &str {
+    target.strip_prefix("./").unwrap_or(target)
+}
+
+fn named<'judged>(judged: &'judged [Judged<'_>], target: &str) -> Option<&'judged Verdict> {
+    judged
+        .iter()
+        .find(|one| one.file.name == local(target))
+        .map(|one| &one.verdict)
+}
+
+fn option_of(verdict: &Verdict) -> Option<String> {
+    match verdict {
+        Verdict::Exact(id) => Some(id.clone()),
+        Verdict::AnyVersionOf(stem) => Some(format!("{stem}{NARROWEST_VERSION}")),
+        Verdict::Unmatched => None,
     }
+}
+
+fn linked_id(target: &str, judged: &[Judged<'_>]) -> Option<String> {
+    let Some(page) = target.strip_prefix(SPDX_LINK) else {
+        return named(judged, target).and_then(option_of);
+    };
+    let id = page.strip_suffix(".html").unwrap_or(page);
+    spdx::license_id(id).map(|_| id.to_owned())
+}
+
+fn joined(ids: &BTreeSet<String>, operator: &str) -> String {
+    ids.iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(operator)
+}
+
+fn every_one(judged: &[Judged<'_>]) -> Option<String> {
+    let ids = judged
+        .iter()
+        .map(|one| match &one.verdict {
+            Verdict::Exact(id) => Some(id.clone()),
+            Verdict::AnyVersionOf(_) | Verdict::Unmatched => None,
+        })
+        .collect::<Option<BTreeSet<String>>>()?;
+    (!ids.is_empty()).then(|| joined(&ids, " AND "))
 }
 
 #[cfg(test)]

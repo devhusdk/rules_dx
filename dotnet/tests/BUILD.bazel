@@ -1,5 +1,5 @@
 load("@dx_pins_data//:pins_data.bzl", "ARCHIVES")
-load("@rules_dotnet//dotnet/private/rules/nuget:package_metadata.bzl", "ANY_FRAMEWORK", "parse_nuspec")
+load("@rules_dotnet//dotnet/private/rules/nuget:package_metadata.bzl", "ANY_FRAMEWORK", "parse_interceptors_namespaces", "parse_nuspec")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
@@ -9,6 +9,7 @@ load("//dotnet/private:wrapper.bzl", "dotnet_test_main", "dotnet_tfm_forward_kwa
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load(":fsc_tests.bzl", "fsc_unit_tests")
 load(":fsharplint_tests.bzl", "fsharplint_unit_tests")
+load(":interceptors_tests.bzl", "interceptors_tests")
 
 toolchain_tests(
     name = "toolchain",
@@ -57,6 +58,36 @@ starlark_test(
     ],
     mode = "unit",
 )
+
+starlark_test(
+    name = "interceptors_namespaces",
+    checks = [
+        expect_equal(
+            what,
+            parse_interceptors_namespaces("<Project><PropertyGroup>" + properties + "</PropertyGroup></Project>"),
+            expected,
+        )
+        for (what, properties, expected) in [
+            ("a file without the property adds nothing", "<Nullable>enable</Nullable>", []),
+            (
+                "a property added to keeps only what the package names",
+                "<InterceptorsNamespaces>$(InterceptorsNamespaces);A.Generated</InterceptorsNamespaces>",
+                ["A.Generated"],
+            ),
+            (
+                "the preview property and several namespaces count",
+                "<InterceptorsPreviewNamespaces Condition=\"'$(X)' == ''\">B.Generated; A.Generated</InterceptorsPreviewNamespaces>",
+                [
+                    "A.Generated",
+                    "B.Generated",
+                ],
+            ),
+        ]
+    ],
+    mode = "unit",
+)
+
+interceptors_tests(name = "interceptors_propagation")
 
 starlark_test(
     name = "wrapper_defaults",
@@ -214,6 +245,7 @@ starlark_library(
         "fsc_logs.bzl",
         "fsc_tests.bzl",
         "fsharplint_tests.bzl",
+        "interceptors_tests.bzl",
         "resource_name_tests.bzl",
         "rid_tests.bzl",
         "runtime_pack_tests.bzl",

@@ -92,9 +92,9 @@ If no group fits, dx lists the missing packages and Bazel skips the target in
 
 ### Writing targets
 
-Name each test file `*_test.py` and put it next to the file it tests. `dx generate`
-fails on a `test_*.py` file or a `tests.py` that holds tests, and prints the
-`git mv` that renames it.
+Name each test file `test_*.py` and put it in a `tests/` folder. `dx generate`
+fails on a `*_test.py` file, a `tests.py` or a `test_*.py` file outside `tests/`
+that holds tests, and prints the `git mv` that moves it.
 
 `python_test` runs pytest, so add `pytest` to your dependencies. To run a plain
 `main` script, set `runner = "plain"`; `dx generate` does this for files that
@@ -147,10 +147,7 @@ python_library(
 python_test(
     name = "django_test",
     srcs = ["manage.py"],
-    args = [
-        "test",
-        "--pattern=*_test.py",
-    ],
+    args = ["test"],
     main = "manage.py",
     runner = "plain",
     deps = [":site"],
@@ -163,11 +160,11 @@ Add `":site"` to the `deps` of `manage_bin` too, then:
 dx run //:manage_bin -- runserver
 ```
 
-`dx test` runs `manage.py test` as one test. Django looks for `test*.py` unless
-you pass `--pattern=*_test.py`, so rename the `tests.py` that `startapp` writes,
-for example to `views_test.py`. Without a `django_test`, `dx generate` writes a
-pytest target per `*_test.py` file with tests, which needs your settings; delete
-those when you add `django_test`.
+`dx test` runs `manage.py test` as one test. Keep each app's tests in
+`<app>/tests/test_*.py`, with an `__init__.py` in `tests/`, add that package to
+the `deps` of `django_test`, and delete the `tests.py` that `startapp` writes.
+Without a `django_test`, `dx generate` writes a pytest target per test file,
+which needs your settings; delete those when you add `django_test`.
 
 ### FastAPI
 

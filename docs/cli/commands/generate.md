@@ -265,7 +265,7 @@ Each main (C# `Main` or top-level statements; F# `[<EntryPoint>]` or top-level c
 
 ### Python
 
-- Each `*_test.py` file gets a `python_test`; no other name does. `dx generate` fails on a `test*.py` file with tests, such as `tests.py`, and names the `git mv` to run.
+- Each `test_*.py` file in a `tests/` folder gets a `python_test`; no other file does. `dx generate` fails on another file that holds tests, such as `tests.py` or `views_test.py`, and names the `git mv` to run.
 - A `__main__.py`, a `main.py` that runs code, an `if __name__` file or a top-level `main()` call gets a `python_binary`. Tests, `conftest.py` and `__init__.py` get none, and a file with a relative import only as `__main__.py` or `main.py` in a package.
 - Binaries, tests and benchmarks get the [dependency group](https://github.com/devhusdk/rules_dx/blob/main/python/README.md#dependency-groups) with all their packages, unless you set `dep_group`.
 - `import conftest` resolves to the nearest `conftest.py`; a library that imports it is `testonly`.

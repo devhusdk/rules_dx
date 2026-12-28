@@ -2,6 +2,7 @@ package common
 
 import (
 	"cmp"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -194,9 +195,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				for _, r := range result.Gen {
 					switch {
 					case s.CommonSource != nil && r.Kind() == s.LibraryKind:
-						if shared := slices.DeleteFunc(r.AttrStrings("srcs"), func(src string) bool { return !s.CommonSource(src) }); len(shared) > 0 {
-							r.SetAttr(commonSourcesAttr, shared)
-						}
+						s.setCommonSources(r)
 					case tests == nil || r.Kind() != tests.Kind:
 					case !placedJVMTests(args, s.LanguageName, r, parseFile, rep):
 					case s.TestClass:
@@ -339,6 +338,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	}
 	if s.CommonSource != nil {
 		spec.Kinds[s.LibraryKind] = LibraryKindInfo(commonSourcesAttr)
+		if tests != nil {
+			spec.Kinds[tests.Kind] = LibraryKindInfo(append(slices.Collect(maps.Keys(spec.Kinds[tests.Kind].MergeableAttrs)), commonSourcesAttr)...)
+		}
 	}
 	if s.Associates {
 		spec.Kinds[s.LibraryKind].ResolveAttrs[associatesAttr] = true
@@ -443,4 +445,13 @@ func placedJVMTests(args language.GenerateArgs, lang string, r *rule.Rule, parse
 		placed = false
 	}
 	return placed
+}
+
+func (s ClassLangSpec) setCommonSources(r *rule.Rule) {
+	if s.CommonSource == nil {
+		return
+	}
+	if shared := slices.DeleteFunc(r.AttrStrings("srcs"), func(src string) bool { return !s.CommonSource(src) }); len(shared) > 0 {
+		r.SetAttr(commonSourcesAttr, shared)
+	}
 }

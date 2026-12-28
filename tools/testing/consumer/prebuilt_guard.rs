@@ -3,7 +3,7 @@ extern crate alloc;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
 use serde_json::Value;
-use std::env::consts::{ARCH, OS};
+use std::env::consts::ARCH;
 use std::fs;
 use std::io::Result as IoResult;
 use std::path::Path;
@@ -280,9 +280,7 @@ pub fn eager_repos(
         .filter(|(repo, only)| {
             fetched.contains(*repo)
                 && !only.contains(ANY_LANG)
-                && !langs
-                    .iter()
-                    .any(|lang| only.contains(*lang) || only.contains(&format!("{lang}@{os}")))
+                && !langs.iter().any(|lang| names_lang(only, lang, os))
         })
         .map(|(repo, only)| {
             let allowed = if only.contains(NO_LANG) {
@@ -294,6 +292,10 @@ pub fn eager_repos(
             format!("fetches @@{repo}, which lazy_repos.txt lets {allowed} fetch")
         })
         .collect()
+}
+
+fn names_lang(row: &BTreeSet<String>, lang: &str, os: &str) -> bool {
+    row.contains(lang) || row.contains(&format!("{lang}@{os}"))
 }
 
 fn cpu_names(cpu: &str) -> &'static [&'static str] {
@@ -340,22 +342,20 @@ fn names_repo_on(os: &str, cpu: &str, pattern: &str, repo: &str) -> bool {
         })
 }
 
-fn names_repo(pattern: &str, repo: &str) -> bool {
-    names_repo_on(OS, ARCH, pattern, repo)
-}
-
 #[inline]
 #[must_use]
 pub fn repos_outside_exceptions(
     fetched: &BTreeSet<String>,
     exceptions: &BTreeMap<String, BTreeSet<String>>,
     lang: &str,
+    os: &str,
 ) -> BTreeSet<String> {
     fetched
         .iter()
         .filter(|repo| {
             !exceptions.iter().any(|(pattern, rows)| {
-                (rows.contains(ANY_LANG) || rows.contains(lang)) && names_repo(pattern, repo)
+                (rows.contains(ANY_LANG) || names_lang(rows, lang, os))
+                    && names_repo_on(os, ARCH, pattern, repo)
             })
         })
         .cloned()
@@ -368,11 +368,15 @@ pub fn stale_exceptions(
     fetched: &BTreeSet<String>,
     exceptions: &BTreeMap<String, BTreeSet<String>>,
     lang: &str,
+    os: &str,
 ) -> Vec<String> {
     exceptions
         .iter()
         .filter(|(pattern, rows)| {
-            rows.contains(lang) && !fetched.iter().any(|repo| names_repo(pattern, repo))
+            names_lang(rows, lang, os)
+                && !fetched
+                    .iter()
+                    .any(|repo| names_repo_on(os, ARCH, pattern, repo))
         })
         .map(|(pattern, _)| {
             format!("fetch_exceptions.txt lets {lang} fetch {pattern}, which it no longer does")
@@ -886,26 +890,37 @@ mod tests {
 
     #[test]
     fn an_exception_covers_its_rows_and_turns_stale_when_the_repo_stops_coming() {
-        let exceptions = lazy_repos("npm+* go  # linters\nshared+ *  # every check\n").unwrap();
-        let fetched = BTreeSet::from(["npm+prettier".to_owned(), "shared+".to_owned()]);
-        assert_eq!(
-            repos_outside_exceptions(&fetched, &exceptions, "go"),
-            BTreeSet::new()
-        );
-        assert_eq!(
-            repos_outside_exceptions(&fetched, &exceptions, "zig"),
-            BTreeSet::from(["npm+prettier".to_owned()])
-        );
-        let none = BTreeSet::new();
-        assert_eq!(stale_exceptions(&none, &exceptions, "go").len(), 1);
-        assert_eq!(
-            stale_exceptions(&fetched, &exceptions, "go"),
-            Vec::<String>::new()
-        );
-        assert_eq!(
-            stale_exceptions(&none, &exceptions, "zig"),
-            Vec::<String>::new()
-        );
+        let exceptions =
+            lazy_repos("npm+* go lua@windows  # linters\nshared+ *  # every check\n").unwrap();
+        let fetched = repo_set(&["npm+prettier", "shared+"]);
+        for (lang, os, covered) in [
+            ("go", "linux", true),
+            ("go", "windows", true),
+            ("lua", "linux", false),
+            ("lua", "windows", true),
+            ("zig", "windows", false),
+        ] {
+            let outside = if covered {
+                BTreeSet::new()
+            } else {
+                repo_set(&["npm+prettier"])
+            };
+            assert_eq!(
+                repos_outside_exceptions(&fetched, &exceptions, lang, os),
+                outside,
+                "{lang} on {os}"
+            );
+            assert_eq!(
+                stale_exceptions(&fetched, &exceptions, lang, os),
+                Vec::<String>::new(),
+                "{lang} on {os}"
+            );
+            assert_eq!(
+                !stale_exceptions(&BTreeSet::new(), &exceptions, lang, os).is_empty(),
+                covered,
+                "{lang} on {os} without the repo"
+            );
+        }
     }
 
     #[test]

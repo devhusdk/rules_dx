@@ -163,6 +163,8 @@ func TestGenerateFollowsTheSwiftModeOfThePackage(t *testing.T) {
 		{"highest declared mode", manifest("5.9", `, swiftLanguageVersions: [.v4_2, .version("5")]`), `"5"`},
 		{"declared Swift 6", manifest("5.9", ", swiftLanguageVersions: [.v5, .v6]"), ""},
 		{"computed modes", manifest("5.9", ", swiftLanguageModes: modes"), ""},
+		{"tools 6 package with targets", manifest("6.0", `, targets: [.target(name: "demo", path: ".")]`), `"6"`},
+		{"older tools with targets", manifest("5.9", `, targets: [.target(name: "demo", path: ".")]`), `"5"`},
 		{"no tools version", "import PackageDescription\nlet package = Package(name: \"greet\")\n", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

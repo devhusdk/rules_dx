@@ -349,39 +349,37 @@ x86_64 and arm64, clang-cl or cl.exe on Windows x86_64. On Windows, ship
 
 ### Rust modules
 
-`dx generate` writes a `rust_shared_library` for a PyO3/maturin module but does
-not connect it to your package, so the import fails with `ModuleNotFoundError`.
-For `module-name = "demo._native"` on Linux:
+Run `dx generate --apply` in a project built with PyO3 and maturin. With
+`module-name = "demo._native"`, it writes this in the `demo` package:
 
 ```starlark
-load("@rules_dx//python:defs.bzl", "python_library")
-
-genrule(
-    name = "native_module",
-    srcs = ["//:_native"],
-    outs = ["_native.so"],
-    cmd = "cp $(SRCS) $@",
-)
-
-python_library(
-    name = "demo",
-    srcs = [
-        "__init__.py",
-        "main.py",
-    ],
-    data = [
-        ":native_module",
-        "//:_native",
-    ],
+python_extension(
+    name = "_native",
     imports = [".."],
+    library = "//:_native",
     pyi_srcs = ["_native.pyi"],
-    visibility = ["//visibility:public"],
 )
 ```
 
-The `genrule` gives the library the file name Python looks for, `data` brings
-its C++ runtime, and `pyi_srcs` lets `dx typecheck` see the functions.
-`dx generate --apply` keeps these lines.
+`library` takes the `rust_shared_library` for your crate and imports it as
+`demo._native`. `demo` depends on it, and `dx typecheck` reads `_native.pyi`.
+
+This needs maturin's standard mixed layout: `Cargo.toml` with a `cdylib` next
+to `pyproject.toml`, and no `manifest-path`. For any other layout, write the
+`python_extension` yourself.
+
+On macOS, a PyO3 module also needs these linker flags on its
+`rust_shared_library`:
+
+```starlark
+rustc_flags = select({
+    "@platforms//os:macos": [
+        "-Clink-arg=-undefined",
+        "-Clink-arg=dynamic_lookup",
+    ],
+    "//conditions:default": [],
+}),
+```
 
 ### Runfiles
 

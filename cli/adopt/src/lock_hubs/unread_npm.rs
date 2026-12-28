@@ -69,7 +69,7 @@ impl UnreadNpm {
             (
                 self.without_manager,
                 format!(
-                    "no {lock}. Set `packageManager` to `pnpm@<version>` there, then run `dx generate --apply`"
+                    "no {lock}, and `packageManager` names another package manager. Set it to `pnpm@<version>` or delete it, then run `dx generate --apply`"
                 ),
             ),
         ]
@@ -80,7 +80,7 @@ impl UnreadNpm {
     }
 }
 
-fn has_foreign_root_above(root: &Path, dir: &str) -> Result<bool, AdoptError> {
+pub(super) fn has_foreign_root_above(root: &Path, dir: &str) -> Result<bool, AdoptError> {
     let mut above = dir;
     while !above.is_empty() {
         above = above.rsplit_once('/').map_or("", |(parent, _)| parent);

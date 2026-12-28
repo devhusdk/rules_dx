@@ -214,7 +214,8 @@ For a manifest at the root, `--apply` can write the first lock and add the hub t
 
 A few limits:
 
-- `package.json` needs a dependency and `packageManager: pnpm@<version>`, or a `pnpm-workspace.yaml`. npm, Yarn and Bun locks are imported by [`dx init --apply`](init.md#npm-yarn-and-bun-locks), and Poetry or PDM projects by [`dx init --apply`](init.md#import).
+- `package.json` needs a dependency, with `packageManager` set to `pnpm@<version>` or left out, or a `pnpm-workspace.yaml`. `workspaces` need a `packageManager`. npm, Yarn and Bun locks are imported by [`dx init --apply`](init.md#npm-yarn-and-bun-locks), and Poetry or PDM projects by [`dx init --apply`](init.md#import).
+- A `go.mod` with requirements and no `go.sum` gets one from `go mod download all`, run with the pinned Go. `go.mod` must already list what you import. A `go.work` module that requires another one needs `go mod tidy` from you.
 - Other manifests (and a `cpanfile` without a `cpanfile.snapshot`) need you to declare the lock in `MODULE.bazel` first, as the [page for your language](https://devhusdk.github.io/rules_dx/) shows. dx then writes the lock.
 - dx writes no root lock when `MODULE.bazel` already uses that extension, and leaves stanzas you wrote alone. A taken repository name is reported.
 - Manifests in other directories get their own lock and hub named after the directory, such as `@crates_tools` or `@npm_apps_web`. Members of a Cargo, uv or pnpm workspace use the workspace lock. A `go.mod` elsewhere is wired when `.go` files use it (a `go.work` wires all its modules at once). That needs `--experimental_isolated_extension_usages`, which `dx init` sets.
@@ -359,6 +360,7 @@ Good to know:
 - A Pkl file depends on the modules it imports or amends.
 - A file listed in your own rule of the same kind stays there.
 - To skip a file entirely, list it in a `filegroup` tagged `no-format`, `no-lint` and `no-typecheck`, or add its directory to `ignore_directories` in `REPO.bazel`. `# gazelle:exclude` alone drops it from the targets, and then [`dx check`](check.md#scopes) fails.
+- Template fragments that a tool copies into a new project, such as the `template` folder of `create-vue`, cannot build on their own. Leave them out with `ignore_directories(["template"])` in `REPO.bazel`.
 - A page with no template tag skips `djlint`. To keep it, list it in your own `html_template_library`, which also works for names such as `base.jinja`.
 
 ### Rules you write yourself

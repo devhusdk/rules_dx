@@ -2,7 +2,9 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use dx_module_bazel::{Call, ModuleFile, Value, include_rel, load_with_includes};
+use dx_module_bazel::{
+    Call, ModuleFile, Value, include_rel, is_release_override, load_with_includes,
+};
 
 use dx_error::code::ErrorCode;
 
@@ -35,7 +37,7 @@ pub(crate) fn own_version(module: &Path) -> Result<Option<String>, LaunchError> 
         .map(str::to_owned))
 }
 
-pub(crate) fn route(module: &Path) -> Result<Route, LaunchError> {
+pub(crate) fn route(module: &Path, release_base: Option<&str>) -> Result<Route, LaunchError> {
     let text = read_module(module)?;
     let read_include = |label: &str| {
         let rel = include_rel("", label)?;
@@ -46,7 +48,7 @@ pub(crate) fn route(module: &Path) -> Result<Route, LaunchError> {
             own: module.with_file_name(SPEC_FILE).is_file(),
         });
     };
-    pick(&files).ok_or_else(|| {
+    pick(&files, release_base).ok_or_else(|| {
         LaunchError::of(ErrorCode::InvalidConfig, format!(
             "{} has no bazel_dep for rules_dx; add bazel_dep(name = \"{RULES_DX}\", version = \"{SHIM_VERSION}\") to it, then run dx again",
             module.display()
@@ -54,7 +56,7 @@ pub(crate) fn route(module: &Path) -> Result<Route, LaunchError> {
     })
 }
 
-fn pick(files: &[ModuleFile]) -> Option<Route> {
+fn pick(files: &[ModuleFile], release_base: Option<&str>) -> Option<Route> {
     let calls = || files.iter().flat_map(ModuleFile::calls);
     let named = |name: &'static str| {
         calls().filter(move |call| call.name == name && call.str("name") == Some(RULES_DX))
@@ -72,18 +74,26 @@ fn pick(files: &[ModuleFile]) -> Option<Route> {
         return bazel;
     }
     let mut version = dep.arg("version");
+    let mut archives = Vec::new();
     for change in calls().filter(|call| overrides_rules_dx(call)) {
-        if change.name != "single_version_override" {
-            return bazel;
+        match change.name.as_str() {
+            "single_version_override" => version = change.arg("version").or(version),
+            "archive_override" => archives.push(change),
+            _ => return bazel,
         }
-        version = change.arg("version").or(version);
     }
     version
         .and_then(Value::as_str_literal)
-        .filter(|literal| version_is_valid(&literal.value))
-        .map_or(bazel, |literal| {
+        .map(|literal| literal.value.as_str())
+        .filter(|version| {
+            version_is_valid(version)
+                && archives
+                    .iter()
+                    .all(|call| is_release_override(call, version, release_base))
+        })
+        .map_or(bazel, |version| {
             Some(Route::Module {
-                version: literal.value.clone(),
+                version: version.to_owned(),
             })
         })
 }

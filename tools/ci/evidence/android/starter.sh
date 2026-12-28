@@ -29,6 +29,7 @@ while read -r file; do
   esac
 done <<<"${files}"
 cd demo-app
+sed -i '/^archive_override($/,/^)$/d' MODULE.bazel
 printf 'local_path_override(module_name = "rules_dx", path = "%s")\n' "${checkout}" >>MODULE.bazel
 "${RUNNER_TEMP}/dx" generate --apply
 bazel build --noshow_progress :demo-app_apk_file

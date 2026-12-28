@@ -1,0 +1,23 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//kotlin:defs.bzl", "kotlin_test")
+
+kotlin_test(
+    name = "src_test",
+    srcs = [
+        "commonTest/kotlin/clock/Testing.kt",
+        "jvmTest/kotlin/clock/JvmClockTest.kt",
+        "jvmTest/kotlin/clock/JvmTesting.kt",
+        "zlibTest/kotlin/clock/ZlibTest.kt",
+    ],
+    associates = [
+        "//clock/src/commonMain/kotlin/clock",
+        "//clock/src/jvmMain/kotlin/clock",
+    ],
+    common_srcs = ["commonTest/kotlin/clock/Testing.kt"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

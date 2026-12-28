@@ -124,6 +124,41 @@ fn swift_update_names_identities_and_refuses_offline() {
     ));
 }
 
+#[cfg(unix)]
+#[test]
+fn a_swift_run_copies_only_a_state_file_that_swift_wrote() {
+    use std::process::Command;
+    for (writes, apply, want_code, want) in [
+        ("true", true, 0i32, None),
+        ("true", false, 0i32, None),
+        ("echo pins > Package.resolved", true, 0i32, Some("pins\n")),
+        ("echo pins > Package.resolved", false, 1i32, None),
+    ] {
+        let scratch = dx_test_scratch::tempdir("dx-swift-state-");
+        fs::create_dir_all(scratch.path().join("app")).expect("app");
+        let argv = crate::backend::swift_argv(
+            scratch.path(),
+            &swift_set(),
+            &no_head(),
+            apply,
+            &strings(&["package", "resolve"]),
+        )
+        .expect("argv");
+        let under = argv
+            .iter()
+            .find_map(|arg| arg.strip_prefix("--run_under="))
+            .expect("run_under");
+        let status = Command::new("sh")
+            .arg("-c")
+            .arg(format!("{under} sh -c '{writes}'"))
+            .status()
+            .expect("sh");
+        assert_eq!(status.code(), Some(want_code), "{writes} {apply}");
+        let state = fs::read_to_string(scratch.path().join("app/Package.resolved")).ok();
+        assert_eq!(state.as_deref(), want, "{writes} {apply}");
+    }
+}
+
 fn opam_tail(selection: &Selection) -> String {
     let plan = plan_configured(&Request {
         workspace: ws(),

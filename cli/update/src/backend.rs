@@ -93,7 +93,7 @@ const MAVEN_ONE_PACKAGE: &str =
 const CARGO_CHECK_SELECTIVE: &str =
     "the crate extension checks the whole lock file; select the set without a package";
 
-const SWIFT_SCRIPT: &str = r#"dir=$1; apply=$2; shift 2; tmp=$(mktemp -d) || exit 1; cp -R "$dir"/. "$tmp"; (cd "$tmp" && "$@"); code=$?; if [ $code -eq 0 ] && ! cmp -s "$tmp/$state" "$dir/$state"; then if [ "$apply" = apply ]; then cp "$tmp/$state" "$dir/$state"; code=$?; else echo "$state is out of date; run dx update" >&2; code=1; fi; fi; rm -rf "$tmp"; exit $code"#;
+const SWIFT_SCRIPT: &str = r#"dir=$1; apply=$2; shift 2; tmp=$(mktemp -d) || exit 1; cp -R "$dir"/. "$tmp"; (cd "$tmp" && "$@"); code=$?; if [ $code -eq 0 ] && [ -e "$tmp/$state" ] && ! cmp -s "$tmp/$state" "$dir/$state"; then if [ "$apply" = apply ]; then cp "$tmp/$state" "$dir/$state"; code=$?; else echo "$state is out of date; run dx update" >&2; code=1; fi; fi; rm -rf "$tmp"; exit $code"#;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum BackendPlan {
@@ -735,6 +735,25 @@ pub fn plan_flutter_lock(
         argv: pub_argv(workspace, set, head, &["get"])?,
         dir: set.dir.clone(),
         env: pub_env(set)?,
+    })
+}
+
+#[inline]
+pub fn plan_swift_state(
+    workspace: &Path,
+    set: &ResolvedSet,
+    head: &dx_process::BazelHead,
+) -> Result<DirRun, BackendError> {
+    Ok(DirRun {
+        argv: swift_argv(
+            workspace,
+            set,
+            head,
+            true,
+            &strings(&["package", "resolve"]),
+        )?,
+        dir: set.dir.clone(),
+        env: Vec::new(),
     })
 }
 

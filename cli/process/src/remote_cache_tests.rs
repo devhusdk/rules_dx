@@ -2,7 +2,7 @@ use super::*;
 
 use dx_testing::http::{GRPC_ACCEPTS, GRPC_REJECTS, grpc_cache, requests};
 use std::collections::HashMap;
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

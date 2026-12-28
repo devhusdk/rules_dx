@@ -32,6 +32,9 @@ fn content(path: &Path) -> Result<String, String> {
                 .collect::<Result<Vec<_>, _>>()
         })
         .map_err(failed)?;
+    if path.extension().is_some_and(|name| name == "runfiles") {
+        entries.retain(|entry| entry != "MANIFEST");
+    }
     entries.sort();
     let mut listing = String::new();
     for entry in entries {
@@ -113,5 +116,18 @@ mod tests {
         assert_ne!(before, of(&[first, "action B\narg z", &tree]));
         write_file(dir.path(), "tree/a", "two");
         assert_ne!(before, of(&[first, second, &tree]));
+    }
+    #[test]
+    fn a_runfiles_manifest_of_absolute_paths_does_not_change_a_fingerprint() {
+        let dir = tempdir("fingerprint_runfiles");
+        write_file(dir.path(), "tool.runfiles/bin/tool", "one");
+        write_file(dir.path(), "tool.runfiles/MANIFEST", "bin/tool /first/bin/tool");
+        let tree = format!("file {}", dir.path().join("tool.runfiles").display());
+        let of = || fingerprint(&tree).expect("fingerprint");
+        let before = of();
+        write_file(dir.path(), "tool.runfiles/MANIFEST", "bin/tool /second/bin/tool");
+        assert_eq!(before, of());
+        write_file(dir.path(), "tool.runfiles/bin/tool", "two");
+        assert_ne!(before, of());
     }
 }

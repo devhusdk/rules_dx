@@ -73,12 +73,31 @@ pub enum Error {
     Config(String),
     #[error("HTTP {code} from {url}")]
     Status { url: String, code: u16 },
+    #[error("every URL failed: {}", .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("; "))]
+    Tried(Vec<Self>),
     #[error("{url}: the body is larger than {limit} bytes")]
     TooLarge { url: String, limit: u64 },
     #[error("{url}: {message}")]
     Transport { url: String, message: String },
     #[error("cannot store {url}: {message}")]
     Write { url: String, message: String },
+}
+
+impl Error {
+    fn of(mut errors: Vec<Self>, url: &str) -> Self {
+        let code = |error: &Self| match *error {
+            Self::Status { code, .. } => Some(code),
+            _ => None,
+        };
+        let shared = errors.last().and_then(code);
+        let agreed = shared.is_some() && errors.iter().all(|error| code(error) == shared);
+        if errors.len() > 1 && !agreed {
+            return Self::Tried(errors);
+        }
+        errors
+            .pop()
+            .unwrap_or_else(|| Self::Blocked(url.to_owned()))
+    }
 }
 
 struct Token(String);
@@ -168,14 +187,14 @@ impl Client {
         url: &str,
         mut attempt: impl FnMut(&str) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let mut last = None;
+        let mut errors = Vec::new();
         for candidate in self.rewrites.amend(url)? {
             match attempt(&candidate) {
                 Ok(value) => return Ok(value),
-                Err(error) => last = Some(error),
+                Err(error) => errors.push(error),
             }
         }
-        Err(last.unwrap_or_else(|| Error::Blocked(url.to_owned())))
+        Err(Error::of(errors, url))
     }
 
     fn exchange(

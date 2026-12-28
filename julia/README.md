@@ -67,6 +67,10 @@ A test that runs on a Distributed worker counts when the worker returns its
 result or test set. When it returns `nothing`, the target has no tests. A
 script that does not load `Test` is one test: its exit code.
 
+A test set reports its failures when it ends. A `julia_test` that ends the
+process inside a test set fails, also with `exit(0)`. After the last test set,
+`exit(0)` still passes.
+
 ## Standalone binaries
 
 `julia_standalone_binary` compiles a package and its dependencies into a system

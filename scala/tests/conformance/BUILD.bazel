@@ -178,6 +178,35 @@ java_test(
 )
 
 scala_test(
+    name = "exit_spec_subject_test",
+    srcs = ["ExitSpec.scala"],
+    tags = ["manual"],
+    deps = [":conformance"],
+)
+
+scala_test(
+    name = "fail_spec_subject_test",
+    srcs = ["FailSpec.scala"],
+    tags = ["manual"],
+    deps = [":conformance"],
+)
+
+java_test(
+    name = "exit_spec_test",
+    size = "small",
+    data = [
+        ":exit_spec_subject_test",
+        ":fail_spec_subject_test",
+    ],
+    env = {
+        "EXITING_TEST": "$(rlocationpath :exit_spec_subject_test)",
+        "FAILING_TEST": "$(rlocationpath :fail_spec_subject_test)",
+    },
+    test_class = "conformance.PrematureExitTest",
+    runtime_deps = ["//java/tests/conformance:premature_exit"],
+)
+
+scala_test(
     name = "fail_utest_subject_test",
     srcs = ["FailUtestTests.scala"],
     runner = "sbt",

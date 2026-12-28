@@ -41,6 +41,7 @@ const ANALYZING_VERBS: [&str; 6] = ["build", "test", "coverage", "run", "cquery"
 static BAZEL_MOVED: AtomicBool = AtomicBool::new(false);
 static SHIM_LAUNCHED: AtomicBool = AtomicBool::new(false);
 static MODES_SWITCH: AtomicBool = AtomicBool::new(false);
+static OPTIONS_ASKED: AtomicBool = AtomicBool::new(false);
 const MODE_OPTIONS: [&str; 2] = ["--compilation_mode", "--host_compilation_mode"];
 static SWITCHED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static RC_CHANGED: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -100,6 +101,7 @@ pub struct Loss {
 struct Owned {
     analysis: bool,
     any: bool,
+    first_after_shim: bool,
 }
 
 impl Owned {
@@ -362,6 +364,7 @@ fn owned(argv: &[String]) -> Owned {
     Owned {
         analysis: earlier_analysis || shim,
         any: earlier || shim,
+        first_after_shim: shim && !earlier_analysis,
     }
 }
 
@@ -382,7 +385,8 @@ fn record(argv: &[String], owned: Owned, text: &str) {
             && (switched_only(&event.detail, argv)
                 || coverage_switch(&event.detail)
                 || rc_change(&event.detail)
-                || mode_switch(&event.detail))
+                || mode_switch(&event.detail)
+                || (owned.first_after_shim && asked_change(&event.detail)))
         {
             continue;
         }
@@ -407,6 +411,11 @@ pub fn expect_other_bazel() {
 #[inline]
 pub fn expect_mode_switch() {
     MODES_SWITCH.store(true, Ordering::Relaxed);
+}
+
+#[inline]
+pub fn expect_asked_options() {
+    OPTIONS_ASKED.store(true, Ordering::Relaxed);
 }
 
 #[inline]
@@ -464,6 +473,10 @@ fn mode_switch(detail: &str) -> bool {
     MODES_SWITCH.load(Ordering::Relaxed)
         && changed_options(detail)
             .is_some_and(|changed| changed.iter().all(|option| MODE_OPTIONS.contains(option)))
+}
+
+fn asked_change(detail: &str) -> bool {
+    OPTIONS_ASKED.load(Ordering::Relaxed) && changed_options(detail).is_some()
 }
 
 fn coverage_switch(detail: &str) -> bool {

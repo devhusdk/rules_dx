@@ -74,6 +74,22 @@ fn a_pnpm_lock_without_a_dependency_gets_no_hub() {
 }
 
 #[test]
+fn a_pnpm_lock_in_an_older_format_is_named_instead_of_wired() {
+    let hubs = plan(&[
+        (expand("<npm:lock>"), "lockfileVersion: '6.0'\n"),
+        (
+            expand("<npm:manifest>"),
+            "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+        ),
+    ]);
+    assert!(hubs.edit.is_none());
+    let [note] = hubs.notes.as_slice() else {
+        panic!("{:?}", hubs.notes)
+    };
+    assert!(note.contains("install --lockfile-only"), "{note}");
+}
+
+#[test]
 fn an_aliased_pypi_hub_is_left_alone() {
     let module = format!(
         "{MODULE}\nuv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuse_repo(uv, pypi = \"dx_pypi\")\n"

@@ -32,6 +32,7 @@ go_test(
         "lang_test.go",
         "types_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":avro"],
 )
 

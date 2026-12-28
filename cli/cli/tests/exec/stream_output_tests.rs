@@ -174,3 +174,31 @@ fn a_bazel_restart_fails_a_build_only_behind_the_shim() {
         assert_eq!(end["status"], status, "{events:?}");
     }
 }
+
+#[test]
+fn a_discard_from_asked_options_passes_behind_the_shim() {
+    let discard =
+        "WARNING: Build option --copt ('[]' -> '[-DX=1]') has changed, discarding analysis cache.";
+    let cases: [(&[&str], i32); 3] = [
+        (&["build", "//...", "--", "--copt=-DX=1"], 0),
+        (&["build", "//...", "--release"], 0),
+        (&["build", "//..."], 1),
+    ];
+    for (words, code) in cases {
+        let scratch = dx_test_scratch::tempdir("dx-stream-asked-");
+        let base = scratch.path();
+        let mut command = dx_command(base, words, "--exit-code=0");
+        let _shimmed = command
+            .env("PROCESS_PROBE_CALL_LOG", base.join("call.log"))
+            .env("PROCESS_PROBE_CALL_STDERR", discard)
+            .env("DX_SHIM", "1")
+            .env("BUILD_WORKSPACE_DIRECTORY", base.join("ws"));
+        let done = finish(scratch, command);
+        assert_eq!(
+            done.status.code(),
+            Some(code),
+            "{words:?}: {}",
+            done.context()
+        );
+    }
+}

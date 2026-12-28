@@ -54,6 +54,15 @@ fn covered_languages_include_wrapped_langs() {
         "elf.ml",
         "elf.zig",
         "elf.swift",
+        "elf.dart",
+        "elf.cu",
+        "elf.ex",
+        "elf.exs",
+        "elf.f",
+        "elf.F90",
+        "elf.f95",
+        "elf.f03",
+        "elf.f08",
     ] {
         assert!(is_covered_language(path), "{path}");
     }
@@ -76,6 +85,7 @@ fn covered_languages_include_wrapped_langs() {
 fn every_covered_language_is_scanned_with_its_own_comment_marker() {
     fn marker_for(syntax: LineComment) -> &'static str {
         match syntax {
+            LineComment::Bang => "!",
             LineComment::SlashSlash => "//",
             LineComment::Hash => "#",
             LineComment::Percent => "%",

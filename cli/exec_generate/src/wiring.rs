@@ -361,23 +361,22 @@ pub(super) fn wire_pnpm_settings(
     wiring: &mut Wiring<'_>,
 ) {
     let workspace = tree.root();
-    let paths = match dx_adopt::plan_pnpm_settings(tree) {
-        Ok(paths) => paths,
+    let settings = match dx_adopt::plan_pnpm_settings(tree) {
+        Ok(settings) => settings,
         Err(error) => {
             wiring.failed(err, unread("pnpm settings", &error));
             return;
         }
     };
-    for path in paths {
+    for dx_adopt::PnpmSettings { path, text } in settings {
         if !apply {
             wiring.pending(
                 err,
-                format!("would create {path} with allowBuilds; run dx generate --apply"),
+                format!("{path} does not say allowBuilds; run dx generate --apply"),
             );
             continue;
         }
-        match dx_atomic_fs::write_atomic(&workspace.join(&path), dx_adopt::PNPM_SETTINGS.as_bytes())
-        {
+        match dx_atomic_fs::write_atomic(&workspace.join(&path), text.as_bytes()) {
             Ok(()) => wiring.info(err, format!("wrote {path}")),
             Err(error) => wiring.failed(err, format!("{path} not created: {error}")),
         }

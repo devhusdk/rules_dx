@@ -1,6 +1,6 @@
 """PowerShell toolchain hub tests."""
 
-load("//core:pins_data.bzl", "PINS")
+load("@dx_pins_data//:pins_data.bzl", "PINS")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 

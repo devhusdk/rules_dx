@@ -1,7 +1,7 @@
 """The pinned cosign binary of the host."""
 
+load("@dx_pins_data//:dx_cosign.bzl", "DATA")
 load("//core/modules:platforms.bzl", "EMULATED_BY")
-load("//core/pins:dx_cosign.bzl", "DATA")
 
 visibility(["//deploy/private", "//deploy/private/release", "//tools/ci"])
 

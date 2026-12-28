@@ -1,5 +1,5 @@
+load("@dx_pins_data//:dx_ruby.bzl", "DATA")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//core/pins:dx_ruby.bzl", "DATA")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//ruby/private:gems.bzl", "native_gem_problems")
 load("//ruby/private:gems_repo.bzl", "executable_names", "has_native_extension")

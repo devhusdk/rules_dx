@@ -1,8 +1,8 @@
 """The swift extension: the Swift archives, rules_swift's macOS and Windows toolchains and the Swift toolchains."""
 
+load("@dx_pins_data//:pins_data.bzl", "DATA", "PINS")
 load("@rules_swift//swift/internal/extensions:standalone_toolchain.bzl", "standalone_toolchain")
 load("//core:host.bzl", "host_cell")
-load("//core:pins_data.bzl", "DATA", "PINS")
 load("//core:repo.bzl", "hub_repo")
 load(":archives.bzl", "swift_linux_repo")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_MACOS_CELL", "SWIFT_MACOS_UNUSED", "swift_libs_linux_repo", "swift_linux_stub_build", "swift_macos_stub_repo", "swift_toolchain_pair")

@@ -1,6 +1,6 @@
 """SimpleCov and benchmark-ips gem pins read from pins.json."""
 
-load("//core/pins:dx_ruby.bzl", "DATA")
+load("@dx_pins_data//:dx_ruby.bzl", "DATA")
 
 visibility(["//ruby/private", "//ruby/tests"])
 

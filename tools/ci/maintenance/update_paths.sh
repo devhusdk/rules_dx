@@ -25,7 +25,6 @@ check_path() {
     case "$1" in
     MODULE.bazel | .bazelversion | core/modules/bcr_newest.json | \
       pins.json | */pins.json | core/quality/artifacts/tools.lock.json | \
-      core/pins_data.bzl | core/quality_pins_data.bzl | core/pins/*.bzl | \
       patches/*.patch) return ;;
     *) ;;
     esac

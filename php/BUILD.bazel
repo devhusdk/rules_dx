@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@dx_pins_data//:pins_data.bzl", "PINS")
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
 load("//core:defs.bzl", "json_library")
-load("//core:pins_data.bzl", "PINS")
 load("//php:defs.bzl", "php_library")
 load("//php/private:php.bzl", "php_loaded_extensions")
 load("//tools/testing:module_srcs.bzl", "module_srcs")

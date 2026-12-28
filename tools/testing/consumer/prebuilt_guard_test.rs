@@ -768,7 +768,7 @@ fn loads_of_the_quality_pins(case: &Case, lang: &str) -> Option<String> {
     );
     files
         .iter()
-        .find(|file| file.ends_with("//core:quality_pins_data.bzl"))
+        .find(|file| file.ends_with("dx_pins_data//:quality_pins_data.bzl"))
         .map(|file| format!("a consumer package loads {file}, the pins of every quality tool"))
 }
 

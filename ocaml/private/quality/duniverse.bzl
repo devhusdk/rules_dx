@@ -1,6 +1,6 @@
 """The OCaml duniverse zanuda, bisect_ppx and odoc build from, so dune is bootstrapped once."""
 
-load("//core/pins:dx_ocaml.bzl", "DATA")
+load("@dx_pins_data//:dx_ocaml.bzl", "DATA")
 load("//ocaml/private/toolchain:pins.bzl", "DUNE")
 
 visibility(["//ocaml/private/toolchain", "//ocaml/tests"])

@@ -1,7 +1,7 @@
 """Selection tests for standalone tool artifact repositories."""
 
+load("@dx_pins_data//:quality_pins_data.bzl", "quality_data")
 load("//core:cells.bzl", "unsupported")
-load("//core:quality_pins_data.bzl", "quality_data")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/quality/artifacts:hub.bzl", "ARTIFACT_PLATFORMS", "EMULATED_TOOLS", "PARTIAL_TOOL_PLATFORMS", "PLATFORM_CONSTRAINTS", "PLATFORM_FALLBACKS", "TOOL_PLATFORMS", "UNAVAILABLE_TARGET", "UNSUPPORTED_TOOLS")
 load("//core/quality/artifacts:hub_render.bzl", "artifact_map_errors", "artifact_metadata_errors", "branch_labels", "hub_build", "no_match_error", "ordered_platforms", "resolved_entries", "unsupported_platforms")

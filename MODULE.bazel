@@ -2366,6 +2366,7 @@ dx_pins.archive(
         "//patches:rules_scala/windows_coverage_launcher.patch",
         "//patches:rules_scala/sorted_sdeps.patch",
         "//patches:rules_scala/empty_test_fails.patch",
+        "//patches:rules_scala/premature_exit.patch",
         "//patches:rules_scala/plugin_build_warnings.patch",
         "//patches:rules_scala/toolchain_classpath_first.patch",
     ],
@@ -3017,6 +3018,7 @@ single_version_override(
         "//patches:rules_swift/xcode_swift_tools.patch",
         "//patches:rules_swift/macos_package_extraction.patch",
         "//patches:rules_swift/no_unused_static_libgcc.patch",
+        "//patches:rules_swift/premature_exit.patch",
     ],
     version = "4.5.0",
 )
@@ -3130,6 +3132,7 @@ single_version_override(
         "//patches:rules_dart/pubspec_reader_compile_path.patch",
         "//patches:rules_dart/relative_imports_across_targets.patch",
         "//patches:rules_dart/cc_toolchain_when_needed.patch",
+        "//patches:rules_dart/premature_exit.patch",
     ],
     version = "0.12.1",
 )
@@ -4706,6 +4709,34 @@ dx_pins.archive(
     pins = "//avro:pins.json",
 )
 dx_pins.archive(
+    name = "dx_avro_java",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_commons_codec",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_commons_compress",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_commons_io",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_jackson_annotations",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_jackson_core",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
+    name = "dx_avro_java_jackson_databind",
+    pins = "//avro:pins.json",
+)
+dx_pins.archive(
     name = "dx_capnproto",
     build = "//capnproto/private:root.BUILD.bazel",
     license = "MIT",
@@ -4740,6 +4771,13 @@ dx_pins.archive(
 use_repo(
     dx_pins,
     "dx_avro_cpp",
+    "dx_avro_java",
+    "dx_avro_java_commons_codec",
+    "dx_avro_java_commons_compress",
+    "dx_avro_java_commons_io",
+    "dx_avro_java_jackson_annotations",
+    "dx_avro_java_jackson_core",
+    "dx_avro_java_jackson_databind",
     "dx_capnproto",
     "dx_capnproto_java",
     "dx_capnproto_rust",

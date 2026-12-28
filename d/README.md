@@ -111,12 +111,7 @@ own `main` and no `unittest`, the test runs `main` and passes when it returns 0.
 ## Quality
 
 D targets build with `-w -de`, so warnings and deprecations fail the build.
-Set `warnings_as_errors = False` on one target to keep them as warnings, or
-turn them off for the whole build in `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+Set `warnings_as_errors = False` on one target to keep them as warnings.
 
 `-release` and `-boundscheck=off` in `dopts` turn off bounds and contract
 checks, so a target that sets them fails to load. Set

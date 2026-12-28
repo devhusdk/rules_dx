@@ -32,9 +32,18 @@ nested_sources(
 nested_bazel_test(
     name = "workspace_repo_test",
     srcs = ["workspace_repo_test.rs"],
-    data = [":nested_sources"],
-    env = {"DX_WORKSPACE_REPO_SOURCES": "$(rlocationpath :nested_sources)"},
-    deps = ["//tools/testing/nested:dx_nested_core"],
+    data = [
+        ":nested_sources",
+        "@dx_tools_registry//:tools_registry.bzl",
+    ],
+    env = {
+        "DX_TOOLS_REGISTRY": "$(rlocationpath @dx_tools_registry//:tools_registry.bzl)",
+        "DX_WORKSPACE_REPO_SOURCES": "$(rlocationpath :nested_sources)",
+    },
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested_core",
+    ],
 )
 
 starlark_library(

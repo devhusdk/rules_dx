@@ -84,7 +84,7 @@
 				"attribute": "warnings_as_errors",
 				"type": "BOOLEAN",
 				"default": "True",
-				"doc": "Whether every compiler warning is an error. When you leave it out, the `//config:warnings_as_errors` setting of your repository decides, and that is on by default. This is not the list of warning codes that rules_dotnet takes.",
+				"doc": "Whether every compiler warning is an error. It is on when you leave it out. This is not the list of warning codes that rules_dotnet takes.",
 				"rules": ["csharp_binary", "csharp_library", "csharp_test"]
 			},
 			{
@@ -110,7 +110,7 @@
 				"attribute": "warnings_as_errors",
 				"type": "BOOLEAN",
 				"default": "True",
-				"doc": "Whether every compiler warning is an error. When you leave it out, the `//config:warnings_as_errors` setting of your repository decides, and that is on by default. This is not the list of warning codes that rules_dotnet takes.",
+				"doc": "Whether every compiler warning is an error. It is on when you leave it out. This is not the list of warning codes that rules_dotnet takes.",
 				"rules": ["fsharp_binary", "fsharp_library", "fsharp_test"]
 			},
 			{

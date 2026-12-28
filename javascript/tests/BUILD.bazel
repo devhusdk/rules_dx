@@ -100,6 +100,7 @@ javascript_test(
         ":biome",
         ":shipped_biome_config",
         ":shipped_eslint_config",
+        ":shipped_eslint_excluded",
         ":shipped_eslint_overlap",
         "//javascript/private/quality/bin:eslint_packages",
         "//javascript/private/quality/bin:eslint_rules_mjs",

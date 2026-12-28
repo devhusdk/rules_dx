@@ -72,6 +72,7 @@ go_test(
         "project_test.go",
         "source_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":julia"],
     deps = [
         "//gazelle/common/fixture",

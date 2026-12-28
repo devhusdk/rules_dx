@@ -316,10 +316,12 @@ fn uv_parents(root: &Path) -> Paths {
 }
 
 fn pnpm_settings(root: &Path) -> Paths {
-    plan_pnpm_settings(&SourceTree::changing(root)).map_err(|error| match error {
-        AdoptError::ParseFile { path, .. } | AdoptError::ReadFile { path, .. } => path,
-        other => format!("{other:?}"),
-    })
+    plan_pnpm_settings(&SourceTree::changing(root))
+        .map(|settings| settings.into_iter().map(|one| one.path).collect())
+        .map_err(|error| match error {
+            AdoptError::ParseFile { path, .. } | AdoptError::ReadFile { path, .. } => path,
+            other => format!("{other:?}"),
+        })
 }
 
 const BROKEN_MANIFESTS: &[Manifest] = &[

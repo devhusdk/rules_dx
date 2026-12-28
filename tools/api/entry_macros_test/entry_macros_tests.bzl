@@ -28,7 +28,7 @@ load("//erlang:defs.bzl", "erlang_app", "erlang_bench", "erlang_ct_test", "erlan
 load("//flatbuffers:defs.bzl", "flatbuffers_conform_test", "flatbuffers_library")
 load("//flatbuffers:rust.bzl", "flatbuffers_rust_library")
 load("//flutter:defs.bzl", "flutter_android_app", "flutter_app", "flutter_ios_app", "flutter_library", "flutter_test", "flutter_web_app", "flutter_web_bundle")
-load("//fortran:defs.bzl", "fortran_binary", "fortran_library", "fortran_test")
+load("//fortran:defs.bzl", "fortran_binary", "fortran_fuzz_test", "fortran_library", "fortran_test")
 load("//fsharp:defs.bzl", "fsharp_bench", "fsharp_binary", "fsharp_fuzz_test", "fsharp_library", "fsharp_test")
 load("//go:defs.bzl", "go_bench", "go_binary", "go_fuzz_test", "go_library", "go_test")
 load("//go:proto.bzl", "go_proto_library")
@@ -168,6 +168,7 @@ ENTRY_MACROS = {
     "flutter_web_app": _takes(flutter_web_app, app = ":a"),
     "flutter_web_bundle": _refuses(flutter_web_bundle, app = ":a"),
     "fortran_binary": _takes(fortran_binary, variants = [".debug_symbols"], srcs = ["a.f90"]),
+    "fortran_fuzz_test": _takes(fortran_fuzz_test, on = "_bin", variants = ["_bin.debug_symbols"], srcs = ["a.f90"]),
     "fortran_library": _takes(fortran_library, srcs = ["a.f90"]),
     "fortran_test": _takes(fortran_test, srcs = ["a.f90"]),
     "fsharp_bench": _takes(fsharp_bench, srcs = ["A.fs"]),

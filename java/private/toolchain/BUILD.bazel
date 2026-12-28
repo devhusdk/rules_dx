@@ -12,7 +12,7 @@ load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//java/private/toolchain/hub:versions.bzl", "DX_LANGUAGE_VERSIONS")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":exec_java_runtime.bzl", "exec_java_runtime")
-load(":java_toolchain_tests.bzl", "java_class_files_test", "java_coverage_sandboxing_test", "java_lint_test", "java_multiplex_sandboxing_test", "jdk_without_jmods_test", "patched_jar_runtime_test")
+load(":java_toolchain_tests.bzl", "java_check_classes_test", "java_class_files_test", "java_coverage_sandboxing_test", "java_lint_test", "java_multiplex_sandboxing_test", "jdk_without_jmods_test", "patched_jar_runtime_test")
 load(":patched_jar.bzl", "patched_jar")
 
 package_group(
@@ -76,19 +76,21 @@ _NEWER_RUNTIMES = [
     JAVA_MAJOR,
 ]
 
-_RULES_JAVA_CLASSPATH = ["@rules_java//toolchains:platformclasspath"]
+_RULES_JAVA_CLASSPATH = "@rules_java//toolchains:platformclasspath"
 
-_BOOTCLASSPATHS = {
-    "17": select({
-        "//java/private/toolchain/hub:runtime_%s" % version: [":platformclasspath_17"]
+alias(
+    name = "classes_17",
+    actual = select({
+        "//java/private/toolchain/hub:runtime_%s" % version: ":platformclasspath_17"
         for version in _NEWER_RUNTIMES
     } | {"//conditions:default": _RULES_JAVA_CLASSPATH}),
-}
+    visibility = ["//config:__pkg__"],
+)
 
 [
     default_java_toolchain(
         name = "toolchain_jdk_%s" % version,
-        bootclasspath = _BOOTCLASSPATHS.get(version, _RULES_JAVA_CLASSPATH),
+        bootclasspath = [":classes_17" if version == "17" else _RULES_JAVA_CLASSPATH],
         java_runtime = _JAVA_RUNTIME,
         javabuilder = ":JavaBuilder_deploy",
         javac_supports_worker_multiplex_sandboxing = True,
@@ -151,6 +153,12 @@ java_class_files_test(
     name = "toolchain_jdk_17_class_files_test",
     size = "small",
     target_under_test = ":toolchain_jdk_17",
+)
+
+java_check_classes_test(
+    name = "check_classes_test",
+    size = "small",
+    target_under_test = "//config:helper_jdk_classes",
 )
 
 patched_jar(

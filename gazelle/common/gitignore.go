@@ -1,6 +1,7 @@
 package common
 
 import (
+	"io/fs"
 	"path"
 	"slices"
 	"strings"
@@ -73,6 +74,19 @@ func GitIgnored(c *config.Config, rel string, dir bool, languageName string, fai
 			}
 		}
 		return false
+	})
+}
+
+func GitIgnoredFolder(c *config.Config, rel, languageName string, fail FailFunc) bool {
+	if rel == "" {
+		return false
+	}
+	if GitIgnored(c, rel, true, languageName, fail) {
+		return true
+	}
+	entries, err := readDir(c, rel)
+	return err == nil && len(entries) > 0 && !slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
+		return e.Name() != ".gitignore" && !GitIgnored(c, path.Join(rel, e.Name()), e.IsDir(), languageName, fail)
 	})
 }
 

@@ -16,6 +16,7 @@ use alloc::borrow::Cow;
 use core::str;
 use quality_adapter::dart_guard::dart_guard;
 use quality_adapter::dockerfile_guard::dockerfile_guard;
+use quality_adapter::make_guard::make_guard;
 use quality_adapter::parsers::actionlint::parse_actionlint;
 use quality_adapter::parsers::ansible_lint::parse_ansible_lint;
 use quality_adapter::parsers::avro::{avdl_imports, parse_avro};
@@ -256,7 +257,17 @@ pub fn parse_output(
         }
         "buildifier" | "buildifier_format" => return buildifier(tool_id, parser, out, batch),
         "cfn_lint" => parse_cfn_lint(&out.stdout, &out.stderr, out.code, names),
-        "checkmake" => parse_checkmake(&out.stdout, &out.stderr, out.code, names, batch.config),
+        "checkmake" => {
+            let inputs = inputs(tool_id, batch)?;
+            parse_checkmake(&out.stdout, &out.stderr, out.code, names, batch.config).map(
+                |mut found| {
+                    for (name, text) in inputs {
+                        found.extend(make_guard(name, &String::from_utf8_lossy(text)));
+                    }
+                    found
+                },
+            )
+        }
         "chktex" => {
             return each_file(tool_id, batch, |name| {
                 parse_chktex(&out.stdout, &out.stderr, out.code, &[name])

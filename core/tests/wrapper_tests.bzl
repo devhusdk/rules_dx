@@ -221,14 +221,14 @@ def wrapper_shape_kwargs_tests(name):
                 ({}, ["-w"]),
             ),
             expect_equal(
-                "warnings_as_errors unset follows the flag",
-                type(dx_warnings_as_errors({}, ["-Werror"])[1]),
-                "select",
+                "warnings_as_errors unset picks on",
+                dx_warnings_as_errors({}, ["-Werror"])[1],
+                ["-Werror"],
             ),
             expect_equal(
-                "warnings_as_errors none follows the flag",
-                type(dx_warnings_as_errors({"warnings_as_errors": None}, ["-Werror"])[1]),
-                "select",
+                "warnings_as_errors none picks on",
+                dx_warnings_as_errors({"warnings_as_errors": None}, ["-Werror"])[1],
+                ["-Werror"],
             ),
             expect_equal(
                 "warnings_as_errors removes the key when unset",

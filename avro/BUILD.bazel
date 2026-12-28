@@ -7,6 +7,13 @@ exports_files([
     "pins.json",
 ])
 
+label_flag(
+    name = "runtime_java",
+    build_setting_default = "//avro/private:runtime_java",
+    scope = "universal",
+    visibility = ["//visibility:public"],
+)
+
 module_srcs(name = "module_srcs")
 
 json_library(

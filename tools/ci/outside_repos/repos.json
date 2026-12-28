@@ -7,25 +7,13 @@
 			"tools": ["checkmake", "clang_syntax", "clang_tidy", "typos"],
 			"reason": "problems in kilo.c and the Makefile"
 		},
-		"user_steps": [
-			{
-				"path": ".bazelrc",
-				"line": "common --@rules_dx//config:warnings_as_errors=false",
-				"reason": "kilo.c has compiler warnings, and the Makefile of kilo allows them"
-			}
-		]
+		"allow_warnings": "kilo.c has compiler warnings, and the Makefile of kilo allows them"
 	},
 	{
 		"url": "https://github.com/apple/swift-argument-parser",
 		"commit": "56a2bc5f22e05cce8d3dfddda6112bd7aca01141",
 		"languages": ["swift"],
-		"user_steps": [
-			{
-				"path": ".bazelrc",
-				"line": "common --@rules_dx//config:warnings_as_errors=false",
-				"reason": "ToolInfo.swift has public types that do not say whether they are Sendable, and Package.swift allows the warnings"
-			}
-		]
+		"allow_warnings": "ToolInfo.swift has public types that do not say whether they are Sendable, and Package.swift allows the warnings"
 	},
 	{
 		"url": "https://github.com/axios/axios",
@@ -86,13 +74,7 @@
 		"url": "https://github.com/google/gson",
 		"commit": "e44a74aa314719656369f5f6773fe0d358f8a8cd",
 		"languages": ["java"],
-		"user_steps": [
-			{
-				"path": ".bazelrc",
-				"line": "common --@rules_dx//config:warnings_as_errors=false",
-				"reason": "the Maven build of gson lets the warnings of javac and Error Prone pass"
-			}
-		],
+		"allow_warnings": "the Maven build of gson lets the warnings of javac and Error Prone pass",
 		"expect_failed_tests": [
 			{
 				"target": "//gson/src/test/java/com/google/gson/functional:enum_with_obfuscated_test",
@@ -224,13 +206,7 @@
 			"tools": ["ghc", "hlint", "lychee", "typos", "vale"],
 			"reason": "GHC warnings and HLint hints in the project's own modules, and broken links and wording in its Markdown"
 		},
-		"user_steps": [
-			{
-				"path": ".bazelrc",
-				"line": "common --@rules_dx//config:warnings_as_errors=false",
-				"reason": "patat.cabal asks for -Wall and allows the warnings, and the warning set of rules_dx also asks for import lists and deriving strategies"
-			}
-		]
+		"allow_warnings": "patat.cabal asks for -Wall and allows the warnings, and the warning set of rules_dx also asks for import lists and deriving strategies"
 	},
 	{
 		"url": "https://github.com/JuliaLang/Example.jl",
@@ -257,13 +233,7 @@
 		"url": "https://github.com/mirage/alcotest",
 		"commit": "304577a7fb3df5fc17b2d44d695fd9d874ca3203",
 		"languages": ["ocaml"],
-		"user_steps": [
-			{
-				"path": ".bazelrc",
-				"line": "common --@rules_dx//config:warnings_as_errors=false",
-				"reason": "src/alcotest-engine/import.ml opens modules it does not use, and dune compiles it with a warning"
-			}
-		],
+		"allow_warnings": "src/alcotest-engine/import.ml opens modules it does not use, and dune compiles it with a warning",
 		"expect_findings": {
 			"tools": [
 				"actionlint",
@@ -346,12 +316,8 @@
 		"url": "https://github.com/ninenines/cowboy",
 		"commit": "58363252df392d3b24fd680c01fd2994828a599f",
 		"languages": ["erlang"],
+		"allow_warnings": "src/cowboy_http2.erl uses a variable bound inside a case, and erlang.mk compiles it with a warning",
 		"user_steps": [
-			{
-				"path": ".bazelrc",
-				"line": "common --@rules_dx//config:warnings_as_errors=false",
-				"reason": "src/cowboy_http2.erl uses a variable bound inside a case, and erlang.mk compiles it with a warning"
-			},
 			{
 				"path": "BUILD.bazel",
 				"line": "# gazelle:dx_ignore_import erlang horse",
@@ -439,13 +405,7 @@
 		"url": "https://github.com/scopt/scopt",
 		"commit": "1a5d8e24e72864edca0e095dd35d029cd4b3635d",
 		"languages": ["scala"],
-		"user_steps": [
-			{
-				"path": ".bazelrc",
-				"line": "common --@rules_dx//config:warnings_as_errors=false",
-				"reason": "scopt has Scala compiler warnings, such as unused private methods in OParser.scala, and its sbt build allows them"
-			}
-		]
+		"allow_warnings": "scopt has Scala compiler warnings, such as unused private methods in OParser.scala, and its sbt build allows them"
 	},
 	{
 		"url": "https://github.com/sharkdp/fd",

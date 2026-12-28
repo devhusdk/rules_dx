@@ -158,12 +158,7 @@ dx.tools(language = "cc")
 ```
 
 With `cgo = True`, a warning in the C or C++ sources of the target fails the
-build. Set `warnings_as_errors = False` on the target to allow warnings. For the
-whole repository, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+build. Set `warnings_as_errors = False` on the target to allow warnings.
 
 When `cgo` is a `select`, C and C++ warnings do not fail the build. Add
 `-Werror` to `copts` in a `select` with the same conditions to change that.

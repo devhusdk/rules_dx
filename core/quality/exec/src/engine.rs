@@ -172,6 +172,7 @@ impl Engine<'_> {
             let _unused = subset.insert(path, text);
         }
         let scratch = self.scratch(tool)?;
+        Self::stage_placeholders(&scratch, stage)?;
         self.stage_tool_files(index, &scratch, tool)?;
         let mut files = Vec::with_capacity(subset.len());
         let mut rels = Vec::with_capacity(subset.len());
@@ -412,9 +413,7 @@ impl Engine<'_> {
         let tool = stage.tool.as_str();
         let scratch = self.scratch(tool)?;
         self.stage_context(&scratch, tool)?;
-        for path in &stage.placeholders {
-            let _staged = Self::write(&scratch, tool, path, b"")?;
-        }
+        Self::stage_placeholders(&scratch, stage)?;
         self.stage_tool_files(index, &scratch, tool)?;
         Ok(Session {
             live: Vec::new(),
@@ -880,6 +879,13 @@ impl Engine<'_> {
     fn stage_context(&self, scratch: &Scratch, tool: &str) -> Result<(), ExecError> {
         for (path, bytes) in &self.context {
             let _staged = Self::write(scratch, tool, path, bytes)?;
+        }
+        Ok(())
+    }
+
+    fn stage_placeholders(scratch: &Scratch, stage: &Stage) -> Result<(), ExecError> {
+        for path in &stage.placeholders {
+            let _staged = Self::write(scratch, &stage.tool, path, b"")?;
         }
         Ok(())
     }

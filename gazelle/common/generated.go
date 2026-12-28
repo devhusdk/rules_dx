@@ -179,6 +179,7 @@ func anyOf(checks ...attrCheck) attrCheck {
 }
 
 var binaryAttrs = map[string]attrCheck{
+	associatesAttr:       listsOwnModule,
 	"isolated_typecheck": onlyValue(false),
 	"main":               anyValue,
 	"name":               anyValue,

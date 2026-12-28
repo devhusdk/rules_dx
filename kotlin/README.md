@@ -36,6 +36,12 @@ kotlin_library(
 )
 ```
 
+Don't list it in `deps` too. You can list several libraries: the target joins the
+module of the first one and uses the `internal` members of all of them.
+
+For a target under `src/test`, `dx generate` does this for you: it puts the
+Kotlin libraries of the same project folder in `associates`.
+
 ### Multiplatform code
 
 A `kotlin_library` compiles the common code of a multiplatform module together

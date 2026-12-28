@@ -92,12 +92,6 @@ fn lease_refusal_for(command: Command, workspace: &Path, who: &Who) -> Option<St
 
 #[must_use]
 #[inline]
-pub const fn warm_exit_code(warm: bool, cancelled: bool, code: i32) -> i32 {
-    if warm && !cancelled { 0 } else { code }
-}
-
-#[must_use]
-#[inline]
 pub fn execute(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,
@@ -548,18 +542,6 @@ mod tests {
     ];
 
     const RULES_GO_LOAD: &str = "load(\"@rules_go//go:def.bzl\", \"go_library\")\n";
-
-    #[test]
-    fn warming_passes_unless_it_was_cancelled() {
-        for (warm, cancelled, code, expected) in [
-            (false, false, 1, 1),
-            (true, false, 1, 0),
-            (true, false, 0, 0),
-            (true, true, 130, 130),
-        ] {
-            assert_eq!(super::warm_exit_code(warm, cancelled, code), expected);
-        }
-    }
 
     #[test]
     fn a_generate_reads_the_build_files_once_whether_or_not_it_applies() {

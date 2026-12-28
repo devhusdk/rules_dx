@@ -229,7 +229,6 @@ pub(crate) struct Flags {
     pub to: Option<String>,
     pub unsafe_fixes: bool,
     pub vendor: Option<String>,
-    pub warm: Option<u32>,
     pub verbose: bool,
     pub verify: Option<String>,
     pub workspace: Option<OsString>,
@@ -515,13 +514,6 @@ flag_group! {
             help = "Build for this platform instead of the host, such as linux_arm64 or the label of your own"
         )]
         platform: Option<String>,
-    }
-}
-
-flag_group! {
-    WarmFlag, {
-        #[arg(long, value_name = "SECONDS", num_args = 0..=1, require_equals = true, default_missing_value = "270", value_parser = clap::value_parser!(u32).range(1..), overrides_with = "warm", help = "Fill the cache: stop after SECONDS (default 270) and exit 0 even if the build did not finish")]
-        warm: Option<u32>,
     }
 }
 
@@ -1070,7 +1062,6 @@ command_args! {
         report: ReportFlag,
         here: HereFlag,
         plan_only: PlanOnlyFlag,
-        warm: WarmFlag,
     };
     Test => 7, BazelTail, {
         output: OutputFlag,

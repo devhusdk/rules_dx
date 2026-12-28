@@ -212,7 +212,7 @@ mod tests {
     }
 
     #[test]
-    fn test_reports_are_downloaded_without_the_raw_coverage_profiles() {
+    fn reports_are_downloaded_without_the_raw_coverage_profiles() {
         let patterns = REPORT_DOWNLOAD_REGEX_FLAGS.map(|flag| {
             let pattern = flag
                 .strip_prefix("--remote_download_regex=")

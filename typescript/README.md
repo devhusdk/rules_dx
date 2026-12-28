@@ -52,6 +52,40 @@ javascript_library(
 
 It writes none for a `package.json`, or for a file that another target lists.
 
+### Packages that use a package they do not list
+
+A build gives each npm package only the packages it lists in its own
+`package.json`. Some packages use another one without listing it. That works in
+an installed `node_modules`, but a test then fails with
+`Cannot find module '<package>'`. Name the missing packages in
+`pnpm-workspace.yaml`, for example for `@vue/test-utils`:
+
+```yaml
+packageExtensions:
+  "@vue/test-utils":
+    dependencies:
+      "@vue/compiler-dom": "*"
+      "@vue/server-renderer": "*"
+```
+
+Then refresh the lock:
+
+```sh
+dx update --apply npm
+```
+
+### A project that uses TypeScript 5
+
+dx compiles with TypeScript 6, also when `package.json` names an older version.
+Some defaults and options changed. These settings work in both versions:
+
+| Error                                    | Change in `tsconfig.json`                                                                                           |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `TS5101` for `baseUrl`                   | Remove `baseUrl`, and start each path in `paths` with `./`, such as `"@/*": ["./src/*"]`.                           |
+| `TS5107` for `moduleResolution`          | Set `"module": "esnext"` and `"moduleResolution": "bundler"`, or set both to `"nodenext"`.                          |
+| `TS2304` or `TS2593` for a global name   | List the packages that declare it in `types`, such as `["node", "vitest/globals"]`. Then run `dx generate --apply`. |
+| `TS2882` for an import such as `./a.css` | Set `"noUncheckedSideEffectImports": false`.                                                                        |
+
 ### Writing targets
 
 `typescript_binary` compiles `srcs` and runs the compiled `main`, which must be
@@ -171,6 +205,9 @@ the v8 provider. Coverage reports name the `.ts` sources, not the compiled
 Set `runner = "vitest"` to run the test with Vitest. `config` is then the label
 of the library that holds the Vitest or Vite configuration file. For coverage,
 add `@vitest/coverage-v8` to `package.json` and to `deps`.
+List the snapshot files of the test in `data`, such as
+`__snapshots__/greet.test.ts.snap`. A library lists the CSS files it imports in
+its `data`.
 
 Set `runner = "node"` and a `main` to run the file with Node.
 

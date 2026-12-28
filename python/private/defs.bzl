@@ -124,7 +124,7 @@ def python_test_rejection(kind, name, runner, kwargs):
 _python_test_sitecustomize = dx_private_dep_rule(
     Label("//python/private/coverage:sitecustomize"),
     _DX_PY_LIBRARY_PROVIDES,
-    "Provides the sitecustomize every python_test loads: temp files under TEST_TMPDIR with either runner, a check that a plain script runs its tests, and coverage under bazel coverage.",
+    "Provides the sitecustomize every python_test loads: temp files under TEST_TMPDIR with either runner, a check that the tests of the target run to their end, and coverage under bazel coverage.",
 )
 
 _python_runner_plugin = dx_private_dep_rule(
@@ -155,6 +155,7 @@ def _python_test(name, *, kind, srcs = None, main = None, runner = "pytest", vis
         dx_wrap_test(name, _py_test, _python_forward_test, srcs, checks = PYTHON_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), extra_forward_kwargs = emulation | _stubs(kwargs), quality_srcs = dx_entry_quality_srcs(main, srcs), upstream_env = True, **kwargs)
     else:
         dx_require_srcs(kind, name, srcs)
+        kwargs = dx_append_flags(kwargs, "interpreter_options", ["-Xdx_pytest_runner"])
         dx_wrap_test(name, _py_pytest_test, _python_forward_test, srcs, checks = PYTHON_CHECKS, visibility = visibility, extra_forward_kwargs = emulation | _stubs(kwargs), upstream_env = True, **kwargs)
 
 def python_test(name, *, srcs = None, main = None, runner = "pytest", visibility = None, **kwargs):

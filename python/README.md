@@ -452,6 +452,8 @@ Python 3.12 is the only version that rules_dx pins. Set `requires-python` in
 `pyproject.toml` so that it allows 3.12, such as `">=3.12"`, and lock again.
 With `">=3.13"`, `uv.lock` has no wheels for 3.12, and dx tries to build the
 packages from source.
+`dx generate` names the `pyproject.toml` whose
+`requires-python` leaves out this version.
 
 A version rules_dx does not pin fails and lists the pinned ones. Only the one
 `python.toolchain` tag of the root module counts. A tag in a dependency's `MODULE.bazel`

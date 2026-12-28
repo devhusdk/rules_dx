@@ -1,0 +1,14 @@
+load("@rules_dx//python:defs.bzl", "python_test")
+
+python_test(
+    name = "written_test",
+    size = "small",
+    srcs = ["tests.py"],
+    dep_group = "shop",
+)
+
+python_test(
+    name = "even_test",
+    srcs = ["checks.py"],
+    deps = ["@pypi//pytest"],
+)

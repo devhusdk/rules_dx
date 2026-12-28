@@ -89,6 +89,14 @@ func HasSourceOnDisk(args language.GenerateArgs, r *rule.Rule) bool {
 	})
 }
 
+func HasSourcesOnDisk(args language.GenerateArgs, r *rule.Rule) bool {
+	srcs := ruleSources(args.File, r)
+	return len(srcs) > 0 && AllMatch(srcs, func(src string) bool {
+		name, local := LocalSource(args.Rel, src)
+		return !local || sourceOnDisk(args.Dir, name)
+	})
+}
+
 func OwnsByName(args language.GenerateArgs, libName string) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool {
 		if libName != "" && r.Name() == libName {

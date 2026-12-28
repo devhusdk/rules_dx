@@ -985,7 +985,7 @@ dx_wrapper_contract_tests(
         expect_equal(
             "a test that names its class or its main class, or has no srcs, does not select the classes of its jar",
             [
-                jvm_test_classes_kwargs("T", srcs, kwargs) == kwargs
+                jvm_test_classes_kwargs("T", srcs, kwargs, None) == kwargs
                 for srcs, kwargs in [
                     (
                         ["T.java"],
@@ -1007,6 +1007,25 @@ dx_wrapper_contract_tests(
                 ]
             ],
             [True] * 4 + [False],
+        ),
+        expect_equal(
+            "a test that selects the classes of its jar needs no source with its name",
+            [
+                jvm_test_classes_kwargs(
+                    "pair_test",
+                    ["PairTest.java"],
+                    {},
+                    inferred,
+                )["test_class"]
+                for inferred in [
+                    "demo.PairTest",
+                    None,
+                ]
+            ],
+            [
+                "demo.PairTest",
+                "pair_test",
+            ],
         ),
         expect_equal(
             "an unknown runner is rejected",

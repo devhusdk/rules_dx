@@ -20,6 +20,8 @@ func TestDuneFileDecidesTheTargets(t *testing.T) {
 	plain := targets{"cart": "ocaml_module cart.ml", "main": "ocaml_binary main.ml", "cart_test": "ocaml_test cart_test.ml"}
 	modules := targets{"cart": "ocaml_module cart.ml", "main": "ocaml_module main.ml", "cart_test": "ocaml_module cart_test.ml"}
 	base := []string{"cart.ml", "main.ml", "cart_test.ml"}
+	const check = "(executable (name cart))"
+	test, binary := targets{"cart": "ocaml_test cart.ml"}, targets{"cart": "ocaml_binary cart.ml"}
 	for _, tc := range []struct {
 		name, dune string
 		files      []string
@@ -33,6 +35,20 @@ func TestDuneFileDecidesTheTargets(t *testing.T) {
 		{"executable", "(executable (name cart)) ; the shop\n", base, targets{"cart": "ocaml_binary cart.ml", "main": "ocaml_module main.ml", "cart_test": "ocaml_module cart_test.ml"}},
 		{"executables", "(executables (names cart main))", base, targets{"cart": "ocaml_binary cart.ml", "main": "ocaml_binary main.ml", "cart_test": "ocaml_module cart_test.ml"}},
 		{"tests", "(tests (names Cart cart_test))", base, targets{"cart": "ocaml_test cart.ml", "main": "ocaml_module main.ml", "cart_test": "ocaml_test cart_test.ml"}},
+		{"program that runtest runs", check + "(rule (alias runtest) (action (run ./cart.exe)))", []string{"cart.ml"}, test},
+		{"runtest before the program", "(rule (alias runtest) (action (run ./cart.exe)))" + check, []string{"cart.ml"}, test},
+		{"runtest with a named program", check + "(rule (alias runtest) (deps (:exe cart.exe)) (action (run %{exe} --color=always)))", []string{"cart.ml"}, test},
+		{"runtest with its only dependency", check + "(rule (alias runtest) (deps cart.exe) (action (run %{deps})))", []string{"cart.ml"}, test},
+		{"runtest with an inline program", check + "(rule (aliases slow runtest) (action (setenv LANG C (progn (echo go) (run %{exe:cart.exe})))))", []string{"cart.ml"}, test},
+		{"runtest with bytecode", check + "(rule (alias runtest) (action (run %{dep:cart.bc})))", []string{"cart.ml"}, test},
+		{"runtest in dune 1", check + "(alias (name runtest) (deps cart.exe) (action (run %{deps})))", []string{"cart.ml"}, test},
+		{"runtest runs one of two programs", "(executables (names cart main))(rule (alias runtest) (action (run ./cart.exe)))", []string{"cart.ml", "main.ml"}, targets{"cart": "ocaml_test cart.ml", "main": "ocaml_binary main.ml"}},
+		{"runtest runs an installed program", "(executables (names cart main) (public_names shop -))(rule (alias runtest) (action (progn (run ./cart.exe --version) (run ./main.exe))))", []string{"cart.ml", "main.ml"}, targets{"cart": "ocaml_binary cart.ml", "main": "ocaml_test main.ml"}},
+		{"runtest compares the output", check + "(rule (alias runtest) (action (progn (with-stdout-to out (run ./cart.exe)) (diff want out))))", []string{"cart.ml"}, binary},
+		{"runtest that is off", check + "(rule (alias runtest) (enabled_if false) (action (run ./cart.exe)))", []string{"cart.ml"}, binary},
+		{"another alias", check + "(rule (alias bench) (action (run ./cart.exe)))", []string{"cart.ml"}, binary},
+		{"runtest runs a program elsewhere", check + "(rule (alias runtest) (action (run ../bin/cart.exe)))", []string{"cart.ml"}, binary},
+		{"runtest gives the program to a tool", check + "(rule (alias runtest) (deps cart.exe) (action (run bash check.sh ./cart.exe)))", []string{"cart.ml"}, binary},
 		{"quoted name", `(test (name "cart"))`, []string{"cart.ml"}, targets{"cart": "ocaml_test cart.ml"}},
 		{"chosen modules", "(library (wrapped false) (modules cart))", base, targets{"cart": "ocaml_module cart.ml"}},
 		{"modules of two stanzas", "(library (wrapped false) (modules cart))(test (name cart_test) (modules cart_test))", base, targets{"cart": "ocaml_module cart.ml", "cart_test": "ocaml_test cart_test.ml"}},
@@ -108,6 +124,16 @@ ocaml_module(name = "impl", src = "impl.old.ml")
 			Want:  map[string]string{"impl.src": `"impl.new.ml"`, "shop": ModuleKind},
 		},
 	)
+}
+
+func TestAWrittenBinaryStaysWhenRuntestRunsIt(t *testing.T) {
+	const dune = "(executables (names check other))(rule (alias runtest) (action (progn (run ./check.exe) (run ./other.exe))))"
+	fixture.Rerun(t, NewLanguage, `ocaml_binary(name = "check", main = "check.ml")
+ocaml_binary(name = "tool", main = "other.ml")
+`, fixture.Step{
+		Write: map[string]string{"dune": dune, "check.ml": "", "other.ml": ""},
+		Want:  map[string]string{"check": BinaryKind, "tool": BinaryKind, "other": "", "check_test": ""},
+	})
 }
 
 func TestARenamedCopyKeepsItsTarget(t *testing.T) {

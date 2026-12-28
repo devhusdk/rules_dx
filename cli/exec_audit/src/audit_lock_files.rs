@@ -53,21 +53,25 @@ pub(crate) fn module_set(
     workspace: &Path,
     registry: &Registry,
     scopes: &[String],
-) -> Option<ResolvedSet> {
+) -> Result<Option<ResolvedSet>, &'static str> {
     let asks_for_modules = scopes
         .iter()
         .any(|scope| [DEFAULT_SCOPE, MODULE_BAZEL, ROOT_LOCK].contains(&scope.as_str()));
     if !matches!(command, Command::Security | Command::License) || !asks_for_modules {
-        return None;
+        return Ok(None);
     }
-    if !may_select_modules(&workspace.join(ROOT_LOCK)) {
-        return None;
+    if let Some(reason) = no_modules_reason(&workspace.join(ROOT_LOCK)) {
+        return if declares_modules(workspace) {
+            Err(reason)
+        } else {
+            Ok(None)
+        };
     }
     let taken = |name: &str| registry.sets.iter().any(|set| set.name == name);
     let name = ["bazel", "bazel-modules"]
         .into_iter()
-        .find(|name| !taken(name))?;
-    Some(ResolvedSet {
+        .find(|name| !taken(name));
+    Ok(name.map(|name| ResolvedSet {
         dir: ".".to_owned(),
         ecosystem: Ecosystem::Bazel,
         locks: vec![ROOT_LOCK.to_owned()],
@@ -75,18 +79,29 @@ pub(crate) fn module_set(
         name: name.to_owned(),
         repository: None,
         unread: None,
-    })
+    }))
 }
 
-fn may_select_modules(lock: &Path) -> bool {
+fn declares_modules(workspace: &Path) -> bool {
+    workspace.join(MODULE_BAZEL).is_file()
+        && dx_module_bazel::workspace_module_files(workspace).map_or(true, |files| {
+            files
+                .iter()
+                .any(|file| file.calls_named("bazel_dep").next().is_some())
+        })
+}
+
+fn no_modules_reason(lock: &Path) -> Option<&'static str> {
     match fs::read_to_string(lock) {
-        Err(error) => error.kind() != ErrorKind::NotFound,
-        Ok(text) => serde_json::from_str::<serde_json::Value>(&text).map_or(true, |found| {
-            found
-                .get("registryFileHashes")
-                .and_then(serde_json::Value::as_object)
-                .is_some_and(|hashes| !hashes.is_empty())
-        }),
+        Err(error) => (error.kind() == ErrorKind::NotFound).then_some("no MODULE.bazel.lock"),
+        Ok(text) => serde_json::from_str::<serde_json::Value>(&text)
+            .is_ok_and(|found| {
+                found
+                    .get("registryFileHashes")
+                    .and_then(serde_json::Value::as_object)
+                    .is_none_or(serde_json::Map::is_empty)
+            })
+            .then_some("MODULE.bazel.lock lists no registry files"),
     }
 }
 

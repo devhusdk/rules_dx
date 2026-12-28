@@ -198,6 +198,13 @@ impl Forge for GitHub {
             &self.repo_url(&format!("/pulls/{number}"))?,
             None,
         )?;
+        if !on
+            && pull
+                .get("auto_merge")
+                .is_some_and(serde_json::Value::is_null)
+        {
+            return Ok(());
+        }
         let id = pull
             .get("node_id")
             .and_then(serde_json::Value::as_str)

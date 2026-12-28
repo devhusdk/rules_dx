@@ -1,6 +1,7 @@
 use crate::list::{eol, line_end, line_of, line_start, part, replace};
 use crate::{DEV, Dependency, Error, Format, Manifest, NORMAL, New};
 use core::ops::Range;
+use dx_semver::Version;
 use saphyr_parser::{Event, Parser, ScalarStyle};
 
 #[derive(Clone, Copy, Debug)]
@@ -85,10 +86,10 @@ impl Format for Pubspec {
     fn moved(&self, requirement: &str, version: &str) -> Option<String> {
         if let Some(range) = requirement.strip_prefix(">=") {
             let upper = range.trim_start().split_once(' ').map(|(_, upper)| upper);
-            return Some(match upper {
-                Some(upper) => format!(">={version} {upper}"),
-                None => format!(">={version}"),
-            });
+            return match upper {
+                Some(upper) => Some(format!(">={version} {}", admitting(upper, version)?)),
+                None => Some(format!(">={version}")),
+            };
         }
         let (operator, number) = match requirement.strip_prefix('^') {
             Some(number) => ("^", number),
@@ -158,6 +159,32 @@ impl Format for Pubspec {
             Err(Error::absent(name))
         }
     }
+}
+
+fn admitting(upper: &str, version: &str) -> Option<String> {
+    let upper = upper.trim();
+    let (is_inclusive, bound) = match upper.strip_prefix("<=") {
+        Some(bound) => (true, bound),
+        None => (false, upper.strip_prefix('<')?),
+    };
+    let limit = Version::parse(bound).ok()?;
+    let new = Version::parse(version).ok()?;
+    let is_admitted = if is_inclusive {
+        new <= limit
+    } else {
+        let is_early_release =
+            new.is_prerelease() && !limit.is_prerelease() && new.same_prefix(&limit, 3);
+        new < limit && !is_early_release
+    };
+    if is_admitted {
+        return Some(upper.to_owned());
+    }
+    let next = if new.major() == 0 {
+        format!("0.{}.0", new.minor().checked_add(1)?)
+    } else {
+        format!("{}.0.0", new.major().checked_add(1)?)
+    };
+    Some(format!("<{next}"))
 }
 
 fn block(text: &str, section: &Section) -> Result<(), Error> {

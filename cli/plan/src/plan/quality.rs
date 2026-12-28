@@ -11,7 +11,7 @@ use super::{
     registry::docs_aspects,
     results_group, rules_dx_label, with_global_policy,
     workflow::{
-        COVERAGE_ALL_TARGETS_FLAG, COVERAGE_BUILT_GROUP_FLAG, coverage_guards, coverage_options,
+        COVERAGE_ALL_TARGETS_FLAG, COVERAGE_BUILT_GROUP_FLAG, coverage_guard, coverage_options,
     },
 };
 use crate::args::{Command, WorkflowVerb};
@@ -269,7 +269,7 @@ fn shaped_plan(
     let mut options = vec![SKIP_INCOMPATIBLE_FLAG.to_owned()];
     let verb = command.workflow_verb();
     if verb == Some(WorkflowVerb::Coverage) {
-        protected.extend(coverage_guards());
+        protected.push(coverage_guard());
     }
     if verb == Some(WorkflowVerb::Test) {
         options.push(COVERAGE_ALL_TARGETS_FLAG.to_owned());
@@ -471,9 +471,7 @@ mod tests {
     use super::*;
     use crate::plan::BAZEL_SETTINGS;
     use crate::plan::resolved;
-    use crate::plan::workflow::{
-        COVERAGE_COMBINED_REPORT_FLAG, COVERAGE_SOURCES_GROUP_FLAG, coverage_sources_aspect_flag,
-    };
+    use crate::plan::workflow::{COVERAGE_SOURCES_GROUP_FLAG, coverage_sources_aspect_flag};
     use crate::plan::{
         CHECK_DOWNLOAD_REGEX_FLAG, DOWNLOAD_ALL_FLAG, DOWNLOAD_MINIMAL_FLAG, DOWNLOAD_TOPLEVEL_FLAG,
     };
@@ -674,7 +672,6 @@ mod tests {
             REPORT_DOWNLOAD_REGEX_FLAGS[0],
             REPORT_DOWNLOAD_REGEX_FLAGS[1],
             CHECK_DOWNLOAD_REGEX_FLAG,
-            COVERAGE_COMBINED_REPORT_FLAG,
             COVERAGE_ALL_TARGETS_FLAG,
             &sources_aspect,
             COVERAGE_SOURCES_GROUP_FLAG,
@@ -787,10 +784,8 @@ mod tests {
             !argv.contains(&DOWNLOAD_MINIMAL_FLAG.to_owned()),
             "{argv:?}"
         );
-        for conflicting in ["--build_tests_only", "--combined_report=none"] {
-            let error = plan(conflicting).expect_err(conflicting);
-            assert_eq!(error.kind(), ErrorKind::Usage, "{conflicting}");
-        }
+        let error = plan("--build_tests_only").expect_err("conflict");
+        assert_eq!(error.kind(), ErrorKind::Usage);
     }
 
     #[test]

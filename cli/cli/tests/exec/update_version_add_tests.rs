@@ -483,3 +483,21 @@ fn remove_takes_the_package_out_of_the_manifest_and_refreshes_the_whole_set() {
         )]
     );
 }
+
+#[test]
+fn an_npm_add_in_a_member_folder_edits_the_member() {
+    let mut harness = Harness::new("update-add-npm-member");
+    harness.write_source("MODULE.bazel", NPM_SET_MODULE);
+    for dir in ["web", "web/ui", "jobs"] {
+        harness.write_source(&format!("{dir}/package.json"), PACKAGE_JSON);
+    }
+    for dir in ["web", "jobs"] {
+        harness.write_source(&format!("{dir}/pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
+    }
+    harness.write_source("web/pnpm-workspace.yaml", "packages: [ui]\n");
+    harness.cwd = harness.workspace.join("web/ui");
+    let (code, out, err) = harness.run(&["add", "web:left-pad", "1.3.0", "--apply"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(read(&harness, "web/ui/package.json").contains("\"left-pad\": \"1.3.0\""));
+    assert_unchanged(&harness, &[("web/package.json", PACKAGE_JSON)]);
+}

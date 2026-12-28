@@ -178,6 +178,38 @@ fn consumer_npm_set_refresh_failure_keeps_the_widen() {
     assert_eq!(read(&harness, "web/pnpm-lock.yaml"), NPM_LOCK);
 }
 
+fn seed_npm_member(harness: &Harness, name: &str, version: &str) -> (String, String) {
+    let path = format!("web/{name}/package.json");
+    let text = NPM_PACKAGE.replace("1.0.0", version);
+    harness.write_source(&path, &text);
+    (path, text)
+}
+
+#[test]
+fn consumer_npm_set_widens_the_members_that_declare_the_package() {
+    let harness = Harness::new("update-consumer-npm-members");
+    let root = "{\n  \"name\": \"web\"\n}\n";
+    seed_npm_set(&harness, root);
+    harness.write_source("web/pnpm-workspace.yaml", "packages:\n  - '*'\n");
+    let (api, _) = seed_npm_member(&harness, "api", "1.0.0");
+    let (catalog, catalog_text) = seed_npm_member(&harness, "catalog", "catalog:");
+    let (linked, linked_text) = seed_npm_member(&harness, "linked", "workspace:*");
+    let (code, out, err) = harness.run(&["update", "web:left-pad", "1.3.0", "--apply"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert_eq!(read(&harness, &api), NPM_PACKAGE.replace("1.0.0", "1.3.0"));
+    assert_unchanged(
+        &harness,
+        &[
+            ("web/package.json", root),
+            (&catalog, &catalog_text),
+            (&linked, &linked_text),
+        ],
+    );
+    let (missing, _, said) = harness.run(&["update", "web:zod", "3.0.0", "--apply"]);
+    assert_eq!(missing, 1i32, "{said}");
+    assert!(said.contains("in any manifest of set web"), "{said}");
+}
+
 fn seed_nuget_set(harness: &Harness) {
     harness.write_source(
         "MODULE.bazel",

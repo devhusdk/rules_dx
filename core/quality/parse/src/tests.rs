@@ -119,6 +119,7 @@ fn unchecked() -> Batch<'static> {
         cwd: Path::new(""),
         docs: &[],
         names: &[],
+        recheck: false,
         rels: &[],
         staged: &[],
         subject: None,
@@ -546,6 +547,33 @@ fn tombi_findings_named_from_its_config_directory_land_on_the_files_the_run_chec
         paths(staged.diagnosed_in(&stage, &[run], &files)),
         Ok(vec!["web/a.toml".to_owned()])
     );
+}
+
+#[test]
+fn scalafix_may_run_no_rule_only_on_the_recheck() {
+    let staged = staged();
+    let files = texts(&[("A.scala", "object A\n")]);
+    let stage = ParseStage {
+        parsers: vec!["scalafix".to_owned()],
+        tool: "scalafix".to_owned(),
+        ..ParseStage::default()
+    };
+    let run = |recheck: bool| Run {
+        batch: batch(&["A.scala"]),
+        code: Some(256),
+        recheck,
+        stdout: b"No rules requested to run\n".to_vec(),
+        ..Run::default()
+    };
+    assert_eq!(
+        paths(staged.diagnosed_in(&stage, &[run(true)], &files)),
+        Ok(Vec::new())
+    );
+    assert!(matches!(
+        staged.diagnosed_in(&stage, &[run(false)], &files),
+        Err(Failed { failure: Failure::Output { detail, .. }, .. })
+            if detail.contains("set rules")
+    ));
 }
 
 #[test]
@@ -1895,6 +1923,7 @@ fn findings_by_scratch_relative_name_land_on_the_staged_file() {
                 cwd: root,
                 docs: &[],
                 names: &names,
+                recheck: false,
                 rels: &["lib/a.ex", "lib/b.ex"],
                 staged: &names,
                 subject: None,
@@ -1942,6 +1971,7 @@ fn findings_by_workspace_name_land_on_the_staged_file() {
                 cwd: Path::new("/s/scratch"),
                 docs: &[],
                 names: &names,
+                recheck: false,
                 rels: &["src/a.erl"],
                 staged: &names,
                 subject: None,

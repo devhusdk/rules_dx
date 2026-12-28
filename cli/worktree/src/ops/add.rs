@@ -399,7 +399,7 @@ fn lease_retrying(
                 let advice = if stuck {
                     "fix what git names there"
                 } else {
-                    "fix its permissions or run `dx worktree prune --apply`"
+                    "fix its permissions or run `dx clean --disk --apply`"
                 };
                 let message = format!("skipped free slot {slot}: {}; {advice}", error.message);
                 skips.push_str("; ");
@@ -584,7 +584,7 @@ pub(super) fn pool_room(
     Err(WorktreeError::refused(
         ErrorCode::PoolFull,
         &format!(
-            "{full}; release a slot with `dx worktree release`, delete those `dx worktree prune` lists, or raise {MAX_SLOTS_ENV}"
+            "{full}; release a slot with `dx worktree release`, delete those `dx clean --disk` lists, or raise {MAX_SLOTS_ENV}"
         ),
     ))
 }
@@ -923,7 +923,7 @@ pub(super) fn make_room(
     Err(WorktreeError::refused(
         ErrorCode::DiskFull,
         &format!(
-            "disk full: {} free at {}; cannot check out {branch}; free disk space with `dx worktree prune --apply --bases`",
+            "disk full: {} free at {}; cannot check out {branch}; free disk space with `dx clean --disk --apply --bases`",
             size(space.free),
             pool.base.display()
         ),

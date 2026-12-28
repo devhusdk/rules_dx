@@ -411,7 +411,7 @@ fn deploy_preserves_exit_codes_and_forwards_args() {
 
 fn disk_low(harness: &Harness) -> String {
     format!(
-        "1.0 MiB free at {}; free disk space with `dx worktree prune --apply`",
+        "1.0 MiB free at {}; free disk space with `dx clean --disk --apply`",
         harness.workspace_guard.path().display()
     )
 }

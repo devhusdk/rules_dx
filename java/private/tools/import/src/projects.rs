@@ -11,6 +11,7 @@ pub(crate) struct Output {
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct Project {
     pub(crate) boms: Vec<Library>,
+    pub(crate) compiler_plugins: Vec<String>,
     pub(crate) error: Option<String>,
     pub(crate) excluded: Vec<String>,
     pub(crate) file: String,
@@ -20,6 +21,7 @@ pub(crate) struct Project {
     pub(crate) makes_plugins: bool,
     pub(crate) managed: Vec<String>,
     pub(crate) module: Option<String>,
+    pub(crate) opt_ins: Vec<String>,
     pub(crate) plugins: Vec<String>,
     pub(crate) profiles: BTreeMap<String, Vec<String>>,
     pub(crate) repositories: Vec<String>,
@@ -38,6 +40,7 @@ pub(crate) struct Library {
     pub(crate) group: String,
     pub(crate) line: Option<u32>,
     pub(crate) packaging: Option<String>,
+    pub(crate) unresolved: Option<String>,
     pub(crate) version: Option<String>,
 }
 

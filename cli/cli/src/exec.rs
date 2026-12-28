@@ -54,7 +54,7 @@ pub(crate) fn execute_until(
 
 fn lease_refusal(invocation: &Invocation, workspace: &Path) -> Option<String> {
     let who = Who::from_env(&|name| env::var(name).ok().filter(|value| !value.is_empty()));
-    lease_refusal_for(invocation.command, workspace, &who)
+    lease_refusal_for(slot_command(invocation), workspace, &who)
 }
 
 const fn slot_exempt(command: Command) -> bool {
@@ -62,6 +62,14 @@ const fn slot_exempt(command: Command) -> bool {
         command,
         Command::Worktree | Command::Completion | Command::Explain
     )
+}
+
+const fn slot_command(invocation: &Invocation) -> Command {
+    if invocation.clean_disk {
+        Command::Worktree
+    } else {
+        invocation.command
+    }
 }
 
 fn hold_slot(
@@ -151,7 +159,7 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
             "option \"--here\" needs cwd resolution",
         );
     }
-    let busy = match hold_slot(invocation.command, env.workspace, POOL_LOCK_WAIT) {
+    let busy = match hold_slot(slot_command(invocation), env.workspace, POOL_LOCK_WAIT) {
         Some(Err(refusal)) => {
             let Env { out, err, .. } = env;
             return common::refusal_dx_error(invocation.output, out, err, &refusal);
@@ -460,6 +468,9 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         | Command::Deploy
         | Command::Fetch => dx_exec_workflow::execute_workflow(invocation, env),
         Command::Generate => dx_exec_generate::execute_generate(invocation, env),
+        Command::Clean if invocation.clean_disk => {
+            dx_exec_worktree::execute_clean_disk(invocation, env)
+        }
         Command::Clean => dx_exec_clean::execute_clean(
             invocation,
             env,

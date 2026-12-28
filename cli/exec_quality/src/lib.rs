@@ -55,11 +55,12 @@ use dx_output::{
     Severity, command_finished, meets_threshold, notice_event, quality_started,
 };
 use dx_path::host::Os;
+use dx_platforms::HOST_PLATFORMS;
 use dx_plan::args::{BREAKING_AGAINST_OPTION, Command, Invocation, QualityRequest};
 use dx_plan::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
 use dx_plan::plan::{
-    BuildPlan, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with, results_group,
-    rules_dx_label,
+    BuildPlan, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with, platform_option,
+    results_group, rules_dx_label,
 };
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
 use dx_plan::resolve::base::base_commit;
@@ -1014,16 +1015,17 @@ fn run_quality_request(
     exit_code
 }
 
-fn platform_option(key: &str) -> String {
-    format!(
-        "--platforms={}",
-        rules_dx_label(&format!("tools/platforms:{key}"))
-    )
+fn host_option(key: &str) -> String {
+    if HOST_PLATFORMS.contains(&key) {
+        platform_option(&rules_dx_label(&format!("tools/platforms:{key}")))
+    } else {
+        platform_option(key)
+    }
 }
 
 fn hosted(request: &QualityRequest, key: &str) -> QualityRequest {
     let mut hosted = request.clone();
-    hosted.bazel_options.push(platform_option(key));
+    hosted.bazel_options.push(host_option(key));
     hosted
 }
 

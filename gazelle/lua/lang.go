@@ -54,6 +54,7 @@ func NewLanguage() language.Language {
 		IsImportSource: isSupported,
 		IsStdLib:       IsStdLib,
 		External:       "luarocks",
+		RunnerPackages: map[string]string{specRunner: "busted"},
 		MissingExternalHint: func(_ *config.Config, _, name string) string {
 			if name != specRunner {
 				return ""

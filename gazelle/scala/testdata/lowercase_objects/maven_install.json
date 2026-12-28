@@ -1,0 +1,32 @@
+{
+  "version": "2",
+  "packages": {
+    "io.circe:circe-core_2.13": [
+      "io.circe"
+    ],
+    "io.circe:circe-generic_2.13": [
+      "io.circe.generic"
+    ],
+    "org.typelevel:cats-core_2.13": [
+      "cats",
+      "cats.syntax"
+    ],
+    "org.typelevel:cats-kernel_2.13": [
+      "cats",
+      "cats.kernel"
+    ]
+  },
+  "split_package_classes": {
+    "org.typelevel:cats-core_2.13": {
+      "cats": [
+        "Functor",
+        "implicits"
+      ]
+    },
+    "org.typelevel:cats-kernel_2.13": {
+      "cats": [
+        "Eq"
+      ]
+    }
+  }
+}

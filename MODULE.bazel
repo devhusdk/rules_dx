@@ -3150,6 +3150,7 @@ single_version_override(
         "//patches:rules_dart/relative_imports_across_targets.patch",
         "//patches:rules_dart/cc_toolchain_when_needed.patch",
         "//patches:rules_dart/premature_exit.patch",
+        "//patches:rules_dart/trimmed_analyzer_source.patch",
     ],
     version = "0.12.1",
 )
@@ -3168,7 +3169,7 @@ use_repo(
 )
 
 dart_dev = use_extension("//dart:extensions.bzl", "dart", dev_dependency = True)
-use_repo(dart_dev, "dart_analyzer_source")
+use_repo(dart_dev, "dart_analyzer_source", "dart_analyzer_source_files_upstream")
 
 # floor: equals tested
 bazel_dep(name = "rules_flutter", version = "0.4.1")

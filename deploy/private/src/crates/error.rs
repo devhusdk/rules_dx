@@ -1,5 +1,5 @@
 use super::manifest_name;
-use crate::api_compat::ApiCheckError;
+use crate::http::FetchError;
 use crate::run::Refusal;
 use crate::stage::StageError;
 use alloc::fmt;
@@ -11,8 +11,6 @@ use std::io;
 #[non_exhaustive]
 #[derive(Debug)]
 pub(crate) enum CratesError {
-    ApiCheck(ApiCheckError),
-    BaselineExport(ApiCheckError),
     CargoFailed {
         command: &'static str,
         status: String,
@@ -23,7 +21,7 @@ pub(crate) enum CratesError {
         expected: String,
         got: String,
     },
-    Fetch(ApiCheckError),
+    Fetch(FetchError),
     ForeignMember {
         file_name: String,
         member: String,
@@ -92,8 +90,6 @@ impl fmt::Display for CratesError {
                 }
                 Ok(())
             }
-            Self::BaselineExport(ref source) => write!(f, "crates_deploy: api compat: {source}"),
-            Self::ApiCheck(ref source) => write!(f, "{source}"),
             Self::NotPublished {
                 ref name,
                 ref version,
@@ -141,9 +137,7 @@ impl Error for CratesError {
             Self::Io(ref source) => Some(source),
             Self::Refused(ref source) => Some(source),
             Self::Run(ref source) => Some(source),
-            Self::BaselineExport(ref source)
-            | Self::ApiCheck(ref source)
-            | Self::Fetch(ref source) => Some(source),
+            Self::Fetch(ref source) => Some(source),
             Self::NoManifest
             | Self::StagedNoManifest
             | Self::NameMismatch { .. }

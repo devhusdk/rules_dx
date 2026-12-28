@@ -1,13 +1,10 @@
-use super::api_check::npm_api_check;
-use super::error::{NpmApiCheck, NpmApiSettings, NpmError};
+use super::error::NpmToolchain;
 use super::pack::{npm_check_staged, npm_find_pack_inputs, npm_pack_version, npm_verify_pack};
 use super::policy::{npm_provenance_unavailable, npm_publish_args, npm_registry_host};
 use super::publish::{NPM_GATE, npm_run_publish};
 use crate::Env;
-use crate::api_compat::{ApiCheckError, ApiCheckMode, Baseline, Outcome, conclude};
 use crate::archive::basename;
 use crate::config::{stderr_line, stdout_line};
-use crate::http;
 use crate::run::{DeployRun, OwnerGate, deploy_build_mode};
 use dx_atomic_fs::path_io;
 
@@ -18,14 +15,7 @@ pub(crate) fn npm_deploy_main(
     feed_rloc: &str,
     tarball_rloc: &str,
 ) -> i32 {
-    let off = NpmApiSettings {
-        api_compat: "off",
-        api_baseline: "registry",
-        api_extractor_rloc: "",
-        node_rloc: "",
-        npm_cli_rloc: "",
-    };
-    npm_deploy_main_checked(env, argv, feed_rloc, tarball_rloc, &off)
+    npm_deploy_main_checked(env, argv, feed_rloc, tarball_rloc, &NpmToolchain::default())
 }
 
 pub(crate) fn npm_deploy_main_checked(
@@ -33,22 +23,12 @@ pub(crate) fn npm_deploy_main_checked(
     argv: &[String],
     feed_rloc: &str,
     tarball_rloc: &str,
-    api: &NpmApiSettings<'_>,
+    rlocs: &NpmToolchain<'_>,
 ) -> i32 {
-    let NpmApiSettings {
-        api_compat,
-        api_baseline,
-        api_extractor_rloc,
+    let NpmToolchain {
         node_rloc,
         npm_cli_rloc,
-    } = *api;
-    let mode = ApiCheckMode::parse(api_compat);
-    let (Some(mode_next), Some(baseline)) = (mode, Baseline::parse(api_baseline)) else {
-        stderr_line(format_args!(
-            "npm_deploy: invalid api_compat '{api_compat}' or api_baseline '{api_baseline}'"
-        ));
-        return 1;
-    };
+    } = *rlocs;
     if env.var_os("NPM_PUBLISH_DRY_RUN").is_some() {
         stderr_line(format_args!(
             "npm_deploy: NPM_PUBLISH_DRY_RUN is not supported; publish with dx deploy --apply"
@@ -78,31 +58,6 @@ pub(crate) fn npm_deploy_main_checked(
             return 1;
         }
     };
-    if mode_next != ApiCheckMode::Off {
-        let checked = if api_extractor_rloc.is_empty() {
-            let outcome = Outcome::Skipped("api-extractor is not available".to_owned());
-            conclude("npm_deploy", mode_next, "", outcome).map_err(NpmError::ApiCheck)
-        } else {
-            let Some(api_extractor) = run.resolve(api_extractor_rloc) else {
-                return 1;
-            };
-            let check = NpmApiCheck {
-                baseline,
-                registry: &registry,
-                api_extractor: &api_extractor,
-            };
-            http::client()
-                .map_err(|source| NpmError::ApiCheck(ApiCheckError::Client { source }))
-                .and_then(|client| npm_api_check(env, &client, &tgz_path, &name, &check))
-                .and_then(|(version, outcome)| {
-                    conclude("npm_deploy", mode_next, &version, outcome).map_err(NpmError::ApiCheck)
-                })
-        };
-        if let Err(message) = checked {
-            stderr_line(format_args!("{message}"));
-            return 1;
-        }
-    }
     let tgz_base = match basename(&tgz_path) {
         Ok(base) => base,
         Err(error) => {

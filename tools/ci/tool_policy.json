@@ -166,7 +166,6 @@
 			"cells"
 		],
 		"deploy/private/pins/pins.json": [
-			"archives/apicompat",
 			"archives/conan_linux_arm64",
 			"archives/conan_linux_x86_64",
 			"archives/conan_macos_arm64",
@@ -179,7 +178,6 @@
 			"archives/gh_macos_x86_64",
 			"archives/gh_windows_arm64",
 			"archives/gh_windows_x86_64",
-			"archives/japicmp",
 			"archives/nfpm_linux_arm64",
 			"archives/nfpm_linux_x86_64",
 			"archives/nfpm_macos_arm64",
@@ -190,11 +188,7 @@
 			"archives/opam_linux_x86_64",
 			"archives/opam_macos_arm64",
 			"archives/opam_macos_x86_64",
-			"archives/opam_windows_x86_64",
-			"archives/semver_checks_linux_arm64",
-			"archives/semver_checks_linux_x86_64",
-			"archives/semver_checks_macos_arm64",
-			"archives/semver_checks_windows_x86_64"
+			"archives/opam_windows_x86_64"
 		],
 		"deploy/private/release/pins.json": [
 			"archives/cosign_linux_arm64",

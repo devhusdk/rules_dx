@@ -333,13 +333,6 @@ package_binary(
 )
 
 package_binary(
-    name = "api_extractor",
-    entry_point = "bin/api-extractor",
-    package = "@microsoft/api-extractor",
-    visibility = ["//visibility:public"],
-)
-
-package_binary(
     name = "protoc_gen_es",
     entry_point = "bin/protoc-gen-es",
     package = "@bufbuild/protoc-gen-es",

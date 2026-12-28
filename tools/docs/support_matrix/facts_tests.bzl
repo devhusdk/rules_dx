@@ -177,11 +177,6 @@ def support_matrix_facts_tests(name):
                     "cc_msvc": {"compiler": "msvc", "coverage": "", "driver": "msvc", "platform_probes": {"windows_arm64": "//cc/tests:identity_msvc_arm64_native"}, "probe": "//cc/tests:identity_msvc", "version": MSVC_CL_BUILD},
                 },
             ),
-            expect_equal(
-                "api compat tools name a publishing rule each",
-                [rule for rule, tool in facts["api_compat_tools"].items() if not rule.endswith("_deploy") or not tool],
-                [],
-            ),
             expect_equal("bench macros name a language row each", _macro_problems(facts, BENCH, "_bench"), []),
             expect_equal("fuzz macros name a language row each", _macro_problems(facts, FUZZ, "_fuzz_test"), []),
             expect_true("rows are listed", len(facts["rows"]) > 0),

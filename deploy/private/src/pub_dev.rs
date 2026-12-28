@@ -1,9 +1,4 @@
 use crate::Env;
-use crate::api_compat::{
-    ApiCheckError, ApiCheckMode, Baseline, Outcome, compared, conclude, export_git_dir, fetch_with,
-    highest_below, previous_git_tag, workspace_dir,
-};
-use crate::http;
 use crate::run;
 use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, Refusal, Secrets, deploy_build_mode, exit_text,
@@ -16,11 +11,7 @@ use core::error;
 use core::fmt;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_ecosystems::Ecosystem;
-use dx_path::host::Os;
-use dx_path_resolve::lookup;
 use dx_process_core::capture::RunError;
-use std::env::JoinPathsError;
-use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -36,22 +27,9 @@ pub(crate) const PUB_GATE: OwnerGate = OwnerGate {
     approved: "PUB_PUBLISH_APPROVED",
 };
 
-type Tools = (PathBuf, PathBuf);
-
 #[derive(Debug)]
 enum PubError {
-    ApiCheck(ApiCheckError),
-    Apitool(RunError),
-    BadFlutterDart {
-        path: PathBuf,
-    },
-    BaselineExport(ApiCheckError),
-    FlutterSdk(io::Error),
-    InvalidBaseline {
-        baseline: String,
-    },
     Io(PathIoError),
-    JoinPaths(JoinPathsError),
     NameMismatch {
         found: Option<String>,
         target: String,
@@ -78,24 +56,6 @@ struct PubRelease<'src> {
     name: &'src str,
     registry_url: &'src str,
     version: &'src str,
-}
-
-struct FlutterTools {
-    apitool: PathBuf,
-    dart: PathBuf,
-    root: PathBuf,
-}
-
-#[derive(Debug)]
-pub(crate) struct PubApiCheck<'api> {
-    pub apitool_rloc: &'api str,
-    pub baseline: &'api str,
-    pub dart_rloc: &'api str,
-    pub flutter_apitool_rloc: &'api str,
-    pub flutter_dart_rloc: &'api str,
-    pub flutter_root_rloc: &'api str,
-    pub mode: &'api str,
-    pub package_dir: &'api str,
 }
 
 impl fmt::Display for PubError {
@@ -139,19 +99,6 @@ impl fmt::Display for PubError {
                     "pub_deploy: '{tool}' CLI not found on PATH; install it, or run dx deploy without --apply to only stage the files"
                 )
             }
-            Self::InvalidBaseline { ref baseline } => {
-                write!(f, "pub_deploy: invalid api_baseline '{baseline}'")
-            }
-            Self::FlutterSdk(ref source) => write!(f, "pub_deploy: flutter SDK: {source}"),
-            Self::BadFlutterDart { ref path } => {
-                write!(f, "pub_deploy: bad flutter dart {}", path.display())
-            }
-            Self::BaselineExport(ref source) => {
-                write!(f, "pub_deploy: api compat: {source}")
-            }
-            Self::JoinPaths(ref source) => write!(f, "pub_deploy: {source}"),
-            Self::Apitool(ref source) => write!(f, "pub_deploy: dart_apitool: {source}"),
-            Self::ApiCheck(ref source) => write!(f, "{source}"),
         }
     }
 }
@@ -159,16 +106,12 @@ impl fmt::Display for PubError {
 impl error::Error for PubError {
     fn source(&self) -> Option<&(dyn error::Error + 'static)> {
         match *self {
-            Self::ApiCheck(ref source) | Self::BaselineExport(ref source) => Some(source),
-            Self::Apitool(ref source) | Self::Run(ref source) => Some(source),
-            Self::FlutterSdk(ref source) | Self::TempDir(ref source) => Some(source),
+            Self::Run(ref source) => Some(source),
+            Self::TempDir(ref source) => Some(source),
             Self::Io(ref source) => Some(source),
-            Self::JoinPaths(ref source) => Some(source),
             Self::Refused(ref source) => Some(source),
             Self::Stage(ref source) => Some(source),
-            Self::BadFlutterDart { .. }
-            | Self::InvalidBaseline { .. }
-            | Self::NameMismatch { .. }
+            Self::NameMismatch { .. }
             | Self::NoChangelog
             | Self::NoChangelogHeading { .. }
             | Self::ToolFailed { .. }
@@ -358,309 +301,6 @@ fn pub_build_package(
     Ok(house)
 }
 
-fn apitool_changes(report: &str) -> Option<Vec<String>> {
-    fn walk(node: &serde_json::Value, path: &mut Vec<String>, out: &mut Vec<String>) {
-        for child in node["children"].as_array().into_iter().flatten() {
-            if let Some(description) = child["changeDescription"].as_str() {
-                let code = child["changeCode"].as_str().unwrap_or("?");
-                let at = if path.is_empty() {
-                    String::new()
-                } else {
-                    format!("{}: ", path.join(" > "))
-                };
-                out.push(format!("{at}{description} ({code})"));
-            } else {
-                path.push(child["label"].as_str().unwrap_or("?").to_owned());
-                walk(child, path, out);
-                drop(path.pop());
-            }
-        }
-    }
-    let json: serde_json::Value = serde_json::from_str(report).ok()?;
-    let mut out = Vec::new();
-    let breaking = json
-        .pointer("/report/breakingChanges")
-        .cloned()
-        .unwrap_or_default();
-    walk(&breaking, &mut Vec::new(), &mut out);
-    Some(out)
-}
-
-fn pub_previous_version(body: &[u8], next: &str) -> Option<String> {
-    let json: serde_json::Value = serde_json::from_slice(body).ok()?;
-    let versions = json
-        .get("versions")?
-        .as_array()?
-        .iter()
-        .filter(|entry| !entry["retracted"].as_bool().unwrap_or(false));
-    highest_below(versions.filter_map(|entry| entry["version"].as_str()), next)
-}
-
-fn pub_api_check(
-    env: &Env,
-    client: &dx_http::Client,
-    (dart, apitool): (&Path, &Path),
-    flutter: Option<&FlutterTools>,
-    (package_name, version): (&str, &str),
-    (staging, registry_url): (&Path, &str),
-    (baseline, package_dir): (&str, &str),
-) -> Result<Outcome, PubError> {
-    let parsed_baseline = Baseline::parse(baseline).ok_or_else(|| PubError::InvalidBaseline {
-        baseline: baseline.to_owned(),
-    })?;
-    let pubspec = path_io::read_to_string(&staging.join(manifest_name())).map_err(PubError::Io)?;
-    let needs_flutter =
-        pubspec_is_flutter(&pubspec) || pubspec.lines().any(|line| line.trim() == "sdk: flutter");
-    if needs_flutter && flutter.is_none() {
-        return Ok(Outcome::Skipped(
-            "flutter packages need the pinned flutter SDK".to_owned(),
-        ));
-    }
-    let work = tempfile_stage_dir("pub-api-").map_err(PubError::TempDir)?;
-    let tools = match flutter {
-        Some(sdk) if needs_flutter => flutter_sdk_tree(&sdk.dart, &work)
-            .map(|tree| (tree, sdk.apitool.as_path(), Some(sdk.root.as_path()))),
-        _ => Ok((dart.to_path_buf(), apitool, None)),
-    };
-    let result = tools.and_then(|(tree, kernel, flutter_root)| {
-        pub_api_compare(
-            env,
-            client,
-            (&tree, kernel, flutter_root),
-            (package_name, version),
-            (staging, registry_url),
-            (parsed_baseline, package_dir),
-            &work,
-        )
-    });
-    dx_atomic_fs::discard_dir(&work);
-    result
-}
-
-fn link_or_copy(from: &Path, to: &Path) -> io::Result<()> {
-    if from.is_dir() {
-        fs::create_dir_all(to)?;
-        for entry in fs::read_dir(from)? {
-            let name = entry?.file_name();
-            link_or_copy(&from.join(&name), &to.join(&name))?;
-        }
-        return Ok(());
-    }
-    let real = fs::canonicalize(from)?;
-    fs::hard_link(&real, to).or_else(|_| fs::copy(&real, to).map(drop))
-}
-
-fn link_entry(from: &Path, to: &Path) -> io::Result<()> {
-    dx_os_sys_core::fs::link_entry(from, to).or_else(|_| link_or_copy(from, to))
-}
-
-fn write_flutter_shim(bin: &Path, dart: &Path, os: Os) -> io::Result<()> {
-    let dart = dart.display().to_string();
-    if os == Os::Windows {
-        if dart.contains(['%', '"', '^', '!', '\r', '\n']) {
-            return Err(io::Error::other(format!(
-                "unsafe character in dart path {dart}"
-            )));
-        }
-        return fs::write(
-            bin.join("flutter.bat"),
-            format!("@echo off\r\n\"{dart}\" %*\r\n"),
-        );
-    }
-    let shim = bin.join("flutter");
-    let quoted = dx_process_core::shell::quote(&dart);
-    fs::write(&shim, format!("#!/bin/sh\nexec {quoted} \"$@\"\n"))?;
-    dx_os_sys_core::fs::set_executable(&shim)
-}
-
-fn flutter_sdk_tree(flutter_dart: &Path, work: &Path) -> Result<PathBuf, PubError> {
-    let fail = PubError::FlutterSdk;
-    let sdk = flutter_dart
-        .parent()
-        .and_then(Path::parent)
-        .ok_or_else(|| PubError::BadFlutterDart {
-            path: flutter_dart.to_path_buf(),
-        })?;
-    let bin = work.join("flutter/bin");
-    let dart_sdk = bin.join("cache/dart-sdk");
-    fs::create_dir_all(dart_sdk.join("bin")).map_err(fail)?;
-    for entry in fs::read_dir(sdk).map_err(fail)? {
-        let name = entry.map_err(fail)?.file_name();
-        if name != "bin" {
-            link_entry(&sdk.join(&name), &dart_sdk.join(&name)).map_err(fail)?;
-        }
-    }
-    let dart_name = dx_path::host::host_filename("dart");
-    let runtime_name = dx_path::host::host_filename("dartaotruntime");
-    let dart = dart_sdk.join("bin").join(&dart_name);
-    for entry in fs::read_dir(sdk.join("bin")).map_err(fail)? {
-        let name = entry.map_err(fail)?.file_name();
-        let from = sdk.join("bin").join(&name);
-        let to = dart_sdk.join("bin").join(&name);
-        if name == dart_name.as_str() || name == runtime_name.as_str() {
-            link_or_copy(&from, &to).map_err(fail)?;
-        } else {
-            link_entry(&from, &to).map_err(fail)?;
-        }
-    }
-    write_flutter_shim(&bin, &dart, Os::host()).map_err(fail)?;
-    Ok(dart)
-}
-
-fn pub_api_compare(
-    env: &Env,
-    client: &dx_http::Client,
-    (dart, apitool, flutter_root): (&Path, &Path, Option<&Path>),
-    (package_name, version): (&str, &str),
-    (staging, registry_url): (&Path, &str),
-    (baseline, package_dir): (Baseline, &str),
-    work: &Path,
-) -> Result<Outcome, PubError> {
-    let (previous, old) = if baseline == Baseline::Git {
-        let workspace = workspace_dir(env);
-        let tag = match previous_git_tag(&workspace, version) {
-            Ok(Some(tag)) => tag,
-            Ok(None) => return Ok(Outcome::FirstRelease),
-            Err(error) => return Ok(Outcome::Skipped(error.to_string())),
-        };
-        let dest = work.join("old");
-        match export_git_dir(&workspace, package_dir, &tag, &dest, manifest_name()) {
-            Ok(true) => {}
-            Ok(false) => {
-                return Ok(Outcome::Skipped(format!(
-                    "no {} at {package_dir} in {tag}",
-                    manifest_name()
-                )));
-            }
-            Err(error) => return Err(PubError::BaselineExport(error)),
-        }
-        (tag, dest.display().to_string())
-    } else {
-        let url = format!(
-            "{}/api/packages/{package_name}",
-            registry_url.trim_end_matches('/')
-        );
-        let body = match fetch_with(client, &url, 16 << 20) {
-            Ok(Some(body)) => body,
-            Ok(None) => return Ok(Outcome::FirstRelease),
-            Err(error) => return Ok(Outcome::Skipped(error.to_string())),
-        };
-        match pub_previous_version(&body, version) {
-            Some(previous) => {
-                let old = format!("pub://{package_name}/{previous}");
-                (previous, old)
-            }
-            None => return Ok(Outcome::FirstRelease),
-        }
-    };
-    let cache = work.join("pub-cache");
-    let report = work.join("report.json");
-    path_io::create_dir_all(&cache).map_err(PubError::Io)?;
-    let path = lookup::join_around(
-        dart.parent().map(Path::to_path_buf),
-        OsStr::new(&env.or_empty("PATH")),
-        [],
-    )
-    .map_err(PubError::JoinPaths)?;
-    let mut vars = vec![
-        ("PATH", path.to_str().unwrap_or("")),
-        ("PUB_CACHE", cache.to_str().unwrap_or("")),
-        ("PUB_HOSTED_URL", registry_url),
-    ];
-    if let Some(root) = flutter_root {
-        vars.push(("FLUTTER_ROOT", root.to_str().unwrap_or("")));
-    }
-    let output = run_publish(
-        scrubbed_command(env, dart, &[PUBLISH_CHILD_ENV_KEEP], &vars)
-            .current_dir(work)
-            .arg(apitool)
-            .args(["diff", "--old", &old, "--new"])
-            .arg(staging)
-            .args(["--version-check-mode", "none", "--report-format", "json"])
-            .arg("--report-file-path")
-            .arg(&report),
-    )
-    .map_err(PubError::Apitool)?;
-    let text = format!(
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let parsed = fs::read_to_string(&report)
-        .ok()
-        .and_then(|raw| apitool_changes(&raw));
-    let success = output.success() && parsed.is_some();
-    Ok(compared(
-        previous,
-        parsed.unwrap_or_default(),
-        success,
-        "dart_apitool",
-        &text,
-    ))
-}
-
-fn pub_tools(
-    run: &DeployRun,
-    mode: ApiCheckMode,
-    api: &PubApiCheck<'_>,
-) -> (Option<Tools>, Option<FlutterTools>) {
-    let tools =
-        if mode == ApiCheckMode::Off || api.dart_rloc.is_empty() || api.apitool_rloc.is_empty() {
-            None
-        } else {
-            run.resolve(api.dart_rloc)
-                .zip(run.resolve(api.apitool_rloc))
-        };
-    let flutter = if tools.is_none() || api.flutter_dart_rloc.is_empty() {
-        None
-    } else {
-        run.resolve(api.flutter_dart_rloc)
-            .zip(run.resolve(api.flutter_apitool_rloc))
-            .zip(run.resolve(api.flutter_root_rloc))
-            .and_then(|((dart, apitool), manifest)| {
-                let root = manifest.parent()?.parent()?.parent()?.to_path_buf();
-                Some(FlutterTools {
-                    apitool,
-                    dart,
-                    root,
-                })
-            })
-    };
-    (tools, flutter)
-}
-
-fn pub_api_gate(
-    env: &Env,
-    mode: ApiCheckMode,
-    (tools, flutter): (Option<&Tools>, Option<&FlutterTools>),
-    api: &PubApiCheck<'_>,
-    (package_name, registry_url): (&str, &str),
-    (staging, version): (&Path, &str),
-) -> Result<(), PubError> {
-    if mode == ApiCheckMode::Off {
-        return Ok(());
-    }
-    let outcome = match tools {
-        Some((dart, apitool)) => match http::client() {
-            Ok(client) => pub_api_check(
-                env,
-                &client,
-                (dart, apitool),
-                flutter,
-                (package_name, version),
-                (staging, registry_url),
-                (api.baseline, api.package_dir),
-            ),
-            Err(error) => Ok(Outcome::Skipped(error.to_string())),
-        },
-        None => Ok(Outcome::Skipped(
-            "the Dart SDK or dart_apitool is not available".to_owned(),
-        )),
-    };
-    let checked = outcome?;
-    conclude("pub_deploy", mode, version, checked).map_err(PubError::ApiCheck)
-}
-
 #[cfg(test)]
 fn pub_main(
     env: &Env,
@@ -670,25 +310,7 @@ fn pub_main(
     registry_url: &str,
     argv: &[String],
 ) -> i32 {
-    let off = PubApiCheck {
-        mode: "off",
-        baseline: "registry",
-        dart_rloc: "",
-        apitool_rloc: "",
-        flutter_apitool_rloc: "",
-        flutter_dart_rloc: "",
-        flutter_root_rloc: "",
-        package_dir: "",
-    };
-    pub_main_checked(
-        env,
-        package_rlocs,
-        package_name,
-        version,
-        registry_url,
-        &off,
-        argv,
-    )
+    pub_main_checked(env, package_rlocs, package_name, version, registry_url, argv)
 }
 
 pub(crate) fn pub_main_checked(
@@ -697,7 +319,6 @@ pub(crate) fn pub_main_checked(
     package_name: &str,
     version: &str,
     registry_url: &str,
-    api: &PubApiCheck<'_>,
     argv: &[String],
 ) -> i32 {
     let Some(run) = DeployRun::start(
@@ -725,25 +346,6 @@ pub(crate) fn pub_main_checked(
             return 1;
         }
     };
-    let Some(mode) = ApiCheckMode::parse(api.mode) else {
-        drop(writeln!(
-            io::stderr(),
-            "pub_deploy: invalid api_compat '{}'",
-            api.mode
-        ));
-        return 1;
-    };
-    let (tools, flutter) = pub_tools(&run, mode, api);
-    let api_check = |stage_dir: &Path, candidate: &str| -> Result<(), PubError> {
-        pub_api_gate(
-            env,
-            mode,
-            (tools.as_ref(), flutter.as_ref()),
-            api,
-            (package_name, registry_url),
-            (stage_dir, candidate),
-        )
-    };
     let live = OwnerGate::requested(|key: &str| env.or_empty(key));
     let secrets = if live {
         let Some(secrets) = PUB_GATE.live_secrets(|key: &str| env.or_empty(key), None) else {
@@ -770,7 +372,6 @@ pub(crate) fn pub_main_checked(
             registry_url,
         },
         secrets,
-        &api_check,
     );
     dx_atomic_fs::discard_dir(&staging);
     let published_version = match result {
@@ -810,7 +411,6 @@ fn pub_run_checked(
     staging: &Path,
     release: &PubRelease<'_>,
     secrets: Option<Secrets>,
-    api_check: &dyn Fn(&Path, &str) -> Result<(), PubError>,
 ) -> Result<String, PubError> {
     let PubRelease {
         name: package_name,
@@ -824,7 +424,6 @@ fn pub_run_checked(
     {
         return Err(PubError::Refused(error));
     }
-    api_check(staging, &resolved)?;
     let tool = tool_name(flutter);
     let Some(program) = which_on_path(env, tool) else {
         if secrets.is_some() {
@@ -857,8 +456,6 @@ fn pub_run_checked(
 mod tests {
     use super::*;
     use crate::test_support::*;
-
-    const APITOOL_REPORT: &str = include_str!("../testdata/pub/apitool_report.json");
 
     const PUBSPEC: &str =
         "name: pub_demo # the package\nversion: '1.2.3'\nenvironment:\n  sdk: ^3.0.0\n";
@@ -926,33 +523,6 @@ mod tests {
             put("pkg/CHANGELOG.md", text);
         }
         rlocs
-    }
-
-    #[test]
-    fn the_flutter_shim_is_a_batch_file_on_windows_and_a_script_elsewhere() {
-        let scratch = scratch_dir();
-        let bin = scratch.path();
-        write_flutter_shim(bin, Path::new("C:/dart/dart.exe"), Os::Windows).unwrap();
-        assert_eq!(
-            fs::read_to_string(bin.join("flutter.bat")).unwrap(),
-            "@echo off\r\n\"C:/dart/dart.exe\" %*\r\n"
-        );
-        assert!(!bin.join("flutter").exists());
-        let unsafe_dart = write_flutter_shim(bin, Path::new("C:/100%/dart.exe"), Os::Windows);
-        assert!(
-            unsafe_dart
-                .unwrap_err()
-                .to_string()
-                .contains("unsafe character")
-        );
-        for os in [Os::Linux, Os::Macos] {
-            write_flutter_shim(bin, Path::new("/sdk/dart"), os).unwrap();
-            assert!(
-                fs::read_to_string(bin.join("flutter"))
-                    .unwrap()
-                    .starts_with("#!/bin/sh\nexec ")
-            );
-        }
     }
 
     #[test]
@@ -1060,144 +630,6 @@ mod tests {
             ),
             1i32
         );
-    }
-
-    #[test]
-    fn apitool_report_lists_each_breaking_change() {
-        assert_eq!(
-            apitool_changes(APITOOL_REPORT),
-            Some(vec![
-                "Class Greeter: Field \"count\" removed (CF01)".to_owned(),
-                "Class Greeter > Method hello: Parameter \"times\" added (CE02)".to_owned(),
-            ])
-        );
-        assert_eq!(apitool_changes(r#"{"report":{}}"#), Some(vec![]));
-        assert_eq!(apitool_changes("not json"), None);
-    }
-
-    #[test]
-    fn previous_version_skips_retracted_and_prerelease() {
-        let body = br#"{"versions":[{"version":"1.0.0"},{"version":"1.2.0","retracted":true},{"version":"2.0.0-dev.1"}]}"#;
-        assert_eq!(
-            pub_previous_version(body, "3.0.0").as_deref(),
-            Some("1.0.0")
-        );
-        assert_eq!(pub_previous_version(body, "1.0.0"), None);
-        assert_eq!(pub_previous_version(b"<html>", "1.0.0"), None);
-    }
-
-    fn fake_apitool(root: &Path, report: &Path) -> (PathBuf, PathBuf, PathBuf) {
-        let bin = root.join("bin");
-        fs::create_dir_all(&bin).expect("bin");
-        fs::copy(report, bin.join("report.json"))
-            .map(drop)
-            .expect("report");
-        (
-            stub_tool(&bin, "apitool"),
-            bin.join("args"),
-            bin.join("env"),
-        )
-    }
-
-    #[test]
-    fn api_check_fails_a_breaking_minor_and_passes_a_major_against_the_registry() {
-        let scratch = scratch_dir();
-        let registry = static_registry(|_| {
-            vec![(
-                "/api/packages/pub_demo".to_owned(),
-                br#"{"versions":[{"version":"0.9.0"},{"version":"1.0.0"},{"version":"1.0.5","retracted":true},{"version":"2.0.0-beta.1"}]}"#.to_vec(),
-            )]
-        });
-        let report = scratch.path().join("captured.json");
-        fs::write(&report, APITOOL_REPORT).expect("report");
-        let (fake, args_log, env_log) = fake_apitool(scratch.path(), &report);
-        let staging = scratch.path().join("stage");
-        drop(dx_testing::write_at(&staging, manifest_name(), PUBSPEC));
-        let client = http::test_client();
-        let run_with =
-            |name: &str, version: &str, tree: &Path, flutter_sdk: Option<&FlutterTools>| {
-                let env = fake_env(&[
-                    ("PUB_API_TOKEN", Some("sekret")),
-                    (
-                        "BUILD_WORKSPACE_DIRECTORY",
-                        Some(scratch.path().to_string_lossy().as_ref()),
-                    ),
-                ]);
-                pub_api_check(
-                    &env,
-                    &client,
-                    (&fake, Path::new("dart_apitool.dill")),
-                    flutter_sdk,
-                    (name, version),
-                    (tree, &registry),
-                    ("registry", ""),
-                )
-                .expect("ran")
-            };
-        let run = |name: &str, version: &str, tree: &Path| run_with(name, version, tree, None);
-        let outcome = run("pub_demo", "1.1.0", &staging);
-        assert_eq!(
-            outcome,
-            Outcome::Compared {
-                previous: "1.0.0".to_owned(),
-                changes: apitool_changes(APITOOL_REPORT).expect("report"),
-            }
-        );
-        let logged = fs::read_to_string(&args_log).expect("args");
-        assert!(
-            logged.contains("--old pub://pub_demo/1.0.0")
-                && logged.contains("--version-check-mode none")
-                && logged.contains("--report-format json"),
-            "{logged}"
-        );
-        let env = fs::read_to_string(&env_log).expect("env");
-        assert!(env.contains(&format!("PUB_HOSTED_URL={registry}")), "{env}");
-        assert!(env.contains("PUB_CACHE="), "{env}");
-        assert!(
-            env.contains(&format!("PATH={}", scratch.path().join("bin").display())),
-            "{env}"
-        );
-        assert!(!env.contains("sekret"), "{env}");
-        assert!(conclude("pub_deploy", ApiCheckMode::Fail, "1.1.0", outcome).is_err());
-        let major = run("pub_demo", "2.0.0", &staging);
-        assert!(matches!(
-            conclude("pub_deploy", ApiCheckMode::Fail, "2.0.0", major),
-            Ok(())
-        ));
-        assert_eq!(run("missing", "1.0.0", &staging), Outcome::FirstRelease);
-        let flutter = scratch.path().join("flutter");
-        drop(dx_testing::write_at(
-            &flutter,
-            manifest_name(),
-            "name: pub_demo\ndependencies:\n  flutter:\n    sdk: flutter\n",
-        ));
-        assert_eq!(
-            run("pub_demo", "1.1.0", &flutter),
-            Outcome::Skipped("flutter packages need the pinned flutter SDK".to_owned())
-        );
-        let sdk = scratch.path().join("flutter_sdk/dart-sdk");
-        fs::create_dir_all(sdk.join("lib")).expect("lib");
-        fs::create_dir_all(sdk.join("bin")).expect("bin");
-        fs::copy(&report, sdk.join("bin/report.json"))
-            .map(drop)
-            .expect("report");
-        let pinned = stub_tool(&sdk.join("bin"), "dart");
-        let root = scratch.path().join("flutter_root");
-        fs::create_dir_all(&root).expect("root");
-        let tools = FlutterTools {
-            apitool: PathBuf::from("flutter_dart_apitool.dill"),
-            dart: pinned,
-            root: root.clone(),
-        };
-        let pinned_sdk = Some(&tools);
-        let breaking = run_with("pub_demo", "1.1.0", &flutter, pinned_sdk);
-        assert!(conclude("pub_deploy", ApiCheckMode::Fail, "1.1.0", breaking).is_err());
-        assert_eq!(fs::read_to_string(root.join("seen")).expect("seen"), "shim");
-        let flutter_major = run_with("pub_demo", "2.0.0", &flutter, pinned_sdk);
-        assert!(matches!(
-            conclude("pub_deploy", ApiCheckMode::Fail, "2.0.0", flutter_major),
-            Ok(())
-        ));
     }
 
     fn fake_dart(dir: &Path, exit: i32) -> PathBuf {

@@ -1,6 +1,5 @@
 extern crate alloc;
 
-mod api_compat;
 mod archive;
 mod cloudflare;
 mod conan;
@@ -10,7 +9,6 @@ mod crates;
 pub mod entry;
 mod env_source;
 mod github;
-mod go_api;
 mod hackage;
 mod helm;
 mod hex;
@@ -42,7 +40,7 @@ pub use cloudflare::*;
 pub(crate) use conan::{ConanLaunch, conan_main};
 pub use config::*;
 pub(crate) use cpan::cpan_main;
-pub(crate) use crates::{CratesApiCheck, crates_main_checked};
+pub(crate) use crates::{CratesToolchain, crates_main_checked};
 pub use env_source::Env;
 pub(crate) use hackage::hackage_main;
 pub(crate) use helm::{HelmFile, HelmLaunch, helm_main};
@@ -53,14 +51,18 @@ pub use imports::*;
 pub(crate) use luarocks::luarocks_main;
 pub(crate) use maven::{MavenLaunch, maven_main};
 pub use npm::*;
-pub(crate) use nuget::{NugetApiCheck, NugetPackage, nuget_main_checked};
+pub(crate) use nuget::{NugetPackage, nuget_main_checked};
 pub(crate) use oci::{OciLayout, OciTarget, archive_oci_layout, oci_main, oci_visit_layer};
 pub(crate) use oci_scan::{OciChecks, ScanMode};
 pub use octopus::*;
 pub(crate) use opam::opam_main;
 pub(crate) use packagist::packagist_main;
-pub(crate) use pub_dev::{PubApiCheck, pub_main_checked};
-pub use pypi::*;
+pub(crate) use pub_dev::pub_main_checked;
+#[cfg(test)]
+pub(crate) use pypi::PYPI_GATE;
+#[cfg(test)]
+pub(crate) use pypi::pypi_main;
+pub(crate) use pypi::pypi_main_checked;
 pub(crate) use rubygems::rubygems_main;
 pub(crate) use run::check_files_size_budget;
 pub use run::{DeployRun, deploy_build_mode};
@@ -73,7 +75,7 @@ mod tests {
     use crate::cpan::CPAN_GATE;
     use crate::crates::{CRATES_GATE, crates_main};
     use crate::github::{GITHUB_GATE, github_main, github_release_command};
-    use crate::github::{GoApi, Notes, ReleaseBody, ReleaseTarget, Signing, github_main_checked};
+    use crate::github::{Notes, ReleaseBody, ReleaseTarget, Signing, github_main_checked};
     use crate::hackage::HACKAGE_GATE;
     use crate::helm::HELM_GATE;
     use crate::hex::HEX_GATE;
@@ -163,9 +165,6 @@ mod tests {
                     group: "com.example",
                     artifact: "demo",
                     version: "1.0.0",
-                    api_compat: "off",
-                    api_baseline: "registry",
-                    ..Default::default()
                 },
                 &argv
             ),
@@ -239,9 +238,6 @@ mod tests {
                     group: "com.example",
                     artifact: "demo",
                     version: "1.0.0",
-                    api_compat: "off",
-                    api_baseline: "registry",
-                    ..Default::default()
                 },
                 &argv
             ),
@@ -366,98 +362,6 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn a_breaking_api_change_stops_an_approved_publish_unless_it_only_warns() {
-        for (mode, code) in [("fail", 1), ("warn", 0)] {
-            let scratch = scratch_dir();
-            let repo = scratch.path().join("repo");
-            let runfiles = scratch.path().join("runfiles");
-            drop(dx_testing::write_at(
-                &repo,
-                Ecosystem::Cargo.manifest_name(),
-                "[package]\nname = \"demo\"\nversion = \"1.2.0\"\n",
-            ));
-            dx_test_git::init_main(&repo, &repo);
-            dx_test_git::commit_all(&repo, &repo, "x");
-            dx_test_git::tag(&repo, &repo, "v1.2.0");
-            for (name, text) in [
-                (
-                    Ecosystem::Cargo.manifest_name(),
-                    "[package]\nname = \"demo\"\nversion = \"1.3.0\"\n",
-                ),
-                ("lib.rs", "\n"),
-                ("rustc", ""),
-                ("rustdoc", ""),
-            ] {
-                drop(dx_testing::write_at(&runfiles, name, text));
-            }
-            let wheel =
-                zip_archive(&[("demo-1.3.0.dist-info/RECORD", &b""[..], 0o644)]).expect("wheel");
-            fs::write(runfiles.join("demo-1.3.0-py3-none-any.whl"), wheel).expect("wheel");
-            let [twine, cargo] = ["twine", "cargo"].map(|tool| {
-                let path = runfiles.join(tool);
-                logging_script(&path, "exit 0");
-                path
-            });
-            drop(stub_tool(&runfiles, "griffe"));
-            drop(stub_tool(&runfiles, "semver-checks"));
-            let repo_dir = dx_testing::path_text(&repo);
-            let env = live_env(
-                &runfiles,
-                &runfiles,
-                &[
-                    ("BUILD_WORKSPACE_DIRECTORY", &repo_dir),
-                    ("PYPI_PUBLISH_APPROVED", "1"),
-                    ("PYPI_API_TOKEN", "t"),
-                    ("CRATES_PUBLISH_APPROVED", "1"),
-                    ("CRATES_API_TOKEN", "t"),
-                ],
-            );
-            let argv = [
-                "prog".to_owned(),
-                dx_testing::path_text(&scratch.path().join("out")),
-            ];
-            let pypi = PypiApiCheck {
-                mode,
-                baseline: "git",
-                package: "pkg",
-                src: "src",
-                griffe_rloc: "griffe",
-                attestations_rloc: "",
-            };
-            assert_eq!(
-                pypi_main_checked(
-                    &env,
-                    "demo-1.3.0-py3-none-any.whl",
-                    "",
-                    "demo",
-                    "https://pypi.invalid",
-                    &pypi,
-                    &argv
-                ),
-                code,
-                "pypi {mode}"
-            );
-            assert_eq!(script_calls(&twine).is_empty(), code == 1, "pypi {mode}");
-            let crates = CratesApiCheck {
-                api_compat: mode,
-                api_baseline: "git",
-                semver_checks_rloc: "semver-checks",
-                crate_dir: "",
-                cargo_rloc: "cargo",
-                rustc_rloc: "rustc",
-                rustdoc_rloc: "rustdoc",
-            };
-            let files = [Ecosystem::Cargo.manifest_name(), "lib.rs"].map(str::to_owned);
-            assert_eq!(
-                crates_main_checked(&env, &files, "demo", "1.3.0", &crates, &argv),
-                code,
-                "crates {mode}"
-            );
-            assert_eq!(script_calls(&cargo).is_empty(), code == 1, "crates {mode}");
-        }
-    }
 
     #[test]
     fn archive_launcher_stages_locally() {
@@ -601,9 +505,6 @@ mod tests {
                     group: "com.example",
                     artifact: "maven_demo",
                     version: "1.0.0",
-                    api_compat: "off",
-                    api_baseline: "registry",
-                    ..Default::default()
                 },
                 &argv
             ),
@@ -730,13 +631,6 @@ mod tests {
                         notes: &Notes::None,
                         attestations: &[],
                         gh_rloc: &gh_rloc,
-                    },
-                    &GoApi {
-                        mode: "off",
-                        baseline: "registry",
-                        apidiff_rloc: "",
-                        go_rloc: "",
-                        modules: &[],
                     },
                     &Signing {
                         mode: "off",

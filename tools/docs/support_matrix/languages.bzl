@@ -26,22 +26,6 @@ TARGET_PLATFORMS = {name: TABLE[name]["owner"] for name in PLATFORM_LABELS if na
 
 SECTIONS = ["languages", "targets", "compilers", "formats"]
 
-API_COMPAT_TOOLS = {
-    "conan_deploy": "not available",
-    "cpan_deploy": "not available",
-    "crates_deploy": "cargo-semver-checks",
-    "github_deploy": "apidiff",
-    "hackage_deploy": "not available",
-    "hex_deploy": "not available",
-    "luarocks_deploy": "not available",
-    "maven_deploy": "japicmp",
-    "npm_deploy": "api-extractor",
-    "nuget_deploy": "Microsoft.DotNet.ApiCompat",
-    "pub_deploy": "dart_apitool",
-    "pypi_deploy": "griffe",
-    "rubygems_deploy": "not available",
-}
-
 ROWS = [
     {"name": "astro", "section": "languages", "title": LANGS["astro"]["title"]},
     {

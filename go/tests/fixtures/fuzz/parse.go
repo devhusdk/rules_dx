@@ -1,8 +1,10 @@
 package fuzz
 
 func Parse(data []byte) int {
-	if len(data) > 0 && data[0] == '!' {
-		panic("planted crash")
+	for i, want := range []byte("dxgo") {
+		if i >= len(data) || data[i] != want {
+			return len(data)
+		}
 	}
-	return len(data)
+	panic("planted crash")
 }

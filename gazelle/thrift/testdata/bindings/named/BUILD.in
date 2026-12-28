@@ -1,4 +1,5 @@
-load("@rules_dx//thrift:defs.bzl", "thrift_library", "thrift_rust_library")
+load("@rules_dx//thrift:defs.bzl", "thrift_library")
+load("@rules_dx//thrift:rust.bzl", "thrift_rust_library")
 
 thrift_library(
     name = "named",

@@ -97,6 +97,7 @@ rules_rust.patch(
         "//patches:rules_rust/extern_noprelude.patch",
         "//patches:rules_rust/library_apple_deployment_target.patch",
         "//patches:rules_rust/clippy_nested_configs.patch",
+        "//patches:rules_rust/staticlib_profiler_runtime.patch",
     ],
     strip = 1,
 )
@@ -3129,6 +3130,7 @@ single_version_override(
         "//patches:rules_flutter/web_sdk_without_dart_bin.patch",
         "//patches:rules_flutter/dev_root_published_sky_engine.patch",
         "//patches:rules_flutter/module_aspect_public.patch",
+        "//patches:rules_flutter/go_router_pub_extension.patch",
     ],
     version = "0.4.1",
 )

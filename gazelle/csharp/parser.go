@@ -20,12 +20,12 @@ func Parse(content []byte) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
 	packages := treePackages(tree)
-	imports, conditional := treeImports(tree, content)
+	imports, conditional, origins := treeImports(tree, content)
 	first := ""
 	if len(packages) > 0 {
 		first = packages[0]
 	}
-	return common.ParsedSource{Package: first, Packages: packages, Main: treeDefinesMain(tree), Tests: treeHasTests(tree), Imports: imports, Conditional: conditional, GlobalUsings: onlyGlobalUsings(tree)}
+	return common.ParsedSource{Package: first, Packages: packages, Main: treeDefinesMain(tree), Tests: treeHasTests(tree), Imports: imports, Conditional: conditional, Origins: origins, GlobalUsings: onlyGlobalUsings(tree)}
 }
 
 func onlyGlobalUsings(tree *treesitter.Tree) bool {
@@ -56,8 +56,55 @@ func insideIf(before []byte) bool {
 	return depth > 0
 }
 
-func treeImports(tree *treesitter.Tree, content []byte) ([]string, map[string]bool) {
+type namespaceSpan struct {
+	start, end uint32
+	name       string
+}
+
+func namespaceName(tree *treesitter.Tree, n *treesitter.Node) string {
+	for _, k := range n.Children() {
+		if kind := tree.Type(k); kind == "identifier" || kind == "qualified_name" {
+			return plainName(tree, k)
+		}
+	}
+	return ""
+}
+
+func namespaceSpans(tree *treesitter.Tree, content []byte) []namespaceSpan {
+	var spans []namespaceSpan
+	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
+		switch tree.Type(n) {
+		case "namespace_declaration":
+			spans = append(spans, namespaceSpan{start: n.StartByte(), end: n.EndByte(), name: namespaceName(tree, n)})
+		case "file_scoped_namespace_declaration":
+			spans = append(spans, namespaceSpan{start: n.StartByte(), end: uint32(len(content)), name: namespaceName(tree, n)})
+		case "block", "class_declaration", "struct_declaration":
+			return false
+		}
+		return true
+	})
+	return spans
+}
+
+func enclosingAt(spans []namespaceSpan, at uint32) []string {
+	full := ""
+	for _, span := range spans {
+		if span.start <= at && at < span.end {
+			full = common.JoinDot(full, span.name)
+		}
+	}
+	var enclosing []string
+	for full != "" {
+		enclosing = append(enclosing, full)
+		full = full[:max(strings.LastIndexByte(full, '.'), 0)]
+	}
+	return enclosing
+}
+
+func treeImports(tree *treesitter.Tree, content []byte) ([]string, map[string]bool, map[string][]common.ImportOrigin) {
 	set := make(map[string]bool)
+	origins := make(map[string][]common.ImportOrigin)
+	spans := namespaceSpans(tree, content)
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 		switch tree.Type(n) {
 		case "using_directive":
@@ -73,13 +120,19 @@ func treeImports(tree *treesitter.Tree, content []byte) ([]string, map[string]bo
 					target = target[i+1:]
 				}
 			}
+			enclosing := enclosingAt(spans, n.StartByte())
 			for _, c := range target {
+				origin := common.ImportOrigin{Packages: enclosing}
+				if len(enclosing) == 0 || strings.HasPrefix(tree.Text(c), "global::") {
+					origin = common.ImportOrigin{Rooted: true}
+				}
 				for _, name := range targetNames(tree, c) {
 					if isType {
 						name = foldTypeTarget(name)
 					}
 					conditional, seen := set[name]
 					set[name] = inside && strings.HasPrefix(name, "System.") && (conditional || !seen)
+					origins[name] = common.MergeOrigins(origins[name], origin)
 				}
 			}
 			return false
@@ -90,7 +143,7 @@ func treeImports(tree *treesitter.Tree, content []byte) ([]string, map[string]bo
 	})
 	names := slices.Sorted(maps.Keys(set))
 	maps.DeleteFunc(set, func(_ string, conditional bool) bool { return !conditional })
-	return names, set
+	return names, set, origins
 }
 
 var conditionRe = regexp.MustCompile(`^\s*#\s*(if|endif)\b`)

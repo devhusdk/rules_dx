@@ -53,6 +53,7 @@ platform(
 
 exports_files([
     "defs.bzl",
+    "rust.bzl",
     "extensions.bzl",
     "lang.json",
 ])
@@ -64,6 +65,7 @@ module_srcs(
         "defs.bzl",
         "extensions.bzl",
         "pins.json",
+        "rust.bzl",
     ],
 )
 
@@ -88,6 +90,7 @@ starlark_library(
         "BUILD.bazel",
         "defs.bzl",
         "extensions.bzl",
+        "rust.bzl",
     ],
 )
 

@@ -28,6 +28,7 @@ alias(
 
 exports_files([
     "defs.bzl",
+    "rust.bzl",
     "lang.json",
 ])
 
@@ -48,6 +49,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "rust.bzl",
     ],
     visibility = ["//visibility:public"],
 )

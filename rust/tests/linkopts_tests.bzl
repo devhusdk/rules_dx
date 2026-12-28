@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core:platform_analysistest.bzl", "platform_actions_test", "platform_target_test")
+load("//core/testing:defs.bzl", "coverage_subject_settings")
 load("//platforms:defs.bzl", "platform_select")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_shared_library", "rust_static_library", "rust_test")
 
@@ -46,6 +47,21 @@ def _std_dylib_check(env, target):
     std = [library for library in libraries if library.dynamic_library and library.dynamic_library.basename.startswith("libstd-")]
     asserts.equals(env, 1, len(std), "std dylibs that a C++ link of the shared library gets")
 
+def _profiler_runtime_check(count):
+    def check(env, target):
+        libraries = [library for linker_input in target[CcInfo].linking_context.linker_inputs.to_list() for library in linker_input.libraries]
+        archives = [library.static_library or library.pic_static_library for library in libraries]
+        profilers = [file for file in archives if file and "profiler_builtins" in file.basename]
+        asserts.equals(env, count, len(profilers), "profiler runtimes that a C++ link of the static library gets under coverage")
+
+    return check
+
+def _make_profiler_runtime(platform, count):
+    return platform_target_test(
+        _profiler_runtime_check(count),
+        config_settings = coverage_subject_settings() | {"//command_line_option:platforms": str(Label("//tools/platforms:" + platform))},
+    )
+
 def _make(test, check, platform):
     return test(
         check,
@@ -68,6 +84,9 @@ _std_dylib_test = platform_target_test(
     },
 )
 
+_linux_profiler_runtime_test = _make_profiler_runtime("linux_x86_64", 0)
+_windows_profiler_runtime_test = _make_profiler_runtime("windows_x86_64", 1)
+
 def linkopts_tests(name, bin_src, lib_src, script, size = "small"):
     """Checks that the linkopts of a crate stay whole and in order, once each, in every link that reaches the crate."""
 
@@ -87,6 +106,10 @@ def linkopts_tests(name, bin_src, lib_src, script, size = "small"):
     std_dylib = name + "_shared_std_dylib"
     _std_dylib_test(name = std_dylib, size = size, target_under_test = ":%s_shared_upstream" % name)
     tests = [":" + std_dylib]
+    for os, test in [("linux", _linux_profiler_runtime_test), ("windows", _windows_profiler_runtime_test)]:
+        test_name = "%s_static_profiler_runtime_%s" % (name, os)
+        test(name = test_name, size = size, target_under_test = ":%s_static_upstream" % name)
+        tests.append(":" + test_name)
     for kind, crates, linux_test, windows_test in [
         ("bin", _LINK_ORDER, _linux_rustc_test, _windows_rustc_test),
         ("test", _LINK_ORDER, _linux_rustc_test, _windows_rustc_test),

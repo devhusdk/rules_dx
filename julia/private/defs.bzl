@@ -13,7 +13,7 @@ load("//julia/private/coverage:coverage.bzl", "dx_julia_coverage_aspect", "dx_ju
 load("//julia/private/quality:checks.bzl", "JULIA_CHECKS")
 load("//tools/docs/julia:aspect.bzl", "JULIA_DOCS_ATTRS", "julia_library_docs")
 
-visibility(["//julia", "//julia/private/bench", "//julia/private/coverage", "//julia/private/package_checks", "//julia/private/runtime", "//julia/private/tools", "//julia/private/tools/jet", "//julia/private/tools/lint", "//julia/private/tools/lock", "//julia/tests", "//julia/tests/fixtures/hello", "//julia/tests/fixtures/julia_app/cli", "//julia/tests/fixtures/julia_app/diagnostics", "//tools/docs/julia"])
+visibility(["//julia", "//julia/private/bench", "//julia/private/coverage", "//julia/private/package_checks", "//julia/private/runtime", "//julia/private/tools", "//julia/private/tools/jet", "//julia/private/tools/jet/tests", "//julia/private/tools/lint", "//julia/private/tools/lint/tests", "//julia/private/tools/lock", "//julia/private/tools/rust", "//julia/tests", "//julia/tests/fixtures/hello", "//julia/tests/fixtures/julia_app/cli", "//julia/tests/fixtures/julia_app/diagnostics", "//tools/docs/julia"])
 
 JuliaInfo = _JuliaInfo
 

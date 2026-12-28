@@ -34,7 +34,6 @@ func NewLanguage() language.Language {
 		ImportAttr:     "srcs",
 		Identity:       ClassIdentity,
 		IsImportSource: isSupported,
-		IsTestSource:   IsTestSource,
 		IsStdLib:       IsStdLib,
 		External:       "ruby",
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
@@ -52,7 +51,7 @@ func (l *rubyLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resol
 	}
 	var specs []resolve.ImportSpec
 	for _, src := range common.LocalSources(f, r, "srcs") {
-		if !isSupported(src) || IsTestSource(src) {
+		if !isSupported(src) || IsTestSource(pkg, src) {
 			continue
 		}
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: LoadPath(pkg, src)},
@@ -73,7 +72,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
-		IsSource:     func(name string) bool { return isSupported(name) && !IsTestSource(name) },
+		IsSource:     func(name string) bool { return isSupported(name) && !IsTestSource(args.Rel, name) },
 		DirName:      DirTargetName,
 		MainRule:     BinaryKind,
 		Binaries: &common.BinarySpec{
@@ -97,7 +96,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		Wrap:     common.WrapImportSet,
 		Tests: &common.TestSpec{
 			Kind:     TestKind,
-			IsSource: func(name string) bool { return isSupported(name) && IsTestSource(name) },
+			IsSource: func(name string) bool { return isSupported(name) && IsTestSource(args.Rel, name) },
 			Name:     func(src string) (string, error) { return common.SnakeName(src, SupportedExts) },
 			Make: func(name, src string, _ []byte, parsed common.ParsedSource) (*rule.Rule, error) {
 				r := rule.NewRule(TestKind, name)

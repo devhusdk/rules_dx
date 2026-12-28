@@ -33,7 +33,7 @@ mod tests {
             .iter()
             .map(|fixture| {
                 let source = resolve_runfiles(&format!(
-                    "_main/julia/private/tools/lint/testdata/{fixture}"
+                    "_main/julia/private/tools/lint/tests/testdata/{fixture}"
                 ));
                 let file = dir.join(fixture);
                 let copied =
@@ -88,7 +88,7 @@ mod tests {
     fn the_config_applies_from_the_root() {
         let scratch = dx_test_scratch::tempdir("julia-lint-config");
         let dir = scratch.path();
-        let source = resolve_runfiles("_main/julia/private/tools/lint/testdata/buggy.jl");
+        let source = resolve_runfiles("_main/julia/private/tools/lint/tests/testdata/buggy.jl");
         let files = [dir.join("src").join("buggy.jl")];
         fs::create_dir_all(dir.join("src")).unwrap();
         assert!(fs::copy(&source, &files[0]).unwrap() > 0u64);

@@ -283,8 +283,9 @@ never reads an `.editorconfig`, or a `stylua.toml` in a subfolder.
 ### Lint with selene
 
 selene parses Lua 5.2 to 5.5. The default config uses `std = "lua53+lua54"`.
-Bind a `dx_tool_config(tool = "selene")` to change lints or the standard
-library. selene has no autofix.
+To change lints or the standard library, put a `selene.toml` in the workspace
+root. See [configs you copy](../docs/cli/commands/config.md#configs-you-copy).
+selene has no autofix.
 
 ### Type check with LuaLS
 

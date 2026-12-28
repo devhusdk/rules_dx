@@ -1,3 +1,4 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -10,11 +11,11 @@ _SCHEMAS = [
     "security.schema.json",
 ]
 
-genrule(
+run_binary(
     name = "schemas",
     outs = _SCHEMAS,
-    cmd = "$(execpath //cli/audit:config_schemas) $(RULEDIR)",
-    tools = ["//cli/audit:config_schemas"],
+    args = ["$(RULEDIR)"],
+    tool = "//cli/audit:config_schemas",
     visibility = ["//visibility:private"],
 )
 

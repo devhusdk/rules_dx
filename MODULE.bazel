@@ -34,6 +34,7 @@ single_version_override(
         "//patches:rules_rs/nested_path_dependencies.patch",
         "//patches:rules_rs/registered_toolchains_lazy.patch",
         "//patches:rules_rs/path_dependency_aliases.patch",
+        "//patches:rules_rs/crate_build_paths.patch",
     ],
     version = "0.2.7",
 )
@@ -383,6 +384,7 @@ single_version_override(
         "//patches/gazelle:several_go_mods.patch",
         "//patches/gazelle:rules_go_from_source.patch",
         "//patches/gazelle:host_sdk_from_rules_dx.patch",
+        "//patches/gazelle:shipped_protos.patch",
     ],
     version = "0.54.0",
 )
@@ -1242,7 +1244,7 @@ single_version_override(
 )
 
 ruby_coverage = use_extension("//ruby/private/coverage:extensions.bzl", "ruby_coverage")
-use_repo(ruby_coverage, "dx_ruby_bench_gems", "dx_ruby_coverage_gems")
+use_repo(ruby_coverage, "dx_ruby_bench_gems", "dx_ruby_coverage_gems", "dx_ruby_fuzz_gems")
 
 dx_platforms = use_extension("//platforms/private:extension.bzl", "dx_platforms")
 use_repo(dx_platforms, "dx_platforms")
@@ -1412,6 +1414,13 @@ dx_pins.pin(
 dx_pins.pin(
     name = "dx_php",
     pins = "//php:pins.json",
+)
+dx_pins.pin(
+    name = "dx_grpc_csharp_plugin",
+    build = "//csharp/private:grpc_plugin.BUILD.bazel",
+    exec_aliases = ["plugin"],
+    pins = "//dotnet:pins.json",
+    served_by = {"windows_arm64": "windows_x86_64"},
 )
 dx_pins.pin(
     name = "dx_grpc_java_plugin",
@@ -2809,6 +2818,7 @@ use_repo(
     "dx_gcc_toolchain",
     "dx_gradle",
     "dx_gradle_wrapper",
+    "dx_grpc_csharp_plugin",
     "dx_java17_classes_linux_arm64",
     "dx_java17_classes_linux_x86_64",
     "dx_java17_classes_macos_arm64",
@@ -3284,7 +3294,11 @@ pub_tools.from_lock(
     name = "dx_dart_bench_deps",
     lock = "//dart/private/bench:pubspec.lock",
 )
-use_repo(pub_tools, "dart_apitool_deps", "dx_dart_bench_deps")
+pub_tools.from_lock(
+    name = "dx_dart_fuzz_deps",
+    lock = "//dart/private/fuzz:pubspec.lock",
+)
+use_repo(pub_tools, "dart_apitool_deps", "dx_dart_bench_deps", "dx_dart_fuzz_deps")
 
 # floor: equals tested
 bazel_dep(name = "toml.bzl", version = "0.5.0")
@@ -3608,7 +3622,7 @@ luarocks.lock(
 use_repo(luarocks, "rocks_lua.tests.luarocks")
 
 php = use_extension("//php/private/toolchain:extensions.bzl", "php")
-use_repo(php, "dx_php_toolchains__linux_arm64", "dx_php_toolchains__linux_x86_64", "dx_php_toolchains__macos_arm64", "dx_php_toolchains__windows_arm64", "dx_php_toolchains__windows_x86_64", "dx_php_fuzzer", "dx_php_fuzzer_getopt", "dx_php_fuzzer_interceptor", "dx_php_fuzzer_parser", "dx_phpbench", "dx_phpcs", "dx_phpdocumentor", "dx_phpstan", "dx_phpstan_deprecation_rules", "dx_phpstan_strict_rules", "dx_unused_public", "dx_webmozart_assert", "php_composer", "php_phpunit")
+use_repo(php, "dx_php_fuzzer", "dx_php_fuzzer_getopt", "dx_php_fuzzer_interceptor", "dx_php_fuzzer_parser", "dx_php_toolchains__linux_arm64", "dx_php_toolchains__linux_x86_64", "dx_php_toolchains__macos_arm64", "dx_php_toolchains__windows_arm64", "dx_php_toolchains__windows_x86_64", "dx_phpbench", "dx_phpcs", "dx_phpdocumentor", "dx_phpstan", "dx_phpstan_deprecation_rules", "dx_phpstan_strict_rules", "dx_unused_public", "dx_webmozart_assert", "php_composer", "php_phpunit")
 
 register_toolchains("//toolchains/php:all")
 
@@ -4064,6 +4078,20 @@ dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
     lock = "//core/quality/tools/python/docstrfmt_deps:uv.lock",
     pyproject = "//core/quality/tools/python/docstrfmt_deps:pyproject.toml",
+)
+
+dx_wheels = use_extension("//core/quality/artifacts:wheel.bzl", "dx_wheels")
+dx_wheels.patched(
+    lock = "//core/quality/tools/python/docstrfmt_deps:uv.lock",
+    package = "docstrfmt",
+    patches = ["//patches:docstrfmt/keep_meaning.patch"],
+)
+use_repo(dx_wheels, "dx_wheel_docstrfmt")
+
+dx_quality_uv.override_package(
+    name = "docstrfmt",
+    lock = "//core/quality/tools/python/docstrfmt_deps:uv.lock",
+    target = "@dx_wheel_docstrfmt//:install",
 )
 dx_quality_uv.project(
     hub_name = "dx_quality_pypi",

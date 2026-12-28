@@ -57,6 +57,7 @@ DOTNET_CASES = [
     },
     {
         "name": "real_result_roslyn_clean",
+        "clean": [{"tool": "roslyn", "path": "core/quality/testdata/dotnet_owned/Clean.cs"}],
         "target": "//core/quality/testdata/dotnet_owned:clean",
         "config": "shared",
         "tool": "roslyn",
@@ -67,6 +68,9 @@ DOTNET_CASES = [
     },
     typecheck_case("csc", "csharp", "clean", "//core/quality/testdata/dotnet_owned:nullable_clean", ["NullableClean.cs"], ["CS8632", "Fatal error"]),
     typecheck_case("csc", "csharp", "dirty", "//core/quality/testdata/dotnet_owned:nullable_dirty", ["NullableDirty.cs", "CS8603"], ["Fatal error"]),
+    typecheck_case("csc", "csharp", "ignored", "//core/quality/testdata/dotnet_owned:typecheck_ignored", ["The variable 'reportedValue'"], ["The variable 'hushedValue'", "Fatal error"]),
+    typecheck_case("fsc", "fsharp", "ignored", "//core/quality/testdata/fsharp_owned:ignored", ["FS0025", "'None'"], ["'false'", "Fatal error"]),
+    split_case("roslyn", "lint", "csharp", "ignored", "//core/quality/testdata/dotnet_owned:ignored", "core/quality/testdata/dotnet_owned/Ignored.cs", "Reported"),
     {
         "name": "real_result_fsc_clean",
         "target": "//core/quality/testdata/fsharp_owned:clean",

@@ -84,6 +84,7 @@ DATA_CASES = SCHEMA_CASES + [
     ),
     matrix_case(
         name = "matrix_starlark_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "buildifier",
         binary = "@dx_tools//:buildifier",
@@ -166,6 +167,7 @@ DATA_CASES = SCHEMA_CASES + [
     ),
     matrix_case(
         name = "matrix_toml_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "taplo",
         binary = "//core/quality/tools/taplo:taplo",
@@ -206,6 +208,7 @@ DATA_CASES = SCHEMA_CASES + [
     ),
     matrix_case(
         name = "matrix_toml_tombi_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "tombi",
         binary = "@dx_tools//:tombi",

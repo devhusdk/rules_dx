@@ -1,9 +1,10 @@
 """BCR submission tooling for rules_dx."""
 
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//deploy/private:config.bzl", "deploy_config")
 load("//deploy/private:deployment.bzl", "deployment")
-load("//deploy/private:validate.bzl", "genrule_arg")
+load("//deploy/private:validate.bzl", "run_binary_arg")
 load("//deploy/private/release:tool.bzl", "RELEASE_DEPLOY_TOOL")
 
 visibility("private")
@@ -77,11 +78,16 @@ def bcr_check(name, module_name = "rules_dx", version = "0.0.0", inputs = [], bu
     if src_err != "":
         fail(src_err + " (in " + native.package_name() + ":" + name + ")")
 
-    native.genrule(
+    run_binary(
         name = name + "_source",
         outs = [name + ".source.json"],
-        tools = ["//deploy/private/release:release_tool"],
-        cmd = "$(execpath //deploy/private/release:release_tool) bcr-source $(OUTS) " + genrule_arg(module_name) + " " + genrule_arg(version),
+        args = [
+            "bcr-source",
+            "$@",
+            run_binary_arg(module_name),
+            run_binary_arg(version),
+        ],
+        tool = "//deploy/private/release:release_tool",
     )
 
     config_target = name + "_config"

@@ -230,8 +230,34 @@ func NewLanguage() language.Language {
 		UnnamedKinds:   []string{QtModuleKind, QtRustKind},
 		ForeignKinds:   []string{"cmake_library", "make_library"},
 		UnresolvedHint: "includes with a directory resolve by workspace or package-relative path; otherwise add a local one-header library or an exact # gazelle:resolve mapping",
+		LocalHint:      missingSchemaBinding,
 		Generate:       generateRules,
 	})}
+}
+
+var schemaHeaders = []struct{ header, schema string }{
+	{".capnp.h", ".capnp"},
+	{"_generated.h", ".fbs"},
+	{"_types.h", ".thrift"},
+	{"_constants.h", ".thrift"},
+}
+
+func missingSchemaBinding(c *config.Config, pkg, name string) string {
+	if common.ModuleDeps(c.RepoRoot)["rules_cc"] {
+		return ""
+	}
+	for _, h := range schemaHeaders {
+		stem, ok := strings.CutSuffix(name, h.header)
+		if !ok {
+			continue
+		}
+		for _, schema := range []string{stem + h.schema, path.Join(pkg, stem+h.schema)} {
+			if common.IsFile(c, schema) {
+				return "run `dx add --apply bazel:rules_cc <version>`, because the C++ binding of " + schema + " is written only then"
+			}
+		}
+	}
+	return ""
 }
 
 var wellKnownHeaders = map[string]string{
@@ -302,7 +328,7 @@ func (l *ccLang) noteUndeclaredModules(args language.GenerateArgs) {
 			continue
 		}
 		parsed := lex(content)
-		for _, include := range parsed.systemPaths() {
+		for _, include := range slices.Concat(parsed.quoted, parsed.systemPaths()) {
 			if _, noted := l.undeclared[include]; noted || comesFromTarget(args.Config, include) || len(modulesProviding(include)) == 0 {
 				continue
 			}
@@ -318,9 +344,12 @@ func (l *ccLang) providedIncludes(c *config.Config, ix *resolve.RuleIndex, names
 	var out []string
 	for _, name := range names {
 		include, system := strings.CutPrefix(name, systemInclude)
-		if system && len(ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: languageName, Imp: include}, languageName)) == 0 {
-			l.noticeUndeclared(include)
-			continue
+		if len(ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: languageName, Imp: include}, languageName)) == 0 {
+			if system {
+				l.noticeUndeclared("<" + include + ">")
+				continue
+			}
+			l.noticeUndeclared(`"` + include + `"`)
 		}
 		if !slices.Contains(out, include) {
 			out = append(out, include)
@@ -329,15 +358,16 @@ func (l *ccLang) providedIncludes(c *config.Config, ix *resolve.RuleIndex, names
 	return out
 }
 
-func (l *ccLang) noticeUndeclared(include string) {
+func (l *ccLang) noticeUndeclared(written string) {
+	include := written[1 : len(written)-1]
 	file, noted := l.undeclared[include]
 	if !noted {
 		return
 	}
 	modules := modulesProviding(include)
 	common.NoticeSkippedFileOnce("module "+strings.Join(modules, " "), file, fmt.Sprintf(
-		"includes <%s> from the Bazel module %s, which MODULE.bazel does not declare: run `dx add --apply bazel:%s <version>`",
-		include, strings.Join(modules, " or "), modules[0]))
+		"includes %s from the Bazel module %s, which MODULE.bazel does not declare: run `dx add --apply bazel:%s <version>`",
+		written, strings.Join(modules, " or "), modules[0]))
 }
 
 func setQtModules(file *rule.File, r *rule.Rule, parsed lexCache, contents map[string][]byte, standard ...string) error {

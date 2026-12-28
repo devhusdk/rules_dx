@@ -1,0 +1,39 @@
+Upstream: held (bazel-contrib/bazel-gazelle)
+Why: go_deps generates go_proto_library for a module that ships its .pb.go files, which brings gRPC from the go_deps of gazelle into a program and it does not link
+diff --git a/internal/go_repository.bzl b/internal/go_repository.bzl
+--- a/internal/go_repository.bzl
++++ b/internal/go_repository.bzl
+@@ -128,6 +128,24 @@
+     "io_bazel_rules_go": Label("@io_bazel_rules_go//:BUILD.bazel").repo_name,
+ }
+ 
++def _ships_generated_protos(ctx):
++    pending = [ctx.path("")]
++    found = False
++    for _ in range(100000):
++        if not pending:
++            break
++        entries = pending.pop().readdir()
++        if [entry for entry in entries if entry.basename.endswith(".proto")]:
++            if not [entry for entry in entries if entry.basename.endswith(".pb.go")]:
++                return False
++            found = True
++        pending.extend([
++            entry
++            for entry in entries
++            if entry.is_dir and entry.basename not in ["testdata", "vendor"] and entry.basename[0] not in "._"
++        ])
++    return found
++
+ def _go_repository_impl(ctx):
+     # An instance of go_deps can't tell whether it is the one that Gazelle and rules_go use, but
+     # its repositories can.
+@@ -411,6 +429,8 @@
+             cmd.extend(["-external", ctx.attr.build_external])
+         if ctx.attr.build_file_proto_mode:
+             cmd.extend(["-proto", ctx.attr.build_file_proto_mode])
++        elif is_module_extension_repo and _ships_generated_protos(ctx):
++            cmd.extend(["-proto", "disable"])
+         if ctx.attr.build_naming_convention:
+             cmd.extend(["-go_naming_convention", ctx.attr.build_naming_convention])
+         if is_module_extension_repo:

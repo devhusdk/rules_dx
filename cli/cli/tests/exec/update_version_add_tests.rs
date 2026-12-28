@@ -423,6 +423,20 @@ fn add_without_a_version_needs_the_network_and_an_undeclared_package() {
 }
 
 #[test]
+fn add_of_an_image_without_a_digest_asks_for_one() {
+    let harness = Harness::new("add-image-digest");
+    let (code, _, err) = harness.run(&["add", "containers:alpine", "--apply"]);
+    assert_eq!(code, 1i32, "{err}");
+    assert_eq!(
+        err.lines().next(),
+        Some(
+            "dx: package_edit_failed: failed to add containers:alpine: give a digest: `dx add containers:alpine sha256:<digest>`"
+        ),
+        "{err}"
+    );
+}
+
+#[test]
 fn update_of_an_undeclared_package_names_dx_add() {
     let harness = Harness::new("update-undeclared");
     seed_cargo_set(&harness);
@@ -468,4 +482,22 @@ fn remove_takes_the_package_out_of_the_manifest_and_refreshes_the_whole_set() {
             "failed to remove crates:serde: rs/a/Cargo.toml does not declare it"
         )]
     );
+}
+
+#[test]
+fn an_npm_add_in_a_member_folder_edits_the_member() {
+    let mut harness = Harness::new("update-add-npm-member");
+    harness.write_source("MODULE.bazel", NPM_SET_MODULE);
+    for dir in ["web", "web/ui", "jobs"] {
+        harness.write_source(&format!("{dir}/package.json"), PACKAGE_JSON);
+    }
+    for dir in ["web", "jobs"] {
+        harness.write_source(&format!("{dir}/pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
+    }
+    harness.write_source("web/pnpm-workspace.yaml", "packages: [ui]\n");
+    harness.cwd = harness.workspace.join("web/ui");
+    let (code, out, err) = harness.run(&["add", "web:left-pad", "1.3.0", "--apply"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(read(&harness, "web/ui/package.json").contains("\"left-pad\": \"1.3.0\""));
+    assert_unchanged(&harness, &[("web/package.json", PACKAGE_JSON)]);
 }

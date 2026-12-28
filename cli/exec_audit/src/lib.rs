@@ -42,7 +42,7 @@ use crate::audit_families::FamilyRun;
 use crate::audit_families::audit_family_of;
 use crate::audit_families::audit_request;
 use crate::audit_families::run_families;
-use crate::audit_lock_files::{choose_lock_files, note_gaps};
+use crate::audit_lock_files::{choose_lock_files, module_set, note_gaps};
 use crate::audit_locks::AuditTarget;
 use crate::audit_reports::AuditSummary;
 use crate::audit_reports::ReportCtx;
@@ -63,6 +63,7 @@ use dx_adopt::dependency_sets::{DependencySet, Registry, ResolvedSet};
 use dx_audit::locks::GoBuilds;
 use dx_audit::outcome;
 use dx_audit::outcome::AuditReport;
+use dx_ecosystems::Ecosystem;
 use dx_error::code::ErrorCode;
 use dx_error::{DxError, EXIT_FAILURE};
 use dx_exec_core::audit_policy;
@@ -123,6 +124,7 @@ fn load_audit(
         .map_err(|error| Failure::dependency_sets(&error))?
         .unwrap_or(Registry { sets: Vec::new() });
     let excludes = exclude::load(tree).map_err(|error| Failure::resolve(&error))?;
+    let modules = module_set(invocation.command, workspace, &registry, effective);
     let mut chosen = choose_lock_files(
         invocation.command,
         tree,
@@ -130,11 +132,13 @@ fn load_audit(
         &invocation.bazel_startup_options,
         &registry,
         effective,
+        modules.is_some(),
     )?;
-    let configured_sets: Vec<ResolvedSet> = mem::take(&mut chosen.selected)
+    let mut configured_sets: Vec<ResolvedSet> = mem::take(&mut chosen.selected)
         .into_iter()
         .map(|target| target.set)
         .collect();
+    configured_sets.extend(modules);
     let is_in_run = |set: &DependencySet| configured_sets.iter().any(|run| run.name == set.name);
     let mut broken = Vec::new();
     let mut members = Vec::new();
@@ -156,7 +160,16 @@ fn load_audit(
     let owned: BTreeSet<&str> = registry
         .sets
         .iter()
-        .flat_map(|set| set.locks.iter().chain(&set.manifests))
+        .flat_map(|set| {
+            let read_with_lock = if set.ecosystem == Ecosystem::Npm {
+                1
+            } else {
+                set.manifests.len()
+            };
+            set.locks
+                .iter()
+                .chain(set.manifests.iter().take(read_with_lock))
+        })
         .chain(&members)
         .map(String::as_str)
         .collect();

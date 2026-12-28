@@ -310,37 +310,57 @@ fn consumer_license_evaluates_the_packages_of_every_set() {
     }
 }
 
+fn security_of_a_locked_set(ecosystem: Ecosystem, name: &str) -> (i32, String, String) {
+    let set = LICENSED_SETS
+        .iter()
+        .find(|set| set.ecosystem == ecosystem)
+        .expect("set");
+    let harness = consumer_harness("unchecked-sets", &format!("{}\n", set.module), false);
+    let manifest = ecosystem.manifest_name().replace('*', "main");
+    let dir = Path::new(set.lock).parent().expect("folder");
+    harness.write_source(&dir.join(&manifest).to_string_lossy(), MANIFEST);
+    harness.write_source(
+        set.lock,
+        &hub_lock(
+            ecosystem,
+            &serde_json::json!({manifest: MANIFEST_DIGEST}),
+            (set.package, set.version),
+        ),
+    );
+    run_with(
+        &["security", "--output=json", name],
+        &clean_runner(),
+        &harness,
+    )
+}
+
 #[test]
 fn consumer_security_leaves_sets_without_an_advisory_check_out() {
-    for (name, ecosystem) in [
-        ("cols", Ecosystem::Ansible),
-        ("bicep", Ecosystem::Bicep),
-        ("zig_pkgs", Ecosystem::Zig),
-    ] {
-        let set = LICENSED_SETS
-            .iter()
-            .find(|set| set.ecosystem == ecosystem)
-            .expect("set");
-        let harness = consumer_harness("unchecked-sets", &format!("{}\n", set.module), false);
-        let manifest = ecosystem.manifest_name().replace('*', "main");
-        let dir = Path::new(set.lock).parent().expect("folder");
-        harness.write_source(&dir.join(&manifest).to_string_lossy(), MANIFEST);
-        harness.write_source(
-            set.lock,
-            &hub_lock(
-                ecosystem,
-                &serde_json::json!({manifest: MANIFEST_DIGEST}),
-                (set.package, set.version),
-            ),
-        );
-        let (code, out, err) = run_with(
-            &["security", "--output=json", name],
-            &clean_runner(),
-            &harness,
-        );
+    for (name, ecosystem) in [("cols", Ecosystem::Ansible), ("bicep", Ecosystem::Bicep)] {
+        let (code, out, err) = security_of_a_locked_set(ecosystem, name);
         assert_eq!(code, 0i32, "{name}: {out}{err}");
         assert_eq!(findings(&out), [], "{name}: {out}");
     }
+}
+
+#[test]
+fn consumer_security_says_zig_packages_are_not_checked_against_a_file_mirror() {
+    let (code, out, err) = security_of_a_locked_set(Ecosystem::Zig, "zig_pkgs");
+
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert_eq!(
+        event_codes(&json_events(&out)),
+        ["audit_not_checked"],
+        "{out}"
+    );
+    assert_eq!(
+        findings(&out),
+        [(
+            "vuln/no-advisory-coverage".to_owned(),
+            "zig/zig.lock.json".to_owned()
+        )],
+        "{out}"
+    );
 }
 
 #[test]
@@ -366,4 +386,32 @@ fn consumer_audit_names_a_broken_manifest_or_lock_of_a_set_once() {
             assert_eq!(named, 1, "{command} {broken}: {message}");
         }
     }
+}
+
+#[test]
+fn consumer_license_reports_a_locked_bazel_module_as_unknown_until_it_is_listed() {
+    let module = "module(name = \"rules_demo\")\nbazel_dep(name = \"zlib\", version = \"1.3.1\")\n";
+    let harness = consumer_harness("license-modules", module, false);
+    harness.write_source(
+        "MODULE.bazel.lock",
+        &format!(
+            r#"{{"lockFileVersion":26,"registryFileHashes":{{"https://bcr.bazel.build/modules/zlib/1.3.1/source.json":"{MANIFEST_DIGEST}"}}}}"#
+        ),
+    );
+
+    let (code, out, err) = run_with(&["license", "--output=json"], &clean_runner(), &harness);
+    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(
+        package_licenses(&out),
+        [("zlib".to_owned(), "UNKNOWN".to_owned())],
+        "{out}"
+    );
+
+    harness.write_source(
+        "license.toml",
+        "[[inventory]]\npackage = \"zlib\"\nfamily = \"bazel\"\nlicense = \"MIT\"\nversions = \"1.3.1\"\ntext_present = true\n",
+    );
+    let (listed_code, listed_out, listed_err) =
+        run_with(&["license", "--output=json"], &clean_runner(), &harness);
+    assert_eq!(listed_code, 0, "{listed_out}{listed_err}");
 }

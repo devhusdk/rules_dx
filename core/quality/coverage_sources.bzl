@@ -19,6 +19,18 @@ DxCoverageSourcesInfo = provider(
     },
 )
 
+DxLibraryCoverageInfo = provider(
+    doc = "The production sources of one library, for a test rule that names its libraries in `tested`. A test-only library has none.",
+    fields = {"files": "Depset of the instrumented files the library itself owns, without those of its dependencies."},
+)
+
+def library_coverage_info(ctx, extensions):
+    """Returns the DxLibraryCoverageInfo of a library rule for its srcs with one of the extensions, or no provider for a test-only library."""
+    if ctx.attr.testonly:
+        return []
+    own = coverage_common.instrumented_files_info(ctx, source_attributes = ["srcs"], extensions = [extension.removeprefix(".") for extension in extensions])
+    return [DxLibraryCoverageInfo(files = own.instrumented_files)]
+
 _OS = {PLATFORMS[name]["os"]: True for name in HOST_PLATFORMS}
 _CPU = {PLATFORMS[name]["cpu"]: True for name in HOST_PLATFORMS}
 _EDGE_ATTRS = ["deps", "associates", "embed", "main", "upstream", "crate", "coverage_lib", "program", "ts_project", "venv"]
@@ -67,6 +79,14 @@ def _data_files(ctx):
         if type(dep) == "Target" and InstrumentedFilesInfo in dep
     ]
 
+def _tested_files(ctx):
+    """Returns the production sources of each library in the rule's tested."""
+    return [
+        dep[DxLibraryCoverageInfo].files
+        for dep in getattr(ctx.rule.attr, "tested", None) or []
+        if DxLibraryCoverageInfo in dep
+    ]
+
 def _built(target):
     """Returns the files that building the target alone would build: its default outputs, and what an executable needs to run."""
     info = target[DefaultInfo]
@@ -81,7 +101,7 @@ def _dx_coverage_sources_aspect_impl(target, ctx):
     files = target[InstrumentedFilesInfo].instrumented_files if InstrumentedFilesInfo in target else depset()
     deps = [dep[DxCoverageSourcesInfo] for dep in _edges(ctx) if DxCoverageSourcesInfo in dep]
     data = depset(transitive = _data_files(ctx) + [dep.data for dep in deps])
-    prod = depset(transitive = [dep.prod for dep in deps] + ([] if test else [files]))
+    prod = depset(transitive = [dep.prod for dep in deps] + _tested_files(ctx) + ([] if test else [files]))
     if test:
         files = depset(transitive = [files, data])
     groups = {DX_BUILT_OUTPUT_GROUP: _built(target)}

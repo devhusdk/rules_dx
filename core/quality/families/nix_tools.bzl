@@ -7,7 +7,15 @@ visibility(["//tools/..."])
 TOOLS = [
     tool(
         id = "deadnix",
-        suppressions = markers([ignore(["deadnix: skip"], [".nix"])]),
+        suppressions = markers([
+            ignore(
+                ["deadnix: skip"],
+                [".nix"],
+                pattern = "deadnix: skip",
+                reason = "\\s",
+                template = "# deadnix: skip {reason}",
+            ),
+        ]),
         adapters = {"lint": ["nix"]},
         config = config(suffixes = [".txt"], ships_config = True, binds_base = False),
         support = [

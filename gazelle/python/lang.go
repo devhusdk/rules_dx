@@ -773,8 +773,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			bin.SetAttr("deps", []string{":" + p.name})
 			common.InheritTestonly(args.File, pythonKinds[libraryKind], r, bin)
 			needDepGroup(args, bin)
+			common.NoticeUnplacedOf(bin)
+			settings, settingsErr := djangoRefs(args.Config, args.Rel, prog.settings)
+			if settingsErr != nil {
+				rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, settingsErr)
+				return language.GenerateResult{}
+			}
 			result.Gen = append(result.Gen, bin)
-			result.Imports = append(result.Imports, common.WrapImportSet(nil))
+			result.Imports = append(result.Imports, common.WrapRefImportSet(mergeRefs(settings)))
 		}
 	}
 	for _, r := range result.Gen {

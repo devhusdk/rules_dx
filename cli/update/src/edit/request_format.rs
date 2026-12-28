@@ -22,7 +22,10 @@ pub(super) fn plan_requirement(
     let listed: Vec<_> = read
         .dependencies
         .iter()
-        .filter(|dependency| format.same_name(&dependency.name, package))
+        .filter(|dependency| {
+            format.same_name(&dependency.name, package)
+                && !format.is_set_elsewhere(&dependency.requirement)
+        })
         .collect();
     let mut wanted = BTreeSet::new();
     for dependency in &listed {

@@ -70,6 +70,13 @@
       ],
       "version": "82a5df325c8b68d7f08d78293fd541047503ddac"
     },
+    "ruzzy": {
+      "sha256": "29b9fc2e5e4bfdc349cdc5eb9bc7446b905eaadcea46501177a84fa68d872201",
+      "urls": [
+        "https://rubygems.org/downloads/ruzzy-0.8.0.gem"
+      ],
+      "version": "0.8.0"
+    },
     "simplecov": {
       "sha256": "2a22ec1759f1b8db60881a2e038758956fc69ef93ed669be0bde0678de6d0e85",
       "urls": [

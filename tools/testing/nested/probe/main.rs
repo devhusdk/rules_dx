@@ -1,7 +1,9 @@
 use std::env;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read as _, Write as _};
+use std::path::Path;
 use std::process::ExitCode;
+use std::thread;
 
 fn code(arg: Option<&String>) -> ExitCode {
     ExitCode::from(arg.and_then(|code| code.parse::<u8>().ok()).unwrap_or(0))
@@ -53,6 +55,17 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             let _bytes = io::stdin()
                 .read_to_end(&mut Vec::new())
                 .map_err(|error| format!("hold: {error}"))?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("stall") => {
+            let ready = args.get(1).ok_or("stall: name the file to create")?;
+            writeln!(io::stdout(), "built")
+                .and_then(|()| writeln!(io::stderr(), "fetching"))
+                .and_then(|()| fs::write(ready, ""))
+                .map_err(|error| format!("stall: {error}"))?;
+            while Path::new(ready).exists() {
+                thread::park();
+            }
             Ok(ExitCode::SUCCESS)
         }
         #[cfg(target_os = "linux")]

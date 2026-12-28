@@ -7,6 +7,10 @@ use crate::{ColumnEncoding, TextPosition};
 
 const TOOL: &str = "rustfmt";
 const HARMLESS: &[&str] = &["warning: rustfmt has failed to format. See previous "];
+const IGNORED_SETTING: &[&str] = &[
+    "Warning: Unknown configuration option ",
+    "Warning: can't set ",
+];
 pub const UNFORMATTABLE: &str = "unformattable";
 
 struct Notice<'input> {
@@ -70,7 +74,21 @@ pub fn parse_rustfmt(
             if notice.severity == ToolSeverity::Error {
                 return Err(ParseError::shape(TOOL, notice.title));
             }
-            expect_harmless(TOOL, notice.title, HARMLESS)?;
+            if IGNORED_SETTING
+                .iter()
+                .any(|start| notice.title.starts_with(start))
+            {
+                return Err(ParseError::shape(
+                    TOOL,
+                    format!(
+                        "the rustfmt config holds a setting that rustfmt ignores, remove or fix it: {}",
+                        notice.title
+                    ),
+                ));
+            }
+            if !notice.title.contains("` option is deprecated") {
+                expect_harmless(TOOL, notice.title, HARMLESS)?;
+            }
             continue;
         };
         let location = rustfmt_location(place)?;
@@ -142,7 +160,7 @@ fn notices(stderr: &str) -> Vec<Notice<'_>> {
         }
         let severity = if line.starts_with("error") || line.starts_with("Error") {
             ToolSeverity::Error
-        } else if line.starts_with("warning") {
+        } else if line.starts_with("warning") || line.starts_with("Warning") {
             ToolSeverity::Warning
         } else {
             continue;
@@ -444,6 +462,33 @@ mod tests {
             .expect_err(line);
             assert!(err.to_string().contains(line), "{err}");
         }
+    }
+
+    #[test]
+    fn rustfmt_fails_on_a_setting_it_ignores() {
+        for line in [
+            "Warning: can't set `imports_granularity = Crate`, unstable features are only available in nightly channel.",
+            "Warning: Unknown configuration option `no_such_option`",
+        ] {
+            let stderr = format!("{line}\n");
+            let err =
+                parse_rustfmt(b"", stderr.as_bytes(), Some(0i32), &["/s/x.rs"]).expect_err(line);
+            let message = err.to_string();
+            assert!(message.contains("rustfmt config"), "{message}");
+            assert!(message.contains(line), "{message}");
+        }
+    }
+
+    #[test]
+    fn rustfmt_accepts_a_deprecated_setting_it_still_applies() {
+        let found = parse_rustfmt(
+            b"",
+            b"Warning: the `version` option is deprecated. Use `style_edition` instead.\n",
+            Some(0i32),
+            &["/s/x.rs"],
+        )
+        .expect("parsed");
+        assert!(found.is_empty(), "{found:?}");
     }
 
     #[test]

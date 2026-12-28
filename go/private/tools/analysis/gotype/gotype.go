@@ -145,6 +145,7 @@ func check(cfg *unit.Config) result {
 		owned[path] = true
 	}
 	var typed []diagnostic
+	unowned := ""
 	collect := func(err error) {
 		var terr types.Error
 		if !errors.As(err, &terr) {
@@ -153,6 +154,9 @@ func check(cfg *unit.Config) result {
 		}
 		name := terr.Fset.Position(terr.Pos).Filename
 		if len(owned) > 0 && !owned[name] {
+			if unowned == "" {
+				unowned = position(terr.Fset, terr.Pos) + ": " + terr.Msg
+			}
 			return
 		}
 		typed = append(typed, diagnostic{Posn: position(terr.Fset, terr.Pos), Message: terr.Msg})
@@ -183,6 +187,9 @@ func check(cfg *unit.Config) result {
 	}
 	if len(res.missing) > 0 {
 		return result{failure: res.missing[0]}
+	}
+	if len(typed) == 0 && unowned != "" {
+		return result{failure: unowned}
 	}
 	if len(typed) == 0 {
 		return result{diagnostics: map[string][]diagnostic{}}

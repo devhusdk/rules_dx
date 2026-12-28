@@ -398,6 +398,17 @@ mod tests {
     }
 
     #[test]
+    fn prettier_check_keeps_its_verdict_when_it_ignores_an_option() {
+        let ignored = "[warn] Ignored unknown option { xmlWhitespaceSensitivity: \"ignore\" }.\n";
+        let clean = parse_prettier_check(ignored.as_bytes(), Some(0i32), &["a.js"]).expect("clean");
+        assert!(clean.is_empty(), "{clean:?}");
+        let dirty = format!("{ignored}[warn] a.js\n");
+        let found = parse_prettier_check(dirty.as_bytes(), Some(1i32), &["a.js"]).expect("parsed");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].file, "a.js");
+    }
+
+    #[test]
     fn prettier_native_backslash_syntax_error_names_a_file_only_on_windows() {
         let stderr = b"[error] a\\bad.json5: SyntaxError: JSON5: invalid end of input at 2:1\n";
         let files = ["a/bad.json5"];

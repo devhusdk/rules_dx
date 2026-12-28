@@ -1,0 +1,26 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//lua:defs.bzl", "lua_c_module", "lua_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+lua_c_module(
+    name = "luzer_impl",
+    lib = "@dx_luzer//:luzer_impl",
+    module = "luzer_impl",
+)
+
+lua_library(
+    name = "luzer",
+    srcs = ["@dx_luzer//:init"],
+    visibility = ["//visibility:public"],
+    deps = [":luzer_impl"],
+)
+
+module_srcs(
+    name = "module_srcs",
+    srcs = ["BUILD.bazel"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

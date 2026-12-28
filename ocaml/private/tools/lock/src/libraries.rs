@@ -7,6 +7,7 @@ use crate::sexp::{Sexp, parse};
 const PROJECT: &str = "dune-project";
 const PACKAGE_META: &str = "pkg/META";
 const SOURCES: [&str; 6] = ["ml", "mli", "mll", "mly", "re", "rei"];
+const COMPILER_COMMON: &str = "compiler-libs.common";
 const THREADS: &str = "threads";
 const TOPLEVEL: &str = "top";
 const ENTRY_POINTS: [&str; 2] = ["runner", "runner_as_ppx"];
@@ -213,6 +214,7 @@ fn dune_contents(package: &str, files: &Files) -> Contents {
             .toolchain
             .extend(library.requires.iter().filter_map(|name| {
                 match name.split('.').next().unwrap_or(name) {
+                    _ if name == COMPILER_COMMON => Some("compiler_libs".to_owned()),
                     part @ ("str" | "unix" | THREADS) => Some(part.to_owned()),
                     _ => None,
                 }
@@ -638,7 +640,7 @@ mod tests {
                 ("dune-project", ""),
                 (
                     "a/dune",
-                    "(library (name lwt_unix) (public_name lwt.unix) (wrapped false) (libraries lwt threads.posix unix) (foreign_stubs (language c)))",
+                    "(library (name lwt_unix) (public_name lwt.unix) (wrapped false) (libraries compiler-libs.common lwt threads.posix unix) (foreign_stubs (language c)))",
                 ),
                 ("a/lwt_unix.ml", ""),
                 ("b/dune", "(library (name lwt) (public_name lwt))"),
@@ -653,7 +655,7 @@ mod tests {
                 libraries: vec!["lwt".to_owned(), "unix/lwt_unix".to_owned()],
                 modules: named(&["Lwt", "Lwt_unix"]),
                 stubs: vec!["unix/lwt_unix_stubs".to_owned()],
-                toolchain: named(&["threads", "unix"]),
+                toolchain: named(&["compiler_libs", "threads", "unix"]),
                 ..Contents::default()
             }
         );

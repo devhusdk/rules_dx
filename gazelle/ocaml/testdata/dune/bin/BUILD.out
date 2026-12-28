@@ -12,7 +12,7 @@ ocaml_binary(
     main = "shop.ml",
     deps = [
         ":report",
-        "//lib:cart",
+        "//lib:shop",
     ],
 )
 

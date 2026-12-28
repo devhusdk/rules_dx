@@ -32,6 +32,8 @@ const (
 	programFile  = "main.ml"
 
 	signatureKind = "ocaml_signature"
+	libraryKind   = "ocaml_library"
+	libraryAttr   = "library"
 	testSuffix    = "_test"
 	clashSuffix   = "_ocaml"
 	writtenKey    = "ocaml_written"
@@ -40,10 +42,20 @@ const (
 var executableKinds = []string{"ocaml_bench", BinaryKind, "ocaml_fuzz_test", TestKind}
 
 var ocamlKinds = map[string]rule.KindInfo{
-	ModuleKind:    kindInfo("src"),
+	ModuleKind:    moduleInfo(),
 	BinaryKind:    kindInfo("main"),
 	TestKind:      kindInfo("main"),
 	signatureKind: {},
+	libraryKind: {
+		NonEmptyAttrs:  map[string]bool{"manifest": true},
+		MergeableAttrs: map[string]bool{"manifest": true, "module_name": true},
+	},
+}
+
+func moduleInfo() rule.KindInfo {
+	info := kindInfo("src")
+	info.MergeableAttrs[libraryAttr] = true
+	return info
 }
 
 func kindInfo(source string) rule.KindInfo {
@@ -64,7 +76,8 @@ func NewLanguage() language.Language {
 	l.SingleLang = common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    ModuleKind,
-		ExtraKinds:     []string{BinaryKind, TestKind},
+		ExtraKinds:     []string{BinaryKind, TestKind, libraryKind},
+		IndexKinds:     []string{libraryKind},
 		Kinds:          ocamlKinds,
 		DefsPackage:    "ocaml:defs.bzl",
 		ImportAttr:     "src",
@@ -95,16 +108,31 @@ func moduleName(r *rule.Rule, fallback string) string {
 	return syntax.ModuleName(fallback)
 }
 
+func importName(r *rule.Rule, module string) string {
+	return memberName(r.AttrString(libraryAttr), module)
+}
+
+func memberName(library, module string) string {
+	if library == "" || syntax.ModuleName(library) == module {
+		return module
+	}
+	return "member " + syntax.ModuleName(library) + " " + module
+}
+
 func (l *ocamlLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	switch r.Kind() {
 	case signatureKind:
 		src := path.Base(strings.ReplaceAll(r.AttrString("src"), ":", "/"))
-		return []resolve.ImportSpec{signatureSpec(moduleName(r, strings.TrimSuffix(src, interfaceExt)))}
+		return []resolve.ImportSpec{signatureSpec(importName(r, moduleName(r, strings.TrimSuffix(src, interfaceExt))))}
 	case ModuleKind:
 		if sig := r.AttrString("sig"); sig != "" && !strings.HasSuffix(sig, interfaceExt) {
 			return []resolve.ImportSpec{implementationSpec(common.CanonicalLabel(label.New(c.RepoName, f.Pkg, r.Name()), sig))}
 		}
-		return l.Indexed(r, f, []resolve.ImportSpec{moduleSpec(moduleName(r, r.Name()))})
+		return l.Indexed(r, f, []resolve.ImportSpec{moduleSpec(importName(r, moduleName(r, r.Name())))})
+	case libraryKind:
+		if module := r.AttrString("module_name"); module != "" {
+			return l.Indexed(r, f, []resolve.ImportSpec{moduleSpec(syntax.ModuleName(module))})
+		}
 	}
 	return nil
 }
@@ -168,12 +196,19 @@ func chooseProviders(found []resolve.FindResult, module string, from label.Label
 }
 
 func (l *ocamlLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	if r.Kind() == libraryKind {
+		return
+	}
 	written := common.As[writtenRule](r.PrivateAttr(writtenKey))
 	spec := l.ResolveSpecFor(c, r, from)
-	spec.WellKnown = wellKnown(c)
 	spec.Find = func(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) common.JSLookup {
 		if override, found := common.FindRuleWithOverride(c, moduleSpec(ref.Root), languageName); found {
 			return common.JSLookup{Override: override, HasOverride: true}
+		}
+		if member := importName(r, ref.Root); member != ref.Root {
+			if siblings := chooseProviders(providers(c, ix, member, from), member, from, written.deps); len(siblings) > 0 {
+				return common.JSLookup{Matches: siblings}
+			}
 		}
 		return common.JSLookup{Matches: chooseProviders(providers(c, ix, ref.Root, from), ref.Root, from, written.deps)}
 	}
@@ -181,7 +216,9 @@ func (l *ocamlLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Rem
 		return IsStdLib(module) && len(spec.Find(c, ix, common.ImportRef{Root: module}).Matches) == 0
 	}
 	guessed := make(map[string]bool)
-	if refs, ok := common.UnwrapRefImportSet(raw); ok {
+	refs, ok := common.UnwrapRefImportSet(raw)
+	spec.WellKnown = wellKnown(c, refs)
+	if ok {
 		refs = slices.Clone(refs)
 		for i, ref := range refs {
 			guessed[ref.Root] = ref.Optional
@@ -374,6 +411,39 @@ func generatedRule(args language.GenerateArgs, src source, name, kind string) *r
 	return r
 }
 
+func setLibrary(r, old *rule.Rule, dune *dunePackage, src source) {
+	if r.Kind() != ModuleKind {
+		return
+	}
+	library := dune.library(src.stem)
+	sig := r.AttrString("sig")
+	if dune == nil || !dune.builds(src.stem) || sig != "" && !strings.HasSuffix(sig, interfaceExt) {
+		library = ""
+		if old != nil {
+			library = old.AttrString(libraryAttr)
+		}
+	}
+	if library != "" {
+		r.SetAttr(libraryAttr, library)
+	}
+}
+
+func libraryRule(args language.GenerateArgs, gen []*rule.Rule, library string, manifest []string) *rule.Rule {
+	name := library
+	if taken := func(r *rule.Rule) bool { return r.Name() == library && r.Kind() != libraryKind }; slices.ContainsFunc(slices.Concat(gen, args.OtherGen), taken) {
+		name += clashSuffix
+	}
+	for _, r := range existingRules(args) {
+		if r.Kind() == libraryKind && syntax.ModuleName(r.AttrString("module_name")) == syntax.ModuleName(library) {
+			name = r.Name()
+		}
+	}
+	r := rule.NewRule(libraryKind, name)
+	r.SetAttr("manifest", manifest)
+	r.SetAttr("module_name", library)
+	return r
+}
+
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	present := make(map[string]bool, len(args.RegularFiles))
 	claimed := claimedSources(args, kinds)
@@ -391,10 +461,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	var result language.GenerateResult
 	var claimants []common.Claimant
 	dune := readDune(args, rep)
+	manifests := make(map[string][]string)
 	for _, src := range dune.sources(present, owners, impls) {
 		f := src.file
 		kind := kindOf(args, owners, dune, src, rep)
-		for _, name := range targetNames(args, owners, src, kind) {
+		for i, name := range targetNames(args, owners, src, kind) {
+			if library := dune.library(src.stem); library != "" && kind == ModuleKind && i == 0 {
+				manifests[library] = append(manifests[library], ":"+name)
+			}
 			r := generatedRule(args, src, name, kind)
 			sigFile := ""
 			if present[src.interfaceFile()] {
@@ -402,7 +476,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				r.SetAttr("sig", sigFile)
 			}
 			var prelude Prelude
-			if old := common.ExistingRule(args.File, r.Kind(), name); old != nil && enters(args, old, f) {
+			old := common.ExistingRule(args.File, r.Kind(), name)
+			if old != nil && enters(args, old, f) {
 				sig := old.AttrString("sig")
 				if _, local := common.LocalSource(args.Rel, sig); sig != "" && (!local || !strings.HasSuffix(sig, interfaceExt)) {
 					r.SetAttr("sig", sig)
@@ -412,6 +487,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				}
 				prelude = preludeOf(args.File, old)
 			}
+			setLibrary(r, old, dune, src)
 			result.Gen = append(result.Gen, r)
 			module, file, err := readModule(args, f, sigFile, prelude)
 			if err != nil {
@@ -422,17 +498,37 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			claimants = append(claimants, common.Claimant{Name: name, Source: path.Join(args.Rel, f), Kind: r.Kind()})
 		}
 	}
+	unnamed := dune.unnamedLibraries(args.RegularFiles)
+	for _, library := range unnamed {
+		if len(manifests[library]) > 0 {
+			result.Gen = append(result.Gen, libraryRule(args, result.Gen, library, manifests[library]))
+			result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
+		}
+	}
 	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
 		rep.Fail(common.InPackage(args.Rel), "ocaml: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
 	for _, r := range result.Gen {
-		if r.Kind() == ModuleKind {
+		if r.Kind() == ModuleKind || r.Kind() == libraryKind {
 			common.MarkFixtureTestonly(args, r)
 		}
 	}
 	outs := common.RuleOutputs(existingRules(args)...)
-	owns := func(r *rule.Rule) bool {
+	var owns func(r *rule.Rule) bool
+	gone := func(target string) bool {
+		name, local := common.LocalSource(args.Rel, target)
+		named := func(r *rule.Rule) bool { return r.Name() == name }
+		return local && !slices.ContainsFunc(result.Gen, named) && !slices.ContainsFunc(existingRules(args), func(r *rule.Rule) bool {
+			return named(r) && (r.Kind() != ModuleKind || !owns(r))
+		})
+	}
+	owns = func(r *rule.Rule) bool {
+		if r.Kind() == libraryKind {
+			library, manifest := r.AttrString("module_name"), common.ExprSources(args.File, r.Attr("manifest"))
+			named := dune.names(library) && !slices.Contains(unnamed, library)
+			return library != "" && (named || len(manifest) > 0 && !slices.ContainsFunc(manifest, func(target string) bool { return !gone(target) }))
+		}
 		attr := entryAttr(r)
 		unread := r.Attr(attr) != nil && len(common.ExprSources(args.File, r.Attr(attr))) == 0
 		return r.Kind() != signatureKind && !unread && !slices.ContainsFunc(entrySources(args, r), func(src string) bool {

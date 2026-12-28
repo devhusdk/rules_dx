@@ -12,7 +12,8 @@ ocaml_test(
     main = "test_stock.ml",
     deps = [
         ":check",
-        "//lib:stock",
+        "//lib:shop",
+        "//store",
     ],
 )
 

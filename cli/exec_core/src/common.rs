@@ -828,6 +828,9 @@ pub fn findings_summary(diagnostics: &[DiagnosticEvent], targets: usize) -> Stri
         count(Severity::Warning),
         count(Severity::Info),
     );
+    if diagnostics.is_empty() && targets == 0 {
+        return "nothing checked: no selected target has this check".to_owned();
+    }
     if diagnostics.is_empty() {
         return format!("no findings in {targets} target(s)");
     }

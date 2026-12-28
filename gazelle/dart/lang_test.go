@@ -143,7 +143,7 @@ func TestHelpersGoOnlyToTheEntriesThatReachThem(t *testing.T) {
 				notices = append(notices, common.BuildNotice{Path: file, Message: file + reason})
 			}
 			if got := common.TakeSkippedFiles(); !slices.Equal(got, notices) {
-				t.Errorf("notices = %q, want %q", got, notices)
+				t.Errorf("notices = %v, want %v", got, notices)
 			}
 		})
 	}
@@ -173,7 +173,7 @@ func TestHelpersOfAProgramWithoutATargetAreNamed(t *testing.T) {
 				t.Fatalf("errors: %v", errs)
 			}
 			if got := common.TakeSkippedFiles(); !slices.Equal(got, tc.want) {
-				t.Errorf("notices = %q, want %q\n%s", got, tc.want, strings.Join(summary(result), "\n"))
+				t.Errorf("notices = %v, want %v\n%s", got, tc.want, strings.Join(summary(result), "\n"))
 			}
 		})
 	}

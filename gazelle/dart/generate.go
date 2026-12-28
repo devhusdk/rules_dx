@@ -81,7 +81,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	if !hasPubspec {
 		adopt.join("")
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""), writtenMetadata(args.File)...)
+		result := common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""), writtenMetadata(args.File)...)
+		noticeOrphanMetadata(args, kinds, result.Empty)
+		return result
 	}
 	content, err := common.ReadSource(filepath.Join(args.Dir, pubManifestFile))
 	if err != nil {
@@ -349,6 +351,18 @@ func noticeUnreached(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 func namesApp(file *rule.File, name string) bool {
 	existing := common.ExistingRule(file, FlutterTestKind, name)
 	return existing != nil && existing.Attr("app") != nil
+}
+
+func noticeOrphanMetadata(args language.GenerateArgs, kinds map[string]rule.KindInfo, removed []*rule.Rule) {
+	metadata := common.ExistingRule(args.File, MetadataKind, MetadataName)
+	if metadata == nil || metadata.ShouldKeep() || !common.NewEntries(args, kinds).Unedited(metadata) || common.IsFile(args.Config, path.Join(args.Rel, pubManifestFile)) ||
+		slices.ContainsFunc(removed, func(r *rule.Rule) bool { return r.Kind() == MetadataKind && r.Name() == MetadataName }) {
+		return
+	}
+	if files, err := dartFiles(args, "."); err == nil && len(files) == 0 {
+		return
+	}
+	common.NoticeStays(args.File, metadata, path.Join(args.Rel, pubManifestFile)+" does not exist")
 }
 
 func newMetadata(name string) *rule.Rule {

@@ -164,6 +164,10 @@ What `dx generate` reads and skips:
   `extra_applications:`. They fill `app_version`, `app_module`, `app_env` and
   `extra_apps` when the rule has none, and `app_name` when the application is
   not named like the rule.
+- The packages in `deps:` of `mix.exs` go in the `deps` of the `elixir_app`,
+  also when no code names them, because Mix starts them with your application.
+  Packages only for `:test` go in the `elixir_test`. It leaves out packages
+  only for `:dev`, and those with `app: false` or `runtime: false`.
 - It also reads the [optional modules](#calls-to-optional-modules) and the
   [escript](#run-a-program) from `mix.exs`.
 - When the directory has `config/config.exs`, it lists the `.exs` files of
@@ -296,10 +300,6 @@ is set.
 - Arguments after `--` are in `System.argv()`.
 - Set variables with `env`, or pass on your own with `env_inherit`.
 - Restart it after a code change. Phoenix's code reloader does not run.
-- `dx generate` leaves out a package that only your configuration names. Add it
-  to `deps` of the app with `# keep`. For a new Phoenix app these are
-  `@hex//esbuild` and `@hex//tailwind`: without them the server restarts every
-  few seconds.
 - It does not build the files in `assets/`, so a new Phoenix app shows its pages
   without styles.
 

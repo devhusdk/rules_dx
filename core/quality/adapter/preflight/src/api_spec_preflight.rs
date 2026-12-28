@@ -237,6 +237,11 @@ pub fn ref_target(from: &str, reference: &str) -> Result<Option<String>, String>
         .ok_or_else(|| format!("$ref {reference} escapes the workspace"))
 }
 
+fn is_document(file: &str) -> bool {
+    file.rsplit_once('.')
+        .is_some_and(|(_, extension)| matches!(extension, "yaml" | "yml" | "json"))
+}
+
 #[must_use]
 pub fn check_root(root: &str, docs: &BTreeMap<String, String>) -> Vec<Problem> {
     let mut problems = Vec::new();
@@ -283,7 +288,7 @@ pub fn check_root(root: &str, docs: &BTreeMap<String, String>) -> Vec<Problem> {
             match ref_target(&file, &reference) {
                 Ok(None) => {}
                 Ok(Some(target)) if docs.contains_key(&target) => {
-                    if seen.insert(target.clone()) {
+                    if is_document(&target) && seen.insert(target.clone()) {
                         queue.push_back(target);
                     }
                 }
@@ -506,6 +511,23 @@ mod tests {
                 "api/schemas/pet.yaml",
                 "Pet:\n  $ref: '#/Other'\nOther: {}\n",
             ),
+        ]);
+        let actual = check_root("api/root.yaml", &files);
+        assert!(actual.is_empty(), "{actual:?}");
+    }
+
+    #[test]
+    fn api_spec_reads_only_yaml_and_json_refs() {
+        let files = docs(&[
+            (
+                "api/root.yaml",
+                "openapi: 3.1.0\nx:\n  $ref: samples/get.cs\ny:\n  $ref: docs/about.md\n",
+            ),
+            (
+                "api/samples/get.cs",
+                "class Get {\n  string a = \"$ref: {\";\n}\n",
+            ),
+            ("api/docs/about.md", "- [a](b)\n: : :\n"),
         ]);
         let actual = check_root("api/root.yaml", &files);
         assert!(actual.is_empty(), "{actual:?}");

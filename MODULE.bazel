@@ -33,6 +33,7 @@ single_version_override(
         "//patches:rules_rs/select_labels.patch",
         "//patches:rules_rs/nested_path_dependencies.patch",
         "//patches:rules_rs/registered_toolchains_lazy.patch",
+        "//patches:rules_rs/path_dependency_aliases.patch",
     ],
     version = "0.2.7",
 )

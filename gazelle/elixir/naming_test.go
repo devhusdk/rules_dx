@@ -40,6 +40,29 @@ def project, do: [app: :e, env: [ignored: 1]]`, Mix{App: "e", ExtraApps: []strin
 		{"interpolated version", `def project, do: [app: :z, version: "#{@v}-dev"]`, Mix{App: "z"}},
 		{"undefined allowed", `@optional [Plug.Cowboy, :ssl]
 def project, do: [elixirc_options: [no_warn_undefined: @optional], xref: [exclude: [{A.B, :c, 2}, Plug.Cowboy]]]`, Mix{NoWarnUndefined: []string{":ssl", "Plug.Cowboy", "{A.B, :c, 2}"}}},
+		{"packages", `def project, do: [app: :p, deps: deps() ++ test_deps() ++ extra(Mix.env()), docs: [extras: []]]
+  defp deps do
+    dev = {:dev_tool, "~> 1.0", only: :dev}
+    [
+      {:req, "~> 0.5"},
+      dev,
+      {:bandit, version(), [optional: true]},
+      {:shared, in_umbrella: true},
+      {:sentry, "~> 10.0", only: [:dev, :prod]},
+      {:esbuild, "~> 0.8", runtime: Mix.env() == :dev},
+      {:telemetry, "~> 1.0", runtime: true},
+      {:heroicons, github: "tailwindlabs/heroicons", app: false},
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:lazy_html, ">= 0.1.0", only: :test},
+      {:floki, "~> 0.36", only: ~w(dev test)a}
+    ]
+  end
+  defp test_deps, do: [{:mox, "~> 1.0", only: [:test]}]
+  defp extra(:dev), do: [{:never, "~> 1.0"}]
+  defp other, do: [{:unused, "~> 1.0"}]
+`, Mix{App: "p", Deps: []string{"bandit", "esbuild", "req", "sentry", "shared", "telemetry"}, TestDeps: []string{"floki", "lazy_html", "mox"}}},
+		{"packages in an attribute", `@deps [{:req, "~> 0.5"}]
+def project, do: [app: :p, deps: @deps, xref: [{:not_a_package, 1}]]`, Mix{App: "p", Deps: []string{"req"}}},
 		{"computed undefined", `def project, do: [elixirc_options: [no_warn_undefined: optional()], xref: [exclude: [skip()]]]`, Mix{}},
 	}
 	for _, tc := range cases {

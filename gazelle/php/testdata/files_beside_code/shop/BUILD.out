@@ -1,0 +1,25 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//php:defs.bzl", "php_library", "php_test")
+
+php_library(
+    name = "shop",
+    srcs = ["src/Settings.php"],
+    data = [
+        "src/settings.txt",
+        "//shop/config:yaml_files",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+php_test(
+    name = "settings_test",
+    srcs = ["tests/SettingsTest.php"],
+    data = ["tests/fixtures/want.txt"],
+    deps = [":shop"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -33,6 +33,7 @@ func Parse(content []byte) common.ParsedSource {
 	src.TestHelper = onlyAbstract(tree)
 	src.TestCases = common.HasTestCases(tree, "superclass")
 	src.TestClasses = testClasses(tree)
+	src.Definitions = definitions(tree)
 	return src
 }
 
@@ -53,6 +54,19 @@ func outerClasses(tree *treesitter.Tree) []string {
 	})
 	maps.DeleteFunc(outer, func(name string, _ bool) bool { return declared[name] })
 	return slices.Sorted(maps.Keys(outer))
+}
+
+func definitions(tree *treesitter.Tree) []string {
+	if tree.Root == nil {
+		return nil
+	}
+	var names []string
+	for _, n := range tree.Root.Children() {
+		if name := tree.FirstChild(n, "identifier"); name != nil && slices.Contains(typeKinds, tree.Type(n)) {
+			names = append(names, tree.Text(name))
+		}
+	}
+	return names
 }
 
 var typeKinds = []string{"class_declaration", "interface_declaration", "enum_declaration", "record_declaration", "annotation_type_declaration"}

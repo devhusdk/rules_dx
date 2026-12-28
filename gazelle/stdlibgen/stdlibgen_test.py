@@ -1,5 +1,6 @@
 """Checks the names stdlibgen writes for each mode."""
 
+import os
 import struct
 import tempfile
 import unittest
@@ -26,6 +27,11 @@ def class_file(public: list[str], private: list[str]) -> bytes:
         + methods
         + struct.pack(">H", 0)
     )
+
+
+def assembly(variable: str) -> str:
+    """Return the compiled library among the files the variable lists."""
+    return next(f for f in os.environ[variable].split() if f.endswith(".dll"))
 
 
 class StdlibgenTest(unittest.TestCase):
@@ -117,6 +123,20 @@ class StdlibgenTest(unittest.TestCase):
                 out = self.root / "out.txt"
                 stdlibgen.main([mode, str(out), *inputs])
                 assert out.read_text(encoding="utf-8") == want
+
+    def test_reads_public_namespaces_of_assemblies(self) -> None:
+        """Only namespaces with a public type count, with the ones that hold them."""
+        names = stdlibgen.collect("namespaces", [assembly("SHAPES")])
+        assert names == {"Shapes", "Shapes.Round"}
+
+    def test_reads_fsharp_modules(self) -> None:
+        """Public modules count, nested and suffixed ones by their source names."""
+        names = stdlibgen.collect("fsharp", [assembly("TOOLS")])
+        sample = "Microsoft.FSharp.Sample"
+        public = {f"{sample}{m}" for m in ("", ".BoxModule", ".Outer", ".Outer.Inner")}
+        public |= {"Microsoft", "Microsoft.FSharp"}
+        short = {n.removeprefix("Microsoft.") for n in public if "FSharp" in n}
+        assert names == public | short
 
 
 if __name__ == "__main__":

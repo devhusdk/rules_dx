@@ -1,5 +1,13 @@
 {
   "archives": {
+    "aspnetcore_ref": {
+      "sha256": "536a5e42351c018a34915986a9f6798845f879d0cca01454037ad8625af478d1",
+      "type": "zip",
+      "urls": [
+        "https://api.nuget.org/v3-flatcontainer/microsoft.aspnetcore.app.ref/11.0.1/microsoft.aspnetcore.app.ref.11.0.1.nupkg"
+      ],
+      "version": "11.0.1"
+    },
     "csharpier": {
       "sha256": "87089e1284137004f2299219ec241258034f06ffa9112860e9c0d75391087b15",
       "type": "zip",
@@ -16,6 +24,14 @@
       ],
       "version": "8.1.1"
     },
+    "fsharp_core": {
+      "sha256": "c08223a9d32beb5282ea43676aa8475fe5dd45b91bd5637c41b9f9f0056b6e3f",
+      "type": "zip",
+      "urls": [
+        "https://api.nuget.org/v3-flatcontainer/fsharp.core/11.0.102/fsharp.core.11.0.102.nupkg"
+      ],
+      "version": "11.0.102"
+    },
     "libfuzzer_dotnet": {
       "sha256": "c7e8281f29072c9a067d703aeeaaf8aa6b7b063cba2d3bd67cb8d85a48fa7c94",
       "strip_prefix": "libfuzzer-dotnet-bd39d4e88d715ab460a929943645be2a186cde52",
@@ -23,6 +39,14 @@
         "https://github.com/Metalnem/libfuzzer-dotnet/archive/bd39d4e88d715ab460a929943645be2a186cde52.tar.gz"
       ],
       "version": "bd39d4e88d715ab460a929943645be2a186cde52"
+    },
+    "netcore_ref": {
+      "sha256": "bfac48f29c233676ff6e96e74f79f7e63cff0ba39bae052ba5ce4fc5a70ca497",
+      "type": "zip",
+      "urls": [
+        "https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.ref/11.0.1/microsoft.netcore.app.ref.11.0.1.nupkg"
+      ],
+      "version": "11.0.1"
     },
     "rules_dotnet": {
       "sha256": "aff55abade9f0327149075fbfd0c477c86f7e65a0e087b1dd2797445ecfb4b05",

@@ -1745,6 +1745,12 @@ dx_pins.archive(
     pins = "//cuda:pins.json",
 )
 dx_pins.archive(
+    name = "dx_aspnetcore_ref",
+    build = "//dotnet/private:ref_assemblies.BUILD.bazel",
+    key = "aspnetcore_ref",
+    pins = "//dotnet:pins.json",
+)
+dx_pins.archive(
     name = "dx_csharpier",
     build = "//dotnet/private:csharpier.BUILD.bazel",
     key = "csharpier",
@@ -1754,6 +1760,18 @@ dx_pins.archive(
     name = "dx_fantomas",
     build = "//dotnet/private:fantomas.BUILD.bazel",
     key = "fantomas",
+    pins = "//dotnet:pins.json",
+)
+dx_pins.archive(
+    name = "dx_fsharp_core",
+    build = "//dotnet/private:fsharp_core.BUILD.bazel",
+    key = "fsharp_core",
+    pins = "//dotnet:pins.json",
+)
+dx_pins.archive(
+    name = "dx_netcore_ref",
+    build = "//dotnet/private:ref_assemblies.BUILD.bazel",
+    key = "netcore_ref",
     pins = "//dotnet:pins.json",
 )
 dx_pins.archive(
@@ -2728,6 +2746,7 @@ use_repo(
     "cosign_windows_x86_64",
     "cuda_redistrib_json",
     "dx_archive_starlark",
+    "dx_aspnetcore_ref",
     "dx_cmake__linux_arm64",
     "dx_cmake__linux_x86_64",
     "dx_cmake__macos_arm64",
@@ -2756,6 +2775,7 @@ use_repo(
     "dx_fortran_toolchains__linux_arm64",
     "dx_fortran_toolchains__linux_x86_64",
     "dx_fortran_toolchains__macos_arm64",
+    "dx_fsharp_core",
     "dx_gazelle_cc",
     "dx_gcc_toolchain",
     "dx_gradle",
@@ -2798,6 +2818,7 @@ use_repo(
     "dx_luafilesystem",
     "dx_luals",
     "dx_msys2__windows_x86_64",
+    "dx_netcore_ref",
     "dx_ninja__linux_arm64",
     "dx_ninja__linux_x86_64",
     "dx_ninja__macos_arm64",

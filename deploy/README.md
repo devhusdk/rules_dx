@@ -1448,11 +1448,15 @@ image runs the base's own, or the `runtime` layer's.
   binary, or the app a `python`, `java`, `node` or `dotnet` base runs.
 - `base`: the base image. `static` or `cc`, the distroless images in
   [Base images](#base-images), or `python`, `java`, `node` or `dotnet`.
+  `dotnet` has no ASP.NET Core, also with `runtime = True`, so an app that
+  needs it does not start.
   Without it, the image uses `static` when the binary can start there and
   `cc` when the binary needs glibc.
 - `main`: the entry script of a `python` or `node` base. Defaults to the
   binary's package and name with `.py` or `.js`, so `//app:server` runs
-  `app/server.py` and `//app/server` runs `app/server/server.py`. A `dotnet`
+  `app/server.py` and `//app/server` runs `app/server/server.py`. Set it to the
+  workspace path of the script when the script has another name. The build does
+  not notice a wrong path, and the container then stops at once. A `dotnet`
   base runs the assembly the binary builds, whatever its name and framework.
   Set `main` to the workspace path of another assembly in the binary's
   runfiles to run that one instead.
@@ -1479,10 +1483,19 @@ Linux-target Rust and cc toolchains.
 
 Use `oci_image` when you choose the layers of a container image yourself. It is
 the `oci_image` of the `rules_oci` module, and also checks the image config.
-[Base images](#base-images) shows how to declare `@static_base`.
+[Base images](#base-images) shows how to declare `@static_base`. `pkg_tar` makes
+a layer from the files you list. It comes from the `rules_pkg` module, so add
+`bazel_dep(name = "rules_pkg", version = "1.4.0")` to `MODULE.bazel`.
 
 ```starlark
 load("@rules_dx//deploy:defs.bzl", "oci_image")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+
+pkg_tar(
+    name = "hello_layer",
+    srcs = [":hello"],
+    package_dir = "/app",
+)
 
 oci_image(
     name = "image",

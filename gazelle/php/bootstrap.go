@@ -66,8 +66,8 @@ func bootstrapSpec(file string) resolve.ImportSpec {
 	return resolve.ImportSpec{Lang: languageName, Imp: "bootstrap //" + file}
 }
 
-func planTest(args language.GenerateArgs, src string) (common.PlannedRule, error) {
-	planned, err := common.PlanTest(TestKind, src, TestTargetName, parseTestImports)
+func planTest(args language.GenerateArgs, src, name string) (common.PlannedRule, error) {
+	planned, err := common.PlanTest(TestKind, src, func(string) (string, error) { return name, nil }, parseTestImports)
 	if err != nil {
 		return planned, err
 	}

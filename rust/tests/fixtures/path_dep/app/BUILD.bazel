@@ -8,10 +8,15 @@ package(default_testonly = True)
 rust_library(
     name = "app",
     srcs = ["src/lib.rs"],
-    aliases = aliases() | {"//rust/tests/fixtures/path_dep/narrow": "slim"},
+    aliases = aliases() | {
+        "//rust/tests/fixtures/path_dep/narrow": "slim",
+        "//rust/tests/fixtures/path_dep/sum:shop_sum": "added",
+    },
     deps = [
         "//rust/tests/fixtures/path_dep/narrow",
         "//rust/tests/fixtures/path_dep/outside:outer",
+        "//rust/tests/fixtures/path_dep/sum:shop_sum",
+        "//rust/tests/fixtures/path_dep/tally:shop_tally",
         "//rust/tests/fixtures/path_dep/wide",
         "@dx_rust_fixture_crates//anyhow",
     ],

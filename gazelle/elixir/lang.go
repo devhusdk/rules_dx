@@ -195,6 +195,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if externalErr != nil {
 			return fail("%v", externalErr)
 		}
+		imports = append(imports, appRefs(mix.Deps...)...)
 		data, dataErr := compileData(args, lib, infos)
 		if dataErr != nil {
 			return fail("%v", dataErr)
@@ -241,9 +242,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 		r := rule.NewRule(TestKind, testName)
 		r.SetAttr("srcs", tests)
+		imports = append(imports, appRefs(mix.TestDeps...)...)
 		if len(names) == 1 {
-			underTest := common.ErlangAppImport + mix.App
-			imports = append(imports, common.ImportRef{Spec: underTest, Root: underTest, Optional: true})
+			imports = append(imports, appRefs(mix.App)...)
 		}
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(imports))
@@ -253,6 +254,15 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
 	return common.MergeStaleOwned(args, result, kinds, ownsNothingBut(slices.Concat(lib, tests)...), writtenEscripts(args.File)...)
+}
+
+func appRefs(apps ...string) []common.ImportRef {
+	refs := make([]common.ImportRef, 0, len(apps))
+	for _, app := range apps {
+		name := common.ErlangAppImport + app
+		refs = append(refs, common.ImportRef{Spec: name, Root: name, Optional: true})
+	}
+	return refs
 }
 
 func escriptRule(name, app, mainModule string) *rule.Rule {

@@ -10,6 +10,9 @@ use std::process::Command;
 
 use dx_path_resolve::Resolver;
 
+#[cfg(unix)]
+use crate::own_tree;
+
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Item {
     Arg(String),
@@ -21,6 +24,7 @@ pub(crate) enum Item {
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Descriptor {
+    pub copies: Vec<String>,
     pub default_args: Vec<String>,
     pub env: Vec<(String, String)>,
     pub env_default: Vec<(String, String)>,
@@ -90,6 +94,11 @@ fn parse_line(descriptor: &mut Descriptor, line: &str) -> io::Result<()> {
             return Err(bad(format!("path line has an empty key: {line}")));
         }
         descriptor.items.push(Item::Path(value.to_owned()));
+    } else if let Some(value) = line.strip_prefix("copy=") {
+        if value.is_empty() {
+            return Err(bad(format!("copy line has an empty key: {line}")));
+        }
+        descriptor.copies.push(value.to_owned());
     } else if let Some(value) = line.strip_prefix("prefixed=") {
         let (prefix, key) = pair(line, value)?;
         descriptor.items.push(Item::Prefixed(prefix, key));
@@ -146,6 +155,7 @@ pub(crate) fn parse(text: &str) -> io::Result<Descriptor> {
         return Err(bad("default_arg lines need a verb line"));
     }
     let bare = descriptor.items.is_empty()
+        && descriptor.copies.is_empty()
         && descriptor.verbs.is_empty()
         && descriptor.default_args.is_empty()
         && descriptor.unset.is_empty()
@@ -496,16 +506,30 @@ pub(crate) fn run_with(
         stdio::eprint_line(format_args!("{message}"));
         return Ok(2);
     }
-    let found = resolver?;
+    let (found, moved) = in_own_tree(resolver?, &descriptor)?;
     let mut plan = plan(&found, &descriptor, &|name| var_os(name))?;
     plan.args = arguments(&descriptor, mem::take(&mut plan.args), user_args);
-    let child = child_env(&found, &descriptor, &|name| var_os(name))?;
+    let mut child = child_env(&found, &descriptor, &|name| var_os(name))?;
+    child.extend(moved);
     start(&plan, &descriptor.unset, &child, found.env()).map_err(|error| {
         io::Error::new(
             error.kind(),
             format!("cannot run {}: {error}", plan.program.display()),
         )
     })
+}
+
+type Moved = (Resolver, Vec<(String, OsString)>);
+
+#[cfg(unix)]
+fn in_own_tree(resolver: Resolver, descriptor: &Descriptor) -> io::Result<Moved> {
+    let own = own_tree::enter(&resolver, &descriptor.copies, &|name| var_os(name))?;
+    Ok(own.map_or((resolver, Vec::new()), |tree| (tree.resolver, tree.env)))
+}
+
+#[cfg(windows)]
+fn in_own_tree(resolver: Resolver, _descriptor: &Descriptor) -> io::Result<Moved> {
+    Ok((resolver, Vec::new()))
 }
 
 #[cfg(unix)]

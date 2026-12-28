@@ -32,7 +32,7 @@ def pinned_patches(
 ) -> list[str]:
     """Return the path in patches/ of each patch that a pinned source names."""
     found: list[str] = []
-    for source in pins["sources"].values():
+    for source in (*pins.get("sources", {}).values(), *pins.get("tools", {}).values()):
         labels = source.get("patches", [])
         assert isinstance(labels, list)
         found += [
@@ -46,8 +46,10 @@ def pinned_patches(
 def applied_patches() -> list[str]:
     """Return the path in patches/ of each patch MODULE.bazel or a pinned source applies."""
     module = json.loads(Path(os.environ["MODULE_PATCHES"]).read_text(encoding="utf-8"))
-    pins = json.loads(Path(os.environ["PINS"]).read_text(encoding="utf-8"))
-    return cast("list[str]", module["applied"]) + pinned_patches(pins)
+    applied = cast("list[str]", module["applied"])
+    for path in os.environ["PINS"].split():
+        applied += pinned_patches(json.loads(Path(path).read_text(encoding="utf-8")))
+    return applied
 
 
 def reason(patch_text: str) -> str | None:
@@ -142,6 +144,8 @@ class TestAppliedPatches:
         ]
         pins = {"sources": {"x": {"patches": labels}, "y": {"kind": "archive"}}}
         assert pinned_patches(pins) == ["x/a.patch", "y/b.patch"]
+        tools = {"tools": {"z": {"patches": ["//patches:z/c.patch"]}}}
+        assert pinned_patches(tools) == ["z/c.patch"]
 
     def test_no_patch_edits_a_dropped_file(self) -> None:
         """Check no patch edits a file its archive drops."""

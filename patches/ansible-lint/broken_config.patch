@@ -1,0 +1,120 @@
+Upstream: held (ansible/ansible-lint)
+Why: A config that is not YAML, or an ignored path without a rule, ended in a traceback.
+--- a/ansiblelint/cli.py
++++ b/ansiblelint/cli.py
+@@ -9,6 +9,8 @@
+ from argparse import Namespace
+ from pathlib import Path
+ from typing import TYPE_CHECKING, Any
++
++import yaml
+ 
+ from ansiblelint.config import (
+     DEFAULT_KINDS,
+@@ -25,7 +27,12 @@
+     find_project_root,
+     normpath,
+ )
+-from ansiblelint.loaders import IGNORE_FILE
++from ansiblelint.loaders import (
++    IGNORE_FILE,
++    IgnoreFileError,
++    load_ignore_txt,
++    yaml_load_safe,
++)
+ from ansiblelint.output import console_stderr
+ from ansiblelint.schemas.main import validate_file_schema
+ from ansiblelint.yaml_utils import clean_json
+@@ -64,6 +71,7 @@
+ 
+ def _fatal_config_error(msg: str) -> None:
+     """Log a fatal configuration error and terminate the process."""
++    msg = msg.replace(f"{Path.cwd().resolve().as_posix()}/", "")
+     if any(
+         isinstance(h, logging.FileHandler)
+         and h.baseFilename != os.path.abspath(os.devnull)
+@@ -72,6 +80,25 @@
+         _logger.error(msg)
+     console_stderr.print(f"[error]{msg}[/]")
+     sys.exit(RC.INVALID_CONFIG)
++
++
++def _require_yaml(file: Lintable) -> None:
++    """Stop with the place of the mistake in a config file that is not YAML."""
++    text = file.content
++    try:
++        yaml_load_safe(text)
++    except yaml.MarkedYAMLError as error:
++        mark = error.problem_mark
++        line, column = mark.line, mark.column
++        reason = ": ".join(filter(None, (error.context, error.problem)))
++    except yaml.reader.ReaderError as error:
++        before = text.encode()[: error.position].decode()
++        line = before.count("\n")
++        column, reason = len(before.rpartition("\n")[2]), error.reason
++    else:
++        return
++    path = file.abspath.resolve().as_posix()
++    _fatal_config_error(f"{path}:{line + 1}:{column + 1}: invalid YAML: {reason}")
+ 
+ 
+ def _resolve_config_project_dir(config: dict[str, Any], config_path: str) -> None:
+@@ -113,6 +140,7 @@
+         base_kind="text/yaml",
+     )
+ 
++    _require_yaml(config_lintable)
+     for error in validate_file_schema(config_lintable):
+         _fatal_config_error(f"Invalid configuration file {config_path}. {error}")
+ 
+@@ -669,6 +697,10 @@
+ 
+     # Compute final verbosity level by subtracting -q counter.
+     options.verbosity -= options.quiet
++    try:
++        load_ignore_txt(config.ignore_file)
++    except IgnoreFileError as error:
++        _fatal_config_error(str(error))
+     return config
+ 
+ 
+--- a/ansiblelint/loaders.py
++++ b/ansiblelint/loaders.py
+@@ -84,6 +84,10 @@
+     return ignore_file
+ 
+ 
++class IgnoreFileError(Exception):
++    """A line of the ignore file cannot be read."""
++
++
+ def _parse_ignore_file(
+     ignore_file: str,
+     result: defaultdict[str, set[IgnoreRule]],
+@@ -91,7 +95,7 @@
+     """Parse an ignore file, populating result in place."""
+     with open(ignore_file, encoding="utf-8") as ignore_file_h:
+         _logger.debug("Loading ignores from '%s'", ignore_file)
+-        for line in ignore_file_h:
++        for number, line in enumerate(ignore_file_h, start=1):
+             entry = line.split("#")[0].rstrip()
+             if not entry:
+                 continue
+@@ -104,6 +108,9 @@
+             except ValueError as exc:  # pragma: no cover
+                 msg = f"Unable to parse line '{line}' from {ignore_file} file."
+                 raise RuntimeError(msg) from exc
++            except IndexError as exc:
++                msg = f"{ignore_file}:{number}: a rule is missing after the path {path!r}"
++                raise IgnoreFileError(msg) from exc
+ 
+ 
+ def load_ignore_txt(filepath: Path | None = None) -> dict[str, set[IgnoreRule]]:
+@@ -118,6 +125,7 @@
+ 
+ __all__ = [
+     "IGNORE_FILE",
++    "IgnoreFileError",
+     "IgnoreRule",
+     "IgnoreRuleQualifier",
+     "YAMLError",

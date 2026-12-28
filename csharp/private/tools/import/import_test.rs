@@ -234,6 +234,35 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_packages_config_beside_an_sdk_project_is_not_read() {
+        let config = r#"<packages><package id="Moq" version="4.0.0" /></packages>"#;
+        let tests = sdk(
+            NET10,
+            r#"<PackageReference Include="Serilog" Version="4.10.0" />
+<Reference Include="Old"><HintPath>..\packages\Old.1.0.0\lib\Old.dll</HintPath></Reference>"#,
+        );
+        let imported = import(
+            &[
+                ("tests/Tests.csproj", &tests),
+                ("tests/packages.config", config),
+            ],
+            &["tests/Tests.csproj", "tests/packages.config"],
+        )
+        .unwrap();
+        assert_eq!(
+            packages(&imported),
+            [r#"<PackageVersion Include="Serilog" Version="4.10.0" />"#]
+        );
+        assert_eq!(
+            left(&imported),
+            [
+                "tests/Tests.csproj: the local library ../packages/Old.1.0.0/lib/Old.dll",
+                "tests/packages.config: its packages, which .NET ignores because the project beside it uses PackageReference",
+            ]
+        );
+    }
+
     fn settings(imported: &Imported, folder: &str) -> Vec<String> {
         let found = imported.attributes.get(folder);
         found

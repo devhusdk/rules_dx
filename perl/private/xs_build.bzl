@@ -76,7 +76,7 @@ def _cpan_xs_build_impl(ctx):
             transitive = [runtime.runtime, runtime.xs_headers, cc_toolchain.all_files, depset([ctx.executable._make])],
         ),
         outputs = [blib],
-        env = {"LC_ALL": "C"},
+        env = tools.cc.env | tools.ld.env | {"LC_ALL": "C"},
         execution_requirements = {"block-network": "1"},
         progress_message = "Building the CPAN distribution of %{label}",
         toolchain = EXEC_PERL,

@@ -147,7 +147,12 @@ for my $name ( sort keys %builtins ) {
 }
 my $make = absolute( $config->{make} );
 
+# Why: Bazel sets these on macOS from the Xcode environment of the C toolchain.
+my %xcode = map { $_ => $ENV{$_} }
+    grep { defined $ENV{$_} } qw(DEVELOPER_DIR SDKROOT);
+
 local %ENV = (
+    %xcode,
     CC       => $cc,
     HOME     => $temp,
     LC_ALL   => 'C',

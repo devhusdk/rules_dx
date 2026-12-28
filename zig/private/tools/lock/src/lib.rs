@@ -9,7 +9,7 @@ use lzma_rust2::XzReader;
 use manifest::Manifest;
 use package_hash::{Contents, PackageHash, Root};
 use ruzstd::decoding::StreamingDecoder;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
 use std::fs;
@@ -24,6 +24,8 @@ const GIT_HOSTS: [(&str, &str); 4] = [
     ("codeberg.org", "archive"),
     ("git.sr.ht", "archive"),
 ];
+
+const IMPORT: &str = "zig_import";
 
 const MEMBER_LIMIT: u64 = 8 << 20i32;
 
@@ -41,6 +43,12 @@ pub struct Dependency {
     pub hash: String,
     pub name: String,
     pub url: String,
+}
+
+impl Dependency {
+    fn key(&self) -> Key {
+        (self.name.clone(), self.hash.clone())
+    }
 }
 
 pub struct Zig<'a> {
@@ -64,62 +72,7 @@ struct Described {
     strip_prefix: String,
 }
 
-struct Wanted {
-    by: Option<String>,
-    dependency: Dependency,
-}
-
-struct Selection {
-    pending: VecDeque<String>,
-    wanted: BTreeMap<String, Wanted>,
-}
-
-impl Selection {
-    fn add(&mut self, dependency: Dependency, by: &str, manifest: &str) -> Result<(), Error> {
-        let name = dependency.name.clone();
-        if let Some(first) = self.wanted.get(&name) {
-            let declared = &first.dependency.hash;
-            if declared.is_empty() || *declared == dependency.hash {
-                return Ok(());
-            }
-            let owner = first.by.as_ref().map_or_else(
-                || format!("the root {manifest}"),
-                |found| format!("dependency {found}"),
-            );
-            return Err(Error::new(format!(
-                "dependency {by} needs {name} with hash {:?}, but {owner} has {:?}; one build holds one version of {name}",
-                dependency.hash, first.dependency.hash
-            )));
-        }
-        self.pending.push_back(name.clone());
-        let _unused7 = self.wanted.insert(
-            name,
-            Wanted {
-                by: Some(by.to_owned()),
-                dependency,
-            },
-        );
-        Ok(())
-    }
-
-    fn of_root(dependencies: BTreeMap<String, Dependency>) -> Self {
-        Self {
-            pending: dependencies.keys().cloned().collect(),
-            wanted: dependencies
-                .into_iter()
-                .map(|(name, dependency)| {
-                    (
-                        name,
-                        Wanted {
-                            by: None,
-                            dependency,
-                        },
-                    )
-                })
-                .collect(),
-        }
-    }
-}
+type Key = (String, String);
 
 impl<'a> Zig<'a> {
     fn check_hash(
@@ -274,70 +227,100 @@ impl Resolver for Zig<'_> {
         let root = parse_dependencies(&text)
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let kept = old.map(|lock| kept(lock, &root)).unwrap_or_default();
-        let mut selection = Selection::of_root(root);
-        let mut packages = Vec::new();
-        let mut sourceless = BTreeSet::new();
-        while let Some(name) = selection.pending.pop_front() {
-            let Some(wanted) = selection.wanted.get(&name) else {
+        let mut pending: VecDeque<(Dependency, bool)> = root
+            .into_values()
+            .map(|dependency| (dependency, true))
+            .collect();
+        let mut seen = BTreeSet::new();
+        let mut imports = BTreeSet::new();
+        let mut names: BTreeMap<Key, String> = BTreeMap::new();
+        let mut found: Vec<(Package, Vec<Key>)> = Vec::new();
+        while let Some((dependency, of_root)) = pending.pop_front() {
+            let key = dependency.key();
+            if !seen.insert(key.clone()) {
                 continue;
-            };
-            let dependency = wanted.dependency.clone();
-            let of_root = wanted.by.is_none();
-            if let Some(package) = kept
-                .get(&name)
-                .filter(|package| package.version == dependency.hash)
-            {
-                for nested in package
+            }
+            let locked = kept.values().find(|package| {
+                import_name(package) == dependency.name && package.version == dependency.hash
+            });
+            let (mut package, nested) = if let Some(package) = locked {
+                let mut nested: Vec<Dependency> = package
                     .deps
                     .iter()
                     .filter_map(|dep| locked_dependency(kept.get(dep)?))
-                {
-                    selection.add(nested, &name, &self.manifest)?;
-                }
-                packages.push((*package).clone());
-                continue;
-            }
-            let described = self.describe(&dependency)?;
-            let Some(main) = described.main else {
-                if of_root {
-                    return Err(Error::new(format!(
-                        "dependency {name}: no root source file; expected one of {}",
-                        main_candidates(&name).join(", ")
-                    )));
-                }
-                let _unused8 = sourceless.insert(name);
-                continue;
+                    .collect();
+                nested.sort_by(|left, right| left.name.cmp(&right.name));
+                ((*package).clone(), nested)
+            } else {
+                let described = self.describe(&dependency)?;
+                let Some(main) = described.main else {
+                    if of_root {
+                        return Err(Error::new(format!(
+                            "dependency {}: no root source file; expected one of {}",
+                            dependency.name,
+                            main_candidates(&dependency.name).join(", ")
+                        )));
+                    }
+                    continue;
+                };
+                let package = Package {
+                    archives: vec![Archive {
+                        kind: String::new(),
+                        platform: String::new(),
+                        sha256: described.sha256,
+                        sha512: String::new(),
+                        strip_prefix: described.strip_prefix,
+                        urls: vec![dependency.url.clone()],
+                    }],
+                    extra: BTreeMap::from([("zig_main".to_owned(), json!(main))]),
+                    version: dependency.hash.clone(),
+                    ..Package::default()
+                };
+                (package, described.nested)
             };
-            let deps = described
-                .nested
-                .iter()
-                .map(|nested| nested.name.clone())
-                .collect();
-            for nested in described.nested {
-                selection.add(nested, &name, &self.manifest)?;
+            let first = imports.insert(dependency.name.clone());
+            package.name = lock_name(&dependency.name, &dependency.hash, first);
+            if first {
+                package.provides = vec![dependency.name];
+                let _unused7 = package.extra.remove(IMPORT);
+            } else {
+                package.provides = Vec::new();
+                let _unused8 = package
+                    .extra
+                    .insert(IMPORT.to_owned(), json!(dependency.name));
             }
-            packages.push(Package {
-                archives: vec![Archive {
-                    kind: String::new(),
-                    platform: String::new(),
-                    sha256: described.sha256,
-                    sha512: String::new(),
-                    strip_prefix: described.strip_prefix,
-                    urls: vec![dependency.url],
-                }],
-                deps,
-                dev: false,
-                extra: BTreeMap::from([("zig_main".to_owned(), json!(main))]),
-                provides: vec![name.clone()],
-                name,
-                version: dependency.hash,
-            });
+            let _unused9 = names.insert(key, package.name.clone());
+            found.push((package, nested.iter().map(Dependency::key).collect()));
+            pending.extend(nested.into_iter().map(|child| (child, false)));
         }
-        for package in &mut packages {
-            package.deps.retain(|dep| !sourceless.contains(dep));
-        }
+        let packages = found
+            .into_iter()
+            .map(|(package, deps)| Package {
+                deps: deps
+                    .iter()
+                    .filter_map(|dep| names.get(dep).cloned())
+                    .collect(),
+                ..package
+            })
+            .collect();
         Ok(Resolution { packages })
     }
+}
+
+fn lock_name(import: &str, hash: &str, first: bool) -> String {
+    if first {
+        return import.to_owned();
+    }
+    let digest = dx_digest::sha256_hex(hash.as_bytes());
+    format!("{import}_{}", digest.get(..8).unwrap_or(&digest))
+}
+
+fn import_name(package: &Package) -> &str {
+    package
+        .extra
+        .get(IMPORT)
+        .and_then(Value::as_str)
+        .unwrap_or(&package.name)
 }
 
 #[must_use]
@@ -492,8 +475,8 @@ fn kept<'l>(old: &'l Lock, root: &BTreeMap<String, Dependency>) -> BTreeMap<Stri
         .filter(|package| package.extra.contains_key("zig_main"))
         .filter(|package| {
             locked_dependency(package).is_some_and(|locked| {
-                root.get(&package.name).is_none_or(|dependency| {
-                    dependency.hash == locked.hash && dependency.url == locked.url
+                root.get(&locked.name).is_none_or(|dependency| {
+                    dependency.hash != locked.hash || dependency.url == locked.url
                 })
             })
         })
@@ -524,7 +507,7 @@ fn locked_dependency(package: &Package) -> Option<Dependency> {
     Some(Dependency {
         git: false,
         hash: package.version.clone(),
-        name: package.name.clone(),
+        name: import_name(package).to_owned(),
         url: url.clone(),
     })
 }

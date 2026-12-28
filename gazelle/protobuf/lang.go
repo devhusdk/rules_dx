@@ -274,7 +274,7 @@ func (l *protoLang) generateRules(args language.GenerateArgs, kinds map[string]r
 			}
 			r := rule.NewRule(LibraryKind, name)
 			r.SetAttr("srcs", srcs)
-			r.SetAttr(stripAttr, l.importRoot(args.Config, args.Rel))
+			r.SetAttr(stripAttr, l.importRoot(args.Config, args.Rel, writtenStrip(args.File, name)))
 			return r
 		},
 		Wrap: common.WrapImportSet,
@@ -290,6 +290,18 @@ func (l *protoLang) generateRules(args language.GenerateArgs, kinds map[string]r
 	result = addTypeScriptLibraries(args, result)
 	result = addCSharpLibraries(args, result)
 	return addBindings(args, result, files)
+}
+
+func writtenStrip(file *rule.File, name string) string {
+	if file == nil {
+		return ""
+	}
+	for _, r := range file.Rules {
+		if r.Name() == name {
+			return r.AttrString(stripAttr)
+		}
+	}
+	return ""
 }
 
 func addRustLibraries(args language.GenerateArgs, result language.GenerateResult, files fileCache) language.GenerateResult {

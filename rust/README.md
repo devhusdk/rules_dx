@@ -23,6 +23,7 @@ cargo.from_cargo(
         "aarch64-apple-ios",
         "aarch64-apple-ios-sim",
         "aarch64-linux-android",
+        "aarch64-pc-windows-gnullvm",
         "aarch64-pc-windows-msvc",
         "aarch64-unknown-linux-gnu",
         "aarch64-unknown-linux-musl",
@@ -32,6 +33,7 @@ cargo.from_cargo(
         "x86_64-apple-darwin",
         "x86_64-apple-ios",
         "x86_64-linux-android",
+        "x86_64-pc-windows-gnullvm",
         "x86_64-pc-windows-msvc",
         "x86_64-unknown-linux-gnu",
         "x86_64-unknown-linux-musl",
@@ -41,6 +43,7 @@ use_repo(cargo, "crates")
 ```
 
 `platform_triples` lists every platform that rules_dx supports.
+A Windows build from Linux or macOS uses the `gnullvm` triples. A Windows host uses `msvc`.
 
 To add a crate and refresh the lock:
 
@@ -706,8 +709,12 @@ brings the `wasm_bindgen` crate, it is added to `deps`, so
 already brings it, it is not added; a binary that also uses it in its own code
 lists `@rules_dx//rust:wasm_bindgen` in `deps`.
 
+`dx check` and `dx lint` check a library for your machine, so they skip the
+code behind this condition. To lint it, run
+`dx lint --hosts=web_wasm32 //your/package/...`.
+
 In a library, put the crate behind the same condition. Otherwise `dx check`
-reports it as unused, because it checks the library for your machine:
+reports it as unused:
 
 ```starlark
 load("@rules_dx//rust:defs.bzl", "rust_library")

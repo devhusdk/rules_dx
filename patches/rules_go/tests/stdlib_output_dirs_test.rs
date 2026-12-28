@@ -2,21 +2,37 @@
 mod tests {
     fn build(test: &str, cc_env: &[&str], cc_files: &[&str]) -> dx_testing::Run {
         let sdk = dx_testing::scratch_dir(test).join("sdk");
-        for dir in ["bin", "src", "pkg/tool", "pkg/include"] {
+        for dir in ["bin", "src/fmt", "src/unlisted", "pkg/tool", "pkg/include"] {
             let () = dx_testing::must(
                 std::fs::create_dir_all(sdk.join(dir)),
                 "create the stand-in for the SDK",
             );
         }
+        for source in ["src/fmt/a.go", "src/unlisted/a.go"] {
+            let () = dx_testing::must(std::fs::write(sdk.join(source), ""), "write a source");
+        }
         dx_testing::copy_executable(
             &dx_testing::env_file("DX_PRINT_ENV"),
             &sdk.join(format!("bin/go{}", std::env::consts::EXE_SUFFIX)),
         );
+        let packages = dx_testing::scratch_dir(test).join("packages.txt");
+        let () = dx_testing::must(std::fs::write(&packages, "fmt\n"), "write the package list");
+        let packages = packages.to_string_lossy();
         let sdk = sdk.to_string_lossy();
         let out = dx_testing::scratch_dir(test).join("out");
         let out = out.to_string_lossy();
         let mut args = vec![
-            "stdlib", "-sdk", &sdk, "-goroot", &sdk, "-out", &out, "-package", "std",
+            "stdlib",
+            "-sdk",
+            &sdk,
+            "-goroot",
+            &sdk,
+            "-out",
+            &out,
+            "-package",
+            "std",
+            "-package_list",
+            &packages,
         ];
         for value in cc_env {
             args.extend(["-cc_env", value]);
@@ -60,6 +76,14 @@ mod tests {
             ldflags.starts_with("-Lbazel-out/target/bin/libs -Bbazel-out/exec/bin/crt/x86 --sysroot=bazel-out/other/bin/exact -Lexternal/libs"),
             "{ldflags}"
         );
+    }
+
+    #[test]
+    fn go_command_sees_only_the_listed_packages() {
+        dx_testing::assert_success(&build("listed", &[], &[]));
+        let src = dx_testing::scratch_dir("listed").join("out/src");
+        assert!(src.join("fmt/a.go").exists(), "fmt is gone");
+        assert!(!src.join("unlisted/a.go").exists(), "unlisted is left");
     }
 
     #[test]

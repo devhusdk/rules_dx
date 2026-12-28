@@ -47,6 +47,10 @@ pub(crate) fn family_assess(set: &str, scope: &str, version: &str) -> VersionSco
     }
 }
 
+pub(crate) fn precedence_assess(scope: &str, version: &str) -> VersionScope {
+    assess_with(scope, version, precedence_key)
+}
+
 fn assess_with<'a, K>(
     scope: &'a str,
     version: &'a str,
@@ -126,6 +130,17 @@ fn strip_v(text: &str) -> &str {
 
 fn semver_key(text: &str) -> Option<semver::Version> {
     semver::Version::parse(strip_v(text)).ok()
+}
+
+fn precedence_key(text: &str) -> Option<semver::Version> {
+    let omitted = if text.contains(['-', '+']) {
+        0
+    } else {
+        2_usize.saturating_sub(text.matches('.').count())
+    };
+    let mut version = semver_key(&format!("{text}{}", ".0".repeat(omitted)))?;
+    version.build = semver::BuildMetadata::EMPTY;
+    Some(version)
 }
 
 #[cfg(test)]

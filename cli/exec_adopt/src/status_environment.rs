@@ -122,7 +122,7 @@ fn disk_check(workspace: &Path, host: &Environment<'_>) -> Option<StatusCheck> {
             path.display(),
             size(below)
         ),
-        "dx worktree prune --apply",
+        "dx clean --disk --apply",
     ))
 }
 

@@ -14,7 +14,10 @@ package(
 )
 
 exports_files(
-    ["BUILD.bazel"],
+    [
+        "BUILD.bazel",
+        "Ignored.hs",
+    ],
     visibility = [
         "//core/quality/testdata:__pkg__",
         "//core/quality/tests/all_languages:__pkg__",
@@ -44,6 +47,15 @@ haskell_library(
 haskell_library(
     name = "dirty",
     srcs = ["Dirty.hs"],
+    ghcopts = ["-Wall"],
+    tags = ["manual"],
+    warnings_as_errors = False,
+    deps = ["//haskell/lib:base"],
+)
+
+haskell_library(
+    name = "ignored",
+    srcs = ["Ignored.hs"],
     ghcopts = ["-Wall"],
     tags = ["manual"],
     warnings_as_errors = False,

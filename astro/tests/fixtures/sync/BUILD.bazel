@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//javascript:defs.bzl", "javascript_framework_types", "javascript_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_config")
 
@@ -39,12 +39,15 @@ typescript_config(
     ],
 )
 
-json_library(
-    name = "json_files",
-    srcs = ["package.json"],
-)
-
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+javascript_library(
+    name = "package_json",
+    testonly = True,
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+    deps = [":tsconfig"],
 )

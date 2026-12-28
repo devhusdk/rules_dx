@@ -6,6 +6,7 @@ load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "toml_l
 ansible_library(
     name = "ansible",
     srcs = ["site.yml"],
+    playbooks = ["site.yml"],
     visibility = ["//visibility:public"],
 )
 

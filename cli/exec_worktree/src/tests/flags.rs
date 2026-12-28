@@ -3,21 +3,17 @@ use crate::invocation::misplaced_flag;
 
 #[test]
 fn every_flag_is_rejected_outside_its_own_subcommands() {
-    const LINES: [&[&str]; 7] = [
+    const LINES: [&[&str]; 6] = [
         &["worktree", "add", "x"],
         &["worktree", "hook", "create"],
         &["worktree", "list"],
         &["worktree", "path", "x"],
-        &["worktree", "prune"],
         &["worktree", "release"],
         &["worktree"],
     ];
     for (flag, owners) in [
-        ("--apply", &["prune"][..]),
-        ("--bases", &["prune"]),
-        ("--create=origin/main", &["add"]),
+        ("--create=origin/main", &["add"][..]),
         ("--disk", &["list"]),
-        ("--download-age=7", &["prune"]),
         ("--force", &["add", "release"]),
         ("--path-only", &["add"]),
     ] {

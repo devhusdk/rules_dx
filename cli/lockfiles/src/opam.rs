@@ -3,6 +3,7 @@ use alloc::collections::btree_map;
 use core::ops::Range;
 
 use dx_conflict::is_conflict_marker;
+use dx_version_order::OpamVersion;
 
 use crate::Error;
 
@@ -189,6 +190,11 @@ pub fn dependencies(text: &str, key: &str) -> Result<Vec<Dependency>, Error> {
             tooling: needs(filter, &TOOL_FLAGS),
         })
         .collect())
+}
+
+#[inline]
+pub fn allows(condition: &str, version: &str) -> Result<bool, Error> {
+    Ok(admits(&tokens(condition)?, version) != Some(false))
 }
 
 #[inline]
@@ -633,6 +639,60 @@ fn version(filter: &[Token]) -> Option<&str> {
     }
 }
 
+fn admits(filter: &[Token], found: &str) -> Option<bool> {
+    if is_group(filter) {
+        return admits(inside(filter), found);
+    }
+    for (sign, decisive) in [("|", true), ("&", false)] {
+        let parts = split(filter, sign);
+        if parts.len() > 1 {
+            return combined(parts.into_iter().map(|part| admits(part, found)), decisive);
+        }
+    }
+    match *filter {
+        [ref not, ref rest @ ..] if not.is(Kind::Word, "!") => {
+            admits(rest, found).map(|is_allowed| !is_allowed)
+        }
+        [ref sign, ref bound, ref rest @ ..] if sign.is_comparison() => {
+            let own = compared(sign, bound, found);
+            if rest.is_empty() {
+                own
+            } else {
+                combined([own, admits(rest, found)].into_iter(), false)
+            }
+        }
+        _ => None,
+    }
+}
+
+fn combined(mut parts: impl Iterator<Item = Option<bool>>, decisive: bool) -> Option<bool> {
+    parts
+        .try_fold(Some(!decisive), |all, part| {
+            if part == Some(decisive) {
+                Err(part)
+            } else {
+                Ok(all.and(part))
+            }
+        })
+        .unwrap_or_else(|decided| decided)
+}
+
+fn compared(sign: &Token, bound: &Token, found: &str) -> Option<bool> {
+    if bound.kind != Kind::Str || bound.text.contains("%{") {
+        return None;
+    }
+    let order = OpamVersion::new(found).cmp(&OpamVersion::new(&bound.text));
+    match sign.text.as_str() {
+        "=" => Some(order.is_eq()),
+        "!=" => Some(order.is_ne()),
+        "<" => Some(order.is_lt()),
+        "<=" => Some(order.is_le()),
+        ">" => Some(order.is_gt()),
+        ">=" => Some(order.is_ge()),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -910,6 +970,28 @@ mod tests {
                     .map_err(str::to_owned),
                 "{text}"
             );
+        }
+    }
+
+    #[test]
+    fn a_condition_refuses_only_a_version_that_it_excludes() {
+        for (condition, allowed, refused) in [
+            ("", "1", None),
+            (">= \"1.2\" & < \"2\"", "1.10", Some("2.0")),
+            (">= \"1.2\" < \"2\"", "1.2", Some("1.1")),
+            ("= \"1\" | > \"2\" & <= \"3\"", "3", Some("2")),
+            ("(= \"1\" | = \"2\") & != \"2\"", "1", Some("2")),
+            ("!(>= \"2\")", "1", Some("2")),
+            ("with-test & >= \"2\"", "2", Some("1")),
+            ("os = \"linux\" | >= \"2\"", "1", None),
+            ("= version", "1", None),
+            ("= \"%{version}%\"", "1", None),
+            ("os-version >= \"2\"", "1", None),
+        ] {
+            assert_eq!(allows(condition, allowed), Ok(true), "{condition}");
+            if let Some(refused) = refused {
+                assert_eq!(allows(condition, refused), Ok(false), "{condition}");
+            }
         }
     }
 

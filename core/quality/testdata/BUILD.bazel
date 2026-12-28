@@ -26,6 +26,7 @@ load("//core/quality/testdata/steady_sources:families.bzl", "STEADY_CASES")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//core/testing:test_configs.bzl", "FOREIGN_EXEC_TOOLS", "QUALITY_TOOL_WRAPPERS")
 load("//dockerfile:defs.bzl", "dockerfile_library")
+load("//elixir:defs.bzl", "elixir_library")
 load("//flatbuffers:defs.bzl", "flatbuffers_library")
 load("//java:defs.bzl", "java_library")
 load("//javascript:defs.bzl", "javascript_library")
@@ -2554,6 +2555,12 @@ filegroup(
         "no-lint",
         "no-typecheck",
     ],
+)
+
+elixir_library(
+    name = "elixir_files",
+    testonly = True,
+    srcs = ["credo_cfg/one_check.exs"],
 )
 
 javascript_library(

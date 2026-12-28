@@ -7,7 +7,10 @@ visibility(["//tools/quality"])
 TOOLS = [
     tool(
         id = "ocaml",
-        suppressions = markers([ignore(["[@@@ocaml.warning", "[@@@warning", "[@@ocaml.warning", "[@@warning", "[@ocaml.warning", "[@warning"], [".ml", ".mli"])]),
+        suppressions = markers([
+            ignore(["[@@@ocaml.warning", "[@@@warning", "[@@ocaml.warning", "[@@warning", "[@ocaml.warning", "[@warning"], [".ml", ".mli"], reason = "\\s*\"[^\"]+\"", template = "(* {reason} *)\n[@@@ocaml.warning \"-{rules}\"]", beside = "around"),
+            ignore(["[@@@ocaml.warning", "[@@@warning", "[@@ocaml.warning", "[@@warning", "[@ocaml.warning", "[@warning"], [".ml", ".mli"], pattern = "\\[@+(?:ocaml\\.)?warning\\s+\"[^\"]*-[aA]"),
+        ]),
         adapters = {"typecheck": ["ocaml"]},
         support = [
             row(

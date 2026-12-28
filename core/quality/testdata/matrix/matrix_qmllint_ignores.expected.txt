@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_qmllint_ignores
+capability LINT
+stages 1
+stage qmllint classes=qml sources=matrix/ignores/qmllint/plain_0/A.qml,matrix/ignores/qmllint/reasoned_0/A.qml,matrix/ignores/qmllint/reasonless_0/A.qml
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING qmllint unqualified matrix/ignores/qmllint/plain_0/A.qml 51 51 fixable=false "Unqualified access"
+terminal 1
+terminal WARNING qmllint unqualified matrix/ignores/qmllint/plain_0/A.qml 51 51 fixable=false "Unqualified access"
+replacements 0

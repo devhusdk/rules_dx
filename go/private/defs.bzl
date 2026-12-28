@@ -15,7 +15,7 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo", "single_target")
 load("//go/private:source_specs.bzl", "GO_AND_C_SOURCE_SPECS")
 load("//go/private/quality:checks.bzl", "go_checks")
 load("//tools/docs/go:aspect.bzl", "GO_DOCS_ATTRS", "go_library_docs")
-load(":cgo.bzl", "WINDOWS_CGO_FLAG", "cgo_toolchain_error", "missing_cgo_toolchain_error", "windows_cgo_retarget")
+load(":cgo.bzl", "RUST_LINKER_PREFERENCE", "WINDOWS_CGO_FLAG", "cgo_toolchain_error", "missing_cgo_toolchain_error", "windows_cgo_retarget", "windows_cgo_settings")
 
 visibility(["//go"])
 
@@ -61,9 +61,9 @@ def _validate_cgo(ctx):
 
 _GO = dx_language_spec(what = "go_*", quality_specs = GO_AND_C_SOURCE_SPECS, allow_files = True, toolchains = OPTIONAL_CC_TOOLCHAINS, validate = _validate_cgo, wasm = True)
 
-_LIBRARY_TRANSITION = moved_platform_transition(library = True, inputs = [WINDOWS_CGO_FLAG], retarget = windows_cgo_retarget)
+_LIBRARY_TRANSITION = moved_platform_transition(windows_cgo_settings, library = True, inputs = [WINDOWS_CGO_FLAG, RUST_LINKER_PREFERENCE], outputs = [RUST_LINKER_PREFERENCE], retarget = windows_cgo_retarget)
 
-_EXECUTABLE_TRANSITION = moved_platform_transition(inputs = [WINDOWS_CGO_FLAG], retarget = windows_cgo_retarget)
+_EXECUTABLE_TRANSITION = moved_platform_transition(windows_cgo_settings, inputs = [WINDOWS_CGO_FLAG, RUST_LINKER_PREFERENCE], outputs = [RUST_LINKER_PREFERENCE], retarget = windows_cgo_retarget)
 
 _go_library_forward = dx_library_forward_rule(
     _GO,

@@ -76,6 +76,26 @@ def fileOf = { project ->
     owner.buildFile
 }
 
+def compilerPluginsOf = { project ->
+    project.configurations
+        .findAll { it.name.startsWith('kotlinCompilerPluginClasspath') }
+        .collectMany { it.allDependencies.toList() }
+        .findAll { it.group == 'org.jetbrains.kotlin' && it.name.contains('-compiler-plugin') && !it.name.contains('scripting') }
+        .collect { it.name - '-embeddable' }
+        .toSet()
+        .sort()
+}
+
+def optInsOf = { project ->
+    project.tasks.names
+        .findAll { it.startsWith('compile') && it.contains('Kotlin') }
+        .collect { project.tasks.getByName(it) }
+        .findAll { it.hasProperty('compilerOptions') && it.compilerOptions.hasProperty('optIn') }
+        .collectMany { it.compilerOptions.optIn.get().toList() }
+        .toSet()
+        .sort()
+}
+
 def describe = { project ->
     def all = project.configurations.toList()
     def ends = all.findAll(isUsed)
@@ -122,6 +142,7 @@ def describe = { project ->
     }
     [
         boms: boms,
+        compiler_plugins: compilerPluginsOf(project),
         excluded: excluded,
         file: fileOf(project).path,
         jars: jars,
@@ -129,6 +150,7 @@ def describe = { project ->
         listed: true,
         managed: managed,
         module: "${project.group}:${project.name}".toString(),
+        opt_ins: optInsOf(project),
         plugins: project.buildscript.configurations.classpath.dependencies.findAll { it.name.endsWith('.gradle.plugin') }*.group.toSet(),
         repositories: repositories.findAll { it instanceof MavenArtifactRepository && it.url.scheme != 'file' }.collect {
             new URI(it.url.scheme, null, it.url.host, it.url.port, it.url.path, null, null).toString()

@@ -17,6 +17,16 @@ rust_test(
     },
 )
 
+rust_test(
+    name = "own_main_test",
+    size = "small",
+    srcs = ["tests/own_main.rs"],
+    cargo_binaries = {
+        "greet-user": ":greet",
+    },
+    use_libtest_harness = False,
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

@@ -333,13 +333,38 @@ func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
 }
 
 func TestGenerateWithoutRootFails(t *testing.T) {
-	lang := NewLanguage()
-	result := generate(t, lang, map[string]string{
-		"a.zig": "const x = 1;\n",
-		"b.zig": "const y = 2;\n",
-	})
-	if len(result.Gen) != 0 || !failed(lang) {
-		t.Fatalf("generated %d rules without a root, want 0 with a recorded failure", len(result.Gen))
+	for name, files := range map[string]map[string]string{
+		"two files":                          {"a.zig": "const x = 1;\n", "b.zig": "const y = 2;\n"},
+		"a program that the library imports": {"a.zig": "const app = @import(\"main.zig\");\n", "b.zig": "", "main.zig": "pub fn main() void {}\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			lang := NewLanguage()
+			if result := generate(t, lang, files); len(result.Gen) != 0 || !failed(lang) {
+				t.Fatalf("generated %d rules without a root, want 0 with a recorded failure", len(result.Gen))
+			}
+		})
+	}
+}
+
+func TestTheRootOfALibraryIsInMainZig(t *testing.T) {
+	const byHand = "zig_library(\n    name = \"demo\",\n    srcs = [\"a.zig\"],\n    main = \"b.zig\",\n)\n"
+	for name, tc := range map[string]struct {
+		build string
+		steps []fixture.Step
+	}{
+		"new": {"", []fixture.Step{
+			{Write: map[string]string{"main.zig": "pub const twice = @import(\"twice.zig\").twice;\n", "twice.zig": ""}, Want: map[string]string{"demo": LibraryKind, "demo.main": `"main.zig"`, "demo.srcs": `["twice.zig"]`}},
+			{Write: map[string]string{"root.zig": ""}, Want: map[string]string{"demo.main": `"root.zig"`, "demo.srcs": `["main.zig","twice.zig"]`}},
+		}},
+		"a main written by hand": {byHand, []fixture.Step{
+			{Write: map[string]string{"a.zig": "", "b.zig": "", "main.zig": ""}, Want: map[string]string{"demo.main": `"b.zig"`, "demo.srcs": `["a.zig","main.zig"]`}},
+			{Remove: []string{"b.zig"}, Want: map[string]string{"demo.main": `"main.zig"`, "demo.srcs": `["a.zig"]`}},
+		}},
+		"a library under another name": {strings.Replace(byHand, "demo", "mylib", 1), []fixture.Step{
+			{Write: map[string]string{"a.zig": "", "b.zig": ""}, Want: map[string]string{"mylib.main": `"b.zig"`, "demo": ""}},
+		}},
+	} {
+		t.Run(name, func(t *testing.T) { fixture.Rerun(t, NewLanguage, tc.build, tc.steps...) })
 	}
 }
 

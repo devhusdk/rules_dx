@@ -84,6 +84,9 @@ The consumer preset links Rust with rust-lld on Windows. It also sets the host
 and execution platform to `//tools/platforms:windows_msvc_host`, so rustc and
 the C++ toolchain both use the MSVC ABI.
 
+Go targets and their dependencies build with MinGW instead, so cgo works.
+Rust code under a Go target links with the C toolchain.
+
 The MSVC runtime and the Windows SDK need the Visual Studio Build Tools
 license accepted in the root `MODULE.bazel`:
 

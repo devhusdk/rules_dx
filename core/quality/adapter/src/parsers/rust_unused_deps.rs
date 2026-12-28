@@ -31,7 +31,7 @@ struct Code {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnusedDependency {
     pub crate_name: String,
-    pub dependency: String,
+    pub label: String,
     pub package: String,
     pub target: String,
 }
@@ -90,10 +90,10 @@ pub fn parse_unused_dependencies(stream: &[u8]) -> Result<Vec<UnusedDependency>,
     let mut found = Vec::new();
     for (extern_crate, in_crate) in unused {
         for entry in crates.iter().filter(|entry| entry.crate_name == in_crate) {
-            if let Some(dependency) = entry.deps.get(&extern_crate) {
+            if let Some(label) = entry.deps.get(&extern_crate) {
                 let item = UnusedDependency {
                     crate_name: extern_crate.clone(),
-                    dependency: dependency.clone(),
+                    label: label.clone(),
                     package: entry.package.clone(),
                     target: entry.target.clone(),
                 };
@@ -121,7 +121,7 @@ mod tests {
     fn stream(extern_crate: &str) -> String {
         format!(
             concat!(
-                r#"{{"$message_type":"dx_crate_deps","package":"p","target":"lib","crate":"lib","deps":{{"used":"used","serde":"serde"}}}}"#,
+                r#"{{"$message_type":"dx_crate_deps","package":"p","target":"lib","crate":"lib","deps":{{"used":"@@crates//:used","serde":"@@crates//:serde"}}}}"#,
                 "\n",
                 r#"{{"$message_type":"diagnostic","message":"external crate `{}` unused in `lib`: remove the dependency or add `use {} as _;`","code":{{"code":"unused_crate_dependencies"}},"level":"warning","spans":[],"children":[]}}"#,
             ),
@@ -137,7 +137,7 @@ mod tests {
             vec![UnusedDependency {
                 package: "p".into(),
                 target: "lib".into(),
-                dependency: "serde".into(),
+                label: "@@crates//:serde".into(),
                 crate_name: "serde".into(),
             }]
         );

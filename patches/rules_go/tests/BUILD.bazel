@@ -7,6 +7,7 @@ load(":deprecated_deps_tests.bzl", "no_deprecated_deps_test")
 load(":pure_attribute_tests.bzl", "pure_attribute_exec_tools_shared_test")
 load(":stdlib_archives.bzl", "go_stdlib_archives")
 load(":tool_binary_gomaxprocs_tests.bzl", "tool_binary_gomaxprocs_test")
+load(":windows_cdep_runfiles_tests.bzl", "windows_cdep_runfiles_test")
 
 go_stdlib_archives(
     name = "stdlib_archives",
@@ -58,6 +59,25 @@ rust_test(
         "DX_GO_PACKAGE_LIST": "$(rootpath :stdlib_package_list)",
     },
     deps = ["//tools/testing:dx_testing"],
+)
+
+rust_test(
+    name = "stdlib_listed_packages_test",
+    srcs = ["stdlib_listed_packages_test.rs"],
+    data = [
+        ":stdlib_archives",
+        ":stdlib_package_list",
+        "@@%s//:packages.txt" % HOST_COMPATIBLE_SDK.repo_name,
+    ],
+    env = {
+        "DX_GO_PACKAGE_LIST": "$(rootpath :stdlib_package_list)",
+        "DX_GO_SDK_PACKAGES": "$(rootpath @@%s//:packages.txt)" % HOST_COMPATIBLE_SDK.repo_name,
+        "DX_GO_STDLIB": "$(rootpath :stdlib_archives)",
+    },
+    deps = [
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
 )
 
 rust_binary(
@@ -132,6 +152,11 @@ no_deprecated_deps_test(
     target_under_test = "@rules_go//go:def",
 )
 
+windows_cdep_runfiles_test(
+    name = "windows_cdep_runfiles_test",
+    target_under_test = "//go/tests/fixtures/cgo:cxx_test",
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = [
@@ -140,6 +165,7 @@ starlark_library(
         "pure_attribute_tests.bzl",
         "stdlib_archives.bzl",
         "tool_binary_gomaxprocs_tests.bzl",
+        "windows_cdep_runfiles_tests.bzl",
     ],
     visibility = ["//visibility:public"],
 )

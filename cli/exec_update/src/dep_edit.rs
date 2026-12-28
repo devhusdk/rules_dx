@@ -752,11 +752,10 @@ fn run_refresh(
     let request = edit.target;
     let update_selector = verb.refresh_selector(request);
     let refresh_command = verb.refresh_command(request);
-    let ran = if matches!(invocation.command, Command::Add | Command::Remove)
-        && request
-            .configured
-            .as_ref()
-            .is_some_and(|set| set.kind == ConfiguredKind::Cargo)
+    let ran = if request
+        .configured
+        .as_ref()
+        .is_some_and(|set| set.kind == ConfiguredKind::Cargo)
     {
         "cargo update --workspace"
     } else {
@@ -1148,6 +1147,9 @@ fn refresh_plan(
         | ConfiguredKind::SwiftPm
         | ConfiguredKind::Julia
         | ConfiguredKind::Hex => (wanted(), UvClosure::default()),
+        ConfiguredKind::Cabal if invocation.command == Command::Update => {
+            (wanted(), UvClosure::default())
+        }
         ConfiguredKind::Opam => (
             Selection::Packages(vec![target.package.clone()]),
             UvClosure::default(),
@@ -1196,7 +1198,8 @@ fn refresh_plan(
             },
         ),
     };
-    let edits = matches!(invocation.command, Command::Add | Command::Remove);
+    let edits = configured.kind == ConfiguredKind::Cargo
+        || matches!(invocation.command, Command::Add | Command::Remove);
     let planner = if edits {
         backend::plan_configured_edit
     } else {

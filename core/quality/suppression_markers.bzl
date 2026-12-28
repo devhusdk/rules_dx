@@ -86,7 +86,7 @@ def ignore_pattern(form):
 def reason_message(tool, form):
     """Returns the message of an ignore of that form without a reason, or without a rule where the form takes one."""
     problem = "needs a rule and a reason" if "{rules}" in form.template else "gives no reason"
-    return "This %s ignore %s. Write: %s" % (tool.id, problem, form.template.replace("{rules}", "<rule>").replace("{reason}", "<reason>"))
+    return "This %s ignore %s. Write: %s" % (tool.id, problem, form.template.replace("\n", ", then on the next line: ").replace("{rules}", "<rule>").replace("{reason}", "<reason>"))
 
 GUARDED_TOOLS = [tool for tool in TOOLS if tool.suppressions.ignores]
 

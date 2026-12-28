@@ -44,5 +44,8 @@ typescript_config(
     name = "tsconfig",
     src = "tsconfig.json",
     visibility = ["//visibility:public"],
-    deps = ["//tools/docs/components/fixture/hostile:tsconfig.base.json"],
+    deps = [
+        "//:package_json",
+        "//tools/docs/components/fixture/hostile:tsconfig.base.json",
+    ],
 )

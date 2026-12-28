@@ -120,6 +120,17 @@ func TestGenerateBinaryFromMain(t *testing.T) {
 	}
 }
 
+func TestGenerateBinaryWithAModuleNameUnlikeItsPath(t *testing.T) {
+	lang := NewLanguage()
+	result := generate(t, lang, "app", map[string]string{"main.d": "module greeter;\nvoid main() {}\n"}, "")
+	if failed(lang) || len(result.Gen) != 1 {
+		t.Fatalf("gen = %v, errors: %s", result.Gen, errorsOf(lang))
+	}
+	if bin := result.Gen[0]; bin.Kind() != BinaryKind || bin.Name() != "main" || bin.Attr("imports") != nil {
+		t.Errorf("binary = %s %s imports %v", bin.Kind(), bin.Name(), bin.AttrStrings("imports"))
+	}
+}
+
 func TestGenerateTestFromUnittest(t *testing.T) {
 	lang := NewLanguage()
 	result := generate(t, lang, "pkg", map[string]string{
@@ -326,6 +337,25 @@ func TestDubUnreadableManifest(t *testing.T) {
 			lang, result := dubGenerate(t, `{"name": "app",`, "source/app", tc.files)
 			if len(result.Gen) != 0 || strings.Contains(errorsOf(lang), "dub.json") != tc.wantErr || failed(lang) != tc.wantErr {
 				t.Fatalf("gen = %v, errors: %s", result.Gen, errorsOf(lang))
+			}
+		})
+	}
+}
+
+func TestADubProjectMayHaveTrailingCommas(t *testing.T) {
+	files := map[string]string{"app.d": "module app;\n\nvoid main() {}\n"}
+	for content, wantErr := range map[string]bool{
+		`{"name": "app", "dependencies": {"silly": "1.1.1",}}`:                                false,
+		"{\"name\": \"app\", \"importPaths\": [\"source\",\n], \"description\": \",}\",\n}\n": false,
+		"\ufeff{\"name\": \"app\",}":                                                          false,
+		"{\"name\": \"app\", \"authors\": [\"Andr\xe9\",],}":                                  false,
+		`{"name": "app",, "dependencies": {}}`:                                                true,
+		`{"name": "app", "dependencies": {,}}`:                                                true,
+	} {
+		t.Run(content, func(t *testing.T) {
+			lang, result := dubGenerate(t, content, "source", files)
+			if failed(lang) != wantErr || (len(result.Gen) == 0) != wantErr {
+				t.Fatalf("gen = %v, errors: %s, want an error: %v", result.Gen, errorsOf(lang), wantErr)
 			}
 		})
 	}

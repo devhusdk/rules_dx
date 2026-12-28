@@ -21,7 +21,7 @@ type unitTests struct {
 	rules  []*rule.Rule
 }
 
-func addUnitTests(args language.GenerateArgs, files moduleFiles, result language.GenerateResult) language.GenerateResult {
+func addUnitTests(args language.GenerateArgs, files moduleFiles, result language.GenerateResult, rep common.Reporter) language.GenerateResult {
 	u := unitTests{args: args, files: files, result: result}
 	if args.File != nil {
 		u.rules = args.File.Rules
@@ -35,6 +35,7 @@ func addUnitTests(args language.GenerateArgs, files moduleFiles, result language
 		if name, ok := u.name(target, main); ok {
 			test := rule.NewRule(TestKind, name)
 			test.SetAttr(moduleAttr, ":"+target)
+			files.setTestData(args, test, main, rep)
 			u.result.Gen = append(u.result.Gen, test)
 			u.result.Imports = append(u.result.Imports, common.WrapImportSet(nil))
 			u.result.Empty = slices.DeleteFunc(u.result.Empty, func(e *rule.Rule) bool { return e.Kind() == TestKind && e.Name() == name })

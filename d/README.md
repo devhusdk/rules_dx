@@ -84,7 +84,8 @@ Pick a configuration that names the version. With vibe.d, put this in your
 `dx generate` writes one `d_library` per directory of D modules.
 
 - A module declaration must match the path of its file: `module app.util;`
-  belongs in `app/util.d`. Otherwise generation fails.
+  belongs in `app/util.d`. Otherwise generation fails. A file with `main` that
+  becomes its own `d_binary` can declare any module name.
 - Files read with `import("file")` go to `string_srcs`.
 
 Next to a `dub.json`:

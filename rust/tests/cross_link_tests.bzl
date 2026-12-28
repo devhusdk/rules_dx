@@ -44,11 +44,24 @@ _windows_arm64_test = _make(str(Label("//tools/platforms:windows_arm64")))
 _windows_x86_64_test = _make(str(Label("//tools/platforms:windows_x86_64")))
 _windows_x86_64_msvcstl_test = _make(str(Label("//rust/tests:" + _MSVCSTL_PLATFORM)))
 
-_LinkerInfo = provider(doc = "The linker of the resolved Rust toolchain, its preference and its type.", fields = ["linker", "preference", "type"])
+def _gnullvm_impl(env, target):
+    asserts.equals(env, env.ctx.attr.triple, target[_LinkerInfo].triple)
+
+def _make_gnullvm(platform):
+    return platform_target_test(
+        _gnullvm_impl,
+        attrs = {"triple": attr.string(mandatory = True)},
+        config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:" + platform))},
+    )
+
+_windows_arm64_no_msvc_test = _make_gnullvm("windows_arm64_no_msvc")
+_windows_x86_64_no_msvc_test = _make_gnullvm("windows_x86_64_no_msvc")
+
+_LinkerInfo = provider(doc = "The linker of the resolved Rust toolchain, its preference and its type.", fields = ["linker", "preference", "triple", "type"])
 
 def _linker_probe_impl(ctx):
     toolchain = ctx.toolchains[_RUST_TOOLCHAIN_TYPE]
-    return [_LinkerInfo(linker = toolchain.linker.basename, preference = toolchain.linker_preference, type = toolchain.linker_type)]
+    return [_LinkerInfo(linker = toolchain.linker.basename, preference = toolchain.linker_preference, triple = toolchain.target_triple.str, type = toolchain.linker_type)]
 
 _linker_probe = rule(
     implementation = _linker_probe_impl,
@@ -92,9 +105,13 @@ def cross_link_tests(name, size = "small"):
     _linker_probe(name = linker_probe)
     _windows_arm64_linker_test(name = name + "_windows_arm64_linker", target_under_test = ":" + linker_probe, size = size)
     _windows_x86_64_linker_test(name = name + "_windows_x86_64_linker", target_under_test = ":" + linker_probe, size = size)
+    _windows_arm64_no_msvc_test(name = name + "_windows_arm64_no_msvc", target_under_test = ":" + linker_probe, triple = "aarch64-pc-windows-gnullvm", size = size)
+    _windows_x86_64_no_msvc_test(name = name + "_windows_x86_64_no_msvc", target_under_test = ":" + linker_probe, triple = "x86_64-pc-windows-gnullvm", size = size)
     native.test_suite(
         name = name,
         tests = [
+            ":" + name + "_windows_arm64_no_msvc",
+            ":" + name + "_windows_x86_64_no_msvc",
             ":" + name + "_windows_arm64",
             ":" + name + "_windows_arm64_linker",
             ":" + name + "_windows_x86_64",

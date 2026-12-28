@@ -1,0 +1,13 @@
+load("@rules_dx//core:defs.bzl", "css_library", "starlark_library")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["old.css"],
+    visibility = ["//visibility:public"],
+)

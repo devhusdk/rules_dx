@@ -139,12 +139,13 @@ func init() {
 }
 
 type lockManifest struct {
-	entry    lockRegistryEntry
-	provides map[string][]string
-	named    map[string]string
-	empty    map[string]bool
-	products map[string]map[string][]string
-	listed   map[string]bool
+	entry     lockRegistryEntry
+	provides  map[string][]string
+	functions map[string][]string
+	named     map[string]string
+	empty     map[string]bool
+	products  map[string]map[string][]string
+	listed    map[string]bool
 }
 
 func listNuGetPackages(manifest externalManifest, catalog []byte) (externalManifest, error) {
@@ -175,8 +176,9 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 				Name     string   `json:"name"`
 				Provides []string `json:"provides"`
 				Extra    struct {
-					SwiftProducts map[string][]string `json:"swift_products"`
-					SwiftTargets  map[string]struct {
+					ComposerFunctions []string            `json:"composer_functions"`
+					SwiftProducts     map[string][]string `json:"swift_products"`
+					SwiftTargets      map[string]struct {
 						Module string `json:"module"`
 					} `json:"swift_targets"`
 				} `json:"extra"`
@@ -188,7 +190,7 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 		if lock.Ecosystem != entry.Ecosystem {
 			return nil, fmt.Errorf("%s is a lock of ecosystem %q, not %q", path, lock.Ecosystem, entry.Ecosystem)
 		}
-		m := &lockManifest{entry: entry, provides: map[string][]string{}, named: map[string]string{}, empty: map[string]bool{}, products: map[string]map[string][]string{}}
+		m := &lockManifest{entry: entry, provides: map[string][]string{}, functions: map[string][]string{}, named: map[string]string{}, empty: map[string]bool{}, products: map[string]map[string][]string{}}
 		for _, p := range lock.Packages {
 			pkg := m.key(p.Name)
 			m.empty[pkg] = len(p.Provides) == 0
@@ -206,6 +208,9 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 					})
 				}
 				m.products[pkg] = byModule
+			}
+			for _, function := range p.Extra.ComposerFunctions {
+				m.functions[function] = append(m.functions[function], pkg)
 			}
 			for _, imp := range p.Provides {
 				imp = m.key(imp)
@@ -266,6 +271,9 @@ func writtenMajor(found label.Label, written []label.Label) []label.Label {
 }
 
 func (m *lockManifest) Lookup(repo, name string) ([]label.Label, string) {
+	if pkgs := m.functions[name]; len(pkgs) > 0 {
+		return m.labels(repo, name, pkgs), ""
+	}
 	if pkgs := m.find(m.key(name)); len(pkgs) > 0 {
 		return m.labels(repo, name, pkgs), ""
 	}

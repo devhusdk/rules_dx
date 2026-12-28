@@ -36,8 +36,8 @@ var allKinds = func() map[string]rule.KindInfo {
 }()
 
 var typescriptKinds = map[string]rule.KindInfo{
-	libraryKind: libraryKindInfo(),
-	testKind:    common.LibraryKindInfo(),
+	libraryKind: common.WithData(libraryKindInfo()),
+	testKind:    common.WithData(common.LibraryKindInfo()),
 	binaryKind:  binaryKindInfo(),
 	configKind:  configKindInfo(),
 	packageKind: {
@@ -55,7 +55,7 @@ func configKindInfo() rule.KindInfo {
 }
 
 func binaryKindInfo() rule.KindInfo {
-	info := common.LibraryKindInfo("main", "library")
+	info := common.WithData(common.LibraryKindInfo("main", "library"))
 	info.NonEmptyAttrs["library"] = true
 	info.SubstituteAttrs = map[string]bool{"library": true}
 	return info
@@ -480,6 +480,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result = common.AddNpmPackage(result, packageKind, packageName, libraries)
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
+	common.CarryData(args.File, result.Gen, libraryKind, testKind, binaryKind)
 	return mergeStale(args, result, tests.Left())
 }
 

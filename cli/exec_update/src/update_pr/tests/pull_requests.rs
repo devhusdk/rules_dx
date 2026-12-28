@@ -23,6 +23,7 @@ use crate::update_pr::tests::fixtures::set_plans;
 use core::cell::RefCell;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_error::DxError;
+use dx_process::root_lock::ROOT_LOCK;
 use dx_testing::cli;
 use dx_update::discover::Candidate;
 use dx_update::discover::Findings;
@@ -716,13 +717,19 @@ fn a_base_that_fails_the_check_is_checked_once_and_stops_the_groups_that_do_not_
 }
 
 #[test]
-fn a_failed_lock_refresh_runs_no_check() {
+fn only_the_planned_updates_reach_the_pushed_lock() {
     let fx = fixture("[]");
-    let mut checks = 0_usize;
+    let lock = Ecosystem::Cargo.lockfile();
+    let path = fx.work.join(lock);
     let mut step = |words: &[String]| -> Result<(), DxError> {
-        checks += usize::from(words == ["check"]);
-        if words == ["update", "--apply", "cargo"] {
-            return Err(DxError::failure("no solution"));
+        let packages: Vec<&str> = words
+            .iter()
+            .filter_map(|word| word.strip_prefix("cargo"))
+            .collect();
+        for package in packages {
+            let moved = package.strip_prefix(':').unwrap_or("serde\nheld-back");
+            let held = fs::read_to_string(&path).expect("lock");
+            fs::write(&path, format!("{held}{moved}\n")).expect("write");
         }
         Ok(())
     };
@@ -732,6 +739,37 @@ fn a_failed_lock_refresh_runs_no_check() {
         &plans(),
         &scope(),
         &rules(),
+        &[lock.to_owned()],
+        &mut step,
+    )
+    .expect("publish");
+    assert!(outcomes[0].result.is_ok(), "{:?}", outcomes[0].result);
+    let pushed = format!("dx-update/cargo:{lock}");
+    assert_eq!(
+        dx_test_git::git_ok(&fx.origin, &fx.origin, &["show", &pushed]),
+        "a\nserde"
+    );
+}
+
+#[test]
+fn a_failed_lock_refresh_runs_no_check() {
+    let fx = fixture("[]");
+    fs::write(fx.work.join(ROOT_LOCK), "{}\n").expect("write");
+    dx_test_git::commit_all(&fx.work, &fx.work, "lock");
+    let mut checks = 0_usize;
+    let mut step = |words: &[String]| -> Result<(), DxError> {
+        checks += usize::from(words == ["check"]);
+        if words == ["lock", "--apply"] {
+            return Err(DxError::failure("no solution"));
+        }
+        Ok(())
+    };
+    let outcomes = publish(
+        &fx.work,
+        &fx.tools,
+        &plan(&bazel_items()[..1], &[]),
+        &Scope::new(vec!["bazel".into()]),
+        &rules(),
         &[],
         &mut step,
     )
@@ -739,7 +777,7 @@ fn a_failed_lock_refresh_runs_no_check() {
     let error = outcomes[0].result.as_ref().expect_err("a failed refresh");
     assert_eq!(
         error.message(),
-        "cargo:serde 1.0.0 -> 2.0.0 was not applied: no solution"
+        "bazel:rules_php 0.1.0 -> 0.2.0 was not applied: no solution"
     );
     assert_eq!(checks, 0);
 }

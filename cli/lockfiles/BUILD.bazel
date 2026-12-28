@@ -39,6 +39,7 @@ rust_library(
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
         "//cli/lock/conflict:dx_conflict",
+        "//cli/version_order:dx_version_order",
     ],
 )
 

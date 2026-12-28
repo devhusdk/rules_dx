@@ -525,7 +525,7 @@ func noticeGoneDeps(r *rule.Rule, buildFile string, spec ResolveSpec, gone []str
 	)})
 }
 
-func resolveAdopted(c *config.Config, r *rule.Rule, adopted adoptedRule, from label.Label, spec ResolveSpec, imported importedDeps) {
+func resolveAdopted(c *config.Config, r *rule.Rule, adopted adoptedRule, from label.Label, spec ResolveSpec, imported importedDeps, stale func(dep label.Label) bool) {
 	old := r.Attr(spec.Attr)
 	graph := buildGraphOf(c)
 	listed := listedDeps(r, adopted.file, spec)
@@ -544,6 +544,11 @@ func resolveAdopted(c *config.Config, r *rule.Rule, adopted adoptedRule, from la
 	drop := make(map[label.Label]bool)
 	for _, dep := range gone {
 		drop[CanonicalLabel(from, dep)] = true
+	}
+	for _, dep := range listed {
+		if target := CanonicalLabel(from, dep); stale(target) {
+			drop[target] = true
+		}
 	}
 	noticeGoneDeps(r, fileBuildPath(adopted.file), spec, gone)
 	if os.Getenv(EnvDropDeps) != "" {

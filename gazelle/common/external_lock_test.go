@@ -78,7 +78,7 @@ func TestLockLookupTrimsNamespaces(t *testing.T) {
 	dotFile(t, root, "composer.lock.json", `{"ecosystem": "composer", "packages": [
 		{"name": "psr/http-factory", "provides": ["Psr\\Http\\Message\\RequestFactoryInterface", "Tied"]},
 		{"name": "psr/http-message", "provides": ["Psr\\Http\\Message\\RequestInterface", "Tied"]},
-		{"name": "slim/psr7", "provides": ["Slim\\Psr7"]}]}`)
+		{"name": "slim/psr7", "provides": ["Slim\\Psr7"], "extra": {"composer_functions": ["Psr\\Http\\send", "emit"]}}]}`)
 	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
 		t.Fatal(errs)
 	}
@@ -87,6 +87,9 @@ func TestLockLookupTrimsNamespaces(t *testing.T) {
 		`Psr\Http\Message\RequestInterface`:        "@composer//psr/http-message",
 		`Psr\Http\Message\Missing`:                 "",
 		`Slim\Psr7\Factory\UriFactory`:             "@composer//slim/psr7",
+		`emit`:                                     "@composer//slim/psr7",
+		`emit\Name`:                                "",
+		`Psr\Http\send`:                            "@composer//slim/psr7",
 		`Tied\Name`:                                "@composer//psr/http-factory,@composer//psr/http-message",
 	} {
 		if got, _ := ExternalLabels(cfg, "composer", name); labelStrings(got) != want {

@@ -1259,6 +1259,11 @@ mod tests {
             serde_json::from_str(&text(&dx_testing::env_file("GOLDEN"))).expect("golden is JSON");
         for extra in [
             serde_json::json!({
+                "composer_duplicate_classes": ["Both"],
+                "composer_functions": [],
+                "composer_manifest": {"name": "acme/one", "type": "library"},
+            }),
+            serde_json::json!({
                 "fpm_branch": "main",
                 "fpm_defines": ["MAXRANK=7"],
                 "fpm_include_dirs": ["include", "extra/include"],

@@ -51,13 +51,13 @@ on:
         required: false
         default: "on"
       concurrency_key:
-        description: "Concurrency group key, such as the hash of the other inputs that /evidence passes. Empty keys the group on the raw inputs."
+        description: "Concurrency group key, such as the hash of the other inputs that /evidence passes. A new run with the same key and ref cancels the earlier one. Empty cancels nothing."
         required: false
         default: ""
 permissions:
   contents: read
 concurrency:
-  group: evidence-${{ github.ref }}-${{ inputs.concurrency_key || format('{0}-{1}-{2}-{3}-{4}-{5}-{6}-{7}-{8}-{9}-{10}', inputs.platforms, inputs.task, inputs.scope, inputs.flags, inputs.test_timeout, inputs.android, inputs.qualify, inputs.relocate, inputs.release_cell, inputs.accept_licenses, inputs.windows_symlinks) }}
+  group: evidence-${{ github.ref }}-${{ inputs.concurrency_key || github.run_id }}
   cancel-in-progress: true
 env:
   MSYS2_ARG_CONV_EXCL: "//"

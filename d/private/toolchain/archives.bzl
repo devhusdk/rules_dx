@@ -4,7 +4,7 @@ load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pin")
 load("//core:hub.bzl", "render_select")
 load("//core:seven_zip.bzl", "decode_seven_zip", "seven_zip_extract", "seven_zip_fetch")
-load(":pins.bzl", "LDC_RUNTIME_FILES", "LDC_RUNTIME_GLOBS")
+load(":runtime_files.bzl", "LDC_RUNTIME_FILES", "LDC_RUNTIME_GLOBS")
 
 visibility(["//d/tests"])
 

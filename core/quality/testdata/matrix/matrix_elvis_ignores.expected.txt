@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_elvis_ignores
+capability LINT
+stages 1
+stage elvis classes=erlang sources=matrix/ignores/elvis/plain_0/a.erl,matrix/ignores/elvis/plain_1/a.erl,matrix/ignores/elvis/reasoned_0/a.erl,matrix/ignores/elvis/reasoned_1/a.erl,matrix/ignores/elvis/reasonless_0/a.erl,matrix/ignores/elvis/reasonless_1/a.erl
+completed_rounds 1
+convergence STABLE
+initial 2
+initial WARNING elvis no_debug_call matrix/ignores/elvis/plain_0/a.erl 44 44 fixable=false "an unexpected debug call to 'erlang:display/1' was found."
+initial WARNING elvis no_debug_call matrix/ignores/elvis/plain_1/a.erl 44 44 fixable=false "an unexpected debug call to 'erlang:display/1' was found."
+terminal 2
+terminal WARNING elvis no_debug_call matrix/ignores/elvis/plain_0/a.erl 44 44 fixable=false "an unexpected debug call to 'erlang:display/1' was found."
+terminal WARNING elvis no_debug_call matrix/ignores/elvis/plain_1/a.erl 44 44 fixable=false "an unexpected debug call to 'erlang:display/1' was found."
+replacements 0

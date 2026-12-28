@@ -13,6 +13,12 @@ powershell_test(
 )
 
 powershell_test(
+    name = "listed_test",
+    srcs = ["Listed.Tests.ps1"],
+    data = ["Listed.Describe.ps1"],
+)
+
+powershell_test(
     name = "written_test",
     srcs = ["Written.Tests.ps1"],
     data = [

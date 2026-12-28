@@ -43,6 +43,7 @@ type dunePackage struct {
 	copies    map[string]string
 	libraries []duneLibrary
 	made      map[string]bool
+	passes    []pass
 }
 
 type duneLibrary struct {
@@ -88,6 +89,7 @@ func readDune(args language.GenerateArgs, rep common.Reporter) *dunePackage {
 			modules = []sexp{}
 		}
 		dune.modules = append(dune.modules, modules)
+		dune.passes = append(dune.passes, pass{modules, stanza.ppx()})
 		if kind == "" || !stanza.enabled() {
 			continue
 		}

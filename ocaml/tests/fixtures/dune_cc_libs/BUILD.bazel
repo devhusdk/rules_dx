@@ -94,6 +94,7 @@ failure_tests(
 cc_library(
     name = "scale_stubs",
     srcs = ["scale/scale_stubs.c"],
+    hdrs = ["scale/scale_stubs.h"],
     deps = [
         "//ocaml:headers",
         "//ocaml/tests/fixtures/dune_cc_libs/mass",

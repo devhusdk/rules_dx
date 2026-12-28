@@ -356,7 +356,7 @@ fn a_failed_license_build_of_several_hubs_names_the_set() {
     assert_eq!(code, 1i32, "{out}{err}");
     let (_, message) = error_event(&out);
     assert!(
-        message.contains("failed to assess one: failed to read crate licenses through Bazel: bazel build of the crate licenses exited with 1"),
+        message.contains("failed to assess one: failed to read crate licenses through Bazel: bazel build of the crate licenses failed with exit 1"),
         "{out}"
     );
     assert!(!results_complete(&out), "{out}");

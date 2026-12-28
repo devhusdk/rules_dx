@@ -1,7 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//csharp:defs.bzl", "csharp_test")
 load("//fsharp:defs.bzl", "fsharp_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_early_exit_test")
 
 package(default_testonly = True)
 
@@ -11,16 +11,11 @@ csharp_test(
     srcs = ["NUnitExit.cs"],
     runner = "nunit",
     tags = ["manual"],
+    visibility = ["//dotnet/tests/conformance:__pkg__"],
     deps = [
         "@nuget//nunit",
         "@nuget//nunitlite",
     ],
-)
-
-dx_conformance_fail_test(
-    name = "csharp_nunit_test",
-    subject = ":csharp_nunit_subject_test",
-    text = "the process ended before every test had run",
 )
 
 csharp_test(
@@ -29,15 +24,10 @@ csharp_test(
     srcs = ["XunitExit.cs"],
     runner = "xunit",
     tags = ["manual"],
+    visibility = ["//csharp/tests/conformance:__pkg__"],
     deps = [
         "@nuget//xunit.v3",
     ],
-)
-
-dx_conformance_fail_test(
-    name = "csharp_xunit_test",
-    subject = ":csharp_xunit_subject_test",
-    text = "the process ended before every test had run",
 )
 
 csharp_test(
@@ -48,14 +38,13 @@ csharp_test(
     tags = ["manual"],
     deps = [
         "@nuget//xunit.abstractions",
-        "@nuget//xunit.assert",
         "@nuget//xunit.extensibility.core",
         "@nuget//xunit.extensibility.execution",
         "@nuget//xunit.runner.utility",
     ],
 )
 
-dx_conformance_fail_test(
+dx_conformance_early_exit_test(
     name = "csharp_xunit_v2_test",
     subject = ":csharp_xunit_v2_subject_test",
     text = "the process ended before every test had run",
@@ -67,15 +56,10 @@ fsharp_test(
     srcs = ["XunitExit.fs"],
     runner = "xunit",
     tags = ["manual"],
+    visibility = ["//fsharp/tests/conformance:__pkg__"],
     deps = [
         "@nuget//xunit.v3",
     ],
-)
-
-dx_conformance_fail_test(
-    name = "fsharp_xunit_test",
-    subject = ":fsharp_xunit_subject_test",
-    text = "the process ended before every test had run",
 )
 
 fsharp_test(
@@ -90,7 +74,7 @@ fsharp_test(
     ],
 )
 
-dx_conformance_fail_test(
+dx_conformance_early_exit_test(
     name = "fsharp_nunit_test",
     subject = ":fsharp_nunit_subject_test",
     text = "the process ended before every test had run",

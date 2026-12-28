@@ -357,25 +357,23 @@ mod tests {
 
     #[test]
     fn the_target_platform_is_named_before_the_host() {
-        for (name, label, expected) in [
+        for (label, platform) in [
             (
-                "apple",
                 "@@//tools/platforms:windows_arm64_no_msvc",
-                "Apple is not supported on windows_arm64. Reason: ",
+                "windows_arm64. Reason: ",
             ),
             (
-                "fortran",
                 "@@rules_dx+//android:arm64-v8a",
-                "Fortran is not supported on android_arm64; it runs on ",
+                "android_arm64; it runs on ",
             ),
             (
-                "fortran",
                 "@@rules_rust+//rust/platform:wasm32",
-                "Fortran is not supported on web_wasm32; it runs on ",
+                "web_wasm32; it runs on ",
             ),
         ] {
-            let shown = unsupported_reason(&requested(name, label), "linux_x86_64").unwrap();
-            assert!(shown.starts_with(expected), "{shown}");
+            let shown = unsupported_reason(&requested("apple", label), "macos_arm64").unwrap();
+            let expected = format!("Apple is not supported on {platform}");
+            assert!(shown.starts_with(&expected), "{shown}");
         }
     }
 

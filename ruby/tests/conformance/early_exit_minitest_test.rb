@@ -5,6 +5,6 @@ require "minitest/autorun"
 class ExitMinitestTest < Minitest::Test
   def test_exits
     exit!(0) if ENV.key?("EXIT_EARLY")
-    pass
+    assert_nil ENV.fetch("EXIT_EARLY", nil)
   end
 end

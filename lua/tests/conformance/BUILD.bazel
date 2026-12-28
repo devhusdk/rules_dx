@@ -1,7 +1,7 @@
 load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests")
 load("//lua:defs.bzl", "lua_binary", "lua_library", "lua_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_early_exit_test", "dx_conformance_suite", "dx_typecheck_error_test")
 
 package(default_testonly = True)
 
@@ -64,6 +64,13 @@ lua_test(
 )
 
 lua_test(
+    name = "busted_early_exit_subject_spec",
+    srcs = ["early_exit_spec.lua"],
+    tags = ["manual"],
+    deps = ["@rocks_lua.tests.luarocks//busted"],
+)
+
+lua_test(
     name = "fail_subject_test",
     main = "fail_test.lua",
     tags = ["manual"],
@@ -114,6 +121,7 @@ dx_conformance_suite(
         "stale": "luarocks.stale.lock.json",
     },
     not_applicable = {
+        "early_exit_test": "lua_test runs a program with no test framework; its exit code is the one test",
         "empty_test": "lua_test runs a program with no test framework; its exit code is the one test",
         "cross_test": "lua_binary is a script the interpreter runs; it has no object format",
         "lint_error_test:windows_arm64": "selene has no windows_arm64 build in the dx_quality_crates hub",
@@ -185,4 +193,10 @@ json_library(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+dx_conformance_early_exit_test(
+    name = "busted_early_exit_test",
+    args = [package_name() + "/early_exit_spec.lua"],
+    subject = ":busted_early_exit_subject_spec",
 )

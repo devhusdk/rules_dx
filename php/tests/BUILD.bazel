@@ -32,6 +32,7 @@ starlark_test(
                     "vendor/a.php",
                     "vendor/acme/lib/src/C.php",
                     "vendor/composer/autoload_real.php",
+                    "vendor/composer/semver/src/D.php",
                 ]
             ],
             [
@@ -40,7 +41,8 @@ starlark_test(
                 "external",
                 "vendor/a.php",
                 "vendor/acme/lib",
-                "vendor/composer",
+                "vendor/composer/autoload_real.php",
+                "vendor/composer/semver",
             ],
         ),
         expect_equal(

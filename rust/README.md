@@ -218,8 +218,56 @@ A macro that reads a file at compile time only sees the files in
 the files yourself, and `dx generate` keeps them:
 
 ```python
-compile_data = glob(["migrations/**"]),
+compile_data = glob(["assets/**"]),
 ```
+
+When the folder has its own `BUILD.bazel`, `glob` finds nothing there. Name the
+target of that folder in place of the `glob`.
+
+### SQLx
+
+`sqlx::query!` and `sqlx::query_as!` read the `.sqlx` folder that
+`cargo sqlx prepare` writes, and run Cargo to find it. Add both to the crate
+that has the queries:
+
+```python
+compile_data = glob([".sqlx/*.json"]) + [
+    "Cargo.toml",
+    "@rules_dx//rust:cargo_binary",
+],
+rustc_env = {"CARGO": "$(execpath @rules_dx//rust:cargo_binary)"},
+```
+
+`sqlx::migrate!` and `#[sqlx::test]` read the migrations. `dx generate` makes a
+target for them. Add it to each crate that uses one of the two macros:
+
+```python
+compile_data = ["//migrations:sql"],
+```
+
+SQLite also needs a patch, because the build script of `libsqlite3-sys` keeps
+the path of its folder, and the build refuses that. Save this as
+`libsqlite3-sys.patch` at the repository root:
+
+```diff
+--- a/build.rs
++++ b/build.rs
+@@ -146,1 +146,1 @@
+-                let dir = format!("{}/{lib_name}", env!("CARGO_MANIFEST_DIR"));
++                let dir = format!("{}/{lib_name}", env::var("CARGO_MANIFEST_DIR").unwrap());
+```
+
+Name it in `MODULE.bazel`:
+
+```starlark
+cargo.annotation(
+    crate = "libsqlite3-sys",
+    patch_args = ["-p1"],
+    patches = ["//:libsqlite3-sys.patch"],
+)
+```
+
+The line number is that of version 0.40.0.
 
 ## Build scripts
 

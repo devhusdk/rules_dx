@@ -1,16 +1,20 @@
 extern crate alloc;
 
+mod content_hash;
+
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::rc::Rc;
+use content_hash::content_hash;
 use core::cell::OnceCell;
-use core::fmt::{self, Write as _};
+use core::fmt;
 use core::mem;
-use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_lock::{
+    Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec, Upgrade,
+};
 use dx_version_order::{ComposerConstraint as Constraint, ComposerVersion as Version};
-use md5::{Digest as _, Md5};
 use serde_json::{Map, Value, json};
 use std::fs;
-use std::io::Cursor;
+use std::io::{self, Cursor};
 use std::path::PathBuf;
 
 pub const METADATA: &str = "https://repo.packagist.org/p2";
@@ -33,19 +37,6 @@ const MANIFEST_FIELDS: [&str; 8] = [
     "require",
     "replace",
     "provide",
-];
-
-const RELEVANT: [&str; 10] = [
-    "name",
-    "version",
-    "require",
-    "require-dev",
-    "conflict",
-    "replace",
-    "provide",
-    "minimum-stability",
-    "prefer-stable",
-    "repositories",
 ];
 
 type Chosen = BTreeMap<String, Pick>;
@@ -102,7 +93,7 @@ struct Release {
 
 struct Search<'run> {
     conflicts: Vec<Need>,
-    kept: BTreeMap<&'run str, Version>,
+    kept: BTreeMap<String, Version>,
     php: Version,
     pinned: &'run str,
     refused: Refused,
@@ -213,6 +204,51 @@ impl<'download> Php<'download> {
         self
     }
 
+    fn kept_versions(
+        &self,
+        scratch: &Scratch,
+        old: Option<&Lock>,
+    ) -> Result<BTreeMap<String, Version>, Error> {
+        if let Some(lock) = old {
+            return Ok(lock
+                .packages
+                .iter()
+                .filter_map(|package| {
+                    Some((package.name.clone(), parse_version(&package.version)?))
+                })
+                .collect());
+        }
+        let state = self.read_state(scratch)?;
+        Ok(["packages", "packages-dev"]
+            .into_iter()
+            .filter_map(|key| state.get(key)?.as_array())
+            .flatten()
+            .filter_map(|package| {
+                Some((
+                    package_name(package)?,
+                    parse_version(package.get("version")?.as_str()?)?,
+                ))
+            })
+            .collect())
+    }
+
+    fn read_state(&self, scratch: &Scratch) -> Result<Value, Error> {
+        let failed = |error: &dyn fmt::Display| Error::new(format!("{}: {error}", self.state));
+        match fs::read(scratch.set().join(&self.state)) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| failed(&error)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Value::Null),
+            Err(error) => Err(failed(&error)),
+        }
+    }
+
+    fn write_state(&self, scratch: &Scratch, state: &Value) -> Result<(), Error> {
+        dx_atomic_fs::write_scratch(
+            &scratch.set().join(&self.state),
+            to_php_json(state).as_bytes(),
+        )
+        .map_err(|error| Error::new(format!("{}: {error}", self.state)))
+    }
+
     fn releases(&self, name: &str, php: &Version) -> Result<Vec<Pick>, Error> {
         let bytes = self
             .download
@@ -248,7 +284,7 @@ impl<'download> Php<'download> {
         roots: &[Need],
         root_offers: &[Offer],
         conflicts: Vec<Need>,
-        old: Option<&Lock>,
+        kept: BTreeMap<String, Version>,
     ) -> Result<Chosen, Error> {
         let pinned = fs::read_to_string(&self.version_file)
             .map_err(|error| Error::new(format!("{}: {error}", self.version_file.display())))?;
@@ -284,11 +320,6 @@ impl<'download> Php<'download> {
                 )));
             }
         }
-        let kept = old
-            .into_iter()
-            .flat_map(|lock| &lock.packages)
-            .filter_map(|package| Some((package.name.as_str(), parse_version(&package.version)?)))
-            .collect();
         let mut search = Search {
             conflicts,
             kept,
@@ -520,7 +551,12 @@ impl Resolver for Php<'_> {
         let roots = Need::all(ROOT, required);
         let root_offers = offers(None, &root);
         let conflicts = Need::conflicts(ROOT, &root);
-        let chosen = self.select(&roots, &root_offers, conflicts, old)?;
+        let chosen = self.select(
+            &roots,
+            &root_offers,
+            conflicts,
+            self.kept_versions(scratch, old)?,
+        )?;
         let stability = document
             .get("minimum-stability")
             .and_then(Value::as_str)
@@ -581,13 +617,28 @@ impl Resolver for Php<'_> {
                 locked.push(state_entry(&package.entry));
             }
         }
-        let state = lock_state(&document, stability, &locked, &locked_dev);
-        dx_atomic_fs::write_scratch(
-            &scratch.set().join(&self.state),
-            to_php_json(&state).as_bytes(),
-        )
-        .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
+        let state = lock_state(
+            &document,
+            &content_hash(&text),
+            stability,
+            &locked,
+            &locked_dev,
+        );
+        self.write_state(scratch, &state)?;
         Ok(Resolution { packages })
+    }
+
+    #[inline]
+    fn upgrade(&self, scratch: &Scratch, upgrade: &Upgrade<'_>) -> Result<(), Error> {
+        let mut state = self.read_state(scratch)?;
+        for key in ["packages", "packages-dev"] {
+            if let Some(packages) = state.get_mut(key).and_then(Value::as_array_mut) {
+                packages.retain(|package| {
+                    package_name(package).is_none_or(|name| !upgrade.includes(&name))
+                });
+            }
+        }
+        self.write_state(scratch, &state)
     }
 
     #[inline]
@@ -1151,26 +1202,6 @@ fn all_offers(root: &[Offer], chosen: &Chosen) -> Vec<Offer> {
         .collect()
 }
 
-#[inline]
-#[must_use]
-pub fn content_hash(json: &Value) -> String {
-    let mut content = Map::new();
-    for key in RELEVANT.iter().chain(&["extra"]) {
-        if let Some(value) = json.get(*key) {
-            drop(content.insert((*key).to_owned(), value.clone()));
-        }
-    }
-    if let Some(platform) = json.get("config").and_then(|config| config.get("platform")) {
-        drop(content.insert("config".to_owned(), json!({ "platform": platform })));
-    }
-    let text = serde_json::to_string(&Value::Object(content)).unwrap_or_default();
-    let digest = Md5::digest(text.replace('/', "\\/").as_bytes());
-    digest.iter().fold(String::new(), |mut hex, byte| {
-        write!(hex, "{byte:02x}").unwrap_or_default();
-        hex
-    })
-}
-
 fn downgrade(chosen: &Chosen, better: &Chosen, error: &Error) -> Error {
     let older: Vec<String> = chosen
         .iter()
@@ -1316,14 +1347,20 @@ fn links(entry: &Map<String, Value>, key: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
-fn lock_state(document: &Value, stability: &str, locked: &[Value], locked_dev: &[Value]) -> Value {
+fn lock_state(
+    document: &Value,
+    hash: &str,
+    stability: &str,
+    locked: &[Value],
+    locked_dev: &[Value],
+) -> Value {
     json!({
         "_readme": [
             "This file locks the dependencies of your project to a known state",
             "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
             "This file is @generated automatically",
         ],
-        "content-hash": content_hash(document),
+        "content-hash": hash,
         "packages": locked,
         "packages-dev": locked_dev,
         "aliases": [],
@@ -1530,6 +1567,10 @@ fn own_version<'entry>(entry: &'entry Map<String, Value>, constraint: &'entry st
     } else {
         constraint
     }
+}
+
+fn package_name(package: &Value) -> Option<String> {
+    Some(package.get("name")?.as_str()?.to_ascii_lowercase())
 }
 
 fn parse_version(text: &str) -> Option<Version> {

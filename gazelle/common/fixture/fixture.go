@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -32,6 +33,17 @@ func Write(t testing.TB, root, name, content string) {
 	}
 	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+var labelPackage = regexp.MustCompile(`"//([^":]+)`)
+
+func makeNamedFolders(t testing.TB, root, build string) {
+	t.Helper()
+	for _, match := range labelPackage.FindAllStringSubmatch(build, -1) {
+		if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(match[1])), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -228,6 +240,7 @@ func MergeDeps(t testing.TB, newLanguage func() language.Language, files map[str
 	const rel = "app"
 	root := t.TempDir()
 	WriteAll(t, filepath.Join(root, rel), files)
+	makeNamedFolders(t, root, build)
 	var regular, subdirs []string
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		if dir, _, nested := strings.Cut(name, "/"); nested {
@@ -314,6 +327,7 @@ func RerunAt(t *testing.T, newLanguage func() language.Language, rel, build stri
 			t.Fatalf("step %d: %q is not in\n%s", i, step.Replace, build)
 		}
 		build = strings.Replace(build, step.Replace, step.New, 1)
+		makeNamedFolders(t, root, build)
 		if i == 0 || build != written {
 			Write(t, dir, "BUILD.bazel", build)
 			written = build

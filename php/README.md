@@ -47,10 +47,11 @@ $path = Runfiles::create()->rlocation('_main/app/data.txt');
 
 List your requirements in `composer.json`. Then:
 
-1. Run `dx generate --apply`. It resolves the requirements from the
-   Packagist API and writes `composer.lock.json` and the `composer.lock` that
-   Composer reads beside `composer.json`. For a `composer.json` at the root
-   it also adds the `@composer` hub to `MODULE.bazel`. A hub is one Bazel
+1. Run `dx generate --apply`. It resolves the requirements from the Packagist
+   API and writes `composer.lock.json` and the `composer.lock` that Composer
+   reads beside `composer.json`. When you already have a `composer.lock`, its
+   versions stay where they still fit. For a `composer.json` at the root it
+   also adds the `@composer` hub to `MODULE.bazel`. A hub is one Bazel
    repository that holds a target for every locked package.
 2. Put a package in the `deps` of a `php_library`, `php_binary` or
    `php_test` as `@composer//<vendor>/<name>`, for example
@@ -298,6 +299,56 @@ php_binary(
 
 Run it with `dx run bin`. `dx generate` keeps the `deps` of every
 `php_binary` in step, including the ones you wrote yourself.
+
+### Laravel
+
+`dx generate` writes no program for `artisan`. Laravel also loads its config,
+routes and views by path, so `dx generate` cannot see them. Add both to the root
+`BUILD.bazel` by hand. `# keep` stops `dx generate` from removing a dependency:
+
+```starlark
+php_binary(
+    name = "artisan_bin",
+    main = "artisan",
+    deps = [
+        "//app/Models",  # keep
+        "//bootstrap",  # keep
+        "//config",  # keep
+        "//database/migrations",  # keep
+        "//public",  # keep
+        "//resources/views",  # keep
+        "//routes",  # keep
+        "@composer//laravel/framework",
+    ],
+)
+```
+
+Give a feature test the same folders, and set its `config` to `phpunit.xml`.
+
+The files of a program are read-only. Set `LARAVEL_STORAGE_PATH` to a folder
+that Laravel can write. Set `APP_SERVICES_CACHE`, `APP_PACKAGES_CACHE`,
+`APP_CONFIG_CACHE`, `APP_ROUTES_CACHE` and `APP_EVENTS_CACHE` to files in such a
+folder. Set `APP_KEY` too, because the program has no `.env` file. For SQLite,
+set `DB_DATABASE` to the full path of the database.
+
+Then create the tables and start the web server:
+
+```shell
+dx run //:artisan_bin -- migrate
+dx run //:artisan_bin -- serve
+```
+
+For tests, set these values in the `bootstrap` script of the `php_test`.
+
+### Files that are not PHP
+
+`__DIR__` points into a folder that holds only the PHP files of the program and
+its `deps`. A file in `data` is not in that folder. Find it with
+[`rlocation`](#runfiles).
+
+A Symfony app reads its YAML config, templates and translations by path from
+its project folder. Its console, web entry and kernel tests therefore do not
+run as they are.
 
 ## Quality
 

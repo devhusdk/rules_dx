@@ -7,7 +7,10 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 rust_library(
     name = "php_lock_lib",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/content_hash.rs",
+        "src/lib.rs",
+    ],
     clippy_config = "//cli:clippy.toml",
     crate_name = "php_lock",
     visibility = ["//cli/lock_tools:__pkg__"],

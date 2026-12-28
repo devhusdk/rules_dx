@@ -10,7 +10,7 @@ mod tests {
     use std::io;
     use std::path::Path;
 
-    use dx_lock::{Download, Error, Lock, Outcome, Resolver as _, Scratch, Spec};
+    use dx_lock::{Args, Download, Error, Lock, Outcome, Resolver as _, Scratch, Spec};
     use dx_lock_testing::NoFetch;
     use php_lock::Php;
 
@@ -177,6 +177,30 @@ mod tests {
     }
 
     #[test]
+    fn the_content_hash_is_the_one_composer_computes() {
+        for (manifest, hash) in [
+            (
+                r#"{"require": {"psr/http-message": "^2.0", "php": ">=8.1", "psr/http-factory": "^1.1"}}"#,
+                "4693a6bd46ce1573caab5aace369e637",
+            ),
+            (
+                r#"{"version": "1.0", "name": "acme/app", "require": {"psr/http-factory": "^1.1"}, "extra": {"z": {}, "a": [1, true, null, 1.5, []], "text": "Blåbær 🫐 a/b \"q\" \n"}}"#,
+                "2290c70befe6d2d6f2b7d6a8613af294",
+            ),
+            (
+                r#"{"type": "project", "config": {"sort-packages": true, "platform": {"php": "8.4.2", "ext-intl": "1"}}, "prefer-stable": true, "require": {"psr/http-factory": "^1.1"}}"#,
+                "20be3fe466d3a3e8c881a6cfd8c574ef",
+            ),
+        ] {
+            let dir = set(manifest);
+            let _outcome = lock(dir.path(), &Remote(RefCell::default())).expect("lock");
+            let state = fs::read(dir.path().join("composer.lock")).expect("composer.lock");
+            let state: Value = serde_json::from_slice(&state).expect("json");
+            assert_eq!(state["content-hash"], hash, "{manifest}");
+        }
+    }
+
+    #[test]
     fn an_unchanged_package_is_not_downloaded_again() {
         let dir = set(MANIFEST);
         let _outcome = lock(dir.path(), &Remote(RefCell::default())).expect("first lock");
@@ -188,6 +212,63 @@ mod tests {
         let remote = Remote(RefCell::default());
         assert_eq!(lock(dir.path(), &remote), Ok(Outcome::Written));
         assert_eq!(archives(&remote), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_first_lock_keeps_the_versions_of_a_composer_lock() {
+        let release = |version: &str| {
+            json!({
+                "version": version,
+                "dist": {"type": "zip", "url": format!("https://example.com/{version}.zip")},
+            })
+        };
+        let releases = json!([release("2.1.0"), release("2.0.0"), release("1.0.0")]);
+        let files = ["a/one", "a/two", "a/three", "a/new"].map(|name| (name, releases.clone()));
+        let manifest = json!({
+            "require": {"a/one": "*", "a/two": "^2.0", "a/new": "*"},
+            "require-dev": {"a/three": "*"},
+        });
+        let state = json!({
+            "packages": [
+                {"name": "A/One", "version": "v1.0.0"},
+                {"name": "a/two", "version": "1.0.0"},
+            ],
+            "packages-dev": [{"name": "a/three", "version": "2.0.0"}],
+        });
+        let hub = dx_families::hub("composer").expect("composer is registered");
+        let spec = Spec::from(hub);
+        let php = pinned(PHP);
+        let remote = Catalog(&files);
+        let resolver = Php::new(&spec, php.path().join("php_version"), &remote);
+        for (upgrade_all, upgrade, want) in [
+            (false, vec![], ["2.1.0", "1.0.0", "2.0.0", "2.1.0"]),
+            (
+                false,
+                vec!["a/one".to_owned()],
+                ["2.1.0", "2.1.0", "2.0.0", "2.1.0"],
+            ),
+            (true, vec![], ["2.1.0"; 4]),
+        ] {
+            let dir = set(&manifest.to_string());
+            fs::write(dir.path().join("composer.lock"), state.to_string()).expect("composer.lock");
+            let args = Args {
+                upgrade,
+                upgrade_all,
+                ..dx_lock_testing::args(dir.path(), false)
+            };
+            assert_eq!(
+                dx_lock::run(&spec, &args, &resolver, &NoFetch),
+                Ok(Outcome::Written)
+            );
+            let text = fs::read_to_string(dir.path().join("composer.lock.json")).expect("lock");
+            let versions: Vec<String> = Lock::from_json(&text)
+                .expect("json")
+                .packages
+                .into_iter()
+                .map(|package| package.version)
+                .collect();
+            assert_eq!(versions, want, "{args:?}");
+        }
     }
 
     fn provides(dir: &Path) -> BTreeMap<String, Vec<String>> {

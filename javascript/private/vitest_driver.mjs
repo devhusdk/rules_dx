@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const CONFIG = /[\\/]vite(?:st)?\.config\.[^\\/]+$/;
 const DECLARATION = /\.d\.[cm]?ts$/;
+const CONFIG_SOURCES = { ".js": ".ts", ".mjs": ".mts", ".cjs": ".cts" };
 const MODULE = /\.[cm]?[jt]sx?$/;
 const QUOTED_WORD = /(?:'[^']*'|\\.|[^\s'\\])+/g;
 const QUOTE = /'([^']*)'|\\(.)/g;
@@ -92,6 +93,18 @@ function writeSources(dir) {
 	}
 }
 
+function writeConfigSource(config) {
+	const extension = path.extname(config);
+	const source = CONFIG_SOURCES[extension];
+	if (!CONFIG.test(config) || !source) {
+		return;
+	}
+	const original = config.slice(0, -extension.length) + source;
+	if (!fs.existsSync(original)) {
+		fs.copyFileSync(config, original);
+	}
+}
+
 function copyWithLinkedPackages(source, target) {
 	fs.mkdirSync(target, { recursive: true });
 	const linked = path.basename(source) === "node_modules";
@@ -103,6 +116,7 @@ function copyWithLinkedPackages(source, target) {
 		} else if (!fs.statSync(from).isDirectory()) {
 			fs.copyFileSync(from, to);
 			fs.chmodSync(to, WRITABLE);
+			writeConfigSource(to);
 		} else if (!name.endsWith(".runfiles")) {
 			copyWithLinkedPackages(from, to);
 		}

@@ -3,6 +3,7 @@ use super::fixtures::{
     Fixture, Tool, capture, check_argv, edited, parsed, plan, planned_from, scratch_path, step_run,
     tool_request,
 };
+use super::plan_parse::bind_config;
 use super::tools::{BUF, TY, TY_NOTEBOOK};
 use quality_exec::schema::{Convergence, EXECROOT, Plan, SCRATCH};
 use serde_json::json;
@@ -206,6 +207,42 @@ fn ty_gets_the_import_folders_its_config_names_inside_the_workspace() {
             planned.stages[0].checks[0].command.make_dirs, wanted,
             "{config}"
         );
+    }
+}
+
+fn luals_plan(config: &str) -> Result<serde_json::Value, String> {
+    let luals = Tool {
+        class: "lua",
+        file: "lib/a.lua",
+        id: "luals",
+    };
+    let (_dir, root, request) = tool_request(&luals, "typecheck", "return {}\n");
+    bind_config(&root, &request, luals.id);
+    fs::write(root.join("bound.cfg"), config).unwrap();
+    plan(&request, root.join("plan.json").to_str().unwrap())?;
+    let (_plan_path, planned) = planned_from(&root, &request);
+    let (_, text) = &planned.stages[0].checks[0].command.make_files[0];
+    Ok(serde_json::from_str(text).unwrap())
+}
+
+#[test]
+fn luals_reads_comments_and_trailing_commas_in_its_config() {
+    let made = luals_plan("{\n  // editor\n  \"diagnostics\": { \"globals\": [\"vim\"], },\n}\n");
+    assert_eq!(made.unwrap()["diagnostics.globals"], json!(["vim"]));
+    assert_eq!(luals_plan("").unwrap()["runtime.version"], "Lua 5.4");
+}
+
+#[test]
+fn luals_names_the_config_and_the_setting_that_it_cannot_use() {
+    for (config, words) in [
+        ("{\"runtime.plugin\": \"p.lua\"}", "`runtime.plugin`"),
+        ("{\"workspace.library\": [\"/lib\"]}", "/lib"),
+        ("[]", "expected a map"),
+        ("{", "Unterminated object"),
+    ] {
+        let error = luals_plan(config).unwrap_err();
+        assert!(error.contains("cfg/bound.cfg"), "{error}");
+        assert!(error.contains(words), "{error}");
     }
 }
 

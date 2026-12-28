@@ -85,6 +85,16 @@ const cases = [
 		xml: [/name="global"/],
 	},
 	{
+		name: "runs a project that extends the config by its TypeScript name",
+		files: { "a.test.js": 'test("extended", () => {});\n' },
+		config: {
+			"vitest.config.js":
+				'export default { test: { globals: true, projects: [{ extends: "./vitest.config.ts", test: { name: "unit", include: ["*.test.{js,ts}"] } }] } };\n',
+		},
+		status: 0,
+		xml: [/name="extended"/],
+	},
+	{
 		name: "fails when the config cannot be told apart",
 		files: { "a.test.js": passing },
 		config: { "one.js": "", "two.js": "" },

@@ -378,9 +378,9 @@ def _with_test_harness(kwargs):
     return out
 
 def _manifest_dir_env(name):
-    """CARGO_MANIFEST_DIR as the package path, so env!("CARGO_MANIFEST_DIR") does not embed the sandbox path."""
+    """CARGO_MANIFEST_DIR as the package path, and "." in the root package, so env!("CARGO_MANIFEST_DIR") does not embed the sandbox path."""
     label = native.package_relative_label(name)
-    return {"CARGO_MANIFEST_DIR": "/".join([part for part in [label.repo_root, label.package] if part])}
+    return {"CARGO_MANIFEST_DIR": "/".join([part for part in [label.repo_root, label.package] if part]) or "."}
 
 def _test_package_name_env(name, crate, rustc_env):
     """Returns the rustc_env of a test: its own package name for srcs, and the one it inherits for crate."""

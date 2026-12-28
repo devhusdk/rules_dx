@@ -162,6 +162,11 @@ Then run `dx check` and commit `.dx/bazelrc` with the config. The [config table]
 - `ty`: dx passes the import paths of each target itself, so a module in `root` or `extra-paths` is found only when a target in `deps` has it. Remove `python` and `typeshed` from `[environment]`: `dx typecheck` fails on a folder it does not have.
 - `ty`: dx does not read `[tool.ty]` in `pyproject.toml`. Move it to `ty.toml`.
 - `ty`: the shipped config accepts any import in a notebook. Keep its `[[overrides]]` section if you want that.
+- `fortitude`: a file that `dx check` names is checked even when `exclude` lists it. Set `force-exclude = true` to leave it out.
+- `fortitude`: dx does not read `[tool.fortitude]` in `pyproject.toml` or `[extra.fortitude]` in `fpm.toml`. Move it to `.fortitude.toml`.
+- `tflint`: dx has only the Terraform rules that tflint contains. `dx lint` fails on a `plugin` block for another ruleset, such as `aws`, on `version` or `source` in `plugin "terraform"`, and on `varfile`. dx lints each module folder on its own, so `call_module_type` has no effect.
+- `luals`: `workspace.library` can name a folder in your workspace or one below `${3rd}/`. A file in that folder is found only when a target in `deps` has it. `dx typecheck` fails on any other path, such as `$VIMRUNTIME`, and on `runtime.plugin`. If your editor needs one, give dx a second config through a [`dx_tool_config`](quality-tools.md#tool-config-files).
+- `luals`: dx sets `workspace.checkThirdParty` and `diagnostics.libraryFiles` itself.
 - `hadolint`: `dx check` still asks for a digest on each base image and a reason in each ignore comment.
 - `perlcritic`: `dx check` still asks for `use warnings FATAL => 'all'` and a reason in each `## no critic`.
 

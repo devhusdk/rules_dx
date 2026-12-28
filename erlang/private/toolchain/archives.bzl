@@ -121,6 +121,30 @@ def _prune(rctx, windows):
         for sub in DROPPED_APPLICATION_DIRS:
             rctx.delete(app.get_child(sub))
 
+_BEAMS_BUILD = """filegroup(
+    name = "beams",
+    srcs = glob(["lib/*/ebin/*.beam"], exclude = {dropped}),
+    visibility = ["//visibility:public"],
+)
+"""
+
+def _otp_beams_repo_impl(rctx):
+    cell = decode_otp(rctx.attr.pin)
+    fetch_pin(rctx, cell, strip_prefix = cell.strip_prefix)
+    rctx.file("REPO.bazel", "")
+    rctx.file("BUILD.bazel", _BEAMS_BUILD.format(
+        dropped = repr(["lib/" + app + "-*/**" for app in DROPPED_APPLICATIONS]),
+    ))
+    return rctx.repo_metadata(reproducible = True)
+
+otp_beams_repo = repository_rule(
+    implementation = _otp_beams_repo_impl,
+    doc = "Unpacks the compiled modules of one OTP tree without installing it.",
+    attrs = {
+        "pin": attr.string(mandatory = True, doc = "JSON of the cell, from otp_pin."),
+    },
+)
+
 def _otp_repo_impl(rctx):
     cell = decode_otp(rctx.attr.pin)
     erts_version = rctx.attr.erts_version

@@ -2972,7 +2972,7 @@ ruby.lock(
     name = "dx_rubocop",
     lock = "//ruby/private/quality/rubocop:ruby.lock.json",
 )
-use_repo(ruby, "dx_rubocop", "dx_ruby_toolchains", "ruby")
+use_repo(ruby, "dx_rubocop", "dx_ruby_stdlib", "dx_ruby_toolchains", "ruby")
 
 ruby_dev = use_extension("//ruby:extensions.bzl", "ruby", dev_dependency = True)
 ruby_dev.lock(
@@ -3423,6 +3423,7 @@ erlang = use_extension("//erlang/private/toolchain:extensions.bzl", "erlang")
 use_repo(
     erlang,
     "dx_erlang_argparse",
+    "dx_erlang_modules",
     "dx_erlang_toolchains",
     "dx_erlang_toolchains__linux_arm64",
     "dx_erlang_toolchains__linux_x86_64",
@@ -3590,6 +3591,7 @@ use_repo(composer, php_fixture_vendor = "composer_php.tests.fixtures.composer")
 haskell = use_extension("//haskell:extensions.bzl", "haskell")
 use_repo(
     haskell,
+    "dx_haskell_boot_packages",
     "dx_haskell_toolchains",
     "dx_haskell_toolchains__linux_arm64",
     "dx_haskell_toolchains__linux_arm64_musl",

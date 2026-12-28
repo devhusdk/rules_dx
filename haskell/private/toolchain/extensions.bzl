@@ -2,6 +2,7 @@
 
 load("//core:cell_archive.bzl", "cell_repo")
 load("//core:pins.bzl", "LOCK_ATTRS", "create_hubs")
+load(":boot.bzl", "ghc_package_configs_repo")
 load(":hub.bzl", "HUB_NAME", "haskell_hub")
 load(":lock.bzl", "declare_packages")
 load(":pins.bzl", "ALL_CELLS", "CROSS_CELLS", "GHC_VERSION")
@@ -26,6 +27,13 @@ def _haskell_impl(mctx):
             version = GHC_VERSION,
         )
     haskell_hub(name = HUB_NAME)
+    boot = ALL_CELLS["linux_x86_64"].ghc
+    ghc_package_configs_repo(
+        name = "dx_haskell_boot_packages",
+        sha256 = boot.sha256,
+        strip_prefix = boot.strip_prefix,
+        urls = boot.urls,
+    )
     return mctx.extension_metadata(reproducible = True)
 
 haskell = module_extension(

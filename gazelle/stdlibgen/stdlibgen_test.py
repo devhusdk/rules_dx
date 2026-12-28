@@ -112,7 +112,34 @@ class StdlibgenTest(unittest.TestCase):
             "y/ebin/Elixir.Access.beam",
             "z/ebin/Elixir.Kernel.beam",
         ]
+        applications = ["lib/stdlib-7.1/ebin/lists.beam", "lib/ssl-11.4/ebin/ssl.beam"]
+        ruby = ["r/stdlib/set.rb", "r/stdlib/x86_64-linux/etc.so"]
+        builtins = (
+            "complex\nenumerator\netc\nfiber\nrational\nruby2_keywords\nset\nthread\n"
+        )
+        configs = [
+            self.source(f"{name}.conf", text)
+            for name, text in [
+                (
+                    "owner",
+                    "name: owner\nexposed-modules:\n    Data.Own Data.Shared\nhidden-modules: H\n",
+                ),
+                (
+                    "again",
+                    "name: again\nexposed-modules:\n    Data.Again, Data.Own from o:Data.Own\n",
+                ),
+                (
+                    "base",
+                    "name: base\nexposed-modules:\n    Prelude, Data.Shared from o:Data.Shared\n",
+                ),
+                ("rts", "name: rts\n"),
+            ]
+        ]
+        modules = "Data.Again again\nData.Own owner\nData.Shared base\nPrelude base\n"
         for mode, inputs, want in [
+            ("haskell", configs, modules),
+            ("ruby", ruby, builtins),
+            ("otp", applications, "lists stdlib\nssl ssl\n"),
             ("packages", [classes, sources], "a\na.pkg\na.pkg.inner\nb\nc.d\n"),
             ("members", [scala], "scala.Map\nscala.Option\nscala.math.abs\n"),
             ("beams", beams, "Access\nKernel\n"),

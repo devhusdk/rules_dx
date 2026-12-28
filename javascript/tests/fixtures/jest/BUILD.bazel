@@ -2,6 +2,8 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library", "javascript_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
 
+# gazelle:resolve javascript @/folder.cjs //javascript/tests/fixtures/jest:folder
+
 package(default_testonly = True)
 
 javascript_test(
@@ -75,6 +77,19 @@ javascript_test(
     env = {"TESTBRIDGE_TEST_ONLY": "passing_test"},
 )
 
+javascript_library(
+    name = "folder",
+    srcs = ["folder.cjs"],
+)
+
+javascript_test(
+    name = "imported_folder_test",
+    srcs = ["imported_folder_test.cjs"],
+    config = "alias.config.cjs",
+    data = [":folder"],
+    node_options = ["--experimental-vm-modules"],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
@@ -83,4 +98,9 @@ starlark_library(
 javascript_library(
     name = "jest_config",
     srcs = ["jest.config.cjs"],
+)
+
+javascript_library(
+    name = "alias_config",
+    srcs = ["alias.config.cjs"],
 )

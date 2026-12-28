@@ -645,11 +645,21 @@ fn keeping_names(
         .entry("default")
         .or_insert_with(|| toml::Value::Table(toml::Table::new()))
         .as_table_mut()
-        .ok_or_else(|| execution(tool_id, "`default` in the typos config is not a table".to_owned()))?
+        .ok_or_else(|| {
+            execution(
+                tool_id,
+                "`default` in the typos config is not a table".to_owned(),
+            )
+        })?
         .entry("extend-ignore-re")
         .or_insert_with(|| toml::Value::Array(Vec::new()))
         .as_array_mut()
-        .ok_or_else(|| execution(tool_id, "`extend-ignore-re` in the typos config is not a list".to_owned()))?
+        .ok_or_else(|| {
+            execution(
+                tool_id,
+                "`extend-ignore-re` in the typos config is not a list".to_owned(),
+            )
+        })?
         .push(toml::Value::String(CAPITALIZED_WORD.to_owned()));
     Ok(table.to_string())
 }

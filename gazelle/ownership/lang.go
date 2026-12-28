@@ -285,7 +285,7 @@ func kinds() map[string]rule.KindInfo {
 		NonEmptyAttrs:  map[string]bool{"binary": true, "identity_name": true, "logo": true, "notice": true, "publisher": true, "version": true},
 		MergeableAttrs: map[string]bool{"binary": true, "display_name": true, "identity_name": true, "logo": true, "notice": true, "publisher": true, "version": true},
 	}
-	out[lockCheckKind] = lockCheckKindInfo()
+	out[dependencySetKind] = rule.KindInfo{NonEmptyAttrs: map[string]bool{"tags": true}}
 	return out
 }
 
@@ -335,9 +335,9 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 			return language.GenerateResult{}
 		}
 	}
-	locks, authoritative := lockChecks(args, rep)
-	result.Gen = append(result.Gen, locks...)
-	for range locks {
+	sets, authoritative := dependencySets(args, rep)
+	result.Gen = append(result.Gen, sets...)
+	for range sets {
 		result.Imports = append(result.Imports, nil)
 	}
 	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
@@ -345,7 +345,7 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 		return language.GenerateResult{}
 	}
 	result = common.MergeStaleOwned(args, result, kinds, func(existing *rule.Rule) bool {
-		return generatedBy(local, existing) || lockCheckStale(existing, authoritative)
+		return generatedBy(local, existing) || dependencySetStale(existing, authoritative)
 	})
 	return dropExcluded(args, result, entries, local, func(f family, entry string) bool {
 		name, _ := common.LocalSource(args.Rel, entry)
@@ -688,8 +688,8 @@ func NewLanguage() language.Language {
 	}
 	kindDefs[appimageKind] = "appimage:defs.bzl"
 	kindDefs[msixKind] = "msix:defs.bzl"
-	kindDefs[lockCheckKind] = "core:lock_check.bzl"
-	extra = append(extra, appimageKind, msixKind, lockCheckKind)
+	kindDefs[dependencySetKind] = "core:dependency_set.bzl"
+	extra = append(extra, appimageKind, msixKind, dependencySetKind)
 	for _, kind := range shellProgramKinds {
 		kindDefs[kind] = shellFamily.defs
 		extra = append(extra, kind)

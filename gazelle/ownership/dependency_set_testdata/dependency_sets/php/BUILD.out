@@ -1,12 +1,12 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 
-dx_lock_check(
-    name = "scala3_lock_check",
-    dir = "scala3",
-    ecosystem = "maven",
-    set = "scala3",
+dx_dependency_set(
+    name = "custom",
+    tags = ["manual"],
 )
+
+dx_dependency_set(name = "web")
 
 starlark_library(
     name = "starlark_files",

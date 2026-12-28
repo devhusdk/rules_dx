@@ -19,11 +19,11 @@ import (
 )
 
 const (
-	EnvIntendedManifest = "DX_GENERATE_INTENDED"
-	EnvGenerateScope    = "DX_GENERATE_SCOPE"
-	EnvGenerateMode     = "DX_GENERATE_MODE"
-	EnvGenerateLockSets = "DX_GENERATE_LOCK_SETS"
-	EnvListUnresolved   = "DX_GENERATE_LIST_UNRESOLVED"
+	EnvIntendedManifest       = "DX_GENERATE_INTENDED"
+	EnvGenerateScope          = "DX_GENERATE_SCOPE"
+	EnvGenerateMode           = "DX_GENERATE_MODE"
+	EnvGenerateDependencySets = "DX_GENERATE_DEPENDENCY_SETS"
+	EnvListUnresolved         = "DX_GENERATE_LIST_UNRESOLVED"
 )
 
 type ScopeElement struct {

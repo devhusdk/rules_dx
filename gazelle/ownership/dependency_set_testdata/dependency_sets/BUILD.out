@@ -1,11 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 
-dx_lock_check(
-    name = "hackage_lock_check",
-    ecosystem = "cabal",
-    set = "hackage",
-)
+dx_dependency_set(name = "hackage")
 
 starlark_library(
     name = "starlark_files",

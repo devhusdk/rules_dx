@@ -41,6 +41,7 @@ python_extension(
 cc_library(
     name = "dxprebuilt_impl",
     srcs = ["dxprebuilt.c"],
+    hdrs = ["dxprebuilt.h"],
     target_compatible_with = ["@platforms//os:linux"],
     deps = ["@rules_python//python/cc:current_py_cc_headers"],
 )

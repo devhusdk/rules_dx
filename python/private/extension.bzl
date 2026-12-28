@@ -49,13 +49,13 @@ def _python_prebuilt_extension(name, library, module_name, visibility, kwargs):
         module_name = module_name,
         tags = dx_upstream_tags(kwargs.get("tags")),
         visibility = ["//visibility:private"],
-        **{key: kwargs[key] for key in ["target_compatible_with", "testonly"] if key in kwargs}
+        **{key: kwargs[key] for key in ["target_compatible_with", "testonly"] if key in kwargs},
     )
     python_library(
         name = name,
         data = [":" + name + "_module"],
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 _COMPILE_ATTRS = ["conlyopts", "copts", "cxxopts", "defines", "features", "hdrs", "includes", "linkopts", "local_defines", "treat_warnings_as_errors", "warnings_as_errors"]

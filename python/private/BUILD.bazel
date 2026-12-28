@@ -25,7 +25,9 @@ platform_settings(
 )
 
 exports_files([
+    "atheris.BUILD.bazel",
     "defs.bzl",
+    "pybind11.BUILD.bazel",
 ])
 
 module_srcs(
@@ -42,6 +44,7 @@ starlark_library(
     name = "starlark_files",
     srcs = [
         "BUILD.bazel",
+        "atheris.BUILD.bazel",
         "defs.bzl",
         "docs_testing.bzl",
         "extension.bzl",
@@ -50,5 +53,6 @@ starlark_library(
         "interpreters.bzl",
         "metadata.bzl",
         "proto.bzl",
+        "pybind11.BUILD.bazel",
     ],
 )

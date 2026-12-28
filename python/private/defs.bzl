@@ -186,12 +186,12 @@ def python_test(name, *, srcs = None, main = None, runner = "pytest", visibility
 
 FUZZ_COMPATIBLE_WITH = select(compat_cases([Label("//core/env:" + platform) for platform in LIMITS["python_fuzz"]["platforms"]], "python_fuzz"))
 
-def python_fuzz_test(name, *, srcs = None, main = None, visibility = None, tags = None, **kwargs):
-    """An atheris fuzz binary plus a runner for dx fuzz. main is name.py, else the single src."""
+def python_fuzz_test(name, *, srcs = None, main = None, deps = None, visibility = None, tags = None, **kwargs):
+    """An atheris fuzz binary plus a runner for dx fuzz. main is name.py, else the single src. rules_dx builds atheris from source, so deps must not list it."""
     dx_fuzz_test(
         name,
         python_binary,
-        {"srcs": srcs, "main": python_main("python_fuzz_test", name, main, srcs), "target_compatible_with": FUZZ_COMPATIBLE_WITH},
+        {"srcs": srcs, "main": python_main("python_fuzz_test", name, main, srcs), "deps": (deps or []) + [Label("@dx_atheris//:atheris")], "target_compatible_with": FUZZ_COMPATIBLE_WITH},
         tags = tags,
         visibility = visibility,
         fuzz_rule = native_binary,

@@ -1542,6 +1542,16 @@ dx_pins.archive(
     pins = "//lua:pins.json",
 )
 dx_pins.archive(
+    name = "dx_atheris",
+    build = "//python/private:atheris.BUILD.bazel",
+    pins = "//python:pins.json",
+)
+dx_pins.archive(
+    name = "dx_pybind11",
+    build = "//python/private:pybind11.BUILD.bazel",
+    pins = "//python:pins.json",
+)
+dx_pins.archive(
     name = "dx_luzer",
     build = "//lua/private:luzer.BUILD.bazel",
     patches = [
@@ -2781,6 +2791,7 @@ use_repo(
     "cuda_redistrib_json",
     "dx_archive_starlark",
     "dx_aspnetcore_ref",
+    "dx_atheris",
     "dx_cmake__linux_arm64",
     "dx_cmake__linux_x86_64",
     "dx_cmake__macos_arm64",
@@ -2871,6 +2882,7 @@ use_repo(
     "dx_powershell_toolchains__windows_arm64",
     "dx_powershell_toolchains__windows_x86_64",
     "dx_psscriptanalyzer",
+    "dx_pybind11",
     "dx_sbt_launch",
     "dx_sbt_test_interface",
     "dx_scala3_library_jar",

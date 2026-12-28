@@ -36,6 +36,15 @@ mod tests {
             has(&result("implicit_test"), b"ImplicitTest.java"),
             "implicit junit test result missing"
         );
+        for (target, source) in [
+            ("module", "module-info.java"),
+            ("package", "package-info.java"),
+        ] {
+            assert!(
+                has(&result(target), source.as_bytes()),
+                "{target} result missing"
+            );
+        }
         assert!(
             has(&result("uses_api"), b"UsesApi.java"),
             "compile-only dep result missing"

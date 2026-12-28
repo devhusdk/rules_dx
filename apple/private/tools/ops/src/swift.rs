@@ -1,7 +1,6 @@
-use dx_error::exit_byte;
-use dx_error::tool::{Outcome, missing, usage};
+use dx_error::tool::{Failure, Outcome, usage};
 
-use crate::xcode::{Tools, XCRUN};
+use crate::xcode::Tools;
 
 pub const PREFIX: &str = "dx-apple-swift";
 
@@ -24,10 +23,10 @@ pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
             )
         })
         .collect();
-    match tools.xcrun_inherit_with(&invocation, linker) {
-        None => Err(missing(format!(
-            "cannot start {XCRUN}; {tool} needs a macOS host with Xcode"
-        ))),
-        code => Ok(exit_byte(code)),
-    }
+    tools
+        .xcrun_inherit_with(&invocation, linker)
+        .map_err(|failure| Failure {
+            message: format!("{}; {tool} needs a macOS host with Xcode", failure.message),
+            ..failure
+        })
 }

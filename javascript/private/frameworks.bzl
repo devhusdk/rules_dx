@@ -15,6 +15,7 @@ load("//javascript/private/quality:checks.bzl", "JAVASCRIPT_CHECKS", "framework_
 load("//javascript/private/quality:tsc.bzl", "DeclarationsInfo")
 load("//tools/docs/components:aspect.bzl", "COMPONENTS_DOCS_ATTRS", "components_library_docs")
 load(":defs.bzl", "TYPES_ATTR", "javascript_forward_test")
+load(":jest.bzl", "javascript_jest_config")
 load(":source_specs.bzl", "TS_SOURCE_SPECS")
 
 visibility(["//..."])
@@ -98,13 +99,13 @@ def dx_framework_test(name, kind, srcs, config, packages, node_modules, data = N
     rejection = node_fixed_runner_rejection(kind, name, "jest", node_modules, kwargs)
     if rejection != None:
         fail(rejection)
-    config_name = name + "_dx_jest_config"
+    config_name = name + "_dx_transform_config"
     config(
         name = config_name,
         tags = dx_upstream_tags(kwargs.get("tags")),
         visibility = ["//visibility:private"],
     )
-    kwargs["config"] = ":" + config_name
+    kwargs["config"] = javascript_jest_config(name, ":" + config_name, kwargs.get("tags"))
     kwargs["node_options"] = ["--experimental-vm-modules"]
     upstream_kwargs = node_jest_upstream_attrs(node_modules, kwargs, native.package_relative_label(package_json) if package_json else None)
     upstream_data = list(srcs) + list(data or []) + [node_modules + "/" + package for package in packages]

@@ -209,7 +209,7 @@ fn an_unreadable_bazelisk_download_prints_why_every_version_stays() {
 fn skipped_slots_and_orphaned_bases_print_reason() {
     let slots = [ops::PruneSkippedSlot::new(
         PathBuf::from("/cache/slots/4"),
-        "busy",
+        "busy".into(),
         4,
     )];
     let bases = [ops::PruneKeptBase::new(
@@ -274,6 +274,7 @@ pub(super) fn pruned() -> ops::Pruned {
                 ops::PruneKept::new(Some("o".to_owned()), PathBuf::from("/open"), "unmerged"),
             ];
             item1.downloads = vec![ops::PruneDownloads::new(
+                30,
                 1024,
                 PathBuf::from("/bazel/cache/repos/v1/content_addressable"),
                 ["aaa", "bbb"]
@@ -298,9 +299,10 @@ pub(super) fn pruned() -> ops::Pruned {
             PathBuf::from("/cache/slots/2"),
         )],
         Vec::new(),
+        Vec::new(),
         vec![ops::PruneSkippedSlot::new(
             PathBuf::from("/cache/slots/4"),
-            "busy",
+            "busy".into(),
             4,
         )],
         Vec::new(),
@@ -509,4 +511,39 @@ fn prune_output_exit_follows_apply_in_text_and_json() {
         assert_eq!(lines[0]["mode"], mode, "{json}");
         assert_eq!(lines[1..], prune_events(&full)[..], "{json}");
     }
+}
+
+#[test]
+fn old_downloads_name_the_age_that_selected_them() {
+    let cache = PathBuf::from("/bazel/cache");
+    let plan = built(|item0: &mut PrunePlan| {
+        item0.downloads = vec![ops::PruneDownloads::new(7, 10, cache, Vec::new())];
+    });
+    assert_eq!(
+        prune_lines(&plan),
+        ["repository cache downloads unused for 7 days, 0 entries, 10 B: /bazel/cache"]
+    );
+}
+
+#[test]
+fn downloads_that_could_not_be_deleted_print_as_skipped() {
+    let mut pruned = ops::Pruned::default();
+    pruned
+        .skipped_downloads
+        .push(ops::PruneSkippedDownloads::new(
+            PathBuf::from("/bazel/cache"),
+            2,
+            "cannot delete",
+        ));
+    let (_, text) = run_prune_output(&["clean", "--disk", "--apply"], &pruned);
+    assert_eq!(
+        text,
+        "skipped repository cache downloads (cannot delete), 2 entries: /bazel/cache\n\
+         dx clean: pruned 0 B\n"
+    );
+    let events = prune_events(&pruned);
+    assert_eq!(events[0]["action"], "prune_downloads");
+    assert_eq!(events[0]["state"], "skipped");
+    assert_eq!(events[0]["reason"], "cannot delete");
+    assert_eq!(events[0]["entries"], 2u64);
 }

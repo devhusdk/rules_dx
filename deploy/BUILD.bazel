@@ -1,21 +1,11 @@
-load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "toml_library")
-load("//rust:defs.bzl", "rust_binary", "rust_library")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library")
+load("//rust:defs.bzl", "rust_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
     "README.md",
     "defs.bzl",
 ])
-
-rust_binary(
-    name = "bootstrap_offline",
-    srcs = ["bootstrap_offline.rs"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//deploy/private:dx_deploy_tools",
-        "//deploy/private/offline/bootstrap:dx_bootstrap",
-    ],
-)
 
 rust_library(
     name = "verify_test_crate",
@@ -28,7 +18,6 @@ module_srcs(
     name = "module_srcs",
     srcs = glob(["*.bzl"]) + [
         "BUILD.bazel",
-        "Cargo.toml",
     ],
 )
 
@@ -52,11 +41,6 @@ starlark_library(
         "BUILD.bazel",
         "defs.bzl",
     ],
-)
-
-toml_library(
-    name = "toml_files",
-    srcs = ["Cargo.toml"],
 )
 
 filegroup(

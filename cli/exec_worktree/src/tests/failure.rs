@@ -16,7 +16,8 @@ fn stopped_error_reports_cancelled_with_128_plus_signal() {
     assert_eq!(
         String::from_utf8(err).expect("utf8"),
         format!(
-            "dx: cancelled: stopped by signal 15\n{}\n",
+            "dx: cancelled: stopped by signal 15\n{}\n{}\n",
+            ErrorCode::Cancelled.explanation(),
             ErrorCode::Cancelled.next()
         )
     );
@@ -45,7 +46,7 @@ fn failures_report_the_code_of_the_worktree_error_and_its_next_step() {
         assert_eq!(exit, want_code);
         assert_eq!(
             String::from_utf8(err).expect("utf8"),
-            format!("{want_line}\n{}\n", code.next())
+            format!("{want_line}\n{}\n{}\n", code.explanation(), code.next())
         );
     }
 }

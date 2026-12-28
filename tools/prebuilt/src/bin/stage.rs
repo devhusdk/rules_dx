@@ -19,6 +19,14 @@ fn plan(keys: &str, dir: &Path) -> Result<BTreeMap<PathBuf, String>, String> {
     Ok(targets)
 }
 
+fn replace(source: &Path, target: &Path) -> io::Result<()> {
+    match fs::remove_file(target) {
+        Err(err) if err.kind() != io::ErrorKind::NotFound => return Err(err),
+        _ => {}
+    }
+    fs::copy(source, target).map(drop)
+}
+
 fn run() -> Result<usize, String> {
     let dir = PathBuf::from(env::args_os().nth(1).ok_or("usage: stage <dir>")?);
     let keys = env::var(RECIPES).map_err(|err| format!("{RECIPES}: {err}"))?;
@@ -29,7 +37,7 @@ fn run() -> Result<usize, String> {
         let source = resolver
             .lookup(key)
             .map_err(|err| format!("{key}: {err}"))?;
-        let _copied = fs::copy(&source, target)
+        replace(&source, target)
             .map_err(|err| format!("{} to {}: {err}", source.display(), target.display()))?;
     }
     Ok(targets.len())

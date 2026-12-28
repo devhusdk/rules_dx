@@ -133,6 +133,17 @@ fn text<'table>(table: &'table toml::Table, key: &str) -> Option<&'table str> {
     table.get(key).and_then(toml::Value::as_str)
 }
 
+fn names_a_bom(value: &toml::Value) -> bool {
+    let artifact = match *value {
+        toml::Value::String(ref coords) => coords.split(':').nth(1),
+        toml::Value::Table(ref table) => text(table, "module")
+            .and_then(|module| module.split(':').nth(1))
+            .or_else(|| text(table, "name")),
+        _ => None,
+    };
+    artifact.is_some_and(|artifact| artifact.ends_with("-bom"))
+}
+
 fn flag(table: &toml::Table, key: &str) -> bool {
     text(table, key).is_some_and(|flag| flag.eq_ignore_ascii_case("true"))
         || table.get(key).and_then(toml::Value::as_bool) == Some(true)
@@ -159,7 +170,7 @@ fn coordinates(
     value: &toml::Value,
     versions: &toml::Table,
     any_bom: bool,
-    named_bom: Option<&str>,
+    unmarked: &[&str],
 ) -> Result<(String, Value), String> {
     let table = match *value {
         toml::Value::String(ref coords) => {
@@ -211,13 +222,15 @@ fn coordinates(
         Some(_) => return Err(format!("library {alias}: version is not a string")),
         None if is_bom => return Err(format!("library {alias} is a BOM and has no version")),
         None if any_bom => None,
-        None => {
-            let bom = named_bom.map_or_else(
-                || "add the BOM that holds it".to_owned(),
-                |named| format!("add is_bom = \"true\" to {named} if it is the BOM that holds it"),
-            );
+        None if unmarked.is_empty() => {
             return Err(format!(
                 "library {alias} has no version, and no library has is_bom = \"true\": give {alias} a version, or {bom}"
+            ));
+        }
+        None => {
+            return Err(format!(
+                "library {alias} has no version, and no library has is_bom = \"true\": add is_bom = \"true\" to {} if it holds {alias}, or give {alias} a version",
+                unmarked.join(" or ")
             ));
         }
     };
@@ -262,15 +275,6 @@ fn is_on_google(module: &str) -> bool {
     })
 }
 
-fn is_named_bom(library: &toml::Value) -> bool {
-    library.as_table().is_some_and(|table| {
-        ["module", "name"]
-            .into_iter()
-            .filter_map(|key| table.get(key).and_then(toml::Value::as_str))
-            .any(|name| name.ends_with("-bom"))
-    })
-}
-
 fn is_gradle_plugin(artifact: &str) -> bool {
     artifact.split(['-', '.', '_']).any(|word| word == "gradle")
 }
@@ -310,13 +314,14 @@ pub fn config(manifest: &str, repositories: &Repositories) -> Result<String, Str
         .values()
         .filter_map(toml::Value::as_table)
         .any(|table| flag(table, "is_bom"));
-    let named_bom = libraries
+    let unmarked: Vec<&str> = libraries
         .iter()
-        .find(|(_, value)| is_named_bom(value))
-        .map(|(alias, _)| alias.as_str());
+        .filter(|&(_, value)| names_a_bom(value))
+        .map(|(alias, _)| alias.as_str())
+        .collect();
     let mut entries = libraries
         .iter()
-        .map(|(alias, value)| coordinates(alias, value, versions, any_bom, named_bom))
+        .map(|(alias, value)| coordinates(alias, value, versions, any_bom, &unmarked))
         .collect::<Result<Vec<_>, _>>()?;
     entries.sort_by(|left, right| left.0.cmp(&right.0));
     let google = entries

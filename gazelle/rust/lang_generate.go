@@ -253,6 +253,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	lib := siblingLib(manifest)
 	libName := siblingLibName(args, lib, existsSet)
 	var leftOut []leftOutCrate
+	sources.parseAhead(builtRoots(args.Rel, manifest, existsSet), func(name string) bool { return existsSet[name] })
 	for _, target := range manifest.targets {
 		if target.excluded {
 			continue
@@ -2323,4 +2324,15 @@ func relativeTo(base, rel string) string {
 		return rel
 	}
 	return strings.TrimPrefix(strings.TrimPrefix(rel, base), "/")
+}
+
+func builtRoots(rel string, manifest *cargoManifest, existsSet map[string]bool) []string {
+	var roots []string
+	for _, target := range manifest.targets {
+		root := path.Join(rel, target.path)
+		if !target.excluded && len(target.missingFeatures) == 0 && existsSet[root] {
+			roots = append(roots, root)
+		}
+	}
+	return roots
 }

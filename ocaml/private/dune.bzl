@@ -19,6 +19,8 @@ load(":kwargs.bzl", "OCAML_NATIVE_COMPATIBLE_WITH")
 
 visibility("public")
 
+_COVERAGE_FEATURES = ["coverage", "gcc_coverage_map_format", "llvm_coverage_map_format"]
+
 _DRIVER = "driver"
 
 _RESOURCE_DIR = "-resource-dir="
@@ -136,7 +138,7 @@ def _env(ctx, tree):
         ctx = ctx,
         cc_toolchain = cc,
         requested_features = ctx.features,
-        unsupported_features = ctx.disabled_features,
+        unsupported_features = ctx.disabled_features + _COVERAGE_FEATURES,
     )
     tool = lambda action: _abs(cc_common.get_tool_for_action(feature_configuration = features, action_name = action))
     windows = target_is_windows(ctx)

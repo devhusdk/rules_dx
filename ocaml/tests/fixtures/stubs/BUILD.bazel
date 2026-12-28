@@ -1,8 +1,7 @@
 load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//core:platform_key.bzl", "only_on")
 load("@rules_dx//ocaml:defs.bzl", "ocaml_module", "ocaml_test")
-load("//ocaml/tests/fixtures/native:defs.bzl", "sys_cell_test")
+load("//ocaml/tests/fixtures/native:defs.bzl", "CC_DEPS_COMPATIBLE_WITH", "sys_cell_test")
 
 cc_library(
     name = "stubs",
@@ -26,7 +25,7 @@ ocaml_module(
 ocaml_test(
     name = "stubs_test",
     main = "stubs_test.ml",
-    target_compatible_with = only_on(["@rules_dx//ocaml/private/toolchain:emitter_sys"]),
+    target_compatible_with = CC_DEPS_COMPATIBLE_WITH,
     deps = [":stubs_ocaml"],
 )
 

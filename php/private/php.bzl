@@ -297,8 +297,8 @@ php_binary = rule(
     implementation = _php_binary_impl,
     doc = "Runs one PHP script on the pinned PHP with the classes of its deps autoloaded.",
     attrs = _RUN_ATTRS | {
-        "main": attr.label(mandatory = True, allow_single_file = PHP_SOURCE_EXTS, doc = "The script PHP runs."),
-        "srcs": attr.label_list(allow_files = PHP_SOURCE_EXTS, doc = "More PHP sources of this binary."),
+        "main": attr.label(mandatory = True, allow_single_file = True, doc = "The script PHP runs."),
+        "srcs": attr.label_list(allow_files = True, doc = "More PHP sources of this binary."),
     },
     executable = True,
     toolchains = [EXEC_TOOLCHAIN_TYPE, TOOLCHAIN_TYPE],

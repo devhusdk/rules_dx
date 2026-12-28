@@ -71,6 +71,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		DirName:      DirTargetName,
 		MainRule:     BinaryKind,
 		Binaries: &common.BinarySpec{
+			DepsFollowImports: true,
 			Shared: func(src string, _ common.ParsedSource) bool {
 				return required(RelativeKey(args.Rel, src)) || required(LoadPath(args.Rel, src))
 			},

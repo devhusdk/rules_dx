@@ -53,7 +53,10 @@ php_library(
 php_binary(
     name = "main",
     main = "bin/main.php",
-    deps = [":factory_deprecations"],
+    deps = [
+        ":factory",
+        ":factory_deprecations",
+    ],
 )
 
 php_test(
@@ -67,15 +70,6 @@ php_test(
     ],
 )
 
-php_binary(
-    name = "missing",
-    main = "bin/missing.php",
-    tags = [
-        "negative-fixture",
-        "no-typecheck",
-    ],
-)
-
 php_test(
     name = "cli_test",
     testonly = True,
@@ -84,13 +78,13 @@ php_test(
         ":autoload_a",
         ":autoload_b",
         ":main",
-        ":missing",
         "//php/private:shared_autoload.php",
         "//php/private:tool.php",
+        "//php/tests/fixtures/composer/missing",
     ],
     env = {
         "MAIN_BIN": "$(rootpath :main)",
-        "MISSING_BIN": "$(rootpath :missing)",
+        "MISSING_BIN": "$(rootpath //php/tests/fixtures/composer/missing)",
         "SHARED_AUTOLOAD": "$(rootpath //php/private:shared_autoload.php)",
         "TOOL": "$(rootpath //php/private:tool.php)",
         "TREE_A": "$(rootpaths :autoload_a)",

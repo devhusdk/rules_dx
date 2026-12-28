@@ -74,6 +74,12 @@ fn a_fresh_lock_downloads_nothing() {
 }
 
 #[test]
+fn a_module_that_ships_with_perl_needs_no_distribution() {
+    let manifest = format!("{CPANFILE}requires 'Test::More';\nrequires 'JSON::PP';\n");
+    assert_eq!(packages(&manifest, SNAPSHOT), packages(CPANFILE, SNAPSHOT));
+}
+
+#[test]
 fn requirements_become_distribution_deps() {
     let packages = packages(CPANFILE, SNAPSHOT).expect("packages");
     let csv = packages
@@ -128,6 +134,17 @@ fn a_module_outside_the_snapshot_is_refused() {
             "Moo is in no distribution of the snapshot; run carton install"
         );
     }
+}
+
+#[test]
+fn a_missing_snapshot_names_the_command_that_writes_it() {
+    let hub = dx_families::hub("cpan").expect("cpan is registered");
+    let dir = dx_lock_testing::dir_with(&[(&hub.manifest, CPANFILE)]);
+    let error = lock(dir.path(), &archives()).expect_err("no snapshot");
+    assert_eq!(
+        error.to_string(),
+        "cpanfile.snapshot does not exist; run `dx update --apply cpan` to write it"
+    );
 }
 
 #[test]

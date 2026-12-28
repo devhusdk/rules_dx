@@ -32,6 +32,20 @@ const looped = `import { describe, test } from "vitest";
 });
 `;
 
+function withoutParser(installed) {
+	const vitest = fs.mkdtempSync(path.join(TEST_TMPDIR, "vitest-"));
+	fs.cpSync(installed, vitest, { recursive: true });
+	const node = path.join(vitest, "dist/node.js");
+	fs.renameSync(node, path.join(vitest, "dist/all.js"));
+	fs.writeFileSync(node, 'export { parseCLI, startVitest } from "./all.js";\n');
+	fs.symlinkSync(
+		path.dirname(installed),
+		path.join(vitest, "node_modules"),
+		"junction",
+	);
+	return vitest;
+}
+
 const cases = [
 	{
 		name: "reports each test of a failing file",
@@ -48,6 +62,23 @@ const cases = [
 	{
 		name: "leaves out the helpers of a target",
 		files: { "a_test.js": usesHelper, "helper.js": helper },
+		status: 0,
+		xml: [/name="extended"/, /name="shared"/],
+	},
+	{
+		name: "leaves out a helper with JSX",
+		files: {
+			"a.test.js": passing,
+			"view.jsx":
+				"export const View = ({ name }) => <p title={name}>{name}</p>;\n",
+		},
+		status: 0,
+		xml: [/name="works"/],
+	},
+	{
+		name: "leaves out the helpers with a Vitest that exports no parser",
+		files: { "a_test.js": usesHelper, "helper.js": helper },
+		vitest: withoutParser,
 		status: 0,
 		xml: [/name="extended"/, /name="shared"/],
 	},
@@ -178,7 +209,14 @@ function bazelQuoted(file) {
 		: `'${file.replaceAll("'", "'\\''")}'`;
 }
 
-function run({ files, config = {}, env = {}, args = [], linked = true }) {
+function run({
+	files,
+	config = {},
+	env = {},
+	args = [],
+	linked = true,
+	vitest = (installed) => installed,
+}) {
 	const runfiles = fs.mkdtempSync(path.join(TEST_TMPDIR, "runfiles-"));
 	const workspace = path.join(runfiles, "_main");
 	const app = path.join(workspace, "app");
@@ -194,7 +232,7 @@ function run({ files, config = {}, env = {}, args = [], linked = true }) {
 		const modules = path.join(workspace, "node_modules");
 		fs.mkdirSync(modules);
 		fs.symlinkSync(
-			fs.realpathSync(path.join(packages, "vitest")),
+			vitest(fs.realpathSync(path.join(packages, "vitest"))),
 			path.join(modules, "vitest"),
 			"junction",
 		);

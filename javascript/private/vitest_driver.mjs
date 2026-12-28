@@ -184,12 +184,33 @@ function declaresTest(node, called = false) {
 	return Object.values(node).some((child) => declaresTest(child));
 }
 
-function holdsTests(file) {
+async function moduleParser() {
+	const vitePackage = resolvePackage(
+		path.dirname(vitestNode),
+		"vite/package.json",
+	);
+	const { parseAst, transformWithEsbuild, transformWithOxc } = await import(
+		pathToFileURL(path.join(path.dirname(vitePackage), "dist/node/index.js"))
+			.href
+	);
+	return async (code, file, lang) => {
+		if (transformWithOxc) {
+			return parseAst(code, { jsx: true, lang });
+		}
+		const plain = await transformWithEsbuild(code, file, {
+			loader: lang,
+			sourcemap: false,
+			tsconfigRaw: "{}",
+		});
+		return parseAst(plain.code);
+	};
+}
+
+async function holdsTests(file, parse) {
 	const lang = /\.[cm]?ts$/.test(file) ? "ts" : "tsx";
 	try {
-		return declaresTest(
-			parseAst(fs.readFileSync(file, "utf8"), { jsx: true, lang }).body,
-		);
+		const { body } = await parse(fs.readFileSync(file, "utf8"), file, lang);
+		return declaresTest(body);
 	} catch (error) {
 		return stop(
 			`cannot tell whether ${path.relative(tree, file)} holds tests: ${error.message}`,
@@ -197,15 +218,20 @@ function holdsTests(file) {
 	}
 }
 
-function testFiles() {
+async function testFiles() {
 	const modules = modulesOf(DX_VITEST_SRCS);
-	const files = modules.some((file) => TEST_MODULE.test(file))
-		? modules.filter((file) => TEST_MODULE.test(file) || holdsTests(file))
-		: modules;
-	if (files.length === 0) {
+	const named = modules.filter((file) => TEST_MODULE.test(file));
+	if (modules.length === 0) {
 		stop("srcs hold no JavaScript or TypeScript test file");
 	}
-	return files.sort();
+	if (named.length === 0 || named.length === modules.length) {
+		return modules.sort();
+	}
+	const parse = await moduleParser();
+	const holding = await Promise.all(
+		modules.map((file) => named.includes(file) || holdsTests(file, parse)),
+	);
+	return modules.filter((_, index) => holding[index]).sort();
 }
 
 function selected(files) {
@@ -305,10 +331,9 @@ if (covered) {
 }
 process.chdir(testRoot);
 process.env.CI ??= "true";
-const { parseAst, parseCLI, startVitest } = await import(
-	pathToFileURL(resolvePackage(testRoot, "vitest/node")).href
-);
-const chosen = selected(testFiles());
+const vitestNode = resolvePackage(testRoot, "vitest/node");
+const { parseCLI, startVitest } = await import(pathToFileURL(vitestNode).href);
+const chosen = selected(await testFiles());
 if (chosen.length === 0) {
 	process.exit(0);
 }

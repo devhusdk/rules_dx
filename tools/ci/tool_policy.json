@@ -421,7 +421,12 @@
 			"archives/rules_powershell",
 			"cells"
 		],
-		"python/pins.json": ["archives/dx_hermetic_launcher", "stripped/3.12"],
+		"python/pins.json": [
+			"archives/dx_atheris",
+			"archives/dx_hermetic_launcher",
+			"archives/dx_pybind11",
+			"stripped/3.12"
+		],
 		"qt/pins.json": [
 			"archives/dejavu/dejavu-fonts-ttf-2.37.tar.bz2",
 			"archives/icu/LICENSE",

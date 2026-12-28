@@ -64,6 +64,10 @@ on the class path. Code in `src/main/java` then reads
 `getResourceAsStream("/shop/prices.json")`. For files in another folder, list
 them in `resources` of your own `java_library`.
 
+Resources are in a jar, also in tests. `Paths.get(url.toURI())` and
+`new File(url.getFile())` on a URL from `getResource` then fail, although they
+work with Maven. Read the resource with `getResourceAsStream`.
+
 ### Native methods
 
 A C or C++ library that includes `<jni.h>` needs

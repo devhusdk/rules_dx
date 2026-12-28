@@ -436,7 +436,7 @@ fn place_build_dep(dep: &proto::BuildDep, files: &mut BuildFiles<'_>) -> Option<
     let (start, end) = if dep.missing {
         build_deps::locate_deps_list(&file.text, &dep.target)?
     } else {
-        build_deps::locate(&file.text, &dep.target, &dep.dependency)?
+        build_deps::locate(&file.text, &dep.package, &dep.target, &dep.label)?
     };
     Some(Placed {
         path: file.path.clone(),

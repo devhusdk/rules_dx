@@ -681,9 +681,9 @@ fn json_apply_removes_unused_build_deps() {
     let mut harness = Harness::new("unused-build-deps");
     let build = "rust_library(\n    name = \"one\",\n    deps = [\"//a:a\"],\n)\n\nrust_library(\n    name = \"two\",\n    deps = [\"//b:b\"],\n)\n";
     harness.write_source("p/BUILD.bazel", build);
-    let found: Vec<proto::Diagnostic> = [("one", "a"), ("two", "b")]
+    let found: Vec<proto::Diagnostic> = [("one", "@@//a:a"), ("two", "@@//b:b")]
         .iter()
-        .map(|&(target, dependency)| {
+        .map(|&(target, label)| {
             let mut diagnostic = Harness::diagnostic("unused", false);
             diagnostic.path = String::new();
             diagnostic.start_byte = None;
@@ -691,7 +691,7 @@ fn json_apply_removes_unused_build_deps() {
             diagnostic.build_dep = Some(proto::BuildDep {
                 package: "p".to_owned(),
                 target: target.to_owned(),
-                dependency: dependency.to_owned(),
+                label: label.to_owned(),
                 ..proto::BuildDep::default()
             });
             diagnostic
@@ -738,24 +738,19 @@ fn missing_and_unused_dep(name: &str, missing_label: &str) -> Harness {
         "p/BUILD.bazel",
         "rust_library(\n    name = \"lib\",\n    deps = [\n        \":clean\",\n        \":used\",\n    ],\n)\n",
     );
-    let found: Vec<proto::Diagnostic> = [("clean", false), ("needed", true)]
+    let found: Vec<proto::Diagnostic> = [("@@//p:clean", false), (missing_label, true)]
         .iter()
-        .map(|&(dependency, missing)| {
+        .map(|&(label, missing)| {
             let mut diagnostic = Harness::diagnostic("deps", false);
             diagnostic.path = String::new();
             diagnostic.start_byte = None;
             diagnostic.end_byte = None;
-            diagnostic.message = format!("dependency {dependency}");
+            diagnostic.message = format!("dependency {label}");
             diagnostic.build_dep = Some(proto::BuildDep {
                 package: "p".to_owned(),
                 target: "lib".to_owned(),
-                dependency: dependency.to_owned(),
+                label: label.to_owned(),
                 missing,
-                label: if missing {
-                    missing_label.to_owned()
-                } else {
-                    String::new()
-                },
             });
             diagnostic
         })
@@ -881,7 +876,6 @@ fn sarif_reports_a_placed_missing_dep_that_gets_no_edit() {
     diagnostic.build_dep = Some(proto::BuildDep {
         package: "p".to_owned(),
         target: "lib".to_owned(),
-        dependency: "used".to_owned(),
         missing: true,
         label: "@@//p:used".to_owned(),
     });

@@ -31,6 +31,8 @@ def _flang_rt_impl(rctx):
     for tree in _TREES:
         rctx.extract(source, output = tree, strip_prefix = "/".join([part for part in [rctx.attr.strip_prefix, tree] if part]))
     rctx.delete("_src")
+    for patch in rctx.attr.patches:
+        rctx.patch(patch, strip = 1)
     rctx.file("REPO.bazel", "")
     rctx.file("BUILD.bazel", flang_rt_build(rctx.read(rctx.attr.build_file), HUB_NAME))
     return rctx.repo_metadata(reproducible = True)
@@ -40,6 +42,7 @@ flang_rt_repo = repository_rule(
     doc = "Extracts flang-rt and the Flang and libc headers it includes from the pinned LLVM sources, or from the prebuilt archive of them.",
     attrs = {
         "build_file": attr.label(mandatory = True, doc = "BUILD file for the flang-rt sources."),
+        "patches": attr.label_list(doc = "Patches applied in order with strip 1 to the extracted sources."),
         "sha256": attr.string(mandatory = True, doc = "Digest of the archive."),
         "strip_prefix": attr.string(mandatory = True, doc = "Top directory of the archive, or empty."),
         "urls": attr.string_list(mandatory = True, doc = "URLs of the archive."),

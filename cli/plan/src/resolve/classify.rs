@@ -225,10 +225,9 @@ pub(crate) fn files_graph(
     if unowned.is_empty() {
         return Ok((packages, owners));
     }
-    let main = RuleGraph::load_main(workspace, runner, startup_options)?;
+    let main = RuleGraph::load_main(workspace, runner, startup_options)?.require_complete()?;
     let missing = without_owner(&unowned, &main);
     if !missing.is_empty() {
-        let _complete = main.require_complete()?;
         return Err(no_owner_error(&missing));
     }
     let unowned: Vec<String> = unowned.into_iter().map(|file| file.label).collect();
@@ -281,6 +280,39 @@ mod tests {
         .expect_err("name too long");
         assert_eq!(generate, check);
         assert_ne!(generate, ResolveError::PathNotFound { scope });
+    }
+
+    #[test]
+    fn users_in_packages_that_fail_to_load_are_not_left_out_silently() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-partial-users-");
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "data/BUILD.bazel", "").unwrap();
+        write(&workspace, "data/shared.json", "{}\n").unwrap();
+        write(&workspace, "b/BUILD.bazel", "").unwrap();
+        let broken = format!(
+            "ERROR: {}/b/BUILD.bazel:1:1: syntax error\n",
+            workspace.display()
+        );
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok("\n"),
+            QueryResult {
+                code: Some(KEEP_GOING_PARTIAL),
+                stderr: broken.into_bytes(),
+                ..FakeQuery::graph(&[graph_rule("//a:lib", &["//data:shared.json"], &[])])
+            },
+        ]);
+        let err = resolve(
+            &strings(&["data/shared.json"]),
+            &tree(&workspace),
+            &query,
+            &[],
+        )
+        .expect_err("the users of the file are incomplete");
+        assert!(
+            matches!(&err, ResolveError::QueryFailed { .. })
+                && format!("{err:?}").contains("syntax error"),
+            "{err:?}"
+        );
     }
 
     #[test]

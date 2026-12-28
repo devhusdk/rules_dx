@@ -378,54 +378,42 @@ pub fn read_current_pair(workspace_root: &Path) -> Result<Option<SetupPair>, Com
 
 fn ensure_setup_record(setups_dir: &Path, pair: &SetupPair) -> Result<PathBuf, CommitError> {
     let record = setups_dir.join(setup_hex(pair));
-    if record.exists() {
-        let environment = fs::read_link(record.join(ENVIRONMENT_LINK_NAME)).map_err(|error| {
-            CommitError::RecordMismatch {
-                reason: format!("existing record {} is malformed: {error}", record.display()),
-            }
+    if !record.exists() {
+        fs::create_dir_all(&record).map_err(|error| CommitError::Install {
+            reason: format!("cannot create {}: {error}", record.display()),
         })?;
-        let generated = fs::read_link(record.join(GENERATED_LINK_NAME)).map_err(|error| {
-            CommitError::RecordMismatch {
-                reason: format!("existing record {} is malformed: {error}", record.display()),
-            }
-        })?;
-        let host = Os::host();
-        if !is_layout_target(
-            &environment,
-            &record,
-            &expected_environment_target(pair),
-            host,
-        ) || !is_layout_target(&generated, &record, &expected_generated_target(pair), host)
-        {
-            return Err(CommitError::RecordMismatch {
-                reason: format!(
-                    "existing record {} does not match the committing pair; refusing to replace it",
-                    record.display()
-                ),
-            });
-        }
-        return Ok(record);
     }
-    fs::create_dir_all(&record).map_err(|error| CommitError::Install {
-        reason: format!("cannot create {}: {error}", record.display()),
-    })?;
-    let created = |link: &str, target: &str| {
-        create_pointer(
-            Path::new(target),
-            &record.join(link),
-            PointerKind::Directory,
-        )
-        .map_err(|error| CommitError::Install {
-            reason: format!("cannot stage setup link '{link}': {error}"),
-        })
-    };
-    if let Err(error) = created(ENVIRONMENT_LINK_NAME, &expected_environment_target(pair))
-        .and_then(|()| created(GENERATED_LINK_NAME, &expected_generated_target(pair)))
-    {
-        dx_atomic_fs::discard_dir(&record);
-        return Err(error);
+    for (name, target) in [
+        (ENVIRONMENT_LINK_NAME, expected_environment_target(pair)),
+        (GENERATED_LINK_NAME, expected_generated_target(pair)),
+    ] {
+        ensure_record_link(&record, name, &target)?;
     }
     Ok(record)
+}
+
+fn ensure_record_link(record: &Path, name: &str, target: &str) -> Result<(), CommitError> {
+    let link = record.join(name);
+    match fs::read_link(&link) {
+        Ok(found) if is_layout_target(&found, record, target, Os::host()) => Ok(()),
+        Ok(_) => Err(CommitError::RecordMismatch {
+            reason: format!(
+                "existing record {} does not match the committing pair; refusing to replace it",
+                record.display()
+            ),
+        }),
+        // Why: a killed dx leaves a link unmade, or on Windows an empty directory where its junction was to be.
+        Err(error) if error.kind() == io::ErrorKind::NotFound || fs::remove_dir(&link).is_ok() => {
+            create_pointer(Path::new(target), &link, PointerKind::Directory).map_err(|failed| {
+                CommitError::Install {
+                    reason: format!("cannot stage setup link '{name}': {failed}"),
+                }
+            })
+        }
+        Err(error) => Err(CommitError::RecordMismatch {
+            reason: format!("existing record {} is malformed: {error}", record.display()),
+        }),
+    }
 }
 
 fn install_and_swap(

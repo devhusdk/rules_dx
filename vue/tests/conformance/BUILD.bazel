@@ -95,6 +95,10 @@ dx_conformance_suite(
             "VueBuild",
             "VueSsrBuild",
         ],
+        "given_toolchains": [
+            "cc",
+            "rust",
+        ],
         "targets": [
             "//vue/tests/fixtures/app:components",
             "//vue/tests/fixtures/app:serve",

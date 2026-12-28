@@ -71,20 +71,32 @@ pub(super) fn put_back(
     lock: Option<&[u8]>,
     error: &DxError,
 ) -> DxError {
-    let failed: Vec<String> = [Some((path, old)), lock.map(|bytes| (ROOT_LOCK, bytes))]
-        .into_iter()
-        .flatten()
-        .filter_map(|(rel, bytes)| {
-            let blocked = dx_atomic_fs::write_atomic(&workspace.join(rel), bytes).err()?;
-            Some(format!("restoring {rel} failed: {blocked}"))
-        })
-        .collect();
+    restore(workspace, path, old, lock, error).0
+}
+
+pub(super) fn restore<'path>(
+    workspace: &Path,
+    path: &'path str,
+    old: &[u8],
+    lock: Option<&[u8]>,
+    error: &DxError,
+) -> (DxError, Vec<&'path str>) {
+    let (left, failed): (Vec<&str>, Vec<String>) =
+        [Some((path, old)), lock.map(|bytes| (ROOT_LOCK, bytes))]
+            .into_iter()
+            .flatten()
+            .filter_map(|(rel, bytes)| {
+                let blocked = dx_atomic_fs::write_atomic(&workspace.join(rel), bytes).err()?;
+                Some((rel, format!("restoring {rel} failed: {blocked}")))
+            })
+            .unzip();
     let outcome = if failed.is_empty() {
         format!("{path} restored")
     } else {
         failed.join("; ")
     };
-    error.reworded(format!("{}; {outcome}", error.message()))
+    let error = error.reworded(format!("{}; {outcome}", error.message()));
+    (error, left)
 }
 
 pub(super) fn refresh_with_pinned_bazel(

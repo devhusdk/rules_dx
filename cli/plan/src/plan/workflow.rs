@@ -171,7 +171,7 @@ mod tests {
     use crate::plan::DOWNLOAD_ALL_FLAG;
     use crate::plan::DOWNLOAD_MINIMAL_FLAG;
     use crate::plan::DOWNLOAD_TOPLEVEL_FLAG;
-    use crate::plan::REPORT_DOWNLOAD_REGEX_FLAG;
+    use crate::plan::REPORT_DOWNLOAD_REGEX_FLAGS;
     use crate::plan::RUSTC_DIAGNOSTICS_FLAG;
     use crate::plan::resolved;
     use dx_error::ErrorKind;
@@ -214,7 +214,8 @@ mod tests {
                 "--@rules_dx//config:clippy_output_diagnostics=true",
                 "--@rules_dx//config:rustc_output_diagnostics=true",
                 "--remote_download_outputs=minimal",
-                "--remote_download_regex=.*/testlogs/.*|.*\\.dx_coverage_sources\\.txt",
+                "--remote_download_regex=.*/testlogs/.*",
+                "--remote_download_regex=.*\\.dx_coverage_sources\\.txt",
                 "//...",
             ]
         );
@@ -750,7 +751,8 @@ mod tests {
         for flag in [
             COVERAGE_COMBINED_REPORT_FLAG,
             DOWNLOAD_MINIMAL_FLAG,
-            REPORT_DOWNLOAD_REGEX_FLAG,
+            REPORT_DOWNLOAD_REGEX_FLAGS[0],
+            REPORT_DOWNLOAD_REGEX_FLAGS[1],
             "--build_event_binary_file=/tmp/bep.json",
             "--build_event_binary_file_path_conversion=false",
         ] {
@@ -786,7 +788,8 @@ mod tests {
                 CLIPPY_DIAGNOSTICS_FLAG,
                 RUSTC_DIAGNOSTICS_FLAG,
                 DOWNLOAD_MINIMAL_FLAG,
-                REPORT_DOWNLOAD_REGEX_FLAG,
+                REPORT_DOWNLOAD_REGEX_FLAGS[0],
+                REPORT_DOWNLOAD_REGEX_FLAGS[1],
                 "//...",
             ]
         );
@@ -804,9 +807,9 @@ mod tests {
                     plan_workflow(verb, &resolved(&[]), &strings(&[option]), None, None, &[])
                         .expect("minimal is the report default");
                 assert!(
-                    plan.argv
+                    REPORT_DOWNLOAD_REGEX_FLAGS
                         .iter()
-                        .any(|arg| arg == REPORT_DOWNLOAD_REGEX_FLAG),
+                        .all(|flag| plan.argv.iter().any(|arg| arg == flag)),
                     "{verb:?} {option}: {plan:?}"
                 );
             }
@@ -874,13 +877,13 @@ mod tests {
                     Some(expected),
                     "{verb:?} {options:?}"
                 );
-                assert_eq!(
-                    plan.argv
-                        .iter()
-                        .any(|arg| arg == REPORT_DOWNLOAD_REGEX_FLAG),
-                    expected == DOWNLOAD_MINIMAL_FLAG,
-                    "{verb:?} {options:?}"
-                );
+                for flag in REPORT_DOWNLOAD_REGEX_FLAGS {
+                    assert_eq!(
+                        plan.argv.iter().any(|arg| arg == flag),
+                        expected == DOWNLOAD_MINIMAL_FLAG,
+                        "{verb:?} {options:?} {flag}"
+                    );
+                }
             }
         }
         for verb in [WorkflowVerb::Build, WorkflowVerb::Run] {

@@ -1,8 +1,6 @@
 use crate::Env;
-use crate::api_compat::{ApiCheckMode, Baseline, Outcome, conclude};
 use crate::archive::basename;
 use crate::crates;
-use crate::go_api;
 use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, exit_text, placeholder_refusal, run_publish,
     scrubbed_command,
@@ -128,14 +126,6 @@ pub(crate) struct ReleaseBody<'src> {
     pub(crate) attestations: &'src [Attestation],
     pub(crate) gh_rloc: &'src str,
     pub(crate) notes: &'src Notes,
-}
-
-pub(crate) struct GoApi<'src> {
-    pub(crate) apidiff_rloc: &'src str,
-    pub(crate) baseline: &'src str,
-    pub(crate) go_rloc: &'src str,
-    pub(crate) mode: &'src str,
-    pub(crate) modules: &'src [String],
 }
 
 pub(crate) struct Signing<'src> {
@@ -588,13 +578,6 @@ pub(crate) fn github_main_with_notes(
     notes: &Notes,
     argv: &[String],
 ) -> i32 {
-    let go_api = GoApi {
-        mode: "off",
-        baseline: "registry",
-        apidiff_rloc: "",
-        go_rloc: "",
-        modules: &[],
-    };
     let signing = Signing {
         mode: "off",
         cosign_rloc: "",
@@ -613,7 +596,6 @@ pub(crate) fn github_main_with_notes(
             attestations: &[],
             gh_rloc: "",
         },
-        &go_api,
         &signing,
         argv,
     )
@@ -623,7 +605,6 @@ pub(crate) fn github_main_checked(
     env: &Env,
     target: &ReleaseTarget<'_>,
     body: &ReleaseBody<'_>,
-    go_api: &GoApi<'_>,
     signing: &Signing<'_>,
     argv: &[String],
 ) -> i32 {
@@ -765,55 +746,6 @@ pub(crate) fn github_main_checked(
             None
         }
     };
-    let mode = ApiCheckMode::parse(go_api.mode);
-    let (Some(mode_next), Some(baseline)) = (mode, Baseline::parse(go_api.baseline)) else {
-        drop(writeln!(
-            io::stderr(),
-            "github_deploy: invalid api_compat '{}' or api_baseline '{}'",
-            go_api.mode,
-            go_api.baseline
-        ));
-        return 1;
-    };
-    if mode_next != ApiCheckMode::Off {
-        let root = workspace
-            .clone()
-            .map_or_else(|| PathBuf::from("."), PathBuf::from);
-        let outcomes = if go_api.apidiff_rloc.is_empty() || go_api.go_rloc.is_empty() {
-            Ok(vec![Outcome::Skipped(
-                "apidiff or go is not available".to_owned(),
-            )])
-        } else {
-            let (Some(apidiff), Some(go)) = (
-                run.resolve(go_api.apidiff_rloc),
-                run.resolve(go_api.go_rloc),
-            ) else {
-                return 1;
-            };
-            go_api::go_api_check(
-                env,
-                (&apidiff, Some(&go)),
-                &root,
-                go_api.modules,
-                tag_text_ref,
-                baseline,
-            )
-            .map_err(|error| error.to_string())
-        };
-        let concluded = outcomes.and_then(|outcomes_next| {
-            outcomes_next
-                .into_iter()
-                .map(|outcome| {
-                    conclude("github_deploy", mode_next, tag_text_ref, outcome)
-                        .map_err(|error| error.to_string())
-                })
-                .fold(Ok(()), Result::and)
-        });
-        if let Err(message) = concluded {
-            drop(writeln!(io::stderr(), "{message}"));
-            return 1;
-        }
-    }
     if live {
         let release_tag = tag_text_ref;
         let notes_text_next = match notes_text_ref {
@@ -1053,7 +985,6 @@ pub(crate) fn github_main_checked(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stage::tempfile_stage_dir;
     use crate::test_support::*;
     use core::slice;
 
@@ -1085,80 +1016,6 @@ mod tests {
                 .map(PathBuf::from)
                 .each_ref()
         );
-    }
-
-    #[test]
-    fn a_breaking_go_api_change_stops_a_live_release_below_a_major_bump() {
-        for (mode, tag, code) in [
-            ("fail", "v1.3.0", 1),
-            ("fail", "v2.0.0", 0),
-            ("warn", "v1.3.0", 0),
-        ] {
-            let scratch = scratch_dir();
-            let repo = scratch.path().join("repo");
-            let runfiles = scratch.path().join("runfiles");
-            drop(dx_testing::write_at(
-                &repo,
-                dx_ecosystems::Ecosystem::Go.manifest_name(),
-                "module example.com/lib\n\ngo 1.22\n",
-            ));
-            drop(dx_testing::write_at(&repo, "lib.go", "package lib\n"));
-            fs::create_dir_all(&runfiles).expect("dir");
-            dx_test_git::init_main(&repo, &repo);
-            dx_test_git::commit_all(&repo, &repo, "x");
-            dx_test_git::tag(&repo, &repo, "v1.2.0");
-            fs::write(runfiles.join("asset.tar.gz"), b"asset").expect("asset");
-            let apidiff_rloc = dx_path::host::host_filename("apidiff");
-            let succeed_rloc = dx_path::host::host_filename("succeed");
-            let record_rloc = dx_path::host::host_filename("record-0");
-            for tool in ["apidiff", "succeed", "record-0"] {
-                drop(stub_tool(&runfiles, tool));
-            }
-            let marker = runfiles.join("args");
-            let gh_log = runfiles.join("args.txt");
-            let outdir = tempfile_stage_dir("dx-deploy-gh-").expect("outdir");
-            let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
-            let repo_dir = repo.display().to_string();
-            let go_api = GoApi {
-                mode,
-                baseline: "git",
-                apidiff_rloc: &apidiff_rloc,
-                go_rloc: &succeed_rloc,
-                modules: &[],
-            };
-            let env = fake_env(&[
-                ("RUNFILES_DIR", Some(runfiles.to_string_lossy().as_ref())),
-                ("BUILD_WORKSPACE_DIRECTORY", Some(repo_dir.as_str())),
-                ("DX_DEPLOY_LIVE", Some("1")),
-                ("GITHUB_TOKEN", Some("fake")),
-                ("GH_TOKEN", Some("fake")),
-                ("GITHUB_PUBLISH_APPROVED", Some("1")),
-            ]);
-            let got = github_main_checked(
-                &env,
-                &ReleaseTarget {
-                    asset_rlocs: &["asset.tar.gz".to_owned()],
-                    deploy_name: "demo",
-                    tag,
-                },
-                &ReleaseBody {
-                    notes: &Notes::None,
-                    attestations: &[],
-                    gh_rloc: &record_rloc,
-                },
-                &go_api,
-                &Signing {
-                    mode: "off",
-                    cosign_rloc: "",
-                    cosign_version: "",
-                    cosign_sha256: "",
-                },
-                &argv,
-            );
-            assert_eq!(got, code, "{mode} {tag}");
-            assert!(marker.exists(), "the live run skipped the check");
-            assert_eq!(gh_log.exists(), code == 0, "{mode} {tag}");
-        }
     }
 
     #[test]
@@ -1234,13 +1091,6 @@ mod tests {
                 attestations: &[],
                 gh_rloc: &gh_rloc,
             },
-            &GoApi {
-                mode: "off",
-                baseline: "registry",
-                apidiff_rloc: "",
-                go_rloc: "",
-                modules: &[],
-            },
             &Signing {
                 mode: "off",
                 cosign_rloc: "",
@@ -1293,13 +1143,6 @@ mod tests {
                     notes: &Notes::None,
                     attestations: &[],
                     gh_rloc,
-                },
-                &GoApi {
-                    mode: "off",
-                    baseline: "registry",
-                    apidiff_rloc: "",
-                    go_rloc: "",
-                    modules: &[],
                 },
                 &Signing {
                     mode: "off",
@@ -1366,13 +1209,6 @@ mod tests {
                     notes: &Notes::None,
                     attestations: &[],
                     gh_rloc: &gh_rloc,
-                },
-                &GoApi {
-                    mode: "off",
-                    baseline: "registry",
-                    apidiff_rloc: "",
-                    go_rloc: "",
-                    modules: &[],
                 },
                 &Signing {
                     mode: "required",
@@ -1696,13 +1532,6 @@ mod attestation_tests {
                 notes: &Notes::None,
                 attestations: &attestations,
                 gh_rloc: "",
-            },
-            &GoApi {
-                mode: "off",
-                baseline: "registry",
-                apidiff_rloc: "",
-                go_rloc: "",
-                modules: &[],
             },
             &Signing {
                 mode: "off",

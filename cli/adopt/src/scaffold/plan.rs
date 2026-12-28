@@ -151,7 +151,7 @@ pub fn plan_init_files_at(
     let provider = ci.unwrap_or_else(|| CiProvider::detect(root));
     let tree = SourceTree::settled(root);
     let branch = if provider == CiProvider::Github && root.is_dir() {
-        detect_default_branch(root)
+        detect_default_branch(root).name
     } else {
         DEFAULT_BRANCH_FALLBACK.to_owned()
     };

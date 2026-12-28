@@ -1,4 +1,3 @@
-mod api_check;
 mod cargo;
 #[cfg(unix)]
 mod deploy;

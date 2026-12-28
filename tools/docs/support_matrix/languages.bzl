@@ -447,7 +447,7 @@ LANGUAGES = [
     _language(
         "julia",
         bench = "julia_bench",
-        fuzz = _unbuilt("Fuzz.jl"),
+        fuzz = gap("Julia has no coverage-guided fuzzer: Fuzz.jl hashes each input and its result, not the code that ran"),
         deps = "`julia`",
         doc = struct(tool = "documenter"),
         dead_code = {"julialint": ["unused_binding", "unused_function_argument", "unused_type_parameter"]},

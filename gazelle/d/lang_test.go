@@ -331,6 +331,25 @@ func TestDubUnreadableManifest(t *testing.T) {
 	}
 }
 
+func TestADubProjectMayHaveTrailingCommas(t *testing.T) {
+	files := map[string]string{"app.d": "module app;\n\nvoid main() {}\n"}
+	for content, wantErr := range map[string]bool{
+		`{"name": "app", "dependencies": {"silly": "1.1.1",}}`:                                false,
+		"{\"name\": \"app\", \"importPaths\": [\"source\",\n], \"description\": \",}\",\n}\n": false,
+		"\ufeff{\"name\": \"app\",}":                                                          false,
+		"{\"name\": \"app\", \"authors\": [\"Andr\xe9\",],}":                                  false,
+		`{"name": "app",, "dependencies": {}}`:                                                true,
+		`{"name": "app", "dependencies": {,}}`:                                                true,
+	} {
+		t.Run(content, func(t *testing.T) {
+			lang, result := dubGenerate(t, content, "source", files)
+			if failed(lang) != wantErr || (len(result.Gen) == 0) != wantErr {
+				t.Fatalf("gen = %v, errors: %s, want an error: %v", result.Gen, errorsOf(lang), wantErr)
+			}
+		})
+	}
+}
+
 func TestDirSourcesReadAndAnalyzeEachFileOnce(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "a.d")

@@ -29,6 +29,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "docs_testing.bzl",
         "mode.bzl",
         "rules_zig.bzl",
     ],

@@ -53,6 +53,7 @@ starlark_library(
         "BUILD.bazel",
         "cargo_lock.bzl",
         "defs.bzl",
+        "docs_testing.bzl",
         "gems.bzl",
         "gems_repo.bzl",
         "libclang.BUILD.bazel",

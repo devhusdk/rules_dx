@@ -33,6 +33,25 @@ const (
 	rulesGoModule  = "rules_go"
 )
 
+var bazelModuleImports = map[string]string{
+	"github.com/bazelbuild/rules_go":         rulesGoModule,
+	"github.com/bazelbuild/bazel-gazelle":    "gazelle",
+	"github.com/bazel-contrib/bazel-gazelle": "gazelle",
+}
+
+func fromBazelModule(c *config.Config, imp string, found []label.Label) []label.Label {
+	if len(found) == 0 || c.ModuleToApparentName == nil {
+		return found
+	}
+	for prefix, module := range bazelModuleImports {
+		pkg, under := strings.CutPrefix(imp, prefix+"/")
+		if repo := c.ModuleToApparentName(module); under && repo != "" {
+			return []label.Label{label.New(repo, pkg, path.Base(pkg))}
+		}
+	}
+	return found
+}
+
 var goKinds = map[string]rule.KindInfo{
 	LibraryKind:   common.LibraryKindInfo("importpath", "embedsrcs"),
 	BinaryKind:    common.LibraryKindInfo("embedsrcs"),
@@ -493,12 +512,12 @@ func (l *goLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remote
 		if err != nil {
 			l.Fail(common.InPackage(from.Pkg), "go: %s: %v", from, err)
 		}
-		return common.NameGoDeps(c, name, labels)
+		return fromBazelModule(c, name, common.NameGoDeps(c, name, labels))
 	}
 	locked := spec.External
 	spec.External = func(name string) ([]label.Label, string) {
 		found, hint := locked(name)
-		return common.WrittenGoPackage(c, r, spec.Attr, from, name, common.NameGoDeps(c, name, found)), hint
+		return common.WrittenGoPackage(c, r, spec.Attr, from, name, fromBazelModule(c, name, common.NameGoDeps(c, name, found))), hint
 	}
 	spec.SkipDep = func(dep label.Label) bool { return embeds(r, from, dep) }
 	if repo := rulesGoRepo(c); repo != "" {

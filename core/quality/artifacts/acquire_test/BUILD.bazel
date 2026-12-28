@@ -18,8 +18,8 @@ filegroup(
 )
 
 python_test(
-    name = "acquire_test",
-    srcs = ["acquire_test.py"],
+    name = "test_acquire",
+    srcs = ["tests/test_acquire.py"],
     data = [
         ":fixture_module",
         ":fixtures",

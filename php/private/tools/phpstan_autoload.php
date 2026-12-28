@@ -51,7 +51,10 @@ foreach ($phars ?: [] as $name) {
     }
     $work = dirname($config);
     $unchecked = $work . "/unchecked.neon";
-    file_put_contents($unchecked, "parameters:\n    __validate: false\n");
+    $settings = "parameters:\n    __validate: false\n";
+    if (file_put_contents($unchecked, $settings) !== strlen($settings)) {
+        throw new RuntimeException("cannot write " . $unchecked);
+    }
     try {
         $container = new PHPStan\DependencyInjection\ContainerFactory(
             dirname($work),

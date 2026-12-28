@@ -30,9 +30,9 @@ python_binary(
 )
 
 python_test(
-    name = "helper_test",
+    name = "test_helper",
     testonly = True,
-    srcs = ["helper_test.py"],
+    srcs = ["test_helper.py"],
     dep_group = "hello",
     imports = ["."],
     deps = [
@@ -60,9 +60,9 @@ dx_hello_output_test(
 )
 
 python_test(
-    name = "tool_test",
+    name = "test_tool",
     srcs = [
-        "tool_test.py",
+        "test_tool.py",
         "tool_util.py",
     ],
     dep_group = "hello",

@@ -11,6 +11,7 @@ mod init;
 mod init_files;
 mod pinned_lock;
 mod prompt;
+mod release_override;
 mod status;
 mod status_environment;
 mod status_tools;
@@ -43,6 +44,8 @@ pub struct AdoptEnv<'input> {
     pub query_runner: &'input dyn QueryRunner,
     pub refresh_ide: &'input dyn Fn(&str) -> Option<DxError>,
     pub registry: &'input dyn Fetch,
+    pub release_base: Option<&'input str>,
+    pub release_source: &'input dyn Fn(&str) -> Result<Option<String>, DxError>,
     pub runner: &'input dyn dx_process::Runner,
     pub workspace: &'input Path,
 }

@@ -1,73 +1,15 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//core:platform_key.bzl", "platform_settings")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":defs.bzl", "LAUNCHER_BINARIES", "launcher_binaries", "stub_toolchain", "venv_launcher_toolchain")
-
-_SUFFIXES = {
-    "linux_arm64": "aarch64-linux",
-    "linux_x86_64": "x86_64-linux",
-    "macos_arm64": "aarch64-macos",
-    "macos_x86_64": "x86_64-macos",
-    "windows_arm64": "aarch64-windows.exe",
-    "windows_x86_64": "x86_64-windows.exe",
-}
-
-platform_settings(
-    name = "platform_settings",
-    names = _SUFFIXES.keys(),
-)
-
-launcher_binaries(
-    name = "binaries",
-    srcs = [
-        "@dx_hermetic_launcher//:finalizer_sources",
-        "@dx_hermetic_launcher//launcher/private/runtime:stub_sources",
-        "@dx_hermetic_launcher//tools/release:libSystem.tbd",
-    ],
-    outs = LAUNCHER_BINARIES,
-    build_script = "@dx_hermetic_launcher//tools/release:build.py",
-    clang = "@llvm//tools:clang",
-    dlltool = "@llvm//tools:llvm-dlltool",
-    lld = "@llvm//tools:lld",
-    strip = "@llvm//tools:llvm-strip",
-    tags = ["manual"],
-)
-
-alias(
-    name = "finalizer",
-    actual = select({
-        ":" + key: "bin/finalize-stub-" + suffix
-        for key, suffix in _SUFFIXES.items()
-    }),
-    tags = ["manual"],
-)
-
-stub_toolchain(
-    name = "stub",
-    finalizer = ":finalizer",
-    large_template = select({
-        ":" + key: "bin/runfiles-stub-large-" + suffix
-        for key, suffix in _SUFFIXES.items()
-    }),
-    tags = ["manual"],
-    template = select({
-        ":" + key: "bin/runfiles-stub-" + suffix
-        for key, suffix in _SUFFIXES.items()
-    }),
-    visibility = [
-        "//javascript/tests:__pkg__",
-        "//python/private/toolchain:__pkg__",
-    ],
-)
+load(":defs.bzl", "venv_launcher_toolchain")
 
 venv_launcher_toolchain(
     name = "venv_launcher",
-    finalizer = ":finalizer",
+    finalizer = "//core/native_launcher:finalizer",
     tags = ["manual"],
     target_compatible_with = ["@platforms//os:windows"],
     template = select({
-        "@platforms//cpu:aarch64": "bin/runfiles-stub-large-aarch64-windows.exe",
-        "@platforms//cpu:x86_64": "bin/runfiles-stub-large-x86_64-windows.exe",
+        "@platforms//cpu:aarch64": "//core/native_launcher:large_template_windows_arm64",
+        "@platforms//cpu:x86_64": "//core/native_launcher:large_template_windows_x86_64",
     }),
     visibility = ["//python/private/toolchain:__pkg__"],
 )

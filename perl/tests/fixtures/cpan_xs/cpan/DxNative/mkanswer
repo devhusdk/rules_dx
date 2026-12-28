@@ -1,0 +1,4 @@
+use strict;
+use warnings;
+
+print "#define DX_ANSWER 40\n" or die "stdout: $!\n";

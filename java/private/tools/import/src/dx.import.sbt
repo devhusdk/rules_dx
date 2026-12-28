@@ -17,6 +17,10 @@ val dxClasspaths = Set(
   "test-internal"
 )
 
+val dxRunClasspaths = Set("compile", "optional", "runtime", "runtime-internal")
+
+val dxTestClasspaths = Set("it", "provided", "test", "test-internal")
+
 val dxStandardLibraries = Set("scala-library", "scala3-library", "scala3-library_3")
 
 def dxText(value: String): String =
@@ -36,6 +40,17 @@ def dxFields(entries: Seq[(String, String)]): String =
 
 def dxModule(id: ModuleID): String = s"${id.organization}:${id.name}"
 
+def dxNames(configurations: Option[String]): Seq[String] =
+  configurations.toSeq.flatMap(_.split("[;,]")).map(_.split("->").head.trim.toLowerCase)
+
+def dxRuns(configurations: Option[String]): Boolean = {
+  val names = dxNames(configurations)
+  names.isEmpty || names.exists(dxRunClasspaths)
+}
+
+def dxIsTested(configurations: Option[String]): Boolean =
+  dxRuns(configurations) || dxNames(configurations).exists(dxTestClasspaths)
+
 def dxLibrary(id: ModuleID): String = {
   val artifact = id.explicitArtifacts.headOption
   dxFields(
@@ -43,6 +58,8 @@ def dxLibrary(id: ModuleID): String = {
       "artifact" -> dxText(id.name),
       "exclusions" -> dxTexts(id.exclusions.map(rule => s"${rule.organization}:${rule.name}")),
       "group" -> dxText(id.organization),
+      "runtime" -> dxRuns(id.configurations).toString,
+      "test_runtime" -> dxIsTested(id.configurations).toString,
       "version" -> dxText(id.revision)
     ) ++
       artifact.flatMap(_.classifier).map(name => "classifier" -> dxText(name)) ++
@@ -53,7 +70,7 @@ def dxLibrary(id: ModuleID): String = {
 def dxIsStandard(id: ModuleID): Boolean = id.organization == "org.scala-lang" && dxStandardLibraries(id.name)
 
 def dxIsUsed(id: ModuleID): Boolean = {
-  val names = id.configurations.toSeq.flatMap(_.split("[;,]")).map(_.split("->").head.trim.toLowerCase)
+  val names = dxNames(id.configurations)
   names.isEmpty || names.exists(dxClasspaths)
 }
 
@@ -86,8 +103,10 @@ def dxBuildPlugins(report: Option[UpdateReport]): Seq[String] =
 def dxWrite(state: State): State = {
   val out = new File(System.getProperty("dx.import.out"))
   val extracted = Project.extract(state)
+  def namedIn(ref: ProjectRef): ModuleID => ModuleID =
+    CrossVersion(extracted.get(ref / scalaVersion), extracted.get(ref / scalaBinaryVersion))
   extracted.structure.allProjectRefs.foreach { ref =>
-    val named = CrossVersion(extracted.get(ref / scalaVersion), extracted.get(ref / scalaBinaryVersion))
+    val named = namedIn(ref)
     val module = named(extracted.get(ref / projectID))
     val isWanted = dxIsForJvm(module, extracted.getOpt(ref / SettingKey[String]("platform")))
     val declared = extracted.get(ref / libraryDependencies).filterNot(dxIsStandard).filter(_ => isWanted).map(named)
@@ -95,6 +114,11 @@ def dxWrite(state: State): State = {
     val excluded = extracted.get(ref / excludeDependencies).filter(_ => isWanted)
     val managed = extracted.get(ref / dependencyOverrides).filter(_ => isWanted).map(named)
     val jars = Option(extracted.get(ref / unmanagedBase).listFiles).toSeq.flatten.filter(_.getName.endsWith(".jar"))
+    val projects = Project.getProject(ref, extracted.structure).toSeq.flatMap(_.dependencies).filter(_ => isWanted)
+    def modulesOf(wanted: Option[String] => Boolean): Seq[String] =
+      projects
+        .filter(needed => wanted(needed.configuration))
+        .map(needed => dxModule(namedIn(needed.project)(extracted.get(needed.project / projectID))))
     val repositories = extracted.get(ref / resolvers).collect { case found: MavenRepository => found.root }
     val report = dxFields(
       Seq(
@@ -112,6 +136,8 @@ def dxWrite(state: State): State = {
           dxBuildPlugins(extracted.structure.units(ref.build).unit.plugins.pluginData.report)
         ),
         "repositories" -> dxTexts(repositories.flatMap(root => dxWithoutLogin(root))),
+        "runtime_projects" -> dxTexts(modulesOf(dxRuns)),
+        "test_projects" -> dxTexts(modulesOf(dxIsTested)),
         "unused" -> dxTexts(unused.map(dxModule))
       ) ++
         Some(extracted.get(ref / scalaVersion))

@@ -12,6 +12,7 @@ mod locks;
 mod maven;
 mod parse;
 mod queries;
+mod release;
 mod repo_names;
 mod text;
 mod types;
@@ -35,6 +36,10 @@ pub use includes::{
 };
 use parse::parse_starlark;
 pub use parse::{BuildLabels, build_labels, load_labels, loaded_calls};
+pub use release::{
+    DEFAULT_RELEASE_BASE, RELEASE_BASE_ENV, ReleaseSource, is_loopback_http, is_release_override,
+    release_base, release_url, source_archive_name,
+};
 use repo_names::RepoNames;
 pub use repo_names::rules_dx_repo_in;
 pub use text::{local_rules_dx, starlark_string};

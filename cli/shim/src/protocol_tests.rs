@@ -48,6 +48,7 @@ mod non_utf8 {
 use super::*;
 use crate::run::{Launch, resolve_on};
 use crate::spec::SPEC_FILE;
+use dx_module_bazel::DEFAULT_RELEASE_BASE;
 use std::collections::HashMap;
 use std::fs;
 
@@ -287,6 +288,35 @@ fn source_overrides_of_rules_dx_build_from_source() {
             Ok(release("1.2.3")),
             "{other}"
         );
+    }
+}
+
+#[test]
+fn the_release_archive_override_still_runs_the_release_dx() {
+    let pointing_at = |base: &str, version: &str| {
+        format!(
+            "{}archive_override(\n    module_name = \"rules_dx\",\n    urls = [\"{base}/v{version}/rules_dx-{version}.tar.gz\"],\n)\n",
+            module("1.2.3")
+        )
+    };
+    let mirror = "https://mirror.example/r";
+    let route = |text: &str, base: &str| {
+        let dir = workspace(text);
+        resolve_version(&env(&[("DX_RELEASE_BASE_URL", base)]), dir.path())
+    };
+    for (text, want) in [
+        (pointing_at(DEFAULT_RELEASE_BASE, "1.2.3"), release("1.2.3")),
+        (pointing_at(mirror, "1.2.3"), release("1.2.3")),
+        (
+            pointing_at(DEFAULT_RELEASE_BASE, "1.2.4"),
+            Route::Bazel { own: false },
+        ),
+        (
+            pointing_at("https://elsewhere.example/r", "1.2.3"),
+            Route::Bazel { own: false },
+        ),
+    ] {
+        assert_eq!(route(&text, mirror), Ok(want), "{text}");
     }
 }
 
@@ -586,48 +616,6 @@ fn relative_dx_cache_dir_is_rejected_or_absolutized() {
 }
 
 #[test]
-fn release_url_layout() {
-    assert_eq!(
-        release_url(DEFAULT_RELEASE_BASE, "1.2.3", "dx-linux-x86_64"),
-        "https://github.com/devhusdk/rules_dx/releases/download/v1.2.3/dx-linux-x86_64"
-    );
-    assert_eq!(
-        release_url("http://127.0.0.1:9/r/", "1.2.3", "a"),
-        "http://127.0.0.1:9/r/v1.2.3/a"
-    );
-}
-
-#[test]
-fn release_base_allows_https_and_loopback_http_only() {
-    assert_eq!(
-        release_base(&env(&[])).expect("default"),
-        DEFAULT_RELEASE_BASE
-    );
-    for ok in [
-        "https://mirror.example/r",
-        "http://127.0.0.1:8080/r",
-        "http://localhost/r",
-        "http://[::1]:1/r",
-    ] {
-        assert!(
-            release_base(&env(&[("DX_RELEASE_BASE_URL", ok)])).is_ok(),
-            "{ok}"
-        );
-    }
-    for bad in [
-        "http://example.com/r",
-        "http://127.0.0.1.evil.com/r",
-        "http://localhost@evil.com/r",
-        "ftp://127.0.0.1/r",
-        "https://",
-        "file:///tmp",
-    ] {
-        let err = release_base(&env(&[("DX_RELEASE_BASE_URL", bad)])).expect_err(bad);
-        assert_eq!(err.code, EXIT_USAGE);
-    }
-}
-
-#[test]
 fn relative_home_is_rejected() {
     for (name, os) in [
         ("HOME", Os::Linux),
@@ -637,21 +625,6 @@ fn relative_home_is_rejected() {
         let err = cache_root(&env(&[(name, "rel")]), os).expect_err(name);
         assert_eq!(err.code, EXIT_USAGE);
         assert!(err.message.contains(name), "{}", err.message);
-    }
-}
-
-#[test]
-fn release_base_needs_a_bare_host() {
-    for bad in [
-        "https:///",
-        "https:///r",
-        "https://:443/r",
-        "https://user:pw@mirror.example/r",
-        "https://mirror.example@evil.example/r",
-    ] {
-        let err = release_base(&env(&[("DX_RELEASE_BASE_URL", bad)])).expect_err(bad);
-        assert_eq!(err.code, EXIT_USAGE, "{bad}");
-        assert!(!err.message.contains("pw@"), "{}", err.message);
     }
 }
 

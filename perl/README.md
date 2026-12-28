@@ -31,25 +31,31 @@ depend on `@cpan//Text-CSV`, or on a script as `@cpan//Perl-Tidy:bin_perltidy`.
 
 ### Modules with C code
 
-dx does not compile the C code (XS) of CPAN modules, so a program that can't start
-without it fails to build:
+`dx build` and `dx test` compile the C code (XS) of CPAN modules with GNU make and
+the C toolchain of your build, so you need no `make` or C compiler. They don't
+compile it on Windows, for another platform, for a distribution without a
+`Makefile.PL`, or with the `xs` flag off. A module that needs a C library of your
+system can fail to compile.
+
+On Linux, compiled code needs glibc. On a system without it, such as Alpine, add
+this to `.bazelrc`:
 
 ```text
-The CPAN distribution HTML-Parser has C code (XS), which dx does not compile, and //:app does not start without it.
+common --@rules_dx//perl:xs=False
 ```
 
-That includes `DBI`, `HTML::Parser`, `Moose`, `LWP` and Dancer2. Use a pure Perl
-module, such as Mojolicious. Some modules have a pure Perl fallback you pick with
-a variable, such as `env = {"PERL_PARAMS_UTIL_PP": "1"}`. On Linux, `DateTime` and
-some others also need this in `.bazelrc`:
+A program that can't start without code that was not compiled fails to build:
 
 ```text
-common --@rules_dx//perl:xs=True
+The CPAN distribution HTML-Parser has C code (XS), which dx did not compile for this build, and //:app does not start without it.
 ```
+
+Some modules then have a pure Perl fallback you pick with a variable, such as
+`env = {"PERL_PARAMS_UTIL_PP": "1"}`.
 
 The check runs `perl -c`, so a module loaded later with `require` is not found.
-`dx update` compiles such a module with Carton, so you need a C compiler and
-`make`.
+`dx update` compiles modules with C code with Carton, so there you need a C
+compiler and `make`.
 
 ## Start a Mojolicious app
 

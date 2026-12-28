@@ -1,0 +1,9 @@
+load("@rules_dx//python:defs.bzl", "python_test")
+
+python_test(
+    name = "test_deleted",
+    srcs = ["test_deleted.py"],
+    dep_group = "test",
+    imports = ["."],
+    deps = ["@pypi_two//pytest"],
+)

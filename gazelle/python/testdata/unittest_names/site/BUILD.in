@@ -3,11 +3,8 @@ load("@rules_dx//python:defs.bzl", "python_test")
 python_test(
     name = "django_test",
     srcs = ["manage.py"],
-    args = [
-        "test",
-        "--pattern=*_test.py",
-    ],
+    args = ["test"],
     main = "manage.py",
     runner = "plain",
-    deps = ["//site/accounts"],
+    deps = ["//site/accounts/tests"],
 )

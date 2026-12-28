@@ -1,15 +1,5 @@
-load("@rules_dx//python:defs.bzl", "python_test")
-
 filegroup(
     name = "pytest_config",
     srcs = ["pytest.ini"],
     visibility = ["//removed:__subpackages__"],
-)
-
-python_test(
-    name = "removed_test",
-    srcs = ["removed_test.py"],
-    data = [":pytest_config"],
-    imports = [".."],
-    deps = ["@pypi//pytest"],
 )

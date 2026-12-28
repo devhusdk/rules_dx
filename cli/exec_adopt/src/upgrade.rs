@@ -21,6 +21,7 @@ use super::pinned_lock::{
     pinned_bazel, read_lock, refresh_lock, refresh_with_pinned_bazel, restore,
 };
 use super::{AdoptEnv, from_adopt, init_files, summaries_suppressed};
+use crate::release_override::Releases;
 use dx_adopt::ownership;
 use dx_adopt::user_patches;
 use dx_adopt::{AdoptError, Applied};
@@ -29,7 +30,7 @@ use dx_error::notice::NoticeCode;
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_generate::tools_gen::TOOL_CONFIGS;
 use dx_merge::merge3::Merge3;
-use dx_module_bazel::{ModuleFile, workspace_label};
+use dx_module_bazel::{ModuleFile, is_release_override, workspace_label};
 use dx_process_core::capture;
 use dx_process_core::capture::Captured;
 use dx_process_core::capture::DEFAULT_TIMEOUT;
@@ -433,18 +434,48 @@ fn print_applied(
     Ok(())
 }
 
+fn moved_release(
+    text: &str,
+    from: &str,
+    to: &str,
+    releases: Releases<'_>,
+) -> Result<Option<String>, DxError> {
+    let Ok(module) = ModuleFile::parse(text) else {
+        return Ok(None);
+    };
+    let ours = module
+        .calls()
+        .iter()
+        .any(|call| is_release_override(call, from, releases.base));
+    if !ours {
+        return Ok(None);
+    }
+    let Some(release) = releases.published(to)? else {
+        return Err(DxError::failure(format!(
+            "rules_dx {to} has no release: {} does not exist",
+            releases.url(to)?
+        )));
+    };
+    module
+        .replace_release_override(from, releases.base, &release)
+        .map_err(|error| DxError::failure(error.to_string()))
+}
+
 fn upgrade_with(
     invocation: &Invocation,
     env: AdoptEnv<'_>,
     patches: &[user_patches::Module],
     newest: &dyn Fn() -> Result<String, DxError>,
 ) -> i32 {
+    let releases = Releases::of(&env);
     let AdoptEnv {
         err,
         out,
         query_runner,
         refresh_ide,
         registry: _registry,
+        release_base: _release_base,
+        release_source: _release_source,
         runner,
         workspace,
     } = env;
@@ -490,6 +521,13 @@ fn upgrade_with(
     };
     if hands_off {
         edit.new = user_patches::without_include(&edit.new);
+    }
+    if !rerun {
+        match moved_release(&edit.new, &pin, to, releases) {
+            Ok(Some(moved)) => edit.new = moved,
+            Ok(None) => {}
+            Err(error) => return refuse(invocation, out, err, &error),
+        }
     }
     let edits_module = edit.old != edit.new;
     let preview = Preview {
@@ -878,6 +916,43 @@ mod tests {
     use dx_testing::cli::{events_of_kind, next_steps, pasted_words, stderr_diagnostics};
     use dx_worktree::setup::HOOK_FILES;
     use std::fs;
+
+    #[test]
+    fn only_a_release_override_moves_with_the_pin() {
+        let asset = |version: &str| {
+            dx_module_bazel::release_url(
+                dx_module_bazel::DEFAULT_RELEASE_BASE,
+                version,
+                &dx_module_bazel::source_archive_name(version),
+            )
+        };
+        let pinned_to = |url: &str| {
+            format!(
+                "{}archive_override(module_name = \"rules_dx\", urls = [\"{url}\"])\n",
+                dep("2.0.0")
+            )
+        };
+        let next = asset("2.0.0");
+        let published = move |_: &str| {
+            Ok(Some(format!(
+                "{{\"integrity\": \"sha256-new\", \"strip_prefix\": \"new\", \"url\": \"{next}\"}}"
+            )))
+        };
+        let missing = |_: &str| Ok(None);
+        let releases = |source| Releases { base: None, source };
+        let current = pinned_to(&asset("1.0.0"));
+        let moved = moved_release(&current, "1.0.0", "2.0.0", releases(&published))
+            .expect("published")
+            .expect("moved");
+        assert!(moved.contains(&asset("2.0.0")), "{moved}");
+        assert!(!moved.contains(&asset("1.0.0")), "{moved}");
+        let own = pinned_to("https://example.invalid/fork.tar.gz");
+        let kept = moved_release(&own, "1.0.0", "2.0.0", releases(&missing));
+        assert_eq!(kept.expect("kept"), None);
+        let error = moved_release(&current, "1.0.0", "2.0.0", releases(&missing))
+            .expect_err("no such release");
+        assert!(error.message().contains("has no release"), "{error:?}");
+    }
 
     #[test]
     fn the_shown_upgrade_parses_to_the_same_workspace() {

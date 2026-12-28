@@ -46,9 +46,9 @@ fsharp_library(
 )
 
 python_test(
-    name = "stdlibgen_test",
+    name = "test_stdlibgen",
     size = "small",
-    srcs = ["stdlibgen_test.py"],
+    srcs = ["tests/test_stdlibgen.py"],
     data = [
         ":shapes",
         ":tools",
@@ -58,7 +58,7 @@ python_test(
         "TOOLS": "$(rootpaths :tools)",
     },
     imports = ["."],
-    main = "stdlibgen_test.py",
+    main = "tests/test_stdlibgen.py",
     runner = "plain",
     deps = [":stdlibgen_lib"],
 )

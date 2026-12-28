@@ -1,0 +1,24 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//perl:defs.bzl", "perl_library")
+load("//perl/private/lock:package.bzl", "cpan_package")
+
+cpan_package(
+    name = "DxNativeUser",
+    deps = ["//perl/tests/fixtures/cpan_xs/cpan/DxNative"],
+)
+
+perl_library(
+    name = "module_sources",
+    testonly = True,
+    srcs = [
+        "Makefile.PL",
+        "lib/DxNativeUser.pm",
+    ],
+    includes = ["lib"],
+    deps = ["//perl/tests/fixtures/cpan_xs/cpan/DxNative:module_sources"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

@@ -214,7 +214,12 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
         old: text,
         path: MODULE_FILE.to_owned(),
     });
-    Ok(LockHubs { edit, notes })
+    Ok(LockHubs {
+        edit,
+        notes,
+        unwritten_locks: Vec::new(),
+        unsummed: Vec::new(),
+    })
 }
 
 #[cfg(test)]

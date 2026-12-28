@@ -15,11 +15,12 @@ use super::tool_env::Made;
 use super::{Invocation, PKL_LSP_HOME_REL, RealBackend, RealTool, RunnerError, execution};
 use crate::FileInput;
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::iter;
 use core::str::from_utf8;
 use jsonc_parser::ParseOptions;
 use quality_commands::commands;
 use quality_commands::launch::ResolvedTool;
-use quality_exec_schema::schema::{EXECROOT, Rendered, SCRATCH_JSON, StdoutTo};
+use quality_exec_schema::schema::{EXECROOT, IF_CHANGED, Rendered, SCRATCH_JSON, StdoutTo};
 use quality_plan_types::cue::cue_module_roots;
 use quality_plan_types::{
     JET_REPORT_REL, JULIALINT_REPORT_REL, LUALS_REPORT_REL, OCI_LAYOUT_DIR_REL, ZANUDA_REPORT_REL,
@@ -1148,6 +1149,12 @@ pub(super) fn scalafix_extracts(
         .collect()
 }
 
+pub(super) fn scalafix_args(tool: &RealTool) -> Vec<String> {
+    iter::once(format!("{IF_CHANGED}--syntactic"))
+        .chain(tool.args.iter().cloned())
+        .collect()
+}
+
 fn scalafix_steps(
     input: &CheckInput<'_>,
     files: &[String],
@@ -1164,7 +1171,7 @@ fn scalafix_steps(
     made.extracts = scalafix_extracts(input.staged, input.scratch_root, root)?;
     let jars: Vec<&Path> = found.classpath.iter().map(PathBuf::as_path).collect();
     let context = commands::ScalafixContext {
-        args: &input.tool.args,
+        args: &scalafix_args(input.tool),
         config: required(TOOL, input)?,
         sourceroot: input.scratch_root,
         classpath: &jars,

@@ -130,7 +130,7 @@ impl UpdateSet {
     #[must_use]
     #[inline]
     pub const fn spans_manifests(self) -> bool {
-        matches!(self, Self::Cargo | Self::GithubActions)
+        matches!(self, Self::Cargo | Self::GithubActions | Self::Npm)
     }
 }
 
@@ -229,11 +229,14 @@ mod tests {
     }
 
     #[test]
-    fn only_cargo_and_github_actions_span_manifests() {
+    fn only_cargo_github_actions_and_npm_span_manifests() {
         for set in UpdateSet::ALL {
             assert_eq!(
                 set.spans_manifests(),
-                matches!(set, UpdateSet::Cargo | UpdateSet::GithubActions),
+                matches!(
+                    set,
+                    UpdateSet::Cargo | UpdateSet::GithubActions | UpdateSet::Npm
+                ),
                 "{set:?} spans manifests"
             );
         }

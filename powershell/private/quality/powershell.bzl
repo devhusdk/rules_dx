@@ -14,17 +14,19 @@ TOOLS = {
     },
 }
 
-_EXTENSIONS = ["ps1", "psd1", "psm1"]
+_MODULE_EXTENSIONS = ["psd1", "psm1"]
+
+_EXTENSIONS = ["ps1"] + _MODULE_EXTENSIONS
 
 _MODULE_ROOTS_REL = "dx-psscriptanalyzer/module-roots.txt"
 
 def _workspace_path(f):
-    """The scratch path of one PowerShell file, or None for other files, the pwsh runtime and paths outside the workspace."""
-    if f.extension not in _EXTENSIONS:
+    """The scratch path of one PowerShell file or main repository file, which a module manifest can name, or None for directories, the pwsh runtime and paths outside the workspace."""
+    if f.is_directory:
         return None
     ws_path = f.short_path
     if ws_path.startswith("../"):
-        if "_toolchains__" in ws_path.split("/")[1]:
+        if f.extension not in _EXTENSIONS or "_toolchains__" in ws_path.split("/")[1]:
             return None
         ws_path = "external/" + ws_path[3:]
     if ".." in ws_path.split("/"):
@@ -40,7 +42,7 @@ def _resolve_line(f):
 def _module_root(f):
     """The directory holding a module's own directory, which goes on PSModulePath so Import-Module finds the module by name."""
     ws_path = _workspace_path(f)
-    if ws_path == None or f.extension == "ps1":
+    if ws_path == None or f.extension not in _MODULE_EXTENSIONS:
         return None
     return ws_path.rpartition("/")[0].rpartition("/")[0] or "."
 

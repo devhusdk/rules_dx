@@ -103,6 +103,8 @@ const TYPOS: ToolCase = ToolCase {
     ),
     fix: Some(ToolFix {
         args: &[
+            "--config",
+            "${scratch}/.dx-typos-fix.toml",
             "--isolated",
             "--force-exclude",
             "--write-changes",

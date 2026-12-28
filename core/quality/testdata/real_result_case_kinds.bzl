@@ -10,7 +10,7 @@ EVERY_PLATFORM = {flag: True for flag in PLATFORM_FLAGS}
 def split_case(tool, capability, cls, kind, target, file, finding, config = "shared"):
     """Returns a clean or dirty case for one tool on one target."""
     clean = kind.endswith("clean")
-    return {
+    return ({"clean": [{"tool": tool, "path": file}]} if clean else {}) | {
         "name": "real_result_%s_%s" % (tool, kind),
         "target": target,
         "config": config,
@@ -47,7 +47,7 @@ def shipped_dirty_case(tool, cls, target, contains, absent):
         "absent": absent,
     }
 
-def split_clean_case(tool, source_class, target, contains):
+def split_clean_case(tool, source_class, target, contains, paths):
     """Returns a clean format case for one tool on one target."""
     return {
         "name": "real_result_%s_format_clean" % tool,
@@ -58,6 +58,7 @@ def split_clean_case(tool, source_class, target, contains):
         "class": source_class,
         "contains": contains,
         "absent": ["Fatal error", "panicked"],
+        "clean": [{"tool": tool, "path": path} for path in paths],
     } | EVERY_PLATFORM
 
 def gated_lint_case(tool, cls, kind, target, contains, absent, config = "shared"):

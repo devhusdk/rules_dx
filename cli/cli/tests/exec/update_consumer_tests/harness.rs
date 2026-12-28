@@ -24,6 +24,9 @@ pub(super) fn uv_call(check: bool, dir: &str) -> Vec<String> {
         argv.push(word.to_owned());
     }
     argv.push(fake_pinned("python3"));
+    if !check {
+        argv.push("--upgrade".to_owned());
+    }
     argv
 }
 

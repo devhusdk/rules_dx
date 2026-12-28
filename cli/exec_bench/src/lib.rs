@@ -9,6 +9,7 @@ use dx_exec_core::common::{
     report_dx_error, resolve_failed, run_bazel, temp_path_not_utf8,
 };
 use dx_exec_core::failure::{Failure, error_event_of, report_failure, report_problems};
+use dx_exec_reports::skipped_targets::skipped_notice;
 use dx_http::Method;
 use dx_http::github::{self, GitHub};
 use dx_output::{
@@ -492,6 +493,9 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
         }
         Err(_) => return bazel_code,
     };
+    if let Err(exit) = skipped_notice(invocation.output, None, out, err, &events.skipped) {
+        return kept_child(err, bazel_code, exit);
+    }
     let (targets, problems) = passed_targets(&events.results);
     if let Err(exit) = save_last(invocation, workspace, &merged_document(&targets), out, err) {
         return exit;

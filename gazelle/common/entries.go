@@ -54,7 +54,7 @@ func NewEntries(args language.GenerateArgs, kinds map[string]rule.KindInfo) *Ent
 	e.outputs = RuleOutputs(args.File.Rules...)
 	for _, r := range args.File.Rules {
 		e.rules[r.Name()] = r
-		if outs, ok := r.Attr("outs").(*build.ListExpr); ok && slices.ContainsFunc(outs.List, computedItem) {
+		if computesOutputs(r) {
 			e.computedOutputs = true
 		}
 	}

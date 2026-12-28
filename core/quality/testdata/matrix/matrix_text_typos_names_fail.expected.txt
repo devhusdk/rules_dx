@@ -1,0 +1,15 @@
+producer //core/quality/testdata:matrix_text_typos_names_fail
+capability LINT
+stages 1
+stage typos classes=text sources=matrix/typos_names.txt
+completed_rounds 2
+convergence STABLE
+initial 3
+initial WARNING typos - matrix/typos_names.txt 4 4 fixable=false
+initial WARNING typos - matrix/typos_names.txt 18 18 fixable=false
+initial WARNING typos - matrix/typos_names.txt 23 23 fixable=true
+terminal 2
+terminal WARNING typos - matrix/typos_names.txt 4 4 fixable=false
+terminal WARNING typos - matrix/typos_names.txt 18 18 fixable=false
+replacements 1
+replacement matrix/typos_names.txt 24 26 "he"

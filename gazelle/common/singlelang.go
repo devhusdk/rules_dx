@@ -571,7 +571,12 @@ func componentTSConfigs(c *config.Config, r *rule.Rule, pkg, attr string) []stri
 	}
 }
 
-const whenResolvedKey = "dx_when_resolved"
+const (
+	whenResolvedKey   = "dx_when_resolved"
+	noticeUnplacedKey = "dx_notice_unplaced"
+)
+
+func NoticeUnplacedOf(r *rule.Rule) { r.SetPrivateAttr(noticeUnplacedKey, true) }
 
 func WhenResolved(r *rule.Rule, finish func(*config.Config)) {
 	r.SetPrivateAttr(whenResolvedKey, finish)
@@ -618,8 +623,11 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 	}
 	report := func(err GenerationError) { l.errors = append(l.errors, err) }
 	var reachable func(label.Label) bool
-	if adopted, ok := adoptionOf(r); ok {
+	adopted, isAdopted := adoptionOf(r)
+	if isAdopted || r.PrivateAttr(noticeUnplacedKey) != nil {
 		report = func(err GenerationError) { unplacedImports.Add(err) }
+	}
+	if isAdopted {
 		reachable = l.reachable(adopted, from.Pkg)
 	}
 	return ResolveSpec{

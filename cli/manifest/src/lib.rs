@@ -112,6 +112,11 @@ pub trait Format: Sync {
     fn add(&self, text: &str, new: &New<'_>) -> Result<String, Error>;
 
     #[inline]
+    fn is_set_elsewhere(&self, _requirement: &str) -> bool {
+        false
+    }
+
+    #[inline]
     fn moved(&self, _requirement: &str, version: &str) -> Option<String> {
         Some(self.requirement(version))
     }

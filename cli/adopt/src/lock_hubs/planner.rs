@@ -137,42 +137,51 @@ struct Planner<'plan> {
 }
 
 impl Planner<'_> {
-    fn add(&mut self, eco: &Hub, tags: &[NewTag], hubs: &[&str]) -> Result<(), AdoptError> {
+    fn hub_taken(&mut self, eco: &Hub, hub: &str) -> Result<bool, AdoptError> {
         let file = ModuleFile::parse(&self.text).map_err(refuse)?;
-        let extension = respell_rules_dx(&self.repo, &eco.extension);
-        let binding = if let Some(shared) = file
-            .extension_bindings(&extension, eco.extension_name())
+        let binding = free_binding(&file, eco, &respell_rules_dx(&self.repo, &eco.extension));
+        let taken = !file
+            .repo_imports(&binding)
             .iter()
-            .find(|bound| !file.is_isolated(bound.0, bound.1))
-        {
-            shared.0.to_owned()
-        } else {
-            let taken: Vec<&str> = file
-                .calls_named("use_extension")
-                .filter_map(|call| call.binding.as_deref())
-                .collect();
-            if taken.contains(&eco.extension_name()) {
-                (1u32..=u32::MAX)
-                    .map(|number| match number {
-                        1 => format!("dx_{}", eco.extension_name()),
-                        other => format!("dx_{}_{other}", eco.extension_name()),
-                    })
-                    .find(|name| !taken.contains(&name.as_str()))
-                    .unwrap_or_default()
-            } else {
-                eco.extension_name().to_owned()
-            }
-        };
-        let imported = file.repo_imports(&binding);
-        if let Some(hub) = hubs.iter().find(|hub| {
-            !imported.iter().any(|entry| entry.repo == **hub)
-                && self.files.iter().any(|module| module.defines_repo(hub))
-        }) {
+            .any(|entry| entry.repo == hub)
+            && self.files.iter().any(|module| module.defines_repo(hub));
+        if taken {
             self.notes.push(format!(
                 "{MODULE_FILE} already has another repository named {hub}; {} not wired. Remove or rename that repository, then run `dx generate --apply`",
                 eco.lock.as_deref().unwrap_or(&eco.manifest)
             ));
+        }
+        Ok(taken)
+    }
+
+    fn add_free(
+        &mut self,
+        eco: &Hub,
+        groups: Vec<(String, Vec<NewTag>)>,
+    ) -> Result<(), AdoptError> {
+        let mut tags = Vec::new();
+        let mut hubs = Vec::new();
+        for (hub, group) in groups {
+            if !self.hub_taken(eco, &hub)? {
+                tags.extend(group);
+                hubs.push(hub);
+            }
+        }
+        if tags.is_empty() {
             return Ok(());
+        }
+        let hub_names: Vec<&str> = hubs.iter().map(String::as_str).collect();
+        self.add(eco, &tags, &hub_names)
+    }
+
+    fn add(&mut self, eco: &Hub, tags: &[NewTag], hubs: &[&str]) -> Result<(), AdoptError> {
+        let file = ModuleFile::parse(&self.text).map_err(refuse)?;
+        let extension = respell_rules_dx(&self.repo, &eco.extension);
+        let binding = free_binding(&file, eco, &extension);
+        for hub in hubs {
+            if self.hub_taken(eco, hub)? {
+                return Ok(());
+            }
         }
         let used = ExtensionUse {
             binding: &binding,
@@ -209,15 +218,14 @@ impl Planner<'_> {
                     .filter_map(|hub| dx_module_bazel::label_path(hub.cargo_lock?).ok()),
             );
         }
-        let mut tags = Vec::new();
-        let mut hubs: Vec<String> = Vec::new();
+        let mut groups = Vec::new();
         for dir in dirs {
             let lock = in_dir(&dir, lock_name);
             if wired.contains(&lock) || !self.takes_cargo_lock(&dir, &lock, &names)? {
                 continue;
             }
             let hub = self.free_hub_name(&cargo.hub, &dir, &names);
-            tags.push(tag(
+            let from_cargo = tag(
                 "from_cargo",
                 vec![
                     ("name", string(&hub)),
@@ -230,15 +238,11 @@ impl Planner<'_> {
                         Arg::List(RUST_TRIPLES.map(str::to_owned).to_vec()),
                     ),
                 ],
-            ));
+            );
             names.push(hub.clone());
-            hubs.push(hub);
+            groups.push((hub, vec![from_cargo]));
         }
-        if tags.is_empty() {
-            return Ok(());
-        }
-        let hub_names: Vec<&str> = hubs.iter().map(String::as_str).collect();
-        self.add(cargo, &tags, &hub_names)
+        self.add_free(cargo, groups)
     }
 
     fn declares_pnpm_builds(&self, manifest: &str) -> Result<bool, AdoptError> {
@@ -729,8 +733,7 @@ impl Planner<'_> {
             let locks = file.npm_translate_locks().map_err(refuse)?;
             names.extend(locks.iter().map(|lock| lock.name.to_owned()));
         }
-        let mut tags = Vec::new();
-        let mut hubs: Vec<String> = Vec::new();
+        let mut groups = Vec::new();
         for dir in dirs {
             let lock = dir_label(&dir, lock_of("npm")?);
             let hub = self.free_hub_name(&npm.hub, &dir, &names);
@@ -745,15 +748,10 @@ impl Planner<'_> {
                 }
             }
             self.note_ignored_lock(&in_dir(&dir, lock_of("npm")?), &hub);
-            tags.push(tag("npm_translate_lock", attributes));
             names.push(hub.clone());
-            hubs.push(hub);
+            groups.push((hub, vec![tag("npm_translate_lock", attributes)]));
         }
-        if tags.is_empty() {
-            return Ok(());
-        }
-        let hub_names: Vec<&str> = hubs.iter().map(String::as_str).collect();
-        self.add(npm, &tags, &hub_names)
+        self.add_free(npm, groups)
     }
 
     fn unread_pnpm_lock(&self, lock: &str) -> Result<Option<String>, AdoptError> {
@@ -1002,8 +1000,7 @@ impl Planner<'_> {
             );
         }
         let binds_root = self.files.iter().any(|file| binds_name(file, uv));
-        let mut tags = Vec::new();
-        let mut hubs: Vec<String> = Vec::new();
+        let mut groups = Vec::new();
         for dir in dirs {
             if wired.contains(&in_dir(&dir, lock_of("uv")?)) || dir.is_empty() && binds_root {
                 continue;
@@ -1013,6 +1010,7 @@ impl Planner<'_> {
             } else {
                 self.free_hub_name(&uv.hub, &dir, &declared)
             };
+            let mut tags = Vec::new();
             if !declared.contains(&hub) {
                 tags.push(tag("declare_hub", vec![("hub_name", string(&hub))]));
                 declared.push(hub.clone());
@@ -1026,13 +1024,9 @@ impl Planner<'_> {
                 ],
             ));
             self.note_ignored_lock(&in_dir(&dir, lock_of("uv")?), &hub);
-            hubs.push(hub);
+            groups.push((hub, tags));
         }
-        if tags.is_empty() {
-            return Ok(());
-        }
-        let hub_names: Vec<&str> = hubs.iter().map(String::as_str).collect();
-        self.add(uv, &tags, &hub_names)
+        self.add_free(uv, groups)
     }
 
     fn note_ignored_lock(&mut self, lock: &str, hub: &str) {
@@ -1055,6 +1049,30 @@ impl Planner<'_> {
     fn wired_pnpm_locks(&self) -> Result<Vec<String>, ModuleError> {
         pnpm_locks(self.files.iter().copied())
     }
+}
+
+fn free_binding(file: &ModuleFile, eco: &Hub, extension: &str) -> String {
+    if let Some(shared) = file
+        .extension_bindings(extension, eco.extension_name())
+        .iter()
+        .find(|bound| !file.is_isolated(bound.0, bound.1))
+    {
+        return shared.0.to_owned();
+    }
+    let taken: Vec<&str> = file
+        .calls_named("use_extension")
+        .filter_map(|call| call.binding.as_deref())
+        .collect();
+    if !taken.contains(&eco.extension_name()) {
+        return eco.extension_name().to_owned();
+    }
+    (1u32..=u32::MAX)
+        .map(|number| match number {
+            1 => format!("dx_{}", eco.extension_name()),
+            other => format!("dx_{}_{other}", eco.extension_name()),
+        })
+        .find(|name| !taken.contains(&name.as_str()))
+        .unwrap_or_default()
 }
 
 fn pnpm_locks<'file>(

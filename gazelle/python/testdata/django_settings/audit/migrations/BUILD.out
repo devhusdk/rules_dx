@@ -1,0 +1,19 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_library")
+
+python_library(
+    name = "migrations",
+    srcs = [
+        "0001_initial.py",
+        "__init__.py",
+    ],
+    imports = ["../.."],
+    visibility = ["//visibility:public"],
+    deps = ["@pypi//django"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

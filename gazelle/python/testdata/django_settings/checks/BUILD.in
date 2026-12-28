@@ -1,0 +1,9 @@
+load("@rules_dx//python:defs.bzl", "python_test")
+
+python_test(
+    name = "django_test",
+    srcs = ["run.py"],
+    args = ["test"],
+    main = "run.py",
+    runner = "plain",
+)

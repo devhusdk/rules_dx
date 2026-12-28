@@ -263,7 +263,7 @@ pub(crate) fn configured_set(
                     report_dx_error(invocation.output, out, err, verb.failure_code, &error)
                 })?;
             let arity_ok =
-                if kind_next == ConfiguredKind::Cargo || invocation.command != Command::Update {
+                if kind_next.grammar().spans_manifests() || invocation.command != Command::Update {
                     !manifests.is_empty()
                 } else {
                     manifests.len() == 1
@@ -1181,7 +1181,7 @@ fn refresh_plan(
             return Some((name, plan.map(RefreshPlan::InDir)));
         }
         ConfiguredKind::Uv => (
-            Selection::Full,
+            wanted(),
             match tools {
                 Some((runner, query_runner)) if !invocation.offline => {
                     uv_tools::configured_uv_closure(
@@ -1221,13 +1221,14 @@ fn refresh_plan(
 
 fn manifest_need(ecosystem: Ecosystem, kind: ConfiguredKind, is_missing: bool) -> String {
     match kind {
-        ConfiguredKind::Cargo => format!("at least one {}", ecosystem.manifest_name()),
+        ConfiguredKind::Cargo | ConfiguredKind::Npm => {
+            format!("at least one {}", ecosystem.manifest_name())
+        }
         ConfiguredKind::Composer => "exactly one composer manifest".to_owned(),
         ConfiguredKind::Cabal if is_missing => "a .cabal file".to_owned(),
         ConfiguredKind::Cabal => "exactly one .cabal file".to_owned(),
         ConfiguredKind::Opam => "exactly one .opam file".to_owned(),
         ConfiguredKind::Maven
-        | ConfiguredKind::Npm
         | ConfiguredKind::Uv
         | ConfiguredKind::Bazel
         | ConfiguredKind::Nuget

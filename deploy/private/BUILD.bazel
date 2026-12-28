@@ -1061,7 +1061,7 @@ deploy_verify_test(
         "DX_GITHUB_ASSETS": "demo.spdx.json demo_1.2.3_amd64.deb demo_1.2.3_amd64.rpm demo_1.2.3_amd64.apk",
         "DX_GITHUB_SBOM": "demo.spdx.json 1 package",
         "DX_GITHUB_TAG": "v0.0.0-dryrun",
-        "DX_PKG_FILES": "usr/bin/demo etc/demo/demo.conf",
+        "DX_PKG_FILES": "usr/bin/demo=755 usr/bin/demo-helper=755 etc/demo/demo.conf=644 etc/demo/source.conf=644",
     },
     files = {
         "DX_GITHUB_CONFIG": "//deploy/tests/fixtures/linux_package:demo_config",

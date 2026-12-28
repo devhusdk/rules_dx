@@ -62,7 +62,7 @@ def quality_tool_analysis_tests(name, tool, helper):
             carried_tool = wrapper,
             testonly = True,
             tool = wrapper,
-            **attrs
+            **attrs,
         )
         _same_tool_test(
             name = "{}_{}".format(name, subject),

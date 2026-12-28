@@ -202,8 +202,7 @@ impl Collected {
         self.complete &= files.problems.is_empty();
         self.problems.append(&mut files.problems);
         let Some(mut staged) = staged else {
-            self.problems
-                .push(format!("{label} reported an invalid quality result"));
+            self.lose_result(format!("{label} reported an invalid quality result"));
             return;
         };
         for origin in staged
@@ -225,6 +224,11 @@ impl Collected {
             let _unused3 = self.terminal_digests.entry(path).or_insert(digest);
         }
         self.hold_originals(staged.originals);
+    }
+
+    pub(crate) fn lose_result(&mut self, problem: String) {
+        self.complete = false;
+        self.problems.push(problem);
     }
 
     fn hold_originals<Originals>(&mut self, originals: Originals)

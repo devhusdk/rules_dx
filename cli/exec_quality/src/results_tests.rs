@@ -896,6 +896,20 @@ fn a_build_file_it_cannot_read_leaves_the_run_incomplete() {
 }
 
 #[test]
+fn an_invalid_host_result_makes_the_results_incomplete() {
+    let harness = QualityWorkspace::new("host-result-invalid");
+    let valid = unused_deps_artifact(&[]);
+    let mut collected = collect_artifacts(&harness, &[("//p:one", valid)]);
+    assert!(collected.complete);
+    collected.absorb_host_result(b"not a quality result", "host", harness.workspace());
+    assert_eq!(
+        collected.problems,
+        ["host reported an invalid quality result"]
+    );
+    assert!(!collected.complete);
+}
+
+#[test]
 fn unused_deps_in_one_build_file_become_one_change() {
     let harness = QualityWorkspace::new("unused-deps-one");
     harness.write_source("p/BUILD.bazel", TWO_DEPS);

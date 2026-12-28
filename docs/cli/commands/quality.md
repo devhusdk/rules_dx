@@ -234,6 +234,8 @@ dx lint --online //docs/...
 
 In AsciiDoc and reStructuredText files only full URLs, such as `https://` and `file://` links, are checked. A relative link to a missing file is not reported.
 
+When the link check cannot run, for example because its tool does not start, dx prints `incomplete_results` and exits `1`.
+
 ## Extra lint checks
 
 `dx lint` also reports a few problems in the repo itself, with `dx` as the tool:

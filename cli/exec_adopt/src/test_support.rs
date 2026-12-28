@@ -66,6 +66,7 @@ pub(crate) const APPLIED_LOCK: &str = "{\"lockFileVersion\": 1}\n";
 pub(crate) const PATCHES: &[Module] = &[Module {
     name: "foo",
     version: "2.0.0",
+    with: None,
     patch_strip: 1,
     opt_in: false,
     patches: &[Patch {

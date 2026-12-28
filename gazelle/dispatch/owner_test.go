@@ -82,7 +82,7 @@ func TestAFileInAnUncheckedFilegroupGetsNoTarget(t *testing.T) {
 		lang, file, content, target string
 	}{
 		{"cc", "a.cc", "int a() { return 1; }\n", "demo"},
-		{"flatbuffers", "a.fbs", "table A {}\n", "demo"},
+		{"flatbuffers", "a.fbs", "table A {}\n", "demo_fbs"},
 		{"go", "a.go", "package demo\n", "demo"},
 		{"java", "A.java", "package demo;\n\nclass A {}\n", "demo"},
 		{"ownership", "a.json", "{}\n", "json_files"},

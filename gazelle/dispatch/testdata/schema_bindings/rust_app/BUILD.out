@@ -6,7 +6,7 @@ rust_library(
     srcs = ["src/lib.rs"],
     visibility = ["//visibility:public"],
     deps = [
-        "//thrift/shapes:shapes_rust",
+        "//thrift/shapes:shapes_thrift_rust",
         "@rules_dx//capnproto:runtime_rust",
         "@rules_dx//thrift:runtime_rust",
     ],

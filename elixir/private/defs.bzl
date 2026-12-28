@@ -10,17 +10,20 @@ load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
 load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "nif_priv")
 load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerPltInfo", "ErlangAppInfo", "ErlangNifInfo", "flat_deps")
 load("//tools/docs/beam:aspect.bzl", "BEAM_DOCS_ATTRS", "beam_library_docs")
+load(":binary.bzl", _elixir_binary = "elixir_binary")
 load(":checks.bzl", "ELIXIR_CHECKS", "ELIXIR_SOURCE_SPECS")
 load(":compile.bzl", _elixir_app = "elixir_app")
 load(":ex_unit.bzl", _ex_unit_test = "ex_unit_test")
 load(":kwargs.bzl", "elixir_app_kwargs", "elixir_cover_opts", "elixir_kwargs", _ELIXIR_COMPATIBLE_WITH = "ELIXIR_COMPATIBLE_WITH")
 load(":library.bzl", _elixir_library = "elixir_library")
-load(":providers.bzl", "ElixirTestInfo")
+load(":providers.bzl", "ElixirRunInfo", "ElixirTestInfo")
 load(":sources.bzl", "ELIXIR_SOURCE_GLOBS")
 
 visibility("public")
 
 ELIXIR_COMPATIBLE_WITH = _ELIXIR_COMPATIBLE_WITH
+
+elixir_binary = _elixir_binary
 
 def escript_headers(main_module):
     """Returns the escript headers that start one Elixir module in a UTF-8 VM."""
@@ -36,7 +39,7 @@ def _app_providers(ctx, upstream):
     plts = [dep[DialyzerPltInfo].plt for dep in ctx.attr._dialyzer_plts if DialyzerPltInfo in dep]
     code = [f for dep in ctx.attr._dialyzer_code for f in dep[DefaultInfo].files.to_list()]
     test = [upstream[ElixirTestInfo]] if ElixirTestInfo in upstream else []
-    return beam_providers(ctx, upstream, plts, code, plt_apps = ["elixir"] if plts else []) + test
+    return beam_providers(ctx, upstream, plts, code, plt_apps = ["elixir"] if plts else []) + [upstream[ElixirRunInfo]] + test
 
 _ELIXIR = dx_language_spec(what = "elixir_*", quality_specs = ELIXIR_SOURCE_SPECS, allow_files = _EXTS)
 
@@ -56,7 +59,7 @@ _elixir_app_forward = dx_library_forward_rule(
                 doc = "The Elixir standard-library PLT dialyzer checks Elixir beams against.",
             ),
         },
-        provides = [ErlangAppInfo, BeamInfo, ErlangNifInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
+        provides = [ErlangAppInfo, BeamInfo, ElixirRunInfo, ErlangNifInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
         required_providers = [(ErlangAppInfo, "ErlangAppInfo")],
         upstream_providers = [[ErlangAppInfo]],
         runtime = "besteffort",

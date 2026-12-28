@@ -10,8 +10,13 @@ use crate::{
     npm::error::NpmApiSettings,
     npm::npm_deploy_main_checked,
     npm::pack::{NpmPack, npm_create_pack},
-    test_support::{live_env, logging_script, script_calls, static_registry, stub_tool},
+    stage::resolve_runfile,
+    test_support::{
+        live_env, logging_script, runfiles_env, script_calls, static_registry, stub_tool,
+    },
 };
+#[cfg(unix)]
+use std::env;
 use std::fs;
 use std::path::Path;
 
@@ -30,6 +35,70 @@ fn types_package(version: &str, index: &str, dst: &Path) {
         dst,
     )
     .expect("package tarball");
+}
+
+#[cfg(unix)]
+fn published_registry(name: &str, tarball: Vec<u8>) -> String {
+    static_registry(|origin| {
+        let path = format!("/{name}/-/{name}-1.0.0.tgz");
+        let packument = format!(
+            "{{\"versions\":{{\"1.0.0\":{{\"dist\":{{\"tarball\":\"{origin}{path}\"}}}}}}}}"
+        );
+        vec![
+            (format!("/{name}"), packument.into_bytes()),
+            (path, tarball),
+        ]
+    })
+}
+
+#[cfg(unix)]
+#[test]
+fn api_check_with_the_pinned_api_extractor() {
+    let env = runfiles_env(&[("PATH", env::var("PATH").ok().as_deref())]);
+    let tool = resolve_runfile(&env, &env::var("DX_API_EXTRACTOR").expect("api-extractor"))
+        .expect("pinned tool");
+    let scratch = scratch_dir();
+    let dir = scratch.path();
+    let library = "export declare function a(): void;\nexport declare function b(): void;\n";
+    let published = dir.join("published.tgz");
+    types_package("1.0.0", library, &published);
+    let registry = published_registry("pkg", fs::read(&published).expect("published"));
+    let check = NpmApiCheck {
+        baseline: Baseline::Registry,
+        registry: &registry,
+        api_extractor: &tool,
+    };
+    let staged = dir.join("staged.tgz");
+    let run = || {
+        let (version, outcome) =
+            npm_api_check(&env, &http::test_client(), &staged, "pkg", &check).expect("ran");
+        assert_eq!(version, "1.1.0");
+        outcome
+    };
+    for (index, changes) in [
+        (library, vec![]),
+        (
+            "export declare function a(): void;\n",
+            vec!["export function b(): void;".to_owned()],
+        ),
+    ] {
+        types_package("1.1.0", index, &staged);
+        assert_eq!(
+            run(),
+            Outcome::Compared {
+                previous: "1.0.0".to_owned(),
+                changes,
+            }
+        );
+    }
+    let manifest = br#"{"name":"pkg","version":"1.1.0","types":"./missing.d.ts"}"#;
+    let member = format!("package/{}", manifest_name());
+    archive_tree(&[(&member, manifest, 0o644)], &staged).expect("package tarball");
+    let failed = run();
+    assert!(
+        matches!(failed, Outcome::ToolFailed { ref lines, .. } if lines.iter().any(|line| line.contains("missing.d.ts"))),
+        "{failed:?}"
+    );
 }
 
 #[test]
@@ -99,15 +168,7 @@ fn a_breaking_api_change_stops_an_approved_npm_publish_below_a_major_bump() {
         let published = scratch.path().join("published.tgz");
         types_package("1.0.0", "export declare function a(): void;\n", &published);
         let tarball = fs::read(&published).expect("published");
-        let registry = static_registry(|origin| {
-            let packument = format!(
-                "{{\"versions\":{{\"1.0.0\":{{\"dist\":{{\"tarball\":\"{origin}/npm-demo/-/npm-demo-1.0.0.tgz\"}}}}}}}}"
-            );
-            vec![
-                ("/npm-demo".to_owned(), packument.into_bytes()),
-                ("/npm-demo/-/npm-demo-1.0.0.tgz".to_owned(), tarball),
-            ]
-        });
+        let registry = published_registry("npm-demo", tarball);
         let manifest = dx_testing::write_at(
             &runfiles,
             manifest_name(),

@@ -1037,10 +1037,12 @@ end
         let prefix = format!("archiver: {core}: not shipped and not a system import: ");
         let lines: Vec<&str> = stderr.lines().collect();
         let list = match lines.as_slice() {
-            [line] => line.strip_prefix(prefix.as_str()),
+            [line, _advice] => line.strip_prefix(prefix.as_str()),
             _ => None,
         }
-        .unwrap_or_else(|| panic!("one '{prefix}[...]' refusal expected:\n{stderr}"));
+        .unwrap_or_else(|| {
+            panic!("one '{prefix}[...]' refusal and its advice expected:\n{stderr}")
+        });
         let mut names: Vec<String> = serde_json::from_str::<Vec<String>>(list)
             .unwrap_or_else(|error| panic!("{error}: {stderr}"))
             .iter()
@@ -1258,6 +1260,10 @@ end
     }
 
     fn tar_listing(bytes: &[u8]) -> Vec<String> {
+        tar_modes(bytes).into_iter().map(|(name, _)| name).collect()
+    }
+
+    fn tar_modes(bytes: &[u8]) -> Vec<(String, usize)> {
         use flate2::read;
         let source: Box<dyn io::Read + '_> = if bytes.starts_with(&[0x1f, 0x8b]) {
             Box::new(read::MultiGzDecoder::new(bytes))
@@ -1276,14 +1282,16 @@ end
             let raw = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
             let path = raw.trim_start_matches("./");
             if !path.starts_with('.') {
-                names.push(path.to_owned());
+                let mode = entry.header().mode().expect("tar entry mode");
+                let bits = usize::try_from(mode & 0o7777).expect("tar mode fits in usize");
+                names.push((path.to_owned(), bits));
             }
         }
         names.sort();
         names
     }
 
-    fn deb_files(deb: &[u8]) -> Vec<String> {
+    fn deb_files(deb: &[u8]) -> Vec<(String, usize)> {
         assert!(deb.starts_with(b"!<arch>\n"), "deb is not an ar archive");
         let mut rest = deb.get(8..).expect("ar magic");
         while rest.len() >= 60 {
@@ -1297,7 +1305,7 @@ end
                 .expect("ar member size");
             let body = after.get(..size).expect("member body");
             if member.starts_with("data.tar") {
-                return tar_listing(body);
+                return tar_modes(body);
             }
             let padded = size.saturating_add(size.rem_euclid(2));
             rest = after.get(padded..).unwrap_or_default();
@@ -1305,6 +1313,8 @@ end
         panic!("deb has no data.tar member");
     }
 
+    const RPM_BUILDHOST: u32 = 1007;
+    const RPM_FILEMODES: u32 = 1030;
     const RPM_DIRINDEXES: u32 = 1116;
     const RPM_BASENAMES: u32 = 1117;
     const RPM_DIRNAMES: u32 = 1118;
@@ -1315,6 +1325,14 @@ end
             .and_then(|field| <[u8; 4]>::try_from(field).ok())
             .expect("rpm field within the file");
         usize::try_from(u32::from_be_bytes(field)).expect("rpm field fits in usize")
+    }
+
+    fn be16(bytes: &[u8], at: usize) -> usize {
+        let field = bytes
+            .get(at..at.saturating_add(2))
+            .and_then(|field| <[u8; 2]>::try_from(field).ok())
+            .expect("rpm field within the file");
+        usize::from(u16::from_be_bytes(field))
     }
 
     fn rpm_header(
@@ -1357,7 +1375,12 @@ end
             .collect()
     }
 
-    fn rpm_files(rpm: &[u8]) -> Vec<String> {
+    struct RpmPackage {
+        build_host: Vec<String>,
+        files: Vec<(String, usize)>,
+    }
+
+    fn rpm_package(rpm: &[u8]) -> RpmPackage {
         assert_eq!(
             rpm.get(..4),
             Some(&[0xed, 0xab, 0xee, 0xdb][..]),
@@ -1372,26 +1395,36 @@ end
         };
         let basenames = rpm_strings(store, tag(RPM_BASENAMES));
         let dirnames = rpm_strings(store, tag(RPM_DIRNAMES));
+        let (modes, _) = tag(RPM_FILEMODES);
         let (indexes, count) = tag(RPM_DIRINDEXES);
-        let mut files: Vec<String> = (0..count)
+        let mut files: Vec<(String, usize)> = (0..count)
             .map(|entry| {
                 let dir = &dirnames[be32(store, indexes.saturating_add(entry.saturating_mul(4)))];
-                format!("{dir}{}", basenames[entry])
+                let path = format!("{dir}{}", basenames[entry])
                     .trim_start_matches('/')
-                    .to_owned()
+                    .to_owned();
+                let mode = be16(store, modes.saturating_add(entry.saturating_mul(2)));
+                (path, mode & 0o7777)
             })
             .collect();
         files.sort();
-        files
+        RpmPackage {
+            build_host: rpm_strings(store, tag(RPM_BUILDHOST)),
+            files,
+        }
     }
 
     fn linux_package_case() {
         github_case();
-        let want: Vec<String> = {
-            let mut files: Vec<String> = env::var("DX_PKG_FILES")
+        let want: Vec<(String, usize)> = {
+            let mut files: Vec<(String, usize)> = env::var("DX_PKG_FILES")
                 .expect("DX_PKG_FILES must list the installed files")
                 .split_whitespace()
-                .map(str::to_owned)
+                .map(|file| {
+                    let (path, mode) = file.split_once('=').expect("<path>=<octal mode>");
+                    let bits = usize::from_str_radix(mode, 8).expect("octal mode");
+                    (path.to_owned(), bits)
+                })
                 .collect();
             files.sort();
             files
@@ -1400,10 +1433,11 @@ end
         assert_eq!(deb_files(&deb), want, "deb contents");
 
         let apk = fs::read(env_file("DX_PKG_APK")).expect("read apk");
-        assert_eq!(tar_listing(&apk), want, "apk contents");
+        assert_eq!(tar_modes(&apk), want, "apk contents");
 
-        let rpm = fs::read(env_file("DX_PKG_RPM")).expect("read rpm");
-        assert_eq!(rpm_files(&rpm), want, "rpm contents");
+        let rpm = rpm_package(&fs::read(env_file("DX_PKG_RPM")).expect("read rpm"));
+        assert_eq!(rpm.files, want, "rpm contents");
+        assert_eq!(rpm.build_host, ["localhost"], "rpm build host");
     }
 
     #[test]

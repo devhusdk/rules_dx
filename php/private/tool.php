@@ -169,6 +169,15 @@ function readManifest(string $path): array
 }
 
 /** @param list<string> $args */
+function loaded(array $args): void
+{
+    if (count($args) !== 1) {
+        fail("usage: tool.php loaded <out>");
+    }
+    file_put_contents($args[0], implode("\n", get_loaded_extensions()) . "\n");
+}
+
+/** @param list<string> $args */
 function extensions(array $args): void
 {
     if (count($args) < 3) {
@@ -197,7 +206,7 @@ function extensions(array $args): void
 
 /**
  * @param list<string> $args
- * @return array{array<string, string>, list<string>, array<string, array{array<mixed>, string, string}>, list<string>, ?string}
+ * @return array{array<string, string>, list<string>, array<string, array{array<mixed>, string, string}>, list<string>, ?string, bool}
  */
 function autoloadInputs(array $args): array
 {
@@ -206,6 +215,7 @@ function autoloadInputs(array $args): array
     $packages = [];
     $packagePaths = [];
     $bootstrap = null;
+    $isTest = false;
     while ($args !== []) {
         $flag = array_shift($args);
         if ($flag === "--src" && count($args) >= 2) {
@@ -214,6 +224,8 @@ function autoloadInputs(array $args): array
         } elseif ($flag === "--bootstrap" && count($args) >= 2) {
             [$path, $bootstrap] = array_splice($args, 0, 2);
             $staged[$bootstrap] = $path;
+        } elseif ($flag === "--test") {
+            $isTest = true;
         } elseif ($flag === "--file" && $args !== []) {
             $files[] = array_shift($args);
         } elseif ($flag === "--package" && count($args) >= 2) {
@@ -238,7 +250,7 @@ function autoloadInputs(array $args): array
     }
     ksort($staged, SORT_STRING);
     ksort($packages, SORT_STRING);
-    return [$staged, $files, $packages, $packagePaths, $bootstrap];
+    return [$staged, $files, $packages, $packagePaths, $bootstrap, $isTest];
 }
 
 function stage(string $path, string $target): void
@@ -249,13 +261,19 @@ function stage(string $path, string $target): void
     }
 }
 
-function writeBootstrap(string $out, string $bootstrap): void
+function writeBootstrap(string $out, ?string $bootstrap): void
 {
-    $script = addcslashes($bootstrap, "'\\");
+    $script =
+        "<?php\n\nrequire __DIR__ . '/autoload.php';\nDx\\PhpUnit\\UnreadAnnotations::register();\n";
+    if ($bootstrap === null) {
+        file_put_contents($out . "/vendor/bootstrap.php", $script);
+        return;
+    }
     file_put_contents(
         $out . "/vendor/bootstrap.php",
-        "<?php\n\nrequire __DIR__ . '/autoload.php';\nrequire dirname(__DIR__) . '/" .
-            $script .
+        $script .
+            "require dirname(__DIR__) . '/" .
+            addcslashes($bootstrap, "'\\") .
             "';\n",
     );
     for ($dir = dirname($bootstrap); $dir !== "."; $dir = dirname($dir)) {
@@ -414,13 +432,18 @@ function autoload(array $args): void
 {
     if (count($args) < 3) {
         fail(
-            "usage: tool.php autoload <composer.phar> <out dir> <suffix> [--src <path> <staged>]... [--file <staged>]... [--package <manifest> <root>]... [--package-file <path>]... [--bootstrap <path> <staged>]",
+            "usage: tool.php autoload <composer.phar> <out dir> <suffix> [--src <path> <staged>]... [--file <staged>]... [--package <manifest> <root>]... [--package-file <path>]... [--test] [--bootstrap <path> <staged>]",
         );
     }
     [$composer, $out, $suffix] = array_splice($args, 0, 3);
-    [$staged, $files, $packages, $packagePaths, $bootstrap] = autoloadInputs(
-        $args,
-    );
+    [
+        $staged,
+        $files,
+        $packages,
+        $packagePaths,
+        $bootstrap,
+        $isTest,
+    ] = autoloadInputs($args);
     $work = $out . ".work";
     removeTree($work);
     $installed = [];
@@ -501,7 +524,7 @@ function autoload(array $args): void
     stageAutoloader($work, $out);
     removeTree($work);
     writeInstalledVersions($out, $composer, $packages);
-    if ($bootstrap !== null) {
+    if ($isTest) {
         writeBootstrap($out, $bootstrap);
     }
 }
@@ -532,6 +555,9 @@ match ($command) {
     "lint" => lint(expandParamFile($rest)),
     "autoload" => autoload(expandParamFile($rest)),
     "extensions" => extensions($rest),
+    "loaded" => loaded($rest),
     "package" => package(expandParamFile($rest)),
-    default => fail("usage: tool.php lint|autoload|extensions|package ..."),
+    default => fail(
+        "usage: tool.php lint|autoload|extensions|loaded|package ...",
+    ),
 };

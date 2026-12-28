@@ -263,7 +263,23 @@
 				"line": "common --@rules_dx//config:warnings_as_errors=false",
 				"reason": "src/alcotest-engine/import.ml opens modules it does not use, and dune compiles it with a warning"
 			}
-		]
+		],
+		"expect_findings": {
+			"tools": [
+				"actionlint",
+				"ast_grep",
+				"biome",
+				"clang_syntax",
+				"clang_tidy",
+				"markdown_check",
+				"ocaml",
+				"shellcheck",
+				"vale",
+				"zanuda",
+				"zizmor"
+			],
+			"reason": "problems in the OCaml code, the C stubs, the JavaScript stubs, the workflow, a shell script and the documents"
+		}
 	},
 	{
 		"url": "https://github.com/mojolicious/mojo",

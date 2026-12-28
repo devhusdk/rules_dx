@@ -1,0 +1,10 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
+
+cc_library(
+    name = "kept",
+    srcs = ["kept.cc"],
+    textual_hdrs = [
+        "gone.inc",
+        "old.inc",
+    ],
+)

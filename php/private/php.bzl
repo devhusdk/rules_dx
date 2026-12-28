@@ -16,10 +16,12 @@ _SHARED_AUTOLOAD = Label("//php/private:shared_autoload.php")
 _COMPOSER = Label("@php_composer//:composer.phar")
 
 _PHPUNIT = Label("@php_phpunit//:phpunit.phar")
+_UNREAD_ANNOTATIONS = Label("//php/private:UnreadAnnotations.php")
 _PHPUNIT_FLAGS = [
     "--fail-on-empty-test-suite",
     "--fail-on-deprecation",
     "--fail-on-notice",
+    "--fail-on-phpunit-warning",
     "--fail-on-risky",
     "--fail-on-warning",
     "--disallow-test-output",
@@ -90,7 +92,7 @@ def stage_root(path):
         return "vendor/composer"
     return "/".join(parts[:3])
 
-def _autoload(ctx, info, suffix, bootstrap = None):
+def _autoload(ctx, info, suffix, test = False, bootstrap = None):
     """Stages every source under <name>.php/, links the shared package copies into its vendor folder and runs an offline composer dump-autoload."""
     php = ctx.toolchains[EXEC_TOOLCHAIN_TYPE].php
     root = ctx.label.name + ".php"
@@ -105,7 +107,7 @@ def _autoload(ctx, info, suffix, bootstrap = None):
         "vendor/autoload.php": autoload,
         "vendor/composer": ctx.actions.declare_directory(root + "/vendor/composer"),
     }
-    if bootstrap:
+    if test:
         outputs["vendor/bootstrap.php"] = ctx.actions.declare_file(root + "/vendor/bootstrap.php")
     for src in info.transitive_srcs.to_list() + ([bootstrap] if bootstrap else []):
         path = external_path(src.short_path)
@@ -121,6 +123,8 @@ def _autoload(ctx, info, suffix, bootstrap = None):
     args.add_all(info.autoload_files, map_each = _file_args)
     args.add_all(info.packages, map_each = _package_args)
     args.add_all(info.package_files, before_each = "--package-file")
+    if test:
+        args.add("--test")
     if bootstrap:
         args.add_all(["--bootstrap", bootstrap.path, external_path(bootstrap.short_path)])
     args.use_param_file("@%s")
@@ -250,10 +254,11 @@ def _php_binary_impl(ctx):
 def _php_test_impl(ctx):
     srcs = list(ctx.files.srcs)
     info = _php_info(ctx, srcs)
-    tree = _autoload(ctx, info, autoloader_suffix(ctx.label), ctx.file.bootstrap)
+    staged = _php_info(ctx, srcs + [ctx.file._unread_annotations])
+    tree = _autoload(ctx, staged, autoloader_suffix(ctx.label), test = True, bootstrap = ctx.file.bootstrap)
     root = tree.root
     phpunit = ctx.file._phpunit
-    tokens = [rf(runfiles_path(ctx.workspace_name, phpunit.short_path)), lit("--bootstrap"), rf(root + ("/vendor/bootstrap.php" if ctx.file.bootstrap else "/vendor/autoload.php"))]
+    tokens = [rf(runfiles_path(ctx.workspace_name, phpunit.short_path)), lit("--bootstrap"), rf(root + "/vendor/bootstrap.php")]
     if ctx.file.config:
         tokens += [lit("--configuration"), rf(runfiles_path(ctx.workspace_name, ctx.file.config.short_path))]
     else:
@@ -313,6 +318,7 @@ php_test = rule(
         "framework_phars": attr.label_list(allow_files = [".phar"], doc = "More phars whose classes the checked files use, for the type check."),
         "srcs": attr.label_list(mandatory = True, allow_files = PHP_SOURCE_EXTS, doc = "PHPUnit test files PHPUnit runs."),
         "_phpunit": attr.label(default = _PHPUNIT, allow_single_file = True, doc = "The pinned PHPUnit phar."),
+        "_unread_annotations": attr.label(default = _UNREAD_ANNOTATIONS, allow_single_file = True, doc = "The class that fails a test whose annotations PHPUnit does not read."),
     },
     test = True,
     toolchains = [EXEC_TOOLCHAIN_TYPE, TOOLCHAIN_TYPE],
@@ -378,6 +384,28 @@ php_package_tree = rule(
     toolchains = [EXEC_TOOLCHAIN_TYPE],
 )
 
+def _php_loaded_extensions_impl(ctx):
+    out = ctx.actions.declare_file(ctx.label.name)
+    ctx.actions.run(
+        executable = ctx.toolchains[EXEC_TOOLCHAIN_TYPE].php.interpreter,
+        arguments = ["-n", ctx.file._tool.path, "loaded", out.path],
+        inputs = [ctx.file._tool],
+        outputs = [out],
+        mnemonic = "PhpLoadedExtensions",
+        progress_message = "Listing the PHP extensions for %{label}",
+        toolchain = EXEC_TOOLCHAIN_TYPE,
+    )
+    return [DefaultInfo(files = depset([out]))]
+
+php_loaded_extensions = rule(
+    implementation = _php_loaded_extensions_impl,
+    doc = "Lists the extensions that the pinned PHP of the execution platform loads, one per line.",
+    attrs = {
+        "_tool": attr.label(default = _TOOL, allow_single_file = True, cfg = "exec", doc = "The build-time helper script."),
+    },
+    toolchains = [EXEC_TOOLCHAIN_TYPE],
+)
+
 def _check_extensions(ctx):
     """Checks once per package, not in each program, that PHP has the extensions the package requires; returns the marker, or None when it requires none."""
     extensions = [
@@ -438,4 +466,19 @@ php_composer_package = rule(
     },
     provides = [PhpInfo],
     toolchains = [EXEC_TOOLCHAIN_TYPE],
+)
+
+def _php_composer_cycle_impl(ctx):
+    return [
+        _php_info(ctx, []),
+        DefaultInfo(files = depset(transitive = [dep[DefaultInfo].files for dep in ctx.attr.deps])),
+    ]
+
+php_composer_cycle = rule(
+    implementation = _php_composer_cycle_impl,
+    doc = "A Composer package that needs itself through its requirements. It brings every package of that circle, as Bazel allows no circle between targets.",
+    attrs = {
+        "deps": attr.label_list(mandatory = True, providers = [PhpInfo], doc = "The php_composer_package of every package in the circle."),
+    },
+    provides = [PhpInfo],
 )

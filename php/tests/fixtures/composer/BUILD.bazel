@@ -93,6 +93,16 @@ php_test(
     deps = ["@php_fixture_vendor//psr/http-message"],
 )
 
+php_test(
+    name = "package_cycle_test",
+    testonly = True,
+    srcs = ["test/PackageCycleTest.php"],
+    deps = [
+        "@php_fixture_vendor//league/flysystem",
+        "@php_fixture_vendor//league/flysystem-local",
+    ],
+)
+
 php_shared_autoload(name = "autoload")
 
 php_package_tree(

@@ -38,7 +38,9 @@ To add another package and refresh the lock:
 dx add --apply hex:jason
 ```
 
-The hub holds one `elixir_app` per locked package.
+The hub holds one `elixir_app` per locked package. A package is also built with
+its optional packages that you locked: with `plug` in your `mix.exs`, `swoosh`
+has its `Plug` modules.
 
 ### Packages from git
 
@@ -49,9 +51,26 @@ A package from GitHub works like one from Hex:
 ```
 
 The lock pins its commit and a checksum. A package that follows a branch keeps
-the commit in `mix.lock`. `sparse`, `subdir`, `submodules`, other git
-hosts, `:path` packages and private Hex repositories fail with a message that
-names the package.
+the commit in `mix.lock`. `subdir`, `submodules`, other git hosts, `:path`
+packages and private Hex repositories fail with a message that names the
+package.
+
+A package with `app: false` and `compile: false` holds only files, such as the
+icons of a new Phoenix app:
+
+```elixir
+{:heroicons,
+ github: "tailwindlabs/heroicons",
+ tag: "v2.2.0",
+ sparse: "optimized",
+ app: false,
+ compile: false,
+ depth: 1}
+```
+
+`@hex//heroicons` is then a `filegroup` of these files, and `sparse` names the
+one folder it holds. The files keep their path: `optimized/24/solid/star.svg`.
+`sparse` on a package with code fails.
 
 ### Your own BUILD file for a package
 
@@ -77,11 +96,47 @@ elixir_app(
 ```
 
 - The version and the download still come from `hex.lock.json`.
+- The folder `third_party` needs a `BUILD.bazel` too. It may be empty.
 - Name the target like the package, so that `@hex//jason` finds it.
 - Another package of the hub is `//<name>`, for example `//decimal`.
 - The annotations of the root module apply to every hub. Those of a dependency
   apply only to the hubs it declares.
 - An annotation for a package that no lock holds is an error.
+
+### Packages with C code
+
+`exqlite`, the SQLite driver, builds with its C code and needs nothing from
+you. dx doesn't build the C code of any other package. The package still
+builds, but calls into that code fail when the program runs. When dx writes
+`hex.lock.json`, it prints a warning that names each such package.
+
+To build the C code, write
+[your own BUILD file](#your-own-build-file-for-a-package) with an `erlang_nif`:
+
+```starlark
+load("@rules_dx//elixir:defs.bzl", "elixir_app")
+load("@rules_dx//erlang:defs.bzl", "erlang_nif")
+
+erlang_nif(
+    name = "bcrypt_nif",
+    srcs = glob(["c_src/*.c", "c_src/*.h"]),
+    copts = ["-w"],
+)
+
+elixir_app(
+    name = "bcrypt_elixir",
+    app_version = "3.3.2",
+    mix_exs = "mix.exs",
+    nifs = [":bcrypt_nif"],
+    visibility = ["//visibility:public"],
+    warnings_as_errors = False,
+    deps = ["//comeonin"],
+)
+```
+
+- Name the `erlang_nif` like the library that the package loads from `priv/`.
+- `-w` turns off the C warnings, which are errors by default.
+- Copy the `-D` options of its `Makefile` to `local_defines`.
 
 ### Adopt a Mix project
 
@@ -135,7 +190,8 @@ What `dx generate` reads and skips:
 ### Application settings
 
 A Hex package takes its `application/0` entries, such as `mod:`, from its
-`mix.exs`, so it starts as it does under Mix. To do the same for your own
+`mix.exs`, so it starts as it does under Mix. Its code can also read
+`Mix.Project.config()` while it compiles. To do the same for your own
 target, set `mix_exs = "mix.exs"` on its `elixir_app`.
 
 ### Calls to optional modules
@@ -207,8 +263,48 @@ elixir_test(
 
 ## Run a program
 
-An `elixir_app` is a library, so `dx run` can't start it. To run a program, use
-an escript. It calls `main/1` of `main_module`. `dx generate` writes one when
+An `elixir_app` is a library, so `dx run` can't start it. Add one of these rules
+for it.
+
+### Start an application
+
+`elixir_binary` starts an app with all its dependencies and runs until the app
+stops or you press Ctrl+C twice, like `mix run --no-halt`. Write it yourself:
+`dx generate` does not add one.
+
+```starlark
+load("@rules_dx//elixir:defs.bzl", "elixir_binary")
+
+elixir_binary(
+    name = "server",
+    app = ":shop",
+    env = {"PHX_SERVER": "true"},
+    runtime_config = "config/runtime.exs",
+)
+```
+
+Start it with `dx run //:server`. A Phoenix app serves pages when `PHX_SERVER`
+is set.
+
+- The app needs `app_module`, the module that `mod:` in `mix.exs` names.
+- It reads the `mix_config` of the app and of its dependencies at each start,
+  then `runtime_config`. The environment is the one the app was built with.
+- `dx run` starts it in the directory of its `BUILD.bazel` and reads the
+  configuration from your project, so a database file named there stays in
+  your project.
+- Arguments after `--` are in `System.argv()`.
+- Set variables with `env`, or pass on your own with `env_inherit`.
+- Restart it after a code change. Phoenix's code reloader does not run.
+- `dx generate` leaves out a package that only your configuration names. Add it
+  to `deps` of the app with `# keep`. For a new Phoenix app these are
+  `@hex//esbuild` and `@hex//tailwind`: without them the server restarts every
+  few seconds.
+- It does not build the files in `assets/`, so a new Phoenix app shows its pages
+  without styles.
+
+### Build an escript
+
+An escript is one file that calls `main/1` of `main_module`. `dx generate` writes one when
 `mix.exs` has `escript: [main_module: ...]`:
 
 ```starlark

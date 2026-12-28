@@ -8,8 +8,6 @@ use std::path::Path;
 pub(crate) enum NpmError {
     #[error("{0}")]
     ApiCheck(#[source] ApiCheckError),
-    #[error("npm_deploy: api compat: api-extractor failed with {exit}: {stdout}")]
-    ApiExtractorFailed { exit: String, stdout: String },
     #[error("npm_deploy: api compat: api-extractor: {0}")]
     ApiExtractorRun(#[source] RunError),
     #[error("npm_deploy: {0}")]

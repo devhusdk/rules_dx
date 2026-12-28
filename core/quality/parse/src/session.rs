@@ -1,12 +1,13 @@
 use crate::clippy_fixes::ClippyFixes;
 use crate::delegated::Upstream;
-use crate::outcome::{assemble, stage_subset, validate_request};
-use crate::{Failure, delegated, diagnose};
+use crate::outcome::{Request, add_unchanged, assemble, stage_subset, validate_request};
+use crate::{Failure, delegated, diagnose, place, preflight_finding};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
 use core::mem;
 use quality_exec_schema::schema::{ParsePlan, ParseStage, Run, UpstreamReports};
 use quality_exec_schema::scratch::Scratch;
+use quality_manifest::problem::Problem;
 use quality_plan_types::outcome::{FileInput, RunnerError, StageSpec, cleaned, execution};
 use quality_result::proto::{Convergence, Diagnostic, QualityResult};
 use std::env;
@@ -293,16 +294,28 @@ pub fn run_stages_with(
     diagnose: impl Fn(&StageCall<'_>) -> Result<Vec<Diagnostic>, RunnerError>,
 ) -> Result<QualityResult, RunnerError> {
     let (files, siblings, resolve) = inputs;
-    let (capability_value, initial) =
-        validate_request(producer, capability, stages, files, supported)?;
-    let mut known: BTreeSet<String> = initial.keys().cloned().collect();
+    let Request {
+        capability: capability_value,
+        texts: initial,
+        not_utf8,
+    } = validate_request(producer, capability, stages, files, supported)?;
+    let mut known: BTreeSet<String> = initial.keys().chain(not_utf8.keys()).cloned().collect();
     let siblings = context_bytes(siblings, &mut known)?;
     let resolve = context_bytes(resolve, &mut known)?;
     let diagnosed = |texts: &BTreeMap<String, String>, recheck: bool| {
         let mut diagnostics = Vec::new();
         for (index, stage) in stages.iter().enumerate() {
+            for path in &stage.source_paths {
+                if let Some(bytes) = not_utf8.get(path) {
+                    diagnostics.extend(not_utf8_finding(&stage.tool_id, path, bytes)?);
+                }
+            }
+            let readable = stage_subset(stage, texts, &not_utf8)?;
+            if readable.is_empty() {
+                continue;
+            }
             diagnostics.extend(diagnose(&StageCall {
-                files: &stage_subset(stage, texts)?,
+                files: &readable,
                 index,
                 recheck,
                 resolve: &resolve,
@@ -319,7 +332,7 @@ pub fn run_stages_with(
     } else {
         diagnosed(&terminal, true)?
     };
-    assemble(
+    let mut result = assemble(
         producer,
         capability_value,
         stages,
@@ -327,7 +340,37 @@ pub fn run_stages_with(
         &terminal,
         (initial_diagnostics, terminal_diagnostics),
         (completed_rounds, convergence),
+    )?;
+    add_unchanged(&mut result, &not_utf8);
+    Ok(result)
+}
+
+fn not_utf8_finding(
+    tool_id: &str,
+    path: &str,
+    bytes: &[u8],
+) -> Result<Vec<Diagnostic>, RunnerError> {
+    let valid = bytes.utf8_chunks().next().map_or("", |chunk| chunk.valid());
+    let line = valid.split('\n').count();
+    let column = valid
+        .rsplit('\n')
+        .next()
+        .map_or(0, |tail| tail.chars().count())
+        + 1;
+    let problem = Problem {
+        column: column as u64,
+        line: line as u64,
+        message: "the file is not UTF-8".to_owned(),
+        rule: "not-utf8",
+    };
+    let text = String::from_utf8_lossy(bytes).into_owned();
+    place(
+        tool_id,
+        &[preflight_finding(tool_id, path, problem)],
+        &[(path.to_owned(), PathBuf::from(path))],
+        &BTreeMap::from([(path.to_owned(), text)]),
     )
+    .map_err(failed)
 }
 
 #[inline]
@@ -399,7 +442,6 @@ fn with_stderr(err: RunnerError, stderr: &[u8]) -> RunnerError {
         | RunnerError::EmptyClassIds { .. }
         | RunnerError::EmptyStageSources { .. }
         | RunnerError::DuplicateFile { .. }
-        | RunnerError::InvalidUtf8 { .. }
         | RunnerError::MissingFile { .. }
         | RunnerError::UnplaceableFinding { .. }) => other,
     }

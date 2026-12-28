@@ -46,6 +46,8 @@ func IsTestSource(name string) bool {
 	return strings.HasSuffix(stem, "_test")
 }
 
+func IsPrefixedTestSource(name string) bool { return strings.HasPrefix(path.Base(name), "test_") }
+
 func IsSource(name string) bool { return common.HasExt(path.Base(name), SupportedSrcExts) }
 
 func IsHeader(name string) bool { return common.HasExt(path.Base(name), SupportedHdrExts) }

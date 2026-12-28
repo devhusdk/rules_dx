@@ -1,6 +1,6 @@
 """Tags and platform constraints for tests that run a nested Bazel server."""
 
-load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
+load("@dx_langs//:langs.bzl", "LOCK_REGISTRY")
 
 visibility(["//core/tests", "//tools/testing/hermetic"])
 

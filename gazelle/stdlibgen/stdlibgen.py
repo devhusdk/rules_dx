@@ -17,6 +17,9 @@ ACC_PUBLIC = 0x0001
 CONST_UTF8 = 1
 MIN_ARGS = 3
 MODULE_KEYWORDS = frozenset({"module", "and"})
+RUBY_BUILTINS = frozenset(
+    {"complex", "enumerator", "fiber", "rational", "ruby2_keywords", "thread"}
+)
 WIDE_CONSTANTS = frozenset({5, 6})
 CONSTANT_SIZES = {
     3: 4,
@@ -247,6 +250,63 @@ def julia_stdlibs(files: list[str]) -> Iterator[str]:
         yield f"{name} {uuids[name]}"
 
 
+def registration_fields(configuration: str) -> dict[str, str]:
+    """Return the fields of one GHC package configuration."""
+    found: dict[str, str] = {}
+    name = ""
+    for line in configuration.splitlines():
+        key, separator, value = line.partition(":")
+        starts = bool(separator) and not line.startswith(" ")
+        if starts:
+            name = key
+        found[name] = found.get(name, "") + " " + (value if starts else line)
+    return found
+
+
+def haskell_lines(files: list[str]) -> set[str]:
+    """Return each module GHC package configurations expose, followed by its package."""
+    owners: dict[str, str] = {}
+    for file in files:
+        found = registration_fields(Path(file).read_text(encoding="utf-8"))
+        package = found.get("name", "").strip()
+        if not package:
+            message = f"{file}: the package configuration has no name"
+            raise ValueError(message)
+        for item in found.get("exposed-modules", "").split(","):
+            module, reexport, _ = item.partition(" from ")
+            if reexport and package != "base":
+                continue
+            for name in module.split():
+                known = owners.get(name)
+                if known is not None and "base" not in {known, package}:
+                    message = f"{known} and {package} both own {name}"
+                    raise ValueError(message)
+                if known != "base":
+                    owners[name] = package
+    return {f"{module} {package}" for module, package in owners.items()}
+
+
+def otp_line(beam: str) -> str:
+    """Return the module of an OTP beam file, followed by its application."""
+    path = Path(beam)
+    return (
+        f"{path.name.removesuffix('.beam')} {path.parent.parent.name.rsplit('-', 1)[0]}"
+    )
+
+
+def ruby_feature(file: str) -> str:
+    """Return the name that requires a file of a Ruby standard library."""
+    name = file.split("/stdlib/", 1)[1]
+    if name.startswith("x86_64-linux/"):
+        name = name.removeprefix("x86_64-linux/")
+    return name.rsplit(".", 1)[0]
+
+
+def ruby_features(files: list[str]) -> set[str]:
+    """Return every name a Ruby program requires without a gem."""
+    return {ruby_feature(file) for file in files} | RUBY_BUILTINS
+
+
 def collect(mode: str, inputs: list[str]) -> set[str]:
     """Return the lines mode reads from inputs."""
     if mode == "beams":
@@ -254,8 +314,15 @@ def collect(mode: str, inputs: list[str]) -> set[str]:
             Path(beam).name.removeprefix("Elixir.").removesuffix(".beam")
             for beam in inputs
         }
-    if mode == "julia":
-        return set(julia_stdlibs(inputs))
+    if mode == "otp":
+        return {otp_line(beam) for beam in inputs}
+    whole = {
+        "haskell": haskell_lines,
+        "julia": julia_stdlibs,
+        "ruby": ruby_features,
+    }
+    if mode in whole:
+        return set(whole[mode](inputs))
     readers_of_assemblies = {
         "namespaces": dotnet_metadata.namespaces,
         "fsharp": dotnet_metadata.fsharp_names,
@@ -289,7 +356,7 @@ def expand(inputs: list[str]) -> list[str]:
 def main(args: list[str]) -> None:
     """Write the sorted names to the output file."""
     if len(args) < MIN_ARGS:
-        message = "usage: stdlibgen <packages|members|beams|interfaces|julia|namespaces|fsharp> <out> <input>..."
+        message = "usage: stdlibgen <packages|members|beams|interfaces|julia|otp|ruby|haskell|namespaces|fsharp> <out> <input>..."
         raise SystemExit(message)
     mode, out, *inputs = args
     text = "".join(line + "\n" for line in sorted(collect(mode, expand(inputs))))

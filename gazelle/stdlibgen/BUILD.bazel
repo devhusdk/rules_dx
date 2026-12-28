@@ -22,9 +22,12 @@ python_binary(
     visibility = [
         "//gazelle/common:__pkg__",
         "//gazelle/elixir:__pkg__",
+        "//gazelle/erlang/otp:__pkg__",
+        "//gazelle/haskell:__pkg__",
         "//gazelle/julia:__pkg__",
         "//gazelle/kotlin:__pkg__",
         "//gazelle/ocaml:__pkg__",
+        "//gazelle/ruby:__pkg__",
         "//gazelle/scala:__pkg__",
     ],
     deps = [":stdlibgen_lib"],

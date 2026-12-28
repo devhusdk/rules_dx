@@ -2,7 +2,7 @@ load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("//cc:defs.bzl", "cc_binary")
 load("//core:defs.bzl", "starlark_library", "toml_library", "yaml_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
-load("//csharp:defs.bzl", "csharp_binary")
+load("//csharp:defs.bzl", "csharp_binary", "csharp_library")
 load("//deploy/private:image.bzl", "oci_image_from_binary")
 load("//deploy/private:oci.bzl", "oci_deploy")
 load("//go:defs.bzl", "go_binary")
@@ -92,7 +92,6 @@ oci_image_from_binary(
     name = "image_py",
     base = "python",
     binary = ":hello_py",
-    main = "deploy/private/image_demo/hello.py",
 )
 
 java_binary(
@@ -117,7 +116,6 @@ oci_image_from_binary(
     name = "image_node",
     base = "node",
     binary = ":hello_node",
-    main = "deploy/private/image_demo/hello.js",
 )
 
 csharp_binary(
@@ -132,11 +130,43 @@ oci_image_from_binary(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+csharp_library(
+    name = "greeting",
+    srcs = ["Greeting.cs"],
+)
+
+csharp_binary(
+    name = "hello_dotnet_named",
+    srcs = ["HelloNamed.cs"],
+    out = "Hello.Named",
+    deps = [":greeting"],
+)
+
+oci_image_from_binary(
+    name = "image_dotnet_named",
+    base = "dotnet",
+    binary = ":hello_dotnet_named",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+csharp_binary(
+    name = "hello_aspnet",
+    srcs = ["HelloWeb.cs"],
+    framework_references = ["Microsoft.AspNetCore.App"],
+)
+
+oci_image_from_binary(
+    name = "image_aspnet_runtime",
+    base = "dotnet",
+    binary = ":hello_aspnet",
+    runtime = True,
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 oci_image_from_binary(
     name = "image_py_runtime",
     base = "python",
     binary = ":hello_py",
-    main = "deploy/private/image_demo/hello.py",
     runtime = True,
     target_compatible_with = ["@platforms//os:linux"],
 )
@@ -153,7 +183,6 @@ oci_image_from_binary(
     name = "image_node_runtime",
     base = "node",
     binary = ":hello_node",
-    main = "deploy/private/image_demo/hello.js",
     runtime = True,
     target_compatible_with = ["@platforms//os:linux"],
 )

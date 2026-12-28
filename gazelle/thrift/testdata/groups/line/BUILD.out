@@ -2,10 +2,10 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//thrift:defs.bzl", "thrift_library")
 
 thrift_library(
-    name = "line",
+    name = "line_thrift",
     srcs = ["line.thrift"],
     visibility = ["//visibility:public"],
-    deps = ["//base"],
+    deps = ["//base:base_thrift"],
 )
 
 starlark_library(

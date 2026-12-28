@@ -11,6 +11,15 @@ ElixirInfo = provider(
     },
 )
 
+ElixirRunInfo = provider(
+    doc = "How one elixir_app starts outside tests.",
+    fields = {
+        "configs": "A struct of env and entry File per Mix configuration to load, dependencies first.",
+        "env": "The Mix environment the application is compiled for.",
+        "files": "depset of the files those configurations read.",
+    },
+)
+
 ElixirTestInfo = provider(
     doc = "How tests use one application whose compile or run time reads a Mix configuration.",
     fields = {

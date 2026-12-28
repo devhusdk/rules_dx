@@ -21,8 +21,8 @@ mod tests {
     }
 
     struct Image {
+        entrypoint: Vec<String>,
         members: BTreeMap<String, Member>,
-        program: String,
     }
 
     impl Image {
@@ -62,13 +62,21 @@ mod tests {
             for layer in manifest["layers"].as_array().expect("layers") {
                 read_layer(&blob(layout, layer), &mut members);
             }
+            let entrypoint = config["config"]["Entrypoint"]
+                .as_array()
+                .expect("entrypoint")
+                .iter()
+                .map(|word| word.as_str().expect("a word").to_owned())
+                .collect();
             Self {
+                entrypoint,
                 members,
-                program: config["config"]["Entrypoint"][0]
-                    .as_str()
-                    .expect("entrypoint")
-                    .to_owned(),
             }
+        }
+
+        fn has_dir(&self, path: &str) -> bool {
+            let dir = format!("{}/", path.trim_matches('/'));
+            self.members.keys().any(|member| member.starts_with(&dir))
         }
     }
 
@@ -136,9 +144,10 @@ mod tests {
         for path in env_rootpaths("DX_IMAGES") {
             let name = path.file_name().to_owned();
             let image = Image::read(&path.resolve());
+            let program = &image.entrypoint[0];
             let bytes = image
-                .file(&image.program)
-                .unwrap_or_else(|| panic!("{name}: no {}", image.program));
+                .file(program)
+                .unwrap_or_else(|| panic!("{name}: no {program}"));
             let linkage = dx_binfmt::elf_linkage(bytes).expect("an ELF program");
             let Some(interpreter) = linkage.interpreter else {
                 assert!(
@@ -162,8 +171,10 @@ mod tests {
             dynamic,
             [
                 "image",
+                "image_aspnet_runtime",
                 "image_cc",
                 "image_dotnet",
+                "image_dotnet_named",
                 "image_dotnet_runtime",
                 "image_java",
                 "image_java_runtime",
@@ -173,6 +184,78 @@ mod tests {
                 "image_node_runtime",
                 "image_py",
                 "image_py_runtime",
+            ]
+        );
+    }
+
+    #[test]
+    fn every_path_in_the_entrypoint_of_a_demo_image_is_in_the_image() {
+        let mut missing = Vec::new();
+        for path in env_rootpaths("DX_IMAGES") {
+            let name = path.file_name().to_owned();
+            let image = Image::read(&path.resolve());
+            let mut flag = "";
+            for word in &image.entrypoint {
+                let target = word.strip_prefix('@').unwrap_or(word);
+                let found = if !target.starts_with('/') {
+                    true
+                } else if let Some(dir) = target.strip_suffix("/*") {
+                    image.has_dir(dir)
+                } else if flag == "--additionalprobingpath" {
+                    image.has_dir(target)
+                } else {
+                    image.file(target).is_some()
+                };
+                if !found {
+                    missing.push(format!("{name}: {target}"));
+                }
+                flag = word;
+            }
+        }
+        assert_eq!(missing, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_demo_image_holds_its_program_once() {
+        let mut checked = Vec::new();
+        for path in env_rootpaths("DX_IMAGES") {
+            let name = path.file_name().to_owned();
+            let (program, upstream) = match name.as_str() {
+                "image" | "image_static" => ("hello_rs", "hello_rs_upstream"),
+                "image_cc" => ("hello_cc", "hello_cc_upstream"),
+                "image_go" => ("hello_go", "hello_go_upstream_/hello_go_upstream"),
+                "image_node" => ("hello_node", "hello_node_upstream_/hello_node_upstream"),
+                "image_py" | "image_py_runtime" => ("hello_py", "hello_py_upstream"),
+                _ => continue,
+            };
+            let image = Image::read(&path.resolve());
+            let copy = format!("app/{program}");
+            assert!(
+                matches!(image.members.get(&copy), Some(Member::File(_))),
+                "{name}: no file {copy}"
+            );
+            for runfile in [program, upstream] {
+                let runfile =
+                    format!("app/{program}.runfiles/_main/deploy/private/image_demo/{runfile}");
+                let Some(Member::Link(target)) = image.members.get(&runfile) else {
+                    panic!("{name}: {runfile} is not a link");
+                };
+                let dir = runfile.rsplit_once('/').expect("a directory").0;
+                assert_eq!(from_dir(dir, target), copy, "{name}: {runfile}");
+            }
+            checked.push(name);
+        }
+        checked.sort();
+        assert_eq!(
+            checked,
+            [
+                "image",
+                "image_cc",
+                "image_go",
+                "image_node",
+                "image_py",
+                "image_py_runtime",
+                "image_static",
             ]
         );
     }

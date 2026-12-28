@@ -58,7 +58,10 @@ cc_test(
     ),
     linkstatic = True,
     visibility = ["//capnproto/tests/conformance:__pkg__"],
-    deps = [":shapes_cc"],
+    deps = [
+        ":shapes_cc",
+        "//capnproto:capnp",
+    ],
 )
 
 capnproto_cc_library(
@@ -79,6 +82,7 @@ cc_test(
     deps = [
         ":shapes_cc",
         ":shapes_cc_again",
+        "//capnproto:capnp",
     ],
 )
 
@@ -252,7 +256,10 @@ cc_test(
         ["/std:c++17"],
         ["-std=c++17"],
     ),
-    deps = [":relative_cc"],
+    deps = [
+        ":relative_cc",
+        "//capnproto:capnp",
+    ],
 )
 
 module_srcs(name = "module_srcs")

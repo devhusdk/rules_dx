@@ -20,6 +20,7 @@ import (
 
 type IDLSpec struct {
 	Name        string
+	NameSuffix  string
 	Kind        string
 	Defs        string
 	Exts        []string
@@ -543,6 +544,7 @@ func NewIDLLanguage(spec IDLSpec, parse func([]byte) []string, hint string) lang
 				IsSource:     isSource,
 				IsMainFile:   func(string) bool { return false },
 				DirName:      DirTargetName,
+				NameSuffix:   spec.NameSuffix,
 				ParseImports: parse,
 				MakeRule: func(name string, srcs []string, _ []string) *rule.Rule {
 					r := rule.NewRule(spec.Kind, name)

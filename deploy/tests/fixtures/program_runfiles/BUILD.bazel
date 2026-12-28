@@ -1,0 +1,144 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("//core:defs.bzl", "starlark_library")
+load("//core:failure_test.bzl", "failure_tests")
+load("//deploy/private:archive.bzl", "archive_deploy", "consumer_archive")
+load("//deploy/private:linux_package.bzl", "linux_package_deploy")
+load("//deploy/private:resources.bzl", "resources")
+load("//python:defs.bzl", "python_binary")
+load("//rust:defs.bzl", "rust_binary")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//appimage/tests:__pkg__"],
+)
+
+exports_files(["message.txt"])
+
+python_binary(
+    name = "script",
+    srcs = ["script.py"],
+    main = "script.py",
+)
+
+rust_binary(
+    name = "reader",
+    srcs = ["reader.rs"],
+    data = [
+        "message.txt",
+        "@consumer_resources//:banner.txt",
+    ],
+)
+
+resources(
+    name = "reader_res",
+    mappings = {
+        "message.txt": "message.txt",
+        "@consumer_resources//:banner.txt": "banner.txt",
+    },
+)
+
+[
+    archive_deploy(
+        name = app + "_archive",
+        testonly = True,
+        app = ":" + app,
+        tags = ["manual"],
+    )
+    for app in [
+        "reader",
+        "script",
+    ]
+]
+
+[
+    consumer_archive(
+        name = app + "_consumer",
+        app = ":" + app,
+        min_runtime = "glibc-2.17",
+        notice = "NOTICE.txt",
+        tags = ["manual"],
+    )
+    for app in [
+        "reader",
+        "script",
+    ]
+]
+
+consumer_archive(
+    name = "shipped_consumer",
+    app = ":reader",
+    check_imports = False,
+    min_runtime = "glibc-2.17",
+    notice = "NOTICE.txt",
+    resources = [":reader_res"],
+)
+
+[
+    linux_package_deploy(
+        name = app + "-package",
+        testonly = True,
+        binary = ":" + app,
+        formats = ["deb"],
+        platforms = ["linux_x86_64"],
+        tags = ["manual"],
+        version = "1.0.0",
+    )
+    for app in [
+        "reader",
+        "script",
+    ]
+]
+
+linux_package_deploy(
+    name = "extra-package",
+    testonly = True,
+    binary = "message.txt",
+    extra_files = {":script": "/usr/bin/script"},
+    formats = ["deb"],
+    platforms = ["linux_x86_64"],
+    tags = ["manual"],
+    version = "1.0.0",
+)
+
+linux_package_deploy(
+    name = "shipped-package",
+    testonly = True,
+    binary = ":reader",
+    extra_files = {
+        "message.txt": "/usr/share/reader/message.txt",
+        "@consumer_resources//:banner.txt": "/usr/share/reader/banner.txt",
+    },
+    formats = ["deb"],
+    platforms = ["linux_x86_64"],
+    version = "1.0.0",
+)
+
+build_test(
+    name = "shipped_test",
+    targets = [
+        ":shipped-package_deb",
+        ":shipped_consumer",
+    ],
+)
+
+_READER = "//deploy/tests/fixtures/program_runfiles:reader needs files at run time that the package leaves out: "
+
+_SCRIPT = "//deploy/tests/fixtures/program_runfiles:script needs files at run time that the package leaves out: "
+
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "extra_package_fails": (":extra-package_deb", _SCRIPT),
+        "reader_archive_fails": (":reader_archive_stage", _READER),
+        "reader_consumer_fails": (":reader_consumer_stage", "List them in runtime or resources if the program finds them there."),
+        "reader_package_fails": (":reader-package_deb", "banner.txt"),
+        "script_archive_fails": (":script_archive_stage", _SCRIPT),
+        "script_consumer_fails": (":script_consumer_stage", _SCRIPT),
+        "script_package_fails": (":script-package_deb", _SCRIPT),
+    },
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

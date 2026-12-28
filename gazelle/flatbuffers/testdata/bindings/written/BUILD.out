@@ -4,18 +4,18 @@ load("@rules_dx//flatbuffers:java.bzl", "flatbuffers_java_library")
 load("@rules_dx//flatbuffers:rust.bzl", "flatbuffers_rust_library")
 
 flatbuffers_library(
-    name = "written",
+    name = "written_fbs",
     srcs = ["area.fbs"],
     visibility = ["//visibility:public"],
     deps = [
-        "//named",
+        "//named:named_fbs",
         "@schemas//shapes",  # keep
     ],
 )
 
 flatbuffers_rust_library(
-    name = "written_rust",
-    library = ":written",
+    name = "written_fbs_rust",
+    library = ":written_fbs",
     visibility = ["//visibility:public"],
     deps = [
         "//named:crate",
@@ -26,15 +26,15 @@ flatbuffers_rust_library(
 )
 
 flatbuffers_cc_library(
-    name = "written_cc",
+    name = "written_fbs_cc",
     visibility = ["//visibility:public"],
-    deps = [":written"],
+    deps = [":written_fbs"],
 )
 
 flatbuffers_java_library(
-    name = "written_java",
+    name = "written_fbs_java",
     visibility = ["//visibility:public"],
-    deps = [":written"],
+    deps = [":written_fbs"],
 )
 
 starlark_library(

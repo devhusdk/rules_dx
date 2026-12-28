@@ -83,6 +83,7 @@ Some defaults and options changed. These settings work in both versions:
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `TS5101` for `baseUrl`                   | Remove `baseUrl`, and start each path in `paths` with `./`, such as `"@/*": ["./src/*"]`.                           |
 | `TS5107` for `moduleResolution`          | Set `"module": "esnext"` and `"moduleResolution": "bundler"`, or set both to `"nodenext"`.                          |
+| `TS5107` for `target`                    | Set `"target": "es2015"` or newer.                                                                                  |
 | `TS2304` or `TS2593` for a global name   | List the packages that declare it in `types`, such as `["node", "vitest/globals"]`. Then run `dx generate --apply`. |
 | `TS2591` for a Node.js name or module    | Run `dx add --apply --group=dev npm:@types/node` and add `"node"` to `types`. Then run `dx generate --apply`.       |
 | `TS2882` for an import such as `./a.css` | Set `"noUncheckedSideEffectImports": false`.                                                                        |
@@ -251,6 +252,14 @@ typescript_binary(
         "//:node_modules/@bufbuild/protobuf",
     ],
 )
+```
+
+`dx generate` writes the first two targets for you when `MODULE.bazel` has this
+line. Without it, `dx generate` fails on the import of a generated module with
+`unresolved import`:
+
+```starlark
+bazel_dep(name = "aspect_rules_ts")
 ```
 
 Import the module from the directory of the `.proto` file:

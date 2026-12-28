@@ -28,8 +28,6 @@ pub enum RunnerError {
     EmptyStages,
     #[error("empty tool id at stage {stage}")]
     EmptyToolId { stage: usize },
-    #[error("invalid UTF-8 for {path:?}: {reason}")]
-    InvalidUtf8 { path: String, reason: String },
     #[error("missing file {path:?}")]
     MissingFile { path: String },
     #[error("tool execution failed for {tool_id}: {detail}")]

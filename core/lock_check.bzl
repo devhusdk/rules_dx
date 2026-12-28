@@ -1,7 +1,7 @@
 """Validates that a dependency set's lock records the set's current manifests."""
 
+load("@dx_langs//:langs.bzl", "LOCK_REGISTRY")
 load("//core:resources.bzl", "dx_check_resources")
-load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 
 visibility("public")
 

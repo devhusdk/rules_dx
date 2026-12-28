@@ -4,8 +4,6 @@ use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
 use serde_json::{Map, Value};
 
-pub(super) const REFRESH: &str = "Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
-
 pub(super) const LOCK_FILES_BEGIN: &str = "  # BEGIN GENERATED LOCK FILES\n";
 
 pub(super) const LOCK_FILES_END: &str = "  # END GENERATED LOCK FILES\n";
@@ -16,93 +14,6 @@ pub(super) fn typos_config_toml(lock_files: &Value, current: &str) -> Result<Str
         writeln!(names, "  {name},").map_err(|error| error.to_string())?;
     }
     splice(current, LOCK_FILES_BEGIN, LOCK_FILES_END, &names)
-}
-
-pub(super) fn lock_registry_entries(
-    manifests: &BTreeMap<String, Value>,
-) -> Result<Vec<Value>, String> {
-    let mut entries = BTreeMap::new();
-    for manifest in manifests.values() {
-        let hubs = manifest
-            .get("setup")
-            .and_then(|setup| setup.get("hubs"))
-            .and_then(Value::as_array);
-        for hub in hubs.into_iter().flatten() {
-            if hub["lock"].is_null() {
-                continue;
-            }
-            let ecosystem = str_at(&hub["ecosystem"], "setup.hubs ecosystem")?.to_owned();
-            let mut entry = serde_json::json!({
-                "ecosystem": ecosystem,
-                "extension": hub["extension"],
-                "tag": hub["tag"],
-                "manifest": hub["manifest"],
-                "lock": hub["lock"],
-                "hub": hub["hub"],
-                "imports": hub["imports"],
-                "state": hub["state"],
-                "resolver": hub["resolver"],
-                "sources": hub.get("sources").cloned().unwrap_or_else(|| serde_json::json!([])),
-                "toolchain_inputs": hub.get("toolchain_inputs").cloned().unwrap_or_else(|| serde_json::json!([])),
-            });
-            if let (Some(declares), Some(fields)) = (hub.get("declares"), entry.as_object_mut()) {
-                fields.extend([("declares".to_owned(), declares.clone())]);
-            }
-            let previous = entries.insert(ecosystem.clone(), entry);
-            if previous.is_some() {
-                return Err(format!("setup.hubs ecosystem {ecosystem} has two locks"));
-            }
-        }
-    }
-    Ok(entries.into_values().collect())
-}
-
-pub(super) fn lock_registry_bzl(entries: &[Value]) -> Result<String, String> {
-    let mut text = format!(
-        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//core/...\", \"//deploy/...\", \"//elixir/...\", \"//julia/...\", \"//python/...\", \"//tools/...\"])\n\nLOCK_REGISTRY = {{\n"
-    );
-    for entry in entries {
-        writeln!(text, "    {}: {{", entry["ecosystem"]).map_err(|error| error.to_string())?;
-        for key in [
-            "hub",
-            "imports",
-            "lock",
-            "manifest",
-            "sources",
-            "state",
-            "toolchain_inputs",
-        ] {
-            let value = match &entry[key] {
-                Value::Null => continue,
-                Value::Array(items) if items.is_empty() => continue,
-                Value::Array(items) => format!(
-                    "[{}]",
-                    items
-                        .iter()
-                        .map(Value::to_string)
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-                other => other.to_string(),
-            };
-            writeln!(text, "        \"{key}\": {value},").map_err(|error| error.to_string())?;
-        }
-        text.push_str("    },\n");
-    }
-    text.push_str("}\n");
-    Ok(text)
-}
-
-pub(super) fn lock_registry_json(entries: &[Value]) -> Result<String, String> {
-    let mut rows = entries.to_vec();
-    for entry in &mut rows {
-        if let Some(object) = entry.as_object_mut() {
-            let _previous = object.remove("state");
-            let _sources = object.remove("sources");
-            let _toolchain = object.remove("toolchain_inputs");
-        }
-    }
-    pretty(&Value::Array(rows))
 }
 
 fn by_name(mut rows: Vec<(String, Value)>) -> Vec<Value> {

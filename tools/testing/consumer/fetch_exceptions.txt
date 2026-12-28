@@ -1,10 +1,9 @@
 # Downloads that a consumer of one language makes although they belong to another.
 # `<canonical repo, or a prefix ending in *> <lang>...  # reason`, or `*` for any consumer.
 # `{cpu}` in a repo stands for the host CPU, in any of its spellings.
-# A reason starting with `leak:` marks a row to remove once the download is gone.
-apple_support+ *  # leak: C++ toolchain setup loads Apple rules on Linux
-apple_support++apple_cc_configure_extension+local_config_apple_cc_toolchains *  # leak: C++ toolchain setup loads Apple rules on Linux
-apple_support++xcode_configure_extension+local_config_xcode appimage cc cuda fortran go haskell msix qt zig  # leak: C++ toolchain setup loads Apple rules on Linux
+apple_support+ *  # Bazel's own tools load it, so every Bazel build fetches it
+apple_support++apple_cc_configure_extension+local_config_apple_cc_toolchains *  # written by a repository rule, downloads nothing; every C++ toolchain resolution loads it
+apple_support++xcode_configure_extension+local_config_xcode appimage cc cuda fortran go haskell msix qt zig  # written by a repository rule, downloads nothing; every C++ toolchain resolution loads it
 aspect_rules_js+ *  # prettier checks Markdown and runs on Node.js; without Markdown only its rule code loads
 aspect_rules_js++npm+dx_npm_tools* *  # prettier checks Markdown and runs on Node.js; without Markdown only its rule code loads
 protobuf+ *  # rules_js runs prettier on Markdown, and its js_library loads protobuf to accept proto_library deps
@@ -12,13 +11,13 @@ protobuf++proto_bazel_features+proto_bazel_features *  # rules_js runs prettier 
 protobuf++protoc+prebuilt_protoc.linux_{cpu} scala  # rules_scala compiles the .proto files of its compiler worker
 rules_android+ flutter  # rules_flutter loads its Android rules
 rules_apple+ flutter  # rules_flutter loads its iOS rules
-rules_cc+ *  # leak: C++ toolchains load without C++ sources
-rules_cc++cc_configure_extension+local_config_cc_toolchains *  # leak: C++ toolchains load without C++ sources
-rules_cc++compatibility_proxy+cc_compatibility_proxy *  # leak: C++ toolchains load without C++ sources
+rules_cc+ *  # Bazel's own tools load it, so every Bazel build fetches it
+rules_cc++cc_configure_extension+local_config_cc_toolchains *  # written by a repository rule, downloads nothing; every C++ toolchain resolution loads it
+rules_cc++compatibility_proxy+cc_compatibility_proxy *  # written by a repository rule, downloads nothing; rules_cc loads it
 rules_dart+ flutter  # Flutter builds on Dart
 rules_dart++pub+* flutter  # Flutter builds on Dart
-rules_dx++apple+dx_apple_xcode *  # leak: C++ toolchain setup loads Apple rules on Linux
-rules_dx++cc+dx_cc_toolchains *  # leak: C++ toolchains load without C++ sources
+rules_dx++apple+dx_apple_xcode *  # written by a repository rule, downloads nothing; every C++ toolchain resolution loads it
+rules_dx++cc+dx_cc_toolchains *  # written by a repository rule, downloads nothing; every C++ toolchain resolution loads it
 rules_dx++cc_common_link+build_bazel_rules_android zig  # rules_zig writes this three-line repo itself and downloads nothing
 rules_dx++dart+* flutter  # Flutter builds on Dart
 rules_dx++dotnet+* csharp fsharp  # C# and F# build and check on the .NET SDK
@@ -28,7 +27,7 @@ rules_dx++dx_pins+dx_elvis_core elixir  # Elixir targets may hold Erlang sources
 rules_dx++dx_pins+dx_erlang_getopt elixir  # Elixir targets may hold Erlang sources, which erlfmt and Elvis check
 rules_dx++dx_pins+dx_erlfmt elixir  # Elixir targets may hold Erlang sources, which erlfmt and Elvis check
 rules_dx++dx_pins+dx_fantomas fsharp  # C# and F# build and check on the .NET SDK
-rules_dx++dx_pins+dx_gcc_toolchain *  # leak: C++ toolchains load without C++ sources
+rules_dx++dx_pins+dx_gcc_toolchain *  # the registered C++ toolchains come from an extension that loads these GCC rules
 rules_dx++dx_pins+dx_java17_classes* avro kotlin scala  # Kotlin, Scala and Avro build on Java
 rules_dx++dx_pins+dx_javabuilder* avro kotlin scala  # Kotlin, Scala and Avro build on Java
 rules_dx++dx_pins+dx_katana_code elixir  # Elixir targets may hold Erlang sources, which erlfmt and Elvis check

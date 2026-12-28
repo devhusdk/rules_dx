@@ -50,6 +50,11 @@ var ocamlKinds = map[string]rule.KindInfo{
 		NonEmptyAttrs:  map[string]bool{"manifest": true},
 		MergeableAttrs: map[string]bool{"manifest": true, "module_name": true},
 	},
+	ppxKind: {
+		NonEmptyAttrs:  map[string]bool{librariesAttr: true},
+		MergeableAttrs: map[string]bool{librariesAttr: true},
+		ResolveAttrs:   map[string]bool{"deps": true},
+	},
 }
 
 func moduleInfo() rule.KindInfo {
@@ -62,7 +67,7 @@ func kindInfo(source string) rule.KindInfo {
 	return rule.KindInfo{
 		MatchAttrs:     []string{source},
 		NonEmptyAttrs:  map[string]bool{source: true},
-		MergeableAttrs: map[string]bool{stubAttr: true, "sig": true, source: true},
+		MergeableAttrs: map[string]bool{stubAttr: true, ppxAttr: true, ppxArgsAttr: true, "sig": true, source: true},
 		ResolveAttrs:   map[string]bool{"deps": true},
 	}
 }
@@ -76,7 +81,7 @@ func NewLanguage() language.Language {
 	l.SingleLang = common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    ModuleKind,
-		ExtraKinds:     []string{BinaryKind, TestKind, libraryKind},
+		ExtraKinds:     []string{BinaryKind, TestKind, libraryKind, ppxKind},
 		IndexKinds:     []string{libraryKind},
 		Kinds:          ocamlKinds,
 		DefsPackage:    "ocaml:defs.bzl",
@@ -211,6 +216,13 @@ func (l *ocamlLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Rem
 			}
 		}
 		return common.JSLookup{Matches: chooseProviders(providers(c, ix, ref.Root, from), ref.Root, from, written.deps)}
+	}
+	external := spec.External
+	spec.External = func(name string) ([]label.Label, string) {
+		if pkg, preprocesses := strings.CutPrefix(name, ppxImport); preprocesses {
+			return common.LockedPackage(c, ecosystem, pkg), ""
+		}
+		return external(name)
 	}
 	spec.IsStdLib = func(module string) bool {
 		return IsStdLib(module) && len(spec.Find(c, ix, common.ImportRef{Root: module}).Matches) == 0
@@ -461,6 +473,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	var result language.GenerateResult
 	var claimants []common.Claimant
 	dune := readDune(args, rep)
+	drivers := &drivers{args: args, dune: dune}
 	manifests := make(map[string][]string)
 	for _, src := range dune.sources(present, owners, impls) {
 		f := src.file
@@ -494,9 +507,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				common.FailRead(rep.Fail, languageName, args.Rel, file, err)
 			}
 			linkStubs(args, r, module.externals, stubs)
-			result.Imports = append(result.Imports, common.WrapRefImportSet(module.refs))
+			used := drivers.use(r, old, src)
+			result.Imports = append(result.Imports, common.WrapRefImportSet(slices.Concat(module.refs, used.imports())))
 			claimants = append(claimants, common.Claimant{Name: name, Source: path.Join(args.Rel, f), Kind: r.Kind()})
 		}
+	}
+	for _, driver := range drivers.rules {
+		result.Gen = append(result.Gen, driver)
+		result.Imports = append(result.Imports, common.WrapRefImportSet(ppx{libraries: driver.AttrStrings(librariesAttr)}.imports()))
 	}
 	unnamed := dune.unnamedLibraries(args.RegularFiles)
 	for _, library := range unnamed {
@@ -510,7 +528,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	for _, r := range result.Gen {
-		if r.Kind() == ModuleKind || r.Kind() == libraryKind {
+		if slices.Contains([]string{ModuleKind, libraryKind, ppxKind}, r.Kind()) {
 			common.MarkFixtureTestonly(args, r)
 		}
 	}
@@ -528,6 +546,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			library, manifest := r.AttrString("module_name"), common.ExprSources(args.File, r.Attr("manifest"))
 			named := dune.names(library) && !slices.Contains(unnamed, library)
 			return library != "" && (named || len(manifest) > 0 && !slices.ContainsFunc(manifest, func(target string) bool { return !gone(target) }))
+		}
+		if r.Kind() == ppxKind {
+			return dune != nil && generatedDriver(r) && !drivers.kept(r, result.Gen)
 		}
 		attr := entryAttr(r)
 		unread := r.Attr(attr) != nil && len(common.ExprSources(args.File, r.Attr(attr))) == 0

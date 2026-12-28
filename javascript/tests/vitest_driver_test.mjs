@@ -48,6 +48,12 @@ const cases = [
 		xml: [/\[id\]\.test\.js/],
 	},
 	{
+		name: "runs a file with a space and an apostrophe in its name",
+		files: { "it's one.test.js": passing },
+		status: 0,
+		xml: [/one\.test\.js/],
+	},
+	{
 		name: "fails for a file without tests",
 		files: { "a.test.js": "export {};\n" },
 		status: 1,
@@ -124,6 +130,12 @@ const cases = [
 	},
 ];
 
+function bazelQuoted(file) {
+	return /^[\w@%+:,./-]+$/.test(file)
+		? file
+		: `'${file.replaceAll("'", "'\\''")}'`;
+}
+
 function run({ files, config = {}, env = {}, args = [], linked = true }) {
 	const runfiles = fs.mkdtempSync(path.join(TEST_TMPDIR, "runfiles-"));
 	const workspace = path.join(runfiles, "_main");
@@ -147,7 +159,7 @@ function run({ files, config = {}, env = {}, args = [], linked = true }) {
 	}
 	const list = (names) =>
 		Object.keys(names)
-			.map((name) => `_main/app/${name}`)
+			.map((name) => bazelQuoted(`_main/app/${name}`))
 			.join(" ");
 	const report = path.join(runfiles, "test.xml");
 	const { COVERAGE_OUTPUT_FILE, TESTBRIDGE_TEST_ONLY, ...inherited } =

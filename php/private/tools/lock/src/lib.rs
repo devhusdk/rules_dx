@@ -1,13 +1,15 @@
 extern crate alloc;
 
+mod content_hash;
+
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::rc::Rc;
+use content_hash::content_hash;
 use core::cell::OnceCell;
-use core::fmt::{self, Write as _};
+use core::fmt;
 use core::mem;
 use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
 use dx_version_order::{ComposerConstraint as Constraint, ComposerVersion as Version};
-use md5::{Digest as _, Md5};
 use serde_json::{Map, Value, json};
 use std::fs;
 use std::io::Cursor;
@@ -33,19 +35,6 @@ const MANIFEST_FIELDS: [&str; 8] = [
     "require",
     "replace",
     "provide",
-];
-
-const RELEVANT: [&str; 10] = [
-    "name",
-    "version",
-    "require",
-    "require-dev",
-    "conflict",
-    "replace",
-    "provide",
-    "minimum-stability",
-    "prefer-stable",
-    "repositories",
 ];
 
 type Chosen = BTreeMap<String, Pick>;
@@ -89,6 +78,7 @@ pub struct Php<'download> {
     manifest: String,
     version_file: PathBuf,
     state: String,
+    extensions_file: Option<PathBuf>,
 }
 
 struct Release {
@@ -201,7 +191,15 @@ impl<'download> Php<'download> {
             manifest: spec.manifest.first().cloned().unwrap_or_default(),
             version_file: php_version,
             state: spec.state.first().cloned().unwrap_or_default(),
+            extensions_file: None,
         }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn checking_extensions(mut self, loaded: PathBuf) -> Self {
+        self.extensions_file = Some(loaded);
+        self
     }
 
     fn releases(&self, name: &str, php: &Version) -> Result<Vec<Pick>, Error> {
@@ -209,11 +207,12 @@ impl<'download> Php<'download> {
             .download
             .bytes(&format!("{METADATA}/{name}.json"))
             .map_err(|error| {
-                let text = format!("{name}: {error}");
                 if error.is_missing() {
-                    Error::missing(text)
+                    Error::missing(format!(
+                        "{name}: {error} on Packagist, the only repository the lock reads"
+                    ))
                 } else {
-                    Error::new(text)
+                    Error::new(format!("{name}: {error}"))
                 }
             })?;
         let mut found: Vec<Pick> = expand(name, &bytes)?
@@ -571,7 +570,13 @@ impl Resolver for Php<'_> {
                 locked.push(state_entry(&package.entry));
             }
         }
-        let state = lock_state(&document, stability, &locked, &locked_dev);
+        let state = lock_state(
+            &document,
+            &content_hash(&text),
+            stability,
+            &locked,
+            &locked_dev,
+        );
         dx_atomic_fs::write_scratch(
             &scratch.set().join(&self.state),
             to_php_json(&state).as_bytes(),
@@ -584,6 +589,47 @@ impl Resolver for Php<'_> {
     fn toolchain_inputs(&self) -> Vec<PathBuf> {
         vec![self.version_file.clone()]
     }
+
+    #[inline]
+    fn warnings(&self, lock: &Lock) -> Vec<String> {
+        let Some(path) = &self.extensions_file else {
+            return Vec::new();
+        };
+        match fs::read_to_string(path) {
+            Ok(loaded) => missing_extensions(&loaded, lock),
+            Err(error) => vec![format!(
+                "PHP extensions not checked: {}: {error}",
+                path.display()
+            )],
+        }
+    }
+}
+
+fn missing_extensions(loaded: &str, lock: &Lock) -> Vec<String> {
+    let loaded: BTreeSet<String> = loaded.lines().map(str::to_ascii_lowercase).collect();
+    lock.packages
+        .iter()
+        .filter_map(|package| {
+            let require = package.extra.get("composer_manifest")?.get("require")?;
+            let missing: Vec<&str> = require
+                .as_object()?
+                .keys()
+                .filter_map(|name| name.strip_prefix("ext-"))
+                .filter(|name| !loaded.contains(&name.to_ascii_lowercase()))
+                .collect();
+            (!missing.is_empty()).then(|| {
+                format!(
+                    "{} {} requires PHP extensions that the pinned PHP on this machine does not \
+                     provide: {}. Every target that depends on it fails to build. Remove the \
+                     package from composer.json, or keep it out of deps with \
+                     \"# gazelle:dx_ignore_import php <import>\" in the BUILD.bazel file",
+                    package.name,
+                    package.version,
+                    missing.join(", ")
+                )
+            })
+        })
+        .collect()
 }
 
 impl Need {
@@ -1100,26 +1146,6 @@ fn all_offers(root: &[Offer], chosen: &Chosen) -> Vec<Offer> {
         .collect()
 }
 
-#[inline]
-#[must_use]
-pub fn content_hash(json: &Value) -> String {
-    let mut content = Map::new();
-    for key in RELEVANT.iter().chain(&["extra"]) {
-        if let Some(value) = json.get(*key) {
-            drop(content.insert((*key).to_owned(), value.clone()));
-        }
-    }
-    if let Some(platform) = json.get("config").and_then(|config| config.get("platform")) {
-        drop(content.insert("config".to_owned(), json!({ "platform": platform })));
-    }
-    let text = serde_json::to_string(&Value::Object(content)).unwrap_or_default();
-    let digest = Md5::digest(text.replace('/', "\\/").as_bytes());
-    digest.iter().fold(String::new(), |mut hex, byte| {
-        write!(hex, "{byte:02x}").unwrap_or_default();
-        hex
-    })
-}
-
 fn downgrade(chosen: &Chosen, better: &Chosen, error: &Error) -> Error {
     let older: Vec<String> = chosen
         .iter()
@@ -1265,14 +1291,20 @@ fn links(entry: &Map<String, Value>, key: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
-fn lock_state(document: &Value, stability: &str, locked: &[Value], locked_dev: &[Value]) -> Value {
+fn lock_state(
+    document: &Value,
+    hash: &str,
+    stability: &str,
+    locked: &[Value],
+    locked_dev: &[Value],
+) -> Value {
     json!({
         "_readme": [
             "This file locks the dependencies of your project to a known state",
             "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
             "This file is @generated automatically",
         ],
-        "content-hash": content_hash(document),
+        "content-hash": hash,
         "packages": locked,
         "packages-dev": locked_dev,
         "aliases": [],
@@ -1597,11 +1629,11 @@ fn requirements<'set>(
 pub fn run_process(args: &[String]) -> i32 {
     dx_lock::with_tools(
         "php_lock",
-        ["--php-version"],
+        ["--php-version", "--php-extensions"],
         args,
-        |[php_version], rest| {
+        |[php_version, extensions], rest| {
             dx_lock::run_hub("composer", Spec::from, rest, |_, spec, http| {
-                Box::new(Php::new(spec, php_version, http))
+                Box::new(Php::new(spec, php_version, http).checking_extensions(extensions))
             })
         },
     )

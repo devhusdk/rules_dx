@@ -193,6 +193,7 @@ rust_test(
         "src/split_tests/grouped_runs.rs",
         "src/split_tests/mod.rs",
         "src/split_tests/module_runs.rs",
+        "src/split_tests/not_utf8.rs",
         "src/split_tests/parsed_tools.rs",
         "src/split_tests/plan_bytes.rs",
         "src/split_tests/plan_parse.rs",

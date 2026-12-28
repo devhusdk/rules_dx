@@ -177,6 +177,30 @@ mod tests {
     }
 
     #[test]
+    fn the_content_hash_is_the_one_composer_computes() {
+        for (manifest, hash) in [
+            (
+                r#"{"require": {"psr/http-message": "^2.0", "php": ">=8.1", "psr/http-factory": "^1.1"}}"#,
+                "4693a6bd46ce1573caab5aace369e637",
+            ),
+            (
+                r#"{"version": "1.0", "name": "acme/app", "require": {"psr/http-factory": "^1.1"}, "extra": {"z": {}, "a": [1, true, null, 1.5, []], "text": "Blåbær 🫐 a/b \"q\" \n"}}"#,
+                "2290c70befe6d2d6f2b7d6a8613af294",
+            ),
+            (
+                r#"{"type": "project", "config": {"sort-packages": true, "platform": {"php": "8.4.2", "ext-intl": "1"}}, "prefer-stable": true, "require": {"psr/http-factory": "^1.1"}}"#,
+                "20be3fe466d3a3e8c881a6cfd8c574ef",
+            ),
+        ] {
+            let dir = set(manifest);
+            let _outcome = lock(dir.path(), &Remote(RefCell::default())).expect("lock");
+            let state = fs::read(dir.path().join("composer.lock")).expect("composer.lock");
+            let state: Value = serde_json::from_slice(&state).expect("json");
+            assert_eq!(state["content-hash"], hash, "{manifest}");
+        }
+    }
+
+    #[test]
     fn an_unchanged_package_is_not_downloaded_again() {
         let dir = set(MANIFEST);
         let _outcome = lock(dir.path(), &Remote(RefCell::default())).expect("first lock");
@@ -467,7 +491,7 @@ mod tests {
                     )
                 } else {
                     Error::missing(
-                        "psr/log-implementation: not found; it is required by acme/app. If another package provides it, require that package in composer.json",
+                        "psr/log-implementation: not found on Packagist, the only repository the lock reads; it is required by acme/app. If another package provides it, require that package in composer.json",
                     )
                 };
                 assert_eq!(outcome, Err(want), "{case}");
@@ -1634,6 +1658,31 @@ mod tests {
     }
 
     #[test]
+    fn a_package_that_needs_an_extension_the_pinned_php_lacks_gets_a_warning() {
+        let hub = dx_families::hub("composer").expect("composer is registered");
+        let spec = Spec::from(hub);
+        let needs = json!({"require": {"ext-Json": "*", "ext-mongodb": "*", "ext-zip": "*"}});
+        let catalog = Catalog(&[("acme/db", json!([release("1.0.0", needs)]))]);
+        let dir = set(&json!({"require-dev": {"acme/db": "^1.0"}}).to_string());
+        let php = dx_lock_testing::dir_with(&[("php_version", PHP), ("loaded", "json\nZIP\n")]);
+        let resolver = Php::new(&spec, php.path().join("php_version"), &catalog)
+            .checking_extensions(php.path().join("loaded"));
+        assert_eq!(
+            dx_lock_testing::lock(&spec, dir.path(), &resolver, &NoFetch),
+            Ok(Outcome::Written)
+        );
+        let text = fs::read_to_string(dir.path().join("composer.lock.json")).expect("lock");
+        let lock = Lock::from_json(&text).expect("json");
+        let warnings = resolver.warnings(&lock);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(
+            warnings[0].starts_with("acme/db 1.0.0 requires PHP extensions")
+                && warnings[0].contains("provide: mongodb."),
+            "{warnings:?}"
+        );
+    }
+
+    #[test]
     fn a_new_pinned_php_locks_again() {
         let hub = dx_families::hub("composer").expect("composer is registered");
         let spec = Spec::from(hub);
@@ -1724,7 +1773,10 @@ mod tests {
                 )],
                 "acme/lib requires acme/base dev-main, which allows no stable release",
             ),
-            (vec![], "acme/lib: not found"),
+            (
+                vec![],
+                "acme/lib: not found on Packagist, the only repository the lock reads",
+            ),
             (
                 vec![
                     (
@@ -1937,7 +1989,9 @@ mod tests {
             let dir = set(&json!({"require": require}).to_string());
             assert_eq!(
                 lock(dir.path(), &catalog),
-                Err(Error::missing("acme/typo: not found")),
+                Err(Error::missing(
+                    "acme/typo: not found on Packagist, the only repository the lock reads"
+                )),
                 "{require}"
             );
         }

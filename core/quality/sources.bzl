@@ -1,8 +1,6 @@
 """Quality source-ownership boundary."""
 
-load("@dx_langs//:langs.bzl", "CORE_FAMILIES", "LANGS")
-load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
-load("//core/modules:quality_members.bzl", "QUALITY_INERT")
+load("@dx_langs//:langs.bzl", "CORE_FAMILIES", "LANGS", "LOCK_REGISTRY", "QUALITY_INERT")
 load(":taxonomy.bzl", "TAXONOMY_CLASSES")
 load(":tool_defs.bzl", "is_canonical_token")
 

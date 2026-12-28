@@ -29,6 +29,7 @@ def _dx_langs_impl(mctx):
         core_aspects = Label("//core/quality:core_aspects.json"),
         languages = _manifests([name for name in _manifest_dirs(mctx) if name not in _NON_LANGUAGES]),
         non_languages = _manifests(_NON_LANGUAGES),
+        platforms = Label("//platforms:platforms.json"),
     )
     return mctx.extension_metadata(reproducible = True)
 

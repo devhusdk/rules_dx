@@ -60,6 +60,7 @@ func TestOwnNameHint(t *testing.T) {
 	for name, want := range map[string]string{
 		"own/x": `package.json has this name, but no "exports" entry that leads to a source file for this import`,
 		"other": `add "other" to package.json dependencies`,
+		"#lib":  `add an "imports" entry for "#lib" to package.json`,
 	} {
 		if got := NpmMissingHint(c, "", name); got != want {
 			t.Errorf("hint of %s = %q, want %q", name, got, want)
@@ -67,7 +68,7 @@ func TestOwnNameHint(t *testing.T) {
 	}
 }
 
-func TestExportsItself(t *testing.T) {
+func TestResolvesThroughManifest(t *testing.T) {
 	c, root := externalConfig(t)
 	for dir, tc := range map[string]struct {
 		manifest string
@@ -76,18 +77,28 @@ func TestExportsItself(t *testing.T) {
 		"exports":    {`{"name": "own", "exports": "./index.js"}`, true},
 		"nameless":   {`{"exports": "./index.js"}`, false},
 		"closed":     {`{"name": "own", "exports": null}`, false},
+		"imports":    {`{"imports": {"#lib": "./lib.js"}}`, true},
 		"broken":     {`{"name": "own", "exports":`, false},
 		"wrong_type": {`{"name": 5, "exports": "./index.js"}`, false},
 	} {
 		dotFile(t, root, dir+"/package.json", tc.manifest)
-		if got, err := ExportsItself(c, dir); got != tc.want || err != nil {
+		if got, err := ResolvesThroughManifest(c, dir); got != tc.want || err != nil {
 			t.Errorf("%s = %v, %v, want %v", dir, got, err, tc.want)
 		}
 	}
 	if err := os.MkdirAll(filepath.Join(root, "folder", "package.json"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ExportsItself(c, "folder"); err == nil {
+	if _, err := ResolvesThroughManifest(c, "folder"); err == nil {
 		t.Error("a package.json that cannot be read gives no error")
+	}
+}
+
+func TestSubpathImportHint(t *testing.T) {
+	c, root := externalConfig(t)
+	dotFile(t, root, "package.json", `{"imports": {"#lib/*": "./src/*"}}`)
+	want := `package.json has an "imports" entry for this import, but it leads to no source file`
+	if got := NpmMissingHint(c, "", "#lib/gone"); got != want {
+		t.Errorf("hint = %q, want %q", got, want)
 	}
 }

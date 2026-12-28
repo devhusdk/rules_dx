@@ -22,6 +22,7 @@ type BinarySpec struct {
 	Clashes           func(name, libName string) bool
 	MainClass         bool
 	DepsFollowImports bool
+	LibraryByImport   bool
 	Shared            func(src string, parsed ParsedSource) bool
 	FileClass         func(stem string) string
 	Generated         func(attr string, value build.Expr) bool
@@ -239,7 +240,7 @@ func (spec SingleDirSpec) makeBinary(args, left language.GenerateArgs, lib dirLi
 			return nil, nil, err
 		}
 	}
-	if !lib.empty && !existing.Edited {
+	if !lib.empty && !existing.Edited && !spec.Binaries.LibraryByImport {
 		deps = append(deps, ":"+lib.name)
 	}
 	if len(deps) > 0 {
@@ -352,7 +353,7 @@ func (spec SingleDirSpec) replacedBy(lib dirLibrary, main mainSource, written, c
 
 func (spec SingleDirSpec) generatedClassBinary(entries *Entries, r *rule.Rule, src string) (library string, ok bool) {
 	stem := stemOf(src)
-	deps, literal := r.Attr("runtime_deps").(*build.ListExpr)
+	deps, literal := withoutRuntimeLabels(entries.args.Config, entries.args.Rel, r.Attr(runtimeDepsAttr)).(*build.ListExpr)
 	if r.Kind() != spec.MainRule || r.ShouldKeep() || r.AttrString("main_class") == "" ||
 		r.Name() != stem && r.Name() != BinaryName(stem) ||
 		!literal || len(deps.List) != 1 || entries.editedBinary(r, "") {

@@ -6,6 +6,10 @@
       "utest.framework",
       "utest.runner"
     ],
+    "com.eed3si9n.verify:verify_2.13": [
+      "verify",
+      "verify.runner"
+    ],
     "dev.zio:zio-test-sbt_2.13": [
       "zio.test.sbt"
     ],

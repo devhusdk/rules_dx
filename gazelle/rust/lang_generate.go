@@ -324,7 +324,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		used := importedCrates(imports, includeDev)
 		if used[askamaCrate] {
 			if askamaErr := addAskamaTemplates(args.Config, args.Rel, r); askamaErr != nil {
-				l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, askamaErr)
+				l.fail(common.InPackage(args.Rel), "rust: %v", askamaErr)
 				continue
 			}
 		}

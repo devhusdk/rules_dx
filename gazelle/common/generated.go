@@ -236,7 +236,7 @@ var writtenAttrs = map[string]attrCheck{
 	"compile_data": ofKinds(anyValue, rustCrateKinds...),
 	"config": anyOf(textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return slices.Contains(JestConfigs, value)
-	}), vitestSuffix("vitest_config", "vite_config"), textValue(isVitestConfig)),
+	}), vitestSuffix("vitest_config", "vite_config"), textValue(isVitestConfig), textValue(isInheritedJestConfig)),
 	"crate_features": anyOf(omittedCrateFeatures, ofKinds(anyOf(defaultCrateFeatures, featuresOfTestedCrate), rustCrateKinds...)),
 	"data": anyOf(ofKinds(anyValue, "elixir_app"), ofKinds(onlyValue(GoTestData()), "go_test", "go_bench"), func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{ManifestName("julia")}))
@@ -281,8 +281,12 @@ var writtenAttrs = map[string]attrCheck{
 		return SameExpr(value, rule.ExprFromValue([]string{"//" + args.Rel + ":__subpackages__"}))
 	}, "dx_tool_config")),
 	junitDepsAttr: ofKinds(func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+		rest := withoutRuntimeLabels(args.Config, args.Rel, value)
+		if list, literal := rest.(*build.ListExpr); literal && len(list.List) == 0 {
+			return true
+		}
 		return slices.ContainsFunc([][]string{jupiterPackages, kotestPackages, slices.Concat(kotestPackages, jupiterPackages)}, func(packages []string) bool {
-			return SameExpr(value, rule.ExprFromValue(junitPlatformLabels(args.Config, packages)))
+			return SameExpr(rest, rule.ExprFromValue(junitPlatformLabels(args.Config, packages)))
 		})
 	}, "java_test", "kotlin_test"),
 }

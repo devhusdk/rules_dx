@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	cabalBuildDir    = "dist-newstyle"
 	cabalPathsPrefix = "Paths_"
 	cabalPathsHint   = "Cabal makes this module from the .cabal file of the package, and no .cabal file here has that name; for a package.yaml without one, `dx init --apply` writes it"
 )
@@ -30,7 +31,7 @@ func addCabalPaths(args language.GenerateArgs, result *language.GenerateResult, 
 		}
 		present[file] = true
 		module := cabalPathsModule(file)
-		found := readImportedModules(args.Config)
+		found := readImportedModules(args.Config, rep.Fail)
 		if found.err != nil {
 			rep.Fail(common.InPackage(args.Rel), "%s: %s: find the imports of %s: %v", languageName, args.Rel, module, found.err)
 			return

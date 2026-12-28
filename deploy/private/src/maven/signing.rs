@@ -1,9 +1,10 @@
 use super::error::MavenError;
-use pgp::composed::{ArmorOptions, Deserializable as _, DetachedSignature, SignedSecretKey};
+use pgp::composed::{
+    ArmorOptions, Deserializable as _, DetachedSignature, SignedSecretKey, SignedSecretSubKey,
+};
 use pgp::crypto::hash::HashAlgorithm;
-use pgp::packet::SecretKey;
-use pgp::packet::SecretSubkey;
-use pgp::types::Password;
+use pgp::packet::{SecretKey, SecretSubkey, Signature, SignatureType};
+use pgp::types::{Duration, KeyDetails as _, Password, Timestamp};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -11,6 +12,26 @@ use std::path::{Path, PathBuf};
 enum MavenSigningKey {
     Primary(SecretKey),
     Subkey(SecretSubkey),
+}
+
+fn latest_binding(sub: &SignedSecretSubKey) -> Option<&Signature> {
+    sub.signatures
+        .iter()
+        .filter(|signature| signature.typ() == Some(SignatureType::SubkeyBinding))
+        .max_by_key(|signature| signature.created().map(Timestamp::as_secs))
+}
+
+fn is_usable(sub: &SignedSecretSubKey, now: Timestamp) -> bool {
+    let revoked = sub
+        .signatures
+        .iter()
+        .any(|signature| signature.typ() == Some(SignatureType::SubkeyRevocation));
+    let lifetime = latest_binding(sub)
+        .and_then(Signature::key_expiration_time)
+        .map_or(0, Duration::as_secs);
+    let expired =
+        lifetime > 0 && sub.key.created_at().as_secs().saturating_add(lifetime) <= now.as_secs();
+    !revoked && !expired
 }
 
 pub(crate) struct MavenSigner {
@@ -22,13 +43,21 @@ impl MavenSigner {
         let (secret, _) =
             SignedSecretKey::from_armor_single(key.as_bytes()).map_err(MavenError::SigningKey)?;
         let password = Password::from(passphrase);
-        let subkey = secret
+        let signing: Vec<SignedSecretSubKey> = secret
             .secret_subkeys
             .into_iter()
-            .find(|sub| sub.signatures.iter().any(|sig| sig.key_flags().sign()));
-        let mut key_next = match subkey {
-            Some(sub) => MavenSigningKey::Subkey(sub.key),
-            None => MavenSigningKey::Primary(secret.primary_key),
+            .filter(|sub| latest_binding(sub).is_some_and(|binding| binding.key_flags().sign()))
+            .collect();
+        let mut key_next = if signing.is_empty() {
+            MavenSigningKey::Primary(secret.primary_key)
+        } else {
+            let now = Timestamp::now();
+            signing
+                .into_iter()
+                .filter(|sub| is_usable(sub, now))
+                .max_by_key(|sub| sub.key.created_at().as_secs())
+                .map(|sub| MavenSigningKey::Subkey(sub.key))
+                .ok_or(MavenError::NoUsableSubkey)?
         };
         let unlocked = match key_next {
             MavenSigningKey::Primary(ref mut primary) => primary.remove_password(&password),

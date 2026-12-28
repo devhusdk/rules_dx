@@ -166,6 +166,7 @@ func Extract(opts Options) (*Output, error) {
 	fset := token.NewFileSet()
 	var files []parsed
 	excluded := []string{}
+	var cgo bool
 	generated := map[string]bool{}
 	for _, src := range srcs {
 		if seen[src.Rel] {
@@ -193,10 +194,14 @@ func Extract(opts Options) (*Output, error) {
 			return nil, fmt.Errorf("cannot parse %v", err)
 		}
 		if importsC(file) {
+			cgo = true
 			excluded = append(excluded, src.Rel)
 			continue
 		}
 		files = append(files, parsed{src: src, file: file})
+	}
+	if len(files) == 0 && cgo {
+		return nil, errors.New("every Go file left after build constraints imports C, which dx docs cannot read: tag the target no-docs")
 	}
 	if len(files) == 0 {
 		return nil, errors.New("no Go files are left after build constraints for " + Config(opts))
@@ -206,9 +211,6 @@ func Extract(opts Options) (*Output, error) {
 		if f.file.Name.Name != name {
 			return nil, fmt.Errorf("mixed package names %s and %s in %s", name, f.file.Name.Name, f.src.Rel)
 		}
-	}
-	if name == "main" {
-		return nil, errors.New("package main has no importable API")
 	}
 	asts := make([]*ast.File, len(files))
 	for i, f := range files {
@@ -235,6 +237,10 @@ func Extract(opts Options) (*Output, error) {
 		}
 	}
 	out.File, out.Line, out.Generated = x.where(home.file.Package)
+	if name == "main" {
+		out.Items = []Item{}
+		return out, nil
+	}
 	x.values(pkg.Consts, "const")
 	x.values(pkg.Vars, "var")
 	x.funcs(pkg.Funcs, "")
@@ -245,9 +251,6 @@ func Extract(opts Options) (*Output, error) {
 		x.typ(t)
 		x.funcs(t.Methods, t.Name)
 	}
-	if len(x.items) == 0 {
-		return nil, errors.New("the package exports no API")
-	}
 	sort.Slice(x.items, func(i, j int) bool {
 		a, b := x.items[i], x.items[j]
 		if a.Recv != b.Recv {
@@ -255,7 +258,7 @@ func Extract(opts Options) (*Output, error) {
 		}
 		return a.Name < b.Name
 	})
-	out.Items = x.items
+	out.Items = append([]Item{}, x.items...)
 	return out, nil
 }
 

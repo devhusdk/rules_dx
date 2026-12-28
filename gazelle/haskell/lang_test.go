@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -64,7 +65,7 @@ func TestGenerateSkipsTheCabalSetup(t *testing.T) {
 func TestGenerateMain(t *testing.T) {
 	const main = "module App where\n\nmain :: IO ()\nmain = pure ()\n"
 	fixture.Rerun(t, NewLanguage, "",
-		fixture.Step{Write: map[string]string{"App.hs": main, "Greet.hs": "module Greet where\n"}, Want: map[string]string{"demo.srcs": `["Greet.hs"]`, "App": BinaryKind, "App.srcs": `["App.hs"]`, "App.deps": `[":demo"]`, "App.main_function": `"App.main"`}},
+		fixture.Step{Write: map[string]string{"App.hs": main, "Greet.hs": "module Greet where\n"}, Want: map[string]string{"demo.srcs": `["Greet.hs"]`, "App": BinaryKind, "App.srcs": `["App.hs"]`, "App.deps": "", "App.main_function": `"App.main"`}},
 		fixture.Step{Write: map[string]string{"App.hs": strings.Replace(main, "module App", "module Renamed", 1)}, Want: map[string]string{"App.main_function": `"Renamed.main"`}},
 		fixture.Step{Replace: `"Renamed.main"`, New: `"Renamed.run"`, Want: map[string]string{"App.main_function": `"Renamed.run"`}},
 		fixture.Step{Write: map[string]string{"App.hs": strings.Replace(main, "module App", "module Main", 1)}, Replace: `"Renamed.run"`, New: `"Renamed.main"`, Want: map[string]string{"App.srcs": `["App.hs"]`, "App.main_function": ""}},
@@ -154,5 +155,50 @@ func TestImportsResolveThroughTheLockAndTheBootPackages(t *testing.T) {
 			Imports: common.WrapImportSet([]string{"Control.Monad.State", "Data.Aeson", "Data.List", "Data.Map", "Data.Text"}),
 			Deps:    strings.ReplaceAll("@REPO//haskell/lib:base,@REPO//haskell/lib:containers,@REPO//haskell/lib:mtl,@hackage//:aeson,@hackage//:text", "REPO", repo),
 		})
+	}
+}
+
+func TestGenerateFailsOnACabalFileItCannotRead(t *testing.T) {
+	args := fixture.Args(t, "pkg/demo", map[string]string{"pkg/demo/Greet.hs": "module Greet where\n"}, []string{"Greet.hs", "greet.cabal"})
+	if err := os.Symlink("missing", filepath.Join(args.Dir, "greet.cabal")); err != nil {
+		t.Fatal(err)
+	}
+	lang := NewLanguage()
+	result := lang.GenerateRules(args)
+	errors := common.MustAs[interface{ Errors() []string }](lang).Errors()
+	if len(result.Gen) != 0 || len(errors) != 1 || !strings.Contains(errors[0], "greet.cabal") {
+		t.Errorf("rules = %d, errors = %q", len(result.Gen), errors)
+	}
+}
+
+func TestABrokenHaskellFileElsewhereDoesNotFailThisPackage(t *testing.T) {
+	args := fixture.Args(t, "pkg/demo", map[string]string{
+		"pkg/demo/GreetSpec.hs": "module GreetSpec (spec) where\n",
+		"pkg/demo/Greet.hs":     "module Greet where\n",
+		"other/Ok.hs":           "module Ok where\n",
+	}, []string{"Greet.hs", "GreetSpec.hs"})
+	other := filepath.Join(args.Config.RepoRoot, "other")
+	for link, target := range map[string]string{".#Foo.hs": "user@host.1", "Gone.hs": "missing", "Loop.hs": "Loop.hs"} {
+		if err := os.Symlink(target, filepath.Join(other, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lang := NewLanguage()
+	result := lang.GenerateRules(args)
+	errors := common.MustAs[interface{ Errors() []string }](lang).Errors()
+	if len(result.Gen) == 0 || len(errors) != 0 {
+		t.Errorf("rules = %d, errors = %q", len(result.Gen), errors)
+	}
+}
+
+func TestCabalBuildOutputDoesNotStandInForAPathsModule(t *testing.T) {
+	files := map[string]string{
+		"app.cabal":                        "name: app\n",
+		"Main.hs":                          "import Paths_app\n\nmain :: IO ()\nmain = pure ()\n",
+		"dist-newstyle/build/Paths_app.hs": "module Paths_app where\n",
+	}
+	result := fixture.Generate(t, NewLanguage(), files, []string{"Main.hs", "app.cabal"})
+	if !slices.ContainsFunc(result.Gen, func(r *rule.Rule) bool { return r.Kind() == CabalPathsKind }) {
+		t.Errorf("no %s rule in %v", CabalPathsKind, result.Gen)
 	}
 }

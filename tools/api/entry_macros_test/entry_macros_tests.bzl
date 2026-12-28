@@ -45,7 +45,7 @@ load("//lua:defs.bzl", "lua_bench", "lua_binary", "lua_library", "lua_test")
 load("//make:defs.bzl", "make_library")
 load("//mdx:defs.bzl", "mdx_build", "mdx_library", "mdx_test")
 load("//msix:defs.bzl", "msix_package", "msix_sign")
-load("//ocaml:defs.bzl", "ocaml_bench", "ocaml_binary", "ocaml_dune_library", "ocaml_fuzz_test", "ocaml_library", "ocaml_module", "ocaml_signature", "ocaml_test")
+load("//ocaml:defs.bzl", "ocaml_bench", "ocaml_binary", "ocaml_dune_library", "ocaml_fuzz_test", "ocaml_library", "ocaml_module", "ocaml_ppx", "ocaml_signature", "ocaml_test")
 load("//perl:defs.bzl", "perl_bench", "perl_binary", "perl_library", "perl_test")
 load("//php:defs.bzl", "php_bench", "php_binary", "php_library", "php_test")
 load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_source_library", "powershell_test")
@@ -230,6 +230,7 @@ ENTRY_MACROS = {
     "ocaml_fuzz_test": _takes(ocaml_fuzz_test, main = "a.ml"),
     "ocaml_library": _takes(ocaml_library, manifest = [":a"]),
     "ocaml_module": _takes(ocaml_module, src = "a.ml"),
+    "ocaml_ppx": _refuses(ocaml_ppx, libraries = ["a"], deps = [":a"]),
     "ocaml_signature": _takes(ocaml_signature, src = "a.mli"),
     "ocaml_test": _takes(ocaml_test, main = "a.ml"),
     "perl_bench": _takes(perl_bench, srcs = ["a.pl"]),

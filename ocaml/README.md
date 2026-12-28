@@ -127,6 +127,51 @@ ocaml_dune_library(
 The package is copied to `<name>_ocamlpath/<package>` in findlib layout.
 `ocaml/tests/fixtures/dune_lib` is a working example.
 
+### Preprocessors
+
+A ppx rewrites a source file before it compiles. `ocaml_ppx` links the ppx
+libraries you name into one program, and `ppx` runs that program on a file:
+
+```python
+load("@rules_dx//ocaml:defs.bzl", "ocaml_module", "ocaml_ppx")
+
+ocaml_ppx(
+    name = "ppx_deriving_show_driver",
+    libraries = ["ppx_deriving.show"],
+    deps = ["@opam//ppx_deriving"],
+)
+
+ocaml_module(
+    name = "cart",
+    src = "cart.ml",
+    ppx = ":ppx_deriving_show_driver",
+    deps = ["@opam//ppx_deriving"],
+)
+```
+
+- `libraries` names the ppx libraries as `(preprocess (pps ...))` in a `dune`
+  file does.
+- `deps` names the opam packages of those libraries.
+- `ppx_args` on the module holds the options for the program.
+- The module lists the package in its own `deps` too, because the rewritten code
+  can call it.
+
+`dx generate` writes all of this when a `dune` file has `(preprocess (pps ...))`
+and `opam.lock.json` holds the packages. It does not read `per_module`,
+`staged_pps`, `action`, or options with `%{...}`. Set `ppx` yourself for those.
+Generate keeps a `ppx` you wrote.
+
+For a ppx library in your own workspace, write the program yourself. Make an
+`ocaml_binary`, name it in `ppx`, and give it this `main`:
+
+```ocaml
+module _ = Ppx_shop
+
+let () = Ppxlib.Driver.standalone ()
+```
+
+`Ppx_shop` is your library. The first line makes generate add it to `deps`.
+
 ## Generate
 
 `dx generate` writes an `ocaml_test` for each `*_test.ml` file, an
@@ -147,6 +192,7 @@ When the directory has a `dune` file, that file decides instead:
 - A `rule` that copies `greet.v5.ml` to `greet.ml` makes the module `Greet`
   from `greet.v5.ml`. An `enabled_if` on `%{ocaml_version}` picks the file for
   your compiler.
+- A `(preprocess (pps ...))` becomes a [preprocessor](#preprocessors).
 
 A dune `library` also keeps its module names apart, as dune does. Code outside
 the library writes `Shop.Cart`, so another library can have a `Cart` too:
@@ -301,8 +347,9 @@ files.
 
 A target that sets its own `ppx` is left alone. To cover such a target:
 
-1. Link `@rules_dx//ocaml:bisect_ppx_rewriter` into your ppxlib driver, the
-   `ocaml_binary` that `ppx` names. Dune builds this library, so it is not
+1. Add `bisect_ppx` to the `libraries` of the `ocaml_ppx` that `ppx` names, and
+   `@rules_dx//ocaml:bisect_ppx_rewriter` to its `deps`. When `ppx` names an
+   `ocaml_binary`, add only the dep. Dune builds this library, so it is not
    available on Windows arm64.
 2. Set `coverage_ppx = True` on the target.
 

@@ -44,6 +44,37 @@ dx add --apply cpan:Moo
 
 A wrong digest fails the fetch.
 
+### Modules with C code
+
+dx does not compile the C code (XS) of a CPAN module. A module that needs it,
+such as `DBI`, `HTML::Parser` or `Moose`, builds, but fails when your program
+loads it: `Can't locate loadable object for module`. Dancer2 loads
+`HTML::Parser`, so it does not run either. Mojolicious is pure Perl and works.
+
+`dx update --apply cpan` can also stop at such a module. To write the lock
+anyway, add this line to `.bazelrc`:
+
+```text
+common --@rules_dx//perl:xs=True
+```
+
+## Start a Mojolicious app
+
+1. `dx generate` leaves the configuration file out. Add it to the `data` of your
+   `perl_library`:
+
+   ```starlark
+   data = ["my_app.yml"],
+   ```
+
+2. Start the program in `script/`. Arguments after `--` go to it:
+
+   ```sh
+   dx run //script:my_app_bin -- daemon -l http://127.0.0.1:3000
+   ```
+
+3. Open `http://127.0.0.1:3000`.
+
 ## Generate
 
 `dx generate` writes `perl_library` and `perl_test` rules.

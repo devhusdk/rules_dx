@@ -1,0 +1,84 @@
+Upstream: held (ansible/ansible)
+Why: The controller assumed POSIX paths, blocking flags and fork, so it failed on Windows.
+--- a/ansible/cli/__init__.py
++++ b/ansible/cli/__init__.py
+@@ -7,6 +7,7 @@
+ 
+ import locale
+ import os
++import stat
+ import sys
+ 
+ # We overload the ``ansible`` adhoc command to provide the functionality for
+@@ -43,7 +44,7 @@
+         except Exception:
+             continue  # not a real file handle, such as during the import sanity test
+ 
+-        if not os.get_blocking(fd):
++        if (os.name != 'nt' or stat.S_ISFIFO(os.fstat(fd).st_mode)) and not os.get_blocking(fd):
+             handles.append(getattr(handle, 'name', None) or '#%s' % fd)
+ 
+     if handles:
+--- a/ansible/_internal/_datatag/_tags.py
++++ b/ansible/_internal/_datatag/_tags.py
+@@ -63,7 +63,7 @@
+ 
+     def _post_validate(self) -> None:
+         if self.path:
+-            if not self.path.startswith('/'):
++            if not os.path.isabs(self.path):
+                 raise RuntimeError('The `src` field must be an absolute path.')
+         elif not self.description:
+             raise RuntimeError('The `src` or `description` field must be specified.')
+--- a/ansible/parsing/dataloader.py
++++ b/ansible/parsing/dataloader.py
+@@ -30,7 +30,7 @@
+ 
+ # Tries to determine if a path is inside a role, last dir must be 'tasks'
+ # this is not perfect but people should really avoid 'tasks' dirs outside roles when using Ansible.
+-RE_TASKS = re.compile('(?:^|%s)+tasks%s?$' % (os.path.sep, os.path.sep))
++RE_TASKS = re.compile('(?:^|%s)+tasks%s?$' % (re.escape(os.path.sep), re.escape(os.path.sep)))
+ 
+ 
+ class DataLoader:
+--- a/ansible/utils/collection_loader/_collection_finder.py
++++ b/ansible/utils/collection_loader/_collection_finder.py
+@@ -597,7 +597,7 @@
+         # TODO: ensure we're being asked for a path below something we own
+         # TODO: try to handle redirects internally?
+ 
+-        if not path[0] == '/':
++        if not os.path.isabs(path):
+             # relative to current package, search package paths if possible (this may not be necessary)
+             # candidate_paths = [os.path.join(ssp, path) for ssp in self._subpackage_search_paths]
+             raise ValueError('relative resource paths not supported')
+@@ -1170,7 +1170,7 @@
+     # ensure we compare full paths since pkg path will be abspath
+     path = _to_text(os.path.abspath(_to_bytes(path)))
+ 
+-    path_parts = path.split('/')
++    path_parts = path.split(os.sep)
+     if path_parts.count('ansible_collections') != 1:
+         return None
+ 
+@@ -1191,7 +1191,7 @@
+     # reassemble the original path prefix up the collection name, and it should match what we just imported. If not
+     # this is probably a collection root that's not configured.
+ 
+-    original_path_prefix = os.path.join('/', *path_parts[0:ac_pos + 3])
++    original_path_prefix = os.sep.join(path_parts[0:ac_pos + 3])
+ 
+     imported_pkg_path = _to_text(os.path.abspath(_to_bytes(imported_pkg_path)))
+     if original_path_prefix != imported_pkg_path:
+--- a/ansible/utils/display.py
++++ b/ansible/utils/display.py
+@@ -238,7 +238,8 @@
+             nonlocal lock
+             lock = contextlib.nullcontext()
+ 
+-        os.register_at_fork(after_in_child=disable_lock)
++        if hasattr(os, 'register_at_fork'):
++            os.register_at_fork(after_in_child=disable_lock)
+ 
+         @wraps(f)
+         def locking_wrapper(*args, **kwargs):

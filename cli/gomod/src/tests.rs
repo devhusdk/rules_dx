@@ -656,3 +656,30 @@ fn work_lists_the_folders_it_uses() {
         Err("line 1: invalid use directive".to_owned())
     );
 }
+
+#[test]
+fn removing_a_requirement_leaves_no_empty_block() {
+    let base = "module example.com/app\n\nrequire example.com/a v1.0.0\n";
+    let added = insert_require(base, "example.com/b", "v1.0.0").expect("inserted");
+    assert_eq!(remove_require(&added, "example.com/b"), Ok(base.to_owned()));
+    for (before, after) in [
+        (
+            "module m\n\nrequire (\n\texample.com/b v1.0.0\n)\n\nrequire example.com/a v1.0.0\n",
+            "module m\n\nrequire example.com/a v1.0.0\n",
+        ),
+        (
+            "module m\nrequire (\n\t// kept\n\texample.com/b v1.0.0\n)\n",
+            "module m\nrequire (\n\t// kept\n)\n",
+        ),
+        (
+            "module m\r\n\r\nrequire (\r\n\texample.com/b v1.0.0\r\n)\r\n",
+            "module m\r\n",
+        ),
+    ] {
+        assert_eq!(
+            remove_require(before, "example.com/b"),
+            Ok(after.to_owned()),
+            "{before:?}"
+        );
+    }
+}

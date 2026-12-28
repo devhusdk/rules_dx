@@ -16,7 +16,7 @@ use dx_exec_core::common::{
     remove_scratch, report_dx_error, resolve_failed, run_bazel, run_bazel_watched,
     warn_scope_excluded,
 };
-use dx_exec_core::failure::{report_failure, stopped_bazel};
+use dx_exec_core::failure::{report_bazel_next, report_failure, stopped_bazel};
 use dx_exec_deploy::execute_deploy;
 use dx_exec_reports::build_failures::report_build_failures;
 use dx_exec_reports::failure_reports::write_failure_reports;
@@ -758,9 +758,12 @@ fn finish_build(
     } else {
         bazel_code
     };
-    if invocation.output == OutputMode::Json
-        && let Err(exit) =
-            emit_build_completion(invocation, platform, out, bazel_code, code, actions)
+    if invocation.output != OutputMode::Json {
+        if bazel_code != 0i32 {
+            report_bazel_next(err, bazel_code);
+        }
+    } else if let Err(exit) =
+        emit_build_completion(invocation, platform, out, bazel_code, code, actions)
     {
         return kept_child(err, code, exit);
     }

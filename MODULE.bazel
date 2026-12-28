@@ -2381,6 +2381,7 @@ dx_pins.archive(
         "//patches:rules_scala/premature_exit.patch",
         "//patches:rules_scala/plugin_build_warnings.patch",
         "//patches:rules_scala/toolchain_classpath_first.patch",
+        "//patches:rules_scala/strict_deps_named_only.patch",
         "//patches:rules_scala/runtime_deps_runfiles.patch",
     ],
     pins = "//scala:pins.json",
@@ -3677,6 +3678,10 @@ use_repo(cabal_dev, "haskell_app_hackage", "haskell_bench_hackage", "haskell_exe
 d = use_extension("//d/private/toolchain:extensions.bzl", "d")
 use_repo(
     d,
+    "dx_d_ldc_release__linux_arm64",
+    "dx_d_ldc_release__linux_x86_64",
+    "dx_d_ldc_release__macos_arm64",
+    "dx_d_ldc_release__windows_x86_64",
     "dx_d_toolchains",
     "dx_d_toolchains__linux_arm64",
     "dx_d_toolchains__linux_arm64_to_linux_x86_64",
@@ -3858,6 +3863,7 @@ single_version_override(
         "//patches/rules_py:hub_project_extras.patch",
         "//patches/rules_py:dep_group_repeated_include.patch",
         "//patches/rules_py:pytest_main_named_files.patch",
+        "//patches/rules_py:builtin_wheel_patch.patch",
     ],
     version = "2.0.0-rc1",
 )
@@ -4066,6 +4072,35 @@ dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
     lock = "//python/private/tools/import:uv.lock",
     pyproject = "//python/private/tools/import:pyproject.toml",
+)
+dx_quality_uv.override_package(
+    name = "ansible-compat",
+    lock = "//core/quality/tools/python:uv.lock",
+    post_install_patches = [
+        "//patches/ansible-compat:in_process_settings.patch",
+    ],
+)
+dx_quality_uv.override_package(
+    name = "ansible-core",
+    lock = "//core/quality/tools/python:uv.lock",
+    post_install_patches = [
+        "//patches/ansible-core:config_values.patch",
+        "//patches/ansible-core:linked_plugins.patch",
+        "//patches/ansible-core:windows_controller.patch",
+    ],
+)
+dx_quality_uv.override_package(
+    name = "ansible-lint",
+    lock = "//core/quality/tools/python:uv.lock",
+    post_install_patches = [
+        "//patches/ansible-lint:become_methods_late.patch",
+        "//patches/ansible-lint:broken_config.patch",
+        "//patches/ansible-lint:ignored_findings.patch",
+        "//patches/ansible-lint:internal_errors.patch",
+        "//patches/ansible-lint:module_full_name.patch",
+        "//patches/ansible-lint:windows_output.patch",
+        "//patches/ansible-lint:command_line_fixes.patch",
+    ],
 )
 use_repo(dx_quality_uv, "dx_quality_pypi")
 

@@ -11,12 +11,13 @@ load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:node_test.bzl", "ROOT_NODE_MODULES", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_inputs", "node_test_runner_rejection", "node_test_wrap_args", "node_vitest_upstream_attrs")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_checked", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_quality_sources", "dx_split_output_kwargs", "dx_upstream_tags", "dx_wrap_forward_kwargs", "dx_wrap_test", "dx_wrap_upstream_kwargs")
+load("//core/quality:coverage_sources.bzl", "library_coverage_info")
 load("//core/quality:pipeline.bzl", "upstream_tags")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//javascript/private:defs.bzl", "javascript_fuzz_binary")
 load("//javascript/private:drivers.bzl", "javascript_driver")
 load("//javascript/private:jest.bzl", "javascript_jest_config")
-load("//javascript/private:source_specs.bzl", "JSON_SPECS", "TS_DECLARATION_SUFFIXES", "TS_SOURCE_SPECS")
+load("//javascript/private:source_specs.bzl", "JSON_SPECS", "TS_DECLARATION_SUFFIXES", "TS_SOURCE_EXTS", "TS_SOURCE_SPECS")
 load("//javascript/private/quality:checks.bzl", "TYPESCRIPT_CHECKS", "TYPESCRIPT_CONFIG_CHECKS")
 load("//tools/docs/typescript:aspect.bzl", "TYPESCRIPT_DOCS_ATTRS", "typescript_library_docs")
 load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
@@ -58,9 +59,10 @@ _DX_TS_LIBRARY_PROVIDES = [
     QualitySourcesInfo,
 ]
 
-_DX_TS_SOURCE_EXTS = [".ts", ".tsx", ".mts", ".cts"]
+_TYPESCRIPT = dx_language_spec(what = "typescript_*", quality_specs = TS_SOURCE_SPECS, allow_files = TS_SOURCE_EXTS)
 
-_TYPESCRIPT = dx_language_spec(what = "typescript_*", quality_specs = TS_SOURCE_SPECS, allow_files = _DX_TS_SOURCE_EXTS)
+def _typescript_library_coverage(ctx, _upstream):
+    return library_coverage_info(ctx, TS_SOURCE_EXTS)
 
 _typescript_library_forward = dx_library_forward_rule(
     _TYPESCRIPT,
@@ -69,6 +71,7 @@ _typescript_library_forward = dx_library_forward_rule(
         required_providers = [(_JsInfo, "JsInfo"), (_TsConfigInfo, "TsConfigInfo")],
         upstream_providers = [[_JsInfo]],
         extra_attrs = TYPESCRIPT_DOCS_ATTRS,
+        extra_providers = _typescript_library_coverage,
     ),
 )
 
@@ -414,7 +417,7 @@ def typescript_binary(name, *, srcs = None, main = None, library = None, deps = 
         **typescript_binary_forward_kwargs(data, kwargs),
     )
 
-_typescript_test = node_test_forward_rule("typescript_*", _DX_TS_SOURCE_EXTS, TS_SOURCE_SPECS, _TS_PROJECT_ATTR)
+_typescript_test = node_test_forward_rule("typescript_*", TS_SOURCE_EXTS, TS_SOURCE_SPECS, _TS_PROJECT_ATTR)
 
 def typescript_test_rejection(name, runner, node_modules, main, kwargs):
     """Returns the rejection for bad typescript_test arguments, or None."""
@@ -551,7 +554,7 @@ def typescript_fuzz_test(name, *, srcs, main = None, node_modules = ROOT_NODE_MO
 
 _PLAYWRIGHT_BROWSER = [Label("@dx_playwright_chromium//:" + name) for name in ("browsers", "closure", "marker")]
 
-_playwright_test = node_test_forward_rule("typescript_playwright_test", _DX_TS_SOURCE_EXTS, TS_SOURCE_SPECS)
+_playwright_test = node_test_forward_rule("typescript_playwright_test", TS_SOURCE_EXTS, TS_SOURCE_SPECS)
 
 def typescript_playwright_test(name, *, srcs, config, node_modules = ROOT_NODE_MODULES, app = None, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
     """Runs Playwright tests in a pinned headless Chromium; app is started by the config's webServer from DX_PLAYWRIGHT_APP."""

@@ -424,10 +424,10 @@ pub fn fetches_no_foreign_repo(var: &str) {
     let exceptions = lazy_repos(&runfile("DX_FETCH_EXCEPTIONS"))
         .unwrap_or_else(|error| panic!("fetch_exceptions.txt: {error}"));
     let lang = guard.langs.first().map(String::as_str).unwrap_or_default();
-    let fetched = repos_outside_exceptions(&all, &exceptions, lang);
+    let fetched = repos_outside_exceptions(&all, &exceptions, lang, OS);
     let owners = repo_owners(&rules);
     let mut problems = if builds_on(&rules, lang, &key) {
-        stale_exceptions(&all, &exceptions, lang)
+        stale_exceptions(&all, &exceptions, lang, OS)
     } else {
         Vec::new()
     };

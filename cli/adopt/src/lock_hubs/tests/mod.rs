@@ -19,6 +19,7 @@ mod pnpm_tooling;
 mod repo_names;
 mod resolver_sets;
 mod unlocked_manifests;
+mod uv_members;
 
 pub(super) const MODULE: &str =
     "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";

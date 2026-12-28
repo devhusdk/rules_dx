@@ -8,6 +8,7 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -114,6 +115,72 @@ func parentDir(dir string) string {
 	return ""
 }
 
+const typeScriptPackage = "typescript"
+
+func LockedTypeScript5(c *config.Config, rel string) (string, bool, error) {
+	for dir := rel; ; dir = parentDir(dir) {
+		file := path.Join(dir, npmLockFile)
+		locked, err := HasManifest(c, file)
+		if err != nil {
+			return "", false, err
+		}
+		if locked {
+			before6, readErr := locksTypeScriptBefore6(c, file, strings.TrimPrefix(strings.TrimPrefix(rel, dir), "/"))
+			return file, before6, readErr
+		}
+		if dir == "" {
+			return "", false, nil
+		}
+	}
+}
+
+func locksTypeScriptBefore6(c *config.Config, file, rel string) (bool, error) {
+	majors := map[string][]int{}
+	err := readPnpmLock(c, file, func(lock pnpmLockLinks) {
+		for importer, sections := range lock.Importers {
+			if importer == "." {
+				importer = ""
+			}
+			for _, section := range []map[string]pnpmResolved{sections.Dependencies, sections.DevDependencies, sections.OptionalDependencies} {
+				version, _, _ := strings.Cut(section[typeScriptPackage].Version, ".")
+				if major, err := strconv.Atoi(version); err == nil {
+					majors[importer] = append(majors[importer], major)
+				}
+			}
+		}
+	})
+	if err != nil {
+		return false, err
+	}
+	var found []int
+	for dir := rel; ; dir = parentDir(dir) {
+		if found = majors[dir]; len(found) > 0 || dir == "" {
+			break
+		}
+	}
+	if len(found) == 0 {
+		for _, importer := range majors {
+			found = append(found, importer...)
+		}
+	}
+	return len(found) > 0 && slices.Max(found) < 6, nil
+}
+
+func readPnpmLock(c *config.Config, file string, visit func(pnpmLockLinks)) error {
+	return ReadManifest(c.RepoRoot, file, func(content []byte) error {
+		decoder := yaml.NewDecoder(bytes.NewReader(content))
+		for {
+			var lock pnpmLockLinks
+			if err := decoder.Decode(&lock); errors.Is(err, io.EOF) {
+				return nil
+			} else if err != nil {
+				return err
+			}
+			visit(lock)
+		}
+	})
+}
+
 type npmLinks struct {
 	dirs map[string]bool
 	err  error
@@ -136,24 +203,15 @@ func readNpmLinks(c *config.Config, dir string) npmLinks {
 	if locked, err := HasManifest(c, path.Join(dir, npmLockFile)); !locked {
 		return npmLinks{dirs, err}
 	}
-	err := ReadManifest(c.RepoRoot, path.Join(dir, npmLockFile), func(content []byte) error {
-		decoder := yaml.NewDecoder(bytes.NewReader(content))
-		for {
-			var lock pnpmLockLinks
-			if err := decoder.Decode(&lock); errors.Is(err, io.EOF) {
-				return nil
-			} else if err != nil {
-				return err
-			}
-			for importer, sections := range lock.Importers {
-				for _, section := range []map[string]pnpmResolved{sections.Dependencies, sections.DevDependencies, sections.OptionalDependencies} {
-					for _, resolved := range section {
-						version, _, _ := strings.Cut(resolved.Version, "(")
-						if target, ok := strings.CutPrefix(version, "link:"); ok {
-							dirs[path.Join(dir, importer, target)] = true
-						} else if local, found := strings.CutPrefix(version, "file:"); found {
-							dirs[path.Join(dir, local)] = true
-						}
+	err := readPnpmLock(c, path.Join(dir, npmLockFile), func(lock pnpmLockLinks) {
+		for importer, sections := range lock.Importers {
+			for _, section := range []map[string]pnpmResolved{sections.Dependencies, sections.DevDependencies, sections.OptionalDependencies} {
+				for _, resolved := range section {
+					version, _, _ := strings.Cut(resolved.Version, "(")
+					if target, ok := strings.CutPrefix(version, "link:"); ok {
+						dirs[path.Join(dir, importer, target)] = true
+					} else if local, found := strings.CutPrefix(version, "file:"); found {
+						dirs[path.Join(dir, local)] = true
 					}
 				}
 			}

@@ -76,13 +76,7 @@ mod tests {
 
     #[test]
     fn init_status_upgrade_completion_explain_and_worktree_do_not_write() {
-        for command in [
-            "init",
-            "status",
-            "upgrade",
-            "completion",
-            "worktree",
-        ] {
+        for command in ["init", "status", "upgrade", "completion", "worktree"] {
             let scratch = workspace(true);
             drop(run(command, scratch.path()));
             assert!(!scratch.path().join(".dx").exists(), "{command}");

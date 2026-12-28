@@ -249,7 +249,8 @@ var writtenAttrs = map[string]attrCheck{
 	"gpu_archs": func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue(CudaArchs(args.Config)))
 	},
-	"isolated_typecheck": ofKinds(onlyValue(false), typescriptKinds...),
+	"ignore_deprecations": ofKinds(onlyValue("6.0"), "typescript_config"),
+	"isolated_typecheck":  ofKinds(onlyValue(false), typescriptKinds...),
 	"main_function": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return strings.HasSuffix(value, ".main")
 	}),

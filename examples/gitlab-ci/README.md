@@ -45,8 +45,8 @@ Coverage minimums come from `dx.settings` in `MODULE.bazel` (`coverage_min`,
 `coverage_min_changed_lines`).
 
 Unlike the GitHub workflow, this one runs on Linux x86_64 only and has no
-`security-audit`, `license-audit`, `invocation_id`, `remote_cache` input or
-fuzz corpus artifact.
+`security-audit` job (`dx security` and `dx license`), `invocation_id`,
+`remote_cache` input or fuzz corpus artifact.
 
 ## Other CI providers
 

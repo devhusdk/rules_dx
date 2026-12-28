@@ -10,5 +10,8 @@ fn main() {
         .output()
         .unwrap();
     assert!(done.status.success());
-    assert_eq!(String::from_utf8(done.stdout).unwrap(), "hello from the program\n");
+    assert_eq!(
+        String::from_utf8(done.stdout).unwrap(),
+        "hello from the program\n"
+    );
 }

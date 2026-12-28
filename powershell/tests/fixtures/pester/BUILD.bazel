@@ -179,6 +179,7 @@ powershell_source_library(
         "DescribeCommand.ps1",
         "DescribeSourced.ps1",
         "Empty.Describe.ps1",
+        "Exiting.Tests.ps1",
         "OnlySetup.Tests.ps1",
         "PlainFails.ps1",
     ],

@@ -1,5 +1,5 @@
 Upstream: held (bazel-contrib/rules_ruby)
-Why: Bazel 10 merges the reports in COVERAGE_DIR in a second action, loses the report a test writes to COVERAGE_OUTPUT_FILE, and drops each record whose SF: line is not the exact path in the coverage manifest, as with the ./ that simplecov-lcov adds
+Why: Bazel merges the reports in COVERAGE_DIR into COVERAGE_OUTPUT_FILE, loses the report a test writes there itself, and drops each record whose SF: line is not the exact path in the coverage manifest, as with the ./ that simplecov-lcov adds
 diff --git a/ruby/private/coverage/rules_ruby_coverage.rb b/ruby/private/coverage/rules_ruby_coverage.rb
 --- a/ruby/private/coverage/rules_ruby_coverage.rb
 +++ b/ruby/private/coverage/rules_ruby_coverage.rb

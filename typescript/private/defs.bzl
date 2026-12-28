@@ -275,7 +275,8 @@ def _ts_config_impl(ctx):
     quality = dx_quality_sources([ctx.file.src], JSON_SPECS, str(ctx.label))
     generated = ctx.files.generated_types
     declared = depset(transitive = [target[_JsInfo].types for target in ctx.attr.globals]).to_list()
-    if not ctx.attr.types and not generated and not declared:
+    ignored = ctx.attr.ignore_deprecations
+    if not ctx.attr.types and not generated and not declared and not ignored:
         return ctx.super() + [quality]
     default, js, config = ctx.super()
     src = default.files.to_list()[0]
@@ -285,8 +286,11 @@ def _ts_config_impl(ctx):
         index = ctx.actions.declare_file("dx_tsconfig/%s_globals/dx_globals/index.d.ts" % ctx.label.name)
         ctx.actions.write(index, "".join(["/// <reference path=\"%s\" />\n" % relative_file(file.path, index.path) for file in declared]))
     added = [index] + declared if index else []
+    options = _typed_options(typed, ctx.label.package, ctx.attr.types, generated, index) if ctx.attr.types or generated or index else {}
+    if ignored:
+        options["ignoreDeprecations"] = ignored
     ctx.actions.write(typed, json.encode({
-        "compilerOptions": _typed_options(typed, ctx.label.package, ctx.attr.types, generated, index),
+        "compilerOptions": options,
         "extends": relative_file(src.path, typed.path),
     }))
     return [
@@ -303,12 +307,13 @@ ts_config = rule(
     attrs = {
         "generated_types": attr.label(allow_files = True, doc = "A framework_types target whose generated types every target that uses this config also sees."),
         "globals": attr.label_list(providers = [_JsInfo], doc = "javascript_types_sources targets whose declaration files every target that uses this config also compiles with."),
+        "ignore_deprecations": attr.string(values = ["", "6.0"], doc = "The compilerOptions.ignoreDeprecations of every target that uses this config, for a project that still locks TypeScript 5. Empty keeps every deprecation an error."),
         "types": attr.string_list(doc = "The compilerOptions.types of every target that uses this config, in place of those of src. Empty keeps those of src, unless generated_types is set."),
     },
 )
 
 def typescript_config(name, **kwargs):
-    """Declares a tsconfig.json target over ts_config; takes the same attributes and provides TsConfigInfo. types replaces the compilerOptions.types of src. dx formats and lints src."""
+    """Declares a tsconfig.json target over ts_config; takes the same attributes and provides TsConfigInfo. types replaces the compilerOptions.types of src, ignore_deprecations accepts deprecated options. dx formats and lints src."""
     dx_declare_checked(ts_config, name = name, checks = TYPESCRIPT_CONFIG_CHECKS, **kwargs)
 
 _TS_PROJECT_ATTR = {

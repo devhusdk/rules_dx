@@ -99,6 +99,25 @@ const empty = @embedFile("");
 	}
 }
 
+func TestParseTexts(t *testing.T) {
+	src := `const std = @import("std");
+const text = @embedFile("greeting.txt");
+// "commented_out.txt"
+const multi =
+    \\"in_a_multiline_string.txt"
+;
+test "a name" {
+    const file = try open("testdata/a.txt", "r");
+    try std.testing.expectEqual("", 'c');
+    _ = file;
+}
+`
+	got := strings.Join(analyze([]byte(src)).texts, ",")
+	if got != "r,testdata/a.txt" {
+		t.Errorf("texts = %q, want r,testdata/a.txt", got)
+	}
+}
+
 func TestHasTests(t *testing.T) {
 	cases := map[string]bool{
 		"test \"adds\" {}\n":                              true,

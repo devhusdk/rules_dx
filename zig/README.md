@@ -117,6 +117,11 @@ of their own:
 - `*_test.zig` files are not part of the library or program. Each gets its
   own `zig_test`. The files it imports by path go to the `srcs` of the test, and
   the libraries they import to its `deps`.
+- A file that a test names by its path from the repo root, such as
+  `"src/testdata/hello.txt"`, goes to the `data` of the test. The name must
+  stand in the source as one string. Add a file whose path the test
+  computes to `data` yourself; generate keeps it. For a file of another package,
+  generate prints a line that names it.
 - `build.zig` gets a `zig_library` named `build_script`. `dx format` and
   `dx lint` check it. Nothing compiles it.
 - A library or program whose main file has a `test` block gets a `zig_test`

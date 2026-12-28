@@ -63,6 +63,7 @@ func IsLocalImport(name string) bool {
 type fileFacts struct {
 	imports  []string
 	fileRefs []string
+	texts    []string
 	main     bool
 	tests    bool
 }
@@ -86,7 +87,19 @@ func analyze(content []byte) fileFacts {
 			imports = append(imports, arg)
 		}
 	}
-	return fileFacts{imports: sortedUnique(imports), fileRefs: sortedUnique(refs), main: main, tests: hasTests(toks)}
+	return fileFacts{imports: sortedUnique(imports), fileRefs: sortedUnique(refs), texts: plainTexts(toks), main: main, tests: hasTests(toks)}
+}
+
+func plainTexts(toks []token) []string {
+	var texts []string
+	for i, t := range toks {
+		testName := i > 0 && toks[i-1].is("test")
+		ref := i > 1 && toks[i-1].is("(") && (toks[i-2].is("@import") || toks[i-2].is("@embedFile"))
+		if t.literal && t.text != "" && !testName && !ref {
+			texts = append(texts, t.text)
+		}
+	}
+	return sortedUnique(texts)
 }
 
 func hasTests(toks []token) bool {

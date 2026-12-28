@@ -2,8 +2,9 @@
 
 load("//core:pins.bzl", "read_lock")
 load("//core:repo.bzl", "hub_repo")
+load(":cell_deps.bzl", "package_deps", "package_flags", "tool_labels")
 load(":hackage_package.bzl", "hackage_package")
-load(":packages.bzl", "by_name", "cabal_url", "components", "has_revision", "hub_build", "is_sha256", "package_deps", "package_flags", "repo_name", "tool_labels")
+load(":packages.bzl", "by_name", "cabal_url", "components", "has_revision", "hub_build", "is_sha256", "repo_name")
 load(":pins.bzl", "qualified_cells")
 
 visibility(["//haskell/..."])

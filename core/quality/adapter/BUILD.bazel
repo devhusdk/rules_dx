@@ -23,6 +23,7 @@ rust_library(
         "src/dart_guard.rs",
         "src/dockerfile_guard.rs",
         "src/lib.rs",
+        "src/make_guard.rs",
         "src/parsers/actionlint.rs",
         "src/parsers/ansible_lint.rs",
         "src/parsers/avro.rs",

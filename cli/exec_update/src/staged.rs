@@ -78,29 +78,22 @@ pub(super) fn run_staged_core(
         ))
     })?;
     let staged_inputs = stage_inputs(run, workspace, &scratch.0).map_err(failed)?;
+    if let Some(module) = run.added.as_deref() {
+        let version = added_version(&staged_inputs, module).map_err(failed)?;
+        let argv = run.get_argv(&scratch.0, module, &version);
+        checked(run, verb, name, launch(&argv, &run.env(&scratch.0)))?;
+    }
     let argv = run
         .argv(&scratch.0)
         .map_err(|error| failed(DxError::failure(error.coded())))?;
-    let ran = launch(&argv, &run.env(&scratch.0));
-    if let Some(wrote) = ran.wrote {
-        return Err(StagedError {
-            code: Some(ErrorCode::CheckWrote),
-            error: DxError::failure(format!(
-                "failed to {verb} {name}: {wrote}; {} must only write into its scratch output folder",
-                run.tool_name()
-            )),
-        });
-    }
-    if let Some(failure) = step::failure(run.tool_name(), &ran.launched) {
-        return Err(failed(DxError::new(failure.kind, failure.text)));
-    }
+    checked(run, verb, name, launch(&argv, &run.env(&scratch.0)))?;
     let mut generated = read_generated(&scratch.0).map_err(failed)?;
     let declared: BTreeMap<&str, &String> = run
         .outputs
         .iter()
         .map(|rel| (file_name(rel), rel))
         .collect();
-    let raised = raised_go_line(run, &staged_inputs, &mut generated);
+    let raised = rewritten_go_mod(run, &staged_inputs, &mut generated);
     check_generated(run, &declared, &staged_inputs, &mut generated)
         .map_err(|error| failed(DxError::failure(error)))?;
     let mut differing = differing_locks(workspace, &declared, &generated);
@@ -117,7 +110,40 @@ pub(super) fn run_staged_core(
     Ok(differing)
 }
 
-fn raised_go_line(
+fn checked(run: &StagedRun, verb: &str, name: &str, ran: ToolRun) -> Result<(), StagedError> {
+    let failed = |error: DxError| StagedError {
+        code: None,
+        error: error.reworded(format!("failed to {verb} {name}: {}", error.message())),
+    };
+    if let Some(wrote) = ran.wrote {
+        return Err(StagedError {
+            code: Some(ErrorCode::CheckWrote),
+            error: DxError::failure(format!(
+                "failed to {verb} {name}: {wrote}; {} must only write into its scratch output folder",
+                run.tool_name()
+            )),
+        });
+    }
+    match step::failure(run.tool_name(), &ran.launched) {
+        Some(failure) => Err(failed(DxError::new(failure.kind, failure.text))),
+        None => Ok(()),
+    }
+}
+
+fn added_version(
+    staged_inputs: &BTreeMap<String, Vec<u8>>,
+    module: &str,
+) -> Result<String, DxError> {
+    staged_inputs
+        .get("go.mod")
+        .and_then(|bytes| core::str::from_utf8(bytes).ok())
+        .and_then(|text| dx_gomod::parse_mod(text).ok())
+        .and_then(|file| file.require.into_iter().find(|need| need.module == module))
+        .map(|need| need.version)
+        .ok_or_else(|| DxError::failure(format!("go.mod does not require {module}")))
+}
+
+fn rewritten_go_mod(
     run: &StagedRun,
     staged_inputs: &BTreeMap<String, Vec<u8>>,
     generated: &mut BTreeMap<String, Vec<u8>>,
@@ -127,7 +153,13 @@ fn raised_go_line(
     }
     let rel = run.inputs.iter().find(|rel| file_name(rel) == "go.mod")?;
     let name = file_name(rel);
-    let text = with_go_line_of(staged_inputs.get(name)?, generated.get(name)?)?;
+    let before = staged_inputs.get(name)?;
+    let after = generated.get(name)?;
+    let text = if run.added.is_some() {
+        (before != after).then(|| after.clone())?
+    } else {
+        with_go_line_of(before, after)?
+    };
     let _generated = generated.remove(name);
     Some((rel.clone(), text))
 }
@@ -336,6 +368,7 @@ mod tests {
 
     fn go_run() -> StagedRun {
         StagedRun {
+            added: None,
             argv_head: vec!["/pinned/go".to_owned()],
             env: Vec::new(),
             inputs: vec!["app/go.mod".to_owned(), LOCK.to_owned()],
@@ -425,6 +458,41 @@ mod tests {
                 (found, _) => panic!("{after}: {}", found.is_ok()),
             }
         }
+    }
+
+    #[test]
+    fn an_added_go_module_is_fetched_with_what_it_requires() {
+        const BEFORE: &str = "module m\n\ngo 1.24\n\nrequire a.example/a v1.2.0\n";
+        const AFTER: &str = "module m\n\ngo 1.24\n\nrequire a.example/a v1.2.0\n\nrequire b.example/b v1.0.0 // indirect\n";
+        let dir = repository();
+        fs::write(dir.path().join("app/go.mod"), BEFORE).expect("manifest");
+        let run = StagedRun {
+            added: Some("a.example/a".to_owned()),
+            ..go_run()
+        };
+        let mut ran = Vec::new();
+        let got = run_staged_core(&run, dir.path(), "go", "refresh", &mut |argv, _| {
+            assert!(argv.len() > 3, "{argv:?}");
+            let out = Path::new(&argv[2]);
+            if argv[3] == "get" {
+                fs::write(out.join("go.mod"), AFTER).expect("generated manifest");
+            }
+            fs::write(out.join("go.sum"), "new\n").expect("generated sums");
+            ran.push(argv[3..].join(" "));
+            ToolRun {
+                launched: Ok(ChildStatus::exited(0)),
+                wrote: None,
+            }
+        });
+        let Ok(differing) = got else {
+            panic!("the run succeeds");
+        };
+        write_outputs(dir.path(), differing).expect("written");
+        assert_eq!(ran, ["get a.example/a/...@v1.2.0", "mod download all"]);
+        assert_eq!(
+            files(dir.path()),
+            [Some(AFTER.to_owned()), Some("new\n".to_owned())]
+        );
     }
 
     #[test]

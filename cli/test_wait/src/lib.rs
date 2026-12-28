@@ -385,7 +385,12 @@ mod tests {
 
     #[test]
     fn a_process_tree_names_the_children_of_a_process() {
-        let mut child = holder();
+        let mut child = holder_running("tests::holds_until_stdin_closes")
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("spawn");
+        let mut stdout = child.stdout.take().expect("stdout");
+        io::Read::read_exact(&mut stdout, &mut [0]).expect("the child prints as it starts");
         let tree = process_tree(std::process::id());
         drop(child.stdin.take());
         assert!(child_exits(&mut child, time_left()).unwrap().success());

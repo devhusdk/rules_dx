@@ -47,6 +47,7 @@ go_test(
         "naming_test.go",
         "parser_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":perl"],
     deps = [
         "//gazelle/common/fixture",

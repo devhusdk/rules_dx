@@ -2226,6 +2226,7 @@ dx_pins.archive(
         "//patches:rules_julia/precompiled_entrypoint.patch",
         "//patches:rules_julia/windows_launcher_reads.patch",
         "//patches:rules_julia/empty_test_fails.patch",
+        "//patches:rules_julia/premature_exit.patch",
         "//patches:rules_julia/image_shards.patch",
         "//patches:rules_julia/image_host_facts.patch",
     ],
@@ -2365,6 +2366,7 @@ dx_pins.archive(
         "//patches:rules_scala/windows_coverage_launcher.patch",
         "//patches:rules_scala/sorted_sdeps.patch",
         "//patches:rules_scala/empty_test_fails.patch",
+        "//patches:rules_scala/premature_exit.patch",
         "//patches:rules_scala/plugin_build_warnings.patch",
         "//patches:rules_scala/toolchain_classpath_first.patch",
     ],
@@ -3129,6 +3131,7 @@ single_version_override(
         "//patches:rules_dart/pubspec_reader_compile_path.patch",
         "//patches:rules_dart/relative_imports_across_targets.patch",
         "//patches:rules_dart/cc_toolchain_when_needed.patch",
+        "//patches:rules_dart/premature_exit.patch",
     ],
     version = "0.12.1",
 )

@@ -159,6 +159,9 @@ A `scala_test` whose suites have no test fails. A filter that matches nothing,
 or an ignored test, does not. The same holds for a `main_class` of
 `org.junit.platform.console.ConsoleLauncher`, the JUnit console launcher.
 
+A `scala_test` that ends the JVM before its suites have ended fails, also with
+`System.exit(0)`. A test with its own `main_class` keeps its exit code.
+
 ## Quality
 
 | Check     | Default tools                   |

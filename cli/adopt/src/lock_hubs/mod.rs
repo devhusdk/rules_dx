@@ -23,6 +23,12 @@ pub use unlocked::{Unlocked, UnlockedManifest, unlocked_manifests};
 
 const MODULE_FILE: &str = "MODULE.bazel";
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PnpmSettings {
+    pub path: String,
+    pub text: String,
+}
+
 pub const PNPM_SETTINGS: &str = "---\nallowBuilds: {}\npackages:\n  - .\n";
 
 #[derive(Debug, Default, Eq, PartialEq)]

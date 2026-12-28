@@ -40,7 +40,7 @@ jobs:
     uses: ./.github/workflows/release-tools.yml
   prebuilt:
     name: prebuilt (${{ matrix.platform }}, ${{ matrix.build }})
-    timeout-minutes: 120
+    timeout-minutes: ${{ matrix.platform == 'macos_arm64' && 180 || 120 }}
     defaults:
       run:
         shell: bash

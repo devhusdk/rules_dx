@@ -317,11 +317,51 @@ func TestGenerateLibraryOnlyWithoutTestSources(t *testing.T) {
 	}
 }
 
-func TestGenerateTestOnlyDirFails(t *testing.T) {
-	got := fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/demo_test.go": "package demo_test\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n",
+func TestGenerateTestOnlyDir(t *testing.T) {
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"pkg/demo/demo_test.go": "package demo_test\n\nimport (\n\t\"testing\"\n\n\t\"rules_dx/stuff/thing\"\n)\n\nfunc TestX(t *testing.T) {}\n",
 	}, []string{"demo_test.go"})
-	fixture.WantRefusal(t, got, "go: pkg/demo: test sources demo_test.go without non-test sources;")
+	if len(result.Gen) != 1 {
+		t.Fatalf("generated %d rules, want the go_test alone", len(result.Gen))
+	}
+	got := result.Gen[0]
+	if got.Kind() != TestKind || got.Name() != "demo_test" || got.Attr("embed") != nil || got.Attr("data") != nil {
+		t.Fatalf("test = %s(%s) embed %v data %v, want go_test(demo_test) without either", got.Kind(), got.Name(), got.AttrStrings("embed"), got.Attr("data"))
+	}
+	if imports := importNames(t, result.Imports[0]); strings.Join(imports, ",") != "rules_dx/stuff/thing" {
+		t.Errorf("test imports = %+v, want [rules_dx/stuff/thing]", imports)
+	}
+}
+
+func TestGenerateTestOnlyDirOfTwoPackagesFails(t *testing.T) {
+	got := fixture.Refuse(t, NewLanguage(), map[string]string{
+		"pkg/demo/a_test.go": "package a\n",
+		"pkg/demo/b_test.go": "package b_test\n",
+	}, []string{"a_test.go", "b_test.go"})
+	fixture.WantRefusal(t, got, "go: pkg/demo: mixed packages a, b in one directory;")
+}
+
+func TestGenerateTestData(t *testing.T) {
+	for _, tc := range []struct {
+		name, file string
+		want       bool
+	}{
+		{"a file", "testdata/a.txt", true},
+		{"a nested file", "testdata/deep/a.txt", true},
+		{"a package of its own", "testdata/BUILD.bazel", false},
+		{"no folder", "notes/a.txt", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := fixture.Generate(t, NewLanguage(), map[string]string{
+				"pkg/demo/demo.go":      "package demo\n",
+				"pkg/demo/demo_test.go": "package demo\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n",
+				"pkg/demo/" + tc.file:   "x\n",
+			}, []string{"demo.go", "demo_test.go"})
+			if got := result.Gen[1].Attr("data") != nil; got != tc.want {
+				t.Errorf("data set = %t, want %t", got, tc.want)
+			}
+		})
+	}
 }
 
 func TestGenerateMismatchedTestPackageFails(t *testing.T) {

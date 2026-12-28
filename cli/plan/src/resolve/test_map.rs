@@ -6,6 +6,12 @@ pub(crate) fn tests_for_owners(
 ) -> Result<Vec<String>, ResolveError> {
     let tests = graph.tests_of(&graph.near_test_candidates(&owners));
     if tests.is_empty() {
+        let written = owners.clone();
+        owners.retain(|owner| {
+            owner
+                .strip_suffix("_upstream")
+                .is_none_or(|wrapper| !written.iter().any(|other| other == wrapper))
+        });
         owners.sort();
         return Err(ResolveError::NoTests { owners });
     }
@@ -133,7 +139,7 @@ mod tests {
             }
         );
         assert!(
-            err.to_string().contains("explicit test label"),
+            err.to_string().contains("tests in other packages"),
             "actionable: {err}"
         );
     }
@@ -158,7 +164,27 @@ mod tests {
         };
         let text = error.to_string();
         assert!(text.contains("//a:lib //b:lib"), "{text}");
-        assert!(text.contains("//pkg/..."), "{text}");
+        assert!(text.contains("//tests/..."), "{text}");
+    }
+
+    #[test]
+    fn a_wrapped_upstream_target_is_not_named_as_an_owner() {
+        let query = FakeQuery::new(vec![FakeQuery::graph(&[
+            graph_rule("//pkg:lib", &["//pkg:a.py"], &[]),
+            graph_rule("//pkg:lib_upstream", &["//pkg:a.py"], &[]),
+            graph_rule("//pkg:raw_upstream", &["//pkg:a.py"], &[]),
+        ])]);
+        let err = try_map(
+            &query,
+            &["//pkg:lib_upstream", "//pkg:lib", "//pkg:raw_upstream"],
+        )
+        .expect_err("no tests");
+        assert_eq!(
+            err,
+            ResolveError::NoTests {
+                owners: strings(&["//pkg:lib", "//pkg:raw_upstream"]),
+            }
+        );
     }
 
     #[test]

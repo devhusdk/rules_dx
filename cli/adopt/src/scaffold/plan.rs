@@ -33,7 +33,7 @@ pub(crate) const ENVRC_CONTENT: &str = concat!(
     "watch_file .cache/dx/current\n",
 );
 
-pub(super) const IGNORED_DIRS: [&str; 2] = ["**/node_modules", state::LOCAL_DIR];
+pub(super) const IGNORED_DIRS: [&str; 3] = ["**/node_modules", "**/.venv", state::LOCAL_DIR];
 
 const EOL_ATTRIBUTES: &str = concat!(
     "* text=auto eol=lf\n",

@@ -50,7 +50,7 @@ One `set:package`. A set without a package, an unknown set and a version are usa
 Text prints one line:
 
 ```text
-dx: removed crates:anyhow from Cargo.toml and refreshed crates via `dx update --apply crates` automatically (resolver-owned)
+dx: removed crates:anyhow from Cargo.toml and refreshed crates via `cargo update --workspace` automatically (resolver-owned)
 ```
 
 Without `--apply`, it prints the command that removes the package:

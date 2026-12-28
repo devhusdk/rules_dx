@@ -1,6 +1,7 @@
 use crate::{
-    Cabal, CargoToml, ComposerJson, DEV, Error, Format, GoMod, JuliaProject, NORMAL, New, Opam,
-    PackageJson, PackagesProps, Pubspec, Pyproject, VersionCatalog,
+    Cabal, CargoToml, CatalogLibrary, ComposerJson, DEV, Error, Format, GoMod, JuliaProject,
+    NORMAL, New, Opam, PackageJson, PackagesProps, Pubspec, Pyproject, VersionCatalog,
+    amend_catalog,
 };
 
 const CABAL: &str = "cabal-version: 3.0
@@ -1023,4 +1024,46 @@ fn a_new_version_keeps_the_operator() {
             "{requirement}"
         );
     }
+}
+
+#[test]
+fn amending_a_catalog_adds_what_it_lacks_and_marks_its_boms() {
+    let library = |module: &str, fields: &[(&'static str, &str)]| CatalogLibrary {
+        module: module.to_owned(),
+        fields: fields
+            .iter()
+            .map(|(name, value)| (*name, (*value).to_owned()))
+            .collect(),
+    };
+    let text = "[libraries]
+bom = \"g:bom:1\"
+tool = { module = \"g:tool\" }
+
+[libraries.compose]
+module = \"g:compose\"
+version = \"2\"
+";
+    let wanted = [
+        library("g:bom", &[("version", "9"), ("is_bom", "true")]),
+        library("g:compose", &[("version", "9"), ("is_bom", "true")]),
+        library("g:tool", &[("version", "9")]),
+        library("g:tool", &[("version", "9"), ("classifier", "tests")]),
+        library("h:tool", &[("version", "9")]),
+    ];
+    let amended = amend_catalog(text, &wanted).unwrap();
+    assert_eq!(
+        amended,
+        "[libraries]
+bom = { module = \"g:bom\", version = \"1\", is_bom = \"true\" }
+tool = { module = \"g:tool\" }
+g-tool = { module = \"g:tool\", version = \"9\", classifier = \"tests\" }
+h-tool = { module = \"h:tool\", version = \"9\" }
+
+[libraries.compose]
+module = \"g:compose\"
+version = \"2\"
+is_bom = \"true\"
+"
+    );
+    assert_eq!(amend_catalog(&amended, &wanted).unwrap(), amended);
 }

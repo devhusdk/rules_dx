@@ -2,7 +2,9 @@ use crate::merge::Entry;
 use crate::projects::Key;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write as _;
-use dx_manifest::{catalog_words, is_catalog_alias, long_catalog_alias};
+use dx_manifest::{
+    CatalogLibrary, amend_catalog, catalog_words, is_catalog_alias, long_catalog_alias,
+};
 use serde_json::json;
 
 fn quoted(text: &str) -> String {
@@ -115,21 +117,28 @@ pub(crate) fn text(entries: &[Entry]) -> String {
 
 fn library(entry: &Entry, references: &BTreeMap<(&str, &str), String>) -> String {
     let group = entry.key.module.split(':').next().unwrap_or_default();
-    let version = references
-        .get(&(group, entry.version.as_str()))
-        .map_or_else(
-            || format!("version = {}", quoted(&entry.version)),
-            |name| format!("version.ref = {}", quoted(name)),
-        );
-    let mut fields = vec![format!("module = {}", quoted(&entry.key.module)), version];
+    let shared = references.get(&(group, entry.version.as_str()));
+    let fields = fields(entry)
+        .into_iter()
+        .map(|(name, value)| match (name, shared) {
+            ("version", Some(reference)) => format!("version.ref = {}", quoted(reference)),
+            _ => format!("{name} = {}", quoted(&value)),
+        });
+    let module = format!("module = {}", quoted(&entry.key.module));
+    let all: Vec<String> = core::iter::once(module).chain(fields).collect();
+    format!("{{ {} }}", all.join(", "))
+}
+
+fn fields(entry: &Entry) -> Vec<(&'static str, String)> {
+    let mut fields = vec![("version", entry.version.clone())];
     if entry.bom {
-        fields.push("is_bom = \"true\"".to_owned());
+        fields.push(("is_bom", "true".to_owned()));
     }
     if let Some(classifier) = entry.key.classifier.as_deref() {
-        fields.push(format!("classifier = {}", quoted(classifier)));
+        fields.push(("classifier", classifier.to_owned()));
     }
     if let Some(packaging) = entry.key.packaging.as_deref() {
-        fields.push(format!("package = {}", quoted(packaging)));
+        fields.push(("package", packaging.to_owned()));
     }
     if !entry.exclusions.is_empty() {
         let names: Vec<String> = entry
@@ -137,10 +146,18 @@ fn library(entry: &Entry, references: &BTreeMap<(&str, &str), String>) -> String
             .iter()
             .map(|exclusion| format!("'{exclusion}'"))
             .collect();
-        fields.push(format!(
-            "exclusions = {}",
-            quoted(&format!("[{}]", names.join(", ")))
-        ));
+        fields.push(("exclusions", format!("[{}]", names.join(", "))));
     }
-    format!("{{ {} }}", fields.join(", "))
+    fields
+}
+
+pub(crate) fn amended(existing: &str, entries: &[Entry]) -> Result<String, dx_manifest::Error> {
+    let wanted: Vec<CatalogLibrary> = entries
+        .iter()
+        .map(|entry| CatalogLibrary {
+            module: entry.key.module.clone(),
+            fields: fields(entry),
+        })
+        .collect();
+    amend_catalog(existing, &wanted)
 }

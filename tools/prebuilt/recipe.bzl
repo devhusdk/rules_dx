@@ -3,7 +3,7 @@
 load("@dx_prebuilt//:prebuilt.bzl", "PREBUILT")
 load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES_KEY")
 load("@package_metadata//providers:package_metadata_info.bzl", "PackageMetadataInfo")
-load("//cli/prebuilt:tools.bzl", "ARCHIVES", "PREBUILT_TOOLS", "TOOLS", "asset_name", "deploy_jar")
+load("//cli/prebuilt:tools.bzl", "ARCHIVES", "JAR_TOOLS", "PREBUILT_TOOLS", "TOOLS", "asset_name", "deploy_jar")
 load("//config:runtime_reset.bzl", "transition_settings")
 load("//core:package_metadata.bzl", "license_text_name")
 load("//core:platform_key.bzl", "platform_constraints")
@@ -254,7 +254,7 @@ _recipe = rule(
 )
 
 def _src(tool, key):
-    if TOOLS[tool].main_class:
+    if tool in JAR_TOOLS:
         return deploy_jar(tool)
     if FAMILIES.get(tool) == "go":
         return "//go/private/tools/analysis/dx_go:{}_{}".format(tool, key)
@@ -315,7 +315,7 @@ def prebuilt_recipes(name):
                 name = recipe + "_build",
                 asset = asset_name(tool, platform),
                 build_features = build_features,
-                closure = TOOLS[tool].source if TOOLS[tool].main_class else _src(tool, key),
+                closure = TOOLS[tool].source if tool in JAR_TOOLS else _src(tool, key),
                 ghc_mingw = ghc_mingw,
                 recipe = str(native.package_relative_label(recipe)),
                 settings = settings,

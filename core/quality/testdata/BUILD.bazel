@@ -2497,7 +2497,7 @@ no_coverage_build_scripts_test(
 string_flag(
     name = "request_pair_unread",
     build_setting_default = "",
-    scope = "universal",
+    scope = "target",
 )
 
 request_pair_test(

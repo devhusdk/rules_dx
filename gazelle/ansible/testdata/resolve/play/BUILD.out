@@ -4,6 +4,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 ansible_library(
     name = "ansible",
     srcs = ["site.yml"],
+    playbooks = ["site.yml"],
     visibility = ["//visibility:public"],
     deps = [
         "//coll:ansible",

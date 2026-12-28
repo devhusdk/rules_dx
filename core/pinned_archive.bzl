@@ -2,7 +2,7 @@
 
 load(":drop.bzl", "drop_paths")
 load(":fetch.bzl", "fetch_pinned")
-load(":package_metadata.bzl", "write_package_metadata")
+load(":package_metadata.bzl", "pinned_purl", "write_package_metadata")
 
 visibility("//...")
 
@@ -89,12 +89,12 @@ def _pinned_archive_impl(rctx):
         rctx.patch(patch, strip = 1)
     if rctx.attr.bzl_srcs:
         _write_bzl_srcs(rctx)
-    if rctx.attr.license:
+    if rctx.attr.license or rctx.attr.build_version:
         write_package_metadata(
             rctx,
             license = rctx.attr.license,
             texts = rctx.attr.license_texts,
-            purl = "pkg:generic/{}@{}?checksum=sha256:{}".format(rctx.original_name, rctx.attr.build_version, rctx.attr.sha256),
+            purl = pinned_purl(rctx.original_name, rctx.attr.build_version, rctx.attr.sha256, rctx.attr.urls),
         )
     return rctx.repo_metadata(reproducible = True)
 
@@ -103,7 +103,7 @@ pinned_archive = repository_rule(
     doc = "Fetches one pinned archive, cached under the canonical id of its URLs as http_archive does, prunes it, writes rendered files and applies patches.",
     attrs = {
         "build_file": attr.label(allow_single_file = True, doc = "BUILD file written at the repository root, read here so the extension records no file; {version} is replaced by build_version."),
-        "build_version": attr.string(doc = "Version that replaces {version} in build_file."),
+        "build_version": attr.string(doc = "Version that replaces {version} in build_file. Set, every target carries package metadata."),
         "bzl_srcs": attr.bool(doc = "Adds a public dx_bzl_srcs filegroup of the Starlark files to each package; the root one holds them all."),
         "download_as": attr.string(doc = "File name to download to without extracting."),
         "dropped": attr.string_list(doc = "Paths deleted after extraction."),

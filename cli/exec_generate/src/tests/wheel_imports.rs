@@ -152,7 +152,7 @@ fn an_import_of_a_target_you_named_maps_too() {
 }
 
 #[test]
-fn an_unreadable_wheel_only_warns_for_a_target_you_named() {
+fn an_unreadable_wheel_only_warns_when_every_import_maps() {
     let mut harness = Harness::new("wheel-imports-named-unread");
     write_hubs(&harness, &[""]);
     harness.write_source("google-auth.whl", "not a zip");
@@ -160,7 +160,10 @@ fn an_unreadable_wheel_only_warns_for_a_target_you_named() {
     let (code, out, err) = harness.run(&["generate", "--apply"]);
     assert_eq!(code, 0i32, "{out}{err}");
     assert!(err.contains("Python wheels not read"), "{err}");
-    assert_eq!(build(&harness, "BUILD.bazel"), "");
+    assert_eq!(
+        build(&harness, "BUILD.bazel"),
+        "# gazelle:resolve python markdown_it @pypi//markdown_it_py\n"
+    );
 }
 
 #[test]
@@ -255,16 +258,23 @@ fn a_mapping_never_reaches_a_package_of_another_lock() {
 }
 
 #[test]
-fn an_unreadable_wheel_fails_and_writes_nothing() {
+fn an_unreadable_wheel_is_named_and_the_others_still_map() {
     let mut harness = Harness::new("wheel-imports-unread");
     write_hubs(&harness, &[""]);
     harness.write_source("google-auth.whl", "not a zip");
     harness.bazel_code = 1i32;
-    harness.intended = Some(unresolved(&[("app", "markdown_it")]));
+    harness.intended = Some(unresolved(&[
+        ("app", "markdown_it"),
+        ("app", "google.auth"),
+    ]));
     let (code, out, err) = harness.run(&["generate", "--apply"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert!(err.contains("Python wheels not read"), "{err}");
-    assert_eq!(build(&harness, "BUILD.bazel"), "");
+    assert!(err.contains("google-auth: "), "{err}");
+    assert_eq!(
+        build(&harness, "BUILD.bazel"),
+        "# gazelle:resolve python markdown_it @pypi//markdown_it_py\n"
+    );
 }
 
 #[test]
@@ -276,7 +286,7 @@ fn wheels_are_listed_in_lock_order() {
         Wheel::Url(ref url) => Ok(vec![url.clone()]),
         Wheel::File(_) => Err("a file".to_owned()),
     };
-    let wanted: Vec<_> = (0..40).map(|at| vec![at.to_string()]).collect();
+    let wanted: Vec<_> = (0..40).map(|at| Ok(vec![at.to_string()])).collect();
     assert_eq!(read_all(&wheels, &read), Ok(wanted));
 }
 

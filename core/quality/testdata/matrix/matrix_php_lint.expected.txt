@@ -1,7 +1,7 @@
 producer //core/quality/testdata:matrix_php_lint
 capability LINT
 stages 1
-stage phpcs classes=php sources=matrix/phpcs_profile_strict.php
+stage phpcs classes=php sources=matrix/phpcs_extended.php,matrix/phpcs_implemented.php,matrix/phpcs_profile_strict.php
 completed_rounds 1
 convergence STABLE
 initial 1

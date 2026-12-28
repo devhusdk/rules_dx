@@ -44,8 +44,8 @@ python_library(
 )
 
 python_test(
-    name = "collect_test_logs_test",
-    srcs = ["collect_test_logs_test.py"],
+    name = "test_collect_test_logs",
+    srcs = ["tests/test_collect_test_logs.py"],
     dep_group = "hello",
     imports = ["."],
     deps = [
@@ -58,8 +58,8 @@ python_test(
 )
 
 python_test(
-    name = "collect_test_logs_denied_test",
-    srcs = ["collect_test_logs_denied_test.py"],
+    name = "test_collect_test_logs_denied",
+    srcs = ["tests/test_collect_test_logs_denied.py"],
     dep_group = "hello",
     imports = ["."],
     target_compatible_with = select({

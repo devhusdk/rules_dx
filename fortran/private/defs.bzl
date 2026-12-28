@@ -6,7 +6,8 @@ load("@rules_fortran//fortran:defs.bzl", "FortranInfo", _fortran_library = "fort
 load("//cc/private:defs.bzl", "cc_libfuzzer_inputs")
 load("//core:debug_symbols.bzl", "dx_debug_symbols")
 load("//core:fuzz.bzl", "dx_fuzz_test")
-load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
+load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//fortran/private/quality:checks.bzl", "FORTRAN_CHECKS", "FORTRAN_EXTENSIONS", "FORTRAN_SOURCE_SPECS")
 load("//tools/coverage/kcov:kcov.bzl", "KCOV_UPSTREAM_SETTINGS", "dx_kcov_attrs", "dx_kcov_test_coverage", "dx_kcov_tools", "kcov_upstream_settings")
@@ -29,10 +30,12 @@ _HDRS = {"hdrs": attr.label_list(
 def _hdrs(kwargs):
     return {"hdrs": kwargs.get("hdrs")}
 
+_LIBRARY_PROVIDES = [FortranInfo, CcInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo]
+
 _library_forward = dx_library_forward_rule(
     _FORTRAN_LANGUAGE,
     dx_forward_spec(
-        provides = [FortranInfo, CcInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
+        provides = _LIBRARY_PROVIDES,
         required_providers = [(FortranInfo, "FortranInfo"), (CcInfo, "CcInfo")],
         upstream_providers = [[FortranInfo]],
         extra_attrs = FORTRAN_DOCS_ATTRS | _HDRS,
@@ -107,6 +110,12 @@ def fortran_test(name, *, srcs = None, visibility = None, **kwargs):
     """Compiles Fortran sources with rules_fortran and links them with cc_test."""
     dx_wrap_test(name, _fortran_cc_test, _fortran_forward_test, srcs or [], visibility = visibility, checks = FORTRAN_CHECKS, extra_forward_kwargs = {"deps": kwargs.get("deps", [])} | _hdrs(kwargs), **fortran_with_defaults(kwargs))
 
+_fortran_bench_lib = dx_private_dep_rule(Label("//fortran/private/bench:dx_bench"), _LIBRARY_PROVIDES, "Provides the dx_bench module fortran_bench requires.")
+
+def fortran_bench(name, *, srcs = None, deps = None, tags = None, **kwargs):
+    """A fortran_test run by dx bench: the program calls dx_benchmark(name, subroutine) from the dx_bench module, which times it with system_clock and writes dx-bench.json."""
+    dx_lib_bench_test(name, _fortran_bench_lib, fortran_test, dict(kwargs, srcs = srcs, deps = deps), tags = tags)
+
 _SANCOV_LINKOPTS = [
     token
     for option in [
@@ -130,7 +139,7 @@ def fortran_fuzz_test(name, *, srcs = None, deps = None, visibility = None, tags
         Label("@llvm//config:fuzzer_enabled"): _SANCOV_LINKOPTS,
         "//conditions:default": [],
     })
-    dx_fuzz_test(name, fortran_binary, {"srcs": srcs, "deps": (deps or []) + fuzzer.driver, "linkopts": fuzzer.flags + sancov + (linkopts or [])}, tags = tags, visibility = visibility, **kwargs)
+    dx_fuzz_test(name, fortran_binary, {"srcs": srcs, "deps": (deps or []) + fuzzer.driver, "linkopts": fuzzer.linkopts + sancov + (linkopts or [])}, tags = tags, visibility = visibility, **kwargs)
 
 def fpm_package(name, source_dir, defines = [], deps = [], include_dirs = ["include"], libs = [], preprocess = False):
     """Builds a locked fpm package from every Fortran and C source under its library source directory."""

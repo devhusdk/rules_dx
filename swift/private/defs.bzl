@@ -182,9 +182,10 @@ def swift_kwargs(kwargs):
     return dx_language_kwargs(kwargs, SWIFT_COMPATIBLE_WITH)
 
 def _swift_upstream_kwargs(kwargs):
-    """Returns the swift upstream kwargs with the static, index, language mode and warnings-as-errors settings."""
+    """Returns the swift upstream kwargs with the static, index, language mode and warnings-as-errors settings. A declared language_mode is the mode alone, as SwiftPM builds it."""
     kwargs = dict(kwargs)
-    mode = kwargs.pop("language_mode", None) or "6"
+    declared = kwargs.pop("language_mode", None)
+    mode = declared or "6"
     rest, copts = dx_warnings_as_errors(kwargs, ["-warnings-as-errors"])
     _, features = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
 
@@ -192,7 +193,7 @@ def _swift_upstream_kwargs(kwargs):
     strict = mode == "6"
     out = dx_append_flags(rest, "copts", _WARNINGS + ["-strict-concurrency=complete"] if strict else _LANGUAGE_MODES[mode].copts)
     out = dx_append_flags(out, "copts", copts)
-    return dx_append_flags(dx_append_flags(out, "features", features), "features", _STATIC + _INDEX + (_LANGUAGE if strict else []))
+    return dx_append_flags(dx_append_flags(out, "features", features), "features", _STATIC + _INDEX + (_LANGUAGE_MODES[mode].features if declared else _LANGUAGE))
 
 def swift_library(name, srcs = None, visibility = None, **kwargs):
     """Wraps swift_library and builds it with the pinned Swift."""
@@ -307,7 +308,7 @@ def swift_test(name, *, srcs = None, visibility = None, **kwargs):
     dx_wrap_test(name, _swift_test, _swift_forward_test, srcs, checks = SWIFT_CHECKS, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = srcs or [], extra_forward_kwargs = _swift_runtime_kwargs(kwargs), **kwargs)
 
 def swift_fuzz_test(name, *, srcs = None, visibility = None, tags = None, copts = None, linkopts = None, **kwargs):
-    """A libFuzzer binary with AddressSanitizer plus a `<name>_run` runner for `dx fuzz`. Linux only."""
+    """A libFuzzer binary with AddressSanitizer plus a `<name>_run` runner for `dx fuzz`. Linux and macOS."""
     binary_kwargs = {
         "srcs": srcs,
         "copts": _FUZZ_COPTS + (copts or []),

@@ -23,8 +23,8 @@ python_library(
 )
 
 python_test(
-    name = "service_test",
-    srcs = ["service_test.py"],
+    name = "test_service",
+    srcs = ["test_service.py"],
     imports = [".."],
     deps = [
         ":conftest",

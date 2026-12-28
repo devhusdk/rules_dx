@@ -1,29 +1,30 @@
-"""The build check that a Perl program does not need C code of a CPAN distribution, which is not compiled."""
+"""The build check that a Perl program does not need C code of a CPAN distribution that was not compiled."""
 
 load("@rules_perl//perl:defs.bzl", "PerlInfo")
-load("//core:wrapper.bzl", "dx_pick_kwargs", "dx_run_environment", "dx_upstream_tags")
+load("//core:outputs.bzl", "dx_pick_kwargs")
+load("//core:wrapper.bzl", "dx_run_environment", "dx_upstream_tags")
 
 visibility(["//perl/private"])
 
-_PERL = Label("//perl:toolchain_type")
-_EXEC_PERL = Label("//perl:exec_toolchain_type")
+PERL = Label("//perl:toolchain_type")
+EXEC_PERL = Label("//perl:exec_toolchain_type")
 
-def _runtime(ctx):
+def exec_runtime(ctx):
     """Returns the Perl of the target platform if a build action can run it, since whether a module loads depends on the Perl."""
-    target = ctx.toolchains[_PERL]
-    runner = ctx.toolchains[_EXEC_PERL]
+    target = ctx.toolchains[PERL]
+    runner = ctx.toolchains[EXEC_PERL]
     if not target or not runner or target.perl_runtime.interpreter != runner.perl_runtime.interpreter:
         return None
     return runner.perl_runtime
 
-def _include_dir(ctx, include, generated):
+def include_dir(ctx, include, generated):
     """Returns the folder of a runfiles include path in the execroot."""
     workspace, _, path = include.partition("/")
     folder = "/".join([part for part in ["" if workspace == ctx.workspace_name else "external/" + workspace, path] if part])
     return "/".join([part for part in [ctx.bin_dir.path if generated else "", folder] if part]) or "."
 
 def _program_check_impl(ctx):
-    runtime = _runtime(ctx)
+    runtime = exec_runtime(ctx)
     if not runtime or ctx.attr.env_inherit:
         return []
     libraries = [dep[PerlInfo] for dep in ctx.attr.deps]
@@ -39,7 +40,7 @@ def _program_check_impl(ctx):
     params.add("--target", str(ctx.label.same_package_label(ctx.attr.program)).removeprefix("@@"))
     params.add("--main", ctx.file.main)
     params.add_all(runtime.perlopt + ctx.attr.perlopt, before_each = "--option")
-    params.add_all([_include_dir(ctx, include, generated) for include in includes for generated in [False, True]], before_each = "--include")
+    params.add_all([include_dir(ctx, include, generated) for include in includes for generated in [False, True]], before_each = "--include")
     params.add_all(xs.keys(), before_each = "--xs")
     args = ctx.actions.args()
     args.add_all([ctx.file._check, report])
@@ -53,7 +54,7 @@ def _program_check_impl(ctx):
         outputs = [report],
         execution_requirements = {"block-network": "1"},
         progress_message = "Compiling Perl program " + ctx.attr.program,
-        toolchain = _EXEC_PERL,
+        toolchain = EXEC_PERL,
     )
     return [OutputGroupInfo(_validation = depset([report]))]
 
@@ -72,8 +73,8 @@ _program_check = rule(
         "_check": attr.label(allow_single_file = True, default = Label("//perl/private:check_xs.pl")),
     },
     toolchains = [
-        config_common.toolchain_type(_PERL, mandatory = False),
-        config_common.toolchain_type(_EXEC_PERL, mandatory = False),
+        config_common.toolchain_type(PERL, mandatory = False),
+        config_common.toolchain_type(EXEC_PERL, mandatory = False),
     ],
 )
 

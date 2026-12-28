@@ -3,13 +3,9 @@ load("@rules_dx//python:defs.bzl", "python_library")
 
 python_library(
     name = "accounts",
-    srcs = [
-        "__init__.py",
-        "tests.py",
-    ],
+    srcs = ["__init__.py"],
     imports = [".."],
     visibility = ["//visibility:public"],
-    deps = ["@pypi//django"],
 )
 
 starlark_library(

@@ -1,0 +1,26 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_library", "python_test")
+
+python_library(
+    name = "tests",
+    srcs = ["__init__.py"],
+    imports = ["../../.."],
+    visibility = ["//visibility:public"],
+)
+
+python_test(
+    name = "test_item",
+    srcs = ["test_item.py"],
+    imports = ["../../.."],
+    deps = [
+        ":tests",
+        "//src/shop",
+        "@pypi//pytest",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

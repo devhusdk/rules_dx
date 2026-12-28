@@ -231,54 +231,94 @@ pub fn read_output_events<R>(reader: R) -> OutputEvents
 where
     R: BufRead,
 {
-    let mut events = OutputEvents::default();
-    let mut ledger = EventLedger::tracking(GAP_KINDS);
+    let mut scan = OutputScan::default();
     let mut stream = Events::new(reader);
-    if let Err(error) = read_events(&mut stream, &mut events, &mut ledger) {
-        events.error = Some(error);
-        return events;
+    loop {
+        match stream.next_event() {
+            Ok(Some((number, event))) => {
+                if !scan.observe(event, number) {
+                    break;
+                }
+            }
+            Ok(None) => break,
+            Err(error) => {
+                scan.fail(error);
+                break;
+            }
+        }
     }
-    events.ended = ledger.ended();
-    events.gaps = ledger.gaps(GAP_KINDS);
-    events.tail = stream.tail;
-    events
+    scan.finish(stream.tail)
 }
 
-fn read_events<R>(
-    stream: &mut Events<R>,
-    events: &mut OutputEvents,
-    ledger: &mut EventLedger,
-) -> Result<(), BepError>
-where
-    R: BufRead,
-{
-    while let Some((number, event)) = stream.next_event()? {
-        ledger.observe(&event);
-        if let Some(label) = configured_test(&event) {
-            let _new_test = events.test_labels.insert(label.to_owned());
+pub(crate) struct OutputScan {
+    events: OutputEvents,
+    ledger: EventLedger,
+}
+
+impl Default for OutputScan {
+    fn default() -> Self {
+        Self {
+            events: OutputEvents::default(),
+            ledger: EventLedger::tracking(GAP_KINDS),
         }
-        events.tests.observe(&event);
-        let event_id = event.id.and_then(|wrapper| wrapper.id);
-        match (event_id, event.payload) {
-            (Some(Id::NamedSet(set)), payload) => {
-                let files = if let Some(Payload::NamedSetOfFiles(named)) = payload {
-                    named
-                } else {
-                    NamedSetOfFiles::default()
-                };
-                read_named_set(files, set.id, number, events);
-            }
-            (Some(Id::Pattern(_)), Some(Payload::Expanded(_))) => {
-                events
-                    .expanded
-                    .get_or_insert_default()
-                    .extend(event.children.into_iter().filter_map(expanded_target));
-            }
-            (completed_id, Some(Payload::Completed(completed))) => {
-                read_completion(completed_id, completed, number, events)?;
-            }
-            _ => {}
+    }
+}
+
+impl OutputScan {
+    pub(crate) fn fail(&mut self, error: BepError) {
+        if self.events.error.is_none() {
+            self.events.error = Some(error);
         }
+    }
+
+    pub(crate) fn finish(self, tail: Option<(u64, String)>) -> OutputEvents {
+        let mut events = self.events;
+        if events.error.is_none() {
+            events.ended = self.ledger.ended();
+            events.gaps = self.ledger.gaps(GAP_KINDS);
+            events.tail = tail;
+        }
+        events
+    }
+
+    pub(crate) fn observe(&mut self, event: BuildEvent, number: u64) -> bool {
+        if self.events.error.is_some() {
+            return false;
+        }
+        self.ledger.observe(&event);
+        if let Err(error) = read_event(event, number, &mut self.events) {
+            self.fail(error);
+            return false;
+        }
+        true
+    }
+}
+
+fn read_event(event: BuildEvent, number: u64, events: &mut OutputEvents) -> Result<(), BepError> {
+    if let Some(label) = configured_test(&event) {
+        let _new_test = events.test_labels.insert(label.to_owned());
+    }
+    events.tests.observe(&event);
+    let event_id = event.id.and_then(|wrapper| wrapper.id);
+    match (event_id, event.payload) {
+        (Some(Id::NamedSet(set)), payload) => {
+            let files = if let Some(Payload::NamedSetOfFiles(named)) = payload {
+                named
+            } else {
+                NamedSetOfFiles::default()
+            };
+            read_named_set(files, set.id, number, events);
+        }
+        (Some(Id::Pattern(_)), Some(Payload::Expanded(_))) => {
+            events
+                .expanded
+                .get_or_insert_default()
+                .extend(event.children.into_iter().filter_map(expanded_target));
+        }
+        (completed_id, Some(Payload::Completed(completed))) => {
+            read_completion(completed_id, completed, number, events)?;
+        }
+        _ => {}
     }
     Ok(())
 }

@@ -61,7 +61,7 @@ pub fn cobertura_to_lcov(xml: &str) -> Result<String, LcovError> {
     if files.is_empty() {
         return Err(cobertura_error("no class elements"));
     }
-    Ok(line_records(&files))
+    Ok(line_records(files))
 }
 
 fn numeric<T>(attrs: &str, key: &str) -> Result<T, LcovError>

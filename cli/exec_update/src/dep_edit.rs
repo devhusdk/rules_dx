@@ -1847,7 +1847,7 @@ mod tests {
         .unwrap();
         let said = unknown_set_error(&env.workspace, "go");
         assert!(
-            said.contains("go.sum is missing. Run `go mod tidy`"),
+            said.contains("go.sum is missing. `dx generate --apply` writes it"),
             "{said}"
         );
         let other = unknown_set_error(&env.workspace, "maven");

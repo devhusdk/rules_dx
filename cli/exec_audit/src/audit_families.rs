@@ -10,7 +10,6 @@ use crate::audit_security::run_security;
 use crate::audit_uncovered::FoundFiles;
 use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
-use dx_audit::locks::LicensedPackage;
 use dx_audit::outcome::FamilyOutcome;
 use dx_audit::outcome::FamilyStatus;
 use dx_error::code::ErrorCode;
@@ -27,7 +26,6 @@ pub(crate) struct LicenseResult {
     pub(crate) code: ErrorCode,
     pub(crate) detail: String,
     pub(crate) diagnostics: Vec<DiagnosticEvent>,
-    pub(crate) licensed: Vec<LicensedPackage>,
     pub(crate) location: Option<Location>,
     pub(crate) status: FamilyStatus,
     pub(crate) unchecked: Option<String>,
@@ -56,7 +54,6 @@ pub(crate) struct FamilyRun {
     pub(crate) family_codes: BTreeMap<String, ErrorCode>,
     pub(crate) family_locations: BTreeMap<String, Location>,
     pub(crate) family_messages: BTreeMap<String, String>,
-    pub(crate) licensed: Vec<LicensedPackage>,
     pub(crate) outcomes: Vec<FamilyOutcome>,
     pub(crate) sarif_tools: BTreeSet<String>,
     pub(crate) unchecked: Option<String>,
@@ -211,7 +208,6 @@ fn run_license_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &mu
         ));
     }
     run.sarif_tools.extend(["license".to_owned()]);
-    run.licensed = result.licensed;
     run.unchecked = result.unchecked;
     run.diagnostics.extend(result.diagnostics);
     run.record(

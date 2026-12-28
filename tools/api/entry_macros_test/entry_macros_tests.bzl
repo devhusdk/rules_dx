@@ -27,8 +27,8 @@ load("//elixir:defs.bzl", "elixir_app", "elixir_bench", "elixir_escript_archive"
 load("//erlang:defs.bzl", "erlang_app", "erlang_bench", "erlang_ct_test", "erlang_escript_archive", "erlang_fuzz_test", "erlang_nif", "erlang_test")
 load("//flatbuffers:defs.bzl", "flatbuffers_conform_test", "flatbuffers_library")
 load("//flatbuffers:rust.bzl", "flatbuffers_rust_library")
-load("//flutter:defs.bzl", "flutter_android_app", "flutter_app", "flutter_ios_app", "flutter_library", "flutter_test", "flutter_web_app", "flutter_web_bundle")
-load("//fortran:defs.bzl", "fortran_binary", "fortran_fuzz_test", "fortran_library", "fortran_test")
+load("//flutter:defs.bzl", "flutter_android_app", "flutter_app", "flutter_bench", "flutter_ios_app", "flutter_library", "flutter_test", "flutter_web_app", "flutter_web_bundle")
+load("//fortran:defs.bzl", "fortran_bench", "fortran_binary", "fortran_fuzz_test", "fortran_library", "fortran_test")
 load("//fsharp:defs.bzl", "fsharp_bench", "fsharp_binary", "fsharp_fuzz_test", "fsharp_library", "fsharp_test")
 load("//go:defs.bzl", "go_bench", "go_binary", "go_fuzz_test", "go_library", "go_test")
 load("//go:proto.bzl", "go_proto_library")
@@ -48,7 +48,7 @@ load("//msix:defs.bzl", "msix_package", "msix_sign")
 load("//ocaml:defs.bzl", "ocaml_bench", "ocaml_binary", "ocaml_dune_library", "ocaml_fuzz_test", "ocaml_library", "ocaml_module", "ocaml_ppx", "ocaml_signature", "ocaml_test")
 load("//perl:defs.bzl", "perl_bench", "perl_binary", "perl_library", "perl_test")
 load("//php:defs.bzl", "php_bench", "php_binary", "php_fuzz_test", "php_library", "php_test")
-load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_source_library", "powershell_test")
+load("//powershell:defs.bzl", "powershell_bench", "powershell_binary", "powershell_library", "powershell_source_library", "powershell_test")
 load("//protobuf:defs.bzl", "protobuf_library")
 load("//python:defs.bzl", "python_bench", "python_binary", "python_extension", "python_fuzz_test", "python_library", "python_metadata", "python_test")
 load("//python:grpc.bzl", "python_grpc_library")
@@ -165,11 +165,13 @@ ENTRY_MACROS = {
     "flatbuffers_rust_library": _refuses(flatbuffers_rust_library, library = ":a"),
     "flutter_android_app": _refuses(flutter_android_app, app_id = "a.b", app = ":a"),
     "flutter_app": _takes(flutter_app, main = "lib/a.dart", package = ":a"),
+    "flutter_bench": _takes(flutter_bench, main = "a.dart", package = ":a"),
     "flutter_ios_app": _refuses(flutter_ios_app, app = ":flutter_app", bundle_id = "a.b", launch_storyboard = "a.storyboard"),
     "flutter_library": _takes(flutter_library, srcs = ["lib/a.dart"], package = ":a"),
     "flutter_test": _takes(flutter_test, main = "a.dart", package = ":a"),
     "flutter_web_app": _takes(flutter_web_app, app = ":a"),
     "flutter_web_bundle": _refuses(flutter_web_bundle, app = ":a"),
+    "fortran_bench": _takes(fortran_bench, srcs = ["a.f90"]),
     "fortran_binary": _takes(fortran_binary, variants = [".debug_symbols"], srcs = ["a.f90"]),
     "fortran_fuzz_test": _takes(fortran_fuzz_test, on = "_bin", variants = ["_bin.debug_symbols"], srcs = ["a.f90"]),
     "fortran_library": _takes(fortran_library, srcs = ["a.f90"]),
@@ -248,6 +250,7 @@ ENTRY_MACROS = {
     "php_fuzz_test": _takes(php_fuzz_test, main = "a.php"),
     "php_library": _takes(php_library, srcs = ["A.php"]),
     "php_test": _takes(php_test, srcs = ["ATest.php"]),
+    "powershell_bench": _takes(powershell_bench, srcs = ["a.ps1"]),
     "powershell_binary": _takes(powershell_binary, srcs = ["a.ps1"]),
     "powershell_library": _takes(powershell_library, srcs = ["a.psm1"]),
     "powershell_source_library": _wraps(powershell_source_library, srcs = [":a.ps1"], deps = [":b"]),

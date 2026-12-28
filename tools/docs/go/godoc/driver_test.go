@@ -194,6 +194,23 @@ func TestBuildConstraintsAndCgoAreExcluded(t *testing.T) {
 	}
 }
 
+func TestAPackageWithNoPublicAPIHasOnlyItsPackageDoc(t *testing.T) {
+	for name, source := range map[string]string{
+		"main":       "// Run the tool.\npackage main\n\nfunc Exported() {}\n\nfunc main() {}\n",
+		"unexported": "// Register on import.\npackage a\n\nfunc init() {}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, err := Extract(options(write(t, t.TempDir(), map[string]string{"a.go": source})))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out.Items == nil || len(out.Items) != 0 || out.Doc == "" {
+				t.Fatalf("items %v, doc %q", out.Items, out.Doc)
+			}
+		})
+	}
+}
+
 func TestFailures(t *testing.T) {
 	for _, tc := range []struct {
 		name, want string
@@ -202,9 +219,8 @@ func TestFailures(t *testing.T) {
 	}{
 		{"parse", "cannot parse", map[string]string{"a.go": "package pkg\nfunc {"}, nil},
 		{"mixed", "mixed package names", map[string]string{"a.go": "package a\nfunc A() {}\n", "b.go": "package b\nfunc B() {}\n"}, nil},
-		{"main", "package main", map[string]string{"a.go": "package main\nfunc A() {}\n"}, nil},
 		{"constrained", "no Go files are left", map[string]string{"a.go": "//go:build ignore\n\npackage a\nfunc A() {}\n"}, nil},
-		{"empty", "exports no API", map[string]string{"a.go": "package a\nfunc a() {}\n"}, nil},
+		{"cgo", "imports C", map[string]string{"a.go": "package a\n\nimport \"C\"\n\nfunc A() {}\n"}, nil},
 		{"importpath", "import path is empty", map[string]string{"a.go": "package a\nfunc A() {}\n"}, func(o *Options) { o.ImportPath = "" }},
 		{"duplicate", "listed twice", map[string]string{"a.go": "package a\nfunc A() {}\n"}, func(o *Options) { o.Srcs = append(o.Srcs, o.Srcs[0]) }},
 	} {

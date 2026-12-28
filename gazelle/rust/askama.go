@@ -2,6 +2,7 @@ package rust
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -31,6 +32,14 @@ func addAskamaTemplates(c *config.Config, rel string, r *rule.Rule) error {
 	return nil
 }
 
+func askamaParseError(file string, err error) error {
+	if decode, ok := errors.AsType[*toml.DecodeError](err); ok {
+		row, _ := decode.Position()
+		return fmt.Errorf("%s:%d: %w", file, row, err)
+	}
+	return fmt.Errorf("%s: %w", file, err)
+}
+
 func askamaTemplates(c *config.Config, rel string) ([]string, error) {
 	var settings struct {
 		General struct {
@@ -45,7 +54,7 @@ func askamaTemplates(c *config.Config, rel string) ([]string, error) {
 		return nil, err
 	default:
 		if parseErr := toml.Unmarshal(content, &settings); parseErr != nil {
-			return nil, parseErr
+			return nil, askamaParseError(path.Join(rel, askamaConfig), parseErr)
 		}
 		files = append(files, askamaConfig)
 	}

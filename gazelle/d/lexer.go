@@ -326,7 +326,7 @@ func (l *lexer) closeHeredoc(from int) int {
 	if nl < 0 {
 		return -1
 	}
-	id := l.src[from : from+nl]
+	id := strings.TrimSuffix(l.src[from:from+nl], "\r")
 	end := strings.Index(l.src[from+nl:], "\n"+id+`"`)
 	if end < 0 {
 		return -1

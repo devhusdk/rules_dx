@@ -40,6 +40,9 @@ pub use test_outputs::{
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_path::label::{Label, Repo};
+use failures::FailureScan;
+use metrics::MetricsScan;
+use outputs::OutputScan;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
@@ -269,6 +272,12 @@ impl<R: BufRead> Events<R> {
         Ok(Some(number))
     }
 
+    pub(crate) fn tail_problem(&self) -> Option<String> {
+        self.tail
+            .as_ref()
+            .map(|(event, reason)| format!("event {event}: {reason}"))
+    }
+
     fn note(&mut self, number: u64, reason: String) {
         if self.tail.is_none() {
             self.tail = Some((number, reason));
@@ -492,6 +501,46 @@ where
         visit(event);
     }
     Ok(())
+}
+
+#[derive(Debug, Default)]
+pub struct BuildEvents {
+    pub failures: BuildFailures,
+    pub metrics: RunMetrics,
+    pub outputs: OutputEvents,
+}
+
+#[must_use]
+#[inline]
+pub fn read_build_events<R>(reader: R) -> BuildEvents
+where
+    R: BufRead,
+{
+    let mut failures = FailureScan::default();
+    let mut metrics = MetricsScan::default();
+    let mut outputs = OutputScan::default();
+    let mut stream = Events::new(reader);
+    let mut problem = None;
+    loop {
+        match stream.next_event() {
+            Ok(Some((number, event))) => {
+                failures.observe(&event);
+                metrics.observe(&event);
+                let _reading = outputs.observe(event, number);
+            }
+            Ok(None) => break,
+            Err(error) => {
+                problem = Some(error.to_string());
+                outputs.fail(error);
+                break;
+            }
+        }
+    }
+    BuildEvents {
+        failures: failures.finish(problem.or_else(|| stream.tail_problem())),
+        metrics: metrics.finish(),
+        outputs: outputs.finish(stream.tail),
+    }
 }
 
 pub(crate) fn visit_kinds<R, V>(
@@ -1482,6 +1531,60 @@ mod tests {
         let (bad_number, bad_reason) = resumed.tail.expect("tail");
         assert_eq!(bad_number, 1);
         assert!(bad_reason.starts_with("undecodable event"), "{bad_reason}");
+    }
+
+    #[test]
+    fn one_read_of_the_stream_finds_what_the_separate_readers_find() {
+        let whole = encoded(concat!(
+            r#"{"id":{"started":{}},"started":{"uuid":"run-1"}}"#,
+            "\n",
+            r#"{"id":{"targetConfigured":{"label":"//a:t"}},"configured":{"targetKind":"rust_test rule"}}"#,
+            "\n",
+            r#"{"id":{"targetCompleted":{"label":"//a:t"}},"completed":{"success":false}}"#,
+            "\n",
+            r#"{"id":{"namedSet":{"id":"0"}},"namedSetOfFiles":{"files":[{"name":"a.txt","uri":"file:///w/a.txt"}]}}"#,
+            "\n",
+            r#"{"id":{"buildMetrics":{}},"buildMetrics":{"actionSummary":{"actionsExecuted":"7"}}}"#,
+        ));
+        let malformed = encoded(concat!(
+            r#"{"id":{},"completed":{"success":true}}"#,
+            "\n",
+            r#"{"id":{"targetCompleted":{"label":"//a:t"}},"completed":{"success":false}}"#,
+            "\n",
+            r#"{"id":{"buildMetrics":{}},"buildMetrics":{"actionSummary":{"actionsExecuted":"7"}}}"#,
+        ));
+        let mut undecodable = vec![0x02, 0xff, 0xfe];
+        undecodable.extend_from_slice(&whole);
+        let mut unreadable = whole.clone();
+        unreadable.extend_from_slice(&[0xff; 11]);
+        let cut = whole.get(..whole.len() - 1).expect("cut").to_vec();
+        for (name, bytes, failures, actions) in [
+            ("whole", whole, 1, true),
+            ("empty", Vec::new(), 0, false),
+            ("cut", cut, 1, false),
+            ("undecodable", undecodable, 1, true),
+            ("malformed", malformed, 1, true),
+            ("unreadable", unreadable, 1, true),
+        ] {
+            let events = read_build_events(bytes.as_slice());
+            assert_eq!(events.failures.failures.len(), failures, "{name}");
+            assert_eq!(events.metrics.actions.is_some(), actions, "{name}");
+            assert_eq!(
+                events.failures,
+                collect_build_failures(bytes.as_slice()),
+                "{name}"
+            );
+            assert_eq!(
+                events.metrics,
+                collect_run_metrics(bytes.as_slice()),
+                "{name}"
+            );
+            assert_eq!(
+                format!("{:?}", events.outputs),
+                format!("{:?}", read_output_events(bytes.as_slice())),
+                "{name}"
+            );
+        }
     }
 
     #[test]

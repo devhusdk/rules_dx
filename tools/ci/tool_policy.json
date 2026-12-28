@@ -97,6 +97,7 @@
 		],
 		"core/jammy/pins.json": ["packages"],
 		"core/msys2/pins.json": ["cells"],
+		"core/native_launcher/pins.json": ["archives/dx_hermetic_launcher"],
 		"core/patchelf/pins.json": ["cells"],
 		"core/portable_git/pins.json": ["cells"],
 		"core/quality/artifacts/pins.json": [
@@ -291,12 +292,6 @@
 			"archives/dx_error_prone_dataflow",
 			"archives/dx_gradle",
 			"archives/dx_gradle_wrapper",
-			"archives/dx_java17_classes_linux_arm64",
-			"archives/dx_java17_classes_linux_x86_64",
-			"archives/dx_java17_classes_macos_arm64",
-			"archives/dx_java17_classes_macos_x86_64",
-			"archives/dx_java17_classes_windows_arm64",
-			"archives/dx_java17_classes_windows_x86_64",
 			"archives/dx_javabuilder_blaze_javac_main",
 			"archives/dx_javabuilder_build_request",
 			"archives/dx_javabuilder_jacoco_processor",
@@ -427,7 +422,11 @@
 			"archives/rules_powershell",
 			"cells"
 		],
-		"python/pins.json": ["archives/dx_hermetic_launcher", "stripped/3.12"],
+		"python/pins.json": [
+			"archives/dx_atheris",
+			"archives/dx_pybind11",
+			"stripped/3.12"
+		],
 		"qt/pins.json": [
 			"archives/dejavu/dejavu-fonts-ttf-2.37.tar.bz2",
 			"archives/icu/LICENSE",

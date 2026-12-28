@@ -15,8 +15,8 @@ python_library(
 )
 
 python_test(
-    name = "geohash_test",
-    srcs = ["geohash_test.py"],
+    name = "test_geohash",
+    srcs = ["test_geohash.py"],
     dep_group = "sdist-native",
     imports = ["."],
     target_compatible_with = on_os(
@@ -36,7 +36,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "msvc",
     target_compatible_with = platform_constraints("windows_x86_64"),
-    test = ":geohash_test",
+    test = ":test_geohash",
 )
 
 cc_toolchain_test(
@@ -44,7 +44,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "gcc",
     target_compatible_with = platform_constraints("linux_x86_64"),
-    test = ":geohash_test",
+    test = ":test_geohash",
 )
 
 py_binary(
@@ -57,23 +57,23 @@ py_binary(
 )
 
 python_test(
-    name = "missing_build_dep_test",
-    srcs = ["missing_build_dep_test.py"],
+    name = "test_missing_build_dep",
+    srcs = ["test_missing_build_dep.py"],
     data = [":nodeps_build_tool"],
     dep_group = "sdist-native",
     env = {"BUILD_TOOL": "$(rootpath :nodeps_build_tool)"},
-    main = "missing_build_dep_test.py",
+    main = "test_missing_build_dep.py",
     runner = "plain",
     target_compatible_with = ["@platforms//os:linux"],
 )
 
 python_test(
-    name = "build_helper_placeholder_test",
-    srcs = ["build_helper_placeholder_test.py"],
+    name = "test_build_helper_placeholder",
+    srcs = ["test_build_helper_placeholder.py"],
     data = ["@rules_py//uv/private/pep517_whl/tools:build_helper.py"],
     dep_group = "sdist-native",
     env = {"BUILD_HELPER": "$(rootpath @rules_py//uv/private/pep517_whl/tools:build_helper.py)"},
-    main = "build_helper_placeholder_test.py",
+    main = "test_build_helper_placeholder.py",
     runner = "plain",
 )
 

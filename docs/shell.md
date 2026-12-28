@@ -24,9 +24,13 @@ output="$("$1" again)"
 test "${output}" = "hello world again"
 ```
 
-`scripts/names.sh` holds the function `default_name`. Run `dx generate --apply` to write the targets. A `*_test.sh` script gets a `shell_test`, another script whose first line names `bash` or `sh` gets a `shell_binary` named `<file>_bin`, and a script that others source goes into a `shell_library`. When the folder has no `BUILD.bazel`, the targets go into the one of the nearest folder above it, and their names start with the path: `scripts/greet.sh` gets `//:scripts_greet_bin`.
+`scripts/names.sh` holds `default_name`. Let `dx generate --apply` write the
+targets: `*_test.sh` becomes a `shell_test`, another script with a `bash` or
+`sh` first line a `shell_binary` named `<file>_bin`, and a sourced script goes
+in a `shell_library`. In a folder without a `BUILD.bazel`, they go in the one
+above, with the path in the name (`//:scripts_greet_bin`).
 
-You can also write them yourself, with your own names. This `scripts/BUILD.bazel` names the program `greet`:
+Or write them yourself with your own names, here in `scripts/BUILD.bazel`:
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "shell_binary", "shell_library", "shell_test")
@@ -71,17 +75,19 @@ A test passes when its script exits with 0.
 
 Bazel attributes such as `size`, `tags` and `timeout` work too.
 
-`dx format` and `dx lint` check the script through this target, so do not list it in a `shell_library` as well. `shellcheck` finds the scripts of `deps` with a line such as `# shellcheck source=scripts/names.sh` above the `source` line.
+`dx format` and `dx lint` check a script through its target, so don't also list
+it in a `shell_library`. A `# shellcheck source=scripts/names.sh` line above
+`source` lets `shellcheck` follow it.
 
 ## Which shell runs the script
 
-The first line of the script must name `bash` or `sh`, such as `#!/usr/bin/env bash`. Otherwise the script does not start.
+The first line must name `bash` or `sh`, such as `#!/usr/bin/env bash`.
 
-- On Linux and macOS that line picks the shell of your machine. macOS has bash 3.2 in `/bin/bash`.
-- On Windows the script runs in a pinned MSYS2 bash, with its programs, such as `sed` and `mktemp`, first on `PATH`. Options in the first line, such as `-e`, are kept. Bazel downloads this bash the first time you build a shell target for Windows. You do not need Git for Windows.
+- Linux and macOS use your machine's shell (`/bin/bash` on macOS is 3.2).
+- Windows uses a pinned MSYS2 bash that Bazel downloads, with `sed`, `mktemp`
+  and friends on `PATH`. You don't need Git for Windows.
 
-A script gets its own path in `$0`. Files of the same package in `deps` and `data` are beside it, so `"$(dirname "$0")/names.sh"` finds them.
+Find files next to your script with `"$(dirname "$0")/names.sh"`. On Windows,
+avoid `realpath "$0"`, which can lead to your checkout.
 
-On Linux and macOS a test finds only the files in its `deps` and `data`, also when it looks for them with `realpath "$0"`. On Windows, `realpath "$0"` can lead to your checkout, so use `dirname "$0"` there. A program that you start with `dx run` can also find other files in your checkout this way.
-
-`dx coverage` reports the programs that a `shell_test` starts, not the lines of the script.
+`dx coverage` covers the programs a `shell_test` starts, not the script itself.

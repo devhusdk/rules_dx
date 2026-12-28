@@ -553,15 +553,38 @@ pub fn read_actions(bep: &Path, tally: &ActionTally) -> Option<ActionCounts> {
 
 #[inline]
 pub fn read_build_metrics(bep: &Path, tally: &ActionTally) -> BuildReadout {
-    let file = match if_exists(File::open(bep)) {
-        Ok(Some(file)) => file,
-        Ok(None) => return BuildReadout::default(),
-        Err(error) => {
-            tracing::info!(%error, path = %bep.display(), "cannot read the build events");
-            return BuildReadout::default();
-        }
+    open_events(bep).map_or_else(BuildReadout::default, |file| {
+        record_metrics(dx_bep::collect_run_metrics(BufReader::new(file)), tally)
+    })
+}
+
+#[inline]
+pub fn read_build_events(
+    bep: &Path,
+    tally: &ActionTally,
+) -> (
+    BuildReadout,
+    Option<(dx_bep::OutputEvents, dx_bep::BuildFailures)>,
+) {
+    let Some(file) = open_events(bep) else {
+        return (BuildReadout::default(), None);
     };
-    let metrics = dx_bep::collect_run_metrics(BufReader::new(file));
+    let dx_bep::BuildEvents {
+        failures,
+        metrics,
+        outputs,
+    } = dx_bep::read_build_events(BufReader::new(file));
+    (record_metrics(metrics, tally), Some((outputs, failures)))
+}
+
+fn open_events(bep: &Path) -> Option<File> {
+    if_exists(File::open(bep)).unwrap_or_else(|error| {
+        tracing::info!(%error, path = %bep.display(), "cannot read the build events");
+        None
+    })
+}
+
+fn record_metrics(metrics: dx_bep::RunMetrics, tally: &ActionTally) -> BuildReadout {
     if let Some(url) = metrics.bes_url {
         tally.record_bes_url(url);
     }

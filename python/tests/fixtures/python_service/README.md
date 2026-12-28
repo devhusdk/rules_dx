@@ -18,7 +18,7 @@ bazel run //python/tests/fixtures/python_service/ledger/cli:ledger -- serve --po
 
 Config comes from `--config FILE` or `LEDGER_CONFIG`. Keys: `currency`, `tax_percent`, `items_path`.
 
-Tests use both runners: `catalog_test`, `server_test`, `cli_test` and `broken_test` run pytest. `build_info_test` and `cli_unittest_test` run unittest. `build_info_test` sets `PIP_NO_INDEX` and `UV_OFFLINE`, and `click` comes from the locked `pypi` hub.
+Tests use both runners: `test_catalog`, `test_server`, `test_cli` and `test_broken` run pytest. `test_build_info` and `test_cli_unittest` run unittest. `test_build_info` sets `PIP_NO_INDEX` and `UV_OFFLINE`, and `click` comes from the locked `pypi` hub.
 
 Coverage instrumentation and runfiles contents are checked in `//python/tests/fixtures/analysis`.
 

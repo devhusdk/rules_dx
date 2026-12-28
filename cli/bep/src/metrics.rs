@@ -86,7 +86,7 @@ where
         Id::OptionsParsed(OptionsParsedId {}),
     ];
     let _complete = visit_kinds(reader, &kinds, |event: BuildEvent| {
-        if let Some(payload) = event.payload {
+        if let Some(ref payload) = event.payload {
             link.visit(payload);
         }
         link.settled
@@ -100,28 +100,44 @@ pub fn collect_run_metrics<R>(reader: R) -> RunMetrics
 where
     R: BufRead,
 {
-    let mut link = BesLink::default();
-    let mut last = None;
+    let mut scan = MetricsScan::default();
     let kinds = [
         Id::Started(BuildStartedId {}),
         Id::OptionsParsed(OptionsParsedId {}),
         Id::BuildMetrics(BuildMetricsId {}),
     ];
     let _complete = visit_kinds(reader, &kinds, |event: BuildEvent| {
-        match event.payload {
-            Some(Payload::BuildMetrics(metrics)) => last = Some(metrics),
-            Some(payload) => link.visit(payload),
-            None => {}
-        }
+        scan.observe(&event);
         false
     });
-    RunMetrics {
-        actions: last
-            .as_ref()
-            .and_then(|metrics| metrics.action_summary.as_ref())
-            .map(parse_summary),
-        bes_url: link.url(),
-        totals: last.as_ref().map(parse_totals),
+    scan.finish()
+}
+
+#[derive(Default)]
+pub(crate) struct MetricsScan {
+    actions: Option<ActionSummary>,
+    link: BesLink,
+    totals: Option<BuildTotals>,
+}
+
+impl MetricsScan {
+    pub(crate) fn finish(self) -> RunMetrics {
+        RunMetrics {
+            actions: self.actions,
+            bes_url: self.link.url(),
+            totals: self.totals,
+        }
+    }
+
+    pub(crate) fn observe(&mut self, event: &BuildEvent) {
+        match event.payload {
+            Some(Payload::BuildMetrics(ref metrics)) => {
+                self.actions = metrics.action_summary.as_ref().map(parse_summary);
+                self.totals = Some(parse_totals(metrics));
+            }
+            Some(ref payload) => self.link.visit(payload),
+            None => {}
+        }
     }
 }
 
@@ -134,15 +150,15 @@ struct BesLink {
 }
 
 impl BesLink {
-    fn visit(&mut self, payload: Payload) {
+    fn visit(&mut self, payload: &Payload) {
         if self.settled {
             return;
         }
-        match payload {
-            Payload::Started(started) => {
-                self.uuid = Some(started.uuid).filter(|id| !id.is_empty());
+        match *payload {
+            Payload::Started(ref started) => {
+                self.uuid = Some(started.uuid.clone()).filter(|id| !id.is_empty());
             }
-            Payload::OptionsParsed(options) => {
+            Payload::OptionsParsed(ref options) => {
                 for flag in &options.cmd_line {
                     if let Some(value) = flag.strip_prefix("--bes_backend=") {
                         self.backend = !value.is_empty();

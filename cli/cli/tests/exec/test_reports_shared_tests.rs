@@ -7,7 +7,7 @@ use std::fs;
 
 pub(super) const MINIMAL_TEST_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="s"><testcase name="passes" classname="c" time="0.1"/></testsuite></testsuites>"#;
 
-pub(super) const MINIMAL_LCOV: &str = "SF:src/a.py\nDA:1,1\nend_of_record\n";
+pub(super) const MINIMAL_LCOV: &str = "SF:src/a.py\nDA:1,1\nLF:1\nLH:1\nend_of_record\n";
 
 pub(super) const HALF_LCOV: &str = "SF:src/a.py\nDA:1,1\nDA:2,0\nend_of_record\n";
 

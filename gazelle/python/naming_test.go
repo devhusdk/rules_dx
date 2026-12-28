@@ -7,22 +7,61 @@ func TestIsTestFile(t *testing.T) {
 		name string
 		want bool
 	}{
-		{"helper_test.py", true},
-		{"pkg/helper_test.py", true},
-		{"helper.py", false},
-		{"test_helper.py", true},
-		{"pkg/test_x.py", true},
-		{"test_.py", false},
-		{"test_x.pyi", false},
-		{"conftest.py", false},
+		{"tests/test_helper.py", true},
+		{"tests/unit/test_x.py", true},
+		{"pkg/tests/test_x.py", true},
+		{"test_helper.py", false},
+		{"test/test_x.py", false},
 		{"tests/helper.py", false},
-		{"helper_test.pyi", false},
-		{"helper_test", false},
-		{"_test.py", true},
+		{"tests/helper_test.py", false},
+		{"tests/test_x.pyi", false},
+		{"tests/conftest.py", false},
+		{"helper_test.py", false},
 	}
 	for _, tc := range cases {
 		if got := IsTestFile(tc.name); got != tc.want {
 			t.Errorf("IsTestFile(%q) = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestMisnamedTest(t *testing.T) {
+	const function, class = "def test_a(): pass\n", "import unittest\nclass A(unittest.TestCase):\n    def test_a(self): pass\n"
+	for _, tc := range []struct {
+		name, content string
+		want          bool
+	}{
+		{"test_x.py", function, true},
+		{"x_test.py", class, true},
+		{"tests/x_test.py", function, true},
+		{"pkg/tests.py", "import pytest\n" + function, true},
+		{"test.py", class, true},
+		{"testx.py", class, true},
+		{"x_test.py", "if __name__ == '__main__':\n    check()\n", true},
+		{"tests/test_x.py", function, false},
+		{"load_test.py", "def build(): pass\n", false},
+		{"test_helpers.py", "def build(): pass\n", false},
+		{"testutils.py", function, false},
+		{"tests.py", function, false},
+		{"checks.py", class, false},
+		{"test_x.pyi", function, false},
+	} {
+		if got := misnamedTest(tc.name, ParseModule([]byte(tc.content))); got != tc.want {
+			t.Errorf("misnamedTest(%q, %q) = %v, want %v", tc.name, tc.content, got, tc.want)
+		}
+	}
+}
+
+func TestTestMove(t *testing.T) {
+	for _, tc := range []struct{ file, project, want string }{
+		{"src/demo/core_test.py", "", "mkdir -p tests && git mv src/demo/core_test.py tests/test_core.py"},
+		{"libs/a/src/a/test_core.py", "libs/a", "mkdir -p libs/a/tests && git mv libs/a/src/a/test_core.py libs/a/tests/test_core.py"},
+		{"libs/a/tests/core_test.py", "libs/a", "git mv libs/a/tests/core_test.py libs/a/tests/test_core.py"},
+		{"app/views/tests.py", "", "mkdir -p tests && git mv app/views/tests.py tests/test_views.py"},
+		{"test.py", "", "mkdir -p tests && git mv test.py tests/test_main.py"},
+	} {
+		if got := testMove(tc.file, tc.project); got != tc.want {
+			t.Errorf("testMove(%q, %q) = %q, want %q", tc.file, tc.project, got, tc.want)
 		}
 	}
 }

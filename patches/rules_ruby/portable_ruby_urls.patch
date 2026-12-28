@@ -1,0 +1,38 @@
+Upstream: held (bazel-contrib/rules_ruby)
+
+diff --git a/ruby/private/download.bzl b/ruby/private/download.bzl
+--- a/ruby/private/download.bzl
++++ b/ruby/private/download.bzl
+@@ -533,11 +533,12 @@
+     repository_ctx.report_progress(
+         "Downloading portable Ruby %s-%s for %s" % (ruby_version, suffix, platform),
+     )
++    url = _PORTABLE_RUBY_URL.format(
++        release = ruby_version + "-" + suffix,
++        name = artifact_name,
++    )
+     repository_ctx.download_and_extract(
+-        url = _PORTABLE_RUBY_URL.format(
+-            release = ruby_version + "-" + suffix,
+-            name = artifact_name,
+-        ),
++        url = repository_ctx.attr.portable_ruby_urls.get(artifact_name, [url]),
+         output = "dist/",
+         stripPrefix = "ruby-{}".format(ruby_version),
+         **kwargs
+@@ -623,6 +624,15 @@
+ Values: SHA256 checksums for the corresponding platform.
+ """,
+         ),
++        "portable_ruby_urls": attr.string_list_dict(
++            default = {},
++            doc = """
++URLs of portable Ruby downloads, overriding the bazel-contrib/portable-ruby release of an artifact.
++
++Keys: artifact names (e.g., ruby-3.4.8.x86_64_linux.tar.gz).
++Values: URLs that serve the artifact of the matching checksum.
++""",
++        ),
+         "platform": attr.string(
+             doc = """
+ Explicit canonical platform key (e.g. `x86_64_linux`). When set, overrides host

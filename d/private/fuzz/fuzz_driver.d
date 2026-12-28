@@ -1,11 +1,11 @@
 module dx_fuzz_driver;
 
 import std.algorithm.iteration : each, filter;
-import std.algorithm.searching : startsWith;
+import std.algorithm.searching : any, startsWith;
 import std.array : array;
 import std.conv : to;
 import std.exception : enforce;
-import std.file : read;
+import std.file : exists, isDir, read;
 import std.range : generate, iota, take;
 
 pragma(mangle, "LLVMFuzzerTestOneInput")
@@ -33,6 +33,9 @@ private void feedGenerated(long run)
 int main(string[] args)
 {
     const rest = args[1 .. $];
+    enforce(!rest.any!(arg => arg.startsWith("-max_total_time=") || (arg.exists && arg.isDir)),
+            "fuzz_driver: this binary links no libFuzzer, so it cannot fuzz a corpus directory "
+            ~ "or run for a time. It replays input files and runs -runs=N random inputs.");
     auto runArgs = rest.filter!(arg => arg.startsWith("-runs="));
     immutable long runs = runArgs.empty ? 0 : runArgs.front["-runs=".length .. $].to!long;
     auto files = rest.filter!(arg => arg.length > 0 && arg[0] != '-').array;

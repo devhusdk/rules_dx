@@ -20,6 +20,7 @@ rust_library(
         "src/shards.rs",
         "src/test_outputs/mod.rs",
     ],
+    rustc_flags = ["-Copt-level=3"],
     visibility = VIS_CLI_TOOLS,
     deps = all_crate_deps(normal = True) + [
         "//cli/bep/proto:build_event_stream_rs",
@@ -48,6 +49,7 @@ rust_test(
     ],
     coverage_lib = ":dx_bep",
     crate_name = "dx_bep",
+    rustc_flags = ["-Copt-level=3"],
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

@@ -85,9 +85,9 @@ def go_checks_tests(name):
                 [True, True],
             ),
             expect_equal(
-                "//... selects only the public test of a go_bench and a go_fuzz_test, not their programs",
+                "//... selects the public test of a go_bench and no go_fuzz_test or program",
                 sorted(selected_tests),
-                [name + "_bench", name + "_fuzz"],
+                [name + "_bench"],
             ),
         ],
     )

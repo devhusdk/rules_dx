@@ -12,6 +12,5 @@ name = "dx_exec_audit"
 path = "src/lib.rs"
 
 [dependencies]
-chrono = "0.4"
 serde_json = "1"
 thiserror = "2"

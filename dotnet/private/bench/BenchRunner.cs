@@ -32,24 +32,29 @@ namespace DxBench
             var switches = args.Length == 0 ? AllBenchmarks : args;
             DetectCpu();
             if (Environment.GetEnvironmentVariable("DX_BENCH") != "1")
-                return RunOnce(benchmarks, switches, config);
-            BenchmarkSwitcher
-                .FromAssembly(benchmarks)
-                .Run(
-                    switches,
-                    config
-                        .AddJob(Job.ShortRun.WithToolchain(InProcessNoEmitToolchain.Instance))
-                        .AddExporter(JsonExporter.Full)
-                );
-            return Convert(
-                Path.Combine(artifacts, "results"),
-                Path.Combine(outDir, "dx-bench.json")
+                return Execute(benchmarks, switches, config, RunOnce);
+            var code = Execute(
+                benchmarks,
+                switches,
+                config
+                    .AddJob(Job.ShortRun.WithToolchain(InProcessNoEmitToolchain.Instance))
+                    .AddExporter(JsonExporter.Full),
+                Measured
             );
+            return code != 0
+                ? code
+                : Convert(
+                    Path.Combine(artifacts, "results"),
+                    Path.Combine(outDir, "dx-bench.json")
+                );
         }
 
-        // Why: job and diagnoser attributes on a benchmark class win over the config of the run and add
-        // iterations, so each case is made again with the one job and without those attributes.
-        private static int RunOnce(Assembly benchmarks, string[] switches, ManualConfig config)
+        private static int Execute(
+            Assembly benchmarks,
+            string[] switches,
+            ManualConfig config,
+            Func<BenchmarkRunInfo, ManualConfig, BenchmarkRunInfo> remake
+        )
         {
             var logger = ConsoleLogger.Default;
             var (parsed, switchConfig, _) = ConfigParser.Parse(switches, logger, config);
@@ -60,27 +65,9 @@ namespace DxBench
                 new[] { benchmarks },
                 logger
             );
-            var once = ImmutableConfigBuilder.Create(config);
-            var job = Job.Dry.WithToolchain(InProcessNoEmitToolchain.Instance);
             var runs = TypeFilter
                 .Filter(ManualConfig.Union(config, switchConfig), types)
-                .Select(run => new BenchmarkRunInfo(
-                    run.BenchmarksCases.DistinctBy<BenchmarkCase, object>(
-                            benchmark => benchmark.Parameters,
-                            ReferenceEqualityComparer.Instance
-                        )
-                        .Select(benchmark =>
-                            BenchmarkCase.Create(
-                                benchmark.Descriptor,
-                                job,
-                                benchmark.Parameters,
-                                once
-                            )
-                        )
-                        .ToArray(),
-                    run.Type,
-                    once
-                ))
+                .Select(run => remake(run, config))
                 .ToArray();
             if (runs.Length == 0)
             {
@@ -95,6 +82,48 @@ namespace DxBench
                 )
                 ? 0
                 : 1;
+        }
+
+        // Why: job and diagnoser attributes on a benchmark class win over the config of the run and add
+        // iterations, so each case is made again with the one job and without those attributes.
+        private static BenchmarkRunInfo RunOnce(BenchmarkRunInfo run, ManualConfig config)
+        {
+            var once = ImmutableConfigBuilder.Create(config);
+            var job = Job.Dry.WithToolchain(InProcessNoEmitToolchain.Instance);
+            var cases = run
+                .BenchmarksCases.DistinctBy<BenchmarkCase, object>(
+                    benchmark => benchmark.Parameters,
+                    ReferenceEqualityComparer.Instance
+                )
+                .Select(benchmark =>
+                    BenchmarkCase.Create(benchmark.Descriptor, job, benchmark.Parameters, once)
+                )
+                .ToArray();
+            return new BenchmarkRunInfo(cases, run.Type, once);
+        }
+
+        // Why: a job attribute names no toolchain, and the default one builds a project that does not exist
+        // here, so every job moves to the in-process toolchain and jobs that become equal run once.
+        private static BenchmarkRunInfo Measured(BenchmarkRunInfo run, ManualConfig config)
+        {
+            var cases = run
+                .BenchmarksCases.Select(benchmark =>
+                    BenchmarkCase.Create(
+                        benchmark.Descriptor,
+                        benchmark.Job.WithToolchain(InProcessNoEmitToolchain.Instance),
+                        benchmark.Parameters,
+                        benchmark.Config
+                    )
+                )
+                .DistinctBy(benchmark =>
+                    (
+                        benchmark.Descriptor.WorkloadMethod,
+                        benchmark.Parameters.DisplayInfo,
+                        benchmark.Job.DisplayInfo
+                    )
+                )
+                .ToArray();
+            return new BenchmarkRunInfo(cases, run.Type, run.Config);
         }
 
         // Why: BenchmarkDotNet asks Windows PowerShell for the CPU name, and PowerShell first reads every

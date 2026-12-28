@@ -2,6 +2,7 @@ package common
 
 import (
 	"cmp"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -188,17 +189,21 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			}
 			if !s.Dotnet {
 				result := GenerateSingleDir(args, kinds, dir, rep)
+				if s.Resources {
+					failUnlockedRuntimeDeps(args, kinds, rep)
+				}
 				for _, r := range result.Gen {
 					switch {
 					case s.CommonSource != nil && r.Kind() == s.LibraryKind:
-						if shared := slices.DeleteFunc(r.AttrStrings("srcs"), func(src string) bool { return !s.CommonSource(src) }); len(shared) > 0 {
-							r.SetAttr(commonSourcesAttr, shared)
-						}
+						s.setCommonSources(r)
 					case tests == nil || r.Kind() != tests.Kind:
 					case s.TestClass:
 						setJVMRunner(args, r, testRunner(args.Config, As[junitUse](r.PrivateAttr(junitKey))))
 					case len(s.SbtFrameworks) > 0:
 						setJVMRunner(args, r, sbtRunner(args.Config, readParsed(args, r.AttrStrings("srcs"), parseFile), s.SbtFrameworks))
+					}
+					if isTest := tests != nil && r.Kind() == tests.Kind; s.Resources && (isTest || s.Binary && r.Kind() == s.MainRule) {
+						addRuntimeLabels(args, r, isTest)
 					}
 					if s.Resources && r.Kind() != s.MainRule {
 						setResources(args, r, args.Rel)
@@ -332,6 +337,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	}
 	if s.CommonSource != nil {
 		spec.Kinds[s.LibraryKind] = LibraryKindInfo(commonSourcesAttr)
+		if tests != nil {
+			spec.Kinds[tests.Kind] = LibraryKindInfo(append(slices.Collect(maps.Keys(spec.Kinds[tests.Kind].MergeableAttrs)), commonSourcesAttr)...)
+		}
 	}
 	if s.Associates {
 		spec.Kinds[s.LibraryKind].ResolveAttrs[associatesAttr] = true
@@ -420,3 +428,12 @@ func projectOrdered(order orderSrcs, listed map[string]int) orderSrcs {
 }
 
 func NewClassLang(s ClassLangSpec) *SingleLang { return NewSingleLang(s.Spec()) }
+
+func (s ClassLangSpec) setCommonSources(r *rule.Rule) {
+	if s.CommonSource == nil {
+		return
+	}
+	if shared := slices.DeleteFunc(r.AttrStrings("srcs"), func(src string) bool { return !s.CommonSource(src) }); len(shared) > 0 {
+		r.SetAttr(commonSourcesAttr, shared)
+	}
+}

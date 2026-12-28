@@ -124,8 +124,8 @@ fn status(binary: &Path, args: Vec<OsString>) -> Result<ExitCode, String> {
             .envs(absolute_binaries())
             .args(args),
     )
-        .map(|exit| ExitCode::from(exit.byte()))
-        .map_err(|error| format!("cannot run {}: {error}", binary.display()))
+    .map(|exit| ExitCode::from(exit.byte()))
+    .map_err(|error| format!("cannot run {}: {error}", binary.display()))
 }
 
 fn test_names(listing: &str) -> Vec<&str> {

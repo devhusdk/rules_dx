@@ -78,6 +78,11 @@ func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remot
 		names = withoutLoaded(c, ix, names, spec.External)
 		raw = common.WrapImportSet(names)
 	}
+	if r.Kind() == TestKind {
+		if locked, found := common.SoleLockedPackage(c, "composer", phpunitPackage); found {
+			spec.TypesConfigs = append(spec.TypesConfigs, locked.String())
+		}
+	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
 	resolveData(c, ix, r, from)
 }
@@ -211,7 +216,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return slices.Concat(pkg.packageLibrary(args, kinds, libName, library), pkg.supportLibrary(args, kinds, libName, support, len(library) > 0))
 		},
 		Test: func(src string) (common.PlannedRule, error) {
-			return planTest(args, src, pkg.testNames[src])
+			return planTest(args, src, pkg.testNames[src], rep)
 		},
 		Programs: func() ([]common.PlannedRule, error) {
 			return pkg.planPrograms(args, kinds)
@@ -222,6 +227,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	result = pkg.withAutoloadLibraries(args, kinds, result, rep)
 	planGeneratedData(args, kinds, result.Gen, rep)
+	planConfig(args, &result, rep)
 	return result
 }
 

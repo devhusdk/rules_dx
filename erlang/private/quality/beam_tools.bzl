@@ -56,7 +56,13 @@ TOOLS = [
         id = "elvis",
         suppressions = markers([ignore(["-elvis("], [".erl", ".hrl"], reason = "\\s*\\[?\\s*\\{", template = "% {reason}\n-elvis([{elvis_style, {rules}, disable}]).", beside = "around")]),
         adapters = {"lint": ["erlang"]},
-        config = config(suffixes = ["elvis.config", ".config"], ships_config = True, unread = ["elvis.config"]),
+        config = config(
+            suffixes = ["elvis.config", ".config"],
+            files = ["elvis.config"],
+            ext = "config",
+            comment = "%",
+            ships_config = True,
+        ),
         severity = severity(default = "warning"),
         support = [
             row(

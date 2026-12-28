@@ -731,7 +731,7 @@ def _bind(rctx, tool, owned):
     """Returns the tool_binding() of a tool, or None when the user owns no config of it and no file beside one. A tool with a root_key matches paths from the folder of its root config, so it gets the root that dx makes instead of None."""
     names = config_candidates(tool.config)
     root = owned_root(names, owned)
-    folders = owned_folders(names, owned) if tool.config.extend_base and not tool.config.root_only else {}
+    folders = owned_folders(names, owned) if (tool.config.extend_base or tool.config.nearest) and not tool.config.root_only else {}
     beside = _beside(rctx, tool.config)
     if not root and not folders and not beside and not tool.config.root_key:
         return None
@@ -744,6 +744,12 @@ def _bind(rctx, tool, owned):
             return tool_binding(root, target = target)
         binding = _binding(rctx, tool, root, given)
         return tool_binding(root, binding.data + beside, binding.problems, nested, binding.packages)
+    if tool.config.nearest:
+        shipped = tool.config.files[0]
+        source = Label("//core/quality/configs/%s:config.%s" % (tool.id, shipped))
+        rctx.watch(source)
+        rctx.symlink(source, shipped)
+        return tool_binding(shipped, beside, [], nested)
     if not root_name(tool):
         return tool_binding(base_path(tool), beside)
     rctx.file(root_name(tool), root_text(tool))

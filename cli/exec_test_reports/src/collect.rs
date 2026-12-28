@@ -244,8 +244,7 @@ pub(super) fn collect_test_xml(
     }
     account_stream(events, &mut evidence, &mut reported);
     let exempt = all_filtered
-        || events.results.is_empty()
-            && (!events.skipped.is_empty() || !events.filtered.is_empty());
+        || events.results.is_empty() && (!events.skipped.is_empty() || !events.filtered.is_empty());
     let gap = evidence_gap(
         grouped.is_empty() && !exempt,
         &evidence,

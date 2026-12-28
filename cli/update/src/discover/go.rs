@@ -136,7 +136,10 @@ fn info(url: &str, fetch: &dyn Fetch) -> Result<Info, DxError> {
 }
 
 fn time(answer: &Info) -> Option<String> {
-    answer.get("Time").and_then(Value::as_str).map(str::to_owned)
+    answer
+        .get("Time")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
 }
 
 fn tags(module: &str, current: &str, latest: &str) -> Option<(String, (String, String))> {
@@ -372,8 +375,10 @@ mod tests {
     fn untagged(list: &str, latest: &str) -> Findings {
         outdated(
             "go",
-            &[manifest("module m\n\nrequire golang.org/x/exp v0.0.0-20240101120000-aaaaaaaaaaaa\n")
-                .expect("go.mod")],
+            &[manifest(
+                "module m\n\nrequire golang.org/x/exp v0.0.0-20240101120000-aaaaaaaaaaaa\n",
+            )
+            .expect("go.mod")],
             Scope::public(&[]),
             false,
             DEFAULT_BASE,

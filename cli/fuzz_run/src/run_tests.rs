@@ -121,7 +121,8 @@ fn seeds_land_in_the_corpus_under_out_that_the_next_run_reuses() {
         &out.display().to_string(),
         "--corpus",
         &seeds.display().to_string(),
-    ])).code;
+    ]))
+    .code;
     assert_eq!(code, 127i32);
     assert_eq!(
         fs::read_to_string(out.join("corpus").join("seed-1")).expect("kept seed"),
@@ -321,7 +322,8 @@ fn go_rejects_a_seed_corpus_before_fuzzing() {
         &out.display().to_string(),
         "--corpus",
         &seeds.display().to_string(),
-    ])).code;
+    ]))
+    .code;
     assert_eq!(code, 2i32);
 }
 
@@ -475,7 +477,8 @@ fn go_rejects_a_seed_before_fuzzing() {
         &out.display().to_string(),
         "--seed",
         "1",
-    ])).code;
+    ]))
+    .code;
     assert_eq!(code, 2i32);
     assert!(!out.exists(), "{}", out.display());
 }

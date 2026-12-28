@@ -404,10 +404,7 @@ fn max_regression_fails_when_no_result_has_a_baseline() {
         err.contains("dx: no baseline for //app:parse_bench: parse"),
         "{err}"
     );
-    assert_eq!(
-        cli::event_codes(&cli::json_events(&out)),
-        ["bench_compare"]
-    );
+    assert_eq!(cli::event_codes(&cli::json_events(&out)), ["bench_compare"]);
 }
 
 #[test]

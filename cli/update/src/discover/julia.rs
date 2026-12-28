@@ -62,11 +62,7 @@ pub fn uuid(name: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError
 
 fn registered(base: &str, name: &str, file: &str) -> String {
     let first = name.chars().next().unwrap_or('_').to_ascii_uppercase();
-    let folder = if name.ends_with("_jll") {
-        "jll/"
-    } else {
-        ""
-    };
+    let folder = if name.ends_with("_jll") { "jll/" } else { "" };
     format!("{base}/{folder}{first}/{name}/{file}")
 }
 

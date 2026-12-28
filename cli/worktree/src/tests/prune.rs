@@ -657,7 +657,9 @@ fn prune_says_why_a_slot_could_not_be_released() {
     let (slot, _base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
     host.kill(10);
     host.advance(ops::RELEASE_IDLE_SECS);
-    let lock = crate::git::admin_dir(&slot).expect("git dir").join("HEAD.lock");
+    let lock = crate::git::admin_dir(&slot)
+        .expect("git dir")
+        .join("HEAD.lock");
     fs::write(lock, "").expect("lock");
     let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
     assert_eq!(pruned.plan.releases, Vec::new());

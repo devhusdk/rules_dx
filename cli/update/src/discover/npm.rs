@@ -274,8 +274,10 @@ mod tests {
         for range in ["^3.0.0-rc.1", "^3", "3.0.0", ">=2.1", "^1 || ^3"] {
             let found = outdated(
                 "npm",
-                &[manifest(&format!(r#"{{"dependencies":{{"old":"{range}"}}}}"#))
-                    .expect("manifest")],
+                &[
+                    manifest(&format!(r#"{{"dependencies":{{"old":"{range}"}}}}"#))
+                        .expect("manifest"),
+                ],
                 Scope::public(&[]),
                 false,
                 DEFAULT_BASE,

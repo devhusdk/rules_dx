@@ -279,8 +279,8 @@ fn gather(
     } else {
         collect_lcov(&events, &summaries, &reader, evidence, sources, err)
     };
-    let complete = (bazel_code == 0i32 || bazel_code == BAZEL_TESTS_FAILED || all_filtered)
-        && gap.is_none();
+    let complete =
+        (bazel_code == 0i32 || bazel_code == BAZEL_TESTS_FAILED || all_filtered) && gap.is_none();
     let detail = gap.unwrap_or_default();
     let nothing_ran = failure_count > 0 && events.results.is_empty();
     if verb == WorkflowVerb::Test && !complete && !nothing_ran {
@@ -311,9 +311,7 @@ fn has_tests(ctx: &Ctx<'_>, out: &mut dyn Write, err: &mut dyn Write) -> Result<
         &ctx.invocation.bazel_startup_options,
     )
     .map(|tests| !tests.is_empty())
-    .map_err(|error| {
-        report_failure(ctx.invocation.output, out, err, &Failure::resolve(&error))
-    })
+    .map_err(|error| report_failure(ctx.invocation.output, out, err, &Failure::resolve(&error)))
 }
 
 fn emit_phase(

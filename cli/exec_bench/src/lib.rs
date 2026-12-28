@@ -1067,8 +1067,8 @@ mod tests {
             String::from_utf8_lossy(&request[..read]).into_owned()
         });
         let dir = dx_test_scratch::tempdir("dx-exec-bench-");
-        let github = GitHub::new(&api, Some("t".to_owned()), dir.path(), Path::new("git"))
-            .with_repo("o/r");
+        let github =
+            GitHub::new(&api, Some("t".to_owned()), dir.path(), Path::new("git")).with_repo("o/r");
         let platform = host_platform_key().expect("host platform");
         let error =
             download_baseline("main", "-second", &github, dir.path()).expect_err("no artifact");

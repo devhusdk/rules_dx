@@ -461,12 +461,7 @@ pub struct PruneDownloads {
 impl PruneDownloads {
     #[must_use]
     #[inline]
-    pub const fn new(
-        age_days: u64,
-        bytes: u64,
-        cache: PathBuf,
-        entries: Vec<Download>,
-    ) -> Self {
+    pub const fn new(age_days: u64, bytes: u64, cache: PathBuf, entries: Vec<Download>) -> Self {
         Self {
             age_days,
             bytes,

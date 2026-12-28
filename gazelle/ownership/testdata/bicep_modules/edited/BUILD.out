@@ -1,0 +1,22 @@
+load("@rules_dx//bicep:defs.bzl", "bicep_library")
+load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+
+bicep_library(
+    name = "bicep",
+    srcs = ["main.bicep"],
+    data = ["written.json"],
+    visibility = ["//visibility:public"],
+    deps = ["//net:bicep"],
+)
+
+json_library(
+    name = "json_files",
+    srcs = ["written.json"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

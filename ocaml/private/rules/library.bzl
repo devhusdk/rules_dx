@@ -3,7 +3,7 @@
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load(":cc.bzl", "recorded_libraries")
-load(":compile.bzl", "PATH_MAPPED", "TOOLCHAIN_TYPE", "alias_source", "capitalized", "compile_aliases", "work_file")
+load(":compile.bzl", "PATH_MAPPED", "TOOLCHAIN_TYPE", "capitalized", "compile_aliases", "linked_files", "work_file")
 load(":deps.bzl", "deps_depset", "merge_deps")
 load(":providers.bzl", "OCamlArchiveInfo", "OCamlDepsInfo", "OCamlLibraryInfo", "OCamlMemberInfo", "OCamlModuleInfo")
 
@@ -21,24 +21,15 @@ def _library_module(ctx):
     ]
     if module in [member.modname for member in members]:
         fail("%s: remove module_name; the manifest already has the module %s" % (ctx.label, module))
-    toolchain = ctx.toolchains[TOOLCHAIN_TYPE]
-    native = toolchain.target == "sys"
-    struct_file = work_file(ctx, module + (".cmx" if native else ".cmo"))
-    object = work_file(ctx, module + toolchain.object_ext) if native else None
-    cmi = work_file(ctx, module + ".cmi")
-    compile_aliases(ctx, alias_source(ctx, module, ".ml", members), [struct_file] + ([object] if native else []) + [cmi], native = native)
-    return struct(
-        module = OCamlModuleInfo(modname = module, struct = struct_file, ofile = object),
-        sigs = [cmi] + ([struct_file] if native else []),
-        objects = [object] if native else [],
-    )
+    return compile_aliases(ctx, module, members)
 
 def _members(targets, own):
     libraries = [target[OCamlLibraryInfo] for target in targets if OCamlLibraryInfo in target]
-    modules = [target[OCamlModuleInfo] for target in targets if OCamlModuleInfo in target] + own
+    modules = [target[OCamlModuleInfo] for target in targets if OCamlModuleInfo in target]
+    linked = linked_files([alias for module in modules for alias in module.aliases] + modules + own)
     return struct(
-        manifest = depset([module.struct for module in modules], transitive = [library.manifest for library in libraries]),
-        ofiles = depset([module.ofile for module in modules if module.ofile], transitive = [library.ofiles for library in libraries]),
+        manifest = depset(linked.structs, transitive = [library.manifest for library in libraries]),
+        ofiles = depset(linked.ofiles, transitive = [library.ofiles for library in libraries]),
     )
 
 def _archive(ctx, members, link_order, cc_info):
@@ -71,8 +62,10 @@ def _ocaml_library_impl(ctx):
     merged = merge_deps(ctx.attr.manifest)
     deps = merged.deps
     library = _library_module(ctx)
-    members = _members(ctx.attr.manifest, [library.module] if library else [])
-    link_order = deps_depset([library.module.struct] if library else [], deps.cli_link_deps)
+    own = [library.module] if library else []
+    linked = linked_files(own)
+    members = _members(ctx.attr.manifest, own)
+    link_order = deps_depset(linked.structs, deps.cli_link_deps)
     cc_info = cc_common.merge_cc_infos(cc_infos = merged.ccinfos)
     archive = _archive(ctx, members, link_order, cc_info)
     return [
@@ -84,7 +77,7 @@ def _ocaml_library_impl(ctx):
             cli_link_deps = link_order,
             archives = deps_depset(transitive = deps.archives),
             afiles = deps_depset(transitive = deps.afiles),
-            ofiles = deps_depset(library.objects if library else [], deps.ofiles),
+            ofiles = deps_depset(linked.ofiles, deps.ofiles),
             cc_dsos = deps_depset(transitive = deps.cc_dsos),
             dllibs = deps_depset(transitive = deps.dllibs),
         ),

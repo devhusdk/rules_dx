@@ -1416,6 +1416,13 @@ dx_pins.pin(
     pins = "//php:pins.json",
 )
 dx_pins.pin(
+    name = "dx_grpc_csharp_plugin",
+    build = "//csharp/private:grpc_plugin.BUILD.bazel",
+    exec_aliases = ["plugin"],
+    pins = "//dotnet:pins.json",
+    served_by = {"windows_arm64": "windows_x86_64"},
+)
+dx_pins.pin(
     name = "dx_grpc_java_plugin",
     pins = "//java:pins.json",
 )
@@ -2811,6 +2818,7 @@ use_repo(
     "dx_gcc_toolchain",
     "dx_gradle",
     "dx_gradle_wrapper",
+    "dx_grpc_csharp_plugin",
     "dx_java17_classes_linux_arm64",
     "dx_java17_classes_linux_x86_64",
     "dx_java17_classes_macos_arm64",

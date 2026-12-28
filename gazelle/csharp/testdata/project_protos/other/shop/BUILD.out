@@ -12,8 +12,12 @@ protobuf_library(
 csharp_proto_library(
     name = "shop_proto_cs",
     proto = ":shop_proto",
+    services = ["cart.proto"],
     visibility = ["//visibility:public"],
-    deps = ["@nuget//google.protobuf"],
+    deps = [
+        "@nuget//google.protobuf",
+        "@nuget//grpc.core.api",
+    ],
 )
 
 starlark_library(

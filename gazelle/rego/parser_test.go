@@ -49,6 +49,44 @@ import data.after.raw
 	}
 }
 
+func TestParseRules(t *testing.T) {
+	const allow = "allow if {\n\tinput.ok\n}\n"
+	tests, others, both := ruleKinds{tests: true}, ruleKinds{others: true}, ruleKinds{tests: true, others: true}
+	for _, tc := range []struct {
+		name, src string
+		want      ruleKinds
+	}{
+		{"no rules", "package a\nimport rego.v1\n", ruleKinds{}},
+		{"plain rule", allow, others},
+		{"test", "test_ok if {\n\ttrue\n}\n", tests},
+		{"test beside a rule", allow + "test_ok if allow\n", both},
+		{"rule after a test", "test_ok if {\n\tx := {\"a\": [1]}\n}\n" + allow, both},
+		{"indented test", "  test_ok if true\n", tests},
+		{"assigned test", "test_ok := true\n", tests},
+		{"default test", "default test_ok := true\n", tests},
+		{"test for each case", "test_ok[note] if {\n\tsome note in [\"a\"]\n}\n", tests},
+		{"nested test", "auth.test_ok if true\n", tests},
+		{"quoted test", "auth[\"test_ok\"] if true\n", tests},
+		{"test with else", "test_ok if {\n\tfalse\n}\nelse := true\n", tests},
+		{"function", "test_ok(x) if x\n", others},
+		{"skipped test", "todo_test_ok if true\n", others},
+		{"other word", "testing if true\n", others},
+		{"call in a body", "allow if {\n\ttest_ok\n}\n", others},
+		{"body on the next line", "allow if\n\ttest_ok\n", others},
+		{"brace in a string", "allow if {\n\tx := \"}\"\n\ttest_ok\n}\n", others},
+		{"comment", "# test_ok if true\n" + allow, others},
+		{"raw string", "allow := `\ntest_ok if true\n`\n", others},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, src := range []string{tc.src, strings.ReplaceAll(tc.src, "\n", "\r\n")} {
+				if got := parseRules([]byte(src)); got != tc.want {
+					t.Errorf("parseRules(%q) = %+v, want %+v", src, got, tc.want)
+				}
+			}
+		})
+	}
+}
+
 func TestParseImportsNone(t *testing.T) {
 	if got := ParseImports([]byte("package a\nimport rego.v1\n")); len(got) != 0 {
 		t.Errorf("got %q, want none", got)

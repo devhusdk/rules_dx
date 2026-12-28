@@ -30,6 +30,7 @@ var sbtFrameworks = []common.SbtFramework{
 	{Import: "weaver", Package: "weaver.framework"},
 	{Import: "hedgehog", Package: "hedgehog.sbt"},
 	{Import: "minitest", Package: "minitest.runner"},
+	{Import: "verify", Package: "verify.runner"},
 	{Import: "org.junit", Package: "com.novocode.junit"},
 	{Import: "org.junit.jupiter", Package: "com.github.sbt.junit.jupiter.api"},
 	{Import: "org.scalacheck", Package: "org.scalacheck"},

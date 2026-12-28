@@ -291,6 +291,16 @@ def dump(root: str) -> str:
         warn=False,
     )
     project = project_class(settings)
+    parsed = {file.path for file in project.files}
+    found = import_module("ford.fortran_project").find_all_files(settings)
+    unread = sorted(
+        pathlib.Path(path).relative_to(root).as_posix()
+        for path in (str(source) for source in found)
+        if path not in parsed
+    )
+    if unread:
+        msg = f"FORD cannot read {', '.join(unread)}; see its warning above"
+        raise RuntimeError(msg)
     if not project.files:
         msg = "no Fortran source files found"
         raise RuntimeError(msg)

@@ -78,6 +78,22 @@ func TestParseCargoDefaults(t *testing.T) {
 	}
 }
 
+func TestCargoUnderscoreKeysAreNamed(t *testing.T) {
+	cases := map[string]string{
+		"[dev_dependencies]\nserde = \"1\"\n":                   "write dev-dependencies",
+		"[build_dependencies]\ncc = \"1\"\n":                    "write build-dependencies",
+		"[target.'cfg(unix)'.dev_dependencies]\nlibc = \"1\"\n": "write dev-dependencies",
+		"[lib]\nproc_macro = true\n":                            "write proc-macro",
+		"[[example]]\nname = \"e\"\ncrate_type = [\"rlib\"]\n":  "write crate-type",
+	}
+	for body, want := range cases {
+		source := "[package]\nname = \"demo\"\n" + body
+		if _, err := cargoTargetsOf(source); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: got %v, want %q", source, err, want)
+		}
+	}
+}
+
 func TestParseCargoFailsClosed(t *testing.T) {
 	cases := []string{
 		"[package]\nedition = \"2021\"\n",

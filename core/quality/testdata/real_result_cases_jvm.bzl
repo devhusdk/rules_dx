@@ -17,6 +17,7 @@ def _scalafix_dialect_case(name, source):
 JVM_CASES = [
     {
         "name": "real_result_pmd_clean",
+        "clean": [{"tool": "pmd", "path": "core/quality/testdata/jvmclean/Clean.java"}],
         "target": "//core/quality/testdata/jvmclean:java_clean",
         "config": "shared",
         "tool": "pmd",
@@ -27,6 +28,7 @@ JVM_CASES = [
     },
     {
         "name": "real_result_detekt_clean",
+        "clean": [{"tool": "detekt", "path": "core/quality/testdata/jvmclean/Clean.kt"}],
         "target": "//core/quality/testdata/jvmclean:kotlin_clean",
         "config": "shared",
         "tool": "detekt",

@@ -98,6 +98,7 @@ starlark_library(
         "metadata_tests.bzl",
         "tool_repo.bzl",
         "upstream_tests.bzl",
+        "wheel.bzl",
     ],
 )
 

@@ -44,7 +44,6 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 ## Workflow
 
 - Fresh clone or container: run `dx --version` first. It builds dx from source.
-- Cloud thread: work in the main folder, where your branch is already checked out. Skip the `dx worktree` step below; it refuses that branch.
 - Never pass `--announce_rc`. It prints the remote cache key.
 - CI: every check has one owning job. Reuse `.github/actions/`. No multi-line bash in workflows; call a tested script.
 - No `actions: write`? Submit a review with `gh api repos/devhusdk/rules_dx/pulls/<n>/reviews -f event=COMMENT -f body='/evidence platforms=["macos_arm64"] task=test scope=//pkg/...'`. It dispatches `evidence.yml` and replies with the run URL.
@@ -54,7 +53,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 
 <!-- dx:begin -->
 
-- Start: `dx worktree add <branch>`. Finish: `dx worktree release`. Work in the slot it prints, not in the main checkout.
+- Start: in a checkout only you use (a cloud session, a container, your tool's own worktree), work there. In a shared one, run `dx worktree add <branch>`, work in the slot it prints, then `dx worktree release`.
 - Fix first: `dx check --apply <paths>`.
 - Then verify: `dx test <paths>`.
 - Before a PR: `dx check <paths>`. CI runs the full gate.

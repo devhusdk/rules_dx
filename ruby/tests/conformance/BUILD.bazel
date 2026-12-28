@@ -130,6 +130,13 @@ ruby_test(
 )
 
 ruby_test(
+    name = "realpath_stub_test",
+    srcs = ["realpath_stub_test.rb"],
+    main = "realpath_stub_test.rb",
+    deps = ["@gems//minitest"],
+)
+
+ruby_test(
     name = "empty_benchmark_subject_test",
     srcs = ["empty_benchmark_test.rb"],
     main = "empty_benchmark_test.rb",

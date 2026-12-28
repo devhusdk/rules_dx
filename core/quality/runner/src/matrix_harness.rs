@@ -89,6 +89,8 @@ pub struct Manifest {
     pub producer: String,
     pub resolves: Vec<Mapping>,
     #[serde(default)]
+    pub rewrites: bool,
+    #[serde(default)]
     pub runner_failure: bool,
     pub runner_key: String,
     pub siblings: Vec<Mapping>,
@@ -958,6 +960,11 @@ pub fn validate_result(bytes: &[u8], manifest: &Manifest) -> Result<(), HarnessE
     if result.convergence != proto::Convergence::Stable as i32 {
         return Err(HarnessError::BadResult {
             detail: format!("convergence {} is not STABLE", result.convergence),
+        });
+    }
+    if manifest.rewrites && result.replacements.is_empty() {
+        return Err(HarnessError::BadResult {
+            detail: "the case must rewrite a file, but the result has no replacements".to_owned(),
         });
     }
     Ok(())

@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_zig_format_fail
+capability FORMAT
+stages 1
+stage zig_fmt classes=zig sources=matrix/zig_dirty.zig
+completed_rounds 2
+convergence STABLE
+initial 1
+initial ERROR zig_fmt - matrix/zig_dirty.zig - - fixable=true "file is not formatted"
+terminal 0
+replacements 1
+replacement matrix/zig_dirty.zig 18 42 " b: u32) u32 {\n    return a + b;\n"

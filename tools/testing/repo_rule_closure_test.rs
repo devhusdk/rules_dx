@@ -76,6 +76,11 @@ mod tests {
             "reads the tool configs of the workspace that DX_CONFIGS lists and DX_FAMILIES",
         ),
         (
+            "core/lock_repo.bzl",
+            "missing_lock_repo",
+            "always fails, so it makes no repository to cache",
+        ),
+        (
             "core/repo.bzl",
             "hub_repo",
             "hubs are read while other repositories fetch, so they stay uncached",

@@ -8,14 +8,14 @@ rust_test(
     name = "rules_test",
     srcs = ["rules_test.rs"],
     data = [
-        "//core/quality/configs/ast_grep:ban.yml",
-        "//core/quality/configs/ast_grep:config.yml",
+        "@dx_ast_grep//:ban.yml",
+        "@dx_ast_grep//:config.yml",
         "@dx_tools//:ast_grep",
     ],
     env = {
         "AST_GREP": "$(rootpath @dx_tools//:ast_grep)",
-        "BAN": "$(rootpath //core/quality/configs/ast_grep:ban.yml)",
-        "PACK": "$(rootpath //core/quality/configs/ast_grep:config.yml)",
+        "BAN": "$(rootpath @dx_ast_grep//:ban.yml)",
+        "PACK": "$(rootpath @dx_ast_grep//:config.yml)",
     },
     deps = [
         "//cli/test_scratch:dx_test_scratch",

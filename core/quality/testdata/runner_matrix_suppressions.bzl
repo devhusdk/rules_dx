@@ -127,7 +127,7 @@ SUPPRESSION_CASES = [
         source_class = "python",
         binary = _LINTERS["ast_grep"],
         generated = _ignores("banned", _REASON) | _python("banned", "blanket", "import os  # noqa\n") | _python("banned", "ty_blanket", "label: int = \"text\"  # ty: ignore\n"),
-        config = "//core/quality/configs/ast_grep:ban.yml",
+        config = "@dx_ast_grep//:ban.yml",
     ),
     matrix_case(
         name = "matrix_python_typecheck_ignores_with_reasons",

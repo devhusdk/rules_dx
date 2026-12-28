@@ -106,6 +106,7 @@ filegroup(
 
 exports_files(
     [
+        ".gitattributes",
         "all_languages.bzl",
         "biome_cfg/biome.json",
         "matrix/terraform_shared/dep.tf",

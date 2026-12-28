@@ -210,6 +210,7 @@
 			"host": true,
 			"supported": true,
 			"rust": "aarch64-pc-windows-msvc",
+			"rust_cross": "aarch64-pc-windows-gnullvm",
 			"c": "aarch64-pc-windows-msvc",
 			"names": {
 				"release": "windows_aarch64",
@@ -234,6 +235,7 @@
 			"host": true,
 			"supported": true,
 			"rust": "x86_64-pc-windows-msvc",
+			"rust_cross": "x86_64-pc-windows-gnullvm",
 			"c": "x86_64-pc-windows-msvc",
 			"names": {
 				"release": "windows_x86_64",

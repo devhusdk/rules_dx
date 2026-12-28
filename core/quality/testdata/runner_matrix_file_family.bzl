@@ -4464,6 +4464,23 @@ FILE_FAMILY_CASES = [
         toolfile_rels = ["dx-helm/context.json"],
     ),
     matrix_case(
+        name = "matrix_helm_trivy_lint_unrendered_fail",
+        capability = "lint",
+        tool = "trivy_config",
+        binary = "@dx_tools//:trivy",
+        source_class = "helm",
+        generated = {
+            "matrix/trivy_helm_unrendered/Chart.yaml": "apiVersion: v2\nname: app\nversion: 0.1.0\n",
+            "matrix/trivy_helm_unrendered/values.yaml": "other: cfg\n",
+            "matrix/trivy_helm_unrendered/templates/configmap.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ required \"name is required\" .Values.name }}\n",
+        },
+        stages = ["trivy_config;helm;matrix/trivy_helm_unrendered/Chart.yaml,matrix/trivy_helm_unrendered/values.yaml,matrix/trivy_helm_unrendered/templates/configmap.yaml"],
+        toolfile_tools = ["trivy_config"],
+        toolfile_srcs = [":helm_cfg/context_trivy_unrendered.json"],
+        toolfile_rels = ["dx-helm/context.json"],
+        runner_failure = True,
+    ),
+    matrix_case(
         name = "matrix_bicep_trivy_lint_pass",
         capability = "lint",
         tool = "trivy_config",

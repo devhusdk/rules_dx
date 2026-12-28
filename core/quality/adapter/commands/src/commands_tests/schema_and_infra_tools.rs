@@ -657,7 +657,6 @@ fn each_schema_and_infra_tool_runs_its_exact_argv() {
                 "json",
                 "--exit-code",
                 "0",
-                "--quiet",
                 "--skip-check-update",
                 "--disable-telemetry",
                 "--skip-version-check",

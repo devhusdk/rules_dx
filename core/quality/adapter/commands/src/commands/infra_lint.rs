@@ -48,7 +48,6 @@ const TRIVY_CONFIG_PREFIX: &[&str] = &[
     "json",
     "--exit-code",
     "0",
-    "--quiet",
     "--skip-check-update",
     "--disable-telemetry",
     "--skip-version-check",

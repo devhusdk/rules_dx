@@ -1,1 +1,4 @@
-function Get-Number($n) { $n }
+function Get-Number {
+    param($n)
+    $n
+}

@@ -2,15 +2,16 @@
 
 load("@rules_powershell//powershell:defs.bzl", _PwshInfo = "PwshInfo", _pwsh_binary = "pwsh_binary", _pwsh_library = "pwsh_library", _pwsh_test = "pwsh_test")
 load("//core:entry.bzl", "dx_require_srcs")
+load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:rlocation.bzl", "rlocation_path")
-load("//core:wrapper.bzl", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_declare_checked", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//powershell/private/quality:checks.bzl", "POWERSHELL_CHECKS", "POWERSHELL_SOURCE_SPECS")
 load("//tools/docs/powershell:aspect.bzl", "POWERSHELL_DOCS_ATTRS", "powershell_library_docs")
 load(":library.bzl", _powershell_source_library = "powershell_source_library")
 load(":test_main.bzl", "pwsh_test_main")
 
-visibility(["//powershell", "//powershell/private/coverage", "//powershell/private/ide", "//powershell/private/runfiles"])
+visibility(["//powershell", "//powershell/private/bench", "//powershell/private/coverage", "//powershell/private/ide", "//powershell/private/runfiles"])
 
 _DX_POWERSHELL_LIBRARY_PROVIDES = [
     _PwshInfo,
@@ -109,3 +110,10 @@ def powershell_test(name, *, srcs = None, deps = None, visibility = None, **kwar
     )
     deps = (deps or []) + [main]
     dx_wrap_test(name, _pwsh_test, _pwsh_forward_test, [main], quality_srcs = srcs, checks = POWERSHELL_CHECKS, visibility = visibility, deps = deps, **kwargs)
+
+_pwsh_bench_lib = dx_private_dep_rule(Label("//powershell/private/bench:dx_bench"), _DX_POWERSHELL_LIBRARY_PROVIDES, "Provides the DxBench module powershell_bench requires.")
+
+def powershell_bench(name, *, srcs = None, deps = None, tags = None, **kwargs):
+    """A powershell_test run by dx bench: the one file in srcs calls Invoke-DxBench with a dictionary of name and script block, which times each with a Stopwatch and writes dx-bench.json."""
+    dx_require_srcs("powershell_bench", name, srcs)
+    dx_lib_bench_test(name, _pwsh_bench_lib, powershell_test, dict(kwargs, srcs = srcs, deps = deps), tags = tags)

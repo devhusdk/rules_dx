@@ -176,6 +176,9 @@ test_suite(
     name = "fixture_tests",
     testonly = True,
     tests = [
+        "//fortran/tests/fixtures/bench:bench_report_test",
+        "//fortran/tests/fixtures/bench:sum_bench",
+        "//fortran/tests/fixtures/bench:sum_bench_default_size",
         "//fortran/tests/fixtures/fpm_package:source_dir_test",
         "//fortran/tests/fixtures/negative:declared_module_is_an_input_test",
         "//fortran/tests/fixtures/negative:sibling_module_is_an_input_test",

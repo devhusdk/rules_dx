@@ -1,7 +1,8 @@
 """The build check that a Perl program does not need C code of a CPAN distribution that was not compiled."""
 
 load("@rules_perl//perl:defs.bzl", "PerlInfo")
-load("//core:wrapper.bzl", "dx_pick_kwargs", "dx_run_environment", "dx_upstream_tags")
+load("//core:outputs.bzl", "dx_pick_kwargs")
+load("//core:wrapper.bzl", "dx_run_environment", "dx_upstream_tags")
 
 visibility(["//perl/private"])
 

@@ -8,30 +8,18 @@ package(default_visibility = VIS_CLI_DEPLOY_QUALITY)
 
 rust_library(
     name = "dx_sbom",
-    srcs = [
-        "src/cyclonedx.rs",
-        "src/lib.rs",
-    ],
-    compile_data = ["@dx_sbom_schemas//:spdx.schema.json"],
-    rustc_env = {
-        "DX_CYCLONEDX_SPDX_SCHEMA": "$(execpath @dx_sbom_schemas//:spdx.schema.json)",
-    },
+    srcs = ["src/lib.rs"],
     deps = all_crate_deps(normal = True),
 )
 
 rust_test(
     name = "dx_sbom_test",
     srcs = [
-        "src/cyclonedx.rs",
         "src/lib.rs",
         "src/tests.rs",
     ],
-    compile_data = ["@dx_sbom_schemas//:spdx.schema.json"],
     coverage_lib = ":dx_sbom",
     crate_name = "dx_sbom",
-    rustc_env = {
-        "DX_CYCLONEDX_SPDX_SCHEMA": "$(execpath @dx_sbom_schemas//:spdx.schema.json)",
-    },
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

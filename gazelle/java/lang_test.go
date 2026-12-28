@@ -494,3 +494,54 @@ func TestResolveMultiplatformSourceSets(t *testing.T) {
 		t.Fatalf("deps = %v, errors = %v", deps, lang.Errors())
 	}
 }
+
+func TestProgramsAndTestsRunWithTheRuntimeBundlesOfTheCatalog(t *testing.T) {
+	const (
+		lock    = `{"packages": {"com.h2database:h2": ["org.h2"]}}`
+		catalog = `[libraries]
+h2 = "com.h2database:h2:2.3.232"
+launcher = { module = "org.junit.platform:junit-platform-launcher", version = "1.12.0" }
+
+[bundles]
+runtime = ["h2"]
+testRuntime = ["launcher"]
+`
+		main = "package demo;\nclass Main {\n  public static void main(String[] args) {}\n}\n"
+		test = "package demo;\nimport org.junit.Test;\npublic class MainTest {}\n"
+	)
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{
+			Write: map[string]string{"maven_install.json": lock, "gradle/libs.versions.toml": catalog, "Main.java": main, "MainTest.java": test},
+			Notices: []string{
+				`java_binary "Main" in pkg/demo/BUILD.bazel: added @maven//:com_h2database_h2 to runtime_deps from the runtime and testRuntime bundles of the version catalog`,
+				`java_test "main_test" in pkg/demo/BUILD.bazel: added @maven//:com_h2database_h2, @maven//:org_junit_platform_junit_platform_launcher to runtime_deps from the runtime and testRuntime bundles of the version catalog`,
+			},
+			Resolved: `java_library(
+    name = "demo",
+    srcs = ["Main.java"],
+    visibility = ["//visibility:public"],
+)
+
+java_binary(
+    name = "Main",
+    main_class = "demo.Main",
+    runtime_deps = [
+        ":demo",
+        "@maven//:com_h2database_h2",
+    ],
+)
+
+java_test(
+    name = "main_test",
+    srcs = ["MainTest.java"],
+    test_class = "demo.MainTest",
+    runtime_deps = [
+        "@maven//:com_h2database_h2",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = [":demo"],
+)
+`,
+		},
+	)
+}

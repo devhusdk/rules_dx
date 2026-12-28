@@ -298,8 +298,12 @@ var writtenAttrs = map[string]attrCheck{
 		return SameExpr(value, rule.ExprFromValue([]string{"//" + args.Rel + ":__subpackages__"}))
 	}, "dx_tool_config")),
 	junitDepsAttr: ofKinds(func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+		rest := withoutRuntimeLabels(args.Config, args.Rel, value)
+		if list, literal := rest.(*build.ListExpr); literal && len(list.List) == 0 {
+			return true
+		}
 		return slices.ContainsFunc([][]string{jupiterPackages, kotestPackages, slices.Concat(kotestPackages, jupiterPackages)}, func(packages []string) bool {
-			return SameExpr(value, rule.ExprFromValue(junitPlatformLabels(args.Config, packages)))
+			return SameExpr(rest, rule.ExprFromValue(junitPlatformLabels(args.Config, packages)))
 		})
 	}, "java_test", "kotlin_test"),
 }

@@ -22,6 +22,7 @@ dx_platforms *  # generated from the host, no download
 dx_tools_registry *  # generated from the tool rows of the repo, no download
 dx_workspace *  # generated from the policy of the repo, no download
 llvm *  # every build fetches it
+package_metadata *  # core/wrapper.bzl declares <name>.sbom for every binary, which reads PackageMetadataInfo
 rules_apple build:flutter  # a Flutter app for iOS or macOS is an Apple bundle
 rules_cc *  # every build fetches it
 rules_dart build:flutter docs:flutter  # Flutter is Dart

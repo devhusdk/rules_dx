@@ -67,7 +67,11 @@ def chosen = { Map cache, configuration ->
     }
 }
 
-def libraryOf = { dependency, String name, String version, String unresolved ->
+def isRunBy = { List holders, boolean isTest ->
+    holders.any { it.name ==~ /(?i).*runtimeClasspath/ && it.name.toLowerCase().contains('test') == isTest }
+}
+
+def libraryOf = { dependency, List holders, String name, String version, String unresolved ->
     def artifact = dependency.artifacts.find()
     [
         artifact: name,
@@ -75,6 +79,8 @@ def libraryOf = { dependency, String name, String version, String unresolved ->
         exclusions: dependency.excludeRules.collect { "${it.group ?: '*'}:${it.module ?: '*'}".toString() }.sort(),
         group: dependency.group ?: '',
         packaging: artifact?.type,
+        runtime: isRunBy(holders, false),
+        test_runtime: isRunBy(holders, true),
         unresolved: unresolved,
         version: version ?: null,
     ]
@@ -119,13 +125,24 @@ def describe = { project ->
     def managed = [] as TreeSet
     def excluded = [] as TreeSet
     def unused = [] as TreeSet
+    def runtimeProjects = [] as TreeSet
+    def testProjects = [] as TreeSet
     all.each { configuration ->
         def isOnClasspath = configuration in used
         if (isOnClasspath) {
             excluded.addAll(configuration.excludeRules.collect { "${it.group ?: '*'}:${it.module ?: '*'}".toString() })
         }
         configuration.dependencies.each { dependency ->
-            if (dependency instanceof FileCollectionDependency) {
+            if (dependency instanceof ProjectDependency) {
+                def holders = ends.findAll { configuration in it.hierarchy }
+                def name = "${dependency.group ?: ''}:${dependency.name}".toString()
+                if (isRunBy(holders, false)) {
+                    runtimeProjects.add(name)
+                }
+                if (isRunBy(holders, true)) {
+                    testProjects.add(name)
+                }
+            } else if (dependency instanceof FileCollectionDependency) {
                 if (isOnClasspath) {
                     jars.addAll(dependency.files.files.findAll { it.isFile() }*.path)
                 }
@@ -142,7 +159,7 @@ def describe = { project ->
                 def unresolved = resolved || isFixed(dependency.version) ? null : holders.findResult { chosen(cache, it)[name]?.failure ?: chosen(cache, it)['']?.failure }
                 def version = isFixed(dependency.version) ? dependency.version : resolved?.version ?: dependency.version
                 def isBom = attribute(dependency, '.category') in ['platform', 'enforced-platform']
-                (isBom ? boms : libraries).add(libraryOf(dependency, resolved?.artifact ?: dependency.name, version, unresolved))
+                (isBom ? boms : libraries).add(libraryOf(dependency, holders, resolved?.artifact ?: dependency.name, version, unresolved))
             }
         }
         if (isOnClasspath && configuration.metaClass.respondsTo(configuration, 'getDependencyConstraints')) {
@@ -168,6 +185,8 @@ def describe = { project ->
         repositories: repositories.findAll { it instanceof MavenArtifactRepository && it.url.scheme != 'file' }.collect {
             new URI(it.url.scheme, null, it.url.host, it.url.port, it.url.path, null, null).toString()
         }.toSet(),
+        runtime_projects: runtimeProjects,
+        test_projects: testProjects,
         unused: unused,
     ]
 }

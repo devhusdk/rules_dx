@@ -3,16 +3,17 @@
 load("@rules_kotlin//kotlin:core.bzl", "kt_kotlinc_options")
 load("@rules_kotlin//kotlin:jvm.bzl", _kt_jvm_binary = "kt_jvm_binary", _kt_jvm_library = "kt_jvm_library", _kt_jvm_test = "kt_jvm_test")
 load("@rules_kotlin//kotlin/internal:defs.bzl", "KtJvmInfo")
-load("//core:wrapper.bzl", "dx_language_spec", "dx_pick_kwargs", "dx_warnings_as_errors", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:outputs.bzl", "dx_pick_kwargs")
+load("//core:wrapper.bzl", "dx_language_spec", "dx_warnings_as_errors", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//java/private:defs.bzl", "java_deploy_jar_target", "java_jmh_test")
 load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forward_rule", "jvm_test_forward_rule")
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench_generated")
-load("//java/private:kwargs.bzl", "junit_console_kwargs", "junit_runner_kwargs", "jvm_android_kwargs", "jvm_test_classes_kwargs")
+load("//java/private:kwargs.bzl", "java_select_at_17", "junit_console_kwargs", "junit_runner_kwargs", "jvm_android_kwargs", "jvm_test_classes_kwargs")
 load("//kotlin/private/quality:checks.bzl", "KOTLIN_CHECKS", "KOTLIN_SOURCE_SPECS")
 load("//tools/docs/kotlin:aspect.bzl", "KOTLIN_DOCS_ATTRS", "kotlin_library_docs")
 load(":javac_opts.bzl", "kotlin_javac_options")
-load(":kwargs.bzl", "kotlin_has_own_opts", "kotlin_kotlinc_opts_with_warnings_as_errors", "kotlin_test_class", "kotlin_test_entry_error", "kotlin_test_entry_kwargs")
+load(":kwargs.bzl", "kotlin_has_own_javac_opts", "kotlin_has_own_opts", "kotlin_kotlinc_opts_with_warnings_as_errors", "kotlin_test_class", "kotlin_test_entry_error", "kotlin_test_entry_kwargs")
 
 visibility(["//kotlin"])
 
@@ -25,10 +26,17 @@ _kotlin_forward_binary = jvm_binary_forward_rule(_KOTLIN)
 _kotlin_forward_test = jvm_test_forward_rule(_KOTLIN)
 
 def _kotlin_declare_warnings_as_errors_opts(name, kwargs):
-    """Declares the per-target options rules: javac's when javac_opts is set, kotlinc's when kotlinc_opts or warnings_as_errors is."""
+    """Declares the per-target options rules: javac's when javac_opts or kotlinc_opts is set, kotlinc's when kotlinc_opts or warnings_as_errors is."""
     common = dx_pick_kwargs(kwargs, ("tags", "testonly", "target_compatible_with"))
-    if kwargs.get("javac_opts") != None:
-        kotlin_javac_options(name = name + "_javac_opts", base = kwargs["javac_opts"], visibility = ["//visibility:private"], **common)
+    if kotlin_has_own_javac_opts(kwargs):
+        kotlin_javac_options(
+            name = name + "_javac_opts",
+            base = kwargs.get("javac_opts") or Label("//kotlin/private:javac_defaults"),
+            kotlinc_opts = kwargs.get("kotlinc_opts"),
+            release = java_select_at_17("17", ""),
+            visibility = ["//visibility:private"],
+            **common,
+        )
     if not kotlin_has_own_opts(kwargs):
         return
     kt_kotlinc_options(

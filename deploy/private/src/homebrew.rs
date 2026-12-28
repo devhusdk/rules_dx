@@ -618,7 +618,7 @@ mod tests {
                 dir,
                 "release.json",
                 format!(
-                    r#"{{"kind":"github","config":{{"deploy_name":"r","tag":"{tag}","asset_rlocs":["t-darwin-arm64.tar.gz"],"api_compat":"off","api_baseline":"registry","sign":"off"}}}}"#
+                    r#"{{"kind":"github","config":{{"deploy_name":"r","tag":"{tag}","asset_rlocs":["t-darwin-arm64.tar.gz"],"sign":"off"}}}}"#
                 ),
             ));
             logging_script(&dir.join("ruby"), "exit 0");
@@ -658,7 +658,7 @@ mod tests {
         fs::write(runfiles.join("t-darwin-arm64.tar.gz"), b"mac").expect("write asset");
         fs::write(
             runfiles.join("release.json"),
-            r#"{"kind":"github","config":{"deploy_name":"r","tag":"v1.2.3","asset_rlocs":["t-darwin-arm64.tar.gz"],"api_compat":"off","api_baseline":"registry","sign":"off"}}"#,
+            r#"{"kind":"github","config":{"deploy_name":"r","tag":"v1.2.3","asset_rlocs":["t-darwin-arm64.tar.gz"],"sign":"off"}}"#,
         )
         .expect("write release");
         drop(stub_tool(&runfiles, "gh-api-put"));
@@ -704,7 +704,7 @@ mod tests {
         fs::write(runfiles.join("t-darwin-arm64.tar.gz"), b"mac").expect("write asset");
         fs::write(
             runfiles.join("release.json"),
-            r#"{"kind":"github","config":{"deploy_name":"r","tag":"v1.2.3","asset_rlocs":["t-darwin-arm64.tar.gz"],"api_compat":"off","api_baseline":"registry","sign":"off"}}"#,
+            r#"{"kind":"github","config":{"deploy_name":"r","tag":"v1.2.3","asset_rlocs":["t-darwin-arm64.tar.gz"],"sign":"off"}}"#,
         )
         .expect("write release");
         drop(stub_tool(&runfiles, "gh-api-put"));
@@ -739,7 +739,7 @@ mod tests {
         fs::write(runfiles.join("t-linux-amd64.tar.gz"), b"lin").expect("write asset");
         fs::write(
             runfiles.join("release.json"),
-            r#"{"kind":"github","config":{"deploy_name":"r","tag":"v1.2.3","asset_rlocs":["t-linux-amd64.tar.gz"],"api_compat":"off","api_baseline":"registry","sign":"off"}}"#,
+            r#"{"kind":"github","config":{"deploy_name":"r","tag":"v1.2.3","asset_rlocs":["t-linux-amd64.tar.gz"],"sign":"off"}}"#,
         )
         .expect("write release");
         let outdir = scratch.path().join("out");

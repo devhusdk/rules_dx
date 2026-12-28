@@ -77,8 +77,7 @@ name is already used. Rename your target, or turn that check off with its tag.
 `dx docs` runs the pinned `dart doc` on every `flutter_library` with a `lib/`
 source. To build the docs of one library, run `bazel build //path:name.docs`.
 The docs use the Dart package name. Set `docs_package` on the library to use
-another one. `dart doc` is not available on `windows_arm64`, where
-there is no Flutter SDK.
+another one.
 
 ## Packaging
 
@@ -172,7 +171,13 @@ to `opt`, and apply it to the app's label attribute.
 ## Toolchain
 
 rules_dx registers the Flutter toolchains, so you need no setup to use the
-pinned SDK. To pick another version, add this to `MODULE.bazel`:
+pinned SDK.
+
+Flutter has no Windows arm64 SDK. On Windows arm64 you get the x64 SDK, which
+Windows runs emulated. A Windows desktop app built with it is an x64 app, not
+arm64.
+
+To pick another version, add this to `MODULE.bazel`:
 
 ```python
 flutter = use_extension("@rules_dx//flutter:extensions.bzl", "flutter")

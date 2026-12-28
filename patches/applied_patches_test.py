@@ -32,7 +32,11 @@ def pinned_patches(
 ) -> list[str]:
     """Return the path in patches/ of each patch that a pinned source names."""
     found: list[str] = []
-    for source in (*pins.get("sources", {}).values(), *pins.get("tools", {}).values()):
+    for source in (
+        *pins.get("archives", {}).values(),
+        *pins.get("sources", {}).values(),
+        *pins.get("tools", {}).values(),
+    ):
         labels = source.get("patches", [])
         assert isinstance(labels, list)
         found += [
@@ -146,6 +150,8 @@ class TestAppliedPatches:
         assert pinned_patches(pins) == ["x/a.patch", "y/b.patch"]
         tools = {"tools": {"z": {"patches": ["//patches:z/c.patch"]}}}
         assert pinned_patches(tools) == ["z/c.patch"]
+        archives = {"archives": {"w": {"patches": ["//patches:w/d.patch"]}}}
+        assert pinned_patches(archives) == ["w/d.patch"]
 
     def test_no_patch_edits_a_dropped_file(self) -> None:
         """Check no patch edits a file its archive drops."""

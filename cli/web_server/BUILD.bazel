@@ -20,6 +20,7 @@ python_test(
         ":web_server",
         "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
+        "@dx_pypi_fixtures//pytest_benchmark",
     ],
 )
 
@@ -33,6 +34,7 @@ python_test(
         "//core/quality/tools/python:link_directory",
         "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
+        "@dx_pypi_fixtures//pytest_benchmark",
     ],
 )
 

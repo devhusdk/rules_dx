@@ -2,7 +2,7 @@
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_fortran//fortran/private:providers.bzl", "FortranToolchainInfo")
-load("//core:platform_key.bzl", "macos_os_attr", "target_is_macos")
+load("//core:platform_key.bzl", "macos_os_attr", "target_is_macos", "target_is_windows", "windows_os_attr")
 load("//core/quality:fortran_flags.bzl", "MODULE_FLAG_FORMAT")
 
 visibility("public")
@@ -29,6 +29,11 @@ def deployment_flags(minimum_os):
     """Returns the Flang flags that pin Mach-O objects to the macOS deployment target the C++ link uses."""
     return ["-mmacos-version-min=" + minimum_os]
 
+def msvc_runtime_flags(features, compilation_mode):
+    """Returns the Flang flags that name the same MSVC CRT in each object as the C++ link uses."""
+    linkage = "static" if "static_link_msvcrt" in features else "dll"
+    return ["-fms-runtime-lib=" + linkage + ("_dbg" if compilation_mode == "dbg" else "")]
+
 def target_flags(triple, modules_dir):
     """Returns the Flang flags that compile for a target; Flang looks up a nested intrinsic module by the path it found, so "." is an intrinsic directory too."""
     return ["--target=" + triple, "-fintrinsic-modules-path", modules_dir, "-fintrinsic-modules-path", "."]
@@ -42,6 +47,8 @@ def _dx_fortran_toolchain_impl(ctx):
     if target_is_macos(ctx):
         xcode_config = ctx.attr._xcode_config[apple_common.XcodeVersionConfig]
         flags += deployment_flags(str(xcode_config.minimum_os_for_platform_type(apple_common.platform_type.macos)))
+    if target_is_windows(ctx):
+        flags += msvc_runtime_flags(ctx.features, ctx.var["COMPILATION_MODE"])
     info = FortranToolchainInfo(**toolchain_fields(compiler, archiver, all_files, ctx.attr.runtime[CcInfo], flags))
     return [platform_common.ToolchainInfo(fortran = info), info]
 
@@ -55,6 +62,7 @@ dx_fortran_toolchain = rule(
         "runtime": attr.label(mandatory = True, providers = [CcInfo], doc = "The flang-rt cc_library."),
         "target_triple": attr.string_list(mandatory = True, doc = "The one LLVM triple that Flang compiles for."),
         "_macos": macos_os_attr(),
+        "_windows_os": windows_os_attr(),
         "_xcode_config": attr.label(default = configuration_field(fragment = "apple", name = "xcode_config_label")),
     },
     fragments = ["apple"],

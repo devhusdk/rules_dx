@@ -2,8 +2,7 @@
 
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("//cli/web_server:server.bzl", "javascript_web_server")
-load("//javascript:defs.bzl", "javascript_test")
+load("//javascript:defs.bzl", "javascript_test", "javascript_web_server")
 
 visibility(["//astro/tests/fixtures/app", "//mdx/tests/fixtures/app", "//svelte/tests/fixtures/app", "//vue/tests/fixtures/app"])
 

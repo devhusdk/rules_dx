@@ -1,4 +1,3 @@
-load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:defs.bzl", "json_library")
 load("//core:deploy_pins.bzl", "ARCHIVES")

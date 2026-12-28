@@ -310,7 +310,14 @@ fn pub_main(
     registry_url: &str,
     argv: &[String],
 ) -> i32 {
-    pub_main_checked(env, package_rlocs, package_name, version, registry_url, argv)
+    pub_main_checked(
+        env,
+        package_rlocs,
+        package_name,
+        version,
+        registry_url,
+        argv,
+    )
 }
 
 pub(crate) fn pub_main_checked(

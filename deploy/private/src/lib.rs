@@ -375,7 +375,6 @@ mod tests {
         }
     }
 
-
     #[test]
     fn archive_launcher_stages_locally() {
         let scratch = scratch_dir();

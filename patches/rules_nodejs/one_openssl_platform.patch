@@ -1,0 +1,43 @@
+Upstream: held (bazel-contrib/rules_nodejs)
+Why: a Node.js download holds a copy of the OpenSSL headers for each of 21 platforms, 54 MB in all, and a compiler for the platform of the download reads one of them; the other copies are deleted, so they take no disk space and are no input of the actions that take the npm files
+
+--- a/nodejs/repositories.bzl
++++ b/nodejs/repositories.bzl
+@@ -42,6 +42,13 @@
+ 
+ NODE_EXTRACT_DIR = "bin/nodejs"
+ 
++_OPENSSL_ARCHS = {
++    "darwin_amd64": "darwin64-x86_64-cc",
++    "darwin_arm64": "darwin64-arm64-cc",
++    "linux_amd64": "linux-x86_64",
++    "linux_arm64": "linux-aarch64",
++}
++
+ GET_SCRIPT_DIR = """
+ # From stackoverflow.com
+ SOURCE="${BASH_SOURCE[0]}"
+@@ -102,6 +109,8 @@
+         sha256 = sha256,
+     )
+ 
++    _delete_unread_openssl_headers(repository_ctx, host_os)
++
+     repository_ctx.file("node_info", content = """# filename: {filename}
+ # strip_prefix: {strip_prefix}
+ # sha256: {sha256}
+@@ -114,6 +123,14 @@
+     # Return whether the download was reproducible
+     return sha256 != None
+ 
++def _delete_unread_openssl_headers(repository_ctx, host_os):
++    archs = repository_ctx.path(NODE_EXTRACT_DIR + "/include/node/openssl/archs")
++    if host_os not in _OPENSSL_ARCHS or not archs.get_child(_OPENSSL_ARCHS[host_os]).exists:
++        return
++    for arch in archs.readdir():
++        if arch.basename != _OPENSSL_ARCHS[host_os]:
++            repository_ctx.delete(arch)
++
+ def _prepare_node(repository_ctx):
+     """Sets up BUILD files and shell wrappers for the versions of Node.js, npm just set up.
+ 

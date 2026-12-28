@@ -192,6 +192,7 @@ impl Fetch for HttpFetch {
                 | dx_http::Error::Blocked(_)
                 | dx_http::Error::Transport { .. }
                 | dx_http::Error::TooLarge { .. }
+                | dx_http::Error::Tried(_)
                 | dx_http::Error::Write { .. }) => http_error(other),
             })
     }
@@ -1624,6 +1625,7 @@ fn http_error(error: dx_http::Error) -> DxError {
         }
         other @ (dx_http::Error::Transport { .. }
         | dx_http::Error::TooLarge { .. }
+        | dx_http::Error::Tried(_)
         | dx_http::Error::Write { .. }) => DxError::infra(other.to_string()),
     }
 }

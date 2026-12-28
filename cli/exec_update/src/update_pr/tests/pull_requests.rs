@@ -22,6 +22,7 @@ use crate::update_pr::tests::fixtures::scope;
 use crate::update_pr::tests::fixtures::set_plans;
 use core::cell::RefCell;
 use dx_adopt::dependency_sets::Ecosystem;
+use dx_adopt::dependency_sets::ResolvedSet;
 use dx_error::DxError;
 use dx_process::root_lock::ROOT_LOCK;
 use dx_testing::cli;
@@ -94,7 +95,8 @@ fn auto_merge_is_on_only_when_the_base_requires_a_check() {
     ] {
         let fx = fixture_at(PathBuf::new(), PathBuf::new(), "[]", fail);
         fx.requires_check.set(required);
-        let note = auto_merge_when_checked(fx.tools.forge.as_ref(), 7, "main", opened);
+        let note = auto_merge_when_checked(fx.tools.forge.as_ref(), 7, "main", opened)
+            .expect("auto-merge");
         let on = required && fail.is_none();
         assert_eq!(note.contains("auto-merge left off"), !on, "{note}");
         if let Some((_, reason)) = fail {
@@ -144,6 +146,33 @@ fn every_run_turns_auto_merge_off_on_an_open_pull_request_of_an_unchecked_base()
             branch: "main".to_owned(),
         };
         assert_eq!(asked, vec![on_base; runs.len()], "{listing}");
+    }
+}
+
+#[test]
+fn auto_merge_that_cannot_be_turned_off_fails_the_pull_request() {
+    let open = r#"[{"number":7,"headRefName":"dx-update/cargo"}]"#;
+    let mut below_level = rules();
+    below_level.automerge = None;
+    for (rules, required) in [(rules(), false), (below_level, true)] {
+        let fx = fixture_failing(open, None, Some(("merge", "GitHub answered 502")));
+        fx.requires_check.set(required);
+        let outcomes = publish(
+            &fx.work,
+            &fx.tools,
+            &plans_to("1.0.1"),
+            &scope(),
+            &rules,
+            &[],
+            &mut editing(fx.work.clone(), None),
+        )
+        .expect("publish");
+        let error = outcomes[0].result.clone().expect_err("still on");
+        for part in ["updated #7", "may still be on", "GitHub answered 502"] {
+            assert!(error.message().contains(part), "{error}");
+        }
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert_eq!(reported(&mut out, &mut err, &outcomes), 1);
     }
 }
 
@@ -1287,4 +1316,58 @@ fn other_push_rejections_still_fail() {
         "{err_text}"
     );
     assert_eq!(cli::next_steps(&err_text).len(), 1usize, "{err_text}");
+}
+
+#[test]
+fn a_package_the_lock_tool_also_moved_is_listed_and_counts_for_automerge() {
+    let lock = |serde: &str, dependency: &str| {
+        let source = "source = \"registry+https://github.com/rust-lang/crates.io-index\"";
+        format!(
+            "[[package]]\nname = \"serde\"\nversion = \"{serde}\"\n{source}\n\n[[package]]\nname = \"dep\"\nversion = \"{dependency}\"\n{source}\n"
+        )
+    };
+    let group = &plans_to("1.0.1")[0];
+    let chosen = group.items[0].candidate.clone();
+    for (moved, merges) in [("1.0.1", vec![(9, true)]), ("1.1.0", Vec::new())] {
+        let fx = fixture("[]");
+        let path = fx.work.join(Ecosystem::Cargo.lockfile());
+        fs::write(&path, lock(&chosen.current, "1.0.0")).expect("lock");
+        dx_test_git::commit_all(&fx.work, &fx.work, "lock");
+        let after = lock(&chosen.latest, moved);
+        let mut step = |words: &[String]| -> Result<(), DxError> {
+            if words.contains(&"--apply".to_owned()) {
+                fs::write(&path, &after).expect("lock");
+            }
+            Ok(())
+        };
+        let cargo = Rules {
+            sets: vec![ResolvedSet {
+                dir: String::new(),
+                ecosystem: Ecosystem::Cargo,
+                locks: vec![Ecosystem::Cargo.lockfile().to_owned()],
+                manifests: Vec::new(),
+                name: chosen.set.clone(),
+                repository: None,
+                unread: None,
+            }],
+            ..rules()
+        };
+        let _outcomes = publish(
+            &fx.work,
+            &fx.tools,
+            &plans_to("1.0.1"),
+            &scope(),
+            &cargo,
+            &[Ecosystem::Cargo.lockfile().to_owned()],
+            &mut step,
+        )
+        .expect("publish");
+        assert_eq!(fx.merges(), merges);
+        let listed = format!("- cargo:dep 1.0.0 -> {moved}\n");
+        let bodies = fx.calls().into_iter().filter_map(|call| match call {
+            ForgeCall::Create { body, .. } => Some(body),
+            _ => None,
+        });
+        assert!(bodies.into_iter().any(|body| body.contains(&listed)));
+    }
 }

@@ -11,12 +11,9 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
-	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"go.yaml.in/yaml/v3"
 )
-
-const stripAttr = "strip_import_prefix"
 
 func sourceFolder(pkg string) (module, set, folder string) {
 	dirs := strings.Split(pkg, "/")
@@ -33,7 +30,7 @@ func sourceFolder(pkg string) (module, set, folder string) {
 
 func (l *protoLang) importRoot(c *config.Config, pkg, written string) string {
 	_, _, folder := sourceFolder(pkg)
-	if written != "" && written != "/" && written != "/"+folder && within(pkg, stripRoot(written, pkg)) {
+	if written != "" && written != "/" && written != "/"+folder && within(pkg, common.StripRoot(written, pkg)) {
 		return written
 	}
 	if root := l.bufRoot(c, pkg); root != "" {
@@ -91,14 +88,6 @@ func within(pkg, root string) bool {
 	return root == "" || root == "." || pkg == root || strings.HasPrefix(pkg, root+"/")
 }
 
-func stripRoot(strip, pkg string) string {
-	root, absolute := strings.CutPrefix(strip, "/")
-	if !absolute {
-		root = path.Join(pkg, strip)
-	}
-	return path.Clean(root)
-}
-
 func (l *protoLang) importsFromRoot(c *config.Config, folder string) bool {
 	found := false
 	err := common.WalkFollow(os.DirFS(filepath.Join(c.RepoRoot, folder)), ".", func(name string, dir bool) error {
@@ -122,18 +111,6 @@ func (l *protoLang) importsFromRoot(c *config.Config, folder string) bool {
 		l.FailRead(folder, ".", err)
 	}
 	return found
-}
-
-func importPath(r *rule.Rule, pkg, file string) string {
-	strip := r.AttrString(stripAttr)
-	if strip == "" {
-		return file
-	}
-	root := stripRoot(strip, pkg)
-	if root == "." {
-		return file
-	}
-	return strings.TrimPrefix(file, root+"/")
 }
 
 func pickSourceFolder(from label.Label, providers, _, _ []label.Label) []label.Label {

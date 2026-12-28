@@ -149,6 +149,38 @@ func TestGenerateSkipsPackageManifests(t *testing.T) {
 	}
 }
 
+func TestGenerateFollowsTheSwiftModeOfThePackage(t *testing.T) {
+	manifest := func(tools, arguments string) string {
+		return "// swift-tools-version:" + tools + "\nimport PackageDescription\n\nlet package = Package(name: \"greet\"" + arguments + ")\n"
+	}
+	for _, tc := range []struct{ name, manifest, want string }{
+		{"tools 4.0", manifest("4.0", ""), `"4"`},
+		{"tools 4.2", manifest(" 4.2", ""), `"4.2"`},
+		{"tools 5", manifest(" 5.9", ""), `"5"`},
+		{"tools 6", manifest(" 6.0", ""), ""},
+		{"declared mode below the tools version", manifest("6.0", ", swiftLanguageModes: [.v5]"), `"5"`},
+		{"highest declared mode", manifest("5.9", `, swiftLanguageVersions: [.v4_2, .version("5")]`), `"5"`},
+		{"declared Swift 6", manifest("5.9", ", swiftLanguageVersions: [.v5, .v6]"), ""},
+		{"computed modes", manifest("5.9", ", swiftLanguageModes: modes"), ""},
+		{"no tools version", "import PackageDescription\nlet package = Package(name: \"greet\")\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.Rerun(t, NewLanguage, "", fixture.Step{
+				Write: map[string]string{"Package.swift": tc.manifest, "Greet.swift": "public let greeting = 1\n"},
+				Want:  map[string]string{"demo.language_mode": tc.want},
+			})
+		})
+	}
+}
+
+func TestGenerateKeepsAHandwrittenSwiftModeOutsideAPackage(t *testing.T) {
+	const build = "swift_library(\n    name = \"demo\",\n    srcs = [\"Greet.swift\"],\n    language_mode = \"5\",\n)\n"
+	fixture.Rerun(t, NewLanguage, build, fixture.Step{
+		Write: map[string]string{"Greet.swift": "public let greeting = 1\n"},
+		Want:  map[string]string{"demo.language_mode": `"5"`},
+	})
+}
+
 func TestGenerateSkipsPackagePlugins(t *testing.T) {
 	const plugin = "import Foundation\nimport PackagePlugin\n\n@main\nstruct Docs: CommandPlugin {}\n"
 	fixture.Rerun(t, NewLanguage, "",

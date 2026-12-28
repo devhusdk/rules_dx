@@ -83,6 +83,7 @@ fn of_a_workspace_without_tests_passes() {
         raw_bep: Some(Vec::new()),
         ..Harness::new("test-no-tests-workspace")
     };
+    harness.query.script_stdout("");
     let (code, out, err) = harness.run(&["test", "--output=text", "//..."]);
     assert_eq!(code, 0i32, "{out}{err}");
     assert!(
@@ -100,6 +101,7 @@ fn of_a_workspace_without_tests_reports_a_notice_in_json() {
         raw_bep: Some(Vec::new()),
         ..Harness::new("test-no-tests-workspace-json")
     };
+    harness.query.script_stdout("");
     let (code, out, err) = harness.run(&["test", "--output=json", "//..."]);
     assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(
@@ -116,6 +118,7 @@ fn of_a_workspace_without_tests_still_writes_the_reports() {
         raw_bep: Some(Vec::new()),
         ..Harness::new("test-no-tests-reports")
     };
+    harness.query.script_stdout("");
     fs::write(harness.workspace.join("out.xml"), "stale").expect("stale report");
     let (code, out, err) = harness.run(&[
         "test",
@@ -134,4 +137,54 @@ fn of_a_workspace_without_tests_still_writes_the_reports() {
     )
     .expect("results json");
     assert_eq!(results["results"], serde_json::json!([]));
+}
+
+fn every_test_filtered(name: &str) -> Harness {
+    let harness = Harness {
+        bazel_code: 4,
+        raw_bep: Some(Vec::new()),
+        ..Harness::new(name)
+    };
+    harness.query.script_stdout("//a:t\n");
+    harness
+}
+
+#[test]
+fn of_a_filter_that_removes_every_test_fails() {
+    let harness = every_test_filtered("test-all-filtered");
+    let (code, out, err) = harness.run(&["test", "--output=text", "//..."]);
+    assert_eq!(code, 4i32, "{out}{err}");
+    assert!(
+        err.contains("dx: no_tests: a test filter removed every test"),
+        "{err}"
+    );
+}
+
+#[test]
+fn of_a_filter_that_removes_every_test_reports_an_error_in_json() {
+    let harness = every_test_filtered("test-all-filtered-json");
+    let (code, out, err) = harness.run(&["test", "--output=json", "//..."]);
+    assert_eq!(code, 4i32, "{out}{err}");
+    assert_eq!(event_codes(&json_events(&out)), ["no_tests"], "{out}");
+    assert_eq!(
+        json_events(&out)
+            .iter()
+            .find(|event| event["event"] == "command_finished")
+            .map(|event| event["results_complete"].clone()),
+        Some(serde_json::json!(true)),
+        "{out}"
+    );
+}
+
+#[test]
+fn of_a_workspace_that_cannot_be_queried_does_not_pass() {
+    let harness = Harness {
+        bazel_code: 4,
+        raw_bep: Some(Vec::new()),
+        ..Harness::new("test-no-tests-unqueried")
+    };
+    harness.query.script_failure(7, "ERROR: broken");
+    let (code, out, err) = harness.run(&["test", "--output=text", "//..."]);
+    assert_ne!(code, 0i32, "{out}{err}");
+    assert!(!err.contains("has no test targets"), "{err}");
 }

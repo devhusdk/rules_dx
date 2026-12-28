@@ -16,6 +16,7 @@ use dx_plan::args::{BuildMode, Invocation};
 use dx_plan::plan::{plan_run, shell_join};
 use dx_plan::resolve::{QueryRunner, exclude, resolve, run_label_query_file};
 use dx_process::{Runner, operational_code};
+use dx_process_core::lifecycle::STOP_SIGNALS;
 use std::fs;
 
 const DEFAULT_SECONDS: u64 = 60;
@@ -202,6 +203,12 @@ fn fuzz_targets(
             dx_output::write_stderr(err, format_args!("Fuzzing {label} for {seconds}s\n"));
         }
         let exit = run_bazel_app(invocation, out, err, workspace, runner, &plan.argv, &[])?;
+        if exit
+            .signal
+            .is_some_and(|signal| STOP_SIGNALS.contains(&signal))
+        {
+            return Ok(exit.code);
+        }
         let code = match (exit.signal, exit.code) {
             (None, 0i32) => continue,
             (None, CRASH_EXIT) => report_crash(invocation, workspace, out, err, label, &dir)?,
@@ -446,6 +453,24 @@ mod tests {
             assert_eq!(run.code, 0i32, "{run:?}");
             assert_eq!(*harness.query.expressions.borrow(), [want]);
         }
+    }
+
+    #[test]
+    fn a_stop_signal_ends_the_command_before_the_next_target() {
+        let harness = Harness {
+            app_signal: Some(2),
+            ..Harness::new("fuzz-stopped")
+        };
+        harness
+            .query
+            .outputs
+            .borrow_mut()
+            .push(labels("//fixture:a\n//fixture:b\n"));
+        let (code, _, err) = harness.run(&["fuzz", "//..."]);
+        assert_eq!(code, 130i32, "{err}");
+        assert!(err.contains("Fuzzing //fixture:a"), "{err}");
+        assert!(!err.contains("//fixture:b"), "{err}");
+        assert!(stderr_diagnostics(&err).is_empty(), "{err}");
     }
 
     #[test]

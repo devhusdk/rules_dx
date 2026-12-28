@@ -45,6 +45,26 @@ _ATTRS = {
 
 _CFG = None if "go" in SETTINGS_OFF else _before_go_transition
 
+_DEP_GROUP = str(Label("@rules_py//uv/private/constraints/dep_group:dep_group"))
+_DEP_GROUP_BASELINE = str(Label("@rules_py//uv/private/constraints/dep_group:baseline"))
+_BASELINE_UNSET = "<unset>"
+
+def _before_dep_group_transition_impl(settings, _attr):
+    """Matches reset_dep_group_transition of rules_py, whose .bzl file would make every //config user fetch rules_py."""
+    baseline = settings[_DEP_GROUP_BASELINE]
+    return {
+        _DEP_GROUP: settings[_DEP_GROUP] if baseline == _BASELINE_UNSET else baseline,
+        _DEP_GROUP_BASELINE: _BASELINE_UNSET,
+    }
+
+_before_dep_group_transition = transition(
+    implementation = _before_dep_group_transition_impl,
+    inputs = [_DEP_GROUP, _DEP_GROUP_BASELINE],
+    outputs = [_DEP_GROUP, _DEP_GROUP_BASELINE],
+)
+
+_HELPER_CFG = None if "python" in SETTINGS_OFF else _before_dep_group_transition
+
 dx_quality_tool = rule(
     implementation = _dx_quality_tool_impl,
     attrs = _ATTRS,
@@ -72,7 +92,8 @@ check_helper = rule(
     attrs = {
         "binary": attr.label(allow_files = True, mandatory = True, doc = "The target the checks use."),
     },
-    doc = "Wraps a target that checks need beside their tools; it is built in the configuration of the helper_attr that names it.",
+    cfg = _HELPER_CFG,
+    doc = "Wraps a target that checks need beside their tools; it is built in the configuration of the helper_attr that names it, without the dep_group of a Python check.",
 )
 
 def helper_attr(name, cfg = "exec", doc = ""):

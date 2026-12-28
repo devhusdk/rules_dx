@@ -261,6 +261,7 @@ fn fetch_message(request: &Request<'_>, staged: &Path, error: HttpError) -> Stri
             format!("cannot write {}: {message}", staged.display())
         }
         HttpError::Blocked(message) => message,
+        error @ HttpError::Tried(_) => format!("{error}{NEXT_STEP}"),
         HttpError::Config(message) => format!("{message}{NEXT_STEP}"),
     }
 }

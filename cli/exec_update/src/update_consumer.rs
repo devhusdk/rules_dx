@@ -102,6 +102,11 @@ pub(super) fn execute_configured(
             roll_back_failed(&mut outcomes, apply, workspace, &target.set.name);
         }
     }
+    if let Some(message) = missing_root_lock(&outcomes, guard.is_some(), workspace, invocation)
+        && let Err(exit) = Chosen::unchecked(message).emit_gaps(invocation.output, out)
+    {
+        return exit;
+    }
     let root = match guard {
         Some(apply) => settle_root_lock(&outcomes, apply, runner, workspace, invocation, err),
         None => check_root_lock(runner, workspace, invocation),
@@ -173,6 +178,32 @@ fn roll_back_failed(outcomes: &mut Outcomes, guard: &ApplyGuard, workspace: &Pat
     }
 }
 
+fn any_updated(outcomes: &Outcomes) -> bool {
+    outcomes
+        .attempted
+        .iter()
+        .any(|outcome| outcome.status == SetStatus::Updated)
+}
+
+fn missing_root_lock(
+    outcomes: &Outcomes,
+    applies: bool,
+    workspace: &Path,
+    invocation: &Invocation,
+) -> Option<String> {
+    let due = invocation.targets.is_empty() || (applies && any_updated(outcomes));
+    let absent = matches!(workspace.join(root_lock::ROOT_LOCK).try_exists(), Ok(false));
+    if invocation.offline || !(due && absent) {
+        return None;
+    }
+    let verb = if applies { "updated" } else { "checked" };
+    Some(format!(
+        "not {verb}: {} does not exist; `{}` creates it",
+        root_lock::ROOT_LOCK,
+        shell::join(&root_lock::argv(&lock_refresh_head(invocation)))
+    ))
+}
+
 fn settle_root_lock(
     outcomes: &Outcomes,
     guard: &ApplyGuard,
@@ -181,10 +212,7 @@ fn settle_root_lock(
     invocation: &Invocation,
     err: &mut dyn Write,
 ) -> Option<RootOutcome> {
-    let applied = outcomes
-        .attempted
-        .iter()
-        .any(|outcome| outcome.status == SetStatus::Updated);
+    let applied = any_updated(outcomes);
     if !applied {
         super::report_restored(err, &guard.restore_root(workspace));
     }
@@ -536,6 +564,7 @@ const fn settings_status(error: &dependency_sets::DependencySetsError) -> SetSta
         dependency_sets::DependencySetsError::Read { .. }
         | dependency_sets::DependencySetsError::NotUtf8 { .. }
         | dependency_sets::DependencySetsError::InvalidToml { .. }
+        | dependency_sets::DependencySetsError::InvalidYaml { .. }
         | dependency_sets::DependencySetsError::Module { .. }
         | dependency_sets::DependencySetsError::InvalidName { .. }
         | dependency_sets::DependencySetsError::EscapingPath { .. }

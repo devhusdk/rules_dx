@@ -187,8 +187,12 @@ fn run(args: Vec<String>) -> Result<(), Error> {
     graph.retain_owned(&targets);
     let identities = cc_context::read_identities(&identity_paths)?;
     let commands = graph.compile_commands(&PathBuf::from(&execroot), &identities)?;
-    if commands.is_empty() {
-        return Err(Error::Usage("aquery returned no compile action".to_owned()));
+    let unchecked = graph.without_compile(&targets);
+    if !unchecked.is_empty() {
+        return Err(Error::Usage(format!(
+            "aquery returned no compile action for {}",
+            unchecked.join(", ")
+        )));
     }
     let qualified = cc_context::qualify(&graph, &commands)?;
 

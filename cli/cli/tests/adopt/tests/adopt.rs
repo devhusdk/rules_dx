@@ -551,7 +551,10 @@ fn init_works_in_a_folder_that_an_outer_repository_ignores() {
 
 #[test]
 fn a_registry_of_the_workspace_keeps_the_lock_refreshing() {
-    for (name, words) in [("update", &["update", "--apply"][..]), ("generate", GENERATE)] {
+    for (name, words) in [
+        ("update", &["update", "--apply"][..]),
+        ("generate", GENERATE),
+    ] {
         let (_guard, root, home) = setup(&format!("adopt-private-{name}"));
         locked_module(&root);
         write(&root.join(".bazelrc"), PRIVATE);

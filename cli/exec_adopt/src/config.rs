@@ -365,7 +365,13 @@ pub(super) fn execute_config(
                 Err(error) => return fail(out, err, &error),
             }
         }
-        _ => return fail(out, err, &DxError::usage("expected diff or override and a tool")),
+        _ => {
+            return fail(
+                out,
+                err,
+                &DxError::usage("expected diff or override and a tool"),
+            );
+        }
     };
     if let Err(code) = result {
         return code;

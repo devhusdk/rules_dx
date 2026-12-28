@@ -164,6 +164,24 @@ fn prune_drops_bazel_versions_no_checkout_names() {
 }
 
 #[test]
+fn a_bazel_version_that_cannot_be_deleted_is_listed_again() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, home) = bazelisk_host(&fixture, "9.1.0\n");
+    let old = bazel_binary(&home, "bazelbuild", "9.0.0", "bb");
+    host.stick(&old);
+    let failed = ops::prune(&pool, &host, true, false, None).expect("apply");
+    assert_eq!(failed.skipped_bases.len(), 1);
+    assert_eq!(
+        bazel_rows(&ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan")),
+        vec![old.clone()]
+    );
+    host.unstick();
+    let _unused = ops::prune(&pool, &host, true, false, None).expect("retry");
+    assert!(!old.exists());
+}
+
+#[test]
 fn every_checkout_of_every_pool_keeps_its_bazel_version() {
     let fixture = Fixture::new();
     let pool = fixture.pool();

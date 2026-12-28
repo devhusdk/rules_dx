@@ -179,6 +179,7 @@ pub(crate) struct Flags {
     pub capabilities: bool,
     pub ci: Option<Ci>,
     pub clean_bazel: bool,
+    pub clean_disk: bool,
     pub color: Option<String>,
     pub compare: Option<String>,
     pub coverage: bool,
@@ -713,6 +714,13 @@ flag_group! {
 }
 
 flag_group! {
+    CleanDiskFlag, {
+        #[arg(long = "disk", overrides_with = "clean_disk", conflicts_with_all = ["clean_bazel", "expunge"], help = "Instead, list old slots, Bazel output bases and downloads to delete, or delete them with --apply (not with --bazel or --expunge)")]
+        clean_disk: bool,
+    }
+}
+
+flag_group! {
     PruneFlag, {
         #[arg(long, overrides_with = "prune", help = "Remove dependencies that no target uses from the manifests (needs --apply)")]
         prune: bool,
@@ -893,7 +901,7 @@ flag_group! {
             value_name = "DAYS",
             overrides_with = "download_age",
             value_parser = clap::value_parser!(u32).range(..=36_500),
-            help = "List repository cache downloads unused for this many days, or delete them with --apply (prune only; default 30; max 36500)"
+            help = "List repository cache downloads unused for this many days, or delete them with --apply (needs --disk; default 30; max 36500)"
         )]
         download_age: Option<u32>,
     }
@@ -901,7 +909,7 @@ flag_group! {
 
 flag_group! {
     BasesFlag, {
-        #[arg(long, overrides_with = "bases", help = "List every free slot's output base that Bazel placed, or delete them with --apply (prune only)")]
+        #[arg(long, overrides_with = "bases", help = "List every free slot's output base that Bazel placed, or delete them with --apply (needs --disk)")]
         bases: bool,
     }
 }
@@ -1124,6 +1132,10 @@ command_args! {
         output: OutputFlag,
         bazel: CleanBazelFlag,
         expunge: ExpungeFlag,
+        disk: CleanDiskFlag,
+        apply: ApplyFlag,
+        bases: BasesFlag,
+        download_age: DownloadAgeFlag,
     };
     Update => 14, SelectorTail, {
         output: OutputFlag,
@@ -1177,12 +1189,9 @@ command_args! {
     Worktree => 22, ActionTail, {
         output: OutputFlag,
         path_only: PathOnlyFlag,
-        apply: ApplyFlag,
         create: CreateFlag,
         force: ForceFlag,
         disk: DiskFlag,
-        bases: BasesFlag,
-        download_age: DownloadAgeFlag,
     };
     Fuzz => 23, ScopeTail, {
         output: OutputFlag,

@@ -93,6 +93,9 @@
       "version": "2.11.4"
     },
     "php_fuzzer": {
+      "patches": [
+        "//patches:php_fuzzer/test_runner.patch"
+      ],
       "sha256": "7cc455e6d51db668c2c6d753fdc14158f2d442b8c48678d5b79dce071416f6e6",
       "strip_prefix": "PHP-Fuzzer-0.0.11",
       "urls": [

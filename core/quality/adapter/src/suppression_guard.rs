@@ -1,6 +1,8 @@
 use quality_finding::common::{FileFinding, ParseError, finding};
 use regex::{Captures, Regex};
 use serde::Deserialize as _;
+use std::iter::successors;
+use std::ops::Range;
 use std::sync::LazyLock;
 use yaml_serde::{Deserializer, Value};
 
@@ -9,8 +11,16 @@ use crate::{ColumnEncoding, Finding, PlacementText, TextPosition, ToolSeverity};
 
 const TOOL: &str = "ast_grep";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Beside {
+    Above,
+    Around,
+    Never,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Form {
+    pub beside: Beside,
     pub enforced: bool,
     pub parsed: &'static [&'static str],
     pub pattern: &'static str,
@@ -128,6 +138,70 @@ const COMMENTS: &[Comments] = &[
     },
 ];
 
+struct Remarks {
+    comment: &'static str,
+    other: &'static str,
+    suffixes: &'static [&'static str],
+}
+
+const REMARKS: &[Remarks] = &[
+    Remarks {
+        comment: r"//[^\n]*|/\*(?:[^*]|\*+[^*/])*\*+/",
+        other: r"///|//!|/\*[*!]",
+        suffixes: &[".java", ".kt", ".kts", ".qml", ".sc", ".scala", ".swift"],
+    },
+    Remarks {
+        comment: r"//[^\n]*|\(\*(?:[^*]|\*+[^*)])*\*+\)",
+        other: r"///|\(\*\*",
+        suffixes: &[".fs", ".fsx", ".ml", ".mli"],
+    },
+    Remarks {
+        comment: r"#[^\n]*",
+        other: "#!",
+        suffixes: &[
+            ".cmake",
+            ".ex",
+            ".exs",
+            ".rego",
+            ".yaml",
+            ".yml",
+            "CMakeLists.txt",
+        ],
+    },
+    Remarks {
+        comment: r"%[^\n]*",
+        other: r"%+\s*@",
+        suffixes: &[".erl", ".hrl"],
+    },
+    Remarks {
+        comment: r"--[^\n]*|\{-(?:[^-]|-+[^-}])*-+\}",
+        other: r"--+\s*[|^]|\{-\s*[|^#]",
+        suffixes: &[".hs"],
+    },
+];
+
+struct Remark {
+    above: Regex,
+    comment: Regex,
+    other: Regex,
+    suffixes: &'static [&'static str],
+}
+
+static REMARK: LazyLock<Vec<Remark>> = LazyLock::new(|| {
+    REMARKS
+        .iter()
+        .filter_map(|remarks| {
+            let comment = remarks.comment;
+            Some(Remark {
+                above: Regex::new(&format!(r"(?:^|\n)[ \t]*({comment})[ \t\r]*$")).ok()?,
+                comment: Regex::new(comment).ok()?,
+                other: Regex::new(&format!(r"^(?:{})|lint:?\s*enable", remarks.other)).ok()?,
+                suffixes: remarks.suffixes,
+            })
+        })
+        .collect()
+});
+
 struct Bounds {
     ends: Regex,
     starts: Regex,
@@ -229,12 +303,10 @@ pub fn suppression_guard(file: &str, source: &str, banned: bool) -> Vec<FileFind
 pub fn without_reasoned(mut entry: FileFinding, source: &str) -> Option<FileFinding> {
     let rule = &entry.finding.rule_id;
     let base = base_name(&entry.file);
-    let Some(bounds) = BOUNDS.iter().find(|bounds| named(bounds.suffixes, base)) else {
+    let Some(reported) = reported_range(source, &entry.finding) else {
         return Some(entry);
     };
-    let Some(text) = reported_text(source, &entry.finding) else {
-        return Some(entry);
-    };
+    let text = source.get(reported.clone()).unwrap_or_default();
     let known: Vec<&Finder> = FINDERS
         .iter()
         .filter(|finder| named(finder.form.parsed, base) || named(finder.form.unparsed, base))
@@ -249,14 +321,42 @@ pub fn without_reasoned(mut entry: FileFinding, source: &str) -> Option<FileFind
                 return Some(entry);
             };
             let marker_end = marker.get(0).map_or(0, |whole| whole.end());
-            let end = known
-                .iter()
-                .filter_map(|next| next.marker.captures_at(text, marker_end))
-                .filter_map(|next| marker_start(&next))
-                .min()
-                .unwrap_or(text.len());
-            let after = text.get(marker_end..end).unwrap_or_default();
-            if !gives_reason(reason, bounds, &marker, after) {
+            let passes = if finder.form.beside == Beside::Never {
+                let end = known
+                    .iter()
+                    .filter_map(|next| next.marker.captures_at(text, marker_end))
+                    .filter_map(|next| marker_start(&next))
+                    .min()
+                    .unwrap_or(text.len());
+                let after = text.get(marker_end..end).unwrap_or_default();
+                BOUNDS
+                    .iter()
+                    .find(|bounds| named(bounds.suffixes, base))
+                    .is_some_and(|bounds| gives_reason(reason, bounds, &marker, after))
+            } else {
+                let after = text.get(marker_end..).unwrap_or_default();
+                reason.find(after).is_some_and(|rules| {
+                    let read = reported.start + marker_end + rules.end();
+                    let end = if entry.finding.end.is_some() {
+                        read.max(reported.end)
+                    } else {
+                        read
+                    };
+                    REMARK
+                        .iter()
+                        .find(|remark| named(remark.suffixes, base))
+                        .is_some_and(|remark| {
+                            reason_beside(
+                                finder.form.beside,
+                                remark,
+                                &known,
+                                source,
+                                &(reported.start..end),
+                            )
+                        })
+                })
+            };
+            if !passes {
                 finder
                     .form
                     .reasonless
@@ -267,6 +367,37 @@ pub fn without_reasoned(mut entry: FileFinding, source: &str) -> Option<FileFind
         }
     }
     (!reasoned).then_some(entry)
+}
+
+fn reason_beside(
+    beside: Beside,
+    remark: &Remark,
+    known: &[&Finder],
+    source: &str,
+    ignore: &Range<usize>,
+) -> bool {
+    let is_reason = |comment: &str| {
+        comment.chars().any(char::is_alphabetic)
+            && !remark.other.is_match(comment)
+            && !known.iter().any(|finder| finder.marker.is_match(comment))
+    };
+    let before = source.get(..ignore.start).unwrap_or_default();
+    let above = before
+        .rfind('\n')
+        .and_then(|line_end| source.get(..line_end))
+        .and_then(|lines| remark.above.captures(lines))
+        .and_then(|found| found.get(1));
+    if above.is_some_and(|comment| is_reason(comment.as_str())) {
+        return true;
+    }
+    let after = source.get(ignore.end..).unwrap_or_default();
+    let line = after.lines().next().unwrap_or_default();
+    beside == Beside::Around
+        && successors(remark.comment.find(line), |quoted| {
+            remark.comment.find_at(line, quoted.start() + 1)
+        })
+        .find(|comment| !line.get(..comment.start()).is_some_and(quoted))
+        .is_some_and(|comment| is_reason(comment.as_str()))
 }
 
 fn marker_start(found: &Captures<'_>) -> Option<usize> {
@@ -305,7 +436,7 @@ fn before<'text>(sign: &Regex, text: &'text str) -> &'text str {
         .unwrap_or(text)
 }
 
-fn reported_text<'source>(source: &'source str, finding: &Finding) -> Option<&'source str> {
+fn reported_range(source: &str, finding: &Finding) -> Option<Range<usize>> {
     let text = PlacementText::new(source).ok()?;
     let start =
         text.line_col_to_byte(finding.start.line, finding.start.column, finding.encoding)?;
@@ -313,7 +444,8 @@ fn reported_text<'source>(source: &'source str, finding: &Finding) -> Option<&'s
         Some(end) => text.line_col_to_byte(end.line, end.column, finding.encoding)?,
         None => text.line_end_to_byte(finding.start.line)?,
     };
-    source.get(usize::try_from(start).ok()?..usize::try_from(end).ok()?)
+    let range = usize::try_from(start).ok()?..usize::try_from(end).ok()?;
+    source.get(range.clone()).map(|_| range)
 }
 
 fn base_name(file: &str) -> &str {
@@ -530,21 +662,30 @@ mod tests {
         let forms: usize = MARKERS.iter().map(|markers| markers.forms.len()).sum();
         assert_eq!(FINDERS.len(), forms);
         assert_eq!(BOUNDS.len(), COMMENTS.len());
+        assert_eq!(REMARK.len(), REMARKS.len());
     }
 
     #[test]
     fn every_file_type_that_takes_a_reason_has_its_comment_signs() {
-        for suffix in MARKERS
+        for form in MARKERS
             .iter()
             .flat_map(|markers| markers.forms)
             .filter(|form| !form.reason.is_empty())
-            .flat_map(|form| form.parsed.iter().chain(form.unparsed))
         {
-            let signs = COMMENTS
-                .iter()
-                .filter(|comments| comments.suffixes.contains(suffix))
-                .count();
-            assert_eq!(signs, 1, "{suffix}");
+            for suffix in form.parsed.iter().chain(form.unparsed) {
+                let signs = if form.beside == Beside::Never {
+                    COMMENTS
+                        .iter()
+                        .filter(|comments| comments.suffixes.contains(suffix))
+                        .count()
+                } else {
+                    REMARKS
+                        .iter()
+                        .filter(|remarks| remarks.suffixes.contains(suffix))
+                        .count()
+                };
+                assert_eq!(signs, 1, "{suffix}");
+            }
         }
     }
 
@@ -796,6 +937,380 @@ mod tests {
             ),
         ] {
             assert_eq!(judged(file, tool, comment), None, "{comment}");
+        }
+    }
+
+    fn beside(file: &str, tool: &str, source: &str, ignore: &str) -> Option<String> {
+        let start = source.find(ignore).expect("the ignore is in the source");
+        let line_start = source[..start].rfind('\n').map_or(0, |end| end + 1);
+        let line = u64::try_from(source[..start].matches('\n').count()).unwrap() + 1;
+        let column = u64::try_from(start - line_start).unwrap() + 1;
+        let width = u64::try_from(ignore.len()).unwrap();
+        let parsed = MARKERS
+            .iter()
+            .flat_map(|markers| markers.forms)
+            .any(|form| named(form.parsed, file));
+        let mut entry = finding(
+            TOOL,
+            file,
+            format!("{tool}_suppression"),
+            UNTOUCHED.to_owned(),
+            ToolSeverity::Error,
+            TextPosition { column, line },
+            ColumnEncoding::Utf8,
+        );
+        entry.finding.end = parsed.then_some(TextPosition {
+            column: column + width,
+            line,
+        });
+        without_reasoned(entry, source).map(|entry| entry.finding.message)
+    }
+
+    const BESIDE: &[(&str, &str, &str, &str)] = &[
+        (
+            "a.rego",
+            "regal",
+            "# regal ignore:todo-comment, line-length",
+            ABOVE,
+        ),
+        (
+            "a.yaml",
+            "yamllint",
+            "# yamllint disable-line rule:truthy rule:colons",
+            ABOVE,
+        ),
+        ("a.yml", "yamllint", "# yamllint disable rule:truthy", ABOVE),
+        (
+            "a.yml",
+            "ansible_lint",
+            "# noqa: name[casing] no-changed-when",
+            ABOVE,
+        ),
+        (
+            "a.ex",
+            "credo",
+            "# credo:disable-for-next-line Credo.Check.A",
+            ABOVE,
+        ),
+        (
+            "a.ex",
+            "credo",
+            "# credo:disable-for-lines:3 Credo.Check.A",
+            ABOVE,
+        ),
+        (
+            "CMakeLists.txt",
+            "cmakelint",
+            "# lint_cmake: -linelength, -readability/wonkycase",
+            ABOVE,
+        ),
+        ("a.qml", "qmllint", "// qmllint disable unqualified", ABOVE),
+        (
+            "a.fs",
+            "fsharplint",
+            "// fsharplint:disable-next-line RedundantNewKeyword",
+            ABOVE,
+        ),
+        (
+            "a.swift",
+            "swift_lint",
+            "// swift-format-ignore: NeverForceUnwrap, NoBlockComments",
+            ABOVE,
+        ),
+        (
+            "a.swift",
+            "swift_lint",
+            "// swift-format-ignore-file: NeverForceUnwrap",
+            ABOVE,
+        ),
+        (
+            "a.ex",
+            "dialyzer",
+            "@dialyzer {:nowarn_function, \"a#b\": 0}",
+            AROUND,
+        ),
+        (
+            "a.ex",
+            "elixirc",
+            "@compile {:nowarn_unused_function, a: 0}",
+            AROUND,
+        ),
+        (
+            "a.ex",
+            "elixirc",
+            "@compile {:no_warn_undefined, {A, :b, 0}}",
+            AROUND,
+        ),
+        (
+            "a.erl",
+            "dialyzer",
+            "-dialyzer({nowarn_function, a/0}).",
+            AROUND,
+        ),
+        (
+            "a.erl",
+            "elvis",
+            "-elvis([{elvis_style, no_tabs, disable}]).",
+            AROUND,
+        ),
+        ("a.hrl", "erlc", "-compile([nowarn_unused_vars]).", AROUND),
+        (
+            "A.java",
+            "javac",
+            "@SuppressWarnings({\"unchecked\", \"PMD.X\"})",
+            AROUND,
+        ),
+        (
+            "A.java",
+            "javac",
+            "@SuppressWarnings(value = Names.UNCHECKED)",
+            AROUND,
+        ),
+        (
+            "A.kt",
+            "kotlinc",
+            "@Suppress(\"MagicNumber\", \"detekt:all_caps\")",
+            AROUND,
+        ),
+        (
+            "A.kts",
+            "kotlinc",
+            "@file:Suppress(\"UNCHECKED_CAST\")",
+            AROUND,
+        ),
+        ("A.scala", "scalac", "@nowarn(\"cat=deprecation\")", AROUND),
+        (
+            "A.scala",
+            "scalac",
+            "@SuppressWarnings(Array(\"org.wartremover.warts.Null\"))",
+            AROUND,
+        ),
+        (
+            "A.hs",
+            "ghc",
+            "{-# OPTIONS_GHC -Wno-orphans -Wno-unused-imports #-}",
+            AROUND,
+        ),
+        ("A.hs", "ghc", "{-# OPTIONS_GHC -Wwarn=orphans #-}", AROUND),
+        ("A.hs", "hlint", "{- HLINT ignore \"Use head\" -}", AROUND),
+        (
+            "A.hs",
+            "hlint",
+            "{-# ANN module \"HLint: ignore Use head\" #-}",
+            AROUND,
+        ),
+        ("a.ml", "ocaml", "let f () = () [@@warning \"-32\"]", AROUND),
+        ("a.mli", "ocaml", "[@@@ocaml.warning \"-32-33\"]", AROUND),
+    ];
+
+    const ABOVE: &str = "above";
+    const AROUND: &str = "around";
+
+    fn sign(file: &str) -> &'static str {
+        match file.rsplit('.').next() {
+            Some("erl" | "hrl") => "%",
+            Some("hs") => "--",
+            Some("ex" | "rego" | "txt" | "yaml" | "yml") => "#",
+            _ => "//",
+        }
+    }
+
+    fn remark(file: &str, words: &str) -> String {
+        if matches!(file.rsplit('.').next(), Some("ml" | "mli")) {
+            format!("(* {words} *)")
+        } else {
+            format!("{} {words}", sign(file))
+        }
+    }
+
+    #[test]
+    fn a_comment_beside_the_ignore_gives_the_reason() {
+        for (file, tool, ignore, place) in BESIDE {
+            let why = remark(file, "the plugin needs it");
+            let number = remark(file, "123.");
+            for source in [
+                format!("{why}\n{ignore}\n"),
+                format!("x\r\n  {why}\r\n  {ignore}\r\ny\r\n"),
+            ] {
+                assert_eq!(beside(file, tool, &source, ignore), None, "{source}");
+            }
+            for source in [
+                format!("{ignore}\n"),
+                format!("{ignore}\n{why}\n"),
+                format!("{why}\n\n{ignore}\n"),
+                format!("x {why}\n{ignore}\n"),
+                format!("{number}\n{ignore}\n"),
+                format!("{ignore} {number}\n"),
+                format!("{why}\nx\n{ignore}\n"),
+            ] {
+                let message = beside(file, tool, &source, ignore);
+                assert!(
+                    message.is_some_and(|message| message.contains("then on the next line: ")),
+                    "{source}"
+                );
+            }
+            let trailing = format!("{ignore} {why}\n");
+            assert_eq!(
+                beside(file, tool, &trailing, ignore).is_none(),
+                *place == AROUND,
+                "{trailing}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_comment_that_says_something_else_is_no_reason() {
+        for (file, tool, source, ignore) in [
+            (
+                "a.rego",
+                "regal",
+                "# why\n# regal ignore:a\n# regal ignore:b\n",
+                "# regal ignore:b",
+            ),
+            (
+                "a.ex",
+                "dialyzer",
+                "# credo:disable-for-next-line Credo.A\n@dialyzer :no_match\n",
+                "@dialyzer :no_match",
+            ),
+            (
+                "a.yml",
+                "yamllint",
+                "# yamllint enable rule:a\n# yamllint disable rule:b\n",
+                "# yamllint disable rule:b",
+            ),
+            (
+                "a.exs",
+                "credo",
+                "#!/usr/bin/env elixir\n# credo:disable-for-this-file Credo.A\n",
+                "# credo:disable-for-this-file Credo.A",
+            ),
+            (
+                "A.java",
+                "javac",
+                "/** The class. */\n@SuppressWarnings(\"a\")\nclass A {}\n",
+                "@SuppressWarnings(\"a\")",
+            ),
+            (
+                "A.java",
+                "javac",
+                "/*\n * why\n */ int a;\n@SuppressWarnings(\"a\")\n",
+                "@SuppressWarnings(\"a\")",
+            ),
+            (
+                "A.java",
+                "javac",
+                "@SuppressWarnings(\"a\") String b = \"// why\";\n",
+                "@SuppressWarnings(\"a\")",
+            ),
+            (
+                "A.java",
+                "javac",
+                "@SuppressWarnings(\"a\") int b; /** The field. */\n",
+                "@SuppressWarnings(\"a\")",
+            ),
+            (
+                "A.kt",
+                "kotlinc",
+                "/// Doc.\n@Suppress(\"a\")\n",
+                "@Suppress(\"a\")",
+            ),
+            (
+                "A.hs",
+                "ghc",
+                "{-# LANGUAGE CPP #-}\n{-# OPTIONS_GHC -Wno-orphans #-}\n",
+                "{-# OPTIONS_GHC -Wno-orphans #-}",
+            ),
+            (
+                "A.hs",
+                "hlint",
+                "-- | Doc.\n{- HLINT ignore \"a\" -}\n",
+                "{- HLINT ignore \"a\" -}",
+            ),
+            (
+                "a.ml",
+                "ocaml",
+                "(** Doc. *)\n[@@@warning \"-32\"]\n",
+                "[@@@warning \"-32\"]",
+            ),
+        ] {
+            assert!(beside(file, tool, source, ignore).is_some(), "{source}");
+        }
+    }
+
+    #[test]
+    fn a_block_comment_above_the_ignore_gives_the_reason() {
+        for (file, tool, source, ignore) in [
+            (
+                "A.java",
+                "javac",
+                "class B {}\n/* 1 */\n/*\n * why\n */\n@SuppressWarnings(\"a\")\n",
+                "@SuppressWarnings(\"a\")",
+            ),
+            (
+                "a.fs",
+                "fsharplint",
+                "(*\n   why\n*)\n// fsharplint:disable-line AbCd\n",
+                "// fsharplint:disable-line AbCd",
+            ),
+            (
+                "a.hs",
+                "ghc",
+                "{- why\n-}\n{-# OPTIONS_GHC -Wno-orphans #-}\n",
+                "{-# OPTIONS_GHC -Wno-orphans #-}",
+            ),
+            (
+                "A.java",
+                "javac",
+                "@SuppressWarnings(\"a\") String b = \"//\"; // why\n",
+                "@SuppressWarnings(\"a\")",
+            ),
+        ] {
+            assert_eq!(beside(file, tool, source, ignore), None, "{source}");
+        }
+    }
+
+    #[test]
+    fn an_ignore_without_a_rule_stays_a_finding_beside_a_reason() {
+        for (file, tool, ignore) in [
+            ("a.yaml", "yamllint", "# yamllint disable-line"),
+            ("a.yaml", "yamllint", "# yamllint disable-file"),
+            (
+                "a.yaml",
+                "yamllint",
+                "# yamllint disable-line rule:truthy it is needed",
+            ),
+            ("a.yml", "ansible_lint", "# noqa"),
+            ("a.ex", "credo", "# credo:disable-for-this-file"),
+            ("a.cmake", "cmakelint", "# lint_cmake: -"),
+            ("a.qml", "qmllint", "// qmllint disable"),
+            ("a.fs", "fsharplint", "// fsharplint:disable"),
+            (
+                "a.fs",
+                "fsharplint",
+                "// fsharplint:disable-line AbCd it is needed",
+            ),
+            ("a.swift", "swift_lint", "// swift-format-ignore"),
+            ("a.swift", "swift_lint", "// swift-format-ignore-file"),
+            (
+                "A.java",
+                "javac",
+                "@SuppressWarnings({\"unchecked\", \"all\"})",
+            ),
+            ("A.java", "javac", "@SuppressWarnings(\"PMD\")"),
+            ("A.kt", "kotlinc", "@Suppress(\"ALL\")"),
+            ("A.kt", "kotlinc", "@file:Suppress(\"detekt:all\")"),
+            ("A.scala", "scalac", "@nowarn"),
+            ("a.ex", "elixirc", "@compile {:no_warn_undefined, :all}"),
+            ("A.scala", "scalac", "@SuppressWarnings(Array(\"all\"))"),
+            ("A.hs", "ghc", "{-# OPTIONS_GHC -w #-}"),
+            ("A.hs", "ghc", "{-# OPTIONS_GHC -Wwarn #-}"),
+            ("A.hs", "ghc", "{-# OPTIONS_GHC -Wno-everything #-}"),
+            ("A.hs", "hlint", "{- HLINT ignore -}"),
+            ("a.ml", "ocaml", "[@@@warning \"-a\"]"),
+        ] {
+            let source = format!("{}\n{ignore}\n", remark(file, "the plugin needs it"));
+            assert!(beside(file, tool, &source, ignore).is_some(), "{source}");
         }
     }
 

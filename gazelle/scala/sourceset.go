@@ -25,7 +25,7 @@ var (
 	unbuiltSources = []string{"js", "native"}
 )
 
-var projectSets = &common.SourceSets{Base: joinedBase, Roots: joinedRoots, LeftOut: leftOut}
+var projectSets = &common.SourceSets{Base: joinedBase, Roots: joinedRoots, LeftOut: leftOut, TestProject: testProject, TestRoots: testRoots}
 
 func crossProject(pkg string) (project, sources string, ok bool) {
 	dirs := strings.Split(pkg, "/")
@@ -43,21 +43,43 @@ func hasSources(c *config.Config, project, sources string) bool {
 
 func joinedBase(c *config.Config, root string) string {
 	set := path.Dir(root)
-	project, sources, ok := crossProject(set)
-	if ok && set == path.Join(project, sources, "src", "main") && hasSources(c, project, sharedSources) && hasSources(c, project, jvmSources) {
+	if project, ok := projectOfSet(c, set, "main"); ok {
 		return project
 	}
 	return set
 }
 
+func projectOfSet(c *config.Config, set, name string) (string, bool) {
+	project, sources, ok := crossProject(set)
+	return project, ok && set == path.Join(project, sources, "src", name) && hasSources(c, project, sharedSources) && hasSources(c, project, jvmSources)
+}
+
+func testProject(c *config.Config, root string) string {
+	project, _ := projectOfSet(c, path.Dir(root), "test")
+	return project
+}
+
+func testRoots(c *config.Config, project string) []string {
+	return rootsOf(c, project, crossSets("test"))
+}
+
+func crossSets(name string) []string {
+	var sets []string
+	for _, sources := range builtSources {
+		sets = append(sets, path.Join(sources, "src", name))
+	}
+	return sets
+}
+
 func joinedRoots(c *config.Config, base string) []string {
 	sets := []string{""}
 	if path.Base(path.Dir(base)) != "src" {
-		sets = nil
-		for _, sources := range builtSources {
-			sets = append(sets, path.Join(sources, "src", "main"))
-		}
+		sets = crossSets("main")
 	}
+	return rootsOf(c, base, sets)
+}
+
+func rootsOf(c *config.Config, base string, sets []string) []string {
 	var roots []string
 	for _, set := range sets {
 		for _, dir := range common.Folders(c, path.Join(base, set)) {
@@ -77,7 +99,9 @@ func leftOut(c *config.Config, rel string) bool {
 	dirs := strings.Split(rel, "/")
 	for i, dir := range dirs {
 		if version, versioned := strings.CutPrefix(dir, versionedFolder); versioned && i > 1 && dirs[i-2] == "src" {
-			return !compiles(version, projectVersion(c))
+			set := path.Join(dirs[:i]...)
+			beside := func(folder string) bool { return slices.Contains(common.Folders(c, set), versionedFolder+folder) }
+			return !compiles(version, projectVersion(c), beside)
 		}
 	}
 	return false
@@ -97,7 +121,7 @@ func projectVersion(c *config.Config) string {
 	return defaultVersion
 }
 
-func compiles(folder, version string) bool {
+func compiles(folder, version string, beside func(folder string) bool) bool {
 	bound := strings.TrimRight(folder, "+-")
 	wanted, known := numbers(bound)
 	have, given := numbers(version)
@@ -111,7 +135,7 @@ func compiles(folder, version string) bool {
 	case "+":
 		return order >= 0
 	case "-":
-		return order <= 0
+		return order < 0 || order == 0 && !beside(bound+"+")
 	}
 	return true
 }

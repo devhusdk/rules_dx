@@ -230,6 +230,12 @@ deprecation is missing.
 - Each package takes its own `.php` files plus every `.php` under `src/`
   that has no `BUILD` file of its own. One library holds a whole tree, so
   namespaces that refer to each other do not form dependency cycles.
+- Files that only configure a tool get no target: `.php-cs-fixer.php`,
+  `.php-cs-fixer.dist.php`, `.phpstorm.meta.php`, `ecs.php`,
+  `monorepo-builder.php`, `phpstan-baseline.php`, `rector.php`,
+  `rector.dist.php`, `scoper.inc.php` and `*.neon.php`. The same names below
+  `src/`, `tests/` or `test/` are code. To lint and format one, list it in a
+  `php_library` of your own, which `dx generate` keeps.
 - Any other folder gets its own library. When folders under a directory that
   `autoload` or `autoload-dev` in `composer.json` names use each other in a
   circle, that directory gets one library with all their files, and a test in
@@ -267,12 +273,20 @@ positions in the code: `extends`, `implements`, `new`, `X::`, `instanceof`,
 `catch`, type declarations, attributes and `::class`. They resolve by PHP's
 own rules: the current namespace and the `use` aliases.
 
-- Classes, functions and constants that ship with PHP need no dep.
-  `PHPUnit\` names need none in a `php_test` or in these test libraries.
+- Classes, functions and constants that ship with PHP need no dep, and neither
+  do `Composer\InstalledVersions`, `Composer\Autoload\ClassLoader` and
+  `PHPUnit\` names, also in `src/`. When a target of yours has the name, or a
+  Composer package other than PHPUnit, that one becomes a dep.
+- A name that the file declares itself, such as a helper class in a test, needs
+  no dep.
 - A Composer package resolves through the lock. You need no directive. The lock
   lists the `psr-4` namespaces of each package and the classes in its
   `classmap`. When several packages declare the same class, the one with the
   class in a `psr-4` namespace gets it, and else the one Composer loads first.
+  It also lists the functions that the `files` of the `autoload` entry declare,
+  so `\trigger_deprecation()` finds `symfony/deprecation-contracts`. A function
+  in a file that such a file includes is not listed: map it with
+  `# gazelle:resolve php`.
 - A string that is a full class name, such as `'Nyholm\Psr7\ServerRequest'`,
   adds the Composer package that has the class. A string that names no locked
   package, or a class of another target, adds nothing.
@@ -459,7 +473,7 @@ These tools check PHP by default:
 | Tool       | What it does                                                                                           | Override flag                      |
 | ---------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------- |
 | `prettier` | formats with `@prettier/plugin-php`                                                                    |                                    |
-| `phpcs`    | PHP_CodeSniffer 4.0.4 lints with the shipped rules or a ruleset you bind                               | `--@rules_dx//config:tool_phpcs`   |
+| `phpcs`    | PHP_CodeSniffer 4.0.4 lints with the shipped rules or your own ruleset                                 | `--@rules_dx//config:tool_phpcs`   |
 | `phpstan`  | PHPStan 2.3.5 type checks the sources, also of tests and benchmarks; dependencies are scanned, not run | `--@rules_dx//config:tool_phpstan` |
 | `typos`    | reports spelling mistakes                                                                              | `--@rules_dx//config:tool_typos`   |
 
@@ -472,7 +486,9 @@ dx lint -- --@rules_dx//config:tool_phpcs=//tools:phpcs
 
 The [quality commands page](../docs/cli/commands/quality.md) covers the
 flags and family setup. To use your own `phpstan.neon` or a baseline, see
-[PHPStan config](../docs/cli/commands/config.md#phpstan-config).
+[PHPStan config](../docs/cli/commands/config.md#phpstan-config). To choose your
+own `phpcs` rules, put a `phpcs.xml` in the workspace root. See
+[configs you copy](../docs/cli/commands/config.md#configs-you-copy).
 
 ### Run or turn off one check
 

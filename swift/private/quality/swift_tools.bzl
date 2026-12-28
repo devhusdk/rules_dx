@@ -50,7 +50,7 @@ TOOLS = [
     ),
     tool(
         id = "swift_lint",
-        suppressions = markers([ignore(["swift-format-ignore"], [".swift"])]),
+        suppressions = markers([ignore(["swift-format-ignore"], [".swift"], reason = "(?:-file)?:[ \\t]*\\w+(?:[ \\t]*,[ \\t]*\\w+)*\\s*$", template = "// {reason}\n// swift-format-ignore: {rules}", beside = "above")]),
         adapters = {"lint": ["swift"]},
         config = config(
             suffixes = [".swift-format", ".json"],
@@ -102,7 +102,14 @@ TOOLS = [
         ]),
         adapters = {"lint": ["swift"]},
         concerns = {"lint": "likely_bugs"},
-        config = config(suffixes = [".yml"], ships_config = True, unread = [".swiftlint.yml"]),
+        config = config(
+            suffixes = [".yml"],
+            files = [".swiftlint.yml"],
+            ext = "yml",
+            comment = "#",
+            references = ["yaml:child_config", "yaml:parent_config", "yaml:baseline"],
+            ships_config = True,
+        ),
         support = [
             row(
                 capability = "lint",

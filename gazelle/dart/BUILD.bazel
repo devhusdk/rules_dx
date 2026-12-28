@@ -13,6 +13,7 @@ go_library(
         "flutter.go",
         "generate.go",
         "lang.go",
+        "options.go",
         "parser.go",
         "pubspec.go",
     ],
@@ -43,6 +44,7 @@ go_test(
     srcs = [
         "flutter_test.go",
         "lang_test.go",
+        "options_test.go",
         "parser_test.go",
         "pubspec_test.go",
     ],

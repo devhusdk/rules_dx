@@ -222,7 +222,7 @@ var writtenAttrs = map[string]attrCheck{
 	},
 	"app": ofKinds(textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return strings.HasPrefix(value, ":")
-	}), "erlang_escript_archive", "erlang_test"),
+	}), "elixir_binary", "erlang_binary", "erlang_escript_archive", "erlang_test"),
 	"app_description": anyValue,
 	"app_module":      anyValue,
 	"app_name":        anyValue,
@@ -287,10 +287,18 @@ var writtenAttrs = map[string]attrCheck{
 	}, "java_test", "kotlin_test"),
 }
 
-func cargoPackageEnv(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+const CargoManifestDirEnv = "CARGO_MANIFEST_DIR"
+
+func CargoManifestDir(pkg string) string { return path.Join("$${pwd}", pkg) }
+
+func cargoPackageEnv(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 	env, ok := value.(*build.DictExpr)
 	return ok && !slices.ContainsFunc(env.List, func(kv *build.KeyValueExpr) bool {
 		key, text := kv.Key.(*build.StringExpr)
+		if text && key.Value == CargoManifestDirEnv {
+			dir, plain := kv.Value.(*build.StringExpr)
+			return !plain || dir.Value != CargoManifestDir(args.Rel)
+		}
 		return !text || key.Value != "CARGO_PKG_NAME" && key.Value != "CARGO_PKG_DESCRIPTION"
 	})
 }
@@ -325,6 +333,9 @@ func (e *Entries) editedAttr(r *rule.Rule, attr string, generated func(attr stri
 	}
 	if check := binaryAttrs[attr]; check != nil {
 		return !check(e.args, r, r.Attr(attr))
+	}
+	if attr == "data" && slices.Contains(importedDataKinds, r.Kind()) {
+		return !listsImports(r.Attr(attr))
 	}
 	_, text := r.Attr(attr).(*build.StringExpr)
 	if e.kinds[r.Kind()].MergeableAttrs[attr] && (!text || generated == nil || writtenAttrs[attr] == nil) {

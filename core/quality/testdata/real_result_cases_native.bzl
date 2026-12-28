@@ -117,7 +117,7 @@ NATIVE_CASES = [
     _cc_case("clang_syntax", "typecheck", "ignored", "ignored", ["unused variable 'reported_value'"], ["hushed_value"]),
     _cc_case("clang_tidy", "lint", "ignored", "tidy_ignored", ["core/quality/testdata/clang_syntax/tidy_ignored.c"], ["readability-else-after-return", "Error"], "cc_tidy"),
     _cc_case("clang_syntax", "typecheck", "two_sources", "two_sources", ["core/quality/testdata/clang_syntax/clean.c", "undeclared identifier 'undeclared_name'"], []),
-    _cc_case("clang_tidy", "lint", "clean", "clean", ["core/quality/testdata/clang_syntax/clean.c"], ["readability-else-after-return", "Error"], "cc_tidy"),
+    _cc_case("clang_tidy", "lint", "clean", "clean", ["core/quality/testdata/clang_syntax/clean.c"], ["readability-else-after-return", "Error"], "cc_tidy") | {"clean": [{"tool": "clang_tidy", "path": "core/quality/testdata/clang_syntax/clean.c"}]},
     _cc_case("clang_tidy", "lint", "dirty", "tidy_dirty", ["readability-else-after-return"], [], "cc_tidy"),
     _cc_case("clang_syntax", "typecheck", "parse_headers_clean", "parse_headers_clean", ["core/quality/testdata/clang_syntax/dep.h"], ["Fatal error"]) | _NOT_WINDOWS,
     _cc_case("clang_syntax", "typecheck", "parse_headers_c_only", "parse_headers_c_only", ["core/quality/testdata/clang_syntax/c_only.c"], ["incompatible", "Fatal error"]) | _NOT_WINDOWS,

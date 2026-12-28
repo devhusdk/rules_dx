@@ -70,15 +70,29 @@ pub(super) fn resolve_start(
     Ok((start, digest))
 }
 
-pub(super) fn rank(candidates: &mut Vec<&Record>, branch: &str, digest: Option<&str>) {
-    candidates.sort_by_key(|record| {
+pub(super) fn rank(
+    candidates: &mut Vec<&Record>,
+    branch: &str,
+    digest: Option<&str>,
+    distance: &dyn Fn(u32) -> usize,
+) {
+    candidates.sort_by_cached_key(|record| {
         (
             record.last_branch.as_deref() != Some(branch),
             digest.is_none() || record.lock_digest.as_deref() != digest,
+            distance(record.slot),
             Reverse(record.last_used),
             record.slot,
         )
     });
+}
+
+fn files_to_change(slot: &Path, commit: &str) -> usize {
+    git::run(
+        slot,
+        &["diff", "--name-only", "--no-renames", "HEAD", commit],
+    )
+    .map_or(usize::MAX, |listing| listing.lines().count())
 }
 
 pub(super) fn busy_error(pool: &Pool, slot: u32) -> WorktreeError {
@@ -523,16 +537,17 @@ fn choose(
     host: &dyn Host,
     records: &[Record],
     branch: &str,
-    digest: Option<&str>,
+    (commit, digest): (&str, Option<&str>),
     skip: &[u32],
     refused: &mut Vec<u32>,
 ) -> Result<Option<Taken>, WorktreeError> {
     let procs = Snapshot::new(host);
+    let distance = |slot| files_to_change(&pool.slot_path(slot), commit);
     let mut free: Vec<&Record> = records
         .iter()
         .filter(|record| !skip.contains(&record.slot) && vacant(pool, record, &procs))
         .collect();
-    rank(&mut free, branch, digest);
+    rank(&mut free, branch, digest, &distance);
     if let Some(taken) = first_reusable(pool, host, &free, refused)? {
         return Ok(Some(taken));
     }
@@ -541,7 +556,7 @@ fn choose(
         .filter(|record| !skip.contains(&record.slot) && reclaimable(pool, host, record, &procs))
         .collect();
     stop_check(host)?;
-    rank(&mut candidates, branch, digest);
+    rank(&mut candidates, branch, digest, &distance);
     first_reusable(pool, host, &candidates, refused)
 }
 
@@ -743,7 +758,7 @@ pub(super) fn lease_once(
             host,
             &records.readable,
             branch,
-            digest.as_deref(),
+            (start.commit(), digest.as_deref()),
             skip,
             &mut refused,
         )?,

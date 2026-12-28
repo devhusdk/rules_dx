@@ -39,10 +39,12 @@ def config(
         extensions = [],
         init_order = 0,
         rule_keys = [],
+        config_rule = "",
         lists_findings = False,
         unread = [],
-        format_needs_config = False):
-    """Returns a tool's config metadata; beside lists the files that the tool takes next to its config and no config names, such as a baseline, of which dx binds the first one present, base_file and the base_files it needs are paths in the tool's shipped config folder, root_only is for a tool that reads one config per run, root_key is the key by which a tool tells its root config, from whose folder it matches paths, provided lists the starts of the references that dx or the tool itself supplies, refused maps the specs of refused_settings() to the reason why dx cannot follow such a setting, lists_findings marks a config that quotes the text its tool reports, so the tool never checks it, unread lists the root files the plain tool reads and dx does not, and format_needs_config marks a formatter that can change what a file renders, so it formats only targets that have a config of the tool."""
+        format_needs_config = False,
+        nearest = False):
+    """Returns a tool's config metadata; beside lists the files that the tool takes next to its config and no config names, such as a baseline, of which dx binds the first one present, base_file and the base_files it needs are paths in the tool's shipped config folder, root_only is for a tool that reads one config per run, root_key is the key by which a tool tells its root config, from whose folder it matches paths, provided lists the references that dx or the tool itself supplies, a folder with a slash at its end, refused maps the specs of refused_settings() to the reason why dx cannot follow such a setting, config_rule names the rule that a root BUILD file wraps the config in to give it dependencies, lists_findings marks a config that quotes the text its tool reports, so the tool never checks it, unread lists the root files the plain tool reads and dx does not, and format_needs_config marks a formatter that can change what a file renders, so it formats only targets that have a config of the tool, and nearest marks a tool that reads the config closest above each file, so a config in a folder is bound too."""
     if binds_base == None:
         binds_base = ships_config and kind == "file"
     if binds_base and (kind != "file" or not ships_config):
@@ -56,6 +58,7 @@ def config(
         base_files = base_files,
         beside = beside,
         comment = comment,
+        config_rule = config_rule,
         ext = ext,
         extend_base = extend_base,
         extensions = extensions,
@@ -65,6 +68,7 @@ def config(
         init_order = init_order,
         kind = kind,
         lists_findings = lists_findings,
+        nearest = nearest,
         provided = provided,
         pyproject_table = pyproject_table,
         references = references,
@@ -113,20 +117,24 @@ _FORM_LISTS = ["accepts", "ignores"]
 
 _PLACES = ["line_above", "line_end"]
 
-def _ignore(texts = [], suffixes = [], pattern = "", reason = "", template = "", enforced_by = "", place = "", never = [], never_errors = False, separator = ""):
-    return struct(enforced_by = enforced_by, never = never, never_errors = never_errors, pattern = pattern, place = place, reason = reason, separator = separator, suffixes = suffixes, template = template, texts = texts)
+_BESIDES = ["above", "around"]
 
-def ignore(texts, suffixes, pattern = "", reason = "", template = "", enforced_by = "", place = "", never = []):
-    """Returns one form of a tool's ignore, found by its texts, or by pattern where a text says too little: a finding, unless words follow what the reason regex matches after the marker or stand in the group named reason, or the rule enforced_by already reports it. A text that starts with @, # or - is code and has to start its line or syntax node. A pattern that begins before the marker names it with the group marker. RULE_NAME matches one rule, and not the word all. With a place, dx check --accept-existing writes the template there, except for the rules in never."""
+def _ignore(texts = [], suffixes = [], pattern = "", reason = "", template = "", beside = "", enforced_by = "", place = "", never = [], never_errors = False, separator = ""):
+    return struct(beside = beside, enforced_by = enforced_by, never = never, never_errors = never_errors, pattern = pattern, place = place, reason = reason, separator = separator, suffixes = suffixes, template = template, texts = texts)
+
+def ignore(texts, suffixes, pattern = "", reason = "", template = "", beside = "", enforced_by = "", place = "", never = []):
+    """Returns one form of a tool's ignore, found by its texts, or by pattern where a text says too little: a finding, unless words follow what the reason regex matches after the marker or stand in the group named reason, or the rule enforced_by already reports it. A text that starts with @, # or - is code and has to start its line or syntax node. A pattern that begins before the marker names it with the group marker. RULE_NAME matches one rule, and not the word all. With beside, the reason regex matches the rules that the ignore names, and the reason is a comment: the whole line above, or with around also one after the ignore on its line. With a place, dx check --accept-existing writes the template there, except for the rules in never."""
     if not texts or "" in texts or not suffixes or "" in suffixes:
         fail("ignore: name the texts and the file name endings")
     if bool(reason) != bool(template) or (reason and enforced_by):
         fail("ignore: %s needs both a reason and a template, or neither, and none with enforced_by" % texts)
+    if beside and (beside not in _BESIDES or "\n" not in template or place):
+        fail("ignore: %s needs a beside of %s, a template with the comment on its own line, and no place" % (texts, _BESIDES))
     if place and (place not in _PLACES or not template):
         fail("ignore: %s needs a template and a place of %s" % (texts, _PLACES))
     if never and not place:
         fail("ignore: %s names rules in never, but no place" % texts)
-    return _ignore(enforced_by = enforced_by, never = never, pattern = pattern, place = place, reason = reason, suffixes = suffixes, template = template, texts = texts)
+    return _ignore(beside = beside, enforced_by = enforced_by, never = never, pattern = pattern, place = place, reason = reason, suffixes = suffixes, template = template, texts = texts)
 
 def markers(ignores):
     """Returns the declaration of a tool whose ignores ast_grep checks, with every form of them."""

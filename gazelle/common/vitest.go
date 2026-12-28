@@ -141,10 +141,10 @@ func vitestSettings(args language.GenerateArgs) (settings map[string]string, fou
 	return settings, true, nil
 }
 
-func isVitest(r *rule.Rule) bool { return r.AttrString("runner") == vitestRunner }
+func IsVitest(r *rule.Rule) bool { return r.AttrString("runner") == vitestRunner }
 
 func ofVitest(match func(value string) bool) attrCheck {
-	return textValue(func(_ language.GenerateArgs, r *rule.Rule, value string) bool { return isVitest(r) && match(value) })
+	return textValue(func(_ language.GenerateArgs, r *rule.Rule, value string) bool { return IsVitest(r) && match(value) })
 }
 
 func vitestSuffix(suffixes ...string) attrCheck {
@@ -154,7 +154,7 @@ func vitestSuffix(suffixes ...string) attrCheck {
 }
 
 func isVitestConfig(args language.GenerateArgs, r *rule.Rule, value string) bool {
-	if !isVitest(r) || args.Config == nil {
+	if !IsVitest(r) || args.Config == nil {
 		return false
 	}
 	settings, found, err := vitestSettings(args)

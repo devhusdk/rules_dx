@@ -1,0 +1,33 @@
+Upstream: held (hermeticbuild/rules_rs)
+Why: libsqlite3-sys and pyo3-build-config before 0.29 keep the path of the folder they were compiled in, which the Rust compile refuses, so no program that uses them builds
+diff --git a/rs/private/crate_repository.bzl b/rs/private/crate_repository.bzl
+--- a/rs/private/crate_repository.bzl
++++ b/rs/private/crate_repository.bzl
+@@ -6,6 +6,19 @@
+ load(":registry_utils.bzl", "registry_download_url_from_template")
+ load(":repository_utils.bzl", "cargo_build_file_values", "common_attrs", "crate_exports_macros", "inherit_workspace_package_fields", "package_version", "render_build_file_content")
+ 
++_BUILD_PATH_REWRITES = {
++    "libsqlite3-sys": ("build.rs", "env!(\"CARGO_MANIFEST_DIR\")", "std::env::var(\"CARGO_MANIFEST_DIR\").unwrap()"),
++    "pyo3-build-config": ("src/lib.rs", "PathBuf::from(env!(\"OUT_DIR\"))", "PathBuf::new()"),
++}
++
++def _drop_retained_build_paths(rctx, crate_name):
++    if crate_name not in _BUILD_PATH_REWRITES:
++        return
++    path, kept, replacement = _BUILD_PATH_REWRITES[crate_name]
++    source = rctx.read(path)
++    if kept in source:
++        rctx.file(path, source.replace(kept, replacement), executable = False, legacy_utf8 = False)
++
+ def _cargo_purl(package_name, version, qualifiers = {}):
+     purl = "pkg:cargo/{}@{}".format(package_name, version)
+     if qualifiers:
+@@ -75,6 +88,7 @@
+     )
+ 
+     cargo_toml, attrs = _patched_cargo_toml(rctx)
++    _drop_retained_build_paths(rctx, crate_name)
+ 
+     rctx.file("BUILD.bazel", _generate_build_file(rctx, attrs, cargo_toml, purl_qualifiers = rctx.attr.sbom_extra_qualifiers))
+ 

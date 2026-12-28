@@ -82,6 +82,7 @@ pub(crate) fn npm_run_publish(
             &[PUBLISH_CHILD_ENV_KEEP, NPM_CHILD_ENV_EXTRA],
             &[],
         )
+        .arg("--use-system-ca")
         .arg(npm_cli)
         .args(args)
         .arg("--userconfig")

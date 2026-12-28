@@ -198,6 +198,16 @@ fn a_nested_clippy_config_is_listed_while_clippy_runs() {
 }
 
 #[test]
+fn a_bicep_config_in_a_folder_is_listed_while_bicep_runs() {
+    let owned = ["a/bicepconfig.json", "bicepconfig.json"];
+    for (language, want) in [("python", String::new()), ("bicep", owned.join(","))] {
+        let dir = workspace(&owned.map(|path| (path, "{}")));
+        let _report = run_for(dir.path(), language, &owned);
+        assert_eq!(listed(dir.path()), want, "{language}");
+    }
+}
+
+#[test]
 fn every_go_mod_is_listed_while_a_go_linter_runs() {
     let owned = ["a/b/go.mod", "go.mod"];
     for (language, want) in [("python", String::new()), ("go", owned.join(","))] {
@@ -506,6 +516,13 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             ["app/detekt.yml", "app/config/detekt/detekt.yml"],
         ),
         (
+            "core",
+            "lint",
+            "actionlint",
+            &[".github/actionlint.yaml", ".github/actionlint.yml"][..],
+            ["app/.github/actionlint.yaml", "actionlint.yaml"],
+        ),
+        (
             "ansible",
             "lint",
             "ansible_lint",
@@ -566,6 +583,13 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             ["app/.hadolint.yaml", "hadolint.yaml"],
         ),
         (
+            "elixir",
+            "lint",
+            "credo",
+            &[".credo.exs", "config/.credo.exs"][..],
+            ["app/.credo.exs", "credo.exs"],
+        ),
+        (
             "fsharp",
             "lint",
             "fsharplint",
@@ -620,11 +644,30 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             ["app/stylua.toml", "app/.stylua.toml"],
         ),
         (
+            "lua",
+            "lint",
+            "selene",
+            &["selene.toml"][..],
+            ["app/selene.toml", ".selene.toml"],
+        ),
+        (
             "perl",
             "lint",
             "perlcritic",
             &[".perlcriticrc"][..],
             ["app/.perlcriticrc", "perlcriticrc"],
+        ),
+        (
+            "php",
+            "lint",
+            "phpcs",
+            &[
+                ".phpcs.xml",
+                "phpcs.xml",
+                ".phpcs.xml.dist",
+                "phpcs.xml.dist",
+            ][..],
+            ["app/phpcs.xml", "ruleset.xml"],
         ),
         (
             "swift",
@@ -639,6 +682,13 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             "swift_lint",
             &[".swift-format"][..],
             ["app/.swift-format", "swift-format.json"],
+        ),
+        (
+            "swift",
+            "lint",
+            "swiftlint",
+            &[".swiftlint.yml"][..],
+            ["app/.swiftlint.yml", "swiftlint.yml"],
         ),
     ] {
         for (at, name) in names.iter().enumerate() {

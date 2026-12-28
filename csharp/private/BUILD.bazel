@@ -12,6 +12,12 @@ exports_files([
     "XunitV2Main.cs",
 ])
 
+alias(
+    name = "protoc_gen_grpc_csharp",
+    actual = "@dx_grpc_csharp_plugin//:plugin",
+    visibility = ["//visibility:public"],
+)
+
 module_srcs(name = "module_srcs")
 
 starlark_library(
@@ -21,6 +27,7 @@ starlark_library(
         "checks.bzl",
         "defs.bzl",
         "docs_testing.bzl",
+        "grpc_plugin.BUILD.bazel",
         "proto.bzl",
     ],
 )

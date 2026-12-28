@@ -2,6 +2,7 @@ package ownership
 
 import (
 	"bytes"
+	"io/fs"
 	"maps"
 	"net/url"
 	"path"
@@ -37,10 +38,13 @@ const (
 	rstName = "rst"
 
 	siteRootAttr  = "site_root"
+	builderAttr   = "site_builder"
+	sphinxConfig  = "conf.py"
+	javadocPage   = "src/main/javadoc/overview.html"
 	lycheeConfig  = "lychee.toml"
 	directoryPage = "index.html"
 
-	linkPlanKey = "dx_link_plan"
+	groupPlanKey = "dx_group_plan"
 )
 
 var isMarkdown = isLeftover("markdown")
@@ -61,9 +65,14 @@ func isPage(name string) bool {
 }
 
 func (l *leftovers) planLinks(r *rule.Rule, srcs []string) {
+	plan := l.planNamed(linkedFiles, r, srcs)
+	common.WhenResolved(r, func(c *config.Config) { plan.resolve(c, r) })
+}
+
+func (l *leftovers) planNamed(group fileGroup, r *rule.Rule, srcs []string, also ...string) *groupPlan {
 	entries := common.NewEntries(l.args, map[string]rule.KindInfo{r.Kind(): common.LibraryKindInfo()})
 	existing := common.ExistingRule(l.args.File, r.Kind(), r.Name())
-	plan := l.newGroupPlan(linkedFiles, entries, existing)
+	plan := l.newGroupPlan(group, entries, existing)
 	checked := make(map[string]bool)
 	for _, src := range srcs {
 		checked[path.Join(l.args.Rel, src)] = true
@@ -76,22 +85,55 @@ func (l *leftovers) planLinks(r *rule.Rule, srcs []string) {
 		}
 	}
 	maps.Copy(plan.byHand, checked)
-	linked := make(map[string]bool)
+	needed := make(map[string]bool)
+	for _, file := range also {
+		needed[file] = true
+	}
 	for source := range checked {
-		named := l.linksOf(source)
+		named := group.named(l, source)
 		plan.known = plan.known && named.complete
 		for _, file := range named.files {
-			linked[file] = true
+			needed[file] = true
 		}
 	}
-	plan.list(linked)
-	r.SetPrivateAttr(linkPlanKey, plan)
-	common.WhenResolved(r, func(c *config.Config) { plan.resolve(c, r) })
+	plan.list(needed)
+	if builder := l.siteBuilder(r.Kind(), checked); builder != "" {
+		r.SetAttr(builderAttr, builder)
+	}
+	r.SetPrivateAttr(groupPlanKey, plan)
+	return plan
 }
 
-func (l *leftovers) dropShadowedLinks(gen []*rule.Rule, shadowed map[string]bool) {
+func (l *leftovers) siteBuilder(kind string, pages map[string]bool) string {
+	for page := range pages {
+		switch {
+		case kind == htmlKind && (page == javadocPage || strings.HasSuffix(page, "/"+javadocPage)):
+			return "javadoc"
+		case kind == markdownKind && isMarkdown(path.Base(page)) && builtBySphinx(l.args.Config, page):
+			return "sphinx"
+		}
+	}
+	return ""
+}
+
+func builtBySphinx(c *config.Config, page string) bool {
+	for dir := range common.Parents(page) {
+		name := path.Join(dir, sphinxConfig)
+		if !common.IsFile(c, name) {
+			continue
+		}
+		data, err := common.ReadOptional(filepath.Join(c.RepoRoot, filepath.FromSlash(name)))
+		if err != nil {
+			common.NoteSkipped(languageName, name, err)
+		}
+		return bytes.Contains(data, []byte("myst_parser")) || bytes.Contains(data, []byte("myst_nb"))
+	}
+	return false
+}
+
+func (l *leftovers) dropShadowedFiles(gen []*rule.Rule, shadowed map[string]bool) {
 	for _, r := range gen {
-		if plan := common.As[*groupPlan](r.PrivateAttr(linkPlanKey)); plan != nil {
+		if plan := common.As[*groupPlan](r.PrivateAttr(groupPlanKey)); plan != nil {
 			plan.files = slices.DeleteFunc(plan.files, func(file string) bool {
 				name, own := l.ownFile(file)
 				return own && shadowed[name]
@@ -134,12 +176,51 @@ func (l *leftovers) linksOf(page string) namedFiles {
 			if inside && isMarkup && !common.IsFile(c, file) {
 				file = sourceOf(c, file)
 			}
-			if inside && !slices.Contains(files, file) && common.IsFile(c, file) && !l.gitIgnored(file, false) && !l.bazelIgnored(file) {
+			if inside && !common.IsFile(c, file) && common.Exists(c, file) && !strings.HasPrefix(page, file+"/") && file != "." {
+				held, walkErr := l.folderFile(file)
+				if walkErr != nil {
+					common.NoteSkipped(languageName, file, walkErr)
+					complete = false
+				}
+				file = held
+			}
+			if inside && !slices.Contains(files, file) && l.linkable(file) {
 				files = append(files, file)
 			}
 		}
 		return namedFiles{files, complete}
 	})
+}
+
+const folderPage = "README.md"
+
+func (l *leftovers) linkable(file string) bool {
+	return common.IsFile(l.args.Config, file) && !l.gitIgnored(file, false) && !l.bazelIgnored(file)
+}
+
+func (l *leftovers) folderFile(dir string) (held string, err error) {
+	if l.gitIgnored(dir, true) {
+		return "", nil
+	}
+	c := l.args.Config
+	if readme := path.Join(dir, folderPage); l.linkable(readme) {
+		return readme, nil
+	}
+	err = common.WalkDir(c, dir, func(name string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case entry.IsDir():
+			if l.gitIgnored(name, true) {
+				return fs.SkipDir
+			}
+		case !strings.HasPrefix(path.Base(name), ".") && !slices.Contains(c.ValidBuildFileNames, path.Base(name)) && l.linkable(name):
+			held = name
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return held, err
 }
 
 const noSiteRoot = ".."

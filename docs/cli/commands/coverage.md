@@ -94,6 +94,8 @@ In the `sources` report, `owned` gives each source file one of these values:
 | `unsupported` | dx does not measure this kind of file.                         |
 | `absent`      | It should count, but no test reported it.                      |
 
+The `data` of a test is test code. For a `javascript_test`, the JavaScript and TypeScript libraries that `data` lists count as production code, unless they are `testonly`. A library that only another library depends on does not count.
+
 `absent` lists the absent files again. `orphans` lists the tracked files no target owns. `errors` has the messages. `candidate` has the Git commit and whether there were uncommitted changes. `covered_lines` and `eligible_lines` are the totals, and `lines` has both numbers for each measured file. `minimum` is `coverage_min`, and `status` is `pass` or `fail`, as in the `coverage` event.
 
 ## Exit codes

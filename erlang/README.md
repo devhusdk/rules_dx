@@ -144,8 +144,9 @@ path. Write other test rules by hand.
 ### Start an application
 
 `erlang_binary` starts an app, such as a Cowboy server, with all its
-dependencies. It runs until the app stops or you press Ctrl+C twice. Write it
-yourself: `dx generate` does not add one.
+dependencies. It runs until the app stops or you press Ctrl+C twice.
+`dx generate` writes one named `server` when the `.app.src` has `mod` and
+`rebar.config` has no escript settings for the app:
 
 ```starlark
 load("@rules_dx//erlang:defs.bzl", "erlang_binary")
@@ -164,7 +165,12 @@ dx run //:server
 - The app needs a module that starts it: `mod` in the `.app.src`, or
   `app_module` on the `erlang_app`.
 - `sys_config` is the file that `{shell, [{config, ...}]}` in `rebar.config`
-  names. Leave it out when you have none.
+  names. `dx generate` sets it when that file is in the same package as the
+  app. In an umbrella project, where `rebar.config` is in a parent folder, set
+  it yourself.
+- If the package already uses the name `server`, the target is `<app>_server`.
+- If you wrote an `erlang_binary` for the app under another name, `dx generate`
+  adds none.
 - `dx run` starts the app in the directory of its `BUILD.bazel`.
 - Arguments after `--` are in `init:get_plain_arguments()`.
 - Set variables with `env`, or pass on your own with `env_inherit`.

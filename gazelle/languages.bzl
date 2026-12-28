@@ -53,10 +53,12 @@ GAZELLE_SUPPORT_PACKAGES = [
 ]
 
 def gazelle_languages_test_source(name):
-    """Declares the genrule that writes the Go test checking every language package is registered in dispatch."""
-    lines = ["package dispatch", "", "import ("]
-    lines += ['\t_ "github.com/devhusdk/rules_dx/gazelle/%s"' % lang for lang in GAZELLE_LANGUAGES]
-    lines += [")", ""]
+    """Declares the genrule that writes the Go source naming every language package for the dispatch test."""
+    lines = ["package dispatch", "", "import (", '\t"github.com/bazelbuild/bazel-gazelle/language"', ""]
+    lines += ['\t%s_lang "github.com/devhusdk/rules_dx/gazelle/%s"' % (lang, lang) for lang in GAZELLE_LANGUAGES]
+    lines += [")", "", "func composedByName() map[string]func() language.Language {", "\treturn map[string]func() language.Language{"]
+    lines += ['\t\t"%s": %s_lang.NewLanguage,' % (lang, lang) for lang in GAZELLE_LANGUAGES]
+    lines += ["\t}", "}", ""]
     lines.append("var registeredPackages = []string{%s}" % ", ".join(['"%s"' % lang for lang in GAZELLE_LANGUAGES]))
     lines.append("var supportPackages = []string{%s}" % ", ".join(['"%s"' % pkg for pkg in GAZELLE_SUPPORT_PACKAGES]))
     native.genrule(

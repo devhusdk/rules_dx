@@ -24,7 +24,7 @@ var zigKinds = map[string]rule.KindInfo{
 
 func testKindInfo() rule.KindInfo {
 	info := mainKindInfo()
-	info.MergeableAttrs[moduleAttr] = true
+	info.MergeableAttrs[dataAttr], info.MergeableAttrs[moduleAttr] = true, true
 	info.SubstituteAttrs = map[string]bool{moduleAttr: true}
 	return info
 }
@@ -151,6 +151,7 @@ func generatePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 			Make: func(name, src string, _ []byte, _ common.ParsedSource) (*rule.Rule, error) {
 				r := rule.NewRule(TestKind, name)
 				r.SetAttr("main", src)
+				withTests.setTestData(args, r, src, rep)
 				return r, withTests.setTestSources(args, joined, r, src)
 			},
 		},
@@ -164,7 +165,7 @@ func generatePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 		}
 	}
 	if !rep.Failed() {
-		result = addUnitTests(args, files, result)
+		result = addUnitTests(args, files, result, rep)
 		result = addBuildScript(args, rules, result)
 	}
 	return rules, result

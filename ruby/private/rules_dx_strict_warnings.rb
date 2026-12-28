@@ -1,13 +1,13 @@
 # frozen_string_literal: true
 
+require File.expand_path("rules_dx_runfiles_paths.rb", File.dirname(__FILE__))
+
 module RulesDxStrictWarnings
   LOCATION = /\A(?<path>.+?):\d+: warning: /.freeze
-  MAIN_REPO = File.join(ENV.fetch("TEST_SRCDIR"), ENV.fetch("TEST_WORKSPACE")).freeze
+  MAIN_REPO = File.join(ENV.fetch("TEST_SRCDIR", ""), ENV.fetch("TEST_WORKSPACE", "")).freeze
 
   def self.preload_in_child_rubies
-    path = File.expand_path(__FILE__)
-    preload = "-r#{path}" unless path.match?(/\s/)
-    ENV["RUBYOPT"] = ENV.fetch("RUBYOPT").sub(/-r\S*#{Regexp.escape(File.basename(path))}/) { preload }
+    RulesDxRunfilesPaths.preload_in_child_rubies(__FILE__)
     dirs = ENV.fetch("RUBYLIB", "").split(File::PATH_SEPARATOR).map { |dir| File.expand_path(dir) }
     ENV["RUBYLIB"] = dirs.join(File::PATH_SEPARATOR)
   end
@@ -30,4 +30,4 @@ end
 
 RulesDxStrictWarnings.preload_in_child_rubies
 %i[deprecated experimental performance].each { |category| Warning[category] = true }
-Warning.singleton_class.prepend(RulesDxStrictWarnings)
+Warning.singleton_class.prepend(RulesDxStrictWarnings) if ENV.key?("TEST_SRCDIR") && ENV.key?("TEST_WORKSPACE")

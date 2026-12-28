@@ -16,8 +16,8 @@ BEAM_CASES = [
         "macos_arm64": True,
         "windows_arm64": True,
         "windows_x86_64": True,
-        "contains": ["elixirc/", "variable \"unused\" is unused", "function helper/0 is unused"],
-        "absent": [],
+        "contains": ["elixirc/", "variable \"unused\" is unused", "function helper/0 is unused", "DxElixircMissing.run/0 is undefined"],
+        "absent": ["DxElixircHushed.run/0"],
     },
     {
         "name": "real_result_erlc_erlang_unused",
@@ -31,7 +31,7 @@ BEAM_CASES = [
         "windows_arm64": True,
         "windows_x86_64": True,
         "contains": ["erlc/", "variable 'Unused' is unused", "function helper/0 is unused", "export_all flag enabled"],
-        "absent": [],
+        "absent": ["hushed"],
     },
     {
         "name": "real_result_dialyzer_erlang_clean",
@@ -57,7 +57,7 @@ BEAM_CASES = [
         "linux_arm64": True,
         "macos_arm64": True,
         "contains": ["dialyzer/", "invalid_contract", "unmatched_return"],
-        "absent": [],
+        "absent": ["hushed"],
     },
     {
         "name": "real_result_dialyzer_elixir_clean",
@@ -85,7 +85,7 @@ BEAM_CASES = [
         "windows_x86_64": True,
         "windows_arm64": True,
         "contains": ["dialyzer/", "invalid_contract"],
-        "absent": [],
+        "absent": ["hushed"],
     },
     {
         "name": "real_result_dialyzer_elixir_dep_dirty",

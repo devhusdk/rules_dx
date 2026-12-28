@@ -368,9 +368,10 @@ To use another `mix format` binary, wrap it in a `dx_quality_tool` and pass that
 
 - Each finding is a warning named `credo/<Category.Check>`.
 - A file Credo cannot parse is an error named `credo/syntax`.
-- rules_dx ships its own list of checks. Bind a
-  `dx_tool_config(tool = "credo")` to change them. `requires` and `plugins` are not
-  supported.
+- rules_dx ships its own list of checks. To change them, put a `.credo.exs` in the
+  workspace root. See
+  [configs you copy](../docs/cli/commands/config.md#configs-you-copy). `requires`
+  and `plugins` are not supported.
 - The compiler still checks types and warnings.
 
 To use another Credo binary, wrap it in a `dx_quality_tool` and pass that to
@@ -388,7 +389,8 @@ Dialyzer checks code against its `@spec` contracts, which the compiler does not.
 - The sources of an `elixir_test` are not checked. dx prints a note that names
   them.
 - `dx typecheck` checks nothing in an `elixir_library`, because it compiles nothing.
-- Silence one with `@dialyzer {:nowarn_function, name: arity}`.
+- Silence one with `@dialyzer {:nowarn_function, name: arity}`, and write why in
+  a comment on the line above.
 
 To use another dialyzer, wrap it in a `dx_quality_tool` and pass that to
 `--@rules_dx//config:tool_dialyzer`. Erlang uses the same flag.

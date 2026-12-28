@@ -5,6 +5,8 @@ use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "swiftlint";
 
+const SKIPPED_DEFAULT_RULE: &str = "warning: Skipping enabled rule 'statement_position' because it requires SourceKit and SourceKit access is prohibited.";
+
 const FINDINGS_EXIT: i32 = 2;
 
 #[derive(Debug, Deserialize)]
@@ -39,11 +41,14 @@ pub fn parse_swiftlint(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     // Why: SwiftLint skips an unknown rule or config key with only a stderr warning and exit 0.
-    let warnings = as_text(TOOL, stderr)?.trim();
+    let warnings: Vec<&str> = as_text(TOOL, stderr)?
+        .lines()
+        .filter(|line| !line.trim().is_empty() && *line != SKIPPED_DEFAULT_RULE)
+        .collect();
     if !warnings.is_empty() {
         return Err(ParseError::shape(
             TOOL,
-            format!("exit {}: {warnings}", code_name(code)),
+            format!("exit {}: {}", code_name(code), warnings.join("\n")),
         ));
     }
     let violations: Vec<Violation> =
@@ -179,6 +184,25 @@ mod tests {
         let parsed = parse_swiftlint(b"[]", warning, Some(0i32), &FILES);
         assert!(
             matches!(parsed, Err(ParseError::Shape { ref detail, .. }) if detail.contains("no_such_rule")),
+            "{parsed:?}"
+        );
+    }
+
+    #[test]
+    fn swiftlint_accepts_only_the_skip_of_the_default_rule_that_needs_sourcekit() {
+        let skipped = |rule: &str| {
+            format!(
+                "warning: Skipping enabled rule '{rule}' because it requires SourceKit and SourceKit access is prohibited.\r\n"
+            )
+        };
+        let default_rule = skipped("statement_position");
+        let found = parse_swiftlint(b"[]", default_rule.as_bytes(), Some(0i32), &FILES);
+        assert_eq!(found.expect("parsed"), []);
+
+        let chosen_rule = format!("{default_rule}{}", skipped("indentation_width"));
+        let parsed = parse_swiftlint(b"[]", chosen_rule.as_bytes(), Some(0i32), &FILES);
+        assert!(
+            matches!(parsed, Err(ParseError::Shape { ref detail, .. }) if detail.contains("indentation_width") && !detail.contains("statement_position")),
             "{parsed:?}"
         );
     }

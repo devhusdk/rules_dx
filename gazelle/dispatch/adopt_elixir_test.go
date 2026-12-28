@@ -10,6 +10,7 @@ import (
 const (
 	loadElixir = "load(\"@rules_dx//elixir:defs.bzl\", \"elixir_app\", \"elixir_test\")\n\n"
 	mixProject = "defmodule Shop.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :shop, version: \"1.0.0\"]\n  end\nend\n"
+	otpProject = "defmodule Shop.MixProject do\n  use Mix.Project\n\n  def project do\n    [app: :shop, version: \"1.0.0\"]\n  end\n\n  def application do\n    [mod: {A, []}]\n  end\nend\n"
 )
 
 type depCase struct {
@@ -68,6 +69,13 @@ func TestElixirTargetsWithTheirOwnNames(t *testing.T) {
 				{Write: files{"lib/d.ex": module}, Want: files{"ui.srcs": `["lib/a.ex","lib/b.ex"]`, "core.srcs": `["lib/c.ex"]`, "demo.srcs": `["lib/d.ex"]`}},
 				{Remove: []string{"lib/b.ex"}, Want: files{"ui.srcs": `["lib/a.ex"]`, "core.srcs": `["lib/c.ex"]`, "demo.srcs": `["lib/d.ex"]`}},
 				{Remove: []string{"lib/a.ex"}, Want: files{"ui": "", "core.srcs": `["lib/c.ex"]`, "demo.srcs": `["lib/d.ex"]`}},
+			},
+		},
+		{
+			name: "a generated server leaves with its app",
+			steps: []fixture.Step{
+				{Write: files{"mix.exs": otpProject, "lib/a.ex": module, "config/runtime.exs": "import Config\n"}, Want: files{"server.app": `":demo"`, "server.runtime_config": `"config/runtime.exs"`}},
+				{Remove: []string{"lib/a.ex"}, Want: files{"demo": "", "server": ""}},
 			},
 		},
 		{

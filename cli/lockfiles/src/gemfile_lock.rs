@@ -82,6 +82,15 @@ pub fn parse(input: &str) -> Result<GemfileLock<'_>, Error> {
     }
 }
 
+#[inline]
+#[must_use]
+pub fn split_platform(text: &str) -> (&str, Option<&str>) {
+    match text.split_once('-') {
+        Some((version, platform)) if !platform.is_empty() => (version, Some(platform)),
+        _ => (text, None),
+    }
+}
+
 fn is_word(text: &str) -> bool {
     !text.is_empty() && !text.contains(|ch: char| ch.is_whitespace() || "():".contains(ch))
 }

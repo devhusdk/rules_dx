@@ -2,7 +2,8 @@ use super::{command, fix, plan, run_plan, running, stage, step, temp};
 use crate::engine::ExecError;
 use crate::execute;
 use crate::schema::{
-    Capture, CleanReport, Convergence, FILES, FixGroup, PathTool, Report, Results, Run, SCRATCH,
+    Capture, CleanReport, Convergence, FILES, FixGroup, IF_CHANGED, PathTool, Report, Results, Run,
+    SCRATCH,
 };
 use alloc::collections::BTreeMap;
 use dx_testing::fake_tool;
@@ -182,6 +183,63 @@ fn a_fix_is_captured_and_checked_again() {
     );
     let codes: Vec<Option<i32>> = capture.runs.iter().map(|run| run.code).collect();
     assert_eq!(codes, vec![Some(1i32), Some(0i32)]);
+}
+
+#[test]
+fn an_argument_for_changed_files_reaches_only_runs_on_files_that_differ_from_the_source() {
+    let root = temp("if_changed");
+    let mut append = fix("append", 24_000);
+    append.command = running(vec![
+        fake_tool(),
+        format!("{IF_CHANGED}error"),
+        "append".to_owned(),
+        FILES.to_owned(),
+    ]);
+    append.results.codes = vec![0, 70];
+    let mut fixed = stage(&["a.toml"], Some(append));
+    fixed.checks = Vec::new();
+    let mut checked = stage(&["a.toml", "b.toml"], None);
+    checked.checks = vec![step(running(vec![
+        fake_tool(),
+        "echo".to_owned(),
+        format!("{IF_CHANGED}changed"),
+        "source".to_owned(),
+    ]))];
+    let capture = run_plan(
+        &root,
+        &plan(
+            &root,
+            &[("a.toml", "a"), ("b.toml", "b")],
+            vec![fixed, checked],
+        ),
+    );
+    assert_eq!(
+        (capture.changed, capture.rounds, capture.convergence),
+        (
+            BTreeMap::from([("a.toml".to_owned(), "a!".to_owned())]),
+            2,
+            Convergence::Stable
+        )
+    );
+    let runs: Vec<(bool, Vec<&str>, String)> = capture
+        .runs
+        .iter()
+        .map(|run| {
+            (
+                run.recheck,
+                run.batch.iter().map(String::as_str).collect(),
+                String::from_utf8_lossy(&run.stdout).trim().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        runs,
+        [
+            (false, vec!["a.toml", "b.toml"], "source".to_owned()),
+            (true, vec!["b.toml"], "source".to_owned()),
+            (true, vec!["a.toml"], "changed".to_owned()),
+        ]
+    );
 }
 
 #[test]

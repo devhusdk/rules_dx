@@ -74,10 +74,10 @@ func Parse(content []byte) common.ParsedSource {
 		src.Unqualified = common.UnqualifiedNames([]string{pkg}, names, src.Imports)
 	}
 	src.AddQualifiedClasses(tree, "navigation_expression", "user_type")
-	src.TestHelper = onlyAbstract(tree)
 	src.Expects = expects(tree)
 	src.TestCases = common.HasTestCases(tree, "delegation_specifier")
 	src.TestClasses = testClasses(tree)
+	src.TestHelper = onlyAbstract(tree) || src.OnlyProgram()
 	return src
 }
 

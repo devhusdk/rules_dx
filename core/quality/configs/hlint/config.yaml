@@ -72,7 +72,8 @@
     - {name: traceShow, within: []}
     - {name: traceM, within: []}
 - flags:
-    - default: false
+    - default: true
+    - {name: [-w, -Wwarn, -fdefer-type-errors, -fdefer-typed-holes, -fdefer-out-of-scope-variables], within: []}
 - modules:
     - {name: Debug.Trace, within: []}
     - {name: System.IO.Unsafe, within: []}

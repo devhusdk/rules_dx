@@ -1,0 +1,16 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//scala:defs.bzl", "scala_library")
+
+scala_library(
+    name = "newer",
+    srcs = ["Newer.scala"],
+    scala_version = "3.3.9",
+    visibility = ["//visibility:public"],
+    deps = ["@maven//:org_scala_lang_scala_reflect"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

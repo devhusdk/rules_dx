@@ -57,6 +57,7 @@ pub struct ToolConfig {
     pub pyproject_table: &'static str,
     pub root_name: &'static str,
     pub root_only: bool,
+    pub nearest: bool,
     pub root_text: &'static str,
     pub rule_keys: &'static [&'static str],
     pub shipped: &'static [(&'static str, &'static str)],
@@ -132,6 +133,7 @@ def _config_row(tool):
         ("init_order", str(config.init_order)),
         ("root_name", _str(root_name(tool))),
         ("root_only", _bool(config.root_only)),
+        ("nearest", _bool(config.nearest)),
         ("root_text", _str(root_text(tool))),
         ("rule_keys", _strs(config.rule_keys)),
         ("shipped", _shipped(tool)),
@@ -238,9 +240,16 @@ _SUPPRESSION_HEADER = """// Generated from core/quality/tools.bzl.
 pub const MARKERS: &[crate::suppression_guard::Markers] = &[
 """
 
+_BESIDES = {
+    "": "crate::suppression_guard::Beside::Never",
+    "above": "crate::suppression_guard::Beside::Above",
+    "around": "crate::suppression_guard::Beside::Around",
+}
+
 def _suppression_form(tool, form):
     unparsed = unparsed_suffixes(form.suffixes)
     fields = [
+        ("beside", _BESIDES[form.beside]),
         ("enforced", _bool(form.enforced_by)),
         ("parsed", [suffix for suffix in form.suffixes if suffix not in unparsed]),
         ("pattern", _str(ignore_pattern(form))),

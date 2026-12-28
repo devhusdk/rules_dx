@@ -1,0 +1,9 @@
+load("@rules_dx//php:defs.bzl", "php_test")
+
+php_test(
+    name = "split_test",
+    srcs = [
+        "tests/SplitTest.php",
+        "tests/parts/Part.php",
+    ],
+)

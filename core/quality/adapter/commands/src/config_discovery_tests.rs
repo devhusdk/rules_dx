@@ -22,6 +22,10 @@ fn table() -> Vec<(&'static str, How)> {
 
 fn table_head() -> Vec<(&'static str, How)> {
     vec![
+        (
+            "actionlint",
+            Arg(|binary, file, config| actionlint_check(binary, &[file], Some(config))),
+        ),
         ("ansible_lint", Staged),
         (
             "ast_grep",
@@ -129,6 +133,7 @@ fn table_head() -> Vec<(&'static str, How)> {
                     Some(Path::new("/scratch")),
                     false,
                     Some(config),
+                    None,
                 )
             }),
         ),

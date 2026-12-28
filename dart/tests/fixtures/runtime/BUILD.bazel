@@ -27,6 +27,16 @@ dart_binary(
     ],
 )
 
+dart_binary(
+    name = "greet_kernel",
+    compile_mode = "kernel",
+    main = "bin/greet.dart",
+    deps = [
+        ":greet",
+        "//dart:runfiles",
+    ],
+)
+
 dart_test(
     name = "greet_test",
     data = ["data/name.txt"],

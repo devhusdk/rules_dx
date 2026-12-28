@@ -1,26 +1,19 @@
 use super::CRATES_GATE;
-use super::api_check::crates_api_report;
 use super::cargo::{Cargo, cargo_toolchain_env, crates_package_check, crates_publish_staged};
 use super::error::CratesError;
 use super::manifest::crates_version;
 use super::vendor::{crates_build_vendor, crates_package_paths};
 use crate::Env;
-use crate::api_compat::{ApiCheckMode, Baseline};
 use crate::run::{DeployRun, OwnerGate, deploy_build_mode};
 use crate::stage::tempfile_stage_dir;
 use std::io;
 use std::io::Write as _;
 
-#[derive(Debug)]
-#[non_exhaustive]
-pub(crate) struct CratesApiCheck<'src> {
-    pub api_baseline: &'src str,
-    pub api_compat: &'src str,
-    pub cargo_rloc: &'src str,
-    pub crate_dir: &'src str,
-    pub rustc_rloc: &'src str,
-    pub rustdoc_rloc: &'src str,
-    pub semver_checks_rloc: &'src str,
+#[derive(Debug, Default)]
+pub(crate) struct CratesToolchain<'src> {
+    pub cargo: &'src str,
+    pub rustc: &'src str,
+    pub rustdoc: &'src str,
 }
 
 #[cfg(test)]
@@ -36,15 +29,7 @@ pub(crate) fn crates_main(
         crate_rlocs,
         crate_name,
         version,
-        &CratesApiCheck {
-            api_compat: "off",
-            api_baseline: "registry",
-            semver_checks_rloc: "",
-            crate_dir: "",
-            cargo_rloc: "",
-            rustc_rloc: "",
-            rustdoc_rloc: "",
-        },
+        &CratesToolchain::default(),
         argv,
     )
 }
@@ -54,18 +39,14 @@ pub(crate) fn crates_main_checked(
     crate_rlocs: &[String],
     crate_name: &str,
     version: &str,
-    api: &CratesApiCheck<'_>,
+    rlocs: &CratesToolchain<'_>,
     argv: &[String],
 ) -> i32 {
-    let CratesApiCheck {
-        api_compat,
-        api_baseline,
-        semver_checks_rloc,
-        crate_dir,
-        cargo_rloc,
-        rustc_rloc,
-        rustdoc_rloc,
-    } = *api;
+    let CratesToolchain {
+        cargo: cargo_rloc,
+        rustc: rustc_rloc,
+        rustdoc: rustdoc_rloc,
+    } = *rlocs;
     let Some(run) = DeployRun::start(
         env,
         "crates_deploy",
@@ -90,21 +71,6 @@ pub(crate) fn crates_main_checked(
         }
     };
     let version_ref = version_inner.as_str();
-    let (Some(mode), Some(baseline)) = (
-        ApiCheckMode::parse(api_compat),
-        Baseline::parse(api_baseline),
-    ) else {
-        drop(writeln!(
-            io::stderr(),
-            "crates_deploy: invalid api_compat '{api_compat}' or api_baseline '{api_baseline}'"
-        ));
-        return 1;
-    };
-    let semver_checks = if semver_checks_rloc.is_empty() {
-        None
-    } else {
-        run.resolve(semver_checks_rloc)
-    };
     let toolchain = if [cargo_rloc, rustc_rloc, rustdoc_rloc]
         .iter()
         .all(|rloc| rloc.is_empty())
@@ -116,23 +82,10 @@ pub(crate) fn crates_main_checked(
         };
         Some(found)
     };
-    let cargo_env: &[(String, String)] = toolchain.as_ref().map_or(&[], |env_row| {
-        let (_, ref tool_env) = *env_row;
-        tool_env.as_slice()
-    });
     let live = OwnerGate::requested(|key: &str| env.or_empty(key));
     let checked = crates_package_paths(&files)
         .map_err(CratesError::Paths)
         .and_then(|mapped| {
-            crates_api_report(
-                env,
-                semver_checks.as_deref(),
-                cargo_env,
-                &mapped,
-                (crate_name, version_ref),
-                (mode, baseline),
-                crate_dir,
-            )?;
             if live {
                 return Ok(());
             }

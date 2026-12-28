@@ -39,7 +39,7 @@ def launcher_config_tests(name):
     """Checks a launched binary and a test carry `<name>.launcher.json`, and an `exe` binary none."""
     cases = {
         "exe_binary": ("//dart/tests/fixtures/runtime:greet_bin", False),
-        "kernel_binary": ("//dart/private/tools/dart_apitool:dart_apitool", True),
+        "kernel_binary": ("//dart/tests/fixtures/runtime:greet_kernel", True),
         "test": ("//dart/tests/fixtures/runtime:greet_test", True),
     }
     tests = []

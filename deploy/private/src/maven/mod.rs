@@ -1,6 +1,5 @@
 use crate::run::OwnerGate;
 
-mod api;
 mod coordinates;
 mod error;
 mod launch;
@@ -25,5 +24,3 @@ pub(crate) const MAVEN_GATE: OwnerGate = OwnerGate {
     credentials: &["MAVEN_USERNAME", "MAVEN_PASSWORD"],
     approved: "MAVEN_PUBLISH_APPROVED",
 };
-
-const MAVEN_CENTRAL_READ_URL: &str = "https://repo1.maven.org/maven2";

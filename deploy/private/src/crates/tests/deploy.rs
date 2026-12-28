@@ -1,4 +1,4 @@
-use crate::crates::{CratesApiCheck, crates_main_checked, manifest_name};
+use crate::crates::{CratesToolchain, crates_main_checked, manifest_name};
 use crate::test_support::{live_env, logging_script, scratch_dir, script_calls};
 use std::path::Path;
 
@@ -25,14 +25,10 @@ fn live_publish(dir: &Path, version: &str, vars: &[(&str, &str)], pinned: bool, 
         &[manifest_name().to_owned(), "src/lib.rs".to_owned()],
         "crates_demo",
         version,
-        &CratesApiCheck {
-            api_compat: "off",
-            api_baseline: "registry",
-            semver_checks_rloc: "",
-            crate_dir: "",
-            cargo_rloc: rloc("cargo"),
-            rustc_rloc: rloc("rustc"),
-            rustdoc_rloc: rloc("rustdoc"),
+        &CratesToolchain {
+            cargo: rloc("cargo"),
+            rustc: rloc("rustc"),
+            rustdoc: rloc("rustdoc"),
         },
         &["prog".to_owned(), dx_testing::path_text(&dir.join("out"))],
     )

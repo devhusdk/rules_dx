@@ -14,6 +14,7 @@ use super::{Invocation, PKL_LSP_HOME_REL, RealBackend, RealTool, RunnerError, ex
 use crate::FileInput;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::str::from_utf8;
+use jsonc_parser::ParseOptions;
 use quality_commands::commands;
 use quality_commands::launch::ResolvedTool;
 use quality_exec_schema::schema::{EXECROOT, Rendered, SCRATCH_JSON, StdoutTo};
@@ -1328,12 +1329,16 @@ fn luals(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explici
             format!("read luals config: {} is not staged", config.display()),
         )
     })?;
-    let consumer: Value = serde_json::from_slice(bytes).map_err(|err| {
+    let failed = |detail: String| {
         execution(
             TOOL,
-            format!("luals config is not plain JSON (.jsonc is unsupported): {err}"),
+            format!("the luals config {}: {detail}", config.display()),
         )
-    })?;
+    };
+    let text = from_utf8(bytes).map_err(|err| failed(err.to_string()))?;
+    let consumer = jsonc_parser::parse_to_serde_value::<Option<_>>(text, &ParseOptions::default())
+        .map_err(|err| failed(err.to_string()))?
+        .unwrap_or_default();
     let (work, report, mut made) = work_report(input, TOOL, LUALS_REPORT_REL, root)?;
     let library = input
         .staged
@@ -1343,7 +1348,8 @@ fn luals(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Explici
     let luarc = work.join("luarc.json");
     made.files.push((
         tokenized(TOOL, root, luarc.as_os_str())?,
-        commands::luals_luarc(&consumer, library.as_deref(), &["dx-luals", ".dx-luals"]),
+        commands::luals_luarc(&consumer, library.as_deref(), &["dx-luals", ".dx-luals"])
+            .map_err(failed)?,
     ));
     Ok(Explicit {
         invocations: vec![commands::luals_check(

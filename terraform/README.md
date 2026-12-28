@@ -17,6 +17,8 @@ Use `dx format` to format it.
 `dx generate` writes both. It takes the providers from `terraform.lock.json`.
 A module whose provider is not locked is not checked, and `dx typecheck` says so.
 
+`dx lint` runs `tflint` with the `.tflint.hcl` or `.tflint.json` at the workspace root instead of the config rules_dx ships. To start from a copy of the shipped rules, run `dx config override tflint`. See [configs you copy](../docs/cli/commands/config.md#configs-you-copy).
+
 dx does not run Terraform tests. Run them with `terraform test`. To have `dx typecheck` read
 your `*.tftest.hcl` files, add them to `srcs` of the `terraform_library`.
 

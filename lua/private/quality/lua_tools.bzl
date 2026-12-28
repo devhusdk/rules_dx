@@ -9,7 +9,7 @@ TOOLS = [
         id = "luals",
         suppressions = markers([ignore(["---@diagnostic"], [".lua"])]),
         adapters = {"typecheck": ["lua"]},
-        config = config(suffixes = [".json"], ships_config = True, unread = [".luarc.json", ".luarc.jsonc"]),
+        config = config(suffixes = [".json", ".jsonc"], files = [".luarc.json", ".luarc.jsonc"], ext = "json", ships_config = True),
         severity = severity(default = "warning", categories = {
             "luals/assign-type-mismatch": "error",
             "luals/cast-type-mismatch": "error",

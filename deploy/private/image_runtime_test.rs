@@ -171,6 +171,7 @@ mod tests {
             dynamic,
             [
                 "image",
+                "image_aspnet_runtime",
                 "image_cc",
                 "image_dotnet",
                 "image_dotnet_named",

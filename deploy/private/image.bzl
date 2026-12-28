@@ -16,7 +16,7 @@ load(":validate_image.bzl", "IMAGE_APP_BASES", "IMAGE_BASES", "IMAGE_DEFAULT_BAS
 visibility(["//deploy/private/image_demo"])
 
 IMAGE_RUNTIME_LAYOUT = {
-    "dotnet": {"include": ["dotnet", "host/", "shared/Microsoft.NETCore.App/"], "strip": ""},
+    "dotnet": {"include": ["dotnet", "host/", "shared/Microsoft.AspNetCore.App/", "shared/Microsoft.NETCore.App/"], "strip": ""},
     "java": {"drop": ["lib/src.zip"], "include": ["bin/", "conf/", "lib/", "release"], "strip": ""},
     "node": {"include": ["bin/"], "strip": "bin/nodejs/"},
     "python": {
@@ -206,7 +206,11 @@ def _app_entrypoint_impl(ctx):
     runfiles = ctx.attr.binary[DefaultInfo].default_runfiles
     files = {link.path: True for link in runfiles.symlinks.to_list()}
     directories = []
+    runtime_config = paths.normalize(main).removesuffix(".dll") + ".runtimeconfig.json" if main else None
+    runtime_configs = []
     for f in runfiles.files.to_list():
+        if f.short_path == runtime_config:
+            runtime_configs.append(f)
         if f.is_directory:
             directories.append(f.short_path)
         else:
@@ -217,7 +221,10 @@ def _app_entrypoint_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".txt")
     entrypoint = image_app_entrypoint(ctx.attr.base, ctx.attr.program, app.root, ctx.workspace_name, main)
     ctx.actions.write(out, "\n".join(entrypoint) + "\n")
-    return [DefaultInfo(files = depset([out]))]
+    return [
+        DefaultInfo(files = depset([out])),
+        OutputGroupInfo(runtimeconfig_json = depset(runtime_configs)),
+    ]
 
 app_entrypoint = rule(
     implementation = _app_entrypoint_impl,
@@ -346,11 +353,15 @@ def _image_base_impl(ctx):
     for layout, name in zip(layouts, ctx.attr.bases.values()):
         args.add("--base", name + "=" + layout.path)
     args.add_all(ctx.files.layers, before_each = "--layer")
+    runtime_configs = []
+    if ctx.attr.entrypoint:
+        runtime_configs = ctx.attr.entrypoint[OutputGroupInfo].runtimeconfig_json.to_list()
+    args.add_all(runtime_configs, before_each = "--runtime-config")
     ctx.actions.run(
         executable = ctx.executable._archiver,
         arguments = ["archiver", args],
         inputs = depset(
-            layouts + ctx.files.layers,
+            layouts + ctx.files.layers + runtime_configs,
             transitive = [base[DefaultInfo].default_runfiles.files for base in ctx.attr.bases],
         ),
         outputs = [out],
@@ -370,13 +381,14 @@ def _image_base_impl(ctx):
 
 _image_base = rule(
     implementation = _image_base_impl,
-    doc = "The first base image that has the ELF interpreter and the shared libraries of an image's program.",
+    doc = "The first base image that has the ELF interpreter, the shared libraries and the .NET frameworks of an image's program.",
     attrs = {
         "bases": attr.label_keyed_string_dict(
             doc = "OCI layouts to try in order, with their names.",
             allow_files = True,
             mandatory = True,
         ),
+        "entrypoint": attr.label(doc = "The app_entrypoint of the image, whose runtime config names the .NET frameworks that the image needs."),
         "image": attr.string(doc = "Label of the image, for messages.", mandatory = True),
         "layers": attr.label_list(doc = "Layers on top of the base.", allow_files = [".tar"], mandatory = True),
         "program": attr.string(doc = "Path in the image of the program its entrypoint runs.", mandatory = True),
@@ -472,6 +484,7 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
             name = name + "_base" + suffix,
             image = image_label,
             bases = {str(Label(IMAGE_BASES[option][platform])): option for option in bases},
+            entrypoint = name + "_entrypoint" + suffix if base in IMAGE_APP_BASES else None,
             layers = layers,
             program = entrypoint[0],
             tags = tags or [],

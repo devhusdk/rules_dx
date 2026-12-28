@@ -2,7 +2,8 @@ load("@rules_dx//capnproto:rust.bzl", "capnproto_rust_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//capnproto:defs.bzl", "capnproto_cc_library", "capnproto_library")
 load("//capnproto:java.bzl", "capnproto_java_library")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
+load("//core:native_test.bzl", "native_test")
+load("//tools/testing/conformance:defs.bzl", "CASE_FILTER", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
 
 package(default_testonly = True)
 
@@ -16,6 +17,33 @@ capnproto_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.capnp"],
     tags = ["manual"],
+)
+
+capnproto_library(
+    name = "wire",
+    testonly = True,
+    srcs = [
+        "include/wire/amount.capnp",
+        "include/wire/currency.capnp",
+    ],
+    strip_import_prefix = "include",
+)
+
+capnproto_library(
+    name = "stripped_clean",
+    testonly = True,
+    srcs = ["include/wire/price.capnp"],
+    strip_import_prefix = "include",
+    deps = [":wire"],
+)
+
+capnproto_library(
+    name = "stripped_dirty",
+    testonly = True,
+    srcs = ["include/wire/stripped_dirty.capnp"],
+    strip_import_prefix = "include",
+    tags = ["manual"],
+    deps = [":wire"],
 )
 
 dx_conformance_suite(
@@ -82,6 +110,40 @@ dx_typecheck_error_test(
     rule = "error",
     source = "lint_dirty.capnp",
     target = ":lint_dirty.typecheck",
+)
+
+dx_lint_error_test(
+    name = "stripped_lint_error_test",
+    lang = "capnproto",
+    line = 7,
+    rule = "error",
+    source = "include/wire/stripped_dirty.capnp",
+    target = ":stripped_dirty.lint",
+)
+
+filegroup(
+    name = "stripped_lint_results",
+    srcs = [
+        ":stripped_clean.lint",
+        ":wire.lint",
+    ],
+    output_group = "dx_results",
+)
+
+native_test(
+    name = "stripped_lint_test",
+    size = "small",
+    src = "//tools/testing/conformance:runner",
+    args = [
+        "--ignored",
+        "--exact",
+        CASE_FILTER,
+    ],
+    data = [":stripped_lint_results"],
+    env = {
+        "DX_CONFORMANCE_MODE": "lint",
+        "DX_CONFORMANCE_SUBJECT": "$(rlocationpaths :stripped_lint_results)",
+    },
 )
 
 capnproto_cc_library(

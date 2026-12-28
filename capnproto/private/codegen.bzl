@@ -38,8 +38,8 @@ def run_capnp(ctx, schemas, plugin, out, outputs, mnemonic):
 
 def _generate_cc(ctx, target, schemas):
     subdir = target.label.name + "_capnp_cc"
-    headers = [ctx.actions.declare_file(subdir + "/" + src.short_path + ".h") for src in schemas.direct_srcs]
-    sources = [ctx.actions.declare_file(subdir + "/" + src.short_path + ".c++") for src in schemas.direct_srcs]
+    headers = [ctx.actions.declare_file(subdir + "/" + entry.path + ".h") for entry in schemas.direct_imports]
+    sources = [ctx.actions.declare_file(subdir + "/" + entry.path + ".c++") for entry in schemas.direct_imports]
     out = struct(path = schemas.direct_imports[0].path + ".h", staged = headers[0])
     run_capnp(ctx, schemas, ctx.executable._capnpc_cxx, out, headers + sources, "CapnpCpp")
     out_root = schema_root(out)

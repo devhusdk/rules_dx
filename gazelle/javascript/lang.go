@@ -158,10 +158,14 @@ func madeBySync(c *config.Config, file string, rep common.Reporter) bool {
 }
 
 // Why: git ignores the files that `dx sync` writes, and the browser loads what importmap.php names, so no target can provide them.
-func placeable(c *config.Config, refs []common.ImportRef, browser map[string]bool, rep common.Reporter) []common.ImportRef {
-	return slices.DeleteFunc(refs, func(ref common.ImportRef) bool {
-		return !ref.Relative && browser[ref.Spec] || importsSyncState(ref) || ref.Relative && madeBySync(c, ref.Root+ref.ModuleExt, rep)
+func placeable(args language.GenerateArgs, refs []common.ImportRef, browser map[string]bool, rep common.Reporter) []common.ImportRef {
+	refs = slices.DeleteFunc(refs, func(ref common.ImportRef) bool {
+		return !ref.Relative && browser[ref.Spec] || importsSyncState(ref) || ref.Relative && madeBySync(args.Config, ref.Root+ref.ModuleExt, rep)
 	})
+	for i, ref := range refs {
+		refs[i].Optional = ref.Optional || !ref.Relative && common.MixGivesAsset(args.Config, args.Rel, ref.Spec)
+	}
+	return refs
 }
 
 func generateRules(args language.GenerateArgs, rep common.Reporter) language.GenerateResult {
@@ -250,7 +254,7 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 
 	plans := common.ReadJSSources(args, naming, sources, rep)
 	for i := range plans {
-		plans[i].Refs = placeable(args.Config, plans[i].Refs, browser, rep)
+		plans[i].Refs = placeable(args, plans[i].Refs, browser, rep)
 	}
 	if rep.Failed() {
 		return language.GenerateResult{}

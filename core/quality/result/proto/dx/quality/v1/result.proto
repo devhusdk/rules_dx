@@ -73,12 +73,10 @@ message BuildDep {
   string package = 1;
   // Name of the build target.
   string target = 2;
-  // Target name of the dependency entry.
-  string dependency = 3;
+  // Full label of the dependency.
+  string label = 3;
   // True when the dependency is used but absent from `deps`.
   bool missing = 4;
-  // Full label to add when `missing` is set.
-  string label = 5;
 }
 
 // One explanatory item. Its replacement is for display and never applied.

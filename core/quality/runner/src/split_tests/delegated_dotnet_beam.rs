@@ -133,8 +133,8 @@ fn roslyn_reports_an_unused_dependency_only_when_every_framework_agrees() {
     assert_eq!(found[0].rule_id, "RT0001");
     let dep = found[0].build_dep.as_ref().unwrap();
     assert_eq!(
-        (&*dep.package, &*dep.target, &*dep.dependency),
-        ("p", "app", "gone")
+        (&*dep.package, &*dep.target, &*dep.label),
+        ("p", "app", "//p:gone")
     );
 }
 

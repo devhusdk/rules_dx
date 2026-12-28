@@ -61,9 +61,9 @@ python_extension(
 )
 
 python_test(
-    name = "prebuilt_ext_test",
+    name = "test_prebuilt_ext",
     testonly = True,
-    srcs = ["prebuilt_ext_test.py"],
+    srcs = ["test_prebuilt_ext.py"],
     imports = ["."],
     runner = "plain",
     target_compatible_with = ["@platforms//os:linux"],

@@ -64,6 +64,11 @@ you ship it.
 `dune-project`, when the root has no `*.opam` yet, and locks new versions.
 `(pin ...)` sources and `dune.lock` are ignored.
 
+### Lexers
+
+For each `lexer.mll`, `dx generate --apply` adds an `ocaml_lex` rule that writes
+`lexer.ml`, and an `ocaml_module` for it.
+
 ### Compiler libraries
 
 Add these to `deps` when you need them: `@rules_dx//ocaml:unix`,

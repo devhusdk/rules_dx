@@ -286,6 +286,111 @@ mod tests {
         )
     }
 
+    type Named<'name> = (&'name str, &'name str);
+    type Published<'name> = (&'name str, &'name str, &'name [Named<'name>]);
+
+    fn write_pom(root: &Path, name: &str, version: &str, needs: &[Named<'_>]) {
+        let directory = root.join(format!("com/example/{name}/{version}"));
+        fs::create_dir_all(&directory).expect("version directory");
+        let listed = needs
+            .iter()
+            .map(|(needed, asked)| format!("<dependency><groupId>com.example</groupId><artifactId>{needed}</artifactId><version>{asked}</version></dependency>"))
+            .collect::<Vec<_>>()
+            .concat();
+        fs::write(
+            directory.join(format!("{name}-{version}.pom")),
+            format!("<project><modelVersion>4.0.0</modelVersion><groupId>com.example</groupId><artifactId>{name}</artifactId><version>{version}</version><dependencies>{listed}</dependencies></project>"),
+        )
+        .expect("pom");
+        fs::write(directory.join(format!("{name}-{version}.jar")), EMPTY_JAR).expect("jar");
+    }
+
+    fn locked_versions(published: &[Published<'_>], libraries: &str) -> Result<Value, String> {
+        let hub = dx_families::hub("maven").expect("maven is registered");
+        let dir =
+            dx_lock_testing::dir_with(&[(&hub.manifest, &format!("[libraries]\n{libraries}\n"))]);
+        let root = dir.path().join("maven");
+        for &(name, version, needed) in published {
+            write_pom(&root, name, version, needed);
+        }
+        publish(
+            &root,
+            "all",
+            None,
+            &format!(
+                "<packaging>pom</packaging><dependencyManagement>{}</dependencyManagement>",
+                needs(&["old"])
+            ),
+        );
+        let url = dx_path::posix(&root);
+        let request = Request {
+            repositories: Repositories::Own(vec![format!(
+                "file:/{}/",
+                url.trim_start_matches('/')
+            )]),
+            ..set_request(dir.path(), false)
+        };
+        let tools = Tools {
+            jar: dx_testing::env_file("DX_MAVEN_RESOLVER"),
+            java: dx_testing::env_file("DX_MAVEN_JAVA"),
+        };
+        assert_eq!(lock(&tools, &request, &Files)?, Outcome::Written);
+        let written = fs::read_to_string(dir.path().join(&request.lock)).expect("lock");
+        let parsed: Value = from_str(&written).expect("json");
+        assert_eq!(
+            parsed["repositories"].as_object().map(serde_json::Map::len),
+            Some(1)
+        );
+        Ok(parsed["artifacts"]
+            .as_object()
+            .expect("artifacts")
+            .iter()
+            .map(|(name, artifact)| {
+                (
+                    name.trim_start_matches("com.example:").to_owned(),
+                    artifact["version"].clone(),
+                )
+            })
+            .collect())
+    }
+
+    #[test]
+    fn exact_ranges_of_different_versions_take_the_highest() {
+        let published: &[Published<'_>] = &[
+            ("base", "1.9", &[]),
+            ("base", "1.10", &[("leaf", "1.0")]),
+            ("leaf", "1.0", &[]),
+            ("plain", "1.0", &[("base", "1.9")]),
+            ("old", "1.0", &[("base", "[1.9,1.9]")]),
+            ("new", "1.0", &[("base", "[1.10]")]),
+            ("deep", "1.0", &[("new", "1.0")]),
+        ];
+        for (libraries, want) in [
+            (
+                "old = \"com.example:old:1.0\"\nnew = \"com.example:new:1.0\"",
+                json!({"base": "1.10", "leaf": "1.0", "new": "1.0", "old": "1.0"}),
+            ),
+            (
+                "plain = \"com.example:plain:1.0\"\ndeep = \"com.example:deep:1.0\"",
+                json!({"base": "1.10", "deep": "1.0", "leaf": "1.0", "new": "1.0", "plain": "1.0"}),
+            ),
+            (
+                "old = \"com.example:old:1.0\"\nnew = \"com.example:new:1.0\"\nbase = \"com.example:base:1.9\"",
+                json!({"base": "1.9", "new": "1.0", "old": "1.0"}),
+            ),
+            (
+                "all = { module = \"com.example:all\", version = \"1.0\", is_bom = \"true\" }\nold = { module = \"com.example:old\" }\nnew = \"com.example:new:1.0\"",
+                json!({"base": "1.10", "leaf": "1.0", "new": "1.0", "old": "1.0"}),
+            ),
+        ] {
+            assert_eq!(
+                locked_versions(published, libraries),
+                Ok(want),
+                "{libraries}"
+            );
+        }
+    }
+
     struct Hosts {
         central: String,
         dir: dx_lock_testing::TempDir,

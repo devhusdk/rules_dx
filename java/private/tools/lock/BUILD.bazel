@@ -3,6 +3,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_java//java:java_binary.bzl", "java_binary")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//core:platform_key.bzl", "except_on")
+load("//java:defs.bzl", "java_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -15,6 +16,17 @@ java_binary(
         "@dx_prebuilt//:__pkg__",
     ],
     runtime_deps = ["@rules_jvm_external//private/tools/java/com/github/bazelbuild/rules_jvm_external/resolver/maven:maven-resolver-lib"],
+)
+
+java_library(
+    name = "maven_lock_lib",
+    srcs = [
+        "src/dx/java/lock/MavenLock.java",
+        "src/dx/java/lock/PinningResolver.java",
+        "src/dx/java/lock/Pins.java",
+    ],
+    visibility = ["//java/private/tools/import:__pkg__"],
+    deps = ["//java/private/tools/import:resolver"],
 )
 
 rust_library(
@@ -49,7 +61,7 @@ dx_subcommand(
     data = ["//java/private/quality/tools:jdk"],
     path_args = {
         "--java": "//java/private/quality/tools:jdk_java",
-        "--resolver-jar": "@dx_prebuilt//:maven_resolver_deploy.jar",
+        "--resolver-jar": "@dx_prebuilt//:maven_projects_deploy.jar",
     },
     subcommand = "java_lock",
     visibility = ["//:__subpackages__"],
@@ -65,11 +77,11 @@ rust_test(
         "//java/tests/fixtures/maven_lock:golden.lock.json",
         "//java/tests/fixtures/maven_lock:maven",
         "//java/tests/fixtures/maven_lock:maven/com/example/lib/2.0/lib-2.0.pom",
-        "@dx_prebuilt//:maven_resolver_deploy.jar",
+        "@dx_prebuilt//:maven_projects_deploy.jar",
     ],
     env = {
         "DX_MAVEN_JAVA": "$(rootpath //java/private/quality/tools:jdk_java)",
-        "DX_MAVEN_RESOLVER": "$(rootpath @dx_prebuilt//:maven_resolver_deploy.jar)",
+        "DX_MAVEN_RESOLVER": "$(rootpath @dx_prebuilt//:maven_projects_deploy.jar)",
         "GOLDEN": "$(rootpath //java/tests/fixtures/maven_lock:golden.lock.json)",
         "REPO": "$(rootpath //java/tests/fixtures/maven_lock:maven/com/example/lib/2.0/lib-2.0.pom)",
     },

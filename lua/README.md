@@ -40,6 +40,23 @@ dx test //app:list_spec
 - `--test_filter` picks cases by name:
   `dx test //app:list_spec -- --test_filter="is empty"`.
 - A spec file with no test case fails.
+- A `.busted` file or a `helper` file reaches busted only through `data`. Export
+  the file in the root `BUILD.bazel` with `exports_files([".busted"])`, then
+  name both in the test:
+
+  ```python
+  lua_test(
+      name = "list_spec",
+      srcs = ["list_spec.lua"],
+      data = [
+          "helper.lua",
+          "//:.busted",
+      ],
+      deps = ["@rocks//busted"],
+  )
+  ```
+
+  Without them the specs run with the defaults of busted, and nothing says so.
 
 ## Dependencies
 

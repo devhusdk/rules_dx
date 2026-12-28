@@ -68,7 +68,10 @@ markdown_library(
         "docs-ci/README.md",
         "gitlab-ci/README.md",
     ],
-    links = ["//docs:markdown_linked_files"],
+    links = [
+        "//android:markdown_linked_files",
+        "//docs:markdown_linked_files",
+    ],
 )
 
 starlark_library(

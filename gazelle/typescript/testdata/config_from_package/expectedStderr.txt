@@ -1,0 +1,5 @@
+tsconfig: skipped extends "astro/tsconfigs/strict" in //tsconfig.json: its options are not read because package astro is not installed; run pnpm install
+tsconfig: skipped extends "@tsconfig/node20/tsconfig.json" in //tsconfig.base.json: its options are not read because package @tsconfig/node20 is not installed; run pnpm install
+tsconfig: skipped extends "tsconfig-solo" in //app/tsconfig.json: its options are not read because package tsconfig-solo is not installed; run pnpm install
+tsconfig: skipped extends "astro/tsconfigs/base" in //web/tsconfig.json: its options are not read because package astro is not installed; run pnpm install
+tsconfig: skipped extends "not-declared" in //web/tsconfig.json: its options are not read because package not-declared is not installed; run pnpm install

@@ -251,6 +251,13 @@ func loadTSConfig(c *config.Config, file string, stack map[string]bool) (tsRawOp
 			return tsRawOptions{}, fmt.Errorf("%s: %v", relDisplay(repoRoot, file), resolveErr)
 		}
 		if !ok {
+			if parent, ok, resolveErr = workspaceExtends(c, dir, ext); resolveErr != nil {
+				return tsRawOptions{}, fmt.Errorf("%s: extends %q: %w", relDisplay(repoRoot, file), ext, resolveErr)
+			}
+		}
+		if !ok {
+			NoteSkipped("tsconfig", fmt.Sprintf("extends %q in %s", ext, relDisplay(repoRoot, file)),
+				fmt.Errorf("its options are not read because package %s is not installed; run pnpm install", NpmPackageName(ext)))
 			continue
 		}
 		opts, resolveErr := loadTSConfig(c, parent, stack)

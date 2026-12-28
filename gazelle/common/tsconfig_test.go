@@ -367,3 +367,33 @@ func TestGitIgnoredTSConfigParent(t *testing.T) {
 		})
 	}
 }
+
+func TestExtendsResolvesWorkspacePackagesAndNamesAbsentOnes(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"pnpm-workspace.yaml":                 "packages:\n  - packages/*\n  - apps/*\n",
+		"packages/config/package.json":        `{"name": "@repo/config"}`,
+		"packages/config/next.json":           `{"compilerOptions": {"paths": {"@/*": ["./src/*"]}}}`,
+		"packages/exported/package.json":      `{"name": "exported", "exports": {"./base": "./presets/base.json"}}`,
+		"packages/exported/presets/base.json": `{"compilerOptions": {"paths": {"~/*": ["./lib/*"]}}}`,
+		"apps/web/tsconfig.json":              `{"extends": "@repo/config/next.json"}`,
+		"apps/api/tsconfig.json":              `{"extends": "exported/base"}`,
+		"apps/cli/tsconfig.json":              `{"extends": "@tsconfig/absent/tsconfig.json"}`,
+	})
+	if got := candidatesFor(t, root, "apps/web", "@/x"); got != "packages/config/src/x" {
+		t.Errorf("workspace file: %q", got)
+	}
+	if got := candidatesFor(t, root, "apps/api", "~/x"); got != "packages/exported/presets/lib/x" {
+		t.Errorf("workspace export: %q", got)
+	}
+	noted := captureStderr(t, func() {
+		if _, _, err := LoadTSPaths(&config.Config{RepoRoot: root}, "apps/cli"); err != nil {
+			t.Error(err)
+		}
+	})
+	for _, want := range []string{"//apps/cli/tsconfig.json", "@tsconfig/absent is not installed", "pnpm install"} {
+		if !strings.Contains(noted, want) {
+			t.Errorf("note %q lacks %q", noted, want)
+		}
+	}
+}

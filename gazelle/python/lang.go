@@ -169,7 +169,7 @@ func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: module})
 	}
 	if prebuilt {
-		module := path.Join(pkg, r.Name())
+		module := path.Join(pkg, extensionModule(r))
 		if root != "" {
 			module = strings.TrimPrefix(module, root+"/")
 		}
@@ -805,7 +805,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			result.Imports = append(result.Imports, common.WrapRefImportSet(mergeRefs(settings)))
 		}
 	}
-	extension, stubRefs, err := maturinRule(args, pkgDotted)
+	extension, stubRefs, err := maturinRule(args, pkgDotted, result.Gen)
 	if err != nil {
 		rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, err)
 		return language.GenerateResult{}

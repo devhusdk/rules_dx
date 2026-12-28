@@ -84,6 +84,7 @@ yaml_library(
         "workflows/prebuilt.yml",
         "workflows/prebuilt-clean.yml",
         "workflows/prebuilt-pins.yml",
+        "workflows/prebuilt-rebuild.yml",
         "workflows/publish-updates.yml",
         "workflows/release.yml",
         "workflows/release-cells.yml",

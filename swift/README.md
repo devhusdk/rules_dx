@@ -139,9 +139,10 @@ dx.tools(
 
 ## Bench and fuzz
 
-`swift_fuzz_test` is a libFuzzer target with AddressSanitizer for
-[`dx fuzz`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/fuzz.md), on Linux only. Export
-`LLVMFuzzerTestOneInput` with `@_cdecl`. `swift_bench` times a loop with
+`swift_fuzz_test` is a libFuzzer target for
+[`dx fuzz`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/fuzz.md). Export
+`LLVMFuzzerTestOneInput` with `@_cdecl`. AddressSanitizer checks it on Linux
+and macOS, not Windows. `swift_bench` times a loop with
 `dxBench` for [`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md):
 
 ```python

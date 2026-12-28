@@ -19,6 +19,23 @@ bool_setting(
 )
 
 config_setting(
+    name = "fuzz_windows",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {":fuzz_flag": "True"},
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "fuzz_windows_libfuzzer",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {
+        ":fuzz_flag": "True",
+        "@llvm//config:fuzzer_selected_config": "true",
+    },
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
     name = "fuzz",
     flag_values = {":fuzz_flag": "True"},
     visibility = ["//visibility:public"],

@@ -178,6 +178,7 @@ markdown_library(
         "design/manifest.md",
         "design/nested-tests.md",
         "design/prebuilt-builds.md",
+        "design/prebuilt-rebuilds.md",
         "design/prebuilt-releases.md",
         "design/principles.md",
         "design/quality-config.md",

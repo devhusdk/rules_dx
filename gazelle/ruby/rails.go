@@ -125,7 +125,8 @@ func generateRails(args language.GenerateArgs, rep common.Reporter) language.Gen
 	gen := []*rule.Rule{library, server}
 	if files.tests {
 		test := rule.NewRule(TestKind, railsTestName)
-		setRailsMain(args.Config, test, "rails_test_runner")
+		main := setRailsMain(args.Config, test, "rails_test_runner")
+		common.NewEntries(args, rubyKinds).Set(test, "data", []string{main}, func(entry string, _ common.EntryKind) bool { return entry == main })
 		test.SetAttr("env", map[string]string{railsRootEnv: root, "RAILS_ENV": "test"})
 		test.SetAttr("deps", []string{":" + railsLibraryName, gems})
 		gen = append(gen, test)
@@ -137,8 +138,9 @@ func generateRails(args language.GenerateArgs, rep common.Reporter) language.Gen
 	return language.GenerateResult{Gen: gen, Imports: imports}
 }
 
-func setRailsMain(c *config.Config, r *rule.Rule, script string) {
+func setRailsMain(c *config.Config, r *rule.Rule, script string) string {
 	main := common.RulesDxLabel(c, "ruby", script).String()
 	r.SetAttr("main", main)
 	r.SetAttr("data", []string{main})
+	return main
 }

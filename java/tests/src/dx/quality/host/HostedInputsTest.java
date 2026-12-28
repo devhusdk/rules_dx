@@ -201,7 +201,7 @@ public final class HostedInputsTest {
                   root.toString(),
                   "--classpath",
                   classpath(directory),
-                  HeldInputs.stage(source, root.resolve("scala/tests/fixtures/adopt_scala/solo"))
+                  HeldInputs.stage(source, root.resolve("scala/tests/fixtures/adopt_scala/src/main/scala/solo"))
                       .toString());
             }));
   }

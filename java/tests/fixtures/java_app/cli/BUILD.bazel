@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//java:defs.bzl", "java_binary", "java_library", "java_test")
+load("@rules_dx//java:defs.bzl", "java_binary", "java_library")
 load("@rules_dx//java/tests:jvm_compile_tests.bzl", "java_strict_deps_test")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 
@@ -28,13 +28,6 @@ java_binary(
     srcs = ["Main.java"],
     main_class = "cli.Main",
     visibility = ["//visibility:public"],
-    deps = [":cli"],
-)
-
-java_test(
-    name = "cli_test",
-    srcs = ["CliTest.java"],
-    test_class = "cli.CliTest",
     deps = [":cli"],
 )
 

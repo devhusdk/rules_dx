@@ -203,3 +203,22 @@ func consumedPlatform(sets map[string]label.Label, depended []label.Label) (stri
 	}
 	return "", false
 }
+
+func inMavenTestFolder(file string) bool {
+	dirs := strings.Split(path.Dir(file), "/")
+	for i := 0; i+2 < len(dirs); i++ {
+		if dirs[i] == "src" && dirs[i+1] != mainSourceSet && isSourceSet(dirs[i+1]) && isLanguageFolder(dirs[i+2]) {
+			return true
+		}
+	}
+	return false
+}
+
+func mavenTestMove(file, rel, pkg, language string) string {
+	module, _, ok := mavenModule(path.Dir(file))
+	if !ok {
+		module = rel
+	}
+	target := path.Join(module, "src", testSourceSet, language, strings.ReplaceAll(pkg, ".", "/"), path.Base(file))
+	return "mkdir -p " + path.Dir(target) + " && git mv " + file + " " + target
+}

@@ -5,6 +5,7 @@ use super::{
 };
 use dx_test_scratch::{tempdir, write_file};
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -67,7 +68,7 @@ fn held(tag: &str, files: &[PathBuf], draft: bool) -> Release {
     }
 }
 
-const REGISTRY: &str = "deadnix linux_x86_64 dx-deadnix-linux-x86_64\ndeadnix macos_arm64 dx-deadnix-macos-arm64\nmaven_resolver any dx-maven-resolver-any.jar\n";
+const REGISTRY: &str = "deadnix linux_x86_64 dx-deadnix-linux-x86_64 linux_x86_64\ndeadnix macos_arm64 dx-deadnix-macos-arm64 macos_arm64\nmaven_resolver any dx-maven-resolver-any.jar linux_x86_64\n";
 
 fn registry() -> Vec<Asset> {
     parse_registry(REGISTRY).expect("registry")
@@ -471,7 +472,13 @@ fn write_plan(dir: &Path) -> Built {
 }
 
 fn read_plan(dir: &Path) -> Result<Built, String> {
-    planned(dir, &dir.join("assets"), &dir.join("assets")).map(|(built, _)| built)
+    planned(
+        dir,
+        &dir.join("assets"),
+        &dir.join("assets"),
+        &BTreeSet::new(),
+    )
+    .map(|(built, _)| built)
 }
 
 fn replace(path: &Path, from: &str, to: &str) {
@@ -555,7 +562,8 @@ fn a_plan_whose_file_is_a_link_in_either_build_is_refused() {
             planned(
                 dir.path(),
                 &dir.path().join("assets"),
-                &dir.path().join("second")
+                &dir.path().join("second"),
+                &BTreeSet::new()
             )
             .expect_err("a link"),
             "not a file but a link: dx-deadnix-linux-x86_64"

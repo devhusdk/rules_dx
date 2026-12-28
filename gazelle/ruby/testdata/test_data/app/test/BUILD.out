@@ -1,0 +1,46 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
+load("@rules_dx//ruby:defs.bzl", "ruby_test")
+
+ruby_test(
+    name = "kept_test",
+    srcs = ["kept_test.rb"],
+    data = [
+        "//app:extra",
+        "//app/test:test_data",
+    ],
+)
+
+ruby_test(
+    name = "page_test",
+    srcs = ["page_test.rb"],
+    data = ["//app/test:test_data"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["fixtures/users.yml"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "test_data",
+    srcs = glob(
+        ["**"],
+        allow_empty = True,
+        exclude = [
+            "**/*_spec.rb",
+            "**/*_test.rb",
+            "BUILD.bazel",
+        ],
+    ) + [
+        "//app/test/apps:test_data",
+        "//app/test/views:test_data",
+    ],
+    visibility = ["//visibility:public"],
+)

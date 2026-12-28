@@ -1,6 +1,6 @@
 use super::{
     NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, error_event, findings,
-    manifest_of, package_licenses, results_complete, run_with, uv_module,
+    manifest_of, package_licenses, results_complete, run_online, run_with, uv_module,
 };
 use crate::audit_live_tests::{AuditRunner, seed_yanked, write_advisory};
 use crate::test_support::{
@@ -124,7 +124,7 @@ fn consumer_cargo_missing_snapshot_fails_and_is_never_clean() {
         let mut argv = vec!["security", "--output=json"];
         argv.extend(extra);
         argv.push("crates");
-        let (code, out, err) = run_with(&argv, &runner, &harness);
+        let (code, out, err) = run_online(&argv, &runner, &harness);
         assert_ne!(code, 0i32, "{extra:?} {out}{err}");
         assert_unassessed(&out, "crates", "cargo", extra.is_some());
     }

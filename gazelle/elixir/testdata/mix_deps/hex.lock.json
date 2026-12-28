@@ -1,0 +1,1 @@
+{"ecosystem":"hex","packages":[{"name":"credo","provides":["Credo","app:credo"]},{"name":"esbuild","provides":["Esbuild","app:esbuild"]},{"name":"jason","provides":["Jason","app:jason"]},{"name":"lazy_html","provides":["LazyHTML","app:lazy_html"]},{"name":"telemetry_poller","provides":["app:telemetry_poller","telemetry_poller"]}]}

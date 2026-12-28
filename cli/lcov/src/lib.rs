@@ -5,6 +5,7 @@ pub mod changed;
 mod clover;
 mod cobertura;
 mod functions;
+mod go_build;
 pub mod ignores;
 mod keep;
 mod lang;

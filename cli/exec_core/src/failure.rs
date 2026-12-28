@@ -1,5 +1,7 @@
 use crate::bazel_hint;
-use crate::common::{BAZEL_NO_TESTS, emit_built, emit_event, flush_out, stdout_output_code};
+use crate::common::{
+    BAZEL_NO_TESTS, bazel_failure_code, emit_built, emit_event, flush_out, stdout_output_code,
+};
 use crate::lock_files::LockFilesError;
 use crate::lock_scope::LockScopeError;
 use dx_adopt::dependency_sets::DependencySetsError;
@@ -495,6 +497,12 @@ pub fn report_target_failure(
 #[inline]
 pub fn report_next(err: &mut dyn Write, code: ErrorCode) {
     dx_output::write_stderr(err, format_args!("{}\n", code.next()));
+}
+
+#[inline]
+pub fn report_bazel_next(err: &mut dyn Write, bazel_code: i32) {
+    let hint = code_hint(bazel_failure_code(bazel_code));
+    dx_output::write_stderr(err, format_args!("{hint}\n"));
 }
 
 #[inline]

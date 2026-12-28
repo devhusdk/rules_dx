@@ -10,6 +10,14 @@ fn only_control_sequences_are_removed() {
         ("\u{1b}[Kerror: missing", "error: missing"),
         ("cut\u{1b}[31", "cut"),
         ("\u{1b}x\u{1b}[0my", "\u{1b}xy"),
+        (
+            "[#\u{1b}]8;;https://x.test/a\u{1b}\\Sendable\u{1b}]8;;\u{1b}\\]: no",
+            "[#Sendable]: no",
+        ),
+        (
+            "a \u{1b}]8;;https://x.test\u{7}link\u{1b}]8;;\u{7} b",
+            "a link b",
+        ),
     ] {
         assert_eq!(strip_ansi(text), want, "{text:?}");
     }

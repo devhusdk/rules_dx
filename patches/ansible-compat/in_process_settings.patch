@@ -1,0 +1,82 @@
+Upstream: held (ansible/ansible-compat)
+Why: Each start ran ansible-config dump and ansible --version, and parsed the dump as Python.
+--- a/ansible_compat/config.py
++++ b/ansible_compat/config.py
+@@ -5,7 +5,6 @@
+ 
+ import ast
+ import copy
+-import os
+ import re
+ import subprocess  # ruff:ignore[suspicious-subprocess-import]
+ from collections import UserDict
+@@ -58,6 +57,18 @@
+         raise MissingAnsibleError(proc=proc)
+ 
+     return parse_ansible_version(proc.stdout)
++
++
++def _read_settings() -> dict[str, object]:
++    """Read Ansible's settings in this process, as `ansible-config dump` would."""
++    # pylint: disable=import-outside-toplevel
++    from ansible import constants
++
++    config = constants.config
++    return {
++        name: config.get_config_value(name, variables=vars(constants))
++        for name in config.get_configuration_definitions(ignore_private=True)
++    }
+ 
+ 
+ class AnsibleConfig(
+@@ -591,19 +602,11 @@
+         super().__init__()
+ 
+         self.cache_dir = cache_dir
++        if not data and not config_dump:
++            data = _read_settings()
+         if data:
+             self.data = copy.deepcopy(data)
+         else:
+-            if not config_dump:
+-                env = os.environ.copy()
+-                # Avoid possible ANSI garbage
+-                env["ANSIBLE_FORCE_COLOR"] = "0"
+-                config_dump = subprocess.check_output(
+-                    ["ansible-config", "dump"],
+-                    universal_newlines=True,
+-                    env=env,
+-                )
+-
+             for match in re.finditer(
+                 r"^(?P<key>\w+)(?:\([^)]*\))? = (?P<value>.*)$",
+                 config_dump,
+--- a/ansible_compat/runtime.py
++++ b/ansible_compat/runtime.py
+@@ -26,7 +26,6 @@
+ from ansible_compat.compatibility import should_auto_enable_plugin_loader
+ from ansible_compat.config import (
+     AnsibleConfig,
+-    parse_ansible_version,
+ )
+ from ansible_compat.constants import (
+     GALAXY_YML,
+@@ -523,13 +522,11 @@
+         if self._version:
+             return self._version
+ 
+-        proc = self.run(["ansible", "--version"])
+-        if proc.returncode == 0:
+-            self._version = parse_ansible_version(proc.stdout)
+-            return self._version
+-
+-        msg = "Unable to find a working copy of ansible executable."
+-        raise MissingAnsibleError(msg, proc=proc)
++        # pylint: disable=import-outside-toplevel
++        from ansible.release import __version__
++
++        self._version = Version(__version__)
++        return self._version
+ 
+     def version_in_range(
+         self,

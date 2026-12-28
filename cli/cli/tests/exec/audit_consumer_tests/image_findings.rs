@@ -48,6 +48,7 @@ fn audit_image(
 ) -> (i32, String, AuditRunner, Harness) {
     let harness = consumer_harness(name, &uv_module(), true);
     write_advisory(&harness, "pypi", NO_ADVISORIES);
+    harness.write_source(".cache/dx/advisory/trivy/db/metadata.json", "{}");
     if let Some(text) = security {
         harness.write_source("security.toml", text);
     }
@@ -97,10 +98,7 @@ fn consumer_security_reports_each_image_finding_with_one_row_and_fails_on_high()
         .iter()
         .find(|argv| argv[0] == hermetic_trivy() && argv.iter().any(|arg| arg == "--input"))
         .expect("trivy");
-    let cache = harness.workspace.join(format!(
-        ".cache/dx/advisory/{}/trivy",
-        super::super::test_support::TEST_AUDIT_TODAY
-    ));
+    let cache = harness.workspace.join(".cache/dx/advisory/trivy");
     assert!(
         trivy
             .windows(2)
@@ -108,7 +106,7 @@ fn consumer_security_reports_each_image_finding_with_one_row_and_fails_on_high()
         "{trivy:?}"
     );
     assert!(
-        calls
+        !calls
             .iter()
             .any(|argv| argv.iter().any(|arg| arg == "--download-db-only")),
         "{calls:?}"

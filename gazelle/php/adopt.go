@@ -40,7 +40,7 @@ func mentionedNames(content []byte, imports []string) []string {
 	return names
 }
 
-func adoption(args language.GenerateArgs) common.Adoption {
+func adoption(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) common.Adoption {
 	dev, err := nearestComposerDev(args.Config, args.Rel)
 	holdsTests := err == nil && dev.holdsTests(args.Rel)
 	ofTests := func(file string) bool {
@@ -51,6 +51,7 @@ func adoption(args language.GenerateArgs) common.Adoption {
 		Kinds: phpKinds,
 		Files: []string{"autoload_files"},
 		Read: func(r *rule.Rule, files []common.SourceFile) common.SourceImports {
+			planData(args, kinds, r, files, rep)
 			return common.ReadNames(files, func(file common.SourceFile) common.SourceNames {
 				if !isSupported(file.Name) {
 					return common.SourceNames{Partial: true}

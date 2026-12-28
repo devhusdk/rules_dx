@@ -1,0 +1,263 @@
+Upstream: held (ansible/ansible-lint)
+Why: A rule that raised counted as passed, and some rules raised on valid files.
+--- a/ansiblelint/_internal/rules.py
++++ b/ansiblelint/_internal/rules.py
+@@ -2,6 +2,8 @@
+ 
+ from __future__ import annotations
+ 
++import contextlib
++import copy
+ import inspect
+ import logging
+ from pathlib import Path
+@@ -12,6 +14,8 @@
+ from ansiblelint.constants import RULE_DOC_URL
+ 
+ if TYPE_CHECKING:
++    from collections.abc import Iterator
++
+     from ansiblelint.config import Options
+     from ansiblelint.errors import MatchError
+     from ansiblelint.file_utils import Lintable
+@@ -33,6 +37,56 @@
+ or the `skip_list`. If a vault decryption issue cannot be avoided, the
+ offending file can be added to `exclude_paths` configuration.
+ """
++
++ANSIBLE_PACKAGES = frozenset({"ansible", "ansible_collections", "ansiblelint"})
++SECTION_KINDS = frozenset({"handlers", "meta", "playbook", "tasks"})
++ROLE_SECTIONS = frozenset({"dependencies", "roles"})
++SECTIONS = ROLE_SECTIONS | {"handlers", "post_tasks", "pre_tasks", "tasks", "vars"}
++
++
++def _as_ansible_reads(entry: Any) -> Any:
++    """Copy a play, task, role or meta file the way Ansible reads it."""
++    if not isinstance(entry, dict):
++        return entry
++    copied: Any = copy.copy(entry)
++    for key in SECTIONS.intersection(entry):
++        if entry[key] is None:
++            del copied[key]
++        elif isinstance(entry[key], list):
++            items = [_as_ansible_reads(item) for item in entry[key] if item is not None]
++            copied[key] = _named_roles(items) if key in ROLE_SECTIONS else items
++    return copied
++
++
++def _named_roles(roles: list[Any]) -> list[Any]:
++    """Give each role written with `name` the equal `role` key."""
++    named = []
++    for role in roles:
++        if isinstance(role, dict) and "role" not in role:
++            if "name" in role:
++                role["role"] = role["name"]
++            elif "src" in role:
++                continue
++        named.append(role)
++    return named
++
++
++@contextlib.contextmanager
++def _read_like_ansible(file: Lintable) -> Iterator[None]:
++    """Show a file without its empty sections and tasks while a rule reads it."""
++    data = file.data
++    if file.kind not in SECTION_KINDS or not data:
++        yield
++        return
++    file.state = (
++        [_as_ansible_reads(entry) for entry in data]
++        if isinstance(data, list)
++        else _as_ansible_reads(data)
++    )
++    try:
++        yield
++    finally:
++        file.state = data
+ 
+ 
+ # Derived rules are likely to want to access class members, so:
+@@ -96,25 +150,80 @@
+         """Return the short description of the rule, basically the docstring."""
+         return self._shortdesc or self.__doc__ or ""
+ 
++    reads_like_ansible: bool = False
++
+     def getmatches(self, file: Lintable) -> list[MatchError]:
+-        """Return all matches while ignoring exceptions."""
++        """Return all matches, with a finding for each method that raises."""
+         matches = []
+         if not file.path.is_dir():
+             for method in [self.matchlines, self.matchtasks, self.matchyaml]:
+                 try:
+-                    matches.extend(method(file))
+-                except Exception as exc:  # pylint: disable=broad-except
+-                    _logger.warning(
+-                        "Ignored exception from %s.%s while processing %s: %s",
+-                        self.__class__.__name__,
+-                        method.__name__,
+-                        file,
+-                        exc,
+-                    )
+-                    _logger.debug("Ignored exception details", exc_info=True)
++                    with (
++                        _read_like_ansible(file)
++                        if self.reads_like_ansible and method == self.matchyaml
++                        else contextlib.nullcontext()
++                    ):
++                        matches.extend(method(file))
++                except (Exception, SystemExit) as exc:  # pylint: disable=broad-except
++                    matches.extend(self.crash_matches(file, exc))
+         else:
+             matches.extend(self.matchdir(file))
+         return matches
++
++    def crash_matches(
++        self,
++        file: Lintable,
++        error: BaseException,
++        task: Task | None = None,
++    ) -> list[MatchError]:
++        """Turn an exception of this rule into an internal-error finding."""
++        # pylint: disable=import-outside-toplevel
++        from ansible.parsing.vault import AnsibleVaultError
++
++        from ansiblelint.errors import MatchError
++        from ansiblelint.runner import Runner
++
++        rules = self._collection
++        if rules is None:
++            raise error
++        if isinstance(error, AnsibleVaultError) and str(file.content).startswith(
++            "$ANSIBLE_VAULT"
++        ):
++            return []
++        if self.id == "args":
++            if isinstance(error, ModuleNotFoundError):
++                expected = str(error.name).partition(".")[0] not in ANSIBLE_PACKAGES
++            else:
++                expected = (
++                    isinstance(error, SystemExit)
++                    or type(error).__name__ == "ValidationPassedError"
++                )
++            if expected:
++                logging.getLogger("ansiblelint").warning(
++                    "Rule args did not check a module in %s: %r", file, error
++                )
++                return []
++        listed = copy.copy(file)
++        listed.explicit = False
++        runner = Runner(rules=rules, exclude_paths=rules.options.exclude_paths)
++        if runner.is_excluded(listed):
++            return []
++        subject, line = "this file", 1
++        if task is not None:
++            if "internal-error" in task.skip_tags:
++                return []
++            name = task.raw_task.get("name")
++            subject = f'task "{name}"' if name else "a task without a name"
++            line = task.line
++        return [
++            MatchError(
++                message=f"Rule {self.id} could not check {subject}: "
++                f"{type(error).__name__}: {error}",
++                lineno=line,
++                lintable=file,
++                rule=rules["internal-error"],
++            )
++        ]
+ 
+     def matchlines(self, file: Lintable) -> list[MatchError]:
+         """Return matches found for a specific line."""
+@@ -206,6 +315,14 @@
+     version_changed = "5.0.0"
+     _order = 0
+     unloadable = True
++
++    @property
++    def options(self) -> Options:
++        """Follow `warn_list`, although internal rules are not configurable."""
++        # pylint: disable=import-outside-toplevel
++        from ansiblelint.config import options
++
++        return options
+ 
+ 
+ class AnsibleParserErrorRule(BaseRule):
+--- a/ansiblelint/rules/__init__.py
++++ b/ansiblelint/rules/__init__.py
+@@ -2,6 +2,7 @@
+ 
+ from __future__ import annotations
+ 
++import contextlib
+ import copy
+ import inspect
+ import logging
+@@ -211,7 +212,14 @@
+             if self.needs_raw_task:
+                 task.normalized_task["__raw_task__"] = task.raw_task
+ 
+-            result = self.matchtask(task, file=file)
++            for key in [k for k, v in task.normalized_task.items() if v is None]:
++                del task.normalized_task[key]
++            try:
++                with contextlib.redirect_stdout(sys.stderr):
++                    result = self.matchtask(task, file=file)
++            except (Exception, SystemExit) as exc:  # pylint: disable=broad-except
++                matches.extend(self.crash_matches(file, exc, task))
++                continue
+             if not result:
+                 continue
+ 
+@@ -529,7 +537,9 @@
+ 
+         filtered: list[MatchError] = []
+         for m in matches:
+-            if tags:
++            if m.rule.id == "internal-error":
++                filtered.append(m)
++            elif tags:
+                 if self._match_included_by_tags(m, tags):
+                     filtered.append(m)
+             elif m.tag not in skip_list:
+--- a/ansiblelint/rules/complexity.py
++++ b/ansiblelint/rules/complexity.py
+@@ -20,6 +20,7 @@
+ class ComplexityRule(AnsibleLintRule):
+     """Sets maximum complexity to avoid complex plays."""
+ 
++    reads_like_ansible = True
+     id = "complexity"
+     description = "Checks for complex plays and tasks"
+     link = "https://ansible.readthedocs.io/projects/lint/rules/complexity/"
+--- a/ansiblelint/rules/name.py
++++ b/ansiblelint/rules/name.py
+@@ -24,6 +24,7 @@
+ class NameRule(AnsibleLintRule, TransformMixin):
+     """Rule for checking task and play names."""
+ 
++    reads_like_ansible = True
+     id = "name"
+     description = (
+         "All tasks and plays should have a distinct name for readability "
+--- a/ansiblelint/rules/role_name.py
++++ b/ansiblelint/rules/role_name.py
+@@ -55,6 +55,7 @@
+ class RoleNames(AnsibleLintRule):
+     """Role name {0} does not match ``^[a-z][a-z0-9_]*$`` pattern."""
+ 
++    reads_like_ansible = True
+     id = "role-name"
+     description = (
+         "Role names are now limited to contain only lowercase alphanumeric "
+--- a/ansiblelint/rules/var_naming.py
++++ b/ansiblelint/rules/var_naming.py
+@@ -38,6 +38,7 @@
+ class VariableNamingRule(AnsibleLintRule):
+     """All variables should be named using only lowercase and underscores."""
+ 
++    reads_like_ansible = True
+     id = "var-naming"
+     severity = "MEDIUM"
+     tags = ["idiom"]

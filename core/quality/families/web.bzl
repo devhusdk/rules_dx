@@ -61,7 +61,7 @@ SHARD_SPECS = {
 
 HOOK_ORDER = ["redocly"]
 
-HOOKS = {"redocly": default_files_hook(["yaml", "yml", "json"])}
+HOOKS = {"redocly": default_files_hook([])}
 
 _CFG = real_config(
     tools = TOOLS,

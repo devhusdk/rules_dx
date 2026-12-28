@@ -127,7 +127,14 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 			FailManifest(rep, err)
 			return nil
 		}
-		refs := withoutGeneratedModules(args.Config, args.Rel, ParseSourceImportRefs(args.Config, src, content, path.Join(args.Rel, path.Dir(src))))
+		dir := path.Join(args.Rel, path.Dir(src))
+		refs := ParseSourceImportRefs(args.Config, src, content, dir)
+		runtime, err := jsxRuntime(args.Config, dir, src, content)
+		if err != nil {
+			rep.Fail(InPackage(args.Rel), "%s: %s: %v", naming.Language, args.Rel, err)
+			continue
+		}
+		refs = withoutGeneratedModules(args.Config, args.Rel, append(refs, runtime...))
 		sources = append(sources, JSSource{
 			Name:    name,
 			Src:     src,
@@ -138,6 +145,22 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 		})
 	}
 	return sources
+}
+
+func jsxRuntime(c *config.Config, dir, src string, content []byte) ([]ImportRef, error) {
+	if !HasExt(src, []string{".tsx"}) {
+		return nil, nil
+	}
+	used, pragma := scanJSX(content)
+	if !used {
+		return nil, nil
+	}
+	modes, err := NearestTSModes(c, dir)
+	if err != nil || !modes.ImportsJSXRuntime && pragma == "" {
+		return nil, err
+	}
+	spec := cmp.Or(pragma, modes.JSXImportSource) + "/jsx-runtime"
+	return parseRefs(nil, dir, func(_ []byte, add func(ImportRef)) { add(ImportRef{Spec: spec}) }), nil
 }
 
 const (

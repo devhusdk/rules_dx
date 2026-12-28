@@ -3,7 +3,7 @@ use std::path::Path;
 
 use dx_audit::advisory;
 use dx_audit::advisory_fetch;
-use dx_audit::advisory_live::{AdvisoryLoadError, download, newest_on_disk, read_text};
+use dx_audit::advisory_live::{AdvisoryLoadError, download, on_disk, read_text};
 use dx_audit::vuln::{Advisory, LockedPackage, PackageSource};
 use dx_error::DxError;
 
@@ -35,7 +35,6 @@ pub(super) fn load_yanked(
     key: &str,
     label: &str,
     packages: &[LockedPackage],
-    today: &str,
     offline: bool,
     base: Option<&str>,
 ) -> Result<Vec<Advisory>, AdvisoryLoadError> {
@@ -61,11 +60,10 @@ pub(super) fn load_yanked(
         family: family.to_owned(),
         detail,
     };
-    let today_path = advisory::day_dir(workspace, today).join(&file_name);
     let path = if offline {
-        newest_on_disk(workspace, family, label)?
+        on_disk(workspace, family, label)?
     } else {
-        today_path.clone()
+        advisory::cache_path(workspace, &file_name)
     };
     let mut listed: BTreeMap<String, BTreeSet<String>> = if path.is_file() {
         serde_json::from_str(&read_text(&path, label)?).map_err(|error| {
@@ -77,12 +75,12 @@ pub(super) fn load_yanked(
     } else {
         BTreeMap::new()
     };
-    let missing: Vec<&String> = wanted
-        .keys()
-        .filter(|wanted_name| !listed.contains_key(*wanted_name))
-        .collect();
-    if !missing.is_empty() {
-        if offline {
+    if offline {
+        let missing: Vec<&String> = wanted
+            .keys()
+            .filter(|wanted_name| !listed.contains_key(*wanted_name))
+            .collect();
+        if !missing.is_empty() {
             return Err(AdvisoryLoadError::OfflineRequired {
                 set: label.to_owned(),
                 detail: format!(
@@ -96,9 +94,11 @@ pub(super) fn load_yanked(
                 ),
             });
         }
-        let urls = yanked_urls(&missing, pypi, base).map_err(fetch_error)?;
-        let bodies = download(&today_path, &urls).map_err(fetch_error)?;
-        for ((package, url), body) in missing.iter().zip(&urls).zip(&bodies) {
+    } else if !wanted.is_empty() {
+        let asked: Vec<&String> = wanted.keys().collect();
+        let urls = yanked_urls(&asked, pypi, base).map_err(fetch_error)?;
+        let bodies = download(&path, &urls).map_err(fetch_error)?;
+        for ((package, url), body) in asked.iter().zip(&urls).zip(&bodies) {
             let text = String::from_utf8_lossy(body);
             let versions = if pypi {
                 pypi::yanked_releases(&text)
@@ -109,9 +109,7 @@ pub(super) fn load_yanked(
             listed.extend([((*package).clone(), versions.into_iter().collect())]);
         }
         let json = serde_json::to_vec(&listed).map_err(|error| fetch_error(error.to_string()))?;
-        dx_atomic_fs::write_atomic(&today_path, &json)
-            .map_err(|error| fetch_error(error.to_string()))?;
-        advisory::prune_other_days(workspace, today, &file_name);
+        dx_atomic_fs::write_atomic(&path, &json).map_err(|error| fetch_error(error.to_string()))?;
     }
     let mut hits: BTreeMap<&str, Vec<(String, String)>> = BTreeMap::new();
     for (package_name, locked) in &wanted {

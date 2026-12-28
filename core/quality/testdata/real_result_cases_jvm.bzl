@@ -108,6 +108,18 @@ JVM_CASES = [
         "macos_arm64": True,
     },
     {
+        "name": "real_result_scalac_unnamed_dep",
+        "target": "//scala/tests/fixtures/unnamed_deps:caller_2_13_18",
+        "config": "shared",
+        "tool": "scalac",
+        "capability": "typecheck",
+        "class": "scala",
+        "contains": [],
+        "absent": ["missing_deps", "Fatal error"],
+        "linux_arm64": True,
+        "macos_arm64": True,
+    },
+    {
         "name": "real_result_scalac_unused_silenced",
         "target": "//core/quality/testdata/jvm_owned:scala_unused_silenced",
         "config": "shared",

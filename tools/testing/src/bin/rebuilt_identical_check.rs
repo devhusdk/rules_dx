@@ -134,8 +134,8 @@ fn check(
     let mut problems = comparison(["first build", "second build"])
         .problems(&builds, |left, right| left == right)?;
     let action = &build["action"];
-    let decides = build["replay_if_different"] == true;
-    if action.is_null() || decides && problems.is_empty() {
+    let decides = build["replay_decides"] == true;
+    if action.is_null() {
         return Ok(problems);
     }
     let [first, _] = builds;
@@ -458,7 +458,7 @@ mod tests {
     }
 
     #[test]
-    fn a_replay_that_decides_runs_only_for_builds_that_differ() {
+    fn a_replay_that_cannot_run_leaves_two_builds_to_decide() {
         for (second, wanted) in [("a", 0), ("b", 1)] {
             let scratch = tempdir("rebuilt-decides");
             write_file(scratch.path(), FIRST, "a");
@@ -468,7 +468,7 @@ mod tests {
                 "mnemonic": "Make",
                 "first": {"outputs": [[FIRST, false]]},
                 "second": {"outputs": [[SECOND, false]]},
-                "replay_if_different": true,
+                "replay_decides": true,
                 "action": {"argv": ["missing-tool"], "env": {}, "inputs": [], "maps_paths": false, "outputs": [[FIRST, false]]},
             });
             let mut manifest = json!({"builds": [build], "staged": scratch.path(), "cpus": 1});

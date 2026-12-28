@@ -65,14 +65,14 @@ def _outputs(files):
     """Returns files in the form an action record lists its outputs."""
     return {"outputs": [[f.path, f.is_directory] for f in files]}
 
-def _build(label, mnemonic, first, second, action = None, replay_if_different = False):
+def _build(label, mnemonic, first, second, action = None, replay_decides = False):
     """Returns the manifest entry that compares the files of both builds, and replays action when both share it."""
     return {
         "action": action,
         "first": _outputs(first),
         "label": label,
         "mnemonic": mnemonic,
-        "replay_if_different": replay_if_different,
+        "replay_decides": replay_decides,
         "second": _outputs(second),
     }
 
@@ -211,7 +211,7 @@ def _unstable_problems(pairs, files, unstable):
 def _compared_actions(variants, tools, given, unstable, compiles, compiles_nothing, unmapped):
     """Returns the manifest entries of the actions of both variants, except those with a mnemonic in unstable, the files they need and the problems that leave a file without a second build.
 
-    Where unmapped, Bazel keeps the configuration in every path, so where the two builds of an action whose keys differ in nothing but that and the varied variables have different outputs, a replay against the first build decides if it can run.
+    Where unmapped, Bazel keeps the configuration in every path, so for an action whose two keys differ in nothing but that and the varied variables, a replay against the first build decides where it can run.
     """
     first, second = [_collect(targets, given) for targets in variants]
     tools = {tool.name: tool.paths for tool in tools + [tool for target in variants[0] for tool in target[ReplayInfo].tools.to_list()]}

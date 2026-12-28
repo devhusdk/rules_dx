@@ -6,7 +6,7 @@ This page fixes which tools a publish run builds and where every pinned tool is 
 
 `gh workflow run prebuilt.yml --ref main -f branch=<branch> -f tools=<tool>,<tool>` builds, publishes and pins only those tools. An empty `tools` means every tool.
 
-- The `hosts` job asks the branch's `release hosts` which hosts build the named tools, and the `build` matrix holds only those. An archive that is the same on every platform has one host, `linux_x86_64`.
+- The `preflight` job asks `release hosts`, of the branch merged into `main`, which hosts build the named tools, and the `build` matrix holds only those. An archive that is the same on every platform has one host, `linux_x86_64`.
 - Each named tool still gets two builds on every host that ships it, and they must match.
 - `release plan` takes the recipes of the named tools only. `check`, `publish` and `pin` refuse a set that differs from the names in either direction, and files of a tool that was not named.
 - `pin` replaces the entries of the named tools and leaves every other entry as the branch has it.

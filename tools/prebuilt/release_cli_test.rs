@@ -564,6 +564,27 @@ if [ -e "published/${9##*/}" ]; then cp "published/${9##*/}" "$8"; else cp "asse
     }
 
     #[test]
+    fn a_run_is_refused_before_its_builds_when_main_changed_what_it_builds() {
+        let workspace = Workspace::new();
+        let current = |merged, tools| {
+            workspace.run(&[
+                "current",
+                "--branch-inputs",
+                r#"{"deadnix":"a","maven_resolver":"b"}"#,
+                "--inputs",
+                merged,
+                "--tools",
+                tools,
+            ])
+        };
+        let moved = r#"{"deadnix":"a","maven_resolver":"c","new":"d"}"#;
+        dx_testing::assert_success(&current(moved, "deadnix"));
+        refused(&current(moved, ""), "inputs of maven_resolver,");
+        refused(&current("{}", "deadnix"), "inputs of deadnix,");
+        refused(&current("[]", ""), "--inputs: ");
+    }
+
+    #[test]
     fn hosts_are_those_that_build_the_named_tools() {
         let workspace = Workspace::new();
         let hosts = |tools| workspace.run(&["hosts", "--tools", tools, "--out", "outputs"]);

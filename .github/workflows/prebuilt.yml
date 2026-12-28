@@ -94,8 +94,8 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.prebuilts.outputs.token }}
         run: gh api "repos/$GITHUB_REPOSITORY_OWNER/$PREBUILTS/releases?per_page=1" --silent
-  hosts:
-    name: hosts (the hosts that build the named tools)
+  preflight:
+    name: preflight (main changes no input, and which hosts build)
     needs: resolve
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -108,21 +108,31 @@ jobs:
       BUILDBUDDY_API_KEY: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
-        if: ${{ inputs.tools != '' }}
         with:
-          ref: ${{ needs.resolve.outputs.commit }}
+          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-bazel
-        if: ${{ inputs.tools != '' }}
         with:
           local-repo-contents-cache: false
+      - name: Compute the inputs of every archive on the branch and once it is merged
+        id: landing
+        env:
+          BRANCH: ${{ inputs.branch }}
+          COMMIT: ${{ needs.resolve.outputs.commit }}
+        run: bash tools/prebuilt/landing.sh "$RUNNER_TEMP/dx-landing"
+      - name: Fail before the builds when main changed an input of an archive to build
+        env:
+          BRANCH_INPUTS: ${{ steps.landing.outputs.branch_inputs }}
+          INPUTS: ${{ steps.landing.outputs.inputs }}
+        run: bash tools/prebuilt/release.sh current --tools "$TOOLS" --branch-inputs "$BRANCH_INPUTS" --inputs "$INPUTS"
       - name: List the hosts that build the named tools
         id: hosts
         if: ${{ inputs.tools != '' }}
+        working-directory: ${{ runner.temp }}/dx-landing
         run: bash tools/prebuilt/release.sh hosts --tools "$TOOLS" --out "$GITHUB_OUTPUT"
   build:
     name: build (${{ matrix.platform }}, ${{ matrix.build }})
-    needs: [resolve, app, hosts]
+    needs: [resolve, app, preflight]
     timeout-minutes: 120
     defaults:
       run:
@@ -130,7 +140,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON(needs.hosts.outputs.platforms || '["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
+        platform: ${{ fromJSON(needs.preflight.outputs.platforms || '["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
         build: [first, second]
     runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || matrix.platform == 'macos_arm64' && 'macos-15' || matrix.platform == 'macos_x86_64' && 'macos-15-intel' || matrix.platform == 'windows_x86_64' && 'windows-latest' || matrix.platform == 'windows_arm64' && 'windows-11-arm' }}
     permissions:

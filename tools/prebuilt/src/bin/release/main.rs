@@ -40,7 +40,8 @@ const WAIT_LIMIT: Duration = Duration::from_mins(30);
 
 const RELEASE_QUERY: &str = "{id, tag: .tag_name, draft, published: (.published_at | if . then fromdate else null end), assets: [.assets[] | select(.state == \"uploaded\") | {name, digest}]}";
 
-const USAGE: &str = "usage: release hosts --tools NAMES --out FILE
+const USAGE: &str = "usage: release current --branch-inputs JSON --inputs JSON [--tools NAMES]
+       release hosts --tools NAMES --out FILE
        release plan --assets DIR --second DIR --out DIR [--tools NAMES]
        release check --assets DIR --second DIR --plan DIR --out FILE [--tools NAMES]
        release publish --assets DIR --second DIR --plan DIR --attested FILE --repo OWNER/NAME --commit URL --run URL [--tools NAMES]
@@ -1330,8 +1331,31 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
     fs::write(path, text).map_err(|err| format!("{}: {err}", path.display()))
 }
 
-fn parse_inputs(text: &str) -> Result<BTreeMap<String, String>, String> {
-    serde_json::from_str(text).map_err(|err| format!("--inputs: {err}"))
+fn parse_inputs(
+    options: &BTreeMap<&str, &str>,
+    flag: &str,
+) -> Result<BTreeMap<String, String>, String> {
+    serde_json::from_str(required(options, flag)?).map_err(|err| format!("--{flag}: {err}"))
+}
+
+fn current(
+    branch: &BTreeMap<String, String>,
+    merged: &BTreeMap<String, String>,
+    named: &BTreeSet<String>,
+) -> Result<String, String> {
+    let behind: Vec<&str> = branch
+        .iter()
+        .filter(|(tool, _)| named.is_empty() || named.contains(*tool))
+        .filter(|(tool, key)| merged.get(*tool) != Some(*key))
+        .map(|(tool, _)| tool.as_str())
+        .collect();
+    if behind.is_empty() {
+        return Ok("main changes no input of the archives to build".to_owned());
+    }
+    Err(format!(
+        "main changed the inputs of {}, so this run could not pin them. Merge main into the branch and dispatch again.",
+        behind.join(", ")
+    ))
 }
 
 fn keep_stale(
@@ -1481,6 +1505,11 @@ fn run(args: &[String]) -> Result<String, String> {
     let registry = parse_registry(REGISTRY)?;
     let named = named(&options)?;
     match command.as_str() {
+        "current" => current(
+            &parse_inputs(&options, "branch-inputs")?,
+            &parse_inputs(&options, "inputs")?,
+            &named,
+        ),
         "hosts" => {
             let _known = selected(&registry, &named)?;
             if named.is_empty() {
@@ -1550,7 +1579,7 @@ fn run(args: &[String]) -> Result<String, String> {
             )?;
             let dir = Path::new(required(&options, "dir")?);
             let branch = required(&options, "branch")?;
-            let inputs = parse_inputs(required(&options, "inputs")?)?;
+            let inputs = parse_inputs(&options, "inputs")?;
             let stale = keep_stale(&mut built.pins, &read_pins(dir)?.tools, &inputs)?;
             let mut report = Vec::new();
             if named.is_empty() {

@@ -2,6 +2,11 @@
 
 This page fixes how the builds of `prebuilt-builds.md` are published and pinned. `prebuilt-rebuilds.md` covers a run that names tools and the full rebuilds.
 
+## Changing an input
+
+- A pull request that changes an input of a prebuilt archive, such as a patch or a toolchain version, runs `prebuilt.yml` on its own branch and merges the input and its pins together.
+- `preflight` fails before any build when `main` changed an input of an archive the run would build. Merge `main` into the branch and dispatch again.
+
 ## Releases
 
 The releases live in `devhusdk/rules_dx_prebuilts`, so the version releases of `rules_dx` stay a short list. `.github/workflows/prebuilt.yml` builds the recipes of a branch, publishes their assets there and pushes the pins to the branch: `gh workflow run prebuilt.yml --ref main -f branch=<branch>`. The run uses the workflow of `main`, and `//tools/prebuilt:release` does each step.

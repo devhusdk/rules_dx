@@ -359,7 +359,7 @@ mod tests {
         ] {
             let build = ci_workflow::job(path, builder).expect("a build job");
             let matrix = &build["strategy"]["matrix"];
-            let every_tool = [("needs.hosts.outputs.platforms", "")];
+            let every_tool = [("needs.preflight.outputs.platforms", "")];
             let platforms = evaluate(text_at(matrix, "/platform"), &every_tool);
             let named: Vec<&str> = ci_workflow::steps_of(&build)
                 .iter()

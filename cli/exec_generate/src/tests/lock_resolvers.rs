@@ -1242,7 +1242,8 @@ fn a_go_mod_without_go_sum_is_downloaded_only_with_apply() {
         harness.intended = Some(intended_witness(mode, true, "", ""));
         harness
     };
-    let (_, checked_out, checked_err) = project("generate-go-sum-check", "check").run(&["generate"]);
+    let (_, checked_out, checked_err) =
+        project("generate-go-sum-check", "check").run(&["generate"]);
     let would = format!("would create {}; run dx generate --apply", go.lockfile());
     assert!(
         dx_notes(&checked_err).contains(&would.as_str()),

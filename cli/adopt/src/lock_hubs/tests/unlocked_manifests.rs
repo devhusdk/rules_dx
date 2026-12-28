@@ -1,7 +1,7 @@
 use super::{MODULE, expand, lock_stanza, paths, plan, unlocked};
-use crate::AdoptError;
 use crate::lock_hubs::{MODULE_FILE, Unlocked, lock_of, manifest_of, state_of, unlocked_manifests};
 use crate::source_tree::SourceTree;
+use crate::{AdoptError, UnlockedManifest};
 use dx_test_scratch::{tempdir, write};
 use std::fs;
 
@@ -675,16 +675,23 @@ fn a_package_json_that_gets_no_lock_is_noted_with_the_step_that_makes_one() {
 
 #[test]
 fn a_package_under_another_package_managers_root_gets_no_pnpm_lock() {
-    let package = "apps/web/package.json";
-    for (root, wanted) in [
-        ("{\"packageManager\": \"yarn@4.9.2\"}", vec![]),
-        ("{\"packageManager\": \"npm@11.0.0\"}", vec![]),
-        ("{}", vec![package]),
+    for (above, is_noted) in [
+        ("{\"packageManager\": \"yarn@4.9.2\"}", true),
+        ("{\"packageManager\": \"npm@11.0.0\"}", true),
+        ("{}", false),
     ] {
-        assert_eq!(
-            unlocked(&[("package.json", root), (package, NEEDS)]),
-            wanted,
-            "{root}"
-        );
+        let dir = tempdir("manager_above");
+        for (rel, text) in [
+            (MODULE_FILE, MODULE),
+            ("package.json", above),
+            ("apps/web/package.json", NEEDS),
+        ] {
+            write(dir.path(), rel, text).expect("write");
+        }
+        let found = unlocked_manifests(&SourceTree::changing(dir.path())).expect("unlocked");
+        let locked: Vec<_> = found.manifests.iter().map(UnlockedManifest::path).collect();
+        let noted = found.notes.iter().any(|note| note.starts_with("apps/web/"));
+        assert_eq!(noted, is_noted, "{above}: {:?}", found.notes);
+        assert_eq!(locked.is_empty(), is_noted, "{above}: {locked:?}");
     }
 }

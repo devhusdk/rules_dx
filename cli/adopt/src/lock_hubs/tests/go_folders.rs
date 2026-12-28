@@ -198,10 +198,7 @@ fn a_root_go_mod_without_go_sum_is_named_until_the_file_is_there() {
     assert_eq!(without.edit, None);
     assert_eq!(
         without.notes,
-        [
-            "go.mod not wired: go.sum is missing. `dx generate --apply` writes it"
-                .to_owned()
-        ]
+        ["go.mod not wired: go.sum is missing. `dx generate --apply` writes it".to_owned()]
     );
     assert_eq!(without.unsummed, [""]);
     let with = plan(&[("go.mod", APP), ("go.sum", "")]);

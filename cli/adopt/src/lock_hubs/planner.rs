@@ -1017,7 +1017,12 @@ impl Planner<'_> {
         Ok(allowed)
     }
 
-    fn has_go_sum(&mut self, dir: &str, manifest: &str, needs_sibling: bool) -> Result<bool, AdoptError> {
+    fn has_go_sum(
+        &mut self,
+        dir: &str,
+        manifest: &str,
+        needs_sibling: bool,
+    ) -> Result<bool, AdoptError> {
         let sum = in_dir(dir, lock_of("go")?);
         if self.exists(&sum) {
             return Ok(true);

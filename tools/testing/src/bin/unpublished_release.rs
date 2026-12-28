@@ -6,7 +6,9 @@ const STAND_IN: &str = "http://releases.invalid";
 
 fn run(args: &[String]) -> io::Result<u8> {
     let Some((program, rest)) = args.split_first() else {
-        return Err(io::Error::other("usage: unpublished_release <program> [args]"));
+        return Err(io::Error::other(
+            "usage: unpublished_release <program> [args]",
+        ));
     };
     let base = dx_testing::http::unpublished_release_base();
     let done = Command::new(program)

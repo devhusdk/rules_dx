@@ -283,35 +283,35 @@ With `--output json`, see the [stream rules](README.md#output). The check report
 
 `dx status --files` lists every planned file with its label and state. Files with comment syntax start with a `dx:` line when dx creates them.
 
-| Path                                         | dx owns | What it is                                                                                                                 |
-| -------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `.dx/bazelrc`                                | whole   | The [Bazel preset](#bazel-preset), generated from your tree and `dx` tags. Commit it. Most dx commands keep it current.    |
-| `.dx/.gitattributes`                         | whole   | Marks the files in `.dx/` as generated. Commit it.                                                                         |
-| `.dx/schema/`                                | whole   | Schemas for `security.toml` and `license.toml`, when they have a `#:schema` line. Commit it.                               |
-| `.bazelrc`                                   | lines   | Gets the preset import, a `--registry` line if none is set, and a `user.bazelrc` import.                                   |
+| Path                                         | dx owns | What it is                                                                                                                                                    |
+| -------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.dx/bazelrc`                                | whole   | The [Bazel preset](#bazel-preset), generated from your tree and `dx` tags. Commit it. Most dx commands keep it current.                                       |
+| `.dx/.gitattributes`                         | whole   | Marks the files in `.dx/` as generated. Commit it.                                                                                                            |
+| `.dx/schema/`                                | whole   | Schemas for `security.toml` and `license.toml`, when they have a `#:schema` line. Commit it.                                                                  |
+| `.bazelrc`                                   | lines   | Gets the preset import, a `--registry` line if none is set, and a `user.bazelrc` import.                                                                      |
 | `MODULE.bazel`                               | lines   | Written in a fresh directory. Gets the release `archive_override` and [Conan and vcpkg packages](#conan-and-vcpkg-packages); too old a `bazel_dep` is raised. |
-| `.bazelversion`                              | pin     | Only an older `devhusdk/` version is updated.                                                                              |
-| `.gitignore`                                 | lines   | Gets the missing lines listed under [Ignore files](#ignore-files-and-editor-settings).                                     |
-| `REPO.bazel`                                 | lines   | Gets the missing `ignore_directories` patterns.                                                                            |
-| `djlint.toml`                                | once    | Only in a new workspace without templates; turns on [template formatting](quality-tools.md#templates).                     |
-| `.envrc`                                     | once    | Puts `.cache/dx/bin` on `PATH`. If you have one, init prints the lines to add.                                             |
-| `.vscode/extensions.json`                    | once    | Recommends editor extensions for your languages. Delete it and rerun to refresh.                                           |
-| `.cache/dx/config/`                          | whole   | Generated tool config bases. Not committed.                                                                                |
-| `.vale.ini`, `biome.json`, `ruff.toml`       | extends | Written when a language uses the tool and you have no root config.                                                         |
-| `BUILD.bazel`                                | once    | Written when the root has no `BUILD` file.                                                                                 |
-| `.devcontainer/devcontainer.json`            | pin     | Only the `image` and bazel feature dx wrote are updated.                                                                   |
-| `.gitattributes`                             | once    | LF line endings, and generated marks for lock files.                                                                       |
-| `.vscode/settings.json`                      | once    | Editor settings for the managed tools.                                                                                     |
-| `.github/workflows/ci.yml`                   | pin     | Only the `uses:` pin is updated.                                                                                           |
-| `.gitlab-ci.yml`                             | pin     | With `--ci gitlab`. Only the commit in the `remote:` URL is updated.                                                       |
-| `.github/workflows/dx-update.yml`            | once    | Scheduled dependency updates.                                                                                              |
-| `.github/workflows/release.yml`              | pin     | Written once a `BUILD` file calls `deployment` or a `*_deploy` macro. Releases on `v*` tags.                               |
-| `AGENTS.md`                                  | block   | The [agent commands block](#agent-commands-block).                                                                         |
-| `CLAUDE.md`                                  | lines   | With `--agents=claude`: the `@AGENTS.md` import.                                                                           |
-| `.github/hooks/dx.json`                      | keys    | With `--agents=copilot`: the hooks.                                                                                        |
-| `.github/copilot-instructions.md`            | lines   | With `--agents=copilot`: a line pointing at `AGENTS.md`.                                                                   |
-| `.claude/settings.json`                      | keys    | With `--agents=claude`: hooks and `permissions.allow` entries.                                                             |
-| `.codex/hooks.json`, `.gemini/settings.json` | keys    | With the matching `--agents` value: the guard hook.                                                                        |
+| `.bazelversion`                              | pin     | Only an older `devhusdk/` version is updated.                                                                                                                 |
+| `.gitignore`                                 | lines   | Gets the missing lines listed under [Ignore files](#ignore-files-and-editor-settings).                                                                        |
+| `REPO.bazel`                                 | lines   | Gets the missing `ignore_directories` patterns.                                                                                                               |
+| `djlint.toml`                                | once    | Only in a new workspace without templates; turns on [template formatting](quality-tools.md#templates).                                                        |
+| `.envrc`                                     | once    | Puts `.cache/dx/bin` on `PATH`. If you have one, init prints the lines to add.                                                                                |
+| `.vscode/extensions.json`                    | once    | Recommends editor extensions for your languages. Delete it and rerun to refresh.                                                                              |
+| `.cache/dx/config/`                          | whole   | Generated tool config bases. Not committed.                                                                                                                   |
+| `.vale.ini`, `biome.json`, `ruff.toml`       | extends | Written when a language uses the tool and you have no root config.                                                                                            |
+| `BUILD.bazel`                                | once    | Written when the root has no `BUILD` file.                                                                                                                    |
+| `.devcontainer/devcontainer.json`            | pin     | Only the `image` and bazel feature dx wrote are updated.                                                                                                      |
+| `.gitattributes`                             | once    | LF line endings, and generated marks for lock files.                                                                                                          |
+| `.vscode/settings.json`                      | once    | Editor settings for the managed tools.                                                                                                                        |
+| `.github/workflows/ci.yml`                   | pin     | Only the `uses:` pin is updated.                                                                                                                              |
+| `.gitlab-ci.yml`                             | pin     | With `--ci gitlab`. Only the commit in the `remote:` URL is updated.                                                                                          |
+| `.github/workflows/dx-update.yml`            | once    | Scheduled dependency updates.                                                                                                                                 |
+| `.github/workflows/release.yml`              | pin     | Written once a `BUILD` file calls `deployment` or a `*_deploy` macro. Releases on `v*` tags.                                                                  |
+| `AGENTS.md`                                  | block   | The [agent commands block](#agent-commands-block).                                                                                                            |
+| `CLAUDE.md`                                  | lines   | With `--agents=claude`: the `@AGENTS.md` import.                                                                                                              |
+| `.github/hooks/dx.json`                      | keys    | With `--agents=copilot`: the hooks.                                                                                                                           |
+| `.github/copilot-instructions.md`            | lines   | With `--agents=copilot`: a line pointing at `AGENTS.md`.                                                                                                      |
+| `.claude/settings.json`                      | keys    | With `--agents=claude`: hooks and `permissions.allow` entries.                                                                                                |
+| `.codex/hooks.json`, `.gemini/settings.json` | keys    | With the matching `--agents` value: the guard hook.                                                                                                           |
 
 The check exits `1` for a missing essential or stale path (including an old pin in `ci.yml`) and `0` for other absent ones. `dx init --apply` recreates them, but a deleted agent file only with `--agents`.
 

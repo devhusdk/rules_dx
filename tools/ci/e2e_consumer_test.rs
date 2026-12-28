@@ -6,9 +6,7 @@ mod tests {
         fetched_linter_of, foreign_linters, placeholder_inputs,
     };
     use dx_diff::{FilePatch, PatchKind, render_patch};
-    use dx_nested::{
-        Case, bazel_in, case, compose, shared_case,
-    };
+    use dx_nested::{Case, bazel_in, case, compose, shared_case};
     use dx_testing::Run;
     use dx_testing::cli::{events_of_kind, finished_event, json_events};
     use sha2::{Digest as _, Sha256};
@@ -928,8 +926,7 @@ rust_binary(
     #[test]
     fn a_fresh_project_passes_from_init_to_check() {
         let case = case("first_run");
-        let checkout =
-            dx_testing::must(dx_testing::rules_dx_source(), "find the rules_dx source");
+        let checkout = dx_testing::must(dx_testing::rules_dx_source(), "find the rules_dx source");
         let version = dx_testing::must(
             dx_testing::rules_dx_version(&checkout),
             "read the rules_dx version",
@@ -959,7 +956,10 @@ rust_binary(
             (&["check"], true),
         ];
         for (verb, takes_flags) in steps {
-            let envs = [("PATH", host.as_str()), ("DX_RELEASE_BASE_URL", release.as_str())];
+            let envs = [
+                ("PATH", host.as_str()),
+                ("DX_RELEASE_BASE_URL", release.as_str()),
+            ];
             let mut command = case.command(&dx_testing::dx_binary(), &envs);
             let _configured = command
                 .current_dir(case.root())

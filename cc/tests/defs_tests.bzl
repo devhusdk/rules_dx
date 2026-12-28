@@ -6,7 +6,7 @@ load("@rules_cc//cc/common:objc_info.bzl", "ObjcInfo")
 load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "CC_STRICT_WARNINGS", "cc_collects_coverage", "cc_coverage_features", "cc_coverage_mismatch", "cc_coverage_settings")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_files", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_crt_reset_settings", "msvc_crt_static_settings")
+load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_coverage_copts", "msvc_crt_reset_settings", "msvc_crt_static_settings")
 load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:defs.bzl", "actions_test", "coverage_subject_settings", "expect_equal", "target_test")
@@ -67,6 +67,10 @@ def cc_wrapper_contract_tests(name, size = "small"):
             expect_equal("rust marks the static CRT", msvc_crt_static_settings(["a"]), {"//command_line_option:features": ["a", "-dynamic_link_msvcrt", "static_link_msvcrt"], MSVC_CRT_FROM_RUST: True}),
             expect_equal("cc_binary under rust drops the static CRT", msvc_crt_reset_settings(["a", "-dynamic_link_msvcrt", "static_link_msvcrt"], True), {"//command_line_option:features": ["a"], MSVC_CRT_FROM_RUST: False}),
             expect_equal("cc_binary keeps a command line static CRT", msvc_crt_reset_settings(["static_link_msvcrt"], False), {"//command_line_option:features": ["static_link_msvcrt"], MSVC_CRT_FROM_RUST: False}),
+            expect_equal("msvc coverage undefines ISO wide stdio", msvc_coverage_copts(["/O2"], True, True), ["/O2", "/U_CRT_STDIO_ISO_WIDE_SPECIFIERS"]),
+            expect_equal("msvc coverage adds the undefine once", msvc_coverage_copts(["/U_CRT_STDIO_ISO_WIDE_SPECIFIERS"], True, True), ["/U_CRT_STDIO_ISO_WIDE_SPECIFIERS"]),
+            expect_equal("msvc without coverage keeps ISO wide stdio", msvc_coverage_copts([], True, False), []),
+            expect_equal("non-msvc coverage keeps copts", msvc_coverage_copts([], False, True), []),
             expect_equal("msvc collects no coverage", cc_collects_coverage("msvc-cl"), False),
             expect_equal("the mismatch names the rule", cc_coverage_mismatch("gcc", True, "qt_cc_test").startswith("qt_cc_test coverage"), True),
         ],

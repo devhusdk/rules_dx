@@ -334,7 +334,8 @@ fn configured_npm_set_adds_to_its_own_package_json() {
             web.as_str(),
             "update",
             "left-pad",
-            "--lockfile-only"
+            "--lockfile-only",
+            "--no-save"
         ]
     );
 }

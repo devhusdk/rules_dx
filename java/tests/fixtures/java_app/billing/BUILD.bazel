@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
-load("@rules_dx//java:defs.bzl", "java_library", "java_test")
+load("@rules_dx//java:defs.bzl", "java_library")
 load("@rules_dx//java/tests:jvm_compile_tests.bzl", "jvm_classpath_test")
 load("@rules_dx//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 
@@ -88,38 +88,7 @@ dx_coverage_test(
     name = "invoice_reader_coverage_test",
     size = "small",
     covered_source = "InvoiceReader.java",
-    subject = ":invoice_reader_test",
-)
-
-java_test(
-    name = "invoice_reader_test",
-    srcs = ["InvoiceReaderTest.java"],
-    test_class = "billing.InvoiceReaderTest",
-    deps = [
-        ":billing",
-        "@maven//:com_google_guava_guava",
-    ],
-)
-
-java_test(
-    name = "totals_test",
-    srcs = ["TotalsTest.java"],
-    test_class = "billing.TotalsTest",
-    deps = [
-        ":billing",
-        "@maven//:com_google_guava_guava",
-    ],
-)
-
-java_test(
-    name = "classpath_test",
-    srcs = ["ClasspathTest.java"],
-    test_class = "billing.ClasspathTest",
-    deps = [
-        ":billing",
-        "@maven//:com_google_code_gson_gson",
-        "@maven//:com_google_guava_guava",
-    ],
+    subject = "//java/tests/fixtures/java_app/billing/src/test/java/billing:invoice_reader_test",
 )
 
 json_library(

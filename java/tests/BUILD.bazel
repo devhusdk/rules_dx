@@ -268,7 +268,7 @@ runtime_jars_rule(
 runtime_jars_rule(
     name = "scala_fixture_jars",
     testonly = True,
-    deps = ["//scala/tests/fixtures/adopt_scala/solo"],
+    deps = ["//scala/tests/fixtures/adopt_scala/src/main/scala/solo"],
 )
 
 java_library(
@@ -303,14 +303,14 @@ java_test(
         "//core/quality/configs/detekt:config.yml",
         "//core/quality/configs/pmd:config.xml",
         "//core/quality/tests/testdata/spotbugs_owned:dep",
-        "//scala/tests/fixtures/adopt_scala/solo:Pure.scala",
+        "//scala/tests/fixtures/adopt_scala/src/main/scala/solo:Pure.scala",
     ] + TOOL_HOSTED_JARS.values(),
     env = {
         "DETEKT_CONFIG": "$(rlocationpath //core/quality/configs/detekt:config.yml)",
         "DIRTY_JAR": "$(rlocationpath //core/quality/tests/testdata/spotbugs_owned:dep)",
         "PMD_CONFIG": "$(rlocationpath //core/quality/configs/pmd:config.xml)",
         "SCALA_JARS": "$(rlocationpaths :scala_fixture_jars)",
-        "SCALA_SOURCE": "$(rlocationpath //scala/tests/fixtures/adopt_scala/solo:Pure.scala)",
+        "SCALA_SOURCE": "$(rlocationpath //scala/tests/fixtures/adopt_scala/src/main/scala/solo:Pure.scala)",
     } | {
         flag.removeprefix("tool_").upper() + "_JARS": "$(rlocationpaths %s)" % jars
         for flag, jars in TOOL_HOSTED_JARS.items()
@@ -1247,13 +1247,13 @@ test_suite(
     name = "fixture_tests",
     testonly = True,
     tests = [
-        "//java/tests/fixtures/adopt_java/greet:greet_test",
-        "//java/tests/fixtures/adopt_java/solo:pure_test",
+        "//java/tests/fixtures/adopt_java/src/test/java/greet:greet_test",
+        "//java/tests/fixtures/adopt_java/src/test/java/solo:pure_test",
         "//java/tests/fixtures/bench:incompatible_bench_inner_test",
         "//java/tests/fixtures/bench:sum_bench_flag_test",
         "//java/tests/fixtures/exec_java_level:exec_java_level_build_test",
-        "//java/tests/fixtures/junit:InferredMainTest",
-        "//java/tests/fixtures/junit:hello_jupiter_test",
+        "//java/tests/fixtures/junit/src/test/java/tests/fixtures/junit:InferredMainTest",
+        "//java/tests/fixtures/junit/src/test/java/tests/fixtures/junit:hello_jupiter_test",
         "//java/tests/fixtures/no_srcs:AllTests",
         "//java/tests/fixtures/no_srcs:all_tests_sources_test",
         "//java/tests/fixtures/no_srcs:api_sources_test",

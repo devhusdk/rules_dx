@@ -1,0 +1,14 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_test")
+
+java_test(
+    name = "pure_test",
+    srcs = ["PureTest.java"],
+    test_class = "solo.PureTest",
+    deps = ["//java/tests/fixtures/adopt_java/src/main/java/solo"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

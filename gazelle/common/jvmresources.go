@@ -48,7 +48,7 @@ func inResources(c *config.Config, rel string) bool {
 
 func isTestSet(set string) bool { return set == testSourceSet || strings.HasSuffix(set, "Test") }
 
-func holdsResources(c *config.Config, rel string, below func(dir string) bool) bool {
+func holdsFile(c *config.Config, rel string, below, counts func(name string) bool) bool {
 	found := false
 	err := WalkDir(c, rel, func(name string, d fs.DirEntry, err error) error {
 		switch {
@@ -56,13 +56,17 @@ func holdsResources(c *config.Config, rel string, below func(dir string) bool) b
 			return err
 		case d.IsDir() && name != rel && (Excluded(c, name) || !below(name)):
 			return fs.SkipDir
-		case !d.IsDir() && !Excluded(c, name) && !slices.Contains(c.ValidBuildFileNames, d.Name()):
+		case !d.IsDir() && !Excluded(c, name) && counts(name):
 			found = true
 			return fs.SkipAll
 		}
 		return nil
 	})
 	return err == nil && found
+}
+
+func holdsResources(c *config.Config, rel string, below func(dir string) bool) bool {
+	return holdsFile(c, rel, below, func(name string) bool { return !slices.Contains(c.ValidBuildFileNames, path.Base(name)) })
 }
 
 func hasResources(r *rule.Rule) bool {
@@ -133,7 +137,7 @@ func finishedResourceGroups(c *config.Config) map[string]bool {
 	return Cached(c, "resource files", "", func() map[string]bool { return make(map[string]bool) })
 }
 
-func resourceGlob(args language.GenerateArgs) build.Expr {
+func resourceGlob(args language.GenerateArgs, excludes ...string) build.Expr {
 	name := args.Config.DefaultBuildFileName()
 	if args.File != nil {
 		name = path.Base(args.File.Path)
@@ -141,7 +145,7 @@ func resourceGlob(args language.GenerateArgs) build.Expr {
 	return &build.CallExpr{X: &build.Ident{Name: "glob"}, List: []build.Expr{
 		rule.ExprFromValue([]string{"**"}),
 		&build.AssignExpr{LHS: &build.Ident{Name: "allow_empty"}, Op: "=", RHS: &build.Ident{Name: "True"}},
-		&build.AssignExpr{LHS: &build.Ident{Name: "exclude"}, Op: "=", RHS: rule.ExprFromValue([]string{name})},
+		&build.AssignExpr{LHS: &build.Ident{Name: "exclude"}, Op: "=", RHS: rule.ExprFromValue(append([]string{name}, excludes...))},
 	}}
 }
 
@@ -152,7 +156,7 @@ func operands(x build.Expr) []build.Expr {
 	return []build.Expr{x}
 }
 
-func resourceEntries(written build.Expr, groups []string) build.Expr {
+func resourceEntries(written build.Expr, group string, groups []string) build.Expr {
 	var out build.Expr
 	list := &build.ListExpr{}
 	for _, part := range operands(written) {
@@ -169,7 +173,7 @@ func resourceEntries(written build.Expr, groups []string) build.Expr {
 			return false
 		}
 		listed[entry.Value] = true
-		return strings.HasSuffix(entry.Value, ":"+ResourceFiles) && !slices.Contains(groups, entry.Value) && !rule.ShouldKeep(item)
+		return strings.HasSuffix(entry.Value, ":"+group) && !slices.Contains(groups, entry.Value) && !rule.ShouldKeep(item)
 	})
 	for _, group := range groups {
 		if !listed[group] {
@@ -182,15 +186,15 @@ func resourceEntries(written build.Expr, groups []string) build.Expr {
 	return Plus(out, list)
 }
 
-func nestedResourceGroups(c *config.Config, root string) []string {
+func nestedGroups(c *config.Config, root, name string, finished map[string]bool) []string {
 	var groups []string
 	err := WalkDir(c, root, func(dir string, d fs.DirEntry, err error) error {
 		if err != nil || !d.IsDir() || dir == root || !IsPackage(c, dir) {
 			return err
 		}
-		group, finished := finishedResourceGroups(c)[dir]
-		if group || !finished && ExistingRule(BuildFile(c, dir), resourceGroupKind, ResourceFiles) != nil {
-			groups = append(groups, label.New("", dir, ResourceFiles).String())
+		group, done := finished[dir]
+		if group || !done && ExistingRule(BuildFile(c, dir), resourceGroupKind, name) != nil {
+			groups = append(groups, label.New("", dir, name).String())
 		}
 		return nil
 	})
@@ -217,16 +221,16 @@ func FinishResourceLibrary(args language.GenerateArgs, _ map[string]rule.KindInf
 	if isTestSet(path.Base(path.Dir(root))) {
 		attrs = append(attrs, resourceDataAttr)
 	}
-	groups := nestedResourceGroups(args.Config, root)
+	groups := nestedGroups(args.Config, root, ResourceFiles, finishedResourceGroups(args.Config))
 	r := rule.NewRule(JavaLibraryKind, ResourceFiles)
 	for _, attr := range attrs {
 		if old == nil || old.Attr(attr) == nil {
-			r.SetAttr(attr, resourceEntries(resourceGlob(args), groups))
+			r.SetAttr(attr, resourceEntries(resourceGlob(args), ResourceFiles, groups))
 			continue
 		}
 		written := old.Attr(attr)
 		r.SetAttr(attr, written)
-		if merged := resourceEntries(written, groups); !KeptAttr(old, attr) && !SameExpr(merged, written) {
+		if merged := resourceEntries(written, ResourceFiles, groups); !KeptAttr(old, attr) && !SameExpr(merged, written) {
 			r.SetAttr(attr, merged)
 			old.SetAttr(attr, merged)
 		}

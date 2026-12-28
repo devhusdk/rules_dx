@@ -161,7 +161,12 @@ impl Resolver for Cabal {
     }
 
     #[inline]
-    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
+    fn resolve(
+        &self,
+        scratch: &Scratch,
+        old: Option<&Lock>,
+        _known: Option<&Lock>,
+    ) -> Result<Resolution, Error> {
         let set = scratch.set();
         let hub =
             dx_families::hub("cabal").ok_or_else(|| Error::new("cabal has no registry entry"))?;

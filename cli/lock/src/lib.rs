@@ -13,7 +13,12 @@ mod tests {
     struct Unreachable;
 
     impl Resolver for Unreachable {
-        fn resolve(&self, _: &Scratch, _: Option<&Lock>) -> Result<Resolution, Error> {
+        fn resolve(
+            &self,
+            _: &Scratch,
+            _: Option<&Lock>,
+            _: Option<&Lock>,
+        ) -> Result<Resolution, Error> {
             Err(Error::new("resolve must not run".to_owned()))
         }
 
@@ -559,7 +564,12 @@ impl From<&Hub> for Spec {
 }
 
 pub trait Resolver {
-    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error>;
+    fn resolve(
+        &self,
+        scratch: &Scratch,
+        old: Option<&Lock>,
+        known: Option<&Lock>,
+    ) -> Result<Resolution, Error>;
 
     #[inline]
     fn members(&self, _dir: &Path) -> Result<Vec<String>, Error> {
@@ -1028,7 +1038,8 @@ pub fn run(
         .as_ref()
         .zip(upgrade)
         .map(|(lock, wanted)| without(lock, &wanted));
-    let resolution = resolver.resolve(&scratch, upgraded.as_ref().or(old.as_ref()))?;
+    let resolution =
+        resolver.resolve(&scratch, upgraded.as_ref().or(old.as_ref()), old.as_ref())?;
     let mut lock = Lock {
         ecosystem: spec.ecosystem.clone(),
         inputs: BTreeMap::new(),

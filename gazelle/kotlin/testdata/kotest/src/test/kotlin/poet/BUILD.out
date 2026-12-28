@@ -1,0 +1,94 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library", "kotlin_test")
+
+kotlin_library(
+    name = "poet",
+    srcs = ["BaseSpec.kt"],
+    visibility = ["//visibility:public"],
+    deps = ["@maven//:io_kotest_kotest_framework_api_jvm"],
+)
+
+kotlin_test(
+    name = "inherited_spec",
+    srcs = ["InheritedSpec.kt"],
+    runner = "junit_platform",
+    test_class = "poet.InheritedSpec",
+    runtime_deps = [
+        "@maven//:io_kotest_kotest_runner_junit5_jvm",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = [
+        ":poet",
+        "@maven//:io_kotest_kotest_assertions_shared_jvm",
+    ],
+)
+
+kotlin_test(
+    name = "matcher_test",
+    srcs = ["MatcherTest.kt"],
+    runner = "junit_platform",
+    test_class = "poet.MatcherTest",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = [
+        ":poet",
+        "@maven//:io_kotest_kotest_assertions_shared_jvm",
+        "@maven//:org_junit_jupiter_junit_jupiter_api",
+    ],
+)
+
+kotlin_test(
+    name = "mixed_spec",
+    srcs = ["MixedSpec.kt"],
+    runner = "junit_platform",
+    runtime_deps = [
+        "@maven//:io_kotest_kotest_runner_junit5_jvm",
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = [
+        ":poet",
+        "@maven//:io_kotest_kotest_framework_api_jvm",
+        "@maven//:org_junit_jupiter_junit_jupiter_api",
+    ],
+)
+
+kotlin_test(
+    name = "names_spec",
+    srcs = ["NamesSpec.kt"],
+    runner = "junit_platform",
+    test_class = "poet.NamesSpec",
+    runtime_deps = [
+        "@maven//:io_kotest_kotest_runner_junit5_jvm",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = [
+        ":poet",
+        "//src/main/kotlin/poet",
+        "@maven//:io_kotest_kotest_assertions_shared_jvm",
+        "@maven//:io_kotest_kotest_framework_api_jvm",
+    ],
+)
+
+kotlin_test(
+    name = "style_test",
+    srcs = ["StyleTest.kt"],
+    runner = "junit_platform",
+    test_class = "poet.StyleTest",
+    runtime_deps = [
+        "@maven//:io_kotest_kotest_runner_junit5_jvm",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = [
+        ":poet",
+        "@maven//:io_kotest_kotest_framework_api_jvm",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

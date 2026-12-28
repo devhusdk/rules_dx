@@ -16,7 +16,12 @@ pub struct Cpan;
 
 impl Resolver for Cpan {
     #[inline]
-    fn resolve(&self, scratch: &Scratch, _old: Option<&Lock>) -> Result<Resolution, Error> {
+    fn resolve(
+        &self,
+        scratch: &Scratch,
+        _old: Option<&Lock>,
+        _known: Option<&Lock>,
+    ) -> Result<Resolution, Error> {
         let hub =
             dx_families::hub("cpan").ok_or_else(|| Error::new("cpan has no registry entry"))?;
         let read = |name: &str| {

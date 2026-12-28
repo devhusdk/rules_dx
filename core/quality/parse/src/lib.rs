@@ -287,9 +287,7 @@ pub fn parse_output(
         | "sorbet"
         | "spotbugs"
         | "swift_lint"
-        | "weeder" => {
-            every_finding(tool_id, parser, out, batch).map(Reading::explained)
-        }
+        | "weeder" => every_finding(tool_id, parser, out, batch).map(Reading::explained),
         _ => every_finding(tool_id, parser, out, batch).map(Reading::all),
     }?;
     reading.accept(tool_id, out)

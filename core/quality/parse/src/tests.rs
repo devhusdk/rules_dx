@@ -2420,7 +2420,11 @@ fn a_report_without_findings_passes_only_with_a_zero_exit() {
 #[test]
 fn a_tool_whose_findings_all_belong_elsewhere_passes_its_non_zero_exit() {
     let staged = staged();
-    let files = texts(&[("a.swift", "let a = 1\n"), ("a.rb", "A\n"), ("a.dart", "a\n")]);
+    let files = texts(&[
+        ("a.swift", "let a = 1\n"),
+        ("a.rb", "A\n"),
+        ("a.dart", "a\n"),
+    ]);
     let scratch_file = |rel: &str| {
         staged
             .scratch

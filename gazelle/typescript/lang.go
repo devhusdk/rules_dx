@@ -184,6 +184,19 @@ func ownedDeclarations(args language.GenerateArgs) map[string]bool {
 	return owned
 }
 
+func compiledElsewhere(args language.GenerateArgs, owners *common.Owners, decl string) bool {
+	return slices.ContainsFunc(owners.Of(decl), func(o common.Owner) bool {
+		_, typescript := typescriptKinds[o.Kind]
+		if !o.Ours() || o.Attr != "srcs" || typescript {
+			return false
+		}
+		r := common.ExistingRule(args.File, o.Kind, o.Name)
+		return r == nil || !slices.ContainsFunc(common.LocalSources(args.File, r, "srcs"), func(src string) bool {
+			return common.NamedByDx(args, src, o.Name)
+		})
+	})
+}
+
 func isSupported(name string) bool {
 	return !IsDeclaration(name) && common.HasExt(name, SupportedExts)
 }
@@ -276,21 +289,22 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Gen = append(result.Gen, cfg)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
-	if len(sources) == 0 {
-		return mergeStale(args, result, nil)
-	}
 	modules := make(map[string]bool, len(sources))
 	for _, src := range sources {
 		modules[ModuleName(src)] = true
 	}
 	owned := ownedDeclarations(args)
+	owners := common.FileOwners(args, typescriptKinds)
 	var decls []string
 	for _, name := range files {
-		if IsDeclaration(name) && !modules[ModuleName(name)] && !owned[name] {
+		if IsDeclaration(name) && !modules[ModuleName(name)] && !owned[name] && !compiledElsewhere(args, owners, name) {
 			decls = append(decls, name)
 		}
 	}
 	sort.Strings(decls)
+	if len(sources)+len(decls) == 0 {
+		return mergeStale(args, result, nil)
+	}
 
 	missing, manifest, uninstalledErr := common.UninstalledNpmDependency(args.Config, args.Rel)
 	if uninstalledErr != nil {
@@ -298,7 +312,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return language.GenerateResult{}
 	}
 	if missing != "" {
-		for _, src := range sources {
+		for _, src := range append(sources, decls...) {
 			common.NoticeSkippedFile(path.Join(args.Rel, src), "gets no generated TypeScript rule: "+manifest+" declares \""+missing+"\", which no lock installs; add its folder to the pnpm workspace")
 		}
 		return mergeStale(args, result, nil)
@@ -319,7 +333,6 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	keepsLibrary := make(map[string]bool)
 	runs, yielded, dropped := make(map[string]bool), make(map[string]bool), make(map[string]bool)
 	holders := make(map[string]*rule.Rule)
-	owners := common.FileOwners(args, typescriptKinds)
 	plans = naming.WithoutOtherTargets(owners, plans)
 	naming.FindHolders(args, owners, plans)
 	for _, p := range plans {

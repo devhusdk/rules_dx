@@ -1,5 +1,6 @@
 load("//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_types_sources")
+load("//typescript:defs.bzl", "typescript_library")
 
 package(default_testonly = True)
 
@@ -13,4 +14,15 @@ javascript_types_sources(
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
+)
+
+typescript_library(
+    name = "env",
+    declaration_srcs = ["env.d.ts"],
+    isolated_typecheck = False,
+    tsconfig = "//typescript/tests/fixtures/global_declarations:tsconfig",
+    deps = [
+        "//:node_modules/@types/node",
+        "//:node_modules/vite",
+    ],
 )

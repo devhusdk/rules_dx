@@ -108,6 +108,11 @@ php_binary(
     deps = [":runtime"],
 )
 
+php_library(
+    name = "runtime_sources",
+    srcs = ["runtime/SymfonyRuntime.php"],
+)
+
 php_package_tree(
     name = "runtime_files",
     srcs = glob(["runtime/**"]),
@@ -144,6 +149,12 @@ php_test(
 )
 
 php_shared_autoload(name = "autoload")
+
+php_library(
+    name = "cli",
+    srcs = ["cli/bin/cli.php"],
+    deps = ["@php_fixture_vendor//psr/http-message"],
+)
 
 php_package_tree(
     name = "cli_package_files",

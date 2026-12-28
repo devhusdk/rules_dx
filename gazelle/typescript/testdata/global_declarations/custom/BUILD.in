@@ -1,0 +1,9 @@
+load("@rules_dx//vue:defs.bzl", "vue_library")
+
+vue_library(
+    name = "ambient",
+    srcs = [
+        "Logo.vue",
+        "env.d.ts",
+    ],
+)

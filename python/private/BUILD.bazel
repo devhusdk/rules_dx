@@ -36,7 +36,9 @@ module_srcs(
         "*.bzl",
     ]) + [
         "BUILD.bazel",
+        "atheris.BUILD.bazel",
         "dx_bench_plugin.py",
+        "pybind11.BUILD.bazel",
     ],
 )
 

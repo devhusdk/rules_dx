@@ -51,7 +51,7 @@ pub(super) struct ImagesResult {
     pub diagnostics: Vec<DiagnosticEvent>,
     pub excluded: Vec<String>,
     pub failing: usize,
-    pub incomplete: Option<DxError>,
+    pub incomplete: Vec<DxError>,
     pub rows: Vec<String>,
 }
 
@@ -60,7 +60,7 @@ pub(super) fn run_images(inputs: &ImagesInputs<'_>) -> ImagesResult {
     let configs = match image_configs(inputs) {
         Ok(configs) => configs,
         Err(error) => {
-            result.incomplete = Some(error);
+            result.incomplete.push(error);
             return result;
         }
     };
@@ -75,13 +75,15 @@ pub(super) fn run_images(inputs: &ImagesInputs<'_>) -> ImagesResult {
         return result;
     }
     if let Err(error) = build_images(inputs, &configs) {
-        result.incomplete = Some(error);
+        result.incomplete.push(error);
         return result;
     }
     let trivy_label = match workspace_label(inputs.workspace, dx_families::TRIVY) {
         Ok(label) => label,
         Err(error) => {
-            result.incomplete = Some(error.with_context("image scanner unavailable"));
+            result
+                .incomplete
+                .push(error.with_context("image scanner unavailable"));
             return result;
         }
     };
@@ -92,13 +94,13 @@ pub(super) fn run_images(inputs: &ImagesInputs<'_>) -> ImagesResult {
     let trivy = match resolve_pinned(inputs.runner, inputs.bazel, &tool, inputs.offline) {
         Ok(path) => path,
         Err(PinnedToolError::Invalid) => {
-            result.incomplete = Some(DxError::failure(format!(
+            result.incomplete.push(DxError::failure(format!(
                 "image scanner unavailable: {TRIVY_VAR} must be an absolute path to the pinned {trivy_label}"
             )));
             return result;
         }
         Err(PinnedToolError::Unresolved { detail }) => {
-            result.incomplete = Some(DxError::failure(format!(
+            result.incomplete.push(DxError::failure(format!(
                 "image scanner unavailable: could not resolve {trivy_label} through Bazel ({detail})"
             )));
             return result;
@@ -107,7 +109,9 @@ pub(super) fn run_images(inputs: &ImagesInputs<'_>) -> ImagesResult {
     let scanner = match Scanner::prepare(inputs, &trivy) {
         Ok(scanner) => scanner,
         Err(error) => {
-            result.incomplete = Some(DxError::failure(format!("failed to scan images: {error}")));
+            result
+                .incomplete
+                .push(DxError::failure(format!("failed to scan images: {error}")));
             return result;
         }
     };
@@ -116,11 +120,9 @@ pub(super) fn run_images(inputs: &ImagesInputs<'_>) -> ImagesResult {
         match scanner.scan(inputs, config) {
             Ok(findings) => report_image(inputs, label, findings, &mut result),
             Err(error) => {
-                if result.incomplete.is_none() {
-                    result.incomplete = Some(DxError::failure(format!(
-                        "failed to scan image {label}: {error}"
-                    )));
-                }
+                result.incomplete.push(DxError::failure(format!(
+                    "failed to scan image {label}: {error}"
+                )));
             }
         }
     }

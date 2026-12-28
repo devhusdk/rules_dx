@@ -505,6 +505,32 @@ fn license_keeps_the_exceptions_of_a_set_whose_lock_it_cannot_read() {
 }
 
 #[test]
+fn security_names_every_reason_the_audit_is_incomplete() {
+    let (code, out, err) = run_with(
+        &["security", "//cc/private/tools/context:hello"],
+        &AuditRunner::clean(),
+        &|harness| {
+            write_cargo_lock(harness);
+            harness.write_source(
+                &format!(
+                    "cc/private/tools/context/{}",
+                    dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
+                ),
+                "{",
+            );
+            harness.write_source(
+                "security.toml",
+                &security_exception("cargo", "serde", ">=1.0.0", "2000-01-01"),
+            );
+        },
+    );
+    assert_eq!(code, 1i32, "{out}{err}");
+    for cause in ["security.toml:1:", "could not parse"] {
+        assert!(err.contains(cause), "{cause}: {out}{err}");
+    }
+}
+
+#[test]
 fn license_accept_writes_an_exception_that_covers_the_finding() {
     let mut harness = Harness::new("audit-license-accept");
     harness.audit_today = Some(TEST_AUDIT_TODAY.to_owned());
@@ -1581,10 +1607,11 @@ fn a_failed_report_write_still_says_why_the_audit_is_incomplete() {
         "--report=sarif=missing-dir/out.sarif",
     ];
     let (code, out, err) = run_with(&argv, &AuditRunner::clean(), &write_cargo_lock);
-    let codes: Vec<&str> = stderr_diagnostics(&err)
+    let mut codes: Vec<&str> = stderr_diagnostics(&err)
         .into_iter()
         .map(|(diagnostic, _)| diagnostic)
         .collect();
+    codes.dedup();
     assert_eq!(
         (code, codes),
         (1i32, vec!["report_failed", "offline_required"]),
@@ -1597,7 +1624,9 @@ fn a_failed_report_write_still_says_why_the_audit_is_incomplete() {
     );
     assert_eq!(code_json, 1i32, "{out_json}{err_json}");
     let events = json_events(&out_json);
-    assert_eq!(event_codes(&events), ["report_failed", "offline_required"]);
+    let mut json_codes = event_codes(&events);
+    json_codes.dedup();
+    assert_eq!(json_codes, ["report_failed", "offline_required"]);
     assert_eq!(
         finished_event(&events)["results_complete"],
         false,
@@ -1616,8 +1645,8 @@ fn offline_live_missing_advisory_fails_with_offline_required() {
         },
     );
     assert_eq!(
-        (code, stderr_diagnostics(&err)),
-        (1i32, vec![("offline_required", message)]),
+        (code, stderr_diagnostics(&err).first()),
+        (1i32, Some(&("offline_required", message))),
         "{out}{err}"
     );
     let (code_json, out_json, err_json) = run_with(
@@ -1637,9 +1666,13 @@ fn offline_live_missing_advisory_fails_with_offline_required() {
             )
         })
         .collect();
+    let first_lines: Vec<(&str, Option<&str>)> = errors
+        .iter()
+        .map(|&(kind, text)| (kind, text.lines().next()))
+        .collect();
     assert_eq!(
-        (code_json, errors),
-        (1i32, vec![("offline_required", message)]),
+        (code_json, first_lines),
+        (1i32, vec![("offline_required", Some(message))]),
         "{out_json}{err_json}"
     );
 }

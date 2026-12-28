@@ -1098,7 +1098,12 @@ pub(super) fn audit_live_unmaintained_advisory_fails_the_audit() {
     );
 }
 
-fn security_exception(set: &str, package: &str, versions: &str, expires: &str) -> String {
+pub(super) fn security_exception(
+    set: &str,
+    package: &str,
+    versions: &str,
+    expires: &str,
+) -> String {
     let mut text = String::from("[[exception]]\nadvisory = \"GHSA-go-test-0001\"\n");
     for (key, value) in [
         ("package", package),

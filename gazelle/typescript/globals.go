@@ -69,14 +69,14 @@ func globalDeclarations(c *config.Config, root, dir string, rep common.Reporter)
 	return out, nil
 }
 
-func generateGlobals(args language.GenerateArgs, result *language.GenerateResult, rep common.Reporter) error {
+func generateGlobals(args language.GenerateArgs, result *language.GenerateResult, rep common.Reporter) ([]string, error) {
 	root, found := common.NearestDir(args.Config, args.Rel, tsconfigFile)
 	if !found || !slices.ContainsFunc(args.RegularFiles, IsDeclaration) {
-		return nil
+		return nil, nil
 	}
 	globals, err := globalDeclarations(args.Config, root, args.Rel, rep)
 	if err != nil || len(globals.files) == 0 {
-		return err
+		return nil, err
 	}
 	r := rule.NewRule(typesSourcesKind, globalsName)
 	r.SetAttr("data", globals.files)
@@ -84,7 +84,7 @@ func generateGlobals(args language.GenerateArgs, result *language.GenerateResult
 	common.MarkFixtureTestonly(args, r)
 	result.Gen = append(result.Gen, r)
 	result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
-	return nil
+	return globals.files, nil
 }
 
 func projectGlobals(c *config.Config, root string, rep common.Reporter) (globalTypes, error) {

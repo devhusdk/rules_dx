@@ -116,8 +116,10 @@ powershell_test(
 - To run some of the tests, name them as `Describe.Context.It`, or give a part of
   that: `dx test //:greeter_test -- --test_filter=Get-Greeting.greets`. A name that
   holds a placeholder such as `<Name>` matches as you wrote it, not with its value.
-- A file that the tests read or dot-source goes in `data`. A module that they import
-  through a variable goes in `deps`, on a line that ends with `# keep`.
+- `dx generate` puts a script of the same folder that the tests dot-source in `data`,
+  as in `. "$PSScriptRoot/Helper.ps1"`, and reads the modules it imports. Add any other
+  file that the tests read to `data` yourself. A module that they import through a
+  variable goes in `deps`, on a line that ends with `# keep`.
 
 A script that needs its own setup can run the test files itself. Put the files in
 `data` and `@rules_dx//powershell:dx_coverage` in `deps`:
@@ -131,8 +133,8 @@ Import-Module DxCoverage
 Invoke-DxPester -Path (Join-Path $PSScriptRoot 'Greeter.Describe.ps1')
 ```
 
-`dx generate` does not read the files in `data`. List the modules they need in `deps`
-too, and end each line with `# keep`.
+`dx generate` does not read a file in `data` that no script dot-sources. List the modules
+it needs in `deps` too, and end each line with `# keep`.
 
 - `Invoke-DxPester` ends the script with exit code 1 when a test fails, or
   when the files hold no test.

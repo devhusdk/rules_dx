@@ -223,8 +223,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		common.FailManifest(rep, projectErr)
 		return language.GenerateResult{}
 	}
-	if err := generateGlobals(args, &result, rep); err != nil {
-		rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, err)
+	globalFiles, globalsErr := generateGlobals(args, &result, rep)
+	if globalsErr != nil {
+		rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, globalsErr)
 		return language.GenerateResult{}
 	}
 	if err := generateTypes(args, project, inProject, &result, rep); err != nil {
@@ -276,7 +277,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Gen = append(result.Gen, cfg)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
-	if len(sources) == 0 {
+	if len(sources) == 0 && len(globalFiles) == 0 {
 		return mergeStale(args, result, nil)
 	}
 	modules := make(map[string]bool, len(sources))
@@ -286,7 +287,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	owned := ownedDeclarations(args)
 	var decls []string
 	for _, name := range files {
-		if IsDeclaration(name) && !modules[ModuleName(name)] && !owned[name] {
+		if IsDeclaration(name) && !modules[ModuleName(name)] && !owned[name] && (len(sources) > 0 || slices.Contains(globalFiles, name)) {
 			decls = append(decls, name)
 		}
 	}
@@ -474,7 +475,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		common.FailManifest(rep, err)
 		return language.GenerateResult{}
 	}
-	if packaged {
+	if packaged && len(sources) > 0 {
 		result = common.AddNpmPackage(result, packageKind, packageName, libraries)
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)

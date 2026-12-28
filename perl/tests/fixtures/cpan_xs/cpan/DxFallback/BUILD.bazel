@@ -1,9 +1,17 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//perl:defs.bzl", "perl_library")
 load("//perl/private/lock:package.bzl", "cpan_package")
 
 cpan_package(
     name = "DxFallback",
     deps = [],
+)
+
+perl_library(
+    name = "module_sources",
+    testonly = True,
+    srcs = ["lib/DxFallback.pm"],
+    includes = ["lib"],
 )
 
 starlark_library(

@@ -461,6 +461,7 @@ const fn settings_status(error: &dependency_sets::DependencySetsError) -> SetSta
         dependency_sets::DependencySetsError::Read { .. }
         | dependency_sets::DependencySetsError::NotUtf8 { .. }
         | dependency_sets::DependencySetsError::InvalidToml { .. }
+        | dependency_sets::DependencySetsError::InvalidYaml { .. }
         | dependency_sets::DependencySetsError::Module { .. }
         | dependency_sets::DependencySetsError::InvalidName { .. }
         | dependency_sets::DependencySetsError::EscapingPath { .. }

@@ -21,9 +21,9 @@ def _go_case(tool, capability, kind, target, contains, absent, config = "shared"
     }
 
 GO_CASES = [
-    _go_case("errcheck", "lint", "clean", "//go/tests/fixtures/errcheck:clean", ["errcheck"], ["unchecked error"]),
+    _go_case("errcheck", "lint", "clean", "//go/tests/fixtures/errcheck:clean", ["errcheck"], ["unchecked error"], clean = [{"tool": "errcheck", "path": "go/tests/fixtures/errcheck/clean.go"}]),
     _go_case("errcheck", "lint", "dirty", "//go/tests/fixtures/errcheck:dirty", ["unchecked error"], []),
-    _go_case("govet", "lint", "clean", "//go/tests/fixtures/govet:clean", ["govet"], ["non-constant format string"]),
+    _go_case("govet", "lint", "clean", "//go/tests/fixtures/govet:clean", ["govet"], ["non-constant format string"], clean = [{"tool": "govet", "path": "go/tests/fixtures/govet/clean.go"}]),
     _go_case("govet", "lint", "dirty", "//go/tests/fixtures/govet:dirty", ["non-constant format string"], []),
     gated_lint_case("govet", "go", "gated", "//go/tests/fixtures/govet:gated", ["govet"], ["non-constant format string"]),
     gated_lint_case("govet", "go", "gated_windows", "//go/tests/fixtures/govet:gated_windows", ["gated_windows.go", "non-constant format string"], []),
@@ -33,7 +33,7 @@ GO_CASES = [
     _go_case("gotype", "typecheck", "test_helper", "//go/tests/fixtures/xtest_helper:xtest_helper_test", ["gotype"], ["cannot use"]),
     _go_case("gotype", "typecheck", "deep", "//go/tests/fixtures/gotype:deep", ["gotype"], ["no export data", "could not import", "cannot use"]),
     _go_case("govet", "lint", "deep", "//go/tests/fixtures/gotype:deep", ["govet"], ["no export data", "could not import"]),
-    _go_case("staticcheck", "lint", "clean", "//go/tests/fixtures/staticcheck:clean", ["staticcheck"], ["SA4017"]),
+    _go_case("staticcheck", "lint", "clean", "//go/tests/fixtures/staticcheck:clean", ["staticcheck"], ["SA4017"], clean = [{"tool": "staticcheck", "path": "go/tests/fixtures/staticcheck/clean.go"}]),
     _go_case("staticcheck", "lint", "dirty", "//go/tests/fixtures/staticcheck:dirty", ["SA4017", "double", "U1000", "unusedHelper"], []),
     _go_case("staticcheck", "lint", "shipped_config", "//go/tests/fixtures/staticcheck:initialisms_shipped", ["staticcheck"], ["ST1003"]),
     _go_case("staticcheck", "lint", "added_check", "//go/tests/fixtures/staticcheck:initialisms_added_check", ["ST1003", "HttpServer"], []),

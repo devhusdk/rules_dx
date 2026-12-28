@@ -135,6 +135,18 @@ python_test(
 )
 
 python_test(
+    name = "runfiles_paths_test",
+    srcs = ["runfiles_paths_test.py"],
+    data = ["temp_dir_test.py"],
+    dep_group = "hello",
+    imports = ["."],
+    deps = [
+        "@dx_pypi_fixtures//coverage",
+        "@dx_pypi_fixtures//pytest",
+    ],
+)
+
+python_test(
     name = "plain_runner_test",
     srcs = ["plain_runner_test.py"],
     dep_group = "hello",

@@ -1,4 +1,5 @@
 mod analyzers;
+mod avro_runs;
 mod chart_runs;
 mod check_runs;
 mod config_tools;

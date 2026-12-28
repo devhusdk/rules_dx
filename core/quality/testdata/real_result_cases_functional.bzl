@@ -7,6 +7,7 @@ visibility("private")
 FUNCTIONAL_CASES = [
     {
         "name": "real_result_zanuda_clean",
+        "clean": [{"tool": "zanuda", "path": "core/quality/testdata/zanuda_owned/clean.ml"}],
         "target": "//core/quality/testdata/zanuda_owned:clean",
         "config": "shared",
         "tool": "zanuda",
@@ -137,6 +138,7 @@ FUNCTIONAL_CASES = [
     },
     {
         "name": "real_result_weeder_clean",
+        "clean": [{"tool": "weeder", "path": "core/quality/testdata/haskell_owned/Clean.hs"}, {"tool": "weeder", "path": "core/quality/testdata/haskell_owned/Main.hs"}],
         "target": "//core/quality/testdata/haskell_owned:rooted",
         "config": "shared",
         "tool": "weeder",

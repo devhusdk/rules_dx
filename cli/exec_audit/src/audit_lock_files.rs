@@ -57,7 +57,7 @@ pub(crate) fn module_set(
     let asks_for_modules = scopes
         .iter()
         .any(|scope| [DEFAULT_SCOPE, MODULE_BAZEL, ROOT_LOCK].contains(&scope.as_str()));
-    if command != Command::Security || !asks_for_modules {
+    if !matches!(command, Command::Security | Command::License) || !asks_for_modules {
         return None;
     }
     if !may_select_modules(&workspace.join(ROOT_LOCK)) {

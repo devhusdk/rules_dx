@@ -1,0 +1,5 @@
+alias(
+    name = "plugin",
+    actual = "{binary}",
+    visibility = ["//visibility:public"],
+)

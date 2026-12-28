@@ -206,6 +206,7 @@ pub fn diagnose(
         cwd: scratch.root(),
         docs: &[],
         names: &names,
+        recheck: false,
         rels: &rels,
         staged: &names,
         subject: None,

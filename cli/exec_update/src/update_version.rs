@@ -640,7 +640,7 @@ fn plan_widens(
     }
     if planned.is_empty() {
         let manifest = match request.configured_name() {
-            Some(name) if request.set() == UpdateSet::Cargo => {
+            Some(name) if request.set().spans_manifests() => {
                 format!("any manifest of set {name}")
             }
             _ => request.target_manifest().to_owned(),

@@ -20,6 +20,7 @@ STRUCTURED_CASES = [
     ),
     matrix_case(
         name = "matrix_protobuf_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "buf",
         binary = "@dx_tools//:buf",
@@ -351,6 +352,20 @@ STRUCTURED_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_avro_lint_avsc_library",
+        capability = "lint",
+        tool = "avro_tools",
+        binary = "//java/private/quality/tools:avro_tools",
+        source_class = "avro",
+        generated = {
+            "matrix/avro_library/broken.avsc": "{\"type\":\"record\",\"name\":\"Broken\",\"namespace\":\"fixtures\",\"fields\":[{\"name\":\"a\",\"type\":\"string\",\"default\":5}]}\n",
+            "matrix/avro_library/clean.avsc": "{\"type\":\"record\",\"name\":\"Clean\",\"namespace\":\"fixtures\",\"fields\":[{\"name\":\"a\",\"type\":\"Mode\",\"default\":\"ON\"}]}\n",
+            "matrix/avro_library/mode.avsc": "{\"type\":\"enum\",\"name\":\"Mode\",\"namespace\":\"fixtures\",\"symbols\":[\"ON\"]}\n",
+            "matrix/avro_library/undefined.avsc": "{\"type\":\"record\",\"name\":\"Undefined\",\"namespace\":\"fixtures\",\"fields\":[{\"name\":\"a\",\"type\":\"Nope\"}]}\n",
+            "matrix/avro_library/user.avsc": "{\"type\":\"record\",\"name\":\"User\",\"namespace\":\"fixtures\",\"fields\":[{\"name\":\"a\",\"type\":\"Broken\"}]}\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_avro_lint_avdl_import_pass",
         capability = "lint",
         tool = "avro_tools",
@@ -469,6 +484,7 @@ STRUCTURED_CASES = [
     ),
     matrix_case(
         name = "matrix_qml_format_fail",
+        rewrites = True,
         capability = "format",
         tool = "qmlformat",
         binary = "@dx_qt//:qmlformat",
@@ -492,6 +508,17 @@ STRUCTURED_CASES = [
         toolfile_tools = ["qmlformat"],
         toolfile_srcs = [":qmlformat_cfg/indent.qmlformat.ini"],
         toolfile_rels = [".qmlformat.ini"],
+    ),
+    matrix_case(
+        name = "matrix_erlang_format_fail",
+        rewrites = True,
+        capability = "format",
+        tool = "erlfmt",
+        binary = "//erlang/private/tools:erlfmt",
+        source_class = "erlang",
+        generated = {
+            "matrix/erlfmt_dirty.erl": "-module(erlfmt_dirty).\n-export([add/2]).\n\nadd(A,B)->A+B.\n",
+        },
     ),
     matrix_case(
         name = "matrix_erlang_format_syntax",
@@ -545,6 +572,17 @@ STRUCTURED_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_elixir_format_fail",
+        rewrites = True,
+        capability = "format",
+        tool = "mix_format",
+        binary = "//elixir/private/tools:mix_format",
+        source_class = "elixir",
+        generated = {
+            "matrix/mix_format_dirty.ex": "defmodule MixFormatDirty do\n  def add(a,b),   do: a+b\nend\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_elixir_format_syntax",
         capability = "format",
         tool = "mix_format",
@@ -592,6 +630,27 @@ STRUCTURED_CASES = [
         source_class = "elixir",
         generated = {
             "matrix/credo_broken.ex": "defmodule CredoBroken do\n  @moduledoc false\n  def add(a, b), do: a * * b\nend\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_dart_format_pass",
+        capability = "format",
+        tool = "dart",
+        binary = "//dart/private/tools:dart",
+        source_class = "dart",
+        generated = {
+            "matrix/dart_format_clean.dart": "void main() {\n  print(1);\n}\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_dart_format_fail",
+        rewrites = True,
+        capability = "format",
+        tool = "dart",
+        binary = "//dart/private/tools:dart",
+        source_class = "dart",
+        generated = {
+            "matrix/dart_dirty.dart": "int add(int a,int b){return a+b;}\n",
         },
     ),
     matrix_case(

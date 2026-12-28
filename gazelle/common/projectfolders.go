@@ -193,11 +193,7 @@ func (p *ProjectFolders) Join(args language.GenerateArgs, kinds map[string]rule.
 	}
 	sources := p.sources(args.Config, root)
 	if sources.err != nil {
-		file := "."
-		if failed, isPath := errors.AsType[*fs.PathError](sources.err); isPath {
-			file = failed.Path
-		}
-		FailRead(rep.Fail, languageName, args.Rel, file, sources.err)
+		FailRead(rep.Fail, languageName, args.Rel, unreadFile(sources.err), sources.err)
 		return args, false, false
 	}
 	files := sources.files
@@ -213,6 +209,13 @@ func (p *ProjectFolders) Join(args language.GenerateArgs, kinds map[string]rule.
 	slices.Sort(args.RegularFiles)
 	args.RegularFiles = slices.Compact(args.RegularFiles)
 	return args, len(files) > 0, true
+}
+
+func unreadFile(err error) string {
+	if failed, isPath := errors.AsType[*fs.PathError](err); isPath {
+		return failed.Path
+	}
+	return "."
 }
 
 func projectOwner(c *config.Config, rel string) (string, bool) {

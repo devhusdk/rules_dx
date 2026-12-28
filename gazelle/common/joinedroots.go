@@ -11,6 +11,9 @@ type SourceSets struct {
 	Base    func(c *config.Config, root string) string
 	Roots   func(c *config.Config, base string) []string
 	LeftOut func(c *config.Config, rel string) bool
+
+	TestProject func(c *config.Config, root string) string
+	TestRoots   func(c *config.Config, project string) []string
 }
 
 func (p *ProjectFolders) WithSourceSets(sets *SourceSets) *ProjectFolders {
@@ -27,15 +30,22 @@ func (p *ProjectFolders) joinedRoots(c *config.Config, base string) []string {
 		return nil
 	}
 	return Cached(c, "joinedroots"+p.Exts[0], base, func() []string {
-		roots := slices.DeleteFunc(p.sets.Roots(c, base), func(root string) bool {
-			rel := path.Join(base, root)
-			_, err := readDir(c, rel)
-			return err != nil || HasBuildFile(c, rel) || Excluded(c, rel) || p.leavesOut(c, rel) || p.mixtureOf(c, rel) != nil || p.mixtureOf(c, path.Dir(rel)) != nil
-		})
+		roots := p.joinable(c, base, p.sets.Roots(c, base))
 		if len(roots) < 2 || p.mixtureOf(c, base) != nil || !p.crossesRoots(c, base, roots) {
 			return nil
 		}
+		if _, joined := p.testProject(c, path.Join(base, roots[0])); joined {
+			return nil
+		}
 		return roots
+	})
+}
+
+func (p *ProjectFolders) joinable(c *config.Config, base string, roots []string) []string {
+	return slices.DeleteFunc(roots, func(root string) bool {
+		rel := path.Join(base, root)
+		_, err := readDir(c, rel)
+		return err != nil || HasBuildFile(c, rel) || Excluded(c, rel) || p.leavesOut(c, rel) || p.mixtureOf(c, rel) != nil || p.mixtureOf(c, path.Dir(rel)) != nil
 	})
 }
 
@@ -43,6 +53,10 @@ func (p *ProjectFolders) crossesRoots(c *config.Config, base string, roots []str
 	if _, listed := p.claimedAt(c, base, p.filesAt(c, base, roots)); listed {
 		return true
 	}
+	return p.closesRoots(c, base, roots, nil)
+}
+
+func (p *ProjectFolders) closesRoots(c *config.Config, base string, roots []string, sharedTests map[string]bool) bool {
 	var sources []circleSource
 	for _, root := range roots {
 		rel := path.Join(base, root)
@@ -52,7 +66,7 @@ func (p *ProjectFolders) crossesRoots(c *config.Config, base string, roots []str
 		joins := joinsCircles(c, rel)
 		shared := p.sharedTests(c, rel)
 		for _, file := range p.filesAt(c, rel, nil) {
-			src, ok := p.circles.load(absPath(c, rel), file, p.Exts, shared)
+			src, ok := p.circles.load(absPath(c, rel), file, p.Exts, shared[file] || sharedTests[path.Join(root, file)])
 			if !ok {
 				continue
 			}
@@ -72,6 +86,9 @@ func (p *ProjectFolders) crossesRoots(c *config.Config, base string, roots []str
 func (p *ProjectFolders) joinedBase(c *config.Config, root string) (string, bool) {
 	if p.sets == nil {
 		return "", false
+	}
+	if project, joined := p.testProject(c, root); joined {
+		return project, true
 	}
 	base := p.sets.Base(c, root)
 	return base, slices.ContainsFunc(p.joinedRoots(c, base), func(joined string) bool { return path.Join(base, joined) == root })

@@ -381,6 +381,49 @@ def rust_browser_cell_tests(name, target):
         ],
     )
 
+_WASM_BINDGEN_TOOLCHAIN = Label("//rust/private/toolchain/types:wasm_bindgen")
+
+_BROWSER_REPOS = Label("@dx_firefox").repo_name.removesuffix("dx_firefox")
+
+_ReachedReposInfo = provider(
+    doc = "The repositories of the targets that a target reaches.",
+    fields = {"repos": "The canonical repository names."},
+)
+
+def _reached_repos_impl(target, ctx):
+    values = [getattr(ctx.rule.attr, name) for name in dir(ctx.rule.attr)]
+    deps = [dep for value in values for dep in (value if type(value) == "list" else [value]) if type(dep) == "Target" and _ReachedReposInfo in dep]
+    toolchains = ctx.rule.toolchains
+    if toolchains and _WASM_BINDGEN_TOOLCHAIN in toolchains:
+        deps.append(toolchains[_WASM_BINDGEN_TOOLCHAIN])
+    return [_ReachedReposInfo(repos = depset([target.label.repo_name], transitive = [dep[_ReachedReposInfo].repos for dep in deps]))]
+
+_reached_repos_aspect = aspect(
+    implementation = _reached_repos_impl,
+    doc = "Collects the repositories that a target reaches through its attributes and its wasm-bindgen toolchain.",
+    attr_aspects = ["*"],
+    toolchains_aspects = [str(_WASM_BINDGEN_TOOLCHAIN)],
+)
+
+def _browser_fetch_impl(env, target):
+    browsers = [repo for repo in target[_ReachedReposInfo].repos.to_list() if repo.startswith(_BROWSER_REPOS)]
+    asserts.equals(env, env.ctx.attr.fetches_browser, browsers != [], "browser repositories: {}".format(browsers))
+
+_browser_fetch_test = target_test(
+    _browser_fetch_impl,
+    attrs = {"fetches_browser": attr.bool(mandatory = True)},
+    extra_target_under_test_aspects = [_reached_repos_aspect],
+)
+
+def rust_browser_fetch_tests(name, target, fetches_browser):
+    """Asserts a target reaches the repository of a browser exactly when it runs one."""
+    _browser_fetch_test(
+        name = name,
+        size = "small",
+        target_under_test = target,
+        fetches_browser = fetches_browser,
+    )
+
 def _browser_binary_impl(env, target):
     asserts.true(env, RustWasmBindgenInfo in target, "RustWasmBindgenInfo is missing")
     names = [file.basename for file in target[DefaultInfo].files.to_list()]

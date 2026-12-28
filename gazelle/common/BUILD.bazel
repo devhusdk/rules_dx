@@ -142,6 +142,7 @@ go_library(
         "testgen.go",
         "testhelper.go",
         "tsconfig.go",
+        "tsglobals.go",
         "twirl.go",
         "typessteps.go",
         "vitest.go",

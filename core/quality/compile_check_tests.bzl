@@ -134,6 +134,11 @@ def compile_check_unit_tests(name):
                 [_OCAMLC, "-stop-after", "typing", "-error-style", "short", "-color", "never", "-I", "in", "-c", "-impl", "p/m.ml", "-o", "tmp/M.cmo"],
             ),
             expect_equal(
+                "ocaml keeps the variables of the launcher before the compiler flags",
+                ocaml_check_argv([_OCAMLC, "--env=CONDA_OCAML_AR=out/ar", "-c", "-impl", "p/m.ml", "-o", "out/M.cmx"], "tmp").argv,
+                [_OCAMLC, "--env=CONDA_OCAML_AR=out/ar", "-stop-after", "typing", "-error-style", "short", "-color", "never", "-c", "-impl", "p/m.ml", "-o", "tmp/M.cmx"],
+            ),
+            expect_equal(
                 "ocaml replays a signature as -intf with a cmi in scratch",
                 ocaml_check_argv([_OCAMLC, "-c", "-o", "out/M.cmi", "-intf", "p/m.mli"], "tmp").argv,
                 [_OCAMLC, "-stop-after", "typing", "-error-style", "short", "-color", "never", "-c", "-intf", "p/m.mli", "-o", "tmp/M.cmi"],

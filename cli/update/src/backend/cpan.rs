@@ -1,10 +1,34 @@
 use super::resolver::{self, resolver, resolver_argv};
 use super::{
     BackendError, BackendPlan, CheckPlan, DxError, Path, Request, ResolvedSet, Run, Selection,
-    bazel, carton_argv, carton_env,
+    bazel, carton_argv, carton_env, set_dir, shell,
 };
 
+const PERL_PINS: &str = include_str!("../../../../perl/pins.json");
+
 const EMPTY_INSTALL_DIR: &str = " rm -rf \"$PERL_CARTON_PATH\" &&";
+
+pub(crate) const REUSE_OR_EMPTY_INSTALL_DIR: &str = r#" if [ -f "$PERL_CARTON_PATH/dx.cpanfile" ] && cmp -s cpanfile.snapshot "$PERL_CARTON_PATH/dx.snapshot" && ! grep -Fqxv -f cpanfile "$PERL_CARTON_PATH/dx.cpanfile"; then rm "$PERL_CARTON_PATH/dx.cpanfile"; else rm -rf "$PERL_CARTON_PATH"; fi &&"#;
+
+pub(crate) const RECORD_INSTALLED: &str = r#" cp cpanfile.snapshot "$PERL_CARTON_PATH/dx.snapshot" && cp cpanfile "$PERL_CARTON_PATH/dx.pending" &&"#;
+
+pub(crate) const CONFIRM_INSTALLED: &str =
+    r#" mv "$PERL_CARTON_PATH/dx.pending" "$PERL_CARTON_PATH/dx.cpanfile" &&"#;
+
+const FORGET_INSTALLED: &str = " rm -f \"$PERL_CARTON_PATH/dx.cpanfile\" &&";
+
+pub(super) fn install_dir_name(set: &ResolvedSet) -> Result<String, BackendError> {
+    serde_json::from_str::<serde_json::Value>(PERL_PINS)
+        .ok()
+        .and_then(|pins| {
+            let version = pins.pointer("/archives/rules_perl/version")?.as_str()?;
+            Some(format!("local-{version}"))
+        })
+        .ok_or_else(|| BackendError::Unsupported {
+            set: set.name.clone(),
+            reason: "perl/pins.json names no rules_perl version",
+        })
+}
 
 pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
     let Request {
@@ -36,11 +60,17 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
             command.extend(modules.iter().map(String::as_str));
             Ok(BackendPlan::Sequence(vec![
                 Run {
-                    argv: carton_argv(workspace, set, head, EMPTY_INSTALL_DIR, &["install"])?,
+                    argv: carton_argv(
+                        workspace,
+                        set,
+                        head,
+                        REUSE_OR_EMPTY_INSTALL_DIR,
+                        &["install"],
+                    )?,
                     env: carton_env(set)?,
                 },
                 Run {
-                    argv: carton_argv(workspace, set, head, "", &command)?,
+                    argv: carton_argv(workspace, set, head, RECORD_INSTALLED, &command)?,
                     env: carton_env(set)?,
                 },
                 Run {
@@ -48,6 +78,10 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
                         head,
                         "run",
                         &[
+                            &format!(
+                                "--run_under=cd {} &&{CONFIRM_INSTALLED}",
+                                shell::quote(&set_dir(workspace, set)?)
+                            ),
                             &resolver(workspace, set)?,
                             "--",
                             "--dir",
@@ -86,7 +120,13 @@ pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
         Selection::Full => {
             request.online()?;
             Ok(CheckPlan::Run {
-                argv: carton_argv(workspace, set, head, "", &["install", "--deployment"])?,
+                argv: carton_argv(
+                    workspace,
+                    set,
+                    head,
+                    FORGET_INSTALLED,
+                    &["install", "--deployment"],
+                )?,
                 env: carton_env(set)?,
             })
         }

@@ -26,6 +26,7 @@ def _pwsh_test_main_impl(ctx):
             transitive_srcs = depset([main, script], transitive = [library[PwshInfo].transitive_srcs for library in libraries]),
             imports = depset(transitive = [library[PwshInfo].imports for library in libraries]),
         ),
+        coverage_common.instrumented_files_info(ctx, extensions = ["ps1"], source_attributes = ["srcs"]),
     ]
 
 pwsh_test_main = rule(

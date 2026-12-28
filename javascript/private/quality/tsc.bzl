@@ -229,7 +229,7 @@ def _project_files_impl(target, ctx):
     copies = [f for action in target.actions for f in action.outputs.to_list()]
     framework_types = getattr(ctx.rule.files, "generated_types", [])
     generated = [f for f in ctx.rule.files.deps if not f.is_source] + framework_types
-    transitive = [target[DefaultInfo].files]
+    transitive = [target[DefaultInfo].files] + [dep[JsInfo].types for dep in getattr(ctx.rule.attr, "globals", [])]
     for dep in deps:
         if JsInfo in dep:
             info = dep[JsInfo]

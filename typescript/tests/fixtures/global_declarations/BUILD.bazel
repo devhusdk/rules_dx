@@ -1,0 +1,27 @@
+load("//core:defs.bzl", "starlark_library")
+load("//typescript:defs.bzl", "typescript_config", "typescript_library")
+
+package(default_testonly = True)
+
+typescript_library(
+    name = "version",
+    testonly = True,
+    srcs = ["version.ts"],
+    isolated_typecheck = False,
+    tsconfig = ":tsconfig",
+    visibility = ["//typescript/tests:__pkg__"],
+)
+
+typescript_config(
+    name = "tsconfig",
+    testonly = True,
+    src = "tsconfig.json",
+    globals = ["//typescript/tests/fixtures/global_declarations/types:global_types"],
+    visibility = ["//visibility:public"],
+    deps = ["//:node_modules/vite"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

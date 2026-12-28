@@ -299,6 +299,11 @@ prebuilt_recipes(name = "recipes")
 recipe_config_tests(
     name = "recipe_tests",
     recipes = ":recipes",
+    shared = [
+        ":deadnix_linux_x86_64",
+        ":gopackagesdriver_linux_x86_64",
+        ":llvm_runtimes_linux_x86_64_musl",
+    ],
     tools = [
         "deadnix",
         "flatc",

@@ -2,7 +2,6 @@ use core::time::Duration;
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
-use std::path::Path;
 use std::process::{Command, ExitCode};
 
 use msvc_paths::{
@@ -70,8 +69,10 @@ fn run() -> io::Result<ExitCode> {
         }
     }
 
+    let linker = format!("rust-lld{}", env::consts::EXE_SUFFIX);
     let status = run_bounded(
-        Command::new(rust_lld(&rewriter)?)
+        // Why: the PDB records argv[0], so a bare name keeps the output base out of it.
+        Command::new(&linker)
             .args(["-flavor", "link"])
             .args(&args)
             .args(REPRODUCIBLE_ARGS)
@@ -79,16 +80,9 @@ fn run() -> io::Result<ExitCode> {
         TOOL_LIMIT,
     );
     fs::remove_dir_all(&copy_dir).unwrap_or(());
-    Ok(exit_code(status?))
-}
-
-fn rust_lld(rewriter: &Rewriter) -> io::Result<String> {
-    let name = format!("rust-lld{}", env::consts::EXE_SUFFIX);
-    let path = env::var_os("PATH").unwrap_or_default();
-    env::split_paths(&path)
-        .map(|dir| dir.join(&name))
-        .find(|lld| lld.is_file())
-        .map(|lld| rewriter.rewrite(&lld.to_string_lossy()))
-        .filter(|lld| Path::new(lld).is_file())
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("{name} is not on PATH")))
+    let missing = |err: io::Error| match err.kind() {
+        io::ErrorKind::NotFound => io::Error::new(err.kind(), format!("{linker} is not on PATH")),
+        _ => err,
+    };
+    Ok(exit_code(status.map_err(missing)?))
 }

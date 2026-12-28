@@ -24,6 +24,7 @@ mod tests {
         ("COMPILE_DATA", &["_random_random.txt (", REPLAY]),
         ("EXTERNAL_INPUT", &[UNSEEN, "defs.note of "]),
         ("EXTERNAL_INTERMEDIATE", &["defs.note (", REPLAY]),
+        #[cfg(not(windows))]
         (
             "HIDDEN_TOOL",
             &["RebuiltIdenticalToy, and it cannot be replayed: tools has no "],
@@ -103,7 +104,7 @@ mod tests {
     }
 
     const STABLE_WITHOUT_PATH_MAPPING: &[&str] = if cfg!(windows) {
-        &["OUTPUT_PATH", "UNSTABLE_MAPPED"]
+        &["HIDDEN_TOOL", "OUTPUT_PATH", "UNSTABLE_MAPPED"]
     } else {
         &[]
     };

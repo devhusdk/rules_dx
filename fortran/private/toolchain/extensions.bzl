@@ -21,6 +21,7 @@ def _fortran_impl(mctx):
     flang_rt_repo(
         name = FLANG_RT_NAME,
         build_file = Label("//fortran/private:flang_rt.BUILD.bazel"),
+        patches = [Label(patch) for patch in FLANG_RT.get("patches", [])],
         sha256 = consumed.sha256,
         strip_prefix = consumed.strip_prefix,
         urls = consumed.urls,

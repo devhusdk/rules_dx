@@ -18,7 +18,6 @@ TOOLS = [
                 family = "fortran",
                 fix = "check_only",
                 platforms = LANGS["fortran"]["platforms"],
-                unsupported = LANGS["fortran"]["unsupported"],
             ),
         ],
     ),

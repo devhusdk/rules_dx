@@ -240,6 +240,36 @@ fn release_refuses_uncommitted_changes_unless_forced() {
 }
 
 #[test]
+fn a_forced_release_frees_a_slot_stopped_on_a_conflict() {
+    for operation in ["rebase", "merge", "cherry-pick"] {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let me = who("s1", 10);
+        let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+        let git = |args: &[&str]| dx_test_git::git_ok(&added.path, &added.path, args);
+        drop(git(&["switch", "--quiet", "-c", "other"]));
+        fs::write(added.path.join("a.txt"), "theirs\n").expect("theirs");
+        drop(git(&["commit", "--quiet", "-am", "theirs"]));
+        drop(git(&["switch", "--quiet", "feature/a"]));
+        fs::write(added.path.join("a.txt"), "ours\n").expect("ours");
+        drop(git(&["commit", "--quiet", "-am", "ours"]));
+        let stopped = dx_test_git::git(&added.path, &added.path, &[operation, "other"]);
+        assert!(stopped.is_err(), "{operation} conflicts");
+
+        let forced = ops::release(&pool, &host, &me, &added.path, true).expect(operation);
+
+        assert!(!forced.already_free, "{operation}");
+        assert!(
+            !pool.record(added.slot).expect("record").held,
+            "{operation}"
+        );
+        let conflicted = fs::read_to_string(added.path.join("a.txt")).expect("kept");
+        assert!(conflicted.contains("<<<<<<<"), "{operation}: {conflicted}");
+    }
+}
+
+#[test]
 fn only_prune_deletes_the_work_that_a_forced_release_gave_up() {
     for (blocker, reason) in [
         (Blocker::Dirty, "dirty"),

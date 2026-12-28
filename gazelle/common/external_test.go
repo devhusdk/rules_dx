@@ -423,7 +423,7 @@ func TestKotlinTestAnnotationsComeFromTheFramework(t *testing.T) {
 		{"Jupiter", `"k:jupiter": ["kotlin.test.junit5"]`, "kotlin.test.Test", jupiter},
 		{"JUnit 4", `"k:junit": ["kotlin.test.junit"]`, "kotlin.test.BeforeTest", junit},
 		{"both", `"k:junit": ["kotlin.test.junit"], "k:jupiter": ["kotlin.test.junit5"]`, "kotlin.test.Test", jupiter},
-		{"wildcard", `"k:jupiter": ["kotlin.test.junit5"]`, "kotlin.test.*", jupiter},
+		{"wildcard", `"k:jupiter": ["kotlin.test.junit5"]`, "kotlin.test.*", jupiter + ",@maven//:k_test"},
 		{"assertion", `"k:jupiter": ["kotlin.test.junit5"]`, "kotlin.test.assertEquals", "@maven//:k_test"},
 		{"none", `"k:other": ["other"]`, "kotlin.test.Test", "@maven//:k_test"},
 	} {

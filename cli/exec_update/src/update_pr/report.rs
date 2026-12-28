@@ -111,7 +111,16 @@ pub(super) fn report_end(
             )),
         )
     } else if outcomes.is_empty() {
-        check_stdout_write(writeln!(out, "nothing is outdated"))
+        let line = if found.candidates.is_empty()
+            && found.errors.is_empty()
+            && found.overridden.is_empty()
+            && found.unknown.is_empty()
+        {
+            "nothing is outdated"
+        } else {
+            "no update to publish"
+        };
+        check_stdout_write(writeln!(out, "{line}"))
     } else {
         Ok(())
     };

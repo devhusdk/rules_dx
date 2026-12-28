@@ -10,6 +10,21 @@ use std::path::Path;
 
 pub const DEFAULT_BASE: &str = "https://hackage.haskell.org";
 
+const GHC_BOOT_PACKAGES: [&str; 6] = [
+    "base",
+    "ghc-bignum",
+    "ghc-internal",
+    "ghc-prim",
+    "rts",
+    "template-haskell",
+];
+
+#[must_use]
+#[inline]
+pub fn ships_with_ghc(package: &str) -> bool {
+    GHC_BOOT_PACKAGES.contains(&package)
+}
+
 #[inline]
 pub fn outdated(
     set: &str,
@@ -27,7 +42,7 @@ pub fn outdated(
     let pinned = freezes
         .iter()
         .flatten()
-        .filter(|pin| declared.contains(pin.name.as_str()))
+        .filter(|pin| declared.contains(pin.name.as_str()) && !ships_with_ghc(&pin.name))
         .map(|pin| (pin.name.clone(), pin.version.clone()));
     compare_declared(set, pinned, Scope::public(only), semver_cmp, |name| {
         let url = format!("{base}/package/{name}/preferred.json");
@@ -92,7 +107,7 @@ mod tests {
                 r#"{"normal-version":["0.3.21","0.3.22","0.3.9"],"deprecated-version":["0.4.0"]}"#
             }
             "split" => r#"{"normal-version":["0.2.5"],"deprecated-version":[]}"#,
-            "base" => r#"{"normal-version":["4.20.2.0","4.9.0.0"]}"#,
+            "base" => r#"{"normal-version":["4.20.2.0","4.21.0.0"]}"#,
             _ => return Err(DxError::failure(format!("unexpected lookup {name}"))),
         }
         .to_owned())

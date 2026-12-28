@@ -60,7 +60,7 @@ fn status(
     env: &[(&str, &OsString)],
 ) -> Result<i32, Failure> {
     run_command_streamed(Command::new(program).args(args).envs(env.iter().copied()))
-        .map(|exit| exit.code().unwrap_or(1i32))
+        .map(|exit| exit.shell_code())
         .map_err(|error| {
             let program = Path::new(program).display();
             (1i32, format!("cannot run {program}: {error}"))

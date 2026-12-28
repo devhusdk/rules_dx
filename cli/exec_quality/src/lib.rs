@@ -502,6 +502,7 @@ fn notify_left_out(
         "with source files that no selected {} check covers",
         request.command.name()
     );
+    let without_checks = format!("without a {} check", request.command.name());
     let groups = [
         (
             "tagged manual",
@@ -519,6 +520,7 @@ fn notify_left_out(
             &checks.unchecked,
             "; check a library target that lists the files",
         ),
+        (without_checks.as_str(), &checks.without_checks, ""),
     ];
     for group in groups {
         notify_unchecked_targets(request, env, group, notified)?;

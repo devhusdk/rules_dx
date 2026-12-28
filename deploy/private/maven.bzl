@@ -1,7 +1,6 @@
 """Local-first Maven Central publisher for dx deploy."""
 
 load("//core:rlocation.bzl", "rlocation_path")
-load(":api_compat.bzl", "API_COMPAT_ATTRS", "api_compat_error")
 load(":config.bzl", "DxRegistryArtifactsInfo", "deploy_attrs", "deploy_config", "deploy_identity")
 load(":deployment.bzl", "tool_deployment")
 load(":validate_maven.bzl", "maven_artifact_error", "maven_group_error", "maven_jar_error", "maven_javadoc_error", "maven_pom_error", "maven_sources_error", "maven_version_error")
@@ -30,19 +29,8 @@ def _maven_config_impl(ctx):
     if pom_error != "":
         fail(pom_error + " (in " + str(ctx.label) + ")")
 
-    java = ctx.toolchains["@bazel_tools//tools/jdk:runtime_toolchain_type"].java_runtime
-    java_exes = [f for f in java.files.to_list() if f.path.endswith("/bin/java") or f.path.endswith("/bin/java.exe")]
-    japicmp = ctx.file._japicmp
-    api_checked = ctx.attr.api_compat != "off"
-    if api_checked and len(java_exes) != 1:
-        fail("maven_deploy " + str(ctx.label) + ": the Java runtime has " + str(len(java_exes)) + " bin/java files, want exactly one")
-
     values = {
-        "api_baseline": ctx.attr.api_baseline,
-        "api_compat": ctx.attr.api_compat,
         "artifact": ctx.attr.artifact,
-        "japicmp_rloc": rlocation_path(ctx, japicmp) if api_checked else "",
-        "java_rloc": rlocation_path(ctx, java_exes[0]) if api_checked else "",
         "group": ctx.attr.group,
         "jar_rloc": rlocation_path(ctx, jar_file),
         "pom_rloc": rlocation_path(ctx, pom_file),
@@ -72,10 +60,7 @@ def _maven_config_impl(ctx):
         values[kind + "_rloc"] = rlocation_path(ctx, extra)
         pinned.append(extra)
 
-    runfiles = ctx.runfiles(files = pinned)
-    if api_checked:
-        runfiles = runfiles.merge(ctx.runfiles(files = [japicmp], transitive_files = java.files))
-    return deploy_config(ctx, "maven", values, runfiles) + [DxRegistryArtifactsInfo(
+    return deploy_config(ctx, "maven", values, ctx.runfiles(files = pinned)) + [DxRegistryArtifactsInfo(
         registry = "maven",
         files = pinned,
         crate_name = "",
@@ -85,12 +70,7 @@ def _maven_config_impl(ctx):
 _maven_config = rule(
     implementation = _maven_config_impl,
     doc = "Writes the deploy config for one Maven deployment.",
-    toolchains = ["@bazel_tools//tools/jdk:runtime_toolchain_type"],
-    attrs = API_COMPAT_ATTRS | {
-        "_japicmp": attr.label(
-            default = Label("//deploy/private/pins:japicmp"),
-            allow_single_file = True,
-        ),
+    attrs = {
         "artifact": attr.string(
             doc = "Maven artifact id the jar and pom are published under.",
             mandatory = True,
@@ -123,7 +103,7 @@ _maven_config = rule(
     },
 )
 
-def maven_deploy(name, jar, pom, group, artifact = "", version = "", build_mode = "release", sources = None, javadoc = None, sbom = None, api_compat = "fail", api_baseline = None, size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
+def maven_deploy(name, jar, pom, group, artifact = "", version = "", build_mode = "release", sources = None, javadoc = None, sbom = None, size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
     """Publishes one jar and its pom as a Maven deployment."""
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
     group_error = maven_group_error(group)
@@ -131,13 +111,8 @@ def maven_deploy(name, jar, pom, group, artifact = "", version = "", build_mode 
         fail(group_error + " (in " + native.package_name() + ":" + name + ")")
     artifact, version = deploy_identity(name, artifact, version, maven_artifact_error, maven_version_error)
 
-    api_error = api_compat_error("maven_deploy", api_compat, api_baseline)
-    if api_error != "":
-        fail(api_error + " (in " + native.package_name() + ":" + name + ")")
     _maven_config(
         name = name + "_config",
-        api_baseline = api_baseline,
-        api_compat = api_compat,
         artifact = artifact,
         group = group,
         jar = jar,

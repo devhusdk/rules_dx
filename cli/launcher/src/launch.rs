@@ -552,7 +552,7 @@ fn start(
 ) -> io::Result<i32> {
     use dx_process_core::lifecycle::run_command_streamed;
     let exit = run_command_streamed(&command(plan, unset, env, runfiles, &[]))?;
-    Ok(exit.code().unwrap_or(1))
+    Ok(exit.shell_code())
 }
 
 pub(crate) fn run_from_env() -> io::Result<i32> {

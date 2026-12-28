@@ -115,12 +115,9 @@ impl CrateLicenseBuild<'_> {
             .collect();
         let problem = match (built, outputs) {
             (Err(error), _) | (_, Err(error)) => Some(error.message().to_owned()),
-            (Ok(status), Ok(_)) if status.code != Some(0) => Some(format!(
-                "bazel build of the crate licenses exited with {}",
-                status
-                    .code
-                    .map_or_else(|| "a signal".to_owned(), |code| code.to_string())
-            )),
+            (Ok(status), Ok(_)) if status.code != Some(0) => {
+                Some(format!("bazel build of the crate licenses {status}"))
+            }
             (Ok(_), Ok(_)) => None,
         };
         (

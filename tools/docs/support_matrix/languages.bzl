@@ -579,7 +579,7 @@ LANGUAGES = [
     _language(
         "ruby",
         bench = "ruby_bench",
-        fuzz = _unbuilt("ruzzy"),
+        fuzz = "ruby_fuzz_test",
         deps = "`ruby`",
         doc = struct(tool = "yard"),
         dead_code = {"rubocop": ["Lint/UselessAssignment"]},

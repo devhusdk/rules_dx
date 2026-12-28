@@ -3,12 +3,14 @@
 load("@rules_ruby//ruby:defs.bzl", _rb_binary = "rb_binary", _rb_library = "rb_library", _rb_test = "rb_test")
 load("@rules_ruby//ruby/private:providers.bzl", "RubyFilesInfo")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
+load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
-load("//core:platform_key.bzl", "path_list_separator", "target_is_windows", "windows_os_attr")
+load("//core:platform_key.bzl", "only_on", "path_list_separator", "target_is_windows", "windows_os_attr")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_pick_kwargs", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ruby/private:load_path.bzl", "ruby_load_path_toolchain")
-load("//ruby/private/coverage:pins.bzl", "RUBY_BENCH_GEMS", "RUBY_BENCH_REPOSITORY", "RUBY_COVERAGE_GEMS", "gem_dir")
+load("//ruby/private/coverage:pins.bzl", "RUBY_BENCH_GEMS", "RUBY_BENCH_REPOSITORY", "RUBY_COVERAGE_GEMS", "RUBY_FUZZ_REPOSITORY", "gem_dir")
+load("//ruby/private/fuzz:entry.bzl", "ruby_fuzz_entry")
 load("//ruby/private/quality:checks.bzl", "RUBY_CHECKS", "RUBY_SOURCE_SPECS")
 load("//tools/docs/ruby:aspect.bzl", "RUBY_DOCS_ATTRS", "ruby_library_docs")
 
@@ -179,4 +181,42 @@ def ruby_bench(name, *, srcs = None, main = None, data = None, env = None, tags 
         ),
         tags = merge_tags(tags, "dx-bench"),
         **with_default_size(kwargs),
+    )
+
+_CRUZZY = Label("//ruby/private/fuzz:cruzzy")
+
+def _ruby_fuzz_program(name, *, harness_file, deps, visibility = None, **kwargs):
+    entry = name + "_entry"
+    ruby_fuzz_entry(
+        name = entry,
+        harness = harness_file,
+        out = entry + ".rb",
+        tags = dx_upstream_tags(kwargs.get("tags")),
+        testonly = True,
+        visibility = ["//visibility:private"],
+    )
+    upstream = dict(
+        kwargs,
+        deps = deps,
+        data = [harness_file, ":" + entry + ".rb", Label("//ruby/private/fuzz:driver.rb"), _CRUZZY, Label("@%s//:lib" % RUBY_FUZZ_REPOSITORY)],
+    )
+    dx_wrap_binary(name, _rb_binary, _ruby_forward_binary, None, checks = RUBY_CHECKS, visibility = visibility, upstream_kwargs = dict(_with_load_path(name, None, upstream), main = ":" + entry + ".rb"), quality_srcs = [], **kwargs)
+
+def ruby_fuzz_test(name, *, srcs = None, main = None, tags = None, visibility = None, **kwargs):
+    """Fuzzes the Ruby harness in main with Ruzzy under dx fuzz. main is name.rb, else the single src, and calls Ruzzy.fuzz."""
+    main = dx_infer_main("ruby_fuzz_test", name, main, srcs, dx_main_candidates(name, ".rb"))
+    sources = list(srcs or [])
+    if main not in sources:
+        sources.append(main)
+    library = {"srcs": sources, "deps": (kwargs.get("deps") or []) + [Label("//ruby/private/fuzz")]}
+    dx_fuzz_test(
+        name,
+        ruby_library,
+        library,
+        tags = tags,
+        visibility = visibility,
+        fuzz_rule = _ruby_fuzz_program,
+        fuzz_kwargs = {"deps": [":" + name + "_bin"], "harness_file": main},
+        compatible_with = only_on([Label("@platforms//os:linux")]),
+        **kwargs,
     )

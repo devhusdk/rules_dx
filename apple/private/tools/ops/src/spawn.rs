@@ -4,7 +4,7 @@ use std::path::Path;
 use dx_error::exit_byte;
 use dx_error::tool::{Failure, Outcome, reject, usage};
 
-use crate::simctl::created_template;
+use crate::simctl::template;
 use crate::xcode::Tools;
 
 pub const PREFIX: &str = "dx-apple-spawn-test";
@@ -59,7 +59,7 @@ pub fn run(
         .iter()
         .find(|(name, _)| name == "PATH")
         .map(|(_, value)| ("DX_SIMULATOR_PATH", value.clone()));
-    let udid = created_template(tools, device_type, runtime)?.udid;
+    let udid = template(tools, device_type, runtime)?.udid;
     let program = binary.to_string_lossy();
     let mut spawn = vec!["simctl", "spawn", "--standalone", &udid, &program];
     spawn.extend(test_args.iter().map(String::as_str));

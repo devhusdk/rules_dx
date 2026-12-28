@@ -1,6 +1,6 @@
-use std::fs::File;
+use std::fs::{self, File};
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use dx_error::exit_byte;
 use dx_error::tool::{Failure, Outcome, reject, usage};
@@ -96,13 +96,14 @@ fn clean(tools: &Tools<'_>, udid: &str) -> Result<(), Failure> {
 #[inline]
 pub fn lock_file(tools: &Tools<'_>, env: Env<'_>) -> Result<PathBuf, Failure> {
     let (device_type, os) = wanted(env)?;
-    sim_lock::path(tools, &template(tools, &device_type, &os)?)
+    sim_lock::path(tools, &template(tools, &device_type, &os)?.udid)
 }
 
 #[inline]
 pub fn claim(tools: &Tools<'_>, env: Env<'_>, lock: io::Result<File>) -> Result<String, Failure> {
     let (device_type, os) = wanted(env)?;
-    let udid = template(tools, &device_type, &os)?;
+    let found = template(tools, &device_type, &os)?;
+    let udid = found.udid;
     let file = lock.map_err(|error| {
         usage(format!(
             "the test runner opened no simulator lock on descriptor {LOCK_DESCRIPTOR}: {error}"
@@ -112,8 +113,37 @@ pub fn claim(tools: &Tools<'_>, env: Env<'_>, lock: io::Result<File>) -> Result<
         .ok_or_else(|| usage("XCTESTRUN_RUNNER_PID names the test runner"))?;
     let path = sim_lock::path(tools, &udid)?;
     sim_lock::take(&file, &path, &udid, &sim_lock::holder(env, &runner))?;
+    if !found.booted {
+        boot(tools, &udid, &path.with_extension("booted"))?;
+    }
     clean(tools, &udid)?;
     Ok(udid)
+}
+
+fn boot(tools: &Tools<'_>, udid: &str, marker: &Path) -> Result<(), Failure> {
+    fs::write(marker, "").map_err(|error| {
+        reject(format!(
+            "cannot record the boot of simulator {udid} in {}: {error}",
+            marker.display()
+        ))
+    })?;
+    let _booted = simctl(tools, &["bootstatus", udid, "-b"])?;
+    Ok(())
+}
+
+fn shut_down_if_booted_here(tools: &Tools<'_>, udid: &str) -> Result<(), Failure> {
+    let marker = sim_lock::path(tools, udid)?.with_extension("booted");
+    let failed = |error: io::Error| {
+        reject(format!(
+            "cannot use the boot record {}: {error}",
+            marker.display()
+        ))
+    };
+    if !marker.try_exists().map_err(failed)? {
+        return Ok(());
+    }
+    let _down = simctl(tools, &["shutdown", udid])?;
+    fs::remove_file(&marker).map_err(failed)
 }
 
 #[inline]
@@ -123,6 +153,12 @@ pub fn release(tools: &Tools<'_>, env: Env<'_>) -> Outcome {
     if let Err(failure) = clean(tools, &udid) {
         eprintln!(
             "{PREFIX}: warning: {}; the next app test on simulator {udid} cleans it",
+            failure.message
+        );
+    }
+    if let Err(failure) = shut_down_if_booted_here(tools, &udid) {
+        eprintln!(
+            "{PREFIX}: warning: {}; simulator {udid} stays booted",
             failure.message
         );
     }

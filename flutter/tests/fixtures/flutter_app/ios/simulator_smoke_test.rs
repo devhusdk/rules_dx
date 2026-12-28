@@ -5,7 +5,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use dx_apple_ops::sim_lock::{hold, holder};
-use dx_apple_ops::simctl::created_template;
+use dx_apple_ops::simctl::template;
 use dx_apple_ops::util::{System, process_env};
 use dx_apple_ops::xcode::{APPLICATIONS, Tools, XCRUN, developer_dir};
 
@@ -125,17 +125,17 @@ fn the_app_launches_on_the_template() {
         developer_dir: Some(simulators.developer_dir.clone()),
         runner: &System,
     };
-    let template = created_template(&tools, &env("DX_SIMCTL_DEVICE_TYPE"), &runtime)
+    let found = template(&tools, &env("DX_SIMCTL_DEVICE_TYPE"), &runtime)
         .unwrap_or_else(|failure| panic!("{}", failure.message));
-    let udid = template.udid;
+    let udid = found.udid;
     let user = holder(&process_env, &std::process::id().to_string());
     let _lock = hold(&tools, &udid, &user).unwrap_or_else(|failure| panic!("{}", failure.message));
     step(start, "find");
-    let _booted = (!template.booted).then(|| Booted {
+    let _booted = (!found.booted).then(|| Booted {
         simulators: &simulators,
         udid: &udid,
     });
-    simulators.must(&["bootstatus", &udid, "-b"]);
+    let _status = simulators.must(&["bootstatus", &udid, "-b"]);
     step(start, "boot");
     let deadline = Instant::now() + dx_test_wait::time_left();
 

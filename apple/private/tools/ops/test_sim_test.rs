@@ -398,16 +398,50 @@ fn a_claim_fails_when_the_simulator_is_missing_or_cannot_be_cleaned() {
 }
 
 #[test]
-fn a_released_simulator_stays_booted_without_the_app_and_its_keychain() {
+fn a_released_simulator_the_machine_booted_stays_booted() {
     let cache = dx_test_scratch::tempdir("release");
     let fake = declared(cache.path(), APPS, "");
     let used = env(&[("SIMULATOR_UDID", KEEP)]);
     assert_eq!(release(&tools(&fake), &used), Ok(0));
-    assert_eq!(fake.log(), cleaned());
+    let log = fake.log();
+    assert_eq!(log[..4], cleaned());
+    assert_eq!(log[4..], ["DARWIN_USER_CACHE_DIR"]);
     let broken = declared(cache.path(), APPS, "keychain");
     assert_eq!(release(&tools(&broken), &used), Ok(0));
     assert_eq!(
         release(&tools(&fake), &env(&[])).unwrap_err().message,
         "SIMULATOR_UDID names the simulator to release"
     );
+}
+
+#[test]
+fn a_claim_boots_a_shut_down_simulator_and_the_release_shuts_it_down_once() {
+    let cache = dx_test_scratch::tempdir("claim_boot");
+    let dir = format!("{}\n", cache.path().display());
+    let fake = Fake::new(move |cmd| {
+        if cmd.program == GETCONF {
+            return ok(&dir);
+        }
+        match cmd.args[1].as_str() {
+            "list" => ok(&format!(
+                "== Devices ==\n-- iOS 18.5 --\n    dx-template iPhone 16 iOS 18.5 ({KEEP}) (Shutdown)\n"
+            )),
+            "listapps" => ok(APPS),
+            _ => ok(""),
+        }
+    });
+    let lock = opened(&fake);
+    assert_eq!(claim(&tools(&fake), &runner(), Ok(lock)).unwrap(), KEEP);
+    let boot = format!("simctl bootstatus {KEEP} -b");
+    let log = fake.log();
+    let booted = log.iter().position(|line| *line == boot).expect("boot");
+    assert_eq!(log[booted + 1..], cleaned());
+
+    let used = env(&[("SIMULATOR_UDID", KEEP)]);
+    let shutdown = format!("simctl shutdown {KEEP}");
+    assert_eq!(release(&tools(&fake), &used), Ok(0));
+    assert_eq!(fake.log().last(), Some(&shutdown));
+    assert_eq!(release(&tools(&fake), &used), Ok(0));
+    let shutdowns = fake.log().iter().filter(|line| **line == shutdown).count();
+    assert_eq!(shutdowns, 1);
 }

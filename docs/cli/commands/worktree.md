@@ -167,7 +167,7 @@ dx init --apply --agents claude,codex
 | Gemini CLI     | `.gemini/settings.json` | `guard` (in a trusted folder)          |
 | GitHub Copilot | `.github/hooks/dx.json` | `guard`                                |
 
-- `create` leases a slot on branch `worktree-<name>`, `remove` releases it, and `stop` frees an agent's slots and stops their Bazel servers. They exit `1` with a `next:` line on failure.
+- `create` leases a slot on branch `worktree-<name>`, `remove` releases it, and `stop` marks an agent's slots `reclaimable` and stops their Bazel servers. They exit `1` with a `next:` line on failure.
 - `guard` exits `2` to block `git worktree add`, `remove` and `prune`, and, in a slot another agent holds, `git checkout`, `switch`, `reset`, `rebase`, `fetch`, `pull`, `stash`, `commit`, `bazel` and `dx build`, `test` or `check`. In the main checkout it only tips you to use `dx worktree add`. In a Claude Code cloud session `add` warns `cloud_slot`.
 - `bazel` is run by `dx` itself and refuses `bazel clean` in a slot.
 
@@ -175,7 +175,7 @@ No hook asks for permission or blocks `dx deploy --apply`.
 
 ## Bypass mode
 
-`DX_AGENT_BYPASS=1`, or an agent running with `bypassPermissions`, turns refusals into warnings: `add` takes over another holder's branch (`branch_taken_over`) or goes past the slot limit (`pool_full`), `release` frees another holder's slot (`slot_leased`), and `dx` commands run in leased slots. `guard` then blocks nothing. `release` still needs `--force` for unpushed work.
+`DX_AGENT_BYPASS=1`, or an agent running with `bypassPermissions`, turns refusals into warnings: `add` takes over another holder's branch (`branch_taken_over`) or goes past the slot limit (`pool_full`), `release` frees another holder's slot (`slot_leased`), and `dx` commands run in leased slots. Only `bypassPermissions` stops `guard` from blocking; `guard` ignores `DX_AGENT_BYPASS`. `release` still needs `--force` for unpushed work.
 
 ## Agent sessions
 
@@ -191,7 +191,7 @@ Your own values win: a `startup` line in a bazelrc for the idle limit and heap (
 
 When less than 10 percent and less than 20 GiB is free, or less than 1 GiB, `add`, `release` and `hook create` delete unused output bases and downloads, and say what they removed. Leases, checkouts and your files stay; the next build just starts cold. Below 1 GiB `add` exits `1` with `disk_full`: run `dx clean --disk --apply --bases`.
 
-Once a day they also remove Bazel installs, versions and output bases unused for 7 days and downloads unused for 30. dx keeps anything it cannot check, and never empties an output base that `--output_base` put elsewhere.
+Once a day they also remove Bazel installs and versions unused for 7 days, downloads unused for 30, output bases of free slots, and output bases unused for 7 days whose workspace is gone. dx keeps anything it cannot check, and never empties an output base that `--output_base` put elsewhere.
 
 ## Remote cache
 

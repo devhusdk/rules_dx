@@ -50,9 +50,9 @@ JSON has a `remove_declared` notice or an `error` (`package_edit_failed`, `offli
 
 ## Exit codes
 
-| Code | Meaning                                                                                    |
-| ---- | ------------------------------------------------------------------------------------------ |
-| `0`  | Removed, and the lock refreshed.                                                           |
-| `1`  | Without `--apply`, the package is still there. No manifest declares it, or an edit failed. |
-| `2`  | Usage error, including an unknown set.                                                     |
-| `36` | dx found the lock tool but could not start it.                                             |
+| Code | Meaning                                                                                                     |
+| ---- | ----------------------------------------------------------------------------------------------------------- |
+| `0`  | Removed, and the lock refreshed.                                                                            |
+| `1`  | Without `--apply`, the package is still there. No manifest declares it, or an edit or the lock tool failed. |
+| `2`  | Usage error, including an unknown set.                                                                      |
+| `36` | dx found the lock tool but could not start it.                                                              |

@@ -44,10 +44,10 @@ As in [`dx build`](build.md#output). There are no reports.
 
 ## Exit codes
 
-| Code         | Meaning                                                        |
-| ------------ | -------------------------------------------------------------- |
-| `0`          | Success.                                                       |
-| `1`          | Operational failure.                                           |
-| `2`          | Usage, scope or owner error.                                   |
-| `36`         | dx could not lock the [worktree slot](worktree.md) it runs in. |
-| Bazel's code | Bazel failed.                                                  |
+| Code         | Meaning                                                                                      |
+| ------------ | -------------------------------------------------------------------------------------------- |
+| `0`          | Success.                                                                                     |
+| `1`          | Operational failure.                                                                         |
+| `2`          | Usage, scope or owner error.                                                                 |
+| `36`         | dx could not create its temporary files or lock the [worktree slot](worktree.md) it runs in. |
+| Bazel's code | Bazel failed.                                                                                |

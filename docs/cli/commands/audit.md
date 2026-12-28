@@ -7,7 +7,7 @@ dx security
 dx license
 dx security --offline --fail-on warning
 dx security --report sarif=security.sarif //apps/web/...
-dx license --report spdx=sbom.spdx.json --report cyclonedx=sbom.cdx.json
+dx license --fail-on error //...
 ```
 
 Each finding is one line with the file, the package and the rule. Fix a vulnerable dependency with [`dx update`](update.md). Once you have reviewed a finding, you can [accept it](#accept-a-finding) with a reason and an end date. In a new project `dx license` usually fails: see [the first run](#the-first-run-fails).
@@ -18,7 +18,7 @@ Both commands read your [dependency sets](dependency-sets.md), meaning each lock
 
 ```text
 dx security [--here] [--offline] [--fail-on info|warning|error] [--report sarif=<dest>] [--accept <advisory>[:<package>]|package:<set>:<package>:<source>[:<revision>] --reason <text> --expires <YYYY-MM-DD>] [scope...] [-- bazel-options...]
-dx license  [--here] [--offline] [--fail-on info|warning|error] [--report sarif|spdx|cyclonedx=<dest>] [--accept <package> --reason <text> --expires <YYYY-MM-DD>] [scope...]
+dx license  [--here] [--offline] [--fail-on info|warning|error] [--report sarif=<dest>] [--accept <package> --reason <text> --expires <YYYY-MM-DD>] [scope...]
 ```
 
 ## Flags
@@ -29,8 +29,6 @@ dx license  [--here] [--offline] [--fail-on info|warning|error] [--report sarif|
 | `--offline`                                                                            | No network. `dx security` uses the [advisory data](#advisory-data) on disk.                    |
 | `--fail-on info\|warning\|error`                                                       | Fails on findings at this severity or above. Default `warning`.                                |
 | `--report sarif=<dest>`                                                                | Writes SARIF, the format code hosts read. Repeatable. `-` is stdout.                           |
-| `--report spdx=<dest>`                                                                 | `dx license` only. SPDX 2.3 JSON SBOM (software bill of materials).                            |
-| `--report cyclonedx=<dest>`                                                            | `dx license` only. CycloneDX 1.6 JSON SBOM.                                                    |
 | `--accept <finding>`                                                                   | Adds an exception instead of reporting. Repeatable. See [Accept a finding](#accept-a-finding). |
 | `--reason <text>`                                                                      | Why the finding is allowed. Needs `--accept`.                                                  |
 | `--expires <YYYY-MM-DD>`                                                               | When to review the exception again. Needs `--accept`.                                          |
@@ -79,7 +77,7 @@ Both commands also search the whole workspace for package lists that belong to n
 | Not used by `MODULE.bazel`                    | Named as not checked                         |
 | A Maven, Cargo or npm hub without a lock file | Finding `unlocked-hub`                       |
 
-"Used" means `MODULE.bazel`, or a file it includes, names the file with a label such as `//app:requirements.txt`. Write it as a label if you want an error when the file is missing.
+"Used" means `MODULE.bazel`, or a file it includes, names the file with a label such as `//app:requirements.txt`, or with a plain path to a file that exists. Write it as a label if you want an error when the file is missing.
 
 To fix a finding, give the file a dependency set, or set the hub attribute the message names. You can't accept these findings. They are warnings in `dx security` (`vuln`) and errors in `dx license` (`license`).
 
@@ -112,9 +110,11 @@ An accepted finding emits an `audit_accepted` notice and each report a `report` 
 
 ## Reports
 
-`dx security` writes `sarif`. `dx license` writes `sarif`, `spdx` and `cyclonedx`.
+`dx security` and `dx license` write `sarif`. For a list of the packages in
+something you ship, build its
+[`.sbom` target](https://github.com/devhusdk/rules_dx/blob/main/deploy/README.md#sbom).
 
-A relative destination is relative to the workspace root, and its parent directory must exist. A failed write keeps the old file and exits `1`. SBOMs are sorted and dated from `SOURCE_DATE_EPOCH` or `DX_AUDIT_TODAY`, so reruns match byte for byte.
+A relative destination is relative to the workspace root, and its parent directory must exist. A failed write keeps the old file and exits `1`.
 
 ## Exit codes
 
@@ -122,7 +122,7 @@ A relative destination is relative to the workspace root, and its parent directo
 | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `0`  | Success.                                                                                                                                                                                                                                                                                                       |
 | `1`  | A finding at or above `--fail-on`, an unassessed package or missing advisory data, a used [package list](#package-lists) dx can't check, a bad, expired or unmatched entry in `security.toml` or `license.toml`, a `security.toml`, `license.toml` or `Cargo.toml` dx can't read or parse, or another failure. |
-| `2`  | Usage error, a scope that matches no target or loads no packages, a file no target owns, [no dependency set](#scopes) where one is needed, an `--accept` that matches no finding, or `invalid_config` for dependency sets dx can't load.                                                                       |
+| `2`  | Usage error, a scope that matches no target, a scope whose packages Bazel cannot load, a file no target owns, [no dependency set](#scopes) where one is needed, an `--accept` that matches no finding, or `invalid_config` for dependency sets dx can't load.                                                  |
 | `36` | dx could not read `MODULE.bazel` or a directory it searches, or `--accept` could not read or write `security.toml` or `license.toml`.                                                                                                                                                                          |
 
 ## Vulnerabilities

@@ -1,7 +1,8 @@
 """Default attributes for the Fortran macros."""
 
+load("//core:outputs.bzl", "dx_pick_kwargs")
 load("//core:platform_support.bzl", "compatible_with", "lang_support")
-load("//core:wrapper.bzl", "dx_language_kwargs", "dx_pick_kwargs", "dx_warnings_as_errors")
+load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_as_errors")
 load("//fortran/private/toolchain:pins.bzl", "FORTRAN_CELLS")
 
 visibility(["//fortran/tests"])

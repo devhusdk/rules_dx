@@ -87,7 +87,7 @@ For other sets, edit the manifest and run `dx update --apply <set>`. dx keeps yo
 
 To find the latest version, dx sends the package name to the language's public registry. If a public package shares your private one's name, you get the public one, so give a version.
 
-dx skips the lookup and fails when it can see another registry: the lock has the package from one, or `.cargo/config.toml`, `.npmrc`, `pnpm-workspace.yaml`, the `Gemfile` `source`, `.bundle/config`, `uv.toml` or `[tool.uv]` names one. Settings outside the workspace aren't read.
+dx skips the lookup and fails when it can see another registry: the lock has the package from one, or `.cargo/config.toml`, `.npmrc`, `pnpm-workspace.yaml`, the `Gemfile` `source` or `.bundle/config` names one. It also fails when a `uv.toml` exists or `[tool.uv]` sets an index. Settings outside the workspace aren't read.
 
 ### Refresh the lock
 

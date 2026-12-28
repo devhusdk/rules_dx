@@ -27,7 +27,7 @@ With `--apply`, `DX_DEPLOY_LIVE=1`, and the launcher needs its approval variable
 
 `--apply` behaves the same in an AI agent session.
 
-A pattern such as `//...` dry runs every `deployment` tagged `release` in it, such as in a pull request job. Folders with [`# dx:exclude`](config.md#leave-out-a-folder) are skipped.
+A pattern such as `//...` dry runs every `deployment` tagged `release` in it, such as in a pull request job. Folders with [`# dx:exclude`](config.md#leave-out-a-folder) are skipped. A pattern with no release deployment prints `no release deployments in <pattern>` and exits `0`.
 
 Go, Julia, Swift and dub are released by git tag instead: see [Registries released by tag](https://github.com/devhusdk/rules_dx/blob/main/deploy/README.md#registries-released-by-tag).
 

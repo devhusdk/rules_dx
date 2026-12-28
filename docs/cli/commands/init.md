@@ -108,11 +108,11 @@ wrote Directory.Packages.props
 dx: app/App.csproj: the local library lib/Old.dll; write a Bazel target for the file and list it in `deps`
 ```
 
-- Ranges and floating versions take the version in `packages.lock.json`. For Paket, dx uses `paket.lock`; run `paket install` if it is missing, or [leave out the folder](config.md#leave-out-a-folder).
+- Ranges and floating versions take the version in `packages.lock.json`. Without that file, a `[` range takes its lowest version, and dx names floating versions for you to choose. For Paket, dx uses `paket.lock`; run `paket install` if it is missing, or [leave out the folder](config.md#leave-out-a-folder).
 - dx copies assembly names, `defines`, language version, `nullable`, `unsafe`, content files, resources and implicit usings (to `GlobalUsings.cs`, or `ImplicitUsings.cs`) to the new targets.
 - Compiler warnings fail the build. Fix them or set `warnings_as_errors = False`.
 - dx locks one target framework and names the others, and names package sources other than nuget.org.
-- An existing root `Directory.Packages.props` only gets the missing packages; one with conditions or variables is replaced. Either way the old file may be kept as `.old`.
+- An existing root `Directory.Packages.props` only gets the missing packages; one with conditions or variables is replaced. When dx changes the file, it keeps yours as `Directory.Packages.props.old`.
 
 ### Maven, Gradle and sbt projects
 
@@ -140,7 +140,7 @@ wrote MODULE.bazel
 dx: vcpkg.json: libmagic 5.45; the Bazel Central Registry does not have it; build it with cmake_library or another rule of @rules_dx//cc:defs.bzl
 ```
 
-- dx takes your version or the next newer one there, and names each change. Your own `bazel_dep` lines stay unless the build needs a newer version.
+- dx takes your version or the next newer one there, and names each change. Your own `bazel_dep` lines stay unless the build needs a newer version; dx only names one that is older than your packages ask for.
 - Each `dx init --apply` reads these files again, so delete them once you no longer need them.
 - `conanfile.py` is read, not run. dx names what it can't read or move: options, features, tools and private packages.
 - Headers you include become `deps`. For others, see [C and C++](https://github.com/devhusdk/rules_dx/blob/main/cc/README.md#dependencies).
@@ -311,11 +311,7 @@ With `--output=json`, each finding is an `init_plan` event with `kind` (`overrid
 
 ## Agent commands block
 
-`dx init --apply` writes this block into `AGENTS.md`, appending or replacing it and never touching other text. A begin marker without an end marker is an error.
-
-```text
-
-```
+`dx init --apply` writes its block into `AGENTS.md` between `<!-- dx:begin -->` and `<!-- dx:end -->`. It appends the block or replaces the text between those markers, so your edits inside them are lost. A begin marker without an end marker is an error.
 
 `dx status` reports a missing or outdated block, `@AGENTS.md` import or hook in its `init` check.
 

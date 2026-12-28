@@ -3,20 +3,33 @@
 visibility(["//core/quality", "//sql/private/quality", "//sql/tests"])
 
 SQLFLUFF_DIALECTS = {
+    "athena": "athena",
     "bigquery": "bigquery",
     "clickhouse": "clickhouse",
+    "databricks": "databricks",
     "db2": "db2",
+    "doris": "doris",
+    "duckdb": "duckdb",
+    "exasol": "exasol",
+    "flink": "flink",
+    "greenplum": "greenplum",
     "hive": "hive",
+    "impala": "impala",
     "mariadb": "mariadb",
+    "materialize": "materialize",
     "mysql": "mysql",
     "plsql": "oracle",
     "postgresql": "postgres",
     "redshift": "redshift",
     "snowflake": "snowflake",
+    "soql": "soql",
     "spark": "sparksql",
     "sqlite": "sqlite",
+    "starrocks": "starrocks",
+    "teradata": "teradata",
     "transactsql": "tsql",
     "trino": "trino",
+    "vertica": "vertica",
 }
 
 SQL_DIALECTS = sorted(SQLFLUFF_DIALECTS.keys())

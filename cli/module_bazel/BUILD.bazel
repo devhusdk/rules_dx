@@ -8,6 +8,7 @@ package(default_visibility = VIS_CLI_TOOLS + [
     "//cc/private/tools/import:__pkg__",
     "//core/modules:__pkg__",
     "//deploy/private/release:__pkg__",
+    "//java/private/tools/lock:__pkg__",
     "//patches:__pkg__",
 ])
 

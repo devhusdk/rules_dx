@@ -140,7 +140,7 @@ A relative destination is relative to the workspace root, and its parent directo
 
 Both commands also check the modules in `MODULE.bazel.lock`, which is where C and C++ libraries such as `zlib` and `curl` come from. This happens with no scope, `//...`, `MODULE.bazel` or `MODULE.bazel.lock`, and needs no dependency set.
 
-If `MODULE.bazel` declares a `bazel_dep` but there is no `MODULE.bazel.lock`, or the lock lists no registry files, the run names Bazel modules as not checked and isn't `clean`. Run [`dx update --apply`](update.md#modulebazellock) to make the lock.
+If `MODULE.bazel` declares a `bazel_dep` but there is no `MODULE.bazel.lock`, or the lock lists no registry files, the run names Bazel modules as not checked and isn't `clean`. Run `bazel mod deps --lockfile_mode=update` to make the lock.
 
 ```text
 MODULE.bazel.lock: warning: curl@8.8.0.bcr.3 vulnerable to CVE-2024-6197 (severity Medium; fixed in 8.9.0) [vuln/CVE-2024-6197]

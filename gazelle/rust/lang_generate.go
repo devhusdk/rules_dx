@@ -1454,6 +1454,7 @@ const (
 	cargoBinariesAttr = "cargo_binaries"
 	cargoNameAttr     = "dx_cargo_name"
 	usedBinariesAttr  = "dx_used_binaries"
+	testedPackageAttr = "dx_tested_package"
 )
 
 func excludesTestOnly(target cargoTarget) bool {

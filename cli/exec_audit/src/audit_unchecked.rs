@@ -157,7 +157,7 @@ impl Unchecked {
             ))
             .chain(
                 self.modules
-                    .map(|reason| format!("Bazel modules ({reason}; run dx lock --apply)")),
+                    .map(|reason| format!("Bazel modules ({reason}; run bazel mod deps --lockfile_mode=update)")),
             )
             .chain(packages)
             .chain(capped(

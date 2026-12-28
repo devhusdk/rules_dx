@@ -427,6 +427,29 @@ with zipfile.ZipFile(path, "w") as z:
     }
 
     #[test]
+    fn a_failed_add_or_update_names_a_requires_python_that_leaves_out_the_pinned_one() {
+        let consumer = Consumer::new("uv-sets-python-");
+        write(
+            &consumer.root.join(FRONTEND).join("pyproject.toml"),
+            pyproject("frontend", ">=3.13", Some(&consumer.index.url)),
+        );
+        for words in [
+            &["update", "--apply", "pypi-frontend"][..],
+            &["add", "--apply", "pypi-frontend:dxadded", "1.0"],
+        ] {
+            let ran = consumer.dx(words, None);
+            assert!(!ran.status.success(), "{words:?}: {}", ran.stdout);
+            assert!(
+                ran.stderr.contains(
+                    "apps/frontend/pyproject.toml has requires-python = \">=3.13\", but rules_dx runs Python 3.12"
+                ),
+                "{words:?}: {}",
+                ran.stderr
+            );
+        }
+    }
+
+    #[test]
     fn uv_config_in_the_set_is_unsupported() {
         let consumer = Consumer::new("uv-sets-config-");
         let applied = consumer.dx(&["update", "--apply"], None);

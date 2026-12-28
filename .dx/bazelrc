@@ -57,6 +57,12 @@ coverage --instrumentation_filter=^//
 # Instrument test targets so sources a test compiles itself are counted.
 coverage --instrument_test_targets
 
+# Merge the coverage of a test in the action that runs it, not in a second action for each test. To turn this back on, also turn on experimental_fetch_all_coverage_outputs, or every passing coverage test fails.
+coverage --noexperimental_split_coverage_postprocessing
+
+# Keep only the merged report of a test. Only the second action that experimental_split_coverage_postprocessing adds needs the raw files as an output.
+coverage --noexperimental_fetch_all_coverage_outputs
+
 # Run actions in UTC, so a local time that a tool writes does not depend on the time zone of this host. Java on Windows does not read TZ and keeps the zone of the host.
 common --action_env=TZ=UTC
 
@@ -105,8 +111,8 @@ build:windows --enable_runfiles
 # On Windows, build host tools on the MSVC-ABI host.
 common:windows --host_platform=@rules_dx//tools/platforms:windows_msvc_host
 
-# On Windows, prefer the MSVC-ABI host for actions and keep the plain host as a fallback.
-common:windows --extra_execution_platforms=@rules_dx//tools/platforms:windows_msvc_host,@rules_dx//tools/platforms:host
+# On Windows, prefer the MSVC-ABI host for actions, keep the plain host as a fallback and run MinGW tests on the MinGW host.
+common:windows --extra_execution_platforms=@rules_dx//tools/platforms:windows_msvc_host,@rules_dx//tools/platforms:host,@rules_dx//tools/platforms:windows_mingw_host
 
 # On Windows, name the MSVC-ABI host output directory wx.
 common:windows --override_platform_cpu_name=@rules_dx//tools/platforms:windows_msvc_host=wx
@@ -274,9 +280,6 @@ startup --host_jvm_args=-XX:MaxRAMPercentage=50
 # Schedule local actions within a quarter of host memory.
 common --local_resources=memory=HOST_RAM*.25
 
-# Leave a quarter of the CPUs for the rest of the machine.
-common --local_resources=cpu=HOST_CPUS*.75
-
 # Give each local action its CPUs and memory in the order the actions asked, so one that needs several CPUs is not passed over by small ones.
 build --experimental_prevent_local_action_starvation
 
@@ -343,9 +346,6 @@ build --worker_max_instances=DxQualityPlan=HOST_CPUS*4
 # Run four quality parse workers per CPU, as for plans.
 build --worker_max_instances=DxQualityParse=HOST_CPUS*4
 
-# Under --config=ci, schedule local actions on every CPU.
-common:ci --local_resources=cpu=HOST_CPUS
-
 # Under --config=ci, keep no local disk cache.
 common:ci --disk_cache=
 
@@ -356,7 +356,7 @@ common:ci --repo_contents_cache_gc_max_age=60d
 common --repo_env=DX_FAMILIES=ansible,api_spec,asciidoc,astro,avro,bicep,capnp,cc,cloudformation,cmake,core,csharp,css,cuda,cue,d,dart,dockerfile,elixir,erlang,flatbuffers,fortran,fsharp,gherkin,go,go_module,graphql,haskell,helm,html,html_template,java,javascript,json,jsonnet,julia,jupyter,kotlin,kubernetes,latex,lua,make,markdown,mdx,nix,ocaml,oci_image,perl,php,pkl,powershell,protobuf,python,qml,rego,rst,ruby,rust,scala,shell,sql,starlark,svelte,swift,terraform,text,thrift,toml,typescript,typst,vue,xml,yaml,zig
 
 # Your own config files that dx check uses.
-common --repo_env=DX_CONFIGS=.github/actionlint.yaml,bicep/tests/fixtures/module/bicepconfig.json,cli/clippy.toml,cli/plan_argv/clippy.toml,core/quality/testdata/bicep_cfg/bicepconfig.json,core/quality/testdata/biome_cfg/biome.json,core/quality/testdata/eslint_cfg/eslint.config.cjs,core/quality/testdata/eslint_cfg/eslint.config.js,core/quality/testdata/eslint_cfg/eslint.config.mjs,core/quality/testdata/eslint_mdx/covered/eslint.config.mjs,core/quality/testdata/eslint_mdx/eslint.config.mjs,core/quality/testdata/eslint_packages/eslint.config.mjs,core/quality/testdata/eslint_packages/sub/eslint.config.mjs,core/quality/testdata/eslint_typed_owned/app/eslint.config.mjs,core/quality/testdata/ruff.toml,core/quality/testdata/ruff_profile/ruff.toml,core/quality/testdata/split_sources/mod_clean/go.mod,core/quality/testdata/split_sources/mod_dirty/go.mod,core/quality/tests/fixtures/consumer_policy/checked_config/biome.json,core/quality/tests/fixtures/consumer_policy/config_source/biome.json,core/quality/tests/fixtures/consumer_policy/eslint.config.js,core/quality/tests/fixtures/consumer_policy/override/ruff.toml,core/quality/tests/fixtures/consumer_policy/ruff.toml,core/quality/tests/fixtures/consumer_policy/typed_ts/eslint.config.mjs,deploy/private/sbom_demo/go.mod,gazelle/dispatch/testdata/excluded_only/go.mod,gazelle/dispatch/testdata/name_clash/go.mod,gazelle/go/testdata/entries/go.mod,gazelle/go/testdata/external_gomod/go.mod,gazelle/go/testdata/external_same_package/go.mod,gazelle/go/testdata/importpath/go.mod,gazelle/go/testdata/main_binary/go.mod,gazelle/go/testdata/no_tests/go.mod,gazelle/go/testdata/root/go.mod,gazelle/go/testdata/runfiles_without_rules_go/go.mod,gazelle/ownership/testdata/leftover_owners/mod/go.mod,gazelle/python/testdata/ruff_init_owned/nested/ruff.toml,gazelle/python/testdata/ruff_init_owned/ruff.toml,gazelle/python/testdata/ruff_toml/ruff.toml,go/private/deps/go.mod,go/tests/fixtures/adopt_go/go.mod,rust/tests/fixtures/nearest_clippy/clippy.toml,rust/tests/fixtures/nearest_clippy/crates/clippy.toml,rust/tests/fixtures/nearest_clippy/explicit/clippy.toml,rust/tests/fixtures/nearest_clippy/global/clippy.toml,rust/tests/fixtures/nearest_clippy/inner/.clippy.toml,rust/tests/fixtures/nearest_clippy/inner/clippy.toml
+common --repo_env=DX_CONFIGS=.github/actionlint.yaml,bicep/tests/fixtures/module/bicepconfig.json,cli/clippy.toml,cli/plan_argv/clippy.toml,core/quality/testdata/bicep_cfg/bicepconfig.json,core/quality/testdata/biome_cfg/biome.json,core/quality/testdata/eslint_cfg/eslint.config.cjs,core/quality/testdata/eslint_cfg/eslint.config.js,core/quality/testdata/eslint_cfg/eslint.config.mjs,core/quality/testdata/eslint_mdx/covered/eslint.config.mjs,core/quality/testdata/eslint_mdx/eslint.config.mjs,core/quality/testdata/eslint_packages/eslint.config.mjs,core/quality/testdata/eslint_packages/sub/eslint.config.mjs,core/quality/testdata/eslint_typed_owned/app/eslint.config.mjs,core/quality/testdata/ruff.toml,core/quality/testdata/ruff_profile/ruff.toml,core/quality/testdata/split_sources/mod_clean/go.mod,core/quality/testdata/split_sources/mod_dirty/go.mod,core/quality/tests/fixtures/consumer_policy/checked_config/biome.json,core/quality/tests/fixtures/consumer_policy/config_source/biome.json,core/quality/tests/fixtures/consumer_policy/eslint.config.js,core/quality/tests/fixtures/consumer_policy/override/ruff.toml,core/quality/tests/fixtures/consumer_policy/ruff.toml,core/quality/tests/fixtures/consumer_policy/typed_ts/eslint.config.mjs,deploy/private/sbom_demo/go.mod,gazelle/dispatch/testdata/excluded_only/go.mod,gazelle/dispatch/testdata/name_clash/go.mod,gazelle/go/testdata/build_constraints/go.mod,gazelle/go/testdata/entries/go.mod,gazelle/go/testdata/external_gomod/go.mod,gazelle/go/testdata/external_same_package/go.mod,gazelle/go/testdata/importpath/go.mod,gazelle/go/testdata/kept_importpath/go.mod,gazelle/go/testdata/main_binary/go.mod,gazelle/go/testdata/merge/go.mod,gazelle/go/testdata/no_tests/go.mod,gazelle/go/testdata/root/go.mod,gazelle/go/testdata/runfiles_without_rules_go/go.mod,gazelle/go/testdata/source_only/go.mod,gazelle/ownership/testdata/leftover_owners/mod/go.mod,gazelle/python/testdata/ruff_init_owned/nested/ruff.toml,gazelle/python/testdata/ruff_init_owned/ruff.toml,gazelle/python/testdata/ruff_toml/ruff.toml,go/private/deps/go.mod,go/tests/fixtures/adopt_go/go.mod,rust/tests/fixtures/nearest_clippy/clippy.toml,rust/tests/fixtures/nearest_clippy/crates/clippy.toml,rust/tests/fixtures/nearest_clippy/explicit/clippy.toml,rust/tests/fixtures/nearest_clippy/global/clippy.toml,rust/tests/fixtures/nearest_clippy/inner/.clippy.toml,rust/tests/fixtures/nearest_clippy/inner/clippy.toml
 
 # The clippy configs in subfolders.
 common --@rules_dx//config:nested_clippy_configs=@rules_dx//config:workspace_nested_clippy_configs
@@ -371,7 +371,6 @@ build --test_env=PYTHONWARNINGS=error
 # The rust setup flags.
 build --@rules_dx//config:clippy_output_diagnostics=true
 build --@rules_dx//config:rustc_output_diagnostics=true
-build:windows --@rules_dx//config:toolchain_linker_preference=rust
 build --@rules_dx//config:toolchain_linker_wrapper=@rules_dx//rust:toolchain_linker
 build --@rules_dx//config:msvc_librarian=@rules_dx//rust:msvc_librarian
 build --@rules_dx//config:transitive_srcs_in_inputs=true

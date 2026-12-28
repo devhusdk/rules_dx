@@ -1,3 +1,4 @@
+use super::support::parsed;
 use std::path::PathBuf;
 
 use dx_error::code::ErrorCode;
@@ -40,7 +41,7 @@ fn list_prints_its_warnings_before_the_slots() {
         Some("dx worktree: slot 2 has a broken record")
     );
     let mut out = Vec::new();
-    assert!(list_events(&mut out, &listing).is_ok());
+    assert!(list_events(&mut out, &parsed(&["worktree", "list"]), &listing).is_ok());
     let text = String::from_utf8(out).expect("utf8");
     let first: serde_json::Value =
         serde_json::from_str(text.lines().next().expect("notice")).expect("json");
@@ -54,7 +55,7 @@ fn list_json_measures_the_disk_cache_only_with_disk() {
     let measured = |disk: Option<u64>| {
         let mut out = Vec::new();
         let listing = Listing::new(Capacity::default(), disk, disk, Vec::new(), Vec::new());
-        assert!(list_events(&mut out, &listing).is_ok());
+        assert!(list_events(&mut out, &parsed(&["worktree", "list"]), &listing).is_ok());
         let text = String::from_utf8(out).expect("utf8");
         serde_json::from_str::<serde_json::Value>(text.lines().last().expect("summary"))
             .expect("json")
@@ -66,7 +67,7 @@ fn list_json_measures_the_disk_cache_only_with_disk() {
 #[test]
 fn list_json_summary_reports_capacity() {
     let mut out = Vec::new();
-    assert!(list_events(&mut out, &listing(None)).is_ok());
+    assert!(list_events(&mut out, &parsed(&["worktree", "list"]), &listing(None)).is_ok());
     let text = String::from_utf8(out).expect("utf8");
     let event: serde_json::Value =
         serde_json::from_str(text.lines().last().expect("summary")).expect("json");

@@ -188,6 +188,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			}
 			if !s.Dotnet {
 				result := GenerateSingleDir(args, kinds, dir, rep)
+				if s.Resources {
+					failUnlockedRuntimeDeps(args, kinds, rep)
+				}
 				for _, r := range result.Gen {
 					switch {
 					case s.CommonSource != nil && r.Kind() == s.LibraryKind:
@@ -199,6 +202,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 						setJVMRunner(args, r, testRunner(args.Config, As[junitUse](r.PrivateAttr(junitKey))))
 					case len(s.SbtFrameworks) > 0:
 						setJVMRunner(args, r, sbtRunner(args.Config, readParsed(args, r.AttrStrings("srcs"), parseFile), s.SbtFrameworks))
+					}
+					if isTest := tests != nil && r.Kind() == tests.Kind; s.Resources && (isTest || s.Binary && r.Kind() == s.MainRule) {
+						addRuntimeLabels(args, r, isTest)
 					}
 					if s.Resources && r.Kind() != s.MainRule {
 						setResources(args, r, args.Rel)

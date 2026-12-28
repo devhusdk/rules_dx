@@ -429,6 +429,21 @@ python_library(
 )
 
 python_test(
+    name = "ford_dump_test",
+    srcs = [
+        "ford_dump.py",
+        "ford_dump_test.py",
+        "tool_bootstrap.py",
+    ],
+    dep_group = "dx-python-tools-test",
+    imports = ["."],
+    deps = [
+        "@dx_quality_pypi//ford",
+        "@dx_quality_pypi//pytest",
+    ],
+)
+
+python_test(
     name = "griffe_dump_test",
     srcs = [
         "griffe_dump.py",
@@ -439,34 +454,6 @@ python_test(
     imports = ["."],
     deps = [
         ":link_directory",
-        "@dx_quality_pypi//griffelib",
-        "@dx_quality_pypi//pytest",
-    ],
-)
-
-python_binary(
-    name = "griffe_check",
-    srcs = [
-        "griffe_check.py",
-        "tool_bootstrap.py",
-    ],
-    dep_group = "dx-python-tools",
-    imports = ["."],
-    main = "griffe_check.py",
-    visibility = ["//deploy/private:__pkg__"],
-    deps = ["@dx_quality_pypi//griffelib"],
-)
-
-python_test(
-    name = "griffe_check_test",
-    srcs = [
-        "griffe_check.py",
-        "griffe_check_test.py",
-        "tool_bootstrap.py",
-    ],
-    dep_group = "dx-python-tools-test",
-    imports = ["."],
-    deps = [
         "@dx_quality_pypi//griffelib",
         "@dx_quality_pypi//pytest",
     ],

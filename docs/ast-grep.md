@@ -4,23 +4,25 @@ This page helps you control lint suppressions, such as `# noqa`, `// NOLINT`, `e
 
 ## Run it
 
-`ast_grep` runs by default for every language it covers. Run the lint check:
+`ast_grep` runs by default for every language it covers:
 
 ```sh
 dx lint
 ```
 
-A suppression without a reason is a finding on its line, with the rule id `<tool>_suppression`, such as `ruff_suppression`. Remove it and fix what the linter reported, or give a reason.
+A suppression without a reason is a finding with the rule id
+`<tool>_suppression`, such as `ruff_suppression`. Fix what the linter reported,
+or give a reason.
 
 ## Give a reason
 
-For most tools, an ignore passes when it names the rule, where the tool takes one, and gives a reason next to it:
+Most tools accept an ignore that names the rule and gives a reason:
 
 ```python
 import os  # noqa: F401 the plugin loads it
 ```
 
-Without them it is a finding, and the message shows the form to write. For example:
+The finding shows the form to write. For example:
 
 | Tool                | Form                                                           |
 | ------------------- | -------------------------------------------------------------- |
@@ -32,11 +34,24 @@ Without them it is a finding, and the message shows the form to write. For examp
 | `shellcheck`        | `# shellcheck disable=<rule> # <reason>`                       |
 | `spotbugs`          | `@SuppressFBWarnings(value = "<rule>", justification = "...")` |
 
-- Each ignore on a line needs its own reason. A comment that follows the ignore, such as `# noqa: F401  # pragma: no cover`, is not a reason.
-- A reason needs a letter. Do not write a rule name in a `djlint` reason: djlint reads it as one more rule.
-- Write a `buildifier` reason before the ignore. buildifier also turns off each warning whose name is in the text after `disable=`: `# buildifier: disable=print it loads x` turns off `load` too.
-- An ignore that names no rule fails too, even with a reason. `all` and `*` are not rules. `ruff` or `ty` reports a bare `# noqa` or `# ty: ignore`.
-- For the other tools, such as `yamllint`, an ignore is a finding even with a reason. The message then says to fix the cause.
+For some tools, the reason goes on the line above:
+
+```yaml
+# the vendor file needs it
+# yamllint disable-line rule:truthy
+on: push
+```
+
+- When the message shows this form for a comment, put only the rule in the
+  ignore. Text after it can break it.
+- For an ignore that is code, such as `@SuppressWarnings` or `@Suppress`, a
+  comment after it on the same line works too.
+- The comment must be directly above, and each ignore needs its own reason.
+- Don't write a rule name in a `djlint` reason: djlint reads it as a rule.
+- Put a `buildifier` reason before the ignore. Words after `disable=` turn off
+  any warning they name.
+- An ignore that names no rule (bare, `all` or `*`) fails even with a reason.
+- Other tools, such as `sqlfluff`, allow no ignores. Fix the cause.
 
 ## Ban every suppression
 
@@ -48,15 +63,15 @@ build --@rules_dx//config:config_ast_grep=@rules_dx//core/quality/configs/ast_gr
 
 ## What it checks
 
-`ast_grep` covers the suppression markers of the linters and compilers dx runs: comments, annotations, attributes and pragmas. The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists its languages.
-
-- A marker inside a string is not a finding. In a file type that ast-grep has no parser for, such as Vue, TOML or a `Dockerfile`, this holds for a string on one line only.
-- In a Jupyter notebook, it checks the code when the language is Python. For a notebook in another language, dx reports `not-a-python-notebook` as an info finding.
-- Some tools report their own suppressions, such as `buf`. `ast_grep` leaves those to the tool.
+`ast_grep` covers the suppression comments, annotations, attributes and pragmas
+of the linters and compilers dx runs. The
+[support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html)
+lists its languages. In a notebook it checks Python code only, and it leaves
+tools that report their own suppressions, such as `buf`, to them.
 
 ## Turn it off
 
-Take it out of the lint tools of a language in `MODULE.bazel`:
+In `MODULE.bazel`, remove it from a language's lint tools:
 
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
@@ -65,7 +80,9 @@ dx.tools(language = "java", lint = ["-ast_grep"])
 
 ## Use your own rules
 
-rules_dx ships rules for the file types ast-grep parses. The rules for other file types are built in and always run with the tool. To replace the shipped rules, write an [ast-grep rule file](https://ast-grep.github.io/guide/rule-config.html) and bind it in a `BUILD.bazel` file:
+Write an
+[ast-grep rule file](https://ast-grep.github.io/guide/rule-config.html) to
+replace the shipped rules, and bind it in a `BUILD.bazel`:
 
 ```starlark
 load("@rules_dx//core:defs.bzl", "dx_tool_config")
@@ -77,10 +94,12 @@ dx_tool_config(
 )
 ```
 
-To ban every suppression with your own rules, set `ignores: banned` under `metadata` in one of them.
-
-Then point the tool at it in your root `.bazelrc`, after the line that imports `.dx/bazelrc`:
+Point the tool at it in `.bazelrc`, after the line that imports `.dx/bazelrc`:
 
 ```text
 build --@rules_dx//config:config_ast_grep=//:ast_grep
 ```
+
+To ban every suppression with your own rules, set `ignores: banned` under
+`metadata` in one of them. The built-in rules for file types ast-grep can't
+parse always run.

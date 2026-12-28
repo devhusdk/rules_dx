@@ -1,6 +1,7 @@
 use crate::{
-    Cabal, CargoToml, ComposerJson, DEV, Error, Format, GoMod, JuliaProject, NORMAL, New, Opam,
-    PackageJson, PackagesProps, Pubspec, Pyproject, VersionCatalog,
+    Cabal, CargoToml, CatalogBundle, CatalogLibrary, ComposerJson, DEV, Error, Format, GoMod,
+    JuliaProject, NORMAL, New, Opam, PackageJson, PackagesProps, Pubspec, Pyproject,
+    VersionCatalog, amend_catalog,
 };
 
 const CABAL: &str = "cabal-version: 3.0
@@ -932,7 +933,62 @@ fn what_a_format_cannot_hold_is_refused() {
 
 #[test]
 fn a_new_version_keeps_the_operator() {
-    let cases: [(&dyn Format, &str, &str, Option<&str>); 22] = [
+    let cases: [(&dyn Format, &str, &str, Option<&str>); 78] = [
+        (&CargoToml, "1", "1.2.4", Some("1.2.4")),
+        (&CargoToml, "=1.2.3", "1.2.4", Some("=1.2.4")),
+        (&CargoToml, "= 1.2.3-rc.1", "1.2.4", Some("= 1.2.4")),
+        (&CargoToml, "^1.2", "1.2.4", Some("^1.2.4")),
+        (&CargoToml, "~1.2", "1.2.4", Some("~1.2.4")),
+        (&CargoToml, ">=1.2", "1.2.4", Some(">=1.2.4")),
+        (&CargoToml, ">=1.2, <1.5", "1.2.4", None),
+        (&CargoToml, ">=1.2,<1.5", "1.2.4", None),
+        (&CargoToml, "<2", "1.2.4", None),
+        (&CargoToml, ">1", "1.2.4", None),
+        (&CargoToml, "1.2.*", "1.2.4", None),
+        (&CargoToml, "*", "1.2.4", None),
+        (&GoMod, "v1.2.3", "1.2.4", Some("v1.2.4")),
+        (&PackageJson, "18.2.0", "18.3.1", Some("18.3.1")),
+        (&PackageJson, "^18", "18.3.1", Some("18.3.1")),
+        (&PackageJson, "~18.2.0-rc.1", "18.3.1", Some("18.3.1")),
+        (&PackageJson, "=18.2.0", "18.3.1", Some("18.3.1")),
+        (&PackageJson, "npm:react@18.2.0", "18.3.1", None),
+        (&PackageJson, "github:me/lib#v1", "18.3.1", None),
+        (&PackageJson, "me/lib", "18.3.1", None),
+        (&PackageJson, "2me/lib", "18.3.1", None),
+        (&PackageJson, "git+https://example.com/lib.git", "1", None),
+        (&PackageJson, "file:../lib", "18.3.1", None),
+        (&PackageJson, "latest", "18.3.1", None),
+        (&PackageJson, "18.x", "18.3.1", None),
+        (&PackageJson, ">=17 <19", "18.3.1", None),
+        (&PackageJson, "17||18", "18.3.1", None),
+        (&PackagesProps, "1.2.3", "1.2.4", Some("1.2.4")),
+        (&Pyproject, "", "2.32.0", Some(">=2.32.0")),
+        (&Pyproject, "==2.31.0", "2.32.0", Some("==2.32.0")),
+        (&Pyproject, "===2.31.0", "2.32.0", Some("===2.32.0")),
+        (&Pyproject, "~=2.31", "2.32.0", Some("~=2.32.0")),
+        (&Pyproject, ">= 2.31", "2.32.0", Some(">= 2.32.0")),
+        (&Pyproject, ">=2,<3", "2.32.0", None),
+        (&Pyproject, "==2.31.*", "2.32.0", None),
+        (&Pyproject, "<3", "2.32.0", None),
+        (&Pyproject, "!=2.31.0", "2.32.0", None),
+        (&Pyproject, "@ https://example.com/a.whl", "2.32.0", None),
+        (
+            &VersionCatalog,
+            "33.5.0-jre",
+            "33.6.0-jre",
+            Some("33.6.0-jre"),
+        ),
+        (
+            &VersionCatalog,
+            "Finchley.SR1",
+            "2020.0.1",
+            Some("2020.0.1"),
+        ),
+        (&VersionCatalog, "[1.0,2.0)", "1.5", None),
+        (&VersionCatalog, "]1.0,2.0]", "1.5", None),
+        (&VersionCatalog, "(,2.0)", "1.5", None),
+        (&VersionCatalog, "1.+", "1.5", None),
+        (&VersionCatalog, "latest.release", "1.5", None),
         (&Cabal, "^>=2.2", "2.3.1", Some("^>=2.3.1")),
         (&Cabal, "==2.2.*", "2.3.1", Some("==2.3.*")),
         (
@@ -958,6 +1014,32 @@ fn a_new_version_keeps_the_operator() {
         (&Pubspec, "1.0.0", "2.0.0", Some("2.0.0")),
         (&Pubspec, ">=1.0.0", "2.0.0", Some(">=2.0.0")),
         (&Pubspec, ">=1.0.0 <3.0.0", "2.0.0", Some(">=2.0.0 <3.0.0")),
+        (&Pubspec, ">=1.0.0 <2.0.0", "2.1.0", Some(">=2.1.0 <3.0.0")),
+        (&Pubspec, ">=1.0.0 <2.0.0", "2.0.0", Some(">=2.0.0 <3.0.0")),
+        (
+            &Pubspec,
+            ">=1.0.0 <2.0.0",
+            "2.0.0-dev",
+            Some(">=2.0.0-dev <3.0.0"),
+        ),
+        (&Pubspec, ">=0.1.0 <0.2.0", "0.3.1", Some(">=0.3.1 <0.4.0")),
+        (
+            &Pubspec,
+            ">=1.0.0 <=2.0.0",
+            "2.0.0",
+            Some(">=2.0.0 <=2.0.0"),
+        ),
+        (&Pubspec, ">=1.0.0 <=2.0.0", "2.1.0", Some(">=2.1.0 <3.0.0")),
+        (
+            &Pubspec,
+            ">= 1.0.0 < 2.0.0",
+            "1.5.0",
+            Some(">=1.5.0 < 2.0.0"),
+        ),
+        (&Pubspec, ">=1.0.0 !=1.5.0", "1.6.0", None),
+        (&Opam, "< 13", "13.2.1", None),
+        (&Opam, "> 1.0", "2.1", None),
+        (&Opam, "<= 13", "13.2.1", Some("<= 13.2.1")),
         (&Pubspec, "any", "2.0.0", None),
         (&Pubspec, "", "2.0.0", None),
     ];
@@ -968,4 +1050,79 @@ fn a_new_version_keeps_the_operator() {
             "{requirement}"
         );
     }
+}
+
+#[test]
+fn amending_a_catalog_adds_what_it_lacks_and_marks_its_boms() {
+    let library = |module: &str, fields: &[(&'static str, &str)]| CatalogLibrary {
+        module: module.to_owned(),
+        fields: fields
+            .iter()
+            .map(|(name, value)| (*name, (*value).to_owned()))
+            .collect(),
+    };
+    let text = "[libraries]
+bom = \"g:bom:1\"
+tool = { module = \"g:tool\" }
+
+[libraries.compose]
+module = \"g:compose\"
+version = \"2\"
+";
+    let wanted = [
+        library("g:bom", &[("version", "9"), ("is_bom", "true")]),
+        library("g:compose", &[("version", "9"), ("is_bom", "true")]),
+        library("g:tool", &[("version", "9")]),
+        library("g:tool", &[("version", "9"), ("classifier", "tests")]),
+        library("h:tool", &[("version", "9")]),
+    ];
+    let amended = amend_catalog(text, &wanted, &[]).unwrap();
+    assert_eq!(
+        amended,
+        "[libraries]
+bom = { module = \"g:bom\", version = \"1\", is_bom = \"true\" }
+tool = { module = \"g:tool\" }
+g-tool = { module = \"g:tool\", version = \"9\", classifier = \"tests\" }
+h-tool = { module = \"h:tool\", version = \"9\" }
+
+[libraries.compose]
+module = \"g:compose\"
+version = \"2\"
+is_bom = \"true\"
+"
+    );
+    assert_eq!(amend_catalog(&amended, &wanted, &[]).unwrap(), amended);
+}
+
+#[test]
+fn amending_a_catalog_adds_the_bundles_it_lacks_under_the_names_it_uses() {
+    let library = |module: &str| CatalogLibrary {
+        module: module.to_owned(),
+        fields: vec![("version", "9".to_owned())],
+    };
+    let bundle = |name: &str, members: &[usize]| CatalogBundle {
+        name: name.to_owned(),
+        members: members.to_vec(),
+    };
+    let text = "[libraries]
+kept = \"g:old:1\"
+
+[bundles]
+runtime = []
+";
+    let wanted = [library("g:old"), library("g:new")];
+    let bundles = [bundle("runtime", &[1]), bundle("testRuntime", &[1, 0])];
+    let amended = amend_catalog(text, &wanted, &bundles).unwrap();
+    assert_eq!(
+        amended,
+        "[libraries]
+kept = \"g:old:1\"
+new = { module = \"g:new\", version = \"9\" }
+
+[bundles]
+runtime = []
+testRuntime = [\"kept\", \"new\"]
+"
+    );
+    assert_eq!(amend_catalog(&amended, &wanted, &bundles).unwrap(), amended);
 }

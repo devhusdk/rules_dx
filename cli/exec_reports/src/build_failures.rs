@@ -24,6 +24,16 @@ const NOT_BUILT: &str = "target_not_built";
 const UPSTREAM_SUFFIX: &str = "_upstream";
 
 const TARGETS_LISTED: usize = 20;
+const BUILD_SCRIPT_ACTION: &str = "CargoBuildScriptRun";
+const FILE_ERRORS: [&str; 6] = [
+    "NotFound",
+    "PermissionDenied",
+    "ReadOnlyFilesystem",
+    "No such file or directory",
+    "Permission denied",
+    "Read-only file system",
+];
+const BUILD_SCRIPT_HINT: &str = "A build script runs in a sandbox: it can write only under OUT_DIR and read only the files its target declares.";
 
 struct Diagnostics {
     items: Vec<ActionDiagnostic>,
@@ -145,6 +155,27 @@ fn stderr_diagnostics(
     }
 }
 
+fn build_script_message(failure: &BuildFailure) -> Option<String> {
+    let message = failure.message.clone();
+    if failure.mnemonic.as_deref() != Some(BUILD_SCRIPT_ACTION) {
+        return message;
+    }
+    let StderrRef::Local(path) = &failure.stderr else {
+        return message;
+    };
+    let Some(stderr) = read_stderr(path) else {
+        return message;
+    };
+    let text = String::from_utf8_lossy(&stderr);
+    if !FILE_ERRORS.iter().any(|error| text.contains(error)) {
+        return message;
+    }
+    Some(match message {
+        Some(message) => format!("{message}\n{BUILD_SCRIPT_HINT}"),
+        None => BUILD_SCRIPT_HINT.to_owned(),
+    })
+}
+
 fn compiler_tool(mnemonic: &str) -> Option<&'static str> {
     let tools = [
         ("CppCompile", "cc"),
@@ -215,7 +246,7 @@ pub(crate) fn to_event(failure: &BuildFailure) -> BuildFailureEvent {
         primary_output: failure.primary_output.clone(),
         exit_code: failure.exit_code,
         tool: tool.map(str::to_owned),
-        message: failure.message.clone(),
+        message: build_script_message(failure),
         diagnostics_status: diagnostics.status.to_owned(),
         diagnostics_total: diagnostics.total,
         diagnostics: diagnostics
@@ -377,13 +408,6 @@ pub fn report_unseen(
     report_collected(&collected, foreign, output, (out, err), printed)
 }
 
-#[must_use]
-#[inline]
-pub fn read_build_failures(bep: &Path) -> Option<BuildFailures> {
-    let file = File::open(bep).ok()?;
-    Some(collect_build_failures(BufReader::new(file)))
-}
-
 fn follows_checked_target(
     failure: &BuildFailure,
     foreign: &Foreign,
@@ -473,6 +497,7 @@ pub fn report_collected(
 #[cfg(test)]
 mod tests {
     use super::{BuildFailureEvent, FailureDiagnostic, FailureRelated, dedupe};
+    use dx_bep::{BuildFailure, FailedTargetKind, FailureStage, StderrRef};
     use serde_json::Value;
     use std::io::ErrorKind;
 
@@ -517,6 +542,38 @@ mod tests {
         plain.message = Some("boom".to_owned());
         super::add_skip_reason(&mut plain);
         assert_eq!(plain.message.as_deref(), Some("boom"));
+    }
+
+    #[test]
+    fn a_build_script_that_cannot_reach_a_file_gets_the_sandbox_hint() {
+        let scratch = dx_test_scratch::scratch("build-script-hint").unwrap();
+        let stderr = scratch.path().join("stderr");
+        for (mnemonic, output, hinted) in [
+            ("CargoBuildScriptRun", "Error: Os { kind: NotFound }", true),
+            ("CargoBuildScriptRun", "Read-only file system", true),
+            ("CargoBuildScriptRun", "panicked: bad input", false),
+            ("Rustc", "No such file or directory", false),
+        ] {
+            std::fs::write(&stderr, output).unwrap();
+            let message = super::build_script_message(&BuildFailure {
+                category: "action_failed",
+                configuration: None,
+                exit_code: Some(1),
+                message: Some("failed".to_owned()),
+                mnemonic: Some(mnemonic.to_owned()),
+                primary_output: None,
+                stage: FailureStage::Compilation,
+                stderr: StderrRef::Local(stderr.clone()),
+                target: None,
+                target_kind: FailedTargetKind::Other,
+            })
+            .unwrap();
+            assert_eq!(
+                message.contains(super::BUILD_SCRIPT_HINT),
+                hinted,
+                "{mnemonic} {output}: {message}"
+            );
+        }
     }
 
     #[test]

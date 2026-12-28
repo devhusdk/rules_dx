@@ -27,7 +27,10 @@ pub use package_json::PackageJson;
 pub use packages_props::PackagesProps;
 pub use pubspec::Pubspec;
 pub use pyproject::Pyproject;
-pub use version_catalog::{VersionCatalog, catalog_words, is_catalog_alias, long_catalog_alias};
+pub use version_catalog::{
+    CatalogBundle, CatalogLibrary, VersionCatalog, amend_catalog, catalog_words, is_catalog_alias,
+    long_catalog_alias,
+};
 
 pub const DEV: &str = "dev";
 pub const NORMAL: &str = "";
@@ -102,10 +105,21 @@ impl core::error::Error for Error {}
 #[must_use]
 pub fn keep_operator(requirement: &str, version: &str) -> Option<String> {
     let number = requirement.trim_start_matches(['^', '~', '>', '<', '=', ' ']);
-    let operator = requirement.strip_suffix(number)?;
+    let operator = requirement
+        .strip_suffix(number)
+        .filter(|operator| !matches!(operator.trim(), "<" | ">"))?;
     let digits = number.strip_prefix('v').unwrap_or(number);
     let single = digits.starts_with(|ch: char| ch.is_ascii_digit()) && !digits.contains([' ', ',']);
     single.then(|| format!("{operator}{version}"))
+}
+
+pub(crate) fn keep_one_of(operators: &[&str], requirement: &str, version: &str) -> Option<String> {
+    let number = requirement.trim_start_matches(['^', '~', '>', '<', '=', ' ']);
+    let operator = requirement.strip_suffix(number)?.trim_end();
+    let is_version = number.split(['.', '-', '+', '!', '_']).all(|part| {
+        part.chars().all(|ch| ch.is_ascii_alphanumeric()) && !matches!(part, "x" | "X")
+    });
+    keep_operator(requirement, version).filter(|_| is_version && operators.contains(&operator))
 }
 
 pub trait Format: Sync {
@@ -116,10 +130,7 @@ pub trait Format: Sync {
         false
     }
 
-    #[inline]
-    fn moved(&self, _requirement: &str, version: &str) -> Option<String> {
-        Some(self.requirement(version))
-    }
+    fn moved(&self, requirement: &str, version: &str) -> Option<String>;
 
     fn read(&self, text: &str) -> Result<Manifest, Error>;
 

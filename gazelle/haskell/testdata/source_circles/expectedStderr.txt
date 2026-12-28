@@ -1,0 +1,2 @@
+lib/Deck/Show/TableSpec.hs declares no main, so no haskell_test runs it: import it from a test program
+one/Way/Sub/LowSpec.hs declares no main, so no haskell_test runs it: import it from a test program

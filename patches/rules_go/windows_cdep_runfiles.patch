@@ -1,0 +1,34 @@
+Upstream: held (bazel-contrib/rules_go)
+Why: go_library took the data_runfiles of each C/C++ dependency, which names the DLL of a cc_library. Windows links a DLL only with every symbol resolved, and Bazel links that DLL without the C++ runtime, so a Go program with a C++ cc_library failed to build for Windows. When the dependency has static libraries, which Go links, Windows now takes default_runfiles instead
+
+diff --git a/go/private/rules/cgo.bzl b/go/private/rules/cgo.bzl
+--- a/go/private/rules/cgo.bzl
++++ b/go/private/rules/cgo.bzl
+@@ -108,7 +108,7 @@
+     # doesn't appear in the CompilationContext.
+     _include_unique(cppopts, "-iquote", ".", seen_quote_includes)
+     for d in cdeps:
+-        runfiles = runfiles.merge(d.data_runfiles)
++        runfiles = runfiles.merge(_cdep_runfiles(go, d))
+         if CcInfo in d:
+             cc_transitive_headers = d[CcInfo].compilation_context.headers
+             inputs_transitive.append(cc_transitive_headers)
+@@ -245,6 +245,18 @@
+                 libs.append(library_to_link.dynamic_library)
+     return libs, flags, additional_inputs
+ 
++def _cdep_runfiles(go, target):
++    if go.mode.goos == "windows" and CcInfo in target and _links_statically(target):
++        return target[DefaultInfo].default_runfiles
++    return target.data_runfiles
++
++def _links_statically(target):
++    for li in target[CcInfo].linking_context.linker_inputs.to_list():
++        for library in li.libraries:
++            if library.static_library == None and library.pic_static_library == None:
++                return False
++    return True
++
+ def _include_unique(opts, flag, include, seen):
+     if include in seen:
+         return

@@ -139,7 +139,7 @@ func TestLockLookupNugetNamespaces(t *testing.T) {
 		{"name": "Other", "provides": ["Split"]},
 		{"name": "Fake.Core.Context", "provides": ["Fake.Core"]},
 		{"name": "Fake.Core.Target", "provides": ["Fake.Core"]}]}`)
-	dotFile(t, root, "Directory.Packages.props", `<Project><ItemGroup><PackageVersion Include="Fake.Core.Target" Version="6.1.4" /></ItemGroup></Project>`)
+	dotFile(t, root, "Directory.Packages.props", `<?xml version="1.0" encoding="iso-8859-1"?><Project><ItemGroup><PackageVersion Include="Fake.Core.Target" Version="6.1.4" /></ItemGroup></Project>`)
 	dotFile(t, root, "legacy/nuget.lock.json", `{"ecosystem": "nuget", "packages": [{"name": "Newtonsoft.Json", "provides": ["Newtonsoft.Json"]}]}`)
 	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
 		t.Fatal(errs)
@@ -226,6 +226,41 @@ func TestLockHubNamesNestedDirectoryWithDots(t *testing.T) {
 			directive := "dx_external " + eco + " " + lock + " " + HubName(eco) + "_tests.fixtures.my-app\""
 			if hint := ExternalElsewhere(cfg, eco, tc.imp); !strings.Contains(hint, directive) {
 				t.Errorf("hint outside the set = %q, want it to contain %q", hint, directive)
+			}
+		})
+	}
+}
+
+func TestLockedTypeScript5FollowsTheNearestImporter(t *testing.T) {
+	lock := func(importers string) map[string]string {
+		return map[string]string{"pnpm-lock.yaml": "lockfileVersion: '9.0'\nimporters:\n" + importers}
+	}
+	at := func(importer, version string) string {
+		return "  " + importer + ":\n    devDependencies:\n      typescript:\n        specifier: x\n        version: " + version + "\n"
+	}
+	for name, tc := range map[string]struct {
+		files map[string]string
+		rel   string
+		want  bool
+	}{
+		"no lock":                {map[string]string{}, "", false},
+		"no typescript":          {lock("  .: {}\n"), "", false},
+		"root 5":                 {lock(at(".", "5.9.3")), "web/src", true},
+		"root 6":                 {lock(at(".", "6.0.3")), "", false},
+		"own 6 under root 5":     {lock(at(".", "5.9.3") + at("web", "6.0.3")), "web/src", false},
+		"own 5 under root 6":     {lock(at(".", "6.0.3") + at("web", "5.4.5(x@1)")), "web", true},
+		"root without, all 5":    {lock(at("a", "5.9.3") + at("b", "5.0.4")), "", true},
+		"root without, one is 6": {lock(at("a", "5.9.3") + at("b", "6.0.3")), "", false},
+		"alias of another name":  {lock(at(".", "'@x/native@7.0.0'")), "", false},
+		"second document":        {lock("  .: {}\n---\nimporters:\n" + at(".", "5.9.3")), "", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, got, err := LockedTypeScript5(buildCodeRepo(t, tc.files), tc.rel)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Errorf("LockedTypeScript5 = %v, want %v", got, tc.want)
 			}
 		})
 	}

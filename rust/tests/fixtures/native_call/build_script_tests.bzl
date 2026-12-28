@@ -6,7 +6,6 @@ load("@rules_dx//core:failure_test.bzl", "failure_test_rule")
 load("@rules_dx//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "MSVC_STATIC_CRT")
 load("@rules_dx//core:platform_analysistest.bzl", "platform_analysistest")
 load("@rules_dx//core:platform_key.bzl", "platform_constraints")
-load("@rules_dx//core/testing:defs.bzl", "coverage_subject_settings")
 load("@rules_dx//rust/tests:crate_build_script_tests.bzl", "build_script_env", "build_script_runs", "build_script_runs_aspect")
 load("@rules_dx//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "single_action")
 
@@ -126,7 +125,6 @@ def _llvm_impl(ctx):
     return analysistest.end(env)
 
 _WINDOWS = str(Label("@rules_dx//tools/platforms:windows_x86_64"))
-_UNDEF_ISO_STDIO = "/U_CRT_STDIO_ISO_WIDE_SPECIFIERS"
 _PREFER_CLANG_CL = "CC_PREFER_CLANG_CL_OVER_MSVC"
 _FILE_PREFIX_MAP = "-ffile-prefix-map=${pwd}=."
 _PREFIX_MAPS = [_FILE_PREFIX_MAP, "/clang:" + _FILE_PREFIX_MAP]
@@ -168,25 +166,9 @@ def _msvc_impl(ctx):
         asserts.false(env, name in build_script_env(action), "{} leaks a preinstalled Visual Studio: {}".format(name, build_script_env(action).get(name)))
     for name in _C_FLAGS + _CXX_FLAGS:
         value = build_script_env(action).get(name, "")
-        asserts.false(env, _UNDEF_ISO_STDIO in value.split(" "), "{} drops ISO wide stdio outside coverage: {}".format(name, value))
         asserts.equals(env, [], _prefix_maps(value), "{} has a prefix map cl.exe does not take: {}".format(name, value))
     _assert_no_host_flags(env, action)
     return analysistest.end(env)
-
-def _msvc_coverage_impl(ctx):
-    env = analysistest.begin(ctx)
-    runs = build_script_runs(env)
-    asserts.equals(env, 1, len(runs), "CargoBuildScriptRun actions")
-    for name in _C_FLAGS:
-        value = build_script_env(runs[0]).get(name, "")
-        asserts.true(env, _UNDEF_ISO_STDIO in value.split(" "), "{} keeps ISO wide stdio under coverage: {}".format(name, value))
-    return analysistest.end(env)
-
-_msvc_coverage_test = platform_analysistest(
-    _msvc_coverage_impl,
-    config_settings = coverage_subject_settings() | {"//command_line_option:features": ["-coverage", "-gcc_coverage_map_format"], "//command_line_option:platforms": _WINDOWS},
-    extra_target_under_test_aspects = [build_script_runs_aspect],
-)
 
 _GCC_ATTRS = {"gcc": attr.string(default = "dx_gcc_linux_x86_64")}
 
@@ -635,15 +617,6 @@ def build_script_crt_tests(name, target):
         )
         tests.append(test)
     native.test_suite(name = name, tests = tests)
-
-def build_script_msvc_coverage_test(name, target):
-    """Asserts Windows coverage builds the build-script C of a Rust test without ISO wide stdio."""
-    _msvc_coverage_test(
-        name = name,
-        size = "small",
-        target_compatible_with = platform_constraints("linux_x86_64"),
-        target_under_test = target,
-    )
 
 def _own_compiler_impl(ctx):
     env = analysistest.begin(ctx)

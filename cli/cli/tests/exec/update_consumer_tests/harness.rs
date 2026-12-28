@@ -50,9 +50,24 @@ pub(super) fn run_with(
     runner: &ScriptRunner,
     harness: &Harness,
 ) -> (i32, String, String) {
+    let (code, out, err) = run_reporting_lock(argv, runner, harness);
+    (code, without_root_lock_notice(&out), err)
+}
+
+pub(super) fn run_reporting_lock(
+    argv: &[&str],
+    runner: &ScriptRunner,
+    harness: &Harness,
+) -> (i32, String, String) {
     let words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
     let invocation = dx_plan::args::parse(&words).expect("parse");
     harness.execute_with(&invocation, runner)
+}
+
+fn without_root_lock_notice(out: &str) -> String {
+    out.split_inclusive('\n')
+        .filter(|line| !line.contains(": MODULE.bazel.lock does not exist; "))
+        .collect()
 }
 
 pub(super) fn run_consumer(argv: &[&str], runner: &ScriptRunner) -> (i32, String, String, Harness) {
@@ -92,7 +107,9 @@ pub(super) fn set_outcomes(out: &str) -> Outcomes {
     json_events(out)
         .iter()
         .filter_map(|event| {
-            let code = event["code"].as_str()?;
+            let code = event["code"]
+                .as_str()
+                .filter(|&code| code != "update_unchecked")?;
             let subject = event["correlation"].as_str().map_or_else(
                 || {
                     event["scope"]

@@ -9,8 +9,6 @@ _MACOS_ONLY = ["@platforms//os:macos"]
 
 _NOT_WINDOWS = {"windows_arm64": False, "windows_x86_64": False}
 
-_FLANG_PLATFORMS = {"linux_arm64": True, "macos_arm64": True}
-
 def _gcc_case(tool, capability, name, target, contains, absent, config = "default"):
     return {
         "name": "real_result_" + tool + "_cc_gcc_" + name,
@@ -226,6 +224,6 @@ NATIVE_CASES = [
     split_case("swiftc", "typecheck", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "cannot find", config = "default") | EVERY_PLATFORM,
     split_case("swiftc", "typecheck", "swift", "dirty", "//swift/tests/conformance:type_dirty", "swift/tests/conformance/TypeDirty.swift", "cannot find", config = "default") | EVERY_PLATFORM,
     typecheck_case("swiftc", "swift", "ignored", "//swift/tests/conformance:ignored_warnings", ["'oldReported()' is deprecated"], ["'oldHushed()' is deprecated", "Fatal error"], config = "default") | EVERY_PLATFORM,
-    typecheck_case("flang", "fortran", "clean", "//fortran/tests/conformance:greet", ["fortran/tests/conformance/greet.f90"], ["undeclared_name", "Fatal error"]) | _FLANG_PLATFORMS,
-    typecheck_case("flang", "fortran", "dirty", "//core/quality/testdata/fortran_owned:dirty", ["core/quality/testdata/fortran_owned/dirty.f90", "undeclared_name"], ["Fatal error"]) | _FLANG_PLATFORMS,
+    typecheck_case("flang", "fortran", "clean", "//fortran/tests/conformance:greet", ["fortran/tests/conformance/greet.f90"], ["undeclared_name", "Fatal error"]) | EVERY_PLATFORM,
+    typecheck_case("flang", "fortran", "dirty", "//core/quality/testdata/fortran_owned:dirty", ["core/quality/testdata/fortran_owned/dirty.f90", "undeclared_name"], ["Fatal error"]) | EVERY_PLATFORM,
 ]

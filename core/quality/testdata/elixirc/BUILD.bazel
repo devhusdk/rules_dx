@@ -4,7 +4,10 @@ load("//elixir:defs.bzl", "elixir_app")
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
 exports_files(
-    ["BUILD.bazel"],
+    [
+        "BUILD.bazel",
+        "lib/dx_elixirc_ignored.ex",
+    ],
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
@@ -18,7 +21,10 @@ elixir_app(
 
 filegroup(
     name = "broken_on_purpose",
-    srcs = ["lib/dx_elixirc_unused.ex"],
+    srcs = [
+        "lib/dx_elixirc_ignored.ex",
+        "lib/dx_elixirc_unused.ex",
+    ],
     tags = [
         "negative-fixture",
         "no-format",

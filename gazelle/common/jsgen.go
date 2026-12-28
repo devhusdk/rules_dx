@@ -184,6 +184,7 @@ func jsxRuntime(c *config.Config, dir, src string, content []byte) ([]ImportRef,
 const (
 	nodeRunner     = "node"
 	nodeTestModule = "node:test"
+	editorModule   = "vscode"
 )
 
 var runnerImports = []struct{ module, runner string }{
@@ -222,18 +223,30 @@ func needsNodeTypes(refs []ImportRef) bool {
 }
 
 func (n JSNaming) resolvable(c *config.Config, refs []ImportRef) []ImportRef {
+	refs = withEditorModule(c, refs)
 	if n.Typed {
 		refs = withDeclaredTypes(c, refs)
 	}
 	return JSImportRefs(refs)
 }
 
+func npmHas(c *config.Config, name string) bool {
+	labels, _ := ExternalLabels(c, "npm", name)
+	return len(labels) > 0
+}
+
+func withEditorModule(c *config.Config, refs []ImportRef) []ImportRef {
+	out := slices.Clone(refs)
+	for i, ref := range refs {
+		if !ref.Relative && ref.Root == editorModule {
+			out[i].Optional = ref.Optional || npmHas(c, typesPackage(editorModule)) && !npmHas(c, editorModule)
+		}
+	}
+	return out
+}
+
 func withDeclaredTypes(c *config.Config, refs []ImportRef) []ImportRef {
 	out := slices.Clone(refs)
-	declares := func(name string) bool {
-		labels, _ := ExternalLabels(c, "npm", name)
-		return len(labels) > 0
-	}
 	var types []string
 	if needsNodeTypes(refs) {
 		types = append(types, nodeTypes)
@@ -242,9 +255,9 @@ func withDeclaredTypes(c *config.Config, refs []ImportRef) []ImportRef {
 		if ref.Relative {
 			continue
 		}
-		if name := typesPackage(ref.Root); declares(name) {
+		if name := typesPackage(ref.Root); npmHas(c, name) {
 			types = append(types, name)
-			out[i].Optional = ref.Optional || ref.TypeOnly && !declares(ref.Root)
+			out[i].Optional = ref.Optional || ref.TypeOnly && !npmHas(c, ref.Root)
 		}
 	}
 	slices.Sort(types)
@@ -320,7 +333,7 @@ func (t *JSTests) Rule(source JSSource) (r *rule.Rule, refs []ImportRef, err err
 		applyVitest(t.args, r, existing, settings)
 		refs = vitestRefs(source.Refs)
 	default:
-		setup, err = NewJestSetup(t.args.Config, t.args.Rel)
+		setup, err = NewJestSetup(t.args)
 		if manifest := (*ManifestError)(nil); errors.As(err, &manifest) {
 			return nil, nil, err
 		}

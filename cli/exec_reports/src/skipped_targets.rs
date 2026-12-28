@@ -371,8 +371,8 @@ mod tests {
                 "web_wasm32; it runs on ",
             ),
         ] {
-            let shown = unsupported_reason(&requested("haskell", label), "linux_x86_64").unwrap();
-            let expected = format!("Haskell is not supported on {platform}");
+            let shown = unsupported_reason(&requested("apple", label), "macos_arm64").unwrap();
+            let expected = format!("Apple is not supported on {platform}");
             assert!(shown.starts_with(&expected), "{shown}");
         }
     }
@@ -473,11 +473,11 @@ mod tests {
                 "Target //a:x build was skipped.\nDependency chain:\n    //a:x (1a2b3c)\n    //a:dep (1a2b3c)   <-- target platform (@@//:board) didn't satisfy {unmet}"
             )
         };
-        let haskell = "constraints [@@platforms//:incompatible, @@rules_dx+//core/platforms:haskell_unsupported]";
+        let apple = "constraints [@@platforms//:incompatible, @@rules_dx+//core/platforms:apple_unsupported]";
         let skipped = read_lines(&[
             skipped_line("//b:z", "c1", "Target //b:z build was skipped."),
             skipped_line("//a:x", "c2", &chain("constraint @@//:has_gpu")),
-            skipped_line("//a:x", "c1", &chain(haskell)),
+            skipped_line("//a:x", "c1", &chain(apple)),
             skipped_line("//c:y", "c1", &chain("constraint @@//:has_gpu")),
         ]);
         let mut out = Vec::new();
@@ -490,7 +490,7 @@ mod tests {
         )
         .unwrap();
         let event: Value = serde_json::from_slice(&out).unwrap();
-        let language = unsupported_on("Haskell", subject_reasons("haskell"), "windows_arm64");
+        let language = unsupported_on("Apple", subject_reasons("apple"), "windows_arm64");
         assert_eq!(
             event["skipped"],
             serde_json::json!([

@@ -1,4 +1,4 @@
-Upstream: hermeticbuild/rules_rust#139
+Upstream: hermeticbuild/rules_rust#139, bazelbuild/rules_rust#4408
 Why: A `cargo_build_script` gets `/clang:-ffile-prefix-map=${pwd}=.` in `CFLAGS` and `CXXFLAGS` for a clang-cl toolchain, as rules_rust already does for clang and GCC, so the objects cc-rs compiles do not embed the sandbox path and the build script output is the same in every sandbox (upstream: hermeticbuild/rules_rust#138, fixed by hermeticbuild/rules_rust#139)
 diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
 index 73e12ae..92ce2dd 100644

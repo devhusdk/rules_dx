@@ -1,21 +1,18 @@
-use crate::api_compat::ApiCheckError;
 use crate::run::Refusal;
 use core::error::Error;
 use core::fmt;
 use core::str::Utf8Error;
 use dx_atomic_fs::path_io::PathIoError;
-use dx_process_core::capture::RunError;
 use pgp::errors::Error as PgpError;
 use std::io;
 
 #[derive(Debug)]
 #[non_exhaustive]
 pub(crate) enum MavenError {
-    ApiCheck(ApiCheckError),
     BadCredentials,
     HttpClient(dx_http::Error),
-    Japicmp(RunError),
     NoDeploymentId(String),
+    NoUsableSubkey,
     Passphrase(PgpError),
     PassphraseWithoutKey,
     PomEntity(String),
@@ -46,7 +43,7 @@ pub(crate) enum MavenError {
 impl MavenError {
     pub(super) fn tool_message(&self) -> String {
         match *self {
-            Self::Refused(_) | Self::ApiCheck(_) => self.to_string(),
+            Self::Refused(_) => self.to_string(),
             Self::PomUtf8(_)
             | Self::PomXml(_)
             | Self::PomText(_)
@@ -63,9 +60,9 @@ impl MavenError {
             | Self::Unsigned
             | Self::HttpClient(_)
             | Self::NoDeploymentId(_)
+            | Self::NoUsableSubkey
             | Self::BadCredentials
-            | Self::TempDir(_)
-            | Self::Japicmp(_) => format!("maven_deploy: {self}"),
+            | Self::TempDir(_) => format!("maven_deploy: {self}"),
             Self::Upload {
                 url: ref _url,
                 source: ref _source,
@@ -98,6 +95,9 @@ impl fmt::Display for MavenError {
                 f,
                 "MAVEN_GPG_PASSPHRASE does not unlock MAVEN_GPG_KEY ({source}); refusing"
             ),
+            Self::NoUsableSubkey => f.write_str(
+                "every signing subkey of MAVEN_GPG_KEY is expired or revoked; refusing",
+            ),
             Self::Signature(ref source) => write!(f, "signature is not valid: {source}"),
             Self::SignatureMismatch => f.write_str("signature does not match the data and key"),
             Self::Snapshot => f.write_str(
@@ -121,8 +121,6 @@ impl fmt::Display for MavenError {
                 write!(f, "upload to {url} failed with HTTP {status}: {text}")
             }
             Self::TempDir(ref source) => write!(f, "{source}"),
-            Self::Japicmp(ref source) => write!(f, "japicmp: {source}"),
-            Self::ApiCheck(ref source) => write!(f, "{source}"),
         }
     }
 }
@@ -143,8 +141,6 @@ impl Error for MavenError {
                 url: ref _url,
             } => Some(source),
             Self::TempDir(ref source) => Some(source),
-            Self::Japicmp(ref source) => Some(source),
-            Self::ApiCheck(ref source) => Some(source),
             Self::PomEntity(_)
             | Self::PomRoot(_)
             | Self::PomNoProject
@@ -153,6 +149,7 @@ impl Error for MavenError {
             | Self::PassphraseWithoutKey
             | Self::Unsigned
             | Self::NoDeploymentId(_)
+            | Self::NoUsableSubkey
             | Self::BadCredentials => None,
             Self::UploadFailed {
                 url: ref _url,

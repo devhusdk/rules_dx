@@ -16,7 +16,6 @@ load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":ansible_galaxy.bzl", "ansible_galaxy_deploy")
 load(":ansible_galaxy_tests.bzl", "ansible_galaxy_unit_tests")
-load(":api_compat_tests.bzl", "api_compat_unit_tests")
 load(":archive.bzl", "archive_deploy")
 load(":archive_tests.bzl", "archive_unit_tests", "consumer_archive_unit_tests")
 load(":bicep_registry.bzl", "bicep_registry_deploy")
@@ -28,12 +27,11 @@ load(":conan_tests.bzl", "conan_unit_tests")
 load(":cpan.bzl", "cpan_deploy")
 load(":cpan_tests.bzl", "cpan_unit_tests")
 load(":crates.bzl", "crates_deploy")
-load(":crates_tests.bzl", "crates_config_content_tests", "crates_unit_tests")
+load(":crates_tests.bzl", "crates_unit_tests")
 load(":deploy_tests.bzl", "config_runfiles_tests", "deploy_analysis_test", "deploy_config_tests")
 load(":deployment.bzl", "deployment")
 load(":github.bzl", "github_deploy")
 load(":github_tests.bzl", "github_attestation_tests", "github_unit_tests")
-load(":go_sdk.bzl", "dx_go_binary_file")
 load(":hackage.bzl", "hackage_deploy")
 load(":hackage_tests.bzl", "hackage_unit_tests")
 load(":helm_tests.bzl", "helm_unit_tests")
@@ -55,8 +53,6 @@ load(":nuget.bzl", "nuget_deploy")
 load(":nuget_tests.bzl", "nuget_config_content_tests", "nuget_unit_tests")
 load(":oci.bzl", "oci_deploy")
 load(":oci_tests.bzl", "oci_layout_fixture", "oci_unit_tests")
-load(":octopus.bzl", "octopus_deploy")
-load(":octopus_tests.bzl", "octopus_unit_tests")
 load(":opam.bzl", "opam_deploy")
 load(":opam_tests.bzl", "opam_unit_tests")
 load(":packagist.bzl", "packagist_deploy")
@@ -64,7 +60,7 @@ load(":packagist_tests.bzl", "packagist_unit_tests")
 load(":powershell_gallery.bzl", "powershell_gallery_deploy")
 load(":powershell_gallery_tests.bzl", "powershell_gallery_unit_tests")
 load(":pub.bzl", "pub_deploy")
-load(":pub_tests.bzl", "pub_config_content_tests", "pub_unit_tests")
+load(":pub_tests.bzl", "pub_unit_tests")
 load(":pypi.bzl", "pypi_deploy")
 load(":pypi_tests.bzl", "pypi_attestations_tool_tests", "pypi_unit_tests")
 load(":resources.bzl", "resources")
@@ -91,7 +87,6 @@ rust_library(
     name = "dx_deploy_tools",
     srcs = [
         "src/ansible_galaxy.rs",
-        "src/api_compat.rs",
         "src/archive.rs",
         "src/bicep_registry.rs",
         "src/cloudflare/deploy.rs",
@@ -105,7 +100,6 @@ rust_library(
         "src/conan.rs",
         "src/config.rs",
         "src/cpan.rs",
-        "src/crates/api_check.rs",
         "src/crates/cargo.rs",
         "src/crates/deploy.rs",
         "src/crates/error.rs",
@@ -116,7 +110,6 @@ rust_library(
         "src/entry.rs",
         "src/env_source.rs",
         "src/github.rs",
-        "src/go_api.rs",
         "src/hackage.rs",
         "src/helm.rs",
         "src/hex.rs",
@@ -126,7 +119,6 @@ rust_library(
         "src/imports.rs",
         "src/lib.rs",
         "src/luarocks.rs",
-        "src/maven/api.rs",
         "src/maven/coordinates.rs",
         "src/maven/error.rs",
         "src/maven/launch.rs",
@@ -135,7 +127,6 @@ rust_library(
         "src/maven/pom.rs",
         "src/maven/repo.rs",
         "src/maven/signing.rs",
-        "src/npm/api_check.rs",
         "src/npm/deploy.rs",
         "src/npm/error.rs",
         "src/npm/mod.rs",
@@ -145,12 +136,10 @@ rust_library(
         "src/nuget.rs",
         "src/oci.rs",
         "src/oci_scan.rs",
-        "src/octopus.rs",
         "src/opam.rs",
         "src/packagist.rs",
         "src/powershell_gallery.rs",
         "src/pub_dev.rs",
-        "src/pypi/api_check.rs",
         "src/pypi/auth.rs",
         "src/pypi/deploy.rs",
         "src/pypi/error.rs",
@@ -174,7 +163,6 @@ rust_library(
         "//cli/digest:dx_digest",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
-        "//cli/gomod:dx_gomod",
         "//cli/host_env:dx_host_env",
         "//cli/http:dx_http",
         "//cli/os_sys_core:dx_os_sys_core",
@@ -184,7 +172,6 @@ rust_library(
         "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
-        "//cli/semver:dx_semver",
         "//core/quality/portable_name:dx_portable_name",
         "//core/quality/tool_sys:dx_tool_sys",
     ],
@@ -286,30 +273,6 @@ rust_test(
     ],
 )
 
-rust_test(
-    name = "pub_flutter_api_test",
-    srcs = ["pub_flutter_api_test.rs"],
-    data = [
-        "//deploy/tests/fixtures/pub_package:dx_pub_flutter_fixture_config",
-        "@dx_prebuilt//dx:deploy_tool",
-    ],
-    env = {
-        "DX_DEPLOY_TOOL": "$(rlocationpath @dx_prebuilt//dx:deploy_tool)",
-        "DX_PUB_CONFIG": "$(rlocationpath //deploy/tests/fixtures/pub_package:dx_pub_flutter_fixture_config)",
-    },
-    tags = ["block-network"],
-    target_compatible_with = select({
-        "//core/platforms:flutter": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
-    deps = [
-        "//cli/archive:dx_archive",
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
-    ],
-)
-
 rust_binary(
     name = "archiver",
     srcs = ["src/bin/archiver.rs"],
@@ -364,7 +327,6 @@ rust_test(
     name = "dx_deploy_tools_test",
     srcs = [
         "src/ansible_galaxy.rs",
-        "src/api_compat.rs",
         "src/archive.rs",
         "src/bicep_registry.rs",
         "src/cloudflare/deploy.rs",
@@ -386,14 +348,12 @@ rust_test(
         "src/conan.rs",
         "src/config.rs",
         "src/cpan.rs",
-        "src/crates/api_check.rs",
         "src/crates/cargo.rs",
         "src/crates/deploy.rs",
         "src/crates/error.rs",
         "src/crates/manifest.rs",
         "src/crates/mod.rs",
         "src/crates/registry.rs",
-        "src/crates/tests/api_check.rs",
         "src/crates/tests/cargo.rs",
         "src/crates/tests/deploy.rs",
         "src/crates/tests/manifest.rs",
@@ -404,7 +364,6 @@ rust_test(
         "src/entry.rs",
         "src/env_source.rs",
         "src/github.rs",
-        "src/go_api.rs",
         "src/hackage.rs",
         "src/helm.rs",
         "src/hex.rs",
@@ -414,7 +373,6 @@ rust_test(
         "src/imports.rs",
         "src/lib.rs",
         "src/luarocks.rs",
-        "src/maven/api.rs",
         "src/maven/coordinates.rs",
         "src/maven/error.rs",
         "src/maven/launch.rs",
@@ -423,7 +381,6 @@ rust_test(
         "src/maven/pom.rs",
         "src/maven/repo.rs",
         "src/maven/signing.rs",
-        "src/maven/tests/api.rs",
         "src/maven/tests/classified.rs",
         "src/maven/tests/coordinates.rs",
         "src/maven/tests/gate.rs",
@@ -433,14 +390,12 @@ rust_test(
         "src/maven/tests/repo.rs",
         "src/maven/tests/signing.rs",
         "src/maven/tests/upload.rs",
-        "src/npm/api_check.rs",
         "src/npm/deploy.rs",
         "src/npm/error.rs",
         "src/npm/mod.rs",
         "src/npm/pack.rs",
         "src/npm/policy.rs",
         "src/npm/publish.rs",
-        "src/npm/tests/api_check.rs",
         "src/npm/tests/deploy.rs",
         "src/npm/tests/mod.rs",
         "src/npm/tests/pack.rs",
@@ -457,17 +412,14 @@ rust_test(
         "src/oci_tests/mod.rs",
         "src/oci_tests/platform.rs",
         "src/oci_tests/zstd.rs",
-        "src/octopus.rs",
         "src/opam.rs",
         "src/packagist.rs",
         "src/powershell_gallery.rs",
         "src/pub_dev.rs",
-        "src/pypi/api_check.rs",
         "src/pypi/auth.rs",
         "src/pypi/deploy.rs",
         "src/pypi/error.rs",
         "src/pypi/mod.rs",
-        "src/pypi/tests/api_check.rs",
         "src/pypi/tests/auth.rs",
         "src/pypi/tests/mod.rs",
         "src/pypi/tests/upload.rs",
@@ -484,7 +436,6 @@ rust_test(
         "src/test_support.rs",
     ],
     allow_unsafe_code = True,
-    compile_data = ["testdata/pub/apitool_report.json"],
     coverage_lib = ":dx_deploy_tools",
     crate_name = "dx_deploy_tools",
     data = [
@@ -492,21 +443,12 @@ rust_test(
         "testdata/maven/gnupg/payload.txt.asc",
         "testdata/maven/gnupg/pubkey.asc",
         "testdata/maven/maven_demo-0.0.0.pom",
-        ":go_binary",
-        ":maven_api_new_lib",
-        ":maven_api_old_lib",
         ":maven_demo_lib",
         ":npm_demo_config",
-        "//core/quality/tools/python:griffe_check",
-        "//deploy/private/pins:apidiff",
-        "//deploy/private/pins:cargo_semver_checks",
-        "//deploy/private/pins:japicmp",
         "//deploy/private/release/cosign",
-        "//javascript/private/quality/bin:api_extractor",
         "//tools/testing/stub_tool",
         "@ruby//:files",
         "@ruby//:ruby_file",
-        "@rules_java//toolchains:current_java_runtime",
         "@rules_rust//cargo:current_cargo_toolchain",
         "@rules_rust//rust/toolchain:current_rust_stdlib_files",
         "@rules_rust//rust/toolchain:current_rust_toolchain",
@@ -514,31 +456,20 @@ rust_test(
         "@rules_rust//rust/toolchain:current_rustdoc_files",
     ],
     env = {
-        "APIDIFF_BIN": "$(rlocationpath //deploy/private/pins:apidiff)",
-        "DX_API_EXTRACTOR": "$(rlocationpath //javascript/private/quality/bin:api_extractor)",
         "DX_COSIGN_BIN": "$(rootpath //deploy/private/release/cosign)",
-        "DX_GRIFFE_CHECK": "$(rlocationpath //core/quality/tools/python:griffe_check)",
         "DX_NPM_CONFIG": "$(rlocationpath :npm_demo_config)",
         "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
         "DX_TEST_CARGO": "$(rlocationpath @rules_rust//cargo:current_cargo_toolchain)",
-        "DX_TEST_GO": "$(rlocationpath :go_binary)",
         "DX_TEST_RUBY": "$(rlocationpath @ruby//:ruby_file)",
         "DX_TEST_RUSTC": "$(rlocationpath @rules_rust//rust/toolchain:current_rustc_files)",
         "DX_TEST_RUSTDOC": "$(rlocationpath @rules_rust//rust/toolchain:current_rustdoc_files)",
         "DX_TEST_RUST_STDLIB": "$(rlocationpaths @rules_rust//rust/toolchain:current_rust_stdlib_files)",
-        "JAPICMP_JAR": "$(rlocationpath //deploy/private/pins:japicmp)",
-        "MAVEN_API_JAVA": "$(rlocationpaths @rules_java//toolchains:current_java_runtime)",
-        "MAVEN_API_NEW_JAR": "$(rlocationpath :maven_api_new_lib)",
-        "MAVEN_API_OLD_JAR": "$(rlocationpath :maven_api_old_lib)",
         "MAVEN_DEMO_JAR": "$(rlocationpath :maven_demo_lib)",
         "MAVEN_DEMO_POM": "$(rlocationpath testdata/maven/maven_demo-0.0.0.pom)",
         "MAVEN_GNUPG_PAYLOAD": "$(rlocationpath testdata/maven/gnupg/payload.txt)",
         "MAVEN_GNUPG_PUBKEY": "$(rlocationpath testdata/maven/gnupg/pubkey.asc)",
         "MAVEN_GNUPG_SIGNATURE": "$(rlocationpath testdata/maven/gnupg/payload.txt.asc)",
-    } | select({
-        "//deploy/private/pins:has_semver_checks": {"CARGO_SEMVER_CHECKS": "$(rlocationpath //deploy/private/pins:cargo_semver_checks)"},
-        "//conditions:default": {},
-    }),
+    },
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -552,7 +483,6 @@ rust_test(
         "//cli/digest:dx_digest",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
-        "//cli/gomod:dx_gomod",
         "//cli/host_env:dx_host_env",
         "//cli/http:dx_http",
         "//cli/os_sys_core:dx_os_sys_core",
@@ -562,8 +492,6 @@ rust_test(
         "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
-        "//cli/semver:dx_semver",
-        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/portable_name:dx_portable_name",
         "//core/quality/tool_sys:dx_tool_sys",
@@ -757,7 +685,6 @@ config_runfiles_tests(
         ],
         "nuget_demo": ["nuget_demo.0.0.0.nupkg"],
         "oci_demo": ["oci_demo.tar"],
-        "octopus_demo": ["octopus_demo.0.0.0.tar.gz"],
         "powershell_gallery_demo": [
             "DxDemo.psd1",
             "DxDemo.psm1",
@@ -1062,7 +989,7 @@ deploy_verify_test(
     name = "github_demo_verify",
     env = {
         "DX_GITHUB_ASSETS": "github_demo.spdx.json release_demo.tar.gz release_demo.tar.gz.sha256",
-        "DX_GITHUB_SBOM": "github_demo.spdx.json 2 packages",
+        "DX_GITHUB_SBOM": "github_demo.spdx.json 1 package",
         "DX_GITHUB_TAG": "v0.0.0-dryrun",
     },
     files = {
@@ -1595,21 +1522,6 @@ crates_deploy(
     crate = ":crates_demo_crate",
 )
 
-crates_deploy(
-    name = "crates_git_generated",
-    api_baseline = "git",
-    crate = ":crates_demo_crate",
-    tags = ["manual"],
-)
-
-crates_deploy(
-    name = "crates_warn",
-    api_compat = "warn",
-    crate = ":crates_demo_crate",
-)
-
-api_compat_unit_tests(name = "api_compat_unit")
-
 filegroup(
     name = "pub_demo_package",
     srcs = [
@@ -1631,11 +1543,7 @@ pub_deploy(
 
 pub_unit_tests(name = "pub_unit")
 
-pub_config_content_tests(name = "pub_config_content")
-
 crates_unit_tests(name = "crates_unit")
-
-crates_config_content_tests(name = "crates_config_content")
 
 ansible_galaxy_deploy(
     name = "ansible_galaxy_demo",
@@ -1814,18 +1722,6 @@ luarocks_deploy(
     rockspec = "testdata/luarocks/luarocks_demo-0.0.0-1.rockspec",
 )
 
-dx_go_binary_file(name = "go_binary")
-
-java_library(
-    name = "maven_api_old_lib",
-    srcs = ["testdata/maven/api_old/com/example/api/Api.java"],
-)
-
-java_library(
-    name = "maven_api_new_lib",
-    srcs = ["testdata/maven/api_new/com/example/api/Api.java"],
-)
-
 java_library(
     name = "maven_demo_lib",
     srcs = ["testdata/maven/com/example/maven_demo/Demo.java"],
@@ -1943,24 +1839,6 @@ oci_deploy(
     scan = "off",
 )
 
-copy_file(
-    name = "octopus_demo_package",
-    src = ":release_demo_archive",
-    out = "octopus_demo.0.0.0.tar.gz",
-)
-
-octopus_deploy(
-    name = "octopus_demo",
-    srcs = ":octopus_demo_package",
-    channel = "Default",
-    deploy_to = ["Production"],
-    project = "octopus_demo",
-    registry_url = "https://octopus.example.invalid",
-    version = "0.0.0",
-)
-
-octopus_unit_tests(name = "octopus_unit")
-
 module_srcs(name = "module_srcs")
 
 archive_deploy(
@@ -2042,7 +1920,6 @@ standard_attrs_unit_tests(
     "nuget_demo": ["//deploy/private:nuget_demo_nupkg"],
     "oci_demo": ["//deploy/private:oci_demo_tar"],
     "oci_demo_layout": ["//deploy/private:oci_demo_layout_dir"],
-    "octopus_demo": ["//deploy/private:octopus_demo_package"],
     "opam-demo": ["//deploy/private:testdata/opam/opam"],
     "packagist-demo": ["//deploy/private:testdata/packagist/composer.json"],
     "pub-demo-alias": ["//deploy/private:pub_demo_package"],
@@ -2059,7 +1936,6 @@ failure_tests(
     name = "failure_tests",
     cases = {
         "cloudflare_not_a_directory_config_fails": (":cloudflare_not_a_directory_config", "must provide exactly one directory"),
-        "crates_git_generated_config_fails": (":crates_git_generated_config", "needs a checked-in Cargo.toml"),
         "deploy_budget_without_artifacts_fails": (":deploy_budget_without_artifacts", "size_budget '25MB' has nothing to measure"),
         "deploy_empty_artifact_fails": (":deploy_empty_artifact", "provides no files"),
         "deploy_non_executable_tool_fails": (":deploy_non_executable_tool", "has no executable"),
@@ -2095,7 +1971,6 @@ failure_tests(
     "maven_demo": "maven_deploy: staged com.example:maven_demo:0.0.0 (build_mode: <unset>)",
     "npm_demo": "npm_deploy: staged npm-demo (tag latest, access public, build_mode: <unset>)",
     "nuget_demo": "nuget_deploy: staged nuget_demo 0.0.0 (build_mode: <unset>)",
-    "octopus_demo": "octopus_deploy: staged octopus_demo 0.0.0 (build_mode: <unset>)",
     "opam-demo": "opam_deploy: would open a pull request to ocaml/opam-repository adding packages/opam-demo/opam-demo.1.0.0/opam (build_mode: <unset>)",
     "packagist-demo": "packagist_deploy: would request an update of acme/demo from https://github.com/acme/demo (build_mode: <unset>)",
     "powershell_gallery_demo": "powershell_gallery_deploy: staged DxDemo 1.0.0 (build_mode: <unset>)",
@@ -2115,7 +1990,6 @@ json_library(
         "npm_demo/package.json",
         "testdata/cpan/META.json",
         "testdata/packagist/composer.json",
-        "testdata/pub/apitool_report.json",
     ],
 )
 
@@ -2135,8 +2009,6 @@ starlark_library(
         "BUILD.bazel",
         "ansible_galaxy.bzl",
         "ansible_galaxy_tests.bzl",
-        "api_compat.bzl",
-        "api_compat_tests.bzl",
         "archive.bzl",
         "archive_tests.bzl",
         "bicep_registry.bzl",
@@ -2155,7 +2027,6 @@ starlark_library(
         "deployment.bzl",
         "github.bzl",
         "github_tests.bzl",
-        "go_sdk.bzl",
         "hackage.bzl",
         "hackage_tests.bzl",
         "helm.bzl",
@@ -2184,8 +2055,6 @@ starlark_library(
         "nuget_tests.bzl",
         "oci.bzl",
         "oci_tests.bzl",
-        "octopus.bzl",
-        "octopus_tests.bzl",
         "opam.bzl",
         "opam_tests.bzl",
         "packagist.bzl",
@@ -2227,7 +2096,6 @@ starlark_library(
         "validate_npm.bzl",
         "validate_nuget.bzl",
         "validate_oci.bzl",
-        "validate_octopus.bzl",
         "validate_opam.bzl",
         "validate_packagist.bzl",
         "validate_powershell_gallery.bzl",

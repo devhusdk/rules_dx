@@ -31,12 +31,14 @@ func compiledBy(target, file, kind, name string) string {
 func TestRunsAgainAfterFilesChange(t *testing.T) {
 	type files = map[string]string
 	const (
-		checks   = "#[cfg(test)]\nmod checks;\n"
-		reads    = "const A: &str = include_str!(\"../a.txt\");\n"
-		check    = "#[test]\nfn t() {}\n"
-		selected = "select({\"//os:windows\":[\"//x:win.txt\"],\"//conditions:default\":[]})"
-		shTest   = "sh_test(\n    name = \"smoke\",\n    srcs = [\"smoke.sh\"],\n)\n"
-		library  = "rust_library(\n    name = \"demo\",\n    srcs = [\"src/lib.rs\"],\n    compile_data = [\"a.txt\"] + select({\n        \"//os:windows\": [\"//x:win.txt\"],\n        \"//conditions:default\": [],\n    }),\n    crate_name = \"demo\",\n    crate_root = \"src/lib.rs\",\n)\n"
+		checks      = "#[cfg(test)]\nmod checks;\n"
+		reads       = "const A: &str = include_str!(\"../a.txt\");\n"
+		check       = "#[test]\nfn t() {}\n"
+		fromPackage = "const A: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/a.txt\"));\n"
+		packageDir  = `{"CARGO_MANIFEST_DIR":"$${pwd}/pkg/demo"}`
+		selected    = "select({\"//os:windows\":[\"//x:win.txt\"],\"//conditions:default\":[]})"
+		shTest      = "sh_test(\n    name = \"smoke\",\n    srcs = [\"smoke.sh\"],\n)\n"
+		library     = "rust_library(\n    name = \"demo\",\n    srcs = [\"src/lib.rs\"],\n    compile_data = [\"a.txt\"] + select({\n        \"//os:windows\": [\"//x:win.txt\"],\n        \"//conditions:default\": [],\n    }),\n    crate_name = \"demo\",\n    crate_root = \"src/lib.rs\",\n)\n"
 	)
 	variants := "rust_library(\n    name = \"demo_slow\",\n    srcs = [\"src/lib.rs\"],\n    compile_data = [\"a.txt\"],\n    crate_features = [\"slow\"],\n    crate_root = \"src/lib.rs\",\n)\n\n" +
 		"rust_library(\n    name = \"demo\",\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n)\n\n" +
@@ -96,6 +98,26 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 					Remove: []string{"src/checks.rs"},
 					Want:   files{"demo.compile_data": `["//x:y.txt","b.txt"]`, "demo_test": ""},
 				},
+			},
+		},
+		{
+			name: "a test finds the folder of its package while it includes a file from there", lang: "rust",
+			steps: []fixture.Step{
+				{
+					Write: files{"src/lib.rs": fromPackage + "#[cfg(test)]\n" + "mod checks;\n", "src/checks.rs": check, "tests/api.rs": fromPackage + check, "tests/run.rs": check, "a.txt": ""},
+					Want: files{
+						"demo.compile_data": `["a.txt"]`, "demo.rustc_env": "",
+						"demo_test.compile_data": `["a.txt"]`, "demo_test.rustc_env": packageDir,
+						"api_test.compile_data": `["a.txt"]`, "api_test.rustc_env": packageDir,
+						"run_test.rustc_env": "",
+					},
+				},
+				{
+					Replace: `name = "api_test",`, New: "name = \"api_test\",\n    env = {},",
+					Write: files{"tests/api.rs": fromPackage + "const DIR: &str = env!(\"CARGO_MANIFEST_DIR\");\n" + check},
+					Want:  files{"api_test.compile_data": `["a.txt"]`, "api_test.rustc_env": ""},
+				},
+				{Remove: []string{"tests/api.rs", "tests/run.rs", "src/lib.rs", "src/checks.rs"}, Want: files{"demo": "", "demo_test": "", "run_test": ""}},
 			},
 		},
 		{
@@ -1328,7 +1350,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 		{
 			name: "an embedded file is renamed beside a shell test", lang: "go", build: shTest,
 			steps: []fixture.Step{
-				{Write: files{"demo.go": "package demo\n\nimport _ \"embed\"\n\n//go:embed a.txt\nvar a string\n", "a.txt": ""}, Want: files{"demo.embedsrcs": `["a.txt"]`}},
+				{Write: files{"go.mod": "module example.test/demo\n", "demo.go": "package demo\n\nimport _ \"embed\"\n\n//go:embed a.txt\nvar a string\n", "a.txt": ""}, Want: files{"demo.embedsrcs": `["a.txt"]`}},
 				{Write: files{"demo.go": "package demo\n\nimport _ \"embed\"\n\n//go:embed b.txt\nvar b string\n", "b.txt": ""}, Remove: []string{"a.txt"}, Want: files{"demo.embedsrcs": `["b.txt"]`}},
 			},
 		},
@@ -1512,7 +1534,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 		{
 			name: "a library that turns into a program gives up its name", lang: "go",
 			steps: []fixture.Step{
-				{Write: files{"demo.go": "package demo\n"}, Want: files{"demo": "go_library"}},
+				{Write: files{"go.mod": "module example.test/demo\n", "demo.go": "package demo\n"}, Want: files{"demo": "go_library"}},
 				{Write: files{"demo.go": "package main\n\nfunc main() {}\n"}, Want: files{"demo": "go_binary"}},
 				{Want: files{"demo": "go_binary"}},
 			},

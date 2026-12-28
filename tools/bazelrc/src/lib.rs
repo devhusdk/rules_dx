@@ -71,7 +71,7 @@ const STRICTNESS_FLAGS: [Flag; 4] = [
     ),
 ];
 
-const COVERAGE_FLAGS: [Flag; 6] = [
+const COVERAGE_FLAGS: [Flag; 8] = [
     (
         "common --enable_platform_specific_config",
         "Apply the linux, macos and windows config lines on matching hosts.",
@@ -95,6 +95,14 @@ const COVERAGE_FLAGS: [Flag; 6] = [
     (
         "coverage --instrument_test_targets",
         "Instrument test targets so sources a test compiles itself are counted.",
+    ),
+    (
+        "coverage --noexperimental_split_coverage_postprocessing",
+        "Merge the coverage of a test in the action that runs it, not in a second action for each test. To turn this back on, also turn on experimental_fetch_all_coverage_outputs, or every passing coverage test fails.",
+    ),
+    (
+        "coverage --noexperimental_fetch_all_coverage_outputs",
+        "Keep only the merged report of a test. Only the second action that experimental_split_coverage_postprocessing adds needs the raw files as an output.",
     ),
 ];
 
@@ -198,8 +206,8 @@ const WINDOWS_FLAGS: [Flag; 7] = [
         "On Windows, build host tools on the MSVC-ABI host.",
     ),
     (
-        "common:windows --extra_execution_platforms=@rules_dx//tools/platforms:windows_msvc_host,@rules_dx//tools/platforms:host",
-        "On Windows, prefer the MSVC-ABI host for actions and keep the plain host as a fallback.",
+        "common:windows --extra_execution_platforms=@rules_dx//tools/platforms:windows_msvc_host,@rules_dx//tools/platforms:host,@rules_dx//tools/platforms:windows_mingw_host",
+        "On Windows, prefer the MSVC-ABI host for actions, keep the plain host as a fallback and run MinGW tests on the MinGW host.",
     ),
     (
         "common:windows --override_platform_cpu_name=@rules_dx//tools/platforms:windows_msvc_host=wx",
@@ -280,7 +288,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 32] = [
+const RESOURCE_FLAGS: [Flag; 31] = [
     (
         "common --local_resources=ios_simulator=1",
         "Run one iOS simulator test at a time, and let Bazel schedule it.",
@@ -316,10 +324,6 @@ const RESOURCE_FLAGS: [Flag; 32] = [
     (
         "common --local_resources=memory=HOST_RAM*.25",
         "Schedule local actions within a quarter of host memory.",
-    ),
-    (
-        "common --local_resources=cpu=HOST_CPUS*.75",
-        "Leave a quarter of the CPUs for the rest of the machine.",
     ),
     (
         "build --experimental_prevent_local_action_starvation",
@@ -515,11 +519,7 @@ const CI_PERFORMANCE_FLAGS: [Flag; 8] = [
     ),
 ];
 
-const CI_RESOURCE_FLAGS: [Flag; 3] = [
-    (
-        "common:ci --local_resources=cpu=HOST_CPUS",
-        "Under --config=ci, schedule local actions on every CPU.",
-    ),
+const CI_RESOURCE_FLAGS: [Flag; 2] = [
     (
         "common:ci --disk_cache=",
         "Under --config=ci, keep no local disk cache.",

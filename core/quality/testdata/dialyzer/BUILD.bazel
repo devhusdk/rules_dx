@@ -5,7 +5,11 @@ load("//erlang:defs.bzl", "erlang_app")
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
 
 exports_files(
-    ["BUILD.bazel"],
+    [
+        "BUILD.bazel",
+        "lib/dx_elixir_ignored.ex",
+        "src/dx_dialyzer_ignored.erl",
+    ],
     visibility = ["//core/quality/testdata:__pkg__"],
 )
 
@@ -25,7 +29,10 @@ elixir_app(
 
 filegroup(
     name = "broken_on_purpose",
-    srcs = ["lib/dx_elixir_dirty.ex"],
+    srcs = [
+        "lib/dx_elixir_dirty.ex",
+        "lib/dx_elixir_ignored.ex",
+    ],
     tags = [
         "negative-fixture",
         "no-format",

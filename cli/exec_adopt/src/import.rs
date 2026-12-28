@@ -3,7 +3,7 @@ use std::path::Path;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::{AdoptError, SourceTree};
-use dx_atomic_fs::path_io::read_to_string_if_exists;
+use dx_atomic_fs::path_io::{read_file_if_exists, read_to_string_if_exists};
 use dx_code_manifests::Content;
 use dx_ecosystems::name_matches;
 use dx_error::DxError;
@@ -171,11 +171,31 @@ pub(crate) struct Done {
     pub(crate) wrote: Vec<(String, FileWrite)>,
 }
 
-fn found<'lang>(root: &Path, adapters: &Adapters<'lang>) -> Result<Vec<Found<'lang>>, DxError> {
+fn found<'lang>(
+    root: &Path,
+    adapters: &Adapters<'lang>,
+    unread: &mut Vec<String>,
+) -> Result<Vec<Found<'lang>>, DxError> {
     let tree = SourceTree::settled(root);
-    let mut all = found_hubs(root, &tree, adapters.hubs)?;
+    let mut all = found_hubs(root, &tree, adapters.hubs, unread)?;
     all.extend(found_modules(&tree, adapters.modules)?);
     Ok(all)
+}
+
+fn unread_note(root: &Path, hub: &Hub, files: &[String]) -> Option<String> {
+    let first_lock = hub.lock.as_deref()?;
+    let others: Vec<&str> = files
+        .iter()
+        .filter(|file| !name_matches(base(&hub.manifest), base(file)))
+        .map(String::as_str)
+        .collect();
+    (!others.is_empty() && !root.join(first_lock).exists()).then(|| {
+        format!(
+            "{} exists, so dx did not read {}; add what it lacks with dx add",
+            hub.manifest,
+            others.join(", ")
+        )
+    })
 }
 
 fn resolves_a_graph(versions: &BTreeMap<String, String>) -> bool {
@@ -228,6 +248,7 @@ fn found_hubs<'hub>(
     root: &Path,
     tree: &SourceTree,
     hubs: &'hub [Hub],
+    unread: &mut Vec<String>,
 ) -> Result<Vec<Found<'hub>>, DxError> {
     let mut all = Vec::new();
     for hub in hubs {
@@ -286,6 +307,17 @@ fn found_hubs<'hub>(
             keeps_manifest |= carries;
             carries
         });
+        keeps_manifest |= root.join(&hub.manifest).is_file()
+            && hub
+                .lock
+                .as_deref()
+                .is_some_and(|resolved| !root.join(resolved).exists())
+            && files.iter().any(|file| {
+                import
+                    .settings_in
+                    .iter()
+                    .any(|pattern| name_matches(pattern, base(file)))
+            });
         renamed.retain(|file| files.contains(file));
         if files.is_empty() {
             continue;
@@ -319,6 +351,7 @@ fn found_hubs<'hub>(
             }
         }
         if lock.is_none() && !keeps_manifest && there.iter().any(|name| !renamed.contains(name)) {
+            unread.extend(unread_note(root, hub, &files));
             continue;
         }
         let Some(first) = files.first() else {
@@ -353,7 +386,7 @@ pub(super) fn planned(
         return Ok(Vec::new());
     }
     let named = |path: &str| format!("{prefix}{path}");
-    Ok(found(root, adapters)?
+    Ok(found(root, adapters, &mut Vec::new())?
         .iter()
         .map(|import| {
             let files: Vec<String> = import.files.iter().map(|file| named(file)).collect();
@@ -390,13 +423,13 @@ fn import_with(invocation: &Invocation, env: ImportEnv<'_>, adapters: &Adapters<
     if json && let Err(exit) = emit_started(invocation, out) {
         return exit;
     }
-    let imports = match found(root, adapters) {
+    let mut done = Done::default();
+    let imports = match found(root, adapters, &mut done.notes) {
         Ok(imports) => imports,
         Err(error) => {
             return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error);
         }
     };
-    let mut done = Done::default();
     let head = invocation.bazel_head().with_options(Vec::new());
     let graph = Graph {
         head: &head,
@@ -411,6 +444,27 @@ fn import_with(invocation: &Invocation, env: ImportEnv<'_>, adapters: &Adapters<
     done.report(invocation, out, err)
 }
 
+#[derive(Default)]
+struct Placed {
+    created: Vec<String>,
+    renamed: Vec<String>,
+}
+
+impl Placed {
+    fn undo(&self, root: &Path) -> Result<(), String> {
+        for rel in &self.created {
+            fs::remove_file(root.join(rel))
+                .map_err(|error| format!("could not remove {rel}: {error}"))?;
+        }
+        for file in &self.renamed {
+            let kept = kept_as(file);
+            fs::rename(root.join(&kept), root.join(file))
+                .map_err(|error| format!("could not move {kept} back to {file}: {error}"))?;
+        }
+        Ok(())
+    }
+}
+
 impl Done {
     fn keep(
         &mut self,
@@ -419,8 +473,38 @@ impl Done {
         imported: &Imported,
         graph: &Graph<'_>,
     ) -> Result<(), String> {
+        let path = root.join(MODULE_BAZEL);
+        let module =
+            read_file_if_exists(&path).map_err(|error| format!("{MODULE_BAZEL}: {error}"))?;
+        let (notes, wrote) = (self.notes.len(), self.wrote.len());
+        let mut placed = Placed::default();
+        let Err(detail) = self.change(root, found, imported, graph, &mut placed) else {
+            return Ok(());
+        };
+        self.notes.truncate(notes);
+        self.wrote.truncate(wrote);
+        let restored = placed.undo(root).and_then(|()| {
+            module.map_or(Ok(()), |before| {
+                dx_atomic_fs::write_atomic(&path, &before)
+                    .map_err(|error| format!("could not restore {MODULE_BAZEL}: {error}"))
+            })
+        });
+        Err(restored.map_or_else(
+            |blocked| format!("{detail}; {blocked}"),
+            |()| detail.clone(),
+        ))
+    }
+
+    fn change(
+        &mut self,
+        root: &Path,
+        found: &Found<'_>,
+        imported: &Imported,
+        graph: &Graph<'_>,
+        placed: &mut Placed,
+    ) -> Result<(), String> {
         if !(imported.manifest.is_empty() && imported.extra.is_empty()) {
-            self.place(root, found, imported)?;
+            self.place(root, found, imported, placed)?;
         }
         if !imported.modules.is_empty() {
             self.add_modules(root, graph, &imported.modules)?;
@@ -561,7 +645,13 @@ impl Done {
         }
     }
 
-    fn place(&mut self, root: &Path, found: &Found<'_>, imported: &Imported) -> Result<(), String> {
+    fn place(
+        &mut self,
+        root: &Path,
+        found: &Found<'_>,
+        imported: &Imported,
+        placed: &mut Placed,
+    ) -> Result<(), String> {
         let manifest = found.manifest.as_str();
         let root_manifest = root.join(manifest);
         let replaces = !imported.manifest.is_empty()
@@ -580,6 +670,7 @@ impl Done {
             let kept = kept_as(file);
             fs::rename(root.join(file), root.join(&kept))
                 .map_err(|error| format!("{file} could not become {kept}: {error}"))?;
+            placed.renamed.push(file.clone());
             self.notes.push(format!(
                 "{file} is now {kept}; delete it when you no longer need it"
             ));
@@ -606,6 +697,7 @@ impl Done {
                 .map_or(Ok(()), fs::create_dir_all)
                 .and_then(|()| dx_atomic_fs::write_atomic(&path, text.as_bytes()))
                 .map_err(|error| format!("{rel}: {error}"))?;
+            placed.created.push(rel.clone());
             self.wrote.push((rel, FileWrite::Create));
         }
         Ok(())
@@ -1085,6 +1177,36 @@ mod tests {
     }
 
     #[test]
+    fn a_plain_manifest_without_a_lock_is_amended_from_project_files_with_settings() {
+        let mut maven = hub(
+            "gradle/libs.versions.toml",
+            &["build.gradle", "pom.xml"],
+            "//java:import",
+        );
+        maven.ecosystem = "maven".to_owned();
+        maven.lock = Some("maven_install.json".to_owned());
+        maven.import.as_mut().unwrap().settings_in = vec!["build.gradle".to_owned()];
+        let hubs = [maven];
+        for (files, planned_lines) in [
+            (
+                &["build.gradle"][..],
+                &[
+                    "would import build.gradle, gradle/libs.versions.toml into gradle/libs.versions.toml",
+                ][..],
+            ),
+            (&["pom.xml"], &[]),
+            (&["build.gradle", "maven_install.json"], &[]),
+        ] {
+            let dir = tempdir("dx-import-amend-");
+            write(dir.path(), "gradle/libs.versions.toml", "[libraries]\n").unwrap();
+            for file in files {
+                write(dir.path(), file, "{}\n").unwrap();
+            }
+            assert_eq!(planned(dir.path(), "", &hubs).unwrap(), planned_lines);
+        }
+    }
+
+    #[test]
     fn a_manifest_with_code_is_imported_and_a_plain_one_is_left_alone() {
         const CODE: &str = "gem \"rack\" if ENV[\"X\"]\n";
         const PLAIN: &str = "source \"https://rubygems.org\"\n\ngem \"rack\"\n";
@@ -1214,6 +1336,30 @@ mod tests {
             "dx: pyproject.toml:4: a plugin from https://(credentials)@example.invalid/x; write it by hand\n"
         );
         assert!(root.join("pyproject.toml").exists());
+    }
+
+    #[test]
+    fn build_files_beside_an_unlocked_catalog_are_named_as_unread() {
+        let dir = tempdir("dx-import-unread-");
+        let root = dir.path();
+        write(root, "gradle/libs.versions.toml", "[libraries]\n").unwrap();
+        write(root, "build.gradle.kts", "").unwrap();
+        let mut maven = hub(
+            "gradle/libs.versions.toml",
+            &["build.gradle.kts"],
+            "//java:import",
+        );
+        maven.lock = Some("maven_install.json".to_owned());
+        let hubs = [maven];
+        let (code, out, err) = import_hubs(root, &["init", "--apply"], "", &hubs);
+        assert_eq!((code, out.as_str()), (0i32, ""));
+        assert_eq!(
+            err,
+            "dx: gradle/libs.versions.toml exists, so dx did not read build.gradle.kts; add what it lacks with dx add\n"
+        );
+        write(root, "maven_install.json", "{}").unwrap();
+        let locked = import_hubs(root, &["init", "--apply"], "", &hubs);
+        assert_eq!((locked.0, locked.2.as_str()), (0i32, ""));
     }
 
     #[test]
@@ -1457,6 +1603,28 @@ mod tests {
             import_from(FMT, root, &apply, &adapters),
             (0i32, String::new(), format!("{UNMOVED}\n"))
         );
+    }
+
+    #[test]
+    fn a_failure_after_the_originals_moved_puts_them_back() {
+        const CODE: &str = "gem \"rack\" if ENV[\"X\"]\n";
+        let dir = tempdir("dx-import-undo-");
+        let root = dir.path();
+        write(root, "Gemfile", CODE).unwrap();
+        let adapter = Adapter {
+            modules: &[("fmt", "10.0.0")],
+            ..Adapter::default()
+        };
+        let (code, out, err) = import_as(adapter, root, &["init", "--apply"], &gemfiles());
+        assert_eq!(code, 1i32, "{err}");
+        assert_eq!(out, "");
+        assert!(!err.contains("Gemfile.old"), "{err}");
+        assert_eq!(fs::read_to_string(root.join("Gemfile")).unwrap(), CODE);
+        assert!(!root.join("Gemfile.old").exists());
+        assert!(!root.join("notes.txt").exists());
+        let (retried, _, stderr) = import_hubs(root, &["init", "--apply"], "", &gemfiles());
+        assert_eq!(retried, 0i32, "{stderr}");
+        assert_eq!(fs::read_to_string(root.join("Gemfile.old")).unwrap(), CODE);
     }
 
     #[test]

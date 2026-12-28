@@ -2,8 +2,8 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//python:defs.bzl", "python_test")
 
 python_test(
-    name = "test_version",
-    srcs = ["test_version.py"],
+    name = "version_test",
+    srcs = ["version_test.py"],
     imports = ["."],
     deps = [
         "//:project_metadata",

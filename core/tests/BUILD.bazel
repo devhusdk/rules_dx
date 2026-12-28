@@ -25,7 +25,7 @@ load(":hub_tests.bzl", "hub_tests")
 load(":jammy_runtime_tests.bzl", "jammy_runtime_tests")
 load(":license_tests.bzl", "license_tests")
 load(":limit_gate_tests.bzl", "limit_gate_tests")
-load(":lock_hub_tests.bzl", "duplicate_hub", "lock_hub_tests", "repeated_hub")
+load(":lock_hub_tests.bzl", "damaged_lock", "duplicate_hub", "lock_hub_tests", "repeated_hub")
 load(":module_tags_tests.bzl", "foreign_tag", "module_tags_tests", "repeated_name", "repeated_tag")
 load(":native_coverage_tests.bzl", "native_coverage_tests")
 load(":native_test_tests.bzl", "native_test_tests")
@@ -101,6 +101,11 @@ lock_hub_tests(
     size = "small",
 )
 
+damaged_lock(
+    name = "damaged_lock",
+    tags = ["manual"],
+)
+
 duplicate_hub(
     name = "duplicate_hub",
     tags = ["manual"],
@@ -109,6 +114,7 @@ duplicate_hub(
 failure_tests(
     name = "failure_tests",
     cases = {
+        "damaged_lock_test": (":damaged_lock", "//:gems.lock.json is not valid JSON; restore it, or delete it and run `dx update --apply` to write it again"),
         "duplicate_hub_test": (":duplicate_hub", 'fixture hub "packages" is declared by both app and dep; found struct(dev = False, name = "packages") and struct(dev = False, name = "packages")'),
         "foreign_tag_test": (":foreign_tag", 'fixture.pick is only for owner; found struct(name = "mine", values = [])'),
         "lcov_merger_env_test": (":lcov_merger_env", "env sets LCOV_MERGER"),

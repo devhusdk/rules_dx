@@ -167,6 +167,12 @@ mod tests {
             ("v3.2.0", ">= 3.2.0", true),
             ("3.3.0-beta1", ">= 3.2", false),
             ("3.3.0rc1", "~> 3.2", false),
+            ("6.0.0-beta1", "6.0.0-beta1", true),
+            ("6.0.0-beta1", "= 6.0.0-beta1", true),
+            ("6.0.0-beta1", "= 6.0.0-beta1, >= 5.0.0", true),
+            ("6.0.0-beta2", "= 6.0.0-beta1", false),
+            ("6.0.0-beta1", "= 6.0.0", false),
+            ("6.0.0-beta1", ">= 6.0.0-beta1", false),
         ] {
             assert_eq!(
                 satisfies(version, constraint),

@@ -105,7 +105,7 @@ var conformanceRows = map[string]conformanceRow{
 		oldSrcs: []string{"Old.fs"},
 	},
 	"go": {
-		files: map[string]string{"demo.go": "package demo\n"},
+		files: map[string]string{"demo.go": "package demo\n", "go.mod": "module example.test/demo\n"},
 		inert: []string{"notes.txt"},
 		kind:  "go_library", target: "demo", defs: "go:defs.bzl",
 		oldSrcs: []string{"old.go"},

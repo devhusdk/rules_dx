@@ -84,7 +84,6 @@ pub(crate) fn classify_generate_scopes(
     scopes: &[String],
     workspace: &Path,
 ) -> Result<Vec<String>, ResolveError> {
-    use std::fs;
     let mut targets = Vec::new();
     for raw in scopes {
         if raw.starts_with("//") {
@@ -101,9 +100,7 @@ pub(crate) fn classify_generate_scopes(
         if rel.chars().any(char::is_control) {
             return Err(ResolveError::UnsupportedName { scope: raw.clone() });
         }
-        let metadata = fs::symlink_metadata(workspace.join(&rel))
-            .ok()
-            .ok_or_else(|| ResolveError::PathNotFound { scope: raw.clone() })?;
+        let metadata = scope_metadata(workspace, &rel, raw, &mut PackageCache::default())?;
         if metadata.is_dir() {
             targets.push(dir_pattern(&rel));
         } else if metadata.is_file() {
@@ -135,7 +132,6 @@ fn classify(
     cache: &mut PackageCache,
     allow_external: bool,
 ) -> Result<ClassifiedScopes, ResolveError> {
-    use std::fs;
     let mut classified = ClassifiedScopes {
         labels: Vec::new(),
         files: Vec::new(),
@@ -157,23 +153,7 @@ fn classify(
         if rel.chars().any(char::is_control) {
             return Err(ResolveError::UnsupportedName { scope: raw.clone() });
         }
-        let entry = workspace.join(&rel);
-        let metadata = fs::symlink_metadata(&entry).map_err(|error| {
-            if error.kind() == io::ErrorKind::NotFound
-                || error.kind() == io::ErrorKind::NotADirectory
-            {
-                ResolveError::PathNotFound { scope: raw.clone() }
-            } else {
-                ResolveError::query(
-                    &cache
-                        .file_label(workspace, &rel, raw)
-                        .unwrap_or_else(|_| raw.clone()),
-                    QueryFailure::Prepare {
-                        detail: error.to_string(),
-                    },
-                )
-            }
-        })?;
+        let metadata = scope_metadata(workspace, &rel, raw, cache)?;
         if metadata.is_dir() {
             classified.patterns.push(dir_pattern(&rel));
             classified.paths.push(raw.clone());
@@ -189,6 +169,29 @@ fn classify(
         }
     }
     Ok(classified)
+}
+
+fn scope_metadata(
+    workspace: &Path,
+    rel: &str,
+    raw: &str,
+    cache: &mut PackageCache,
+) -> Result<std::fs::Metadata, ResolveError> {
+    std::fs::symlink_metadata(workspace.join(rel)).map_err(|error| {
+        if error.kind() == io::ErrorKind::NotFound || error.kind() == io::ErrorKind::NotADirectory {
+            return ResolveError::PathNotFound {
+                scope: raw.to_owned(),
+            };
+        }
+        ResolveError::query(
+            &cache
+                .file_label(workspace, rel, raw)
+                .unwrap_or_else(|_| raw.to_owned()),
+            QueryFailure::Prepare {
+                detail: error.to_string(),
+            },
+        )
+    })
 }
 
 pub(crate) fn no_owner_error(files: &[FileScope]) -> ResolveError {
@@ -222,10 +225,9 @@ pub(crate) fn files_graph(
     if unowned.is_empty() {
         return Ok((packages, owners));
     }
-    let main = RuleGraph::load_main(workspace, runner, startup_options)?;
+    let main = RuleGraph::load_main(workspace, runner, startup_options)?.require_complete()?;
     let missing = without_owner(&unowned, &main);
     if !missing.is_empty() {
-        let _complete = main.require_complete()?;
         return Err(no_owner_error(&missing));
     }
     let unowned: Vec<String> = unowned.into_iter().map(|file| file.label).collect();
@@ -261,6 +263,56 @@ mod tests {
 
     fn file_label(workspace: &Path, rel: &str, scope: &str) -> Result<String, ResolveError> {
         PackageCache::default().file_label(workspace, rel, scope)
+    }
+
+    #[test]
+    fn unreadable_scope_is_not_reported_as_missing() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-unreadable-");
+        let scope = "a".repeat(300);
+        let generate = classify_generate_scopes(slice::from_ref(&scope), scratch.path())
+            .expect_err("name too long");
+        let check = classify_scopes(
+            slice::from_ref(&scope),
+            scratch.path(),
+            &mut PackageCache::default(),
+        )
+        .map(|_| ())
+        .expect_err("name too long");
+        assert_eq!(generate, check);
+        assert_ne!(generate, ResolveError::PathNotFound { scope });
+    }
+
+    #[test]
+    fn users_in_packages_that_fail_to_load_are_not_left_out_silently() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-partial-users-");
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "data/BUILD.bazel", "").unwrap();
+        write(&workspace, "data/shared.json", "{}\n").unwrap();
+        write(&workspace, "b/BUILD.bazel", "").unwrap();
+        let broken = format!(
+            "ERROR: {}/b/BUILD.bazel:1:1: syntax error\n",
+            workspace.display()
+        );
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok("\n"),
+            QueryResult {
+                code: Some(KEEP_GOING_PARTIAL),
+                stderr: broken.into_bytes(),
+                ..FakeQuery::graph(&[graph_rule("//a:lib", &["//data:shared.json"], &[])])
+            },
+        ]);
+        let err = resolve(
+            &strings(&["data/shared.json"]),
+            &tree(&workspace),
+            &query,
+            &[],
+        )
+        .expect_err("the users of the file are incomplete");
+        assert!(
+            matches!(&err, ResolveError::QueryFailed { .. })
+                && format!("{err:?}").contains("syntax error"),
+            "{err:?}"
+        );
     }
 
     #[test]

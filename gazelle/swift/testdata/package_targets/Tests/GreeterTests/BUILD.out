@@ -7,6 +7,7 @@ swift_test(
         "GreeterTests.swift",
         "Support/Helper.swift",
     ],
+    language_mode = "5",
     deps = [
         "//Common/Code",
         "//Sources/Greeter",

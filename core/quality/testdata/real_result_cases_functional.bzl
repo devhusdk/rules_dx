@@ -1,6 +1,6 @@
 """Real-result cases for OCaml and Haskell tools."""
 
-load(":real_result_case_kinds.bzl", "split_case")
+load(":real_result_case_kinds.bzl", "split_case", "typecheck_case")
 
 visibility("private")
 
@@ -95,6 +95,7 @@ FUNCTIONAL_CASES = [
         "absent": ["Defined but not used", "Fatal error"],
         "linux_arm64": True,
         "macos_arm64": True,
+        "windows_arm64": True,
         "windows_x86_64": True,
     },
     {
@@ -108,6 +109,7 @@ FUNCTIONAL_CASES = [
         "absent": [],
         "linux_arm64": True,
         "macos_arm64": True,
+        "windows_arm64": True,
         "windows_x86_64": True,
     },
     {
@@ -146,6 +148,7 @@ FUNCTIONAL_CASES = [
         "class": "haskell",
         "contains": [],
         "absent": ["is unused"],
+        "windows_arm64": True,
         "windows_x86_64": True,
     },
     {
@@ -157,6 +160,7 @@ FUNCTIONAL_CASES = [
         "class": "haskell",
         "contains": ["unused is unused"],
         "absent": [],
+        "windows_arm64": True,
         "windows_x86_64": True,
     },
     {
@@ -168,8 +172,11 @@ FUNCTIONAL_CASES = [
         "class": "haskell",
         "contains": ["unused is unused"],
         "absent": ["Fatal error", "idle is unused"],
+        "windows_arm64": True,
         "windows_x86_64": True,
     },
+    typecheck_case("ghc", "haskell", "ignored", "//core/quality/testdata/haskell_owned:ignored", ["Defined but not used", "reported"], ["Data.List", "Fatal error"]),
+    typecheck_case("ocaml", "ocaml", "ignored", "//core/quality/testdata/ocaml_owned:ignored", ["unused variable reported_value"], ["unused variable hushed_value", "Fatal error"]),
     split_case("hlint", "lint", "haskell", "clean", "//core/quality/testdata/split_sources:haskell_clean", "core/quality/testdata/split_sources/Clean.hs", "Avoid partial function"),
     split_case("hlint", "lint", "haskell", "dirty", "//core/quality/testdata/split_sources:haskell_dirty", "core/quality/testdata/split_sources/Dirty.hs", "Avoid partial function"),
     split_case("ormolu", "format", "haskell", "clean", "//core/quality/testdata/split_sources:haskell_clean", "core/quality/testdata/split_sources/Clean.hs", "file is not formatted"),

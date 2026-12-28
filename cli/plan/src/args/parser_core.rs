@@ -15,6 +15,8 @@ fn plain_words(command: Command) -> Vec<String> {
         Command::Watch => words.extend(strings(&["run", "//:demo"])),
         Command::Completion => words.push("bash".to_owned()),
         Command::Add | Command::Remove => words.push("crates:anyhow".to_owned()),
+        Command::Config => words.extend(strings(&["diff", "ruff"])),
+        Command::Clean => words.push("--disk".to_owned()),
         Command::Security
         | Command::License
         | Command::Lint
@@ -26,8 +28,6 @@ fn plain_words(command: Command) -> Vec<String> {
         | Command::Coverage
         | Command::Bench
         | Command::Check
-        | Command::Clean
-        | Command::Lock
         | Command::Update
         | Command::Sync
         | Command::Init
@@ -35,9 +35,7 @@ fn plain_words(command: Command) -> Vec<String> {
         | Command::Docs
         | Command::Worktree
         | Command::Fuzz
-        | Command::Config
-        | Command::Fetch
-        | Command::Explain => {}
+        | Command::Fetch => {}
     }
     words
 }
@@ -235,24 +233,6 @@ fn bazel_options_forward_verbatim_after_separator() {
     assert_eq!(
         got.bazel_options,
         strings(&["--jobs=4", "--", "nokeep_going"])
-    );
-}
-
-#[test]
-fn breaking_against_sets_the_rules_dx_qualified_flag() {
-    let got = parse(&strings(&[
-        "lint",
-        "--breaking-against=origin/main",
-        "--",
-        "--jobs=4",
-    ]))
-    .expect("parse");
-    assert_eq!(
-        got.bazel_options,
-        strings(&[
-            "--@rules_dx//config:buf_breaking_against=origin/main",
-            "--jobs=4",
-        ])
     );
 }
 
@@ -468,63 +448,6 @@ fn accept_needs_a_reason_and_an_expiry() {
                 "{command} {flag}"
             );
         }
-    }
-}
-
-#[test]
-fn verify_takes_a_repository_and_nothing_to_scan() {
-    let verify = ["security", "--verify=dx.tar.gz", "--repo=owner/name"];
-    let got = parse(&strings(
-        &[&verify[..], &["--bundle=dx.sigstore.json"]].concat(),
-    ))
-    .expect("verify parses");
-    assert_eq!(got.verify.as_deref(), Some("dx.tar.gz"));
-    assert_eq!(got.repo.as_deref(), Some("owner/name"));
-    assert_eq!(got.bundle.as_deref(), Some("dx.sigstore.json"));
-    assert_eq!(
-        parse(&strings(&["security", "--verify=dx.tar.gz"])),
-        Err(ArgsError::MissingValue {
-            option: "--repo <owner/name>".to_owned(),
-        })
-    );
-    let scanning = "--verify with scopes, --here, --fail-on or --report";
-    for (words, option) in [
-        (
-            vec!["security", "--repo=owner/name"],
-            "--repo without --verify",
-        ),
-        (
-            vec!["security", "--bundle=dx.sigstore.json"],
-            "--bundle without --verify",
-        ),
-        (
-            [
-                &verify[..],
-                &["--accept=x", "--reason=r", "--expires=2999-01-01"],
-            ]
-            .concat(),
-            "--verify with --accept",
-        ),
-        ([&verify[..], &["//pkg:target"]].concat(), scanning),
-        ([&verify[..], &["--here"]].concat(), scanning),
-        ([&verify[..], &["--fail-on=error"]].concat(), scanning),
-        (
-            [&verify[..], &["--report=sarif=out.sarif"]].concat(),
-            scanning,
-        ),
-        (
-            [&verify[..], &["--", "--jobs=4"]].concat(),
-            "--verify with -- bazel-options",
-        ),
-    ] {
-        assert_eq!(
-            parse(&strings(&words)),
-            Err(ArgsError::UnsupportedOption {
-                command: "security",
-                option: option.to_owned(),
-            }),
-            "{words:?}"
-        );
     }
 }
 

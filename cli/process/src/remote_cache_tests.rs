@@ -26,7 +26,7 @@ fn resolve(env: &[(&str, &str)], files: &[(&Path, &str)]) -> RemoteState {
     RemoteState::resolve(
         buildbuddy(),
         &|name| env.get(name).cloned(),
-        &|path| files.get(path).cloned(),
+        &|path| Ok(files.get(path).cloned()),
         || false,
     )
     .expect("state")
@@ -134,7 +134,7 @@ fn the_environment_wins_over_the_key_file_and_a_blank_file_counts_as_missing() {
         let mut state = RemoteState::resolve(
             RemoteCache::new(URL.to_owned(), header, false),
             &|_| None,
-            &|_| None,
+            &|_| Ok(None),
             || true,
         )
         .expect("state");
@@ -216,10 +216,17 @@ fn reachability_is_asked_every_time() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let mut state = resolve(&[], &[]);
     state.host = "127.0.0.1".to_owned();
-    state.port = listener.local_addr().unwrap().port();
-    assert!(state.reachable());
-    drop(listener);
-    assert!(!state.reachable());
+    let listening = listener.local_addr().unwrap();
+    let client = TcpStream::connect(listening).unwrap();
+    let not_listening = client.local_addr().unwrap();
+    for (address, reachable) in [
+        (not_listening, false),
+        (listening, true),
+        (not_listening, false),
+    ] {
+        state.port = address.port();
+        assert_eq!(state.reachable(), reachable, "{address}");
+    }
 }
 
 fn keyed_state(port: u16) -> RemoteState {
@@ -229,7 +236,7 @@ fn keyed_state(port: u16) -> RemoteState {
         false,
     );
     let env = |name: &str| (name == KEY_ENV).then(|| "k3y".to_owned());
-    RemoteState::resolve(cache, &env, &|_| None, || false).expect("state")
+    RemoteState::resolve(cache, &env, &|_| Ok(None), || false).expect("state")
 }
 
 fn checked(port: u16, key: &str) -> RemoteState {

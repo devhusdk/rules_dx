@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use dx_lock::{Download, Error, Outcome, Spec};
+    use dx_lock::{Download, Error, Fetch, Lock, Outcome, Resolver as _, Spec};
     use dx_lock_testing::FixtureFetch;
     use lua_lock::{BASE, Lua};
     use serde_json as _;
@@ -278,5 +278,196 @@ build = {
             leaf["extra"]["lua_modules"],
             serde_json::json!({ "leaf.init": "leaf/init.lua" })
         );
+    }
+
+    struct Registry(&'static [(&'static str, &'static str, &'static str)]);
+
+    impl Download for Registry {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            if url.ends_with("/manifest-5.5.json") {
+                let mut index = serde_json::json!({ "repository": {} });
+                for (rock, version, _) in self.0 {
+                    index["repository"][rock][version] = serde_json::json!([]);
+                }
+                return Ok(index.to_string().into_bytes());
+            }
+            self.0
+                .iter()
+                .find(|(rock, version, _)| url.ends_with(&format!("/{rock}-{version}.rockspec")))
+                .map(|(rock, version, rest)| {
+                    format!(
+                        "package = \"{rock}\"\nversion = \"{version}\"\nsource = {{ url = \"https://example.com/{rock}-{version}.tar.gz\" }}\nbuild = {{ type = \"builtin\", modules = {{ {rock} = \"{rock}.lua\" }} }}\n{rest}\n"
+                    )
+                    .into_bytes()
+                })
+                .ok_or_else(|| Error::new(format!("unexpected download of {url}")))
+        }
+    }
+
+    impl Fetch for Registry {
+        fn sha256(&self, _url: &str) -> Result<String, Error> {
+            Ok("0".repeat(64))
+        }
+    }
+
+    fn app(dependencies: &str) -> String {
+        format!("package = \"app\"\nversion = \"0.0-0\"\ndependencies = {{ {dependencies} }}\n")
+    }
+
+    fn relock(dir: &Path, site: &Registry) -> Result<(Lock, Vec<String>), Error> {
+        let hub = dx_families::hub("luarocks").expect("luarocks is registered");
+        let spec = Spec::from(hub);
+        let lua = Lua::new(&spec, BASE, site);
+        let _outcome = dx_lock_testing::lock(&spec, dir, &lua, site)?;
+        let text = fs::read_to_string(dir.join("luarocks.lock.json")).expect("lock");
+        let lock = Lock::from_json(&text).expect("a valid lock");
+        let warnings = lua.warnings(&lock);
+        Ok((lock, warnings))
+    }
+
+    fn versions(lock: &Lock) -> Vec<String> {
+        lock.packages
+            .iter()
+            .map(|package| format!("{} {}", package.name, package.version))
+            .collect()
+    }
+
+    #[test]
+    fn the_order_of_the_dependencies_does_not_change_the_lock() {
+        let site = Registry(&[
+            ("lfs", "1.7.1-1", ""),
+            ("lfs", "1.8.0-1", ""),
+            ("penlight", "1.14.0-1", "dependencies = { \"lfs\" }"),
+        ]);
+        for dependencies in [
+            "\"lfs ~> 1.7\", \"penlight\"",
+            "\"penlight\", \"lfs ~> 1.7\"",
+        ] {
+            let dir = set(&app(dependencies));
+            let (lock, _) = relock(dir.path(), &site).expect(dependencies);
+            assert_eq!(
+                versions(&lock),
+                ["lfs 1.7.1-1", "penlight 1.14.0-1"],
+                "{dependencies}"
+            );
+        }
+    }
+
+    const BOUNDED: Registry = Registry(&[
+        ("leaf", "1.2-0", ""),
+        ("leaf", "2.0-0", ""),
+        ("mid", "2.0-1", "dependencies = { \"leaf >= 1.0\" }"),
+        (
+            "mid",
+            "2.1-1",
+            "dependencies = { \"leaf >= 1.0\", \"leaf < 2\" }",
+        ),
+    ]);
+
+    #[test]
+    fn a_kept_rock_keeps_the_bounds_on_its_dependencies() {
+        for is_older in [false, true] {
+            let dir = set(&app("\"mid ~> 2\""));
+            let (mut lock, _) = relock(dir.path(), &BOUNDED).expect("locked");
+            assert_eq!(versions(&lock), ["leaf 1.2-0", "mid 2.1-1"]);
+            if is_older {
+                for package in &mut lock.packages {
+                    let _requirements = package.extra.remove("lua_deps");
+                }
+                dx_testing::write(&dir.path().join("luarocks.lock.json"), lock.to_bytes());
+            }
+            let manifest = dir.path().join("app.rockspec");
+            dx_testing::write(&manifest, app("\"mid == 2.1\", \"leaf >= 2\""));
+            let error = relock(dir.path(), &BOUNDED)
+                .expect_err("mid 2.1 excludes leaf 2")
+                .to_string();
+            for part in [
+                "mid 2.1-1 needs leaf >= 1.0, < 2",
+                "app.rockspec needs leaf >= 2",
+            ] {
+                assert!(error.contains(part), "{error}");
+            }
+            dx_testing::write(&manifest, app("\"mid ~> 2\", \"leaf >= 2\""));
+            let (moved, _) = relock(dir.path(), &BOUNDED).expect("mid 2.0 allows leaf 2");
+            assert_eq!(versions(&moved), ["leaf 2.0-0", "mid 2.0-1"]);
+        }
+    }
+
+    #[test]
+    fn a_later_bound_moves_a_rock_that_is_already_chosen() {
+        let site = Registry(&[
+            ("a", "1.0-1", "dependencies = { \"c\" }"),
+            ("b", "1.0-1", "dependencies = { \"shared\" }"),
+            ("c", "1.0-1", "dependencies = { \"d\" }"),
+            ("d", "1.0-1", "dependencies = { \"shared < 2\" }"),
+            ("other", "1.0-1", ""),
+            ("other", "2.0-1", ""),
+            ("shared", "1.0-1", ""),
+            ("shared", "2.0-1", ""),
+        ]);
+        let dir = set(&app("\"a\", \"b\", \"other\""));
+        let (lock, _) = relock(dir.path(), &site).expect("locked");
+        assert_eq!(
+            versions(&lock),
+            [
+                "a 1.0-1",
+                "b 1.0-1",
+                "c 1.0-1",
+                "d 1.0-1",
+                "other 2.0-1",
+                "shared 1.0-1"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_rock_that_cannot_be_built_is_passed_over_only_while_another_choice_is_tried() {
+        let site = Registry(&[
+            ("leaf", "2.0-0", ""),
+            ("mid", "1.0-1", "dependencies = { \"leaf\" }"),
+            ("mid", "2.0-1", "build.type = \"cmake\""),
+            ("mid", "3.0-1", "dependencies = { \"leaf < 2\" }"),
+        ]);
+        let dir = set(&app("\"mid\", \"leaf\""));
+        let (lock, _) = relock(dir.path(), &site).expect("locked");
+        assert_eq!(versions(&lock), ["leaf 2.0-0", "mid 1.0-1"]);
+        let unbuildable = set(&app("\"mid < 3\""));
+        let error = relock(unbuildable.path(), &site)
+            .expect_err("refused")
+            .to_string();
+        assert!(
+            error.contains("build.type cmake is not supported"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_platform_dependency_that_is_not_locked_is_a_warning() {
+        let site = Registry(&[
+            (
+                "mid",
+                "1.0-1",
+                "dependencies = { platforms = { windows = { \"winapi\" }, unix = { \"term >= 2\" } } }",
+            ),
+            ("term", "2.0-1", ""),
+        ]);
+        let dir = set(&app(
+            "\"mid\", \"term\", platforms = { unix = { \"luaposix >= 35\", \"term\" }, macosx = { \"term < 2\" } }",
+        ));
+        for _ in 0..2 {
+            let (lock, warnings) = relock(dir.path(), &site).expect("locked");
+            assert_eq!(versions(&lock), ["mid 1.0-1", "term 2.0-1"]);
+            assert_eq!(warnings.len(), 3, "{warnings:?}");
+            for (warning, start) in warnings.iter().zip([
+                "app.rockspec needs luaposix >= 35 on unix",
+                "app.rockspec needs term < 2 on macosx",
+                "mid 1.0-1 needs winapi on windows",
+            ]) {
+                assert!(warning.starts_with(start), "{warnings:?}");
+            }
+            let manifest = dir.path().join("app.rockspec");
+            let text = fs::read_to_string(&manifest).expect("manifest");
+            dx_testing::write(&manifest, format!("{text}\n"));
+        }
     }
 }

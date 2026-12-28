@@ -11,7 +11,6 @@ pub const CODEGEN: &str = "@rules_dx//dx:codegen";
 pub const COMMAND_TARGETS: &[&str] = &[
     GENERATE,
     GENERATE_CHECK,
-    COSIGN,
     GITLEAKS,
     TRIVY,
     UV,
@@ -20,7 +19,6 @@ pub const COMMAND_TARGETS: &[&str] = &[
     CODEGEN,
     DOCS_SCOPE_TOOLS,
 ];
-pub const COSIGN: &str = "@rules_dx//deploy/private/release/cosign:cosign";
 pub const DOCS_SCOPE_TOOLS: &str = "@rules_dx//tools/docs/site/mdbook:scope_tools";
 pub const DX: &str = "@rules_dx//dx/launch:dx";
 pub const ENV: &str = "@rules_dx//dx:env";

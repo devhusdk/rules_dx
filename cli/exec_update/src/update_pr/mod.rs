@@ -1,6 +1,7 @@
 mod child_exits;
 mod command;
 mod export;
+mod moved_locks;
 mod pull_request;
 mod report;
 #[cfg(test)]
@@ -33,6 +34,7 @@ use core::mem;
 use core::time::Duration;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
+use dx_adopt::dependency_sets::ResolvedSet;
 use dx_adopt::dependency_sets::Selection;
 use dx_audit::advisory;
 use dx_audit::advisory_live;
@@ -109,6 +111,7 @@ struct Rules<'run> {
     max_prs: usize,
     patches: PatchDrops,
     report: &'run dyn Fn(&Outcome),
+    sets: Vec<ResolvedSet>,
 }
 
 type Step<'input> = dyn FnMut(&[String]) -> Result<(), DxError> + 'input;
@@ -307,6 +310,7 @@ fn run(
         max_prs: invocation.max_prs.map_or(DEFAULT_MAX_PRS, usize::from),
         patches,
         report: &report,
+        sets: resolved.iter().map(|target| target.set.clone()).collect(),
     };
     let plans = plan(&items, &package_set_names(resolved, &builtins));
     let locks = lock_paths(resolved);

@@ -126,25 +126,16 @@ pub fn merged_by<K: Ord>(
             .filter(|_| !everywhere)
             .flat_map(|(_, package)| package.groups.iter().cloned())
             .collect();
-        asked.sort_by_cached_key(|(_, package)| order(&package.requirement));
+        asked.sort_by_cached_key(|(_, package)| {
+            (order(&package.requirement), package.options.len())
+        });
         let Some((from, mut taken)) = asked.pop() else {
             continue;
         };
         unmoved.extend(
             asked
                 .into_iter()
-                .filter(|(_, other)| {
-                    !other.requirement.is_empty() && other.requirement != taken.requirement
-                })
-                .map(|(file, other)| Unmoved {
-                    file,
-                    line: other.line,
-                    next: format!(
-                        "{from} asks for {}, which the import took",
-                        taken.requirement
-                    ),
-                    what: format!("{} {}", other.name, other.requirement),
-                }),
+                .filter_map(|(file, other)| lost(&from, &taken, file, &other)),
         );
         taken.groups = groups;
         packages.push(taken);
@@ -153,6 +144,37 @@ pub fn merged_by<K: Ord>(
         (&left.groups, &left.name, &left.when).cmp(&(&right.groups, &right.name, &right.when))
     });
     (packages, unmoved)
+}
+
+fn lost(from: &str, taken: &Package, file: String, other: &Package) -> Option<Unmoved> {
+    let options: Vec<&str> = other
+        .options
+        .iter()
+        .filter(|option| !taken.options.contains(option))
+        .map(String::as_str)
+        .collect();
+    let (next, what) = if !other.requirement.is_empty() && other.requirement != taken.requirement {
+        (
+            format!(
+                "{from} asks for {}, which the import took",
+                taken.requirement
+            ),
+            format!("{} {}", other.name, other.requirement),
+        )
+    } else if options.is_empty() {
+        return None;
+    } else {
+        (
+            format!("the import took the entry of {from}; add them there if you need them"),
+            format!("the options {} of {}", options.join(", "), other.name),
+        )
+    };
+    Some(Unmoved {
+        file,
+        line: other.line,
+        next,
+        what,
+    })
 }
 
 fn newest(requirement: &str) -> Vec<u64> {
@@ -278,6 +300,49 @@ mod tests {
             let unmoved: Vec<String> = unmoved
                 .iter()
                 .map(|entry| format!("{}: {}; {}", entry.file, entry.what, entry.next))
+                .collect();
+            assert_eq!(unmoved, left);
+        }
+    }
+
+    #[test]
+    fn options_that_the_kept_entry_lacks_are_kept_or_named() {
+        let with = |options: &[&str]| Package {
+            options: options.iter().map(|&option| option.to_owned()).collect(),
+            ..package("plug", "~> 1.15", &[])
+        };
+        for (first, second, kept, left) in [
+            (
+                &["override: true"][..],
+                &[][..],
+                &["override: true"][..],
+                &[][..],
+            ),
+            (&[], &["override: true"], &["override: true"], &[]),
+            (
+                &["runtime: false"],
+                &["override: true"],
+                &["override: true"],
+                &["a: the options runtime: false of plug"],
+            ),
+        ] {
+            let projects = [("a", with(first)), ("b", with(second))]
+                .map(|(file, found)| {
+                    (
+                        file.to_owned(),
+                        Project {
+                            packages: vec![found],
+                            ..Project::default()
+                        },
+                    )
+                })
+                .into();
+            let (merged, unmoved) = merged(projects, Listed::Once);
+            let options: Vec<&[String]> = merged.iter().map(|found| &*found.options).collect();
+            assert_eq!(options, [kept]);
+            let unmoved: Vec<String> = unmoved
+                .iter()
+                .map(|entry| format!("{}: {}", entry.file, entry.what))
                 .collect();
             assert_eq!(unmoved, left);
         }

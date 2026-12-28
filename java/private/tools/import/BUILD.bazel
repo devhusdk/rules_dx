@@ -52,6 +52,7 @@ rust_library(
     name = "java_import_lib",
     srcs = [
         "src/builds.rs",
+        "src/bundles.rs",
         "src/catalog.rs",
         "src/gradle.rs",
         "src/lib.rs",

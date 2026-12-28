@@ -21,6 +21,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/bazelbuild/buildtools/build"
+	"golang.org/x/net/html/charset"
 )
 
 type Reporter interface {
@@ -521,6 +522,8 @@ func singleFileOwns(args language.GenerateArgs, generated map[string]bool) func(
 
 var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
 
+var utf16Marks = map[string]string{"\xff\xfe": "utf-16le", "\xfe\xff": "utf-16be"}
+
 func StripBOM(content []byte) []byte {
 	return bytes.TrimPrefix(content, utf8BOM)
 }
@@ -534,6 +537,20 @@ func ReadSource(path string) ([]byte, error) {
 		return nil, err
 	}
 	return StripBOM(content), nil
+}
+
+func ReadText(path string) ([]byte, error) {
+	content, err := ReadSource(path)
+	if err != nil {
+		return nil, err
+	}
+	for mark, label := range utf16Marks {
+		if text, ok := bytes.CutPrefix(content, []byte(mark)); ok {
+			encoding, _ := charset.Lookup(label)
+			return encoding.NewDecoder().Bytes(text)
+		}
+	}
+	return content, nil
 }
 
 func ReadOptional(path string) ([]byte, error) {
@@ -677,6 +694,7 @@ type SingleDirSpec struct {
 	WrapFiles     func(files, imports []string) any
 	Mentions      func(content []byte) []string
 	Siblings      func(content []byte) map[string]string
+	Declares      func(content []byte) string
 	Tests         *TestSpec
 	SharedTests   map[string]bool
 	Binaries      *BinarySpec
@@ -1537,6 +1555,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		var peers [][]resolve.FindResult
 		var with []label.Label
 		found, asset := "", ref.Relative && ref.Ext != ""
+		aliased := ""
 		if spec.Find != nil {
 			lk := spec.Find(c, ix, ref)
 			if lk.HasOverride {
@@ -1555,7 +1574,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 				keepOfStdLib(name)
 				continue
 			}
-			matches, with, found, asset = lk.Matches, lk.With, lk.Hint, asset || lk.Asset
+			matches, with, found, asset, aliased = lk.Matches, lk.With, lk.Hint, asset || lk.Asset, lk.Package
 		} else {
 			own, done := lookupOwn(c, ix, spec, ref, from, add)
 			if done {
@@ -1603,7 +1622,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		hint := ""
 		if spec.External != nil && !ref.Relative {
 			var ext []label.Label
-			ext, hint = spec.External(name)
+			ext, hint = spec.External(cmp.Or(aliased, name))
 			// Why: a written dep of another repository that has the name of the import provides it; next to a lock only when it is not a package of a hub, which can be a left-over of an old lock.
 			hub := func(dep label.Label) bool { return dep.Pkg != "" }
 			if keepWritten(func(dep label.Label) bool {
@@ -1613,6 +1632,11 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 			}
 			switch {
 			case len(ext) == 1:
+				if aliased != "" {
+					for _, dep := range with {
+						add(dep)
+					}
+				}
 				if spec.SharedNames {
 					indexed := func(imp string) []resolve.FindResult {
 						return ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: spec.LanguageName, Imp: imp}, spec.LanguageName)
@@ -1658,7 +1682,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 		}
 		hint = cmp.Or(found, hint)
 		if hint == "" && !ref.Relative && spec.MissingExternalHint != nil {
-			hint = spec.MissingExternalHint(from.Pkg, name)
+			hint = spec.MissingExternalHint(from.Pkg, cmp.Or(aliased, name))
 		}
 		placed = false
 		if optional(ref) {

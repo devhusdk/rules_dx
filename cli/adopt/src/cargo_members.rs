@@ -18,6 +18,7 @@ use crate::module_pin::{
 use crate::source_tree::{Listing, SourceTree};
 
 const DEFAULT_MEMBERS: &str = "default-members";
+const GITMODULES: &str = ".gitmodules";
 const LOCK: &str = "Cargo.lock";
 const MANIFEST: &str = "Cargo.toml";
 
@@ -26,6 +27,7 @@ pub struct CargoMembers {
     pub added: Vec<String>,
     pub edit: ModuleEdit,
     pub gone: Vec<String>,
+    pub unchecked: Vec<String>,
 }
 
 fn clean(path: &str) -> &str {
@@ -180,6 +182,31 @@ fn is_gone(root: &Path, member: &str) -> Result<bool, AdoptError> {
     Ok(if_exists(fs::metadata(root.join(&rel)))
         .map_err(read_error(root, &rel))?
         .is_none())
+}
+
+fn submodules(root: &Path) -> Result<Vec<String>, AdoptError> {
+    Ok(read_if_exists(root, GITMODULES)?
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .filter(|(key, _)| key.trim() == "path")
+        .map(|(_, path)| clean(path.trim().trim_matches('"')).to_owned())
+        .collect())
+}
+
+fn unchecked_submodule<'a>(
+    root: &Path,
+    submodules: &'a [String],
+    member: &str,
+) -> Result<Option<&'a String>, AdoptError> {
+    let Some(submodule) = submodules.iter().find(|path| under(member, path)) else {
+        return Ok(None);
+    };
+    let rel = in_dir(submodule, ".git");
+    let checked_out = if_exists(fs::symlink_metadata(root.join(&rel)))
+        .map_err(read_error(root, &rel))?
+        .is_some();
+    Ok((!checked_out).then_some(submodule))
 }
 
 fn prefix(member: &Value) -> String {
@@ -407,13 +434,21 @@ pub fn plan_cargo_members(tree: &SourceTree) -> Result<Option<CargoMembers>, Ado
     };
     let members = paths(workspace, "members");
     let added = missing(tree, &members, &paths(workspace, "exclude"))?;
+    let submodules = submodules(root)?;
     let mut gone = Vec::new();
+    let mut unchecked = BTreeSet::new();
     for member in members.into_iter().chain(paths(workspace, DEFAULT_MEMBERS)) {
-        if !gone.contains(&member) && is_gone(root, &member)? {
-            gone.push(member);
+        if gone.contains(&member) || !is_gone(root, &member)? {
+            continue;
+        }
+        match unchecked_submodule(root, &submodules, &member)? {
+            Some(submodule) => {
+                let _new = unchecked.insert(submodule.clone());
+            }
+            None => gone.push(member),
         }
     }
-    if added.is_empty() && gone.is_empty() {
+    if added.is_empty() && gone.is_empty() && unchecked.is_empty() {
         return Ok(None);
     }
     drop_gone(workspace, "members", &gone);
@@ -445,6 +480,7 @@ pub fn plan_cargo_members(tree: &SourceTree) -> Result<Option<CargoMembers>, Ado
             path: MANIFEST.to_owned(),
         },
         gone,
+        unchecked: unchecked.into_iter().collect(),
     }))
 }
 
@@ -735,6 +771,25 @@ mod tests {
             assert_eq!(members.edit.new, table(new), "{old}");
             assert_eq!(members.gone, ["b"], "{old}");
         }
+    }
+
+    #[test]
+    fn a_member_in_a_submodule_that_is_not_checked_out_is_kept() {
+        let root = "[workspace]\nmembers = [\"libs/foo\", \"vendor/bar/crate\", \"old/gone\"]\n";
+        let modules = "[submodule \"foo\"]\n\tpath = libs/foo\n[submodule \"bar\"]\n\tpath = vendor/bar\n[submodule \"old\"]\n\tpath = old\n";
+        let members = plan(&[
+            ("Cargo.toml", root),
+            (".gitmodules", modules),
+            ("old/.git", "gitdir: ../.git/modules/old\n"),
+        ])
+        .expect("plan")
+        .expect("members");
+        assert_eq!(members.unchecked, ["libs/foo", "vendor/bar"]);
+        assert_eq!(members.gone, ["old/gone"]);
+        assert_eq!(
+            members.edit.new,
+            "[workspace]\nmembers = [\"libs/foo\", \"vendor/bar/crate\"]\n"
+        );
     }
 
     #[test]

@@ -14,7 +14,6 @@ pub fn sync_preset(invocation: &Invocation, tree: &SourceTree, err: &mut dyn Wri
             | Command::Status
             | Command::Upgrade
             | Command::Completion
-            | Command::Explain
             | Command::Worktree
     ) || !workspace.join("MODULE.bazel").is_file()
     {
@@ -77,14 +76,7 @@ mod tests {
 
     #[test]
     fn init_status_upgrade_completion_explain_and_worktree_do_not_write() {
-        for command in [
-            "init",
-            "status",
-            "upgrade",
-            "completion",
-            "explain",
-            "worktree",
-        ] {
+        for command in ["init", "status", "upgrade", "completion", "worktree"] {
             let scratch = workspace(true);
             drop(run(command, scratch.path()));
             assert!(!scratch.path().join(".dx").exists(), "{command}");

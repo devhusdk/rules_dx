@@ -1,8 +1,9 @@
-"""Tests that a recipe's actions do not depend on the command line's target and host flags, that FAMILIES names prebuilt tools, that no recipe action takes the host's Xcode, and that source mode builds a prebuilt tool from source."""
+"""Tests that a recipe's actions do not depend on the command line's target and host flags, that FAMILIES names prebuilt tools, that no recipe action takes the host's Xcode, that recipes share the tools they build, and that source mode builds a prebuilt tool from source."""
 
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cli/prebuilt:tools.bzl", "PREBUILT_TOOLS")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load(":recipe.bzl", "ANY_HOST", "FAMILIES", "RecipeSourcesInfo", "recipe_keys", "recipe_name", "sources_aspect")
 
@@ -125,8 +126,43 @@ def _ready_made_program(env, target):
 
 _ready_made_program_test = target_test(_ready_made_program)
 
-def recipe_config_tests(name, tools, recipes):
-    """Declares, per recipe of tools, a test that it runs the same actions under a plain and a dirty command line, the FAMILIES test, and the test that no action of recipes takes the host's Xcode, which only a macOS host can show."""
+_BundleRootInfo = provider(
+    doc = "Output root of the bundle tool of a recipe.",
+    fields = {"root": "Path of the output root."},
+)
+
+def _bundle_root_aspect_impl(_target, ctx):
+    if hasattr(ctx.rule.attr, "build"):
+        return [ctx.rule.attr.build[_BundleRootInfo]]
+    return [_BundleRootInfo(root = ctx.rule.attr._bundle[DefaultInfo].files_to_run.executable.root.path)]
+
+_bundle_root_aspect = aspect(
+    implementation = _bundle_root_aspect_impl,
+    attr_aspects = ["build"],
+)
+
+_BundleRootsInfo = provider(
+    doc = "Output root of the bundle tool of each recipe.",
+    fields = {"roots": "List of the output roots, one per recipe."},
+)
+
+def _bundle_roots_impl(ctx):
+    return [_BundleRootsInfo(roots = [recipe[_BundleRootInfo].root for recipe in ctx.attr.recipes])]
+
+_bundle_roots = rule(
+    implementation = _bundle_roots_impl,
+    attrs = {"recipes": attr.label_list(mandatory = True, aspects = [_bundle_root_aspect])},
+)
+
+def _shared_tools(env, target):
+    roots = target[_BundleRootsInfo].roots
+    asserts.true(env, all(roots), "a bundle tool has no output root: " + repr(roots))
+    asserts.equals(env, [roots[0]] * len(roots), roots, "recipes build their tools once each")
+
+_shared_tools_test = target_test(_shared_tools)
+
+def recipe_config_tests(name, tools, recipes, shared):
+    """Declares, per recipe of tools, a test that it runs the same actions under a plain and a dirty command line, the FAMILIES test, and the test that no action of recipes takes the host's Xcode, which only a macOS host can show, the test that a program given as a file is not a source of the recipe, and the test that the shared recipes, which build on ANY_HOST, build their tools in one configuration."""
     tests = []
     for tool in tools:
         for key in recipe_keys(tool):
@@ -149,7 +185,14 @@ def recipe_config_tests(name, tools, recipes):
     run_binary(name = name + "_runs_a_file", srcs = ["//:LICENSE"], outs = [name + "_ran"], tool = "build.sh", tags = ["manual"], testonly = True)
     _closure(name = name + "_closure", of = ":" + name + "_runs_a_file", tags = ["manual"], testonly = True)
     _ready_made_program_test(name = name + "_ready_made_program", size = "small", target_under_test = ":" + name + "_closure")
-    native.test_suite(name = name, tests = tests + [":" + name + suffix for suffix in ["_families", "_no_xcode", "_ready_made_program"]])
+    _bundle_roots(name = name + "_bundle_roots", recipes = shared, tags = ["manual"], testonly = True)
+    _shared_tools_test(
+        name = name + "_shared_tools",
+        size = "small",
+        target_compatible_with = platform_constraints(ANY_HOST),
+        target_under_test = ":" + name + "_bundle_roots",
+    )
+    native.test_suite(name = name, tests = tests + [":" + name + suffix for suffix in ["_families", "_no_xcode", "_ready_made_program", "_shared_tools"]])
 
 def _source_mode_impl(ctx):
     env = analysistest.begin(ctx)

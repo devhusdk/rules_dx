@@ -22,7 +22,6 @@ load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_dec
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
 load("//core/modules:versions.bzl", "RUST_EDITION")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "single_target")
-load("//deploy/private:sbom.bzl", "dx_sbom")
 load("//rust/private/quality:checks.bzl", "RUST_CHECKS", "RUST_SOURCE_SPECS")
 load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_lint_tests", "rust_target_lint", "with_lint_hosts")
@@ -365,7 +364,6 @@ def rust_binary(
     """Minimal wrapper over rust_binary. runtime_dlls are symlinked next to the executable. edition defaults to 2024; crate_name defaults to the target name with - and / as _. srcs is required. allow_unsafe_code = True lets the crate use unsafe code."""
     _declare_binary(name, srcs = srcs, crate_name = crate_name, edition = edition, visibility = visibility, runtime_dlls = runtime_dlls, allow_unsafe_code = allow_unsafe_code, **kwargs)
     dx_debug_symbols(name, kwargs, visibility = visibility)
-    dx_sbom(name, [":" + name], kwargs, visibility = visibility)
 
 _TEST_HARNESS = Label("//rust/private/tools/test_harness")
 
@@ -427,7 +425,9 @@ def rust_test(
         return
     shard_count = kwargs.get("shard_count")
     sharded = type(shard_count) == "int" and shard_count > 1
-    if sharded:
+    absolute_binaries = bool(cargo_binaries) and kwargs.get("use_libtest_harness") == False and "DX_RUNTIME_TOOL" not in (kwargs.get("env") or {})
+    launched = sharded or absolute_binaries
+    if launched:
         kwargs["env"] = (kwargs.get("env") or {}) | {"DX_RUNTIME_TOOL": "shard_runner"}
     kwargs = rust_target_lint(name, cross_lint_compile_only(kwargs))
     upstream_kwargs = _with_test_harness(rust_libstdcxx_upstream(kwargs, link = True))
@@ -442,7 +442,7 @@ def rust_test(
         forward_kwargs["coverage_lib"] = coverage_lib
     if runtime_dlls != None:
         forward_kwargs["runtime_dlls"] = runtime_dlls
-    if sharded:
+    if launched:
         forward_kwargs["shard_runner"] = Label("@dx_prebuilt//:runtime")
     dx_wrap_test(name, _rust_test, _rust_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, extra_forward_kwargs = forward_kwargs, upstream_env = True, checks = RUST_CHECKS, **kwargs)
 

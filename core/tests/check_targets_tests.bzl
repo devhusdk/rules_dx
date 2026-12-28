@@ -25,9 +25,12 @@ def _declared(macro, name = "x", checked = True, **kwargs):
     macro(record, name, {kind: record for kind in _KINDS} if checked else None, **kwargs)
     return declared
 
-def _wrapped(wrap):
+def _without_sbom(*_args, **_kwargs):
+    pass
+
+def _wrapped(wrap, **wrap_kwargs):
     def _macro(record, name, checks, **kwargs):
-        wrap(name = name, upstream_rule = record, forward_rule = record, srcs = [], checks = checks, **kwargs)
+        wrap(name = name, upstream_rule = record, forward_rule = record, srcs = [], checks = checks, **(wrap_kwargs | kwargs))
 
     return _macro
 
@@ -44,7 +47,7 @@ def _bench(record, name, checks, **kwargs):
     dx_bench_test(name = name, binary_rule = _binary, runner = record, kwargs = {}, **kwargs)
 
 _MACROS = {
-    "a binary": _wrapped(dx_wrap_binary),
+    "a binary": _wrapped(dx_wrap_binary, declare_sbom = _without_sbom),
     "a direct library": _direct(dx_declare_library),
     "a library": _wrapped(dx_wrap),
     "a plain rule": _direct(dx_declare_checked),

@@ -40,6 +40,7 @@ impl QueryRunner for ImageQueries {
 
 struct Trivy {
     bin: PinnedVar,
+    scan: ChildStatus,
     calls: RefCell<Vec<Vec<String>>>,
     read: RefCell<Vec<(String, String)>>,
 }
@@ -79,6 +80,7 @@ impl Runner for Trivy {
                 }
             }
             fs::write(report, r#"{"Results":[]}"#)?;
+            return Ok(self.scan);
         }
         Ok(ChildStatus::exited(0))
     }
@@ -107,6 +109,7 @@ impl Audit {
                 bin: PinnedVar::Path(temp.path().join("trivy")),
                 calls: RefCell::new(Vec::new()),
                 read: RefCell::new(Vec::new()),
+                scan: ChildStatus::exited(0),
             },
             execroot,
             temp,
@@ -262,5 +265,24 @@ fn a_deploy_target_is_followed_to_its_image_and_a_folder_is_not() {
         let audit = Audit::new();
         assert_eq!(audit.run_in(scopes, &[]).incomplete, None, "{scopes:?}");
         assert_eq!(*audit.queries.expressions.borrow(), [expected]);
+    }
+}
+
+#[test]
+fn a_failed_scan_says_how_trivy_ended() {
+    for (scan, said) in [
+        (ChildStatus::exited(2), "trivy failed with exit 2"),
+        (
+            ChildStatus::signalled(Some(9)),
+            "trivy was killed by signal 9",
+        ),
+    ] {
+        let mut audit = Audit::new();
+        audit.trivy.scan = scan;
+        let incomplete = audit.run().incomplete.expect("the scan failed");
+        assert_eq!(
+            incomplete.message(),
+            format!("failed to scan image //app:a: {said}")
+        );
     }
 }

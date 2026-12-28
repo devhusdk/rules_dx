@@ -312,7 +312,7 @@ fn gate_cases() -> Vec<GateCase> {
             lcov: HALF_LCOV,
             sources: &[],
             shallow: false,
-            git: Vec::new(),
+            git: vec![(1, String::new()); 5],
             minimum: 80,
             code: 1,
             gate: gate("unavailable", unresolved, 80, (0, 0)),
@@ -437,10 +437,9 @@ fn the_changed_line_gate_reports_each_outcome_in_text_and_json() {
             .iter()
             .map(|(error_code, message)| format!("dx: {message} ({})\n", error_code.name()))
             .chain(case.lines.iter().map(|line| format!("dx: {line}\n")))
-            .chain(
-                case.error
-                    .map(|(error_code, _)| format!("{}\n", error_code.next())),
-            )
+            .chain(case.error.map(|(error_code, _)| {
+                format!("{}\n{}\n", error_code.explanation(), error_code.next())
+            }))
             .collect();
         assert_eq!(gate_text, expected, "{}", case.name);
         let (json_code, out, _) = seeded(&case, "json", true).run(&["coverage", "--output=json"]);

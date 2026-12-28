@@ -13,6 +13,7 @@ go_library(
         "demo.go",
         "helper.go",
     ],
+    importpath = "example.test/source_only/pkg/demo",
     visibility = ["//visibility:public"],
 )
 

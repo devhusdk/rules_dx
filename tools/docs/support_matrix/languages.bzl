@@ -26,22 +26,6 @@ TARGET_PLATFORMS = {name: TABLE[name]["owner"] for name in PLATFORM_LABELS if na
 
 SECTIONS = ["languages", "targets", "compilers", "formats"]
 
-API_COMPAT_TOOLS = {
-    "conan_deploy": "not available",
-    "cpan_deploy": "not available",
-    "crates_deploy": "cargo-semver-checks",
-    "github_deploy": "apidiff",
-    "hackage_deploy": "not available",
-    "hex_deploy": "not available",
-    "luarocks_deploy": "not available",
-    "maven_deploy": "japicmp",
-    "npm_deploy": "api-extractor",
-    "nuget_deploy": "Microsoft.DotNet.ApiCompat",
-    "pub_deploy": "dart_apitool",
-    "pypi_deploy": "griffe",
-    "rubygems_deploy": "not available",
-}
-
 ROWS = [
     {"name": "astro", "section": "languages", "title": LANGS["astro"]["title"]},
     {
@@ -348,7 +332,7 @@ LANGUAGES = [
     _language(
         "elixir",
         bench = "elixir_bench",
-        fuzz = _unbuilt("ExFuzz"),
+        fuzz = "elixir_fuzz_test",
         deps = "`hex`",
         doc = struct(tool = "Code.fetch_docs"),
         dead_code = {"elixirc": ["unused variable", "unused function"]},
@@ -356,7 +340,7 @@ LANGUAGES = [
     _language(
         "erlang",
         bench = "erlang_bench",
-        fuzz = _unbuilt("ExFuzz"),
+        fuzz = "erlang_fuzz_test",
         deps = "`hex` from `" + LOCK_REGISTRY["hex"]["lock"] + "`",
         doc = struct(tool = "edoc"),
         dead_code = {"erlc": ["warn_unused_vars", "warn_unused_function"]},
@@ -368,7 +352,7 @@ LANGUAGES = [
     ),
     _language(
         "flutter",
-        bench = _unbuilt("benchmarkWidgets"),
+        bench = "flutter_bench",
         fuzz = gap("`fuzz.dart` runs on the Dart VM, which cannot load Flutter code; use `dart_fuzz_test` for code that does not import Flutter"),
         deps = "`pub`",
         doc = struct(tool = "dart doc"),
@@ -376,7 +360,7 @@ LANGUAGES = [
     ),
     _language(
         "fortran",
-        bench = _unbuilt("benchmark.f"),
+        bench = "fortran_bench",
         fuzz = "fortran_fuzz_test",
         deps = "the `fpm.lock` tag of the `fpm` extension builds the locked packages; `dx security` and `dx license` read it, `dx update` runs the fpm lock step",
         doc = struct(tool = "ford"),
@@ -447,7 +431,7 @@ LANGUAGES = [
     _language(
         "julia",
         bench = "julia_bench",
-        fuzz = _unbuilt("Fuzz.jl"),
+        fuzz = gap("Julia has no coverage-guided fuzzer: Fuzz.jl hashes each input and its result, not the code that ran"),
         deps = "`julia`",
         doc = struct(tool = "documenter"),
         dead_code = {"julialint": ["unused_binding", "unused_function_argument", "unused_type_parameter"]},
@@ -541,7 +525,7 @@ LANGUAGES = [
     ),
     _language(
         "powershell",
-        bench = _unbuilt("BenchmarkDotNet"),
+        bench = "powershell_bench",
         fuzz = gap("no coverage-guided fuzzer instruments PowerShell scripts"),
         deps = "`powershell` (no advisories)",
         doc = struct(tool = "pwsh"),

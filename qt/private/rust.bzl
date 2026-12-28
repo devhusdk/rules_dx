@@ -1,6 +1,6 @@
 """Rust crates with CXX-Qt bridges for Qt Quick applications."""
 
-load("//core:wrapper.bzl", "dx_pick_kwargs")
+load("//core:outputs.bzl", "dx_pick_kwargs")
 load("//rust:defs.bzl", "rust_static_library")
 load(":cells.bzl", "QT_COMPATIBLE_WITH")
 load(":defs.bzl", "qt_rust_cc_library")

@@ -37,22 +37,10 @@ _JAVA_17_ON_DEFAULT_JDK = {
     "//command_line_option:java_runtime_version": "remotejdk_" + JAVA_MAJOR,
 }
 
-def _assert_class_files(env, classes):
-    system = classes._system_inputs.to_list()
-    asserts.equals(env, ["jrt-fs.jar", "modules", "release"], sorted([file.basename for file in system]))
-    for file in system:
-        asserts.false(env, "remotejdk17_" in file.owner.repo_name, "%s is from a whole second JDK" % file.path)
-
-def _class_files_impl(env, target):
-    _assert_class_files(env, target[java_common.JavaToolchainInfo]._bootclasspath_info)
-
-java_class_files_test = target_test(
-    _class_files_impl,
-    config_settings = _JAVA_17_ON_DEFAULT_JDK,
-)
-
 def _check_classes_impl(env, target):
-    _assert_class_files(env, helper_target(target)[java_common.BootClassPathInfo])
+    classes = helper_target(target)[java_common.BootClassPathInfo]
+    for file in classes._system_inputs.to_list():
+        asserts.false(env, "remotejdk17_" in file.owner.repo_name, "%s is from a whole second JDK" % file.path)
 
 java_check_classes_test = target_test(
     _check_classes_impl,

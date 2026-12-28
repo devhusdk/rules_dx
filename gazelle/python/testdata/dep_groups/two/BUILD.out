@@ -9,13 +9,14 @@ python_bench(
 )
 
 python_test(
-    name = "test_version",
-    srcs = ["test_version.py"],
+    name = "version_test",
+    srcs = ["version_test.py"],
     dep_group = "test",
     imports = ["."],
     deps = [
         "@pypi_two//idna",
         "@pypi_two//pytest",
+        "@pypi_two//pytest_benchmark",
     ],
 )
 

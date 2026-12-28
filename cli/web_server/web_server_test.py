@@ -1,6 +1,7 @@
 """Tests request resolution for the staged web server."""
 
 import contextlib
+import errno
 import http.client
 import ipaddress
 import re
@@ -214,6 +215,22 @@ class TestWebServer:
         finally:
             server.shutdown()
             server.server_close()
+
+    def test_restarts_on_the_port_it_just_served(self) -> None:
+        """Check a restart binds the port it just served."""
+        server = self._serve_in_thread()
+        port = server.server_address[1]
+        with pytest.raises(OSError, match=str(errno.EADDRINUSE)):
+            web_server.make_server("127.0.0.1", port)
+        with socket.create_connection(("127.0.0.1", port)) as client:
+            client.sendall(
+                b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+            )
+            while client.recv(4096):
+                pass
+        server.shutdown()
+        server.server_close()
+        web_server.make_server("127.0.0.1", port).server_close()
 
     def test_slash_redirect_names_directories_only(self) -> None:
         """Check slash redirect names directories only."""

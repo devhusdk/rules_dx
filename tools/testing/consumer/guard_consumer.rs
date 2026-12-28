@@ -126,7 +126,6 @@ mod tests {
             [
                 "dx:generate",
                 "dx:generate_check",
-                "deploy/private/release/cosign:cosign",
                 "core/quality/artifacts:gitleaks",
                 "core/quality/artifacts:trivy",
                 "core/quality/artifacts:uv",

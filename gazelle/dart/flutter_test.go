@@ -123,6 +123,43 @@ func TestTheFlutterApplicationDependsOnWhatItUses(t *testing.T) {
 	}
 }
 
+func TestAFlutterTestDependsOnWhatRunsIt(t *testing.T) {
+	const (
+		empty    = "void main() {}\n"
+		runner   = "dev_dependencies:\n  flutter_test:\n    sdk: flutter\n"
+		imported = "import 'package:flutter_test/flutter_test.dart';\n"
+	)
+	for name, tc := range map[string]struct {
+		pubspec string
+		test    string
+		want    []string
+	}{
+		"a test that imports nothing":     {pubspec: runner, test: empty, want: []string{"flutter_test"}},
+		"a test that imports it":          {pubspec: runner, test: imported + empty, want: []string{"flutter_test"}},
+		"a test that imports another":     {pubspec: runner + "  test: any\n", test: "import 'package:test/test.dart';\n" + empty, want: []string{"flutter_test", "test"}},
+		"a pubspec that does not name it": {pubspec: "dev_dependencies:\n  test: any\n", test: "import 'package:test/test.dart';\n" + empty, want: []string{"test"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			result, errs := generate(t, map[string]string{"pubspec.yaml": flutterPubspec + tc.pubspec, "test/shop_test.dart": tc.test}, "")
+			if len(errs) > 0 {
+				t.Fatalf("errors: %v", errs)
+			}
+			var got []string
+			for i, r := range result.Gen {
+				if r.Kind() == FlutterTestKind {
+					refs, _ := common.UnwrapRefImportSet(result.Imports[i])
+					got = common.RefRoots(refs)
+				}
+			}
+			slices.Sort(got)
+			got = slices.Compact(got)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("imports = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func checkNotice(t *testing.T, want string) {
 	t.Helper()
 	var messages []string
@@ -178,6 +215,14 @@ func TestTheFlutterLibraryShipsWhatThePubspecNames(t *testing.T) {
 			}
 			checkNotice(t, tc.notice)
 		})
+	}
+}
+
+func TestAnAssetFolderThatCannotBeReadFails(t *testing.T) {
+	folder := strings.Repeat("a", 300)
+	_, errs := generate(t, map[string]string{"pubspec.yaml": flutterPubspec + "flutter:\n  assets: [" + folder + "/]\n", "lib/shop.dart": ""}, "")
+	if len(errs) != 1 || !strings.Contains(errs[0], "read "+folder) {
+		t.Fatalf("errors = %q", errs)
 	}
 }
 

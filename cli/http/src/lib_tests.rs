@@ -288,10 +288,9 @@ fn a_body_over_the_limit_is_refused_without_a_retry() {
 
 #[test]
 fn a_refused_connection_is_reported() {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let url = format!("http://{}/a", listener.local_addr().expect("address"));
-    drop(listener);
-    let error = client(quick()).bytes(&url, &[], 1024).expect_err("refused");
+    let error = client(quick())
+        .bytes("http://127.0.0.1:0/a", &[], 1024)
+        .expect_err("refused");
     assert!(matches!(&error, Error::Transport { .. }), "{error}");
 }
 
@@ -786,16 +785,35 @@ fn the_next_mirror_is_asked_when_one_fails() {
 }
 
 #[test]
-fn a_file_no_mirror_has_names_the_last_mirror() {
+fn a_file_is_missing_only_when_every_mirror_says_so() {
     let first = Server::start(&[Reply::Full(404, b"")]);
-    let second = Server::start(&[Reply::Full(410, b"")]);
+    let second = Server::start(&[Reply::Full(404, b"")]);
     assert_eq!(
         mirrored(&first, &second).bytes("https://up.example/a", &[], 1024),
         Err(Error::Status {
             url: format!("{}/a", second.url),
-            code: 410
+            code: 404
         })
     );
+
+    for code in [403, 410] {
+        let refusing = Server::start(&[Reply::Full(code, b"")]);
+        let empty = Server::start(&[Reply::Full(404, b"")]);
+        assert_eq!(
+            mirrored(&refusing, &empty).bytes("https://up.example/a", &[], 1024),
+            Err(Error::Tried(vec![
+                Error::Status {
+                    url: format!("{}/a", refusing.url),
+                    code
+                },
+                Error::Status {
+                    url: format!("{}/a", empty.url),
+                    code: 404
+                },
+            ])),
+            "{code}"
+        );
+    }
 }
 
 #[test]

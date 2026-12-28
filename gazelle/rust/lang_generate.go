@@ -226,7 +226,12 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	}
 	walkedSet, existsSet := setOf(walked), setOf(files)
 	manifest.resolvePaths(func(name string) bool { return common.IsFile(args.Config, path.Join(args.Rel, name)) })
-	if withErr := manifest.withImplicitTargets(existsSet, args.Rel, func(name string) bool { return common.Excluded(args.Config, name) }); withErr != nil {
+	discoverable, err := withHiddenTestRoots(args, files)
+	if err != nil {
+		l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, err)
+		return language.GenerateResult{}
+	}
+	if withErr := manifest.withImplicitTargets(discoverable, args.Rel, func(name string) bool { return common.Excluded(args.Config, name) }); withErr != nil {
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, withErr)
 		return language.GenerateResult{}
 	}
@@ -253,6 +258,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	lib := siblingLib(manifest)
 	libName := siblingLibName(args, lib, existsSet)
 	var leftOut []leftOutCrate
+	sources.parseAhead(builtRoots(args.Rel, manifest, existsSet), func(name string) bool { return existsSet[name] })
 	for _, target := range manifest.targets {
 		if target.excluded {
 			continue
@@ -318,7 +324,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		used := importedCrates(imports, includeDev)
 		if used[askamaCrate] {
 			if askamaErr := addAskamaTemplates(args.Config, args.Rel, r); askamaErr != nil {
-				l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, askamaErr)
+				l.fail(common.InPackage(args.Rel), "rust: %v", askamaErr)
 				continue
 			}
 		}
@@ -751,6 +757,24 @@ func linkScript(imports []any, name string) {
 	}
 }
 
+func withHiddenTestRoots(args language.GenerateArgs, files []string) (map[string]bool, error) {
+	known := setOf(files)
+	tests := path.Join(args.Rel, cargoRootDirs[testKind])
+	if !common.IsPackage(args.Config, tests) {
+		return known, nil
+	}
+	hidden, err := sourceFiles(args.Config, tests, func(func(string) bool) bool { return false })
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range hidden {
+		if path.Base(file) == "main.rs" && path.Dir(path.Dir(file)) == tests {
+			known[file] = true
+		}
+	}
+	return known, nil
+}
+
 func inNestedPackage(c *config.Config, rel, name string) bool {
 	nested := false
 	for dir := range common.Parents(name) {
@@ -774,7 +798,7 @@ func noticeNestedTarget(c *config.Config, root, name string) {
 	if common.Lists(common.BuildFile(c, pkg), rustKinds, func(src string) bool { return src == inPackage }) {
 		return
 	}
-	common.NoticeSkippedFile(root, fmt.Sprintf("is in no target: it is the root of the Cargo target %s, but %s has its own build file; move the file or write the target in that folder by hand", name, pkg))
+	common.NoticeSkippedFile(root, fmt.Sprintf("is in no target: it is the root of the Cargo target %[1]s, but %[2]s has its own build file; move the file, move what needs that build file into a folder below %[2]s, or write the target there by hand", name, pkg))
 }
 
 type sourceOwner struct {
@@ -1465,6 +1489,9 @@ func crateRule(kind, name, crateName, root string, tree map[string]*FileFacts, p
 	r.SetAttr("crate_root", packageRelative(pkg, root))
 	r.SetAttr("crate_name", crateName)
 	r.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return kind == testKind || !testOnly }))
+	if kind == testKind || kind == benchmarkKind {
+		setManifestUse(r, tree)
+	}
 	if kind == testKind {
 		allowEmptyWhenGated(r, tree[root])
 	}
@@ -1487,17 +1514,43 @@ type crateDefaults struct {
 const (
 	packageNameEnv        = "CARGO_PKG_NAME"
 	packageDescriptionEnv = "CARGO_PKG_DESCRIPTION"
+	rustcEnvAttr          = "rustc_env"
 )
 
 func setRustcEnv(r *rule.Rule, key, value string) {
 	entry := &bzl.KeyValueExpr{Key: &bzl.StringExpr{Value: key}, Value: &bzl.StringExpr{Value: value}}
 	env := &bzl.DictExpr{ForceMultiLine: true}
-	if old, ok := r.Attr("rustc_env").(*bzl.DictExpr); ok {
+	if old, ok := r.Attr(rustcEnvAttr).(*bzl.DictExpr); ok {
 		env.List = slices.DeleteFunc(slices.Clone(old.List), func(kv *bzl.KeyValueExpr) bool { return dictKey(kv) == key })
 	}
 	env.List = append(env.List, entry)
 	slices.SortFunc(env.List, func(a, b *bzl.KeyValueExpr) int { return strings.Compare(dictKey(a), dictKey(b)) })
-	r.SetAttr("rustc_env", env)
+	r.SetAttr(rustcEnvAttr, env)
+}
+
+func rustcEnvValue(r *rule.Rule, key string) bzl.Expr {
+	if env, ok := r.Attr(rustcEnvAttr).(*bzl.DictExpr); ok {
+		for _, kv := range env.List {
+			if dictKey(kv) == key {
+				return kv.Value
+			}
+		}
+	}
+	return nil
+}
+
+func deleteRustcEnv(r *rule.Rule, key string) {
+	old, ok := r.Attr(rustcEnvAttr).(*bzl.DictExpr)
+	if !ok {
+		return
+	}
+	env := *old
+	env.List = slices.DeleteFunc(slices.Clone(old.List), func(kv *bzl.KeyValueExpr) bool { return dictKey(kv) == key })
+	if len(env.List) == 0 {
+		r.DelAttr(rustcEnvAttr)
+		return
+	}
+	r.SetAttr(rustcEnvAttr, &env)
 }
 
 func dictKey(kv *bzl.KeyValueExpr) string {
@@ -1508,11 +1561,11 @@ func dictKey(kv *bzl.KeyValueExpr) string {
 }
 
 func followDescription(prior, generated *rule.Rule) {
-	env, ok := generated.Attr("rustc_env").(*bzl.DictExpr)
-	if !ok || prior.Attr("rustc_env") == nil || keptAttr(prior, "rustc_env") {
+	env, ok := generated.Attr(rustcEnvAttr).(*bzl.DictExpr)
+	if !ok || prior.Attr(rustcEnvAttr) == nil || keptAttr(prior, rustcEnvAttr) {
 		return
 	}
-	if _, plain := prior.Attr("rustc_env").(*bzl.DictExpr); !plain {
+	if _, plain := prior.Attr(rustcEnvAttr).(*bzl.DictExpr); !plain {
 		return
 	}
 	for _, kv := range env.List {
@@ -1556,7 +1609,7 @@ func (d crateDefaults) setFeatures(r *rule.Rule) {
 
 func (d crateDefaults) setTestDescription(gen []*rule.Rule) {
 	for _, t := range gen {
-		if unitTestOf(t) != "" && t.Attr("crate") == nil && t.Attr("rustc_env") == nil {
+		if unitTestOf(t) != "" && t.Attr("crate") == nil && t.Attr(rustcEnvAttr) == nil {
 			d.setDescription(t)
 		}
 	}
@@ -1591,6 +1644,7 @@ func unitTestRule(name, of, crateName, root string, tree map[string]*FileFacts, 
 		t = rule.NewRule(testKind, name)
 		t.SetAttr("crate", ":"+of)
 		t.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return testOnly }))
+		setManifestUse(t, tree)
 		allowEmptyWhenGated(t, tree[root])
 	}
 	t.SetPrivateAttr(unitTestOfAttr, of)
@@ -2293,4 +2347,15 @@ func relativeTo(base, rel string) string {
 		return rel
 	}
 	return strings.TrimPrefix(strings.TrimPrefix(rel, base), "/")
+}
+
+func builtRoots(rel string, manifest *cargoManifest, existsSet map[string]bool) []string {
+	var roots []string
+	for _, target := range manifest.targets {
+		root := path.Join(rel, target.path)
+		if !target.excluded && len(target.missingFeatures) == 0 && existsSet[root] {
+			roots = append(roots, root)
+		}
+	}
+	return roots
 }

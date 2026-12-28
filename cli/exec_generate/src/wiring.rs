@@ -305,6 +305,15 @@ pub(super) fn wire_cargo_members(
         }
     };
     let path = &plan.edit.path;
+    for submodule in &plan.unchecked {
+        wiring.failed(
+            env.err,
+            format!("{path} has members in {submodule}, a git submodule that is not checked out; run git submodule update --init {submodule}"),
+        );
+    }
+    if plan.added.is_empty() && plan.gone.is_empty() {
+        return;
+    }
     let changes = [("add", &plan.added), ("drop", &plan.gone)]
         .into_iter()
         .filter(|change| !change.1.is_empty())
@@ -675,10 +684,13 @@ pub(super) fn seed_uv_lock(
     };
     let run = run_online(env, &argv, &[]);
     if run.as_ref().is_ok_and(|status| status.code != Some(0i32)) {
-        let manifest = Path::new(dir).join(manifest_of(Ecosystem::Uv));
-        if let Ok(Some(left_out)) =
-            dependency_sets::python_left_out(env.workspace, &manifest.to_string_lossy())
-        {
+        let name = manifest_of(Ecosystem::Uv);
+        let manifest = if dir.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{dir}/{name}")
+        };
+        if let Ok(Some(left_out)) = dependency_sets::python_left_out(env.workspace, &manifest) {
             wiring.failed(
                 env.err,
                 format!(

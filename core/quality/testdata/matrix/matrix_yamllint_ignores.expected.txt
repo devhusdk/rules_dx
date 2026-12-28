@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_yamllint_ignores
+capability LINT
+stages 1
+stage yamllint classes=yaml sources=matrix/ignores/yamllint/plain_0/a.yaml,matrix/ignores/yamllint/plain_1/a.yaml,matrix/ignores/yamllint/reasoned_0/a.yaml,matrix/ignores/yamllint/reasoned_1/a.yaml,matrix/ignores/yamllint/reasonless_0/a.yaml,matrix/ignores/yamllint/reasonless_1/a.yaml
+completed_rounds 1
+convergence STABLE
+initial 2
+initial WARNING yamllint truthy matrix/ignores/yamllint/plain_0/a.yaml 8 8 fixable=false "truthy value should be one of [false, true]"
+initial WARNING yamllint truthy matrix/ignores/yamllint/plain_1/a.yaml 8 8 fixable=false "truthy value should be one of [false, true]"
+terminal 2
+terminal WARNING yamllint truthy matrix/ignores/yamllint/plain_0/a.yaml 8 8 fixable=false "truthy value should be one of [false, true]"
+terminal WARNING yamllint truthy matrix/ignores/yamllint/plain_1/a.yaml 8 8 fixable=false "truthy value should be one of [false, true]"
+replacements 0

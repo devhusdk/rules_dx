@@ -164,6 +164,26 @@ func IsFile(c *config.Config, rel string) bool {
 	return err == nil && exists && !dir
 }
 
+// Why: rel can be any text from a source file, and the system refuses some of it, such as a very long name. So each name is looked for in the listing of its folder.
+func FindFile(c *config.Config, rel string) (bool, error) {
+	exists, dir, err := findKind(c, rel)
+	return exists && !dir, err
+}
+
+func findKind(c *config.Config, rel string) (exists, dir bool, err error) {
+	parent := path.Dir(rel)
+	if parent == "." {
+		parent = ""
+	} else if _, inside, parentErr := findKind(c, parent); parentErr != nil || !inside {
+		return false, false, parentErr
+	}
+	entries, err := readDir(c, parent)
+	if err != nil || !slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return e.Name() == path.Base(rel) }) {
+		return false, false, err
+	}
+	return pathKind(c, rel)
+}
+
 func isMissing(c *config.Config, rel string) bool {
 	exists, _, err := pathKind(c, rel)
 	return err == nil && !exists
@@ -203,11 +223,22 @@ func Exists(c *config.Config, rel string) bool {
 	return err == nil && exists
 }
 
-func HasFileWithExt(c *config.Config, rel, ext string) bool {
+func FilesWithExt(c *config.Config, rel, ext string) []string {
 	entries, err := readDir(c, rel)
-	return err == nil && slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
-		return !e.IsDir() && strings.HasSuffix(e.Name(), ext)
-	})
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, entry := range entries {
+		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ext) {
+			names = append(names, entry.Name())
+		}
+	}
+	return names
+}
+
+func HasFileWithExt(c *config.Config, rel, ext string) bool {
+	return len(FilesWithExt(c, rel, ext)) > 0
 }
 
 func HasBuildFile(c *config.Config, rel string) bool {

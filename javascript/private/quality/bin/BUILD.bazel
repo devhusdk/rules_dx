@@ -198,6 +198,7 @@ js_binary(
         "//javascript/private/quality:node_modules/prettier-plugin-gherkin",
         "//javascript/private/quality:node_modules/prettier-plugin-sh",
         "//javascript/private/quality:node_modules/prettier-plugin-svelte",
+        "//javascript/private/quality:node_modules/prettier-plugin-tailwindcss",
         "//javascript/private/quality:node_modules/svelte",
     ],
     entry_point = "prettier.mjs",
@@ -329,13 +330,6 @@ package_binary(
     name = "wrangler",
     entry_point = "bin/wrangler.js",
     package = "wrangler",
-    visibility = ["//visibility:public"],
-)
-
-package_binary(
-    name = "api_extractor",
-    entry_point = "bin/api-extractor",
-    package = "@microsoft/api-extractor",
     visibility = ["//visibility:public"],
 )
 

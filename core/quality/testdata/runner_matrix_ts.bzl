@@ -326,6 +326,7 @@ TS_CASES = [
             "matrix/sum.test.ts": "describe(\"sum\", () => {\n\tit(\"adds\", () => {\n\t\texpect(1 + 1).toBe(2);\n\t});\n});\n",
             "matrix/sum_test.ts": "describe(\"sum\", () => {\n\tit(\"adds\", () => {\n\t\texpect(1 + 1).toBe(2);\n\t});\n});\n",
             "matrix/plain.ts": "export const value: number = missingName;\n",
+            "matrix/time.ts": "export function describe(millis: number): string {\n\treturn String(millis);\n}\n\nexport const text: string = describe(1);\n",
         },
         platforms = ["linux_x86_64"],
         toolfile_tools = ["biome", "biome"],

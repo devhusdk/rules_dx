@@ -435,6 +435,11 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 	existsSet := setOf(files)
 	exists := func(name string) bool { return existsSet[name] }
 	sources := newCrateSources(read)
+	crateRoots := roots.all()
+	for _, test := range packageTests {
+		crateRoots = append(crateRoots, test.Root)
+	}
+	sources.parseAhead(crateRoots, exists)
 
 	trees := make(map[string]map[string]*FileFacts)
 	owners := make(map[string]sourceOwner)
@@ -569,6 +574,7 @@ func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, def
 	if !hasCargoManifest(args) {
 		adoptExistingCrateNames(args.File, result.Gen)
 	}
+	restoreManifestDirs := withoutManifestDirs(args, result.Gen)
 	inherited, err := inheritCrateAttrs(args.File, result.Gen)
 	if err != nil {
 		l.fail(common.InPackage(args.Rel), "%v", err)
@@ -576,6 +582,7 @@ func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, def
 	}
 	defaults.setTestFeatures(args.File, result.Gen)
 	defaults.setTestDescription(result.Gen)
+	restoreManifestDirs()
 	if setErr := setIncludes(args, result.Gen); setErr != nil {
 		l.fail(common.InPackage(args.Rel), "%v", setErr)
 		return language.GenerateResult{}

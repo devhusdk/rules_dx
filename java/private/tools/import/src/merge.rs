@@ -1,3 +1,4 @@
+use crate::bundles;
 use crate::catalog;
 use crate::projects::{Key, Library, Output, Project};
 use crate::scala;
@@ -7,6 +8,8 @@ use dx_lock::Error;
 use mvn_version::ComparableVersion;
 
 const SHOWN: usize = 12;
+
+pub(crate) const CATALOG: &str = "gradle/libs.versions.toml";
 
 const BUILT_IN_PLUGINS: [&str; 9] = [
     "maven-clean-plugin",
@@ -28,7 +31,7 @@ pub(crate) struct Entry {
     pub(crate) version: String,
 }
 
-pub(crate) fn imported(mut output: Output) -> Result<Imported, Error> {
+pub(crate) fn imported(mut output: Output, existing: Option<&str>) -> Result<Imported, Error> {
     let (scala, mut left_out) = scala::settle(&mut output.projects);
     let output = &output;
     let listed = || output.projects.iter().filter(|project| project.listed);
@@ -66,8 +69,15 @@ pub(crate) fn imported(mut output: Output) -> Result<Imported, Error> {
     for project in &output.projects {
         notes(project, &used, &mut unmoved);
     }
+    let entries: Vec<Entry> = boms.into_iter().chain(libraries).collect();
+    let bundles = bundles::bundles(output, &entries);
+    let manifest = match existing {
+        Some(existing) => catalog::amended(existing, &entries, &bundles)
+            .map_err(|error| Error::new(format!("{CATALOG}: {error}")))?,
+        None => catalog::text(&entries, &bundles),
+    };
     Ok(Imported {
-        manifest: catalog::text(&boms.into_iter().chain(libraries).collect::<Vec<_>>()),
+        manifest,
         unmoved,
         toolchains: scala
             .map(|version| ("scala".to_owned(), version))
@@ -122,11 +132,20 @@ fn merged(
             }
             let version = library.version.as_deref();
             if let Some(problem) = unfixed(version) {
+                let (cause, next) = library.unresolved.as_deref().map_or_else(
+                    || (String::new(), "add it with a fixed version"),
+                    |reason| {
+                        (
+                            format!(", because Gradle could not resolve it: {reason}"),
+                            "fix the access to the repository and run this again",
+                        )
+                    },
+                );
                 unmoved.push(at(
                     project,
                     library,
-                    format!("{} {problem}", library.module()),
-                    "add it with a fixed version",
+                    format!("{} {problem}{cause}", library.module()),
+                    next,
                 ));
             } else if let Some(version) = version {
                 let mut key = library.key();
@@ -244,6 +263,26 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
             "use a Bazel rule for the ones you still need",
         ));
     }
+    if !project.compiler_plugins.is_empty() {
+        let names: Vec<&str> = project
+            .compiler_plugins
+            .iter()
+            .map(String::as_str)
+            .collect();
+        unmoved.push(note(
+            file,
+            format!("Kotlin compiler plugins: {}", list(&names)),
+            "declare each with kt_compiler_plugin and list it in plugins of the targets that need it",
+        ));
+    }
+    if !project.opt_ins.is_empty() {
+        let names: Vec<&str> = project.opt_ins.iter().map(String::as_str).collect();
+        unmoved.push(note(
+            file,
+            format!("Kotlin opt-ins: {}", list(&names)),
+            "set them as x_optin of a kt_kotlinc_options target and name it in kotlinc_opts",
+        ));
+    }
     let managed: Vec<&str> = project
         .managed
         .iter()
@@ -269,7 +308,7 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
         unmoved.push(note(
             file,
             format!("other repositories: {}", list(&urls)),
-            "the lock reads Maven Central, Google's repository for Android and Firebase libraries, and the Gradle plugin portal for Gradle plugins",
+            "the lock does not read them; list every repository you need, Maven Central too, in repositories of maven.install in MODULE.bazel",
         ));
     }
     let unused: Vec<&str> = project

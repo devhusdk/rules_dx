@@ -977,6 +977,28 @@ fn add_prefers_the_free_slot_with_the_same_bazel_lock() {
 }
 
 #[test]
+fn add_prefers_the_free_slot_with_the_fewest_files_to_change() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let first = dx_test_git::git_ok(&fixture.main, &fixture.main, &["rev-parse", "HEAD"]);
+    fs::write(fixture.main.join("b.txt"), "b\n").expect("write");
+    dx_test_git::commit_all(&fixture.main, &fixture.main, "b");
+    let near = ops::add(&pool, &host, &me, &from_head("feature/near")).expect("near");
+    let mut older = create("feature/far");
+    older.create = Some(first.trim().to_owned());
+    let far = ops::add(&pool, &host, &me, &older).expect("far");
+    for added in [&near, &far] {
+        let _released = ops::release(&pool, &host, &me, &added.path, true).expect("release");
+        host.advance(10);
+    }
+    let added = ops::add(&pool, &host, &me, &from_head("feature/new")).expect("new");
+    assert_eq!(added.slot, near.slot);
+}
+
+#[test]
 fn a_reused_slot_starts_from_the_head_of_the_main_checkout() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
@@ -1216,6 +1238,21 @@ fn worktreeinclude_files_are_copied_into_the_slot() {
         fs::read_to_string(added.path.join(".env")).expect("copied"),
         "SECRET=1\n"
     );
+}
+
+#[test]
+fn unchanged_included_files_that_git_would_quote_do_not_block_a_release() {
+    let fixture = Fixture::new();
+    include_files(&fixture, "my settings.env\n\u{e9}.env\n");
+    fs::write(fixture.main.join("my settings.env"), "A=1\n").expect("spaced");
+    fs::write(fixture.main.join("\u{e9}.env"), "B=1\n").expect("accented");
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    assert!(added.path.join("\u{e9}.env").is_file(), "copied");
+    let released = ops::release(&pool, &host, &me, &added.path, false).expect("release");
+    assert!(!released.already_free);
 }
 
 #[test]
@@ -1489,7 +1526,7 @@ fn assert_prune_keeps(cases: &[(Blocker, &str)]) {
             .skipped_slots
             .iter()
             .filter(|skipped| skipped.slot == slot)
-            .map(|skipped| (skipped.slot, skipped.reason))
+            .map(|skipped| (skipped.slot, skipped.reason.as_ref()))
             .collect();
         assert_eq!(skipped, vec![(slot, reason)], "{blocker:?}");
         assert!(kept.exists(), "{blocker:?}");

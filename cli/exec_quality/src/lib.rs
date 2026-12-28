@@ -1,8 +1,6 @@
 extern crate alloc;
 
 pub mod accept;
-mod breaking_base;
-mod breaking_roots;
 pub mod check_build;
 mod generated_drift;
 mod link_check;
@@ -41,8 +39,8 @@ use dx_exec_core::common::{
     PhaseRun, REASON_BREAKS_BUILD, REASON_INCOMPLETE_COLLECTION, SourceRead, bazel_exit_event,
     bazel_failure_code, bep_error_code, check_stdout_write, emit_built, emit_event, error_event_of,
     findings_summary, host_failed, operational_output, own_account, pre_exec, preset_rewritten,
-    read_build_metrics, read_output_events, remove_scratch, report_dx_error, report_failure,
-    resolve_failed, run_bazel_to_end, stopped_bazel, temp_path_not_utf8, warn_scope_excluded,
+    read_build_events, read_output_events, remove_scratch, report_failure, resolve_failed,
+    run_bazel_to_end, stopped_bazel, temp_path_not_utf8, warn_scope_excluded,
 };
 use dx_exec_core::failure::report_next;
 use dx_exec_core::guidance::{apply_hint, rerun_hint};
@@ -55,19 +53,20 @@ use dx_output::{
     Severity, command_finished, meets_threshold, notice_event, quality_started,
 };
 use dx_path::host::Os;
-use dx_plan::args::{BREAKING_AGAINST_OPTION, Command, Invocation, QualityRequest};
+use dx_plan::args::{Command, Invocation, QualityRequest};
 use dx_plan::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
 use dx_plan::plan::{
-    BuildPlan, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with, results_group,
-    rules_dx_label,
+    BuildPlan, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with, platform_option,
+    results_group, rules_dx_label,
 };
 use dx_plan::reports::{Destination, PlannedReport, plan_reports};
-use dx_plan::resolve::base::base_commit;
+use dx_plan::resolve::base::{BaseError, base_commit};
 use dx_plan::resolve::{
     Checks, Inert, MemoizedGraphQuery, Placed, QueryRunner, ResolveError, ResolvedScope,
     ScopedSources, SelectedChecks, Unplaced, bound_config_files, exclude, exclude_inert,
     named_files, opt_out_tag, unchecked_files, unplaced_files,
 };
+use dx_platforms::HOST_PLATFORMS;
 use dx_process::interrupted_code;
 use dx_process::runner::StopHold;
 use dx_process_core::interrupted;
@@ -81,6 +80,7 @@ pub type WriteAtomic = dyn Fn(&Path, &[u8]) -> io::Result<()>;
 struct Settled {
     applied: BTreeMap<String, bool>,
     failed: bool,
+    causes: BTreeMap<String, String>,
     not_applied: Vec<(String, &'static str)>,
     sources: BTreeMap<String, SourceRead>,
     status: Vec<DiagnosticEvent>,
@@ -338,12 +338,16 @@ pub(crate) fn operational_build_output(
 #[inline]
 pub fn guard_build_output(
     tree: &SourceTree,
-    merge_base: Option<&str>,
+    base: Result<&str, &BaseError>,
     output: OutputMode,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Option<i32> {
-    match build_output::scan(tree, merge_base) {
+    let scanned = match base {
+        Err(BaseError::Git(detail)) => Err(DxError::infra(detail.clone())),
+        _ => build_output::scan(tree, base.ok()),
+    };
+    match scanned {
         Err(error) => {
             let message = format!("build-output check failed: {error}");
             Some(report_failure(
@@ -363,11 +367,13 @@ pub fn guard_build_output(
                     .collect();
                 return Some(operational_build_output(output, out, err, &lines));
             }
-            if output != OutputMode::Json
-                && let Some(note) = report.committed_skipped
-            {
-                dx_output::write_stderr(err, format_args!("dx: build-output check: {note}\n"));
+            let note = report.committed_skipped?;
+            let message = format!("build-output check: {note}");
+            if output == OutputMode::Json {
+                let notice = NoticeEvent::warning(NoticeCode::FilesUnchecked, message);
+                return emit_built(out, notice_event(&notice)).err();
             }
+            dx_output::write_stderr(err, format_args!("dx: {message}\n"));
             None
         }
     }
@@ -814,12 +820,6 @@ fn run_quality_request(
             &temp_path_not_utf8(Os::host()),
         );
     };
-    let rewritten = match rewrite_breaking_base(request, &mut env) {
-        Ok(rewritten) => rewritten,
-        Err(exit) => return exit,
-    };
-    let raw = request;
-    let request = rewritten.as_ref().unwrap_or(request);
     let bound = bound_config_files(&request.targets, env.workspace);
     let mut local = ScopeMemo::default();
     let memo = shared
@@ -879,7 +879,7 @@ fn run_quality_request(
         stdout_report,
     };
     let (mut collected, build_run) =
-        match run_rounds(request, raw, &mut env, kind, &round, (shared, notices)) {
+        match run_rounds(request, request, &mut env, kind, &round, (shared, notices)) {
             Ok(done) => done,
             Err(exit) => return exit,
         };
@@ -1014,16 +1014,17 @@ fn run_quality_request(
     exit_code
 }
 
-fn platform_option(key: &str) -> String {
-    format!(
-        "--platforms={}",
-        rules_dx_label(&format!("tools/platforms:{key}"))
-    )
+fn host_option(key: &str) -> String {
+    if HOST_PLATFORMS.contains(&key) {
+        platform_option(&rules_dx_label(&format!("tools/platforms:{key}")))
+    } else {
+        platform_option(key)
+    }
 }
 
 fn hosted(request: &QualityRequest, key: &str) -> QualityRequest {
     let mut hosted = request.clone();
-    hosted.bazel_options.push(platform_option(key));
+    hosted.bazel_options.push(host_option(key));
     hosted
 }
 
@@ -1197,7 +1198,12 @@ fn report_put_back(
         (
             format!(
                 "{problem}, and it could not put back {}",
-                outcome.kept.join(" ")
+                outcome
+                    .kept
+                    .iter()
+                    .map(|path| quality_emit::with_cause(path, outcome.causes.get(path)))
+                    .collect::<Vec<_>>()
+                    .join(" ")
             ),
             retry,
         )
@@ -1327,7 +1333,12 @@ fn run_quality_build(
     (build, checks): (&BuildPlan, &SelectedChecks),
     (bep, host, printed): (&Path, Option<&str>, &RefCell<BTreeSet<String>>),
 ) -> Result<(BuildRun, dx_bep::Foreign, Option<Rc<dx_bep::OutputEvents>>), i32> {
-    let (ran, readout) = launch_build(request, env, &build.argv, bep);
+    let LaunchedBuild {
+        events,
+        failures: found,
+        ran,
+        readout,
+    } = launch_build(request, env, &build.argv, bep);
     let bazel_code = finished_build(ran, request, env, kind, bep)?;
     let foreign = dx_bep::Foreign {
         owners: checks.owners.clone(),
@@ -1336,13 +1347,19 @@ fn run_quality_build(
     let failures = if bazel_code == 0i32 {
         Vec::new()
     } else {
-        match report_unseen(
-            bep,
-            &foreign,
-            request.common.output,
-            (&mut *env.out, &mut *env.err),
-            &mut printed.borrow_mut(),
-        ) {
+        let seen = &mut printed.borrow_mut();
+        let output = request.common.output;
+        let reported = match &found {
+            Some(found) => report_collected(
+                found,
+                &foreign,
+                output,
+                (&mut *env.out, &mut *env.err),
+                seen,
+            ),
+            None => report_unseen(bep, &foreign, output, (&mut *env.out, &mut *env.err), seen),
+        };
+        match reported {
             Ok(reported) => vec![BuildFailure {
                 broken_files: reported.broken_files,
                 build_stage: reported.build_stage,
@@ -1362,7 +1379,7 @@ fn run_quality_build(
         actions: readout.counts,
         failures,
     };
-    Ok((run, foreign, None))
+    Ok((run, foreign, events))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1419,12 +1436,19 @@ pub(crate) fn mark_scope(
     })
 }
 
+pub(crate) struct LaunchedBuild {
+    pub events: Option<Rc<dx_bep::OutputEvents>>,
+    pub failures: Option<dx_bep::BuildFailures>,
+    pub ran: Result<BazelEnd, i32>,
+    pub readout: BuildReadout,
+}
+
 pub(crate) fn launch_build(
     request: &QualityRequest,
     env: &mut Env<'_>,
     argv: &[String],
     bep: &Path,
-) -> (Result<BazelEnd, i32>, BuildReadout) {
+) -> LaunchedBuild {
     let ran = run_bazel_to_end(
         request.common.output,
         env.out,
@@ -1434,7 +1458,14 @@ pub(crate) fn launch_build(
         argv,
         &[],
     );
-    (ran, read_build_metrics(bep, env.actions))
+    let (readout, read) = read_build_events(bep, env.actions);
+    let (events, failures) = read.unzip();
+    LaunchedBuild {
+        events: events.map(Rc::new),
+        failures,
+        ran,
+        readout,
+    }
 }
 
 pub(crate) fn finished_build(
@@ -1511,7 +1542,7 @@ fn plan_quality_reports(
     if request.guards_build_output()
         && let Some(exit) = guard_build_output(
             env.tree,
-            base_commit(env.workspace, env.query_runner).ok().as_deref(),
+            base_commit(env.workspace, env.query_runner).as_deref(),
             request.common.output,
             env.out,
             env.err,
@@ -1520,39 +1551,6 @@ fn plan_quality_reports(
         return Err(exit);
     }
     Ok(planned_reports)
-}
-
-fn rewrite_breaking_base(
-    request: &QualityRequest,
-    env: &mut Env<'_>,
-) -> Result<Option<QualityRequest>, i32> {
-    if !request
-        .bazel_options
-        .iter()
-        .any(|option| option.starts_with(BREAKING_AGAINST_OPTION))
-    {
-        return Ok(None);
-    }
-    let context = breaking_base::Context {
-        workspace: env.workspace,
-        runner: env.runner,
-        query_runner: env.query_runner,
-        startup: &request.bazel_startup_options,
-        temp_dir: env.temp_dir,
-    };
-    match breaking_base::resolve_options(&request.bazel_options, &context) {
-        Ok(bazel_options) => Ok(Some(QualityRequest {
-            bazel_options,
-            ..request.clone()
-        })),
-        Err(error) => Err(report_dx_error(
-            request.common.output,
-            env.out,
-            env.err,
-            ErrorCode::InvalidArguments,
-            &error,
-        )),
-    }
 }
 
 fn announce_quality_start(
@@ -1804,6 +1802,7 @@ fn settle_changes(
     let apply = request.applies();
     let ApplyOutcome {
         mut applied,
+        causes,
         kept,
         mut not_applied,
         sources,
@@ -1853,6 +1852,7 @@ fn settle_changes(
     Settled {
         applied,
         failed,
+        causes,
         not_applied,
         sources,
         status,
@@ -1870,6 +1870,7 @@ fn emit_results(
     let Settled {
         sources,
         applied,
+        causes,
         not_applied,
         status,
         ..
@@ -1920,6 +1921,7 @@ fn emit_results(
             status,
             changes: &collected.changes,
             applied,
+            causes,
             not_applied,
             conflicts: &collected.conflicts,
             patch: &patch,

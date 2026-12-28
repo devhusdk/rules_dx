@@ -361,7 +361,6 @@ fn init_and_completion_run_without_a_workspace() {
     let bazel = tools.join(dx_path::host::host_filename("bazel"));
     dx_testing::copy_executable(&dx_testing::process_probe(), &bazel);
     fs::write(tools.join("stop"), "").expect("fake bazel stop file");
-    dx_testing::empty_git_repo(root);
     let path = tools.to_string_lossy();
     let (status, out, err) = run_dx(
         root,
@@ -416,15 +415,6 @@ fn init_and_completion_run_without_a_workspace() {
         "{status_4}: completion works outside a workspace: {err_4}"
     );
     assert!(out_2.contains("COMPLETE"), "{out_2}");
-    scratch.close().expect("cleanup");
-}
-
-#[test]
-fn explain_runs_outside_a_workspace() {
-    let scratch = dx_test_scratch::tempdir("dx-explain-no-workspace-");
-    let (status, out, err) = run_dx(scratch.path(), &["explain", "unresolved_workspace"], &[]);
-    assert_eq!(status.code(), Some(0i32), "{status}: {err}");
-    assert!(out.starts_with("unresolved_workspace: "), "{out}");
     scratch.close().expect("cleanup");
 }
 

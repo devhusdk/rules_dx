@@ -1,7 +1,8 @@
 use super::advisory;
 use crate::exception::cargo_assess;
 use crate::vuln::{
-    Advisory, LockedPackage, Unassessed, go_assess, match_packages, strip_go_v, version_affected,
+    Advisory, LockedPackage, Unassessed, fixes_advisory, go_assess, interval_to_scope,
+    match_packages, strip_go_v, version_affected,
 };
 
 #[test]
@@ -207,4 +208,49 @@ fn npm_range_advisories_report_findings() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].advisory, "GHSA-npm-range");
     assert_eq!(findings[0].version, "18.2.0");
+}
+
+#[test]
+fn advisory_intervals_order_prereleases_by_semver_precedence() {
+    for (set, lower, upper, inclusive, version, want) in [
+        ("cargo", Some("0.0.0-0"), None, false, "0.10.0-rc.9", true),
+        ("cargo", None, None, false, "0.10.0-rc.9", true),
+        ("cargo", None, Some("0.65"), false, "0.64.0-rc.1", true),
+        ("cargo", None, Some("0.65"), false, "0.66.0-rc.1", false),
+        ("cargo", None, Some("1.2.0-0"), false, "1.2.0-rc.1", false),
+        ("cargo", None, Some("1.2.0"), true, "1.2.0-rc.1+b", true),
+        ("npm", None, Some("2.0.0"), false, "1.5.0-beta.1", true),
+        ("npm", None, Some("2.0.0"), false, "2.0.0-rc.1", true),
+        ("npm", None, Some("2.0.0"), false, "2.1.0-rc.1", false),
+        ("npm", Some("1.5.0"), None, false, "1.5.0-canary.3", false),
+        ("npm", Some("1.5.0"), None, false, "1.6.0-canary.3", true),
+        ("npm-adopt", None, None, false, "1.5.0-beta.1", true),
+    ] {
+        let [low, high] = [lower, upper].map(|bound| bound.map(str::to_owned));
+        let family = if set == "cargo" { "cargo" } else { "npm" };
+        let scope = interval_to_scope(family, low.as_ref(), high.as_ref(), inclusive)
+            .expect("the family has a scope syntax");
+        let (findings, unassessed) = match_packages(
+            &[LockedPackage::new(set, "pkg", version)],
+            &[advisory(set, "GHSA-pre", "pkg", &scope)],
+        );
+        assert_eq!(unassessed, Vec::<Unassessed>::new(), "{set} {scope}");
+        assert_eq!(!findings.is_empty(), want, "{set} {scope} {version}");
+    }
+}
+
+#[test]
+fn a_prerelease_update_fixes_an_advisory_only_outside_its_interval() {
+    let advisories = [advisory("npm", "GHSA-pre", "pkg", ">=1.0.0, <2.0.0")];
+    for (current, latest, want) in [
+        ("1.5.0-beta.1", "2.0.0", true),
+        ("1.5.0", "2.0.0-rc.1", false),
+        ("1.5.0", "2.0.1-rc.1", true),
+    ] {
+        assert_eq!(
+            fixes_advisory(&advisories, "pkg", current, latest),
+            want,
+            "{current} to {latest}"
+        );
+    }
 }

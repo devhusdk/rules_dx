@@ -1,0 +1,13 @@
+Link Haskell shared libraries without the C/C++ toolchain's -no-pie, which clang reports as unused.
+Upstream: held (tweag/rules_haskell)
+--- a/haskell/private/actions/link.bzl
++++ b/haskell/private/actions/link.bzl
+@@ -411,7 +411,7 @@
+     )
+ 
+     args = hs.actions.args()
+-    args.add_all(cc.linker_flags, format_each = "-optl%s")
++    args.add_all([flag for flag in cc.linker_flags if flag not in ["-no-pie", "-pie"]], format_each = "-optl%s")
+     args.add_all(["-shared", "-dynamic"])
+ 
+     args.add_all(hs.toolchain.darwin_tools.ghc_flags)

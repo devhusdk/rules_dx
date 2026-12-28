@@ -192,6 +192,7 @@ impl Fetch for HttpFetch {
                 | dx_http::Error::Blocked(_)
                 | dx_http::Error::Transport { .. }
                 | dx_http::Error::TooLarge { .. }
+                | dx_http::Error::Tried(_)
                 | dx_http::Error::Write { .. }) => http_error(other),
             })
     }
@@ -1601,6 +1602,7 @@ fn http_error(error: dx_http::Error) -> DxError {
         }
         other @ (dx_http::Error::Transport { .. }
         | dx_http::Error::TooLarge { .. }
+        | dx_http::Error::Tried(_)
         | dx_http::Error::Write { .. }) => DxError::infra(other.to_string()),
     }
 }
@@ -1621,6 +1623,7 @@ pub(crate) mod tests {
     };
     use dx_audit::vuln::PackageSource;
     use dx_plan::args;
+    use dx_process_core::lifecycle::Exit;
     use dx_testing::cli;
     use std::io::ErrorKind;
     use std::io::Read as _;
@@ -3787,7 +3790,7 @@ pub(crate) mod tests {
                 "app/Package.swift",
                 "app/Package.resolved",
                 "app/Package.resolved",
-                "{\n  \"pins\": [],\n  \"version\": 1\n}\n",
+                "{\n  \"pins\": [],\n  \"version\": 4\n}\n",
             ),
             (
                 Ecosystem::Julia,
@@ -3993,7 +3996,7 @@ pub(crate) mod tests {
             assert_eq!(snapshot_error(error).exit_code(), expected, "{kind:?}");
         }
         let error = RunError::Failed {
-            code: Some(3),
+            exit: Exit::Code(3),
             command: "bazel".to_owned(),
             stderr: String::new(),
         };

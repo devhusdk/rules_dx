@@ -61,6 +61,11 @@ impl Format for PackagesProps {
     }
 
     #[inline]
+    fn moved(&self, _requirement: &str, version: &str) -> Option<String> {
+        Some(version.to_owned())
+    }
+
+    #[inline]
     fn read(&self, text: &str) -> Result<Manifest, Error> {
         Ok(Manifest {
             dependencies: props(text)?

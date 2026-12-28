@@ -235,6 +235,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			continue
 		}
 		refs, reached := scan([]string{f}, false, true)
+		if spec.Flutter && (spec.Deps[flutterTestPackage] || spec.DevDeps[flutterTestPackage]) {
+			refs = append(refs, common.ImportRef{Spec: packageScheme + flutterTestPackage + "/", Root: flutterTestPackage})
+		}
 		entries = append(entries, &entry{kind: testKind, name: name, main: f, srcs: reached, imports: refs})
 	}
 	if rep.Failed() {
@@ -260,7 +263,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	result := language.GenerateResult{}
-	flutter := &flutterPackage{args: args, spec: spec, generated: genOuts, owners: owners}
+	flutter := &flutterPackage{args: args, spec: spec, generated: genOuts, owners: owners, fail: rep.Fail}
 	var library *rule.Rule
 	declared := false
 	for _, e := range entries {

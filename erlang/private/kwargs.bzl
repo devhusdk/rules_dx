@@ -1,7 +1,8 @@
 """Keyword helpers for the Erlang wrappers."""
 
+load("//core:outputs.bzl", "dx_pick_kwargs")
 load("//core:platform_support.bzl", "compatible_with", "lang_support")
-load("//core:wrapper.bzl", "dx_language_kwargs", "dx_pick_kwargs", "dx_platform_kwargs", "dx_warnings_as_errors", "dx_without_warnings_attr")
+load("//core:wrapper.bzl", "dx_language_kwargs", "dx_platform_kwargs", "dx_warnings_as_errors", "dx_without_warnings_attr")
 load("//erlang/private/toolchain:pins.bzl", "CELLS")
 
 visibility(["//elixir/private", "//erlang/private/tools", "//erlang/tests"])

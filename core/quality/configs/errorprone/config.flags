@@ -89,7 +89,6 @@
 -Xep:StronglyTypeByteString:WARN
 -Xep:StronglyTypeTime:WARN
 -Xep:SunApi:WARN
--Xep:SuppressWarningsWithoutExplanation:WARN
 -Xep:SwitchDefault:WARN
 -Xep:SymbolToString:WARN
 -Xep:SystemExitOutsideMain:WARN

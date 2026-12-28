@@ -23,12 +23,12 @@ load("//cuda:defs.bzl", "cuda_binary", "cuda_library", "cuda_objects", "cuda_tes
 load("//d:defs.bzl", "d_bench", "d_binary", "d_fuzz_test", "d_library", "d_test")
 load("//dart:defs.bzl", "dart_bench", "dart_binary", "dart_fuzz_test", "dart_library", "dart_test")
 load("//dockerfile:defs.bzl", "dockerfile_library")
-load("//elixir:defs.bzl", "elixir_app", "elixir_bench", "elixir_escript_archive", "elixir_library", "elixir_test")
-load("//erlang:defs.bzl", "erlang_app", "erlang_bench", "erlang_ct_test", "erlang_escript_archive", "erlang_nif", "erlang_test")
+load("//elixir:defs.bzl", "elixir_app", "elixir_bench", "elixir_escript_archive", "elixir_fuzz_test", "elixir_library", "elixir_test")
+load("//erlang:defs.bzl", "erlang_app", "erlang_bench", "erlang_ct_test", "erlang_escript_archive", "erlang_fuzz_test", "erlang_nif", "erlang_test")
 load("//flatbuffers:defs.bzl", "flatbuffers_conform_test", "flatbuffers_library")
 load("//flatbuffers:rust.bzl", "flatbuffers_rust_library")
-load("//flutter:defs.bzl", "flutter_android_app", "flutter_app", "flutter_ios_app", "flutter_library", "flutter_test", "flutter_web_app", "flutter_web_bundle")
-load("//fortran:defs.bzl", "fortran_binary", "fortran_fuzz_test", "fortran_library", "fortran_test")
+load("//flutter:defs.bzl", "flutter_android_app", "flutter_app", "flutter_bench", "flutter_ios_app", "flutter_library", "flutter_test", "flutter_web_app", "flutter_web_bundle")
+load("//fortran:defs.bzl", "fortran_bench", "fortran_binary", "fortran_fuzz_test", "fortran_library", "fortran_test")
 load("//fsharp:defs.bzl", "fsharp_bench", "fsharp_binary", "fsharp_fuzz_test", "fsharp_library", "fsharp_test")
 load("//go:defs.bzl", "go_bench", "go_binary", "go_fuzz_test", "go_library", "go_test")
 load("//go:proto.bzl", "go_proto_library")
@@ -48,7 +48,7 @@ load("//msix:defs.bzl", "msix_package", "msix_sign")
 load("//ocaml:defs.bzl", "ocaml_bench", "ocaml_binary", "ocaml_dune_library", "ocaml_fuzz_test", "ocaml_library", "ocaml_module", "ocaml_ppx", "ocaml_signature", "ocaml_test")
 load("//perl:defs.bzl", "perl_bench", "perl_binary", "perl_library", "perl_test")
 load("//php:defs.bzl", "php_bench", "php_binary", "php_fuzz_test", "php_library", "php_test")
-load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_source_library", "powershell_test")
+load("//powershell:defs.bzl", "powershell_bench", "powershell_binary", "powershell_library", "powershell_source_library", "powershell_test")
 load("//protobuf:defs.bzl", "protobuf_library")
 load("//python:defs.bzl", "python_bench", "python_binary", "python_extension", "python_fuzz_test", "python_library", "python_metadata", "python_test")
 load("//python:grpc.bzl", "python_grpc_library")
@@ -150,12 +150,14 @@ ENTRY_MACROS = {
     "elixir_app": _takes(elixir_app, srcs = ["lib/a.ex"]),
     "elixir_bench": _takes(elixir_bench, srcs = ["a.exs"]),
     "elixir_escript_archive": _takes(elixir_escript_archive, app = ":a", main_module = "A"),
+    "elixir_fuzz_test": _takes(elixir_fuzz_test, main = "a.exs"),
     "elixir_library": _wraps(elixir_library, srcs = [":a.exs"], deps = [":b"]),
     "elixir_test": _takes(elixir_test, srcs = ["a.exs"]),
     "erlang_app": _takes(erlang_app, variants = ["_test_app"], srcs = ["src/a.erl"]),
     "erlang_bench": _takes(erlang_bench, app = ":a", srcs = ["test/a_SUITE.erl"]),
     "erlang_ct_test": _takes(erlang_ct_test, app = ":a", srcs = ["test/a_SUITE.erl"]),
     "erlang_escript_archive": _takes(erlang_escript_archive, app = ":a"),
+    "erlang_fuzz_test": _takes(erlang_fuzz_test, main = "fuzz_a.erl"),
     "erlang_nif": _takes(erlang_nif, min_os_on = ["_{}_c", "_{}_c_min_os"], srcs = ["a.c"]),
     "erlang_test": _takes(erlang_test, app = ":a", srcs = ["test/a_tests.erl"]),
     "flatbuffers_conform_test": _refuses(flatbuffers_conform_test, baseline = ":a", library = ":b"),
@@ -163,11 +165,13 @@ ENTRY_MACROS = {
     "flatbuffers_rust_library": _refuses(flatbuffers_rust_library, library = ":a"),
     "flutter_android_app": _refuses(flutter_android_app, app_id = "a.b", app = ":a"),
     "flutter_app": _takes(flutter_app, main = "lib/a.dart", package = ":a"),
+    "flutter_bench": _takes(flutter_bench, main = "a.dart", package = ":a"),
     "flutter_ios_app": _refuses(flutter_ios_app, app = ":flutter_app", bundle_id = "a.b", launch_storyboard = "a.storyboard"),
     "flutter_library": _takes(flutter_library, srcs = ["lib/a.dart"], package = ":a"),
     "flutter_test": _takes(flutter_test, main = "a.dart", package = ":a"),
     "flutter_web_app": _takes(flutter_web_app, app = ":a"),
     "flutter_web_bundle": _refuses(flutter_web_bundle, app = ":a"),
+    "fortran_bench": _takes(fortran_bench, srcs = ["a.f90"]),
     "fortran_binary": _takes(fortran_binary, variants = [".debug_symbols"], srcs = ["a.f90"]),
     "fortran_fuzz_test": _takes(fortran_fuzz_test, on = "_bin", variants = ["_bin.debug_symbols"], srcs = ["a.f90"]),
     "fortran_library": _takes(fortran_library, srcs = ["a.f90"]),
@@ -204,7 +208,7 @@ ENTRY_MACROS = {
     "javascript_wasm_bindgen_library": _refuses(javascript_wasm_bindgen_library, bindgen = ":a"),
     "javascript_web_app": _refuses(javascript_web_app, bindgen = ":a", html = "a.html"),
     "javascript_web_bundle": _refuses(javascript_web_bundle, app = ":a", bundler = ":b", bundler_args = ["--out={OUT}"]),
-    "javascript_web_server": _takes(javascript_web_server, app = ":a"),
+    "javascript_web_server": _refuses(javascript_web_server, app = ":a"),
     "julia_bench": _takes(julia_bench, srcs = ["a.jl"]),
     "julia_binary": _takes(julia_binary, srcs = ["a.jl"]),
     "julia_library": _takes(julia_library, srcs = ["A.jl"]),
@@ -246,6 +250,7 @@ ENTRY_MACROS = {
     "php_fuzz_test": _takes(php_fuzz_test, main = "a.php"),
     "php_library": _takes(php_library, srcs = ["A.php"]),
     "php_test": _takes(php_test, srcs = ["ATest.php"]),
+    "powershell_bench": _takes(powershell_bench, srcs = ["a.ps1"]),
     "powershell_binary": _takes(powershell_binary, srcs = ["a.ps1"]),
     "powershell_library": _takes(powershell_library, srcs = ["a.psm1"]),
     "powershell_source_library": _wraps(powershell_source_library, srcs = [":a.ps1"], deps = [":b"]),

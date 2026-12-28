@@ -1,0 +1,31 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_test")
+load("@rules_dx//tools/testing/conformance:defs.bzl", "dx_coverage_test")
+
+erlang_app(
+    name = "dx_nested_probe",
+    app_version = "1.0.0",
+)
+
+erlang_test(
+    name = "eunit",
+    srcs = ["test/dx_nested_probe_tests.erl"],
+    app = ":dx_nested_probe",
+)
+
+dx_coverage_test(
+    name = "eunit_coverage_test",
+    covered_source = "util/dx_nested_probe.erl",
+    subject = ":eunit",
+)
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

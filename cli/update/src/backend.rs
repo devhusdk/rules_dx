@@ -1,6 +1,5 @@
 mod apt;
 mod bazel;
-mod cabal;
 mod cargo;
 mod composer;
 pub(crate) mod cpan;
@@ -93,7 +92,7 @@ const MAVEN_ONE_PACKAGE: &str =
 const CARGO_CHECK_SELECTIVE: &str =
     "the crate extension checks the whole lock file; select the set without a package";
 
-const SWIFT_SCRIPT: &str = r#"dir=$1; apply=$2; shift 2; tmp=$(mktemp -d) || exit 1; cp -R "$dir"/. "$tmp"; (cd "$tmp" && "$@"); code=$?; if [ $code -eq 0 ] && [ -e "$tmp/$state" ] && ! cmp -s "$tmp/$state" "$dir/$state"; then if [ "$apply" = apply ]; then cp "$tmp/$state" "$dir/$state"; code=$?; else echo "$state is out of date; run dx update" >&2; code=1; fi; fi; rm -rf "$tmp"; exit $code"#;
+const SWIFT_SCRIPT: &str = r#"dir=$1; apply=$2; shift 2; tmp=$(mktemp -d) || exit 1; cp -R "$dir"/. "$tmp" || { rm -rf "$tmp"; exit 1; }; (cd "$tmp" && "$@"); code=$?; if [ $code -eq 0 ] && [ -e "$tmp/$state" ] && ! cmp -s "$tmp/$state" "$dir/$state"; then if [ "$apply" = apply ]; then cp "$tmp/$state" "$dir/$state"; code=$?; else echo "$state is out of date; run dx update" >&2; code=1; fi; fi; rm -rf "$tmp"; exit $code"#;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum BackendPlan {
@@ -229,6 +228,14 @@ pub enum BackendError {
     NonUtf8Path { set: String, path: String },
     #[error("cannot update {set} without network (re-run without --offline once connected)")]
     OfflineRequired { set: String },
+    #[error(
+        "cannot update {set}: {manifest} names the local package `{path}` outside its folder, and swift runs on a copy of that folder; move the package inside it"
+    )]
+    OutsidePath {
+        set: String,
+        manifest: String,
+        path: String,
+    },
     #[error("{detail}")]
     Read { detail: DxError },
     #[error("unsupported selective update for {set}: {reason}")]
@@ -242,7 +249,7 @@ impl BackendError {
         match *self {
             Self::Unsupported { .. } => ErrorCode::UpdateSetUnsupported,
             Self::OfflineRequired { .. } => ErrorCode::OfflineRequired,
-            Self::NonUtf8Path { .. } => ErrorCode::InvalidPath,
+            Self::NonUtf8Path { .. } | Self::OutsidePath { .. } => ErrorCode::InvalidPath,
             Self::BackendUnavailable { .. } => ErrorCode::BackendUnavailable,
             Self::NoCacheDir { .. } => ErrorCode::NoCacheDir,
             Self::Graph { .. } => ErrorCode::QueryFailed,
@@ -262,6 +269,7 @@ impl BackendError {
             | Self::NoCacheDir { .. }
             | Self::NonUtf8Path { .. }
             | Self::OfflineRequired { .. }
+            | Self::OutsidePath { .. }
             | Self::Unsupported { .. } => None,
         }
     }
@@ -277,6 +285,7 @@ impl BackendError {
             | Self::Unsupported { .. } => self.to_string(),
             Self::OfflineRequired { .. }
             | Self::NonUtf8Path { .. }
+            | Self::OutsidePath { .. }
             | Self::BackendUnavailable { .. }
             | Self::NoCacheDir { .. } => format!("{}: {self}", self.code().name()),
         }
@@ -295,7 +304,8 @@ impl From<BackendError> for DxError {
             }
             BackendError::Unsupported { .. }
             | BackendError::OfflineRequired { .. }
-            | BackendError::NonUtf8Path { .. } => Self::failure(error.coded()),
+            | BackendError::NonUtf8Path { .. }
+            | BackendError::OutsidePath { .. } => Self::failure(error.coded()),
         }
     }
 }
@@ -844,7 +854,6 @@ fn backend(name: &str) -> Option<(PlanFn, CheckFn)> {
     Some(match name {
         "apt" => (apt::plan, apt::check),
         "bazel" => (bazel::plan, bazel::check),
-        "cabal" => (cabal::plan, cabal::check),
         "cargo" => (cargo::plan, cargo::check),
         "composer" => (composer::plan, composer::check),
         "cpan" => (cpan::plan, cpan::check),
@@ -1171,6 +1180,7 @@ fn swift_argv(
     command: &[String],
 ) -> Result<Vec<String>, BackendError> {
     let dir = set_dir(workspace, set)?;
+    refuse_outside_packages(workspace, set)?;
     let mode = if apply { "apply" } else { "check" };
     let under = format!(
         "--run_under=sh -c 'state={}; {SWIFT_SCRIPT}' sh {} {mode}",
@@ -1188,6 +1198,44 @@ fn swift_argv(
     );
     argv.extend(command.iter().cloned());
     Ok(argv)
+}
+
+fn refuse_outside_packages(workspace: &Path, set: &ResolvedSet) -> Result<(), BackendError> {
+    for manifest in &set.manifests {
+        let text = dx_atomic_fs::path_io::read_to_string_if_exists(&workspace.join(manifest))
+            .map_err(|error| BackendError::Read {
+                detail: DxError::failure(error.to_string()),
+            })?;
+        let Some(Ok(contents)) = text.as_deref().map(dx_package_swift::parse) else {
+            continue;
+        };
+        if let Some(package) = contents
+            .packages
+            .iter()
+            .find(|package| package.is_local() && leaves_folder(&package.location))
+        {
+            return Err(BackendError::OutsidePath {
+                set: set.name.clone(),
+                manifest: manifest.clone(),
+                path: package.location.clone(),
+            });
+        }
+    }
+    Ok(())
+}
+
+fn leaves_folder(path: &str) -> bool {
+    use std::path::Component;
+    let path = Path::new(path);
+    path.is_relative()
+        && path
+            .components()
+            .try_fold(0usize, |depth, component| match component {
+                Component::ParentDir => depth.checked_sub(1),
+                Component::Normal(_) => Some(depth + 1),
+                _ => Some(depth),
+            })
+            .is_none()
 }
 
 fn carton_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> {

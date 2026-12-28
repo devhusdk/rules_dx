@@ -756,6 +756,7 @@ func TestGenerateReadsThePHPUnitConfig(t *testing.T) {
 		"no config keeps the attribute":     {want: "own.php"},
 		"a config without a bootstrap wins": {config: "<phpunit/>"},
 		"a broken config fails":             {config: "<phpunit", failure: "phpunit.xml"},
+		"a Latin-1 config is read":          {config: `<?xml version="1.0" encoding="ISO-8859-1"?><phpunit bootstrap="boot.php"/>`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()

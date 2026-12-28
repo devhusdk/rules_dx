@@ -1,0 +1,31 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//elixir:defs.bzl", "elixir_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+exports_files(["driver.exs"])
+
+alias(
+    name = "nif",
+    actual = select({
+        "//core/platforms:linux_arm64": "@dx_ex_fuzz_nif__linux_arm64//:nif",
+        "//core/platforms:linux_x86_64": "@dx_ex_fuzz_nif__linux_x86_64//:nif",
+        "//conditions:default": ":driver.exs",
+    }),
+    visibility = ["//visibility:public"],
+)
+
+elixir_library(
+    name = "elixir_files",
+    srcs = ["driver.exs"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "ex_fuzz.BUILD.bazel",
+        "ex_fuzz_nif.BUILD.bazel",
+    ],
+)
+
+module_srcs(name = "module_srcs")

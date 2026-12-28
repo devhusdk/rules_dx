@@ -87,6 +87,10 @@ mod tests {
     }
 
     fn run(files: &[(&str, String)]) -> Result<Imported, String> {
+        run_mirroring("*", files)
+    }
+
+    fn run_mirroring(mirrored: &str, files: &[(&str, String)]) -> Result<Imported, String> {
         let dir = tempdir("java-import-");
         let home = dir.path().join("home");
         write_file(
@@ -106,7 +110,7 @@ mod tests {
             &home,
             ".m2/settings.xml",
             &format!(
-                "<settings><mirrors><mirror><id>all</id><mirrorOf>*</mirrorOf><url>file://{}</url></mirror></mirrors></settings>",
+                "<settings><mirrors><mirror><id>all</id><mirrorOf>{mirrored}</mirrorOf><url>file://{}</url></mirror></mirrors></settings>",
                 dir.path().join("central").display()
             ),
         );
@@ -147,9 +151,15 @@ mod tests {
                 .iter()
                 .map(|(path, _)| (*path).to_owned())
                 .filter(|path| {
-                    ["pom.xml", "build.gradle", "build.gradle.kts", "build.sbt"]
-                        .iter()
-                        .any(|name| Path::new(path).ends_with(name))
+                    [
+                        "pom.xml",
+                        "build.gradle",
+                        "build.gradle.kts",
+                        "build.sbt",
+                        "libs.versions.toml",
+                    ]
+                    .iter()
+                    .any(|name| Path::new(path).ends_with(name))
                 })
                 .collect(),
             root,
@@ -299,6 +309,11 @@ kit-jvm = { module = "org.multi:kit-jvm", version = "1" }
 lib = { module = "a:lib", version.ref = "lib" }
 lib-tests = { module = "a:lib", version.ref = "lib", classifier = "tests" }
 part = { module = "org.bom:part", version = "2.5" }
+
+[bundles]
+runtime-api = ["lib", "part"]
+runtime-web = ["kit-jvm", "lib", "part"]
+testRuntime-web = ["lib-tests"]
 "#
         );
         assert_eq!(
@@ -307,12 +322,48 @@ part = { module = "org.bom:part", version = "2.5" }
                 "api/build.gradle.kts: a:lib 1.9 becomes 1.10; one catalog holds one version of a library, the newest one",
                 "api/build.gradle.kts: every library excludes log:log; add the exclusions in the catalog to the libraries that bring them in",
                 "api/build.gradle.kts: libraries of build tools: a:generator; add the ones a Bazel rule needs",
-                "api/build.gradle.kts: other repositories: https://repo.example/m2; the lock reads Maven Central, Google's repository for Android and Firebase libraries, and the Gradle plugin portal for Gradle plugins",
+                "api/build.gradle.kts: other repositories: https://repo.example/m2; the lock does not read them; list every repository you need, Maven Central too, in repositories of maven.install in MODULE.bazel",
                 "buildSrc/build.gradle: it builds plugins for Gradle or sbt, so it was not imported; use a Bazel rule for the ones you still need",
                 "samples/build.gradle: no other project lists this one, so it was not imported; add its libraries by hand if you build it",
                 "web/build.gradle: lib/old.jar is a jar on disk; add it with java_import",
                 "web/build.gradle: only this use of a:lib excludes b:c; add the exclusion in the catalog if every module can do without it",
             ]
+        );
+    }
+
+    #[test]
+    fn a_catalog_a_gradle_build_already_has_gains_what_it_lacks() {
+        let build = "plugins { id 'java-library' }
+repositories { maven { url = uri(central) } }
+dependencies {
+    implementation platform(libs.all)
+    implementation 'org.bom:part'
+    implementation 'a:lib:1.10'
+}
+";
+        let catalog = "# kept
+[libraries]
+all = { group = \"org.bom\", name = \"all\", version = \"2\" }
+lib = \"org.other:lib:3\"
+";
+        let imported = run(&[
+            ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
+            ("build.gradle", build.to_owned()),
+            ("gradle/libs.versions.toml", catalog.to_owned()),
+        ])
+        .expect("import");
+        assert_eq!(
+            imported.manifest,
+            "# kept
+[libraries]
+a-lib = { module = \"a:lib\", version = \"1.10\" }
+all = { group = \"org.bom\", name = \"all\", version = \"2\", is_bom = \"true\" }
+lib = \"org.other:lib:3\"
+part = { module = \"org.bom:part\", version = \"2.5\" }
+
+[bundles]
+runtime = [\"a-lib\", \"part\"]
+"
         );
     }
 
@@ -332,6 +383,38 @@ part = { module = "org.bom:part", version = "2.5" }
         );
         let log = String::from_utf8(run.expect("import")).expect("text");
         assert!(log.contains("1 passed"), "{log}");
+    }
+
+    #[test]
+    fn kotlin_compiler_plugins_and_opt_ins_are_named() {
+        let build = "configurations { kotlinCompilerPluginClasspathMain }
+dependencies {
+    kotlinCompilerPluginClasspathMain 'org.jetbrains.kotlin:kotlin-scripting-compiler-embeddable:2.2.0'
+    kotlinCompilerPluginClasspathMain 'org.jetbrains.kotlin:kotlin-serialization-compiler-plugin-embeddable:2.2.0'
+}
+class Options {
+    Object optIn
+}
+class Compile extends DefaultTask {
+    @Internal
+    Options compilerOptions = new Options()
+}
+tasks.register('compileKotlin', Compile) {
+    compilerOptions.optIn = providers.provider { ['kotlin.ExperimentalStdlibApi'] }
+}
+";
+        let imported = run(&[
+            ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
+            ("build.gradle", build.to_owned()),
+        ])
+        .expect("import");
+        assert_eq!(
+            unmoved(&imported),
+            [
+                "build.gradle: Kotlin compiler plugins: kotlin-serialization-compiler-plugin; declare each with kt_compiler_plugin and list it in plugins of the targets that need it",
+                "build.gradle: Kotlin opt-ins: kotlin.ExperimentalStdlibApi; set them as x_optin of a kt_kotlinc_options target and name it in kotlinc_opts",
+            ]
+        );
     }
 
     #[test]
@@ -380,7 +463,7 @@ part = { module = "org.bom:part", version = "2.5" }
             unmoved(&found),
             [
                 "build.sbt: build plugins: org.scalameta:sbt-scalafmt; use a Bazel rule for the ones you still need",
-                "build.sbt: other repositories: https://repo.example.com/; the lock reads Maven Central, Google's repository for Android and Firebase libraries, and the Gradle plugin portal for Gradle plugins",
+                "build.sbt: other repositories: https://repo.example.com/; the lock does not read them; list every repository you need, Maven Central too, in repositories of maven.install in MODULE.bazel",
                 "other/build.sbt: no other project lists this one, so it was not imported; add its libraries by hand if you build it",
             ]
         );
@@ -484,12 +567,67 @@ part = { module = "org.bom:part", version = "2.5" }
                 "broken/pom.xml: the file could not be read: Non-resolvable parent POM for gone:broken:1: no repository has the pom of gone:gone:1 and 'parent.relativePath' points at wrong local POM; add its libraries by hand",
                 "old/pom.xml:5: a:lib 1.9 becomes 1.10; one catalog holds one version of a library, the newest one",
                 "pom.xml: build plugins: shade; use a Bazel rule for the ones you still need",
-                "pom.xml: other repositories: https://repo.example/m2; the lock reads Maven Central, Google's repository for Android and Firebase libraries, and the Gradle plugin portal for Gradle plugins",
+                "pom.xml: other repositories: https://repo.example/m2; the lock does not read them; list every repository you need, Maven Central too, in repositories of maven.install in MODULE.bazel",
                 "pom.xml: the profile extra is off and adds a:profiled; add the ones you need",
                 "pom.xml:11: a:moving asks for any version in [1,2); add it with a fixed version",
                 "pom.xml:12: a:disk is a jar on disk; add it with java_import",
                 "stray/pom.xml: no other project lists this one, so it was not imported; add its libraries by hand if you build it",
             ]
+        );
+    }
+
+    #[test]
+    fn a_repository_address_that_cannot_be_fetched_fails_only_its_own_pom() {
+        let root = project(&format!(
+            "<groupId>org.app</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>
+<modules><module>broken</module></modules>
+<dependencies>
+{}</dependencies>",
+            library("a:lib:1.10", "")
+        ));
+        let broken = project(
+            "<groupId>org.app</groupId><artifactId>broken</artifactId><version>1</version>
+<properties><repo.url>s3://bucket/releases</repo.url></properties>
+<repositories><repository><id>own</id><url>${repo.url}</url></repository></repositories>
+<dependencyManagement><dependencies>
+<dependency><groupId>gone</groupId><artifactId>bom</artifactId><version>1</version><type>pom</type><scope>import</scope></dependency>
+</dependencies></dependencyManagement>",
+        );
+        let imported = run_mirroring("central", &[("pom.xml", root), ("broken/pom.xml", broken)])
+            .expect("import");
+        assert_eq!(
+            imported.manifest,
+            "[libraries]\nlib = { module = \"a:lib\", version = \"1.10\" }\n"
+        );
+        let notes = unmoved(&imported).join("\n");
+        assert!(
+            notes.contains("broken/pom.xml: the file could not be read: "),
+            "{notes}"
+        );
+        assert!(
+            notes.contains("the import cannot fetch from the repository s3://bucket/releases"),
+            "{notes}"
+        );
+    }
+
+    #[test]
+    fn a_library_that_gradle_cannot_resolve_is_reported_with_the_reason() {
+        let imported = run(&[
+            ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
+            (
+                "build.gradle",
+                "apply plugin: 'java-library'
+repositories { maven { url = uri(central) } }
+dependencies { implementation 'org.gone:lib' }
+"
+                .to_owned(),
+            ),
+        ])
+        .expect("import");
+        let notes = unmoved(&imported).join("\n");
+        assert!(
+            notes.contains("org.gone:lib has no version, because Gradle could not resolve it: "),
+            "{notes}"
         );
     }
 

@@ -165,7 +165,6 @@
 				"useJsxKeyInIterable": "error",
 				"useLoneAnonymousOperation": "error",
 				"useParseIntRadix": "error",
-				"usePlaywrightValidDescribeCallback": "error",
 				"useQwikLoaderLocation": "error",
 				"useReactAsyncServerFunction": "error",
 				"useReactNativePlatformComponents": "error",

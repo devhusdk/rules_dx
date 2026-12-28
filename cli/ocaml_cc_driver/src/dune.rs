@@ -45,6 +45,7 @@ pub(crate) enum Step {
     Library {
         archives: Vec<(String, String)>,
         dune: String,
+        optional: Vec<String>,
         package: String,
         shared: Vec<(String, String)>,
         shell: Option<String>,
@@ -138,6 +139,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Request, String> {
         "library" => Step::Library {
             archives: pairs(&found, "archive")?,
             dune: one(&found, "dune")?,
+            optional: found.get("optional").cloned().unwrap_or_default(),
             package: one(&found, "package")?,
             shared: pairs(&found, "shared")?,
             shell: found
@@ -548,15 +550,16 @@ pub(crate) fn unlisted_stubs(
         .find(|name| lib.join(name).is_file() && stubs.iter().all(|(listed, _)| listed != name))
 }
 
-struct Installed<'request> {
-    archives: &'request [(String, String)],
-    package: &'request str,
-    shared: &'request [(String, String)],
-    stubs: &'request [(String, String)],
-    tree: &'request str,
+pub(crate) struct Installed<'request> {
+    pub(crate) archives: &'request [(String, String)],
+    pub(crate) optional: &'request [String],
+    pub(crate) package: &'request str,
+    pub(crate) shared: &'request [(String, String)],
+    pub(crate) stubs: &'request [(String, String)],
+    pub(crate) tree: &'request str,
 }
 
-fn install_library(
+pub(crate) fn install_library(
     root: &Path,
     install: &Path,
     installed: &Installed<'_>,
@@ -564,6 +567,7 @@ fn install_library(
 ) -> Result<(), String> {
     let &Installed {
         archives,
+        optional,
         package,
         shared,
         stubs,
@@ -596,16 +600,30 @@ fn install_library(
         .chain(stubs)
         .map(|file| (&lib, file))
         .chain(shared.iter().map(|file| (&shared_lib, file)));
+    let mut missing = Vec::new();
     for (from, (name, to)) in files {
         let built = from.join(name);
         let target = root.join(to);
         if built.is_file() {
             copy_tree(&built, &target)?;
-        } else {
+        } else if optional.contains(name) || is_beside_a_cmxa(&built) {
             empty_archive(name, &target)?;
+        } else {
+            missing.push(name.as_str());
         }
     }
+    if !missing.is_empty() {
+        return Err(format!(
+            "ocaml_dune_library {package}: dune built no {}; correct the names in libraries and stubs, or list what dune may skip in optional_libraries",
+            missing.join(", ")
+        ));
+    }
     Ok(())
+}
+
+fn is_beside_a_cmxa(built: &Path) -> bool {
+    matches!(built.extension().and_then(OsStr::to_str), Some("a" | "lib"))
+        && built.with_extension("cmxa").is_file()
 }
 
 fn write_empty_archive(
@@ -672,6 +690,7 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
         Step::Library {
             archives,
             dune,
+            optional,
             package,
             shared,
             shell,
@@ -695,6 +714,7 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
                 &dir.join("_build/install/default"),
                 &Installed {
                     archives,
+                    optional,
                     package,
                     shared,
                     stubs,

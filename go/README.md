@@ -1,50 +1,36 @@
 # Go
 
-This directory helps you build, run and test Go code with rules_dx.
+Build, run and test Go code with rules_dx.
 The [Go page](https://devhusdk.github.io/rules_dx/docs/languages/go.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
-Every `go_library` needs an `importpath`. `dx generate` fills it in: the
-`go.mod` module path plus the directory.
-
-To use a third-party module, add it to `go.mod`, run `go mod tidy` and then
-`dx generate --apply`. It loads `go.mod` in `MODULE.bazel`:
+Add a module to `go.mod`, run `go mod tidy`, then `dx generate --apply`. It loads
+your `go.mod` in `MODULE.bazel`:
 
 ```starlark
 go_deps = use_extension("@rules_dx//go:extensions.bzl", "go_deps")
 go_deps.from_file(go_mod = "//:go.mod")
 ```
 
-If you copy these lines by hand, also run `bazel mod tidy`, which adds the
-`use_repo` for your modules.
-
-Without Go on your machine, run `go mod tidy` with the Go that rules_dx fetches:
+If you copy those lines by hand, also run `bazel mod tidy`. Without Go on your
+machine:
 
 ```sh
 bazel run @@rules_go+//go -- mod tidy
-```
-
-To add another module and refresh the lock:
-
-```sh
 dx add --apply go:github.com/google/go-cmp
 ```
 
-An import from a module that `go.mod` requires directly resolves to
-`@<repo>//<package>`. A module required only as `// indirect` fails, with a
-hint to require it directly.
+`dx generate` fills `importpath` from the module path and directory. Only modules
+`go.mod` requires directly resolve, not `// indirect` ones.
 
-If a `go.mod` replaces a module with another folder of the repository
-(`replace example.com/lib => ../lib`), both folders share one `go_deps` with one
-`from_file` each, so a program gets one version of every package they share.
-`dx generate` wires them that way. If you wire them by hand, put both `from_file`
-lines on the same `go_deps`.
+Folders joined by `replace` share one `go_deps`, with one `from_file` each, so
+they get one version of shared packages.
 
 ## Protobuf and gRPC
 
-`dx generate` writes a `go_proto_library` for each `protobuf_library` whose
-`.proto` files set `go_package`. It sets `grpc = True` when they have a service:
+`dx generate` writes a `go_proto_library` for each `protobuf_library` whose files
+set `go_package`, with `grpc = True` for services:
 
 ```starlark
 load("@rules_dx//go:proto.bzl", "go_proto_library")
@@ -68,27 +54,19 @@ go_proto_library(
 )
 ```
 
-The generated package has no `.go` file in your folder, so `go mod tidy` stops with
-`cannot find module providing package example.com/app/greeter`. Add `-e` to write
-`go.mod` and `go.sum` anyway, then run `dx generate --apply`:
-
-```sh
-go mod tidy -e
-```
-
-To run other protoc plugins, list their `go_proto_compiler` targets in `compilers`.
+The generated package has no `.go` file in your folder, so use `go mod tidy -e`,
+then `dx generate --apply`. Other protoc plugins go in `compilers` as
+`go_proto_compiler` targets.
 
 ## Tests
 
-A `go_test` without a test, example, fuzz target or benchmark fails. A filter
-that matches nothing, an empty shard or a skipped test does not.
+A `go_test` with no test, example, fuzz target or benchmark fails, as does one
+that exits before all tests ran (also with `os.Exit(0)`, except a `TestMain` that
+never calls `m.Run`). `runtime.Caller` returns paths without your checkout
+folder, so compare only the end.
 
-A test that ends the process before all tests have run fails, also with
-`os.Exit(0)`. A `TestMain` that calls `os.Exit(0)` without `m.Run` still passes.
-
-`runtime.Caller` returns a path without the folder of your checkout, such as
-`logger_test.go`. With `go test` it is an absolute path. In a test, compare only
-the end of the path.
+`go_fuzz_test` only runs under `dx fuzz`. To run
+the seed inputs and `Test` functions of its `srcs`, add them to a `go_test` too.
 
 ## Quality
 
@@ -98,82 +76,67 @@ the end of the path.
 | Lint      | `errcheck`, `govet`, `staticcheck`, `typos` |
 | Typecheck | `gotype`                                    |
 
-`errcheck`, `govet` and `staticcheck` follow the `go` line of the nearest
-`go.mod`, so they ask for no feature that is newer than that version. Without a
-`go.mod` they follow the Go SDK.
+The linters follow the `go` line of the nearest `go.mod`. Change the tools with a
+`dx.tools(language = "go", ...)` tag in `MODULE.bazel`.
 
-To change the tools, add a `dx.tools(language = "go", ...)` tag to `MODULE.bazel`.
-
-To run one check of one target, name both:
-
-```sh
-dx lint //hello:hello
-```
-
-Use `dx format` or `dx typecheck` for the other checks.
-
-To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
-
-Each Go target also declares its checks as targets: `<name>.format`, `<name>.lint` and
-`<name>.typecheck`. For `go_fuzz_test` and `go_bench`, they start with `<name>_bin`
-instead of `<name>`. These names are reserved. If your `BUILD` file already has a
-target with one of them, Bazel stops with an error that the name is already used.
-Rename your target, or turn that check off with its tag.
+`dx lint //hello:hello` checks one target. Tag it `no-format`, `no-lint` or
+`no-typecheck` to turn a check off. The target names `<name>.format`,
+`<name>.lint` and `<name>.typecheck` are reserved (`<name>_bin.*` for
+`go_fuzz_test` and `go_bench`).
 
 ## Toolchain
 
 ### Go SDK
 
-rules_dx fetches its own Go. To pick another version, name it in your
-`MODULE.bazel`:
+rules_dx fetches Go. To pick another version (Gazelle needs 1.27 or later):
 
 ```starlark
 go = use_extension("@rules_dx//go:extensions.bzl", "go")
 go.download(version = "1.27.4")
 ```
 
-Building Gazelle from source needs Go 1.27 or later.
-
 ### cgo
 
-cgo builds C sources, and C++ through `cdeps` behind a C ABI. It works with
-LLVM, the default, and with GCC on Linux x86_64 and arm64. Under GCC,
-libstdc++ links statically. cgo does not work on WebAssembly. The
-[support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html)
-lists the other platforms where cgo does not build, and why.
+cgo builds C, and C++ behind a C ABI through `cdeps`. It uses LLVM by default, or
+GCC on Linux (libstdc++ links statically). It does not work on WebAssembly.
 
-cgo needs a GNU-style C++ driver. With `cgo = True`, an MSVC or clang-cl
-toolchain fails at analysis, the step where Bazel reads BUILD files before it
-runs anything, so a package never builds without cgo by mistake.
+#### Windows
 
-On Windows the toolchains of rules_dx use the MSVC ABI, so `cgo = True` works
-there only with a gcc or clang toolchain with the GNU ABI that you register.
+cgo works with no setup. Because it needs the MinGW ABI, Go targets and their C,
+C++ and Rust dependencies build with MinGW, not MSVC, on Windows. To keep MSVC
+(and lose cgo), add to `.bazelrc`:
 
-In a repository without C or C++ files, Bazel uses no C++ toolchain, and
-`cgo = True` fails at analysis. To use it on Linux and macOS, or with your own
-toolchain on Windows, add this line to `MODULE.bazel` and run `dx init --apply`:
+```text
+common --@rules_dx//go:windows_cgo=False
+```
+
+A raw rules_go `go_binary` that depends on a rules_dx `go_library` fails on
+Windows with `Archive mode does not match`. Use the rules_dx `go_binary`, or add
+the line above.
+
+A platform of your own uses MinGW unless it sets
+`@llvm//constraints/windows/abi:msvc`.
+
+#### C toolchain
+
+cgo needs a GNU-style C++ driver, so `cgo = True` fails with MSVC or clang-cl. A
+repository with no C or C++ files has no C++ toolchain: add this to
+`MODULE.bazel` and run `dx init --apply`:
 
 ```starlark
 dx.tools(language = "cc")
 ```
 
-With `cgo = True`, a warning in the C or C++ sources of the target fails the
-build. Set `warnings_as_errors = False` on the target to allow warnings.
-
-When `cgo` is a `select`, C and C++ warnings do not fail the build. Add
-`-Werror` to `copts` in a `select` with the same conditions to change that.
-`warnings_as_errors = True` fails on such a target.
-
-The Go compiler has no warnings, so a target without cgo that sets
-`warnings_as_errors` fails.
+C and C++ warnings fail the build unless you set `warnings_as_errors = False`.
+With a `select` on `cgo`, they don't: add `-Werror` to `copts` in a matching
+`select`. The Go compiler has no warnings, so `warnings_as_errors` without cgo
+fails.
 
 ## Platforms
 
 See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).
 
 ### WebAssembly
-
-To build a module, set `platforms`:
 
 ```starlark
 load("@rules_dx//go:defs.bzl", "go_binary", "go_test")
@@ -199,17 +162,13 @@ go_binary(
 )
 ```
 
-`tool` is a WASI module. `tool_test` runs under the pinned Wasmtime. It sees
-only the `env` entries, `env_inherit` variables and `data` files you declare.
-Open a data file by its `$(rlocationpath)`. `rundir` has no effect, and there is
-no temporary directory, so `t.TempDir()` fails.
+`tool` is a WASI module, and `tool_test` runs under Wasmtime. It sees only your
+`env`, `env_inherit` and `data`; open data by `$(rlocationpath)`. `rundir` does
+nothing, `t.TempDir()` fails and there is no coverage. Write separate tests for
+WASI and other platforms.
 
-A test is for WASI or for other platforms, not both: write one `go_test` for
-each. It measures no coverage.
-
-`page` is a module for the browser. Go code there talks to the page through
-`syscall/js`. The page loads the module with the `wasm_exec.js` of the same Go
-SDK. To use that file, give the SDK a name in your `MODULE.bazel`:
+`page` runs in the browser and uses `syscall/js`. Load it with the `wasm_exec.js`
+of the same SDK, `@go_sdk//:lib/wasm/wasm_exec.js`, after naming the SDK:
 
 ```starlark
 go = use_extension("@rules_dx//go:extensions.bzl", "go")
@@ -219,6 +178,3 @@ go.download(
 )
 use_repo(go, "go_sdk")
 ```
-
-The label is then `@go_sdk//:lib/wasm/wasm_exec.js`. No `go_test` runs in a
-browser.

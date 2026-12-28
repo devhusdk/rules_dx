@@ -26,6 +26,7 @@ load("//core/quality/testdata/steady_sources:families.bzl", "STEADY_CASES")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//core/testing:test_configs.bzl", "FOREIGN_EXEC_TOOLS", "QUALITY_TOOL_WRAPPERS")
 load("//dockerfile:defs.bzl", "dockerfile_library")
+load("//elixir:defs.bzl", "elixir_library")
 load("//flatbuffers:defs.bzl", "flatbuffers_library")
 load("//java:defs.bzl", "java_library")
 load("//javascript:defs.bzl", "javascript_library")
@@ -2496,7 +2497,7 @@ no_coverage_build_scripts_test(
 string_flag(
     name = "request_pair_unread",
     build_setting_default = "",
-    scope = "universal",
+    scope = "target",
 )
 
 request_pair_test(
@@ -2555,6 +2556,12 @@ filegroup(
     ],
 )
 
+elixir_library(
+    name = "elixir_files",
+    testonly = True,
+    srcs = ["credo_cfg/one_check.exs"],
+)
+
 javascript_library(
     name = "javascript_files",
     testonly = True,
@@ -2606,6 +2613,7 @@ json_library(
         "prettier_cfg/plugins.json",
         "prettier_cfg/shipped_plugins.json",
         "prettier_cfg/tab4.json",
+        "prettier_cfg/tailwind.json",
         "prettier_cfg/unknown_parser.json",
         "schema_check/inner_ref.schema.json",
         "schema_check/outer_ref.schema.json",

@@ -87,7 +87,61 @@ func decodeCargoTOML(manifestPath string, content []byte) (*cargoTOML, error) {
 	if err := toml.Unmarshal(content, &doc); err != nil {
 		return nil, cargoTOMLError(manifestPath, err)
 	}
+	var raw map[string]any
+	if err := toml.Unmarshal(content, &raw); err != nil {
+		return nil, cargoTOMLError(manifestPath, err)
+	}
+	if key, spelling := underscoreKey(raw); key != "" {
+		return nil, fmt.Errorf("rust: %s: %s: write %s", manifestPath, key, spelling)
+	}
 	return &doc, nil
+}
+
+func tomlTable(value any) map[string]any {
+	if table, ok := value.(map[string]any); ok {
+		return table
+	}
+	return nil
+}
+
+func tomlArray(value any) []any {
+	if array, ok := value.([]any); ok {
+		return array
+	}
+	return nil
+}
+
+func underscoreKey(raw map[string]any) (string, string) {
+	dependencyTables := [][2]string{{"dev_dependencies", "dev-dependencies"}, {"build_dependencies", "build-dependencies"}}
+	for _, t := range dependencyTables {
+		if _, ok := raw[t[0]]; ok {
+			return t[0], t[1]
+		}
+	}
+	platforms := tomlTable(raw["target"])
+	for _, name := range slices.Sorted(maps.Keys(platforms)) {
+		platform := tomlTable(platforms[name])
+		for _, t := range dependencyTables {
+			if _, ok := platform[t[0]]; ok {
+				return "target." + name + "." + t[0], t[1]
+			}
+		}
+	}
+	for _, table := range []string{"lib", "bin", "test", "example", "bench"} {
+		targets := tomlArray(raw[table])
+		if one := tomlTable(raw[table]); one != nil {
+			targets = []any{one}
+		}
+		for _, value := range targets {
+			target := tomlTable(value)
+			for _, k := range [][2]string{{"proc_macro", "proc-macro"}, {"crate_type", "crate-type"}} {
+				if _, ok := target[k[0]]; ok {
+					return table + "." + k[0], k[1]
+				}
+			}
+		}
+	}
+	return "", ""
 }
 
 func (doc *cargoTOML) declaredFeatures() map[string]bool {

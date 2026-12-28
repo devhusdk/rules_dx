@@ -3,7 +3,6 @@ use std::ffi::OsString;
 
 use clap::{Args, Parser, ValueEnum};
 use dx_platform_names::PLATFORM_NAMES;
-use dx_platforms::HOST_PLATFORMS;
 
 use super::command::COMMANDS;
 use super::invocation::ReportRequest;
@@ -174,12 +173,11 @@ pub(crate) struct Flags {
     pub bases: bool,
     pub bazel_options: Vec<String>,
     pub bazel_startup_options: Vec<String>,
-    pub breaking_against: Option<String>,
     pub budget: Option<String>,
-    pub bundle: Option<String>,
     pub capabilities: bool,
     pub ci: Option<Ci>,
     pub clean_bazel: bool,
+    pub clean_disk: bool,
     pub color: Option<String>,
     pub compare: Option<String>,
     pub coverage: bool,
@@ -222,7 +220,6 @@ pub(crate) struct Flags {
     pub quiet: bool,
     pub reason: Option<String>,
     pub release: bool,
-    pub repo: Option<String>,
     pub report: Vec<ReportRequest>,
     pub serve: bool,
     pub timings: bool,
@@ -230,7 +227,6 @@ pub(crate) struct Flags {
     pub unsafe_fixes: bool,
     pub vendor: Option<String>,
     pub verbose: bool,
-    pub verify: Option<String>,
     pub workspace: Option<OsString>,
 }
 
@@ -291,7 +287,6 @@ macro_rules! positional_tail {
 }
 
 positional_tail!(ScopeTail, "TARGETS", "Scopes to run on");
-positional_tail!(ErrorCodeTail, "CODE", "Error code to explain");
 positional_tail!(DirTail, "DIR", "Directory to create or adopt");
 positional_tail!(ShellTail, "SHELL", "Shell to print completions for");
 positional_tail!(
@@ -536,7 +531,7 @@ flag_group! {
             value_delimiter = ',',
             value_name = "LIST",
             value_parser = host_key,
-            help = "Lint for each listed host, such as linux_arm64, from this host (comma list; repeatable; not with --apply or --diff)"
+            help = "Lint for each listed host or platform, such as linux_arm64 or web_wasm32, from this host (comma list; repeatable; not with --apply or --diff)"
         )]
         hosts: Vec<String>,
     }
@@ -546,21 +541,6 @@ flag_group! {
     OnlineFlag, {
         #[arg(long, overrides_with = "online", conflicts_with = "offline", help = "Check external links too (lychee, needs network; not with --offline)")]
         online: bool,
-    }
-}
-
-flag_group! {
-    BreakingAgainstFlag, {
-        #[arg(
-            long,
-            value_name = "REF",
-            num_args = 0..=1,
-            require_equals = true,
-            default_missing_value = "origin/HEAD",
-            overrides_with = "breaking_against",
-            help = "Also run buf breaking against the merge base with this ref (default origin/HEAD); a deleted proto file is not reported"
-        )]
-        breaking_against: Option<String>,
     }
 }
 
@@ -714,6 +694,13 @@ flag_group! {
 }
 
 flag_group! {
+    CleanDiskFlag, {
+        #[arg(long = "disk", overrides_with = "clean_disk", conflicts_with_all = ["clean_bazel", "expunge"], help = "Instead, list old slots, Bazel output bases and downloads to delete, or delete them with --apply (not with --bazel or --expunge)")]
+        clean_disk: bool,
+    }
+}
+
+flag_group! {
     PruneFlag, {
         #[arg(long, overrides_with = "prune", help = "Remove dependencies that no target uses from the manifests (needs --apply)")]
         prune: bool,
@@ -837,35 +824,6 @@ composite_group! {
 }
 
 flag_group! {
-    VerifyFlag, {
-        #[arg(long, value_name = "FILE", overrides_with = "verify", value_parser = non_empty, help = "Verify a downloaded asset against its Sigstore bundle and attestation (needs --repo; not with scopes, --here, --report or --accept)")]
-        verify: Option<String>,
-    }
-}
-
-flag_group! {
-    RepoFlag, {
-        #[arg(long, value_name = "OWNER/NAME", overrides_with = "repo", value_parser = non_empty, help = "The GitHub repository that must have signed the asset, OWNER/NAME (needs --verify)")]
-        repo: Option<String>,
-    }
-}
-
-flag_group! {
-    BundleFlag, {
-        #[arg(long, value_name = "FILE", overrides_with = "bundle", value_parser = non_empty, help = "The Sigstore bundle, default <FILE>.sigstore.json (needs --verify)")]
-        bundle: Option<String>,
-    }
-}
-
-composite_group! {
-    VerifyArgs, {
-        verify: VerifyFlag,
-        repo: RepoFlag,
-        bundle: BundleFlag,
-    }
-}
-
-flag_group! {
     CreateFlag, {
         #[arg(long, value_name = "REF", value_parser = non_empty, overrides_with = "create", help = "Start a new branch from this ref (add only)")]
         create: Option<String>,
@@ -894,7 +852,7 @@ flag_group! {
             value_name = "DAYS",
             overrides_with = "download_age",
             value_parser = clap::value_parser!(u32).range(..=36_500),
-            help = "List repository cache downloads unused for this many days, or delete them with --apply (prune only; default 30; max 36500)"
+            help = "List repository cache downloads unused for this many days, or delete them with --apply (needs --disk; default 30; max 36500)"
         )]
         download_age: Option<u32>,
     }
@@ -902,7 +860,7 @@ flag_group! {
 
 flag_group! {
     BasesFlag, {
-        #[arg(long, overrides_with = "bases", help = "List every free slot's output base that Bazel placed, or delete them with --apply (prune only)")]
+        #[arg(long, overrides_with = "bases", help = "List every free slot's output base that Bazel placed, or delete them with --apply (needs --disk)")]
         bases: bool,
     }
 }
@@ -998,7 +956,6 @@ command_args! {
         offline: OfflineFlag,
         fail_on: FailOnFlag,
         accept: AcceptArgs,
-        verify: VerifyArgs,
         report: ReportFlag,
         here: HereFlag,
     };
@@ -1020,7 +977,6 @@ command_args! {
         online: OnlineFlag,
         hosts: HostsFlag,
         offline: BazelOfflineFlag,
-        breaking_against: BreakingAgainstFlag,
         fail_on: FailOnFlag,
         report: ReportFlag,
         here: HereFlag,
@@ -1125,6 +1081,10 @@ command_args! {
         output: OutputFlag,
         bazel: CleanBazelFlag,
         expunge: ExpungeFlag,
+        disk: CleanDiskFlag,
+        apply: ApplyFlag,
+        bases: BasesFlag,
+        download_age: DownloadAgeFlag,
     };
     Update => 14, SelectorTail, {
         output: OutputFlag,
@@ -1178,12 +1138,9 @@ command_args! {
     Worktree => 22, ActionTail, {
         output: OutputFlag,
         path_only: PathOnlyFlag,
-        apply: ApplyFlag,
         create: CreateFlag,
         force: ForceFlag,
         disk: DiskFlag,
-        bases: BasesFlag,
-        download_age: DownloadAgeFlag,
     };
     Fuzz => 23, ScopeTail, {
         output: OutputFlag,
@@ -1198,15 +1155,13 @@ command_args! {
         own: BuildModeArgs,
         here: HereFlag,
     };
-    Lock => 26, NoScopeTail, { output: OutputFlag, apply: ApplyFlag, };
-    Explain => 27, ErrorCodeTail, {};
-    Add => 28, PackageTail, {
+    Add => 26, PackageTail, {
         output: OutputFlag,
         offline: OfflineFlag,
         apply: ApplyFlag,
         group: GroupFlag,
     };
-    Remove => 29, PackageTail, {
+    Remove => 27, PackageTail, {
         output: OutputFlag,
         offline: OfflineFlag,
         apply: ApplyFlag,
@@ -1228,12 +1183,12 @@ fn report_request(raw: &str) -> Result<ReportRequest, dx_error::DxError> {
 }
 
 fn host_key(raw: &str) -> Result<String, dx_error::DxError> {
-    if HOST_PLATFORMS.contains(&raw) {
+    if PLATFORM_NAMES.contains(&raw) {
         Ok(raw.to_owned())
     } else {
         Err(dx_error::DxError::usage(format!(
             "unknown host {raw:?}: want {}",
-            HOST_PLATFORMS.join("|")
+            PLATFORM_NAMES.join("|")
         )))
     }
 }
@@ -1535,7 +1490,6 @@ mod tests {
         assert_eq!(tail_parts(BazelTail::split, &words), expected);
         assert_eq!(tail_parts(AppTail::split, &words), expected);
         assert_eq!(tail_parts(ScopeTail::split, &words), expected);
-        assert_eq!(tail_parts(ErrorCodeTail::split, &words), expected);
         assert_eq!(tail_parts(NoScopeTail::split, &words), expected);
     }
 

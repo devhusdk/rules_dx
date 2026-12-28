@@ -15,7 +15,10 @@ vue_library(
     name = "conformance",
     srcs = ["HelloWorld.vue"],
     aspect_hints = ["//core/quality/testdata:eslint_cfg_vue"],
-    deps = [":helper_lib"],
+    deps = [
+        ":helper_lib",
+        "//:node_modules/vue",
+    ],
 )
 
 vue_library(
@@ -23,6 +26,7 @@ vue_library(
     srcs = ["LintDirty.vue"],
     aspect_hints = ["//core/quality/testdata:eslint_cfg_vue"],
     tags = ["manual"],
+    deps = ["//:node_modules/vue"],
 )
 
 vue_library(
@@ -30,6 +34,7 @@ vue_library(
     srcs = ["FormatDirty.vue"],
     aspect_hints = ["//core/quality/testdata:eslint_cfg_vue"],
     tags = ["manual"],
+    deps = ["//:node_modules/vue"],
 )
 
 vue_test(
@@ -64,6 +69,14 @@ vue_test(
     tags = ["manual"],
 )
 
+vue_test(
+    name = "early_exit_subject_test",
+    srcs = ["early_exit.test.js"],
+    node_modules = "//:node_modules",
+    package_json = "//:package_json",
+    tags = ["manual"],
+)
+
 dx_coverage_test(
     name = "component_coverage_test",
     size = "small",
@@ -76,6 +89,7 @@ dx_conformance_suite(
     size = "small",
     binary = ":conformance",
     covered_source = "helper.js",
+    early_exit = {"subject": ":early_exit_subject_test"},
     empty = {
         "subject": ":empty_subject_test",
         "text": "Your test suite must contain at least one test.",
@@ -89,6 +103,10 @@ dx_conformance_suite(
             "DxVueComponentMeta",
             "VueBuild",
             "VueSsrBuild",
+        ],
+        "given_toolchains": [
+            "cc",
+            "rust",
         ],
         "targets": [
             "//vue/tests/fixtures/app:components",

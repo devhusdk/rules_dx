@@ -113,7 +113,7 @@ impl Machine {
         let env_get = |name: &str| self.env.get(name).cloned();
         let read = |path: &Path| self.read_naming_buildbuddy(Path::new(workspace), path);
         let mut policy = BazelRcPolicy::from_env(&env_get, Path::new(workspace), &read);
-        policy.use_remote_cache(&KEYLESS_HELPERS, &env_get, &read);
+        policy.use_remote_cache(&KEYLESS_HELPERS, &env_get, &|path| Ok(read(path)));
         add_helper(&mut policy);
         policy
     }
@@ -122,7 +122,7 @@ impl Machine {
         let env_get = |name: &str| self.env.get(name).cloned();
         let read = |path: &Path| self.files.get(path).cloned();
         let mut policy = BazelRcPolicy::from_env(&env_get, Path::new("/ws"), &read);
-        policy.use_remote_cache(setup, &env_get, &read);
+        policy.use_remote_cache(setup, &env_get, &|path| Ok(read(path)));
         add_helper(&mut policy);
         policy
     }
@@ -486,7 +486,7 @@ impl Machine {
         };
         let mut policy = BazelRcPolicy::from_env_in(&env_get, Path::new("/ws"), &read, Some(LANE));
         if remote {
-            policy.use_remote_cache(&KEYLESS_HELPERS, &env_get, &read);
+            policy.use_remote_cache(&KEYLESS_HELPERS, &env_get, &|path| Ok(read(path)));
         }
         add_helper(&mut policy);
         policy.sandbox_base = None;
@@ -599,7 +599,7 @@ fn nested_rc_after(policy: BazelRcPolicy, before: Option<&str>) -> Option<String
 fn nested_tests_get_the_remote_cache_when_a_file_holds_the_key() {
     let policy = Machine::local().key_file().remote_policy("/ws");
     let expected = format!(
-        "common \"--remote_cache={BUILDBUDDY}\"\ncommon \"--credential_helper=remote.buildbuddy.io=/xdg/helper.sh\"\n"
+        "common --remote_cache={BUILDBUDDY}\ncommon --credential_helper=remote.buildbuddy.io=/xdg/helper.sh\n"
     );
     assert_eq!(
         nested_rc_after(policy.clone(), None).as_deref(),
@@ -617,7 +617,7 @@ fn nested_tests_get_a_remote_cache_that_needs_no_key() {
     }
     assert_eq!(
         nested_rc_after(policy, None),
-        Some(format!("common \"--remote_cache={BUILDBUDDY}\"\n"))
+        Some(format!("common --remote_cache={BUILDBUDDY}\n"))
     );
 }
 

@@ -506,7 +506,7 @@ mod tests {
             ));
             envs.push(var("COVERAGE_MANIFEST", &listing.coverage_manifest));
             envs.push(var("LCOV_MERGER", "lcov_merger"));
-            envs.push(var("SPLIT_COVERAGE_POST_PROCESSING", "1"));
+            envs.push(var("SPLIT_COVERAGE_POST_PROCESSING", "0"));
             envs.push(var(
                 "JAVA_COVERAGE_FILE",
                 &raw.join("jvcov.dat").to_string_lossy(),
@@ -545,6 +545,32 @@ mod tests {
             subject,
             tmp,
         }
+    }
+
+    fn check_early_exit(mut case: Case, args: &[&str], text: &str) {
+        let premature_exit = case.tmp.join("exited_prematurely");
+        case.envs.push(var(
+            "TEST_PREMATURE_EXIT_FILE",
+            &premature_exit.to_string_lossy(),
+        ));
+        let ran = run_isolated(&case.subject, args, &borrowed(&case.envs));
+        assert!(
+            ran.status.success() && !premature_exit.exists(),
+            "the subject must pass when it does not exit early:\n{}",
+            ran.combined()
+        );
+        case.envs.push(var("EXIT_EARLY", "1"));
+        let exited = run_isolated(&case.subject, args, &borrowed(&case.envs));
+        assert!(
+            !exited.status.success() || premature_exit.exists(),
+            "a subject that exits with 0 before its tests ended passed:\n{}",
+            exited.combined()
+        );
+        assert!(
+            exited.combined().contains(text),
+            "missing {text:?} in:\n{}",
+            exited.combined()
+        );
     }
 
     fn run_consistency(depcheck: &Path, ecosystem: &str, manifest: &Path, lock: &Path) -> Run {
@@ -857,6 +883,10 @@ mod tests {
             .map(|args| args.split(' ').map(str::to_owned).collect())
             .unwrap_or_default();
         let args: Vec<&str> = owned_args.iter().map(String::as_str).collect();
+        if mode == "early_exit" {
+            check_early_exit(case, &args, &text);
+            return;
+        }
         let run = run_isolated(&case.subject, &args, &borrowed(&case.envs));
         match mode.as_str() {
             "build" => {

@@ -17,8 +17,8 @@ python_library(
 )
 
 python_test(
-    name = "test_shop",
-    srcs = ["test_shop.py"],
+    name = "shop_test",
+    srcs = ["shop_test.py"],
     imports = ["../.."],
     deps = [
         ":conftest",

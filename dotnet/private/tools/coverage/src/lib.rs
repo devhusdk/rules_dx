@@ -328,7 +328,7 @@ exit "$DX_FAKE_EXIT"
 extern crate alloc;
 use alloc::collections::BTreeSet;
 use dx_path::host::Os;
-use dx_process_core::lifecycle::run_command_streamed;
+use dx_process_core::lifecycle::{Exit, run_command_streamed};
 use std::env;
 use std::fs::{self, DirEntry, File};
 use std::io::{self, Write as _};
@@ -655,10 +655,12 @@ fn run_coverlet(root: &Path, tmp: &Path, config: &Config, args: &[String]) -> Re
         .args(args)
         .current_dir(root.join(&config.workspace))
         .envs(envs);
-    run_command_streamed(&command)
+    match run_command_streamed(&command)
         .map_err(|error| format!("cannot run coverlet {coverlet}: {error}"))?
-        .code()
-        .ok_or_else(|| "coverlet was killed by a signal".to_owned())
+    {
+        Exit::Code(code) => Ok(code),
+        exit => Err(format!("coverlet {exit}")),
+    }
 }
 
 fn run() -> Result<i32, String> {
@@ -676,7 +678,7 @@ fn run() -> Result<i32, String> {
         let upstream = resolve(&entries, &config.upstream)?;
         let exit = run_command_streamed(Command::new(&upstream).args(&target_args))
             .map_err(|error| format!("cannot run {}: {error}", upstream.display()))?;
-        return Ok(exit.code().unwrap_or(1));
+        return Ok(exit.shell_code());
     };
 
     let tmp = env::var_os("TEST_TMPDIR")

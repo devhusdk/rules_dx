@@ -1,8 +1,10 @@
 package swift
 
 import (
+	"fmt"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -41,6 +43,7 @@ type manifestTarget struct {
 type packageTargets struct {
 	roots    map[string]manifestTarget
 	computed []manifestTarget
+	mode     string
 	err      error
 }
 
@@ -79,7 +82,9 @@ func targetsAbove(c *config.Config, rel string) (string, packageTargets, bool) {
 		if err != nil {
 			return packageTargets{err: err}
 		}
-		return locateTargets(c, dir, ParseManifest(content))
+		targets := locateTargets(c, dir, ParseManifest(content))
+		targets.mode = olderLanguageMode(content)
+		return targets
 	}), true
 }
 
@@ -130,7 +135,12 @@ func locateTargets(c *config.Config, dir string, targets []manifestTarget) packa
 				folder = parent
 			}
 		}
-		found.roots[path.Join(dir, folder)] = target
+		root := path.Join(dir, folder)
+		if first, shared := found.roots[root]; shared {
+			found.err = fmt.Errorf("targets %q and %q share the folder %q, which is not supported: give each target its own path", first.name, target.name, folder)
+			return found
+		}
+		found.roots[root] = target
 	}
 	if unnamed {
 		for _, kind := range []string{LibraryKind, TestKind} {
@@ -239,6 +249,55 @@ func ParseManifest(content []byte) []manifestTarget {
 		}
 	}
 	return targets
+}
+
+var toolsVersion = regexp.MustCompile(`^//\s*swift-tools-version\s*:\s*(\d+)(?:\.(\d+))?`)
+
+var olderModes = map[string]string{"4": "4", "4_2": "4.2", "4.2": "4.2", "5": "5"}
+
+func olderLanguageMode(content []byte) string {
+	tokens := manifestTokens(string(content))
+	for i := 0; i+2 < len(tokens); i++ {
+		label := tokens[i].is("swiftLanguageModes") || tokens[i].is("swiftLanguageVersions")
+		if label && tokens[i+1].is(":") && !tokens[i+2].is("nil") {
+			return highestOlderMode(tokens[i+2:])
+		}
+	}
+	version := toolsVersion.FindSubmatch(content)
+	if version == nil {
+		return ""
+	}
+	switch major, minor := string(version[1]), string(version[2]); {
+	case major == "4" && (minor == "" || minor == "0" || minor == "1"):
+		return "4"
+	case major == "4":
+		return "4.2"
+	case major == "5":
+		return "5"
+	}
+	return ""
+}
+
+func highestOlderMode(value []manifestToken) string {
+	if !value[0].is("[") {
+		return ""
+	}
+	highest := ""
+	for i := 1; i < len(value); i++ {
+		token := value[i]
+		switch {
+		case token.is("]"):
+			return highest
+		case token.is(",") || token.is(".") || token.is("(") || token.is(")") || token.is("version"):
+			continue
+		}
+		mode, older := olderModes[strings.TrimPrefix(token.text, "v")]
+		if !older {
+			return ""
+		}
+		highest = max(highest, mode)
+	}
+	return ""
 }
 
 func callArguments(tokens []manifestToken, start int) (map[string][]manifestToken, int) {

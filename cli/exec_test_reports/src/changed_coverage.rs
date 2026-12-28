@@ -16,7 +16,7 @@ use std::path::Path;
 
 pub(super) struct ChangedGate<'a> {
     pub(super) account: Option<&'a CellAccount>,
-    pub(super) lcov_documents: &'a [String],
+    pub(super) lcov: &'a [String],
     pub(super) minimum: Option<u32>,
     pub(super) output: OutputMode,
     pub(super) runner: &'a dyn QueryRunner,
@@ -170,7 +170,7 @@ fn verdict(gate: &ChangedGate<'_>, minimum: u32) -> Verdict {
     };
     let (branch, merge_base) = match named_base(gate.workspace, gate.runner) {
         Ok(named) => named,
-        Err(message) => return unavailable(event, message),
+        Err(error) => return unavailable(event, error.to_string()),
     };
     event.base = branch;
     event.merge_base.clone_from(&merge_base);
@@ -178,7 +178,7 @@ fn verdict(gate: &ChangedGate<'_>, minimum: u32) -> Verdict {
         Ok(added) => added,
         Err(error) => return unavailable(event, error.message().to_owned()),
     };
-    let changed = changed_account(account, gate.lcov_documents, &added, &|path| {
+    let changed = changed_account(account, gate.lcov, &added, &|path| {
         fs::read(gate.workspace.join(path))
             .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
             .map_err(|error| LcovError::Io {

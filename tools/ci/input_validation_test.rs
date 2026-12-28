@@ -209,7 +209,7 @@ mod tests {
             },
             says: &[
                 r#"DX_PLATFORMS ["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]"#,
-                "checks check,license-audit,test,build",
+                "checks check,test,build",
                 "DX_INVOCATION_ID (none)",
                 "DX_BENCH_MAX_REGRESSION (none)",
             ],
@@ -223,7 +223,7 @@ mod tests {
             },
             says: &[
                 r#"DX_PLATFORMS ["linux_x86_64"]"#,
-                "checks check,license-audit,test,build",
+                "checks check,test,build",
                 "DX_INVOCATION_ID (none)",
                 "DX_BENCH_MAX_REGRESSION 100",
             ],
@@ -237,7 +237,7 @@ mod tests {
             },
             says: &[
                 r#"DX_PLATFORMS ["linux_x86_64"]"#,
-                "checks check,license-audit,test,build",
+                "checks check,test,build",
                 "DX_INVOCATION_ID (none)",
                 "DX_BENCH_MAX_REGRESSION 0",
             ],
@@ -251,7 +251,7 @@ mod tests {
             },
             says: &[
                 r#"DX_PLATFORMS ["linux_x86_64"]"#,
-                "checks check,license-audit,test,build",
+                "checks check,test,build",
                 "DX_INVOCATION_ID (none)",
                 "DX_BENCH_MAX_REGRESSION (none)",
             ],
@@ -265,7 +265,7 @@ mod tests {
             },
             says: &[
                 r#"DX_PLATFORMS ["linux_x86_64"]"#,
-                "checks check,license-audit,test,build",
+                "checks check,test,build",
                 "DX_INVOCATION_ID api-linux_x86_64",
                 "DX_BENCH_MAX_REGRESSION (none)",
             ],
@@ -599,7 +599,6 @@ mod tests {
             .expect("check row");
         assert_eq!(check.args, ["check"]);
         assert_eq!(check.reports, ["sarif=check.sarif"]);
-        assert!(check.passthrough);
     }
 
     fn quoted_json(expression: &str) -> Vec<Value> {
@@ -959,11 +958,10 @@ mod tests {
             .iter()
             .map(|check| {
                 format!(
-                    "{}|{}|{}|{}",
+                    "{}|{}|{}",
                     check.id,
                     check.args.join(" "),
-                    check.reports.join(" "),
-                    check.passthrough
+                    check.reports.join(" ")
                 )
             })
             .collect::<Vec<_>>()
@@ -1015,6 +1013,25 @@ mod tests {
         assert_eq!(covered.len(), 1, "{calls}");
         assert!(covered[0].starts_with("check "), "{calls}");
         assert!(covered[0].contains("//..."), "{calls}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_security_audit_runs_dx_license_without_bazel_options() {
+        let jobs = consumer_jobs();
+        let audit = &jobs
+            .iter()
+            .find(|entry| entry.0 == "security-audit")
+            .unwrap()
+            .1;
+        let step = step_named(audit, "Look for licenses that are not allowed")
+            .expect("security-audit checks the licenses");
+        let words = bazel_args_of("security-audit", step, "--config=ci");
+        let (bazel, dx) = words
+            .split_once("\n--\n")
+            .expect("bazel run passes dx words");
+        assert!(bazel.contains("--config=ci"), "{words}");
+        assert_eq!(dx, "license\n//...\n");
     }
 
     const NEEDS_CANCELLED_CHECKS: &str = r#"{"validate":{"result":"success","outputs":{"platforms":"[\"linux_x86_64\",\"macos_arm64\"]"}},"checks":{"result":"cancelled","outputs":{}},"security-audit":{"result":"success","outputs":{}}}"#;

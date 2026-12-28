@@ -7,6 +7,7 @@ go_library(
     embedsrcs = [
         "made.txt",  # keep
     ],
+    importpath = "example.test/merge/pkg/embed_kept",
     visibility = ["//visibility:public"],
 )
 

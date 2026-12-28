@@ -226,7 +226,12 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	}
 	walkedSet, existsSet := setOf(walked), setOf(files)
 	manifest.resolvePaths(func(name string) bool { return common.IsFile(args.Config, path.Join(args.Rel, name)) })
-	if withErr := manifest.withImplicitTargets(existsSet, args.Rel, func(name string) bool { return common.Excluded(args.Config, name) }); withErr != nil {
+	discoverable, err := withHiddenTestRoots(args, files)
+	if err != nil {
+		l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, err)
+		return language.GenerateResult{}
+	}
+	if withErr := manifest.withImplicitTargets(discoverable, args.Rel, func(name string) bool { return common.Excluded(args.Config, name) }); withErr != nil {
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, withErr)
 		return language.GenerateResult{}
 	}
@@ -752,6 +757,24 @@ func linkScript(imports []any, name string) {
 	}
 }
 
+func withHiddenTestRoots(args language.GenerateArgs, files []string) (map[string]bool, error) {
+	known := setOf(files)
+	tests := path.Join(args.Rel, cargoRootDirs[testKind])
+	if !common.IsPackage(args.Config, tests) {
+		return known, nil
+	}
+	hidden, err := sourceFiles(args.Config, tests, func(func(string) bool) bool { return false })
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range hidden {
+		if path.Base(file) == "main.rs" && path.Dir(path.Dir(file)) == tests {
+			known[file] = true
+		}
+	}
+	return known, nil
+}
+
 func inNestedPackage(c *config.Config, rel, name string) bool {
 	nested := false
 	for dir := range common.Parents(name) {
@@ -775,7 +798,7 @@ func noticeNestedTarget(c *config.Config, root, name string) {
 	if common.Lists(common.BuildFile(c, pkg), rustKinds, func(src string) bool { return src == inPackage }) {
 		return
 	}
-	common.NoticeSkippedFile(root, fmt.Sprintf("is in no target: it is the root of the Cargo target %s, but %s has its own build file; move the file or write the target in that folder by hand", name, pkg))
+	common.NoticeSkippedFile(root, fmt.Sprintf("is in no target: it is the root of the Cargo target %[1]s, but %[2]s has its own build file; move the file, move what needs that build file into a folder below %[2]s, or write the target there by hand", name, pkg))
 }
 
 type sourceOwner struct {

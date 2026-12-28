@@ -15,9 +15,9 @@ on:
         required: false
         default: '["linux_x86_64"]'
       test_timeout:
-        description: "Seconds each test may run (test task only)."
+        description: "Seconds each test may run (test task only). Empty keeps the timeout each test declares."
         required: false
-        default: "600"
+        default: ""
       android:
         description: "linux_x86_64 only: boot an Android emulator and run the device scenarios after the scope task."
         type: boolean

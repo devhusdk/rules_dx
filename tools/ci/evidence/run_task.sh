@@ -20,7 +20,8 @@ build_or_test() {
   local name=$1 exec_log=$2
   local tests=()
   if [[ ${DX_TASK:?} == test ]]; then
-    tests=(--keep_going "--build_event_binary_file=${bep}/${name}.bin" --nobuild_event_binary_file_path_conversion --nozip_undeclared_test_outputs "--test_timeout=${DX_TEST_TIMEOUT:?}")
+    tests=(--keep_going "--build_event_binary_file=${bep}/${name}.bin" --nobuild_event_binary_file_path_conversion --nozip_undeclared_test_outputs)
+    [[ -z ${DX_TEST_TIMEOUT-} ]] || tests+=("--test_timeout=${DX_TEST_TIMEOUT}")
   fi
   bazel "${startup[@]}" "${DX_TASK}" "${common[@]}" "${tests[@]}" "${profile[@]}" "${downloads[@]}" "${stateless[@]}" ${exec_log:+"--execution_log_compact_file=${evidence}/${exec_log}"} "${patterns[@]}" "${flags[@]}" 2>&1 | tee "${evidence}/${name}.log"
 }

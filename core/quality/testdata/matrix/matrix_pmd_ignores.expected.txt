@@ -1,11 +1,13 @@
 producer //core/quality/testdata:matrix_pmd_ignores
 capability LINT
 stages 1
-stage pmd classes=java sources=matrix/ignores/pmd/plain_0/A.java,matrix/ignores/pmd/reasoned_0/A.java,matrix/ignores/pmd/reasonless_0/A.java
+stage pmd classes=java sources=matrix/ignores/pmd/plain_0/A.java,matrix/ignores/pmd/plain_1/A.java,matrix/ignores/pmd/reasoned_0/A.java,matrix/ignores/pmd/reasoned_1/A.java,matrix/ignores/pmd/reasonless_0/A.java,matrix/ignores/pmd/reasonless_1/A.java
 completed_rounds 1
 convergence STABLE
-initial 1
+initial 2
 initial WARNING pmd UnnecessaryImport matrix/ignores/pmd/plain_0/A.java 0 27 fixable=false "Unused import 'java.util.ArrayList'"
-terminal 1
+initial WARNING pmd UnnecessaryImport matrix/ignores/pmd/plain_1/A.java 0 27 fixable=false "Unused import 'java.util.ArrayList'"
+terminal 2
 terminal WARNING pmd UnnecessaryImport matrix/ignores/pmd/plain_0/A.java 0 27 fixable=false "Unused import 'java.util.ArrayList'"
+terminal WARNING pmd UnnecessaryImport matrix/ignores/pmd/plain_1/A.java 0 27 fixable=false "Unused import 'java.util.ArrayList'"
 replacements 0

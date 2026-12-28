@@ -50,7 +50,7 @@ TOOLS = [
     ),
     tool(
         id = "swift_lint",
-        suppressions = markers([ignore(["swift-format-ignore"], [".swift"])]),
+        suppressions = markers([ignore(["swift-format-ignore"], [".swift"], reason = "(?:-file)?:[ \\t]*\\w+(?:[ \\t]*,[ \\t]*\\w+)*\\s*$", template = "// {reason}\n// swift-format-ignore: {rules}", beside = "above")]),
         adapters = {"lint": ["swift"]},
         config = config(
             suffixes = [".swift-format", ".json"],

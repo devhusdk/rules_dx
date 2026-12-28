@@ -809,7 +809,7 @@ FILE_FAMILY_CASES = [
         binary = "//haskell/private/tools/hlint/bin",
         source_class = "haskell",
         generated = {
-            "matrix/hlint_banned_strict.hs": "{-# OPTIONS_GHC -w #-}\nmodule Banned (first, unwrap, noisy) where\n\nimport Data.Maybe (fromJust)\nimport Debug.Trace (trace)\n\nfirst :: [Int] -> Int\nfirst = head\n\nunwrap :: Maybe Int -> Int\nunwrap = fromJust\n\nnoisy :: Int -> Int\nnoisy = trace \"noisy\"\n",
+            "matrix/hlint_banned_strict.hs": "{-# OPTIONS_GHC -w -fdefer-type-errors #-}\nmodule Banned (first, unwrap, noisy) where\n\nimport Data.Maybe (fromJust)\nimport Debug.Trace (trace)\n\nfirst :: [Int] -> Int\nfirst = head\n\nunwrap :: Maybe Int -> Int\nunwrap = fromJust\n\nnoisy :: Int -> Int\nnoisy = trace \"noisy\"\n",
         },
         config = "//core/quality/configs/hlint:config.yaml",
     ),

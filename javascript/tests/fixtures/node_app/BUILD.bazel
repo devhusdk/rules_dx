@@ -14,11 +14,6 @@ js_library(
 
 npm_link_all_packages(name = "node_modules")
 
-json_library(
-    name = "json_files",
-    srcs = ["package.json"],
-)
-
 markdown_library(
     name = "markdown_files",
     srcs = ["README.md"],

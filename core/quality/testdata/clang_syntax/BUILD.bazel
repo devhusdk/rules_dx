@@ -436,8 +436,10 @@ filegroup(
         "dirty.cc",
         "dirty_header.h",
         "external_type_dirty.c",
+        "ignored.c",
         "tidy_dirty.c",
         "tidy_dirty.cc",
+        "tidy_ignored.c",
     ],
     tags = [
         "negative-fixture",

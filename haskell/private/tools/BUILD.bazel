@@ -1,7 +1,7 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:cells.bzl", "cell_setting")
-load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//core:platform_support.bzl", "lang_cells")
+load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//haskell/private:kwargs.bzl", "HASKELL_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 

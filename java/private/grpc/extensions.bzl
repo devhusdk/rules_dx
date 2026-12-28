@@ -3,9 +3,9 @@
 load("@dx_pins_data//:pins_data.bzl", "DATA", "PINS")
 load("//core:cell_archive.bzl", "cell_repo")
 load("//core:exec_alias_hub.bzl", "exec_alias_hub")
-load("//core/modules:platforms.bzl", "emulated_cells")
 load("//core:jammy_runtime.bzl", "jammy_packages")
 load("//core:repo.bzl", "hub_repo")
+load("//core/modules:platforms.bzl", "emulated_cells")
 load(":repo.bzl", "grpc_java_plugin_repo")
 
 visibility("private")

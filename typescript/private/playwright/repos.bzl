@@ -1,8 +1,8 @@
 """Repository names and hub BUILD file of the Chromium headless shell for typescript_playwright_test."""
 
 load("//core:hub.bzl", "render_config_settings", "render_select")
-load("//core/modules:platforms.bzl", "emulated_cells")
 load("//core:platform_table.bzl", "platform_constraints")
+load("//core/modules:platforms.bzl", "emulated_cells")
 
 visibility(["//..."])
 

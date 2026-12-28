@@ -45,7 +45,12 @@
 		},
 		"cc_doxygen": {
 			"title": "Doxygen (C, C++ and CUDA API docs)",
-			"platforms": ["linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
+			"platforms": [
+				"linux_x86_64",
+				"macos_arm64",
+				"windows_arm64",
+				"windows_x86_64"
+			],
 			"evidence": {
 				"upstream": {
 					"package": "github/doxygen/doxygen",

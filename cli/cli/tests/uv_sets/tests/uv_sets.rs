@@ -30,14 +30,22 @@ uv.project(hub_name = "pypi", lock = "//services/worker:uv.lock", pyproject = "/
 
     const EXTRA_WHEEL: &str = "dxextra-1.0-py3-none-any.whl";
 
+    const WHEELS: [&str; 5] = [
+        WHEEL,
+        "dxprobe-1.1-py3-none-any.whl",
+        EXTRA_WHEEL,
+        "dxextra-1.1-py3-none-any.whl",
+        "dxadded-1.0-py3-none-any.whl",
+    ];
+
     const WHEEL_SCRIPT: &str = r#"
 import sys, zipfile
-path, name = sys.argv[1], sys.argv[2]
+path, name, version = sys.argv[1:]
 with zipfile.ZipFile(path, "w") as z:
     z.writestr(name + "/__init__.py", "")
-    z.writestr(name + "-1.0.dist-info/METADATA", "Metadata-Version: 2.1\nName: " + name + "\nVersion: 1.0\n")
-    z.writestr(name + "-1.0.dist-info/WHEEL", "Wheel-Version: 1.0\nGenerator: t\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
-    z.writestr(name + "-1.0.dist-info/RECORD", "")
+    z.writestr(name + "-" + version + ".dist-info/METADATA", "Metadata-Version: 2.1\nName: " + name + "\nVersion: " + version + "\n")
+    z.writestr(name + "-" + version + ".dist-info/WHEEL", "Wheel-Version: 1.0\nGenerator: t\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+    z.writestr(name + "-" + version + ".dist-info/RECORD", "")
 "#;
 
     type Outcome = (Option<i32>, String, String);
@@ -78,6 +86,12 @@ with zipfile.ZipFile(path, "w") as z:
 
         fn start(wheels: Vec<(String, Vec<u8>)>) -> Self {
             let (url, seen) = serve(move |path| {
+                if let Some(project) = path.strip_prefix("/simple/") {
+                    return Some(Reply {
+                        body: project_page(&wheels, project.trim_end_matches('/')).into_bytes(),
+                        content_type: "text/html",
+                    });
+                }
                 wheels
                     .iter()
                     .find(|entry| path.ends_with(entry.0.as_str()))
@@ -177,16 +191,16 @@ with zipfile.ZipFile(path, "w") as z:
             let root = base.join("ws");
             let ambient = base.join("ambient");
             let python = runfile("UV_SETS_PYTHON");
-            let wheels = [WHEEL, EXTRA_WHEEL]
+            let wheels = WHEELS
                 .into_iter()
                 .map(|file| {
                     let path = base.join(file);
-                    let package = file.split('-').next().unwrap_or_default();
+                    let mut parts = file.split('-');
                     let built = Command::new(&python)
                         .arg("-c")
                         .arg(WHEEL_SCRIPT)
                         .arg(&path)
-                        .arg(package)
+                        .args(parts.by_ref().take(2))
                         .run_status()
                         .unwrap_or_else(|error| {
                             panic!("build wheel with {}: {error}", python.display())
@@ -221,6 +235,16 @@ with zipfile.ZipFile(path, "w") as z:
                 root,
             }
         }
+    }
+
+    fn project_page(wheels: &[(String, Vec<u8>)], project: &str) -> String {
+        let links: Vec<String> = wheels
+            .iter()
+            .map(|entry| entry.0.as_str())
+            .filter(|file| file.split('-').next() == Some(project))
+            .map(|file| format!("<a href=\"/{file}\">{file}</a>"))
+            .collect();
+        links.join("\n")
     }
 
     fn pyproject(name: &str, requires: &str, url: Option<&str>) -> String {
@@ -456,5 +480,87 @@ with zipfile.ZipFile(path, "w") as z:
             )
         );
         assert_eq!(consumer.lock(FRONTEND), Some(before));
+    }
+
+    #[cfg(unix)]
+    mod versions {
+        use super::{Consumer, FRONTEND, runfile, write};
+        use dx_testing::executable_script;
+        use std::path::PathBuf;
+
+        fn uv_with_index(consumer: &Consumer) -> PathBuf {
+            let uv = consumer.ambient.join("indexed/uv");
+            executable_script(
+                &uv,
+                &format!(
+                    "#!/bin/sh\nunset UV_OFFLINE\nUV_DEFAULT_INDEX='{}/simple' exec '{}' \"$@\"\n",
+                    consumer.index.url,
+                    runfile("UV_SETS_UV").display()
+                ),
+            );
+            uv
+        }
+
+        fn locked(consumer: &Consumer) -> Vec<(String, String)> {
+            let text = consumer.lock_text(FRONTEND);
+            let value = |line: &str, key: &str| {
+                line.strip_prefix(key)
+                    .map(|rest| rest.trim_matches('"').to_owned())
+            };
+            text.split("[[package]]")
+                .filter_map(|package| {
+                    let name = package.lines().find_map(|line| value(line, "name = "))?;
+                    let version = package.lines().find_map(|line| value(line, "version = "))?;
+                    name.starts_with("dx").then_some((name, version))
+                })
+                .collect()
+        }
+
+        #[test]
+        fn an_update_moves_packages_within_their_ranges_and_an_add_moves_none() {
+            let consumer = Consumer::new("uv-sets-ranges-");
+            let uv = uv_with_index(&consumer);
+            let require = |spec: &str| {
+                write(
+                    &consumer.root.join(FRONTEND).join("pyproject.toml"),
+                    format!(
+                        "[project]\nname = \"frontend\"\nversion = \"0.1.0\"\nrequires-python = \">=3.9\"\ndependencies = [\"dxprobe{spec}\", \"dxextra{spec}\"]\n"
+                    ),
+                );
+            };
+            require("==1.0");
+            for (words, want) in [
+                (
+                    &["update", "--apply", "pypi-frontend"][..],
+                    &[("dxextra", "1.0"), ("dxprobe", "1.0")][..],
+                ),
+                (
+                    &["add", "--apply", "pypi-frontend:dxadded", "1.0"],
+                    &[("dxadded", "1.0"), ("dxextra", "1.0"), ("dxprobe", "1.0")],
+                ),
+                (
+                    &["update", "--apply", "pypi-frontend:dxprobe"],
+                    &[("dxextra", "1.0"), ("dxprobe", "1.1")],
+                ),
+                (
+                    &["update", "--apply", "pypi-frontend"],
+                    &[("dxextra", "1.1"), ("dxprobe", "1.1")],
+                ),
+            ] {
+                let ran = consumer.dx(words, uv.to_str());
+                assert!(
+                    ran.status.success(),
+                    "{words:?}: {}{}",
+                    ran.stdout,
+                    ran.stderr
+                );
+                let want: Vec<_> = want
+                    .iter()
+                    .map(|&(name, version)| (name.to_owned(), version.to_owned()))
+                    .collect();
+                assert_eq!(locked(&consumer), want, "{words:?}");
+                require(">=1.0");
+            }
+        }
     }
 }

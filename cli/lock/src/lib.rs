@@ -183,6 +183,18 @@ mod tests {
     }
 
     #[test]
+    fn warnings_go_to_the_file_that_the_caller_names() {
+        let dir = dir_with(&[]);
+        let path = dir.path().join("warnings");
+        let warnings = strings(&["first", "second"]);
+        assert_eq!(report_warnings(Some(&path), &warnings), Ok(()));
+        assert_eq!(
+            fs::read_to_string(&path).ok().as_deref(),
+            Some("first\nsecond\n")
+        );
+    }
+
+    #[test]
     fn run_hub_exits_2_for_an_ecosystem_with_no_hub() {
         let code = run_hub("demo", Spec::from, &[], |_, _, _| Box::new(Unreachable));
         assert_eq!(code, 2i32);
@@ -452,6 +464,7 @@ pub use http::HttpFetch;
 pub use marked::{INPUTS_MARKER, MarkedSet, recorded, run_marked};
 pub use model::{Archive, Lock, Package, Resolution, SCHEMA};
 pub use scratch::{RESOLVER_TIMEOUT, Scratch};
+use std::env;
 use std::fs;
 use std::thread;
 
@@ -560,6 +573,11 @@ pub trait Resolver {
 
     #[inline]
     fn toolchain_inputs(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    #[inline]
+    fn warnings(&self, _lock: &Lock) -> Vec<String> {
         Vec::new()
     }
 
@@ -1050,7 +1068,25 @@ pub fn run(
     if old_text.as_deref() != Some(text.as_bytes()) {
         write(&lock_path, text.as_bytes())?;
     }
+    let sink = env::var_os(WARNINGS_ENV).map(PathBuf::from);
+    report_warnings(sink.as_deref(), &resolver.warnings(&lock))?;
     Ok(Outcome::Written)
+}
+
+pub const WARNINGS_ENV: &str = "DX_LOCK_WARNINGS";
+
+fn report_warnings(sink: Option<&Path>, warnings: &[String]) -> Result<(), Error> {
+    let Some(path) = sink else {
+        for warning in warnings {
+            stdio::eprint_line(format_args!("warning: {warning}"));
+        }
+        return Ok(());
+    };
+    let mut text = warnings.join("\n");
+    if !text.is_empty() {
+        text.push('\n');
+    }
+    write(path, text.as_bytes())
 }
 
 fn without(lock: &Lock, upgrade: &Upgrade<'_>) -> Lock {

@@ -378,6 +378,28 @@ php_package_tree = rule(
     toolchains = [EXEC_TOOLCHAIN_TYPE],
 )
 
+def _php_loaded_extensions_impl(ctx):
+    out = ctx.actions.declare_file(ctx.label.name)
+    ctx.actions.run(
+        executable = ctx.toolchains[EXEC_TOOLCHAIN_TYPE].php.interpreter,
+        arguments = ["-n", ctx.file._tool.path, "loaded", out.path],
+        inputs = [ctx.file._tool],
+        outputs = [out],
+        mnemonic = "PhpLoadedExtensions",
+        progress_message = "Listing the PHP extensions for %{label}",
+        toolchain = EXEC_TOOLCHAIN_TYPE,
+    )
+    return [DefaultInfo(files = depset([out]))]
+
+php_loaded_extensions = rule(
+    implementation = _php_loaded_extensions_impl,
+    doc = "Lists the extensions that the pinned PHP of the execution platform loads, one per line.",
+    attrs = {
+        "_tool": attr.label(default = _TOOL, allow_single_file = True, cfg = "exec", doc = "The build-time helper script."),
+    },
+    toolchains = [EXEC_TOOLCHAIN_TYPE],
+)
+
 def _check_extensions(ctx):
     """Checks once per package, not in each program, that PHP has the extensions the package requires; returns the marker, or None when it requires none."""
     extensions = [

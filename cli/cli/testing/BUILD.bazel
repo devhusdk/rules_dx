@@ -24,6 +24,7 @@ rust_library(
         "//cli/exec_quality:dx_exec_quality",
         "//cli/exec_quality:dx_exec_quality_testing",
         "//cli/families:dx_families",
+        "//cli/lock:dx_lock",
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",

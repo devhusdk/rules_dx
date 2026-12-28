@@ -3652,6 +3652,29 @@ FILE_FAMILY_CASES = [
         config = "//core/quality/configs/mbake:config.toml",
     ),
     matrix_case(
+        name = "matrix_make_format_duplicate_target",
+        capability = "format",
+        tool = "mbake",
+        binary = "//core/quality/tools/python:mbake",
+        source_class = "make",
+        generated = {
+            "matrix/make_duplicate/Makefile": ".PHONY: all\nall:\n\t@echo a\n\nall:\n\t@echo b\n",
+            "matrix/make_duplicate/dirty.mk": "NAME=dx\n",
+        },
+        config = "//core/quality/configs/mbake:config.toml",
+    ),
+    matrix_case(
+        name = "matrix_make_format_missing_tab",
+        capability = "format",
+        tool = "mbake",
+        binary = "//core/quality/tools/python:mbake",
+        source_class = "make",
+        generated = {
+            "matrix/make_missing_tab/Makefile": ".PHONY: all\ngarbage line\nall:\n\t@echo a\n",
+        },
+        config = "//core/quality/configs/mbake:config.toml",
+    ),
+    matrix_case(
         name = "matrix_make_format_defaults_pass",
         capability = "format",
         tool = "mbake",

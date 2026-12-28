@@ -99,7 +99,7 @@ func (p *ProjectFolders) listed(c *config.Config, root string) bool {
 		return false
 	}
 	for _, r := range file.Rules {
-		for _, src := range LocalSources(file, r, "srcs") {
+		for _, src := range slices.Concat(LocalSources(file, r, "srcs"), LocalSources(file, r, "hdrs")) {
 			top, _, nested := strings.Cut(src, "/")
 			if nested && !slices.Contains(p.trees, top) && HasExt(src, p.Exts) {
 				return true

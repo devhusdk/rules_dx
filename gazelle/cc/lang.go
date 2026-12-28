@@ -275,6 +275,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if args.Config != nil && common.IsErlangNifDir(args.Config, args.Rel) {
 		return language.GenerateResult{}
 	}
+	args, _, joined := sourceRoots.Join(args, owned, languageName, rep)
+	if !joined {
+		return language.GenerateResult{}
+	}
 	parsed := lexCache{}
 	res := generateCc(args, owned, parsed, rep)
 	args.OtherGen = slices.Concat(args.OtherGen, res.Gen)
@@ -515,4 +519,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 	}, rep)
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterProjectFolders(sourceRoots)
+}

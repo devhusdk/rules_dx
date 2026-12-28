@@ -26,6 +26,17 @@ const TAILWIND_APP = [
 	"undeclared_input/vite.config.mjs",
 ];
 
+const FAKE_SYNC = `
+const fs = require("node:fs");
+if (process.argv[2] === "killed") {
+	process.stdout.write("syncing\\n", () => process.kill(process.pid, "SIGKILL"));
+} else {
+	fs.mkdirSync("types", { recursive: true });
+	fs.writeFileSync("types/app.d.ts", "export {};\\n");
+	process.stdout.write("x".repeat(2 * 1024 * 1024));
+}
+`;
+
 const [scenario, record] = process.argv.slice(2);
 const tool = path.resolve(
 	process.env.RUNFILES_DIR ?? process.env.JS_BINARY__RUNFILES,
@@ -77,7 +88,13 @@ async function build(
 	{ bin, fixtures },
 	app,
 	inputs,
-	{ env, modules = VITE, temp = scratchDir() } = {},
+	{
+		env,
+		modules = VITE,
+		temp = scratchDir(),
+		builder = "vite",
+		config = "vite.config.mjs",
+	} = {},
 ) {
 	const cwd = path.join(bin, fixtures, app);
 	const list = path.join(scratchDir(), "inputs");
@@ -85,23 +102,19 @@ async function build(
 		list,
 		[...inputs.map((input) => `${fixtures}/${input}`), ...modules].join("\n"),
 	);
-	const child = spawn(
-		process.execPath,
-		[tool, "vite", "o", "vite.config.mjs"],
-		{
-			cwd,
-			env: {
-				...process.env,
-				BAZEL_BINDIR: BINDIR,
-				TEMP: temp,
-				TMP: temp,
-				TMPDIR: temp,
-				VITE_TOOL_INPUTS: list,
-				...env,
-			},
-			stdio: ["ignore", "ignore", "pipe"],
+	const child = spawn(process.execPath, [tool, builder, "o", config], {
+		cwd,
+		env: {
+			...process.env,
+			BAZEL_BINDIR: BINDIR,
+			TEMP: temp,
+			TMP: temp,
+			TMPDIR: temp,
+			VITE_TOOL_INPUTS: list,
+			...env,
 		},
-	);
+		stdio: ["ignore", "ignore", "pipe"],
+	});
 	const [stderr, [status, signal]] = await Promise.all([
 		text(child.stderr),
 		once(child, "close"),
@@ -160,6 +173,26 @@ async function buildTwoCheckouts() {
 	return { builds, leftovers: fs.readdirSync(temp) };
 }
 
+function typesStep(mode) {
+	const tree = buildTree();
+	const app = path.join(tree.bin, tree.fixtures, "types_step");
+	const sync = path.join(app, "node_modules/fake_sync");
+	fs.mkdirSync(sync, { recursive: true });
+	fs.writeFileSync(path.join(sync, "package.json"), '{"bin":"cli.cjs"}');
+	fs.writeFileSync(path.join(sync, "cli.cjs"), FAKE_SYNC);
+	const step = {
+		package: "fake_sync",
+		command: [mode],
+		outs: ["types"],
+		declarations: ["types/app.d.ts"],
+	};
+	return build(tree, "types_step", ["types_step/node_modules/fake_sync"], {
+		builder: "types",
+		config: JSON.stringify(step),
+		modules: [],
+	});
+}
+
 const CASES = {
 	bundler_checks: () =>
 		build(buildTree(), "bundler_checks", [
@@ -192,6 +225,9 @@ const CASES = {
 			{ modules: ["node_modules/.aspect_rules_js", "node_modules/vite"] },
 		),
 	read_only_input: buildReadOnlyInput,
+	types_step_killed: () =>
+		process.platform === "win32" ? null : typesStep("killed"),
+	types_step_loud: () => typesStep("loud"),
 	two_checkouts: buildTwoCheckouts,
 	undeclared_input: () => build(buildTree(), "undeclared_input", TAILWIND_APP),
 };

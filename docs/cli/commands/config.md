@@ -75,6 +75,105 @@ Then run `dx check` and commit `.dx/bazelrc` with the config.
 - For the bleeding edge rules, include `phar://phpstan.phar/conf/bleedingEdge.neon`.
 - `dx check` skips the files that `excludePaths` lists. The targets to check come from your `BUILD.bazel` files, not from `paths`.
 
+### detekt config
+
+When your repo has a `config/detekt/detekt.yml` or a `detekt.yml`, `dx check` uses it instead of the config rules_dx ships. To start from a copy of the shipped rules, run:
+
+```shell
+dx config override detekt
+```
+
+Then run `dx check` and commit `.dx/bazelrc` with the config.
+
+- detekt cannot extend a config, and `dx check` does not add detekt's own defaults to yours. Only the rules you make active run.
+- When both files exist, dx uses `config/detekt/detekt.yml`. It uses none in a subfolder.
+- The detekt of dx has no plugins, so it refuses a section such as `formatting` or `Compose`. Remove the section, or tell detekt to accept it:
+
+  ```yaml
+  config:
+    excludes: "formatting,Compose"
+  ```
+
+- Leave detekt's `XmlOutputReport` on. `dx check` reads that report, and fails without it.
+- `dx check` hides the findings that your baseline lists, with or without your own config. It uses the first of `detekt-baseline.xml` and `config/detekt/baseline.xml`.
+
+### Stylelint suppressions
+
+When your repo has a `stylelint-suppressions.json` in the root, `dx check` hides the errors that it lists, with or without your own Stylelint config. To write the file with your own Stylelint, run:
+
+```shell
+npx stylelint "**/*.css" --suppress
+```
+
+Then run `dx check`.
+
+- The file holds a count for each rule in each file. When a file has more errors of a rule than its count, `dx check` shows all of them.
+- An entry that is no longer needed does not fail `dx check`.
+- Stylelint suppresses errors only. A rule that your config gives the severity `warning` still shows.
+- dx reads no `stylelint-suppressions.json` in a subfolder.
+
+### ansible-lint config
+
+When your repo has an ansible-lint config in the root, such as `.ansible-lint`, `dx check` uses it instead of the config rules_dx ships. To start from a copy of the shipped rules, run:
+
+```shell
+dx config override ansible_lint
+```
+
+Then run `dx check` and commit `.dx/bazelrc` with the config.
+
+- dx uses the first of `.ansible-lint`, `.ansible-lint.yml`, `.ansible-lint.yaml`, `.config/ansible-lint.yml` and `.config/ansible-lint.yaml`, and none in a subfolder.
+- `dx check` hides the findings that your ignore file lists, with or without your own config. It uses the first of `.ansible-lint-ignore` and `.config/ansible-lint-ignore.txt`.
+- When your config sets `strict: true`, only the ignore entries that end in `skip` hide a finding.
+- `exclude_paths` does not take out a file that a target lists, because dx gives ansible-lint each file by name. Remove the file from the target.
+- `write_list` has no effect. dx chooses the fixes itself.
+
+### Redocly config
+
+When your repo has a `redocly.yaml` in the root, `dx check` uses it instead of the config rules_dx ships. To start from a copy of the shipped rules, run:
+
+```shell
+dx config override redocly
+```
+
+Then run `dx check` and commit `.dx/bazelrc` with the config.
+
+- `extends` can name only the rulesets that Redocly has built in, such as `recommended`. `dx check` fails on a path or a URL there, and on the keys `plugins` and `resolve`.
+- `dx check` hides the findings that a `.redocly.lint-ignore.yaml` in the root lists, but only when you have your own `redocly.yaml`. Redocly looks for the file next to its config.
+
+### Configs you copy
+
+Some tools read one config file that cannot extend another, such as `hadolint` and its `.hadolint.yaml`. When your repo has that file in the root, `dx check` uses it instead of the config rules_dx ships. To start from a copy of the shipped rules, run:
+
+```shell
+dx config override hadolint
+```
+
+Then run `dx check` and commit `.dx/bazelrc` with the config. The [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files) lists the files that dx reads for each tool. When you have more than one of them, dx uses the first.
+
+- Your file replaces the shipped one, so a rule you leave out is off or has the default of the tool. dx reads none of these files in a subfolder.
+- `cfn_lint`: use only keys that pick regions or rules, such as `regions` and `ignore_checks`. `dx check` fails on any other key, such as `templates`, and lists the keys you can use.
+- `perlcritic`: select at least one policy. The tool fails when your profile selects none.
+- `swift_format` and `swift_lint` share one file. Copy it with `dx config override swift_format`, which also has the layout settings.
+- `julialint`: paths in `exclude`, `include` and `[[override]]` start at the workspace root. `dx check` fails on an unknown key or rule.
+- `fsharplint`: only the rules in your file run.
+- `qmllint`: a category you leave out has the default of qmllint. `dx typecheck` reads the same file.
+- `ty`: dx passes the import paths of each target itself, so a module in `root` or `extra-paths` is found only when a target in `deps` has it. Remove `python` and `typeshed` from `[environment]`: `dx typecheck` fails on a folder it does not have.
+- `ty`: dx does not read `[tool.ty]` in `pyproject.toml`. Move it to `ty.toml`.
+- `ty`: the shipped config accepts any import in a notebook. Keep its `[[overrides]]` section if you want that.
+- `hadolint`: `dx check` still asks for a digest on each base image and a reason in each ignore comment.
+- `perlcritic`: `dx check` still asks for `use warnings FATAL => 'all'` and a reason in each `## no critic`.
+
+### Configs of csharpier, latexindent and prettier
+
+When your repo has a config for one of these formatters in the root, such as `.csharpierrc`, `localSettings.yaml` or `.prettierrc`, `dx format` uses it instead of the config rules_dx ships. Run `dx sync` after you add the file, and commit `.dx/bazelrc` with it. The [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files) lists the files that dx reads for each tool. When you have more than one of them, dx uses the first.
+
+- Your file replaces the shipped one, so an option you leave out has the default of the tool. dx reads none of these files in a subfolder.
+- `dx config override` does not work for these tools. Write the file yourself.
+- `latexindent`: the plain tool reads these files only with `-l`, and then merges all of them. `dx format` reads the first one only.
+- `prettier`: dx does not read a JavaScript or TypeScript config, the `prettier` key in `package.json`, or `.prettierignore`.
+- `prettier`: `dx format` fails when your config has a `plugins` key that names an npm package. dx loads the plugins for XML, Gherkin, PHP, Astro, Svelte and Dockerfiles itself, so remove the key. If your editor needs it, give dx a second config without `plugins` through a [`dx_tool_config`](quality-tools.md#tool-config-files).
+
 ### Config in a subfolder
 
 `sub/ruff.toml`, `sub/biome.json` or `sub/clippy.toml` applies to the files below `sub/`, in dx, Bazel, plain tools and your editor. It replaces the root file there. dx never changes it. For clippy, dx leaves out tests: they use the root `clippy.toml`, while `cargo clippy` uses the one in `sub/` for them too. A `clippy.toml` cannot extend another file, so copy the root rules you want to keep. For ruff and biome, extend the root file to start from its rules. In `sub/ruff.toml`:

@@ -66,7 +66,10 @@ const EXAMPLES: &[(Command, &[&str])] = &[
         Command::Deploy,
         &["deploy //app:push", "deploy --apply //app:push"],
     ),
-    (Command::Check, &["check", "check --apply"]),
+    (
+        Command::Check,
+        &["check", "check --apply", "check --accept-existing"],
+    ),
     (Command::Clean, &["clean", "clean --bazel"]),
     (Command::Lock, &["lock", "lock --apply"]),
     (Command::Update, &["update --outdated", "update --apply"]),

@@ -60,6 +60,8 @@ the files a target can read at run time its runfiles.
   not find.
 - A path such as `../fixtures/x.json` fails. Put `x.json` in `data` (or in a
   target listed in `data`) and open it by its path inside the runfiles.
+- A test can't change the files in `data`: they are read-only in the sandbox.
+  Copy them to the directory in `TEST_TMPDIR` and change the copy.
 - Environment variables are not passed through. Set fixed ones with `env`
   on the target, or pass one for a single run with
   `--test_env=NAME` (value from your shell) or `--test_env=NAME=value`.

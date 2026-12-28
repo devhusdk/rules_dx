@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/testing:defs.bzl", "expect_equal", "label_string", "starlark_test")
-load("//php/private:php.bzl", "autoloader_suffix", "env_flag", "ini_flags", "launcher_descriptor", "lit", "rf", "rf_prefixed")
+load("//php/private:php.bzl", "autoloader_suffix", "env_flag", "ini_flags", "launcher_descriptor", "lit", "rf", "rf_prefixed", "stage_root")
 load("//php/private/coverage:coverage.bzl", "coverage_descriptor")
 load(":hub_tests.bzl", "php_hub_tests")
 load(":toolchain_tests.bzl", "php_metadata_tests", "php_version_test")
@@ -22,6 +22,28 @@ starlark_test(
             "Dx_main__hello",
         ),
         expect_equal(
+            "a source belongs to its top folder, and below vendor to a folder no package link replaces",
+            [
+                stage_root(path)
+                for path in [
+                    "main.php",
+                    "app/src/A.php",
+                    "external/dep+/B.php",
+                    "vendor/a.php",
+                    "vendor/acme/lib/src/C.php",
+                    "vendor/composer/autoload_real.php",
+                ]
+            ],
+            [
+                "main.php",
+                "app",
+                "external",
+                "vendor/a.php",
+                "vendor/acme/lib",
+                "vendor/composer",
+            ],
+        ),
+        expect_equal(
             "ini flags sort by key",
             ini_flags({
                 "z": "1",
@@ -35,10 +57,10 @@ starlark_test(
             ],
         ),
         expect_equal(
-            "the coverage descriptor runs the helper with the tree, pcov, php, its flags and the program",
+            "the coverage descriptor runs the helper with the autoloader, pcov, php, its flags and the program",
             coverage_descriptor(
                 "_main/cli/runtime/dx_runtime",
-                "_main/t.php",
+                "_main/t.php/vendor/autoload.php",
                 "pcov+/pcov.so",
                 "php+/php",
                 {"a": "b c"},
@@ -51,7 +73,7 @@ starlark_test(
             [
                 "program=_main/cli/runtime/dx_runtime",
                 "env=DX_RUNTIME_TOOL\tphp_coverage",
-                "path=_main/t.php",
+                "path=_main/t.php/vendor/autoload.php",
                 "path=pcov+/pcov.so",
                 "path=php+/php",
                 "arg=-n",
@@ -119,6 +141,7 @@ test_suite(
         "//php/tests/fixtures/negative:declared_class_is_autoloaded_test",
         "//php/tests/fixtures/negative:dependency_without_php_info_fails_test",
         "//php/tests/fixtures/negative:package_files_stage_from_the_declared_list_test",
+        "//php/tests/fixtures/negative:package_without_files_checks_its_extensions_test",
         "//php/tests/fixtures/negative:undeclared_class_is_not_autoloaded_test",
         "//php/tests/fixtures/runfiles:core_coverage_test",
         "//php/tests/fixtures/runfiles:forward_coverage_test",
@@ -132,6 +155,7 @@ starlark_library(
         "BUILD.bazel",
         "coverage_tests.bzl",
         "hub_tests.bzl",
+        "shared_package_tests.bzl",
         "toolchain_tests.bzl",
     ],
 )

@@ -62,7 +62,7 @@ fn table_head() -> Vec<(&'static str, How)> {
         (
             "detekt",
             Arg(|binary, file, config| {
-                detekt_check(binary, &[file], config, Path::new("/scratch/report"))
+                detekt_check(binary, &[file], config, None, Path::new("/scratch/report"))
             }),
         ),
         (
@@ -102,7 +102,14 @@ fn table_head() -> Vec<(&'static str, How)> {
         (
             "julialint",
             Arg(|binary, file, config| {
-                julialint_check(binary, Path::new("/s"), Path::new("/r"), config, &[file])
+                julialint_check(
+                    binary,
+                    Path::new("/s"),
+                    Path::new("/s/work"),
+                    Path::new("/r"),
+                    config,
+                    &[file],
+                )
             }),
         ),
         ("kubeconform", Staged),

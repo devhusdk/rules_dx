@@ -90,10 +90,9 @@ A wrong digest fails the fetch.
 | Formatter | perltidy 20260826  | default style, LF line endings  |
 | Linter    | Perl::Critic 1.156 | the shipped profile, severity 1 |
 
-perltidy reads no profile, and perlcritic reads only the profile dx binds:
-`.perltidyrc`, `$PERLTIDY`, `.perlcriticrc` and `$PERLCRITIC` are ignored.
-[Quality tools](../docs/cli/commands/quality-tools.md) shows where to find the
-shipped profile and how to change it. To use another binary, wrap it in a
+To change the policies, put a `.perlcriticrc` in the workspace root. See
+[configs you copy](../docs/cli/commands/config.md#configs-you-copy). perltidy
+reads no profile, so `.perltidyrc`, `$PERLTIDY` and `$PERLCRITIC` are ignored. To use another binary, wrap it in a
 `dx_quality_tool` and pass that to
 `--@rules_dx//config:tool_perltidy` or `--@rules_dx//config:tool_perlcritic`.
 

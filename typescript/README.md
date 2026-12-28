@@ -36,22 +36,55 @@ share one `typescript_library`. It takes the name of the first file.
 
 ### JSON files
 
-`dx generate` does not add an imported JSON file to a target. It reports the
-import and names the folder of the file. Put the file in a `javascript_library`
-there:
+When a file imports a JSON file by a relative path, `dx generate` writes a
+`javascript_library` for the JSON file in its folder and adds it to the `deps`
+of the importer:
 
 ```starlark
 load("@rules_dx//javascript:defs.bzl", "javascript_library")
 
 javascript_library(
-    name = "prices",
+    name = "prices_json",
     srcs = ["prices.json"],
     visibility = ["//visibility:public"],
 )
 ```
 
-Then add it to the `deps` of the target that imports the file, for example
-`"//catalog:prices"`. `dx generate` keeps both.
+It writes none for a `package.json`, or for a file that another target lists.
+
+### Packages that use a package they do not list
+
+A build gives each npm package only the packages it lists in its own
+`package.json`. Some packages use another one without listing it. That works in
+an installed `node_modules`, but a test then fails with
+`Cannot find module '<package>'`. Name the missing packages in
+`pnpm-workspace.yaml`, for example for `@vue/test-utils`:
+
+```yaml
+packageExtensions:
+  "@vue/test-utils":
+    dependencies:
+      "@vue/compiler-dom": "*"
+      "@vue/server-renderer": "*"
+```
+
+Then refresh the lock:
+
+```sh
+dx update --apply npm
+```
+
+### A project that uses TypeScript 5
+
+dx compiles with TypeScript 6, also when `package.json` names an older version.
+Some defaults and options changed. These settings work in both versions:
+
+| Error                                    | Change in `tsconfig.json`                                                                                           |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `TS5101` for `baseUrl`                   | Remove `baseUrl`, and start each path in `paths` with `./`, such as `"@/*": ["./src/*"]`.                           |
+| `TS5107` for `moduleResolution`          | Set `"module": "esnext"` and `"moduleResolution": "bundler"`, or set both to `"nodenext"`.                          |
+| `TS2304` or `TS2593` for a global name   | List the packages that declare it in `types`, such as `["node", "vitest/globals"]`. Then run `dx generate --apply`. |
+| `TS2882` for an import such as `./a.css` | Set `"noUncheckedSideEffectImports": false`.                                                                        |
 
 ### Writing targets
 
@@ -86,6 +119,10 @@ Set `deps`, `tsconfig` and the other compile settings on the library.
 A `.ts` file with no `package.json` or `tsconfig.json` here or above gets no
 target, and `dx generate` names it in a notice. Add a `tsconfig.json` at the
 workspace root to build it.
+
+A `.ts` file also gets no target, only a notice, when the `package.json` of its
+folder lists a package that no lock installs. Add the folder to your pnpm
+workspace, then run `dx generate --apply`.
 
 `tsconfig` is `//:tsconfig` unless you set it. `dx generate` writes that target
 when the workspace root has a `tsconfig.json`. To write it yourself, for example
@@ -145,7 +182,7 @@ target.
 
 The attributes of the target decide what it writes, not the `tsconfig.json`.
 So a config made for a bundler, such as the one of Astro or Vite, works
-unchanged: `noEmit`, `allowJs`, `composite`, `sourceMap`, `outDir` and similar
+unchanged: `noEmit`, `composite`, `sourceMap`, `outDir` and similar
 options in it have no effect. Set `source_map = True`, `allow_js = True` and so
 on for the target instead. An import such as `./greet.ts` becomes `./greet.js`
 in the output. When the config sets `"jsx": "preserve"`, a library with `.tsx`
@@ -153,10 +190,11 @@ files needs `preserve_jsx = True`, and then writes `.jsx` files.
 
 A `typescript_library` can list a `javascript_library` in `deps`, and the other
 way round. When `strict` is on, `tsc` reports `TS7016` for the import of a
-JavaScript file. Set `noImplicitAny` to `false` in the `tsconfig.json` to allow
-it: each import then has the type `any`. Do not use `allowJs` for this. `tsc`
-refuses it together with `isolatedDeclarations`, and without that it reports
-`TS5055`.
+JavaScript file. To allow the import, set one of these in the `tsconfig.json`:
+
+- `"allowJs": true` or `"checkJs": true` gives the import the types in the
+  JavaScript source. This has no effect on a target that sets `declaration`.
+- `"noImplicitAny": false` gives the import the type `any`.
 
 `typescript_test` runs `jest` by default, with the packages of
 `//:node_modules` and the manifest `//:package_json`. Set `node_modules` or
@@ -167,6 +205,9 @@ the v8 provider. Coverage reports name the `.ts` sources, not the compiled
 Set `runner = "vitest"` to run the test with Vitest. `config` is then the label
 of the library that holds the Vitest or Vite configuration file. For coverage,
 add `@vitest/coverage-v8` to `package.json` and to `deps`.
+List the snapshot files of the test in `data`, such as
+`__snapshots__/greet.test.ts.snap`. A library lists the CSS files it imports in
+its `data`.
 
 Set `runner = "node"` and a `main` to run the file with Node.
 
@@ -324,7 +365,8 @@ Other platforms skip it.
 
 ## Bench and fuzz
 
-`typescript_bench` runs a tinybench `Bench` for `dx bench`.
+`typescript_bench` runs a tinybench `Bench` for `dx bench`. `dx test` runs each
+benchmark once and measures nothing.
 `typescript_fuzz_test` runs a Jazzer.js target for `dx fuzz`. List
 `tinybench` or `@jazzer.js/core` in the root `package.json`, or set
 `node_modules` to the packages of another one. See [`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md)

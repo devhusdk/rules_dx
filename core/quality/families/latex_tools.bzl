@@ -25,7 +25,12 @@ TOOLS = [
         id = "latexindent",
         suppressions = NO_MARKERS,
         adapters = {"format": ["latex"]},
-        config = config(suffixes = [".yaml", ".yml"], ships_config = True, binds_base = False, unread = ["localSettings.yaml", "latexindent.yaml", ".localSettings.yaml", ".latexindent.yaml"]),
+        config = config(
+            suffixes = [".yaml", ".yml"],
+            files = ["localSettings.yaml", "latexindent.yaml", ".localSettings.yaml", ".latexindent.yaml"],
+            ships_config = True,
+            binds_base = False,
+        ),
         support = [
             row(
                 capability = "format",

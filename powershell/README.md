@@ -56,6 +56,25 @@ $path = Resolve-BazelRunfile '_main/app/data.txt'
 modules and a `powershell_test` per `*.Tests.ps1` script. The
 `powershell/tests/fixtures/adopt_powershell` tree shows a full layout.
 
+A module often loads its functions from a folder such as `Public/`, with
+`Get-ChildItem` and a loop. `dx generate` does not see that and leaves the
+scripts out of the library. The functions are then missing in a test, and
+`dx docs` fails. Add the folder to `srcs` yourself with a `glob`:
+
+```starlark
+load("@rules_dx//powershell:defs.bzl", "powershell_library")
+
+powershell_library(
+    name = "Greeter",
+    srcs = ["Greeter.psm1"] + glob(["Public/*.ps1"]),
+    visibility = ["//visibility:public"],
+)
+```
+
+Then run `dx generate --apply`. It keeps the `glob`, and new scripts in the
+folder join the library. Do not list the scripts one by one: `dx generate` takes
+out each line that has no `# keep`.
+
 A PowerShell file that no other target lists goes in a
 `powershell_source_library` named `powershell_files`, so dx checks it. When a module in
 the directory starts to use the script, the script moves to the target of the module. If a
@@ -67,8 +86,40 @@ these `deps`. See
 
 ### Pester
 
-A Pester test is two files: one holds the `Describe` blocks, and the test's
-script runs it with the pinned Pester 5.7.1:
+A Pester test file runs as it is, with the pinned Pester 5.7.1:
+
+```powershell
+BeforeAll {
+    Import-Module (Join-Path $PSScriptRoot 'Greeter.psm1') -Force
+}
+
+Describe 'Get-Greeting' {
+    It 'greets by name' {
+        Get-Greeting -Name 'dx' | Should -Be 'hello dx'
+    }
+}
+```
+
+`dx generate --apply` writes its target:
+
+```starlark
+powershell_test(
+    name = "greeter_test",
+    srcs = ["Greeter.Tests.ps1"],
+    deps = [":Greeter"],
+)
+```
+
+- The test fails when an `It` fails, or when the file holds none. Skipped tests
+  count as tests.
+- To run some of the tests, name them as `Describe.Context.It`, or give a part of
+  that: `dx test //:greeter_test -- --test_filter=Get-Greeting.greets`. A name that
+  holds a placeholder such as `<Name>` matches as you wrote it, not with its value.
+- A file that the tests read or dot-source goes in `data`. A module that they import
+  through a variable goes in `deps`, on a line that ends with `# keep`.
+
+A script that needs its own setup can run the test files itself. Put the files in
+`data` and `@rules_dx//powershell:dx_coverage` in `deps`:
 
 ```powershell
 Set-StrictMode -Version Latest
@@ -79,17 +130,19 @@ Import-Module DxCoverage
 Invoke-DxPester -Path (Join-Path $PSScriptRoot 'Greeter.Describe.ps1')
 ```
 
-Put the first file in `data`, the script in `srcs` and
-`@rules_dx//powershell:dx_coverage` in `deps` of the `powershell_test`.
+`dx generate` does not read the files in `data`. List the modules they need in `deps`
+too, and end each line with `# keep`.
 
 - `Invoke-DxPester` ends the script with exit code 1 when a test fails, or
-  when the files hold no test. Skipped tests count as tests.
-- A script that runs `Describe` or `Context` itself fails, also in a function or
-  in a file it dot-sources: Pester does not report an empty file there. A script
-  that sets `$ExecutionContext.InvokeCommand.PostCommandLookupAction` turns this
-  check off.
+  when the files hold no test.
 - A script that calls `Invoke-Pester` directly sets its own exit code. Make it
   exit with 1 when the `Result` is `Failed` or the `TotalCount` is 0.
+- A script that runs `Describe` or `Context` only in a function, or in a file it
+  dot-sources, fails: Pester does not report an empty file there. A script
+  that sets `$ExecutionContext.InvokeCommand.PostCommandLookupAction` turns this
+  check off.
+- Every `powershell_test` can load the pinned Pester without listing it. A script
+  that imports Pester itself gets the version you list in `deps` instead.
 - A script that does not use Pester is one test: its exit code.
 
 ### Formatting and linting
@@ -129,12 +182,12 @@ Rename your target, or turn that check off with its tag.
 
 ## Coverage
 
-A test that runs `Invoke-DxPester` writes LCOV under `bazel coverage` and
+A Pester test file, or a test that runs `Invoke-DxPester`, writes LCOV under `bazel coverage` and
 `dx coverage`.
 
 Only the first-party `.ps1` and `.psm1` sources the test depends on are
-measured. A line counts as covered when Pester ran a command on it. A test
-that does not call `Invoke-DxPester` writes no coverage.
+measured. A line counts as covered when Pester ran a command on it. Any
+other test writes no coverage.
 
 ## Platforms
 

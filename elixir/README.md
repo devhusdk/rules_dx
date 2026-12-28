@@ -12,8 +12,9 @@ This is the usual way to get Hex packages. List them in the `deps` of a
 
 1. Run `dx generate --apply`. It writes `hex.lock.json` from `mix.lock`, and
    makes the `mix.lock` when there is none. When `mix.lock` no longer meets
-   `mix.exs`, it runs Mix to lock the packages again. When `mix.exs` is at the
-   workspace root, it also adds this to `MODULE.bazel`:
+   `mix.exs`, or holds a package that nothing needs, it runs Mix to lock the
+   packages again. When `mix.exs` is at the workspace root, it also adds this to
+   `MODULE.bazel`:
 
    ```starlark
    hex = use_extension("@rules_dx//elixir:extensions.bzl", "hex")
@@ -104,9 +105,12 @@ compiles nothing: it lists the files for `dx format` and `dx lint`. See
 
 What `dx generate` reads and skips:
 
-- From `mix.exs` it reads only `app:`, `version:` and `mod:`. They fill
-  `app_version` and `app_module` when the rule has none, and `app_name` when
-  the application is not named like the rule.
+- From `mix.exs` it reads `app:`, `version:`, `mod:`, `env:` and
+  `extra_applications:`. They fill `app_version`, `app_module`, `app_env` and
+  `extra_apps` when the rule has none, and `app_name` when the application is
+  not named like the rule.
+- It also reads the [optional modules](#calls-to-optional-modules) and the
+  [escript](#run-a-program) from `mix.exs`.
 - When the directory has `config/config.exs`, it lists the `.exs` files of
   `config/` in `mix_config`. See [Mix configuration](#mix-configuration).
 - `test/support` is not compiled.
@@ -177,10 +181,35 @@ Set `mix_env` to `dev`, `prod` or `test` to use one environment for builds and
 tests. `dx generate` leaves out `config/runtime.exs`, and it does not read the
 configuration of an umbrella root or of Hex packages.
 
+## Test Mix tasks
+
+`elixir_test` starts Mix before your test files load, so a test can call a Mix
+task. `Mix.env()` is `:test`, unless `mix_env` on an app in `deps` names another
+environment.
+
+When the task reads your project, for example with `Mix.Project.get!/0`, add
+`mix.exs` to `data`. It must be in the same package as the test:
+
+```starlark
+elixir_test(
+    name = "shop_test",
+    srcs = glob(["test/**/*.exs"]),
+    data = ["mix.exs"],
+    deps = [":shop"],
+)
+```
+
+- Also add the files that `mix.exs` reads, such as a `VERSION` file.
+- The test uses the apps in `deps`. When a task runs `compile`, `loadpaths` or
+  `app.start` with `Mix.Task.run`, nothing happens, as in `mix test`. There is
+  no `_build` or `deps` directory.
+- Mix does not read your `~/.mix` or `~/.hex`.
+
 ## Run a program
 
-An `elixir_app` is a library, so `dx run` can't start it. To run a program, add
-an escript to `BUILD.bazel`. It calls `main/1` of `main_module`:
+An `elixir_app` is a library, so `dx run` can't start it. To run a program, use
+an escript. It calls `main/1` of `main_module`. `dx generate` writes one when
+`mix.exs` has `escript: [main_module: ...]`:
 
 ```starlark
 load("@rules_dx//elixir:defs.bzl", "elixir_escript_archive")
@@ -196,8 +225,9 @@ elixir_escript_archive(
 dx run //:tally_cli -- one two one
 ```
 
-`dx generate` does not write this rule from the `escript:` option of `mix.exs`,
-and it keeps the one you write.
+The name is the name of the `elixir_app` and `_cli`. When `BUILD.bazel` has an
+`elixir_escript_archive` with another name, `dx generate` keeps it and adds
+none. Without the `escript:` option, write the rule yourself.
 
 ## Quality
 
@@ -310,7 +340,8 @@ elixir_bench(
 
 In the test, call `DxBench.run/2` once with a map of names to funs. It runs
 Benchee without formatters and writes `dx-bench.json`, one row per job in
-ns. The target is tagged `dx-bench`.
+ns. The target is tagged `dx-bench`. Under `dx test`, each job runs once and
+nothing is written.
 
 There is no `elixir_fuzz_test`: the BEAM has no coverage-guided fuzzer.
 

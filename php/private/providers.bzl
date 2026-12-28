@@ -7,7 +7,7 @@ PhpInfo = provider(
     fields = {
         "autoload_files": "Depset of sources Composer requires on every run (its `files` autoload).",
         "package_files": "Depset of every file of the Composer packages of the target and its deps, manifests included.",
-        "packages": "Depset of Composer package structs: name, version, manifest (File) and root (exec path of the package root).",
+        "packages": "Depset of Composer package structs: name, version, manifest (File), root (exec path of the package root), tree (the shared copy, None for a package without files), autoload (the autoload.php beside that copy) and extensions (the marker that PHP has the extensions it requires, None when it requires none).",
         "transitive_srcs": "Depset of every PHP source of the target and its deps.",
     },
 )
@@ -15,7 +15,7 @@ PhpInfo = provider(
 PhpTestInfo = provider(
     doc = "What a php_test runs, so a wrapper can write its own launcher.",
     fields = {
-        "autoload_root": "Runfiles path of the staged autoload tree.",
+        "autoload": "Runfiles path of the vendor/autoload.php of the test.",
         "framework_phars": "The phars with the classes the test files use: PHPUnit and, for a benchmark, phpbench.",
         "ini": "The php.ini settings of the test, as a dict.",
         "tokens": "Launcher tokens after the php flags: PHPUnit, its flags and the test files.",

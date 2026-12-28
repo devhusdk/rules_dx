@@ -16,6 +16,7 @@ def row(state = "supported", transport = "batched", context = "owned", platforms
 def config(
         suffixes = [],
         files = [],
+        beside = [],
         ext = "",
         config_dir = "",
         comment = "",
@@ -40,7 +41,7 @@ def config(
         lists_findings = False,
         unread = [],
         format_needs_config = False):
-    """Returns a tool's config metadata; base_file and the base_files it needs are paths in the tool's shipped config folder, root_only is for a tool that reads one config per run, root_key is the key by which a tool tells its root config, from whose folder it matches paths, provided lists the starts of the references that dx or the tool itself supplies, lists_findings marks a config that quotes the text its tool reports, so the tool never checks it, unread lists the root files the plain tool reads and dx does not, and format_needs_config marks a formatter that can change what a file renders, so it formats only targets that have a config of the tool."""
+    """Returns a tool's config metadata; beside lists the files that the tool takes next to its config and no config names, such as a baseline, of which dx binds the first one present, base_file and the base_files it needs are paths in the tool's shipped config folder, root_only is for a tool that reads one config per run, root_key is the key by which a tool tells its root config, from whose folder it matches paths, provided lists the starts of the references that dx or the tool itself supplies, lists_findings marks a config that quotes the text its tool reports, so the tool never checks it, unread lists the root files the plain tool reads and dx does not, and format_needs_config marks a formatter that can change what a file renders, so it formats only targets that have a config of the tool."""
     if binds_base == None:
         binds_base = ships_config and kind == "file"
     if binds_base and (kind != "file" or not ships_config):
@@ -52,6 +53,7 @@ def config(
     return struct(
         base_file = base_file,
         base_files = base_files,
+        beside = beside,
         comment = comment,
         ext = ext,
         extend_base = extend_base,
@@ -100,21 +102,29 @@ def is_canonical_token(text):
             return False
     return True
 
-def _suppressions(guard = "", ignores = [], markers = [], unguarded = ""):
-    return struct(guard = guard, ignores = ignores, markers = markers, unguarded = unguarded)
+def _suppressions(accepts = [], guard = "", ignores = [], markers = [], unguarded = ""):
+    return struct(accepts = accepts, guard = guard, ignores = ignores, markers = markers, unguarded = unguarded)
 
 NO_MARKERS = _suppressions()
 
-def _ignore(texts = [], suffixes = [], pattern = "", reason = "", template = "", enforced_by = ""):
-    return struct(enforced_by = enforced_by, pattern = pattern, reason = reason, suffixes = suffixes, template = template, texts = texts)
+_FORM_LISTS = ["accepts", "ignores"]
 
-def ignore(texts, suffixes, pattern = "", reason = "", template = "", enforced_by = ""):
-    """Returns one form of a tool's ignore, found by its texts, or by pattern where a text says too little: a finding, unless words follow what the reason regex matches after the marker, or the rule enforced_by already reports it. A text that starts with @, # or - is code and has to start its line or syntax node."""
+_PLACES = ["line_above", "line_end"]
+
+def _ignore(texts = [], suffixes = [], pattern = "", reason = "", template = "", enforced_by = "", place = "", never = [], never_errors = False, separator = ""):
+    return struct(enforced_by = enforced_by, never = never, never_errors = never_errors, pattern = pattern, place = place, reason = reason, separator = separator, suffixes = suffixes, template = template, texts = texts)
+
+def ignore(texts, suffixes, pattern = "", reason = "", template = "", enforced_by = "", place = "", never = []):
+    """Returns one form of a tool's ignore, found by its texts, or by pattern where a text says too little: a finding, unless words follow what the reason regex matches after the marker, or the rule enforced_by already reports it. A text that starts with @, # or - is code and has to start its line or syntax node. With a place, dx check --accept-existing writes the template there, except for the rules in never."""
     if not texts or "" in texts or not suffixes or "" in suffixes:
         fail("ignore: name the texts and the file name endings")
     if bool(reason) != bool(template) or (reason and enforced_by):
         fail("ignore: %s needs both a reason and a template, or neither, and none with enforced_by" % texts)
-    return _ignore(enforced_by = enforced_by, pattern = pattern, reason = reason, suffixes = suffixes, template = template, texts = texts)
+    if place and (place not in _PLACES or not template):
+        fail("ignore: %s needs a template and a place of %s" % (texts, _PLACES))
+    if never and not place:
+        fail("ignore: %s names rules in never, but no place" % texts)
+    return _ignore(enforced_by = enforced_by, never = never, pattern = pattern, place = place, reason = reason, suffixes = suffixes, template = template, texts = texts)
 
 def markers(ignores):
     """Returns the declaration of a tool whose ignores ast_grep checks, with every form of them."""
@@ -122,11 +132,13 @@ def markers(ignores):
         fail("markers: name the ignores")
     return _suppressions(ignores = ignores)
 
-def own_guard(rule):
-    """Returns the declaration of a tool whose suppression markers a rule already reports, with that rule."""
+def own_guard(rule, template = "", place = "", separator = "", never = [], never_errors = False):
+    """Returns the declaration of a tool whose suppression markers a rule already reports, with that rule. With a template and a place, dx check --accept-existing writes the template there, with separator between its rules, except for the rules in never, and with never_errors for errors. A template that ends in {rule} ({reason}) repeats that part for each finding."""
     if not rule:
         fail("own_guard: name the rule")
-    return _suppressions(guard = rule)
+    if bool(template) != bool(place) or ((separator or never or never_errors) and not template) or (place and place not in _PLACES):
+        fail("own_guard: %s needs both a template and a place of %s, or neither" % (rule, _PLACES))
+    return _suppressions(accepts = [_ignore(never = never, never_errors = never_errors, place = place, separator = separator, template = template)] if template else [], guard = rule)
 
 def unguarded(texts, why):
     """Returns the markers of a tool that nothing reports, and why."""
@@ -167,7 +179,7 @@ def pack_tool(tool):
         "config": _changed(_fields(tool.config), _fields(_NO_CONFIG)),
         "severity": _changed(_fields(tool.severity), _fields(_NO_SEVERITY)),
         "support": [_changed(record, row(tool = tool.id)) for record in tool.support],
-        "suppressions": _changed(_fields(tool.suppressions) | {"ignores": [_changed(_fields(form), _fields(_ignore())) for form in tool.suppressions.ignores]}, _fields(NO_MARKERS)),
+        "suppressions": _changed(_fields(tool.suppressions) | {name: [_changed(_fields(form), _fields(_ignore())) for form in getattr(tool.suppressions, name)] for name in _FORM_LISTS}, _fields(NO_MARKERS)),
         "unsafe_fixes": tool.unsafe_fixes,
     }
     return {"adapters": tool.adapters, "id": tool.id} | {name: value for name, value in optional.items() if value}
@@ -182,6 +194,6 @@ def unpack_tool(packed):
         id = packed["id"],
         severity = struct(**(_fields(_NO_SEVERITY) | packed.get("severity", {}))),
         support = [row(tool = packed["id"]) | record for record in packed.get("support", [])],
-        suppressions = struct(**(_fields(NO_MARKERS) | suppressions | {"ignores": [_ignore(**form) for form in suppressions.get("ignores", [])]})),
+        suppressions = struct(**(_fields(NO_MARKERS) | suppressions | {name: [_ignore(**form) for form in suppressions.get(name, [])] for name in _FORM_LISTS})),
         unsafe_fixes = packed.get("unsafe_fixes", False),
     )

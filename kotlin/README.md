@@ -95,10 +95,66 @@ For any other name, set it. The Java sources of a target get the same lint as
 `java_library`. To change it, point `javac_opts` at a `kt_javac_options` target
 with your own `x_lint`. Kotlin and Java sources compile for the Java version in
 `--java_language_version`. To change it for one target, set `jvm_target`, such as
-`"11"`, in `kotlinc_opts`. With `jvm_target = "1.8"`, a target with Java sources
+`"11"`, in its [compiler options](#compiler-options). With `jvm_target = "1.8"`, a target with Java sources
 also needs `-options` and `-classfile` in its `x_lint`, because javac warns about
 Java 8. Other attributes pass through to `kt_jvm_library`, `kt_jvm_binary` and
 `kt_jvm_test`.
+
+### Compiler options
+
+`kotlinc_opts` takes the label of a `kt_kotlinc_options` target. That rule comes
+from rules_kotlin, so add it to your `MODULE.bazel`:
+
+```python
+bazel_dep(name = "rules_kotlin")
+```
+
+Then write the target, for example in `tools/kotlin/BUILD.bazel`:
+
+```python
+load("@rules_kotlin//kotlin:core.bzl", "kt_kotlinc_options")
+
+kt_kotlinc_options(
+    name = "java_11",
+    jvm_target = "11",
+    visibility = ["//visibility:public"],
+)
+```
+
+Set `kotlinc_opts = "//tools/kotlin:java_11"` on each target that needs it.
+`dx init` and `dx generate` do not read the `compilerOptions` of a Gradle build.
+
+### Compiler plugins
+
+`dx init` and `dx generate` do not carry over a Kotlin compiler plugin from
+Gradle. Declare it yourself. For `kotlinx.serialization`, add the `bazel_dep` from
+[compiler options](#compiler-options), and this target:
+
+```python
+load("@rules_kotlin//kotlin:core.bzl", "kt_compiler_plugin")
+
+kt_compiler_plugin(
+    name = "serialization",
+    compile_phase = True,
+    id = "org.jetbrains.kotlin.serialization",
+    stubs_phase = True,
+    visibility = ["//visibility:public"],
+    deps = ["@rules_kotlin//kotlin/compiler:kotlinx-serialization-compiler-plugin"],
+)
+```
+
+Then list it in `plugins` of each target with a `@Serializable` class:
+
+```python
+kotlin_library(
+    name = "user",
+    srcs = ["User.kt"],
+    plugins = ["//tools/kotlin:serialization"],
+    deps = ["@maven//:org_jetbrains_kotlinx_kotlinx_serialization_core_jvm"],
+)
+```
+
+`dx generate` keeps both `plugins` and `kotlinc_opts`.
 
 ## Tests
 
@@ -144,7 +200,8 @@ have no test. A filter that matches nothing, or a disabled test, does not.
 Kotlin target, and prints a note that names them. To check them, move them to a
 `java_library`.
 
-None of them needs a config file.
+None of them needs a config file. To use your own `detekt.yml` or a baseline, see
+[detekt config](../docs/cli/commands/config.md#detekt-config).
 
 ### Shipped config
 

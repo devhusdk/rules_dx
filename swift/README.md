@@ -109,7 +109,11 @@ bugs that `swift-format` and the compiler miss.
 `dx generate` adds a `swift_files` target for the Swift files that nothing
 compiles, such as `Package.swift` and plugin files, so `dx format` and `dx lint`
 cover them too.
-Turn them off in `MODULE.bazel`:
+
+To choose your own rules or layout, put a `.swift-format` in the workspace root.
+See [configs you copy](../docs/cli/commands/config.md#configs-you-copy).
+
+To turn the tools off, edit `MODULE.bazel`:
 
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")

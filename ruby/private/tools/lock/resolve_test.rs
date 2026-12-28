@@ -6,7 +6,7 @@ mod tests {
     use std::path::Path;
 
     use dx_archive_testing::RawTar;
-    use dx_lock::{Download, Error, Lock, Outcome, Spec, run};
+    use dx_lock::{Args, Download, Error, Lock, Outcome, Spec, run};
     use dx_lock_testing::NoFetch;
     use ruby_lock::Ruby;
 
@@ -259,6 +259,70 @@ mod tests {
              rspec-support (3.13.8) sha256=53232a620ba8981650fadafc57fb110023390ba94e368c351224c065a086715c\n\n\
              BUNDLED WITH\n   2.6.9\n"
         );
+    }
+
+    #[test]
+    fn an_upgrade_moves_only_the_gems_it_names() {
+        const SUPPORT: &str = "---\n3.13.7 |checksum:SUPPORT\n3.13.8 |checksum:SUPPORT\n";
+        struct Older(Index);
+        impl Download for Older {
+            fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+                match url {
+                    "https://rubygems.org/info/rspec-support" => Ok(SUPPORT
+                        .replace("SUPPORT", &self.0.sha("rspec-support-3.13.8"))
+                        .into_bytes()),
+                    "https://rubygems.org/gems/rspec-support-3.13.7.gem" => self
+                        .0
+                        .bytes("https://rubygems.org/gems/rspec-support-3.13.8.gem"),
+                    other => self.0.bytes(other),
+                }
+            }
+        }
+        let hub = dx_families::hub("ruby").expect("ruby is registered");
+        let spec = Spec::from(hub);
+        for (flags, rainbow, support) in [
+            (vec![], "3.0.0", "3.13.7"),
+            (vec!["--upgrade", "rainbow"], "3.1.1", "3.13.7"),
+            (vec!["--upgrade", "rspec-support"], "3.0.0", "3.13.8"),
+            (vec!["--upgrade-all"], "3.1.1", "3.13.8"),
+        ] {
+            let dir = set(GEMFILE);
+            let state = dir.path().join("Gemfile.lock");
+            fs::write(
+                &state,
+                "GEM\n  remote: https://rubygems.org/\n  specs:\n    rainbow (3.0.0)\n    rspec-core (3.13.7)\n    rspec-support (3.13.7)\n\nBUNDLED WITH\n   2.6.9\n",
+            )
+            .expect("state");
+            let mut words = vec!["--dir".to_owned(), dir.path().display().to_string()];
+            words.extend(flags.iter().map(|&flag| flag.to_owned()));
+            let index = Older(Index::new());
+            assert_eq!(
+                run(
+                    &spec,
+                    &Args::parse(words).expect("flags"),
+                    &Ruby::new(&spec, &index),
+                    &NoFetch,
+                ),
+                Ok(Outcome::Written),
+                "{flags:?}"
+            );
+            let written = fs::read_to_string(&state).expect("state");
+            for wanted in [
+                format!("    rainbow ({rainbow})\n"),
+                format!("    rspec-support ({support})\n"),
+                "BUNDLED WITH\n   2.6.9\n".to_owned(),
+            ] {
+                assert!(written.contains(&wanted), "{flags:?}: {written}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_state_that_is_not_text_is_refused() {
+        let dir = set(GEMFILE);
+        fs::write(dir.path().join("Gemfile.lock"), b"\xff").expect("state");
+        let error = lock(dir.path(), &Index::new(), false).expect_err("state");
+        assert!(error.to_string().starts_with("Gemfile.lock: "), "{error}");
     }
 
     #[test]

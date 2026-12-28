@@ -2,16 +2,17 @@ use crate::{
     ActionCounts, BenchmarkEvent, BenchmarkResult, BuildFailureEvent, CapabilityEvent,
     ChangeEffect, ChangeEvent, ChangeKind, ChangedLineCoverageEvent, ConfigFileEvent,
     CoverageEvent, DiagnosticEvent, EVENTS, Edit, Excerpt, FailureDiagnostic, FailureFacts,
-    FailureRelated, FamilyToolsEvent, FileWrite, FindingRecord, FinishedCounts, GenerationDetail,
-    MnemonicCpu, NoticeEvent, Origin, OwnedFileEvent, PackageRef, PhaseWall, PlanFindingEvent,
-    Position, RelatedEvent, SCHEMA_MAJOR, SCHEMA_MINOR, ServerRss, Severity, SkippedTargets,
-    SlotEvent, StatusEvent, SummaryEvent, TestCase, TestCounts, TestOutcome, benchmark_event,
-    build_failure_event, capability_event, change_event, changed_line_coverage_event,
-    command_finished, command_started, config_file_event, coverage_event, diagnostic_event,
-    error_event, failure_event, family_tools_event, finding_value, generation_error_event,
-    init_plan_event, nest_phase_event, notice_event, notice_value, operation_event,
-    owned_file_event, report_event, selection_event, skipped_event, slot_event, status_event,
-    summary_event, test_outcome_event, with_correlation, written_value,
+    FailureRelated, FamilyToolsEvent, FileWrite, FindingRecord, FindingsAcceptedEvent,
+    FinishedCounts, GenerationDetail, LeftCount, MnemonicCpu, NoticeEvent, Origin, OwnedFileEvent,
+    PackageRef, PhaseWall, PlanFindingEvent, Position, RelatedEvent, SCHEMA_MAJOR, SCHEMA_MINOR,
+    ServerRss, Severity, SkippedTargets, SlotEvent, StatusEvent, SummaryEvent, TestCase,
+    TestCounts, TestOutcome, benchmark_event, build_failure_event, capability_event, change_event,
+    changed_line_coverage_event, command_finished, command_started, config_file_event,
+    coverage_event, diagnostic_event, error_event, failure_event, family_tools_event,
+    finding_value, findings_accepted_event, generation_error_event, init_plan_event,
+    nest_phase_event, notice_event, notice_value, operation_event, owned_file_event, report_event,
+    selection_event, skipped_event, slot_event, status_event, summary_event, test_outcome_event,
+    with_correlation, written_value,
 };
 use dx_error::Location;
 use dx_error::code::ErrorCode;
@@ -430,6 +431,15 @@ fn tail_samples() -> Vec<Value> {
             tools: vec!["ruff".to_owned()],
         })
         .expect("family tools"),
+        findings_accepted_event(&FindingsAcceptedEvent {
+            accepted: 3,
+            left: vec![LeftCount {
+                count: 1,
+                reason: "unformatted".to_owned(),
+            }],
+            tool: "ruff".to_owned(),
+        })
+        .expect("accepted findings"),
         config_file_event(&ConfigFileEvent {
             base: Some(".cache/dx/config/hlint/base.yaml".to_owned()),
             edited: Some(true),

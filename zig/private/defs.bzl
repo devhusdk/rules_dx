@@ -91,7 +91,7 @@ def _release_mode_attrs(upstream_cfg):
 
 _COVERED_DEPS_ATTRS = {"deps": attr.label_list(doc = "Dependencies of the wrapped target, whose sources count for coverage.")}
 
-_zig_binary_forward = dx_executable_forward_rule(
+_zig_forward_binary = dx_executable_forward_rule(
     _ZIG,
     "executable",
     dx_forward_spec(
@@ -155,7 +155,7 @@ def zig_binary(name, *, srcs = None, main = None, visibility = None, allow_relea
     """Minimal wrapper over zig_binary in ReleaseSafe. main is name.zig, else the single src."""
     main = dx_infer_main("zig_binary", name, main, srcs, dx_main_candidates(name, ".zig"))
     upstream = dict(kwargs, main = main, tags = dx_upstream_tags(kwargs.get("tags", None)), zigopts = _zigopts(kwargs))
-    dx_wrap_binary(name, _zig_binary, _zig_binary_forward, srcs, visibility = visibility, checks = zig_checks(kwargs.get("csrcs") or kwargs.get("extra_srcs")), upstream_kwargs = upstream, extra_forward_kwargs = {"allow_release_fast": allow_release_fast, "deps": kwargs.get("deps", [])} | _extra_srcs(kwargs), quality_srcs = dx_entry_quality_srcs(main, srcs, kwargs.get("csrcs")), main = main, **kwargs)
+    dx_wrap_binary(name, _zig_binary, _zig_forward_binary, srcs, visibility = visibility, checks = zig_checks(kwargs.get("csrcs") or kwargs.get("extra_srcs")), upstream_kwargs = upstream, extra_forward_kwargs = {"allow_release_fast": allow_release_fast, "deps": kwargs.get("deps", [])} | _extra_srcs(kwargs), quality_srcs = dx_entry_quality_srcs(main, srcs, kwargs.get("csrcs")), main = main, **kwargs)
 
 _TEST_RUNNER = Label("//zig/private:test_runner.zig")
 

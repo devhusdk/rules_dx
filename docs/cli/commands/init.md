@@ -134,10 +134,11 @@ dx: app/App.csproj: the local library lib/Old.dll; write a Bazel target for the 
 ```
 
 - A version range or a floating version such as `1.*` becomes the version in `packages.lock.json`. Without that file, a range becomes its lowest version, and dx names a floating version for you to choose.
+- .NET ignores a `packages.config` beside a project that starts with `<Project Sdk="...">`. dx leaves out its packages and names the file, so that you can delete it.
 - For Paket, dx takes the versions in `paket.lock`. When that file is missing, run `paket install` first, or [leave out the folder](config.md#leave-out-a-folder).
 - dx names each package source other than nuget.org, without its password.
 - dx locks packages for one target framework. It names the other ones that your projects use, so that you can list them.
-- When the new targets are written, dx copies the assembly name, `defines` and language version of each project to them, and for C# also the `nullable` and `unsafe` setting. It takes the values for the target framework that it locks.
+- When the new targets are written, dx copies the assembly name, `defines` and language version of each project to them, and for C# also the `nullable`, `unsafe` and documentation file setting. It takes the values for the target framework that it locks.
 - Files that a project copies beside the program go to `content_files`, and embedded files go to `resources`.
 - Implicit usings and `<Using>` items of a C# project go to a `GlobalUsings.cs` file in its folder. If you have a file with that name, dx writes `ImplicitUsings.cs`.
 - A web project builds against ASP.NET, and its program finds `appsettings.json` when you run it with `bazel run`.

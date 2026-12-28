@@ -19,9 +19,9 @@ PhpPcovInfo = provider(
     },
 )
 
-def coverage_descriptor(runner, tree, pcov, php, ini, tokens, extensions = []):
-    """Returns the descriptor of a php_test under coverage: dx-runtime running its php_coverage helper with the autoload tree, PCOV, php, its extensions, its flags and the tokens."""
-    lines = ["program=" + runner, "env=DX_RUNTIME_TOOL\tphp_coverage", "path=" + tree, "path=" + pcov, "path=" + php, "arg=-n"]
+def coverage_descriptor(runner, autoload, pcov, php, ini, tokens, extensions = []):
+    """Returns the descriptor of a php_test under coverage: dx-runtime running its php_coverage helper with vendor/autoload.php, PCOV, php, its extensions, its flags and the tokens."""
+    lines = ["program=" + runner, "env=DX_RUNTIME_TOOL\tphp_coverage", "path=" + autoload, "path=" + pcov, "path=" + php, "arg=-n"]
     for extension in extensions:
         lines.extend(["arg=-d", descriptor_line(rf_prefixed("extension=", extension))])
     for flag in ini_flags(ini):

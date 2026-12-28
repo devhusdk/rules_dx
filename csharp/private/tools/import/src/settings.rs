@@ -120,6 +120,12 @@ fn attributes(
     if !defines.is_empty() {
         found.push(every("defines", AttributeValue::Names(defines)));
     }
+    if is_csharp && !properties.documentation_file.is_empty() {
+        found.push(every(
+            "generate_documentation_file",
+            AttributeValue::Flag(true),
+        ));
+    }
     if !is_newest {
         found.push(every("langversion", AttributeValue::Text(version)));
     }

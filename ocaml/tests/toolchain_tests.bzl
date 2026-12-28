@@ -4,7 +4,7 @@ load("@dx_langs//:langs.bzl", "LANGS")
 load("//core/pins:dx_ocaml.bzl", "DATA")
 load("//core/testing:build_text.bzl", "build_targets")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
-load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "decode_packages", "installed_paths", "placeholder_files", "relative_prefix", "relocated", "softlink_paths")
+load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "copied_softlink_paths", "decode_packages", "installed_paths", "placeholder_files", "relative_prefix", "relocated")
 load("//ocaml/private/toolchain:ocaml.bzl", "dist_program", "msvc_assembler", "native_cc_env", "runtime_lib_globs")
 load("//ocaml/private/toolchain:opam.bzl", "pick_annotation")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
@@ -162,13 +162,16 @@ def _checks():
             ["t"],
         ),
         expect_equal(
-            "only softlink entries are materialized",
-            softlink_paths([
+            "softlinks are copied, except the short name of an .opt program",
+            copied_softlink_paths([
+                {"_path": "bin/ocamlc", "path_type": "softlink"},
+                {"_path": "bin/ocamlc.opt", "path_type": "hardlink"},
+                {"_path": "bin/ocamlrun", "path_type": "softlink"},
                 {"_path": "lib/libzstd.so.1", "path_type": "softlink"},
                 {"_path": "lib/libzstd.so.1.5.7", "path_type": "hardlink"},
                 {"_path": "info"},
             ]),
-            ["lib/libzstd.so.1"],
+            ["bin/ocamlrun", "lib/libzstd.so.1"],
         ),
         expect_contains("dune package build passes hub deps", dune_package_build("a", ["a"], "//d", "//r:d.bzl", ["//b"]), "deps = [\"//b\"]"),
         expect_contains("dune package build names the libraries", dune_package_build("a-b", ["a_b", "unix/a_unix"], "//d", "//r:d.bzl"), "libraries = [\"a_b\", \"unix/a_unix\"]"),

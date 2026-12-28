@@ -5,11 +5,14 @@ using System.Linq;
 using System.Reflection;
 using System.Text.Json;
 using BenchmarkDotNet.Configs;
+using BenchmarkDotNet.ConsoleArguments;
 using BenchmarkDotNet.Environments;
 using BenchmarkDotNet.Exporters.Json;
 using BenchmarkDotNet.Jobs;
+using BenchmarkDotNet.Loggers;
 using BenchmarkDotNet.Running;
 using BenchmarkDotNet.Toolchains.InProcess.NoEmit;
+using TypeFilter = BenchmarkDotNet.Running.TypeFilter;
 
 namespace DxBench
 {
@@ -24,18 +27,74 @@ namespace DxBench
                 ?? Directory.GetCurrentDirectory();
             var artifacts = Path.Combine(outDir, "BenchmarkDotNet.Artifacts");
             var config = DefaultConfig
-                .Instance.AddJob(Job.ShortRun.WithToolchain(InProcessNoEmitToolchain.Instance))
-                .AddExporter(JsonExporter.Full)
-                .WithOption(ConfigOptions.DisableOptimizationsValidator, true)
+                .Instance.WithOption(ConfigOptions.DisableOptimizationsValidator, true)
                 .WithArtifactsPath(artifacts);
+            var switches = args.Length == 0 ? AllBenchmarks : args;
             DetectCpu();
+            if (Environment.GetEnvironmentVariable("DX_BENCH") != "1")
+                return RunOnce(benchmarks, switches, config);
             BenchmarkSwitcher
                 .FromAssembly(benchmarks)
-                .Run(args.Length == 0 ? AllBenchmarks : args, config);
+                .Run(
+                    switches,
+                    config
+                        .AddJob(Job.ShortRun.WithToolchain(InProcessNoEmitToolchain.Instance))
+                        .AddExporter(JsonExporter.Full)
+                );
             return Convert(
                 Path.Combine(artifacts, "results"),
                 Path.Combine(outDir, "dx-bench.json")
             );
+        }
+
+        // Why: job and diagnoser attributes on a benchmark class win over the config of the run and add
+        // iterations, so each case is made again with the one job and without those attributes.
+        private static int RunOnce(Assembly benchmarks, string[] switches, ManualConfig config)
+        {
+            var logger = ConsoleLogger.Default;
+            var (parsed, switchConfig, _) = ConfigParser.Parse(switches, logger, config);
+            if (!parsed)
+                return 1;
+            var (_, types) = TypeFilter.GetTypesWithRunnableBenchmarks(
+                Array.Empty<Type>(),
+                new[] { benchmarks },
+                logger
+            );
+            var once = ImmutableConfigBuilder.Create(config);
+            var job = Job.Dry.WithToolchain(InProcessNoEmitToolchain.Instance);
+            var runs = TypeFilter
+                .Filter(ManualConfig.Union(config, switchConfig), types)
+                .Select(run => new BenchmarkRunInfo(
+                    run.BenchmarksCases.DistinctBy<BenchmarkCase, object>(
+                            benchmark => benchmark.Parameters,
+                            ReferenceEqualityComparer.Instance
+                        )
+                        .Select(benchmark =>
+                            BenchmarkCase.Create(
+                                benchmark.Descriptor,
+                                job,
+                                benchmark.Parameters,
+                                once
+                            )
+                        )
+                        .ToArray(),
+                    run.Type,
+                    once
+                ))
+                .ToArray();
+            if (runs.Length == 0)
+            {
+                Console.Error.WriteLine("no benchmark matches " + string.Join(" ", switches));
+                return 1;
+            }
+            return BenchmarkRunner
+                .Run(runs)
+                .All(summary =>
+                    !summary.HasCriticalValidationErrors
+                    && summary.Reports.All(report => report.Success)
+                )
+                ? 0
+                : 1;
         }
 
         // Why: BenchmarkDotNet asks Windows PowerShell for the CPU name, and PowerShell first reads every

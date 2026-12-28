@@ -1,0 +1,15 @@
+producer //core/quality/testdata:matrix_graphql_eslint_ignores
+capability LINT
+stages 1
+stage graphql_eslint classes=graphql sources=matrix/ignores/graphql_eslint/plain_0/a.graphql,matrix/ignores/graphql_eslint/plain_1/a.graphql,matrix/ignores/graphql_eslint/plain_2/a.graphql,matrix/ignores/graphql_eslint/reasoned_0/a.graphql,matrix/ignores/graphql_eslint/reasoned_1/a.graphql,matrix/ignores/graphql_eslint/reasoned_2/a.graphql,matrix/ignores/graphql_eslint/reasonless_0/a.graphql,matrix/ignores/graphql_eslint/reasonless_1/a.graphql,matrix/ignores/graphql_eslint/reasonless_2/a.graphql
+completed_rounds 1
+convergence STABLE
+initial 3
+initial ERROR graphql_eslint @graphql-eslint/fields-on-correct-type matrix/ignores/graphql_eslint/plain_0/a.graphql 47 52 fixable=false "Cannot query field \"email\" on type \"User\"."
+initial ERROR graphql_eslint @graphql-eslint/fields-on-correct-type matrix/ignores/graphql_eslint/plain_1/a.graphql 42 47 fixable=false "Cannot query field \"email\" on type \"User\"."
+initial ERROR graphql_eslint @graphql-eslint/fields-on-correct-type matrix/ignores/graphql_eslint/plain_2/a.graphql 43 48 fixable=false "Cannot query field \"email\" on type \"User\"."
+terminal 3
+terminal ERROR graphql_eslint @graphql-eslint/fields-on-correct-type matrix/ignores/graphql_eslint/plain_0/a.graphql 47 52 fixable=false "Cannot query field \"email\" on type \"User\"."
+terminal ERROR graphql_eslint @graphql-eslint/fields-on-correct-type matrix/ignores/graphql_eslint/plain_1/a.graphql 42 47 fixable=false "Cannot query field \"email\" on type \"User\"."
+terminal ERROR graphql_eslint @graphql-eslint/fields-on-correct-type matrix/ignores/graphql_eslint/plain_2/a.graphql 43 48 fixable=false "Cannot query field \"email\" on type \"User\"."
+replacements 0

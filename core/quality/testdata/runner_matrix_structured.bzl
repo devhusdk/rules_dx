@@ -568,6 +568,23 @@ STRUCTURED_CASES = [
         config = "//core/quality/configs/credo:config.exs",
     ),
     matrix_case(
+        name = "matrix_elixir_root_one_check",
+        capability = "lint",
+        tool = "credo",
+        binary = "//elixir/private/tools:credo",
+        source_class = "elixir",
+        generated = {
+            "matrix/credo_root_one_check/checked.ex": "defmodule CredoRoot do\n  def show(a), do: IO.inspect(a)\n\n  def name(a), do: String.to_atom(a)\nend\n",
+            "matrix/credo_root_one_check/excluded/show.ex": "defmodule CredoExcluded do\n  def show(a), do: IO.inspect(a)\nend\n",
+        },
+        config_tools = ["credo"],
+        config_files = [":credo_cfg/one_check.exs"],
+        config_rels = [".credo.exs"],
+        toolfile_tools = ["credo"],
+        toolfile_srcs = [":credo_cfg/one_check.exs"],
+        toolfile_rels = [".credo.exs"],
+    ),
+    matrix_case(
         name = "matrix_elixir_lint_syntax",
         capability = "lint",
         tool = "credo",

@@ -1,0 +1,15 @@
+producer //core/quality/testdata:matrix_phpcs_ignores
+capability LINT
+stages 1
+stage phpcs classes=php sources=matrix/ignores/phpcs/plain_0/a.php,matrix/ignores/phpcs/plain_1/a.php,matrix/ignores/phpcs/plain_2/a.php,matrix/ignores/phpcs/reasoned_0/a.php,matrix/ignores/phpcs/reasoned_1/a.php,matrix/ignores/phpcs/reasoned_2/a.php,matrix/ignores/phpcs/reasonless_0/a.php,matrix/ignores/phpcs/reasonless_1/a.php,matrix/ignores/phpcs/reasonless_2/a.php
+completed_rounds 1
+convergence STABLE
+initial 3
+initial WARNING phpcs phpcs/Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed matrix/ignores/phpcs/plain_0/a.php 53 53 fixable=false "The method parameter $b is never used"
+initial WARNING phpcs phpcs/Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed matrix/ignores/phpcs/plain_1/a.php 54 54 fixable=false "The method parameter $b is never used"
+initial WARNING phpcs phpcs/Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed matrix/ignores/phpcs/plain_2/a.php 54 54 fixable=false "The method parameter $b is never used"
+terminal 3
+terminal WARNING phpcs phpcs/Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed matrix/ignores/phpcs/plain_0/a.php 53 53 fixable=false "The method parameter $b is never used"
+terminal WARNING phpcs phpcs/Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed matrix/ignores/phpcs/plain_1/a.php 54 54 fixable=false "The method parameter $b is never used"
+terminal WARNING phpcs phpcs/Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed matrix/ignores/phpcs/plain_2/a.php 54 54 fixable=false "The method parameter $b is never used"
+replacements 0

@@ -1,0 +1,3 @@
+go_library "one" in one/BUILD.bazel stays: `# gazelle:exclude` leaves out all of its sources; delete the target if nothing needs it
+java_library "two" in two/BUILD.bazel stays: `# gazelle:exclude` leaves out all of its sources; delete the target if nothing needs it
+java_test "BenchTest" in two/BUILD.bazel stays: `# gazelle:exclude` leaves out all of its sources; delete the target if nothing needs it

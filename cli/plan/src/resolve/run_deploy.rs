@@ -631,7 +631,7 @@ use std::path::Path;
 use super::classify::classify_run_scopes;
 use super::fetch_options::without_run_options;
 use super::packages::PackageCache;
-use super::query::{query_file_option, run_partial_query_file, write_query_file};
+use super::query::{query_file_option, quote_label, run_partial_query_file, write_query_file};
 use super::rule_graph::is_pattern;
 use super::types::KEEP_GOING_PARTIAL;
 use super::{
@@ -895,6 +895,18 @@ fn resolve_only_runnable(
             })
         }
     }
+}
+
+#[inline]
+pub fn is_test(
+    target: &str,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+    startup_options: &[String],
+) -> Result<bool, ResolveError> {
+    let expression = format!("tests({})", quote_label(target));
+    let tests = run_label_query(&expression, workspace, runner, startup_options)?;
+    Ok(!tests.is_empty())
 }
 
 #[inline]

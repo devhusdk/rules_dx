@@ -1,0 +1,15 @@
+producer //core/quality/testdata:matrix_javascript_eslint_suppressions_over
+capability LINT
+stages 1
+stage eslint classes=javascript sources=matrix/eslint_suppressed.js
+completed_rounds 2
+convergence STABLE
+initial 3
+initial WARNING eslint no-unused-vars matrix/eslint_suppressed.js 6 11 fixable=false "'first' is assigned a value but never used."
+initial WARNING eslint no-unused-vars matrix/eslint_suppressed.js 23 29 fixable=false "'second' is assigned a value but never used."
+initial WARNING eslint prefer-const matrix/eslint_suppressed.js 39 44 fixable=true "'third' is never reassigned. Use 'const' instead."
+terminal 2
+terminal WARNING eslint no-unused-vars matrix/eslint_suppressed.js 6 11 fixable=false "'first' is assigned a value but never used."
+terminal WARNING eslint no-unused-vars matrix/eslint_suppressed.js 23 29 fixable=false "'second' is assigned a value but never used."
+replacements 1
+replacement matrix/eslint_suppressed.js 35 37 "cons"

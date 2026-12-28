@@ -246,7 +246,6 @@ def _suppression_form(tool, form):
         ("pattern", _str(ignore_pattern(form))),
         ("reason", _str(form.reason)),
         ("reasonless", _str(reason_message(tool, form) if form.reason else "")),
-        ("texts", form.texts),
         ("unparsed", unparsed),
     ]
     return "crate::suppression_guard::Form {\n" + "".join([_field(name, value) for name, value in fields]) + "    }"

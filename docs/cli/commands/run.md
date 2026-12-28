@@ -51,6 +51,7 @@ A scope is a label, a pattern, a file or a directory. A pattern such as `//tools
 Directories, patterns and a run with no scope skip programs tagged `manual`, as `bazel build` does. Name one by its label to run it.
 
 - With no scope, dx runs the only program in the workspace. If there are several, it fails with `pass one of: ...` and lists up to 10.
+- When that only program is a test, dx runs it and prints `dx: this workspace has no program to run, only the test <label>: running it`. In JSON this is an `only_test_runs` notice.
 - A test counts as a program too. In a folder with one program and its tests, name the program by its label.
 - Labels and patterns run in the order you give.
 - With a file or directory, the scope must come to exactly one program.

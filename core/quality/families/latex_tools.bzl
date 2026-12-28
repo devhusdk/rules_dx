@@ -4,10 +4,27 @@ load("//core/quality:tool_defs.bzl", "NO_MARKERS", "config", "ignore", "markers"
 
 visibility(["//tools/..."])
 
+_COMMENT = "^(?i:(?:[^\\\\%%]|\\\\.)*(?P<marker>%%.*%s\\s+[0-9]))"
+
 TOOLS = [
     tool(
         id = "chktex",
-        suppressions = markers([ignore(["% chktex", "%chktex"], [".cls", ".sty", ".tex"])]),
+        suppressions = markers([
+            ignore(
+                ["% chktex"],
+                [".cls", ".sty", ".tex"],
+                pattern = _COMMENT % "chktex-file",
+                reason = "[0-9]*",
+                template = "% chktex-file {rules} {reason}",
+            ),
+            ignore(
+                ["% chktex"],
+                [".cls", ".sty", ".tex"],
+                pattern = _COMMENT % "chktex",
+                reason = "[0-9]*",
+                template = "% chktex {rules} {reason}",
+            ),
+        ]),
         adapters = {"lint": ["latex"]},
         config = config(kind = "none", ships_config = True),
         severity = severity(default = "warning"),

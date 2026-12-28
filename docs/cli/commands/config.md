@@ -113,6 +113,21 @@ Then run `dx check`.
 - Stylelint suppresses errors only. A rule that your config gives the severity `warning` still shows.
 - dx reads no `stylelint-suppressions.json` in a subfolder.
 
+### ESLint suppressions
+
+When your repo has an `eslint-suppressions.json` in the root, `dx check` hides the errors that it lists, with or without your own ESLint config. To write the file with your own ESLint, run:
+
+```shell
+npx eslint . --suppress-all
+```
+
+Then run `dx check`.
+
+- The file holds a count for each rule in each file. When a file has more errors of a rule than its count, `dx check` shows all of them.
+- An entry that is no longer needed does not fail `dx check`.
+- ESLint suppresses errors only. A rule that your config sets to `warn` still shows.
+- dx reads no `eslint-suppressions.json` in a subfolder.
+
 ### ansible-lint config
 
 When your repo has an ansible-lint config in the root, such as `.ansible-lint`, `dx check` uses it instead of the config rules_dx ships. To start from a copy of the shipped rules, run:
@@ -170,6 +185,14 @@ Then run `dx check` and commit `.dx/bazelrc` with the config. The [config table]
 - `clang_tidy`: set `Checks`. clang-tidy has no checks of its own when you leave it out, and `dx lint` fails when none is on. `dx lint` also fails on `InheritParentConfig: true`, because dx reads no config above the workspace root.
 - `clang_tidy`: `HeaderFilterRegex` has no effect. dx reports findings only in the file it checks, not in the headers that file includes.
 - `scalafix`: dx has only the rules that scalafix contains. `dx lint` fails on an `include`, on a rule that starts with `file:`, `github:`, `https:` or `dependency:`, and when `rules` is empty.
+- `credo`: `checks: %{enabled: [...]}` replaces the list of checks, and `checks: [...]` changes the default list of Credo. `dx lint` fails on `requires` and `plugins`, because dx has only the checks that Credo contains.
+- `credo`: `included` has no effect, because dx checks the files of each target. dx does not check a file that `excluded` matches. The plain tool merges `.credo.exs` and `config/.credo.exs`, and dx reads only the first one.
+- `phpcs`: a `<rule ref>` can name a ruleset, a sniff or a folder in your repo. A path that starts with a dot starts at the folder of its ruleset, any other path at the workspace root. `dx lint` fails on a path that is not in your repo, such as one below `vendor`, and on `<autoload>`, `bootstrap`, `filter` and `installed_paths`. So a standard from Composer does not work.
+- `phpcs`: `<file>` and `basepath` have no effect. dx checks the files of each target.
+- `selene`: `std` and the `base` of a library can name files in your repo, such as `std/acme.yml` for `std = "lua54+std/acme"`. All of them start at the workspace root. `dx lint` fails on a library that is neither in your repo nor built in. For `roblox`, run `selene generate-roblox-std` and commit `roblox.yml`.
+- `selene`: a lint you leave out has the default level of selene. `exclude` has no effect, because dx checks the files of each target.
+- `swiftlint`: `child_config`, `parent_config` and `baseline` can name files in your repo. `dx lint` fails on a URL or a file that is missing, which the plain tool can ignore.
+- `swiftlint`: `included` and `excluded` have no effect. dx checks the files of each target. The default rule `statement_position` does not run, because it needs SourceKit. `dx lint` fails when you turn on another rule that needs it, such as `indentation_width`.
 - `hadolint`: `dx check` still asks for a digest on each base image and a reason in each ignore comment.
 - `perlcritic`: `dx check` still asks for `use warnings FATAL => 'all'` and a reason in each `## no critic`.
 

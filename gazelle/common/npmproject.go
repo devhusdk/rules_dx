@@ -33,6 +33,12 @@ func NpmMissingHint(c *config.Config, pkg, name string) string {
 	if owner == "" {
 		owner = npmManifestFile
 	}
+	if isSubpathImport(name) {
+		if manifest, err := readPackageJSON(c, owner); err == nil && len(manifest.importTargets(name)) > 0 {
+			return owner + " has an \"imports\" entry for this import, but it leads to no source file"
+		}
+		return "add an \"imports\" entry for \"" + name + "\" to " + owner
+	}
 	if manifest, err := readPackageJSON(c, owner); err == nil && manifest.Name != "" && manifest.Name == NpmPackageName(name) {
 		return owner + " has this name, but no \"exports\" entry that leads to a source file for this import"
 	}
@@ -42,6 +48,7 @@ func NpmMissingHint(c *config.Config, pkg, name string) string {
 type packageJSON struct {
 	Name            string                     `json:"name"`
 	Exports         json.RawMessage            `json:"exports"`
+	Imports         json.RawMessage            `json:"imports"`
 	Type            string                     `json:"type"`
 	Dependencies    map[string]json.RawMessage `json:"dependencies"`
 	DevDependencies map[string]json.RawMessage `json:"devDependencies"`

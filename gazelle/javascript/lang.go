@@ -207,7 +207,7 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 			return language.GenerateResult{}
 		}
 	}
-	exported, err := common.ExportsItself(args.Config, args.Rel)
+	resolves, err := common.ResolvesThroughManifest(args.Config, args.Rel)
 	if err != nil {
 		common.FailManifest(rep, err)
 		return language.GenerateResult{}
@@ -217,7 +217,7 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 		common.FailManifest(rep, err)
 		return language.GenerateResult{}
 	}
-	if args.Rel == "" && common.IsFile(args.Config, npmManifestFile) || module && manifestDir == args.Rel || vitest || exported {
+	if args.Rel == "" && common.IsFile(args.Config, npmManifestFile) || module && manifestDir == args.Rel || vitest || resolves {
 		pj := rule.NewRule(libraryKind, common.PackageJSONName)
 		pj.SetAttr("srcs", []string{npmManifestFile})
 		pj.SetAttr("visibility", []string{"//visibility:public"})

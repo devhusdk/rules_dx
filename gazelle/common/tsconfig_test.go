@@ -226,6 +226,54 @@ func TestJSFindTSPaths(t *testing.T) {
 	}
 }
 
+func TestJSFindSubpathImports(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"package.json": `{"imports": {"#lib": "./src/index.js", "#lib/*": "./src/*", "#code/*.js": "./src/*.ts",
+			"#native": {"browser": "native-dep", "default": "./src/util.js"}, "#dep": "@scope/dep", "#out": "../out.js"}}`,
+		"src/logo.svg": "<svg/>",
+	})
+	cfg := resolveConfig(t, root, "")
+	if err := ConfigureTSPaths(cfg, ""); err != nil {
+		t.Fatal(err)
+	}
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return jsFakeResolver{} })
+	for _, name := range []string{"index", "util"} {
+		r := rule.NewRule("js_library", name)
+		r.SetAttr("imps", []string{"src/" + name})
+		index.AddRule(config.New(), r, rule.EmptyFile("src/BUILD.bazel", "src"))
+	}
+	index.Finish()
+	for _, tc := range []struct{ name, ext, want string }{
+		{"#lib", "", "//src:index with //:package_json"},
+		{"#lib/util", ".js", "//src:util with //:package_json"},
+		{"#code/util", ".js", "//src:util with //:package_json"},
+		{"#native", "", "//src:util with //:package_json"},
+		{"#dep", "", "package @scope/dep with //:package_json"},
+		{"#lib/logo.svg", "", "asset"},
+		{"#lib/gone", "", "none"},
+		{"#out", "", "none"},
+		{"#other", "", "none"},
+	} {
+		found := JSFind("js")(cfg, index, ImportRef{Root: tc.name, ModuleExt: tc.ext})
+		got := "none"
+		switch {
+		case found.Asset:
+			got = "asset"
+		case found.Package != "":
+			got = "package " + found.Package
+		case len(found.Matches) == 1:
+			got = found.Matches[0].Label.String()
+		}
+		for _, with := range found.With {
+			got += " with " + with.String()
+		}
+		if got != tc.want {
+			t.Errorf("%q = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestConfigureTSPathsOnce(t *testing.T) {
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{

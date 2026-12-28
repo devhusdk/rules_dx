@@ -31,7 +31,7 @@ func importedMember(args language.GenerateArgs, ref ImportRef, members map[strin
 	roots := []string{ref.Root}
 	if !ref.Relative {
 		roots = nil
-		for _, candidate := range tsPathsFor(args.Config).Candidates(ref.Root) {
+		for _, candidate := range aliasCandidates(args.Config, ref.Root+ref.ModuleExt) {
 			roots = append(roots, aliasRef(candidate, JSModuleExts).root)
 		}
 	}

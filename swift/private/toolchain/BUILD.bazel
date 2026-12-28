@@ -105,6 +105,16 @@ cc_library(
         "//conditions:default": ["@platforms//:incompatible"],
     }),
     deps = select({
+        "@platforms//os:macos": [":asan_archives"],
+        "//conditions:default": [":asan_archives_unless_llvm_links_asan"],
+    }),
+)
+
+cc_library(
+    name = "asan_archives_unless_llvm_links_asan",
+    testonly = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = select({
         "@llvm//config:asan_enabled": [],
         "//conditions:default": [":asan_archives"],
     }),

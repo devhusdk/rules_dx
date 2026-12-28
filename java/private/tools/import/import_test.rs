@@ -238,9 +238,63 @@ kit-core = { module = "org.kit:kit-core", version.ref = "kit" }
 kit-extra = { module = "org.kit:kit-extra", version.ref = "kit" }
 part = { module = "org.bom:part", version = "2.5" }
 tool = { module = "com.example:tool", version = "3.1" }
+
+[bundles]
+runtime-api = ["kit-core", "kit-extra", "tool"]
+runtime-web = ["client", "client-linux", "kit-core", "kit-extra", "tool"]
+testRuntime-api = ["part"]
+testRuntime-web = ["client-tests"]
 "#
         );
         assert_eq!(unmoved(&imported), Vec::<String>::new());
+    }
+
+    #[test]
+    fn maven_scopes_decide_the_runtime_bundles() {
+        let root = "<groupId>org.app</groupId><artifactId>root</artifactId><version>1</version><packaging>pom</packaging>
+            <modules><module>api</module><module>spi</module><module>web</module></modules>";
+        let api = module(
+            "api",
+            &format!(
+                "<dependencies>\n{}{}{}</dependencies>",
+                library("a:compiled:1", ""),
+                library("a:driver:1", "<scope>runtime</scope>"),
+                library("a:servlet:1", "<scope>provided</scope>"),
+            ),
+        );
+        let spi = module(
+            "spi",
+            &format!("<dependencies>\n{}</dependencies>", library("a:spi:1", "")),
+        );
+        let web = module(
+            "web",
+            &format!(
+                "<dependencies>\n{}{}{}</dependencies>",
+                library("org.app:api:1", ""),
+                library("org.app:spi:1", "<scope>provided</scope>"),
+                library("a:assert:1", "<scope>test</scope>"),
+            ),
+        );
+        let imported = run(&[
+            ("pom.xml", project(root)),
+            ("api/pom.xml", api),
+            ("spi/pom.xml", spi),
+            ("web/pom.xml", web),
+        ])
+        .expect("import");
+        let (_libraries, bundles) = imported
+            .manifest
+            .split_once("[bundles]\n")
+            .expect("bundles");
+        assert_eq!(
+            bundles,
+            r#"runtime-api = ["compiled", "driver"]
+runtime-spi = ["spi"]
+runtime-web = ["compiled", "driver"]
+testRuntime-api = ["servlet"]
+testRuntime-web = ["assert", "spi"]
+"#
+        );
     }
 
     #[test]
@@ -559,7 +613,7 @@ tasks.register('compileKotlin', Compile) {
         .expect("import");
         assert_eq!(
             imported.manifest,
-            "[libraries]\nlib = { module = \"a:lib\", version = \"1.10\" }\n"
+            "[libraries]\nlib = { module = \"a:lib\", version = \"1.10\" }\n\n[bundles]\nruntime = [\"lib\"]\nruntime-old = [\"lib\"]\ntestRuntime-old = []\n"
         );
         assert_eq!(
             unmoved(&imported),
@@ -597,7 +651,7 @@ tasks.register('compileKotlin', Compile) {
             .expect("import");
         assert_eq!(
             imported.manifest,
-            "[libraries]\nlib = { module = \"a:lib\", version = \"1.10\" }\n"
+            "[libraries]\nlib = { module = \"a:lib\", version = \"1.10\" }\n\n[bundles]\nruntime = [\"lib\"]\n"
         );
         let notes = unmoved(&imported).join("\n");
         assert!(

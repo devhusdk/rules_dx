@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_chktex_ignores
+capability LINT
+stages 1
+stage chktex classes=latex sources=matrix/ignores/chktex/plain_0/a.tex,matrix/ignores/chktex/plain_1/a.tex,matrix/ignores/chktex/reasoned_0/a.tex,matrix/ignores/chktex/reasoned_1/a.tex,matrix/ignores/chktex/reasonless_0/a.tex,matrix/ignores/chktex/reasonless_1/a.tex
+completed_rounds 1
+convergence STABLE
+initial 2
+initial WARNING chktex 8 matrix/ignores/chktex/plain_0/a.tex 2 4 fixable=false "Wrong length of dash may have been used."
+initial WARNING chktex 8 matrix/ignores/chktex/plain_1/a.tex 3 5 fixable=false "Wrong length of dash may have been used."
+terminal 2
+terminal WARNING chktex 8 matrix/ignores/chktex/plain_0/a.tex 2 4 fixable=false "Wrong length of dash may have been used."
+terminal WARNING chktex 8 matrix/ignores/chktex/plain_1/a.tex 3 5 fixable=false "Wrong length of dash may have been used."
+replacements 0

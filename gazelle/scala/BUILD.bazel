@@ -36,6 +36,7 @@ go_library(
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//v2/label",
+        "@gazelle//v2/rule",
     ],
 )
 
@@ -95,10 +96,7 @@ go_test(
     ],
     data = glob(["testdata/**"]),
     embed = [":scala"],
-    deps = [
-        "//gazelle/common/fixture",
-        "@gazelle//v2/rule",
-    ],
+    deps = ["//gazelle/common/fixture"],
 )
 
 module_srcs(name = "module_srcs")

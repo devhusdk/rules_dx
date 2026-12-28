@@ -1,0 +1,5 @@
+[selene]
+base = "lua53"
+
+[extra]
+any = true

@@ -459,7 +459,7 @@ These tools check PHP by default:
 | Tool       | What it does                                                                                           | Override flag                      |
 | ---------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------- |
 | `prettier` | formats with `@prettier/plugin-php`                                                                    |                                    |
-| `phpcs`    | PHP_CodeSniffer 4.0.4 lints with the shipped rules or a ruleset you bind                               | `--@rules_dx//config:tool_phpcs`   |
+| `phpcs`    | PHP_CodeSniffer 4.0.4 lints with the shipped rules or your own ruleset                                 | `--@rules_dx//config:tool_phpcs`   |
 | `phpstan`  | PHPStan 2.3.5 type checks the sources, also of tests and benchmarks; dependencies are scanned, not run | `--@rules_dx//config:tool_phpstan` |
 | `typos`    | reports spelling mistakes                                                                              | `--@rules_dx//config:tool_typos`   |
 
@@ -472,7 +472,9 @@ dx lint -- --@rules_dx//config:tool_phpcs=//tools:phpcs
 
 The [quality commands page](../docs/cli/commands/quality.md) covers the
 flags and family setup. To use your own `phpstan.neon` or a baseline, see
-[PHPStan config](../docs/cli/commands/config.md#phpstan-config).
+[PHPStan config](../docs/cli/commands/config.md#phpstan-config). To choose your
+own `phpcs` rules, put a `phpcs.xml` in the workspace root. See
+[configs you copy](../docs/cli/commands/config.md#configs-you-copy).
 
 ### Run or turn off one check
 

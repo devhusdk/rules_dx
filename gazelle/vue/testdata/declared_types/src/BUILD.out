@@ -2,6 +2,13 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//vue:defs.bzl", "vue_library")
 
 vue_library(
+    name = "Label",
+    srcs = ["Label.vue"],
+    visibility = ["//visibility:public"],
+    deps = ["//:node_modules/vue"],
+)
+
+vue_library(
     name = "Tree",
     srcs = ["Tree.vue"],
     visibility = ["//visibility:public"],

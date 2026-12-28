@@ -7,13 +7,26 @@ visibility(["//tools/quality"])
 TOOLS = [
     tool(
         id = "bicep",
-        suppressions = markers([ignore(["#disable-next-line", "#disable-diagnostics"], [".bicep", ".bicepparam"])]),
+        suppressions = markers([
+            ignore(
+                ["#disable-next-line"],
+                [".bicep", ".bicepparam"],
+                reason = "[^/\\n]*/[/*]",
+                template = "#disable-next-line {rules} // {reason}",
+            ),
+            ignore(
+                ["#disable-diagnostics"],
+                [".bicep", ".bicepparam"],
+                reason = "[^/\\n]*/[/*]",
+                template = "#disable-diagnostics {rules} // {reason}",
+            ),
+        ]),
         severity = severity(floor = "info"),
         adapters = {
             "format": ["bicep"],
             "lint": ["bicep"],
         },
-        config = config(suffixes = ["bicepconfig.json"], files = ["bicepconfig.json"], ships_config = True, stage_native = True),
+        config = config(suffixes = ["bicepconfig.json"], files = ["bicepconfig.json"], ships_config = True, stage_native = True, nearest = True),
         support = [
             row(
                 capability = "format",

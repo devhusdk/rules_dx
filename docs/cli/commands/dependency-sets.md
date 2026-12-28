@@ -395,7 +395,7 @@ use_repo(zig, "zig")
 
 - `zig.lock.json` is `lock`; `build.zig.zon` is the manifest and must sit beside it. Each `.url` dependency needs an `https://` archive URL and a `.hash`. A `.hash` that is missing or does not match the archive fails, and the error prints the right one. `.path` dependencies are skipped.
 - `dx update --apply <set>` runs the pinned Zig resolver, which downloads each new or changed archive and rewrites `zig.lock.json`. `dx update` runs it in check mode. It does not move versions, `<set>:<package>` is refused. `dx update --outdated` checks archives that are GitHub version tags.
-- `dx security` has no advisory source for zig, so it reports the set as not checked.
+- `dx security` checks zig packages like [Bazel modules](audit.md#bazel-modules), by the source each one comes from.
 
 ## opam
 

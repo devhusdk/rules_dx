@@ -116,6 +116,8 @@ def _cuda_tidy_case(name, target, contains, absent):
 NATIVE_CASES = [
     _cc_case("clang_syntax", "typecheck", "clean", "clean", ["core/quality/testdata/clang_syntax/clean.c"], ["undeclared_name", "Fatal error"]),
     _cc_case("clang_syntax", "typecheck", "dirty", "dirty", ["undeclared identifier 'undeclared_name'"], []),
+    _cc_case("clang_syntax", "typecheck", "ignored", "ignored", ["unused variable 'reported_value'"], ["hushed_value"]),
+    _cc_case("clang_tidy", "lint", "ignored", "tidy_ignored", ["core/quality/testdata/clang_syntax/tidy_ignored.c"], ["readability-else-after-return", "Error"], "cc_tidy"),
     _cc_case("clang_syntax", "typecheck", "two_sources", "two_sources", ["core/quality/testdata/clang_syntax/clean.c", "undeclared identifier 'undeclared_name'"], []),
     _cc_case("clang_tidy", "lint", "clean", "clean", ["core/quality/testdata/clang_syntax/clean.c"], ["readability-else-after-return", "Error"], "cc_tidy"),
     _cc_case("clang_tidy", "lint", "dirty", "tidy_dirty", ["readability-else-after-return"], [], "cc_tidy"),
@@ -149,6 +151,7 @@ NATIVE_CASES = [
     _nvcc_case("clean", ["nvcc_syntax/clean.cu"], ["__host__", "undefined", "declared but never", "launch_bounds"]),
     _nvcc_case("dirty", ["nvcc_syntax/dirty.cu", "__host__ function"], []),
     _nvcc_case("two_archs", ["nvcc_syntax/two_archs.cu", "177-D"], []),
+    _nvcc_case("ignored", ["nvcc_syntax/ignored.cu", "variable \"reported_value\" was declared"], ["variable \"hushed_value\" was declared"]),
     _nvcc_msvc_case("clean", ["nvcc_syntax/clean.cu"], ["__host__", "undefined", "declared but never", "launch_bounds"]),
     _nvcc_msvc_case("dirty", ["nvcc_syntax/dirty.cu", "__host__ function"], []),
     _nvcc_msvc_case("two_archs", ["nvcc_syntax/two_archs.cu", "177-D"], []),
@@ -222,6 +225,7 @@ NATIVE_CASES = [
     split_case("swift_lint", "lint", "swift", "upstream_dirty", "//swift/tests/conformance:upstream_lint_dirty", "swift/tests/conformance/LintDirty.swift", "DoNotUseSemicolons"),
     split_case("swiftc", "typecheck", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "cannot find", config = "default") | EVERY_PLATFORM,
     split_case("swiftc", "typecheck", "swift", "dirty", "//swift/tests/conformance:type_dirty", "swift/tests/conformance/TypeDirty.swift", "cannot find", config = "default") | EVERY_PLATFORM,
+    typecheck_case("swiftc", "swift", "ignored", "//swift/tests/conformance:ignored_warnings", ["'oldReported()' is deprecated"], ["'oldHushed()' is deprecated", "Fatal error"], config = "default") | EVERY_PLATFORM,
     typecheck_case("flang", "fortran", "clean", "//fortran/tests/conformance:greet", ["fortran/tests/conformance/greet.f90"], ["undeclared_name", "Fatal error"]) | _FLANG_PLATFORMS,
     typecheck_case("flang", "fortran", "dirty", "//core/quality/testdata/fortran_owned:dirty", ["core/quality/testdata/fortran_owned/dirty.f90", "undeclared_name"], ["Fatal error"]) | _FLANG_PLATFORMS,
 ]

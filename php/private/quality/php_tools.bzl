@@ -12,9 +12,38 @@ PHPSTAN_EXTENSIONS = {
 TOOLS = [
     tool(
         id = "phpcs",
-        suppressions = markers([ignore(["codingStandardsIgnore", "phpcs:disable", "phpcs:ignore"], [".php"])]),
+        suppressions = markers([
+            ignore(
+                ["phpcs:ignoreFile"],
+                [".php"],
+                pattern = "(?i)phpcs:ignoreFile",
+                reason = "\\s+--",
+                template = "// phpcs:ignoreFile -- {reason}",
+            ),
+            ignore(
+                ["phpcs:ignore"],
+                [".php"],
+                pattern = "(?i)phpcs:ignore",
+                reason = "(File\\s+|\\s+\\w(?s:.*?)\\s)--",
+                template = "// phpcs:ignore {rules} -- {reason}",
+            ),
+            ignore(
+                ["phpcs:disable"],
+                [".php"],
+                pattern = "(?i)phpcs:disable",
+                reason = "\\s+\\w(?s:.*?)\\s--",
+                template = "// phpcs:disable {rules} -- {reason}",
+            ),
+        ]),
         adapters = {"lint": ["php"]},
-        config = config(suffixes = [".xml", ".xml.dist"], ships_config = True, unread = [".phpcs.xml", "phpcs.xml", ".phpcs.xml.dist", "phpcs.xml.dist"]),
+        config = config(
+            suffixes = [".xml", ".xml.dist"],
+            files = [".phpcs.xml", "phpcs.xml", ".phpcs.xml.dist", "phpcs.xml.dist"],
+            ext = "xml",
+            references = ["phpcs"],
+            refused = {"phpcs": "dx has only the sniffs of PHP_CodeSniffer and the ones that a rule of this file names"},
+            ships_config = True,
+        ),
         severity = severity(default = "warning"),
         support = [
             row(

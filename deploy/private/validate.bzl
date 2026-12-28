@@ -19,8 +19,8 @@ URL_CHARS = ALNUM + "-._~:/?#[]@!$&()*+,;=%"
 
 SIZE_UNITS = [("GB", 1000 * 1000 * 1000), ("MB", 1000 * 1000), ("KB", 1000), ("B", 1)]
 
-def genrule_arg(value):
-    """Shell-quotes a string for a native.genrule cmd."""
+def run_binary_arg(value):
+    """Shell-quotes a string for a run_binary argument or a genrule cmd."""
     return shell.quote(value).replace("$", "$$")
 
 def charset_error(rule, what, value, chars, want_empty, want_chars):

@@ -90,6 +90,8 @@ A check validates the selected sets and writes nothing. `--apply` refreshes the 
 - `ansible`, `bicep`, `dub`, `fpm`, `luarocks`, `nuget`, `terraform` and `zig` sets run their pinned resolver: a check passes `--check` and fails the set when the lock is stale; `--apply` rewrites the lock. `--offline` fails with `offline_required`, and a `set:package` selector is refused, except for `fpm`. For `fpm`, `--apply` also moves each git dependency without a `tag` or `rev` to the newest commit of its branch. For `luarocks`, it moves each rock to the newest version that the rockspec allows.
 - `apt` sets move with the snapshot in `MODULE.bazel`, so `dx update` has nothing to do for them.
 - `go` sets compare a freshly generated `go.sum` with the committed one.
+- A check covers a whole lock file, so most sets report `unsupported` for `set:package` without `--apply`. Name the set: `dx update composer`.
+- Built-in names such as `github-actions` are not dependency sets. `dx update` refreshes nothing for them and exits `2`. Use `--outdated`, `--pr` or a version.
 - Sets dx cannot check report `unsupported` and fail the run. Refresh them with `dx update --apply <set>`. A bare `dx update` exits `1` when any set is unsupported.
 - Checks that run Bazel restore any manifest or lock they changed and fail the set with `check_wrote`, naming the restored paths.
 - When a set fails under `--apply`, dx puts its manifests and locks back as they were and names them in the failure line: `<paths> (restored)`. The other sets keep their updates. If dx cannot put a file back, the line names the file and what to do.

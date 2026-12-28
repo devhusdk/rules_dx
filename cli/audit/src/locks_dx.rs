@@ -15,7 +15,21 @@ pub fn parse_dx_lock(set: &str, text: &str) -> Result<Vec<LockedPackage>, DxErro
 
 #[inline]
 pub fn parse_hex_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
-    locked("hex", text, |package| archive_sources(package, HEX))
+    locked("hex", text, |package| {
+        archive_sources(package, HEX)
+            .into_iter()
+            .map(|source| match source {
+                PackageSource::PrivateRegistry(url) if is_commit_archive(&url) => {
+                    PackageSource::Git(url)
+                }
+                other => other,
+            })
+            .collect()
+    })
+}
+
+fn is_commit_archive(url: &str) -> bool {
+    url.starts_with("https://github.com/") && url.contains("/archive/")
 }
 
 #[inline]

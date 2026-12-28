@@ -2,7 +2,7 @@
 
 load("//core:packaging.bzl", "only_chars")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":validate.bzl", "NAME_CHARS", "charset_error", "genrule_arg", "https_url_error", "parse_size_budget", "size_budget_error", "suffix_error")
+load(":validate.bzl", "NAME_CHARS", "charset_error", "https_url_error", "parse_size_budget", "run_binary_arg", "size_budget_error", "suffix_error")
 
 visibility("private")
 
@@ -45,12 +45,12 @@ def validate_unit_tests(name):
             expect_equal("suffix_error accepts the suffix", suffix_error("r", "file", "a.whl", ".whl", "E", "S"), ""),
             expect_equal("suffix_error rejects an empty value", suffix_error("r", "file", "", ".whl", "E", "S"), "r: invalid file '': want E"),
             expect_equal("suffix_error rejects another suffix", suffix_error("r", "file", "a.zip", ".whl", "E", "S"), "r: invalid file 'a.zip': want S"),
-            expect_equal("genrule_arg quotes a plain value", genrule_arg("dx"), "'dx'"),
-            expect_equal("genrule_arg escapes a single quote", genrule_arg("O'Neil"), "'O'\\''Neil'"),
-            expect_equal("genrule_arg doubles dollars", genrule_arg("a$HOME"), "'a$$HOME'"),
-            expect_equal("genrule_arg keeps backticks inside quotes", genrule_arg("`id`"), "'`id`'"),
-            expect_equal("genrule_arg keeps double quotes inside quotes", genrule_arg("\"x\""), "'\"x\"'"),
-            expect_equal("genrule_arg quotes the empty string", genrule_arg(""), "''"),
+            expect_equal("run_binary_arg quotes a plain value", run_binary_arg("dx"), "'dx'"),
+            expect_equal("run_binary_arg escapes a single quote", run_binary_arg("O'Neil"), "'O'\\''Neil'"),
+            expect_equal("run_binary_arg doubles dollars", run_binary_arg("a$HOME"), "'a$$HOME'"),
+            expect_equal("run_binary_arg keeps backticks inside quotes", run_binary_arg("`id`"), "'`id`'"),
+            expect_equal("run_binary_arg keeps double quotes inside quotes", run_binary_arg("\"x\""), "'\"x\"'"),
+            expect_equal("run_binary_arg quotes the empty string", run_binary_arg(""), "''"),
             expect_equal("size_budget_error accepts no budget", size_budget_error(""), ""),
             expect_equal("size_budget_error accepts a megabyte budget", size_budget_error("25MB"), ""),
             expect_equal("size_budget_error accepts a plain byte budget", size_budget_error("512B"), ""),

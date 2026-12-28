@@ -193,6 +193,19 @@ dx_typecheck_error_test(
     target = ":type_dirty.typecheck",
 )
 
+exports_files(
+    ["IgnoredWarnings.swift"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+swift_library(
+    name = "ignored_warnings",
+    testonly = True,
+    srcs = ["IgnoredWarnings.swift"],
+    module_name = "IgnoredWarnings",
+    tags = ["manual"],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

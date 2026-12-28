@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_spotbugs_ignores
+capability LINT
+stages 1
+stage spotbugs classes=java sources=core/quality/testdata/spotbugs_matrix/SpotbugsIgnored.java
+completed_rounds 1
+convergence STABLE
+initial 2
+initial WARNING spotbugs NP_ALWAYS_NULL core/quality/testdata/spotbugs_matrix/SpotbugsIgnored.java 587 587 fixable=false "Null pointer dereference"
+initial WARNING spotbugs NP_LOAD_OF_KNOWN_NULL_VALUE core/quality/testdata/spotbugs_matrix/SpotbugsIgnored.java 587 587 fixable=false "Load of known null value"
+terminal 2
+terminal WARNING spotbugs NP_ALWAYS_NULL core/quality/testdata/spotbugs_matrix/SpotbugsIgnored.java 587 587 fixable=false "Null pointer dereference"
+terminal WARNING spotbugs NP_LOAD_OF_KNOWN_NULL_VALUE core/quality/testdata/spotbugs_matrix/SpotbugsIgnored.java 587 587 fixable=false "Load of known null value"
+replacements 0

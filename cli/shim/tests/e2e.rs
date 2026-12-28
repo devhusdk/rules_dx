@@ -261,10 +261,7 @@ mod tests {
         dx_testing::assert_success(&fixture.run(&["one"]));
         let output = fixture
             .command(fixture.workspace.path(), &["two"])
-            .env(
-                "DX_RELEASE_BASE_URL",
-                release_server::dead_base().expect("dead base"),
-            )
+            .env("DX_RELEASE_BASE_URL", release_server::DEAD_BASE)
             .run_output()
             .expect("run");
         dx_testing::assert_success(&output);

@@ -211,6 +211,29 @@ func TestResolveSameNamedHeadersByPath(t *testing.T) {
 	}
 }
 
+func TestSchemaHeaderWithoutRulesCcNamesIt(t *testing.T) {
+	root := t.TempDir()
+	treetest.Write(t, root, map[string]string{
+		"MODULE.bazel":    "bazel_dep(name = \"rules_dx\")\n",
+		"api/point.capnp": "",
+		"app/shape.fbs":   "",
+	})
+	cfg := fixture.ResolverConfig(t, nil)
+	cfg.RepoRoot = root
+	for _, include := range []struct{ pkg, name, schema string }{
+		{"app", "api/point.capnp.h", "api/point.capnp"},
+		{"app", "shape_generated.h", "app/shape.fbs"},
+	} {
+		want := "the C++ binding of " + include.schema + " is written only then"
+		if got := missingSchemaBinding(cfg, include.pkg, include.name); !strings.Contains(got, want) {
+			t.Errorf("%s: hint = %q, want %q", include.name, got, want)
+		}
+	}
+	if got := missingSchemaBinding(cfg, "app", "other_types.h"); got != "" {
+		t.Errorf("header without a schema: hint = %q", got)
+	}
+}
+
 func TestGenerateRootPackage(t *testing.T) {
 	fixture.CheckRootLibrary(t, NewLanguage(), LibraryKind, map[string]string{"lib.cc": "#include <string>\n"}, "lib.cc")
 }
@@ -713,28 +736,30 @@ func TestResolveTestLinksTheImplementingLibrary(t *testing.T) {
 }
 
 func TestIncludeOfAnUndeclaredModuleIsNamed(t *testing.T) {
-	regular := []string{"demo.cc"}
-	args := fixture.Args(t, "pkg/demo", map[string]string{
-		"pkg/demo/demo.cc": "#include <string>\n#include <gtest/gtest.h>\n#include <fmt/core.h>\n",
-	}, regular)
-	args.Config.ModuleToApparentName = func(module string) string {
-		if module == "fmt" {
-			return module
+	for _, written := range []string{"<gtest/gtest.h>", `"gtest/gtest.h"`} {
+		regular := []string{"demo.cc"}
+		args := fixture.Args(t, "pkg/demo", map[string]string{
+			"pkg/demo/demo.cc": "#include <string>\n#include " + written + "\n#include <fmt/core.h>\n",
+		}, regular)
+		args.Config.ModuleToApparentName = func(module string) string {
+			if module == "fmt" {
+				return module
+			}
+			return ""
 		}
-		return ""
-	}
-	common.TakeSkippedFiles()
-	l := common.MustAs[*ccLang](NewLanguage())
-	l.Before(context.Background())
-	result := l.GenerateRules(args)
-	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
-	index.Finish()
-	for i, r := range result.Gen {
-		l.Resolve(fixture.ResolverConfig(t, nil), index, nil, r, result.Imports[i], label.New("", "pkg/demo", r.Name()))
-	}
-	notices := common.TakeSkippedFiles()
-	if len(notices) != 1 || notices[0].Path != "pkg/demo/demo.cc" || !strings.Contains(notices[0].Message, "dx add --apply bazel:googletest <version>") {
-		t.Errorf("notices = %+v, want one that names googletest", notices)
+		common.TakeSkippedFiles()
+		l := common.MustAs[*ccLang](NewLanguage())
+		l.Before(context.Background())
+		result := l.GenerateRules(args)
+		index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
+		index.Finish()
+		for i, r := range result.Gen {
+			l.Resolve(fixture.ResolverConfig(t, nil), index, nil, r, result.Imports[i], label.New("", "pkg/demo", r.Name()))
+		}
+		notices := common.TakeSkippedFiles()
+		if len(notices) != 1 || notices[0].Path != "pkg/demo/demo.cc" || !strings.Contains(notices[0].Message, "dx add --apply bazel:googletest <version>") || !strings.Contains(notices[0].Message, "includes "+written+" from") {
+			t.Errorf("notices = %+v, want one that names googletest", notices)
+		}
 	}
 }
 

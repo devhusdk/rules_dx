@@ -11,7 +11,12 @@ powershell_library(
 
 powershell_library(
     name = "data_mod",
-    srcs = ["data/DataMod/DataMod.psm1"],
+    srcs = [
+        "data/DataMod/DataMod.psd1",
+        "data/DataMod/DataMod.psm1",
+    ],
+    data = ["data/DataMod/DataMod.types.ps1xml"],
+    visibility = ["//core/quality/testdata:__pkg__"],
 )
 
 powershell_binary(

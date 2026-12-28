@@ -57,6 +57,7 @@ pub struct ToolConfig {
     pub pyproject_table: &'static str,
     pub root_name: &'static str,
     pub root_only: bool,
+    pub nearest: bool,
     pub root_text: &'static str,
     pub rule_keys: &'static [&'static str],
     pub shipped: &'static [(&'static str, &'static str)],
@@ -132,6 +133,7 @@ def _config_row(tool):
         ("init_order", str(config.init_order)),
         ("root_name", _str(root_name(tool))),
         ("root_only", _bool(config.root_only)),
+        ("nearest", _bool(config.nearest)),
         ("root_text", _str(root_text(tool))),
         ("rule_keys", _strs(config.rule_keys)),
         ("shipped", _shipped(tool)),
@@ -246,7 +248,6 @@ def _suppression_form(tool, form):
         ("pattern", _str(ignore_pattern(form))),
         ("reason", _str(form.reason)),
         ("reasonless", _str(reason_message(tool, form) if form.reason else "")),
-        ("texts", form.texts),
         ("unparsed", unparsed),
     ]
     return "crate::suppression_guard::Form {\n" + "".join([_field(name, value) for name, value in fields]) + "    }"

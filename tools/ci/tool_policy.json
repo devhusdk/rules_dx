@@ -452,6 +452,7 @@
 			"archives/dx_libclang_windows_arm64",
 			"archives/dx_libclang_windows_x86_64",
 			"archives/rules_ruby",
+			"archives/ruzzy",
 			"archives/simplecov",
 			"archives/simplecov-lcov",
 			"cells",

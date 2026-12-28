@@ -76,8 +76,12 @@ pub enum BuildError {
     ManifestLine { line: String },
     #[error("page line for route '{route}' names no path")]
     ManifestPath { route: String },
-    #[error("mdbook {mdbook} {}", exit_text(*.code))]
-    MdbookExit { code: Option<i32>, mdbook: String },
+    #[error("mdbook {mdbook} {}{}", exit_text(*.code), log_tail(.log))]
+    MdbookExit {
+        code: Option<i32>,
+        log: String,
+        mdbook: String,
+    },
     #[error("mdbook reported {line}")]
     MdbookReported { line: String },
     #[error("mdbook rendered no index.html")]
@@ -105,6 +109,20 @@ pub enum BuildError {
     },
     #[error("cannot create a staging directory: {0}")]
     Staging(#[source] io::Error),
+}
+
+const LOG_TAIL_LINES: usize = 20;
+
+fn log_tail(log: &str) -> String {
+    let lines: Vec<&str> = log.lines().filter(|line| !line.trim().is_empty()).collect();
+    lines
+        .iter()
+        .skip(lines.len().saturating_sub(LOG_TAIL_LINES))
+        .fold(String::new(), |mut tail, line| {
+            tail.push('\n');
+            tail.push_str(line);
+            tail
+        })
 }
 
 fn exit_text(code: Option<i32>) -> String {
@@ -351,6 +369,7 @@ fn run_mdbook(
     } else {
         Err(BuildError::MdbookExit {
             code: output.code,
+            log,
             mdbook: name(),
         })
     }

@@ -283,6 +283,7 @@ go_test(
         "ignore_test.go",
         "importmap_test.go",
         "jesttests_test.go",
+        "jsdata_test.go",
         "jsgen_test.go",
         "jstestconfig_test.go",
         "jvmtest_test.go",

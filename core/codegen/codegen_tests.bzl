@@ -287,6 +287,14 @@ def codegen_defs_unit_tests(name):
                 "",
             ),
             expect_equal(
+                "codegen_conflict_error accepts one generated file from two producers",
+                codegen_conflict_error([
+                    codegen_record("//gen:a", "rust", [codegen_entry("a", "b", "", "out/a.rs")]),
+                    codegen_record("//gen:b", "rust", [codegen_entry("a", "b", "", "out/a.rs")]),
+                ]),
+                "",
+            ),
+            expect_equal(
                 "codegen_conflict_error fails cross-producer collisions",
                 codegen_conflict_error([
                     _record_a(),

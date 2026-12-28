@@ -1,0 +1,5 @@
+describe("sum", function()
+  it("adds", function()
+    assert.are.equal(2, 1 + 1)
+  end)
+end)

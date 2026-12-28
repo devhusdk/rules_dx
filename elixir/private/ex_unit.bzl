@@ -27,12 +27,20 @@ def _ex_unit_test_impl(ctx):
     script_lines = ["arg=ex_unit", "arg=--package", "arg=" + ctx.label.package]
     for root in erl_libs.runfiles_roots:
         script_lines += ["arg=--erl-lib", "arg=" + root]
-    for f in ctx.files.srcs + ctx.files.data + config_files.to_list():
+    own = [
+        test_app(dep)[ErlangAppInfo]
+        for dep in ctx.attr.deps
+        if dep.label.workspace_name == ctx.label.workspace_name and dep.label.package == ctx.label.package
+    ]
+    own_srcs = depset(transitive = [depset(app.srcs) for app in own]).to_list()
+    for f in distinct(ctx.files.srcs + ctx.files.data + config_files.to_list() + own_srcs):
         script_lines += ["arg=--stage", "arg=" + f.path, "path=" + rlocation_path(ctx, f)]
     for config in distinct([config for info in tested for config in info.configs]):
         script_lines += ["arg=--mix-config", "arg=" + config.env + ":" + config.entry.path]
     for dep in ctx.attr.deps:
         script_lines += ["arg=--app", "arg=" + dep[ErlangAppInfo].app_name]
+    for app in own:
+        script_lines += ["arg=--mix-app", "arg=" + app.app_name]
     for opt in ctx.attr.elixir_opts:
         if "\n" in opt:
             fail("{}: elixir_opts entries cannot hold a newline: {}".format(ctx.label, repr(opt)))
@@ -49,7 +57,7 @@ def _ex_unit_test_impl(ctx):
     )
     launcher, _, launcher_runfiles = write_native_launcher(ctx, "\n".join(lines) + "\n")
     runfiles = launcher_runfiles.merge(ctx.runfiles(
-        files = [ctx.file._driver, elixir.launch_root] + ctx.files.srcs + ctx.files.data,
+        files = [ctx.file._driver, elixir.launch_root] + ctx.files.srcs + ctx.files.data + own_srcs,
         transitive_files = depset(transitive = [otp.tree, elixir.tree, erl_libs.files, config_files]),
     )).merge_all([tool[DefaultInfo].default_runfiles for tool in ctx.attr.tools])
     return [DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles)]

@@ -20,11 +20,11 @@ fn quiet_release_prints_nothing() {
 
 #[test]
 fn quiet_prune_prints_nothing_and_keeps_the_exit_code() {
-    let (code, text) = run_prune_output(&["worktree", "prune", "-q"], &pruned());
+    let (code, text) = run_prune_output(&["clean", "--disk", "-q"], &pruned());
     assert_eq!(text, "");
     assert_eq!(code, 1i32);
     let (quiet_code, quiet_text) =
-        run_prune_output(&["worktree", "prune", "--apply", "-q"], &pruned());
+        run_prune_output(&["clean", "--disk", "--apply", "-q"], &pruned());
     assert_eq!((quiet_code, quiet_text.as_str()), (0i32, ""));
 }
 
@@ -41,10 +41,7 @@ fn prune_output_prints_what_it_keeps_with_nothing_to_prune() {
             )];
         });
     });
-    for words in [
-        &["worktree", "prune"][..],
-        &["worktree", "prune", "--apply"],
-    ] {
+    for words in [&["clean", "--disk"][..], &["clean", "--disk", "--apply"]] {
         let (code, text) = run_prune_output(words, &only_kept);
         assert_eq!(code, 0i32, "{words:?}");
         assert_eq!(
@@ -52,7 +49,7 @@ fn prune_output_prints_what_it_keeps_with_nothing_to_prune() {
             "kept install base (hidden processes): /bazel/install/abc\n\
              kept external worktree (detached) (recent): /agent\n\
              kept external worktree o (unmerged): /open\n\
-             dx worktree: nothing to prune\n",
+             dx clean: nothing to prune\n",
             "{words:?}"
         );
     }

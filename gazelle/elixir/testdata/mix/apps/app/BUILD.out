@@ -34,13 +34,31 @@ elixir_app(
     ],
 )
 
+elixir_app(
+    name = "app_test_support",
+    testonly = True,
+    srcs = ["test/support/helper.ex"],
+    mix_config = [
+        "config/config.exs",
+        "config/dev.exs",
+        "config/prod.exs",
+        "config/test.exs",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [":app"],
+)
+
 elixir_test(
     name = "app_test",
     srcs = [
         "test/app_test.exs",
         "test/test_helper.exs",
     ],
-    deps = [":app"],
+    data = ["test/fixtures/hello.txt"],
+    deps = [
+        ":app",
+        ":app_test_support",
+    ],
 )
 
 elixir_binary(

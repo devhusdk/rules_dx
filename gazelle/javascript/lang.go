@@ -236,7 +236,7 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 		}
 		packaged = !hasTypeScript(files)
 	}
-	data, err := common.ImportedDataLibraries(args, javascriptKinds, libraryKind)
+	data, err := common.ImportedDataLibraries(args, javascriptKinds, libraryKind, languageName, rep.Fail)
 	if err != nil {
 		rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, err)
 		return language.GenerateResult{}

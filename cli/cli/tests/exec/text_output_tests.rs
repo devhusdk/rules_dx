@@ -242,7 +242,7 @@ fn disk_full_text_and_json_agree_on_host_cause_and_exit_36() {
     );
     assert_eq!(
         next_steps(&err),
-        ["free disk space (try `dx worktree prune --apply`) and run the command again."],
+        ["free disk space (try `dx clean --disk --apply`) and run the command again."],
         "{err}"
     );
     let events = json_events(&out);
@@ -289,7 +289,7 @@ fn disk_full_from_a_query_text_and_json_agree_on_host_cause_and_exit_36() {
             "dx: disk_full: query kind('rule', set(\"//src:all-targets\")) failed: \
              Bazel exited 36 with 1.0 MiB free at {}; the disk is full\n  \
              ERROR: no space left\n\
-             next: free disk space (try `dx worktree prune --apply`) and run the command again.\n",
+             next: free disk space (try `dx clean --disk --apply`) and run the command again.\n",
             text_harness.workspace.display()
         )
     );

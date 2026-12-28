@@ -40,9 +40,11 @@ def convert(benchmark_json: dict[str, Any]) -> dict[str, Any]:
 
 
 def pytest_cmdline_main(config: _Config) -> None:
-    """Point pytest-benchmark at benchmark.json in the undeclared outputs.
+    """Measure under dx bench, and run each benchmark once elsewhere.
 
-    Runs before the session configures plugins, so pytest-benchmark sees the option.
+    dx bench sets DX_BENCH=1. The numbers then go to benchmark.json in the undeclared
+    outputs. Runs before the session configures plugins, so pytest-benchmark sees the
+    options.
 
     Parameters
     ----------
@@ -50,6 +52,11 @@ def pytest_cmdline_main(config: _Config) -> None:
         The pytest configuration object.
 
     """
+    if os.environ.get("DX_BENCH") != "1":
+        # Why: pytest-benchmark rejects --benchmark-only together with --benchmark-disable.
+        config.option.benchmark_only = False
+        config.option.benchmark_disable = True
+        return
     out_dir = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR", "")
     if out_dir and getattr(config.option, "benchmark_json", None) is None:
         config.option.benchmark_json = str(pathlib.Path(out_dir) / "benchmark.json")

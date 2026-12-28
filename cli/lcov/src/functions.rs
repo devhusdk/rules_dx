@@ -1,3 +1,4 @@
+use crate::go_build::built_elsewhere;
 use crate::lang::has_suffix;
 use crate::rust_cfg::{compiled_out, element_end, is_punct, start_line};
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
@@ -21,7 +22,7 @@ fn go_has_functions(source: &str) -> bool {
 
 pub(crate) fn may_have_functions(cell: &str, path: &str, source: &str) -> bool {
     if has_suffix(path, ".go") {
-        go_has_functions(source)
+        !built_elsewhere(cell, path, source) && go_has_functions(source)
     } else if has_suffix(path, ".rs") {
         rust_has_functions(cell, source)
     } else {

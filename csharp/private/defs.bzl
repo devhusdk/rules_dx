@@ -20,9 +20,9 @@ _csharp_forward_binary = dx_executable_forward_rule(_CSHARP, "executable", dotne
 
 _csharp_forward_test = dx_executable_forward_rule(_CSHARP, "test", dotnet_test_forward_spec())
 
-def _with_defaults(kwargs, dotnet_defaults = dotnet_with_defaults):
+def _with_defaults(name, kwargs, dotnet_defaults = dotnet_with_defaults):
     """Returns kwargs with the shared .NET defaults, nullable reference types on and no documentation file, for which the compiler would check the XML comments."""
-    return dx_setdefaults(dotnet_defaults(kwargs), {"generate_documentation_file": False, "nullable": "enable"})
+    return dx_setdefaults(dotnet_defaults(name, kwargs), {"generate_documentation_file": False, "nullable": "enable"})
 
 _TEST_MAINS = {
     "nunit": Label("//csharp/private:NUnitMain.cs"),
@@ -32,14 +32,14 @@ _TEST_MAINS = {
 
 def csharp_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over csharp_library; target_frameworks defaults to the framework of the pinned SDK, nullable to enable, out to name, and warnings are errors."""
-    upstream = _with_defaults(kwargs)
+    upstream = _with_defaults(name, kwargs)
     upstream.setdefault("out", name)
     dx_wrap(name, _csharp_library, _csharp_library_forward, srcs, checks = CSHARP_CHECKS, outputs = {"docs": dotnet_library_docs}, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = dotnet_tfm_forward_kwargs(name, upstream), **kwargs)
 
 def csharp_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Binary with the framework of the pinned SDK and nullable enable; warnings as errors follow the repo config."""
     kwargs = dotnet_content_root(kwargs)
-    upstream = _with_defaults(kwargs)
+    upstream = _with_defaults(name, kwargs)
     dx_wrap_binary(name, _csharp_binary, _csharp_forward_binary, srcs, checks = CSHARP_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = dotnet_tfm_forward_kwargs(name, upstream), **kwargs)
 
 def csharp_test(name, *, srcs = None, runner = None, visibility = None, **kwargs):
@@ -49,7 +49,7 @@ def csharp_test(name, *, srcs = None, runner = None, visibility = None, **kwargs
     if rejection != None:
         fail(rejection)
     srcs = srcs + main
-    upstream = _with_defaults(kwargs, dotnet_test_with_defaults)
+    upstream = _with_defaults(name, kwargs, dotnet_test_with_defaults)
     dx_wrap_test(name, _csharp_test, _csharp_forward_test, srcs, checks = CSHARP_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = dotnet_tfm_forward_kwargs(name, upstream), **kwargs)
 
 def csharp_bench(name, *, srcs, deps = None, tags = None, **kwargs):

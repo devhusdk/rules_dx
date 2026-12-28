@@ -103,6 +103,13 @@ php_test(
     ],
 )
 
+php_test(
+    name = "composer_vendor_test",
+    testonly = True,
+    srcs = ["test/ComposerVendorTest.php"],
+    deps = ["@php_fixture_vendor//composer/semver"],
+)
+
 php_shared_autoload(name = "autoload")
 
 php_package_tree(

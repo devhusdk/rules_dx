@@ -5,9 +5,88 @@
         "This file is @generated automatically"
     ],
     "aliases": [],
-    "content-hash": "e64c2eb9540d41feda2f192c1fd46a34",
+    "content-hash": "d9a132eae489957ed58bf449931e2077",
     "minimum-stability": "stable",
     "packages": [
+        {
+            "authors": [
+                {
+                    "email": "naderman@naderman.de",
+                    "homepage": "http:\/\/www.naderman.de",
+                    "name": "Nils Adermann"
+                },
+                {
+                    "email": "j.boggiano@seld.be",
+                    "homepage": "http:\/\/seld.be",
+                    "name": "Jordi Boggiano"
+                },
+                {
+                    "email": "rob.bast@gmail.com",
+                    "homepage": "http:\/\/robbast.nl",
+                    "name": "Rob Bast"
+                }
+            ],
+            "autoload": {
+                "psr-4": {
+                    "Composer\\Semver\\": "src"
+                }
+            },
+            "description": "Version comparison library that offers utilities, version constraint parsing and validation.",
+            "dist": {
+                "reference": "b3f93f75858c53e9f064d1eacc6a8a00949ea643",
+                "shasum": "",
+                "type": "zip",
+                "url": "https:\/\/api.github.com\/repos\/composer\/semver\/zipball\/b3f93f75858c53e9f064d1eacc6a8a00949ea643"
+            },
+            "extra": {
+                "branch-alias": {
+                    "dev-main": "3.x-dev"
+                }
+            },
+            "funding": [
+                {
+                    "type": "custom",
+                    "url": "https:\/\/packagist.com"
+                },
+                {
+                    "type": "github",
+                    "url": "https:\/\/github.com\/composer"
+                }
+            ],
+            "homepage": "",
+            "keywords": [
+                "validation",
+                "semver",
+                "versioning",
+                "semantic"
+            ],
+            "license": [
+                "MIT"
+            ],
+            "name": "composer\/semver",
+            "notification-url": "https:\/\/packagist.org\/downloads\/",
+            "published-time": "2026-12-15T21:35:17+00:00",
+            "require": {
+                "php": "^5.3.2 || ^7.0 || ^8.0"
+            },
+            "require-dev": {
+                "phpstan\/phpstan": "^1.11",
+                "symfony\/phpunit-bridge": "^3 || ^7"
+            },
+            "source": {
+                "reference": "b3f93f75858c53e9f064d1eacc6a8a00949ea643",
+                "type": "git",
+                "url": "https:\/\/github.com\/composer\/semver.git"
+            },
+            "support": {
+                "irc": "ircs:\/\/irc.libera.chat:6697\/composer",
+                "issues": "https:\/\/github.com\/composer\/semver\/issues",
+                "source": "https:\/\/github.com\/composer\/semver\/tree\/3.6.2"
+            },
+            "time": "2026-12-15T21:34:37+00:00",
+            "type": "library",
+            "version": "3.6.2"
+        },
         {
             "authors": [
                 {

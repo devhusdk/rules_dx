@@ -259,6 +259,11 @@ ARCHIVES = {
         keyed = True,
         platforms = _runtimes_platforms(),
     ),
+    "portable_ruby": struct(
+        asset = "dx-portable-ruby-{platform}.tar.gz",
+        keyed = True,
+        platforms = ["linux_arm64", "linux_x86_64"],
+    ),
     "source_files": struct(
         asset = "dx-source-files.tar.gz",
         keyed = False,

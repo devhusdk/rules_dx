@@ -1287,6 +1287,9 @@ use_repo(dx_source_files, "dx_source_files", "dx_source_index")
 source_file_set = use_extension("//tools/prebuilt:source_files.bzl", "source_file_set", dev_dependency = True)
 use_repo(source_file_set, "dx_source_file_set")
 
+stripped_archive_inputs = use_extension("//tools/prebuilt:stripped_archive_inputs.bzl", "stripped_archive_inputs", dev_dependency = True)
+use_repo(stripped_archive_inputs, "dx_ruby_prebuilt_inputs")
+
 inventory_texts = use_extension("//deploy/private/release:inventory_texts.bzl", "inventory_texts", dev_dependency = True)
 use_repo(inventory_texts, "dx_inventory_texts")
 
@@ -2429,6 +2432,7 @@ dx_pins.archive(
         "//patches:rules_ruby/preload.patch",
         "//patches:rules_ruby/java_runtime_of_jruby.patch",
         "//patches:rules_ruby/cxx_headers.patch",
+        "//patches:rules_ruby/portable_ruby_urls.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",

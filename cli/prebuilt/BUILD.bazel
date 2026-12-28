@@ -21,6 +21,7 @@ exports_files(
     ["prebuilt.json"],
     visibility = [
         "//fortran/private/toolchain:__pkg__",
+        "//ruby/private:__pkg__",
         "//tools/prebuilt:__pkg__",
     ],
 )

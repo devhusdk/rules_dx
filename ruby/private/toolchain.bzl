@@ -1,37 +1,38 @@
 """The Ruby module extension: the portable Ruby toolchain pinned in pins.json and gem hubs built from dx locks."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
-load("@dx_pins_data//:dx_ruby.bzl", "DATA")
 load("@rules_ruby//ruby:deps.bzl", "rb_register_toolchains")
+load("//cli/prebuilt:hub.bzl", "read_prebuilt")
 load("//core:module_tags.bzl", "root_tags", "unique_tags")
 load("//core:pins.bzl", "create_hubs", "lock_tag")
 load(":gems.bzl", "ruby_gems_repos")
+load(":portable.bzl", "PORTABLE_RUBY_CHECKSUMS", "RUBY_VERSION", "portable_ruby_downloads")
 load(":stdlib.bzl", "ruby_stdlib_repo")
 
 visibility(["//ruby"])
 
-_PORTABLE_RUBY = DATA["portable_ruby"]
-
-RUBY_VERSION = _PORTABLE_RUBY["version"]
-
-PORTABLE_RUBY_CHECKSUMS = _PORTABLE_RUBY["sha256"]
-
 _GEMFILE = [hub for hub in LANGS["ruby"]["setup"]["hubs"] if hub["ecosystem"] == "ruby"][0]["manifest"]
 
 def _ruby_impl(module_ctx):
+    prebuilt = json.decode(module_ctx.read(Label("//cli/prebuilt:prebuilt.json")))
+    error = read_prebuilt(prebuilt).error
+    if error:
+        fail(error)
+    downloads = portable_ruby_downloads(prebuilt)
     rb_register_toolchains(
         name = "ruby",
         version = RUBY_VERSION,
         portable_ruby = True,
-        portable_ruby_checksums = PORTABLE_RUBY_CHECKSUMS,
+        portable_ruby_checksums = downloads.sha256,
+        portable_ruby_urls = downloads.urls,
         resolved_version = RUBY_VERSION,
         seven_zip = Label("@dx_seven_zip_host//:7z.exe"),
     )
     stdlib_archive = "ruby-{}.x86_64_linux.tar.gz".format(RUBY_VERSION)
     ruby_stdlib_repo(
         name = "dx_ruby_stdlib",
-        archive = stdlib_archive,
-        sha256 = PORTABLE_RUBY_CHECKSUMS[stdlib_archive],
+        sha256 = downloads.sha256[stdlib_archive],
+        urls = downloads.urls[stdlib_archive],
         version = RUBY_VERSION,
     )
     in_rules_dx = any([mod.name == "rules_dx" and mod.is_root for mod in module_ctx.modules])

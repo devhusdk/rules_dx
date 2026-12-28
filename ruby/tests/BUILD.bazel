@@ -8,6 +8,7 @@ load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load(":defs_tests.bzl", "ruby_wrapper_contract_tests")
+load(":portable_tests.bzl", "portable_ruby_tests")
 load(":toolchain_tests.bzl", "ruby_crlf_tests", "ruby_gem_compiler_tests", "ruby_gems_frozen_tests", "ruby_generated_path_env_tests", "ruby_macos_minimum_tests", "ruby_metadata_tests", "ruby_missing_cc_toolchain_tests", "ruby_ri_docs_tests", "ruby_toolchain_contract_tests")
 
 package(default_visibility = ["//visibility:private"])
@@ -34,6 +35,11 @@ ruby_gems_frozen_tests(
 
 ruby_ri_docs_tests(
     name = "ri_docs_test",
+    size = "small",
+)
+
+portable_ruby_tests(
+    name = "portable_ruby_test",
     size = "small",
 )
 
@@ -279,6 +285,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs_tests.bzl",
+        "portable_tests.bzl",
         "toolchain_tests.bzl",
     ],
 )

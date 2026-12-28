@@ -10,6 +10,7 @@ load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "MIN_OS_FLOOR", "PLATFORMS")
 load("//deploy/private/release:inventory.bzl", "crate_name_tag")
 load("//fortran/private/toolchain:pins.bzl", "FLANG_RT")
+load("//ruby/private:portable.bzl", "STRIPPED_KEY")
 load(":pin.bzl", "pinned_file", "prebuilt_pin_test")
 
 visibility("private")
@@ -49,6 +50,10 @@ ARCHIVE_BUILDS = {
     "llvm_runtimes": struct(
         key = PREBUILT_RUNTIMES_KEY,
         src = "@llvm//prebuilt/runtimes:{platform}",
+    ),
+    "portable_ruby": struct(
+        key = STRIPPED_KEY,
+        src = ":stripped_ruby_{platform}",
     ),
     "source_files": struct(
         key = "",
@@ -90,7 +95,7 @@ RecipeSourcesInfo = provider(
     },
 )
 
-_PREBUILT_KINDS = ["cc_import", "haskell_import"]
+_PREBUILT_KINDS = ["cc_import", "haskell_import", "prebuilt_archive_import"]
 
 _TOOLCHAIN_ATTRS = ["macos_sdkroot", "toolchains"]
 

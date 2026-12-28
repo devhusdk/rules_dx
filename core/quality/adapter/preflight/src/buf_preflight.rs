@@ -19,13 +19,43 @@ pub fn check_config(text: &str) -> Result<(), String> {
     Ok(())
 }
 
+pub fn module_paths(text: &str) -> Result<Vec<String>, String> {
+    let keys: Vec<String> = strict_yaml("buf config", text, &[])?
+        .iter()
+        .flat_map(|doc| doc.pointers.keys())
+        .filter(|pointer| pointer.starts_with("/modules/") && pointer.ends_with("/path"))
+        .cloned()
+        .collect();
+    let captured: Vec<&str> = keys.iter().map(String::as_str).collect();
+    Ok(strict_yaml("buf config", text, &captured)?
+        .into_iter()
+        .flat_map(|doc| doc.captured.into_values())
+        .map(|path| {
+            path.trim_start_matches("./")
+                .trim_end_matches('/')
+                .to_owned()
+        })
+        .filter(|path| !matches!(path.as_str(), "" | "."))
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::check_config;
+    use super::{check_config, module_paths};
 
     fn refused(text: &str, needle: &str) {
         let err = check_config(text).expect_err(text);
         assert!(err.contains(needle), "{text:?}: {err}");
+    }
+
+    #[test]
+    fn module_folders_below_the_config_are_listed() {
+        let text = "version: v2\nmodules:\n  - path: proto\n  - path: ./vendor/\n  - path: .\n";
+        assert_eq!(
+            module_paths(text),
+            Ok(vec!["proto".to_owned(), "vendor".to_owned()])
+        );
+        assert_eq!(module_paths("version: v1\n"), Ok(Vec::new()));
     }
 
     #[test]

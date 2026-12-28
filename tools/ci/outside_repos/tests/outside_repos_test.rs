@@ -191,8 +191,13 @@ esac
 
     #[test]
     fn python_tests_are_renamed_before_dx_runs() {
-        let dx = "[ -f pkg/greeter_test.py ] && [ ! -e pkg/test_greeter.py ] || exit 96\n";
-        let mut fixture = fixture("outside-rename", dx);
+        let finding = FINDING.replace("greeter.py", "pkg/greeter_test.py");
+        let dx = format!(
+            "[ -f pkg/greeter_test.py ] && [ ! -e pkg/test_greeter.py ] || exit 96\n{}",
+            only("check", &[&finding, LINT, RED], 1)
+        );
+        let mut fixture = fixture("outside-rename", &dx);
+        fixture.repo.expect_findings = Some(expect("finds an import"));
         let source = PathBuf::from(&fixture.repo.url);
         let work = source.parent().expect("the fixture folder").to_owned();
         write(

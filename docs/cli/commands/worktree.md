@@ -86,7 +86,8 @@ It picks the slot in this order:
    [slot settings](#files-copied-into-a-slot). While another `add` still sets that slot up, it exits
    `1` with `slot_busy`; run it again.
 2. A free slot with no [work to keep](#work-dx-keeps). Here, unpushed commits on a local branch do
-   not count, because the branch keeps them.
+   not count, because the branch keeps them. Of several, it takes the one that last had `<branch>`,
+   then one with the same `MODULE.bazel.lock`, then the one with the fewest files to change.
 3. A `reclaimable` slot: its holder is gone, it has no work to keep and nothing runs in it.
 4. A new slot, while the pool holds fewer than `DX_WORKTREE_MAX_SLOTS` slots (default
    `24`, `0` for no limit). At the limit it exits `1` with `pool_full`: release a slot, delete the

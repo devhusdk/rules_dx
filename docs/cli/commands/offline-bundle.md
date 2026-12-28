@@ -2,7 +2,7 @@
 
 Use an offline bundle to set up Bazel and the security advisory data on a host with no network access.
 
-The `offline_bundle` macro builds the bundle on a connected machine. A macro is a Bazel function you call in a `BUILD.bazel` file to declare targets. The `bootstrap_offline` tool installs Bazel from the bundle on the offline host. It can also copy advisory data that `dx security` or `dx license` fetched on a connected machine. It is not a `dx` command.
+On a connected machine, `offline_bundle` builds the bundle. On the offline host, `bootstrap_offline` (not a `dx` command) installs Bazel from it and can copy advisory data that `dx security` or `dx license` fetched.
 
 ```sh
 bazel build //:offline_demo

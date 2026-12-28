@@ -1,58 +1,42 @@
 # Java
 
-This directory helps you build, run and test Java code with rules_dx.
+Build, run and test Java code with rules_dx.
 The [Java page](https://devhusdk.github.io/rules_dx/docs/languages/java.html) shows setup, every rule and the tools dx runs.
 
 ## Checks
 
-To run one check of one target, name both:
-
-```sh
-dx lint //app:server
-```
-
-Use `dx format` or `dx typecheck` for the other checks.
-
-To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
-
-Each `java_library`, `java_binary` and `java_test` also declares its checks as targets: `<name>.format`, `<name>.lint` and
-`<name>.typecheck`. For `java_fuzz_test` and `java_bench`, they start with `<name>_bin`
-instead of `<name>`. These names are reserved. If your `BUILD` file already has a
-target with one of them, Bazel stops with an error that the name is already used.
-Rename your target, or turn that check off with its tag.
+`dx lint //app:server` checks one target. Tag it `no-format`, `no-lint` or
+`no-typecheck` to turn a check off. The target names `<name>.format`,
+`<name>.lint` and `<name>.typecheck` are reserved (`<name>_bin.*` for
+`java_fuzz_test` and `java_bench`).
 
 ## Dependencies
 
-List your Maven artifacts in `gradle/libs.versions.toml`:
+List Maven artifacts in `gradle/libs.versions.toml`:
 
 ```toml
 [libraries]
 guava = "com.google.guava:guava:33.4.0-jre"
 ```
 
-Then run `dx generate --apply`. It writes `maven_install.json`, adds the
-`@maven` hub to `MODULE.bazel` and fills in the `deps` of your targets. A hub
-is one Bazel repository that holds a target for every locked artifact.
-
-To add another package and refresh the lock:
+Run `dx generate --apply`. It writes `maven_install.json`, adds the `@maven` hub
+(a Bazel repository with a target per locked artifact) and fills in `deps`. If you
+already pin a `maven_install.json` with rules_jvm_external, dx reads it.
 
 ```sh
 dx add --apply maven:com.google.code.gson:gson 2.13.1
 ```
 
-Each artifact is the label `@maven//:<group>_<artifact>`, with dots and dashes
-turned into underscores, for example `@maven//:com_google_guava_guava`. If you
-already pin a `maven_install.json` with rules_jvm_external, `dx generate`
-reads that one.
+The label of an artifact is `@maven//:<group>_<artifact>` with dots and dashes as
+underscores, such as `@maven//:com_google_guava_guava`.
 
 ### Other Maven repositories
 
-dx locks from Maven Central, and from
+dx locks from Maven Central and
 [a few others](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/init.md#maven-gradle-and-sbt-projects)
-for Android and Gradle libraries. When a library is in another repository, the
-lock stops with `is in none of the repositories that the lock reads`. Let
-rules_jvm_external write the lock instead. List every repository you need in
-`MODULE.bazel`:
+for Android and Gradle libraries. If the lock stops with `is in none of the
+repositories that the lock reads`, let rules_jvm_external write it. List every
+repository:
 
 ```starlark
 maven = use_extension("@rules_dx//java:extensions.bzl", "maven")
@@ -71,8 +55,6 @@ maven.install(
 use_repo(maven, "maven")
 ```
 
-Then write the lock, starting from an empty file:
-
 ```sh
 rm -f maven_install.json
 touch maven_install.json
@@ -80,43 +62,30 @@ RULES_JVM_EXTERNAL_REPIN=1 bazel run @maven//:pin
 dx generate --apply
 ```
 
-After you change the catalog, run `dx update --apply maven`. dx does not add the
-JUnit engine and launcher to this lock. For JUnit 5 tests, list
+After changing the catalog, run `dx update --apply maven`. dx adds no JUnit engine
+or launcher to this lock, so for JUnit 5 list
 `org.junit.jupiter:junit-jupiter-engine` and
-`org.junit.platform:junit-platform-launcher` in the catalog too.
+`org.junit.platform:junit-platform-launcher` yourself.
 
 ### Writing targets
 
-Warnings fail the build unless a target turns that off.
+`java_binary` takes `main_class` from the source named like the target
+(`Greet.java` for `Greet`), else from the package path and name. Set `main_class`
+if there is no Java root such as `src/main/java`.
 
-`java_binary` works out `main_class` from the source that has the name of the
-target, such as `Greet.java` for a target `Greet`. Without such a source, or with
-`srcs` in a `select()`, the class comes from the package path and the target name.
-When that path has no Java root, such as `src/main/java`, the build fails and asks
-you to set `main_class`.
-
-`java_test` without `test_class` runs every top-level test class in `srcs`. Helper
-classes without tests do no harm. A class that a JUnit 4 suite in `srcs` lists runs
-only as part of the suite. Set `test_class` to run only that class.
+`java_test` without `test_class` runs every top-level test class in `srcs`
+(a class listed by a JUnit 4 suite runs only in the suite).
 
 ### Resources
 
-`dx generate` puts the files of `src/main/resources` and `src/test/resources`
-on the class path. Code in `src/main/java` then reads
-`src/main/resources/shop/prices.json` with
-`getResourceAsStream("/shop/prices.json")`. For files in another folder, list
-them in `resources` of your own `java_library`.
-
-Resources are in a jar, also in tests. `Paths.get(url.toURI())` and
-`new File(url.getFile())` on a URL from `getResource` then fail, although they
-work with Maven. Read the resource with `getResourceAsStream`.
+Files in `src/main/resources` and `src/test/resources` go on the class path. Add
+other folders with `resources` on your own `java_library`. Resources are inside a
+jar, also in tests, so read them with `getResourceAsStream`, not as files.
 
 ### Spring Boot
 
-`dx generate` gives a target the libraries and folders that its code imports.
-A Spring Boot app also needs what no file imports: the starters, a database
-driver, and the folders where Spring looks for your classes. List them once,
-in a library next to the main class, such as `src/main/java/shop/BUILD.bazel`:
+`dx generate` only adds what your code imports. List starters, database drivers
+and the folders Spring scans in a library next to the main class:
 
 ```starlark
 load("@rules_dx//java:defs.bzl", "java_binary", "java_library")
@@ -138,11 +107,8 @@ java_binary(
 )
 ```
 
-Without the starter, the app prints the Spring banner and stops. Take the
-libraries from the `runtimeOnly` and starter lines of your old build.
-
-A test that starts Spring needs the library and the test starters too. Add them
-with `# keep`, so that `dx generate` leaves them there:
+A Spring test needs that library and the test starters. Mark them `# keep` so
+`dx generate` leaves them:
 
 ```starlark
     runtime_deps = [
@@ -153,21 +119,19 @@ with `# keep`, so that `dx generate` leaves them there:
     ],
 ```
 
-If a test stops at `cannot access HttpServletResponse`, add
-`@maven//:org_apache_tomcat_embed_tomcat_embed_core` to its `deps`, also with
-`# keep`.
+If a test fails with `cannot access HttpServletResponse`, add
+`@maven//:org_apache_tomcat_embed_tomcat_embed_core` to `deps` with `# keep`.
 
 ### Native methods
 
-A C or C++ library that includes `<jni.h>` needs
-`deps = ["@rules_dx//java:jni"]`. `dx generate` writes that too. The target
-uses the headers of your JDK, and those of the NDK on Android.
+C or C++ that includes `<jni.h>` needs `deps = ["@rules_dx//java:jni"]`, which
+`dx generate` writes.
 
 ### Protobuf and gRPC
 
-`dx generate` writes a `java_proto_library` for each `protobuf_library`, and a
-`java_grpc_library` when it has a service. For gRPC, add
-`io.grpc:grpc-protobuf` and `io.grpc:grpc-stub` to your Maven dependencies.
+`dx generate` writes a `java_proto_library` per `protobuf_library`, plus a
+`java_grpc_library` if it has a service. For gRPC, add `io.grpc:grpc-protobuf` and
+`io.grpc:grpc-stub` to your Maven dependencies.
 
 ```starlark
 load("@rules_dx//java:grpc.bzl", "java_grpc_library")
@@ -191,21 +155,14 @@ java_grpc_library(
 )
 ```
 
-- `grpc` lists the gRPC libraries that the stubs need. The default is
-  `grpc-protobuf` and `grpc-stub` from `@maven`. Set it when your hub has
-  another name, or when you use the `grpc-java` module.
-- The code generator is downloaded, not compiled. On Linux it needs glibc 2.34
-  or newer. Windows on Arm runs the x86_64 one.
-- Generated classes only run with the `protobuf-java` of their compiler. When
-  your Maven lock has another version, `dx generate --apply` adds a
-  `maven.override` to `MODULE.bazel`, so your program gets one copy.
+Set `grpc` if your hub has another name or you use the `grpc-java` module. The
+code generator needs glibc 2.34 or newer on Linux. If your lock has a different
+`protobuf-java` version from the compiler, `dx generate --apply` adds a
+`maven.override`.
 
 ## Tests
 
-`dx generate` writes no test for `src/androidTest`. Those tests run on an Android
-device, and dx does not build them. It names each file it skips.
-
-Run JUnit 4 tests as they are. For a JUnit Jupiter test (JUnit 5 and later), set `runner`:
+JUnit 4 tests run as they are. For JUnit 5 and later, set `runner`:
 
 ```starlark
 load("@rules_dx//java:defs.bzl", "java_test")
@@ -223,14 +180,8 @@ java_test(
 )
 ```
 
-`test_class` is the package and class of the test. Leave it out to run
-[every test class in `srcs`](#writing-targets). `dx generate` writes all of
-this for you, and adds the engine and the launcher to your lock. It leaves
-`test_class` out when the file has another class that can hold tests.
-
-A `java_test` with this `runner`, or whose `main_class` is the JUnit console launcher,
-`org.junit.platform.console.ConsoleLauncher`, fails when the classes it selects
-have no test. A filter that matches nothing, or a disabled test, does not.
+`dx generate` writes this for you. A JUnit Platform test with no tests fails.
+`src/androidTest` gets no test: those need a device.
 
 ## Quality
 
@@ -240,37 +191,14 @@ have no test. A filter that matches nothing, or a disabled test, does not.
 | Lint      | `ast_grep`, `pmd`, `spotbugs`, `typos` |
 | Typecheck | `javac`                                |
 
-`pmd` uses the shipped ruleset below. To use your own, bind it with `dx_tool_config(tool = "pmd")`. `pmd`
-carries only the Java rules, so the ruleset can name only those. See the
+`javac` runs with `-Xlint:all,-processing,-serial -parameters -Werror` plus Error
+Prone, so warnings fail the build. `pmd` uses the shipped
+[`config.xml`](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/pmd/config.xml),
+and `spotbugs` reports everything. To use your own PMD ruleset (Java rules only),
+bind it with `dx_tool_config(tool = "pmd")`. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
-### Shipped config
-
-| `javac`                                                                                                                                                                                                   | `pmd`                                                                                                                                                  | `spotbugs`                                              |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
-| Compile flags above plus `-Xlint:all,-processing,-serial` and `-Werror`. Error Prone reports its warnings and a chosen list of off-by-default checks as warnings, and `-Werror` makes them fail the build | Every PMD category, without the rules that [`config.xml`](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/pmd/config.xml) excludes | Every rank and confidence, with maximum analysis effort |
-
-Error Prone leaves out the nullness annotation checks, checks that need an
-Android API level or the errorprone annotations library, `CannotMockFinalClass`
-and `CannotMockMethod` (Mockito 5 mocks final classes and methods), and `Var`,
-`Varifier`, `UnnecessaryFinal` and `MissingDefault`, which contradict other
-enabled rules. Checks for Android, Dagger, Guice, Flogger, Mockito, Truth and
-AutoValue code are on and report only when your code uses that library. A `-Xep:Check:OFF` or `-Xep:Check:ERROR` in your `javacopts`
-overrides the shipped setting for that check.
-
-### Warnings
-
-`java_library`, `java_binary` and `java_test` compile with
-`-Xlint:all,-processing,-serial -parameters -Werror`. Error Prone runs with
-these checks as errors: `EmptyCatch`, `CatchAndPrintStackTrace`,
-`InterruptedExceptionSwallowed`, `ReturnValueIgnored`, `CheckReturnValue`,
-`FutureReturnValueIgnored`, `ReferenceEquality`, `UnusedVariable`,
-`UnusedMethod`, `MissingOverride`, `MissingCasesInEnumSwitch`,
-`StringSplitter`, `DefaultCharset`, `JdkObsolete`, `JavaUtilDate`,
-`FieldCanBeFinal` and `ThrowSpecificExceptions`.
-
-To turn off one check on one target, add it to `javacopts`. Your options come
-last, so they win:
+Turn off a check on one target with `javacopts`:
 
 ```python
 java_library(
@@ -280,14 +208,9 @@ java_library(
 )
 ```
 
-A `javac` warning is turned off the same way. `-Xlint:-restricted` allows
-`System.loadLibrary`, for code that calls native methods.
-
-`pmd` takes a ruleset for one target instead. Copy the shipped
-[`config.xml`](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/pmd/config.xml)
-to `pmd_jni.xml` next to your `BUILD.bazel`. In the category of each rule you
-want off, add a line such as `<exclude name="AvoidUsingNativeCode" />`. Then list
-the ruleset in the `aspect_hints` of the target. Every other rule stays on:
+`-Xlint:-restricted` allows `System.loadLibrary`. For a per-target PMD ruleset,
+copy `config.xml`, add `<exclude name="AvoidUsingNativeCode" />` to the category,
+and attach it:
 
 ```python
 load("@rules_dx//core:defs.bzl", "dx_tool_config")
@@ -306,27 +229,18 @@ java_library(
 )
 ```
 
-On one target, set `warnings_as_errors = False` to drop `-Werror` and report
-every Error Prone check as a warning.
+`warnings_as_errors = False` drops `-Werror` for a target.
 
 ## JDK
 
-Builds, tests and `java_binary` programs run on Eclipse Temurin 25. Windows on
-Arm uses Azul Zulu 25, because Temurin has no build for it.
-
-### Add a root certificate
-
-Temurin trusts the root certificates of Mozilla's list. It leaves out some old
-ones, such as `DigiCert Global Root CA`. If a program fails with
-`unable to find valid certification path`, add the missing root to a copy of a
-JDK's trust store:
+Builds, tests and programs run on Eclipse Temurin 25 (Azul Zulu 25 on Windows
+Arm). Temurin leaves out some old root certificates. If you get `unable to find
+valid certification path`, add the root to a copy of a trust store:
 
 ```bash
 cp "$JAVA_HOME/lib/security/cacerts" truststore.p12
 keytool -importcert -alias my-root -file my-root.pem -keystore truststore.p12 -storepass changeit
 ```
-
-Then point the program at the copy:
 
 ```python
 load("@rules_dx//java:defs.bzl", "java_binary")
@@ -342,13 +256,7 @@ java_binary(
 )
 ```
 
-The path works with `bazel run` and in tests. If you start the program from
-another directory, set an absolute path.
-
-### Use another JDK
-
-Add one of these lines to `.bazelrc`. The first downloads Azul Zulu 21, the
-second takes the JDK in `JAVA_HOME`:
+To use another JDK, add one of these to `.bazelrc`:
 
 ```text
 build --java_runtime_version=remotejdk_21
@@ -357,8 +265,7 @@ build --java_runtime_version=local_jdk
 
 ## Bench and fuzz
 
-`java_bench` runs JMH benchmarks for `dx bench`. rules_dx brings JMH, so you
-add no Maven entries.
+`java_bench` runs JMH benchmarks under `dx bench`, with no Maven entries needed:
 
 ```python
 load("@rules_dx//java:defs.bzl", "java_bench")
@@ -369,18 +276,9 @@ java_bench(
 )
 ```
 
-The test is tagged `dx-bench` and runs with your other tests. It writes
-`dx-bench.json` with one row per `@Benchmark` method. Under `dx bench`, each
-benchmark runs one warmup and three measured iterations of 200 ms in the test
-JVM, without forking. Under `dx test`, each benchmark runs once, to prove that
-it works. A benchmark that throws fails the test.
-
-`size`, `timeout`, `args`, `env`, `flaky`, `jvm_flags`, `data` and
-`visibility` go to the test. The other attributes go to the library that
-compiles `srcs`. `tags` and `target_compatible_with` go to both.
-
-`kotlin_bench` from `@rules_dx//kotlin:defs.bzl` and `scala_bench` from
-`@rules_dx//scala:defs.bzl` take Kotlin and Scala sources the same way.
+It runs once under `dx test`. `kotlin_bench` and `scala_bench` work the same way.
+`java_fuzz_test(name, srcs, target_class)` is a Jazzer target for
+[`dx fuzz`](../docs/cli/commands/fuzz.md).
 
 ## Platforms
 

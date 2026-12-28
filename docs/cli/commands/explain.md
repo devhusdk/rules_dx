@@ -7,11 +7,9 @@ dx explain lock_stale
 dx explain
 ```
 
-When a command fails, dx prints a line that starts with `dx: `, then the error code and what went wrong. Pass that code to `dx explain`. With `--output json`, the `error` event has the same facts: `code`, `cause`, `message` and, in `next`, the step to take. It also has `path` and `line` when dx knows where the problem is. A usage error, such as a wrong flag, shows the usage line instead of a code.
+When a command fails, dx prints `dx: `, the error code and what went wrong. Pass that code to `dx explain`. With `--output json`, the `error` event has `code`, `cause`, `message`, `next` and, when known, `path` and `line`.
 
-Without a code, `dx explain` lists every code with a short summary. It works outside a workspace too, and it runs no Bazel.
-
-[Error codes](https://devhusdk.github.io/rules_dx/docs/error-codes.html) explains every code on one page, with a heading you can link to for each.
+Without a code, you get every code with a short summary. It works outside a workspace and runs no Bazel. [Error codes](https://devhusdk.github.io/rules_dx/docs/error-codes.html) has them all on one page.
 
 ## Usage
 
@@ -29,13 +27,7 @@ None. `dx explain` takes one code. [Shell completion](completion.md) offers the 
 
 ## Output
 
-Text only. For one code, dx prints:
-
-- the code and what went wrong;
-- why it happens, and what dx did about it;
-- a `next:` line with the step to take.
-
-`dx explain` writes no reports.
+Text only, no reports. For one code you get what went wrong, why, what dx did about it and a `next:` line with the step to take.
 
 ## Exit codes
 

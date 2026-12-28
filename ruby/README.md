@@ -1,32 +1,28 @@
 # Ruby
 
-This directory helps you build, run and test Ruby code with rules_dx.
+Build, run and test Ruby code with rules_dx.
 The [Ruby page](https://devhusdk.github.io/rules_dx/docs/languages/ruby.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
 ### Gems
 
-List your gems in `Gemfile`, each on its own line, such as
-`gem "rack", "3.1.8"`. dx reads the file as a plain list and does not run it, so
-an `if`, a variable or `eval_gemfile` is an error that names the line. Then:
-
-1. Run `dx generate --apply`. It resolves exact versions from the
-   rubygems.org API and writes `ruby.lock.json` and `Gemfile.lock` beside
-   `Gemfile`. For a `Gemfile` at the root it also adds the `@gems` hub to
-   `MODULE.bazel`. A hub is one Bazel repository that holds a target for every
-   locked package. If `Gemfile.lock` already exists, dx keeps its platforms and
-   the builds locked for them, and adds the `ruby` platform.
-2. Depend on the whole bundle as `@gems`, or on one gem as `@gems//<name>`.
-   `dx generate` adds the gem that a `require` names.
-
-To add another package and refresh the lock:
+List your gems in `Gemfile`, one per line, such as `gem "rack", "3.1.8"`. dx
+doesn't run the file, so an `if`, a variable or `eval_gemfile` is an error. Then
+run `dx generate --apply`. It writes `ruby.lock.json` and `Gemfile.lock` and adds
+the `@gems` hub (a Bazel repository with a target per locked gem) to
+`MODULE.bazel`. Depend on `@gems` for the whole bundle or `@gems//<name>` for one
+gem; dx adds the gem a `require` names.
 
 ```sh
 dx add --apply gems:rack
+dx update --apply                            # newest versions the Gemfile allows
+dx update <set>:<gem> --apply                # one gem
+dx update <set>:<gem> <version> --apply      # set the Gemfile line, then upgrade
 ```
 
-For a `Gemfile` in another folder, declare the lock in `MODULE.bazel` first:
+`dx update` without `--apply` checks the lock. For a `Gemfile` in another folder,
+declare the lock first:
 
 ```starlark
 ruby = use_extension("@rules_dx//ruby:extensions.bzl", "ruby")
@@ -37,23 +33,11 @@ ruby.lock(
 use_repo(ruby, "tools_gems")
 ```
 
-The hub downloads each gem by the sha256 in `ruby.lock.json` and installs the
-bundle as one tree with the pinned Bundler. Binaries and tests run the bundle
-with `BUNDLE_FROZEN=true`, so Bundler never rewrites the lock.
+### Native gems
 
-On Linux, native gems compile with the C++ toolchain of the build, not with a
-compiler on the machine. A `configure` script inside a gem uses that toolchain
-too, also when it runs `cc` by name. A gem that builds its own library can read it
-with `pkg-config`, which finds no library of the machine. On macOS native gems compile with Xcode, and on Windows with the compiler
-that comes with the pinned Ruby.
-
-On Linux the `@gems` hub fetches that toolchain only when a gem has a native
-extension.
-
-On Linux native gems do not see the headers, libraries and `pg_config` of the
-machine. A gem that links to a library, such as `pg` to
-`libpq`, needs that library from the build. Name it in `MODULE.bazel` with a
-`native_gem` tag next to the `lock` tag:
+Native gems compile with your build's C++ toolchain on Linux (Xcode on macOS, the
+Ruby's own compiler on Windows), for that platform only. On Linux they don't see
+the machine's libraries, so name what they need with `native_gem`:
 
 ```python
 ruby.native_gem(
@@ -63,35 +47,15 @@ ruby.native_gem(
 )
 ```
 
-| Attribute | What it is                                                                                                                                         |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hub`     | the `name` of the `lock` tag                                                                                                                       |
-| `gem`     | the gem that has a native extension                                                                                                                |
-| `libs`    | the `cc_library` or `cmake_library` per name the gem links with: `pq` for `-lpq`. The gem also gets the headers, and the libraries these depend on |
-| `options` | more options for the `extconf.rb` of the gem, such as `--with-cppflags=-DNAME`. The gem's own documentation names them                             |
+`hub` is the lock name, `libs` maps each linked name (`pq` for `-lpq`) to a
+`cc_library` or `cmake_library` with a static archive, and `options` passes extra
+`extconf.rb` flags.
 
-Set `libs`, `options` or both. A library must have a static archive.
+## Tests
 
-Native gems compile for the platform of the Ruby that installs them. A build
-for another platform fails and names those gems, so build on that platform.
-
-Update commands:
-
-| Command                                   | What it does                                                    |
-| ----------------------------------------- | --------------------------------------------------------------- |
-| `dx update`                               | checks the lock                                                 |
-| `dx update --apply`                       | moves every gem to the newest version the `Gemfile` allows      |
-| `dx update <set>:<gem> --apply`           | upgrades one gem                                                |
-| `dx update <set>:<gem> <version> --apply` | sets the gem's `Gemfile` line to that version, then upgrades it |
-
-### RSpec
-
-A `ruby_test` or `ruby_binary` runs `main`. Leave it out when the file is
-`<name>.rb` or the only one in `srcs`.
-
-RSpec files need the RSpec bin, so a `ruby_test` that would run a `*_spec.rb`
-because `main` is unset is an error. Set `main` to the bin and pass the spec
-path in `args`:
+A `ruby_test` or `ruby_binary` runs `main`, which you can leave out when the file
+is `<name>.rb` or the only one. For RSpec, set `main` to the bin and pass the spec
+in `args`:
 
 ```python
 load("@rules_dx//ruby:defs.bzl", "ruby_test")
@@ -108,25 +72,13 @@ ruby_test(
 )
 ```
 
-### Empty tests
-
-A `ruby_test` that loads RSpec or Minitest and has no example or test method
-fails. A filter that matches nothing, or a skipped test, does not. A script that
-loads neither passes when it exits with 0.
-
-### Warnings
-
-`ruby_test` turns on Ruby's `deprecated`, `experimental` and `performance`
-warnings. A warning that names a `.rb` file of your repository raises, so the
-test fails at that line. Warnings from gems and from Ruby itself are only
-printed. Child Rubies follow the same rule.
-
-A test that sets `RUBYOPT` in `env` replaces this setup.
+An RSpec or Minitest test with no examples fails. Tests also turn on Ruby's
+`deprecated`, `experimental` and `performance` warnings, and a warning from your
+own files fails the test (setting `RUBYOPT` in `env` turns that off).
 
 ## Rails
 
-Run `dx generate` to test and start a Rails app. Your `Gemfile` needs the
-`rails` gem.
+With `rails` in your `Gemfile`:
 
 ```sh
 dx generate
@@ -135,27 +87,13 @@ dx run //:server -- db:prepare
 dx run //:server
 ```
 
-A folder with `config/application.rb` and `bin/rails` is a Rails app. It gets
-three targets:
+A folder with `config/application.rb` and `bin/rails` gets `rails_app` (the app),
+`server` (runs `bin/rails server` in your source tree) and `rails_test` (runs
+`test` except `test/system` on a copy, after loading your schema). Arguments after
+`--` go to `bin/rails`, as in `dx run //:server -- -p 4000`. `.env`,
+`config/**/*.key` and SQLite files are left out of the targets.
 
-| Target       | What it does                                                                                                             |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `rails_app`  | A `ruby_library` with the whole app.                                                                                     |
-| `server`     | Starts `bin/rails server` in your source tree.                                                                           |
-| `rails_test` | Runs the tests in `test`, except `test/system`, on a copy of the app. It loads your schema into the test database first. |
-
-Arguments after `--` go to `bin/rails`. Options alone go to the server:
-
-```sh
-dx run //:server -- -p 4000
-dx run //:server -- db:migrate
-```
-
-`.env` files, `config/**/*.key` files and SQLite databases are left out of the
-targets, so your secret keys never reach a remote cache.
-
-The `sqlite3` gem needs SQLite from the build. Add this to `MODULE.bazel`, below
-the `ruby.lock` tag:
+The `sqlite3` gem needs SQLite from the build:
 
 ```starlark
 bazel_dep(name = "sqlite3", version = "3.55.0")
@@ -170,138 +108,76 @@ ruby.native_gem(
 
 ## Generate
 
-`dx generate` writes `ruby_library`, `ruby_binary` and `ruby_test` targets from
-your `.rb` files and `require` lines. These files are tests:
+`dx generate` writes `ruby_library`, `ruby_binary` and `ruby_test` from your
+`.rb` files. `*_test.rb` and `*_spec.rb` are tests, as are `test_*.rb` and
+`spec_*.rb` in `test` or `spec` (not helpers like `test_helper.rb`). A file with
+`if __FILE__ == $PROGRAM_NAME` gets a `ruby_binary`.
 
-- `*_test.rb` and `*_spec.rb`.
-- `test_*.rb` and `spec_*.rb` in a `test` or `spec` folder, except helpers such
-  as `test_helper.rb`.
-
-A `*_spec.rb` file gets the RSpec bin of
-your gem lock as `main`, unless it requires `minitest/autorun`,
-`rspec/autorun` or `test/unit`.
-
-A file gets a `ruby_binary` when it checks that it is the program that runs:
-
-```ruby
-require "geometry"
-
-if __FILE__ == $PROGRAM_NAME
-  puts Geometry::Rectangle.new(2, 5).area
-end
-```
-
-Run it with `dx run` and its label, such as `dx run //exe:area`.
-
-A program or test can also `require` a file by its path below the last `lib`
-folder: `require "geometry"` loads `lib/geometry.rb`, and
-`require "geometry/rectangle"` loads `lib/geometry/rectangle.rb`. A file in a
-`spec` or `test` folder loads the same way, so `require "spec_helper"` loads
-`spec/spec_helper.rb`. This works for its own `srcs`, for its `deps` and for
-what those depend on. Load any other file with `require_relative`.
-
-When two of these folders have a file with the same path, Ruby takes the first one
-in this order: a `RUBYLIB` in `env`, the target's own `srcs`, then `deps` in the
-order you list them.
-
-The [generate command page](../docs/cli/commands/generate.md) covers the flags.
-The `ruby/tests/fixtures/adopt_ruby` tree shows a full run.
+`require` finds a file by its path below the last `lib`, `spec` or `test` folder,
+from your `srcs` and `deps`: `require "geometry/rectangle"` loads
+`lib/geometry/rectangle.rb`. Load anything else with `require_relative`.
 
 ## Quality
 
 ### Formatting and linting
 
-`rubocop` formats and lints Ruby, `typos` reports spelling mistakes in it, and
-`sorbet` typechecks it. All of them run by default, with nothing to add to your
-`Gemfile`. The first Ruby check builds the native gems of `rubocop` with your C
-toolchain.
-
-To use the `rubocop` of your own lock, add it to your `Gemfile` with
-`rubocop-performance`, `rubocop-rspec`, `rubocop-minitest` and `rubocop-sorbet`,
-which the shipped config loads. Then point dx at it in `.bazelrc`:
-
-```text
-common --@rules_dx//config:tool_rubocop=@gems//bin:rubocop
-```
-
-Run the checks:
+`rubocop` formats and lints, `typos` checks spelling and `sorbet` typechecks, all
+by default:
 
 ```sh
 dx format //app/...
 dx lint //app/...
 ```
 
-### Run or turn off one check
+To use your own `rubocop`, add it to your `Gemfile` with `rubocop-performance`,
+`rubocop-rspec`, `rubocop-minitest` and `rubocop-sorbet`, then in `.bazelrc`:
 
-To run one check of one target, name both:
-
-```sh
-dx lint //app:server
+```text
+common --@rules_dx//config:tool_rubocop=@gems//bin:rubocop
 ```
 
-Use `dx format` or `dx typecheck` for the other checks.
+### Run or turn off one check
 
-To turn one check off for a target, add the tag `no-format`, `no-lint` or `no-typecheck`.
-
-Each Ruby target also declares its checks as targets: `<name>.format`, `<name>.lint` and
-`<name>.typecheck`. These names are reserved. If your `BUILD` file already has a
-target with one of them, Bazel stops with an error that the name is already used.
-Rename your target, or turn that check off with its tag.
+`dx lint //app:server` checks one target. Tag it `no-format`, `no-lint` or
+`no-typecheck` to turn a check off. The target names `<name>.format`,
+`<name>.lint` and `<name>.typecheck` are reserved.
 
 ### Type checking with Sorbet
 
-`dx typecheck` runs the pinned Sorbet 0.6.13650 over `ruby_library`,
-`ruby_binary` and `ruby_test` sources. It comes from the `sorbet-static` gem,
-so it needs no Ruby.
+`dx typecheck` runs Sorbet on each file at its `# typed:` level (`false` when
+there is none; `dx lint` rejects writing `false` or `ignore`). It ignores
+`sorbet/config`, reads gems in your `deps` and their tapioca RBIs (rerun tapioca
+when the gem version changes), and does not run on Windows. Point
+`--@rules_dx//config:tool_sorbet` at another Sorbet if you like.
 
-- Sorbet follows the `# typed:` sigil of each file. A file without a sigil
-  is `typed: false`, which still reports syntax errors and unresolved
-  constants. `dx lint` rejects a written `# typed: false` or `# typed: ignore`.
-- It never reads `sorbet/config` in your source tree (`--no-config`) and uses
-  no cache directory.
-- The sources and `.rbi` files of `deps` are passed along, so their
-  constants resolve. Findings in them are never reported.
-- Sorbet reads the gems of the bundle a target depends on: the `.rb` files
-  under `lib` and the `.rbi` files under `rbi`. A constant from a gem resolves
-  when `@gems` or one of its gems is in the `deps` of the target or of a dep.
-- RBIs that tapioca generated keep working. When a dep holds
-  `<gem>@<version>.rbi` for the locked version, Sorbet reads that file and not
-  the gem itself, so nothing is defined twice. For another version the check
-  fails, names both versions and asks you to run tapioca again.
-- `srcs` rejects a direct `.rbi` file. Put the `.rbi` files in a `filegroup`
-  that also holds a `.rb` file:
+`srcs` rejects `.rbi` files, so put them in a `filegroup` with a `.rb` file (an
+empty `rbi.rb` works) and depend on it:
 
-  ```starlark
-  filegroup(
-      name = "rbi_files",
-      srcs = ["rbi.rb"] + glob(["sorbet/rbi/**/*.rbi"]),
-  )
+```starlark
+filegroup(
+    name = "rbi_files",
+    srcs = ["rbi.rb"] + glob(["sorbet/rbi/**/*.rbi"]),
+)
 
-  ruby_library(
-      name = "rbi",
-      srcs = [":rbi_files"],
-  )
-  ```
-
-  `rbi.rb` can be an empty file. Add `:rbi` to the `deps` of your targets.
-
-- Sorbet has no Windows build, so the check does not run on Windows.
-- `--@rules_dx//config:tool_sorbet` takes a `dx_quality_tool` of another Sorbet.
+ruby_library(
+    name = "rbi",
+    srcs = [":rbi_files"],
+)
+```
 
 ## Coverage
 
-Ruby tests write LCOV under `bazel coverage` and `dx coverage` through
-SimpleCov. rules_dx brings SimpleCov 1.3.2 and simplecov-lcov 0.9.0 and puts
-them on the load path only under coverage. Your `Gemfile` needs neither, and
-`bazel test` never fetches them.
+`bazel coverage` and `dx coverage` write LCOV with SimpleCov, which you don't need
+in your `Gemfile`. Tag a test `no-coverage` to skip it.
 
-- A bundle with its own `simplecov` wins. Its SimpleCov then runs with the
-  pinned simplecov-lcov.
-- Each record names a file by its workspace path, as `SF:<path>`.
-- Tag a test `no-coverage` to skip it.
+## Bench and fuzz
+
+`ruby_bench` calls `DxBench.run { |x| x.report("name") { ... } }` for
+[`dx bench`](../docs/cli/commands/bench.md). `ruby_fuzz_test` calls `Ruzzy.fuzz`
+for [`dx fuzz`](../docs/cli/commands/fuzz.md); it runs on Linux only and
+`--jobs` does nothing.
 
 ## Platforms
 
-The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. The
-[quality tools page](../docs/cli/commands/quality-tools.md) lists where each
-quality tool runs.
+See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html)
+and the [quality tools page](../docs/cli/commands/quality-tools.md).

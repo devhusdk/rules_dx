@@ -20,9 +20,9 @@ dx lock [--apply]
 
 ### Registries
 
-The lock records the registry of every module, so it must not depend on one machine. A registry counts as the repository's own when the root `.bazelrc`, or a file in the repository that it imports, sets it. `user.bazelrc` and imported files that git ignores do not count. If an outer repository ignores the whole workspace, only the ignore rules of the workspace itself decide.
+The lock records the registry of every module, so only registries set in the repository count: in the root `.bazelrc` or a file it imports. `user.bazelrc` and git-ignored files do not count.
 
-A registry can also come from `~/.bazelrc`, the system `bazel.bazelrc`, a file in `BAZELRC`, `user.bazelrc` or the command line. Then these commands stop, leave `MODULE.bazel.lock` alone and name the file and line:
+If a registry comes from anywhere else (`~/.bazelrc`, the system `bazel.bazelrc`, `BAZELRC`, `user.bazelrc` or the command line), these commands stop, leave `MODULE.bazel.lock` alone and name the file and line:
 
 - `dx lock --apply`, also when `dx update --pr` runs it, before it runs Bazel.
 - `dx generate --apply`, and the generate step of `dx check --apply` and `dx init --apply`, before that step runs Bazel.
@@ -30,7 +30,7 @@ A registry can also come from `~/.bazelrc`, the system `bazel.bazelrc`, a file i
 - `dx upgrade --apply`, before it writes a file.
 - `dx update --apply`, before it refreshes the lock after it updated a set. The updated sets keep their changes.
 
-No other command checks. `dx build`, `dx test` and plain `bazel build` can still write such a registry to the lock, unless `--lockfile_mode` is `error` or `off`.
+`dx build`, `dx test` and plain `bazel build` don't check, so they can still write such a registry to the lock unless `--lockfile_mode` is `error` or `off`.
 
 To go on, list the registries this repository uses in its `.bazelrc`:
 
@@ -38,21 +38,17 @@ To go on, list the registries this repository uses in its `.bazelrc`:
 common --registry=https://bcr.bazel.build
 ```
 
-- Bazel asks the registries in order, and a registry from `~/.bazelrc` comes after yours. dx then writes the lock as usual. A module that none of your registries has still comes from the one in `~/.bazelrc`.
+- Bazel asks registries in order, so one from `~/.bazelrc` comes after yours and dx writes the lock as usual.
 - A registry in the system file, or in a `user.bazelrc` imported above your `--registry` lines, comes before yours. Remove it there, or list the same registries first in the repository's `.bazelrc`.
 - [`dx init --apply`](init.md#bazel-preset) adds this line when it adds the preset import and the repository sets no `--registry` of its own. No other command adds a registry.
 
 ## Flags
 
-| Flag                             | What it does                                 |
-| -------------------------------- | -------------------------------------------- |
-| `--apply`                        | Update the lock instead of only checking it. |
-| `-o, --output text\|json`        | Choose the output format.                    |
-| `--workspace <dir>`              | Use this workspace directory.                |
-| `-q, --quiet`                    | Hide summaries.                              |
-| `-v, --verbose`                  | Show more logs.                              |
-| `--color auto\|always\|never`    | Set color output.                            |
-| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable.   |
+| Flag                                                                                   | What it does                                 |
+| -------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `--apply`                                                                              | Update the lock instead of only checking it. |
+| `-o`, `--output`                                                                       | [Shared flag](README.md#shared-flags).       |
+| `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags).      |
 
 ## Scopes
 
@@ -69,7 +65,11 @@ dx lock: updated MODULE.bazel.lock
 
 JSON emits `command_started`, one `notice` with `path` set to `MODULE.bazel.lock`, then `command_finished`. The notice code is `lock_updated` or `lock_current`.
 
-Without `--apply`, Bazel exit `48` emits a `lock_stale` error. That includes a stale lock and an error in `MODULE.bazel`. A missing lock emits `lock_missing`. Any other non-zero Bazel exit, such as a failed download or an unreachable registry, emits `lock_failed`, as does a Bazel that cannot start or is stopped by a signal. With `--apply`, any failed Bazel run emits `lock_failed`, as does a [registry from outside the workspace](#registries).
+| Error          | When                                                                                                           |
+| -------------- | -------------------------------------------------------------------------------------------------------------- |
+| `lock_stale`   | Without `--apply`, the lock is out of date or `MODULE.bazel` has an error.                                     |
+| `lock_missing` | Without `--apply`, there is no lock.                                                                           |
+| `lock_failed`  | Bazel failed otherwise (such as an unreachable registry), or `--apply` met an [outside registry](#registries). |
 
 `dx lock` writes no reports.
 

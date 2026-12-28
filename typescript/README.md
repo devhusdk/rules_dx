@@ -328,7 +328,8 @@ Other platforms skip it.
 
 ## Bench and fuzz
 
-`typescript_bench` runs a tinybench `Bench` for `dx bench`.
+`typescript_bench` runs a tinybench `Bench` for `dx bench`. `dx test` runs each
+benchmark once and measures nothing.
 `typescript_fuzz_test` runs a Jazzer.js target for `dx fuzz`. List
 `tinybench` or `@jazzer.js/core` in the root `package.json`, or set
 `node_modules` to the packages of another one. See [`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md)

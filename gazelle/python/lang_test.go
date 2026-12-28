@@ -95,14 +95,22 @@ func TestGenerateFailures(t *testing.T) {
 		files   map[string]string
 		regular []string
 		want    string
+		builds  bool
 	}{
-		{"readError", map[string]string{}, []string{"missing.py"}, "read missing.py"},
-		{"syntaxError", map[string]string{"pkg/demo/merge.py": "<<<<<<< ours\nimport os\n=======\nimport sys\n>>>>>>> theirs\n"}, []string{"merge.py"}, "merge.py does not parse"},
-		{"emptyName", map[string]string{"pkg/demo/---.py": "x = 1\n"}, []string{"---.py"}, "empty target name"},
+		{"readError", map[string]string{}, []string{"missing.py"}, "read missing.py", false},
+		{"syntaxError", map[string]string{"pkg/demo/merge.py": "<<<<<<< ours\nimport os\n=======\nimport sys\n>>>>>>> theirs\n"}, []string{"merge.py"}, "merge.py does not parse", false},
+		{"emptyName", map[string]string{"pkg/demo/---.py": "x = 1\n"}, []string{"---.py"}, "empty target name", false},
 		{"collision", map[string]string{
 			"pkg/demo/a-b.py": "x = 1\n",
 			"pkg/demo/a_b.py": "y = 2\n",
-		}, []string{"a-b.py", "a_b.py"}, "claimed by a-b.py, a_b.py"},
+		}, []string{"a-b.py", "a_b.py"}, "claimed by a-b.py, a_b.py", false},
+		{"testFileName", map[string]string{
+			"pkg/demo/test_core.py": "def test_a():\n    pass\n",
+		}, []string{"test_core.py"}, "git mv pkg/demo/test_core.py pkg/demo/core_test.py", true},
+		{"djangoPattern", map[string]string{
+			"pkg/BUILD.bazel":        "python_test(name = \"django_test\", srcs = [\"manage.py\"], args = [\"test\"])\n",
+			"pkg/demo/views_test.py": "import unittest\n\n\nclass ViewsTest(unittest.TestCase):\n    def test_view(self):\n        pass\n",
+		}, []string{"views_test.py"}, "add \"--pattern=*_test.py\" to its args", true},
 	}
 	for _, tc := range cases {
 		root := t.TempDir()
@@ -111,12 +119,12 @@ func TestGenerateFailures(t *testing.T) {
 		}
 		l := newLang()
 		result := l.GenerateRules(language.GenerateArgs{
-			Config:       &config.Config{RepoRoot: root},
+			Config:       &config.Config{RepoRoot: root, ValidBuildFileNames: []string{"BUILD.bazel"}},
 			Dir:          filepath.Join(root, "pkg", "demo"),
 			Rel:          "pkg/demo",
 			RegularFiles: tc.regular,
 		})
-		if len(result.Gen) != 0 {
+		if len(result.Gen) != 0 && !tc.builds {
 			t.Errorf("%s: generated %d rules, want none", tc.name, len(result.Gen))
 		}
 		if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], tc.want) {
@@ -673,8 +681,8 @@ func TestGeneratePackageLibrary(t *testing.T) {
 		"pkg/demo/__init__.py":  "from .core import run\n",
 		"pkg/demo/core.py":      "from . import util\nfrom ..other import thing\nimport os\n",
 		"pkg/demo/util.py":      "",
-		"pkg/demo/test_core.py": "import pkg.demo.core\n",
-	}, []string{"__init__.py", "core.py", "util.py", "test_core.py"})
+		"pkg/demo/core_test.py": "import pkg.demo.core\n",
+	}, []string{"__init__.py", "core.py", "util.py", "core_test.py"})
 	if len(result.Gen) != 2 {
 		t.Fatalf("generated %d rules, want 2", len(result.Gen))
 	}
@@ -758,7 +766,7 @@ func TestImportsIndexesDottedModules(t *testing.T) {
 			root := t.TempDir()
 			fixture.WriteAll(t, root, tc.files)
 			lib := rule.NewRule(libraryKind, "click")
-			lib.SetAttr("srcs", []string{"__init__.py", "core.py", "conftest.py", "test_x.py"})
+			lib.SetAttr("srcs", []string{"__init__.py", "core.py", "conftest.py", "x_test.py"})
 			if tc.imports != nil {
 				lib.SetAttr("imports", tc.imports)
 			}

@@ -24,8 +24,8 @@ python_binary(
 )
 
 python_test(
-    name = "cart_test_item",
-    srcs = ["cart/test_item.py"],
+    name = "cart_item_test",
+    srcs = ["cart/item_test.py"],
     imports = [".."],
     deps = [
         ":shop",

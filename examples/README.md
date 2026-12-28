@@ -1,8 +1,8 @@
 # Examples
 
-These examples show you how to set up CI with rules_dx, and what one app for many platforms looks like.
-
-To start a repository, run [`dx init`](../docs/cli/commands/init.md).
+These examples show you how to set up CI with rules_dx, and one app built for
+many platforms. To start a repository of your own, run
+[`dx init`](../docs/cli/commands/init.md).
 
 ## Copy into your repository
 
@@ -14,7 +14,7 @@ To start a repository, run [`dx init`](../docs/cli/commands/init.md).
 
 - [shared-rust](https://github.com/devhusdk/rules_dx/tree/main/examples/shared-rust): one Rust task board built for the command line, the browser, WASI, Android and Apple.
 
-  Its `BUILD.bazel` works only inside rules_dx. To build the native, browser and WASI apps in your repository, copy the folder and change it:
+  Its `BUILD.bazel` works only inside rules_dx. To use it in your repository, copy the folder and change it:
 
   1. In `BUILD.bazel` and `adler2.BUILD.bazel`, load the rules from `@rules_dx`, such as `@rules_dx//rust:defs.bzl`. Write `//rust:wasm_bindgen` as `@rules_dx//rust:wasm_bindgen`.
   2. Remove the loads from `//core` and `//tools` and the targets that use them. Also remove the tests that use targets from `//cli`, `//deploy`, `//rust` or `//tools`.

@@ -5,7 +5,7 @@ load("@rules_rust//rust:defs.bzl", "rust_analyzer_aspect", "rust_clippy_aspect",
 load("@rules_rust//rust/private:providers.bzl", "ProcMacroExecInfo", "RustAnalyzerInfo")
 load("@rules_rust//rust/private:utils.bzl", "encode_label_as_crate_name")
 load("//core/quality:sources.bzl", "single_target")
-load("//deploy/private:sbom.bzl", "DxSbomInfo", "dx_sbom_aspect", "sbom_crate_line")
+load("//deploy/private:sbom.bzl", "DxSbomInfo", "dx_sbom_aspect")
 load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
@@ -66,8 +66,8 @@ def _check_crates(env, ctx, target):
 
 def _check_sbom(env, _ctx, target):
     """The SBOM reaches the deps of a proc macro through its exec forwarder."""
-    line = sbom_crate_line("proc_macro_exec_macro_only", "")
-    asserts.true(env, line in target[DxSbomInfo].lines.to_list(), "SBOM misses " + line)
+    names = [file.basename for file in target[DxSbomInfo].metadata.to_list()]
+    asserts.true(env, [name for name in names if name.startswith("macro_only_metadata")] != [], "SBOM misses macro_only, it has %s" % names)
 
 def _check_rust_analyzer(env, _ctx, target):
     """rust-analyzer discovery describes a forwarded proc macro as its crate, with the crate's deps."""

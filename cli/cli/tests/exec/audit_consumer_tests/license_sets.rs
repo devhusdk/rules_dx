@@ -285,29 +285,14 @@ fn consumer_license_evaluates_the_packages_of_every_set() {
         })
         .collect();
     harness.write_source("license.toml", &inventory);
-    let (licensed_code, licensed_out, licensed_err) = run_with(
-        &["license", "--output=json", "--report=spdx=out.spdx.json"],
-        &runner,
-        &harness,
-    );
+    let (licensed_code, licensed_out, licensed_err) =
+        run_with(&["license", "--output=json"], &runner, &harness);
     assert_eq!(licensed_code, 0i32, "{licensed_out}{licensed_err}");
     assert_eq!(
         event_codes(&json_events(&licensed_out)),
         ["audit_license_clean"],
         "{licensed_out}"
     );
-    let report = fs::read_to_string(harness.workspace.join("out.spdx.json")).expect("spdx");
-    assert_eq!(dx_sbom_schema::spdx_errors(&report), Vec::<String>::new());
-    let document: serde_json::Value = serde_json::from_str(&report).expect("spdx JSON");
-    let packages = document["packages"].as_array().expect("packages");
-    for set in LICENSED_SETS {
-        let listed = packages
-            .iter()
-            .find(|package| package["name"] == set.package)
-            .unwrap_or_else(|| panic!("{} is not in {report}", set.package));
-        assert_eq!(listed["versionInfo"], set.version, "{}", set.package);
-        assert_eq!(listed["licenseConcluded"], "MIT", "{}", set.package);
-    }
 }
 
 fn security_of_a_locked_set(ecosystem: Ecosystem, name: &str) -> (i32, String, String) {

@@ -8,7 +8,6 @@ mod tests;
 
 mod audit_accept;
 mod audit_bazel_licenses;
-mod audit_cyclonedx;
 mod audit_error;
 mod audit_families;
 mod audit_images;
@@ -18,7 +17,6 @@ mod audit_locks;
 mod audit_reports;
 mod audit_secrets;
 mod audit_security;
-mod audit_spdx;
 mod audit_thresholds;
 mod audit_unchecked;
 mod audit_uncovered;
@@ -325,11 +323,9 @@ fn conclude_audit(
         Err(code) => return code,
     }
     let ctx = ReportCtx {
-        effective: audit.effective,
         invocation,
         run: &run,
         sarif_complete,
-        today: audit.today,
         verbose: flags.verbose,
         workspace: audit.workspace,
     };

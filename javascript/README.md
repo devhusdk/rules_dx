@@ -37,6 +37,10 @@ packageExtensions:
 `javascript_binary` runs `main` with Node, or else the file named after the target
 or its only source.
 
+Put each test next to the file it tests and name it `*.test.*`. `dx generate`
+fails on a test with another name, such as `*_test.*` or `*.spec.*`, and prints
+the `git mv` that renames it.
+
 `javascript_test` runs `jest` by default, using `//:node_modules` and
 `//:package_json` (set `node_modules` or `package_json` for another package).
 Without `testMatch` or `testRegex`, Jest runs `*.test.*`, `*.spec.*`, `*_test.*`

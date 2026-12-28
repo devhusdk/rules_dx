@@ -136,6 +136,10 @@ instead.
 
 ## Tests
 
+Put each test next to the file it tests and name it `*.test.*`. `dx generate`
+fails on a test with another name, such as `*_test.*` or `*.spec.*`, and prints
+the `git mv` that renames it.
+
 `typescript_test` runs `jest` by default, using `//:node_modules` and
 `//:package_json` (set `node_modules` or `package_json` for another package).
 Without `testMatch` or `testRegex`, Jest runs `*.test.*`, `*.spec.*`, `*_test.*`
@@ -162,7 +166,7 @@ load("@rules_dx//typescript:defs.bzl", "typescript_playwright_test")
 
 typescript_playwright_test(
     name = "app_e2e_test",
-    srcs = ["app.spec.ts"],
+    srcs = ["app.test.ts"],
     app = ":server",
     config = "playwright.config.ts",
 )

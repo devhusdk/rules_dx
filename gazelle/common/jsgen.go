@@ -122,6 +122,10 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 			FailManifest(rep, err)
 			return nil
 		}
+		if test && !namedTestScript(src) {
+			file := path.Join(args.Rel, src)
+			rep.Fail(InPackage(args.Rel), "%s: %s holds tests, and test files are *.test%s: %s", naming.Language, file, path.Ext(file), scriptTestMove(file))
+		}
 		entry, err := naming.isProgram(args, src, content)
 		if err != nil {
 			FailManifest(rep, err)

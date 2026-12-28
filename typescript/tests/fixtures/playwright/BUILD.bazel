@@ -12,7 +12,7 @@ javascript_binary(
 
 typescript_playwright_test(
     name = "hello_test",
-    srcs = ["hello.spec.ts"],
+    srcs = ["hello.test.ts"],
     app = ":server",
     config = "playwright.config.ts",
     package_json = "//:package_json",
@@ -20,7 +20,7 @@ typescript_playwright_test(
 
 typescript_playwright_test(
     name = "unpatched_fs_test",
-    srcs = ["hello.spec.ts"],
+    srcs = ["hello.test.ts"],
     app = ":server",
     config = "playwright.config.ts",
     env = {"JS_BINARY__PATCH_NODE_FS": "0"},

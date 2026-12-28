@@ -74,6 +74,7 @@ type flutterPackage struct {
 	args      language.GenerateArgs
 	spec      *Pubspec
 	generated map[string]bool
+	owners    *common.Owners
 	result    language.GenerateResult
 }
 
@@ -108,7 +109,30 @@ func (p *flutterPackage) isFile(file string) bool {
 	return common.IsFile(p.args.Config, path.Join(p.args.Rel, file)) && !common.Excluded(p.args.Config, path.Join(p.args.Rel, file))
 }
 
-func (p *flutterPackage) app(hasMain bool, imports func() []common.ImportRef) {
+func shipsFiles(library *rule.Rule) bool {
+	return slices.ContainsFunc(bundleAttrs, func(attr string) bool { return library.Attr(attr) != nil })
+}
+
+func (p *flutterPackage) mainShipsFiles(library *rule.Rule) bool {
+	if library != nil && slices.Contains(library.AttrStrings("srcs"), applicationMain) {
+		return shipsFiles(library)
+	}
+	return slices.ContainsFunc(p.rules(FlutterLibraryKind), func(r *rule.Rule) bool {
+		return shipsFiles(r) && slices.ContainsFunc(p.owners.Of(applicationMain), func(o common.Owner) bool { return o.Kind == r.Kind() && o.Name == r.Name() })
+	})
+}
+
+func (p *flutterPackage) appImports(library *rule.Rule, refs []common.ImportRef) []common.ImportRef {
+	if p.mainShipsFiles(library) {
+		return append(refs, common.ImportRef{Spec: path.Join(p.args.Rel, applicationMain), Root: p.spec.Name})
+	}
+	if slices.ContainsFunc(refs, func(ref common.ImportRef) bool { return ref.Root == p.spec.Name }) {
+		return refs
+	}
+	return append(refs, iconRefs(p.spec)...)
+}
+
+func (p *flutterPackage) app(hasMain bool, library *rule.Rule, imports func() []common.ImportRef) {
 	name, web := p.spec.Name+appSuffix, p.spec.Name+webSuffix
 	written := func(r *rule.Rule) bool { return r.Name() != name && r.Name() != web }
 	if !hasMain {
@@ -126,7 +150,7 @@ func (p *flutterPackage) app(hasMain bool, imports func() []common.ImportRef) {
 	app := rule.NewRule(appKind, name)
 	app.SetAttr("main", applicationMain)
 	app.SetAttr("package", ":"+MetadataName)
-	p.add(app, wrapRefs(append(imports(), common.ImportRef{Spec: path.Join(p.args.Rel, applicationMain), Root: p.spec.Name})))
+	p.add(app, wrapRefs(p.appImports(library, imports())))
 
 	switch {
 	case !p.isFile(webPage) || nestedPackage(p.args, webPage) != "":

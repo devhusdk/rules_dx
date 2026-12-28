@@ -260,7 +260,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	result := language.GenerateResult{}
-	flutter := &flutterPackage{args: args, spec: spec, generated: genOuts}
+	flutter := &flutterPackage{args: args, spec: spec, generated: genOuts, owners: owners}
 	var library *rule.Rule
 	declared := false
 	for _, e := range entries {
@@ -299,7 +299,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	if spec.Flutter {
 		flutter.bundle(library)
-		flutter.app(declared && libFiles[applicationMain], func() []common.ImportRef {
+		flutter.app(declared && libFiles[applicationMain], library, func() []common.ImportRef {
 			refs, _ := scan([]string{applicationMain}, false, false)
 			return refs
 		})

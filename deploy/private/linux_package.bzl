@@ -4,10 +4,11 @@ load("//core:platform.bzl", "platform_identity", "platform_labels", "platforms_t
 load("//core:platform_key.bzl", "arch_name")
 load(":config.bzl", "deploy_attrs", "deploy_identity")
 load(":github.bzl", "github_deploy")
+load(":program_imports.bzl", "IMPORTS_ATTRS", "check_program_imports", "provided_libraries", "shipped_runtimes")
 load(":program_runfiles.bzl", "check_program_runfiles", "program_aspect")
 load(":validate_linux_package.bzl", "LINUX_PACKAGE_FORMATS", "linux_package_arch_error", "linux_package_dst_error", "linux_package_formats_error", "linux_package_name_error", "linux_package_version_error")
 
-visibility(["//deploy/tests/fixtures/linux_package", "//deploy/tests/fixtures/program_runfiles"])
+visibility(["//deploy/tests/fixtures/linux_package", "//deploy/tests/fixtures/package_imports", "//deploy/tests/fixtures/program_runfiles"])
 
 def linux_package_filename(package, version, arch, fmt):
     """Returns the file name of one built package."""
@@ -45,31 +46,40 @@ def _installed_file(ctx, target):
              " files, want exactly one")
     return files[0]
 
+def _member_name(dst):
+    """Returns the name of an install path in the import check, which allows no '='."""
+    return dst.replace("=", "_")
+
 def _linux_package_impl(ctx):
     """Runs nfpm once for one package format."""
+    what = "linux_package_deploy " + str(ctx.label)
     contents = []
     inputs = []
     config = ctx.actions.declare_file(ctx.label.name + ".nfpm.yaml")
     stage = "%s/%s.stage" % (config.dirname, ctx.label.name)
-    installs = [(ctx.attr.binary, ctx.attr.install_path, True)] + [
-        (target, dst, _is_program(target))
+    programs = [ctx.attr.binary] + [target for target in ctx.attr.extra_files if _is_program(target)]
+    installs = [(_installed_file(ctx, ctx.attr.binary), ctx.attr.install_path, True)] + [
+        (_installed_file(ctx, target), dst, _is_program(target))
         for target, dst in ctx.attr.extra_files.items()
     ]
-    for target, dst, program in installs:
+    for info in shipped_runtimes(what, ctx.attr.runtime):
+        beside = ctx.attr.install_path.rpartition("/")[0]
+        installs.extend([(file, beside + "/" + file.basename, False) for file in info.files])
+        installs.append((info.notice, "/usr/share/doc/" + ctx.attr.package + "/notices/" + info.name, False))
+    for file, dst, program in installs:
         dst_error = linux_package_dst_error(dst)
         if dst_error != "":
             fail(dst_error + " (in " + str(ctx.label) + ")")
         contents_src = stage + "/" + str(len(inputs))
-        inputs.append(_installed_file(ctx, target))
+        inputs.append(file)
         contents.append({
             "dst": dst,
             "file_info": {"mode": 493 if program else 420, "mtime": _MTIME},
             "src": contents_src,
             "type": "file",
         })
-    for target, _, program in installs:
-        if program:
-            check_program_runfiles("linux_package_deploy " + str(ctx.label), target, inputs, "extra_files")
+    for target in programs:
+        check_program_runfiles(what, target, inputs, "extra_files")
 
     id = platform_identity(ctx)
     arch_error = linux_package_arch_error(id.os, id.cpu)
@@ -111,7 +121,14 @@ def _linux_package_impl(ctx):
         mnemonic = "NfpmPackage",
         progress_message = "Building " + out.basename,
     )
-    return [DefaultInfo(files = depset([out]))]
+    return [
+        DefaultInfo(files = depset([out])),
+        OutputGroupInfo(**check_program_imports(
+            ctx,
+            {_member_name(dst): file for file, dst, _ in installs},
+            provided_libraries(ctx.attr.runtime),
+        )),
+    ]
 
 linux_package = rule(
     doc = "Builds one deb, rpm or apk package from files with nfpm.",
@@ -141,7 +158,7 @@ linux_package = rule(
             executable = True,
             cfg = "exec",
         ),
-    } | single_platform_attrs("linux_package_deploy"),
+    } | IMPORTS_ATTRS | single_platform_attrs("linux_package_deploy"),
 )
 
 def linux_package_deploy(
@@ -165,7 +182,8 @@ def linux_package_deploy(
         tags = None,
         visibility = None,
         testonly = False,
-        target_compatible_with = None):
+        target_compatible_with = None,
+        runtime = []):
     """Builds Linux packages from one binary and publishes them as a draft GitHub release."""
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
     where = " (in " + native.package_name() + ":" + name + ")"
@@ -190,6 +208,7 @@ def linux_package_deploy(
             install_path = install_path or "/usr/bin/" + pkg,
             maintainer = maintainer,
             package = pkg,
+            runtime = runtime,
             version = version,
             **attrs,
         )

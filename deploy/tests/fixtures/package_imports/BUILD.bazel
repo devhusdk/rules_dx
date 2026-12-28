@@ -1,0 +1,205 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
+load("//core:defs.bzl", "starlark_library")
+load("//core:failure_test.bzl", "failure_tests")
+load("//core/testing:defs.bzl", "starlark_test")
+load("//deploy/private:archive.bzl", "archive_deploy")
+load("//deploy/private:linux_package.bzl", "linux_package_deploy")
+load("//deploy/private:native_runtime.bzl", "native_runtime")
+load("//rust:defs.bzl", "rust_test")
+load(":defs.bzl", "import_refusal")
+
+package(default_testonly = True)
+
+_LINUX = ["@platforms//os:linux"]
+
+cc_library(
+    name = "greet",
+    srcs = ["greet.c"],
+    hdrs = ["greet.h"],
+    copts = ["-fPIC"],
+    target_compatible_with = _LINUX,
+)
+
+cc_shared_library(
+    name = "greet_shared",
+    target_compatible_with = _LINUX,
+    deps = [":greet"],
+)
+
+cc_binary(
+    name = "app",
+    srcs = ["app.c"],
+    dynamic_deps = [":greet_shared"],
+    linkopts = ["-Wl,-rpath,$ORIGIN"],
+    target_compatible_with = _LINUX,
+    deps = [":greet"],
+)
+
+native_runtime(
+    name = "greet_app",
+    srcs = [":greet_shared"],
+    notice = "NOTICE.txt",
+    redistribution = "app_local",
+    source = "test build",
+    version = "1.0",
+)
+
+native_runtime(
+    name = "greet_system",
+    provides = ["libgreet_shared.so"],
+    redistribution = "os_supplied",
+    source = "test system",
+    version = "1.0",
+)
+
+native_runtime(
+    name = "greet_build",
+    srcs = [":greet_shared"],
+    redistribution = "build_only",
+    source = "test build",
+    version = "1.0",
+)
+
+_RUNTIMES = {
+    "build": [":greet_build"],
+    "clash": [
+        ":greet_app",
+        ":greet_app_copy",
+    ],
+    "missing": [],
+    "shipped": [":greet_app"],
+    "system": [":greet_system"],
+}
+
+native_runtime(
+    name = "greet_app_copy",
+    srcs = [":greet_shared"],
+    notice = "NOTICE.txt",
+    redistribution = "app_local",
+    source = "test build",
+    version = "1.0",
+)
+
+[
+    archive_deploy(
+        name = case + "_archive",
+        testonly = True,
+        app = ":app",
+        runtime = runtime,
+        tags = [] if case in [
+            "shipped",
+            "system",
+        ] else ["manual"],
+        target_compatible_with = _LINUX,
+    )
+    for case, runtime in _RUNTIMES.items()
+]
+
+[
+    linux_package_deploy(
+        name = case + "-package",
+        testonly = True,
+        binary = ":app",
+        formats = ["deb"],
+        runtime = runtime,
+        tags = [] if case in [
+            "shipped",
+            "system",
+        ] else ["manual"],
+        target_compatible_with = _LINUX,
+        version = "1.0.0",
+    )
+    for case, runtime in _RUNTIMES.items()
+    if case != "clash"
+]
+
+linux_package_deploy(
+    name = "extra-package",
+    testonly = True,
+    binary = ":app",
+    extra_files = {":greet_shared": "/usr/lib/demo/libgreet_shared.so"},
+    formats = ["deb"],
+    target_compatible_with = _LINUX,
+    version = "1.0.0",
+)
+
+build_test(
+    name = "builds_test",
+    target_compatible_with = _LINUX,
+    targets = [
+        ":extra-package_deb",
+        ":shipped-package_deb",
+        ":shipped_archive_archive",
+        ":system-package_deb",
+        ":system_archive_archive",
+    ],
+)
+
+import_refusal(
+    name = "archive_refusal",
+    package = ":missing_archive_stage",
+    target_compatible_with = _LINUX,
+)
+
+import_refusal(
+    name = "package_refusal",
+    package = ":missing-package_deb",
+    target_compatible_with = _LINUX,
+)
+
+starlark_test(
+    name = "missing_library_test",
+    size = "small",
+    file_checks = {
+        ":archive_refusal": """app: not shipped and not a system import: ["libgreet_shared.so"]
+provides = ["libgreet_shared.so"]""",
+        ":package_refusal": """/usr/bin/missing-package: not shipped and not a system import: ["libgreet_shared.so"]
+provides = ["libgreet_shared.so"]""",
+    },
+    mode = "execution",
+    target_compatible_with = _LINUX,
+)
+
+failure_tests(
+    name = "failure_tests",
+    cases = {
+        "archive_build_only_fails": (":build_archive_stage", "greet_build is a compiler/SDK build-only input and cannot ship"),
+        "archive_clash_fails": (":clash_archive_stage", "duplicate member 'libgreet_shared.so' from runtime greet_app_copy"),
+        "package_build_only_fails": (":build-package_deb", "greet_build is a compiler/SDK build-only input and cannot ship"),
+    },
+    target_compatible_with = _LINUX,
+)
+
+rust_test(
+    name = "shipped_archive_verify",
+    crate = "//deploy:verify_test_crate",
+    data = [
+        ":shipped_archive_archive",
+        ":shipped_archive_checksum",
+    ],
+    env = {
+        "DX_ARCHIVE_CHECKSUM": "$(rootpath :shipped_archive_checksum)",
+        "DX_ARCHIVE_MEMBER": "libgreet_shared.so",
+        "DX_ARCHIVE_TARBALL": "$(rootpath :shipped_archive_archive)",
+        "DX_VERIFY_MODE": "archive",
+    },
+    tags = ["no-coverage"],
+    target_compatible_with = _LINUX,
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+        "//tools/testing:dx_testing_artifacts",
+        "@dx_crates//flate2",
+        "@dx_crates//serde_json",
+        "@dx_crates//tar",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+)

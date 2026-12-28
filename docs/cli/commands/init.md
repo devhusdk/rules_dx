@@ -205,6 +205,12 @@ wrote pnpm-workspace.yaml
 - `pnpm-workspace.yaml` lists every project and workspace member. It also holds the settings that pnpm reads there, such as your `overrides`, `resolutions`, `catalog`, `trustedDependencies` and registries. Tokens and passwords are left out.
 - When the root `package.json` has settings that move, dx writes a new one and keeps yours as `package.json.old`. The other `package.json` files stay as they are.
 - dx names each locked version that `pnpm-lock.yaml` does not have, and each package with an install script. pnpm runs an install script only when you list the package under `allowBuilds` in `pnpm-workspace.yaml`.
+- dx reads a `pnpm-lock.yaml` with `lockfileVersion` 9.0. pnpm 8 and older write an older one, and dx then stops with `npm_translate_lock requires lock_version at least 9.0`. Write it again with pnpm 9 or newer, then run `dx init --apply` again:
+
+  ```sh
+  pnpm install --lockfile-only
+  ```
+
 - A binary `bun.lockb` stops the import. Turn it into a `bun.lock` in its folder, then run `dx init --apply` again:
 
   ```sh

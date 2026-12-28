@@ -11,7 +11,6 @@ UV_RUSTC_ENV = {"DX_UV_VERSION": UV_VERSION}
 
 rust_library(
     name = "dx_update",
-    compile_data = ["//perl:pins.json"],
     srcs = [
         "src/accept.rs",
         "src/backend.rs",
@@ -74,6 +73,7 @@ rust_library(
         "src/recovery.rs",
         "src/report.rs",
     ],
+    compile_data = ["//perl:pins.json"],
     rustc_env = UV_RUSTC_ENV,
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",

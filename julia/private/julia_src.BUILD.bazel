@@ -3,7 +3,16 @@ load("@rules_dx//julia/private:julia_src_gen.bzl", "julia_src_gen")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["LICENSE.md"])
+exports_files([
+    "LICENSE.md",
+    "stdlib/Manifest.toml",
+    "stdlib/TOML/benchmark/files/Registry.toml",
+])
+
+filegroup(
+    name = "stdlib_versions",
+    srcs = glob(["stdlib/*.version"]),
+)
 
 _MARCH = select({
     "@platforms//cpu:x86_64": [

@@ -3,6 +3,7 @@
 import re
 import struct
 import sys
+import tomllib
 import zipfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -222,6 +223,28 @@ def interface_line(file: str) -> str:
     return " ".join([stem[:1].upper() + stem[1:], *sorted(submodules(source))])
 
 
+def julia_stdlibs(files: list[str]) -> Iterator[str]:
+    """Yield the name and UUID of each standard library of a Julia source tree."""
+    tables = {
+        Path(file).name: tomllib.loads(Path(file).read_text(encoding="utf-8"))
+        for file in files
+        if file.endswith(".toml")
+    }
+    uuids = {
+        entry["name"]: uuid
+        for uuid, entry in tables["Registry.toml"]["packages"].items()
+    }
+    for name, stanzas in tables["Manifest.toml"]["deps"].items():
+        uuids[name] = stanzas[0]["uuid"]
+    names = set(tables["Manifest.toml"]["deps"]) | {
+        Path(file).name.removesuffix(".version")
+        for file in files
+        if file.endswith(".version")
+    }
+    for name in names:
+        yield f"{name} {uuids[name]}"
+
+
 def collect(mode: str, inputs: list[str]) -> set[str]:
     """Return the lines mode reads from inputs."""
     if mode == "beams":
@@ -229,6 +252,8 @@ def collect(mode: str, inputs: list[str]) -> set[str]:
             Path(beam).name.removeprefix("Elixir.").removesuffix(".beam")
             for beam in inputs
         }
+    if mode == "julia":
+        return set(julia_stdlibs(inputs))
     if mode == "interfaces":
         return {interface_line(file) for file in inputs}
     readers = {"packages": package_names, "members": member_names}
@@ -241,9 +266,7 @@ def collect(mode: str, inputs: list[str]) -> set[str]:
 def main(args: list[str]) -> None:
     """Write the sorted names to the output file."""
     if len(args) < MIN_ARGS:
-        message = (
-            "usage: stdlibgen <packages|members|beams|interfaces> <out> <input>..."
-        )
+        message = "usage: stdlibgen <packages|members|beams|interfaces|julia> <out> <input>..."
         raise SystemExit(message)
     mode, out, *inputs = args
     text = "".join(line + "\n" for line in sorted(collect(mode, inputs)))

@@ -16,6 +16,7 @@ python_binary(
     main = "stdlibgen.py",
     visibility = [
         "//gazelle/elixir:__pkg__",
+        "//gazelle/julia:__pkg__",
         "//gazelle/kotlin:__pkg__",
         "//gazelle/ocaml:__pkg__",
         "//gazelle/scala:__pkg__",

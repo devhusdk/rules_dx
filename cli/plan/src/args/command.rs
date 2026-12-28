@@ -360,7 +360,7 @@ static UPDATE: CommandMeta = CommandMeta {
     name: "update",
     scope_policy: "selector-default-all",
     describe: "update dependencies per set, or widen one package to a version (check by default; --apply writes)",
-    usage: "Usage: dx update [--apply [--prune] [--add-missing]] [--outdated] [--pr [--automerge=none|patch|minor|all] [--min-age=<days>] [--allow-major] [--max-prs=<n>] [--export=<dir>]] [--offline] [selector ...] | <set:package> <version>",
+    usage: "Usage: dx update [--apply [--prune]] [--outdated] [--pr [--automerge=none|patch|minor|all] [--min-age=<days>] [--allow-major] [--max-prs=<n>] [--export=<dir>]] [--offline] [selector ...] | <set:package> <version>",
     scopes: "Scopes: dependency set names, set:package, lock files, files, folders or labels; a file, folder or label selects the whole sets its targets use; bare run takes every set. `<set:package> <version>` widens that one package; `dx add` adds a new one.",
     is_managed: false,
     is_adoption: false,

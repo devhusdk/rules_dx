@@ -175,11 +175,10 @@ Add the package to your manifest, such as `Cargo.toml`, `pyproject.toml` or `pac
 dx generate --apply
 ```
 
-That also updates the locks:
+That also updates the locks, and writes the `<set>.license`, `<set>.security` and `<set>.update` targets of each [dependency set](dependency-sets.md):
 
 - Each `<ecosystem>.lock.json`, `pubspec.lock` and `maven_install.json` that dx writes is brought in step with its manifest. A lock that already matches needs no download.
 - When a file that a `<ecosystem>.lock.json` is made from has merge conflict markers, the lock step fails and names the file and the line. Resolve the conflict, then run it again.
-- Gazelle adds a `<set>_lock_check` target for each of those locks. Building it compares the lock with its manifest, offline. So `dx check`, `dx build` and `bazel build` of a scope that reaches it fail on a stale or missing lock with `lock of <set> is stale; run dx generate --apply`.
 - A `pubspec.lock` or `maven_install.json` that another tool wrote, such as `dart pub get`, counts as stale until one `dx generate --apply`. A `maven_install.json` that rules_jvm_external pins, with `__INPUT_ARTIFACTS_HASH`, is skipped.
 - A lock step that cannot run on your platform is skipped with a `not written` note. Run it on a platform it supports.
 

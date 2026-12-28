@@ -11,6 +11,8 @@ Each finding is one line that names the file, the package and the rule. To fix a
 
 Both commands read your [dependency sets](dependency-sets.md). A dependency set is one lock file plus the manifests it locks, such as `Cargo.lock` and `Cargo.toml`. Neither command changes files in your repo, except with `--accept`. `dx security` downloads advisory data to `.cache/dx/advisory`.
 
+Each set also has a `<set>.security` and a `<set>.license` target, such as `crates.security`. `bazel run //:crates.security` runs `dx security crates`. `bazel build` and `bazel test` do not run them. `dx generate --apply` writes the targets.
+
 More examples:
 
 ```sh

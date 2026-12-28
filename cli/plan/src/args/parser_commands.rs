@@ -873,10 +873,6 @@ fn update_pr_takes_a_scope() {
         (&["update", "--pr", "--outdated"][..], "--outdated"),
         (&["update", "--pr", "--apply"], "--apply"),
         (&["update", "--pr", "--apply", "--prune"], "--prune"),
-        (
-            &["update", "--pr", "--apply", "--add-missing"],
-            "--add-missing",
-        ),
         (&["update", "--pr", "--offline"], "--offline"),
         (&["update", "--pr", "cargo:anyhow", "1.0.0"], "<version>"),
         (&["update", "--automerge=all"], "--automerge"),
@@ -1009,34 +1005,6 @@ fn add_takes_a_package_a_version_and_a_group() {
     assert!(got.apply);
     assert_eq!(got.group.as_deref(), Some("dev"));
     assert_eq!(got.targets, ["npm:left-pad", "1.3.0"]);
-}
-
-#[test]
-fn update_add_missing_needs_apply_and_network() {
-    let got = parse(&strings(&["update", "--apply", "--add-missing", "cargo"])).expect("add");
-    assert!(got.add_missing && got.apply);
-    assert!(
-        !parse(&strings(&["update", "--apply"]))
-            .expect("apply")
-            .add_missing
-    );
-    for (words, option) in [
-        (
-            &["update", "--add-missing"][..],
-            "--add-missing without --apply",
-        ),
-        (
-            &["update", "--apply", "--add-missing", "--offline"],
-            "--add-missing with --offline",
-        ),
-        (
-            &["update", "--pr", "--apply", "--add-missing"],
-            "--add-missing",
-        ),
-        (&["build", "--add-missing"], "--add-missing"),
-    ] {
-        assert_unsupported(words, option);
-    }
 }
 
 #[test]

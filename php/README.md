@@ -175,12 +175,18 @@ php_test(
 `dx generate` keeps the `config` you set.
 
 The pinned PHPUnit does not read annotations in comments, such as
-`@dataProvider`, `@depends` or `@test`:
+`@dataProvider`, `@depends` or `@test`. A test that gets its arguments from an
+annotation fails with `Too few arguments`. `php_test` also fails, and names the
+method and the attribute to add, when only an annotation says that:
 
-- A test that gets its arguments from an annotation fails with
-  `Too few arguments`.
-- A method that only `@test` marks as a test does not run. Nothing reports it
-  when the class has other tests.
+- a method is a test (`@test`);
+- a method runs around the tests (`@before`, `@after`, `@beforeClass`,
+  `@afterClass`, `@preCondition` or `@postCondition`);
+- a test whose arguments are all optional has data sets (`@dataProvider` or
+  `@testWith`).
+
+Methods from Composer packages are not checked. Other annotations, such as
+`@group`, have no effect, and nothing reports them.
 
 Use the attributes in `PHPUnit\Framework\Attributes` instead. You can keep the
 annotation for an older PHPUnit that you run yourself:

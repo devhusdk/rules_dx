@@ -45,6 +45,7 @@ fn dx_command(root: &Path, home: &Path, args: &[&str]) -> Command {
                 .join("fake-bin")
                 .join(dx_path::host::host_filename("python")),
         )
+        .env("DX_RELEASE_BASE_URL", dx_testing::http::release_base())
         .args(args)
         .arg("--workspace")
         .arg(root)
@@ -336,7 +337,7 @@ fn fresh_clone_regenerates_dx_on_first_command() {
             fs::remove_file(&path).expect("remove file");
         }
     }
-    let out = dx(&root, &home, &["config"]);
+    let out = dx(&root, &home, GENERATE);
     assert_eq!(out.code, 0i32, "{}", out.stderr);
     let after = generated();
     assert_eq!(before, after);
@@ -475,16 +476,16 @@ fn a_registry_of_one_machine_stops_dx_before_bazel_runs() {
     let config = "common:m --registry=file:///mirror\n";
     let with_config: &[&str] = &["generate", "--apply", "--", "--config=m"];
     for (name, home_rc, workspace_rc, user_rc, words, in_home) in [
-        ("lock", MIRROR, "", "", &["lock", "--apply"][..], true),
+        ("update", MIRROR, "", "", &["update", "--apply"][..], true),
         ("generate", MIRROR, "", "", GENERATE, true),
         ("config", config, "", "", with_config, true),
         ("user", "", USER_IMPORT, MIRROR, GENERATE, false),
         (
-            "user-lock",
+            "user-update",
             "",
             USER_IMPORT,
             MIRROR,
-            &["lock", "--apply"][..],
+            &["update", "--apply"][..],
             false,
         ),
     ] {
@@ -522,7 +523,7 @@ fn a_registry_in_an_imported_file_stops_dx_only_when_git_ignores_the_file() {
         let path = dx_test_git::path_with_git([bin]);
         let path_text = path.to_str().expect("utf-8 PATH");
         let env = [("BAZEL_TEST", ""), ("PATH", path_text)];
-        let out = dx_with_env(&root, &home, &["lock", "--apply"], &env);
+        let out = dx_with_env(&root, &home, &["update", "--apply"], &env);
         let line = format!("{}:1", root.join("local.bazelrc").display());
         let stops = !ignored.is_empty();
         assert_eq!(out.code, i32::from(stops), "{name}: {}", out.stderr);
@@ -550,7 +551,10 @@ fn init_works_in_a_folder_that_an_outer_repository_ignores() {
 
 #[test]
 fn a_registry_of_the_workspace_keeps_the_lock_refreshing() {
-    for (name, words) in [("lock", &["lock", "--apply"][..]), ("generate", GENERATE)] {
+    for (name, words) in [
+        ("update", &["update", "--apply"][..]),
+        ("generate", GENERATE),
+    ] {
         let (_guard, root, home) = setup(&format!("adopt-private-{name}"));
         locked_module(&root);
         write(&root.join(".bazelrc"), PRIVATE);

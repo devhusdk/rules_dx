@@ -22,6 +22,7 @@ use super::init_files::Mode;
 use super::pinned_lock::{put_back, refresh_with_pinned_bazel};
 use super::wiring;
 use super::{AdoptEnv, from_adopt, summaries_suppressed};
+use crate::release_override::{self, Releases};
 use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
 use dx_adopt::AdoptError;
@@ -276,6 +277,7 @@ fn plan_module(
     files: &[InitFile],
     licenses: &BTreeSet<String>,
     patches: Option<&[Module]>,
+    releases: Releases<'_>,
 ) -> Result<UserPatches, AdoptError> {
     let on_disk = read_to_string_if_exists(&root.join(MODULE_BAZEL))
         .map_err(|error| AdoptError::path_io(root, &error))?;
@@ -313,6 +315,18 @@ fn plan_module(
         }
         plan.notes.extend(vendored.notes);
         plan.removals = vendored.removals;
+    }
+    let release =
+        release_override::plan(root, &text, releases).map_err(|detail| AdoptError::ModulePin {
+            detail: detail.with_location(Some(Location::new(MODULE_BAZEL))),
+            path: MODULE_BAZEL.to_owned(),
+        })?;
+    match release {
+        release_override::Plan::Keep => {}
+        release_override::Plan::Add(added) => text = added,
+        release_override::Plan::Unpublished(url) => plan.notes.push(format!(
+            "{prefix}{MODULE_BAZEL}: no archive_override for rules_dx, because {url} does not exist; the Bazel Central Registry does not have rules_dx, so add a registry or an override that does"
+        )),
     }
     if text != old {
         plan.edits.push(ModuleEdit {
@@ -366,6 +380,20 @@ fn collect_init_notes(root: &Path) -> Vec<String> {
         .collect()
 }
 
+fn guessed_branch_note(target: &Target, planned: &[InitFile]) -> Option<String> {
+    let caller = planned
+        .iter()
+        .find(|file| file.path == ".github/workflows/ci.yml")?;
+    if target.root.join(&caller.path).exists() {
+        return None;
+    }
+    let branch = dx_adopt::guessed_branch(&target.root)?;
+    Some(format!(
+        "{}{} runs on a push to `{branch}`, which is a guess; if your default branch differs, change `push.branches` in it",
+        target.prefix, caller.path
+    ))
+}
+
 fn placed_under(prefix: &str, error: DxError) -> DxError {
     let place = error.location().map(|place| place.clone().under(prefix));
     error.with_location(place)
@@ -396,6 +424,7 @@ fn locked_pin(root: &Path) -> Result<Option<Vec<u8>>, AdoptError> {
 }
 
 pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: &[Module]) -> i32 {
+    let releases = Releases::of(&env);
     let AdoptEnv {
         workspace,
         runner,
@@ -471,6 +500,7 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
         &planned,
         &licenses,
         builds_before_generate.then_some(patches),
+        releases,
     ) {
         Ok(module) => module,
         Err(error) => {
@@ -479,6 +509,7 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
         }
     };
     let existing = existing_files(&target, &planned, &module);
+    notes.extend(guessed_branch_note(&target, &planned));
     let json = invocation.output == OutputMode::Json;
     if json && let Err(exit) = emit_started(invocation, out) {
         return exit;
@@ -1414,6 +1445,52 @@ mod tests {
     }
 
     #[test]
+    fn init_apply_says_when_the_push_branch_of_ci_is_a_guess() {
+        for (branch, guessed) in [("trunk", true), ("master", false)] {
+            let scratch = dx_test_scratch::tempdir("dx-adopt-init-branch-");
+            let root = scratch.path().to_path_buf();
+            dx_test_git::init_main(&root, &root);
+            drop(dx_test_git::git_ok(
+                &root,
+                &root,
+                &["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")],
+            ));
+            let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
+            assert_eq!(code, 0i32, "{err}");
+            assert_eq!(
+                dx_notes(&err)
+                    .iter()
+                    .any(|note| note.contains("is a guess")),
+                guessed,
+                "{branch}: {err}"
+            );
+            let caller = fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("read");
+            assert!(
+                caller.contains(&format!("branches: [{branch}]")),
+                "{caller}"
+            );
+        }
+    }
+
+    #[test]
+    fn init_apply_says_why_it_could_not_update_a_file() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-unparsable-");
+        let root = scratch.path().to_path_buf();
+        let path = ".devcontainer/devcontainer.json";
+        fs::create_dir_all(root.join(".devcontainer")).expect("dir");
+        fs::write(root.join(path), "{\"image\": }\n").expect("seed");
+        let (_code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
+        let notes = dx_notes(&err);
+        assert!(
+            notes
+                .iter()
+                .any(|note| note.starts_with(path) && note.ends_with("not updated")),
+            "{err}"
+        );
+        assert!(!err.contains(&format!("{path} (absent-only")), "{err}");
+    }
+
+    #[test]
     fn init_notes_a_gitignore_that_hides_dx_config() {
         for hidden in [".dx/\n", "/.dx/bazelrc\n"] {
             let scratch = dx_test_scratch::tempdir("dx-adopt-init-gitignore-config-");
@@ -1770,7 +1847,15 @@ mod tests {
         let module = scratch.path().join("MODULE.bazel");
         fs::create_dir_all(&module).expect("a directory as the module file");
         let ids = BTreeSet::from(["x".to_owned()]);
-        let error = plan_module(scratch.path(), "", &[], &ids, None).expect_err("unreadable");
+        let error = plan_module(
+            scratch.path(),
+            "",
+            &[],
+            &ids,
+            None,
+            crate::release_override::Releases::listing(),
+        )
+        .expect_err("unreadable");
         let message = error.to_string();
         assert!(
             message.starts_with(&format!("cannot read {}: ", module.display())),

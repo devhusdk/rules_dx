@@ -2,6 +2,7 @@ use super::test_support::{
     Harness, RENDERED_E0308, event_codes, events_of_kind, failed_action, finished_event,
     json_events, next_steps, stderr_diagnostics, stderr_file,
 };
+use dx_error::code::ErrorCode;
 use dx_plan::resolve::QueryResult;
 use quality_result::proto::Convergence;
 use quality_result::{decode_validated, encode_validated};
@@ -242,7 +243,7 @@ fn disk_full_text_and_json_agree_on_host_cause_and_exit_36() {
     );
     assert_eq!(
         next_steps(&err),
-        ["free disk space (try `dx worktree prune --apply`) and run the command again."],
+        ["free disk space (try `dx clean --disk --apply`) and run the command again."],
         "{err}"
     );
     let events = json_events(&out);
@@ -289,8 +290,9 @@ fn disk_full_from_a_query_text_and_json_agree_on_host_cause_and_exit_36() {
             "dx: disk_full: query kind('rule', set(\"//src:all-targets\")) failed: \
              Bazel exited 36 with 1.0 MiB free at {}; the disk is full\n  \
              ERROR: no space left\n\
-             next: free disk space (try `dx worktree prune --apply`) and run the command again.\n",
-            text_harness.workspace.display()
+             {}\nnext: free disk space (try `dx clean --disk --apply`) and run the command again.\n",
+            text_harness.workspace.display(),
+            ErrorCode::DiskFull.explanation()
         )
     );
     let events = json_events(&out);

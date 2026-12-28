@@ -64,6 +64,14 @@ astro_test(
     tags = ["manual"],
 )
 
+astro_test(
+    name = "early_exit_subject_test",
+    srcs = ["early_exit.test.js"],
+    node_modules = "//:node_modules",
+    package_json = "//:package_json",
+    tags = ["manual"],
+)
+
 dx_coverage_test(
     name = "component_coverage_test",
     size = "small",
@@ -76,6 +84,7 @@ dx_conformance_suite(
     size = "small",
     binary = ":conformance",
     covered_source = "helper.js",
+    early_exit = {"subject": ":early_exit_subject_test"},
     empty = {
         "subject": ":empty_subject_test",
         "text": "Your test suite must contain at least one test.",
@@ -88,6 +97,10 @@ dx_conformance_suite(
         "compiles": [
             "AstroBuild",
             "DxAstroComponentMeta",
+        ],
+        "given_toolchains": [
+            "cc",
+            "rust",
         ],
         "targets": [
             "//astro/tests/fixtures/app:components",

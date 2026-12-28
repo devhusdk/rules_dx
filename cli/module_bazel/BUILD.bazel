@@ -8,6 +8,7 @@ package(default_visibility = VIS_CLI_TOOLS + [
     "//cc/private/tools/import:__pkg__",
     "//core/modules:__pkg__",
     "//deploy/private/release:__pkg__",
+    "//java/private/tools/lock:__pkg__",
     "//patches:__pkg__",
 ])
 
@@ -26,6 +27,7 @@ rust_library(
         "src/maven.rs",
         "src/parse.rs",
         "src/queries.rs",
+        "src/release.rs",
         "src/repo_names.rs",
         "src/text.rs",
         "src/types.rs",
@@ -52,6 +54,7 @@ rust_test(
         "src/maven.rs",
         "src/parse.rs",
         "src/queries.rs",
+        "src/release.rs",
         "src/repo_names.rs",
         "src/tests/build_edits.rs",
         "src/tests/extensions.rs",
@@ -63,6 +66,7 @@ rust_test(
         "src/tests/mod.rs",
         "src/tests/overrides.rs",
         "src/tests/queries.rs",
+        "src/tests/release.rs",
         "src/tests/values.rs",
         "src/tests/version_edits.rs",
         "src/text.rs",

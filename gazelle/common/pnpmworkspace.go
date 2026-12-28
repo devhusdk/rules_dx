@@ -8,6 +8,7 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -114,6 +115,72 @@ func parentDir(dir string) string {
 	return ""
 }
 
+const typeScriptPackage = "typescript"
+
+func LockedTypeScript5(c *config.Config, rel string) (string, bool, error) {
+	for dir := rel; ; dir = parentDir(dir) {
+		file := path.Join(dir, npmLockFile)
+		locked, err := HasManifest(c, file)
+		if err != nil {
+			return "", false, err
+		}
+		if locked {
+			before6, readErr := locksTypeScriptBefore6(c, file, strings.TrimPrefix(strings.TrimPrefix(rel, dir), "/"))
+			return file, before6, readErr
+		}
+		if dir == "" {
+			return "", false, nil
+		}
+	}
+}
+
+func locksTypeScriptBefore6(c *config.Config, file, rel string) (bool, error) {
+	majors := map[string][]int{}
+	err := readPnpmLock(c, file, func(lock pnpmLockLinks) {
+		for importer, sections := range lock.Importers {
+			if importer == "." {
+				importer = ""
+			}
+			for _, section := range []map[string]pnpmResolved{sections.Dependencies, sections.DevDependencies, sections.OptionalDependencies} {
+				version, _, _ := strings.Cut(section[typeScriptPackage].Version, ".")
+				if major, err := strconv.Atoi(version); err == nil {
+					majors[importer] = append(majors[importer], major)
+				}
+			}
+		}
+	})
+	if err != nil {
+		return false, err
+	}
+	var found []int
+	for dir := rel; ; dir = parentDir(dir) {
+		if found = majors[dir]; len(found) > 0 || dir == "" {
+			break
+		}
+	}
+	if len(found) == 0 {
+		for _, importer := range majors {
+			found = append(found, importer...)
+		}
+	}
+	return len(found) > 0 && slices.Max(found) < 6, nil
+}
+
+func readPnpmLock(c *config.Config, file string, visit func(pnpmLockLinks)) error {
+	return ReadManifest(c.RepoRoot, file, func(content []byte) error {
+		decoder := yaml.NewDecoder(bytes.NewReader(content))
+		for {
+			var lock pnpmLockLinks
+			if err := decoder.Decode(&lock); errors.Is(err, io.EOF) {
+				return nil
+			} else if err != nil {
+				return err
+			}
+			visit(lock)
+		}
+	})
+}
+
 type npmLinks struct {
 	dirs map[string]bool
 	err  error
@@ -136,24 +203,15 @@ func readNpmLinks(c *config.Config, dir string) npmLinks {
 	if locked, err := HasManifest(c, path.Join(dir, npmLockFile)); !locked {
 		return npmLinks{dirs, err}
 	}
-	err := ReadManifest(c.RepoRoot, path.Join(dir, npmLockFile), func(content []byte) error {
-		decoder := yaml.NewDecoder(bytes.NewReader(content))
-		for {
-			var lock pnpmLockLinks
-			if err := decoder.Decode(&lock); errors.Is(err, io.EOF) {
-				return nil
-			} else if err != nil {
-				return err
-			}
-			for importer, sections := range lock.Importers {
-				for _, section := range []map[string]pnpmResolved{sections.Dependencies, sections.DevDependencies, sections.OptionalDependencies} {
-					for _, resolved := range section {
-						version, _, _ := strings.Cut(resolved.Version, "(")
-						if target, ok := strings.CutPrefix(version, "link:"); ok {
-							dirs[path.Join(dir, importer, target)] = true
-						} else if local, found := strings.CutPrefix(version, "file:"); found {
-							dirs[path.Join(dir, local)] = true
-						}
+	err := readPnpmLock(c, path.Join(dir, npmLockFile), func(lock pnpmLockLinks) {
+		for importer, sections := range lock.Importers {
+			for _, section := range []map[string]pnpmResolved{sections.Dependencies, sections.DevDependencies, sections.OptionalDependencies} {
+				for _, resolved := range section {
+					version, _, _ := strings.Cut(resolved.Version, "(")
+					if target, ok := strings.CutPrefix(version, "link:"); ok {
+						dirs[path.Join(dir, importer, target)] = true
+					} else if local, found := strings.CutPrefix(version, "file:"); found {
+						dirs[path.Join(dir, local)] = true
 					}
 				}
 			}
@@ -188,54 +246,18 @@ type npmWorkspace struct {
 func readNpmWorkspace(c *config.Config, dir string) npmWorkspace {
 	var patterns []string
 	err := ReadManifest(c.RepoRoot, path.Join(dir, "pnpm-workspace.yaml"), func(content []byte) error {
-		patterns = workspacePatterns(string(content))
-		return nil
+		var declared struct {
+			Packages []string `yaml:"packages"`
+		}
+		err := yaml.Unmarshal(content, &declared)
+		patterns = declared.Packages
+		return err
 	})
 	if err != nil {
 		return npmWorkspace{err: err}
 	}
 	pkg, err := readPackageJSON(c, path.Join(dir, npmManifestFile))
 	return npmWorkspace{append(patterns, pkg.Workspaces...), err}
-}
-
-func workspacePatterns(yaml string) []string {
-	var patterns []string
-	inPackages := false
-	for line := range strings.SplitSeq(yaml, "\n") {
-		trimmed := strings.TrimSpace(line)
-		switch {
-		case strings.HasPrefix(line, "packages:"):
-			rest := strings.TrimSpace(cutComment(strings.TrimPrefix(line, "packages:")))
-			inPackages = false
-			if after, ok := strings.CutPrefix(rest, "["); ok {
-				for part := range strings.SplitSeq(strings.TrimSuffix(after, "]"), ",") {
-					if item := cleanWorkspaceItem(part); item != "" {
-						patterns = append(patterns, item)
-					}
-				}
-			} else {
-				inPackages = true
-			}
-		case inPackages && strings.HasPrefix(trimmed, "- "):
-			if item := cleanWorkspaceItem(trimmed[2:]); item != "" {
-				patterns = append(patterns, item)
-			}
-		case inPackages && trimmed != "" && !strings.HasPrefix(trimmed, "#") && !strings.HasPrefix(line, " "):
-			inPackages = false
-		}
-	}
-	return patterns
-}
-
-func cutComment(s string) string {
-	if before, _, ok := strings.Cut(s, " #"); ok {
-		return before
-	}
-	return s
-}
-
-func cleanWorkspaceItem(s string) string {
-	return strings.Trim(strings.TrimSpace(cutComment(s)), `'"`)
 }
 
 func matchesWorkspace(patterns []string, rel string) bool {

@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_html_lychee_flutter_base_href
+capability LINT
+stages 1
+stage lychee classes=html sources=matrix/flutter_web/index.html
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING lychee broken-link matrix/flutter_web/index.html 44 44 fixable=false "matrix/flutter_web/missing.html: File not found. Check if file exists and path is correct"
+terminal 1
+terminal WARNING lychee broken-link matrix/flutter_web/index.html 44 44 fixable=false "matrix/flutter_web/missing.html: File not found. Check if file exists and path is correct"
+replacements 0

@@ -3,6 +3,11 @@ load("//go:defs.bzl", "go_library", "go_test")
 
 package(default_testonly = True)
 
+exports_files([
+    "repo/BUILD.bazel",
+    "repo/MODULE.bazel",
+])
+
 go_library(
     name = "third_party",
     srcs = ["wrap.go"],

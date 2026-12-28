@@ -1,6 +1,7 @@
 """The bicep hub: one repository whose packages are the locked Bicep registry modules."""
 
 load("//core:fetch.bzl", "fetch_pinned")
+load("//core:package_metadata.bzl", "with_package_metadata", "write_locked_metadata")
 
 visibility(["//bicep", "//bicep/tests"])
 
@@ -77,7 +78,7 @@ def _package_files(rctx, package):
     if found != layer:
         _fail("%s: manifest names the layer %s, the lock %s" % (name, found, layer))
     rctx.file(directory + "/metadata", json.encode_indent({"manifestDigest": manifest}, indent = "  "))
-    rctx.file(name + "/BUILD.bazel", _PACKAGE_BUILD.format(target = repr(name.rpartition("/")[2])))
+    rctx.file(name + "/BUILD.bazel", with_package_metadata(_PACKAGE_BUILD.format(target = repr(name.rpartition("/")[2])), [name]))
 
 _PACKAGE_BUILD = """load("@rules_dx//bicep:defs.bzl", "bicep_registry_module")
 
@@ -89,8 +90,10 @@ bicep_registry_module(
 """
 
 def _hub_impl(rctx):
-    for package in json.decode(rctx.attr.lock)["packages"]:
+    packages = json.decode(rctx.attr.lock)["packages"]
+    for package in packages:
         _package_files(rctx, package)
+    write_locked_metadata(rctx, "bicep", packages)
     rctx.file("BUILD.bazel", "")
     return rctx.repo_metadata(reproducible = True)
 

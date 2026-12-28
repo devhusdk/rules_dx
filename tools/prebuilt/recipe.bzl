@@ -1,9 +1,11 @@
 """Builds each prebuilt tool's shipped bytes in one fixed configuration, beside its source bundle, licence texts and SOURCE manifest."""
 
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+load("@dart_analyzer_source_files_upstream//:source_packages.bzl", DART_ANALYZER_KEY = "SOURCE_KEY")
 load("@dx_prebuilt//:prebuilt.bzl", "PREBUILT")
 load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES_KEY")
 load("@package_metadata//providers:package_metadata_info.bzl", "PackageMetadataInfo")
-load("//cli/prebuilt:tools.bzl", "ARCHIVES", "JAR_TOOLS", "PREBUILT_TOOLS", "TOOLS", "asset_name", "deploy_jar")
+load("//cli/prebuilt:tools.bzl", "ANY_HOST", "ARCHIVES", "JAR_TOOLS", "PREBUILT_TOOLS", "TOOLS", "archive_host", "asset_name", "deploy_jar")
 load("//config:runtime_reset.bzl", "transition_settings")
 load("//core:package_metadata.bzl", "license_text_name")
 load("//core:platform_key.bzl", "platform_constraints")
@@ -11,11 +13,10 @@ load("//core/modules:platforms.bzl", "MIN_OS_FLOOR", "PLATFORMS")
 load("//d/private/toolchain:pins.bzl", "LDC_RUNTIME_KEY")
 load("//deploy/private/release:inventory.bzl", "crate_name_tag")
 load("//fortran/private/toolchain:pins.bzl", "FLANG_RT")
+load("//ruby/private:portable.bzl", "STRIPPED_KEY")
 load(":pin.bzl", "pinned_file", "prebuilt_pin_test")
 
 visibility("private")
-
-ANY_HOST = "linux_x86_64"
 
 FIXED_SETTINGS = {
     "host_compilation_mode": "opt",
@@ -43,6 +44,10 @@ FAMILIES = {
 }
 
 ARCHIVE_BUILDS = {
+    "dart_analyzer": struct(
+        key = DART_ANALYZER_KEY,
+        src = ":dart_analyzer",
+    ),
     "flang_rt": struct(
         key = FLANG_RT["sha256"],
         src = ":flang_rt",
@@ -55,11 +60,17 @@ ARCHIVE_BUILDS = {
         key = PREBUILT_RUNTIMES_KEY,
         src = "@llvm//prebuilt/runtimes:{platform}",
     ),
+    "portable_ruby": struct(
+        key = STRIPPED_KEY,
+        src = ":stripped_ruby_{platform}",
+    ),
     "source_files": struct(
         key = "",
         src = ":source_files",
     ),
 }
+
+_TOOLS_FLAG = str(Label(":tools"))
 
 _EXTRA_EXECUTION_PLATFORMS = "//command_line_option:extra_execution_platforms"
 
@@ -69,13 +80,14 @@ _HOST_PLATFORM = "//command_line_option:host_platform"
 
 def _recipe_transition_impl(settings, attr):
     return transition_settings(FIXED_SETTINGS) | {
+        _TOOLS_FLAG: [],
         _EXTRA_EXECUTION_PLATFORMS: ([str(settings[_HOST_PLATFORM])] + attr.exec_platforms if attr.exec_platforms else []) + settings[_EXTRA_EXECUTION_PLATFORMS],
     }
 
 _recipe_transition = transition(
     implementation = _recipe_transition_impl,
     inputs = [_EXTRA_EXECUTION_PLATFORMS, _HOST_PLATFORM],
-    outputs = transition_settings(FIXED_SETTINGS).keys() + [_EXTRA_EXECUTION_PLATFORMS],
+    outputs = transition_settings(FIXED_SETTINGS).keys() + [_EXTRA_EXECUTION_PLATFORMS, _TOOLS_FLAG],
 )
 
 _GHC_MINGW = str(Label("//haskell/private/toolchain:ghc_mingw"))
@@ -95,7 +107,7 @@ RecipeSourcesInfo = provider(
     },
 )
 
-_PREBUILT_KINDS = ["cc_import", "haskell_import"]
+_PREBUILT_KINDS = ["cc_import", "haskell_import", "prebuilt_archive_import"]
 
 _TOOLCHAIN_ATTRS = ["macos_sdkroot", "toolchains"]
 
@@ -249,7 +261,7 @@ _recipe = rule(
     cfg = _recipe_transition,
     attrs = {
         "build": attr.label(mandatory = True, cfg = "exec", doc = "The _build target of the recipe."),
-        "exec_platforms": attr.string_list(doc = "Execution platforms registered ahead of the others, after the host."),
+        "exec_platforms": attr.string_list(doc = "Execution platforms registered ahead of the others, after the host. Every Linux recipe names the same one, so the recipes share the tools they build."),
     },
 )
 
@@ -268,9 +280,8 @@ def recipe_name(tool, key):
     """Returns the name of tool's recipe on the platform key."""
     return "{}_{}".format(tool, key)
 
-def archive_host(platform):
-    """Returns the platform key an archive for platform builds on: a Mac for the Apple SDK, ANY_HOST otherwise."""
-    return "macos_arm64" if platform.startswith("macos_") else ANY_HOST
+def _exec_platforms(key):
+    return [str(Label("//tools/platforms:{}_musl".format(key)))] if PLATFORMS[key]["os"] == "linux" else []
 
 def _pin_test(recipe, asset, pin_name, platform, target_compatible_with, key = ""):
     pin = pinned_file(PREBUILT, pin_name, platform)
@@ -287,13 +298,33 @@ def _pin_test(recipe, asset, pin_name, platform, target_compatible_with, key = "
         target_compatible_with = target_compatible_with,
     )
 
+def _recipe_set_impl(ctx):
+    wanted = ctx.attr._tools[BuildSettingInfo].value
+    unknown = [tool for tool in wanted if tool not in PREBUILT_TOOLS and tool not in ARCHIVES]
+    if unknown:
+        fail("{}: no recipe builds {}".format(_TOOLS_FLAG, ", ".join(unknown)))
+    return [DefaultInfo(files = depset(transitive = [
+        recipe[DefaultInfo].files
+        for recipe, tool in ctx.attr.recipes.items()
+        if not wanted or tool in wanted
+    ]))]
+
+_recipe_set = rule(
+    implementation = _recipe_set_impl,
+    doc = "The files of the recipes whose tool the tools flag names, or of every recipe when it names none.",
+    attrs = {
+        "recipes": attr.label_keyed_string_dict(doc = "Recipes and the tool or archive each one builds."),
+        "_tools": attr.label(default = ":tools"),
+    },
+)
+
 def prebuilt_recipes(name):
     """Declares one manual recipe per prebuilt tool or archive and platform it ships for, named <tool>_<key>, and name, the recipes of the host.
 
     Each recipe also gets <recipe>_pin_test, a prebuilt_pin_test, which fails when prebuilt.json does not pin its file.
 
     Args:
-        name: Name of the filegroup of the host's recipes.
+        name: Name of the target that holds the host's recipes.
     """
     by_key = {}
     for tool in PREBUILT_TOOLS:
@@ -306,7 +337,7 @@ def prebuilt_recipes(name):
             recipe = recipe_name(tool, key)
             settings = {k: str(v) for k, v in transition_settings(FIXED_SETTINGS).items()}
             if static:
-                settings["exec_platform"] = str(Label("//tools/platforms:{}_musl".format(key)))
+                settings["exec_platform"] = _exec_platforms(key)[0]
             if build_features:
                 settings["features"] = "+" + ",".join(build_features)
             if ghc_mingw:
@@ -326,7 +357,7 @@ def prebuilt_recipes(name):
                 name = recipe,
                 build = ":" + recipe + "_build",
                 exec_compatible_with = PLATFORMS[key]["libc"]["musl"]["constraints"] if static else [],
-                exec_platforms = [str(Label("//tools/platforms:{}_musl".format(key)))] if static else [],
+                exec_platforms = _exec_platforms(key),
                 tags = ["manual"],
                 target_compatible_with = platform_constraints(key),
             )
@@ -337,7 +368,7 @@ def prebuilt_recipes(name):
                 platform = platform,
                 target_compatible_with = platform_constraints(key),
             )
-            by_key.setdefault(key, []).append(":" + recipe)
+            by_key.setdefault(key, {})[":" + recipe] = tool
     for archive, entry in ARCHIVES.items():
         for platform in entry.platforms:
             host = archive_host(platform)
@@ -356,6 +387,7 @@ def prebuilt_recipes(name):
             _recipe(
                 name = recipe,
                 build = ":" + recipe + "_build",
+                exec_platforms = _exec_platforms(host),
                 tags = ["manual"],
                 target_compatible_with = platform_constraints(host),
             )
@@ -367,11 +399,11 @@ def prebuilt_recipes(name):
                 platform = platform,
                 target_compatible_with = platform_constraints(host),
             )
-            by_key.setdefault(host, []).append(":" + recipe)
+            by_key.setdefault(host, {})[":" + recipe] = archive
     for key in by_key:
         native.config_setting(name = key, constraint_values = platform_constraints(key))
-    native.filegroup(
+    _recipe_set(
         name = name,
-        srcs = select({":" + key: recipes for key, recipes in sorted(by_key.items())} | {"//conditions:default": []}),
+        recipes = select({":" + key: recipes for key, recipes in sorted(by_key.items())} | {"//conditions:default": {}}),
         tags = ["manual"],
     )

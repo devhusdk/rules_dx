@@ -509,6 +509,30 @@ func LockedPackage(c *config.Config, ecosystem, name string) []label.Label {
 	return nil
 }
 
+func SoleLockedPackage(c *config.Config, ecosystem, name string) (label.Label, bool) {
+	order, problem := sourcesFor(c, ecosystem)
+	if problem != "" || order.defaultUnknown != "" {
+		return label.NoLabel, false
+	}
+	for _, sources := range order.groups {
+		var found []label.Label
+		for _, src := range sources {
+			lock, locked := src.Manifest.(*lockManifest)
+			if !locked {
+				continue
+			}
+			if _, known := lock.empty[lock.key(name)]; known {
+				labels, _ := src.imported([]label.Label{lock.label(src.Repo, lock.key(name))}, "")
+				found = append(found, labels...)
+			}
+		}
+		if len(found) > 0 {
+			return found[0], len(found) == 1
+		}
+	}
+	return label.NoLabel, false
+}
+
 func externalProviders(c *config.Config, ecosystem, name string) []label.Label {
 	order, problem := sourcesFor(c, ecosystem)
 	if problem != "" || order.defaultUnknown != "" {

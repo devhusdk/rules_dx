@@ -1,0 +1,23 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//swift:defs.bzl", "swift_library", "swift_test")
+
+package(default_testonly = True)
+
+swift_library(
+    name = "language_mode",
+    srcs = ["counter.swift"],
+    language_mode = "5",
+    module_name = "LanguageMode",
+)
+
+swift_test(
+    name = "language_mode_test",
+    srcs = ["counter_test.swift"],
+    language_mode = "5",
+    deps = [":language_mode"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

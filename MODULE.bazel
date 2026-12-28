@@ -207,6 +207,7 @@ _LLVM_RUNTIMES_PATCHES = [
     "//patches/llvm:unused_runtime_link_args.patch",
     "//patches/llvm:with_cfg_no_java_rules.patch",
     "//patches/llvm:clang_cl_runtime_flags.patch",
+    "//patches/llvm:wide_stdio_record.patch",
 ]
 
 # floor: equals tested
@@ -219,6 +220,7 @@ single_version_override(
         "//patches/llvm:target_system_name.patch",
         "//patches/llvm:prebuilt_runtimes_newer_glibc.patch",
         "//patches/llvm:tools_no_rules_python.patch",
+        "//patches/llvm:msvc_sancov_sections.patch",
     ],
     version = "0.8.28",
 )
@@ -356,9 +358,11 @@ single_version_override(
         "//patches:rules_go/cc_common_bzl_library.patch",
         "//patches:rules_go/registered_toolchains_lazy.patch",
         "//patches:rules_go/stdlib_path_mapping.patch",
+        "//patches:rules_go/stdlib_listed_packages.patch",
         "//patches:rules_go/empty_test_fails.patch",
         "//patches:rules_go/premature_exit.patch",
         "//patches:rules_go/cgo_toolchain_when_needed.patch",
+        "//patches:rules_go/windows_cdep_runfiles.patch",
         "//patches:rules_go/proto_deps_replace_compiler_deps.patch",
         "//patches:rules_go/go_sdk_from_any_module.patch",
         "//patches:rules_go/nogo_from_rules_dx.patch",
@@ -436,13 +440,11 @@ go_repository = use_repo_rule("@gazelle//internal:go_repository.bzl", "go_reposi
 go_repository(
     name = "com_github_odvcencio_gotreesitter",
     importpath = "github.com/odvcencio/gotreesitter",
-    patch_args = ["-p1"],
-    patches = ["//patches:gotreesitter/no_generated_package_info.patch"],
     sum = "h1:dV+ToYtz58Kn6jnVko71TvwQeWPVIL9qnup2zA9axbU=",
     version = "v0.59.0",
 )
 
-use_repo(gazelle_go_deps, "cc_mvdan_gofumpt", "co_honnef_go_tools", "com_github_bazelbuild_buildtools", "com_github_google_go_cmp", "com_github_kisielk_errcheck", "com_github_nishanths_exhaustive", "com_github_oapi_codegen_oapi_codegen_v2", "com_github_oapi_codegen_runtime", "com_github_pelletier_go_toml_v2", "com_github_pmezard_go_difflib", "com_github_polyfloyd_go_errorlint", "com_github_rogpeppe_go_internal", "com_github_ryanrolds_sqlclosecheck", "com_github_sonatard_noctx", "com_github_tailscale_hujson", "com_github_timakin_bodyclose", "com_github_yuin_goldmark", "in_yaml_go_yaml_v3", "org_golang_google_grpc", "org_golang_google_protobuf", "org_golang_x_exp", "org_golang_x_exp_typeparams", "org_golang_x_mod", "org_golang_x_net", "org_golang_x_tools")
+use_repo(gazelle_go_deps, "cc_mvdan_gofumpt", "co_honnef_go_tools", "com_github_bazelbuild_buildtools", "com_github_google_go_cmp", "com_github_kisielk_errcheck", "com_github_nishanths_exhaustive", "com_github_oapi_codegen_oapi_codegen_v2", "com_github_oapi_codegen_runtime", "com_github_pelletier_go_toml_v2", "com_github_pmezard_go_difflib", "com_github_polyfloyd_go_errorlint", "com_github_rogpeppe_go_internal", "com_github_ryanrolds_sqlclosecheck", "com_github_sonatard_noctx", "com_github_tailscale_hujson", "com_github_timakin_bodyclose", "com_github_yuin_goldmark", "in_yaml_go_yaml_v3", "org_golang_google_grpc", "org_golang_google_protobuf", "org_golang_x_exp_typeparams", "org_golang_x_mod", "org_golang_x_net", "org_golang_x_tools")
 
 actionlint_go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps", dev_dependency = True)
 actionlint_go_deps.module(
@@ -518,6 +520,11 @@ go_deps.module(
     version = "v0.9.1",
 )
 go_deps.module(
+    path = "github.com/mattn/go-sqlite3",
+    sum = "h1:JD12Ag3oLy1zQA+BNn74xRgaBbdhbNIDYvQUEuuErjs=",
+    version = "v1.14.32",
+)
+go_deps.module(
     path = "google.golang.org/protobuf",
     sum = "h1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fwxc=",
     version = "v1.36.12",
@@ -551,7 +558,7 @@ go_deps.module(
     sum = "h1:cld7bVBlRl50y3P0xk8sJHwwJGrV9w1Nl2dBJV9SHvs=",
     version = "v0.45.0",
 )
-use_repo(go_deps, "com_github_pkg_errors", reexported_grpc = "org_golang_google_grpc", reexported_protobuf = "org_golang_google_protobuf")
+use_repo(go_deps, "com_github_mattn_go_sqlite3", "com_github_pkg_errors", reexported_grpc = "org_golang_google_grpc", reexported_protobuf = "org_golang_google_protobuf")
 
 bazel_dep(name = "go_deps_reexport", dev_dependency = True)
 local_path_override(
@@ -1288,11 +1295,17 @@ dx_licenses_dev.accept(ids = [
 sbom_schemas = use_extension("//cli/sbom/schema:extensions.bzl", "sbom_schemas")
 use_repo(sbom_schemas, "dx_sbom_schemas")
 
+permissive_licenses = use_extension("//cli/audit/permissive:extensions.bzl", "permissive_licenses")
+use_repo(permissive_licenses, "dx_blueoak_licenses")
+
 dx_source_files = use_extension("//cli/prebuilt:source_files.bzl", "dx_source_files")
 use_repo(dx_source_files, "dx_source_files", "dx_source_index")
 
 source_file_set = use_extension("//tools/prebuilt:source_files.bzl", "source_file_set", dev_dependency = True)
 use_repo(source_file_set, "dx_source_file_set")
+
+stripped_archive_inputs = use_extension("//tools/prebuilt:stripped_archive_inputs.bzl", "stripped_archive_inputs", dev_dependency = True)
+use_repo(stripped_archive_inputs, "dx_ruby_prebuilt_inputs")
 
 inventory_texts = use_extension("//deploy/private/release:inventory_texts.bzl", "inventory_texts", dev_dependency = True)
 use_repo(inventory_texts, "dx_inventory_texts")
@@ -1451,6 +1464,22 @@ dx_pins.data(
     name = "dx_d",
     pins = "//d:pins.json",
 )
+dx_pins.archive(
+    name = "dx_ex_fuzz",
+    build = "//elixir/private/fuzz:ex_fuzz.BUILD.bazel",
+    patches = ["//patches:ex_fuzz/nif_path.patch"],
+    pins = "//elixir:pins.json",
+)
+dx_pins.archive(
+    name = "dx_ex_fuzz_nif__linux_arm64",
+    build = "//elixir/private/fuzz:ex_fuzz_nif.BUILD.bazel",
+    pins = "//elixir:pins.json",
+)
+dx_pins.archive(
+    name = "dx_ex_fuzz_nif__linux_x86_64",
+    build = "//elixir/private/fuzz:ex_fuzz_nif.BUILD.bazel",
+    pins = "//elixir:pins.json",
+)
 dx_pins.data(
     name = "dx_elixir",
     pins = "//elixir:pins.json",
@@ -1550,6 +1579,16 @@ dx_pins.archive(
     pins = "//lua:pins.json",
 )
 dx_pins.archive(
+    name = "dx_atheris",
+    build = "//python/private:atheris.BUILD.bazel",
+    pins = "//python:pins.json",
+)
+dx_pins.archive(
+    name = "dx_pybind11",
+    build = "//python/private:pybind11.BUILD.bazel",
+    pins = "//python:pins.json",
+)
+dx_pins.archive(
     name = "dx_luzer",
     build = "//lua/private:luzer.BUILD.bazel",
     patches = [
@@ -1611,66 +1650,6 @@ dx_pins.archive(
 dx_pins.archive(
     name = "dx_gradle_wrapper",
     pins = "//java:pins.json",
-)
-dx_pins.archive(
-    name = "dx_java17_classes_linux_arm64",
-    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
-    pins = "//java:pins.json",
-    required = [
-        "lib/jrt-fs.jar",
-        "lib/modules",
-        "release",
-    ],
-)
-dx_pins.archive(
-    name = "dx_java17_classes_linux_x86_64",
-    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
-    pins = "//java:pins.json",
-    required = [
-        "lib/jrt-fs.jar",
-        "lib/modules",
-        "release",
-    ],
-)
-dx_pins.archive(
-    name = "dx_java17_classes_macos_arm64",
-    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
-    pins = "//java:pins.json",
-    required = [
-        "lib/jrt-fs.jar",
-        "lib/modules",
-        "release",
-    ],
-)
-dx_pins.archive(
-    name = "dx_java17_classes_macos_x86_64",
-    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
-    pins = "//java:pins.json",
-    required = [
-        "lib/jrt-fs.jar",
-        "lib/modules",
-        "release",
-    ],
-)
-dx_pins.archive(
-    name = "dx_java17_classes_windows_arm64",
-    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
-    pins = "//java:pins.json",
-    required = [
-        "lib/jrt-fs.jar",
-        "lib/modules",
-        "release",
-    ],
-)
-dx_pins.archive(
-    name = "dx_java17_classes_windows_x86_64",
-    build = "//java/private/toolchain:java17_classes.BUILD.bazel",
-    pins = "//java:pins.json",
-    required = [
-        "lib/jrt-fs.jar",
-        "lib/modules",
-        "release",
-    ],
 )
 dx_pins.archive(
     name = "dx_javabuilder_blaze_javac_main",
@@ -1820,7 +1799,10 @@ dx_pins.archive(
         "//patches:libfuzzer_dotnet/segment_size.patch",
     ],
     pins = "//dotnet:pins.json",
-    required = ["libfuzzer-dotnet.cc"],
+    required = [
+        "libfuzzer-dotnet.cc",
+        "libfuzzer-dotnet-windows.cc",
+    ],
 )
 dx_pins.archive(
     name = "rules_dotnet",
@@ -1843,6 +1825,7 @@ dx_pins.archive(
         "//patches:rules_dotnet/nupkg_once_extracted.patch",
         "//patches:rules_dotnet/package_interceptors.patch",
         "//patches:rules_dotnet/program_deps_json.patch",
+        "//patches:rules_dotnet/package_metadata.patch",
     ],
     pins = "//dotnet:pins.json",
     starlark = "BUILD.bazel",
@@ -1867,6 +1850,7 @@ dx_pins.archive(
         "//patches:rules_perl/toolchain_type_alias.patch",
         "//patches:rules_perl/macos_pod.patch",
         "//patches:rules_perl/empty_test_fails.patch",
+        "//patches:rules_perl/build_scripts.patch",
     ],
     pins = "//perl:pins.json",
     starlark = "BUILD.bazel",
@@ -2170,6 +2154,7 @@ dx_pins.archive(
         "//patches:rules_haskell/cabal_llvm_backend.patch",
         "//patches:rules_haskell/binary_cabal_data.patch",
         "//patches:rules_haskell/cabal_header_paths.patch",
+        "//patches:rules_haskell/shared_link_no_pie.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -2184,6 +2169,7 @@ dx_pins.archive(
     name = "dx_elvis_core",
     build = "//erlang/private:elvis_core.BUILD.bazel",
     dropped = ["src/elvis_core.app.src"],
+    patches = ["//patches:elvis_core/groups_without_files.patch"],
     pins = "//erlang:pins.json",
 )
 dx_pins.archive(
@@ -2246,6 +2232,7 @@ dx_pins.archive(
         "//patches:rules_julia/fixed_working_directory.patch",
         "//patches:rules_julia/package_extensions.patch",
         "//patches:rules_julia/omit_deps.patch",
+        "//patches:rules_julia/package_metadata.patch",
         "//patches:rules_julia/package_cpu_target.patch",
         "//patches:rules_julia/runtime_directories.patch",
         "//patches:rules_julia/link_time.patch",
@@ -2258,6 +2245,7 @@ dx_pins.archive(
         "//patches:rules_julia/premature_exit.patch",
         "//patches:rules_julia/image_shards.patch",
         "//patches:rules_julia/image_host_facts.patch",
+        "//patches:rules_julia/anchored_tree.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",
@@ -2463,6 +2451,7 @@ dx_pins.archive(
         "//patches:rules_ruby/preload.patch",
         "//patches:rules_ruby/java_runtime_of_jruby.patch",
         "//patches:rules_ruby/cxx_headers.patch",
+        "//patches:rules_ruby/portable_ruby_urls.patch",
         "//patches:rules_ruby/tools_by_name.patch",
     ],
     pins = "//ruby:pins.json",
@@ -2503,41 +2492,6 @@ dx_pins.archive(
     build = "//deploy/private/tools:nfpm_windows.BUILD.bazel",
     pins = "//deploy/private/pins:pins.json",
     required = ["nfpm.exe"],
-)
-dx_pins.archive(
-    name = "apicompat_tool",
-    build = "//deploy/private/pins:apicompat.BUILD.bazel",
-    key = "apicompat",
-    pins = "//deploy/private/pins:pins.json",
-    required = ["tools/net10.0/any"],
-)
-dx_pins.archive(
-    name = "cargo_semver_checks_linux_arm64",
-    build = "//deploy/private/pins:semver_checks.BUILD.bazel",
-    key = "semver_checks_linux_arm64",
-    pins = "//deploy/private/pins:pins.json",
-    required = ["cargo-semver-checks"],
-)
-dx_pins.archive(
-    name = "cargo_semver_checks_linux_x86_64",
-    build = "//deploy/private/pins:semver_checks.BUILD.bazel",
-    key = "semver_checks_linux_x86_64",
-    pins = "//deploy/private/pins:pins.json",
-    required = ["cargo-semver-checks"],
-)
-dx_pins.archive(
-    name = "cargo_semver_checks_macos_arm64",
-    build = "//deploy/private/pins:semver_checks.BUILD.bazel",
-    key = "semver_checks_macos_arm64",
-    pins = "//deploy/private/pins:pins.json",
-    required = ["cargo-semver-checks"],
-)
-dx_pins.archive(
-    name = "cargo_semver_checks_windows_x86_64",
-    build = "//deploy/private/pins:semver_checks.BUILD.bazel",
-    key = "semver_checks_windows_x86_64",
-    pins = "//deploy/private/pins:pins.json",
-    required = ["cargo-semver-checks.exe"],
 )
 dx_pins.archive(
     name = "conan_linux_arm64",
@@ -2638,11 +2592,6 @@ dx_pins.archive(
     build = "//rust/private:selene.BUILD.bazel",
     license = "MPL-2.0",
     pins = "//rust:pins.json",
-)
-dx_pins.archive(
-    name = "japicmp_jar",
-    key = "japicmp",
-    pins = "//deploy/private/pins:pins.json",
 )
 dx_pins.archive(
     name = "julia_src",
@@ -2775,11 +2724,6 @@ dx_pins.archive(
 )
 use_repo(
     dx_pins,
-    "apicompat_tool",
-    "cargo_semver_checks_linux_arm64",
-    "cargo_semver_checks_linux_x86_64",
-    "cargo_semver_checks_macos_arm64",
-    "cargo_semver_checks_windows_x86_64",
     "conan_linux_arm64",
     "conan_linux_x86_64",
     "conan_macos_arm64",
@@ -2793,6 +2737,7 @@ use_repo(
     "cuda_redistrib_json",
     "dx_archive_starlark",
     "dx_aspnetcore_ref",
+    "dx_atheris",
     "dx_cmake__linux_arm64",
     "dx_cmake__linux_x86_64",
     "dx_cmake__macos_arm64",
@@ -2816,23 +2761,22 @@ use_repo(
     "dx_erlfmt",
     "dx_error_prone",
     "dx_error_prone_dataflow",
+    "dx_ex_fuzz",
+    "dx_ex_fuzz_nif__linux_arm64",
+    "dx_ex_fuzz_nif__linux_x86_64",
     "dx_fantomas",
     "dx_fortran_toolchains",
     "dx_fortran_toolchains__linux_arm64",
     "dx_fortran_toolchains__linux_x86_64",
     "dx_fortran_toolchains__macos_arm64",
+    "dx_fortran_toolchains__windows_arm64",
+    "dx_fortran_toolchains__windows_x86_64",
     "dx_fsharp_core",
     "dx_gazelle_cc",
     "dx_gcc_toolchain",
     "dx_gradle",
     "dx_gradle_wrapper",
     "dx_grpc_csharp_plugin",
-    "dx_java17_classes_linux_arm64",
-    "dx_java17_classes_linux_x86_64",
-    "dx_java17_classes_macos_arm64",
-    "dx_java17_classes_macos_x86_64",
-    "dx_java17_classes_windows_arm64",
-    "dx_java17_classes_windows_x86_64",
     "dx_javabuilder_blaze_javac_main",
     "dx_javabuilder_build_request",
     "dx_javabuilder_jacoco_processor",
@@ -2885,6 +2829,7 @@ use_repo(
     "dx_powershell_toolchains__windows_arm64",
     "dx_powershell_toolchains__windows_x86_64",
     "dx_psscriptanalyzer",
+    "dx_pybind11",
     "dx_sbt_launch",
     "dx_sbt_test_interface",
     "dx_scala3_library_jar",
@@ -2911,7 +2856,6 @@ use_repo(
     "gh_macos_x86_64",
     "gh_windows_arm64",
     "gh_windows_x86_64",
-    "japicmp_jar",
     "julia_src",
     "julia_src_libllvm",
     "julia_src_libllvm_aarch64",
@@ -3054,6 +2998,8 @@ single_version_override(
         "//patches:rules_swift/macos_package_extraction.patch",
         "//patches:rules_swift/no_unused_static_libgcc.patch",
         "//patches:rules_swift/premature_exit.patch",
+        "//patches:rules_swift/macos_fuzz_runtimes.patch",
+        "//patches:rules_swift/vendorless_linux_triple.patch",
     ],
     version = "4.5.0",
 )
@@ -3169,6 +3115,8 @@ single_version_override(
         "//patches:rules_dart/relative_imports_across_targets.patch",
         "//patches:rules_dart/cc_toolchain_when_needed.patch",
         "//patches:rules_dart/premature_exit.patch",
+        "//patches:rules_dart/files_package_metadata.patch",
+        "//patches:rules_dart/trimmed_analyzer_source.patch",
     ],
     version = "0.12.1",
 )
@@ -3187,7 +3135,7 @@ use_repo(
 )
 
 dart_dev = use_extension("//dart:extensions.bzl", "dart", dev_dependency = True)
-use_repo(dart_dev, "dart_analyzer_source")
+use_repo(dart_dev, "dart_analyzer_source", "dart_analyzer_source_files_upstream")
 
 # floor: equals tested
 bazel_dep(name = "rules_flutter", version = "0.4.1")
@@ -3205,6 +3153,7 @@ single_version_override(
         "//patches:rules_flutter/module_aspect_public.patch",
         "//patches:rules_flutter/go_router_pub_extension.patch",
         "//patches:rules_flutter/pub_command_of_rules_dx.patch",
+        "//patches:rules_flutter/windows_arm64_host.patch",
     ],
     version = "0.4.1",
 )
@@ -3296,10 +3245,6 @@ use_repo(pub, "dx_dart_deps", "dx_dart_padded_archive")
 
 pub_tools = use_extension("//dart/private/tools:extensions.bzl", "tool_pub")
 pub_tools.from_lock(
-    name = "dart_apitool_deps",
-    lock = "//dart/private/tools/dart_apitool:pubspec.lock",
-)
-pub_tools.from_lock(
     name = "dx_dart_bench_deps",
     lock = "//dart/private/bench:pubspec.lock",
 )
@@ -3307,7 +3252,7 @@ pub_tools.from_lock(
     name = "dx_dart_fuzz_deps",
     lock = "//dart/private/fuzz:pubspec.lock",
 )
-use_repo(pub_tools, "dart_apitool_deps", "dx_dart_bench_deps", "dx_dart_fuzz_deps")
+use_repo(pub_tools, "dx_dart_bench_deps", "dx_dart_fuzz_deps")
 
 # floor: equals tested
 bazel_dep(name = "toml.bzl", version = "0.5.0")
@@ -3645,6 +3590,18 @@ composer.lock(
 )
 use_repo(composer, php_fixture_vendor = "composer_php.tests.fixtures.composer")
 
+composer.lock(
+    name = "composer_php.tests.fixtures.phpunit9",
+    lock = "//php/tests/fixtures/phpunit9:composer.lock.json",
+)
+use_repo(composer, php_fixture_phpunit9 = "composer_php.tests.fixtures.phpunit9")
+
+composer.lock(
+    name = "composer_php.tests.fixtures.phpunit12",
+    lock = "//php/tests/fixtures/phpunit12:composer.lock.json",
+)
+use_repo(composer, php_fixture_phpunit12 = "composer_php.tests.fixtures.phpunit12")
+
 haskell = use_extension("//haskell:extensions.bzl", "haskell")
 use_repo(
     haskell,
@@ -3658,6 +3615,7 @@ use_repo(
     "dx_haskell_toolchains__linux_x86_64_to_linux_arm64",
     "dx_haskell_toolchains__macos_arm64",
     "dx_haskell_toolchains__macos_arm64_to_linux_arm64",
+    "dx_haskell_toolchains__windows_arm64",
     "dx_haskell_toolchains__windows_x86_64",
 )
 
@@ -3888,6 +3846,7 @@ single_version_override(
         "//patches/rules_py:dep_group_repeated_include.patch",
         "//patches/rules_py:pytest_main_named_files.patch",
         "//patches/rules_py:builtin_wheel_patch.patch",
+        "//patches/rules_py:package_metadata.patch",
     ],
     version = "2.0.0-rc1",
 )
@@ -3915,6 +3874,8 @@ single_version_override(
         "//patches:rules_js/launcher_bindir.patch",
         "//patches:rules_js/windows_hermetic_launcher.patch",
         "//patches:rules_js/native_patch.patch",
+        "//patches:rules_js/package_metadata.patch",
+        "//patches:rules_js/extract_listable_folders.patch",
     ],
     version = "3.6.1",
 )
@@ -3941,6 +3902,7 @@ single_version_override(
         "//patches:aspect_rules_jest/coverage_workspace_paths.patch",
         "//patches:aspect_rules_jest/coverage_configuration.patch",
         "//patches:aspect_rules_jest/coverage_data_deps.patch",
+        "//patches:aspect_rules_jest/coverage_dir.patch",
         "//patches:aspect_rules_jest/imports_in_runfiles.patch",
     ],
     version = "0.26.0",
@@ -4058,7 +4020,7 @@ dx_pins.archive(
         "//patches:hermetic_launcher/windows_console_events.patch",
         "//patches:hermetic_launcher/enclosing_runfiles.patch",
     ],
-    pins = "//python:pins.json",
+    pins = "//core/native_launcher:pins.json",
     starlark = "BUILD.bazel",
 )
 use_repo(dx_pins, "dx_hermetic_launcher")
@@ -4321,6 +4283,11 @@ crate.annotation_select(
     triples = ["x86_64-pc-windows-msvc"],
 )
 crate.annotation(
+    crate = "lcov",
+    repositories = ["dx_crates"],
+    rustc_flags = ["-Copt-level=3"],
+)
+crate.annotation(
     crate = "ring",
     patch_args = ["-p1"],
     patches = [
@@ -4387,6 +4354,7 @@ crate.from_cargo(
         "aarch64-apple-ios",
         "aarch64-apple-ios-sim",
         "aarch64-linux-android",
+        "aarch64-pc-windows-gnullvm",
         "aarch64-pc-windows-msvc",
         "aarch64-unknown-linux-gnu",
         "aarch64-unknown-linux-musl",
@@ -4396,6 +4364,7 @@ crate.from_cargo(
         "x86_64-apple-darwin",
         "x86_64-apple-ios",
         "x86_64-linux-android",
+        "x86_64-pc-windows-gnullvm",
         "x86_64-pc-windows-msvc",
         "x86_64-unknown-linux-gnu",
         "x86_64-unknown-linux-musl",
@@ -4425,6 +4394,7 @@ crate.from_cargo(
         "aarch64-apple-ios",
         "aarch64-apple-ios-sim",
         "aarch64-linux-android",
+        "aarch64-pc-windows-gnullvm",
         "aarch64-pc-windows-msvc",
         "aarch64-unknown-linux-gnu",
         "aarch64-unknown-linux-musl",
@@ -4434,6 +4404,7 @@ crate.from_cargo(
         "x86_64-apple-darwin",
         "x86_64-apple-ios",
         "x86_64-linux-android",
+        "x86_64-pc-windows-gnullvm",
         "x86_64-pc-windows-msvc",
         "x86_64-unknown-linux-gnu",
         "x86_64-unknown-linux-musl",
@@ -4466,6 +4437,7 @@ crate.from_cargo(
         "aarch64-apple-ios",
         "aarch64-apple-ios-sim",
         "aarch64-linux-android",
+        "aarch64-pc-windows-gnullvm",
         "aarch64-pc-windows-msvc",
         "aarch64-unknown-linux-gnu",
         "aarch64-unknown-linux-musl",
@@ -4475,6 +4447,7 @@ crate.from_cargo(
         "x86_64-apple-darwin",
         "x86_64-apple-ios",
         "x86_64-linux-android",
+        "x86_64-pc-windows-gnullvm",
         "x86_64-pc-windows-msvc",
         "x86_64-unknown-linux-gnu",
         "x86_64-unknown-linux-musl",
@@ -4493,6 +4466,7 @@ crate.from_cargo(
         "aarch64-apple-ios",
         "aarch64-apple-ios-sim",
         "aarch64-linux-android",
+        "aarch64-pc-windows-gnullvm",
         "aarch64-pc-windows-msvc",
         "aarch64-unknown-linux-gnu",
         "aarch64-unknown-linux-musl",
@@ -4502,6 +4476,7 @@ crate.from_cargo(
         "x86_64-apple-darwin",
         "x86_64-apple-ios",
         "x86_64-linux-android",
+        "x86_64-pc-windows-gnullvm",
         "x86_64-pc-windows-msvc",
         "x86_64-unknown-linux-gnu",
         "x86_64-unknown-linux-musl",
@@ -4541,6 +4516,7 @@ crate_fixtures.from_cargo(
         "aarch64-apple-ios",
         "aarch64-apple-ios-sim",
         "aarch64-linux-android",
+        "aarch64-pc-windows-gnullvm",
         "aarch64-pc-windows-msvc",
         "aarch64-unknown-linux-gnu",
         "aarch64-unknown-linux-musl",
@@ -4550,6 +4526,7 @@ crate_fixtures.from_cargo(
         "x86_64-apple-darwin",
         "x86_64-apple-ios",
         "x86_64-linux-android",
+        "x86_64-pc-windows-gnullvm",
         "x86_64-pc-windows-msvc",
         "x86_64-unknown-linux-gnu",
         "x86_64-unknown-linux-musl",

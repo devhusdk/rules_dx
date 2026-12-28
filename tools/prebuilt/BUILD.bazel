@@ -1,15 +1,18 @@
+load("@bazel_skylib//rules:common_settings.bzl", "string_list_flag")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "shell_binary", "starlark_library")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files", "strip_prefix")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//cli/prebuilt:tools.bzl", "ARCHIVES")
 load("//core:platform_key.bzl", "only_on")
+load("//ruby/private:portable.bzl", "LINUX_ARCHIVES")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":pin_tests.bzl", "prebuilt_pin_tests")
 load(":recipe.bzl", "ARCHIVE_BUILDS", "prebuilt_recipes")
 load(":recipe_tests.bzl", "recipe_config_tests", "source_mode_tests")
 load(":source_files_tests.bzl", "source_files_tests")
+load(":stripped_archive.bzl", "stripped_archives")
 
 exports_files(
     [
@@ -41,12 +44,26 @@ rust_test(
 )
 
 rust_binary(
+    name = "strip_archive",
+    srcs = ["src/bin/strip_archive.rs"],
+    deps = ["//cli/archive:dx_archive"],
+)
+
+rust_test(
+    name = "strip_archive_test",
+    size = "small",
+    crate = ":strip_archive",
+    deps = ["//cli/archive:dx_archive"],
+)
+
+rust_binary(
     name = "release",
     srcs = ["src/bin/release/main.rs"],
     compile_data = ["//cli/prebuilt:prebuilt_registry"],
     crate_root = "src/bin/release/main.rs",
     rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:prebuilt_registry)"},
     deps = [
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/process_core:dx_process_core",
@@ -59,9 +76,9 @@ write_file(
     testonly = True,
     out = "few_assets_registry.txt",
     content = [
-        "deadnix linux_x86_64 dx-deadnix-linux-x86_64",
-        "deadnix macos_arm64 dx-deadnix-macos-arm64",
-        "maven_resolver any dx-maven-resolver-any.jar",
+        "deadnix linux_x86_64 dx-deadnix-linux-x86_64 linux_x86_64",
+        "deadnix macos_arm64 dx-deadnix-macos-arm64 macos_arm64",
+        "maven_resolver any dx-maven-resolver-any.jar linux_x86_64",
         "",
     ],
 )
@@ -74,6 +91,7 @@ rust_binary(
     crate_root = "src/bin/release/main.rs",
     rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath :few_assets_registry)"},
     deps = [
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/process_core:dx_process_core",
@@ -92,6 +110,7 @@ rust_test(
     crate_root = "src/bin/release/main.rs",
     rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:prebuilt_registry)"},
     deps = [
+        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/process_core:dx_process_core",
@@ -118,11 +137,20 @@ rust_test(
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        "//cli/archive:dx_archive",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
     ],
+)
+
+rust_binary(
+    name = "stage_of_given_recipes",
+    testonly = True,
+    srcs = ["src/bin/stage.rs"],
+    crate_root = "src/bin/stage.rs",
+    deps = ["//cli/path_resolve:dx_path_resolve"],
 )
 
 rust_test(
@@ -131,9 +159,11 @@ rust_test(
     data = [
         "build.sh",
         "stdlib.sh",
+        ":stage_of_given_recipes",
     ],
     env = {
         "DX_PREBUILT_BUILD": "$(rootpath build.sh)",
+        "DX_PREBUILT_STAGE": "$(rootpath :stage_of_given_recipes)",
         "DX_PREBUILT_STDLIB": "$(rootpath stdlib.sh)",
     },
     target_compatible_with = ["@platforms//os:linux"],
@@ -274,6 +304,20 @@ pkg_files(
 ]
 
 pkg_files(
+    name = "dart_analyzer_set",
+    srcs = ["@dart_analyzer_source_files_upstream//:files"],
+    strip_prefix = strip_prefix.from_pkg(),
+    tags = ["manual"],
+)
+
+pkg_tar(
+    name = "dart_analyzer",
+    srcs = [":dart_analyzer_set"],
+    extension = "tar.gz",
+    tags = ["manual"],
+)
+
+pkg_files(
     name = "flang_rt_set",
     srcs = ["@dx_fortran_flang_rt_source//:files"],
     strip_prefix = strip_prefix.from_pkg(),
@@ -294,11 +338,28 @@ pkg_tar(
     tags = ["manual"],
 )
 
+string_list_flag(
+    name = "tools",
+    build_setting_default = [],
+    visibility = ["//visibility:private"],
+)
+
+stripped_archives(
+    name = "stripped_ruby",
+    archives = LINUX_ARCHIVES,
+    repo = "@dx_ruby_prebuilt_inputs",
+)
+
 prebuilt_recipes(name = "recipes")
 
 recipe_config_tests(
     name = "recipe_tests",
     recipes = ":recipes",
+    shared = [
+        ":deadnix_linux_x86_64",
+        ":gopackagesdriver_linux_x86_64",
+        ":llvm_runtimes_linux_x86_64_musl",
+    ],
     tools = [
         "deadnix",
         "flatc",
@@ -327,6 +388,9 @@ starlark_library(
         "source_file_set_repo.bzl",
         "source_files.bzl",
         "source_files_tests.bzl",
+        "stripped_archive.bzl",
+        "stripped_archive_inputs.bzl",
+        "stripped_archive_inputs_repo.bzl",
     ],
     visibility = ["//visibility:public"],
 )

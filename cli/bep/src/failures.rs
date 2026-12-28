@@ -10,7 +10,9 @@ use super::ledger::{configuration_id, non_empty};
 use super::proto::aborted::AbortReason;
 use super::proto::build_event::Payload;
 use super::proto::build_event_id::Id;
-use super::proto::{Aborted, ActionExecuted, File, TargetComplete, TargetConfigured, TestSize};
+use super::proto::{
+    Aborted, ActionExecuted, BuildEvent, File, TargetComplete, TargetConfigured, TestSize,
+};
 use super::{Events, file_uri_to_path};
 
 const CANCELLED: &str = "cancelled";
@@ -390,44 +392,54 @@ pub fn collect_build_failures<R>(reader: R) -> BuildFailures
 where
     R: BufRead,
 {
-    let mut actions: Vec<ActionFailure> = Vec::new();
-    let mut targets: Vec<TargetFailure> = Vec::new();
-    let mut kinds: BTreeMap<String, FailedTargetKind> = BTreeMap::new();
+    let mut scan = FailureScan::default();
     let mut stream = Events::new(reader);
     let mut problem = None;
     loop {
-        let event = match stream.next_event() {
-            Ok(Some((_, event))) => event,
+        match stream.next_event() {
+            Ok(Some((_, event))) => scan.observe(&event),
             Ok(None) => break,
             Err(error) => {
                 problem = Some(error.to_string());
                 break;
             }
-        };
-        let event_id = event.id.and_then(|wrapper| wrapper.id);
-        match (event_id.as_ref(), event.payload) {
+        }
+    }
+    scan.finish(problem.or_else(|| stream.tail_problem()))
+}
+
+#[derive(Default)]
+pub(crate) struct FailureScan {
+    actions: Vec<ActionFailure>,
+    kinds: BTreeMap<String, FailedTargetKind>,
+    targets: Vec<TargetFailure>,
+}
+
+impl FailureScan {
+    pub(crate) fn finish(self, problem: Option<String>) -> BuildFailures {
+        BuildFailures {
+            failures: assemble(&self.actions, self.targets, &self.kinds),
+            problem,
+        }
+    }
+
+    pub(crate) fn observe(&mut self, event: &BuildEvent) {
+        let event_id = event.id.as_ref().and_then(|wrapper| wrapper.id.as_ref());
+        match (event_id, event.payload.as_ref()) {
             (Some(target), Some(Payload::Configured(configured))) => {
-                record_configured(target, &configured, &mut kinds);
+                record_configured(target, configured, &mut self.kinds);
             }
             (identity, Some(Payload::Action(action))) => {
-                record_action(identity, &action, &mut actions);
+                record_action(identity, action, &mut self.actions);
             }
             (Some(target), Some(Payload::Aborted(aborted))) => {
-                record_aborted(target, &aborted, &mut targets);
+                record_aborted(target, aborted, &mut self.targets);
             }
             (Some(target), Some(Payload::Completed(completed))) => {
-                record_completed(target, &completed, &mut targets);
+                record_completed(target, completed, &mut self.targets);
             }
             _ => {}
         }
-    }
-    BuildFailures {
-        failures: assemble(&actions, targets, &kinds),
-        problem: problem.or_else(|| {
-            stream
-                .tail
-                .map(|(event, reason)| format!("event {event}: {reason}"))
-        }),
     }
 }
 

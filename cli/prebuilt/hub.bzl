@@ -6,7 +6,7 @@ load("//core:pins.bzl", "is_sha256")
 load("//core:platform_key.bzl", "exe_name")
 load(":tools.bzl", "ARCHIVES", "DEV_SOURCE_FALLBACK", "DX_ARCHIVE", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name", "deploy_jar", "dx_archive_name", "release_parts")
 
-visibility(["//cli/...", "//d/private/...", "//fortran/private/..."])
+visibility(["//cli/...", "//d/private/...", "//fortran/private/...", "//ruby/private/..."])
 
 KNOWN_OS = ["android", "freebsd", "ios", "linux", "macos", "openbsd", "windows"]
 

@@ -10,21 +10,22 @@ python_library(
 )
 
 python_test(
-    name = "pure_test",
+    name = "test_pure",
     testonly = True,
-    srcs = ["pure_test.py"],
+    srcs = ["test_pure.py"],
     dep_group = "hello",
     imports = ["."],
     deps = [
         ":pure",
         "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
+        "@dx_pypi_fixtures//pytest_benchmark",
     ],
 )
 
 python_test(
-    name = "pure_unittest_test",
-    srcs = ["pure_unittest_test.py"],
+    name = "test_pure_unittest",
+    srcs = ["test_pure_unittest.py"],
     dep_group = "hello",
     imports = ["."],
     runner = "plain",

@@ -1,0 +1,22 @@
+load("@rules_dx//core:defs.bzl", "css_library", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_library")
+
+python_library(
+    name = "shop",
+    srcs = ["__init__.py"],
+    data = ["static/site.css"],
+    imports = [".."],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["static/site.css"],
+    visibility = ["//visibility:public"],
+)

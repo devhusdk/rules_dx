@@ -112,22 +112,25 @@ def python_binary(name, *, srcs = None, main = None, main_module = None, visibil
     srcs = srcs if srcs != None else []
     if main_module == None:
         main = python_main("python_binary", name, main, srcs)
-    entry, upstream_srcs = main, srcs
+    entry = main
     if main_module != None:
-        entry, upstream_srcs = _module_entry(name, main_module, kwargs), srcs + [src for src in [main] if src != None and src not in srcs]
-    dx_wrap_binary(name, _py_binary, _python_forward_binary, upstream_srcs, checks = PYTHON_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = entry), extra_forward_kwargs = emulation | _stubs(kwargs), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
-
-def _module_entry(name, module, kwargs):
-    entry = name + "_main_module.py"
-    write_file(
-        name = name + "_main_module",
-        out = entry,
-        content = [
+        entry = _write_entry(name + "_main_module", [
             "import runpy",
             "",
-            "runpy.run_module({}, run_name=\"__main__\", alter_sys=True)".format(repr(module)),
-            "",
-        ],
+            "runpy.run_module({}, run_name=\"__main__\", alter_sys=True)".format(repr(main_module)),
+        ], kwargs)
+    _declare_binary(name, srcs, main, entry, visibility, emulation, kwargs)
+
+def _declare_binary(name, srcs, main, entry, visibility, emulation, kwargs):
+    upstream_srcs = srcs if entry == main else srcs + [src for src in [main, entry] if src != None and src not in srcs]
+    dx_wrap_binary(name, _py_binary, _python_forward_binary, upstream_srcs, checks = PYTHON_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = entry), extra_forward_kwargs = emulation | _stubs(kwargs), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+
+def _write_entry(name, lines, kwargs):
+    entry = name + ".py"
+    write_file(
+        name = name,
+        out = entry,
+        content = lines + [""],
         tags = dx_upstream_tags(kwargs.get("tags")),
         testonly = kwargs.get("testonly", False),
         visibility = ["//visibility:private"],
@@ -186,12 +189,29 @@ def python_test(name, *, srcs = None, main = None, runner = "pytest", visibility
 
 FUZZ_COMPATIBLE_WITH = select(compat_cases([Label("//core/env:" + platform) for platform in LIMITS["python_fuzz"]["platforms"]], "python_fuzz"))
 
-def python_fuzz_test(name, *, srcs = None, main = None, visibility = None, tags = None, **kwargs):
-    """An atheris fuzz binary plus a runner for dx fuzz. main is name.py, else the single src."""
+def _python_fuzz_binary(name, *, srcs, main, visibility = None, **kwargs):
+    target = native.package_relative_label(main)
+    if target.package != native.package_name() or target.repo_name != native.package_relative_label(":" + name).repo_name:
+        fail("python_fuzz_test //{}:{} main must be a file of its own package, got {}".format(native.package_name(), name, main))
+    entry = _write_entry(name + "_fuzz_main", [
+        "import os",
+        "import runpy",
+        "import sys",
+        "",
+        "import atheris",
+        "",
+        "sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))",
+        "with atheris.instrument_imports():",
+        "    runpy.run_module({}, run_name=\"__main__\", alter_sys=True)".format(repr(target.name.removesuffix(".py").replace("/", "."))),
+    ], kwargs)
+    _declare_binary(name, srcs or [], main, entry, visibility, _x86_64_on_windows_arm64(kwargs), kwargs)
+
+def python_fuzz_test(name, *, srcs = None, main = None, deps = None, visibility = None, tags = None, **kwargs):
+    """An atheris fuzz binary plus a runner for dx fuzz. main is name.py, else the single src. It instruments the modules main imports, and main itself, for coverage. rules_dx builds atheris from source, so deps must not list it."""
     dx_fuzz_test(
         name,
-        python_binary,
-        {"srcs": srcs, "main": python_main("python_fuzz_test", name, main, srcs), "target_compatible_with": FUZZ_COMPATIBLE_WITH},
+        _python_fuzz_binary,
+        {"srcs": srcs, "main": python_main("python_fuzz_test", name, main, srcs), "deps": (deps or []) + [Label("@dx_atheris//:atheris")], "target_compatible_with": FUZZ_COMPATIBLE_WITH},
         tags = tags,
         visibility = visibility,
         fuzz_rule = native_binary,

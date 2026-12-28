@@ -17,7 +17,7 @@ filegroup(
         ["**"],
         exclude = [
             "BUILD.bazel",
-            "*_test.py",
+            "tests/**",
         ],
     ),
     visibility = ["//visibility:public"],
@@ -31,9 +31,9 @@ dx_tool_config(
 )
 
 python_test(
-    name = "exclusions_test",
+    name = "test_exclusions",
     size = "small",
-    srcs = ["exclusions_test.py"],
+    srcs = ["tests/test_exclusions.py"],
     data = ["config.toml"],
     dep_group = "hello",
     env = {"RUFF_TOML": "$(rootpath config.toml)"},
@@ -41,6 +41,7 @@ python_test(
     deps = [
         "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
+        "@dx_pypi_fixtures//pytest_benchmark",
     ],
 )
 

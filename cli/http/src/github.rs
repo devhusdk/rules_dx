@@ -1,5 +1,5 @@
 use core::time::Duration;
-use dx_process_core::capture::{RunError, run_checked};
+use dx_process_core::capture::run_checked;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
@@ -109,12 +109,10 @@ impl GitHub {
                 .current_dir(&self.root),
             GIT_TIMEOUT,
         )
-        .map_err(|error| match error {
-            RunError::Failed { stderr, .. } => Error::Config(format!(
-                "cannot read the origin remote: {}; set GITHUB_REPOSITORY to owner/name",
-                stderr.trim()
-            )),
-            other => Error::Config(format!("cannot read the origin remote: {other}")),
+        .map_err(|error| {
+            Error::Config(format!(
+                "cannot read the origin remote: {error}; set GITHUB_REPOSITORY to owner/name"
+            ))
         })?;
         let url = output.stdout_text();
         let slug = repo_slug(url.trim()).ok_or_else(|| {

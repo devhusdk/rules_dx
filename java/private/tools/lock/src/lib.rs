@@ -17,6 +17,7 @@ const CENTRAL: [&str; 2] = [
     "https://repo1.maven.org/maven2/",
 ];
 const GOOGLE: &str = "https://maven.google.com/";
+const GOOGLE_HOSTS: [&str; 2] = ["//dl.google.com/", "//maven.google.com"];
 const GOOGLE_GROUPS: [&str; 4] = [
     "androidx",
     "com.android",
@@ -133,6 +134,17 @@ fn text<'table>(table: &'table toml::Table, key: &str) -> Option<&'table str> {
     table.get(key).and_then(toml::Value::as_str)
 }
 
+fn names_a_bom(value: &toml::Value) -> bool {
+    let artifact = match *value {
+        toml::Value::String(ref coords) => coords.split(':').nth(1),
+        toml::Value::Table(ref table) => text(table, "module")
+            .and_then(|module| module.split(':').nth(1))
+            .or_else(|| text(table, "name")),
+        _ => None,
+    };
+    artifact.is_some_and(|artifact| artifact.ends_with("-bom"))
+}
+
 fn flag(table: &toml::Table, key: &str) -> bool {
     text(table, key).is_some_and(|flag| flag.eq_ignore_ascii_case("true"))
         || table.get(key).and_then(toml::Value::as_bool) == Some(true)
@@ -159,6 +171,7 @@ fn coordinates(
     value: &toml::Value,
     versions: &toml::Table,
     any_bom: bool,
+    unmarked: &[&str],
 ) -> Result<(String, Value), String> {
     let table = match *value {
         toml::Value::String(ref coords) => {
@@ -210,9 +223,15 @@ fn coordinates(
         Some(_) => return Err(format!("library {alias}: version is not a string")),
         None if is_bom => return Err(format!("library {alias} is a BOM and has no version")),
         None if any_bom => None,
-        None => {
+        None if unmarked.is_empty() => {
             return Err(format!(
                 "library {alias} has no version, and no library has is_bom = \"true\": give {alias} a version, or add the BOM that holds it"
+            ));
+        }
+        None => {
+            return Err(format!(
+                "library {alias} has no version, and no library has is_bom = \"true\": add is_bom = \"true\" to {} if it holds {alias}, or give {alias} a version",
+                unmarked.join(" or ")
             ));
         }
     };
@@ -257,6 +276,37 @@ fn is_on_google(module: &str) -> bool {
     })
 }
 
+#[must_use]
+pub fn own_repositories<'name>(
+    declared: impl IntoIterator<Item = &'name str>,
+    modules: impl IntoIterator<Item = &'name str>,
+) -> Vec<String> {
+    let declared: Vec<&str> = declared
+        .into_iter()
+        .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+        .filter(|url| !has_credentials(url))
+        .collect();
+    if declared.is_empty() {
+        return Vec::new();
+    }
+    let google = modules.into_iter().any(is_on_google)
+        && !declared
+            .iter()
+            .any(|url| GOOGLE_HOSTS.iter().any(|host| url.contains(host)));
+    CENTRAL
+        .into_iter()
+        .chain(declared)
+        .chain(google.then_some(GOOGLE))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[must_use]
+pub fn has_credentials(url: &str) -> bool {
+    url.split_once("://")
+        .is_some_and(|(_, rest)| rest.split('/').next().unwrap_or_default().contains('@'))
+}
+
 fn is_gradle_plugin(artifact: &str) -> bool {
     artifact.split(['-', '.', '_']).any(|word| word == "gradle")
 }
@@ -296,9 +346,14 @@ pub fn config(manifest: &str, repositories: &Repositories) -> Result<String, Str
         .values()
         .filter_map(toml::Value::as_table)
         .any(|table| flag(table, "is_bom"));
+    let unmarked: Vec<&str> = libraries
+        .iter()
+        .filter(|&(_, value)| names_a_bom(value))
+        .map(|(alias, _)| alias.as_str())
+        .collect();
     let mut entries = libraries
         .iter()
-        .map(|(alias, value)| coordinates(alias, value, versions, any_bom))
+        .map(|(alias, value)| coordinates(alias, value, versions, any_bom, &unmarked))
         .collect::<Result<Vec<_>, _>>()?;
     entries.sort_by(|left, right| left.0.cmp(&right.0));
     let google = entries
@@ -331,12 +386,23 @@ pub fn config(manifest: &str, repositories: &Repositories) -> Result<String, Str
     serde_json::to_string_pretty(&config).map_err(|error| error.to_string())
 }
 
+fn digest(manifest: &str, repositories: &Repositories) -> String {
+    let mut inputs = manifest.to_owned();
+    if let Repositories::Own(urls) = repositories {
+        for url in urls {
+            inputs.push('\n');
+            inputs.push_str(url);
+        }
+    }
+    dx_digest::sha256_hex(inputs.as_bytes())
+}
+
 #[inline]
 pub fn lock(tools: &Tools, request: &Request, downloads: &dyn Download) -> Result<Outcome, String> {
     let manifest_path = request.dir.join(&request.manifest);
     let manifest = fs::read_to_string(&manifest_path)
         .map_err(|error| format!("{}: {error}", manifest_path.display()))?;
-    let digest = dx_digest::sha256_hex(manifest.as_bytes());
+    let digest = digest(&manifest, &request.repositories);
     let lock_path = request.dir.join(&request.lock);
     let listed = config(&manifest, &request.repositories)?;
     if let Ok(current) = fs::read(&lock_path)
@@ -700,6 +766,29 @@ fn resolve(tools: &Tools, rule: Rule, config: &str) -> Result<(Vec<u8>, Index), 
     Ok((lock, index))
 }
 
+#[inline]
+pub fn declared_repositories(dir: &Path, hub: &str) -> Result<Repositories, String> {
+    let module = dir.join(dx_module_bazel::MODULE_BAZEL);
+    let exists = module
+        .try_exists()
+        .map_err(|error| format!("{}: {error}", module.display()))?;
+    if !exists {
+        return Ok(Repositories::default());
+    }
+    let mut urls = Vec::new();
+    for file in dx_module_bazel::workspace_module_files(dir).map_err(|error| error.to_string())? {
+        let listed = file
+            .maven_repositories(hub)
+            .map_err(|error| format!("{}: {error}", module.display()))?;
+        urls.extend(listed.into_iter().map(str::to_owned));
+    }
+    Ok(if urls.is_empty() {
+        Repositories::default()
+    } else {
+        Repositories::Own(urls)
+    })
+}
+
 fn parse(args: &[String]) -> Result<(Tools, dx_lock::Args), dx_lock::Error> {
     let ([java, jar], rest) = dx_lock::tool_paths(args, ["--java", "--resolver-jar"])?;
     let parsed = dx_lock::Args::parse(rest)?;
@@ -724,12 +813,19 @@ pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("maven") else {
         return dx_lock::missing_hub("maven");
     };
+    let repositories = match declared_repositories(&parsed.dir, &hub.hub) {
+        Ok(repositories) => repositories,
+        Err(error) => {
+            writeln!(io::stderr().lock(), "{error}").unwrap_or_default();
+            return 1;
+        }
+    };
     let request = Request {
         check: parsed.check,
         dir: parsed.dir,
         lock: hub.lock.clone().unwrap_or_default(),
         manifest: hub.manifest.clone(),
-        repositories: Repositories::default(),
+        repositories,
     };
     match lock(&tools, &request, &HttpFetch::new()) {
         Ok(Outcome::Fresh | Outcome::Written) => 0,

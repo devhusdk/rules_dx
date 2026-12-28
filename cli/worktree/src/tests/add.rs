@@ -1241,6 +1241,21 @@ fn worktreeinclude_files_are_copied_into_the_slot() {
 }
 
 #[test]
+fn unchanged_included_files_that_git_would_quote_do_not_block_a_release() {
+    let fixture = Fixture::new();
+    include_files(&fixture, "my settings.env\n\u{e9}.env\n");
+    fs::write(fixture.main.join("my settings.env"), "A=1\n").expect("spaced");
+    fs::write(fixture.main.join("\u{e9}.env"), "B=1\n").expect("accented");
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    assert!(added.path.join("\u{e9}.env").is_file(), "copied");
+    let released = ops::release(&pool, &host, &me, &added.path, false).expect("release");
+    assert!(!released.already_free);
+}
+
+#[test]
 fn a_new_slot_gets_user_bazelrc_after_its_slot_settings_without_its_output_base() {
     let stale = "# dx: worktree slot settings begin\nstartup --max_idle_secs=7\n# dx: worktree slot settings end\n";
     for main_rc in [MAIN_BAZELRC.to_owned(), format!("{stale}{MAIN_BAZELRC}")] {
@@ -1511,7 +1526,7 @@ fn assert_prune_keeps(cases: &[(Blocker, &str)]) {
             .skipped_slots
             .iter()
             .filter(|skipped| skipped.slot == slot)
-            .map(|skipped| (skipped.slot, skipped.reason))
+            .map(|skipped| (skipped.slot, skipped.reason.as_ref()))
             .collect();
         assert_eq!(skipped, vec![(slot, reason)], "{blocker:?}");
         assert!(kept.exists(), "{blocker:?}");

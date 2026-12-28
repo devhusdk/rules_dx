@@ -7,8 +7,8 @@ use super::reference::escaped;
 const INTRO: &str = "# Error Codes
 
 Use this page to find out what a dx error code means and what to do next. When
-a command fails, dx prints the code after `dx: `. `dx explain` prints the
-explanation and the next step of one code in your terminal:
+a command fails, dx prints the code after `dx: `, then why it happens and the
+`next: ` step to take.
 ";
 
 const TABLE: &str = "
@@ -25,12 +25,7 @@ of the `error` event.
 #[inline]
 pub fn error_code_reference() -> String {
     let mut page = INTRO.to_owned();
-    write!(
-        page,
-        "\n```sh\ndx explain {}\n```\n{TABLE}",
-        ErrorCode::LockStale.name()
-    )
-    .unwrap_or_default();
+    page.push_str(TABLE);
     for code in ErrorCode::ALL {
         writeln!(
             page,

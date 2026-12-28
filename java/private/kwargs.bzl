@@ -35,6 +35,28 @@ def java_javacopts_with_warnings_as_errors(kwargs):
     out = dx_append_flags(out, "javacopts", warning_flags)
     return dx_append_flags(out, "javacopts", own)
 
+_LANGUAGE_17 = Label("//java/private/toolchain/hub:language_17")
+
+_LANGUAGE_17_ANDROID = Label("//java/private/toolchain/hub:language_17_android")
+
+_SYSTEM_MODULE_FLAGS = ["--add-exports", "--add-reads", "--patch-module"]
+
+def java_select_at_17(value, otherwise):
+    """Returns a select of value at Java language level 17 outside Android, else otherwise."""
+    return select({
+        _LANGUAGE_17_ANDROID: otherwise,
+        _LANGUAGE_17: value,
+        "//conditions:default": otherwise,
+    })
+
+def java_release_kwargs(kwargs):
+    """Returns java_* kwargs that compile with --release 17 at level 17, unless javac would refuse it or the target brings its own platform classes."""
+    own = str(kwargs.get("javacopts"))
+    if kwargs.get("bootclasspath") != None or any([flag in own for flag in _SYSTEM_MODULE_FLAGS]):
+        return kwargs
+    release = java_select_at_17(["--release", "17"], [])
+    return dict(kwargs, javacopts = release + (kwargs.get("javacopts") or []))
+
 _ANDROID = Label("@platforms//os:android")
 
 _ANDROID_SDK_API = Label("//android/private/library:sdk_api")
@@ -107,10 +129,10 @@ def java_entry_error(name, srcs, package, kwargs, attr):
     return "%s //%s:%s: cannot infer %s from srcs or package; set %s." % (kind, package, name, attr, attr)
 
 def junit_console_kwargs(kwargs):
-    """Returns the kwargs of a test on the JUnit console launcher with the listener that fails it when it contains no test."""
+    """Returns the kwargs of a test on the JUnit console launcher with the listeners that fail it when it contains no test or ends before its tests did."""
     if kwargs.get("main_class") != "org.junit.platform.console.ConsoleLauncher":
         return kwargs
-    return dx_append_flags(kwargs, "runtime_deps", [Label("//java/private/junit:empty_discovery")])
+    return dx_append_flags(kwargs, "runtime_deps", [Label("//java/private/junit:console_listeners")])
 
 _JUNIT_RUNNERS = {
     "junit_platform": struct(

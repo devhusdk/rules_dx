@@ -1,6 +1,7 @@
 package python
 
 import (
+	"path"
 	"path/filepath"
 	"slices"
 
@@ -15,9 +16,10 @@ const djangoProgram = "manage.py"
 func testSources(args language.GenerateArgs, sources []string) map[string]bool {
 	tests := make(map[string]bool)
 	for _, src := range sources {
-		if IsTestFile(src) || unittestName(src) && !djangoRuns(args.Config, args.Rel) && holdsTestCases(filepath.Join(args.Dir, src)) {
-			tests[src] = true
+		if !IsTestFile(path.Join(args.Rel, src)) || djangoRuns(args.Config, args.Rel) && holdsTestCases(filepath.Join(args.Dir, src)) {
+			continue
 		}
+		tests[src] = true
 	}
 	return tests
 }
@@ -40,4 +42,13 @@ func testsDjango(file *rule.File) bool {
 	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
 		return r.Kind() == testKind && slices.Contains(common.BinaryMain(file, r), djangoProgram) && slices.Contains(r.AttrStrings("args"), "test")
 	})
+}
+
+func projectDir(c *config.Config, rel string) string {
+	for dir := range common.Ancestors(rel) {
+		if common.IsFile(c, path.Join(dir, "pyproject.toml")) {
+			return dir
+		}
+	}
+	return ""
 }

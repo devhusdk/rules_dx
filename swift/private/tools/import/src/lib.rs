@@ -21,6 +21,7 @@ struct Dumped {
     name: String,
     platforms: Vec<serde_json::Value>,
     products: Vec<serde_json::Value>,
+    swift_language_versions: Option<Vec<String>>,
     targets: Vec<Target>,
     tools_version: ToolsVersion,
 }
@@ -44,6 +45,12 @@ struct Target {
 struct Resource {
     path: String,
     rule: BTreeMap<String, serde_json::Value>,
+}
+
+impl Resource {
+    fn is_copy(&self) -> bool {
+        self.rule.contains_key("copy")
+    }
 }
 
 #[derive(Deserialize)]
@@ -159,6 +166,11 @@ fn project(dumped: Dumped) -> Project {
         .into(),
         ..Project::default()
     };
+    if let Some(versions) = &dumped.swift_language_versions {
+        let _previous = project
+            .settings
+            .insert("modes".to_owned(), language_modes(versions));
+    }
     for dependency in dumped.dependencies {
         let (name, requirement, traits) = match dependency {
             Dependency::Registry([found]) => (found.identity, found.requirement, found.traits),
@@ -219,6 +231,18 @@ fn project(dumped: Dumped) -> Project {
     project
 }
 
+fn language_modes(versions: &[String]) -> String {
+    let cases: Vec<String> = versions
+        .iter()
+        .map(|version| match version.as_str() {
+            "4" | "5" | "6" => format!(".v{version}"),
+            "4.2" => ".v4_2".to_owned(),
+            _ => format!(".version({version:?})"),
+        })
+        .collect();
+    cases.join(", ")
+}
+
 fn folder(name: &str) -> Left {
     Left {
         line: None,
@@ -252,6 +276,7 @@ fn moved_targets(
         let folder = file.rsplit_once('/').map_or("", |(folder, _)| folder);
         let mut left = Vec::new();
         let mut set = Vec::new();
+        let mut resources = Vec::new();
         let tests = targets.iter().filter(|target| target.is_test()).count();
         let others = targets.len().saturating_sub(tests);
         for target in targets {
@@ -260,6 +285,9 @@ fn moved_targets(
                 Some(code) if !moved.contains_key(&target.name) => {
                     if !target.settings.is_empty() {
                         set.push(target.name.clone());
+                    }
+                    if target.resources.iter().any(|found| !found.is_copy()) {
+                        resources.push(target.name.clone());
                     }
                     let _new = moved.insert(target.name, code);
                 }
@@ -272,6 +300,11 @@ fn moved_targets(
                 "the build settings of",
                 set,
                 "write them on the Swift targets in your BUILD files",
+            ),
+            (
+                "the processed or embedded resources of",
+                resources,
+                "list them in the resources of the Swift targets in your BUILD files",
             ),
         ] {
             if !names.is_empty() {
@@ -321,7 +354,7 @@ impl Target {
         let copied: Vec<String> = self
             .resources
             .iter()
-            .filter(|resource| resource.rule.contains_key("copy"))
+            .filter(|resource| resource.is_copy())
             .map(|resource| format!(".copy({:?})", resource.path))
             .collect();
         if !copied.is_empty() {
@@ -351,6 +384,9 @@ fn manifest(
                 .collect::<Vec<u64>>()
         })
         .unwrap_or_default();
+    let modes = projects
+        .first()
+        .and_then(|(_, project)| setting(project, "modes"));
     let mut named: Vec<String> = Vec::new();
     for package in projects
         .iter_mut()
@@ -379,12 +415,24 @@ fn manifest(
         lines.push("    ],\n".to_owned());
     }
     if targets.is_empty() {
-        lines.push("    targets: []\n)\n".to_owned());
+        lines.push("    targets: []".to_owned());
     } else {
         lines.push("    targets: [\n".to_owned());
         lines.extend(targets.iter().map(|target| format!("        {target},\n")));
-        lines.push("    ]\n)\n".to_owned());
+        lines.push("    ]".to_owned());
     }
+    if let Some(modes) = modes {
+        let label = if tools
+            .split_once('.')
+            .is_some_and(|(major, _)| major == "4" || major == "5")
+        {
+            "swiftLanguageVersions"
+        } else {
+            "swiftLanguageModes"
+        };
+        lines.push(format!(",\n    {label}: [{modes}]"));
+    }
+    lines.push("\n)\n".to_owned());
     Ok((code::checked(&PackageSwift, lines.concat())?, unmoved))
 }
 

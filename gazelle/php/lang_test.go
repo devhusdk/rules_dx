@@ -752,10 +752,12 @@ func TestGenerateReportsUnreadableAutoloadFiles(t *testing.T) {
 
 func TestGenerateReadsThePHPUnitConfig(t *testing.T) {
 	build := `php_test(name = "a_test", srcs = ["ATest.php"], bootstrap = "own.php")`
-	for name, tc := range map[string]struct{ config, want, failure string }{
+	for name, tc := range map[string]struct{ config, want, set, failure string }{
 		"no config keeps the attribute":     {want: "own.php"},
-		"a config without a bootstrap wins": {config: "<phpunit/>"},
+		"a config without a bootstrap wins": {config: "<phpunit/>", set: "//:phpunit_config"},
+		"a config in its declared encoding": {config: "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><!-- caf\xe9 --><phpunit/>", set: "//:phpunit_config"},
 		"a broken config fails":             {config: "<phpunit", failure: "phpunit.xml"},
+		"a Latin-1 config is read":          {config: `<?xml version="1.0" encoding="ISO-8859-1"?><phpunit bootstrap="boot.php"/>`, set: "//:phpunit_config"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
@@ -781,6 +783,9 @@ func TestGenerateReadsThePHPUnitConfig(t *testing.T) {
 			}
 			if got := result.Gen[0].AttrString(bootstrapAttr); got != tc.want {
 				t.Errorf("bootstrap = %s, want %s", got, tc.want)
+			}
+			if got := result.Gen[0].AttrString("config"); got != tc.set {
+				t.Errorf("config = %s, want %s", got, tc.set)
 			}
 		})
 	}
@@ -867,6 +872,26 @@ func TestQuotedClassesOfComposerPackages(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			files := map[string]string{"composer.lock.json": lock, "Own.php": "<?php\nnamespace Acme\\Http;\nclass Own {}\n", "Main.php": "<?php\n$x = " + tc.source + ";\n"}
 			fixture.CheckMergedDeps(t, NewLanguage, files, directives+tc.build, tc.want)
+		})
+	}
+}
+
+func TestATestRunsTheLockedPHPUnit(t *testing.T) {
+	const (
+		directives = "# gazelle:dx_external composer app/composer.lock.json\n"
+		second     = "# gazelle:dx_external composer app/other/composer.lock.json\n"
+		held       = `{"ecosystem": "composer", "packages": [{"name": "phpunit/phpunit", "provides": []}]}`
+		other      = `{"ecosystem": "composer", "packages": [{"name": "acme/log", "provides": ["Acme\\Log"]}]}`
+	)
+	test := "<?php\nnew \\Own();\nfinal class MainTest extends \\PHPUnit\\Framework\\TestCase {}\n"
+	for _, tc := range []struct{ name, directives, lock, second, want string }{
+		{"locked", directives, held, "", `[":own", "@composer//phpunit/phpunit"]`},
+		{"not locked", directives, other, "", `[":own"]`},
+		{"in two locks", directives + second, held, held, `[":own"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{"composer.lock.json": tc.lock, "other/composer.lock.json": tc.second, "MainTest.php": test, "Own.php": "<?php\nclass Own {}\n"}
+			fixture.CheckMergedDeps(t, NewLanguage, files, tc.directives+"php_library(name = \"own\", srcs = [\"Own.php\"])\n", tc.want)
 		})
 	}
 }

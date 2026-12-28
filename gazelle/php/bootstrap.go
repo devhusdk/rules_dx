@@ -1,8 +1,8 @@
 package php
 
 import (
-	"encoding/xml"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -14,9 +14,12 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-const bootstrapAttr = "bootstrap"
-
-var phpunitConfigs = []string{"phpunit.xml", "phpunit.dist.xml", "phpunit.xml.dist"}
+const (
+	bootstrapAttr     = "bootstrap"
+	configAttr        = "config"
+	configKind        = "filegroup"
+	phpunitConfigName = "phpunit_config"
+)
 
 type phpunitConfig struct {
 	bootstrap string
@@ -24,14 +27,76 @@ type phpunitConfig struct {
 }
 
 func phpunitConfigOf(c *config.Config, rel string) (string, bool) {
+	return nearestConfig(rel, func(file string) bool { return common.IsFile(c, file) })
+}
+
+func nearestConfig(rel string, usable func(file string) bool) (string, bool) {
 	for dir := range common.Ancestors(rel) {
-		for _, name := range phpunitConfigs {
-			if file := path.Join(dir, name); common.IsFile(c, file) {
+		for _, name := range common.PHPUnitConfigs {
+			if file := path.Join(dir, name); usable(file) {
 				return file, true
 			}
 		}
 	}
 	return "", false
+}
+
+func shared(c *config.Config, rep common.Reporter) func(file string) bool {
+	return func(file string) bool {
+		return common.IsFile(c, file) && !common.Excluded(c, file) && !common.GitIgnored(c, file, false, languageName, rep.Fail) && !common.OwnedByAncestor(c, path.Dir(file), treeDirs...)
+	}
+}
+
+func configValue(args language.GenerateArgs, rep common.Reporter) string {
+	file, found := nearestConfig(args.Rel, shared(args.Config, rep))
+	if !found {
+		return ""
+	}
+	dir, name := path.Split(file)
+	if dir = strings.TrimSuffix(dir, "/"); dir == args.Rel {
+		return name
+	}
+	return label.New("", dir, phpunitConfigName).String()
+}
+
+func dropStaleConfig(args language.GenerateArgs, existing *rule.Rule, want string) {
+	value := existing.AttrString(configAttr)
+	if value == "" || value == want || existing.ShouldKeep() || rule.ShouldKeep(existing.Attr(configAttr)) {
+		return
+	}
+	gone := slices.Contains(common.PHPUnitConfigs, value) && !common.IsFile(args.Config, path.Join(args.Rel, value))
+	if gone || strings.HasSuffix(value, ":"+phpunitConfigName) {
+		existing.DelAttr(configAttr)
+	}
+}
+
+func planConfig(args language.GenerateArgs, result *language.GenerateResult, rep common.Reporter) {
+	var existing *rule.Rule
+	if args.File != nil {
+		if i := slices.IndexFunc(args.File.Rules, func(r *rule.Rule) bool { return r.Name() == phpunitConfigName }); i >= 0 {
+			existing = args.File.Rules[i]
+		}
+	}
+	if existing != nil && (existing.Kind() != configKind || existing.ShouldKeep()) {
+		return
+	}
+	usable := shared(args.Config, rep)
+	i := slices.IndexFunc(common.PHPUnitConfigs, func(name string) bool { return usable(path.Join(args.Rel, name)) })
+	if i < 0 {
+		if existing != nil {
+			result.Empty = append(result.Empty, rule.NewRule(configKind, phpunitConfigName))
+		}
+		return
+	}
+	srcs := []string{common.PHPUnitConfigs[i]}
+	if existing != nil {
+		existing.SetAttr("srcs", srcs)
+	}
+	files := rule.NewRule(configKind, phpunitConfigName)
+	files.SetAttr("srcs", srcs)
+	files.SetAttr("visibility", []string{"//" + args.Rel + ":__subpackages__"})
+	result.Gen = append(result.Gen, files)
+	result.Imports = append(result.Imports, nil)
 }
 
 func readBootstrap(c *config.Config, rel string) (string, error) {
@@ -44,7 +109,7 @@ func readBootstrap(c *config.Config, rel string) (string, error) {
 			Bootstrap string `xml:"bootstrap,attr"`
 		}
 		err := common.ReadManifest(c.RepoRoot, file, func(content []byte) error {
-			return xml.Unmarshal(content, &manifest)
+			return common.NewXMLDecoder(content).Decode(&manifest)
 		})
 		return phpunitConfig{bootstrap: manifest.Bootstrap, err: err}
 	})
@@ -66,16 +131,24 @@ func bootstrapSpec(file string) resolve.ImportSpec {
 	return resolve.ImportSpec{Lang: languageName, Imp: "bootstrap //" + file}
 }
 
-func planTest(args language.GenerateArgs, src, name string) (common.PlannedRule, error) {
+func planTest(args language.GenerateArgs, src, name string, rep common.Reporter) (common.PlannedRule, error) {
 	planned, err := common.PlanTest(TestKind, src, func(string) (string, error) { return name, nil }, parseImports)
 	if err != nil {
 		return planned, err
+	}
+	existing := common.ExistingRule(args.File, TestKind, planned.Rule.Name())
+	want := configValue(args, rep)
+	if want != "" {
+		planned.Rule.SetAttr(configAttr, want)
+	}
+	if existing != nil {
+		dropStaleConfig(args, existing, want)
 	}
 	if _, configured := phpunitConfigOf(args.Config, args.Rel); configured {
 		_, err = readBootstrap(args.Config, args.Rel)
 		return planned, err
 	}
-	if existing := common.ExistingRule(args.File, TestKind, planned.Rule.Name()); existing != nil && existing.Attr(bootstrapAttr) != nil {
+	if existing != nil && existing.Attr(bootstrapAttr) != nil {
 		planned.Rule.SetAttr(bootstrapAttr, existing.Attr(bootstrapAttr))
 	}
 	return planned, nil

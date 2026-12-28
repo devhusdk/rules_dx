@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "json_library")
 load("//core:defs.bzl", "starlark_library")
-load("//python:defs.bzl", "python_binary", "python_library", "python_test")
+load("//python:defs.bzl", "python_binary", "python_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 load(":upstream_tests.bzl", "pins_upstream_tests")
@@ -18,22 +18,6 @@ python_binary(
     name = "update",
     srcs = ["update.py"],
     main = "update.py",
-)
-
-python_test(
-    name = "update_unit_test",
-    srcs = [
-        "update_archive_test.py",
-        "update_test.py",
-    ],
-    data = ["tools.lock.json"],
-    dep_group = "hello",
-    imports = ["."],
-    deps = [
-        ":update_lib",
-        "@dx_pypi_fixtures//coverage",
-        "@dx_pypi_fixtures//pytest",
-    ],
 )
 
 pins_upstream_tests(name = "pins_upstream_test")

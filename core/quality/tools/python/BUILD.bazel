@@ -37,10 +37,10 @@ python_binary(
 )
 
 python_test(
-    name = "pydoclint_main_test",
+    name = "test_pydoclint_main",
     srcs = [
         "pydoclint_main.py",
-        "pydoclint_main_test.py",
+        "tests/test_pydoclint_main.py",
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools-test",
@@ -64,11 +64,11 @@ python_binary(
 )
 
 python_test(
-    name = "rst2html_main_test",
+    name = "test_rst2html_main",
     size = "small",
     srcs = [
         "rst2html_main.py",
-        "rst2html_main_test.py",
+        "tests/test_rst2html_main.py",
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools-test",
@@ -176,11 +176,11 @@ python_binary(
 )
 
 python_test(
-    name = "check_jsonschema_main_test",
+    name = "test_check_jsonschema_main",
     size = "small",
     srcs = [
         "check_jsonschema_main.py",
-        "check_jsonschema_main_test.py",
+        "tests/test_check_jsonschema_main.py",
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools-test",
@@ -217,10 +217,10 @@ python_binary(
 )
 
 python_test(
-    name = "cmakelint_main_test",
+    name = "test_cmakelint_main",
     srcs = [
         "cmakelint_main.py",
-        "cmakelint_main_test.py",
+        "tests/test_cmakelint_main.py",
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools-test",
@@ -294,11 +294,11 @@ dx_unavailable_tool(
 )
 
 python_test(
-    name = "ansible_lint_main_test",
+    name = "test_ansible_lint_main",
     srcs = [
         "ansible_lint_main.py",
-        "ansible_lint_main_test.py",
         "ansible_windows.py",
+        "tests/test_ansible_lint_main.py",
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools-test",
@@ -334,8 +334,8 @@ python_library(
 )
 
 python_test(
-    name = "ansible_lint_rule_error_test",
-    srcs = ["ansible_lint_rule_error_test.py"],
+    name = "test_ansible_lint_rule_error",
+    srcs = ["tests/test_ansible_lint_rule_error.py"],
     data = [":ansible_lint"],
     dep_group = "dx-python-tools-test",
     env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint)"},
@@ -352,8 +352,8 @@ python_test(
 )
 
 python_test(
-    name = "ansible_lint_run_test",
-    srcs = ["ansible_lint_run_test.py"],
+    name = "test_ansible_lint_run",
+    srcs = ["tests/test_ansible_lint_run.py"],
     data = [":ansible_lint"],
     dep_group = "dx-python-tools-test",
     env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint)"},
@@ -372,7 +372,7 @@ python_test(
 
 python_test(
     name = "ansible_lint_run_on_windows_test",
-    srcs = ["ansible_lint_run_test.py"],
+    srcs = ["tests/test_ansible_lint_run.py"],
     data = [":ansible_lint_on_windows"],
     dep_group = "dx-python-tools-test",
     env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint_on_windows)"},
@@ -429,10 +429,25 @@ python_library(
 )
 
 python_test(
-    name = "griffe_dump_test",
+    name = "test_ford_dump",
+    srcs = [
+        "ford_dump.py",
+        "tests/test_ford_dump.py",
+        "tool_bootstrap.py",
+    ],
+    dep_group = "dx-python-tools-test",
+    imports = ["."],
+    deps = [
+        "@dx_quality_pypi//ford",
+        "@dx_quality_pypi//pytest",
+    ],
+)
+
+python_test(
+    name = "test_griffe_dump",
     srcs = [
         "griffe_dump.py",
-        "griffe_dump_test.py",
+        "tests/test_griffe_dump.py",
         "tool_bootstrap.py",
     ],
     dep_group = "dx-python-tools-test",
@@ -444,39 +459,11 @@ python_test(
     ],
 )
 
-python_binary(
-    name = "griffe_check",
-    srcs = [
-        "griffe_check.py",
-        "tool_bootstrap.py",
-    ],
-    dep_group = "dx-python-tools",
-    imports = ["."],
-    main = "griffe_check.py",
-    visibility = ["//deploy/private:__pkg__"],
-    deps = ["@dx_quality_pypi//griffelib"],
-)
-
 python_test(
-    name = "griffe_check_test",
+    name = "test_tool_bootstrap",
     srcs = [
-        "griffe_check.py",
-        "griffe_check_test.py",
+        "tests/test_tool_bootstrap.py",
         "tool_bootstrap.py",
-    ],
-    dep_group = "dx-python-tools-test",
-    imports = ["."],
-    deps = [
-        "@dx_quality_pypi//griffelib",
-        "@dx_quality_pypi//pytest",
-    ],
-)
-
-python_test(
-    name = "tool_bootstrap_test",
-    srcs = [
-        "tool_bootstrap.py",
-        "tool_bootstrap_test.py",
     ],
     dep_group = "dx-python-tools-test",
     imports = ["."],

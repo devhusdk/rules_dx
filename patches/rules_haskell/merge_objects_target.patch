@@ -1,5 +1,5 @@
 GHC merges a module's objects when it has a C stub, as every module has under coverage. It runs the clang driver for that, which needs the target and lld: without them it uses the host's linker and architecture.
-Upstream: none (rules_dx only: needs @llvm hermetic toolchain)
+Upstream: held (tweag/rules_haskell)
 --- a/haskell/cabal.bzl
 +++ b/haskell/cabal.bzl
 @@ -7,7 +7,7 @@

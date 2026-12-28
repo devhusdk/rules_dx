@@ -31,6 +31,7 @@ php_test(
     name = "answer_test",
     srcs = ["tests/Unit/AnswerTest.php"],
     bootstrap = "tests/bootstrap.php",
+    config = "phpunit.xml.dist",
     deps = [":slim_test_support"],
 )
 
@@ -38,6 +39,7 @@ php_test(
     name = "app_test",
     srcs = ["tests/Unit/AppTest.php"],
     bootstrap = "tests/bootstrap.php",
+    config = "phpunit.xml.dist",
     deps = [
         ":slim",
         ":slim_test_support",
@@ -48,6 +50,7 @@ php_test(
     name = "emulative_test",
     srcs = ["tests/Unit/EmulativeTest.php"],
     bootstrap = "tests/bootstrap.php",
+    config = "phpunit.xml.dist",
     deps = [":slim_test_support"],
 )
 
@@ -55,7 +58,14 @@ php_test(
     name = "lexer_test",
     srcs = ["tests/Unit/LexerTest.php"],
     bootstrap = "tests/bootstrap.php",
+    config = "phpunit.xml.dist",
     deps = [":slim_test_support"],
+)
+
+filegroup(
+    name = "phpunit_config",
+    srcs = ["phpunit.xml.dist"],
+    visibility = ["//slim:__subpackages__"],
 )
 
 json_library(

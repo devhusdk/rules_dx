@@ -31,9 +31,9 @@ python_test(
 )
 
 python_test(
-    name = "embed_snippets_unit_test",
+    name = "test_embed_snippets_unit",
     srcs = [
-        "embed_snippets_unit_test.py",
+        "tests/test_embed_snippets_unit.py",
     ],
     dep_group = "hello",
     imports = ["."],
@@ -41,6 +41,7 @@ python_test(
         ":embed_snippets",
         "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
+        "@dx_pypi_fixtures//pytest_benchmark",
     ],
 )
 

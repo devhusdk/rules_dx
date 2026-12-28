@@ -159,6 +159,10 @@ pub(super) fn platforms_rs(table: &Value) -> Result<String, String> {
     let mut triples = BTreeSet::new();
     for (name, row) in &parsed.platforms {
         let _new = triples.insert(str_at(&row["rust"], &format!("{name} rust"))?.to_owned());
+        if let Some(cross) = row.get("rust_cross") {
+            let triple = str_at(cross, &format!("{name} rust_cross"))?;
+            let _new_cross = triples.insert(triple.to_owned());
+        }
         for (libc, variant) in row["libc"].as_object().into_iter().flatten() {
             let triple = str_at(&variant["rust"], &format!("{name} libc {libc} rust"))?;
             let _new_libc = triples.insert(triple.to_owned());

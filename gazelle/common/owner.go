@@ -457,8 +457,11 @@ func writtenKinds(c *config.Config, kinds map[string]rule.KindInfo) map[string]s
 		}
 		return original
 	}
-	for _, kind := range slices.Backward(slices.Sorted(maps.Keys(kinds))) {
-		original[mappedKind(c.KindMap, kind)] = kind
+	for kind := range kinds {
+		mapped := mappedKind(c.KindMap, kind)
+		if first, taken := original[mapped]; !taken || kind < first {
+			original[mapped] = kind
+		}
 	}
 	return original
 }

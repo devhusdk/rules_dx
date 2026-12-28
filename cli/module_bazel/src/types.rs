@@ -128,6 +128,8 @@ pub enum ModuleError {
     ComputedIgnore { line: usize },
     #[error("maven.install at line {line} needs a literal name and lock_file")]
     ComputedMavenHub { line: usize },
+    #[error("maven.install at line {line} needs a literal list of repositories")]
+    ComputedMavenRepositories { line: usize },
     #[error("bazel_dep at line {line} has no literal name")]
     ComputedName { line: usize },
     #[error("the repo_name of {name:?} at line {line} is computed; write it as a string")]
@@ -192,6 +194,7 @@ impl ModuleError {
             | Self::ComputedHub { line, .. }
             | Self::ComputedIgnore { line }
             | Self::ComputedMavenHub { line }
+            | Self::ComputedMavenRepositories { line }
             | Self::ComputedName { line }
             | Self::ComputedRepoName { line, .. }
             | Self::ComputedVersion { line, .. }

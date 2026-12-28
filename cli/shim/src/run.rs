@@ -13,6 +13,7 @@ use crate::pin;
 use crate::protocol::{self, LaunchError, Platform, Route, VersionSource};
 use dx_error::stdio;
 use dx_families::DX;
+use dx_module_bazel::release_url;
 use dx_output::defaults::{DX_OUTPUT_ENV, env_string};
 use dx_output::{OutputError, write_event};
 use dx_path::host::Os;
@@ -129,7 +130,7 @@ pub(crate) fn fetch(
     }
     let base = protocol::release_base(env_get)?;
     let asset = protocol::asset_name(resolved.platform());
-    let url = protocol::release_url(&base, &resolved.version, &protocol::archive_name(&asset));
+    let url = release_url(&base, &resolved.version, &protocol::archive_name(&asset));
     fetch::install(&Request::new(
         &resolved.version,
         &asset,
@@ -386,7 +387,7 @@ fn exec(bin: &Path, args: Vec<OsString>) -> Result<i32, LaunchError> {
     }
     let exit = run_command_streamed(Command::new(bin).args(args).env("DX_SHIM", "1"))
         .map_err(|error| LaunchError::failure(format!("cannot run {}: {error}", bin.display())))?;
-    Ok(exit.code().unwrap_or(1))
+    Ok(exit.shell_code())
 }
 
 #[cfg(test)]

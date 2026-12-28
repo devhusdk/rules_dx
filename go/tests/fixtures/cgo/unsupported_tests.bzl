@@ -23,7 +23,7 @@ _CASES = {
     ),
 }
 
-_DEFAULT_MESSAGE = "Add --@rules_dx//go:windows_cgo to .bazelrc"
+_OPTED_OUT_MESSAGE = "without --@rules_dx//go:windows_cgo=False"
 
 _PROBE = {
     str(Label("//go/tests/fixtures/cgo:unsupported_probe")): True,
@@ -39,7 +39,7 @@ _clang_cl_test = _make("clang_cl")
 _clang_msvc_test = _make("clang_msvc")
 _msvc_cl_test = _make("msvc_cl")
 
-_default_windows_test = failure_test_rule(dicts.add(_PROBE, {
+_opted_out_windows_test = failure_test_rule(dicts.add(_PROBE, {
     "//command_line_option:platforms": [str(Label("//tools/platforms:windows_x86_64"))],
 }))
 
@@ -70,7 +70,7 @@ _RULES = {
 }
 
 def cgo_unsupported_toolchain_tests(name, target_under_test):
-    """Checks that cgo fails analysis on MSVC-driver and MSVC-ABI toolchains and on WebAssembly, and builds for Windows with //go:windows_cgo."""
+    """Checks that cgo fails analysis on MSVC-driver and MSVC-ABI toolchains and on WebAssembly, and builds for Windows unless //go:windows_cgo is off."""
     tests = []
     for case, (_, message) in _CASES.items():
         test = name + "_" + case
@@ -81,10 +81,10 @@ def cgo_unsupported_toolchain_tests(name, target_under_test):
             target_under_test = target_under_test,
         )
         tests.append(":" + test)
-    test = name + "_default_windows"
-    _default_windows_test(
+    test = name + "_opted_out_windows"
+    _opted_out_windows_test(
         name = test,
-        expected_failure_substring = _DEFAULT_MESSAGE,
+        expected_failure_substring = _OPTED_OUT_MESSAGE,
         size = "small",
         target_under_test = target_under_test,
     )

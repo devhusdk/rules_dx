@@ -61,7 +61,7 @@ let package = Package(name: "child", dependencies: [.package(url: "https://githu
 
     const PARENT: &str = r#"// swift-tools-version: 5.10
 import PackageDescription
-let package = Package(name: "parent", dependencies: [.package(url: "https://github.com/apple/swift-log", from: "1.4.0")], targets: [.target(name: "Parent")])
+let package = Package(name: "parent", dependencies: [.package(url: "https://github.com/apple/swift-log", from: "1.4.0")], targets: [.target(name: "Parent")], swiftLanguageVersions: [.v4_2, .v5])
 "#;
 
     const PARENT_OUT: &str = r#"// swift-tools-version: 5.10.0
@@ -74,7 +74,8 @@ let package = Package(
     ],
     targets: [
         .target(name: "Parent"),
-    ]
+    ],
+    swiftLanguageVersions: [.v4_2, .v5]
 )
 "#;
 
@@ -120,6 +121,7 @@ let package = Package(
                 "app/Package.swift: the products, platforms",
                 "app/Package.swift: the targets tool, gone",
                 "app/Package.swift: the build settings of own, extra",
+                "app/Package.swift: the processed or embedded resources of run",
             ]
         );
         assert_eq!(

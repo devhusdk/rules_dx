@@ -4,6 +4,7 @@ load("@rules_dx//swift:defs.bzl", "swift_library")
 swift_library(
     name = "plain",
     srcs = ["Outer.swift"],
+    language_mode = "5",
     visibility = ["//visibility:public"],
 )
 

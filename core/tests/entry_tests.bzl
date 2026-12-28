@@ -1,6 +1,7 @@
 """Shared main inference tests."""
 
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_main_rejection", "dx_srcs_rejection")
+load("//core:fuzz.bzl", "dx_fuzz_attr_rejection", "dx_fuzz_kind_rejection")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 load("//java/private:jazzer.bzl", "jazzer_target_class_rejection")
 
@@ -40,6 +41,20 @@ def _checks():
                 "go_bench //core/tests:t needs srcs.",
                 "elixir_test //core/tests:t needs srcs.",
                 "elixir_bench //core/tests:t needs srcs.",
+            ],
+        ),
+        expect_equal(
+            "a fuzz target cannot be a test rule",
+            [dx_fuzz_kind_rejection("t", kind) for kind in ["_go_fuzz_forward_test", "alias", "_go_test_program_forward"]],
+            ["t: a fuzz target cannot be a test rule, or `bazel test` would run it. Declare it with an executable rule.", None, None],
+        ),
+        expect_equal(
+            "a fuzz target takes no test attributes",
+            [dx_fuzz_attr_rejection("t", attrs) for attrs in [{"size": "small"}, {"shard_count": 2, "timeout": "long"}, {"env": {}}]],
+            [
+                "t: a fuzz target is not a test, so it takes no size. Remove it.",
+                "t: a fuzz target is not a test, so it takes no shard_count, timeout. Remove them.",
+                None,
             ],
         ),
         expect_equal("a Java fuzz test without a class is rejected with the target", jazzer_target_class_rejection("java_fuzz_test", "t", "pkg"), "java_fuzz_test //pkg:t needs target_class."),

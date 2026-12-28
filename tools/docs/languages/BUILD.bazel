@@ -26,9 +26,9 @@ python_binary(
 )
 
 python_test(
-    name = "languages_links_test",
+    name = "test_languages_links",
     srcs = [
-        "languages_links_test.py",
+        "tests/test_languages_links.py",
     ],
     dep_group = "hello",
     imports = ["."],
@@ -36,6 +36,7 @@ python_test(
         ":languages",
         "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
+        "@dx_pypi_fixtures//pytest_benchmark",
     ],
 )
 

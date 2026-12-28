@@ -2,15 +2,16 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//python:defs.bzl", "python_library", "python_test")
 
 python_test(
-    name = "login_test",
+    name = "test_login",
     testonly = True,
-    srcs = ["login_test.py"],
+    srcs = ["test_login.py"],
     dep_group = "hello",
     imports = ["."],
     deps = [
         ":logins",
         "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
+        "@dx_pypi_fixtures//pytest_benchmark",
     ],
 )
 

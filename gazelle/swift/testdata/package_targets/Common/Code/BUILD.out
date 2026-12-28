@@ -7,6 +7,7 @@ swift_library(
         "Kept/Kept.swift",
         "One.swift",
     ],
+    language_mode = "5",
     module_name = "Shared",
     visibility = ["//visibility:public"],
 )

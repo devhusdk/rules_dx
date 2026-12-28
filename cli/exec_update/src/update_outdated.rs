@@ -192,6 +192,7 @@ impl Fetch for HttpFetch {
                 | dx_http::Error::Blocked(_)
                 | dx_http::Error::Transport { .. }
                 | dx_http::Error::TooLarge { .. }
+                | dx_http::Error::Tried(_)
                 | dx_http::Error::Write { .. }) => http_error(other),
             })
     }
@@ -272,6 +273,29 @@ fn http_settings() -> dx_http::Settings {
 #[must_use]
 pub fn registry_fetch(workspace: &Path, head: &dx_process::BazelHead) -> impl Fetch + Sync + use<> {
     HttpFetch::new(backend::downloader_config(workspace, head).as_deref())
+}
+
+#[inline]
+pub fn release_fetch(
+    workspace: &Path,
+    head: &dx_process::BazelHead,
+    url: &str,
+) -> Result<Option<String>, DxError> {
+    let config = backend::downloader_config(workspace, head);
+    let settings = dx_http::Settings {
+        https_only: !dx_module_bazel::is_loopback_http(url),
+        ..http_settings()
+    };
+    let text = dx_http::Client::for_downloads(settings, config.as_deref()).and_then(|client| {
+        client
+            .with_github_token(dx_process::github_token)
+            .text(url, &[], DOCUMENT_LIMIT)
+    });
+    match text {
+        Ok(text) => Ok(Some(text)),
+        Err(dx_http::Error::Status { code: 404, .. }) => Ok(None),
+        Err(error) => Err(http_error(error)),
+    }
 }
 
 pub(crate) fn execute_update_outdated(invocation: &Invocation, env: Env<'_>) -> i32 {
@@ -1601,6 +1625,7 @@ fn http_error(error: dx_http::Error) -> DxError {
         }
         other @ (dx_http::Error::Transport { .. }
         | dx_http::Error::TooLarge { .. }
+        | dx_http::Error::Tried(_)
         | dx_http::Error::Write { .. }) => DxError::infra(other.to_string()),
     }
 }
@@ -1621,6 +1646,7 @@ pub(crate) mod tests {
     };
     use dx_audit::vuln::PackageSource;
     use dx_plan::args;
+    use dx_process_core::lifecycle::Exit;
     use dx_testing::cli;
     use std::io::ErrorKind;
     use std::io::Read as _;
@@ -3787,7 +3813,7 @@ pub(crate) mod tests {
                 "app/Package.swift",
                 "app/Package.resolved",
                 "app/Package.resolved",
-                "{\n  \"pins\": [],\n  \"version\": 1\n}\n",
+                "{\n  \"pins\": [],\n  \"version\": 4\n}\n",
             ),
             (
                 Ecosystem::Julia,
@@ -3993,7 +4019,7 @@ pub(crate) mod tests {
             assert_eq!(snapshot_error(error).exit_code(), expected, "{kind:?}");
         }
         let error = RunError::Failed {
-            code: Some(3),
+            exit: Exit::Code(3),
             command: "bazel".to_owned(),
             stderr: String::new(),
         };

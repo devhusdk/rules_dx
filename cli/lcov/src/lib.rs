@@ -30,7 +30,8 @@ pub use ignores::{Ignores, find_ignores, is_ignored};
 pub use keep::keep_sources;
 pub use lang::is_covered_language;
 pub use parse::{
-    FileHits, compact_lcov_reports, merge_lcov_reports, parse_lcov, validate_lcov_report,
+    ConditionHits, ConditionKey, FileHits, FunctionHits, LcovFiles, merge_lcov_files,
+    merge_lcov_reports, parse_lcov, read_lcov_report, render_lcov,
 };
 pub use sancov::sancov_to_lcov;
 

@@ -3,9 +3,11 @@ use dx_error::DxError;
 use super::{Candidate, Fetch, Findings, LookupError, ParseFault, Scope, github_repo, wanted};
 use dx_gomod::GoModFile;
 use semver::Version;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 pub const DEFAULT_BASE: &str = "https://proxy.golang.org";
+
+const NO_VERSION: &str = "no stable version";
 
 #[inline]
 pub fn manifest(text: &str) -> Result<GoModFile, ParseFault> {
@@ -49,24 +51,30 @@ pub fn outdated(
                 continue;
             };
             let escaped = dx_gomod::proxy_escape(module);
-            let latest = match fetch
-                .get(&format!("{base}/{escaped}/@v/list"))
-                .and_then(|body| newest(&body, current.contains("+incompatible"), prereleases))
-            {
-                Ok(latest) => latest,
+            let incompatible_ok = current.contains("+incompatible");
+            let (latest, answer) =
+                match newest_of(base, &escaped, incompatible_ok, prereleases, fetch) {
+                    Ok(Some(newest)) => newest,
+                    Ok(None) => {
+                        found.unknown.push(error(NO_VERSION.to_owned()));
+                        continue;
+                    }
+                    Err(reason) => {
+                        found.errors.push(error(reason.to_string()));
+                        continue;
+                    }
+                };
+            if latest.0 <= current_version {
+                continue;
+            }
+            let info_url = format!("{base}/{escaped}/@v/v{}.info", latest.1);
+            let published = match answer.map_or_else(|| info(&info_url, fetch), Ok) {
+                Ok(answer) => time(&answer),
                 Err(reason) => {
                     found.errors.push(error(reason.to_string()));
                     continue;
                 }
             };
-            if latest.0 <= current_version {
-                continue;
-            }
-            let published = fetch
-                .get(&format!("{base}/{escaped}/@v/v{}.info", latest.1))
-                .ok()
-                .and_then(|body| serde_json::from_str::<Value>(&body).ok())
-                .and_then(|info| info.get("Time").and_then(Value::as_str).map(str::to_owned));
             let (repo, tags) = tags(module, current, &latest.1)
                 .map_or((None, None), |(repo, tags)| (Some(repo), Some(tags)));
             found.candidates.push(Candidate {
@@ -87,8 +95,51 @@ pub fn outdated(
 #[inline]
 pub fn latest_stable(module: &str, base: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
     let escaped = dx_gomod::proxy_escape(module);
-    let body = fetch.get(&format!("{base}/{escaped}/@v/list"))?;
-    newest(&body, false, false).map(|(_, text)| text)
+    newest_of(base, &escaped, false, false, fetch)?
+        .map(|((_, text), _)| text)
+        .ok_or_else(|| DxError::failure(NO_VERSION))
+}
+
+type Release = (Version, String);
+type Info = Map<String, Value>;
+
+fn newest_of(
+    base: &str,
+    escaped: &str,
+    incompatible_ok: bool,
+    prereleases: bool,
+    fetch: &dyn Fetch,
+) -> Result<Option<(Release, Option<Info>)>, DxError> {
+    let list = fetch.get(&format!("{base}/{escaped}/@v/list"))?;
+    if let Some(release) = newest(&list, incompatible_ok, prereleases) {
+        return Ok(Some((release, None)));
+    }
+    let url = format!("{base}/{escaped}/@latest");
+    let answer = info(&url, fetch)?;
+    let text = answer
+        .get("Version")
+        .and_then(Value::as_str)
+        .map(|version| version.trim_start_matches('v'))
+        .ok_or_else(|| DxError::failure(format!("no version in {url}")))?;
+    let version = Version::parse(text).map_err(|error| DxError::failure(error.to_string()))?;
+    let stable = prereleases || version.pre.is_empty() || pseudo_hash(text).is_some();
+    if !stable || (text.ends_with("+incompatible") && !incompatible_ok) {
+        return Ok(None);
+    }
+    let release = (version, text.to_owned());
+    Ok(Some((release, Some(answer))))
+}
+
+fn info(url: &str, fetch: &dyn Fetch) -> Result<Info, DxError> {
+    serde_json::from_str(&fetch.get(url)?)
+        .map_err(|error| DxError::failure(format!("invalid answer from {url}: {error}")))
+}
+
+fn time(answer: &Info) -> Option<String> {
+    answer
+        .get("Time")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
 }
 
 fn tags(module: &str, current: &str, latest: &str) -> Option<(String, (String, String))> {
@@ -103,10 +154,13 @@ fn tags(module: &str, current: &str, latest: &str) -> Option<(String, (String, S
     } else {
         format!("{}/", parts.join("/"))
     };
-    let strip = |version: &str| version.trim_end_matches("+incompatible").to_owned();
-    let old =
-        pseudo_hash(current).map_or_else(|| format!("{prefix}v{}", strip(current)), str::to_owned);
-    Some((repo, (old, format!("{prefix}v{}", strip(latest)))))
+    let tag = |version: &str| {
+        pseudo_hash(version).map_or_else(
+            || format!("{prefix}v{}", version.trim_end_matches("+incompatible")),
+            str::to_owned,
+        )
+    };
+    Some((repo, (tag(current), tag(latest))))
 }
 
 fn is_major_suffix(part: &str) -> bool {
@@ -120,7 +174,7 @@ fn is_major_suffix(part: &str) -> bool {
 
 fn pseudo_hash(version: &str) -> Option<&str> {
     let (rest, hash) = version.rsplit_once('-')?;
-    let (_, stamp) = rest.rsplit_once('-')?;
+    let (_, stamp) = rest.rsplit_once(['-', '.'])?;
     let ok = stamp.len() == 14
         && stamp.bytes().all(|second| second.is_ascii_digit())
         && hash.len() == 12
@@ -128,12 +182,8 @@ fn pseudo_hash(version: &str) -> Option<&str> {
     ok.then_some(hash)
 }
 
-fn newest(
-    body: &str,
-    incompatible_ok: bool,
-    prereleases: bool,
-) -> Result<(Version, String), DxError> {
-    let mut best: Option<(Version, String)> = None;
+fn newest(body: &str, incompatible_ok: bool, prereleases: bool) -> Option<Release> {
+    let mut best: Option<Release> = None;
     for line in body.lines().map(str::trim).filter(|line| !line.is_empty()) {
         let text = line.trim_start_matches('v');
         let Ok(version) = Version::parse(text) else {
@@ -148,7 +198,7 @@ fn newest(
             best = Some((version, text.to_owned()));
         }
     }
-    best.ok_or_else(|| DxError::failure("no stable version"))
+    best
 }
 
 #[cfg(test)]
@@ -165,7 +215,11 @@ mod tests {
                 r#"{"Version":"v1.1.0","Time":"2026-02-03T00:00:00Z"}"#
             }
             "github.com/fresh/lib/@v/list" => "v1.2.0\nv1.3.0-beta\n",
+            "github.com/fresh/lib/@v/v1.3.0-beta.info" => "{}",
             "github.com/old/inc/@v/list" => "v2.0.0+incompatible\nv2.1.0+incompatible\n",
+            "github.com/old/inc/@v/v2.1.0+incompatible.info" => {
+                r#"{"Version":"v2.1.0+incompatible"}"#
+            }
             _ => return Err(DxError::failure("HTTP 404")),
         };
         Ok(body.to_owned())
@@ -305,7 +359,7 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_info_file_leaves_the_publish_time_empty() {
+    fn an_answer_with_no_time_leaves_the_publish_time_empty() {
         let found = outdated(
             "go",
             &[manifest(GO_MOD).expect("go.mod")],
@@ -316,6 +370,90 @@ mod tests {
         );
         assert_eq!(found.candidates[0].published, None);
         assert_eq!(found.errors, Vec::<LookupError>::new());
+    }
+
+    fn untagged(list: &str, latest: &str) -> Findings {
+        outdated(
+            "go",
+            &[manifest(
+                "module m\n\nrequire golang.org/x/exp v0.0.0-20240101120000-aaaaaaaaaaaa\n",
+            )
+            .expect("go.mod")],
+            Scope::public(&[]),
+            false,
+            DEFAULT_BASE,
+            &|url: &str| {
+                if url.ends_with("/@v/list") {
+                    Ok(list.to_owned())
+                } else if url.ends_with("/@latest") {
+                    Ok(latest.to_owned())
+                } else {
+                    Err(DxError::failure("HTTP 404"))
+                }
+            },
+        )
+    }
+
+    #[test]
+    fn a_module_with_no_tags_is_compared_with_the_latest_query() {
+        let found = untagged(
+            "",
+            r#"{"Version":"v0.0.0-20250101120000-bbbbbbbbbbbb","Time":"2025-01-01T12:00:00Z"}"#,
+        );
+        assert_eq!(found.errors, Vec::<LookupError>::new());
+        assert_eq!(
+            found.candidates[0].latest,
+            "0.0.0-20250101120000-bbbbbbbbbbbb"
+        );
+        assert_eq!(
+            found.candidates[0].published.as_deref(),
+            Some("2025-01-01T12:00:00Z")
+        );
+    }
+
+    #[test]
+    fn a_module_with_only_prerelease_tags_is_unknown_not_an_error() {
+        let found = untagged("v1.0.0-rc.1\n", r#"{"Version":"v1.0.0-rc.1"}"#);
+        assert_eq!(found.candidates, Vec::<Candidate>::new());
+        assert_eq!(found.errors, Vec::<LookupError>::new());
+        assert_eq!(found.unknown[0].package, "golang.org/x/exp");
+    }
+
+    #[test]
+    fn a_failed_or_unreadable_info_answer_is_an_error_not_an_undated_update() {
+        for info in [Err("HTTP 503"), Ok("<html>")] {
+            let found = outdated(
+                "go",
+                &[manifest(GO_MOD).expect("go.mod")],
+                Scope::public(&["github.com/Foo/bar".to_owned()]),
+                false,
+                DEFAULT_BASE,
+                &|url: &str| {
+                    if url.contains("/@v/v") {
+                        info.map(str::to_owned).map_err(DxError::failure)
+                    } else {
+                        proxy(url)
+                    }
+                },
+            );
+            assert_eq!(found.candidates, Vec::<Candidate>::new(), "{info:?}");
+            assert_eq!(found.errors[0].package, "github.com/Foo/bar", "{info:?}");
+        }
+    }
+
+    #[test]
+    fn adding_a_module_with_no_tags_takes_the_latest_query() {
+        let version = latest_stable("golang.org/x/exp", DEFAULT_BASE, &|url: &str| {
+            Ok(if url.ends_with("/@latest") {
+                r#"{"Version":"v0.0.0-20250101120000-bbbbbbbbbbbb"}"#.to_owned()
+            } else {
+                String::new()
+            })
+        });
+        assert_eq!(
+            version.expect("version"),
+            "0.0.0-20250101120000-bbbbbbbbbbbb"
+        );
     }
 
     #[test]

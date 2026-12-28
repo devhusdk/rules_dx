@@ -1,0 +1,113 @@
+Upstream: bazel-contrib/rules_go#4774
+Why: `GoStdlib` and `GoStdlibList` build and list only the packages whose sources are inputs. Both copy the whole `src` directory of the SDK, so without a sandbox, as on Windows, they also built the packages that rules_go leaves out because only tests import them. The same action then had other outputs in a sandbox or on a remote executor. `//patches/rules_go/tests:stdlib_listed_packages_test` checks that both hold only packages in the SDK's package list, and `stdlib_output_dirs_test` that the `go` command sees no others
+The standard library holds packages that are not inputs of its action when it is built without a sandbox.
+--- a/go/private/actions/stdlib.bzl
++++ b/go/private/actions/stdlib.bzl
+@@ -67,11 +67,12 @@ def _build_stdlib_list_json(go):
+     args = go.builder_args(go, "stdliblist")
+     env = _build_env(go, args, cache_dir)
+     args.add("-out", template)
++    args.add("-package_list", sdk.package_list)
+     args.add_all("-cache", [cache_dir], expand_directories = False)
+     if go.export_stdlib:
+         args.add("-export", go.export_stdlib)
+ 
+-    inputs_direct = [sdk.go]
++    inputs_direct = [sdk.go, sdk.package_list]
+     inputs_transitive = [sdk.headers, sdk.srcs, sdk.libs, sdk.tools]
+     if not go.mode.pure:
+         inputs_transitive.append(go.cc_toolchain_files)
+@@ -187,6 +188,7 @@ def _build_stdlib(go):
+     args.add("-gcflags", quote_opts(go.mode.gc_goopts))
+ 
+     sdk = go.sdk
++    args.add("-package_list", sdk.package_list)
+     inputs_direct = [sdk.go, sdk.package_list, sdk.root_file]
+     inputs_transitive = [sdk.headers, sdk.srcs, sdk.tools, go.cc_toolchain_files]
+ 
+--- a/go/tools/builders/replicate.go
++++ b/go/tools/builders/replicate.go
+@@ -20,6 +20,7 @@ import (
+ 	"io"
+ 	"os"
+ 	"path/filepath"
++	"strings"
+ )
+ 
+ type replicateMode int
+@@ -165,3 +166,35 @@ func replicate(src, dst string, options ...replicateOption) error {
+ 	}
+ 	return nil
+ }
++
++// removeUnlistedPackages removes the Go files of the packages in goroot/src
++// that the file at packageListPath doesn't list. Without a sandbox the go
++// command would otherwise find packages of the SDK that aren't inputs of the
++// action. goroot must be a copy made with replicate.
++func removeUnlistedPackages(goroot, packageListPath string) error {
++	data, err := os.ReadFile(packageListPath)
++	if err != nil {
++		return err
++	}
++	listed := map[string]bool{}
++	for _, pkg := range strings.Fields(string(data)) {
++		listed[pkg] = true
++	}
++	src := filepath.Join(goroot, "src")
++	return filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
++		if err != nil {
++			return err
++		}
++		if info.IsDir() || filepath.Ext(path) != ".go" {
++			return nil
++		}
++		pkg, err := filepath.Rel(src, filepath.Dir(path))
++		if err != nil {
++			return err
++		}
++		if listed[filepath.ToSlash(pkg)] {
++			return nil
++		}
++		return os.Remove(path)
++	})
++}
+--- a/go/tools/builders/stdlib.go
++++ b/go/tools/builders/stdlib.go
+@@ -40,6 +40,7 @@ func stdlib(args []string) error {
+ 	flags.Var(&packages, "package", "Packages to build")
+ 	var gcflags quoteMultiFlag
+ 	flags.Var(&gcflags, "gcflags", "Go compiler flags")
++	packageList := flags.String("package_list", "", "The file containing the list of standard library packages")
+ 	var fipsPackageList string
+ 	flags.StringVar(&fipsPackageList, "fips_package_list", "", "The file containing the list of packages in the GOFIPS140 snapshot")
+ 	if err := flags.Parse(args); err != nil {
+@@ -67,6 +68,9 @@ You may need to use the flags --cpu=x64_windows --compiler=mingw-gcc.`)
+ 	if err := replicate(goroot, output, replicatePaths(append([]string{"src", "pkg/tool", "pkg/include"}, fipsGorootPaths()...)...)); err != nil {
+ 		return err
+ 	}
++	if err := removeUnlistedPackages(output, *packageList); err != nil {
++		return err
++	}
+ 
+ 	output, err := processPath(output)
+ 	if err != nil {
+--- a/go/tools/builders/stdliblist.go
++++ b/go/tools/builders/stdliblist.go
+@@ -215,6 +215,7 @@ func stdliblist(args []string) error {
+ 	goenv := envFlags(flags)
+ 	ccenv := ccEnvFlags(flags)
+ 	out := flags.String("out", "", "Path to output go list json")
++	packageList := flags.String("package_list", "", "The file containing the list of standard library packages")
+ 	cachePath := flags.String("cache", "", "Path to use for GOCACHE")
+ 	export := flags.Bool("export", false, "Should -export be passed to go list")
+ 
+@@ -259,6 +260,9 @@ func stdliblist(args []string) error {
+ 	if err := replicate(abs(goenv.sdk), abs(newGoRoot), replicatePaths(append([]string{"src", "pkg/tool", "pkg/include"}, fipsGorootPaths()...)...)); err != nil {
+ 		return err
+ 	}
++	if err := removeUnlistedPackages(abs(newGoRoot), *packageList); err != nil {
++		return err
++	}
+ 
+ 	// Ensure paths are absolute.
+ 	absPaths := []string{}

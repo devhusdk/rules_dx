@@ -13,7 +13,7 @@ use core::str;
 use core::time::Duration;
 use dx_adopt::SourceTree;
 use dx_atomic_fs::path_io::if_exists;
-use dx_bep::ArtifactReader;
+use dx_bep::FsArtifacts;
 use dx_digest::blake3 as digest;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
@@ -331,15 +331,6 @@ impl ActionTally {
         self.total.borrow().clone()
     }
 }
-#[derive(Debug, Clone, Copy)]
-pub struct FsArtifacts;
-
-impl ArtifactReader for FsArtifacts {
-    #[inline]
-    fn read_artifact(&self, path: &Path) -> io::Result<Vec<u8>> {
-        fs::read(path)
-    }
-}
 
 #[derive(Debug, Clone)]
 pub struct FileChange {
@@ -562,15 +553,38 @@ pub fn read_actions(bep: &Path, tally: &ActionTally) -> Option<ActionCounts> {
 
 #[inline]
 pub fn read_build_metrics(bep: &Path, tally: &ActionTally) -> BuildReadout {
-    let file = match if_exists(File::open(bep)) {
-        Ok(Some(file)) => file,
-        Ok(None) => return BuildReadout::default(),
-        Err(error) => {
-            tracing::info!(%error, path = %bep.display(), "cannot read the build events");
-            return BuildReadout::default();
-        }
+    open_events(bep).map_or_else(BuildReadout::default, |file| {
+        record_metrics(dx_bep::collect_run_metrics(BufReader::new(file)), tally)
+    })
+}
+
+#[inline]
+pub fn read_build_events(
+    bep: &Path,
+    tally: &ActionTally,
+) -> (
+    BuildReadout,
+    Option<(dx_bep::OutputEvents, dx_bep::BuildFailures)>,
+) {
+    let Some(file) = open_events(bep) else {
+        return (BuildReadout::default(), None);
     };
-    let metrics = dx_bep::collect_run_metrics(BufReader::new(file));
+    let dx_bep::BuildEvents {
+        failures,
+        metrics,
+        outputs,
+    } = dx_bep::read_build_events(BufReader::new(file));
+    (record_metrics(metrics, tally), Some((outputs, failures)))
+}
+
+fn open_events(bep: &Path) -> Option<File> {
+    if_exists(File::open(bep)).unwrap_or_else(|error| {
+        tracing::info!(%error, path = %bep.display(), "cannot read the build events");
+        None
+    })
+}
+
+fn record_metrics(metrics: dx_bep::RunMetrics, tally: &ActionTally) -> BuildReadout {
     if let Some(url) = metrics.bes_url {
         tally.record_bes_url(url);
     }
@@ -967,9 +981,11 @@ pub fn bazel_exit_event(
     };
     let next = code_step(code);
     let message = match code {
-        ErrorCode::NoToolchain => {
-            bazel_hint::name_toolchain(message, &stderr_tail::last_bazel_stderr())
-        }
+        ErrorCode::NoToolchain => bazel_hint::name_toolchain(
+            message,
+            &stderr_tail::last_bazel_stderr(),
+            &stderr_tail::last_bazel_evidence(),
+        ),
         _ => message.to_owned(),
     };
     dx_output::failure_event(

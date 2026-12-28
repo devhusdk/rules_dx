@@ -11,8 +11,6 @@ use dx_output::defaults;
 use dx_output::defaults::DX_OUTPUT_ENV;
 use dx_worktree::hook::Kind;
 
-pub const BREAKING_AGAINST_OPTION: &str = "--@rules_dx//config:buf_breaking_against";
-
 pub const OFFLINE_OPTION: &str = "--repository_disable_download";
 
 fn decode_scope(value: &OsStr) -> Result<String, ArgsError> {
@@ -139,7 +137,7 @@ where
 pub const fn is_discovery_exempt(command: Command) -> bool {
     matches!(
         command,
-        Command::Init | Command::Completion | Command::Explain | Command::Worktree
+        Command::Init | Command::Completion | Command::Worktree
     )
 }
 
@@ -203,20 +201,18 @@ where
 }
 
 fn validate_config(command: Command, targets: &[String]) -> Result<(), ArgsError> {
-    let max = if targets
-        .first()
-        .is_some_and(|word| word == "diff" || word == "override")
-    {
-        2
-    } else {
-        1
+    let missing = |option: &str| ArgsError::MissingValue {
+        option: option.to_owned(),
     };
-    if max == 2 && targets.len() < 2 {
-        return Err(missing_positional(command));
+    match targets {
+        [] => Err(missing("<diff|override>")),
+        [word, rest @ ..] if word == "diff" || word == "override" => match rest {
+            [] => Err(missing("<tool>")),
+            [_] => Ok(()),
+            [_, extra, ..] => Err(extra_positional(command, extra)),
+        },
+        [other, ..] => Err(unsupported(command, other)),
     }
-    targets
-        .get(max)
-        .map_or(Ok(()), |extra| Err(extra_positional(command, extra)))
 }
 
 fn validate_package_edit(command: Command, targets: &[String]) -> Result<(), ArgsError> {
@@ -240,7 +236,7 @@ fn validate_worktree(targets: &[String]) -> Result<(), ArgsError> {
     let (min, max) = match sub.as_str() {
         "add" | "path" | "hook" => (2, 2),
         "release" => (1, 2),
-        "list" | "prune" => (1, 1),
+        "list" => (1, 1),
         other => return Err(unsupported(command, other)),
     };
     if targets.len() < min {
@@ -335,7 +331,6 @@ where
         platform,
         all_platforms,
         hosts,
-        breaking_against,
         debug,
         release,
         agents,
@@ -354,6 +349,7 @@ where
         outdated,
         prune,
         clean_bazel,
+        clean_disk,
         expunge,
         pr,
         automerge,
@@ -365,9 +361,6 @@ where
         accept,
         accept_existing,
         expires,
-        verify,
-        repo,
-        bundle,
         create,
         force,
         group,
@@ -487,10 +480,20 @@ where
             .ok_or_else(|| ArgsError::BadFailOn {
                 value: fail_on_name.clone(),
             })?;
-    if matches!(command, Command::Clean | Command::Lock)
+    if command == Command::Clean
         && let Some(scope) = targets.first()
     {
         return Err(unsupported(command, scope.clone()));
+    }
+    if command == Command::Clean && !clean_disk {
+        let needs_disk = [
+            (apply, "--apply without --disk"),
+            (bases, "--bases without --disk"),
+            (download_age.is_some(), "--download-age without --disk"),
+        ];
+        if let Some((_, option)) = needs_disk.into_iter().find(|(set, _)| *set) {
+            return Err(unsupported(command, option));
+        }
     }
     if !passthrough.is_empty() && !grammar::advertises_passthrough(command) {
         return Err(unsupported(command, "--"));
@@ -500,9 +503,6 @@ where
     } else {
         (passthrough, Vec::new())
     };
-    if let Some(reference) = breaking_against {
-        bazel_options.insert(0, format!("{BREAKING_AGAINST_OPTION}={reference}"));
-    }
     if offline
         && !matches!(
             command,
@@ -606,34 +606,6 @@ where
             }
         }
     }
-    if command == Command::Security {
-        if verify.is_none() {
-            if repo.is_some() {
-                return Err(unsupported(command, "--repo without --verify"));
-            }
-            if bundle.is_some() {
-                return Err(unsupported(command, "--bundle without --verify"));
-            }
-        } else {
-            if repo.is_none() {
-                return Err(ArgsError::MissingValue {
-                    option: "--repo <owner/name>".to_owned(),
-                });
-            }
-            if !accept.is_empty() {
-                return Err(unsupported(command, "--verify with --accept"));
-            }
-            if here || fail_on_from_flag || !reports.is_empty() || !targets.is_empty() {
-                return Err(unsupported(
-                    command,
-                    "--verify with scopes, --here, --fail-on or --report",
-                ));
-            }
-            if !bazel_options.is_empty() {
-                return Err(unsupported(command, "--verify with -- bazel-options"));
-            }
-        }
-    }
     if command == Command::Generate
         && let Some(scope) = targets.iter().find(|scope| {
             scope.starts_with('@') && !scope.starts_with("@//") && !scope.starts_with("@@//")
@@ -700,7 +672,7 @@ where
             Command::Watch if targets.is_empty() => {
                 return Err(missing_positional(command));
             }
-            Command::Explain | Command::Init => {
+            Command::Init => {
                 if let Some(extra) = targets.get(1) {
                     return Err(extra_positional(command, extra));
                 }
@@ -719,7 +691,6 @@ where
             | Command::Deploy
             | Command::Check
             | Command::Clean
-            | Command::Lock
             | Command::Update
             | Command::Add
             | Command::Remove
@@ -811,6 +782,7 @@ where
         outdated,
         prune,
         clean_bazel,
+        clean_disk,
         expunge,
         pr,
         automerge,
@@ -822,9 +794,6 @@ where
         accept,
         accept_existing,
         expires,
-        verify,
-        repo,
-        bundle,
         create,
         force,
         folder: String::new(),
@@ -1038,12 +1007,11 @@ mod startup_tests {
     fn json_intent_applies_per_command_fallback() {
         let empty_env = |_: &str| None;
         let json_env = |name: &str| (name == "DX_OUTPUT").then(|| "json".to_owned());
-        for words in [&["completion"][..], &["explain"][..]] {
-            assert!(
-                !json_output_intent(&strings(words), &json_env, false),
-                "{words:?}"
-            );
-        }
+        assert!(!json_output_intent(
+            &strings(&["completion"]),
+            &json_env,
+            false
+        ));
         assert!(json_output_intent(&strings(&["lint"]), &json_env, false));
         assert!(json_output_intent(
             &strings(&["completion", "--output=json"]),
@@ -1122,10 +1090,6 @@ mod startup_tests {
                 }
             }
             assert!(
-                !json_output_intent(&strings(&["explain", "--bogus"]), &agent, false),
-                "{marker} explain --bogus"
-            );
-            assert!(
                 json_output_intent(&strings(&["lint", "--bogus"]), &agent, false),
                 "{marker} lint"
             );
@@ -1159,7 +1123,7 @@ mod startup_tests {
 
     #[test]
     fn discovery_runs_without_a_module_only_for_commands_that_need_none() {
-        for command in [Command::Init, Command::Completion, Command::Explain] {
+        for command in [Command::Init, Command::Completion] {
             assert!(is_discovery_exempt(command), "{command:?} is exempt");
         }
         for command in [

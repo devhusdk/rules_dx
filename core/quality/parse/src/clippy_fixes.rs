@@ -47,7 +47,7 @@ impl ClippyFixes {
             .filter(|path| !self.suggested.contains(*path))
             .map(String::as_str)
             .collect();
-        let mut by_path: BTreeMap<String, Vec<(AppliedClippy, Suggestion)>> = BTreeMap::new();
+        let mut by_path: BTreeMap<String, Vec<(AppliedClippy, Vec<Suggestion>)>> = BTreeMap::new();
         if !pending.is_empty() {
             for found in clippy("clippy", upstream, &pending)? {
                 let key = clippy_key(&found);
@@ -55,8 +55,8 @@ impl ClippyFixes {
                     found
                         .finding
                         .suggestions
-                        .into_iter()
-                        .map(|item| (key.clone(), item)),
+                        .chunk_by(|left, right| left.group == right.group)
+                        .map(|group| (key.clone(), group.to_vec())),
                 );
             }
         }
@@ -169,49 +169,119 @@ fn position_at(text: &str, byte: usize, encoding: ColumnEncoding) -> Option<Text
 
 fn splice_suggestions(
     text: &str,
-    mut suggestions: Vec<(AppliedClippy, Suggestion)>,
+    mut groups: Vec<(AppliedClippy, Vec<Suggestion>)>,
     unsafe_fixes: bool,
 ) -> (String, BTreeSet<AppliedClippy>, Vec<Splice>) {
-    suggestions.sort_by_key(|(_, item)| (item.start, item.end));
+    for (_, group) in &mut groups {
+        group.sort_by_key(|item| (item.start, item.end));
+    }
+    groups.sort_by_key(|(_, group)| group.first().map(|item| (item.start, item.end)));
     let mut skipped: BTreeSet<AppliedClippy> = BTreeSet::new();
     let mut spliced: BTreeSet<AppliedClippy> = BTreeSet::new();
-    let mut edits = Vec::new();
-    let mut out = String::with_capacity(text.len());
-    let mut cursor = 0usize;
-    let mut last: Option<Suggestion> = None;
-    for (key, item) in suggestions {
-        if !unsafe_fixes && item.applicability != FixApplicability::Safe {
-            let _unused = skipped.insert(key);
-            continue;
-        }
-        if last.as_ref() == Some(&item) {
+    let mut accepted: Vec<(Splice, String)> = Vec::new();
+    let mut seen: Vec<Vec<(u64, u64, Vec<u8>)>> = Vec::new();
+    for (key, group) in groups {
+        let shape: Vec<(u64, u64, Vec<u8>)> = group
+            .iter()
+            .map(|item| (item.start, item.end, item.replacement.clone()))
+            .collect();
+        let allowed = group
+            .iter()
+            .all(|item| unsafe_fixes || item.applicability == FixApplicability::Safe);
+        if allowed && seen.contains(&shape) {
             let _unused = spliced.insert(key);
             continue;
         }
-        let (Ok(start), Ok(end)) = (usize::try_from(item.start), usize::try_from(item.end)) else {
+        let edits = allowed
+            .then(|| group_edits(text, &group, &accepted))
+            .flatten();
+        let Some(edits) = edits else {
             let _unused = skipped.insert(key);
             continue;
         };
-        let Ok(replacement) = core::str::from_utf8(&item.replacement) else {
-            let _unused = skipped.insert(key);
-            continue;
-        };
-        if start < cursor || text.get(start..end).is_none() {
-            let _unused = skipped.insert(key);
-            continue;
-        }
-        out.push_str(text.get(cursor..start).unwrap_or_default());
-        out.push_str(replacement);
-        edits.push(Splice {
-            end,
-            replacement: replacement.len(),
-            start,
-        });
-        cursor = end;
+        accepted.extend(edits);
+        accepted.sort_by_key(|(edit, _)| (edit.start, edit.end));
+        seen.push(shape);
         let _unused = spliced.insert(key);
-        last = Some(item);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut cursor = 0usize;
+    for (edit, replacement) in &accepted {
+        out.push_str(text.get(cursor..edit.start).unwrap_or_default());
+        out.push_str(replacement);
+        cursor = edit.end;
     }
     out.push_str(text.get(cursor..).unwrap_or_default());
     let applied = spliced.difference(&skipped).cloned().collect();
+    let edits = accepted.into_iter().map(|(edit, _)| edit).collect();
     (out, applied, edits)
+}
+
+fn group_edits(
+    text: &str,
+    group: &[Suggestion],
+    accepted: &[(Splice, String)],
+) -> Option<Vec<(Splice, String)>> {
+    let mut edits: Vec<(Splice, String)> = Vec::with_capacity(group.len());
+    for item in group {
+        let start = usize::try_from(item.start).ok()?;
+        let end = usize::try_from(item.end).ok()?;
+        let replacement = core::str::from_utf8(&item.replacement).ok()?;
+        let _span = text.get(start..end)?;
+        let overlaps = accepted
+            .iter()
+            .chain(&edits)
+            .any(|(other, _)| start < other.end && other.start < end);
+        if overlaps {
+            return None;
+        }
+        edits.push((
+            Splice {
+                end,
+                replacement: replacement.len(),
+                start,
+            },
+            replacement.to_owned(),
+        ));
+    }
+    Some(edits)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn suggestion(text: &str, part: &str, replacement: &str) -> Suggestion {
+        let start = text.find(part).expect("part") as u64;
+        Suggestion {
+            applicability: FixApplicability::Safe,
+            end: start + part.len() as u64,
+            group: 0,
+            replacement: replacement.as_bytes().to_vec(),
+            start,
+        }
+    }
+
+    fn key(rule: &str) -> AppliedClippy {
+        ("a.rs".to_owned(), rule.to_owned(), 1, 1)
+    }
+
+    #[test]
+    fn a_conflicting_suggestion_is_left_out_whole() {
+        let text = "fn f<'a>(self: &'a Self) -> &'a str {}";
+        let receiver = vec![suggestion(text, "self: &'a Self", "&'a self")];
+        let lifetimes = vec![
+            suggestion(text, "<'a>", ""),
+            suggestion(text, "'a Self", "Self"),
+            suggestion(text, "'a str", "str"),
+        ];
+        let (fixed, applied, edits) = splice_suggestions(
+            text,
+            vec![(key("receiver"), receiver), (key("lifetimes"), lifetimes)],
+            false,
+        );
+        assert_eq!(fixed, "fn f(self: &Self) -> &str {}");
+        assert_eq!(applied, BTreeSet::from([key("lifetimes")]));
+        assert_eq!(edits.len(), 3);
+    }
 }

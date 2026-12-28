@@ -209,7 +209,7 @@ fn an_unreadable_bazelisk_download_prints_why_every_version_stays() {
 fn skipped_slots_and_orphaned_bases_print_reason() {
     let slots = [ops::PruneSkippedSlot::new(
         PathBuf::from("/cache/slots/4"),
-        "busy",
+        "busy".into(),
         4,
     )];
     let bases = [ops::PruneKeptBase::new(
@@ -274,6 +274,7 @@ pub(super) fn pruned() -> ops::Pruned {
                 ops::PruneKept::new(Some("o".to_owned()), PathBuf::from("/open"), "unmerged"),
             ];
             item1.downloads = vec![ops::PruneDownloads::new(
+                30,
                 1024,
                 PathBuf::from("/bazel/cache/repos/v1/content_addressable"),
                 ["aaa", "bbb"]
@@ -298,9 +299,10 @@ pub(super) fn pruned() -> ops::Pruned {
             PathBuf::from("/cache/slots/2"),
         )],
         Vec::new(),
+        Vec::new(),
         vec![ops::PruneSkippedSlot::new(
             PathBuf::from("/cache/slots/4"),
-            "busy",
+            "busy".into(),
             4,
         )],
         Vec::new(),
@@ -314,13 +316,13 @@ fn prune_prints_its_warnings_also_when_there_is_nothing_to_prune() {
         NoticeCode::Error(ErrorCode::RecordUnreadable),
         "slot 2 has a broken record".to_owned(),
     ));
-    let (code, text) = run_prune_output(&["worktree", "prune"], &pruned);
+    let (code, text) = run_prune_output(&["clean", "--disk"], &pruned);
     assert_eq!(code, 0i32);
     assert_eq!(
         text,
-        "dx worktree: slot 2 has a broken record\ndx worktree: nothing to prune\n"
+        "dx clean: slot 2 has a broken record\ndx clean: nothing to prune\n"
     );
-    let (_, json) = run_prune_output(&["worktree", "prune", "--output=json"], &pruned);
+    let (_, json) = run_prune_output(&["clean", "--disk", "--output=json"], &pruned);
     assert!(json.contains("\"code\":\"record_unreadable\""), "{json}");
 }
 
@@ -464,10 +466,10 @@ fn prune_output_exit_follows_apply_in_text_and_json() {
         (&["--output=json"], 1i32),
         (&["--output=json", "--apply"], 0i32),
     ] {
-        let words: Vec<&str> = ["worktree", "prune"].iter().chain(flags).copied().collect();
+        let words: Vec<&str> = ["clean", "--disk"].iter().chain(flags).copied().collect();
         assert_eq!(run_prune_output(&words, &full).0, code, "{flags:?}");
     }
-    let (code, text) = run_prune_output(&["worktree", "prune"], &full);
+    let (code, text) = run_prune_output(&["clean", "--disk"], &full);
     assert_eq!(code, 1i32);
     assert_eq!(
         text,
@@ -482,28 +484,22 @@ fn prune_output_exit_follows_apply_in_text_and_json() {
          output base of free slot 2, 1.0 KiB: /bazel/bbb\n\
          output base of removed /gone, 2.0 KiB: /bazel/aaa\n\
          repository cache downloads unused for 30 days, 2 entries, 1.0 KiB: /bazel/cache/repos/v1/content_addressable\n\
-         dx worktree: 4.3 KiB to reclaim; run `dx worktree prune --apply`\n"
+         dx clean: 4.3 KiB to reclaim; run `dx clean --disk --apply`\n"
     );
-    let (applied_code, applied_text) = run_prune_output(&["worktree", "prune", "--apply"], &full);
+    let (applied_code, applied_text) = run_prune_output(&["clean", "--disk", "--apply"], &full);
     assert_eq!(applied_code, 0i32);
     assert!(
-        applied_text.ends_with("dx worktree: pruned 4.3 KiB\n"),
+        applied_text.ends_with("dx clean: pruned 4.3 KiB\n"),
         "{applied_text}"
     );
-    for words in [
-        &["worktree", "prune"][..],
-        &["worktree", "prune", "--apply"],
-    ] {
+    for words in [&["clean", "--disk"][..], &["clean", "--disk", "--apply"]] {
         let (empty_code, empty_text) = run_prune_output(words, &ops::Pruned::default());
         assert_eq!(empty_code, 0i32, "{words:?}");
-        assert_eq!(empty_text, "dx worktree: nothing to prune\n", "{words:?}");
+        assert_eq!(empty_text, "dx clean: nothing to prune\n", "{words:?}");
     }
     for (words, mode) in [
-        (&["worktree", "prune", "--output=json"][..], "check"),
-        (
-            &["worktree", "prune", "--output=json", "--apply"],
-            "default",
-        ),
+        (&["clean", "--disk", "--output=json"][..], "check"),
+        (&["clean", "--disk", "--output=json", "--apply"], "default"),
     ] {
         let (_, json) = run_prune_output(words, &full);
         let lines: Vec<serde_json::Value> = json
@@ -511,8 +507,43 @@ fn prune_output_exit_follows_apply_in_text_and_json() {
             .map(|line| serde_json::from_str(line).expect("json line"))
             .collect();
         assert_eq!(lines[0]["event"], "command_started", "{json}");
-        assert_eq!(lines[0]["command"], "worktree", "{json}");
+        assert_eq!(lines[0]["command"], "clean", "{json}");
         assert_eq!(lines[0]["mode"], mode, "{json}");
         assert_eq!(lines[1..], prune_events(&full)[..], "{json}");
     }
+}
+
+#[test]
+fn old_downloads_name_the_age_that_selected_them() {
+    let cache = PathBuf::from("/bazel/cache");
+    let plan = built(|item0: &mut PrunePlan| {
+        item0.downloads = vec![ops::PruneDownloads::new(7, 10, cache, Vec::new())];
+    });
+    assert_eq!(
+        prune_lines(&plan),
+        ["repository cache downloads unused for 7 days, 0 entries, 10 B: /bazel/cache"]
+    );
+}
+
+#[test]
+fn downloads_that_could_not_be_deleted_print_as_skipped() {
+    let mut pruned = ops::Pruned::default();
+    pruned
+        .skipped_downloads
+        .push(ops::PruneSkippedDownloads::new(
+            PathBuf::from("/bazel/cache"),
+            2,
+            "cannot delete",
+        ));
+    let (_, text) = run_prune_output(&["clean", "--disk", "--apply"], &pruned);
+    assert_eq!(
+        text,
+        "skipped repository cache downloads (cannot delete), 2 entries: /bazel/cache\n\
+         dx clean: pruned 0 B\n"
+    );
+    let events = prune_events(&pruned);
+    assert_eq!(events[0]["action"], "prune_downloads");
+    assert_eq!(events[0]["state"], "skipped");
+    assert_eq!(events[0]["reason"], "cannot delete");
+    assert_eq!(events[0]["entries"], 2u64);
 }

@@ -835,6 +835,14 @@ fn all_matches(names: &[String], patterns: &[String]) -> Result<Vec<String>, Err
         .collect())
 }
 
+fn without_state(lock: &Lock, patterns: &[String]) -> Result<Lock, Error> {
+    let recorded: Vec<String> = lock.inputs.keys().cloned().collect();
+    let state = all_matches(&recorded, patterns)?;
+    let mut bare = lock.clone();
+    bare.inputs.retain(|name, _| !state.contains(name));
+    Ok(bare)
+}
+
 fn read(path: &Path) -> Result<Vec<u8>, Error> {
     fs::read(path).map_err(|error| Error::new(format!("{}: {error}", path.display())))
 }
@@ -990,6 +998,23 @@ fn fetched(fetch: &dyn Fetch, job: &Job) -> Result<String, Error> {
     )))
 }
 
+fn previous(spec: &Spec, bytes: &[u8]) -> Result<Lock, Error> {
+    let name = spec.lock_name();
+    if let Some(conflict) = dx_conflict::conflict_in(&String::from_utf8_lossy(bytes)) {
+        return Err(Error::new(format!(
+            "{name} has a {conflict}; resolve the conflict first"
+        )));
+    }
+    core::str::from_utf8(bytes)
+        .map_err(|error| Error::new(error.to_string()))
+        .and_then(Lock::from_json)
+        .map_err(|error| {
+            Error::new(format!(
+                "{name}: cannot read the lock: {error}; restore it, or delete it to resolve every package again"
+            ))
+        })
+}
+
 #[inline]
 pub fn run(
     spec: &Spec,
@@ -1005,16 +1030,22 @@ pub fn run(
         let reason = read_reason(&lock_path, &error);
         Error::new(format!("{}: {reason}", spec.lock_name()))
     })?;
-    let old = old_text
-        .as_deref()
-        .and_then(|bytes| Lock::from_json(core::str::from_utf8(bytes).ok()?).ok())
-        .filter(|lock| lock.ecosystem == spec.ecosystem);
+    let old = match old_text.as_deref().map(|bytes| previous(spec, bytes)) {
+        Some(Err(error)) if !args.upgrade_all => return Err(error),
+        Some(found) => found.ok(),
+        None => None,
+    }
+    .filter(|lock| lock.ecosystem == spec.ecosystem);
     let upgrade = args.upgrade();
     if upgrade.is_none()
         && old.as_ref().is_some_and(|lock| {
-            inputs
-                .digests(dir, &toolchain)
-                .is_ok_and(|now| lock.is_fresh(&spec.ecosystem, &now))
+            inputs.digests(dir, &toolchain).is_ok_and(|now| {
+                lock.is_fresh(&spec.ecosystem, &now)
+                    || args.check
+                        && inputs.state.is_empty()
+                        && without_state(lock, &spec.state)
+                            .is_ok_and(|bare| bare.is_fresh(&spec.ecosystem, &now))
+            })
         })
     {
         return Ok(Outcome::Fresh);
@@ -1031,6 +1062,13 @@ pub fn run(
         dx_atomic_fs::write_scratch(&scratch.set().join(name), &bytes)
             .map_err(|error| Error::new(format!("{name}: {error}")))?;
     }
+    let mut recorded = Inputs {
+        manifest: inputs.manifest.clone(),
+        members: inputs.members.clone(),
+        sources: inputs.sources.clone(),
+        state: Vec::new(),
+    }
+    .digests(scratch.set(), &toolchain)?;
     if let Some(wanted) = &upgrade {
         resolver.upgrade(&scratch, wanted)?;
     }
@@ -1068,13 +1106,13 @@ pub fn run(
         fs::remove_file(&path)
             .map_err(|error| Error::new(format!("{}: {error}", path.display())))?;
     }
-    lock.inputs = Inputs {
-        manifest: inputs.manifest,
-        members: inputs.members,
-        sources: inputs.sources,
-        state,
+    let written: Vec<PathBuf> = state.iter().map(|name| dir.join(name)).collect();
+    for (name, digest) in check::digests(&written)? {
+        if recorded.insert(name.clone(), digest).is_some() {
+            return Err(Error::new(format!("{name} is given twice")));
+        }
     }
-    .digests(dir, &toolchain)?;
+    lock.inputs = recorded;
     let text = lock.to_bytes();
     if old_text.as_deref() != Some(text.as_bytes()) {
         write(&lock_path, text.as_bytes())?;

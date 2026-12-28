@@ -94,11 +94,20 @@ powershell_test(
     deps = ["//powershell:dx_coverage"],
 )
 
+powershell_test(
+    name = "early_exit_subject_test",
+    srcs = ["early_exit_test.ps1"],
+    data = ["early_exit.Describe.ps1"],
+    tags = ["manual"],
+    deps = ["//powershell:dx_coverage"],
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
     covered_source = "Greet.psm1",
+    early_exit = {"subject": ":early_exit_subject_test"},
     empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failing_case",
@@ -165,6 +174,7 @@ dx_conformance_suite(
 powershell_source_library(
     name = "powershell_files",
     srcs = [
+        "early_exit.Describe.ps1",
         "empty.Describe.ps1",
         "fail.Describe.ps1",
         "lock.psd1",
@@ -196,6 +206,7 @@ json_library(
 powershell_source_library(
     name = "powershell_sources",
     srcs = [
+        "early_exit_test.ps1",
         "empty_test.ps1",
         "fail_test.ps1",
         "pass_test.ps1",

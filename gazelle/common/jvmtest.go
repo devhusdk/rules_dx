@@ -138,11 +138,9 @@ func sbtRunner(c *config.Config, sources []ParsedSource, frameworks []SbtFramewo
 }
 
 func setJVMRunner(args language.GenerateArgs, r *rule.Rule, runner jvmRunner) {
-	old := rule.NewRule(r.Kind(), r.Name())
-	if args.File != nil {
-		if i := slices.IndexFunc(args.File.Rules, func(old *rule.Rule) bool { return old.Kind() == r.Kind() && old.Name() == r.Name() }); i >= 0 {
-			old = args.File.Rules[i]
-		}
+	old := writtenRule(args, r)
+	if old == nil {
+		old = rule.NewRule(r.Kind(), r.Name())
 	}
 	if old.Attr("main_class") != nil || old.Attr("use_testrunner") != nil {
 		return
@@ -163,14 +161,29 @@ func setJVMRunner(args language.GenerateArgs, r *rule.Rule, runner jvmRunner) {
 		r.SetAttr(junitDepsAttr, runner.deps)
 		return
 	}
-	list, literal := old.Attr(junitDepsAttr).(*build.ListExpr)
+	appendLabels(old, runner.deps)
+}
+
+func writtenRule(args language.GenerateArgs, r *rule.Rule) *rule.Rule {
+	if args.File == nil {
+		return nil
+	}
+	i := slices.IndexFunc(args.File.Rules, func(old *rule.Rule) bool { return old.Kind() == r.Kind() && old.Name() == r.Name() })
+	if i < 0 {
+		return nil
+	}
+	return args.File.Rules[i]
+}
+
+func appendLabels(old *rule.Rule, labels []string) {
+	list, literal := old.Attr(runtimeDepsAttr).(*build.ListExpr)
 	if !literal {
 		return
 	}
-	for _, label := range runner.deps {
+	for _, label := range labels {
 		if !slices.ContainsFunc(list.List, func(item build.Expr) bool { return SameExpr(item, rule.ExprFromValue(label)) }) {
 			list.List = append(list.List, rule.ExprFromValue(label))
-			old.SetAttr(junitDepsAttr, list)
+			old.SetAttr(runtimeDepsAttr, list)
 		}
 	}
 }

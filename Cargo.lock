@@ -1440,15 +1440,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "deploy_bootstrap_offline"
-version = "0.0.0"
-
-[[package]]
 name = "deploy_cross_tests"
-version = "0.0.0"
-
-[[package]]
-name = "deploy_offline_tests"
 version = "0.0.0"
 
 [[package]]
@@ -1700,6 +1692,7 @@ dependencies = [
  "thiserror 2.0.20",
  "toml",
  "toml_edit",
+ "yaml_serde",
 ]
 
 [[package]]
@@ -1766,13 +1759,6 @@ name = "dx_binfmt"
 version = "0.0.0"
 dependencies = [
  "object",
-]
-
-[[package]]
-name = "dx_bootstrap"
-version = "0.0.0"
-dependencies = [
- "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -1923,7 +1909,6 @@ dependencies = [
 name = "dx_exec_audit"
 version = "0.0.0"
 dependencies = [
- "chrono",
  "serde_json",
  "spdx",
  "thiserror 2.0.20",
@@ -1988,10 +1973,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dx_exec_lock"
-version = "0.0.0"
-
-[[package]]
 name = "dx_exec_notices"
 version = "0.0.0"
 dependencies = [
@@ -2015,14 +1996,6 @@ name = "dx_exec_reports"
 version = "0.0.0"
 dependencies = [
  "serde",
- "serde_json",
-]
-
-[[package]]
-name = "dx_exec_security"
-version = "0.0.0"
-dependencies = [
- "base64 0.23.1",
  "serde_json",
 ]
 
@@ -2366,7 +2339,6 @@ version = "0.0.0"
 dependencies = [
  "jsonschema",
  "serde_json",
- "spdx",
 ]
 
 [[package]]

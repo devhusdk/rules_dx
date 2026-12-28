@@ -6,12 +6,12 @@ mod claude_md;
 mod completion;
 mod config;
 mod copilot_md;
-mod explain;
 mod import;
 mod init;
 mod init_files;
 mod pinned_lock;
 mod prompt;
+mod release_override;
 mod status;
 mod status_environment;
 mod status_tools;
@@ -44,6 +44,8 @@ pub struct AdoptEnv<'input> {
     pub query_runner: &'input dyn QueryRunner,
     pub refresh_ide: &'input dyn Fn(&str) -> Option<DxError>,
     pub registry: &'input dyn Fetch,
+    pub release_base: Option<&'input str>,
+    pub release_source: &'input dyn Fn(&str) -> Result<Option<String>, DxError>,
     pub runner: &'input dyn dx_process::Runner,
     pub workspace: &'input Path,
 }
@@ -105,7 +107,6 @@ fn execute_with(invocation: &Invocation, env: AdoptEnv<'_>, patches: &[Module]) 
         Command::Status => status::execute_status(invocation, env),
         Command::Config => config::execute_config(invocation, env.workspace, env.out, env.err),
         Command::Completion => completion::execute_completion(invocation, env.out, env.err),
-        Command::Explain => explain::execute_explain(invocation, env.out, env.err),
         Command::Security
         | Command::License
         | Command::Lint
@@ -120,7 +121,6 @@ fn execute_with(invocation: &Invocation, env: AdoptEnv<'_>, patches: &[Module]) 
         | Command::Deploy
         | Command::Check
         | Command::Clean
-        | Command::Lock
         | Command::Add
         | Command::Remove
         | Command::Update
@@ -276,11 +276,6 @@ mod tests {
             &["upgrade", "--to=2.0.0", "--output=json"],
             &["completion", "bash"],
         ]);
-    }
-
-    #[test]
-    fn explain_output_truncation_fails_at_each_document_boundary() {
-        truncation_fails_at_each_document_boundary(&[&["explain"], &["explain", "lock_stale"]]);
     }
 
     #[test]

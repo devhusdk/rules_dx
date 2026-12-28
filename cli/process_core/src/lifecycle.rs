@@ -23,7 +23,7 @@ use alloc::collections::BTreeMap;
 use alloc::fmt;
 use alloc::sync::Arc;
 use core::iter;
-use core::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 use core::time::Duration;
 use dx_error::stdio::eprint_line;
 use dx_os_sys::console::CtrlEvent;
@@ -141,7 +141,30 @@ pub enum Exit {
     Signal(i32),
 }
 
+impl fmt::Display for Exit {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Code(code) => write!(f, "failed with exit {code}"),
+            Self::Signal(0i32) => f.write_str("failed without an exit code"),
+            Self::Signal(signal) => write!(f, "was killed by signal {signal}"),
+        }
+    }
+}
+
 impl Exit {
+    #[inline]
+    #[must_use]
+    pub fn of(status: ExitStatus) -> Self {
+        Self::new(status.code(), backend::termination_signal(status))
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn new(code: Option<i32>, signal: Option<i32>) -> Self {
+        code.map_or_else(|| Self::Signal(signal.unwrap_or(0i32)), Self::Code)
+    }
+
     #[inline]
     #[must_use]
     pub fn byte(&self) -> u8 {
@@ -178,7 +201,10 @@ pub enum ChildOutcome {
     OutputTooLarge {
         limit: usize,
     },
-    TimedOut,
+    TimedOut {
+        stderr: Vec<u8>,
+        stdout: Vec<u8>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -258,9 +284,16 @@ impl ProcessTree {
 }
 
 enum Drain {
-    Late,
-    Panicked,
+    Late(Vec<u8>),
     Ready(Vec<u8>),
+}
+
+impl Drain {
+    fn into_bytes(self) -> Vec<u8> {
+        match self {
+            Self::Late(bytes) | Self::Ready(bytes) => bytes,
+        }
+    }
 }
 
 #[non_exhaustive]
@@ -577,20 +610,26 @@ pub fn run_command_with_input(
         backend::end_owned_descendants(&owned);
         let out_drain = collect(&stdout_rx, hard);
         let err_drain = collect(&stderr_rx, hard);
-        if let (Drain::Ready(stdout), Drain::Ready(stderr)) = (out_drain, err_drain) {
-            if stdout.len() > limit || stderr.len() > limit {
+        match (out_drain, err_drain) {
+            (Drain::Ready(stdout), Drain::Ready(stderr)) => {
+                if stdout.len() > limit || stderr.len() > limit {
+                    backend::terminate_forced(&owned);
+                    Ok(ChildOutcome::OutputTooLarge { limit })
+                } else {
+                    Ok(ChildOutcome::Finished {
+                        exit: Exit::of(exit),
+                        stderr,
+                        stdout,
+                    })
+                }
+            }
+            (stdout, stderr) => {
                 backend::terminate_forced(&owned);
-                Ok(ChildOutcome::OutputTooLarge { limit })
-            } else {
-                Ok(ChildOutcome::Finished {
-                    exit: exit_of(exit),
-                    stderr,
-                    stdout,
+                Ok(ChildOutcome::TimedOut {
+                    stderr: stderr.into_bytes(),
+                    stdout: stdout.into_bytes(),
                 })
             }
-        } else {
-            backend::terminate_forced(&owned);
-            Ok(ChildOutcome::TimedOut)
         }
     } else {
         backend::terminate_graceful(&owned);
@@ -601,12 +640,12 @@ pub fn run_command_with_input(
         backend::terminate_forced(&owned);
         let _: Option<ExitStatus> =
             poll_exit(&mut owned, hard.min(after(Instant::now(), cleanup.forced)));
-        drop(collect(&stdout_rx, hard));
-        drop(collect(&stderr_rx, hard));
+        let stdout = collect(&stdout_rx, hard).into_bytes();
+        let stderr = collect(&stderr_rx, hard).into_bytes();
         if over.load(Ordering::SeqCst) {
             Ok(ChildOutcome::OutputTooLarge { limit })
         } else {
-            Ok(ChildOutcome::TimedOut)
+            Ok(ChildOutcome::TimedOut { stderr, stdout })
         }
     }
 }
@@ -622,14 +661,6 @@ fn apply_env(command: &mut Command, env: &EnvPolicy) {
                 .envs(vars.iter().map(|pair| (&pair.0, &pair.1)));
         }
     }
-}
-
-pub(crate) fn exit_of(status: ExitStatus) -> Exit {
-    exit_from(status.code(), backend::termination_signal(status))
-}
-
-fn exit_from(code: Option<i32>, signal: Option<i32>) -> Exit {
-    code.map_or_else(|| Exit::Signal(signal.unwrap_or(0i32)), Exit::Code)
 }
 
 fn poll_exit(owned: &mut backend::OwnedChild, until: Instant) -> Option<ExitStatus> {
@@ -649,11 +680,13 @@ fn poll_exit(owned: &mut backend::OwnedChild, until: Instant) -> Option<ExitStat
 }
 
 fn collect(rx: &mpsc::Receiver<Vec<u8>>, until: Instant) -> Drain {
-    let remaining = until.saturating_duration_since(Instant::now());
-    match rx.recv_timeout(remaining) {
-        Ok(buf) => Drain::Ready(buf),
-        Err(RecvTimeoutError::Timeout) => Drain::Late,
-        Err(RecvTimeoutError::Disconnected) => Drain::Panicked, // LCOV_EXCL_LINE - reason: the drain thread cannot panic, issue: 8104
+    let mut bytes = Vec::new();
+    loop {
+        match rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            Ok(chunk) => bytes.extend(chunk),
+            Err(RecvTimeoutError::Timeout) => return Drain::Late(bytes),
+            Err(RecvTimeoutError::Disconnected) => return Drain::Ready(bytes),
+        }
     }
 }
 
@@ -662,31 +695,26 @@ where
     R: io::Read + Send + 'static,
 {
     let (tx, rx) = mpsc::channel();
-    match pipe {
-        None => {
-            drop(tx.send(Vec::new()));
-        }
-        Some(mut reader) => {
-            drop(thread::spawn(move || {
-                let mut buf = Vec::new();
-                let mut chunk = [0u8; 0x4000];
-                loop {
-                    match reader.read(&mut chunk) {
-                        Ok(0) => break,
-                        Ok(n) => {
-                            let room = limit.saturating_add(1).saturating_sub(buf.len());
-                            buf.extend(chunk.iter().take(n.min(room)));
-                            if buf.len() > limit {
-                                over.store(true, Ordering::SeqCst);
-                            }
+    if let Some(mut reader) = pipe {
+        drop(thread::spawn(move || {
+            let mut room = limit.saturating_add(1);
+            let mut chunk = [0u8; 0x4000];
+            loop {
+                match reader.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        let kept: Vec<u8> = chunk.iter().take(n.min(room)).copied().collect();
+                        room = room.saturating_sub(kept.len());
+                        if room == 0 {
+                            over.store(true, Ordering::SeqCst);
                         }
-                        Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
-                        Err(_) => break,
+                        drop(tx.send(kept));
                     }
+                    Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
+                    Err(_) => break,
                 }
-                drop(tx.send(buf));
-            }));
-        }
+            }
+        }));
     }
     rx
 }
@@ -943,11 +971,12 @@ pub(crate) fn run_streamed_in(
         backend::send(watch.target, signal);
     }
     let mut drained = Vec::new();
+    let writing = Arc::new(AtomicUsize::new(0));
     if let (StreamOutput::Forward(sink), Some(stdout)) = (spec.stdout, child.stdout.take()) {
-        drained.push(copy_out(stdout, sink));
+        drained.push(copy_out(stdout, sink, Arc::clone(&writing)));
     }
     if let (StreamOutput::Forward(sink), Some(stderr)) = (spec.stderr, child.stderr.take()) {
-        drained.push(copy_out(stderr, sink));
+        drained.push(copy_out(stderr, sink, Arc::clone(&writing)));
     }
     let waited = match wait_streamed(&mut child, &tree, job.as_ref(), &watch, initial) {
         Ok(waited) => waited,
@@ -964,18 +993,18 @@ pub(crate) fn run_streamed_in(
     }
     let mut stopped = waited.stopped;
     if stopped.is_none()
-        && let Some(signo) = group_stop(terminal, waited.status.map(exit_of))
+        && let Some(signo) = group_stop(terminal, waited.status.map(Exit::of))
     {
         // LCOV_EXCL_START - reason: needs a controlling terminal, issue: 8104
         crate::record_interrupt(signo);
         stopped = Some(signo);
     } // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
-    let settled = settle_streamed(&mut drained, &watch, stopped, waited.withdrawn);
+    let settled = settle_streamed(&mut drained, &writing, &watch, stopped, waited.withdrawn);
     drop(forwarding);
     drop(lease);
     Ok(match (settled, waited.status) {
         (Some(signal), _) => StreamOutcome::Cancelled { signal },
-        (None, Some(status)) if !waited.withdrawn => StreamOutcome::Exited(exit_of(status)),
+        (None, Some(status)) if !waited.withdrawn => StreamOutcome::Exited(Exit::of(status)),
         (None, _) => StreamOutcome::Withdrawn,
     })
 }
@@ -1061,15 +1090,20 @@ fn wait_streamed(
 
 fn settle_streamed(
     drained: &mut Vec<mpsc::Receiver<()>>,
+    writing: &AtomicUsize,
     watch: &StreamWatch<'_>,
     initial: Option<i32>,
     withdrawn: bool,
 ) -> Option<i32> {
     let mut stopped = initial;
-    let deadline = after(Instant::now(), watch.cleanup.drain);
+    let blocked_on_sink = || writing.load(Ordering::SeqCst) > 0;
+    let mut deadline = after(Instant::now(), watch.cleanup.drain);
     while !drained.is_empty() {
         if stopped.is_none() {
             stopped = (watch.stop)();
+        }
+        if blocked_on_sink() {
+            deadline = after(Instant::now(), watch.cleanup.drain);
         }
         if stopped.is_some() || withdrawn || Instant::now() >= deadline {
             break;
@@ -1086,10 +1120,19 @@ fn settle_streamed(
         if watch.owned {
             settle_owned_tree(&OS_TREE, watch.target, watch.cleanup);
         }
-        let until = after(Instant::now(), watch.cleanup.forced);
+        let mut until = after(Instant::now(), watch.cleanup.forced);
         while !drained.is_empty() && Instant::now() < until {
-            await_drained(drained, until);
+            await_drained(drained, until.min(after(Instant::now(), POLL_INTERVAL)));
+            if stopped.is_none() && !withdrawn && blocked_on_sink() {
+                stopped = (watch.stop)();
+                until = after(Instant::now(), watch.cleanup.forced);
+            }
         }
+    }
+    if !drained.is_empty() && stopped.is_none() && !withdrawn {
+        eprint_line(format_args!(
+            "dx: output was cut: a process left running still holds the output of the finished command"
+        ));
     }
     stopped
 }
@@ -1162,15 +1205,40 @@ fn await_drained(pending: &mut Vec<mpsc::Receiver<()>>, until: Instant) {
     pending.retain(|rx| matches!(rx.try_recv(), Err(TryRecvError::Empty)));
 }
 
-fn copy_out<R>(mut pipe: R, mut sink: Box<dyn io::Write + Send>) -> mpsc::Receiver<()>
+fn copy_blocks(
+    pipe: &mut dyn io::Read,
+    sink: &mut dyn io::Write,
+    writing: &AtomicUsize,
+) -> io::Result<()> {
+    let mut block = [0u8; 8192];
+    loop {
+        let read = match pipe.read(&mut block) {
+            Ok(0) => return Ok(()),
+            Ok(read) => read,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        };
+        let _before = writing.fetch_add(1, Ordering::SeqCst);
+        let written = sink
+            .write_all(block.get(..read).unwrap_or_default())
+            .and_then(|()| sink.flush());
+        let _after = writing.fetch_sub(1, Ordering::SeqCst);
+        written?;
+    }
+}
+
+fn copy_out<R>(
+    mut pipe: R,
+    mut sink: Box<dyn io::Write + Send>,
+    writing: Arc<AtomicUsize>,
+) -> mpsc::Receiver<()>
 where
     R: io::Read + Send + 'static,
 {
     let (tx, rx) = mpsc::channel();
     drop(thread::spawn(move || {
         allow_background_tty_writes();
-        drop(io::copy(&mut pipe, &mut sink));
-        drop(sink.flush());
+        drop(copy_blocks(&mut pipe, &mut sink, &writing));
         drop(pipe);
         tx.send(()).unwrap_or_default();
     }));

@@ -54,14 +54,19 @@ pub(crate) fn execute_until(
 
 fn lease_refusal(invocation: &Invocation, workspace: &Path) -> Option<String> {
     let who = Who::from_env(&|name| env::var(name).ok().filter(|value| !value.is_empty()));
-    lease_refusal_for(invocation.command, workspace, &who)
+    lease_refusal_for(slot_command(invocation), workspace, &who)
 }
 
 const fn slot_exempt(command: Command) -> bool {
-    matches!(
-        command,
-        Command::Worktree | Command::Completion | Command::Explain
-    )
+    matches!(command, Command::Worktree | Command::Completion)
+}
+
+const fn slot_command(invocation: &Invocation) -> Command {
+    if invocation.clean_disk {
+        Command::Worktree
+    } else {
+        invocation.command
+    }
 }
 
 fn hold_slot(
@@ -151,7 +156,7 @@ fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
             "option \"--here\" needs cwd resolution",
         );
     }
-    let busy = match hold_slot(invocation.command, env.workspace, POOL_LOCK_WAIT) {
+    let busy = match hold_slot(slot_command(invocation), env.workspace, POOL_LOCK_WAIT) {
         Some(Err(refusal)) => {
             let Env { out, err, .. } = env;
             return common::refusal_dx_error(invocation.output, out, err, &refusal);
@@ -240,6 +245,7 @@ fn execute_adoption(invocation: &Invocation, env: Env<'_>) -> i32 {
         err,
         ..
     } = env;
+    let release_base = env::var(dx_module_bazel::RELEASE_BASE_ENV).ok();
     dx_exec_adopt::execute_adoption(
         invocation,
         AdoptEnv {
@@ -261,6 +267,10 @@ fn execute_adoption(invocation: &Invocation, env: Env<'_>) -> i32 {
             },
             registry: &|url: &str| {
                 dx_exec_update::registry_fetch(workspace, &invocation.bazel_head()).get(url)
+            },
+            release_base: release_base.as_deref(),
+            release_source: &|url: &str| {
+                dx_exec_update::release_fetch(workspace, &invocation.bazel_head(), url)
             },
             runner,
             workspace,
@@ -448,7 +458,6 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         | Command::Upgrade
         | Command::Status
         | Command::Completion
-        | Command::Explain
         | Command::Config => execute_adoption(invocation, env),
         Command::Watch => watch::execute_watch(invocation, env),
         Command::Check => dx_exec_check::execute_umbrella(invocation, env),
@@ -460,17 +469,16 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         | Command::Deploy
         | Command::Fetch => dx_exec_workflow::execute_workflow(invocation, env),
         Command::Generate => dx_exec_generate::execute_generate(invocation, env),
+        Command::Clean if invocation.clean_disk => {
+            dx_exec_worktree::execute_clean_disk(invocation, env)
+        }
         Command::Clean => dx_exec_clean::execute_clean(
             invocation,
             env,
             &|name| env::var_os(name),
             dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_TIMEOUT,
         ),
-        Command::Lock => dx_exec_lock::execute_lock(invocation, env),
         Command::Sync => dx_exec_sync::execute_managed(invocation, env),
-        Command::Security if invocation.verify.is_some() => {
-            dx_exec_security::execute_verify(invocation, env)
-        }
         Command::Security | Command::License => dx_exec_audit::execute_audit(invocation, env),
         Command::Add | Command::Remove | Command::Update => {
             dx_exec_update::execute_update(invocation, env, &dispatch_inner)
@@ -524,14 +532,13 @@ mod tests {
         (Command::Deploy, &["deploy", "//app:bin"]),
     ];
 
-    const NO_BAZEL_BUILD: [Command; 14] = [
+    const NO_BAZEL_BUILD: [Command; 13] = [
         Command::Add,
         Command::Remove,
         Command::Init,
         Command::Security,
         Command::License,
         Command::Clean,
-        Command::Lock,
         Command::Update,
         Command::Upgrade,
         Command::Status,
@@ -910,7 +917,7 @@ mod tests {
         drop(held);
         drop(nested);
         drop(lease::acquire_exclusive_at(&busy, Duration::from_secs(10)).expect("free"));
-        for command in [Command::Worktree, Command::Completion, Command::Explain] {
+        for command in [Command::Worktree, Command::Completion] {
             assert!(hold_slot(command, &slot, Duration::ZERO).is_none());
         }
         assert!(hold_slot(Command::Test, scratch.path(), Duration::ZERO).is_none());
@@ -937,7 +944,7 @@ mod tests {
         let scratch = leased_slot(Some("s1"), true);
         let slot = scratch.path().join("pool").join("1");
         assert!(lease_refusal_for(Command::Build, &slot, &who(Some("s1"))).is_none());
-        for command in [Command::Worktree, Command::Completion, Command::Explain] {
+        for command in [Command::Worktree, Command::Completion] {
             assert!(lease_refusal_for(command, &slot, &who(Some("s2"))).is_none());
         }
         assert!(lease_refusal_for(Command::Build, scratch.path(), &who(Some("s2"))).is_none());

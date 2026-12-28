@@ -573,6 +573,19 @@ func TestAskamaTemplatesAreCompileData(t *testing.T) {
 	}
 }
 
+func TestGenerateNamesAskamaTomlWhenItCannotBeRead(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "MODULE.bazel", cratesModule)
+	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"tool\"\n[dependencies]\naskama = \"0.14\"\n")
+	fixture.Write(t, root, "src/main.rs", "#[derive(askama::Template)]\n#[template(path = \"hello.txt\")]\nstruct Hello;\nfn main() {}\n")
+	fixture.Write(t, root, "askama.toml", "[general]\ndirs = \"templates\"\n")
+	l := &rustLang{}
+	l.GenerateRules(withSubdirs(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root, RegularFiles: []string{"Cargo.toml", "src/main.rs"}}))
+	if got := common.Messages(l.errors); len(got) != 1 || !strings.HasPrefix(got[0], "rust: askama.toml:2: ") {
+		t.Errorf("errors = %q", got)
+	}
+}
+
 func TestEmitBuildScriptInvalidPackageName(t *testing.T) {
 	l := &rustLang{}
 	result := &language.GenerateResult{}

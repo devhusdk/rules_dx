@@ -3,6 +3,7 @@
 load("@dx_langs//:langs.bzl", "LANGS")
 load("@dx_pins_data//:dx_doxygen.bzl", DOXYGEN = "DATA")
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION", "MSVC_CL_BUILD")
+load("//core/modules:platforms.bzl", "emulated_cells")
 load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load(":facts.bzl", "column_problems", "support_matrix_facts_dict", "tool_not_applicable")
@@ -94,7 +95,7 @@ def support_matrix_facts_tests(name):
             expect_equal(
                 "Doxygen docs are limited to the platforms with a pinned build",
                 LIMITS["cc_doxygen"]["platforms"],
-                sorted([platform["id"] for platform in PLATFORMS if platform["id"] in DOXYGEN["cells"]]),
+                sorted([platform["id"] for platform in PLATFORMS if platform["id"] in DOXYGEN["cells"] or platform["id"] in emulated_cells(DOXYGEN["cells"])]),
             ),
             expect_equal(
                 "rows are sorted by name",
@@ -176,11 +177,6 @@ def support_matrix_facts_tests(name):
                     "cc_llvm": {"compiler": "llvm", "coverage": "llvm", "driver": "gnu", "platform_probes": {}, "probe": "//cc/tests:identity", "version": LLVM_CLANG_VERSION},
                     "cc_msvc": {"compiler": "msvc", "coverage": "", "driver": "msvc", "platform_probes": {"windows_arm64": "//cc/tests:identity_msvc_arm64_native"}, "probe": "//cc/tests:identity_msvc", "version": MSVC_CL_BUILD},
                 },
-            ),
-            expect_equal(
-                "api compat tools name a publishing rule each",
-                [rule for rule, tool in facts["api_compat_tools"].items() if not rule.endswith("_deploy") or not tool],
-                [],
             ),
             expect_equal("bench macros name a language row each", _macro_problems(facts, BENCH, "_bench"), []),
             expect_equal("fuzz macros name a language row each", _macro_problems(facts, FUZZ, "_fuzz_test"), []),

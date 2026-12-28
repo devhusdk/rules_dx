@@ -223,11 +223,22 @@ func Exists(c *config.Config, rel string) bool {
 	return err == nil && exists
 }
 
-func HasFileWithExt(c *config.Config, rel, ext string) bool {
+func FilesWithExt(c *config.Config, rel, ext string) []string {
 	entries, err := readDir(c, rel)
-	return err == nil && slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
-		return !e.IsDir() && strings.HasSuffix(e.Name(), ext)
-	})
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, entry := range entries {
+		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ext) {
+			names = append(names, entry.Name())
+		}
+	}
+	return names
+}
+
+func HasFileWithExt(c *config.Config, rel, ext string) bool {
+	return len(FilesWithExt(c, rel, ext)) > 0
 }
 
 func HasBuildFile(c *config.Config, rel string) bool {

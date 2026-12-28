@@ -7,15 +7,15 @@ visibility(["//go/tests"])
 
 WINDOWS_CGO_FLAG = str(Label("//go:windows_cgo"))
 
-_MINGW_PLATFORMS = {str(Label("//tools/platforms:windows_msvc_host")): str(Label("//tools/platforms:host"))} | {
-    str(Label("//tools/platforms:" + name)): str(Label("//tools/platforms:" + name + "_no_msvc"))
+_MINGW_PLATFORMS = {str(Label("//tools/platforms:windows_msvc_host")): str(Label("//tools/platforms:windows_mingw_host"))} | {
+    str(Label("//tools/platforms:" + name)): str(Label("//tools/platforms:" + name + "_mingw"))
     for name in HOST_PLATFORMS
     if PLATFORMS[name]["os"] == "windows"
 }
 
 _NEEDS_GNU = "cgo needs the MinGW (GNU) ABI on Windows"
 
-_REMEDY = "Add --@rules_dx//go:windows_cgo to .bazelrc, or set cgo = False"
+_REMEDY = "Build for a rules_dx Windows platform without --@rules_dx//go:windows_cgo=False, or set cgo = False"
 
 def mingw_platforms(enabled, platforms):
     """Returns the MinGW platforms that replace platforms when enabled, or None to keep them."""

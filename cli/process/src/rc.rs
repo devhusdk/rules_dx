@@ -7,10 +7,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use crate::remote_cache::{
-    Credential, RemoteCache, RemoteProblem, RemoteState, RemoteStatus, endpoint,
+    Credential, ReadKey, RemoteCache, RemoteProblem, RemoteState, RemoteStatus, endpoint,
 };
 use crate::{BazelHead, DiskSpace, WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
 
+use dx_atomic_fs::path_io::read_to_string_if_exists;
 use dx_error::{DxError, stdio};
 use dx_path::host::Os;
 use dx_rc::{REGISTRY_FLAG, flag_value, import_path, sets_flag, unquote};
@@ -375,10 +376,7 @@ impl BazelRcPolicy {
         }
         iter::once(format!("{REMOTE_CACHE_FLAG}={}", state.cache.url))
             .chain(state.helper_flag())
-            .map(|flag| {
-                let escaped = flag.replace('\\', "\\\\").replace('"', "\\\"");
-                format!("common \"{escaped}\"\n")
-            })
+            .map(|flag| format!("{}\n", rc_line("common", &flag)))
             .collect::<Vec<_>>()
             .concat()
     }
@@ -388,16 +386,16 @@ impl BazelRcPolicy {
         &mut self,
         setup: &RemoteSetup<'_>,
         env_get: &dyn Fn(&str) -> Option<String>,
-        read_file: &dyn Fn(&Path) -> Option<String>,
+        read_key: &ReadKey<'_>,
     ) {
-        self.remote = self.resolve_remote_cache(setup, env_get, read_file);
+        self.remote = self.resolve_remote_cache(setup, env_get, read_key);
     }
 
     fn resolve_remote_cache(
         &self,
         setup: &RemoteSetup<'_>,
         env_get: &dyn Fn(&str) -> Option<String>,
-        read_file: &dyn Fn(&Path) -> Option<String>,
+        read_key: &ReadKey<'_>,
     ) -> Result<Option<RemoteState>, RemoteProblem> {
         if !self.read_user_rc {
             return Ok(None);
@@ -428,7 +426,7 @@ impl BazelRcPolicy {
                     .is_some_and(|helper| (setup.helper_has_key)(&helper, &host))
         };
         let cache = RemoteCache::new(url, header.clone(), needs_config);
-        RemoteState::resolve(cache, env_get, read_file, rc_has_key)
+        RemoteState::resolve(cache, env_get, read_key, rc_has_key)
             .map(Some)
             .ok_or(RemoteProblem::NoHost)
     }
@@ -616,7 +614,7 @@ impl BazelRcPolicy {
         let cache_dir = user_cache_dir(&env_get);
         if let Some(setup) = remote {
             let read = |path: &Path| fs::read_to_string(path).ok();
-            policy.use_remote_cache(setup, &env_get, &read);
+            policy.use_remote_cache(setup, &env_get, &read_to_string_if_exists);
             if let Ok(Some(state)) = policy.remote.as_mut() {
                 state.check_key(&env_get, &read);
             }
@@ -1072,11 +1070,7 @@ fn test_config_settings<'opts>(options: &'opts [String], canonical: &str) -> Vec
 }
 
 fn rc_line(command: &str, option: &str) -> String {
-    if option.contains(char::is_whitespace) {
-        format!("{command} \"{option}\"")
-    } else {
-        format!("{command} {option}")
-    }
+    format!("{command} {}", dx_rc::quote(option))
 }
 
 fn config_flags(options: &[String]) -> Vec<String> {

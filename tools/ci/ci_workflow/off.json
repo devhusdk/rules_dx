@@ -105,6 +105,13 @@
 		"stays_off": true
 	},
 	{
+		"off": "host choice",
+		"workflow": ".github/workflows/prebuilt.yml",
+		"job": "build",
+		"reason": "A run that names tools builds only on the hosts that ship them.",
+		"stays_off": true
+	},
+	{
 		"off": "trigger",
 		"workflow": ".github/workflows/prebuilt-clean.yml",
 		"reason": "It deletes public releases, so a maintainer starts it and reads the list first.",
@@ -206,13 +213,6 @@
 		"workflow": ".github/workflows/reusable-consumer.yml",
 		"input": "bench",
 		"reason": "Benchmarks are optional for the repository that calls it.",
-		"stays_off": true
-	},
-	{
-		"off": "input",
-		"workflow": ".github/workflows/reusable-consumer.yml",
-		"input": "buf_breaking_on_pr",
-		"reason": "Only a repository with proto files needs it.",
 		"stays_off": true
 	},
 	{

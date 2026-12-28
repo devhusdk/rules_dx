@@ -6,7 +6,8 @@ mod tests {
 
     use dx_lock::{Download, Error};
     use java_lock::{
-        MARKER, Outcome, Repositories, Request, Tools, config, lock, run_process, with_junit_runner,
+        MARKER, Outcome, Repositories, Request, Tools, config, declared_repositories, lock,
+        own_repositories, run_process, with_junit_runner,
     };
     use serde_json::{Value, from_str, json};
     use toml as _;
@@ -55,6 +56,40 @@ mod tests {
     }
 
     #[test]
+    fn declared_repositories_are_listed_with_the_public_ones_a_lock_needs() {
+        let central = [
+            "https://maven-central.storage-download.googleapis.com/maven2/",
+            "https://repo1.maven.org/maven2/",
+        ];
+        let own = "https://repo.example/maven2/";
+        let google = "https://dl.google.com/dl/android/maven2/";
+        for (declared, module, extra) in [
+            (vec![], "androidx.core:core", None),
+            (
+                vec!["file:///repo", "https://u:p@repo.example/"],
+                "a:b",
+                None,
+            ),
+            (vec![own], "a:b", Some(vec![own])),
+            (
+                vec![own],
+                "androidx.core:core",
+                Some(vec![own, "https://maven.google.com/"]),
+            ),
+            (vec![google], "androidx.core:core", Some(vec![google])),
+        ] {
+            let want: Vec<&str> = extra
+                .map(|extra| central.into_iter().chain(extra).collect())
+                .unwrap_or_default();
+            assert_eq!(
+                own_repositories(declared.iter().copied(), [module]),
+                want,
+                "{declared:?} {module}"
+            );
+        }
+    }
+
+    #[test]
     fn runfiles_repository_writes_the_golden_lock() {
         let dir = manifest_dir();
         let request = set_request(dir.path(), false);
@@ -66,7 +101,11 @@ mod tests {
         let lock_path = dir.path().join(&request.lock);
         let written = fs::read_to_string(&lock_path).expect("lock");
         let canonical = dir.path().join("canonical.json");
-        fs::write(&canonical, written.replace(&repository(), CANONICAL)).expect("canonical lock");
+        let written = written.replace(&repository(), CANONICAL).replace(
+            &dx_digest::sha256_hex(format!("{MANIFEST}\n{}", repository()).as_bytes()),
+            &dx_digest::sha256_hex(MANIFEST.as_bytes()),
+        );
+        fs::write(&canonical, written).expect("canonical lock");
         dx_lock_testing::assert_golden(
             "GOLDEN",
             &canonical,
@@ -813,6 +852,10 @@ mod tests {
                 "library x has no version, and no library has is_bom = \"true\": give x a version, or add the BOM that holds it",
             ),
             (
+                "[libraries]\ncompose-bom = { module = \"a:compose-bom\", version = \"1\" }\nx = { module = \"a:b\" }\n",
+                "library x has no version, and no library has is_bom = \"true\": add is_bom = \"true\" to compose-bom if it holds x, or give x a version",
+            ),
+            (
                 "[libraries]\nx = { module = \"a:b\", is_bom = \"true\" }\n",
                 "library x is a BOM and has no version",
             ),
@@ -998,6 +1041,39 @@ mod tests {
     }
 
     #[test]
+    fn the_lock_reads_the_repositories_maven_install_lists() {
+        const PROXY: &str =
+            "maven = use_extension(\"@rules_dx//java:extensions.bzl\", \"maven\")\n";
+        let listed = Repositories::Own(vec!["https://repo.example/m2/".to_owned()]);
+        let install = |arguments: &str| format!("{PROXY}maven.install({arguments})\n");
+        for (module, wanted) in [
+            (None, Ok(Repositories::default())),
+            (Some(PROXY.to_owned()), Ok(Repositories::default())),
+            (
+                Some(install("repositories = [\"https://repo.example/m2/\"]")),
+                Ok(listed),
+            ),
+            (
+                Some(install(
+                    "name = \"other\", repositories = [\"https://repo.example/m2/\"]",
+                )),
+                Ok(Repositories::default()),
+            ),
+            (Some(install("repositories = URLS")), Err(())),
+        ] {
+            let dir = manifest_dir();
+            if let Some(text) = &module {
+                fs::write(dir.path().join("MODULE.bazel"), text).expect("module");
+            }
+            assert_eq!(
+                declared_repositories(dir.path(), "maven").map_err(|_error| ()),
+                wanted,
+                "{module:?}"
+            );
+        }
+    }
+
+    #[test]
     fn check_reads_only_the_marker_without_running_java() {
         let dir = manifest_dir();
         let request = set_request(dir.path(), true);
@@ -1009,7 +1085,7 @@ mod tests {
         let lock_path = dir.path().join(&request.lock);
         fs::write(&lock_path, "{\n  \"artifacts\": {}\n}\n").expect("lock");
         assert_eq!(lock(&tools, &request, &Files), Ok(Outcome::Stale));
-        let digest = dx_digest::sha256_hex(MANIFEST.as_bytes());
+        let digest = dx_digest::sha256_hex(format!("{MANIFEST}\n{}", repository()).as_bytes());
         let fresh = format!("{{\n  \"{MARKER}\": \"{digest}\",\n  \"artifacts\": {{}}\n}}\n");
         fs::write(&lock_path, &fresh).expect("lock");
         assert_eq!(lock(&tools, &request, &Files), Ok(Outcome::Fresh));
@@ -1017,6 +1093,11 @@ mod tests {
             lock(&tools, &set_request(dir.path(), false), &Files),
             Ok(Outcome::Fresh)
         );
+        let elsewhere = Request {
+            repositories: Repositories::default(),
+            ..set_request(dir.path(), true)
+        };
+        assert_eq!(lock(&tools, &elsewhere, &Files), Ok(Outcome::Stale));
         let runnerless = json!({MARKER: digest, "artifacts": {"org.junit.jupiter:junit-jupiter-api": {"version": "5.14.4"}, "org.junit.platform:junit-platform-commons": {"version": "1.14.4"}}});
         fs::write(&lock_path, runnerless.to_string()).expect("lock");
         assert_eq!(lock(&tools, &request, &Files), Ok(Outcome::Stale));

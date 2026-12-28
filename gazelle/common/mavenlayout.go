@@ -62,10 +62,14 @@ func inTestSourceSet(pkg string) bool {
 }
 
 func testsOwnModule(from, dep label.Label) bool {
-	if dep.Repo != "" || !inTestSourceSet(from.Pkg) {
+	joined := path.Base(from.Pkg) == "src" && strings.HasSuffix(from.Name, joinedTestSuffix)
+	if dep.Repo != "" || !joined && !inTestSourceSet(from.Pkg) {
 		return false
 	}
 	module, _, _ := mavenModule(from.Pkg)
+	if joined {
+		module = strings.TrimPrefix(path.Dir(from.Pkg), ".")
+	}
 	in, _, ok := mavenModule(dep.Pkg)
 	if path.Base(dep.Pkg) == "src" {
 		in, ok = strings.TrimPrefix(path.Dir(dep.Pkg), "."), true

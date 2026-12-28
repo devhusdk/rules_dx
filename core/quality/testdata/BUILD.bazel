@@ -114,6 +114,7 @@ exports_files(
         "real_clean.js",
         "runner_matrix_tests.bzl",
         "ruff.toml",
+        "ruff_exe.toml",
         "styles/Dx/Markers.yml",
         "schema_check/schema.json",
         "vale_test.ini",
@@ -2497,7 +2498,7 @@ no_coverage_build_scripts_test(
 string_flag(
     name = "request_pair_unread",
     build_setting_default = "",
-    scope = "universal",
+    scope = "target",
 )
 
 request_pair_test(
@@ -2613,6 +2614,7 @@ json_library(
         "prettier_cfg/plugins.json",
         "prettier_cfg/shipped_plugins.json",
         "prettier_cfg/tab4.json",
+        "prettier_cfg/tailwind.json",
         "prettier_cfg/unknown_parser.json",
         "schema_check/inner_ref.schema.json",
         "schema_check/outer_ref.schema.json",
@@ -2640,6 +2642,7 @@ toml_library(
         "fortitude_cfg/no_files.toml",
         "fortitude_cfg/one_info_rule.toml",
         "julialint_cfg/exclude.toml",
+        "ruff_exe.toml",
         "ruff_profile/ruff.toml",
         "rustfmt.toml",
         "selene_cfg/one_lint.toml",
@@ -2706,6 +2709,7 @@ yaml_library(
         "rubocop_cfg/extends_todo.yml",
         "rubocop_cfg/missing_inherited_gem.yml",
         "rubocop_cfg/missing_required_gem.yml",
+        "rubocop_cfg/script_permission.yml",
         "rubocop_cfg/todo.yml",
         "rubocop_root.yml",
         "schema_check/clean.yaml",

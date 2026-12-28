@@ -21,3 +21,15 @@ func TestBindings(t *testing.T) {
 		"tests/demo/user.thrift": "struct User {}\n",
 	})
 }
+
+func TestAMavenSetAloneGeneratesTheJavaLibrary(t *testing.T) {
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{
+			Write: map[string]string{
+				"../../MODULE.bazel": "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(lock_file = \"//:maven_install.json\")\nuse_repo(maven, \"maven\")\n",
+				"user.thrift":        "struct User {}\n",
+			},
+			Want: map[string]string{"demo_thrift_java.deps": `[":demo_thrift"]`},
+		},
+	)
+}

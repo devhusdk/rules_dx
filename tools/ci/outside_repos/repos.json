@@ -227,6 +227,38 @@
 				"line": "# gazelle:dx_ignore_import lua busted",
 				"reason": "the tests use busted, which no rockspec of middleclass declares"
 			}
+		],
+		"expect_failed_tests": [
+			{
+				"target": "//spec:class_spec",
+				"case": "spec/class_spec",
+				"reason": "the spec tests need busted, which no rockspec of middleclass declares"
+			},
+			{
+				"target": "//spec:classes_spec",
+				"case": "spec/classes_spec",
+				"reason": "the spec tests need busted, which no rockspec of middleclass declares"
+			},
+			{
+				"target": "//spec:default_methods_spec",
+				"case": "spec/default_methods_spec",
+				"reason": "the spec tests need busted, which no rockspec of middleclass declares"
+			},
+			{
+				"target": "//spec:instances_spec",
+				"case": "spec/instances_spec",
+				"reason": "the spec tests need busted, which no rockspec of middleclass declares"
+			},
+			{
+				"target": "//spec:metamethods_spec",
+				"case": "spec/metamethods_spec",
+				"reason": "the spec tests need busted, which no rockspec of middleclass declares"
+			},
+			{
+				"target": "//spec:mixins_spec",
+				"case": "spec/mixins_spec",
+				"reason": "the spec tests need busted, which no rockspec of middleclass declares"
+			}
 		]
 	},
 	{
@@ -329,6 +361,13 @@
 		"url": "https://github.com/pallets/flask",
 		"commit": "49943b5a94413a530761350f04e896f76e8d620e",
 		"languages": ["python"],
+		"expect_failed_tests": [
+			{
+				"target": "//tests:test_cli",
+				"case": "test_run_cert_path",
+				"reason": "the test compares __file__, a link in the runfiles folder, with the path click resolves through that link"
+			}
+		],
 		"user_steps": [
 			{
 				"path": "tests/BUILD.bazel",
@@ -430,7 +469,19 @@
 	{
 		"url": "https://github.com/sinatra/sinatra",
 		"commit": "2e3f79139154b8bfdaad7ad516f35dcb0e70446a",
-		"languages": ["ruby"]
+		"languages": ["ruby"],
+		"expect_findings": {
+			"tools": [
+				"actionlint",
+				"markdown_check",
+				"rubocop",
+				"typos",
+				"vale",
+				"yamllint",
+				"zizmor"
+			],
+			"reason": "problems in the Ruby code, the workflows, the YAML files and the documents"
+		}
 	},
 	{
 		"url": "https://github.com/slimphp/Slim",

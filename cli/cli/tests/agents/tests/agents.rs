@@ -62,6 +62,7 @@ mod tests {
             .env("CLAUDE_CODE_SESSION_ID", env.session)
             .env("CLAUDE_PROJECT_DIR", &env.project)
             .env("GIT_CEILING_DIRECTORIES", &env.base)
+            .env("DX_RELEASE_BASE_URL", dx_testing::http::release_base())
             .envs(extra.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -95,10 +96,12 @@ mod tests {
 
     fn init(root: &Path, env: &Env) {
         let dx = dx_testing::dx_binary();
-        let path = dx_testing::fake_generate_bazel_path(
+        let fake = dx_testing::fake_generate_bazel_path(
             &env.base.join("fake-bin"),
             &env_file("DX_FAKE_GENERATE"),
         );
+        let path = dx_test_git::path_with_git(std::env::split_paths(&fake));
+        let path = path.to_str().expect("utf8");
         let python = env
             .base
             .join("fake-bin")
@@ -124,7 +127,7 @@ mod tests {
             env,
             "",
             &[
-                ("PATH", path.as_str()),
+                ("PATH", path),
                 ("DX_UV_BIN", uv.as_str()),
                 ("DX_UV_PYTHON", python.as_str()),
             ],

@@ -45,18 +45,14 @@ func folderNeeds(dir string, files []string) map[string]map[string]bool {
 	grouped := make(map[string]bool)
 	modules := make(map[string]string)
 	for _, name := range files {
-		if !strings.HasSuffix(name, ".py") || IsTestFile(name) || IsConftest(name) {
+		if !strings.HasSuffix(name, ".py") || IsTestFile(path.Join(top, name)) || IsConftest(name) {
 			continue
 		}
 		content, err := common.ReadSource(filepath.Join(dir, filepath.FromSlash(name)))
 		if err != nil {
 			continue
 		}
-		module := ParseModule(content)
-		if unittestName(name) && module.TestCases {
-			continue
-		}
-		parsed := module.Imports
+		parsed := ParseModule(content).Imports
 		if path.Base(name) == "__init__.py" || highestLevel(parsed) > 0 {
 			grouped[path.Dir(name)] = true
 		}

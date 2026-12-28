@@ -148,7 +148,7 @@ def aar_import_tests(name, entries, package, size = "small"):
     python_test(
         name = name + "_shared_inputs_test",
         size = size,
-        srcs = ["aar_import_test.py"],
+        srcs = ["test_aar_import.py"],
         data = [name + "_links", name + "_manifest"],
         dep_group = "dx-python-tools-test",
         env = {"MANIFEST": "$(rootpath %s_manifest)" % name},

@@ -36,6 +36,12 @@ final class Library {
     return this;
   }
 
+  Library classpaths(final boolean runtime) {
+    content.addProperty("runtime", runtime);
+    content.addProperty("test_runtime", true);
+    return this;
+  }
+
   void place(final String file, final int line) {
     content.addProperty("file", file);
     content.addProperty("line", line);

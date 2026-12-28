@@ -1,74 +1,80 @@
 # `dx clean`
 
-Use `dx clean` to throw away the local state dx can rebuild, when that state looks stale or broken.
+Use `dx clean` to throw away local state dx can rebuild when it looks stale or broken, or to [free disk space](#free-disk-space).
 
 ```sh
 dx clean
 dx clean --bazel
-dx clean --expunge --bazel-startup-option=--output_base=/path/to/base
+dx clean --expunge
+dx clean --disk
 ```
 
-Run `dx sync` afterwards. Editors lose their tool links until you do, so the output ends with `next: dx sync`.
+Run `dx sync` afterwards so your editor gets its tool links back.
 
 ## Usage
 
 ```text
 dx clean [--bazel | --expunge]
+dx clean --disk [--apply] [--bases] [--download-age=<days>]
 ```
 
-`dx clean` acts at once. There is no check mode and no `--apply`.
+Without `--disk`, `dx clean` acts at once.
 
 ## Flags
 
-| Flag                             | What it does                                          |
-| -------------------------------- | ----------------------------------------------------- |
-| `--bazel`                        | Also run `bazel clean`. Not with `--expunge`.         |
-| `--expunge`                      | Also run `bazel clean --expunge`. Not with `--bazel`. |
-| `-o, --output text\|json`        | Choose the output format.                             |
-| `--workspace <dir>`              | Use this workspace directory.                         |
-| `-q, --quiet`                    | Hide summaries.                                       |
-| `-v, --verbose`                  | Show more logs.                                       |
-| `--color auto\|always\|never`    | Set color output.                                     |
-| `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable.            |
+| Flag                    | What it does                                                                     |
+| ----------------------- | -------------------------------------------------------------------------------- |
+| `--bazel`               | Also run `bazel clean`.                                                          |
+| `--expunge`             | Also run `bazel clean --expunge`.                                                |
+| `--disk`                | [Free disk space](#free-disk-space) instead.                                     |
+| `--apply`               | Delete what `--disk` lists.                                                      |
+| `--bases`               | With `--disk`, add every free slot's output base.                                |
+| `--download-age=<days>` | With `--disk`, delete downloads unused this long. Default `30`, at most `36500`. |
 
-`--bazel` and `--expunge` use your `--bazel-startup-option` values. Bazel keeps its build outputs in an _output base_ directory. In a `dx worktree` slot, pass the slot's `--output_base`, and only that slot's output base is cleaned.
+The [global flags](README.md) work too. There are no scopes and no reports.
 
-In a slot, `dx clean --bazel`, `dx clean --expunge` and `dx worktree hook bazel` refuse a Bazel `clean`, and nothing is removed. Rerun with `--noremote_accept_cached`, or release the slot and add a fresh one.
-
-## Scopes
-
-None. A scope is a usage error.
+In a [`dx worktree`](worktree.md) slot, `--bazel` and `--expunge` are refused. Rerun with `--noremote_accept_cached`, or release the slot and take a fresh one. Elsewhere, both use your `--bazel-startup-option` values, such as `--output_base`.
 
 ## What it removes
 
-`dx clean` only touches `.cache/dx/`. Committed files under `.dx/` stay. Do not `rm -rf .dx`.
+Only rebuildable entries of `.cache/dx/`: generated setups, tool configs, binaries, docs, IDE state, results and caches. Committed files under `.dx/` stay; don't `rm -rf .dx`.
 
-It deletes these entries of `.cache/dx/`:
+Your own data stays: `fuzz/` (crash reproducers), `bench/` (baselines), `advisory/` (for `dx security --offline`), `timings/`, `launcher/` and `remote_cache.bazelrc`.
 
-- `setups`, `environments`, `generated`;
-- `config`, the tool configs dx generates;
-- `bin`, `bin.next`, `bin.prev`;
-- `ide`, `docs`, `profile`;
-- `results.json`, `remote_cache_last_run.json`, `sync.targets`;
-- the caches `generate_clean`, `dx_build`, `digest_stat_cache`, `input_stat_cache`, `stamp_stat_cache` and `override_stat_caches`;
-- the entries in `leases` that no running process holds.
+If your workspace is your home directory, `.cache/dx/` is the shared dx cache and nothing is removed; set `DX_CACHE_DIR` elsewhere. `dx clean` exits `1` if another dx command holds the commit lock for over 10 seconds.
 
-It keeps:
+## Free disk space
 
-- `fuzz/`: your crash reproducers.
-- `bench/`: your benchmark baselines.
-- `advisory/`: it keeps `dx security --offline` working. Delete it by hand if you want it gone.
-- `launcher/`: the running `dx` may be using it.
-- `remote_cache.bazelrc`: dx does not read it. Put its lines in `user.bazelrc`.
-- `timings/`: your build traces.
+```sh
+dx clean --disk
+dx clean --disk --apply
+```
 
-When the workspace is your home directory, `.cache/dx/` is also the cache that every workspace shares, with the downloaded `dx` binaries. `dx clean` then stops and removes nothing. Set `DX_CACHE_DIR` to another directory in every shell, then run it again.
+This looks outside the workspace. Without `--apply` it lists what it found and exits `1`. It never deletes branches or `.cache/dx/`.
 
-dx waits up to 10 seconds for the commit lock, `.cache/dx/.commit.lock`. If another dx command still holds it, `dx clean` exits `1` and names that command. With `--bazel` or `--expunge`, dx runs Bazel after it removes the local entries.
+It can delete:
+
+- free worktree slots idle for 30 days, over the limit or given up with `release --force`;
+- abandoned held slots (the checkout stays, its output base goes), and merged external worktrees;
+- output bases of removed checkouts, caches in free slots and stale `bazel-out` config directories (`--bases` adds the output bases of free slots);
+- repository cache downloads, unused Bazel versions and installs, and dx source builds whose checkout is gone.
+
+Anything deleted is downloaded or rebuilt when needed. It never deletes a checkout that a process works in, or one with [work to keep](worktree.md#work-dx-keeps) unless you gave that work up with `release --force`. It keeps whatever it can't verify and prints why.
+
+| Reason             | The output base or item                                        |
+| ------------------ | -------------------------------------------------------------- |
+| `server`           | has a Bazel server.                                            |
+| `link`             | is a link to another directory.                                |
+| `custom path`      | was set by `--output_base`.                                    |
+| `hidden processes` | may be in use by a process dx can't see, as on macOS, Windows. |
+
+Other reasons are `held`, `locked`, `in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress`, `no checkout`, `missing`, `recent`, `busy`, `pinned` and `unreadable`. Delete those yourself when nothing uses them.
+
+A held slot that dx fails to release is skipped, with the error as the reason. A download it can't delete prints `skipped repository cache downloads (cannot delete), <n> entries: <cache>`, and the next `dx clean --disk` lists it again, as for a Bazel version it can't delete.
+
+With the `.dx/bazelrc` preset of `dx init`, Bazel already deletes installs unused for 7 days.
 
 ## Output
-
-Text prints:
 
 ```text
 removed .cache/dx/bin (1024 bytes)
@@ -76,15 +82,16 @@ dx clean: removed 1 paths (1024 bytes)
 next: dx sync
 ```
 
-JSON emits one `notice` with code `clean_removed` per path, with `path` set and the byte size in `message`. Then it emits one more `clean_removed` notice with the total. A failure emits a `clean_failed` error, or `bazel_failed` when `bazel clean` fails.
+With `--disk`, you get a line per item, then `dx clean: <size> to reclaim; run dx clean --disk --apply`, `dx clean: pruned <size>` or `dx clean: nothing to prune`.
 
-`dx clean` writes no reports.
+JSON emits a `clean_removed` notice per path and one for the total, or `clean_failed` / `bazel_failed`. With `--disk`, it streams `command_started`, a `slot` event per item and `command_finished`. The `action` is `prune`, `prune_base`, `prune_cache` or `prune_downloads`, and `state` is `free`, `external`, `release`, `orphaned`, `source`, `config`, `unused`, `unpinned`, `stale`, `kept` or `skipped`.
 
 ## Exit codes
 
-| Code | Meaning                                                                                                                              |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `0`  | Success.                                                                                                                             |
-| `1`  | `.cache/dx/` is also the shared dx cache, the commit lock stayed busy, a path vanished while dx deleted it, or `bazel clean` failed. |
-| `2`  | Usage error, including any scope or `--apply`.                                                                                       |
-| `36` | A delete failed on an I/O error such as permission denied.                                                                           |
+| Code | Meaning                                                                                                               |
+| ---- | --------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Success.                                                                                                              |
+| `1`  | `--disk` found something to delete without `--apply`.                                                                 |
+| `1`  | `.cache/dx/` is the shared cache, the lock stayed busy, a path vanished while being deleted, or `bazel clean` failed. |
+| `2`  | Usage error, including a scope or `--apply` without `--disk`.                                                         |
+| `36` | A delete failed on an I/O error such as permission denied.                                                            |

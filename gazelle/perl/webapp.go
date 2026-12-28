@@ -22,14 +22,15 @@ var (
 func settingsFiles(args language.GenerateArgs, srcs []string) ([]string, error) {
 	var files []string
 	for _, src := range srcs {
-		if !strings.HasPrefix(src, libDir+"/") {
+		module := ModuleName(args.Rel, src)
+		if !strings.HasPrefix(src, libDir+"/") || module == "" {
 			continue
 		}
 		content, err := common.ReadSource(filepath.Join(args.Dir, filepath.FromSlash(src)))
 		if err != nil {
 			return nil, err
 		}
-		named := settingsOf(ModuleName(args.Rel, src), content)
+		named := settingsOf(module, content)
 		for _, name := range args.RegularFiles {
 			if named(name) {
 				files = append(files, name)

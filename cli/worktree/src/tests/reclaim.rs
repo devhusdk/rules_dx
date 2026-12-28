@@ -371,7 +371,7 @@ fn add_refuses_disk_full_after_reclaim() {
     assert_eq!(
         error.message,
         format!(
-            "disk full: 512.0 MiB free at {}; cannot check out feature/b; free disk space with `dx worktree prune --apply --bases`",
+            "disk full: 512.0 MiB free at {}; cannot check out feature/b; free disk space with `dx clean --disk --apply --bases`",
             pool.base.display()
         )
     );
@@ -411,7 +411,7 @@ fn low_disk_add_keeps_the_base_of_the_slot_it_leases() {
     assert_eq!(
         warnings[0].message,
         format!(
-            "low disk at {}: 5.0 GiB free; nothing to reclaim; run dx worktree prune --apply",
+            "low disk at {}: 5.0 GiB free; nothing to reclaim; run dx clean --disk --apply",
             pool.base.display()
         )
     );
@@ -472,7 +472,7 @@ fn low_disk_reclaim_keeps_a_free_slot_base_whose_server_will_not_stop() {
     assert_eq!(
         reclaimed.message,
         format!(
-            "low disk at {}: 5.0 GiB free; nothing to reclaim; kept the output bases of free slot(s) {} (server would not stop); run dx worktree prune --apply",
+            "low disk at {}: 5.0 GiB free; nothing to reclaim; kept the output bases of free slot(s) {} (server would not stop); run dx clean --disk --apply",
             pool.base.display(),
             left_value.slot
         )
@@ -743,7 +743,7 @@ fn low_disk_keeps_orphan_bases_a_server_still_uses() {
     assert_eq!(
         reclaimed.message,
         format!(
-            "low disk at {}: 5.0 GiB free; nothing to reclaim; run dx worktree prune --apply",
+            "low disk at {}: 5.0 GiB free; nothing to reclaim; run dx clean --disk --apply",
             pool.base.display()
         )
     );
@@ -814,7 +814,7 @@ fn low_disk_on_another_output_root_reclaims_bases_on_that_root() {
     assert_eq!(
         reclaimed.message,
         format!(
-            "low disk at {}: 3.0 GiB free; removed 1 orphaned output base(s) and the output bases of free slot(s) {}; 3.0 GiB free now; run dx worktree prune --apply",
+            "low disk at {}: 3.0 GiB free; removed 1 orphaned output base(s) and the output bases of free slot(s) {}; 3.0 GiB free now; run dx clean --disk --apply",
             roots.display(),
             left_value.slot
         )
@@ -857,7 +857,7 @@ fn low_disk_on_another_output_root_keeps_bases_on_a_root_with_room() {
     assert_eq!(
         reclaimed.message,
         format!(
-            "low disk at {}: 3.0 GiB free; removed 1 orphaned output base(s) and the output bases of free slot(s) {}; 3.0 GiB free now; run dx worktree prune --apply",
+            "low disk at {}: 3.0 GiB free; removed 1 orphaned output base(s) and the output bases of free slot(s) {}; 3.0 GiB free now; run dx clean --disk --apply",
             low.display(),
             right_value.slot
         )
@@ -1124,6 +1124,28 @@ fn prune_apply_keeps_download_touched_after_plan() {
         ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
     assert_eq!(applied.used_downloads, vec![old.clone()]);
     assert!(old.join("file").exists());
+}
+
+#[test]
+fn prune_reports_a_download_it_could_not_delete_as_skipped() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, roots) = download_host(&fixture);
+    let stuck = download(&roots, "stuck", &[("file", STALE)]);
+    let gone = download(&roots, "gone", &[("file", STALE)]);
+    host.stick(&stuck);
+    let applied = ops::prune(&pool, &host, true, false, Some(7)).expect("apply");
+    assert_eq!(entry_dirs(&applied.plan), vec![gone.clone()]);
+    assert_eq!(applied.plan.downloads[0].age_days, 7);
+    assert_eq!(
+        applied.skipped_downloads,
+        vec![ops::PruneSkippedDownloads::new(
+            downloads_of(&roots),
+            1,
+            "cannot delete"
+        )]
+    );
+    assert!(stuck.exists() && !gone.exists());
 }
 
 #[test]

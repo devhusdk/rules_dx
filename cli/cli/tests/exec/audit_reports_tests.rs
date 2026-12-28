@@ -91,7 +91,7 @@ fn license_policy_read_failures_and_empty_default_are_explicit() {
         dx_exec_audit::load_license_policy(&harness.workspace)
             .expect("default")
             .tables
-            .allow
+            .permissive
             .contains("MIT")
     );
     fs::write(&path, [0xff]).expect("invalid utf8");
@@ -157,6 +157,9 @@ fn the_built_in_license_table_passes_only_its_allow_list() {
     for (license, rule) in [
         ("ISC", ""),
         ("Unlicense", ""),
+        ("Zlib", ""),
+        ("curl", ""),
+        ("0BSD", ""),
         ("MIT", "license/missing-notice-text"),
         ("Apache-2.0", "license/missing-notice-text"),
         ("BSD-2-Clause", "license/missing-notice-text"),
@@ -171,7 +174,7 @@ fn the_built_in_license_table_passes_only_its_allow_list() {
         ("CDDL-1.0", "license/CDDL-1.0"),
         ("GPL-2.0-only", "license/GPL-2.0-only"),
         ("GPL-3.0-or-later", "license/GPL-3.0-or-later"),
-        ("Zlib", "license/Zlib"),
+        ("WTFPL", "license/WTFPL"),
     ] {
         let (code, out, err) = run_with(
             &[
@@ -193,6 +196,33 @@ fn the_built_in_license_table_passes_only_its_allow_list() {
         }
         assert_eq!(code, 1i32, "{license} is not on it: {out}{err}");
         assert_eq!(sarif_rules(&out), [rule], "{license}: {out}{err}");
+    }
+}
+
+#[test]
+fn an_own_list_wins_over_the_built_in_permissive_licenses() {
+    for policy in [
+        "[policy.distributed]\ndeny = [\"Zlib\"]\n",
+        "[policy.distributed]\nreview = [\"Zlib\"]\n",
+        "[policy.families.cargo]\nreview = [\"Zlib\"]\n",
+        "[policy]\nblocked = [\"Zlib\"]\n",
+    ] {
+        let (code, out, err) = run_with(
+            &[
+                "license",
+                "//cc/private/tools/context:demo",
+                "--report=sarif=-",
+            ],
+            &AuditRunner::clean(),
+            &|harness| {
+                write_demo_license(harness, "Zlib");
+                let path = harness.workspace.join("license.toml");
+                let inventory = fs::read_to_string(&path).unwrap_or_default();
+                fs::write(path, format!("{policy}{inventory}")).expect("policy");
+            },
+        );
+        assert_eq!(code, 1i32, "{policy}: {out}{err}");
+        assert_eq!(sarif_rules(&out), ["license/Zlib"], "{policy}: {out}{err}");
     }
 }
 
@@ -1140,6 +1170,7 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
             ],
             vec![
                 "dx: audit_failed: audit security: 0 secret findings, 1 vulnerability finding, 0 uncovered files or hubs",
+                ErrorCode::AuditFailed.explanation(),
                 ErrorCode::AuditFailed.next()
             ]
         )
@@ -1164,6 +1195,7 @@ fn audit_text_prints_one_line_per_vulnerability_and_license_finding() {
                 dx_ecosystems::Ecosystem::Cargo.lockfiles()[0]
             ),
             "dx: audit_failed: audit license: 1 license finding".to_owned(),
+            ErrorCode::AuditFailed.explanation().to_owned(),
             ErrorCode::AuditFailed.next().to_owned()
         ]
     );
@@ -1207,99 +1239,6 @@ fn audit_reports_sarif_to_file() {
     let typed: Sarif = serde_json::from_str(&sarif).expect("typed SARIF");
     assert_eq!(typed.runs.len(), 1);
     assert_eq!(typed.runs[0].tool.driver.name, "license");
-}
-
-#[test]
-fn license_spdx_report_is_valid_and_repeatable() {
-    use dx_plan::args::parse;
-    let runner = AuditRunner::clean();
-    let mut documents = Vec::new();
-    for _ in 0i32..2i32 {
-        let harness = Harness::new("audit-reports-spdx");
-        write_hubs(&harness);
-        write_cargo_license_set(&harness);
-        let invocation = parse(&[
-            "license".to_owned(),
-            "//cc/private/tools/context:hello".to_owned(),
-            "--report=spdx=out.spdx.json".to_owned(),
-        ])
-        .expect("parse");
-        let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
-        assert_eq!(code, 0i32, "{out_text}{err_text}");
-        documents.push(fs::read_to_string(harness.workspace.join("out.spdx.json")).expect("spdx"));
-    }
-    assert_eq!(documents[0], documents[1]);
-    assert_eq!(
-        dx_sbom_schema::spdx_errors(&documents[0]),
-        Vec::<String>::new()
-    );
-    let value: serde_json::Value = serde_json::from_str(&documents[0]).expect("spdx JSON");
-    let serde = value["packages"]
-        .as_array()
-        .expect("packages")
-        .iter()
-        .find(|package| package["name"] == "serde")
-        .expect("serde package");
-    assert_eq!(serde["versionInfo"], "1.0.100");
-    assert_eq!(serde["licenseConcluded"], "MIT");
-}
-
-#[test]
-fn license_writes_spdx_and_cyclonedx_from_one_run() {
-    use dx_plan::args::parse;
-    let runner = AuditRunner::clean();
-    let mut documents = Vec::new();
-    for _ in 0i32..2i32 {
-        let harness = Harness::new("audit-reports-cyclonedx");
-        write_hubs(&harness);
-        write_cargo_license_set(&harness);
-        let invocation = parse(&[
-            "license".to_owned(),
-            "//cc/private/tools/context:hello".to_owned(),
-            "--report=spdx=out.spdx.json".to_owned(),
-            "--report=cyclonedx=out.cdx.json".to_owned(),
-        ])
-        .expect("parse");
-        let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
-        assert_eq!(code, 0i32, "{out_text}{err_text}");
-        let spdx = fs::read_to_string(harness.workspace.join("out.spdx.json")).expect("spdx");
-        assert_eq!(dx_sbom_schema::spdx_errors(&spdx), Vec::<String>::new());
-        documents
-            .push(fs::read_to_string(harness.workspace.join("out.cdx.json")).expect("cyclonedx"));
-    }
-    assert_eq!(documents[0], documents[1]);
-    assert_eq!(
-        dx_sbom_schema::cyclonedx_errors(&documents[0]),
-        Vec::<String>::new()
-    );
-    let value: serde_json::Value = serde_json::from_str(&documents[0]).expect("cyclonedx JSON");
-    let serde = value["components"]
-        .as_array()
-        .expect("components")
-        .iter()
-        .find(|component| component["name"] == "serde")
-        .expect("serde component");
-    assert_eq!(serde["version"], "1.0.100");
-    assert_eq!(serde["licenses"][0]["license"]["id"], "MIT");
-}
-
-#[test]
-fn security_rejects_the_spdx_report() {
-    use dx_plan::args::parse;
-    let runner = AuditRunner::clean();
-    let harness = Harness::new("audit-reports-spdx-security");
-    write_hubs(&harness);
-    let invocation = parse(&["security".to_owned(), "--report=spdx=x".to_owned()]);
-    let invocation = invocation.expect("parse");
-    let (code, out, err) = harness.execute_with(&invocation, &runner);
-    assert_eq!(
-        (code, out.as_str(), dx_notes(&err)),
-        (
-            2i32,
-            "",
-            vec!["unsupported report format \"spdx\" for security: want sarif"]
-        )
-    );
 }
 
 #[test]
@@ -1600,10 +1539,45 @@ fn audit_report_write_failure_json_reports_error_event() {
     let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
     assert_eq!(code, 1i32, "{out_text}{err_text}");
     let events = json_events(&out_text);
-    assert_eq!(event_codes(&events), ["report_failed"]);
+    assert_eq!(
+        event_codes(&events),
+        ["report_failed", "audit_license_clean"]
+    );
     let finished = finished_event(&events);
     assert_eq!(finished["exit_code"], 1i32, "{out_text}");
-    assert!(finished["results_complete"].is_boolean(), "{out_text}");
+    assert_eq!(finished["results_complete"], false, "{out_text}");
+}
+
+#[test]
+fn a_failed_report_write_still_says_why_the_audit_is_incomplete() {
+    let argv = [
+        "security",
+        "--offline",
+        "--report=sarif=missing-dir/out.sarif",
+    ];
+    let (code, out, err) = run_with(&argv, &AuditRunner::clean(), &write_cargo_lock);
+    let codes: Vec<&str> = stderr_diagnostics(&err)
+        .into_iter()
+        .map(|(diagnostic, _)| diagnostic)
+        .collect();
+    assert_eq!(
+        (code, codes),
+        (1i32, vec!["report_failed", "offline_required"]),
+        "{out}{err}"
+    );
+    let (code_json, out_json, err_json) = run_with(
+        &[argv[0], argv[1], argv[2], "--output=json"],
+        &AuditRunner::clean(),
+        &write_cargo_lock,
+    );
+    assert_eq!(code_json, 1i32, "{out_json}{err_json}");
+    let events = json_events(&out_json);
+    assert_eq!(event_codes(&events), ["report_failed", "offline_required"]);
+    assert_eq!(
+        finished_event(&events)["results_complete"],
+        false,
+        "{out_json}"
+    );
 }
 
 #[test]

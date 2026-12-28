@@ -133,6 +133,7 @@ fn module_error(package: &str) -> impl Fn(ModuleError) -> EditError + '_ {
         | ModuleError::ComputedVersion { .. }
         | ModuleError::ComputedCargoHub { .. }
         | ModuleError::ComputedMavenHub { .. }
+        | ModuleError::ComputedMavenRepositories { .. }
         | ModuleError::ComputedHub { .. }
         | ModuleError::ComputedIgnore { .. }
         | ModuleError::IgnorePattern { .. }

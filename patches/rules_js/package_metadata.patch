@@ -1,0 +1,55 @@
+Upstream: held (aspect-build/rules_js)
+Why: Each package repository of `npm_import` carries `package_metadata` with its `pkg:npm` PURL as the default of its targets, so a build's software bill of materials names every npm package it holds (upstream: held, aspect-build/rules_js; drop when a rules_js release has it)
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -14,6 +14,7 @@
+ bazel_dep(name = "jq.bzl", version = "0.4.0")
+ bazel_dep(name = "bazel_features", version = "1.41.0")
+ bazel_dep(name = "bazel_skylib", version = "1.5.0")
++bazel_dep(name = "package_metadata", version = "0.0.15")
+ bazel_dep(name = "platforms", version = "1.0.0")
+ bazel_dep(name = "rules_nodejs", version = "6.7.7")
+ bazel_dep(name = "hermetic_launcher", version = "0.0.17")
+--- a/npm/private/npm_import.bzl
++++ b/npm/private/npm_import.bzl
+@@ -13,6 +13,7 @@
+ load("@bazel_lib//lib:directory_path.bzl", _directory_path = "directory_path")
+ load("@bazel_lib//lib:repo_utils.bzl", "patch", "repo_utils")
+ load("@bazel_skylib//lib:paths.bzl", "paths")
++load("@package_metadata//purl:purl.bzl", "purl")
+ load(
+     "@bazel_tools//tools/build_defs/repo:git_worker.bzl",
+     _git_add_origin = "add_origin",
+@@ -626,6 +627,23 @@
+             msg = "Failed to set directory listing permissions. '{}' exited with {}: \nSTDOUT:\n{}\nSTDERR:\n{}".format(" ".join([str(a) for a in chmod_args]), result.return_code, result.stdout, result.stderr)
+             fail(msg)
+ 
++_PACKAGE_METADATA_TMPL = """load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
++
++package_metadata(
++    name = "package_metadata",
++    purl = {purl},
++    visibility = ["//visibility:public"],
++)
++"""
++
++def _write_package_metadata(rctx):
++    segments = rctx.attr.package.split("/")
++    builder = purl.builder().type("npm").name(segments[-1]).version(rctx.attr.version.split("(")[0])
++    if len(segments) > 1:
++        builder.namespace(segments[0])
++    rctx.file("_package_metadata/BUILD.bazel", _PACKAGE_METADATA_TMPL.format(purl = repr(builder.build())))
++    rctx.file("REPO.bazel", "repo(default_package_metadata = [\"//_package_metadata:package_metadata\"])\n")
++
+ def _npm_import_rule_impl(rctx):
+     has_lifecycle_hooks = bool(rctx.attr.lifecycle_hooks) or bool(rctx.attr.custom_postinstall)
+     has_patches = bool(rctx.attr.patches)
+@@ -756,6 +774,8 @@
+     for filename, contents in rctx_files.items():
+         rctx.file(filename, "\n".join(contents))
+ 
++    _write_package_metadata(rctx)
++
+     # Support bazel <v8.3 by returning None if repo_metadata is not defined
+     if not hasattr(rctx, "repo_metadata"):
+         return None

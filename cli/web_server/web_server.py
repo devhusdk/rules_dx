@@ -229,7 +229,7 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     """Exits promptly; worker threads never outlive the process."""
 
     daemon_threads = True
-    allow_reuse_address = False
+    allow_reuse_address = os.name != "nt"
     dx_root = ""
     dx_headers: Sequence[tuple[str, str]] = ()
     dx_isolated = False
@@ -271,7 +271,8 @@ def check_manifest(root: str) -> str | None:
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     """Parse one server invocation."""
     parser = argparse.ArgumentParser(prog="dx-web-serve")
-    parser.add_argument("--root", required=True)
+    root = os.environ.get("DX_WEB_ROOT")
+    parser.add_argument("--root", default=root, required=root is None)
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--header", action="append", default=[])

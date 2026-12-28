@@ -9,7 +9,7 @@ _TRANSITION = str(Label("//haskell/private/toolchain:transition.bzl"))
 
 _FASTBUILD = str(Label("//haskell/private/toolchain:fastbuild"))
 
-_TOOLCHAINS = "@dx_haskell_toolchains//lib"
+TOOLCHAIN_LIBRARIES = "@dx_haskell_toolchains//lib"
 
 _DETERMINISTIC_MODULES = ["--ghc-option=-fobject-determinism"]
 
@@ -52,36 +52,6 @@ def sublibrary_target(package, sublibrary):
 def sublibraries(package):
     """Returns the sublibrary names of a package."""
     return [component[len("lib:"):] for component in components(package) if component.startswith("lib:")]
-
-def planned_cells(package, cells):
-    """Returns the cells a lock package is planned for; the lock names them only when they are not all the cells."""
-    return package.get("extra", {}).get("cabal_platforms", cells)
-
-def _cell_names(package, field, cell):
-    extra = package.get("extra", {})
-    return extra.get("cabal_" + field, []) + extra.get("cabal_platform_" + field, {}).get(cell, [])
-
-def _dependency_label(hub, names, name, cell, cells):
-    name, _, sublibrary = name.partition(":")
-    if name in names and cell in planned_cells(names[name], cells):
-        target = sublibrary_target(name, sublibrary) if sublibrary else name
-        return "@{}//:{}".format(repo_name(hub, name), target)
-    return "{}:{}".format(_TOOLCHAINS, name)
-
-def _tool_label(hub, tool):
-    name, _, exe = tool.partition(":")
-    return "@{}//:{}-exe-{}".format(repo_name(hub, name), name, exe)
-
-def tool_labels(hub, package, cells):
-    """Returns the executable labels of the build-tool-depends of a package on each cell it is planned for."""
-    return {
-        cell: sorted([_tool_label(hub, tool) for tool in _cell_names(package, "tools", cell)])
-        for cell in planned_cells(package, cells)
-    }
-
-def package_flags(package, cells):
-    """Returns the Cabal flags of a package that differ from its defaults on each cell it is planned for."""
-    return {cell: _cell_names(package, "flags", cell) for cell in planned_cells(package, cells)}
 
 def _identifier_char(char):
     return char.isalnum() or char in "-_"
@@ -159,7 +129,7 @@ def cabal_libraries(text):
     return libraries
 
 def _platform_setting(cell):
-    return "{}:{}_platform".format(_TOOLCHAINS, cell)
+    return "{}:{}_platform".format(TOOLCHAIN_LIBRARIES, cell)
 
 def render_labels(labels):
     """Returns the expression of the labels of each cell: a list of those all cells share, and a select of the others."""
@@ -188,14 +158,6 @@ def _target(kind, name, attrs, siblings, deps, tools, flags, setup_deps, unoptim
 
 def _cabal_args(library):
     return ['cabal_args = ":empty_library"'] if library.get("empty") else []
-
-def package_deps(hub, lock, package, cells, field = "deps"):
-    """Returns the labels of one dependency field of a package on each cell it is planned for: lock packages, else GHC boot packages."""
-    names = by_name(lock)
-    return {
-        cell: sorted([_dependency_label(hub, names, name, cell, cells) for name in _cell_names(package, field, cell)])
-        for cell in planned_cells(package, cells)
-    }
 
 def package_build(name, version, components, deps, tools, libraries, flags = {}, setup_deps = {}, unoptimized = False):
     """Returns the BUILD file of one package repository, whose deps, tools, flags and setup deps are those of each cell the package is planned for; an unoptimized package compiles with -O0 in fastbuild."""

@@ -60,7 +60,7 @@ fn parse_prettier_check_for(
                 format!("unexpected stderr line: {trimmed:?}"),
             ));
         };
-        if path.starts_with("Code style issues") {
+        if path.starts_with("Code style issues") || path.starts_with("Ignored unknown option ") {
             continue;
         }
         let normalized = path.strip_prefix("./").unwrap_or(path);
@@ -398,6 +398,17 @@ mod tests {
     }
 
     #[test]
+    fn prettier_check_keeps_its_verdict_when_it_ignores_an_option() {
+        let ignored = "[warn] Ignored unknown option { xmlWhitespaceSensitivity: \"ignore\" }.\n";
+        let clean = parse_prettier_check(ignored.as_bytes(), Some(0i32), &["a.js"]).expect("clean");
+        assert!(clean.is_empty(), "{clean:?}");
+        let dirty = format!("{ignored}[warn] a.js\n");
+        let found = parse_prettier_check(dirty.as_bytes(), Some(1i32), &["a.js"]).expect("parsed");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].file, "a.js");
+    }
+
+    #[test]
     fn prettier_native_backslash_syntax_error_names_a_file_only_on_windows() {
         let stderr = b"[error] a\\bad.json5: SyntaxError: JSON5: invalid end of input at 2:1\n";
         let files = ["a/bad.json5"];
@@ -677,6 +688,19 @@ mod tests {
                 .err()
                 .is_some()
         );
+    }
+
+    #[test]
+    fn prettier_check_ignores_options_that_prettier_ignores() {
+        let stderr = "[warn] Ignored unknown option { xmlWhitespaceSensitivity: \"ignore\" }.\n[warn] src/a.js\n[warn] Code style issues found in the above file. Run Prettier with --write to fix.\n";
+        let findings =
+            parse_prettier_check(stderr.as_bytes(), Some(1i32), &["src/a.js"]).expect("parsed");
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].file, "src/a.js");
+        let clean = "[warn] Ignored unknown option { semii: false }.\n";
+        let ignored =
+            parse_prettier_check(clean.as_bytes(), Some(0i32), &["src/a.js"]).expect("parsed");
+        assert_eq!(ignored.len(), 0);
     }
 
     #[test]

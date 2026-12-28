@@ -256,11 +256,12 @@ fn two_platforms() -> Value {
     table["platforms"]["linux_x86_64"] = second;
     table["platforms"]["linux_arm64"]["libc"] =
         serde_json::json!({"musl": {"rust": "r", "c": "c", "constraints": ["@l//:musl"]}});
+    table["platforms"]["linux_x86_64"]["rust_cross"] = serde_json::json!("x");
     table
 }
 
 #[test]
-fn rust_triples_include_libc_variants() {
+fn rust_triples_include_libc_variants_and_cross_triples() {
     assert_eq!(
         platforms_rs(&two_platforms()).unwrap(),
         "//! Platforms the rules support and the ones that can host the toolchain.\n\n\
@@ -271,7 +272,7 @@ fn rust_triples_include_libc_variants() {
          /// Hosts that no language supports, with the reason.\n\
          pub const UNSUPPORTED_HOSTS: [(&str, &str); 0] = [];\n\
          /// Rust target triples of every platform and libc variant, sorted.\n\
-         pub const RUST_TRIPLES: [&str; 3] = [\"aarch64-unknown-linux-gnu\", \"r\", \"wasm32-unknown-unknown\"];\n"
+         pub const RUST_TRIPLES: [&str; 4] = [\"aarch64-unknown-linux-gnu\", \"r\", \"wasm32-unknown-unknown\", \"x\"];\n"
     );
 }
 

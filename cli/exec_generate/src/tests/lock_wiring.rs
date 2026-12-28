@@ -152,7 +152,11 @@ fn a_clean_check_is_not_rerun_until_an_input_changes() {
     let outside = dx_test_scratch::tempdir("dx-generate-outside-rc-");
     let rc = outside.path().join("extra.rc");
     dx_test_scratch::write_settled(outside.path(), "extra.rc", "build --jobs=1\n").expect("rc");
-    write_settled(&harness, ".bazelrc", &format!("import {}\n", rc.display()));
+    write_settled(
+        &harness,
+        ".bazelrc",
+        &format!("import {}\n", rc.display().to_string().replace('\\', "/")),
+    );
     run("import");
     let imported = launches();
     dx_test_scratch::write_settled(outside.path(), "extra.rc", "build --jobs=2\n").expect("rc");
@@ -778,6 +782,26 @@ fn generate_apply_writes_the_cargo_members_and_updates_the_lock() {
             "{lock}{seen:?}"
         );
     }
+}
+
+#[test]
+fn generate_names_the_submodule_to_check_out_and_keeps_its_member() {
+    let harness = cargo_members("generate-members-submodule", "default", "");
+    harness.write_source(".gitmodules", "[submodule \"gone\"]\n\tpath = gone\n");
+    harness.write_source(
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"gone\", \"tool\"]\n",
+    );
+    let (code, out, err) = harness.run(&["generate", "--apply"]);
+    assert_ne!(code, 0i32, "{out}{err}");
+    assert!(
+        err.contains("run git submodule update --init gone"),
+        "{out}{err}"
+    );
+    assert_eq!(
+        root_manifest(&harness),
+        "[workspace]\nmembers = [\"gone\", \"tool\"]\n"
+    );
 }
 
 #[test]

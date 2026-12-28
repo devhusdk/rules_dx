@@ -23,6 +23,7 @@ starlark_library(
         "compile.bzl",
         "defs.bzl",
         "ex_unit.bzl",
+        "fuzz_program.bzl",
         "hex.bzl",
         "kwargs.bzl",
         "library.bzl",

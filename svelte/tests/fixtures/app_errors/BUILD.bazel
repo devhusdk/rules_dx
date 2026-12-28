@@ -10,9 +10,10 @@ _BUILDS = [
     "external_module",
     "missing_input",
     "missing_package",
-    "output_link",
     "read_only_input",
     "two_checkouts",
+    "types_step_killed",
+    "types_step_loud",
     "undeclared_input",
 ]
 
@@ -28,7 +29,6 @@ filegroup(
         "build_fail/**",
         "bundler_checks/**",
         "meeting/**",
-        "output_link/**",
         "shared_classes/**",
         "undeclared_input/**",
     ]),
@@ -62,7 +62,12 @@ filegroup(
 javascript_test(
     name = "build_errors_test",
     srcs = ["build_errors.test.js"],
-    data = [build + ".json" for build in _BUILDS],
+    data = [build + ".json" for build in _BUILDS] + glob(["output_link/**"]) + [
+        "record_build.mjs",
+        "//:node_modules/vite",
+        "//javascript/private:vite_tool_entry",
+    ],
+    env = {"VITE_TOOL": "$(rlocationpath //javascript/private:vite_tool_entry)"},
     node_options = ["--experimental-vm-modules"],
 )
 
@@ -95,8 +100,14 @@ html_library(
         "bundler_checks/index.html",
         "meeting/index.html",
         "output_link/index.html",
-        "undeclared_input/index.html",
     ],
+)
+
+html_library(
+    name = "undeclared_input_html",
+    srcs = ["undeclared_input/index.html"],
+    links = ["undeclared_input/src/style.css"],
+    site_root = "svelte/tests/fixtures/app_errors/undeclared_input",
 )
 
 filegroup(

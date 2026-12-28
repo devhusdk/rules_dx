@@ -54,9 +54,9 @@ impl Work {
                 "slot {slot} still has work that a new lease would discard ({}); {}",
                 self.kept.reason(),
                 if given_up {
-                    "`dx worktree prune --apply` will delete it unless it changes before that"
+                    "`dx clean --disk --apply` will delete it unless it changes before that"
                 } else {
-                    "dx cannot read all of it, or it changed during the release, so `dx worktree prune` keeps it"
+                    "dx cannot read all of it, or it changed during the release, so `dx clean --disk` keeps it"
                 }
             ),
         }
@@ -426,7 +426,7 @@ pub(super) fn free_held(
     given_up: Option<String>,
 ) -> Result<(), WorktreeError> {
     let slot_path = pool.slot_path(record.slot);
-    let _unused11 = git::run(&slot_path, &["switch", "--quiet", "--detach"])?;
+    git::detach_head(&slot_path)?;
     git::lock_worktree(&slot_path, FREE_LOCK_REASON);
     let mut freed = record.clone();
     freed.last_branch = record.branch.clone().or_else(|| record.last_branch.clone());

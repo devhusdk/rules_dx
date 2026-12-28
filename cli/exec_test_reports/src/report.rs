@@ -181,7 +181,7 @@ pub(super) fn write_failed_line(err: &mut dyn Write, outcome: &TestOutcome) {
 pub(super) fn render_report(
     verb: WorkflowVerb,
     suites: &[(String, Vec<JunitCase>)],
-    lcov_documents: &[String],
+    lcov: &str,
     detail: &str,
     format: StandardFormat,
     sources_document: Option<&str>,
@@ -201,16 +201,10 @@ pub(super) fn render_report(
             render_junit(suites).map_err(|error| DxError::failure(error.to_string()))
         }
         WorkflowVerb::Coverage => {
-            if lcov_documents.is_empty() && !detail.is_empty() {
+            if lcov.is_empty() && !detail.is_empty() {
                 Err(DxError::failure(detail))
-            } else if lcov_documents.is_empty() {
-                Ok(String::new())
             } else {
-                let mut combined = lcov_documents.join("\n");
-                if !combined.ends_with('\n') {
-                    combined.push('\n');
-                }
-                Ok(combined)
+                Ok(lcov.to_owned())
             }
         }
         WorkflowVerb::Build
@@ -351,12 +345,12 @@ pub(super) fn coverage_summary(
 
 pub(super) fn account_sources(
     sources: &Sources,
-    lcov_documents: &[String],
+    lcov: &[String],
     targets: &[String],
     workspace: &Path,
 ) -> CellAccount {
     let in_scope = |path: &str| dx_lcov::in_scope(targets, path);
-    dx_lcov::account(&sources.manifests, lcov_documents, &in_scope, &|path| {
+    dx_lcov::account(&sources.manifests, lcov, &in_scope, &|path| {
         fs::read(workspace.join(path))
             .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
             .map_err(|error| LcovError::Io {

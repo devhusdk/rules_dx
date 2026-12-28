@@ -1,1 +1,1 @@
-python_test "django_test" in site/BUILD.bazel lists //site/accounts in deps, and none of its sources imports it; "dx check --apply site" removes it, a "# keep" comment on the line keeps it
+python_test "django_test" in site/BUILD.bazel lists //site/accounts/tests in deps, and none of its sources imports it; "dx check --apply site" removes it, a "# keep" comment on the line keeps it

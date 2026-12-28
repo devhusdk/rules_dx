@@ -1,3 +1,4 @@
+use dx_process_core::lifecycle::Exit;
 use dx_test_scratch::TempDir;
 use dx_testing::CommandExt as _;
 use dx_testing::{resolve_runfiles, rlocation_key};
@@ -122,7 +123,7 @@ pub fn run_and_print(
         .write_all(&output.stdout)
         .and_then(|()| io::stderr().write_all(&output.stderr))
         .map_err(|error| format!("cannot print the WASI runtime's output: {error}"))?;
-    Ok(output.status.code().unwrap_or(1))
+    Ok(Exit::of(output.status).shell_code())
 }
 
 #[cfg(test)]

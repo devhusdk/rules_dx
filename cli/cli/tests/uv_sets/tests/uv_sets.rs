@@ -180,7 +180,10 @@ with zipfile.ZipFile(path, "w") as z:
                 .collect();
             (
                 ran.status.code(),
-                ran.stdout.clone(),
+                ran.stdout
+                    .split_inclusive('\n')
+                    .filter(|line| !line.contains(": MODULE.bazel.lock does not exist; "))
+                    .collect(),
                 stderr.replace(self.index.url.as_str(), "<index>"),
             )
         }
@@ -421,6 +424,29 @@ with zipfile.ZipFile(path, "w") as z:
         );
         assert_eq!(consumer.lock(FRONTEND), Some(before));
         assert!(!consumer.ambient_uv_ran(), "ambient uv on PATH ran");
+    }
+
+    #[test]
+    fn a_failed_add_or_update_names_a_requires_python_that_leaves_out_the_pinned_one() {
+        let consumer = Consumer::new("uv-sets-python-");
+        write(
+            &consumer.root.join(FRONTEND).join("pyproject.toml"),
+            pyproject("frontend", ">=3.13", Some(&consumer.index.url)),
+        );
+        for words in [
+            &["update", "--apply", "pypi-frontend"][..],
+            &["add", "--apply", "pypi-frontend:dxadded", "1.0"],
+        ] {
+            let ran = consumer.dx(words, None);
+            assert!(!ran.status.success(), "{words:?}: {}", ran.stdout);
+            assert!(
+                ran.stderr.contains(
+                    "apps/frontend/pyproject.toml has requires-python = \">=3.13\", but rules_dx runs Python 3.12"
+                ),
+                "{words:?}: {}",
+                ran.stderr
+            );
+        }
     }
 
     #[test]

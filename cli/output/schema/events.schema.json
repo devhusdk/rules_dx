@@ -409,6 +409,9 @@
 				"reason": {
 					"type": "string"
 				},
+				"error": {
+					"type": "string"
+				},
 				"source_digest": {
 					"type": "string"
 				},
@@ -1127,6 +1130,9 @@
 					"type": "string"
 				},
 				"flag": {
+					"type": "string"
+				},
+				"explanation": {
 					"type": "string"
 				},
 				"phase": {

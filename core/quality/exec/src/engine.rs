@@ -781,14 +781,21 @@ impl Engine<'_> {
         }
         let hosted = self
             .host
-            .map(|host| host.call(&os_argv, &cwd, self.timeout))
+            .map(|host| host.call(&os_argv, &cwd, time_limit(tool, self.timeout)))
             .transpose()
             .map_err(|err| failed(tool, format!("host: {err}{}", on_files(root, files))))?
             .flatten();
         let out = match hosted {
             Some(out) => out,
-            None => spawn::run(&os_argv, &cwd, &env, self.timeout)
-                .map_err(|err| failed(tool, format!("spawn: {err}")))?,
+            None => spawn::run(&os_argv, &cwd, &env, time_limit(tool, self.timeout)).map_err(
+                |err| {
+                    let program = argv.first().map_or("", String::as_str);
+                    failed(
+                        tool,
+                        format!("spawn: {program}{}: {err}", on_files(root, files)),
+                    )
+                },
+            )?,
         };
         let tmp_dir = short_tmp.map(|dir| path_text(dir.path())).transpose()?;
         let real_dirs = real_roots(&self.exec_root, command, &argv, root, &exec_root);
@@ -1344,6 +1351,14 @@ pub(crate) fn without_verbatim(path: PathBuf) -> PathBuf {
     }
 }
 
+fn time_limit(tool: &str, limit: Duration) -> Duration {
+    if tool == "jet" {
+        limit.saturating_mul(5)
+    } else {
+        limit
+    }
+}
+
 const fn enforced_argv_limit(os: Os, limit: Option<u64>) -> Option<u64> {
     if os.is_windows() { limit } else { None }
 }
@@ -1358,10 +1373,17 @@ const fn uses_short_tmp(os: Os, requested: bool) -> bool {
 
 #[cfg(test)]
 mod os_tests {
-    use super::{enforced_argv_limit, inherits_host_env, uses_short_tmp};
+    use super::{enforced_argv_limit, inherits_host_env, time_limit, uses_short_tmp};
     use crate::Os;
 
     const ALL: [Os; 3] = [Os::Linux, Os::Macos, Os::Windows];
+
+    #[test]
+    fn jet_compiles_the_whole_package_so_it_gets_longer_than_other_tools() {
+        let base = core::time::Duration::from_secs(1);
+        assert!(time_limit("jet", base) > base);
+        assert_eq!(time_limit("ruff", base), base);
+    }
 
     #[test]
     fn argv_limit_is_enforced_only_on_windows() {

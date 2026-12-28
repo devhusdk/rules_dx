@@ -1,60 +1,44 @@
 # Contributing
 
-This page helps you change rules_dx and get your change merged. You run everything with `dx`, which calls Bazel, the tool that builds and tests each part of the repo. In this repo `dx` runs from your checkout's own source; see [The dx you run here](#the-dx-you-run-here).
+This page helps you change rules_dx and get your change merged. You run everything with `dx`, which calls Bazel to build and test the repo from your checkout's own source.
 
 Read [AGENTS.md](AGENTS.md) before you change code, and the [layout rules](docs/design/layout.md) before you add or move a language.
 
 ## Make a change
 
-1. Make a branch in your clone:
+1. Make a branch:
 
    ```sh
    git switch -c <branch>
    ```
 
-2. Edit the code. Update tests and user docs when behaviour changes. Never edit a generated file by hand; run its generator.
+2. Edit, and update tests and user docs when behaviour changes. Don't hand-edit generated files.
 
-3. Let the formatters and linters fix what they can:
+3. Fix what can be fixed, then test what you changed. Pass files, directories or labels (a label names one target, such as `//cli/cli:dx`):
 
    ```sh
    dx check --apply <paths>
-   ```
-
-   Pass the files, directories or labels you changed. A label names one buildable thing, like a library or a test, such as `//cli/cli:dx`.
-
-4. Run the tests for what you changed:
-
-   ```sh
    dx test <paths>
    ```
 
-5. Check that generated files are up to date:
+4. Check that generated files are current, run the check once more, and open the pull request:
 
    ```sh
    bazel run //dx:generate_check
-   ```
-
-6. Check what you changed before you open the pull request:
-
-   ```sh
    dx check <paths>
    ```
 
-7. Push and open the pull request.
-
-Warnings count as errors. Library crates return typed errors; only binaries turn them into exit codes.
-
-To run everything, use `dx test //...`. `//...` means every target in the repo, so this takes a long time.
+Warnings count as errors. Library crates return typed errors; only binaries turn them into exit codes. `dx test //...` runs everything, which takes a long time.
 
 ### Work in a slot
 
-A slot is a second checkout with its own branch and Bazel server. Use one to keep a change, or an agent, apart from your clone:
+A slot is a second checkout with its own branch and Bazel server, to keep a change or an agent apart from your clone:
 
 ```sh
 cd "$(dx worktree add <branch> --path-only)"
 ```
 
-Then follow the same steps. Free the slot once the pull request is open:
+Follow the same steps there, then free it:
 
 ```sh
 dx worktree release
@@ -62,94 +46,74 @@ dx worktree release
 
 ## What CI runs
 
-The `ci` and `docs` workflows are switched off, so a push to `main` starts no check. Run the checks yourself, and [test on other platforms](#run-tests-on-another-platform) with `/evidence`.
+The `ci` and `docs` workflows are switched off, so neither a pull request nor a push to `main` starts a check. Your local `dx check` and `dx test` are the gate; use [`/evidence`](#run-tests-on-another-platform) for other platforms.
 
-When they are on, a push to `main` runs `ci.yml`, which calls the workflow we give users, [`reusable-consumer.yml`](.github/workflows/reusable-consumer.yml), on every platform. [GitHub CI](docs/github-ci.md) says what it runs. Coverage below `coverage_min` in `MODULE.bazel` fails the `coverage` job, and the run still passes. The `e2e` consumer checks are tests in `//tools/ci`. `ci.yml` also runs `dx check` on Windows without symlinks, which needs no Developer Mode. A pull request starts no check. The docs publish also runs on a push to `main`.
-
-When `ci` is on, you can dispatch it to run the same jobs on a branch:
-
-```sh
-gh workflow run ci.yml --ref <branch>
-```
+When they are on, a push to `main` runs `ci.yml`, which calls [`reusable-consumer.yml`](.github/workflows/reusable-consumer.yml), the workflow we give users ([GitHub CI](docs/github-ci.md)), and publishes the docs. It also runs `dx check` on Windows without symlinks. You can then start it on a branch with `gh workflow run ci.yml --ref <branch>`.
 
 ## Run tests on another platform
 
-You can run a test on macOS or Windows in CI with `evidence.yml`. If you cannot dispatch workflows, submit a review on the pull request. Its first line is the command:
+`evidence.yml` runs tests on macOS or Windows. If you can't dispatch workflows, submit a pull request review whose first line is:
 
 ```text
 /evidence platforms=["macos_arm64"] task=test scope=//pkg/...
 ```
 
-It dispatches the run and replies with its URL. The pull request must come from a branch of this repository and have no merge conflict. Each run posts the commit status `evidence/<platform>/<task>/<scope>` on the commit: pending at dispatch, then success, failure or error. Read it with:
+It replies with the run URL. The pull request must come from a branch of this repository and have no merge conflict. The result is the commit status `evidence/<platform>/<task>/<scope>`:
 
 ```sh
 gh api repos/devhusdk/rules_dx/commits/<sha>/status --jq '.statuses[] | [.context, .state] | @tsv'
 ```
 
-A second run for the same platform, task and scope on one commit replaces the status.
-
-To run Windows hosts without symlinks, add `windows_symlinks=off`:
+Add `windows_symlinks=off` to run Windows hosts without symlinks, which needs no Developer Mode:
 
 ```text
 /evidence platforms=["windows_x86_64","windows_arm64"] task=test scope=//pkg/... windows_symlinks=off
 ```
 
-Every Bazel server in the run then starts with `--nowindows_enable_symlinks` and cannot create a symlink. The status is `evidence/<platform>/<task>/<scope>/windows-symlinks-off`.
+The status name then ends in `/windows-symlinks-off`.
 
 ## Solve a conflict in the lock
 
-When a merge or rebase stops on `MODULE.bazel.lock`, solve the other conflicts first. Then take either side of the lock and write it again:
+When a merge stops on `MODULE.bazel.lock`, solve the other conflicts first, then take either side and write it again:
 
 ```bash
 git checkout --theirs MODULE.bazel.lock
-dx lock --apply
+dx update --apply
 git add MODULE.bazel.lock
 ```
 
 ## Use the remote cache
 
-`.bazelrc` names the BuildBuddy cache. Store your BuildBuddy API key once per machine. Every checkout and worktree slot then uses the cache. dx also finds a key in `BUILDBUDDY_API_KEY` or `~/.config/buildbuddy/key`. Otherwise paste the key at the prompt:
+`.bazelrc` names the BuildBuddy cache. Store your API key once per machine and every checkout and slot uses it:
 
 ```sh
 (umask 077; mkdir -p ~/.config/dx/remote-cache; read -rs key; printf '%s\n' "$key" > ~/.config/dx/remote-cache/remote.buildbuddy.io)
 dx status --all
 ```
 
-The `remote_cache` line of `dx status --all` shows where the key came from and the remote cache hits of the last build. See [Remote cache](docs/remote-cache.md).
+dx also reads `BUILDBUDDY_API_KEY` and `~/.config/buildbuddy/key`. The `remote_cache` line of `dx status --all` shows which key it used and the last build's cache hits. See [Remote cache](docs/remote-cache.md).
 
-Never put the key in `user.bazelrc` or any other rc file, and never pass `--announce_rc`.
+Never put the key in an rc file, and never pass `--announce_rc`.
 
 ## Work in a cloud container
 
-Use these steps when you or an agent start from a fresh Linux checkout, such as a cloud agent container.
+For a fresh Linux checkout, such as a cloud agent:
 
-1. Install Bazelisk as `bazel` and the global `dx` (or build dx once with `bazel run //cli/cli:dx -- --version`). In this repo `dx` always builds from source and never uses a prebuilt. If the environment has a setup script, put this line in it:
+1. Install Bazelisk as `bazel` and the global `dx` (or run `bazel run //cli/cli:dx -- --version` once). Put `dx --version` in the environment's setup script, if it has one. For the remote cache, set a read-only key in `BUILDBUDDY_API_KEY` and `DX_REMOTE_CACHE_READ_ONLY=1`, and allow `remote.buildbuddy.io`.
 
-   ```sh
-   dx --version
-   ```
+   With the read-only cache, the first build takes about 70 seconds on 4 CPUs and 15 GB of memory. Without it, about 9 minutes on 4 CPUs and 8 GB, with about 7 GB of disk.
 
-   With a read-only key in `BUILDBUDDY_API_KEY`, `DX_REMOTE_CACHE_READ_ONLY=1` in the environment and `remote.buildbuddy.io` reachable, the first build and every later one read the remote cache, as [Use the remote cache](#use-the-remote-cache) says. Without the remote cache, on 4 CPUs and 8 GB of memory, the first build takes about 9 minutes. It uses up to 4.5 GB of memory and about 7 GB of disk.
+   The first run needs `github.com`, `release-assets.githubusercontent.com` and `bcr.bazel.build`. If one is blocked, `dx` names it. Source archives fall back to `mirror.bazel.build` and `bcr.cloudflaremirrors.com`, so a proxy that blocks GitHub archive URLs needs nothing extra.
 
-   With the read-only remote cache, on 4 CPUs and 15 GB of memory, the first build takes about 70 seconds.
+2. Work in the main folder on the checked-out branch. You need no slot.
 
-   The first run needs these hosts: `github.com` and `release-assets.githubusercontent.com` for the Bazel downloads, and `bcr.bazel.build`, the Bazel module registry. If the network blocks one, `dx` stops with a line that names the host; allow it in the container's network settings.
-
-   GitHub source archives also come from `mirror.bazel.build` and `bcr.cloudflaremirrors.com`. `tools/workspace/downloader.cfg` tries GitHub first and the mirrors after it, so a proxy that blocks `github.com/<owner>/<repo>/archive/` or `codeload.github.com` needs no other step.
-
-2. Work in the main folder, on the branch that is checked out there. You need no slot: `dx worktree add` refuses a branch that is already checked out.
-
-3. Run one test:
+3. Try one test:
 
    ```sh
    dx test //cli/path:dx_path_test
    ```
 
-   After step 1, on 4 CPUs and 8 GB of memory, this takes about 11 seconds.
-
-Without user namespaces, Bazel uses `processwrapper-sandbox` instead of `linux-sandbox` on its own. You need no flag.
-
-Without a key, leave `--config=bb` and `--config=ci` off. With a key, `dx` already uses the remote cache.
+Without a key, leave `--config=bb` and `--config=ci` off.
 
 ## Add a language
 
@@ -157,37 +121,25 @@ Without a key, leave `--config=bb` and `--config=ci` off. With a key, `dx` alrea
 bazel run //tools/new_language -- <lang> [title]
 ```
 
-It creates `<lang>/` with `defs.bzl`, `extensions.bzl`, `BUILD.bazel`, `lang.json`, `pins.json`, `private/` and `tests/`. Fill in `lang.json`; its `title` also names the docs page. If it does not run on a platform, give the reason under `unsupported` in `lang.json`, or `"unknown"` when nobody has found it yet. `lang_support("<lang>", <pinned cells>)` in `core/platform_support.bzl` makes the targets incompatible there, and dx shows the reason. The other helpers in that file and in `core/cells.bzl` take `"<lang>"` for the same purpose.
+It creates the `<lang>/` skeleton. Fill in `lang.json`; its `title` names the docs page. If the language doesn't run on a platform, give the reason under `unsupported` (`"unknown"` if nobody has found out). `lang_support("<lang>", <pinned cells>)` in `core/platform_support.bzl` then marks the targets incompatible there, and dx shows the reason.
 
 ## Bump a Bazel module
 
-A Bazel module is a dependency declared with `bazel_dep` in `MODULE.bazel`. For every module that consumers get, the oldest supported version (the floor) equals the version rules_dx tests with. A `# floor: equals tested` line sits right above its `bazel_dep`. Tools parse that line, so keep it as written.
-
-To bump one, run this. It moves the floor and the tested version together:
+For every `bazel_dep` that consumers get, the oldest supported version equals the one rules_dx tests with. Tools parse the `# floor: equals tested` line above each, so leave it as written. Move both together and check:
 
 ```sh
 dx update --apply bazel:<dep> <version>
-```
-
-Then run the check:
-
-```sh
 bazel test //core/modules:consumer_deps_test
 ```
 
-It fails when a `single_version_override` differs from its `bazel_dep` version, or when `e2e/MODULE.bazel` pins another version than `MODULE.bazel`.
+The test fails when a `single_version_override` or `e2e/MODULE.bazel` pins another version.
 
 ## Run the quality tests
 
-These cover the `dx check`, `dx lint`, `dx typecheck` and `dx format` machinery:
+These cover `dx check`, `lint`, `typecheck` and `format`:
 
 ```sh
 bazel test //core/quality/...
-```
-
-These suites each run one part of them:
-
-```sh
 bazel test //core/quality/testdata:real_results
 bazel test //core/quality/testdata:tool_overrides
 bazel test //core/quality/testdata:runner_matrix
@@ -195,7 +147,7 @@ bazel test //core/quality/testdata:runner_matrix
 
 ## Show that no file lost a check
 
-Before you change how `dx check` finds files, or move a rule to check targets, record which target checks which file. Record again after the change, on the same platform, and compare:
+Before you change how `dx check` finds files, or move a rule to check targets, record which target checks which file, and again after. Compare on the same platform:
 
 ```sh
 bazel run //tools/quality/check_coverage -- --record before.txt
@@ -203,33 +155,15 @@ bazel run //tools/quality/check_coverage -- --record after.txt
 bazel run //tools/quality/check_coverage -- --lost before.txt after.txt
 ```
 
-To check only some directories, name them after the list. Use the same directories for every list you compare:
+To limit it to some directories, list them after the file name, the same ones each time:
 
 ```sh
 bazel run //tools/quality/check_coverage -- --record before.txt python/tests rust/tests
 ```
 
-`--record` builds the checks of these directories, and those of every target tagged `manual`. The lines of a list start with:
+`--lost` fails when it prints `lost` (no non-`manual` target runs that tool on the file any more), `unchecked` (a file newly without a check), or `skipped` or `unbuilt` (a target with no result, so a loss could hide there). `owner` (a new target owns the check) and `still unbuilt` (fails the same way both times) don't fail; name the latter in your pull request.
 
-- `scope`: the platform and the directories of this list. No directories means the whole repo.
-- `checked`: a file, a tool, the kind of check, and the target that owns the check.
-- `manual`: the same, for a target tagged `manual`.
-- `skipped`: a target, or a tool on a target, that does not run on this platform.
-- `unbuilt`: a `manual` target whose checks fail to build, and the cause: the action that failed or the analysis error, and the target it belongs to.
-- `unchecked`: a file that dx has a tool family for but that no target checks.
-
-`--lost` starts each line with the list it is about. It refuses lists whose `scope` lines do not match. It fails when it prints one of these:
-
-- `lost`: no target runs this tool on this file any more, only `manual` targets do, or a target lost the check and no new target got it.
-- `unchecked`: a file that has no check now, and was not `unchecked` before.
-- `skipped` or `unbuilt`: a target in either list that has no result, so a check could be lost there without a trace.
-
-These lines do not fail:
-
-- `owner`: the file still has the check, but a new target owns it.
-- `still unbuilt`: a target that fails to build for the same cause in both lists, as some fixtures do on purpose. Name these in the pull request.
-
-To cover the `skipped` and `unbuilt` targets, record both lists on another platform that builds them, and add that pair:
+To cover `skipped` and `unbuilt` targets, record on a platform that builds them and pass both pairs:
 
 ```sh
 bazel run //tools/quality/check_coverage -- --lost linux-before.txt linux-after.txt windows-before.txt windows-after.txt
@@ -239,25 +173,19 @@ bazel run //tools/quality/check_coverage -- --lost linux-before.txt linux-after.
 
 Use the bug template and paste the output of `dx status --all`.
 
-Each issue except pinned guides gets one priority label:
+Each issue except pinned guides gets one priority:
 
-- `P0`: agent dev loop (worktrees, slots, fix, check, CI, launcher, JSON).
+- `P0`: the agent dev loop (worktrees, slots, fix, check, CI, launcher, JSON).
 - `P1`: bugs in existing features.
-- `P2`: improve and finish existing features.
-- `P3`: new languages, platforms and features, last.
+- `P2`: improving and finishing existing features.
+- `P3`: new languages, platforms and features.
 
-Other labels:
+Other labels are `bug`, `enhancement`, `tracking`, `needs-host` (needs macOS, Windows, a GPU or signing secrets), `blocked`, `model:haiku`, `model:sonnet`, `model:opus` and `model:human` (which agent lane takes it), and `dogfood`, never the only one.
 
-- `bug`, `enhancement`, `tracking`.
-- `needs-host`: needs macOS, Windows, a GPU, or signing secrets.
-- `blocked`: waiting on something only the owner can do.
-- `model:haiku`, `model:sonnet`, `model:opus` and `model:human` pick which agent lane handles the issue.
-- `dogfood`: an extra label, never the only one.
-
-A `blocked` issue has a body line that starts with `Blocked on:`, followed by what it waits for: `#N` issues, `owner/repo#N` issues or pull requests in other repositories, a pull request or issue URL, or the owner action. A bare `#N` always means this repository, so write other repositories in full. The daily `audit` workflow removes the label once every named issue is closed or pull request merged, and comments once on a `blocked` issue without the line. To wait for a release of another repository, name the pull request, not an issue, and write `Blocked on: <PR URL> (merged and in a <module> release)`: the label then stays until the repository's latest GitHub release contains the merge commit. Unblock by hand when the fix ships as a cherry-picked backport or the repository has no latest GitHub release.
+A `blocked` issue has a line starting with `Blocked on:`, naming `#N` issues, `owner/repo#N`, a pull request or issue URL, or the action the owner must take. The daily `audit` workflow removes the label once everything named is closed or merged. To wait for another repository's release, write `Blocked on: <PR URL> (merged and in a <module> release)`; unblock by hand if the fix ships as a backport or that repository has no GitHub releases.
 
 Filters: [user issues](https://github.com/devhusdk/rules_dx/issues?q=is%3Aissue+is%3Aopen+-label%3Adogfood), [dogfood issues](https://github.com/devhusdk/rules_dx/issues?q=is%3Aissue+is%3Aopen+label%3Adogfood).
 
 ## The dx you run here
 
-Put the [global shim](docs/cli/commands/README.md#global-shim) on your PATH as `dx`, never the full dx binary. In this repository the shim builds `//cli/cli:dx` and runs `bazel-bin/cli/cli/dx`, so each `dx` command runs dx built from the current checkout. It skips Bazel when the checkout, rc files, environment and built binary have not changed since the last build. `dx worktree ...` is different: in every checkout it runs one shared dx, built from the main checkout's committed `HEAD` in a copy under the dx cache. To try a change to `dx worktree` itself, run `bazel run //cli/cli:dx -- worktree ...` in your slot.
+Put the [global shim](docs/cli/commands/README.md#global-shim) on your PATH as `dx`, not the full binary. Here the shim builds `//cli/cli:dx` from your checkout and runs it. `dx worktree` is the exception: it runs one shared dx built from the main checkout's committed `HEAD`. To try a change to `dx worktree`, run `bazel run //cli/cli:dx -- worktree ...`.

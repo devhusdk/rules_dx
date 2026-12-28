@@ -132,7 +132,10 @@ where
                 ))
             }
         }
-        ChildOutcome::TimedOut => Err(stop().map_or_else(
+        ChildOutcome::TimedOut {
+            stderr: _stderr,
+            stdout: _stdout,
+        } => Err(stop().map_or_else(
             || WorktreeError::git(args, "timed out"),
             WorktreeError::stopped,
         )),
@@ -166,6 +169,12 @@ pub(super) fn run_with_input(
         return Ok(output.stdout_text());
     }
     Err(WorktreeError::git(args, &output.stderr_text()))
+}
+
+pub(super) fn detach_head(checkout: &Path) -> Result<(), WorktreeError> {
+    let commit = line(checkout, &["rev-parse", "--verify", "HEAD"])?;
+    let _moved = run(checkout, &["update-ref", "--no-deref", "HEAD", &commit])?;
+    Ok(())
 }
 
 pub(super) fn parse_checkouts(text: &str) -> Vec<Checkout> {
@@ -334,6 +343,7 @@ pub(super) fn files(
         &[
             "status",
             "--porcelain",
+            "-z",
             "--ignored",
             "--untracked-files=normal",
             // Why: a submodule can be configured to hide its edits and commits.
@@ -343,7 +353,7 @@ pub(super) fn files(
         stop,
     )?;
     let mut ignored = Vec::new();
-    for line in status.lines() {
+    for line in status.split('\0').filter(|line| !line.is_empty()) {
         if bazel_link(checkout, line, "?? ")
             || bazel_link(checkout, line, "!! ")
             || dx_rendered(line)
@@ -369,12 +379,17 @@ pub(super) fn included(checkout: &Path, patterns: &Path) -> Result<Vec<String>, 
         checkout,
         &[
             OsStr::new("ls-files"),
+            OsStr::new("-z"),
             OsStr::new("--others"),
             OsStr::new("--ignored"),
             from.as_os_str(),
         ],
     )?;
-    Ok(listing.lines().map(str::to_owned).collect())
+    Ok(listing
+        .split('\0')
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect())
 }
 
 pub(super) fn tracked(
@@ -441,11 +456,13 @@ fn dx_rendered(line: &str) -> bool {
     if line.starts_with("!! ") {
         return false;
     }
-    let Some(entry) = line.get(3..) else {
+    let (Some(codes), Some(entry)) = (line.get(..2), line.get(3..)) else {
         return false;
     };
     let path = Path::new(entry.trim_end_matches('/'));
-    !entry.contains(" -> ") && path.starts_with(state::DX_DIR) && path != Path::new(state::DX_DIR)
+    !codes.contains(['R', 'C'])
+        && path.starts_with(state::DX_DIR)
+        && path != Path::new(state::DX_DIR)
 }
 
 fn bazel_link(checkout: &Path, line: &str, prefix: &str) -> bool {

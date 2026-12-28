@@ -182,21 +182,26 @@ def swift_kwargs(kwargs):
     return dx_language_kwargs(kwargs, SWIFT_COMPATIBLE_WITH)
 
 def _swift_upstream_kwargs(kwargs):
-    """Returns the swift upstream kwargs with the static, index, Swift 6 and warnings-as-errors settings."""
+    """Returns the swift upstream kwargs with the static, index, language mode and warnings-as-errors settings. A declared language_mode is the mode alone, as SwiftPM builds it."""
+    kwargs = dict(kwargs)
+    declared = kwargs.pop("language_mode", None)
+    mode = declared or "6"
     rest, copts = dx_warnings_as_errors(kwargs, ["-warnings-as-errors"])
     _, features = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
 
     # Why: the last flag wins, so a warning group enabled after -warnings-as-errors stays a warning.
-    out = dx_append_flags(rest, "copts", _WARNINGS)
-    out = dx_append_flags(out, "copts", ["-strict-concurrency=complete"])
+    strict = mode == "6"
+    out = dx_append_flags(rest, "copts", _WARNINGS + ["-strict-concurrency=complete"] if strict else _LANGUAGE_MODES[mode].copts)
     out = dx_append_flags(out, "copts", copts)
-    return dx_append_flags(dx_append_flags(out, "features", features), "features", _STATIC + _INDEX + _LANGUAGE)
+    return dx_append_flags(dx_append_flags(out, "features", features), "features", _STATIC + _INDEX + (_LANGUAGE_MODES[mode].features if declared else _LANGUAGE))
 
 def swift_library(name, srcs = None, visibility = None, **kwargs):
     """Wraps swift_library and builds it with the pinned Swift."""
     kwargs = swift_kwargs(kwargs)
     kwargs["module_name"] = kwargs.get("module_name") or swift_module_name(name)
-    _wrap_library(name, srcs, visibility, _swift_upstream_kwargs(kwargs), kwargs, checks = swift_library_checks(kwargs.get("hdrs")), outputs = {"docs": swift_library_docs})
+    upstream_kwargs = _swift_upstream_kwargs(kwargs)
+    kwargs.pop("language_mode", None)
+    _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs, checks = swift_library_checks(kwargs.get("hdrs")), outputs = {"docs": swift_library_docs})
 
 _LANGUAGE_MODES = {
     "4": struct(copts = ["-swift-version", "4"], features = []),
@@ -252,7 +257,9 @@ def _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs, checks = None
 
 def _declare_binary(name, forward_rule, srcs, visibility, kwargs):
     kwargs = swift_kwargs(kwargs)
-    dx_wrap_binary(name, _swift_binary, forward_rule, srcs, checks = SWIFT_CHECKS, visibility = visibility, upstream_kwargs = _swift_coverage_kwargs(kwargs), quality_srcs = srcs or [], extra_forward_kwargs = _swift_forward_kwargs(), **kwargs)
+    upstream_kwargs = _swift_coverage_kwargs(kwargs)
+    kwargs.pop("language_mode", None)
+    dx_wrap_binary(name, _swift_binary, forward_rule, srcs, checks = SWIFT_CHECKS, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = srcs or [], extra_forward_kwargs = _swift_forward_kwargs(), **kwargs)
 
 def swift_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Wraps swift_binary and builds it with the pinned Swift."""
@@ -296,10 +303,12 @@ def _swift_coverage_kwargs(kwargs):
 def swift_test(name, *, srcs = None, visibility = None, **kwargs):
     """Wraps swift_test and builds it with the pinned Swift."""
     kwargs = swift_kwargs(kwargs)
-    dx_wrap_test(name, _swift_test, _swift_forward_test, srcs, checks = SWIFT_CHECKS, visibility = visibility, upstream_kwargs = _swift_coverage_kwargs(kwargs), quality_srcs = srcs or [], extra_forward_kwargs = _swift_runtime_kwargs(kwargs), **kwargs)
+    upstream_kwargs = _swift_coverage_kwargs(kwargs)
+    kwargs.pop("language_mode", None)
+    dx_wrap_test(name, _swift_test, _swift_forward_test, srcs, checks = SWIFT_CHECKS, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = srcs or [], extra_forward_kwargs = _swift_runtime_kwargs(kwargs), **kwargs)
 
 def swift_fuzz_test(name, *, srcs = None, visibility = None, tags = None, copts = None, linkopts = None, **kwargs):
-    """A libFuzzer binary with AddressSanitizer plus a `<name>_run` runner for `dx fuzz`. Linux only."""
+    """A libFuzzer binary with AddressSanitizer plus a `<name>_run` runner for `dx fuzz`. Linux and macOS."""
     binary_kwargs = {
         "srcs": srcs,
         "copts": _FUZZ_COPTS + (copts or []),

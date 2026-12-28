@@ -48,6 +48,11 @@ var pythonKinds = map[string]rule.KindInfo{
 	benchKind:   common.LibraryKindInfo("imports", "aspect_hints", "data"),
 	binaryKind:  binaryKindInfo(),
 	ruffKind:    ruffKindInfo(),
+	extensionKind: {
+		NonEmptyAttrs:  map[string]bool{"library": true, "srcs": true},
+		MergeableAttrs: map[string]bool{"pyi_srcs": true, "imports": true, "deps": true},
+		ResolveAttrs:   map[string]bool{"deps": true, "library": true},
+	},
 	metadataKind: {
 		NonEmptyAttrs:  map[string]bool{"distribution": true},
 		MergeableAttrs: map[string]bool{"distribution": true, "version": true, "entry_points": true},
@@ -91,7 +96,7 @@ func newLang() *pythonLang {
 	return &pythonLang{common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    libraryKind,
-		ExtraKinds:     []string{testKind, binaryKind, ruffKind, clientKind, metadataKind},
+		ExtraKinds:     []string{testKind, binaryKind, ruffKind, clientKind, metadataKind, extensionKind},
 		KindDefs:       map[string]string{ruffKind: nativeDefs, clientKind: "api_spec:defs.bzl"},
 		ConfigureExt:   configureTools,
 		Kinds:          pythonKinds,
@@ -112,7 +117,8 @@ func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 		module := cmp.Or(r.AttrString("out"), r.Name())
 		return []resolve.ImportSpec{{Lang: languageName, Imp: module}, clientSpec(module)}
 	}
-	if r.Kind() != libraryKind {
+	prebuilt := r.Kind() == extensionKind && r.Attr("srcs") == nil
+	if r.Kind() != libraryKind && !prebuilt {
 		return nil
 	}
 	pkg := ""
@@ -129,10 +135,10 @@ func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 	var specs, provided []resolve.ImportSpec
 	srcs := common.LocalSources(f, r, "srcs")
 	for _, src := range srcs {
-		if IsTestFile(src) {
+		p := path.Join(pkg, src)
+		if IsTestFile(p) {
 			continue
 		}
-		p := path.Join(pkg, src)
 		stub := strings.HasSuffix(src, ".pyi")
 		if stub && slices.Contains(srcs, strings.TrimSuffix(src, "i")) {
 			continue
@@ -162,6 +168,13 @@ func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 		module = strings.TrimSuffix(module, ".__init__")
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: module})
 	}
+	if prebuilt {
+		module := path.Join(pkg, extensionModule(r))
+		if root != "" {
+			module = strings.TrimPrefix(module, root+"/")
+		}
+		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: strings.ReplaceAll(module, "/", ".")})
+	}
 	l.Indexed(r, f, slices.Concat(specs, provided))
 	return specs
 }
@@ -176,6 +189,7 @@ func (l *pythonLang) GenerateRules(args language.GenerateArgs) language.Generate
 
 func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	common.ResolveSingle(c, ix, r, raw, from, l.resolveSpec(c, r, raw, from))
+	resolveMaturin(c, ix, r, from)
 	setDepGroup(c, r, from)
 }
 
@@ -515,9 +529,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if inPackage(src) {
 			return pkgName, pkgNameErr
 		}
-		if tests[src] {
-			return testTargetName(src)
-		}
 		return sourceTargetName(src)
 	}
 	leftAlone := func(src, kind string) bool {
@@ -581,6 +592,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		writes.files[src] = program{}
 	}
 	for _, src := range sources {
+		if file := path.Join(args.Rel, src); namedLikeTest(file) && misnamedIn(args.Dir, src, file) {
+			rep.Fail(common.InPackage(args.Rel), "python: %s holds tests, and test files are tests/test_*.py: %s", file, testMove(file, projectDir(args.Config, args.Rel)))
+		}
 		test, kind := tests[src], sourceKind(src)
 		if leftAlone(src, kind) {
 			continue
@@ -593,10 +607,18 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			continue
 		}
 		module := ParseModule(content)
+		if module.Broken {
+			rep.Fail(common.InPackage(args.Rel), "python: %s: %s does not parse, so its imports are unknown; fix its syntax or exclude it", args.Rel, src)
+			continue
+		}
 		imps := module.Imports
 		refs, err := importRefs(imps, packageOf(src, pkgDotted))
 		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "python: %s: %s: %v", args.Rel, src, err)
+			hint := ""
+			if marker := path.Join(args.Rel, path.Dir(src), "__init__.py"); !common.IsFile(args.Config, marker) {
+				hint = "; add " + marker + " to make this folder a package"
+			}
+			rep.Fail(common.InPackage(args.Rel), "python: %s: %s: %v%s", args.Rel, src, err, hint)
 			continue
 		}
 		srcs := []string{src}
@@ -782,6 +804,17 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			result.Gen = append(result.Gen, bin)
 			result.Imports = append(result.Imports, common.WrapRefImportSet(mergeRefs(settings)))
 		}
+	}
+	extension, stubRefs, err := maturinRule(args, pkgDotted, result.Gen)
+	if err != nil {
+		rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, err)
+		return language.GenerateResult{}
+	}
+	if extension != nil {
+		extension.SetAttr("imports", imports)
+		needDepGroup(args, extension)
+		result.Gen = append(result.Gen, extension)
+		result.Imports = append(result.Imports, common.WrapRefImportSet(mergeRefs(stubRefs)))
 	}
 	for _, r := range result.Gen {
 		if r.Kind() == ruffKind || r.Kind() == filegroupKind || r.Kind() == metadataKind {
@@ -1001,10 +1034,12 @@ func staleRules(args language.GenerateArgs, tests map[string]bool) func(*rule.Ru
 	}
 	return func(r *rule.Rule) bool {
 		switch r.Kind() {
+		case extensionKind:
+			return false
 		case libraryKind:
 			return common.OwnsByName(args, "")(r) || lostOwnFile(r) || tests[generatedFor(r)]
 		case testKind:
-			return r.AttrString("runner") == "" && (!common.HasSourcesOnDisk(args, r) || IsTestFile(generatedFor(r))) || r.AttrString("runner") == "plain" && lostOwnFile(r)
+			return r.AttrString("runner") == "" && (!common.HasSourcesOnDisk(args, r) || IsTestFile(path.Join(args.Rel, generatedFor(r)))) || r.AttrString("runner") == "plain" && lostOwnFile(r)
 		case benchKind:
 			return !common.HasSourcesOnDisk(args, r)
 		case binaryKind:
@@ -1014,6 +1049,11 @@ func staleRules(args language.GenerateArgs, tests map[string]bool) func(*rule.Ru
 		}
 		return true
 	}
+}
+
+func misnamedIn(dir, src, file string) bool {
+	content, err := common.ReadSource(filepath.Join(dir, src))
+	return err == nil && misnamedTest(file, ParseModule(content))
 }
 
 func init() {

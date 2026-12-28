@@ -139,13 +139,16 @@ fn fortran_manifest_reads_tables_and_versions() {
     let manifest = dir.path().join("fpm.toml");
     dx_testing::write(
         &manifest,
-        "[dependencies]\nstdlib = \"0.5.0\"\nfpm-x = { git = \"https://x\", tag = \"v1\" }\n[dev-dependencies]\ntest-drive = { version = \"0.4.0\" }\n",
+        "[dependencies]\nstdlib = \"0.5.0\"\nfpm-x = { git = \"https://x\", tag = \"v1\" }\n[dev-dependencies]\ntest-drive = { version = \"0.4.0\" }\n[[executable]]\nname = \"run\"\n[executable.dependencies]\nm_cli = \"1\"\n[[test]]\nname = \"check\"\n[test.dependencies]\nfruit = \"2\"\n[[example]]\nname = \"demo\"\n[example.dependencies]\nshow = \"3\"\n",
     );
     let deps = load_manifest(Language::Fortran, &manifest).expect("parse");
     assert_eq!(deps["stdlib"].spec, "0.5.0");
     assert_eq!(deps["fpm-x"].spec, "*");
     assert_eq!(deps["test-drive"].category, "dev");
     assert_eq!(deps["test-drive"].spec, "0.4.0");
+    for (name, category) in [("m_cli", "prod"), ("fruit", "dev"), ("show", "dev")] {
+        assert_eq!(deps[name].category, category, "{name}");
+    }
 }
 
 #[test]
@@ -509,7 +512,7 @@ fn swift_lock_maps_each_pin_to_its_version_branch_or_revision() {
     );
     for (from, to, line) in [
         ("\"kind\":\"localSourceControl\",", "", 4),
-        ("\"version\":3", "\"version\":1", 6),
+        ("\"version\":3", "\"version\":4", 6),
     ] {
         dx_testing::write(&lock_path, text.replace(from, to));
         let error = parse_swift_lock(&lock_path).expect_err(from);

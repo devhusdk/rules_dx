@@ -22,7 +22,7 @@ fn assert_unsupported(words: &[&str], option: &str) {
     }
 }
 
-const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 14] = [
+const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 13] = [
     (
         "--offline",
         &["--offline"],
@@ -46,7 +46,6 @@ const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 14] = [
     ),
     ("--group", &["--group=dev"], &["add"]),
     ("--all-platforms", &["--all-platforms"], &["build"]),
-    ("--breaking-against", &["--breaking-against"], &["lint"]),
     (
         "--plan-only",
         &["//pkg/...", "--plan-only"],
@@ -101,6 +100,7 @@ fn required_words(name: &str) -> &'static [&'static str] {
         "watch" => &["run", "//:demo"],
         "add" | "remove" => &["crates:anyhow"],
         "completion" => &["bash"],
+        "config" => &["diff", "ruff"],
         _ => &[],
     }
 }
@@ -249,7 +249,6 @@ fn an_output_mode_is_gated_exactly_where_the_registry_declares_it() {
                 | Command::Deploy
                 | Command::Check
                 | Command::Clean
-                | Command::Lock
                 | Command::Update
                 | Command::Add
                 | Command::Remove
@@ -262,8 +261,7 @@ fn an_output_mode_is_gated_exactly_where_the_registry_declares_it() {
                 | Command::Worktree
                 | Command::Fuzz
                 | Command::Config
-                | Command::Fetch
-                | Command::Explain => owned_option_words(command_second, &[flag]),
+                | Command::Fetch => owned_option_words(command_second, &[flag]),
             };
             match parse(&words) {
                 Ok(got) => {
@@ -764,13 +762,13 @@ fn worktree_subcommands_parse_with_their_flags() {
     assert!(got_second.path_only);
     let got_third = parse(&strings(&["worktree", "release", "--force"])).expect("release");
     assert!(got_third.force);
-    let got_fourth = parse(&strings(&["worktree", "prune", "--apply"])).expect("prune");
+    let got_fourth = parse(&strings(&["clean", "--disk", "--apply"])).expect("prune");
     assert!(got_fourth.apply);
-    assert!(!got_fourth.disk);
+    assert!(got_fourth.clean_disk && !got_fourth.disk);
     assert!(!got_fourth.bases);
-    let got_fifth = parse(&strings(&["worktree", "prune", "--apply", "--bases"])).expect("bases");
+    let got_fifth = parse(&strings(&["clean", "--disk", "--apply", "--bases"])).expect("bases");
     assert!(got_fifth.bases && got_fifth.apply);
-    let aged = parse(&strings(&["worktree", "prune", "--download-age=7"])).expect("age");
+    let aged = parse(&strings(&["clean", "--disk", "--download-age=7"])).expect("age");
     assert_eq!(aged.download_age, Some(7));
     assert_eq!(got_fourth.download_age, None);
     let got_sixth = parse(&strings(&["status", "--capabilities"])).expect("status");
@@ -975,6 +973,22 @@ fn clean_takes_bazel_or_expunge() {
 }
 
 #[test]
+fn clean_disk_alone_takes_the_disk_flags() {
+    for flag in ["--apply", "--bases", "--download-age=7"] {
+        let option = format!("{} without --disk", flag.split('=').next().unwrap_or(flag));
+        assert_unsupported(&["clean", flag], &option);
+    }
+    for flag in ["--bazel", "--expunge"] {
+        let words = ["clean", "--disk", flag];
+        assert_usage(
+            words,
+            parse(&strings(&words)).expect_err("must be rejected"),
+            &["--disk", flag, "cannot be used with"],
+        );
+    }
+}
+
+#[test]
 fn update_prune_needs_apply() {
     let got = parse(&strings(&["update", "--apply", "--prune", "cargo"])).expect("prune");
     assert!(got.prune && got.apply);
@@ -1129,6 +1143,12 @@ fn an_unknown_platform_name_lists_the_known_ones() {
 
 #[test]
 fn hosts_reject_unknown_hosts_and_fixes() {
+    assert_eq!(
+        parse(&strings(&["lint", "--hosts=web_wasm32"]))
+            .expect("target platform")
+            .hosts,
+        ["web_wasm32"]
+    );
     drop(parse(&strings(&["lint", "--hosts=plan9_x86_64"])).expect_err("unknown host"));
     for fixes in ["--apply", "--diff"] {
         assert!(matches!(
@@ -1215,9 +1235,11 @@ fn the_published_scope_policy_is_what_the_command_does() {
                 matches!(bare, Err(ArgsError::MissingValue { .. })),
                 "dx {name}: {bare:?}"
             ),
-            "reject" if matches!(command, Command::Config | Command::Explain) => {
-                assert!(bare.is_ok(), "dx {name}: {bare:?}");
-                assert_eq!(named(name).targets, ["cargo"], "dx {name}");
+            "reject" if *command == Command::Config => {
+                assert!(bare.is_err(), "dx {name}: {bare:?}");
+                let words = [name, "diff", "cargo"];
+                let targets = parse(&strings(&words)).expect(name).targets;
+                assert_eq!(targets, ["diff", "cargo"], "dx {name}");
             }
             "reject" => assert_eq!(
                 scoped,
@@ -1242,6 +1264,7 @@ fn a_missing_or_extra_word_is_named() {
         (&["completion"], "<shell>"),
         (&["add"], "<set:package>"),
         (&["remove"], "<set:package>"),
+        (&["config"], "<diff|override>"),
         (&["config", "diff"], "<tool>"),
         (&["config", "override"], "<tool>"),
         (&["worktree", "add"], "<branch>"),
@@ -1260,11 +1283,9 @@ fn a_missing_or_extra_word_is_named() {
         &["status", "extra"][..],
         &["init", "one", "extra"],
         &["completion", "bash", "extra"],
-        &["explain", "lock_stale", "extra"],
-        &["config", "hlint", "extra"],
+        &["config", "override", "hlint", "extra"],
         &["config", "diff", "hlint", "extra"],
         &["upgrade", "--to=2.0.0", "extra"],
-        &["lock", "extra"],
         &["add", "crates:anyhow", "extra"],
         &["add", "crates:anyhow", "1.0.0", "extra"],
         &["remove", "crates:anyhow", "extra"],

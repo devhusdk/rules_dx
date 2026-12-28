@@ -18,6 +18,7 @@ pub(crate) struct Unchecked {
     go_modules: BTreeSet<String>,
     go_sets: BTreeSet<String>,
     lockless: BTreeSet<String>,
+    modules: Option<&'static str>,
     npm_step: Option<String>,
     packages: BTreeMap<&'static str, usize>,
     unmapped: BTreeSet<String>,
@@ -67,6 +68,10 @@ impl Unchecked {
 
     pub(crate) fn add_lockless(&mut self, target: &str) {
         self.lockless.extend([target.to_owned()]);
+    }
+
+    pub(crate) fn add_modules(&mut self, reason: &'static str) {
+        self.modules = Some(reason);
     }
 
     pub(crate) fn add_packages(&mut self, owner: &'static str, packages: usize) {
@@ -150,6 +155,10 @@ impl Unchecked {
                 self.excluded_images.iter(),
                 shown,
             ))
+            .chain(
+                self.modules
+                    .map(|reason| format!("Bazel modules ({reason}; run bazel mod deps --lockfile_mode=update)")),
+            )
             .chain(packages)
             .chain(capped(
                 "Go versions another module raises (MODULE.bazel has no use_repo for the set)",

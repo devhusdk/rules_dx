@@ -7,7 +7,7 @@ python_test(
     args = ["test"],
     main = "manage.py",
     runner = "plain",
-    deps = ["//site/accounts"],
+    deps = ["//site/accounts/tests"],
 )
 
 starlark_library(

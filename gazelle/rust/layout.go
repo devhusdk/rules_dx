@@ -3,9 +3,11 @@ package rust
 import (
 	"fmt"
 	"path"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
@@ -163,14 +165,76 @@ func newCrateSources(read func(string) ([]byte, error)) *crateSources {
 	return &crateSources{read: read, parsed: make(map[string]parsedFile)}
 }
 
+func (s *crateSources) parse(file string) parsedFile {
+	content, err := s.read(file)
+	if err != nil {
+		return parsedFile{readErr: err}
+	}
+	facts, err := ParseFacts(file, content)
+	return parsedFile{facts: facts, err: err}
+}
+
+func (s *crateSources) parseAhead(roots []string, exists func(string) bool) {
+	dirs := make(map[string]string)
+	queue := func(files []string, file, moduleDir string) []string {
+		if _, queued := dirs[file]; queued {
+			return files
+		}
+		dirs[file] = moduleDir
+		return append(files, file)
+	}
+	var files []string
+	for _, root := range roots {
+		files = queue(files, root, path.Dir(root))
+	}
+	for len(files) > 0 {
+		s.parseAll(files)
+		var next []string
+		for _, file := range files {
+			facts := s.parsed[file].facts
+			if facts == nil {
+				continue
+			}
+			for _, m := range facts.Modules {
+				if m.Inline {
+					continue
+				}
+				for _, child := range m.candidates(file, dirs[file]) {
+					if exists(child) {
+						next = queue(next, child, m.childDir(child))
+					}
+				}
+			}
+		}
+		files = next
+	}
+}
+
+func (s *crateSources) parseAll(files []string) {
+	parsed := make([]parsedFile, len(files))
+	slots := make(chan struct{}, runtime.GOMAXPROCS(0))
+	var group sync.WaitGroup
+	for i, file := range files {
+		if known, ok := s.parsed[file]; ok {
+			parsed[i] = known
+			continue
+		}
+		slots <- struct{}{}
+		group.Go(func() {
+			parsed[i] = s.parse(file)
+			<-slots
+		})
+	}
+	group.Wait()
+	for i, file := range files {
+		s.parsed[file] = parsed[i]
+	}
+}
+
 func (s *crateSources) facts(root, file string) (*FileFacts, error) {
 	p, ok := s.parsed[file]
 	if !ok {
-		var content []byte
-		content, p.readErr = s.read(file)
-		if p.readErr == nil {
-			p.facts, p.err = ParseFacts(file, content)
-		}
+		p = s.parse(file)
 		s.parsed[file] = p
 	}
 	if p.readErr != nil {
@@ -239,11 +303,7 @@ func (s *crateSources) load(root string, exists func(string) bool) (map[string]*
 				return fmt.Errorf("rust: %s: orphan module `%s` declared in %s: no %s; add the source or remove the declaration",
 					root, m.Name, file, strings.Join(candidates, " or "))
 			case 1:
-				childDir := path.Dir(found[0])
-				if m.Path == "" && path.Base(found[0]) != "mod.rs" {
-					childDir = strings.TrimSuffix(found[0], ".rs")
-				}
-				if visitErr := visit(found[0], childDir, inheritedTest || m.CfgTest, outerTest || m.DeclCfgTest, file, m.Scope, append(stack, file)); visitErr != nil {
+				if visitErr := visit(found[0], m.childDir(found[0]), inheritedTest || m.CfgTest, outerTest || m.DeclCfgTest, file, m.Scope, append(stack, file)); visitErr != nil {
 					return visitErr
 				}
 			default:
@@ -276,6 +336,13 @@ func (m ModuleDecl) candidates(file, moduleDir string) []string {
 	}
 	name := moduleFileName(m.Name)
 	return []string{joinRel(dir, name+".rs"), joinRel(dir, name+"/mod.rs")}
+}
+
+func (m ModuleDecl) childDir(file string) string {
+	if m.Path == "" && path.Base(file) != "mod.rs" {
+		return strings.TrimSuffix(file, ".rs")
+	}
+	return path.Dir(file)
 }
 
 func moduleFileName(module string) string { return strings.TrimPrefix(module, "r#") }

@@ -1,11 +1,8 @@
 # Shared Rust task board
 
-This example shows you how one Rust code base ships to many platforms with rules_dx.
-
-One Rust task board runs as a native CLI, a browser app, a WASI module,
-an Android NativeActivity, a macOS CLI, an iOS simulator app, and an
-iOS XCFramework. Every output loads the same board and asset files,
-applies the same commands, and prints the same replies.
+This example shows you how one Rust code base ships to many platforms: a
+native CLI, a browser app, WASI, Android, macOS and iOS, all sharing one task
+board.
 
 ```sh
 dx build //examples/shared-rust/...
@@ -46,8 +43,8 @@ it and follow its log:
 dx run //examples/shared-rust:tasks_apk -- --log
 ```
 
-For Apple, build the same core into a macOS CLI and an XCFramework. This needs a
-Mac; on other machines dx skips it:
+On a Mac, build the same core into a macOS CLI and an XCFramework (other
+machines skip it):
 
 ```sh
 dx test //apple/tests/fixtures/shared_core:core_build_test

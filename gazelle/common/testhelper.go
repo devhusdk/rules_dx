@@ -63,7 +63,10 @@ type testHelpers struct {
 	named  TestNames
 	names  map[string]bool
 	shared map[string]bool
-	read   map[string]ParsedSource
+
+	byContent bool
+	declared  map[string]bool
+	read      map[string]ParsedSource
 
 	absorbed map[string]ParsedSource
 }
@@ -71,9 +74,11 @@ type testHelpers struct {
 func (h *testHelpers) start(args language.GenerateArgs, projects *ProjectFolders) {
 	h.names = make(map[string]bool)
 	h.shared = projects.sharedTestsIn(args.Config, args.Rel)
+	h.declared = make(map[string]bool)
 	clear(h.read)
 	for _, name := range args.RegularFiles {
-		if !h.named.match(name, h.exts) {
+		named := h.named.match(name, h.exts)
+		if !named && !(h.byContent && HasExt(name, h.exts)) {
 			continue
 		}
 		content, err := ReadSource(filepath.Join(args.Dir, name))
@@ -82,6 +87,10 @@ func (h *testHelpers) start(args language.GenerateArgs, projects *ProjectFolders
 		}
 		src := h.parse(content)
 		h.read[string(content)] = src
+		if !named {
+			h.declared[name] = src.hasTests()
+			continue
+		}
 		h.names[name] = !h.named.isTest(name, h.exts, src) || leftOutBySurefire(args.Config, path.Join(args.Rel, name))
 	}
 }

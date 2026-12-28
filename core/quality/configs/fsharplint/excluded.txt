@@ -13,6 +13,7 @@ indentation: formatter conflict, Fantomas owns layout
 indexerAccessorStyleConsistency: project input, F# 6 and later write items[0]
 maxCharactersOnLine: formatter conflict, Fantomas owns layout
 moduleDeclSpacing: formatter conflict, Fantomas owns layout
+noPartialFunctions: project input, FSharpLint 0.27.2 never finishes it on a union with UseNullAsTrueValue
 patternMatchClauseIndentation: formatter conflict, Fantomas owns layout
 patternMatchClausesOnNewLine: formatter conflict, Fantomas owns layout
 patternMatchExpressionIndentation: formatter conflict, Fantomas owns layout

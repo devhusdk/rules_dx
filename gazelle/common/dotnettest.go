@@ -133,6 +133,15 @@ func (s ClassLangSpec) linkedProjects(args language.GenerateArgs, references []p
 
 func (p ParsedSource) hasTests() bool { return p.Tests }
 
+var testAttributes = map[string]bool{
+	"Test": true, "TestCase": true, "TestCaseSource": true, "TestMethod": true, "DataTestMethod": true,
+}
+
+func IsTestAttribute(name string) bool {
+	name = strings.TrimSuffix(name[strings.LastIndex(name, ".")+1:], "Attribute")
+	return testAttributes[name] || strings.HasSuffix(name, "Fact") || strings.HasSuffix(name, "Theory")
+}
+
 func (s SingleDirSpec) asProjectTest(tests *TestSpec, isSource func(name string) bool) SingleDirSpec {
 	s.AltKinds = []string{s.LibraryKind}
 	s.LibraryKind, s.IsSource = tests.Kind, isSource

@@ -209,8 +209,8 @@ Rename your target, or turn that check off with its tag.
 
 ## Tests
 
-A file whose name ends in `Test` or `Tests`, such as `ParserTests.cs`, gets its own
-`csharp_test`. `dx generate` sets its `runner`, which starts the tests, and adds
+A file whose name ends in `Test` or `Tests`, such as `ParserTests.cs`, or that has a
+test attribute, such as `[Fact]`, gets its own `csharp_test`. `dx generate` sets its `runner`, which starts the tests, and adds
 the runner's package to `deps` when your lock has it:
 
 | `runner`     | Tests    | Package                |

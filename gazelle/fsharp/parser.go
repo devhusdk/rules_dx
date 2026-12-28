@@ -70,6 +70,8 @@ var (
 	namespaceRe    = regexp.MustCompile(`^namespace\s+(?:rec\s+)?([A-Za-z_]\w*(?:\.\w+)*)\s*$`)
 	topModuleRe    = regexp.MustCompile(`^module\s+(?:(?:public|internal|private)\s+)?(?:rec\s+)?([A-Za-z_]\w*(?:\.\w+)*)\s*$`)
 	declRe         = regexp.MustCompile(`^(type|and|exception|module|let|open|namespace)\b\s*(?:\[<.*?>\]\s*)?(?:(?:public|internal|private)\s+)?(?:rec\s+)?(?:\[<.*?>\]\s*)?([A-Za-z_]\w*)?(.*)$`)
+	declarationRe  = regexp.MustCompile(`^(?:\[<.*?>\]\s*)*(?:namespace\s|module\s[^=]*$)`)
+	statementRe    = regexp.MustCompile(`^[A-Za-z_(\[]`)
 	openTypeArgsRe = regexp.MustCompile(`(?m)^[ \t]*open[ \t]+type[ \t]+[^<\n]+(<.*>)`)
 	headerSkipRe   = regexp.MustCompile(`(?m)^\s*(?:open|namespace)\b.*$|^module\s+(?:(?:public|internal|private)\s+)?(?:rec\s+)?[A-Za-z_]\w*(?:\.\w+)*\s*$`)
 )
@@ -83,7 +85,8 @@ func Parse(content []byte) common.ParsedSource {
 	facts := sourceFacts{decl: decl, hasDecl: ok, opens: treeOpenPaths(tree, masked)}
 	return common.ParsedSource{
 		Package: facts.pkg(),
-		Main:    treeDefinesMain(tree),
+		Main:    treeDefinesMain(tree) || !ok && isTopLevelProgram(masked),
+		Tests:   treeHasTests(tree),
 		Imports: importSet(facts.opens),
 		Facts:   facts,
 	}
@@ -320,6 +323,33 @@ func treeDefinesMain(tree *treesitter.Tree) bool {
 		return true
 	})
 	return found
+}
+
+func treeHasTests(tree *treesitter.Tree) bool {
+	found := false
+	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
+		if found {
+			return false
+		}
+		if tree.Type(n) == "attribute" {
+			name, _, _ := strings.Cut(tree.Text(n), "(")
+			found = common.IsTestAttribute(strings.TrimSpace(name))
+			return false
+		}
+		return true
+	})
+	return found
+}
+
+func isTopLevelProgram(masked []byte) bool {
+	code := false
+	for line := range strings.SplitSeq(string(masked), "\n") {
+		if declarationRe.MatchString(line) {
+			return false
+		}
+		code = code || statementRe.MatchString(line) && !strings.HasPrefix(line, "open ")
+	}
+	return code
 }
 
 func normalizeImport(dotted string) string {

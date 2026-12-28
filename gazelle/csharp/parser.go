@@ -262,10 +262,6 @@ func treeDefinesMain(tree *treesitter.Tree) bool {
 	return found
 }
 
-var testAttributes = map[string]bool{
-	"Test": true, "TestCase": true, "TestCaseSource": true, "TestMethod": true, "DataTestMethod": true,
-}
-
 func treeHasTests(tree *treesitter.Tree) bool {
 	found := false
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
@@ -293,9 +289,7 @@ func isTestAttribute(tree *treesitter.Tree, list *treesitter.Node) bool {
 		if i < 0 {
 			return false
 		}
-		full := plainName(tree, attribute.Child(i))
-		name := strings.TrimSuffix(full[strings.LastIndexByte(full, '.')+1:], "Attribute")
-		return testAttributes[name] || strings.HasSuffix(name, "Fact") || strings.HasSuffix(name, "Theory")
+		return common.IsTestAttribute(plainName(tree, attribute.Child(i)))
 	})
 }
 

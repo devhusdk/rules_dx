@@ -148,10 +148,16 @@ const PMD_EXCLUDED: &[(&str, &str)] = &[
     ),
 ];
 
-const DETEKT_EXCLUDED: &[(&str, &str)] = &[(
-    "comments/AbsentOrWrongFileLicense",
-    "needs a license template the repo does not have",
-)];
+const DETEKT_EXCLUDED: &[(&str, &str)] = &[
+    (
+        "comments/AbsentOrWrongFileLicense",
+        "needs a license template the repo does not have",
+    ),
+    (
+        "style/ForbiddenSuppress",
+        "ast_grep asks for a reason instead",
+    ),
+];
 
 const WART_EXCLUDED: &[(&str, &[&str])] = &[
     (
@@ -407,25 +413,6 @@ fn detekt_config_is_every_rule_of_the_pinned_detekt_minus_the_documented_exclusi
         .collect();
     assert_eq!(diff(&all, &active(&shipped)), diff(&excluded, &Set::new()));
     assert!(config("detekt/config.yml").contains("warningsAsErrors: true"));
-}
-
-#[test]
-fn detekt_forbids_suppressing_every_active_rule_and_rule_set() {
-    let file = "detekt/config.yml";
-    let document: yaml_serde::Value =
-        yaml_serde::from_str(&config(file)).unwrap_or_else(|error| panic!("{file}: {error}"));
-    let forbidden: Set = document["style"]["ForbiddenSuppress"]["rules"]
-        .as_sequence()
-        .expect("ForbiddenSuppress lists rules")
-        .iter()
-        .map(|rule| rule.as_str().expect("rule names are strings").to_owned())
-        .collect();
-    let mut want: Set = active(&detekt_config(file))
-        .iter()
-        .flat_map(|rule| rule.split('/').map(str::to_owned))
-        .collect();
-    let _new: bool = want.insert("all".to_owned());
-    assert_eq!(forbidden, want);
 }
 
 fn lines(file: &str) -> Vec<String> {

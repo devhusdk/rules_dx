@@ -1,4 +1,5 @@
-load("@rules_dx//core:defs.bzl", "json_library", "starlark_library", "yaml_library")
+load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
 
 exports_files([
     "package.json",
@@ -12,16 +13,15 @@ starlark_library(
     visibility = ["//visibility:public"],
 )
 
-json_library(
-    name = "json_files",
-    testonly = True,
-    srcs = ["package.json"],
-    visibility = ["//visibility:public"],
-)
-
 yaml_library(
     name = "yaml_files",
     testonly = True,
     srcs = ["pnpm-workspace.yaml"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "package_json",
+    srcs = ["package.json"],
     visibility = ["//visibility:public"],
 )

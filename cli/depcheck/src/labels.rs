@@ -281,6 +281,16 @@ impl HubLabels {
             .or_else(|| self.only_package_stored_under(label))
     }
 
+    #[inline]
+    pub fn bundled(&self, label: &Label<'_>, hub: &str) -> impl Iterator<Item = &str> {
+        let is_bundle =
+            self.ecosystem == Ecosystem::Ruby && label.package.is_empty() && label.name == hub;
+        self.packages
+            .values()
+            .filter(move |_| is_bundle)
+            .map(String::as_str)
+    }
+
     fn only_package_stored_under(&self, label: &Label<'_>) -> Option<&str> {
         let entry = label.name.strip_prefix(NPM_STORE)?.split('/').next()?;
         let (shortened, _hash) = entry.rsplit_once('_')?;

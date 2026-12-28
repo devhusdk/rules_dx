@@ -97,11 +97,6 @@ starlark_library(
     srcs = ["BUILD.bazel"],
 )
 
-json_library(
-    name = "json_files",
-    srcs = ["package.json"],
-)
-
 typescript_config(
     name = "tsconfig",
     src = "tsconfig.json",
@@ -148,4 +143,11 @@ javascript_framework_types(
         "@astrojs/preact",
         "@tailwindcss/vite",
     ],
+)
+
+javascript_library(
+    name = "package_json",
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+    deps = [":tsconfig"],
 )

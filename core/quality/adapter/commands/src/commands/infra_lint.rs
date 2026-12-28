@@ -36,7 +36,7 @@ const REGAL_LINT_PREFIX: &[&str] = &[
     "warning",
 ];
 
-const ACTIONLINT_PREFIX: &[&str] = &["-no-color", "-format", "{{json .}}", "--"];
+const ACTIONLINT_TAIL: &[&str] = &["-no-color", "-format", "{{json .}}", "--"];
 
 const ZIZMOR_PREFIX: &[&str] = &["--format", "json", "--offline", "--no-progress", "--config"];
 
@@ -331,8 +331,16 @@ pub fn hlint_check(binary: &Path, files: &[&Path], config: &Path) -> Invocation 
 }
 
 #[must_use]
-pub fn actionlint_check(binary: &Path, files: &[&Path]) -> Invocation {
-    fixed(binary, ACTIONLINT_PREFIX, files, "")
+pub fn actionlint_check(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
+    optional_flag(
+        binary,
+        EMPTY_ARGS,
+        "-config-file",
+        config,
+        ACTIONLINT_TAIL,
+        files,
+        "",
+    )
 }
 
 pub fn zizmor_check(binary: &Path, files: &[&Path], config: &Path, persona: &str) -> Invocation {

@@ -1,0 +1,6 @@
+.{
+    .name = .mylib,
+    .version = "0.1.0",
+    .fingerprint = 0x601e9fb80badcafe,
+    .paths = .{""},
+}

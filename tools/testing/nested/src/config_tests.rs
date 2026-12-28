@@ -1,6 +1,6 @@
 use crate::config::{
     Config, PINNED_ENV, REMOTE_RC, SHARED_ENV, TMPDIR_ENV, WINDOWS_SYMLINKS_ENV, WindowsSymlinks,
-    names_uploads, pinned_bazel, resolve_runfile,
+    names_uploads, pinned_bazel, resolve_runfile, trust_options,
 };
 use crate::layout::nested_root;
 use core::cell::RefCell;
@@ -264,4 +264,28 @@ fn root_bazelrc_forwards_each_env_name_from_parts_reads() {
             "{name} is read by from_parts but the root .bazelrc has no `build --test_env={name}`"
         );
     }
+}
+
+#[test]
+fn only_the_trust_store_flags_of_the_system_rc_reach_the_nested_server() {
+    let dir = dx_test_scratch::tempdir("nested-trust-");
+    let rc = dir.path().join("bazel.bazelrc");
+    assert_eq!(trust_options(&rc), Ok(Vec::new()));
+    fs::write(
+        &rc,
+        "# startup --host_jvm_args=-Djavax.net.ssl.trustStore=/commented\n\
+         common --host_jvm_args=-Djavax.net.ssl.trustStore=/common\n\
+         startup --host_jvm_args=-Xmx9g --host_jvm_args=-Djavax.net.ssl.trustStore=/ca\n\
+         startup --host_jvm_args=-Djavax.net.ssl.trustStoreType=JKS # --host_jvm_args=-Djavax.net.ssl.x\n",
+    )
+    .expect("write rc");
+    assert_eq!(
+        trust_options(&rc),
+        Ok(vec![
+            "--host_jvm_args=-Djavax.net.ssl.trustStore=/ca".to_owned(),
+            "--host_jvm_args=-Djavax.net.ssl.trustStoreType=JKS".to_owned(),
+        ])
+    );
+    let error = trust_options(dir.path()).expect_err("a directory is not an rc file");
+    assert!(error.starts_with("cannot read "), "{error}");
 }

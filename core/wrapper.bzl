@@ -390,7 +390,7 @@ def dx_forward_spec(
     )
 
 _DX_LIBRARY_ONLY_FIELDS = ["instrument_srcs"]
-_DX_EXECUTABLE_ONLY_FIELDS = ["upstream_allow_files", "coverage_runfiles", "coverage_providers", "coverage_tools", "cfg", "sibling_files", "launcher"]
+_DX_EXECUTABLE_ONLY_FIELDS = ["upstream_allow_files", "coverage_runfiles", "coverage_providers", "coverage_tools", "sibling_files", "launcher"]
 
 def dx_forward_spec_error(spec, kind):
     """Returns why spec cannot build a forward rule of kind ("library", "executable" or "test"), or "" when it can."""
@@ -452,7 +452,7 @@ def dx_library_forward_rule(language, spec):
     return rule(
         implementation = _impl,
         doc = "Forwards one " + what + " target with dx quality sources.",
-        cfg = moved_platform_transition(library = True),
+        cfg = spec.cfg or moved_platform_transition(library = True),
         provides = spec.provides,
         attrs = _dx_forward_rule_attrs(language, spec, LIBRARY_PLATFORMS_ATTRS),
         toolchains = language.toolchains + spec.toolchains,

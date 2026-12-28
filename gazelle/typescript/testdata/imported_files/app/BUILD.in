@@ -1,0 +1,33 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_library", "javascript_test")
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
+
+typescript_library(
+    name = "main",
+    srcs = ["main.ts"],
+    data = [
+        "gone.css",
+        "notes.txt",
+        "//old:imported_files",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "view",
+    srcs = ["view.js"],
+    data = [
+        "parts/part.css",
+        "//old:imported_files",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+javascript_test(
+    name = "view_test",
+    srcs = ["view.test.js"],
+    data = [
+        "notes.txt",
+        "parts/part.css",
+        "//old:imported_files",
+    ],
+)

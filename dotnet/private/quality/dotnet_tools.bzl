@@ -85,7 +85,7 @@ TOOLS = [
     ),
     tool(
         id = "fsharplint",
-        suppressions = markers([ignore(["fsharplint:disable"], [".fs", ".fsx"])]),
+        suppressions = markers([ignore(["fsharplint:disable"], [".fs", ".fsx"], reason = "(?:-next-line|-line)?(?:[ \\t]+[A-Z]\\w+)+\\s*$", template = "// {reason}\n// fsharplint:disable-next-line {rules}", beside = "above")]),
         adapters = {"lint": ["fsharp"]},
         config = config(
             suffixes = [".json"],

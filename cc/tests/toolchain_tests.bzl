@@ -26,7 +26,7 @@ field cc.family=clang
 field cc.libc=glibc
 field cc.syntax_only=-fsyntax-only
 field cc.sysroot=None
-field cc.target=x86_64-unknown-linux-gnu""" % (_CLANG_MAJOR, _CLANG_MAJOR)
+field cc.target=x86_64-linux-gnu""" % (_CLANG_MAJOR, _CLANG_MAJOR)
 
 EXPECTED_IDENTITY_OBSERVATIONS = select({
     "@llvm//runtimes:prebuilt_eligible": _IDENTITY_OBSERVATIONS.replace("@COMPILER_RT@", _COMPILER_RT),

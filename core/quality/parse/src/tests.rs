@@ -2352,7 +2352,7 @@ fn a_delegated_stage_reports_its_findings_and_its_build_dependencies() {
     fs::write(
         &report,
         concat!(
-            r#"{"$message_type":"dx_crate_deps","package":"p","target":"lib","crate":"lib","deps":{"serde":"serde"}}"#,
+            r#"{"$message_type":"dx_crate_deps","package":"p","target":"lib","crate":"lib","deps":{"serde":"@@crates//:serde"}}"#,
             "\n",
             r#"{"$message_type":"diagnostic","message":"external crate `serde` unused in `lib`: remove the dependency or add `use serde as _;`","code":{"code":"unused_crate_dependencies"},"level":"warning","spans":[],"children":[]}"#,
             "\n",

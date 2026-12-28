@@ -16,6 +16,9 @@ _PROGRAM = "Dune__exe"
 def _dirname(file):
     return file.dirname
 
+def _dllib_name(file):
+    return file.basename.removesuffix(".dylib") + ".so" if file.extension == "dylib" else file.basename
+
 def _native_link(ctx, args, merged):
     toolchain = ctx.toolchains[TOOLCHAIN_TYPE]
     args.add_all(toolchain.cc_link_opts, before_each = "-ccopt")
@@ -31,11 +34,12 @@ def _bytecode_link(ctx, args, merged):
     c_libraries = bytecode_c_libraries(ctx, ctx.label.name + "_cc_deps", cc_common.merge_cc_infos(cc_infos = merged.ccinfos), merged.deps.cc_dsos)
     dllibs = {}
     for file in depset(transitive = merged.deps.dllibs).to_list() + c_libraries:
-        if file.basename in dllibs:
-            fail("{}: two packages have C stubs in a file named {}".format(ctx.label, file.basename))
-        dllibs[file.basename] = ctx.actions.declare_file("{}.dllibs/{}".format(ctx.label.name, file.basename))
-        ctx.actions.symlink(output = dllibs[file.basename], target_file = file)
-    args.add_all([file.basename for file in c_libraries], before_each = "-dllib")
+        name = _dllib_name(file)
+        if name in dllibs:
+            fail("{}: two packages have C stubs in a file named {}".format(ctx.label, name))
+        dllibs[name] = ctx.actions.declare_file("{}.dllibs/{}".format(ctx.label.name, name))
+        ctx.actions.symlink(output = dllibs[name], target_file = file)
+    args.add_all([_dllib_name(file) for file in c_libraries], before_each = "-dllib")
     stublibs = ctx.toolchains[TOOLCHAIN_TYPE].dllibs
     args.add("-without-runtime")
     args.add("-I", stublibs[0].dirname)

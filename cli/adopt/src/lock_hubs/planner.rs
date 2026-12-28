@@ -17,10 +17,10 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::cell::OnceCell;
 use core::slice;
+use dx_ecosystems::pep503_name;
 use dx_error::DxError;
 use dx_families::Hub;
 use dx_gomod::{GoModFile, GoReplacementTarget};
-use dx_ecosystems::pep503_name;
 use dx_lockfiles::pubspec_lock::{self, Source};
 use dx_lockfiles::uv as uv_lock;
 use dx_module_bazel::{

@@ -1,7 +1,7 @@
 mod portal;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use dx_lock::check::{
     MAVEN_JUNIT_ENGINE, MAVEN_JUNIT_LAUNCHER, MAVEN_KOTLIN_TEST_JUNIT4, MAVEN_KOTLIN_TEST_JUPITER,
@@ -34,6 +34,14 @@ const JUNIT_RUNNER: [(&str, &str); 2] = [
 ];
 const JUNIT4: &str = "junit:junit";
 const MAIN: &str = "dx.java.lock.MavenLock";
+const MAVEN_BUILD: &str = "pom.xml";
+const OTHER_BUILDS: [&str; 5] = [
+    "build.gradle",
+    "build.gradle.kts",
+    "build.sbt",
+    "settings.gradle",
+    "settings.gradle.kts",
+];
 const KOTLIN: &str = "org.jetbrains.kotlin";
 const KOTLIN_TEST: &str = "kotlin-test";
 const KOTLIN_TEST_FRAMEWORKS: [&str; 3] = [
@@ -84,6 +92,30 @@ pub enum Outcome {
     Fresh,
     Stale,
     Written,
+}
+
+#[derive(Clone, Copy)]
+enum Rule {
+    Highest,
+    Nearest,
+}
+
+impl Rule {
+    fn of(dir: &Path) -> Self {
+        let holds = |name: &str| dir.join(name).is_file();
+        if holds(MAVEN_BUILD) && !OTHER_BUILDS.into_iter().any(holds) {
+            Self::Nearest
+        } else {
+            Self::Highest
+        }
+    }
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Highest => "HIGHEST",
+            Self::Nearest => "NEAREST",
+        }
+    }
 }
 
 struct JvmVariant {
@@ -306,10 +338,10 @@ pub fn lock(tools: &Tools, request: &Request, downloads: &dyn Download) -> Resul
         .map_err(|error| format!("{}: {error}", manifest_path.display()))?;
     let digest = dx_digest::sha256_hex(manifest.as_bytes());
     let lock_path = request.dir.join(&request.lock);
-    let mut config = config(&manifest, &request.repositories)?;
+    let listed = config(&manifest, &request.repositories)?;
     if let Ok(current) = fs::read(&lock_path)
         && dx_lock::check::maven_recorded(&current).as_deref() == Some(digest.as_str())
-        && with_junit_runner(&config, &current)?.is_none()
+        && with_junit_runner(&listed, &current)?.is_none()
     {
         return Ok(Outcome::Fresh);
     }
@@ -320,19 +352,25 @@ pub fn lock(tools: &Tools, request: &Request, downloads: &dyn Download) -> Resul
         Repositories::Own(_) => None,
         Repositories::Public {
             ref gradle_plugins, ..
-        } => Portal::new(gradle_plugins, &config, is_gradle_plugin, downloads)?,
+        } => Portal::new(gradle_plugins, &listed, is_gradle_plugin, downloads)?,
     };
-    let mut resolve = |wanted: &str| resolve_all(tools, wanted, portal.as_mut());
+    let rule = Rule::of(&request.dir);
+    let mut resolve = |wanted: &str| resolve_all(tools, rule, wanted, portal.as_mut());
+    let mut config = listed.clone();
     let (mut resolved, mut index) = resolve(&config)?;
-    let mut variants = Vec::new();
+    let mut variants = BTreeMap::new();
     let mut asked = BTreeSet::new();
     loop {
         let found = jvm_variants(&resolved, &index, &mut asked, downloads)?;
         if found.is_empty() {
             break;
         }
-        config = with_artifacts(&config, &found)?;
-        variants.extend(found);
+        variants.extend(
+            found
+                .into_iter()
+                .map(|variant| (variant.root.clone(), variant)),
+        );
+        config = with_artifacts(&listed, &variants)?;
         (resolved, index) = resolve(&config)?;
     }
     for _ in 0..RUNNER_ROUNDS {
@@ -368,8 +406,15 @@ pub fn with_junit_runner(config: &str, resolved: &[u8]) -> Result<Option<String>
         .ok_or_else(|| "the maven resolver config has no artifacts".to_owned())?;
     let mut missing = Vec::new();
     if version(JUPITER_API).is_some() {
+        let is_listed = |module: &str| {
+            listed.iter().any(|entry| {
+                let field = |name: &str| entry.get(name).and_then(Value::as_str);
+                module.split_once(':') == field("group").zip(field("artifact"))
+            })
+        };
         missing.extend(JUNIT_RUNNER.into_iter().filter_map(|(api, runner)| {
-            version(runner).is_none().then_some((runner, version(api)?))
+            (version(runner) != version(api) && !is_listed(runner))
+                .then_some((runner, version(api)?))
         }));
     }
     let is_kotlin_test = |entry: &Value| {
@@ -421,7 +466,7 @@ fn jvm_variants(
                 .packages
                 .get(root)
                 .is_some_and(|packages| !packages.is_empty());
-        if has_classes || !asked.insert(root.clone()) {
+        if has_classes || !asked.insert(format!("{root}:{version}")) {
             continue;
         }
         let Some((repository, _)) = entries(&resolved, "repositories").find(|entry| {
@@ -480,10 +525,10 @@ fn jvm_module(metadata: &Value) -> Option<(String, String)> {
     targets.next().filter(|_| targets.next().is_none())
 }
 
-fn with_artifacts(config: &str, variants: &[JvmVariant]) -> Result<String, String> {
+fn with_artifacts(config: &str, variants: &BTreeMap<String, JvmVariant>) -> Result<String, String> {
     let mut config: Value = serde_json::from_str(config).map_err(|error| error.to_string())?;
     if let Some(listed) = config.get_mut("artifacts").and_then(Value::as_array_mut) {
-        for variant in variants {
+        for variant in variants.values() {
             let Some((group, artifact)) = variant.module.split_once(':') else {
                 continue;
             };
@@ -503,7 +548,7 @@ fn with_artifacts(config: &str, variants: &[JvmVariant]) -> Result<String, Strin
 
 fn with_variant_dependencies(
     resolved: Vec<u8>,
-    variants: &[JvmVariant],
+    variants: &BTreeMap<String, JvmVariant>,
 ) -> Result<Vec<u8>, String> {
     if variants.is_empty() {
         return Ok(resolved);
@@ -516,7 +561,7 @@ fn with_variant_dependencies(
         .transpose()
         .map_err(|error| format!("the maven resolver output: {error}"))?
         .unwrap_or_default();
-    for variant in variants {
+    for variant in variants.values() {
         let is_locked = parsed
             .get("artifacts")
             .is_some_and(|artifacts| artifacts.get(&variant.module).is_some());
@@ -602,14 +647,15 @@ fn class_entries(index: Index) -> Result<String, String> {
 
 fn resolve_all(
     tools: &Tools,
+    rule: Rule,
     config: &str,
     portal: Option<&mut Portal<'_>>,
 ) -> Result<(Vec<u8>, Index), String> {
     let Some(portal) = portal else {
-        return resolve(tools, config);
+        return resolve(tools, rule, config);
     };
     loop {
-        let error = match resolve(tools, &portal.with_copies(config)?) {
+        let error = match resolve(tools, rule, &portal.with_copies(config)?) {
             Ok((lock, index)) => return Ok((portal.with_portal_url(lock)?, index)),
             Err(error) => error,
         };
@@ -619,7 +665,7 @@ fn resolve_all(
     }
 }
 
-fn resolve(tools: &Tools, config: &str) -> Result<(Vec<u8>, Index), String> {
+fn resolve(tools: &Tools, rule: Rule, config: &str) -> Result<(Vec<u8>, Index), String> {
     let scratch = Scratch::new().map_err(|error| error.to_string())?;
     let config_path = scratch.set().join("config.json");
     let output = scratch.set().join("lock.json");
@@ -634,6 +680,7 @@ fn resolve(tools: &Tools, config: &str) -> Result<(Vec<u8>, Index), String> {
         .arg("-cp")
         .arg(&tools.jar)
         .arg(MAIN)
+        .arg(rule.name())
         .arg("--argsfile")
         .arg(&config_path)
         .arg("--dependency-index-output")

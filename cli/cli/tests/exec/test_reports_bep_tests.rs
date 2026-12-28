@@ -1,4 +1,3 @@
-use dx_error::code::ErrorCode;
 use super::test_reports_shared_tests::{
     MINIMAL_LCOV, MINIMAL_TEST_XML, infrastructure_detail, junit_file, missing_uri,
     missing_uri_error, suite_names,
@@ -7,6 +6,7 @@ use super::test_support::{
     Harness, cut_off_bep, event, event_codes, events_of_kind, json_events, next_steps,
     stderr_diagnostics, test_result_line, write_bep_artifact,
 };
+use dx_error::code::ErrorCode;
 use std::fs;
 
 fn not_found(harness: &Harness) -> String {

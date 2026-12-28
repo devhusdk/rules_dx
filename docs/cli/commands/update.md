@@ -35,7 +35,7 @@ dx update
 dx update --apply
 ```
 
-The check runs `bazel mod deps --lockfile_mode=error` and writes nothing. `--apply` runs `bazel mod deps --lockfile_mode=update` and keeps the new file. With selectors, `--apply` refreshes the file only when it updated a set, and a check skips it. `--offline` skips it too. A workspace with no lock file is not checked.
+The check runs `bazel mod deps --lockfile_mode=error` and writes nothing. `--apply` runs `bazel mod deps --lockfile_mode=update` and keeps the new file. With selectors, `--apply` refreshes the file only when it updated a set, and a check skips it. `--offline` skips it too. With no lock file, dx prints `not checked:` or `not updated:` with the command that creates it, and JSON emits an `update_unchecked` notice. The exit code is unchanged.
 
 ### Registries
 

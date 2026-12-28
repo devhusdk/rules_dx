@@ -215,6 +215,7 @@ _DEMO_IMAGES = [
         "image",
         "image_cc",
         "image_dotnet",
+        "image_dotnet_named",
         "image_dotnet_runtime",
         "image_go",
         "image_java",

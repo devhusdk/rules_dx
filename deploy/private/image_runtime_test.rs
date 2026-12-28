@@ -21,8 +21,8 @@ mod tests {
     }
 
     struct Image {
+        entrypoint: Vec<String>,
         members: BTreeMap<String, Member>,
-        program: String,
     }
 
     impl Image {
@@ -62,13 +62,21 @@ mod tests {
             for layer in manifest["layers"].as_array().expect("layers") {
                 read_layer(&blob(layout, layer), &mut members);
             }
+            let entrypoint = config["config"]["Entrypoint"]
+                .as_array()
+                .expect("entrypoint")
+                .iter()
+                .map(|word| word.as_str().expect("a word").to_owned())
+                .collect();
             Self {
+                entrypoint,
                 members,
-                program: config["config"]["Entrypoint"][0]
-                    .as_str()
-                    .expect("entrypoint")
-                    .to_owned(),
             }
+        }
+
+        fn has_dir(&self, path: &str) -> bool {
+            let dir = format!("{}/", path.trim_matches('/'));
+            self.members.keys().any(|member| member.starts_with(&dir))
         }
     }
 
@@ -136,9 +144,10 @@ mod tests {
         for path in env_rootpaths("DX_IMAGES") {
             let name = path.file_name().to_owned();
             let image = Image::read(&path.resolve());
+            let program = &image.entrypoint[0];
             let bytes = image
-                .file(&image.program)
-                .unwrap_or_else(|| panic!("{name}: no {}", image.program));
+                .file(program)
+                .unwrap_or_else(|| panic!("{name}: no {program}"));
             let linkage = dx_binfmt::elf_linkage(bytes).expect("an ELF program");
             let Some(interpreter) = linkage.interpreter else {
                 assert!(
@@ -164,6 +173,7 @@ mod tests {
                 "image",
                 "image_cc",
                 "image_dotnet",
+                "image_dotnet_named",
                 "image_dotnet_runtime",
                 "image_java",
                 "image_java_runtime",
@@ -175,6 +185,33 @@ mod tests {
                 "image_py_runtime",
             ]
         );
+    }
+
+    #[test]
+    fn every_path_in_the_entrypoint_of_a_demo_image_is_in_the_image() {
+        let mut missing = Vec::new();
+        for path in env_rootpaths("DX_IMAGES") {
+            let name = path.file_name().to_owned();
+            let image = Image::read(&path.resolve());
+            let mut flag = "";
+            for word in &image.entrypoint {
+                let target = word.strip_prefix('@').unwrap_or(word);
+                let found = if !target.starts_with('/') {
+                    true
+                } else if let Some(dir) = target.strip_suffix("/*") {
+                    image.has_dir(dir)
+                } else if flag == "--additionalprobingpath" {
+                    image.has_dir(target)
+                } else {
+                    image.file(target).is_some()
+                };
+                if !found {
+                    missing.push(format!("{name}: {target}"));
+                }
+                flag = word;
+            }
+        }
+        assert_eq!(missing, Vec::<String>::new());
     }
 
     #[test]

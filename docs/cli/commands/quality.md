@@ -14,7 +14,6 @@ dx format
 dx format --apply
 dx lint --apply //apps/web/...
 dx lint --diff cli/src/main.rs
-dx lint --breaking-against=origin/main //proto/...
 dx lint --hosts=windows_x86_64,macos_arm64 //cli/...
 dx typecheck --fail-on error --report sarif=types.sarif //cli/...
 ```
@@ -24,7 +23,7 @@ The tools depend on the languages in your repo. See [Quality tools](quality-tool
 ## Usage
 
 ```text
-dx lint [--offline] [--apply] [--diff] [--unsafe] [--online] [--hosts <host,...>] [--breaking-against[=REF]] [--here] [scope ...] [-- bazel-options ...]
+dx lint [--offline] [--apply] [--diff] [--unsafe] [--online] [--hosts <host,...>] [--here] [scope ...] [-- bazel-options ...]
 dx typecheck [--offline] [--apply] [--diff] [--here] [scope ...] [-- bazel-options ...]
 dx format [--offline] [--apply] [--diff] [--here] [scope ...] [-- bazel-options ...]
 ```
@@ -41,7 +40,6 @@ dx format [--offline] [--apply] [--diff] [--here] [scope ...] [-- bazel-options 
 | `--report sarif=<dest>`          | `lint` and `typecheck`. Repeatable, `-` is stdout.                                                                    |
 | `--unsafe`                       | `lint`: include fixes a tool marks unsafe. Needs `--apply` or `--diff`.                                               |
 | `--online`                       | `lint`: also check external links. Not with `--offline`. In AsciiDoc and reStructuredText only full URLs are checked. |
-| `--breaking-against[=REF]`       | `lint`: also report [breaking Protocol Buffers changes](#breaking-protocol-buffers-changes). Default `origin/HEAD`.   |
 | `--hosts <host,...>`             | `lint`: [lint for other hosts](#lint-for-other-hosts). Repeatable. Not with `--apply` or `--diff`.                    |
 | `--max-findings <n>`             | Findings per tool in JSON. Default `50`, `0` for all.                                                                 |
 | `--include-edits`                | Add full edits to JSON `change` events. Needs `--output json`.                                                        |
@@ -149,11 +147,11 @@ This finds problems in platform-specific Rust, Go, C and C++ code, such as brows
 
 ## Breaking Protocol Buffers changes
 
-```sh
-dx lint --breaking-against=origin/main //proto/...
-```
+`dx lint` runs `buf breaking` when you give it an image of the old API. Build the image with `buf build`, check it in, and name it with a Bazel flag:
 
-This runs `buf breaking` against where your branch left `REF`; a deleted proto file is not reported. It fails if there is no shared history, so fetch it all in CI. Set `DX_BUF_BIN` to use your own `buf`.
+```sh
+dx lint //proto/... -- --@rules_dx//config:buf_breaking_against=//proto:base.binpb
+```
 
 ## Extra lint checks
 

@@ -44,7 +44,7 @@ With no scope, dx tests `//...`. See [Scope defaults](scope-defaults.md).
 - Only the tests and what they need are built. To build everything in the scope, pass `-- --nobuild_tests_only`.
 - Tests that don't fit the platform are [skipped](build.md#skipped-targets).
 
-A workspace without tests prints `the workspace has no test targets`, writes your reports and exits `0`. A narrower scope without tests fails with `no_tests`.
+A workspace without tests prints `the workspace has no test targets`, writes your reports and exits `0`. A narrower scope without tests fails with `no_tests`, and so does a test filter such as `--test_tag_filters` that removes every test. Both exit `4`.
 
 ## Output
 
@@ -89,7 +89,7 @@ The file has `record_version`, `run_id`, `exit_code` (Bazel's), `complete` and `
 | `1`          | Incomplete test results, or dx could not start the run or write a report.                                            |
 | `2`          | A usage or scope error, or a file that no target uses.                                                               |
 | `3`          | Tests failed.                                                                                                        |
-| `4`          | A file, label or pattern without tests.                                                                              |
+| `4`          | A file, label or pattern without tests, or a test filter removed every test.                                         |
 | `36`         | dx could not read a path in the scope, or create its temporary directory or the directory for the `--timings` trace. |
 | Bazel's code | Bazel failed in another way, for example a target does not build.                                                    |
 

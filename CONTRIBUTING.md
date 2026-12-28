@@ -78,7 +78,7 @@ When a merge stops on `MODULE.bazel.lock`, solve the other conflicts first, then
 
 ```bash
 git checkout --theirs MODULE.bazel.lock
-dx lock --apply
+dx update --apply
 git add MODULE.bazel.lock
 ```
 

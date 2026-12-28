@@ -19,6 +19,13 @@ pub(crate) struct Chosen {
 }
 
 impl Chosen {
+    pub(crate) fn unchecked(message: String) -> Self {
+        Self {
+            gaps: Some(message),
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn emit_gaps(&self, output: OutputMode, out: &mut dyn Write) -> Result<(), i32> {
         let Some(ref gaps) = self.gaps else {
             return Ok(());

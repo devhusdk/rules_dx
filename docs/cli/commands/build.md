@@ -191,7 +191,7 @@ dx needs these flags, so another value after `--` exits `2`:
 
 - `--build_event_binary_file` and `--build_event_binary_file_path_conversion`.
 - In a Rust workspace, `clippy_output_diagnostics` and `rustc_output_diagnostics` under `--@rules_dx//config:` and `--@rules_rust//rust/settings:`.
-- For `coverage`, `--combined_report=lcov` and `--build_tests_only=false`.
+- For `coverage`, `--build_tests_only=false`.
 
 `dx test`, `coverage` and `bench` download only test logs and coverage files from a remote cache. To get build outputs too, pass `-- --remote_download_toplevel` or `--remote_download_all`.
 

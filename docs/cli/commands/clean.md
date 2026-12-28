@@ -61,6 +61,8 @@ It can delete:
 
 Anything deleted is downloaded or rebuilt when needed. It never deletes a checkout that a process works in or that has [work to keep](worktree.md#work-dx-keeps), and it keeps whatever it can't verify, printing why:
 
+A held slot that dx fails to release is skipped, with the error as the reason. A download it can't delete prints `skipped repository cache downloads (cannot delete), <n> entries: <cache>`, and the next `dx clean --disk` lists it again, as for a Bazel version it can't delete.
+
 | Reason             | The output base or item                                        |
 | ------------------ | -------------------------------------------------------------- |
 | `server`           | has a Bazel server.                                            |

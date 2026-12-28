@@ -18,7 +18,6 @@ Both commands read your [dependency sets](dependency-sets.md), meaning each lock
 
 ```text
 dx security [--here] [--offline] [--fail-on info|warning|error] [--report sarif=<dest>] [--accept <advisory>[:<package>]|package:<set>:<package>:<source>[:<revision>] --reason <text> --expires <YYYY-MM-DD>] [scope...] [-- bazel-options...]
-dx security --verify <file> --repo <owner/name> [--bundle <file>.sigstore.json]
 dx license  [--here] [--offline] [--fail-on info|warning|error] [--report sarif|spdx|cyclonedx=<dest>] [--accept <package> --reason <text> --expires <YYYY-MM-DD>] [scope...]
 ```
 
@@ -35,13 +34,10 @@ dx license  [--here] [--offline] [--fail-on info|warning|error] [--report sarif|
 | `--accept <finding>`                                                                   | Adds an exception instead of reporting. Repeatable. See [Accept a finding](#accept-a-finding). |
 | `--reason <text>`                                                                      | Why the finding is allowed. Needs `--accept`.                                                  |
 | `--expires <YYYY-MM-DD>`                                                               | When to review the exception again. Needs `--accept`.                                          |
-| `--verify <file>`                                                                      | `dx security` only. Checks a [downloaded asset](#verify-a-downloaded-asset). Needs `--repo`.   |
-| `--repo <owner/name>`                                                                  | The GitHub repository that must have signed the asset. Needs `--verify`.                       |
-| `--bundle <file>`                                                                      | The Sigstore bundle. Default `<file>.sigstore.json`. Needs `--verify`.                         |
 | `-o`, `--output`                                                                       | [Shared flag](README.md#shared-flags).                                                         |
 | `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color`, `--bazel-startup-option` | [Global flags](README.md#global-flags).                                                        |
 
-`--fail-on` and `--report` don't combine with `--accept` or `--verify`. `dx security` passes options after `--` to the [container image](#container-images) build. `dx license` exits `2` with them.
+`--fail-on` and `--report` don't combine with `--accept`. `dx security` passes options after `--` to the [container image](#container-images) build. `dx license` exits `2` with them.
 
 ## Scopes
 
@@ -122,12 +118,12 @@ A relative destination is relative to the workspace root, and its parent directo
 
 ## Exit codes
 
-| Code | Meaning                                                                                                                                                                                                                                                                               |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`  | Success.                                                                                                                                                                                                                                                                              |
-| `1`  | A finding at or above `--fail-on`, an unassessed package or missing advisory data, a used [package list](#package-lists) dx can't check, a bad, expired or unmatched entry in `security.toml` or `license.toml`, an unreadable `Cargo.toml`, a failed `--verify`, or another failure. |
-| `2`  | Usage error, a scope that matches no target or loads no packages, a file no target owns, [no dependency set](#scopes) where one is needed, an `--accept` that matches no finding, or `invalid_config` for dependency sets dx can't load.                                              |
-| `36` | dx could not read `MODULE.bazel` or a directory it searches, or `--accept` could not read or write `security.toml` or `license.toml`.                                                                                                                                                 |
+| Code | Meaning                                                                                                                                                                                                                                                                                                        |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Success.                                                                                                                                                                                                                                                                                                       |
+| `1`  | A finding at or above `--fail-on`, an unassessed package or missing advisory data, a used [package list](#package-lists) dx can't check, a bad, expired or unmatched entry in `security.toml` or `license.toml`, a `security.toml`, `license.toml` or `Cargo.toml` dx can't read or parse, or another failure. |
+| `2`  | Usage error, a scope that matches no target or loads no packages, a file no target owns, [no dependency set](#scopes) where one is needed, an `--accept` that matches no finding, or `invalid_config` for dependency sets dx can't load.                                                                       |
+| `36` | dx could not read `MODULE.bazel` or a directory it searches, or `--accept` could not read or write `security.toml` or `license.toml`.                                                                                                                                                                          |
 
 ## Vulnerabilities
 
@@ -143,6 +139,8 @@ A relative destination is relative to the workspace root, and its parent directo
 ### Bazel modules
 
 Both commands also check the modules in `MODULE.bazel.lock`, which is where C and C++ libraries such as `zlib` and `curl` come from. This happens with no scope, `//...`, `MODULE.bazel` or `MODULE.bazel.lock`, and needs no dependency set.
+
+If `MODULE.bazel` declares a `bazel_dep` but there is no `MODULE.bazel.lock`, or the lock lists no registry files, the run names Bazel modules as not checked and isn't `clean`. Run [`dx update --apply`](update.md#modulebazellock) to make the lock.
 
 ```text
 MODULE.bazel.lock: warning: curl@8.8.0.bcr.3 vulnerable to CVE-2024-6197 (severity Medium; fixed in 8.9.0) [vuln/CVE-2024-6197]
@@ -328,18 +326,9 @@ dx license --accept some-package --reason "Reviewed by legal." --expires 2027-03
 
 This appends an `[[exception]]` to `security.toml` or `license.toml`, pinned to the installed version, keeping your comments and order. Accepting the same thing again updates the reason and date. An `--accept` that matches nothing exits `2`. A missing file is created, along with its schema under `.dx/schema/`. Commit both.
 
-## Verify a downloaded asset
-
-```sh
-dx security --verify dx-linux-x86_64.tar.gz --repo devhusdk/rules_dx --bundle dx-sha256sums.txt.sigstore.json
-```
-
-This checks one downloaded file against its Sigstore bundle. It runs no audit. The signer must be a GitHub Actions workflow in `--repo`. `gh attestation verify` runs too, so the [GitHub CLI](https://cli.github.com/) must be on `PATH`. cosign is pinned (`DX_COSIGN_BIN` overrides it). A changed file, wrong signer, missing bundle or missing `gh` exits `1`.
-
 ## Advisory Data
 
 `dx security` downloads current data into `.cache/dx/advisory`: OSV data per ecosystem (CPANSA for `cpan`), yanked versions, per-module OSV results and the trivy database when images are scanned. Unchanged data isn't downloaded again. It never falls back to old data: an unreachable source fails the run with `advisory_refresh_failed` (`audit_failed` for trivy).
 
 - `--offline` uses what is on disk, and fails with `offline_required` if there is nothing.
 - `DX_ADVISORY_BASE=<url>` reads from a mirror: `https://<host>/<path>` becomes `<url>/<host>/<path>`. `https://` and `file://` work. It doesn't apply to trivy, and `file://` can't answer for Bazel modules and `zig`.
-- For an airgapped host, see [Offline bundle](offline-bundle.md).

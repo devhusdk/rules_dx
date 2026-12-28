@@ -36,7 +36,6 @@ A few Bazel words:
 - [`dx format`](quality.md): check or rewrite formatting.
 - [`dx check`](check.md): run generate, format, lint and typecheck in order.
 - [`dx clean`](clean.md): reset the rebuildable state in `.cache/dx`.
-- [`dx lock`](lock.md): check that `MODULE.bazel.lock` is current, or update it with `--apply`.
 - [`dx generate`](generate.md): update BUILD files with Gazelle.
 - [`dx sync`](sync.md): select the tools and generated sources, and refresh the IDE files.
 - [`dx security`](audit.md): run the security audit.
@@ -49,13 +48,12 @@ A few Bazel words:
 - [`dx init`](init.md): set up a workspace.
 - [`dx status`](status.md): report workspace status.
 - [`dx completion`](completion.md): print shell completions.
-- [`dx explain`](explain.md): say what an error code means and what to run next.
 - [`dx upgrade`](upgrade.md): move the rules_dx version.
 - [`dx watch`](watch.md): rebuild on changes.
 - [`dx worktree`](worktree.md): lease warm checkout slots for agents.
-- [`dx config`](config.md): list each tool's root config file, its base and whether you edited it.
+- [`dx config`](config.md): copy a tool's config to edit it, and show what you changed.
 
-Most commands that take `--apply` only check until you add it. For airgapped hosts, see [Offline Bundle](offline-bundle.md).
+Most commands that take `--apply` only check until you add it. To work without network, see [Offline builds](fetch.md#offline-builds).
 
 ## Scopes
 
@@ -87,10 +85,10 @@ These mean the same on every command that takes them.
 
 | Flag                             | What it does                                                                          | Commands                                                                                                                                       |
 | -------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-o`, `--output text\|json`      | Output format. See [Output](#output).                                                 | Every command except `completion` and `explain`.                                                                                               |
+| `-o`, `--output text\|json`      | Output format. See [Output](#output).                                                 | Every command except `completion`.                                                                                                             |
 | `--report <format>=<dest>`       | Write a report file. Repeatable.                                                      | `build`, `test`, `coverage`, `lint`, `typecheck`, `check`, `security`, `license`.                                                              |
 | `--fail-on info\|warning\|error` | Lowest finding severity that fails the run. Default `warning`.                        | `lint`, `typecheck`, `format`, `check`, `security`, `license`, `coverage`, `update --outdated`.                                                |
-| `--apply`                        | Write the changes instead of only checking.                                           | `lint`, `typecheck`, `format`, `generate`, `check`, `clean`, `lock`, `add`, `remove`, `update`, `deploy`, `init`, `upgrade`, `watch`.          |
+| `--apply`                        | Write the changes instead of only checking.                                           | `lint`, `typecheck`, `format`, `generate`, `check`, `clean`, `add`, `remove`, `update`, `deploy`, `init`, `upgrade`, `watch`.                  |
 | `--diff`                         | Print the edits as a patch.                                                           | `lint`, `typecheck`, `format`, `generate`, `check`.                                                                                            |
 | `--here`                         | Scope to the current directory tree.                                                  | See [Scope shapes](scope-defaults.md#scope-shapes).                                                                                            |
 | `--offline`                      | No network. Builds use only what [`dx fetch`](fetch.md) or an earlier run downloaded. | `build`, `test`, `coverage`, `bench`, `run`, `fuzz`, `check`, `lint`, `typecheck`, `format`, `security`, `license`, `add`, `remove`, `update`. |
@@ -121,9 +119,9 @@ dx test //... --report junit=out/junit.xml --report failures=out/failures.json
 
 ## Output
 
-The default `text` output is for people. A failed command names an error code on stderr, and [`dx explain <code>`](explain.md) says what to do.
+The default `text` output is for people. A failed command names an error code on stderr. It then says why that happens, and a `next:` line says what to do.
 
-`--output json` prints one JSON object per line on stdout, and logs go to stderr. `dx completion` and `dx explain` print text only.
+`--output json` prints one JSON object per line on stdout, and logs go to stderr. An `error` event has an `explanation` of its `code` and a `next` step. `dx completion` prints text only.
 
 ```sh
 dx lint //... --output=json

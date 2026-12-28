@@ -34,6 +34,8 @@ Labels, patterns, files or directories; none means `//...`. See [Scope defaults]
 
 `--offline` passes `--repository_disable_download`, so a missing download fails the build.
 
+To work on a machine without network, install Bazel by hand and run `dx fetch` while the machine is online.
+
 `dx fetch` doesn't get the tools for `check`, `lint`, `typecheck`, `format` or `coverage`: run those once online first. `security`, `license` and `update` with `--offline` use the advisories and packages already on disk.
 
 ## Output

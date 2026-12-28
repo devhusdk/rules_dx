@@ -80,7 +80,7 @@ Init writes no `dx` tags, `security.toml` or `license.toml`; those are yours. Ev
 
 ## Import
 
-`dx init` moves an old build's packages into the one manifest per language that dx reads. It looks in every folder, and skips a language that already has its dx manifest. Without `--apply` it only names the files:
+`dx init` moves an old build's packages into the one manifest per language that dx reads. It looks in every folder, and skips a language that already has its dx manifest, naming the old files it did not read while that language has no lock. Without `--apply` it only names the files:
 
 ```text
 would import app/pom.xml, pom.xml into gradle/libs.versions.toml
@@ -345,7 +345,7 @@ See [Adopting rules_dx In An Existing Bazel Repo](../../adopting-existing-bazel.
 
 `dx init --apply` writes the flags to `.dx/bazelrc` and imports it from the top of your `.bazelrc` with `try-import %workspace%/.dx/bazelrc`. Commit it, so plain `bazel` on a fresh clone builds like CI. dx refreshes it before each command. [Bazel preset](https://devhusdk.github.io/rules_dx/docs/bazel-preset.html) lists every line.
 
-- The import adds `common --registry=https://bcr.bazel.build` unless you set one; see [Registries](lock.md#registries).
+- The import adds `common --registry=https://bcr.bazel.build` unless you set one; see [Registries](update.md#registries).
 - Opt out by commenting the import out.
 - `dx check` fails when a tracked `.bazelrc` imports the preset but `.dx/bazelrc` or `.dx/.gitattributes` is untracked or stale, or git tracks a file in `.cache/dx/`.
 - If your `.bazelrc` repeats preset lines or is a symlink, apply prints a note and adds no import.

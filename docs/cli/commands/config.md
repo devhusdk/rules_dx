@@ -159,50 +159,38 @@ Clippy tests use the root `clippy.toml`. Name biome files `biome.json` or `biome
 
 ## `dx config`
 
-Lists the config file each tool reads and the base dx writes under `.cache/dx/config/`.
+Copies a tool's shipped config so you can edit it, and shows what you changed. [`dx status --all`](status.md) lists the config file each tool reads.
 
 ```sh
-dx config
-dx config ruff
-dx config diff ruff
 dx config override ruff
-dx config --output json
+dx config diff ruff
 ```
 
 ```text
-dx config [<tool> | diff <tool> | override <tool>] [--output text|json]
+dx config diff <tool> | override <tool> [--output text|json]
 ```
 
-`<tool>` is a tool id such as `ruff` or `hlint`. It takes no scopes. The [global flags](README.md) work too.
+`<tool>` is a tool id such as `ruff` or `hlint`. The [global flags](README.md) work too.
 
-| Form                        | What it does                                                                                                                                                     |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dx config`                 | One line per tool your workspace uses.                                                                                                                           |
-| `dx config <tool>`          | Every file the tool reads: the root file, then the base.                                                                                                         |
-| `dx config diff <tool>`     | Unified diff from the base to your root file.                                                                                                                    |
-| `dx config override <tool>` | The only form that writes: copies the base to the root file, usually with a `dx: override of base <sha>` header. It replaces a file dx made, never one of yours. |
+| Form                        | What it does                                                                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `dx config diff <tool>`     | Unified diff from the base to your root file.                                                                                         |
+| `dx config override <tool>` | Copies the base to the root file, usually with a `dx: override of base <sha>` header. It replaces a file dx made, never one of yours. |
 
 `override` also fails for unused tools, tools whose root config dx doesn't read (such as `tsc`) and `vale` (edit `.vale.ini`).
 
 ### Output
 
-```text
-ruff  ruff.toml  override of .cache/dx/config/ruff/base.toml  edited
-taplo  -  dx base .cache/dx/config/taplo/base.toml
-```
-
-The columns are tool, root file (`-` if none), whether the file is an `override of <base>` or the tool uses `dx base <base>`, and `edited` when the file has the override header.
-
-With `--output json`, there is one `config_file` event per file with `tool`, `path`, `role` (`root` or `base`), `base`, `edited` and, for `diff`, `patch`. A failure is one `error` with code `config_failed`. Reports: none.
+`override` prints the file it wrote. `diff` prints the diff. With `--output json`, there is a `config_file` event with `tool`, `path`, `role` (`root`), `base`, `edited` and, for `diff`, `patch`. A failure is one `error` with code `config_failed`. Reports: none.
 
 ### Exit codes
 
-| Code | Meaning                                                                                                      |
-| ---- | ------------------------------------------------------------------------------------------------------------ |
-| `0`  | Success.                                                                                                     |
-| `1`  | `override` over your own root file, a missing base, or invalid `dx` tags in `MODULE.bazel`.                  |
-| `2`  | Usage error: unknown tool, `diff` with no root file, `override` for an unsupported tool, or wrong arguments. |
-| `36` | dx could not run git or read a file.                                                                         |
+| Code | Meaning                                                                                                                                      |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Success.                                                                                                                                     |
+| `1`  | `override` over your own root file, a missing base, or invalid `dx` tags in `MODULE.bazel`.                                                  |
+| `2`  | Usage error: a missing or extra word, an unknown tool, `diff` with no root file, or `override` for a tool whose root config dx doesn't read. |
+| `36` | dx could not run git or read a file.                                                                                                         |
 
 ## MODULE.bazel
 

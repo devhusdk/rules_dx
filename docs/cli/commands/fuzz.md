@@ -104,7 +104,9 @@ dx: fuzz_crash: //pkg:parser crashed
 next: run `dx run //pkg:parser_run -- --repro .cache/dx/fuzz/pkg/parser/crash-<hash>` to replay the crash.
 ```
 
-A runner that fails for another reason prints `dx: fuzz_failed: <runner> exited <code>`, and dx goes on with the next target. `dx explain fuzz_crash` and `dx explain fuzz_failed` say more.
+A runner that fails for another reason prints `dx: fuzz_failed: <runner> exited <code>`, and dx goes on with the next target.
+
+Ctrl-C makes dx exit `130`, start no further target and record no crash. An OCaml program killed with SIGKILL (often out of memory) isn't a crash.
 
 Crash files and the saved `corpus/` stay under `.cache/dx/fuzz/<package>/<name>/`, and the next run starts from that corpus (OCaml keeps none).
 

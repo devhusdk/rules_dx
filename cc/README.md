@@ -331,7 +331,9 @@ cc_bench(
 ```
 
 Google Benchmark comes with rules_dx. `<name>` is the test `dx bench` runs and
-`<name>_bin` the binary; it writes `dx-bench.json`.
+`<name>_bin` the binary; it writes `dx-bench.json`. A benchmark that calls
+`SkipWithError` fails the test, which prints its name and message.
+`SkipWithMessage` leaves it out and the test passes.
 
 ## API docs
 

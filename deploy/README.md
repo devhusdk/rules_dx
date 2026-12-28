@@ -53,7 +53,6 @@ See [`dx deploy`](../docs/cli/commands/deploy.md) for every flag.
 | Hackage               | [`hackage_deploy`](#hackage_deploy)                                            |
 | LuaRocks              | [`luarocks_deploy`](#luarocks_deploy)                                          |
 | Container registry    | [`oci_image_from_binary`](#oci_image_from_binary), [`oci_deploy`](#oci_deploy) |
-| Octopus Deploy        | [`octopus_deploy`](#octopus_deploy)                                            |
 | PyPI                  | [`pypi_deploy`](#pypi_deploy)                                                  |
 | Helm chart repository | [`helm_chart_deploy`](#helm_chart_deploy)                                      |
 | opam                  | [`opam_deploy`](#opam_deploy)                                                  |
@@ -801,36 +800,6 @@ Live: `OCI_PUBLISH_APPROVED=1`, `OCI_API_USER`, `OCI_API_TOKEN`. No `docker`
 needed, and only HTTPS registries work. A failing scan with `scan = "fail"` or
 missing signing with `sign = "required"` refuses. It prints
 `oci_deploy: pushed <registry>/<repository>:<tag>@sha256:...`.
-
-## octopus_deploy
-
-Push a package to Octopus Deploy and create a release.
-
-```starlark
-load("@rules_dx//deploy:defs.bzl", "octopus_deploy")
-
-octopus_deploy(
-    name = "octopus_demo",
-    channel = "Default",
-    deploy_to = ["Production"],
-    project = "octopus_demo",
-    registry_url = "https://octopus.example.com",
-    srcs = ":octopus_demo_package",
-)
-```
-
-- `srcs` (`<package>.<version>.tar.gz`), `project`, `registry_url`: required.
-  `OCTOPUS_URL` overrides the URL.
-- `channel` (default `Default`), `deploy_to` (environments), `space` (default
-  space; `OCTOPUS_SPACE` overrides).
-- `package`, `version`.
-
-The dry run stages `<name>-drop/` with `would-run.txt`, the API requests a live
-run sends.
-
-Live: `OCTOPUS_PUBLISH_APPROVED=1`, `OCTOPUS_API_TOKEN`. It uploads the package,
-creates the release and queues the deployments without waiting. An existing
-version fails (`FailIfExists`), also on a rerun after a later step failed.
 
 ## pypi_deploy
 

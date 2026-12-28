@@ -81,9 +81,9 @@ Unset `USE_BAZEL_VERSION`, which makes Bazelisk ignore `.bazelversion`.
 
 ## Exit codes
 
-| Code | Meaning                                                                                                                                                                                                            |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `0`  | Moved, or already current.                                                                                                                                                                                         |
-| `1`  | The pin can move (check), or the move was refused: a per-host lock entry, a `--registry` [not the repository's own](lock.md#registries), no Bazel that matches `.bazelversion`, or an override that did not merge. |
-| `2`  | Usage error.                                                                                                                                                                                                       |
-| `36` | A file could not be read or written, Bazel or the new `dx` could not build or start, or there's no `--to` and the registry can't be read.                                                                          |
+| Code | Meaning                                                                                                                                                                                                              |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Moved, or already current.                                                                                                                                                                                           |
+| `1`  | The pin can move (check), or the move was refused: a per-host lock entry, a `--registry` [not the repository's own](update.md#registries), no Bazel that matches `.bazelversion`, or an override that did not merge. |
+| `2`  | Usage error.                                                                                                                                                                                                         |
+| `36` | A file could not be read or written, Bazel or the new `dx` could not build or start, or there's no `--to` and the registry can't be read.                                                                            |

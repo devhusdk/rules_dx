@@ -56,11 +56,18 @@ tools: warn (unknown: no managed environment is selected in .cache/dx/setups/cur
 24 checks ok; run `dx status --all` to see every check
 ```
 
-With `--all` every check prints, followed by `config <tool>: <root file>` for each bound root config and `tools <family> <capability>: <tool>, ...` after your `skip_tools` and `+`/`-` edits.
+With `--all` every check prints, followed by a `config <tool>: <file>` line for each tool the workspace uses and `tools <family> <capability>: <tool>, ...` after your `skip_tools` and `+`/`-` edits.
+
+The config line names the file the tool reads: your root file, else the base under `.cache/dx/config/`. `edited` means the root file starts with the `dx: override of base <sha>` comment from [`dx config override`](config.md#dx-config):
+
+```text
+config ruff: ruff.toml  override of .cache/dx/config/ruff/base.toml  edited
+config taplo: .cache/dx/config/taplo/base.toml  dx base
+```
 
 `--capabilities` adds `capability <name>` lines. `--files` adds `file <path> <owns> <state>` lines, where `owns` is `whole`, `extends`, `keys`, `block`, `lines`, `pin` or `once`, and `state` is `current`, `stale`, `missing`, `absent`, `unreadable`, `unknown` or `yours` (never rewritten). `release.yml` is only listed when your repo has a `deployment` target outside `# dx:exclude` folders.
 
-JSON streams `command_started`, a `status` event per check (`name`, `severity`, `detail`, `hint`), then `command_finished`. `severity` is `warning`, `error`, or `info` for a passing check with `--all`, which also adds `config_file` (`tool`, `path`, `role`) and `tools` (`family`, `capability`, `tools`) events. `--capabilities` adds `capability` events (`name`, `source`, `availability`, `detail`, `flags`, `outputs`, `reports`, `scope_policy`, `effect`, `passthrough`), and `--files` adds `owned_file` events (`path`, `owns`, `state`).
+JSON streams `command_started`, a `status` event per check (`name`, `severity`, `detail`, `hint`), then `command_finished`. `severity` is `warning`, `error`, or `info` for a passing check with `--all`, which also adds `config_file` (`tool`, `path`, `role` `root` or `base`, `base`, `edited`) and `tools` (`family`, `capability`, `tools`) events. `--capabilities` adds `capability` events (`name`, `source`, `availability`, `detail`, `flags`, `outputs`, `reports`, `scope_policy`, `effect`, `passthrough`), and `--files` adds `owned_file` events (`path`, `owns`, `state`).
 
 A failed check emits `status_check_failed`, and a failed `--files` plan emits `init_failed`:
 

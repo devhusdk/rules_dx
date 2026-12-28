@@ -107,6 +107,10 @@ C++ and Rust dependencies build with MinGW, not MSVC, on Windows. To keep MSVC
 common --@rules_dx//go:windows_cgo=False
 ```
 
+A raw rules_go `go_binary` that depends on a rules_dx `go_library` fails on
+Windows with `Archive mode does not match`. Use the rules_dx `go_binary`, or add
+the line above.
+
 A platform of your own uses MinGW unless it sets
 `@llvm//constraints/windows/abi:msvc`.
 

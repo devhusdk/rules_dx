@@ -211,13 +211,6 @@
 	{
 		"off": "input",
 		"workflow": ".github/workflows/reusable-consumer.yml",
-		"input": "buf_breaking_on_pr",
-		"reason": "Only a repository with proto files needs it.",
-		"stays_off": true
-	},
-	{
-		"off": "input",
-		"workflow": ".github/workflows/reusable-consumer.yml",
 		"input": "deploy_dry_run",
 		"reason": "Only a repository that deploys needs it.",
 		"stays_off": true

@@ -101,13 +101,13 @@ dx bench --compare .cache/dx/bench/last.json
 dx bench --compare main --max-regression=20
 ```
 
-Compare runs of the same build mode. A file is a `dx-bench.json` or a merged `last.json`. Anything else is a branch name: dx downloads the newest `dx-bench-<platform>` artifact a workflow run on it uploaded. Set `GITHUB_TOKEN` or `GH_TOKEN`; the repository comes from `GITHUB_REPOSITORY` or `origin`. With `--offline` only a file works.
+Compare runs of the same build mode. A file is a `dx-bench.json` or a merged `last.json`. Anything else is a branch name: dx downloads the newest `dx-bench-<platform>` artifact a workflow run on it uploaded. Set `GITHUB_TOKEN` or `GH_TOKEN`; the repository comes from `GITHUB_REPOSITORY` or `origin`. Set `DX_BENCH_ARTIFACT_SUFFIX` when the artifact name ends in a suffix, such as `-second`. With `--offline` only a file works.
 
-A regression is slower than baseline by more than `<pct>` percent and by more than two standard deviations, or a `B/op`/`allocs/op` going from 0 to above 0. Each prints `bench_regression`.
+A regression is slower than baseline by more than `<pct>` percent and by more than two standard deviations, or a `B/op`/`allocs/op` going from 0 to above 0. Each prints `bench_regression`. With `--max-regression`, each result without a baseline prints a `no baseline` line on stderr. If the baseline has results but none of yours is among them, dx exits `1` with `bench_compare`.
 
 ## Output
 
-Text prints a table per target with `name`, `mean`, `stddev`, `unit` (plus `baseline` and `delta %` with a baseline). JSON has a `benchmark` event per target with `results` (`name`, `mean`, `stddev`, `unit`, `iterations`, and `baseline`, `delta_pct`). Both write `.cache/dx/bench/last.json`. There are no reports.
+Text prints a table per target with `name`, `mean`, `stddev`, `unit` (plus `baseline` and `delta %` with a baseline). JSON has a `benchmark` event per target with `results` (`name`, `mean`, `stddev`, `unit`, `iterations`, and `baseline`, `delta_pct`). A run that exits `0` writes `.cache/dx/bench/last.json`; a failed run keeps the previous one. There are no reports.
 
 A workspace without benchmarks exits `0` with `the workspace has no test tagged dx-bench`; a narrower scope without them fails with `no_tests`. Unbuildable ones are [skipped](build.md#skipped-targets).
 

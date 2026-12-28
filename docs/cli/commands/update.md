@@ -8,7 +8,7 @@ dx update --outdated  # list newer versions
 dx update --apply     # write the updates
 ```
 
-Review what `--apply` wrote with `git diff`, then run `dx check`. This is the only check that your lock files are current: `bazel build` and `dx check` don't look.
+Review what `--apply` wrote with `git diff`, then run `dx check`. This is the only check that your lock files are current: `bazel build` and `dx check` don't look. With no selector it also covers [`MODULE.bazel.lock`](#modulebazellock).
 
 dx works on [dependency sets](dependency-sets.md), each a lock file plus the manifests it locks. To move only some of them, name a set or a package:
 
@@ -20,6 +20,33 @@ dx update --pr crates
 ```
 
 `dx generate --apply` also writes `<set>.update`, `<set>.license` and `<set>.security` targets, so `bazel run //:crates.update -- --apply` updates one set.
+
+## MODULE.bazel.lock
+
+`dx update` with no selector checks the lock with `bazel mod deps --lockfile_mode=error` and writes nothing. `dx update --apply` runs `--lockfile_mode=update`. With selectors, `--apply` refreshes the lock only when it updated a set, and a check skips it. `--offline` skips it too.
+
+With no lock file, dx prints `not checked:` or `not updated:` with the command that creates it, and an `update_unchecked` notice in JSON. The exit code doesn't change.
+
+A stale lock, including `MODULE.bazel` errors Bazel reports the same way, fails with `lock_stale` and exit `1`. JSON otherwise reports `update_set_current` or `update_set_success`, `lock_failed` when Bazel can't check, or `update_failed` when it can't refresh.
+
+### Registries
+
+The lock records the registry of each module, so only registries the repository sets may write it: those in its root `.bazelrc` or an rc file it imports and commits (not `user.bazelrc` or git-ignored imports; if an outer repository ignores the whole workspace, only the workspace's own ignore rules count). With a registry from `~/.bazelrc`, the system `bazel.bazelrc`, the `BAZELRC` file, `user.bazelrc` or the command line, these commands stop, leave the lock alone and name the file and line:
+
+- `dx update --apply`, also through `--pr` (updated sets keep their changes)
+- `dx generate --apply`, and the generate step of `check --apply` and `init --apply`
+- `dx init --apply` before it refreshes the lock for a new `.bazelversion` (it restores `.bazelversion`)
+- `dx upgrade --apply`, before it writes
+
+No other command checks, so `dx build`, `dx test` or `bazel build` can still write such a registry into the lock unless `--lockfile_mode` is `error` or `off`.
+
+To fix it, add this to your repository's `.bazelrc`:
+
+```text
+common --registry=https://bcr.bazel.build
+```
+
+Bazel asks registries in order, so one in `~/.bazelrc` comes after yours. One in the system file, or in a `user.bazelrc` imported above your line, comes first: remove it, or list yours before it. Only `dx init --apply` adds the line for you, together with the preset import, when no `--registry` is set.
 
 ## Usage
 
@@ -102,12 +129,12 @@ With `-o json` you get `command_started`, one event per set and `command_finishe
 
 ## Exit codes
 
-| Code | Meaning                                                                                                                                                              |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`  | Success.                                                                                                                                                             |
-| `1`  | A set is unsupported or failed, a pending change without `--apply`, a failed lookup, an unused or missing dependency at `--fail-on`, or another operational failure. |
-| `2`  | Usage or scope error, an unknown set, or `invalid_config` for dependency sets dx can't load.                                                                         |
-| `36` | A read or write failure, a tool or `git` that can't start, or a registry dx can't reach.                                                                             |
+| Code | Meaning                                                                                                                                                                                           |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Success.                                                                                                                                                                                          |
+| `1`  | A set is unsupported or failed, a stale `MODULE.bazel.lock`, a pending change without `--apply`, a failed lookup, an unused or missing dependency at `--fail-on`, or another operational failure. |
+| `2`  | Usage or scope error, an unknown set, or `invalid_config` for dependency sets dx can't load.                                                                                                      |
+| `36` | A read or write failure, a tool or `git` that can't start, or a registry dx can't reach.                                                                                                          |
 
 A manifest dx can't parse, a dirty working tree (for `--pr`) and a refused GitHub request exit `1`.
 
@@ -119,7 +146,7 @@ dx update --outdated crates
 dx update --outdated github-actions bazel:.bazelversion
 ```
 
-`--outdated` reads registries and writes nothing. It skips yanked versions, prereleases, and path, git and workspace entries. Each line shows the command to apply it:
+`--outdated` reads registries and writes nothing. It skips yanked versions, prereleases, dist-tags such as `latest` or `next`, and path, git and workspace entries, and never lists a version older than your requirement allows. A failed publish-date request counts as a failed lookup. Each line shows the command to apply it:
 
 ```text
 <set>:<package> <current> -> <latest> (published <time>): <command>
@@ -136,10 +163,11 @@ What gets compared, where it isn't obvious:
 | `apt`        | Nothing. It pins a whole snapshot.                                                                                                |
 | `bazel`      | `bazel_dep` versions against the Bazel Central Registry, and `.bazelversion`. Skips overrides, and `rules_dx` (run `dx upgrade`). |
 | `cabal`      | `build-depends` at their freeze pin against Hackage. Skips packages that ship with GHC.                                           |
+| `go`         | With no tagged version, the proxy's `@latest`. A module with only prerelease tags is `unknown`.                                   |
 | `maven`      | `gradle/libs.versions.toml` against Maven Central. Stays on the same platform suffix, such as `-android` or `.jre8`.              |
 | `nuget`      | `PackageVersion` entries. Also lists versions that are in range.                                                                  |
 | `ruby`       | Versioned `gem` lines. Also lists versions in range.                                                                              |
-| `swiftpm`    | Pins against the newest GitHub tag.                                                                                               |
+| `swiftpm`    | Pins against the newest GitHub version tag, or `unknown` when there is none.                                                      |
 | `zig`, `fpm` | Dependencies pinned to a version tag, against their repository's tags.                                                            |
 
 ### Built-in selectors
@@ -199,7 +227,7 @@ For each set, dx resets the branch to the base, updates the chosen packages one 
 
 ### Auto-merge
 
-dx turns on squash auto-merge when your repository allows it and the base branch requires a status check or workflow. Otherwise the line says why not. Prereleases are never merged automatically, and for `0.x` a minor bump counts as major.
+dx turns on squash auto-merge when your repository allows it and the base branch requires a status check or workflow. Otherwise the line says why not. Prereleases are never merged automatically, and for `0.x` a minor bump counts as major. When dx can't turn auto-merge off on an open pull request, that pull request can still merge by itself: the line is an error that says why, and the exit code is `1`, or `36` for a network failure.
 
 ### Pull request text
 
@@ -253,28 +281,28 @@ A `set:package` and a version move that requirement to the new version. To decla
 
 Without `--apply`, it exits `0` if the version is already declared and `1` (`update drift`) if not.
 
-| Set              | Edit                                                                                                                   |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `bazel`          | `bazel_dep` and its `single_version_override` version, keeping patches and `# floor:` lines.                           |
-| `containers`     | The `oci.pull` digest.                                                                                                 |
-| `github-actions` | The commit SHA at every use of the action. A tag is resolved for you; `# v4` comments follow. `--offline` needs a SHA. |
-| `pins`           | Version, URLs and sha256 in `pins.json`. `pins:<path>#<archive>` moves one entry.                                      |
-| `cargo`          | Every manifest that declares the crate, keeping the operator. Other locked versions stay.                              |
-| `cabal`          | The `build-depends` bound, moving that package as far as the others allow. Otherwise update the whole set.             |
-| `composer`       | `composer.json` constraint, keeping the operator.                                                                      |
-| `cpan`           | The `cpanfile` `requires` line, keeping the operator.                                                                  |
-| `go`             | The `go.mod` `require` line and `go.sum`. The `go` line rises if needed.                                               |
-| `hex`            | The requirement in `mix.exs`, keeping the operator.                                                                    |
-| `julia`          | `[compat]` in `Project.toml`. See [julia](dependency-sets.md#julia).                                                   |
-| `maven`          | `gradle/libs.versions.toml`. Use `<set>:<group>:<artifact> <version>`.                                                 |
-| `npm`, `uv`      | `package.json` or `pyproject.toml`. An npm range becomes the exact version; `uv` keeps its operator.                   |
-| `nuget`          | `Directory.Packages.props`, keeping exact brackets.                                                                    |
-| `opam`           | The `.opam` `depends:`. See [opam](dependency-sets.md#opam).                                                           |
-| `pub`            | `pubspec.yaml`. See [pub](dependency-sets.md#pub).                                                                     |
-| `ruby`           | The Gemfile line.                                                                                                      |
-| `swiftpm`        | `from:` or `exact:` in `Package.swift`. See [swiftpm](dependency-sets.md#swiftpm).                                     |
+| Set              | Edit                                                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bazel`          | `bazel_dep` and its `single_version_override` version, keeping patches and `# floor:` lines.                                                |
+| `containers`     | The `oci.pull` digest.                                                                                                                      |
+| `github-actions` | The commit SHA at every use of the action. A tag is resolved for you; `# v4` comments follow. `--offline` needs a SHA.                      |
+| `pins`           | Version, URLs and sha256 in `pins.json`. `pins:<path>#<archive>` moves one entry.                                                           |
+| `cargo`          | Every manifest that declares the crate, keeping the operator. Other locked versions stay.                                                   |
+| `cabal`          | The `build-depends` bound, moving that package as far as the others allow. Otherwise update the whole set.                                  |
+| `composer`       | `composer.json` constraint, keeping the operator.                                                                                           |
+| `cpan`           | The `cpanfile` `requires` line, keeping the operator.                                                                                       |
+| `go`             | The `go.mod` `require` line and `go.sum`. The `go` line rises if needed.                                                                    |
+| `hex`            | The requirement in `mix.exs`, keeping the operator.                                                                                         |
+| `julia`          | `[compat]` in `Project.toml`. See [julia](dependency-sets.md#julia).                                                                        |
+| `maven`          | `gradle/libs.versions.toml`. Use `<set>:<group>:<artifact> <version>`.                                                                      |
+| `npm`, `uv`      | `package.json` or `pyproject.toml`. An npm range becomes the exact version; `uv` keeps its operator.                                        |
+| `nuget`          | `Directory.Packages.props`, keeping exact brackets.                                                                                         |
+| `opam`           | The `.opam` `depends:`. See [opam](dependency-sets.md#opam).                                                                                |
+| `pub`            | `pubspec.yaml`. A `>=a <b` range gets the new lower bound and, if needed, the next breaking upper bound. See [pub](dependency-sets.md#pub). |
+| `ruby`           | The Gemfile line.                                                                                                                           |
+| `swiftpm`        | `from:` or `exact:` in `Package.swift`. See [swiftpm](dependency-sets.md#swiftpm).                                                          |
 
-A requirement that isn't one plain version, such as `>=2,<3`, `1.2.*`, an `npm:` alias or a Git address, is refused with the line number. Change those by hand.
+A requirement that isn't one plain version, such as `>=2,<3`, `<3`, `>1`, `1.2.*`, an `npm:` alias or a Git address, is refused with the line number. Change those by hand. A pub `>=1.0.0 <2.0.0` range is the exception.
 
 After the edit dx refreshes the lock. If that fails, it keeps your edit, restores the lock and prints the next command. If another Bazel dependency needs a newer `bazel_dep` than you asked for, dx puts your files back and names that version. After `bazel`, `containers` or `github-actions` changes, review the diff and run `bazel build //...`.
 

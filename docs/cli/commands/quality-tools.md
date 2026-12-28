@@ -494,7 +494,7 @@ capnproto_library(
 )
 ```
 
-`/include` starts at the repo root, `include` at the package. `dx generate` can't find the library by the short path, so add `# gazelle:resolve capnproto /mp/proxy.capnp //include/mp` (for C++, `# gazelle:resolve cc mp/proxy.capnp.h //include/mp:mp_cc`). Import each schema one way, or lint can fail with `Duplicate ID`.
+`/include` starts at the repo root, `include` at the package. `dx generate` keeps the value and resolves imports and C++ `#include` lines by the shorter path. It doesn't add the attribute for you. Import each schema one way, or lint can fail with `Duplicate ID`.
 
 ## Docs and markup
 

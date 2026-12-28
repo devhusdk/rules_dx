@@ -220,9 +220,7 @@ fn install(tools: &Tools<'_>, env: Env<'_>, udid: &str, app: &str) -> Outcome {
         return Err(usage("the built .ipa or .app is missing"));
     }
     if has_extension(app, "app") {
-        return Ok(exit_byte(
-            tools.xcrun_inherit(&["simctl", "install", udid, app]),
-        ));
+        return tools.xcrun_inherit(&["simctl", "install", udid, app]);
     }
     if !has_extension(app, "ipa") {
         return Err(usage(format!("{app} is neither an .ipa nor an .app")));
@@ -236,12 +234,7 @@ fn install(tools: &Tools<'_>, env: Env<'_>, udid: &str, app: &str) -> Outcome {
         return Err(usage(format!("{app} holds no Payload/*.app bundle")));
     };
     let bundle_text = bundle.to_string_lossy();
-    Ok(exit_byte(tools.xcrun_inherit(&[
-        "simctl",
-        "install",
-        udid,
-        &bundle_text,
-    ])))
+    tools.xcrun_inherit(&["simctl", "install", udid, &bundle_text])
 }
 
 fn show(tools: &Tools<'_>, udid: &str) {
@@ -257,7 +250,7 @@ fn show(tools: &Tools<'_>, udid: &str) {
         let app = app.to_string_lossy();
         let mut args = vec!["-a", &app];
         args.extend(rest);
-        tools.run_program(OPEN, &args) == Some(0)
+        tools.run_program(OPEN, &args) == Ok(0)
     });
     if !shown {
         eprint_line(format_args!(
@@ -278,7 +271,7 @@ fn launch(tools: &Tools<'_>, udid: &str, cli: &Cli) -> Outcome {
     }
     args.extend([udid, &cli.bundle_id]);
     args.extend(cli.app_args.iter().map(String::as_str));
-    Ok(exit_byte(tools.xcrun_inherit_with(&args, env)))
+    tools.xcrun_inherit_with(&args, env)
 }
 
 #[inline]
@@ -291,7 +284,7 @@ pub fn run(tools: &Tools<'_>, cli: &Cli, env: Env<'_>) -> Outcome {
         "{PREFIX}: using {} (iOS {}, {udid})",
         simulator.name, simulator.version
     ));
-    let booted = exit_byte(tools.xcrun_inherit(&["simctl", "bootstatus", udid, "-b"]));
+    let booted = tools.xcrun_inherit(&["simctl", "bootstatus", udid, "-b"])?;
     if booted != 0 {
         return Ok(booted);
     }

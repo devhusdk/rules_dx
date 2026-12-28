@@ -224,7 +224,7 @@ A few limits:
 
 Cargo workspaces: `--apply` keeps root `[workspace]` `members` in step with the crates in the repo, adding new ones and dropping removed ones (globs stay), then runs `cargo update --workspace`. Crates in another workspace or module, vendored crates and excluded directories are left out. A submodule member that isn't checked out stays.
 
-`--apply` also writes an empty `BUILD.bazel` where a lock or workspace label needs one, and refreshes `MODULE.bazel.lock` (at the root, also `bazel mod tidy`). See [`dx lock`](lock.md#registries) if it rejects a `--registry`.
+`--apply` also writes an empty `BUILD.bazel` where a lock or workspace label needs one, and refreshes `MODULE.bazel.lock` (at the root, also `bazel mod tidy`). See [Registries](update.md#registries) if it rejects a `--registry`.
 
 Without `--apply`, each pending change prints a `run dx generate --apply` line and exits `1`, such as `dx: would create <lock>; ...`, `dx: MODULE.bazel.lock is stale: ...` or `dx: Cargo.toml members are out of date: <changes>; ...`.
 

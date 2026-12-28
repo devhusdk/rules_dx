@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use dx_apple_ops::run_macos::run;
-use dx_apple_ops::util::Output;
+use dx_apple_ops::util::{Cmd, Exit, Output, Runner as _, System};
 use dx_apple_ops::xcode::{DITTO, PLUTIL, Tools};
 use dx_apple_ops_fake::{Fake, args, env, fail, ok};
 use dx_test_scratch::{tempdir, write};
@@ -83,6 +83,62 @@ fn the_exit_code_of_the_app_is_kept() {
     assert_eq!(
         run(&tools(&fake), &args(&[&zipped]), &env(&[("TMPDIR", &tmp)])),
         Ok(7)
+    );
+}
+
+#[test]
+fn an_app_ended_by_a_signal_is_reported() {
+    let root = tempdir("macos-signal");
+    write(root.path(), "Ledger.zip", "PK").unwrap();
+    let zipped = root
+        .path()
+        .join("Ledger.zip")
+        .to_string_lossy()
+        .into_owned();
+    let tmp = root.path().to_string_lossy().into_owned();
+    let fake = Fake::new(|cmd| {
+        if cmd.program == DITTO {
+            std::fs::create_dir_all(PathBuf::from(&cmd.args[3]).join("Ledger.app")).unwrap();
+            ok("")
+        } else if cmd.program == PLUTIL {
+            ok("Ledger")
+        } else {
+            fail(-11, "")
+        }
+    });
+    let failure = run(&tools(&fake), &args(&[&zipped]), &env(&[("TMPDIR", &tmp)])).unwrap_err();
+    assert_eq!(failure.code, 139);
+    assert!(
+        failure
+            .message
+            .ends_with("Ledger.app/Contents/MacOS/Ledger was ended by signal 11"),
+        "{}",
+        failure.message
+    );
+}
+
+#[test]
+fn a_real_child_keeps_its_signal_and_a_start_error() {
+    let probe = dx_testing::process_probe();
+    let command = |program: String| Cmd {
+        args: args(&["--raise-signal=9"]),
+        env: Vec::new(),
+        program,
+    };
+    let ended = System.inherit(&command(probe.to_string_lossy().into_owned()));
+    assert!(matches!(ended, Ok(Exit::Signal(9))), "{ended:?}");
+    let unstarted = System.inherit(&command("/nope/app".to_owned()));
+    assert_eq!(unstarted.unwrap_err().kind(), std::io::ErrorKind::NotFound);
+    let tools = Tools {
+        developer_dir: None,
+        runner: &System,
+    };
+    let failure = tools.run_program("/nope/app", &[]).unwrap_err();
+    assert_eq!(failure.code, 127);
+    assert!(
+        failure.message.starts_with("cannot start /nope/app: "),
+        "{}",
+        failure.message
     );
 }
 

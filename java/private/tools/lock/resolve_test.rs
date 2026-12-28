@@ -813,6 +813,10 @@ mod tests {
                 "library x has no version, and no library has is_bom = \"true\": give x a version, or add the BOM that holds it",
             ),
             (
+                "[libraries]\ncompose-bom = { module = \"a:compose-bom\", version = \"1\" }\nx = { module = \"a:b\" }\n",
+                "library x has no version, and no library has is_bom = \"true\": add is_bom = \"true\" to compose-bom if it holds x, or give x a version",
+            ),
+            (
                 "[libraries]\nx = { module = \"a:b\", is_bom = \"true\" }\n",
                 "library x is a BOM and has no version",
             ),

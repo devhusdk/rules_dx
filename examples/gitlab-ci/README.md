@@ -33,7 +33,6 @@ include:
 
 | Input                  | What it does                                                                                                     |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `buf_breaking_on_pr`   | Default `false`. On merge requests, `check` also runs `dx lint --breaking-against`.                              |
 | `link_check_online`    | Default `false`. Outside merge requests, `check` also runs `dx lint --online //...`.                             |
 | `deploy_dry_run`       | Default `false`. Runs `dx deploy //...` as a dry run. Log in `reports/deploy.log`.                               |
 | `fuzz`                 | Default `false`. Runs `dx fuzz`. A crash fails the job and keeps `.cache/dx/fuzz` under `reports/`.              |

@@ -1062,6 +1062,13 @@ pub fn run(
         dx_atomic_fs::write_scratch(&scratch.set().join(name), &bytes)
             .map_err(|error| Error::new(format!("{name}: {error}")))?;
     }
+    let mut recorded = Inputs {
+        manifest: inputs.manifest.clone(),
+        members: inputs.members.clone(),
+        sources: inputs.sources.clone(),
+        state: Vec::new(),
+    }
+    .digests(scratch.set(), &toolchain)?;
     if let Some(wanted) = &upgrade {
         resolver.upgrade(&scratch, wanted)?;
     }
@@ -1099,13 +1106,13 @@ pub fn run(
         fs::remove_file(&path)
             .map_err(|error| Error::new(format!("{}: {error}", path.display())))?;
     }
-    lock.inputs = Inputs {
-        manifest: inputs.manifest,
-        members: inputs.members,
-        sources: inputs.sources,
-        state,
+    let written: Vec<PathBuf> = state.iter().map(|name| dir.join(name)).collect();
+    for (name, digest) in check::digests(&written)? {
+        if recorded.insert(name.clone(), digest).is_some() {
+            return Err(Error::new(format!("{name} is given twice")));
+        }
     }
-    .digests(dir, &toolchain)?;
+    lock.inputs = recorded;
     let text = lock.to_bytes();
     if old_text.as_deref() != Some(text.as_bytes()) {
         write(&lock_path, text.as_bytes())?;

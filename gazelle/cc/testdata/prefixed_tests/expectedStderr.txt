@@ -1,1 +1,1 @@
-test_shape.cpp includes <gtest/gtest.h> from the Bazel module googletest, which MODULE.bazel does not declare: run `dx add --apply bazel:googletest <version>`
+AreaTest.cpp includes <gtest/gtest.h> from the Bazel module googletest, which MODULE.bazel does not declare: run `dx add --apply bazel:googletest <version>`

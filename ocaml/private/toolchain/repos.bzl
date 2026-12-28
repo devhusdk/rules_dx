@@ -56,7 +56,7 @@ package(default_visibility = ["//visibility:public"])
 
 ocaml_dune_library(
     name = "{name}",
-    srcs = glob(["**"], exclude = ["**/BUILD", "**/BUILD.bazel"]),
+    srcs = glob(["**"], exclude = ["**/BUILD", "**/BUILD.bazel", "**/*:*", "**/*:*/**"]),
     deps = {deps},
     dune = "{dune}",
     libraries = {libraries},

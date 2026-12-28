@@ -42,6 +42,10 @@ To add another package and refresh the lock:
 dx add --apply hackage:containers
 ```
 
+`dx add` needs one `.cabal` file, beside `cabal.project`. When `packages` names
+folders, add the package to `build-depends` in the `.cabal` file of the folder
+instead, and run `dx generate --apply`. It refreshes the lock too.
+
 dx chooses from the packages that Hackage had at the `index-state:` of
 `cabal.project`. Without that line it uses the `index-state:` of
 `cabal.project.freeze`, and for the first lock the newest one.

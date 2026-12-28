@@ -75,12 +75,12 @@ JSON emits the events of `dx test` and a `coverage` event with the totals, such 
 
 ## Reports
 
-| Report     | Content                                                                               |
-| ---------- | ------------------------------------------------------------------------------------- |
-| `lcov`     | The coverage of all tests in LCOV, the line coverage format most coverage tools read. |
-| `sources`  | JSON with how dx counted each source file.                                            |
-| `results`  | JSON with every test result. See [Results report](test.md#results-report).            |
-| `failures` | JSON with what failed to build. See [Failures report](build.md#failures-report).      |
+| Report     | Content                                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------------------------- |
+| `lcov`     | LCOV, which most coverage tools read. The hits of tests that report the same path are added up in one record. |
+| `sources`  | JSON with how dx counted each source file.                                                                    |
+| `results`  | JSON with every test result. See [Results report](test.md#results-report).                                    |
+| `failures` | JSON with what failed to build. See [Failures report](build.md#failures-report).                              |
 
 With `--output json` and no `results` report, dx writes the results to `.cache/dx/results.json`. See [Reports](README.md#reports) for how to name a file.
 

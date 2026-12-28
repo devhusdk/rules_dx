@@ -1,8 +1,12 @@
 package avro
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"maps"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -24,14 +28,20 @@ func (t schemaTypes) imported() []string {
 	return slices.DeleteFunc(slices.Sorted(maps.Keys(t.used)), func(name string) bool { return t.defined[name] })
 }
 
-func parseSchema(content []byte) (schemaTypes, bool) {
+func parseSchema(content []byte) (schemaTypes, error) {
 	types := schemaTypes{defined: make(map[string]bool), used: make(map[string]bool)}
+	stripped := common.StripIDLComments(content, false)
 	var schema any
-	if json.Unmarshal(common.StripIDLComments(content, false), &schema) != nil {
-		return types, false
+	if err := json.Unmarshal(stripped, &schema); err != nil {
+		if syntax, ok := errors.AsType[*json.SyntaxError](err); ok {
+			before := stripped[:max(syntax.Offset-1, 0)]
+			line := bytes.Count(before, []byte("\n")) + 1
+			return types, fmt.Errorf("line %d column %d: %w", line, len(before)-bytes.LastIndexByte(before, '\n'), err)
+		}
+		return types, err
 	}
 	types.read(schema, "")
-	return types, true
+	return types, nil
 }
 
 func (t schemaTypes) read(schema any, namespace string) {
@@ -115,7 +125,7 @@ func idlTypes(content []byte) []string {
 }
 
 func definedTypes(content []byte) []string {
-	if types, ok := parseSchema(content); ok {
+	if types, err := parseSchema(content); err == nil {
 		return slices.Sorted(maps.Keys(types.defined))
 	}
 	return idlTypes(content)
@@ -123,5 +133,8 @@ func definedTypes(content []byte) []string {
 
 func typeNames(path string) ([]string, error) {
 	content, err := common.ReadOptional(path)
+	if err == nil && filepath.Ext(path) == ".avsc" && content != nil {
+		_, err = parseSchema(content)
+	}
 	return definedTypes(content), err
 }

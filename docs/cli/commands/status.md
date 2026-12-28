@@ -20,7 +20,7 @@ dx status [--all] [--capabilities] [--files] [--output text|json]
 
 | Flag                             | What it does                                                                                                                                     |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--all`                          | Also shows the checks that pass, the tool configs dx binds and the tools of each language.                                                       |
+| `--all`                          | Also shows the checks that pass, the config each tool reads and the tools of each language.                                                      |
 | `--capabilities`                 | Adds one capability record per command and one for `workspace:tools`.                                                                            |
 | `--files`                        | Adds one record per file `dx init` writes: its path, what dx owns (`whole`, `extends`, `keys`, `block`, `lines`, `pin` or `once`) and its state. |
 | `-o, --output text\|json`        | Choose the output format.                                                                                                                        |
@@ -80,13 +80,14 @@ With `--all`, text prints one line for every check:
 toolchain.rust: ok (declared: rust 1.99.1 in MODULE.bazel) hint: bazel build //...
 ```
 
-After the checks, `--all` prints the bound root tool configs:
+After the checks, `--all` prints the config each tool reads:
 
 ```text
-config ruff: ruff.toml
+config ruff: ruff.toml  override of .cache/dx/config/ruff/base.toml  edited
+config taplo: .cache/dx/config/taplo/base.toml  dx base
 ```
 
-One `config <tool>: <root file>` line follows for each tool of a detected family whose root config file exists; dx binds that file for the tool. One `tools <family> <capability>: <tool>, ...` line follows for each detected, enabled family and capability that has tools, after `skip_tools` and the `+`/`-` edits in `MODULE.bazel`.
+One `config <tool>: <file>` line follows for each tool your workspace uses. The file is the root config file when there is one, else the base dx writes under `.cache/dx/config/`. `override of <base>` means your root file replaces the base. `dx base` means the tool reads the base itself. `edited` means the root file starts with the `dx: override of base <sha>` comment of [`dx config override`](config.md#dx-config). One `tools <family> <capability>: <tool>, ...` line follows for each detected, enabled family and capability that has tools, after `skip_tools` and the `+`/`-` edits in `MODULE.bazel`.
 
 With `--capabilities`, text adds one `capability <name>` line per command.
 
@@ -96,7 +97,7 @@ When a GitHub repo has no `.github/workflows/release.yml`, `--files` asks Bazel 
 
 JSON streams `command_started`, one `status` event per check it shows (`name`, `severity`, `detail`, `hint`), where `severity` is `warning` or `error`, or `info` with `--all` for a check that is ok, then `command_finished`. With `--capabilities` it adds one `capability` event per command (`name`, `source`, `availability`, `detail`, `flags`, `outputs`, `reports`, `scope_policy`, `effect`, `passthrough`). `source` is `cli-grammar` or `workspace-record`. `availability` is `available`, `unavailable` or `unknown`.
 
-With `--all`, JSON adds one `config_file` event (`tool`, `path`, `role` `root`) per bound root config, and one `tools` event (`family`, `capability`, `tools`) per line above, before any `capability` events.
+With `--all`, JSON adds one `config_file` event (`tool`, `path`, `role` `root` or `base`, `base`, `edited`) per config line above, and one `tools` event (`family`, `capability`, `tools`) per line above, before any `capability` events.
 
 With `--files` JSON adds one `owned_file` event per file (`path`, `owns`, `state`).
 

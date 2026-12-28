@@ -25,7 +25,7 @@ load(":quality.bzl", "QUALITY_SUBJECTS")
 
 visibility(["//..."])
 
-TESTS = ["build_test", "coverage_test", "cross_test", "empty_test", "fail_test", "format_error_test", "format_test", "identical_test", "lint_error_test", "lint_test", "lock_test", "pass_test", "runfiles_test"]
+TESTS = ["build_test", "coverage_test", "cross_test", "early_exit_test", "empty_test", "fail_test", "format_error_test", "format_test", "identical_test", "lint_error_test", "lint_test", "lock_test", "pass_test", "runfiles_test"]
 
 _QUALITY_TESTS = {
     "format": ["format_test", "format_error_test"],
@@ -597,6 +597,13 @@ def dx_typecheck_error_test(name, lang, target, source, rule, line, size = "smal
 
 def dx_conformance_fail_test(name, subject, text, args = [], cases = {}, size = "small", **kwargs):
     """Checks that the test subject, run with args, fails and prints text, and that its report maps each `class#name` to the status and message in cases."""
+    _subject_test(name, "fail", subject, text, args, cases, {}, size, kwargs)
+
+def dx_conformance_early_exit_test(name, subject, text = "", args = [], env = {}, size = "small", **kwargs):
+    """Checks that the test subject, run with args and env, passes, and with EXIT_EARLY set exits with 0 before its tests ended, does not pass and prints text."""
+    _subject_test(name, "early_exit", subject, text, args, {}, env, size, kwargs)
+
+def _subject_test(name, mode, subject, text, args, cases, env, size, kwargs):
     _coverage_off_subject(
         name = name + "_subject",
         subject = subject,
@@ -608,7 +615,7 @@ def dx_conformance_fail_test(name, subject, text, args = [], cases = {}, size = 
         name = name,
         runner = _RUNNER,
         data = [":" + name + "_subject"],
-        env = _env("fail", ":" + name + "_subject", text, "{case}") | ({"DX_CONFORMANCE_ARGS": " ".join(args)} if args else {}) | ({
+        env = env | _env(mode, ":" + name + "_subject", text, "{case}") | ({"DX_CONFORMANCE_ARGS": " ".join(args)} if args else {}) | ({
             "DX_CONFORMANCE_CASES": "\n".join(sorted(["%s %s" % case for case in cases.items()])),
         } if cases else {}),
         size = size,
@@ -641,10 +648,22 @@ def empty_error(empty, runs):
         return "empty is set but empty_test is not applicable"
     return ""
 
-def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", empty = {}, identical = {}, lock = {}, runfiles = {}, quality = {}, not_applicable = {}, build_tools = {}, cross_runfile = "", cross_runfile_platforms = {}, cross_platforms = "//tools/platforms:", size = "small", **kwargs):
+def early_exit_error(early_exit, runs):
+    """Returns what is wrong with the early_exit argument of a suite, or an empty string."""
+    unknown = [key for key in early_exit if key not in ["args", "subject", "text"]]
+    if unknown:
+        return "early_exit has unknown key %r" % unknown[0]
+    if runs and not early_exit.get("subject"):
+        return "early_exit_test needs an early_exit subject, or a not_applicable entry"
+    if early_exit and not runs:
+        return "early_exit is set but early_exit_test is not applicable"
+    return ""
+
+def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", empty = {}, identical = {}, lock = {}, runfiles = {}, quality = {}, not_applicable = {}, build_tools = {}, cross_runfile = "", cross_runfile_platforms = {}, cross_platforms = "//tools/platforms:", size = "small", early_exit = {}, **kwargs):
     """Declares the conformance tests of one language.
 
     empty holds the subject, a test target that loads its framework and has no test case, the args to run it with, and the text it prints when that differs from EMPTY_TEXT.
+    early_exit holds the subject, a test target whose test code exits with 0 before the run ended, the args to run it with, and any text it prints.
     identical holds the arguments of the rebuilt_identical_test of the suite: more targets than binary to build twice, compiles or compiles_nothing,
     tools, given_toolchains and unstable_mnemonics, and rule for a rebuilt_identical_rule that sees the actions of another aspect.
     quality holds the clean and dirty fixtures. The error tests also run over the check targets of the dirty ones.
@@ -685,6 +704,10 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
         fail("%s: %s" % (lang, error))
     empty_compatible = _compatible_with(lang, "empty_test", not_applicable)
     error = empty_error(empty, empty_compatible != ["@platforms//:incompatible"])
+    if error:
+        fail("%s: %s" % (lang, error))
+    early_exit_compatible = _compatible_with(lang, "early_exit_test", not_applicable)
+    error = early_exit_error(early_exit, early_exit_compatible != ["@platforms//:incompatible"])
     if error:
         fail("%s: %s" % (lang, error))
     prefix = name + "_" if name else ""
@@ -743,7 +766,7 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
     }
     _manifest(
         name = prefix + "manifest",
-        entries = json.encode(_entries(lang, {t: "//%s:%s%s" % (native.package_name(), prefix, t) for t in TESTS if (lock or t != "lock_test") and (runfiles or t != "runfiles_test") and (twice or t != "identical_test") and (empty or t != "empty_test") and (t in quality_labels or t not in _QUALITY_TESTS["lint"] + _QUALITY_TESTS["format"])}, not_applicable)),
+        entries = json.encode(_entries(lang, {t: "//%s:%s%s" % (native.package_name(), prefix, t) for t in TESTS if (lock or t != "lock_test") and (runfiles or t != "runfiles_test") and (twice or t != "identical_test") and (empty or t != "empty_test") and (early_exit or t != "early_exit_test") and (t in quality_labels or t not in _QUALITY_TESTS["lint"] + _QUALITY_TESTS["format"])}, not_applicable)),
         visibility = ["//:__subpackages__"],
     )
     for test, (subject, mode, text) in runs.items():
@@ -788,6 +811,17 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
             subject = empty["subject"],
             target_compatible_with = empty_compatible,
             text = empty.get("text", EMPTY_TEXT),
+            **kwargs,
+        )
+
+    if early_exit:
+        dx_conformance_early_exit_test(
+            name = prefix + "early_exit_test",
+            size = size,
+            args = early_exit.get("args", []),
+            subject = early_exit["subject"],
+            target_compatible_with = early_exit_compatible,
+            text = early_exit.get("text", ""),
             **kwargs,
         )
 

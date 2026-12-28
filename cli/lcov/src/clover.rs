@@ -43,7 +43,7 @@ pub fn clover_to_lcov(xml: &str) -> Result<String, LcovError> {
     if files.is_empty() {
         return Err(clover_error("no file elements"));
     }
-    Ok(line_records(&files))
+    Ok(line_records(files))
 }
 
 fn clover_error(what: &str) -> LcovError {

@@ -12,8 +12,8 @@ python_library(
 )
 
 python_test(
-    name = "test_b",
-    srcs = ["test_b.py"],
+    name = "b_test",
+    srcs = ["b_test.py"],
     imports = [".."],
     deps = [
         ":tests",

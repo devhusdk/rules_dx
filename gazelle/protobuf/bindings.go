@@ -363,7 +363,7 @@ func (l *protoLang) bindingImports(c *config.Config, r *rule.Rule, f *rule.File)
 		return specs
 	}
 	for _, src := range common.LocalSources(f, lib, "srcs") {
-		stem := importPath(lib, f.Pkg, path.Join(f.Pkg, strings.TrimSuffix(src, path.Ext(src))))
+		stem := common.ImportPath(lib, f.Pkg, path.Join(f.Pkg, strings.TrimSuffix(src, path.Ext(src))))
 		module := strings.NewReplacer("-", "_", "/", ".").Replace(stem)
 		addClasses := func(file File, classes []string) {
 			for _, class := range classes {

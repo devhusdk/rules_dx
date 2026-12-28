@@ -9,8 +9,8 @@ python_library(
 )
 
 python_test(
-    name = "test_name",
-    srcs = ["test_name.py"],
+    name = "name_test",
+    srcs = ["name_test.py"],
     imports = [".."],
     deps = [
         ":other",

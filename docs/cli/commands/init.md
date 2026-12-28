@@ -100,7 +100,7 @@ Init writes no `dx` tags in `MODULE.bazel`, and no `security.toml` or `license.t
 
 ## Import
 
-`dx init` moves the packages of an old build into the one manifest per language that dx reads. It looks for the old files in every folder. A language that has its dx manifest already is skipped. For npm, Yarn and Bun projects the [lock](#npm-yarn-and-bun-locks) decides instead.
+`dx init` moves the packages of an old build into the one manifest per language that dx reads. It looks for the old files in every folder. A language that has its dx manifest already is skipped, and `dx init` names the old files it did not read while that language has no lock. For npm, Yarn and Bun projects the [lock](#npm-yarn-and-bun-locks) decides instead.
 
 Some manifests are scripts, such as a `Gemfile`. dx reads only the plain form of these files. A file with variables, loops or conditions is imported too: dx writes the plain file, and keeps yours under a new name, such as `Gemfile.old`.
 
@@ -161,6 +161,7 @@ dx: app/build.gradle: build plugins: org.springframework.boot; use a Bazel rule 
 - dx compiles your code as Java 17, whatever version the old build names. For a newer one, up to 25, add a line such as `build --java_language_version=21` to `.bazelrc`.
 - dx takes the versions that Gradle, Maven or sbt picks for you, such as those of a BOM (a list of versions that a project imports).
 - A folder with both a `build.gradle` and a `pom.xml` is read as a Gradle project.
+- A `gradle/libs.versions.toml` that you already have keeps its lines. While there is no `maven_install.json`, dx still reads your Gradle builds, adds the libraries that the catalog lacks and marks the BOMs that they use. The old file then becomes `gradle/libs.versions.toml.old`.
 - dx reads your `~/.m2/settings.xml`, the `gradle.properties` and init scripts in your Gradle home, and the global settings and `repositories` in `~/.sbt`.
 - dx names each repository other than Maven Central. The lock reads Maven Central. When the catalog lists a library of `androidx`, `com.android`, `com.google.android` or `com.google.firebase`, it also reads `https://maven.google.com`. When the name of a library has the word `gradle` in it, as in `jmh-gradle-plugin`, it takes what those repositories do not have from the Gradle plugin portal, `https://plugins.gradle.org/m2`. For any other repository, [list it in `MODULE.bazel`](https://github.com/devhusdk/rules_dx/blob/main/java/README.md#other-maven-repositories).
 - Projects that build plugins for Gradle or sbt, such as `buildSrc`, are not imported. Neither are the libraries of Scala.js and Scala Native projects. dx builds your Scala code for the JVM, with Scala 2.13 unless you [choose another version](https://github.com/devhusdk/rules_dx/blob/main/scala/README.md#scala-versions).
@@ -532,7 +533,7 @@ missing or out of date. Plain `bazel` skips the import while the file does not e
 
 - With the import, dx adds `common --registry=https://bcr.bazel.build`, unless the repository
   already sets a `--registry` of its own. A registry in your own `~/.bazelrc` then comes last. See
-  [Registries](lock.md#registries).
+  [Registries](update.md#registries).
 - Opt out of the preset by commenting its import out (`# try-import ...`); the
   file may then be deleted. The import is added only when no line, active or
   commented, names `.dx/bazelrc`.

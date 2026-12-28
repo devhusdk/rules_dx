@@ -1,6 +1,7 @@
 package rust
 
 import (
+	"bytes"
 	"fmt"
 	"path"
 	"regexp"
@@ -111,6 +112,9 @@ var (
 
 func binariesUsed(content []byte) binaryUse {
 	var use binaryUse
+	if !bytes.Contains(content, []byte("CARGO_BIN_EXE_")) && !bytes.Contains(content, []byte("cargo_bin")) {
+		return use
+	}
 	name := func(found []byte, computed bool) {
 		if computed {
 			use.computed = true

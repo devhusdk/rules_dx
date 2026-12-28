@@ -69,7 +69,8 @@ mod scope_exclude_tests {
         assert_eq!(
             err,
             format!(
-                "dx: invalid_config: pkg/BUILD.bazel:1: dx does not know `# dx:excluded`; write `# dx:exclude` to exclude the folder\n{}\n",
+                "dx: invalid_config: pkg/BUILD.bazel:1: dx does not know `# dx:excluded`; write `# dx:exclude` to exclude the folder\n{}\n{}\n",
+                ErrorCode::InvalidConfig.explanation(),
                 ErrorCode::InvalidConfig.next()
             )
         );

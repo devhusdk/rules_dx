@@ -17,7 +17,6 @@ use crate::resolve::exclude::without_checks;
 use core::str;
 use dx_adopt::dependency_sets;
 use dx_ecosystems::UpdateSet;
-use dx_error::code::ErrorCode;
 use dx_module_bazel::IgnoredDirs;
 use dx_path::bazel_package;
 use dx_process::rc;
@@ -409,15 +408,6 @@ fn update_set_hints(declared: &[String], current: &str) -> Vec<String> {
     prefixed(&names, current)
 }
 
-fn error_code_hints(current: &str) -> Vec<String> {
-    let names: Vec<&str> = ErrorCode::ALL
-        .iter()
-        .copied()
-        .map(ErrorCode::name)
-        .collect();
-    prefixed(&names, current)
-}
-
 fn slot_candidates(
     command: Command,
     prior: &[String],
@@ -431,7 +421,6 @@ fn slot_candidates(
             FirstSlot::UpdateSets => update_set_hints(declared, current),
             FirstSlot::WatchTasks => prefixed(dx_adopt::WATCHABLE_COMMANDS, current),
             FirstSlot::CompletionShells => prefixed(COMPLETION_SHELLS, current),
-            FirstSlot::ErrorCodes => error_code_hints(current),
         }
     } else {
         Vec::new()
@@ -626,14 +615,6 @@ mod tests {
                     assert_eq!(fixed, want, "{command:?}");
                     assert!(!labels, "{command:?}");
                 }
-                Command::Explain => {
-                    assert!(fixed.contains(&String::from("lock_stale")), "{fixed:?}");
-                    assert!(
-                        fixed.iter().all(|name| ErrorCode::parse(name).is_some()),
-                        "{fixed:?}"
-                    );
-                    assert!(!labels, "{command:?}");
-                }
                 Command::Update | Command::Add | Command::Remove => {
                     let mut want: Vec<String> = declared
                         .iter()
@@ -648,7 +629,6 @@ mod tests {
                     assert_eq!(labels, *command == Command::Update, "{command:?}");
                 }
                 Command::Clean
-                | Command::Lock
                 | Command::Init
                 | Command::Upgrade
                 | Command::Status
@@ -687,12 +667,7 @@ mod tests {
             (Vec::new(), true)
         );
         let one = vec![String::from("//a:one")];
-        for command in [
-            Command::Sync,
-            Command::Completion,
-            Command::Deploy,
-            Command::Explain,
-        ] {
+        for command in [Command::Sync, Command::Completion, Command::Deploy] {
             assert_eq!(
                 slot_candidates(command, &one, "", &[]),
                 (Vec::new(), false),

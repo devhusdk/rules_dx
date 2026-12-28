@@ -31,7 +31,7 @@ pub use audit_lock_files::{lock_lines, scope_gaps};
 pub use audit_reports::audit_clean_code;
 pub use audit_secrets::{SecretsScan, excluded_dirs, run_secrets};
 pub use audit_thresholds::{load_license_policy, tier_for_roots};
-pub use package_origins::{origin_of_addition, package_origins};
+pub use package_origins::{lock_packages, origin_of_addition, package_origins, version_files};
 
 #[cfg(test)]
 use audit_locks::parse_locked_for_configured;
@@ -132,13 +132,14 @@ fn load_audit(
         &invocation.bazel_startup_options,
         &registry,
         effective,
-        modules.is_some(),
+        matches!(modules, Ok(Some(_))),
     )?;
     let mut configured_sets: Vec<ResolvedSet> = mem::take(&mut chosen.selected)
         .into_iter()
         .map(|target| target.set)
         .collect();
-    configured_sets.extend(modules);
+    let unchecked_modules = modules.as_ref().err().copied();
+    configured_sets.extend(modules.ok().flatten());
     let is_in_run = |set: &DependencySet| configured_sets.iter().any(|run| run.name == set.name);
     let mut broken = Vec::new();
     let mut members = Vec::new();
@@ -182,6 +183,9 @@ fn load_audit(
     }
     found.broken.extend(broken);
     note_gaps(&chosen, &mut found.unchecked);
+    if let Some(reason) = unchecked_modules {
+        found.unchecked.add_modules(reason);
+    }
     let go_builds = read_go_builds(
         workspace,
         query_runner,

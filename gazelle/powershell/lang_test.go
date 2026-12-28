@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
@@ -103,6 +104,47 @@ func TestGenerateLibraryShipsDotSourcedHelpers(t *testing.T) {
 	}
 	if got := common.MustAs[common.ImportSet](result.Imports[0]).Names; strings.Join(got, ",") != "Shared" {
 		t.Errorf("library imports = %v; want the helpers' imports without the library's own module", got)
+	}
+}
+
+func TestGenerateFollowsSymlinksInADotSourcedFolder(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "pkg", "greet")
+	regular := treetest.Write(t, dir, map[string]string{
+		"Greet.psm1":        "Get-ChildItem $PSScriptRoot/Public/*.ps1 | ForEach-Object { . $_ }\n",
+		"BUILD.bazel":       "",
+		"shared/Linked.ps1": "function Get-Linked { 'hi' }\n",
+		"Public/Plain.ps1":  "function Get-Plain { 'hi' }\n",
+		"Root.ps1":          "function Get-Root { 'hi' }\n",
+	})
+	if err := os.Symlink(filepath.Join(dir, "shared", "Linked.ps1"), filepath.Join(dir, "Public", "Linked.ps1")); err != nil {
+		t.Fatal(err)
+	}
+	c := &config.Config{RepoRoot: root}
+	lang := NewLanguage()
+	result := lang.GenerateRules(language.GenerateArgs{Config: c, Dir: dir, Rel: "pkg/greet", RegularFiles: regular})
+	if common.MustAs[*pwshLang](lang).Failed() {
+		t.Fatal("generation failed")
+	}
+	if got, want := names(result), "powershell_library:greet:Greet.psm1+Public/Linked.ps1+Public/Plain.ps1"; got != want {
+		t.Fatalf("rules = %s, want %s", got, want)
+	}
+}
+
+func TestGenerateFailsOnADotSourcedFolderItCannotRead(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "pkg", "greet")
+	regular := treetest.Write(t, dir, map[string]string{
+		"Greet.psm1": "Get-ChildItem $PSScriptRoot/Public/*.ps1 | ForEach-Object { . $_ }\n",
+	})
+	loop := filepath.Join(dir, "Public")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	lang := NewLanguage()
+	lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: dir, Rel: "pkg/greet", RegularFiles: regular})
+	if !common.MustAs[*pwshLang](lang).Failed() {
+		t.Fatal("generation passed without the folder's scripts")
 	}
 }
 
@@ -357,5 +399,25 @@ func TestGenerateShipsTheFilesAManifestNames(t *testing.T) {
 	}
 	if got := common.MustAs[common.ImportSet](result.Imports[0]).Names; strings.Join(got, ",") != "Shared" {
 		t.Errorf("library imports = %v", got)
+	}
+}
+
+func TestGenerateReadsUTF16ScriptsByTheirByteOrderMark(t *testing.T) {
+	text := "Import-Module Shared\n"
+	for name, unit := range map[string]func(uint16) []byte{
+		"little endian": func(u uint16) []byte { return []byte{byte(u), byte(u >> 8)} },
+		"big endian":    func(u uint16) []byte { return []byte{byte(u >> 8), byte(u)} },
+	} {
+		var content []byte
+		for _, u := range utf16.Encode([]rune("\ufeff" + text)) {
+			content = append(content, unit(u)...)
+		}
+		result := generateArgs(t, NewLanguage(), "pkg/greet", nil, map[string]string{"Greet.psm1": string(content)})
+		if len(result.Imports) != 1 {
+			t.Fatalf("%s: generated %d rules, want one", name, len(result.Imports))
+		}
+		if got := common.MustAs[common.ImportSet](result.Imports[0]).Names; strings.Join(got, ",") != "Shared" {
+			t.Errorf("%s: imports = %v, want Shared", name, got)
+		}
 	}
 }

@@ -14,7 +14,6 @@ pub fn sync_preset(invocation: &Invocation, tree: &SourceTree, err: &mut dyn Wri
             | Command::Status
             | Command::Upgrade
             | Command::Completion
-            | Command::Explain
             | Command::Worktree
     ) || !workspace.join("MODULE.bazel").is_file()
     {
@@ -82,7 +81,6 @@ mod tests {
             "status",
             "upgrade",
             "completion",
-            "explain",
             "worktree",
         ] {
             let scratch = workspace(true);

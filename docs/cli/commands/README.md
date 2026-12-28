@@ -47,7 +47,6 @@ the flags of every command on one page.
 - [`dx format`](quality.md): check or rewrite formatting.
 - [`dx check`](check.md): run generate, format, lint and typecheck in order.
 - [`dx clean`](clean.md): reset the rebuildable state in `.cache/dx`.
-- [`dx lock`](lock.md): check that `MODULE.bazel.lock` is current, or update it with `--apply`.
 - [`dx generate`](generate.md): update BUILD files with Gazelle.
 - [`dx sync`](sync.md): select the tools and generated sources, and refresh the IDE files.
 - [`dx security`](audit.md): run the security audit.
@@ -60,14 +59,13 @@ the flags of every command on one page.
 - [`dx init`](init.md): set up a workspace.
 - [`dx status`](status.md): report workspace status.
 - [`dx completion`](completion.md): print shell completions.
-- [`dx explain`](explain.md): say what an error code means and what to run next.
 - [`dx upgrade`](upgrade.md): move the rules_dx version.
 - [`dx watch`](watch.md): rebuild on changes.
 - [`dx worktree`](worktree.md): lease warm checkout slots for agents.
-- [`dx config`](config.md): list each tool's root config file, its base and whether you edited it.
+- [`dx config`](config.md): copy a tool's config to edit it, and show what you changed.
 
 Most commands that take `--apply` only check until you add it.
-For airgapped hosts, see [Offline Bundle](offline-bundle.md).
+To work without network, see [Offline builds](fetch.md#offline-builds).
 
 ## Scopes
 
@@ -112,7 +110,7 @@ pages list the rest.
 | `-o`, `--output text\|json`      | Output format. See [Output](#output).                                                                  | Every command except `completion` and `explain`.                                                                                               |
 | `--report <format>=<dest>`       | Write a report file. Repeatable.                                                                       | `build`, `test`, `coverage`, `lint`, `typecheck`, `check`, `security`, `license`.                                                              |
 | `--fail-on info\|warning\|error` | Lowest finding severity that fails the run. Default `warning`.                                         | `lint`, `typecheck`, `format`, `check`, `security`, `license`, `coverage`, `update --outdated`.                                                |
-| `--apply`                        | Write the changes instead of only checking.                                                            | `lint`, `typecheck`, `format`, `generate`, `check`, `lock`, `add`, `remove`, `update`, `deploy`, `init`, `upgrade`, `worktree`.                |
+| `--apply`                        | Write the changes instead of only checking.                                                            | `lint`, `typecheck`, `format`, `generate`, `check`, `add`, `remove`, `update`, `deploy`, `init`, `upgrade`, `worktree`.                        |
 | `--diff`                         | Print the edits as a patch.                                                                            | `lint`, `typecheck`, `format`, `generate`, `check`.                                                                                            |
 | `--here`                         | Scope to the current directory tree.                                                                   | See [Scope shapes](scope-defaults.md#scope-shapes).                                                                                            |
 | `--offline`                      | Use no network. Commands that build use only what [`dx fetch`](fetch.md) or an earlier run downloaded. | `build`, `test`, `coverage`, `bench`, `run`, `fuzz`, `check`, `lint`, `typecheck`, `format`, `security`, `license`, `add`, `remove`, `update`. |
@@ -150,8 +148,8 @@ dx test //... --report junit=out/junit.xml --report failures=out/failures.json
 
 `--output text` prints for people. It is the default.
 
-A failed command names an error code on stderr. [`dx explain <code>`](explain.md)
-says what it means and what to run next.
+A failed command names an error code on stderr. It then says why that happens,
+and a `next:` line says what to do.
 
 `--output json` prints one JSON object per line on stdout. Logs go to stderr.
 
@@ -171,12 +169,13 @@ dx lint //... --output=json
   workspace has its absolute path.
 - An `error` event has an `exit_code` when a program dx ran failed: the exit code
   of that program. The one of dx is in `command_finished`.
+- An `error` event has an `explanation` of its `code` and a `next` step.
 - Accept added fields and any `minor`. Reject a `major` you do not know.
 
 The schema is
 [`cli/output/schema/events.schema.json`](https://github.com/devhusdk/rules_dx/blob/main/cli/output/schema/events.schema.json).
 
-`dx completion` and `dx explain` print text only.
+`dx completion` prints text only.
 
 When a coding agent runs dx, the default output is `json`. dx sees an agent
 when one of these is set to a non-empty value: `CLAUDECODE`,

@@ -140,15 +140,25 @@ rust_test(
     ],
 )
 
+rust_binary(
+    name = "stage_of_given_recipes",
+    testonly = True,
+    srcs = ["src/bin/stage.rs"],
+    crate_root = "src/bin/stage.rs",
+    deps = ["//cli/path_resolve:dx_path_resolve"],
+)
+
 rust_test(
     name = "build_test",
     srcs = ["build_test.rs"],
     data = [
         "build.sh",
         "stdlib.sh",
+        ":stage_of_given_recipes",
     ],
     env = {
         "DX_PREBUILT_BUILD": "$(rootpath build.sh)",
+        "DX_PREBUILT_STAGE": "$(rootpath :stage_of_given_recipes)",
         "DX_PREBUILT_STDLIB": "$(rootpath stdlib.sh)",
     },
     target_compatible_with = ["@platforms//os:linux"],
@@ -289,6 +299,20 @@ pkg_files(
 ]
 
 pkg_files(
+    name = "dart_analyzer_set",
+    srcs = ["@dart_analyzer_source_files_upstream//:files"],
+    strip_prefix = strip_prefix.from_pkg(),
+    tags = ["manual"],
+)
+
+pkg_tar(
+    name = "dart_analyzer",
+    srcs = [":dart_analyzer_set"],
+    extension = "tar.gz",
+    tags = ["manual"],
+)
+
+pkg_files(
     name = "flang_rt_set",
     srcs = ["@dx_fortran_flang_rt_source//:files"],
     strip_prefix = strip_prefix.from_pkg(),
@@ -320,6 +344,11 @@ prebuilt_recipes(name = "recipes")
 recipe_config_tests(
     name = "recipe_tests",
     recipes = ":recipes",
+    shared = [
+        ":deadnix_linux_x86_64",
+        ":gopackagesdriver_linux_x86_64",
+        ":llvm_runtimes_linux_x86_64_musl",
+    ],
     tools = [
         "deadnix",
         "flatc",

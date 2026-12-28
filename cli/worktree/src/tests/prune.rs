@@ -650,6 +650,28 @@ fn prune_releases_a_clean_slot_whose_holder_is_gone_and_keeps_a_live_one() {
 }
 
 #[test]
+fn prune_says_why_a_slot_could_not_be_released() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let (slot, _base) = held_slot_with_base(&fixture, &host, &pool, "feature/a", "s1", 10);
+    host.kill(10);
+    host.advance(ops::RELEASE_IDLE_SECS);
+    let lock = crate::git::admin_dir(&slot)
+        .expect("git dir")
+        .join("HEAD.lock");
+    fs::write(lock, "").expect("lock");
+    let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
+    assert_eq!(pruned.plan.releases, Vec::new());
+    assert_eq!(pruned.skipped_slots.len(), 1);
+    assert!(
+        pruned.skipped_slots[0].reason.contains("HEAD"),
+        "{}",
+        pruned.skipped_slots[0].reason
+    );
+}
+
+#[test]
 fn prune_releases_an_idle_slot_and_keeps_one_whose_server_ran_recently() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
@@ -845,7 +867,7 @@ fn prune_apply_skips_a_slot_a_dx_command_entered_after_the_plan() {
     let skipped: Vec<(PathBuf, &str)> = applied
         .skipped_slots
         .iter()
-        .map(|slot| (slot.path.clone(), slot.reason))
+        .map(|slot| (slot.path.clone(), slot.reason.as_ref()))
         .collect();
     assert_eq!(skipped, vec![(path.clone(), "busy")]);
     assert!(slot_held(&pool, &path));
@@ -944,7 +966,7 @@ fn prune_apply_rechecks_a_slot_that_changed_after_the_plan() {
     let mut skipped: Vec<(PathBuf, &str)> = applied
         .skipped_slots
         .iter()
-        .map(|slot| (slot.path.clone(), slot.reason))
+        .map(|slot| (slot.path.clone(), slot.reason.as_ref()))
         .collect();
     skipped.sort();
     let mut expected = vec![
@@ -1028,7 +1050,7 @@ fn prune_rescans_each_slot_right_before_deleting_it() {
     let skipped: Vec<&str> = pruned
         .skipped_slots
         .iter()
-        .map(|skipped| skipped.reason)
+        .map(|skipped| skipped.reason.as_ref())
         .collect();
     assert_eq!(skipped, vec!["in use"]);
     assert_eq!(

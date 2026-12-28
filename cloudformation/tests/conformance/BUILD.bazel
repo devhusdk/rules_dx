@@ -41,6 +41,7 @@ dx_conformance_suite(
         "build_test": "cloudformation has no binary rule",
         "coverage_test": "cloudformation has no test rule",
         "cross_test": "cloudformation has no binary rule",
+        "early_exit_test": "cloudformation has no test rule",
         "empty_test": "cloudformation has no test rule",
         "fail_test": "cloudformation has no test rule",
         "identical_test": "cloudformation has only lint and format; nothing is built",

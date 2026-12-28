@@ -107,10 +107,10 @@ def java_entry_error(name, srcs, package, kwargs, attr):
     return "%s //%s:%s: cannot infer %s from srcs or package; set %s." % (kind, package, name, attr, attr)
 
 def junit_console_kwargs(kwargs):
-    """Returns the kwargs of a test on the JUnit console launcher with the listener that fails it when it contains no test."""
+    """Returns the kwargs of a test on the JUnit console launcher with the listeners that fail it when it contains no test or ends before its tests did."""
     if kwargs.get("main_class") != "org.junit.platform.console.ConsoleLauncher":
         return kwargs
-    return dx_append_flags(kwargs, "runtime_deps", [Label("//java/private/junit:empty_discovery")])
+    return dx_append_flags(kwargs, "runtime_deps", [Label("//java/private/junit:console_listeners")])
 
 _JUNIT_RUNNERS = {
     "junit_platform": struct(

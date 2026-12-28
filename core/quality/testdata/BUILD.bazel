@@ -2498,7 +2498,7 @@ no_coverage_build_scripts_test(
 string_flag(
     name = "request_pair_unread",
     build_setting_default = "",
-    scope = "universal",
+    scope = "target",
 )
 
 request_pair_test(
@@ -2614,6 +2614,7 @@ json_library(
         "prettier_cfg/plugins.json",
         "prettier_cfg/shipped_plugins.json",
         "prettier_cfg/tab4.json",
+        "prettier_cfg/tailwind.json",
         "prettier_cfg/unknown_parser.json",
         "schema_check/inner_ref.schema.json",
         "schema_check/outer_ref.schema.json",

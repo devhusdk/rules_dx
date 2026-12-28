@@ -95,7 +95,8 @@ pub(crate) fn prune_lines(plan: &PrunePlan) -> Vec<String> {
     }
     for downloads in &plan.downloads {
         lines.push(format!(
-            "repository cache downloads unused for 30 days, {}, {}: {}",
+            "repository cache downloads unused for {} days, {}, {}: {}",
+            downloads.age_days,
             counted(downloads.entries.len(), "entry", "entries"),
             size(downloads.bytes),
             downloads.cache.display()
@@ -171,6 +172,20 @@ pub(crate) fn skipped_lines(
         )
     }));
     lines
+}
+
+pub(crate) fn skipped_download_lines(downloads: &[ops::PruneSkippedDownloads]) -> Vec<String> {
+    downloads
+        .iter()
+        .map(|skipped| {
+            format!(
+                "skipped repository cache downloads ({}), {}: {}",
+                skipped.reason,
+                counted(skipped.entries, "entry", "entries"),
+                skipped.cache.display()
+            )
+        })
+        .collect()
 }
 
 pub(crate) fn bazel_name(metadata: &Path) -> String {
@@ -254,7 +269,7 @@ pub(crate) fn prune_events(pruned: &ops::Pruned) -> Vec<serde_json::Value> {
     }
     for slot in skipped_slots {
         let mut event = simple_event("prune", Some(slot.slot), &slot.path, None, "skipped");
-        set_field(&mut event, "reason", slot.reason);
+        set_field(&mut event, "reason", slot.reason.as_ref());
         events.push(event);
     }
     for external in &plan.externals {
@@ -317,6 +332,12 @@ pub(crate) fn prune_events(pruned: &ops::Pruned) -> Vec<serde_json::Value> {
         set_field(&mut event, "disk_bytes", cache.bytes);
         events.push(event);
     }
+    for skipped in &pruned.skipped_downloads {
+        let mut event = simple_event("prune_downloads", None, &skipped.cache, None, "skipped");
+        set_field(&mut event, "reason", skipped.reason);
+        set_field(&mut event, "entries", skipped.entries);
+        events.push(event);
+    }
     for downloads in &plan.downloads {
         let mut event = simple_event("prune_downloads", None, &downloads.cache, None, "stale");
         set_field(&mut event, "disk_bytes", downloads.bytes);
@@ -362,10 +383,14 @@ pub(crate) fn prune_output(
         && skipped_slots.is_empty()
         && skipped_bases.is_empty()
         && skipped_caches.is_empty()
+        && pruned.skipped_downloads.is_empty()
     {
         write_line(out, "dx clean: nothing to prune")?;
     } else {
         for line in skipped_lines(skipped_slots, skipped_bases, skipped_caches) {
+            write_line(out, &line)?;
+        }
+        for line in skipped_download_lines(&pruned.skipped_downloads) {
             write_line(out, &line)?;
         }
         for item in kept {

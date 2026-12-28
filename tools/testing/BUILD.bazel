@@ -284,16 +284,22 @@ rust_test(
     name = "dx_generated_fresh_test",
     srcs = ["dx_generated_fresh_test.rs"],
     data = [
-        "//:module_srcs",
+        "@dx_test_tags_sources//:all_paths.json",
         "@dx_test_tags_sources//:files.json",
+        "@dx_test_tags_sources//:sources.json",
     ],
-    env = {"DX_FILES_JSON": "$(rootpath @dx_test_tags_sources//:files.json)"},
+    env = {
+        "DX_ALL_PATHS_JSON": "$(rootpath @dx_test_tags_sources//:all_paths.json)",
+        "DX_FILES_JSON": "$(rootpath @dx_test_tags_sources//:files.json)",
+        "DX_SOURCES_JSON": "$(rootpath @dx_test_tags_sources//:sources.json)",
+    },
     deps = [
         ":dx_testing",
         "//cli/adopt:dx_adopt",
         "//cli/generate:dx_generate",
         "//cli/generate:dx_shipped_configs",
         "//cli/path:dx_path",
+        "//cli/test_scratch:dx_test_scratch",
     ],
 )
 
@@ -497,6 +503,7 @@ rust_binary(
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing/action_replay:dx_testing_action_replay",
         "//tools/testing/base:dx_testing_base",
+        "@dx_crates//object",
         "@dx_crates//serde_json",
     ],
 )
@@ -508,6 +515,7 @@ rust_test(
         ":dx_testing",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing/action_replay:dx_testing_action_replay",
+        "@dx_crates//object",
         "@dx_crates//serde_json",
     ],
 )

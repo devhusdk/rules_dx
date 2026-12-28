@@ -399,7 +399,9 @@ The body lists each package as `old -> new` with:
 - a `prerelease` mark;
 - the changed lock files with line counts.
 
-A lock tool can also move or add another package that an update needs. The body does not list such a package, and `--min-age` and `--automerge` do not look at it. Read the lock diff to see it.
+A lock tool can also move, add or remove another package that an update needs. The body lists each one under `The lock tool also moved`, and `--automerge` counts it: a new package or a new prerelease needs `all`. `--min-age` does not check the age of these packages.
+
+When dx cannot read a changed lock file, the body says so, and only `--automerge=all` merges it.
 
 ### Skipped updates
 

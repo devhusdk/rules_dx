@@ -11,6 +11,7 @@ use super::WORKFLOW_SKIP;
 use super::command::program;
 use super::command::push;
 use super::export;
+use super::moved_locks;
 use crate::github::Forge;
 use crate::github::OpenPr;
 use crate::patch_drop::PatchDrops;
@@ -506,6 +507,9 @@ fn publish_one(
     }
     commit_all(&git, &group)?;
     let mut text = body(&group, &lock_numstat(&numstat, locks));
+    let moves = moved_locks::moves(root, &git, sha, &rules.sets, &group, &numstat)?;
+    text.push_str(&moves.text());
+    let merge = automerge(rules.automerge, &group) && moves.allow(rules.automerge);
     let before = |path: &str| git(&["show", &format!("{sha}:{path}")]);
     text.push_str(&changed_sources(&group, root, &before)?);
     text.push_str(&digest_sources(&group, root, rules.fetch)?);
@@ -513,7 +517,7 @@ fn publish_one(
     if let Some(ref dir) = rules.export {
         let record = serde_json::json!({
             "body": text,
-            "merge": automerge(rules.automerge, &group),
+            "merge": merge,
             "title": group.title,
         });
         return export::update(dir, &git, (branch, sha), &record).map(Some);
@@ -548,7 +552,7 @@ fn publish_one(
                 })?;
         (created.number, format!("opened {}", created.url))
     };
-    if automerge(rules.automerge, &group) {
+    if merge {
         let note = auto_merge_when_checked(forge, number, base, existing.is_none())
             .map_err(|error| DxError::new(error.kind(), format!("{done}; {error}")))?;
         return Ok(Some(format!("{done}{note}")));

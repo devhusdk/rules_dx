@@ -17,6 +17,7 @@ const CENTRAL: [&str; 2] = [
     "https://repo1.maven.org/maven2/",
 ];
 const GOOGLE: &str = "https://maven.google.com/";
+const GOOGLE_HOSTS: [&str; 2] = ["//dl.google.com/", "//maven.google.com"];
 const GOOGLE_GROUPS: [&str; 4] = [
     "androidx",
     "com.android",
@@ -273,6 +274,37 @@ fn is_on_google(module: &str) -> bool {
             .strip_prefix(known)
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
     })
+}
+
+#[must_use]
+pub fn own_repositories<'name>(
+    declared: impl IntoIterator<Item = &'name str>,
+    modules: impl IntoIterator<Item = &'name str>,
+) -> Vec<String> {
+    let declared: Vec<&str> = declared
+        .into_iter()
+        .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+        .filter(|url| !has_credentials(url))
+        .collect();
+    if declared.is_empty() {
+        return Vec::new();
+    }
+    let google = modules.into_iter().any(is_on_google)
+        && !declared
+            .iter()
+            .any(|url| GOOGLE_HOSTS.iter().any(|host| url.contains(host)));
+    CENTRAL
+        .into_iter()
+        .chain(declared)
+        .chain(google.then_some(GOOGLE))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[must_use]
+pub fn has_credentials(url: &str) -> bool {
+    url.split_once("://")
+        .is_some_and(|(_, rest)| rest.split('/').next().unwrap_or_default().contains('@'))
 }
 
 fn is_gradle_plugin(artifact: &str) -> bool {

@@ -73,6 +73,7 @@ rust_library(
         "//cli/import:dx_import",
         "//cli/lock:dx_lock",
         "//cli/manifest:dx_manifest",
+        "//java/private/tools/lock:java_lock_lib",
     ],
 )
 

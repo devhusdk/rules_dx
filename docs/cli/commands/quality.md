@@ -94,7 +94,7 @@ JSON emits `command_started`, the events below and `command_finished`:
   - `stale_source`: the file changed while dx ran.
   - `unreadable_source`: dx could not read the file.
   - `invalid_edits`: the edits do not fit the file.
-  - `write_failed`: dx could not write the file.
+  - `write_failed`: dx could not write the file. The line also gives the system's error, as in `Not applied: a.py (write_failed: No space left on device)`. JSON output puts it in the `error` field of the `change` event.
   - `outside_workspace`: the file is a link to a file outside the workspace.
   - `incomplete_collection`: the run did not complete.
   - `breaks_build`: a target no longer builds with the lint fixes, so dx put the file back.

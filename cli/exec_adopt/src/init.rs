@@ -366,6 +366,20 @@ fn collect_init_notes(root: &Path) -> Vec<String> {
         .collect()
 }
 
+fn guessed_branch_note(target: &Target, planned: &[InitFile]) -> Option<String> {
+    let caller = planned
+        .iter()
+        .find(|file| file.path == ".github/workflows/ci.yml")?;
+    if target.root.join(&caller.path).exists() {
+        return None;
+    }
+    let branch = dx_adopt::guessed_branch(&target.root)?;
+    Some(format!(
+        "{}{} runs on a push to `{branch}`, which is a guess; if your default branch differs, change `push.branches` in it",
+        target.prefix, caller.path
+    ))
+}
+
 fn placed_under(prefix: &str, error: DxError) -> DxError {
     let place = error.location().map(|place| place.clone().under(prefix));
     error.with_location(place)
@@ -479,6 +493,7 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
         }
     };
     let existing = existing_files(&target, &planned, &module);
+    notes.extend(guessed_branch_note(&target, &planned));
     let json = invocation.output == OutputMode::Json;
     if json && let Err(exit) = emit_started(invocation, out) {
         return exit;
@@ -1411,6 +1426,52 @@ mod tests {
             fs::read_to_string(root.join("REPO.bazel")).expect("read"),
             computed
         );
+    }
+
+    #[test]
+    fn init_apply_says_when_the_push_branch_of_ci_is_a_guess() {
+        for (branch, guessed) in [("trunk", true), ("master", false)] {
+            let scratch = dx_test_scratch::tempdir("dx-adopt-init-branch-");
+            let root = scratch.path().to_path_buf();
+            dx_test_git::init_main(&root, &root);
+            drop(dx_test_git::git_ok(
+                &root,
+                &root,
+                &["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")],
+            ));
+            let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
+            assert_eq!(code, 0i32, "{err}");
+            assert_eq!(
+                dx_notes(&err)
+                    .iter()
+                    .any(|note| note.contains("is a guess")),
+                guessed,
+                "{branch}: {err}"
+            );
+            let caller = fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("read");
+            assert!(
+                caller.contains(&format!("branches: [{branch}]")),
+                "{caller}"
+            );
+        }
+    }
+
+    #[test]
+    fn init_apply_says_why_it_could_not_update_a_file() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-unparsable-");
+        let root = scratch.path().to_path_buf();
+        let path = ".devcontainer/devcontainer.json";
+        fs::create_dir_all(root.join(".devcontainer")).expect("dir");
+        fs::write(root.join(path), "{\"image\": }\n").expect("seed");
+        let (_code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
+        let notes = dx_notes(&err);
+        assert!(
+            notes
+                .iter()
+                .any(|note| note.starts_with(path) && note.ends_with("not updated")),
+            "{err}"
+        );
+        assert!(!err.contains(&format!("{path} (absent-only")), "{err}");
     }
 
     #[test]

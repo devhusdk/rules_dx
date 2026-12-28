@@ -391,6 +391,7 @@ pub(super) fn apply(
             "{prefix}.gitignore hides generated .dx files; ignore only /.cache/dx/ so the others are committed"
         ));
     }
+    report_unmergeable(root, prefix, &scaffold, &mut own.refused, notes);
     applied.wrote.extend(prefixed(own.wrote));
     applied.refused.extend(prefixed(own.refused));
     written.map_err(|error| from_adopt(prefix, &error))?;
@@ -466,6 +467,23 @@ fn write_module(
     result.map_err(|error| from_adopt(prefix, &error))
 }
 
+fn report_unmergeable(
+    root: &Path,
+    prefix: &str,
+    scaffold: &[ScaffoldFile],
+    refused: &mut Vec<String>,
+    notes: &mut Vec<String>,
+) {
+    refused.retain(|path| {
+        let found = scaffold.iter().find(|file| file.path == *path);
+        let Some(Err(error)) = found.map(|file| dx_adopt::owned_file_drift(root, file)) else {
+            return true;
+        };
+        notes.push(format!("{prefix}{error}; the file is not updated"));
+        false
+    });
+}
+
 fn refresh(
     root: &Path,
     prefix: &str,
@@ -500,6 +518,7 @@ fn refresh(
         let refreshed = dx_adopt::refresh_scaffold(root, &scaffold, &mut own);
         record(applied, own.wrote);
         refreshed.map_err(|error| adopt_refresh("editor and CI files", &error))?;
+        report_unmergeable(root, prefix, &scaffold, &mut own.refused, notes);
     }
     if has(|kind| *kind == Kind::Hooks) {
         let mut outcome = setup::Outcome::default();

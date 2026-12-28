@@ -18,9 +18,9 @@ use dx_output::OutputMode;
 use super::config;
 use super::init_files::Mode;
 use super::pinned_lock::{
-    pinned_bazel, put_back, read_lock, refresh_lock, refresh_with_pinned_bazel,
+    pinned_bazel, read_lock, refresh_lock, refresh_with_pinned_bazel, restore,
 };
-use super::{AdoptEnv, from_adopt, init_files, pre_exec, summaries_suppressed};
+use super::{AdoptEnv, from_adopt, init_files, summaries_suppressed};
 use dx_adopt::ownership;
 use dx_adopt::user_patches;
 use dx_adopt::{AdoptError, Applied};
@@ -50,6 +50,45 @@ struct Preview<'a> {
     workspace: &'a Path,
 }
 
+enum Unwritten<'path> {
+    Changed(DxError, Vec<&'path str>),
+    Nothing(DxError),
+}
+
+#[derive(Default)]
+#[derive(Debug)]
+struct Overrides {
+    conflicts: usize,
+    unmerged: Vec<String>,
+    unwritten: Vec<(ErrorKind, String)>,
+}
+
+impl Overrides {
+    fn problems(&self) -> Option<(String, i32)> {
+        let conflicts = (self.conflicts > 0).then(|| {
+            format!(
+                "{} override(s) have merge conflicts; resolve the markers",
+                self.conflicts
+            )
+        });
+        let problems: Vec<String> = conflicts
+            .into_iter()
+            .chain(self.unmerged.iter().cloned())
+            .chain(self.unwritten.iter().map(|(_, message)| message.clone()))
+            .collect();
+        let infra = self
+            .unwritten
+            .iter()
+            .any(|&(kind, _)| kind == ErrorKind::Infra);
+        let exit = if infra {
+            ErrorKind::Infra.exit_code()
+        } else {
+            operational_code()
+        };
+        (!problems.is_empty()).then(|| (problems.join("; "), exit))
+    }
+}
+
 struct StaleOverride {
     new_base: String,
     new_sha: String,
@@ -63,8 +102,10 @@ fn json_pin(
     mode: &str,
     detail: &str,
     notice: Option<&str>,
+    notes: &[String],
 ) -> Result<(), i32> {
     emit_built(out, command_started(invocation.command.name(), mode))?;
+    emit_notes(out, notes)?;
     if let Some(message) = notice {
         emit_built(
             out,
@@ -81,6 +122,16 @@ fn json_pin(
         }),
     )?;
     emit_event(out, &command_finished(0, &FinishedCounts::default()))
+}
+
+fn emit_notes(out: &mut dyn Write, notes: &[String]) -> Result<(), i32> {
+    for note in notes {
+        emit_built(
+            out,
+            notice_event(&NoticeEvent::warning(NoticeCode::SkippedFile, note.clone())),
+        )?;
+    }
+    Ok(())
 }
 
 fn fail(
@@ -121,24 +172,48 @@ fn current_version(text: &str) -> String {
         .unwrap_or_else(|| "?".to_owned())
 }
 
-fn write_module(
+fn write_module<'edit>(
     invocation: &Invocation,
     workspace: &Path,
     runner: &dyn Runner,
     bazel: &str,
-    edit: &dx_adopt::ModuleEdit,
-) -> Result<(), DxError> {
-    let lock = read_lock(workspace)?;
-    dx_adopt::write_module_edit(workspace, edit).map_err(|error| from_adopt("", &error))?;
+    edit: &'edit dx_adopt::ModuleEdit,
+) -> Result<(), Unwritten<'edit>> {
+    let lock = read_lock(workspace).map_err(Unwritten::Nothing)?;
+    dx_adopt::write_module_edit(workspace, edit)
+        .map_err(|error| Unwritten::Nothing(from_adopt("", &error)))?;
     refresh_lock(invocation, workspace, runner, bazel, lock.is_some()).map_err(|error| {
-        put_back(
-            workspace,
-            &edit.path,
-            edit.old.as_bytes(),
-            lock.as_deref(),
-            &error,
-        )
+        let old = edit.old.as_bytes();
+        let (error, left) = restore(workspace, &edit.path, old, lock.as_deref(), &error);
+        if left.is_empty() {
+            Unwritten::Nothing(error)
+        } else {
+            Unwritten::Changed(error, left)
+        }
     })
+}
+
+fn left_changed(
+    invocation: &Invocation,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    error: &DxError,
+    left: &[&str],
+    retry: &str,
+) -> i32 {
+    let message = format!(
+        "upgrade failed: {}; still changed: {}",
+        error.message(),
+        left.join(", ")
+    );
+    let next = format!(
+        "restore with `git checkout -- {}`, then {retry}.",
+        left.join(" ")
+    );
+    let failure = upgrade_failed(&message, error.exit_code())
+        .with_location(error.location().cloned())
+        .with_next(next);
+    fail(invocation, out, err, &failure)
 }
 
 fn refresh_files(
@@ -146,7 +221,7 @@ fn refresh_files(
     files: &[init_files::InitFile],
     patches: &[user_patches::Module],
     wrote: &mut Vec<String>,
-    err: &mut dyn Write,
+    notes: &mut Vec<String>,
 ) -> Result<(), DxError> {
     let mut applied = Applied::default();
     let refreshed = init_files::apply(
@@ -155,15 +230,13 @@ fn refresh_files(
         files,
         Mode::Refresh,
         &mut applied,
-        &mut Vec::new(),
+        notes,
     );
     wrote.extend(applied.wrote);
     refreshed?;
     let plan =
         user_patches::plan_with(workspace, patches).map_err(|error| from_adopt("", &error))?;
-    for note in &plan.notes {
-        write_stderr(err, format_args!("{note}\n"));
-    }
+    notes.extend(plan.notes.iter().cloned());
     user_patches::apply(workspace, &plan, wrote).map_err(|error| from_adopt("", &error))
 }
 
@@ -185,24 +258,33 @@ fn hand_off(
             return fail(invocation, out, err, &failure);
         }
     };
+    let mut build = with_program(bazel, invocation.bazel_head().argv("build"));
+    build.push(label.clone());
     let mut argv = with_program(bazel, invocation.bazel_head().argv("run"));
     argv.extend([label.as_str(), "--", "upgrade", "--to", to, "--apply"].map(str::to_owned));
     if invocation.output == OutputMode::Json {
         argv.push("--output=json".to_owned());
     }
-    match runner.run(&argv, workspace, &[]) {
-        Ok(status) => status.code.unwrap_or(1),
-        Err(error) => {
-            let message = format!(
-                "upgrade refused: cannot start rules_dx {to} ({error}); rules_dx is at {to}"
-            );
-            let next = format!(
-                "fix the error above and run `{bazel} run {label} -- upgrade --to {to} --apply`."
-            );
-            let failure = upgrade_failed(&message, ErrorKind::Infra.exit_code()).with_next(next);
-            fail(invocation, out, err, &failure)
-        }
-    }
+    let why = match runner.run(&build, workspace, &[]) {
+        Ok(status) if status.code == Some(0i32) => match runner.run(&argv, workspace, &[]) {
+            Ok(status) => match status.code {
+                Some(code) => return code,
+                None => "it was killed by a signal".to_owned(),
+            },
+            Err(error) => error.to_string(),
+        },
+        Ok(status) => match status.code {
+            Some(code) => format!("`bazel build {label}` exited {code}"),
+            None => format!("`bazel build {label}` was killed by a signal"),
+        },
+        Err(error) => error.to_string(),
+    };
+    let message =
+        format!("upgrade refused: cannot finish with rules_dx {to} ({why}); rules_dx is at {to}");
+    let next =
+        format!("fix the error above and run `{bazel} run {label} -- upgrade --to {to} --apply`.");
+    let failure = upgrade_failed(&message, ErrorKind::Infra.exit_code()).with_next(next);
+    fail(invocation, out, err, &failure)
 }
 
 fn latest_release(fetch: &dyn Fetch) -> Result<String, DxError> {
@@ -286,7 +368,7 @@ fn preview_upgrade(preview: &Preview<'_>, out: &mut dyn Write, err: &mut dyn Wri
     let (lines, counted) = preview_lines(preview, &files);
     if rerun && !edits_module && counted == 0 {
         if is_json {
-            return json_pin(invocation, out, "check", to, None)
+            return json_pin(invocation, out, "check", to, None, &[])
                 .map_or_else(|exit| exit, |()| 0i32);
         }
         if !summaries_suppressed(invocation)
@@ -382,8 +464,11 @@ fn upgrade_with(
                 latest = version;
                 latest.as_str()
             }
-            Err(_) => {
-                return pre_exec(invocation.output, out, err, "upgrade needs --to <version>");
+            Err(error) => {
+                let message = format!("cannot find the newest rules_dx: {}", error.message());
+                let failure =
+                    upgrade_failed(&message, error.exit_code()).with_next("pass `--to <version>`.".to_owned());
+                return fail(invocation, out, err, &failure);
             }
         },
     };
@@ -454,8 +539,12 @@ fn upgrade_with(
             Err(error) => return refuse(invocation, out, err, &error),
         };
         if edits_module {
-            if let Err(error) = write_module(invocation, workspace, runner, &bazel, &edit) {
-                return refuse(invocation, out, err, &error);
+            match write_module(invocation, workspace, runner, &bazel, &edit) {
+                Ok(()) => {}
+                Err(Unwritten::Nothing(error)) => return refuse(invocation, out, err, &error),
+                Err(Unwritten::Changed(error, left)) => {
+                    return left_changed(invocation, out, err, &error, &left, &retry);
+                }
             }
             wrote.push(edit.path.clone());
             if workspace.join(ROOT_LOCK).is_file() {
@@ -483,15 +572,26 @@ fn upgrade_with(
         Ok(before) => before,
         Err(what) => return landed(out, err, &wrote, &what),
     };
-    if let Err(what) = refresh_files(workspace, &files, patches, &mut wrote, err) {
+    if let Err(what) = keep_override_bases(workspace, &before) {
+        return landed(out, err, &wrote, &what);
+    }
+    let mut notes = Vec::new();
+    let refreshed = refresh_files(workspace, &files, patches, &mut wrote, &mut notes);
+    if invocation.output != OutputMode::Json {
+        for note in &notes {
+            write_stderr(err, format_args!("dx: {note}\n"));
+        }
+    }
+    if let Err(what) = refreshed {
         return landed(out, err, &wrote, &what);
     }
     let bases = match dx_snapshot(workspace) {
         Ok(after) => dx_adopt::base_changes(&before, &after),
         Err(what) => return landed(out, err, &wrote, &what),
     };
-    let conflicts = match merge_overrides(workspace, &before, &mut wrote, err) {
-        Ok(conflicts) => conflicts,
+    let write = dx_atomic_fs::write_atomic;
+    let overrides = match merge_overrides(workspace, &before, &mut wrote, err, &write) {
+        Ok(overrides) => overrides,
         Err(what) => return landed(out, err, &wrote, &what),
     };
     let bazel =
@@ -503,7 +603,7 @@ fn upgrade_with(
     finish_upgrade(
         &preview,
         ide_warning.as_deref(),
-        conflicts,
+        &Finished { notes, overrides },
         &wrote,
         bases,
         out,
@@ -511,28 +611,33 @@ fn upgrade_with(
     )
 }
 
-fn conflicted(
+struct Finished {
+    notes: Vec<String>,
+    overrides: Overrides,
+}
+
+fn unfinished(
     invocation: &Invocation,
     to: &str,
-    conflicts: usize,
+    notes: &[String],
+    (problems, exit): (String, i32),
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let message = format!(
-        "pinned {to} but {conflicts} override(s) have merge conflicts; resolve the markers"
-    );
-    fail(
-        invocation,
-        out,
-        err,
-        &upgrade_failed(&message, operational_code()),
-    )
+    let failure = upgrade_failed(&format!("pinned {to} but {problems}"), exit);
+    if invocation.output != OutputMode::Json {
+        return fail(invocation, out, err, &failure);
+    }
+    if let Err(exit) = emit_started(invocation, out).and_then(|()| emit_notes(out, notes)) {
+        return exit;
+    }
+    report_failure(invocation.output, out, err, &failure)
 }
 
 fn finish_upgrade(
     preview: &Preview<'_>,
     ide_warning: Option<&str>,
-    conflicts: usize,
+    finished: &Finished,
     wrote: &[String],
     bases: Vec<String>,
     out: &mut dyn Write,
@@ -545,11 +650,12 @@ fn finish_upgrade(
         rerun,
         ..
     } = *preview;
+    let Finished { notes, overrides } = finished;
     if invocation.output == OutputMode::Json {
-        if conflicts > 0 {
-            return conflicted(invocation, to, conflicts, out, err);
+        if let Some(problems) = overrides.problems() {
+            return unfinished(invocation, to, notes, problems, out, err);
         }
-        return json_pin(invocation, out, "default", to, ide_warning)
+        return json_pin(invocation, out, "default", to, ide_warning, notes)
             .map_or_else(|exit| exit, |()| 0i32);
     }
     if let Some(message) = ide_warning.as_ref() {
@@ -566,8 +672,8 @@ fn finish_upgrade(
     if let Err(exit) = print_applied(out, &line, wrote, bases, summaries_suppressed(invocation)) {
         return exit;
     }
-    if conflicts > 0 {
-        return conflicted(invocation, to, conflicts, out, err);
+    if let Some(problems) = overrides.problems() {
+        return unfinished(invocation, to, notes, problems, out, err);
     }
     0
 }
@@ -621,16 +727,20 @@ fn git(workspace: &Path, args: &[&str], input: Option<&[u8]>) -> Option<Vec<u8>>
 }
 
 fn old_base(workspace: &Path, base: &str, before: Option<&Vec<u8>>, sha: &str) -> Option<String> {
-    let snapshot = before.filter(|bytes| {
+    let hashes_to_sha = |bytes: &Vec<u8>| {
         git(
             workspace,
             &["hash-object", "--stdin", "--path", base],
             Some(bytes),
         )
         .is_some_and(|out| String::from_utf8_lossy(&out).trim() == sha)
+    };
+    let kept = before.cloned().filter(hashes_to_sha).or_else(|| {
+        let saved = config::saved_base(workspace, sha)?;
+        std::fs::read(saved).ok().filter(hashes_to_sha)
     });
-    let bytes = match snapshot {
-        Some(bytes) => bytes.clone(),
+    let bytes = match kept {
+        Some(bytes) => bytes,
         None if matches!(sha.len(), 40 | 64)
             && sha.bytes().all(|second| second.is_ascii_hexdigit()) =>
         {
@@ -674,15 +784,42 @@ fn stale_override(
     }))
 }
 
+fn keep_override_bases(
+    workspace: &Path,
+    before: &BTreeMap<String, Vec<u8>>,
+) -> Result<(), DxError> {
+    let roots = config::root_names(workspace)?;
+    for tool in TOOL_CONFIGS {
+        let (Some(base), Some(root)) = (
+            dx_generate::base_path(tool),
+            dx_generate::root_file(tool, &roots),
+        ) else {
+            continue;
+        };
+        let Ok(bytes) = read_if_exists(&workspace.join(root)) else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(bytes.as_deref().unwrap_or_default()).into_owned();
+        let Some(sha) = ownership::override_base(&text) else {
+            continue;
+        };
+        if let Some(old) = old_base(workspace, &base, before.get(&base), sha) {
+            config::save_base(workspace, sha, old.as_bytes())?;
+        }
+    }
+    Ok(())
+}
+
 fn merge_overrides(
     workspace: &Path,
     before: &BTreeMap<String, Vec<u8>>,
     wrote: &mut Vec<String>,
     err: &mut dyn Write,
-) -> Result<usize, DxError> {
+    write: &dyn Fn(&Path, &[u8]) -> io::Result<()>,
+) -> Result<Overrides, DxError> {
     let roots = config::root_names(workspace)?;
     let mut done = BTreeSet::new();
-    let mut conflicts = 0;
+    let mut overrides = Overrides::default();
     for config in TOOL_CONFIGS {
         let Some(base) = dx_generate::base_path(config) else {
             continue;
@@ -702,16 +839,16 @@ fn merge_overrides(
             Ok(Some(stale)) => stale,
             Ok(None) => continue,
             Err(reason) => {
-                write_stderr(
-                    err,
-                    format_args!("{root}: base change not merged: {reason}\n"),
-                );
+                let note = format!("{root}: base change not merged: {reason}");
+                write_stderr(err, format_args!("{note}\n"));
+                overrides.unmerged.push(note);
                 continue;
             }
         };
         let Some(ancestor) = old_base(workspace, &base, before.get(&base), &sha) else {
             let note = dx_adopt::override_missing_base_message(root, &sha, config.id);
             write_stderr(err, format_args!("{note}\n"));
+            overrides.unmerged.push(note);
             continue;
         };
         let merged = dx_adopt::merge_override(&text, &ancestor, &new_base, &sha, &new_sha);
@@ -719,24 +856,23 @@ fn merge_overrides(
             Merge3::Merged(merged) => (merged, false),
             Merge3::Conflicts { text: marked, .. } => (marked, true),
         };
-        if let Err(error) = dx_atomic_fs::write_atomic(&workspace.join(root), merged.as_bytes()) {
-            write_stderr(
-                err,
-                format_args!("{root}: cannot write the merge: {error}\n"),
-            );
-            conflicts += 1;
+        if let Err(error) = write(&workspace.join(root), merged.as_bytes()) {
+            let note = format!("{root}: cannot write the merge: {error}");
+            write_stderr(err, format_args!("{note}\n"));
+            overrides.unwritten.push((ErrorKind::of_io(&error), note));
             continue;
         }
+        config::save_base(workspace, &new_sha, new_base.as_bytes())?;
         wrote.push(root.to_owned());
         if conflict {
             write_stderr(
                 err,
                 format_args!("{}\n", dx_adopt::override_conflict_message(root)),
             );
-            conflicts += 1;
+            overrides.conflicts += 1;
         }
     }
-    Ok(conflicts)
+    Ok(overrides)
 }
 
 #[cfg(test)]
@@ -747,7 +883,7 @@ mod tests {
         event_kinds, invocation, json_events, run, run_shipped, run_with,
     };
     use dx_process::ChildStatus;
-    use dx_testing::cli::{dx_notes, next_steps, pasted_words, stderr_diagnostics};
+    use dx_testing::cli::{events_of_kind, next_steps, pasted_words, stderr_diagnostics};
     use dx_worktree::setup::HOOK_FILES;
     use std::fs;
 
@@ -1056,11 +1192,11 @@ mod tests {
         let text = format!("# dx: override of base {sha}\n{stale}");
         fs::write(root.join("typos.toml"), &text).expect("root");
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-        assert_eq!(code, 0i32, "{out}{err}");
-        assert_eq!(
-            err,
-            format!("typos.toml: base {sha} not in history; compare with dx config diff typos\n")
-        );
+        assert_eq!(code, 1i32, "{out}{err}");
+        let note =
+            format!("typos.toml: base {sha} not in history; compare with dx config diff typos");
+        assert_eq!(err.lines().next(), Some(note.as_str()), "{err}");
+        failed(&err, &format!("pinned {} but {note}", module()));
         assert_eq!(
             fs::read_to_string(root.join("typos.toml")).expect("root"),
             text
@@ -1087,7 +1223,8 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-adopt-upgrade-unlisted-");
         let gone = scratch.path().join("gone");
         let mut err = Vec::new();
-        let message = merge_overrides(&gone, &BTreeMap::new(), &mut Vec::new(), &mut err)
+        let write = dx_atomic_fs::write_atomic;
+        let message = merge_overrides(&gone, &BTreeMap::new(), &mut Vec::new(), &mut err, &write)
             .expect_err("no root to list")
             .to_string();
         assert!(
@@ -1106,7 +1243,7 @@ mod tests {
             let bytes = [head.as_bytes(), b"# caf\xe9\n", stale.as_bytes()].concat();
             fs::write(root.join("typos.toml"), &bytes).expect("root");
             let (code, out, err) = run(&upgrade(&["--apply"]), &root);
-            assert_eq!(code, 0i32, "{out}{err}");
+            assert_eq!(code, i32::from(noted), "{out}{err}");
             assert_eq!(
                 err.starts_with("typos.toml: base change not merged: cannot read the file: "),
                 noted,
@@ -1114,6 +1251,73 @@ mod tests {
             );
             assert_eq!(fs::read(root.join("typos.toml")).expect("root"), bytes);
         }
+    }
+
+    #[test]
+    fn a_merge_that_cannot_be_written_is_reported_as_unfinished() {
+        dx_test_git::pin_git();
+        let (_scratch, root, fresh, stale) = stale_typos("dx-adopt-upgrade-unwritten-");
+        let sha = blob(&root, TYPOS_BASE);
+        let text = format!("# dx: override of base {sha}\n{stale}");
+        fs::write(root.join("typos.toml"), text).expect("root");
+        let before = dx_snapshot(&root).expect("snapshot");
+        fs::write(root.join(TYPOS_BASE), &fresh).expect("new base");
+        let (mut wrote, mut err) = (Vec::new(), Vec::new());
+        let overrides = merge_overrides(&root, &before, &mut wrote, &mut err, &|_, _| {
+            Err(io::Error::other("disk full"))
+        })
+        .expect("merge");
+        let (problems, _exit) = overrides.problems().expect("unfinished");
+        assert_eq!(problems, "typos.toml: cannot write the merge: disk full");
+        assert_eq!(wrote, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_json_upgrade_reports_an_override_it_could_not_merge() {
+        dx_test_git::pin_git();
+        let (_scratch, root, _fresh, stale) = stale_typos("dx-adopt-upgrade-missing-json-");
+        let sha = "d".repeat(40);
+        let text = format!("# dx: override of base {sha}\n{stale}");
+        fs::write(root.join("typos.toml"), text).expect("root");
+        let (code, out, err) = run(&upgrade(&["--apply", "--output=json"]), &root);
+        assert_eq!(code, 1i32, "{out}{err}");
+        let events = json_events(&out);
+        let message = event(&events, "error")["message"].as_str().unwrap();
+        assert!(message.contains("typos.toml: base "), "{message}");
+    }
+
+    #[test]
+    fn a_rerun_after_the_new_bases_landed_still_merges_the_override() {
+        dx_test_git::pin_git();
+        let (_scratch, root, fresh, stale) = stale_typos("dx-adopt-upgrade-rerun-");
+        let sha = blob(&root, TYPOS_BASE);
+        let text = format!("# dx: override of base {sha}\n{stale}");
+        fs::write(root.join("typos.toml"), text).expect("root");
+        let before = dx_snapshot(&root).expect("snapshot");
+        keep_override_bases(&root, &before).expect("kept");
+        fs::write(root.join(TYPOS_BASE), &fresh).expect("new base");
+        let (code, out, err) = run(&upgrade(&["--apply"]), &root);
+        assert_eq!(code, 0i32, "{out}{err}");
+        let merged = fs::read_to_string(root.join("typos.toml")).expect("root");
+        let new_sha = blob(&root, TYPOS_BASE);
+        assert_eq!(merged, format!("# dx: override of base {new_sha}\n{fresh}"));
+    }
+
+    #[test]
+    fn upgrade_says_which_files_it_could_not_refresh() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-notes-", OLD);
+        dx_test_scratch::write(&root, ".devcontainer/devcontainer.json", "{ \"image\": \n")
+            .unwrap();
+        dx_test_scratch::write(&root, HOOK_FILES[0].path, "[]\n").unwrap();
+        let (code, out, err) = run(&upgrade(&["--apply"]), &root);
+        assert_eq!(code, 0i32, "{out}{err}");
+        for path in [".devcontainer/devcontainer.json", HOOK_FILES[0].path] {
+            assert!(err.contains(path), "{path}: {err}");
+        }
+        let (code, out, err) = run(&upgrade(&["--apply", "--output=json"]), &root);
+        assert_eq!(code, 0i32, "{out}{err}");
+        let notices = events_of_kind(&json_events(&out), "notice").len();
+        assert!(notices >= 2, "{out}");
     }
 
     #[test]
@@ -1380,7 +1584,8 @@ mod tests {
         assert_eq!(module_text(&root), dep("2.0.0"));
         assert_eq!(out, "wrote MODULE.bazel\nwrote MODULE.bazel.lock\n");
         let calls = runner.calls.borrow();
-        assert_eq!(calls.len(), 2, "{calls:?}");
+        assert_eq!(calls.len(), 3, "{calls:?}");
+        assert!(calls[1].contains(&"build".to_owned()), "{calls:?}");
         assert_eq!(
             calls[0]
                 .iter()
@@ -1393,9 +1598,9 @@ mod tests {
             !calls[0].iter().any(|arg| arg.starts_with("--config=")),
             "{calls:?}"
         );
-        assert!(calls[1].contains(&"run".to_owned()), "{calls:?}");
+        assert!(calls[2].contains(&"run".to_owned()), "{calls:?}");
         assert!(
-            calls[1].ends_with(
+            calls[2].ends_with(
                 &[
                     "@rules_dx//dx/launch:dx",
                     "--",
@@ -1495,13 +1700,69 @@ mod tests {
     #[test]
     fn a_json_handoff_writes_nothing_first_and_returns_its_code() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-hand-json-", "1.2.3");
-        let runner = Recorder::scripted(&[0i32, 7i32]);
+        let runner = Recorder::scripted(&[0i32, 0i32, 7i32]);
         let inv = invocation(&["upgrade", "--apply", "--to=2.0.0", "--output=json"]);
         let (code, out, _err) = run_with(&inv, &root, &runner);
         assert_eq!(code, 7i32);
         assert_eq!(out, "");
         let calls = runner.calls.borrow();
-        assert_eq!(calls[1].last().map(String::as_str), Some("--output=json"));
+        assert_eq!(calls[2].last().map(String::as_str), Some("--output=json"));
+    }
+
+    struct HandOff {
+        build: Option<i32>,
+        run: Option<i32>,
+    }
+
+    impl Runner for HandOff {
+        fn run(
+            &self,
+            argv: &[String],
+            _cwd: &Path,
+            _env: &[(&str, &str)],
+        ) -> io::Result<ChildStatus> {
+            let code = if argv.iter().any(|arg| arg == "build") {
+                self.build
+            } else if argv.iter().any(|arg| arg == "run") {
+                self.run
+            } else {
+                Some(0)
+            };
+            Ok(code.map_or_else(|| ChildStatus::signalled(Some(9)), ChildStatus::exited))
+        }
+    }
+
+    #[test]
+    fn a_new_dx_that_bazel_cannot_build_or_that_is_killed_says_where_the_pin_stands() {
+        for (build, run_code, why) in [
+            (
+                Some(1),
+                Some(0),
+                "`bazel build @rules_dx//dx/launch:dx` exited 1",
+            ),
+            (
+                None,
+                Some(0),
+                "`bazel build @rules_dx//dx/launch:dx` was killed by a signal",
+            ),
+            (Some(0), None, "it was killed by a signal"),
+        ] {
+            let (_scratch, root) = pinned("dx-adopt-upgrade-hand-off-fails-", "1.2.3");
+            let inv = invocation(&["upgrade", "--apply", "--to=2.0.0"]);
+            let runner = HandOff {
+                build,
+                run: run_code,
+            };
+            let (code, out, err) = run_with(&inv, &root, &runner);
+            assert_eq!(code, ErrorKind::Infra.exit_code(), "{out}{err}");
+            failed(
+                &err,
+                &format!(
+                    "upgrade refused: cannot finish with rules_dx 2.0.0 ({why}); rules_dx is at 2.0.0"
+                ),
+            );
+            assert_eq!(next_steps(&err).len(), 1, "{err}");
+        }
     }
 
     #[test]
@@ -1624,11 +1885,15 @@ mod tests {
             run_with(&upgrade(&["--apply"]), &root, &BlockModule { code: 1i32 });
         assert_eq!(code, 1i32, "{err}");
         let blocked = fs::write(root.join("MODULE.bazel"), "").expect_err("a directory");
-        refused(
+        failed(
             &err,
             &format!(
-                "refreshing MODULE.bazel.lock failed (exit 1); restoring MODULE.bazel failed: {blocked}"
+                "upgrade failed: refreshing MODULE.bazel.lock failed (exit 1); restoring MODULE.bazel failed: {blocked}; still changed: MODULE.bazel"
             ),
+        );
+        assert!(
+            next_steps(&err)[0].contains("git checkout -- MODULE.bazel"),
+            "{err}"
         );
     }
 
@@ -1886,7 +2151,7 @@ mod tests {
                 OLD,
                 "9.9.9",
                 "8.4.0\n",
-                &[(BAZELISK, "mod"), (BAZELISK, "run")],
+                &[(BAZELISK, "mod"), (BAZELISK, "build"), (BAZELISK, "run")],
             ),
         ] {
             let (_scratch, root) =
@@ -2115,11 +2380,12 @@ mod tests {
     }
 
     #[test]
-    fn upgrade_without_to_keeps_the_old_error_offline() {
+    fn upgrade_without_to_says_why_the_newest_release_is_unknown() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-offline-", OLD);
         let (code, out, err) = run_latest(&|| Err(DxError::infra("offline")), &root);
-        assert_eq!(code, 2i32, "{out}{err}");
-        assert_eq!(dx_notes(&err), ["upgrade needs --to <version>"], "{err}");
+        assert_eq!(code, ErrorKind::Infra.exit_code(), "{out}{err}");
+        failed(&err, "cannot find the newest rules_dx: offline");
+        assert_eq!(next_steps(&err), ["pass `--to <version>`."], "{err}");
     }
 
     #[test]

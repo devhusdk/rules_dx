@@ -1,9 +1,10 @@
-use super::launch_with;
-use super::lock_refresh_head;
+use super::{Outcomes, RunMode, launch_with, lock_refresh_head, run_staged};
 use crate::staged::Scratch;
 use dx_plan::args;
+use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, ResolvedTarget, Selection};
 use dx_process::root_lock;
 use dx_testing::cli;
+use dx_update::backend::{Run, StagedRun};
 use std::cell::RefCell;
 use std::fs;
 
@@ -94,4 +95,61 @@ fn the_hermetic_cargo_launch_receives_the_proxy_environment() {
         envs[0].contains(&("CARGO_HOME".to_owned(), "/home".to_owned())),
         "{envs:?}"
     );
+}
+
+struct RefreshCannotStart;
+
+impl dx_process::Runner for RefreshCannotStart {
+    fn run(
+        &self,
+        argv: &[String],
+        _cwd: &std::path::Path,
+        _env: &[(&str, &str)],
+    ) -> std::io::Result<dx_process::ChildStatus> {
+        if argv.first().is_some_and(|program| program == "refresh") {
+            return Err(std::io::Error::other("no more processes"));
+        }
+        Ok(dx_process::ChildStatus::exited(0))
+    }
+}
+
+#[test]
+fn a_staged_refresh_that_cannot_start_is_an_infrastructure_failure() {
+    let workspace = dx_test_scratch::tempdir("dx-staged-refresh-");
+    dx_test_scratch::write(workspace.path(), "go.mod", "module m\n").expect("go.mod");
+    let target = ResolvedTarget {
+        request: Selection::Full,
+        set: ResolvedSet {
+            name: "go".to_owned(),
+            ecosystem: Ecosystem::Go,
+            dir: ".".to_owned(),
+            manifests: vec!["go.mod".to_owned()],
+            locks: Vec::new(),
+            repository: None,
+            unread: None,
+        },
+    };
+    let run = StagedRun {
+        added: None,
+        argv_head: cli::strings(&["go"]),
+        env: Vec::new(),
+        inputs: vec!["go.mod".to_owned()],
+        outputs: Vec::new(),
+        refresh: vec![Run {
+            argv: cli::strings(&["refresh"]),
+            env: Vec::new(),
+        }],
+        tool: dx_update::backend::StagedTool::GoModDownload,
+    };
+    let mut outcomes = Outcomes::default();
+    run_staged(
+        &mut outcomes,
+        &target,
+        &run,
+        &RefreshCannotStart,
+        workspace.path(),
+        RunMode::Update,
+    );
+    let detail = outcomes.details.get("go").expect("detail");
+    assert!(detail.infra, "{}", detail.message);
 }

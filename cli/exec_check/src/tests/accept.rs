@@ -1078,15 +1078,12 @@ fn a_repository_git_cannot_read_is_left_alone() {
         harness.accept(&|_, path, text| Some(unused(path, text)), Setup::default());
     let accepted = accepted.expect("accept");
     assert!(
-        matches!(accepted.end, AcceptEnd::Failed(_)),
+        matches!(accepted.end, AcceptEnd::Incomplete),
         "{:?}",
         accepted.end
     );
-    assert_eq!(runs, 1);
-    assert_eq!(
-        accepted_and_left(&accepted),
-        (0, vec![LeftReason::Unproven; 2])
-    );
+    assert_eq!(runs, 0);
+    assert_eq!(accepted_and_left(&accepted), (0, Vec::new()));
     assert_eq!(harness.source(A), UNUSED);
 }
 

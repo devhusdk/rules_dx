@@ -3,7 +3,7 @@ use std::path::Path;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::{AdoptError, SourceTree};
-use dx_atomic_fs::path_io::read_to_string_if_exists;
+use dx_atomic_fs::path_io::{read_file_if_exists, read_to_string_if_exists};
 use dx_code_manifests::Content;
 use dx_ecosystems::name_matches;
 use dx_error::DxError;
@@ -411,6 +411,27 @@ fn import_with(invocation: &Invocation, env: ImportEnv<'_>, adapters: &Adapters<
     done.report(invocation, out, err)
 }
 
+#[derive(Default)]
+struct Placed {
+    created: Vec<String>,
+    renamed: Vec<String>,
+}
+
+impl Placed {
+    fn undo(&self, root: &Path) -> Result<(), String> {
+        for rel in &self.created {
+            fs::remove_file(root.join(rel))
+                .map_err(|error| format!("could not remove {rel}: {error}"))?;
+        }
+        for file in &self.renamed {
+            let kept = kept_as(file);
+            fs::rename(root.join(&kept), root.join(file))
+                .map_err(|error| format!("could not move {kept} back to {file}: {error}"))?;
+        }
+        Ok(())
+    }
+}
+
 impl Done {
     fn keep(
         &mut self,
@@ -419,8 +440,38 @@ impl Done {
         imported: &Imported,
         graph: &Graph<'_>,
     ) -> Result<(), String> {
+        let path = root.join(MODULE_BAZEL);
+        let module =
+            read_file_if_exists(&path).map_err(|error| format!("{MODULE_BAZEL}: {error}"))?;
+        let (notes, wrote) = (self.notes.len(), self.wrote.len());
+        let mut placed = Placed::default();
+        let Err(detail) = self.change(root, found, imported, graph, &mut placed) else {
+            return Ok(());
+        };
+        self.notes.truncate(notes);
+        self.wrote.truncate(wrote);
+        let restored = placed.undo(root).and_then(|()| {
+            module.map_or(Ok(()), |before| {
+                dx_atomic_fs::write_atomic(&path, &before)
+                    .map_err(|error| format!("could not restore {MODULE_BAZEL}: {error}"))
+            })
+        });
+        Err(restored.map_or_else(
+            |blocked| format!("{detail}; {blocked}"),
+            |()| detail.clone(),
+        ))
+    }
+
+    fn change(
+        &mut self,
+        root: &Path,
+        found: &Found<'_>,
+        imported: &Imported,
+        graph: &Graph<'_>,
+        placed: &mut Placed,
+    ) -> Result<(), String> {
         if !(imported.manifest.is_empty() && imported.extra.is_empty()) {
-            self.place(root, found, imported)?;
+            self.place(root, found, imported, placed)?;
         }
         if !imported.modules.is_empty() {
             self.add_modules(root, graph, &imported.modules)?;
@@ -561,7 +612,13 @@ impl Done {
         }
     }
 
-    fn place(&mut self, root: &Path, found: &Found<'_>, imported: &Imported) -> Result<(), String> {
+    fn place(
+        &mut self,
+        root: &Path,
+        found: &Found<'_>,
+        imported: &Imported,
+        placed: &mut Placed,
+    ) -> Result<(), String> {
         let manifest = found.manifest.as_str();
         let root_manifest = root.join(manifest);
         let replaces = !imported.manifest.is_empty()
@@ -580,6 +637,7 @@ impl Done {
             let kept = kept_as(file);
             fs::rename(root.join(file), root.join(&kept))
                 .map_err(|error| format!("{file} could not become {kept}: {error}"))?;
+            placed.renamed.push(file.clone());
             self.notes.push(format!(
                 "{file} is now {kept}; delete it when you no longer need it"
             ));
@@ -606,6 +664,7 @@ impl Done {
                 .map_or(Ok(()), fs::create_dir_all)
                 .and_then(|()| dx_atomic_fs::write_atomic(&path, text.as_bytes()))
                 .map_err(|error| format!("{rel}: {error}"))?;
+            placed.created.push(rel.clone());
             self.wrote.push((rel, FileWrite::Create));
         }
         Ok(())
@@ -1457,6 +1516,28 @@ mod tests {
             import_from(FMT, root, &apply, &adapters),
             (0i32, String::new(), format!("{UNMOVED}\n"))
         );
+    }
+
+    #[test]
+    fn a_failure_after_the_originals_moved_puts_them_back() {
+        const CODE: &str = "gem \"rack\" if ENV[\"X\"]\n";
+        let dir = tempdir("dx-import-undo-");
+        let root = dir.path();
+        write(root, "Gemfile", CODE).unwrap();
+        let adapter = Adapter {
+            modules: &[("fmt", "10.0.0")],
+            ..Adapter::default()
+        };
+        let (code, out, err) = import_as(adapter, root, &["init", "--apply"], &gemfiles());
+        assert_eq!(code, 1i32, "{err}");
+        assert_eq!(out, "");
+        assert!(!err.contains("Gemfile.old"), "{err}");
+        assert_eq!(fs::read_to_string(root.join("Gemfile")).unwrap(), CODE);
+        assert!(!root.join("Gemfile.old").exists());
+        assert!(!root.join("notes.txt").exists());
+        let (code, _, err) = import_hubs(root, &["init", "--apply"], "", &gemfiles());
+        assert_eq!(code, 0i32, "{err}");
+        assert_eq!(fs::read_to_string(root.join("Gemfile.old")).unwrap(), CODE);
     }
 
     #[test]

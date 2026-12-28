@@ -130,9 +130,16 @@ fn unscripted_base_harness(name: &str, tags: &str) -> (Harness, Invocation) {
     (harness, inv)
 }
 
+fn script_no_default_branch(harness: &Harness) {
+    for _ in 0..5i32 {
+        harness.query.script_git(1, "");
+    }
+}
+
 #[test]
 fn check_fails_when_a_shallow_clone_hides_the_base() {
     let (harness, inv) = unscripted_base_harness("umbrella-commits-shallow", COMMITS_ON);
+    script_no_default_branch(&harness);
     harness.write_source(".git/shallow", "");
     let (code, out, err) = harness.execute_with(&inv, &harness.runner());
     assert_eq!(code, 1i32, "{out}{err}");
@@ -145,9 +152,47 @@ fn check_fails_when_a_shallow_clone_hides_the_base() {
 #[test]
 fn check_skips_commits_without_a_default_branch() {
     let (harness, inv) = unscripted_base_harness("umbrella-commits-no-base", COMMITS_ON);
+    script_no_default_branch(&harness);
     let (code, out, err) = harness.execute_with(&inv, &harness.runner());
     assert_eq!(code, 0i32, "{out}{err}");
     assert!(!err.contains("commits"), "{err}");
+}
+
+#[test]
+fn check_reports_a_commit_range_git_cannot_read() {
+    let (harness, inv) = commits_harness("umbrella-commits-unread", COMMITS_ON, "fix: ok");
+    let root = harness.workspace.clone();
+    drop(dx_test_git::git_ok(
+        &root,
+        &root,
+        &["config", "log.date", "no-such-format"],
+    ));
+    harness.write_source("test/BUILD.bazel", "");
+    let (code, out, err) = harness.execute_with(&inv, &harness.runner());
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(
+        err.contains("dx: commits_unavailable: commits: cannot read the commits in"),
+        "{err}"
+    );
+}
+
+#[test]
+fn json_check_says_when_committed_build_output_was_not_checked() {
+    let (harness, _) = unscripted_base_harness("umbrella-unchecked-json", "");
+    script_no_default_branch(&harness);
+    let root = harness.workspace.clone();
+    let git = |args: &[&str]| dx_test_git::git_ok(&root, &root, args);
+    drop(git(&["add", "test/BUILD.bazel"]));
+    drop(git(&["commit", "-q", "-m", "fix: add build"]));
+    let inv = umbrella_invocation(&harness, &["check", "//test:corpus", "--output=json"]);
+    let (code, out, err) = harness.execute_with(&inv, &harness.runner());
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert!(
+        events_of_kind(&json_events(&out), "notice")
+            .iter()
+            .any(|event| event["code"] == "files_unchecked"),
+        "{out}"
+    );
 }
 
 fn patches_harness(name: &str, version: &str, output: &str) -> (Harness, Invocation) {

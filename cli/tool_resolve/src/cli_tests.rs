@@ -70,6 +70,14 @@ fn help_exits_zero() {
 }
 
 #[test]
+fn an_argument_error_found_after_parsing_is_a_usage_error() {
+    assert_eq!(
+        run_process(&args(&["--label", "@dx_tools//:gitleaks", "--var", "1BAD"])),
+        ErrorKind::Usage.exit_code()
+    );
+}
+
+#[test]
 fn a_missing_var_is_a_usage_error() {
     assert_eq!(
         run_process(&args(&["--label", "@dx_tools//:gitleaks", "--print"])),

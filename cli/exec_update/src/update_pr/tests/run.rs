@@ -666,3 +666,27 @@ fn nothing_outdated_prints_one_line() {
     assert_eq!(String::from_utf8_lossy(&out), "nothing is outdated\n");
     assert_eq!(String::from_utf8_lossy(&err), "");
 }
+
+#[test]
+fn a_run_that_found_something_but_published_nothing_does_not_claim_all_is_current() {
+    let unknown = dx_update::discover::LookupError {
+        location: None,
+        package: "left-pad".to_owned(),
+        reason: "no version list".to_owned(),
+        set: "npm".to_owned(),
+    };
+    for found in [
+        Findings {
+            errors: vec![unknown.clone()],
+            ..Findings::default()
+        },
+        Findings {
+            unknown: vec![unknown],
+            ..Findings::default()
+        },
+    ] {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        report_end(&mut out, &mut err, &[], &found, false);
+        assert_eq!(String::from_utf8_lossy(&out), "no update to publish\n");
+    }
+}

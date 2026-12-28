@@ -39,13 +39,11 @@ impl<'input> UvTools<'input> {
                 Ok(label) => self.resolve(be::UV_BIN_VAR, &label),
                 Err(error) => (None, Some(error.to_string())),
             };
-            let usable = path.filter(|path| {
-                runner.tool_version(Path::new(path)).is_some_and(|line| {
-                    let name_and_version: Vec<&str> = line.split_whitespace().take(2).collect();
-                    name_and_version.join(" ") == be::UV_VERSION_LINE
-                })
-            });
-            (usable, detail)
+            match path.map(|path| checked_uv(runner, path)) {
+                Some(Ok(path)) => (Some(path), None),
+                Some(Err(rejected)) => (None, Some(rejected)),
+                None => (None, detail),
+            }
         };
         self.uv = Some((uv.clone(), uv_detail.clone()));
         let (python, python_detail) = if uv.is_some() {
@@ -131,12 +129,7 @@ impl<'input> UvTools<'input> {
                 rustc: Some(rustc),
                 ..Default::default()
             },
-            (Err(error), _) | (_, Err(error)) => failed(match error {
-                PinnedToolError::Invalid => {
-                    "the pinned tool variable is not an absolute path".to_owned()
-                }
-                PinnedToolError::Unresolved { detail } => detail,
-            }),
+            (Err(error), _) | (_, Err(error)) => failed(failure_detail(error)),
         }
     }
 
@@ -144,9 +137,28 @@ impl<'input> UvTools<'input> {
         let tool = PinnedTool { label, var };
         match resolve_pinned(self.runner, self.bazel, &tool, self.offline) {
             Ok(path) => (Some(path.to_string_lossy().into_owned()), None),
-            Err(PinnedToolError::Invalid) => (None, None),
-            Err(PinnedToolError::Unresolved { detail }) => (None, Some(detail)),
+            Err(error) => (None, Some(failure_detail(error))),
         }
+    }
+}
+
+fn failure_detail(error: PinnedToolError) -> String {
+    match error {
+        PinnedToolError::Invalid => "the pinned tool variable is not an absolute path".to_owned(),
+        PinnedToolError::Unresolved { detail } => detail,
+    }
+}
+
+fn checked_uv(runner: &dyn dx_process::Runner, path: String) -> Result<String, String> {
+    let wanted = dx_update::backend::UV_VERSION_LINE;
+    let Some(line) = runner.tool_version(Path::new(&path)) else {
+        return Err(format!("{path} did not run"));
+    };
+    let reported: Vec<&str> = line.split_whitespace().take(2).collect();
+    if reported.join(" ") == wanted {
+        Ok(path)
+    } else {
+        Err(format!("{path} reports `{line}`, not `{wanted}`"))
     }
 }
 
@@ -242,7 +254,7 @@ mod tests {
         }
     }
 
-    fn calls_in(module: &str) -> Calls {
+    fn closure_in(module: &str, runner: &dyn dx_process::Runner) -> (Calls, UvClosure) {
         let dir = dx_test_scratch::tempdir("dx-uv-tools-");
         fs::write(dir.path().join("MODULE.bazel"), module).expect("module");
         for rel in ["external/uv/uv", "external/py/bin/python"] {
@@ -259,10 +271,48 @@ mod tests {
             infos: RefCell::new(Vec::new()),
         };
         let cached = CachedInfo::new(&calls);
-        let closure = configured_uv_closure(&VersionRunner, &cached, dir.path(), &[], false);
+        let closure = configured_uv_closure(runner, &cached, dir.path(), &[], false);
+        (calls, closure)
+    }
+
+    fn calls_in(module: &str) -> Calls {
+        let (calls, closure) = closure_in(module, &VersionRunner);
         assert!(closure.uv.is_some(), "{:?}", closure.uv_detail);
         assert!(closure.python.is_some(), "{:?}", closure.python_detail);
         calls
+    }
+
+    struct Answers(Option<&'static str>);
+
+    impl dx_process::Runner for Answers {
+        fn run(
+            &self,
+            _argv: &[String],
+            _cwd: &Path,
+            _env: &[(&str, &str)],
+        ) -> io::Result<dx_process::ChildStatus> {
+            Err(io::Error::other("unexpected run"))
+        }
+
+        fn tool_version(&self, _path: &Path) -> Option<String> {
+            self.0.map(str::to_owned)
+        }
+    }
+
+    #[test]
+    fn a_uv_that_is_found_but_rejected_says_why() {
+        for (answer, why) in [
+            (None, "did not run"),
+            (Some("uv 0.0.0 (old)"), "reports `uv 0.0.0 (old)`"),
+        ] {
+            let (_calls, closure) = closure_in("", &Answers(answer));
+            assert_eq!(closure.uv, None);
+            let detail = closure.uv_detail.expect("why");
+            assert!(
+                detail.contains("external/uv/uv") && detail.contains(why),
+                "{detail}"
+            );
+        }
     }
 
     #[test]

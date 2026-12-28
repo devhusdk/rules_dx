@@ -9,4 +9,6 @@ workspace = "../../hello"
 anyhow = "1"
 outer = { path = "../outside" }
 slim = { package = "narrow", path = "../narrow" }
+added = { package = "shop_sum", path = "../sum" }
+shop_tally = { path = "../tally" }
 wide = { path = "../wide" }

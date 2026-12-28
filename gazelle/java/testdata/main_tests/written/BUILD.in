@@ -1,0 +1,7 @@
+load("@rules_dx//java:defs.bzl", "java_test")
+
+java_test(
+    name = "load_test",
+    srcs = ["LoadTest.java"],
+    main_class = "written.LoadTest",
+)

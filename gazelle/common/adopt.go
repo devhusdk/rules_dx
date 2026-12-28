@@ -119,7 +119,7 @@ func (l *SingleLang) adoptWritten(args language.GenerateArgs, result language.Ge
 			if dropped[name] {
 				continue
 			}
-			if !sourceOnDisk(args.Dir, name) {
+			if !sourceOnDisk(args.Dir, name) || excludedSource(args, name) {
 				state.partial = true
 				continue
 			}

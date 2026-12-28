@@ -11,6 +11,29 @@ import (
 
 var SupportedExts = []string{".go"}
 
+func nativeSources(files []string) []string {
+	var out, headers []string
+	assembles := false
+	for _, name := range files {
+		if ignoredByGo(name) {
+			continue
+		}
+		switch path.Ext(name) {
+		case ".s":
+			assembles = true
+			out = append(out, name)
+		case ".syso":
+			out = append(out, name)
+		case ".h":
+			headers = append(headers, name)
+		}
+	}
+	if assembles {
+		out = append(out, headers...)
+	}
+	return out
+}
+
 const LibraryKind = "go_library"
 
 const BinaryKind = "go_binary"

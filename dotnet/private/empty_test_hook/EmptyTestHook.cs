@@ -54,7 +54,33 @@ internal static class StartupHook
         | BindingFlags.Static
         | BindingFlags.FlattenHierarchy;
 
-    public static void Initialize() => AppDomain.CurrentDomain.ProcessExit += OnExit;
+    public static void Initialize()
+    {
+        UseRunfilesBaseDirectory();
+        AppDomain.CurrentDomain.ProcessExit += OnExit;
+    }
+
+    private static void UseRunfilesBaseDirectory()
+    {
+        string runfiles = Environment.GetEnvironmentVariable("TEST_SRCDIR");
+        string workspace = Environment.GetEnvironmentVariable("TEST_WORKSPACE");
+        string built = AppContext.BaseDirectory.Replace('\\', '/');
+        int output = built.LastIndexOf("/bazel-out/", StringComparison.Ordinal);
+        int bin = output < 0 ? -1 : built.IndexOf("/bin/", output, StringComparison.Ordinal);
+        if (runfiles == null || workspace == null || bin < 0)
+        {
+            return;
+        }
+
+        string relative = built.Substring(bin + "/bin/".Length);
+        string declared = relative.StartsWith("external/", StringComparison.Ordinal)
+            ? Path.Combine(runfiles, relative.Substring("external/".Length))
+            : Path.Combine(runfiles, workspace, relative);
+        if (Directory.Exists(declared))
+        {
+            AppDomain.CurrentDomain.SetData("APP_CONTEXT_BASE_DIRECTORY", declared);
+        }
+    }
 
     private static void OnExit(object sender, EventArgs args)
     {

@@ -106,7 +106,7 @@ python_binary(
 
 python_test(
     name = "pass_subject_test",
-    srcs = ["pass_test.py"],
+    srcs = ["test_pass.py"],
     data = [
         "data.txt",
         "pytest.ini",
@@ -123,8 +123,8 @@ python_test(
 )
 
 python_test(
-    name = "rootdir_test",
-    srcs = ["rootdir_test.py"],
+    name = "test_rootdir",
+    srcs = ["test_rootdir.py"],
     data = [
         "data.txt",
         "pytest.ini",
@@ -140,7 +140,7 @@ python_test(
 
 python_test(
     name = "fail_subject_test",
-    srcs = ["fail_test.py"],
+    srcs = ["test_fail.py"],
     data = [
         "data.txt",
         "pytest.ini",
@@ -158,7 +158,7 @@ python_test(
 
 python_test(
     name = "empty_subject_test",
-    srcs = ["empty_test.py"],
+    srcs = ["test_empty.py"],
     data = [
         "data.txt",
         "pytest.ini",
@@ -175,7 +175,7 @@ python_test(
 
 python_test(
     name = "early_exit_subject_test",
-    srcs = ["early_exit_test.py"],
+    srcs = ["test_early_exit.py"],
     data = [
         "data.txt",
         "pytest.ini",
@@ -192,7 +192,7 @@ python_test(
 
 python_test(
     name = "pytest_early_exit_subject_test",
-    srcs = ["early_exit_pytest_test.py"],
+    srcs = ["test_early_exit_pytest.py"],
     data = [
         "data.txt",
         "pytest.ini",
@@ -258,7 +258,7 @@ dx_conformance_suite(
     },
     expected = "hello world",
     failing_case = "test_failing_case",
-    failing_pattern = "fail_test.py::{case}",
+    failing_pattern = "test_fail.py::{case}",
     failing_test = ":fail_subject_test",
     identical = {
         "compiles": [
@@ -283,7 +283,7 @@ dx_conformance_suite(
             ":lock_hello",
             ":rust_sdist",
             ":sdist",
-            "//python/tests:site_merge_test",
+            "//python/tests:test_site_merge",
             "//tools/docs/python/fixture:npylib.docs",
         ],
     },

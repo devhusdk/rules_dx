@@ -1,0 +1,20 @@
+load("@rules_dx//python:defs.bzl", "python_test")
+
+python_test(
+    name = "test_moved",
+    srcs = ["test_moved.py"],
+    imports = ["."],
+    runner = "plain",
+)
+
+python_test(
+    name = "test_script",
+    srcs = ["test_script.py"],
+    runner = "plain",
+)
+
+python_test(
+    name = "test_smoke",
+    srcs = ["test_smoke.py"],
+    runner = "plain",
+)

@@ -1,15 +1,7 @@
-load("@rules_dx//python:defs.bzl", "python_bench", "python_test")
+load("@rules_dx//python:defs.bzl", "python_bench")
 
 python_bench(
     name = "parse_bench",
     srcs = ["parse_bench.py"],
     deps = ["@pypi_two//pytest_benchmark"],
-)
-
-python_test(
-    name = "deleted_test",
-    srcs = ["deleted_test.py"],
-    dep_group = "test",
-    imports = ["."],
-    deps = ["@pypi_two//pytest"],
 )

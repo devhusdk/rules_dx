@@ -2,8 +2,8 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//python:defs.bzl", "python_test")
 
 python_test(
-    name = "static_test",
-    srcs = ["static_test.py"],
+    name = "test_static",
+    srcs = ["test_static.py"],
     imports = ["."],
     deps = [
         "//tests/apps/site_app",

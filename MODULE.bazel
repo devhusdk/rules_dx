@@ -4012,7 +4012,7 @@ dx_pins.archive(
         "//patches:hermetic_launcher/windows_console_events.patch",
         "//patches:hermetic_launcher/enclosing_runfiles.patch",
     ],
-    pins = "//python:pins.json",
+    pins = "//core/native_launcher:pins.json",
     starlark = "BUILD.bazel",
 )
 use_repo(dx_pins, "dx_hermetic_launcher")

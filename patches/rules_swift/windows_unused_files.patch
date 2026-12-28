@@ -38,7 +38,7 @@ Why: `extract_windows_installer.ps1` leaves out what a toolchain that builds for
  function Fail($message) {
      [Console]::Error.WriteLine("extract_windows_installer: $message")
      if ($script:trees -and (Test-Path -LiteralPath $script:trees)) {
-@@ -218,7 +240,7 @@
+@@ -228,7 +250,7 @@
      if ($files.Count -eq 0) { return }
      $payload = Join-Path $scratch "files"
      foreach ($row in (Read-Table $database $pool $schema "Media" @("Cabinet"))) {
@@ -47,7 +47,7 @@ Why: `extract_windows_installer.ps1` leaves out what a toolchain that builds for
          $cabinet = if ($row.Cabinet.StartsWith("#")) { Join-Path $database $row.Cabinet.Substring(1) } else { Join-Path $msi.DirectoryName $row.Cabinet }
          if (-not (Test-Path -LiteralPath $cabinet)) { Fail "cabinet $($row.Cabinet) of $($msi.Name) is missing" }
          Expand-Archive7 $cabinet $payload
-@@ -230,11 +252,12 @@
+@@ -240,11 +262,12 @@
      }
      $resolved = @{}
      foreach ($row in $files) {
@@ -62,7 +62,7 @@ Why: `extract_windows_installer.ps1` leaves out what a toolchain that builds for
          if (Test-Path -LiteralPath $destination) {
              $existing = New-Object System.IO.FileInfo $destination
              $incoming = New-Object System.IO.FileInfo $sources[$row.File]
-@@ -431,7 +454,7 @@
+@@ -441,7 +464,7 @@
      }
  }
  

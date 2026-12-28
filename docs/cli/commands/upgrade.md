@@ -28,7 +28,7 @@ It takes no scope. If the registry can't be read, pass `--to`.
 
 ## What `--apply` changes
 
-- The `rules_dx` version in your root `MODULE.bazel` (it must be a literal such as `version = "1.2.3"`, not in an `include()`d file), and `MODULE.bazel.lock` if you have one.
+- The `rules_dx` version in your root `MODULE.bazel` (it must be a literal such as `version = "1.2.3"`, not in an `include()`d file), and `MODULE.bazel.lock` if you have one. The `archive_override` that `dx init` wrote moves with it.
 - The rules_dx pin in `.github/workflows/ci.yml`, a `devhusdk/` Bazel in `.bazelversion` that is older, the dx block in `AGENTS.md`, and the `.dx/bazelrc` preset and `.dx/.gitattributes`.
 - Missing dx entries in your hooks files, the `AGENTS.md` import in `CLAUDE.md`, and the editor files in `.cache/dx/ide/`.
 

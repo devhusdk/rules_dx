@@ -53,7 +53,13 @@ def greet(name: str) -> str:
 
 Import a module by its file name: `hello/hello.py` is `hello`.
 
-Create `hello/hello_test.py`.
+Tests go in a `tests` folder, in files named `test_*.py`.
+
+```sh
+mkdir hello/tests
+```
+
+Create `hello/tests/test_hello.py`.
 
 ```python
 """Tests for the greeting helper."""
@@ -81,8 +87,9 @@ Let `dx` write the `BUILD.bazel` from your sources and imports:
 dx generate --apply
 ```
 
-`hello/BUILD.bazel` now lists targets, the things Bazel can build or test. A
-label names one: `//hello:hello_test` is the target `hello_test` in `hello`.
+`hello/BUILD.bazel` and `hello/tests/BUILD.bazel` now list targets, the things
+Bazel can build or test. A label names one: `//hello/tests:test_hello` is the
+target `test_hello` in `hello/tests`.
 `//...` means every target in the workspace.
 
 ## Build and test
@@ -110,7 +117,7 @@ dx check --apply //...
 Make a `greeter` package that depends on `hello`.
 
 ```sh
-mkdir greeter
+mkdir -p greeter/tests
 ```
 
 Create `greeter/greeter.py`.
@@ -126,7 +133,7 @@ def greet_all(names: list[str]) -> list[str]:
     return [greet(name) for name in names]
 ```
 
-Create `greeter/greeter_test.py`.
+Create `greeter/tests/test_greeter.py`.
 
 ```python
 """Tests for greet_all."""

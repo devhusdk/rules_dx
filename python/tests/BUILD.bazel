@@ -41,15 +41,15 @@ hub_install_dirs_test(
 )
 
 python_test(
-    name = "rust_sdist_test",
-    srcs = ["rust_sdist_test.py"],
+    name = "test_rust_sdist",
+    srcs = ["test_rust_sdist.py"],
     data = [
         "@dx_rust_sdist_crates//:.cargo/config.toml",
     ],
     dep_group = "rust_sdist",
     env = {"CARGO_CONFIG": "$(rlocationpath @dx_rust_sdist_crates//:.cargo/config.toml)"},
     imports = ["."],
-    main = "rust_sdist_test.py",
+    main = "test_rust_sdist.py",
     runner = "plain",
     target_compatible_with = only_on([
         "//core/env:linux_x86_64",
@@ -59,25 +59,25 @@ python_test(
 )
 
 python_test(
-    name = "warnings_test",
-    srcs = ["warnings_test.py"],
-    main = "warnings_test.py",
+    name = "test_warnings",
+    srcs = ["test_warnings.py"],
+    main = "test_warnings.py",
     runner = "plain",
 )
 
 python_test(
-    name = "warnings_allowed_test",
-    srcs = ["warnings_allowed_test.py"],
-    main = "warnings_allowed_test.py",
+    name = "test_warnings_allowed",
+    srcs = ["test_warnings_allowed.py"],
+    main = "test_warnings_allowed.py",
     runner = "plain",
     warnings_as_errors = False,
 )
 
 python_test(
-    name = "site_merge_test",
-    srcs = ["site_merge_test.py"],
+    name = "test_site_merge",
+    srcs = ["test_site_merge.py"],
     dep_group = "dx-python-tools",
-    main = "site_merge_test.py",
+    main = "test_site_merge.py",
     package_collisions = "ignore",
     runner = "plain",
     visibility = ["//python/tests/conformance:__pkg__"],
@@ -88,9 +88,9 @@ python_test(
 )
 
 python_test(
-    name = "stdlib_bytecode_test",
-    srcs = ["stdlib_bytecode_test.py"],
-    main = "stdlib_bytecode_test.py",
+    name = "test_stdlib_bytecode",
+    srcs = ["test_stdlib_bytecode.py"],
+    main = "test_stdlib_bytecode.py",
     runner = "plain",
 )
 
@@ -124,8 +124,8 @@ stdlib_bytecode_digest(
 )
 
 python_test(
-    name = "temp_dir_test",
-    srcs = ["temp_dir_test.py"],
+    name = "test_temp_dir",
+    srcs = ["test_temp_dir.py"],
     dep_group = "hello",
     imports = ["."],
     deps = [
@@ -136,9 +136,9 @@ python_test(
 )
 
 python_test(
-    name = "runfiles_paths_test",
-    srcs = ["runfiles_paths_test.py"],
-    data = ["temp_dir_test.py"],
+    name = "test_runfiles_paths",
+    srcs = ["test_runfiles_paths.py"],
+    data = ["test_temp_dir.py"],
     dep_group = "hello",
     imports = ["."],
     deps = [
@@ -149,8 +149,8 @@ python_test(
 )
 
 python_test(
-    name = "plain_runner_test",
-    srcs = ["plain_runner_test.py"],
+    name = "test_plain_runner",
+    srcs = ["test_plain_runner.py"],
     dep_group = "hello",
     imports = ["."],
     deps = [
@@ -162,8 +162,8 @@ python_test(
 )
 
 python_test(
-    name = "bench_plugin_test",
-    srcs = ["bench_plugin_test.py"],
+    name = "test_bench_plugin",
+    srcs = ["test_bench_plugin.py"],
     dep_group = "hello",
     imports = ["."],
     deps = [
@@ -176,8 +176,8 @@ python_test(
 
 python_test(
     name = "unrun_subject_test",
-    srcs = ["temp_dir_test.py"],
-    main = "temp_dir_test.py",
+    srcs = ["test_temp_dir.py"],
+    main = "test_temp_dir.py",
     runner = "plain",
     tags = ["manual"],
 )
@@ -189,9 +189,9 @@ dx_conformance_fail_test(
 )
 
 python_test(
-    name = "temp_dir_plain_test",
-    srcs = ["temp_dir_plain_test.py"],
-    main = "temp_dir_plain_test.py",
+    name = "test_temp_dir_plain",
+    srcs = ["test_temp_dir_plain.py"],
+    main = "test_temp_dir_plain.py",
     runner = "plain",
 )
 
@@ -200,7 +200,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "msvc",
     target_compatible_with = platform_constraints("windows_x86_64"),
-    test = ":rust_sdist_test",
+    test = ":test_rust_sdist",
 )
 
 [
@@ -263,6 +263,7 @@ rust_test(
     data = ["//cli/cli:dx"],
     tags = ["consumer-row:python"],
     deps = [
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
@@ -284,9 +285,9 @@ test_suite(
         "//python/tests/fixtures/analysis:declared_dep_test",
         "//python/tests/fixtures/analysis:no_click_runfiles_test",
         "//python/tests/fixtures/analysis:undeclared_dep_test",
-        "//python/tests/fixtures/entries:helper_test",
+        "//python/tests/fixtures/entries:test_helper",
+        "//python/tests/fixtures/entries:test_tool",
         "//python/tests/fixtures/entries:tool_output_test",
-        "//python/tests/fixtures/entries:tool_test",
         "//python/tests/fixtures/fuzz:parse_fuzz_attrs",
         "//python/tests/fixtures/fuzz:parse_fuzz_run_test",
         "//python/tests/fixtures/no_srcs:api_sources_test",
@@ -297,9 +298,9 @@ test_suite(
         "//python/tests/fixtures/split_groups/shop/cart:checked_release_test",
         "//python/tests/fixtures/two_versions:one_test",
         "//python/tests/fixtures/two_versions:two_test",
-        "//python/tests/fixtures/windows_venv:ctrl_break_test",
-        "//python/tests/fixtures/windows_venv:launch_test",
-        "//python/tests/fixtures/windows_venv:regular_files_test",
+        "//python/tests/fixtures/windows_venv:test_ctrl_break",
+        "//python/tests/fixtures/windows_venv:test_launch",
+        "//python/tests/fixtures/windows_venv:test_regular_files",
     ],
 )
 
@@ -508,7 +509,7 @@ dx_wrapper_contract_tests(
     wrappers = {
         "binary": "//python/tests/fixtures/hello:hello",
         "library": "//python/tests/fixtures/hello:hello_lib",
-        "test": "//python/tests/fixtures/hello:hello_test",
+        "test": "//python/tests/fixtures/hello:test_hello",
     },
 )
 
@@ -567,10 +568,10 @@ python_binary(
 )
 
 python_test(
-    name = "module_run_test",
-    srcs = ["module_run_test.py"],
+    name = "test_module_run",
+    srcs = ["test_module_run.py"],
     args = ["$(rootpath :module_run)"],
     data = [":module_run"],
-    main = "module_run_test.py",
+    main = "test_module_run.py",
     runner = "plain",
 )

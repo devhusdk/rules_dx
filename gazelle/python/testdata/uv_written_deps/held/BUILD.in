@@ -8,9 +8,9 @@ python_binary(
 )
 
 python_test(
-    name = "run_main_test",
+    name = "test_run_main",
     srcs = [
         "run_main.py",
-        "run_main_test.py",
+        "tests/test_run_main.py",
     ],
 )

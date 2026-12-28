@@ -1,8 +1,26 @@
 load("//core:defs.bzl", "starlark_library")
 load("//core/quality/artifacts:corpus_tests.bzl", "corpus_coverage_test")
 load("//core/quality/artifacts:metadata_tests.bzl", "metadata_tests")
+load("//python:defs.bzl", "python_test")
 
 package(default_visibility = ["//core/quality/artifacts:__pkg__"])
+
+python_test(
+    name = "update_unit_test",
+    srcs = [
+        "test_update.py",
+        "test_update_archive.py",
+    ],
+    data = ["//core/quality/artifacts:tools.lock.json"],
+    dep_group = "hello",
+    imports = ["."],
+    deps = [
+        "//core/quality/artifacts:update_lib",
+        "@dx_pypi_fixtures//coverage",
+        "@dx_pypi_fixtures//pytest",
+        "@dx_pypi_fixtures//pytest_benchmark",
+    ],
+)
 
 metadata_tests(name = "metadata")
 

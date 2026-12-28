@@ -201,6 +201,7 @@ go_library(
         "registry.go",
         "remedy.go",
         "server.go",
+        "shared_library.go",
         "sharedtests.go",
         "shebang.go",
         "singlelang.go",

@@ -1,7 +1,7 @@
 use super::{MODULE, expand, lock_stanza, paths, plan, unlocked};
-use crate::AdoptError;
 use crate::lock_hubs::{MODULE_FILE, Unlocked, lock_of, manifest_of, state_of, unlocked_manifests};
 use crate::source_tree::SourceTree;
+use crate::{AdoptError, UnlockedManifest};
 use dx_test_scratch::{tempdir, write};
 use std::fs;
 
@@ -326,7 +326,16 @@ fn a_terraform_project_is_unlocked_while_a_file_of_it_requires_a_provider() {
 }
 
 #[test]
-fn only_pnpm_packages_without_a_lock_are_unlocked() {
+fn only_packages_that_pnpm_can_lock_are_unlocked() {
+    assert_eq!(
+        unlocked(&[(expand("<npm:manifest>"), NEEDS)]),
+        [expand("<npm:manifest>")]
+    );
+    let members = "{\"workspaces\": [\"a\"], \"dependencies\": {\"a\": \"1\"}}";
+    assert_eq!(
+        unlocked(&[(expand("<npm:manifest>"), members)]),
+        Vec::<String>::new()
+    );
     let pnpm = "{\"packageManager\": \"pnpm@9.1.0\", \"dependencies\": {\"left-pad\": \"1.3.0\"}}";
     assert_eq!(
         unlocked(&[(expand("<npm:manifest>"), pnpm)]),
@@ -581,12 +590,14 @@ fn a_manifest_it_cannot_parse_in_a_folder_is_noted_and_stops_no_other() {
 }
 
 const NEEDS: &str = "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}";
+const YARN: &str =
+    "{\"packageManager\": \"yarn@4.9.2\", \"dependencies\": {\"left-pad\": \"1.3.0\"}}";
 
 #[test]
 fn a_package_json_that_gets_no_lock_is_noted_with_the_step_that_makes_one() {
     const MEMBERS: &str = "{\"workspaces\": [\"libs/*\"], \"dependencies\": {\"a\": \"1\"}}";
     const IMPORT: &str = "Run `dx init --apply`";
-    const MANAGER: &str = "Set `packageManager`";
+    const MANAGER: &str = "names another package manager";
     type Pairs = &'static [(&'static str, &'static str)];
     let cases: [(Pairs, Pairs); 9] = [
         (
@@ -624,7 +635,7 @@ fn a_package_json_that_gets_no_lock_is_noted_with_the_step_that_makes_one() {
             &[("yarn.lock: ", IMPORT)],
         ),
         (
-            &[("package.json", NEEDS), ("web/package.json", NEEDS)],
+            &[("package.json", YARN), ("web/package.json", YARN)],
             &[("package.json, web/package.json: ", MANAGER)],
         ),
         (
@@ -659,5 +670,28 @@ fn a_package_json_that_gets_no_lock_is_noted_with_the_step_that_makes_one() {
         for (note, (paths, step)) in notes.iter().zip(wanted) {
             assert!(note.starts_with(paths) && note.contains(step), "{note}");
         }
+    }
+}
+
+#[test]
+fn a_package_under_another_package_managers_root_gets_no_pnpm_lock() {
+    for (above, is_noted) in [
+        ("{\"packageManager\": \"yarn@4.9.2\"}", true),
+        ("{\"packageManager\": \"npm@11.0.0\"}", true),
+        ("{}", false),
+    ] {
+        let dir = tempdir("manager_above");
+        for (rel, text) in [
+            (MODULE_FILE, MODULE),
+            ("package.json", above),
+            ("apps/web/package.json", NEEDS),
+        ] {
+            write(dir.path(), rel, text).expect("write");
+        }
+        let found = unlocked_manifests(&SourceTree::changing(dir.path())).expect("unlocked");
+        let locked: Vec<_> = found.manifests.iter().map(UnlockedManifest::path).collect();
+        let noted = found.notes.iter().any(|note| note.starts_with("apps/web/"));
+        assert_eq!(noted, is_noted, "{above}: {:?}", found.notes);
+        assert_eq!(locked.is_empty(), is_noted, "{above}: {locked:?}");
     }
 }

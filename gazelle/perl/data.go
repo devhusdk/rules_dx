@@ -25,13 +25,17 @@ func dataFilter(args language.GenerateArgs, rep common.Reporter) (func(name stri
 	}, err
 }
 
-func filesBesideModules(args language.GenerateArgs, tree common.SourceTree, rep common.Reporter) ([]string, error) {
+func filesBesideModules(args language.GenerateArgs, tree common.SourceTree, srcs []string, rep common.Reporter) ([]string, error) {
 	keep, err := dataFilter(args, rep)
 	if err != nil {
 		return nil, err
 	}
-	dirs := []string{libDir, "public", "templates"}
-	var files []string
+	dirs := []string{libDir, "environments", "public", "templates", "views"}
+	files, err := settingsFiles(args, srcs)
+	if err != nil {
+		return nil, err
+	}
+	files = slices.DeleteFunc(files, func(name string) bool { return !keep(name) })
 	if slices.Contains(strings.Split(args.Rel, "/"), libDir) {
 		dirs = slices.DeleteFunc(slices.Clone(args.Subdirs), func(dir string) bool { return dir == testDir })
 		files = slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool { return !keep(name) })

@@ -99,8 +99,8 @@ with the name of the project.
 An extra that you list under `conflicts` in `[tool.uv]` is in no group. Name it in
 the group that needs it, such as `gpu = ["shop[cuda]"]` in the project `shop`.
 
-`dx generate --apply` writes the `dep_group` of each `python_binary` and
-`python_test` that has none, also of those you wrote yourself. It takes the
+`dx generate --apply` writes the `dep_group` of each `python_binary`,
+`python_test` and `python_bench` that has none, also of those you wrote yourself. It takes the
 group that has all the packages the target uses. When several do, it takes the
 group you name for the folder, else the one with the most packages:
 
@@ -203,8 +203,8 @@ names the dependency that it leaves out.
 test. On one target, set `warnings_as_errors = False` to allow warnings.
 
 `python_bench` is a `python_test` for `dx bench`. List `pytest-benchmark` in
-your project dependencies and `@pypi//pytest_benchmark` in `deps`, and set
-`dep_group` to the group that has it. Each benchmark becomes one row of
+your project dependencies and `@pypi//pytest_benchmark` in `deps`.
+`dx generate --apply` sets `dep_group` to the group that has it. Each benchmark becomes one row of
 `dx-bench.json`, in seconds.
 
 `dx test` runs each benchmark once and measures nothing, so `benchmark.stats` is
@@ -272,9 +272,8 @@ later, delete those targets and run `dx generate --apply` again.
 
 ### FastAPI
 
-`dx generate` writes a `python_binary` for `app/main.py`, but that file only
-defines the app. The program then ends at once with exit code 0. Start the
-server in the file:
+`dx generate` writes a `python_binary` for `app/main.py` when the file starts
+the server:
 
 ```python
 import uvicorn
@@ -298,32 +297,26 @@ Tests that use `TestClient` need no setup.
 
 ### Run a package
 
-These steps give you a target that starts the package `demo` as
-`python -m demo` does:
+With a `demo/__main__.py`, run `dx generate --apply`, then:
 
-1. In `demo/__main__.py`, import with the full package name, such as
-   `from demo.main import greet`. A relative import, such as
-   `from .main import greet`, stops with `ImportError`.
-2. Run `dx generate --apply`. If the package has a `main.py`, dx writes a
-   `python_binary` named `demo_bin` for it, also when `main.py` is only a
-   library. Set its `main` to `__main__.py` in `demo/BUILD.bazel`:
+```sh
+dx run //demo:__main___bin
+```
 
-   ```starlark
-   python_binary(
-       name = "demo_bin",
-       imports = [".."],
-       main = "__main__.py",
-       deps = [":demo"],
-   )
-   ```
+If `__main__.py` has a relative import, such as `from .main import greet`, the
+binary runs it as `python -m demo` does:
 
-   Delete the binary `__main___bin` if dx wrote one too.
+```starlark
+python_binary(
+    name = "__main___bin",
+    imports = [".."],
+    main = "__main__.py",
+    main_module = "demo.__main__",
+    deps = [":demo"],
+)
+```
 
-3. Run `dx run //demo:demo_bin`.
-
-`dx generate --apply` keeps your change. It prints that `main.py` gets no
-`python_binary`, which is what you want here. In a package without a `main.py`,
-skip the change and run `dx run //demo:__main___bin`.
+`main_module` is the module to run. `main` is the file it is in.
 
 ### Protobuf and gRPC
 

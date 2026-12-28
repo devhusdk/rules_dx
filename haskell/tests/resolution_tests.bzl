@@ -31,6 +31,7 @@ def _resolution_test(target):
         _resolution_test_impl,
         attrs = {"suffix": attr.string()},
         config_settings = {
+            "//command_line_option:compilation_mode": "fastbuild",
             "//command_line_option:platforms": [str(Label(target))],
         },
         cross_tests = True,

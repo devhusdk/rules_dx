@@ -10,11 +10,11 @@ kotlin_library(
 kotlin_test(
     name = "cart_tests",
     srcs = ["CartTests.kt"],
-    test_class = "shop.CartTests",
-    deps = [
-        ":shop",
+    associates = [
         "//src/main/kotlin/shop",
+        ":shop",
     ],
+    test_class = "shop.CartTests",
 )
 
 starlark_library(

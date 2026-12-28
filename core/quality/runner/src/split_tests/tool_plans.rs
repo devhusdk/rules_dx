@@ -344,9 +344,27 @@ fn a_fix_skips_a_clean_check_only_when_that_check_covers_everything_it_rewrites(
         file: "a.ps1",
         id: "psscriptanalyzer",
     };
+    let java = Tool {
+        class: "java",
+        file: "a.java",
+        id: "google_java_format",
+    };
+    let qml = Tool {
+        class: "qml",
+        file: "a.qml",
+        id: "qmlformat",
+    };
+    let dart = Tool {
+        class: "dart",
+        file: "a.dart",
+        id: "dart",
+    };
     for (tool, capability, want) in [
         (&TYPOS, "lint", CleanReport::Blank),
         (&TAPLO, "format", CleanReport::Blank),
+        (&java, "format", CleanReport::Listed),
+        (&qml, "format", CleanReport::Rewrite),
+        (&dart, "format", CleanReport::Exit),
         (&TAPLO, "lint", CleanReport::None),
         (&powershell, "format", CleanReport::FileStates),
     ] {

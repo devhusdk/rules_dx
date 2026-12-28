@@ -11,11 +11,14 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
-const packageEntry = "main.py"
+const (
+	packageEntry = "main.py"
+	moduleEntry  = "__main__.py"
+)
 
 type program struct {
 	src, binary, library string
-	runs                 bool
+	runs, asModule       bool
 	tied                 error
 }
 
@@ -25,14 +28,24 @@ type packagePrograms struct {
 	files     map[string]program
 }
 
-func isProgram(src string, module Module) bool {
+func programOf(src string, module Module, inPackage bool) program {
 	if !mayBeProgram(src) {
-		return false
+		return program{}
 	}
-	base := path.Base(src)
-	return base == packageEntry || (base == "__main__.py" || module.RunsMain) && !slices.ContainsFunc(module.Imports, func(imp Import) bool {
+	relative := slices.ContainsFunc(module.Imports, func(imp Import) bool {
 		return imp.Level > 0 && !imp.Optional
 	})
+	var runs, entry bool
+	switch path.Base(src) {
+	case packageEntry:
+		runs, entry = module.RunsCode, true
+	case moduleEntry:
+		runs, entry = true, true
+	default:
+		runs = module.RunsMain
+	}
+	asModule := runs && relative && entry && inPackage
+	return program{src: src, runs: runs && (!relative || asModule), asModule: asModule}
 }
 
 func mayBeProgram(src string) bool {

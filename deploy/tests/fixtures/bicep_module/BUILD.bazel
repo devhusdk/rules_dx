@@ -1,0 +1,26 @@
+load("//bicep:defs.bzl", "bicep_library")
+load("//core:defs.bzl", "starlark_library")
+
+exports_files(
+    ["main.bicep"],
+    visibility = ["//deploy/private:__pkg__"],
+)
+
+bicep_library(
+    name = "greeting",
+    srcs = ["greeting.bicep"],
+    visibility = ["//deploy/private:__pkg__"],
+)
+
+bicep_library(
+    name = "bicep_module",
+    srcs = ["main.bicep"],
+    deps = [":greeting"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

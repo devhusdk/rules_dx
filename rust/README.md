@@ -548,8 +548,10 @@ on the target, for example `edition = "2021"`. In a package with a
 ### Name, version and description
 
 `env!("CARGO_PKG_NAME")` is the name of the target. `clap` prints it, the
-version and the description for `--version` and `--help`. Set the last two on
-the target yourself, and change them when `Cargo.toml` changes:
+version and the description for `--version` and `--help`.
+
+`dx generate` copies the version and description from `Cargo.toml`, and keeps
+them up to date:
 
 ```python
 rust_binary(
@@ -740,15 +742,20 @@ fn main() {}
 #### Use it in a web page
 
 `javascript_web_app` puts your page, the bindings and the `.wasm` file in one
-folder:
+folder. `javascript_web_server` serves that folder:
 
 ```python
-load("@rules_dx//javascript:defs.bzl", "javascript_web_app")
+load("@rules_dx//javascript:defs.bzl", "javascript_web_app", "javascript_web_server")
 
 javascript_web_app(
     name = "site",
     bindgen = ":tool_web",
     html = "index.html",
+)
+
+javascript_web_server(
+    name = "server",
+    app = ":site",
 )
 ```
 
@@ -764,13 +771,14 @@ default export, which loads the `.wasm` file:
 </script>
 ```
 
-The folder is `bazel-bin/<package>/site`. A browser does not load modules from
-a `file://` page, so serve the folder:
+Start the server and open <http://127.0.0.1:8000>:
 
 ```sh
-dx build //web:site
-python3 -m http.server --directory bazel-bin/web/site
+dx run //web:server
 ```
+
+It only listens on your machine. To pick another port, set `port`, or pass it
+when you start the server with `dx run //web:server -- --port 9000`.
 
 To serve other files with the page, map each one to its path in `assets`, such
 as `assets = {"logo.svg": "images/logo.svg"}`.

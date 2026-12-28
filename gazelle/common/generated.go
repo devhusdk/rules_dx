@@ -179,6 +179,7 @@ func anyOf(checks ...attrCheck) attrCheck {
 }
 
 var binaryAttrs = map[string]attrCheck{
+	associatesAttr:       listsOwnModule,
 	"isolated_typecheck": onlyValue(false),
 	"main":               anyValue,
 	"name":               anyValue,
@@ -240,6 +241,9 @@ var writtenAttrs = map[string]attrCheck{
 	"data": anyOf(ofKinds(anyValue, "elixir_app"), ofKinds(onlyValue(GoTestData()), "go_test", "go_bench"), func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{ManifestName("julia")}))
 	}),
+	"dep_group": ofKinds(textValue(func(args language.GenerateArgs, _ *rule.Rule, group string) bool {
+		return !GonePythonDepGroup(args.Config, group)
+	}), "python_bench", "python_binary", "python_library", "python_test"),
 	"edition":       anyValue,
 	"emit_warnings": ofKinds(onlyValue(true), "rust_build_script"),
 	"gpu_archs": func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
@@ -260,6 +264,7 @@ var writtenAttrs = map[string]attrCheck{
 	"platforms":    anyOf(onlyValue([]string{"android"}), ofKinds(onlyValue([]string{"ios_sim_arm64"}), "apple_ios_app")),
 	"runner":       anyOf(onlyValue("plain"), ofKinds(anyOf(onlyValue(nodeRunner), onlyValue(vitestRunner)), "javascript_test", "typescript_test")),
 	"preserve_jsx": ofKinds(onlyValue(true), "typescript_library"),
+	"rustc_env":    ofKinds(cargoPackageEnv, rustCrateKinds...),
 	"size":         onlyValue("small"),
 	testClassAttr: textValue(func(args language.GenerateArgs, r *rule.Rule, value string) bool {
 		class := value[strings.LastIndex(value, ".")+1:]
@@ -271,13 +276,27 @@ var writtenAttrs = map[string]attrCheck{
 	"use_cc_toolchain":      ofKinds(onlyValue(1), "rust_build_script"),
 	"use_default_shell_env": ofKinds(onlyValue(0), "rust_build_script"),
 	"use_libtest_harness":   onlyValue(false),
-	"version":               anyOf(onlyValue("1.0"), ofKinds(anyValue, "rust_build_script", "msix_package")),
+	"version":               anyOf(onlyValue("1.0"), ofKinds(anyValue, "msix_package"), ofKinds(anyValue, rustCrateKinds...)),
 	"visibility": anyOf(onlyValue([]string{"//visibility:public"}), ofKinds(func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{"//" + args.Rel + ":__subpackages__"}))
 	}, "dx_tool_config")),
 	junitDepsAttr: ofKinds(func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
-		return SameExpr(value, rule.ExprFromValue(junitPlatformLabels(args.Config)))
+		return slices.ContainsFunc([][]string{jupiterPackages, kotestPackages, slices.Concat(kotestPackages, jupiterPackages)}, func(packages []string) bool {
+			return SameExpr(value, rule.ExprFromValue(junitPlatformLabels(args.Config, packages)))
+		})
 	}, "java_test", "kotlin_test"),
+}
+
+func cargoPackageEnv(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+	env, ok := value.(*build.DictExpr)
+	return ok && !slices.ContainsFunc(env.List, func(kv *build.KeyValueExpr) bool {
+		key, text := kv.Key.(*build.StringExpr)
+		return !text || key.Value != "CARGO_PKG_NAME" && key.Value != "CARGO_PKG_DESCRIPTION"
+	})
+}
+
+func RegisterWrittenAttr(attr string, kinds []string, written func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool) {
+	writtenAttrs[attr] = ofKinds(written, kinds...)
 }
 
 var typescriptKinds = []string{"typescript_library", "typescript_binary", "typescript_test"}

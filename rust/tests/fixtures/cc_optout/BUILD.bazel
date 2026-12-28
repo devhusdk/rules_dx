@@ -34,6 +34,7 @@ rust_test(
     name = "cc_optout_test",
     testonly = True,
     crate = ":cc_optout",
+    version = "0.1.0",
     deps = [":cc_optout_build_script"],
 )
 
@@ -44,6 +45,7 @@ rust_library(
     crate_name = "cc_optout",
     crate_root = "src/lib.rs",
     edition = "2021",
+    version = "0.1.0",
     deps = [":cc_optout_build_script"],
 )
 

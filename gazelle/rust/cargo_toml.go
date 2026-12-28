@@ -35,8 +35,9 @@ type cargoTOMLPlatform struct {
 
 type cargoTOMLWorkspace struct {
 	Package struct {
-		Version string `toml:"version"`
-		Edition string `toml:"edition"`
+		Version     string `toml:"version"`
+		Edition     string `toml:"edition"`
+		Description string `toml:"description"`
 	} `toml:"package"`
 	Dependencies map[string]any `toml:"dependencies"`
 	Members      []string       `toml:"members"`
@@ -48,6 +49,7 @@ type cargoTOMLPackage struct {
 	Workspace    string `toml:"workspace"`
 	Version      any    `toml:"version"`
 	Edition      any    `toml:"edition"`
+	Description  any    `toml:"description"`
 	Build        any    `toml:"build"`
 	Autolib      *bool  `toml:"autolib"`
 	Autobins     *bool  `toml:"autobins"`
@@ -74,6 +76,8 @@ type cargoDepEntry struct {
 	depPath   *string
 	pkg       *string
 	workspace *bool
+	optional  bool
+	features  []string
 }
 
 var cargoDepTables = []string{"dependencies", "dev-dependencies", "build-dependencies", "workspace"}
@@ -111,24 +115,6 @@ func (doc *cargoTOML) declaredFeatures() map[string]bool {
 	return features
 }
 
-func (doc *cargoTOML) enabledByDefault() map[string]bool {
-	enabled := make(map[string]bool)
-	pending := []string{"default"}
-	for len(pending) > 0 {
-		feature := pending[0]
-		pending = pending[1:]
-		if enabled[feature] {
-			continue
-		}
-		enabled[feature] = true
-		pending = append(pending, doc.Features[feature]...)
-		if dep, _, ofDep := strings.Cut(feature, "/"); ofDep && !strings.HasSuffix(dep, "?") {
-			pending = append(pending, dep)
-		}
-	}
-	return enabled
-}
-
 var tomlMismatch = regexp.MustCompile(`^cannot decode TOML (.+?) into `)
 
 func cargoTOMLError(manifestPath string, err error) error {
@@ -145,7 +131,7 @@ func cargoTOMLError(manifestPath string, err error) error {
 			switch key[len(key)-1] {
 			case "harness", "test", "bench", "proc-macro", "autolib", "autobins", "autotests", "autoexamples":
 				msg = "must be true or false"
-			case "name", "path", "workspace", "version", "edition":
+			case "name", "path", "workspace", "version", "edition", "description":
 				msg = "must be a string"
 			case "crate-type", "required-features":
 				msg = "must be a list of strings"
@@ -254,6 +240,18 @@ func cargoDepEntryFrom(manifestPath, key, keyPath string, value any) (*cargoDepE
 		}
 		if entry.pkg, err = str("package"); err != nil {
 			return nil, err
+		}
+		entry.optional = v["optional"] == true
+		if raw, ok := v["features"]; ok {
+			list, isList := raw.([]any)
+			for _, item := range list {
+				feature, isText := item.(string)
+				isList = isList && isText
+				entry.features = append(entry.features, feature)
+			}
+			if !isList {
+				return nil, fmt.Errorf("rust: %s: %s.features must be a list of strings", manifestPath, keyPath)
+			}
 		}
 		if raw, ok := v["workspace"]; ok {
 			b, bOK := raw.(bool)

@@ -1,0 +1,8 @@
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
+
+dx_dependency_set(name = "old")
+
+dx_dependency_set(
+    name = "custom",
+    tags = ["manual"],
+)

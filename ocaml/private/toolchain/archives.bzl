@@ -70,12 +70,6 @@ def relocated(text, placeholder, path, windows):
         text = text.replace(prefix, relative_prefix(path))
     return text
 
-def release_header(text):
-    """Returns the text of an OCaml header whose checks for the debug runtime no longer follow DEBUG, which C toolchains define in a debug build."""
-    for condition in ["#ifdef %s\n", "defined(%s)"]:
-        text = text.replace(condition % "DEBUG", condition % "CAML_DEBUG_RUNTIME")
-    return text
-
 def _install_package(rctx, package):
     windows = rctx.attr.windows
     stem = conda_stem(package.archive.urls[0])
@@ -103,8 +97,6 @@ def _install_package(rctx, package):
         content = rctx.read(real, watch = "no")
         rctx.delete(path)
         rctx.file(path, content, executable = path.startswith("bin/"))
-    for path in [entry["_path"] for entry in paths if entry["_path"].startswith("lib/ocaml/caml/")]:
-        rctx.file(path, release_header(rctx.read(path)), executable = False)
     missing = [entry["_path"] for entry in paths if not rctx.path(entry["_path"]).exists]
     if missing:
         fail("OCaml package " + package.name + " is missing " + repr(missing) + " after extraction")
@@ -114,6 +106,8 @@ def _dist_impl(rctx):
     packages = decode_packages(rctx.attr.packages)
     for package in packages:
         _install_package(rctx, package)
+    for patch in rctx.attr.patches:
+        rctx.patch(patch, strip = 1)
     rctx.delete("_conda")
     rctx.file(VERSION_FILE, rctx.attr.version + "\n")
     rctx.file("REPO.bazel", "")
@@ -131,6 +125,7 @@ dist_repo = repository_rule(
     attrs = {
         "emitters": attr.string_list(mandatory = True, doc = "Code emitters the cell's compiler supports."),
         "packages": attr.string(mandatory = True, doc = "JSON of the cell's packages in OCAML_CELLS."),
+        "patches": attr.label_list(default = ["//ocaml/private/toolchain:patches/debug_runtime_macro.patch"], allow_files = [".patch"], doc = "Patches applied at the root of the installed tree."),
         "version": attr.string(mandatory = True, doc = "OCaml version of the packages."),
         "windows": attr.bool(doc = "Whether the packages are laid out for Windows."),
     },

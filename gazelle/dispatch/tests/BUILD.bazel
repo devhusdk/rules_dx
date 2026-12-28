@@ -19,7 +19,7 @@ load("//ocaml:defs.bzl", "ocaml_test")
 load("//perl:defs.bzl", "perl_test")
 load("//php:defs.bzl", "php_test")
 load("//powershell:defs.bzl", "powershell_test")
-load("//python:defs.bzl", "python_test")
+load("//python:defs.bzl", "python_bench", "python_test")
 load("//qt:defs.bzl", "qt_cc_test")
 load("//rego:defs.bzl", "rego_test")
 load("//ruby:defs.bzl", "ruby_test")
@@ -153,6 +153,11 @@ default_attrs(
             "powershell_test",
             powershell_test,
             {"srcs": ["Demo.Tests.ps1"]},
+        ),
+        (
+            "python_bench",
+            python_bench,
+            {"srcs": ["demo_bench.py"]},
         ),
         (
             "python_test",

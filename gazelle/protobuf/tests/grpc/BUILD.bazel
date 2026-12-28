@@ -1,3 +1,4 @@
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//go:defs.bzl", "go_binary")
 load("//go:proto.bzl", "go_proto_library")
@@ -147,3 +148,5 @@ typescript_config(
     src = "tsconfig.json",
     visibility = ["//visibility:public"],
 )
+
+dx_dependency_set(name = "dx_pypi_tests-grpc")

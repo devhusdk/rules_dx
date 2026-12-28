@@ -660,8 +660,8 @@ fn a_pubspec_it_cannot_read_is_reported_once_beside_the_other_locks() {
                 .borrow()
                 .iter()
                 .flatten()
-                .any(|pair| pair.0 == GENERATE_ENV_LOCK_SETS),
-            "{name}: the lock checks are left as they are"
+                .any(|pair| pair.0 == GENERATE_ENV_DEPENDENCY_SETS),
+            "{name}: the dependency set targets are left as they are"
         );
     }
 }

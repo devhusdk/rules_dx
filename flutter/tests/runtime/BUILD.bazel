@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("@rules_dx//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("@rules_dx//dart:defs.bzl", "dart_package_metadata")
 load("@rules_dx//flutter:defs.bzl", "flutter_app", "flutter_library", "flutter_test", "flutter_web_app")
@@ -79,3 +80,5 @@ yaml_library(
     testonly = True,
     srcs = ["pubspec.yaml"],
 )
+
+dx_dependency_set(name = "dx_flutter_deps")

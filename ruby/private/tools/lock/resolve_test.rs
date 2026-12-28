@@ -51,6 +51,19 @@ mod tests {
             }
         }
 
+        fn gems(&self) -> Vec<String> {
+            self.seen
+                .borrow()
+                .iter()
+                .filter(|url| {
+                    Path::new(url.as_str())
+                        .extension()
+                        .is_some_and(|extension| extension.eq_ignore_ascii_case("gem"))
+                })
+                .cloned()
+                .collect()
+        }
+
         fn sha(&self, gem: &str) -> String {
             let entry = self
                 .gems
@@ -321,17 +334,7 @@ mod tests {
         let index = Index::new();
         assert_eq!(lock(dir.path(), &index, false), Ok(Outcome::Written));
         assert_eq!(
-            index
-                .seen
-                .borrow()
-                .iter()
-                .filter(|url| {
-                    Path::new(url.as_str())
-                        .extension()
-                        .is_some_and(|extension| extension.eq_ignore_ascii_case("gem"))
-                })
-                .cloned()
-                .collect::<Vec<_>>(),
+            index.gems(),
             vec!["https://rubygems.org/gems/rainbow-3.0.0.gem".to_owned()]
         );
         let written = fs::read_to_string(&state).expect("state");
@@ -345,6 +348,27 @@ mod tests {
              rspec-support (3.13.8) sha256=53232a620ba8981650fadafc57fb110023390ba94e368c351224c065a086715c\n\n\
              BUNDLED WITH\n   2.6.9\n"
         );
+    }
+
+    #[test]
+    fn an_upgrade_that_moves_nothing_downloads_no_gem() {
+        let dir = set(GEMFILE);
+        assert_eq!(lock(dir.path(), &Index::new(), false), Ok(Outcome::Written));
+        let files = ["Gemfile.lock", "ruby.lock.json"].map(|name| dir.path().join(name));
+        let before = files.each_ref().map(|path| fs::read(path).expect("locked"));
+        let spec = Spec::from(dx_families::hub("ruby").expect("ruby is registered"));
+        let index = Index::new();
+        let args = Args {
+            upgrade_all: true,
+            ..dx_lock_testing::args(dir.path(), false)
+        };
+        assert_eq!(
+            run(&spec, &args, &Ruby::new(&spec, &index), &NoFetch),
+            Ok(Outcome::Written)
+        );
+        assert_eq!(index.gems(), Vec::<String>::new());
+        let after = files.each_ref().map(|path| fs::read(path).expect("locked"));
+        assert_eq!(after, before);
     }
 
     #[test]

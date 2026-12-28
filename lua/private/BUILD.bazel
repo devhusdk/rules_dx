@@ -12,6 +12,7 @@ exports_files([
     "luacov.BUILD.bazel",
     "luacov_reporter_lcov.BUILD.bazel",
     "luafilesystem.BUILD.bazel",
+    "luzer.BUILD.bazel",
     "penlight.BUILD.bazel",
     "lua.bzl",
     "lua_LICENSE.txt",
@@ -39,6 +40,7 @@ module_srcs(
         "luacov_reporter_lcov.BUILD.bazel",
         "luafilesystem.BUILD.bazel",
         "luals.BUILD.bazel",
+        "luzer.BUILD.bazel",
         "penlight.BUILD.bazel",
     ],
 )
@@ -55,6 +57,7 @@ starlark_library(
         "luacov_reporter_lcov.BUILD.bazel",
         "luafilesystem.BUILD.bazel",
         "luals.BUILD.bazel",
+        "luzer.BUILD.bazel",
         "penlight.BUILD.bazel",
         "providers.bzl",
         "source_specs.bzl",

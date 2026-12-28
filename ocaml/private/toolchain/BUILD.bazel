@@ -86,6 +86,7 @@ module_srcs(
     name = "module_srcs",
     srcs = glob([
         "*.bzl",
+        "patches/*.patch",
     ]) + ["BUILD.bazel"],
 )
 

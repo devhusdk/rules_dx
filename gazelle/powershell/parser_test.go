@@ -102,6 +102,9 @@ func TestParseScriptSiblings(t *testing.T) {
 		{"module", ". $PSScriptRoot/Greet.psm1\n", ""},
 		{"variable", ". $helper\n", ""},
 		{"comment", "# . $PSScriptRoot/Private.ps1\n", ""},
+		{"run by dx pester", "Invoke-DxPester -Path (Join-Path $PSScriptRoot 'A.Describe.ps1')\n", "A.Describe.ps1"},
+		{"run by dx pester positionally", "Invoke-DxPester \"$PSScriptRoot/B.Describe.ps1\"\n", "B.Describe.ps1"},
+		{"run through a variable", "Invoke-DxPester -Path $file\n", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := strings.Join(ParseScript([]byte(tc.src), false).Siblings, ","); got != tc.want {

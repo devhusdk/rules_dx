@@ -52,14 +52,18 @@ type family struct {
 	besideUpstream bool
 	leavesOut      func(c *config.Config, dir string) bool
 	depsByHand     bool
+	loadsData      bool
 	references     referencesFunc
 	collect        func(args language.GenerateArgs, rep common.Reporter) (srcs, subcharts []string)
+	isTest         func(name string) bool
 	plan           func(args language.GenerateArgs, r *rule.Rule, files []common.SourceFile)
 	resolved       []string
 	config         string
 }
 
 const sniffBytes = 4096
+
+const testDir = "tests"
 
 var (
 	cfnTemplate   = regexp.MustCompile(`(?m)^(?:AWSTemplateFormatVersion|Resources):`)
@@ -73,14 +77,14 @@ const cmakeKind = "cmake_library"
 var dedicatedFamilies = []family{
 	{kind: "dockerfile_library", target: "dockerfile", defs: "dockerfile:defs.bzl", isSource: isDockerfile},
 	{kind: cmakeKind, target: "cmake", defs: "cmake:defs.bzl", isSource: isCMake},
-	{kind: "bicep_library", target: "bicep", defs: "bicep:defs.bzl", isSource: isBicep},
+	{kind: "bicep_library", target: "bicep", defs: "bicep:defs.bzl", isSource: isBicep, references: bicepReferences, plan: planBicep, loadsData: true},
 	{kind: asciidocKind, target: asciidocName, defs: "asciidoc:defs.bzl", isSource: isAsciiDoc},
 	{kind: "cloudformation_library", target: "cloudformation", defs: "cloudformation:defs.bzl", isSource: isCloudFormationYAMLName, sniff: isCloudFormation},
 	{kind: "cloudformation_library", target: "cloudformation_json", defs: "cloudformation:defs.bzl", isSource: isCloudFormationJSONName, sniff: isCloudFormationJSON, sniffAll: true},
 	{kind: rstKind, target: rstName, defs: "rst:defs.bzl", isSource: isRst},
 	{kind: "sql_library", target: "sql", defs: "sql:defs.bzl", isSource: isSQL},
 	{kind: "make_library", target: "make", defs: "make:defs.bzl", isSource: isMake},
-	{kind: terraformKind, target: terraformEcosystem, defs: "terraform:defs.bzl", isSource: isTerraform, references: terraformReferences, plan: planProviders, resolved: []string{terraformProvidersAttr}},
+	{kind: terraformKind, target: terraformEcosystem, defs: "terraform:defs.bzl", isSource: isTerraform, references: terraformReferences, plan: planProviders, resolved: []string{terraformProvidersAttr}, isTest: isTerraformTest},
 	{kind: "kubernetes_library", target: "kubernetes", defs: "kubernetes:defs.bzl", isSource: isYAML, sniff: isKubernetes},
 	{kind: "api_spec_library", target: "api_spec", defs: "api_spec:defs.bzl", isSource: isAPISpecName, sniff: isAPISpec, sniffAll: true},
 	{kind: helmKind, target: helmTarget, defs: "helm:defs.bzl", isSource: isHelmChart, collect: chartFiles},
@@ -319,6 +323,9 @@ func kinds() map[string]rule.KindInfo {
 		for _, attr := range f.resolved {
 			info.ResolveAttrs[attr] = true
 		}
+		if f.loadsData {
+			info.MergeableAttrs["data"] = true
+		}
 		if f.depsByHand {
 			delete(info.MergeableAttrs, "deps")
 			delete(info.ResolveAttrs, "deps")
@@ -338,7 +345,7 @@ func kinds() map[string]rule.KindInfo {
 		NonEmptyAttrs:  map[string]bool{"binary": true, "identity_name": true, "logo": true, "notice": true, "publisher": true, "version": true},
 		MergeableAttrs: map[string]bool{"binary": true, "display_name": true, "identity_name": true, "logo": true, "notice": true, "publisher": true, "version": true},
 	}
-	out[lockCheckKind] = lockCheckKindInfo()
+	out[dependencySetKind] = rule.KindInfo{NonEmptyAttrs: map[string]bool{"tags": true}}
 	return out
 }
 
@@ -368,6 +375,9 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 		} else {
 			srcs = slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool { return !f.matches(name, heads) })
 		}
+		if f.isTest != nil && len(srcs) > 0 {
+			srcs = append(srcs, testFiles(args, f.isTest, rep)...)
+		}
 		srcs = slices.DeleteFunc(srcs, func(name string) bool { return listed[name] })
 		r := f.rule(entries, srcs, owns)
 		if r == nil {
@@ -388,9 +398,9 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 			return language.GenerateResult{}
 		}
 	}
-	locks, authoritative := lockChecks(args, rep)
-	result.Gen = append(result.Gen, locks...)
-	for range locks {
+	sets, authoritative := dependencySets(args, rep)
+	result.Gen = append(result.Gen, sets...)
+	for range sets {
 		result.Imports = append(result.Imports, nil)
 	}
 	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
@@ -398,7 +408,7 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 		return language.GenerateResult{}
 	}
 	result = common.MergeStaleOwned(args, result, kinds, func(existing *rule.Rule) bool {
-		return generatedBy(local, existing) || lockCheckStale(existing, authoritative)
+		return generatedBy(local, existing) || dependencySetStale(existing, authoritative)
 	})
 	return dropExcluded(args, result, entries, local, func(f family, entry string) bool {
 		name, _ := common.LocalSource(args.Rel, entry)
@@ -438,7 +448,38 @@ func (f family) couldWrite(args language.GenerateArgs, entry string) bool {
 	if f.collect != nil {
 		return local
 	}
+	if local && f.isTest != nil && f.isTest(path.Base(name)) {
+		return !strings.Contains(name, "/") || strings.HasPrefix(name, testDir+"/")
+	}
 	return local && !strings.Contains(name, "/") && f.isSource(name)
+}
+
+func testFiles(args language.GenerateArgs, isTest func(string) bool, rep common.Reporter) []string {
+	var out []string
+	for _, name := range args.RegularFiles {
+		if isTest(name) {
+			out = append(out, name)
+		}
+	}
+	if !slices.Contains(args.Subdirs, testDir) {
+		return out
+	}
+	root := path.Join(args.Rel, testDir)
+	err := common.WalkDir(args.Config, root, func(name string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			common.NoteSkipped(languageName, name, err)
+		case d.IsDir() && (common.IsPackage(args.Config, name) || common.Excluded(args.Config, name) || common.GitIgnored(args.Config, name, true, languageName, rep.Fail) || holdsSource(args.Config, name, isTerraform)):
+			return fs.SkipDir
+		case !d.IsDir() && d.Type().IsRegular() && isTest(d.Name()) && !common.Excluded(args.Config, name) && !common.GitIgnored(args.Config, name, false, languageName, rep.Fail):
+			out = append(out, strings.TrimPrefix(strings.TrimPrefix(name, args.Rel), "/"))
+		}
+		return nil
+	})
+	if err != nil {
+		common.NoteSkipped(languageName, root, err)
+	}
+	return out
 }
 
 func (f family) claims(rel string, srcs []string) []common.Claimant {
@@ -741,8 +782,8 @@ func NewLanguage() language.Language {
 	}
 	kindDefs[appimageKind] = "appimage:defs.bzl"
 	kindDefs[msixKind] = "msix:defs.bzl"
-	kindDefs[lockCheckKind] = "core:lock_check.bzl"
-	extra = append(extra, appimageKind, msixKind, lockCheckKind)
+	kindDefs[dependencySetKind] = "core:dependency_set.bzl"
+	extra = append(extra, appimageKind, msixKind, dependencySetKind)
 	for _, kind := range shellProgramKinds {
 		kindDefs[kind] = shellFamily.defs
 		extra = append(extra, kind)

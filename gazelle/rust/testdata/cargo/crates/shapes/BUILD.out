@@ -6,6 +6,7 @@ rust_library(
     name = "shapes_lib",
     srcs = ["source/lib.rs"],
     edition = "2021",
+    version = "0.3.0",
     visibility = ["//visibility:public"],
     deps = all_crate_deps(normal = True),
 )
@@ -13,6 +14,7 @@ rust_library(
 rust_test(
     name = "shapes_lib_test",
     crate = ":shapes_lib",
+    version = "0.3.0",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -24,6 +26,7 @@ rust_binary(
     srcs = ["examples/demo.rs"],
     crate_name = "demo",
     edition = "2021",
+    version = "0.3.0",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -33,6 +36,7 @@ rust_binary(
 rust_test(
     name = "demo_example_test",
     crate = ":demo_example",
+    version = "0.3.0",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -44,6 +48,7 @@ rust_binary(
     srcs = ["examples/plain.rs"],
     crate_name = "plain",
     edition = "2021",
+    version = "0.3.0",
     deps = [
         ":shapes_lib",
         "@crates//serde_json",
@@ -55,6 +60,7 @@ rust_bench(
     srcs = ["benches/criterion.rs"],
     crate_name = "criterion",
     edition = "2021",
+    version = "0.3.0",
     deps = [
         ":shapes_lib",
         "@crates//serde_json",

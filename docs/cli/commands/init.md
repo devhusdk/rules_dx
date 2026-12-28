@@ -287,6 +287,7 @@ A new `.claude/settings.json` also carries a `permissions.allow` list for the re
 ## Ignore files and editor settings
 
 The `.gitignore` lists `target/`, `/bazel-*`, `node_modules/`, `__pycache__/`, `*.pyc`, `.gradle/`, `.venv/`, `/build/`, `/.cache/dx/`, `/.vscode/.rules_rust_analyzer/` and `/user.bazelrc`.
+A folder line is left out when Git already tracks files in that folder, such as scripts in `build/`.
 
 The `REPO.bazel` tells Bazel and dx which directories to skip:
 

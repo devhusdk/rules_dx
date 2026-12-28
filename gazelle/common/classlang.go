@@ -39,6 +39,7 @@ type ClassLangSpec struct {
 	SharedNames    bool
 	Peers          []string
 	CompileDeps    []string
+	Associates     bool
 	DefaultImport  func(name string) string
 	SourceSets     SourceSetPicker
 	CommonSource   func(src string) bool
@@ -89,7 +90,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				r := rule.NewRule(t.Kind, name)
 				r.SetAttr("srcs", []string{src})
 				r.SetAttr(testClassAttr, class)
-				r.SetPrivateAttr(junitKey, junitOf(parsed))
+				r.SetPrivateAttr(junitKey, junitUseOf(parsed))
 				r.SetPrivateAttr(allClassesKey, several)
 				return r, nil
 			}
@@ -117,6 +118,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		SharedNames:    s.SharedNames,
 		Peers:          s.Peers,
 		CompileDeps:    s.CompileDeps,
+		Associates:     s.Associates,
 		DefaultImport:  s.DefaultImport,
 		SourceSets:     s.SourceSets,
 		PrefersProject: s.Dotnet,
@@ -192,7 +194,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 						}
 					case tests == nil || r.Kind() != tests.Kind:
 					case s.TestClass:
-						setJVMRunner(args, r, junitRunner(args.Config, As[string](r.PrivateAttr(junitKey))))
+						setJVMRunner(args, r, testRunner(args.Config, As[junitUse](r.PrivateAttr(junitKey))))
 					case len(s.SbtFrameworks) > 0:
 						setJVMRunner(args, r, sbtRunner(args.Config, readParsed(args, r.AttrStrings("srcs"), parseFile), s.SbtFrameworks))
 					}
@@ -311,6 +313,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	}
 	if s.CommonSource != nil {
 		spec.Kinds[s.LibraryKind] = LibraryKindInfo(commonSourcesAttr)
+	}
+	if s.Associates {
+		spec.Kinds[s.LibraryKind].ResolveAttrs[associatesAttr] = true
+		spec.Kinds[tests.Kind].ResolveAttrs[associatesAttr] = true
 	}
 	if s.LibraryKind == JavaLibraryKind {
 		spec.Kinds[s.LibraryKind].NonEmptyAttrs[ResourcesAttr] = true

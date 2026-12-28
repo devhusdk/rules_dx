@@ -180,6 +180,26 @@
 				},
 				"swift_c_standard": { "type": ["string", "null"], "minLength": 1 },
 				"swift_cxx_standard": { "type": ["string", "null"], "minLength": 1 },
+				"swift_declared_traits": {
+					"type": "object",
+					"minProperties": 1,
+					"additionalProperties": { "$ref": "#/$defs/strings" }
+				},
+				"swift_requests": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["name", "traits"],
+							"properties": {
+								"name": { "type": "string", "minLength": 1 },
+								"traits": { "$ref": "#/$defs/strings" }
+							}
+						}
+					}
+				},
 				"swift_products": {
 					"type": "object",
 					"additionalProperties": {

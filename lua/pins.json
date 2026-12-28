@@ -48,6 +48,14 @@
       ],
       "version": "1_9_0"
     },
+    "dx_luzer": {
+      "sha256": "25bca5de0087ad661998975ccd358c51eefc5f38f0a39298404d6e0c53c6814f",
+      "strip_prefix": "luzer-3fdee81864792ff0c376f5fb914ca325c150650c",
+      "urls": [
+        "https://github.com/ligurio/luzer/archive/3fdee81864792ff0c376f5fb914ca325c150650c.tar.gz"
+      ],
+      "version": "3fdee81864792ff0c376f5fb914ca325c150650c"
+    },
     "dx_penlight": {
       "sha256": "b7a2c3e65799a649d29e9927a337f99cca2a5fc46367a0ce101435be74e53b39",
       "strip_prefix": "Penlight-1.15.0",

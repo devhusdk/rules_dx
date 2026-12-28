@@ -538,3 +538,24 @@ starlark_library(
         "wheel_platform_tests.bzl",
     ],
 )
+
+python_binary(
+    name = "module_run",
+    srcs = [
+        "module_demo/demo/__init__.py",
+        "module_demo/demo/__main__.py",
+        "module_demo/demo/greet.py",
+    ],
+    imports = ["module_demo"],
+    main = "module_demo/demo/__main__.py",
+    main_module = "demo.__main__",
+)
+
+python_test(
+    name = "module_run_test",
+    srcs = ["module_run_test.py"],
+    args = ["$(rootpath :module_run)"],
+    data = [":module_run"],
+    main = "module_run_test.py",
+    runner = "plain",
+)

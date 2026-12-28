@@ -218,7 +218,12 @@ impl<'a> Lua<'a> {
 
 impl Resolver for Lua<'_> {
     #[inline]
-    fn resolve(&self, scratch: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
+    fn resolve(
+        &self,
+        scratch: &Scratch,
+        old: Option<&Lock>,
+        _known: Option<&Lock>,
+    ) -> Result<Resolution, Error> {
         let mut queue = queued(scratch, &self.manifest)?;
         let mut wanted: BTreeMap<String, Vec<Bound>> = BTreeMap::new();
         let mut chosen: BTreeMap<String, Package> = BTreeMap::new();

@@ -37,11 +37,11 @@ load("//helm:defs.bzl", "helm_library")
 load("//java:defs.bzl", "java_bench", "java_binary", "java_fuzz_test", "java_library", "java_test")
 load("//java:grpc.bzl", "java_grpc_library")
 load("//java:proto.bzl", "java_proto_library")
-load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascript_fuzz_test", "javascript_library", "javascript_test", "javascript_wasm_bindgen_library", "javascript_web_app", "javascript_web_bundle")
+load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascript_fuzz_test", "javascript_library", "javascript_test", "javascript_wasm_bindgen_library", "javascript_web_app", "javascript_web_bundle", "javascript_web_server")
 load("//julia:defs.bzl", "julia_bench", "julia_binary", "julia_library", "julia_package_test", "julia_standalone_binary", "julia_test")
 load("//kotlin:defs.bzl", "kotlin_bench", "kotlin_binary", "kotlin_fuzz_test", "kotlin_library", "kotlin_test")
 load("//kubernetes:defs.bzl", "kubernetes_library")
-load("//lua:defs.bzl", "lua_bench", "lua_binary", "lua_library", "lua_test")
+load("//lua:defs.bzl", "lua_bench", "lua_binary", "lua_fuzz_test", "lua_library", "lua_test")
 load("//make:defs.bzl", "make_library")
 load("//mdx:defs.bzl", "mdx_build", "mdx_library", "mdx_test")
 load("//msix:defs.bzl", "msix_package", "msix_sign")
@@ -203,6 +203,7 @@ ENTRY_MACROS = {
     "javascript_wasm_bindgen_library": _refuses(javascript_wasm_bindgen_library, bindgen = ":a"),
     "javascript_web_app": _refuses(javascript_web_app, bindgen = ":a", html = "a.html"),
     "javascript_web_bundle": _refuses(javascript_web_bundle, app = ":a", bundler = ":b", bundler_args = ["--out={OUT}"]),
+    "javascript_web_server": _takes(javascript_web_server, app = ":a"),
     "julia_bench": _takes(julia_bench, srcs = ["a.jl"]),
     "julia_binary": _takes(julia_binary, srcs = ["a.jl"]),
     "julia_library": _takes(julia_library, srcs = ["A.jl"]),
@@ -217,6 +218,7 @@ ENTRY_MACROS = {
     "kubernetes_library": _wraps(kubernetes_library, srcs = [":a.yaml"], deps = [":b"]),
     "lua_bench": _takes(lua_bench, main = "a.lua"),
     "lua_binary": _takes(lua_binary, main = "a.lua"),
+    "lua_fuzz_test": _takes(lua_fuzz_test, on = "_bin", main = "a.lua"),
     "lua_library": _takes(lua_library, srcs = ["a.lua"]),
     "lua_test": _takes(lua_test, main = "a.lua"),
     "make_library": _wraps(make_library, srcs = [":Makefile"], deps = [":b"]),

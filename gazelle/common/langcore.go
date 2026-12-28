@@ -1250,6 +1250,7 @@ type ResolveSpec struct {
 	WantKind            string
 	Attr                string
 	CompileDeps         []string
+	Associates          bool
 	Origins             map[string][]ImportOrigin
 	Unqualified         []Unqualified
 	Qualified           []string
@@ -1351,7 +1352,15 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 		r.DelAttr(spec.Attr)
 		noticeGoneDeps(r, fileBuildPath(&rule.File{Pkg: from.Pkg}), spec, gone)
 	}
-	if kept := graph.withoutCycles(c, from, union); len(kept) > 0 {
+	kept := graph.withoutCycles(c, from, union)
+	if spec.Associates {
+		var associates []string
+		if associates, kept = graph.splitAssociates(r, from, spec.LanguageName+"_library", kept); len(associates) > 0 {
+			r.SetAttr(associatesAttr, KeepSelects(from, associates))
+		}
+		r.DelAttr(spec.Attr)
+	}
+	if len(kept) > 0 {
 		r.SetAttr(spec.Attr, KeepSelects(from, kept))
 	}
 }

@@ -275,7 +275,7 @@ func (result *targetImports) addMappedPaths(c *config.Config, imports targetImpo
 				_, found := scope[name]
 				return found
 			})
-			if _, found := peekOverride(c, name); !found || inManifest {
+			if _, found := peekOverride(c, name); inManifest || !found && !builtinCrates[name] {
 				continue
 			}
 			if imports.declared[name] {
@@ -904,6 +904,10 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 		}
 		if len(matches) > 1 && !imports.declared[name] {
 			l.errors = append(l.errors, common.AmbiguousImportError(c, "rust", from, name, formatMatches(matches)))
+			continue
+		}
+		if builtinCrates[name] && len(matches) == 0 && !imports.declared[name] {
+			deps[builtinLabel(c, from, name)] = true
 			continue
 		}
 		if !imports.declared[name] && addLocked(name) {

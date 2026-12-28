@@ -575,6 +575,7 @@ func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, def
 		return language.GenerateResult{}
 	}
 	defaults.setTestFeatures(args.File, result.Gen)
+	defaults.setTestDescription(result.Gen)
 	if setErr := setIncludes(args, result.Gen); setErr != nil {
 		l.fail(common.InPackage(args.Rel), "%v", setErr)
 		return language.GenerateResult{}

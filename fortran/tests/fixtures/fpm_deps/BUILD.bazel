@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 
 exports_files(
     [
@@ -13,12 +13,6 @@ exports_files(
     ],
 )
 
-dx_lock_check(
-    name = "fpm_fortran.tests.fixtures.fpm_deps_lock_check",
-    ecosystem = "fpm",
-    set = "fpm_fortran.tests.fixtures.fpm_deps",
-)
-
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
@@ -30,3 +24,5 @@ toml_library(
     srcs = ["fpm.toml"],
     visibility = ["//visibility:public"],
 )
+
+dx_dependency_set(name = "fpm_fortran.tests.fixtures.fpm_deps")

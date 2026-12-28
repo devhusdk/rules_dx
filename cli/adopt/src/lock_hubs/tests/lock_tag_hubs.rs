@@ -1,4 +1,4 @@
-use super::{MODULE, expand, hub_block, new_text, plan, planned};
+use super::{MODULE, block, expand, hub_block, new_text, plan, planned};
 #[cfg(unix)]
 use crate::AdoptError;
 use crate::lock_hubs::lookup::hub_of;
@@ -8,10 +8,10 @@ use crate::lock_hubs::{LockHubs, MODULE_FILE, lock_of, manifest_of, plan_lock_hu
 use dx_test_scratch::{tempdir, write};
 
 #[test]
-fn a_hand_written_stanza_is_left_alone() {
+fn a_hand_written_npm_stanza_is_left_alone_and_gains_the_pnpm_tool_once() {
+    let lock = format!("//:{}", lock_of("npm").expect("hub"));
     let module = format!(
-        "{MODULE}\nnpm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(\n    name = \"web\",\n    pnpm_lock = \"//:{}\",\n)\nuse_repo(npm, \"web\")\n",
-        lock_of("npm").expect("hub")
+        "{MODULE}\nnpm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(\n    name = \"web\",\n    pnpm_lock = \"{lock}\",\n)\nuse_repo(npm, \"web\")\n",
     );
     let dir = tempdir("lock_hubs_manual");
     write(dir.path(), MODULE_FILE, &module).unwrap();
@@ -22,8 +22,27 @@ fn a_hand_written_stanza_is_left_alone() {
         "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
     )
     .unwrap();
+    let first = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan");
+    let web = tag(
+        "npm_translate_lock",
+        vec![("name", string("web")), ("pnpm_lock", string(&lock))],
+    );
     assert_eq!(
-        plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("plan"),
+        planned(&first),
+        [
+            block(
+                "npm",
+                "@aspect_rules_js//npm:extensions.bzl",
+                "npm",
+                vec![web],
+                &["web"]
+            ),
+            hub_block("pnpm", vec![], &["pnpm"]),
+        ]
+    );
+    write(dir.path(), MODULE_FILE, new_text(&first)).unwrap();
+    assert_eq!(
+        plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect("again"),
         LockHubs::default()
     );
 }

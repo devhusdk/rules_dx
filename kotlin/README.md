@@ -36,6 +36,12 @@ kotlin_library(
 )
 ```
 
+Don't list it in `deps` too. You can list several libraries: the target joins the
+module of the first one and uses the `internal` members of all of them.
+
+For a target under `src/test`, `dx generate` does this for you: it puts the
+Kotlin libraries of the same project folder in `associates`.
+
 ### Multiplatform code
 
 A `kotlin_library` compiles the common code of a multiplatform module together
@@ -180,6 +186,23 @@ Tests that use `kotlin.test.Test` work too. List `org.jetbrains.kotlin:kotlin-te
 in your version catalog. `dx generate` adds `kotlin-test-junit5` to your lock, or
 `kotlin-test-junit` when the lock has JUnit 4 and no Jupiter. If you list one of them
 yourself, it uses that one.
+
+[Kotest](https://kotest.io) specs use the same `runner`. List `io.kotest:kotest-runner-junit5-jvm` in your
+version catalog. `dx generate` then writes a test for each spec in a file such as `GreetSpec.kt` or `GreetTest.kt`:
+
+```starlark
+kotlin_test(
+    name = "greet_spec",
+    srcs = ["GreetSpec.kt"],
+    runner = "junit_platform",
+    test_class = "greet.GreetSpec",
+    runtime_deps = [
+        "@maven//:io_kotest_kotest_runner_junit5_jvm",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = ["@maven//:io_kotest_kotest_framework_api_jvm"],
+)
+```
 
 A `kotlin_test` with this `runner`, or whose `main_class` is the JUnit console launcher,
 `org.junit.platform.console.ConsoleLauncher`, fails when the classes it selects

@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
-load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("//dart:defs.bzl", "dart_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":flutter_kernel.bzl", "flutter_dart_kernel")
@@ -26,12 +26,6 @@ flutter_dart_kernel(
 
 module_srcs(name = "module_srcs")
 
-dx_lock_check(
-    name = "dart_apitool_deps_lock_check",
-    ecosystem = "pub",
-    set = "dart_apitool_deps",
-)
-
 yaml_library(
     name = "yaml_files",
     srcs = ["pubspec.yaml"],
@@ -44,3 +38,5 @@ starlark_library(
         "flutter_kernel.bzl",
     ],
 )
+
+dx_dependency_set(name = "dart_apitool_deps")

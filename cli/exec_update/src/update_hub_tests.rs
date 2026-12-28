@@ -428,7 +428,7 @@ fn a_package_is_used_unused_missing_or_not_checked_by_what_the_graph_says() {
             assert_eq!(
                 row.report(root, &[row.used, idle, extra]),
                 Ok(format!(
-                    "missing: {}: {name} (used by //app:bin)\n",
+                    "missing: {}: {name} (used by //app:bin); add it with `dx add` or to the manifest by hand\n",
                     row.set
                 )),
                 "{context}: undeclared"
@@ -631,7 +631,7 @@ const SPECIAL: &[Special] = &[
         )],
         name: "a maven artifact another used one already brings in",
         rules: &[("//app:bin", &["@deps//:acme_used", "@deps//:acme_extra"])],
-        want: "unused: deps: acme:idle (declared in app/gradle/libs.versions.toml:3): no target uses it; if needed, add @deps//:acme_idle to deps or data\nmissing: deps: acme:extra (used by //app:bin)\n",
+        want: "unused: deps: acme:idle (declared in app/gradle/libs.versions.toml:3): no target uses it; if needed, add @deps//:acme_idle to deps or data\nmissing: deps: acme:extra (used by //app:bin); add it with `dx add` or to the manifest by hand\n",
     },
     Special {
         ecosystem: Ecosystem::Maven,
@@ -888,7 +888,7 @@ use_repo(ext, crates = "deps")
         )],
         name: "a Composer script",
         rules: &[("//app:bin", &["@deps//acme/used"])],
-        want: "not checked: deps: acme/idle (declared in app/composer.json:3): a script in app/composer.json may run it\nmissing: deps: acme/used (used by //app:bin)\n",
+        want: "not checked: deps: acme/idle (declared in app/composer.json:3): a script in app/composer.json may run it\nmissing: deps: acme/used (used by //app:bin); add it with `dx add` or to the manifest by hand\n",
     },
     Special {
         ecosystem: Ecosystem::Composer,
@@ -1000,7 +1000,7 @@ use_repo(ext, "deps")
             ("//app:bin", &["@deps//idle"]),
             ("//svc:bin", &["@deps//used", "@deps//extra"]),
         ],
-        want: "missing: deps-svc: extra (used by //svc:bin)\n",
+        want: "missing: deps-svc: extra (used by //svc:bin); add it with `dx add` or to the manifest by hand\n",
     },
 ];
 

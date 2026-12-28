@@ -1,0 +1,13 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
+
+dx_dependency_set(name = "hackage")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

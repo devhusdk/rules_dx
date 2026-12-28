@@ -36,9 +36,7 @@ and `dx generate --apply` add the stanza of step 1 and write both files. They ke
 the pins of `Package.resolved` that meet `Package.swift`.
 
 A package must be on github.com. The packages it depends on are locked with it.
-A trait that one package asks of another is not turned on: add the other package to
-your own `Package.swift` with that trait. A product that needs a macro, a plugin or
-a binary target is left out.
+A product that needs a macro, a plugin or a binary target is left out.
 
 A package compiles with the Swift settings its `Package.swift` declares: language
 mode (4, 4.2, 5 or 6), upcoming and experimental features, default isolation, C++
@@ -51,8 +49,9 @@ setting with a condition applies on the platforms, in the
 configuration (`release` is `-c opt`) and with the traits it names. Settings that
 only change warnings have no effect.
 
-A package gets its default traits, or the `traits:` that your `Package.swift`
-asks for. Each enabled trait is also a define, as in SwiftPM.
+A package gets every trait that your `Package.swift` or another locked package asks
+for with `traits:`. A dependency without `traits:` asks for the defaults. Each enabled
+trait is also a define, as in SwiftPM.
 
 `dx generate` fails and names the target for a setting or language mode it does not
 know. The defaults below apply only to your own targets.
@@ -99,6 +98,12 @@ These are errors of Swift 6 itself, so `@diagnose` does not silence them:
 | `SendingRisksDataRace`, `SendingClosureRisksDataRace` | Stop using the value after you send it.       |
 | A public declaration uses an internal type            | Write `public import` for the module.         |
 | A member comes from a module the file does not import | Import that module.                           |
+
+## Tests
+
+A `swift_test` that ends the process before its XCTest and Swift Testing tests
+have run fails, also with `exit(0)`. A test with its own `main`
+(`discover_tests = False`) keeps its exit code.
 
 ## Quality
 

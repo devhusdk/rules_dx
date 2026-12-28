@@ -623,9 +623,26 @@ fn clean_report(tool_id: &str, capability: &str) -> CleanReport {
     match (tool_id, capability) {
         ("eslint", _) => CleanReport::MessageList,
         ("buildifier", _) | ("psscriptanalyzer", "format") => CleanReport::FileStates,
-        ("keep_sorted" | "typos", "lint") | ("clang_format" | "rustfmt" | "taplo", "format") => {
-            CleanReport::Blank
+        ("keep_sorted" | "typos", "lint")
+        | (
+            "clang_format" | "cue" | "gofumpt" | "nixfmt" | "ormolu" | "ruff" | "rustfmt" | "shfmt"
+            | "stylua" | "taplo",
+            "format",
+        ) => CleanReport::Blank,
+        (
+            "google_java_format" | "jsonnetfmt" | "julia_format" | "ktfmt" | "modfmt" | "pkl"
+            | "scalafmt" | "terraform" | "topiary" | "zig_fmt",
+            "format",
+        ) => CleanReport::Listed,
+        ("bicep" | "buf" | "opa" | "perltidy" | "qmlformat" | "swift_format", "format") => {
+            CleanReport::Rewrite
         }
+        (
+            "biome" | "csharpier" | "dart" | "djlint" | "docstrfmt" | "erlfmt" | "fantomas"
+            | "gersemi" | "latexindent" | "mbake" | "mix_format" | "prettier" | "remark" | "tombi"
+            | "yamlfmt",
+            "format",
+        ) => CleanReport::Exit,
         _ => CleanReport::None,
     }
 }

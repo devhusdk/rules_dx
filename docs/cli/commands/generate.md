@@ -360,6 +360,7 @@ Good to know:
 - A Pkl file depends on the modules it imports or amends.
 - A file listed in your own rule of the same kind stays there.
 - To skip a file entirely, list it in a `filegroup` tagged `no-format`, `no-lint` and `no-typecheck`, or add its directory to `ignore_directories` in `REPO.bazel`. `# gazelle:exclude` alone drops it from the targets, and then [`dx check`](check.md#scopes) fails.
+- Template fragments that a tool copies into a new project, such as the `template` folder of `create-vue`, cannot build on their own. Leave them out with `ignore_directories(["template"])` in `REPO.bazel`.
 - A page with no template tag skips `djlint`. To keep it, list it in your own `html_template_library`, which also works for names such as `base.jinja`.
 
 ### Rules you write yourself

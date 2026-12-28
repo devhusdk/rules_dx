@@ -477,10 +477,10 @@ fn split_stage_in(
                 ..Fix::default()
             };
             fix.command.make_files.extend(made_configs.iter().cloned());
-            for made in &fixer.made {
+            for extra in &fixer.made {
                 fix.command.make_files.push((
-                    tokenized(tool_id, root, made.0.as_os_str())?,
-                    made.1.clone(),
+                    tokenized(tool_id, root, extra.0.as_os_str())?,
+                    extra.1.clone(),
                 ));
             }
             for group in &fixer.groups {

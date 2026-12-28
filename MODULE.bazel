@@ -4063,6 +4063,7 @@ dx_quality_uv.project(
     lock = "//core/quality/tools/python/docstrfmt_deps:uv.lock",
     pyproject = "//core/quality/tools/python/docstrfmt_deps:pyproject.toml",
 )
+
 dx_wheels = use_extension("//core/quality/artifacts:wheel.bzl", "dx_wheels")
 dx_wheels.patched(
     lock = "//core/quality/tools/python/docstrfmt_deps:uv.lock",
@@ -4070,6 +4071,7 @@ dx_wheels.patched(
     patches = ["//patches:docstrfmt/keep_meaning.patch"],
 )
 use_repo(dx_wheels, "dx_wheel_docstrfmt")
+
 dx_quality_uv.override_package(
     name = "docstrfmt",
     lock = "//core/quality/tools/python/docstrfmt_deps:uv.lock",

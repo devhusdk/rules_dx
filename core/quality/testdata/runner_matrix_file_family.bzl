@@ -3775,7 +3775,7 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:typos",
         source_class = "text",
         generated = {
-            "matrix/typos_names.txt": "The CAN is led by Edge, the chair.\n".replace("CAN", "CNA").replace("Edge", "Ege").replace("the chair", "teh chair"),
+            "matrix/typos_names.txt": "The CAN is led by Edge, the chair.\n".replace("AN", "NA").replace("dg", "g").replace("he c", "eh c"),
         },
         drop_messages = True,
         rewrites = True,

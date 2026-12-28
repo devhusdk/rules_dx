@@ -7,7 +7,7 @@ dx security
 dx license
 ```
 
-Each finding is one line that names the file, the package and the rule. To fix a vulnerable dependency, move it to a fixed version with [`dx update`](update.md). To allow a finding you have reviewed, [accept it](#accept-a-finding) with a reason and an end date.
+Each finding is one line that names the file, the package and the rule. To fix a vulnerable dependency, move it to a fixed version with [`dx update`](update.md). To allow a finding you have reviewed, [accept it](#accept-a-finding) with a reason and an end date. `dx license` usually fails in a new project: see [the first run](#the-first-run-fails).
 
 Both commands read your [dependency sets](dependency-sets.md). A dependency set is one lock file plus the manifests it locks, such as `Cargo.lock` and `Cargo.toml`. Neither command changes files in your repo, except with `--accept`. `dx security` downloads advisory data to `.cache/dx/advisory`.
 
@@ -336,10 +336,43 @@ text_present = true
 - An internal run fails only on `blocked`, also when the license text does not parse but names a `blocked` id. A distributed run fails on every list and on unlisted ids.
 - `MIT`, `Apache-2.0`, `BSD-2-Clause` and `BSD-3-Clause` also need their license text in a distributed run, or the finding is `license/missing-notice-text`. `--accept` does not cover that finding: add an `[[inventory]]` entry with the text, or write the `[[exception]]` yourself.
 - `[[inventory]]` needs `package`, `family`, `license` and `versions`. `versions` uses the range syntax of the ecosystem. In `ansible`, `bicep`, `dub`, `fpm`, `luarocks`, `powershell` and `zig` it is one exact version. `*` matches every version, also a package without one. `text_present` says the text ships with the package. `texts = [{ url = "https://...", sha256 = "<hex>" }]` pins license texts by URL and lowercase SHA-256 and implies `text_present`. Each URL must be `https://` and end in a file name. For a text inside an archive, pin the archive with `url` and `sha256`, and add `member = "<path in the archive>"` and `text_sha256 = "<hex>"`. `redistributable = false` records that the text may not be copied elsewhere. `copyright = ["..."]` adds copyright lines and needs `texts`. A bad entry fails the run as an invalid policy. `dx license` checks every entry, whatever the scope.
-- dx reads the license of a cargo crate from the crate itself, and downloads the crate through Bazel when needed. A `pnpm-lock.yaml` holds no licenses, so `npm` sets need `[[inventory]]`, as does everything else. A package without a license is `UNKNOWN`, which fails a distributed run. An `[[inventory]]` entry also overrides what dx reads.
+- dx reads the license of a cargo crate from the crate itself, and downloads the crate through Bazel when needed. Every other package needs `[[inventory]]`. Without it, its license is `UNKNOWN`, which fails a distributed run. See [the first run](#the-first-run-fails). An `[[inventory]]` entry also overrides what dx reads.
 - `[[exception]]` needs `package`, `family`, `license`, `versions`, `reason` and `expires`. It covers a finding when `package`, `family`, `license` and `versions` match. Expiry and unmatched entries fail as in `security.toml`.
 
 For editor checks, use `#:schema ./.dx/schema/license.schema.json` in the same way as in [`security.toml`](#securitytoml). `DX_AUDIT_TODAY` applies here too.
+
+### The first run fails
+
+Without a `license.toml`, `dx license` treats your project as software that you ship to others. In a new project it then usually fails, with one of these findings for most packages:
+
+```text
+uv.lock: error: pytest@9.2.0 license UNKNOWN denied in distributed [license/UNKNOWN]
+Cargo.lock: error: which@8.0.6 license MIT missing-notice-text in distributed [license/missing-notice-text]
+```
+
+`UNKNOWN` means that dx does not know the license. It reads licenses only for cargo crates. `missing-notice-text` means that nothing says where the license text is.
+
+If you don't ship the project, say so in `license.toml`:
+
+```toml
+[distribution]
+internal = ["//..."]
+```
+
+`dx license` then fails only on the licenses in `blocked`. It can't warn about a package whose license is `UNKNOWN`.
+
+If you ship it, look up the license of each package and add an entry:
+
+```toml
+[[inventory]]
+package = "pytest"
+family = "uv"
+license = "MIT"
+versions = "*"
+text_present = true
+```
+
+Set `text_present` only when the license text ships with the package.
 
 ## Accept a finding
 

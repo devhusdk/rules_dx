@@ -35,29 +35,20 @@ dx_conformance_fail_test(
 )
 
 powershell_test(
-    name = "describe_main_subject_test",
-    srcs = ["DescribeMain.ps1"],
-    tags = ["manual"],
-    deps = ["//powershell:pester"],
-)
-
-dx_conformance_fail_test(
     name = "describe_main_test",
-    subject = ":describe_main_subject_test",
-    text = "DescribeMain.ps1:6: 'Describe' must run through Invoke-Pester.",
+    srcs = ["DescribeMain.ps1"],
+    deps = ["@dx_psgallery//Pester"],
 )
 
 powershell_test(
-    name = "describe_nested_subject_test",
+    name = "describe_nested_test",
     srcs = ["DescribeNested.ps1"],
-    tags = ["manual"],
-    deps = ["//powershell:pester"],
+    deps = ["@dx_psgallery//Pester"],
 )
 
-dx_conformance_fail_test(
-    name = "describe_nested_test",
-    subject = ":describe_nested_subject_test",
-    text = "DescribeNested.ps1:7: 'Describe' must run through Invoke-Pester.",
+powershell_test(
+    name = "describe_plain_test",
+    srcs = ["DescribePlain.ps1"],
 )
 
 powershell_test(
@@ -80,21 +71,96 @@ powershell_test(
     deps = ["//powershell:pester"],
 )
 
+powershell_test(
+    name = "normal_subject_test",
+    srcs = ["Normal.Tests.ps1"],
+    tags = ["manual"],
+    deps = [":greeter_lib"],
+)
+
+dx_conformance_fail_test(
+    name = "normal_test",
+    cases = {
+        "Get-PesterGreeting#greets bazel": "passed",
+        "Get-PesterGreeting#greets dx": "passed",
+        "Get-PesterGreeting#is wrong": "failure Expected 3, but got 2.",
+        "Get-PesterGreeting#waits": "skipped",
+        "Get-PesterGreeting.with a broken setup#BeforeAll or AfterAll": "error RuntimeException: no setup",
+        "Get-PesterGreeting.with a broken setup#does not run": "failure The test did not run, because a block around it failed.",
+    },
+    subject = ":normal_subject_test",
+    text = "Normal.Tests.ps1:10",
+)
+
+powershell_test(
+    name = "normal_filter_test",
+    srcs = ["Normal.Tests.ps1"],
+    env = {"TESTBRIDGE_TEST_ONLY": "Get-PesterGreeting.greets"},
+    deps = [":greeter_lib"],
+)
+
+powershell_test(
+    name = "blank_subject_test",
+    srcs = ["Blank.Tests.ps1"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "blank_test",
+    subject = ":blank_subject_test",
+    text = "contains no tests. Add one, or remove the target.",
+)
+
+powershell_test(
+    name = "empty_block_subject_test",
+    srcs = ["Empty.Describe.ps1"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "empty_block_test",
+    subject = ":empty_block_subject_test",
+    text = "contains no tests. Add one, or remove the target.",
+)
+
+powershell_test(
+    name = "only_setup_subject_test",
+    srcs = ["OnlySetup.Tests.ps1"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "only_setup_test",
+    subject = ":only_setup_subject_test",
+    text = "contains no tests. Add one, or remove the target.",
+)
+
+powershell_test(
+    name = "plain_fails_subject_test",
+    srcs = ["PlainFails.ps1"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "plain_fails_test",
+    subject = ":plain_fails_subject_test",
+    text = "the script ran",
+)
+
 powershell_source_library(
     name = "powershell_files",
-    srcs = [
-        "Empty.Describe.ps1",
-        "Greeter.Describe.ps1",
-    ],
+    srcs = ["Greeter.Describe.ps1"],
 )
 
 powershell_source_library(
     name = "powershell_sources",
     srcs = [
+        "Blank.Tests.ps1",
         "DescribeCommand.ps1",
-        "DescribeMain.ps1",
-        "DescribeNested.ps1",
         "DescribeSourced.ps1",
+        "Empty.Describe.ps1",
+        "OnlySetup.Tests.ps1",
+        "PlainFails.ps1",
     ],
 )
 

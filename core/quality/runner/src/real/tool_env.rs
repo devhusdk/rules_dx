@@ -132,6 +132,10 @@ const ROWS: &[Row] = &[
         tool: "redocly",
     },
     Row {
+        ops: &[Op::Set("NODE_NO_WARNINGS", Value::Text("1"))],
+        tool: "stylelint",
+    },
+    Row {
         ops: &[
             Op::Unset(TERRAFORM_PLUGIN_DIRS_ENV),
             Op::Unset("TF_DATA_DIR"),
@@ -323,8 +327,8 @@ pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
         "buildifier" | "fsharplint" | "jet" | "julialint" | "markdown_check"
         | "psscriptanalyzer" | "qmlformat" | "schema_check" | "spotbugs" | "trivy_config"
         | "trivy_image_config" | "xml_check" | "zanuda" => &[0],
-        "ansible_lint" | "detekt" | "dialyzer" | "jsonnet_lint" | "lychee" | "perlcritic"
-        | "perltidy" | "stylelint" | "swiftlint" | "typos" => &[0, 2],
+        "ansible_lint" | "dialyzer" | "jsonnet_lint" | "lychee" | "perlcritic" | "perltidy"
+        | "stylelint" | "swiftlint" | "typos" => &[0, 2],
         "buf" | "sorbet" => &[0, 100],
         "erlfmt" => &[0, 1, 4],
         "cfn_lint" => &[0, 2, 4, 6, 8, 10, 12, 14],
@@ -337,7 +341,7 @@ pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
         "pkl" => &[0, 1, 11],
         "pmd" => &[0, 4, 5],
         "qmllint" => &[-1, 0, 255],
-        "regal" => &[0, 2, 3],
+        "detekt" | "regal" => &[0, 2, 3],
         "scalafix" => &[0, 32, 64, 96],
         "weeder" => &[0, 228],
         "zizmor" => &[0, 10, 11, 12, 13, 14],
@@ -366,6 +370,7 @@ pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
             &cue::VALUE_ERRORS,
         ]
         .concat(),
+        "detekt" => vec!["Run failed with "],
         "helm" if subcommand == "lint" => vec!["Error: failed to parse "],
         "redocly" => vec![
             "Failed to parse API description at ",

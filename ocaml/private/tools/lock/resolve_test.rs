@@ -10,7 +10,7 @@ mod tests {
     use dx_lock::{Args, Download, Error, Lock, Outcome, Spec};
     use dx_lock_testing::NoFetch;
     use dx_lockfiles::opam;
-    use ocaml_lock::{Opam, UNPINNED};
+    use ocaml_lock::{Opam, UNPINNED, shared_state};
 
     const MANIFEST: &str = "opam-version: \"2.0\"\ndepends: [\"dune\" \"either-sum\"]\n";
 
@@ -428,6 +428,209 @@ depends: [
                 lock(dir.path(), &Site::default()),
                 Err(Error::new(problem.to_owned()))
             );
+        }
+    }
+
+    #[test]
+    fn the_shared_state_is_in_the_cache_folder_of_the_user() {
+        for (variables, wanted) in [
+            (
+                [("XDG_CACHE_HOME", "/x"), ("HOME", "/h")].as_slice(),
+                Some("/x"),
+            ),
+            (&[("XDG_CACHE_HOME", ""), ("HOME", "/h")], Some("/h/.cache")),
+            (
+                &[("XDG_CACHE_HOME", "relative"), ("HOME", "/h")],
+                Some("/h/.cache"),
+            ),
+            (&[("LOCALAPPDATA", "C:/L")], Some("C:/L")),
+            (&[], None),
+        ] {
+            let found = shared_state(&|name| {
+                variables
+                    .iter()
+                    .find(|(variable, _)| *variable == name)
+                    .map(|&(_, value)| value.into())
+            });
+            assert_eq!(
+                found,
+                wanted.map(|cache| Path::new(cache).join("dx/update/opam/state.cache")),
+                "{variables:?}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    mod state {
+        use super::*;
+        use std::path::PathBuf;
+
+        const EMPTY_REPOSITORY_WHEN_A_STATE_IS_THERE: &str = r#"#!/bin/sh
+if [ "$1" = switch ]; then
+  for state in "$OPAMROOT"/repo/state-*.cache; do
+    if [ -e "$state" ]; then
+      /bin/rm "$OPAMROOT/repo/default"
+      /bin/mkdir "$OPAMROOT/repo/default"
+      : > "${0%/*}/reused"
+    fi
+  done
+fi
+exec "{opam}" "$@"
+"#;
+
+        struct Host {
+            dir: dx_lock_testing::TempDir,
+            repository: dx_lock_testing::TempDir,
+        }
+
+        impl Host {
+            fn new() -> Self {
+                let host = Self {
+                    dir: dx_lock_testing::dir_with(&[]),
+                    repository: repository(),
+                };
+                host.install_opam("");
+                host
+            }
+
+            fn install_opam(&self, extra: &str) {
+                let opam = dx_testing::env_file("OPAM")
+                    .canonicalize()
+                    .expect("opam binary");
+                let script = EMPTY_REPOSITORY_WHEN_A_STATE_IS_THERE
+                    .replace("{opam}", opam.to_str().expect("utf-8"));
+                dx_testing::executable_script(&self.program(), &format!("{script}{extra}"));
+            }
+
+            fn program(&self) -> PathBuf {
+                self.dir.path().join("opam")
+            }
+
+            fn shared(&self) -> PathBuf {
+                self.dir.path().join("cache/state.cache")
+            }
+
+            fn package(&self, name: &str, version: &str) -> PathBuf {
+                self.repository
+                    .path()
+                    .join(format!("packages/{name}/{name}.{version}/opam"))
+            }
+
+            fn edit_shared(&self, edit: impl Fn(&mut Vec<u8>)) {
+                let mut bytes = fs::read(self.shared()).expect("shared state");
+                edit(&mut bytes);
+                fs::write(self.shared(), bytes).expect("shared state");
+            }
+
+            fn lock(&self) -> (Vec<(String, String)>, bool) {
+                let hub = dx_families::hub("opam").expect("opam is registered");
+                let set = dx_lock_testing::dir_with(&[("app.opam", MANIFEST)]);
+                let site = Site::default();
+                let opam = Opam::new(
+                    self.program(),
+                    self.repository.path().join("repo"),
+                    COMPILER.to_owned(),
+                    &site,
+                )
+                .with_state(Some(self.shared()));
+                assert_eq!(
+                    dx_lock_testing::lock(&Spec::from(hub), set.path(), &opam, &NoFetch),
+                    Ok(Outcome::Written)
+                );
+                let is_reused = fs::remove_file(self.dir.path().join("reused")).is_ok();
+                (versions(set.path()), is_reused)
+            }
+        }
+
+        #[test]
+        fn only_an_undamaged_state_of_the_same_opam_and_repository_is_reused() {
+            type Change = fn(&Host);
+            let cases: [(&str, Change, bool, &str); 10] = [
+                ("the same", |_| {}, true, "0.9.0"),
+                (
+                    "missing",
+                    |host| fs::remove_file(host.shared()).expect("shared state"),
+                    false,
+                    "0.9.0",
+                ),
+                ("empty", |host| host.edit_shared(Vec::clear), false, "0.9.0"),
+                (
+                    "only a seal",
+                    |host| host.edit_shared(|bytes| bytes.truncate(32)),
+                    false,
+                    "0.9.0",
+                ),
+                (
+                    "cut off",
+                    |host| host.edit_shared(|bytes| bytes.truncate(bytes.len() / 2)),
+                    false,
+                    "0.9.0",
+                ),
+                (
+                    "damaged state",
+                    |host| {
+                        host.edit_shared(|bytes| *bytes.last_mut().expect("a byte") ^= 1);
+                    },
+                    false,
+                    "0.9.0",
+                ),
+                (
+                    "damaged seal",
+                    |host| {
+                        host.edit_shared(|bytes| *bytes.first_mut().expect("a byte") ^= 1);
+                    },
+                    false,
+                    "0.9.0",
+                ),
+                (
+                    "a new version in the repository",
+                    |host| {
+                        let text = fs::read(host.package("fmt-lite", "0.9.0")).expect("opam");
+                        dx_testing::write(&host.package("fmt-lite", "0.10.0"), text);
+                    },
+                    false,
+                    "0.10.0",
+                ),
+                (
+                    "a changed package in the repository",
+                    |host| {
+                        let path = host.package("fmt-lite", "0.9.0");
+                        let text = fs::read_to_string(&path).expect("opam");
+                        dx_testing::write(&path, format!("{text}available: false\n"));
+                    },
+                    false,
+                    "0.8.0",
+                ),
+                (
+                    "another opam",
+                    |host| host.install_opam("# newer\n"),
+                    false,
+                    "0.9.0",
+                ),
+            ];
+            for (case, change, is_reused, fmt_lite) in cases {
+                let host = Host::new();
+                let expected = |version| pairs(&[("either-sum", "1.0.0"), ("fmt-lite", version)]);
+                assert_eq!(host.lock(), (expected("0.9.0"), false), "{case}: first");
+                change(&host);
+                assert_eq!(host.lock(), (expected(fmt_lite), is_reused), "{case}");
+                assert_eq!(host.lock(), (expected(fmt_lite), true), "{case}: next");
+            }
+        }
+
+        #[test]
+        fn a_cache_folder_that_cannot_be_used_does_not_stop_the_lock() {
+            let blocks: [fn(&Host); 2] = [
+                |host| dx_testing::write(&host.dir.path().join("cache"), "a file"),
+                |host| fs::create_dir_all(host.shared().join("full")).expect("folder"),
+            ];
+            for block in blocks {
+                let host = Host::new();
+                block(&host);
+                let expected = pairs(&[("either-sum", "1.0.0"), ("fmt-lite", "0.9.0")]);
+                assert_eq!(host.lock(), (expected.clone(), false));
+                assert_eq!(host.lock(), (expected, false));
+            }
         }
     }
 }

@@ -146,7 +146,11 @@ Use the tool's own comment on the line. For example:
 | `clippy`                           | `#[expect(clippy::<lint>, reason = "...")]`. `#[allow]` is a finding itself. |
 | `biome`                            | `// biome-ignore <rule>: <reason>`                                           |
 | `errcheck`, `govet`, `staticcheck` | `//lint:ignore <rule> <reason>` on the line above                            |
+| `dart`                             | `// ignore: <rule> -- <reason>` on the line above                            |
+| `phpstan`                          | `// @phpstan-ignore <rule> (<reason>)` on the line above                     |
 | `shellcheck`                       | `# shellcheck disable=SC<n>`                                                 |
+
+To write these comments for all the findings you have now, run [`dx check --accept-existing`](check.md#accept-the-findings-you-have-now). It works for the tools that dx can write a comment for, and says which findings are left.
 
 Some shipped configs turn these comments off. See the notes in [Quality tools](quality-tools.md).
 

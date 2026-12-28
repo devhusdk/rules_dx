@@ -1,5 +1,7 @@
 use core::fmt;
-use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_lock::{
+    Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec, Upgrade,
+};
 use dx_lockfiles::dub::{self, Selection};
 use dx_semver::Version;
 use serde_json::{Value, json};
@@ -322,6 +324,11 @@ impl<'input> Dub<'input> {
             })
     }
 
+    fn previous(&self, scratch: &Scratch) -> Result<BTreeMap<String, String>, Error> {
+        selections(&scratch.set().join(&self.state))
+            .map_err(|error| Error::new(format!("{}: {error}", self.state)))
+    }
+
     fn recipe<'fetched>(
         &self,
         name: &str,
@@ -368,6 +375,16 @@ impl<'input> Dub<'input> {
             .collect();
         Ok(slot.insert(releases))
     }
+
+    fn write_state(
+        &self,
+        scratch: &Scratch,
+        versions: &BTreeMap<String, String>,
+    ) -> Result<(), Error> {
+        let text = selections_text(versions);
+        dx_atomic_fs::write_scratch(&scratch.set().join(&self.state), text.as_bytes())
+            .map_err(|error| Error::new(format!("{}: {error}", self.state)))
+    }
 }
 
 struct Members {
@@ -386,8 +403,7 @@ impl Resolver for Dub<'_> {
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let root = root_needs(&manifest)
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
-        let previous = selections(&scratch.set().join(&self.state))
-            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
+        let previous = self.previous(scratch)?;
         let any = Range::parse("*")?;
         let default = BTreeMap::new();
         let mut fetched = Fetched::default();
@@ -496,9 +512,7 @@ impl Resolver for Dub<'_> {
                 "the requirements do not settle on one version each",
             ));
         }
-        let state = selections_text(&chosen);
-        dx_atomic_fs::write_scratch(&scratch.set().join(&self.state), state.as_bytes())
-            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
+        self.write_state(scratch, &chosen)?;
         let mut settled_packages = Vec::new();
         for id in packages {
             let found = described
@@ -537,6 +551,18 @@ impl Resolver for Dub<'_> {
                 })
                 .collect(),
         })
+    }
+
+    #[inline]
+    fn upgrade(&self, scratch: &Scratch, upgrade: &Upgrade<'_>) -> Result<(), Error> {
+        let mut kept = self.previous(scratch)?;
+        match *upgrade {
+            Upgrade::All => kept.clear(),
+            Upgrade::Packages(names) => {
+                kept.retain(|base, _| names.iter().all(|name| split_name(name).0 != base));
+            }
+        }
+        self.write_state(scratch, &kept)
     }
 }
 
@@ -691,8 +717,44 @@ fn sub_package<'recipe>(recipe: &'recipe Value, name: &str) -> Option<&'recipe V
 
 fn parse_manifest(name: &str, bytes: &[u8]) -> Result<Value, String> {
     let text = String::from_utf8_lossy(bytes);
-    serde_json::from_str(text.trim_start_matches('\u{feff}'))
-        .map_err(|error| format!("{name}: {error}"))
+    serde_json::from_str(&without_trailing_commas(
+        text.trim_start_matches('\u{feff}'),
+    ))
+    .map_err(|error| format!("{name}: {error}"))
+}
+
+fn without_trailing_commas(text: &str) -> String {
+    let mut kept = text.to_owned();
+    let mut in_string = false;
+    let mut is_escaped = false;
+    let mut follows_value = false;
+    let mut comma = None;
+    for (at, byte) in text.bytes().enumerate() {
+        if in_string {
+            in_string = is_escaped || byte != b'"';
+            is_escaped = !is_escaped && byte == b'\\';
+            continue;
+        }
+        match byte {
+            b' ' | b'\t' | b'\r' | b'\n' => {}
+            b',' => {
+                comma = follows_value.then_some(at);
+                follows_value = false;
+            }
+            b'}' | b']' => {
+                if let Some(trailing) = comma.take() {
+                    kept.replace_range(trailing..=trailing, " ");
+                }
+                follows_value = true;
+            }
+            _ => {
+                in_string = byte == b'"';
+                comma = None;
+                follows_value = !matches!(byte, b'{' | b'[' | b':');
+            }
+        }
+    }
+    kept
 }
 
 fn read_members(bytes: &[u8], manifest: &str) -> Result<Members, String> {

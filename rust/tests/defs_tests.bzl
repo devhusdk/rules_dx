@@ -281,6 +281,27 @@ def rust_default_crate_name_tests(name, target, expected):
         expected = expected,
     )
 
+def _package_name_impl(ctx):
+    env = analysistest.begin(ctx)
+    names = [action.env.get("CARGO_PKG_NAME") for action in analysistest.target_actions(env) if action.mnemonic == "Rustc"]
+    asserts.equals(env, [ctx.attr.expected], names)
+    return analysistest.end(env)
+
+_package_name_test = analysistest.make(
+    _package_name_impl,
+    attrs = {"expected": attr.string(mandatory = True)},
+)
+
+def rust_package_name_tests(name, expected):
+    """Asserts the CARGO_PKG_NAME that each Rust target in expected, a dict from target to name, compiles with."""
+    for target, package in expected.items():
+        _package_name_test(
+            name = name + "_" + target.removeprefix(":"),
+            size = "small",
+            target_under_test = target + "_upstream",
+            expected = package,
+        )
+
 def _lints_forward_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)

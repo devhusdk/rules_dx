@@ -3,6 +3,17 @@ defmodule DxElixirDriver do
 
   @write_done "done = System.fetch_env!(~s(DX_EX_UNIT_DONE)); System.at_exit(fn _ -> File.write!(done, []) end)"
 
+  @built_tasks ~w(loadconfig deps.loadpaths loadpaths compile app.config app.start)
+
+  @load_project "undefined = Code.get_compiler_option(:no_warn_undefined); " <>
+                  "Code.put_compiler_option(:no_warn_undefined, :all); " <>
+                  "Code.compile_file(~s(mix.exs)); " <>
+                  "Code.put_compiler_option(:no_warn_undefined, undefined); " <>
+                  "project = Mix.Project.get!(); " <>
+                  "Mix.State.write_cache({:cached_deps, project}, {{Mix.env(), Mix.target()}, []}); " <>
+                  "for task <- ~w(#{Enum.join(@built_tasks, " ")}), " <>
+                  "do: Mix.TasksServer.put({:task, task, project})"
+
   def main(["check", log, status_file | rest]) do
     out = log <> ".beams"
     File.rm_rf!(out)
@@ -79,13 +90,30 @@ defmodule DxElixirDriver do
     env = [
       {"DX_EX_UNIT_DONE", done},
       {"HOME", dir},
+      {"HEX_HOME", Path.join(dir, ".hex")},
+      {"MIX_ARCHIVES", false},
+      {"MIX_HOME", Path.join(dir, ".mix")},
+      {"MIX_PATH", false},
       {"PATH", path}
       | erl_libs_env(Enum.map(config.erl_libs, &Path.join(srcdir, &1)))
     ]
 
-    requires = Enum.flat_map(config.requires, &["-r", &1])
+    {helpers, tests} =
+      Enum.split_while(
+        config.requires,
+        &(not String.ends_with?(&1, "_test.exs"))
+      )
+
+    requires = Enum.flat_map(helpers, &["-r", &1]) ++ require_together(tests)
     configs = Enum.flat_map(config.configs, &configure(&1, tmp))
     starts = Enum.flat_map(config.apps, &["-e", start(&1)])
+
+    project =
+      if Enum.any?(config.stage, fn {dest, _} ->
+           dest == Path.join(config.package, "mix.exs")
+         end),
+         do: ["-e", @load_project],
+         else: []
 
     port =
       Port.open({:spawn_executable, erl()}, [
@@ -94,13 +122,16 @@ defmodule DxElixirDriver do
         args:
           elixir_args([
             "-e",
-            @write_done | config.opts ++ configs ++ starts ++ requires
+            @write_done,
+            "-e",
+            "Mix.start(); Mix.env(:test)"
+            | config.opts ++ configs ++ project ++ starts ++ requires
           ]),
         cd: dir,
         env:
           for(
             {key, value} <- env,
-            do: {String.to_charlist(key), String.to_charlist(value)}
+            do: {String.to_charlist(key), value && String.to_charlist(value)}
           )
       ])
 
@@ -318,6 +349,17 @@ defmodule DxElixirDriver do
 
   defp start(app),
     do: "{:ok, _} = Application.ensure_all_started(String.to_atom(~s(#{app})))"
+
+  defp require_together([]), do: []
+
+  defp require_together(files) do
+    paths = Enum.map_join(files, ", ", &inspect(&1, printable_limit: :infinity))
+
+    [
+      "-e",
+      "with {:error, _, _} <- Kernel.ParallelCompiler.require([#{paths}], return_diagnostics: true), do: exit({:shutdown, 1})"
+    ]
+  end
 
   defp values(flag, [flag, value | rest], acc),
     do: values(flag, rest, [value | acc])

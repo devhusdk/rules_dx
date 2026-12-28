@@ -221,6 +221,46 @@ the files yourself, and `dx generate` keeps them:
 compile_data = glob(["migrations/**"]),
 ```
 
+## Build scripts
+
+`dx generate` writes a `rust_build_script` for each `build.rs` and adds it to
+the `deps` of the crate. In a Bazel build, the script can write only to the
+folder in `OUT_DIR`. A script that writes into the source folder, such as one
+that updates shell completions or man pages, stops the build with
+`No such file or directory` or `ReadOnlyFilesystem`.
+
+Let the script use `OUT_DIR` when the source folder is not there. Cargo still
+updates the files, and Bazel builds the crate. Do not add the folder to the
+`data` of the script:
+
+```rust
+//! Writes the table.
+
+use std::env;
+use std::fs;
+use std::io::Result;
+use std::path::{Path, PathBuf};
+
+fn main() -> Result<()> {
+    let source = Path::new("gen");
+    let dir = if source.is_dir() {
+        source.to_path_buf()
+    } else {
+        PathBuf::from(env::var_os("OUT_DIR").unwrap_or_default())
+    };
+    fs::write(dir.join("table.txt"), "1")
+}
+```
+
+When the crate compiles without the script, you can leave it out of the Bazel
+build instead. Delete the `rust_build_script` and its name in each `deps`. Then
+add this line to the same `BUILD.bazel` file, so `dx generate` does not write
+them again:
+
+```starlark
+# gazelle:exclude build.rs
+```
+
 ## Tests
 
 A `rust_test` without a `#[test]` or `#[bench]` function fails, and so does a
@@ -423,6 +463,25 @@ To find files at run time, use the `runfiles` crate from `@rules_dx//rust:runfil
 Targets build with Rust edition 2024. To use another edition, set `edition`
 on the target, for example `edition = "2021"`. In a package with a
 `Cargo.toml`, `dx generate` copies its `edition` to the targets.
+
+### Name, version and description
+
+`env!("CARGO_PKG_NAME")` is the name of the target. `clap` prints it, the
+version and the description for `--version` and `--help`. Set the last two on
+the target yourself, and change them when `Cargo.toml` changes:
+
+```python
+rust_binary(
+    name = "tool",
+    srcs = ["src/main.rs"],
+    rustc_env = {"CARGO_PKG_DESCRIPTION": "A small tool"},
+    version = "1.2.3",
+)
+```
+
+Without them, the version is `0.0.0` and the description is empty. When the
+Cargo package has another name than the target, add `CARGO_PKG_NAME` to
+`rustc_env`.
 
 ### WebAssembly
 

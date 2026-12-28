@@ -4,6 +4,7 @@ load("//core:defs.bzl", "json_library")
 load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//dotnet/tests:content_root_tests.bzl", "content_root_tests")
+load("//dotnet/tests:resource_name_tests.bzl", "resource_name_tests")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
 load("//fsharp:defs.bzl", "fsharp_binary", "fsharp_library", "fsharp_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
@@ -132,6 +133,20 @@ content_root_tests(
     name = "content_root_test",
     srcs = ["Hello.fs"],
     binary = fsharp_binary,
+    deps = [
+        ":greet",
+        "@nuget//fsharp.core",
+    ],
+)
+
+resource_name_tests(
+    name = "resource_name_test",
+    srcs = ["Hello.fs"],
+    rules = {
+        "binary": fsharp_binary,
+        "library": fsharp_library,
+        "test": fsharp_test,
+    },
     deps = [
         ":greet",
         "@nuget//fsharp.core",

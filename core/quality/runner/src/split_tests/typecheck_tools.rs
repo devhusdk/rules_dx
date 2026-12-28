@@ -183,6 +183,33 @@ fn ty_searches_the_checked_directories_the_resolves_and_the_tool_paths() {
 }
 
 #[test]
+fn ty_gets_the_import_folders_its_config_names_inside_the_workspace() {
+    for (config, want) in [
+        (
+            "[environment]\nroot = [\"./src\", \"../up\", \"/abs\"]\nextra-paths = [\"stubs\"]\n",
+            &["src", "stubs"][..],
+        ),
+        ("[rules]\ninvalid-assignment = \"ignore\"\n", &[]),
+        ("[environment\n", &[]),
+    ] {
+        let (_dir, root, request) = tool_request(&TY, "typecheck", "x: int = 1\n");
+        let bound = root.join("ty.toml");
+        fs::write(&bound, config).unwrap();
+        edited(&request, |doc| {
+            let entry = &mut doc["tools"]["ty"];
+            entry["config"] = json!("ty.toml");
+            entry["files"] = json!([{"mirror_rel": "ty.toml", "exec": bound.to_str().unwrap()}]);
+        });
+        let (_plan_path, planned) = planned_from(&root, &request);
+        let wanted: Vec<String> = want.iter().map(|dir| scratch_path(SCRATCH, dir)).collect();
+        assert_eq!(
+            planned.stages[0].checks[0].command.make_dirs, wanted,
+            "{config}"
+        );
+    }
+}
+
+#[test]
 fn ty_checks_a_notebook_as_the_cell_script_exec_writes() {
     let notebook = Tool {
         class: "python",

@@ -2,6 +2,8 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core/testing:make_variables.bzl", "make_variables")
 load("@rules_dx//core/tests:no_coverage_tests.bzl", "no_coverage_options_test")
 load("@rules_dx//zig:defs.bzl", "zig_binary", "zig_library", "zig_test")
+load("//core/testing:defs.bzl", "starlark_test")
+load("//zig/private:docs_testing.bzl", "zig_library_docs")
 
 package(
     default_testonly = True,
@@ -92,6 +94,26 @@ no_coverage_options_test(
     name = "hello_coverage_options_test",
     size = "small",
     target_under_test = ":hello",
+)
+
+zig_library_docs(
+    name = "hello_docs",
+    testonly = True,
+    target = ":hello",
+)
+
+starlark_test(
+    name = "program_docs_test",
+    size = "small",
+    expected_observations = """subject //zig/tests/fixtures/hello:greet.docs
+file greet.ir.pb
+subject //zig/tests/fixtures/hello:hello_docs
+""",
+    mode = "analysis",
+    subjects = [
+        ":greet.docs",
+        ":hello_docs",
+    ],
 )
 
 starlark_library(

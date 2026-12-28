@@ -1,0 +1,4 @@
+---
+matrix/api_spec_root_config.yaml:
+  operation-summary:
+    - "#/paths/~1pets/get/summary"

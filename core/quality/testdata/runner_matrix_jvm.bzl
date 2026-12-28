@@ -4,6 +4,26 @@ load(":runner_matrix_tests.bzl", "matrix_case")
 
 visibility("private")
 
+_DETEKT_ROOT = "package matrix\n\nfun first(value: Int): Int = value * 42\n\nfun second(value: Int): Int = value * 43\n"
+
+def _detekt_root(name, config, files = {}, runner_failure = False):
+    srcs = [config] + files.keys()
+    return matrix_case(
+        name = name,
+        capability = "lint",
+        tool = "detekt",
+        binary = "//java/private/quality/tools:detekt",
+        source_class = "kotlin",
+        generated = {"matrix/DetektRoot.kt": _DETEKT_ROOT},
+        config_tools = ["detekt"],
+        config_files = [config],
+        config_rels = ["config/detekt/detekt.yml"],
+        toolfile_tools = ["detekt" for _ in srcs],
+        toolfile_srcs = srcs,
+        toolfile_rels = ["config/detekt/detekt.yml"] + files.values(),
+        runner_failure = runner_failure,
+    )
+
 JVM_CASES = [
     matrix_case(
         name = "matrix_java_pmd_ruleset",
@@ -100,5 +120,19 @@ JVM_CASES = [
             "matrix/detektsuppress/Hidden.kt": "package matrix.detektsuppress\n\n/** Hides a finding. */\n@Suppress(\"MagicNumber\")\nfun scaled(value: Int): Int = value * 42\n",
         },
         config = "//core/quality/configs/detekt:config.yml",
+    ),
+    _detekt_root(
+        name = "matrix_kotlin_root_config",
+        config = ":detekt_cfg/one_rule.yml",
+    ),
+    _detekt_root(
+        name = "matrix_kotlin_root_baseline",
+        config = ":detekt_cfg/one_rule.yml",
+        files = {":detekt_cfg/baseline.xml": "detekt-baseline.xml"},
+    ),
+    _detekt_root(
+        name = "matrix_kotlin_root_missing_plugin",
+        config = ":detekt_cfg/plugin.yml",
+        runner_failure = True,
     ),
 ]

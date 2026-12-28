@@ -1,0 +1,4 @@
+(executable
+ (name shop)
+ (modules shop report)
+ (libraries shop))

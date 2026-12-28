@@ -28,6 +28,22 @@ deps = [
 ],
 ```
 
+dx finds a header of your own only when the include has quotes. An include in
+angle brackets, such as `#include <geometry/shape.h>`, adds nothing to `deps`,
+and the build stops with `'geometry/shape.h' file not found`. Write the include
+with quotes. To keep the angle brackets, name the target of each header folder
+in the `BUILD.bazel` file at the root of your repository, then run
+`dx generate --apply`:
+
+```starlark
+# gazelle:resolve_regexp cc ^geometry/[^/]+$ //include/geometry
+```
+
+The pattern covers the headers directly in `geometry/`. Add one line for each
+folder below it. If dx says that such a header comes from a Bazel module with
+the name of your own project, don't add that module. Both ways above stop the
+message.
+
 `dx check` reads a `.h` file under `include/` as C. For C++ headers, name a C++
 standard on the `cc_library` in that folder, or name the files `.hpp`:
 
@@ -293,6 +309,28 @@ on Linux, `libgreet_shared.dylib` on macOS and `greet_shared.dll` on Windows. Se
 `shared_lib_name` for another file name.
 
 ## Tests
+
+Name a test file `<name>_test.cpp`. `dx generate` then writes a `cc_test` for
+it. A file named `test_<name>.cpp` gets no `cc_test`: it joins a `cc_library`,
+and `dx test` does not run it. `dx test` still passes, even when it finds no
+tests at all. Rename such files, or replace that `cc_library` in the
+`BUILD.bazel` file of their folder with a test:
+
+```starlark
+load("@rules_dx//cc:defs.bzl", "cc_test")
+
+cc_test(
+    name = "geometry_test",
+    srcs = glob(["test_*.cpp"]),
+    deps = [
+        "@googletest//:gtest_main",  # keep
+    ],
+)
+```
+
+This makes one test from all the files. `dx generate --apply` adds your own
+libraries to `deps`. It does not add `gtest_main`, the `main` of a GoogleTest
+program, to a test you write.
 
 A `cc_test` that links GoogleTest and has no test case fails. A filter that
 matches nothing, or a disabled test, does not. A program without GoogleTest

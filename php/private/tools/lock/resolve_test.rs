@@ -1443,7 +1443,38 @@ mod tests {
     }
 
     #[test]
-    fn a_plugin_or_an_unreadable_offer_stops_the_lock_only_when_every_other_set_is_older() {
+    fn a_plugin_that_autoloads_code_locks_as_a_library() {
+        for (autoload, locks) in [
+            (json!({"psr-4": {"Acme\\": "src/"}}), true),
+            (json!({"psr-0": {"Acme_": "src/"}}), true),
+            (json!({"classmap": ["src/"]}), true),
+            (json!({"files": ["src/A.php"]}), true),
+            (json!({"psr-4": {}}), false),
+            (json!({"exclude-from-classmap": ["src/"]}), false),
+        ] {
+            let plugin = json!({
+                "type": "composer-plugin",
+                "autoload": autoload,
+                "extra": {"class": "Acme\\Plugin"},
+                "require": {"composer-plugin-api": "^2.0"},
+            });
+            let catalog = Catalog(&[("acme/lib", json!([release("1.1.0", plugin)]))]);
+            let dir = set(&json!({"require": {"acme/lib": "*"}}).to_string());
+            let outcome = lock(dir.path(), &catalog);
+            assert_eq!(outcome.is_ok(), locks, "{autoload}: {outcome:?}");
+            if locks {
+                let text = fs::read_to_string(dir.path().join("composer.lock.json")).expect("lock");
+                let lock = Lock::from_json(&text).expect("json");
+                let manifest = &lock.packages[0].extra["composer_manifest"];
+                assert_eq!(manifest["autoload"], autoload);
+                assert_eq!(manifest.get("extra"), None);
+            }
+        }
+    }
+
+    #[test]
+    fn a_plugin_without_code_or_an_unreadable_offer_stops_the_lock_only_when_every_other_set_is_older()
+     {
         let plugin = json!({"type": "composer-plugin"});
         let offers = |key: &str| json!({key: {"acme/part": "dev-main"}});
         let with_part = json!({"acme/lib": "*", "acme/part": "*"});
@@ -1452,7 +1483,7 @@ mod tests {
             (
                 &alone,
                 plugin.clone(),
-                Err("acme/lib 1.1.0 is a composer-plugin package"),
+                Err("acme/lib 1.1.0 is a composer-plugin package that autoloads no code"),
             ),
             (
                 &with_part,
@@ -1813,7 +1844,7 @@ mod tests {
                     "acme/lib",
                     json!([release("1.0.0", json!({"type": "composer-plugin"}))]),
                 )],
-                "acme/lib 1.0.0 is a composer-plugin package",
+                "acme/lib 1.0.0 is a composer-plugin package that autoloads no code, and Composer plugins never run here",
             ),
             (
                 vec![("acme/lib", json!([{"version": "1.0.0"}]))],
@@ -2219,7 +2250,8 @@ mod tests {
     }
 
     #[test]
-    fn a_plugin_or_an_unreadable_requirement_stops_the_lock_only_when_every_other_set_is_older() {
+    fn a_plugin_without_code_or_an_unreadable_requirement_stops_the_lock_only_when_every_other_set_is_older()
+     {
         let hub = dx_families::hub("composer").expect("composer is registered");
         let spec = Spec::from(hub);
         let php = pinned(PHP);

@@ -166,6 +166,7 @@ fn cases() -> Vec<(&'static str, Invocation)> {
             julialint_check(
                 bin,
                 Path::new("/s"),
+                Path::new("/s/.dx-julialint"),
                 Path::new("/s/.dx-julialint/report.json"),
                 Path::new("/s/JuliaLint.toml"),
                 &[Path::new("/s/a.jl"), Path::new("/s/b.jl")],
@@ -580,8 +581,10 @@ fn each_schema_and_infra_tool_runs_its_exact_argv() {
             "julialint",
             vec![
                 BIN,
-                "--scratch",
+                "--root",
                 "/s",
+                "--scratch",
+                "/s/.dx-julialint",
                 "--report",
                 "/s/.dx-julialint/report.json",
                 "--config",

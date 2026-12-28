@@ -3,9 +3,11 @@ extern crate alloc;
 mod libraries;
 mod meta;
 mod sexp;
+mod state;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
+use std::env;
 use std::fs;
 use std::io::{self, Cursor, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -20,6 +22,8 @@ use dx_lockfiles::opam::{self, Checksum, LOCKED_SUFFIX, Source};
 use dx_os_sys_core::fs::link_dir;
 use dx_path::without_verbatim;
 use libraries::{Contents, Files};
+use state::State;
+pub use state::shared_state;
 
 const CACHE: &str = "https://opam.ocaml.org/cache";
 
@@ -53,6 +57,7 @@ pub struct Opam<'download> {
     download: &'download dyn Download,
     program: PathBuf,
     repository: PathBuf,
+    state: Option<PathBuf>,
 }
 
 impl fmt::Debug for Opam<'_> {
@@ -62,6 +67,7 @@ impl fmt::Debug for Opam<'_> {
             .field("compiler", &self.compiler)
             .field("program", &self.program)
             .field("repository", &self.repository)
+            .field("state", &self.state)
             .finish_non_exhaustive()
     }
 }
@@ -108,7 +114,14 @@ impl<'download> Opam<'download> {
             download,
             program,
             repository,
+            state: None,
         }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn with_state(self, state: Option<PathBuf>) -> Self {
+        Self { state, ..self }
     }
 
     fn snapshot(&self) -> Result<PathBuf, Error> {
@@ -120,17 +133,16 @@ impl<'download> Opam<'download> {
             .ok_or_else(|| Error::new("the opam repository has no directory"))
     }
 
-    fn write_root(&self, root: &Path) -> Result<(), Error> {
+    fn write_root(snapshot: &Path, repositories: &Path, root: &Path) -> Result<(), Error> {
         let failed = |error: io::Error| Error::new(format!("{}: {error}", root.display()));
-        let repositories = root.join("repo");
-        fs::create_dir_all(&repositories).map_err(failed)?;
+        fs::create_dir_all(repositories).map_err(failed)?;
         write_scratch(&root.join("config"), ROOT_CONFIG.as_bytes()).map_err(failed)?;
         write_scratch(
             &repositories.join("repos-config"),
             ROOT_REPOSITORIES.as_bytes(),
         )
         .map_err(failed)?;
-        link_dir(&self.snapshot()?, &repositories.join("default")).map_err(failed)
+        link_dir(snapshot, &repositories.join("default")).map_err(failed)
     }
 
     fn solve(
@@ -148,7 +160,12 @@ impl<'download> Opam<'download> {
             }
         }
         let root = scratch.home().join("opam");
-        self.write_root(&root)?;
+        let repositories = root.join("repo");
+        Self::write_root(&snapshot, &repositories, &root)?;
+        let state = self
+            .state
+            .as_deref()
+            .and_then(|shared| State::restore(shared, &self.program, &snapshot, &repositories));
         let run = |args: &[&str], files: &[String]| {
             let mut command = scratch.command(&self.program);
             let _configured = command
@@ -177,6 +194,9 @@ impl<'download> Opam<'download> {
             ],
             &[],
         )?;
+        if let Some(state) = state {
+            state.keep(&repositories);
+        }
         if !versions.is_empty() {
             run(&["install", "--fake"], &versions)?;
         }
@@ -551,12 +571,10 @@ pub fn run_process(args: &[String]) -> i32 {
         args,
         |[opam, repository], rest| {
             dx_lock::run_hub("opam", Spec::from, rest, |_, _, http| {
-                Box::new(Opam::new(
-                    opam,
-                    repository,
-                    env!("OCAML_VERSION").to_owned(),
-                    http,
-                ))
+                Box::new(
+                    Opam::new(opam, repository, env!("OCAML_VERSION").to_owned(), http)
+                        .with_state(shared_state(&|name| env::var_os(name))),
+                )
             })
         },
     )

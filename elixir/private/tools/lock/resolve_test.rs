@@ -178,6 +178,49 @@ end
     }
 
     #[test]
+    fn mix_locks_again_when_nothing_needs_a_locked_package() {
+        let unused = MIX_LOCK.replace(
+            "  \"statistex\"",
+            "  \"jsx\": {:hex, :jsx, \"3.1.0\", \"\", [:rebar3], [], \"hexpm\", \"0000000000000000000000000000000000000000000000000000000000000000\"},\n  \"statistex\"",
+        );
+        let dir = set(&[("mix.exs", MIX_EXS), ("mix.lock", &unused)]);
+        let error = lock(dir.path()).expect_err("unused").to_string();
+        assert!(
+            error.contains("jsx is locked, but nothing needs it"),
+            "{error}"
+        );
+        assert_eq!(lock_with(dir.path(), get), Ok(Outcome::Written));
+        assert_eq!(
+            fs::read_to_string(dir.path().join("mix.lock")).expect("mix.lock"),
+            MIX_LOCK
+        );
+        golden(
+            dir.path(),
+            "MIX_GOLDEN",
+            "elixir/private/tools/lock/testdata/mix.lock.json",
+        );
+    }
+
+    #[test]
+    fn packages_that_only_a_local_project_needs_stay_locked() {
+        for manifest in [
+            mix_exs("{:local, path: \"../local\"}"),
+            mix_exs("{:sibling, in_umbrella: true}"),
+            MIX_EXS.replace(
+                "deps: [{:benchee, \"~> 1.5\"}]",
+                "apps_path: \"apps\", deps: []",
+            ),
+        ] {
+            let dir = set(&[("mix.exs", &manifest), ("mix.lock", MIX_LOCK)]);
+            assert_eq!(lock(dir.path()), Ok(Outcome::Written));
+            assert_eq!(
+                fs::read_to_string(dir.path().join("mix.lock")).expect("mix.lock"),
+                MIX_LOCK
+            );
+        }
+    }
+
+    #[test]
     fn a_lock_that_mix_cannot_bring_to_the_manifest_names_the_update_command() {
         for (manifest, problem) in [
             (

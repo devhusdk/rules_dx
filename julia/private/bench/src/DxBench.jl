@@ -20,11 +20,15 @@ end
 
 function run_benchmarks(cases; seconds = 0.5)
     results = String[]
+    measuring = get(ENV, "DX_BENCH", "") == "1"
     for (name, fn) in cases
-        fn()
+        measuring && fn()
         times = Float64[]
         deadline = time_ns() + round(UInt64, seconds * 1.0e9)
-        while length(times) < 20 || (length(times) < 1000 && time_ns() < deadline)
+        while isempty(times) || (
+            measuring &&
+            (length(times) < 20 || (length(times) < 1000 && time_ns() < deadline))
+        )
             start = time_ns()
             fn()
             push!(times, (time_ns() - start) / 1.0e9)

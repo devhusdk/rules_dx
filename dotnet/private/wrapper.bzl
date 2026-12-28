@@ -59,8 +59,8 @@ def dotnet_test_forward_spec(extra_attrs = {}):
         coverage_tools = dx_dotnet_coverage_tools(),
     )
 
-def dotnet_with_defaults(kwargs):
-    """Returns kwargs with default target_frameworks and warnings as errors, and internals_visible_to matching wrapped binaries and tests by target name."""
+def dotnet_with_defaults(name, kwargs):
+    """Returns kwargs with default target_frameworks, root_namespace after the target the user wrote and warnings as errors, and internals_visible_to matching wrapped binaries and tests by target name."""
     rest, warnings_as_errors = dx_warnings_as_errors(kwargs, True, False)
     friends = rest.get("internals_visible_to")
     if type(friends) == "list":
@@ -69,7 +69,7 @@ def dotnet_with_defaults(kwargs):
             assembly, comma, key = friend.partition(",")
             upstream.append(assembly + "_upstream" + comma + key)
         rest = rest | {"internals_visible_to": friends + upstream}
-    return dx_setdefaults(rest, {"target_frameworks": [DOTNET_FRAMEWORK], "treat_warnings_as_errors": warnings_as_errors})
+    return dx_setdefaults(rest, {"root_namespace": name.replace(" ", "_"), "target_frameworks": [DOTNET_FRAMEWORK], "treat_warnings_as_errors": warnings_as_errors})
 
 def dotnet_content_root(kwargs):
     """Returns kwargs with DOTNET_CONTENTROOT in env, so a binary with content_files finds them beside its assembly from any working directory; the caller's own value wins."""
@@ -78,9 +78,9 @@ def dotnet_content_root(kwargs):
         return kwargs
     return kwargs | {"env": {"DOTNET_CONTENTROOT": "."} | env}
 
-def dotnet_test_with_defaults(kwargs):
-    """Returns dotnet_with_defaults(kwargs) with the startup hook that fails an xUnit or NUnit test without a test case."""
-    return dx_setdefaults(dotnet_with_defaults(kwargs), {"startup_hook": Label("//dotnet/private/empty_test_hook:dx_empty_test_hook")})
+def dotnet_test_with_defaults(name, kwargs):
+    """Returns dotnet_with_defaults(name, kwargs) with the startup hook that fails an xUnit or NUnit test without a test case."""
+    return dx_setdefaults(dotnet_with_defaults(name, kwargs), {"startup_hook": Label("//dotnet/private/empty_test_hook:dx_empty_test_hook")})
 
 def dotnet_test_main(kind, name, runner, mains):
     """Returns the sources that start the tests with runner, one of the keys of mains or None, and the rejection for a bad runner."""

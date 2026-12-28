@@ -2,13 +2,16 @@ load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
 load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("@rules_dx//php:defs.bzl", "php_binary", "php_library", "php_test")
 load("@rules_dx//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
-load("@rules_dx//php/private:php.bzl", "php_autoload_tree")
+load("@rules_dx//php/private:php.bzl", "php_autoload_tree", "php_composer_package", "php_package_tree", "php_shared_autoload")
+load("//php/tests:shared_package_tests.bzl", "php_shared_packages_test")
 load("//tools/testing/conformance:defs.bzl", "dx_typecheck_error_test")
 
 package(
     default_testonly = True,
     default_visibility = ["//visibility:public"],
 )
+
+# gazelle:dx_ignore_import php Composer\InstalledVersions
 
 exports_files([
     "composer.json",
@@ -31,6 +34,7 @@ php_library(
     srcs = [],
     deps = [
         ":factory",
+        "//php/tests/fixtures/negative:local_package",
         "@php_fixture_vendor//symfony/deprecation-contracts",
     ],
 )
@@ -81,14 +85,45 @@ php_test(
         ":autoload_b",
         ":main",
         ":missing",
+        "//php/private:shared_autoload.php",
+        "//php/private:tool.php",
     ],
     env = {
         "MAIN_BIN": "$(rootpath :main)",
         "MISSING_BIN": "$(rootpath :missing)",
-        "TREE_A": "$(rootpath :autoload_a)",
-        "TREE_B": "$(rootpath :autoload_b)",
+        "SHARED_AUTOLOAD": "$(rootpath //php/private:shared_autoload.php)",
+        "TOOL": "$(rootpath //php/private:tool.php)",
+        "TREE_A": "$(rootpaths :autoload_a)",
+        "TREE_B": "$(rootpaths :autoload_b)",
     },
     deps = ["@php_fixture_vendor//psr/http-message"],
+)
+
+php_shared_autoload(name = "autoload")
+
+php_package_tree(
+    name = "cli_package_files",
+    srcs = ["cli/bin/cli.php"],
+    files_root = "php/tests/fixtures/composer/cli",
+    package = "dx/cli",
+)
+
+php_composer_package(
+    name = "cli_package",
+    srcs = ["cli/bin/cli.php"],
+    autoload = ":autoload",
+    files_root = "cli",
+    manifest_json = '{"name": "dx/cli", "version": "1.0.0", "require": {"ext-Phar": "*"}}',
+    package = "dx/cli",
+    tree = ":cli_package_files",
+    version = "1.0.0",
+)
+
+php_shared_packages_test(
+    name = "shared_packages_test",
+    size = "small",
+    other = ":main_upstream",
+    target_under_test = ":request_factory_test_upstream",
 )
 
 [
@@ -96,7 +131,10 @@ php_test(
         name = "autoload_" + copy,
         suffix = "Dx_reproducible",
         target_compatible_with = PHP_COMPATIBLE_WITH,
-        deps = [":factory_deprecations"],
+        deps = [
+            ":cli_package",
+            ":factory_deprecations",
+        ],
     )
     for copy in ("a", "b")
 ]

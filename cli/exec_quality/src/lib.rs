@@ -1,5 +1,6 @@
 extern crate alloc;
 
+pub mod accept;
 mod breaking_base;
 pub mod check_build;
 mod generated_drift;
@@ -15,7 +16,7 @@ mod results;
 #[cfg(test)]
 #[path = "quality_skip_notes_tests.rs"]
 mod quality_skip_notes_tests;
-use crate::check_build::{Notified, ScopeMemo, SharedChecks, SharedRead, UmbrellaChecks};
+use crate::check_build::{Capture, Notified, ScopeMemo, SharedChecks, SharedRead, UmbrellaChecks};
 use crate::quality_apply::{
     ApplyOutcome, apply_collected_changes, project_status, terminal_on_disk,
 };
@@ -787,11 +788,12 @@ fn run_quality_request(
     effects: &mut PhaseEffects,
     umbrella: Option<&mut UmbrellaChecks>,
 ) -> i32 {
-    let mut alone = Notified::default();
-    let (mut shared, notified) = umbrella.map_or((None, &mut alone), |checks| {
-        let (shared, notified) = checks.split();
-        (Some(shared), notified)
-    });
+    let mut alone = (Notified::default(), Capture::default());
+    let (mut shared, notified, capture) =
+        umbrella.map_or((None, &mut alone.0, &mut alone.1), |checks| {
+            let (shared, notified, capture) = checks.split();
+            (Some(shared), notified, capture)
+        });
     let planned_reports = match plan_quality_reports(request, &mut env) {
         Ok(planned) => planned,
         Err(exit) => return exit,
@@ -955,6 +957,7 @@ fn run_quality_request(
         }
     }
     let settled = settle_changes(request, &env, outcome, &mut collected, effects);
+    capture.record(&collected, &settled.status);
     let (emit_counts, reports_ok) = match emit_results(
         request,
         &mut env,

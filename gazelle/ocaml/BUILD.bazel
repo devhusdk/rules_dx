@@ -1,4 +1,5 @@
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:defs.bzl", "go_library", "go_test")
 load("//gazelle:generation.bzl", "language_generation_test")
@@ -11,12 +12,17 @@ go_library(
     srcs = [
         "adopt.go",
         "doc.go",
+        "dune.go",
         "lang.go",
         "parser.go",
+        "sexp.go",
         "stdlib.go",
         "stubs.go",
     ],
-    embedsrcs = [":stdlib_modules"],
+    embedsrcs = [
+        ":pins",
+        ":stdlib_modules",
+    ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/ocaml",
     visibility = [
         "//gazelle/dispatch:__pkg__",
@@ -49,12 +55,19 @@ run_binary(
     tool = "//gazelle/ocaml/stdlib_modules",
 )
 
+copy_file(
+    name = "pins",
+    src = "//ocaml:pins.json",
+    out = "pins.json",
+)
+
 language_generation_test(name = "generation_test")
 
 go_test(
     name = "ocaml_test",
     size = "small",
     srcs = [
+        "dune_test.go",
         "lang_test.go",
         "parser_test.go",
         "stubs_test.go",

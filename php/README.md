@@ -20,6 +20,9 @@ The class map lists only classes from the target and its `deps`. A class
 from a library that is not in `deps` fails with `Class "..." not found`. You
 do not need a PSR-4 layout.
 
+`Composer\InstalledVersions` lists the Composer packages the target depends on,
+directly or through its `deps`. Its root package is `dx/autoload` `0.0.0`.
+
 ### Runfiles
 
 Runfiles are the files Bazel places beside a program when it runs, such as
@@ -66,11 +69,25 @@ How packages load:
 
 - A package's `require`, `replace` and `provide` entries become its deps. A
   requirement that matches no package in the lock fails the build.
-- A target stages its packages under `vendor/<name>/` and writes their lock
-  entries into `vendor/composer/installed.json`. The same
-  `composer dump-autoload` then builds the PSR-4, PSR-0, classmap and
-  `files` autoload.
+- A program does not build when one of its packages requires a PHP extension
+  that the pinned PHP does not have. The error names the package once, also
+  when many programs need it. Remove the package from `composer.json`, or keep it
+  out of `deps`: add `# gazelle:dx_ignore_import php <import>` to the
+  `BUILD.bazel` file and run `dx generate --apply`.
+- Bazel builds each package once. A target links the packages it needs under
+  `vendor/<name>/` and writes their lock entries into
+  `vendor/composer/installed.json`. The same `composer dump-autoload` then
+  builds the PSR-4, PSR-0, classmap and `files` autoload.
+- PHP resolves these links, so `__DIR__` inside a package names the shared copy.
+  The other packages of the lock lie beside it, but your project does not lie
+  above it. `vendor/autoload.php` there returns the autoloader of the running
+  program.
+- Images and other archives of the runfiles hold real files. To build a phar
+  from `bazel-bin`, copy the folder with `cp -RL` first.
 - A class whose package is not in `deps` fails with `Class "..." not found`.
+- A `composer-plugin` package, such as `php-http/discovery`, is a plain library.
+  Its classes load, but its plugin never runs, so nothing it would generate or
+  install is there.
 - Package files are not linted.
 
 How the lock picks versions:
@@ -94,16 +111,18 @@ How the lock picks versions:
   (`dev-main`, `8.0.x-dev`), and passes over a release that requires only
   branches. A range that names a branch is not a branch: `^8.0.x-dev` allows 8.1
   and later 8.x releases, as in Composer.
-- It does not lock a `composer-plugin` release, a release with a requirement or
-  conflict it cannot read, such as `^two`, or a release whose `replace` or
-  `provide` it cannot read when the set needs that entry. It locks another set
-  only when that set is not just an older one. Otherwise it fails, and names the
-  cause and the older versions to require in `composer.json`.
+- It does not lock a `composer-plugin` release without code to autoload, a
+  release with a requirement or conflict it cannot read, such as `^two`, or a
+  release whose `replace` or `provide` it cannot read when the set needs that
+  entry. It locks another set only when that set is not just an older one.
+  Otherwise it fails, and names the cause and the older versions to require in
+  `composer.json`.
 - It never locks a package together with a release that its `conflict` entry
   names, or with a package that replaces such a release. The `conflict` entries
   of `composer.json` count too. It ignores a conflict with a name that packages
   only `provide`.
-- It does not check requirements on or conflicts with `ext-*`.
+- It does not check requirements on or conflicts with `ext-*`. The build checks
+  the requirements.
 - `dx update <set>:<package>` resolves that one package again.
 - It records each package's archive sha256 and PSR-4 namespaces. When packages
   share a namespace, it lists the classes of each one instead, so an import
@@ -116,7 +135,8 @@ The lock refuses:
 - branches in `composer.json`, a requirement there that asks for less stable
   releases (`@dev`, `@alpha`, `@beta`, `@RC`, `^8.0.x-dev` or `^2.0-beta1`), and
   a `minimum-stability` other than `stable`;
-- `composer-plugin` packages;
+- `composer-plugin` packages without a `psr-4`, `psr-0`, `classmap` or `files`
+  autoload entry: they only hold a plugin, and plugins never run;
 - packages without a zip dist (source-only);
 - a `php` requirement in `composer.json` that excludes the pinned PHP.
 

@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_gherkin_root_one_rule
+capability LINT
+stages 1
+stage gplint classes=gherkin sources=matrix/gplint_root.feature
+completed_rounds 1
+convergence STABLE
+initial 2
+initial WARNING gplint name-length matrix/gplint_root.feature 17 17 fixable=false "Scenario name is too long. Length of 4 is longer than the maximum allowed: 2"
+initial WARNING gplint name-length matrix/gplint_root.feature 56 56 fixable=false "Scenario name is too long. Length of 4 is longer than the maximum allowed: 2"
+terminal 2
+terminal WARNING gplint name-length matrix/gplint_root.feature 17 17 fixable=false "Scenario name is too long. Length of 4 is longer than the maximum allowed: 2"
+terminal WARNING gplint name-length matrix/gplint_root.feature 56 56 fixable=false "Scenario name is too long. Length of 4 is longer than the maximum allowed: 2"
+replacements 0

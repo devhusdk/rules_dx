@@ -17,7 +17,7 @@ dx.tools(language = "fortran", format = [], lint = ["fortitude"], typecheck = []
 dx.tools(language = "javascript", format = [], lint = ["eslint"])
 dx.tools(language = "json", format = [], lint = ["biome"])
 dx.tools(language = "kotlin", format = [], lint = ["detekt"], typecheck = [])
-dx.tools(language = "lua", format = ["stylua"], lint = [], typecheck = ["luals"])
+dx.tools(language = "lua", format = ["stylua"], lint = ["selene"], typecheck = ["luals"])
 dx.tools(language = "markdown", format = [], lint = ["vale"])
 dx.tools(language = "php", format = [], lint = [], typecheck = ["phpstan"])
 dx.tools(language = "python", format = [], lint = ["ruff"], typecheck = ["ty"])
@@ -453,16 +453,29 @@ def dx_generated_policy(name, **_kwargs):
             }
         }
 
-        let chains: [(&str, &str, Files<'_>); 1] = [(
-            "swiftlint",
-            ".swiftlint.yml",
-            &[
-                (".swiftlint.yml", "child_config: lint/child.yml\n"),
-                ("lint/child.yml", "child_config: more.yml\n"),
-                ("lint/more.yml", "baseline: baseline.json\n"),
-                ("lint/baseline.json", "[]\n"),
-            ],
-        )];
+        let chains: [(&str, &str, Files<'_>); 2] = [
+            (
+                "selene",
+                "selene.toml",
+                &[
+                    ("selene.toml", "std = \"lua54+std/acme+luau\"\n"),
+                    ("std/acme.yml", "base: own+lua51\n"),
+                    ("own.toml", "[selene]\nbase = \"more\"\n"),
+                    ("more.yaml", "globals: {}\n"),
+                    ("luau.yml", "globals: {}\n"),
+                ],
+            ),
+            (
+                "swiftlint",
+                ".swiftlint.yml",
+                &[
+                    (".swiftlint.yml", "child_config: lint/child.yml\n"),
+                    ("lint/child.yml", "child_config: more.yml\n"),
+                    ("lint/more.yml", "baseline: baseline.json\n"),
+                    ("lint/baseline.json", "[]\n"),
+                ],
+            ),
+        ];
         for (tool, root, files) in chains {
             let listing = format!("--repo_env=DX_CONFIGS={root}");
             let target = format!("@dx_workspace//:{tool}");
@@ -473,6 +486,24 @@ def dx_generated_policy(name, **_kwargs):
             assert_eq!(bound(&case, &listing, tool, root), set(&want), "{tool}");
             let built = case.bazel(&["build", FAMILIES, &listing, &target]);
             assert!(built.status.success(), "{tool}:\n{}", built.combined());
+        }
+
+        for (tool, root, text, want) in [(
+            "selene",
+            "selene.toml",
+            "std = \"roblox\"\n",
+            "no roblox.toml, roblox.yml or roblox.yaml",
+        )] {
+            case.write(root, text);
+            let listing = format!("--repo_env=DX_CONFIGS={root}");
+            let target = format!("@dx_workspace//:{tool}");
+            let refused = case.bazel(&["build", FAMILIES, &listing, &target]);
+            assert!(!refused.status.success(), "{tool} builds with {text}");
+            assert!(
+                refused.combined().contains(want),
+                "no {want}:\n{}",
+                refused.combined()
+            );
         }
 
         for (tool, file) in [
@@ -493,6 +524,7 @@ def dx_generated_policy(name, **_kwargs):
             ("qmlformat", ".qmlformat.ini"),
             ("qmllint", ".qmllint.ini"),
             ("scalafix", ".scalafix.conf"),
+            ("selene", "selene.toml"),
             ("stylua", ".stylua.toml"),
             ("swift_format", ".swift-format"),
             ("swift_lint", ".swift-format"),

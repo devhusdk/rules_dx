@@ -45,6 +45,8 @@ _NEON_UNREADABLE = ["%", "("]
 
 _FLOW_ENDS = {"[": "]", "{": "}"}
 
+_STD_EXTS = [".toml", ".yml", ".yaml"]
+
 _FETCHED_RULES = ["dependency:", "file:", "github:", "http:", "https:"]
 
 _MAX_ENTRIES = 1000000
@@ -270,8 +272,9 @@ def is_unreadable(spec, value):
 
 def provided_reference(tool, value, path):
     """Returns whether dx or the tool supplies a reference, and why it does not when the reference is in a folder that dx fills itself."""
-    if [start for start in tool.config.provided if value.startswith(start) or (path or "").startswith(start)]:
-        return True, ""
+    for name in tool.config.provided:
+        if value == name or (name.endswith("/") and (value.startswith(name) or (path or "").startswith(name))):
+            return True, ""
     filled = [start for start in tool.config.provided if path and "://" not in start and start.partition("/")[0] == path.partition("/")[0]]
     problem = "the %s of dx does not have it, only %s" % (tool.id, " and ".join(filled)) if filled else ""
     return False, problem
@@ -291,8 +294,7 @@ def links_package(package, manifest, build):
         return False
     return "npm_link_all_packages(" in build or "\"node_modules/%s\"" % package in build
 
-def referenced_paths(spec, text):
-    """Lists the values of a `toml:<key>`, `ini:<key>`, `json:<key>`, `yaml:<key>`, `neon:<key>.<key>` or `js` reference spec in a config file; TOML keys count above the first table, YAML keys at the top level, and JSON values and JavaScript imports that name a package do not count. In `yaml:<key>:<suffix>` only a value that starts with a dot counts, and it may leave out the suffix."""
+def _spec_values(spec, text):
     syntax, _, key = spec.partition(":")
     if syntax == "js":
         return [value for value in _js_imports(text) if value.startswith(".")]
@@ -303,17 +305,25 @@ def referenced_paths(spec, text):
         return _yaml_paths(name, suffix, text)
     if syntax == "neon":
         return _neon_paths(key, text)
+    table, _, key = key.rpartition(".") if syntax == "toml" else ("", "", key)
+    current = ""
     found = []
     for line in text.splitlines():
         line = line.strip()
         if line.startswith("#") or line.startswith(";"):
             continue
         if syntax == "toml" and line.startswith("["):
-            break
+            current = line[1:].partition("]")[0].strip()
         name, assigned, value = line.partition("=")
-        if assigned and name.strip().lower() == key.lower():
+        if assigned and current == table and name.strip().lower() == key.lower():
             found += _values(syntax, value.strip())
     return found
+
+def referenced_paths(spec, text):
+    """Lists the values of a `toml:<key>`, `toml:<table>.<key>`, `ini:<key>`, `json:<key>`, `yaml:<key>`, `neon:<key>.<key>` or `js` reference spec in a config file; a TOML key without a table counts above the first table, YAML keys at the top level, and JSON values and JavaScript imports that name a package do not count. In `yaml:<key>:<suffix>` only a value that starts with a dot counts, and it may leave out the suffix. In `std:<spec>` each value of the other spec holds names of selene standard libraries, joined by a plus."""
+    inner = spec.removeprefix("std:")
+    values = _spec_values(inner, text)
+    return values if inner == spec else [name for value in values for name in value.split("+")]
 
 def _hocon_settings(text):
     found = []
@@ -529,6 +539,14 @@ def _present(rctx, value, folder):
     rctx.watch(file)
     return file.exists and not file.is_dir
 
+def _std_file(rctx, tool, name, folder):
+    """Returns the file of a selene standard library and why there is none: selene takes the first of these files next to its config, and the library it has built in after them."""
+    files = [name + ext for ext in _STD_EXTS]
+    for path in files:
+        if _present(rctx, path, folder):
+            return path, ""
+    return name, ("" if name in tool.config.provided else "the workspace has no %s, %s or %s" % tuple(files))
+
 def _binding(rctx, tool, file, given):
     """Returns the tool_binding() of one config: the files it names, through other configs too; given lists files the repo makes itself."""
     if not tool.config.references and not tool.config.refused:
@@ -560,8 +578,14 @@ def _binding(rctx, tool, file, given):
         if current in included:
             values += [("neon:includes", value) for value in php_neon_literals(text) if _present(rctx, value, folder)]
         for spec, value in values:
-            path = normalized(value, folder)
+            start = folder
+            missing = ""
+            if spec.startswith("std:"):
+                start = file.rpartition("/")[0]
+                value, missing = _std_file(rctx, tool, value, start)
+            path = normalized(value, start)
             supplied, problem = provided_reference(tool, value, path)
+            problem = problem or missing
             files = []
             if supplied or problem:
                 pass

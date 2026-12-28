@@ -1,0 +1,25 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//fsharp:defs.bzl", "fsharp_library", "fsharp_test")
+
+package(default_testonly = True)
+
+fsharp_library(
+    name = "messages",
+    srcs = ["Messages.fs"],
+    resources = ["Texts.resx"],
+)
+
+fsharp_test(
+    name = "messages_test",
+    srcs = ["MessagesTest.fs"],
+    runner = "xunit",
+    deps = [
+        ":messages",
+        "@nuget//xunit.v3",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

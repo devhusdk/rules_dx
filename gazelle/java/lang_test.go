@@ -19,11 +19,11 @@ import (
 
 func TestGeneratePackageLevelLibrary(t *testing.T) {
 	regular := []string{"Demo.java", "Helper.java", "notes.txt", "DemoTest.java"}
-	result := fixture.Generate(t, NewLanguage(), map[string]string{
-		"pkg/demo/Demo.java":     "package demo;\n\nimport com.example.Widget;\n\npublic class Demo {}\n",
-		"pkg/demo/Helper.java":   "package demo;\n\nimport java.util.List;\n\npublic class Helper {}\n",
-		"pkg/demo/notes.txt":     "not a source\n",
-		"pkg/demo/DemoTest.java": "package demo;\n\nimport org.junit.Test;\n\npublic class DemoTest {}\n",
+	result := fixture.GenerateAt(t, NewLanguage(), "src/test/java/pkg/demo", map[string]string{
+		"src/test/java/pkg/demo/Demo.java":     "package demo;\n\nimport com.example.Widget;\n\npublic class Demo {}\n",
+		"src/test/java/pkg/demo/Helper.java":   "package demo;\n\nimport java.util.List;\n\npublic class Helper {}\n",
+		"src/test/java/pkg/demo/notes.txt":     "not a source\n",
+		"src/test/java/pkg/demo/DemoTest.java": "package demo;\n\nimport org.junit.Test;\n\npublic class DemoTest {}\n",
 	}, regular)
 	if len(result.Gen) != 2 || len(result.Imports) != 2 {
 		t.Fatalf("generated %d rules and %d import sets, want 2 each", len(result.Gen), len(result.Imports))
@@ -50,9 +50,9 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 
 func TestGenerateTestTarget(t *testing.T) {
 	regular := []string{"Demo.java", "DemoTest.java"}
-	result := fixture.Generate(t, NewLanguage(), map[string]string{
-		"pkg/demo/Demo.java":     "package demo;\n\npublic class Demo {}\n",
-		"pkg/demo/DemoTest.java": "package demo;\n\nimport com.example.OnlyByTest;\n\npublic class DemoTest {}\n",
+	result := fixture.GenerateAt(t, NewLanguage(), "src/test/java/pkg/demo", map[string]string{
+		"src/test/java/pkg/demo/Demo.java":     "package demo;\n\npublic class Demo {}\n",
+		"src/test/java/pkg/demo/DemoTest.java": "package demo;\n\nimport com.example.OnlyByTest;\n\npublic class DemoTest {}\n",
 	}, regular)
 	if len(result.Gen) != 2 || len(result.Imports) != 2 {
 		t.Fatalf("generated %d rules and %d import sets, want 2 each", len(result.Gen), len(result.Imports))
@@ -79,8 +79,8 @@ func TestGenerateTestTarget(t *testing.T) {
 }
 
 func TestGenerateTestOnlyDir(t *testing.T) {
-	result := fixture.Generate(t, NewLanguage(), map[string]string{
-		"pkg/demo/DemoTest.java": "public class DemoTest {}\n",
+	result := fixture.GenerateAt(t, NewLanguage(), "src/test/java/pkg/demo", map[string]string{
+		"src/test/java/pkg/demo/DemoTest.java": "public class DemoTest {}\n",
 	}, []string{"DemoTest.java"})
 	if len(result.Gen) != 1 || len(result.Imports) != 1 {
 		t.Fatalf("generated %d rules and %d import sets, want 1 each", len(result.Gen), len(result.Imports))
@@ -98,8 +98,8 @@ func TestGenerateTestOnlyDir(t *testing.T) {
 }
 
 func TestGenerateTestImplicitJUnit(t *testing.T) {
-	result := fixture.Generate(t, NewLanguage(), map[string]string{
-		"pkg/demo/DemoTest.java": "package demo;\n\nimport static org.junit.Assert.assertEquals;\nimport org.junit.Test;\nimport org.junit.jupiter.api.Assertions;\n\npublic class DemoTest {}\n",
+	result := fixture.GenerateAt(t, NewLanguage(), "src/test/java/pkg/demo", map[string]string{
+		"src/test/java/pkg/demo/DemoTest.java": "package demo;\n\nimport static org.junit.Assert.assertEquals;\nimport org.junit.Test;\nimport org.junit.jupiter.api.Assertions;\n\npublic class DemoTest {}\n",
 	}, []string{"DemoTest.java"})
 	if len(result.Imports) != 1 {
 		t.Fatalf("import sets = %d, want 1", len(result.Imports))
@@ -111,8 +111,8 @@ func TestGenerateTestImplicitJUnit(t *testing.T) {
 
 func TestGenerateTestKeepsHandwrittenOwner(t *testing.T) {
 	root := t.TempDir()
-	fixture.Write(t, root, "pkg/demo/Demo.java", "package demo;\n\npublic class Demo {}\n")
-	fixture.Write(t, root, "pkg/demo/DemoTest.java", "package demo;\n\npublic class DemoTest {}\n")
+	fixture.Write(t, root, "src/test/java/pkg/demo/Demo.java", "package demo;\n\npublic class Demo {}\n")
+	fixture.Write(t, root, "src/test/java/pkg/demo/DemoTest.java", "package demo;\n\npublic class DemoTest {}\n")
 	existing := rule.EmptyFile("BUILD.bazel", "")
 	suite := rule.NewRule(TestKind, "suite")
 	suite.SetAttr("srcs", []string{"DemoTest.java"})
@@ -121,8 +121,8 @@ func TestGenerateTestKeepsHandwrittenOwner(t *testing.T) {
 	lang := NewLanguage()
 	result := lang.GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
-		Dir:          filepath.Join(root, "pkg", "demo"),
-		Rel:          "pkg/demo",
+		Dir:          filepath.Join(root, "src", "test", "java", "pkg", "demo"),
+		Rel:          "src/test/java/pkg/demo",
 		RegularFiles: []string{"Demo.java", "DemoTest.java"},
 		File:         existing,
 	})
@@ -139,15 +139,15 @@ func TestGenerateTestKeepsTheTestThatRunsALibraryClass(t *testing.T) {
 	const library = "java_library(\n    name = \"tests\",\n    srcs = [\"DemoTest.java\"],\n)\n"
 	const runner = "\njava_test(\n    name = \"suite\",\n    test_class = \"demo.DemoTest\",\n    runtime_deps = [\":tests\"],\n)\n"
 	sources := map[string]string{"DemoTest.java": "package demo;\n\npublic class DemoTest {}\n"}
-	fixture.Rerun(t, NewLanguage, library+runner,
+	fixture.RerunAt(t, NewLanguage, "src/test/java/pkg/demo", library+runner,
 		fixture.Step{Write: sources, Want: map[string]string{"demo_test": "", "suite.runtime_deps": `[":tests"]`}},
 		fixture.Step{Replace: "demo.DemoTest", New: "demo.Other", Want: map[string]string{"demo_test.srcs": `["DemoTest.java"]`}})
 }
 
 func TestGenerateTestMainAllowed(t *testing.T) {
-	result := fixture.Generate(t, NewLanguage(), map[string]string{
-		"pkg/demo/Demo.java":     "package demo;\n\npublic class Demo {}\n",
-		"pkg/demo/DemoTest.java": "package demo;\n\npublic class DemoTest {\n  public static void main(String[] args) {}\n}\n",
+	result := fixture.GenerateAt(t, NewLanguage(), "src/test/java/pkg/demo", map[string]string{
+		"src/test/java/pkg/demo/Demo.java":     "package demo;\n\npublic class Demo {}\n",
+		"src/test/java/pkg/demo/DemoTest.java": "package demo;\n\npublic class DemoTest {\n  public static void main(String[] args) {}\n}\n",
 	}, []string{"Demo.java", "DemoTest.java"})
 	if len(result.Gen) != 2 {
 		t.Fatalf("generated %d rules, want 2", len(result.Gen))
@@ -156,8 +156,8 @@ func TestGenerateTestMainAllowed(t *testing.T) {
 
 func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
 	root := t.TempDir()
-	fixture.Write(t, root, "pkg/demo/Demo.java", "package demo;\n\npublic class Demo {}\n")
-	fixture.Write(t, root, "pkg/demo/Main.java", "package demo;\n\npublic class Main {\n  public static void main(String[] args) {}\n}\n")
+	fixture.Write(t, root, "src/test/java/pkg/demo/Demo.java", "package demo;\n\npublic class Demo {}\n")
+	fixture.Write(t, root, "src/test/java/pkg/demo/Main.java", "package demo;\n\npublic class Main {\n  public static void main(String[] args) {}\n}\n")
 	existing := rule.EmptyFile("BUILD.bazel", "")
 	bin := rule.NewRule("java_binary", "cli")
 	bin.SetAttr("srcs", []string{"Main.java"})
@@ -166,8 +166,8 @@ func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
 	lang := NewLanguage()
 	result := lang.GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
-		Dir:          filepath.Join(root, "pkg", "demo"),
-		Rel:          "pkg/demo",
+		Dir:          filepath.Join(root, "src", "test", "java", "pkg", "demo"),
+		Rel:          "src/test/java/pkg/demo",
 		RegularFiles: []string{"Demo.java", "Main.java"},
 		File:         existing,
 	})
@@ -185,7 +185,7 @@ func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
 
 func TestGenerateMainFollowsSources(t *testing.T) {
 	const body = " {\n  public static void main(String[] args) {}\n}\n"
-	fixture.Rerun(t, NewLanguage, "",
+	fixture.RerunAt(t, NewLanguage, "src/test/java/pkg/demo", "",
 		fixture.Step{Write: map[string]string{"Main.java": "package demo;\nclass Main" + body}, Want: map[string]string{"demo.srcs": `["Main.java"]`, "Main": BinaryKind, "Main.main_class": `"demo.Main"`, "Main.runtime_deps": `[":demo"]`, "Main.srcs": ""}},
 		fixture.Step{Write: map[string]string{"Tool.java": "package demo;\nclass Tool" + body}, Want: map[string]string{"demo.srcs": `["Main.java","Tool.java"]`, "Tool.main_class": `"demo.Tool"`, "Main": BinaryKind}},
 		fixture.Step{Write: map[string]string{"Main.java": "package moved;\nclass Main" + body, "Tool.java": "package moved;\nclass Tool" + body}, Want: map[string]string{"Main.main_class": `"moved.Main"`, "Tool.main_class": `"moved.Tool"`}},
@@ -202,7 +202,7 @@ func TestGenerateMainMovesBetweenClasses(t *testing.T) {
 		nested = "package demo;\nclass Tool {\n  static class Cli {\n" + main + "  }\n}\n"
 		both   = "package demo;\nclass Tool {\n" + main + "  static class Cli {\n" + main + "  }\n}\n"
 	)
-	fixture.Rerun(t, NewLanguage, "",
+	fixture.RerunAt(t, NewLanguage, "src/test/java/pkg/demo", "",
 		fixture.Step{Write: map[string]string{"Tool.java": nested}, Want: map[string]string{"Tool.main_class": `"demo.Tool$Cli"`}},
 		fixture.Step{Write: map[string]string{"Tool.java": both}, Want: map[string]string{"Tool.main_class": `"demo.Tool$Cli"`}},
 		fixture.Step{Write: map[string]string{"Tool.java": outer}, Want: map[string]string{"Tool.main_class": `"demo.Tool"`}},
@@ -217,13 +217,13 @@ func TestGenerateMainInClassWithOtherName(t *testing.T) {
 		"file deleted": {Remove: []string{"Foo.java"}, Write: map[string]string{"Keep.java": "package demo;\nclass Keep {}\n"}, Want: map[string]string{"demo.srcs": `["Keep.java"]`, "Foo": BinaryKind}},
 		"file renamed": {Remove: []string{"Foo.java"}, Write: map[string]string{"Bar.java": bar}, Want: map[string]string{"demo.srcs": `["Bar.java"]`, "Foo.main_class": `"demo.Bar"`, "Bar": ""}},
 	} {
-		t.Run(name, func(t *testing.T) { fixture.Rerun(t, NewLanguage, "", created, step) })
+		t.Run(name, func(t *testing.T) { fixture.RerunAt(t, NewLanguage, "src/test/java/pkg/demo", "", created, step) })
 	}
 }
 
 func TestGenerateMainKeepsBinaryOfRenamedSource(t *testing.T) {
 	const foo = "package demo;\nclass Foo {\n  public static void main(String[] args) {}\n}\n"
-	fixture.Rerun(t, NewLanguage, "",
+	fixture.RerunAt(t, NewLanguage, "src/test/java/pkg/demo", "",
 		fixture.Step{Write: map[string]string{"Foo.java": foo}, Want: map[string]string{"Foo.main_class": `"demo.Foo"`}},
 		fixture.Step{Remove: []string{"Foo.java"}, Write: map[string]string{"Baz.java": foo}, Want: map[string]string{"demo.srcs": `["Baz.java"]`, "Foo.main_class": `"demo.Foo"`, "Baz": ""}},
 	)
@@ -242,7 +242,7 @@ func TestGenerateMainKeepsHandwrittenClassBinary(t *testing.T) {
 			kind, _, _ := strings.Cut(tc.build, "(")
 			want := map[string]string{"demo.srcs": `["Main.java"]`, "Main": "", "Main_bin": ""}
 			want[tc.binary] = kind
-			merged := fixture.Rerun(t, NewLanguage, tc.build,
+			merged := fixture.RerunAt(t, NewLanguage, "src/test/java/pkg/demo", tc.build,
 				fixture.Step{Write: map[string]string{"Main.java": main}, Want: want},
 				fixture.Step{Write: map[string]string{"Other.java": "package demo;\nclass Other {}\n"}, Remove: []string{"Main.java"}, Want: map[string]string{"demo.srcs": `["Other.java"]`, tc.binary: kind}},
 			)
@@ -509,12 +509,12 @@ testRuntime = ["launcher"]
 		main = "package demo;\nclass Main {\n  public static void main(String[] args) {}\n}\n"
 		test = "package demo;\nimport org.junit.Test;\npublic class MainTest {}\n"
 	)
-	fixture.Rerun(t, NewLanguage, "",
+	fixture.RerunAt(t, NewLanguage, "src/test/java/pkg/demo", "",
 		fixture.Step{
 			Write: map[string]string{"maven_install.json": lock, "gradle/libs.versions.toml": catalog, "Main.java": main, "MainTest.java": test},
 			Notices: []string{
-				`java_binary "Main" in pkg/demo/BUILD.bazel: added @maven//:com_h2database_h2 to runtime_deps from the runtime and testRuntime bundles of the version catalog`,
-				`java_test "main_test" in pkg/demo/BUILD.bazel: added @maven//:com_h2database_h2, @maven//:org_junit_platform_junit_platform_launcher to runtime_deps from the runtime and testRuntime bundles of the version catalog`,
+				`java_binary "Main" in src/test/java/pkg/demo/BUILD.bazel: added @maven//:com_h2database_h2 to runtime_deps from the runtime and testRuntime bundles of the version catalog`,
+				`java_test "main_test" in src/test/java/pkg/demo/BUILD.bazel: added @maven//:com_h2database_h2, @maven//:org_junit_platform_junit_platform_launcher to runtime_deps from the runtime and testRuntime bundles of the version catalog`,
 			},
 			Resolved: `java_library(
     name = "demo",
@@ -570,10 +570,10 @@ java_binary(
     ],
 )
 `
-	fixture.Rerun(t, NewLanguage, written, fixture.Step{
+	fixture.RerunAt(t, NewLanguage, "src/test/java/pkg/demo", written, fixture.Step{
 		Write: map[string]string{"maven_install.json": lock, "gradle/libs.versions.toml": catalog, "Main.java": "package demo;\nclass Main {\n  public static void main(String[] args) {}\n}\n"},
 		Notices: []string{
-			`java_binary "Main" in pkg/demo/BUILD.bazel: added @maven//:org_postgresql_postgresql to runtime_deps from the runtime and testRuntime bundles of the version catalog`,
+			`java_binary "Main" in src/test/java/pkg/demo/BUILD.bazel: added @maven//:org_postgresql_postgresql to runtime_deps from the runtime and testRuntime bundles of the version catalog`,
 		},
 		Resolved: `java_library(
     name = "demo",
@@ -592,11 +592,11 @@ java_binary(
 )
 `,
 	})
-	fixture.Rerun(t, NewLanguage, written, fixture.Step{
+	fixture.RerunAt(t, NewLanguage, "src/test/java/pkg/demo", written, fixture.Step{
 		Write: map[string]string{"maven_install.json": `{"artifacts": {"org.postgresql:postgresql": {"version": "42.7.7", "shasums": {"jar": "b"}}}, "packages": {}}`, "gradle/libs.versions.toml": catalog, "Main.java": "package demo;\nclass Main {\n  public static void main(String[] args) {}\n}\n"},
 		Notices: []string{
-			`java_binary "Main" in pkg/demo/BUILD.bazel: added @maven//:org_postgresql_postgresql to runtime_deps from the runtime and testRuntime bundles of the version catalog`,
+			`java_binary "Main" in src/test/java/pkg/demo/BUILD.bazel: added @maven//:org_postgresql_postgresql to runtime_deps from the runtime and testRuntime bundles of the version catalog`,
 		},
-		Refused: []string{`java_binary "Main" in pkg/demo/BUILD.bazel: runtime_deps has @maven//:com_h2database_h2, which the maven lock file does not have; delete the line, or add the library back to the version catalog`},
+		Refused: []string{`java_binary "Main" in src/test/java/pkg/demo/BUILD.bazel: runtime_deps has @maven//:com_h2database_h2, which the maven lock file does not have; delete the line, or add the library back to the version catalog`},
 	})
 }

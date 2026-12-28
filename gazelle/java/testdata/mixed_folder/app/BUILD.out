@@ -7,7 +7,7 @@ java_library(
     visibility = ["//visibility:public"],
     deps = [
         "//bench:bench_kotlin",
-        "//model:model_kotlin",
+        "//src/test/java/model:model_kotlin",
     ],
 )
 

@@ -1,0 +1,40 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_test")
+
+package(default_visibility = ["//java/tests/fixtures/java_app:__subpackages__"])
+
+java_test(
+    name = "invoice_reader_test",
+    srcs = ["InvoiceReaderTest.java"],
+    test_class = "billing.InvoiceReaderTest",
+    deps = [
+        "//java/tests/fixtures/java_app/billing",
+        "@maven//:com_google_guava_guava",
+    ],
+)
+
+java_test(
+    name = "totals_test",
+    srcs = ["TotalsTest.java"],
+    test_class = "billing.TotalsTest",
+    deps = [
+        "//java/tests/fixtures/java_app/billing",
+        "@maven//:com_google_guava_guava",
+    ],
+)
+
+java_test(
+    name = "classpath_test",
+    srcs = ["ClasspathTest.java"],
+    test_class = "billing.ClasspathTest",
+    deps = [
+        "//java/tests/fixtures/java_app/billing",
+        "@maven//:com_google_code_gson_gson",
+        "@maven//:com_google_guava_guava",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

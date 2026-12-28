@@ -1839,7 +1839,6 @@ oci_deploy(
     scan = "off",
 )
 
-
 module_srcs(name = "module_srcs")
 
 archive_deploy(

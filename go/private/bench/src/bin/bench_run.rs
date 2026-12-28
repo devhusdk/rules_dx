@@ -68,7 +68,7 @@ fn main() -> ExitCode {
         env: Vec::new(),
         once_args: vec!["-test.benchtime=1x"],
         once_env: Vec::new(),
-        parse,
+        parse: |text| Ok(parse(text)),
     })
 }
 

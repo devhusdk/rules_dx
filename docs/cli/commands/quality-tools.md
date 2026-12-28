@@ -635,7 +635,7 @@ capnproto_library(
 
 - `/include` starts at the repository root, and `include` at the package. Every schema in `srcs` must be below the folder.
 - The generated code uses the same path. C++ includes `mp/proxy.capnp.h`.
-- `dx generate` keeps the value, but does not find the library by the shorter path. Name the library in the root `BUILD.bazel` or in that of the importing package: `# gazelle:resolve capnproto /mp/proxy.capnp //include/mp`. For C++ code, name the `capnproto_cc_library`: `# gazelle:resolve cc mp/proxy.capnp.h //include/mp:mp_cc`.
+- `dx generate` keeps the value and resolves imports and C++ `#include` lines by the shorter path. It does not add the attribute for you.
 - Two libraries with the same import path fail the build of a target that needs both.
 - In such a library, import each schema of the same folder in one way. If one file imports `types.capnp` and another imports `/mp/types.capnp`, the lint can fail with `Duplicate ID`.
 

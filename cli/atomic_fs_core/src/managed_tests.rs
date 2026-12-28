@@ -589,6 +589,21 @@ fn link_leaf_on_windows_keeps_equal_bytes_and_replaces_different_bytes() {
 }
 
 #[test]
+fn link_leaf_keeps_the_prior_leaf_when_the_new_one_cannot_be_made() {
+    let scratch = tempdir("dx-fs-leaf-kept-");
+    let leaf = scratch.path().join("leaf");
+    fs::write(&leaf, b"old").expect("prior leaf");
+    let gone = scratch.path().join("gone");
+    assert!(matches!(
+        link_leaf(&gone, &leaf, Os::Windows),
+        Err(LeafError::Replace(_))
+    ));
+    assert_eq!(fs::read(&leaf).expect("prior leaf"), b"old");
+    assert_eq!(pointer_siblings(scratch.path()), ["leaf"]);
+    scratch.close().expect("cleanup");
+}
+
+#[test]
 fn link_leaf_reports_a_missing_artifact() {
     let scratch = tempdir("dx-fs-leaf-missing-");
     let leaf = scratch.path().join("leaf");
@@ -681,5 +696,29 @@ fn replace_pointer_keeps_a_real_directory_and_drops_the_stage() {
     );
     assert_eq!(fs::read(pointer.join("keep")).expect("kept"), b"keep\n");
     assert_eq!(pointer_siblings(&links), ["dir"]);
+    scratch.close().expect("cleanup");
+}
+
+#[test]
+fn publish_pointer_restores_the_prior_link_when_the_rename_is_refused() {
+    let scratch = tempdir("dx-fs-publish-restore-");
+    let first = scratch.path().join("first");
+    fs::create_dir_all(&first).expect("first");
+    let pointer = scratch.path().join("current");
+    create_pointer(&first, &pointer, PointerKind::Directory).expect("create");
+    let stage = scratch.path().join("stage");
+    create_pointer(&first, &stage, PointerKind::Directory).expect("stage");
+    let rename = |from: &Path, to: &Path| {
+        if from == stage {
+            Err(io::Error::from(io::ErrorKind::PermissionDenied))
+        } else {
+            fs::rename(from, to)
+        }
+    };
+    let error = publish_pointer_with(&stage, &pointer, PointerKind::Directory, true, &rename)
+        .expect_err("refused");
+    assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    assert_eq!(fs::read_link(&pointer).expect("read"), first);
+    assert_eq!(classify(&stage).expect("stage"), EntryKind::Missing);
     scratch.close().expect("cleanup");
 }

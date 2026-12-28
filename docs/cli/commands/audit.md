@@ -185,6 +185,8 @@ Both commands share these.
 
 `dx security` and `dx license` also check the modules in `MODULE.bazel.lock`, which is where C and C++ dependencies such as `zlib` and `curl` come from. They do so with no scope, `//...`, `MODULE.bazel` or `MODULE.bazel.lock`. You need no dependency set.
 
+When `MODULE.bazel` declares a `bazel_dep` but there is no `MODULE.bazel.lock`, or the lock lists no registry files, the run names Bazel modules as not checked and is not `clean`. Run `dx lock --apply` to make the lock.
+
 ```text
 MODULE.bazel.lock: warning: curl@8.8.0.bcr.3 vulnerable to CVE-2024-6197 (severity Medium; fixed in 8.9.0) [vuln/CVE-2024-6197]
 ```

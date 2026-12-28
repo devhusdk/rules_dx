@@ -108,8 +108,10 @@ each item again right before it deletes it. A kept item prints its reason:
 build that is used again, and `unreadable` for one whose `checkout` file it cannot read. A kept external worktree prints
 `kept external worktree <branch> (<reason>): <path>`. While dx cannot read a file of
 Bazelisk's download list, it deletes no Bazel version and prints `kept every Bazel version (unreadable): <path>`.
-An unused Bazel install that a process dx cannot see may
-use prints `kept install base (hidden processes): <path>`. On macOS and Windows that is every unused install: a
+A held slot that dx fails to release is skipped, and its reason is the error. A download that dx cannot delete
+prints `skipped repository cache downloads (cannot delete), <n> entries: <cache>`. The next `dx clean --disk` lists
+it again, as it does a Bazel version that dx cannot delete. An unused Bazel install that a process dx cannot see
+may use prints `kept install base (hidden processes): <path>`. On macOS and Windows that is every unused install: a
 container runs there in a virtual machine, where dx cannot see its Bazel server. With the `.dx/bazelrc` preset of
 `dx init`, Bazel itself deletes installs unused for 7 days.
 

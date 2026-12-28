@@ -153,6 +153,8 @@ next: run `dx run //pkg:parser_run -- --repro .cache/dx/fuzz/pkg/parser/crash-<h
 
 A runner that stops for another reason prints `dx: fuzz_failed: <runner> exited <code>` and a `next:` line. dx then goes on with the next target. No `dx-fuzz` target in scope prints `dx: no dx-fuzz targets in scope`.
 
+Press Ctrl-C to stop. dx exits `130`, starts no further target and records no crash. An OCaml program that is killed with `SIGKILL`, often for lack of memory, is not a crash either.
+
 Crash files stay under `.cache/dx/fuzz/<package>/<name>/`. The inputs the fuzzer saves stay in `corpus/` in that directory, and the next run of the target starts from them. OCaml targets keep no corpus. The `.gitignore` that `dx init` writes ignores `/.cache/dx/`.
 
 With `--output json`, dx writes `command_started`, one `error` per crash or runner failure, and `command_finished`. The code is `fuzz_crash` or `fuzz_failed`, and `next` says what to do. A `fuzz_crash` error also has `target`, `runner`, `crash_path`, and `repro`, the command that replays the crash as a list of words.

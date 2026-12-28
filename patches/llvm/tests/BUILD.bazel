@@ -1,5 +1,6 @@
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@dx_prebuilt//:prebuilt.bzl", "PREBUILT")
 load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES_KEY")
 load("@rules_cc//cc:defs.bzl", "cc_shared_library", upstream_cc_binary = "cc_binary", upstream_cc_library = "cc_library")
 load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
@@ -7,6 +8,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load(
@@ -539,6 +541,16 @@ sha256_test(
 key_test(
     name = "prebuilt_runtimes_key_test",
     size = "small",
+)
+
+starlark_test(
+    name = "prebuilt_runtimes_pin_test",
+    checks = [expect_equal(
+        "prebuilt.json pins archives of other llvm patches, so every build compiles the runtimes from source: dispatch prebuilt.yml on this branch",
+        PREBUILT["llvm_runtimes"]["inputs_sha256"],
+        PREBUILT_RUNTIMES_KEY,
+    )],
+    mode = "load",
 )
 
 test_suite(

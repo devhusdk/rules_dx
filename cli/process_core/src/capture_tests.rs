@@ -312,7 +312,6 @@ fn a_ceiling_ends_the_search_for_a_repository_where_git_ends_it() {
     let dir = repo.join("sub/dir");
     dx_testing::write(&dir.join("kept"), "");
     dx_test_git::init_main(&repo, scratch.path());
-    dx_test_git::pin_git();
     for (ceiling, hidden) in [
         (scratch.path().to_path_buf(), false),
         (repo.clone(), true),
@@ -320,9 +319,10 @@ fn a_ceiling_ends_the_search_for_a_repository_where_git_ends_it() {
         (dir.clone(), false),
         (PathBuf::from("sub"), false),
     ] {
-        let mut command = git_isolated(&dir);
+        let mut command = Command::new(dx_test_git::git_program());
         let _: &mut Command = command
             .args(["rev-parse", "--git-dir"])
+            .current_dir(&dir)
             .env(GIT_CEILINGS, &ceiling);
         let context = ceiling.display().to_string();
         assert_eq!(finds_no_repository(&command), hidden, "{context}");

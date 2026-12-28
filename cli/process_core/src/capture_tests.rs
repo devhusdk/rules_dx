@@ -33,7 +33,7 @@ fn checked_run_reports_stderr_of_a_failure() {
     .expect_err("non-zero exit fails");
     assert_eq!(error.stderr(), "boom");
     let text = error.to_string();
-    assert!(text.ends_with("failed: boom"), "{text}");
+    assert!(text.ends_with("exited with code 2: boom"), "{text}");
 }
 
 #[test]

@@ -1,8 +1,9 @@
-use super::{registry, resolve};
+use super::{NPM_EXT, registry, resolve};
 use crate::dependency_sets::validation::hub_set;
 use crate::dependency_sets::{
-    DependencySetsError, Ecosystem, PnpmLayout, Registry, ResolvedSet, ResolvedTarget,
-    SUPPORTED_ECOSYSTEMS, Selection, check_backend_settings, npm_ignore_workspace, pnpm_layout,
+    DependencySetsError, Ecosystem, MODULE_BAZEL, PnpmLayout, Registry, ResolvedSet,
+    ResolvedTarget, SUPPORTED_ECOSYSTEMS, Selection, check_backend_settings, load,
+    npm_ignore_workspace, pnpm_layout,
 };
 use dx_testing::cli::strings;
 use std::fs;
@@ -45,6 +46,12 @@ fn a_folder_belongs_to_the_nearest_pnpm_workspace_that_lists_it() {
             ".",
             "packages: [\"apps/*\", \"!apps/old\"]\n",
             "apps/old",
+            PnpmLayout::Outside,
+        ),
+        (
+            ".",
+            "packages: [\"apps/**\", \"!**/test/**\"]\n",
+            "apps/web/test",
             PnpmLayout::Outside,
         ),
     ] {
@@ -264,4 +271,58 @@ fn a_parent_pnpm_workspace_that_is_not_utf8_still_counts() {
     fs::write(&config, b"# caf\xe9\npackages: [\".\"]\n").expect("root only");
     assert_eq!(check_backend_settings(scratch.path(), &frontend), Ok(()));
     assert!(npm_ignore_workspace(scratch.path(), &frontend).expect("readable"));
+}
+
+#[test]
+fn an_npm_set_owns_the_members_its_pnpm_workspace_lists() {
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-npm-members-");
+    let root = scratch.path();
+    let lock = |name: &str, folder: &str| {
+        format!(
+            "npm.npm_translate_lock(name = \"{name}\", pnpm_lock = \"//{folder}:pnpm-lock.yaml\")\n"
+        )
+    };
+    let module = format!(
+        "{NPM_EXT}{}{}",
+        lock("web", "web"),
+        lock("own", "web/apps/own")
+    );
+    drop(dx_testing::write_at(root, MODULE_BAZEL, &module));
+    drop(dx_testing::write_at(
+        root,
+        "web/pnpm-workspace.yaml",
+        "packages:\n  - .\n  - ./apps/*\n  - libs/**\n  - ../shared\n  - ../../outside\n  - gone\n  - '!**/test/**'\n",
+    ));
+    for folder in [
+        "shared",
+        "web",
+        "web/apps/api",
+        "web/apps/api/deep",
+        "web/apps/own",
+        "web/libs",
+        "web/libs/.cache/a",
+        "web/libs/node_modules/a",
+        "web/libs/ui/icons",
+        "web/libs/ui/test",
+        "web/other",
+    ] {
+        drop(dx_testing::write_at(
+            root,
+            &format!("{folder}/package.json"),
+            "{}",
+        ));
+    }
+    let registry = load(root).expect("loads").expect("hubs");
+    let manifests = |name: &str| registry.find(name).expect("set").manifests.clone();
+    assert_eq!(
+        manifests("web"),
+        [
+            "web/package.json",
+            "shared/package.json",
+            "web/apps/api/package.json",
+            "web/libs/package.json",
+            "web/libs/ui/icons/package.json",
+        ]
+    );
+    assert_eq!(manifests("own"), ["web/apps/own/package.json"]);
 }

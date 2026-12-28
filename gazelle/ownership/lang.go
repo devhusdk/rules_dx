@@ -295,10 +295,11 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 	heads := newHeadCache(args, rep)
 	entries := common.NewEntries(args, kinds)
 	owners := common.FileOwners(args, kinds)
-	adoptReferences(args, rep, families)
+	local := besideOtherTargets(args, families)
+	adoptReferences(args, rep, local)
 	owns := func(f family, entry string) bool { return f.couldWrite(args, entry) }
 	_, flutterDesktop := common.FlutterDesktopFolder(args.Config, args.Rel)
-	for _, f := range families {
+	for _, f := range local {
 		if flutterDesktop && f.kind == cmakeKind {
 			continue
 		}
@@ -344,12 +345,24 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 		return language.GenerateResult{}
 	}
 	result = common.MergeStaleOwned(args, result, kinds, func(existing *rule.Rule) bool {
-		return generatedBy(families, existing) || lockCheckStale(existing, authoritative)
+		return generatedBy(local, existing) || lockCheckStale(existing, authoritative)
 	})
-	return dropExcluded(args, result, entries, families, func(f family, entry string) bool {
+	return dropExcluded(args, result, entries, local, func(f family, entry string) bool {
 		name, _ := common.LocalSource(args.Rel, entry)
 		return owns(f, entry) && common.Excluded(args.Config, path.Join(args.Rel, name))
 	})
+}
+
+func besideOtherTargets(args language.GenerateArgs, families []family) []family {
+	local := slices.Clone(families)
+	for i, f := range local {
+		renamed := f.target + "_files"
+		taken := slices.ContainsFunc(args.OtherGen, func(r *rule.Rule) bool { return r.Name() == f.target && r.Kind() != f.kind })
+		if taken || common.ExistingRule(args.File, f.kind, renamed) != nil {
+			local[i].target = renamed
+		}
+	}
+	return local
 }
 
 func (f family) rule(entries *common.Entries, srcs []string, owns func(f family, entry string) bool) *rule.Rule {

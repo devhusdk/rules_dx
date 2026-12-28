@@ -33,7 +33,10 @@ exec_tool(
     testonly = True,
     target_compatible_with = JULIA_COMPATIBLE_WITH,
     tool = ":julia_format",
-    visibility = ["//julia/private/tools/rust:__pkg__"],
+    visibility = [
+        "//julia/private/tools/rust:__pkg__",
+        "//julia/tests/fixtures/julia_app/diagnostics:__pkg__",
+    ],
 )
 
 module_srcs(name = "module_srcs")

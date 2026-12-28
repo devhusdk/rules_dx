@@ -6,7 +6,6 @@ load("//config:optional_cc.bzl", "MISSING_CC_LANGUAGE", "OPTIONAL_CC_TOOLCHAINS"
 load("//core:entry.bzl", "dx_require_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
-load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "WASM_COVERAGE_ATTRS", "WASM_COVERAGE_KWARGS", "no_coverage_transition", "wasm_coverage_transition")
 load("//core:platform_key.bzl", "target_has", "target_is_windows", "windows_os_attr")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
@@ -97,7 +96,7 @@ def _go_test_forward_rule(kind, extra_attrs, launcher = None):
 
 _go_forward_test = _go_test_forward_rule("test", dx_lcov_merger_attr())
 
-_go_bench_program_forward = _go_test_forward_rule("executable", {})
+_go_test_program_forward = _go_test_forward_rule("executable", {})
 
 def _bench_launcher(ctx):
     return single_target(ctx.attr._runner)[DefaultInfo]
@@ -106,6 +105,15 @@ _go_bench_forward_test = _go_test_forward_rule(
     "test",
     extra_attrs = dx_lcov_merger_attr() | {"_runner": attr.label(default = Label("//go/private/bench:bench_run"), executable = True, cfg = no_coverage_transition)},
     launcher = _bench_launcher,
+)
+
+def _fuzz_launcher(ctx):
+    return single_target(ctx.attr.program)[DefaultInfo]
+
+_go_fuzz_forward_test = _go_test_forward_rule(
+    "test",
+    extra_attrs = dx_lcov_merger_attr() | {"program": attr.label(executable = True, mandatory = True, cfg = "target")},
+    launcher = _fuzz_launcher,
 )
 
 _go_wasi_forward_test = dx_wasi_test_rule(
@@ -159,27 +167,36 @@ def go_test(name, *, srcs = None, visibility = None, **kwargs):
     kwargs["env"] = {"GO_TEST_WRAP_TESTV": "1"} | kwargs.get("env", {})
     dx_wrap_test(name, _go_test, _go_forward_test, srcs, checks = go_checks(srcs), visibility = visibility, extra_forward_kwargs = forward_kwargs, **kwargs)
 
+def _go_test_program(name, srcs, visibility, **kwargs):
+    forward_kwargs = _cgo_kwargs(kwargs)
+    dx_wrap_binary(name, _go_test, _go_test_program_forward, srcs, checks = go_checks(srcs), visibility = visibility, extra_forward_kwargs = forward_kwargs, **_warn(kwargs))
+
+def _fuzz_runner(name, tags, visibility, testonly, env = None, **kwargs):
+    _go_fuzz_forward_test(
+        name = name,
+        program = name + "_bin",
+        testonly = testonly,
+        upstream = name + "_bin_upstream",
+        visibility = visibility,
+        **dx_test_forward_kwargs(kwargs | {"env": {"GO_TEST_WRAP_TESTV": "1"} | (env or {}), "tags": tags}),
+    )
+
 def go_fuzz_test(name, *, srcs = None, target_function = "", visibility = None, tags = None, **kwargs):
     """A go_test plus a `<name>_run` runner that fuzzes `target_function`, or the only fuzz function, for `dx fuzz`."""
     dx_require_srcs("go_fuzz_test", name, srcs or kwargs.get("embed"))
     gc_goopts = (kwargs.pop("gc_goopts", None) or []) + ["-d=libfuzzer"]
     dx_fuzz_test(
         name,
-        go_test,
+        _go_test_program,
         {"gc_goopts": gc_goopts, "srcs": srcs},
         tags = tags,
         visibility = visibility,
-        fuzz_rule = native_test,
-        fuzz_kwargs = {"src": ":" + name + "_bin"},
+        fuzz_rule = _fuzz_runner,
         engine = "go",
         target = target_function,
         test = True,
         **kwargs,
     )
-
-def _bench_program(name, srcs, visibility, **kwargs):
-    forward_kwargs = _cgo_kwargs(kwargs)
-    dx_wrap_binary(name, _go_test, _go_bench_program_forward, srcs, checks = go_checks(srcs), visibility = visibility, extra_forward_kwargs = forward_kwargs, **_warn(kwargs))
 
 def _bench_runner(name, data, visibility, testonly, **kwargs):
     _go_bench_forward_test(
@@ -196,7 +213,7 @@ def go_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs):
     dx_require_srcs("go_bench", name, srcs or kwargs.get("embed"))
     dx_bench_test(
         name,
-        _bench_program,
+        _go_test_program,
         _bench_runner,
         kwargs,
         tags = tags,

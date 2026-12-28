@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library")
 load("//vue:defs.bzl", "vue_library", "vue_test")
@@ -38,6 +39,25 @@ vue_library(
 vue_library(
     name = "StaticGreeting",
     srcs = ["StaticGreeting.vue"],
+)
+
+vue_library(
+    name = "greetings",
+    srcs = [
+        "OptionsGreeting.vue",
+        "StaticGreeting.vue",
+    ],
+    deps = ["//:node_modules/vue"],
+)
+
+build_test(
+    name = "shared_component_test",
+    size = "small",
+    targets = [
+        ":OptionsGreeting",
+        ":StaticGreeting",
+        ":greetings",
+    ],
 )
 
 vue_library(

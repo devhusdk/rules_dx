@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 
@@ -62,6 +63,14 @@ internal static class StartupHook
             return;
         }
 
+        if (AppContext.TryGetSwitch("RulesDx.TestsRunning", out bool running) && running)
+        {
+            Fail(
+                ": the process ended before every test had run. Remove the call of Environment.Exit."
+            );
+            return;
+        }
+
         Assembly[] loaded = AppDomain.CurrentDomain.GetAssemblies();
         Framework[] ran = Frameworks
             .Where(framework =>
@@ -80,10 +89,16 @@ internal static class StartupHook
             return;
         }
 
-        Console.Error.WriteLine(
-            Environment.GetEnvironmentVariable("TEST_TARGET")
-                + " contains no tests. Add one, or remove the target."
-        );
+        Fail(" contains no tests. Add one, or remove the target.");
+    }
+
+    private static void Fail(string reason)
+    {
+        using (StreamWriter error = new StreamWriter(Console.OpenStandardError()))
+        {
+            error.WriteLine(Environment.GetEnvironmentVariable("TEST_TARGET") + reason);
+        }
+
         Environment.ExitCode = 1;
     }
 

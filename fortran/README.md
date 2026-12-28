@@ -117,9 +117,11 @@ The default policy selects these tools for the `fortran` family:
 Fortran targets build with `-fimplicit-none -fimplicit-none-ext -std=f2018
 -pedantic -Werror`, so implicit typing, implicit external procedures,
 nonstandard extensions and warnings fail the build. `-pedantic` turns on every
-usage warning Flang has. Flang names the warning in each message, and
-`copts = ["-Wno-<name>"]` turns that one off. Flang does not take gfortran's
-warning names, nor `-fcheck`, `-ffpe-trap`, `-finit-real` and `-fbacktrace`.
+usage warning Flang has. Only its warning about allocatable strings passed to
+`move_alloc` or another intrinsic is off, because it is about a later standard.
+Flang names the warning in each message, and `copts = ["-Wno-<name>"]` turns
+that one off. Flang does not take gfortran's warning names, nor
+`-fcheck`, `-ffpe-trap`, `-finit-real` and `-fbacktrace`.
 Locked fpm packages build without these flags. Set `warnings_as_errors = False`
 on one target to drop only `-Werror`, or turn it off for the whole build in
 `.bazelrc`:
@@ -188,6 +190,26 @@ A `fortran_library` gives C and C++ rules a `CcInfo`, and it can depend on a
 - C calling Fortran: write the routine with `bind(c)` and add the
   `fortran_library` to the `deps` of a `cc_binary` or `cc_test`. The runtime
   comes with it.
+
+### Executable stack
+
+On Linux, a link can stop with `requires an executable stack, but -z execstack
+is not specified`. It happens when your code or a package, such as
+`json-fortran`, passes an internal procedure that uses variables of its host as
+an argument. Add the option to each program and test that needs it:
+
+```python
+fortran_binary(
+    name = "app",
+    srcs = ["main.f90"],
+    linkopts = ["-Wl,-z,execstack"],
+    deps = ["@fpm//json-fortran"],
+)
+```
+
+The stack of that program can then run code, which makes some attacks easier.
+In your own code you can avoid it: move the procedure into the module and pass
+its data as arguments.
 
 ## Platforms
 

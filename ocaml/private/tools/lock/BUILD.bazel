@@ -86,7 +86,7 @@ rust_test(
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
-    ),
+    ) + ["//cli/archive/testing:dx_archive_testing"],
 )
 
 module_srcs(name = "module_srcs")

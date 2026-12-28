@@ -133,6 +133,19 @@ def junit_runner_kwargs(kind, name, kwargs, runners = _JUNIT_RUNNERS):
     out["main_class"] = runners[runner].main_class
     return dx_append_flags(out, "runtime_deps", [runners[runner].library]), None
 
+def jvm_test_classes_kwargs(name, srcs, kwargs):
+    """Returns the kwargs of a test on a dx or Bazel runner with every test class of its srcs selected, unless it names its class."""
+    if not srcs or not _java_unset(kwargs.get("test_class")) or kwargs.get("use_testrunner") == False:
+        return kwargs
+    out = kwargs
+    if _java_unset(kwargs.get("main_class")):
+        out = dx_append_flags(kwargs, "runtime_deps", [Label("//java/private/junit:junit4_runner")])
+        out["main_class"] = "dx.junit.JUnit4Runner"
+    elif kwargs["main_class"] != _JUNIT_RUNNERS["junit_platform"].main_class:
+        return kwargs
+    jar = "/".join([part for part in [native.repo_name() or "_main", native.package_name(), name + "_upstream.jar"] if part])
+    return dx_append_flags(out, "jvm_flags", ["-Ddx.test_jar=" + jar])
+
 def java_test_main_class(name, srcs, package, kwargs, runner):
     """Returns the main class a java_test forwards."""
     if not _java_unset(kwargs.get("main_class")):

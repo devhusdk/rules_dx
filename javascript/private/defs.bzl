@@ -12,6 +12,7 @@ load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "SCHEMAS_ATTRS")
 load("//core/testing:providers.bzl", "display_label")
 load("//javascript/private:drivers.bzl", "javascript_driver")
+load("//javascript/private:jest.bzl", "javascript_jest_config")
 load("//javascript/private:source_specs.bzl", "JS_LIBRARY_SOURCE_SPECS", "JS_SOURCE_EXTS", "JS_SOURCE_SPECS", "TS_SOURCE_SPECS")
 load("//javascript/private/quality:checks.bzl", "JAVASCRIPT_CHECKS", "javascript_checks")
 load("//tools/docs/javascript:aspect.bzl", "JAVASCRIPT_DOCS_ATTRS", "javascript_library_docs")
@@ -202,6 +203,7 @@ def javascript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
         data = list(data or []) + vitest.data
     else:
         upstream = _jest_test
+        kwargs["config"] = javascript_jest_config(name, kwargs.get("config"), kwargs.get("tags"))
         upstream_kwargs = node_jest_upstream_attrs(inputs.node_modules, kwargs, native.package_relative_label(inputs.package_json))
     quality_srcs = dx_entry_quality_srcs(main, srcs)
     a = node_test_wrap_args(name, quality_srcs, list(srcs or []) + (list(data) if data != None else []), inputs.package_json, upstream_kwargs, env_inherit, kwargs)

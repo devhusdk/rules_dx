@@ -34,7 +34,7 @@ To start a repository, run [`dx init`](../docs/cli/commands/init.md).
      )
      ```
 
-  `tasks_apk` needs the [Android setup](../android/README.md). Remove it if you don't build for Android.
+  `tasks_apk` needs the [Android setup](https://github.com/devhusdk/rules_dx/blob/main/android/README.md). Remove it if you don't build for Android.
 
 ```sh
 dx test //examples/...

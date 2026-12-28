@@ -7,7 +7,7 @@ load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_
 load("//core/testing:defs.bzl", "expect_equal", "expect_true")
 load("//java:defs.bzl", "java_binary", "java_library", "java_test")
 load("//java/private:jazzer.bzl", "jazzer_target_class")
-load("//java/private:kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS", "java_android_kwargs", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "junit_runner_kwargs", "jvm_platforms_name_android")
+load("//java/private:kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS", "java_android_kwargs", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "junit_runner_kwargs", "jvm_platforms_name_android", "jvm_test_classes_kwargs")
 load("//java/private/quality/tools:hosted_jars.bzl", "hosted_jars")
 load("//java/tests:unused_deps_map_test.bzl", "unused_deps_map_test")
 load("//rust:defs.bzl", "rust_test")
@@ -981,6 +981,32 @@ dx_wrapper_contract_tests(
                 {"main_class": "a.B"},
                 None,
             ),
+        ),
+        expect_equal(
+            "a test that names its class or its main class, or has no srcs, does not select the classes of its jar",
+            [
+                jvm_test_classes_kwargs("T", srcs, kwargs) == kwargs
+                for srcs, kwargs in [
+                    (
+                        ["T.java"],
+                        {"test_class": "a.T"},
+                    ),
+                    (
+                        ["T.java"],
+                        {"main_class": "a.B"},
+                    ),
+                    (
+                        ["T.java"],
+                        {"use_testrunner": False},
+                    ),
+                    ([], {}),
+                    (
+                        ["T.java"],
+                        {},
+                    ),
+                ]
+            ],
+            [True] * 4 + [False],
         ),
         expect_equal(
             "an unknown runner is rejected",

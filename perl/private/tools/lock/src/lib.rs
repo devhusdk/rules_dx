@@ -8,7 +8,7 @@ use dx_lock::{Archive, Error, Lock, Package, Resolution, Resolver, Scratch, Spec
 use dx_lockfiles::cpanfile_snapshot;
 
 const SOURCE: &str = "https://cpan.metacpan.org/authors/id/";
-const CORE_MODULES: &str = include_str!("../../../../../gazelle/perl/corelist.txt");
+const CORE_MODULES: &str = include_str!("../../../../../gazelle/perl/corelist/corelist.txt");
 
 #[derive(Clone, Copy, Debug, Default)]
 #[non_exhaustive]

@@ -5,13 +5,35 @@ mod tests {
     use std::fs;
     use std::process::Command;
 
-    const CLEAN: &str = "program main
+    const CLEAN: [(&str, &str); 2] = [
+        (
+            "clean",
+            "program main
   implicit none (type, external)
   integer :: total
   total = 1
   print *, total
 end program main
-";
+",
+        ),
+        (
+            "deferred_length",
+            "module deferred_length
+  implicit none (type, external)
+  private
+  public :: grow
+contains
+  subroutine grow(text)
+    character(len=:), allocatable, intent(inout) :: text
+    character(len=:), allocatable :: longer
+    allocate(character(len=2*len(text)) :: longer)
+    longer(:len(text)) = text
+    call move_alloc(longer, text)
+  end subroutine grow
+end module deferred_length
+",
+        ),
+    ];
     const REJECTED: [(&str, &str, &str); 5] = [
         (
             "implicit_typing",
@@ -98,8 +120,10 @@ end module c_logical
     fn the_strict_copts_reject_what_flang_accepts_by_default() {
         let joined = env::var("DX_STRICT_COPTS").expect("DX_STRICT_COPTS");
         let strict: Vec<&str> = joined.split(' ').collect();
-        let (clean_ok, clean) = check("clean", CLEAN, &strict);
-        assert!(clean_ok, "the clean source failed\n{clean}");
+        for (name, source) in CLEAN {
+            let (clean_ok, clean) = check(name, source, &strict);
+            assert!(clean_ok, "{name} failed\n{clean}");
+        }
         for (name, message, source) in REJECTED {
             let (plain_ok, plain) = check(name, source, &[]);
             assert!(plain_ok, "{name} failed without the strict copts\n{plain}");

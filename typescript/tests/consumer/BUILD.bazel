@@ -1,6 +1,6 @@
 # dx: written once, yours to edit
 
-load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "yaml_library")
+load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "toml_library", "yaml_library")
 load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_config", "typescript_library")
 
@@ -43,6 +43,12 @@ starlark_library(
         "MODULE.bazel",
         "REPO.bazel",
     ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["djlint.toml"],
     visibility = ["//visibility:public"],
 )
 

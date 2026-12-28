@@ -453,3 +453,34 @@ func TestResolveLinksReferencedProjectsOfTheSameNamespace(t *testing.T) {
 		t.Errorf("deps = %q, want //core", got)
 	}
 }
+
+func TestResolveLinksAReferencedProgramWithoutANamespace(t *testing.T) {
+	args := fixture.Args(t, "tests", map[string]string{
+		"tests/Tests.csproj": `<Project Sdk="Microsoft.NET.Sdk"><ItemGroup>` +
+			`<ProjectReference Include="../app/App.csproj" />` +
+			`</ItemGroup></Project>`,
+		"tests/More.cs":  "namespace Acme.Tests;\n\nclass More {}\n",
+		"app/App.csproj": `<Project Sdk="Microsoft.NET.Sdk.Web" />`,
+		"app/Program.cs": "System.Console.WriteLine();\n",
+	}, []string{"Tests.csproj", "More.cs"})
+	lang := common.MustAs[*common.SingleLang](NewLanguage())
+	lang.Before(context.Background())
+	index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
+		return lang
+	})
+	program := rule.NewRule(BinaryKind, "Program")
+	program.SetAttr("srcs", []string{"Program.cs"})
+	index.AddRule(config.New(), program, rule.EmptyFile(filepath.Join(args.Config.RepoRoot, "app", "BUILD.bazel"), "app"))
+	index.Finish()
+	result := lang.GenerateRules(args)
+	if len(result.Gen) != 1 {
+		t.Fatalf("rules = %d, want 1", len(result.Gen))
+	}
+	lang.Resolve(args.Config, index, nil, result.Gen[0], result.Imports[0], label.New("", "tests", "tests"))
+	if lang.Failed() {
+		t.Fatal(fixture.Refusal(t, lang))
+	}
+	if got := strings.Join(result.Gen[0].AttrStrings("deps"), ","); got != "//app:Program" {
+		t.Errorf("deps = %q, want //app:Program", got)
+	}
+}

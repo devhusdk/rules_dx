@@ -1,6 +1,7 @@
 package dx.scala;
 
 import dx.junit.OpenStream;
+import dx.junit.PrematureExit;
 import dx.junit.TestReport;
 import dx.junit.TestReport.TestCase;
 import java.io.IOException;
@@ -44,13 +45,16 @@ public final class SbtRunner {
   }
 
   /** Runs every test class in the test jar and exits. */
-  public static void main(String[] args) {
+  public static void main(String[] args) throws IOException {
     int status = 1;
+    PrematureExit.arm();
     try {
       status = new SbtRunner(OpenStream.keepStandardStreams()).run(args);
     } catch (ReflectiveOperationException | IOException e) {
       System.getLogger(SbtRunner.class.getName())
           .log(System.Logger.Level.ERROR, "The tests did not run.", e);
+    } finally {
+      PrematureExit.disarm();
     }
     System.exit(status);
   }

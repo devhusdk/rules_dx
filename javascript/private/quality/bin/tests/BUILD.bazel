@@ -23,6 +23,7 @@ PROGRAMS = [
     "//javascript/private/quality/bin:tsc_common.mjs",
     "//javascript/private/quality/bin:typedoc.mjs",
     "//javascript/private/quality/bin:vue_component_meta.mjs",
+    "//javascript/private/quality/bin:vue_declarations.mjs",
     "//javascript/private/quality/bin:vue_tsc.mjs",
     "//typescript/private/quality:tsc_gate.mjs",
 ]

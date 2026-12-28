@@ -1,0 +1,86 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//javascript:defs.bzl", "javascript_library", "javascript_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
+
+package(default_testonly = True)
+
+javascript_test(
+    name = "names_subject_test",
+    srcs = [
+        "failing_test.js",
+        "passing.test.js",
+    ],
+    colors = False,
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "names_test",
+    subject = ":names_subject_test",
+    text = 'Expected: "hidden"',
+)
+
+javascript_test(
+    name = "exit_subject_test",
+    srcs = ["exiting.test.js"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "exit_test",
+    subject = ":exit_subject_test",
+    text = "the process ended before Jest had run every test",
+)
+
+javascript_test(
+    name = "sharded_test",
+    srcs = [
+        "passing.test.js",
+        "passing_test.js",
+    ],
+    shard_count = 2,
+)
+
+javascript_test(
+    name = "more_shards_than_files_test",
+    srcs = ["passing.test.js"],
+    shard_count = 3,
+)
+
+javascript_test(
+    name = "no_tests_subject_test",
+    srcs = ["jest.config.cjs"],
+    colors = False,
+    env = {
+        "TEST_SHARD_INDEX": "1",
+        "TEST_SHARD_STATUS_FILE": "shard_status",
+        "TEST_TOTAL_SHARDS": "2",
+    },
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "no_tests_in_any_shard_test",
+    subject = ":no_tests_subject_test",
+    text = "No tests found, exiting with code 1",
+)
+
+javascript_test(
+    name = "filter_replaces_test_match_test",
+    srcs = [
+        "failing_test.js",
+        "passing_test.js",
+    ],
+    config = "jest.config.cjs",
+    env = {"TESTBRIDGE_TEST_ONLY": "passing_test"},
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+javascript_library(
+    name = "jest_config",
+    srcs = ["jest.config.cjs"],
+)

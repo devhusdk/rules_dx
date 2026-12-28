@@ -14,7 +14,13 @@ LIBRARY_ATTRS = ["copts", "defines", "deps", "hdrs", "includes", "srcs"]
 
 SHARED_ATTRS = ["tags", "target_compatible_with", "testonly"]
 
-STRICT_COPTS = ["-fimplicit-none", "-fimplicit-none-ext", "-std=f2018", "-pedantic"]
+STRICT_COPTS = [
+    "-fimplicit-none",
+    "-fimplicit-none-ext",
+    "-std=f2018",
+    "-pedantic",
+    "-Wno-f202-x-allocatable-breaking-change",
+]
 
 WARNINGS_AS_ERRORS_COPTS = ["-Werror"]
 

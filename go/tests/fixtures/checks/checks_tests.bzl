@@ -37,10 +37,10 @@ def go_checks_tests(name):
     go_test(name = name + "_wasi", srcs = ["greet_test.go"], embed = embed, platforms = ["wasip1_wasm32"])
     go_fuzz_test(name = name + "_fuzz", srcs = ["speed_test.go"], embed = embed)
     go_bench(name = name + "_bench", srcs = ["speed_test.go"], embed = embed)
-    selected_bench_tests = [
+    selected_tests = [
         target
         for target, rule in native.existing_rules().items()
-        if target.startswith(name + "_bench") and rule["kind"].endswith("_test") and "manual" not in rule["tags"]
+        if target.startswith((name + "_bench", name + "_fuzz")) and rule["kind"].endswith("_test") and "manual" not in rule["tags"]
     ]
 
     tests = []
@@ -85,9 +85,9 @@ def go_checks_tests(name):
                 [True, True],
             ),
             expect_equal(
-                "//... selects only the bench test of a go_bench, not its program",
-                selected_bench_tests,
-                [name + "_bench"],
+                "//... selects only the public test of a go_bench and a go_fuzz_test, not their programs",
+                sorted(selected_tests),
+                [name + "_bench", name + "_fuzz"],
             ),
         ],
     )

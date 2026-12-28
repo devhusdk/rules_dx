@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/perl/corelist"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -41,7 +42,7 @@ func NewLanguage() language.Language {
 		ImportAttr:     "srcs",
 		IsImportSource: isSupported,
 		Places:         func(name string) bool { return isSupported(name) || common.HasExt(name, []string{testExt, scriptExt}) },
-		IsStdLib:       IsStdLib,
+		IsStdLib:       corelist.IsModule,
 		External:       "cpan",
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
 		Generate:       generateRules,

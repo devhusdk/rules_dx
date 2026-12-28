@@ -2,6 +2,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:lock_check.bzl", "dx_lock_check")
 load("@rules_dx//perl:defs.bzl", "perl_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":xs_binary.bzl", "xs_binary")
 
 exports_files([
     "cpan.lock.json",
@@ -14,9 +15,10 @@ alias(
     actual = "@dx_perl_cpan//Perl-Tidy:bin_perltidy",
 )
 
-alias(
+xs_binary(
     name = "carton",
-    actual = "@dx_perl_cpan//Carton:bin_carton",
+    binary = "@dx_perl_cpan//Carton:bin_carton",
+    visibility = ["//perl/tests/fixtures/carton:__pkg__"],
 )
 
 perl_binary(
@@ -54,5 +56,8 @@ filegroup(
 
 starlark_library(
     name = "starlark_files",
-    srcs = ["BUILD.bazel"],
+    srcs = [
+        "BUILD.bazel",
+        "xs_binary.bzl",
+    ],
 )

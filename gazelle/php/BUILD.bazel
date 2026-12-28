@@ -6,6 +6,11 @@ load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:child_runfiles.bzl", "child_runfiles")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+exports_files(
+    [".gitattributes"],
+    visibility = ["//core/modules:__pkg__"],
+)
+
 go_library(
     name = "php",
     srcs = [

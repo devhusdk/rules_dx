@@ -1,0 +1,46 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//go:defs.bzl", "go_library", "go_test")
+load("@rules_perl//perl:defs.bzl", "perl_binary")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//visibility:private"])
+
+go_library(
+    name = "corelist",
+    srcs = ["corelist.go"],
+    embedsrcs = ["corelist.txt"],
+    importpath = "github.com/devhusdk/rules_dx/gazelle/perl/corelist",
+    visibility = [
+        "//gazelle/perl:__pkg__",
+        "@dx_gazelle//:__pkg__",
+    ],
+)
+
+go_test(
+    name = "corelist_test",
+    size = "small",
+    srcs = ["corelist_test.go"],
+    embed = [":corelist"],
+)
+
+perl_binary(
+    name = "corelist_dump",
+    srcs = ["corelist_dump.pl"],
+    main = "corelist_dump.pl",
+)
+
+run_binary(
+    name = "modules",
+    outs = ["corelist.txt"],
+    args = ["$(execpath corelist.txt)"],
+    tool = ":corelist_dump",
+    visibility = ["//perl/private/tools/lock:__pkg__"],
+)
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

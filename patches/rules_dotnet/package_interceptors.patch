@@ -1,0 +1,284 @@
+Upstream: held (bazel-contrib/rules_dotnet)
+Why: a package turns on the interceptors of its source generator with a property in its build files, which were never read, so such a generator failed with CS9137.
+
+--- a/dotnet/private/common.bzl
++++ b/dotnet/private/common.bzl
+@@ -389,7 +389,7 @@
+     Returns:
+         A tuple of: the reference assemblies to compile against; the public
+         reference closure for `transitive_refs`; the common, C#, F# and VB
+-        analyzers; the compile data; the targeting pack's reference assemblies;
++        analyzers; the compile data; the interceptors namespaces; the targeting pack's reference assemblies;
+         the reference assemblies of `exports`; and `transitive_internals`.
+     """
+     pack = targeting_pack[DotnetTargetingPackInfo] if targeting_pack else None
+@@ -400,6 +400,7 @@
+     direct_analyzers = {field: [] for field in _ANALYZER_FIELDS}
+     direct_compile_data = list(pack.compile_data) if pack else []
+     direct_internals = []
++    direct_interceptors = []
+ 
+     for dep in deps:
+         assembly = dep[DotnetAssemblyCompileInfo]
+@@ -410,6 +411,7 @@
+             for field in _ANALYZER_FIELDS:
+                 direct_analyzers[field].extend(getattr(assembly, field))
+             direct_compile_data.extend(assembly.compile_data)
++            direct_interceptors.extend(assembly.interceptors_namespaces)
+             direct_internals.extend(_internals(assembly))
+ 
+         direct_iref.extend(assembly.exports)
+@@ -423,11 +425,13 @@
+     ]
+     transitive_analyzers = {field: [] for field in _ANALYZER_FIELDS}
+     transitive_compile_data = []
++    transitive_interceptors = []
+     if not strict_deps:
+         dep_infos = [dep[DotnetAssemblyCompileInfo] for dep in deps]
+         for field in _ANALYZER_FIELDS:
+             transitive_analyzers[field] = [getattr(assembly, "transitive_" + field) for assembly in dep_infos]
+         transitive_compile_data = [assembly.transitive_compile_data for assembly in dep_infos]
++        transitive_interceptors = [assembly.transitive_interceptors_namespaces for assembly in dep_infos]
+ 
+     # Of the assemblies the targeting pack provides, the compiler only gets
+     # the pack's copy or a direct dependency that supersedes it, never one
+@@ -473,6 +477,7 @@
+         _resolve_analyzers(direct_analyzers["analyzers_fsharp"], transitive_analyzers["analyzers_fsharp"]),
+         _resolve_analyzers(direct_analyzers["analyzers_vb"], transitive_analyzers["analyzers_vb"]),
+         depset(direct = direct_compile_data, transitive = transitive_compile_data),
++        depset(direct = direct_interceptors, transitive = transitive_interceptors),
+         _pack_reference_assemblies(pack, superseded),
+         exports_files,
+         depset(direct_internals, transitive = [] if strict_deps else deps_internals),
+--- a/dotnet/private/providers.bzl
++++ b/dotnet/private/providers.bzl
+@@ -12,6 +12,7 @@
+         "analyzers_csharp": "list[File]: C# analyzer dlls",
+         "analyzers_fsharp": "list[File]: F# analyzer dlls",
+         "analyzers_vb": "list[File]: VB analyzer dlls",
++        "interceptors_namespaces": "list[string]: Namespaces its source generators put interceptors in",
+         "internals_visible_to": "list[string]: The assemblies that compile against `irefs` rather than `refs`.",
+         "compile_data": "list[File]: Compile data files",
+         "compile_args": "Args: The compiler's arguments without those that name its outputs, for an aspect to run the compiler again. Not set for an imported assembly.",
+@@ -24,6 +25,7 @@
+         "transitive_analyzers_csharp": "depset[File]: Transitive C# analyzer dlls. Only used when strict deps are off.",
+         "transitive_analyzers_fsharp": "depset[File]: Transitive F# analyzer dlls. Only used when strict deps are off.",
+         "transitive_analyzers_vb": "depset[File]: Transitive VB analyzer dlls. Only used when strict deps are off.",
++        "transitive_interceptors_namespaces": "depset[string]: Transitive interceptors namespaces. Only used when strict deps are off.",
+     },
+ )
+ 
+--- a/dotnet/private/rules/csharp/actions/csharp_assembly.bzl
++++ b/dotnet/private/rules/csharp/actions/csharp_assembly.bzl
+@@ -504,6 +504,7 @@
+         analyzers_fsharp,
+         analyzers_vb,
+         transitive_compile_data,
++        dep_interceptors_namespaces,
+         framework_files,
+         exports_files,
+         transitive_internals,
+@@ -531,7 +532,7 @@
+         publish_trimmed = publish_trimmed,
+         enable_request_delegate_generator = enable_request_delegate_generator,
+         enable_configuration_binding_generator = enable_configuration_binding_generator,
+-        interceptors_namespaces = interceptors_namespaces,
++        interceptors_namespaces = interceptors_namespaces + dep_interceptors_namespaces.to_list(),
+     )
+ 
+     # The sources. `.razor` and `.cshtml` are inputs to a source generator, not
+@@ -720,6 +721,7 @@
+         analyzers_csharp = analyzer_assemblies if is_language_specific_analyzer else [],
+         analyzers_fsharp = [],
+         analyzers_vb = [],
++        interceptors_namespaces = [],
+         internals_visible_to = internals_visible_to or [],
+         compile_data = compile_data,
+         compile_args = compiled.args,
+@@ -731,6 +733,7 @@
+         transitive_analyzers_csharp = analyzers_csharp,
+         transitive_analyzers_fsharp = analyzers_fsharp,
+         transitive_analyzers_vb = analyzers_vb,
++        transitive_interceptors_namespaces = dep_interceptors_namespaces,
+         transitive_compile_data = transitive_compile_data,
+     ), DotnetAssemblyRuntimeInfo(
+         name = assembly_name,
+--- a/dotnet/private/rules/fsharp/actions/fsharp_assembly.bzl
++++ b/dotnet/private/rules/fsharp/actions/fsharp_assembly.bzl
+@@ -228,6 +228,7 @@
+         analyzers_fsharp,
+         analyzers_vb,
+         transitive_compile_data,
++        interceptors_namespaces,
+         framework_files,
+         exports_files,
+         transitive_internals,
+@@ -336,6 +337,7 @@
+         analyzers_csharp = [],
+         analyzers_fsharp = [],
+         analyzers_vb = [],
++        interceptors_namespaces = [],
+         internals_visible_to = internals_visible_to or [],
+         compile_data = compile_data,
+         compile_args = compiled.args,
+@@ -347,6 +349,7 @@
+         transitive_analyzers_csharp = analyzers_csharp,
+         transitive_analyzers_fsharp = analyzers_fsharp,
+         transitive_analyzers_vb = analyzers_vb,
++        transitive_interceptors_namespaces = interceptors_namespaces,
+         transitive_compile_data = transitive_compile_data,
+     ), DotnetAssemblyRuntimeInfo(
+         name = assembly_name,
+--- a/dotnet/private/rules/nuget/imports.bzl
++++ b/dotnet/private/rules/nuget/imports.bzl
+@@ -38,6 +38,7 @@
+         analyzers_fsharp,
+         analyzers_vb,
+         _compile_data,
++        interceptors_namespaces,
+         _framework_files,
+         _exports,
+         transitive_internals,
+@@ -71,6 +72,7 @@
+         analyzers_csharp = ctx.files.analyzers_csharp,
+         analyzers_fsharp = ctx.files.analyzers_fsharp,
+         analyzers_vb = ctx.files.analyzers_vb,
++        interceptors_namespaces = [file.basename for file in ctx.files.interceptors_namespaces],
+         compile_data = ctx.files.typeproviders,
+         exports = [],
+         transitive_compile_data = depset([]),
+@@ -80,6 +82,7 @@
+         transitive_analyzers_csharp = analyzers_csharp,
+         transitive_analyzers_fsharp = analyzers_fsharp,
+         transitive_analyzers_vb = analyzers_vb,
++        transitive_interceptors_namespaces = interceptors_namespaces,
+         internals_visible_to = [],
+     )
+ 
+@@ -188,6 +191,11 @@
+             allow_files = True,  # [".dll"] currently does not work with empty file groups
+             allow_empty = True,
+         ),
++        "interceptors_namespaces": attr.label_list(
++            doc = "Empty files, each named after an interceptors namespace of the package.",
++            allow_files = True,
++            allow_empty = True,
++        ),
+         "refs": attr.label_list(
+             doc = "The assemblies the compiler references.",
+             allow_files = True,  # [".dll"] currently does not work with empty file groups
+@@ -271,6 +279,7 @@
+         analyzers_csharp = [],
+         analyzers_fsharp = [],
+         analyzers_vb = [],
++        interceptors_namespaces = [],
+         compile_data = [],
+         exports = [],
+         transitive_compile_data = depset([]),
+@@ -280,6 +289,7 @@
+         transitive_analyzers_csharp = depset([]),
+         transitive_analyzers_fsharp = depset([]),
+         transitive_analyzers_vb = depset([]),
++        transitive_interceptors_namespaces = depset([]),
+         internals_visible_to = [],
+     )
+     assembly_runtime_info = DotnetAssemblyRuntimeInfo(
+--- a/dotnet/private/rules/nuget/nuget_archive.bzl
++++ b/dotnet/private/rules/nuget/nuget_archive.bzl
+@@ -35,6 +35,7 @@
+     "ANY_FRAMEWORK",
+     "parse_dotnet_tool_settings",
+     "parse_framework_list_metadata",
++    "parse_interceptors_namespaces",
+     "parse_nuspec",
+     "parse_package_overrides",
+ )
+@@ -757,7 +758,7 @@
+ 
+ """.format(Label("//dotnet/private/rules/nuget:nuget_archive.bzl"))
+ 
+-def _render_build_file(groups, reference_groups, all_files, nupkg_name):
++def _render_build_file(groups, reference_groups, all_files, nupkg_name, interceptors_namespaces):
+     """Renders the BUILD file that exposes each group of a package's files.
+ 
+     Args:
+@@ -765,6 +766,7 @@
+       reference_groups: The groups from `parse_nuspec`.
+       all_files: Every file in the package.
+       nupkg_name: The name of the `.nupkg` in the package.
++      interceptors_namespaces: The files that name the namespaces.
+ 
+     Returns:
+       The content of the BUILD file.
+@@ -796,6 +798,7 @@
+         _filegroup("analyzers_fsharp", groups.analyzers["dotnet/fs"]),
+         _filegroup("analyzers_vb", groups.analyzers["dotnet/vb"]),
+         _filegroup("data", []),
++        _filegroup("interceptors_namespaces", interceptors_namespaces),
+         "rid_filegroup(\"native\", %s)" % _file_dict(groups.native) if groups.native else _filegroup("native", []),
+         _create_portable_assets(groups),
+         _filegroup("content_files", groups.content_files),
+@@ -826,11 +829,24 @@
+     nuspec = parse_nuspec(ctx.read(prefix + nuspec_file)) if nuspec_file else None
+ 
+     _write_package_info(ctx, groups, nuspec, prefix)
++
++    # A label carries no string, so each namespace is the name of an empty file.
++    interceptors_namespaces = {}
++    msbuild_files = ["%s.props" % id.lower(), "%s.targets" % id.lower()]
++    for file in all_files:
++        parts = file.split("/")
++        if parts[0] in ["build", "buildTransitive"] and parts[-1].lower() in msbuild_files:
++            for namespace in parse_interceptors_namespaces(ctx.read(prefix + file)):
++                interceptors_namespaces["interceptors_namespaces/" + namespace] = True
++    for marker in interceptors_namespaces:
++        ctx.file(prefix + marker, "")
++
+     ctx.file(prefix + "BUILD.bazel", _render_build_file(
+         groups,
+         nuspec.reference_groups if nuspec else {},
+         all_files,
+         nupkg_name,
++        sorted(interceptors_namespaces),
+     ))
+ 
+ def _auth(netrc, urls):
+--- a/dotnet/private/rules/nuget/package.bzl
++++ b/dotnet/private/rules/nuget/package.bzl
+@@ -175,6 +175,7 @@
+         analyzers_fsharp = ["{}:analyzers_fsharp".format(archive)],
+         analyzers_vb = ["{}:analyzers_vb".format(archive)],
+         data = ["{}:data".format(archive)],
++        interceptors_namespaces = ["{}:interceptors_namespaces".format(archive)],
+         framework_list = framework_list,
+         framework_list_analyzer_profiles = framework_list_metadata.get("analyzer_profiles", {}),
+         framework_list_file_versions = framework_list_metadata.get("file_versions", {}),
+--- a/dotnet/private/rules/nuget/package_metadata.bzl
++++ b/dotnet/private/rules/nuget/package_metadata.bzl
+@@ -241,3 +241,26 @@
+         }
+         for command in xml.children(commands, "Command")
+     ]
++
++# The properties a package's `build` files add namespaces to, so that the
++# compiler runs the interceptors of the package's source generator there.
++_INTERCEPTORS_PROPERTIES = ["InterceptorsNamespaces", "InterceptorsPreviewNamespaces"]
++
++def parse_interceptors_namespaces(msbuild):
++    """Reads the interceptors namespaces an MSBuild props or targets file adds.
++
++    Args:
++        msbuild: The content of the file.
++
++    Returns:
++        The namespaces, without references to other properties.
++    """
++    namespaces = {}
++    for name in _INTERCEPTORS_PROPERTIES:
++        for element in msbuild.split("<" + name)[1:]:
++            value = element.partition(">")[2].partition("</" + name + ">")[0]
++            for namespace in value.split(";"):
++                namespace = namespace.strip()
++                if namespace and "$(" not in namespace:
++                    namespaces[namespace] = True
++    return sorted(namespaces)

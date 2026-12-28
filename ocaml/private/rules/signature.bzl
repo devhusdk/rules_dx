@@ -2,7 +2,7 @@
 
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load(":compile.bzl", "COMPILE_ATTRS", "LIBRARY_ATTRS", "TOOLCHAIN_TYPE", "capitalized", "compile_signature", "member_info", "source_scope")
+load(":compile.bzl", "COMPILE_ATTRS", "LIBRARY_ATTRS", "TOOLCHAIN_TYPE", "capitalized", "compile_signature", "linked_files", "member_info", "source_scope")
 load(":deps.bzl", "deps_depset", "merge_deps")
 load(":providers.bzl", "OCamlDepsInfo", "OCamlSignatureInfo")
 
@@ -17,15 +17,16 @@ def _ocaml_signature_impl(ctx):
     module = member.modname if member else name
     scope = source_scope(ctx, module + "__interface_siblings", member, deps.sigs)
     signature = compile_signature(ctx, module, src, scope)
+    linked = linked_files(signature.aliases)
     return [
         DefaultInfo(files = depset([signature.cmi]), runfiles = ctx.runfiles().merge_all(merged.runfiles)),
         signature,
         OCamlDepsInfo(
             sigs = deps_depset([signature.cmi] + scope.own, deps.sigs),
-            cli_link_deps = deps_depset(transitive = deps.cli_link_deps),
+            cli_link_deps = deps_depset(linked.structs, deps.cli_link_deps),
             archives = deps_depset(transitive = deps.archives),
             afiles = deps_depset(transitive = deps.afiles),
-            ofiles = deps_depset(transitive = deps.ofiles),
+            ofiles = deps_depset(linked.ofiles, deps.ofiles),
             dllibs = deps_depset(transitive = deps.dllibs),
         ),
         cc_common.merge_cc_infos(cc_infos = merged.ccinfos),

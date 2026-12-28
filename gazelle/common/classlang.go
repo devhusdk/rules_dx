@@ -268,6 +268,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					}
 					set = setDotnetRunner(args, r, set, sources)
 				}
+				if r.Kind() == s.MainRule && s.Projects != nil && s.Projects.IsRoot(args.Config, args.Rel) && ShouldSetVisibility(args) {
+					r.SetAttr("visibility", []string{"//visibility:public"})
+				}
 				set.Web = s.setFramework(args, r, sources, settings.web)
 				if ExistingRule(args.File, r.Kind(), r.Name()) == nil {
 					set.Packages = settings.packages
@@ -308,6 +311,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if s.Binaries != nil {
 		spec.Kinds[s.MainRule] = LibraryKindInfo(frameworkAttr)
 		spec.ExtraKinds = append(spec.ExtraKinds, s.MainRule)
+	}
+	if s.Dotnet {
+		spec.ProgramKind = s.MainRule
 	}
 	if s.ClassIDs {
 		spec.Identity = identity

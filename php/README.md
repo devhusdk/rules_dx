@@ -277,6 +277,10 @@ own rules: the current namespace and the `use` aliases.
   lists the `psr-4` namespaces of each package and the classes in its
   `classmap`. When several packages declare the same class, the one with the
   class in a `psr-4` namespace gets it, and else the one Composer loads first.
+  It also lists the functions that the `files` of the `autoload` entry declare,
+  so `\trigger_deprecation()` finds `symfony/deprecation-contracts`. A function
+  in a file that such a file includes is not listed: map it with
+  `# gazelle:resolve php`.
 - A string that is a full class name, such as `'Nyholm\Psr7\ServerRequest'`,
   adds the Composer package that has the class. A string that names no locked
   package, or a class of another target, adds nothing.

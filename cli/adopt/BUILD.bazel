@@ -211,6 +211,7 @@ rust_test(
         "src/lock_hubs/tests/repo_names.rs",
         "src/lock_hubs/tests/resolver_sets.rs",
         "src/lock_hubs/tests/unlocked_manifests.rs",
+        "src/lock_hubs/tests/uv_members.rs",
         "src/lock_hubs/unlocked.rs",
         "src/lock_hubs/unread_npm.rs",
         "src/module_deps.rs",

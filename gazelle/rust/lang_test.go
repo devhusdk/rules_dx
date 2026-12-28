@@ -3001,20 +3001,29 @@ func TestGenerateAddsBuiltinCratesNamedOnlyByPath(t *testing.T) {
 }
 
 func TestCargoTargetInAFolderWithABuildFileIsNamed(t *testing.T) {
-	const manifest = "[package]\nname = \"demo\"\nedition = \"2024\"\n[[bin]]\nname = \"app\"\npath = \"app/main.rs\"\n"
-	for name, tc := range map[string]struct{ build, want string }{
-		"not written": {want: "demo/app/main.rs is in no target: it is the root of the Cargo target app, but demo/app has its own build file; move the file or write the target in that folder by hand"},
-		"written":     {build: `rust_binary(name = "app", srcs = ["main.rs"])`},
+	const manifest = "[package]\nname = \"demo\"\nedition = \"2024\"\n"
+	const declared = manifest + "[[bin]]\nname = \"app\"\npath = \"app/main.rs\"\n"
+	const hidden = "demo/app/main.rs is in no target: it is the root of the Cargo target app, but demo/app has its own build file; move the file, move what needs that build file into a folder below demo/app, or write the target there by hand"
+	for name, tc := range map[string]struct{ manifest, folder, root, build, want string }{
+		"not written": {manifest: declared, folder: "demo/app", root: "demo/app/main.rs", want: hidden},
+		"written":     {manifest: declared, folder: "demo/app", root: "demo/app/main.rs", build: `rust_binary(name = "app", srcs = ["main.rs"])`},
+		"discovered integration test": {
+			manifest: manifest,
+			folder:   "demo/tests",
+			root:     "demo/tests/it/main.rs",
+			want:     "demo/tests/it/main.rs is in no target: it is the root of the Cargo target it, but demo/tests has its own build file; move the file, move what needs that build file into a folder below demo/tests, or write the target there by hand",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			args := withSubdirs(fixture.Args(t, "demo", map[string]string{
-				"demo/Cargo.toml":      manifest,
-				"demo/app/main.rs":     "fn main() {}\n",
-				"demo/app/BUILD.bazel": tc.build,
+				"demo/Cargo.toml":          tc.manifest,
+				"demo/src/lib.rs":          "",
+				tc.root:                    "fn main() {}\n",
+				tc.folder + "/BUILD.bazel": tc.build,
 			}, []string{"Cargo.toml"}))
 			args.Config.Exts = map[string]any{}
 			common.CacheDirs(args.Config)
-			common.MarkPackage(args.Config, "demo/app")
+			common.MarkPackage(args.Config, tc.folder)
 			common.TakeSkippedFiles()
 			NewLanguage().GenerateRules(args)
 			var notices []string

@@ -1,0 +1,36 @@
+load("@aspect_rules_js//npm:defs.bzl", "npm_package")
+load("@npm//:defs.bzl", "npm_link_all_packages")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_config", "typescript_library")
+
+npm_link_all_packages(name = "node_modules")
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    ignore_deprecations = "6.0",
+    visibility = ["//visibility:public"],
+)
+
+typescript_library(
+    name = "a",
+    srcs = ["a.ts"],
+    isolated_typecheck = False,
+    tsconfig = ":tsconfig",
+    visibility = ["//visibility:public"],
+)
+
+npm_package(
+    name = "pkg",
+    srcs = [
+        "package.json",
+        ":a",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

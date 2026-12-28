@@ -1,4 +1,4 @@
-load("//core:defs.bzl", "html_library", "json_library", "starlark_library")
+load("//core:defs.bzl", "html_library", "starlark_library")
 load("//javascript:defs.bzl", "javascript_library", "javascript_test")
 load("//mdx:defs.bzl", "mdx_build", "mdx_library")
 load("//tools/testing:web_hello.bzl", "dx_web_app")

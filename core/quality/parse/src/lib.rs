@@ -1232,8 +1232,7 @@ fn bicep_lint(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Reading,
     Ok(Reading::explained(mine))
 }
 
-const BICEP_UNRESTORED_HINT: &str =
-    " (lock the module with bicep.lock in MODULE.bazel, run `dx update --apply`, and add it to deps)";
+const BICEP_UNRESTORED_HINT: &str = " (lock the module with bicep.lock in MODULE.bazel, run `dx update --apply`, and add it to deps)";
 
 fn bicep_syntax(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Reading, Failure> {
     let name = sole_name(tool_id, batch)?;

@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: --warn-overwrite=yes counts as an error, Julia only prints a warning)
+Upstream: held (periareon/rules_julia)
 diff -ruN a/julia/private/entrypoint.jl b/julia/private/entrypoint.jl
 --- a/julia/private/entrypoint.jl
 +++ b/julia/private/entrypoint.jl

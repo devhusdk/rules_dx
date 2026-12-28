@@ -22,8 +22,8 @@ elixir_app(
 filegroup(
     name = "broken_on_purpose",
     srcs = [
-        "lib/dx_elixirc_unused.ex",
         "lib/dx_elixirc_ignored.ex",
+        "lib/dx_elixirc_unused.ex",
     ],
     tags = [
         "negative-fixture",

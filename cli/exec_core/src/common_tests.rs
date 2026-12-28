@@ -364,10 +364,7 @@ fn run_bazel_reports_a_spawn_failure_and_asks_the_caller_to_stop() {
     );
     assert_eq!(code, Err(operational_code()));
     let err = String::from_utf8(err).expect("utf8");
-    assert_eq!(
-        err,
-        launch_failed_text()
-    );
+    assert_eq!(err, launch_failed_text());
 }
 
 #[test]
@@ -479,11 +476,7 @@ fn run_bazel_app_keeps_exit_36_on_a_nearly_full_disk() {
 #[test]
 fn run_bazel_app_still_reports_spawn_failures_and_signals() {
     for (spawn_error, code, expected) in [
-        (
-            true,
-            Some(0i32),
-            launch_failed_text(),
-        ),
+        (true, Some(0i32), launch_failed_text()),
         (false, None, signalled_text()),
     ] {
         let runner = ProbeRunner {

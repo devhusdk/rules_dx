@@ -575,6 +575,7 @@ impl Runner {
         save(&steps)?;
         if repo.renames_python_tests && passed(&steps) {
             rename_python_tests(&workspace.repo())?;
+            self.commit_renames(workspace)?;
         }
         if passed(&steps) {
             steps.push(self.dx(
@@ -735,6 +736,31 @@ impl Runner {
             }),
             &Rule::ExitCode,
         )
+    }
+
+    fn commit_renames(&self, workspace: &Workspace) -> Result<(), String> {
+        for args in [
+            ["add", "--all"].as_slice(),
+            [
+                "-c",
+                "user.name=outside_repos",
+                "-c",
+                "user.email=outside_repos@localhost",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--quiet",
+                "--allow-empty",
+                "--no-verify",
+                "--message=Rename Python tests",
+            ]
+            .as_slice(),
+        ] {
+            let _committed =
+                run_checked(self.command("git", workspace).args(args), DEFAULT_TIMEOUT)
+                    .map_err(|error| format!("cannot commit the renamed tests: {error}"))?;
+        }
+        Ok(())
     }
 
     fn add_user_steps(

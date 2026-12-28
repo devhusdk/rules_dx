@@ -11,7 +11,7 @@ import (
 )
 
 func NewXMLDecoder(content []byte) *xml.Decoder {
-	for mark, label := range map[string]string{"\xff\xfe": "utf-16le", "\xfe\xff": "utf-16be"} {
+	for mark, label := range utf16Marks {
 		if text, ok := bytes.CutPrefix(content, []byte(mark)); ok {
 			encoding, _ := charset.Lookup(label)
 			decoder := xml.NewDecoder(encoding.NewDecoder().Reader(bytes.NewReader(text)))

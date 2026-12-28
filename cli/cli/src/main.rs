@@ -355,12 +355,12 @@ fn run_as_tool() -> Option<i32> {
     })
 }
 
-fn apply_bazel_sh(invocation: &Invocation) {
+fn apply_bazel_sh(invocation: &Invocation) -> Option<i32> {
     let get = |name: &str| env::var_os(name);
     if !(cfg!(windows) && help::runs_bazel(invocation.command))
         || get("BAZEL_SH").is_some_and(|value| !value.is_empty())
     {
-        return;
+        return None;
     }
     match portable_git::provision(&get).and_then(|git| {
         let env = git.bazel_env(get("PATH"))?;
@@ -370,11 +370,17 @@ fn apply_bazel_sh(invocation: &Invocation) {
             dx_process_core::capture::init_git_program(git.git());
             dx_process_core::init_bazel_env(env);
         }
-        Err(message) => write_stderr(
-            &mut io::stderr(),
-            format_args!("dx: warning: cannot provide PortableGit ({message})\n"),
-        ),
+        Err(message) => {
+            if let Some(signo) = dx_process_core::interrupted() {
+                return Some(dx_process::interrupted_code(signo));
+            }
+            write_stderr(
+                &mut io::stderr(),
+                format_args!("dx: warning: cannot provide PortableGit ({message})\n"),
+            );
+        }
     }
+    None
 }
 
 fn resolve_workspace(invocation: &Invocation, cwd: &Path) -> Result<PathBuf, i32> {
@@ -513,8 +519,7 @@ fn init_run(invocation: &Invocation) -> Option<i32> {
             operational_code(),
         ));
     }
-    apply_bazel_sh(invocation);
-    None
+    apply_bazel_sh(invocation)
 }
 
 fn current_dir_or_fail(invocation: &Invocation) -> Result<PathBuf, i32> {

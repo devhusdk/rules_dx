@@ -640,6 +640,8 @@ func TestPnpmWorkspaceMemberSyntax(t *testing.T) {
 	}{
 		{"comment", "packages:\n  - \"apps/*\" # front-ends\n", []string{"apps/ui"}, []string{"other"}},
 		{"flow", "packages: ['apps/*', \"libs/*\"]  # all\n", []string{"apps/ui", "libs/core"}, []string{"other"}},
+		{"flowOverLines", "packages: [\n  'apps/*',\n  \"libs/*\",\n]\n", []string{"apps/ui", "libs/core"}, []string{"other"}},
+		{"quotedKey", "\"packages\":\n- apps/*\n", []string{"apps/ui"}, []string{"other"}},
 		{"empty", "packages: []\n", nil, []string{"apps/ui"}},
 		{"negation", "packages:\n  - 'apps/*'\n  - '!apps/skip'\n", []string{"apps/ui"}, []string{"apps/skip"}},
 		{"bom", "\xEF\xBB\xBFpackages:\n  - apps/*\n", []string{"apps/ui"}, []string{"other"}},
@@ -867,6 +869,7 @@ func TestExternalNpmNamesBrokenWorkspaceFile(t *testing.T) {
 	}{
 		{"missing", nil, ""},
 		{"unreadable pnpm-workspace.yaml", map[string]string{"web/pnpm-workspace.yaml/child": ""}, "(web/pnpm-workspace.yaml)"},
+		{"malformed pnpm-workspace.yaml", map[string]string{"web/pnpm-workspace.yaml": "packages: [\n"}, "(web/pnpm-workspace.yaml)"},
 		{"malformed package.json", map[string]string{"web/package.json": "{"}, "(web/package.json)"},
 		{"folder in place of pnpm-lock.yaml", map[string]string{"web/apps/ui/pnpm-lock.yaml/child": ""}, "(web/apps/ui/pnpm-lock.yaml)"},
 	} {

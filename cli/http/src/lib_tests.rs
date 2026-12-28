@@ -785,16 +785,35 @@ fn the_next_mirror_is_asked_when_one_fails() {
 }
 
 #[test]
-fn a_file_no_mirror_has_names_the_last_mirror() {
+fn a_file_is_missing_only_when_every_mirror_says_so() {
     let first = Server::start(&[Reply::Full(404, b"")]);
-    let second = Server::start(&[Reply::Full(410, b"")]);
+    let second = Server::start(&[Reply::Full(404, b"")]);
     assert_eq!(
         mirrored(&first, &second).bytes("https://up.example/a", &[], 1024),
         Err(Error::Status {
             url: format!("{}/a", second.url),
-            code: 410
+            code: 404
         })
     );
+
+    for code in [403, 410] {
+        let refusing = Server::start(&[Reply::Full(code, b"")]);
+        let empty = Server::start(&[Reply::Full(404, b"")]);
+        assert_eq!(
+            mirrored(&refusing, &empty).bytes("https://up.example/a", &[], 1024),
+            Err(Error::Tried(vec![
+                Error::Status {
+                    url: format!("{}/a", refusing.url),
+                    code
+                },
+                Error::Status {
+                    url: format!("{}/a", empty.url),
+                    code: 404
+                },
+            ])),
+            "{code}"
+        );
+    }
 }
 
 #[test]

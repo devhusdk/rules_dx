@@ -1,8 +1,8 @@
 load("@rules_dx//python:defs.bzl", "python_library")
 
 python_library(
-    name = "tests",
-    srcs = ["tests.py"],
+    name = "plain_test",
+    srcs = ["plain_test.py"],
     imports = ["."],
     visibility = ["//visibility:public"],
 )

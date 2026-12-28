@@ -206,7 +206,7 @@ ENTRY_MACROS = {
     "javascript_wasm_bindgen_library": _refuses(javascript_wasm_bindgen_library, bindgen = ":a"),
     "javascript_web_app": _refuses(javascript_web_app, bindgen = ":a", html = "a.html"),
     "javascript_web_bundle": _refuses(javascript_web_bundle, app = ":a", bundler = ":b", bundler_args = ["--out={OUT}"]),
-    "javascript_web_server": _takes(javascript_web_server, app = ":a"),
+    "javascript_web_server": _refuses(javascript_web_server, app = ":a"),
     "julia_bench": _takes(julia_bench, srcs = ["a.jl"]),
     "julia_binary": _takes(julia_binary, srcs = ["a.jl"]),
     "julia_library": _takes(julia_library, srcs = ["A.jl"]),

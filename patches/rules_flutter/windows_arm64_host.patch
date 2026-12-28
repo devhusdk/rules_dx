@@ -1,0 +1,15 @@
+Upstream: held (aran/rules_flutter)
+Why: Flutter publishes no Windows arm64 SDK and Windows on arm64 runs the x64 one, so such a host takes the windows-x64 repositories.
+
+diff -ruN a/flutter/private/flutter_web_sdk_repo.bzl b/flutter/private/flutter_web_sdk_repo.bzl
+--- a/flutter/private/flutter_web_sdk_repo.bzl
++++ b/flutter/private/flutter_web_sdk_repo.bzl
+@@ -57,7 +57,7 @@
+     else:
+         return None
+     if os.arch in ["aarch64", "arm64"]:
+-        return prefix + "-arm64"
++        return "windows-x64" if prefix == "windows" else prefix + "-arm64"
+     if os.arch in ["x86_64", "amd64"]:
+         return prefix + "-x64"
+     return None

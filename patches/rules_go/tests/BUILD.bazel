@@ -129,13 +129,13 @@ tool_binary_gomaxprocs_test(
 go_binary(
     name = "hello_cgo",
     testonly = True,
-    embed = ["//go/tests/fixtures/hello:hello_main_lib"],
+    srcs = ["hello.go"],
 )
 
 go_binary(
     name = "hello_pure",
     testonly = True,
-    embed = ["//go/tests/fixtures/hello:hello_main_lib"],
+    srcs = ["hello.go"],
     pure = "on",
 )
 

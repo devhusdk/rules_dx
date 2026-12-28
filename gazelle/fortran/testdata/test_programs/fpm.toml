@@ -1,0 +1,6 @@
+name = "app"
+
+[[executable]]
+name = "convert"
+source-dir = "test"
+main = "convert.f90"

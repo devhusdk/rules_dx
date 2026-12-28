@@ -167,14 +167,11 @@ pub fn parse_unused_dependencies(
         .deps
         .iter()
         .filter(|dep| !dep.jars.is_empty() && !dep.jars.iter().any(|jar| used.contains(jar)))
-        .map(|dep| {
-            let name = dep.label.rsplit(':').next().unwrap_or(&dep.label);
-            UnusedDependency {
-                crate_name: dep.label.clone(),
-                dependency: name.to_owned(),
-                package: deps_map.package.clone(),
-                target: deps_map.target.clone(),
-            }
+        .map(|dep| UnusedDependency {
+            crate_name: dep.label.clone(),
+            label: dep.label.clone(),
+            package: deps_map.package.clone(),
+            target: deps_map.target.clone(),
         })
         .collect())
 }
@@ -237,10 +234,9 @@ pub fn parse_scalac_unused_dependencies(
         else {
             continue;
         };
-        let name = dep.label.rsplit(':').next().unwrap_or(&dep.label);
         found.push(UnusedDependency {
             crate_name: dep.label.clone(),
-            dependency: name.to_owned(),
+            label: dep.label.clone(),
             package: deps_map.package.clone(),
             target: deps_map.target.clone(),
         });
@@ -343,7 +339,7 @@ mod tests {
         jdeps.extend(dependency("b.jar", 3));
         let found = parse_unused_dependencies("javac", MAP.as_bytes(), &jdeps).unwrap();
         assert_eq!(found.len(), 1);
-        assert_eq!(found[0].dependency, "idle");
+        assert_eq!(found[0].label, "//b:idle");
         assert_eq!(found[0].target, "lib");
     }
 
@@ -356,7 +352,7 @@ mod tests {
         jdeps.extend(dependency("bazel-out/k8-fastbuild-ST-1/bin/b.jar", 2));
         let found = parse_unused_dependencies("kotlinc", map.as_bytes(), &jdeps).unwrap();
         assert_eq!(found.len(), 1);
-        assert_eq!(found[0].dependency, "idle");
+        assert_eq!(found[0].label, "//b:idle");
     }
 
     #[test]
@@ -365,7 +361,7 @@ mod tests {
         jdeps.extend(dependency("b.jar", 2));
         let found = parse_unused_dependencies("kotlinc", MAP.as_bytes(), &jdeps).unwrap();
         assert_eq!(found.len(), 1);
-        assert_eq!(found[0].dependency, "idle");
+        assert_eq!(found[0].label, "//b:idle");
     }
 
     #[test]
@@ -459,7 +455,7 @@ mod tests {
         )]);
         let found = parse_scalac_unused_dependencies(MAP.as_bytes(), &log).unwrap();
         assert_eq!(found.len(), 1);
-        assert_eq!(found[0].dependency, "idle");
+        assert_eq!(found[0].label, "//b:idle");
         assert_eq!(found[0].target, "lib");
     }
 

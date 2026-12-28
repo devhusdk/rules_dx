@@ -17,17 +17,23 @@ func TestSourceClassification(t *testing.T) {
 func TestOrderRootFirst(t *testing.T) {
 	cases := []struct {
 		name    string
+		written string
 		sources []string
 		want    string
 	}{
-		{"greet", []string{"a.zig", "greet.zig", "root.zig"}, "greet.zig,a.zig,root.zig"},
-		{"greet", []string{"a.zig", "root.zig"}, "root.zig,a.zig"},
-		{"greet", []string{"a.zig", "lib.zig"}, "lib.zig,a.zig"},
-		{"greet", []string{"only.zig"}, "only.zig"},
-		{"greet", []string{"greet/a.zig", "only.zig"}, "only.zig,greet/a.zig"},
+		{"greet", "a.zig", []string{"a.zig", "greet.zig", "root.zig"}, "greet.zig,a.zig,root.zig"},
+		{"greet", "", []string{"a.zig", "root.zig"}, "root.zig,a.zig"},
+		{"greet", "", []string{"a.zig", "lib.zig", "main.zig"}, "lib.zig,a.zig,main.zig"},
+		{"greet", "", []string{"a.zig", "main.zig"}, "main.zig,a.zig"},
+		{"greet", "b.zig", []string{"a.zig", "b.zig", "main.zig"}, "b.zig,a.zig,main.zig"},
+		{"greet", "gone.zig", []string{"a.zig", "main.zig"}, "main.zig,a.zig"},
+		{"greet", "", []string{"only.zig"}, "only.zig"},
+		{"greet", "", []string{"greet/a.zig", "only.zig"}, "only.zig,greet/a.zig"},
 	}
+	runs := func(src string) bool { return src == "main.zig" }
+	never := func(string) bool { return false }
 	for _, tc := range cases {
-		got, err := OrderRootFirst(tc.name, tc.sources)
+		got, err := OrderRootFirst(tc.name, tc.written, tc.sources, never)
 		if err != nil {
 			t.Fatalf("OrderRootFirst(%s, %v): %v", tc.name, tc.sources, err)
 		}
@@ -35,8 +41,8 @@ func TestOrderRootFirst(t *testing.T) {
 			t.Errorf("OrderRootFirst(%s, %v) = %v, want %s", tc.name, tc.sources, got, tc.want)
 		}
 	}
-	for _, sources := range [][]string{{"a.zig", "b.zig"}, {"sub/greet.zig"}} {
-		if _, err := OrderRootFirst("greet", sources); err == nil || !strings.Contains(err.Error(), "greet.zig, root.zig, lib.zig") {
+	for _, sources := range [][]string{{"a.zig", "b.zig"}, {"sub/greet.zig"}, {"a.zig", "main.zig"}} {
+		if _, err := OrderRootFirst("greet", "", sources, runs); err == nil || !strings.Contains(err.Error(), "greet.zig, root.zig, lib.zig, main.zig, or write a zig_library \"greet\" with its main") {
 			t.Errorf("OrderRootFirst(%v): err = %v, want the root candidates named", sources, err)
 		}
 	}

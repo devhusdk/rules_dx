@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_ruby)
+Upstream: bazel-contrib/rules_ruby#460, bazel-contrib/rules_ruby#461
 Why: only the JRuby toolchain has a Java runtime and loads rules_java, so a build with another Ruby downloads neither a JDK of 141 MB nor rules_java
 diff --git a/ruby/private/binary.bzl b/ruby/private/binary.bzl
 --- a/ruby/private/binary.bzl

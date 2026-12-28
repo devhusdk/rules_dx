@@ -4,8 +4,7 @@ This page fixes how a release-built tool or archive of `tool-prebuilts.md` is bu
 
 ## Release build
 
-- One release job per qualified host builds the tool on a native runner from the tree's lock with the source target's hermetic toolchain.
-- The source target stays in the tree as the job input. Two jobs build its recipe on each host. Rules and tests take the tool from the hub.
+- A native runner per qualified host builds the source target from the tree's lock with its hermetic toolchain. Rules and tests take the tool from the hub.
 - Linux artifacts are static.
 - The asset name is `dx-<tool>-<os>-<cpu>`. The attested manifest of the release lists its sha256.
 - The registry `cli/prebuilt/tools.bzl` names the asset, and `@dx_prebuilt` serves the pinned download with the source target as its fallback.
@@ -13,7 +12,7 @@ This page fixes how a release-built tool or archive of `tool-prebuilts.md` is bu
 - `//tools/prebuilt:recipes` builds the host's prebuilt tools, one manual recipe per tool and platform named `<tool>_<key>`.
 - A recipe builds its tool in the exec configuration of `FIXED_SETTINGS` in `tools/prebuilt/recipe.bzl`, so the shipped bytes do not depend on the command line. The rest of the exec configuration comes from `.dx/bazelrc`.
 - A Linux recipe of a static family builds on the `musl` execution platform. A Haskell recipe on Linux adds `fully_static_link` to `features` in the configuration of the tool alone.
-- On a macOS host a recipe compiles and links with `@llvm` and the pinned `@macos_sdk`, not with Xcode: `FIXED_SETTINGS` turns on `//cc/private/toolchain:macos_llvm`, which puts that toolchain ahead of the Xcode one. The Xcode of the runner image never reaches the shipped bytes or the cache keys.
+- On a macOS host a recipe compiles and links with `@llvm` and the pinned `@macos_sdk`, not with Xcode: `FIXED_SETTINGS` turns on `//cc/private/toolchain:macos_llvm`, which puts that toolchain ahead of the Xcode one.
 - With that toolchain GHC merges a module's object with its C stub through the pinned Zig, because `ld64.lld` cannot write a merged object (`-r`). No other Haskell build fetches Zig.
 - `FIXED_SETTINGS` also sets the minimum macOS of every recipe to `min_os` in `platforms/platforms.json`.
 - `recipe_tests` checks each recipe of the host: the actions of a recipe built under a command line of leaked target and host flags equal those under a plain one.
@@ -26,7 +25,7 @@ This page fixes how a release-built tool or archive of `tool-prebuilts.md` is bu
 - Package metadata gives the other repos their texts:
   - A `pinned_archive`, such as a `dx_pins` archive, with `license` set writes a `package_metadata` and a `license` per text into the fetched repo, and makes it the repo's default. `license_texts` names the texts when they are not the licence-named files at the root.
   - A Bazel module whose targets carry no metadata, such as `rules_go`, `rules_rust`, `gazelle` and `elfutils`, gets it from a patch in `patches/`, and a `build_file` overlay such as tree-sitter's declares its own.
-- `<recipe>_pin_test`, from `//tools/prebuilt:pin.bzl`, takes the recipe's ordinary cached build and fails when its sha256 is not the one `cli/prebuilt/prebuilt.json` pins, or when an archive's key is not the pinned key. A change to the shipped bytes fails until a dispatch pins the new file. A recipe without a pin fails too, and the message names the recipe, the platform and that dispatch.
+- `<recipe>_pin_test`, from `//tools/prebuilt:pin.bzl`, takes the recipe's ordinary cached build and fails when its sha256 is not the one `cli/prebuilt/prebuilt.json` pins, or when an archive's key is not the pinned key. A recipe without a pin fails too, and the message names the recipe, the platform and that dispatch.
 - `tools/prebuilt/build.sh`, the only script that stages files to publish, builds the recipes of the host once without a remote, disk, repository or repository contents cache. Two jobs per host run it on separate runners.
   - `first` also runs `recipe_tests`. `second` builds in another output base with another `HOME`, `USER`, `LANG` and `TZ`.
   - Every `release` command takes both builds and fails when a file differs or is missing in one.
@@ -41,8 +40,8 @@ This page fixes how a release-built tool or archive of `tool-prebuilts.md` is bu
 - `//tools/prebuilt:recipes` holds a recipe per archive platform, `llvm_runtimes_<platform>`, which builds `@llvm//prebuilt/runtimes:<platform>`. The Linux and Windows archives build on `linux_x86_64` and the macOS ones on `macos_arm64`. Each Windows platform has two archives: `windows_<cpu>_msvc` links the dynamic MSVC CRT, and `windows_<cpu>_msvc_static_crt` links the static CRT for builds with `static_link_msvcrt`. Each ships with its source bundle and licence texts and is built twice like a tool.
 - `prebuilt.yml` publishes and pins an archive like a tool. Its entry under `tools` in `cli/prebuilt/prebuilt.json` also names, as `inputs_sha256`, the key that the recipe's `.SOURCE` records.
 - The key is the SHA-256 of the llvm module version, the LLVM version and the patches of the root module's `llvm.prebuilt_runtimes` tag, which the llvm extension computes. A patch that can't change the runtimes goes only in the llvm override, and `<recipe>_pin_test` fails if it does change them. The extension takes the archives only when the pinned `inputs_sha256` is its own key, so a commit that changes a patch of the tag builds the runtimes from source until a dispatch pins archives of the new key.
-
 - The `flang_rt` archive holds the trees of the pinned LLVM sources that flang-rt builds from. Its key is the sha256 of those sources. A consumer takes it only when the keys match.
+- The `portable_ruby` archives are upstream Linux Ruby without debug sections, with the sources of `portable_ruby.sources`. Their key is the upstream sha256s.
 - The `ldc_runtime` archive holds the upstream LDC files a D build reads beside our `ldc2`, and their licences. Its key covers the releases and the file selection.
 - The `dart_analyzer` archive holds the Dart SDK packages of the summary analyzer. Its key covers the SDK source, packages and file selection.
 - The `source_files` archive has no key: it holds only pinned files. Every file a `pins.json` or `license.toml` pins there is also in this archive, at `<sha256>/<file name>`, with its licence text beside it when it is not one itself. `@dx_source_index` lists those files without a download, so a file that is not one of them, such as a pin of a consumer, never fetches the archive. `fetch_pinned` and `fetch_files` copy a file from `@dx_source_files` only when `SOURCES` in the archive names its URL. Any other file comes from its origin.

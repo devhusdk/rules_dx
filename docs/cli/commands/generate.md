@@ -218,6 +218,7 @@ A few limits:
 - Other manifests (and a `cpanfile` without a `cpanfile.snapshot`) need you to declare the lock in `MODULE.bazel` first, as the [page for your language](https://devhusdk.github.io/rules_dx/) shows. dx then writes the lock.
 - dx writes no root lock when `MODULE.bazel` already uses that extension, and leaves stanzas you wrote alone. A taken repository name is reported.
 - Manifests in other directories get their own lock and hub named after the directory, such as `@crates_tools` or `@npm_apps_web`. Members of a Cargo, uv or pnpm workspace use the workspace lock. A `go.mod` elsewhere is wired when `.go` files use it (a `go.work` wires all its modules at once). That needs `--experimental_isolated_extension_usages`, which `dx init` sets.
+- For a uv workspace member that another project installs, dx adds a `uv.override_package` tag that targets its `src/<name>` or `<name>` package, or says which member needs one.
 - dx skips `testdata`, `fixtures`, `target`, `node_modules`, hidden and `bazel-` directories, excluded ones and other Bazel modules.
 - For a wired pnpm lock, dx adds `allowBuilds: {}` to `pnpm-workspace.yaml` if unset, and runs `pnpm install --lockfile-only` for new `package.json` entries.
 - A `maven.override` points `protobuf-java` at `@protobuf//java/core` when you use `java_proto_library`.
@@ -245,7 +246,7 @@ When you delete the main file of a binary, dx removes the binary, unless you add
 - JUnit Jupiter and Kotest tests get `runner = "junit_platform"`. Scala tests with another framework than ScalaTest get `runner = "sbt"`. Kotest needs `io.kotest:kotest-runner-junit5-jvm` in your catalog.
 - Each `main` gets a `java_binary`, `kotlin_binary` or `scala_binary` with `main_class`. A test-named file with only a `main` is a program.
 - `src/{main,test}/resources` become `resource_files` libraries in `runtime_deps`.
-- Libraries needed only at run time: list them in a catalog [bundle](https://docs.gradle.org/current/userguide/version_catalogs.html) named `runtime`, or `testRuntime` for tests only (`runtime-app` for the folder `app`). These names are reserved: binaries and tests get the members in `runtime_deps`, and `dx generate` prints what it added. Delete an entry from `runtime_deps` yourself after removing it from the bundle.
+- Libraries needed only at run time: list them in a catalog [bundle](https://docs.gradle.org/current/userguide/version_catalogs.html) named `runtime`, or `testRuntime` for tests only (`runtime-app` for the folder `app`). These names are reserved: binaries and tests get the members in `runtime_deps`, and `dx generate` prints what it added. Delete an entry from `runtime_deps` yourself after removing it from the bundle. If the library also left the Maven lock file, `dx generate` fails and names the line.
 - Maven excludes in `pom.xml` are honored. Build logic (`buildSrc`, Gradle and sbt plugin projects) gets no targets.
 - Kotlin tests under `src/test` use `associates` to reach `internal` code. In a target you edited, move new deps there yourself. Kotlin multiplatform builds the JVM and Android sources only.
 - Scala cross projects build for the JVM only, and versioned folders such as `src/main/scala-2.13` only when they match `scala_version`.
@@ -274,7 +275,7 @@ Each main (C# `Main` or top-level statements; F# `[<EntryPoint>]` or top-level c
 - Targets are named after the file; a clash between languages gives the script a suffix such as `page_js`. A `.js` beside a `.ts` of the same output gets no target.
 - `*.test.*`, `*.spec.*`, `*_test.*` and Jest `__tests__` files become tests for Jest, Vitest or `node:test`. A file with no runner, such as one using `bun:test`, gets a line and no test.
 - A `main` file, a `#!/usr/bin/env node` script or a `package.json` `bin` entry gets a `<file>_bin` binary.
-- `tsconfig`, `isolated_typecheck` and `preserve_jsx` follow your `tsconfig.json` unless you set them.
+- `tsconfig`, `isolated_typecheck` and `preserve_jsx` follow your `tsconfig.json` unless you set them. When `pnpm-lock.yaml` locks TypeScript 5, a generated `typescript_config` gets `ignore_deprecations = "6.0"`, so options that only TypeScript 6 deprecates still build, and `dx generate` prints which lock turned that on.
 - Astro and SvelteKit projects get `framework_types` and `types_srcs` targets, so you never run sync yourself.
 - A `.ts` Qt translation file is ignored. In Symfony importmap and Phoenix apps, imports the framework provides add no dependency.
 

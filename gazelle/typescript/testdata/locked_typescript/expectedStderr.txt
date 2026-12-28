@@ -1,0 +1,1 @@
+pnpm-lock.yaml locks TypeScript 5, so tsc accepts the options TypeScript 6 deprecates (ignore_deprecations = "6.0")

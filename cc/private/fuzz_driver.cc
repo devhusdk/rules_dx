@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <ios>
 #include <iterator>
@@ -15,6 +16,11 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 namespace {
 
 constexpr std::string_view kRunsFlag = "-runs=";
+constexpr std::string_view kTimeFlag = "-max_total_time=";
+constexpr const char *kCannotFuzz =
+    "fuzz_driver: this binary links no libFuzzer, so it cannot fuzz a corpus "
+    "directory or run for a time. It replays input files and runs -runs=N "
+    "random inputs.\n";
 constexpr int kDecimalBase = 10;
 constexpr size_t kInputSizeLimit = 64;
 constexpr uint32_t kSeed = 12345U;
@@ -29,6 +35,10 @@ auto run(const std::vector<std::string> &args) -> int {
     if (arg.rfind(kRunsFlag, 0) == 0) {
       runs = std::strtol(arg.substr(kRunsFlag.size()).c_str(), nullptr,
                          kDecimalBase);
+    } else if (arg.rfind(kTimeFlag, 0) == 0 ||
+               std::filesystem::is_directory(arg)) {
+      (void)std::fputs(kCannotFuzz, stderr);
+      return 1;
     } else if (arg.rfind('-', 0) != 0) {
       std::ifstream stream(arg, std::ios::binary);
       const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(stream)),

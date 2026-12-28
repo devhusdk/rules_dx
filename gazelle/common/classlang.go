@@ -189,6 +189,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			}
 			if !s.Dotnet {
 				result := GenerateSingleDir(args, kinds, dir, rep)
+				if s.Resources {
+					failUnlockedRuntimeDeps(args, kinds, rep)
+				}
 				for _, r := range result.Gen {
 					switch {
 					case s.CommonSource != nil && r.Kind() == s.LibraryKind:

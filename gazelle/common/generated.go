@@ -214,7 +214,23 @@ func featuresOfTestedCrate(args language.GenerateArgs, r *rule.Rule, value build
 	})
 }
 
+var rspecSetupFlags = []string{"-I", "--require"}
+
+func runsOwnSpec(srcs, written []string) bool {
+	if len(srcs) != 1 || len(written)%2 != 1 || written[0] != "$(rootpath "+srcs[0]+")" {
+		return false
+	}
+	for i := 1; i < len(written); i += 2 {
+		if !slices.Contains(rspecSetupFlags, written[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 var notIdentifier = regexp.MustCompile(`\W+`)
+
+var PHPUnitConfigs = []string{"phpunit.xml", "phpunit.dist.xml", "phpunit.xml.dist"}
 
 var writtenAttrs = map[string]attrCheck{
 	"alwayslink": func(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
@@ -228,15 +244,16 @@ var writtenAttrs = map[string]attrCheck{
 	"app_name":        anyValue,
 	"app_version":     anyValue,
 	"args": ofKinds(func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
-		srcs := ExprSources(args.File, r.Attr("srcs"))
-		return len(srcs) == 1 && SameExpr(value, rule.ExprFromValue([]string{"$(rootpath " + srcs[0] + ")"}))
+		return runsOwnSpec(ExprSources(args.File, r.Attr("srcs")), r.AttrStrings("args")) && SameExpr(value, rule.ExprFromValue(r.AttrStrings("args")))
 	}, "ruby_test"),
 	"aspect_hints": func(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool { return hintsOwnConfig(r, value) },
 	"bundle_id":    anyValue,
 	"compile_data": ofKinds(anyValue, rustCrateKinds...),
 	"config": anyOf(textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return slices.Contains(JestConfigs, value)
-	}), vitestSuffix("vitest_config", "vite_config"), textValue(isVitestConfig), textValue(isInheritedJestConfig)),
+	}), vitestSuffix("vitest_config", "vite_config"), textValue(isVitestConfig), textValue(isInheritedJestConfig), ofKinds(textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
+		return slices.Contains(PHPUnitConfigs, value) || strings.HasSuffix(value, ":phpunit_config")
+	}), "php_test")),
 	"crate_features": anyOf(omittedCrateFeatures, ofKinds(anyOf(defaultCrateFeatures, featuresOfTestedCrate), rustCrateKinds...)),
 	"data": anyOf(ofKinds(anyValue, "elixir_app"), ofKinds(onlyValue(GoTestData()), "go_test", "go_bench"), func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{ManifestName("julia")}))
@@ -249,7 +266,8 @@ var writtenAttrs = map[string]attrCheck{
 	"gpu_archs": func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue(CudaArchs(args.Config)))
 	},
-	"isolated_typecheck": ofKinds(onlyValue(false), typescriptKinds...),
+	"ignore_deprecations": ofKinds(onlyValue("6.0"), "typescript_config"),
+	"isolated_typecheck":  ofKinds(onlyValue(false), typescriptKinds...),
 	"main_function": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return strings.HasSuffix(value, ".main")
 	}),

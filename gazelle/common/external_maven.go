@@ -31,6 +31,7 @@ type mavenManifest struct {
 	classes  map[string][]string
 	listed   map[string]bool
 	bundles  map[string][]string
+	locked   map[string]bool
 }
 
 func KotlinTestAnnotationOwners(c *config.Config, names []string) []string {
@@ -55,6 +56,10 @@ func KotlinTestAnnotationOwners(c *config.Config, names []string) []string {
 
 func parseMavenManifest(content []byte, _ string) (externalManifest, error) {
 	var lock struct {
+		Artifacts map[string]struct {
+			Shasums map[string]string `json:"shasums"`
+			Version string            `json:"version"`
+		} `json:"artifacts"`
 		Packages map[string][]string            `json:"packages"`
 		Split    map[string]map[string][]string `json:"split_package_classes"`
 	}
@@ -68,6 +73,17 @@ func parseMavenManifest(content []byte, _ string) (externalManifest, error) {
 	add := func(targets map[string][]string, name, target string) {
 		if !slices.Contains(targets[name], target) {
 			targets[name] = append(targets[name], target)
+		}
+	}
+	for coord, artifact := range lock.Artifacts {
+		if m.locked == nil {
+			m.locked = map[string]bool{}
+		}
+		target := MavenTargetName(coord)
+		m.locked[target] = true
+		m.locked[target+"_"+mavenEscape(artifact.Version)] = true
+		for kind := range artifact.Shasums {
+			m.locked[target+"_"+mavenEscape(kind)] = true
 		}
 	}
 	for coord, pkgs := range lock.Packages {

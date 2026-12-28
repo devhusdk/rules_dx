@@ -58,9 +58,15 @@ final class BenchTest extends TestCase
             }
         }
         self::assertNotSame([], $results, "phpbench reported no results");
-        file_put_contents(
-            $out . "/dx-bench.json",
-            json_encode(["schema" => "dx-bench/v1", "results" => $results]),
+        $report = $out . "/dx-bench.json";
+        $json = json_encode(
+            ["schema" => "dx-bench/v1", "results" => $results],
+            JSON_THROW_ON_ERROR,
+        );
+        self::assertSame(
+            strlen($json),
+            file_put_contents($report, $json),
+            "cannot write " . $report,
         );
     }
 

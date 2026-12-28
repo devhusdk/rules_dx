@@ -29,6 +29,8 @@ const (
 	packageName  = "pkg"
 )
 
+const ignoredDeprecations = "6.0"
+
 var allKinds = func() map[string]rule.KindInfo {
 	kinds := maps.Clone(typescriptKinds)
 	maps.Copy(kinds, typesKinds)
@@ -50,7 +52,7 @@ func configKindInfo() rule.KindInfo {
 	return rule.KindInfo{
 		MatchAttrs:     []string{"src"},
 		NonEmptyAttrs:  map[string]bool{"src": true},
-		MergeableAttrs: map[string]bool{"src": true, "deps": true, "types": true, "generated_types": true, "globals": true},
+		MergeableAttrs: map[string]bool{"src": true, "deps": true, "types": true, "generated_types": true, "globals": true, "ignore_deprecations": true},
 	}
 }
 
@@ -285,6 +287,15 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		}
 		if len(types) > 0 {
 			cfg.SetAttr("types", types)
+		}
+		lock, typeScript5, err := common.LockedTypeScript5(args.Config, args.Rel)
+		if err != nil {
+			common.FailManifest(rep, err)
+			return language.GenerateResult{}
+		}
+		if typeScript5 {
+			cfg.SetAttr("ignore_deprecations", ignoredDeprecations)
+			common.NoticeAcceptedDeprecations(lock, ignoredDeprecations)
 		}
 		result.Gen = append(result.Gen, cfg)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
@@ -582,6 +593,7 @@ func configGoes(args language.GenerateArgs) bool {
 	common.CarryAttr(args.File, want, "src")
 	common.CarryAttr(args.File, want, "deps")
 	common.CarryAttr(args.File, want, "types")
+	common.CarryAttr(args.File, want, "ignore_deprecations")
 	return common.SameAttrs(args.File, cfg, want)
 }
 

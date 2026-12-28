@@ -220,6 +220,7 @@ single_version_override(
         "//patches/llvm:target_system_name.patch",
         "//patches/llvm:prebuilt_runtimes_newer_glibc.patch",
         "//patches/llvm:tools_no_rules_python.patch",
+        "//patches/llvm:msvc_sancov_sections.patch",
     ],
     version = "0.8.28",
 )
@@ -1303,6 +1304,9 @@ use_repo(dx_source_files, "dx_source_files", "dx_source_index")
 source_file_set = use_extension("//tools/prebuilt:source_files.bzl", "source_file_set", dev_dependency = True)
 use_repo(source_file_set, "dx_source_file_set")
 
+stripped_archive_inputs = use_extension("//tools/prebuilt:stripped_archive_inputs.bzl", "stripped_archive_inputs", dev_dependency = True)
+use_repo(stripped_archive_inputs, "dx_ruby_prebuilt_inputs")
+
 inventory_texts = use_extension("//deploy/private/release:inventory_texts.bzl", "inventory_texts", dev_dependency = True)
 use_repo(inventory_texts, "dx_inventory_texts")
 
@@ -1575,6 +1579,16 @@ dx_pins.archive(
     pins = "//lua:pins.json",
 )
 dx_pins.archive(
+    name = "dx_atheris",
+    build = "//python/private:atheris.BUILD.bazel",
+    pins = "//python:pins.json",
+)
+dx_pins.archive(
+    name = "dx_pybind11",
+    build = "//python/private:pybind11.BUILD.bazel",
+    pins = "//python:pins.json",
+)
+dx_pins.archive(
     name = "dx_luzer",
     build = "//lua/private:luzer.BUILD.bazel",
     patches = [
@@ -1779,7 +1793,10 @@ dx_pins.archive(
         "//patches:libfuzzer_dotnet/segment_size.patch",
     ],
     pins = "//dotnet:pins.json",
-    required = ["libfuzzer-dotnet.cc"],
+    required = [
+        "libfuzzer-dotnet.cc",
+        "libfuzzer-dotnet-windows.cc",
+    ],
 )
 dx_pins.archive(
     name = "rules_dotnet",
@@ -1827,6 +1844,7 @@ dx_pins.archive(
         "//patches:rules_perl/toolchain_type_alias.patch",
         "//patches:rules_perl/macos_pod.patch",
         "//patches:rules_perl/empty_test_fails.patch",
+        "//patches:rules_perl/build_scripts.patch",
     ],
     pins = "//perl:pins.json",
     starlark = "BUILD.bazel",
@@ -2426,6 +2444,7 @@ dx_pins.archive(
         "//patches:rules_ruby/preload.patch",
         "//patches:rules_ruby/java_runtime_of_jruby.patch",
         "//patches:rules_ruby/cxx_headers.patch",
+        "//patches:rules_ruby/portable_ruby_urls.patch",
         "//patches:rules_ruby/tools_by_name.patch",
     ],
     pins = "//ruby:pins.json",
@@ -2711,6 +2730,7 @@ use_repo(
     "cuda_redistrib_json",
     "dx_archive_starlark",
     "dx_aspnetcore_ref",
+    "dx_atheris",
     "dx_cmake__linux_arm64",
     "dx_cmake__linux_x86_64",
     "dx_cmake__macos_arm64",
@@ -2801,6 +2821,7 @@ use_repo(
     "dx_powershell_toolchains__windows_arm64",
     "dx_powershell_toolchains__windows_x86_64",
     "dx_psscriptanalyzer",
+    "dx_pybind11",
     "dx_sbt_launch",
     "dx_sbt_test_interface",
     "dx_scala3_library_jar",
@@ -2969,6 +2990,7 @@ single_version_override(
         "//patches:rules_swift/macos_package_extraction.patch",
         "//patches:rules_swift/no_unused_static_libgcc.patch",
         "//patches:rules_swift/premature_exit.patch",
+        "//patches:rules_swift/macos_fuzz_runtimes.patch",
         "//patches:rules_swift/vendorless_linux_triple.patch",
     ],
     version = "4.5.0",
@@ -3560,6 +3582,18 @@ composer.lock(
 )
 use_repo(composer, php_fixture_vendor = "composer_php.tests.fixtures.composer")
 
+composer.lock(
+    name = "composer_php.tests.fixtures.phpunit9",
+    lock = "//php/tests/fixtures/phpunit9:composer.lock.json",
+)
+use_repo(composer, php_fixture_phpunit9 = "composer_php.tests.fixtures.phpunit9")
+
+composer.lock(
+    name = "composer_php.tests.fixtures.phpunit12",
+    lock = "//php/tests/fixtures/phpunit12:composer.lock.json",
+)
+use_repo(composer, php_fixture_phpunit12 = "composer_php.tests.fixtures.phpunit12")
+
 haskell = use_extension("//haskell:extensions.bzl", "haskell")
 use_repo(
     haskell,
@@ -3860,6 +3894,7 @@ single_version_override(
         "//patches:aspect_rules_jest/coverage_workspace_paths.patch",
         "//patches:aspect_rules_jest/coverage_configuration.patch",
         "//patches:aspect_rules_jest/coverage_data_deps.patch",
+        "//patches:aspect_rules_jest/coverage_dir.patch",
         "//patches:aspect_rules_jest/imports_in_runfiles.patch",
     ],
     version = "0.26.0",

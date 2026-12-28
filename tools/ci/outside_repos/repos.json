@@ -471,7 +471,19 @@
 	{
 		"url": "https://github.com/sinatra/sinatra",
 		"commit": "2e3f79139154b8bfdaad7ad516f35dcb0e70446a",
-		"languages": ["ruby"]
+		"languages": ["ruby"],
+		"expect_findings": {
+			"tools": [
+				"actionlint",
+				"markdown_check",
+				"rubocop",
+				"typos",
+				"vale",
+				"yamllint",
+				"zizmor"
+			],
+			"reason": "problems in the Ruby code, the workflows, the YAML files and the documents"
+		}
 	},
 	{
 		"url": "https://github.com/slimphp/Slim",

@@ -545,3 +545,58 @@ java_test(
 		},
 	)
 }
+
+func TestGenerateKeepsALibraryThatLeftTheRuntimeBundle(t *testing.T) {
+	const catalog = `[libraries]
+h2 = "com.h2database:h2:2.3.232"
+postgresql = "org.postgresql:postgresql:42.7.7"
+
+[bundles]
+runtime = ["postgresql"]
+`
+	lock := `{"artifacts": {"com.h2database:h2": {"version": "2.3.232", "shasums": {"jar": "a"}}, "org.postgresql:postgresql": {"version": "42.7.7", "shasums": {"jar": "b"}}}, "packages": {}}`
+	written := `java_library(
+    name = "demo",
+    srcs = ["Main.java"],
+    visibility = ["//visibility:public"],
+)
+
+java_binary(
+    name = "Main",
+    main_class = "demo.Main",
+    runtime_deps = [
+        ":demo",
+        "@maven//:com_h2database_h2",
+    ],
+)
+`
+	fixture.Rerun(t, NewLanguage, written, fixture.Step{
+		Write: map[string]string{"maven_install.json": lock, "gradle/libs.versions.toml": catalog, "Main.java": "package demo;\nclass Main {\n  public static void main(String[] args) {}\n}\n"},
+		Notices: []string{
+			`java_binary "Main" in pkg/demo/BUILD.bazel: added @maven//:org_postgresql_postgresql to runtime_deps from the runtime and testRuntime bundles of the version catalog`,
+		},
+		Resolved: `java_library(
+    name = "demo",
+    srcs = ["Main.java"],
+    visibility = ["//visibility:public"],
+)
+
+java_binary(
+    name = "Main",
+    main_class = "demo.Main",
+    runtime_deps = [
+        ":demo",
+        "@maven//:com_h2database_h2",
+        "@maven//:org_postgresql_postgresql",
+    ],
+)
+`,
+	})
+	fixture.Rerun(t, NewLanguage, written, fixture.Step{
+		Write: map[string]string{"maven_install.json": `{"artifacts": {"org.postgresql:postgresql": {"version": "42.7.7", "shasums": {"jar": "b"}}}, "packages": {}}`, "gradle/libs.versions.toml": catalog, "Main.java": "package demo;\nclass Main {\n  public static void main(String[] args) {}\n}\n"},
+		Notices: []string{
+			`java_binary "Main" in pkg/demo/BUILD.bazel: added @maven//:org_postgresql_postgresql to runtime_deps from the runtime and testRuntime bundles of the version catalog`,
+		},
+		Refused: []string{`java_binary "Main" in pkg/demo/BUILD.bazel: runtime_deps has @maven//:com_h2database_h2, which the maven lock file does not have; delete the line, or add the library back to the version catalog`},
+	})
+}

@@ -1,4 +1,4 @@
-Upstream: aspect-build/rules_js#3010
+Upstream: aspect-build/rules_js#3010, aspect-build/rules_js#3074
 Why: npm packages and pnpm itself are patched by Bazel when no patch tool is set, so a host needs no shell or `patch` program to fetch a patched package. Needs the native_patch_in_directory patch of bazel_lib. Bazel skips a deletion without a hunk, which `pnpm patch-commit` writes, and a binary entry, so such a patch fails with an error
 
 diff --git a/npm/private/npm_import.bzl b/npm/private/npm_import.bzl

@@ -211,6 +211,7 @@ const REFUSED_FIXES: &[Failure] = &[
         "/s/Unused.scala",
         "error: Stale SemanticDB\n--- /s/Unused.scala-ondisk\n+++ /s/Unused.scala-semanticdb\n@@ -1,5 +1,6 @@\n package dx\n \n+import scala.collection.mutable.Map\n import scala.collection.mutable.Set\n \n object Unused {\n/s/Br.scala:3:1: error: `}` expected but `end of file` found\n\n^\n/s/V.scala:2:12: error: [DisableSyntax.var] mutable state should be avoided\nobject V { var x = 1 }\n           ^^^\n",
     ),
+    stdout("scalafix", 256, "/s/A.scala", "No rules requested to run\n"),
     stdout(
         "sqlfluff",
         1,

@@ -516,6 +516,13 @@ fn the_first_config_in_the_order_of_the_tool_is_the_root_file() {
             ["app/detekt.yml", "app/config/detekt/detekt.yml"],
         ),
         (
+            "core",
+            "lint",
+            "actionlint",
+            &[".github/actionlint.yaml", ".github/actionlint.yml"][..],
+            ["app/.github/actionlint.yaml", "actionlint.yaml"],
+        ),
+        (
             "ansible",
             "lint",
             "ansible_lint",

@@ -39,23 +39,25 @@ type LocalName struct {
 }
 
 type FileFacts struct {
-	Binaries     binaryUse
-	Modules      []ModuleDecl
-	Uses         []UseDecl
-	Externs      []ExternCrate
-	Locals       []LocalName
-	Macros       []string
-	PathRefs     []UseDecl
-	Includes     []IncludeRef
-	HasTests     bool
-	HasExpansion bool
-	InnerCfgTest bool
-	Gated        bool
-	TestFeature  bool
-	CfgTest      bool
-	TestOnly     bool
-	Parent       string
-	ParentScope  string
+	Binaries            binaryUse
+	Modules             []ModuleDecl
+	Uses                []UseDecl
+	Externs             []ExternCrate
+	Locals              []LocalName
+	Macros              []string
+	PathRefs            []UseDecl
+	Includes            []IncludeRef
+	IncludesManifestDir bool
+	KeepsManifestDir    bool
+	HasTests            bool
+	HasExpansion        bool
+	InnerCfgTest        bool
+	Gated               bool
+	TestFeature         bool
+	CfgTest             bool
+	TestOnly            bool
+	Parent              string
+	ParentScope         string
 }
 
 type AmbiguousError struct {
@@ -301,7 +303,7 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 				if !quotesCode(child) {
 					w.tokenPathRefs(c, itemTest, facts)
 				}
-				if !inFn {
+				if !inFn && !includeMacros[macroName(child)] {
 					if err := w.tokenItems(c, itemTest, facts); err != nil {
 						return err
 					}
@@ -363,8 +365,9 @@ func (w *walker) tokenItems(tt syntaxNode, testScope bool, facts *FileFacts) err
 			}
 		}
 	}
-	for _, c := range tt.children() {
-		if c.kind() == "token_tree" {
+	kids := tt.children()
+	for i, c := range kids {
+		if c.kind() == "token_tree" && !includeMacros[macroNameBefore(kids, i)] {
 			if err := w.tokenItems(c, testScope, facts); err != nil {
 				return err
 			}
@@ -527,6 +530,8 @@ func (w *walker) mod(m syntaxNode, attrs []syntaxNode, testScope, inFn bool, fac
 	facts.Macros = append(facts.Macros, sub.Macros...)
 	facts.PathRefs = append(facts.PathRefs, sub.PathRefs...)
 	facts.Includes = append(facts.Includes, sub.Includes...)
+	facts.IncludesManifestDir = facts.IncludesManifestDir || sub.IncludesManifestDir
+	facts.KeepsManifestDir = facts.KeepsManifestDir || sub.KeepsManifestDir
 	facts.HasTests = facts.HasTests || sub.HasTests
 	facts.HasExpansion = facts.HasExpansion || sub.HasExpansion
 	return nil

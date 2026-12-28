@@ -46,8 +46,9 @@ func Parse(content []byte) common.ParsedSource {
 	names := tree.FreeNames([]string{"identifier", "type_identifier"}, []string{"package_clause", "import_declaration"}, []string{"class_definition", "object_definition", "trait_definition", "enum_definition", "function_definition", "class_parameter", "parameter", "_type_parameter"})
 	src.Unqualified = common.UnqualifiedNames(enclosing, names, imports)
 	src.AddQualifiedClasses(tree, "field_expression", "stable_type_identifier")
-	src.TestHelper = onlyAbstract(tree)
 	src.TestCases = common.HasTestCases(tree, "extends_clause")
+	src.TestClasses = testClasses(tree)
+	src.TestHelper = onlyAbstract(tree) || src.OnlyProgram()
 	if object := onlyPackageObject(tree); object != nil && err == nil {
 		inside := src
 		inside.Package = common.JoinDot(pkg, defName(tree, object))
@@ -77,6 +78,20 @@ func onlyAbstract(tree *treesitter.Tree) bool {
 		}
 	}
 	return abstract
+}
+
+func testClasses(tree *treesitter.Tree) []string {
+	var names []string
+	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
+		if kind := tree.Type(n); kind != "class_definition" && kind != "object_definition" {
+			return true
+		}
+		if ext := tree.FirstChild(n, "extends_clause"); ext != nil && !onlyApp(tree, ext) {
+			names = append(names, defName(tree, n))
+		}
+		return false
+	})
+	return names
 }
 
 func onlyPackageObject(tree *treesitter.Tree) *treesitter.Node {
@@ -260,15 +275,16 @@ func extendsApp(tree *treesitter.Tree, obj *treesitter.Node) bool {
 	if ext == nil {
 		return false
 	}
-	for _, c := range ext.Children() {
-		if k := tree.Type(c); k == "type_identifier" || k == "stable_type_identifier" {
-			switch named(tree, c) {
-			case "App", "scala.App", "_root_.scala.App":
-				return true
-			}
-		}
-	}
-	return false
+	return slices.ContainsFunc(ext.Children(), func(parent *treesitter.Node) bool { return isApp(tree, parent) })
+}
+
+func onlyApp(tree *treesitter.Tree, ext *treesitter.Node) bool {
+	return !slices.ContainsFunc(ext.Children(), func(parent *treesitter.Node) bool { return parent.IsNamed() && !isApp(tree, parent) })
+}
+
+func isApp(tree *treesitter.Tree, parent *treesitter.Node) bool {
+	kind := tree.Type(parent)
+	return (kind == "type_identifier" || kind == "stable_type_identifier") && slices.Contains([]string{"App", "scala.App", "_root_.scala.App"}, named(tree, parent))
 }
 
 func normalizeImport(dotted string, onDemand bool) string {

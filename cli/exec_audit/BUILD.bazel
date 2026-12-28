@@ -11,6 +11,7 @@ rust_library(
     srcs = [
         "src/advisory_live.rs",
         "src/audit_accept.rs",
+        "src/audit_bazel_licenses.rs",
         "src/audit_cyclonedx.rs",
         "src/audit_error.rs",
         "src/audit_families.rs",
@@ -63,6 +64,8 @@ rust_test(
         "src/advisory_live.rs",
         "src/advisory_live_tests.rs",
         "src/audit_accept.rs",
+        "src/audit_bazel_licenses.rs",
+        "src/audit_bazel_licenses_tests.rs",
         "src/audit_cyclonedx.rs",
         "src/audit_error.rs",
         "src/audit_families.rs",

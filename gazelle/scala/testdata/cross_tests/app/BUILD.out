@@ -1,0 +1,29 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//scala:defs.bzl", "scala_library", "scala_test")
+
+scala_library(
+    name = "app",
+    srcs = [
+        "jvm/src/main/scala/app/Platform.scala",
+        "shared/src/main/scala/app/Parser.scala",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+scala_test(
+    name = "app_test",
+    srcs = [
+        "jvm/src/test/scala/app/JvmChecks.scala",
+        "jvm/src/test/scala/app/JvmSpec.scala",
+        "jvm/src/test/scala/app/SpecUtilPlatform.scala",
+        "shared/src/test/scala/apptest/ParserSpec.scala",
+        "shared/src/test/scala/apptest/SpecUtil.scala",
+    ],
+    deps = [":app"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

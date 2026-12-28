@@ -40,6 +40,7 @@ elixir_test(
         "test/app_test.exs",
         "test/test_helper.exs",
     ],
+    data = ["test/fixtures/hello.txt"],
     deps = [":app"],
 )
 

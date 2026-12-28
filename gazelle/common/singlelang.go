@@ -86,6 +86,7 @@ type SingleLangSpec struct {
 	LocalHint           func(c *config.Config, pkg, name string) string
 	QualifiedIDs        func(path string) ([]string, error)
 	Candidates          func(name string) []string
+	RunnerPackages      map[string]string
 	SharedNames         bool
 	OneProvider         bool
 	LockedPrefixes      bool
@@ -651,7 +652,11 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		Providers:           providers,
 		MissingExternalHint: missing,
 		MarkUsed: func(name string) bool {
-			if ignore := MatchingIgnore(c, l.spec.LanguageName, name); ignore != nil {
+			ignore := MatchingIgnore(c, l.spec.LanguageName, name)
+			if ignore == nil {
+				ignore = MatchingIgnore(c, l.spec.LanguageName, l.spec.RunnerPackages[name])
+			}
+			if ignore != nil {
 				ignore.MarkUsed(from.Pkg)
 				return true
 			}

@@ -61,7 +61,7 @@ func packagesWithData(args language.GenerateArgs) ([]string, error) {
 		if dir == cacheDir || strings.HasPrefix(dir, ".") {
 			continue
 		}
-		below, err := tree.Tree(dir, func(string) bool { return true })
+		below, err := tree.TreeWithPackages(dir, func(string) bool { return true })
 		if err != nil {
 			return nil, err
 		}

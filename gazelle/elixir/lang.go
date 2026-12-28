@@ -253,8 +253,13 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if externalErr != nil {
 			return fail("%v", externalErr)
 		}
+		data, dataErr := testData(args, lib, tests, rep)
+		if dataErr != nil {
+			return fail("%v", dataErr)
+		}
 		r := rule.NewRule(TestKind, testName)
 		r.SetAttr("srcs", tests)
+		common.NewEntries(args, kinds).Set(r, "data", data, func(_ string, kind common.EntryKind) bool { return kind == common.MissingEntry })
 		imports = append(imports, appRefs(mix.TestDeps...)...)
 		if len(names) == 1 {
 			imports = append(imports, appRefs(mix.App)...)
@@ -429,6 +434,14 @@ func compileData(args language.GenerateArgs, lib []string, infos []fileInfo) ([]
 	}
 	slices.Sort(data)
 	return slices.Compact(data), nil
+}
+
+func testData(args language.GenerateArgs, lib, tests []string, rep common.Reporter) ([]string, error) {
+	return common.ProjectFiles(args, TestDir, MixFile, func(file string) bool {
+		return !strings.HasPrefix(path.Base(file), ".") && !IsTestSource(file) && !slices.Contains(tests, file) && !slices.Contains(lib, file) &&
+			!slices.Contains(args.Config.ValidBuildFileNames, path.Base(file)) && common.IsLocalPath(file) &&
+			!common.GitIgnored(args.Config, path.Join(args.Rel, file), false, languageName, rep.Fail)
+	})
 }
 
 func importsOf(app string, infos []fileInfo) []common.ImportRef {

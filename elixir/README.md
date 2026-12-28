@@ -179,6 +179,10 @@ What `dx generate` reads and skips:
   templates: every other file below `lib/`, and each file of the project that
   a string in the code names. Add a file with a computed name yourself.
   Files in `priv/` need no entry.
+- It lists in `data` of the `elixir_test` every other file below `test/`, such
+  as fixtures. It leaves out hidden files and files Git ignores.
+- `elixir_test` runs in a copy of the directory. It holds the sources of the
+  application and `_build/test/lib/<app>`, where Mix puts them.
 - The code compiles in the project directory, as with Mix, so a path such as
   `lib/page.html.eex` works.
 - An existing `elixir_app` of the same application keeps its name and other

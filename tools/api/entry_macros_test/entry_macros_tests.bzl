@@ -47,7 +47,7 @@ load("//mdx:defs.bzl", "mdx_build", "mdx_library", "mdx_test")
 load("//msix:defs.bzl", "msix_package", "msix_sign")
 load("//ocaml:defs.bzl", "ocaml_bench", "ocaml_binary", "ocaml_dune_library", "ocaml_fuzz_test", "ocaml_library", "ocaml_module", "ocaml_ppx", "ocaml_signature", "ocaml_test")
 load("//perl:defs.bzl", "perl_bench", "perl_binary", "perl_library", "perl_test")
-load("//php:defs.bzl", "php_bench", "php_binary", "php_library", "php_test")
+load("//php:defs.bzl", "php_bench", "php_binary", "php_fuzz_test", "php_library", "php_test")
 load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_source_library", "powershell_test")
 load("//protobuf:defs.bzl", "protobuf_library")
 load("//python:defs.bzl", "python_bench", "python_binary", "python_extension", "python_fuzz_test", "python_library", "python_metadata", "python_test")
@@ -242,6 +242,7 @@ ENTRY_MACROS = {
     "perl_test": _takes(perl_test, srcs = ["a.t"]),
     "php_bench": _takes(php_bench, srcs = ["ABench.php"]),
     "php_binary": _takes(php_binary, main = "a.php"),
+    "php_fuzz_test": _takes(php_fuzz_test, main = "a.php"),
     "php_library": _takes(php_library, srcs = ["A.php"]),
     "php_test": _takes(php_test, srcs = ["ATest.php"]),
     "powershell_binary": _takes(powershell_binary, srcs = ["a.ps1"]),

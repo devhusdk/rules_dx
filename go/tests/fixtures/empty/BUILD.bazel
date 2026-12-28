@@ -1,5 +1,5 @@
 load("//core:defs.bzl", "starlark_library")
-load("//go:defs.bzl", "go_test")
+load("//go:defs.bzl", "go_bench", "go_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
 
 package(default_testonly = True)
@@ -54,4 +54,15 @@ starlark_library(
     testonly = True,
     srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
+)
+
+go_bench(
+    name = "empty_bench",
+    srcs = [
+        "benchmark_test.go",
+        "example_test.go",
+        "main_only_test.go",
+        "passing_test.go",
+        "skipped_test.go",
+    ],
 )

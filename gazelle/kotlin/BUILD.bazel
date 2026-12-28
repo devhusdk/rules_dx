@@ -126,6 +126,7 @@ go_test(
         "parser_test.go",
         "stdlib_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":kotlin"],
     deps = [
         "//gazelle/common/fixture",

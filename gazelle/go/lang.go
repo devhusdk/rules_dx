@@ -1,7 +1,9 @@
 package golang
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -149,9 +151,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 
 	allImports := newImports(sources)
-	libPkg := files[sources[0]].Package
+	testOnly := len(sources) == 0
 
-	isMain := libPkg == "main"
+	isMain := !testOnly && files[sources[0]].Package == "main"
 	kind := LibraryKind
 	var ruleSrcs []string
 	var plansRule bool
@@ -160,7 +162,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if isMain {
 		kind = BinaryKind
 		ruleSrcs, plansRule = binarySources(owners, sources, name)
-	} else {
+	} else if !testOnly {
 		if library, libraryErr = owners.Choose(sources, LibraryKind, name); libraryErr != nil {
 			if len(owners.Left(sources, LibraryKind, name)) > 0 {
 				rep.Fail(common.InPackage(args.Rel), "go: %s: %v", args.Rel, libraryErr)
@@ -209,6 +211,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		case isMain:
 		case library != "":
 			r.SetAttr("embed", []string{":" + library})
+		case testOnly && (old == nil || slices.Equal(old.AttrStrings("embed"), []string{":" + name})):
 		case old == nil:
 			if libraryErr != nil {
 				rep.Fail(common.InPackage(args.Rel), "go: %s: %v", args.Rel, libraryErr)
@@ -246,6 +249,11 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return language.GenerateResult{}
 	}
 
+	data, dataErr := hasTestdata(args.Dir)
+	if dataErr != nil {
+		rep.Fail(common.InPackage(args.Rel), "go: %s: list testdata: %v", args.Rel, dataErr)
+	}
+
 	result := language.GenerateResult{}
 	add := func(r *rule.Rule, srcs, imports []string) {
 		r.SetAttr("srcs", srcs)
@@ -274,6 +282,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if isMain {
 			srcs = slices.Concat(sources, srcs)
 		}
+		if data {
+			r.SetAttr("data", common.GoTestData())
+		}
 		add(r, srcs, testImports)
 	}
 	if hasTest {
@@ -286,10 +297,34 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	return mergeStale(args, result, rep)
 }
 
+func hasTestdata(dir string) (bool, error) {
+	root := filepath.Join(dir, common.GoTestDataDir)
+	found := false
+	err := filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
+		switch {
+		case errors.Is(err, fs.ErrNotExist) && name == root:
+			return fs.SkipAll
+		case err != nil:
+			return err
+		case !entry.IsDir():
+			found = true
+			return fs.SkipAll
+		}
+		for _, build := range []string{"BUILD.bazel", "BUILD"} {
+			info, statErr := os.Stat(filepath.Join(name, build))
+			switch {
+			case statErr == nil && !info.IsDir():
+				return fs.SkipDir
+			case statErr != nil && !errors.Is(statErr, fs.ErrNotExist):
+				return statErr
+			}
+		}
+		return nil
+	})
+	return found, err
+}
+
 func refuse(files map[string]File, sources, testSources []string) []string {
-	if len(sources) == 0 {
-		return []string{fmt.Sprintf("test sources %s without non-test sources; add the package sources to this directory or split the tests before adopting generation", strings.Join(testSources, ", "))}
-	}
 	cgo := func(srcs []string) (refusals []string) {
 		for _, src := range srcs {
 			if slices.ContainsFunc(files[src].Imports, IsCgoImport) {
@@ -305,6 +340,11 @@ func refuse(files map[string]File, sources, testSources []string) []string {
 	for _, src := range sources {
 		packages[files[src].Package] = true
 	}
+	if len(sources) == 0 {
+		for _, src := range testSources {
+			packages[strings.TrimSuffix(files[src].Package, "_test")] = true
+		}
+	}
 	if len(packages) > 1 {
 		if packages["main"] {
 			return []string{"package main is mixed with another package in one directory; split the package-main sources into their own directory before adopting generation"}
@@ -312,7 +352,7 @@ func refuse(files map[string]File, sources, testSources []string) []string {
 		return []string{fmt.Sprintf("mixed packages %s in one directory; split the directory before adopting generation", strings.Join(slices.Sorted(maps.Keys(packages)), ", "))}
 	}
 	var refusals []string
-	libPkg := files[sources[0]].Package
+	libPkg := slices.Collect(maps.Keys(packages))[0]
 	for _, src := range testSources {
 		if pkg := files[src].Package; pkg != libPkg && pkg != libPkg+"_test" {
 			refusals = append(refusals, fmt.Sprintf("%s declares package %s, want %s or %s_test; split the directory before adopting generation", src, pkg, libPkg, libPkg))

@@ -61,6 +61,7 @@ go_test(
         "naming_test.go",
         "parser_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":php"],
     deps = [
         "//gazelle/common/fixture",

@@ -1,3 +1,5 @@
+use std::fs;
+
 use super::test_reports_shared_tests::{
     MINIMAL_TEST_XML, evidence_run, gap, junit_file, junit_report, suite_names,
 };
@@ -105,4 +107,31 @@ fn of_a_workspace_without_tests_reports_a_notice_in_json() {
         ["workspace_without_tests"],
         "{out}"
     );
+}
+
+#[test]
+fn of_a_workspace_without_tests_still_writes_the_reports() {
+    let harness = Harness {
+        bazel_code: 4,
+        raw_bep: Some(Vec::new()),
+        ..Harness::new("test-no-tests-reports")
+    };
+    fs::write(harness.workspace.join("out.xml"), "stale").expect("stale report");
+    let (code, out, err) = harness.run(&[
+        "test",
+        "--output=text",
+        "--report=junit=out.xml",
+        "--report=results=r.json",
+        "//...",
+    ]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    assert_eq!(
+        suite_names(&junit_file(&harness, "out.xml")),
+        Vec::<String>::new()
+    );
+    let results: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(harness.workspace.join("r.json")).expect("results report"),
+    )
+    .expect("results json");
+    assert_eq!(results["results"], serde_json::json!([]));
 }

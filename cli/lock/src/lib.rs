@@ -998,6 +998,23 @@ fn fetched(fetch: &dyn Fetch, job: &Job) -> Result<String, Error> {
     )))
 }
 
+fn previous(spec: &Spec, bytes: &[u8]) -> Result<Lock, Error> {
+    let name = spec.lock_name();
+    if let Some(conflict) = dx_conflict::conflict_in(&String::from_utf8_lossy(bytes)) {
+        return Err(Error::new(format!(
+            "{name} has a {conflict}; resolve the conflict first"
+        )));
+    }
+    core::str::from_utf8(bytes)
+        .map_err(|error| Error::new(error.to_string()))
+        .and_then(Lock::from_json)
+        .map_err(|error| {
+            Error::new(format!(
+                "{name}: cannot read the lock: {error}; restore it, or delete it to resolve every package again"
+            ))
+        })
+}
+
 #[inline]
 pub fn run(
     spec: &Spec,
@@ -1013,22 +1030,22 @@ pub fn run(
         let reason = read_reason(&lock_path, &error);
         Error::new(format!("{}: {reason}", spec.lock_name()))
     })?;
-    let old = old_text
-        .as_deref()
-        .and_then(|bytes| Lock::from_json(core::str::from_utf8(bytes).ok()?).ok())
-        .filter(|lock| lock.ecosystem == spec.ecosystem);
+    let old = match old_text.as_deref().map(|bytes| previous(spec, bytes)) {
+        Some(Err(error)) if !args.upgrade_all => return Err(error),
+        Some(found) => found.ok(),
+        None => None,
+    }
+    .filter(|lock| lock.ecosystem == spec.ecosystem);
     let upgrade = args.upgrade();
     if upgrade.is_none()
         && old.as_ref().is_some_and(|lock| {
-            inputs
-                .digests(dir, &toolchain)
-                .is_ok_and(|now| {
-                    lock.is_fresh(&spec.ecosystem, &now)
-                        || args.check
-                            && inputs.state.is_empty()
-                            && without_state(lock, &spec.state)
-                                .is_ok_and(|bare| bare.is_fresh(&spec.ecosystem, &now))
-                })
+            inputs.digests(dir, &toolchain).is_ok_and(|now| {
+                lock.is_fresh(&spec.ecosystem, &now)
+                    || args.check
+                        && inputs.state.is_empty()
+                        && without_state(lock, &spec.state)
+                            .is_ok_and(|bare| bare.is_fresh(&spec.ecosystem, &now))
+            })
         })
     {
         return Ok(Outcome::Fresh);

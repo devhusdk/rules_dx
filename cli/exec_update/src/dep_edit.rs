@@ -711,6 +711,7 @@ fn report_plan_failure(
         unavailable @ (BackendError::BackendUnavailable { .. }
         | BackendError::NoCacheDir { .. }
         | BackendError::NonUtf8Path { .. }
+        | BackendError::OutsidePath { .. }
         | BackendError::Hubs { .. }) => refresh_failed(
             edit,
             invocation,

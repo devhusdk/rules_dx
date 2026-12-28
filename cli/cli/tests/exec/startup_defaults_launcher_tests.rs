@@ -361,7 +361,6 @@ fn init_and_completion_run_without_a_workspace() {
     let bazel = tools.join(dx_path::host::host_filename("bazel"));
     dx_testing::copy_executable(&dx_testing::process_probe(), &bazel);
     fs::write(tools.join("stop"), "").expect("fake bazel stop file");
-    dx_testing::empty_git_repo(root);
     let path = tools.to_string_lossy();
     let (status, out, err) = run_dx(
         root,

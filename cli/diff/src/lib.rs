@@ -50,14 +50,18 @@ fn check_path(path: &str) -> Result<(), DiffError> {
     Ok(())
 }
 
+fn lines(text: &str) -> Vec<&str> {
+    text.split_inclusive('\n').collect()
+}
+
 #[must_use]
 #[inline]
 pub fn line_edits(original: &str, candidate: &str) -> Vec<(u64, u64, String)> {
+    let old = lines(original);
+    let new = lines(candidate);
     let diff = similar::TextDiff::configure()
         .algorithm(similar::Algorithm::Myers)
-        .diff_lines(original, candidate);
-    let old: Vec<&str> = original.split_inclusive('\n').collect();
-    let new: Vec<&str> = candidate.split_inclusive('\n').collect();
+        .diff_slices(&old, &new);
     let offset = |line: usize| {
         old.iter()
             .take(line)
@@ -139,9 +143,11 @@ fn render_file(out: &mut String, file: &FilePatch<'_>) {
     out.push_str("+++ b/");
     out.push_str(file.path);
     out.push('\n');
+    let old = lines(file.original);
+    let new = lines(file.candidate);
     let diff = similar::TextDiff::configure()
         .algorithm(similar::Algorithm::Myers)
-        .diff_lines(file.original, file.candidate);
+        .diff_slices(&old, &new);
     let mut unified = diff.unified_diff();
     let _radius = unified.context_radius(CONTEXT);
     for hunk in unified.iter_hunks() {
@@ -171,8 +177,9 @@ fn render_file(out: &mut String, file: &FilePatch<'_>) {
                 similar::ChangeTag::Insert => '+',
             };
             out.push(tag);
-            out.push_str(&change.to_string_lossy());
-            if change.missing_newline() {
+            let line = change.to_string_lossy();
+            out.push_str(&line);
+            if !line.ends_with('\n') {
                 out.push('\n');
                 out.push_str("\\ No newline at end of file\n");
             }
@@ -200,6 +207,7 @@ mod tests {
             ("a\nb\nc\n", "a\nc\n", 1),
             ("a\nb", "a\nnew\nb", 1),
             ("a\r\nb\r\n", "a\r\nB\r\n", 1),
+            ("a\rb\nc\nd\ne\n", "a\rb\nn\nc\nd\ne\n", 1),
             ("", "a\n", 1),
             ("a\n", "a\n", 0),
         ] {
@@ -276,6 +284,18 @@ mod tests {
                 "a\r\nb\r\n",
                 "a\r\nB\r\n",
                 "@@ -1,2 +1,2 @@\n a\r\n-b\r\n+B\r\n",
+            ),
+            (
+                "a lone carriage return",
+                "a\rb\nc\n",
+                "a\rb\nC\n",
+                "@@ -1,2 +1,2 @@\n a\rb\n-c\n+C\n",
+            ),
+            (
+                "a final carriage return without a newline",
+                "a\nb\r",
+                "A\nb\r",
+                "@@ -1,2 +1,2 @@\n-a\n+A\n b\r\n\\ No newline at end of file\n",
             ),
             (
                 "only the line ending changed",

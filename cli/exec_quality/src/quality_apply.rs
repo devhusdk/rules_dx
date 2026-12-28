@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 pub(crate) struct ApplyOutcome {
     pub applied: BTreeMap<String, bool>,
+    pub causes: BTreeMap<String, String>,
     pub kept: Vec<String>,
     pub not_applied: Vec<(String, &'static str)>,
     pub sources: BTreeMap<String, SourceRead>,
@@ -48,6 +49,7 @@ pub(crate) fn apply_collected_changes(
 
     let mut applied: BTreeMap<String, bool> = BTreeMap::new();
     let mut not_applied: Vec<(String, &'static str)> = Vec::new();
+    let mut causes: BTreeMap<String, String> = BTreeMap::new();
     if !apply {
     } else if !complete {
         for change in changes {
@@ -74,7 +76,11 @@ pub(crate) fn apply_collected_changes(
                                     let _unused5 = applied.insert(change.path.clone(), true);
                                     None
                                 }
-                                Err(_) => Some(REASON_WRITE_FAILED),
+                                Err(error) => {
+                                    let _cause =
+                                        causes.insert(change.path.clone(), error.to_string());
+                                    Some(REASON_WRITE_FAILED)
+                                }
                             }
                         }
                         None => Some(REASON_INVALID_EDITS),
@@ -91,6 +97,7 @@ pub(crate) fn apply_collected_changes(
     }
     ApplyOutcome {
         applied,
+        causes,
         kept: Vec::new(),
         not_applied,
         sources,
@@ -122,30 +129,42 @@ impl ApplyOutcome {
             if self.applied.get(&change.path) != Some(&true) || self.kept.contains(&change.path) {
                 continue;
             }
-            if self.restore(fs, workspace, change) {
-                let _written = self.applied.insert(change.path.clone(), false);
-                self.not_applied.push((change.path.clone(), reason));
-            } else {
-                self.kept.push(change.path.clone());
+            match self.restore(fs, workspace, change) {
+                Ok(()) => {
+                    let _written = self.applied.insert(change.path.clone(), false);
+                    self.not_applied.push((change.path.clone(), reason));
+                }
+                Err(cause) => {
+                    let _cause = self.causes.insert(change.path.clone(), cause);
+                    self.kept.push(change.path.clone());
+                }
             }
         }
         self.kept.is_empty() && self.not_applied.len() > before
     }
 
-    fn restore(&self, fs: &WriteAtomic, workspace: &Path, change: &FileChange) -> bool {
+    fn restore(
+        &self,
+        fs: &WriteAtomic,
+        workspace: &Path,
+        change: &FileChange,
+    ) -> Result<(), String> {
         let Some(SourceRead::Bytes(original)) = self.sources.get(&change.path) else {
-            return false;
+            return Err("its original content was not read".to_owned());
         };
         let (Ok(file), Some(written)) = (
             resolve_source(workspace, &change.path),
             apply_to_bytes(original, &change.edits),
         ) else {
-            return false;
+            return Err("its path or edits no longer resolve".to_owned());
         };
-        matches!(
+        if !matches!(
             read_verified(&file, &dx_digest::blake3(&written)),
             SourceRead::Bytes(_)
-        ) && fs(&file, original).is_ok()
+        ) {
+            return Err("it changed since dx wrote it".to_owned());
+        }
+        fs(&file, original).map_err(|error| error.to_string())
     }
 }
 

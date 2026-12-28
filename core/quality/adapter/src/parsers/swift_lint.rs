@@ -42,7 +42,7 @@ pub fn parse_swift_lint_for(
     let text = as_text(TOOL, stderr)?;
     let mut out = Vec::new();
     for line in text.lines() {
-        out.push(diagnostic(line, files, os)?);
+        out.extend(diagnostic(line, files, os)?);
     }
     let mut found = exit_agrees(TOOL, out, code, 1, "diagnostic")?;
     found.retain(|one| !FORMATTER_RULES.contains(&one.finding.rule_id.as_str()));
@@ -53,7 +53,7 @@ fn shape(detail: String) -> ParseError {
     ParseError::Shape { detail, tool: TOOL }
 }
 
-fn diagnostic(line: &str, files: &[&str], os: Os) -> Result<FileFinding, ParseError> {
+fn diagnostic(line: &str, files: &[&str], os: Os) -> Result<Option<FileFinding>, ParseError> {
     let bad = |detail: &str| shape(format!("{detail}: {line}"));
     let (file, rest) = located_for(TOOL, line, files, os)?;
     let mut parts = rest.splitn(3, ':');
@@ -63,8 +63,11 @@ fn diagnostic(line: &str, files: &[&str], os: Os) -> Result<FileFinding, ParseEr
     let (Ok(row_no), Ok(col_no)) = (row.parse::<u64>(), col.parse::<u64>()) else {
         return Err(bad("position is not a number"));
     };
+    let tail = tail.trim();
+    if tail.starts_with("note:") {
+        return Ok(None);
+    }
     let body = tail
-        .trim()
         .strip_prefix("error:")
         .ok_or_else(|| bad("unknown severity"))?
         .trim();
@@ -77,7 +80,7 @@ fn diagnostic(line: &str, files: &[&str], os: Os) -> Result<FileFinding, ParseEr
         }
         _ => ("syntax".to_owned(), ToolSeverity::Error, body.to_owned()),
     };
-    Ok(finding(
+    Ok(Some(finding(
         TOOL,
         file,
         rule,
@@ -88,7 +91,7 @@ fn diagnostic(line: &str, files: &[&str], os: Os) -> Result<FileFinding, ParseEr
             column: col_no,
         },
         ColumnEncoding::Utf8,
-    ))
+    )))
 }
 
 #[cfg(test)]
@@ -127,6 +130,21 @@ mod tests {
             .map(|one| one.finding.rule_id.as_str())
             .collect();
         assert_eq!(rules, ["EndOfLineComment"]);
+    }
+
+    #[test]
+    fn swift_lint_skips_the_note_below_a_finding() {
+        let finding = "/s/a.swift:6:1: error: [NoAccessLevelOnExtensionDeclaration] remove this 'private' access modifier";
+        let note = "/s/a.swift:7:5: note: add 'fileprivate' access modifier to this declaration";
+        let err = format!("{finding}\n{note}\n");
+        let found = parse_swift_lint(b"", err.as_bytes(), Some(1i32), &FILES).expect("parsed");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].finding.start.line, 6);
+        assert!(
+            parse_swift_lint(b"", note.as_bytes(), Some(1i32), &FILES)
+                .err()
+                .is_some()
+        );
     }
 
     #[test]

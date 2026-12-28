@@ -48,9 +48,11 @@ reads that one.
 ### Writing targets
 
 Targets compile with `-deprecation` and `-feature`, and Scala 2.13 also with
-`-Xlint:_`. Warnings fail the build. In Scala 2.13, using a class from a
-dependency that is not in the target's own `deps` is such a warning. Set
-`warnings_as_errors = False` on a target to allow warnings.
+`-Xlint:_`. Warnings fail the build. In Scala 2, naming a class or object from
+a dependency that is not in the target's own `deps` is such a warning. A
+library that only the compiler uses, through a macro, an implicit or an
+inferred type, does not need to be in `deps`. Set `warnings_as_errors = False`
+on a target to allow warnings.
 
 The Java sources of a target get the same lint as `java_library`. Other
 attributes pass through to `rules_scala`.

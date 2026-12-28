@@ -1,0 +1,46 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//scala:defs.bzl", "scala_library")
+load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES", "version_suffix")
+
+package(default_testonly = True)
+
+_SCALA_2_VERSIONS = [version for version in SCALA_RELEASES if version.startswith("2.")]
+
+scala_library(
+    name = "hidden",
+    srcs = ["Hidden.scala"],
+    build_ijar = False,
+)
+
+scala_library(
+    name = "facade",
+    srcs = ["Facade.scala"],
+    build_ijar = False,
+    scalacopts = ["-language:experimental.macros"],
+    deps = [
+        ":hidden",
+    ],
+)
+
+[
+    scala_library(
+        name = "caller" + version_suffix(version),
+        srcs = ["Caller.scala"],
+        scala_version = version,
+        visibility = ["//core/quality/testdata:__pkg__"],
+        deps = [":facade"],
+    )
+    for version in _SCALA_2_VERSIONS
+]
+
+build_test(
+    name = "unnamed_deps_test",
+    size = "small",
+    targets = [":caller" + version_suffix(version) for version in _SCALA_2_VERSIONS],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

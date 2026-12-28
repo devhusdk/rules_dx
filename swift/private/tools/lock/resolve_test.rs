@@ -24,9 +24,11 @@ let package = Package(
 ";
 
     const TAG: &str = "https://api.github.com/repos/example/multi/git/ref/tags/1.0.0";
+    const V_TAG: &str = "https://api.github.com/repos/example/multi/git/ref/tags/v1.0.0";
 
     struct Archives {
         archive: Vec<u8>,
+        tag: &'static str,
         urls: RefCell<Vec<String>>,
     }
 
@@ -34,6 +36,7 @@ let package = Package(
         fn new(archive: Vec<u8>) -> Self {
             Self {
                 archive,
+                tag: TAG,
                 urls: RefCell::default(),
             }
         }
@@ -42,11 +45,14 @@ let package = Package(
     impl Download for Archives {
         fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
             self.urls.borrow_mut().push(url.to_owned());
-            if url == TAG {
+            if url == self.tag {
                 return Ok(format!(
                     "{{\"object\": {{\"type\": \"commit\", \"sha\": \"{REVISION}\"}}}}"
                 )
                 .into_bytes());
+            }
+            if url.starts_with("https://api.github.com/") {
+                return Err(Error::missing("HTTP 404"));
             }
             Ok(self.archive.clone())
         }
@@ -106,6 +112,29 @@ let package = Package(
             &actual,
             "swift/private/tools/lock/testdata/multi.lock.json",
         );
+    }
+
+    #[test]
+    fn a_version_is_also_found_at_a_tag_that_starts_with_v() {
+        let dir = bare(MANIFEST);
+        let mut archives =
+            Archives::new(fs::read(dx_testing::env_file("ARCHIVE")).expect("archive"));
+        archives.tag = V_TAG;
+        assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
+        let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
+        let state = fs::read_to_string(dir.path().join(hub.state.as_deref().expect("state")))
+            .expect("state");
+        assert_eq!(state, self::state("https://github.com/example/multi"));
+    }
+
+    #[test]
+    fn a_version_with_no_tag_names_the_manifest_line_and_the_version() {
+        let dir = bare(MANIFEST);
+        let mut archives = Archives::new(Vec::new());
+        archives.tag = "";
+        let error = lock(dir.path(), &archives).expect_err("no tag").to_string();
+        assert!(error.contains("Package.swift:7: "), "{error}");
+        assert!(error.contains("no tag 1.0.0 or v1.0.0"), "{error}");
     }
 
     fn refused_dependency(url: &str, requirement: &serde_json::Value) -> String {

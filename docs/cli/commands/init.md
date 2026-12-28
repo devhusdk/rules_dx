@@ -134,6 +134,7 @@ dx: app/App.csproj: the local library lib/Old.dll; write a Bazel target for the 
 ```
 
 - A version range or a floating version such as `1.*` becomes the version in `packages.lock.json`. Without that file, a range becomes its lowest version, and dx names a floating version for you to choose.
+- .NET ignores a `packages.config` beside a project that starts with `<Project Sdk="...">`. dx leaves out its packages and names the file, so that you can delete it.
 - For Paket, dx takes the versions in `paket.lock`. When that file is missing, run `paket install` first, or [leave out the folder](config.md#leave-out-a-folder).
 - dx names each package source other than nuget.org, without its password.
 - dx locks packages for one target framework. It names the other ones that your projects use, so that you can list them.

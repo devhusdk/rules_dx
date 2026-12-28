@@ -15,6 +15,7 @@ starlark_library(
     srcs = [
         "BUILD.bazel",
         "defs.bzl",
+        "docs_tests.bzl",
         "library.bzl",
         "psscriptanalyzer.BUILD.bazel",
         "pwsh.BUILD.bazel",

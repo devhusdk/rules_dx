@@ -26,12 +26,13 @@ func ExportsItself(c *config.Config, dir string) (bool, error) {
 	return err == nil && manifest.exportsItself(), err
 }
 
-func IsRootModulePackage(c *config.Config, dir string) (bool, error) {
-	if dir != "" || !IsFile(c, npmManifestFile) {
-		return false, nil
+func ModuleManifestDir(c *config.Config, dir string) (string, bool, error) {
+	manifestDir, ok := NearestDir(c, dir, npmManifestFile)
+	if !ok {
+		return "", false, nil
 	}
-	manifest, err := readPackageJSON(c, npmManifestFile)
-	return err == nil && manifest.Type == "module", err
+	manifest, err := readPackageJSON(c, path.Join(manifestDir, npmManifestFile))
+	return manifestDir, err == nil && manifest.Type == "module", err
 }
 
 func (p packageJSON) exportsItself() bool {

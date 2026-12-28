@@ -291,6 +291,7 @@ fn plan_module(
         let tree = SourceTree::changing(root);
         let hubs = dx_adopt::plan_lock_hubs_for_init(&tree, text.clone())?;
         plan.notes.extend(prefixed(prefix, hubs.notes));
+        plan.notes.extend(prefixed(prefix, hubs.unread));
         if let Some(edit) = hubs.edit {
             text = edit.new;
         }

@@ -248,8 +248,8 @@ fn a_pubspec_lock_that_cannot_be_read_is_named_and_the_others_are_wired() {
             &["pub_deps_example"]
         )]
     );
-    let [note] = hubs.notes.as_slice() else {
-        panic!("{:?}", hubs.notes);
+    let [note] = hubs.unread.as_slice() else {
+        panic!("{:?}", hubs.unread);
     };
     assert!(
         note.starts_with("pubspec.lock: ") && note.ends_with("; not wired"),

@@ -656,7 +656,9 @@ rust_library(
 )
 ```
 
-`dx check` does not list findings in the browser-only code of a library.
+The condition needs the `platforms` module. `dx generate --apply` adds it to
+`MODULE.bazel`. `dx check` does not list findings in the browser-only code of a
+library.
 
 The bindings load in a browser as an ES module. For another place, set `target`
 to `bundler`, `nodejs`, `no-modules` or `deno`. `bindgen_flags` go to the

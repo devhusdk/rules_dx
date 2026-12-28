@@ -120,6 +120,7 @@ pub enum StagedTool {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StagedRun {
+    pub added: Option<String>,
     pub argv_head: Vec<String>,
     pub env: Vec<(String, String)>,
     pub inputs: Vec<String>,
@@ -149,6 +150,17 @@ impl StagedRun {
             }
         }
         Ok(argv)
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn get_argv(&self, scratch: &Path, module: &str, version: &str) -> Vec<String> {
+        let mut argv = self.argv_head.clone();
+        argv.push("-C".to_owned());
+        argv.push(scratch.join("out").to_string_lossy().into_owned());
+        argv.push("get".to_owned());
+        argv.push(format!("{module}/...@{version}"));
+        argv
     }
 
     #[must_use]
@@ -790,6 +802,16 @@ pub fn plan_configured(request: &Request<'_>) -> Result<BackendPlan, BackendErro
 }
 
 #[inline]
+pub fn plan_configured_edit(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    if request.set.ecosystem != Ecosystem::Cargo {
+        return plan_configured(request);
+    }
+    let planned = cargo::plan_edit(request)?;
+    let extra = resolver_env(request.workspace, request.head);
+    Ok(plan_with_env(planned, &extra))
+}
+
+#[inline]
 pub fn check_configured(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
     let (_, check) = backend_of(request, request.set.ecosystem.check_backend())?;
     let planned = check(request)?;
@@ -905,6 +927,7 @@ fn go_staged(request: &Request<'_>) -> Result<StagedRun, BackendError> {
     let mut inputs = set.manifests.clone();
     inputs.push(sum.clone());
     Ok(StagedRun {
+        added: None,
         argv_head: bazel(
             &pin_head,
             "run",
@@ -955,6 +978,7 @@ fn hex_staged(
     );
     argv_head.extend(packages.iter().cloned());
     Ok(StagedRun {
+        added: None,
         argv_head,
         env: Vec::new(),
         inputs,

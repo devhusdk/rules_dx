@@ -154,9 +154,10 @@ deletes any simulator that an interrupted or timed-out run left behind.
 
 Booting a simulator can take minutes, and it counts as test time. When
 `simulator_runtime` equals `os_version` and `device_type` is
-`iPhone 16`, the test runs in the simulator you already booted for
-[iOS tests](#ios-tests). Set this line, for example in your
-`user.bazelrc`:
+`iPhone 16`, the test runs in the simulator you created for
+[iOS tests](#ios-tests). It boots that simulator when it is shut down, and
+shuts it down again after the run. A run that times out leaves it booted. Set
+this line, for example in your `user.bazelrc`:
 
 ```text
 common --@rules_dx//apple:simulator_runtime=18.5
@@ -360,16 +361,11 @@ Create the simulator the tests run in. Its name must be
 `dx-template iPhone 16 iOS <runtime>`:
 
 ```sh
-udid=$(xcrun simctl create "dx-template iPhone 16 iOS 18.5" "iPhone 16" \
-    com.apple.CoreSimulator.SimRuntime.iOS-18-5)
+xcrun simctl create "dx-template iPhone 16 iOS 18.5" "iPhone 16" \
+    com.apple.CoreSimulator.SimRuntime.iOS-18-5
 ```
 
-The tests run without booting it. To run `apple_ios_app_test` in it too,
-boot it first:
-
-```sh
-xcrun simctl bootstatus "$udid" -b
-```
+The tests run without booting it. `apple_ios_app_test` boots it itself.
 
 Then run the test:
 

@@ -1,0 +1,11 @@
+load("@rules_dx//rego:defs.bzl", "rego_library")
+
+rego_library(
+    name = "plain",
+    srcs = [
+        "policy.rego",
+        "test_data.rego",
+        "test_policy.rego",
+    ],
+    visibility = ["//visibility:public"],
+)

@@ -378,6 +378,16 @@ python_extension(
 )
 ```
 
+`dx generate` does not know which module the extension provides. Name it in the
+root `BUILD.bazel` file, here for an extension in the folder `ext`:
+
+```starlark
+# gazelle:resolve python fast //ext:fast
+```
+
+Then run `dx generate --apply`. It adds the extension to the `deps` of each
+target that has `import fast`.
+
 The extension builds with the hermetic C++ toolchain, and the hermetic
 interpreter imports it. Hermetic means Bazel fetches a pinned copy, so
 nothing comes from the host. These compiler and platform pairs build it:

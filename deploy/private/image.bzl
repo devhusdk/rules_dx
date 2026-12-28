@@ -1,14 +1,16 @@
 """Builds an OCI image from one binary on a pinned distroless base."""
 
+load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@rules_oci//oci:defs.bzl", "oci_image_index", "oci_load")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
-load("@rules_pkg//pkg:providers.bzl", "PackageFilesInfo")
+load("@rules_pkg//pkg:providers.bzl", "PackageFilegroupInfo", "PackageFilesInfo", "PackageSymlinkInfo")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//core:platform.bzl", "msvc_crt_static_flag", "platform_labels")
 load("//core:resources.bzl", "dx_light_resources")
 load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//core/quality:sources.bzl", "single_target")
 load(":image_checks.bzl", "oci_image")
+load(":program_runfiles.bzl", "ProgramInfo", "program_aspect")
 load(":validate_image.bzl", "IMAGE_BASES", "IMAGE_DEFAULT_BASES", "IMAGE_LABEL_PLATFORMS", "IMAGE_RUNTIMES", "image_options_error")
 
 visibility(["//deploy/private/image_demo"])
@@ -83,21 +85,41 @@ def image_app_runfile(short_path, runtime_repo):
     """Returns whether a binary runfile goes in the app layer."""
     return not runtime_repo or not short_path.startswith("../" + runtime_repo + "/")
 
+def image_program_link(root, workspace, short_path, program):
+    """Returns the path in /app of a runfile that is the program, and the relative link from there to the program."""
+    path = paths.normalize("%s.runfiles/%s/%s" % (root, workspace, short_path))
+    return path, "../" * path.count("/") + program
+
+_ProgramLinksInfo = provider(
+    doc = "The runfiles of an image's binary that are the program itself.",
+    fields = {"links": "Dict of String to String: path in /app to the relative link target."},
+)
+
 def _for_platform_impl(ctx):
     binary = ctx.attr.binary[0]
     runfiles = binary[DefaultInfo].default_runfiles
-    if ctx.attr.runtime_repo:
-        runfiles = ctx.runfiles(
-            files = [f for f in runfiles.files.to_list() if image_app_runfile(f.short_path, ctx.attr.runtime_repo)],
-            symlinks = runfiles.symlinks,
-            root_symlinks = runfiles.root_symlinks,
-        )
-    else:
-        runfiles = ctx.runfiles().merge(runfiles)
-    return [DefaultInfo(
-        files = binary[DefaultInfo].files,
-        runfiles = runfiles,
-    )]
+    files = binary[DefaultInfo].files.to_list()
+    program = binary[ProgramInfo]
+    same = program.same if program.executable in files else []
+    kept = []
+    links = {}
+    for f in runfiles.files.to_list():
+        if f in same:
+            path, target = image_program_link(files[0].basename, ctx.workspace_name, f.short_path, program.executable.basename)
+            links[path] = target
+        elif image_app_runfile(f.short_path, ctx.attr.runtime_repo):
+            kept.append(f)
+    return [
+        DefaultInfo(
+            files = binary[DefaultInfo].files,
+            runfiles = ctx.runfiles(
+                files = kept,
+                symlinks = runfiles.symlinks,
+                root_symlinks = runfiles.root_symlinks,
+            ),
+        ),
+        _ProgramLinksInfo(links = links),
+    ]
 
 _for_platform = rule(
     implementation = _for_platform_impl,
@@ -105,6 +127,7 @@ _for_platform = rule(
     attrs = {
         "binary": attr.label(
             doc = "Binary built for the platform.",
+            aspects = [program_aspect],
             cfg = _platform_transition,
             mandatory = True,
         ),
@@ -113,6 +136,32 @@ _for_platform = rule(
             mandatory = True,
         ),
         "runtime_repo": attr.string(doc = "Canonical name of the managed runtime repository left out of the runfiles."),
+    },
+)
+
+def _program_links_impl(ctx):
+    links = ctx.attr.binary[_ProgramLinksInfo].links
+    return [
+        DefaultInfo(),
+        PackageFilegroupInfo(
+            pkg_dirs = [],
+            pkg_files = [],
+            pkg_symlinks = [
+                (PackageSymlinkInfo(attributes = {"mode": "0777"}, destination = path, target = target), ctx.label)
+                for path, target in links.items()
+            ],
+        ),
+    ]
+
+_program_links = rule(
+    implementation = _program_links_impl,
+    doc = "Links the program's paths in the runfiles to the one copy in /app.",
+    attrs = {
+        "binary": attr.label(
+            doc = "The binary built for the platform.",
+            mandatory = True,
+            providers = [_ProgramLinksInfo],
+        ),
     },
 )
 
@@ -310,9 +359,13 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 platform = label,
                 runtime_repo = Label(IMAGE_RUNTIMES[base][platform]).repo_name if base in IMAGE_RUNTIMES else "",
             )
+            _program_links(
+                name = name + "_links" + suffix,
+                binary = name + "_binary" + suffix,
+            )
             pkg_tar(
                 name = name + "_layer" + suffix,
-                srcs = [name + "_binary" + suffix],
+                srcs = [name + "_binary" + suffix, name + "_links" + suffix],
                 include_runfiles = True,
                 mode = "0755",
                 package_dir = "/app",

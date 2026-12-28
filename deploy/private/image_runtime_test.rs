@@ -178,6 +178,51 @@ mod tests {
     }
 
     #[test]
+    fn a_demo_image_holds_its_program_once() {
+        let mut checked = Vec::new();
+        for path in env_rootpaths("DX_IMAGES") {
+            let name = path.file_name().to_owned();
+            let (program, upstream) = match name.as_str() {
+                "image" | "image_static" => ("hello_rs", "hello_rs_upstream"),
+                "image_cc" => ("hello_cc", "hello_cc_upstream"),
+                "image_go" => ("hello_go", "hello_go_upstream_/hello_go_upstream"),
+                "image_node" => ("hello_node", "hello_node_upstream_/hello_node_upstream"),
+                "image_py" | "image_py_runtime" => ("hello_py", "hello_py_upstream"),
+                _ => continue,
+            };
+            let image = Image::read(&path.resolve());
+            let copy = format!("app/{program}");
+            assert!(
+                matches!(image.members.get(&copy), Some(Member::File(_))),
+                "{name}: no file {copy}"
+            );
+            for runfile in [program, upstream] {
+                let runfile =
+                    format!("app/{program}.runfiles/_main/deploy/private/image_demo/{runfile}");
+                let Some(Member::Link(target)) = image.members.get(&runfile) else {
+                    panic!("{name}: {runfile} is not a link");
+                };
+                let dir = runfile.rsplit_once('/').expect("a directory").0;
+                assert_eq!(from_dir(dir, target), copy, "{name}: {runfile}");
+            }
+            checked.push(name);
+        }
+        checked.sort();
+        assert_eq!(
+            checked,
+            [
+                "image",
+                "image_cc",
+                "image_go",
+                "image_node",
+                "image_py",
+                "image_py_runtime",
+                "image_static",
+            ]
+        );
+    }
+
+    #[test]
     fn a_dynamic_rust_binary_on_the_static_base_fails_the_build() {
         let scratch = dx_test_scratch::tempdir("image-runtime");
         let stamp = scratch.path().join("stamp");

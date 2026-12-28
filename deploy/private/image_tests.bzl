@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/modules:versions.bzl", "DOTNET_FRAMEWORK")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
-load(":image.bzl", "IMAGE_RUNTIME_LAYOUT", "image_app_runfile", "image_binary_name", "image_default_main", "image_entrypoint", "image_runtime_dest")
+load(":image.bzl", "IMAGE_RUNTIME_LAYOUT", "image_app_runfile", "image_binary_name", "image_default_main", "image_entrypoint", "image_program_link", "image_runtime_dest")
 load(":validate_image.bzl", "image_options_error")
 
 visibility("private")
@@ -17,6 +17,16 @@ def image_unit_tests(name):
         name = name,
         mode = "unit",
         checks = [
+            expect_equal(
+                "image_program_link links a runfile of the main repository",
+                image_program_link("hello", "_main", "app/hello_upstream", "hello"),
+                ("hello.runfiles/_main/app/hello_upstream", "../../../hello"),
+            ),
+            expect_equal(
+                "image_program_link links a runfile of another repository",
+                image_program_link("hello", "_main", "../tools/hello", "hello"),
+                ("hello.runfiles/tools/hello", "../../hello"),
+            ),
             expect_equal(
                 "image_binary_name reads the target name",
                 image_binary_name("//app:server"),

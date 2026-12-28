@@ -103,6 +103,11 @@ test("a relative link in the output stays relative", () => {
 		expect(files).toEqual({});
 		return;
 	}
+	if (process.platform === "win32" && stderr.includes("EPERM")) {
+		throw new Error(
+			`Windows refused to create a link. Turn on Developer Mode, or run Bazel with --test_env=DX_WINDOWS_SYMLINKS=off.\n${stderr}`,
+		);
+	}
 	expect(stderr).toBe("");
 	expect(status).toBe(0);
 	expect(files["d/f"]).toEqual({ text: "linked" });

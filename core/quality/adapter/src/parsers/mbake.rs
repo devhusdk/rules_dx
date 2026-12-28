@@ -1,6 +1,11 @@
-use super::common::{FileFinding, ParseError, as_text, code_name, known_native, unformatted_file};
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, digits, finding, known_native, unformatted_file,
+};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "mbake";
+
+const EXIT_ERRORS: i32 = 2;
 
 #[inline]
 pub fn parse_mbake(
@@ -13,6 +18,7 @@ pub fn parse_mbake(
     let err = as_text(TOOL, stderr)?;
 
     let mut dirty: Vec<&str> = Vec::new();
+    let mut failures: Vec<FileFinding> = Vec::new();
     for line in out.lines().chain(err.lines()) {
         let trimmed = line.trim_end();
         if trimmed.trim().is_empty()
@@ -28,8 +34,25 @@ pub fn parse_mbake(
             }
             continue;
         }
-        if is_advisory(files, trimmed) {
-            continue;
+        if let Some((file, number, rest)) = located(files, trimmed) {
+            if rest.starts_with("Warning: ") {
+                continue;
+            }
+            if let Some(message) = rest.strip_prefix("Error: ") {
+                failures.push(finding(
+                    TOOL,
+                    file,
+                    String::new(),
+                    message.to_owned(),
+                    ToolSeverity::Error,
+                    TextPosition {
+                        column: 1,
+                        line: number,
+                    },
+                    ColumnEncoding::Scalars,
+                ));
+                continue;
+            }
         }
         return Err(ParseError::shape(
             TOOL,
@@ -37,35 +60,41 @@ pub fn parse_mbake(
         ));
     }
 
-    let want = if dirty.is_empty() {
-        Some(0i32)
-    } else {
-        Some(1i32)
+    let is_expected = match code {
+        Some(0i32) => dirty.is_empty(),
+        Some(1i32) => !dirty.is_empty(),
+        Some(EXIT_ERRORS) => !failures.is_empty(),
+        _ => false,
     };
-    if code != want {
+    if !is_expected {
         return Err(ParseError::shape(
             TOOL,
             format!(
-                "unexpected exit {} with {} unformatted files",
+                "unexpected exit {} with {} unformatted files and {} errors",
                 code_name(code),
-                dirty.len()
+                dirty.len(),
+                failures.len()
             ),
         ));
     }
-    Ok(dirty
+    let mut findings: Vec<FileFinding> = dirty
         .into_iter()
         .map(|file| unformatted_file(TOOL, file))
-        .collect())
+        .collect();
+    findings.extend(failures);
+    Ok(findings)
 }
 
-fn is_advisory(files: &[&str], line: &str) -> bool {
-    files.iter().any(|file| {
-        line.strip_prefix(file)
-            .and_then(|rest| rest.strip_prefix(':'))
-            .and_then(|rest| rest.split_once(": Warning: "))
-            .is_some_and(|(number, _)| {
-                !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
-            })
+fn located<'input, 'line>(
+    files: &[&'input str],
+    text: &'line str,
+) -> Option<(&'input str, u64, &'line str)> {
+    files.iter().find_map(|file| {
+        let (number, rest) = text
+            .strip_prefix(file)?
+            .strip_prefix(':')?
+            .split_once(": ")?;
+        Some((*file, digits(number)?, rest))
     })
 }
 
@@ -99,6 +128,73 @@ mod tests {
         let out = "/w/b.mk:3: Warning: Missing final newline\n";
         let actual = parse_mbake(out.as_bytes(), b"", Some(0i32), &FILES).expect("ok");
         assert!(actual.is_empty(), "{actual:?}");
+    }
+
+    #[test]
+    fn an_error_with_a_line_is_a_finding_beside_the_unformatted_files() {
+        const DUPLICATE: &str = "Duplicate target 'all' defined at lines 2 and 5. Second definition will override the first.";
+        const NO_TAB: &str = "Missing required tab separator in recipe line";
+        let cases = [
+            (
+                format!("/w/Makefile:5: Error: {DUPLICATE}\n"),
+                2i32,
+                vec![("/w/Makefile", 5u64, DUPLICATE)],
+            ),
+            (
+                format!("/w/sp ace/c.mk:2: Error: {NO_TAB}\nWould reformat: /w/sp ace/c.mk\n"),
+                1i32,
+                vec![
+                    ("/w/sp ace/c.mk", 0u64, "file is not formatted"),
+                    ("/w/sp ace/c.mk", 2u64, NO_TAB),
+                ],
+            ),
+            (
+                format!(
+                    "/w/Makefile:5: Error: {DUPLICATE}\nWould reformat: /w/b.mk\n\nSummary: Processed 3 files\n\u{2713} Files would be reformatted\n"
+                ),
+                2i32,
+                vec![
+                    ("/w/b.mk", 0u64, "file is not formatted"),
+                    ("/w/Makefile", 5u64, DUPLICATE),
+                ],
+            ),
+            (
+                format!("/w/b.mk:2: Error: {NO_TAB}\n"),
+                0i32,
+                vec![("/w/b.mk", 2u64, NO_TAB)],
+            ),
+        ];
+        for (out, code, want) in cases {
+            let found = parse_mbake(out.as_bytes(), b"", Some(code), &FILES).expect("ok");
+            let got: Vec<(&str, u64, &str)> = found
+                .iter()
+                .map(|item| {
+                    (
+                        item.file.as_str(),
+                        item.finding.start.line,
+                        item.finding.message.as_str(),
+                    )
+                })
+                .collect();
+            assert_eq!(got, want, "{out}");
+        }
+    }
+
+    #[test]
+    fn an_error_without_a_line_or_with_the_wrong_exit_stays_a_failure() {
+        for (out, code) in [
+            ("/w/Makefile: Error: Error in rule phony: boom\n", 2i32),
+            ("/w/Makefile:x: Error: boom\n", 2i32),
+            ("/w/other.mk:2: Error: boom\n", 2i32),
+            ("/w/Makefile:2: Error: boom\nFatal error: boom\n", 2i32),
+            ("/w/Makefile:2: Error: boom\n", 1i32),
+            ("/w/Makefile:2: Error: boom\n", 3i32),
+        ] {
+            assert!(
+                parse_mbake(out.as_bytes(), b"", Some(code), &FILES).is_err(),
+                "{out}"
+            );
+        }
     }
 
     #[test]

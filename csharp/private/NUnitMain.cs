@@ -7,7 +7,10 @@ namespace RulesDx
             string[] all = new string[args.Length + 1];
             all[0] = "--noresult";
             args.CopyTo(all, 1);
-            return new NUnitLite.AutoRun(typeof(NUnitMain).Assembly).Execute(all);
+            System.AppContext.SetSwitch("RulesDx.TestsRunning", true);
+            int status = new NUnitLite.AutoRun(typeof(NUnitMain).Assembly).Execute(all);
+            System.AppContext.SetSwitch("RulesDx.TestsRunning", false);
+            return status;
         }
     }
 }

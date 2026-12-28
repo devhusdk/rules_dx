@@ -17,6 +17,7 @@ mod tests {
             )
             .env("GITHUB_OUTPUT", work.join("output"))
             .env("GITHUB_SHA", "abc")
+            .env("ONLY", "")
             .env("REPO", "two")
             .env("RUNNER_TEMP", work.join("temp"))
             .run_output()

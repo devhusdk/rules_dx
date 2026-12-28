@@ -34,6 +34,7 @@ single_version_override(
         "//patches:rules_rs/nested_path_dependencies.patch",
         "//patches:rules_rs/registered_toolchains_lazy.patch",
         "//patches:rules_rs/path_dependency_aliases.patch",
+        "//patches:rules_rs/crate_build_paths.patch",
     ],
     version = "0.2.7",
 )

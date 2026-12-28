@@ -63,6 +63,7 @@ use dx_adopt::dependency_sets::{DependencySet, Registry, ResolvedSet};
 use dx_audit::locks::GoBuilds;
 use dx_audit::outcome;
 use dx_audit::outcome::AuditReport;
+use dx_ecosystems::Ecosystem;
 use dx_error::code::ErrorCode;
 use dx_error::{DxError, EXIT_FAILURE};
 use dx_exec_core::audit_policy;
@@ -159,7 +160,16 @@ fn load_audit(
     let owned: BTreeSet<&str> = registry
         .sets
         .iter()
-        .flat_map(|set| set.locks.iter().chain(&set.manifests))
+        .flat_map(|set| {
+            let read_with_lock = if set.ecosystem == Ecosystem::Npm {
+                1
+            } else {
+                set.manifests.len()
+            };
+            set.locks
+                .iter()
+                .chain(set.manifests.iter().take(read_with_lock))
+        })
         .chain(&members)
         .map(String::as_str)
         .collect();

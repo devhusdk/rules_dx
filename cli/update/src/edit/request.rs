@@ -478,7 +478,7 @@ impl UpdateRequest {
         let place = self
             .configured
             .as_ref()
-            .filter(|set| set.kind == ConfiguredKind::Cargo)
+            .filter(|set| set.kind.grammar().spans_manifests())
             .map_or_else(
                 || {
                     if self.set == UpdateSet::Cargo && self.manifest.is_none() {
@@ -487,7 +487,12 @@ impl UpdateRequest {
                         self.target_manifest().to_owned()
                     }
                 },
-                |set| format!("every manifest of set {} that declares the crate", set.name),
+                |set| {
+                    format!(
+                        "every manifest of set {} that declares the package",
+                        set.name
+                    )
+                },
             );
         format!(
             "Widen {} to {} in {place} ({through})",

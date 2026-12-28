@@ -173,7 +173,7 @@ def _llvm():
                 target_os,
                 target_cpu,
                 _STAGE0,
-                "@llvm//toolchain:{}_{}_cc_toolchain".format(exec_os, exec_cpu),
+                "{}:{}_{}_cc_toolchain".format("@dx_cc_toolchains//linux" if target_os == "linux" else "@llvm//toolchain", exec_os, exec_cpu),
             ))
     return sorted(entries, key = lambda e: e.name)
 
@@ -227,3 +227,12 @@ def cc_hub_bootstrap():
     """Returns the BUILD file of the hub's bootstrap package, which nothing registers."""
     entries = cc_hub_bootstrap_entries()
     return _build([e.name for e in entries], entries)
+
+def cc_hub_linux():
+    """Returns the BUILD file of the hub's package with the LLVM toolchains for Linux targets."""
+    return """load("{}", "linux_toolchains")
+
+package(default_visibility = ["//visibility:public"])
+
+linux_toolchains(name = "linux")
+""".format(Label("//cc/private/toolchain/linux:toolchains.bzl"))

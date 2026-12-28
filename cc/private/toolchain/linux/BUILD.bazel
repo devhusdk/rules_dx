@@ -1,0 +1,15 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":toolchains.bzl", "linux_resource_directories")
+
+linux_resource_directories()
+
+module_srcs(name = "module_srcs")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "toolchains.bzl",
+    ],
+)

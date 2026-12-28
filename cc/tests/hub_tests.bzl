@@ -97,6 +97,8 @@ def _expected(selection, os, cpu, target):
         return "@apple_support//toolchain"
     if target.variant == "msvc":
         return "//cc/private/toolchain/clang_cl:%s_%s_cc_toolchain" % (os, cpu)
+    if target.os == "linux" and (target.os, target.cpu) in SUPPORTED_TARGETS:
+        return "@dx_cc_toolchains//linux:%s_%s_cc_toolchain" % (os, cpu)
     if (target.os, target.cpu) in SUPPORTED_TARGETS:
         return "@llvm//toolchain:%s_%s_cc_toolchain" % (os, cpu)
     return None

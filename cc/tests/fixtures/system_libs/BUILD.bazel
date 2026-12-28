@@ -1,0 +1,50 @@
+load("//cc:defs.bzl", "cc_library", "cc_test")
+load("//core:defs.bzl", "starlark_library")
+load("//core:platform_key.bzl", "on_windows")
+
+package(default_testonly = True)
+
+_NOT_WINDOWS = on_windows(
+    ["@platforms//:incompatible"],
+    [],
+)
+
+cc_library(
+    name = "worker",
+    srcs = ["worker.cc"],
+    hdrs = ["worker.h"],
+)
+
+cc_test(
+    name = "worker_test",
+    srcs = ["worker_test.cc"],
+    deps = [":worker"],
+)
+
+cc_library(
+    name = "posix",
+    srcs = ["posix.c"],
+    hdrs = ["posix.h"],
+    target_compatible_with = _NOT_WINDOWS,
+)
+
+cc_test(
+    name = "posix_test",
+    srcs = ["posix_test.c"],
+    target_compatible_with = _NOT_WINDOWS,
+    deps = [":posix"],
+)
+
+cc_test(
+    name = "posix_static_test",
+    srcs = ["posix_test.c"],
+    linkstatic = True,
+    target_compatible_with = _NOT_WINDOWS,
+    deps = [":posix"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)

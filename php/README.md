@@ -162,8 +162,8 @@ assertion, these fail the test:
 
 The `failOn` settings of a `config` file do not change this. Its `beStrictAbout`
 settings do count. To allow tests without assertions, set
-`beStrictAboutTestsThatDoNotTestAnything="false"` in your `phpunit.xml` and name
-that file as `config`:
+`beStrictAboutTestsThatDoNotTestAnything="false"` in your `phpunit.xml`.
+`dx generate` names that file as `config`:
 
 ```python
 php_test(
@@ -174,7 +174,7 @@ php_test(
 )
 ```
 
-`dx generate` keeps the `config` you set.
+`dx generate` keeps a `config` you set that names another file.
 
 The pinned PHPUnit does not read annotations in comments, such as
 `@dataProvider`, `@depends` or `@test`. A test that gets its arguments from an
@@ -260,6 +260,9 @@ deprecation is missing.
   names a `bootstrap` script, each `php_test` gets it as `bootstrap`, and the
   library that lists the script as a dep. Without such a file, a `bootstrap`
   you set yourself stays.
+- Each `php_test` gets the nearest of those files as `config`. A test in another
+  package uses it through the `phpunit_config` filegroup next to the file. A
+  `config` you set yourself stays.
 - A new library in another directory that `autoload-dev` names is also
   `testonly`.
 - When `autoload-dev.files` names a file outside a test directory and the
@@ -341,7 +344,7 @@ php_binary(
 )
 ```
 
-Give a feature test the same folders, and set its `config` to `phpunit.xml`.
+Give a feature test the same folders. `dx generate` sets its `config`.
 
 The files of a program are read-only. Set `LARAVEL_STORAGE_PATH` to a folder
 that Laravel can write. Set `APP_SERVICES_CACHE`, `APP_PACKAGES_CACHE`,
@@ -419,8 +422,7 @@ php_library(
 ```
 
 Add each package that `config/bundles.php` or a YAML file names to `deps`. Then
-add `":project",  # keep` to the `deps` of each kernel test, and set its `config`
-to `phpunit.dist.xml`.
+add `":project",  # keep` to the `deps` of each kernel test.
 
 - The files of a program are read-only. Set `APP_CACHE_DIR`, `APP_BUILD_DIR`,
   `APP_SHARE_DIR` and `APP_LOG_DIR` to folders that Symfony can write.

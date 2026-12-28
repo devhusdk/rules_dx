@@ -5,6 +5,7 @@ php_test(
     name = "feature_test",
     srcs = ["FeatureTest.php"],
     bootstrap = "//slim:tests/bootstrap.php",
+    config = "//slim:phpunit_config",
     deps = ["//slim:slim_test_support"],
 )
 

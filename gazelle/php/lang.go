@@ -211,7 +211,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return slices.Concat(pkg.packageLibrary(args, kinds, libName, library), pkg.supportLibrary(args, kinds, libName, support, len(library) > 0))
 		},
 		Test: func(src string) (common.PlannedRule, error) {
-			return planTest(args, src, pkg.testNames[src])
+			return planTest(args, src, pkg.testNames[src], rep)
 		},
 		Programs: func() ([]common.PlannedRule, error) {
 			return pkg.planPrograms(args, kinds)
@@ -222,6 +222,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	result = pkg.withAutoloadLibraries(args, kinds, result, rep)
 	planGeneratedData(args, kinds, result.Gen, rep)
+	planConfig(args, &result, rep)
 	return result
 }
 

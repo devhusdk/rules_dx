@@ -752,9 +752,10 @@ func TestGenerateReportsUnreadableAutoloadFiles(t *testing.T) {
 
 func TestGenerateReadsThePHPUnitConfig(t *testing.T) {
 	build := `php_test(name = "a_test", srcs = ["ATest.php"], bootstrap = "own.php")`
-	for name, tc := range map[string]struct{ config, want, failure string }{
+	for name, tc := range map[string]struct{ config, want, set, failure string }{
 		"no config keeps the attribute":     {want: "own.php"},
-		"a config without a bootstrap wins": {config: "<phpunit/>"},
+		"a config without a bootstrap wins": {config: "<phpunit/>", set: "//:phpunit_config"},
+		"a config in its declared encoding": {config: "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><!-- caf\xe9 --><phpunit/>", set: "//:phpunit_config"},
 		"a broken config fails":             {config: "<phpunit", failure: "phpunit.xml"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -781,6 +782,9 @@ func TestGenerateReadsThePHPUnitConfig(t *testing.T) {
 			}
 			if got := result.Gen[0].AttrString(bootstrapAttr); got != tc.want {
 				t.Errorf("bootstrap = %s, want %s", got, tc.want)
+			}
+			if got := result.Gen[0].AttrString("config"); got != tc.set {
+				t.Errorf("config = %s, want %s", got, tc.set)
 			}
 		})
 	}

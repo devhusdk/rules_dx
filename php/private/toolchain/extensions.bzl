@@ -45,16 +45,16 @@ def _php_impl(mctx):
             strip_prefix = pin["strip_prefix"],
             urls = pin["urls"],
         )
-    for name, pin, marker, patches in [
-        ("dx_php_fuzzer", tools["php_fuzzer"], "src/Fuzzer.php", [Label("//patches:php_fuzzer/test_runner.patch")]),
-        ("dx_php_fuzzer_getopt", tools["php_fuzzer_getopt"], "src/GetOpt.php", []),
-        ("dx_php_fuzzer_interceptor", tools["php_fuzzer_interceptor"], "src/Interceptor.php", []),
-        ("dx_php_fuzzer_parser", tools["php_fuzzer_parser"], "lib/PhpParser/Node.php", []),
+    for name, pin, marker in [
+        ("dx_php_fuzzer", tools["php_fuzzer"], "src/Fuzzer.php"),
+        ("dx_php_fuzzer_getopt", tools["php_fuzzer_getopt"], "src/GetOpt.php"),
+        ("dx_php_fuzzer_interceptor", tools["php_fuzzer_interceptor"], "src/Interceptor.php"),
+        ("dx_php_fuzzer_parser", tools["php_fuzzer_parser"], "lib/PhpParser/Node.php"),
     ]:
         pinned_archive(
             name = name,
             files = {"BUILD.bazel": fuzz_build(marker)},
-            patches = patches,
+            patches = [Label(patch) for patch in pin.get("patches", [])],
             required = [marker],
             sha256 = pin["sha256"],
             strip_prefix = pin["strip_prefix"],

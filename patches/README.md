@@ -32,6 +32,10 @@ When the upstream fix is in a release rules_dx uses, delete the patch file and i
 
 A fix that belongs upstream is always a patch here, never rules_dx code. Only code that doesn't belong upstream goes in rules_dx itself.
 
+## Patch a Python package
+
+Put the patch in `patches/<package>/` with the same two header lines, and add its label to the `post_install_patches` of a `dx_quality_uv.override_package` tag in `MODULE.bazel`. The patch changes files of the installed package, with paths like `a/ansible/plugins/list.py`. It can't add or remove the files that the package ships.
+
 ## rules_rs and rules_rust
 
 rules_rs fetches the `rules_rust` repository from its fork,

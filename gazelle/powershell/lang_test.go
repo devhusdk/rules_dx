@@ -107,6 +107,47 @@ func TestGenerateLibraryShipsDotSourcedHelpers(t *testing.T) {
 	}
 }
 
+func TestGenerateFollowsSymlinksInADotSourcedFolder(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "pkg", "greet")
+	regular := treetest.Write(t, dir, map[string]string{
+		"Greet.psm1":        "Get-ChildItem $PSScriptRoot/Public/*.ps1 | ForEach-Object { . $_ }\n",
+		"BUILD.bazel":       "",
+		"shared/Linked.ps1": "function Get-Linked { 'hi' }\n",
+		"Public/Plain.ps1":  "function Get-Plain { 'hi' }\n",
+		"Root.ps1":          "function Get-Root { 'hi' }\n",
+	})
+	if err := os.Symlink(filepath.Join(dir, "shared", "Linked.ps1"), filepath.Join(dir, "Public", "Linked.ps1")); err != nil {
+		t.Fatal(err)
+	}
+	c := &config.Config{RepoRoot: root}
+	lang := NewLanguage()
+	result := lang.GenerateRules(language.GenerateArgs{Config: c, Dir: dir, Rel: "pkg/greet", RegularFiles: regular})
+	if common.MustAs[*pwshLang](lang).Failed() {
+		t.Fatal("generation failed")
+	}
+	if got, want := names(result), "powershell_library:greet:Greet.psm1+Public/Linked.ps1+Public/Plain.ps1"; got != want {
+		t.Fatalf("rules = %s, want %s", got, want)
+	}
+}
+
+func TestGenerateFailsOnADotSourcedFolderItCannotRead(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "pkg", "greet")
+	regular := treetest.Write(t, dir, map[string]string{
+		"Greet.psm1": "Get-ChildItem $PSScriptRoot/Public/*.ps1 | ForEach-Object { . $_ }\n",
+	})
+	loop := filepath.Join(dir, "Public")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	lang := NewLanguage()
+	lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: dir, Rel: "pkg/greet", RegularFiles: regular})
+	if !common.MustAs[*pwshLang](lang).Failed() {
+		t.Fatal("generation passed without the folder's scripts")
+	}
+}
+
 func TestGenerateFixtureLibraryIsTestonly(t *testing.T) {
 	result := generateArgs(t, NewLanguage(), "tests/fixtures/greet", nil, greetPackage)
 	if !result.Gen[0].AttrBool("testonly") || result.Gen[1].Attr("testonly") != nil {

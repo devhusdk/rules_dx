@@ -91,7 +91,8 @@ func (a *adopter) read(r *rule.Rule, files []common.SourceFile) common.SourceImp
 		for i := 0; i < len(files); i++ {
 			script := parseFile(files[i])
 			if isModuleFile(files[i].Name) {
-				for _, name := range loadedScripts(a.args, files[i].Name, script, a.rep) {
+				loaded, _ := loadedScripts(a.args, files[i].Name, script, a.rep)
+				for _, name := range loaded {
 					if !listed[name] && a.free(name) {
 						join(name)
 					}

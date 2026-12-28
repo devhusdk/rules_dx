@@ -1,5 +1,6 @@
 """Builds each prebuilt tool's shipped bytes in one fixed configuration, beside its source bundle, licence texts and SOURCE manifest."""
 
+load("@dart_analyzer_source_files_upstream//:source_packages.bzl", DART_ANALYZER_KEY = "SOURCE_KEY")
 load("@dx_prebuilt//:prebuilt.bzl", "PREBUILT")
 load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES_KEY")
 load("@package_metadata//providers:package_metadata_info.bzl", "PackageMetadataInfo")
@@ -43,6 +44,10 @@ FAMILIES = {
 }
 
 ARCHIVE_BUILDS = {
+    "dart_analyzer": struct(
+        key = DART_ANALYZER_KEY,
+        src = ":dart_analyzer",
+    ),
     "flang_rt": struct(
         key = FLANG_RT["sha256"],
         src = ":flang_rt",

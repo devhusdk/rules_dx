@@ -141,6 +141,37 @@ path. Write other test rules by hand.
 
 ## Program
 
+### Start an application
+
+`erlang_binary` starts an app, such as a Cowboy server, with all its
+dependencies. It runs until the app stops or you press Ctrl+C twice. Write it
+yourself: `dx generate` does not add one.
+
+```starlark
+load("@rules_dx//erlang:defs.bzl", "erlang_binary")
+
+erlang_binary(
+    name = "server",
+    app = ":kv",
+    sys_config = "config/sys.config",
+)
+```
+
+```sh
+dx run //:server
+```
+
+- The app needs a module that starts it: `mod` in the `.app.src`, or
+  `app_module` on the `erlang_app`.
+- `sys_config` is the file that `{shell, [{config, ...}]}` in `rebar.config`
+  names. Leave it out when you have none.
+- `dx run` starts the app in the directory of its `BUILD.bazel`.
+- Arguments after `--` are in `init:get_plain_arguments()`.
+- Set variables with `env`, or pass on your own with `env_inherit`.
+- Restart it after a code change.
+
+### Build an escript
+
 To build a command-line program, wrap the application in an escript:
 
 ```starlark

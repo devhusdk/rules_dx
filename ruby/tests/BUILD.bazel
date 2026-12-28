@@ -64,6 +64,14 @@ starlark_test(
                 "rspec",
             ],
         ),
+        expect_equal(
+            "Bundler keeps the shim that the install leaves in place",
+            executable_names([[
+                "bundle",
+                "bundler",
+            ]]),
+            ["bundle"],
+        ),
     ],
     mode = "unit",
 )

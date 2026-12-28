@@ -14,6 +14,8 @@ _CACHE = "vendor/cache"
 
 _BINSTUBS = "bin/private"
 
+_SHIM_THE_INSTALL_DELETES = "bundler"
+
 _CRATE_URL = "https://static.crates.io/crates/{name}/{name}-{version}.crate"
 
 _RUNTIME_ENV = {"BUNDLE_FROZEN": "true"}
@@ -84,8 +86,8 @@ def _contents(rctx, full_name):
     )
 
 def executable_names(listings):
-    """The sorted bin shim names of the gem executables listed per gem, each once, as bin/ and exe/ or two gems may share a name."""
-    return sorted({name: True for listing in listings for name in listing}.keys())
+    """The sorted bin shim names of the gem executables listed per gem, each once, as bin/ and exe/ or two gems may share a name, without the shim the install deletes."""
+    return sorted({name: True for listing in listings for name in listing if name != _SHIM_THE_INSTALL_DELETES}.keys())
 
 def _rust_crates(packages, contents):
     """Returns the download of each crate that the gems with a Rust extension pin, by its path."""
@@ -110,21 +112,22 @@ def _ruby_gems_impl(rctx):
     packages = sorted(lock["packages"], key = lambda package: package["name"])
     name = rctx.original_name
     bundler = "bundler-" + _BUNDLER["version"]
-    downloads = [_download(_BUNDLER, bundler)]
+    downloads = {bundler: _download(_BUNDLER, bundler)}
     full_names = []
     for package in packages:
         if len(package.get("archives", [])) != 1:
             fail("gem %s needs exactly one archive in the lock" % package["name"])
         full_name = "%s-%s" % (package["name"], package["version"])
         full_names.append(full_name)
-        downloads.append(_download(package["archives"][0], full_name))
-    fetch_files(rctx, downloads)
+        downloads[full_name] = _download(package["archives"][0], full_name)
+    fetch_files(rctx, downloads.values())
     contents = [_contents(rctx, full_name) for full_name in full_names]
     rctx.delete("_unpacked")
     crates = _rust_crates(packages, contents)
     fetch_files(rctx, [crates[path] for path in sorted(crates)])
-    gems = [":" + full_name for full_name in full_names + [bundler]]
-    fragments = ["rb_gem(\n    name = %r,\n    gem = %r,\n)\n" % (full_name, _gem_path(full_name)) for full_name in full_names]
+    locked_gems = [full_name for full_name in full_names if full_name != bundler]
+    gems = [":" + full_name for full_name in locked_gems + [bundler]]
+    fragments = ["rb_gem(\n    name = %r,\n    gem = %r,\n)\n" % (full_name, _gem_path(full_name)) for full_name in locked_gems]
     fragments.append("rb_gem_install(\n    name = %r,\n    gem = %r,\n)\n" % (bundler, _gem_path(bundler)))
     native_gems = json.decode(rctx.attr.native_gems)
     for package, gem in zip(packages, contents):

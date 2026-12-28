@@ -142,19 +142,21 @@ libstdc++ links statically. cgo does not work on WebAssembly.
 
 #### Windows
 
-Windows builds use the MSVC ABI, and cgo needs the MinGW (GNU) ABI. To use cgo,
-add this line to `.bazelrc`:
+cgo works on Windows x86_64 and arm64 with no setup.
+
+Your other targets use the MSVC ABI, and cgo needs the MinGW (GNU) ABI. So Go
+targets, and their C, C++ and Rust dependencies, build for Windows with MinGW.
+The first build on Windows compiles the MinGW runtime libraries once.
+
+To keep MSVC for Go targets, add this line to `.bazelrc`. `cgo = True` then
+fails on Windows:
 
 ```text
-common --@rules_dx//go:windows_cgo
+common --@rules_dx//go:windows_cgo=False
 ```
 
-Go targets and their C and C++ dependencies then build for Windows with MinGW,
-on x86_64 and arm64. Your other targets still use the MSVC ABI. A build for
-Windows from Linux or macOS uses MinGW without this line.
-
-This line works with the rules_dx Windows platforms. A platform of your own
-uses the MinGW ABI unless it sets `@llvm//constraints/windows/abi:msvc`.
+This applies to the rules_dx Windows platforms. A platform of your own uses the
+MinGW ABI unless it sets `@llvm//constraints/windows/abi:msvc`.
 
 #### C toolchain
 

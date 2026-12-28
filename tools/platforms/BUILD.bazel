@@ -4,7 +4,7 @@ load("//core:platform_key.bzl", "platform_constraints", "platform_name")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
-load(":defs.bzl", "HOST_PLATFORM", "WINDOWS_MSVC_HOST_CONSTRAINTS")
+load(":defs.bzl", "HOST_PLATFORM", "WINDOWS_MINGW_CONSTRAINTS", "WINDOWS_MSVC_HOST_CONSTRAINTS")
 load(":exec_platform_tests.bzl", "exec_platform_tests")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
@@ -19,6 +19,13 @@ platform(
 platform(
     name = "host",
     parents = ["@platforms//host"],
+)
+
+platform(
+    name = "windows_mingw_host",
+    constraint_values = WINDOWS_MINGW_CONSTRAINTS,
+    parents = ["@platforms//host"],
+    required_settings = ["@llvm//toolchain:runtimes_all"],
 )
 
 alias(
@@ -44,6 +51,15 @@ alias(
         constraint_values = PLATFORMS[name]["constraints"] + (WINDOWS_MSVC_HOST_CONSTRAINTS if PLATFORMS[name]["os"] == "windows" else []),
     )
     for name in HOST_PLATFORMS
+]
+
+[
+    platform(
+        name = name + "_mingw",
+        constraint_values = PLATFORMS[name]["constraints"] + WINDOWS_MINGW_CONSTRAINTS,
+    )
+    for name in HOST_PLATFORMS
+    if PLATFORMS[name]["os"] == "windows"
 ]
 
 [

@@ -1087,3 +1087,58 @@ fn generate_without_apply_names_the_first_lock_of_each_folder() {
     );
     assert!(!harness.workspace.join("one").join(lock).exists());
 }
+
+#[test]
+fn generate_refreshes_a_pnpm_lock_that_lacks_a_declared_package() {
+    let manifest = "{\"packageManager\": \"pnpm@9.1.0\", \"dependencies\": {\"a\": \"1.0.0\", \"b\": \"1.0.0\"}}";
+    let module = "module(name = \"app\")\nnpm = use_extension(\"@rules_dx//javascript:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//web:pnpm-lock.yaml\")\nuse_repo(npm, \"npm\")\n";
+    let locked = |names: &[&str]| {
+        let mut entries = String::new();
+        let mut packages = String::new();
+        for name in names {
+            writeln!(
+                entries,
+                "      {name}: {{specifier: 1.0.0, version: 1.0.0}}"
+            )
+            .expect("write");
+            writeln!(packages, "  {name}@1.0.0: {{}}").expect("write");
+        }
+        format!(
+            "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n{entries}packages:\n{packages}snapshots:\n{packages}"
+        )
+    };
+    let lock = format!("web/{}", Ecosystem::Npm.lockfile());
+    let pending = format!("{lock} has no entry for b; run dx generate --apply");
+    for (names, stale) in [(vec!["a"], true), (vec!["a", "b"], false)] {
+        for (mode, args) in [
+            ("check", vec!["generate"]),
+            ("default", vec!["generate", "--apply"]),
+        ] {
+            let mut harness = Harness::new("generate-stale-pnpm-lock");
+            harness.write_source("MODULE.bazel", module);
+            harness.write_source("BUILD.bazel", "");
+            harness.write_source("web/BUILD.bazel", "");
+            harness.write_source(&format!("web/{}", manifest_of(Ecosystem::Npm)), manifest);
+            harness.write_source(&lock, &locked(&names));
+            harness.intended = Some(intended_witness(mode, true, "", ""));
+            let (_, out, err) = harness.run(&args);
+            let web = harness.workspace.join("web").display().to_string();
+            let pnpm = backend::pnpm_label();
+            let install = bazel_argv(
+                "run",
+                &[],
+                &[&pnpm, "--", "--dir", &web, "install", "--lockfile-only"],
+            );
+            assert_eq!(
+                harness.build_argv.borrow().contains(&install),
+                stale && mode == "default",
+                "{mode} {names:?} {out}{err}"
+            );
+            assert_eq!(
+                dx_notes(&err).contains(&pending.as_str()),
+                stale && mode == "check",
+                "{mode} {names:?} {out}{err}"
+            );
+        }
+    }
+}

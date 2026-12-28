@@ -143,6 +143,7 @@ An unreported source is a problem when it is in a package of your scope. With `/
 - C and C++ headers, and TypeScript `.d.ts` files.
 - Rust and Go files without functions.
 - Rust code under a `cfg` that is false on this platform, and module files that every `mod` line puts under such a `cfg`. Measure those on the other platform.
+- Go files that a `//go:build` line or a file name ending such as `_windows.go` leaves out on this platform. A file whose build line depends on another tag, such as your own, is still a problem.
 
 ### Changed lines
 

@@ -134,7 +134,18 @@ fn run_reported_on(
 ) -> Reported {
     let mut words = argv.to_vec();
     words.push("--output=json");
-    let (code, out, _err) = run_on(&words, runner, audit_today, setup);
+    let (code, out, _err) = run_on(&offline_security(&words), runner, audit_today, setup);
+    reported(code, &out)
+}
+
+pub(super) fn run_reported_online(
+    argv: &[&str],
+    runner: &AuditRunner,
+    setup: &dyn Fn(&Harness),
+) -> Reported {
+    let mut words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
+    words.push("--output=json".to_owned());
+    let (code, out, _err) = run_on(&words, runner, TEST_AUDIT_TODAY, setup);
     reported(code, &out)
 }
 
@@ -332,7 +343,7 @@ pub(super) fn run_with(
     runner: &AuditRunner,
     setup: &dyn Fn(&Harness),
 ) -> (i32, String, String) {
-    run_on(argv, runner, TEST_AUDIT_TODAY, setup)
+    run_on(&offline_security(argv), runner, TEST_AUDIT_TODAY, setup)
 }
 
 pub(super) fn manifest_of(ecosystem: Ecosystem) -> &'static str {
@@ -456,8 +467,18 @@ pub(super) fn write_hubs(harness: &Harness) {
     }
 }
 
+pub(super) fn offline_security(argv: &[&str]) -> Vec<String> {
+    let mut words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
+    if words.first().is_some_and(|verb| verb == "security")
+        && !words.iter().any(|word| word == "--offline")
+    {
+        words.insert(1, "--offline".to_owned());
+    }
+    words
+}
+
 fn run_on(
-    argv: &[&str],
+    argv: &[String],
     runner: &AuditRunner,
     audit_today: &str,
     setup: &dyn Fn(&Harness),
@@ -466,8 +487,7 @@ fn run_on(
     use dx_plan::args::parse;
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let id = COUNTER.fetch_add(1, Ordering::SeqCst);
-    let words: Vec<String> = argv.iter().map(|word| (*word).to_owned()).collect();
-    let invocation = parse(&words).expect("parse");
+    let invocation = parse(argv).expect("parse");
     let mut harness = Harness::new(&format!(
         "audit-live-{}-{}-{}",
         thread::current().name().unwrap_or("test").replace(':', "_"),
@@ -576,16 +596,16 @@ pub(super) fn write_npm_locks(harness: &Harness) {
 
 pub(super) fn write_advisory(harness: &Harness, set: &str, json: &str) {
     let family = advisory::advisory_family(set).expect("supported set needs a family");
-    write_cached(harness, family, TEST_AUDIT_TODAY, json);
+    write_cached(harness, family, json);
 }
 
-pub(super) fn write_cached(harness: &Harness, family: &str, date: &str, json: &str) {
-    harness.write_source(&format!(".cache/dx/advisory/{date}/{family}.json"), json);
+pub(super) fn write_cached(harness: &Harness, family: &str, json: &str) {
+    harness.write_source(&format!(".cache/dx/advisory/{family}.json"), json);
 }
 
 fn yanked_rel(key: &str) -> String {
     let family = advisory::yanked_family(key).expect("a set with yanked versions");
-    format!(".cache/dx/advisory/{TEST_AUDIT_TODAY}/{family}.json")
+    format!(".cache/dx/advisory/{family}.json")
 }
 
 fn edit_yanked(
@@ -648,7 +668,7 @@ pub(super) fn audit_live_missing_yanked_data_is_never_clean() {
         let mut argv = vec!["security"];
         argv.extend_from_slice(extra);
         argv.push("//cc/private/tools/context:hello");
-        run_reported(&argv, &AuditRunner::clean(), &|harness| {
+        run_reported_online(&argv, &AuditRunner::clean(), &|harness| {
             write_cargo_lock(harness);
             write_advisory(harness, "cargo", "[]");
             harness.write_source(&yanked_rel("cargo"), "{}");
@@ -664,12 +684,14 @@ pub(super) fn audit_live_missing_yanked_data_is_never_clean() {
         set: "cargo".to_owned(),
         detail: format!(
             "{} has no yanked-version data for serde",
-            advisory::day_dir(&workspace.borrow(), TEST_AUDIT_TODAY)
-                .join(format!(
+            advisory::cache_path(
+                &workspace.borrow(),
+                &format!(
                     "{}.json",
                     advisory::yanked_family("cargo").expect("a set with yanked versions")
-                ))
-                .display()
+                )
+            )
+            .display()
         ),
     };
     assert_eq!(
@@ -699,7 +721,7 @@ pub(super) fn audit_live_clean_runs_gitleaks_and_exits_zero() {
         (code, out.as_str(), err.as_str()),
         (
             0i32,
-            "Running audit security for //...\naudit security: clean\ndx security/license: 1 clean, 0 failed\n",
+            "Running audit security for //... (offline, cache-only)\naudit security: clean\ndx security/license: 1 clean, 0 failed\n",
             ""
         )
     );
@@ -741,7 +763,7 @@ pub(super) fn audit_live_secrets_findings_fail_with_redacted_summary() {
         (code, out.as_str(), err.as_str()),
         (
             1i32,
-            format!("Running audit security for //...\nsrc/app.py: error: {finding} [gitleaks/aws-key]\ndx security/license: 0 clean, 1 failed\n").as_str(),
+            format!("Running audit security for //... (offline, cache-only)\nsrc/app.py: error: {finding} [gitleaks/aws-key]\ndx security/license: 0 clean, 1 failed\n").as_str(),
             format!(
                 "dx: {}: {summary}\n{}\n",
                 ErrorCode::AuditFailed.name(),
@@ -777,9 +799,8 @@ fn run_unpinned(
     setup: &dyn Fn(&Harness),
 ) -> (Reported, Vec<Vec<String>>, Vec<Vec<String>>) {
     use dx_plan::args::parse;
-    use dx_testing::cli::strings;
     assert!(runner.pinned_tool(TOOL_ENV_VAR).path().is_none());
-    let invocation = parse(&strings(&["security", "--output=json"])).expect("parse");
+    let invocation = parse(&offline_security(&["security", "--output=json"])).expect("parse");
     let harness = Harness::new(name);
     write_hubs(&harness);
     write_all_lock_families_with_advisories(&harness);
@@ -1214,7 +1235,7 @@ pub(super) fn audit_live_obsolete_security_toml_exception_fails_the_run() {
 #[test]
 pub(super) fn audit_live_missing_or_unreadable_advisory_fails_never_empty_clean() {
     for (name, advisory) in [("missing", None), ("unreadable", Some("not json"))] {
-        let reported = run_reported(
+        let reported = run_reported_online(
             &["security", "//cc/private/tools/context:hello"],
             &AuditRunner::clean(),
             &|harness| {
@@ -1233,12 +1254,11 @@ pub(super) fn audit_live_missing_or_unreadable_advisory_fails_never_empty_clean(
 }
 
 #[test]
-pub(super) fn audit_live_offline_uses_the_newest_cached_day() {
+pub(super) fn audit_live_offline_reads_the_data_on_disk_and_online_asks_again() {
     let serde = r#"[{"id":"RUSTSEC-2020-0001","package":"serde","versions":">=1.0.0","severity":"high","fixed":[],"set":"cargo"}]"#;
     let setup = |harness: &Harness| {
         write_cargo_lock(harness);
-        write_cached(harness, "cargo", "2026-01-01", "[]");
-        write_cached(harness, "cargo", "2026-01-10", serde);
+        write_cached(harness, "cargo", serde);
     };
     assert_eq!(
         run_reported(
@@ -1255,7 +1275,7 @@ pub(super) fn audit_live_offline_uses_the_newest_cached_day() {
         )
     );
     assert_eq!(
-        run_reported(
+        run_reported_online(
             &["security", "//cc/private/tools/context:hello"],
             &AuditRunner::clean(),
             &setup,

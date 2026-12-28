@@ -8,6 +8,7 @@ load("//config:runtime_reset.bzl", "transition_settings")
 load("//core:package_metadata.bzl", "license_text_name")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "MIN_OS_FLOOR", "PLATFORMS")
+load("//d/private/toolchain:pins.bzl", "LDC_RUNTIME_KEY")
 load("//deploy/private/release:inventory.bzl", "crate_name_tag")
 load("//fortran/private/toolchain:pins.bzl", "FLANG_RT")
 load("//ruby/private:portable.bzl", "STRIPPED_KEY")
@@ -46,6 +47,10 @@ ARCHIVE_BUILDS = {
     "flang_rt": struct(
         key = FLANG_RT["sha256"],
         src = ":flang_rt",
+    ),
+    "ldc_runtime": struct(
+        key = LDC_RUNTIME_KEY,
+        src = ":ldc_runtime_files_{platform}",
     ),
     "llvm_runtimes": struct(
         key = PREBUILT_RUNTIMES_KEY,

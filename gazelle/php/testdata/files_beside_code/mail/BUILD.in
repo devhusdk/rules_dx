@@ -1,0 +1,10 @@
+load("@rules_dx//php:defs.bzl", "php_library")
+
+php_library(
+    name = "letters",
+    srcs = ["Mail.php"],
+    data = [
+        "gone.txt",
+        "kept.txt",
+    ],
+)

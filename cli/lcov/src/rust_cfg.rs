@@ -5,13 +5,13 @@ mod rust_cfg_tests;
 use core::iter::Peekable;
 use proc_macro2::{Delimiter, TokenStream, TokenTree, token_stream::IntoIter};
 
-struct Platform<'cell> {
-    arch: &'cell str,
-    os: &'cell str,
+pub(crate) struct Platform<'cell> {
+    pub(crate) arch: &'cell str,
+    pub(crate) os: &'cell str,
 }
 
 impl<'cell> Platform<'cell> {
-    fn of_cell(cell: &'cell str) -> Option<Self> {
+    pub(crate) fn of_cell(cell: &'cell str) -> Option<Self> {
         let (os, cpu) = cell.split_once('_')?;
         let arch = match cpu {
             "arm64" => "aarch64",
@@ -117,7 +117,7 @@ pub(crate) fn compiled_out(cell: &str, source: &str) -> Vec<(u32, u32)> {
     out
 }
 
-fn decide(values: impl Iterator<Item = Option<bool>>, deciding: bool) -> Option<bool> {
+pub(crate) fn decide(values: impl Iterator<Item = Option<bool>>, deciding: bool) -> Option<bool> {
     let mut known = Some(!deciding);
     for value in values {
         match value {

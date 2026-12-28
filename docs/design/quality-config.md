@@ -89,4 +89,6 @@ A framework whose own command writes types is one `types_steps` entry in its `la
 - `dx security` itself names as not checked a list that `MODULE.bazel` doesn't use, and an ecosystem without advisories. They need no config entry and don't fail the run, but its result doesn't say clean.
 - A package from Git or a URL fails the run until someone has reviewed it and an `[[exception]]` accepts it.
 - SBOM is a report format, not a check.
-- Advisory data is downloaded when `dx security` runs and cached for the day in `.cache/dx/advisory/<date>/`.
+- Cached advisory data is valid only while its source says it is unchanged. Never expire it by age or date.
+- A source that cannot be reached fails the run. Only `--offline` reads the cache without asking.
+- Verdicts are not cached.

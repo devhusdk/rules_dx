@@ -329,6 +329,71 @@ fn a_named_target_that_no_check_covers_is_noted_in_text_and_json() {
 }
 
 #[test]
+fn a_named_target_without_any_check_is_noted_and_passes() {
+    let rule = |name: &str, tags: &[&str]| {
+        serde_json::json!({
+            "type": "RULE",
+            "rule": {
+                "name": name,
+                "ruleClass": "genrule",
+                "attribute": [{"name": "tags", "type": "STRING_LIST", "stringListValue": tags}],
+            },
+        })
+        .to_string()
+    };
+    let rules = [rule("//p:made", &[]), rule("//p:calm", &["no-lint"])].join("\n");
+    let made = &["//p:made"][..];
+    for (command, scopes, noted) in [
+        ("lint", &["//p:made"][..], made),
+        ("lint", &["//p:made", "//p:x"], made),
+        ("lint", &["//p:calm"], &[][..]),
+        ("format", &["//p:calm"], &["//p:calm"]),
+        ("lint", &["//p:x"], &[]),
+        ("lint", &["//p/..."], &[]),
+    ] {
+        for output in ["json", "text"] {
+            let mut harness = checks_harness("check-targets-none");
+            let clean = harness.valid_result(vec![], vec![]);
+            drop(harness.results.insert("//p:x.lint".to_owned(), clean));
+            harness.write_source("p/BUILD.bazel", "");
+            harness
+                .query
+                .rules
+                .borrow_mut()
+                .extend(format!("\n{rules}").into_bytes());
+            harness.query.stand_sources(0, &[]);
+            let flag = format!("--output={output}");
+            let (code, out, err) = harness.run(&[&[command, flag.as_str()], scopes].concat());
+            assert_eq!(code, 0i32, "{command} {scopes:?} {output}: {out}{err}");
+            let message = format!(
+                "did not check targets without a {command} check: {}",
+                noted.join(" ")
+            );
+            let is_noted = if output == "json" {
+                json_events(&out).iter().any(|event| {
+                    event["code"] == "targets_skipped"
+                        && event["message"] == message
+                        && event["labels"] == serde_json::json!(noted)
+                })
+            } else {
+                err.lines()
+                    .any(|line| line == format!("dx: note: {message}"))
+            };
+            assert_eq!(
+                is_noted,
+                !noted.is_empty(),
+                "{command} {scopes:?} {output}: {out}{err}"
+            );
+            let is_any_noted = format!("{out}{err}").contains("did not check targets without a");
+            assert_eq!(
+                is_any_noted, is_noted,
+                "{command} {scopes:?} {output}: {out}{err}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_tagged_target_without_a_check_fails_before_the_build() {
     let harness = checks_harness("check-targets-missing");
     let (code, out, err) = harness.run(&["format", "--output=text"]);

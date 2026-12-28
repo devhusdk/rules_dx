@@ -346,8 +346,16 @@ For tests, set these values in the `bootstrap` script of the `php_test`.
 
 ### Files that are not PHP
 
-List the files your code reads in `data`. They lie beside the PHP files, at the
-same paths as in your project:
+The files your code reads belong in `data`. They lie beside the PHP files, at the
+same paths as in your project.
+
+`dx generate` lists a file when the code names it with text after `__DIR__` or
+`dirname(__DIR__)`, such as `__DIR__ . "/settings.txt"`. It leaves out a file
+that Git ignores. For a file in a folder with its own `BUILD.bazel`, it lists the
+target there that holds the file. When there is no such target, it prints a line
+that names the file.
+
+List the other files by hand, such as those with a variable in the path:
 
 ```starlark
 php_library(
@@ -357,8 +365,8 @@ php_library(
 )
 ```
 
-`src/Mail.php` reads `__DIR__ . "/../templates/welcome.txt"`, in every program
-and test that depends on `:mail`.
+`src/Mail.php` reads `__DIR__ . "/../templates/$name.txt"`, in every program and
+test that depends on `:mail`.
 
 - List files with `glob`, not the name of a folder.
 - `glob` skips a folder that has its own `BUILD.bazel`. `dx generate` writes one

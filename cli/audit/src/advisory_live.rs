@@ -1,11 +1,14 @@
+use std::env;
 use std::fs;
 use std::io::Error;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use crate::advisory::{self, CACHE_REL};
-use crate::advisory_fetch;
+use crate::advisory_fetch::{self, Reply};
 use crate::vuln::{self, Advisory};
 use dx_error::{DxError, Location};
+use serde::{Deserialize, Serialize};
 
 #[cfg(test)]
 #[path = "advisory_live_tests.rs"]
@@ -63,7 +66,6 @@ pub fn load_advisories(
     workspace: &Path,
     key: &str,
     label: &str,
-    today: &str,
     offline: bool,
     base: Option<&str>,
 ) -> Result<Vec<Advisory>, AdvisoryLoadError> {
@@ -72,28 +74,19 @@ pub fn load_advisories(
         advisory::advisory_source(family).ok_or_else(|| AdvisoryLoadError::Unsupported {
             set: label.to_owned(),
         })?;
-    let file_name = format!("{family}.json");
-    let fetch_error = |detail: String| AdvisoryLoadError::Fetch {
-        set: label.to_owned(),
-        family: family.to_owned(),
-        detail,
-    };
     let path = if offline {
-        newest_on_disk(workspace, family, label)?
+        on_disk(workspace, family, label)?
     } else {
-        let path = advisory::day_dir(workspace, today).join(&file_name);
-        if !path.is_file() {
-            let url = advisory::source_url(&source, base);
-            let records = download(&path, &[url])
-                .and_then(|mut bodies| {
-                    let body = bodies.pop().unwrap_or_default();
-                    advisory_fetch::records(family, &body).map_err(|error| error.to_string())
-                })
-                .map_err(fetch_error)?;
-            dx_atomic_fs::write_atomic(&path, &records)
-                .map_err(|error| fetch_error(error.to_string()))?;
-            advisory::prune_other_days(workspace, today, &file_name);
-        }
+        let path = advisory::cache_path(workspace, &format!("{family}.json"));
+        let url = advisory::source_url(&source, base);
+        refresh(&path, family, &|etag| {
+            advisory_fetch::ask(&url, etag).map_err(|error| error.to_string())
+        })
+        .map_err(|detail| AdvisoryLoadError::Fetch {
+            set: label.to_owned(),
+            family: family.to_owned(),
+            detail,
+        })?;
         path
     };
     let text = read_text(&path, label)?;
@@ -104,18 +97,69 @@ pub fn load_advisories(
 }
 
 #[inline]
-pub fn newest_on_disk(
-    workspace: &Path,
-    family: &str,
-    label: &str,
-) -> Result<PathBuf, AdvisoryLoadError> {
-    let name = format!("{family}.json");
-    advisory::newest_day_with(workspace, &name)
-        .map(|day| day.join(&name))
-        .ok_or_else(|| AdvisoryLoadError::OfflineRequired {
+pub fn on_disk(workspace: &Path, family: &str, label: &str) -> Result<PathBuf, AdvisoryLoadError> {
+    let path = advisory::cache_path(workspace, &format!("{family}.json"));
+    if path.is_file() {
+        Ok(path)
+    } else {
+        Err(AdvisoryLoadError::OfflineRequired {
             set: label.to_owned(),
             detail: format!("no {family} advisories under {CACHE_REL}"),
         })
+    }
+}
+
+#[derive(Debug, Deserialize, Eq, PartialEq, Serialize)]
+struct Stamp {
+    converter: String,
+    etag: String,
+    records: String,
+}
+
+fn converter() -> Result<&'static str, String> {
+    static DIGEST: OnceLock<String> = OnceLock::new();
+    if let Some(digest) = DIGEST.get() {
+        return Ok(digest);
+    }
+    let digest = env::current_exe()
+        .and_then(|exe| dx_digest::sha256_file_hex(&exe))
+        .map_err(|error| format!("could not hash the running dx: {error}"))?;
+    Ok(DIGEST.get_or_init(|| digest))
+}
+
+fn known_etag(path: &Path, stamp: &Path) -> Option<String> {
+    let stamp: Stamp = serde_json::from_slice(&fs::read(stamp).ok()?).ok()?;
+    let unchanged = stamp.converter == converter().ok()?
+        && stamp.records == dx_digest::sha256_file_hex(path).ok()?;
+    unchanged.then_some(stamp.etag)
+}
+
+pub(crate) fn refresh(
+    path: &Path,
+    family: &str,
+    ask: &dyn Fn(Option<&str>) -> Result<Reply, String>,
+) -> Result<(), String> {
+    let stamp = path.with_extension("stamp");
+    let Reply::Changed { body, etag } = ask(known_etag(path, &stamp).as_deref())? else {
+        return Ok(());
+    };
+    let records = advisory_fetch::records(family, &body).map_err(|error| error.to_string())?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| format!("{} has no parent directory", path.display()))?;
+    fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
+    dx_atomic_fs::discard_file(&stamp);
+    dx_atomic_fs::write_atomic(path, &records).map_err(|error| error.to_string())?;
+    if let Some(etag) = etag {
+        let written = Stamp {
+            converter: converter()?.to_owned(),
+            etag,
+            records: dx_digest::sha256_hex(&records),
+        };
+        let json = serde_json::to_vec(&written).map_err(|error| error.to_string())?;
+        dx_atomic_fs::write_atomic(&stamp, &json).map_err(|error| error.to_string())?;
+    }
+    Ok(())
 }
 
 #[inline]

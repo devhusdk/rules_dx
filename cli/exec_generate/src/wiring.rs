@@ -185,7 +185,32 @@ pub(super) fn wire_module<'tree>(
             fill_cargo_lock(request, env, &mut wiring, found, &lock);
         }
     }
+    wire_stale_pnpm_locks(request, env, &mut wiring);
     (wiring, Some(unlocked))
+}
+
+fn wire_stale_pnpm_locks(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
+    let Ok(Some(registry)) = env.tree.dependency_sets() else {
+        return;
+    };
+    let stale = match dx_adopt::stale_pnpm_locks(env.workspace, &registry) {
+        Ok(stale) => stale,
+        Err(error) => {
+            wiring.failed(env.err, unread("npm locks", &error));
+            return;
+        }
+    };
+    for dx_adopt::StalePnpmLock { dir, lock, missing } in stale {
+        if request.applies() {
+            seed_pnpm_lock(request, env, wiring, &dir, &lock);
+        } else {
+            let names = missing.into_iter().collect::<Vec<_>>().join(", ");
+            wiring.pending(
+                env.err,
+                format!("{lock} has no entry for {names}; run dx generate --apply"),
+            );
+        }
+    }
 }
 
 pub(super) fn seed_lock_builds(

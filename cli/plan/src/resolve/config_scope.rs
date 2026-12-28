@@ -243,7 +243,7 @@ fn file_paths(labels: &BTreeSet<String>) -> impl Iterator<Item = String> {
         .map(|label| label.file_path())
 }
 
-fn with_target_name(scope: &str) -> String {
+pub(super) fn with_target_name(scope: &str) -> String {
     match Label::parse(scope) {
         Some(label) if !scope.contains(':') && label.name != "..." => {
             format!("{}//{}:{}", label.repo, label.package, label.name)
@@ -325,6 +325,11 @@ fn scoped_sources(
     };
     let (loaded, in_scope) = query(format!("set({})", quote_set(scopes)))?;
     let inert = in_scope.inert.clone();
+    let named: BTreeSet<String> = scopes
+        .iter()
+        .filter(|scope| in_scope.contains(scope))
+        .cloned()
+        .collect();
     let mut members = in_scope.names.clone();
     let mut graph = vec![in_scope];
     let mut asked = BTreeSet::new();
@@ -353,6 +358,7 @@ fn scoped_sources(
         holders.add(mem::take(&mut records.holders));
     }
     checks.hold(&holders);
+    checks.name(named);
     let mut packages_loaded = true;
     let patterns = patterns_of(scopes);
     let mut reached = reach_owners(&graph, &checks);

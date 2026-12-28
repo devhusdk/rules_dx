@@ -148,6 +148,7 @@ impl<'input> SecurityInputs<'input> {
         exceptions: &[&RiskException],
     ) -> audit_images::ImagesResult {
         audit_images::run_images(&audit_images::ImagesInputs {
+            advisory_base: advisory::source_base().as_deref(),
             workspace: self.workspace,
             runner: self.runner,
             bazel,
@@ -159,7 +160,6 @@ impl<'input> SecurityInputs<'input> {
             policy,
             exceptions,
             fail_on: self.fail_on,
-            today: self.today,
             offline: self.offline,
             bazel_options: self.bazel_options,
         })
@@ -230,7 +230,6 @@ fn collect_target(
     target: &AuditTarget<'_>,
     family: &str,
     policy: &SecurityPolicy,
-    today: &str,
     offline: bool,
 ) -> Result<Assessable, (ErrorCode, DxError)> {
     let set = target.set;
@@ -261,12 +260,10 @@ fn collect_target(
     let source = advisory::source_base();
     let base = source.as_deref();
     let mut advisories =
-        load_advisories(workspace, &family, &label, today, offline, base).map_err(fail)?;
+        load_advisories(workspace, &family, &label, offline, base).map_err(fail)?;
     advisories.append(
-        &mut advisory_live::load_yanked(
-            workspace, &family, &label, &packages, today, offline, base,
-        )
-        .map_err(fail)?,
+        &mut advisory_live::load_yanked(workspace, &family, &label, &packages, offline, base)
+            .map_err(fail)?,
     );
     Ok(Assessable {
         advisories,
@@ -425,7 +422,7 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
         }
         return;
     };
-    let assessable = match collect_target(workspace, target, family, policy, today, offline) {
+    let assessable = match collect_target(workspace, target, family, policy, offline) {
         Err((code, error)) => {
             acc.note_incomplete(code, error);
             return;

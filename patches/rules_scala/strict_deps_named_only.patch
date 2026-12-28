@@ -1,0 +1,138 @@
+Upstream: held (bazel-contrib/rules_scala)
+Why: Strict deps asked for a library that the source cannot name, because it also counted inferred types, implicit arguments and macro expansions
+--- a/third_party/dependency_analyzer/src/main/io/bazel/rulesscala/dependencyanalyzer/AstUsedJarFinder.scala
++++ b/third_party/dependency_analyzer/src/main/io/bazel/rulesscala/dependencyanalyzer/AstUsedJarFinder.scala
+@@ -142,4 +142,83 @@
+     }
+     jars.toMap
+   }
++
++  /**
++   * The jars of the types, objects and package object members that the source
++   * itself names. Unlike [findUsedJars], this leaves out what only the compiler
++   * wrote: inferred types, implicit arguments and views, and macro expansions.
++   */
++  def findNamedJars: Map[AbstractFile, Global#Position] = {
++    val jars = mutable.Map[AbstractFile, global.Position]()
++
++    def recordSymbol(symbol: Symbol, pos: Position): Unit = {
++      val named = symbol != null && symbol != NoSymbol &&
++        (symbol.isType || symbol.isModule || symbol.owner.isPackageObjectClass)
++      if (named && symbol.associatedFile.path.endsWith(".class")) {
++        symbol.associatedFile.underlyingSource.foreach { source =>
++          if (!jars.get(source).exists(_.isDefined)) {
++            jars.put(source, pos)
++          }
++        }
++      }
++    }
++
++    def recordType(tpe: Type, pos: Position): Unit =
++      tpe.foreach(part => recordSymbol(part.typeSymbolDirect, pos))
++
++    def recordAnnotationArg(arg: ClassfileAnnotArg, pos: Position): Unit =
++      arg match {
++        case LiteralAnnotArg(Constant(tpe: Type)) => recordType(tpe, pos)
++        case LiteralAnnotArg(Constant(symbol: Symbol)) => recordSymbol(symbol.owner, pos)
++        case ArrayAnnotArg(args) => args.foreach(recordAnnotationArg(_, pos))
++        case NestedAnnotArg(info) => recordAnnotation(info)
++        case _ =>
++      }
++
++    def recordAnnotation(annotation: AnnotationInfo): Unit = {
++      recordType(annotation.atp, annotation.pos)
++      annotation.scalaArgs.foreach(named.traverse)
++      annotation.javaArgs.values.foreach(recordAnnotationArg(_, annotation.pos))
++    }
++
++    object named extends Traverser {
++      override def traverse(tree: Tree): Unit =
++        tree.attachments
++          .get[global.treeChecker.MacroExpansionAttachment]
++          .map(_.expandee)
++          .filter(_ ne tree) match {
++          case Some(expandee) => traverse(expandee)
++          case None           => traverseWritten(tree)
++        }
++
++      private def traverseWritten(tree: Tree): Unit =
++        tree match {
++          case view: ApplyImplicitView    => traverseTrees(view.args)
++          case call: ApplyToImplicitArgs  => traverse(call.fun)
++          case node: TypeTree             =>
++            if (node.original != null) {
++              traverse(node.original)
++            }
++          case Literal(Constant(tpe: Type)) =>
++            recordType(tpe, tree.pos)
++          case Import(qualifier, selectors) =>
++            traverse(qualifier)
++            selectors.filterNot(_.name == nme.WILDCARD).foreach { selector =>
++              recordSymbol(qualifier.tpe.member(selector.name.toTermName), tree.pos)
++              recordSymbol(qualifier.tpe.member(selector.name.toTypeName), tree.pos)
++            }
++          case _ =>
++            if (tree.isInstanceOf[RefTree]) {
++              recordSymbol(tree.symbol, tree.pos)
++            }
++            if (tree.isInstanceOf[MemberDef]) {
++              tree.symbol.annotations.filter(_.pos.isDefined).foreach(recordAnnotation)
++            }
++            super.traverse(tree)
++        }
++    }
++
++    currentRun.units.foreach(unit => named.traverse(unit.body))
++    jars.toMap
++  }
+ }
+--- a/third_party/dependency_analyzer/src/main/io/bazel/rulesscala/dependencyanalyzer/DependencyAnalyzer.scala
++++ b/third_party/dependency_analyzer/src/main/io/bazel/rulesscala/dependencyanalyzer/DependencyAnalyzer.scala
+@@ -70,16 +70,7 @@
+ 
+   private def runAnalysis(): Unit = {
+     val usedJarsToPositions = findUsedJarsAndPositions
+-    val usedJarPathToPositions =
+-      if (!isWindows) {
+-        usedJarsToPositions.map { case (jar, pos) =>
+-          jar.path -> pos
+-        }
+-      } else {
+-        usedJarsToPositions.map { case (jar, pos) =>
+-          jar.path.replaceAll("\\\\", "/") -> pos
+-        }
+-      }
++    val usedJarPathToPositions = jarPaths(usedJarsToPositions)
+ 
+     reporter.registerAstJars(usedJarPathToPositions)
+ 
+@@ -89,11 +80,28 @@
+       }
+ 
+       if (settings.strictDepsMode != AnalyzerMode.Off) {
+-        reportIndirectTargetsFoundIn(usedJarPathToPositions)
++        reportIndirectTargetsFoundIn(namedIn(usedJarPathToPositions))
+       }
+     }
+   }
+ 
++  private def jarPaths(
++    jarsToPositions: Map[AbstractFile, global.Position]
++  ): Map[String, global.Position] =
++    jarsToPositions.map { case (jar, pos) =>
++      (if (isWindows) jar.path.replaceAll("\\\\", "/") else jar.path) -> pos
++    }
++
++  private def namedIn(
++    usedJarPathToPositions: Map[String, global.Position]
++  ): Map[String, global.Position] =
++    if (settings.dependencyTrackingMethod == DependencyTrackingMethod.Ast) {
++      jarPaths(new AstUsedJarFinder(global).findNamedJars)
++        .filter { case (jarPath, _) => usedJarPathToPositions.contains(jarPath) }
++    } else {
++      usedJarPathToPositions
++    }
++
+   private def reportIndirectTargetsFoundIn(
+                                             usedJarPathAndPositions: Map[String, global.Position]
+                                           ): Unit = {

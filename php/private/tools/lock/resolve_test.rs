@@ -1634,6 +1634,31 @@ mod tests {
     }
 
     #[test]
+    fn a_package_that_needs_an_extension_the_pinned_php_lacks_gets_a_warning() {
+        let hub = dx_families::hub("composer").expect("composer is registered");
+        let spec = Spec::from(hub);
+        let needs = json!({"require": {"ext-Json": "*", "ext-mongodb": "*", "ext-zip": "*"}});
+        let catalog = Catalog(&[("acme/db", json!([release("1.0.0", needs)]))]);
+        let dir = set(&json!({"require-dev": {"acme/db": "^1.0"}}).to_string());
+        let php = dx_lock_testing::dir_with(&[("php_version", PHP), ("loaded", "json\nZIP\n")]);
+        let resolver = Php::new(&spec, php.path().join("php_version"), &catalog)
+            .checking_extensions(php.path().join("loaded"));
+        assert_eq!(
+            dx_lock_testing::lock(&spec, dir.path(), &resolver, &NoFetch),
+            Ok(Outcome::Written)
+        );
+        let text = fs::read_to_string(dir.path().join("composer.lock.json")).expect("lock");
+        let lock = Lock::from_json(&text).expect("json");
+        let warnings = resolver.warnings(&lock);
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(
+            warnings[0].starts_with("acme/db 1.0.0 requires PHP extensions")
+                && warnings[0].contains("provide: mongodb."),
+            "{warnings:?}"
+        );
+    }
+
+    #[test]
     fn a_new_pinned_php_locks_again() {
         let hub = dx_families::hub("composer").expect("composer is registered");
         let spec = Spec::from(hub);

@@ -101,6 +101,7 @@ pub struct Harness<C> {
     pub intended: Option<Vec<u8>>,
     pub io_error: bool,
     pub launch_codes: Vec<i32>,
+    pub lock_warnings: Option<String>,
     pub patch: Option<Vec<u8>>,
     pub pinned_tools: BTreeMap<String, dx_process::PinnedVar>,
     pub proc_root: PathBuf,
@@ -628,6 +629,7 @@ impl<C: Cli> Harness<C> {
             intended: None,
             io_error: false,
             launch_codes: Vec::new(),
+            lock_warnings: None,
             patch: None,
             pinned_tools: ["DX_CARGO_BIN", "DX_RUSTC_BIN"]
                 .into_iter()
@@ -834,6 +836,7 @@ impl<C: Cli> Harness<C> {
                 intended: self.intended.clone(),
                 io_error: self.io_error,
                 launch_codes: self.launch_codes.clone(),
+                lock_warnings: self.lock_warnings.clone(),
                 patch: self.patch.clone(),
                 pinned_tools: self.pinned_tools.clone(),
                 recorded_lock: self.recorded_lock.clone(),
@@ -898,6 +901,7 @@ impl<C: Cli> Harness<C> {
             intended: self.intended.clone(),
             io_error: self.io_error,
             launch_codes: self.launch_codes.clone(),
+            lock_warnings: self.lock_warnings.clone(),
             patch: self.patch.clone(),
             pinned_tools: self.pinned_tools.clone(),
             recorded_lock: self.recorded_lock.clone(),
@@ -1170,6 +1174,7 @@ pub struct FakeRunner {
     pub intended: Option<Vec<u8>>,
     pub io_error: bool,
     pub launch_codes: Vec<i32>,
+    pub lock_warnings: Option<String>,
     pub patch: Option<Vec<u8>>,
     pub pinned_tools: BTreeMap<String, dx_process::PinnedVar>,
     pub recorded_lock: Option<Vec<u8>>,
@@ -1203,6 +1208,13 @@ impl Runner for FakeRunner {
                 .map(|&(key, value)| (key.to_owned(), value.to_owned()))
                 .collect(),
         );
+        if let (Some(warnings), Some(path)) = (
+            self.lock_warnings.as_ref(),
+            env.iter()
+                .find_map(|&(key, value)| (key == dx_lock::WARNINGS_ENV).then_some(value)),
+        ) {
+            dx_atomic_fs::write_scratch(Path::new(path), warnings.as_bytes())?;
+        }
         if !self.skip_bep
             && let Some(bep) = argv
                 .iter()

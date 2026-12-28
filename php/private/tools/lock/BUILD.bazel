@@ -33,7 +33,10 @@ rust_binary(
 
 dx_subcommand(
     name = "lock",
-    path_args = {"--php-version": "//php:php_version"},
+    path_args = {
+        "--php-extensions": "//php:php_extensions",
+        "--php-version": "//php:php_version",
+    },
     subcommand = "php_lock",
     visibility = ["//:__subpackages__"],
 )

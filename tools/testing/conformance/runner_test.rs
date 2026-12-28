@@ -506,7 +506,7 @@ mod tests {
             ));
             envs.push(var("COVERAGE_MANIFEST", &listing.coverage_manifest));
             envs.push(var("LCOV_MERGER", "lcov_merger"));
-            envs.push(var("SPLIT_COVERAGE_POST_PROCESSING", "1"));
+            envs.push(var("SPLIT_COVERAGE_POST_PROCESSING", "0"));
             envs.push(var(
                 "JAVA_COVERAGE_FILE",
                 &raw.join("jvcov.dat").to_string_lossy(),

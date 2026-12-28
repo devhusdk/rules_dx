@@ -28,7 +28,6 @@ const {
 	JS_BINARY__RUNFILES,
 	JS_BINARY__WORKSPACE,
 	NODE_V8_COVERAGE,
-	SPLIT_COVERAGE_POST_PROCESSING,
 	TESTBRIDGE_TEST_ONLY,
 	TEST_SHARD_INDEX,
 	TEST_SHARD_STATUS_FILE,
@@ -394,11 +393,7 @@ await vitest.close();
 checkRan(vitest, chosen);
 if (covered && !process.exitCode) {
 	const report = path.join(reportsDirectory, "coverage.dat");
-	if (SPLIT_COVERAGE_POST_PROCESSING === "1") {
-		process.on("exit", () =>
-			fs.copyFileSync(report, path.join(COVERAGE_DIR, "_rules_js_report.dat")),
-		);
-	} else {
-		fs.copyFileSync(report, COVERAGE_OUTPUT_FILE);
-	}
+	process.on("exit", () =>
+		fs.copyFileSync(report, path.join(COVERAGE_DIR, "_rules_js_report.dat")),
+	);
 }

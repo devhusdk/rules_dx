@@ -71,7 +71,7 @@ const STRICTNESS_FLAGS: [Flag; 4] = [
     ),
 ];
 
-const COVERAGE_FLAGS: [Flag; 6] = [
+const COVERAGE_FLAGS: [Flag; 8] = [
     (
         "common --enable_platform_specific_config",
         "Apply the linux, macos and windows config lines on matching hosts.",
@@ -95,6 +95,14 @@ const COVERAGE_FLAGS: [Flag; 6] = [
     (
         "coverage --instrument_test_targets",
         "Instrument test targets so sources a test compiles itself are counted.",
+    ),
+    (
+        "coverage --noexperimental_split_coverage_postprocessing",
+        "Merge the coverage of a test in the action that runs it, not in a second action for each test. To turn this back on, also turn on experimental_fetch_all_coverage_outputs, or every passing coverage test fails.",
+    ),
+    (
+        "coverage --noexperimental_fetch_all_coverage_outputs",
+        "Keep only the merged report of a test. Only the second action that experimental_split_coverage_postprocessing adds needs the raw files as an output.",
     ),
 ];
 

@@ -143,7 +143,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 | `dscanner`                         | Lint D                                                                       |                                                                     |
 | `ldc`                              | Typecheck D                                                                  |                                                                     |
 | `fortitude`                        | Lint Fortran                                                                 |                                                                     |
-| `flang`                            | Typecheck Fortran                                                            | `windows_x86_64`, `windows_arm64`                                   |
+| `flang`                            | Typecheck Fortran                                                            |                                                                     |
 | `swift_format`                     | Format Swift                                                                 |                                                                     |
 | `swift_lint`, `swiftlint`          | Lint Swift                                                                   |                                                                     |
 | `swiftc`                           | Typecheck Swift                                                              |                                                                     |

@@ -204,11 +204,40 @@ mod tests {
                 "--@rules_dx//config:clippy_output_diagnostics=true",
                 "--@rules_dx//config:rustc_output_diagnostics=true",
                 "--remote_download_outputs=minimal",
-                "--remote_download_regex=.*/testlogs/.*",
+                r"--remote_download_regex=.*/testlogs/.*/(coverage\.dat|test\.[^/]*(/.*)?|test_attempts/.*)",
                 "--remote_download_regex=.*\\.dx_coverage_sources\\.txt",
                 "//...",
             ]
         );
+    }
+
+    #[test]
+    fn test_reports_are_downloaded_without_the_raw_coverage_profiles() {
+        let patterns = REPORT_DOWNLOAD_REGEX_FLAGS.map(|flag| {
+            let pattern = flag
+                .strip_prefix("--remote_download_regex=")
+                .expect("download flag");
+            regex::Regex::new(&format!("^(?:{pattern})$")).expect("pattern")
+        });
+        for (file, downloaded) in [
+            ("test.log", true),
+            ("test.xml", true),
+            ("coverage.dat", true),
+            ("shard_1_of_2/coverage.dat", true),
+            ("test.outputs/outputs.zip", true),
+            ("test.outputs/shots/one.png", true),
+            ("test.outputs_manifest/MANIFEST", true),
+            ("test_attempts/attempt_1.xml", true),
+            ("_coverage/1-2.profraw", false),
+            ("shard_1_of_2/_coverage/runtime_objects_list.txt", false),
+        ] {
+            let path = format!("bazel-out/k8-fastbuild/testlogs/a/x/{file}");
+            assert_eq!(
+                patterns.iter().any(|pattern| pattern.is_match(&path)),
+                downloaded,
+                "{path}"
+            );
+        }
     }
 
     #[test]

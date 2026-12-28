@@ -19,7 +19,7 @@ load("//core/quality:pipeline_tests.bzl", "pipeline_unit_tests")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 load("//core/quality:policy_subject.bzl", "policy_subject")
 load("//core/quality:policy_tests.bzl", "policy_analysis_tests", "policy_profile_analysis_tests", "policy_unit_tests")
-load("//core/quality:quality_tool.bzl", "dx_quality_tool")
+load("//core/quality:quality_tool.bzl", "check_helper", "dx_quality_tool")
 load("//core/quality:quality_tool_tests.bzl", "quality_tool_analysis_tests")
 load("//core/quality:registry_tests.bzl", "registry_unit_tests")
 load("//core/quality:settings_tests.bzl", "settings_unit_tests")
@@ -235,8 +235,14 @@ dx_quality_tool(
     binary = ":probe_tool_file",
 )
 
+check_helper(
+    name = "probe_helper",
+    binary = ":probe_tool_file",
+)
+
 quality_tool_analysis_tests(
     name = "quality_tool_analysis",
+    helper = ":probe_helper",
     tool = ":probe_tool",
 )
 

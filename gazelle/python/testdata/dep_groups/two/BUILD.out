@@ -9,8 +9,8 @@ python_bench(
 )
 
 python_test(
-    name = "test_version",
-    srcs = ["test_version.py"],
+    name = "version_test",
+    srcs = ["version_test.py"],
     dep_group = "test",
     imports = ["."],
     deps = [

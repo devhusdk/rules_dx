@@ -756,9 +756,9 @@ impl Command {
     #[inline]
     pub const fn output_caps(self) -> OutputCaps {
         use Command::{
-            Add, Bench, Build, Check, Clean, Completion, Config, Coverage, Deploy, Docs,
-            Fetch, Format, Fuzz, Generate, Init, License, Lint, Remove, Run, Security,
-            Status, Sync, Test, Typecheck, Update, Upgrade, Watch, Worktree,
+            Add, Bench, Build, Check, Clean, Completion, Config, Coverage, Deploy, Docs, Fetch,
+            Format, Fuzz, Generate, Init, License, Lint, Remove, Run, Security, Status, Sync, Test,
+            Typecheck, Update, Upgrade, Watch, Worktree,
         };
         let (json, streamed) = match self {
             Completion => (false, false),

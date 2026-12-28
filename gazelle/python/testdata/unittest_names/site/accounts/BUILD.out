@@ -5,7 +5,7 @@ python_library(
     name = "accounts",
     srcs = [
         "__init__.py",
-        "tests.py",
+        "accounts_test.py",
     ],
     imports = [".."],
     visibility = ["//visibility:public"],

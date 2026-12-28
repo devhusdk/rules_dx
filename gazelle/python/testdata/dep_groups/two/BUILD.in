@@ -7,8 +7,8 @@ python_bench(
 )
 
 python_test(
-    name = "test_deleted",
-    srcs = ["test_deleted.py"],
+    name = "deleted_test",
+    srcs = ["deleted_test.py"],
     dep_group = "test",
     imports = ["."],
     deps = ["@pypi_two//pytest"],

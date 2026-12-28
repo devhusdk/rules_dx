@@ -125,7 +125,7 @@ fn members_of(
             let Some(text) = read(workspace, manifest)? else {
                 return Ok(Vec::new());
             };
-            let packages = yaml_list(&text, "workspace:");
+            let packages = yaml_list(manifest, &text, "workspace")?;
             let members: Vec<&str> = packages.iter().map(String::as_str).collect();
             globbed(&members, set.ecosystem.manifest_name())
         }

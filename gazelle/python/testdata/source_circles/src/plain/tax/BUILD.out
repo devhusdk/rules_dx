@@ -10,8 +10,8 @@ python_library(
 )
 
 python_test(
-    name = "test_tax",
-    srcs = ["test_tax.py"],
+    name = "tax_test",
+    srcs = ["tax_test.py"],
     imports = ["../.."],
     deps = [
         ":tax",

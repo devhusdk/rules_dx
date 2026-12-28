@@ -23,7 +23,8 @@
 				"resolver": "@rules_dx//java/private/tools/lock",
 				"import": {
 					"files": ["build.gradle.kts", "build.gradle", "build.sbt", "pom.xml"],
-					"tool": "@rules_dx//java/private/tools/import"
+					"tool": "@rules_dx//java/private/tools/import",
+					"settings_in": ["build.gradle.kts", "build.gradle"]
 				},
 				"imports": "provides"
 			}

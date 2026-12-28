@@ -166,12 +166,12 @@ Text prints `dx: <code>: <message>` on stderr per failure, then a count of the u
 
 ## Exit codes
 
-| Code | Meaning                                                                                                                                                                                                                                 |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`  | Success.                                                                                                                                                                                                                                |
+| Code | Meaning                                                                                                                                                                                                                                                              |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | Success.                                                                                                                                                                                                                                                             |
 | `1`  | A set is unsupported or failed; a stale `MODULE.bazel.lock`; a pending widen without `--apply`; a failed lookup; an unused or missing dependency at `--fail-on`; a refreshed `MODULE.bazel.lock` with an entry other than `general`; or another operational failure. |
-| `2`  | Usage or scope error, an unknown set, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load.                                                                                                           |
-| `36` | A read or write failure, a tool that dx finds but cannot start, a `git` that cannot start or times out, or a registry that dx cannot reach.                                                                                             |
+| `2`  | Usage or scope error, an unknown set, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load.                                                                                                                                        |
+| `36` | A read or write failure, a tool that dx finds but cannot start, a `git` that cannot start or times out, or a registry that dx cannot reach.                                                                                                                          |
 
 A manifest that dx cannot parse, a missing or non-UTF-8 manifest, `.bazelversion`, workflow directory or commit JSON file, a refused edit, a dirty working tree, a `git` that exits nonzero, and a GitHub request that is refused all exit `1`.
 
@@ -399,7 +399,9 @@ The body lists each package as `old -> new` with:
 - a `prerelease` mark;
 - the changed lock files with line counts.
 
-A lock tool can also move or add another package that an update needs. The body does not list such a package, and `--min-age` and `--automerge` do not look at it. Read the lock diff to see it.
+A lock tool can also move, add or remove another package that an update needs. The body lists each one under `The lock tool also moved`, and `--automerge` counts it: a new package or a new prerelease needs `all`. `--min-age` does not check the age of these packages.
+
+When dx cannot read a changed lock file, the body says so, and only `--automerge=all` merges it.
 
 ### Skipped updates
 

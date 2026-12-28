@@ -686,7 +686,8 @@ fn a_run_that_found_something_but_published_nothing_does_not_claim_all_is_curren
         },
     ] {
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        report_end(&mut out, &mut err, &[], &found, false);
+        let exit = report_end(&mut out, &mut err, &[], &found, false);
+        assert_eq!(exit, i32::from(!found.errors.is_empty()));
         assert_eq!(String::from_utf8_lossy(&out), "no update to publish\n");
     }
 }

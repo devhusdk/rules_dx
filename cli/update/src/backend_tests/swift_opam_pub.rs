@@ -206,7 +206,7 @@ fn a_local_swift_package_outside_the_copied_folder_is_refused() {
             &strings(&["package", "resolve"]),
         );
         assert_eq!(
-            matches!(planned, Err(crate::backend::BackendError::OutsidePath { .. })),
+            matches!(planned, Err(BackendError::OutsidePath { .. })),
             refused,
             "{path}: {planned:?}"
         );

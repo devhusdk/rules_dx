@@ -1535,8 +1535,8 @@ mod tests {
         assert_eq!(fs::read_to_string(root.join("Gemfile")).unwrap(), CODE);
         assert!(!root.join("Gemfile.old").exists());
         assert!(!root.join("notes.txt").exists());
-        let (code, _, err) = import_hubs(root, &["init", "--apply"], "", &gemfiles());
-        assert_eq!(code, 0i32, "{err}");
+        let (retried, _, stderr) = import_hubs(root, &["init", "--apply"], "", &gemfiles());
+        assert_eq!(retried, 0i32, "{stderr}");
         assert_eq!(fs::read_to_string(root.join("Gemfile.old")).unwrap(), CODE);
     }
 

@@ -137,6 +137,7 @@ impl<'input> UvTools<'input> {
         let tool = PinnedTool { label, var };
         match resolve_pinned(self.runner, self.bazel, &tool, self.offline) {
             Ok(path) => (Some(path.to_string_lossy().into_owned()), None),
+            Err(PinnedToolError::Invalid) => (None, None),
             Err(error) => (None, Some(failure_detail(error))),
         }
     }

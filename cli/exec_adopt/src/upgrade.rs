@@ -267,7 +267,7 @@ fn hand_off(
     }
     let why = match runner.run(&build, workspace, &[]) {
         Ok(status) if status.code == Some(0i32) => match runner.run(&argv, workspace, &[]) {
-            Ok(status) => match status.code {
+            Ok(finished) => match finished.code {
                 Some(code) => return code,
                 None => "it was killed by a signal".to_owned(),
             },
@@ -589,8 +589,8 @@ fn upgrade_with(
         Ok(after) => dx_adopt::base_changes(&before, &after),
         Err(what) => return landed(out, err, &wrote, &what),
     };
-    let write = dx_atomic_fs::write_atomic;
-    let overrides = match merge_overrides(workspace, &before, &mut wrote, err, &write) {
+    let persist = dx_atomic_fs::write_atomic;
+    let overrides = match merge_overrides(workspace, &before, &mut wrote, err, &persist) {
         Ok(overrides) => overrides,
         Err(what) => return landed(out, err, &wrote, &what),
     };
@@ -628,8 +628,8 @@ fn unfinished(
     if invocation.output != OutputMode::Json {
         return fail(invocation, out, err, &failure);
     }
-    if let Err(exit) = emit_started(invocation, out).and_then(|()| emit_notes(out, notes)) {
-        return exit;
+    if let Err(code) = emit_started(invocation, out).and_then(|()| emit_notes(out, notes)) {
+        return code;
     }
     report_failure(invocation.output, out, err, &failure)
 }
@@ -815,7 +815,7 @@ fn merge_overrides(
     before: &BTreeMap<String, Vec<u8>>,
     wrote: &mut Vec<String>,
     err: &mut dyn Write,
-    write: &dyn Fn(&Path, &[u8]) -> io::Result<()>,
+    persist: &dyn Fn(&Path, &[u8]) -> io::Result<()>,
 ) -> Result<Overrides, DxError> {
     let roots = config::root_names(workspace)?;
     let mut done = BTreeSet::new();
@@ -856,7 +856,7 @@ fn merge_overrides(
             Merge3::Merged(merged) => (merged, false),
             Merge3::Conflicts { text: marked, .. } => (marked, true),
         };
-        if let Err(error) = write(&workspace.join(root), merged.as_bytes()) {
+        if let Err(error) = persist(&workspace.join(root), merged.as_bytes()) {
             let note = format!("{root}: cannot write the merge: {error}");
             write_stderr(err, format_args!("{note}\n"));
             overrides.unwritten.push((ErrorKind::of_io(&error), note));
@@ -1223,8 +1223,8 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-adopt-upgrade-unlisted-");
         let gone = scratch.path().join("gone");
         let mut err = Vec::new();
-        let write = dx_atomic_fs::write_atomic;
-        let message = merge_overrides(&gone, &BTreeMap::new(), &mut Vec::new(), &mut err, &write)
+        let persist = dx_atomic_fs::write_atomic;
+        let message = merge_overrides(&gone, &BTreeMap::new(), &mut Vec::new(), &mut err, &persist)
             .expect_err("no root to list")
             .to_string();
         assert!(
@@ -1314,10 +1314,10 @@ mod tests {
         for path in [".devcontainer/devcontainer.json", HOOK_FILES[0].path] {
             assert!(err.contains(path), "{path}: {err}");
         }
-        let (code, out, err) = run(&upgrade(&["--apply", "--output=json"]), &root);
-        assert_eq!(code, 0i32, "{out}{err}");
-        let notices = events_of_kind(&json_events(&out), "notice").len();
-        assert!(notices >= 2, "{out}");
+        let (json_code, events, stderr) = run(&upgrade(&["--apply", "--output=json"]), &root);
+        assert_eq!(json_code, 0i32, "{events}{stderr}");
+        let notices = events_of_kind(&json_events(&events), "notice").len();
+        assert!(notices >= 2, "{events}");
     }
 
     #[test]

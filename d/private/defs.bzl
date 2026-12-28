@@ -4,7 +4,7 @@ load("@rules_d//d:defs.bzl", _d_binary = "d_binary", _d_library = "d_library", _
 load("@rules_d//d/private:providers.bzl", "DInfo")
 load("//core:coverage_tools.bzl", "coverage_tool")
 load("//core:entry.bzl", "dx_require_srcs")
-load("//core:fuzz.bzl", "dx_fuzz_test", "dx_libfuzzer_inputs")
+load("//core:fuzz.bzl", "dx_fuzz_test", "dx_libfuzzer_flags", "dx_libfuzzer_inputs")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "no_coverage_transition")
@@ -94,10 +94,7 @@ def _cover(kwargs):
 
 def _fuzz_coverage(kwargs):
     """Adds the coverage counters libFuzzer reads to dopts below a d_fuzz_test."""
-    return dx_append_flags(kwargs, "dopts", select({
-        Label("@llvm//config:fuzzer_enabled"): ["-fsanitize=fuzzer,address"],
-        "//conditions:default": [],
-    }))
+    return dx_append_flags(kwargs, "dopts", dx_libfuzzer_flags())
 
 def d_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over the rules_d d_library rule."""
@@ -142,7 +139,7 @@ def d_fuzz_test(name, *, srcs = None, visibility = None, tags = None, dopts = No
     """A libFuzzer binary with AddressSanitizer plus a `<name>_run` runner for `dx fuzz`."""
     fuzzer = dx_libfuzzer_inputs(name, _d_fuzzer_driver, dx_upstream_tags(tags), target_compatible_with = D_COMPATIBLE_WITH)
     deps = (kwargs.pop("deps", None) or []) + fuzzer.driver
-    dx_fuzz_test(name, _d_fuzz_binary, {"srcs": srcs, "deps": deps, "dopts": fuzzer.flags + (dopts or []), "linkopts": fuzzer.flags + (linkopts or [])}, tags = tags, visibility = visibility, compatible_with = D_COMPATIBLE_WITH, **kwargs)
+    dx_fuzz_test(name, _d_fuzz_binary, {"srcs": srcs, "deps": deps, "dopts": fuzzer.copts + (dopts or []), "linkopts": fuzzer.linkopts + (linkopts or [])}, tags = tags, visibility = visibility, compatible_with = D_COMPATIBLE_WITH, **kwargs)
 
 def d_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs):
     """A d_binary run by `dx bench`; it writes dx-bench.json to TEST_UNDECLARED_OUTPUTS_DIR."""

@@ -16,6 +16,23 @@ config_setting(
     visibility = ["//visibility:public"],
 )
 
+config_setting(
+    name = "windows_libfuzzer",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {"@llvm//config:fuzzer_selected_config": "true"},
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "windows_msvc_libfuzzer",
+    constraint_values = [
+        "@llvm//constraints/windows/abi:msvc",
+        "@platforms//os:windows",
+    ],
+    flag_values = {"@llvm//config:fuzzer_selected_config": "true"},
+    visibility = ["//visibility:public"],
+)
+
 exports_files(["licenses/pins.json"] + glob(["*.bzl"]))
 
 platform_probe(

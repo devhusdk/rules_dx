@@ -57,8 +57,6 @@ def dx_fuzz_binary_select(name, *, tags = None, visibility = None, testonly = Tr
     inner_tags = _without_fuzz_tag(tags)
     windows = only_on([Label("@platforms//os:windows")])
     not_windows = except_on([Label("@platforms//os:windows")])
-    noasan_kwargs = dict(kwargs)
-    noasan_kwargs["pinned_libfuzzer"] = False
     dx_fuzz_binary(
         name = name + "_asan",
         asan = True,
@@ -75,7 +73,7 @@ def dx_fuzz_binary_select(name, *, tags = None, visibility = None, testonly = Tr
         tags = inner_tags,
         target_compatible_with = (target_compatible_with or []) + windows,
         visibility = ["//visibility:private"],
-        **noasan_kwargs,
+        **kwargs,
     )
     native.alias(
         name = name,
@@ -133,12 +131,27 @@ def dx_fuzz_target(name, rule, *, tags = None, visibility = None, engine = "libf
     )
     dx_fuzz_runner(name, fuzz or ":" + name, engine = engine, target = target, harness = harness, args = attrs.get("args"), env = run_env, data = attrs.get("data"), toolchains = attrs.get("toolchains"), tags = tags, visibility = visibility)
 
-def dx_libfuzzer_inputs(name, driver_rule, driver_tags, **driver_kwargs):
-    """Declares the fuzz driver and returns its flags and target."""
-    flags = select({
-        Label("@llvm//config:fuzzer_enabled"): ["-fsanitize=fuzzer,address"],
-        "//conditions:default": [],
+_MSVC_LINKOPTS = [
+    "clang_rt.fuzzer.lib",
+    "clang_rt.sancov_sections.lib",
+    "/NODEFAULTLIB:clang_rt.ubsan_standalone.lib",
+    "/NODEFAULTLIB:clang_rt.ubsan_standalone_cxx.lib",
+]
+
+def _by_libfuzzer(msvc, windows, unix, without):
+    return select({
+        Label("//core:windows_msvc_libfuzzer"): msvc,
+        Label("//core:windows_libfuzzer"): windows,
+        Label("@llvm//config:fuzzer_enabled"): unix,
+        "//conditions:default": without,
     })
+
+def dx_libfuzzer_flags():
+    """Returns the compile flags of code below a binary that links the pinned libFuzzer outside Windows."""
+    return _by_libfuzzer([], [], ["-fsanitize=fuzzer,address"], [])
+
+def dx_libfuzzer_inputs(name, driver_rule, driver_tags, msvc = False, **driver_kwargs):
+    """Declares the fuzz driver and returns the compile flags, link flags and deps of a fuzz binary. With msvc, it links the pinned libFuzzer, without AddressSanitizer, on Windows too."""
     driver_rule(
         name = name + "_fuzz_driver",
         testonly = True,
@@ -146,11 +159,13 @@ def dx_libfuzzer_inputs(name, driver_rule, driver_tags, **driver_kwargs):
         visibility = ["//visibility:private"],
         **driver_kwargs,
     )
-    driver = select({
-        Label("@llvm//config:fuzzer_enabled"): [],
-        "//conditions:default": [":" + name + "_fuzz_driver"],
-    })
-    return struct(flags = flags, driver = driver)
+    driven = [":" + name + "_fuzz_driver"]
+    unix = ["-fsanitize=fuzzer,address"]
+    return struct(
+        copts = _by_libfuzzer(["-fsanitize=fuzzer"] if msvc else [], [], unix, []),
+        linkopts = _by_libfuzzer(_MSVC_LINKOPTS if msvc else [], [], unix, []),
+        driver = _by_libfuzzer([] if msvc else driven, driven, [], driven),
+    )
 
 def dx_fuzz_test(
         name,

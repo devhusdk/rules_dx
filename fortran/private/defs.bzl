@@ -130,7 +130,7 @@ def fortran_fuzz_test(name, *, srcs = None, deps = None, visibility = None, tags
         Label("@llvm//config:fuzzer_enabled"): _SANCOV_LINKOPTS,
         "//conditions:default": [],
     })
-    dx_fuzz_test(name, fortran_binary, {"srcs": srcs, "deps": (deps or []) + fuzzer.driver, "linkopts": fuzzer.flags + sancov + (linkopts or [])}, tags = tags, visibility = visibility, **kwargs)
+    dx_fuzz_test(name, fortran_binary, {"srcs": srcs, "deps": (deps or []) + fuzzer.driver, "linkopts": fuzzer.linkopts + sancov + (linkopts or [])}, tags = tags, visibility = visibility, **kwargs)
 
 def fpm_package(name, source_dir, defines = [], deps = [], include_dirs = ["include"], libs = [], preprocess = False):
     """Builds a locked fpm package from every Fortran and C source under its library source directory."""

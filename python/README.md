@@ -376,19 +376,17 @@ own `grpcio-tools`:
 3. Add its target to `tools/BUILD.bazel`:
 
    ```starlark
-   # gazelle:resolve python grpc_tools @pypi//grpcio_tools
-
    load("@rules_dx//python:defs.bzl", "python_binary")
 
    python_binary(
        name = "grpc_protoc",
        srcs = ["grpc_protoc.py"],
        visibility = ["//visibility:public"],
-       deps = ["@pypi//grpcio_tools"],
    )
    ```
 
-   The first line tells `dx generate` which package has `grpc_tools`.
+   Run `dx generate --apply`. It finds the package that has `grpc_tools` and
+   adds it to `deps`.
 
 4. Name the target in your `.bazelrc`:
 

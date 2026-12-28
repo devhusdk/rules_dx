@@ -1,6 +1,6 @@
 module rules_dx_count_tests;
 
-import core.runtime : Runtime, runModuleUnitTests, UnitTestResult;
+import core.runtime : runModuleUnitTests, Runtime, UnitTestResult;
 
 private UnitTestResult runToTheEnd()
 {

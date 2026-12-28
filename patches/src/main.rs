@@ -115,11 +115,22 @@ fn extension_host<'module>(module: &'module ModuleFile, binding: &str) -> Option
         .map(|label| label.0)
 }
 
+fn host<'source>(source: &'source str, call: &Call) -> Option<&'source str> {
+    source
+        .get(..call.span.start)?
+        .lines()
+        .rev()
+        .take_while(|line| line.starts_with('#'))
+        .find_map(|line| line.strip_prefix("# With: "))
+        .map(str::trim)
+}
+
 fn row(
     call: &Call,
     name: &str,
     version: Option<&str>,
     opt_in: bool,
+    with: Option<&str>,
 ) -> Result<Option<serde_json::Value>, String> {
     let applied = patches(call, name)?;
     let Some(pinned) = version else {
@@ -144,6 +155,9 @@ fn row(
     }
     let _patches = keys.insert("patches".to_owned(), json!(applied));
     let _version = keys.insert("version".to_owned(), json!(pinned));
+    if let Some(host_name) = with {
+        let _with = keys.insert("with".to_owned(), json!(host_name));
+    }
     Ok(Some(serde_json::Value::Object(keys)))
 }
 
@@ -193,8 +207,9 @@ fn pruned(call: &Call) -> Result<Option<serde_json::Value>, String> {
     })))
 }
 
-fn module_patches(module: &ModuleFile) -> Result<serde_json::Value, String> {
-    let deps = deps(module)?;
+fn module_patches(source: &str) -> Result<serde_json::Value, String> {
+    let module = ModuleFile::parse(source).map_err(|error| format!("MODULE.bazel: {error}"))?;
+    let deps = deps(&module)?;
     let mut applied = BTreeSet::new();
     let mut archives = Vec::new();
     let mut overrides = Vec::new();
@@ -217,12 +232,24 @@ fn module_patches(module: &ModuleFile) -> Result<serde_json::Value, String> {
             let dep = deps.get(name);
             let resolved = dep.and_then(|found| found.version);
             let version = text(call, "version")?.or(resolved);
-            overrides.extend(row(call, name, version, dep.is_none_or(|found| found.dev))?);
+            let with = host(source, call);
+            if let Some(host_name) = with
+                && !overrides
+                    .iter()
+                    .any(|entry| string(entry, "name") == host_name)
+            {
+                return Err(at(
+                    call,
+                    &format!("{name} is With: {host_name}, which has no override above it"),
+                ));
+            }
+            let opt_in = dep.is_none_or(|found| found.dev);
+            overrides.extend(row(call, name, version, opt_in, with)?);
         } else if let Some(name) = call.name.strip_suffix(".patch") {
-            let version = extension_host(module, name)
+            let version = extension_host(&module, name)
                 .and_then(|host| deps.get(host))
                 .and_then(|host| host.version);
-            tags.extend(row(call, name, version, false)?);
+            tags.extend(row(call, name, version, false, None)?);
         } else if call.name.ends_with(".prebuilt_runtimes") {
             runtimes.extend(patches(call, &call.name)?);
         }
@@ -329,7 +356,7 @@ fn user_patches_rs(
         let mut listed = items(entry, "patches")
             .filter_map(serde_json::Value::as_str)
             .peekable();
-        if listed.peek().is_none() {
+        if listed.peek().is_none() && entry.get("with").is_none() {
             continue;
         }
         let mut shipped = Vec::new();
@@ -348,7 +375,7 @@ fn user_patches_rs(
             }
         }
         modules.push(format!(
-            "Module {{ name: {}, opt_in: {}, patch_strip: {}, patches: &[{}], version: {} }}",
+            "Module {{ name: {}, opt_in: {}, patch_strip: {}, patches: &[{}], version: {}, with: {} }}",
             quoted(string(entry, "name")),
             entry.get("opt_in").is_some(),
             entry
@@ -356,6 +383,10 @@ fn user_patches_rs(
                 .map_or_else(|| "0".to_owned(), ToString::to_string),
             shipped.join(", "),
             quoted(string(entry, "version")),
+            entry.get("with").map_or_else(
+                || "None".to_owned(),
+                |_| format!("Some({})", quoted(string(entry, "with"))),
+            ),
         ));
     }
     Ok(format!(
@@ -375,6 +406,7 @@ pub struct Module {{
     pub patch_strip: u32,
     pub patches: &'static [Patch],
     pub version: &'static str,
+    pub with: Option<&'static str>,
 }}
 ",
         modules.join(", "),
@@ -416,9 +448,8 @@ fn run(args: &[String]) -> Result<(), String> {
         );
     };
     let source = read_file(Path::new(module_path))?;
-    let module = ModuleFile::parse(&source).map_err(|error| format!("MODULE.bazel: {error}"))?;
     let texts = read_patches(&Path::new(patches_build).with_file_name(""))?;
-    let found = module_patches(&module)?;
+    let found = module_patches(&source)?;
     let rust = user_patches_rs(&found, &texts)?;
     for (out, content) in [(json_out, format!("{found:#}\n")), (rust_out, rust)] {
         fs::write(out, content).map_err(|error| format!("{out}: {error}"))?;
@@ -468,7 +499,7 @@ single_version_override(
     const BAR_PATCHES: &str = r#"["//patches:bar/c.patch"]"#;
 
     fn read(source: &str) -> Result<serde_json::Value, String> {
-        module_patches(&ModuleFile::parse(source).expect("parse"))
+        module_patches(source)
     }
 
     fn good(source: &str) -> serde_json::Value {
@@ -527,7 +558,7 @@ single_version_override(
         let (constants, _types) = source.split_once("\n\n#[derive").expect("types");
         assert_eq!(
             constants,
-            r#"pub const MODULES: &[Module] = &[Module { name: "foo", opt_in: true, patch_strip: 1, patches: &[Patch { file: "b.patch", runtimes: false, text: "Why: \"\u{e9}\"\n--- a/x\n+Scope: root\n" }], version: "2.0" }, Module { name: "bar", opt_in: false, patch_strip: 0, patches: &[Patch { file: "c.patch", runtimes: false, text: "c\r\n" }], version: "3.0" }];"#
+            r#"pub const MODULES: &[Module] = &[Module { name: "foo", opt_in: true, patch_strip: 1, patches: &[Patch { file: "b.patch", runtimes: false, text: "Why: \"\u{e9}\"\n--- a/x\n+Scope: root\n" }], version: "2.0", with: None }, Module { name: "bar", opt_in: false, patch_strip: 0, patches: &[Patch { file: "c.patch", runtimes: false, text: "c\r\n" }], version: "3.0", with: None }];"#
         );
     }
 
@@ -550,9 +581,30 @@ single_version_override(
         let source = rust(&[("bar/c.patch", "Scope: root\n")]).expect("source");
         assert!(
             source.contains(
-                r#"Module { name: "bar", opt_in: false, patch_strip: 0, patches: &[], version: "3.0" }"#
+                r#"Module { name: "bar", opt_in: false, patch_strip: 0, patches: &[], version: "3.0", with: None }"#
             ),
             "{source}"
+        );
+    }
+
+    #[test]
+    fn a_version_only_override_with_a_host_is_shipped() {
+        let raised = format!(
+            "{MODULE}\n# Why: x\n# With: foo\nsingle_version_override(\n    module_name = \"dep\",\n    version = \"1.3\",\n)\n"
+        );
+        let texts = ["foo/a.patch", "foo/b.patch", "bar/c.patch"]
+            .map(|patch| (patch.to_owned(), String::new()));
+        let source = user_patches_rs(&good(&raised), &BTreeMap::from(texts)).expect("source");
+        assert!(
+            source.contains(
+                r#"Module { name: "dep", opt_in: true, patch_strip: 0, patches: &[], version: "1.3", with: Some("foo") }"#
+            ),
+            "{source}"
+        );
+        assert!(!source.contains(r#"name: "baz""#), "{source}");
+        assert_eq!(
+            error(&raised.replace("# With: foo", "# With: gone")),
+            "MODULE.bazel:26: dep is With: gone, which has no override above it"
         );
     }
 

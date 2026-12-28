@@ -1,0 +1,12 @@
+(library
+ (name plug)
+ (public_name plug)
+ (library_flags
+  (:standard -linkall))
+ (libraries dune-site dune-site.plugins))
+
+(generate_sites_module
+ (module sites)
+ (sites plug)
+ (plugins
+  (plug plugins)))

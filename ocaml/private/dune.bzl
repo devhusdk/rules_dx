@@ -10,6 +10,7 @@ load("//core:wrapper.bzl", "dx_language_kwargs")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ocaml/private/rules:deps.bzl", "DEPS_ORDER")
+load("//ocaml/private/rules:dune_site.bzl", "compile_dune_site", "dune_site_interfaces", "dune_site_libraries", "is_dune_site")
 load("//ocaml/private/rules:providers.bzl", "OCamlDepsInfo", "OCamlExecutableInfo")
 load("//ocaml/private/toolchain:ocaml.bzl", "DROPPED_LINK_OPTS", "archive_ext", "cc_drivers", "find_basename", "msvc_assembler", "msvc_env", "msvc_runtime_path", "native_cc_env")
 load("//ocaml/private/toolchain:repos.bzl", "EXEC_TOOLCHAIN_TYPE")
@@ -308,7 +309,8 @@ def _dune_library_impl(ctx):
     context = _context(ctx)
     dune = ctx.executable.dune
     package = ctx.attr.package
-    libraries = ctx.attr.libraries
+    site = is_dune_site(package)
+    libraries = dune_site_libraries(ctx.attr.libraries) if site else ctx.attr.libraries
     native = ctx.attr._emitter[BuildSettingInfo].value == "sys"
     windows = target_is_windows(ctx)
     extension = ".cmxa" if native else ".cma"
@@ -321,12 +323,13 @@ def _dune_library_impl(ctx):
     archives = {path: declare(path) for path in [library + extension for library in libraries]}
     afiles = {path: declare(path) for path in [library + archive_ext(windows) for library in libraries if native]}
     shared = {name: declare("shared/" + name) for name in [_shared_name(stub, windows) for stub in ctx.attr.stubs if not native]}
-    outputs = archives.values() + afiles.values() + stubs.values() + shared.values()
+    interfaces = dune_site_interfaces(declare) if site else {}
+    outputs = archives.values() + afiles.values() + interfaces.values() + stubs.values() + shared.values()
     args = _args(ctx, context, "library")
     args.add_all(["--workspace", ctx.file.workspace.dirname, "--dune", dune, "--package", package, "--tree", tree.path])
     if not windows:
         args.add("--shell", ctx.toolchains[_SHELL_TOOLCHAIN_TYPE].path)
-    for path, file in (archives | afiles).items():
+    for path, file in (archives | afiles | interfaces).items():
         args.add("--archive")
         args.add(path + "=" + file.path)
     for path, file in stubs.items():
@@ -344,6 +347,7 @@ def _dune_library_impl(ctx):
         mnemonic = "DxDuneLibrary",
         progress_message = "Building %{label} with dune",
     )
+    site_modules = compile_dune_site(ctx, interfaces) if site else struct(ofiles = [], structs = [])
     deps = [dep[OCamlDepsInfo] for dep in ctx.attr.deps if OCamlDepsInfo in dep]
     merge = lambda field, direct: depset(direct, transitive = [getattr(d, field) for d in deps], order = DEPS_ORDER)
     cc_infos = [dep[CcInfo] for dep in ctx.attr.deps if CcInfo in dep]
@@ -368,10 +372,10 @@ def _dune_library_impl(ctx):
         DefaultInfo(files = depset([tree] + outputs)),
         OCamlDepsInfo(
             sigs = merge("sigs", [tree]),
-            cli_link_deps = merge("cli_link_deps", archives.values()),
+            cli_link_deps = merge("cli_link_deps", site_modules.structs + archives.values()),
             archives = merge("archives", archives.values()),
             afiles = merge("afiles", afiles.values()),
-            ofiles = merge("ofiles", []),
+            ofiles = merge("ofiles", site_modules.ofiles),
             dllibs = merge("dllibs", shared.values()),
         ),
         cc_info,
@@ -390,7 +394,7 @@ _dx_dune_library = rule(
         "stubs": attr.string_list(doc = "The C stubs to link, named like libraries, for example unix/lwt_unix_stubs for unix/liblwt_unix_stubs.a."),
         "_emitter": attr.label(default = "//ocaml/private/toolchain:emitter"),
     },
-    toolchains = _TOOLCHAINS + [_SHELL_TOOLCHAIN_TYPE],
+    toolchains = _TOOLCHAINS + [_SHELL_TOOLCHAIN_TYPE, "//ocaml:toolchain_type"],
     fragments = ["apple", "cpp"],
 )
 

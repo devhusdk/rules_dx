@@ -1,0 +1,65 @@
+# gazelle:resolve ocaml Plug //ocaml/tests/fixtures/dune_site:plug
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_test")
+load("//ocaml/tests/fixtures/native:defs.bzl", "sys_cell_test")
+
+ocaml_dune_library(
+    name = "dune-private-libs",
+    srcs = ["@dx_ocaml_dune//:srcs"],
+    dune = "//ocaml:dune",
+    libraries = [
+        "dune-section/dune_section",
+        "meta_parser/dune_meta_parser",
+    ],
+    package = "dune-private-libs",
+    workspace = "@dx_ocaml_dune//:dune-project",
+)
+
+ocaml_dune_library(
+    name = "dune-site",
+    srcs = ["@dx_ocaml_dune//:srcs"],
+    dune = "//ocaml:dune",
+    libraries = [
+        "private/dune_site_private",
+        "dune_site",
+        "plugins/dune_site_plugins",
+        "dynlink/dune_site_dynlink_linker",
+    ],
+    package = "dune-site",
+    workspace = "@dx_ocaml_dune//:dune-project",
+    deps = [":dune-private-libs"],
+)
+
+ocaml_dune_library(
+    name = "plug",
+    srcs = glob(["plug/*"]) + [
+        "dune-project",
+        "plug.opam",
+    ],
+    dune = "//ocaml:dune",
+    libraries = ["plug"],
+    package = "plug",
+    workspace = "dune-project",
+    deps = [":dune-site"],
+)
+
+ocaml_test(
+    name = "plug_test",
+    main = "plug_test.ml",
+    deps = [
+        ":plug",
+        "//ocaml:unix",
+    ],
+)
+
+sys_cell_test(
+    name = "plug_native_test",
+    size = "small",
+    target = ":plug_test",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

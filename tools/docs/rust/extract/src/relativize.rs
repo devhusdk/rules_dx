@@ -1,4 +1,5 @@
 use dx_path::host::Os;
+use dx_process_core::lifecycle::Exit;
 use std::env;
 use std::fs;
 use std::io::{self, Write as _};
@@ -63,7 +64,7 @@ fn run_command(args: &[String]) -> io::Result<i32> {
     };
     let status = Command::new(program).args(rest).spawn()?.wait()?;
     if !status.success() {
-        return Ok(status.code().unwrap_or(1));
+        return Ok(Exit::of(status).shell_code());
     }
     let current = env::current_dir()?;
     let cwd = current

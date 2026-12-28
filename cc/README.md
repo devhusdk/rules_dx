@@ -15,7 +15,10 @@ tests/shape_test.cpp
 
 `dx generate` sets `strip_include_prefix` on the library under `include/`, so
 `#include "geometry/shape.h"` works. A test or binary that includes a header also
-depends on the library whose source file has the same name as the header.
+depends on the library that has its source. That is the library with a source
+file of the same name, such as `shape.cpp`, or else with a source in a folder of
+the same name, such as `src/geometry/area.cpp`, that includes the header. It
+also gets the libraries that those sources need.
 
 If a program or test does not link and reports `undefined symbol`, a target uses
 a header without the library that has its source. Add that library to the `deps`
@@ -44,11 +47,12 @@ folder below it. If dx says that such a header comes from a Bazel module with
 the name of your own project, don't add that module. Both ways above stop the
 message.
 
-`dx check` reads a `.h` file under `include/` as C. For C++ headers, name a C++
-standard on the `cc_library` in that folder, or name the files `.hpp`:
+`dx check` reads a `.h` file as C unless its library is C++. `dx generate` adds
+the tag `c++` to a library without sources whose header declares a namespace,
+class or template. Add the tag yourself for any other C++ header:
 
 ```starlark
-copts = ["-std=c++20"],
+tags = ["c++"],
 ```
 
 ## Dependencies

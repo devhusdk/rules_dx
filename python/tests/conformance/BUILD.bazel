@@ -176,24 +176,34 @@ python_test(
 python_test(
     name = "early_exit_subject_test",
     srcs = ["early_exit_test.py"],
+    data = [
+        "data.txt",
+        "pytest.ini",
+    ],
     dep_group = "hello",
     imports = ["."],
     tags = ["manual"],
     deps = [
         "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
+        "@dx_pypi_fixtures//pytest_benchmark",
     ],
 )
 
 python_test(
     name = "pytest_early_exit_subject_test",
     srcs = ["early_exit_pytest_test.py"],
+    data = [
+        "data.txt",
+        "pytest.ini",
+    ],
     dep_group = "hello",
     imports = ["."],
     tags = ["manual"],
     deps = [
         "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
+        "@dx_pypi_fixtures//pytest_benchmark",
     ],
 )
 

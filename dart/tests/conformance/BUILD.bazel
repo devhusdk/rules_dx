@@ -2,7 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//dart:defs.bzl", "dart_binary", "dart_library", "dart_package_metadata", "dart_test")
 load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
-load("//rust:defs.bzl", "rust_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_early_exit_test", "dx_conformance_suite", "dx_typecheck_error_test")
 
 package(default_testonly = True)

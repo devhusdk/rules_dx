@@ -4,7 +4,7 @@ import org.scalatest.funsuite.AnyFunSuite
 
 class ExitSpec extends AnyFunSuite {
   test("failingCase") {
-    assert(sys.env.get("EXIT_EARLY").isEmpty)
+    assert(!sys.env.contains("EXIT_EARLY"))
   }
 
   test("exits") {

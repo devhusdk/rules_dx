@@ -2,7 +2,7 @@ package conformance
 
 class ExitMunitSuite extends munit.FunSuite {
   test("failingCase") {
-    assert(sys.env.get("EXIT_EARLY").isEmpty)
+    assert(!sys.env.contains("EXIT_EARLY"))
   }
 
   test("exits") {

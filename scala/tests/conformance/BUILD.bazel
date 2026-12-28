@@ -1,6 +1,5 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "json_library", "starlark_library", "toml_library")
-load("//java:defs.bzl", "java_test")
 load("//scala:defs.bzl", "scala_binary", "scala_library", "scala_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_early_exit_test", "dx_conformance_fail_test", "dx_conformance_suite")

@@ -5,6 +5,6 @@
 class EarlyExitTest : public QObject {
   Q_OBJECT
 
- private slots:
+private slots:
   void exitsBeforeTheSuiteEnds();
 };

@@ -9,8 +9,8 @@
 #include <QObject>
 #include <QString>
 #include <atomic>
-#include <cstdlib>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -63,7 +63,7 @@ void armPrematureExit() {
 
 void disarmPrematureExit() {
   if (!state().premature_exit_file.empty()) {
-    std::remove(state().premature_exit_file.c_str());
+    static_cast<void>(std::remove(state().premature_exit_file.c_str()));
   }
 }
 

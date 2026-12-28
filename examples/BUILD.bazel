@@ -69,7 +69,6 @@ markdown_library(
         "gitlab-ci/README.md",
     ],
     links = [
-        "//android:markdown_linked_files",
         "//docs:markdown_linked_files",
     ],
 )

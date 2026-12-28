@@ -1,4 +1,4 @@
-package perl
+package corelist
 
 import (
 	_ "embed"
@@ -6,11 +6,11 @@ import (
 )
 
 //go:embed corelist.txt
-var corelistText string
+var text string
 
-var corelistSet = func() map[string]struct{} {
+var modules = func() map[string]struct{} {
 	set := make(map[string]struct{})
-	for line := range strings.SplitSeq(corelistText, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		if line = strings.TrimSpace(line); line != "" {
 			set[line] = struct{}{}
 		}
@@ -18,7 +18,7 @@ var corelistSet = func() map[string]struct{} {
 	return set
 }()
 
-func IsStdLib(name string) bool {
-	_, ok := corelistSet[name]
+func IsModule(name string) bool {
+	_, ok := modules[name]
 	return ok
 }

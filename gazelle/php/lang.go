@@ -273,7 +273,7 @@ type autoloadList struct {
 func readPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, autoload map[string]autoloadList) (packageSources, error) {
 	tree := common.SourceTree{FS: dirFS(args.Dir), Config: args.Config, Rel: args.Rel}
 	inTests := make(map[string]bool)
-	files := filter(args.RegularFiles, isSupported)
+	files := filter(args.RegularFiles, func(name string) bool { return isSupported(name) && !isToolConfig(name) })
 	for _, dir := range treeDirs {
 		found, treeErr := tree.Tree(dir, isSupported)
 		if treeErr != nil {

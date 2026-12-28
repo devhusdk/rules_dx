@@ -34,7 +34,7 @@ TOOLS = [
     ),
     tool(
         id = "regal",
-        suppressions = markers([ignore(["regal ignore:"], [".rego"])]),
+        suppressions = markers([ignore(["regal ignore:"], [".rego"], reason = "[ \\t]*[\\w-]+(?:[ \\t]*,[ \\t]*[\\w-]+)*\\s*$", template = "# {reason}\n# regal ignore:{rules}", beside = "above")]),
         adapters = {"lint": ["rego"]},
         config = config(suffixes = [".yaml", ".yml"], files = [".regal/config.yaml"], ships_config = True, stage_native = True),
         severity = severity(default = "warning"),

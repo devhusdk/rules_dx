@@ -13,7 +13,10 @@ package(
 )
 
 exports_files(
-    ["BUILD.bazel"],
+    [
+        "BUILD.bazel",
+        "ignored.ml",
+    ],
     visibility = [
         "//core/quality/testdata:__pkg__",
         "//core/quality/tests/all_languages:__pkg__",
@@ -38,6 +41,13 @@ ocaml_module(
 ocaml_module(
     name = "dirty",
     src = "dirty.ml",
+    tags = ["manual"],
+    warnings_as_errors = False,
+)
+
+ocaml_module(
+    name = "ignored",
+    src = "ignored.ml",
     tags = ["manual"],
     warnings_as_errors = False,
 )

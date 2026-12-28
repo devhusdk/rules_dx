@@ -8,7 +8,7 @@ visibility(["//tools/quality"])
 TOOLS = [
     tool(
         id = "ansible_lint",
-        suppressions = markers([ignore(["noqa"], [".yaml", ".yml"])]),
+        suppressions = markers([ignore(["noqa"], [".yaml", ".yml"], reason = ":?[ \\t]*\\w[\\w-]*(?:\\[[\\w-]+\\])?", template = "# {reason}\n# noqa: {rules}", beside = "above")]),
         adapters = {"lint": ["ansible"]},
         config = config(
             suffixes = [".ansible-lint", ".yml", ".yaml"],

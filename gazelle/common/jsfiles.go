@@ -19,7 +19,7 @@ const (
 	runtimeFilesKey = "dx_runtime_files"
 )
 
-var importedDataKinds = append([]string{"javascript_library"}, typescriptKinds...)
+var importedDataKinds = append([]string{"javascript_library", "zig_test"}, typescriptKinds...)
 
 var quotedFile = regexp.MustCompile("[\"']([^\"'`\n]+\\.\\w+(?:\\?[^\"'`\n]*)?)[\"']")
 

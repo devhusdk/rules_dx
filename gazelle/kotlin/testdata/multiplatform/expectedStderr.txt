@@ -1,0 +1,1 @@
+lib/src/androidTest/kotlin/platform/DeviceTest.kt is in no target: it is an Android instrumented test, which runs on a device, and dx does not build those

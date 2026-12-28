@@ -202,6 +202,9 @@ java_grpc_library(
 
 ## Tests
 
+`dx generate` writes no test for `src/androidTest`. Those tests run on an Android
+device, and dx does not build them. It names each file it skips.
+
 Run JUnit 4 tests as they are. For a JUnit Jupiter test (JUnit 5 and later), set `runner`:
 
 ```starlark

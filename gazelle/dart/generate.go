@@ -235,6 +235,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			continue
 		}
 		refs, reached := scan([]string{f}, false, true)
+		if spec.Flutter && (spec.Deps[flutterTestPackage] || spec.DevDeps[flutterTestPackage]) {
+			refs = append(refs, common.ImportRef{Spec: packageScheme + flutterTestPackage + "/", Root: flutterTestPackage})
+		}
 		entries = append(entries, &entry{kind: testKind, name: name, main: f, srcs: reached, imports: refs})
 	}
 	if rep.Failed() {

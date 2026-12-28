@@ -977,6 +977,28 @@ fn add_prefers_the_free_slot_with_the_same_bazel_lock() {
 }
 
 #[test]
+fn add_prefers_the_free_slot_with_the_fewest_files_to_change() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let first = dx_test_git::git_ok(&fixture.main, &fixture.main, &["rev-parse", "HEAD"]);
+    fs::write(fixture.main.join("b.txt"), "b\n").expect("write");
+    dx_test_git::commit_all(&fixture.main, &fixture.main, "b");
+    let near = ops::add(&pool, &host, &me, &from_head("feature/near")).expect("near");
+    let mut older = create("feature/far");
+    older.create = Some(first.trim().to_owned());
+    let far = ops::add(&pool, &host, &me, &older).expect("far");
+    for added in [&near, &far] {
+        let _released = ops::release(&pool, &host, &me, &added.path, true).expect("release");
+        host.advance(10);
+    }
+    let added = ops::add(&pool, &host, &me, &from_head("feature/new")).expect("new");
+    assert_eq!(added.slot, near.slot);
+}
+
+#[test]
 fn a_reused_slot_starts_from_the_head_of_the_main_checkout() {
     let fixture = Fixture::new();
     let pool = fixture.pool();

@@ -109,7 +109,7 @@ fn unused_dependency_is_placed_on_its_build_line() {
     diagnostic.build_dep = Some(proto::BuildDep {
         package: "p".to_owned(),
         target: "lib".to_owned(),
-        dependency: "a".to_owned(),
+        label: "@@//a:a".to_owned(),
         ..Default::default()
     });
     let mut files = BuildFiles::new(root.path());
@@ -765,7 +765,7 @@ fn a_bad_line_mid_stream_is_reported_not_fatal() {
     assert!(!collected.tools.is_empty(), "{:?}", collected.tools);
 }
 
-fn unused(target: &str, dependency: &str) -> proto::Diagnostic {
+fn unused(target: &str, label: &str) -> proto::Diagnostic {
     let mut diagnostic = diagnostic("unused", false);
     diagnostic.path = String::new();
     diagnostic.start_byte = None;
@@ -773,7 +773,7 @@ fn unused(target: &str, dependency: &str) -> proto::Diagnostic {
     diagnostic.build_dep = Some(proto::BuildDep {
         package: "p".to_owned(),
         target: target.to_owned(),
-        dependency: dependency.to_owned(),
+        label: label.to_owned(),
         ..Default::default()
     });
     diagnostic
@@ -832,7 +832,7 @@ fn a_build_file_that_is_not_utf8_keeps_its_tags_and_says_why_it_is_not_fixed() {
                 .bytes(),
         );
         fs::write(harness.workspace().join("p/BUILD.bazel"), bytes).expect("build");
-        let artifact = unused_deps_artifact(&[("one", "a")]);
+        let artifact = unused_deps_artifact(&[("one", "@@//a:a")]);
         collect_artifacts(&harness, &[("//p:one", artifact)])
     };
     let kept = write("\n    tags = [\"dx-keep\"],");
@@ -856,7 +856,7 @@ fn a_folder_named_like_a_build_file_is_not_the_build_file() {
     let harness = QualityWorkspace::new("unused-deps-folder");
     fs::create_dir_all(harness.workspace().join("p/BUILD.bazel")).expect("folder");
     harness.write_source("p/BUILD", TWO_DEPS);
-    let artifact = unused_deps_artifact(&[("one", "a")]);
+    let artifact = unused_deps_artifact(&[("one", "@@//a:a")]);
     let collected = collect_artifacts(&harness, &[("//p:one", artifact)]);
     assert!(collected.complete, "{:?}", collected.problems);
     let changed: Vec<_> = collected
@@ -874,7 +874,7 @@ fn a_build_file_it_cannot_read_leaves_the_run_incomplete() {
     let package = harness.workspace().join("p");
     fs::create_dir_all(&package).expect("package");
     std::os::unix::fs::symlink("BUILD.bazel", package.join("BUILD.bazel")).expect("loop");
-    let artifact = unused_deps_artifact(&[("one", "a"), ("two", "b")]);
+    let artifact = unused_deps_artifact(&[("one", "@@//a:a"), ("two", "@@//b:b")]);
     let mut collected = collect_artifacts(&harness, &[("//p:one", artifact.clone())]);
     let named = |problems: &[String]| {
         let [problem] = problems else {
@@ -899,7 +899,7 @@ fn a_build_file_it_cannot_read_leaves_the_run_incomplete() {
 fn unused_deps_in_one_build_file_become_one_change() {
     let harness = QualityWorkspace::new("unused-deps-one");
     harness.write_source("p/BUILD.bazel", TWO_DEPS);
-    let bytes = unused_deps_artifact(&[("one", "a"), ("two", "b"), ("one", "a")]);
+    let bytes = unused_deps_artifact(&[("one", "@@//a:a"), ("two", "@@//b:b"), ("one", "@@//a:a")]);
     let collected = collect_artifacts(&harness, &[("//p:one", bytes)]);
     assert!(collected.conflicts.is_empty());
     assert_eq!(collected.changes.len(), 1);
@@ -937,7 +937,7 @@ fn missing_dep_is_added_while_the_only_entry_is_removed() {
     let harness = QualityWorkspace::new("missing-dep-swap");
     harness.write_source("p/BUILD.bazel", TWO_DEPS);
     let found = vec![
-        unused("one", "a"),
+        unused("one", "@@//a:a"),
         missing("one", "@@//q:needed"),
         missing("two", "@@x//:y"),
     ];
@@ -979,7 +979,7 @@ fn unused_dep_edit_composes_with_another_editor() {
         vec![harness.replacement_in("p/BUILD.bazel", b"X")],
         vec![snapshot],
     );
-    let unused = unused_deps_artifact(&[("one", "a")]);
+    let unused = unused_deps_artifact(&[("one", "@@//a:a")]);
     let collected = collect_artifacts(&harness, &[("//p:fmt", editor), ("//p:one", unused)]);
     assert!(collected.conflicts.is_empty());
     assert_eq!(collected.changes.len(), 1);
@@ -997,7 +997,7 @@ fn unused_dep_edit_composes_with_another_editor() {
 fn rewritten_build_file_makes_the_unused_dep_change_stale() {
     let harness = QualityWorkspace::new("unused-deps-stale");
     harness.write_source("p/BUILD.bazel", TWO_DEPS);
-    let bytes = unused_deps_artifact(&[("one", "a")]);
+    let bytes = unused_deps_artifact(&[("one", "@@//a:a")]);
     let collected = collect_artifacts(&harness, &[("//p:one", bytes)]);
     harness.write_source("p/BUILD.bazel", "# changed\n");
     let outcome = quality_apply::apply_collected_changes(
@@ -1102,4 +1102,19 @@ fn only_a_settled_formatter_that_finds_a_file_clean_conflicts_with_a_change() {
         assert_eq!(collected.conflicts.len(), conflicts);
         assert_eq!(collected.changes.len(), 1 - conflicts);
     }
+}
+
+#[test]
+fn an_unused_dep_is_removed_by_its_label_when_two_deps_share_a_name() {
+    let found = unused("one", "@@//b:util");
+    let harness = QualityWorkspace::new("unused-deps-same-name");
+    let build = "java_library(\n    name = \"one\",\n    deps = [\n        \"//a:util\",\n        \"//b:util\",\n    ],\n)\n";
+    harness.write_source("p/BUILD.bazel", build);
+    let bytes = result_full(vec![found.clone()], vec![found], vec![], vec![]);
+    let collected = collect_artifacts(&harness, &[("//p:one", bytes)]);
+    let after = apply_to_bytes(build.as_bytes(), &collected.changes[0].edits).expect("applied");
+    assert_eq!(
+        String::from_utf8(after).expect("utf8"),
+        build.replace("        \"//b:util\",\n", "")
+    );
 }

@@ -32,11 +32,22 @@ Without them it is a finding, and the message shows the form to write. For examp
 | `shellcheck`        | `# shellcheck disable=<rule> # <reason>`                       |
 | `spotbugs`          | `@SuppressFBWarnings(value = "<rule>", justification = "...")` |
 
+For some tools, the reason goes in a comment on the line above the ignore:
+
+```yaml
+# the vendor file needs it
+# yamllint disable-line rule:truthy
+on: push
+```
+
+- When the message shows this form and the ignore is a comment, write only the rule in it. Text after the rule can break the ignore, so dx takes the reason from the line above only.
+- For an ignore that is code, such as `@SuppressWarnings`, `@Suppress`, `@nowarn` or `-dialyzer(...)`, a comment after it on the same line works too.
+- The comment must be right above the ignore, with no blank line between them.
 - Each ignore on a line needs its own reason. A comment that follows the ignore, such as `# noqa: F401  # pragma: no cover`, is not a reason.
 - A reason needs a letter. Do not write a rule name in a `djlint` reason: djlint reads it as one more rule.
 - Write a `buildifier` reason before the ignore. buildifier also turns off each warning whose name is in the text after `disable=`: `# buildifier: disable=print it loads x` turns off `load` too.
 - An ignore that names no rule fails too, even with a reason. `all` and `*` are not rules. `ruff` or `ty` reports a bare `# noqa` or `# ty: ignore`.
-- For the other tools, such as `yamllint`, an ignore is a finding even with a reason. The message then says to fix the cause.
+- For the other tools, such as `sqlfluff`, an ignore is a finding even with a reason. The message then says to fix the cause.
 
 ## Ban every suppression
 

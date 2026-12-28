@@ -1,11 +1,11 @@
-use crate::declarations::declared;
-use alloc::collections::BTreeSet;
+use crate::declarations::{Declared, declared};
 use dx_archive::{EntryKind, Format, Limits};
 use serde_json::{Map, Value};
 use std::io::{self, Cursor};
 
 struct Classmap {
     excluded: Vec<String>,
+    files: Vec<String>,
     roots: Vec<String>,
 }
 
@@ -29,6 +29,7 @@ impl Classmap {
         };
         Self {
             excluded: paths("exclude-from-classmap"),
+            files: paths("files"),
             roots: paths("classmap"),
         }
     }
@@ -74,15 +75,15 @@ fn wildcard<'path>(glob: &[u8], path: &'path [u8], longest: usize) -> Option<&'p
     (1..=longest).find_map(|length| below(glob, path.get(length..)?))
 }
 
-pub(crate) fn classes(
+pub(crate) fn names(
     entry: &Map<String, Value>,
     strip_prefix: &str,
     members: usize,
     zip: &[u8],
-) -> io::Result<BTreeSet<String>> {
+) -> io::Result<Declared> {
     let classmap = Classmap::of(entry);
-    let mut found = BTreeSet::new();
-    if classmap.roots.is_empty() {
+    let mut found = Declared::default();
+    if classmap.roots.is_empty() && classmap.files.is_empty() {
         return Ok(found);
     }
     let limits = Limits {
@@ -94,10 +95,18 @@ pub(crate) fn classes(
             .strip_prefix(strip_prefix)
             .unwrap_or(name)
             .trim_start_matches('/');
-        if kind == EntryKind::File && classmap.loads(path) {
+        let mapped = classmap.loads(path);
+        let included = classmap.files.iter().any(|file| file == path);
+        if kind == EntryKind::File && (mapped || included) {
             let mut source = Vec::new();
             let _read = body.read_to_end(&mut source)?;
-            found.extend(declared(&source));
+            let Declared { classes, functions } = declared(&source);
+            if mapped {
+                found.classes.extend(classes);
+            }
+            if included {
+                found.functions.extend(functions);
+            }
         }
         Ok(())
     })?;

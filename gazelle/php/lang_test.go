@@ -841,6 +841,17 @@ func TestImportsReportUnreadableSource(t *testing.T) {
 	}
 }
 
+func TestFunctionsOfComposerPackages(t *testing.T) {
+	const directives = "# gazelle:dx_external composer app/composer.lock.json\n"
+	files := map[string]string{
+		"composer.lock.json": `{"ecosystem": "composer", "packages": [
+			{"name": "acme/debug", "provides": [], "extra": {"composer_functions": ["Debug\\show"]}},
+			{"name": "symfony/deprecation-contracts", "provides": [], "extra": {"composer_functions": ["trigger_deprecation"]}}]}`,
+		"Main.php": "<?php\nuse function Debug\\show;\n\\trigger_deprecation('acme/app', '1.0', 'Old.');\nshow();\n",
+	}
+	fixture.CheckMergedDeps(t, NewLanguage, files, directives+"php_library(name = \"main\", srcs = [\"Main.php\"])\n", `["@composer//acme/debug", "@composer//symfony/deprecation-contracts"]`)
+}
+
 func TestQuotedClassesOfComposerPackages(t *testing.T) {
 	const directives = "# gazelle:dx_external composer app/composer.lock.json\n"
 	lock := `{"ecosystem": "composer", "packages": [

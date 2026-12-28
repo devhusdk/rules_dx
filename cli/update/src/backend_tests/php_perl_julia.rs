@@ -273,7 +273,7 @@ fn cpan_check_installs_the_snapshot_in_deployment_mode() {
     ));
 }
 
-fn upgrading_sets() -> [(ResolvedSet, &'static str); 2] {
+fn upgrading_sets() -> [(ResolvedSet, &'static str); 4] {
     let set = |ecosystem, manifest: &str, locks: &[&str]| ResolvedSet {
         name: "deps".to_owned(),
         ecosystem,
@@ -284,6 +284,18 @@ fn upgrading_sets() -> [(ResolvedSet, &'static str); 2] {
         unread: None,
     };
     [
+        (
+            set(
+                Ecosystem::Cabal,
+                "app/cabal.project",
+                &["app/cabal.project.freeze", "app/cabal.lock.json"],
+            ),
+            "@rules_dx//haskell/private/tools/lock",
+        ),
+        (
+            set(Ecosystem::Dub, "app/dub.json", &["app/dub.lock.json"]),
+            "@rules_dx//d/private/tools/lock",
+        ),
         (
             set(Ecosystem::Fpm, "app/fpm.toml", &["app/fpm.lock.json"]),
             "@rules_dx//fortran/private/tools/lock",

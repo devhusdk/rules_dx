@@ -1,0 +1,73 @@
+Upstream: none (rules_dx only: names the target of rules_dx that runs pub)
+Why: The messages about a lock name the command that writes it again. A project that uses rules_dx does not see `@rules_flutter`, so the command names `@rules_dx//flutter:pub`. The functions that write the messages are public so that `patches/rules_flutter/tests` calls them
+
+diff -ruN a/flutter/private/flutter_pub_library_repo.bzl b/flutter/private/flutter_pub_library_repo.bzl
+--- a/flutter/private/flutter_pub_library_repo.bzl
++++ b/flutter/private/flutter_pub_library_repo.bzl
+@@ -148,7 +148,7 @@
+                 "`{package}` would be built without it. Pub lists every package an " +
+                 "app's dependencies reach: run pub again for the lock that asks for " +
+                 "`{package}` {version}:\n" +
+-                "  bazel run @rules_flutter//flutter/pub -- get --directory=<the lock's directory>\n" +
++                "  bazel run @rules_dx//flutter:pub -- get --directory=<the lock's directory>\n" +
+                 "Locks: {locks}"
+             ).format(
+                 package = package,
+diff -ruN a/flutter/private/framework_source.bzl b/flutter/private/framework_source.bzl
+--- a/flutter/private/framework_source.bzl
++++ b/flutter/private/framework_source.bzl
+@@ -20,7 +20,7 @@
+ load("@rules_dart//dart/pub:pub_versions.bzl", "is_semver", "version_constraint_allows", "version_constraint_error")
+ load("//flutter/private:failing_targets.bzl", "write_failing_build")
+ 
+-visibility("//flutter/...")
++visibility("public")
+ 
+ FRAMEWORK_JSON = "flutter_framework.json"
+ 
+@@ -103,7 +103,7 @@
+     return (
+         "pubspec.lock lists `{name}` from the Flutter SDK, but Flutter {version}'s " +
+         "source has no packages/{name}; re-resolve the lock with the pinned " +
+-        "toolchain (`bazel run @rules_flutter//flutter/pub -- get`)."
++        "toolchain (`bazel run @rules_dx//flutter:pub -- get`)."
+     ).format(name = name, version = version)
+ 
+ def link_framework_package(ctx, package_name, written = []):
+@@ -160,7 +160,7 @@
+         for lock in locks:
+             lock_dir = lock_directory(Label(lock))
+             args = verb + (" --directory=" + lock_dir if lock_dir else "")
+-            commands.append("bazel run {}@rules_flutter//flutter/pub -- {}".format(flag, args))
++            commands.append("bazel run {}@rules_dx//flutter:pub -- {}".format(flag, args))
+     return "\n    ".join(commands)
+ 
+ def _sdk_names(sdks):
+diff -ruN a/flutter/private/pub_extension.bzl b/flutter/private/pub_extension.bzl
+--- a/flutter/private/pub_extension.bzl
++++ b/flutter/private/pub_extension.bzl
+@@ -45,7 +45,7 @@
+ # What runs pub with the pinned toolchain, for the commands messages give. It
+ # runs while the locks are refused: it needs the toolchain, which the `flutter`
+ # extension makes, and no repository of the `pub` extension, nor of rules_dart's.
+-PUB_RUNNER = "@rules_flutter//flutter/pub"
++PUB_RUNNER = "@@//flutter:pub"
+ 
+ # The SDKs the `flutter` extension declared, as `flutter_sdks_repo` writes them.
+ _SDKS = flutter_label("@flutter_sdks//:" + SDKS_FILE)
+diff -ruN a/flutter/private/tools/pub.dart b/flutter/private/tools/pub.dart
+--- a/flutter/private/tools/pub.dart
++++ b/flutter/private/tools/pub.dart
+@@ -37,9 +37,9 @@
+ 
+ const _usage =
+     'Usage:\n'
+-    '  bazel run @rules_flutter//flutter/pub -- get\n'
+-    '  bazel run @rules_flutter//flutter/pub -- upgrade\n'
+-    '  bazel run @rules_flutter//flutter/pub -- add qr';
++    '  bazel run @rules_dx//flutter:pub -- get\n'
++    '  bazel run @rules_dx//flutter:pub -- upgrade\n'
++    '  bazel run @rules_dx//flutter:pub -- add qr';
+ 
+ Never _fail(String message) {
+   stderr.writeln('flutter/pub: $message');

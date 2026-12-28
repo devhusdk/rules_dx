@@ -94,6 +94,7 @@ flutter_library(
     srcs = ["lib/home.dart", "lib/main.dart"],
     assets = ["images/logo.png"],
     package = ":pubspec-metadata",
+    visibility = ["//visibility:public"],
     deps = ["@pub_deps//:flutter"],
 )
 

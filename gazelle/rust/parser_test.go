@@ -1009,18 +1009,23 @@ func TestParseIncludes(t *testing.T) {
 		src  string
 		want []IncludeRef
 	}{
-		"const":          {"const A: &str = include_str!(\"a.txt\");\n", []IncludeRef{{Path: "a.txt"}}},
-		"raw string":     {"static A: &[u8] = include_bytes!(r#\"a.bin\"#,);\n", []IncludeRef{{Path: "a.bin"}}},
-		"qualified":      {"const A: &str = std::include_str!(\"a.txt\");\n", []IncludeRef{{Path: "a.txt"}}},
-		"item":           {"include!(\"a.in\");\n", []IncludeRef{{Path: "a.in"}}},
-		"macro argument": {"fn f() { println!(\"{}\", include_str!(\"a.txt\")); }\n", []IncludeRef{{Path: "a.txt"}}},
-		"crate doc":      {"#![doc = include_str!(\"../README.md\")]\n", []IncludeRef{{Path: "../README.md"}}},
-		"item doc":       {"#[cfg_attr(doc, doc = include_str!(\"a.md\"))]\npub struct S;\n", []IncludeRef{{Path: "a.md"}}},
-		"inline module":  {"mod m { const A: &str = include_str!(\"a.txt\"); }\n", []IncludeRef{{Path: "a.txt"}}},
-		"test scope":     {"#[cfg(test)]\nmod tests { const A: &str = include_str!(\"a.txt\"); }\n", []IncludeRef{{Path: "a.txt", CfgTest: true}}},
-		"built path":     {"include!(concat!(env!(\"OUT_DIR\"), \"/a.rs\"));\n", nil},
-		"quoted code":    {"fn f() { quote!(include_str!(\"a.txt\")); }\n", nil},
-		"comment":        {"// include_str!(\"a.txt\")\n", nil},
+		"const":                     {"const A: &str = include_str!(\"a.txt\");\n", []IncludeRef{{Path: "a.txt"}}},
+		"raw string":                {"static A: &[u8] = include_bytes!(r#\"a.bin\"#,);\n", []IncludeRef{{Path: "a.bin"}}},
+		"qualified":                 {"const A: &str = std::include_str!(\"a.txt\");\n", []IncludeRef{{Path: "a.txt"}}},
+		"item":                      {"include!(\"a.in\");\n", []IncludeRef{{Path: "a.in"}}},
+		"macro argument":            {"fn f() { println!(\"{}\", include_str!(\"a.txt\")); }\n", []IncludeRef{{Path: "a.txt"}}},
+		"crate doc":                 {"#![doc = include_str!(\"../README.md\")]\n", []IncludeRef{{Path: "../README.md"}}},
+		"item doc":                  {"#[cfg_attr(doc, doc = include_str!(\"a.md\"))]\npub struct S;\n", []IncludeRef{{Path: "a.md"}}},
+		"inline module":             {"mod m { const A: &str = include_str!(\"a.txt\"); }\n", []IncludeRef{{Path: "a.txt"}}},
+		"test scope":                {"#[cfg(test)]\nmod tests { const A: &str = include_str!(\"a.txt\"); }\n", []IncludeRef{{Path: "a.txt", CfgTest: true}}},
+		"built path":                {"include!(concat!(env!(\"OUT_DIR\"), \"/a.rs\"));\n", nil},
+		"package folder":            {"const A: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/a.txt\"));\n", []IncludeRef{{Path: "/a.txt", FromManifest: true}}},
+		"package folder in parts":   {"fn f() { g(include_bytes!(std::concat!(env!(\"CARGO_MANIFEST_DIR\",), \"/t\", r\"/a.bin\",),)); }\n", []IncludeRef{{Path: "/t/a.bin", FromManifest: true}}},
+		"package folder in a doc":   {"#![doc = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/README.md\"))]\n", []IncludeRef{{Path: "/README.md", FromManifest: true}}},
+		"beside the package folder": {"const A: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"a.txt\"));\n", nil},
+		"package folder, open end":  {"const A: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/\", env!(\"NAME\")));\n", nil},
+		"quoted code":               {"fn f() { quote!(include_str!(\"a.txt\")); }\n", nil},
+		"comment":                   {"// include_str!(\"a.txt\")\n", nil},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -1030,6 +1035,35 @@ func TestParseIncludes(t *testing.T) {
 			}
 			if got := slices.Compact(facts.Includes); !slices.Equal(got, tc.want) {
 				t.Errorf("includes = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestParseManifestDirUse(t *testing.T) {
+	const include = "const A: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/a.txt\"));\n"
+	for name, tc := range map[string]struct {
+		src            string
+		included, kept bool
+	}{
+		"include":          {include, true, false},
+		"unknown file":     {"const A: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/\", env!(\"NAME\")));\n", true, false},
+		"inline module":    {"mod m { " + include + "}\n", true, false},
+		"item macro":       {"m!(A, include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/a.txt\")));\n", true, false},
+		"value":            {"const D: &str = env!(\"CARGO_MANIFEST_DIR\");\n", false, true},
+		"optional value":   {"fn f() { g(option_env!(\"CARGO_MANIFEST_DIR\")); }\n", false, true},
+		"value in a macro": {"fn f() { println!(\"{}\", env!(\"CARGO_MANIFEST_DIR\")); }\n", false, true},
+		"both":             {include + "mod m { const D: &str = concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/a.txt\"); }\n", true, true},
+		"other variable":   {"const D: &str = env!(\"CARGO_PKG_NAME\");\n", false, false},
+		"at run time":      {"fn f() { std::env::var(\"CARGO_MANIFEST_DIR\"); }\n", false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			facts, err := ParseFacts("lib.rs", []byte(tc.src))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if facts.IncludesManifestDir != tc.included || facts.KeepsManifestDir != tc.kept {
+				t.Errorf("included = %v and kept = %v, want %v and %v", facts.IncludesManifestDir, facts.KeepsManifestDir, tc.included, tc.kept)
 			}
 		})
 	}

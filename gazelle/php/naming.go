@@ -25,6 +25,22 @@ var testDirs = []string{"tests", "test"}
 
 var treeDirs = append([]string{srcDir}, testDirs...)
 
+var toolConfigs = []string{
+	".php-cs-fixer.dist.php",
+	".php-cs-fixer.php",
+	".phpstorm.meta.php",
+	"ecs.php",
+	"monorepo-builder.php",
+	"phpstan-baseline.php",
+	"rector.dist.php",
+	"rector.php",
+	"scoper.inc.php",
+}
+
+func isToolConfig(name string) bool {
+	return slices.Contains(toolConfigs, name) || strings.HasSuffix(name, ".neon.php") && !strings.Contains(name, "/")
+}
+
 func TestTargetName(src string) (string, error) {
 	choices, err := testNameChoices(src)
 	if err != nil {

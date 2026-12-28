@@ -90,6 +90,7 @@ func NewLanguage() language.Language {
 		Kinds:          allKinds(),
 		ExtraKinds:     append([]string{BinaryKind, TestKind, FlutterLibraryKind, FlutterTestKind, MetadataKind, configKind}, slices.Sorted(maps.Keys(flutterAppKinds))...),
 		KindDefs:       kindDefs(),
+		IndexKinds:     []string{FlutterLibraryKind},
 		DefsPackage:    "dart:defs.bzl",
 		ImportAttr:     "srcs",
 		IsImportSource: func(name string) bool { return common.HasExt(name, []string{".dart"}) },

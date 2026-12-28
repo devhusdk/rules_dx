@@ -88,15 +88,19 @@ type SourceTree struct {
 }
 
 func (t SourceTree) Files(dir string, keep func(name string) bool) ([]string, error) {
-	return t.walk(dir, false, keep)
+	return t.walk(dir, false, t.claimed, keep)
 }
 
 func (t SourceTree) Tree(dir string, keep func(name string) bool) ([]string, error) {
-	return t.walk(dir, true, keep)
+	return t.walk(dir, true, t.claimed, keep)
 }
 
-func (t SourceTree) walk(dir string, nested bool, keep func(name string) bool) ([]string, error) {
-	if _, err := fs.Stat(t.FS, dir); errors.Is(err, fs.ErrNotExist) || t.claimed(dir) {
+func (t SourceTree) TreeWithPackages(dir string, keep func(name string) bool) ([]string, error) {
+	return t.walk(dir, true, t.excluded, keep)
+}
+
+func (t SourceTree) walk(dir string, nested bool, skipped func(string) bool, keep func(name string) bool) ([]string, error) {
+	if _, err := fs.Stat(t.FS, dir); errors.Is(err, fs.ErrNotExist) || skipped(dir) {
 		return nil, nil
 	}
 	var files []string
@@ -107,7 +111,7 @@ func (t SourceTree) walk(dir string, nested bool, keep func(name string) bool) (
 			}
 			return nil
 		}
-		if !nested || strings.HasPrefix(path.Base(name), ".") || t.claimed(name) {
+		if !nested || strings.HasPrefix(path.Base(name), ".") || skipped(name) {
 			return fs.SkipDir
 		}
 		return nil

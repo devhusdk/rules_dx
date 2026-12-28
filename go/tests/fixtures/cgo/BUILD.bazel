@@ -6,6 +6,7 @@ load("//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "on_os", "only_on", "platform_constraints")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//go:defs.bzl", "go_library", "go_test")
+load("//rust:defs.bzl", "rust_binary")
 load(":toolchain_test.bzl", "cgo_toolchain_tests")
 load(":unsupported_tests.bzl", "cgo_unsupported_toolchain_tests")
 
@@ -16,9 +17,16 @@ _UNIX = only_on([
     "@platforms//os:macos",
 ])
 
+_CGO_HOSTS = only_on([
+    "@platforms//os:linux",
+    "@platforms//os:macos",
+    "@platforms//os:windows",
+])
+
 _CGO_SUBJECT = only_on([
     "@platforms//os:linux",
     "@platforms//os:macos",
+    "@platforms//os:windows",
     "//go/tests/fixtures/cgo:unsupported_probe_on",
 ])
 
@@ -79,7 +87,7 @@ go_test(
     srcs = ["cgo_test.go"],
     embed = [":cgo"],
     pure = "off",
-    target_compatible_with = _UNIX,
+    target_compatible_with = _CGO_HOSTS,
 )
 
 go_test(
@@ -123,7 +131,21 @@ go_test(
     srcs = ["cxx_test.go"],
     embed = [":cxx"],
     pure = "off",
-    target_compatible_with = _UNIX,
+    target_compatible_with = _CGO_HOSTS,
+)
+
+rust_binary(
+    name = "greeter",
+    srcs = ["greeter.rs"],
+)
+
+go_test(
+    name = "sqlite_test",
+    srcs = ["sqlite_test.go"],
+    data = [":greeter"],
+    env = {"GREETER": "$(rootpath :greeter)"},
+    target_compatible_with = _CGO_HOSTS,
+    deps = ["@com_github_mattn_go_sqlite3//:go-sqlite3"],
 )
 
 cgo_toolchain_tests(

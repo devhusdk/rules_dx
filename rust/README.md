@@ -709,8 +709,12 @@ brings the `wasm_bindgen` crate, it is added to `deps`, so
 already brings it, it is not added; a binary that also uses it in its own code
 lists `@rules_dx//rust:wasm_bindgen` in `deps`.
 
+`dx check` and `dx lint` check a library for your machine, so they skip the
+code behind this condition. To lint it, run
+`dx lint --hosts=web_wasm32 //your/package/...`.
+
 In a library, put the crate behind the same condition. Otherwise `dx check`
-reports it as unused, because it checks the library for your machine:
+reports it as unused:
 
 ```starlark
 load("@rules_dx//rust:defs.bzl", "rust_library")

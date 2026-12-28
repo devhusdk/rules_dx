@@ -19,6 +19,37 @@ fn inside_identifier(text: &str, at: usize) -> bool {
         .is_some_and(|ch| ch.is_alphanumeric() || ch == '_')
 }
 
+fn uncommented(text: &str) -> String {
+    let mut code = String::with_capacity(text.len());
+    let mut quote: Option<char> = None;
+    let mut comment = false;
+    let mut escaped = false;
+    for ch in text.chars() {
+        comment = comment && ch != '\n';
+        if comment {
+            code.extend(std::iter::repeat_n(' ', ch.len_utf8()));
+            continue;
+        }
+        match quote {
+            Some(open) => {
+                if !escaped && (ch == open || ch == '\n') {
+                    quote = None;
+                }
+                escaped = !escaped && ch == '\\';
+            }
+            None if ch == '#' => {
+                comment = true;
+                code.push(' ');
+                continue;
+            }
+            None if ch == '"' || ch == '\'' => quote = Some(ch),
+            None => {}
+        }
+        code.push(ch);
+    }
+    code
+}
+
 fn find_rule(text: &str, target: &str) -> Option<(usize, usize)> {
     let name = format!("name = \"{target}\"");
     let mut from = 0;
@@ -61,6 +92,7 @@ fn find_list(
 #[must_use]
 #[inline]
 pub fn locate(text: &str, package: &str, target: &str, dependency: &str) -> Option<(usize, usize)> {
+    let text = &uncommented(text);
     let (rule, rule_end) = find_rule(text, target)?;
     let wanted = Label::parse(dependency, package);
     let entries = |attr: &str| -> Vec<((usize, usize), Label<'_>)> {
@@ -90,6 +122,7 @@ pub fn locate(text: &str, package: &str, target: &str, dependency: &str) -> Opti
 #[must_use]
 #[inline]
 pub fn has_keep_tag(text: &str, target: &str) -> bool {
+    let text = &uncommented(text);
     let Some((rule, rule_end)) = find_rule(text, target) else {
         return false;
     };
@@ -104,16 +137,13 @@ pub fn has_keep_tag(text: &str, target: &str) -> bool {
 fn literals(body: &str, offset: usize) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut open: Option<usize> = None;
-    let mut comment = false;
     for (at, ch) in body.char_indices() {
         match (open, ch) {
             (Some(start), '"') => {
                 out.push((offset + start, offset + at + 1));
                 open = None;
             }
-            (None, '\n') => comment = false,
-            (None, '#') => comment = true,
-            (None, '"') if !comment => open = Some(at),
+            (None, '"') => open = Some(at),
             _ => {}
         }
     }
@@ -198,6 +228,7 @@ pub fn removal(text: &str, start: usize, end: usize) -> (usize, usize) {
 #[must_use]
 #[inline]
 pub fn locate_deps_list(text: &str, target: &str) -> Option<(usize, usize)> {
+    let text = &uncommented(text);
     let (rule, rule_end) = find_rule(text, target)?;
     if let Some((key, open, _)) = find_list(text, rule, rule_end, "deps") {
         return Some((key, open));
@@ -212,6 +243,7 @@ pub fn locate_deps_list(text: &str, target: &str) -> Option<(usize, usize)> {
 #[must_use]
 #[inline]
 pub fn insertion(text: &str, target: &str, label: &str) -> Option<(usize, String)> {
+    let text = &uncommented(text);
     let (rule, rule_end) = find_rule(text, target)?;
     let (_, open, close) = find_list(text, rule, rule_end, "deps")?;
     let entries = literals(sub(text, open, close), open);
@@ -324,6 +356,30 @@ mod tests {
         assert!(has_keep_tag(text, "a"));
         assert!(!has_keep_tag(text, "b"));
         assert!(!has_keep_tag(text, "c"));
+    }
+
+    #[test]
+    fn edits_the_real_rule_and_not_a_commented_copy() {
+        for old in [
+            "# java_library(\n#     name = \"lib\",\n#     deps = [\n#         \"//a:a\",\n#     ],\n# )\n",
+            "#     name = \"lib\", deps = [\"//a:a\"], tags = [\"dx-keep\"]\n",
+        ] {
+            let text = format!(
+                "{old}java_library(\n    name = \"lib\",\n    # deps = [\"//a:a\"],\n    deps = [\n        \"//a:a\",  # not \"//c:c\" ]\n    ],\n)\n"
+            );
+            let real = old.len();
+            let (start, _) = locate(&text, "p", "lib", "@@//a:a").expect("located");
+            assert!(start > real, "{old}");
+            let (at, _) = insertion(&text, "lib", "//c:c").expect("inserted");
+            assert!(at > start, "{old}");
+            let (deps, open) = locate_deps_list(&text, "lib").expect("located");
+            assert_eq!(sub(&text, deps, open), "deps = [");
+            assert!(deps > real, "{old}");
+            assert!(!has_keep_tag(&text, "lib"), "{old}");
+        }
+        let only = "# lib(name = \"lib\", deps = [\"//a:a\"])\n";
+        assert!(locate(only, "p", "lib", "@@//a:a").is_none());
+        assert!(insertion(only, "lib", "//c:c").is_none());
     }
 
     #[test]

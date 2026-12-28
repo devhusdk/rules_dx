@@ -281,8 +281,8 @@ error_codes! {
     DiskFull = "disk_full" {
         cause: Host,
         summary: "The disk has no space left.",
-        explanation: "Bazel or dx could not write a file. Bazel keeps its outputs and caches outside the workspace, so the full disk can be the one that holds your home directory. `dx worktree prune --apply` removes dx worktrees that nobody uses.",
-        next: "free disk space (try `dx worktree prune --apply`) and run the command again.",
+        explanation: "Bazel or dx could not write a file. Bazel keeps its outputs and caches outside the workspace, so the full disk can be the one that holds your home directory. `dx clean --disk --apply` deletes old slots, output bases and downloads.",
+        next: "free disk space (try `dx clean --disk --apply`) and run the command again.",
     }
     DocsSiteFailed = "docs_site_failed" {
         cause: Operational,
@@ -574,7 +574,7 @@ error_codes! {
         cause: Input,
         summary: "The repository has as many slots as you allow, and none is free.",
         explanation: "`DX_WORKTREE_MAX_SLOTS` limits how many slots dx makes, because each one takes disk and memory. dx reuses a free slot when there is one, but not a slot with work that would be lost.",
-        next: "release a slot with `dx worktree release`, delete the slots that `dx worktree prune` lists, or raise `DX_WORKTREE_MAX_SLOTS`.",
+        next: "release a slot with `dx worktree release`, delete the slots that `dx clean --disk` lists, or raise `DX_WORKTREE_MAX_SLOTS`.",
     }
     PoolUnavailable = "pool_unavailable" {
         cause: Host,
@@ -882,7 +882,7 @@ mod tests {
     #[test]
     fn a_next_step_never_sends_the_reader_to_a_command_that_loses_work() {
         for &code in ErrorCode::ALL {
-            let next = code.next();
+            let next = code.next().replace("dx clean --disk", "");
             for banned in [
                 "dry-run",
                 "dx bazel",

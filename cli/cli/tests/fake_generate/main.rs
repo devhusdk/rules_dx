@@ -85,8 +85,15 @@ fn bazel(args: &[String]) -> Result<Option<i32>, String> {
     {
         let mode = env::var("DX_GENERATE_MODE").unwrap_or_else(|_| "default".into());
         let unresolved = env::var("DX_FAKE_UNRESOLVED").unwrap_or_default();
-        let listed = env::var("DX_GENERATE_LIST_UNRESOLVED").is_ok_and(|value| !value.is_empty());
-        if !unresolved.is_empty() && !listed {
+        let list = env::var("DX_GENERATE_LIST_UNRESOLVED").unwrap_or_default();
+        if !unresolved.is_empty() && list != "1" {
+            if list != "next-run" {
+                writeln!(
+                    io::stderr(),
+                    "Generation failed:\nunresolved import {unresolved}"
+                )
+                .map_err(|error| format!("write stderr: {error}"))?;
+            }
             write(
                 &intended,
                 &format!(

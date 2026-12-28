@@ -1,6 +1,7 @@
 use super::{Batch, Failure, failure, place};
 use crate::clippy_fixes::ClippyFixes;
 use quality_adapter::dockerfile_guard::dockerfile_guard;
+use quality_adapter::make_guard::make_guard;
 use quality_adapter::parsers::checkmake::parse_checkmake;
 use quality_adapter::parsers::clang_syntax::parse_clang_syntax;
 use quality_adapter::parsers::clang_tidy::parse_clang_tidy;
@@ -351,9 +352,14 @@ pub fn findings(
                 tool_id: tool_id.to_owned(),
             })?;
     }
-    if tool_id == "hadolint" {
+    let guard: Option<fn(&str, &str) -> Vec<FileFinding>> = match tool_id {
+        "checkmake" => Some(make_guard),
+        "hadolint" => Some(dockerfile_guard),
+        _ => None,
+    };
+    if let Some(guard) = guard {
         for (name, text) in batch.names.iter().zip(batch.texts) {
-            found.extend(dockerfile_guard(name, &String::from_utf8_lossy(text)));
+            found.extend(guard(name, &String::from_utf8_lossy(text)));
         }
     }
     Ok(found)

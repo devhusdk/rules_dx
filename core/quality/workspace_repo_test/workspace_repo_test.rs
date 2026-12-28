@@ -24,6 +24,9 @@ dx.tools(language = "scala", format = [], lint = ["scalafix"], typecheck = [])
 dx.tools(language = "terraform", format = [], lint = ["tflint"], typecheck = [])
 dx.tools(language = "toml", format = [], lint = ["tombi"], typecheck = [])
 use_repo(dx, "dx_workspace")
+
+local_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:local.bzl", "local_repository")
+local_repository(name = "dx_tools_registry", path = "registry")
 "#;
 
     const EXTENSIONS: &str = r#"load("//core/quality:workspace_extension.bzl", _dx = "dx")
@@ -216,6 +219,12 @@ def dx_generated_policy(name, **_kwargs):
         case.write("BUILD.bazel", "");
         case.write("MODULE.bazel", MODULE);
         case.write_sources("DX_WORKSPACE_REPO_SOURCES");
+        case.write("registry/BUILD.bazel", "");
+        case.write("registry/REPO.bazel", "");
+        case.write(
+            "registry/tools_registry.bzl",
+            &dx_testing::read(&dx_testing::env_rlocation("DX_TOOLS_REGISTRY")),
+        );
         case.write("core/defs.bzl", CORE_DEFS);
         case.write("platforms/BUILD.bazel", "");
         case.write("core/extensions.bzl", EXTENSIONS);

@@ -113,6 +113,7 @@ type SingleLangSpec struct {
 	CompilesSource func(name string) bool
 	Directives     []string
 	External       string
+	LowerObjects   bool
 	Source         func(path string) ([]string, SourceAPI, error)
 	PackageClass   func(name string) string
 	ConfigureExt   func(c *config.Config, rel string, f *rule.File, rep Reporter)
@@ -595,7 +596,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 	var external func(name string) ([]label.Label, string)
 	if eco := l.spec.External; eco != "" {
 		external = func(name string) ([]label.Label, string) {
-			return writtenExternal(c, eco, name, dependedLabels(r, depsAttr(l.spec.Kinds[want]), from), As[[]label.Label](r.PrivateAttr(packageKey)))
+			return writtenExternal(c, eco, name, l.spec.LowerObjects, dependedLabels(r, depsAttr(l.spec.Kinds[want]), from), As[[]label.Label](r.PrivateAttr(packageKey)))
 		}
 	}
 	var missing func(pkg, name string) string

@@ -135,11 +135,7 @@ turn it off for one target. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 Compiler warnings fail the build. Set `warnings_as_errors = False` on a target
-to allow them. For the whole repository, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+to allow them.
 
 ### Run or turn off one check
 

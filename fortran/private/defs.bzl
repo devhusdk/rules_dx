@@ -3,7 +3,9 @@
 load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_library = "cc_library", _cc_test = "cc_test")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_fortran//fortran:defs.bzl", "FortranInfo", _fortran_library = "fortran_library")
+load("//cc/private:defs.bzl", "cc_libfuzzer_inputs")
 load("//core:debug_symbols.bzl", "dx_debug_symbols")
+load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//fortran/private/quality:checks.bzl", "FORTRAN_CHECKS", "FORTRAN_EXTENSIONS", "FORTRAN_SOURCE_SPECS")
@@ -104,6 +106,31 @@ def fortran_binary(name, *, srcs = None, visibility = None, **kwargs):
 def fortran_test(name, *, srcs = None, visibility = None, **kwargs):
     """Compiles Fortran sources with rules_fortran and links them with cc_test."""
     dx_wrap_test(name, _fortran_cc_test, _fortran_forward_test, srcs or [], visibility = visibility, checks = FORTRAN_CHECKS, extra_forward_kwargs = {"deps": kwargs.get("deps", [])} | _hdrs(kwargs), **fortran_with_defaults(kwargs))
+
+_SANCOV_LINKOPTS = [
+    token
+    for option in [
+        "--lto-newpm-passes=lto<O1>,sancov-module",
+        "-mllvm",
+        "-sanitizer-coverage-level=3",
+        "-mllvm",
+        "-sanitizer-coverage-inline-8bit-counters",
+        "-mllvm",
+        "-sanitizer-coverage-pc-table",
+        "-mllvm",
+        "-sanitizer-coverage-trace-compares",
+    ]
+    for token in ["-Xlinker", option]
+]
+
+def fortran_fuzz_test(name, *, srcs = None, deps = None, visibility = None, tags = None, linkopts = None, **kwargs):
+    """Compiles a Fortran harness that defines LLVMFuzzerTestOneInput into a libFuzzer binary with coverage of its Fortran code."""
+    fuzzer = cc_libfuzzer_inputs(name, tags)
+    sancov = select({
+        Label("@llvm//config:fuzzer_enabled"): _SANCOV_LINKOPTS,
+        "//conditions:default": [],
+    })
+    dx_fuzz_test(name, fortran_binary, {"srcs": srcs, "deps": (deps or []) + fuzzer.driver, "linkopts": fuzzer.flags + sancov + (linkopts or [])}, tags = tags, visibility = visibility, **kwargs)
 
 def fpm_package(name, source_dir, defines = [], deps = [], include_dirs = ["include"], libs = [], preprocess = False):
     """Builds a locked fpm package from every Fortran and C source under its library source directory."""

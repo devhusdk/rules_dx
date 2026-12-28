@@ -26,6 +26,8 @@ const (
 	EnvListUnresolved   = "DX_GENERATE_LIST_UNRESOLVED"
 )
 
+const ListUnresolvedNextRun = "next-run"
+
 type ScopeElement struct {
 	Element   string   `json:"element"`
 	Dirs      []string `json:"dirs"`

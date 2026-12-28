@@ -199,11 +199,7 @@ Rename your target, or turn that check off with its tag.
 ### Warnings and unsafe code
 
 Rustc warnings fail the build. On one target, set `warnings_as_errors = False`
-to allow them. For the whole repository, add this line to `.bazelrc`:
-
-```text
-common --@rules_dx//config:warnings_as_errors=false
-```
+to allow them.
 
 `dx lint` denies `unsafe` code. Set `allow_unsafe_code = True` on a target that
 needs it, and write a `// SAFETY:` comment on each `unsafe` block. See

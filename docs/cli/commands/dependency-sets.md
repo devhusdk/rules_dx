@@ -377,7 +377,7 @@ use_repo(fpm, "fpm_deps")
 ```
 
 - `fpm.toml` must sit beside `fpm.lock.json`.
-- `dx update --apply <set>` runs the pinned fpm resolver, which resolves the git dependencies of `fpm.toml` and of every archive they name and rewrites `fpm.lock.json`. `dx update` runs it in check mode. `dx update --apply <set>:<package>` upgrades only that package; a check of `<set>:<package>` is refused. `dx update --outdated` checks no registry.
+- `dx update --apply <set>` runs the pinned fpm resolver, which resolves the git dependencies of `fpm.toml` and of every archive they name and rewrites `fpm.lock.json`. `dx update` runs it in check mode. `dx update --apply <set>:<package>` upgrades only that package; a check of `<set>:<package>` is refused. `dx update --outdated` checks git dependencies pinned to a version tag on GitHub.
 - `dx security` has no advisory source for fpm, so it reports the set as not checked.
 
 ## zig
@@ -394,7 +394,7 @@ use_repo(zig, "zig")
 ```
 
 - `zig.lock.json` is `lock`; `build.zig.zon` is the manifest and must sit beside it. Each `.url` dependency needs an `https://` archive URL and a `.hash`. A `.hash` that is missing or does not match the archive fails, and the error prints the right one. `.path` dependencies are skipped.
-- `dx update --apply <set>` runs the pinned Zig resolver, which downloads each new or changed archive and rewrites `zig.lock.json`. `dx update` runs it in check mode. It does not move versions, `<set>:<package>` is refused, and `dx update --outdated` checks no registry.
+- `dx update --apply <set>` runs the pinned Zig resolver, which downloads each new or changed archive and rewrites `zig.lock.json`. `dx update` runs it in check mode. It does not move versions, `<set>:<package>` is refused. `dx update --outdated` checks archives that are GitHub version tags.
 - `dx security` has no advisory source for zig, so it reports the set as not checked.
 
 ## opam
@@ -552,5 +552,5 @@ use_repo(powershell, "psgallery")
 ```
 
 - `PSGallery.requirements.psd1` must sit beside `powershell.lock.json` and name an exact version for each module.
-- `dx update --apply <set>` runs the pinned PowerShell resolver, which reads the manifest and rewrites `powershell.lock.json`. `dx update` runs it in check mode. It does not move versions, `<set>:<package>` is refused, and `dx update --outdated` checks no registry.
+- `dx update --apply <set>` runs the pinned PowerShell resolver, which reads the manifest and rewrites `powershell.lock.json`. `dx update` runs it in check mode. It does not move versions, `<set>:<package>` is refused. `dx update --outdated` checks the PowerShell Gallery.
 - `dx security` has no advisory source for powershell, so it reports the set as not checked.

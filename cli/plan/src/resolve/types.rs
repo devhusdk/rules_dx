@@ -415,7 +415,7 @@ pub enum ResolveError {
         suggestions: Vec<String>,
     },
     #[error(
-        "no test depends on {owners}: pass an explicit test label or pattern such as //pkg/...",
+        "no test in the same package uses {owners}: tests in other packages need their own label or pattern, such as //tests/...",
         owners = owners.join(" ")
     )]
     NoTests { owners: Vec<String> },

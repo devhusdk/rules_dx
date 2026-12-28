@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/bazel-gazelle)
+Upstream: bazel-contrib/bazel-gazelle@f5c890a2d012d3e5f5896bc7d2568ef293267b35
 Why: `go_deps.from_file` refuses a `go.mod` below Go 1.17 because it does not list the indirect modules, and its advice changes the lowest Go version the module supports; those modules are in `go.sum`, so take each one that is not in `go.mod` from there at its highest version
 --- a/internal/bzlmod/go_mod.bzl
 +++ b/internal/bzlmod/go_mod.bzl

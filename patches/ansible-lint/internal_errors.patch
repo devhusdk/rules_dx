@@ -1,4 +1,4 @@
-Upstream: held (ansible/ansible-lint)
+Upstream: ansible/ansible-lint#5317, held (ansible/ansible-lint)
 Why: A rule that raised counted as passed, and some rules raised on valid files.
 --- a/ansiblelint/_internal/rules.py
 +++ b/ansiblelint/_internal/rules.py

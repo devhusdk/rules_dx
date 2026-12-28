@@ -119,6 +119,10 @@ ruby.native_gem(
 from your `srcs` and `deps`: `require "geometry/rectangle"` loads
 `lib/geometry/rectangle.rb`. Load anything else with `require_relative`.
 
+A test under a `test` or `spec` folder that also holds other files, such as
+fixtures and templates, gets them as `data` through a `test_data` `filegroup`.
+Rails apps get theirs from `rails_test`.
+
 A spec also loads what the `--require` lines of the nearest `.rspec` name. A
 target also depends on the `.rb` files its sources name from `__dir__` or
 `__FILE__`, such as `File.join(__dir__, "support/app.rb")`, or a `Dir` glob in a

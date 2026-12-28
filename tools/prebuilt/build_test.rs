@@ -34,6 +34,10 @@ esac
     ];
 
     fn build(dir: &TempDir, which: &str) -> Output {
+        build_tools(dir, which, "")
+    }
+
+    fn build_tools(dir: &TempDir, which: &str, tools: &str) -> Output {
         Command::new("bash")
             .arg(dx_testing::env_file("DX_PREBUILT_BUILD"))
             .args([which, which])
@@ -48,6 +52,7 @@ esac
             .env("TZ", "UTC")
             .env("BAZEL_CONFIG", "--config=ci")
             .env("BB_ARGS", "--disk_cache=shared")
+            .env("TOOLS", tools)
             .run_output()
             .expect("run build.sh")
     }
@@ -111,6 +116,31 @@ esac
                 for option in UNCACHED {
                     assert!(call.split(' ').any(|word| word == option), "{call}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn named_tools_narrow_the_staged_recipes_and_no_name_builds_all() {
+        for (tools, expected) in [
+            ("", None),
+            (
+                "pmd_patch, deadnix",
+                Some("--//tools/prebuilt:tools=pmd_patch,deadnix"),
+            ),
+        ] {
+            for which in ["first", "second"] {
+                let dir = workspace(&[("recipes/dx-tool", "echo tool")]);
+                dx_testing::assert_success(&build_tools(&dir, which, tools));
+                let calls = dx_testing::read(&dir.path().join("calls"));
+                let run = calls
+                    .lines()
+                    .find(|call| call.contains(" run "))
+                    .expect("a run call");
+                let flag = run
+                    .split(' ')
+                    .find(|word| word.starts_with("--//tools/prebuilt:tools="));
+                assert_eq!(flag, expected, "{calls}");
             }
         }
     }

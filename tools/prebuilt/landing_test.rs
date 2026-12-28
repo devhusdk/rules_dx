@@ -59,15 +59,25 @@ cat patches/* | tr -d '\\n' > bazel-bin/tools/prebuilt/archive_inputs.json
     }
 
     #[test]
-    fn the_inputs_are_those_of_the_branch_merged_into_the_present_main() {
-        for (on_main, on_branch, inputs) in [
-            (("patches/a", "main"), ("other", "x"), "mainb"),
-            (("other", "x"), ("patches/b", "branch"), "abranch"),
-            (("patches/a", "main"), ("patches/b", "branch"), "mainbranch"),
+    fn the_inputs_are_those_of_the_branch_and_of_it_merged_into_the_present_main() {
+        for (on_main, on_branch, branch, merged) in [
+            (("patches/a", "main"), ("other", "x"), "ab", "mainb"),
+            (
+                ("other", "x"),
+                ("patches/b", "branch"),
+                "abranch",
+                "abranch",
+            ),
+            (
+                ("patches/a", "main"),
+                ("patches/b", "branch"),
+                "abranch",
+                "mainbranch",
+            ),
         ] {
             let (done, output) = landing(&[on_main], &[on_branch]);
             dx_testing::assert_success(&done);
-            assert_eq!(output, format!("inputs={inputs}\n"));
+            assert_eq!(output, format!("branch_inputs={branch}\ninputs={merged}\n"));
         }
     }
 

@@ -58,6 +58,9 @@ Publish with `dx deploy --apply <label>`, the credentials and an
 | Helm chart repository | [`helm_chart_deploy`](#helm_chart_deploy)                                      |
 | opam                  | [`opam_deploy`](#opam_deploy)                                                  |
 | Packagist             | [`packagist_deploy`](#packagist_deploy)                                        |
+| PowerShell Gallery    | [`powershell_gallery_deploy`](#powershell_gallery_deploy)                      |
+| Ansible Galaxy        | [`ansible_galaxy_deploy`](#ansible_galaxy_deploy)                              |
+| Bicep registry        | [`bicep_registry_deploy`](#bicep_registry_deploy)                              |
 
 Files that ship with a release: [the package list](#sbom), which every rule
 writes for you, [`resources`](#resources), and the
@@ -2088,6 +2091,178 @@ A live run refuses, with exit code 1, when:
 - `PACKAGIST_USERNAME` or `PACKAGIST_API_TOKEN` is missing.
 - `PACKAGIST_PUBLISH_APPROVED=1` is missing.
 
+## powershell_gallery_deploy
+
+Use `powershell_gallery_deploy` to pack a PowerShell module and publish it to
+the PowerShell Gallery.
+
+```starlark
+load("@rules_dx//deploy:defs.bzl", "powershell_gallery_deploy")
+
+powershell_gallery_deploy(
+    name = "tasks_deploy",
+    module = ":tasks_module",
+    package = "Tasks",
+)
+```
+
+- `module`: required. The files of the module, such as a `filegroup` with the
+  `.psd1` manifest and the `.psm1` sources.
+- `package`: the module name. Defaults to `name`. `<package>.psd1` must be in
+  `module`.
+- `version`: empty by default, which publishes `ModuleVersion` from the
+  manifest. When you set it, it must equal the version of the package that
+  `pwsh` packs.
+- `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
+
+Check it first. This needs no credentials and pushes nothing:
+
+```sh
+dx deploy //pkg:tasks_deploy
+```
+
+The dry run runs `Publish-PSResource` against a temporary folder. It writes
+`<name>.<version>.nupkg` to the output directory.
+
+Before you publish, you need:
+
+- A PowerShell Gallery API key for `PSGALLERY_API_KEY`.
+
+Publish:
+
+```sh
+PSGALLERY_PUBLISH_APPROVED=1 PSGALLERY_API_KEY=... \
+dx deploy --apply //pkg:tasks_deploy
+```
+
+This packs the module, then runs `Publish-PSResource -Repository PSGallery`.
+The key reaches `pwsh` through the environment, never the command line. If the
+version is already published, the gallery refuses it.
+
+A live run refuses, with exit code 1, when:
+
+- The module version is `0.0.0` or `0.0.0-dryrun`.
+- `PSGALLERY_API_KEY` is missing.
+- `PSGALLERY_PUBLISH_APPROVED=1` is missing.
+
+## ansible_galaxy_deploy
+
+Use `ansible_galaxy_deploy` to build an Ansible collection and publish it to
+Ansible Galaxy.
+
+```starlark
+load("@rules_dx//deploy:defs.bzl", "ansible_galaxy_deploy")
+
+ansible_galaxy_deploy(
+    name = "tasks_deploy",
+    collection = ":tasks_collection",
+    package = "acme.tasks",
+)
+```
+
+- `collection`: required. The files of the collection, such as a `filegroup`
+  with `galaxy.yml` and the sources.
+- `package`: the collection name, as `namespace.name`. Defaults to `name`. Each
+  part takes `a-z`, `0-9` and `_`.
+- `version`: empty by default, which publishes `version` from `galaxy.yml`.
+  When you set it, it must equal that version.
+- `server_url`: an https URL. Defaults to `https://galaxy.ansible.com/`.
+- `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
+
+The rule runs the `ansible-galaxy` that rules_dx pins. It does not work on
+macOS x86_64.
+
+Check it first. This needs no credentials and pushes nothing:
+
+```sh
+dx deploy //pkg:tasks_deploy
+```
+
+The dry run runs `ansible-galaxy collection build`. It writes
+`<namespace>-<name>-<version>.tar.gz` to the output directory.
+
+Before you publish, you need:
+
+- A Galaxy API token for `ANSIBLE_GALAXY_TOKEN`.
+
+Publish:
+
+```sh
+ANSIBLE_GALAXY_PUBLISH_APPROVED=1 ANSIBLE_GALAXY_TOKEN=... \
+dx deploy --apply //pkg:tasks_deploy
+```
+
+This builds the collection, then runs `ansible-galaxy collection publish`. The
+token reaches `ansible-galaxy` through the environment, never the command line.
+If the version is already published, the server refuses it.
+
+A live run refuses, with exit code 1, when:
+
+- The collection version is `0.0.0` or `0.0.0-dryrun`.
+- `ANSIBLE_GALAXY_TOKEN` is missing.
+- `ANSIBLE_GALAXY_PUBLISH_APPROVED=1` is missing.
+
+## bicep_registry_deploy
+
+Use `bicep_registry_deploy` to publish a Bicep module to a registry, such as
+Azure Container Registry.
+
+```starlark
+load("@rules_dx//deploy:defs.bzl", "bicep_registry_deploy")
+
+bicep_registry_deploy(
+    name = "storage_deploy",
+    module = "storage.bicep",
+    package = "bicep/storage",
+    registry = "example.azurecr.io",
+    version = "1.0.0",
+)
+```
+
+- `module`: required. The `.bicep` file to publish.
+- `registry`: required. The registry host, with no `https://` and no path.
+- `version`: required. The tag to publish.
+- `deps`: the `bicep_library` targets and files that `module` uses.
+- `package`: the module path in the registry, in lowercase. Defaults to `name`.
+- `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
+
+The rule writes its own `bicepconfig.json`, so you cannot list one in `deps`.
+It does not work on macOS x86_64.
+
+Check it first. This needs no credentials and pushes nothing:
+
+```sh
+dx deploy //pkg:storage_deploy
+```
+
+The dry run runs `bicep build --no-restore`. It writes
+`<last part of package>-<version>.json` to the output directory.
+
+Before you publish, you need:
+
+- A service principal that can push to the registry, for `AZURE_TENANT_ID`,
+  `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET`.
+
+Publish:
+
+```sh
+BICEP_REGISTRY_PUBLISH_APPROVED=1 \
+AZURE_TENANT_ID=... AZURE_CLIENT_ID=... AZURE_CLIENT_SECRET=... \
+dx deploy --apply //pkg:storage_deploy
+```
+
+This runs `bicep publish` to `br:<registry>/<package>:<version>`. If the tag
+is already published, bicep refuses it.
+
+Bicep trusts `*.azurecr.io` and its other built-in registry hosts. For another
+host, set `BICEP_TRUSTED_REGISTRIES` to its name, without a port.
+
+A live run refuses, with exit code 1, when:
+
+- `version` is `0.0.0` or `0.0.0-dryrun`.
+- `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` or `AZURE_CLIENT_SECRET` is missing.
+- `BICEP_REGISTRY_PUBLISH_APPROVED=1` is missing.
+
 ## Registries released by tag
 
 Go, Julia, Swift and dub have no deploy rule. You release by pushing a git
@@ -2168,9 +2343,12 @@ Exit codes:
 - npm's or Wrangler's own code when `npm publish` or the Wrangler upload fails.
 
 Publisher tools (`twine`, `dotnet`, `cargo`, `gh`, `npm`, `cabal`,
-`luarocks`) run with a cleared environment plus a keep-list for each tool.
+`luarocks`, `pwsh`, `ansible-galaxy`, `bicep`) run with a cleared environment
+plus a keep-list for each tool.
 `wrangler` has its own, narrower list. Secrets reach a tool only through that
 environment, stdin or a temp file, never its command line. On Unix the temp
 file is mode 0600. On Windows it relies on the access list of your temp
 directory. In `npm`, `twine` and `dotnet` output, the token is
-replaced with `[redacted]`, and the output appears when the tool exits.
+replaced with `[redacted]`, and the output appears when the tool exits. A failed `pwsh`,
+`ansible-galaxy` or `bicep` step prints its last output lines, with the key,
+token or client secret replaced by `[redacted]`.

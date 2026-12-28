@@ -24,7 +24,7 @@ func adoption(args language.GenerateArgs, browser map[string]bool, rep common.Re
 				if inLibrary(file) {
 					return nil
 				}
-				return placeable(args.Config, refs, browser, rep)
+				return placeable(args, refs, browser, rep)
 			})
 			// Why: data also holds what a program reads when it runs, and no import names that.
 			out.Partial = out.Partial || attr == "data"

@@ -51,9 +51,9 @@ func TestImportPath(t *testing.T) {
 	} {
 		r := rule.NewRule(LibraryKind, "user_proto")
 		if strip != "" {
-			r.SetAttr(stripAttr, strip)
+			r.SetAttr(common.StripImportPrefixAttr, strip)
 		}
-		if got := importPath(r, "api", "api/v1/user.proto"); got != want {
+		if got := common.ImportPath(r, "api", "api/v1/user.proto"); got != want {
 			t.Errorf("strip %q gives %q, want %q", strip, got, want)
 		}
 	}

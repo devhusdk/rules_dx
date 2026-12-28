@@ -1,4 +1,6 @@
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use dx_apple_ops::codesign::run;
 use dx_apple_ops::signing::Identity;
@@ -433,4 +435,120 @@ fn entitlements_that_cannot_be_read_back_stop_the_signing() {
         failure.message
     );
     assert_eq!(signs(&fake), Vec::<Vec<String>>::new());
+}
+
+fn certificate_setup(prefix: &str) -> Setup {
+    let set = setup(prefix);
+    write(set.root.path(), "id.p12", "p12").unwrap();
+    write(set.root.path(), "pass", "hunter2pass").unwrap();
+    set
+}
+
+fn certificate_call(set: &Setup, fake: &Fake) -> Outcome {
+    call(
+        set,
+        fake,
+        &[
+            "--certificate",
+            "id.p12",
+            "--password-file",
+            "pass",
+            "--out",
+            &set.out,
+        ],
+    )
+}
+
+fn hooked(hook: impl Fn(&Cmd) -> Option<Output> + 'static) -> Fake {
+    let inner = tools_fake(|_| {}, "");
+    Fake::new(move |cmd: &Cmd| hook(cmd).unwrap_or_else(|| (inner.handler)(cmd)))
+}
+
+fn is(cmd: &Cmd, program: &str, first: &str) -> bool {
+    cmd.program == program && cmd.args.first().is_some_and(|arg| arg == first)
+}
+
+#[test]
+fn a_failed_keychain_step_shows_what_security_said_without_the_secrets() {
+    let set = certificate_setup("sign-import-fails");
+    let fake = hooked(|cmd| {
+        is(cmd, SECURITY, "import").then(|| fail(1, "security: MAC check failed for aabbcc\n"))
+    });
+    let failure = certificate_call(&set, &fake).unwrap_err();
+    assert_eq!(failure.code, 2);
+    assert!(
+        failure.message.ends_with(
+            "into the signing keychain: security: MAC check failed for <redacted>"
+        ),
+        "{}",
+        failure.message
+    );
+}
+
+#[test]
+fn a_failed_tool_shows_its_stderr() {
+    let set = setup("sign-verify-fails");
+    let fake = hooked(|cmd| {
+        is(cmd, CODESIGN, "--verify").then(|| fail(1, "a sealed resource is missing\n"))
+    });
+    let failure = call(&set, &fake, &["--identity", "Ledger", "--out", &set.out]).unwrap_err();
+    assert_eq!(
+        failure.message,
+        "signed Ledger.app fails codesign --verify --deep --strict: a sealed resource is missing"
+    );
+}
+
+#[test]
+fn the_key_and_its_password_leave_the_disk_as_soon_as_they_are_used() {
+    let set = certificate_setup("sign-secrets");
+    let checked = Rc::new(Cell::new(0u8));
+    let seen = Rc::clone(&checked);
+    let fake = hooked(move |cmd| {
+        let beside = |file: &str, name: &str| Path::new(file).with_file_name(name).exists();
+        if is(cmd, SECURITY, "import") {
+            assert!(!beside(&cmd.args[1], "transfer.pass"));
+            assert!(!beside(&cmd.args[1], "identity.pem"));
+            seen.set(seen.get() + 1);
+        }
+        if is(cmd, SECURITY, "find-identity") {
+            let keychain = cmd.args.last().expect("keychain");
+            assert!(!beside(keychain, "identity.p12"));
+            seen.set(seen.get() + 1);
+        }
+        None
+    });
+    assert_eq!(certificate_call(&set, &fake), Ok(0));
+    assert_eq!(checked.get(), 2);
+}
+
+#[test]
+fn a_stop_signal_restores_the_search_list_and_signs_nothing() {
+    for (at, changed_list) in [("unlock-keychain", false), ("find-identity", true)] {
+        let set = certificate_setup("sign-stopped");
+        let stop = Rc::new(Cell::new(None));
+        let raise = Rc::clone(&stop);
+        let mut fake = hooked(move |cmd| {
+            if is(cmd, SECURITY, at) {
+                raise.set(Some(15));
+            }
+            is(cmd, SECURITY, "list-keychains").then(|| ok("    \"/k/login.keychain-db\"\n"))
+        });
+        fake.stop = stop;
+        let failure = certificate_call(&set, &fake).unwrap_err();
+        assert_eq!(failure.code, 143);
+        assert_eq!(failure.message, "stopped by signal 15");
+        assert_eq!(signs(&fake), Vec::<Vec<String>>::new());
+        let security = program_calls(&fake, SECURITY);
+        let writes: Vec<_> = security
+            .iter()
+            .filter(|args| args[0] == "list-keychains" && args.iter().any(|arg| arg == "-s"))
+            .collect();
+        assert_eq!(writes.len(), if changed_list { 2 } else { 0 }, "{at}");
+        if let Some(restored) = writes.last() {
+            assert_eq!(restored[3..], ["-s", "/k/login.keychain-db"]);
+        }
+        assert_eq!(security.last().expect("calls")[0], "delete-keychain");
+        assert!(!Path::new(&set.out).exists());
+        assert_eq!(std::fs::read_dir(&set.tmp).unwrap().count(), 1);
+    }
 }

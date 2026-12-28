@@ -2,6 +2,7 @@
 mod tests {
     use dx_test_scratch::TempDir;
     use dx_testing::CommandExt as _;
+    use std::ffi::OsStr;
     use std::path::Path;
     use std::process::{Command, Output};
 
@@ -39,9 +40,14 @@ mod tests {
         }
 
         fn run(&self, script: &str, env: &[(&str, &str)]) -> Output {
+            self.run_path(dx_testing::env_file(script), env)
+        }
+
+        fn run_path(&self, script: impl AsRef<OsStr>, env: &[(&str, &str)]) -> Output {
             let work = self.work();
+            let script = script.as_ref();
             Command::new("bash")
-                .arg(dx_testing::env_file(script))
+                .arg(script)
                 .current_dir(work)
                 .env_clear()
                 .env(
@@ -59,7 +65,7 @@ mod tests {
                 .env("RUNNER_TEMP", work)
                 .envs(env.iter().copied())
                 .run_output()
-                .unwrap_or_else(|error| panic!("run {script}: {error}"))
+                .unwrap_or_else(|error| panic!("run {}: {error}", script.display()))
         }
 
         fn read(&self, path: &str) -> String {
@@ -602,14 +608,25 @@ mod tests {
         assert_eq!(harness.read("output"), "attest=true\n");
         let (_, refused) = plan("other", "refs/heads/main");
         assert_refused(&refused, "Refusing to sign from refs/heads/main");
-        let undrafted = Harness::new("undrafted").with("gh", "*) exit 1 ;;");
-        assert_refused(
-            &undrafted.run(
+    }
+
+    fn unviewable(error: &str) -> Output {
+        Harness::new("unviewable")
+            .with("gh", &format!("*) echo '{error}' >&2; exit 1 ;;"))
+            .run(
                 "DX_PLAN_ATTESTATION_SH",
                 &[("GITHUB_REF", "refs/tags/v1.2.3")],
-            ),
-            "No release for v1.2.3",
-        );
+            )
+    }
+
+    #[test]
+    fn only_a_release_that_is_not_there_asks_for_a_draft() {
+        let undrafted = unviewable("release not found");
+        assert_refused(&undrafted, "No release for v1.2.3");
+        let limited = unviewable("HTTP 403: API rate limit exceeded");
+        assert_refused(&limited, "HTTP 403: API rate limit exceeded");
+        let log = dx_testing::exit_codes::stderr(&limited);
+        assert!(!log.contains("No release"), "{log}");
     }
 
     #[test]
@@ -707,7 +724,7 @@ mod tests {
         pins_with(
             version,
             app,
-            "'diff --quiet '* | 'ls-remote '*) exit 1 ;;",
+            "'diff --quiet '*) exit 1 ;;\n'ls-remote '*) exit 2 ;;",
             "",
         )
     }
@@ -751,6 +768,141 @@ mod tests {
             let (harness, _) = pins_with("1.2.3", "true", git, gh);
             assert_eq!(harness.calls("git push"), Vec::<String>::new());
             assert_eq!(harness.calls("gh pr create").len(), proposals, "{git} {gh}");
+        }
+    }
+
+    fn pin_attempt(app: &str, git: &str, gh: &str) -> (Harness, Output) {
+        let harness = Harness::new("pin-failure")
+            .with("bazel", "")
+            .with("git", git)
+            .with("gh", gh)
+            .file("cli/prebuilt/pins.bzl", "DX_VERSION = \"1.2.3\"\n");
+        let done = harness.run(
+            "DX_PIN_MAIN_SH",
+            &[("DEFAULT_BRANCH", "main"), ("HAS_APP", app)],
+        );
+        (harness, done)
+    }
+
+    #[test]
+    fn a_pull_request_that_the_app_cannot_create_fails_the_job() {
+        let (_, done) = pin_attempt(
+            "true",
+            "'diff --quiet '*) exit 1 ;;\n'ls-remote '*) exit 2 ;;",
+            "'pr create '*) echo 'HTTP 403: rate limit' >&2; exit 1 ;;",
+        );
+        assert_refused(&done, "HTTP 403: rate limit");
+        let log = dx_testing::exit_codes::stdout(&done);
+        assert!(!log.contains("DX_UPDATE_APP_ID"), "{log}");
+    }
+
+    #[test]
+    fn a_branch_that_cannot_be_looked_up_is_not_taken_as_missing() {
+        let (harness, done) = pin_attempt(
+            "true",
+            "'diff --quiet '*) exit 1 ;;\n'ls-remote '*) exit 128 ;;",
+            "",
+        );
+        dx_testing::assert_exit_code(&done, 128);
+        assert_eq!(harness.calls("git push"), Vec::<String>::new());
+    }
+
+    fn resolve_registry(curl: &str) -> (Harness, Output) {
+        let harness = Harness::new("resolve")
+            .with("gh", "*) echo '{}' >source.json ;;")
+            .with("jq", "-r*) ;;\n*) echo '{}' ;;")
+            .with("tar", "*) echo 9.0.0 ;;")
+            .with("curl", curl);
+        let done = harness.run(
+            "DX_CONSUMER_RESOLVE_SH",
+            &[
+                ("ARCHIVE", "dx-linux-arm64.tar.gz"),
+                ("KEY", "linux_arm64"),
+                ("TAG", "v1.2.3"),
+            ],
+        );
+        (harness, done)
+    }
+
+    #[test]
+    fn only_a_404_from_the_central_registry_means_unpublished() {
+        for (status, local) in [("200", false), ("404", true)] {
+            let (harness, done) = resolve_registry(&format!("*) printf {status} ;;"));
+            dx_testing::assert_success(&done);
+            assert_eq!(
+                harness.read("env").starts_with("REGISTRY=file://"),
+                local,
+                "{status}"
+            );
+        }
+        for (curl, code) in [
+            ("*) printf 503 ;;", 1i32),
+            ("*) echo 'answered nothing' >&2; exit 6 ;;", 6),
+        ] {
+            let (harness, done) = resolve_registry(curl);
+            dx_testing::assert_exit_code(&done, code);
+            let log = dx_testing::exit_codes::stderr(&done);
+            assert!(log.contains("answered"), "{log}");
+            assert!(!harness.work().join("env").exists(), "{curl}");
+        }
+    }
+
+    fn released_labels(bazel: &str) -> (Harness, Output) {
+        let steps = ci_workflow::steps(".github/workflows/reusable-release.yml", "release")
+            .expect("the release job has steps");
+        let script = steps
+            .iter()
+            .find(|step| step["name"] == "Publish")
+            .and_then(|step| step["run"].as_str())
+            .expect("the release job publishes");
+        let harness = Harness::new("release-summary")
+            .with("bazel", bazel)
+            .file("publish.sh", script);
+        let path = harness.work().join("publish.sh").display().to_string();
+        let done = harness.run_path(
+            &path,
+            &[
+                ("DX_LABELS", "//a:pypi //b:npm"),
+                ("GITHUB_REF_NAME", "v1.2.3"),
+                (
+                    "GITHUB_WORKFLOW_REF",
+                    "o/r/.github/workflows/release.yml@refs/tags/v1.2.3",
+                ),
+                ("RULES_DX_REPO", "rules_dx"),
+            ],
+        );
+        (harness, done)
+    }
+
+    #[test]
+    fn a_failed_deployment_may_have_been_partly_published() {
+        for (bazel, code, published, failed) in [
+            ("*//a:pypi) exit 1 ;;", 1i32, "", Some("//a:pypi")),
+            (
+                "*//b:npm) exit 1 ;;",
+                1,
+                "Published:\n- //a:pypi\n",
+                Some("//b:npm"),
+            ),
+            ("", 0, "Published:\n- //a:pypi\n- //b:npm\n", None),
+        ] {
+            let (harness, done) = released_labels(bazel);
+            dx_testing::assert_exit_code(&done, code);
+            let summary = harness.read("summary");
+            match failed {
+                Some(label) => assert!(
+                    summary.contains(&format!("{label} failed and may be partly published")),
+                    "{summary}"
+                ),
+                None => assert!(!summary.contains("partly published"), "{summary}"),
+            }
+            assert_eq!(
+                summary.contains("Published:"),
+                !published.is_empty(),
+                "{summary}"
+            );
+            assert!(summary.contains(published), "{summary}");
+            assert!(!summary.contains("Nothing was published."), "{summary}");
         }
     }
 

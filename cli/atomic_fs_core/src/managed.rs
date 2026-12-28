@@ -2,7 +2,7 @@ use dx_host::Os;
 use dx_os_sys_core::fs::{is_link, link_dir, link_file};
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntryKind {
@@ -164,13 +164,33 @@ pub enum LeafError {
 
 #[inline]
 pub fn link_leaf(artifact: &Path, leaf: &Path, os: Os) -> Result<(), LeafError> {
-    if fs::symlink_metadata(leaf).is_ok() {
-        if leaf_current(artifact, leaf, os) {
-            return Ok(());
-        }
-        fs::remove_file(leaf).map_err(LeafError::Replace)?;
+    let prior = fs::symlink_metadata(leaf).is_ok();
+    if prior && leaf_current(artifact, leaf, os) {
+        return Ok(());
     }
-    file_pointer(artifact, leaf, os == Os::Windows).map_err(LeafError::Link)
+    let parent = leaf
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let stage = tempfile::Builder::new()
+        .prefix(&crate::staging_prefix(leaf))
+        .suffix(crate::STAGING_SUFFIX)
+        .make_in(parent, |path| {
+            file_pointer(artifact, path, os == Os::Windows)
+        })
+        .and_then(|made| {
+            let ((), stage) = made.keep()?;
+            Ok(stage)
+        })
+        .map_err(if prior {
+            LeafError::Replace
+        } else {
+            LeafError::Link
+        })?;
+    fs::rename(&stage, leaf).map_err(|error| {
+        drop(remove_managed(&stage));
+        LeafError::Replace(error)
+    })
 }
 
 fn leaf_current(artifact: &Path, leaf: &Path, os: Os) -> bool {
@@ -205,19 +225,67 @@ pub fn publish_pointer(
     kind: PointerKind,
     clear_directory_link: bool,
 ) -> io::Result<()> {
-    let cleared = if clear_directory_link && kind == PointerKind::Directory {
-        match classify(pointer)? {
-            EntryKind::Link => unlink_entry(pointer),
-            EntryKind::Directory | EntryKind::File | EntryKind::Missing => Ok(()),
-        }
-    } else {
-        Ok(())
-    };
-    cleared
-        .and_then(|()| fs::rename(stage, pointer))
+    publish_pointer_with(stage, pointer, kind, clear_directory_link, &|from, to| {
+        fs::rename(from, to)
+    })
+}
+
+#[inline]
+pub fn publish_pointer_with(
+    stage: &Path,
+    pointer: &Path,
+    kind: PointerKind,
+    clear_directory_link: bool,
+    rename: &dyn Fn(&Path, &Path) -> io::Result<()>,
+) -> io::Result<()> {
+    set_aside(pointer, kind, clear_directory_link, rename)
+        .and_then(|aside| {
+            let published = rename(stage, pointer);
+            let Some(aside) = aside else {
+                return published;
+            };
+            match published {
+                Ok(()) => {
+                    drop(unlink_entry(&aside));
+                    Ok(())
+                }
+                Err(error) => match rename(&aside, pointer) {
+                    Ok(()) => Err(error),
+                    Err(restore) => Err(io::Error::new(
+                        error.kind(),
+                        format!(
+                            "{error}; cannot restore the prior pointer from {}: {restore}",
+                            aside.display()
+                        ),
+                    )),
+                },
+            }
+        })
         .inspect_err(|_| {
             drop(remove_managed(stage));
         })
+}
+
+fn set_aside(
+    pointer: &Path,
+    kind: PointerKind,
+    clear_directory_link: bool,
+    rename: &dyn Fn(&Path, &Path) -> io::Result<()>,
+) -> io::Result<Option<PathBuf>> {
+    if !clear_directory_link
+        || kind != PointerKind::Directory
+        || classify(pointer)? != EntryKind::Link
+    {
+        return Ok(None);
+    }
+    let mut name = pointer.as_os_str().to_owned();
+    name.push(".prior");
+    let aside = PathBuf::from(name);
+    if classify(&aside)? == EntryKind::Link {
+        unlink_entry(&aside)?;
+    }
+    rename(pointer, &aside)?;
+    Ok(Some(aside))
 }
 
 fn unlink_entry(path: &Path) -> io::Result<()> {

@@ -471,7 +471,7 @@ fn a_broken_archive_fails() {
     tree.remove(&format!("{DEVICE}/Share.archs"));
     rejects(
         &check(&tree),
-        "binary ios-arm64/Share.framework/Share is not a Mach-O file",
+        "binary ios-arm64/Share.framework/Share is not a Mach-O file: not a Mach-O",
     );
 
     let root = tempdir("xcframework-not-zip");

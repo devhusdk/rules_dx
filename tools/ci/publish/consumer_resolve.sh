@@ -18,8 +18,12 @@ tar -xzOf "${name}.tar.gz" "${prefix}.bazelversion" >.bazelversion
 test -s .bazelversion
 echo "common --repo_env=DO_NOT_TRACK=1" >.bazelrc
 echo "bazel_dep(name = \"rules_dx\", version = \"${version}\")" >MODULE.bazel
-if curl -fsSL -o /dev/null "https://bcr.bazel.build/modules/rules_dx/${version}/source.json"; then
+published="$(curl -sSL -o /dev/null -w '%{http_code}' "https://bcr.bazel.build/modules/rules_dx/${version}/source.json")"
+if [[ ${published} == 200 ]]; then
   registry=bcr
+elif [[ ${published} != 404 ]]; then
+  echo "bcr.bazel.build answered ${published} for rules_dx ${version}, so whether it is published is unknown." >&2
+  exit 1
 else
   module="${temp}/registry/modules/rules_dx"
   mkdir -p "${module}/${version}"

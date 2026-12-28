@@ -247,16 +247,21 @@ jobs:
             export "${gate}=1"
           done
           published=()
+          publishing=
           read -r -a all_labels <<< "$DX_LABELS"
           summary() {
             status=$?
             {
               echo "## Release ${GITHUB_REF_NAME}"
-              if [ "${#published[@]}" -eq 0 ]; then
-                echo "Nothing was published."
-              else
+              if [ "${#published[@]}" -gt 0 ]; then
                 echo "Published:"
                 printf -- '- %s\n' "${published[@]}"
+              elif [ -z "$publishing" ]; then
+                echo "Nothing was published."
+              fi
+              if [ -n "$publishing" ]; then
+                echo
+                echo "$publishing failed and may be partly published. Check the registry before you resume."
               fi
               remaining=("${all_labels[@]:${#published[@]}}")
               if [ "$status" -ne 0 ] && [ "${#remaining[@]}" -gt 0 ]; then
@@ -273,9 +278,11 @@ jobs:
           trap summary EXIT
           for label in $DX_LABELS; do
             echo "::group::dx deploy --apply $label"
+            publishing="$label"
             bazel run "@$RULES_DX_REPO//dx/launch:dx" -- deploy --apply "$label"
             echo "::endgroup::"
             published+=("$label")
+            publishing=
           done
       - name: Collect release asset checksums
         id: checksums

@@ -111,34 +111,13 @@ fn logical_lines(text: &str) -> Vec<(usize, String)> {
             .strip_suffix('\n')
             .map_or(chunk, |line| line.strip_suffix('\r').unwrap_or(line));
         joined.push_str(body);
-        let line = strip_comment(&mem::take(&mut joined));
+        out.push((first, mem::take(&mut joined)));
         start = None;
-        if !line.is_empty() {
-            out.push((first, line));
-        }
     }
-    let line = strip_comment(&joined);
-    if let Some(first) = start.filter(|_| !line.is_empty()) {
-        out.push((first, line));
+    if let Some(first) = start {
+        out.push((first, joined));
     }
     out
-}
-
-fn strip_comment(line: &str) -> String {
-    let mut quote: Option<char> = None;
-    let mut end = line.len();
-    for (at, ch) in line.char_indices() {
-        match quote {
-            Some(open) if ch == open => quote = None,
-            None if ch == '"' || ch == '\'' => quote = Some(ch),
-            None if ch == '#' => {
-                end = at;
-                break;
-            }
-            Some(_) | None => {}
-        }
-    }
-    line.get(..end).unwrap_or(line).trim().to_owned()
 }
 
 #[must_use]
@@ -343,15 +322,13 @@ fn load(
         return;
     };
     for (number, logical) in logical_lines(&text) {
-        let line = logical.as_str();
-        let words = tokenize(line);
+        let words = tokenize(&logical);
         let Some((head, tail)) = words.split_first() else {
             continue;
         };
         let first = head.as_str();
         if matches!(first, "import" | "try-import") {
-            let rest = line.get(first.len()..).unwrap_or_default().trim();
-            let target = import_path(unquote(rest), workspace);
+            let target = import_path(&tail.join(" "), workspace);
             load(
                 &target,
                 workspace,
@@ -488,15 +465,37 @@ pub fn system_rc(env_get: &dyn Fn(&str) -> Option<String>, os: Os) -> Option<Pat
 
 #[must_use]
 #[inline]
+pub fn quote(token: &str) -> String {
+    let escaped = token.replace('\\', "\\\\").replace('"', "\\\"");
+    let needs_quotes = token.is_empty()
+        || token.contains(|ch: char| ch.is_whitespace() || ch == '#' || ch == '\'');
+    if needs_quotes {
+        format!("\"{escaped}\"")
+    } else {
+        escaped
+    }
+}
+
+#[must_use]
+#[inline]
 pub fn tokenize(line: &str) -> Vec<String> {
     let mut tokens = Vec::new();
     let mut current = String::new();
     let mut in_token = false;
     let mut quote: Option<char> = None;
+    let mut escaped = false;
     for ch in line.chars() {
+        if escaped {
+            current.push(ch);
+            in_token = true;
+            escaped = false;
+            continue;
+        }
         match quote {
+            _ if ch == '\\' => escaped = true,
             Some(open) if ch == open => quote = None,
             Some(_) => current.push(ch),
+            None if ch == '#' => break,
             None if ch == '"' || ch == '\'' => {
                 quote = Some(ch);
                 in_token = true;

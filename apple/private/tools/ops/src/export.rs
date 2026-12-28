@@ -10,7 +10,7 @@ use crate::signing::{
     Flags, Keychain, archs, base64_decode, codesign, detail, entries, fingerprint, keys,
     output_path, read_identity, text, value,
 };
-use crate::util::{Env, scratch, unzip};
+use crate::util::{Env, Output, scratch, unzip};
 use crate::xcode::{CODESIGN, DITTO, PLUTIL, SECURITY, Tools};
 
 pub const PREFIX: &str = "dx-apple-export";
@@ -170,10 +170,10 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
 
     let decoded_text = tools.tool(SECURITY, &["cms", "-D", "-i", &text(&profile)]);
     if !decoded_text.success() {
-        return Err(usage(format!(
+        return Err(usage(decoded_text.explain(format!(
             "cannot decode the provisioning profile {}",
             profile.display()
-        )));
+        ))));
     }
     let decoded = work_dir.join("profile.plist");
     fs::write(&decoded, &decoded_text.stdout).map_err(|error| usage(error.to_string()))?;
@@ -226,18 +226,19 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
         ],
     );
     if !allowed.success() {
-        return Err(usage(format!(
+        return Err(usage(allowed.explain(format!(
             "provisioning profile {shown} names no Entitlements"
-        )));
+        ))));
     }
     let allowed_keys = keys(&allowed.stdout);
     let signed = tools.tool(
         CODESIGN,
         &["-d", "--entitlements", "-", "--xml", &text(&app)],
     );
-    let unreadable = || usage(format!("cannot read the entitlements of {name}"));
+    let unreadable =
+        |failed: &Output| usage(failed.explain(format!("cannot read the entitlements of {name}")));
     if !signed.success() {
-        return Err(unreadable());
+        return Err(unreadable(&signed));
     }
     let mut entitlements: Option<PathBuf> = None;
     let mut app_keys = BTreeSet::new();
@@ -245,11 +246,9 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
         let file = work_dir.join("entitlements.plist");
         fs::write(&file, &signed.stdout)
             .map_err(|error| usage(format!("cannot write the entitlements of {name}: {error}")))?;
-        if !tools
-            .tool(PLUTIL, &["-convert", "xml1", &text(&file)])
-            .success()
-        {
-            return Err(unreadable());
+        let converted = tools.tool(PLUTIL, &["-convert", "xml1", &text(&file)]);
+        if !converted.success() {
+            return Err(unreadable(&converted));
         }
         let xml = fs::read_to_string(&file)
             .map_err(|error| usage(format!("cannot read the entitlements of {name}: {error}")))?;
@@ -275,7 +274,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
         };
         let file = work_dir.join("profile-cert.der");
         if fs::write(&file, bytes).is_ok()
-            && fingerprint(tools, &file, "DER").as_deref() == Some(sha1.as_str())
+            && fingerprint(tools, &file, "DER").is_ok_and(|found| found == sha1)
         {
             listed = true;
             break;
@@ -334,19 +333,17 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
         ],
     );
     if !zipped.success() {
-        return Err(usage("cannot write the signed IPA"));
+        return Err(usage(zipped.explain("cannot write the signed IPA")));
     }
 
-    if !tools
-        .tool(CODESIGN, &["--verify", "--deep", "--strict", &app_text])
-        .success()
-    {
-        return Err(reject(format!(
+    let verify = tools.tool(CODESIGN, &["--verify", "--deep", "--strict", &app_text]);
+    if !verify.success() {
+        return Err(reject(verify.explain(format!(
             "signed {name} fails codesign --verify --deep --strict"
-        )));
+        ))));
     }
     let details = signing::describe(tools, &["-dvv"], &app)
-        .ok_or_else(|| reject(format!("cannot read the signature of {name}")))?;
+        .map_err(|failed| reject(failed.explain(format!("cannot read the signature of {name}"))))?;
     let signed_team = detail(&details, "TeamIdentifier=");
     let authority = detail(&details, "Authority=");
     if signed_team != team {
@@ -367,6 +364,11 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
         return Err(reject(format!("{executable} carries {archs}, want arm64")));
     }
     let otool = tools.xcrun(&["otool", "-l", &binary]);
+    if !otool.success() {
+        return Err(reject(otool.explain(format!(
+            "cannot read the load commands of {executable}"
+        ))));
+    }
     let (platform, minos) = build_version(&otool.stdout);
     if platform != "2" {
         return Err(reject(format!(
@@ -380,6 +382,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
         )));
     }
 
+    tools.check_stop()?;
     let entitlement_keys = app_keys.into_iter().collect::<Vec<_>>().join(",");
     let _copied = fs::copy(&signed_ipa, &out)
         .map_err(|error| usage(format!("cannot write {}: {error}", out.display())))?;

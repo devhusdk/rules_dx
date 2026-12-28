@@ -125,15 +125,25 @@ rust_test(
     ],
 )
 
+rust_binary(
+    name = "stage_of_given_recipes",
+    testonly = True,
+    srcs = ["src/bin/stage.rs"],
+    crate_root = "src/bin/stage.rs",
+    deps = ["//cli/path_resolve:dx_path_resolve"],
+)
+
 rust_test(
     name = "build_test",
     srcs = ["build_test.rs"],
     data = [
         "build.sh",
         "stdlib.sh",
+        ":stage_of_given_recipes",
     ],
     env = {
         "DX_PREBUILT_BUILD": "$(rootpath build.sh)",
+        "DX_PREBUILT_STAGE": "$(rootpath :stage_of_given_recipes)",
         "DX_PREBUILT_STDLIB": "$(rootpath stdlib.sh)",
     },
     target_compatible_with = ["@platforms//os:linux"],

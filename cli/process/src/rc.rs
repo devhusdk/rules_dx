@@ -375,10 +375,7 @@ impl BazelRcPolicy {
         }
         iter::once(format!("{REMOTE_CACHE_FLAG}={}", state.cache.url))
             .chain(state.helper_flag())
-            .map(|flag| {
-                let escaped = flag.replace('\\', "\\\\").replace('"', "\\\"");
-                format!("common \"{escaped}\"\n")
-            })
+            .map(|flag| format!("{}\n", rc_line("common", &flag)))
             .collect::<Vec<_>>()
             .concat()
     }
@@ -1072,11 +1069,7 @@ fn test_config_settings<'opts>(options: &'opts [String], canonical: &str) -> Vec
 }
 
 fn rc_line(command: &str, option: &str) -> String {
-    if option.contains(char::is_whitespace) {
-        format!("{command} \"{option}\"")
-    } else {
-        format!("{command} {option}")
-    }
+    format!("{command} {}", dx_rc::quote(option))
 }
 
 fn config_flags(options: &[String]) -> Vec<String> {

@@ -1,11 +1,11 @@
-use super::{AdvisoryLoadError, load_advisories};
+use super::{AdvisoryLoadError, load_advisories, refresh};
 use crate::advisory;
+use crate::advisory_fetch::{Reply, reply};
+use core::cell::RefCell;
 use dx_error::{DxError, ErrorKind};
 use std::fs;
 use std::io;
 use std::path::Path;
-
-const TODAY: &str = "2026-01-15";
 
 fn mirror(root: &Path, url: &str, body: &[u8]) {
     let path = root.join(url.strip_prefix("https://").expect("https source"));
@@ -22,52 +22,61 @@ fn osv_zip() -> Vec<u8> {
 }
 
 #[test]
-fn advisories_are_fetched_once_per_day_and_older_days_are_pruned() {
+fn every_online_load_asks_the_source_and_offline_reads_the_disk() {
     let temp = dx_test_scratch::tempdir("dx-advisory-live-");
     let (workspace, upstream) = (temp.path().join("ws"), temp.path().join("mirror"));
     let source = advisory::advisory_source("cargo").expect("cargo source");
     mirror(&upstream, &source, &osv_zip());
-    let stale = workspace.join(".cache/dx/advisory/2026-01-14/cargo.json");
-    fs::create_dir_all(stale.parent().expect("parent")).expect("stale dir");
-    fs::write(&stale, "[]").expect("stale");
     let base = advisory::file_url(&upstream).expect("file url");
-    let first =
-        load_advisories(&workspace, "cargo", "cargo", TODAY, false, Some(&base)).expect("fetched");
+    let first = load_advisories(&workspace, "cargo", "cargo", false, Some(&base)).expect("fetched");
     assert_eq!(first.len(), 1, "{first:?}");
     assert_eq!(first[0].package, "serde");
-    assert!(
-        workspace
-            .join(format!(".cache/dx/advisory/{TODAY}/cargo.json"))
-            .is_file()
-    );
-    assert!(!stale.exists());
     fs::remove_dir_all(&upstream).expect("drop mirror");
-    let again =
-        load_advisories(&workspace, "cargo", "cargo", TODAY, false, Some(&base)).expect("reused");
-    assert_eq!(again, first);
-    let later = load_advisories(
-        &workspace,
-        "cargo",
-        "cargo",
-        "2026-01-16",
-        true,
-        Some(&base),
-    )
-    .expect("offline reuses the newest day");
-    assert_eq!(later, first);
-    let refused = load_advisories(
-        &workspace,
-        "cargo",
-        "cargo",
-        "2026-01-16",
-        false,
-        Some(&base),
-    )
-    .expect_err("a new day fetches again");
+    let offline = load_advisories(&workspace, "cargo", "cargo", true, Some(&base)).expect("disk");
+    assert_eq!(offline, first);
+    let refused = load_advisories(&workspace, "cargo", "cargo", false, Some(&base))
+        .expect_err("online never trusts the disk on its own");
     assert!(
         matches!(refused, AdvisoryLoadError::Fetch { .. }),
         "{refused}"
     );
+}
+
+#[test]
+fn a_cached_copy_is_reused_only_while_its_etag_and_bytes_match() {
+    let temp = dx_test_scratch::tempdir("dx-advisory-live-");
+    let path = temp.path().join("cargo.json");
+    let sent = RefCell::new(Vec::new());
+    let serve = |tag: &'static str| {
+        let sent = &sent;
+        move |etag: Option<&str>| {
+            sent.borrow_mut().push(etag.map(str::to_owned));
+            reply(
+                if etag == Some(tag) { 304 } else { 200 },
+                etag.is_some(),
+                Some(tag.to_owned()),
+                osv_zip(),
+            )
+        }
+    };
+    refresh(&path, "cargo", &serve("one")).expect("first download");
+    let records = fs::read(&path).expect("records");
+    refresh(&path, "cargo", &serve("one")).expect("unchanged");
+    refresh(&path, "cargo", &serve("two")).expect("changed");
+    dx_test_scratch::write_file(temp.path(), "cargo.json", "[]");
+    refresh(&path, "cargo", &serve("two")).expect("edited copy is replaced");
+    assert_eq!(fs::read(&path).expect("records"), records);
+    assert_eq!(
+        *sent.borrow(),
+        [None, Some("one".to_owned()), Some("one".to_owned()), None]
+    );
+}
+
+#[test]
+fn a_reply_is_unchanged_only_when_the_request_was_conditional() {
+    assert_eq!(reply(304, true, None, Vec::new()), Ok(Reply::Unchanged));
+    drop(reply(304, false, None, Vec::new()).expect_err("nothing to reuse"));
+    drop(reply(404, true, None, Vec::new()).expect_err("an error status"));
 }
 
 #[test]

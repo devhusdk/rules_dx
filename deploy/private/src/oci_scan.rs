@@ -2,9 +2,11 @@ use crate::Env;
 use crate::run::{PUBLISH_CHILD_ENV_KEEP, run_publish, scrubbed_command};
 use crate::signing::ImageSigning;
 use dx_atomic_fs::path_io;
+use dx_audit::advisory::SOURCE_BASE_ENV;
 use dx_audit::exception::{SecurityProblem, load_security, validate_exception};
 use dx_audit::image_scan::{
-    ImageFinding, covers, parse_report, severity_list, trivy_args, trivy_cache, trivy_download_args,
+    ImageFinding, covers, parse_report, severity_list, trivy_args, trivy_cache,
+    trivy_database_version, trivy_download_args,
 };
 use dx_error::DxError;
 use dx_error::stdio::counted;
@@ -119,6 +121,7 @@ pub(crate) fn scan_layout(
     floor: &str,
     label: &str,
     workspace: Option<&Path>,
+    advisory_base: Option<&str>,
     run: impl Fn(&[OsString]) -> Result<String, ScanError>,
 ) -> Result<Vec<ImageFinding>, ScanError> {
     let severities = severity_list(floor).map_err(ScanError::Audit)?;
@@ -128,7 +131,8 @@ pub(crate) fn scan_layout(
             .map_err(|error| DxError::infra(format!("trivy database download: {error}")))
     };
     let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
-    let cache = trivy_cache(workspace, &today, false, &download).map_err(ScanError::Audit)?;
+    let version = || trivy_database_version(advisory_base);
+    let cache = trivy_cache(workspace, false, &version, &download).map_err(ScanError::Audit)?;
     let report = run(&trivy_args(layout, &severities, cache.as_deref(), None))?;
     let findings = parse_report(&report).map_err(ScanError::Audit)?;
     let toml = security_toml(workspace)?;
@@ -179,11 +183,16 @@ pub(crate) fn scan_and_report(
         return 0;
     }
     let workspace = env.var_os("BUILD_WORKSPACE_DIRECTORY").map(PathBuf::from);
+    let advisory_base = env
+        .var_os(SOURCE_BASE_ENV)
+        .and_then(OsStr::to_str)
+        .filter(|base| !base.trim().is_empty());
     match scan_layout(
         layout,
         &checks.scan_severity,
         &checks.label,
         workspace.as_deref(),
+        advisory_base,
         run,
     ) {
         Ok(findings) => {
@@ -319,18 +328,26 @@ mod tests {
         if let Some(text) = security {
             fs::write(dir.join("security.toml"), text).expect("security.toml");
         }
-        let found = scan_layout(Path::new("layout"), "HIGH", "", Some(dir), |args| {
-            let text: Vec<_> = args.iter().map(|arg| arg.to_string_lossy()).collect();
-            if text.contains(&"--download-db-only".into()) {
-                let cache = Path::new(args.last().expect("cache dir"));
-                fs::create_dir_all(cache.join("db")).expect("db");
-                fs::write(cache.join("db/metadata.json"), "{}").expect("metadata");
-                return Ok(String::new());
-            }
-            assert!(text.contains(&"HIGH,CRITICAL".into()));
-            assert!(text.contains(&"--cache-dir".into()));
-            Ok(DEBIAN_REPORT.to_owned())
-        });
+        let mirrored = Some("file:///dx-test-advisory-mirror-absent");
+        let found = scan_layout(
+            Path::new("layout"),
+            "HIGH",
+            "",
+            Some(dir),
+            mirrored,
+            |args| {
+                let text: Vec<_> = args.iter().map(|arg| arg.to_string_lossy()).collect();
+                if text.contains(&"--download-db-only".into()) {
+                    let cache = Path::new(args.last().expect("cache dir"));
+                    fs::create_dir_all(cache.join("db")).expect("db");
+                    fs::write(cache.join("db/metadata.json"), "{}").expect("metadata");
+                    return Ok(String::new());
+                }
+                assert!(text.contains(&"HIGH,CRITICAL".into()));
+                assert!(text.contains(&"--cache-dir".into()));
+                Ok(DEBIAN_REPORT.to_owned())
+            },
+        );
         found.expect("scan")
     }
 

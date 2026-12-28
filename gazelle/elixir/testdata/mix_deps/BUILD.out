@@ -1,0 +1,43 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_library", "elixir_test")
+
+elixir_app(
+    name = "demo",
+    srcs = ["lib/application.ex"],
+    app_module = "Demo.Application",
+    app_version = "0.1.0",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//shared",
+        "@hex//esbuild",
+        "@hex//jason",
+        "@hex//telemetry_poller",
+    ],
+)
+
+elixir_test(
+    name = "demo_test",
+    srcs = [
+        "test/demo_test.exs",
+        "test/test_helper.exs",
+    ],
+    deps = [
+        ":demo",
+        "@hex//lazy_html",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+elixir_library(
+    name = "elixir_files",
+    srcs = ["mix.exs"],
+    visibility = ["//visibility:public"],
+)

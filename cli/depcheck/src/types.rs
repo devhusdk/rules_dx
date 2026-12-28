@@ -1,6 +1,6 @@
 use alloc::collections::BTreeMap;
 use dx_ecosystems::Language;
-use dx_error::line_at;
+use dx_error::{DxError, Location, line_at};
 use std::io::Error as IoError;
 use std::path::Path;
 use toml::de::Error as TomlError;
@@ -107,7 +107,7 @@ fn toml_line(text: &str, error: &TomlError) -> Option<usize> {
     error.span().map(|span| line_at(text, span.start))
 }
 
-impl From<DepcheckError> for dx_error::DxError {
+impl From<DepcheckError> for DxError {
     #[inline]
     fn from(error: DepcheckError) -> Self {
         match error {
@@ -128,6 +128,19 @@ impl From<DepcheckError> for dx_error::DxError {
             | DepcheckError::NoMavenCoords => Self::failure(error.to_string()),
         }
     }
+}
+
+#[inline]
+#[must_use]
+pub fn depcheck_failed(manifest: &str, lock: Option<&str>, error: DepcheckError) -> DxError {
+    let path = lock.filter(|_| error.is_in_lock()).unwrap_or(manifest);
+    let detail = error.to_string();
+    let line = error.line();
+    DxError::new(
+        DxError::from(error).kind(),
+        format!("read {path}: {detail}"),
+    )
+    .with_location(Some(Location::new(path).with_line(line)))
 }
 
 #[inline]

@@ -66,6 +66,8 @@ type Mix struct {
 	ExtraApps []string
 
 	NoWarnUndefined []string
+
+	Deps, TestDeps []string
 }
 
 func ParseMix(content []byte) Mix {
@@ -125,6 +127,7 @@ func ParseMix(content []byte) Mix {
 	}
 	m.Env, m.ExtraApps = applicationKeys(toks)
 	m.NoWarnUndefined = noWarnUndefined(toks)
+	m.Deps, m.TestDeps = startedDeps(toks)
 	return m
 }
 

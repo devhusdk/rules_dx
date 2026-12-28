@@ -40,6 +40,18 @@ filegroup(
 )
 """
 
+def fuzz_build(marker):
+    """Returns the BUILD file of one library of the fuzzer, whose classes lie beside marker."""
+    return """package(default_visibility = ["//visibility:public"])
+
+exports_files([{marker}])
+
+filegroup(
+    name = "files",
+    srcs = glob(["src/**", "lib/**", "resources/**"], allow_empty = True),
+)
+""".format(marker = repr(marker))
+
 def phar_build(file):
     """Returns the BUILD file that exports one downloaded phar."""
     return 'package(default_visibility = ["//visibility:public"])\n\nexports_files([{}])\n'.format(repr(file))

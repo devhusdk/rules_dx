@@ -1,0 +1,105 @@
+Upstream: held (nikic/PHP-Fuzzer)
+Why: a test runner needs a time limit, a crash limit and a failing exit status, a target that returns its closure so that it type checks, and instrumenting the parser that does the instrumenting loads it recursively
+
+--- a/src/Fuzzer.php
++++ b/src/Fuzzer.php
+@@ -44,6 +44,8 @@
+     // Counts all crashes, including duplicates
+     private int $crashes = 0;
+     private int $maxCrashes = 100;
++    private float $maxTotalTime = INF;
++    private int $crashExitCode = 77;
+ 
+     public function __construct() {
+         $this->outputDir = getcwd();
+@@ -57,6 +59,9 @@
+         // Instrument everything apart from our src/ directory.
+         $fileFilter = FileFilter::createAllWhitelisted();
+         $fileFilter->addBlackList(__DIR__);
++        foreach ([PhpVersion::class, FileFilter::class, GetOpt::class] as $class) {
++            $fileFilter->addBlackList(\dirname((new \ReflectionClass($class))->getFileName()));
++        }
+         // Only intercept file:// streams. Interception of phar:// streams may run into
+         // incorrect stat() handling during path resolution in PHP.
+         $protocols = ['file'];
+@@ -88,7 +93,10 @@
+         // Unbind $this and make config available as $config variable.
+         (static function(Config $config) use($path) {
+             $fuzzer = $config; // For backwards compatibility.
+-            require $path;
++            $target = require $path;
++            if ($target instanceof \Closure) {
++                $config->setTarget($target);
++            }
+         })($this->config);
+     }
+ 
+@@ -113,7 +121,7 @@
+         // Don't count runs while loading the corpus.
+         $this->runs = 0;
+         $this->startTime = microtime(true);
+-        while ($this->runs < $this->maxRuns) {
++        while ($this->runs < $this->maxRuns && microtime(true) - $this->startTime < $this->maxTotalTime) {
+             $origEntry = $this->corpus->getRandomEntry($this->rng);
+             $input = $origEntry !== null ? $origEntry->input : "";
+             $crossOverEntry = $this->corpus->getRandomEntry($this->rng);
+@@ -255,6 +263,7 @@
+             $entry = $this->runInput($input);
+             $entry->path = $path;
+             if ($entry->crashInfo) {
++                $this->crashes++;
+                 $this->printCrash("CORPUS CRASH", $entry);
+                 return false;
+             }
+@@ -368,6 +377,12 @@
+             Option::create(null, 'len-control-factor', GetOpt::REQUIRED_ARGUMENT)
+                 ->setArgumentName('num')
+                 ->setDescription('A higher value will increase the maximum length more slowly'),
++            Option::create(null, 'max-total-time', GetOpt::REQUIRED_ARGUMENT)
++                ->setArgumentName('seconds')
++                ->setDescription('Stop fuzzing after this time'),
++            Option::create(null, 'max-crashes', GetOpt::REQUIRED_ARGUMENT)
++                ->setArgumentName('num')
++                ->setDescription('Stop fuzzing after this many crashes'),
+         ]);
+         $getOpt->addOperand(Operand::create('target', Operand::REQUIRED));
+ 
+@@ -417,6 +432,13 @@
+             $this->lenControlFactor = (int) $opts['len-control-factor'];
+         }
+ 
++        if (isset($opts['max-total-time'])) {
++            $this->maxTotalTime = (float) $opts['max-total-time'];
++        }
++        if (isset($opts['max-crashes'])) {
++            $this->maxCrashes = (int) $opts['max-crashes'];
++        }
++
+         try {
+             if (isset($opts['dict'])) {
+                 $this->config->addDictionary($opts['dict']);
+@@ -432,7 +454,7 @@
+             echo $e->getMessage() . PHP_EOL;
+             return 1;
+         }
+-        return 0;
++        return $this->crashes > 0 ? $this->crashExitCode : 0;
+     }
+ 
+     private function createTemporaryCorpusDirectory(): string {
+@@ -465,6 +487,7 @@
+         $entry = $this->runInput($input);
+         $entry->path = $inputPath;
+         if ($entry->crashInfo) {
++            $this->crashes++;
+             $this->printCrash('CRASH', $entry);
+         }
+     }
+@@ -516,6 +539,7 @@
+             $entry = new CorpusEntry($this->lastInput, [], $crashInfo);
+             $entry->storeAtPath($this->outputDir . '/crash-' . $entry->hash . '.txt');
+             $this->printCrash('CRASH', $entry);
++            exit($this->crashExitCode);
+         });
+     }
+ }

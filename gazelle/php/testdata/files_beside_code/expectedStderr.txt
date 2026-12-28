@@ -1,0 +1,1 @@
+shop/words/list.txt is not in the data of //shop, which reads it: it is in another package; add a target that lists it to data

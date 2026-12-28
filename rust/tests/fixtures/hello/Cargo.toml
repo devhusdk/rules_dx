@@ -25,5 +25,7 @@ members = [
   "../crate_kinds",
   "../path_dep/app",
   "../path_dep/narrow",
+  "../path_dep/sum",
+  "../path_dep/tally",
   "../path_dep/wide",
 ]

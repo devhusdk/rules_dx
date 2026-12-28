@@ -65,13 +65,14 @@ def _outputs(files):
     """Returns files in the form an action record lists its outputs."""
     return {"outputs": [[f.path, f.is_directory] for f in files]}
 
-def _build(label, mnemonic, first, second, action = None):
+def _build(label, mnemonic, first, second, action = None, replay_if_different = False):
     """Returns the manifest entry that compares the files of both builds, and replays action when both share it."""
     return {
         "action": action,
         "first": _outputs(first),
         "label": label,
         "mnemonic": mnemonic,
+        "replay_if_different": replay_if_different,
         "second": _outputs(second),
     }
 
@@ -210,7 +211,7 @@ def _unstable_problems(pairs, files, unstable):
 def _compared_actions(variants, tools, given, unstable, compiles, compiles_nothing, unmapped):
     """Returns the manifest entries of the actions of both variants, except those with a mnemonic in unstable, the files they need and the problems that leave a file without a second build.
 
-    Where unmapped, Bazel keeps the configuration in every path, so an action whose two keys differ in nothing but that and the varied variables is replayed against the first build if it can be.
+    Where unmapped, Bazel keeps the configuration in every path, so where the two builds of an action whose keys differ in nothing but that and the varied variables have different outputs, a replay against the first build decides if it can run.
     """
     first, second = [_collect(targets, given) for targets in variants]
     tools = {tool.name: tool.paths for tool in tools + [tool for target in variants[0] for tool in target[ReplayInfo].tools.to_list()]}
@@ -234,16 +235,14 @@ def _compared_actions(variants, tools, given, unstable, compiles, compiles_nothi
         if dangling:
             problems.append(_error("%s %s writes an unresolved symlink, which the test cannot read: %s" % (action.label, action.mnemonic, dangling[0])))
             continue
-        replayed = shared
-        if unmapped and not shared and not skip_reason(record, tools) and _command(record, {}) == _command(other_record, back):
-            replayed = True
-            other = action
+        moved = bool(unmapped and not shared and not skip_reason(record, tools) and _command(record, {}) == _command(other_record, back))
+        replayed = shared or moved
         reason = skip_reason(record, tools) if replayed else ""
         if reason:
             problems.append(_error("both builds share %s %s, and it cannot be replayed: %s" % (action.label, action.mnemonic, reason)))
             continue
         staged += [action.files if replayed else depset(action.outputs), depset(other.outputs)]
-        builds.append(_build(action.label, action.mnemonic, action.outputs, other.outputs, record if replayed else None))
+        builds.append(_build(action.label, action.mnemonic, action.outputs, other.outputs, record if replayed else None, moved))
     compared = {build["mnemonic"]: True for build in builds}
     problems += [_difference("compiles", [mnemonic], "the test compares no %s action" % mnemonic) for mnemonic in compiles if mnemonic not in compared]
     if not compared and not compiles_nothing and not problems:

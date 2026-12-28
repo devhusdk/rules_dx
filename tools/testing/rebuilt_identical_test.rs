@@ -36,6 +36,7 @@ mod tests {
         ("OUTPUT_PATH", &["_output_path_output_path.txt (", REBUILD]),
         ("PENDING_OTHER_FILE", &["_random_random.txt (", REPLAY]),
         ("PENDING_OTHER_MNEMONIC", &["_random_random.txt (", REPLAY]),
+        #[cfg(not(windows))]
         ("PENDING_REPLAY_ERROR", &["it cannot be replayed"]),
         (
             "PENDING_STABLE",

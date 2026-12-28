@@ -45,6 +45,28 @@ struct Needs {
     libraries: BTreeSet<String>,
 }
 
+impl Needs {
+    fn add(&mut self, raw: Option<&toml::Value>, table: &str) -> Result<(), Error> {
+        let Some(found) = raw else {
+            return Ok(());
+        };
+        let entries = found
+            .as_table()
+            .ok_or_else(|| Error::new(format!("[{table}] is not a table")))?;
+        for (name, value) in entries {
+            if value.get("path").is_some() {
+                continue;
+            }
+            if value.as_str() == Some("*") && LIBRARY_NAMES.contains(&name.as_str()) {
+                let _new: bool = self.libraries.insert(name.clone());
+                continue;
+            }
+            self.dependencies.push(dependency(name, value)?);
+        }
+        Ok(())
+    }
+}
+
 struct Chosen {
     by: String,
     dependency: Dependency,
@@ -276,33 +298,17 @@ fn dependency(name: &str, value: &toml::Value) -> Result<Dependency, Error> {
     })
 }
 
-fn parse_dependencies(text: &str, with_dev: bool) -> Result<Needs, Error> {
+fn parse_dependencies(text: &str, of_project: bool) -> Result<Needs, Error> {
     let data: toml::Table = toml::from_str(text).map_err(|error| Error::new(error.to_string()))?;
-    let tables: &[&str] = if with_dev {
-        &["dependencies", "dev-dependencies"]
-    } else {
-        &["dependencies"]
-    };
     let mut needs = Needs::default();
-    for table in tables {
-        let Some(raw) = data.get(*table) else {
-            continue;
-        };
-        let entries = raw
-            .as_table()
-            .ok_or_else(|| Error::new(format!("[{table}] is not a table")))?;
-        for (name, value) in entries {
-            if value.get("path").is_some() {
-                continue;
+    needs.add(data.get("dependencies"), "dependencies")?;
+    if of_project {
+        needs.add(data.get("dev-dependencies"), "dev-dependencies")?;
+        for kind in ["executable", "example", "test"] {
+            let targets = data.get(kind).and_then(toml::Value::as_array);
+            for target in targets.into_iter().flatten() {
+                needs.add(target.get("dependencies"), &format!("{kind}.dependencies"))?;
             }
-            if value.as_str() == Some("*") && LIBRARY_NAMES.contains(&name.as_str()) {
-                let _new: bool = needs.libraries.insert(name.clone());
-                continue;
-            }
-            if needs.dependencies.iter().any(|seen| &seen.name == name) {
-                return Err(Error::new(format!("{name} is listed twice")));
-            }
-            needs.dependencies.push(dependency(name, value)?);
         }
     }
     Ok(needs)

@@ -101,6 +101,40 @@ local = { path = \"../local\" }
     }
 
     #[test]
+    fn dependencies_of_tests_examples_and_programs_are_locked() {
+        let stdlib =
+            "stdlib = { git = \"https://github.com/fortran-lang/stdlib\", tag = \"v0.7.0\" }\n";
+        for kind in ["executable", "example", "test"] {
+            let target = format!("[[{kind}]]\nname = \"a\"\n[{kind}.dependencies]\n{stdlib}");
+            let dir = set(&format!(
+                "name = \"app\"\n{target}{}",
+                target.replace("\"a\"", "\"b\"")
+            ));
+            let archives = Archives::new();
+            assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written), "{kind}");
+            assert_eq!(archives.0.asked(), [STDLIB], "{kind}");
+        }
+    }
+
+    #[test]
+    fn two_targets_that_want_different_references_fail() {
+        let dir = set("[[test]]
+[test.dependencies]
+stdlib = { git = \"https://github.com/fortran-lang/stdlib\", tag = \"v0.7.0\" }
+[[example]]
+[example.dependencies]
+stdlib = { git = \"https://github.com/fortran-lang/stdlib\", tag = \"v0.6.0\" }
+");
+        let error = lock(dir.path(), &Archives::new()).expect_err("refused");
+        assert!(
+            error
+                .to_string()
+                .contains("stdlib is wanted at v0.6.0 by fpm.toml and at v0.7.0 by fpm.toml"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn a_registry_dependency_fails() {
         let dir = set(&MANIFEST.replace(
             "fsparse = { git = \"https://github.com/jalvesz/FSPARSE.git\", tag = \"v1.2.0\" }",

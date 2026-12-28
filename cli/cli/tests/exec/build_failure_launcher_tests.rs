@@ -27,7 +27,6 @@ fn run_with(verb: &str, flags: &[&str]) -> (ExitStatus, String, String, Option<S
     }
     fs::write(workspace.join("MODULE.bazel"), ACME_MODULE).expect("module");
     fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
-    dx_testing::empty_git_repo(&workspace);
     let stderr_file = base.join("action-stderr");
     fs::write(&stderr_file, format!("{DIAGNOSTIC}\n")).expect("stderr");
     let bep = serde_json::json!({
@@ -151,7 +150,6 @@ fn the_launcher_reports_a_bazel_killed_by_its_own_signal() {
     }
     fs::write(workspace.join("MODULE.bazel"), ACME_MODULE).expect("module");
     fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
-    dx_testing::empty_git_repo(&workspace);
     let bazel = bin.join("bazel");
     dx_testing::executable_script(&bazel, SIGNALLED_BAZEL);
     let output = Command::new(dx_testing::dx_binary())

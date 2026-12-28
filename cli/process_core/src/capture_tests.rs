@@ -33,7 +33,7 @@ fn checked_run_reports_stderr_of_a_failure() {
     .expect_err("non-zero exit fails");
     assert_eq!(error.stderr(), "boom");
     let text = error.to_string();
-    assert!(text.ends_with("exited with code 2: boom"), "{text}");
+    assert!(text.ends_with("failed with exit 2: boom"), "{text}");
 }
 
 #[test]
@@ -41,7 +41,7 @@ fn a_failure_without_stderr_names_the_exit_code() {
     let _fork = dx_testing::forking();
     let error =
         run_checked(&mut probe(&["--exit-code=4"]), time_left()).expect_err("non-zero exit fails");
-    assert!(error.to_string().ends_with("exited with code 4"), "{error}");
+    assert!(error.to_string().ends_with("failed with exit 4"), "{error}");
 }
 
 #[test]
@@ -64,6 +64,14 @@ fn a_killed_child_keeps_its_signal_and_is_no_success() {
         error.to_string().ends_with("was killed by signal 9"),
         "{error}"
     );
+}
+
+#[test]
+fn a_killed_child_that_warned_is_still_named_as_killed() {
+    let mut captured = Captured::new(None, "tool".to_owned(), b"warning".to_vec(), Vec::new());
+    captured.signal = Some(9i32);
+    let error = captured.into_success().expect_err("a killed child failed");
+    assert_eq!(error.to_string(), "tool was killed by signal 9: warning");
 }
 
 #[test]
@@ -242,7 +250,7 @@ fn a_failed_git_capture_says_how_git_ended() {
     );
     let error = captured.clone().into_git_stdout().unwrap_err();
     assert_eq!(error.stderr_text(), "fatal: nope");
-    assert_eq!(error.to_string(), "git exited with code 128: fatal: nope");
+    assert_eq!(error.to_string(), "git failed with exit 128: fatal: nope");
 
     captured.code = None;
     captured.signal = Some(9);

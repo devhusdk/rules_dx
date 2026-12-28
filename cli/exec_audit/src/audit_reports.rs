@@ -449,26 +449,3 @@ pub(crate) fn run_summary_line(
         invocation.offline,
     )
 }
-
-pub(crate) fn report_write_failed(
-    out: &mut dyn Write,
-    invocation: &Invocation,
-    verbose: bool,
-    counts: [u64; 3],
-) -> Result<i32, i32> {
-    if invocation.output == OutputMode::Json {
-        let finished = command_finished(
-            1,
-            &FinishedCounts {
-                results_complete: Some(false),
-                diagnostics: Some(counts),
-                ..FinishedCounts::default()
-            },
-        );
-        emit_event(out, &finished)?;
-    }
-    if invocation.output != OutputMode::Json && verbose {
-        check_stdout_write(writeln!(out, "dx security/license: report write failed"))?;
-    }
-    Ok(1)
-}

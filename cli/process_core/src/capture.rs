@@ -274,6 +274,8 @@ pub fn format_duration(duration: &Duration) -> String {
     }
 }
 
+pub const DEFAULT_BRANCH_CANDIDATES: [&str; 4] = ["origin/main", "main", "origin/master", "master"];
+
 #[inline]
 #[must_use]
 pub fn git(cwd: &Path) -> Command {
@@ -283,7 +285,7 @@ pub fn git(cwd: &Path) -> Command {
 #[inline]
 #[must_use]
 pub fn git_ignores(root: &Path, path: &Path) -> bool {
-    if env::var_os("GIT_DIR").is_none() && outside_repository(root) {
+    if no_repository(root) {
         return false;
     }
     check_ignore(&mut git(root), path)
@@ -303,6 +305,12 @@ pub fn git_ignores_in_workspace(workspace: &Path, path: &Path) -> bool {
 #[must_use]
 pub fn outside_repository(root: &Path) -> bool {
     matches!(repository_above(root), Ok(None))
+}
+
+#[inline]
+#[must_use]
+pub fn no_repository(root: &Path) -> bool {
+    env::var_os("GIT_DIR").is_none() && outside_repository(root)
 }
 
 fn repository_above(root: &Path) -> io::Result<Option<PathBuf>> {

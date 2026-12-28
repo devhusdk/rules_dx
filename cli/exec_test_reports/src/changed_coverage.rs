@@ -170,7 +170,7 @@ fn verdict(gate: &ChangedGate<'_>, minimum: u32) -> Verdict {
     };
     let (branch, merge_base) = match named_base(gate.workspace, gate.runner) {
         Ok(named) => named,
-        Err(message) => return unavailable(event, message),
+        Err(error) => return unavailable(event, error.to_string()),
     };
     event.base = branch;
     event.merge_base.clone_from(&merge_base);

@@ -24,13 +24,27 @@ pub(crate) fn program(program: &Path, root: &Path, args: &[&str]) -> Result<Stri
         RunOptions::default().with_foreground(),
     )
     .map(|output| output.stdout_text())
-    .map_err(|error| {
-        if let RunError::Failed { exit, stderr, .. } = &error {
-            DxError::failure(format!("{label} {exit}: {}", tail(stderr)))
-        } else {
-            DxError::infra(format!("{label}: {error}"))
-        }
-    })
+    .map_err(|error| failed(&label, error))
+}
+
+fn failed(label: &str, error: RunError) -> DxError {
+    if let RunError::Failed {
+        exit,
+        stderr,
+        command: _command,
+    } = error
+    {
+        DxError::failure(
+            RunError::Failed {
+                exit,
+                command: label.to_owned(),
+                stderr: tail(&stderr),
+            }
+            .to_string(),
+        )
+    } else {
+        DxError::infra(format!("{label}: {error}"))
+    }
 }
 
 pub(super) fn refused_workflow(stderr: &str) -> bool {
@@ -48,19 +62,7 @@ pub(super) fn push(tools: &Tools, root: &Path, branch: &str) -> Result<bool, DxE
     );
     match result {
         Ok(_) => Ok(true),
-        Err(RunError::Failed {
-            exit,
-            stderr,
-            command: _command,
-        }) => {
-            if refused_workflow(&stderr) {
-                return Ok(false);
-            }
-            Err(DxError::failure(format!(
-                "{label} {exit}: {}",
-                tail(&stderr)
-            )))
-        }
-        Err(other) => Err(DxError::infra(format!("{label}: {other}"))),
+        Err(error) if refused_workflow(error.stderr()) => Ok(false),
+        Err(error) => Err(failed(&label, error)),
     }
 }

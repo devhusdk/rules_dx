@@ -475,6 +475,19 @@ mod tests {
     }
 
     #[test]
+    fn run_all_targets_of_a_package_expands_to_its_programs() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-all-");
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok("//pkg:bin\n//pkg:lib\n"),
+            FakeQuery::ok("@@//pkg:bin|True\n@@//pkg:lib|False\n"),
+        ]);
+        let got = resolve_run(&strings(&["//pkg:all"]), &workspace, &query, &[]).expect("all");
+        assert_eq!(got, strings(&["//pkg:bin"]));
+    }
+
+    #[test]
     fn executable_probe_failures_are_query_failed() {
         let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-probe-fail-");
         let workspace = scratch.path().to_path_buf();
@@ -784,7 +797,7 @@ fn filter_executables(
 }
 
 fn is_run_pattern(label: &str) -> bool {
-    label.contains("...") || label.contains('*')
+    is_pattern(label) || label.contains("...")
 }
 
 #[inline]

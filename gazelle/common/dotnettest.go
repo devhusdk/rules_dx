@@ -142,6 +142,13 @@ func IsTestAttribute(name string) bool {
 	return testAttributes[name] || strings.HasSuffix(name, "Fact") || strings.HasSuffix(name, "Theory")
 }
 
+func (s SingleDirSpec) asProjectProgram(kind string) SingleDirSpec {
+	s.AltKinds = []string{s.LibraryKind}
+	s.LibraryKind = kind
+	s.Binaries, s.Friends = nil, false
+	return s
+}
+
 func (s SingleDirSpec) asProjectTest(tests *TestSpec, isSource func(name string) bool) SingleDirSpec {
 	s.AltKinds = []string{s.LibraryKind}
 	s.LibraryKind, s.IsSource = tests.Kind, isSource
@@ -211,7 +218,11 @@ func (p ParsedSource) uses(namespace string) bool {
 }
 
 func (p ParsedSource) mayTest() bool {
-	return p.Tests || p.Main || slices.ContainsFunc([]string{"NUnit", "Xunit", "Microsoft.VisualStudio.TestTools"}, p.uses)
+	return p.Main || p.usesTests()
+}
+
+func (p ParsedSource) usesTests() bool {
+	return p.Tests || slices.ContainsFunc([]string{"NUnit", "Xunit", "Microsoft.VisualStudio.TestTools"}, p.uses)
 }
 
 func projectReplacing(ix func(name string) []resolve.FindResult, pkg label.Label, name string) []resolve.FindResult {

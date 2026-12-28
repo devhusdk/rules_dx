@@ -269,9 +269,10 @@ each command that added to the cache:
   size limit is a quarter of the disk if that is less. The files take about 3%
   more on disk than the limit. On a network filesystem, `dx` leaves the limits
   in place.
-- Free disk space: when a command ends and that disk has less than 20 GB free,
-  Bazel deletes contents cache entries until it has, without waiting for the
-  server to idle (`--repo_contents_cache_gc_min_free_space`).
+- Free disk space: when a command adds a repository to the contents cache or
+  ends, and that disk has less than 20 GB free, Bazel deletes repository cache
+  downloads and then contents cache entries until it has, without waiting for
+  the server to idle (`--repo_contents_cache_gc_min_free_space`).
   When `dx` runs Bazel, the limit is a twentieth of the disk if that is less.
 
   Plain `bazel` keeps the 20 GB limit on a disk of any size. If the disk rarely

@@ -359,7 +359,7 @@ const RESOURCE_FLAGS: [Flag; 32] = [
     ),
     (
         "common --repo_contents_cache_gc_min_free_space=20G",
-        "After each command, collect the least recently used repository contents cache entries until the disk has 20 GB free.",
+        "When a command fetches a repository or ends, delete the least recently used downloads, then repository contents, until the disk has 20 GB free.",
     ),
     (
         "common --experimental_repo_contents_cache_read_only",

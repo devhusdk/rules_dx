@@ -44,14 +44,14 @@ _TEST_MAINS = {
 def fsharp_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over fsharp_library; srcs compile in list order and out defaults to name."""
     kwargs = fsharp_with_core(kwargs)
-    upstream = dotnet_with_defaults(kwargs)
+    upstream = dotnet_with_defaults(name, kwargs)
     upstream.setdefault("out", name)
     dx_wrap(name, _fsharp_library, _fsharp_library_forward, srcs, checks = FSHARP_CHECKS, outputs = {"docs": dotnet_library_docs}, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = _forward_kwargs(name, upstream), **kwargs)
 
 def fsharp_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over fsharp_binary; srcs compile in list order."""
     kwargs = fsharp_with_core(dotnet_content_root(kwargs))
-    upstream = dotnet_with_defaults(kwargs)
+    upstream = dotnet_with_defaults(name, kwargs)
     dx_wrap_binary(name, _fsharp_binary, _fsharp_forward_binary, srcs, checks = FSHARP_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = _forward_kwargs(name, upstream), **kwargs)
 
 def fsharp_test(name, *, srcs = None, runner = None, visibility = None, **kwargs):
@@ -62,7 +62,7 @@ def fsharp_test(name, *, srcs = None, runner = None, visibility = None, **kwargs
     if rejection != None:
         fail(rejection)
     srcs = srcs + main
-    upstream = dotnet_test_with_defaults(kwargs)
+    upstream = dotnet_test_with_defaults(name, kwargs)
     dx_wrap_test(name, _fsharp_test, _fsharp_forward_test, srcs, checks = FSHARP_CHECKS, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = _forward_kwargs(name, upstream), **kwargs)
 
 def fsharp_bench(name, *, srcs, deps = None, tags = None, **kwargs):

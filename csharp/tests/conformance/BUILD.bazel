@@ -6,6 +6,7 @@ load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tes
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
 load("//dotnet/tests:content_root_tests.bzl", "content_root_tests")
+load("//dotnet/tests:resource_name_tests.bzl", "resource_name_tests")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_lint_error_test", "dx_typecheck_error_test")
 load("//tools/testing/conformance:quality.bzl", "dotnet_format_subject", "dotnet_lint_subject")
@@ -105,6 +106,17 @@ content_root_tests(
     name = "content_root_test",
     srcs = ["Hello.cs"],
     binary = csharp_binary,
+    deps = [":greet"],
+)
+
+resource_name_tests(
+    name = "resource_name_test",
+    srcs = ["Hello.cs"],
+    rules = {
+        "binary": csharp_binary,
+        "library": csharp_library,
+        "test": csharp_test,
+    },
     deps = [":greet"],
 )
 

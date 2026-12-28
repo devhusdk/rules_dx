@@ -8,6 +8,7 @@ haskell_test(
         "OneSpec.hs",
     ],
     main_function = "All.main",
+    deps = ["@rules_dx//haskell/lib:base"],
 )
 
 starlark_library(

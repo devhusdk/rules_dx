@@ -1275,7 +1275,7 @@ mod tests {
         for (bytes, reason) in [
             (
                 &b"<<<<<<< HEAD\n{}\n"[..],
-                "merge conflict marker on line 1",
+                "has a merge conflict marker on line 1; resolve the conflict first",
             ),
             (&b"{\"ecosystem\": "[..], "cannot read the lock"),
             (&b"\xff\xfe"[..], "cannot read the lock"),
@@ -1294,6 +1294,8 @@ mod tests {
                 .to_string();
                 assert!(error.starts_with(lock), "{error}");
                 assert!(error.contains(reason), "{error}");
+                assert!(error.matches(reason).count() == 1, "{error}");
+                assert!(!error.contains("first; resolve"), "{error}");
                 assert_eq!(*parts.0.borrow(), Vec::<String>::new(), "resolved");
                 assert_eq!(fs::read(set.path().join(lock)).expect(lock), bytes);
             }
@@ -1381,6 +1383,7 @@ mod tests {
                 "swift_cxx_standard": "c++20",
                 "swift_declared_traits": {"Quiet": [], "default": ["Quiet"]},
                 "swift_requests": {"b": [{"name": "Quiet", "traits": ["Fast"]}]},
+                "swift_resources": {"A": {"resources": ["Sources/A/a.json"], "copied_resources": ["Sources/A/b"]}},
                 "swift_products": {"A": ["A"]},
                 "swift_targets": {"A": {"deps": [], "module": "A", "path": "Sources/A", "product_deps": ["b:B"], "srcs": ["Sources/A/a.swift"]}},
             }),

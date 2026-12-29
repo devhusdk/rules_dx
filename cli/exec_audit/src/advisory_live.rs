@@ -109,7 +109,8 @@ pub(super) fn load_yanked(
             listed.extend([((*package).clone(), versions.into_iter().collect())]);
         }
         let json = serde_json::to_vec(&listed).map_err(|error| fetch_error(error.to_string()))?;
-        dx_atomic_fs::write_atomic(&path, &json).map_err(|error| fetch_error(error.to_string()))?;
+        dx_atomic_fs::write_dx_file(&path, &json)
+            .map_err(|error| fetch_error(error.to_string()))?;
     }
     let mut hits: BTreeMap<&str, Vec<(String, String)>> = BTreeMap::new();
     for (package_name, locked) in &wanted {

@@ -13,6 +13,28 @@ qt_cc_library(
     moc_srcs = ["relay.cc"],
 )
 
+qt_cc_library(
+    name = "pinger",
+    srcs = [
+        "pinger.cc",
+        "pinger_private.h",
+    ],
+    hdrs = [
+        "detail/pinger_public.h",
+        "pinger_api.h",
+    ],
+    includes = ["detail"],
+    moc_hdrs = ["pinger.h"],
+)
+
+qt_cc_test(
+    name = "pinger_test",
+    size = "small",
+    srcs = ["pinger_test.cpp"],
+    moc_srcs = ["pinger_test.cpp"],
+    deps = [":pinger"],
+)
+
 qt_cc_test(
     name = "first_test",
     size = "small",

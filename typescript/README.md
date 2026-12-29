@@ -14,6 +14,9 @@ missing, which needs the pnpm version in `package.json`:
 "packageManager": "pnpm@10.18.0"
 ```
 
+Once `package.json` has a dependency and you have generated, `dx add` adds the next
+one in one step:
+
 ```sh
 dx add --apply npm:zod
 ```
@@ -144,6 +147,10 @@ the `git mv` that renames it.
 `//:package_json` (set `node_modules` or `package_json` for another package).
 Without `testMatch` or `testRegex`, Jest runs `*.test.*` files. `--test_filter` is a path regex. Coverage names the `.ts`
 sources; another `transpiler` must write source maps for that.
+
+If Jest fails with `Must use import to load ES Module`, either emit CommonJS with
+`"module": "nodenext"` and no `"type": "module"`, or keep ES modules: set
+`"type": "module"` and give the test `node_options = ["--experimental-vm-modules"]`.
 
 Set `runner = "vitest"` for Vitest, with `config` as the label of the library that
 holds its config. For coverage, add `@vitest/coverage-v8` in the same version as

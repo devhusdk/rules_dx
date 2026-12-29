@@ -525,7 +525,7 @@ fn stage_tree(
     fs::create_dir_all(stage_dir).map_err(|error| EnvError::Install {
         reason: format!("cannot create staging {}: {error}", stage_dir.display()),
     })?;
-    dx_atomic_fs::write_atomic(&stage_dir.join(MARKER_FILE_NAME), &encode_marker(identity))
+    dx_atomic_fs::write_dx_file(&stage_dir.join(MARKER_FILE_NAME), &encode_marker(identity))
         .map_err(|error| {
             // LCOV_EXCL_START - reason: freshly created staging dir, issue: 1055
             EnvError::Install {

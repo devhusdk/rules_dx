@@ -10,6 +10,14 @@ import (
 
 var SupportedExts = []string{".rb"}
 
+var projectFileExts = []string{".gemspec", ".rake", ".ru"}
+
+var projectFileNames = []string{"Gemfile", "Rakefile"}
+
+func isProjectFile(name string) bool {
+	return slices.Contains(projectFileNames, path.Base(name)) || common.HasExt(name, projectFileExts)
+}
+
 var TestSourceSuffixes = []string{"_spec", "_test"}
 
 var testSourcePrefixes = []string{"spec_", "test_"}

@@ -440,8 +440,7 @@ pub(crate) fn check_is_current(
     set: &ResolvedSet,
     texts: &[(String, String)],
 ) -> Result<(), AuditError> {
-    let Some(hub) =
-        dx_families::hub(set.ecosystem.name()).filter(|hub| hub.resolver.is_some())
+    let Some(hub) = dx_families::hub(set.ecosystem.name()).filter(|hub| hub.resolver.is_some())
     else {
         return Ok(());
     };

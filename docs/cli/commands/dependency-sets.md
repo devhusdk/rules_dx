@@ -25,6 +25,9 @@ dx license crates
 
 [`dx generate --apply`](generate.md) adds many of these hubs for you. Flags and exit codes are in [`dx update`](update.md) and [`dx security` and `dx license`](audit.md).
 
+If a registry needs a login, set up
+[private dependencies](../../private-dependencies.md) first.
+
 Unless a section says otherwise:
 
 - `dx update <set>` checks that the lock is current, and `dx update --apply <set>` moves every package to the newest version your manifest allows.

@@ -263,7 +263,7 @@ impl RemoteState {
             .join(format!("{}-{header}.{extension}", self.host));
         let script = helper_script(header, &self.key_envs, &self.key_files, os);
         if fs::read_to_string(&path).ok().as_deref() != Some(script.as_str()) {
-            dx_atomic_fs::write_atomic(&path, script.as_bytes())?;
+            dx_atomic_fs::write_dx_file(&path, script.as_bytes())?;
             dx_os_sys::fs::set_executable(&path)?;
         }
         self.helper = Some(path);

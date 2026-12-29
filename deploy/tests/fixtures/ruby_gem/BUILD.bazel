@@ -22,3 +22,9 @@ starlark_library(
     srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )
+
+ruby_library(
+    name = "ruby_gem",
+    testonly = True,
+    srcs = ["rubygems_demo.gemspec"],
+)

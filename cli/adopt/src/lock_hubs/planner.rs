@@ -10,12 +10,12 @@ use crate::cargo_paths::{cargo_workspace_above, is_vendored};
 use crate::dependency_sets::flutter_pubspec;
 use crate::dependency_sets::python_version::pinned;
 use crate::dependency_sets::requires_python;
-use crate::status::toolchain_versions;
 use crate::go_work::{GO_WORK, read_go_work};
 use crate::includes::module_include;
 use crate::module_pin::{ModuleEdit, parse_error, read_error, read_if_exists, read_listed};
 use crate::preset::{inspect_preset, own_rc_lines};
 use crate::source_tree::{Listing, SourceTree};
+use crate::status::toolchain_versions;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::cell::OnceCell;
@@ -252,15 +252,20 @@ impl Planner<'_> {
             .find(|version| ranges.iter().all(|(_, range)| version.allowed_by(range)))
         else {
             let minors: Vec<&str> = pinned().iter().map(|v| v.minor.as_str()).collect();
-            let narrow = stated(&mut ranges.iter().filter(|(_, range)| {
-                !pinned().iter().all(|version| version.allowed_by(range))
-            }));
+            let narrow =
+                stated(&mut ranges.iter().filter(|(_, range)| {
+                    !pinned().iter().all(|version| version.allowed_by(range))
+                }));
             return Err(refuse_at(DxError::failure(format!(
                 "no Python that rules_dx pins ({}) fits every requires-python, and one build has one interpreter: {narrow}",
                 minors.join(", ")
             ))));
         };
-        let narrow = stated(&mut ranges.iter().filter(|(_, range)| !default.allowed_by(range)));
+        let narrow = stated(
+            &mut ranges
+                .iter()
+                .filter(|(_, range)| !default.allowed_by(range)),
+        );
         let file = ModuleFile::parse(&self.text).map_err(refuse)?;
         let extension = respell_rules_dx(&self.repo, PYTHON_EXTENSION);
         let taken = file
@@ -455,8 +460,8 @@ impl Planner<'_> {
         let Some(mut sums) = read_listed(self.root, &in_dir(dir, lock_of("go")?))? else {
             return Ok(());
         };
-        let Some(Ok(parsed)) = read_listed(self.root, &in_dir(dir, manifest))?
-            .map(|text| dx_gomod::parse_mod(&text))
+        let Some(Ok(parsed)) =
+            read_listed(self.root, &in_dir(dir, manifest))?.map(|text| dx_gomod::parse_mod(&text))
         else {
             return Ok(());
         };

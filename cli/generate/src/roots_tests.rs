@@ -744,3 +744,15 @@ fn a_folder_of_vale_styles_does_not_stop_the_root_file() {
         assert!(root.join(styles).join(file).is_file(), "{file}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_ignore_file_stays_a_link() {
+    let dir = workspace(&[("real/ignore", "a\n")]);
+    let path = dir.path().join(GITIGNORE);
+    std::os::unix::fs::symlink("real/ignore", &path).expect("link");
+    let report = run(dir.path(), &[]);
+    assert_eq!(report.warnings, Vec::<String>::new());
+    assert!(fs::symlink_metadata(&path).expect("stat").is_symlink());
+    assert_eq!(read_file(dir.path(), "real/ignore"), format!("a\n{BLOCK}"));
+}

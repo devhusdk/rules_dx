@@ -509,7 +509,7 @@ impl Done {
         self.wrote.truncate(wrote);
         let restored = placed.undo(root).and_then(|()| {
             module.map_or(Ok(()), |before| {
-                dx_atomic_fs::write_through(&path, &before)
+                dx_atomic_fs::write_user_file(&path, &before)
                     .map_err(|error| format!("could not restore {MODULE_BAZEL}: {error}"))
             })
         });
@@ -567,7 +567,7 @@ impl Done {
                 .map_err(|error| failed(error.to_string()))
         };
         let write = |text: &str| {
-            dx_atomic_fs::write_through(&path, text.as_bytes())
+            dx_atomic_fs::write_user_file(&path, text.as_bytes())
                 .map_err(|error| failed(error.to_string()))
         };
         let mut module = edited(Ok(before.clone()))?;
@@ -622,7 +622,7 @@ impl Done {
             return Ok(());
         }
         let module = ModuleFile::parse(&text).map_err(|error| failed(error.to_string()))?;
-        dx_atomic_fs::write_through(&path, module.source().as_bytes())
+        dx_atomic_fs::write_user_file(&path, module.source().as_bytes())
             .map_err(|error| failed(error.to_string()))?;
         self.wrote_modules();
         Ok(())
@@ -665,7 +665,7 @@ impl Done {
             }
         }
         if module.source() != before {
-            dx_atomic_fs::write_through(&path, module.source().as_bytes())
+            dx_atomic_fs::write_user_file(&path, module.source().as_bytes())
                 .map_err(|error| failed(error.to_string()))?;
             self.wrote_modules();
         }
@@ -682,7 +682,7 @@ impl Done {
             self.wrote_modules();
         }
         for lock in planned.unwritten_locks {
-            dx_atomic_fs::write_atomic(&root.join(&lock), b"")
+            dx_atomic_fs::write_user_file(&root.join(&lock), b"")
                 .map_err(|error| format!("{lock}: {error}"))?;
             self.wrote.push((lock, FileWrite::Create));
         }
@@ -707,7 +707,7 @@ impl Done {
         let Some(text) = with_lines(before.as_deref().unwrap_or_default(), lines) else {
             return Ok(());
         };
-        dx_atomic_fs::write_through(&path, text.as_bytes()).map_err(failed)?;
+        dx_atomic_fs::write_user_file(&path, text.as_bytes()).map_err(failed)?;
         state_loss::expect_rc_change(before.as_deref().unwrap_or_default(), &text);
         let kind = before.map_or(FileWrite::Create, |_| FileWrite::Modify);
         if !self.wrote.iter().any(|(wrote, _)| wrote == BAZELRC) {
@@ -773,7 +773,7 @@ impl Done {
             }
             path.parent()
                 .map_or(Ok(()), fs::create_dir_all)
-                .and_then(|()| dx_atomic_fs::write_atomic(&path, text.as_bytes()))
+                .and_then(|()| dx_atomic_fs::write_user_file(&path, text.as_bytes()))
                 .map_err(|error| format!("{rel}: {error}"))?;
             placed.created.push(rel.clone());
             self.wrote.push((rel, FileWrite::Create));

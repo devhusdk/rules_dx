@@ -5,7 +5,7 @@ use std::io::{Error as IoError, ErrorKind};
 use std::path::Path;
 
 use dx_atomic_fs::path_io::{if_exists, list_reason, read_file_if_exists, read_reason};
-use dx_atomic_fs::{follow_link, write_atomic, write_atomic_all};
+use dx_atomic_fs::{follow_link, write_user_file, write_user_files};
 use dx_error::{DxError, Location, line_at};
 use dx_module_bazel::{ModuleFile, include_rel, load_with_includes_labeled};
 use dx_path::bazel_package::PACKAGE_FILES;
@@ -171,8 +171,7 @@ pub fn plan_rules_dx_version(root: &Path, version: &str) -> Result<ModuleEdit, A
 #[inline]
 pub fn write_module_edit(root: &Path, edit: &ModuleEdit) -> Result<(), AdoptError> {
     unchanged(root, edit)?;
-    let full = follow_link(root.join(&edit.path)).map_err(write_error(edit))?;
-    write_atomic(&full, edit.new.as_bytes()).map_err(write_error(edit))
+    write_user_file(&root.join(&edit.path), edit.new.as_bytes()).map_err(write_error(edit))
 }
 
 #[inline]
@@ -197,7 +196,7 @@ pub fn write_edits_or_create(root: &Path, edits: &[ModuleEdit]) -> Result<(), Ad
         .zip(edits)
         .map(|(full, edit)| (full.as_path(), edit.new.as_bytes()))
         .collect();
-    write_atomic_all(&files).map_err(|(path, error)| {
+    write_user_files(&files).map_err(|(path, error)| {
         let failed = fulls
             .iter()
             .position(|full| *full == path)

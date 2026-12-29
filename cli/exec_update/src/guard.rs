@@ -41,7 +41,7 @@ impl GuardedFile {
         }
         let target = if moved { &at } else { &self.stored };
         match self.before {
-            Some(ref bytes) => dx_atomic_fs::write_atomic(target, bytes),
+            Some(ref bytes) => dx_atomic_fs::write_dx_file(target, bytes),
             None => match fs::remove_file(target) {
                 Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
                 Ok(()) | Err(_) => Ok(()),

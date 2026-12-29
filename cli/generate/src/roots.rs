@@ -361,7 +361,12 @@ impl Roots {
                 continue;
             }
             if write {
-                dx_atomic_fs::write_atomic(&path, text.as_bytes()).map_err(io_error(&path))?;
+                let written = if name == GITIGNORE {
+                    dx_atomic_fs::write_user_file(&path, text.as_bytes())
+                } else {
+                    dx_atomic_fs::write_dx_file(&path, text.as_bytes())
+                };
+                written.map_err(io_error(&path))?;
             }
             report.written.push(name.to_owned());
         }

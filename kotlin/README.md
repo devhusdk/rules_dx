@@ -71,6 +71,42 @@ The label of an artifact is `@maven//:<group>_<artifact>` with dots and dashes a
 underscores, such as `@maven//:com_google_guava_guava`. For a multiplatform
 library, dx also locks the JVM artifact, such as `@maven//:io_mockk_mockk_jvm`.
 
+### Protobuf
+
+`dx generate` writes a `kotlin_proto_library` next to each `java_proto_library`
+once your project has Kotlin sources and depends on `rules_kotlin`. It adds the
+Kotlin builders for your messages:
+
+```python
+load("@rules_dx//java:proto.bzl", "java_proto_library")
+load("@rules_dx//kotlin:proto.bzl", "kotlin_proto_library")
+load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
+
+protobuf_library(
+    name = "person_proto",
+    srcs = ["person.proto"],
+)
+
+java_proto_library(
+    name = "person_java_proto",
+    proto = ":person_proto",
+)
+
+kotlin_proto_library(
+    name = "person_kt_proto",
+    java_proto = ":person_java_proto",
+    proto = ":person_proto",
+)
+```
+
+```kotlin
+val grace = person { name = "Grace" }
+```
+
+A target that depends on it also gets the Java classes. The builders cover your
+own `.proto` files, not well-known types such as `google.protobuf.Timestamp`.
+For gRPC, use the `java_grpc_library` stubs.
+
 ### Writing targets
 
 Warnings fail the build unless you set `warnings_as_errors = False`.

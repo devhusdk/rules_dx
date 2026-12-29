@@ -184,11 +184,11 @@ func TestGenerateKeepsAHandwrittenSwiftModeOutsideAPackage(t *testing.T) {
 	})
 }
 
-func TestGenerateDeclaresTheResourcesOfATargetAsData(t *testing.T) {
+func TestGenerateDeclaresTheResourcesOfATarget(t *testing.T) {
 	const manifest = "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(name: \"demo\", targets: [.target(name: \"demo\", path: \".\", resources: [.copy(\"Data\"), .process(\"list.txt\"), .copy(\"gone\")])])\n"
 	fixture.Rerun(t, NewLanguage, "", fixture.Step{
 		Write:   map[string]string{"Package.swift": manifest, "Greet.swift": "public let greeting = 1\n", "Data/area.txt": "1\n", "list.txt": "1\n"},
-		Want:    map[string]string{"demo.data": `glob(["Data/**","list.txt",],allow_empty=True,)`},
+		Want:    map[string]string{"demo.resources": `glob(["Data/**","list.txt",],allow_empty=True,)`, "demo.copied_resources": `["Data"]`},
 		Skipped: []string{"pkg/demo/gone is a resource of target \"demo\" in Package.swift, but does not exist"},
 	})
 }

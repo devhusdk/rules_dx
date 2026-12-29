@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use cargo_lock::Lockfile;
 
 use crate::{Error, checked, read_toml};
@@ -59,6 +61,33 @@ pub fn packages(text: &str) -> Result<Vec<Package>, Error> {
         return Err(Error::new("a package has an empty name"));
     }
     Ok(packages)
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Edge {
+    pub name: String,
+    pub version: String,
+}
+
+#[inline]
+pub fn local_edges(text: &str) -> Result<BTreeMap<String, Vec<Vec<Edge>>>, Error> {
+    let lock: Lockfile = read_toml(checked(text)?)?;
+    let mut local: BTreeMap<String, Vec<Vec<Edge>>> = BTreeMap::new();
+    for package in lock.root.into_iter().chain(lock.packages) {
+        if package.source.is_some() {
+            continue;
+        }
+        let edges = package
+            .dependencies
+            .into_iter()
+            .map(|dependency| Edge {
+                name: dependency.name.into(),
+                version: dependency.version.to_string(),
+            })
+            .collect();
+        local.entry(package.name.into()).or_default().push(edges);
+    }
+    Ok(local)
 }
 
 #[cfg(test)]

@@ -5,7 +5,8 @@ use crate::run::{
     placeholder_refusal, print_redacted, resolve_version, run_publish, scrubbed_command,
 };
 use crate::stage::{
-    StageError, copy_verified, package_relative_paths, stage_mapped, tempfile_stage_dir,
+    PackageFile, StageError, copy_verified, package_relative_paths, stage_mapped,
+    tempfile_stage_dir,
 };
 use core::error::Error;
 use core::fmt;
@@ -13,7 +14,7 @@ use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_process_core::capture::RunError;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 pub(crate) const CONAN_GATE: OwnerGate = OwnerGate {
@@ -197,13 +198,9 @@ pub(crate) fn conan_main(env: &Env, spec: &ConanLaunch<'_>, argv: &[String]) -> 
     ) else {
         return 1;
     };
-    let mut files = Vec::new();
-    for rloc in spec.recipe_rlocs.iter().filter(|text| !text.is_empty()) {
-        let Some(path) = run.resolve(rloc) else {
-            return 1;
-        };
-        files.push(path);
-    }
+    let Some(files) = run.package_files(spec.recipe_rlocs) else {
+        return 1;
+    };
     let staging = match tempfile_stage_dir("conan-") {
         Ok(dir) => dir,
         Err(error) => {
@@ -229,7 +226,7 @@ fn conan_deploy_checked(
     env: &Env,
     run: &DeployRun,
     spec: &ConanLaunch<'_>,
-    files: &[PathBuf],
+    files: &[PackageFile],
     staging: &Path,
 ) -> Result<String, ConanError> {
     let mapped =

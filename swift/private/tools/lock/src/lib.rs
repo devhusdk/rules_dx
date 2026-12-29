@@ -9,6 +9,8 @@ use dx_lockfiles::package_resolved;
 use dx_semver::Version;
 use serde_json::{Map, Value, json};
 
+const RESOURCES: &str = "swift_resources";
+
 pub struct Swift<'a> {
     download: &'a dyn Download,
     manifest: String,
@@ -39,6 +41,7 @@ struct Described {
     pin: Pin,
     products: BTreeMap<String, Vec<String>>,
     settings: BTreeMap<String, Map<String, Value>>,
+    resources: BTreeMap<String, Map<String, Value>>,
     sha256: String,
     standards: [(&'static str, Value); 2],
     targets: BTreeMap<String, Value>,
@@ -170,6 +173,17 @@ impl<'a> Swift<'a> {
             .package_json(scratch, &package, &args)
             .map_err(failed)?;
         let (products, targets) = library_targets(&described).map_err(failed)?;
+        let root = std::fs::canonicalize(&package).map_err(|error| failed(error.to_string()))?;
+        let mut recorded = BTreeMap::new();
+        for (name, target) in &targets {
+            if target["module_type"] != "SwiftTarget" {
+                continue;
+            }
+            let fields = resources(target, &root).map_err(failed)?;
+            if !fields.is_empty() {
+                recorded.extend([(name.clone(), fields)]);
+            }
+        }
         let mut settings = target_settings(&dumped, &targets, &traits).map_err(failed)?;
         for fields in settings.values_mut() {
             let Some(include) = fields.get("include").and_then(Value::as_str) else {
@@ -183,6 +197,7 @@ impl<'a> Swift<'a> {
         Ok(Described {
             pin,
             products,
+            resources: recorded,
             settings,
             sha256,
             standards: [
@@ -967,6 +982,41 @@ pub fn target_settings(
 }
 
 #[inline]
+pub fn resources(target: &Value, package: &std::path::Path) -> Result<Map<String, Value>, String> {
+    let name = target["name"].as_str().unwrap_or_default();
+    let mut processed = BTreeSet::new();
+    let mut copied = BTreeSet::new();
+    for resource in elements(target.get("resources")) {
+        let path = resource["path"]
+            .as_str()
+            .ok_or_else(|| format!("target {name} has a resource with no path"))?;
+        let relative = std::path::Path::new(path)
+            .strip_prefix(package)
+            .ok()
+            .and_then(|relative| relative.to_str())
+            .ok_or_else(|| format!("target {name} has a resource outside its package: {path}"))?
+            .replace('\\', "/");
+        let rule = resource["rule"]
+            .as_object()
+            .and_then(|rule| rule.keys().next())
+            .ok_or_else(|| format!("target {name} has a resource with no rule"))?;
+        let paths = match rule.as_str() {
+            "process" => &mut processed,
+            "copy" => &mut copied,
+            other => return Err(format!("target {name} uses the resource rule {other}")),
+        };
+        paths.extend([relative]);
+    }
+    let mut fields = Map::new();
+    for (key, paths) in [("resources", processed), ("copied_resources", copied)] {
+        if !paths.is_empty() {
+            fields.extend([(key.to_owned(), json!(paths))]);
+        }
+    }
+    Ok(fields)
+}
+
+#[inline]
 pub fn library_targets(described: &Value) -> Result<LibraryTargets, String> {
     let all: BTreeMap<&str, &Value> = described["targets"]
         .as_array()
@@ -1012,10 +1062,11 @@ pub fn library_targets(described: &Value) -> Result<LibraryTargets, String> {
 fn unchanged<'l>(old: &'l Lock, pin: &Pin) -> Option<&'l Package> {
     old.locked(&pin.identity, &pin.version, &pin.url)
         .filter(|package| {
-            package
-                .archives
-                .iter()
-                .all(|archive| archive.strip_prefix == pin.strip_prefix)
+            package.extra.contains_key(RESOURCES)
+                && package
+                    .archives
+                    .iter()
+                    .all(|archive| archive.strip_prefix == pin.strip_prefix)
         })
 }
 
@@ -1122,7 +1173,11 @@ fn package_of(entry: &Described, owners: &BTreeMap<&str, Vec<&str>>) -> Result<P
     let identity = &entry.pin.identity;
     let mut deps = Vec::new();
     let mut targets = Map::new();
+    let mut recorded = Map::new();
     for (name, target) in &entry.targets {
+        if let Some(fields) = entry.resources.get(name) {
+            recorded.extend([(name.clone(), Value::Object(fields.clone()))]);
+        }
         let (value, target_deps) = target_json(identity, target, entry.settings.get(name), owners)?;
         deps.extend(target_deps);
         targets.extend([(name.clone(), value)]);
@@ -1134,6 +1189,7 @@ fn package_of(entry: &Described, owners: &BTreeMap<&str, Vec<&str>>) -> Result<P
         .collect();
     let mut extra = BTreeMap::from([
         ("swift_products".to_owned(), json!(entry.products)),
+        (RESOURCES.to_owned(), Value::Object(recorded)),
         ("swift_targets".to_owned(), Value::Object(targets)),
     ]);
     extra.extend(

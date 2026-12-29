@@ -628,9 +628,11 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 			return writtenExternal(c, eco, name, l.spec.LowerObjects, dependedLabels(r, depsAttr(l.spec.Kinds[want]), from), As[[]label.Label](r.PrivateAttr(packageKey)))
 		}
 	}
+	var conjoined func(name string) bool
 	var missing func(pkg, name string) string
 	var providers func(name string) []label.Label
 	if l.spec.External != "" {
+		conjoined = func(name string) bool { return conjoinedExternal(c, l.spec.External, name) }
 		providers = func(name string) []label.Label { return externalProviders(c, l.spec.External, name) }
 		missing = func(pkg, name string) string { return l.missingExternal(c, pkg, name) }
 	}
@@ -670,6 +672,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		ForeignKinds:        l.spec.ForeignKinds,
 		Find:                l.spec.Find,
 		External:            external,
+		Conjoined:           conjoined,
 		Providers:           providers,
 		MissingExternalHint: missing,
 		MarkUsed: func(name string) bool {

@@ -25,7 +25,7 @@ fn write_wheel(harness: &Harness, path: &str, files: &[&str]) {
     fs::write(harness.workspace.join(path), bytes).expect("writes");
 }
 
-fn write_hubs(harness: &Harness, dirs: &[&str]) {
+fn write_hubs(harness: &mut Harness, dirs: &[&str]) {
     let mut module =
         "module(name = \"app\")\nuv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\n"
             .to_owned();
@@ -74,6 +74,7 @@ fn write_hubs(harness: &Harness, dirs: &[&str]) {
         );
     }
     harness.write_source("MODULE.bazel", &module);
+    pin_uv(harness);
 }
 
 fn unresolved(imports: &[(&str, &str)]) -> Vec<u8> {
@@ -93,7 +94,7 @@ fn build(harness: &Harness, path: &str) -> String {
 #[test]
 fn an_import_maps_to_the_locked_package_whose_wheel_holds_it() {
     let mut harness = Harness::new("wheel-imports");
-    write_hubs(&harness, &[""]);
+    write_hubs(&mut harness, &[""]);
     harness.bazel_code = 1i32;
     harness.intended = Some(unresolved(&[
         ("app", "markdown_it"),
@@ -114,16 +115,26 @@ fn an_import_maps_to_the_locked_package_whose_wheel_holds_it() {
         events_of_kind(&json_events(&out), "command_started").len(),
         1
     );
-    let launches = harness.build_argv.borrow().len();
+    let launches = launches_past_uv(&harness);
     let (_, _, again) = harness.run(&["generate", "--apply"]);
     assert_eq!(
-        (
-            harness.build_argv.borrow().len(),
-            again.contains("mappings")
-        ),
+        (launches_past_uv(&harness), again.contains("mappings")),
         (launches.saturating_add(1), false),
         "a mapping that is there launches nothing more: {again}"
     );
+}
+
+fn launches_past_uv(harness: &Harness) -> usize {
+    harness
+        .build_argv
+        .borrow()
+        .iter()
+        .filter(|argv| {
+            !argv
+                .first()
+                .is_some_and(|program| program.ends_with(backend::UV_BIN_VAR))
+        })
+        .count()
 }
 
 fn noticed(package: &str, import: &str) -> Vec<u8> {
@@ -140,7 +151,7 @@ fn noticed(package: &str, import: &str) -> Vec<u8> {
 #[test]
 fn an_import_of_a_target_you_named_maps_too() {
     let mut harness = Harness::new("wheel-imports-named");
-    write_hubs(&harness, &[""]);
+    write_hubs(&mut harness, &[""]);
     harness.intended = Some(noticed("app", "markdown_it"));
     let (code, out, err) = harness.run(&["generate", "--apply"]);
     assert_eq!(code, 0i32, "{out}{err}");
@@ -148,13 +159,13 @@ fn an_import_of_a_target_you_named_maps_too() {
         build(&harness, "BUILD.bazel"),
         "# gazelle:resolve python markdown_it @pypi//markdown_it_py\n"
     );
-    assert_eq!(harness.build_argv.borrow().len(), 2, "{out}{err}");
+    assert_eq!(launches_past_uv(&harness), 2, "{out}{err}");
 }
 
 #[test]
 fn an_unreadable_wheel_only_warns_when_every_import_maps() {
     let mut harness = Harness::new("wheel-imports-named-unread");
-    write_hubs(&harness, &[""]);
+    write_hubs(&mut harness, &[""]);
     harness.write_source("google-auth.whl", "not a zip");
     harness.intended = Some(noticed("app", "markdown_it"));
     let (code, out, err) = harness.run(&["generate", "--apply"]);
@@ -169,7 +180,7 @@ fn an_unreadable_wheel_only_warns_when_every_import_maps() {
 #[test]
 fn packages_that_share_a_folder_map_by_the_shortest_name_only_one_has() {
     let mut harness = Harness::new("wheel-imports-shared");
-    write_hubs(&harness, &[""]);
+    write_hubs(&mut harness, &[""]);
     harness.bazel_code = 1i32;
     harness.intended = Some(intended_witness_failed(
         "default",
@@ -202,7 +213,7 @@ fn packages_that_share_a_folder_map_by_the_shortest_name_only_one_has() {
 #[test]
 fn a_mapping_uses_the_name_that_use_repo_gives_the_hub() {
     let mut harness = Harness::new("wheel-imports-renamed");
-    write_hubs(&harness, &[""]);
+    write_hubs(&mut harness, &[""]);
     let module = build(&harness, "MODULE.bazel")
         .replace("hub_name = \"pypi\"", "hub_name = \"team_pypi\"")
         .replace(
@@ -223,7 +234,7 @@ fn a_mapping_uses_the_name_that_use_repo_gives_the_hub() {
 #[test]
 fn a_check_maps_nothing() {
     let mut harness = Harness::new("wheel-imports-check");
-    write_hubs(&harness, &[""]);
+    write_hubs(&mut harness, &[""]);
     harness.bazel_code = 1i32;
     harness.intended = Some(intended_witness_failed(
         "check",
@@ -237,7 +248,7 @@ fn a_check_maps_nothing() {
 #[test]
 fn a_mapping_never_reaches_a_package_of_another_lock() {
     let mut harness = Harness::new("wheel-imports-nested");
-    write_hubs(&harness, &["", "svc"]);
+    write_hubs(&mut harness, &["", "svc"]);
     harness.bazel_code = 1i32;
     harness.intended = Some(unresolved(&[
         ("app", "markdown_it"),
@@ -260,7 +271,7 @@ fn a_mapping_never_reaches_a_package_of_another_lock() {
 #[test]
 fn an_unreadable_wheel_is_named_and_the_others_still_map() {
     let mut harness = Harness::new("wheel-imports-unread");
-    write_hubs(&harness, &[""]);
+    write_hubs(&mut harness, &[""]);
     harness.write_source("google-auth.whl", "not a zip");
     harness.bazel_code = 1i32;
     harness.intended = Some(unresolved(&[

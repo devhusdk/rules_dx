@@ -268,7 +268,12 @@ let package = Package(
         let current = fs::read_to_string(&path).expect("lock");
         let mut old: serde_json::Value = serde_json::from_str(&current).expect("json");
         let extra = old["packages"][0]["extra"].as_object_mut().expect("extra");
-        for key in ["swift_c_standard", "swift_cxx_standard", "swift_requests"] {
+        for key in [
+            "swift_c_standard",
+            "swift_cxx_standard",
+            "swift_requests",
+            "swift_resources",
+        ] {
             assert!(extra.remove(key).is_some(), "{key}");
         }
         for manifest in [MANIFEST.to_owned(), format!("{MANIFEST}\n")] {
@@ -1060,6 +1065,39 @@ let package = Package(
         let (products, targets) = swift_lock::library_targets(&value).expect("targets");
         assert_eq!(products["Both"], ["Swifty", "Native"]);
         assert_eq!(targets.keys().collect::<Vec<_>>(), ["Native", "Swifty"]);
+    }
+
+    #[test]
+    fn resources_are_recorded_below_the_package_by_their_rule() {
+        let root = Path::new("/pkg");
+        let cases = [
+            (serde_json::json!({"name": "A"}), Ok(serde_json::json!({}))),
+            (
+                serde_json::json!({"name": "A", "resources": [
+                    {"path": "/pkg/Sources/A/b.txt", "rule": {"process": {}}},
+                    {"path": "/pkg/Sources/A/a.txt", "rule": {"process": {"localization": "en"}}},
+                    {"path": "/pkg/Sources/A/Kept", "rule": {"copy": {}}},
+                ]}),
+                Ok(serde_json::json!({
+                    "copied_resources": ["Sources/A/Kept"],
+                    "resources": ["Sources/A/a.txt", "Sources/A/b.txt"],
+                })),
+            ),
+            (
+                serde_json::json!({"name": "A", "resources": [{"path": "/other/a", "rule": {"copy": {}}}]}),
+                Err("target A has a resource outside its package: /other/a"),
+            ),
+            (
+                serde_json::json!({"name": "A", "resources": [{"path": "/pkg/a", "rule": {"embed_in_code": {}}}]}),
+                Err("target A uses the resource rule embed_in_code"),
+            ),
+        ];
+        for (target, expected) in cases {
+            assert_eq!(
+                swift_lock::resources(&target, root).map(serde_json::Value::Object),
+                expected.map_err(str::to_owned),
+            );
+        }
     }
 
     #[test]

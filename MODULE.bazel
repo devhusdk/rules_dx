@@ -208,6 +208,7 @@ _LLVM_RUNTIMES_PATCHES = [
     "//patches/llvm:with_cfg_no_java_rules.patch",
     "//patches/llvm:clang_cl_runtime_flags.patch",
     "//patches/llvm:wide_stdio_record.patch",
+    "//patches/llvm:prebuilt_runtimes_musl.patch",
 ]
 
 # floor: equals tested
@@ -219,6 +220,8 @@ single_version_override(
         "//patches/llvm:linux_link_pthread.patch",
         "//patches/llvm:target_system_name.patch",
         "//patches/llvm:prebuilt_runtimes_newer_glibc.patch",
+        "//patches/llvm:prebuilt_runtimes_fingerprint.patch",
+        "//patches/llvm:symbolizer_newer_glibc.patch",
         "//patches/llvm:tools_no_rules_python.patch",
         "//patches/llvm:msvc_sancov_sections.patch",
     ],
@@ -2816,6 +2819,9 @@ use_repo(
     "dx_ninja__macos_arm64",
     "dx_ninja__windows_arm64",
     "dx_ninja__windows_x86_64",
+    "dx_node_api_headers",
+    "dx_node_lib_windows_arm64",
+    "dx_node_lib_windows_x86_64",
     "dx_ocaml_dune",
     "dx_ocaml_src",
     "dx_opam_repository",
@@ -3000,6 +3006,7 @@ single_version_override(
         "//patches:rules_swift/premature_exit.patch",
         "//patches:rules_swift/macos_fuzz_runtimes.patch",
         "//patches:rules_swift/vendorless_linux_triple.patch",
+        "//patches:rules_swift/linux_tool_platform.patch",
     ],
     version = "4.5.0",
 )
@@ -3937,6 +3944,21 @@ single_version_override(
     version = "6.7.7",
 )
 
+dx_pins.archive(
+    name = "dx_node_api_headers",
+    build = "//javascript/private:node_api_headers.BUILD.bazel",
+    license = "MIT",
+    pins = "//javascript:pins.json",
+)
+dx_pins.archive(
+    name = "dx_node_lib_windows_arm64",
+    pins = "//javascript:pins.json",
+)
+dx_pins.archive(
+    name = "dx_node_lib_windows_x86_64",
+    pins = "//javascript:pins.json",
+)
+
 node = use_extension("@rules_nodejs//nodejs:extensions.bzl", "node")
 use_repo(
     node,
@@ -4330,6 +4352,13 @@ crate.annotation_select(
     repositories = ["dx_crates"],
     triples = ["aarch64-pc-windows-msvc"],
     version = "0.17.14",
+)
+crate.annotation(
+    crate = "quick-junit",
+    patch_args = ["-p1"],
+    patches = ["@rules_dx//patches/quick-junit:character_references.patch"],
+    repositories = ["dx_crates"],
+    version = "0.8.0",
 )
 crate.annotation(
     crate = "starlark_syntax",

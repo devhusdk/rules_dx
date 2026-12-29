@@ -1,6 +1,7 @@
 {
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "javascript",
+	"bundle_rules": ["javascript_next_app", "javascript_vite_build"],
 	"title": "JavaScript",
 	"test_layout": "`<name>.test.js`, next to the file it tests",
 	"family": "core",
@@ -107,7 +108,7 @@
 			}
 		]
 	},
-	"pins": [],
+	"pins": ["pins.json"],
 	"rule_files": [
 		"@aspect_rules_js//js/private:js_binary.bzl",
 		"@aspect_rules_js//js/private:js_library.bzl"

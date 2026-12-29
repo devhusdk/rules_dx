@@ -61,7 +61,10 @@ fn cached_tarballs_answer_first_and_the_registry_answers_for_the_rest() {
         &[cache.path().to_path_buf()],
         Some(&registry),
     );
-    let found: Vec<&str> = licensed.iter().map(|entry| entry.license.as_str()).collect();
+    let found: Vec<&str> = licensed
+        .iter()
+        .map(|entry| entry.license.as_str())
+        .collect();
     assert_eq!(found, ["MIT", "ISC", "UNKNOWN", "UNKNOWN"]);
     assert_eq!(unread, ["gone@3.0.0"]);
     assert_eq!(

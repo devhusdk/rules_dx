@@ -39,6 +39,7 @@ type manifestTarget struct {
 	sources  []string
 	exclude  []string
 	data     []string
+	copied   []string
 	copts    []string
 	skipped  []string
 }
@@ -365,6 +366,7 @@ func readTarget(kind string, arguments map[string][]manifestToken) manifestTarge
 				if (copied || value[i].is("process")) && value[i+1].is("(") && value[i+2].literal {
 					target.data = append(target.data, path.Clean(value[i+2].text))
 					if copied {
+						target.copied = append(target.copied, path.Clean(value[i+2].text))
 						target.exclude = append(target.exclude, value[i+2].text)
 					}
 				}

@@ -13,7 +13,7 @@ const MANIFEST_BYTES: u64 = 1 << 20;
 
 const NPMJS: &str = "https://registry.npmjs.org";
 
-pub type NpmManifest<'fetch> = dyn Fn(&str) -> Option<Vec<u8>> + 'fetch;
+pub type RegistryManifest<'fetch> = dyn Fn(&str) -> Option<Vec<u8>> + 'fetch;
 
 #[derive(Debug)]
 pub struct NpmLock {
@@ -130,7 +130,7 @@ pub fn fill_npm_licenses(
     licensed: &mut [LicensedPackage],
     locks: &[NpmLock],
     caches: &[PathBuf],
-    manifest: Option<&NpmManifest<'_>>,
+    manifest: Option<&RegistryManifest<'_>>,
 ) -> Vec<String> {
     let packages = locked(locks);
     let mut unread = BTreeSet::new();

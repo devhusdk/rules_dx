@@ -2,8 +2,10 @@ package rust
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -599,9 +601,14 @@ func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, def
 		l.fail(common.InPackage(args.Rel), "%v", setErr)
 		return language.GenerateResult{}
 	}
-	stale := func(string) bool { return false }
-	if !hasCargoManifest(args) && args.Config.RepoRoot != "" {
-		stale = l.staleCrates(args.Config, args.Rel)
+	gone := gonePackages(args.Config, args.Rel)
+	unoffered := func(string) bool { return false }
+	if args.Config.RepoRoot != "" {
+		unoffered = l.staleCrates(args.Config, args.Rel)
+	}
+	stale := gone
+	if !hasCargoManifest(args) {
+		stale = func(dep string) bool { return gone(dep) || unoffered(dep) }
 	}
 	succeeds := l.successors(args.Config, args.File, label.New("", args.Rel, ""))
 	for i, raw := range result.Imports {
@@ -641,8 +648,12 @@ func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, def
 				fixed = slices.Clone(current.fixedDeps)
 				for _, item := range hand.items {
 					kept := keptAttr(old, "deps") || rule.ShouldKeep(item)
-					if !kept && stale(item.Value) {
+					dropped := !current.noManifest && unoffered(item.Value) && !current.cargoDeps.owned.owns(item.Value)
+					if !kept && (dropped || stale(item.Value)) {
 						current.staleDeps = append(current.staleDeps, item.Value)
+						if dropped || gone(item.Value) {
+							current.cargoDeps.replaced = append(current.cargoDeps.replaced, item.Value)
+						}
 						continue
 					}
 					if kept {
@@ -1281,4 +1292,17 @@ func hasFoundBinary(c *config.Config, dir string) bool {
 		visible := slices.DeleteFunc(files, func(name string) bool { return common.Excluded(c, name) })
 		return err == nil && len(rootsIn(dir, cargoRootDirs[binaryKind], visible)) > 0
 	})
+}
+
+// gonePackages returns a check for main repository labels into a directory that no longer exists.
+func gonePackages(c *config.Config, pkg string) func(dep string) bool {
+	from := label.New("", pkg, "")
+	return func(dep string) bool {
+		target := common.CanonicalLabel(from, dep)
+		if c.RepoRoot == "" || target.Repo != "" || target.Relative || target.Pkg == pkg {
+			return false
+		}
+		_, err := os.Stat(filepath.Join(c.RepoRoot, filepath.FromSlash(target.Pkg)))
+		return errors.Is(err, fs.ErrNotExist)
+	}
 }

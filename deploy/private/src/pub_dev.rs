@@ -5,7 +5,8 @@ use crate::run::{
     placeholder_refusal, resolve_version, run_publish, scrubbed_command,
 };
 use crate::stage::{
-    StageError, package_relative_paths, stage_mapped, tempfile_stage_dir, which_on_path,
+    PackageFile, StageError, package_relative_paths, stage_mapped, tempfile_stage_dir,
+    which_on_path,
 };
 use core::error;
 use core::fmt;
@@ -124,7 +125,7 @@ fn manifest_name() -> &'static str {
     Ecosystem::Pub.manifest_name()
 }
 
-fn pub_package_paths(package_files: &[PathBuf]) -> io::Result<Vec<(PathBuf, String)>> {
+fn pub_package_paths(package_files: &[PackageFile]) -> io::Result<Vec<(PathBuf, String)>> {
     package_relative_paths(package_files, manifest_name(), "pub package")
 }
 
@@ -336,16 +337,9 @@ pub(crate) fn pub_main_checked(
     ) else {
         return 1;
     };
-    let mut files = Vec::new();
-    for rloc in package_rlocs
-        .iter()
-        .filter(|candidate| !candidate.is_empty())
-    {
-        let Some(path) = run.resolve(rloc) else {
-            return 1;
-        };
-        files.push(path);
-    }
+    let Some(files) = run.package_files(package_rlocs) else {
+        return 1;
+    };
     let mapped = match pub_package_paths(&files) {
         Ok(mapped) => mapped,
         Err(error) => {

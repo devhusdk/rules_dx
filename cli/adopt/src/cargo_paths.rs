@@ -28,14 +28,14 @@ fn path_of(dependency: &toml::Value) -> Option<&str> {
     dependency.get("path")?.as_str()
 }
 
-pub(crate) fn declared_paths<'table>(
-    table: &'table toml::Table,
-    root: Option<&'table toml::Table>,
+fn inherited_dependencies(root: Option<&toml::Table>) -> Option<&toml::Value> {
+    root?.get("workspace")?.get("dependencies")
+}
+
+fn dependency_entries(
+    table: &toml::Table,
     with_dev: bool,
-) -> Vec<DeclaredPath<'table>> {
-    let inherited = root
-        .and_then(|found| found.get("workspace"))
-        .and_then(|workspace| workspace.get("dependencies"));
+) -> impl Iterator<Item = (&String, &toml::Value)> {
     let targets = table
         .get("target")
         .and_then(toml::Value::as_table)
@@ -53,19 +53,70 @@ pub(crate) fn declared_paths<'table>(
         .collect();
     iter::once(table)
         .chain(targets)
-        .flat_map(|owner| kinds.iter().filter_map(|kind| owner.get(*kind)?.as_table()))
+        .flat_map(move |owner| {
+            kinds
+                .clone()
+                .into_iter()
+                .filter_map(|kind| owner.get(kind)?.as_table())
+        })
         .flatten()
+}
+
+fn resolved<'table>(
+    name: &str,
+    dependency: &'table toml::Value,
+    inherited: Option<&'table toml::Value>,
+) -> Option<(bool, &'table toml::Value)> {
+    let is_inherited = dependency.get("workspace").and_then(toml::Value::as_bool) == Some(true);
+    let declared = if is_inherited {
+        inherited?.get(name)?
+    } else {
+        dependency
+    };
+    Some((is_inherited, declared))
+}
+
+pub(crate) fn declared_paths<'table>(
+    table: &'table toml::Table,
+    root: Option<&'table toml::Table>,
+    with_dev: bool,
+) -> Vec<DeclaredPath<'table>> {
+    let inherited = inherited_dependencies(root);
+    dependency_entries(table, with_dev)
         .filter_map(|(name, dependency)| {
-            let is_inherited =
-                dependency.get("workspace").and_then(toml::Value::as_bool) == Some(true);
-            let declared = if is_inherited {
-                inherited?.get(name)?
-            } else {
-                dependency
-            };
+            let (is_inherited, declared) = resolved(name, dependency, inherited)?;
             Some(DeclaredPath {
                 is_inherited,
                 path: path_of(declared)?,
+            })
+        })
+        .collect()
+}
+
+pub(crate) struct Declared<'table> {
+    pub is_optional: bool,
+    pub name: &'table str,
+    pub requirement: Option<&'table str>,
+}
+
+pub(crate) fn declared_dependencies<'table>(
+    table: &'table toml::Table,
+    root: Option<&'table toml::Table>,
+) -> Vec<Declared<'table>> {
+    let inherited = inherited_dependencies(root);
+    dependency_entries(table, true)
+        .filter_map(|(key, dependency)| {
+            let declared = resolved(key, dependency, inherited)?.1;
+            Some(Declared {
+                is_optional: dependency.get("optional").and_then(toml::Value::as_bool)
+                    == Some(true),
+                name: declared
+                    .get("package")
+                    .and_then(toml::Value::as_str)
+                    .unwrap_or(key),
+                requirement: declared
+                    .as_str()
+                    .or_else(|| declared.get("version")?.as_str()),
             })
         })
         .collect()

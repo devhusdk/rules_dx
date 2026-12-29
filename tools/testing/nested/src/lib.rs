@@ -28,7 +28,7 @@ mod signal;
 #[path = "signal_windows.rs"]
 mod signal;
 
-pub use crate::bazelrc::{CPUS, MAX_IDLE_SECS, bazelrc, wrapper_argv};
+pub use crate::bazelrc::{CPUS, MAX_IDLE_SECS, PATH_MAPPING_STRATEGIES, bazelrc, wrapper_argv};
 pub use crate::capture::capture;
 pub use crate::case::{Case, bazel_in, case, shared_case};
 pub use crate::command::{NO_PATH, STARTUP};

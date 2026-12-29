@@ -23,6 +23,7 @@ go_library(
         "lexer_fallback.go",
         "modules.go",
         "naming.go",
+        "napi.go",
         "parser.go",
         "qt.go",
         "roots.go",

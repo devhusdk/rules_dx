@@ -98,12 +98,16 @@ func TestCratesOfPackagesWithoutAManifest(t *testing.T) {
 			if pkg == "" {
 				pkg = "scripts"
 			}
-			args := fixture.Args(t, pkg, map[string]string{
+			files := map[string]string{
 				"MODULE.bazel":      twoHubModule,
 				"Cargo.toml":        "[workspace]\nmembers = []\n" + c.workspace,
 				"Cargo.lock":        twoRandLock,
 				pkg + "/src/lib.rs": c.source + "\n",
-			}, nil)
+			}
+			for _, local := range c.local {
+				files[local.pkg+"/BUILD.bazel"] = ""
+			}
+			args := fixture.Args(t, pkg, files, nil)
 			file, err := rule.LoadData("BUILD.bazel", pkg, []byte(c.line+`rust_library(name = "gen", srcs = ["src/lib.rs"], deps = [`+c.deps+`])`))
 			if err != nil {
 				t.Fatal(err)
@@ -177,17 +181,18 @@ func TestCratesOfPackagesWithAManifest(t *testing.T) {
 			module: imported, source: useSerde, script: "fn main() { cc::Build::new(); }\n", spareBuildDep: true,
 			build: lib("[]"), want: []string{":sub_build_script", "@c//serde"}, wantScript: []string{"@c//cc"},
 		},
-		"no hub and a listed crate":             {source: withTests, build: lib(`["@crate_index//:serde"]`), want: []string{"@crate_index//:serde"}},
-		"no hub and no used crate":              {source: "pub fn f() {}\n", build: lib("[]")},
-		"no hub and a used crate":               {source: useSerde, build: lib("[]"), failure: "MODULE.bazel does not import @crates"},
-		"no hub, no lock and a used crate":      {unlocked: true, source: useSerde, build: lib("[]"), failure: "has no sub/Cargo.lock; run dx generate --apply"},
-		"no hub and a label from its name":      {source: useSerde, build: lib(`["@crates//serde"]`), failure: "MODULE.bazel does not import @crates"},
-		"a hub outside use_repo, listed crate":  {module: extension + hubC, source: useSerde, build: lib(`["@z//serde"]`), want: []string{"@z//serde"}},
-		"a hub outside use_repo, used crate":    {module: extension + hubC, source: useSerde, build: lib("[]"), failure: `add "c" to a use_repo call`},
-		"a hub outside use_repo, its own label": {module: extension + hubC, source: useSerde, build: lib(`["@c//serde"]`), failure: `add "c" to a use_repo call`},
-		"two hubs and a crate from another":     {module: twoHubs, source: useSerde, build: lib(`["@z//serde"]`), want: []string{"@z//serde"}},
-		"two hubs and a crate from one of them": {module: twoHubs, source: useSerde, build: lib(`["@d//serde"]`), failure: "the crate hubs [c, d]"},
-		"no hub and a call that needs its load": {source: "pub fn f() {}\n", build: `load("@crates//sub:data.bzl", "all_crate_deps")` + "\n" + lib("all_crate_deps()"), failure: "MODULE.bazel does not import @crates"},
+		"a crate the manifest dropped and nothing uses": {module: imported, source: "pub fn f() {}\n", build: loadA + lib(`["@c//gone"]`)},
+		"no hub and a listed crate":                     {source: withTests, build: lib(`["@crate_index//:serde"]`), want: []string{"@crate_index//:serde"}},
+		"no hub and no used crate":                      {source: "pub fn f() {}\n", build: lib("[]")},
+		"no hub and a used crate":                       {source: useSerde, build: lib("[]"), failure: "MODULE.bazel does not import @crates"},
+		"no hub, no lock and a used crate":              {unlocked: true, source: useSerde, build: lib("[]"), failure: "has no sub/Cargo.lock; run dx generate --apply"},
+		"no hub and a label from its name":              {source: useSerde, build: lib(`["@crates//serde"]`), failure: "MODULE.bazel does not import @crates"},
+		"a hub outside use_repo, listed crate":          {module: extension + hubC, source: useSerde, build: lib(`["@z//serde"]`), want: []string{"@z//serde"}},
+		"a hub outside use_repo, used crate":            {module: extension + hubC, source: useSerde, build: lib("[]"), failure: `add "c" to a use_repo call`},
+		"a hub outside use_repo, its own label":         {module: extension + hubC, source: useSerde, build: lib(`["@c//serde"]`), failure: `add "c" to a use_repo call`},
+		"two hubs and a crate from another":             {module: twoHubs, source: useSerde, build: lib(`["@z//serde"]`), want: []string{"@z//serde"}},
+		"two hubs and a crate from one of them":         {module: twoHubs, source: useSerde, build: lib(`["@d//serde"]`), failure: "the crate hubs [c, d]"},
+		"no hub and a call that needs its load":         {source: "pub fn f() {}\n", build: `load("@crates//sub:data.bzl", "all_crate_deps")` + "\n" + lib("all_crate_deps()"), failure: "MODULE.bazel does not import @crates"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := map[string]string{

@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
@@ -64,8 +65,14 @@ public final class KotlincCheck {
       final List<Entry> entries = new ArrayList<>();
       final int exit = run(compiler, args, entries, names);
       Diagnostics.sort(entries);
+      final List<String> classpath = parsed.all("classpath");
+      final Set<String> named = UnnamedJars.named(inputs);
       return Diagnostics.render(
-          "kotlinc", exit, entries, UnnamedJars.in(parsed.all("classpath"), inputs));
+          "kotlinc",
+          exit,
+          entries,
+          UnnamedJars.in(classpath, named),
+          UnnamedJars.relocated(classpath, named));
     } finally {
       Diagnostics.delete(work);
     }

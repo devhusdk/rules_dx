@@ -73,6 +73,33 @@ A library that needs UIKit sets `target_compatible_with = ["@platforms//os:ios"]
 (not inside a `select`). On a Mac `dx check` then checks it on the arm64 iOS
 simulator; set `min_os` if it needs a newer iOS.
 
+### Resources
+
+List the files a target reads in `resources`, then open them with `Bundle.module`:
+
+```starlark
+swift_library(
+    name = "greeting",
+    srcs = ["Greeting.swift"],
+    resources = glob(["Data/**", "Kept/**"]),
+    copied_resources = ["Kept"],
+)
+```
+
+```swift
+let url = Bundle.module.url(forResource: "processed", withExtension: "txt")
+let kept = Bundle.module.url(forResource: "kept", withExtension: "txt", subdirectory: "Kept")
+```
+
+Each file lands at the top of the bundle. A `.lproj` folder stays, and so does
+the tree below a file or folder named in `copied_resources`. Two files that land
+on the same path are an error. Resources are copied as they are: nothing compiles
+asset catalogs or storyboards.
+
+`swift_binary` and `swift_test` take the same attributes. `dx generate` writes
+them from the `.process` and `.copy` entries of `Package.swift`. The Swift
+targets of locked `@swiftpkg` packages get their resources too.
+
 ## Compiler defaults
 
 Your targets use Swift 6 with `-warnings-as-errors`,

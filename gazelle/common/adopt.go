@@ -313,6 +313,9 @@ func (spec SingleDirSpec) adoption(args language.GenerateArgs, kinds map[string]
 			names = append(names, file.Name)
 		}
 		out.Mentioned = append(out.Mentioned, raw...)
+		if spec.Tests != nil && spec.Tests.benchKind == r.Kind() {
+			raw = slices.DeleteFunc(raw, isJMHImport)
+		}
 		raw = slices.DeleteFunc(raw, func(name string) bool {
 			return own[name] || slices.ContainsFunc(files, func(file SourceFile) bool { return name == file.Name || name == path.Join(args.Rel, file.Name) })
 		})

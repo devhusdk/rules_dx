@@ -18,7 +18,7 @@ JSON files in a chart. `dx format` leaves these files as written:
 ## Checks
 
 ```sh
-dx lint //charts/app
+dx lint //charts/app:helm
 ```
 
 Turn a check off with the tag `no-format`, `no-lint` or `no-typecheck`. Each

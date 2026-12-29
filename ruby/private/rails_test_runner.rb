@@ -14,7 +14,7 @@ Dir.glob("**/*", File::FNM_DOTMATCH, base: source).each do |name|
   IO.copy_stream(from, to)
 end
 Dir.chdir(app)
-if File.exist?("config/database.yml")
+if File.exist?("config/database.yml") && Dir["db/{,*_}{schema.rb,structure.sql}"].any?
   ARGV.replace(["db:test:prepare"])
   load File.expand_path("bin/rails")
   ARGV.clear

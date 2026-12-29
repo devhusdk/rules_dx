@@ -126,7 +126,8 @@ ocaml_module(
 `dx generate` writes this from `(preprocess (pps ...))` in a `dune` file. Set
 `ppx` yourself for `per_module`, `staged_pps`, `action` or `%{...}` options, and
 `ppx_args` for options. For a ppx library of your own, make an `ocaml_binary`
-with this `main` and name it in `ppx`:
+with this `main` and name it in `ppx`. The rules run it as
+`ppx <ppx_args> --dump-ast -o out -impl src` (`-intf` for an `.mli`):
 
 ```ocaml
 module _ = Ppx_shop
@@ -209,11 +210,11 @@ take module attributes such as `sig`, `ppx`, `opts` and `cc_deps`, plus
 
 ## Quality
 
-| Command        | Tool              | Notes                                                                                              |
-| -------------- | ----------------- | -------------------------------------------------------------------------------------------------- |
-| `dx format`    | `topiary`         | `.ml` and `.mli` only; ignores `.ocamlformat`.                                                     |
-| `dx lint`      | `typos`, `zanuda` | zanuda runs on Linux x86_64 and arm64 and macOS arm64, and needs typed trees (no `-no-bin-annot`). |
-| `dx typecheck` | `ocaml`           | Files that use a ppx are not checked; dx names them.                                               |
+| Command        | Tool              | Notes                                                                                                                         |
+| -------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `dx format`    | `topiary`         | `.ml` and `.mli` only; ignores `.ocamlformat`.                                                                                |
+| `dx lint`      | `typos`, `zanuda` | zanuda runs on Linux x86_64 and arm64 and macOS arm64, needs typed trees (no `-no-bin-annot`) and skips files that use a ppx. |
+| `dx typecheck` | `ocaml`           | Files that use a ppx are not checked; dx names them.                                                                          |
 
 ```sh
 dx lint //app:ledger

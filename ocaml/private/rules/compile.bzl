@@ -17,7 +17,7 @@ COMPILE_ATTRS = {
     "module_name": attr.string(doc = "The module name, capitalised."),
     "opts": attr.string_list(doc = "Compiler options; {} turn off the toolchain's option.".format(", ".join(_CANCELS))),
     "open": attr.label_list(providers = [OCamlModuleInfo], doc = "Modules opened before the source, in order."),
-    "ppx": attr.label(executable = True, cfg = "exec", providers = [OCamlExecutableInfo], doc = "The program that rewrites the source before the compiler reads it."),
+    "ppx": attr.label(executable = True, cfg = "exec", providers = [OCamlExecutableInfo], doc = "The program that rewrites the source before the compiler reads it, run with --dump-ast -o OUT -impl or -intf SRC like a ppxlib driver."),
     "ppx_args": attr.string_list(doc = "Arguments of the ppx."),
     "ppx_data": attr.label_list(allow_files = True, doc = "Files the ppx reads from the directory of the source."),
 }
@@ -70,7 +70,11 @@ def rewritten_source(ctx, module, src):
     inputs = _stage(ctx, name + ".ppx", [src] + ctx.files.ppx_data) if ctx.files.ppx_data else [src]
     out = work_file(ctx, name)
     args = ctx.actions.args()
+    if ctx.files.ppx_data:
+        args.add("-loc-filename")
+        args.add(src)
     args.add_all(ctx.attr.ppx_args)
+    args.add("--dump-ast")
     args.add("-o", out)
     args.add(_source_flag(src), inputs[0])
     ctx.actions.run(
@@ -84,7 +88,7 @@ def rewritten_source(ctx, module, src):
     )
     return out
 
-def run_compiler(ctx, mnemonic, src, options, sigs, outputs, cmi = None, native = False, opens = []):
+def run_compiler(ctx, mnemonic, src, options, sigs, outputs, cmi = None, native = False, opens = [], original = None):
     """Compiles src to the first of outputs; native code also gets the C tools ocamlopt assembles with, which the launcher finds next to itself."""
     toolchain = ctx.toolchains[TOOLCHAIN_TYPE]
     env = toolchain.module_compile_env if native else struct(fixed = toolchain.compiler_env, mapped = [])
@@ -103,7 +107,7 @@ def run_compiler(ctx, mnemonic, src, options, sigs, outputs, cmi = None, native 
     ctx.actions.run(
         executable = toolchain.compiler,
         arguments = [launcher_args, args],
-        inputs = depset([src] + ([cmi] if cmi else []), transitive = [sigs, toolchain.compile_stdlib]),
+        inputs = depset([src] + ([original] if original and original != src else []) + ([cmi] if cmi else []), transitive = [sigs, toolchain.compile_stdlib]),
         outputs = outputs,
         tools = depset(transitive = [toolchain.compiler_files] + ([toolchain.native_files] if native else [])),
         env = env.fixed,
@@ -155,5 +159,5 @@ def compile_signature(ctx, module, src, scope):
     options = compile_options(ctx.toolchains[TOOLCHAIN_TYPE].compile_opts, ctx.attr.opts) + scope.opts
     cmi = work_file(ctx, module + ".cmi")
     cmti = work_file(ctx, module + ".cmti") if "-bin-annot" in options else None
-    run_compiler(ctx, "CompileOcamlSignature", rewritten_source(ctx, module, src), options, scope.sigs, [cmi] + ([cmti] if cmti else []), opens = scope.opens)
+    run_compiler(ctx, "CompileOcamlSignature", rewritten_source(ctx, module, src), options, scope.sigs, [cmi] + ([cmti] if cmti else []), opens = scope.opens, original = src)
     return OCamlSignatureInfo(cmi = cmi, cmti = cmti, xmo = "-opaque" not in options, aliases = scope.aliases)

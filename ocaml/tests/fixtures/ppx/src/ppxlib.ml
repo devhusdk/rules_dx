@@ -5,7 +5,9 @@ module Driver = struct
   let standalone () =
     let out = ref "" and source = ref "" in
     Arg.parse
-      [("-o", Arg.Set_string out, ""); ("-impl", Arg.Set_string source, "")]
+      [("--dump-ast", Arg.Unit ignore, "");
+      ("-o", Arg.Set_string out, "");
+      ("-impl", Arg.Set_string source, "")]
       (fun extra -> raise (Arg.Bad extra))
       "";
     let text = In_channel.with_open_bin !source In_channel.input_all in

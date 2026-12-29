@@ -9,13 +9,14 @@ use dx_process_core::capture::run_checked;
 
 const GH_TIMEOUT: Duration = Duration::from_secs(600);
 
-const USAGE: &str = "usage: fill_pins_bin <tag> (--manifest FILE... | --check [--dir DIR]) [--pins PATH] [--repo OWNER/NAME]";
+const USAGE: &str = "usage: fill_pins_bin <tag> (--manifest FILE... | --check [--dir DIR]) [--pins PATH] [--repo OWNER/NAME] [--platforms JSON]";
 
 struct Options {
     check: bool,
     dir: Option<PathBuf>,
     manifests: Vec<PathBuf>,
     pins: PathBuf,
+    platforms: Option<Vec<String>>,
     repo: String,
     tag: String,
 }
@@ -43,6 +44,7 @@ fn run() -> Result<String, String> {
         dir,
         manifests,
         pins,
+        platforms,
         repo,
         tag,
     } = parse_args(env::args().skip(1))?;
@@ -51,7 +53,7 @@ fn run() -> Result<String, String> {
         let texts = read_manifests(&manifests)?;
         write_file(
             &pins,
-            &fill_pins::fill_from_manifests(&tag, &texts, &text, &repo)?,
+            &fill_pins::fill_from_manifests(&tag, &texts, &text, &repo, platforms.as_deref())?,
         )?;
         return Ok(format!("wrote {}", pins.display()));
     }
@@ -74,6 +76,7 @@ fn run() -> Result<String, String> {
             dir: &work_dir,
             current: &text,
             repo: &repo,
+            platforms: platforms.as_deref(),
         },
         || fetch(&work_dir),
         verify,
@@ -88,6 +91,7 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Options, String
         dir: None,
         manifests: Vec::new(),
         pins: PathBuf::from("cli/prebuilt/pins.bzl"),
+        platforms: None,
         repo: "devhusdk/rules_dx".to_owned(),
         tag,
     };
@@ -101,6 +105,12 @@ fn parse_args<I: Iterator<Item = String>>(mut args: I) -> Result<Options, String
             "--dir" => options.dir = Some(PathBuf::from(value)),
             "--pins" => options.pins = PathBuf::from(value),
             "--repo" => options.repo = value,
+            "--platforms" => {
+                options.platforms = Some(
+                    serde_json::from_str(&value)
+                        .map_err(|error| format!("--platforms: {error}"))?,
+                );
+            }
             "--manifest" => options.manifests.push(PathBuf::from(value)),
             _ => return Err(format!("unknown flag {flag}")),
         }

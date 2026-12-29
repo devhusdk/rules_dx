@@ -1,7 +1,7 @@
 """Thin Dart wrappers over rules_dart."""
 
 load("@rules_dart//dart:defs.bzl", _dart_binary = "dart_binary", _dart_codegen = "dart_codegen", _dart_js_binary = "dart_js_binary", _dart_library = "dart_library", _dart_package_metadata = "dart_package_metadata", _dart_test = "dart_test", _dart_wasm_binary = "dart_wasm_binary")
-load("@rules_dart//dart:providers.bzl", "DartAnalyzableInfo", "DartCompileInfo", "DartInfo")
+load("@rules_dart//dart:providers.bzl", "DartAnalyzableInfo", "DartCompileInfo", "DartInfo", "DartRecordedUsesInfo")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_srcs_with")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
@@ -56,6 +56,7 @@ _dart_binary_forward = dx_executable_forward_rule(
         provides = DX_EXEC_PROVIDES + [DartAnalyzableInfo, DartCompileInfo],
         required_providers = [(DartAnalyzableInfo, "DartAnalyzableInfo"), (DartCompileInfo, "DartCompileInfo")],
         upstream_providers = [[DartAnalyzableInfo, DartCompileInfo]],
+        quiet_providers = [DartRecordedUsesInfo],
         coverage_runfiles = _dart_launcher_config,
     ),
 )

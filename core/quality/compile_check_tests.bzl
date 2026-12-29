@@ -209,6 +209,11 @@ def compile_check_unit_tests(name):
                 "src/a.zig",
             ),
             expect_equal(
+                "zig compiles sources named below /proc/self/cwd by the paths that findings report",
+                zig_check_argv([_ZIG, "test", "--dep", "x", "-Mroot=/proc/self/cwd/src/a.zig", "-Mx=/proc/self/cwd/lib/x.zig"], "").argv,
+                [_ZIG, "test", "--dep", "x", "-Mroot=src/a.zig", "-Mx=lib/x.zig", "-fno-emit-bin"],
+            ),
+            expect_equal(
                 "zig without a source is rejected",
                 zig_check_argv([_ZIG, "build-exe", "-femit-bin=a"], "").error != "",
                 True,

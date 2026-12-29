@@ -458,10 +458,18 @@ func originalKind(c *config.Config, kinds map[string]rule.KindInfo) func(wrapped
 			return wrapped, ok
 		}
 	}
-	mapped := writtenKinds(c, kinds)
 	return func(wrapped string) (string, bool) {
-		original, ok := mapped[wrapped]
-		return original, ok
+		original, found := "", false
+		take := func(kind string) {
+			if _, ok := kinds[kind]; ok && (!found || kind < original) && mappedKind(c.KindMap, kind) == wrapped {
+				original, found = kind, true
+			}
+		}
+		take(wrapped)
+		for kind := range c.KindMap {
+			take(kind)
+		}
+		return original, found
 	}
 }
 

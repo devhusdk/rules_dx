@@ -170,7 +170,7 @@ func (s *crateSources) parse(file string) parsedFile {
 	if err != nil {
 		return parsedFile{readErr: err}
 	}
-	facts, err := ParseFacts(file, content)
+	facts, err := cachedFacts(file, content)
 	return parsedFile{facts: facts, err: err}
 }
 

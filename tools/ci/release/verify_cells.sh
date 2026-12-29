@@ -13,7 +13,8 @@ for target in "${targets[@]}"; do
 done
 dx="${built[0]}"
 tool="${built[1]}"
-matrix="${built[2]}"
+matrix="${RUNNER_TEMP:?}/release_matrix.json"
+bash "$(dirname "$0")/../publish/release_cells_of.sh" "${built[2]}" >"${matrix}"
 mkdir -p "${cells}"
 version="$("${tool}" version --exe "${dx}")"
 {

@@ -1,4 +1,5 @@
 Upstream: periareon/rules_julia#80, periareon/rules_julia#81, periareon/rules_julia#82, periareon/rules_julia#83
+Why: the release has no Julia 1.13.5 and does not build with 1.13
 diff --git a/julia/private/versions.bzl b/julia/private/versions.bzl
 --- a/julia/private/versions.bzl
 +++ b/julia/private/versions.bzl

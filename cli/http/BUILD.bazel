@@ -9,6 +9,7 @@ package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS)
 rust_library(
     name = "dx_http",
     srcs = [
+        "src/credential_helper.rs",
         "src/github.rs",
         "src/lib.rs",
         "src/netrc.rs",
@@ -28,6 +29,7 @@ rust_library(
 rust_test(
     name = "dx_http_test",
     srcs = [
+        "src/credential_helper.rs",
         "src/github.rs",
         "src/github_tests.rs",
         "src/lib.rs",

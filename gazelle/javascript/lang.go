@@ -1,6 +1,8 @@
 package javascript
 
 import (
+	_ "embed"
+	"encoding/json"
 	"path"
 	"path/filepath"
 	"slices"
@@ -148,6 +150,31 @@ func importsSyncState(ref common.ImportRef) bool {
 	return ref.Relative && strings.HasPrefix(ref.Root, syncState)
 }
 
+//go:embed eslint_packages.json
+var eslintPackagesJSON []byte
+
+var eslintPackages = func() []string {
+	var names []string
+	if err := json.Unmarshal(eslintPackagesJSON, &names); err != nil {
+		panic("eslint_packages.json: " + err.Error())
+	}
+	return names
+}()
+
+func shippedWithESLint(spec string) bool {
+	return slices.ContainsFunc(eslintPackages, func(name string) bool {
+		return spec == name || strings.HasPrefix(spec, name+"/")
+	})
+}
+
+func isESLintConfig(file string, refs []common.ImportRef) bool {
+	switch path.Base(file) {
+	case "eslint.config.js", "eslint.config.mjs", "eslint.config.cjs":
+		return true
+	}
+	return slices.ContainsFunc(refs, importsSyncState)
+}
+
 func madeBySync(c *config.Config, file string, rep common.Reporter) bool {
 	if !common.IsFile(c, file) || !common.GitIgnored(c, file, false, languageName, rep.Fail) {
 		return false
@@ -157,12 +184,13 @@ func madeBySync(c *config.Config, file string, rep common.Reporter) bool {
 }
 
 // Why: git ignores the files that `dx sync` writes, and the browser loads what importmap.php names, so no target can provide them.
-func placeable(args language.GenerateArgs, refs []common.ImportRef, browser map[string]bool, rep common.Reporter) []common.ImportRef {
+func placeable(args language.GenerateArgs, file string, refs []common.ImportRef, browser map[string]bool, rep common.Reporter) []common.ImportRef {
+	config := isESLintConfig(file, refs)
 	refs = slices.DeleteFunc(refs, func(ref common.ImportRef) bool {
 		return !ref.Relative && browser[ref.Spec] || importsSyncState(ref) || ref.Relative && madeBySync(args.Config, ref.Root+ref.ModuleExt, rep)
 	})
 	for i, ref := range refs {
-		refs[i].Optional = ref.Optional || !ref.Relative && common.MixGivesAsset(args.Config, args.Rel, ref.Spec)
+		refs[i].Optional = ref.Optional || !ref.Relative && (config && shippedWithESLint(ref.Spec) || common.MixGivesAsset(args.Config, args.Rel, ref.Spec))
 	}
 	return refs
 }
@@ -256,7 +284,7 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 
 	plans := common.ReadJSSources(args, naming, sources, rep)
 	for i := range plans {
-		plans[i].Refs = placeable(args, plans[i].Refs, browser, rep)
+		plans[i].Refs = placeable(args, plans[i].Src, plans[i].Refs, browser, rep)
 	}
 	if rep.Failed() {
 		return language.GenerateResult{}

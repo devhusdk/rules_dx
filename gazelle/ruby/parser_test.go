@@ -40,6 +40,9 @@ func TestParseImportsRequireRelative(t *testing.T) {
 		{"require_relative \"../../../x\"\n", nil},
 		{"require_relative \"#{dir}/x\"\n", nil},
 		{"# require_relative \"../lib/foo\"\n", nil},
+		{"Kernel.require_relative \"../lib/foo\"\n", []string{"//pkg/lib/foo"}},
+		{"Kernel.require \"rspec\"\n::Kernel.require(\"json\")\n", []string{"json", "rspec"}},
+		{"loader.require \"acme/other\"\nconfig.autoload :A, \"acme/a\"\n", nil},
 		{"X = <<~T\n  require_relative \"../lib/foo\"\nT\n", nil},
 	}
 	for _, c := range cases {

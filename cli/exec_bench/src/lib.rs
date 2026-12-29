@@ -858,7 +858,7 @@ mod tests {
     fn an_unzipped_bench_file_is_read_directly() {
         let dir = dx_test_scratch::tempdir("dx-exec-bench-");
         let document = r#"{"schema":"dx-bench/v1","results":[{"name":"parse","unit":"ns/iter","mean":1200.0,"stddev":100.0,"iterations":0}]}"#;
-        dx_atomic_fs::write_atomic(&dir.path().join(BENCH_FILE), document.as_bytes())
+        dx_atomic_fs::write_dx_file(&dir.path().join(BENCH_FILE), document.as_bytes())
             .expect("write");
         let result = passed(vec![dx_bep::TestResultFile {
             name: UNZIPPED_BENCH_FILE.to_owned(),

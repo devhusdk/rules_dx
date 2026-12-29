@@ -35,7 +35,7 @@ pub(super) fn prune(workspace: &Path, unused: &[Unused]) -> Result<Pruned, DxErr
             }
         }
         if text != before {
-            dx_atomic_fs::write_through(&path, text.as_bytes())
+            dx_atomic_fs::write_user_file(&path, text.as_bytes())
                 .map_err(|err| DxError::from_io(format!("{manifest}: {err}"), &err))?;
         }
         pruned

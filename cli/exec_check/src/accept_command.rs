@@ -55,7 +55,7 @@ pub(crate) fn run_accept(
             diff_only,
             forms: &forms,
             reason,
-            write: &dx_atomic_fs::write_atomic,
+            write: &dx_atomic_fs::write_user_file,
         },
     );
     match accepted {

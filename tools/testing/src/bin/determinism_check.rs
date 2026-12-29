@@ -127,16 +127,6 @@ fn build_twice(args: &[String]) -> Result<Vec<String>, String> {
     compare_logs(&out_dir.join("first.log"), &out_dir.join("second.log"))
 }
 
-fn relocated_mode(args: &[String], cwd: &Path) -> Result<Vec<String>, String> {
-    match args {
-        [first, second] if !first.starts_with("--") => {
-            compare_logs(&cwd.join(first), &cwd.join(second))
-        }
-        _ if args.iter().any(|arg| arg == "--bazel") => build_twice(args),
-        _ => Err("relocated takes two execution logs, or --bazel, --out and patterns".to_owned()),
-    }
-}
-
 fn main() -> Result<(), String> {
     let argv: Vec<String> = env::args().skip(1).collect();
     let caller = dx_host_env::caller_dir(|name| env::var_os(name));
@@ -148,7 +138,7 @@ fn main() -> Result<(), String> {
             Ok(())
         }
         Some(("relocated", rest)) => {
-            let found = relocated_mode(rest, &caller)?;
+            let found = build_twice(rest)?;
             for line in &found {
                 writeln!(io::stderr(), "{line}").map_err(|err| err.to_string())?;
             }
@@ -203,13 +193,12 @@ mod tests {
     }
 
     #[test]
-    fn relocated_mode_fails_a_spawn_that_missed_the_cache() {
-        let scratch = dx_test_scratch::tempdir("relocated_mode");
+    fn compared_logs_fail_a_spawn_that_missed_the_cache() {
+        let scratch = dx_test_scratch::tempdir("compare_logs");
         let dir = scratch.path();
         fs::write(dir.join("first.zst"), CACHE_FIRST).unwrap();
         fs::write(dir.join("second.zst"), CACHE_SECOND).unwrap();
-        let args = ["first.zst".to_owned(), "second.zst".to_owned()];
-        let found = relocated_mode(&args, dir).unwrap();
+        let found = compare_logs(&dir.join("first.zst"), &dir.join("second.zst")).unwrap();
         assert!(
             found
                 .iter()
@@ -221,12 +210,8 @@ mod tests {
             !found.iter().any(|line| line.contains("`//:same ")),
             "{found:?}"
         );
-        drop(relocated_mode(&args[..1], dir).unwrap_err());
         let missing_out = ["--bazel".to_owned(), "bazel".to_owned(), "//a".to_owned()];
-        assert_eq!(
-            relocated_mode(&missing_out, dir).unwrap_err(),
-            "--out is required"
-        );
+        assert_eq!(build_twice(&missing_out).unwrap_err(), "--out is required");
     }
 
     #[test]

@@ -1,0 +1,1 @@
+python_library "stubs" in stubs/BUILD.bazel lists :plain in deps, and none of its sources imports it; "dx check --apply stubs" removes it, a "# keep" comment on the line keeps it

@@ -83,3 +83,22 @@ def java_strict_deps_test(name, library, indirect, size):
         target_under_test = ":" + library + "_upstream",
         indirect = indirect,
     )
+
+def _header_compiler_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.equals(env, ctx.attr.turbine, bool(actions_with_mnemonic(env, "Turbine")))
+    return analysistest.end(env)
+
+_header_compiler_test = analysistest.make(
+    _header_compiler_impl,
+    attrs = {"turbine": attr.bool(mandatory = True)},
+)
+
+def jvm_header_compiler_test(name, library, turbine, size):
+    """Asserts whether Turbine writes the header jar of `library`."""
+    _header_compiler_test(
+        name = name,
+        size = size,
+        target_under_test = ":" + library + "_upstream",
+        turbine = turbine,
+    )

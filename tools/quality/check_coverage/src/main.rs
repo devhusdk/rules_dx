@@ -175,7 +175,7 @@ fn record(target: &Path, dirs: &[&str]) -> Result<String, String> {
     let by_label = build(&workspace, &bep, &converted.manual, Failures::Listed)?;
     let files = tracked_files(&workspace, &dirs)?;
     let list = List::new(scope, found, by_label, &files)?;
-    dx_atomic_fs::write_atomic(target, list.to_string().as_bytes())
+    dx_atomic_fs::write_user_file(target, list.to_string().as_bytes())
         .map_err(|error| format!("cannot write {}: {error}", target.display()))?;
     Ok(format!("wrote {}: {}", target.display(), list.summary()))
 }

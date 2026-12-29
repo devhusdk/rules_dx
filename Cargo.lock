@@ -1999,6 +1999,7 @@ name = "dx_exec_sync"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "tempfile",
  "tracing",
 ]
 
@@ -2081,6 +2082,7 @@ dependencies = [
  "ring",
  "rustls",
  "rustls-webpki",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.20",
  "ureq",

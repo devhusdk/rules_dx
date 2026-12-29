@@ -31,7 +31,7 @@ fn copy_of_a_directory_names_the_source() {
 }
 
 #[test]
-fn write_atomic_all_writes_every_file_and_leaves_no_staging() {
+fn a_batch_writes_every_file_and_leaves_no_staging() {
     let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");
     let root = scratch.path();
     fs::write(root.join("old.txt"), "before").expect("seed");
@@ -46,7 +46,7 @@ fn write_atomic_all_writes_every_file_and_leaves_no_staging() {
         .iter()
         .map(|path| (path.as_path(), path.as_os_str().as_encoded_bytes()))
         .collect();
-    write_atomic_all(&files).expect("write all");
+    write_dx_files(&files).expect("write all");
     for &(path, content) in &files {
         assert_eq!(fs::read(path).expect("read"), content);
     }
@@ -58,18 +58,18 @@ fn write_atomic_all_writes_every_file_and_leaves_no_staging() {
             "{dir}"
         );
     }
-    write_atomic_all(&[]).expect("nothing to write");
+    write_dx_files(&[]).expect("nothing to write");
 }
 
 #[test]
-fn write_atomic_all_names_the_file_it_cannot_write() {
+fn a_batch_names_the_file_it_cannot_write() {
     let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");
     let blocker = scratch.path().join("file");
     fs::write(&blocker, "x").expect("seed");
     let bad = blocker.join("under");
     let good = scratch.path().join("good");
     let (path, _error) =
-        write_atomic_all(&[(&good, b"g"), (&bad, b"b")]).expect_err("parent is a file");
+        write_dx_files(&[(&good, b"g"), (&bad, b"b")]).expect_err("parent is a file");
     assert_eq!(path, bad);
     assert!(!good.exists(), "nothing lands when staging fails");
 }
@@ -80,13 +80,32 @@ fn a_failed_rename_leaves_the_earlier_files_written_and_holds_tells_them_apart()
     let [first, taken, last] = ["first", "taken", "last"].map(|name| scratch.path().join(name));
     fs::create_dir_all(taken.join("kept")).expect("directory in the way");
     let files: [(&Path, &[u8]); 3] = [(&first, b"1"), (&taken, b"2"), (&last, b"3")];
-    let (path, _error) = write_atomic_all(&files).expect_err("a directory is in the way");
+    let (path, _error) = write_dx_files(&files).expect_err("a directory is in the way");
     assert_eq!(path, taken);
     assert_eq!(
         files.map(|(at, content)| holds(at, content)),
         [true, false, false]
     );
     assert!(!holds(&first, b"other"));
+}
+
+#[cfg(unix)]
+#[test]
+fn user_writes_go_through_links_and_name_the_path_the_caller_gave() {
+    let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");
+    let root = scratch.path();
+    fs::create_dir_all(root.join("kept")).expect("directory in the way");
+    fs::write(root.join("real"), "old").expect("seed");
+    let [link, stuck] = ["link", "stuck"].map(|name| root.join(name));
+    std::os::unix::fs::symlink("real", &link).expect("link");
+    std::os::unix::fs::symlink("kept", &stuck).expect("link");
+    write_user_files(&[(&link, b"new")]).expect("write all");
+    assert_eq!(fs::read(root.join("real")).expect("read"), b"new");
+    write_user_file(&link, b"newer").expect("write");
+    assert_eq!(fs::read(root.join("real")).expect("read"), b"newer");
+    assert!(fs::symlink_metadata(&link).expect("stat").is_symlink());
+    let (path, _error) = write_user_files(&[(&stuck, b"x")]).expect_err("a directory");
+    assert_eq!(path, stuck);
 }
 
 #[test]
@@ -136,7 +155,7 @@ fn staged_file_commit_replaces_dest() {
     use std::io::Write as _;
     let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");
     let dest = scratch.path().join("out").join("a.bin");
-    write_atomic(&dest, b"old").expect("seed");
+    write_dx_file(&dest, b"old").expect("seed");
     let mut staged = StagedFile::create(&dest).expect("stage");
     staged.file_mut().write_all(b"new").expect("write");
     assert_eq!(fs::read(&dest).expect("read"), b"old");
@@ -217,7 +236,7 @@ fn writes_and_overwrites_without_stray_staging_files() {
         fs::read(&nested).map_err(|error| error.kind()),
         Err(io::ErrorKind::NotFound)
     );
-    write_atomic(&nested, b"hello\n").expect("write");
+    write_dx_file(&nested, b"hello\n").expect("write");
     assert_eq!(fs::read(&nested).expect("read back"), b"hello\n");
     let entries: Vec<_> = fs::read_dir(dir.join("sub"))
         .expect("list target dir")
@@ -230,7 +249,7 @@ fn writes_and_overwrites_without_stray_staging_files() {
         })
         .collect();
     assert_eq!(entries, vec!["a.txt".to_owned()]);
-    write_atomic(&nested, b"updated\n").expect("overwrite");
+    write_dx_file(&nested, b"updated\n").expect("overwrite");
     assert_eq!(fs::read(&nested).expect("read overwrite"), b"updated\n");
     let after: Vec<_> = fs::read_dir(dir.join("sub"))
         .expect("list target dir after overwrite")
@@ -250,7 +269,7 @@ fn writes_and_overwrites_without_stray_staging_files() {
 fn creates_parent_directories() {
     let scratch = dx_test_scratch::tempdir("dx-atomic-fs-parents-");
     let nested = scratch.path().join("a").join("b").join("c.txt");
-    write_atomic(&nested, b"deep\n").expect("deep write");
+    write_dx_file(&nested, b"deep\n").expect("deep write");
     assert_eq!(fs::read(&nested).expect("deep read"), b"deep\n");
     scratch.close().expect("cleanup");
 }
@@ -259,7 +278,7 @@ fn creates_parent_directories() {
 fn bare_name_stages_in_current_directory() {
     if env::var_os("DX_ATOMIC_FS_BARE_CHILD").is_some() {
         let bare = PathBuf::from("dx-atomic-fs-bare-tmp.txt");
-        write_atomic(&bare, b"bare\n").expect("bare write");
+        write_dx_file(&bare, b"bare\n").expect("bare write");
         assert_eq!(fs::read(&bare).expect("bare read"), b"bare\n");
         fs::remove_file(&bare).expect("bare cleanup");
         fs::write("dx-atomic-fs-bare-child-ok", b"ok").expect("sentinel");
@@ -292,9 +311,9 @@ fn preserves_existing_mode_on_overwrite() {
         use std::os::unix::fs::PermissionsExt as _;
         let scratch = dx_test_scratch::tempdir("dx-atomic-fs-mode-");
         let executable = scratch.path().join("run.sh");
-        write_atomic(&executable, b"echo hi\n").expect("create executable");
+        write_dx_file(&executable, b"echo hi\n").expect("create executable");
         chmod(&executable, 0o755);
-        write_atomic(&executable, b"echo updated\n").expect("overwrite executable");
+        write_dx_file(&executable, b"echo updated\n").expect("overwrite executable");
         assert_eq!(fs::read(&executable).expect("read back"), b"echo updated\n");
         assert_eq!(
             fs::metadata(&executable)
@@ -305,9 +324,9 @@ fn preserves_existing_mode_on_overwrite() {
             0o755
         );
         let private = scratch.path().join("secret.txt");
-        write_atomic(&private, b"secret\n").expect("create private");
+        write_dx_file(&private, b"secret\n").expect("create private");
         chmod(&private, 0o600);
-        write_atomic(&private, b"rotated\n").expect("overwrite private");
+        write_dx_file(&private, b"rotated\n").expect("overwrite private");
         assert_eq!(fs::read(&private).expect("read back"), b"rotated\n");
         assert_eq!(
             fs::metadata(&private)
@@ -318,8 +337,8 @@ fn preserves_existing_mode_on_overwrite() {
             0o600
         );
         let crlf = scratch.path().join("crlf.txt");
-        write_atomic(&crlf, b"line\r\n").expect("create crlf");
-        write_atomic(&crlf, b"updated\r\n").expect("overwrite crlf");
+        write_dx_file(&crlf, b"line\r\n").expect("create crlf");
+        write_dx_file(&crlf, b"updated\r\n").expect("overwrite crlf");
         assert_eq!(fs::read(&crlf).expect("read back"), b"updated\r\n");
         scratch.close().expect("cleanup");
     }
@@ -341,11 +360,11 @@ fn copies_replace_the_destination() {
 fn round_trips_bytes() {
     let scratch = dx_test_scratch::tempdir("dx-atomic-fs-bytes-");
     let target = scratch.path().join("roundtrip.txt");
-    write_atomic(&target, b"hello\n").expect("write");
+    write_dx_file(&target, b"hello\n").expect("write");
     assert_eq!(fs::read(&target).expect("read back"), b"hello\n");
-    write_atomic(&target, b"updated\r\n").expect("overwrite crlf");
+    write_dx_file(&target, b"updated\r\n").expect("overwrite crlf");
     assert_eq!(fs::read(&target).expect("read back"), b"updated\r\n");
-    write_atomic(&target, b"no-newline").expect("overwrite bare");
+    write_dx_file(&target, b"no-newline").expect("overwrite bare");
     assert_eq!(fs::read(&target).expect("read back"), b"no-newline");
     scratch.close().expect("cleanup");
 }
@@ -380,8 +399,8 @@ fn writes_into_a_directory_it_cannot_read() {
     chmod(&dir, 0o300);
     dx_test_scratch::obey_permissions();
     let target = dir.join("out.txt");
-    let first = write_atomic(&target, b"first\n");
-    let second = write_atomic(&target, b"second\n");
+    let first = write_dx_file(&target, b"first\n");
+    let second = write_dx_file(&target, b"second\n");
     chmod(&dir, 0o755);
     first.expect("create in write-only dir");
     second.expect("replace in write-only dir");
@@ -475,7 +494,7 @@ fn a_very_long_file_name_still_writes() {
     let scratch = dx_test_scratch::tempdir("dx-atomic-fs-long-name-");
     let dir = scratch.path().to_path_buf();
     let target = dir.join("n".repeat(250));
-    write_atomic(&target, b"x").expect("write");
+    write_dx_file(&target, b"x").expect("write");
     assert_eq!(fs::read(&target).expect("read"), b"x");
 }
 
@@ -617,23 +636,27 @@ fn copy_errors_name_the_missing_source() {
     scratch.close().expect("cleanup");
 }
 
-const WRITERS: [&str; 6] = [
-    "write_atomic",
+const WRITERS: [&str; 8] = [
+    "write_dx_file",
     "write_scratch",
     "copy_atomic",
     "copy_scratch",
     "StagedFile::create",
-    "write_atomic_all",
+    "write_dx_files",
+    "write_user_file",
+    "write_user_files",
 ];
 
-fn write_failures(source: &Path, target: &Path) -> [io::Error; 6] {
+fn write_failures(source: &Path, target: &Path) -> [io::Error; 8] {
     [
-        write_atomic(target, b"x"),
+        write_dx_file(target, b"x"),
         write_scratch(target, b"x"),
         copy_atomic(source, target),
         copy_scratch(source, target),
         StagedFile::create(target).map(drop),
-        write_atomic_all(&[(target, b"x")]).map_err(|(_, error)| error),
+        write_dx_files(&[(target, b"x")]).map_err(|(_, error)| error),
+        write_user_file(target, b"x"),
+        write_user_files(&[(target, b"x")]).map_err(|(_, error)| error),
     ]
     .map(|outcome| outcome.expect_err("the write must fail"))
 }

@@ -132,7 +132,7 @@ impl Plugin {
 }
 
 pub trait Runner {
-    fn aquery(&self, expr: &str) -> Result<String, DxError>;
+    fn aquery(&self, expr: &str, universe: &[String]) -> Result<String, DxError>;
     fn build(&self, labels: &[String]) -> Result<Vec<PathBuf>, DxError>;
     fn build_label(&self, label: &str) -> Result<Vec<PathBuf>, DxError>;
     fn execution_root(&self) -> Result<PathBuf, DxError>;
@@ -339,7 +339,7 @@ fn write_state(
     let mut text =
         serde_json::to_string_pretty(&state).map_err(|error| DxError::infra(error.to_string()))?;
     text.push('\n');
-    dx_atomic_fs::write_atomic(path, text.as_bytes())
+    dx_atomic_fs::write_dx_file(path, text.as_bytes())
         .map_err(|error| DxError::from_io(format!("writing {STATE_FILE}: {error}"), &error))
 }
 
@@ -428,7 +428,14 @@ mod tests {
     }
 
     impl Runner for Fake {
-        fn aquery(&self, _expr: &str) -> Result<String, DxError> {
+        fn aquery(&self, _expr: &str, universe: &[String]) -> Result<String, DxError> {
+            for (label, built) in &self.groups {
+                if let Err(message) = built
+                    && !universe.contains(&format!("-{label}"))
+                {
+                    return Err(DxError::failure(*message));
+                }
+            }
             Ok(self.aquery.clone())
         }
 
@@ -465,7 +472,7 @@ mod tests {
 
     #[cfg(unix)]
     impl Runner for RustRunner {
-        fn aquery(&self, _expr: &str) -> Result<String, DxError> {
+        fn aquery(&self, _expr: &str, _universe: &[String]) -> Result<String, DxError> {
             Ok(String::new())
         }
 
@@ -652,6 +659,23 @@ mod tests {
         let arguments: Vec<Vec<String>> =
             entries.into_iter().map(|entry| entry.arguments).collect();
         assert_eq!(arguments, [["clang", "-DX=1", "-c", "a.cc"]]);
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn cc_database_leaves_out_a_test_suite_that_bazel_cannot_analyse() {
+        let scratch = dx_test_scratch::tempdir("dx-ide-cc-suite-");
+        let root = scratch.path();
+        let mut runner = cc_runner(root);
+        runner.groups = Groups::from([(
+            "//app:suite",
+            Err("target '//lib:private_test' is not visible from target '//app:suite'"),
+        )]);
+        assert_eq!(refresh(root, &["cc"], &runner).expect("refresh").failed, []);
+        assert!(
+            root.join(".cache/dx/ide/cc/compile_commands.json")
+                .is_file()
+        );
         scratch.close().expect("cleanup");
     }
 

@@ -128,7 +128,7 @@ fn text(path: &Path, bytes: Vec<u8>) -> Result<String, Error> {
 }
 
 fn write(path: &Path, bytes: &[u8]) -> Result<(), Error> {
-    dx_atomic_fs::write_atomic(path, bytes)
+    dx_atomic_fs::write_user_file(path, bytes)
         .map_err(|error| Error::new(format!("{}: {error}", path.display())))
 }
 

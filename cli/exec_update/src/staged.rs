@@ -342,7 +342,7 @@ pub(super) fn write_outputs(workspace: &Path, differing: Vec<Differing>) -> Resu
         .iter()
         .map(|(path, bytes, _)| (path.as_path(), bytes.as_slice()))
         .collect();
-    dx_atomic_fs::write_atomic_all(&batch).map_err(|(failed, error)| {
+    dx_atomic_fs::write_user_files(&batch).map_err(|(failed, error)| {
         let rel = targets
             .iter()
             .find(|(path, _, _)| *path == failed)

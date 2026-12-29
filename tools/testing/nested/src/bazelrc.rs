@@ -90,7 +90,6 @@ pub fn bazelrc(config: &Config, repository_cache: &Path) -> String {
                 ),
             ]);
             text.push_str("common --repo_contents_cache_gc_idle_delay=1s\n");
-            text.push_str("common --experimental_repository_cache_gc_idle_delay=1s\n");
         }
         None => text.push_str("common --disk_cache=\n"),
     }

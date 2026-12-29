@@ -12,8 +12,8 @@ use dx_exec_core::common::{
 };
 use dx_exec_core::failure::{error_event_of, report_target_failure};
 use dx_output::{
-    Excerpt, FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started,
-    notice_event, with_correlation,
+    Excerpt, FinishedCounts, NoticeEvent, OutputMode, SkippedTargets, command_finished,
+    command_started, notice_event, skipped_event, with_correlation,
 };
 use dx_plan::args::{BuildMode, Command, DX_BUILD_MODE_ENV, Invocation, resolve_build_mode};
 use dx_plan::plan::quality;
@@ -114,6 +114,24 @@ impl Session<'_, '_> {
             dx_output::write_stderr(self.err, format_args!("{}\n", notice.message));
         }
         Ok(())
+    }
+
+    fn skipped(&mut self, label: &str, correlation: &str) -> Result<(), i32> {
+        let notice = NoticeEvent::info(
+            NoticeCode::TargetsSkipped,
+            format!("skipped {label}: incompatible with this platform"),
+        );
+        if !self.json() {
+            return self.note(&notice, correlation);
+        }
+        let groups = [SkippedTargets {
+            labels: vec![label.to_owned()],
+            reason: None,
+        }];
+        emit_built(
+            self.out,
+            skipped_event(&notice, &groups).and_then(|event| with_correlation(event, correlation)),
+        )
     }
 
     fn artifact_notes(
@@ -245,7 +263,7 @@ pub fn execute_deploy(invocation: &Invocation, env: Env<'_>) -> i32 {
     match target {
         DeployTarget::Label(label) => session
             .start()
-            .and_then(|()| deploy_one(&mut session, &label)),
+            .and_then(|()| deploy_one(&mut session, &label, false)),
         DeployTarget::Release(pattern) => dry_run_release(&mut session, &pattern),
     }
     .map_or_else(|exit| exit, |code| session.finish(code))
@@ -280,7 +298,7 @@ fn dry_run_release(session: &mut Session<'_, '_>, pattern: &str) -> Result<i32, 
     }
     let mut status = 0i32;
     for label in &found.labels {
-        let code = deploy_one(session, label)?;
+        let code = deploy_one(session, label, true)?;
         if status == 0i32 {
             status = code;
         }
@@ -307,7 +325,7 @@ fn dry_run_release(session: &mut Session<'_, '_>, pattern: &str) -> Result<i32, 
     Ok(status)
 }
 
-fn deploy_one(session: &mut Session<'_, '_>, label: &str) -> Result<i32, i32> {
+fn deploy_one(session: &mut Session<'_, '_>, label: &str, in_release: bool) -> Result<i32, i32> {
     let invocation = session.invocation;
     let command = invocation.command.name();
     let correlation = target_correlation(command, label);
@@ -325,6 +343,9 @@ fn deploy_one(session: &mut Session<'_, '_>, label: &str) -> Result<i32, i32> {
         &invocation.bazel_startup_options,
     ) {
         Ok(info) => info,
+        Err(ResolveError::Incompatible { .. }) if in_release => {
+            return session.skipped(label, &correlation).map(|()| 0);
+        }
         Err(error) => return failed(session, &Failure::resolve(&error)),
     };
     let build_mode = deploy_build_mode(invocation, &info.build_mode_raw);

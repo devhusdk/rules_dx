@@ -44,5 +44,4 @@ cc_library(
     srcs = ["src/twice.c"],
     hdrs = ["src/headers/twice.h"],
     includes = ["src/headers"],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
 )

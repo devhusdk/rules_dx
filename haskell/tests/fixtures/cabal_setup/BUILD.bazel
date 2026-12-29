@@ -34,7 +34,7 @@ haskell_cabal_library(
         "greeting.cabal",
     ],
     haddock = False,
-    target_compatible_with = HASKELL_COMPATIBLE_WITH + except_on(["@platforms//os:windows"]),
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
     version = "1",
     deps = [
         ":mtl",

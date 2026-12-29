@@ -42,13 +42,11 @@ ocaml_dune_runs_dx_test(
 
 ocaml_dune_compiler_headers_test(
     name = "farewell_compiler_headers_test",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":farewell",
 )
 
 ocaml_dune_ignores_coverage_test(
     name = "farewell_ignores_coverage_test",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":farewell",
 )
 
@@ -87,7 +85,6 @@ rebuilt_identical_test(
         "cc",
         "coreutils",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
     targets = [":greet"],
 )
 

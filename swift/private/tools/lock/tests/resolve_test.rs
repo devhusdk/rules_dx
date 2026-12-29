@@ -1063,6 +1063,39 @@ let package = Package(
     }
 
     #[test]
+    fn resources_are_recorded_below_the_package_by_their_rule() {
+        let root = Path::new("/pkg");
+        let cases = [
+            (serde_json::json!({"name": "A"}), Ok(serde_json::json!({}))),
+            (
+                serde_json::json!({"name": "A", "resources": [
+                    {"path": "/pkg/Sources/A/b.txt", "rule": {"process": {}}},
+                    {"path": "/pkg/Sources/A/a.txt", "rule": {"process": {"localization": "en"}}},
+                    {"path": "/pkg/Sources/A/Kept", "rule": {"copy": {}}},
+                ]}),
+                Ok(serde_json::json!({
+                    "copied_resources": ["Sources/A/Kept"],
+                    "resources": ["Sources/A/a.txt", "Sources/A/b.txt"],
+                })),
+            ),
+            (
+                serde_json::json!({"name": "A", "resources": [{"path": "/other/a", "rule": {"copy": {}}}]}),
+                Err("target A has a resource outside its package: /other/a"),
+            ),
+            (
+                serde_json::json!({"name": "A", "resources": [{"path": "/pkg/a", "rule": {"embed_in_code": {}}}]}),
+                Err("target A uses the resource rule embed_in_code"),
+            ),
+        ];
+        for (target, expected) in cases {
+            assert_eq!(
+                swift_lock::resources(&target, root).map(serde_json::Value::Object),
+                expected.map_err(str::to_owned),
+            );
+        }
+    }
+
+    #[test]
     fn a_product_depending_on_a_macro_target_is_skipped() {
         let value = described(
             r#"[{"name": "Lib", "targets": ["Lib"], "type": {"library": ["automatic"]}},

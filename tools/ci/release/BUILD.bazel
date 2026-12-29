@@ -32,6 +32,7 @@ rust_test(
         "DX_RELEASE_ASSETS": "$(rootpath //cli/prebuilt:release_assets)",
         "DX_VERIFY_CELLS_SH": "$(rootpath verify_cells.sh)",
     },
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",

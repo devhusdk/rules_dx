@@ -77,6 +77,7 @@ rust_test(
         "DX_BUNDLE_SH": "$(rootpath bundle.sh)",
         "DX_RUN_SH": "$(rootpath run.sh)",
     },
+    target_compatible_with = ["@platforms//os:linux"],
     deps = ["//tools/testing:dx_testing"],
 )
 

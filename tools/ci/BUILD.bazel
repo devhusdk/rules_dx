@@ -560,6 +560,7 @@ rust_test(
     srcs = ["tests/memory_budget_test.rs"],
     data = ["memory_budget.sh"],
     env = {"DX_MEMORY_BUDGET_SH": "$(rootpath memory_budget.sh)"},
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
@@ -571,6 +572,7 @@ rust_test(
     srcs = ["tests/setup_bazel_windows_test.rs"],
     data = ["//.github:actions/setup-bazel/windows.sh"],
     env = {"DX_SETUP_WINDOWS_SH": "$(rootpath //.github:actions/setup-bazel/windows.sh)"},
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",

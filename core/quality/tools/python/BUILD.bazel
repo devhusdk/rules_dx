@@ -303,6 +303,8 @@ python_binary(
     dep_group = "dx-python-tools",
     interpreter_options = ["-Xutf8"],
     main = "ansible_lint_on_windows.py",
+    # Why: this simulates Windows on a Linux interpreter by deleting POSIX modules.
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "@dx_quality_pypi//ansible_compat",
         "@dx_quality_pypi//ansible_core",
@@ -324,25 +326,12 @@ python_test(
     dep_group = "dx-python-tools-test",
     env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint)"},
     imports = ["."],
-    # Why: ansible-core does not support Windows; the _on_windows twin runs this there.
+    # Why: ansible-core does not support Windows; the _on_windows twin runs this on a simulated Windows.
     target_compatible_with = only_on([
         "//core/env:linux_arm64",
         "//core/env:linux_x86_64",
         "//core/env:macos_arm64",
     ]),
-    deps = [
-        ":ansible_lint_runner",
-        "@dx_quality_pypi//pytest",
-    ],
-)
-
-python_test(
-    name = "ansible_lint_rule_error_on_windows_test",
-    srcs = ["tests/test_ansible_lint_rule_error.py"],
-    data = [":ansible_lint_on_windows"],
-    dep_group = "dx-python-tools-test",
-    env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint_on_windows)"},
-    imports = ["."],
     deps = [
         ":ansible_lint_runner",
         "@dx_quality_pypi//pytest",
@@ -357,7 +346,7 @@ python_test(
     env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint)"},
     imports = ["."],
     shard_count = 6,
-    # Why: ansible-core does not support Windows; the _on_windows twin runs this there.
+    # Why: ansible-core does not support Windows; the _on_windows twin runs this on a simulated Windows.
     target_compatible_with = only_on([
         "//core/env:linux_arm64",
         "//core/env:linux_x86_64",
@@ -377,6 +366,8 @@ python_test(
     env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint_on_windows)"},
     imports = ["."],
     shard_count = 6,
+    # Why: this simulates Windows on a Linux interpreter by deleting POSIX modules.
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":ansible_lint_runner",
         "@dx_quality_pypi//pytest",

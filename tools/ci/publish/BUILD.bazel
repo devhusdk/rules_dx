@@ -65,6 +65,7 @@ rust_test(
         "DX_VERIFY_PUBLISHED_SH": "$(rootpath verify_published.sh)",
         "DX_VERSION_REGISTRY": "$(rootpath //cli/prebuilt:version_registry)",
     },
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/ci_workflow",

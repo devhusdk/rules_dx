@@ -156,7 +156,11 @@ const LINUX_FLAGS: [Flag; 4] = [
     ),
 ];
 
-const BUILD_PROFILES: [Flag; 6] = [
+const BUILD_PROFILES: [Flag; 7] = [
+    (
+        "build --noexperimental_merged_skyframe_analysis_execution",
+        "Analyze every target before running actions, so a build with nothing to do is faster in a large repository.",
+    ),
     (
         "build --host_compilation_mode=fastbuild",
         "Build host tools without optimization.",

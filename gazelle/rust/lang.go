@@ -1079,6 +1079,7 @@ func adoptExistingNames(args language.GenerateArgs, defaults crateDefaults, gen 
 			result.renamed[old] = r.Name()
 		}
 	}
+	testRivals := make(map[*rule.Rule][]*rule.Rule)
 	for _, r := range gen {
 		if r.Kind() != testKind {
 			continue
@@ -1100,9 +1101,12 @@ func adoptExistingNames(args language.GenerateArgs, defaults crateDefaults, gen 
 		if crate != nil {
 			owner = crate.AttrString("crate_root")
 		}
-		result.addRivals(file, testKind, r.Name(), slices.Concat(owners.Of(owner), owners.OfCrate(of)), func(existing *rule.Rule) bool {
+		rivals := result.addRivals(file, testKind, r.Name(), slices.Concat(owners.Of(owner), owners.OfCrate(of)), func(existing *rule.Rule) bool {
 			return byCrate(existing) || hasCrateRoot(file.Pkg, existing, owner)
 		})
+		if len(rivals) > 0 {
+			testRivals[r] = rivals
+		}
 		if root != "" {
 			if !adopt(r, byRoot) && (of == "" || !adopt(r, byCrate)) {
 				adopt(r, func(existing *rule.Rule) bool {
@@ -1124,6 +1128,13 @@ func adoptExistingNames(args language.GenerateArgs, defaults crateDefaults, gen 
 		adopt(r, func(existing *rule.Rule) bool {
 			return existing.Attr("crate") == nil && byRoot(existing) && (existing.Name() == r.Name() || names[effectiveCrateName(existing)])
 		})
+	}
+	for test, rivals := range testRivals {
+		if !result.adopted[test] {
+			for _, rival := range rivals {
+				delete(result.rivals, rival)
+			}
+		}
 	}
 	return result
 }

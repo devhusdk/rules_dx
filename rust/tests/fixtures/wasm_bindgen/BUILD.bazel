@@ -186,6 +186,15 @@ javascript_test(
     runner = "node",
 )
 
+javascript_test(
+    name = "wasm_nodejs_import_test",
+    srcs = ["wasm_nodejs.test.js"],
+    data = [":wasm_hello_nodejs_js"],
+    main = "wasm_nodejs.test.js",
+    package_json = "//:package_json",
+    runner = "node",
+)
+
 genrule(
     name = "wasm_nodejs_types",
     srcs = [":wasm_hello_nodejs"],

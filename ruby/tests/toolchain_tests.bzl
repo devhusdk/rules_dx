@@ -10,6 +10,7 @@ load("//core:failure_test.bzl", "failure_test_rule")
 load("//core:platform_analysistest.bzl", "platform_actions_test", "platform_analysistest")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests", "starlark_test", "target_test")
+load("//ruby:defs.bzl", "ruby_binary", "ruby_test")
 load("//tools/testing:analysis_actions.bzl", "single_action")
 
 visibility("private")
@@ -416,3 +417,35 @@ def ruby_crlf_tests(name, size):
         mode = "execution",
         file_line_endings = {"@rules_ruby//ruby/private/binary:binary.cmd.tpl": "crlf"},
     )
+
+def _target_interpreter_impl(ctx):
+    env = analysistest.begin(ctx)
+    files = analysistest.target_under_test(env)[DefaultInfo].default_runfiles.files.to_list()
+    interpreters = [file.path for file in files if file.path.endswith("/dist/bin/ruby")]
+    asserts.equals(env, 1, len(interpreters), "the runfiles hold these interpreters: %s" % interpreters)
+    for path in interpreters:
+        asserts.true(env, "arm64_linux/" in path, "not the interpreter of the target platform: " + path)
+    return analysistest.end(env)
+
+_target_interpreter_test = platform_analysistest(_target_interpreter_impl, config_settings = _for_platform(Label("//tools/platforms:linux_arm64")))
+
+def ruby_target_interpreter_tests(name, size):
+    """Asserts a program built for another platform carries the Ruby of that platform."""
+    write_file(
+        name = name + "_main",
+        out = name + "_main.rb",
+        content = ["# frozen_string_literal: true", ""],
+        tags = ["manual"],
+    )
+    for kind, rule in [("binary", ruby_binary), ("test", ruby_test)]:
+        rule(
+            name = "%s_%s_subject" % (name, kind),
+            srcs = [name + "_main.rb"],
+            main = name + "_main.rb",
+            tags = ["manual"],
+        )
+        _target_interpreter_test(
+            name = "%s_%s_test" % (name, kind),
+            target_under_test = "%s_%s_subject" % (name, kind),
+            size = size,
+        )

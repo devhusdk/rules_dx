@@ -6,6 +6,11 @@ toolchain_type(
     visibility = ["//visibility:public"],
 )
 
+toolchain_type(
+    name = "runtime_toolchain_type",
+    visibility = ["//visibility:public"],
+)
+
 exports_files([
     "README.md",
     "defs.bzl",

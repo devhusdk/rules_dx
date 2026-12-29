@@ -7,7 +7,7 @@ load("//core:rlocation.bzl", "rlocation_path")
 
 visibility(["//ruby/..."])
 
-_TOOLCHAIN_TYPE = "@rules_ruby//ruby:toolchain_type"
+_TOOLCHAIN_TYPE = "@rules_ruby//ruby:runtime_toolchain_type"
 
 _TEST_FOLDERS = ["spec", "test"]
 

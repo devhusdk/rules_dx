@@ -1,5 +1,5 @@
 Upstream: held (hermeticbuild/hermetic-llvm)
-Why: A runtime is built for a runtime platform instead of the consumer platform label. `@llvm//toolchain/runtimes/platforms` declares one platform per set of values of the constraint settings the runtimes read (CPU, OS, libc, C++ standard library, PIE, FPU, Linux kernel, Windows ABI and CRT, WASI variant), generated from the llvm platform list plus the bare CPU and OS of each supported target, and the runtime transition maps a consumer to the one with the same value of each. Consumers of platforms that differ only in other constraints, such as the host platform, share each runtime, while a platform with another libc still gets its own. A platform that matches none keeps its own label (upstream: held (hermeticbuild/hermetic-llvm))
+Why: A runtime is built for a runtime platform instead of the consumer platform label. `@llvm//toolchain/runtimes/platforms` declares one platform per set of values of the constraint settings the runtimes read (CPU, OS, libc, C++ standard library, FPU, Linux kernel, Windows ABI and CRT, WASI variant), generated from the llvm platform list plus the bare CPU and OS of each supported target, and the runtime transition maps a consumer to the one with the same value of each. Consumers of platforms that differ only in other constraints, such as the host platform, share each runtime, and so do the platforms of the MinGW ABIs (`unconstrained`, `gnu` and `gnullvm`), which have one target triple and build the same runtimes, while a platform with another libc or the MSVC ABI still gets its own. A platform that matches none keeps its own label (upstream: held (hermeticbuild/hermetic-llvm))
 A runtime is built for a runtime platform that names only the constraints runtimes read, so consumers of platforms that differ only in other constraints share each runtime.
 
 diff --git a/platforms/declare_platforms.bzl b/platforms/declare_platforms.bzl
@@ -215,22 +215,24 @@ new file mode 100644
 index 0000000..3cca282
 --- /dev/null
 +++ b/toolchain/runtimes/runtime_platforms.bzl
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,89 @@
 +"""Declares one runtime platform per set of the constraints a runtime reads, so that consumer platforms that differ only in other constraints share each runtime."""
 +
 +load("//constraints/cxxstdlib:cxxstdlib_versions.bzl", "DEFAULT_CXXSTDLIB")
-+load("//constraints/windows/abi:abis.bzl", "WINDOWS_DEFAULT_ABI")
++load("//constraints/windows/abi:abis.bzl", "WINDOWS_DEFAULT_ABI", "WINDOWS_MINGW_COMPATIBLE_ABIS")
 +load("//platforms:common.bzl", "SUPPORTED_TARGETS")
 +load("//platforms:declare_platforms.bzl", "platform_constraints")
 +
 +_CPU = "@platforms//cpu"
 +_OS = "@platforms//os"
++_WINDOWS_ABI = "//constraints/windows/abi"
 +
 +# Every constraint setting that the runtimes and the toolchains that build
 +# them read, with its default value, or None when it has none. A runtime
 +# platform names a value for each of them, so it only stands in for a consumer
 +# platform with the same value of each; a wrong default here only stops some
-+# consumers from sharing a runtime.
++# consumers from sharing a runtime. PIE is left out: it only selects the flag
++# that links a static executable, and no runtime is one.
 +_SETTINGS = {
 +    _CPU: None,
 +    _OS: None,
@@ -238,19 +240,21 @@ index 0000000..3cca282
 +    "//constraints/fpu": "neon",
 +    "//constraints/kernel/linux": "unconstrained",
 +    "//constraints/libc": "unconstrained",
-+    "//constraints/pie": "unset",
 +    "//constraints/wasi": "p1",
-+    "//constraints/windows/abi": WINDOWS_DEFAULT_ABI,
++    _WINDOWS_ABI: WINDOWS_DEFAULT_ABI,
 +    "//constraints/windows/crt": "ucrt",
 +}
 +
 +def _settings_values(constraints):
++    """Returns the value of each setting; the MinGW ABIs build the same runtimes, so all of them become the default ABI."""
 +    values = dict(_SETTINGS)
 +    for constraint in constraints:
 +        setting, _, value = constraint.rpartition(":")
 +        if setting not in values:
 +            fail("{} is a constraint of a setting the runtime platforms do not know".format(constraint))
 +        values[setting] = value
++    if values[_WINDOWS_ABI] in WINDOWS_MINGW_COMPATIBLE_ABIS:
++        values[_WINDOWS_ABI] = WINDOWS_DEFAULT_ABI
 +    return values
 +
 +def _runtime_platforms():
@@ -286,14 +290,16 @@ index 0000000..3cca282
 +        )
 +
 +def consumer_constraints():
-+    """Returns a select of the constraint values a consumer platform has of those a runtime platform names."""
++    """Returns a select of the constraint values of the runtime platform that a consumer platform shares."""
 +    values = {}
 +    for settings in _RUNTIME_PLATFORMS.values():
 +        for setting, value in settings.items():
-+            values.setdefault(setting, {})[value] = None
++            values.setdefault(setting, {})[value] = value
++    for abi in WINDOWS_MINGW_COMPATIBLE_ABIS:
++        values[_WINDOWS_ABI][str(Label("{}:{}".format(_WINDOWS_ABI, abi)))] = str(Label("{}:{}".format(_WINDOWS_ABI, WINDOWS_DEFAULT_ABI)))
 +    result = []
 +    for setting in _SETTINGS:
-+        result = result + select({Label(value): [value] for value in values[setting]} | {"//conditions:default": []})
++        result = result + select({Label(value): [named] for value, named in values[setting].items()} | {"//conditions:default": []})
 +    return result
 +
 +def runtime_platform(constraints):

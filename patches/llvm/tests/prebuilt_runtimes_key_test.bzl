@@ -30,6 +30,10 @@ def _key_test_impl(ctx):
         prebuilt_runtimes_key("1.0", "20.1", ["@@ -1 +1 @@\n+ \"@@//cc:a\"\n", "+b\n"]),
     ]:
         asserts.false(env, other == root, "{} keys like {}".format(other, root))
+    for diff in ["diff --git a/f b/f\n--- a/f\n+++ b/f\n+b\n", "--- a/f\n+++ b/f\n+b\n"]:
+        plain = prebuilt_runtimes_key("1.0", "20.1", [diff])
+        asserts.equals(env, plain, prebuilt_runtimes_key("1.0", "20.1", ["Upstream: held (a/b)\nWhy: c\n\n" + diff]))
+        asserts.false(env, plain == prebuilt_runtimes_key("1.0", "20.1", [diff + "Why: c\n"]), "text below the first file is left out")
     return unittest.end(env)
 
 key_test = unittest.make(_key_test_impl)

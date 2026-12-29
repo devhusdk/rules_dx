@@ -29,7 +29,7 @@ mod tests {
         Case {
             name: "outside a workspace",
             place: Place::Outside,
-            args: &[],
+            args: &["--workspace=."],
             exits: &[1, 2],
         },
         Case {

@@ -115,7 +115,7 @@ coverage_fixture(
 
 perl_test(
     name = "perl_probe_test",
-    srcs = ["perl_probe.t"],
+    srcs = ["t/perl_probe.t"],
 )
 
 zig_library(

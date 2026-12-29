@@ -67,7 +67,7 @@ func TestOCamlTargetsWithTheirOwnNames(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fixture.Rerun(t, composedByName()["ocaml"], tc.build, tc.steps...)
+			fixture.RerunAt(t, composedByName()["ocaml"], "test/demo", tc.build, tc.steps...)
 		})
 	}
 }
@@ -85,7 +85,7 @@ func TestDepsOfOCamlTargetsWithTheirOwnNames(t *testing.T) {
 	ui := build + module("ui", "view.ml")
 	unit := build + "ocaml_test(\n    name = \"unit\",\n    size = \"small\",\n    main = \"view_test.ml\",\n"
 	unnamed := build + "ocaml_test(\n    name = \"check\",\n    size = \"small\",\n"
-	plugin := "# gazelle:resolve ocaml Dynlink //pkg/demo:extra\n\n" + ui
+	plugin := "# gazelle:resolve ocaml Dynlink //test/demo:extra\n\n" + ui
 	preprocessed := ui + "    ppx = \"//tools:ppx\",\n"
 	base := map[string]string{"core.ml": "let tax = 1\n", "extra.ml": "let fee = 1\n"}
 	for _, tc := range []struct {
@@ -108,7 +108,7 @@ func TestDepsOfOCamlTargetsWithTheirOwnNames(t *testing.T) {
 		}
 		files := maps.Clone(base)
 		files[tc.file] = tc.source
-		notice := []string{tc.kind + ` "` + tc.target + `" in pkg/demo/BUILD.bazel lists :extra in deps, and none of its sources imports it; "dx check --apply pkg/demo" removes it, a "# keep" comment on the line keeps it`}
+		notice := []string{tc.kind + ` "` + tc.target + `" in test/demo/BUILD.bazel lists :extra in deps, and none of its sources imports it; "dx check --apply test/demo" removes it, a "# keep" comment on the line keeps it`}
 		for _, step := range []struct {
 			name, deps, want string
 			drop             bool
@@ -128,7 +128,7 @@ func TestDepsOfOCamlTargetsWithTheirOwnNames(t *testing.T) {
 				if step.drop {
 					t.Setenv(common.EnvDropDeps, "1")
 				}
-				fixture.Rerun(t, composedByName()["ocaml"], tc.build+step.deps+")\n", fixture.Step{
+				fixture.RerunAt(t, composedByName()["ocaml"], "test/demo", tc.build+step.deps+")\n", fixture.Step{
 					Write: files, Resolved: tc.build + step.want + ")\n", Notices: step.notices,
 				})
 			})

@@ -425,6 +425,34 @@ func vitestRefs(refs []ImportRef) []ImportRef {
 	return out
 }
 
+func CompileNpmManifest(args language.GenerateArgs, result language.GenerateResult) (language.GenerateResult, error) {
+	compiled, err := NamesTypeScriptEntry(args.Config, args.Rel)
+	if err != nil {
+		return result, err
+	}
+	pkg := result.Gen[len(result.Gen)-1]
+	if !compiled {
+		if ExistingRule(args.File, NpmManifestKind, compiledManifestName) != nil {
+			if existing := ExistingRule(args.File, pkg.Kind(), pkg.Name()); existing != nil {
+				existing.DelAttr("exclude_srcs_patterns")
+				existing.DelAttr("replace_prefixes")
+			}
+			result.Empty = append(result.Empty, rule.NewRule(NpmManifestKind, compiledManifestName))
+		}
+		return result, nil
+	}
+	srcs := pkg.AttrStrings("srcs")
+	srcs[slices.Index(srcs, npmManifestFile)] = ":" + compiledManifestName
+	pkg.SetAttr("srcs", srcs)
+	pkg.SetAttr("exclude_srcs_patterns", []string{npmManifestFile})
+	pkg.SetAttr("replace_prefixes", map[string]string{compiledManifestName + "/": ""})
+	manifest := rule.NewRule(NpmManifestKind, compiledManifestName)
+	manifest.SetAttr("src", npmManifestFile)
+	result.Gen = append(result.Gen, manifest)
+	result.Imports = append(result.Imports, WrapRefImportSet(nil))
+	return result, nil
+}
+
 func AddNpmPackage(result language.GenerateResult, kind, name string, libraries []string) language.GenerateResult {
 	slices.Sort(libraries)
 	srcs := []string{npmManifestFile}

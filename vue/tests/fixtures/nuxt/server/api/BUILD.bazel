@@ -1,0 +1,25 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//javascript:defs.bzl", "javascript_types_sources")
+load("//typescript:defs.bzl", "typescript_library")
+
+package(default_visibility = ["//vue/tests/fixtures/nuxt:__pkg__"])
+
+javascript_types_sources(
+    name = "types_srcs",
+    testonly = True,
+    data = ["hello.ts"],
+    visibility = ["//vue/tests/fixtures/nuxt:__pkg__"],
+)
+
+typescript_library(
+    name = "hello",
+    testonly = True,
+    srcs = ["hello.ts"],
+    isolated_typecheck = False,
+    tsconfig = "//vue/tests/fixtures/nuxt:server_tsconfig",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

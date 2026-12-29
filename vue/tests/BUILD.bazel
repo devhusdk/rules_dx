@@ -25,6 +25,7 @@ test_suite(
         "//vue/tests/fixtures/declarations:wrong_props_stdout_test",
         "//vue/tests/fixtures/nuxt:app_exit_test",
         "//vue/tests/fixtures/nuxt:nuxt_config_exit_test",
+        "//vue/tests/fixtures/nuxt:server_exit_test",
         "//vue/tests/fixtures/typecheck:ambient_exit_test",
         "//vue/tests/fixtures/typecheck:bad_exit_test",
         "//vue/tests/fixtures/typecheck:bad_stdout_test",

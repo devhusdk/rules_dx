@@ -17,6 +17,7 @@ javascript_framework_types(
         "tsconfig.json",
         "//app:types_srcs",
         "//app/lib:types_srcs",
+        "//server/api:types_srcs",
         "//shared:types_srcs",
     ],
     framework = "nuxt",
@@ -31,6 +32,14 @@ typescript_config(
     name = "tsconfig",
     src = "tsconfig.json",
     generated_types = ":framework_types",
+    visibility = ["//visibility:public"],
+    deps = [":node_modules/nuxt"],
+)
+
+typescript_config(
+    name = "server_tsconfig",
+    src = "framework_types.server.tsconfig.json",
+    generated_types = ":framework_types_server",
     visibility = ["//visibility:public"],
     deps = [":node_modules/nuxt"],
 )

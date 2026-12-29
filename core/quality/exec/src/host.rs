@@ -1,6 +1,8 @@
+use crate::server::Servers;
 use crate::spawn::{self, Output};
 use core::cell::RefCell;
 use core::time::Duration;
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::{self, BufRead, Write};
 use std::path::Path;
@@ -9,8 +11,32 @@ use std::thread;
 
 type Answer = io::Result<Option<Output>>;
 
+#[derive(Clone, Copy)]
+pub(crate) struct Call<'call> {
+    pub(crate) argv: &'call [OsString],
+    pub(crate) cwd: &'call Path,
+    pub(crate) env: &'call [(OsString, OsString)],
+    pub(crate) limit: Duration,
+    pub(crate) serve: bool,
+}
+
 pub(crate) trait Host {
-    fn call(&self, argv: &[OsString], cwd: &Path, limit: Duration) -> Answer;
+    fn call(&self, call: &Call<'_>) -> Answer;
+}
+
+pub(crate) struct Backends<'host> {
+    pub(crate) hosted: Option<&'host dyn Host>,
+    pub(crate) servers: Option<Servers<'host>>,
+}
+
+impl Host for Backends<'_> {
+    fn call(&self, call: &Call<'_>) -> Answer {
+        match (&self.servers, self.hosted) {
+            (Some(servers), _) if call.serve => servers.call(call),
+            (_, Some(hosted)) if !call.serve => hosted.call(&Call { env: &[], ..*call }),
+            _ => Ok(None),
+        }
+    }
 }
 
 pub(crate) struct Piped<W> {
@@ -38,19 +64,25 @@ impl<W: Write> Piped<W> {
 }
 
 impl<W: Write> Host for Piped<W> {
-    fn call(&self, argv: &[OsString], cwd: &Path, limit: Duration) -> Answer {
-        let words: Option<Vec<&str>> = argv.iter().map(|arg| arg.to_str()).collect();
-        let (Some(words), Some(cwd)) = (words, cwd.to_str()) else {
+    fn call(&self, call: &Call<'_>) -> Answer {
+        let words: Option<Vec<&str>> = call.argv.iter().map(|arg| arg.to_str()).collect();
+        let env: Option<BTreeMap<&str, &str>> = call
+            .env
+            .iter()
+            .map(|pair| pair.0.to_str().zip(pair.1.to_str()))
+            .collect();
+        let (Some(words), Some(cwd), Some(env)) = (words, call.cwd.to_str(), env) else {
             return Ok(None);
         };
+        let mut request = serde_json::json!({ "argv": words, "cwd": cwd });
+        if let (false, Some(fields)) = (env.is_empty(), request.as_object_mut()) {
+            let _new = fields.insert("env".to_owned(), serde_json::json!(env));
+        }
         let mut writer = self.requests.borrow_mut();
-        serde_json::to_writer(
-            &mut *writer,
-            &serde_json::json!({ "argv": words, "cwd": cwd }),
-        )?;
+        serde_json::to_writer(&mut *writer, &request)?;
         writer.write_all(b"\n")?;
         writer.flush()?;
-        spawn::within(&self.answers, limit)?
+        spawn::within(&self.answers, call.limit)?
     }
 }
 

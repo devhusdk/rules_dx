@@ -4,17 +4,19 @@ mod engine;
 mod host;
 mod jacoco;
 mod semanticdb;
+mod server;
 #[cfg(test)]
 mod tests;
 
 pub use engine::ExecError;
 use engine::{TIMEOUT, execute};
-use host::{Host, Piped};
+use host::{Backends, Host, Piped};
 use quality_exec_schema::{Os, spawn};
 pub use quality_exec_schema::{
     Root, crash_line, detokenized, env_key, expanded, file_url, launcher, oci, quoted_parent_dirs,
     replaced, schema, scratch, scrubbed, sorted_json, tokenized, wrapper,
 };
+use server::Servers;
 use std::env;
 use std::fs;
 use std::io;
@@ -83,21 +85,24 @@ fn run_hosted(
         .map_err(|err| ExecError(format!("cannot write {}: {err}", capture_path.display())))
 }
 
-fn run(args: &[String]) -> Result<(), String> {
+fn run(args: &[String], inputs: Option<&quality_worker::Inputs>) -> Result<(), String> {
     let parsed = parse(args)?;
     let exec_root = env::current_dir().map_err(|err| format!("current dir: {err}"))?;
     let scratch_parent = env::temp_dir();
     let piped = parsed
         .hosted
         .then(|| Piped::new(io::BufReader::new(io::stdin()), io::stdout().lock()));
-    let host = piped.as_ref().map(|pipes| -> &dyn Host { pipes });
+    let backends = Backends {
+        hosted: piped.as_ref().map(|pipes| -> &dyn Host { pipes }),
+        servers: inputs.map(|inputs| Servers::new(&exec_root, inputs)),
+    };
     parsed.pairs.iter().try_for_each(|pair| {
         run_hosted(
             Path::new(&pair.0),
             Path::new(&pair.1),
             &exec_root,
             &scratch_parent,
-            host,
+            Some(&backends),
         )
         .map_err(|err| err.to_string())
     })

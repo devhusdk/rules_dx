@@ -351,6 +351,10 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return mergeStale(args, result, nil)
 	}
 
+	if common.NoticeRunByDeno(args.Config, args.Rel, append(sources, decls...)) {
+		return mergeStale(args, result, nil)
+	}
+
 	plans := common.ReadJSSources(args, naming, append(sources, decls...), rep)
 	if rep.Failed() {
 		return language.GenerateResult{}

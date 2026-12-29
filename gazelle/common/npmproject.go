@@ -218,18 +218,19 @@ func (s *JestSetup) Apply(r *rule.Rule) {
 
 func NearestTSConfig(c *config.Config, rel string) string {
 	dir, ok := NearestDir(c, rel, tsConfigName)
-	if project, found, err := NearestTypesProject(c, rel); err == nil && found && (!ok || len(project.Dir) > len(dir)) {
-		dir, ok = project.Dir, true
+	name := "tsconfig"
+	if project, found, err := NearestTypesProject(c, rel); err == nil && found && (!ok || len(project.Dir) >= len(dir)) {
+		dir, ok, name = project.Dir, true, project.configName(c, rel)
 	}
 	switch {
 	case !ok:
 		return ""
-	case dir == "":
+	case dir == "" && name == "tsconfig":
 		return RootTSConfig
 	case dir == rel:
-		return ":tsconfig"
+		return ":" + name
 	}
-	return "//" + dir + ":tsconfig"
+	return "//" + dir + ":" + name
 }
 
 func TSConfigDeps(c *config.Config, rel string) ([]string, error) {

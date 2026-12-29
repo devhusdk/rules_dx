@@ -41,6 +41,38 @@
 			{
 				"target": "//docs/.vitepress:search_upstream",
 				"reason": "axios never type-checks docs/.vitepress, and search.mts imports tokenizeSearchText.js, which its strict root tsconfig.json refuses without allowJs"
+			},
+			{
+				"target": "//docs/.vitepress/theme:index_upstream",
+				"reason": "axios never type-checks its VitePress theme, which imports .vue files, a stylesheet and VitePress data modules that plain tsc cannot read"
+			},
+			{
+				"target": "//tests/module/cjs/tests/helpers:cjs_added_types_upstream",
+				"reason": "a typings fixture that the cjs module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
+			},
+			{
+				"target": "//tests/module/cjs/tests/helpers:cjs_fetch_types_upstream",
+				"reason": "a typings fixture that the cjs module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
+			},
+			{
+				"target": "//tests/module/cjs/tests/helpers:cjs_is_cancel_typing_upstream",
+				"reason": "a typings fixture that the cjs module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
+			},
+			{
+				"target": "//tests/module/esm/tests/helpers:declaration_consumer_upstream",
+				"reason": "a typings fixture that the esm module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
+			},
+			{
+				"target": "//tests/module/esm/tests/helpers:declaration_emit_upstream",
+				"reason": "a typings fixture that the esm module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
+			},
+			{
+				"target": "//tests/module/esm/tests/helpers:esm_added_types_upstream",
+				"reason": "a typings fixture that the esm module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
+			},
+			{
+				"target": "//tests/module/esm/tests/helpers:esm_fetch_types_upstream",
+				"reason": "a typings fixture that the esm module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
 			}
 		],
 		"expect_findings": {
@@ -75,11 +107,6 @@
 				"path": "tests/module/esm/tests/helpers/BUILD.bazel",
 				"line": "# gazelle:dx_ignore_import typescript tests/module/esm/tests/helpers/declarations/index",
 				"reason": "a test compiles declaration-emit.ts to declarations/index.d.ts, so the file is not in the repository"
-			},
-			{
-				"path": "tests/smoke/deno/tests/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import typescript @std/assert",
-				"reason": "Deno runs these tests, and deno.json declares @std/assert in place of a package.json"
 			},
 			{
 				"path": "tests/smoke/esm/tests/BUILD.bazel",
@@ -623,7 +650,8 @@
 		"url": "https://github.com/square/okio",
 		"commit": "7cea8c87d5cbc27d682b7aff1066647935cd381c",
 		"languages": ["java", "kotlin"],
-		"accept_licenses": ["android-sdk-license"]
+		"accept_licenses": ["android-sdk-license"],
+		"allow_warnings": "okio's own Gradle build compiles these Kotlin sources with warnings, among them deprecated members it keeps for compatibility"
 	},
 	{
 		"url": "https://github.com/sveltejs/realworld",

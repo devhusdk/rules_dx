@@ -98,7 +98,7 @@ Prints the path of the checkout that holds `<branch>`, or exits `1`.
 | `operation_in_progress` | a rebase, merge, cherry-pick, revert or bisect.                                                               |
 | `not_a_checkout`        | no `.git`, or a missing directory while git still holds work from it.                                         |
 
-Ignored files that don't count: `bazel-*` links, unchanged files that `add` or dx made (such as `ruff.toml`), and `.cache/dx/` apart from your data in `advisory/`, `bench/`, `fuzz/`, `launcher/`, `timings/` and `remote_cache.bazelrc`.
+Ignored files that don't count: `bazel-*` links, unchanged files that `add` or dx made (such as `ruff.toml`), and `.cache/dx/` apart from your data in `advisory/`, `bench/`, `fuzz/`, `launcher/` and `timings/`.
 
 ## When a slot is in use
 

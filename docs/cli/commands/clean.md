@@ -39,7 +39,7 @@ In a [`dx worktree`](worktree.md) slot, `--bazel` and `--expunge` are refused. R
 
 Only rebuildable entries of `.cache/dx/`: generated setups, tool configs, binaries, docs, IDE state, results and caches. Committed files under `.dx/` stay; don't `rm -rf .dx`.
 
-Your own data stays: `fuzz/` (crash reproducers), `bench/` (baselines), `advisory/` (for `dx security --offline`), `timings/`, `launcher/` and `remote_cache.bazelrc`.
+Your own data stays: `fuzz/` (crash reproducers), `bench/` (baselines), `advisory/` (for `dx security --offline`), `timings/` and `launcher/`.
 
 If your workspace is your home directory, `.cache/dx/` is the shared dx cache and nothing is removed; set `DX_CACHE_DIR` elsewhere. `dx clean` exits `1` if another dx command holds the commit lock for over 10 seconds.
 

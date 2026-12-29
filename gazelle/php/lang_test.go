@@ -961,3 +961,19 @@ func TestDeletedPHPUnitBootstrapIsDropped(t *testing.T) {
 		fixture.Step{Remove: []string{"bootstrap.php"}, Want: map[string]string{"a_test": TestKind, "a_test.bootstrap": ""}},
 	)
 }
+
+func TestResolveLoadsALaravelApplicationForItsTestCase(t *testing.T) {
+	const directives = "# gazelle:dx_external composer app/composer.lock.json\n"
+	files := map[string]string{
+		"composer.json":     `{}`,
+		"bootstrap/app.php": "<?php\nreturn null;\n",
+		"routes/web.php":    "<?php\n",
+		"Case.php":          "<?php\nnamespace Tests;\nuse Illuminate\\Foundation\\Testing\\TestCase as Base;\nclass AppCase extends Base {}\n",
+		"composer.lock.json": `{"ecosystem": "composer", "packages": [
+			{"name": "laravel/framework", "provides": ["Illuminate"]}]}`,
+	}
+	build := directives +
+		"php_library(name = \"boot\", srcs = [\"bootstrap/app.php\"])\n" +
+		"php_library(name = \"web\", srcs = [\"routes/web.php\"])\n"
+	fixture.CheckMergedDeps(t, NewLanguage, files, build, `[":boot", ":web", "@composer//laravel/framework"]`)
+}

@@ -203,6 +203,7 @@ go_library(
         "projectfolders.go",
         "pythongroups.go",
         "qttranslation.go",
+        "razor.go",
         "registry.go",
         "remedy.go",
         "server.go",

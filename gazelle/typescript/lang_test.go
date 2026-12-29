@@ -1374,3 +1374,30 @@ func TestGenerateReportsBrokenNpmManifests(t *testing.T) {
 		})
 	}
 }
+
+func TestGenerateModulePackageSourcesDependOnTheirManifest(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "tsconfig.json", "{}\n")
+	fixture.Write(t, root, "package.json", jestManifest)
+	fixture.Write(t, root, "libs/greet/package.json", "{\"type\": \"module\"}\n")
+	fixture.Write(t, root, "libs/greet/src/greet.ts", "export const greeting = 1;\n")
+	fixture.Write(t, root, "libs/plain/package.json", "{}\n")
+	fixture.Write(t, root, "libs/plain/src/plain.ts", "export const greeting = 1;\n")
+	specs := func(rel, src string) string {
+		result, l := generateAt(t, root, rel, src)
+		if len(l.Errors()) != 0 || len(result.Imports) != 1 {
+			t.Fatalf("errors = %q, imports = %v", l.Errors(), result.Imports)
+		}
+		var specs []string
+		for _, ref := range importRefs(result.Imports[0]) {
+			specs = append(specs, ref.Spec)
+		}
+		return strings.Join(specs, ",")
+	}
+	if got := specs("libs/greet/src", "greet.ts"); got != "./../package.json" {
+		t.Errorf("imports of a source in an ES module package = %q", got)
+	}
+	if got := specs("libs/plain/src", "plain.ts"); got != "" {
+		t.Errorf("imports of a source in a CommonJS package = %q", got)
+	}
+}

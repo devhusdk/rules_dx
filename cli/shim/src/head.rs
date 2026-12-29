@@ -18,8 +18,8 @@ use dx_worktree::pool::main_checkout;
 use crate::protocol::LaunchError;
 use crate::spec::Spec;
 
-const TOOL_TIMEOUT: Duration = Duration::from_secs(300);
-const SERVER_IDLE: &str = "--max_idle_secs=600";
+pub(crate) const TOOL_TIMEOUT: Duration = Duration::from_secs(300);
+pub(crate) const SERVER_IDLE: &str = "--max_idle_secs=600";
 const CHECKOUT_FILE: &str = "checkout";
 const COPIES_DIR: &str = "bin";
 const CURRENT_FILE: &str = "tree";
@@ -176,7 +176,7 @@ pub(crate) fn build(dir: &Path, args: &[String], context: &str) -> Result<(), La
     })
 }
 
-fn io_failure(action: &str, path: &Path, error: &io::Error) -> LaunchError {
+pub(crate) fn io_failure(action: &str, path: &Path, error: &io::Error) -> LaunchError {
     LaunchError::failure(format!("cannot {action} {}: {error}", path.display()))
 }
 

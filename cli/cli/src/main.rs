@@ -8,6 +8,7 @@ use core::iter;
 use core::mem;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
+use dx_atomic_fs::lease::{self, ExclusiveLease};
 use dx_cli::after_first_line::AfterFirstLine;
 use dx_cli::exec;
 use dx_cli::exec::AUDIT_TODAY_ENV;
@@ -407,6 +408,39 @@ fn resolve_workspace(invocation: &Invocation, cwd: &Path) -> Result<PathBuf, i32
     }
 }
 
+fn rewrites_files(invocation: &Invocation) -> bool {
+    match invocation.command {
+        Command::Add | Command::Remove | Command::Update => true,
+        Command::Run | Command::Deploy | Command::Watch | Command::Fuzz => false,
+        _ => invocation.applies(),
+    }
+}
+
+fn hold_write_lock(
+    invocation: &Invocation,
+    workspace: &Path,
+) -> Result<Option<ExclusiveLease>, i32> {
+    if !rewrites_files(invocation) || !workspace.join("MODULE.bazel").is_file() {
+        return Ok(None);
+    }
+    let path = state::local_dir(workspace).join("write.lock");
+    lease::acquire_exclusive_announcing(&path, || {
+        write_stderr(
+            &mut io::stderr(),
+            format_args!("dx: waiting for another dx command in this workspace to finish\n"),
+        );
+    })
+    .map(Some)
+    .map_err(|error| {
+        startup_failure(
+            invocation.output,
+            ErrorCode::UnwritableWorkspace,
+            &format!("cannot lock the workspace: {error}"),
+            pre_exec_code(),
+        )
+    })
+}
+
 fn make_run_dir(invocation: &Invocation, temp_base: &Path) -> Result<(OwnedDir, u64), i32> {
     match create_run_temp_dir(temp_base) {
         Ok(run) => {
@@ -635,6 +669,10 @@ fn run() -> i32 {
         &mut io::stderr(),
     ) {
         Ok(chosen) => chosen,
+        Err(code) => return code,
+    };
+    let _write_lock = match hold_write_lock(&invocation, &workspace) {
+        Ok(lock) => lock,
         Err(code) => return code,
     };
     let pid = process::id();

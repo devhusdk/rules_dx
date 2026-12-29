@@ -5,4 +5,5 @@ package(default_visibility = ["//visibility:public"])
 kotlin_library(
     name = "ktapp",
     testonly = True,
+    srcs = ["src/main/kotlin/ktapp/App.kt"],
 )

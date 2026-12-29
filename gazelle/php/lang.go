@@ -74,8 +74,12 @@ func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remot
 	if names, ok := common.UnwrapImportSet(raw); ok {
 		pest = r.Kind() == TestKind && slices.Contains(names, pestClass)
 		names = resolveQuoted(c, ix, names, spec.External)
-		if r.Kind() == TestKind {
-			names = slices.Concat(names, loadedInTests(c, ix, from.Pkg), resolveBootstrap(c, ix, r, from))
+		names = slices.Concat(names, requiredFiles(c, ix, r))
+		switch r.Kind() {
+		case TestKind:
+			names = slices.Concat(names, loadedFiles(c, ix, from.Pkg, composerDev.files), resolveBootstrap(c, ix, r, from))
+		case BinaryKind:
+			names = slices.Concat(names, loadedFiles(c, ix, from.Pkg, composerDev.productionFiles))
 		}
 		if pest {
 			names = append(names, loadedByPest(c, ix, r.AttrStrings("srcs"), from)...)
@@ -122,19 +126,40 @@ func withoutLoaded(c *config.Config, ix *resolve.RuleIndex, names []string, exte
 	})
 }
 
-func loadedInTests(c *config.Config, ix *resolve.RuleIndex, rel string) []string {
+func loadedFiles(c *config.Config, ix *resolve.RuleIndex, rel string, listed func(composerDev) []string) []string {
 	dev, err := nearestComposerDev(c, rel)
 	if err != nil {
 		return nil
 	}
 	var loaded []string
-	for _, file := range dev.files() {
+	for _, file := range listed(dev) {
 		spec := autoloadSpec(file)
 		if len(ix.FindRulesByImportWithConfig(c, spec, languageName)) > 0 {
 			loaded = append(loaded, spec.Imp)
 		}
 	}
 	return loaded
+}
+
+func requiredFiles(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule) []string {
+	plan, planned := r.PrivateAttr(dataKey).(dataPlan)
+	if !planned {
+		return nil
+	}
+	var required []string
+	for _, file := range plan.requires {
+		for _, spec := range []resolve.ImportSpec{fileSpec(file), autoloadSpec(file)} {
+			if len(ix.FindRulesByImportWithConfig(c, spec, languageName)) > 0 {
+				required = append(required, spec.Imp)
+				break
+			}
+		}
+	}
+	return required
+}
+
+func fileSpec(file string) resolve.ImportSpec {
+	return resolve.ImportSpec{Lang: languageName, Imp: "file //" + file}
 }
 
 func autoloadSpec(file string) resolve.ImportSpec {
@@ -157,6 +182,12 @@ func (l *phpLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolv
 		seen[s.Imp] = true
 	}
 	autoload := common.LocalSources(f, r, "autoload_files")
+	listed := slices.Concat(common.LocalSources(f, r, "srcs"), autoload)
+	for _, src := range common.LocalSources(f, r, "srcs") {
+		if isSupported(src) {
+			specs = append(specs, fileSpec(path.Join(f.Pkg, src)))
+		}
+	}
 	for _, src := range autoload {
 		specs = append(specs, autoloadSpec(path.Join(f.Pkg, src)))
 		if !isSupported(src) {
@@ -176,13 +207,13 @@ func (l *phpLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolv
 	if len(autoload) > 0 {
 		l.Indexed(r, f, nil)
 	}
-	for _, src := range slices.Concat(common.LocalSources(f, r, "srcs"), autoload) {
+	for _, src := range listed {
 		if file := path.Join(f.Pkg, src); isPestBootFile(file) {
 			specs = append(specs, pestSpec(file))
 		}
 	}
 	if file := bootstrapFile(c, f.Pkg); file != "" {
-		for _, src := range slices.Concat(common.LocalSources(f, r, "srcs"), autoload) {
+		for _, src := range listed {
 			if path.Join(f.Pkg, src) == file {
 				specs = append(specs, bootstrapSpec(file))
 			}
@@ -376,7 +407,7 @@ func readPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, aut
 	for _, name := range others {
 		names, unnamed := owners.Names(name, TestKind)
 		handwritten := unnamed || slices.ContainsFunc(names, func(target string) bool { return !generated[target] })
-		autoloaded := len(dev.filesIn(args.Rel, []string{name})) > 0
+		autoloaded := len(filesIn(dev.devFiles(), args.Rel, []string{name})) > 0
 		switch {
 		case !inTests[name] && (!autoloaded || !handwritten && dev.holdsTests(args.Rel)):
 			pkg.library = append(pkg.library, name)
@@ -478,8 +509,9 @@ func usedByOthers(tests []string, parsed map[string]parsedFile) []string {
 
 func (p packageSources) packageLibrary(args language.GenerateArgs, kinds map[string]rule.KindInfo, libName string, srcs []string) []common.PlannedRule {
 	left := common.FileOwners(args, kinds).Left(srcs, LibraryKind, libName)
-	autoload := p.dev.filesIn(args.Rel, left)
-	return p.planLibrary(args, libName, without(left, autoload), autoload, p.dev.covers(args.Rel) || len(autoload) > 0)
+	autoload := filesIn(p.dev.files(), args.Rel, left)
+	testonly := p.dev.covers(args.Rel) || len(filesIn(p.dev.devFiles(), args.Rel, autoload)) > 0
+	return p.planLibrary(args, libName, without(left, autoload), autoload, testonly)
 }
 
 func (p packageSources) supportLibrary(args language.GenerateArgs, kinds map[string]rule.KindInfo, libName string, srcs []string, hasLibrary bool) []common.PlannedRule {
@@ -493,7 +525,7 @@ func (p packageSources) supportLibrary(args language.GenerateArgs, kinds map[str
 	own := slices.Concat(owners.Left(srcs, LibraryKind, name), filter(srcs, leavesPackageLibrary))
 	slices.Sort(own)
 	own = slices.Compact(own)
-	autoload := p.dev.filesIn(args.Rel, own)
+	autoload := filesIn(p.dev.files(), args.Rel, own)
 	return p.planLibrary(args, name, without(own, autoload), autoload, !p.libraryUsesSupport)
 }
 

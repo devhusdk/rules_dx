@@ -63,7 +63,7 @@ dx_conformance_suite(
     size = "small",
     binary = ":conformance",
     build_tools = {"tool_opa": "rego_test runs it"},
-    covered_source = "",
+    covered_source = "clean.rego",
     empty = {
         "subject": ":empty_subject_test",
         "text": "no tests were run",
@@ -76,7 +76,6 @@ dx_conformance_suite(
     not_applicable = {
         "early_exit_test": "a rego policy cannot end the process that runs its tests",
         "build_test": "rego has no binary rule",
-        "coverage_test": "rego_test has no coverage instrumentation",
         "cross_test": "rego has no binary rule",
         "identical_test": "rego has only lint and format; nothing is built",
         "lock_test": "rego has no package manager",

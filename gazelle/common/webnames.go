@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
@@ -31,7 +32,7 @@ func namedTestScript(src string) bool {
 	return strings.HasSuffix(strings.TrimSuffix(name, path.Ext(name)), scriptTestSuffix)
 }
 
-func scriptTestMove(file string) string {
+func scriptTestMove(c *config.Config, file string) string {
 	name := scriptTestName(file)
 	ext := path.Ext(name)
 	stem := strings.TrimSuffix(name, ext)
@@ -41,7 +42,16 @@ func scriptTestMove(file string) string {
 			break
 		}
 	}
-	return "git mv " + file + " " + stem + scriptTestSuffix + ext
+	target := stem + scriptTestSuffix + ext
+	move := "git mv " + file + " " + target
+	if snapshot := snapshotOf(file); IsFile(c, snapshot) {
+		move += " && git mv " + snapshot + " " + snapshotOf(target)
+	}
+	return move
+}
+
+func snapshotOf(file string) string {
+	return path.Join(path.Dir(file), "__snapshots__", path.Base(file)+".snap")
 }
 
 type webFamily struct {

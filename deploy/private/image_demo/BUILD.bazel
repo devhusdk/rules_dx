@@ -233,6 +233,18 @@ oci_image_from_binary(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+oci_image_from_binary(
+    name = "image_erlang",
+    binary = "//deploy/private/image_demo/erlang_hello:hello_erlang",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+oci_image_from_binary(
+    name = "image_elixir",
+    binary = "//deploy/private/image_demo/elixir_hello:hello_elixir",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 check_results_tests(
     name = "image_checks",
     families = {

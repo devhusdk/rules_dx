@@ -13,8 +13,8 @@ dx_hello_output_test(
 kotlin_library(
     name = "genbinary",
     srcs = [
-        "Greet.kt",
-        "Main.kt",
+        "src/main/kotlin/genbinary/Greet.kt",
+        "src/main/kotlin/genbinary/Main.kt",
     ],
 )
 

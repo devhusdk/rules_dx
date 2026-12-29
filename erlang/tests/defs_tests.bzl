@@ -136,7 +136,7 @@ def erlang_wrapper_contract_tests(name, size):
             expect_equal("a native launcher reads the descriptor beside it", native_launch_descriptor_path("bin/dialyzer.exe"), "bin/dialyzer.launch"),
             expect_equal("escripts pass the archive as the path", otp_launch_descriptor("+otp+root", "escript", "_main/x.escript", True), "program=+otp+root/bin/escript.exe\npath=_main/x.escript\nenv_default=PATH\t/dx_no_path\n"),
             expect_equal("the test runner gets its mode and flags after the archive", otp_launch_descriptor("+otp+root", "escript", "_main/r", False, "+otp+root/OTP_VERSION", ["ct", "--suite=s"]), "program=+otp+root/bin/escript\npath=_main/r\narg=ct\narg=--suite=s\nenv_dir=ERL_ROOTDIR\t+otp+root/OTP_VERSION\nenv_default=HOME\t/tmp\n"),
-            expect_equal("unix tools get the OTP root and a HOME default", otp_launch_descriptor("+otp+root", "erl", None, False, "+otp+root/OTP_VERSION"), "program=+otp+root/bin/erl\nenv_dir=ERL_ROOTDIR\t+otp+root/OTP_VERSION\nenv_default=HOME\t/tmp\n"),
+            expect_equal("unix tools get the OTP root and a HOME default", otp_launch_descriptor("+otp+root", "erlc", None, False, "+otp+root/OTP_VERSION"), "program=+otp+root/bin/erlc\nenv_dir=ERL_ROOTDIR\t+otp+root/OTP_VERSION\nenv_default=HOME\t/tmp\n"),
             expect_equal("default apps own the globs", app_sources({}, _glob), [",".join(ERLANG_SOURCE_GLOBS) + "!"]),
             expect_equal("explicit srcs are the owned files", app_sources({"srcs": ["lib/a.erl"], "hdrs": ["lib/a.hrl"]}, _glob), ["lib/a.erl", "lib/a.hrl"]),
             expect_equal("prebuilt beams own no sources", app_sources({"beam_files": [":beams"]}, _glob), []),

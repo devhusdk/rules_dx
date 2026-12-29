@@ -1142,3 +1142,24 @@ func TestTestsOfCrate(t *testing.T) {
 		})
 	}
 }
+
+func TestCratesThatOnlyMacrosOrCompanionsName(t *testing.T) {
+	for source, want := range map[string]string{
+		"macro_rules! m { () => { pastey::paste!{} } }\n":                 "pastey",
+		"macro_rules! m { ($c:ident) => { $c::run(); $crate::own() } }\n": "",
+		"use napi_derive::napi;\nuse napi::bindgen_prelude::*;\n":         "napi,napi_derive",
+		"use napi_derive::napi;\nfn f() { napi::Error::new(); }\n":        "napi,napi_derive",
+		"use other::napi;\nuse napi::bindgen_prelude::*;\n":               "other",
+		"#[wasm_bindgen]\npub async fn f() {}\n":                          "wasm_bindgen_futures",
+		"#[wasm_bindgen]\nimpl T { pub async fn f(&self) {} }\n":          "wasm_bindgen_futures",
+		"#[wasm_bindgen::prelude::wasm_bindgen]\npub async fn f() {}\n":   "wasm_bindgen,wasm_bindgen_futures",
+		"#[wasm_bindgen]\npub fn f() {}\nasync fn g() {}\n":               "",
+	} {
+		got := importsForEdition(map[string]*FileFacts{"src/lib.rs": mustParse(t, "src/lib.rs", source)}, "2021", "src/lib.rs")
+		all := slices.Concat(got.production, got.pathRefs, got.macroRefs)
+		slices.Sort(all)
+		if joined := strings.Join(all, ","); joined != want {
+			t.Errorf("%q: crates = %q, want %q", source, joined, want)
+		}
+	}
+}

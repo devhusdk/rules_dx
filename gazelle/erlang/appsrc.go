@@ -19,6 +19,8 @@ var (
 	descPattern    = regexp.MustCompile(`\{\s*description\s*,\s*"((?:[^"\\]|\\.)*)"`)
 	vsnPattern     = regexp.MustCompile(`\{\s*vsn\s*,\s*"([^"\\]*)"`)
 	modPattern     = regexp.MustCompile(`\{\s*mod\s*,\s*\{\s*` + atomSource)
+	mkVariable     = regexp.MustCompile(`(?m)^(PROJECT(?:_VERSION|_DESCRIPTION|_MOD)?)[ \t]*[:?]?=[ \t]*([^#\r\n]*?)[ \t]*\r?$`)
+	mkInclude      = regexp.MustCompile(`(?m)^-?include[ \t].*erlang\.mk\b`)
 )
 
 var unescape = strings.NewReplacer(`\\`, `\`, `\"`, `"`, `\n`, "\n")
@@ -36,6 +38,24 @@ func ParseAppSrc(content []byte) AppSrc {
 		Version:     first(vsnPattern),
 		Description: unescape.Replace(first(descPattern)),
 		Module:      first(modPattern),
+	}
+}
+
+func parseErlangMk(makefile []byte) AppSrc {
+	if !mkInclude.Match(makefile) {
+		return AppSrc{}
+	}
+	variables := map[string]string{}
+	for _, m := range mkVariable.FindAllSubmatch(makefile, -1) {
+		if value := string(m[2]); !strings.Contains(value, "$") {
+			variables[string(m[1])] = value
+		}
+	}
+	return AppSrc{
+		Name:        variables["PROJECT"],
+		Version:     variables["PROJECT_VERSION"],
+		Description: variables["PROJECT_DESCRIPTION"],
+		Module:      variables["PROJECT_MOD"],
 	}
 }
 

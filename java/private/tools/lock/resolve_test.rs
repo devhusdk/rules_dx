@@ -63,6 +63,7 @@ mod tests {
         ];
         let own = "https://repo.example/maven2/";
         let google = "https://dl.google.com/dl/android/maven2/";
+        let portal = "https://plugins.gradle.org/m2/";
         for (declared, module, extra) in [
             (vec![], "androidx.core:core", None),
             (
@@ -77,6 +78,12 @@ mod tests {
                 Some(vec![own, "https://maven.google.com/"]),
             ),
             (vec![google], "androidx.core:core", Some(vec![google])),
+            (
+                vec![own],
+                "me.champeau.jmh:jmh-gradle-plugin",
+                Some(vec![own, portal]),
+            ),
+            (vec![portal], "a:some-gradle-plugin", Some(vec![portal])),
         ] {
             let want: Vec<&str> = extra
                 .map(|extra| central.into_iter().chain(extra).collect())

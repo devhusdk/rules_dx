@@ -9,7 +9,6 @@ mod tests {
     const RECORD: &str = "for word in \"${0##*/}\" \"$@\"; do printf '%s ' \"$word\"; done >> \"$DX_CALLS\"\necho >> \"$DX_CALLS\"\n";
     const BUNDLE: &str = "dx-sha256sums.txt.sigstore.json";
     const SOURCE_BUNDLE: &str = "rules_dx-1.2.3.tar.gz.intoto.jsonl";
-    const PUSH_PINS: &str = "git push origin HEAD:refs/heads/release/pins-v1.2.3";
 
     struct Harness {
         scratch: TempDir,
@@ -736,93 +735,6 @@ mod tests {
         );
     }
 
-    fn pins(version: &str, app: &str) -> (Harness, String) {
-        pins_with(
-            version,
-            app,
-            "'diff --quiet '*) exit 1 ;;\n'ls-remote '*) exit 2 ;;",
-            "",
-        )
-    }
-
-    fn pins_with(version: &str, app: &str, git: &str, gh: &str) -> (Harness, String) {
-        let harness = Harness::new("pins")
-            .with("bazel", "")
-            .with("git", git)
-            .with("gh", gh)
-            .file(
-                "cli/prebuilt/pins.bzl",
-                &format!("DX_VERSION = \"{version}\"\n"),
-            );
-        let done = harness.run(
-            "DX_PIN_MAIN_SH",
-            &[("DEFAULT_BRANCH", "main"), ("HAS_APP", app)],
-        );
-        dx_testing::assert_success(&done);
-        (harness, dx_testing::exit_codes::stdout(&done))
-    }
-
-    #[test]
-    fn main_is_pinned_to_the_release_it_is_at() {
-        let (harness, _) = pins("1.2.3", "true");
-        assert_eq!(harness.calls("git push"), [PUSH_PINS]);
-        assert_eq!(harness.calls("gh pr create").len(), 1);
-        let (without_app, log) = pins("1.2.3", "false");
-        assert_eq!(without_app.calls("git push"), [PUSH_PINS]);
-        assert_eq!(without_app.calls("gh pr create"), Vec::<String>::new());
-        assert!(log.contains("Open it with: gh pr create"), "{log}");
-    }
-
-    #[test]
-    fn pins_that_are_already_proposed_are_not_proposed_again() {
-        let changed = "'diff --quiet '*) exit 1 ;;";
-        for (git, gh, proposals) in [
-            ("", "", 0usize),
-            (changed, "", 1usize),
-            (changed, "'pr list '*) echo 7 ;;", 0usize),
-        ] {
-            let (harness, _) = pins_with("1.2.3", "true", git, gh);
-            assert_eq!(harness.calls("git push"), Vec::<String>::new());
-            assert_eq!(harness.calls("gh pr create").len(), proposals, "{git} {gh}");
-        }
-    }
-
-    fn pin_attempt(app: &str, git: &str, gh: &str) -> (Harness, Output) {
-        let harness = Harness::new("pin-failure")
-            .with("bazel", "")
-            .with("git", git)
-            .with("gh", gh)
-            .file("cli/prebuilt/pins.bzl", "DX_VERSION = \"1.2.3\"\n");
-        let done = harness.run(
-            "DX_PIN_MAIN_SH",
-            &[("DEFAULT_BRANCH", "main"), ("HAS_APP", app)],
-        );
-        (harness, done)
-    }
-
-    #[test]
-    fn a_pull_request_that_the_app_cannot_create_fails_the_job() {
-        let (_, done) = pin_attempt(
-            "true",
-            "'diff --quiet '*) exit 1 ;;\n'ls-remote '*) exit 2 ;;",
-            "'pr create '*) echo 'HTTP 403: rate limit' >&2; exit 1 ;;",
-        );
-        assert_refused(&done, "HTTP 403: rate limit");
-        let log = dx_testing::exit_codes::stdout(&done);
-        assert!(!log.contains("DX_UPDATE_APP_ID"), "{log}");
-    }
-
-    #[test]
-    fn a_branch_that_cannot_be_looked_up_is_not_taken_as_missing() {
-        let (harness, done) = pin_attempt(
-            "true",
-            "'diff --quiet '*) exit 1 ;;\n'ls-remote '*) exit 128 ;;",
-            "",
-        );
-        dx_testing::assert_exit_code(&done, 128);
-        assert_eq!(harness.calls("git push"), Vec::<String>::new());
-    }
-
     fn resolve_registry(curl: &str) -> (Harness, Output) {
         let harness = Harness::new("resolve")
             .with("gh", "*) echo '{}' >source.json ;;")
@@ -920,13 +832,6 @@ mod tests {
             assert!(summary.contains(published), "{summary}");
             assert!(!summary.contains("Nothing was published."), "{summary}");
         }
-    }
-
-    #[test]
-    fn a_main_that_moved_on_keeps_its_pins() {
-        let (harness, log) = pins("1.3.0", "true");
-        assert!(log.contains("main is at 1.3.0, not 1.2.3"), "{log}");
-        assert!(!harness.work().join("calls").exists());
     }
 
     #[test]

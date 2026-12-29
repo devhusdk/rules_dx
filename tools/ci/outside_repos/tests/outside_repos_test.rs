@@ -61,7 +61,17 @@ mod tests {
     fn the_report_names_the_first_failing_step_and_why() {
         let finding = r#"{"event":"diagnostic","severity":"error","tool":"ruff","message":"unused | import"}"#;
         let error = r#"{"event":"error","code":"fetch_failed","message":"no route"}"#;
+        let notice = r#"{"event":"notice","severity":"warning","code":"wiring_failed","message":"lock not wired"}"#;
         let cases = [
+            (
+                "generate",
+                format!("echo '{notice}'; echo 'dx: disk_low: 1 GB left' >&2; exit 1"),
+                vec![
+                    step("clone"),
+                    step("init"),
+                    failed_step("generate", "wiring_failed: lock not wired"),
+                ],
+            ),
             (
                 "init",
                 "printf '%s\\n' 'dx: disk_low: 1 GB left' 'dx: init_failed: no license' 'next: dx init --accept-license' >&2; exit 1".to_owned(),

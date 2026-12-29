@@ -217,6 +217,8 @@ _DEMO_IMAGES = [
         "image_dotnet",
         "image_dotnet_named",
         "image_dotnet_runtime",
+        "image_elixir",
+        "image_erlang",
         "image_go",
         "image_java",
         "image_java_runtime",

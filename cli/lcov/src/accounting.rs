@@ -28,7 +28,7 @@ const DART_ROOT_URI: &str = "org-dartlang-root:///";
 
 const DECLARATION_SUFFIXES: &[&str] = &[".d.ts", ".d.mts", ".d.cts"];
 
-const HEADER_SUFFIXES: &[&str] = &[".h", ".hh", ".hpp", ".hxx"];
+const HEADER_SUFFIXES: &[&str] = &[".cuh", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceRow {

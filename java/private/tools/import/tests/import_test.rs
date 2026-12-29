@@ -10,9 +10,12 @@ mod tests {
     use serde_json as _;
     use std::env;
     use std::fs;
+    use std::io::{BufRead as _, BufReader, Write as _};
+    use std::net::TcpListener;
     use std::os::unix::fs::symlink;
     use std::path::Path;
     use std::process::Command;
+    use std::thread;
 
     const CENTRAL: [(&str, &str); 5] = [
         (
@@ -556,6 +559,26 @@ kotlinc_options(
     }
 
     #[test]
+    fn maven_processors_on_the_classpath_become_processor_bundles() {
+        let dependencies = "<dependencies>
+            <dependency><groupId>org.projectlombok</groupId><artifactId>lombok</artifactId><version>1.18.40</version><scope>provided</scope></dependency>
+            <dependency><groupId>org.immutables</groupId><artifactId>value</artifactId><version>2.10.1</version><scope>test</scope></dependency>
+            </dependencies>";
+        let module = "<groupId>org.app</groupId><artifactId>app</artifactId><version>1</version>";
+        let found =
+            run(&[("pom.xml", project(&format!("{module}{dependencies}")))]).expect("import");
+        assert_eq!(
+            bundles(&found),
+            "annotationProcessor = [\"lombok\"]\ntestAnnotationProcessor = [\"lombok\", \"value\"]\ntestRuntime = [\"lombok\", \"value\"]\n"
+        );
+        let off = format!(
+            "{module}<properties><maven.compiler.proc>none</maven.compiler.proc></properties>{dependencies}"
+        );
+        let skipped = run(&[("pom.xml", project(&off))]).expect("import");
+        assert!(!bundles(&skipped).contains("nnotationProcessor"));
+    }
+
+    #[test]
     fn annotation_processor_configurations_become_processor_bundles() {
         let build = "plugins { id 'java' }
 dependencies {
@@ -824,6 +847,82 @@ dependencies { implementation 'org.gone:lib' }
             notes.contains("org.gone:lib has no version, because Gradle could not resolve it: "),
             "{notes}"
         );
+    }
+
+    fn serve(answers: &'static [(&'static str, &'static str)]) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
+        let address = format!("http://{}/m2", listener.local_addr().expect("address"));
+        let _server = thread::spawn(move || {
+            for (asked, stream) in listener.incoming().enumerate() {
+                let mut stream = stream.expect("stream");
+                let mut request = BufReader::new(stream.try_clone().expect("clone"));
+                let mut line = String::new();
+                while request.read_line(&mut line).expect("request") > 2 {
+                    line.clear();
+                }
+                let (status, body) = answers[asked.min(answers.len() - 1)];
+                write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nRetry-After: 0\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .expect("answer");
+            }
+        });
+        address
+    }
+
+    fn import_from(repository: &str) -> Result<Imported, String> {
+        let pom = project(&format!(
+            "<groupId>org.app</groupId><artifactId>app</artifactId><version>1</version>
+<repositories><repository><id>own</id><url>{repository}</url></repository></repositories>
+<dependencyManagement><dependencies>
+<dependency><groupId>own</groupId><artifactId>bom</artifactId><version>1</version><type>pom</type><scope>import</scope></dependency>
+</dependencies></dependencyManagement>
+<dependencies><dependency><groupId>a</groupId><artifactId>lib</artifactId></dependency></dependencies>"
+        ));
+        run_mirroring("central", &[("pom.xml", pom)])
+    }
+
+    #[test]
+    fn a_busy_repository_is_asked_again() {
+        const BOM: &str = "<project><modelVersion>4.0.0</modelVersion><groupId>own</groupId><artifactId>bom</artifactId><version>1</version><packaging>pom</packaging><dependencyManagement><dependencies><dependency><groupId>a</groupId><artifactId>lib</artifactId><version>1.10</version></dependency></dependencies></dependencyManagement></project>";
+        for busy in ["429 Too Many Requests", "500 Internal Server Error"] {
+            let answers = Vec::leak(vec![(busy, ""), ("200 OK", BOM)]);
+            let imported = import_from(&serve(answers)).expect(busy);
+            assert!(
+                imported.manifest.contains("version = \"1.10\""),
+                "{busy}: {}",
+                imported.manifest
+            );
+        }
+    }
+
+    #[test]
+    fn a_pom_that_cannot_be_fetched_fails_the_whole_import() {
+        let error = import_from(&serve(&[("403 Forbidden", "")])).expect_err("unauthorized");
+        assert!(error.contains("own:bom:1: http://127.0.0.1:"), "{error}");
+        assert!(error.contains("answered 403"), "{error}");
+    }
+
+    #[test]
+    fn a_version_that_gradle_cannot_fetch_fails_the_whole_import() {
+        let repository = serve(&[("401 Unauthorized", "")]);
+        let error = run(&[
+            ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
+            (
+                "build.gradle",
+                format!(
+                    "apply plugin: 'java-library'
+repositories {{ maven {{ url = uri('{repository}'); allowInsecureProtocol = true }} }}
+dependencies {{ implementation 'org.gone:lib:+' }}
+"
+                ),
+            ),
+        ])
+        .expect_err("unauthorized");
+        assert!(error.contains("org.gone:lib: "), "{error}");
+        assert!(error.contains("401"), "{error}");
     }
 
     #[test]

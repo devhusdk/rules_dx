@@ -9,7 +9,7 @@ load("@rules_dx//python:proto.bzl", "python_proto_library")
 
 kotlin_library(
     name = "app",
-    srcs = ["Main.kt"],
+    srcs = ["src/main/kotlin/app/Main.kt"],
     visibility = ["//visibility:public"],
 )
 

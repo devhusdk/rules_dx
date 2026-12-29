@@ -13,6 +13,7 @@ const (
 	LibraryKind = "lua_library"
 	TestKind    = "lua_test"
 	BinaryKind  = "lua_binary"
+	cModuleKind = "lua_c_module"
 	sourceExt   = ".lua"
 	testSuffix  = "_test.lua"
 	specSuffix  = "_spec.lua"

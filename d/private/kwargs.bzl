@@ -36,4 +36,4 @@ def d_kwargs(kind, name, kwargs):
         fail(rejection)
     out = dict(kwargs)
     out.pop("allow_unchecked_dopts", None)
-    return dx_language_kwargs(dx_warnings_flags(out, "dopts", ["-w", "-de"]), D_COMPATIBLE_WITH)
+    return dx_language_kwargs(dx_warnings_flags(out, "dopts", ["-w"]), D_COMPATIBLE_WITH)

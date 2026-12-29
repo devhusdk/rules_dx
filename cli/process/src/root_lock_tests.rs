@@ -1,5 +1,6 @@
 use super::*;
 use crate::ChildStatus;
+use crate::runner::runner_tests::cancelling_with;
 use core::cell::RefCell;
 
 const INCLUDE: &str = "include(\"//deps:x.MODULE.bazel\")\n";
@@ -334,4 +335,44 @@ fn the_tidy_check_leaves_an_untidy_module_and_the_apply_keeps_the_tidied_one() {
         tidy(&FakeBazel::exiting(0), &absent, &head(), false),
         Ok(Tidiness::Absent)
     );
+}
+
+static AT_STOP: std::sync::Mutex<Option<(PathBuf, String)>> = std::sync::Mutex::new(None);
+
+struct Interrupted;
+
+impl Runner for Interrupted {
+    runner_head!();
+
+    fn run(&self, _argv: &[String], cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        fs::write(cwd.join(ROOT_MODULE), "partial")?;
+        cancelling_with(|_| {
+            if let Some((path, seen)) = AT_STOP.lock().expect("stop record").as_mut() {
+                *seen = fs::read_to_string(path).expect("module at stop");
+            }
+        })
+        .run(&crate::lib_tests::probe_argv(&["--exit-code=0"]), cwd, &[])
+    }
+
+    runner_tail!();
+}
+
+#[test]
+fn a_stop_during_tidy_waits_until_the_module_file_is_restored() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::tempdir("dx-root-lock-stop-");
+    let module = scratch.path().join(ROOT_MODULE);
+    fs::write(&module, "module(name = \"m\")\n").expect("module");
+    *AT_STOP.lock().expect("stop record") = Some((module, String::new()));
+    let tidied = tidy(&Interrupted, scratch.path(), &head(), true);
+    assert!(
+        matches!(tidied, Err(RefreshError::Signaled { .. })),
+        "{tidied:?}"
+    );
+    let seen = AT_STOP
+        .lock()
+        .expect("stop record")
+        .take()
+        .map(|(_, seen)| seen);
+    assert_eq!(seen.as_deref(), Some("module(name = \"m\")\n"));
 }

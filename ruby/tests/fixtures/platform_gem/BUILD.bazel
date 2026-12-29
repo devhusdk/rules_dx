@@ -41,7 +41,6 @@ ruby_test(
     env = {"GEMS": "$(rootpath :arm64_gems)"},
     main = "test/cross_gem_test.rb",
     target_compatible_with = ["@platforms//os:linux"],
-    deps = ["@gems//minitest"],
 )
 
 starlark_library(

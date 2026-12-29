@@ -4,7 +4,7 @@ use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
-const PREFIX: &str = "dx-scratch-";
+const PREFIX: &str = "dx_scratch_";
 pub const SHORT_PREFIX: &str = "dxtmp-";
 const NAMED_BLOCKERS: usize = 5;
 

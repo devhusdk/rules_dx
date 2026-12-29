@@ -1,0 +1,34 @@
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//ruby:defs.bzl", "ruby_test")
+
+package(default_testonly = True)
+
+filegroup(
+    name = "installed_gems",
+    srcs = ["@platform_gem_fixture"],
+    output_group = "gems",
+)
+
+platform_transition_filegroup(
+    name = "arm64_gems",
+    srcs = [":installed_gems"],
+    target_platform = "//platforms:linux_arm64",
+)
+
+ruby_test(
+    name = "cross_gem_test",
+    size = "small",
+    srcs = ["test/cross_gem_test.rb"],
+    data = [":arm64_gems"],
+    env = {"GEMS": "$(rootpath :arm64_gems)"},
+    main = "test/cross_gem_test.rb",
+    # Why: a gem hub installs the other CPU's builds only on a Linux host.
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["@gems//minitest"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

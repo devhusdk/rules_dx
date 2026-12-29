@@ -75,6 +75,15 @@ func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remot
 		pest = r.Kind() == TestKind && slices.Contains(names, pestClass)
 		names = resolveQuoted(c, ix, names, spec.External)
 		names = slices.Concat(names, requiredFiles(c, ix, r))
+		names = slices.Concat(names, laravelFiles(c, ix, from.Pkg, names))
+		symfony := symfonyApp(c, ix, from.Pkg, names)
+		names = slices.Concat(names, symfony.loaded)
+		readToo(r, symfony.reads)
+		for _, name := range symfony.packages {
+			if locked, found := common.SoleLockedPackage(c, "composer", name); found {
+				spec.TypesConfigs = append(spec.TypesConfigs, locked.String())
+			}
+		}
 		switch r.Kind() {
 		case TestKind:
 			names = slices.Concat(names, loadedFiles(c, ix, from.Pkg, composerDev.files), resolveBootstrap(c, ix, r, from))

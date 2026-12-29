@@ -355,6 +355,26 @@ func TestNpmConfigsWithBOM(t *testing.T) {
 	}
 }
 
+func TestSolutionTSConfigWhoseProjectExtendsIt(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"tsconfig.json":     `{"compilerOptions": {"paths": {"@/*": ["./src/*"]}}, "files": [], "references": [{"path": "./tsconfig.app.json"}]}`,
+		"tsconfig.app.json": `{"extends": "./tsconfig.json"}`,
+	})
+	c := cachedConfig(root)
+	source, err := TSConfigSource(c, "")
+	if err != nil || source != "tsconfig.app.json" {
+		t.Fatalf("TSConfigSource = %q, %v, want tsconfig.app.json", source, err)
+	}
+	parents, err := TSConfigDeps(c, "")
+	if err != nil || len(parents) != 1 || parents[0] != ":tsconfig.json" {
+		t.Errorf("TSConfigDeps = %q, %v, want the file the project extends", parents, err)
+	}
+	if got := candidatesFor(t, root, "", "@/x"); got != "src/x" {
+		t.Errorf("paths of the extended solution = %q, want src/x", got)
+	}
+}
+
 func TestAmbientTSTypesNeedDeclaredPackage(t *testing.T) {
 	root := t.TempDir()
 	writeFiles(t, root, map[string]string{"tsconfig.json": `{"extends": "astro/tsconfigs/strict"}`, "package.json": "{}"})

@@ -1,0 +1,36 @@
+load("@rules_dx//core:defs.bzl", "css_library", "starlark_library", "xml_library")
+load("@rules_dx//csharp:defs.bzl", "csharp_binary")
+
+csharp_binary(
+    name = "Pages",
+    srcs = [
+        "Program.cs",
+        "Views/Index.cshtml",
+        "Views/Index.cshtml.css",
+        "Views/_ViewImports.cshtml",
+    ],
+    framework_references = ["Microsoft.AspNetCore.App"],
+    project_sdk = "web",
+    root_namespace = "Pages.Site",
+    static_web_assets = glob(["wwwroot/**"]),
+    visibility = ["//visibility:public"],
+    deps = ["//Widgets"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["wwwroot/site.css"],
+    visibility = ["//visibility:public"],
+)
+
+xml_library(
+    name = "xml_files",
+    srcs = ["Pages.csproj"],
+    visibility = ["//visibility:public"],
+)

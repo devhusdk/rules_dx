@@ -270,6 +270,7 @@ function main(args) {
 		!isWritten ||
 		!options?.declaration ||
 		options.isolatedDeclarations ||
+		process.env.DX_TSC_DECLARATIONS_ASKED ||
 		setsDeclaration(options)
 	) {
 		return finish();

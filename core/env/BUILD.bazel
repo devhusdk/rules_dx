@@ -174,10 +174,15 @@ env_tool(
     executable = "@dx_prebuilt//:dx",
 )
 
+alias(
+    name = "biome",
+    actual = "@dx_tools//:biome",
+)
+
 env_tool(
     name = "biome_tool",
     bin_name = "biome",
-    executable = "@dx_tools//:biome",
+    executable = ":biome",
 )
 
 env_tool(
@@ -208,16 +213,26 @@ env_tool(
     executable = ":node",
 )
 
+alias(
+    name = "ruff",
+    actual = "@dx_tools//:ruff",
+)
+
 env_tool(
     name = "ruff_tool",
     bin_name = "ruff",
-    executable = "@dx_tools//:ruff",
+    executable = ":ruff",
+)
+
+alias(
+    name = "shellcheck",
+    actual = "@dx_tools//:shellcheck",
 )
 
 env_tool(
     name = "shellcheck_tool",
     bin_name = "shellcheck",
-    executable = "@dx_tools//:shellcheck",
+    executable = ":shellcheck",
 )
 
 env_config(

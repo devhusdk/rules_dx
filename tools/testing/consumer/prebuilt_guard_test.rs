@@ -468,6 +468,7 @@ pub fn fetches_no_foreign_repo(var: &str) {
         Vec::new()
     };
     problems.extend(eager_repos(&fetched, &lazy, &langs, OS));
+    problems.extend(over_ceiling(&all));
     problems.extend(
         manifest_langs(&rules)
             .iter()
@@ -833,6 +834,21 @@ fn check_targets(case: &Case, flag: Option<&str>, pattern: &str) -> Vec<String> 
         .collect();
     assert!(!checks.is_empty(), "{pattern} has no check target");
     checks
+}
+
+fn over_ceiling(fetched: &BTreeSet<String>) -> Option<String> {
+    let ceiling = match std::env::var("DX_FETCH_CEILING") {
+        Err(std::env::VarError::NotPresent) => return None,
+        value => value.expect("DX_FETCH_CEILING"),
+    };
+    let ceiling: usize = ceiling.parse().expect("DX_FETCH_CEILING is a number");
+    (fetched.len() > ceiling).then(|| {
+        format!(
+            "fetches {} repos, over the ceiling of {ceiling} in BUILD.bazel:\n{}",
+            fetched.len(),
+            fetched.iter().cloned().collect::<Vec<_>>().join("\n")
+        )
+    })
 }
 
 fn plan_checks(case: &Case, langs: &[&str], pattern: &str) {

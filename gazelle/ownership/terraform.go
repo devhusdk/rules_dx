@@ -145,7 +145,7 @@ func terraformReferences(c *config.Config, file string, content []byte) []string
 			continue
 		}
 		if module := path.Join(dir, source); inRepository(module) {
-			out = append(out, terraformFiles(c, strings.TrimPrefix(module, "."))...)
+			out = append(out, terraformFiles(c, walkRoot(module))...)
 		}
 	}
 	return out

@@ -46,7 +46,7 @@ dx worktree release
 
 ## What CI runs
 
-The `ci` and `docs` workflows are switched off, so neither a pull request nor a push to `main` starts a check. Your local `dx check` and `dx test` are the gate; use [`/evidence`](#run-tests-on-another-platform) for other platforms.
+A pull request starts no check. Run the tests that matter most for your change with `dx check` and `dx test`, then merge. `main` is checked after the merge. Use [`/evidence`](#run-tests-on-another-platform) for what needs Windows.
 
 When they are on, a push to `main` runs `ci.yml`, which calls [`reusable-consumer.yml`](.github/workflows/reusable-consumer.yml), the workflow we give users ([GitHub CI](docs/github-ci.md)), and publishes the docs. It also runs `dx check` on Windows without symlinks. You can then start it on a branch with `gh workflow run ci.yml --ref <branch>`.
 

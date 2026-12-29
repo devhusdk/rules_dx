@@ -1,7 +1,6 @@
 use super::{Consumer, JSON_MODES, Outcome, assert_terminal_failure, with_mode};
 use crate::test_support::{closed_pipe, hang_up};
 use alloc::sync::Arc;
-use core::time::Duration;
 use dx_os_sys::process;
 use dx_os_sys::process::{SIGINT, SIGKILL, SIGTERM};
 use dx_testing::{CommandExt as _, Drain};
@@ -50,7 +49,8 @@ fn run_closed_stdout(consumer: &Consumer, args: &[&str], env: &[(&str, &str)]) -
         .expect("dx starts");
     let stderr = Drain::start(child.stderr.take().expect("piped stderr"));
     let pgid = i32::try_from(child.id()).expect("pid fits i32");
-    let status = dx_test_wait::child_exits(&mut child, Duration::from_secs(60)).expect("dx exits");
+    let status =
+        dx_test_wait::child_exits(&mut child, dx_test_wait::time_left()).expect("dx exits");
     drop(process::signal(pgid.saturating_neg(), SIGKILL));
     Outcome {
         bazel: consumer.bazel_calls(),
@@ -80,7 +80,7 @@ fn run_hung_up_after(
     let pgid = i32::try_from(child.id()).expect("pid fits i32");
     let (done, watchdog) = mpsc::channel::<()>();
     drop(thread::spawn(move || {
-        if watchdog.recv_timeout(Duration::from_secs(90)) == Err(RecvTimeoutError::Timeout) {
+        if watchdog.recv_timeout(dx_test_wait::time_left()) == Err(RecvTimeoutError::Timeout) {
             drop(process::signal(pgid.saturating_neg(), SIGKILL));
         }
     }));
@@ -108,7 +108,7 @@ fn run_hung_up_after(
             break;
         }
     }
-    let reached = dx_test_wait::path_appears(&started, Duration::from_secs(20));
+    let reached = dx_test_wait::path_appears(&started, dx_test_wait::time_left());
     assert!(reached.is_ok(), "bazel never reached the gate: {reached:?}");
     let still_open = probe.lock().unwrap_or_else(PoisonError::into_inner).take();
     match still_open {

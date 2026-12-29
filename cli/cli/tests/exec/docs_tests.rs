@@ -16,7 +16,6 @@ use std::io::Error;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::mpsc;
-use std::time::Duration;
 
 #[derive(Default)]
 struct FakePreview {
@@ -850,7 +849,7 @@ impl<R: Runner> Runner for ForegroundBrowser<R> {
             return self.build.run(argv, cwd, env);
         }
         self.serving
-            .recv_timeout(Duration::from_secs(30))
+            .recv_timeout(dx_test_wait::time_left())
             .map(|()| ChildStatus::exited(0))
             .map_err(Error::other)
     }

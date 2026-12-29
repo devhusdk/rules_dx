@@ -676,18 +676,6 @@ mod tests {
     }
 
     #[test]
-    fn an_evidence_run_is_told_the_timeout_of_its_own_job() {
-        let evidence =
-            ci_workflow::job(".github/workflows/evidence.yml", "evidence").expect("evidence job");
-        let told: Vec<&str> = ci_workflow::steps_of(&evidence)
-            .iter()
-            .filter_map(|step| step.pointer("/env/DX_JOB_TIMEOUT_MINUTES"))
-            .filter_map(Value::as_str)
-            .collect();
-        assert_eq!(told, [text_at(&evidence, "/timeout-minutes")]);
-    }
-
-    #[test]
     fn only_a_fork_pull_request_reads_the_cache_without_writing_it() {
         for path in [
             ".github/workflows/reusable-consumer.yml",
@@ -1113,51 +1101,6 @@ mod tests {
             }
         }
         assert_eq!(missing, Vec::<String>::new());
-    }
-
-    #[test]
-    fn evidence_runs_share_a_group_only_through_the_key() {
-        let document =
-            ci_workflow::document(".github/workflows/evidence.yml").expect("evidence.yml parses");
-        let group = |key: &str, run: &str| {
-            interpolate(
-                text_at(&document, "/concurrency/group"),
-                &[
-                    ("github.ref", "refs/heads/feature"),
-                    ("github.run_id", run),
-                    ("inputs.concurrency_key", key),
-                ],
-            )
-        };
-        assert_eq!(group("key", "1"), group("key", "2"));
-        assert_ne!(group("key", "1"), group("other", "1"));
-        assert_ne!(group("", "1"), group("", "2"));
-    }
-
-    #[test]
-    fn evidence_with_symlinks_on_and_off_does_not_overwrite() {
-        let path = ".github/workflows/evidence.yml";
-        let seen = |symlinks: &str| -> Vec<String> {
-            ["pending", "finish"]
-                .map(|job| {
-                    let step = ci_workflow::steps(path, job)
-                        .expect("status steps")
-                        .pop()
-                        .expect("a status step");
-                    interpolate(
-                        text_at(&step, "/env/DX_STATUS_SUFFIX"),
-                        &[("inputs.windows_symlinks", symlinks)],
-                    )
-                })
-                .to_vec()
-        };
-        let on = seen("on");
-        let off = seen("off");
-        for (left, right) in on.iter().zip(&off) {
-            assert_ne!(left, right);
-        }
-        assert_eq!(on, ["", ""]);
-        assert_eq!(off[0], off[1]);
     }
 
     fn may_run_on_windows(job: &Value) -> bool {

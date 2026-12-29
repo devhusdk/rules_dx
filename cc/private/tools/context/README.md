@@ -41,17 +41,8 @@ bazel run //cc/private/tools/context:qualify -- --target //cc/tests/fixtures/com
 Extra Bazel flags (for a custom toolchain) go after `--`. The evidence JSON records the
 git SHA, Bazel version, compiler banner, every command run and every qualified entry.
 
-The qualifier builds and its unit tests pass on `linux_x86_64` and `windows_x86_64` CI
-(evidence run 41989006621). On `windows_x86_64` CI (evidence run 42124336539, SHA 43e0f98127ee), the qualifier
-reported `1 compile command(s) qualified` for `probe_plain` with `--compiler llvm` and
-with `--compiler msvc`.
-
 A command whose identity has an unknown driver, or none, fails
 with `no compiler identity with a known driver` instead of passing.
-
-Dispatch `evidence.yml` with `qualify: true` on `windows_x86_64` or `linux_x86_64` to
-rerun; the artifact holds `qualify-llvm.json`, `qualify-msvc.json` and
-`msvc-vswhere.json` on Windows, and `qualify-gcc.json` on Linux.
 
 ## Fixture records
 

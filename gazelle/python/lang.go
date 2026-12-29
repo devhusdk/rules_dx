@@ -486,9 +486,27 @@ func importRefs(imps []Import, pkg string) ([]common.ImportRef, error) {
 		}
 		for _, spec := range specs {
 			refs = append(refs, common.ImportRef{Spec: spec, Root: root, Relative: imp.Level > 0, Optional: imp.Optional || imp.Level == 0 && addedToStdLibLater(root)})
+			if extra := undeclaredRequirement(spec); imp.Level == 0 && extra != "" {
+				refs = append(refs, common.ImportRef{Spec: extra, Root: extra, Optional: true, Implied: true})
+			}
 		}
 	}
 	return refs, nil
+}
+
+// Why: these modules raise at import without a distribution that no requirement of theirs names.
+var undeclaredRequirements = map[string]string{
+	"fastapi.testclient":   "httpx",
+	"starlette.testclient": "httpx",
+}
+
+func undeclaredRequirement(spec string) string {
+	for module, distribution := range undeclaredRequirements {
+		if spec == module || strings.HasPrefix(spec, module+".") {
+			return distribution
+		}
+	}
+	return ""
 }
 
 func importRoot(rel string, depth int) string {

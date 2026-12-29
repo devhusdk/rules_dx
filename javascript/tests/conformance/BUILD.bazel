@@ -54,10 +54,10 @@ javascript_library(
 javascript_binary(
     name = "hello",
     srcs = ["main.js"],
-    data = [
+    data = select({"//conditions:default": [
         ":conformance",
         "//:package_json",
-    ],
+    ]}),
     main = "main.js",
 )
 
@@ -85,10 +85,7 @@ javascript_test(
     name = "pass_subject_test",
     srcs = ["pass_test.js"],
     config = "jest.config.cjs",
-    data = [
-        ":conformance",
-        ":jest_config",
-    ],
+    data = [":jest_config"] + select({"//conditions:default": [":conformance"]}),
     node_options = ["--experimental-vm-modules"],
     tags = ["manual"],
 )

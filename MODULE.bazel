@@ -3902,6 +3902,7 @@ single_version_override(
         "//patches:aspect_rules_jest/coverage_data_deps.patch",
         "//patches:aspect_rules_jest/coverage_dir.patch",
         "//patches:aspect_rules_jest/imports_in_runfiles.patch",
+        "//patches:aspect_rules_jest/select_data.patch",
     ],
     version = "0.26.0",
 )

@@ -450,7 +450,7 @@ const SANDBOX_FLAGS: [Flag; 5] = [
     ),
 ];
 
-const OUTPUT_PATH_FLAGS: [Flag; 3] = [
+const OUTPUT_PATH_FLAGS: [Flag; 4] = [
     (
         "common:linux --experimental_output_paths=strip",
         "On Linux, drop the configuration from output paths of actions that support it.",
@@ -462,6 +462,10 @@ const OUTPUT_PATH_FLAGS: [Flag; 3] = [
     (
         "common:rules_xcodeproj --experimental_output_paths=off",
         "Under --config=rules_xcodeproj, keep the configuration in output paths, since that config builds without a sandbox.",
+    ),
+    (
+        "common --noexperimental_use_platforms_in_output_dir_legacy_heuristic",
+        "Name a platform's output directory after its whole label, so two platforms with the same name never share one.",
     ),
 ];
 

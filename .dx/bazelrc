@@ -209,6 +209,9 @@ common:macos --experimental_output_paths=strip
 # Under --config=rules_xcodeproj, keep the configuration in output paths, since that config builds without a sandbox.
 common:rules_xcodeproj --experimental_output_paths=off
 
+# Name a platform's output directory after its whole label, so two platforms with the same name never share one.
+common --noexperimental_use_platforms_in_output_dir_legacy_heuristic
+
 # Compress remote cache transfers with zstd.
 common --remote_cache_compression
 

@@ -732,6 +732,10 @@ fn summary_counts_findings_files_and_fixable() {
         "1 error(s), 1 warning(s) in 1 file(s), 1 fixable with --apply"
     );
     assert_eq!(findings_summary(&[], 3), "no findings in 3 target(s)");
+    assert_eq!(
+        findings_summary(&[], 0),
+        "nothing checked: no selected target has this check"
+    );
 }
 
 #[test]

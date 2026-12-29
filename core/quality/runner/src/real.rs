@@ -343,6 +343,7 @@ mod tests {
         let texts: [&[u8]; 1] = [b"a\n"];
         let docs: [(&str, &[u8]); 1] = [("a.txt", b"a\n")];
         let batch = quality_parse::Batch {
+            argv: &[],
             around: &[],
             config: None,
             cwd: std::path::Path::new("/s"),

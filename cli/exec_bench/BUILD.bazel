@@ -35,6 +35,7 @@ rust_test(
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",

@@ -1,0 +1,5 @@
+---
+allowBuilds: {}
+hoist: false
+packages:
+  - .

@@ -144,7 +144,7 @@ func (l *rustLang) hubsForFolder(c *config.Config, pkg string) ([]common.CargoHu
 		if manifest == nil {
 			continue
 		}
-		if manifest.workspacePath != "" {
+		if manifest.workspacePath != "" || dir == pkg {
 			_, hubs, hubsErr := l.hubsForManifest(c, dir, manifest)
 			return hubs, hubsErr
 		}

@@ -83,6 +83,19 @@ fn a_quiet_run_shows_its_output_only_when_it_matters() {
 }
 
 #[test]
+fn run_without_stdout_keeps_the_child_off_our_stdout() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::tempdir("dx-runner-");
+    let argv = probe_argv(&["--stdout-text=graph\n", "--exit-code=7"]);
+    let taken = Held::default();
+    let status = BinaryLauncher::new(InheritStdout::Always, |_| {})
+        .run_with_stdout_into(&argv, scratch.path(), &[], Box::new(taken.clone()))
+        .expect("run");
+    assert_eq!(status.code, Some(7i32));
+    assert_eq!(taken.take(), b"graph\n");
+}
+
+#[test]
 fn run_passes_extra_env() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::tempdir("dx-runner-");
@@ -512,6 +525,13 @@ fn holding_forwards_every_runner_call() {
         holding
             .run_hermetic(&seven, cwd, &[])
             .expect("hermetic")
+            .code,
+        Some(7i32)
+    );
+    assert_eq!(
+        holding
+            .run_without_stdout(&seven, cwd, &[])
+            .expect("without stdout")
             .code,
         Some(7i32)
     );

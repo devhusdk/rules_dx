@@ -184,7 +184,7 @@ dx does not find names built with `{{ }}`, collections only named in inventory, 
 Add the package to your manifest, such as `Cargo.toml`, `pyproject.toml` or `package.json`, and run `dx generate --apply` (or use [`dx add`](add.md)). It updates the locks and writes the `<set>.license`, `<set>.security` and `<set>.update` targets of each [dependency set](dependency-sets.md).
 
 - A lock step that can't run on your platform is skipped with a `not written` note.
-- A lock with merge conflict markers fails the step and names the file and line. Resolve it and run again.
+- A lock with merge conflict markers fails the step and names the file and line. Don't edit it by hand. Resolve the manifests, take either side of the lock (for example `git checkout --theirs Cargo.lock`), and run `dx generate --apply`. It re-locks `Cargo.lock`, `uv.lock` and `pnpm-lock.yaml` from your manifests.
 - A `pubspec.lock` or `maven_install.json` written by another tool counts as stale until one `--apply`.
 
 For a manifest at the root, `--apply` can write the first lock and add the hub to `MODULE.bazel`:
@@ -253,7 +253,7 @@ When you delete the main file of a binary, dx removes the binary, unless you add
 - Each `main` gets a `java_binary`, `kotlin_binary` or `scala_binary` with `main_class`. A test-named file with only a `main` is a program.
 - `src/{main,test}/resources` become `resource_files` libraries in `runtime_deps`.
 - Libraries needed only at run time: list them in a catalog [bundle](https://docs.gradle.org/current/userguide/version_catalogs.html) named `runtime`, or `testRuntime` for tests only (`runtime-app` for the folder `app`). These names are reserved: binaries and tests get the members in `runtime_deps`, and `dx generate` prints what it added. Delete an entry from `runtime_deps` yourself after removing it from the bundle. If the library also left the Maven lock file, `dx generate` fails and names the line.
-- Spring Boot: a program in a folder with `@SpringBootApplication` also gets every library in the folders below it in `runtime_deps`, because Spring finds classes by scanning packages. So do tests with `@SpringBootTest` or another `org.springframework.boot` test annotation.
+- Spring Boot: a program in a folder with `@SpringBootApplication` also gets every library in the folders below it in `runtime_deps`, because Spring finds classes by scanning packages. So do tests with `@SpringBootTest` or another `org.springframework.boot` test annotation. It also gets the libraries of the packages that `scanBasePackages`, `scanBasePackageClasses` or `@ComponentScan` on the application name, wherever they are. No `import` names a starter, so put the ones the application runs with in the `runtime` bundle of your version catalog. `dx generate` tells you when a Spring Boot program has none of the starters the catalog lists.
 - Ktor: a test that imports `io.ktor.server.testing` gets every library under `src/main` in `runtime_deps` when `src/main/resources` has an `application.conf` or `application.yaml`, because the test loads the modules that file names.
 - Maven excludes in `pom.xml` are honored. Build logic (`buildSrc`, Gradle and sbt plugin projects) gets no targets.
 - Kotlin tests under `src/test` use `associates` to reach `internal` code. In a target you edited, move new deps there yourself. Kotlin multiplatform builds the JVM and Android sources only.

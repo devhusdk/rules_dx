@@ -94,6 +94,21 @@ def _header_roots(target):
                 roots[path] = True
     return roots.keys()
 
+def _resource_lines(recorded):
+    """Returns the lines of the resource attrs of a Swift target."""
+    processed = recorded.get("resources", [])
+    copied = recorded.get("copied_resources", [])
+    if not processed and not copied:
+        return []
+    patterns = [pattern for path in copied for pattern in [path, path + "/**"]]
+    value = list_literal(processed)
+    if copied:
+        value = "%s + glob(%s, allow_empty = True)" % (value, list_literal(patterns))
+    lines = ["    resources = %s," % value]
+    if copied:
+        lines.append("    copied_resources = %s," % list_literal(copied))
+    return lines
+
 def build_file(package):
     """Returns the BUILD file text of a decoded lock package."""
     extra = package["extra"]
@@ -175,6 +190,7 @@ def build_file(package):
             "    srcs = %s," % list_literal(target["srcs"]),
             "    deps = %s," % list_literal(deps),
             "    settings = %s," % json.encode({key: target[key] for key in _SWIFT_SETTINGS if key in target}),
+        ] + _resource_lines(extra["swift_resources"].get(target_name, {})) + [
             '    visibility = ["//visibility:public"],',
             ")",
             "",
@@ -218,9 +234,13 @@ def build_file(package):
 def swiftpm_problems(lock):
     """Returns why a decoded dx lock that `lock_problems` accepts lacks what the hub needs: one message per problem, empty when it has all."""
     return [
-        "package %s has no record of its C and C++ language standards: run `dx generate --apply`" % package["name"]
+        "package %s has no record of its %s: run `dx generate --apply`" % (package["name"], what)
         for package in lock["packages"]
-        if not all([key in package.get("extra", {}) for key in ["swift_c_standard", "swift_cxx_standard"]])
+        for what, keys in [
+            ("C and C++ language standards", ["swift_c_standard", "swift_cxx_standard"]),
+            ("resources", ["swift_resources"]),
+        ]
+        if not all([key in package.get("extra", {}) for key in keys])
     ]
 
 swiftpm = lock_extension("swiftpm", build_file, swiftpm_problems)

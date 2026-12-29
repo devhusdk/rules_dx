@@ -11,6 +11,7 @@ _PACKAGE = {
     "extra": {
         "swift_c_standard": None,
         "swift_cxx_standard": None,
+        "swift_resources": {},
         "swift_products": {"Lib": ["LibCore"]},
         "swift_targets": {
             "LibCore": {
@@ -47,7 +48,7 @@ def _target(name, deps = []):
 
 def _package(name, products, targets):
     return {
-        "extra": {"swift_c_standard": None, "swift_cxx_standard": None, "swift_products": products, "swift_targets": targets},
+        "extra": {"swift_c_standard": None, "swift_cxx_standard": None, "swift_products": products, "swift_resources": {}, "swift_targets": targets},
         "name": name,
         "version": "1.0.0",
     }
@@ -61,6 +62,7 @@ _C_PACKAGE = {
     "extra": {
         "swift_c_standard": "gnu18",
         "swift_cxx_standard": "c++11",
+        "swift_resources": {},
         "swift_products": {"Multi": ["Wrap", "Extra"]},
         "swift_targets": {
             "CCore": {
@@ -194,11 +196,11 @@ def _lock_checks():
         expect_equal(
             "a lock from before the language standards names the command that rewrites it",
             [_lock_problems(extra) for extra in [{}, {"swift_cxx_standard": "c++20"}]],
-            [["package a has no record of its C and C++ language standards: run `dx generate --apply`"]] * 2,
+            [["package a has no record of its %s: run `dx generate --apply`" % what for what in ["C and C++ language standards", "resources"]]] * 2,
         ),
         expect_equal(
             "a package may declare no language standard",
-            _lock_problems({"swift_c_standard": None, "swift_cxx_standard": None}),
+            _lock_problems({"swift_c_standard": None, "swift_cxx_standard": None, "swift_resources": {}}),
             [],
         ),
     ]
@@ -277,6 +279,28 @@ def _mixed_checks():
             [
                 struct(kind = "swift_interop_hint", module_name = name, module_map = path + "/module.modulemap")
                 for name, path in [("CMapped", "Sources/CMapped/include"), ("CSystem", "Sources/CSystem")]
+            ],
+        ),
+    ]
+
+_RESOURCE_PACKAGE = _package("res", {"Data": ["Data"], "Plain": ["Plain"]}, {"Data": _target("Data"), "Plain": _target("Plain")})
+_RESOURCES = build_file(_RESOURCE_PACKAGE | {"extra": _RESOURCE_PACKAGE["extra"] | {
+    "swift_resources": {"Data": {"copied_resources": ["Sources/Data/Kept"], "resources": ["Sources/Data/a.txt"]}},
+}})
+
+def _resource_checks():
+    targets = build_targets(_RESOURCES)
+    return [
+        expect_equal(
+            "a Swift target takes the resources of the lock, and globs what it copies",
+            [_attrs(targets[name], ["resources", "copied_resources"]) for name in ["Data", "Plain"]],
+            [
+                struct(
+                    kind = "swift_package_library",
+                    resources = _call("+", ["Sources/Data/a.txt"], _call("glob", ["Sources/Data/Kept", "Sources/Data/Kept/**"], allow_empty = True)),
+                    copied_resources = ["Sources/Data/Kept"],
+                ),
+                struct(kind = "swift_package_library", resources = None, copied_resources = None),
             ],
         ),
     ]
@@ -367,4 +391,4 @@ def _checks():
         expect_equal("a product with several targets is a group", _attrs(c_targets["Multi"], ["deps"]), struct(kind = "swift_library_group", deps = [":Wrap", ":Extra"])),
     ]
 
-swift_hub_tests = load_tests(_checks, _c_path_checks, _lock_checks, _mixed_checks)
+swift_hub_tests = load_tests(_checks, _c_path_checks, _lock_checks, _mixed_checks, _resource_checks)

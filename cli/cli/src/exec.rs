@@ -30,7 +30,6 @@ use std::path::Path;
 
 use dx_plan::args::{Command, Invocation};
 
-pub use dx_exec_core::audit_policy::AUDIT_TODAY_ENV;
 pub use dx_exec_core::common::{ActionTally, Env, print_actions};
 pub use dx_exec_core::failure::{
     cancel, install_panic_events, install_panic_hint, set_usage_command,
@@ -251,7 +250,7 @@ fn with_adopt_env<T>(
         err,
         ..
     } = env;
-    let release_base = env::var(dx_module_bazel::RELEASE_BASE_ENV).ok();
+    let release_base = env::var(dx_env_vars::RELEASE_BASE_URL).ok();
     run(AdoptEnv {
         err,
         out,

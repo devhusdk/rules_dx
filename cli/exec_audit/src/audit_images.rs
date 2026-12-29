@@ -4,6 +4,7 @@ use dx_audit::exception::{ExceptionTarget, RiskException, SecurityPolicy};
 use dx_audit::image_scan;
 use dx_audit::image_scan::{IMAGE_SET, ImageFinding, SEVERITIES, covers, parse_report, trivy_args};
 use dx_audit::vuln::{AdvisoryKind, normalize_level};
+use dx_env_vars::TRIVY_BIN;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common;
@@ -22,8 +23,6 @@ use std::path::{Path, PathBuf};
 #[cfg(test)]
 #[path = "audit_images_tests.rs"]
 mod tests;
-
-const TRIVY_VAR: &str = "DX_TRIVY_BIN";
 
 const CONFIG_KIND: &str = "_oci_config";
 const IMAGE_GROUP: &str = "--output_groups=dx_oci_image";
@@ -88,14 +87,14 @@ pub(super) fn run_images(inputs: &ImagesInputs<'_>) -> ImagesResult {
         }
     };
     let tool = PinnedTool {
-        var: TRIVY_VAR,
+        var: TRIVY_BIN,
         label: &trivy_label,
     };
     let trivy = match resolve_pinned(inputs.runner, inputs.bazel, &tool, inputs.offline) {
         Ok(path) => path,
         Err(PinnedToolError::Invalid) => {
             result.incomplete.push(DxError::failure(format!(
-                "image scanner unavailable: {TRIVY_VAR} must be an absolute path to the pinned {trivy_label}"
+                "image scanner unavailable: {TRIVY_BIN} must be an absolute path to the pinned {trivy_label}"
             )));
             return result;
         }

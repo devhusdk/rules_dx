@@ -284,3 +284,19 @@ for (const { name, files, compilerOptions, base, codes } of [
 		});
 	}
 }
+
+test("declaration files are checked only when the project asks for it", async () => {
+	const files = {
+		"typed.d.ts": "export declare const value: Missing;\n",
+		"main.ts":
+			'import { value } from "./typed";\nexport const copy: unknown = value;\n',
+	};
+
+	const unset = await compile(project({ files }));
+	const checked = await compile(
+		project({ files, base: { skipLibCheck: false } }),
+	);
+
+	assert.deepEqual(unset.codes, [], unset.stdout);
+	assert.deepEqual(checked.codes, ["TS2304"], checked.stdout);
+});

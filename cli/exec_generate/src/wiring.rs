@@ -941,6 +941,25 @@ fn seed_go_sums(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wirin
         }
         download_go_sum(request, env, wiring, &lock);
     }
+    for stale in plan.stale_sums {
+        let set = UnlockedManifest {
+            dir: stale.dir,
+            manifest: manifest_of(Ecosystem::Go),
+        };
+        let lock = set.beside(Ecosystem::Go.lockfile());
+        if !request.applies() {
+            let manifest = set.beside(set.manifest);
+            wiring.pending(
+                env.err,
+                format!(
+                    "{lock} has no line for {} {}, which {manifest} requires; run dx generate --apply",
+                    stale.module, stale.version
+                ),
+            );
+            continue;
+        }
+        download_go_sum(request, env, wiring, &lock);
+    }
 }
 
 fn download_go_sum(

@@ -21,6 +21,7 @@ powershell_binary(
 powershell_test(
     name = "greet_test",
     size = "medium",
+    timeout = "short",
     srcs = ["Greet.Tests.ps1"],
     data = ["Greet.Describe.ps1"],
     deps = [

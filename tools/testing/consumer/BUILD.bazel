@@ -3,7 +3,7 @@ load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_consumer_fixtures//:langs.bzl", "CONSUMER_LANGS")
 load("@dx_crates//:packages.bzl", CARGO_MEMBERS = "PACKAGES")
-load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("//core/quality:linters_gen.bzl", "linters_gen")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:analysis_srcs.bzl", "analysis_srcs")
@@ -321,6 +321,20 @@ nested_bazel_test(
 )
 
 nested_bazel_test(
+    name = "python_version_consumer_test",
+    srcs = ["python_version_consumer_test.rs"],
+    compile_data = [
+        "python_version_pyproject.toml",
+        "python_version_uv.lock",
+    ],
+    crate_name = "python_version_consumer_test",
+    crate_root = "python_version_consumer_test.rs",
+    data = [":member_module_srcs"],
+    tags = ["consumer-row:python"],
+    deps = ["//tools/testing/nested:dx_nested_core"],
+)
+
+nested_bazel_test(
     name = "on_demand_consumer_test",
     srcs = ["on_demand_consumer_test.rs"],
     crate_name = "on_demand_consumer_test",
@@ -437,4 +451,9 @@ starlark_library(
         "fixtures.bzl",
     ],
     visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["python_version_pyproject.toml"],
 )

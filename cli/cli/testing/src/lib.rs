@@ -1093,6 +1093,33 @@ impl<C: Cli> Harness<C> {
         quality::valid_result(&self.workspace, initial, replacements)
     }
 
+    #[must_use]
+    pub fn lock_inputs(&self, folder: &Path, ecosystem: &str) -> BTreeMap<String, String> {
+        let hub = dx_families::hub(ecosystem).expect("registered hub");
+        dx_lock::Spec::from(hub)
+            .digests(&hub.sources, &self.workspace.join(folder))
+            .expect("lock inputs")
+    }
+
+    pub fn write_dx_lock(&self, lock: &str, ecosystem: &str, packages: &serde_json::Value) {
+        let folder = Path::new(lock).parent().expect("lock folder");
+        let mut inputs = self.lock_inputs(folder, ecosystem);
+        let toolchain = &dx_families::hub(ecosystem)
+            .expect("registered hub")
+            .toolchain_inputs;
+        for label in toolchain {
+            let (_, name) = label.rsplit_once(':').expect("toolchain label");
+            drop(inputs.insert(name.to_owned(), "0".repeat(64)));
+        }
+        let text = serde_json::json!({
+            "schema": 1,
+            "ecosystem": ecosystem,
+            "inputs": inputs,
+            "packages": packages,
+        });
+        self.write_source(lock, &text.to_string());
+    }
+
     pub fn write_source(&self, path: &str, text: &str) {
         quality::write_source(&self.workspace, path, text);
     }

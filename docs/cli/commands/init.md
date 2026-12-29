@@ -143,7 +143,7 @@ dx: app/build.gradle: build plugins: org.springframework.boot; use a Bazel rule 
 
 - dx runs your Gradle wrapper version or sbt (1 or newer) with `JAVA_HOME` or `java` on `PATH`; set `JAVA_HOME` if it doesn't fit your build. Your Maven, Gradle and sbt user settings apply.
 - A `gradle/libs.versions.toml` you already have keeps its lines. While there is no `maven_install.json`, dx still reads your Gradle builds, adds the libraries the catalog lacks and marks the BOMs they use. The old file becomes `gradle/libs.versions.toml.old`.
-- dx writes what each project needs at run time into the `runtime` and `testRuntime` [bundles](generate.md) of the catalog.
+- dx writes what each project needs at run time into the `runtime` and `testRuntime` [bundles](generate.md) of the catalog, and its annotation processors into `annotationProcessor` and `testAnnotationProcessor`.
 - Code compiles as Java 17. For newer (up to 25), add `build --java_language_version=21` to `.bazelrc`.
 - The lock reads Maven Central, Google Maven for Android libraries and the Gradle plugin portal for Gradle ones. dx writes other repositories your Gradle or Maven build declares to `MODULE.bazel`; add [credentials or later ones](https://github.com/devhusdk/rules_dx/blob/main/java/README.md#other-maven-repositories).
 - A folder with both Gradle and Maven files is read as Gradle. Build plugin projects and Scala.js or Native libraries are skipped. Scala builds for the JVM, with 2.13 unless you [choose another](https://github.com/devhusdk/rules_dx/blob/main/scala/README.md#scala-versions).

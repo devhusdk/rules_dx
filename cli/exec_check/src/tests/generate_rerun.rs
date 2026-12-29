@@ -399,7 +399,12 @@ fn a_formatted_manifest_is_locked_again_before_the_checks_that_read_the_lock() {
             "{out}{err}"
         );
         let resolver = hub.resolver.as_deref().expect("resolver");
-        assert_eq!(harness.resolver_runs(resolver).len(), 2, "{out}{err}");
+        let checked: Vec<bool> = harness
+            .resolver_runs(resolver)
+            .iter()
+            .map(|argv| argv.iter().any(|arg| arg == "--check"))
+            .collect();
+        assert_eq!(checked, [false, false, true], "{out}{err}");
         started_phases(&json_events(&out))
     };
     assert_eq!(

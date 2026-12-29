@@ -8,6 +8,7 @@ cc_library(
         "more.inc",
         "table.inc",
         "tables/a.inc",
+        "tables/b.inc",
     ],
     visibility = ["//visibility:public"],
 )

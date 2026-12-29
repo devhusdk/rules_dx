@@ -8,6 +8,8 @@ from itertools import pairwise
 from pathlib import Path
 from typing import cast
 
+import upstream
+
 RULES_DX_LABEL = re.compile(r'["\']@@?rules_dx\+?//')
 RULES_DX_DEP = re.compile(r'bazel_dep\([^)]*\bname\s*=\s*["\']rules_dx["\']')
 
@@ -129,6 +131,33 @@ class TestAppliedPatches:
             if reason((patches / patch).read_text(encoding="utf-8")) is None
         ]
         assert missing == [], "add a `Why: <reason>` line above the diff"
+
+    def test_every_patch_file_is_applied(self) -> None:
+        """Check MODULE.bazel or a pinned source applies every file in patches/."""
+        patches = Path(os.environ["MODULE_PATCHES"]).parent
+        files = {
+            path.relative_to(patches).as_posix() for path in patches.glob("*/*.patch")
+        }
+        assert files, "found no patch file"
+        assert sorted(files - set(applied_patches())) == [], (
+            "patch files that nothing applies; delete them or apply them"
+        )
+
+    def test_every_patch_names_its_upstream(self) -> None:
+        """Check every patch of the repository has a valid Upstream line."""
+        paths = [Path(path) for path in os.environ["REPOSITORY_PATCHES"].split()]
+        assert paths, "REPOSITORY_PATCHES names no patch"
+        wrong: list[str] = []
+        for path in paths:
+            value = upstream.header(path.read_text(encoding="utf-8"))
+            if value is None:
+                wrong.append(f"{path}: no Upstream line above the diff")
+                continue
+            try:
+                upstream.refs(value)
+            except ValueError as error:
+                wrong.append(f"{path}: {error}")
+        assert wrong == []
 
     def test_reason(self) -> None:
         """Check only a Why line with text above the diff is a reason."""

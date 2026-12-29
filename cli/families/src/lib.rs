@@ -115,6 +115,7 @@ pub struct Hub {
     pub sources: Vec<String>,
     pub state: Option<String>,
     pub tag: Option<String>,
+    pub toolchain_inputs: Vec<String>,
 }
 
 impl Hub {
@@ -122,6 +123,14 @@ impl Hub {
     #[must_use]
     pub fn extension_name(&self) -> &str {
         self.extension_name.as_deref().unwrap_or(&self.ecosystem)
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn records_toolchain(&self, name: &str) -> bool {
+        self.toolchain_inputs
+            .iter()
+            .any(|label| label.rsplit_once(':').is_some_and(|(_, target)| target == name))
     }
 
     #[inline]

@@ -11,6 +11,8 @@ use super::{
     BTreeSet, Invocation, Path, PathBuf, RealBackend, RunnerError, execution, missing_base,
 };
 
+const TAPLO_CRASH: &[&str] = &["*load_config: invalid configuration file*"];
+
 const RUBOCOP_CRASH: &[&str] = &[
     "*An error occurred while * cop was inspecting *",
     "# error occurred:",
@@ -156,7 +158,8 @@ const FIX_SPECS: &[FixSpec] = &[
             config, refs, tool, ..
         } = *fix.check;
         Ok(commands::taplo_format(&tool.binary, refs, config, false))
-    }),
+    })
+    .crash(TAPLO_CRASH),
     FixSpec::plain("terraform", commands::terraform_fix),
     FixSpec::custom("tombi", |fix| {
         let CheckInput { refs, tool, .. } = *fix.check;

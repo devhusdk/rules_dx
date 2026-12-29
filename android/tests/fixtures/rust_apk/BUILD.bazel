@@ -315,7 +315,7 @@ rust_library(
             ":test_bundle.aab",
             ["//cli/os_sys_core:dx_os_sys_core"],
         ),
-        ("sign_app_aab_test", "medium", [], ":sign_app_aab", ":app_apk_aab_file", []),
+        ("sign_app_aab_test", "small", [], ":sign_app_aab", ":app_apk_aab_file", []),
     ]
 ]
 

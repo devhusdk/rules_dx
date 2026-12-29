@@ -67,6 +67,7 @@ def rust_checks_tests(name):
     )
     rust_wasm_bindgen_test(
         name = name + "_web_unsafe",
+        size = "small",
         srcs = ["web_browser_unsafe.rs"],
         allow_unsafe_code = True,
         deps = ["//rust:wasm_bindgen_test"],

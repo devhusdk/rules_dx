@@ -8,6 +8,7 @@ use crate::host::{
 use crate::pool::Pool;
 use dx_atomic_fs::lease::ExclusiveLease;
 use std::borrow::Cow;
+use std::io;
 use std::path::PathBuf;
 
 use super::list::stop_check;
@@ -24,18 +25,19 @@ use super::slot::delete_slot;
 use super::{
     Applied, BaseOwner, DAY_SECS, IN_USE, Leftover, PruneDownloads, PruneKept, PruneKeptBase,
     PrunePlan, PruneRelease, PruneSkippedCache, PruneSkippedDownloads, PruneSkippedSlot,
-    UNDELETABLE, UNREADABLE,
+    UNREADABLE, skip_reason, undeletable,
 };
 
 pub(super) fn apply_releases(
     pool: &Pool,
     host: &dyn Host,
     plan: &PrunePlan,
+    stuck: &mut Vec<PruneKeptBase>,
 ) -> Result<Vec<PruneSkippedSlot>, WorktreeError> {
     let mut skipped = Vec::new();
     for planned in &plan.releases {
         stop_check(host)?;
-        let reason = release_idle(pool, host, planned).map_or_else(
+        let reason = release_idle(pool, host, planned, stuck).map_or_else(
             |error| Some(Cow::Owned(error.to_string())),
             |kept| kept.map(Cow::Borrowed),
         );
@@ -54,6 +56,7 @@ pub(super) fn release_idle(
     pool: &Pool,
     host: &dyn Host,
     planned: &PruneRelease,
+    stuck: &mut Vec<PruneKeptBase>,
 ) -> Result<Option<&'static str>, WorktreeError> {
     let Some(_quiet) = pool.try_quiet(planned.slot)? else {
         return Ok(Some("busy"));
@@ -69,7 +72,13 @@ pub(super) fn release_idle(
     if !idle_releasable(pool, host, &servers, &bases, &record, &Snapshot::new(host)) {
         return Ok(Some(IN_USE));
     }
-    clean_up(host, &pool.slot_path(record.slot))?;
+    let left = clean_up(host, &pool.slot_path(record.slot))?;
+    stuck.extend(left.into_iter().map(|(base, error)| PruneKeptBase {
+        dir: base.dir,
+        owner: BaseOwner::Slot(record.slot),
+        reason: undeletable(&error),
+        workspace: base.workspace,
+    }));
     free_held(pool, host, &record, None)?;
     Ok(None)
 }
@@ -90,7 +99,7 @@ pub(super) fn apply_slots(
         let left = if record.held {
             Leftover {
                 bases: Vec::new(),
-                slot: Some("held"),
+                slot: Some(Cow::Borrowed("held")),
             }
         } else {
             delete_slot(pool, host, slot.slot, bases, None, Some(&record))?
@@ -98,14 +107,14 @@ pub(super) fn apply_slots(
         if let Some(reason) = left.slot {
             skipped_slots.push(PruneSkippedSlot {
                 path: slot.path.clone(),
-                reason: Cow::Borrowed(reason),
+                reason,
                 slot: slot.slot,
             });
         }
-        skipped.extend(left.bases.into_iter().map(|base| PruneKeptBase {
+        skipped.extend(left.bases.into_iter().map(|(base, reason)| PruneKeptBase {
             dir: base.dir,
             owner: BaseOwner::Orphan,
-            reason: "busy",
+            reason,
             workspace: base.workspace,
         }));
     }
@@ -149,16 +158,20 @@ pub(super) fn apply_bases(
     };
     for base in &plan.bases {
         stop_check(host)?;
-        let skip = |reason| PruneKeptBase {
+        let skip = |reason: Cow<'static, str>| PruneKeptBase {
             dir: base.dir.clone(),
             owner: base.owner,
             reason,
             workspace: base.workspace.clone(),
         };
         if let BaseOwner::Config(slot) = base.owner {
-            let reason = base_of(&base.dir, &base.workspace).map_or(Some("busy"), |owner| {
+            let dropped = base_of(&base.dir, &base.workspace).map_or(Ok(Some("busy")), |owner| {
                 drop_config(pool, host, slot, &owner, &base.dir)
             });
+            let reason = dropped.map_or_else(
+                |error| Some(undeletable(&error)),
+                |kept| kept.map(Cow::Borrowed),
+            );
             skipped.extend(reason.map(skip));
             continue;
         }
@@ -169,31 +182,30 @@ pub(super) fn apply_bases(
         let drop_output_base = || drop_base(host, &owned, None);
         if let Some(slot) = base.owner.slot() {
             let reason = if leased_or_gone(pool, slot) {
-                Some("held")
+                Some(Cow::Borrowed("held"))
             } else {
                 pool.while_quiet(slot, || {
                     if leased_or_gone(pool, slot) {
-                        Some("held")
+                        Some(Cow::Borrowed("held"))
                     } else if stop_server(host, &pool.slot_path(slot)) {
-                        Some("server")
+                        Some(Cow::Borrowed("server"))
                     } else {
-                        (!drop_output_base()).then_some("busy")
+                        skip_reason(drop_output_base())
                     }
                 })
-                .unwrap_or_else(|| Some(gate_busy_reason(pool, slot)))
+                .unwrap_or_else(|| Some(Cow::Borrowed(gate_busy_reason(pool, slot))))
             };
             skipped.extend(reason.map(skip));
             continue;
         }
         if base.owner == BaseOwner::Bazel {
             let Ok(found) = &binaries else {
-                skipped.push(skip(UNREADABLE));
+                skipped.push(skip(Cow::Borrowed(UNREADABLE)));
                 continue;
             };
             match found.iter().find(|binary| binary.dir == base.dir) {
-                None => skipped.push(skip("pinned")),
-                Some(binary) if !drop_binary(host, binary) => skipped.push(skip("busy")),
-                Some(_) => {}
+                None => skipped.push(skip(Cow::Borrowed("pinned"))),
+                Some(binary) => skipped.extend(skip_reason(drop_binary(host, binary)).map(skip)),
             }
             continue;
         }
@@ -201,20 +213,19 @@ pub(super) fn apply_bases(
             && !unused_install_bases(host, &host.servers(), &host.output_roots(&host.servers()))
                 .contains(&base.dir)
         {
-            skipped.push(skip("server"));
+            skipped.push(skip(Cow::Borrowed("server")));
             continue;
         }
         let removed = if base.owner == BaseOwner::Install {
             drop_install_base(host, &base.dir)
         } else if is_source_build(pool, &base.dir) {
             drop_source_build(host, &base.dir)
+        } else if base.owner != BaseOwner::Orphan || orphaned(host, &owned, DAY_SECS) {
+            drop_output_base()
         } else {
-            (base.owner != BaseOwner::Orphan || orphaned(host, &owned, DAY_SECS))
-                && drop_output_base()
+            Ok(false)
         };
-        if !removed {
-            skipped.push(skip("busy"));
-        }
+        skipped.extend(skip_reason(removed).map(skip));
     }
     Ok(())
 }
@@ -240,18 +251,18 @@ pub(super) fn apply_caches(
     for cache in &plan.caches {
         stop_check(host)?;
         let outcome = if leased_or_gone(pool, cache.slot) {
-            Some("held")
+            Some(Cow::Borrowed("held"))
         } else {
             pool.while_quiet(cache.slot, || {
                 if leased_or_gone(pool, cache.slot) {
-                    Some("held")
+                    Some(Cow::Borrowed("held"))
+                } else if slot_caches(&pool.slot_path(cache.slot)).contains(&cache.path) {
+                    skip_reason(host.remove_tree(&cache.path).map(|()| true))
                 } else {
-                    let still_there =
-                        slot_caches(&pool.slot_path(cache.slot)).contains(&cache.path);
-                    (!still_there || !host.remove_tree(&cache.path)).then_some("busy")
+                    Some(Cow::Borrowed("busy"))
                 }
             })
-            .unwrap_or_else(|| Some(gate_busy_reason(pool, cache.slot)))
+            .unwrap_or_else(|| Some(Cow::Borrowed(gate_busy_reason(pool, cache.slot))))
         };
         if let Some(reason) = outcome {
             skipped_caches.push(PruneSkippedCache {
@@ -266,7 +277,6 @@ pub(super) fn apply_caches(
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Dropped {
-    Failed,
     Removed,
     Used,
 }
@@ -279,21 +289,23 @@ fn apply_downloads(
     let mut skipped = Vec::new();
     for downloads in &plan.downloads {
         let mut failed = 0usize;
+        let mut cause = None;
         for entry in &downloads.entries {
             stop_check(host)?;
             let dropped = drop_download(host, entry);
-            if dropped == Dropped::Failed {
-                failed = failed.saturating_add(1);
-            }
-            if dropped != Dropped::Removed {
+            if !matches!(dropped, Ok(Dropped::Removed)) {
                 used_downloads.push(entry.dir.clone());
             }
+            if let Err(error) = dropped {
+                failed = failed.saturating_add(1);
+                let _first = cause.get_or_insert(error);
+            }
         }
-        if failed > 0 {
+        if let Some(error) = cause {
             skipped.push(PruneSkippedDownloads::new(
                 downloads.cache.clone(),
                 failed,
-                UNDELETABLE,
+                undeletable(&error),
             ));
         }
     }
@@ -306,9 +318,9 @@ pub(crate) fn prune_apply(
     plan: &PrunePlan,
     _lock: &ExclusiveLease,
 ) -> Result<Applied, WorktreeError> {
-    let mut skipped_slots = apply_releases(pool, host, plan)?;
-    let bases = scan_output_bases(&host.output_roots(&host.servers()));
     let mut skipped = Vec::new();
+    let mut skipped_slots = apply_releases(pool, host, plan, &mut skipped)?;
+    let bases = scan_output_bases(&host.output_roots(&host.servers()));
     skipped_slots.extend(apply_slots(pool, host, plan, &bases, &mut skipped)?);
     let kept = apply_externals(pool, host, plan, &bases)?;
     apply_bases(pool, host, plan, &mut skipped)?;
@@ -354,12 +366,9 @@ pub(super) fn stale_downloads(
     Ok(groups)
 }
 
-pub(super) fn drop_download(host: &dyn Host, entry: &Download) -> Dropped {
+pub(super) fn drop_download(host: &dyn Host, entry: &Download) -> io::Result<Dropped> {
     if download_used(&entry.dir) != Some(entry.used) {
-        Dropped::Used
-    } else if host.remove_tree(&entry.dir) {
-        Dropped::Removed
-    } else {
-        Dropped::Failed
+        return Ok(Dropped::Used);
     }
+    host.remove_tree(&entry.dir).map(|()| Dropped::Removed)
 }

@@ -834,7 +834,7 @@ fn register_worktree_without_a_directory(main: &Path, path: &Path) {
         main,
         &["worktree", "add", "--quiet", "--detach", shown],
     ));
-    assert!(dx_process::remove_tree(path));
+    dx_process::remove_tree(path).expect("removed");
 }
 
 #[test]

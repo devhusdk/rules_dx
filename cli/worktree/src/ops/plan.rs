@@ -12,6 +12,7 @@ use crate::pool::{Pool, Record};
 use dx_atomic_fs::lease::try_lock_file;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_os_sys::fs::lock_output_base;
+use std::borrow::Cow;
 use std::fs;
 use std::fs::{DirEntry, File};
 use std::io;
@@ -85,12 +86,20 @@ pub fn prune(
         plan.downloads
             .retain(|downloads| !downloads.entries.is_empty());
     }
-    for slot in &mut plan.slots {
+    let released = plan
+        .releases
+        .iter_mut()
+        .map(|slot| (&slot.path, &mut slot.bytes));
+    let freed = plan
+        .slots
+        .iter_mut()
+        .map(|slot| (&slot.path, &mut slot.bytes));
+    for (path, bytes) in released.chain(freed) {
         for base in skipped_bases
             .iter()
-            .filter(|base| same_path(&base.workspace, &slot.path))
+            .filter(|base| same_path(&base.workspace, path))
         {
-            slot.bytes = slot.bytes.saturating_sub(measure(host, &base.dir)?);
+            *bytes = bytes.saturating_sub(measure(host, &base.dir)?);
         }
     }
     Ok(Pruned {
@@ -282,7 +291,7 @@ pub(super) fn plan_externals(
             kept.push(PruneKept {
                 branch: checkout.branch.clone(),
                 path: checkout.path.clone(),
-                reason,
+                reason: Cow::Borrowed(reason),
             });
             continue;
         }
@@ -321,7 +330,7 @@ pub(super) fn plan_orphans(
             kept.push(PruneKeptBase {
                 dir: base.dir.clone(),
                 owner: BaseOwner::Orphan,
-                reason,
+                reason: Cow::Borrowed(reason),
                 workspace: base.workspace.clone(),
             });
         } else {
@@ -356,7 +365,7 @@ pub(super) fn plan_installs(
                 workspace: dir.clone(),
                 dir,
                 owner: BaseOwner::Install,
-                reason: HIDDEN,
+                reason: Cow::Borrowed(HIDDEN),
             }),
         }
     }
@@ -374,7 +383,7 @@ pub(super) fn plan_bazel(
             let kept = PruneKeptBase {
                 dir: unread.path().to_path_buf(),
                 owner: BaseOwner::Bazel,
-                reason: UNREADABLE,
+                reason: Cow::Borrowed(UNREADABLE),
                 workspace: unread.path().to_path_buf(),
             };
             return Ok((Vec::new(), Some(kept)));
@@ -463,17 +472,15 @@ pub(super) fn bazel_pins(
     pins
 }
 
-pub(super) fn drop_binary(host: &dyn Host, binary: &Binary) -> bool {
+pub(super) fn drop_binary(host: &dyn Host, binary: &Binary) -> io::Result<bool> {
     if !binary.unchanged() {
-        return false;
+        return Ok(false);
     }
-    if !host.remove_tree(&binary.dir) {
-        return false;
-    }
+    host.remove_tree(&binary.dir)?;
     for (file, _) in &binary.metadata {
         dx_atomic_fs::discard_file(file);
     }
-    true
+    Ok(true)
 }
 
 pub(super) fn plan_sources(
@@ -491,7 +498,7 @@ pub(super) fn plan_sources(
                 workspace: dir.join(SOURCE_CHECKOUT_FILE),
                 dir,
                 owner: BaseOwner::Source,
-                reason: "unreadable",
+                reason: Cow::Borrowed("unreadable"),
             });
             continue;
         };
@@ -511,10 +518,10 @@ pub(super) fn plan_sources(
         {
             continue;
         }
-        let keep = |base: &OutputBase, reason| PruneKeptBase {
+        let keep = |base: &OutputBase, reason: &'static str| PruneKeptBase {
             dir: base.dir.clone(),
             owner: BaseOwner::Source,
-            reason,
+            reason: Cow::Borrowed(reason),
             workspace: checkout.clone(),
         };
         let used = if owned.iter().any(|base| base_in_use(servers, base)) {
@@ -601,31 +608,29 @@ fn source_entries(dir: &Path) -> io::Result<Vec<DirEntry>> {
     Ok(entries)
 }
 
-pub(super) fn drop_source_build(host: &dyn Host, dir: &Path) -> bool {
+pub(super) fn drop_source_build(host: &dyn Host, dir: &Path) -> io::Result<bool> {
     let Ok(Some(lock)) = try_lock_file(&dir.join(SOURCE_LOCK_FILE), true) else {
-        return false;
+        return Ok(false);
     };
     let emptied = empty_source_build(host, dir);
     let _released = lock.unlock();
     emptied
 }
 
-fn empty_source_build(host: &dyn Host, dir: &Path) -> bool {
+fn empty_source_build(host: &dyn Host, dir: &Path) -> io::Result<bool> {
     if source_checkout(dir).is_none_or(|checkout| checkout_live(&checkout)) {
-        return false;
+        return Ok(false);
     }
-    let Ok(entries) = source_entries(dir) else {
-        return false;
-    };
-    let mut emptied = true;
-    for entry in entries {
-        emptied &= if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+    let mut emptied = Ok(());
+    for entry in source_entries(dir)? {
+        let removed = if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             host.remove_tree(&entry.path())
         } else {
-            fs::remove_file(entry.path()).is_ok()
+            fs::remove_file(entry.path())
         };
+        emptied = emptied.and(removed);
     }
-    emptied
+    emptied.map(|()| true)
 }
 
 pub(super) fn source_build_running(dir: &Path) -> bool {
@@ -655,7 +660,7 @@ pub(super) fn plan_listed(
                         Some(PruneKeptBase {
                             dir: base.dir.clone(),
                             owner: BaseOwner::Slot(record.slot),
-                            reason: base.kept_because()?,
+                            reason: Cow::Borrowed(base.kept_because()?),
                             workspace: base.workspace.clone(),
                         })
                     }),
@@ -815,7 +820,7 @@ pub(super) fn drop_config(
     slot: u32,
     base: &OutputBase,
     dir: &Path,
-) -> Option<&'static str> {
+) -> io::Result<Option<&'static str>> {
     pool.while_quiet(slot, || {
         let path = pool.slot_path(slot);
         let lock = lock_output_base(&base.dir);
@@ -825,14 +830,14 @@ pub(super) fn drop_config(
                 .is_none_or(|servers| server_in(&servers, &path) || base_in_use(&servers, base))
             || occupied(host, base)
         {
-            Some("server")
+            Ok(Some("server"))
         } else if !still_stale(base, dir, host.now()) {
-            Some("recent")
+            Ok(Some("recent"))
         } else {
-            (!host.remove_tree(dir)).then_some("busy")
+            host.remove_tree(dir).map(|()| None)
         }
     })
-    .unwrap_or(Some("busy"))
+    .unwrap_or(Ok(Some("busy")))
 }
 
 // Why: a container's server names its own path; an install base is named after its content, so the name still tells.

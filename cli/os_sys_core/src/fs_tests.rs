@@ -12,6 +12,7 @@ use std::fs;
 use std::fs::File;
 #[cfg(unix)]
 use std::io::Error;
+use std::io::ErrorKind;
 use std::path::Path;
 #[cfg(unix)]
 use std::path::PathBuf;
@@ -331,8 +332,10 @@ fn an_install_base_goes_with_its_lock_only_while_no_process_holds_the_lock() {
             fs::write(&lock, "").expect("lock");
         }
         let holder = matches!(before, LockBefore::HeldShared).then(|| hold_shared(&lock));
-        let removed =
-            remove_install_base(&dir, |path| removable && fs::remove_dir_all(path).is_ok());
+        let removed = remove_install_base(&dir, |path| {
+            Ok(removable && fs::remove_dir_all(path).is_ok())
+        })
+        .expect("lock state");
         drop(holder);
         assert_eq!(
             (removed, dir.exists(), lock.exists()),
@@ -353,7 +356,10 @@ fn a_cleanup_locks_the_current_lock_file_after_another_cleanup_deleted_the_one_i
         extract();
         let mut client = None;
         let mut other_cleanup = Some(|| {
-            assert!(remove_install_base(&dir, |path| fs::remove_dir_all(path).is_ok()));
+            assert!(
+                remove_install_base(&dir, |path| fs::remove_dir_all(path).map(|()| true))
+                    .expect("removed")
+            );
             assert!(!lock.exists());
             extract();
             fs::write(&lock, "").expect("lock of the client");
@@ -367,7 +373,7 @@ fn a_cleanup_locks_the_current_lock_file_after_another_cleanup_deleted_the_one_i
                     !try_lock_exclusive(&late).expect("lock state"),
                     "a client that starts now has to wait"
                 );
-                fs::remove_dir_all(path).is_ok()
+                fs::remove_dir_all(path).map(|()| true)
             },
             || {
                 if let Some(run) = other_cleanup.take() {
@@ -377,7 +383,7 @@ fn a_cleanup_locks_the_current_lock_file_after_another_cleanup_deleted_the_one_i
         );
         drop(client);
         assert_eq!(
-            (removed, dir.exists(), lock.exists()),
+            (removed.expect("lock state"), dir.exists(), lock.exists()),
             expected,
             "client extracts: {client_extracts}"
         );
@@ -392,10 +398,10 @@ fn an_install_base_stays_when_its_lock_file_goes_at_every_attempt() {
     fs::create_dir_all(&dir).expect("install base");
     let removed = remove_install_base_after_open(
         &dir,
-        |path| fs::remove_dir_all(path).is_ok(),
+        |path| fs::remove_dir_all(path).map(|()| true),
         || fs::remove_file(&lock).expect("another cleanup"),
     );
-    assert!(!removed);
+    assert!(!removed.expect("lock state"));
     assert!(dir.exists());
 }
 
@@ -475,19 +481,22 @@ fn an_output_base_is_emptied_under_its_lock_only_while_nothing_uses_it() {
             |path| {
                 client_waits();
                 assert!(owner.exists(), "{}: the base stays listed", case.name);
-                case.removable && fs::remove_dir_all(path).is_ok()
+                if !case.removable {
+                    return Err(ErrorKind::PermissionDenied.into());
+                }
+                fs::remove_dir_all(path)
             },
         );
         drop(holder);
         assert_eq!(
-            (emptied, tree.exists(), owner.exists()),
+            (matches!(emptied, Ok(true)), tree.exists(), owner.exists()),
             case.expected,
             "{case:?}"
         );
         assert!(lock.exists(), "{case:?}: the lock file stays");
         assert_eq!(
             fs::read_dir(dir).expect("base").count() == 1,
-            emptied,
+            matches!(emptied, Ok(true)),
             "{case:?}"
         );
     }
@@ -504,14 +513,14 @@ fn a_cleanup_that_stops_halfway_leaves_no_repository_that_bazel_trusts() {
     fs::write(&owner, "/workspace").expect("owner");
     let stops_halfway = |path: &Path| {
         let _deleted = fs::remove_file(path.join("foo").join("BUILD"));
-        false
+        Err(ErrorKind::PermissionDenied.into())
     };
     for cleanup in ["the first cleanup", "a cleanup that finds a leftover"] {
         fs::create_dir_all(repositories.join("foo")).expect("repository");
         fs::write(&fetched, "").expect("fetched file");
         fs::write(&marker, "").expect("marker");
         assert!(
-            !empty_output_base(dir, || true, stops_halfway),
+            empty_output_base(dir, || true, stops_halfway).is_err(),
             "{cleanup}: the base is not empty"
         );
         assert!(
@@ -520,11 +529,7 @@ fn a_cleanup_that_stops_halfway_leaves_no_repository_that_bazel_trusts() {
         );
         assert!(owner.exists(), "{cleanup}: the base stays listed");
     }
-    assert!(empty_output_base(
-        dir,
-        || true,
-        |path| fs::remove_dir_all(path).is_ok()
-    ));
+    assert!(empty_output_base(dir, || true, |path| fs::remove_dir_all(path)).expect("emptied"));
     let left: Vec<_> = fs::read_dir(dir)
         .expect("base")
         .map(|entry| entry.expect("entry").file_name())
@@ -535,11 +540,9 @@ fn a_cleanup_that_stops_halfway_leaves_no_repository_that_bazel_trusts() {
 #[test]
 fn an_output_base_that_is_gone_counts_as_emptied() {
     let scratch = dx_test_scratch::tempdir("dx-output-base-gone-");
-    assert!(empty_output_base(
-        &scratch.path().join("gone"),
-        || true,
-        |_path| false
-    ));
+    let gone = scratch.path().join("gone");
+    let emptied = empty_output_base(&gone, || true, |_path| Ok(()));
+    assert!(emptied.expect("gone"));
 }
 
 #[test]
@@ -569,9 +572,9 @@ fn a_linked_output_base_and_its_target_stay_as_they_are() {
         link_dir(&target, &link).expect("link");
         let kept = names(&target);
         let holder = matches!(before, LockBefore::HeldShared).then(|| hold_shared(&lock));
-        let gone = empty_output_base(&link, || true, |path| fs::remove_dir_all(path).is_ok());
+        let gone = empty_output_base(&link, || true, |path| fs::remove_dir_all(path));
         drop(holder);
-        assert!(!gone && is_link(&link), "{before:?}");
+        assert!(!gone.expect("left alone") && is_link(&link), "{before:?}");
         assert_eq!(names(&target), kept, "{before:?}");
     }
 }

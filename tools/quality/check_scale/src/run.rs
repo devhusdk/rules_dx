@@ -29,10 +29,9 @@ impl Runner {
             .map_err(|error| format!("cannot write below {}: {error}", self.scratch.display()))?
             .keep();
         let result = self.measure(setup, &root);
-        if dx_process::remove_tree(&root) {
-            result
-        } else {
-            Err(format!("cannot remove {}", root.display()))
+        match dx_process::remove_tree(&root) {
+            Ok(()) => result,
+            Err(error) => Err(format!("cannot remove {}: {error}", root.display())),
         }
     }
 

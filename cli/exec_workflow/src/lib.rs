@@ -533,6 +533,7 @@ fn build_platforms<'a>(
 
 fn plan_report_set(invocation: &Invocation, workspace: &Path) -> Result<ReportSet, String> {
     let results_default = invocation.output == OutputMode::Json
+        && !invocation.plan_only
         && !matches!(invocation.command, Command::Build | Command::Fetch)
         && !invocation
             .reports

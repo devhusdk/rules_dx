@@ -427,7 +427,7 @@ where
     if here && !targets.is_empty() {
         return Err(ArgsError::ConflictingHere);
     }
-    if plan_only && targets.is_empty() {
+    if plan_only && targets.is_empty() && !here {
         return Err(ArgsError::PlanOnlyNeedsScope);
     }
     if coverage && (here || !targets.iter().all(|scope| scope == "//...")) {
@@ -772,6 +772,7 @@ where
         accept_license,
         to,
         here,
+        scoped_here: false,
         plan_only,
         serve,
         port,

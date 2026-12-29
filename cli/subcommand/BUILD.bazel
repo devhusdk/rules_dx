@@ -15,7 +15,10 @@ rust_test(
     name = "dx_subcommand_test",
     size = "small",
     crate = ":dx_subcommand",
-    data = glob(["testdata/**"]),
+    data = glob(
+        ["testdata/**"],
+        allow_empty = True,
+    ),
 )
 
 rust_binary(

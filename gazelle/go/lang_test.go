@@ -1262,12 +1262,16 @@ func TestGenerateAssemblyAndObjectSources(t *testing.T) {
 	}
 }
 
+func writtenTestData(dir string) string {
+	return "glob(\n    [\"" + dir + "/**\"],\n    allow_empty = True,\n)"
+}
+
 func TestTestDataFollowsTheFolder(t *testing.T) {
 	const header = "go_test(\n    name = \"demo_test\",\n    srcs = [\"demo_test.go\"],\n"
 	for _, tc := range []struct {
 		name, file, data, want string
 	}{
-		{"a folder that appeared", "testdata/a.txt", "", `glob(["testdata/**"])`},
+		{"a folder that appeared", "testdata/a.txt", "", writtenTestData("testdata")},
 		{"a folder that is gone", "notes/a.txt", `glob(["testdata/**"])`, ""},
 		{"data written by hand", "notes/a.txt", `["//other:file"]`, `["//other:file"]`},
 		{"data written by hand beside a folder", "testdata/a.txt", `["//other:file"]`, `["//other:file"]`},

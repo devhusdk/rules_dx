@@ -19,7 +19,10 @@ rust_test(
         "testdata/quiet.log",
     ],
     crate = ":dx_conventional",
-    data = glob(["testdata/**"]),
+    data = glob(
+        ["testdata/**"],
+        allow_empty = True,
+    ),
     deps = [],
 )
 

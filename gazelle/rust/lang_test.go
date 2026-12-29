@@ -3037,17 +3037,21 @@ func TestCargoTargetInAFolderWithABuildFileIsNamed(t *testing.T) {
 	}
 }
 
+func writtenTestData(dir string) string {
+	return "glob(\n    [\"" + dir + "/**\"],\n    allow_empty = True,\n)"
+}
+
 func TestTestsTakeTheTestDataOfTheirPackage(t *testing.T) {
 	const header = "rust_test(\n    name = \"load_test\",\n    srcs = [\"tests/load.rs\"],\n    crate_root = \"tests/load.rs\",\n"
 	for _, tc := range []struct {
 		name, file, data, want string
 	}{
-		{"a fixture folder", "tests/fixtures/a.json", "", `glob(["tests/fixtures/**"])`},
-		{"a testdata folder", "testdata/deep/a.json", "", `glob(["testdata/**"])`},
+		{"a fixture folder", "tests/fixtures/a.json", "", writtenTestData("tests/fixtures")},
+		{"a testdata folder", "testdata/deep/a.json", "", writtenTestData("testdata")},
 		{"a folder with its own package", "tests/data/BUILD.bazel", "", ""},
 		{"no test data", "notes/a.json", "", ""},
 		{"a folder that is gone", "notes/a.json", `glob(["tests/data/**"])`, ""},
-		{"a second folder", "testdata/a.json", `glob(["tests/data/**"])`, `glob(["testdata/**"])`},
+		{"a second folder", "testdata/a.json", `glob(["tests/data/**"])`, writtenTestData("testdata")},
 		{"data written by hand", "tests/data/a.json", `["//other:file"]`, `["//other:file"]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -149,12 +149,15 @@ func HasOwnMain(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *r
 const GoTestDataDir = "testdata"
 
 func GoTestData() rule.GlobValue {
-	return rule.GlobValue{Patterns: []string{GoTestDataDir + "/**"}}
+	return rule.GlobValue{Patterns: []string{GoTestDataDir + "/**"}, AllowEmpty: true}
 }
 
 var RustTestDataDirs = []string{"testdata", "tests/data", "tests/fixtures", "tests/testdata"}
 
-func IsGoTestData(value build.Expr) bool { return SameExpr(value, rule.ExprFromValue(GoTestData())) }
+func IsGoTestData(value build.Expr) bool {
+	glob, ok := rule.ParseGlobExpr(value)
+	return ok && len(glob.Excludes) == 0 && slices.Equal(glob.Patterns, GoTestData().Patterns)
+}
 
 func SetTestData(r, old *rule.Rule, generated build.Expr, owns func(build.Expr) bool) {
 	if old != nil && old.Attr("data") != nil && !old.ShouldKeep() && !KeptAttr(old, "data") && owns(old.Attr("data")) {

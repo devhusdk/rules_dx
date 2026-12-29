@@ -65,7 +65,10 @@ go_test(
         "parser_test.go",
         "tests_test.go",
     ],
-    data = glob(["testdata/**"]),
+    data = glob(
+        ["testdata/**"],
+        allow_empty = True,
+    ),
     embed = [":haskell"],
     deps = [
         "//gazelle/common/fixture",

@@ -39,7 +39,10 @@ rust_library(
 rust_test(
     name = "dx_lock_test",
     crate = ":dx_lock",
-    data = glob(["testdata/**"]),
+    data = glob(
+        ["testdata/**"],
+        allow_empty = True,
+    ),
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",

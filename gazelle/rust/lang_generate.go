@@ -1667,7 +1667,7 @@ func setTestData(args language.GenerateArgs, gen []*rule.Rule) error {
 	}
 	var generated bzl.Expr
 	if len(patterns) > 0 {
-		generated = rule.ExprFromValue(rule.GlobValue{Patterns: patterns})
+		generated = rule.ExprFromValue(rule.GlobValue{Patterns: patterns, AllowEmpty: true})
 	}
 	for _, r := range gen {
 		if r.Kind() != testKind && r.Kind() != benchmarkKind {

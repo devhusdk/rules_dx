@@ -86,7 +86,10 @@ go_test(
         "ppx_test.go",
         "stubs_test.go",
     ],
-    data = glob(["testdata/**"]),
+    data = glob(
+        ["testdata/**"],
+        allow_empty = True,
+    ),
     embed = [":ocaml"],
     deps = ["//gazelle/common/fixture"],
 )

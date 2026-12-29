@@ -1991,6 +1991,41 @@ fn findings_by_workspace_name_land_on_the_staged_file() {
 }
 
 #[test]
+fn dialyzer_warnings_outside_the_target_are_left_to_their_owner() {
+    let names = ["/s/scratch/src/a.erl"];
+    let cases = [
+        "deps/b.erl:3:1: Function f/0 has no local return\n",
+        "Unknown functions:\n  b:f/0 (deps/b.erl:3:1)\n",
+    ];
+    for stdout in cases {
+        let found = parse_output(
+            "dialyzer",
+            "dialyzer",
+            &Output {
+                code: Some(2),
+                stderr: Vec::new(),
+                stdout: stdout.as_bytes().to_vec(),
+            },
+            &Batch {
+                argv: &[],
+                around: &[],
+                config: None,
+                cwd: Path::new("/s/scratch"),
+                docs: &[],
+                names: &names,
+                recheck: false,
+                rels: &["src/a.erl"],
+                staged: &names,
+                subject: None,
+                texts: &[],
+            },
+        )
+        .unwrap();
+        assert!(found.is_empty(), "{stdout}: {found:?}");
+    }
+}
+
+#[test]
 fn sqlfluff_refuses_a_file_whose_inline_config_loads_code() {
     let staged = staged();
     let diagnosed = |sql: &str| {

@@ -1,6 +1,7 @@
 package rust
 
 import (
+	"fmt"
 	"maps"
 	"path"
 	"slices"
@@ -269,6 +270,12 @@ func setManifestUse(r *rule.Rule, tree map[string]*FileFacts) {
 	r.SetPrivateAttr(manifestUseAttr, use)
 }
 
+func noticeRefusedManifestDir(pkg string, r *rule.Rule) {
+	common.NoticeSkippedFile(path.Join(pkg, "BUILD.bazel"), fmt.Sprintf(
+		"cannot build %s %q: an include macro needs env!(%[3]q) to be the absolute directory, and rustc refuses to keep that directory for the other use of env!(%[3]q) in the crate; give the include macro a path relative to its source file",
+		r.Kind(), r.Name(), common.CargoManifestDirEnv))
+}
+
 type manifestUse struct{ included, kept bool }
 
 const manifestUseAttr = "dx_manifest_use"
@@ -295,6 +302,9 @@ func withoutManifestDirs(args language.GenerateArgs, gen []*rule.Rule) (restore 
 	return func() {
 		for _, r := range gen {
 			use := common.As[manifestUse](r.PrivateAttr(manifestUseAttr))
+			if use.kept && use.included {
+				noticeRefusedManifestDir(args.Rel, r)
+			}
 			if use.kept || !use.included && !had[r] {
 				continue
 			}

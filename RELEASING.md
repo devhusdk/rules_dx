@@ -89,13 +89,7 @@ If it fails, fix the cause and run it again:
 - The draft holds an unlisted file, or a different file under the same name: delete it from the draft.
 - A rebuilt tool differs from its pin: fix the recipe, or re-pin on a branch with `gh workflow run prebuilt.yml --ref main -f branch=<branch>` and merge it.
 
-Then the `pins` job pushes the new `PINS` for `cli/prebuilt/pins.bzl` to `release/pins-v0.0.1` (unless `main` has moved past `0.0.1`). With the update App secrets it opens the pull request; otherwise run the command from the run summary, and merge it:
-
-```sh
-gh pr create --base main --head release/pins-v0.0.1 --fill
-```
-
-If CI there says `main` builds a different runtimes archive than the tag published, find what changed it before you merge.
+Then the `pins` job checks the pins inside the release archive against the attested checksums. `main` keeps `PINS = {}`, so a `git_override` of `rules_dx` builds `dx` from source.
 
 ## 6. Publish
 

@@ -8,6 +8,8 @@ package(default_testonly = True)
 exports_files([
     "XunitFailing.cs",
     "XunitFailing.fs",
+    "XunitFiltered.cs",
+    "XunitFiltered.fs",
 ])
 
 csharp_test(
@@ -78,6 +80,126 @@ dx_conformance_fail_test(
     name = "fsharp_xunit_test",
     subject = ":fsharp_xunit_subject_test",
     text = "the test ran",
+)
+
+csharp_test(
+    name = "csharp_nunit_filtered_passes_test",
+    size = "small",
+    srcs = ["NUnitFiltered.cs"],
+    env = {"TESTBRIDGE_TEST_ONLY": "NUnitFiltered#Passes"},
+    runner = "nunit",
+    deps = [
+        "@nuget//nunit",
+        "@nuget//nunitlite",
+    ],
+)
+
+csharp_test(
+    name = "csharp_nunit_filtered_fails_subject_test",
+    size = "small",
+    srcs = ["NUnitFiltered.cs"],
+    runner = "nunit",
+    tags = ["manual"],
+    deps = [
+        "@nuget//nunit",
+        "@nuget//nunitlite",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "csharp_nunit_filtered_fails_test",
+    env = {"TESTBRIDGE_TEST_ONLY": "NUnitFiltered#Fails"},
+    subject = ":csharp_nunit_filtered_fails_subject_test",
+    text = "the filtered test ran",
+)
+
+csharp_test(
+    name = "csharp_xunit_filtered_passes_test",
+    size = "small",
+    srcs = ["XunitFiltered.cs"],
+    env = {"TESTBRIDGE_TEST_ONLY": "XunitFiltered#Passes"},
+    runner = "xunit",
+    deps = [
+        "@nuget//xunit.v3",
+    ],
+)
+
+csharp_test(
+    name = "csharp_xunit_filtered_fails_subject_test",
+    size = "small",
+    srcs = ["XunitFiltered.cs"],
+    runner = "xunit",
+    tags = ["manual"],
+    deps = [
+        "@nuget//xunit.v3",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "csharp_xunit_filtered_fails_test",
+    env = {"TESTBRIDGE_TEST_ONLY": "XunitFiltered#Fails"},
+    subject = ":csharp_xunit_filtered_fails_subject_test",
+    text = "the filtered test ran",
+)
+
+fsharp_test(
+    name = "fsharp_nunit_filtered_passes_test",
+    size = "small",
+    srcs = ["NUnitFiltered.fs"],
+    env = {"TESTBRIDGE_TEST_ONLY": "NUnitFiltered#Passes"},
+    runner = "nunit",
+    deps = [
+        "@nuget//nunit",
+        "@nuget//nunitlite",
+    ],
+)
+
+fsharp_test(
+    name = "fsharp_nunit_filtered_fails_subject_test",
+    size = "small",
+    srcs = ["NUnitFiltered.fs"],
+    runner = "nunit",
+    tags = ["manual"],
+    deps = [
+        "@nuget//nunit",
+        "@nuget//nunitlite",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "fsharp_nunit_filtered_fails_test",
+    env = {"TESTBRIDGE_TEST_ONLY": "NUnitFiltered#Fails"},
+    subject = ":fsharp_nunit_filtered_fails_subject_test",
+    text = "the filtered test ran",
+)
+
+fsharp_test(
+    name = "fsharp_xunit_filtered_passes_test",
+    size = "small",
+    srcs = ["XunitFiltered.fs"],
+    env = {"TESTBRIDGE_TEST_ONLY": "XunitFiltered#Passes"},
+    runner = "xunit",
+    deps = [
+        "@nuget//xunit.v3",
+    ],
+)
+
+fsharp_test(
+    name = "fsharp_xunit_filtered_fails_subject_test",
+    size = "small",
+    srcs = ["XunitFiltered.fs"],
+    runner = "xunit",
+    tags = ["manual"],
+    deps = [
+        "@nuget//xunit.v3",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "fsharp_xunit_filtered_fails_test",
+    env = {"TESTBRIDGE_TEST_ONLY": "XunitFiltered#Fails"},
+    subject = ":fsharp_xunit_filtered_fails_subject_test",
+    text = "the filtered test ran",
 )
 
 starlark_library(

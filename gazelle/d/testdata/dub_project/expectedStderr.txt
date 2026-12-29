@@ -1,0 +1,1 @@
+dub.json sets dflags and libs-windows, which generated rules do not carry: set the matching dopts, linkopts or versions on them

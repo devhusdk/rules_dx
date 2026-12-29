@@ -445,3 +445,26 @@ func TestExtendsResolvesWorkspacePackagesAndNamesAbsentOnes(t *testing.T) {
 		}
 	}
 }
+
+func TestHintForAnAliasThatNamesNoFile(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"tsconfig.json":    `{"compilerOptions": {"paths": {"$lib/*": ["./src/lib/*"], "*": ["./types/*"]}}}`,
+		"src/lib/there.ts": "",
+		"package.json":     "{}",
+	})
+	c := cachedConfig(root)
+	if err := ConfigureTSPaths(c, ""); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"$lib/gone":     `tsconfig.json "paths" maps this import to src/lib/gone, but no file is there`,
+		"$lib/there":    `add "$lib" to package.json dependencies`,
+		"$lib/there.js": `add "$lib" to package.json dependencies`,
+		"left-pad":      `add "left-pad" to package.json dependencies`,
+	} {
+		if got := NpmMissingHint(c, "", name); got != want {
+			t.Errorf("hint of %s = %q, want %q", name, got, want)
+		}
+	}
+}

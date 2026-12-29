@@ -915,13 +915,41 @@ mod tests {
     }
 
     #[test]
-    fn an_optional_dependency_is_left_out() {
-        let dir = set(
-            "{\"dependencies\": {\"lib\": \"1.0.0\", \"extra\": {\"version\": \"1.0.0\", \"optional\": true}}}",
-        );
-        let catalog = Catalog(&[("lib", "1.0.0", &[("dub.json", "{}"), ("source/lib.d", "")])]);
-        assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written));
-        assert_eq!(locked(dir.path()), ["lib 1.0.0"]);
+    fn an_optional_dependency_needs_a_default_or_a_selection() {
+        const SELECTED: &str = "{\"fileVersion\": 1, \"versions\": {\"extra\": \"1.0.0\"}}";
+        let with = |extra: &str| {
+            format!(
+                "{{\"dependencies\": {{\"lib\": \"1.0.0\", \"extra\": {{\"version\": \"1.0.0\", {extra}}}}}}}"
+            )
+        };
+        let catalog = Catalog(&[
+            (
+                "extra",
+                "1.0.0",
+                &[("dub.json", "{}"), ("source/extra.d", "")],
+            ),
+            ("lib", "1.0.0", &[("dub.json", "{}"), ("source/lib.d", "")]),
+        ]);
+        for (flags, selections, want) in [
+            ("\"optional\": true", None, &["lib 1.0.0"][..]),
+            (
+                "\"optional\": true, \"default\": true",
+                None,
+                &["extra 1.0.0", "lib 1.0.0"],
+            ),
+            (
+                "\"optional\": true",
+                Some(SELECTED),
+                &["extra 1.0.0", "lib 1.0.0"],
+            ),
+        ] {
+            let dir = set(&with(flags));
+            if let Some(text) = selections {
+                fs::write(dir.path().join("dub.selections.json"), text).expect("state");
+            }
+            assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written), "{flags}");
+            assert_eq!(locked(dir.path()), want, "{flags}");
+        }
     }
 
     #[test]

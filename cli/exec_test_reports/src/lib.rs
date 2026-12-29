@@ -661,6 +661,7 @@ fn coverage_gates(
         let gate = ChangedGate {
             minimum: invocation.coverage_minimums.min_changed_lines,
             account,
+            invalid: &sources.invalid,
             lcov,
             workspace,
             runner: query_runner,

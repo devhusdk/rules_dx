@@ -96,6 +96,10 @@ A target that a `Package.swift` declares gets `language_mode`, set by
 `dx generate`. It then compiles with that Swift version and without the upcoming
 features, as SwiftPM builds it.
 
+A new target also gets `copts` for the `.define`, `.enableUpcomingFeature` and
+`.enableExperimentalFeature` entries of its `swiftSettings`. `dx generate` names
+any other setting, so you can add it yourself.
+
 To silence one warning, use the group name after `#` in the message:
 
 ```swift

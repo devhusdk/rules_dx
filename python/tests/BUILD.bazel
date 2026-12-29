@@ -162,6 +162,18 @@ python_test(
 )
 
 python_test(
+    name = "test_coverage_owner",
+    srcs = ["test_coverage_owner.py"],
+    dep_group = "hello",
+    imports = ["."],
+    deps = [
+        "@dx_pypi_fixtures//coverage",
+        "@dx_pypi_fixtures//pytest",
+        "@dx_pypi_fixtures//pytest_benchmark",
+    ],
+)
+
+python_test(
     name = "test_bench_plugin",
     srcs = ["test_bench_plugin.py"],
     dep_group = "hello",

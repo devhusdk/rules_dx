@@ -70,12 +70,9 @@ fn reads_every_way_to_write_a_gem() {
         &Gemfile,
         r#"source "https://rubygems.org"; gem("a", "1")
 gem 'b', ['~> 1', '>= 1.2'], :group => :test, groups: [:default, "development"]
-git "https://example.com/c.git", tag: "v1" do
-  platforms :ruby do
-    gem "c", :require => ["c/d"]
-  end
+platforms :ruby do
+  gem "c", :require => ["c/d"]
 end
-gem "d", path: "../d"
 "#,
         &[
             ("a", "1", "", &[], 1),
@@ -86,21 +83,16 @@ gem "d", path: "../d"
                 "c",
                 "",
                 "",
-                &[
-                    "git \"https://example.com/c.git\", tag: \"v1\"",
-                    "platforms :ruby",
-                    ":require => [\"c/d\"]",
-                ],
-                5,
+                &["platforms :ruby", ":require => [\"c/d\"]"],
+                4,
             ),
-            ("d", "", "", &["path: \"../d\""], 8),
         ],
     );
 }
 
 #[test]
 fn reads_sources_and_the_ruby_version() {
-    let contents = parse("source 'https://a.example'\nruby '3.4.1', engine: 'jruby'\nsource 'https://b.example' do\n  gem 'a'\nend\n").unwrap();
+    let contents = parse("source 'https://a.example'\nruby '3.4.1', engine: 'jruby'\n").unwrap();
     assert_eq!(
         contents.sources,
         [Source {
@@ -141,7 +133,41 @@ fn logic_names_the_line_and_what_to_write() {
             ("gem \"a\", *v\n", Some(1), "`*`"),
             ("%w[a b].each { |g| gem g }\n", Some(1), "`%w[a b]`"),
             ("gem name: \"a\"\n", Some(1), "no name"),
-            ("\ngemspec\n", Some(2), "`gemspec` loads another file"),
+            (
+                "\ngemspec\n",
+                Some(2),
+                "`gemspec` loads another file, and dx reads only the Gemfile. Write each gem",
+            ),
+            (
+                "gem \"a\", path: \"../a\"\n",
+                Some(1),
+                "takes `path:`, and dx takes gems from rubygems.org only; depend on the Bazel target",
+            ),
+            (
+                "gem \"a\", :git => \"https://example.com/a\"\n",
+                Some(1),
+                "takes `git:`",
+            ),
+            (
+                "gem \"a\", install_if: true\n",
+                Some(1),
+                "takes `install_if:`, which dx does not read",
+            ),
+            (
+                "path \"vendor\" do\n  gem \"a\"\nend\n",
+                Some(1),
+                "`path` takes gems from elsewhere",
+            ),
+            (
+                "git \"https://example.com/a.git\" do\n  gem \"a\"\nend\n",
+                Some(1),
+                "`git` takes gems from elsewhere",
+            ),
+            (
+                "source \"https://gems.example.com\" do\n  gem \"a\"\nend\n",
+                Some(1),
+                "a `source` block takes gems from elsewhere",
+            ),
             (
                 "eval_gemfile \"x\"\n",
                 Some(1),

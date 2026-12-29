@@ -113,6 +113,7 @@ dx: app/pom.xml:41: plugin org.jooq:jooq-codegen-maven; write a Bazel rule for i
 - When a language's import fails, nothing is written for it; the rest continues and init exits non-zero.
 - `--no-generate` imports nothing. A later `dx init --apply` does.
 - A script manifest with variables, loops or conditions (such as a `Gemfile`), or a `pyproject.toml` with only tool settings, is kept as `*.old` and a plain one is written.
+- For a `Gemfile`, Bundler runs it with the Ruby dx pins to list its direct gems, including those your `gemspec` needs at run time. Gems of your repository (`gemspec`, `path:`) are not fetched: you depend on their targets, and `dx generate` finds code in their `lib` folders. dx names the ones it can't place. When Bundler fails, dx prints its reason and leaves your `Gemfile` as it is.
 
 ### .NET projects
 

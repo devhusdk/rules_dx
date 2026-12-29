@@ -357,6 +357,7 @@ def _php_test_impl(ctx):
         tokens.append(lit("--no-configuration"))
     tokens += [lit(flag) for flag in _PHPUNIT_FLAGS]
     tokens.append(env_flag("--log-junit", "XML_OUTPUT_FILE"))
+    tokens.append(env_flag("--filter", "TESTBRIDGE_TEST_ONLY"))
     files = [rf(root + "/" + external_path(f.short_path)) for f in srcs]
 
     # Why: PHPUnit runs no test when its configuration asks for reports and no driver is loaded; only the coverage launcher loads one.

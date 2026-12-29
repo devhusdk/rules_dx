@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 use std::fs;
+use std::io::ErrorKind;
 use std::iter::Peekable;
 use std::path::{Path, PathBuf};
 use std::str::Chars;
@@ -189,7 +190,7 @@ impl Resolver for Terraform<'_> {
         _known: Option<&Lock>,
     ) -> Result<Resolution, Error> {
         let wanted = read_requirements(scratch.set())?;
-        let state_versions = pinned(scratch, &self.state);
+        let state_versions = pinned(scratch, &self.state)?;
         let mut packages = Vec::new();
         for (source, constraints) in &wanted {
             let constraint = constraints
@@ -644,10 +645,12 @@ pub fn state(packages: &[Package], constraints: &BTreeMap<String, BTreeSet<Strin
     out
 }
 
-fn pinned(scratch: &Scratch, state: &str) -> BTreeMap<String, String> {
+fn pinned(scratch: &Scratch, state: &str) -> Result<BTreeMap<String, String>, Error> {
     let mut found = BTreeMap::new();
-    let Ok(text) = fs::read_to_string(scratch.set().join(state)) else {
-        return found;
+    let text = match fs::read_to_string(scratch.set().join(state)) {
+        Ok(text) => text,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(found),
+        Err(error) => return Err(Error::new(format!("{state}: {error}"))),
     };
     let tokens = tokens(&uncommented(&text));
     let mut cursor = 0;
@@ -674,7 +677,7 @@ fn pinned(scratch: &Scratch, state: &str) -> BTreeMap<String, String> {
             }
         }
     }
-    found
+    Ok(found)
 }
 
 #[inline]

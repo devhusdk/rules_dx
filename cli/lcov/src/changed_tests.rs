@@ -192,6 +192,18 @@ fn changed_file_missing_from_report_is_incomplete() {
 }
 
 #[test]
+fn changed_file_no_target_owns_is_incomplete() {
+    let manifests = [parse_source_manifest(OWNS_A).unwrap()];
+    let report = [lcov("src/a.py", &[(1, 1)])];
+    let load = sources(&[]);
+    let mut cell = account(&manifests, &report, &|_| true, &load);
+    cell.record_orphans(["src/new.py".to_owned(), "src/old.py".to_owned()]);
+    let got = changed_account(&cell, &report, &added(&[("src/new.py", &[1])]), &load);
+    assert_eq!(got.uninstrumented, vec!["src/new.py".to_owned()]);
+    assert_eq!(got.result(0), ChangedResult::Incomplete);
+}
+
+#[test]
 fn case_differing_git_path_matches_report() {
     let manifest = "v2 cell linux_x86_64\nprod source pkg/Foo.c\n";
     let report = [lcov("pkg/Foo.c", &[(1, 0), (2, 1)])];

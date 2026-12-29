@@ -15,6 +15,8 @@ use std::io;
 use std::io::Error;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::mpsc;
+use std::time::Duration;
 
 #[derive(Default)]
 struct FakePreview {
@@ -817,6 +819,62 @@ fn docs_serve_goes_on_when_no_browser_opens() {
     }
 }
 
+struct AnnouncingPreview(mpsc::Sender<()>);
+
+struct AnnouncingRunning(mpsc::Sender<()>);
+
+impl PreviewServer for AnnouncingPreview {
+    fn bind(&self, _: &str, _: u16, _: &Path) -> io::Result<Box<dyn RunningPreview>> {
+        Ok(Box::new(AnnouncingRunning(self.0.clone())))
+    }
+}
+
+impl RunningPreview for AnnouncingRunning {
+    fn run(self: Box<Self>) -> io::Result<()> {
+        self.0.send(()).map_err(Error::other)
+    }
+}
+
+struct ForegroundBrowser<R> {
+    build: R,
+    serving: mpsc::Receiver<()>,
+}
+
+impl<R: Runner> Runner for ForegroundBrowser<R> {
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        if argv.iter().any(|arg| arg == "build") {
+            return self.build.run(argv, cwd, env);
+        }
+        self.serving
+            .recv_timeout(Duration::from_secs(30))
+            .map(|()| ChildStatus::exited(0))
+            .map_err(Error::other)
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.build.vars()
+    }
+}
+
+#[test]
+fn docs_serve_answers_while_the_browser_opener_is_still_running() {
+    let mut harness = Harness::new("docs-serve-foreground-browser");
+    script_site_tree(&mut harness, "bazel-bin/a/site");
+    let (serving, served) = mpsc::channel();
+    let runner = ForegroundBrowser {
+        build: harness.runner(),
+        serving: served,
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = execute_docs_with(
+        &invocation(&["docs", "--serve", "--port=8080", "--open"]),
+        harness.env(&runner, &mut out, &mut err),
+        &AnnouncingPreview(serving),
+    );
+    assert_eq!(String::from_utf8(err).expect("stderr"), "");
+    assert_eq!(code, 0i32);
+}
+
 #[test]
 fn docs_serve_bind_failure_is_serve_failed() {
     let mut harness = Harness::new("docs-serve-bind-fail");
@@ -893,4 +951,17 @@ fn docs_serve_previews_the_built_site_tree() {
     assert_eq!(run.code, 0i32, "{}{}", run.out, run.err);
     let bound = preview.bound.borrow();
     assert_eq!(bound[0].2, harness.workspace.join("bazel-bin/other/site"));
+}
+
+#[test]
+fn docs_refuses_a_cut_off_event_file() {
+    for tail in [Vec::new(), vec![9, 1, 2]] {
+        let mut harness = Harness::new("docs-cut-events");
+        harness.raw_bep = Some(site_bep(&harness, &["bazel-bin/site"]));
+        harness.unterminated_bep = true;
+        harness.bep_tail = tail;
+        let (code, out, err) = harness.run(&["docs", "--output=text"]);
+        assert_eq!(code, 1i32, "{out}{err}");
+        assert!(dx_path::posix_str(&err).contains("invalid_bep"), "{err}");
+    }
 }

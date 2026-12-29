@@ -5,6 +5,8 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 load(":phar_sources.bzl", "phar_sources")
 
+# gazelle:dx_external composer off
+
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
 exports_files(

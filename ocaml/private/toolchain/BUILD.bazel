@@ -3,7 +3,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:cells.bzl", "cell_settings")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/platforms:limits.bzl", "LIMITS")
-load("//ocaml/private:dune.bzl", "dx_dune_bootstrap")
+load("//ocaml/private:dune.bzl", "dx_dune_bootstrap", "dx_exec_dune")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":cells.bzl", "OCAML_PLATFORM_CELLS")
 
@@ -77,8 +77,14 @@ alias(
 )
 
 dx_dune_bootstrap(
-    name = "dune",
+    name = "dune_bootstrap",
     srcs = ["@dx_ocaml_dune//:srcs"],
+    tags = ["manual"],
+)
+
+dx_exec_dune(
+    name = "dune",
+    dune = ":dune_bootstrap",
     tags = ["manual"],
 )
 

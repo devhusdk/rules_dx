@@ -387,7 +387,10 @@ fn pnpm_manifests(env: &Env<'_>, lock: &str) -> Vec<String> {
         .filter(|set| set.locks.first().is_some_and(|first| first == lock))
         .flat_map(|set| {
             let members = dependency_sets::locked_members(env.workspace, set);
-            set.manifests.iter().cloned().chain(members.unwrap_or_default())
+            set.manifests
+                .iter()
+                .cloned()
+                .chain(members.unwrap_or_default())
         })
         .collect()
 }

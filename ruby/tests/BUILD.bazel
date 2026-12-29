@@ -2,7 +2,7 @@ load("@dx_pins_data//:dx_ruby.bzl", "DATA")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//ruby/private:gems.bzl", "native_gem_problems")
-load("//ruby/private:gems_repo.bzl", "executable_names", "has_native_extension", "locked_gem")
+load("//ruby/private:gems_repo.bzl", "executable_names", "has_native_extension", "installed_gems", "locked_gem")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
@@ -151,6 +151,72 @@ starlark_test(
             ),
             ("rack-3.1.8", "3.1.8", "", "source"),
         )]
+    ] + [
+        expect_equal(
+            case,
+            [
+                gems and [gem.version for gem in gems]
+                for gems in installed_gems(
+                    [{
+                        "archives": [{
+                            "sha256": "source",
+                            "urls": ["https://rubygems.org/gems/sqlite3-2.6.0.gem"],
+                        }] + [{
+                            "platform": platform,
+                            "sha256": platform,
+                            "urls": ["https://rubygems.org/gems/sqlite3-2.6.0-%s.gem" % name],
+                        } for platform, name in built],
+                        "name": "sqlite3",
+                        "version": "2.6.0",
+                    }],
+                    host,
+                    from_source,
+                )
+            ],
+            want,
+        )
+        for case, built, host, from_source, want in [
+            (
+                "both Linux builds",
+                [
+                    ("linux_arm64", "aarch64-linux-gnu"),
+                    ("linux_x86_64", "x86_64-linux-gnu"),
+                ],
+                "linux_x86_64",
+                [],
+                [[
+                    "2.6.0-x86_64-linux-gnu",
+                    "2.6.0-aarch64-linux-gnu",
+                ]],
+            ),
+            (
+                "a build for the host only",
+                [("linux_x86_64", "x86_64-linux-gnu")],
+                "linux_x86_64",
+                [],
+                [[
+                    "2.6.0-x86_64-linux-gnu",
+                    "2.6.0",
+                ]],
+            ),
+            (
+                "a gem with native_gem settings",
+                [
+                    ("linux_arm64", "aarch64-linux-gnu"),
+                    ("linux_x86_64", "x86_64-linux-gnu"),
+                ],
+                "linux_x86_64",
+                ["sqlite3"],
+                [["2.6.0"]],
+            ),
+            (
+                "a host without a build",
+                [("linux_x86_64", "x86_64-linux-gnu")],
+                "windows_arm64",
+                [],
+                [["2.6.0"]],
+            ),
+        ]
     ],
     mode = "unit",
 )
@@ -349,6 +415,8 @@ test_suite(
         "//ruby/tests/fixtures/native_gem:cross_gem_test",
         "//ruby/tests/fixtures/native_gem:gem_platform_test",
         "//ruby/tests/fixtures/native_gem:native_gem_test",
+        "//ruby/tests/fixtures/platform_gem:cross_gem_test",
+        "//ruby/tests/fixtures/platform_gem:query_test",
         "//ruby/tests/fixtures/rspec:greeter_spec",
         "//ruby/tests/fixtures/rspec:greeter_spec_quality_test",
         "//ruby/tests/fixtures/rspec:realpath_stub_spec",

@@ -42,6 +42,7 @@ pub struct LockScope<'registry> {
     pub empty_scopes: Vec<String>,
     pub excluded: Vec<String>,
     pub lockless: Vec<String>,
+    pub names_sets: bool,
     pub selected: Vec<ResolvedTarget>,
     pub targets: Vec<String>,
     pub unlocked: Vec<UsedRepository>,
@@ -64,8 +65,10 @@ pub fn lock_scope<'registry>(
         scopes,
         mut sets,
     } = selectors;
+    let names_sets = !sets.is_empty() || !packages.is_empty();
     if scopes.is_empty() {
         return Ok(LockScope {
+            names_sets,
             selected: select(registry, &sets, packages),
             ..LockScope::default()
         });
@@ -108,6 +111,7 @@ pub fn lock_scope<'registry>(
     {
         sets.extend(registry.names());
         return Ok(LockScope {
+            names_sets,
             selected: select(registry, &sets, BTreeMap::new()),
             targets: core::iter::once(DEFAULT_SCOPE.to_owned())
                 .chain(resolved.kept)
@@ -167,6 +171,7 @@ pub fn lock_scope<'registry>(
             .filter(|target| !locked_scopes.contains(target))
             .cloned()
             .collect(),
+        names_sets,
         selected: select(registry, &sets, packages),
         targets,
         unlocked,

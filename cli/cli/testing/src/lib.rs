@@ -140,6 +140,7 @@ pub struct ScriptQuery {
     pub standing_inputs: RefCell<BTreeMap<String, Vec<String>>>,
     pub standing_rules: RefCell<Option<QueryResult>>,
     pub standing_sources: RefCell<Option<QueryResult>>,
+    pub targets: RefCell<Option<String>>,
     pub test_support_expressions: RefCell<Vec<String>>,
     pub test_support_outputs: RefCell<Vec<QueryResult>>,
 }
@@ -195,6 +196,10 @@ impl ScriptQuery {
             stderr: Vec::new(),
             stdout: owners.as_bytes().to_vec(),
         });
+    }
+
+    pub fn stand_targets(&self, labels: Option<&str>) {
+        *self.targets.borrow_mut() = labels.map(str::to_owned);
     }
 
     pub fn script_test_support(&self, stdout: &str) {
@@ -332,6 +337,16 @@ impl QueryRunner for ScriptQuery {
                 return Err(io::Error::other("unscripted git query"));
             }
             return Ok(outputs.remove(0));
+        }
+        if argv.iter().any(|arg| arg == "--output=label")
+            && argv.last().is_some_and(|arg| arg == "//...")
+        {
+            let targets = self.targets.borrow();
+            return Ok(QueryResult {
+                code: Some(i32::from(targets.is_none())),
+                stderr: Vec::new(),
+                stdout: targets.clone().unwrap_or_default().into_bytes(),
+            });
         }
         let expression = match argv
             .iter()
@@ -674,6 +689,7 @@ impl<C: Cli> Harness<C> {
                 repo_definitions: RefCell::new(BTreeMap::new()),
                 repo_mapping: RefCell::new(BTreeMap::new()),
                 standing_sources: RefCell::new(None),
+                targets: RefCell::default(),
                 test_support_expressions: RefCell::new(Vec::new()),
                 test_support_outputs: RefCell::new(Vec::new()),
             },

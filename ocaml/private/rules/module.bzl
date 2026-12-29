@@ -55,6 +55,7 @@ def compile_module(ctx, src, default_name, directory = "", member = None):
         cmi = signature.cmi if signature else None,
         native = native,
         opens = scope.opens,
+        original = src,
     )
     compiled = OCamlModuleInfo(modname = module, struct = struct_file, ofile = object, aliases = scope.aliases + interface_aliases)
     linked = linked_files(scope.aliases + [compiled])
@@ -77,6 +78,7 @@ def compile_module(ctx, src, default_name, directory = "", member = None):
             cmt = depset([cmt] if cmt else []),
             cmti = depset([cmti] if cmti else []),
             ofiles = depset([object] if object else []),
+            ppx_rewritten = depset([file for file in [cmt, cmti] if file and ctx.attr.ppx]),
         ),
     )
 

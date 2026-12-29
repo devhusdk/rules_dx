@@ -84,7 +84,8 @@ def _cmt_providers(ctx, upstream):
     groups = checked[OutputGroupInfo]
     cmts = groups.cmt.to_list() if hasattr(groups, "cmt") else []
     cmtis = groups.cmti.to_list() if hasattr(groups, "cmti") else []
-    return [OCamlCmtInfo(owned = cmt_entries(ctx.files.srcs, cmts, cmtis))]
+    rewritten = groups.ppx_rewritten.to_list() if hasattr(groups, "ppx_rewritten") else []
+    return [OCamlCmtInfo(owned = cmt_entries(ctx.files.srcs, cmts, cmtis, rewritten))]
 
 def _library_cmt_providers(ctx, _upstream):
     owned = []

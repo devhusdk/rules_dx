@@ -13,7 +13,17 @@ module RulesDxRunfilesPaths
   end
 
   ROOT = runfiles_of_cached_test.to_s.b.freeze
-  TOP_NAMES = (ROOT.empty? ? [] : Dir.children(ROOT)).to_h { |name| [name.b, true] }.freeze
+  def self.link_roots
+    return [] if ROOT.empty?
+
+    sources, workspace = ENV.values_at("TEST_SRCDIR", "TEST_WORKSPACE")
+    sources = "#{File.realpath(sources)}/".b
+    [[ROOT, Dir.children(ROOT)], [sources, Dir.children(sources) - [workspace]]].map do |prefix, names|
+      [prefix, names.to_h { |name| [name.b, true] }]
+    end
+  end
+
+  LINK_ROOTS = Ractor.make_shareable(link_roots)
 
   def self.preload_in_child_rubies(file)
     path = File.expand_path(file)
@@ -26,11 +36,13 @@ module RulesDxRunfilesPaths
     return real if bytes.start_with?(ROOT)
 
     parts = bytes.split("/")
-    parts.each_index do |start|
-      next unless TOP_NAMES.key?(parts[start])
+    LINK_ROOTS.each do |prefix, names|
+      parts.each_index do |start|
+        next unless names.key?(parts[start])
 
-      link = ROOT + parts.drop(start).join("/")
-      return link.force_encoding(real.encoding) if PLAIN_FILE.identical?(link, real)
+        link = prefix + parts.drop(start).join("/")
+        return link.force_encoding(real.encoding) if PLAIN_FILE.identical?(link, real)
+      end
     end
     real
   end

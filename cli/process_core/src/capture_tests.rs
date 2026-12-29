@@ -284,20 +284,20 @@ fn a_directory_is_outside_a_repository_until_one_surrounds_it() {
     let dir = repo.join("sub");
     dx_testing::write(&dir.join("kept"), "");
     // Why: Bazel links the checkout's .git into the execroot, and without a sandbox the scratch directory is below it.
-    let around = repository_above(&base).expect("above the scratch directory");
+    let around = repository_above(&base, &[]).expect("above the scratch directory");
     assert!(
         around
             .as_ref()
             .is_none_or(|found| !found.starts_with(&base)),
         "{around:?}"
     );
-    assert_eq!(repository_above(&dir).expect("before init"), around);
+    assert_eq!(repository_above(&dir, &[]).expect("before init"), around);
     assert_eq!(outside_repository(&dir), around.is_none());
     dx_test_git::init_main(&scratch.path().join("repo"), scratch.path());
-    assert_eq!(repository_above(&dir).expect("after init"), Some(repo));
+    assert_eq!(repository_above(&dir, &[]).expect("after init"), Some(repo));
     assert!(!outside_repository(&dir));
     assert_eq!(
-        repository_above(&base).expect("beside the repository"),
+        repository_above(&base, &[]).expect("beside the repository"),
         around
     );
     assert!(!outside_repository(&base.join("absent")));
@@ -343,4 +343,40 @@ fn a_timeout_shows_what_the_command_printed() {
         timeout: Duration::from_secs(2),
     };
     assert_eq!(error.to_string(), "tool build timed out after 2s\nstep one");
+}
+
+#[test]
+fn a_ceiling_ends_the_search_for_a_repository_where_git_ends_it() {
+    let scratch = dx_test_scratch::tempdir("dx-capture-ceiling-");
+    let repo = scratch.path().join("repo");
+    let dir = repo.join("sub/dir");
+    dx_testing::write(&dir.join("kept"), "");
+    dx_test_git::init_main(&repo, scratch.path());
+    for (ceiling, hidden) in [
+        (scratch.path().to_path_buf(), false),
+        (repo.clone(), true),
+        (repo.join("sub"), true),
+        (dir.clone(), false),
+        (PathBuf::from("sub"), false),
+    ] {
+        let mut command = Command::new(dx_test_git::git_program());
+        let _: &mut Command = command
+            .args(["rev-parse", "--git-dir"])
+            .current_dir(&dir)
+            .env(GIT_CEILINGS, &ceiling);
+        let context = ceiling.display().to_string();
+        assert_eq!(finds_no_repository(&command), hidden, "{context}");
+        let answer = run_captured(&mut command, time_left()).expect("git");
+        assert_eq!(answer.success(), !hidden, "{context}");
+    }
+}
+
+#[test]
+fn a_given_git_dir_is_a_repository_anywhere() {
+    let scratch = dx_test_scratch::tempdir("dx-capture-git-dir-");
+    let mut command = git_isolated(scratch.path());
+    let _: &mut Command = command.env(GIT_CEILINGS, scratch.path().parent().expect("parent"));
+    assert!(finds_no_repository(&command));
+    let _: &mut Command = command.env("GIT_DIR", "elsewhere");
+    assert!(!finds_no_repository(&command));
 }

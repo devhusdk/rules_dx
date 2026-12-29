@@ -16,7 +16,19 @@ java_library(
         "src/dx/quality/host/ToolHost.java",
         "src/dx/quality/host/ToolJars.java",
     ],
+    runtime_deps = [":local_host_resolver"],
     deps = ["//java/private/quality/tools/worker"],
+)
+
+java_library(
+    name = "local_host_resolver",
+    srcs = ["src/dx/quality/host/LocalHostResolver.java"],
+    javacopts = [
+        "--release",
+        "21",
+    ],
+    resource_strip_prefix = package_name() + "/src",
+    resources = glob(["src/META-INF/services/*"]),
 )
 
 java_binary(

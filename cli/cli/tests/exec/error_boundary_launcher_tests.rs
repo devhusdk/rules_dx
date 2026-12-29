@@ -266,7 +266,7 @@ fn input_and_default_failures_end_in_one_error_before_any_bazel_call() {
             assert!(outcome.bazel.is_empty(), "{}", outcome.context());
             assert_eq!(
                 outcome.kinds(),
-                ["error", "command_finished"],
+                ["command_started", "error", "command_finished"],
                 "{}",
                 outcome.context()
             );
@@ -277,7 +277,7 @@ fn input_and_default_failures_end_in_one_error_before_any_bazel_call() {
     assert!(outcome.bazel.is_empty(), "{}", outcome.context());
     assert_eq!(
         outcome.kinds(),
-        ["error", "command_finished"],
+        ["command_started", "error", "command_finished"],
         "{}",
         outcome.context()
     );
@@ -347,7 +347,7 @@ fn owned_and_unowned_file_scopes_resolve_before_building() {
         assert_terminal_failure(&unowned, "no_owner", "input", 2);
         assert_eq!(
             unowned.kinds(),
-            ["error", "command_finished"],
+            ["command_started", "error", "command_finished"],
             "{}",
             unowned.context()
         );
@@ -391,11 +391,11 @@ fn a_failed_query_keeps_its_status_and_excerpt_and_never_builds() {
         assert_terminal_failure(&outcome, "query_failed", "query", 2);
         assert_eq!(
             outcome.kinds(),
-            ["error", "command_finished"],
+            ["command_started", "error", "command_finished"],
             "{}",
             outcome.context()
         );
-        let error = &outcome.events()[0];
+        let error = &outcome.events()[1];
         assert_eq!(error["exit_code"], 7i32, "{}", outcome.context());
         assert_eq!(error["phase"], "resolve", "{}", outcome.context());
         assert_eq!(error["truncated"], false, "{}", outcome.context());
@@ -423,12 +423,12 @@ fn a_query_that_cannot_launch_is_not_an_empty_selection() {
         assert_terminal_failure(&outcome, "query_launch_failed", "query_launch", 1);
         assert_eq!(
             outcome.kinds(),
-            ["error", "command_finished"],
+            ["command_started", "error", "command_finished"],
             "{}",
             outcome.context()
         );
         assert!(
-            outcome.events()[0].get("exit_code").is_none(),
+            outcome.events()[1].get("exit_code").is_none(),
             "{}",
             outcome.context()
         );

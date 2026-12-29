@@ -66,6 +66,8 @@ const SHARED_BUILD: &str = "build";
 const SARIF_SCHEMA: &str = "https://json.schemastore.org/sarif-2.1.0.json";
 const SARIF_VERSION: &str = "2.1.0";
 const ANALYSIS_KEEPING_HEAP_BYTES: u64 = 8_500_000_000;
+const ANALYSIS_HEAP_BASE_BYTES: u64 = 1_500_000_000;
+const ANALYSIS_HEAP_BYTES_PER_TARGET: u64 = 100_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PhaseState {
@@ -1097,7 +1099,27 @@ fn heap_keeps_analysis(query: &dyn QueryRunner, workspace: &Path, startup: &[Str
         .ok()
         .filter(|result| result.code == Some(0i32))
         .and_then(|result| bazel_bytes(String::from_utf8_lossy(&result.stdout).trim()))
-        .is_some_and(|bytes| bytes >= ANALYSIS_KEEPING_HEAP_BYTES)
+        .is_some_and(|heap| {
+            heap >= ANALYSIS_KEEPING_HEAP_BYTES
+                || target_count(query, workspace, startup)
+                    .is_some_and(|targets| heap >= analysis_heap_bytes(targets))
+        })
+}
+
+fn target_count(query: &dyn QueryRunner, workspace: &Path, startup: &[String]) -> Option<u64> {
+    let mut argv = dx_process::settingless_argv(dx_process::SettinglessVerb::Query, startup);
+    argv.extend(["--output=label", "--", "//..."].map(str::to_owned));
+    let result = query
+        .run_query(&argv, workspace)
+        .ok()
+        .filter(|result| result.code == Some(0i32))?;
+    u64::try_from(String::from_utf8_lossy(&result.stdout).lines().count()).ok()
+}
+
+fn analysis_heap_bytes(targets: u64) -> u64 {
+    ANALYSIS_HEAP_BYTES_PER_TARGET
+        .saturating_mul(targets)
+        .saturating_add(ANALYSIS_HEAP_BASE_BYTES)
 }
 
 fn bazel_bytes(text: &str) -> Option<u64> {

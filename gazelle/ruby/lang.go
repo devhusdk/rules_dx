@@ -60,6 +60,19 @@ func (l *rubyLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resol
 	return l.Indexed(r, f, specs)
 }
 
+func markTestSupport(args language.GenerateArgs, rules []*rule.Rule) {
+	for _, r := range rules {
+		srcs := r.AttrStrings("srcs")
+		outside := func(src string) bool { return !inTestFolder(path.Dir(path.Join(args.Rel, src))) }
+		if r.Kind() == TestKind || len(srcs) == 0 || slices.ContainsFunc(srcs, outside) {
+			continue
+		}
+		if common.ExistingRule(args.File, r.Kind(), r.Name()) == nil {
+			r.SetAttr("testonly", true)
+		}
+	}
+}
+
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) || isProjectFile(name) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
@@ -140,6 +153,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			},
 		},
 	}, rep)
+	markTestSupport(args, result.Gen)
 	for i, r := range result.Gen {
 		if runner := runners[r.Name()]; runner != "" {
 			set := common.MustAs[common.ImportSet](result.Imports[i])

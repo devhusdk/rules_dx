@@ -2,6 +2,7 @@ extern crate alloc;
 
 mod host_inputs;
 mod locks;
+mod pnpm_stamp;
 mod targets;
 #[cfg(test)]
 mod test_support;

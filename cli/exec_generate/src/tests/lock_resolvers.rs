@@ -1484,3 +1484,53 @@ fn a_pnpm_lock_that_pnpm_rejects_is_reported_and_apply_locks_it_again() {
         }
     }
 }
+
+#[test]
+fn an_accepted_pnpm_lock_is_asked_about_again_only_after_an_input_changes() {
+    let mut harness = Harness::new("generate-pnpm-stamp");
+    harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+    harness.write_source("package.json", "{}");
+    harness.write_source("pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
+    harness.launch_codes = vec![0i32; 8];
+    let request = GenerateRequest {
+        bazel_options: Vec::new(),
+        bazel_startup_options: Vec::new(),
+        common: CommonOptions {
+            color: ColorMode::Never,
+            include_edits: false,
+            max_findings: None,
+            output: OutputMode::Text { quiet: false },
+            quiet: false,
+            reports: Vec::new(),
+            verbose: false,
+        },
+        drop_deps: false,
+        list_unresolved: false,
+        mode: OperationMode::Check,
+        targets: Vec::new(),
+        workspace: None,
+    };
+    for (changed, content, launches) in [
+        (None, "", 1usize),
+        (None, "", 1),
+        (Some("main.go"), "package main\n", 1),
+        (Some("package.json"), "{\"name\": \"app\"}", 2),
+        (Some("web/package.json"), "{}", 3),
+        (Some(".npmrc"), "strict-peer-dependencies=true\n", 4),
+        (Some(".pnpmfile.cjs"), "module.exports = {}\n", 5),
+        (None, "", 6),
+    ] {
+        if let Some(file) = changed {
+            harness.write_source(file, content);
+        }
+        let runner = harness.runner();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        check_pnpm_lock(
+            &request,
+            &mut harness.env(&runner, &mut out, &mut err),
+            &mut Wiring::default(),
+            Ecosystem::Npm.lockfile(),
+        );
+        assert_eq!(harness.build_argv.borrow().len(), launches, "{changed:?}");
+    }
+}

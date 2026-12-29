@@ -109,68 +109,62 @@ dx run //:server   # http://localhost:3000
 
 ### Build and run a Next.js app
 
-This runs `next build` as a Bazel target and `next start` with `dx run`, for an
-app with `app/` and `lib/` folders.
+`javascript_next_app` runs `next build` with `bazel build` and `next start`
+with `dx run`. For an app from `create-next-app`:
 
 1. Run `dx generate --apply`. It also adds the targets that run `next typegen`
    in the build, so `dx check` knows route types such as `PageProps<"/blog/[slug]">`.
-2. Add a `sources` target to the `BUILD.bazel` of `app`, `lib` and every other
-   folder the build reads, such as `public`:
+2. Add the app to the root `BUILD.bazel`:
 
    ```starlark
-   load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
+   load("@rules_dx//javascript:defs.bzl", "javascript_next_app")
 
-   javascript_types_sources(
-       name = "sources",
-       data = glob(
-           ["**"],
-           exclude = ["BUILD.bazel"],
-       ),
-       visibility = ["//visibility:public"],
-   )
-   ```
-
-3. Add the app to the root `BUILD.bazel`:
-
-   ```starlark
-   load("@npm//:next/package_json.bzl", next_bin = "bin")
-
-   next_bin.next(
+   javascript_next_app(
        name = "site",
        srcs = [
-           "next.config.ts",
            "next-env.d.ts",
-           "package.json",
            "tsconfig.json",
-           ":node_modules",
-           "//app:sources",
-           "//lib:sources",
+           "//app:types_srcs",
        ],
-       args = ["build"],
-       env = {"NEXT_TELEMETRY_DISABLED": "1"},
-       out_dirs = [".next"],
-   )
-
-   next_bin.next_binary(
-       name = "start",
-       args = ["start"],
-       data = [
-           "next.config.ts",
-           "package.json",
-           "tsconfig.json",
-           ":node_modules",
-           ":site",
-       ],
+       public = glob(["public/**"]),
+       tags = ["requires-network"],
    )
    ```
 
 ```sh
-dx run //:start   # http://localhost:3000
+dx run //:site              # http://localhost:3000
+dx run //:site -- -p 4000
 ```
 
-`next build` fails with `EROFS` when it wants to rewrite `tsconfig.json` or
-`next-env.d.ts`, because Bazel inputs are read-only. Run `next build` once
-outside Bazel, or copy both files from `create-next-app`, and commit them.
+`dx generate` writes the `types_srcs` target of `app`, `pages` and `src`. For
+any other folder the app imports, such as `lib`, add a target to its
+`BUILD.bazel` and list it in `srcs`:
+
+```starlark
+load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
+
+javascript_types_sources(
+    name = "sources",
+    data = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = ["//visibility:public"],
+)
+```
+
+| Attribute      | Default          | Use                           |
+| -------------- | ---------------- | ----------------------------- |
+| `config`       | `next.config.ts` | The Next.js config file.      |
+| `node_modules` | `:node_modules`  | The packages of the app.      |
+| `package_json` | `package.json`   | The manifest of the app.      |
+| `public`       | none             | The files served as they are. |
+
+The app from `create-next-app` downloads Google Fonts while it builds, and Bazel
+blocks the network in a build. `tags = ["requires-network"]` allows it. Leave it
+out when your app uses `next/font/local` or no fonts.
+
+The build uses webpack, not Turbopack.
 
 ### Build and run a Vue app
 

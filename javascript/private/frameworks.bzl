@@ -245,6 +245,23 @@ def dx_framework_build(name, what, mnemonic, packages, srcs, config, node_module
     if ssr_entry:
         _dx_framework_run(name + "_ssr", builder, [name + "_ssr"], srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, compatible, tool, ssr_entry = ssr_entry, deprecation = kwargs.get("deprecation"))
 
+def javascript_next_app(name, srcs, config = "next.config.ts", node_modules = ":node_modules", package_json = "package.json", public = None, visibility = None, tags = [], testonly = None, target_compatible_with = None):
+    """Builds a Next.js app with `next build` into `.next` and serves it with `next start` when `<name>` runs."""
+    tool = _dx_framework_tool(name, tags, testonly)
+    build = name + "_build"
+    _dx_framework_run(build, "next", [".next"], srcs, config, node_modules, [], "Next", package_json, public, dx_list(node_modules), ["//visibility:private"], tags, testonly, target_compatible_with, tool)
+    js_binary(
+        name = name,
+        fixed_args = ["serve-next"],
+        chdir = native.package_name(),
+        data = dx_list(srcs) + dx_list(node_modules) + [config, package_json, ":" + build] + dx_list(public),
+        entry_point = ":" + name + "_dx_tool_entry",
+        tags = tags,
+        testonly = testonly,
+        target_compatible_with = target_compatible_with,
+        visibility = visibility,
+    )
+
 _TYPES_STEPS = {step["package"]: step for lang in LANGS.values() for step in lang.get("types_steps", [])}
 
 def javascript_framework_types(name, framework, data, node_modules, packages = [], visibility = None, tags = [], testonly = None, target_compatible_with = None):

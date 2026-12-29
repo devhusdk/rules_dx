@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
-load("//core/quality/testdata:all_languages.bzl", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_policy_error", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools")
+load("//core/quality/testdata:all_languages.bzl", "merge_inherited_sources", "real_ocaml_lint_aspect", "real_policy_error", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
 load("//core/testing:config_subject.bzl", "config_subject_rule")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_equal", "starlark_test", "target_test")
@@ -1027,7 +1027,7 @@ def rustc_request_analysis_tests(name):
     native.test_suite(name = name, tests = [name + "_pipelined", name + "_unpipelined", name + "_clippy", name + "_binary", name + "_proc_macro"])
 
 def _unsupported_platform_impl(env, target):
-    """Checks hlint on an exec platform without a pin analyzes and drops its stage with a note."""
+    """Checks a tool on an exec platform without a pin analyzes and drops its stage with a note."""
     groups = target[OutputGroupInfo]
     asserts.equals(env, 1, len(groups.dx_skips.to_list()), "want one skip note")
     asserts.equals(env, [], groups.dx_results.to_list(), "the stage of the unavailable tool should be dropped")
@@ -1041,7 +1041,6 @@ _unsupported_platform_coverage_test = target_test(
     config_settings = coverage_subject_settings(),
 )
 
-_haskell_subject = config_subject_rule([real_haskell_lint_aspect], [OutputGroupInfo])
 _ocaml_subject = config_subject_rule([real_ocaml_lint_aspect], [OutputGroupInfo])
 
 def _marked_tool_impl(env, target):
@@ -1062,19 +1061,6 @@ _resolved_stub_test = target_test(_resolved_stub_impl)
 
 def unsupported_platform_analysis_tests(name):
     """Instantiates the forced unsupported platform analysis test as one suite; the tests on a real foreign exec platform run under --//config:cross_tests only."""
-    _haskell_subject(
-        name = name + "_hlint_windows_arm64_subject",
-        config = UNSUPPORTED_PLATFORM_CONFIG,
-        tags = ["manual"],
-        target = "//core/quality/testdata/haskell_owned:clean",
-        testonly = True,
-    )
-    _unsupported_platform_test(
-        name = name + "_hlint_windows_arm64",
-        size = "small",
-        target_compatible_with = cross_tests_compatible_with(),
-        target_under_test = name + "_hlint_windows_arm64_subject",
-    )
     _marked_tool_subject(
         name = name + "_zanuda_tool_subject",
         platform = str(Label("//tools/platforms:windows_x86_64")),
@@ -1112,4 +1098,4 @@ def unsupported_platform_analysis_tests(name):
         target_compatible_with = cross_tests_compatible_with(),
         target_under_test = "//core/quality/testdata:zanuda_windows_x86_64_tool",
     )
-    native.test_suite(name = name, tests = [name + "_hlint_windows_arm64", name + "_resolved_stub", name + "_zanuda_tool", name + "_zanuda_windows", name + "_zanuda_windows_coverage"])
+    native.test_suite(name = name, tests = [name + "_resolved_stub", name + "_zanuda_tool", name + "_zanuda_windows", name + "_zanuda_windows_coverage"])

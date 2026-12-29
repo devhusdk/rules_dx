@@ -807,6 +807,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 		refs = slices.Concat(dropLocalRefs(refs, kept, pkgDotted), dropLocalRefs(needed, srcs, pkgDotted))
 		if p.test && !p.plain {
+			settings, settingsErr := djangoRefs(args.Config, pytest.rel, pytest.settings)
+			if settingsErr != nil {
+				rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, settingsErr)
+				return language.GenerateResult{}
+			}
+			refs = append(refs, settings...)
 			refs = append(refs, enclosingPackageRefs(args.Config, args.Rel)...)
 			for _, dir := range packagesBelow {
 				refs = append(refs, packageRef(args.Config, dir))

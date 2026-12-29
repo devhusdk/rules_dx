@@ -55,8 +55,9 @@ func iniSection(header string) func([]byte) (bool, error) {
 }
 
 type pytestState struct {
-	rel  string
-	file string
+	rel      string
+	file     string
+	settings []string
 }
 
 func configurePytest(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
@@ -77,12 +78,57 @@ func configurePytest(c *config.Config, rel string, f *rule.File, rep common.Repo
 				continue
 			}
 			if holds {
-				state.rel, state.file = rel, candidate.name
+				module, err := pytestDjangoSettings(candidate.name, content)
+				if err != nil {
+					rep.Fail(common.InPackage(rel), "python: %s: read pytest settings: %v", file, err)
+					continue
+				}
+				state.rel, state.file, state.settings = rel, candidate.name, nil
+				if dottedName.MatchString(module) {
+					state.settings = []string{module}
+				}
 				break
 			}
 		}
 	}
 	c.Exts[pytestExt] = &state
+}
+
+func pytestDjangoSettings(name string, content []byte) (string, error) {
+	if path.Ext(name) == ".toml" {
+		var file struct {
+			Pytest map[string]any `toml:"pytest"`
+			Tool   struct {
+				Pytest map[string]any `toml:"pytest"`
+			} `toml:"tool"`
+		}
+		if err := toml.Unmarshal(content, &file); err != nil {
+			return "", err
+		}
+		table := file.Pytest
+		if name == "pyproject.toml" {
+			table = file.Tool.Pytest
+		}
+		if nested, ok := table["ini_options"].(map[string]any); ok {
+			table = nested
+		}
+		module, _ := table[djangoSettingsVariable].(string)
+		return module, nil
+	}
+	header := "[pytest]"
+	if name == "setup.cfg" {
+		header = "[tool:pytest]"
+	}
+	within := false
+	for line := range strings.Lines(string(content)) {
+		trimmed := strings.TrimRight(line, " \t\r\n")
+		if strings.HasPrefix(trimmed, "[") {
+			within = trimmed == header
+		} else if i := strings.IndexAny(trimmed, "=:"); within && i >= 0 && strings.TrimSpace(trimmed[:i]) == djangoSettingsVariable {
+			return strings.TrimSpace(trimmed[i+1:]), nil
+		}
+	}
+	return "", nil
 }
 
 func anyRuleNamed(f *rule.File, name string) *rule.Rule {

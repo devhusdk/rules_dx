@@ -9,6 +9,7 @@ load("@rules_python//python:packaging.bzl", "py_wheel_rule")
 load("//core:defs.bzl", "shell_binary")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "except_on", "on_windows", "platform_constraints")
+load("//deploy/private/image_demo:demos.bzl", "BINARY_RULES_WITHOUT_IMAGE", "BINARY_RULE_IMAGES")
 load("//java:defs.bzl", "java_library")
 load("//python:defs.bzl", "python_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -260,6 +261,26 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@dx_crates//flate2",
+        "@dx_crates//serde_json",
+    ],
+)
+
+rust_test(
+    name = "image_coverage_test",
+    srcs = ["tests/image_coverage_test.rs"],
+    data = [
+        "//tools/api:starlark_docs",
+    ] + ["//deploy/private/image_demo:" + image for image in BINARY_RULE_IMAGES.values()],
+    env = {
+        "DX_BINARY_RULE_IMAGES": json.encode(BINARY_RULE_IMAGES),
+        "DX_BINARY_RULES_WITHOUT_IMAGE": json.encode(BINARY_RULES_WITHOUT_IMAGE),
+        "DX_STARLARK_DOCS": "$(rootpaths //tools/api:starlark_docs)",
+    },
+    target_compatible_with = platform_constraints("linux_x86_64"),
+    deps = [
+        "//rust:prost",
+        "//tools/docs/starlark:stardoc_output_rs",
+        "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
     ],
 )

@@ -30,6 +30,33 @@ pub(super) fn install_dir_name(set: &ResolvedSet) -> Result<String, BackendError
         })
 }
 
+pub(super) fn plan_edit(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    match *request.selection {
+        Selection::Full => install_then_lock(request),
+        Selection::Packages(_) => plan(request),
+    }
+}
+
+fn install_then_lock(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        head,
+        ..
+    } = *request;
+    request.online()?;
+    Ok(BackendPlan::Sequence(vec![
+        Run {
+            argv: carton_argv(workspace, set, head, EMPTY_INSTALL_DIR, &["install"])?,
+            env: carton_env(set)?,
+        },
+        Run {
+            argv: resolver_argv(workspace, set, head, &[])?,
+            env: Vec::new(),
+        },
+    ]))
+}
+
 pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
     let Request {
         workspace,
@@ -39,19 +66,7 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
         ..
     } = *request;
     match *selection {
-        Selection::Full if !has_snapshot(workspace, set)? => {
-            request.online()?;
-            Ok(BackendPlan::Sequence(vec![
-                Run {
-                    argv: carton_argv(workspace, set, head, EMPTY_INSTALL_DIR, &["install"])?,
-                    env: carton_env(set)?,
-                },
-                Run {
-                    argv: resolver_argv(workspace, set, head, &[])?,
-                    env: Vec::new(),
-                },
-            ]))
-        }
+        Selection::Full if !has_snapshot(workspace, set)? => install_then_lock(request),
         Selection::Full => resolver::plan(request),
         Selection::Packages(ref modules) => {
             request.online()?;

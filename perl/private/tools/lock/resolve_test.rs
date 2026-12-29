@@ -137,6 +137,72 @@ fn a_module_outside_the_snapshot_is_refused() {
 }
 
 #[test]
+fn a_requirement_is_checked_against_the_version_in_the_snapshot() {
+    let snapshot = |version: &str| {
+        format!(
+            "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  A-1\n    pathname: A/A-1.tar.gz\n    provides:\n      A {version}\n"
+        )
+    };
+    for (found, range, accepted) in [
+        ("2.06", "2.06", true),
+        ("2.06", "2.0600", true),
+        ("2.06", "2.07", false),
+        ("2.06", "2.5", false),
+        ("2.06", "== 2.06", true),
+        ("2.06", "== 2.05", false),
+        ("2.06", "!= 2.06", false),
+        ("2.06", ">= 2.0, < 3", true),
+        ("2.06", ">= 1, != 2.06", false),
+        ("2.06", "<= 2.05", false),
+        ("2.06", "> 2.05", true),
+        ("2.06", "> 2.06", false),
+        ("2.06", "v2.60.0", true),
+        ("2.06", "v2.61.0", false),
+        ("v1.2.10", ">= 1.2.9", true),
+        ("1.2.3", "== v1.2.3", true),
+        ("1.002003", "== 1.2.3", true),
+        ("2.000_001", ">= 2.000001", true),
+        ("undef", "0", true),
+        ("undef", "1", false),
+    ] {
+        for manifest in [
+            format!("requires 'A', '{range}';\n"),
+            format!("on 'test' => sub {{ requires 'A' => '{range}'; }};\n"),
+        ] {
+            let result = packages(&manifest, &snapshot(found));
+            assert_eq!(result.is_ok(), accepted, "{found} {range}: {result:?}");
+        }
+    }
+}
+
+#[test]
+fn a_version_that_the_lock_step_cannot_accept_says_why() {
+    for (found, range, want) in [
+        (
+            "1.0",
+            ">= 2",
+            "A 1.0 of the snapshot does not satisfy `>= 2` of the cpanfile; run `dx update --apply cpan:A`",
+        ),
+        (
+            "1.0",
+            "~> 1",
+            "A: cannot read the version requirement `~> 1` of the cpanfile",
+        ),
+        (
+            "one",
+            "1",
+            "A: cannot read the version `one` of the snapshot",
+        ),
+    ] {
+        let snapshot = format!(
+            "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  A-1\n    pathname: A/A-1.tar.gz\n    provides:\n      A {found}\n"
+        );
+        let error = packages(&format!("requires 'A', '{range}';\n"), &snapshot).expect_err(want);
+        assert_eq!(error.to_string(), want);
+    }
+}
+
+#[test]
 fn a_missing_snapshot_names_the_command_that_writes_it() {
     let hub = dx_families::hub("cpan").expect("cpan is registered");
     let dir = dx_lock_testing::dir_with(&[(&hub.manifest, CPANFILE)]);

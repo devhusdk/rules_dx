@@ -306,11 +306,6 @@
 		],
 		"expect_failed_tests": [
 			{
-				"target": "//:mojo_exception_test",
-				"case": "mojo_exception_test",
-				"reason": "the test expects a path that starts with t/ in its traceback, and the test runner starts it by its full path"
-			},
-			{
 				"target": "//:mojolicious_static_lite_app_test",
 				"case": "mojolicious_static_lite_app_test",
 				"reason": "the app finds the scripts and styles in t/mojolicious/public/assets by path, and they belong to packages of their own"

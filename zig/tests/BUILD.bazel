@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_zig//zig:toolchain.bzl", "zig_toolchain")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
@@ -182,11 +183,22 @@ rebuilt_identical_test(
     }),
 )
 
+write_file(
+    name = "stand_in_zig",
+    out = "stand_in_zig.sh",
+    content = [
+        "#!/bin/bash",
+        "echo 0.0.0",
+        "",
+    ],
+    is_executable = True,
+)
+
 zig_toolchain(
     name = "analyzed_toolchain",
     tags = ["manual"],
     zig_cache = "bazel-out/zig-cache",
-    zig_exe = "//zig/private/tools:zig",
+    zig_exe = ":stand_in_zig",
     zig_h = "translate_c_tests.bzl",
     zig_lib = "translate_c_tests.bzl",
     zig_version = "0.0.0",

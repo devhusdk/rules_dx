@@ -292,6 +292,7 @@ if __name__ == "__main__":
             text = pathlib.Path(root, "site.yml").read_bytes().decode()
         assert text == TASKS.format(tasks=fixed), run.stderr
 
+    @pytest.mark.parametrize("playbook", ["site.yml", "playbooks/site.yml"])
     @pytest.mark.parametrize(
         ("config", "code", "rules"),
         [
@@ -305,18 +306,19 @@ if __name__ == "__main__":
         ids=["default", "strict"],
     )
     def test_an_ignored_finding_shows_only_when_it_fails(
-        self, config: str, code: int, rules: list[str]
+        self, playbook: str, config: str, code: int, rules: list[str]
     ) -> None:
         """An entry with `skip` always hides, and one without only if not strict."""
         found, findings = lint(
             {
                 ".ansible-lint-ignore": (
-                    "site.yml name[casing]\nsite.yml no-changed-when skip\n"
+                    f"{playbook} name[casing]\n{playbook} no-changed-when skip\n"
                 ),
                 "lint.yml": config,
-                "site.yml": LOWER_CASE_COMMAND,
+                playbook: LOWER_CASE_COMMAND,
             },
             ["-c", "lint.yml"],
+            targets=[playbook],
         )
         assert (found, [finding[0] for finding in findings]) == (code, rules)
 

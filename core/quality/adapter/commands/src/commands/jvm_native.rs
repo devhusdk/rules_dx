@@ -1,6 +1,6 @@
 use super::{
-    FsharplintContext, Invocation, OsStr, OsString, Path, SCALAFMT_EMPTY, ScalafixContext,
-    assemble, fixed, optional_flag, optional_joined,
+    Invocation, OsStr, OsString, Path, SCALAFMT_EMPTY, ScalafixContext, assemble, fixed,
+    optional_flag, optional_joined,
 };
 use std::path::Component;
 
@@ -176,33 +176,18 @@ pub fn fantomas_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, FANTOMAS_FIX_ARGS, files, "")
 }
 
+#[must_use]
 pub fn fsharplint_check(
     binary: &Path,
     files: &[&Path],
-    context: &FsharplintContext<'_>,
+    context: &Path,
     config: Option<&Path>,
 ) -> Invocation {
     let mut head = vec![
         binary.as_os_str().to_owned(),
-        OsString::from("--assembly"),
-        OsString::from(context.assembly),
+        OsString::from("--context"),
+        context.as_os_str().to_owned(),
     ];
-    for source in context.compile {
-        head.push(OsString::from("--compile"));
-        head.push(source.as_os_str().to_owned());
-    }
-    for reference in context.refs {
-        head.push(OsString::from("--ref"));
-        head.push(reference.as_os_str().to_owned());
-    }
-    for define in context.defines {
-        head.push(OsString::from("--define"));
-        head.push(OsString::from(define));
-    }
-    if !context.langversion.is_empty() {
-        head.push(OsString::from("--langversion"));
-        head.push(OsString::from(context.langversion));
-    }
     if let Some(cfg) = config {
         head.extend(FSHARPLINT_CONFIG_FLAG.iter().map(OsString::from));
         head.push(cfg.as_os_str().to_owned());

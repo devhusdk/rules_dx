@@ -1,6 +1,6 @@
 use super::config_tools::argv_pairs;
 use super::explicit_cases::{REDOCLY, SQLFLUFF, TFLINT};
-use super::fixtures::slashed;
+use super::fixtures::{scratch_path, slashed};
 use super::shard::{
     CLEAN, Out, Planned, Shard, Texts, commands, env_value, exit, made_dirs, made_file, staged,
 };
@@ -522,7 +522,7 @@ fn buf_checks_a_file_of_a_config_module_where_the_config_looks_for_it() {
         );
     });
     let check = planned.check();
-    let checked = format!("{SCRATCH}/proto/order/v1/order.proto");
+    let checked = scratch_path(SCRATCH, "proto/order/v1/order.proto");
     assert!(argv_pairs(&check.argv, "--path").contains(&checked));
     let dependency = format!("{SCRATCH}/proto/item/v1/item.proto");
     assert_eq!(made_file(check, &dependency), ITEM);

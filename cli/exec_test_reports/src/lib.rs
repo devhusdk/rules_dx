@@ -442,6 +442,14 @@ fn finish(
     } = *ctx;
     let reported = &gathered.reported;
     let counts = &emitted.counts;
+    let next = if bazel_code == BAZEL_TESTS_FAILED {
+        failure_next(ctx.workspace, reported).unwrap_or_else(|error| {
+            dx_output::write_stderr(err, format_args!("dx: {error}\n"));
+            None
+        })
+    } else {
+        None
+    };
     let code = if bazel_code != 0i32 {
         bazel_code
     } else {
@@ -466,15 +474,14 @@ fn finish(
     {
         report_bazel_next(err, bazel_code);
     } else if invocation.output != OutputMode::Json && bazel_code == BAZEL_TESTS_FAILED {
-        if failed_on_python_warning(reported) {
-            dx_output::write_stderr(err, format_args!("next: {PYTHON_WARNING_NEXT}\n"));
+        if let Some(next) = &next {
+            dx_output::write_stderr(err, format_args!("next: {next}\n"));
         } else {
             report_next(err, ErrorCode::TestsFailed);
         }
     }
     if invocation.output == OutputMode::Json {
-        if let Err(exit) = emit_exit_events(out, invocation, bazel_code, counts, reported, no_tests)
-        {
+        if let Err(exit) = emit_exit_events(out, invocation, bazel_code, counts, next, no_tests) {
             return kept_child(err, bazel_code, exit);
         }
         let finished = command_finished(
@@ -691,6 +698,63 @@ fn failed_on_python_warning(reported: &[TestOutcome]) -> bool {
         .any(|log| log.contains(".py") && log.lines().any(raises_warning))
 }
 
+const JVM_ENDINGS: [&str; 3] = ["java", "kt", "scala"];
+
+fn failure_next(workspace: &Path, reported: &[TestOutcome]) -> Result<Option<String>, String> {
+    if failed_on_python_warning(reported) {
+        return Ok(Some(PYTHON_WARNING_NEXT.to_owned()));
+    }
+    Ok(source_tree_reader(workspace, reported)?.map(|(file, target)| {
+        format!(
+            "fix the failed tests listed above and run the command again. `{file}` reads `src/main` or `src/test` by relative path, and a test sees only the files its target declares: add the ones it reads to `data` on {target} (`glob` stops at a package boundary, so each package under the directory needs its own `filegroup`), or read them from the classpath."
+        )
+    }))
+}
+
+fn source_tree_reader<'outcome>(
+    workspace: &Path,
+    reported: &'outcome [TestOutcome],
+) -> Result<Option<(String, &'outcome str)>, String> {
+    for outcome in reported.iter().filter(|outcome| !outcome.superseded) {
+        let Some((package, _)) = outcome
+            .target
+            .trim_start_matches('@')
+            .strip_prefix("//")
+            .and_then(|label| label.split_once(':'))
+        else {
+            continue;
+        };
+        let failing = outcome
+            .cases
+            .iter()
+            .filter(|case| matches!(case.outcome.as_str(), "failed" | "error"));
+        for classname in failing.filter_map(|case| case.classname.as_deref()) {
+            let qualified = classname.split('$').next().unwrap_or(classname);
+            let class = qualified.rsplit('.').next().unwrap_or(qualified);
+            for ending in JVM_ENDINGS {
+                let file = Path::new(package).join(format!("{class}.{ending}"));
+                let text = match std::fs::read(workspace.join(&file)) {
+                    Ok(text) => text,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                    Err(error) => {
+                        return Err(format!("could not read {}: {error}", file.display()));
+                    }
+                };
+                let text = String::from_utf8_lossy(&text);
+                if text.contains("\"src/main") || text.contains("\"src/test") {
+                    let slashed = if package.is_empty() {
+                        format!("{class}.{ending}")
+                    } else {
+                        format!("{package}/{class}.{ending}")
+                    };
+                    return Ok(Some((slashed, outcome.target.as_str())));
+                }
+            }
+        }
+    }
+    Ok(None)
+}
+
 fn raises_warning(line: &str) -> bool {
     let raised = ["E ", "INTERNALERROR> "]
         .iter()
@@ -714,7 +778,7 @@ fn emit_exit_events(
     invocation: &Invocation,
     bazel_code: i32,
     counts: &TestCounts,
-    reported: &[TestOutcome],
+    next: Option<String>,
     no_tests: Option<&str>,
 ) -> Result<(), i32> {
     if bazel_code == BAZEL_TESTS_FAILED && counts.failed > 0 {
@@ -724,9 +788,9 @@ fn emit_exit_events(
         );
         let mut event = bazel_exit_event(ErrorCode::TestsFailed, &message, bazel_code, "execute");
         if let Ok(event) = &mut event
-            && failed_on_python_warning(reported)
+            && let Some(next) = next
         {
-            event["next"] = PYTHON_WARNING_NEXT.into();
+            event["next"] = next.into();
         }
         emit_built(out, event)
     } else if let Some(message) = no_tests {

@@ -1,0 +1,65 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_py//py:defs.bzl", "py_image_layer", "py_pex_binary")
+load("//python:defs.bzl", "python_binary", "python_library", "python_test")
+
+package(default_testonly = True)
+
+python_binary(
+    name = "app",
+    srcs = ["main.py"],
+    dep_group = "hello",
+    main = "main.py",
+    deps = [
+        "//python/tests/fixtures/hello:hello_lib",
+        "@dx_pypi_fixtures//coverage",
+    ],
+)
+
+py_pex_binary(
+    name = "app_pex",
+    binary = ":app",
+)
+
+py_image_layer(
+    name = "app_layers",
+    binary = ":app",
+)
+
+python_library(
+    name = "packaged",
+    srcs = ["packaged.py"],
+    imports = ["."],
+    deps = ["@rules_python//python/runfiles"],
+)
+
+python_test(
+    name = "test_packaged",
+    srcs = ["test_packaged.py"],
+    data = [":app_pex"],
+    env = {"PEX": "$(rlocationpath :app_pex)"},
+    imports = ["."],
+    main = "test_packaged.py",
+    runner = "plain",
+    deps = [":packaged"],
+)
+
+python_test(
+    name = "test_image_layers",
+    srcs = ["test_image_layers.py"],
+    data = [":app_layers"],
+    env = {"LAYERS": "$(rlocationpaths :app_layers)"},
+    imports = ["."],
+    main = "test_image_layers.py",
+    runner = "plain",
+    # Why: py_image_layer builds gawk for the host, and gawk does not compile with clang-cl.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    deps = [":packaged"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

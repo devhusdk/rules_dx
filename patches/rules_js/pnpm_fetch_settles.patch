@@ -1,4 +1,4 @@
-Upstream: https://github.com/pnpm/pnpm/issues/9134
+Upstream: pnpm/pnpm#9134
 Why: pnpm 10 throws an untrusted-certificate fetch error inside a retry callback, so the fetch never settles and `pnpm install` hangs, as `dx init` does behind a TLS proxy. rules_js delivers the fix because only the root module may patch the pnpm it declares.
 
 diff --git b/npm/private/pnpm_fetch_settles.patch b/npm/private/pnpm_fetch_settles.patch

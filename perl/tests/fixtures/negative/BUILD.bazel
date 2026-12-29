@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:failure_test.bzl", "failure_tests")
-load("@rules_dx//perl:defs.bzl", "perl_binary", "perl_library")
+load("@rules_dx//perl:defs.bzl", "perl_binary", "perl_library", "perl_test")
 load("//perl/tests/fixtures/negative:negative_tests.bzl", "perl_runfile_test", "perl_undeclared_dep_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -16,14 +16,14 @@ perl_library(
 perl_binary(
     name = "declared_dep",
     testonly = True,
-    main = "base.t",
+    main = "t/base.t",
     deps = [":base"],
 )
 
 perl_undeclared_dep_test(
     name = "undeclared_module_is_not_a_runfile_test",
     file = "perl/tests/fixtures/negative/Base.pm",
-    main = "base.t",
+    main = "t/base.t",
 )
 
 perl_runfile_test(
@@ -72,4 +72,11 @@ starlark_library(
         "BUILD.bazel",
         "negative_tests.bzl",
     ],
+)
+
+perl_test(
+    name = "base_test",
+    testonly = True,
+    srcs = ["t/base.t"],
+    deps = [":base"],
 )

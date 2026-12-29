@@ -105,6 +105,34 @@ func TestPythonDepGroup(t *testing.T) {
 	}
 }
 
+func TestPythonDepGroupOfMembersWithRootGroups(t *testing.T) {
+	const manifest = "[project]\nname = \"shop\"\n[dependency-groups]\ndev = [\"pytest\"]\n"
+	lock := "conflicts = [[{ package = \"clashing\" }, { package = \"other\" }]]\n[manifest]\nmembers = [\"shop\", \"api\", \"clashing\"]\n" + uvPackages(
+		"shop|source = { virtual = \".\" }",
+		"api|source = { editable = \"api\" }\ndependencies = [{ name = \"click\" }]",
+		"clashing|source = { editable = \"clashing\" }\ndependencies = [{ name = \"torch\" }]",
+		"click", "torch", "pytest",
+	)
+	for _, tc := range []struct{ name, dep, group, problem string }{
+		{"package of a member", "@pypi//click @pypi//pytest", "dev", ""},
+		{"package of a member that conflicts", "@pypi//torch", "", "no dependency group has all of @pypi//torch"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := taggedConfig(t, map[string]string{
+				"MODULE.bazel": `uv = use_extension("@rules_py//uv:extensions.bzl", "uv")
+uv.project(hub_name = "pypi", lock = "//:uv.lock", pyproject = "//:pyproject.toml")
+use_repo(uv, "pypi")
+`,
+				"uv.lock":        lock,
+				"pyproject.toml": manifest,
+			})
+			if group, problem := PythonDepGroup(cfg, "", "", depLabels(t, tc.dep)); group != tc.group || problem != tc.problem {
+				t.Errorf("got %q, %q; want %q, %q", group, problem, tc.group, tc.problem)
+			}
+		})
+	}
+}
+
 func TestPythonDepGroupWithoutProjectDependencies(t *testing.T) {
 	const project = "[project]\nname = \"app\"\ndependencies = [\"idna\"]\n"
 	const groups = project + "[dependency-groups]\nlint = [\"attrs\"]\n"

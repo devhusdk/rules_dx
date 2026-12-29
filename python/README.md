@@ -88,7 +88,9 @@ shared = ["src/mail", "src/shop"]
 ```
 
 If no group fits, dx lists the missing packages and Bazel skips the target in
-`//...`. A library's `dep_group` only affects `dx check`.
+`//...`. A library builds, and gets
+API docs, with each package from a group that has it; its `dep_group` only
+affects `dx check`.
 
 ### Writing targets
 

@@ -151,23 +151,29 @@ platform(
 
 [
     platform_transition_filegroup(
-        name = "newer_glibc_" + name,
+        name = glibc + "_glibc_" + name,
         srcs = [runtime],
         tags = ["manual"],
         target_compatible_with = ["@platforms//os:linux"],
-        target_platform = ":linux_arm64_gnu_2_39",
+        target_platform = platform,
     )
+    for glibc, platform in {
+        "default": "//tools/platforms:linux_arm64",
+        "newer": ":linux_arm64_gnu_2_39",
+    }.items()
     for name, runtime in {
         "builtins": "@llvm//runtimes/compiler-rt:clang_rt.builtins.static",
         "libcxx": "@llvm//runtimes/libcxx:libcxx.static",
-        "scrt1": "@llvm//runtimes/glibc:glibc_Scrt1.object",
         "libraries": "@llvm//runtimes/glibc:glibc_library_search_directory",
+        "scrt1": "@llvm//runtimes/glibc:glibc_Scrt1.object",
     }.items()
 ]
 
 runtime_repos(
     name = "newer_glibc_runtimes",
     runtimes = [
+        ":default_glibc_builtins",
+        ":default_glibc_libcxx",
         ":newer_glibc_builtins",
         ":newer_glibc_libcxx",
         ":newer_glibc_libraries",

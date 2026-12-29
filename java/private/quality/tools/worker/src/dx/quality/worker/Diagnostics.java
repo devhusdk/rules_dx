@@ -110,7 +110,9 @@ public final class Diagnostics {
     return render(tool, exit, entries, List.of(), List.of());
   }
 
-  /** Renders the JSON log with the classpath jars no source names or that relocate a named package. */
+  /**
+   * Renders the JSON log with the classpath jars no source names or that relocate a named package.
+   */
   public static String render(
       final String tool,
       final int exit,

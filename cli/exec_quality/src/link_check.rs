@@ -50,7 +50,8 @@ pub(crate) fn read_requests(
     foreign: &dx_bep::Foreign,
     workspace: &Path,
 ) -> Result<Vec<(String, Vec<u8>)>, dx_error::DxError> {
-    let account = common::own_account(events, plan::LINK_REQUEST_OUTPUT_GROUP, workspace, foreign)?;
+    let account =
+        common::partial_account(events, plan::LINK_REQUEST_OUTPUT_GROUP, workspace, foreign)?;
     let mut seen = BTreeSet::new();
     let mut requests = Vec::new();
     for target in account.targets.iter().chain(&account.no_work) {

@@ -15,7 +15,7 @@ mod tests {
 
     const HEAD: &str = "version = \"0.0.0\"\nrequires-python = \">=3.12\"\n";
 
-    const CASES: [Case; 9] = [
+    const CASES: [Case; 10] = [
         Case {
             files: &[(
                 "pyproject.toml",
@@ -192,6 +192,32 @@ url = "https://corp.example/simple"
 default = true
 "#,
             unmoved: &["requirements.txt:7: the path ./libs/x; build it with Bazel instead"],
+        },
+        Case {
+            files: &[
+                (
+                    "requirements/base.txt",
+                    "-c constraints.txt\n-c pins.txt\nflask\n",
+                ),
+                ("requirements/constraints.txt", "flask==2.0\n"),
+                ("requirements/pins.txt", "attrs==1\n"),
+                ("requirements/build-constraints.txt", "cffi<2\n"),
+            ],
+            manifest: r#"[project]
+name = "workspace"
+HEAD
+dependencies = [
+    "flask",
+]
+
+[tool.uv]
+constraint-dependencies = [
+    "attrs==1",
+    "cffi<2",
+    "flask==2.0",
+]
+"#,
+            unmoved: &[],
         },
         Case {
             files: &[(

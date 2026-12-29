@@ -46,6 +46,11 @@ var ocamlKinds = map[string]rule.KindInfo{
 	BinaryKind:    kindInfo("main"),
 	TestKind:      kindInfo("main"),
 	signatureKind: {},
+	lexKind: {
+		MatchAttrs:     []string{"src"},
+		NonEmptyAttrs:  map[string]bool{"src": true},
+		MergeableAttrs: map[string]bool{"src": true, "out": true},
+	},
 	libraryKind: {
 		NonEmptyAttrs:  map[string]bool{"manifest": true},
 		MergeableAttrs: map[string]bool{"manifest": true, "module_name": true},
@@ -81,12 +86,12 @@ func NewLanguage() language.Language {
 	l.SingleLang = common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    ModuleKind,
-		ExtraKinds:     []string{BinaryKind, TestKind, libraryKind, ppxKind},
+		ExtraKinds:     []string{BinaryKind, TestKind, libraryKind, lexKind, ppxKind},
 		IndexKinds:     []string{libraryKind},
 		Kinds:          ocamlKinds,
 		DefsPackage:    "ocaml:defs.bzl",
 		ImportAttr:     "src",
-		Places:         func(name string) bool { return common.HasExt(name, []string{sourceExt, interfaceExt}) },
+		Places:         func(name string) bool { return common.HasExt(name, []string{sourceExt, interfaceExt, lexExt}) },
 		IsStdLib:       IsStdLib,
 		UnresolvedHint: "add an ocaml_module for that module or a # gazelle:resolve ocaml mapping on it, for example # gazelle:resolve ocaml Greet //greet",
 		External:       ecosystem,
@@ -201,7 +206,7 @@ func chooseProviders(found []resolve.FindResult, module string, from label.Label
 }
 
 func (l *ocamlLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
-	if r.Kind() == libraryKind {
+	if r.Kind() == libraryKind || r.Kind() == lexKind {
 		return
 	}
 	written := common.As[writtenRule](r.PrivateAttr(writtenKey))
@@ -276,8 +281,8 @@ type moduleSource struct {
 	externals []string
 }
 
-func readModule(args language.GenerateArgs, impl, sig string, prelude Prelude) (moduleSource, string, error) {
-	content, err := common.ReadOptional(filepath.Join(args.Dir, impl))
+func readModule(args language.GenerateArgs, lexed lexers, impl, sig string, prelude Prelude) (moduleSource, string, error) {
+	content, err := lexed.read(args.Dir, impl)
 	if err != nil {
 		return moduleSource{}, impl, err
 	}
@@ -423,6 +428,21 @@ func generatedRule(args language.GenerateArgs, src source, name, kind string) *r
 	return r
 }
 
+func (d *dunePackage) opened(module, stem string) []string {
+	if d == nil || !d.builds(stem) {
+		return nil
+	}
+	return d.pass(module).opens
+}
+
+func openFlags(modules []string) []string {
+	var flags []string
+	for _, module := range modules {
+		flags = append(flags, "-open", module)
+	}
+	return flags
+}
+
 func setLibrary(r, old *rule.Rule, dune *dunePackage, src source) {
 	if r.Kind() != ModuleKind {
 		return
@@ -467,6 +487,13 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			impls = append(impls, f)
 		}
 	}
+	lexed := readLexers(args, present)
+	for target := range lexed.sources {
+		present[target] = true
+		if !claimed(target) {
+			impls = append(impls, target)
+		}
+	}
 	sort.Strings(impls)
 	stubs := sync.OnceValue(func() stubLibraries { return readStubLibraries(args, rep) })
 	rep.Adopt(adoption(args, rep, stubs))
@@ -478,7 +505,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	for _, src := range dune.sources(present, owners, impls) {
 		f := src.file
 		kind := kindOf(args, owners, dune, src, rep)
-		for i, name := range targetNames(args, owners, src, kind) {
+		names := targetNames(args, owners, src, kind)
+		if _, generated := lexed.sources[f]; generated {
+			names = lexerModules(args, f, names)
+		}
+		for i, name := range names {
 			if library := dune.library(src.stem); library != "" && kind == ModuleKind && i == 0 {
 				manifests[library] = append(manifests[library], ":"+name)
 			}
@@ -491,6 +522,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			var prelude Prelude
 			old := common.ExistingRule(args.File, r.Kind(), name)
 			if old != nil && enters(args, old, f) {
+				if kind == ModuleKind {
+					r.SetAttr("src", old.AttrString("src"))
+				}
 				sig := old.AttrString("sig")
 				if _, local := common.LocalSource(args.Rel, sig); sig != "" && (!local || !strings.HasSuffix(sig, interfaceExt)) {
 					r.SetAttr("sig", sig)
@@ -500,9 +534,15 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				}
 				prelude = preludeOf(args.File, old)
 			}
+			if old == nil {
+				prelude.Modules = dune.opened(moduleName(r, src.stem), src.stem)
+				if opts := openFlags(prelude.Modules); len(opts) > 0 {
+					r.SetAttr("opts", opts)
+				}
+			}
 			setLibrary(r, old, dune, src)
 			result.Gen = append(result.Gen, r)
-			module, file, err := readModule(args, f, sigFile, prelude)
+			module, file, err := readModule(args, lexed, f, sigFile, prelude)
 			if err != nil {
 				common.FailRead(rep.Fail, languageName, args.Rel, file, err)
 			}
@@ -516,6 +556,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, driver)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(ppx{libraries: driver.AttrStrings(librariesAttr)}.imports()))
 	}
+	for _, lex := range lexed.rules {
+		result.Gen = append(result.Gen, lex)
+		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
+	}
 	unnamed := dune.unnamedLibraries(args.RegularFiles)
 	for _, library := range unnamed {
 		if len(manifests[library]) > 0 {
@@ -528,11 +572,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	for _, r := range result.Gen {
-		if slices.Contains([]string{ModuleKind, libraryKind, ppxKind}, r.Kind()) {
+		if slices.Contains([]string{ModuleKind, libraryKind, lexKind, ppxKind}, r.Kind()) {
 			common.MarkFixtureTestonly(args, r)
 		}
 	}
-	outs := common.RuleOutputs(existingRules(args)...)
+	orphaned := func(r *rule.Rule) bool { return r.Kind() == lexKind && !present[r.AttrString("src")] }
+	outs := common.RuleOutputs(slices.DeleteFunc(existingRules(args), orphaned)...)
 	var owns func(r *rule.Rule) bool
 	gone := func(target string) bool {
 		name, local := common.LocalSource(args.Rel, target)
@@ -546,6 +591,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			library, manifest := r.AttrString("module_name"), common.ExprSources(args.File, r.Attr("manifest"))
 			named := dune.names(library) && !slices.Contains(unnamed, library)
 			return library != "" && (named || len(manifest) > 0 && !slices.ContainsFunc(manifest, func(target string) bool { return !gone(target) }))
+		}
+		if r.Kind() == lexKind {
+			_, local := common.LocalSource(args.Rel, r.AttrString("src"))
+			return local && r.AttrString("src") != "" && orphaned(r)
 		}
 		if r.Kind() == ppxKind {
 			return dune != nil && generatedDriver(r) && !drivers.kept(r, result.Gen)
@@ -571,7 +620,13 @@ func entrySources(args language.GenerateArgs, r *rule.Rule) []string {
 	if r.Kind() != ModuleKind && r.Attr(attr) == nil && slices.Contains(executableKinds, r.Kind()) {
 		return []string{path.Base(r.Name()) + sourceExt}
 	}
-	return common.ExprSources(args.File, r.Attr(attr))
+	sources := common.ExprSources(args.File, r.Attr(attr))
+	for i, source := range sources {
+		if name, local := common.LocalSource(args.Rel, source); local {
+			sources[i] = lexedOutput(args, name, source)
+		}
+	}
+	return sources
 }
 
 func enters(args language.GenerateArgs, r *rule.Rule, file string) bool {

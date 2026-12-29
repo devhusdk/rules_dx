@@ -67,6 +67,13 @@ func adoptReferences(args language.GenerateArgs, rep common.Reporter, families [
 
 func inRepository(file string) bool { return file != ".." && !strings.HasPrefix(file, "../") }
 
+func walkRoot(dir string) string {
+	if dir == "." {
+		return ""
+	}
+	return dir
+}
+
 var pklGrammar = sync.OnceValue(func() *ts.Language { return pkl.Language() })
 
 var (
@@ -133,7 +140,7 @@ func pklGlob(c *config.Config, dir, pattern string) []string {
 	if err != nil {
 		return nil
 	}
-	root := strings.TrimPrefix(fixed, ".")
+	root := walkRoot(fixed)
 	below := strings.Contains(strings.Join(rest, "/"), "**")
 	var out []string
 	err = common.WalkDir(c, root, func(name string, d fs.DirEntry, err error) error {

@@ -1156,6 +1156,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         link_request = ctx.actions.declare_file(prefix + "-request.json")
         _write_link_request(ctx, link_request, runs[0].request)
         groups["dx_link_requests"] = depset([link_request])
+        groups["dx_link_inputs"] = all_inputs
     groups["dx_inputs"] = all_inputs
     found = [OutputGroupInfo(**groups)]
     if len(tool_binaries) > 0:
@@ -1189,7 +1190,7 @@ def real_tool_table_error(cfg):
         return cfg.merge_error
     return real_tool_table_shape_error(cfg.tools, cfg.toolchain.files if cfg.toolchain != None else [])
 
-_OUTPUT_GROUPS = ["dx_results", "dx_results_unsafe", "dx_skips", "dx_link_requests", "dx_inputs"]
+_OUTPUT_GROUPS = ["dx_results", "dx_results_unsafe", "dx_skips", "dx_link_requests", "dx_link_inputs", "dx_inputs"]
 
 def real_merged_output_groups(groups):
     """Merges the dx output groups of several targets, declaring each one even when empty so requesting it never warns."""

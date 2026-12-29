@@ -258,7 +258,7 @@ pub fn online_link_request(lychee: &Path) -> Vec<u8> {
             ],
             "sources": [{"workspace": "docs/README.md", "exec": "docs/README.md"}],
             "tools": {
-                "lychee": {"binary": lychee.to_string_lossy()},
+                "lychee": {"binary": lychee.to_string_lossy(), "dll_lists": ["list-0"]},
                 "typos": {"binary": "external/typos+/typos"},
             },
         })),

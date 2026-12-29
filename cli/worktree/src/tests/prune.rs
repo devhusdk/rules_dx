@@ -20,6 +20,8 @@ use std::time::SystemTime;
 
 use super::*;
 
+const STUCK: &str = "cannot delete: stuck";
+
 #[test]
 fn prune_apply_clears_a_held_lease_whose_directory_is_gone() {
     let fixture = Fixture::new();
@@ -114,7 +116,11 @@ fn prune_apply_skips_cache_of_held_and_busy_slots() {
     });
     let _busy = run_dx_in(&pool, slot);
     let applied = ops::prune_apply(&pool, &host, &forged, &lock).expect("apply");
-    let reasons: Vec<&str> = applied.skipped_caches.iter().map(|ch| ch.reason).collect();
+    let reasons: Vec<&str> = applied
+        .skipped_caches
+        .iter()
+        .map(|ch| ch.reason.as_ref())
+        .collect();
     assert_eq!(reasons, vec!["busy", "held"]);
     assert!(cache.exists() && held.exists());
 }
@@ -340,7 +346,7 @@ fn prune_keeps_unpushed_branch_created_from_the_default_branch() {
 }
 
 #[test]
-fn prune_apply_skips_a_slot_that_cannot_be_deleted_as_busy() {
+fn prune_apply_reports_a_slot_it_cannot_delete() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
@@ -349,7 +355,7 @@ fn prune_apply_skips_a_slot_that_cannot_be_deleted_as_busy() {
     let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
     assert_eq!(pruned.skipped_slots.len(), 1);
     assert_eq!(pruned.skipped_slots[0].slot, slot.slot);
-    assert_eq!(pruned.skipped_slots[0].reason, "busy");
+    assert_eq!(pruned.skipped_slots[0].reason, STUCK);
     assert!(pruned.plan.slots.is_empty(), "a skipped slot is not pruned");
     assert_eq!(pruned.plan.bytes(), 0);
     let record = pool.record(slot.slot).expect("the record stays");
@@ -378,7 +384,7 @@ fn prune_apply_prunes_a_slot_and_skips_its_stuck_output_base_as_orphaned() {
     assert_eq!(pruned.skipped_bases.len(), 1);
     assert_eq!(pruned.skipped_bases[0].dir, base);
     assert_eq!(pruned.skipped_bases[0].owner, ops::BaseOwner::Orphan);
-    assert_eq!(pruned.skipped_bases[0].reason, "busy");
+    assert_eq!(pruned.skipped_bases[0].reason, STUCK);
     assert!(!path.exists());
     assert!(pool.record(slot.slot).is_none());
     assert!(!emptied(&base));
@@ -388,7 +394,7 @@ fn prune_apply_prunes_a_slot_and_skips_its_stuck_output_base_as_orphaned() {
 }
 
 #[test]
-fn prune_apply_skips_stuck_bases_as_busy() {
+fn prune_apply_reports_stuck_bases_as_undeletable() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
@@ -404,12 +410,7 @@ fn prune_apply_skips_stuck_bases_as_busy() {
     host.stick(&orphan);
     let pruned = ops::prune(&pool, &host, true, true, None).expect("prune");
     assert_eq!(pruned.skipped_bases.len(), 2);
-    assert!(
-        pruned
-            .skipped_bases
-            .iter()
-            .all(|base| base.reason == "busy")
-    );
+    assert!(pruned.skipped_bases.iter().all(|base| base.reason == STUCK));
     assert!(
         pruned
             .skipped_bases
@@ -488,7 +489,7 @@ fn prune_apply_removes_a_free_base_with_read_only_entries() {
     }
     dx_test_scratch::obey_permissions();
     let _unused251 = ops::release(&pool, &host, &me, &first.path, true).expect("release");
-    assert!(dx_process::remove_tree(&base));
+    dx_process::remove_tree(&base).expect("removed");
     assert!(!base.exists());
 }
 
@@ -1116,7 +1117,7 @@ fn prune_never_deletes_the_base_of_a_slot_an_add_leases_at_the_same_time() {
     let reasons: Vec<&str> = applied
         .skipped_bases
         .iter()
-        .map(|kept| kept.reason)
+        .map(|kept| kept.reason.as_ref())
         .collect();
     assert_eq!(reasons, vec!["held"]);
     assert!(!emptied(&base));

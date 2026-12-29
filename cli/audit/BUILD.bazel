@@ -164,6 +164,7 @@ rust_test(
         "src/vuln_pypi.rs",
         "src/vuln_ruby.rs",
         "src/vuln_snapshot.rs",
+        "src/vuln_tests/aliases.rs",
         "src/vuln_tests/exceptions.rs",
         "src/vuln_tests/incomplete.rs",
         "src/vuln_tests/matching.rs",

@@ -3,7 +3,6 @@ use std::path::Path;
 
 use dx_atomic_fs::path_io::read_to_string_if_exists;
 use dx_plan::args::Command;
-use std::fs;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 
@@ -104,25 +103,13 @@ pub(crate) fn write(workspace: &Path, create: bool) -> io::Result<bool> {
 }
 
 pub(super) fn target(workspace: &Path, rel: &str) -> io::Result<PathBuf> {
-    let path = workspace.join(rel);
-    let link = fs::read_link(&path).ok();
-    followed(path, link.as_deref())
-}
-
-pub(super) fn followed(path: PathBuf, link: Option<&Path>) -> io::Result<PathBuf> {
-    let Some(link) = link else {
-        return Ok(path);
-    };
-    let target = path.with_file_name("").join(link);
-    match fs::canonicalize(&target) {
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(target),
-        resolved => resolved,
-    }
+    dx_atomic_fs::follow_link(workspace.join(rel))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     use dx_plan::args;
     use dx_test_scratch::tempdir;

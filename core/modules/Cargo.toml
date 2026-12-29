@@ -9,15 +9,15 @@ serde_json = "1"
 
 [[test]]
 name = "consumer_deps_test"
-path = "consumer_deps_test.rs"
+path = "tests/consumer_deps_test.rs"
 
 [[test]]
 name = "lang_json_test"
-path = "lang_json_test.rs"
+path = "tests/lang_json_test.rs"
 
 [[test]]
 name = "generated_attributes_test"
-path = "generated_attributes_test.rs"
+path = "tests/generated_attributes_test.rs"
 
 [[test]]
 name = "lang_projections_test"

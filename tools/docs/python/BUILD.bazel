@@ -7,7 +7,7 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 
 rust_test(
     name = "extract_test",
-    srcs = ["extract_test.rs"],
+    srcs = ["tests/extract_test.rs"],
     data = [
         "//tools/docs/python/fixture:mylib.docs",
         "//tools/docs/python/fixture:npylib.docs",

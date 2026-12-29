@@ -1257,6 +1257,13 @@ use_repo(ruby_coverage, "dx_ruby_bench_gems", "dx_ruby_coverage_gems", "dx_ruby_
 dx_platforms = use_extension("//platforms/private:extension.bzl", "dx_platforms")
 use_repo(dx_platforms, "dx_platforms")
 
+dx_root_lock = use_repo_rule("//cli/lock_seed:repo.bzl", "dx_root_lock")
+
+dx_root_lock(
+    name = "dx_root_lock",
+    lock = "//:MODULE.bazel.lock",
+)
+
 dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
 use_repo(dx_langs, "dx_langs")
 
@@ -4003,6 +4010,7 @@ dx_python = use_extension("//python:extensions.bzl", "python")
 use_repo(
     dx_python,
     "dx_python_toolchains",
+    "dx_python_tools",
     "python_aarch64_apple_darwin",
     "python_aarch64_pc_windows_msvc",
     "python_aarch64_unknown_linux_gnu",

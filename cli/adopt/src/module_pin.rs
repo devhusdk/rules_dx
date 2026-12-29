@@ -5,7 +5,7 @@ use std::io::{Error as IoError, ErrorKind};
 use std::path::Path;
 
 use dx_atomic_fs::path_io::{if_exists, list_reason, read_file_if_exists, read_reason};
-use dx_atomic_fs::{write_atomic, write_atomic_all};
+use dx_atomic_fs::{follow_link, write_atomic, write_atomic_all};
 use dx_error::{DxError, Location, line_at};
 use dx_module_bazel::{ModuleFile, include_rel, load_with_includes_labeled};
 use dx_path::bazel_package::PACKAGE_FILES;
@@ -170,8 +170,8 @@ pub fn plan_rules_dx_version(root: &Path, version: &str) -> Result<ModuleEdit, A
 
 #[inline]
 pub fn write_module_edit(root: &Path, edit: &ModuleEdit) -> Result<(), AdoptError> {
-    let full = root.join(&edit.path);
     unchanged(root, edit)?;
+    let full = follow_link(root.join(&edit.path)).map_err(write_error(edit))?;
     write_atomic(&full, edit.new.as_bytes()).map_err(write_error(edit))
 }
 
@@ -184,7 +184,7 @@ pub fn write_edit_or_create(root: &Path, edit: &ModuleEdit) -> Result<(), AdoptE
 pub fn write_edits_or_create(root: &Path, edits: &[ModuleEdit]) -> Result<(), AdoptError> {
     let mut fulls = Vec::with_capacity(edits.len());
     for edit in edits {
-        let full = root.join(&edit.path);
+        let full = follow_link(root.join(&edit.path)).map_err(write_error(edit))?;
         if !edit.old.is_empty() || full.exists() {
             unchanged(root, edit)?;
         } else if let Some(parent) = full.parent() {
@@ -272,6 +272,23 @@ mod tests {
 
     fn message(result: Result<ModuleEdit, AdoptError>) -> String {
         result.expect_err("refused").to_string()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_module_file_stays_a_symlink() {
+        type Write = fn(&Path, &ModuleEdit) -> Result<(), AdoptError>;
+        let writes: [Write; 2] = [write_module_edit, write_edit_or_create];
+        for write_edit in writes {
+            let dir = fixture(&[("shared/MODULE.bazel", DEP)]);
+            let link = dir.path().join(MODULE_FILE);
+            std::os::unix::fs::symlink("shared/MODULE.bazel", &link).expect("link");
+            let edit = plan_rules_dx_version(dir.path(), "2.0.0").expect("plan");
+            write_edit(dir.path(), &edit).expect("write");
+            assert!(fs::symlink_metadata(&link).expect("meta").is_symlink());
+            let real = dir.path().join("shared/MODULE.bazel");
+            assert_eq!(read_to_string(real).expect("read"), edit.new);
+        }
     }
 
     #[test]

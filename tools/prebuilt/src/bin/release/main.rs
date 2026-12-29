@@ -19,6 +19,8 @@ const PINS: &str = "cli/prebuilt/prebuilt.json";
 
 const SIDECARS: [&str; 3] = [".SOURCE", ".source.tar.gz", ".licenses.tar.gz"];
 
+const FINGERPRINT: &str = ".fingerprint";
+
 const PLAN: &str = "plan.json";
 
 const SUMS: &str = "sha256sums.txt";
@@ -63,6 +65,7 @@ struct Asset {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Pin {
+    fingerprint: BTreeMap<String, String>,
     key: Option<String>,
     release: String,
     sha256: BTreeMap<String, String>,
@@ -100,6 +103,7 @@ struct Published {
 #[derive(Debug, Default)]
 struct ToolBuilds {
     binaries: Vec<(String, String)>,
+    fingerprint: BTreeMap<String, String>,
     keys: BTreeSet<Option<String>>,
     sha256: BTreeMap<String, String>,
 }
@@ -240,7 +244,9 @@ fn parse_pins(text: &str) -> Result<PinFile, String> {
                 .as_object()
                 .into_iter()
                 .flat_map(Map::keys)
-                .find(|field| !["inputs_sha256", "release", "sha256"].contains(&field.as_str()))
+                .find(|field| {
+                    !["fingerprint", "inputs_sha256", "release", "sha256"].contains(&field.as_str())
+                })
             {
                 return Err(bad(&format!("{tool} has an unknown field {field}")));
             }
@@ -252,17 +258,29 @@ fn parse_pins(text: &str) -> Result<PinFile, String> {
                     "{tool} takes a release, a sha256 object and an optional inputs_sha256 string"
                 )));
             };
-            let sha256 = sha256
-                .iter()
-                .map(|(platform, sha)| {
-                    sha.as_str()
-                        .map(|sha| (platform.clone(), sha.to_owned()))
-                        .ok_or_else(|| bad(&format!("{tool} {platform} is not a string")))
-                })
-                .collect::<Result<_, _>>()?;
+            let by_platform = |hashes: &Map<String, Value>| {
+                hashes
+                    .iter()
+                    .map(|(platform, sha)| {
+                        sha.as_str()
+                            .map(|sha| (platform.clone(), sha.to_owned()))
+                            .ok_or_else(|| bad(&format!("{tool} {platform} is not a string")))
+                    })
+                    .collect::<Result<BTreeMap<_, _>, _>>()
+            };
+            let fingerprint = match entry.get("fingerprint") {
+                None => BTreeMap::new(),
+                Some(hashes) => by_platform(
+                    hashes
+                        .as_object()
+                        .ok_or_else(|| bad(&format!("{tool} fingerprint is not an object")))?,
+                )?,
+            };
+            let sha256 = by_platform(sha256)?;
             Ok((
                 tool.clone(),
                 Pin {
+                    fingerprint,
                     key: key.flatten().map(str::to_owned),
                     release: release.to_owned(),
                     sha256,
@@ -278,17 +296,21 @@ fn render_pins(pins: &PinFile) -> String {
         .tools
         .iter()
         .map(|(tool, pin)| {
-            let sha256: Map<String, Value> = pin
-                .sha256
-                .iter()
-                .map(|(key, sha)| (key.clone(), Value::from(sha.as_str())))
-                .collect();
+            let by_platform = |hashes: &BTreeMap<String, String>| {
+                let hashes = hashes
+                    .iter()
+                    .map(|(key, sha)| (key.clone(), Value::from(sha.as_str())));
+                Value::Object(Map::from_iter(hashes))
+            };
             let mut entry = Map::new();
+            if !pin.fingerprint.is_empty() {
+                drop(entry.insert("fingerprint".to_owned(), by_platform(&pin.fingerprint)));
+            }
             if let Some(key) = &pin.key {
                 drop(entry.insert("inputs_sha256".to_owned(), Value::from(key.as_str())));
             }
             drop(entry.insert("release".to_owned(), Value::from(pin.release.as_str())));
-            drop(entry.insert("sha256".to_owned(), Value::Object(sha256)));
+            drop(entry.insert("sha256".to_owned(), by_platform(&pin.sha256)));
             (tool.clone(), Value::Object(entry))
         })
         .collect();
@@ -336,7 +358,9 @@ fn file_names(dir: &Path) -> Result<BTreeSet<String>, String> {
 fn owner<'a>(registry: &'a [Asset], file: &str) -> Option<&'a Asset> {
     registry.iter().find(|asset| {
         file.strip_prefix(asset.name.as_str())
-            .is_some_and(|suffix| suffix.is_empty() || SIDECARS.contains(&suffix))
+            .is_some_and(|suffix| {
+                suffix.is_empty() || suffix == FINGERPRINT || SIDECARS.contains(&suffix)
+            })
     })
 }
 
@@ -386,8 +410,10 @@ fn built(registry: &[Asset], dir: &Path) -> Result<Built, String> {
         let files: Vec<PathBuf> = iter::once(binary.clone())
             .chain(SIDECARS.map(|suffix| dir.join(format!("{}{suffix}", asset.name))))
             .collect();
+        let fingerprint = dir.join(format!("{}{FINGERPRINT}", asset.name));
         let missing: Vec<String> = files
             .iter()
+            .chain([&fingerprint])
             .filter(|file| !file.is_file())
             .map(|file| file.display().to_string())
             .collect();
@@ -411,6 +437,13 @@ fn built(registry: &[Asset], dir: &Path) -> Result<Built, String> {
         builds.binaries.push((sha.clone(), asset.name.clone()));
         let _new = builds.keys.insert(manifest_key(&text));
         drop(builds.sha256.insert(asset.key.clone(), sha));
+        let read = fs::read_to_string(&fingerprint)
+            .map_err(|err| format!("{}: {err}", fingerprint.display()))?;
+        drop(
+            builds
+                .fingerprint
+                .insert(asset.key.clone(), read.trim().to_owned()),
+        );
         result
             .files
             .entry(asset.tool.clone())
@@ -431,6 +464,7 @@ fn built(registry: &[Asset], dir: &Path) -> Result<Built, String> {
         tool,
         ToolBuilds {
             binaries,
+            fingerprint,
             keys,
             sha256,
         },
@@ -441,6 +475,7 @@ fn built(registry: &[Asset], dir: &Path) -> Result<Built, String> {
         drop(result.pins.insert(
             tool.to_owned(),
             Pin {
+                fingerprint,
                 key,
                 release,
                 sha256,
@@ -638,7 +673,8 @@ fn planned(
     let links: Vec<String> = assets
         .iter()
         .flat_map(|asset| {
-            iter::once("")
+            ["", FINGERPRINT]
+                .into_iter()
                 .chain(SIDECARS)
                 .map(|suffix| format!("{}{suffix}", asset.name))
         })

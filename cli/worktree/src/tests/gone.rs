@@ -174,8 +174,8 @@ fn prune_keeps_a_source_build_that_is_used_again_after_the_plan() {
             ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
         let skipped: Vec<(PathBuf, &str)> = applied
             .skipped_bases
-            .into_iter()
-            .map(|base| (base.dir, base.reason))
+            .iter()
+            .map(|base| (base.dir.clone(), base.reason.as_ref()))
             .collect();
         assert_eq!(skipped, [(build.clone(), "busy")], "{name}");
         assert!(
@@ -224,8 +224,8 @@ fn only_a_source_build_with_an_unreadable_checkout_file_is_kept_and_named() {
         let kept: Vec<(PathBuf, &str)> = pruned
             .plan
             .kept_bases
-            .into_iter()
-            .map(|base| (base.workspace, base.reason))
+            .iter()
+            .map(|base| (base.workspace.clone(), base.reason.as_ref()))
             .collect();
         let named: Vec<(PathBuf, &str)> =
             stays.then_some((file, "unreadable")).into_iter().collect();

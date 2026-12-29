@@ -122,7 +122,7 @@ filegroup(
 rust_test(
     name = "sources_test",
     size = "small",
-    srcs = ["sources_test.rs"],
+    srcs = ["tests/sources_test.rs"],
     data = [
         ":rules",
         ":sample_rules",

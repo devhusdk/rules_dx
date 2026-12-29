@@ -246,6 +246,7 @@ starlark_library(
         "cross_tests_tests.bzl",
         "lang_settings.bzl",
         "optional_cc.bzl",
+        "python_version.bzl",
         "runtime_reset.bzl",
         "settings_tests.bzl",
         "subject.bzl",

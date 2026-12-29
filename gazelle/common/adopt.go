@@ -288,7 +288,8 @@ func (spec SingleDirSpec) adoption(args language.GenerateArgs, kinds map[string]
 				out.Partial = true
 				continue
 			}
-			parsed := spec.parseSource(file.Content, false)
+			parsed := spec.parseFile(file.Name, file.Content)
+			parsed.Main = false
 			out.Partial = out.Partial || parsed.PackageErr != nil
 			if test {
 				parsed.ImportScope = spec.Tests.scope(parsed)

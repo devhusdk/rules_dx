@@ -182,14 +182,15 @@ func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 
 func (l *pythonLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
 	result := l.SingleLang.GenerateRules(args)
-	if common.HasPythonProjects(args.Config) {
-		common.RecordImports(args, result, l.resolveSpec)
-	}
+	common.RecordImports(args, result, l.resolveSpec)
 	return result
 }
 
 func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	common.ResolveSingle(c, ix, r, raw, from, l.resolveSpec(c, r, raw, from))
+	if r.Kind() == testKind || r.Kind() == binaryKind {
+		addParentPackages(c, ix, r, from)
+	}
 	resolveMaturin(c, ix, r, from)
 	setDepGroup(c, r, from)
 }
@@ -490,6 +491,32 @@ func importRefs(imps []Import, pkg string) ([]common.ImportRef, error) {
 	return refs, nil
 }
 
+func importRoot(rel string, depth int) string {
+	for range depth {
+		rel = path.Dir(rel)
+	}
+	return rel
+}
+
+type stdlibClash struct{ module, file string }
+
+func stdlibClashes(c *config.Config, root, importer string, imps []Import) []stdlibClash {
+	var clashes []stdlibClash
+	for _, imp := range imps {
+		name, _, _ := strings.Cut(imp.Module, ".")
+		if imp.Level > 0 || !IsStdLib(name) || slices.Contains(siteHooks, name) || strings.HasPrefix(name, "__") {
+			continue
+		}
+		for _, file := range []string{path.Join(root, name+".py"), path.Join(root, name, "__init__.py")} {
+			clash := stdlibClash{name, file}
+			if file != importer && common.IsFile(c, file) && !slices.Contains(clashes, clash) {
+				clashes = append(clashes, clash)
+			}
+		}
+	}
+	return clashes
+}
+
 func mergeRefs(refs []common.ImportRef) []common.ImportRef {
 	sort.Slice(refs, func(i, j int) bool { return refs[i].Spec < refs[j].Spec })
 	return slices.CompactFunc(refs, func(a, b common.ImportRef) bool { return a == b })
@@ -632,6 +659,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			}
 			rep.Fail(common.InPackage(args.Rel), "python: %s: %s: %v%s", args.Rel, src, err, hint)
 			continue
+		}
+		for _, clash := range stdlibClashes(args.Config, importRoot(args.Rel, depth), path.Join(args.Rel, src), imps) {
+			rep.Fail(common.InPackage(args.Rel), "python: %s: %s imports the standard library module %s, and %s has the same name, so which one loads depends on how Python starts; rename %s", args.Rel, src, clash.module, clash.file, clash.file)
 		}
 		srcs := []string{src}
 		if stub := strings.TrimSuffix(src, ".py") + ".pyi"; stubs[stub] {

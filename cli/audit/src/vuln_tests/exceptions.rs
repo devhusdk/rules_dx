@@ -60,6 +60,7 @@ fn exceptions_narrow_with_ecosystem_semantics() {
 fn scoped_set_exceptions_exempt_a_base_ecosystem_finding() {
     let packages = vec![LockedPackage::new("npm", "braces", "3.0.3")];
     let advisories = vec![Advisory {
+        aliases: Vec::new(),
         severity: "high".to_owned(),
         ..advisory("npm", "GHSA-npm-scoped", "braces", "<=3.0.3")
     }];

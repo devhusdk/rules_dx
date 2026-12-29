@@ -1,5 +1,7 @@
 use crate::scaffold::tests::apply_init;
-use crate::scaffold::{entries as applied, scaffold_dest_within_root};
+use crate::scaffold::{
+    FileKind, ScaffoldFile, apply_scaffold, entries as applied, scaffold_dest_within_root,
+};
 use dx_os_sys_core::fs::link_dir;
 use std::fs;
 use std::path::Path;
@@ -58,5 +60,31 @@ fn internal_symlink_is_allowed() {
     let written = applied(|sink| apply_init(&root, "demo", sink)).expect("internal link allowed");
     assert!(written.contains(&".github/workflows/ci.yml".to_owned()));
     assert!(root.join("real/workflows/ci.yml").is_file());
+    scratch.close().expect("cleanup");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_file_stays_a_symlink_when_refreshed() {
+    let scratch = dx_test_scratch::tempdir("dx-adopt-symlink-file-");
+    let root = scratch.path();
+    fs::write(root.join("real"), "old\n").expect("real");
+    std::os::unix::fs::symlink("real", root.join("owned")).expect("link");
+    let files = [ScaffoldFile {
+        content: "new\n".to_owned(),
+        kind: FileKind::Generated,
+        path: "owned".to_owned(),
+    }];
+    let written = applied(|sink| apply_scaffold(root, &files, sink)).expect("apply");
+    assert_eq!(written, vec!["owned".to_owned()]);
+    assert!(
+        fs::symlink_metadata(root.join("owned"))
+            .expect("meta")
+            .is_symlink()
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("real")).expect("read"),
+        "new\n"
+    );
     scratch.close().expect("cleanup");
 }

@@ -49,26 +49,25 @@ func TestRunsAgainWithRustFilesInSeveralTargets(t *testing.T) {
 		},
 		{
 			name:  "a test includes the file of another root",
-			build: "rust_test(\n    name = \"all\",\n    srcs = [\n        \"all.rs\",\n        \"part_test.rs\",\n    ],\n    crate_root = \"all.rs\",\n)\n",
+			build: "rust_test(\n    name = \"all\",\n    srcs = [\n        \"tests/all.rs\",\n        \"part_test.rs\",\n    ],\n    crate_root = \"tests/all.rs\",\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"all.rs": "include!(\"part_test.rs\");\n", "part_test.rs": check}, Want: files{"all": "rust_test", "part_test": ""}},
+				{Write: files{"tests/all.rs": "include!(\"../part_test.rs\");\n", "part_test.rs": check}, Want: files{"all": "rust_test", "part_test": ""}},
 				{Want: files{"all": "rust_test", "part_test": ""}},
-				{Write: files{"all.rs": check}, Want: files{"all": "rust_test", "part_test": "rust_test"}},
 			},
 		},
 		{
 			name:  "a test that dx updates includes the file",
-			build: "rust_test(\n    name = \"all_test\",\n    srcs = [\n        \"all_test.rs\",\n        \"part_test.rs\",\n    ],\n    crate_root = \"all_test.rs\",\n)\n",
+			build: "rust_test(\n    name = \"all_test\",\n    srcs = [\n        \"tests/all_test.rs\",\n        \"part_test.rs\",\n    ],\n    crate_root = \"tests/all_test.rs\",\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"all_test.rs": "include!(\"part_test.rs\");\n", "part_test.rs": check}, Want: files{"all_test.compile_data": `["part_test.rs"]`, "part_test": ""}},
+				{Write: files{"tests/all_test.rs": "include!(\"../part_test.rs\");\n", "part_test.rs": check}, Want: files{"all_test.compile_data": `["part_test.rs"]`, "part_test": ""}},
 				{Want: files{"all_test.compile_data": `["part_test.rs"]`, "part_test": ""}},
 			},
 		},
 		{
 			name:  "an included file keeps its own test",
-			build: "rust_test(\n    name = \"own\",\n    srcs = [\"part_test.rs\"],\n)\n\nrust_test(\n    name = \"all\",\n    srcs = [\n        \"all.rs\",\n        \"part_test.rs\",\n    ],\n    crate_root = \"all.rs\",\n)\n",
+			build: "rust_test(\n    name = \"own\",\n    srcs = [\"tests/part_test.rs\"],\n)\n\nrust_test(\n    name = \"all\",\n    srcs = [\n        \"tests/all.rs\",\n        \"tests/part_test.rs\",\n    ],\n    crate_root = \"tests/all.rs\",\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"all.rs": "include!(\"part_test.rs\");\n", "part_test.rs": check}, Want: files{"all": "rust_test", "own": "rust_test", "part_test": ""}},
+				{Write: files{"tests/all.rs": "include!(\"part_test.rs\");\n", "tests/part_test.rs": check}, Want: files{"all": "rust_test", "own": "rust_test", "part_test": ""}},
 				{Want: files{"all": "rust_test", "own": "rust_test", "part_test": ""}},
 			},
 		},

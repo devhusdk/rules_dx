@@ -125,7 +125,7 @@ java_binary(
 rust_test(
     name = "import_test",
     size = "medium",
-    srcs = ["import_test.rs"],
+    srcs = ["tests/import_test.rs"],
     data = [
         ":sbt_stand_in_deploy.jar",
         "//java/private/quality/tools:jdk",

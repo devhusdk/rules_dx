@@ -3,10 +3,10 @@ load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
-load("//erlang:defs.bzl", "erlang_app", "erlang_escript_archive", "erlang_test")
+load("//erlang:defs.bzl", "erlang_app", "erlang_ct_test", "erlang_escript_archive", "erlang_test")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "erlang_bytecode")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_typecheck_error_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test", "dx_conformance_suite", "dx_typecheck_error_test")
 
 package(default_testonly = True)
 
@@ -73,6 +73,41 @@ erlang_test(
     app = ":hello_app",
     tags = ["manual"],
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
+)
+
+erlang_test(
+    name = "filtered_passes_test",
+    size = "small",
+    srcs = ["test/filtered_tests.erl"],
+    app = ":hello_app",
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
+    test_env = {"TESTBRIDGE_TEST_ONLY": "passing_case_test"},
+)
+
+erlang_test(
+    name = "filtered_fails_subject_test",
+    srcs = ["test/filtered_tests.erl"],
+    app = ":hello_app",
+    tags = ["manual"],
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
+    test_env = {"TESTBRIDGE_TEST_ONLY": "failing_case_test"},
+)
+
+dx_conformance_fail_test(
+    name = "filtered_fails_test",
+    size = "small",
+    subject = ":filtered_fails_subject_test",
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
+    text = "failing_case",
+)
+
+erlang_ct_test(
+    name = "filtered_SUITE",
+    size = "small",
+    srcs = ["test/filtered_SUITE.erl"],
+    app = ":hello_app",
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
+    test_env = {"TESTBRIDGE_TEST_ONLY": "passing_case"},
 )
 
 erlang_app(

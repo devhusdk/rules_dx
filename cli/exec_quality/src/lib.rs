@@ -1871,6 +1871,7 @@ fn settle_changes(
         || !not_applied.is_empty()
         || !kept.is_empty()
         || !collected.conflicts.is_empty()
+        || (apply && !collected.deferred.is_empty())
         || !collected.unstable.is_empty()
         || status
             .iter()
@@ -1960,6 +1961,22 @@ fn emit_results(
         err,
     )?;
 
+    if apply && !collected.deferred.is_empty() {
+        let note = format!(
+            "two targets fix {} differently, so only one fix is applied; run `dx {} --apply` again for the rest",
+            collected.deferred.iter().cloned().collect::<Vec<_>>().join(" "),
+            request.command.name()
+        );
+        if matches!(request.common.output, OutputMode::Text { .. }) {
+            dx_output::write_stderr(err, format_args!("{note}\n"));
+        } else if request.common.output == OutputMode::Json {
+            let notice = NoticeEvent {
+                related_command: Some(request.command.name().to_owned()),
+                ..NoticeEvent::warning(NoticeCode::FixDeferred, note)
+            };
+            emit_built(out, notice_event(&notice))?;
+        }
+    }
     if !apply && !collected.changes.is_empty() {
         if matches!(request.common.output, OutputMode::Text { .. }) {
             dx_output::write_stderr(

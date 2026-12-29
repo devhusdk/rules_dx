@@ -115,6 +115,7 @@ TOOLS = [
             ext = "mjs",
             extend_base = "import base from \"./{base}\";\n\nexport default [...base];\n",
             references = ["js"],
+            companions = {"eslint-config-next": ["next"]},
             comment = "//",
             init_order = 2,
             family = "js",

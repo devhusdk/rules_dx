@@ -15,7 +15,7 @@ load("//deploy/private/release:inventory.bzl", "crate_name_tag")
 load("//fortran/private/toolchain:pins.bzl", "FLANG_RT")
 load("//ruby/private:portable.bzl", "STRIPPED_KEY")
 load(":fingerprint.bzl", "fingerprint")
-load(":pin.bzl", "pinned_file", "prebuilt_pin_test")
+load(":pin.bzl", "pinned_file", "prebuilt_bytes_test", "prebuilt_pin_test")
 
 visibility("private")
 
@@ -298,19 +298,29 @@ def _fingerprint(recipe, asset, target_compatible_with):
         target_compatible_with = target_compatible_with,
     )
 
-def _pin_test(recipe, asset, pin_name, platform, target_compatible_with, key = ""):
+def _pin_tests(recipe, asset, pin_name, platform, target_compatible_with, key = ""):
     pin = pinned_file(PREBUILT, pin_name, platform)
+    common = {
+        "key": key,
+        "pin_name": pin_name,
+        "pinned_key": pin.key,
+        "pinned_sha256": pin.sha256,
+        "platform": platform,
+        "recipe": ":" + recipe,
+        "size": "small",
+        "target_compatible_with": target_compatible_with,
+    }
     prebuilt_pin_test(
         name = recipe + "_pin_test",
-        size = "small",
+        fingerprint = ":" + recipe + "_fingerprint",
+        pinned_fingerprint = pin.fingerprint,
+        **common,
+    )
+    prebuilt_bytes_test(
+        name = recipe + "_bytes_test",
         asset = asset,
-        key = key,
-        pin_name = pin_name,
-        pinned_key = pin.key,
-        pinned_sha256 = pin.sha256,
-        platform = platform,
-        recipe = ":" + recipe,
-        target_compatible_with = target_compatible_with,
+        tags = ["manual"],
+        **common,
     )
 
 def _recipe_set_impl(ctx):
@@ -346,7 +356,7 @@ def _host_set(name, by_key, suffix):
 def prebuilt_recipes(name):
     """Declares one manual recipe per prebuilt tool or archive and platform it ships for, named <tool>_<key>, and name, the recipes of the host.
 
-    Each recipe also gets <recipe>_fingerprint, listed for the host in <name>_fingerprints, and <recipe>_pin_test, a prebuilt_pin_test, which fails when prebuilt.json does not pin its file.
+    Each recipe also gets <recipe>_fingerprint, listed for the host in <name>_fingerprints, and <recipe>_pin_test, a prebuilt_pin_test, which builds nothing of the recipe and fails when prebuilt.json does not pin its fingerprint, and the manual <recipe>_bytes_test, which builds it and compares the file. The manual suite <name>_bytes_tests runs every one of those.
 
     Args:
         name: Name of the target that holds the host's recipes.
@@ -387,7 +397,7 @@ def prebuilt_recipes(name):
                 target_compatible_with = platform_constraints(key),
             )
             _fingerprint(recipe, asset_name(tool, platform), platform_constraints(key))
-            _pin_test(
+            _pin_tests(
                 recipe = recipe,
                 asset = asset_name(tool, platform),
                 pin_name = tool,
@@ -418,7 +428,7 @@ def prebuilt_recipes(name):
                 target_compatible_with = platform_constraints(host),
             )
             _fingerprint(recipe, entry.asset.format(platform = platform), platform_constraints(host))
-            _pin_test(
+            _pin_tests(
                 recipe = recipe,
                 asset = entry.asset.format(platform = platform),
                 key = ARCHIVE_BUILDS[archive].key,
@@ -431,3 +441,8 @@ def prebuilt_recipes(name):
         native.config_setting(name = key, constraint_values = platform_constraints(key))
     _host_set(name, by_key, "")
     _host_set(name + "_fingerprints", by_key, "_fingerprint")
+    native.test_suite(
+        name = name + "_bytes_tests",
+        tags = ["manual"],
+        tests = sorted([recipe + "_bytes_test" for recipes in by_key.values() for recipe in recipes]),
+    )

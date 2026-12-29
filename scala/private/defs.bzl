@@ -1,5 +1,7 @@
 """Minimal Scala wrappers."""
 
+load("@rules_scala//scala:jars_to_labels.bzl", "JarsToLabelsInfo")
+load("@rules_scala//scala:providers.bzl", "ScalaInfo")
 load("@rules_scala//scala:scala.bzl", _scala_binary = "scala_binary", _scala_library = "scala_library", _scala_test = "scala_test")
 load("@rules_scala//scala:semanticdb_provider.bzl", "SemanticdbInfo")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_language_spec", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
@@ -17,11 +19,13 @@ visibility(["//scala"])
 
 _SCALA = dx_language_spec(what = "scala_*", quality_specs = SCALA_SOURCE_SPECS, allow_files = True)
 
-_scala_library_forward = jvm_library_forward_rule(_SCALA, quiet_providers = [SemanticdbInfo], extra_attrs = SCALA_DOCS_ATTRS)
+_SCALA_QUIET_PROVIDERS = [JarsToLabelsInfo, ScalaInfo, SemanticdbInfo]
 
-_scala_forward_binary = jvm_binary_forward_rule(_SCALA, quiet_providers = [SemanticdbInfo])
+_scala_library_forward = jvm_library_forward_rule(_SCALA, quiet_providers = _SCALA_QUIET_PROVIDERS, extra_attrs = SCALA_DOCS_ATTRS)
 
-_scala_forward_test = jvm_test_forward_rule(_SCALA, quiet_providers = [SemanticdbInfo])
+_scala_forward_binary = jvm_binary_forward_rule(_SCALA, quiet_providers = _SCALA_QUIET_PROVIDERS)
+
+_scala_forward_test = jvm_test_forward_rule(_SCALA, quiet_providers = _SCALA_QUIET_PROVIDERS)
 
 _RUNNERS = {
     "junit_platform": struct(

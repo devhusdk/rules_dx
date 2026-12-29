@@ -1,4 +1,4 @@
-"""Analysis tests for the Zig optimize mode the wrappers build in."""
+"""Analysis tests for the Zig optimize mode the wrappers build in and the Zig cache they use."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
@@ -46,6 +46,17 @@ _mode_opt_test = analysistest.make(
     extra_target_under_test_aspects = [_zig_argv_aspect],
     config_settings = _NO_COVERAGE | {"//command_line_option:compilation_mode": "opt"},
 )
+
+def _cache_dirs_impl(ctx):
+    env = analysistest.begin(ctx)
+    argvs = analysistest.target_under_test(env)[_ZigArgvInfo].argvs
+    asserts.true(env, len(argvs) > 0, "expected a Zig compile action")
+    for argv in argvs:
+        dirs = [argv[i + 1] for i in range(len(argv) - 1) if argv[i] in ["--cache-dir", "--global-cache-dir"]]
+        asserts.equals(env, ["bazel-out/zig-cache"] * 2, dirs, "zig argv: " + str(argv))
+    return analysistest.end(env)
+
+_cache_dirs_test = analysistest.make(_cache_dirs_impl, extra_target_under_test_aspects = [_zig_argv_aspect], config_settings = _NO_COVERAGE)
 
 _ZigLinksInfo = provider(doc = "Separate link actions under one wrapper.", fields = {"outputs": "list of the names of the linked files"})
 
@@ -124,6 +135,10 @@ def zig_mode_test(name, target, mode, size, opt = False):
     """Asserts that every Zig compile action under target passes `-O mode`, under -c opt when opt is set."""
     rule = _mode_opt_test if opt else _mode_test
     rule(name = name, size = size, target_under_test = target, mode = mode)
+
+def zig_cache_dirs_test(name, target, size):
+    """Asserts that every Zig compile action under target keeps its cache in the execution root, which no other build shares."""
+    _cache_dirs_test(name = name, size = size, target_under_test = target)
 
 def zig_release_fast_failure_test(name, target, size):
     """Asserts that target fails analysis under mode release_fast without allow_release_fast."""

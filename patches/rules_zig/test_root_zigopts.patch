@@ -1,0 +1,68 @@
+Upstream: hermeticbuild/rules_zig#767
+Why: A `zig_test` whose only dep is its root module dropped its own `zigopts`, so coverage flags did not reach the module
+
+diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
+--- a/zig/private/common/zig_build.bzl
++++ b/zig/private/common/zig_build.bzl
+@@ -43,6 +43,7 @@ load(
+     "PROC_SELF_CWD",
+     "ZigModuleInfo",
+     "zig_module_info",
++    "zig_module_info_with_zigopts",
+     "zig_module_specifications",
+ )
+ load(
+@@ -74,6 +75,7 @@ The main source file.
+ 
+ If not set, deps must contain exactly one Zig module dependency which will be used as the root module.
+ Note that in that case, 'srcs', 'extra_srcs' and 'csrcs' must also be empty as they are taken from the root module instead.
++The 'zigopts' are added after those of the root module.
+ """,
+         mandatory = False,
+     ),
+@@ -608,7 +610,7 @@ def zig_build_impl(ctx, *, kind):
+     if root_module_is_only_dep:
+         if ctx.attr.import_names:
+             fail("import_names has no effect when a single dependency is used as the root module; set `main` to define a module.")
+-        root_module = ctx.attr.deps[0][ZigModuleInfo]
++        root_module = zig_module_info_with_zigopts(ctx.attr.deps[0][ZigModuleInfo], zigopts)
+     else:
+         root_module = zig_module_info(
+             name = ctx.attr.name,
+diff --git a/zig/private/providers/zig_module_info.bzl b/zig/private/providers/zig_module_info.bzl
+--- a/zig/private/providers/zig_module_info.bzl
++++ b/zig/private/providers/zig_module_info.bzl
+@@ -99,6 +99,33 @@ def _render_module_args(module, main):
+ 
+     return args
+ 
++def zig_module_info_with_zigopts(module, zigopts):
++    """Add flags to a Zig module.
++
++    Args:
++      module: ZigModuleInfo; The module to extend.
++      zigopts: list of string, Additional flags. They follow the module's own flags, so that they win a conflict.
++
++    Returns:
++      `ZigModuleInfo`
++    """
++    context = module.module_context
++    return ZigModuleInfo(
++        name = module.name,
++        canonical_name = module.canonical_name,
++        module_context = struct(
++            name = context.name,
++            canonical_name = context.canonical_name,
++            main = context.main,
++            compilation_context = context.compilation_context,
++            zigopts = context.zigopts + tuple(zigopts),
++            dependency_mappings = context.dependency_mappings,
++        ),
++        cc_info = module.cc_info,
++        transitive_module_contexts = module.transitive_module_contexts,
++        transitive_inputs = module.transitive_inputs,
++    )
++
+ def _render_per_module_args(module):
+     return _render_module_args(module, module.main.path)
+ 

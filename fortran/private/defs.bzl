@@ -2,6 +2,7 @@
 
 load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary", _cc_library = "cc_library", _cc_test = "cc_test")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("@rules_cc//cc/common:debug_package_info.bzl", "DebugPackageInfo")
 load("@rules_fortran//fortran:defs.bzl", "FortranInfo", _fortran_library = "fortran_library")
 load("//cc/private:defs.bzl", "cc_libfuzzer_inputs")
 load("//core:debug_symbols.bzl", "dx_debug_symbols")
@@ -48,7 +49,7 @@ _library_forward = dx_library_forward_rule(
 _binary_forward = dx_executable_forward_rule(
     _FORTRAN_LANGUAGE,
     "executable",
-    dx_forward_spec(extra_attrs = _HDRS, extra_quality_attrs = _HDRS.keys()),
+    dx_forward_spec(extra_attrs = _HDRS, extra_quality_attrs = _HDRS.keys(), quiet_providers = [CcInfo, DebugPackageInfo]),
 )
 
 def _kcov_upstream_impl(settings, _attr):
@@ -75,6 +76,7 @@ _fortran_forward_test = dx_executable_forward_rule(
             "deps": attr.label_list(doc = "Dependencies of the wrapped test, whose sources count for coverage."),
         } | _HDRS,
         extra_quality_attrs = _HDRS.keys(),
+        quiet_providers = [CcInfo, DebugPackageInfo],
         upstream_cfg = _kcov_upstream,
         coverage_providers = _fortran_test_coverage,
         coverage_tools = dx_kcov_tools(),

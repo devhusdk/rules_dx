@@ -234,15 +234,14 @@ fn relative(root: &Path, path: &Path) -> String {
         .map_or_else(|_| real.display().to_string(), slashed)
 }
 
-fn name_once(projects: &mut [Project]) {
-    let mut seen = [const { BTreeSet::new() }; 8];
+pub(crate) fn name_once(projects: &mut [Project]) {
+    let mut seen = [const { BTreeSet::new() }; 7];
     for project in projects {
         let lists = [
             &mut project.compiler_plugins,
             &mut project.excluded,
             &mut project.jars,
             &mut project.opt_ins,
-            &mut project.options,
             &mut project.plugins,
             &mut project.repositories,
             &mut project.unused,

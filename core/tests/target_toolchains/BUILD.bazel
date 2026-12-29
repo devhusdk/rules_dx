@@ -37,6 +37,25 @@ target_toolchain(
     toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
 )
 
+fake_cc_toolchain(
+    name = "external_xcode_locations_cc_toolchain",
+    compiler = "clang",
+    include_directories = [
+        "/Applications/",
+        "/Library/",
+        "/Users/someone/Applications/",
+        "/Users/someone/Library/Developer/",
+        "/Users/someone/Xcode.app/Contents/Developer",
+    ],
+    target = "arm64-apple-macosx",
+)
+
+target_toolchain(
+    name = "external_xcode_locations",
+    toolchain = ":external_xcode_locations_cc_toolchain",
+    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)
+
 failing_toolchain(
     name = "cuda_resolved",
     message = "clang_syntax resolved the CUDA toolchain",

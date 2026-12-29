@@ -1,4 +1,4 @@
-"""Tests that a newer glibc than the prebuilt runtimes' takes them for all but the start files and glibc libraries."""
+"""Tests that a newer glibc shares every runtime with the default glibc but the start files and glibc libraries."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "target_test")
@@ -12,7 +12,7 @@ RuntimeReposInfo = provider(
 
 def _runtime_repos_impl(ctx):
     return [RuntimeReposInfo(repos = {
-        runtime.label.name.removeprefix("newer_glibc_"): sorted({file.owner.repo_name: None for file in runtime[DefaultInfo].files.to_list()}.keys())
+        runtime.label.name: sorted({file.owner.repo_name: None for file in runtime[DefaultInfo].files.to_list()}.keys())
         for runtime in ctx.attr.runtimes
     })]
 
@@ -24,12 +24,10 @@ runtime_repos = rule(
 
 def _newer_glibc_test_impl(env, target):
     repos = target[RuntimeReposInfo].repos
-    prebuilt = {name: any(["llvm_prebuilt_runtimes_" in repo for repo in found]) for name, found in repos.items()}
-    asserts.equals(env, {
-        "builtins": True,
-        "libcxx": True,
-        "libraries": False,
-        "scrt1": False,
-    }, prebuilt, repr(repos))
+    for name in ["builtins", "libcxx"]:
+        asserts.equals(env, repos["default_glibc_" + name], repos["newer_glibc_" + name], name)
+    for name in ["libraries", "scrt1"]:
+        found = repos["newer_glibc_" + name]
+        asserts.false(env, any(["llvm_prebuilt_runtimes_" in repo for repo in found]), "%s of a newer glibc comes from %s" % (name, found))
 
 newer_glibc_test = target_test(_newer_glibc_test_impl)

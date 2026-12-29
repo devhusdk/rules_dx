@@ -2,7 +2,7 @@ use crate::layout::{REPO_CONTENTS, REPOSITORY_CACHE};
 use crate::shared::{self, Shares, TRASH};
 use core::time::Duration;
 use dx_atomic_fs::LOCK_POLL;
-use dx_os_sys::fs::try_lock_exclusive;
+use dx_os_sys::fs::{space, try_lock_exclusive};
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -25,6 +25,7 @@ const GC_LOCK: &str = "gc_lock";
 const EXTERNAL: &str = "external";
 const INTERVAL: Duration = Duration::from_mins(5);
 const RECENT: Duration = Duration::from_hours(3);
+const RECENT_ON_A_FULL_DISK: Duration = Duration::from_mins(15);
 const MOST_BYTES: u64 = 1 << 30i32;
 const MOST_ENTRIES: usize = 256;
 const MOST_LOCKED: usize = 16;
@@ -99,10 +100,29 @@ fn pause(time: Duration) -> Duration {
 }
 
 pub(crate) fn collect(root: &Path, limit: u64) {
-    collect_pausing(root, limit, &mut pause);
+    match space(root) {
+        Ok(disk) => collect_pausing(root, limit, recent(disk.free, limit), &mut pause),
+        Err(error) => shared::warn(&format!(
+            "nested bazel: cannot read the free space of {}: {error}",
+            root.display()
+        )),
+    }
 }
 
-fn collect_pausing(root: &Path, limit: u64, pause: &mut dyn FnMut(Duration) -> Duration) {
+const fn recent(free: u64, limit: u64) -> Duration {
+    if free < limit {
+        RECENT_ON_A_FULL_DISK
+    } else {
+        RECENT
+    }
+}
+
+fn collect_pausing(
+    root: &Path,
+    limit: u64,
+    recent: Duration,
+    pause: &mut dyn FnMut(Duration) -> Duration,
+) {
     let warn = |error: String| shared::warn(&format!("nested bazel: {error}"));
     match start(root, SystemTime::now()) {
         Ok(None) => {}
@@ -113,8 +133,8 @@ fn collect_pausing(root: &Path, limit: u64, pause: &mut dyn FnMut(Duration) -> D
                 pause,
             };
             let trimmed = [
-                trim_repos(root, shares.repo_contents, &mut patience),
-                trim_downloads(root, shares.downloads),
+                trim_repos(root, shares.repo_contents, recent, &mut patience),
+                trim_downloads(root, shares.downloads, recent),
             ];
             drop(running);
             trimmed.into_iter().filter_map(Result::err).for_each(warn);
@@ -161,12 +181,17 @@ fn downloads(root: &Path) -> PathBuf {
     root.join(REPOSITORY_CACHE).join(DOWNLOADS)
 }
 
-fn trim_repos(root: &Path, share: u64, patience: &mut Patience<'_>) -> Result<(), String> {
+fn trim_repos(
+    root: &Path,
+    share: u64,
+    recent: Duration,
+    patience: &mut Patience<'_>,
+) -> Result<(), String> {
     let cache = repos(root);
     let Some(budget) = empty_trash(root, &cache)? else {
         return Ok(());
     };
-    let victims = victims(root, cached_repos(&cache), share, budget)?;
+    let victims = victims(root, cached_repos(&cache), share, recent, budget)?;
     for batch in victims.chunks(MOST_LOCKED) {
         for garbage in discard_repos(root, &cache, batch, patience)? {
             shared::remove(&garbage);
@@ -175,10 +200,16 @@ fn trim_repos(root: &Path, share: u64, patience: &mut Patience<'_>) -> Result<()
     Ok(())
 }
 
-fn trim_downloads(root: &Path, share: u64) -> Result<(), String> {
+fn trim_downloads(root: &Path, share: u64, recent: Duration) -> Result<(), String> {
     let cache = downloads(root);
     if let Some(budget) = empty_trash(root, &cache)? {
-        delete_downloads(&victims(root, cached_downloads(&cache), share, budget)?);
+        delete_downloads(&victims(
+            root,
+            cached_downloads(&cache),
+            share,
+            recent,
+            budget,
+        )?);
     }
     Ok(())
 }
@@ -211,6 +242,7 @@ fn victims(
     root: &Path,
     mut entries: Vec<Entry>,
     share: u64,
+    recent: Duration,
     mut budget: Budget,
 ) -> Result<Vec<Entry>, String> {
     let mut excess = entries
@@ -226,7 +258,7 @@ fn victims(
         !entry.is_in(&used)
             && now
                 .duration_since(entry.last_used)
-                .is_ok_and(|age| age >= RECENT)
+                .is_ok_and(|age| age >= recent)
     });
     entries.sort_by_key(|entry| entry.last_used);
     Ok(entries
@@ -431,7 +463,7 @@ mod tests {
         pause: &mut dyn FnMut(Duration) -> Duration,
     ) {
         write(&root.join(STAMP), 0, 1);
-        collect_pausing(root, limit, pause);
+        collect_pausing(root, limit, RECENT, pause);
     }
 
     fn repo(root: &Path, id: &str, bytes: u64, hours: u64) -> PathBuf {
@@ -448,7 +480,7 @@ mod tests {
     }
 
     fn all_victims(root: &Path, entries: Vec<Entry>) -> Vec<Entry> {
-        victims(root, entries, 0, Budget::WHOLE).expect("victims")
+        victims(root, entries, 0, RECENT, Budget::WHOLE).expect("victims")
     }
 
     fn discard(root: &Path, listed: &[Entry]) -> Result<Vec<PathBuf>, String> {
@@ -559,6 +591,27 @@ mod tests {
             cached.map(|paths| paths.map(|path| path.exists())),
             [[true; 2], [false; 2]]
         );
+    }
+
+    #[test]
+    fn a_disk_with_less_free_than_the_limit_keeps_only_what_the_last_minutes_used() {
+        for (free, kept) in [(LIMIT, [true, true]), (LIMIT - 1, [true, false])] {
+            let dir = dx_test_scratch::tempdir("dx-nested-collect-");
+            let root = dir.path();
+            let cached = [0, 1].map(|hours| {
+                let name = hours.to_string();
+                [
+                    repo(root, &name, LIMIT, hours),
+                    download(root, &name, LIMIT, hours),
+                ]
+            });
+            write(&root.join(STAMP), 0, 1);
+            collect_pausing(root, LIMIT, recent(free, LIMIT), &mut pause);
+            assert_eq!(
+                cached.map(|paths| paths.map(|path| path.exists())),
+                kept.map(|stays| [stays; 2])
+            );
+        }
     }
 
     #[test]

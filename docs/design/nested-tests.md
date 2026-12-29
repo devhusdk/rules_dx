@@ -34,10 +34,10 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 - Each part is collected least recently used first and keeps what a running command or test uses. A starting test collects the install bases. A test that ends collects the repo contents and the downloads, and Bazel's idle collectors collect the disk cache and what a dead server left behind.
 - One test at a time collects, at most once in 5 minutes, under a lock on `.collected`. Other ending tests skip it.
 - A collection deletes at most 1 GB and 256 entries from each cache, or one larger entry, It first empties leftover trash. A cache can stay over its share until later collections.
-- It keeps entries used within 3 hours and repositories that a command leases or the output base of a running test links to. If it cannot read those leases or links, it stops.
+- It keeps entries used within 3 hours, or within 15 minutes when the disk has less free than the root's limit, and repositories that a command leases or the output base of a running test links to. If it cannot read those leases or links, it stops.
 - It holds Bazel's lock while it moves a few repositories at a time to Bazel's trash. It waits at most 10 seconds in total for that lock.
 - It deletes only the file of a download, and takes no lock for it.
-- In CI the root starts empty in every job.
+- In CI the root starts empty in every job, so only the low disk rule collects in a job shorter than 3 hours.
 
 ## Remote cache
 
@@ -71,7 +71,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 
 - The `e2e` consumer tests in `//tools/ci` run `dx generate --apply` and `dx check` in the `e2e` workspace. They may run past 60 seconds, set `timeout = "long"` or be `enormous`.
 - Their consumer gets the `dx` that the outer build compiled as its `dx_prebuilt` asset, so the nested build never compiles `dx`.
-- `e2e_generate_test` compiles Gazelle from source in the consumer, as `dx generate` does without a release. The other tests get the Gazelle of the outer build as an asset. `e2e_consumer_test`, `e2e_phases_test` and `e2e_rerun_test` compile the quality tools from source.
+- `e2e_generate_test` compiles Gazelle from source in the consumer, as `dx generate` does without a release. The other tests get the Gazelle of the outer build as an asset. `e2e_source_test` compiles the quality tools from source.
 - `e2e_prebuilt_test` also gets the tools of a version release that its `dx check` runs, `E2E_RELEASE_TOOLS` in `tools/ci/BUILD.bazel`, as assets. Every other tool source in its `rules_dx` is a placeholder, so a tool that the check compiles fails the test.
 - The `file://` URL of an asset is the real path of the file outside the test sandbox, so it is the same on every run.
 - `e2e_upgrade_test` analyses the source `@rules_dx//cli/cli:dx` in a bare consumer with `bazel build --nobuild`. That catches the fetch, analysis and repository mapping errors of a consumer without release pins.

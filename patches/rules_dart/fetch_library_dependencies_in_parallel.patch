@@ -1,27 +1,25 @@
 Upstream: held (aran/rules_dart)
 Why: A pub package's library repository fetches the source repositories of each level of its dependency graph together (`ctx.watch` with several labels) instead of one after the other, so our Bazel also checks them together when the library repository comes from the remote repo contents cache. `//patches/rules_dart/tests:dependency_graph_levels_test` and `:fetch_pubspec_dependencies_test` check the order of the walk
 
-diff -ruN a/dart/private/sdk_source_repo.bzl b/dart/private/sdk_source_repo.bzl
 --- a/dart/private/sdk_source_repo.bzl
 +++ b/dart/private/sdk_source_repo.bzl
 @@ -10,7 +10,7 @@
  
  load("//dart/private:toolchain_selection.bzl", "edge_commit")
- load("//dart/private:toolchains_repo.bzl", "SDK_ERROR_LOAD", "sdk_tool_error_target")
+ load("//dart/private:toolchains_repo.bzl", "ANALYZER_LIBRARY_UNAVAILABLE", "SDK_ERROR_LOAD", "sdk_error_target", "sdk_tool_error_target")
 -load("//dart/pub:pub_graph.bzl", "dependency_graph", "read_pubspec_dependencies")
 +load("//dart/pub:pub_graph.bzl", "dependency_graph", "fetch_pubspec_dependencies", "read_pubspec_dependencies")
  load("//dart/pub:pubspec.bzl", "read_pubspec")
  
  visibility("//dart/...")
-@@ -124,6 +124,7 @@
-         dep,
-         lambda package: read_pubspec_dependencies(rctx, Label(sources[package])),
-         follow = sources,
-+        fetch = lambda packages: fetch_pubspec_dependencies(rctx, [Label(sources[p]) for p in packages]),
-     )
-     reached = {name: True for package, deps in graph.items() for name in [package] + deps}
-     clashes = [package for package in tool.packages if package in reached]
-diff -ruN a/dart/pub/private/pub_lock_library.bzl b/dart/pub/private/pub_lock_library.bzl
+@@ -153,6 +153,7 @@
+                 dep,
+                 lambda package: read_pubspec_dependencies(rctx, Label(sources[package])),
+                 follow = follow,
++                fetch = lambda packages: fetch_pubspec_dependencies(rctx, [Label(sources[p]) for p in packages]),
+             ))
+     reaching = {}
+ 
 --- a/dart/pub/private/pub_lock_library.bzl
 +++ b/dart/pub/private/pub_lock_library.bzl
 @@ -18,7 +18,7 @@
@@ -30,7 +28,7 @@ diff -ruN a/dart/pub/private/pub_lock_library.bzl b/dart/pub/private/pub_lock_li
  
 -load("//dart/pub:pub_graph.bzl", "cycle_error", "dependency_cycle", "dependency_graph", "read_pubspec_dependencies")
 +load("//dart/pub:pub_graph.bzl", "cycle_error", "dependency_cycle", "dependency_graph", "fetch_pubspec_dependencies", "read_pubspec_dependencies")
- load("//dart/pub/private:build_content.bzl", "make_pub_library_build_content")
+ load("//dart/pub/private:build_content.bzl", "make_pub_library_build_content", "pub_library_target", "sdk_binding_alias")
  load("//dart/pub/private:pub_refusal.bzl", "failing_target", "read_pubspec_refusal")
  
 @@ -118,6 +118,7 @@
@@ -41,7 +39,6 @@ diff -ruN a/dart/pub/private/pub_lock_library.bzl b/dart/pub/private/pub_lock_li
      )
  
      # A refused package stops every build reaching it, and no other.
-diff -ruN a/dart/pub/pub_graph.bzl b/dart/pub/pub_graph.bzl
 --- a/dart/pub/pub_graph.bzl
 +++ b/dart/pub/pub_graph.bzl
 @@ -13,6 +13,7 @@

@@ -1,0 +1,15 @@
+Upstream: held (Perl-Critic/PPI)
+Why: PPI reads `use Mojo::Base ..., -signatures` signatures as prototypes, so perlcritic reports ProhibitSubroutinePrototypes on every subroutine of a Mojolicious app.
+
+--- a/PPI/lib/PPI/Statement/Include.pm
++++ b/PPI/lib/PPI/Statement/Include.pm
+@@ -291,6 +291,9 @@
+ 		my $wants_signatures = grep /-signatures/, $self->_decompose_arguments;
+ 		return { signatures => $wants_signatures ? "perl" : 0 };
+ 	}
++	elsif ( $module eq "Mojo::Base" and grep /-signatures/, $self->_decompose_arguments ) {
++		return { signatures => "perl" };
++	}
+ 	elsif ( $module eq "Modern::Perl" ) {
+ 		my $v = $self->module_version->$_call_if_object("literal") || 0;
+ 		return { signatures => $v >= 2023 ? "perl" : 0 };

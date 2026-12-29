@@ -8,6 +8,7 @@ mod jdk;
 mod link;
 mod python;
 mod rust_analyzer;
+mod tools;
 mod typescript;
 
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -15,7 +16,7 @@ use core::iter;
 use dx_atomic_fs::EntryKind;
 use dx_atomic_fs::path_io::{if_exists, read_reason};
 use dx_error::{DxError, Location};
-use dx_path::state::{CONFIG, LOCAL_DIR};
+use dx_path::state::{BIN, CONFIG, LOCAL_DIR};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -63,6 +64,11 @@ const PLUGINS: &[&Plugin] = &[
     &eslint::PLUGIN,
     &go::PLUGIN,
     &rust_analyzer::PLUGIN,
+    &tools::BIOME_PLUGIN,
+    &tools::CLANGD_PLUGIN,
+    &tools::NODE_PLUGIN,
+    &tools::RUFF_PLUGIN,
+    &tools::SHELLCHECK_PLUGIN,
 ];
 
 pub struct Ctx<'a> {
@@ -83,7 +89,18 @@ impl fmt::Debug for Ctx<'_> {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub enum Gate {
+    Languages(&'static [&'static str]),
+    Selected(&'static str),
+    Tool {
+        id: &'static str,
+        languages: &'static [&'static str],
+    },
+}
+
+#[derive(Clone, Copy, Debug)]
 pub enum Needs {
+    Bin(Gate),
     Languages(&'static [&'static str]),
     Tool {
         id: &'static str,
@@ -97,6 +114,7 @@ pub struct Plugin {
     pub name: &'static str,
     pub needs: Needs,
     pub outputs: &'static [&'static str],
+    pub targets: &'static [&'static str],
     pub write: fn(&Ctx<'_>) -> Result<(), DxError>,
 }
 
@@ -112,11 +130,17 @@ impl Plugin {
                         DxError::infra(format!("{lang}/lang.json has no {tool} command"))
                     })
             })
+            .chain(
+                self.targets
+                    .iter()
+                    .map(|target| Ok(dx_families::repo_relative(target))),
+            )
             .collect()
     }
 
     fn dir(&self) -> String {
         match self.needs {
+            Needs::Bin(_) => format!("{LOCAL_DIR}/{BIN}"),
             Needs::Languages(_) => format!("{IDE_DIR}/{}", self.name),
             Needs::Tool { id, .. } => format!("{LOCAL_DIR}/{CONFIG}/{id}"),
         }
@@ -125,8 +149,11 @@ impl Plugin {
     fn is_needed(&self, languages: &BTreeSet<&str>, tools: &BTreeSet<String>) -> bool {
         let any = |own: &[&str]| own.iter().any(|language| languages.contains(language));
         match self.needs {
-            Needs::Languages(own) => any(own),
-            Needs::Tool { id, languages: own } => tools.contains(id) && any(own),
+            Needs::Bin(Gate::Languages(own)) | Needs::Languages(own) => any(own),
+            Needs::Bin(Gate::Selected(id)) => tools.contains(id),
+            Needs::Bin(Gate::Tool { id, languages: own }) | Needs::Tool { id, languages: own } => {
+                tools.contains(id) && any(own)
+            }
         }
     }
 }
@@ -345,11 +372,24 @@ fn write_state(
 
 fn remove_stale(workspace: &Path, all: &[&Plugin], active: &[&Plugin]) {
     for plugin in all {
-        if matches!(plugin.needs, Needs::Languages(_))
-            && !active.iter().any(|item| item.name == plugin.name)
-        {
-            dx_atomic_fs::discard_dir(workspace.join(plugin.dir()));
+        if active.iter().any(|item| item.name == plugin.name) {
+            continue;
         }
+        let dir = workspace.join(plugin.dir());
+        match plugin.needs {
+            Needs::Languages(_) => dx_atomic_fs::discard_dir(dir),
+            Needs::Bin(_) => discard_links(&dir, plugin.outputs),
+            Needs::Tool { .. } => {}
+        }
+    }
+}
+
+fn discard_links(dir: &Path, names: &[&str]) {
+    for link in names
+        .iter()
+        .flat_map(|name| [(*name).to_owned(), format!("{name}.exe")])
+    {
+        let _absent = std::fs::remove_file(dir.join(link));
     }
 }
 
@@ -629,6 +669,65 @@ mod tests {
     }
 
     #[test]
+    fn selected_tools_are_linked_into_the_bin_dir_and_dropped_ones_leave_it() {
+        let scratch = dx_test_scratch::tempdir("dx-ide-bin-");
+        let root = scratch.path();
+        let mut runner = fake(root);
+        for tool in ["biome", "node", "ruff", "shellcheck"] {
+            dx_test_scratch::write_file(root, &format!("store/tools/{tool}"), tool);
+            runner.more.push(root.join("store/tools").join(tool));
+        }
+        let bin = root.join(".cache/dx/bin");
+        let with_languages = |languages: &[&str], tools: &[&str]| {
+            let mut report = refresh_after_build_with(root, languages, tools, &runner).0;
+            report
+                .failed
+                .retain(|(name, _)| *name != "eslint" && *name != "python");
+            report
+        };
+        let with = |tools: &[&str]| with_languages(&["javascript", "python"], tools);
+        assert_eq!(with_languages(&[], &["biome", "eslint", "ruff"]).failed, []);
+        for link in ["biome", "node", "ruff"] {
+            assert!(!bin.join(link).exists(), "{link} without rules");
+        }
+        assert_eq!(with(&["eslint", "ruff", "shellcheck"]).failed, []);
+        for (link, tool) in [
+            ("node", "node"),
+            ("ruff", "ruff"),
+            ("shellcheck", "shellcheck"),
+        ] {
+            assert_eq!(std::fs::read_to_string(bin.join(link)).expect("link"), tool);
+        }
+        assert!(!bin.join("biome").exists());
+        assert!(!with(&["eslint", "ruff", "shellcheck"]).ran);
+        std::fs::remove_file(bin.join("ruff")).expect("delete");
+        assert_eq!(missing_outputs(root), [".cache/dx/bin/ruff"]);
+        assert!(with(&["eslint", "ruff", "shellcheck"]).ran);
+        assert!(bin.join("ruff").exists());
+        assert_eq!(with(&["shellcheck"]).failed, []);
+        assert!(!bin.join("node").exists());
+        assert!(!bin.join("ruff").exists());
+        assert!(bin.join("shellcheck").exists());
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn a_c_workspace_gets_clangd_in_the_bin_dir() {
+        let scratch = dx_test_scratch::tempdir("dx-ide-bin-cc-");
+        let root = scratch.path();
+        let runner = cc_runner(root);
+        dx_test_scratch::write_file(&runner.lib, "clangd", "clangd");
+        assert_eq!(refresh(root, &["cc"], &runner).expect("cc").failed, []);
+        assert_eq!(
+            std::fs::read_to_string(root.join(".cache/dx/bin/clangd")).expect("link"),
+            "clangd"
+        );
+        let _unused = refresh(root, &[], &runner).expect("no cc");
+        assert!(!root.join(".cache/dx/bin/clangd").exists());
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
     fn cc_writes_the_database_and_links_clangd_once() {
         let scratch = dx_test_scratch::tempdir("dx-ide-cc-");
         let root = scratch.path();
@@ -761,6 +860,7 @@ mod tests {
         let runner = fake(root);
         let bad = Plugin {
             commands: &[],
+            targets: &[],
             needs: Needs::Languages(&["bad"]),
             name: "bad",
             outputs: &[],
@@ -835,14 +935,19 @@ mod tests {
         let mut runner = fake(root);
         runner.lib = modules.join("eslint");
         std::fs::create_dir_all(&runner.lib).expect("package");
+        dx_test_scratch::write_file(root, "store/tools/node", "");
+        dx_test_scratch::write_file(root, "store/tools/biome", "");
+        runner.more = vec![
+            root.join("store/tools/node"),
+            root.join("store/tools/biome"),
+        ];
         let with =
             |tools: &[&str]| refresh_after_build_with(root, &["javascript"], tools, &runner).0;
         assert_eq!(with(&["biome"]).failed, []);
         let (unlinted, announced) =
             refresh_after_build_with(root, &["starlark"], &["eslint"], &runner);
         assert_eq!(unlinted.failed, []);
-        assert_eq!(announced, Vec::<String>::new());
-        assert_eq!(runner.calls.get(), 0);
+        assert!(announced.is_empty(), "{announced:?}");
         assert!(!root.join(".cache/dx/config").exists());
         assert_eq!(with(&["biome", "eslint"]).failed, []);
         let link = root.join(".cache/dx/config/eslint/node_modules");
@@ -854,7 +959,6 @@ mod tests {
             [".cache/dx/config/eslint/node_modules"]
         );
         assert!(with(&["biome", "eslint"]).ran);
-        assert_eq!(runner.calls.get(), 2);
         scratch.close().expect("cleanup");
     }
 
@@ -864,8 +968,12 @@ mod tests {
         let root = scratch.path();
         let wheel = install(root, "requests", &[("requests/__init__.py", "")]);
         dx_test_scratch::write_file(root, "store/node_modules/eslint/package.json", "{}");
+        dx_test_scratch::write_file(root, "store/tools/node", "");
         let mut runner = python_tree(root, Groups::from([("//:default", Ok(vec![wheel]))]));
-        runner.more = vec![root.join("store").join(NODE_MODULES).join("eslint")];
+        runner.more = vec![
+            root.join("store").join(NODE_MODULES).join("eslint"),
+            root.join("store/tools/node"),
+        ];
         let module = root.join(".cache/dx/ide/python/site-packages/requests/__init__.py");
         let package = root.join(".cache/dx/config/eslint/node_modules/eslint/package.json");
         let refreshed = |tools: &[&str]| {
@@ -877,15 +985,15 @@ mod tests {
         };
         assert_eq!(refreshed(&[]), ["python"]);
         assert!(!package.exists());
-        assert_eq!(refreshed(&["eslint"]), ["python eslint"]);
+        assert_eq!(refreshed(&["eslint"]), ["python eslint node"]);
         assert!(package.exists());
         assert_eq!(refreshed(&["eslint"]), Vec::<String>::new());
         dx_test_scratch::remove_directory_link(package.ancestors().nth(2).expect("link"))
             .expect("delete");
-        assert_eq!(refreshed(&["eslint"]), ["python eslint"]);
+        assert_eq!(refreshed(&["eslint"]), ["python eslint node"]);
         assert!(package.exists());
         std::fs::remove_dir_all(root.join(".cache/dx/ide/python/site-packages")).expect("delete");
-        assert_eq!(refreshed(&["eslint"]), ["python eslint"]);
+        assert_eq!(refreshed(&["eslint"]), ["python eslint node"]);
         assert_eq!(refreshed(&["eslint"]), Vec::<String>::new());
         scratch.close().expect("cleanup");
     }
@@ -1221,6 +1329,7 @@ mod tests {
         let root = scratch.path();
         let plugin = Plugin {
             commands: &[("nope", "nope")],
+            targets: &[],
             needs: Needs::Languages(&["typescript"]),
             name: "bogus",
             outputs: &[],

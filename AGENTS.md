@@ -27,6 +27,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 
 ## Tests
 
+- Never assume one platform behaves like another. Where behavior can differ (paths, links, file modes, processes, sandboxing, tool binaries), prove it on each platform, or name the ones you did not run.
 - Test behavior, not text. No grep, regex or `contains` over source, BUILD, workflow or `MODULE.bazel` text, and no guards that code lacks something. Read structured data or run the thing.
 - No tests that restate constants, pins, tables or defaults, and no literal-count asserts. Size limits are ceilings, never exact counts.
 - Never assume a tool or our own code behaves the same on another platform. Every platform that is claimed is tested, and no check is restricted to save time. A restriction that stays has its reason next to it: `not_on` on a matrix case, `unsupported` on a tool row, a `# Why:` line elsewhere.

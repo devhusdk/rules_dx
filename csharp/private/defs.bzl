@@ -12,7 +12,7 @@ load(":checks.bzl", "CSHARP_CHECKS", "CSHARP_SOURCE_SPECS")
 
 visibility(["//csharp"])
 
-_CSHARP = dx_language_spec(what = "csharp_*", quality_specs = CSHARP_SOURCE_SPECS, allow_files = [".cs"])
+_CSHARP = dx_language_spec(what = "csharp_*", quality_specs = CSHARP_SOURCE_SPECS, allow_files = [".cs", ".cshtml", ".css", ".razor"])
 
 _csharp_library_forward = dx_library_forward_rule(_CSHARP, dotnet_library_forward_spec(DOTNET_DOCS_ATTRS))
 

@@ -5,7 +5,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 rust_test(
     name = "devcontainer_parity_test",
-    srcs = ["devcontainer_parity_test.rs"],
+    srcs = ["tests/devcontainer_parity_test.rs"],
     data = [":devcontainer.json"],
     env = {"DX_DEVCONTAINER_EXPECTED": "$(rootpath :devcontainer.json)"},
     tags = ["no-coverage"],

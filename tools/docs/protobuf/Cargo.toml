@@ -6,4 +6,4 @@ edition = "2024"
 
 [[test]]
 name = "shard_test"
-path = "shard_test.rs"
+path = "tests/shard_test.rs"

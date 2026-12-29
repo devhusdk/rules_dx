@@ -185,7 +185,7 @@ rust_binary(
 
 rust_test(
     name = "release_artifacts_verify",
-    srcs = ["verify_test.rs"],
+    srcs = ["tests/verify_test.rs"],
     data = [
         ":notice_demo_a.txt",
         ":notice_demo_b.txt",
@@ -214,7 +214,7 @@ rust_test(
 
 rust_test(
     name = "bcr_templates_test",
-    srcs = ["bcr_templates_test.rs"],
+    srcs = ["tests/bcr_templates_test.rs"],
     data = [
         "//.bcr:templates",
     ],
@@ -228,7 +228,7 @@ rust_test(
 
 rust_test(
     name = "candidate_identity_test",
-    srcs = ["candidate_test.rs"],
+    srcs = ["tests/candidate_test.rs"],
     deps = [
         ":dx_release_tools",
         "//cli/digest:dx_digest",
@@ -245,7 +245,7 @@ rust_test(
 
 rust_test(
     name = "release_host_cell_test",
-    srcs = ["host_cell_test.rs"],
+    srcs = ["tests/host_cell_test.rs"],
     data = [
         "consumer/consumer.BUILD.bazel",
         ":consumer_template",

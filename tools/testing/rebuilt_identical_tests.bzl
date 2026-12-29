@@ -262,7 +262,7 @@ def rebuilt_identical_behaviour_test(name):
     rust_test(
         name = name,
         size = "small",
-        srcs = ["rebuilt_identical_test.rs"],
+        srcs = ["tests/rebuilt_identical_test.rs"],
         crate_name = "rebuilt_identical_test",
         data = data,
         env = env,

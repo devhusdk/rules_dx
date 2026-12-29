@@ -42,7 +42,7 @@ nested_sources(
 
 nested_bazel_test(
     name = "acquire_fetch_test",
-    srcs = ["acquire_fetch_test.rs"],
+    srcs = ["tests/acquire_fetch_test.rs"],
     data = [
         "fixtures/taplo-x86_64",
         ":fixture_module",

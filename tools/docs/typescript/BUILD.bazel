@@ -7,7 +7,7 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 
 rust_test(
     name = "extract_test",
-    srcs = ["extract_test.rs"],
+    srcs = ["tests/extract_test.rs"],
     data = [
         "//tools/docs/typescript/fixture:geometry.docs",
         "//tools/docs/typescript/fixture:geometry_typedoc",
@@ -27,7 +27,7 @@ rust_test(
 
 rust_test(
     name = "isolation_test",
-    srcs = ["isolation_test.rs"],
+    srcs = ["tests/isolation_test.rs"],
     data = [
         "//tools/docs/typescript/fixture:nested_typedoc",
         "//tools/docs/typescript/fixture:root_typedoc",

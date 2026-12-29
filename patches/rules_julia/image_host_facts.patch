@@ -1,8 +1,14 @@
 Upstream: held (periareon/rules_julia)
-Why: a system image stored the name of the CPU and the number of cores of the host that built it, so two hosts wrote two images for the same CPU target
+Why: a system image stored the name of the CPU and the number of cores of the host that built it, so two hosts wrote two images for the same CPU target. It also stored the standard streams of the build, so an image built with a pipe as standard input differed from one built with a file or `/dev/null`
 --- a/julia/private/sysimage.jl
 +++ b/julia/private/sysimage.jl
-@@ -157,4 +157,9 @@
+@@ -154,7 +154,15 @@
+ @eval Base begin
+     PROGRAM_FILE = ""
++    stdin = devnull
++    stdout = Core.stdout
++    stderr = Core.stderr
+ end
  @eval Sys begin
      BINDIR = ""
      STDLIB = ""

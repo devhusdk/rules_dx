@@ -8,12 +8,6 @@ ruby_library(
 )
 
 ruby_test(
-    name = "spec_port",
-    srcs = ["spec_port.rb"],
-    deps = [":test"],
-)
-
-ruby_test(
     name = "test_server",
     srcs = ["test_server.rb"],
     deps = [":test"],

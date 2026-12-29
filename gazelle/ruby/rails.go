@@ -50,6 +50,7 @@ func isRegular(file string) bool {
 
 type railsFiles struct {
 	sources, data []string
+	testSources   []string
 	tests         bool
 }
 
@@ -67,6 +68,7 @@ func readRailsFiles(dir string) (railsFiles, error) {
 	for _, entry := range entries {
 		if !entry.IsDir() && isSupported(entry.Name()) {
 			found.sources = append(found.sources, entry.Name())
+			found.testSources = append(found.testSources, entry.Name())
 		}
 	}
 	for _, folder := range railsFolders {
@@ -80,6 +82,9 @@ func readRailsFiles(dir string) (railsFiles, error) {
 			}
 			files = true
 			ruby = ruby || isSupported(name)
+			if folder != "vendor" && isSupported(name) {
+				found.testSources = append(found.testSources, name)
+			}
 			found.tests = found.tests || folder == "test" && strings.HasSuffix(name, "_test.rb") && !strings.HasPrefix(name, "test/system/")
 			return nil
 		})
@@ -107,6 +112,7 @@ func generateRails(args language.GenerateArgs, rep common.Reporter) language.Gen
 		rep.Fail(common.InPackage(args.Rel), "ruby: //%s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
+	requireRailsTestFolders(args, files.testSources, rep)
 	gems := "@" + repo
 	root := path.Clean("./" + args.Rel)
 	data := rule.GlobValue{Patterns: files.data, Excludes: railsExcludes}

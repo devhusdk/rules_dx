@@ -2,10 +2,9 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//swift:defs.bzl", "swift_test")
 
 swift_test(
-    name = "Deep",
-    srcs = ["OnlyTests.swift"],
-    language_mode = "5",
-    deps = ["//other/Sources/Alpha"],
+    name = "greeter_tests",
+    srcs = ["GreeterTests.swift"],
+    deps = ["//pkg/greeter"],
 )
 
 starlark_library(

@@ -2,8 +2,8 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//ruby:defs.bzl", "ruby_test")
 
 ruby_test(
-    name = "plain_test",
-    srcs = ["plain_test.rb"],
+    name = "spec_plain",
+    srcs = ["spec_plain.rb"],
 )
 
 starlark_library(

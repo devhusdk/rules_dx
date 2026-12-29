@@ -64,7 +64,7 @@ swift_binary(
 
 swift_test(
     name = "app_tests",
-    srcs = ["AppTests.swift"],
+    srcs = ["Tests/AppTests/AppTests.swift"],
     deps = [":app"],
 )
 ```
@@ -115,6 +115,10 @@ silenced.
 A `swift_test` that exits before its XCTest and Swift Testing tests have run
 fails, even with `exit(0)`, unless it has its own `main`
 (`discover_tests = False`).
+
+Put `*Tests.swift` files under `Tests/<Name>Tests/`, as SwiftPM does.
+`dx generate` and `dx check` fail on one elsewhere and print the `git mv` to run.
+A `testTarget` with its own `path` in `Package.swift` keeps that folder.
 
 ## Quality
 

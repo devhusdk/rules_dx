@@ -26,6 +26,7 @@ cc_library(
     srcs = ["windows_test_console.cc"],
     linkopts = ["user32.lib"],
     tags = ["manual"],
+    # Why: it is Win32 console code that links user32.lib.
     target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//visibility:public"],
     alwayslink = True,

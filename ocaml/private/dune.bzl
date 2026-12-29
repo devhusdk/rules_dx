@@ -29,6 +29,7 @@ _SHELL_TOOLCHAIN_TYPE = "@rules_shell//shell:toolchain_type"
 
 _TOOLCHAINS = use_cc_toolchain() + [COREUTILS_TOOLCHAIN_TYPE, EXEC_TOOLCHAIN_TYPE]
 
+# Why: `_macos` is the constraint the rule reads to tell the target OS, not a restriction.
 _TOOL_ATTRS = {
     "jobs": attr.int(default = 4, doc = "Dune parallelism."),
     "_dx": attr.label(default = Label("@dx_prebuilt//dx:ocaml_dune"), executable = True, cfg = "exec"),

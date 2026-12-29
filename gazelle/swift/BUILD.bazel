@@ -14,6 +14,7 @@ go_library(
         "manifest.go",
         "naming.go",
         "parser.go",
+        "platforms.go",
         "stdlib.go",
         "testfolders.go",
     ],

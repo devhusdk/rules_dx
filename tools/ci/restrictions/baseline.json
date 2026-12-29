@@ -118,7 +118,6 @@
 	"java/private/quality": 1,
 	"java/private/toolchain": 1,
 	"java/private/toolchain/hub": 1,
-	"java/private/tools/lock": 1,
 	"java/tests/fixtures/bench": 2,
 	"java/tests/fixtures/fuzz": 1,
 	"java/tests/launcher": 3,

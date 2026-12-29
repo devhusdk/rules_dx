@@ -2411,7 +2411,6 @@ dx_pins.archive(
     patches = [
         "//patches:dune/msvc_fd_io.patch",
         "//patches:dune/msvc_inline_asm.patch",
-        "//patches:dune/winsock_close.patch",
     ],
     pins = "//ocaml:pins.json",
 )

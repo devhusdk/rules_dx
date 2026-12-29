@@ -142,12 +142,14 @@ jobs:
         uses: ./.github/actions/setup-check
         with:
           windows-symlinks: ${{ inputs.windows_symlinks }}
+      - name: dx check
+        env:
+          DX_JOB_TIMEOUT_MINUTES: "360"
+          SCOPE: --output=json ${{ inputs.targets }}
+        run: exec tools/ci/disk_watch.sh tools/ci/check.sh
       - name: dx test
         env:
           DX_VERB: test
           DX_JOB_TIMEOUT_MINUTES: "360"
-          SCOPE: ${{ inputs.targets }}
-        run: read -ra scope <<<"${SCOPE}" && read -ra build <<<"${BAZEL_CONFIG-}" && exec dx coverage --output=json "${scope[@]}" -- "${build[@]}" --keep_going
-      - name: dump
-        if: always()
-        run: for f in $(find /d/_bazel/execroot/_main/bazel-out/*/bin/core/quality/adapter -maxdepth 1 -name "quality_adapter_test*.exe" -size +1M); do ls -l "$f"; grep -aobE ".{0,200}_bazel.{1,2}execroot.{0,300}" "$f" | tr -c '[:print:]\n' '.' | head -c 4000; done; set -x; cmd //c echo /_main/x; cygpath -w /_main/x
+          SCOPE: --output=json ${{ inputs.targets }}
+        run: exec tools/ci/disk_watch.sh tools/ci/check.sh

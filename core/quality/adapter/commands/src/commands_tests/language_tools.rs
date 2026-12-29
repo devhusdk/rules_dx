@@ -1,15 +1,15 @@
 use super::{BIN, FILE, argv_strings};
 use crate::commands::{
-    FsharplintContext, Invocation, LycheeFiles, RuffConfig, ScalafixContext, biome_format_check,
-    biome_format_fix, biome_lint_check, biome_lint_fix, buildifier_check, buildifier_fix,
-    clang_format_check, clang_format_fix, csharpier_check, csharpier_fix, detekt_check,
-    eslint_check, eslint_fix, fantomas_check, fantomas_fix, fsharplint_check, gofumpt_check,
-    gofumpt_fix, google_java_format_check, google_java_format_fix, ktfmt_check, ktfmt_fix,
-    listed_files_check, lychee_check, perltidy_check, perltidy_fix, pmd_check, prettier_check,
-    prettier_fix, pydoclint_check, remark_check, remark_fix, ruff_check, ruff_fix,
-    ruff_format_check, ruff_format_fix, rustfmt, scalafix_check, scalafix_fix, scalafmt_check,
-    scalafmt_fix, spotbugs_check, taplo_format, taplo_lint, tombi_fix, tombi_format_check,
-    tombi_lint, ty_check, vale_check, weeder_check,
+    Invocation, LycheeFiles, RuffConfig, ScalafixContext, biome_format_check, biome_format_fix,
+    biome_lint_check, biome_lint_fix, buildifier_check, buildifier_fix, clang_format_check,
+    clang_format_fix, csharpier_check, csharpier_fix, detekt_check, eslint_check, eslint_fix,
+    fantomas_check, fantomas_fix, fsharplint_check, gofumpt_check, gofumpt_fix,
+    google_java_format_check, google_java_format_fix, ktfmt_check, ktfmt_fix, listed_files_check,
+    lychee_check, perltidy_check, perltidy_fix, pmd_check, prettier_check, prettier_fix,
+    pydoclint_check, remark_check, remark_fix, ruff_check, ruff_fix, ruff_format_check,
+    ruff_format_fix, rustfmt, scalafix_check, scalafix_fix, scalafmt_check, scalafmt_fix,
+    spotbugs_check, taplo_format, taplo_lint, tombi_fix, tombi_format_check, tombi_lint, ty_check,
+    vale_check, weeder_check,
 };
 use crate::launch::{LaunchError, ResolvedTool};
 use std::path::Path;
@@ -39,14 +39,6 @@ fn cases() -> Vec<(&'static str, Invocation)> {
     };
     let cs = Path::new("/scratch/Sample.cs");
     let fs = Path::new("/scratch/Sample.fs");
-    let defines = vec!["DEBUG".to_owned()];
-    let fsharplint = FsharplintContext {
-        assembly: "sample",
-        compile: &[Path::new("/scratch/A.fs"), fs],
-        refs: &[Path::new("/scratch/ref/Core.dll")],
-        defines: &defines,
-        langversion: "8.0",
-    };
     let java = Path::new("/scratch/src/Hello.java");
     let kt = Path::new("/scratch/src/Hello.kt");
     let c = Path::new("/scratch/Sample.c");
@@ -339,7 +331,7 @@ fn cases() -> Vec<(&'static str, Invocation)> {
             fsharplint_check(
                 bin,
                 &[fs],
-                &fsharplint,
+                Path::new("/scratch/context.json"),
                 Some(Path::new("/scratch/fsharplint.json")),
             ),
         ),
@@ -1230,18 +1222,8 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
             "fsharplint",
             vec![
                 BIN,
-                "--assembly",
-                "sample",
-                "--compile",
-                "/scratch/A.fs",
-                "--compile",
-                "/scratch/Sample.fs",
-                "--ref",
-                "/scratch/ref/Core.dll",
-                "--define",
-                "DEBUG",
-                "--langversion",
-                "8.0",
+                "--context",
+                "/scratch/context.json",
                 "--config",
                 "/scratch/fsharplint.json",
                 "/scratch/Sample.fs",

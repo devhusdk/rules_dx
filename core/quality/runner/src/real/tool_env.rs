@@ -108,6 +108,7 @@ const ROWS: &[Row] = &[
             NO_COLOR,
             Op::Set("TERM", Value::Text("dumb")),
             Op::Set("COLUMNS", Value::Text("100000")),
+            Op::Set("PYTHONUTF8", Value::Text("1")),
         ],
         tool: "mbake",
     },

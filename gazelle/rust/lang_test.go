@@ -3037,9 +3037,15 @@ func TestCargoTargetInAFolderWithABuildFileIsNamed(t *testing.T) {
 	const manifest = "[package]\nname = \"demo\"\nedition = \"2024\"\n"
 	const declared = manifest + "[[bin]]\nname = \"app\"\npath = \"app/main.rs\"\n"
 	const hidden = "demo/app/main.rs is in no target: it is the root of the Cargo target app, but demo/app has its own build file; move the file, move what needs that build file into a folder below demo/app, or write the target there by hand"
-	for name, tc := range map[string]struct{ manifest, folder, root, build, want string }{
+	for name, tc := range map[string]struct{ manifest, folder, root, build, outer, want string }{
 		"not written": {manifest: declared, folder: "demo/app", root: "demo/app/main.rs", want: hidden},
 		"written":     {manifest: declared, folder: "demo/app", root: "demo/app/main.rs", build: `rust_binary(name = "app", srcs = ["main.rs"])`},
+		"written in an outer package": {
+			manifest: manifest,
+			folder:   "demo/tests",
+			root:     "demo/tests/flat.rs",
+			outer:    `rust_test(name = "flat", srcs = ["//demo/tests:flat.rs"])`,
+		},
 		"discovered integration test": {
 			manifest: manifest,
 			folder:   "demo/tests",
@@ -3053,6 +3059,7 @@ func TestCargoTargetInAFolderWithABuildFileIsNamed(t *testing.T) {
 				"demo/src/lib.rs":          "",
 				tc.root:                    "fn main() {}\n",
 				tc.folder + "/BUILD.bazel": tc.build,
+				"demo/BUILD.bazel":         tc.outer,
 			}, []string{"Cargo.toml"}))
 			args.Config.Exts = map[string]any{}
 			common.CacheDirs(args.Config)

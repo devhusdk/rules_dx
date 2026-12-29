@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import path from "node:path";
 
 const binary = path.join(
@@ -30,7 +30,7 @@ function serve() {
 			return;
 		}
 		if (process.platform === "win32") {
-			server.kill();
+			spawnSync("taskkill", ["/pid", String(server.pid), "/t", "/f"]);
 		} else {
 			process.kill(-server.pid);
 		}

@@ -55,8 +55,9 @@ const VALUES_LAST: [&str; 2] = ["'", "<default>"];
 const HIDDEN: &str = " more have changed";
 const ALIAS_PACKAGE: &str = "//config:";
 const COVERAGE_MODE: &str = "--collect_code_coverage";
-const COVERAGE_SWITCH: [&str; 3] = [
+const COVERAGE_SWITCH: [&str; 4] = [
     COVERAGE_MODE,
+    "--generate_llvm_lcov",
     "--instrument_test_targets",
     "--instrumentation_filter",
 ];
@@ -498,7 +499,7 @@ fn asked_change(detail: &str) -> bool {
 }
 
 fn coverage_switch(detail: &str) -> bool {
-    changed_options(detail).is_some_and(|changed| {
+    changed_options(&shown(detail)).is_some_and(|changed| {
         changed.contains(&COVERAGE_MODE)
             && changed
                 .iter()

@@ -71,6 +71,7 @@ go_test(
         "java_app": "java_app",
         "json_java": "json/src/test/java/com/example/json",
         "json_proto": "json/src/test/protobuf/json/v1",
+        "ktapp": "ktapp",
     }.items()
 ]
 
@@ -80,6 +81,7 @@ build_test(
         "//gazelle/protobuf/tests/roundtrip/api/v1:v1_go_proto",
         "//gazelle/protobuf/tests/roundtrip/api/v1:v1_py_proto",
         "//gazelle/protobuf/tests/roundtrip/cc_app",
+        "//gazelle/protobuf/tests/roundtrip/ktapp",
     ],
 )
 

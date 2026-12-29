@@ -1305,7 +1305,17 @@ pub(super) fn audit_live_license_clean_and_denied() {
         .collect();
     assert_eq!(
         run_reported(&["license"], &AuditRunner::clean(), &clean_workspace),
-        Reported::findings("audit license: 4 license findings", &denied_refs)
+        Reported::findings(
+            "audit license: 4 license findings",
+            &[
+                denied_refs.as_slice(),
+                &[(
+                    "license/unread-packages",
+                    "could not read the registry manifest of react@18.2.0, so its license is not known"
+                )]
+            ]
+            .concat()
+        )
     );
     assert_eq!(
         run_reported(
@@ -1401,10 +1411,16 @@ pub(super) fn audit_live_license_per_ecosystem_ids_and_notice_texts() {
         reported_6,
         Reported::findings(
             ONE_LICENSE_FINDING,
-            &[(
-                "license/UNKNOWN",
-                "react@18.2.0 license UNKNOWN denied in distributed"
-            )]
+            &[
+                (
+                    "license/UNKNOWN",
+                    "react@18.2.0 license UNKNOWN denied in distributed"
+                ),
+                (
+                    "license/unread-packages",
+                    "could not read the registry manifest of react@18.2.0, so its license is not known"
+                )
+            ]
         )
     );
 

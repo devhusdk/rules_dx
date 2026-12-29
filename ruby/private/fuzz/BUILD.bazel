@@ -31,6 +31,7 @@ cc_import(
     name = "libfuzzer_no_main",
     static_library = "@llvm//runtimes/compiler-rt:clang_rt.fuzzer_no_main.static",
     alwayslink = True,
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 cc_library(
@@ -41,6 +42,7 @@ cc_library(
         "@ruby//:headers",
     ],
     alwayslink = True,
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 cc_shared_library(

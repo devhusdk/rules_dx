@@ -738,6 +738,12 @@ error_codes! {
         explanation: "Each run keeps short-lived files in a directory of its own below the system's temporary directory. `TMPDIR` names it, or `TMP` or `TEMP` on Windows.",
         next: "set TMPDIR (TMP or TEMP on Windows) to a directory you can write to and run the command again.",
     }
+    UnwritableWorkspace = "unwritable_workspace" {
+        cause: Operational,
+        summary: "dx cannot write to the workspace.",
+        explanation: "A command that changes files first takes a lock in .cache/dx, so that two such commands never write at once.",
+        next: "make .cache/dx in the workspace writable and run the command again.",
+    }
     UpdateFailed = "update_failed" {
         cause: Operational,
         summary: "A dependency set could not be checked or updated.",

@@ -2,7 +2,6 @@
 mod tests {
     use dx_testing::CommandExt as _;
     use std::fs;
-    use std::process::Command;
 
     const RESERVE_MB: u64 = 1536;
 
@@ -99,11 +98,9 @@ mod tests {
         let env_file = work.join("github_env");
         fs::write(&rc, "common --color=yes\n").expect("rc");
         fs::write(&env_file, "").expect("env file");
-        let done = Command::new("bash")
+        let done = dx_testing::script_command(&bin)
             .arg(dx_testing::env_file("DX_MEMORY_BUDGET_SH"))
             .current_dir(work)
-            .env_clear()
-            .env("PATH", dx_testing::path_with_system_tools(&bin))
             .env("RUNNER_OS", host.os)
             .env("RUNNER_ARCH", host.arch)
             .env("DX_CAP_WORKERS", host.worker_mb.is_some().to_string())

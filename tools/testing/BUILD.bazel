@@ -797,6 +797,7 @@ starlark_library(
         "query_set.bzl",
         "rebuilt_identical.bzl",
         "rebuilt_identical_tests.bzl",
+        "script_shell.bzl",
         "stub_target.bzl",
         "test_macros.bzl",
         "typescript_rebuilt_identical.bzl",

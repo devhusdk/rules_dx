@@ -217,6 +217,28 @@ func (s pythonScope) defines(group string) bool {
 	return slices.ContainsFunc(s.all, func(p pythonProject) bool { _, ok := p.groups[group]; return ok })
 }
 
+func PythonGroupsKeepTogether(c *config.Config, hub, pkg, with string) bool {
+	found := false
+	for _, p := range pythonScopeOf(c).all {
+		if p.hub != hub {
+			continue
+		}
+		if !p.known {
+			return false
+		}
+		for _, have := range p.groups {
+			if !have[pythonNormalize(pkg)] {
+				continue
+			}
+			if !have[pythonNormalize(with)] {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
+}
+
 func HasPythonProjects(c *config.Config) bool { return len(pythonScopeOf(c).all) > 0 }
 
 func GonePythonDepGroup(c *config.Config, group string) bool {

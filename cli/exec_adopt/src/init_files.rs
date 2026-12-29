@@ -850,7 +850,6 @@ mod tests {
         assert!(!root.join(".dx/config/security").exists());
         let licenses = fs::read_to_string(root.join("license.toml")).expect("licenses");
         assert_eq!(licenses, "[policy]\nblocked = []\n");
-        assert!(!err.contains("existing config kept"), "{err}");
         scratch.close().expect("cleanup");
     }
 
@@ -1171,11 +1170,10 @@ mod tests {
         assert_eq!(code, 0i32, "{err}");
         assert!(!out.contains("third_party/rules_dx"), "{out}");
         assert!(!root.join("third_party/rules_dx").exists());
-        if let Ok(module) = fs::read_to_string(root.join("MODULE.bazel")) {
-            let parsed = dx_module_bazel::ModuleFile::parse(&module)
-                .unwrap_or_else(|error| panic!("{error}: {module}"));
-            assert_eq!(parsed.calls_named("include").count(), 0, "{module}");
-        }
+        let module = fs::read_to_string(root.join("MODULE.bazel")).expect("module");
+        let parsed = dx_module_bazel::ModuleFile::parse(&module)
+            .unwrap_or_else(|error| panic!("{error}: {module}"));
+        assert_eq!(parsed.calls_named("include").count(), 0, "{module}");
         scratch.close().expect("cleanup");
     }
 

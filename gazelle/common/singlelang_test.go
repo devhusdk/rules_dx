@@ -198,6 +198,26 @@ func TestAfterResolvingDepsReportsStaleIgnore(t *testing.T) {
 	}
 }
 
+func TestAfterResolvingDepsKeepsIgnoresInAPartialRun(t *testing.T) {
+	l := newDotLang()
+	cfg := config.New()
+	flags := flag.NewFlagSet("update", flag.ContinueOnError)
+	flags.Bool("r", true, "")
+	if err := flags.Parse([]string{"-r=false"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.CheckFlags(flags, cfg); err != nil {
+		t.Fatal(err)
+	}
+	l.Before(context.Background())
+	l.Configure(cfg, "pkg", &rule.File{Directives: []rule.Directive{{Key: "dx_ignore_import", Value: "dot Used.Below"}}})
+	l.generated.Add("pkg")
+	l.AfterResolvingDeps(context.Background())
+	if got := Errors.Take(); len(got) != 0 {
+		t.Errorf("sink = %#v, want no stale report: a partial run does not see the packages below", got)
+	}
+}
+
 func TestAfterResolvingDepsSkipsIgnoresOutsideGeneratedPackages(t *testing.T) {
 	l := newDotLang()
 	l.Before(context.Background())

@@ -13,6 +13,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 const (
@@ -54,9 +55,19 @@ func generateNapi(args language.GenerateArgs, parsed lexCache, rep common.Report
 			r.SetAttr("visibility", []string{"//visibility:public"})
 		}
 		types := moduleName(r) + nodeAddonExt + ".d.ts"
+		var declared build.Expr
 		if slices.Contains(args.RegularFiles, types) {
-			r.SetAttr("types", []string{types})
+			declared = rule.ExprFromValue([]string{types})
 		}
+		old := common.ExistingRule(args.File, common.NodeAddonKind, r.Name())
+		common.SetOwnedAttr(r, old, "types", declared, func(written build.Expr) bool {
+			list, ok := written.(*build.ListExpr)
+			if !ok || len(list.List) != 1 || !isGone(args, types) {
+				return false
+			}
+			name, ok := list.List[0].(*build.StringExpr)
+			return ok && name.Value == types
+		})
 		out.Gen = append(out.Gen, r)
 		out.Imports = append(out.Imports, common.WrapImportSet(imports))
 	}

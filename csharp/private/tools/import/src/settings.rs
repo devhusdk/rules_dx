@@ -137,6 +137,21 @@ fn attributes(
         };
         found.push(every("nullable", AttributeValue::Text(value)));
     }
+    let friends: BTreeSet<&str> = chosen
+        .items
+        .friends
+        .iter()
+        .filter_map(|friend| friend.identity.split(',').next())
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .collect();
+    if !friends.is_empty() {
+        found.push(Attribute {
+            name: "internals_visible_to".to_owned(),
+            on: Rules::Every(vec![format!("{language}_library")]),
+            value: AttributeValue::Names(friends.into_iter().map(str::to_owned).collect()),
+        });
+    }
     if let Some(runner) = runner(chosen, all) {
         found.push(Attribute {
             name: "runner".to_owned(),

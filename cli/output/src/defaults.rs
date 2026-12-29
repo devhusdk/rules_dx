@@ -1,6 +1,4 @@
-pub const DX_OUTPUT_ENV: &str = "DX_OUTPUT";
-
-pub const ENV_DEFAULTS: [(&str, &str, &str); 1] = [(DX_OUTPUT_ENV, "--output", "mode")];
+pub const ENV_DEFAULTS: [(&str, &str, &str); 1] = [(dx_env_vars::OUTPUT, "--output", "mode")];
 
 #[inline]
 #[must_use]
@@ -23,8 +21,8 @@ mod tests {
 
     #[test]
     fn env_string_ignores_missing_and_empty_values() {
-        let get = env_of(&[(DX_OUTPUT_ENV, "")]);
-        assert_eq!(env_string(&get, DX_OUTPUT_ENV), None);
+        let get = env_of(&[(dx_env_vars::OUTPUT, "")]);
+        assert_eq!(env_string(&get, dx_env_vars::OUTPUT), None);
         assert_eq!(env_string(&get, "DX_MISSING"), None);
     }
 }

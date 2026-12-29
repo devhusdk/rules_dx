@@ -2,12 +2,12 @@ use crate::Env;
 use crate::run::{PUBLISH_CHILD_ENV_KEEP, run_publish, scrubbed_command};
 use crate::signing::ImageSigning;
 use dx_atomic_fs::path_io;
-use dx_audit::advisory::SOURCE_BASE_ENV;
 use dx_audit::exception::{SecurityProblem, load_security, validate_exception};
 use dx_audit::image_scan::{
     ImageFinding, covers, parse_report, severity_list, trivy_args, trivy_cache,
     trivy_database_version, trivy_download_args,
 };
+use dx_env_vars::ADVISORY_BASE;
 use dx_error::DxError;
 use dx_error::stdio::counted;
 use dx_process_core::capture::RunError;
@@ -184,7 +184,7 @@ pub(crate) fn scan_and_report(
     }
     let workspace = env.var_os("BUILD_WORKSPACE_DIRECTORY").map(PathBuf::from);
     let advisory_base = env
-        .var_os(SOURCE_BASE_ENV)
+        .var_os(ADVISORY_BASE)
         .and_then(OsStr::to_str)
         .filter(|base| !base.trim().is_empty());
     match scan_layout(

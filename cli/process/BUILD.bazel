@@ -25,6 +25,7 @@ rust_library(
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",
+        "//cli/env_vars:dx_env_vars",
         "//cli/error:dx_error",
         "//cli/host_env:dx_host_env",
         "//cli/http:dx_http",
@@ -85,6 +86,7 @@ rust_test(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",
         "//cli/bep/testing:dx_bep_testing",
+        "//cli/env_vars:dx_env_vars",
         "//cli/error:dx_error",
         "//cli/host_env:dx_host_env",
         "//cli/http:dx_http",

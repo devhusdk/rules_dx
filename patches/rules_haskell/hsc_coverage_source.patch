@@ -1,5 +1,5 @@
 Make a .hsc file an input of the compile action under coverage. With -fhpc GHC reads the modification time of the source that the LINE pragmas name, which for hsc2hs's output is the .hsc file, and the sandbox did not have it: "getModificationTime:getFileStatus: does not exist".
-Upstream: held (tweag/rules_haskell)
+Upstream: tweag/rules_haskell#2558
 --- a/haskell/private/actions/compile.bzl
 +++ b/haskell/private/actions/compile.bzl
 @@ -277,7 +277,7 @@

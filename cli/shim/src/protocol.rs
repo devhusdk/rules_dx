@@ -8,7 +8,6 @@ use dx_archive::Format;
 use dx_error::code::ErrorCode;
 use dx_families::DX;
 use dx_host_env::{Arch, home_for, home_var, host_arch};
-use dx_module_bazel::RELEASE_BASE_ENV;
 use dx_os_sys::host::sysctl_flag;
 use dx_output::{
     Excerpt, FailureFacts, FinishedCounts, OutputError, command_finished, failure_event,
@@ -123,7 +122,7 @@ impl Display for VersionSource {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.write_str(match *self {
             Self::Bazel => "bazel",
-            Self::Env => "DX_VERSION",
+            Self::Env => dx_env_vars::VERSION,
             Self::ModuleBazel => "MODULE.bazel",
             Self::Shim => "dx-shim",
         })
@@ -145,7 +144,7 @@ pub(crate) fn utf8_env(env_get: EnvGet<'_>, name: &str) -> Result<Option<String>
 }
 
 pub(crate) fn resolve_version(env_get: EnvGet<'_>, cwd: &Path) -> Result<Route, LaunchError> {
-    if let Some(value) = utf8_env(env_get, "DX_VERSION")? {
+    if let Some(value) = utf8_env(env_get, dx_env_vars::VERSION)? {
         if !version_is_valid(&value) {
             return Err(LaunchError::usage(format!(
                 "DX_VERSION must be a plain semver such as 1.2.3, got '{value}'"
@@ -154,7 +153,8 @@ pub(crate) fn resolve_version(env_get: EnvGet<'_>, cwd: &Path) -> Result<Route, 
         return Ok(Route::Env(value));
     }
     find_module_file(cwd).map_or(Ok(Route::Shim), |file| {
-        let base = env_get(RELEASE_BASE_ENV).and_then(|value| value.into_string().ok());
+        let base =
+            env_get(dx_env_vars::RELEASE_BASE_URL).and_then(|value| value.into_string().ok());
         module::route(&file, base.as_deref())
     })
 }
@@ -264,7 +264,7 @@ pub fn cache_file_name(platform: Platform) -> String {
 #[inline]
 pub fn cache_root(env_get: EnvGet<'_>, os: Os) -> Result<Option<PathBuf>, LaunchError> {
     let non_empty = |name: &str| env_get(name).filter(|value| !value.is_empty());
-    if let Some(dir) = non_empty("DX_CACHE_DIR") {
+    if let Some(dir) = non_empty(dx_env_vars::CACHE_DIR) {
         let path = PathBuf::from(dir);
         if !path.has_root() {
             return Err(LaunchError::usage(format!(
@@ -305,7 +305,7 @@ pub fn bin_path(root: &Path, version: &str, platform: Platform) -> PathBuf {
 }
 
 pub(crate) fn release_base(env_get: EnvGet<'_>) -> Result<String, LaunchError> {
-    let value = utf8_env(env_get, RELEASE_BASE_ENV)?;
+    let value = utf8_env(env_get, dx_env_vars::RELEASE_BASE_URL)?;
     dx_module_bazel::release_base(value.as_deref()).map_err(LaunchError::usage)
 }
 

@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_scala)
+Upstream: bazel-contrib/rules_scala#2073
 Why: singlejar writes the path of its output to `build-data.properties`, so the deploy jar of one target was not the same in two configurations. `java_binary` maps the paths of this action too.
 --- a/scala/private/phases/phase_merge_jars.bzl
 +++ b/scala/private/phases/phase_merge_jars.bzl

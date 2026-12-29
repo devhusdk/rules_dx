@@ -114,8 +114,8 @@ sibling `*.Tests` project there. To test `internal` values, add the test's targe
 name, such as `greet_test`, to the library's `internals_visible_to`.
 
 A file that ends in `Test` or `Tests`, or has a test attribute, gets its own
-`fsharp_test`. `dx generate` sets `runner` and adds its package when your lock
-has it:
+`fsharp_test`. So does Expecto code that has `[<Tests>]` or an entry point. `dx generate` sets
+`runner` and adds its package when your lock has it:
 
 | `runner`     | Tests    | Package                |
 | ------------ | -------- | ---------------------- |

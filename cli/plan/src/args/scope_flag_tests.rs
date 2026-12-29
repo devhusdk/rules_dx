@@ -25,6 +25,8 @@ fn check_coverage_takes_only_the_whole_repository_and_never_applies() {
     for words in [
         &["check", "--coverage"][..],
         &["check", "--coverage", "//..."],
+        &["check", "--coverage", "..."],
+        &["check", "--coverage", "./..."],
         &["check", "--coverage", "--no-coverage-min", "//..."],
     ] {
         assert!(

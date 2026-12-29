@@ -5,6 +5,7 @@ use dx_audit::backend::BackendPlan;
 use dx_audit::secrets;
 use dx_audit::secrets::CONFIG_FILE_NAME;
 use dx_audit::secrets::SecretFinding;
+use dx_env_vars::GITLEAKS_BIN;
 use dx_error::{DxError, Location};
 use dx_module_bazel::workspace_label;
 use dx_output::DiagnosticEvent;
@@ -27,21 +28,21 @@ fn gitleaks_path(
     workspace: &Path,
     offline: bool,
 ) -> Result<PathBuf, DxError> {
-    use dx_audit::secrets::{TOOL_ENV_VAR, TOOL_LABEL, resolve_command};
+    use dx_audit::secrets::{TOOL_LABEL, resolve_command};
     use dx_exec_reports::pinned_tool::{PinnedTool, PinnedToolError, resolve_pinned};
     let label = workspace_label(workspace, TOOL_LABEL)
         .map_err(|error| error.with_context("secrets auditor unavailable"))?;
     let tool = PinnedTool {
-        var: TOOL_ENV_VAR,
+        var: GITLEAKS_BIN,
         label: &label,
     };
     resolve_pinned(runner, bazel, &tool, offline).map_err(|error| match error {
         PinnedToolError::Invalid => DxError::failure(format!(
-            "secrets auditor unavailable: {TOOL_ENV_VAR} must be an absolute path to the pinned {label} artifact; ambient PATH lookup is rejected; set it with: {}",
+            "secrets auditor unavailable: {GITLEAKS_BIN} must be an absolute path to the pinned {label} artifact; ambient PATH lookup is rejected; set it with: {}",
             resolve_command(&label)
         )),
         PinnedToolError::Unresolved { detail } => DxError::failure(format!(
-            "secrets auditor unavailable: could not resolve {label} through Bazel ({detail}); ambient PATH lookup is rejected; set {TOOL_ENV_VAR} with: {}",
+            "secrets auditor unavailable: could not resolve {label} through Bazel ({detail}); ambient PATH lookup is rejected; set {GITLEAKS_BIN} with: {}",
             resolve_command(&label)
         )),
     })

@@ -1,6 +1,6 @@
 """NDK-backed C++ toolchain repositories for Android native builds."""
 
-load("//android/private/platforms:defs.bzl", "api_floor")
+load("//android/private/platforms:defs.bzl", "api_floor", "api_lowest")
 load("//android/private/platforms:validate.bzl", "TUPLES", "android_cxx_runtime_errors")
 load("//android/private/sdk:ndk_repo.bzl", "ANDROID_NDK_CLANG_VERSION")
 load("//android/private/sdk:repos.bzl", "NDK_PREBUILT", "PLATFORM_CONSTRAINTS", "ndk_repositories")
@@ -11,8 +11,8 @@ visibility(["//android/tests"])
 def toolchain_repo_errors(api_level, cxx_runtime):
     """Returns one error string per rejected toolchain repository selection."""
     errors = []
-    if api_level != 0 and api_level < api_floor():
-        errors.append("android_ndk_toolchain: api_level " + str(api_level) + " is below " + str(api_floor()))
+    if api_level != 0 and api_level < api_lowest():
+        errors.append("android_ndk_toolchain: api_level " + str(api_level) + " is below " + str(api_lowest()))
     errors.extend(android_cxx_runtime_errors(cxx_runtime))
     return errors
 

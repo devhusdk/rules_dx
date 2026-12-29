@@ -620,11 +620,12 @@ tasks.withType(JavaCompile).configureEach { options.compilerArgs.add('-parameter
     #[test]
     fn android_modules_get_resources_and_apk_targets() {
         let classes = "class Defaults { String applicationId; Integer minSdk; Integer targetSdk; Integer versionCode; String versionName }
-class Android { String namespace; Defaults defaultConfig }
+class Variant { String name; boolean minifyEnabled }
+class Android { String namespace; Defaults defaultConfig; List<Variant> buildTypes = []; List<Variant> productFlavors = [] }
 ";
         let app = format!(
             "plugins {{ id 'java-library' }}
-{classes}extensions.add('android', new Android(namespace: 'com.example.app', defaultConfig: new Defaults(applicationId: 'com.example.app', minSdk: 24, targetSdk: 34, versionCode: 3, versionName: '1.2')))
+{classes}extensions.add('android', new Android(namespace: 'com.example.app', defaultConfig: new Defaults(applicationId: 'com.example.app', minSdk: 24, targetSdk: 34, versionCode: 3, versionName: '1.2'), buildTypes: [new Variant(name: 'debug'), new Variant(name: 'release', minifyEnabled: true), new Variant(name: 'staging')], productFlavors: [new Variant(name: 'full'), new Variant(name: 'demo')]))
 dependencies {{
     implementation project(':lib')
     implementation 'com.google.android.material:material:1.12.0'
@@ -648,10 +649,16 @@ dependencies {{
                 "app/src/main/res/values/strings.xml",
                 "<resources/>".to_owned(),
             ),
+            ("app/src/main/assets/fonts/a.txt", "a".to_owned()),
+            (
+                "app/src/debug/AndroidManifest.xml",
+                "<manifest/>".to_owned(),
+            ),
             ("app/src/main/java/a/Main.java", "package a;".to_owned()),
             ("app/src/main/kotlin/b/Screen.kt", "package b".to_owned()),
             ("app/src/test/java/a/MainTest.java", "package a;".to_owned()),
             ("lib/build.gradle", lib),
+            ("lib/src/main/assets/b.txt", "b".to_owned()),
             (
                 "lib/src/main/res/values/strings.xml",
                 "<resources/>".to_owned(),
@@ -685,15 +692,17 @@ android_resources(
 android_apk(
     name = "app_apk",
     app_id = "com.example.app",
+    assets = glob(["src/main/assets/**"]),
+    assets_dir = "src/main/assets",
     custom_package = "com.example.app",
     manifest = "src/main/AndroidManifest.xml",
     manifest_values = {
-        "minSdkVersion": "31",
+        "minSdkVersion": "24",
         "targetSdkVersion": "34",
         "versionCode": "3",
         "versionName": "1.2",
     },
-    min_os = {"android": "31"},
+    min_os = {"android": "24"},
     deps = [
         ":resources",
         "//lib:resources",
@@ -703,11 +712,32 @@ android_apk(
 )
 "#
         );
+        assert!(imported.files["lib/BUILD.bazel"].contains("assets_dir"));
         assert_eq!(
             unmoved(&imported),
             [
-                "app/build.gradle: minSdk 24 became 31 in android_apk, its lowest; the APK does not install on older devices",
+                "app/build.gradle: app/src/debug was not imported; the targets hold src/main only",
+                "app/build.gradle: buildTypes release, staging were not imported; the targets have none of their settings",
+                "app/build.gradle: productFlavors demo, full were not imported; the targets hold defaultConfig and src/main only",
             ]
+        );
+    }
+
+    #[test]
+    fn an_android_app_below_the_lowest_min_sdk_fails() {
+        let error = run(&[(
+            "build.gradle",
+            "plugins { id 'java-library' }
+class Defaults { String applicationId; Integer minSdk }
+class Android { String namespace; Defaults defaultConfig }
+extensions.add('android', new Android(namespace: 'a.b', defaultConfig: new Defaults(applicationId: 'a.b', minSdk: 19)))
+"
+            .to_owned(),
+        ), ("src/main/AndroidManifest.xml", "<manifest/>".to_owned())])
+        .expect_err("too old");
+        assert_eq!(
+            error,
+            "build.gradle: minSdk 19 is below 21, the lowest android_apk takes. Set minSdk = 21, which drops devices with an older API level, then run this again"
         );
     }
 

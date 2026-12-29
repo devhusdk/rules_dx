@@ -41,8 +41,10 @@ pub(crate) struct Project {
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct Android {
     pub(crate) application_id: Option<String>,
+    pub(crate) build_types: Vec<String>,
     pub(crate) min_sdk: Option<u32>,
     pub(crate) namespace: String,
+    pub(crate) product_flavors: Vec<String>,
     pub(crate) target_sdk: Option<u32>,
     pub(crate) version_code: Option<u64>,
     pub(crate) version_name: Option<String>,
@@ -58,6 +60,7 @@ pub(crate) struct Library {
     pub(crate) group: String,
     pub(crate) line: Option<u32>,
     pub(crate) packaging: Option<String>,
+    pub(crate) pinned: bool,
     pub(crate) runtime: bool,
     pub(crate) test_runtime: bool,
     pub(crate) unresolved: Option<String>,

@@ -70,6 +70,21 @@ func dropStaleConfig(args language.GenerateArgs, existing *rule.Rule, want strin
 	}
 }
 
+func dropGoneBootstrap(args language.GenerateArgs, existing *rule.Rule, configured string) {
+	written := existing.AttrString(bootstrapAttr)
+	if written == "" || existing.ShouldKeep() || rule.ShouldKeep(existing.Attr(bootstrapAttr)) {
+		return
+	}
+	value, err := label.Parse(written)
+	if err != nil || value.Repo != "" {
+		return
+	}
+	file := path.Join(value.Abs("", args.Rel).Pkg, value.Name)
+	if file == configured && !common.IsFile(args.Config, file) && !common.RuleOutputs(args.File.Rules...)[value.Name] {
+		existing.DelAttr(bootstrapAttr)
+	}
+}
+
 func planConfig(args language.GenerateArgs, result *language.GenerateResult, rep common.Reporter) {
 	var existing *rule.Rule
 	if args.File != nil {
@@ -145,7 +160,11 @@ func planTest(args language.GenerateArgs, src, name string, rep common.Reporter)
 		dropStaleConfig(args, existing, want)
 	}
 	if _, configured := phpunitConfigOf(args.Config, args.Rel); configured {
-		_, err = readBootstrap(args.Config, args.Rel)
+		var file string
+		file, err = readBootstrap(args.Config, args.Rel)
+		if existing != nil && file != "" {
+			dropGoneBootstrap(args, existing, file)
+		}
 		return planned, err
 	}
 	if existing != nil && existing.Attr(bootstrapAttr) != nil {

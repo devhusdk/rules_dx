@@ -25,7 +25,6 @@ use dx_path::host::Os;
 use dx_plan::args::Invocation;
 use dx_plan::disk;
 use dx_plan::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
-use dx_plan::disk::WARN_BELOW_ENV;
 use dx_plan::reports;
 use dx_plan::reports::Destination;
 use dx_plan::resolve;
@@ -1277,7 +1276,7 @@ fn warn_low_disk(
     if dx_process::is_ci() {
         return Ok(());
     }
-    let below = disk::warn_below(env::var(WARN_BELOW_ENV).ok().as_deref());
+    let below = disk::warn_below(env::var(dx_env_vars::DISK_WARN_BELOW_BYTES).ok().as_deref());
     let Some((path, free)) =
         disk::low(&|item| runner.free_disk_bytes(item), workspace, argv, below)
     else {

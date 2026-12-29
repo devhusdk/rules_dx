@@ -1,4 +1,4 @@
-Upstream: held (f0rmiga/gcc-toolchain)
+Upstream: f0rmiga/gcc-toolchain#267
 Why: The glibc linker scripts `libc.so` and `libm.so` name their libraries relative to the sysroot; ld.bfd looks up an absolute name there only when the real path of the script is inside the sysroot, so a sandboxed rules_foreign_cc CMake build, whose sysroot is made of symlinks, failed to link
 diff --git a/toolchain/defs.bzl b/toolchain/defs.bzl
 --- a/toolchain/defs.bzl

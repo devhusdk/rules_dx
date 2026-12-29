@@ -1,5 +1,6 @@
 extern crate alloc;
 
+mod reference;
 mod resolve;
 mod settings_table_gen {
     include!(env!("DX_SETTINGS_TABLE_GEN"));
@@ -20,6 +21,8 @@ use dx_module_bazel::{
 };
 
 use crate::settings_table_gen::{DEFAULTS, SUPPORTED};
+
+pub use crate::reference::reference;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct FamilySelection {

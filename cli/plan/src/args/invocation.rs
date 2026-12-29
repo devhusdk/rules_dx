@@ -1,4 +1,5 @@
 use dx_output::{ColorMode, OutputMode, Threshold, dx_text_visible};
+use dx_path::pattern::names_every_package;
 use dx_process_core::bazel_prints::{KEEP_ACTION_OUTPUT, QUIET_EVENT_FILTERS};
 use dx_process_core::state_loss;
 
@@ -582,7 +583,7 @@ impl Invocation {
     #[must_use]
     #[inline]
     pub fn whole_repo(&self) -> bool {
-        self.targets.iter().all(|scope| scope == "//...")
+        self.targets.iter().all(|scope| names_every_package(scope))
     }
 
     fn whole_repo_tests(&self) -> Self {

@@ -52,13 +52,23 @@ func includePaths(pkg string, r *rule.Rule, headers []string) []string {
 	return paths
 }
 
+const stripIncludePrefix = "strip_include_prefix"
+
 func setIncludeRoot(file *rule.File, rel string, r *rule.Rule) {
-	parts := strings.Split(rel, "/")
-	at := slices.Index(parts, includeDir)
-	if at < 0 || r.Attr("hdrs") == nil || common.ExistingRule(file, r.Kind(), r.Name()) != nil {
+	root := includeRoot(rel)
+	if root == "" || r.Attr("hdrs") == nil || common.ExistingRule(file, r.Kind(), r.Name()) != nil {
 		return
 	}
-	r.SetAttr("strip_include_prefix", "/"+path.Join(parts[:at+1]...))
+	r.SetAttr(stripIncludePrefix, root)
+}
+
+func includeRoot(rel string) string {
+	parts := strings.Split(rel, "/")
+	at := slices.Index(parts, includeDir)
+	if at < 0 {
+		return ""
+	}
+	return "/" + path.Join(parts[:at+1]...)
 }
 
 var cppDeclarationRe = regexp.MustCompile(`(?m)^\s*(namespace(\s+[\w:]+)?\s*\{|template\s*<|class\s+\w+(\s+final)?\s*(\{|:[^;]*$))`)

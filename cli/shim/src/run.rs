@@ -15,7 +15,7 @@ use crate::recover;
 use dx_error::stdio;
 use dx_families::DX;
 use dx_module_bazel::release_url;
-use dx_output::defaults::{DX_OUTPUT_ENV, env_string};
+use dx_output::defaults::env_string;
 use dx_output::{OutputError, write_event};
 use dx_path::host::Os;
 use dx_process::rc::{self, BazelRcPolicy};
@@ -228,7 +228,7 @@ fn wants_json(args: &[OsString], env_get: &dyn Fn(&str) -> Option<String>, is_ci
     if is_ci || asks_version(args) || command(args).is_none_or(|name| name == "shim") {
         return false;
     }
-    env_string(env_get, DX_OUTPUT_ENV)
+    env_string(env_get, dx_env_vars::OUTPUT)
         .map_or_else(|| dx_process::is_agent(env_get), |value| value == "json")
 }
 

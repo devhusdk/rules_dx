@@ -1315,3 +1315,25 @@ func TestUnreadableParentPackageIsAnError(t *testing.T) {
 	}
 	fixture.WantErrors(t, common.Messages(common.Errors.Take()), "python: pkg: read __init__.py: ")
 }
+
+func TestGenerateDropsDepsOfIgnoredImportWhoseSourcesAreGone(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "pkg", "tests")
+	regular := treetest.Write(t, dir, map[string]string{"test_foo.py": "import foo\n"})
+	treetest.Write(t, filepath.Join(root, "pkg"), map[string]string{
+		"here.py":     "",
+		"BUILD.bazel": "python_library(name = \"here\", srcs = [\"here.py\"])\npython_library(name = \"gone\", srcs = [\"gone.py\"])\n",
+	})
+	file, err := rule.LoadData("BUILD.bazel", "pkg/tests", []byte("# gazelle:dx_ignore_import python foo\npython_test(\n    name = \"test_foo\",\n    srcs = [\"test_foo.py\"],\n    deps = [\"//pkg:gone\", \"//pkg:here\"],\n)\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := newLang()
+	cfg := &config.Config{RepoRoot: root, RepoName: "workspace", ValidBuildFileNames: config.DefaultValidBuildFileNames, Exts: map[string]any{}}
+	l.Configure(cfg, "pkg/tests", file)
+	result := l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: dir, Rel: "pkg/tests", RegularFiles: regular, File: file})
+	merger.MergeFile(file, result.Empty, result.Gen, merger.PostResolve, pythonKinds, nil)
+	if got, want := file.Rules[0].AttrStrings("deps"), []string{"//pkg:here"}; !slices.Equal(got, want) {
+		t.Errorf("deps = %q, want %q", got, want)
+	}
+}

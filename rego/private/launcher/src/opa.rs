@@ -12,6 +12,8 @@ use dx_path_resolve::Resolver;
 use dx_process_core::capture::{Captured, run_captured};
 use serde_json::Value;
 
+use crate::bench;
+
 pub(crate) const MANIFEST_ENV: &str = "DX_REGO_TEST_MANIFEST";
 const COVERAGE_ENV: &str = "DX_REGO_TEST_COVERAGE";
 
@@ -22,6 +24,7 @@ pub(crate) struct Descriptor {
     pub files: Vec<(String, String)>,
     pub opa: String,
     pub v0_compatible: bool,
+    pub bench: bool,
 }
 
 #[derive(Debug)]
@@ -40,6 +43,7 @@ pub(crate) fn parse(text: &str) -> io::Result<Descriptor> {
     let mut files: Vec<(String, String)> = Vec::new();
     let mut dests: BTreeSet<&str> = BTreeSet::new();
     let mut v0_compatible = false;
+    let mut bench = false;
     for line in text.lines().filter(|line| !line.is_empty()) {
         if let Some(value) = line.strip_prefix("opa=") {
             if value.is_empty() || opa_name.is_some() {
@@ -48,6 +52,8 @@ pub(crate) fn parse(text: &str) -> io::Result<Descriptor> {
             opa_name = Some(value.to_owned());
         } else if line == "v0_compatible" {
             v0_compatible = true;
+        } else if line == "bench" {
+            bench = true;
         } else if let Some(value) = line.strip_prefix("file=") {
             let (key, dest) = value
                 .split_once('\t')
@@ -72,6 +78,7 @@ pub(crate) fn parse(text: &str) -> io::Result<Descriptor> {
         files,
         opa,
         v0_compatible,
+        bench,
     })
 }
 
@@ -119,6 +126,18 @@ pub(crate) fn coverage_args(
     args.retain(|arg| arg != "-v");
     args.truncate(args.len().saturating_sub(1));
     args.extend(["--coverage", "--format=json", "."].map(str::to_owned));
+    args
+}
+
+pub(crate) fn bench_args(
+    v0_compatible: bool,
+    test_only: Option<&str>,
+    user_args: &[String],
+) -> Vec<String> {
+    let mut args = opa_args(v0_compatible, test_only, user_args);
+    args.retain(|arg| arg != "-v");
+    args.truncate(args.len().saturating_sub(1));
+    args.extend(["--bench", "--count=5", "--format=json", "."].map(str::to_owned));
     args
 }
 
@@ -204,6 +223,7 @@ pub(crate) fn run(
     test_only: Option<&str>,
     scratch: &Path,
     coverage_dir: Option<&Path>,
+    bench_dir: Option<&Path>,
 ) -> io::Result<Outcome> {
     let manifest = resolver.lookup(manifest_key)?;
     let descriptor = parse(&fs::read_to_string(&manifest)?)?;
@@ -225,6 +245,17 @@ pub(crate) fn run(
         )
         .map_err(|error| bad(error.to_string()))
     };
+    if let Some(bench_dir) = bench_dir.filter(|_| descriptor.bench) {
+        let measured = outcome(&opa(bench_args(
+            descriptor.v0_compatible,
+            test_only,
+            user_args,
+        ))?);
+        if measured.code == 0 {
+            bench::write(&measured.stdout, bench_dir)?;
+        }
+        return Ok(measured);
+    }
     let mut result = outcome(&opa(opa_args(
         descriptor.v0_compatible,
         test_only,
@@ -269,6 +300,12 @@ pub(crate) fn run_from_env() -> io::Result<u8> {
         .and_then(|_| env::var_os("COVERAGE_DIR"))
         .filter(|dir| !dir.is_empty())
         .map(PathBuf::from);
+    let bench_dir = env::var_os("DX_BENCH")
+        .is_some_and(|value| value == "1")
+        .then(|| env::var_os("TEST_UNDECLARED_OUTPUTS_DIR"))
+        .flatten()
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from);
     let mut temporary = None;
     let scratch = if let Some(dir) = env::var_os("TEST_TMPDIR") {
         PathBuf::from(dir)
@@ -291,6 +328,7 @@ pub(crate) fn run_from_env() -> io::Result<u8> {
         test_only.as_deref(),
         &scratch,
         coverage_dir.as_deref(),
+        bench_dir.as_deref(),
     );
     drop(temporary);
     let outcome = result?;

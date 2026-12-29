@@ -82,7 +82,8 @@ impl PnpmStamp {
             if content.as_deref().is_some_and(|bytes| hooked(label, bytes)) {
                 return None;
             }
-            let digest = content.map_or_else(|| "-".to_owned(), |bytes| dx_digest::sha256_hex(&bytes));
+            let digest =
+                content.map_or_else(|| "-".to_owned(), |bytes| dx_digest::sha256_hex(&bytes));
             text.push('\n');
             text.push_str(label);
             text.push(' ');

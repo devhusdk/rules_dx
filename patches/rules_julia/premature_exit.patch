@@ -1,4 +1,4 @@
-Upstream: held (periareon/rules_julia)
+Upstream: periareon/rules_julia#89, held (periareon/rules_julia)
 Why: a julia_test that ends its process with status 0 inside a test set passes, although the failures of the test set are only reported at its end. The file that Bazel names in `TEST_PREMATURE_EXIT_FILE` exists from the first test set to an exit outside every test set. `//julia/tests/conformance:premature_exit_test` and its siblings check it
 --- a/julia/private/RulesJuliaInit.jl
 +++ b/julia/private/RulesJuliaInit.jl

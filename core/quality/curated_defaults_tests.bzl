@@ -45,6 +45,24 @@ def _off_without_collision(tools):
         if "collides_with" not in record
     ]
 
+def _unread_overrides(table):
+    cells = [[cell.strip() for cell in line.split("|")[1:-1]] for line in table[2:]]
+    return [
+        (row[0], written)
+        for row in cells
+        for written in row[3].split(", ")
+        if written != "none" and written not in row[1].split(", ")
+    ]
+
+def _unnamed_defaults(table):
+    rows = {line.split("|")[1].strip(): line for line in table[2:]}
+    return [
+        (family, tool)
+        for family, entry in CURATED_DEFAULTS.items()
+        for tool in entry["format"] + entry["lint"] + entry["typecheck"]
+        if "`%s`" % tool not in rows.get("`%s`" % family, "")
+    ]
+
 def curated_defaults_unit_tests(name):
     starlark_test(
         name = name,
@@ -85,19 +103,9 @@ def curated_defaults_unit_tests(name):
                 ],
             ),
             expect_equal(
-                "the config table lists only files dx reads and copies dx can write",
-                [
-                    row
-                    for row in tool_config_table()
-                    if row.startswith(("| `ast_grep` ", "| `clippy` ", "| `eslint` ", "| `ruff` ", "| `tsc` "))
-                ],
-                [
-                    "| `ast_grep` | none | `*.yml` | none |",
-                    "| `clippy` | `.clippy.toml`, `clippy.toml` | none | none |",
-                    "| `eslint` | `eslint.config.js`, `eslint.config.mjs`, `eslint.config.cjs` | `*.js`, `*.mjs`, `*.cjs` | `eslint.config.mjs` |",
-                    "| `ruff` | `.ruff.toml`, `ruff.toml` | `*.toml` | `ruff.toml` |",
-                    "| `tsc` | none | none | none |",
-                ],
+                "dx config override writes only files that the config table lists as read",
+                _unread_overrides(tool_config_table()),
+                [],
             ),
             expect_equal(
                 "the default tools table has one row per curated family",
@@ -105,9 +113,9 @@ def curated_defaults_unit_tests(name):
                 2 + len(CURATED_DEFAULTS),
             ),
             expect_equal(
-                "the default tools table names each tool",
-                [row for row in default_tools_table() if row.startswith("| `core` ")],
-                ["| `core` | `yamlfmt` | `actionlint`, `ast_grep`, `typos`, `zizmor` | `schema_check` |"],
+                "the default tools table names every default tool in the row of its family",
+                _unnamed_defaults(default_tools_table()),
+                [],
             ),
         ],
     )

@@ -1,4 +1,4 @@
-Upstream: held (tamasfe/taplo)
+Upstream: tamasfe/taplo#911
 Why: Taplo 0.10.0 calls `exit` right after it logs, while tokio still writes the last log lines on another thread, so `taplo lint` and `taplo format --check` lose findings. The patch flushes each log line.
 --- a/src/log.rs
 +++ b/src/log.rs

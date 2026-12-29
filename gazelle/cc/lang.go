@@ -54,7 +54,7 @@ var ccKinds = map[string]rule.KindInfo{
 	LibraryKind:   libraryKindInfo(),
 	QtLibraryKind: qtLibraryKindInfo(),
 	TestKind:      common.LibraryKindInfo(),
-	QtTestKind:    common.LibraryKindInfo("modules", mocSrcs),
+	QtTestKind:    common.LibraryKindInfo("modules", mocSrcs, mocHdrs),
 	BinaryKind:    common.LibraryKindInfo(),
 	BenchKind:     common.LibraryKindInfo(),
 	QtBinaryKind:  common.LibraryKindInfo("modules", mocSrcs),
@@ -102,6 +102,7 @@ type ccLang struct {
 	*common.SingleLang
 	sourceIncludes map[label.Label][]string
 	undeclared     map[string]string
+	removed        []label.Label
 }
 
 func (l *ccLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
@@ -113,6 +114,7 @@ func (l *ccLang) GenerateRules(args language.GenerateArgs) language.GenerateResu
 	}
 	result := l.SingleLang.GenerateRules(args)
 	l.noteUndeclaredModules(args)
+	l.noteRemoved(args, result)
 	settleOwnHeaders(args, result, l)
 	return result
 }
@@ -144,6 +146,49 @@ func (l *ccLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Remot
 		raw = set
 	}
 	l.SingleLang.Resolve(c, ix, rc, r, raw, from)
+	l.dropRemoved(r, from)
+}
+
+func (l *ccLang) noteRemoved(args language.GenerateArgs, result language.GenerateResult) {
+	repo := ""
+	if args.Config != nil {
+		repo = args.Config.RepoName
+	}
+	for _, gone := range result.Empty {
+		existing := common.ExistingRule(args.File, gone.Kind(), gone.Name())
+		if existing == nil || existing.ShouldKeep() || slices.ContainsFunc(result.Gen, func(r *rule.Rule) bool { return r.Name() == gone.Name() }) {
+			continue
+		}
+		l.removed = append(l.removed, label.New(repo, args.Rel, gone.Name()))
+	}
+	if args.File == nil || len(l.removed) == 0 {
+		return
+	}
+	for _, r := range slices.Concat(args.File.Rules, result.Gen) {
+		if _, ours := ccKinds[r.Kind()]; ours && !r.ShouldKeep() && r.Attr("deps") != nil && !rule.ShouldKeep(r.Attr("deps")) {
+			l.dropRemoved(r, label.New(repo, args.Rel, r.Name()))
+		}
+	}
+}
+
+func (l *ccLang) dropRemoved(r *rule.Rule, from label.Label) {
+	deps, listed := r.Attr("deps").(*build.ListExpr)
+	if !listed {
+		return
+	}
+	left := slices.DeleteFunc(slices.Clone(deps.List), func(dep build.Expr) bool {
+		written, ok := dep.(*build.StringExpr)
+		return ok && !rule.ShouldKeep(dep) && slices.Contains(l.removed, common.CanonicalLabel(from, written.Value))
+	})
+	switch {
+	case len(left) == len(deps.List):
+	case len(left) == 0:
+		r.DelAttr("deps")
+	default:
+		kept := *deps
+		kept.List = left
+		r.SetAttr("deps", &kept)
+	}
 }
 
 func hasMain(dep label.Label) bool { return strings.Contains(dep.Name, "main") }
@@ -483,6 +528,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 	if scanErr != nil {
 		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, scanErr)
 	}
+	dropGoneIncludeRoots(args)
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
@@ -560,7 +606,8 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 			IsSource: func(name string) bool { return IsSource(name) && (qt.isTest(name) || isGone(args, name)) },
 			Name:     func(src string) (string, error) { return common.SnakeName(src, SupportedSrcExts) },
 		},
-		Wrap: common.WrapImportSet,
+		Stale: lostProgramSource(args),
+		Wrap:  common.WrapImportSet,
 	}, rep)
 }
 
@@ -571,4 +618,39 @@ func init() {
 
 func isGone(args language.GenerateArgs, name string) bool {
 	return !slices.Contains(args.RegularFiles, name) && !slices.Contains(args.GenFiles, name)
+}
+
+func dropGoneIncludeRoots(args language.GenerateArgs) {
+	root := includeRoot(args.Rel)
+	if args.File == nil || root == "" {
+		return
+	}
+	entries := common.NewEntries(args, ccKinds)
+	for _, r := range args.File.Rules {
+		library := r.Kind() == LibraryKind || r.Kind() == QtLibraryKind
+		if library && r.AttrString(stripIncludePrefix) == root && !rule.ShouldKeep(r.Attr(stripIncludePrefix)) &&
+			entries.AllGone(r, headerAttrs, func(string) bool { return true }) {
+			r.DelAttr(stripIncludePrefix)
+		}
+	}
+}
+
+func lostProgramSource(args language.GenerateArgs) func(*rule.Rule) bool {
+	entries := common.NewEntries(args, ccKinds)
+	return func(r *rule.Rule) bool {
+		if !leafKinds[r.Kind()] || r.Kind() == common.NodeAddonKind {
+			return false
+		}
+		named := slices.ContainsFunc(r.AttrStrings(sourcesField), func(src string) bool {
+			if !IsSource(src) {
+				return false
+			}
+			name, err := common.SnakeName(src, SupportedSrcExts)
+			if r.Kind() == BinaryKind || r.Kind() == QtBinaryKind {
+				return err == nil && (r.Name() == name || r.Name() == common.BinaryName(name))
+			}
+			return err == nil && r.Name() == name
+		})
+		return named && entries.AllGone(r, []string{sourcesField}, IsSource) && entries.Unedited(r)
+	}
 }

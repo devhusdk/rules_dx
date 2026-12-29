@@ -949,3 +949,15 @@ func TestGenerateRejectsTestsBesideProductionCode(t *testing.T) {
 		})
 	}
 }
+
+func TestDeletedPHPUnitBootstrapIsDropped(t *testing.T) {
+	const build = "php_test(\n    name = \"a_test\",\n    srcs = [\"ATest.php\"],\n    bootstrap = \"bootstrap.php\",\n    config = \"//pkg:phpunit_config\",\n)\n"
+	fixture.RerunAt(t, NewLanguage, "pkg/tests", build,
+		fixture.Step{Write: map[string]string{
+			"../phpunit.xml": `<phpunit bootstrap="tests/bootstrap.php"/>`,
+			"bootstrap.php":  "<?php\n",
+			"ATest.php":      "<?php\nclass ATest extends PHPUnit\\Framework\\TestCase {}\n",
+		}, Want: map[string]string{"a_test.bootstrap": `"bootstrap.php"`}},
+		fixture.Step{Remove: []string{"bootstrap.php"}, Want: map[string]string{"a_test": TestKind, "a_test.bootstrap": ""}},
+	)
+}

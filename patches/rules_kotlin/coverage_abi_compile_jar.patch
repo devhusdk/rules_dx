@@ -1,0 +1,13 @@
+Upstream: held (bazel-contrib/rules_kotlin)
+Why: Under coverage the compile jar was the JaCoCo-instrumented class jar, and kotlinc fails to inline a function from it with "Illegal LDC constant $jacocoData"
+--- a/kotlin/internal/jvm/compile.bzl	2026-12-29 17:06:33.596940333 +0000
++++ b/kotlin/internal/jvm/compile.bzl	2026-12-29 17:06:33.602913485 +0000
+@@ -1006,7 +1006,7 @@
+     kt_runtime_jar = None
+     if has_kt_sources:
+         kt_runtime_jar = ctx.actions.declare_file(ctx.label.name + "-kt.jar")
+-        if not "kt_abi_plugin_incompatible" in ctx.attr.tags and toolchains.kt.experimental_use_abi_jars == True:
++        if not "kt_abi_plugin_incompatible" in ctx.attr.tags and (toolchains.kt.experimental_use_abi_jars or ctx.coverage_instrumented()):
+             kt_compile_jar = ctx.actions.declare_file(ctx.label.name + "-kt.abi.jar")
+             kt_action_outputs = {
+                 "abi_jar": kt_compile_jar,

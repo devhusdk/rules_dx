@@ -63,23 +63,23 @@ explicit = true
 name = "my-app"
 HEAD
 dependencies = [
-    "fork @ git+https://github.com/a/fork.git@main",
-    "priv<2,>=1",
-    'pywin32 ; sys_platform == "win32"',
-    "requests[socks]<3.0,>=2.28",
+  "fork @ git+https://github.com/a/fork.git@main",
+  "priv<2,>=1",
+  'pywin32 ; sys_platform == "win32"',
+  "requests[socks]<3.0,>=2.28",
 ]
 
 [project.optional-dependencies]
 pg = [
-    "psycopg2<3.0,>=2.9",
+  "psycopg2<3.0,>=2.9",
 ]
 
 [dependency-groups]
 dev = [
-    "black<23,>=22",
+  "black<23,>=22",
 ]
 docs = [
-    "sphinx<5.2,>=5.1",
+  "sphinx<5.2,>=5.1",
 ]
 "#,
             unmoved: &[
@@ -108,12 +108,12 @@ name = "app"
 version = "2"
 requires-python = ">=3.12"
 dependencies = [
-    "requests",
+  "requests",
 ]
 
 [dependency-groups]
 test = [
-    "pytest>=8",
+  "pytest>=8",
 ]
 
 [[tool.uv.index]]
@@ -143,14 +143,14 @@ python_version = "3.9"
 name = "workspace"
 HEAD
 dependencies = [
-    'django[argon2]>=4 ; sys_platform == "win32"',
-    "flask",
-    "tool @ git+https://github.com/a/tool@v1",
+  'django[argon2]>=4 ; sys_platform == "win32"',
+  "flask",
+  "tool @ git+https://github.com/a/tool@v1",
 ]
 
 [dependency-groups]
 dev = [
-    "pytest==8.0",
+  "pytest==8.0",
 ]
 "#,
             unmoved: &["Pipfile: Python ==3.9.*; dx runs Python PINNED"],
@@ -168,22 +168,22 @@ dev = [
 name = "workspace"
 HEAD
 dependencies = [
-    "bee @ git+https://github.com/a/bee.git@v1",
-    "flask==2.0",
-    "numpy>=1.2",
+  "bee @ git+https://github.com/a/bee.git@v1",
+  "flask==2.0",
+  "numpy>=1.2",
 ]
 
 [dependency-groups]
 dev = [
-    "ruff",
+  "ruff",
 ]
 test = [
-    "pytest",
+  "pytest",
 ]
 
 [tool.uv]
 constraint-dependencies = [
-    "six<2",
+  "six<2",
 ]
 
 [[tool.uv.index]]
@@ -207,14 +207,14 @@ default = true
 name = "workspace"
 HEAD
 dependencies = [
-    "flask",
+  "flask",
 ]
 
 [tool.uv]
 constraint-dependencies = [
-    "attrs==1",
-    "cffi<2",
-    "flask==2.0",
+  "attrs==1",
+  "cffi<2",
+  "flask==2.0",
 ]
 "#,
             unmoved: &[],
@@ -244,21 +244,21 @@ setup(
 name = "fast"
 HEAD
 dependencies = [
-    'pywin32 ; sys_platform == "win32"',
-    "requests>=2",
+  'pywin32 ; sys_platform == "win32"',
+  "requests>=2",
 ]
 
 [project.optional-dependencies]
 all = [
-    "pytest",
+  "pytest",
 ]
 dev = [
-    "pytest",
+  "pytest",
 ]
 
 [dependency-groups]
 build = [
-    "cffi",
+  "cffi",
 ]
 "#,
             unmoved: &[
@@ -274,12 +274,12 @@ build = [
 name = "conf"
 HEAD
 dependencies = [
-    "attrs>1",
+  "attrs>1",
 ]
 
 [project.optional-dependencies]
 test = [
-    "pytest",
+  "pytest",
 ]
 "#,
             unmoved: &[],
@@ -293,7 +293,7 @@ test = [
 name = "workspace"
 HEAD
 dependencies = [
-    "flask==1",
+  "flask==1",
 ]
 "#,
             unmoved: &[
@@ -309,13 +309,13 @@ dependencies = [
 name = "workspace"
 HEAD
 dependencies = [
-    "flask",
-    "rich[jupyter]>=1",
+  "flask",
+  "rich[jupyter]>=1",
 ]
 
 [dependency-groups]
 test = [
-    "pytest",
+  "pytest",
 ]
 "#,
             unmoved: &[
@@ -347,11 +347,11 @@ name = "root"
 version = "1"
 requires-python = ">=3.12"
 dependencies = [
-    "attrs[yaml]",
-    "click",
-    "flask",
-    "rich",
-    "six~=1.0",
+  "attrs[yaml]",
+  "click",
+  "flask",
+  "rich",
+  "six~=1.0",
 ]
 
 [tool.setuptools.dynamic]
@@ -539,7 +539,7 @@ dependencies = { file = ["deps.txt"] }
         );
         assert_eq!(
             imported.manifest,
-            "[project]\nname = \"workspace\"\nHEAD\ndependencies = []\n\n[dependency-groups]\nads = [\n    \"newer==1.0\",\n]\nshared = [\n    \"kept\",\n    \"older==1.0\",\n]\n\n[tool.uv]\nconflicts = [[{ group = \"shared\" }, { group = \"ads\" }]]\n\n[tool.dx.dep-group-folders]\nshared = [\"src/Shop_Help\", \"src/mail\"]\nads = [\"src/ads\"]\n"
+            "[project]\nname = \"workspace\"\nHEAD\ndependencies = []\n\n[dependency-groups]\nads = [\n  \"newer==1.0\",\n]\nshared = [\n  \"kept\",\n  \"older==1.0\",\n]\n\n[tool.uv]\nconflicts = [[{ group = \"shared\" }, { group = \"ads\" }]]\n\n[tool.dx.dep-group-folders]\nshared = [\"src/Shop_Help\", \"src/mail\"]\nads = [\"src/ads\"]\n"
                 .replace("HEAD\n", HEAD)
         );
         let lock: toml_edit::DocumentMut = imported.extra.get("uv.lock").unwrap().parse().unwrap();

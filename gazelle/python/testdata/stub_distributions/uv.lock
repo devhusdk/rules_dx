@@ -1,0 +1,43 @@
+version = 1
+
+[[package]]
+name = "root"
+version = "0.0.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "django" },
+    { name = "requests" },
+    { name = "six" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "django-stubs" },
+    { name = "types-requests" },
+]
+server = [
+    { name = "types-requests" },
+]
+
+[[package]]
+name = "django"
+version = "5.2"
+
+[[package]]
+name = "django-stubs"
+version = "5.2"
+dependencies = [
+    { name = "django" },
+]
+
+[[package]]
+name = "requests"
+version = "2.32.0"
+
+[[package]]
+name = "six"
+version = "1.17.0"
+
+[[package]]
+name = "types-requests"
+version = "2.32.0"

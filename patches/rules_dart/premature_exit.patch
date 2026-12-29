@@ -1,4 +1,4 @@
-Upstream: held (aran/rules_dart)
+Upstream: aran/rules_dart#22
 Why: `exit(0)` in a test of `package:test` ends the VM of the runner with status 0, so the target passed and earlier failures were lost. Under Bazel, which sets `TEST_PREMATURE_EXIT_FILE`, a run that claims to pass or to have no tests, but whose JSON report has no `done` event, now fails. A test with a plain `main` keeps its status. `//dart/tests/conformance:premature_exit_0_test` and `:premature_exit_79_test` check it
 --- a/dart/private/tools/test_runner.dart
 +++ b/dart/private/tools/test_runner.dart

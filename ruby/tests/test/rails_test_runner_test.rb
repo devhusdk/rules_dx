@@ -49,6 +49,24 @@ class RailsTestRunnerTest < Minitest::Test
     assert_equal ["1", File.join(app, "app/greeting.rb")], output.split
   end
 
+  def test_an_app_without_tests_fails
+    root = File.join(ENV.fetch("TEST_TMPDIR"), "empty")
+    app = File.join(root, "source")
+    write(app, "config/application.rb", "")
+    write(root, "stub/rails/all.rb", "")
+    env = {
+      "DX_RAILS_ROOT" => app,
+      "RUBYOPT" => "-r#{File.expand_path(ENV.fetch('NO_TESTS'))}",
+      "TEST_TMPDIR" => root,
+    }
+
+    command = [env, RbConfig.ruby, "-I", File.join(root, "stub"), File.expand_path(ENV.fetch("RUNNER"))]
+    output = IO.popen(command, err: %i[child out], &:read)
+
+    refute Process.last_status.success?, output
+    assert_match "contains no tests", output
+  end
+
   private
 
   def write(root, path, text)

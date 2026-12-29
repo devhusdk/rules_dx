@@ -77,6 +77,11 @@ mod tests {
             ),
             (vec![own], "a:b", Some(vec![own])),
             (
+                vec![central[0], "https://repo1.maven.org/maven2", own],
+                "a:b",
+                Some(vec![own]),
+            ),
+            (
                 vec![own],
                 "androidx.core:core",
                 Some(vec![own, "https://maven.google.com/"]),

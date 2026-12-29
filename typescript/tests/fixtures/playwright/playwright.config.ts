@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
 	testDir: ".",
-	testMatch: "*.spec.ts",
+	testMatch: "*.test.ts",
 	use: {
 		baseURL: process.env.DX_PLAYWRIGHT_URL,
 		screenshot: "only-on-failure",

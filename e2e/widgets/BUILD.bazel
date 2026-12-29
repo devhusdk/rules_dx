@@ -16,7 +16,7 @@ javascript_library(
 javascript_test(
     name = "widgets_test",
     size = "small",
-    srcs = ["widgets_test.js"],
+    srcs = ["widgets.test.js"],
     config = "jest.config.cjs",
     data = [":widgets"],
     node_options = ["--experimental-vm-modules"],

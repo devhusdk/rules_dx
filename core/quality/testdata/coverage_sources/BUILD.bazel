@@ -166,8 +166,8 @@ typescript_library(
 typescript_test(
     name = "ts_probe_test",
     size = "small",
-    srcs = ["ts_probe_test.mts"],
-    main = "ts_probe_test.mjs",
+    srcs = ["ts_probe.test.mts"],
+    main = "ts_probe.test.mjs",
     runner = "node",
     tsconfig = _TSCONFIG,
     deps = [":ts_probe"],
@@ -198,13 +198,13 @@ javascript_binary(
 javascript_test(
     name = "js_node_probe_test",
     size = "small",
-    srcs = ["js_node_probe_test.cjs"],
+    srcs = ["js_node_probe.test.cjs"],
     data = [
         ":js_probe",
         ":js_program",
         ":js_support",
     ],
-    main = "js_node_probe_test.cjs",
+    main = "js_node_probe.test.cjs",
     runner = "node",
 )
 
@@ -236,9 +236,9 @@ javascript_test(
 javascript_test(
     name = "js_ts_probe_test",
     size = "small",
-    srcs = ["js_ts_probe_test.mjs"],
+    srcs = ["js_ts_probe.test.mjs"],
     data = [":ts_probe"],
-    main = "js_ts_probe_test.mjs",
+    main = "js_ts_probe.test.mjs",
     runner = "node",
 )
 

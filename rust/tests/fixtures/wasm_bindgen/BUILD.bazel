@@ -179,9 +179,9 @@ javascript_wasm_bindgen_library(
 
 javascript_test(
     name = "wasm_node_test",
-    srcs = ["wasm_node_test.js"],
+    srcs = ["wasm_node.test.js"],
     data = [":wasm_hello_web_js"],
-    main = "wasm_node_test.js",
+    main = "wasm_node.test.js",
     package_json = "//:package_json",
     runner = "node",
 )

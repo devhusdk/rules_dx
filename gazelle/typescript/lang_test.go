@@ -32,12 +32,12 @@ func generateFixture(t *testing.T, files map[string]string, regular []string) la
 }
 
 func TestGenerateSourceOnlyPackage(t *testing.T) {
-	regular := []string{"demo.ts", "helper.tsx", "helper_test.mts", "notes.txt", "widget.d.ts", "orphan.d.mts"}
+	regular := []string{"demo.ts", "helper.tsx", "helper.test.mts", "notes.txt", "widget.d.ts", "orphan.d.mts"}
 	result := generateFixture(t, map[string]string{
 		"package.json":             jestManifest,
 		"pkg/demo/demo.ts":         "import helper from \"./helper.tsx\";\nimport fs from \"fs\";\n",
 		"pkg/demo/helper.tsx":      "export const suffix = (t: string) => t;\n",
-		"pkg/demo/helper_test.mts": "import helper from \"./helper.tsx\";\n",
+		"pkg/demo/helper.test.mts": "import helper from \"./helper.tsx\";\n",
 		"pkg/demo/notes.txt":       "not a source\n",
 		"pkg/demo/widget.d.ts":     "export declare const x: number;\n",
 		"pkg/demo/orphan.d.mts":    "export declare const y: number;\n",
@@ -69,7 +69,7 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 		t.Errorf("demo srcs = %q", got)
 	}
 	test := result.Gen[testIdx]
-	if got := strings.Join(test.AttrStrings("srcs"), ","); got != "helper_test.mts" {
+	if got := strings.Join(test.AttrStrings("srcs"), ","); got != "helper.test.mts" {
 		t.Errorf("test srcs = %q", got)
 	}
 	for _, attr := range []string{"node_modules", "package_json"} {
@@ -166,8 +166,8 @@ func TestGenerateEntryBinary(t *testing.T) {
 		"package.json":            jestManifest,
 		"pkg/demo/main.ts":        "import helper from \"./helper\";\nconsole.log(helper(\"x\"));\n",
 		"pkg/demo/helper.ts":      "export function helper(name: string): string { return name; }\n",
-		"pkg/demo/helper_test.ts": "import helper from \"./helper\";\n",
-	}, []string{"main.ts", "helper.ts", "helper_test.ts"})
+		"pkg/demo/helper.test.ts": "import helper from \"./helper\";\n",
+	}, []string{"main.ts", "helper.ts", "helper.test.ts"})
 	if len(result.Gen) != len(result.Imports) {
 		t.Fatalf("generated %d rules and %d import sets, want aligned", len(result.Gen), len(result.Imports))
 	}
@@ -385,7 +385,7 @@ typescript_library(
 		{"through a third file", map[string]string{"a.ts": a, "b.ts": "import \"./c\";\n", "c.ts": b, "d.ts": b}, "", "a=a.ts,b.ts,c.ts d=d.ts"},
 		{"separate libraries", map[string]string{"a.ts": a, "b.ts": b}, perFile, "a=a.ts,b.ts"},
 		{"keeps the name of the group", map[string]string{"a.ts": a, "b.ts": "import \"./c\";\n", "c.ts": b}, grouped, "b=a.ts,b.ts,c.ts"},
-		{"test files stay apart", map[string]string{"a.ts": "import \"./a_test\";\n", "a_test.ts": b}, "", "a=a.ts"},
+		{"test files stay apart", map[string]string{"a.ts": "import \"./a.test\";\n", "a.test.ts": b}, "", "a=a.ts"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var got []string
@@ -411,7 +411,7 @@ func TestImportsIndexesNonTestOnly(t *testing.T) {
 		t.Errorf("imports = %+v", imports)
 	}
 	testRule := rule.NewRule(libraryKind, "demo_test")
-	testRule.SetAttr("srcs", []string{"demo_test.ts"})
+	testRule.SetAttr("srcs", []string{"demo.test.ts"})
 	if got := lang.Imports(&config.Config{}, testRule, nil); got != nil {
 		t.Errorf("test imports = %+v, want nil", got)
 	}
@@ -539,7 +539,7 @@ func TestImportsNonProjectKind(t *testing.T) {
 func TestGeneratePlainTestKeepsHandwrittenRunner(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "tsconfig.json", "{}\n")
-	fixture.Write(t, root, "pkg/demo/plain_test.ts", "import { test } from \"node:test\";\ntest(\"ok\", () => {});\n")
+	fixture.Write(t, root, "pkg/demo/plain.test.ts", "import { test } from \"node:test\";\ntest(\"ok\", () => {});\n")
 	file := rule.EmptyFile("BUILD.bazel", "pkg/demo")
 	file.Rules = append(file.Rules, nodeRunnerTest("plain_test"))
 	l := newLang()
@@ -547,7 +547,7 @@ func TestGeneratePlainTestKeepsHandwrittenRunner(t *testing.T) {
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          filepath.Join(root, "pkg", "demo"),
 		Rel:          "pkg/demo",
-		RegularFiles: []string{"plain_test.ts"},
+		RegularFiles: []string{"plain.test.ts"},
 		File:         file,
 	})
 	if len(l.Errors()) != 0 {
@@ -810,8 +810,8 @@ func TestGenerateTestPackageJSONFollowsRootManifest(t *testing.T) {
 	result := generateFixture(t, map[string]string{
 		"package.json":            "{\"type\": \"module\", \"devDependencies\": {\"jest-cli\": \"1\", \"jest-junit\": \"1\"}}\n",
 		"pkg/demo/helper.ts":      "export const helper = 1;\n",
-		"pkg/demo/helper_test.ts": "import { helper } from \"./helper\";\n",
-	}, []string{"helper.ts", "helper_test.ts"})
+		"pkg/demo/helper.test.ts": "import { helper } from \"./helper\";\n",
+	}, []string{"helper.ts", "helper.test.ts"})
 	var test *rule.Rule
 	for _, r := range result.Gen {
 		if r.Kind() == testKind {
@@ -954,7 +954,7 @@ func nodeRunnerTest(name string) *rule.Rule {
 func TestGenerateKeepsNodeRunnerTestWithoutSource(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "tsconfig.json", "{}\n")
-	fixture.Write(t, root, "pkg/demo/other_test.ts", "export {};\n")
+	fixture.Write(t, root, "pkg/demo/other.test.ts", "export {};\n")
 	file := rule.EmptyFile("BUILD.bazel", "pkg/demo")
 	file.Rules = append(file.Rules, nodeRunnerTest("gone_test"))
 	l := newLang()
@@ -962,7 +962,7 @@ func TestGenerateKeepsNodeRunnerTestWithoutSource(t *testing.T) {
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          filepath.Join(root, "pkg", "demo"),
 		Rel:          "pkg/demo",
-		RegularFiles: []string{"other_test.ts"},
+		RegularFiles: []string{"other.test.ts"},
 		File:         file,
 	})
 	for _, r := range result.Empty {
@@ -1035,8 +1035,8 @@ func TestGenerateNearestAncestorTSConfig(t *testing.T) {
 	fixture.Write(t, root, "tsconfig.json", "{}\n")
 	fixture.Write(t, root, "package.json", jestManifest)
 	fixture.Write(t, root, "a/b/lib.ts", "export const x = 1;\n")
-	fixture.Write(t, root, "a/b/lib_test.ts", "import { x } from \"./lib\";\n")
-	result, _ := generateAt(t, root, "a/b", "lib.ts", "lib_test.ts")
+	fixture.Write(t, root, "a/b/lib.test.ts", "import { x } from \"./lib\";\n")
+	result, _ := generateAt(t, root, "a/b", "lib.ts", "lib.test.ts")
 	for _, r := range result.Gen {
 		if r.Attr("tsconfig") != nil || r.Attr("declaration") != nil {
 			t.Errorf("%s writes the defaults tsconfig %v declaration %v", r.Name(), r.Attr("tsconfig"), r.Attr("declaration"))
@@ -1048,7 +1048,7 @@ func TestGenerateNearestAncestorTSConfig(t *testing.T) {
 		t.Errorf("binary of the root package = %v, want one without tsconfig", bin)
 	}
 	fixture.Write(t, root, "a/tsconfig.json", "{}\n")
-	nested, _ := generateAt(t, root, "a/b", "lib.ts", "lib_test.ts")
+	nested, _ := generateAt(t, root, "a/b", "lib.ts", "lib.test.ts")
 	if len(nested.Gen) != 2 {
 		t.Errorf("generated %v, want a library and a test", nested.Gen)
 	}
@@ -1201,7 +1201,7 @@ func TestGenerateWritesWhatTheConfigNeeds(t *testing.T) {
 		{"own config", "lib.ts", `{}`, `typescript_library(name = "lib", srcs = ["lib.ts"], tsconfig = "other.json")`, "", ""},
 		{"own extends", "lib.ts", `{}`, `typescript_library(name = "lib", srcs = ["lib.ts"], extends = "//cfg:base")`, "", ""},
 		{"program", "main.ts", `{}`, "", "False", ""},
-		{"test", "lib_test.ts", `{}`, "", "False", ""},
+		{"test", "lib.test.ts", `{}`, "", "False", ""},
 	} {
 		file := regenerate(t, map[string]string{tc.src: "import \"node:test\";\n", "tsconfig.json": tc.config, "base.json": isolated}, tc.build+"\n")
 		found := false

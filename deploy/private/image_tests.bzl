@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
-load(":image.bzl", "IMAGE_RUNTIME_LAYOUT", "app_entrypoint", "image_app_entrypoint", "image_app_runfile", "image_binary_name", "image_entrypoint", "image_main_error", "image_program_link", "image_runtime_dest")
+load(":image.bzl", "IMAGE_RUNTIME_LAYOUT", "app_entrypoint", "image_app_entrypoint", "image_app_runfile", "image_binary_name", "image_entrypoint", "image_main_error", "image_program_link", "image_runtime_dest", "image_sidecar_link")
 load(":image_checks.bzl", "image_owner_tags")
 load(":validate_image.bzl", "image_options_error")
 
@@ -43,6 +43,21 @@ def image_unit_tests(name):
                 "image_program_link links a runfile of another repository",
                 image_program_link("hello", "_main", "../tools/hello", "hello"),
                 ("hello.runfiles/tools/hello", "../../hello"),
+            ),
+            expect_equal(
+                "image_sidecar_link links a descriptor beside the program",
+                image_sidecar_link("hello", "_main", "app/hello_upstream.launch", {"app": True}),
+                ("hello_upstream.launch", "hello.runfiles/_main/app/hello_upstream.launch"),
+            ),
+            expect_equal(
+                "image_sidecar_link ignores a descriptor of another program",
+                image_sidecar_link("hello", "_main", "app/other.launch", {"app": True}),
+                None,
+            ),
+            expect_equal(
+                "image_sidecar_link ignores a file of the same name in another directory",
+                image_sidecar_link("hello", "_main", "lib/hello.luaentry", {"app": True}),
+                None,
             ),
             expect_equal(
                 "image_binary_name reads the target name",

@@ -51,7 +51,7 @@ class PackagedTest(unittest.TestCase):
     def test_pex_runs(self) -> None:
         """The pex holds the entrypoint, the library and the wheel."""
         (pex,) = located("PEX")
-        self.assertEqual(output([sys.executable, str(pex)]), EXPECTED)
+        assert output([sys.executable, str(pex)]) == EXPECTED
 
     def test_image_layers_run(self) -> None:
         """The layers unpacked over one root hold the whole application."""
@@ -60,7 +60,7 @@ class PackagedTest(unittest.TestCase):
             with tarfile.open(layer) as archive:
                 archive.extractall(root, filter="tar")
         (launcher,) = [path for path in root.iterdir() if path.is_file()]
-        self.assertEqual(output([str(launcher)]), EXPECTED)
+        assert output([str(launcher)]) == EXPECTED
 
 
 if __name__ == "__main__":

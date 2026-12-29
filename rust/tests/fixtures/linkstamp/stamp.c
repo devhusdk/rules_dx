@@ -1,8 +1,10 @@
+#include "stamped.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
-int dx_stamped_value(void);
-int dx_stamped_value(void) { return 42; }
+enum { kDxStampedValue = 42 };
+int dx_stamped_value(void) { return kDxStampedValue; }
 #ifdef __cplusplus
 }
 #endif

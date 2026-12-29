@@ -1,6 +1,7 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_nested_core::Case;
 use dx_nested_core::compose::Composed;
+use header_versions::HeaderVersions;
 use prebuilt_guard::{
     BundleTool, DOCS_FOREIGN, GuardConsumer, LinterClasses, TargetRoot, allowlist, bundle_tools,
     command_roots, compiled_binaries, drop_jar_launchers, drop_rule_set_repos, eager_repos,
@@ -263,15 +264,49 @@ pub fn checks_fetch_only_what_they_need(var: &str) {
 
 #[inline]
 pub fn a_query_of_the_checks_fetches_nothing_of_theirs(var: &str, group: usize) {
-    let Guarded { case, guard, .. } = guarded(var);
+    let Guarded {
+        case, guard, rules, ..
+    } = guarded(var);
     let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
+    let headers = limit_header_versions(&case, &rules);
+    let external = external_dir(&case);
     let packages = query_group(&langs, group);
-    let mut problems = repos_only_the_checks_load(&case, &external_dir(&case), &packages);
+    let mut problems = repos_only_the_checks_load(&case, &external, &packages);
+    problems.extend(unlisted_header_repos(
+        &headers,
+        &fetched_repos(&external),
+        group,
+    ));
     problems.extend(fetched_linter_problems(
         &format!("bazel query 'deps({packages})'"),
         &found_linters(&case).1,
     ));
     assert_none(&langs, &problems);
+}
+
+fn limit_header_versions(case: &Case, rules: &Path) -> HeaderVersions {
+    let headers = HeaderVersions::new(&dx_testing::read(&rules.join("MODULE.bazel")))
+        .unwrap_or_else(|error| panic!("{error}"));
+    let module = dx_testing::read(&case.root().join("MODULE.bazel"));
+    case.write("MODULE.bazel", &format!("{module}{}", headers.tags()));
+    headers
+}
+
+fn unlisted_header_repos(
+    headers: &HeaderVersions,
+    fetched: &BTreeSet<String>,
+    group: usize,
+) -> Vec<String> {
+    let found = headers.fetched(fetched);
+    assert!(
+        group > 0 || !found.listed.is_empty(),
+        "the query of the first group fetched no glibc or Linux headers, so their versions go unchecked"
+    );
+    found
+        .unlisted
+        .into_iter()
+        .map(|repo| format!("a query fetches @@{repo}, a version that MODULE.bazel does not list"))
+        .collect()
 }
 
 fn assert_none(langs: &[&str], problems: &[String]) {

@@ -513,7 +513,7 @@ impl Lookup<'_> {
         let path = self.path(name);
         let folder = advisory::cache_path(self.workspace, "osv");
         fs::create_dir_all(&folder)
-            .and_then(|()| dx_atomic_fs::write_atomic(&path, bytes).map_err(std::io::Error::other))
+            .and_then(|()| dx_atomic_fs::write_dx_file(&path, bytes).map_err(std::io::Error::other))
             .map_err(|error| AdvisoryLoadError::Read {
                 rel: path.display().to_string(),
                 error,

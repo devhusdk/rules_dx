@@ -31,7 +31,7 @@ fn check_mode_writes_nothing() {
     let workspace = write_workspace("apply-check", &[("src/a.rs", b"BAD\n")]);
     let change = full_replace("src/a.rs", b"BAD\n", "GOOD\n");
     let outcome = apply_collected_changes(
-        &dx_atomic_fs::write_atomic,
+        &dx_atomic_fs::write_user_file,
         workspace.path(),
         false,
         true,
@@ -50,7 +50,7 @@ fn incomplete_collection_writes_nothing() {
     let workspace = write_workspace("apply-incomplete", &[("src/a.rs", b"BAD\n")]);
     let change = full_replace("src/a.rs", b"BAD\n", "GOOD\n");
     let outcome = apply_collected_changes(
-        &dx_atomic_fs::write_atomic,
+        &dx_atomic_fs::write_user_file,
         workspace.path(),
         true,
         false,
@@ -80,7 +80,7 @@ fn stale_source_untouched_while_valid_file_applies() {
         edits: vec![(0, 6, "NEW\n".to_owned())],
     };
     let outcome = apply_collected_changes(
-        &dx_atomic_fs::write_atomic,
+        &dx_atomic_fs::write_user_file,
         workspace.path(),
         true,
         true,
@@ -114,7 +114,7 @@ fn a_source_edited_while_an_earlier_file_is_written_keeps_the_edit() {
     let raced = edited.clone();
     let write = move |path: &std::path::Path, bytes: &[u8]| {
         fs::write(&raced, b"MINE\n")?;
-        dx_atomic_fs::write_atomic(path, bytes)
+        dx_atomic_fs::write_user_file(path, bytes)
     };
     let outcome = apply_collected_changes(&write, workspace.path(), true, true, &[first, second]);
     assert_eq!(
@@ -182,7 +182,7 @@ fn symlinked_source_is_written_through_the_link() {
     let log = Arc::clone(&written);
     let write = move |path: &std::path::Path, bytes: &[u8]| {
         log.lock().expect("lock").push(path.to_path_buf());
-        dx_atomic_fs::write_atomic(path, bytes)
+        dx_atomic_fs::write_user_file(path, bytes)
     };
     let change = full_replace("src/shared.py", b"BAD\n", "GOOD\n");
     let outcome = apply_collected_changes(&write, workspace.path(), true, true, &[change]);
@@ -206,7 +206,7 @@ fn symlink_leaving_workspace_is_not_applied() {
     dx_os_sys_core::fs::link_dir(outside.path(), &link).expect("link");
     let change = full_replace("src/shared.py", b"BAD\n", "GOOD\n");
     let outcome = apply_collected_changes(
-        &dx_atomic_fs::write_atomic,
+        &dx_atomic_fs::write_user_file,
         workspace.path(),
         true,
         true,
@@ -236,7 +236,7 @@ fn invalid_edits_rejected_without_write() {
         edits: vec![(5, 2, "X".to_owned())],
     };
     let outcome = apply_collected_changes(
-        &dx_atomic_fs::write_atomic,
+        &dx_atomic_fs::write_user_file,
         workspace.path(),
         true,
         true,
@@ -258,7 +258,7 @@ fn put_back_restores_what_dx_wrote_and_leaves_newer_text() {
     let files: [(&str, &[u8]); 2] = [("src/a.rs", b"BAD\n"), ("src/b.rs", b"BAD\n")];
     let workspace = write_workspace("apply-put-back", &files);
     let changes = files.map(|(path, original)| full_replace(path, original, "GOOD\n"));
-    let fs = &dx_atomic_fs::write_atomic;
+    let fs = &dx_atomic_fs::write_user_file;
     let mut outcome = apply_collected_changes(fs, workspace.path(), true, true, &changes);
     assert!(outcome.wrote());
     fs::write(workspace.path().join("src/b.rs"), "NEWER\n").expect("edit");

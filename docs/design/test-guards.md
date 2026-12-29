@@ -12,11 +12,9 @@ They check `tests.md`.
 
 ## Determinism
 
-- `determinism_check relocated <first> <second>` reads two compact execution logs of one build in two output bases, cache on. It fails when a spawn of the second build is no cache hit, an action key differs, only the first build has a spawn, or the logs share no spawn.
-- `determinism_check relocated --bazel <bazel> --out <dir> <patterns>` builds the patterns twice, each in a fresh output base under `<dir>`, and compares the logs likewise.
-- Both pass `--norun_validations` and `--build_tag_filters=-dx-clippy-lint` to skip lint actions, and delete their output base after `shutdown`.
+- `determinism_check relocated --bazel <bazel> --out <dir> <patterns>` builds the patterns twice, each in a fresh output base under `<dir>`, cache on, and compares the two compact execution logs. It fails when a spawn of the second build is no cache hit, an action key differs, only the first build has a spawn, or the logs share no spawn.
+- It passes `--norun_validations` and `--build_tag_filters=-dx-clippy-lint` to skip lint actions, and deletes each output base after `shutdown`.
 - Flags go before `--` and patterns after it, so `-//pkg/...` excludes.
-- The evidence workflow with `relocate` runs its scope again in another output base, with another `USER`, `HOME`, `LANG`, `TZ`, `TMPDIR` and `JAVA_HOME`. Its `PATH` reaches the same directories through a link to the root, or another drive letter on Windows. The comparison misses a host tool found without `PATH`. The second run uses no repository contents cache, so its repository rules run again.
 - `action_replay_test` in `//tools/testing:action_replay.bzl` collects the spawn actions of its `targets` and their `deps` with an aspect, runs each once in a scratch root with copies of the workspace sources, and fails when an output differs from Bazel's, remote cache hits included. On macOS it uses the Xcode of the action's `XCODE_VERSION_OVERRIDE`. It lists the actions it cannot replay.
 - `rebuilt_identical_test` in `//tools/testing:rebuilt_identical.bzl` builds its `targets` in the configuration of the test, which other targets share, and in one with another `TZ`, so another output tree.
   - It fails when an output of an action behind the default outputs or runfiles differs, an action can neither be built twice nor replayed, no action it sees writes a file that the outputs need, or both builds use one file, except an exec tool that is no output or runfile.

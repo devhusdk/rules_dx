@@ -172,7 +172,7 @@ fn wiring_step(workspace: &Path, set: &str) -> Option<String> {
     let manifest = lock_hubs::manifest_of_set(set)?;
     Some(if workspace.join(manifest).exists() {
         format!(
-            "run `dx generate --apply` to add the {set} set from {manifest}, then run this again"
+            "run `dx generate --apply` to add the {set} set from {manifest}, then run this again; if {manifest} lists no dependency yet, first add one there by hand"
         )
     } else {
         format!("to start the {set} set, create {manifest}, then run `dx generate --apply`")
@@ -482,7 +482,7 @@ pub(crate) fn write_and_refresh(
                 FileGuard::take(workspace, manifests.chain(locks.iter().map(String::as_str)));
             (pin, roots, guard)
         });
-    if let Err((failed, error)) = dx_atomic_fs::write_atomic_all(&batch) {
+    if let Err((failed, error)) = dx_atomic_fs::write_user_files(&batch) {
         let manifest = targets
             .iter()
             .find(|(target, _, _)| *target == failed)

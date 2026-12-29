@@ -389,23 +389,34 @@ fn matches_manifest(name: &str, declared: &[Declared<'_>], edges: &[Edge]) -> bo
     let undeclared = edges
         .iter()
         .any(|edge| edge.name != name && declared.iter().all(|item| item.name != edge.name));
-    let unlocked = declared.iter().filter(|item| item.name != name).any(|item| {
-        let mut locked = edges.iter().filter(|edge| edge.name == item.name).peekable();
-        if locked.peek().is_none() {
-            return !item.is_optional;
-        }
-        let is_shared = declared.iter().filter(|other| other.name == item.name).count() > 1;
-        if item.is_optional && is_shared {
-            return false;
-        }
-        let Some(wanted) = item
-            .requirement
-            .and_then(|text| VersionReq::parse(text).ok())
-        else {
-            return false;
-        };
-        !locked.any(|edge| Version::parse(&edge.version).is_ok_and(|found| wanted.matches(&found)))
-    });
+    let unlocked = declared
+        .iter()
+        .filter(|item| item.name != name)
+        .any(|item| {
+            let mut locked = edges
+                .iter()
+                .filter(|edge| edge.name == item.name)
+                .peekable();
+            if locked.peek().is_none() {
+                return !item.is_optional;
+            }
+            let is_shared = declared
+                .iter()
+                .filter(|other| other.name == item.name)
+                .count()
+                > 1;
+            if item.is_optional && is_shared {
+                return false;
+            }
+            let Some(wanted) = item
+                .requirement
+                .and_then(|text| VersionReq::parse(text).ok())
+            else {
+                return false;
+            };
+            !locked
+                .any(|edge| Version::parse(&edge.version).is_ok_and(|found| wanted.matches(&found)))
+        });
     !undeclared && !unlocked
 }
 
@@ -729,9 +740,7 @@ mod tests {
             )
         };
         let member = |edges: &str| {
-            format!(
-                "[[package]]\nname = \"one\"\nversion = \"0.1.0\"\ndependencies = [{edges}]\n"
-            )
+            format!("[[package]]\nname = \"one\"\nversion = \"0.1.0\"\ndependencies = [{edges}]\n")
         };
         let extras = [
             registry("itoa", "1.0.0"),
@@ -744,13 +753,21 @@ mod tests {
             ("[dependencies]\nitoa = \"1\"\n", "", true),
             ("", "\"itoa\"", true),
             ("[dependencies]\nitoa = \"2\"\n", "\"itoa\"", true),
-            ("[dependencies]\nitoa = { version = \"1\", optional = true }\n", "", false),
+            (
+                "[dependencies]\nitoa = { version = \"1\", optional = true }\n",
+                "",
+                false,
+            ),
             (
                 "[dependencies]\nitoa = { version = \"2\", optional = true }\n",
                 "\"itoa\"",
                 true,
             ),
-            ("[dev-dependencies]\nitoa.workspace = true\n", "\"itoa\"", false),
+            (
+                "[dev-dependencies]\nitoa.workspace = true\n",
+                "\"itoa\"",
+                false,
+            ),
             (
                 "[target.'cfg(unix)'.build-dependencies]\nold = { package = \"syn\", version = \"1\" }\n[dependencies]\nsyn = \"2\"\n",
                 "\"syn 1.0.0\", \"syn 2.0.0\"",

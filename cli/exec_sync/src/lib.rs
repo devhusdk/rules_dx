@@ -318,7 +318,7 @@ fn commit_collection(
         .flat_map(|target| [target.as_str(), "\n"])
         .collect();
     if let Err(error) =
-        dx_atomic_fs::write_atomic(&state::sync_targets_path(workspace), targets.as_bytes())
+        dx_atomic_fs::write_dx_file(&state::sync_targets_path(workspace), targets.as_bytes())
     {
         tracing::info!(%error, "cannot record the sync targets");
     }

@@ -177,7 +177,7 @@ impl Default for Setup<'_> {
             reason: REASON,
             reformat: &|_, _, _| false,
             second: &|_, _| None,
-            write: &dx_atomic_fs::write_atomic,
+            write: &dx_atomic_fs::write_user_file,
         }
     }
 }
@@ -956,7 +956,7 @@ fn a_failed_write_leaves_that_file_and_accepts_the_rest() {
 #[test]
 fn a_write_that_fails_after_it_replaced_the_file_counts_as_done() {
     let write = |path: &Path, bytes: &[u8]| {
-        dx_atomic_fs::write_atomic(path, bytes)?;
+        dx_atomic_fs::write_user_file(path, bytes)?;
         Err(io::Error::other("the folder did not sync"))
     };
     for honoured in [true, false] {
@@ -995,7 +995,7 @@ fn a_restore_that_fails_names_the_file_and_the_ignores_it_left() {
             if fs::read_to_string(path)?.contains("noqa") {
                 return Err(io::Error::other("the disk is full"));
             }
-            dx_atomic_fs::write_atomic(path, bytes)
+            dx_atomic_fs::write_user_file(path, bytes)
         };
         let lint = |run: usize, path: &str, text: &str| {
             let found = on_lines(path, text, ("ruff", "F401"), |line| {
@@ -1030,7 +1030,7 @@ fn a_failed_rewrite_after_an_undo_leaves_the_original_file() {
         if String::from_utf8_lossy(bytes).matches("noqa").count() == 1 {
             return Err(io::Error::other("the disk is full"));
         }
-        dx_atomic_fs::write_atomic(path, bytes)
+        dx_atomic_fs::write_user_file(path, bytes)
     };
     let lint = |_: usize, path: &str, text: &str| {
         Some(on_lines(path, text, ("ruff", "F401"), |line| {

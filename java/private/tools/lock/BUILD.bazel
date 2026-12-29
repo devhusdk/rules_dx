@@ -2,7 +2,6 @@ load("@dx_crates//maven_lock:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_java//java:java_binary.bzl", "java_binary")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
-load("//core:platform_key.bzl", "except_on")
 load("//java:defs.bzl", "java_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -91,7 +90,6 @@ rust_test(
         "REPO": "$(rootpath //java/tests/fixtures/maven_lock:maven/com/example/lib/2.0/lib-2.0.pom)",
     },
     tags = ["block-network"],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

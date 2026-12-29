@@ -29,6 +29,10 @@ mod tests {
     impl Download for Files {
         fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
             let path = url.strip_prefix("file:").expect("a file URL");
+            let path = path
+                .strip_prefix('/')
+                .filter(|rest| Path::new(rest).is_absolute())
+                .unwrap_or(path);
             fs::read(path).map_err(|_error| Error::missing("no such file"))
         }
     }

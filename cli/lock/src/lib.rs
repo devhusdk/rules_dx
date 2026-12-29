@@ -1251,6 +1251,13 @@ pub fn tool_paths<const N: usize>(
     Ok((paths.map(Option::unwrap_or_default), rest))
 }
 
+#[inline]
+pub fn real_path(path: &Path) -> Result<PathBuf, Error> {
+    fs::canonicalize(path)
+        .map(|real| dx_path::without_verbatim(&real))
+        .map_err(|error| Error::new(format!("read {}: {error}", path.display())))
+}
+
 #[must_use]
 #[inline]
 pub fn with_tools<const N: usize>(

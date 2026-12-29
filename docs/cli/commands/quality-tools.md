@@ -421,7 +421,17 @@ api_spec_library(
 
 ### Rego
 
-`opa` reads Rego v1. Convert v0 policies with `opa fmt --write --v0-v1 <dir>` ([upgrade guide](https://www.openpolicyagent.org/docs/v0-upgrade)). To keep v0, set `args = ["--v0-compatible"]` on the `rego_test` and tag the targets `no-format` and `no-typecheck`.
+`opa` reads Rego v1. For policies written for OPA 0.x (v0), set `rego_version = 0` on the `rego_library` and `rego_test` targets:
+
+```starlark
+rego_library(
+    name = "policy",
+    srcs = ["policy.rego"],
+    rego_version = 0,
+)
+```
+
+`rego_test`, `opa fmt` and `opa check` then read the files as v0, and `regal` skips `use-contains`, `use-if` and `use-rego-v1`. `dx generate` keeps the attribute. A v1 target can't depend on a v0 target. A v0 target can depend on a v1 one only if its files have `import rego.v1`. To move to v1 instead, run `opa fmt --write --v0-v1 <dir>` ([upgrade guide](https://www.openpolicyagent.org/docs/v0-upgrade)).
 
 ### Dockerfiles
 

@@ -1,4 +1,4 @@
-"""Fetches the upstream CycloneDX and SPDX JSON schemas and their licence texts."""
+"""Fetches the upstream SPDX JSON schema and its licence text."""
 
 load("//core:fetch_files.bzl", "fetch_files")
 
@@ -25,5 +25,5 @@ def _sbom_schemas_impl(mctx):
 
 sbom_schemas = module_extension(
     implementation = _sbom_schemas_impl,
-    doc = "Declares @dx_sbom_schemas with the pinned upstream SBOM schemas.",
+    doc = "Declares @dx_sbom_schemas with the pinned upstream SBOM schema.",
 )

@@ -52,7 +52,7 @@ load(
 load(":prebuilt_glibc_test.bzl", "newer_glibc_test", "runtime_repos")
 load(":prebuilt_runtimes_key_test.bzl", "key_test", "sha256_test")
 load(":prebuilt_runtimes_parity.bzl", "prebuilt_runtimes_parity")
-load(":runtime_roots_test.bzl", "import_library_batches", "runtime_roots", "runtime_roots_macos_test", "runtime_roots_test", "shared_roots_test", "unix_batches_test", "windows_batches_test")
+load(":runtime_roots_test.bzl", "import_library_batches", "runtime_roots", "runtime_roots_macos_test", "runtime_roots_test", "shared_roots_test", "symbolizer_roots", "unix_batches_test", "windows_batches_test")
 
 fuzzer_build(
     name = "msvc_fuzzer_runtimes",
@@ -274,6 +274,55 @@ shared_roots_test(
     size = "small",
     target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":unread_constraint_runtimes",
+)
+
+[
+    platform_transition_filegroup(
+        name = "asan_symbolizer_" + name,
+        srcs = ["@llvm-project//compiler-rt:sanitizer_common_symbolizer_internal_object"],
+        tags = ["manual"],
+        target_compatible_with = ["@platforms//os:linux"],
+        target_platform = platform,
+    )
+    for name, platform in {
+        "gnu": "//tools/platforms:linux_arm64",
+        "gnu_2_39": ":linux_arm64_gnu_2_39",
+        "musl": "@llvm//platforms:linux_aarch64_musl",
+    }.items()
+]
+
+symbolizer_roots(
+    name = "newer_glibc_symbolizers",
+    symbolizers = [
+        ":asan_symbolizer_gnu",
+        ":asan_symbolizer_gnu_2_39",
+    ],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+shared_roots_test(
+    name = "newer_glibc_symbolizer_shared_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":newer_glibc_symbolizers",
+)
+
+symbolizer_roots(
+    name = "other_libc_symbolizers",
+    symbolizers = [
+        ":asan_symbolizer_gnu",
+        ":asan_symbolizer_musl",
+    ],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+runtime_roots_test(
+    name = "other_libc_symbolizer_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":other_libc_symbolizers",
 )
 
 [

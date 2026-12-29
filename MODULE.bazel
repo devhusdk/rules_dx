@@ -738,6 +738,7 @@ single_version_override(
         "//patches:rules_kotlin/lazy_lcov_merger.patch",
         "//patches:rules_kotlin/common_srcs.patch",
         "//patches:rules_kotlin/associates_of_several_libraries.patch",
+        "//patches:rules_kotlin/coverage_abi_compile_jar.patch",
     ],
     version = "2.5.0",
 )

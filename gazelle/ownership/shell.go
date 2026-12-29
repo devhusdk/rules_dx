@@ -40,6 +40,9 @@ func (l *leftovers) shellProgram(name string) (kind string, program common.Progr
 	if !isShell(path.Base(name)) {
 		return "", program, false
 	}
+	if isBats(name) {
+		return namedShellProgram(name)
+	}
 	head := l.heads.read(name, sniffBytes)
 	if !head.ok || !slices.Contains(runnableShells, common.Shebang(head.data)) {
 		return "", program, false
@@ -54,12 +57,20 @@ func namedShellProgram(name string) (kind string, program common.Program, ok boo
 		return "", program, false
 	}
 	program = common.Program{Source: name, Binary: target, Srcs: []string{name}}
+	if isBats(name) {
+		if !strings.HasSuffix(stem, common.UnitTestName("")) {
+			program.Binary = common.UnitTestName(target)
+		}
+		return shellTestKind, program, true
+	}
 	if stem != name && strings.HasSuffix(stem, common.UnitTestName("")) {
 		return shellTestKind, program, true
 	}
 	program.Binary = common.BinaryName(target)
 	return shellBinaryKind, program, true
 }
+
+func isBats(name string) bool { return path.Ext(name) == ".bats" }
 
 func (l *leftovers) shellMain(r *rule.Rule) (string, bool) {
 	if r == nil || !slices.Contains(shellProgramKinds, r.Kind()) {
@@ -171,6 +182,7 @@ func (l *leftovers) sourcedScripts() map[string]bool {
 
 var (
 	sourceCommand   = regexp.MustCompile(`(?m)(?:^|[;&|({!]|\b(?:then|do|else|if|elif|while|until|command|builtin)[ \t])[ \t]*(?:source|\.)[ \t]+`)
+	loadCommand     = regexp.MustCompile(`(?m)^[ \t]*load[ \t]+`)
 	sourceDirective = regexp.MustCompile(`(?m)^[ \t]*#[ \t]*shellcheck[ \t](?:[^\n]*[ \t])?source=([^ \t\r\n]+)`)
 )
 
@@ -182,6 +194,12 @@ func shellReferences(c *config.Config, file string, content []byte) []string {
 		words = append(words, strings.Replace(strings.Trim(string(match[1]), `"'`), "SCRIPTDIR", expansion, 1))
 	}
 	text := string(content)
+	if isBats(file) {
+		for _, match := range loadCommand.FindAllStringIndex(text, -1) {
+			word := shellWord(text[match[1]:])
+			words = append(words, word, word+".bash")
+		}
+	}
 	for _, match := range sourceCommand.FindAllStringIndex(text, -1) {
 		words = append(words, shellWord(text[match[1]:]))
 	}

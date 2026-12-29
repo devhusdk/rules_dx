@@ -1,4 +1,5 @@
 use super::MODULE_BAZEL;
+use super::discovery::{member_dirs, subdirs};
 use super::file_checks::{in_dir, optional_toml, parent_dirs, toml_table, uv_workspace_root};
 use super::members::locked_members;
 use super::python_version::{pinned, selected};
@@ -26,6 +27,36 @@ const UV_PACKAGE_FLAGS: &[(&str, &str)] = &[
     ("no-binary-package", "--no-binary-package"),
     ("no-build-package", "--no-build-package"),
 ];
+
+pub(crate) fn uv_member_dirs(
+    workspace: &Path,
+    manifest: &str,
+    project: &toml::Table,
+) -> Result<Vec<String>, DependencySetsError> {
+    let listed = |key: &str| -> Vec<&str> {
+        project
+            .get("tool")
+            .and_then(|tool| tool.get("uv")?.get("workspace")?.get(key)?.as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(toml::Value::as_str)
+            .collect()
+    };
+    let dir = manifest.rsplit_once('/').map_or(".", |(dir, _)| dir);
+    let dirs = subdirs(workspace);
+    let expand = |patterns: Vec<&str>| -> Result<Vec<String>, DependencySetsError> {
+        let mut found = Vec::new();
+        for pattern in patterns {
+            let pattern = pattern.trim_end_matches('/');
+            found.extend(member_dirs(manifest, dir, pattern, &dirs)?);
+        }
+        Ok(found)
+    };
+    let excluded = expand(listed("exclude"))?;
+    let mut members = expand(listed("members"))?;
+    members.retain(|member| !excluded.contains(member));
+    Ok(members)
+}
 
 pub(super) fn check_uv_settings(
     workspace: &Path,

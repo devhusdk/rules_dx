@@ -2,7 +2,9 @@ use jsonschema::error::ValidationErrorKind;
 use jsonschema::{ValidationError, draft4, draft6, draft7, draft201909, draft202012};
 use serde_json::Value;
 
-use crate::node::{At, Declared, Document, Flat, MISMATCH, Problem, REMOTE, SYNTAX, UNREAD, child};
+use crate::node::{
+    At, Declared, Document, Flat, MISMATCH, MISSING, Problem, REMOTE, SYNTAX, UNREAD, child,
+};
 use crate::schemas::{Schemas, located};
 use crate::{json, lookalike, toml, yaml};
 
@@ -69,9 +71,13 @@ fn check_document(
             .unwrap_or_default());
     }
     let named = beside(path, declared)?;
-    let validator = schemas
-        .validator(&named, path)
-        .map_err(|refused| Problem::new(declared.at, refused.kind, refused.message))?;
+    let validator = schemas.validator(&named, path).map_err(|refused| {
+        if refused.kind == MISSING && !schemas.has(&named) && in_vendor(&named) {
+            remote(path, declared, IN_VENDOR)
+        } else {
+            Problem::new(declared.at, refused.kind, refused.message)
+        }
+    })?;
     let flat = Flat::new(&document.root)?;
     Ok(validator
         .iter_errors(&flat.value)
@@ -117,6 +123,11 @@ fn copy_name(path: &str) -> String {
 
 const NOT_HERE: &str = "is not a file of this repository, and dx downloads no schema";
 const IN_PACKAGE: &str = "is in an npm package, and dx reads no schema from node_modules";
+const IN_VENDOR: &str = "is in a vendor directory and is not an input";
+
+fn in_vendor(path: &str) -> bool {
+    path.split('/').any(|part| part == "vendor")
+}
 
 fn remote(file: &str, declared: &Declared, why: &str) -> Problem {
     let path = declared.path.as_str();

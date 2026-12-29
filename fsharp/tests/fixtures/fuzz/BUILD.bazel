@@ -18,7 +18,6 @@ fsharp_fuzz_test(
 
 dx_fuzz_run_test(
     name = "parse_fuzz_run_test",
-    timeout = "moderate",
     commands = [
         [
             "dotnet",

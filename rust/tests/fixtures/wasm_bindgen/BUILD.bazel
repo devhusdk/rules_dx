@@ -219,6 +219,7 @@ typescript_library(
 
 rust_wasm_bindgen_test(
     name = "wasm_hello_browser_test",
+    size = "small",
     crate = ":wasm_hello_web",
     warnings_as_errors = True,
 )

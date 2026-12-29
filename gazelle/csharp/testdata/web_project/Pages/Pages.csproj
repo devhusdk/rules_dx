@@ -3,6 +3,7 @@
     <RootNamespace>Pages.Site</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Tiles\Tiles.csproj" />
     <ProjectReference Include="..\Widgets\Widgets.csproj" />
   </ItemGroup>
 </Project>

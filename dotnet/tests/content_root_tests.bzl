@@ -22,10 +22,13 @@ _CASES = {
     "plain": struct(expected = "unset", kwargs = {}),
 }
 
-def content_root_tests(name, binary, **kwargs):
-    """Checks that a binary with content files finds them beside its assembly unless env names another place."""
+def content_root_tests(name, binary, static_web_assets = [], **kwargs):
+    """Checks that a binary with content files or static web assets finds them beside its assembly unless env names another place."""
+    cases = dict(_CASES)
+    if static_web_assets:
+        cases["web_assets"] = struct(expected = ".", kwargs = {"static_web_assets": static_web_assets})
     tests = []
-    for case, spec in _CASES.items():
+    for case, spec in cases.items():
         subject = "_".join([name, case, "subject"])
         binary(name = subject, tags = ["manual"], **(kwargs | spec.kwargs))
         tests.append("_".join([name, case]))

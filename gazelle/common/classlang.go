@@ -282,6 +282,17 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				return language.GenerateResult{}
 			}
 			razorRule := s.razorRule(result.Gen)
+			if razorRule == nil && len(razor.sources) > 0 {
+				name, nameErr := dirLibraryName(args, dir)
+				if nameErr != nil {
+					rep.Fail(InPackage(args.Rel), "%s: %s: %v", s.LanguageName, args.Rel, nameErr)
+					return language.GenerateResult{}
+				}
+				razorRule = rule.NewRule(s.LibraryKind, name)
+				result.Gen = append(result.Gen, razorRule)
+				result.Imports = append(result.Imports, dir.wrap(nil, nil, ImportScope{}))
+				result.Empty = slices.DeleteFunc(result.Empty, func(r *rule.Rule) bool { return r.Kind() == s.LibraryKind && r.Name() == name })
+			}
 			for i, r := range result.Gen {
 				set, ok := result.Imports[i].(ImportSet)
 				if !ok {

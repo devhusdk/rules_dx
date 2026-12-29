@@ -34,10 +34,10 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 - Each part is collected least recently used first and keeps what a running command or test uses. A starting test collects the install bases. A test that ends collects the repo contents and the downloads, and Bazel's idle collectors collect the disk cache and what a dead server left behind.
 - One test at a time collects, at most once in 5 minutes, under a lock on `.collected`. Other ending tests skip it.
 - A collection deletes at most 1 GB and 256 entries from each cache, or one larger entry, It first empties leftover trash. A cache can stay over its share until later collections.
-- It keeps entries used within 3 hours and repositories that a command leases or the output base of a running test links to. If it cannot read those leases or links, it stops.
+- It keeps entries used within 3 hours, or within 15 minutes when the disk has less free than the root's limit, and repositories that a command leases or the output base of a running test links to. If it cannot read those leases or links, it stops.
 - It holds Bazel's lock while it moves a few repositories at a time to Bazel's trash. It waits at most 10 seconds in total for that lock.
 - It deletes only the file of a download, and takes no lock for it.
-- In CI the root starts empty in every job.
+- In CI the root starts empty in every job, so only the low disk rule collects in a job shorter than 3 hours.
 
 ## Remote cache
 

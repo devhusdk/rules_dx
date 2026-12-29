@@ -10,7 +10,8 @@ dependencies = [
   "griffelib>=2.4.1",
   "ford>=7.0.13",
   "ansible-lint>=26.10.1",
-  "ansible-core>=2.21.5",
+  # Why: 2.22 needs Python 3.13; a lock with both versions breaks the override_package in MODULE.bazel.
+  "ansible-core>=2.21.5,<2.22",
   "docutils>=0.23",
   "cfn-lint>=1.58.0,<2",
   "cmakelint>=1.4.3",

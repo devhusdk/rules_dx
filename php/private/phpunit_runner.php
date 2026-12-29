@@ -297,4 +297,4 @@ if ($run !== null) {
     $run();
     exit(0);
 }
-exit(new \PHPUnit\TextUI\Application()->run($argv));
+exit((new \PHPUnit\TextUI\Application())->run($argv));

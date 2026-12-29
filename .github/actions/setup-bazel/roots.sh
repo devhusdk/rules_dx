@@ -7,9 +7,10 @@ output_base=""
 user_root=""
 case "${RUNNER_OS:?}" in
 Windows)
-  user_root=D:/bz
-  contents=D:/dx-repo-contents
-  nested=D:/dx-nested
+  drive="${DX_BAZEL_DRIVE:-D:}"
+  user_root="${drive}/bz"
+  contents="${drive}/dx-repo-contents"
+  nested="${drive}/dx-nested"
   ;;
 *)
   contents="${RUNNER_TEMP:?}/dx-repo-contents"
@@ -49,6 +50,9 @@ done
   echo "common --repo_contents_cache=${contents}"
   echo "common --noexperimental_check_external_repository_files"
   echo "test --sandbox_writable_path=${nested}"
+  if [[ ${RUNNER_OS} == Windows ]]; then
+    echo "build:windows --test_env=DX_NESTED_SHARED=${nested}"
+  fi
 } >>user.bazelrc
 if [[ ${RUNNER_OS} == Linux ]]; then
   echo "DX_DISK_WATCH_PATHS=${user_root:-${HOME}/.cache/bazel} ${contents:+${contents} }${nested}" >>"${GITHUB_ENV:?}"

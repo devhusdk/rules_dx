@@ -7,7 +7,7 @@ load("//core:repo.bzl", "hub_repo")
 load("//ocaml/private/quality:duniverse.bzl", DUNIVERSE_PACKAGES = "PACKAGES", DUNIVERSE_PATCHES = "PATCHES", DUNIVERSE_REPO = "REPO")
 load("//ocaml/private/quality:repos.bzl", "dx_ocaml_duniverse")
 load(":archives.bzl", "dist_repo")
-load(":opam.bzl", "native_package_error", "native_packages", "no_cc_libs_reason", "pick_annotation", "unbuilt_message", "with_builtin_dune")
+load(":opam.bzl", "dune_overrides", "native_package_error", "native_packages", "no_cc_libs_reason", "pick_annotation", "unbuilt_message", "with_builtin_dune")
 load(":pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
 load(":repos.bzl", "HUB_NAME", "bytecode_fallback_build", "dist_repository_name", "dune_package_build", "hub_build", "unbuilt_package_build")
 
@@ -71,6 +71,7 @@ def _declare_packages(mctx, tag, annotations, native):
             builds[name] = bytecode_fallback_build(name, _dune_build(tag.lock, package, by_hand, target = name + "_dune"), builds[name], _BYTECODE_CELLS)
         else:
             builds[name] = _dune_build(tag.lock, package, by_hand, native.get(name))
+        files.update(dune_overrides(name))
         if "opam_dune" in package.get("extra", {}):
             files.update(_dune_files(package))
     lock_repo(name = tag.name, lock = json.encode(lock | {"packages": packages}), builds = builds, files = files, strip_components = 1)

@@ -104,7 +104,7 @@ final class UnreadAnnotations implements Tracer
         $hook = array_first(array_intersect($annotations, self::HOOKS));
         if (
             $hook !== null &&
-            !new HookMethods(Facade::emitter())->isHookMethod($method)
+            !(new HookMethods(Facade::emitter()))->isHookMethod($method)
         ) {
             return ["never runs", $hook];
         }

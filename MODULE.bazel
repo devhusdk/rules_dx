@@ -2454,6 +2454,7 @@ dx_pins.archive(
         "//patches:rules_ruby/tools_by_name.patch",
         "//patches:rules_ruby/runtime_toolchain.patch",
         "//patches:rules_ruby/gem_install_platform.patch",
+        "//patches:rules_ruby/cross_compile_native_gems.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",
@@ -3939,6 +3940,7 @@ npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(
     name = "dx_npm_tools",
     patches = {
+        "@prettier/plugin-php": ["//patches:prettier_plugin_php/shebang_open_tag.patch"],
         "gplint": [
             "//patches:gplint/find_rules_on_another_drive.patch",
             "//patches:gplint/lint_files_in_order.patch",

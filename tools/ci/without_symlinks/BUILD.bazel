@@ -28,6 +28,7 @@ powershell_library(
 powershell_source_library(
     name = "powershell_files",
     srcs = [
+        "copy_drive.ps1",
         "install.ps1",
         "without_symlinks.Describe.ps1",
         "without_symlinks.ps1",

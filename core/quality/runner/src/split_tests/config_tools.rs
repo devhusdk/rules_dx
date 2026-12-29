@@ -470,7 +470,7 @@ fn the_bound_ast_grep_config_decides_whether_a_reason_is_enough() {
                     "level": "error",
                     "message": {"text": "the message of the rule"},
                     "locations": [{"physicalLocation": {
-                        "artifactLocation": {"uri": scratch_path(SCRATCH, "a.py")},
+                        "artifactLocation": {"uri": scratch_path(SCRATCH_JSON, "a.py")},
                         "region": {
                             "startLine": 1,
                             "startColumn": 1,
@@ -545,7 +545,7 @@ fn ast_grep_reports_a_notebook_marker_in_the_cell_that_holds_it() {
                     "level": "error",
                     "message": {"text": "the message of the rule"},
                     "locations": [{"physicalLocation": {
-                        "artifactLocation": {"uri": script},
+                        "artifactLocation": {"uri": scratch_path(SCRATCH_JSON, "app/n.ipynb.py")},
                         "region": {
                             "startLine": line,
                             "startColumn": text.find('#').unwrap() + 1,
@@ -784,19 +784,11 @@ fn fsharplint_plans_the_compile_context_and_parses_a_clean_check() {
     let (plan_path, planned) = planned_from(&root, &request);
     let argv = check_argv(&planned);
     let source = scratch_path(SCRATCH, "src/a.fs");
-    let wanted = [
-        ("--assembly", "a_test".to_owned()),
-        ("--compile", source.clone()),
-        (
-            "--ref",
-            scratch_path(SCRATCH, "dx-fsharplint/ref/0-lib.dll"),
-        ),
-        ("--define", "DEBUG".to_owned()),
-        ("--langversion", "8.0".to_owned()),
-    ];
-    for (flag, value) in wanted {
-        assert_eq!(argv_pairs(&argv, flag), vec![value], "{argv:?}");
-    }
+    assert_eq!(
+        argv_pairs(&argv, "--context"),
+        vec![scratch_path(SCRATCH, "dx-fsharplint/context.json")],
+        "{argv:?}"
+    );
     assert_eq!(argv.last(), Some(&source));
     assert_eq!(
         planned.stages[0].tool_files.len(),

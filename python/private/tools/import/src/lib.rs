@@ -29,6 +29,7 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
     let (files, mut unmoved) = sources::chosen(request);
     let (mut projects, failed) = read(tools, request, files)?;
     unmoved.extend(failed);
+    sources::drop_constraint_files(&request.root, &mut projects);
     let (settings, kept) = Merged::settings(&mut projects);
     unmoved.extend(kept);
     let (merged, mut merge_notes) = settings.with(projects.clone());

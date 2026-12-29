@@ -20,6 +20,14 @@ sub _slashed {
     return $path;
 }
 
+# Why: without XS, Cwd::abs_path calls Cwd::fast_abs_path by name, which is one
+# of the wrappers below.
+sub _unwrapped {
+    my ( $code, @args ) = @_;
+    local $DxRunfiles::RESOLVING = 1;
+    return $code->(@args);
+}
+
 sub runfile {
     my ($real) = @_;
     my $path = _slashed($real);
@@ -28,7 +36,7 @@ sub runfile {
     for my $start ( 0 .. $#parts ) {
         next if !exists $top_names{ $parts[$start] };
         my $link   = join q{/}, $root, @parts[ $start .. $#parts ];
-        my $target = $abs_path->($link);
+        my $target = _unwrapped( $abs_path, $link );
         return $link
             if defined $target && _slashed($target) eq $path;
     }
@@ -39,7 +47,7 @@ sub _readlink {
     my ($path) = @_;
     my $target = CORE::readlink $path;
     return $target if !defined $target || $target !~ $ABSOLUTE;
-    my $real = $abs_path->($target);
+    my $real = _unwrapped( $abs_path, $target );
     my $kept = defined $real ? runfile($real) : undef;
     return $target if !defined $kept;
     return $kept eq $path ? undef : $kept;
@@ -53,7 +61,8 @@ sub _wrap_cwd {
         my $glob     = $Cwd::{$name};
         my $original = *{$glob}{CODE};
         *{$glob} = sub {
-            my $real = $original->(@_);
+            return $original->(@_) if $DxRunfiles::RESOLVING;
+            my $real = _unwrapped( $original, @_ );
             my $kept = defined $real ? runfile($real) : undef;
             return defined $kept ? $kept : $real;
         };

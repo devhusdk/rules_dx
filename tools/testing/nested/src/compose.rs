@@ -127,10 +127,31 @@ pub fn consumer_fixtures(
                 }
                 continue;
             }
-            files.extend([(format!("{lang}/{rel}"), text)]);
+            let moved = if rel == "BUILD.bazel" || rel.ends_with("/BUILD.bazel") {
+                rebased_labels(&text, lang)
+            } else {
+                text
+            };
+            files.extend([(format!("{lang}/{rel}"), moved)]);
         }
     }
     Ok(files)
+}
+
+fn rebased_labels(text: &str, package: &str) -> String {
+    let mut parts = text.split("\"//");
+    let first = parts.next().unwrap_or_default().to_owned();
+    parts.fold(first, |mut out, label| {
+        out.push_str("\"//");
+        if !label.starts_with("conditions:") && !label.starts_with("visibility:") {
+            out.push_str(package);
+            if !label.starts_with(':') {
+                out.push('/');
+            }
+        }
+        out.push_str(label);
+        out
+    })
 }
 
 fn statements(body: &str) -> Vec<String> {
@@ -239,6 +260,22 @@ mod tests {
             ["BUILD.bazel", "consumer.MODULE.bazel", "kotlin/BUILD.bazel"]
         );
         assert_eq!(files["kotlin/BUILD.bazel"], "k");
+    }
+
+    #[test]
+    fn consumer_fixtures_move_the_root_labels_of_a_later_language() {
+        let build = "deps = [\"//:a\", \"//src:b\", \":c\", \"//visibility:public\", \"@r//x:y\"]\n";
+        let moved = "deps = [\"//java:a\", \"//java/src:b\", \":c\", \"//visibility:public\", \"@r//x:y\"]\n";
+        let snapshot = json!({
+            "go/tests/consumer/BUILD.bazel": build,
+            "java/tests/consumer/src/test/java/BUILD.bazel": build,
+            "java/tests/consumer/Note.java": build,
+        });
+        let files =
+            consumer_fixtures(&snapshot.to_string(), &["go", "java"]).expect("composes");
+        assert_eq!(files["BUILD.bazel"], build);
+        assert_eq!(files["java/src/test/java/BUILD.bazel"], moved);
+        assert_eq!(files["java/Note.java"], build);
     }
 
     #[test]

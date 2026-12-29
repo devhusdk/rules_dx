@@ -330,6 +330,12 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(ProptestConfig {
+            rng_seed: proptest::test_runner::RngSeed::Fixed(0x6478),
+            failure_persistence: None,
+            ..ProptestConfig::default()
+        })]
+
         #[test]
         fn hex_round_trip_any_bytes(bytes in prop::array::uniform32(any::<u8>())) {
             let hex = to_hex(&bytes);

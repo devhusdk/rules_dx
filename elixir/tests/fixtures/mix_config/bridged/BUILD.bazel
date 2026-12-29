@@ -1,0 +1,35 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_test")
+load("@rules_dx//erlang:defs.bzl", "erlang_app")
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+erlang_app(
+    name = "settings_bridge",
+    testonly = True,
+    app_version = "0.1.0",
+    deps = ["//elixir/tests/fixtures/mix_config"],
+)
+
+elixir_app(
+    name = "bridged",
+    testonly = True,
+    srcs = ["lib/bridged.ex"],
+    app_version = "0.1.0",
+    deps = [":settings_bridge"],
+)
+
+elixir_test(
+    name = "bridged_test",
+    srcs = [
+        "test/bridged_test.exs",
+        "test/test_helper.exs",
+    ],
+    deps = [
+        ":bridged",
+        "//elixir/tests/fixtures/mix_config",
+    ],
+)

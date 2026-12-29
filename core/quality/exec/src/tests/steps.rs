@@ -56,7 +56,7 @@ fn a_run_without_its_plan_or_capture_says_what_is_wrong() {
         ),
     ] {
         let owned: Vec<String> = argv.iter().map(|&arg| arg.to_owned()).collect();
-        let err = run(&owned).expect_err("a bad command line");
+        let err = run(&owned, None).expect_err("a bad command line");
         assert!(err.starts_with(&message), "{argv:?}: {err}");
     }
 }

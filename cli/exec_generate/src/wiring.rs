@@ -18,18 +18,25 @@ use std::io;
 use std::io::Write;
 use std::path::Path;
 
-use crate::pnpm_stamp::PnpmStamp;
+use crate::lock_stamp::{LockStamp, LockStamps, PNPM, UV};
 
 #[derive(Default)]
 pub(super) struct Wiring<'tree> {
     pub(super) failed: bool,
     pub(super) notices: Vec<dx_output::NoticeEvent>,
     pub(super) pending: bool,
+    stamps: Option<LockStamps>,
     unread_manifest: Option<Location>,
     writes_to: Option<&'tree SourceTree>,
 }
 
 impl<'tree> Wiring<'tree> {
+    pub(super) fn record_accepted_locks(&mut self) {
+        if let Some(stamps) = &mut self.stamps {
+            stamps.record_accepted();
+        }
+    }
+
     pub(super) fn writing(tree: &'tree SourceTree) -> Self {
         Self {
             writes_to: Some(tree),
@@ -240,7 +247,16 @@ fn wire_stale_uv_locks(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mu
         })
         .cloned()
         .collect();
-    if locks.is_empty() {
+    let stale: Vec<_> = locks
+        .into_iter()
+        .map(|lock| {
+            let manifests = set_manifests(env, &lock);
+            let before = lock_stamps(request, env, wiring).stamp(&UV, &lock, &manifests);
+            (lock, manifests, before)
+        })
+        .filter(|(_, _, before)| !before.as_ref().is_some_and(LockStamp::holds))
+        .collect();
+    if stale.is_empty() {
         return;
     }
     let closure = uv_tools::configured_uv_closure(
@@ -250,9 +266,27 @@ fn wire_stale_uv_locks(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mu
         &request.bazel_startup_options,
         false,
     );
-    for lock in locks {
+    for (lock, manifests, before) in stale {
+        let said = wiring.notices.len();
         check_uv_lock(request.applies(), env, wiring, &closure, &lock);
+        if let Some(before) = before.filter(|_| wiring.notices.len() == said) {
+            lock_stamps(request, env, wiring).accept(&UV, &lock, manifests, before);
+        }
     }
+}
+
+pub(super) fn lock_stamps<'held>(
+    request: &GenerateRequest,
+    env: &Env<'_>,
+    wiring: &'held mut Wiring<'_>,
+) -> &'held mut LockStamps {
+    wiring.stamps.get_or_insert_with(|| {
+        LockStamps::new(
+            env.workspace,
+            &[&request.bazel_startup_options, &request.bazel_options],
+            env.runner.vars(),
+        )
+    })
 }
 
 pub(super) fn check_uv_lock(
@@ -353,19 +387,15 @@ pub(super) fn check_pnpm_lock(
         .parent()
         .and_then(Path::to_str)
         .unwrap_or_default();
-    let manifests = pnpm_manifests(env, lock);
-    let asked = [
-        request.bazel_startup_options.join("\0"),
-        request.bazel_options.join("\0"),
-    ];
-    let stamp = PnpmStamp::new(env.workspace, lock, &manifests, &asked, env.runner.vars());
-    if stamp.as_ref().is_some_and(PnpmStamp::holds) {
+    let manifests = set_manifests(env, lock);
+    let before = lock_stamps(request, env, wiring).stamp(&PNPM, lock, &manifests);
+    if before.as_ref().is_some_and(LockStamp::holds) {
         return;
     }
     match pnpm_lock_matches(request, env, dir) {
         Ok(true) => {
-            if let Some(stamp) = stamp {
-                stamp.record();
+            if let Some(before) = before {
+                lock_stamps(request, env, wiring).accept(&PNPM, lock, manifests, before);
             }
         }
         Ok(false) if request.applies() => seed_pnpm_lock(request, env, wiring, dir, lock),
@@ -377,7 +407,7 @@ pub(super) fn check_pnpm_lock(
     }
 }
 
-fn pnpm_manifests(env: &Env<'_>, lock: &str) -> Vec<String> {
+fn set_manifests(env: &Env<'_>, lock: &str) -> Vec<String> {
     let Ok(Some(registry)) = env.tree.dependency_sets() else {
         return Vec::new();
     };

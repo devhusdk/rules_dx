@@ -23,7 +23,10 @@ go_library(
         "stdlib.go",
         "testfolders.go",
     ],
-    embedsrcs = ["stdlib.txt"],
+    embedsrcs = [
+        "stdlib.txt",
+        "stdlib_windows.txt",
+    ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/ruby",
     visibility = [
         "//gazelle/dispatch:__pkg__",
@@ -70,10 +73,17 @@ run_binary(
 ruby_test(
     name = "stdlib_test",
     srcs = ["stdlib_dump.rb"],
-    args = ["$(rootpath stdlib.txt)"],
-    data = ["stdlib.txt"],
+    args = [
+        "$(rootpath stdlib.txt)",
+        "$(rootpath stdlib_windows.txt)",
+        "$(rootpath stdlib_posix.txt)",
+    ],
+    data = [
+        "stdlib.txt",
+        "stdlib_posix.txt",
+        "stdlib_windows.txt",
+    ],
     main = "stdlib_dump.rb",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 go_test(

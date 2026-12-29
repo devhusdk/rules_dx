@@ -91,6 +91,34 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 	}
 }
 
+func TestGenerateSkipsSourcesThatDenoRuns(t *testing.T) {
+	cases := []struct {
+		name   string
+		files  map[string]string
+		target int
+	}{
+		{"beside", map[string]string{"pkg/demo/deno.json": "{}\n"}, 0},
+		{"above", map[string]string{"package.json": "{}\n", "pkg/deno.jsonc": "{}\n"}, 0},
+		{"with a manifest beside", map[string]string{"pkg/demo/deno.json": "{}\n", "pkg/demo/package.json": "{}\n"}, 1},
+		{"with a nearer manifest", map[string]string{"deno.json": "{}\n", "pkg/package.json": "{}\n"}, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.files["pkg/demo/app.ts"] = "export const total = 1;\n"
+			result := generateFixture(t, tc.files, []string{"app.ts"})
+			libraries := 0
+			for _, r := range result.Gen {
+				if r.Kind() == libraryKind {
+					libraries++
+				}
+			}
+			if libraries != tc.target {
+				t.Fatalf("libraries = %d in %v, want %d", libraries, declNames(result), tc.target)
+			}
+		})
+	}
+}
+
 func TestGenerateRelativeStdlibCollision(t *testing.T) {
 	result := generateFixture(t, map[string]string{
 		"pkg/demo/util.ts": "export const add = (a: number, b: number) => a + b;\n",

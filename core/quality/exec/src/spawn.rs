@@ -7,9 +7,9 @@ mod tree;
 
 use core::time::Duration;
 use std::ffi::OsString;
-use std::io::{self, Read};
+use std::io::{self, Read, Write as _};
 use std::path::Path;
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
 use std::sync::{RwLock, mpsc};
 use std::thread::{self, JoinHandle};
 
@@ -113,6 +113,60 @@ fn signal(status: ExitStatus) -> String {
     status.to_string().replacen("signal: ", "signal ", 1)
 }
 
+#[derive(Debug)]
+pub struct Service {
+    child: Child,
+    tree: tree::Tree,
+}
+
+impl Drop for Service {
+    #[inline]
+    fn drop(&mut self) {
+        let ended = self.tree.end().and_then(|()| self.child.wait().map(drop));
+        if let Err(err) = ended {
+            drop(writeln!(io::stderr(), "a tool server did not end: {err}"));
+        }
+    }
+}
+
+#[inline]
+pub fn start(
+    argv: &[OsString],
+    cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<(Service, ChildStdin, ChildStdout)> {
+    let mut command = configured(argv, cwd, env)?;
+    let _piped = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit());
+    let (mut child, tree) = launched(&mut command)?;
+    let pipes = child.stdin.take().zip(child.stdout.take());
+    let service = Service { child, tree };
+    let (stdin, stdout) = pipes.ok_or_else(|| io::Error::other("the tool server has no pipes"))?;
+    Ok((service, stdin, stdout))
+}
+
+fn configured(argv: &[OsString], cwd: &Path, env: &[(OsString, OsString)]) -> io::Result<Command> {
+    let Some((program, rest)) = argv.split_first() else {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "empty argv"));
+    };
+    let mut command = Command::new(program);
+    let _configured = command
+        .args(rest)
+        .current_dir(cwd)
+        .env_clear()
+        .envs(env.iter().map(|pair| (&pair.0, &pair.1)));
+    Ok(command)
+}
+
+fn launched(command: &mut Command) -> io::Result<(Child, tree::Tree)> {
+    let _gate = FORK_GATE
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    tree::Tree::spawn(command)
+}
+
 #[inline]
 pub fn run(
     argv: &[OsString],
@@ -130,24 +184,12 @@ pub fn run_until(
     env: &[(OsString, OsString)],
     wait: impl FnOnce(&mpsc::Receiver<()>) -> io::Result<()>,
 ) -> io::Result<Output> {
-    let Some((program, rest)) = argv.split_first() else {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "empty argv"));
-    };
-    let mut command = Command::new(program);
-    let _configured = command
-        .args(rest)
-        .current_dir(cwd)
-        .env_clear()
-        .envs(env.iter().map(|pair| (&pair.0, &pair.1)))
+    let mut command = configured(argv, cwd, env)?;
+    let _piped = command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let (mut child, tree) = {
-        let _gate = FORK_GATE
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        tree::Tree::spawn(&mut command)?
-    };
+    let (mut child, tree) = launched(&mut command)?;
     let stdout_reader = drain(child.stdout.take());
     let stderr_reader = drain(child.stderr.take());
     let (done, finished) = mpsc::channel();

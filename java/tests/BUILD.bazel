@@ -33,6 +33,7 @@ ide_acquisition_test(
 unused_deps_map_test(
     name = "unused_deps_map_test",
     size = "small",
+    run_time_target = "//java/tests/fixtures/unused_deps_map:needed_at_run_time",
     target = "//java/tests/fixtures/unused_deps_map:lib",
 )
 

@@ -188,6 +188,17 @@ javascript_test(
 )
 
 javascript_test(
+    name = "eslint_serve_test",
+    data = [
+        ":shipped_eslint_config",
+        "//javascript/private/quality/bin:eslint_mjs",
+        "//javascript/private/quality/bin:eslint_packages",
+    ],
+    main = "eslint_serve.test.mjs",
+    runner = "node",
+)
+
+javascript_test(
     name = "eslint_npm_links_test",
     data = [
         ":shipped_eslint_config",

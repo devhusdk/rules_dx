@@ -1,9 +1,11 @@
 use std::ffi::OsStr;
+use std::fs;
 use std::io;
 use std::path::Path;
 
 use dx_atomic_fs::{PointerKind, replace_pointer};
 use dx_path::host::{Os, host_filename_for};
+use dx_path::without_verbatim;
 
 #[inline]
 pub fn link<N: AsRef<OsStr>>(dir: &Path, link_name: N, target: &Path) -> io::Result<()> {
@@ -14,6 +16,26 @@ pub fn link<N: AsRef<OsStr>>(dir: &Path, link_name: N, target: &Path) -> io::Res
         replace_pointer(target, &dir.join(exe), kind)?;
     }
     Ok(())
+}
+
+pub(crate) fn link_clangd(dir: &Path, clangd: &Path) -> io::Result<()> {
+    link(dir, "clangd", clangd)?;
+    let binary = fs::canonicalize(clangd)?;
+    let Some(headers) = binary
+        .parent()
+        .and_then(Path::parent)
+        .map(|root| root.join("lib").join("clang"))
+    else {
+        return Ok(());
+    };
+    if !headers.try_exists()? {
+        return Ok(());
+    }
+    link(
+        &dir.with_file_name("lib"),
+        "clang",
+        &without_verbatim(&headers),
+    )
 }
 
 pub(crate) fn link_exact(dir: &Path, name: &OsStr, target: &Path) -> io::Result<()> {
@@ -48,16 +70,33 @@ mod tests {
     }
 
     #[test]
+    fn clangd_finds_its_headers_next_to_the_linked_binary() {
+        let scratch = dx_test_scratch::tempdir("dx-ide-clangd-");
+        let toolchain = scratch.path().join("toolchain");
+        let include = toolchain.join("lib/clang/23/include");
+        fs::create_dir_all(&include).expect("include");
+        fs::create_dir_all(toolchain.join("bin")).expect("bin");
+        dx_test_scratch::write_file(&include, "stddef.h", "header");
+        dx_test_scratch::write_file(&toolchain.join("bin"), "clangd", "binary");
+        let dir = scratch.path().join("out/bin");
+        link_clangd(&dir, &toolchain.join("bin/clangd")).expect("link");
+        link_clangd(&dir, &toolchain.join("bin/clangd")).expect("relink");
+        let found = dir.join("../lib/clang/23/include/stddef.h");
+        assert_eq!(fs::read_to_string(found).expect("header"), "header");
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
     fn link_replaces_the_old_target() {
         let scratch = dx_test_scratch::tempdir("dx-ide-link-");
         let first = scratch.path().join("first");
         let second = scratch.path().join("second");
-        std::fs::create_dir_all(&first).expect("first");
-        std::fs::create_dir_all(&second).expect("second");
+        fs::create_dir_all(&first).expect("first");
+        fs::create_dir_all(&second).expect("second");
         let dir = scratch.path().join("out");
         link(&dir, "lib", &first).expect("link");
         link(&dir, "lib", &second).expect("relink");
-        assert_eq!(std::fs::read_link(dir.join("lib")).expect("read"), second);
+        assert_eq!(fs::read_link(dir.join("lib")).expect("read"), second);
         scratch.close().expect("cleanup");
     }
 }

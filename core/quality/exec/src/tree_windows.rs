@@ -13,6 +13,7 @@ pub(crate) const fn shell_signal(_exit: i32) -> Option<String> {
     None
 }
 
+#[derive(Debug)]
 pub(crate) struct Tree {
     job: JobObject,
 }

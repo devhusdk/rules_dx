@@ -551,6 +551,21 @@ function pointIntoCopy(copy, generated) {
 	}
 }
 
+function writeTypesIndex(root, out, references, declarations) {
+	const index = path.join(out, "dx_types", "dx");
+	fs.mkdirSync(index, { recursive: true });
+	fs.writeFileSync(
+		path.join(index, "index.d.ts"),
+		[
+			...references.map((name) => `/// <reference types="${name}" />\n`),
+			...declarations.map((file) => {
+				const target = toPosix(path.relative(index, path.join(root, file)));
+				return `/// <reference path="${target}" />\n`;
+			}),
+		].join(""),
+	);
+}
+
 function generateTypes({ prefix, tree, config }) {
 	const step = JSON.parse(config);
 	const app = tree.app ? `${toPosix(tree.app)}/` : "";
@@ -576,27 +591,25 @@ function generateTypes({ prefix, tree, config }) {
 			`the command of ${step.package} wrote none of ${step.declarations.join(", ")}`,
 		);
 	}
-	const index = path.join(generated[0], "dx_types", "dx");
-	fs.mkdirSync(index, { recursive: true });
-	fs.writeFileSync(
-		path.join(index, "index.d.ts"),
-		[
-			...(step.references ?? []).map(
-				(name) => `/// <reference types="${name}" />\n`,
-			),
-			...declarations.map((file) => {
-				const target = toPosix(path.relative(index, path.join(root, file)));
-				return `/// <reference path="${target}" />\n`;
-			}),
-		].join(""),
+	writeTypesIndex(
+		root,
+		step.index ? path.join(root, step.index) : generated[0],
+		step.references ?? [],
+		declarations,
 	);
-	const written = [...step.outs];
-	if (step.tsconfig) {
+	const written = step.index ? [...step.outs, step.index] : [...step.outs];
+	const bases = step.tsconfig ? [step] : [];
+	for (const scope of Object.values(step.scopes ?? {})) {
+		writeTypesIndex(root, path.join(root, scope.index), [], scope.declarations);
+		written.push(scope.index);
+		bases.push(scope);
+	}
+	for (const { base, tsconfig } of bases) {
 		fs.writeFileSync(
-			path.join(root, step.base),
-			`${JSON.stringify({ extends: `./${step.tsconfig}` })}\n`,
+			path.join(root, base),
+			`${JSON.stringify({ extends: `./${tsconfig}` })}\n`,
 		);
-		written.push(step.base);
+		written.push(base);
 	}
 	return Object.fromEntries(written.map((out) => [out, path.join(root, out)]));
 }

@@ -506,7 +506,7 @@ function angular(transform) {
 		name: "dx:angular",
 		enforce: "pre",
 		load(id) {
-			const [file] = id.split("?");
+			const file = path.resolve(id.split("?")[0]);
 			if (!file.startsWith(copy + path.sep)) {
 				return null;
 			}

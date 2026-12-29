@@ -1,7 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//ruby:defs.bzl", "ruby_fuzz_test", "ruby_library")
 load("//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
 
 package(default_testonly = True)
@@ -17,6 +16,7 @@ ruby_fuzz_test(
     deps = [":parser"],
 )
 
+# Why: cruzzy links libFuzzer into a Linux shared library, and ruby_fuzz_test is Linux only.
 dx_fuzz_run_test(
     name = "parse_fuzz_run_test",
     timeout = "short",
@@ -25,7 +25,7 @@ dx_fuzz_run_test(
         "$(rootpath :parse_fuzz)",
     ]],
     data = [":parse_fuzz"],
-    target_compatible_with = platform_constraints("linux_x86_64"),
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 dx_runner_attr_test(

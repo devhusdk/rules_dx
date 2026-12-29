@@ -27,6 +27,7 @@ ruby_library(
     ],
 )
 
+# Why: ruzzy builds its C extension for Linux only.
 cc_import(
     name = "libfuzzer_no_main",
     static_library = "@llvm//runtimes/compiler-rt:clang_rt.fuzzer_no_main.static",
@@ -34,6 +35,7 @@ cc_import(
     alwayslink = True,
 )
 
+# Why: ruzzy builds its C extension for Linux only.
 cc_library(
     name = "cruzzy_lib",
     srcs = ["@dx_ruby_fuzz_gems//:ruzzy-0.8.0/ext/cruzzy/cruzzy.c"],
@@ -45,6 +47,7 @@ cc_library(
     alwayslink = True,
 )
 
+# Why: ruzzy builds its C extension for Linux only.
 cc_shared_library(
     name = "cruzzy",
     shared_lib_name = "cruzzy/cruzzy.so",

@@ -169,15 +169,37 @@ def _link_launcher(ctx, toolchain, natives):
         srcs = [table],
         compilation_contexts = [launcher.compilation_context],
     )
-    return cc_common.link(
+    linking_contexts = [launcher.linking_context] + [cc_info.linking_context for cc_info in by_name.values()]
+    executable = cc_common.link(
         name = ctx.label.name,
         actions = ctx.actions,
         feature_configuration = features,
         cc_toolchain = cc_toolchain,
         compilation_outputs = outputs,
-        linking_contexts = [launcher.linking_context] + [cc_info.linking_context for cc_info in by_name.values()],
+        linking_contexts = linking_contexts,
         output_type = "executable",
     ).executable
+    return executable, _dlls_beside(ctx, executable, linking_contexts)
+
+def _dlls_beside(ctx, executable, linking_contexts):
+    if not executable.basename.endswith(".exe"):
+        return []
+    libraries = {
+        library.dynamic_library.basename: library.dynamic_library
+        for linking_context in linking_contexts
+        for linker_input in linking_context.linker_inputs.to_list()
+        for library in linker_input.libraries
+        if library.dynamic_library and not library.static_library and not library.pic_static_library
+    }
+    copies = []
+    for basename, library in libraries.items():
+        if library.dirname == executable.dirname:
+            copies.append(library)
+            continue
+        copy = ctx.actions.declare_file(basename, sibling = executable)
+        ctx.actions.symlink(output = copy, target_file = library)
+        copies.append(copy)
+    return copies
 
 def _collect(ctx, srcs):
     deps = ctx.attr.deps
@@ -214,8 +236,9 @@ def _lua_executable_impl(ctx):
 
     toolchain = ctx.toolchains[LUA_TOOLCHAIN_TYPE]
     natives = _native(ctx).to_list()
+    dlls = []
     if natives:
-        executable = _link_launcher(ctx, toolchain, natives)
+        executable, dlls = _link_launcher(ctx, toolchain, natives)
     else:
         launcher = toolchain.launcher
         executable = ctx.actions.declare_file(lua_executable_name(ctx.label.name, launcher.basename))
@@ -228,7 +251,7 @@ def _lua_executable_impl(ctx):
     )
     write_entry(ctx, entry, entry_info.main, entry_info.source_repo, entry_info.modules)
 
-    runfiles = ctx.runfiles(files = [executable, entry, main]).merge_all([
+    runfiles = ctx.runfiles(files = [executable, entry, main] + dlls).merge_all([
         runfiles,
         toolchain.launcher_runfiles,
     ])
@@ -237,7 +260,7 @@ def _lua_executable_impl(ctx):
         for key, value in ctx.attr.env.items()
     }
     return [
-        DefaultInfo(executable = executable, files = depset([executable, entry]), runfiles = runfiles),
+        DefaultInfo(executable = executable, files = depset([executable, entry] + dlls), runfiles = runfiles),
         RunEnvironmentInfo(environment = env),
         entry_info,
         OutputGroupInfo(_validation = depset(_validation(ctx, own_srcs))),

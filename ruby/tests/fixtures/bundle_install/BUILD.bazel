@@ -21,7 +21,6 @@ rust_test(
         "GEMS": "$(rootpaths :installed_gems)",
         "RUBY": "$(rlocationpath @ruby//:ruby_file)",
     },
-    target_compatible_with = ["@platforms//os:linux"],
     deps = ["//tools/testing:dx_testing"],
 )
 

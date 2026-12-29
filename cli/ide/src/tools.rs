@@ -1,6 +1,9 @@
+use crate::link::link_clangd;
 use crate::{Ctx, Gate, Needs, Plugin, eslint, link};
 use dx_error::DxError;
 use dx_families::{BIOME, NODE, RUFF, SHELLCHECK};
+use std::io;
+use std::path::Path;
 
 const CC: &[&str] = &["cc", "cuda", "qt"];
 
@@ -14,7 +17,7 @@ pub(crate) const BIOME_PLUGIN: Plugin = Plugin {
     commands: &[],
     targets: &[BIOME],
     outputs: &["biome"],
-    write: |ctx| install(ctx, "biome"),
+    write: |ctx| install(ctx, "biome", |dir, tool| link(dir, "biome", tool)),
 };
 
 pub(crate) const CLANGD_PLUGIN: Plugin = Plugin {
@@ -23,7 +26,7 @@ pub(crate) const CLANGD_PLUGIN: Plugin = Plugin {
     commands: &[("cc", "clangd")],
     targets: &[],
     outputs: &["clangd"],
-    write: |ctx| install(ctx, "clangd"),
+    write: |ctx| install(ctx, "clangd", link_clangd),
 };
 
 pub(crate) const NODE_PLUGIN: Plugin = Plugin {
@@ -32,7 +35,7 @@ pub(crate) const NODE_PLUGIN: Plugin = Plugin {
     commands: &[],
     targets: &[NODE],
     outputs: &["node"],
-    write: |ctx| install(ctx, "node"),
+    write: |ctx| install(ctx, "node", |dir, tool| link(dir, "node", tool)),
 };
 
 pub(crate) const RUFF_PLUGIN: Plugin = Plugin {
@@ -41,7 +44,7 @@ pub(crate) const RUFF_PLUGIN: Plugin = Plugin {
     commands: &[],
     targets: &[RUFF],
     outputs: &["ruff"],
-    write: |ctx| install(ctx, "ruff"),
+    write: |ctx| install(ctx, "ruff", |dir, tool| link(dir, "ruff", tool)),
 };
 
 pub(crate) const SHELLCHECK_PLUGIN: Plugin = Plugin {
@@ -50,10 +53,14 @@ pub(crate) const SHELLCHECK_PLUGIN: Plugin = Plugin {
     commands: &[],
     targets: &[SHELLCHECK],
     outputs: &["shellcheck"],
-    write: |ctx| install(ctx, "shellcheck"),
+    write: |ctx| install(ctx, "shellcheck", |dir, tool| link(dir, "shellcheck", tool)),
 };
 
-fn install(ctx: &Ctx<'_>, name: &str) -> Result<(), DxError> {
+fn install(
+    ctx: &Ctx<'_>,
+    name: &str,
+    place: impl Fn(&Path, &Path) -> io::Result<()>,
+) -> Result<(), DxError> {
     let tool = ctx
         .outputs
         .iter()
@@ -63,6 +70,6 @@ fn install(ctx: &Ctx<'_>, name: &str) -> Result<(), DxError> {
                 .is_some_and(|file| dx_path::host::strip_executable_suffix(file) == name)
         })
         .ok_or_else(|| DxError::failure(format!("{name} was not built")))?;
-    link(ctx.dir, name, tool)
+    place(ctx.dir, tool)
         .map_err(|error| DxError::from_io(format!("linking {name}: {error}"), &error))
 }

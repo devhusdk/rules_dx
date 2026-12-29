@@ -1,4 +1,5 @@
-load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_import")
+load("@rules_dx//cc:defs.bzl", "cc_library", "cc_shared_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//lua:defs.bzl", "lua_binary", "lua_c_module", "lua_library", "lua_test")
 load("@rules_dx//lua/tests:defs_tests.bzl", "lua_coverage_entry_tests")
@@ -57,6 +58,55 @@ lua_test(
     name = "c_module_data_test",
     main = "c_module_data_test.lua",
     deps = [":greeter"],
+)
+
+cc_library(
+    name = "shout_impl",
+    srcs = ["shout.c"],
+    hdrs = ["shout.h"],
+)
+
+cc_shared_library(
+    name = "shout_shared",
+    deps = [":shout_impl"],
+)
+
+filegroup(
+    name = "shout_interface",
+    srcs = [":shout_shared"],
+    output_group = "interface_library",
+)
+
+cc_import(
+    name = "shout",
+    hdrs = ["shout.h"],
+    interface_library = select({
+        "@platforms//os:windows": ":shout_interface",
+        "//conditions:default": None,
+    }),
+    shared_library = ":shout_shared",
+)
+
+cc_library(
+    name = "shouter_cc",
+    srcs = ["shouter.c"],
+    deps = [
+        ":shout",
+        ":shout_impl",
+        "@lua//:liblua",
+    ],
+)
+
+lua_c_module(
+    name = "shouter",
+    lib = ":shouter_cc",
+    module = "shouter",
+)
+
+lua_test(
+    name = "dynamic_c_module_test",
+    main = "dynamic_c_module_test.lua",
+    deps = [":shouter"],
 )
 
 lua_test(

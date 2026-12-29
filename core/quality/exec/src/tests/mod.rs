@@ -9,6 +9,7 @@ mod results;
 mod runfiles;
 mod scratch_tree;
 mod semanticdb;
+mod servers;
 mod spawning;
 mod staged_inputs;
 mod staging_and_timeouts;
@@ -85,6 +86,7 @@ fn command(mode: &str) -> Command {
         path_tools: Vec::new(),
         runfiles: Runfiles::None,
         scrub: Vec::new(),
+        serve: false,
         short_tmp: false,
         sort_json: false,
         globs: Globs::Literal,

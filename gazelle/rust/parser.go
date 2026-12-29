@@ -47,6 +47,7 @@ type FileFacts struct {
 	Locals              []LocalName
 	Macros              []string
 	PathRefs            []UseDecl
+	MacroRefs           []string
 	Includes            []IncludeRef
 	IncludesManifestDir bool
 	KeepsManifestDir    bool
@@ -287,9 +288,17 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 			w.attributeRefs(a.attribute(), itemTest, facts)
 			w.attributeIncludes(a.attribute(), itemTest, facts)
 		}
+		if wasmFuturesExpansion(attrs, child) {
+			facts.PathRefs = append(facts.PathRefs, UseDecl{Path: "wasm_bindgen_futures", CfgTest: itemTest})
+		}
 		switch child.kind() {
 		case "token_tree":
 		case "macro_definition":
+			var body FileFacts
+			w.tokenPathRefs(child, itemTest, &body)
+			for _, ref := range body.PathRefs {
+				facts.MacroRefs = append(facts.MacroRefs, ref.Path)
+			}
 			if name := child.field("name"); name.valid() {
 				facts.Macros = append(facts.Macros, name.text())
 			}
@@ -378,6 +387,27 @@ func (w *walker) tokenItems(tt syntaxNode, testScope bool, facts *FileFacts) err
 		}
 	}
 	return nil
+}
+
+func wasmFuturesExpansion(attrs []syntaxNode, item syntaxNode) bool {
+	exported := slices.ContainsFunc(attrs, func(a syntaxNode) bool {
+		parts := a.attribute().children()
+		if len(parts) == 0 {
+			return false
+		}
+		name := parts[0].text()
+		return name == "wasm_bindgen" || strings.HasSuffix(name, "::wasm_bindgen")
+	})
+	if !exported {
+		return false
+	}
+	leaves := item.leaves()
+	for i := 1; i < len(leaves); i++ {
+		if leaves[i-1].text() == "async" && leaves[i].text() == "fn" {
+			return true
+		}
+	}
+	return false
 }
 
 func quotesCode(call syntaxNode) bool {

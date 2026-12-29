@@ -247,7 +247,6 @@ rust_test(
     data = [
         "//.github:workflows/reusable-docs.yml",
     ],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/ci_workflow",
@@ -261,7 +260,6 @@ nested_bazel_test(
     crate_name = "consumer_checks_step_test",
     crate_root = "tests/consumer_checks_step_test.rs",
     data = ["//.github:workflows/reusable-consumer.yml"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/ci_workflow",
@@ -549,7 +547,6 @@ rust_test(
         "DX_SETUP_STARTUP_SH": "$(rootpath //.github:actions/setup-bazel/startup.sh)",
         "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
     },
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/ci/ci_workflow",
@@ -563,7 +560,6 @@ rust_test(
     srcs = ["tests/memory_budget_test.rs"],
     data = ["memory_budget.sh"],
     env = {"DX_MEMORY_BUDGET_SH": "$(rootpath memory_budget.sh)"},
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
@@ -575,7 +571,6 @@ rust_test(
     srcs = ["tests/setup_bazel_windows_test.rs"],
     data = ["//.github:actions/setup-bazel/windows.sh"],
     env = {"DX_SETUP_WINDOWS_SH": "$(rootpath //.github:actions/setup-bazel/windows.sh)"},
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
@@ -732,7 +727,6 @@ rust_test(
         "DX_BUILD_DX_SH": "$(rootpath //.github:actions/setup-bazel/build_dx.sh)",
         "DX_CHECK_SCRIPT": "$(rootpath check.sh)",
     },
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/process:dx_process",
         "//cli/test_scratch:dx_test_scratch",
@@ -790,7 +784,6 @@ rust_test(
         "DX_STUB_TOOL": "$(rootpath //tools/testing/stub_tool)",
         "DX_UNCHECKED_COMMIT_SCRIPT": "$(rootpath unchecked_commit.sh)",
     },
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",

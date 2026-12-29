@@ -737,7 +737,6 @@ action_replay_test(
     name = "ruby_install_relocated_test",
     size = "medium",
     relocated = True,
-    target_compatible_with = ["@platforms//os:linux"],
     targets = ["@gems"],
 )
 

@@ -2,7 +2,6 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:defs.bzl", "css_library", "cue_library", "gherkin_library", "go_module_library", "graphql_library", "html_library", "html_template_library", "json_library", "jsonnet_library", "jupyter_library", "latex_library", "markdown_library", "nix_library", "pkl_library", "shell_library", "starlark_library", "text_library", "toml_library", "typst_library", "xml_library", "yaml_library")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:source_libraries.bzl", "source_library_classes")
 load("//core/quality:sources.bzl", "CAPABILITIES", "QualitySourcesInfo")
 load("//core/quality/testdata:check_target_results.bzl", "result_text_test")
@@ -86,7 +85,6 @@ def _result_test(name, check, config, dirty = None, tool = None, tools = [], cle
         contains = [_path(dirty or clean)],
         reported = [{"tool": id, "path": _path(dirty)} for id in tool_ids] if dirty else [],
         subject = ":" + check,
-        target_compatible_with = platform_constraints("linux_x86_64"),
     )
 
 def _formats_nothing_impl(ctx):
@@ -121,7 +119,6 @@ def check_target_tests(name):
     html_template_library(name = "html_template_unconfigured", testonly = True, srcs = [_SPLIT + "unformatted.jinja"], tags = ["manual"])
     _formats_nothing_test(
         name = "html_template_unconfigured_format_test",
-        target_compatible_with = platform_constraints("linux_x86_64"),
         target_under_test = ":html_template_unconfigured.format",
     )
     for check, row in _FURTHER_CHECKS.items():

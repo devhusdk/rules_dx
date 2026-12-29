@@ -75,7 +75,7 @@ def starter_sources(name, language, files):
         tags = ["manual"],
     )
 
-def compiler_fixture(name, sources, compiler, rejected, target_compatible_with, producer = None):
+def compiler_fixture(name, sources, compiler, rejected, target_compatible_with = [], producer = None):
     """Declares the in-graph fixture of one compiler over one starter_sources."""
     cc_toolchain_test(
         name = name + "_starter_test",

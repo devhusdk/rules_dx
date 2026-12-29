@@ -126,7 +126,6 @@ compiler_fixture(
     compiler = "llvm",
     rejected = "cxx_in_c.c:1:10: fatal error: 'string' file not found",
     sources = "c_starter",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 compiler_fixture(
@@ -134,7 +133,6 @@ compiler_fixture(
     compiler = "llvm",
     rejected = "c_in_cxx.cc:2:7: error: declaration of anonymous class must be a definition",
     sources = "cpp_starter",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 compiler_fixture(

@@ -303,7 +303,6 @@ python_binary(
     dep_group = "dx-python-tools",
     interpreter_options = ["-Xutf8"],
     main = "ansible_lint_on_windows.py",
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "@dx_quality_pypi//ansible_compat",
         "@dx_quality_pypi//ansible_core",
@@ -363,7 +362,6 @@ python_test(
     env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint_on_windows)"},
     imports = ["."],
     shard_count = 6,
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":ansible_lint_runner",
         "@dx_quality_pypi//pytest",

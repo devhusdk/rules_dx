@@ -96,6 +96,8 @@ impl Git<'_> {
 }
 
 pub(crate) fn tracked_files(root: &Path) -> Result<BTreeSet<String>, DxError> {
+    #[cfg(test)]
+    dx_test_git::pin_git();
     let tree = SourceTree::settled(root);
     let git = Git { tree: &tree };
     let absent = matches!(root.try_exists(), Ok(false));

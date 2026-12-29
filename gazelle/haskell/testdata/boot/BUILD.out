@@ -1,0 +1,22 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//haskell:defs.bzl", "haskell_library")
+
+haskell_library(
+    name = "lib",
+    srcs = [
+        "Even.hs",
+        "Odd.hs",
+        "Odd.hs-boot",
+    ],
+    visibility = ["//visibility:public"],
+    deps = ["@rules_dx//haskell/lib:base"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

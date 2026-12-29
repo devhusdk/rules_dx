@@ -1,0 +1,39 @@
+# gazelle:dx_external composer composer.lock.json
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//php:defs.bzl", "php_library", "php_test")
+
+php_library(
+    name = "lib_test_support",
+    testonly = True,
+    srcs = [
+        "tests/Datasets/Numbers.php",
+        "tests/Pest.php",
+        "tests/PlainTest.php",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+php_test(
+    name = "class_test",
+    srcs = ["tests/ClassTest.php"],
+    deps = ["@composer//phpunit/phpunit"],
+)
+
+php_test(
+    name = "sum_test",
+    srcs = ["tests/Feature/SumTest.php"],
+    deps = [
+        ":lib_test_support",
+        "@composer//pestphp/pest",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

@@ -1,10 +1,10 @@
+use crate::audit_accept::Rejected;
 use crate::audit_families::FamilyRun;
 use alloc::collections::BTreeMap;
 use dx_audit::AuditFamily;
 use dx_audit::outcome::AuditReport;
 use dx_audit::outcome::FamilyStatus;
 use dx_audit::vuln::VULN_RULE_PREFIX;
-use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common;
@@ -77,18 +77,12 @@ pub(crate) fn report_accepted(
     invocation: &Invocation,
     out: &mut dyn Write,
     err: &mut dyn Write,
-    accepted: Result<Vec<String>, DxError>,
+    accepted: Result<Vec<String>, Rejected>,
 ) -> i32 {
     let lines = match accepted {
         Ok(lines) => lines,
-        Err(error) => {
-            return report_dx_error(
-                invocation.output,
-                out,
-                err,
-                ErrorCode::InvalidArguments,
-                &error,
-            );
+        Err(Rejected { code, error }) => {
+            return report_dx_error(invocation.output, out, err, code, &error);
         }
     };
     if invocation.output == OutputMode::Json {

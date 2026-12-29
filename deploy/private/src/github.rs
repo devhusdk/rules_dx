@@ -6,7 +6,7 @@ use crate::run::{
     scrubbed_command,
 };
 use crate::signing::{CosignPin, SignMode, bundle_name, plan_identity, sign_assets};
-use crate::stage::{copy_verified, which_on_path};
+use crate::stage::{copy_verified, private_dir, which_on_path};
 use core::fmt::Write as _;
 use core::num;
 use dx_atomic_fs::path_io::{self, PathIoError};
@@ -70,6 +70,8 @@ pub(crate) enum GithubError {
     NoRelease,
     #[error("tag = \"current\" but no tag points at HEAD")]
     NoTagAtHead,
+    #[error("release notes need the full history, but this clone is shallow: check out with fetch-depth: 0")]
+    ShallowClone,
     #[error("release notes: {0}")]
     Notes(#[source] PathIoError),
     #[error("unexpected gh output: {0}")]
@@ -288,6 +290,35 @@ pub(crate) fn resolve_tag(
         .ok_or(GithubError::NoTagAtHead)
 }
 
+fn previous_tag(
+    env: &Env,
+    tag: &str,
+    workspace: Option<&OsString>,
+) -> Result<Option<String>, GithubError> {
+    let git = |args: &[&str]| git_output(env, workspace, args);
+    if git(&["rev-parse", "--is-shallow-repository"])?.trim() == "true" {
+        return Err(GithubError::ShallowClone);
+    }
+    let commit = format!("{tag}^{{commit}}");
+    if git(&["rev-list", "--parents", "-n", "1", &commit])?
+        .split_whitespace()
+        .nth(1)
+        .is_none()
+    {
+        return Ok(None);
+    }
+    let parent = format!("{tag}^");
+    let pattern = "v[0-9]*";
+    if git(&["tag", "--merged", &parent, "--list", pattern])?
+        .trim()
+        .is_empty()
+    {
+        return Ok(None);
+    }
+    let previous = git(&["describe", "--tags", "--abbrev=0", "--match", pattern, &parent])?;
+    Ok(Some(previous.trim().to_owned()))
+}
+
 pub(crate) fn commit_notes(
     env: &Env,
     tag: &str,
@@ -295,21 +326,7 @@ pub(crate) fn commit_notes(
     workspace: Option<&OsString>,
     notes_limit: usize,
 ) -> Result<String, GithubError> {
-    let previous = git_output(
-        env,
-        workspace,
-        &[
-            "describe",
-            "--tags",
-            "--abbrev=0",
-            "--match",
-            "v[0-9]*",
-            &format!("{tag}^"),
-        ],
-    )
-    .ok()
-    .map(|out| out.trim().to_owned())
-    .filter(|out| !out.is_empty());
+    let previous = previous_tag(env, tag, workspace)?;
     let range = match previous {
         Some(ref previous_inner) => format!("{previous_inner}..{tag}"),
         None => tag.to_owned(),
@@ -770,6 +787,16 @@ pub(crate) fn github_main_checked(
             ));
             return 1;
         };
+        let scratch = match private_dir("dx-github-release-") {
+            Ok(scratch) => scratch,
+            Err(error) => {
+                drop(writeln!(
+                    io::stderr(),
+                    "github_deploy: cannot create a private directory: {error}"
+                ));
+                return 1;
+            }
+        };
         let mut assets_owned = assets.clone();
         for attached in &attached_crates {
             match crates::fetch_published_crate(
@@ -778,7 +805,7 @@ pub(crate) fn github_main_checked(
                 &attached.name,
                 &attached.version,
                 &attached.files,
-                &outdir.join("crates"),
+                &scratch.path().join("crates"),
             ) {
                 Ok(path) => assets_owned.push(path),
                 Err(error) => {
@@ -816,7 +843,7 @@ pub(crate) fn github_main_checked(
                     &pin,
                     identity_inner,
                     &assets_owned,
-                    &outdir.join("signatures"),
+                    &scratch.path().join("signatures"),
                 ) {
                     Ok(bundles) => bundles,
                     Err(error) => {
@@ -862,8 +889,8 @@ pub(crate) fn github_main_checked(
         }
         let _unused4 = cmd.arg("--draft").arg("--verify-tag");
         if let Some(ref text) = notes_text_next {
-            let file = outdir.join("notes.md");
-            if let Err(error) = fs::create_dir_all(outdir).and_then(|()| fs::write(&file, text)) {
+            let file = scratch.path().join("notes.md");
+            if let Err(error) = fs::write(&file, text) {
                 drop(writeln!(
                     io::stderr(),
                     "github_deploy: cannot write {}: {error}",
@@ -871,9 +898,7 @@ pub(crate) fn github_main_checked(
                 ));
                 return 1;
             }
-            let _unused5 = cmd
-                .arg("--notes-file")
-                .arg(path::absolute(&file).unwrap_or(file));
+            let _unused5 = cmd.arg("--notes-file").arg(file);
         }
         if let Some(workspace_next) = workspace {
             let _unused6 = cmd.current_dir(workspace_next);
@@ -1178,6 +1203,71 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn a_live_run_leaves_the_workspace_as_it_was() {
+        let scratch = scratch_dir();
+        let dir = scratch.path();
+        let workspace = dir.join("ws");
+        drop(dx_testing::write_at(&workspace, "notes.md", "mine\n"));
+        let runfiles = dir.join("runfiles");
+        drop(dx_testing::write_at(&runfiles, "app.tar.gz", "app"));
+        drop(dx_testing::write_at(
+            &runfiles,
+            "notes.md",
+            "release body\n",
+        ));
+        logging_script(&runfiles.join("cosign"), "echo 'GitVersion: v9.8.7'");
+        let sha256 = dx_digest::sha256_file_hex(&runfiles.join("cosign")).expect("hash");
+        logging_script(
+            &runfiles.join("gh"),
+            "for arg; do case $arg in */notes.md) cat \"$arg\" > \"$0.notes\";; esac; done",
+        );
+        let env = live_env(
+            &runfiles,
+            &runfiles,
+            &[
+                ("GITHUB_PUBLISH_APPROVED", "1"),
+                ("COSIGN_KEY", "k"),
+                (
+                    "BUILD_WORKSPACE_DIRECTORY",
+                    &dx_testing::path_text(&workspace),
+                ),
+            ],
+        );
+        let code = github_main_checked(
+            &env,
+            &ReleaseTarget {
+                asset_rlocs: &["app.tar.gz".to_owned()],
+                deploy_name: "demo",
+                tag: "v1.2.3",
+            },
+            &ReleaseBody {
+                notes: &Notes::File("notes.md".to_owned()),
+                attestations: &[],
+                gh_rloc: "gh",
+            },
+            &Signing {
+                mode: "required",
+                cosign_rloc: "cosign",
+                cosign_version: "v9.8.7",
+                cosign_sha256: &sha256,
+            },
+            &["prog".to_owned()],
+        );
+        assert_eq!(code, 0i32);
+        assert_eq!(
+            dx_testing::read(&runfiles.join("gh.notes")),
+            "release body\n"
+        );
+        let left: Vec<_> = fs::read_dir(&workspace)
+            .expect("workspace")
+            .map(|entry| entry.expect("entry").file_name())
+            .collect();
+        assert_eq!(left, ["notes.md"]);
+        assert_eq!(dx_testing::read(&workspace.join("notes.md")), "mine\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn a_signed_release_uploads_each_bundle_and_a_failed_signature_uploads_nothing() {
         let scratch = scratch_dir();
         let dir = scratch.path();
@@ -1219,19 +1309,26 @@ mod tests {
                 &["prog".to_owned(), dx_testing::path_text(&out)],
             );
             assert_eq!(got, code, "{cosign}");
-            let bundle = |asset: &str| out.join("signatures").join(bundle_name(asset));
-            let uploads: Vec<String> = assets
+            let uploaded: Vec<String> = script_calls(&gh)
                 .iter()
-                .map(|asset| bundle(asset))
-                .chain(assets.iter().map(|asset| dir.join(asset)))
-                .map(|path| dx_testing::path_text(&path))
+                .map(|call| {
+                    call.split(' ')
+                        .map(|arg| arg.rsplit_once('/').map_or(arg, |(_, name)| name))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+                .collect();
+            let names: Vec<String> = assets
+                .iter()
+                .map(|asset| bundle_name(asset))
+                .chain(assets.iter().map(|asset| (*asset).to_owned()))
                 .collect();
             let create = format!(
                 "release create v1.2.3 {} --draft --verify-tag",
-                uploads.join(" ")
+                names.join(" ")
             );
             let want: &[String] = if code == 0 { &[create] } else { &[] };
-            assert_eq!(script_calls(&gh), want, "{cosign}");
+            assert_eq!(uploaded, want, "{cosign}");
         }
     }
 
@@ -1363,6 +1460,29 @@ mod tests {
             notes.ends_with("git diff v1.0.0 v1.1.0 -- big/\n```\n"),
             "{notes}"
         );
+    }
+
+    #[test]
+    fn commit_notes_call_only_a_history_without_an_older_tag_a_first_release() {
+        let scratch = scratch_dir();
+        let bin = scratch.path().join("bin");
+        fake_git(&bin);
+        let env = fake_env(&[("PATH", Some(bin.to_string_lossy().as_ref()))]);
+        let shallow = scratch.path().join("shallow");
+        fs::create_dir_all(&shallow).expect("shallow");
+        fs::write(shallow.join("shallow-repository"), "").expect("marker");
+        let api = ["api/".to_owned()];
+        for tag in ["root-commit", "no-older-tag"] {
+            assert_eq!(previous_tag(&env, tag, None).expect(tag), None, "{tag}");
+        }
+        for (tag, workspace) in [
+            ("v1.1.0", Some(shallow.into_os_string())),
+            ("no-such-tag", None),
+            ("broken-describe", None),
+        ] {
+            let result = commit_notes(&env, tag, &api, workspace.as_ref(), BODY_LIMIT);
+            assert!(result.is_err(), "{tag}: {result:?}");
+        }
     }
 
     #[test]

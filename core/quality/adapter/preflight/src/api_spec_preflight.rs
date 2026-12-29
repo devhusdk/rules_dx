@@ -176,13 +176,13 @@ fn root_problem(keys: &[(String, Option<String>)]) -> Option<String> {
             "unsupported openapi version {}: want 3.0, 3.1 or 3.2",
             value.unwrap_or("(not a scalar)")
         )),
-        (None, Some(Some(value))) if version_ok(value, &["2.6", "3.0"]) => None,
+        (None, Some(Some(value))) if version_ok(value, &["2.6", "3.0", "3.1"]) => None,
         (None, Some(value)) => Some(format!(
-            "unsupported asyncapi version {}: want 2.6 or 3.0",
+            "unsupported asyncapi version {}: want 2.6, 3.0 or 3.1",
             value.unwrap_or("(not a scalar)")
         )),
         (None, None) => Some(
-            "an api_spec root needs an openapi (3.0, 3.1, 3.2) or asyncapi (2.6, 3.0) root key"
+            "an api_spec root needs an openapi (3.0, 3.1, 3.2) or asyncapi (2.6, 3.0, 3.1) root key"
                 .to_owned(),
         ),
     }
@@ -419,6 +419,7 @@ mod tests {
             "{\"openapi\": \"3.1.1\", \"paths\": {}}",
             "asyncapi: 2.6.0\n",
             "asyncapi: 3.0.0\n",
+            "asyncapi: 3.1.0\n",
         ] {
             let problems = check_root("api/root.yaml", &docs(&[("api/root.yaml", text)]));
             assert!(problems.is_empty(), "{text}: {problems:?}");

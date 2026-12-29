@@ -57,6 +57,24 @@ func dubOf(c *config.Config) *dubConfig {
 
 const dubExt = "d.dub"
 
+func (d *dubConfig) apply(rel string, rules []*rule.Rule) {
+	if _, under := d.importRootOf(rel); !under {
+		return
+	}
+	var linkopts []string
+	for _, lib := range d.project.Libs {
+		linkopts = append(linkopts, "-l"+lib)
+	}
+	for _, r := range rules {
+		if len(d.project.Versions) > 0 {
+			r.SetAttr("versions", d.project.Versions)
+		}
+		if len(linkopts) > 0 {
+			r.SetAttr("linkopts", linkopts)
+		}
+	}
+}
+
 func configureDub(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
 	manifest := path.Join(rel, common.ManifestName("dub"))
 	if !common.IsFile(c, manifest) {
@@ -73,6 +91,9 @@ func configureDub(c *config.Config, rel string, f *rule.File, rep common.Reporte
 		return
 	}
 	cfg.project = project
+	if len(project.uncarried) > 0 {
+		common.NoticeSkippedFile(manifest, fmt.Sprintf("sets %s, which generated rules do not carry: set the matching dopts, linkopts or versions on them", strings.Join(project.uncarried, " and ")))
+	}
 	for _, root := range project.Roots(filepath.Join(c.RepoRoot, filepath.FromSlash(rel))) {
 		cfg.roots = append(cfg.roots, path.Join(rel, root))
 	}
@@ -235,7 +256,9 @@ func (l *dLang) generateRules(args language.GenerateArgs, kinds map[string]rule.
 	if rep.Failed() {
 		return res
 	}
-	return addTest(args, kinds, res, srcs)
+	res = addTest(args, kinds, res, srcs)
+	dubOf(args.Config).apply(args.Rel, res.Gen)
+	return res
 }
 
 func addTest(args language.GenerateArgs, kinds map[string]rule.KindInfo, res language.GenerateResult, srcs *dirSources) language.GenerateResult {

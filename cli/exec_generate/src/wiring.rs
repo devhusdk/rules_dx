@@ -162,7 +162,11 @@ pub(super) fn wire_module<'tree>(
         }
     }
     seed_go_sums(request, env, &mut wiring);
-    let hubs = dx_adopt::plan_lock_hubs(env.tree).map(|hubs| (hubs.notes, hubs.edit));
+    let planned = dx_adopt::plan_lock_hubs(env.tree);
+    for unread in planned.iter().flat_map(|hubs| &hubs.unread) {
+        wiring.failed(env.err, unread.clone());
+    }
+    let hubs = planned.map(|hubs| (hubs.notes, hubs.edit));
     if matches!(hubs, Ok((_, Some(_)))) && !has_root_build(workspace) {
         wiring.pending(
             env.err,

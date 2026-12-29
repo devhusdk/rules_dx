@@ -451,9 +451,11 @@ github_deploy(
   notes-only draft.
 - `release_tag` (default `v0.0.0-dryrun`), or `tag_from_head = True` to use the
   tag on HEAD.
-- `notes`: `commits` (default) or `none`. `notes_file` sets the body and needs
+- `notes`: `commits` (default) or `none`. `commits` lists the commits since the
+  previous `v*` tag, so CI checks out with `fetch-depth: 0`: a shallow clone
+  that lacks that tag fails the run. `notes_file` sets the body and needs
   `notes = "none"`. `notes_diff` appends the diff of paths such as `["api/"]`
-  since the previous tag.
+  since that tag.
 - `sign`: `auto` (default), `off` or `required`. Signs each asset with cosign
   when `COSIGN_KEY` (with `COSIGN_PASSWORD`) or a GitHub OIDC token is there.
 - `registry_deploys`: `crates_deploy` and `maven_deploy` targets of the same

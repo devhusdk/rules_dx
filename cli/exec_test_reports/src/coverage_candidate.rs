@@ -239,13 +239,16 @@ mod tests {
 
     #[test]
     fn not_a_work_tree_is_unavailable() {
-        let dir = workspace(&["BUILD.bazel"], "");
-        let query = script();
-        query.script_checkout_git(128, "");
-        assert_eq!(
-            tracked_orphans(dir.path(), &query, &[]),
-            Err(Unavailable::NotGit)
-        );
+        let test = "coverage_candidate::tests::not_a_work_tree_is_unavailable";
+        dx_testing::outside_git(test, || {
+            let dir = workspace(&["BUILD.bazel"], "");
+            let query = script();
+            query.script_checkout_git(128, "");
+            assert_eq!(
+                tracked_orphans(dir.path(), &query, &[]),
+                Err(Unavailable::NotGit)
+            );
+        });
     }
 
     #[test]

@@ -1,6 +1,7 @@
 use super::{
     Api, Book, add_chapters, build_book, rebase_includes, source_url, stage_api, stage_src,
 };
+use crate::run_mdbook;
 use dx_test_scratch::{tempdir, write_file};
 use dx_testing::env_rlocation;
 use std::fs;
@@ -231,4 +232,19 @@ fn a_book_renders_with_its_own_theme_files_and_the_api() {
     assert!(read(&site.join("api.html")).contains("API Reference"));
     assert!(site.join("guide/README.html").is_file());
     assert!(!root.join("docs/book").exists());
+}
+
+#[test]
+fn a_problem_mdbook_only_logs_fails_the_build() {
+    let guard = tempdir("book-mdbook-log");
+    let root = guard.path();
+    write_file(root, "book.toml", "[book]\ntitle = \"t\"\n");
+    write_file(root, "src/SUMMARY.md", "- [Start](start.md)\n");
+    write_file(root, "src/start.md", "{{#include missing.md}}\n");
+
+    let error = run_mdbook(&env_rlocation("DX_MDBOOK"), root, &root.join("out"), &[])
+        .expect_err("a broken include")
+        .to_string();
+
+    assert!(error.contains("missing.md"), "{error}");
 }

@@ -1,3 +1,4 @@
 Common/Code/Two.swift is in no target: Package.swift leaves it out of target "Shared"
 Package.swift computes the exclude of target "Computed", so each folder of that target gets its own library: write a plain string or list of strings to get one library
+Package.swift sets .unsafeFlags on target "Shared", which the generated rule does not carry: set the matching copts on it
 Sources/Greeter/Text/Draft.swift is in no target: Package.swift leaves it out of target "Greeter"

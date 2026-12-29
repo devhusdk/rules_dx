@@ -3,7 +3,9 @@ package common
 import (
 	"bytes"
 	"cmp"
+	"io/fs"
 	"maps"
+	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -570,6 +572,9 @@ func NewIDLLanguage(spec IDLSpec, parse func([]byte) []string, hint string) lang
 				MakeRule: func(name string, srcs []string, _ []string) *rule.Rule {
 					r := rule.NewRule(spec.Kind, name)
 					r.SetAttr("srcs", srcs)
+					if root := spec.importRoot(args, parse, rep); root != "" {
+						r.SetAttr(StripImportPrefixAttr, "/"+root)
+					}
 					return r
 				},
 				Wrap: WrapImportSet,
@@ -621,4 +626,58 @@ func ImportPath(r *rule.Rule, pkg, file string) string {
 		return file
 	}
 	return strings.TrimPrefix(file, root+"/")
+}
+
+type absoluteImports struct {
+	names []string
+	err   error
+}
+
+func (s IDLSpec) importRoot(args language.GenerateArgs, parse func([]byte) []string, rep Reporter) string {
+	if !s.AbsoluteDep || args.Rel == "" {
+		return ""
+	}
+	c := args.Config
+	imports := Cached(c, s.Name+" absolute imports", "", func() absoluteImports { return s.absoluteImports(c, parse) })
+	if imports.err != nil {
+		FailRead(rep.Fail, s.Name, "", ".", imports.err)
+		return ""
+	}
+	for dir := range Ancestors(args.Rel) {
+		if dir == "" || dir == "." {
+			continue
+		}
+		under := func(name string) bool { return strings.HasPrefix(name, dir+"/") }
+		below := func(name string) bool { return !IsFile(c, name) && IsFile(c, path.Join(dir, name)) }
+		if slices.ContainsFunc(imports.names, below) && !slices.ContainsFunc(imports.names, under) {
+			return dir
+		}
+	}
+	return ""
+}
+
+func (s IDLSpec) absoluteImports(c *config.Config, parse func([]byte) []string) absoluteImports {
+	var found absoluteImports
+	found.err = WalkFollow(os.DirFS(c.RepoRoot), ".", func(name string, dir bool) error {
+		if Excluded(c, name) {
+			if dir {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if dir || !HasExt(name, s.Exts) {
+			return nil
+		}
+		content, err := ReadOptional(filepath.Join(c.RepoRoot, filepath.FromSlash(name)))
+		if err != nil {
+			return err
+		}
+		for _, imp := range parse(content) {
+			if strings.HasPrefix(imp, "/") && !strings.HasPrefix(imp, s.StdPrefix) {
+				found.names = append(found.names, path.Clean(strings.TrimPrefix(imp, "/")))
+			}
+		}
+		return nil
+	})
+	return found
 }

@@ -53,7 +53,7 @@ impl Resolver for Cpan {
 pub fn packages(modules: &[Module], snapshot: &str) -> Result<Vec<Package>, Error> {
     let distributions = cpanfile_snapshot::distributions(snapshot)
         .map_err(|error| Error::new(error.to_string()))?;
-    let mut by_module: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut by_module: BTreeMap<&str, (&str, &str)> = BTreeMap::new();
     let mut names = BTreeSet::new();
     for distribution in &distributions {
         let name = distribution.name.as_str();
@@ -61,19 +61,25 @@ pub fn packages(modules: &[Module], snapshot: &str) -> Result<Vec<Package>, Erro
             return Err(Error::new(format!("{name} is pinned twice")));
         }
         for module in &distribution.provides {
-            let _kept = by_module.entry(&module.name).or_insert(name);
+            let _kept = by_module
+                .entry(&module.name)
+                .or_insert((name, &module.version));
         }
     }
     let core: BTreeSet<&str> = CORE_MODULES.lines().map(str::trim).collect();
     for wanted in modules {
         let module = wanted.name.as_str();
-        if wanted.need == Need::Requires
-            && !by_module.contains_key(module)
-            && !core.contains(module)
-        {
-            return Err(Error::new(format!(
-                "{module} is in no distribution of the snapshot; run carton install"
-            )));
+        if wanted.need != Need::Requires {
+            continue;
+        }
+        match by_module.get(module) {
+            Some(&(_, found)) => accept(module, found, &wanted.version)?,
+            None if core.contains(module) => {}
+            None => {
+                return Err(Error::new(format!(
+                    "{module} is in no distribution of the snapshot; run carton install"
+                )));
+            }
         }
     }
     Ok(distributions
@@ -83,8 +89,8 @@ pub fn packages(modules: &[Module], snapshot: &str) -> Result<Vec<Package>, Erro
                 .requirements
                 .iter()
                 .filter_map(|module| by_module.get(module.name.as_str()))
-                .filter(|dep| **dep != distribution.name)
-                .map(|dep| (*dep).to_owned())
+                .filter(|(dep, _)| *dep != distribution.name)
+                .map(|&(dep, _)| dep.to_owned())
                 .collect();
             Package {
                 archives: vec![Archive {
@@ -107,6 +113,69 @@ pub fn packages(modules: &[Module], snapshot: &str) -> Result<Vec<Package>, Erro
             }
         })
         .collect())
+}
+
+fn accept(module: &str, found: &str, range: &str) -> Result<(), Error> {
+    if matches!(range.trim(), "" | "0") {
+        return Ok(());
+    }
+    let have = version(found).ok_or_else(|| {
+        Error::new(format!(
+            "{module}: cannot read the version `{found}` of the snapshot"
+        ))
+    })?;
+    for clause in range.split(',').map(str::trim) {
+        let (operator, operand) = [">=", "<=", "==", "!=", ">", "<"]
+            .into_iter()
+            .find_map(|operator| Some((operator, clause.strip_prefix(operator)?)))
+            .unwrap_or((">=", clause));
+        let wanted = version(operand.trim()).ok_or_else(|| {
+            Error::new(format!(
+                "{module}: cannot read the version requirement `{range}` of the cpanfile"
+            ))
+        })?;
+        let order = have.cmp(&wanted);
+        let holds = match operator {
+            ">=" => order.is_ge(),
+            "<=" => order.is_le(),
+            "==" => order.is_eq(),
+            "!=" => order.is_ne(),
+            ">" => order.is_gt(),
+            _ => order.is_lt(),
+        };
+        if !holds {
+            return Err(Error::new(format!(
+                "{module} {found} of the snapshot does not satisfy `{range}` of the cpanfile; run `dx update --apply cpan:{module}`"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn version(text: &str) -> Option<Vec<u64>> {
+    if text == "undef" {
+        return Some(Vec::new());
+    }
+    let text = text.replace('_', "");
+    let (dotted, body) = text
+        .strip_prefix('v')
+        .map_or((false, text.as_str()), |body| (true, body));
+    let number = |part: &str| part.parse::<u64>().ok();
+    let mut parts = if dotted || body.matches('.').count() > 1 {
+        body.split('.').map(number).collect::<Option<Vec<_>>>()?
+    } else {
+        let (whole, fraction) = body.split_once('.').unwrap_or((body, ""));
+        let mut parts = vec![number(whole)?];
+        for group in fraction.as_bytes().chunks(3) {
+            let digits = core::str::from_utf8(group).ok()?;
+            parts.push(number(&format!("{digits:0<3}"))?);
+        }
+        parts
+    };
+    while parts.last() == Some(&0) {
+        let _zero = parts.pop();
+    }
+    Some(parts)
 }
 
 #[inline]

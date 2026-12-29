@@ -1,8 +1,8 @@
 extern crate alloc;
 
 mod host_inputs;
-mod locks;
 mod lock_stamp;
+mod locks;
 mod targets;
 #[cfg(test)]
 mod test_support;

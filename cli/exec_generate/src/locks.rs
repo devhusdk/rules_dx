@@ -1,5 +1,7 @@
 use super::lock_stamp::{LockStamp, RESOLVER};
-use super::wiring::{Wiring, lock_stamps, resolver_hub, unread, with_warnings, write_resolver_state};
+use super::wiring::{
+    Wiring, lock_stamps, resolver_hub, unread, with_warnings, write_resolver_state,
+};
 use dx_adopt::{ResolverSet, SourceTree, UnlockedManifest};
 use dx_exec_core::common::Env;
 use dx_exec_reports::lock_tools;
@@ -123,11 +125,9 @@ pub(super) fn lock_sets(
         })
         .map(|set| {
             let checked = checked_files(env.workspace, set);
-            let before = checked
-                .as_ref()
-                .and_then(|(lock, inputs)| {
-                    lock_stamps(request, env, wiring).stamp(&RESOLVER, lock, inputs)
-                });
+            let before = checked.as_ref().and_then(|(lock, inputs)| {
+                lock_stamps(request, env, wiring).stamp(&RESOLVER, lock, inputs)
+            });
             (set, checked, before)
         })
         .filter(|(_, _, before)| !before.as_ref().is_some_and(LockStamp::holds))
@@ -260,8 +260,15 @@ fn checked_files(workspace: &Path, set: &ResolverSet) -> Option<(String, Vec<Str
         .collect();
     let bytes = fs::read(workspace.join(&lock)).ok()?;
     if let Ok(document) = serde_json::from_slice::<serde_json::Value>(&bytes) {
-        let recorded = document.get("inputs").and_then(serde_json::Value::as_object);
-        inputs.extend(recorded.into_iter().flat_map(|found| found.keys()).map(|name| beside(name)));
+        let recorded = document
+            .get("inputs")
+            .and_then(serde_json::Value::as_object);
+        inputs.extend(
+            recorded
+                .into_iter()
+                .flat_map(|found| found.keys())
+                .map(|name| beside(name)),
+        );
     }
     Some((lock, inputs))
 }

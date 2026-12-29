@@ -169,23 +169,24 @@ impl LockStamps {
             .files
             .get_or_init(|| files(&self.workspace, &self.request))
             .as_ref()?;
-        if files.paths.iter().any(|file| tool.hooks.contains(&name(file))) {
-            return None;
-        }
-        let listed = files
+        if files
             .paths
             .iter()
-            .filter(|file| {
-                files.own_resolvers
-                    && tool.built_from_workspace
-                    && Path::new(file).extension().is_none_or(|end| end != "md")
-                    || BAZEL_NAMES.contains(&name(file))
-                    || tool.names.contains(&name(file))
-                    || BAZEL_SUFFIXES
-                        .iter()
-                        .chain(tool.suffixes)
-                        .any(|suffix| file.ends_with(suffix))
-            });
+            .any(|file| tool.hooks.contains(&name(file)))
+        {
+            return None;
+        }
+        let listed = files.paths.iter().filter(|file| {
+            files.own_resolvers
+                && tool.built_from_workspace
+                && Path::new(file).extension().is_none_or(|end| end != "md")
+                || BAZEL_NAMES.contains(&name(file))
+                || tool.names.contains(&name(file))
+                || BAZEL_SUFFIXES
+                    .iter()
+                    .chain(tool.suffixes)
+                    .any(|suffix| file.ends_with(suffix))
+        });
         let own_resolvers = files.own_resolvers;
         let mut text = FORMAT.to_owned();
         for part in &self.request {
@@ -308,14 +309,17 @@ fn cached_digest(
 fn files(workspace: &Path, request: &[String]) -> Option<Files> {
     let modules = dx_module_bazel::workspace_module_files(workspace).ok()?;
     let named = |call: &str, key: &str| {
-        modules
-            .iter()
-            .any(|file| file.calls_named(call).any(|found| found.str(key) == Some("rules_dx")))
+        modules.iter().any(|file| {
+            file.calls_named(call)
+                .any(|found| found.str(key) == Some("rules_dx"))
+        })
     };
     let own_resolvers = named("module", "name");
     if !own_resolvers
         && (named("local_path_override", "module_name")
-            || request.iter().any(|words| overridden(".bazelrc", words.as_bytes())))
+            || request
+                .iter()
+                .any(|words| overridden(".bazelrc", words.as_bytes())))
     {
         return None;
     }

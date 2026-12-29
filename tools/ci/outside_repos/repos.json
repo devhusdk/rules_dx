@@ -470,6 +470,33 @@
 		"url": "https://github.com/sinatra/sinatra",
 		"commit": "2e3f79139154b8bfdaad7ad516f35dcb0e70446a",
 		"languages": ["ruby"],
+		"expect_failed_tests": [
+			{
+				"target": "//sinatra-contrib/spec:quiet_logger_spec",
+				"case": "sinatra-contrib/spec/quiet_logger_spec.sh",
+				"reason": "the spec registers QuietLogger twice in one process, which redefines a constant, and ruby_test fails on warnings"
+			},
+			{
+				"target": "//test:integration_start_test",
+				"case": "test/integration_start_test.sh",
+				"reason": "the test hides rackup with BUNDLE_GEMFILE, and a ruby_test takes its gems from deps, not from Bundler"
+			},
+			{
+				"target": "//test:markdown_test",
+				"case": "test/markdown_test.sh",
+				"reason": "the host has no pandoc, and the locked commonmarker renders headings without the anchors the test expects"
+			},
+			{
+				"target": "//test:rabl_test",
+				"case": "test/rabl_test.sh",
+				"reason": "the test builds OpenStruct objects, which warns, and ruby_test fails on warnings"
+			},
+			{
+				"target": "//test:static_test",
+				"case": "test/static_test.sh",
+				"reason": "the test reads test/helpers_test.rb, and test_data does not hold other tests"
+			}
+		],
 		"expect_findings": {
 			"tools": [
 				"actionlint",

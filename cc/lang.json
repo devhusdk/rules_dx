@@ -2,6 +2,7 @@
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "cc",
 	"title": "C and C++",
+	"test_layout": "`*_test.c` or `*_test.cc`",
 	"family": "core",
 	"ecosystems": [],
 	"semver": false,

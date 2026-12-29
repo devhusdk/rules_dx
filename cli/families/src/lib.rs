@@ -214,6 +214,9 @@ struct Manifest {
     setup: Option<Setup>,
     #[serde(default)]
     shared_rule_files: Vec<String>,
+    test_layout: Option<String>,
+    #[serde(default)]
+    title: String,
 }
 
 #[derive(Deserialize)]
@@ -473,6 +476,36 @@ pub fn quality_marks() -> &'static [LanguageMarks] {
             })
             .collect();
         all.sort_by(|left, right| left.language.cmp(&right.language));
+        all
+    })
+}
+
+#[derive(Debug, Clone, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct TestLayout {
+    pub family: String,
+    pub title: String,
+    pub layout: String,
+}
+
+#[inline]
+#[must_use]
+pub fn test_layouts() -> &'static [TestLayout] {
+    static ALL: OnceLock<Vec<TestLayout>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        let mut all: Vec<TestLayout> = shipped()
+            .into_iter()
+            .filter_map(|manifest| {
+                let layout = manifest.test_layout?;
+                let family = manifest.quality.and_then(|quality| quality.family);
+                Some(TestLayout {
+                    family: family.unwrap_or(manifest.name),
+                    title: manifest.title,
+                    layout,
+                })
+            })
+            .collect();
+        all.sort_by(|left, right| left.title.cmp(&right.title));
         all
     })
 }

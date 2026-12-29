@@ -2,6 +2,7 @@
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "perl",
 	"title": "Perl",
+	"test_layout": "`*.t` under `t/` or `xt/`",
 	"family": "core",
 	"ecosystems": ["cpan"],
 	"semver": false,

@@ -180,7 +180,8 @@ defmodule DxElixirFuzz do
   defp seeds(directories, max_len) do
     seeds =
       for directory <- directories,
-          file <- Enum.sort(Path.wildcard(Path.join(Path.expand(directory), "*"))),
+          file <-
+            Enum.sort(Path.wildcard(Path.join(Path.expand(directory), "*"))),
           File.regular?(file),
           uniq: true do
         input = File.read!(file)

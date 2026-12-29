@@ -78,6 +78,15 @@ def image_program_link(root, workspace, short_path, program):
     path = paths.normalize("%s.runfiles/%s/%s" % (root, workspace, short_path))
     return path, "../" * path.count("/") + program
 
+_SIDECAR_SUFFIXES = [".launch", "_upstream.launch", ".luaentry", "_upstream.luaentry"]
+
+def image_sidecar_link(root, workspace, short_path, program_dirs):
+    """Returns the path in /app and the link target of a launcher file that the program reads next to itself, or None."""
+    directory, _, basename = short_path.rpartition("/")
+    if directory not in program_dirs or basename not in [root + suffix for suffix in _SIDECAR_SUFFIXES]:
+        return None
+    return basename, paths.normalize("%s.runfiles/%s/%s" % (root, workspace, short_path))
+
 _MainFileInfo = provider(
     doc = "The file a script or .NET binary runs.",
     fields = {"main": "String: its workspace path, or None."},
@@ -109,7 +118,7 @@ _AppInfo = provider(
     doc = "How an image's binary is laid out in /app.",
     fields = {
         "binary": "Label: the binary.",
-        "links": "Dict of String to String: path in /app of a runfile that is the program itself to the relative link target.",
+        "links": "Dict of String to String: path in /app to the relative target of a link to the program or to a launcher file in its runfiles.",
         "main": "String: workspace path of the file the binary runs, or None.",
         "root": "String: name of the file in /app that the runfiles folder is named after.",
     },
@@ -124,7 +133,11 @@ def _for_platform_impl(ctx):
     kept = []
     links = {}
     root = files[0].basename
+    program_dirs = {s.short_path.rpartition("/")[0]: True for s in same}
     for f in runfiles.files.to_list():
+        sidecar = image_sidecar_link(root, ctx.workspace_name, f.short_path, program_dirs)
+        if sidecar:
+            links[sidecar[0]] = sidecar[1]
         if f in same:
             path, target = image_program_link(root, ctx.workspace_name, f.short_path, program.executable.basename)
             links[path] = target
@@ -415,16 +428,19 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 binary = binary,
                 platform = label,
                 read_main_class = not main_class,
+                testonly = testonly,
             )
             pkg_files(
                 name = name + "_files" + suffix,
                 srcs = [name + "_jars" + suffix],
                 prefix = "/app/lib",
                 strip_prefix = strip_prefix.files_only(),
+                testonly = testonly,
             )
             pkg_tar(
                 name = name + "_layer" + suffix,
                 srcs = [name + "_files" + suffix],
+                testonly = testonly,
             )
         else:
             _for_platform(
@@ -432,10 +448,12 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 binary = binary,
                 platform = label,
                 runtime_repo = Label(IMAGE_RUNTIMES[base][platform]).repo_name if base in IMAGE_RUNTIMES else "",
+                testonly = testonly,
             )
             _program_links(
                 name = name + "_links" + suffix,
                 binary = name + "_binary" + suffix,
+                testonly = testonly,
             )
             pkg_tar(
                 name = name + "_layer" + suffix,
@@ -443,6 +461,7 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 include_runfiles = True,
                 mode = "0755",
                 package_dir = "/app",
+                testonly = testonly,
             )
         image_command = entrypoint
         if base in IMAGE_APP_BASES:
@@ -454,6 +473,7 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 main = main,
                 program = entrypoint[0],
                 tags = tags or [],
+                testonly = testonly,
             )
             image_command = name + "_entrypoint" + suffix
         layers = [name + "_layer" + suffix]
@@ -463,10 +483,12 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 name = extra_name + "_binary" + suffix,
                 binary = extra,
                 platform = label,
+                testonly = testonly,
             )
             _program_links(
                 name = extra_name + "_links" + suffix,
                 binary = extra_name + "_binary" + suffix,
+                testonly = testonly,
             )
             pkg_tar(
                 name = extra_name + "_layer" + suffix,
@@ -474,6 +496,7 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 include_runfiles = True,
                 mode = "0755",
                 package_dir = "/app",
+                testonly = testonly,
             )
             layers.append(extra_name + "_layer" + suffix)
         if runtime:
@@ -485,10 +508,12 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 include = layout["include"],
                 prefix = "/opt/" + base,
                 strip_prefix = layout["strip"],
+                testonly = testonly,
             )
             pkg_tar(
                 name = name + "_runtime" + suffix,
                 srcs = [name + "_runtime_files" + suffix],
+                testonly = testonly,
             )
             layers = [name + "_runtime" + suffix] + layers
         bases = ["cc"] if runtime else [base] if base else IMAGE_DEFAULT_BASES

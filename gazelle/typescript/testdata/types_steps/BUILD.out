@@ -1,10 +1,17 @@
-load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:defs.bzl", "css_library", "starlark_library")
 load("@rules_dx//javascript:defs.bzl", "javascript_framework_types", "javascript_library")
 load("@rules_dx//typescript:defs.bzl", "typescript_config")
 
 javascript_library(
     name = "package_json",
     srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+    deps = [":tsconfig"],
+)
+
+javascript_library(
+    name = "sw",
+    srcs = ["static/sw.js"],
     visibility = ["//visibility:public"],
     deps = [":tsconfig"],
 )
@@ -21,6 +28,10 @@ javascript_framework_types(
     data = [
         "jsconfig.json",
         "package.json",
+        "static/icons/logo.svg",
+        "static/robots.txt",
+        "static/site.css",
+        "static/sw.js",
         "svelte.config.js",
         "//src/content:types_srcs",
         "//src/lib:types_srcs",
@@ -48,5 +59,11 @@ starlark_library(
         "BUILD.bazel",
         "WORKSPACE",
     ],
+    visibility = ["//visibility:public"],
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["static/site.css"],
     visibility = ["//visibility:public"],
 )

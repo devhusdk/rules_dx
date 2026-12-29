@@ -6,17 +6,6 @@ load("//tools/testing:prost_crate.bzl", "prost_crate")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 
 protobuf_library(
-    name = "marker_proto",
-    srcs = ["dx/env/v1/marker.proto"],
-    strip_import_prefix = "/core/env/private/proto",
-)
-
-rust_proto_library(
-    name = "marker_proto_rs",
-    proto = ":marker_proto",
-)
-
-protobuf_library(
     name = "plan_proto",
     srcs = ["dx/env/plan/v1/plan.proto"],
     strip_import_prefix = "/core/env/private/proto",

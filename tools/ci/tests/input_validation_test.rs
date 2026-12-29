@@ -640,11 +640,6 @@ mod tests {
     fn host_copies(path: &str, text: &str) -> Vec<String> {
         let document = ci_workflow::parse(path, text).unwrap();
         let mut problems = Vec::new();
-        if let Some(list) = document["env"]["PLATFORMS"].as_str()
-            && !serde_json::from_str(list).is_ok_and(|literal: Value| lists_every_host(&literal))
-        {
-            problems.push(format!("{path} env PLATFORMS does not list every host"));
-        }
         for (id, job) in document["jobs"].as_object().into_iter().flatten() {
             let matrix = &job["strategy"]["matrix"];
             if matrix["platform"].is_array() {
@@ -715,20 +710,23 @@ mod tests {
         let names: Vec<&str> = hosts().iter().map(|&(name, _)| name).collect();
         let every_host = format!(r#"'["{}"]'"#, names.join(r#"",""#));
         let axis = format!("platform: ${{{{ fromJSON({every_host}) }}}}");
-        let fanned_out = [
+        let listed = [
             (".github/workflows/ci.yml", "windows-without-symlinks"),
+            (".github/workflows/tested-merge-round.yml", "check"),
+        ];
+        let chosen = [
             (".github/workflows/prebuilt-rebuild.yml", "prebuilt"),
             (".github/workflows/release-cells.yml", "cell"),
             (".github/workflows/release-consumer.yml", "consumer"),
             (".github/workflows/release-tools.yml", "haskell"),
-            (".github/workflows/tested-merge-round.yml", "check"),
         ];
-        let jobs = |problem: &str| -> Vec<String> {
-            fanned_out
+        let labeled = |fanned: &[(&str, &str)], problem: &str| -> Vec<String> {
+            fanned
                 .iter()
                 .map(|&(path, job)| format!("{path} job {job} {problem}"))
                 .collect()
         };
+        let jobs = |problem: &str| labeled(&listed, problem);
         assert_eq!(
             edited(&axis, "platform: [linux_x86_64, macos_arm64]"),
             jobs("lists its platforms")
@@ -745,6 +743,7 @@ mod tests {
             [".github/workflows/prebuilt.yml job build lists platforms but not every host"]
         );
         let mut mapped = jobs("maps a platform to a wrong runner");
+        mapped.extend(labeled(&chosen, "maps a platform to a wrong runner"));
         mapped.extend(
             [
                 ".github/workflows/prebuilt.yml job build",
@@ -757,13 +756,6 @@ mod tests {
         assert_eq!(
             edited("'macos_arm64' && 'macos-15'", "'macos_arm64' && 'x'"),
             mapped
-        );
-        assert_eq!(
-            edited(
-                &format!("PLATFORMS: {every_host}"),
-                r#"PLATFORMS: '["linux_x86_64"]'"#
-            ),
-            [".github/workflows/release.yml env PLATFORMS does not list every host"]
         );
         assert_eq!(
             edited(

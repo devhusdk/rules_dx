@@ -38,11 +38,15 @@ const (
 	rstName = "rst"
 
 	siteRootAttr  = "site_root"
+	publicDirAttr = "public_dir"
 	builderAttr   = "site_builder"
 	sphinxConfig  = "conf.py"
 	javadocPage   = "src/main/javadoc/overview.html"
 	lycheeConfig  = "lychee.toml"
 	directoryPage = "index.html"
+	nodeManifest  = "package.json"
+	publicFolder  = "public"
+	sourceFolder  = "src"
 
 	groupPlanKey = "dx_group_plan"
 )
@@ -97,11 +101,34 @@ func (l *leftovers) planNamed(group fileGroup, r *rule.Rule, srcs []string, also
 		}
 	}
 	plan.list(needed)
+	if root, public := l.servedFolders(checked); root != "" {
+		r.SetAttr(siteRootAttr, root)
+		if public != "" {
+			r.SetAttr(publicDirAttr, public)
+		}
+	}
 	if builder := l.siteBuilder(r.Kind(), checked); builder != "" {
 		r.SetAttr(builderAttr, builder)
 	}
 	r.SetPrivateAttr(groupPlanKey, plan)
 	return plan
+}
+
+func (l *leftovers) servedFolders(pages map[string]bool) (root, public string) {
+	for _, page := range slices.Sorted(maps.Keys(pages)) {
+		if !isPage(path.Base(page)) {
+			continue
+		}
+		served := l.linkedPage(page).served
+		if served.root == "" {
+			continue
+		}
+		if root != "" && root != served.root {
+			return "", ""
+		}
+		root, public = served.root, max(public, served.public)
+	}
+	return root, public
 }
 
 func (l *leftovers) siteBuilder(kind string, pages map[string]bool) string {
@@ -142,16 +169,27 @@ func (l *leftovers) dropShadowedFiles(gen []*rule.Rule, shadowed map[string]bool
 	}
 }
 
+type servedSite struct{ root, public string }
+
+type linkedPage struct {
+	named  namedFiles
+	served servedSite
+}
+
 func (l *leftovers) linksOf(page string) namedFiles {
 	if !isPage(path.Base(page)) {
 		return namedFiles{complete: true}
 	}
+	return l.linkedPage(page).named
+}
+
+func (l *leftovers) linkedPage(page string) linkedPage {
 	c := l.args.Config
-	return common.Cached(c, "links of", page, func() namedFiles {
+	return common.Cached(c, "links of", page, func() linkedPage {
 		data, err := common.ReadOptional(filepath.Join(c.RepoRoot, filepath.FromSlash(page)))
 		if err != nil {
 			common.NoteSkipped(languageName, page, err)
-			return namedFiles{}
+			return linkedPage{}
 		}
 		var links []string
 		name := path.Base(page)
@@ -167,11 +205,29 @@ func (l *leftovers) linksOf(page string) namedFiles {
 			links = htmlLinks(data)
 		}
 		var files []string
+		var served servedSite
 		root, complete := siteRoot(c, page)
+		public, inferred := "", ""
+		if isHTML(name) || isMDX(name) {
+			public = publicDir(c, page)
+			if root == noSiteRoot && public != "" && declaredAttr(c, page, siteRootAttr) == "" {
+				inferred = inferredRoot(c, path.Dir(public))
+				root = inferred
+			}
+		}
 		for _, link := range links {
 			file, inside := linkedPath(page, link, root)
+			if inside && inferred != "" && strings.HasPrefix(link, "/") {
+				served.root = inferred
+			}
 			if index := path.Join(file, directoryPage); inside && isHTML(name) && common.IsFile(c, index) {
 				file = index
+			}
+			if inside && public != "" && !common.IsFile(c, file) {
+				if held, found := publicFile(c, public, root, file); found {
+					file = held
+					served = servedSite{root, public}
+				}
 			}
 			if inside && isMarkup && !common.IsFile(c, file) {
 				file = sourceOf(c, file)
@@ -188,8 +244,41 @@ func (l *leftovers) linksOf(page string) namedFiles {
 				files = append(files, file)
 			}
 		}
-		return namedFiles{files, complete}
+		return linkedPage{namedFiles{files, complete}, served}
 	})
+}
+
+func publicDir(c *config.Config, page string) string {
+	if declared := declaredAttr(c, page, publicDirAttr); declared != "" {
+		return path.Clean(declared)
+	}
+	for dir := range common.Parents(page) {
+		if !common.IsFile(c, path.Join(dir, nodeManifest)) {
+			continue
+		}
+		if folder := path.Join(dir, publicFolder); common.Exists(c, folder) && !common.IsFile(c, folder) {
+			return folder
+		}
+		break
+	}
+	return ""
+}
+
+func inferredRoot(c *config.Config, project string) string {
+	nested := path.Join(project, sourceFolder)
+	if common.IsFile(c, path.Join(nested, directoryPage)) && !common.IsFile(c, path.Join(project, directoryPage)) {
+		return nested
+	}
+	return path.Clean(project)
+}
+
+func publicFile(c *config.Config, public, root, file string) (string, bool) {
+	served, inside := file, true
+	if root != "." {
+		served, inside = strings.CutPrefix(file, root+"/")
+	}
+	held := path.Join(public, served)
+	return held, inside && root != noSiteRoot && common.IsFile(c, held)
 }
 
 const folderPage = "README.md"
@@ -226,7 +315,7 @@ func (l *leftovers) folderFile(dir string) (held string, err error) {
 const noSiteRoot = ".."
 
 func siteRoot(c *config.Config, page string) (root string, complete bool) {
-	declared, complete := declaredSiteRoot(c, page), true
+	declared, complete := declaredAttr(c, page, siteRootAttr), true
 	if declared == "" && !isMarkdown(path.Base(page)) {
 		if declared, complete = configuredSiteRoot(c, page); declared == "" {
 			return noSiteRoot, complete
@@ -238,7 +327,7 @@ func siteRoot(c *config.Config, page string) (root string, complete bool) {
 	return path.Clean(declared), complete
 }
 
-func declaredSiteRoot(c *config.Config, page string) string {
+func declaredAttr(c *config.Config, page, attr string) string {
 	pkg, found := packageHolding(c, page)
 	file := common.BuildFile(c, pkg)
 	if !found || file == nil {
@@ -250,9 +339,9 @@ func declaredSiteRoot(c *config.Config, page string) string {
 		switch {
 		case pageKinds[r.Kind()] == nil:
 		case slices.Contains(common.LocalSources(file, r, "srcs"), name):
-			return r.AttrString(siteRootAttr)
+			return r.AttrString(attr)
 		case r.Name() == pageTargets[r.Kind()] && pageKinds[r.Kind()](path.Base(page)):
-			declared = r.AttrString(siteRootAttr)
+			declared = r.AttrString(attr)
 		}
 	}
 	return declared

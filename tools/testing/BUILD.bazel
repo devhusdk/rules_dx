@@ -682,12 +682,14 @@ action_replay_test(
 
 mapped_replay_test(
     name = "mapped_replay_test",
+    size = "small",
     mapped = True,
     target_under_test = ":rust_action_replay_test_actions",
 )
 
 unmapped_replay_test(
     name = "unmapped_replay_test",
+    size = "small",
     mapped = False,
     target_under_test = ":rust_action_replay_test_actions",
 )

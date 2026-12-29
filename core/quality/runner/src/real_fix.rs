@@ -563,7 +563,7 @@ pub(super) fn splices_cells(tool_id: &str) -> bool {
 }
 
 pub(super) fn keeps_source_newlines(tool_id: &str) -> bool {
-    tool_id == "latexindent"
+    matches!(tool_id, "latexindent" | "rubocop")
 }
 
 fn sqlfluff_split_fix(

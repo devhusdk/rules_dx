@@ -9,7 +9,7 @@ manifests=()
 for manifest in "${sums[@]}"; do
   manifests+=(--manifest "${PWD}/out/${manifest}")
 done
-bazel run //tools/ci/fill_pins:fill_pins_bin -- "${tag}" "${manifests[@]}" --pins "${pins}" --repo "${GITHUB_REPOSITORY:?}"
+bazel run //tools/ci/fill_pins:fill_pins_bin -- "${tag}" "${manifests[@]}" --pins "${pins}" --repo "${GITHUB_REPOSITORY:?}" --platforms "${PLATFORMS:?}"
 bazel run //deploy/private/release:source_archive -- "${tag}" "${CANDIDATE_COMMIT:?}" "${source}" --pins "${pins}"
 cd out
 mapfile -t files <files.list

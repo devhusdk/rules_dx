@@ -127,6 +127,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         ops: &[
+            NO_COLOR,
             Op::Set("REDOCLY_TELEMETRY", Value::Text("off")),
             Op::Set("REDOCLY_SUPPRESS_UPDATE_NOTICE", Value::Text("true")),
         ],

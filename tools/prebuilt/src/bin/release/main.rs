@@ -48,7 +48,7 @@ const USAGE: &str = "usage: release current --branch-inputs JSON --inputs JSON [
        release check --assets DIR --second DIR --plan DIR --out FILE [--tools NAMES]
        release publish --assets DIR --second DIR --plan DIR --attested FILE --repo OWNER/NAME --commit URL --run URL [--tools NAMES]
        release pin --assets DIR --second DIR --plan DIR --dir CHECKOUT --branch BRANCH --inputs JSON [--tools NAMES]
-       release verify --assets DIR --second DIR --manifest FILE
+       release verify --assets DIR --second DIR --manifest FILE [--platforms JSON]
        release attested --dir CHECKOUT --base COMMIT --repo OWNER/NAME --out DIR
        release clean --repo OWNER/NAME --source OWNER/NAME --dir CHECKOUT --older-than-days DAYS [--delete true|false]";
 
@@ -134,6 +134,44 @@ fn parse_registry(text: &str) -> Result<Vec<Asset>, String> {
             },
         )
         .collect()
+}
+
+fn built_elsewhere(registry: &str, platforms: &BTreeSet<String>) -> BTreeSet<(String, String)> {
+    registry
+        .lines()
+        .filter_map(
+            |line| match line.split(' ').collect::<Vec<_>>().as_slice() {
+                [tool, key, _name, host] if !platforms.contains(*host) => {
+                    Some(((*tool).to_owned(), (*key).to_owned()))
+                }
+                _ => None,
+            },
+        )
+        .collect()
+}
+
+fn leave_out(pins: &mut Pins, left_out: &BTreeSet<(String, String)>) -> BTreeSet<String> {
+    let mut trimmed = BTreeSet::new();
+    for (tool, key) in left_out {
+        if let Some(pin) = pins.get_mut(tool)
+            && pin.sha256.remove(key).is_some()
+        {
+            let _fingerprint = pin.fingerprint.remove(key);
+            let _new = trimmed.insert(tool.clone());
+        }
+    }
+    pins.retain(|_, pin| !pin.sha256.is_empty());
+    trimmed
+}
+
+fn keep_release_names(built: &mut Pins, pins: &Pins, trimmed: &BTreeSet<String>) {
+    for tool in trimmed {
+        if let (Some(rebuilt), Some(pinned)) = (built.get_mut(tool), pins.get(tool))
+            && rebuilt.sha256 == pinned.sha256
+        {
+            rebuilt.release.clone_from(&pinned.release);
+        }
+    }
 }
 
 fn hosts(registry: &str, named: &BTreeSet<String>) -> BTreeSet<String> {
@@ -1352,6 +1390,11 @@ fn required<'a>(options: &BTreeMap<&str, &'a str>, name: &str) -> Result<&'a str
         .ok_or_else(|| format!("missing --{name}\n{USAGE}"))
 }
 
+fn parse_platforms(options: &BTreeMap<&str, &str>) -> Result<BTreeSet<String>, String> {
+    serde_json::from_str(required(options, "platforms")?)
+        .map_err(|err| format!("--platforms: {err}"))
+}
+
 fn read_pins(dir: &Path) -> Result<PinFile, String> {
     parse_pins(&fs::read_to_string(dir.join(PINS)).map_err(|err| format!("{PINS}: {err}"))?)
 }
@@ -1635,9 +1678,23 @@ fn run(args: &[String]) -> Result<String, String> {
             Ok(report.join("\n"))
         }
         "verify" => {
-            let mut built = built_twice(&registry, &options)?;
+            let left_out = match options.get("platforms") {
+                Some(_) => {
+                    let platforms: BTreeSet<String> = parse_platforms(&options)?;
+                    built_elsewhere(REGISTRY, &platforms)
+                }
+                None => BTreeSet::new(),
+            };
+            let here: Vec<Asset> = registry
+                .iter()
+                .filter(|asset| !left_out.contains(&(asset.tool.clone(), asset.key.clone())))
+                .cloned()
+                .collect();
+            let mut built = built_twice(&here, &options)?;
             let manifest = required(&options, "manifest")?;
-            let pins = read_pins(Path::new("."))?;
+            let mut pins = read_pins(Path::new("."))?;
+            let trimmed = leave_out(&mut pins.tools, &left_out);
+            keep_release_names(&mut built.pins, &pins.tools, &trimmed);
             let subjects = verify(&registry, &built, &pins.tools)?;
             built.pins.retain(|tool, _| pins.tools.contains_key(tool));
             let digests = digests(&built)?;

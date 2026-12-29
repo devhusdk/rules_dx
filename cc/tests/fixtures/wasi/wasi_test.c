@@ -32,7 +32,8 @@ int main(int argc, char *const *argv) {
   }
   FILE *input = fopen(argv[1], "r");
   if (input == NULL) {
-    return failed("cannot open the input file");
+    perror(argv[1]);
+    return EXIT_FAILURE;
   }
   char line[LINE_LEN] = {0};
   const char *got = fgets(line, sizeof line, input);

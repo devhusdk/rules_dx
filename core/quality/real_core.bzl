@@ -8,7 +8,7 @@ load("//core/quality:hosted_env.bzl", "HOSTED_ENV")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "check_only_sources", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes", "stage_sources")
 load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target", "quality_tool_binary", "quality_tool_executable", "quality_tool_hosted_jars", "quality_tool_single_file")
-load("//core/quality:sources.bzl", "CAPABILITIES", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "own_source_files", "plain_source_class", "quality_admits", "spec_extensions", "spec_source_files", "upstream_source_class")
+load("//core/quality:sources.bzl", "CAPABILITIES", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "own_source_files", "plain_source_class", "quality_admits", "served_path", "spec_extensions", "spec_source_files", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "format_needs_config", "lists_findings", "native_config_scratch_rel", "policy_config_targets", "preferred_config_rels", "staged_config_rel", "takes_config")
@@ -895,19 +895,16 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
 
     shared = struct(path_to_file = path_to_file, direct_files = direct_files, has_toolchain = has_toolchain)
     contexts = {}
-    notes = []
-    note_files = []
+    planned_tools = [stage["tool"] for stage in resolved]
     for tool in cfg.hook_order:
         if tool not in [stage["tool"] for stage in resolved]:
             continue
         found = cfg.context_hooks[tool](target, ctx, resolved, capability, what, shared)
-        notes += found.notes
-        note_files += found.note_files
         if found.resolved != None:
             resolved = found.resolved
         contexts[tool] = found
 
-    stage_tools = [stage["tool"] for stage in resolved]
+    stage_tools = _unique(planned_tools + [stage["tool"] for stage in resolved])
     delegated = {tool: True for tool, found in contexts.items() if found.delegated}
     pinned_counts = {tool: len(_tool_binary(cfg, ctx, tool)[DefaultInfo].files.to_list()) for tool in stage_tools if cfg.tools[tool]["kind"] == "file" and "fallback" in cfg.tools[tool]}
     stubs = {
@@ -921,10 +918,11 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         if "target_tool" in cfg.tools[tool] and tool in target_unavailable and _tool_binary(cfg, ctx, tool)[DefaultInfo].files_to_run.executable == None:
             marked[tool] = True
     unavailable = real_unavailable_tools(cfg.tools, stage_tools, delegated, pinned_counts, marked)
-    if len(unavailable) > 0:
-        resolved = [stage for stage in resolved if stage["tool"] not in unavailable]
-        notes += real_skip_notes(unavailable, support_unsupported_reasons(unavailable), stubs)
-        stage_tools = [stage["tool"] for stage in resolved]
+    checked = [found for tool, found in contexts.items() if tool not in unavailable]
+    notes = [note for found in checked for note in found.notes] + real_skip_notes(unavailable, support_unsupported_reasons(unavailable), stubs)
+    note_files = [note_file for found in checked for note_file in found.note_files]
+    resolved = [stage for stage in resolved if stage["tool"] not in unavailable]
+    stage_tools = [stage["tool"] for stage in resolved]
 
     bound_targets = collect_native_configs([], stage_tools, str(target.label), real_config_targets(ctx, stage_tools, str(target.label)))
     configs_by_tool = {tool: t[DxNativeConfigInfo] for tool, t in bound_targets.items()}
@@ -961,6 +959,12 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
                 if f.short_path in sibling_pairs:
                     fail(what + ": duplicate link '" + f.short_path + "'")
                 sibling_pairs[f.short_path] = f
+
+        public_dir = getattr(ctx.rule.attr, "public_dir", "")
+        for ws_path, f in sibling_pairs.items():
+            served = served_path(f, public_dir, getattr(ctx.rule.attr, "site_root", ""))
+            if served and served not in path_to_file and served not in sibling_pairs:
+                sibling_pairs[served] = f
 
     refs = []
     request_stages = [

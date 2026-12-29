@@ -12,7 +12,10 @@ mod tests {
     use std::fs;
     use std::io::{BufRead as _, BufReader, Write as _};
     use std::net::TcpListener;
-    use std::os::unix::fs::symlink;
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink as symlink_dir;
+    #[cfg(windows)]
+    use std::os::windows::fs::symlink_dir;
     use std::path::Path;
     use std::process::Command;
     use std::thread;
@@ -65,6 +68,11 @@ mod tests {
         ]
     }"#;
 
+    fn file_url(path: &Path) -> String {
+        let text = path.display().to_string().replace('\\', "/");
+        format!("file:///{}", text.trim_start_matches('/'))
+    }
+
     fn project(body: &str) -> String {
         format!("<project>\n<modelVersion>4.0.0</modelVersion>\n{body}\n</project>\n")
     }
@@ -99,7 +107,7 @@ mod tests {
         write_file(
             &home,
             ".gradle/gradle.properties",
-            &format!("central=file://{}\n", dir.path().join("central").display()),
+            &format!("central={}\n", file_url(&dir.path().join("central"))),
         );
         for (path, body) in CENTRAL {
             write_file(&dir.path().join("central"), path, &project(body));
@@ -113,8 +121,8 @@ mod tests {
             &home,
             ".m2/settings.xml",
             &format!(
-                "<settings><mirrors><mirror><id>all</id><mirrorOf>{mirrored}</mirrorOf><url>file://{}</url></mirror></mirrors></settings>",
-                dir.path().join("central").display()
+                "<settings><mirrors><mirror><id>all</id><mirrorOf>{mirrored}</mirrorOf><url>{}</url></mirror></mirrors></settings>",
+                file_url(&dir.path().join("central"))
             ),
         );
         write_file(&home, ".sbt/repositories", "[repositories]\n");
@@ -126,8 +134,8 @@ mod tests {
             dir.path(),
             "default.properties",
             &format!(
-                "distributionUrl=file\\://{}\n",
-                dx_testing::env_file("DX_GRADLE").display()
+                "distributionUrl={}\n",
+                file_url(&dx_testing::env_file("DX_GRADLE")).replacen(':', "\\:", 1)
             ),
         );
         let java = dx_testing::env_file("DX_MAVEN_JAVA");
@@ -472,7 +480,7 @@ runtime = [\"a-lib\", \"part\"]
         let real = dir.path().join("real");
         let link = dir.path().join("link");
         fs::create_dir_all(&real).expect("temporary folder");
-        symlink(&real, &link).expect("link");
+        symlink_dir(&real, &link).expect("link");
         let own = env::current_exe().expect("test binary");
         let run = Scratch::run(
             Command::new(own)
@@ -480,7 +488,9 @@ runtime = [\"a-lib\", \"part\"]
                     "--exact",
                     "tests::the_jars_of_gradle_are_not_reported_as_jars_on_disk",
                 ])
-                .env("TMPDIR", &link),
+                .env("TMPDIR", &link)
+                .env("TMP", &link)
+                .env("TEMP", &link),
             Duration::from_secs(240),
         );
         let log = String::from_utf8(run.expect("import")).expect("text");
@@ -964,7 +974,7 @@ extensions.add('android', new Android(namespace: 'a.b', defaultConfig: new Defau
             library("a:profiled:1", ""),
             library("a:lib:1.10", ""),
             library("a:moving:[1,2)", ""),
-            library("a:disk:1", "<scope>system</scope><systemPath>/x.jar</systemPath>"),
+            library("a:disk:1", "<scope>system</scope><systemPath>${project.basedir}/x.jar</systemPath>"),
         ));
         let old = project(&format!(
             "<groupId>org.app</groupId><artifactId>old</artifactId><version>1</version>\n<dependencies>\n{}</dependencies>",

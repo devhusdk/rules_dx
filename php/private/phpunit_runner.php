@@ -273,6 +273,15 @@ function namesAppKey(array $argv): bool
         str_contains((string) file_get_contents($config), "APP_KEY");
 }
 
+// Why: Laravel reads a cache path as absolute only when it starts with a slash, so a Windows drive letter must go.
+function slashRooted(string $path, string $cwd): string
+{
+    return preg_match("/^[A-Za-z]:/", $path) === 1 &&
+        strncasecmp($path, $cwd, 2) === 0
+        ? substr($path, 2)
+        : $path;
+}
+
 /**
  * @param list<string> $argv
  */
@@ -299,12 +308,37 @@ function writableLaravel(array $argv): void
     foreach (["config", "events", "packages", "routes", "services"] as $cache) {
         setDefault(
             "APP_" . strtoupper($cache) . "_CACHE",
-            scratch() . "/dx-laravel/cache/" . $cache . ".php",
+            slashRooted(scratch(), (string) getcwd()) .
+                "/dx-laravel/cache/" .
+                $cache .
+                ".php",
         );
     }
     writeScratch(scratch() . "/dx-laravel/cache/.keep", "");
     if (!is_file(".env") && !namesAppKey($argv)) {
         setDefault("APP_KEY", "base64:" . base64_encode(str_repeat("dx", 16)));
+    }
+}
+
+/** @param list<string> $files */
+function laravelBasePath(array $files): void
+{
+    if (!class_exists("Illuminate\\Foundation\\Application")) {
+        return;
+    }
+    foreach ($files as $file) {
+        $dir = dirname($file);
+        while (
+            !is_file($dir . "/bootstrap/app.php") &&
+            dirname($dir) !== $dir
+        ) {
+            $dir = dirname($dir);
+        }
+        if (is_file($dir . "/bootstrap/app.php")) {
+            setDefault("APP_BASE_PATH", (string) realpath($dir));
+
+            return;
+        }
     }
 }
 
@@ -367,6 +401,7 @@ if (!$pest) {
     loadOwnClassesByTheirRealPaths($loader);
 }
 writableLaravel($argv);
+laravelBasePath(testFiles($argv));
 writableSymfony();
 
 $version = Version::id();

@@ -393,6 +393,7 @@ single_version_override(
         "//patches/gazelle:rules_go_from_source.patch",
         "//patches/gazelle:host_sdk_from_rules_dx.patch",
         "//patches/gazelle:shipped_protos.patch",
+        "//patches/gazelle:merge_folders_into_parent.patch",
     ],
     version = "0.54.0",
 )
@@ -3740,7 +3741,7 @@ use_repo(
 )
 
 jq_toolchains = use_extension("@jq.bzl//jq:extensions.bzl", "toolchains")
-use_repo(jq_toolchains, "jq_toolchains_windows_amd64")
+use_repo(jq_toolchains, "jq_toolchains", "jq_toolchains_windows_amd64")
 
 register_toolchains("//deploy/private/oci_toolchains:all")
 

@@ -60,6 +60,35 @@ UNPLANNABLE_CONSUMERS = {
     "apple": "its targets build on macOS only",
 }
 
+# Why: the languages of a group share one server. A language in no group gets a server of its own, which suits one that fetches a lot.
+_SHARED_FETCH_GUARDS = [
+    ["ansible", "asciidoc", "ocaml"],
+    ["api_spec", "dart", "mdx"],
+    ["appimage", "powershell", "protobuf"],
+    ["astro", "bicep", "kotlin"],
+    ["avro", "julia", "thrift"],
+    ["capnproto", "fortran", "rego"],
+    ["cc", "go", "sql"],
+    ["cloudformation", "cuda", "terraform"],
+    ["cmake", "perl", "vue"],
+    ["csharp", "erlang", "rst"],
+    ["d", "dockerfile", "ruby"],
+    ["elixir", "javascript", "php"],
+    ["flatbuffers", "lua", "zig"],
+    ["fsharp", "make", "msix"],
+    ["helm", "kubernetes", "qt"],
+    ["java", "scala", "typescript"],
+    ["python", "rust", "svelte"],
+]
+
+_SHARED_FETCH_GUARD_LANGS = [lang for langs in _SHARED_FETCH_GUARDS for lang in langs]
+
+FETCH_GUARDS = _SHARED_FETCH_GUARDS + [
+    [lang]
+    for lang in CONSUMER_LANGS
+    if lang not in _SHARED_FETCH_GUARD_LANGS and lang not in UNPLANNABLE_CONSUMERS
+]
+
 CONSUMER_ROWS = [
     "android",
     "astro",

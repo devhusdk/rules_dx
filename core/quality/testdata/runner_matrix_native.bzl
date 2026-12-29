@@ -96,7 +96,6 @@ NATIVE_CASES = [
             "matrix/clang_format_config.m": "// Seed Objective-C format fixture.\n#import <Foundation/Foundation.h>\n\n@interface DXGreeter : NSObject\n- (NSString *)greet:(NSString *)name;\n@end\n\n@implementation DXGreeter\n- (NSString *)greet:(NSString *)name {\n  return [name stringByAppendingString:@\"!\"];\n}\n@end\n",
         },
         config = ":clang_format_objc_cfg/.clang-format",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_objc_format_config_unsupported",
@@ -108,7 +107,6 @@ NATIVE_CASES = [
             "matrix/clang_format_unsupported.m": "// Seed Objective-C format fixture.\n#import <Foundation/Foundation.h>\n\n@interface DXGreeter : NSObject\n- (NSString *)greet:(NSString *)name;\n@end\n\n@implementation DXGreeter\n- (NSString *)greet:(NSString *)name {\n  return [name stringByAppendingString:@\"!\"];\n}\n@end\n",
         },
         config = ":clang_format_cpp_only_cfg/.clang-format",
-        platforms = ["linux_x86_64"],
         runner_failure = True,
     ),
     matrix_case(

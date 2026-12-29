@@ -225,7 +225,6 @@ MARKUP_CASES = [
         binary = "@dx_tools//:biome",
         source_class = "jsonc",
         src = ":real_clean.jsonc",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_prettier_config_graphql_fail",
@@ -237,7 +236,6 @@ MARKUP_CASES = [
             "matrix/prettier_cfg_tab4.graphql": "type Query {\n  hello: String\n}\n",
         },
         config = ":prettier_cfg/tab4.json",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_prettier_config_yaml_fail",
@@ -249,7 +247,6 @@ MARKUP_CASES = [
             "matrix/prettier_cfg_yaml.graphql": "type Query {\n  hello: String\n}\n",
         },
         config = ":prettier_cfg/tab4.yaml",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_prettier_config_mjs_fail",
@@ -261,7 +258,6 @@ MARKUP_CASES = [
             "matrix/prettier_cfg_mjs.graphql": "type Query {\n  hello: String\n}\n",
         },
         config = ":prettier_cfg/tab4.mjs",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_prettier_config_overrides_pass",
@@ -273,7 +269,6 @@ MARKUP_CASES = [
             "core/quality/testdata/prettier_cfg/api/schema.graphql": "type Query {\n    hello: String\n}\n",
         },
         config = ":prettier_cfg/overrides.json",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_prettier_config_invalid_fail",
@@ -285,7 +280,6 @@ MARKUP_CASES = [
             "matrix/prettier_cfg_invalid.graphql": "type Query {\n  hello: String\n}\n",
         },
         config = ":prettier_cfg/invalid.json",
-        platforms = ["linux_x86_64"],
         runner_failure = True,
     ),
     matrix_case(
@@ -298,7 +292,6 @@ MARKUP_CASES = [
             "matrix/prettier_cfg_parser.graphql": "type Query {\n  hello: String\n}\n",
         },
         config = ":prettier_cfg/unknown_parser.json",
-        platforms = ["linux_x86_64"],
         runner_failure = True,
     ),
     matrix_case(
@@ -311,7 +304,6 @@ MARKUP_CASES = [
             "matrix/prettier_cfg_plugins.graphql": "type Query {\n  hello: String\n}\n",
         },
         config = ":prettier_cfg/plugins.json",
-        platforms = ["linux_x86_64"],
         runner_failure = True,
     ),
     matrix_case(
@@ -324,7 +316,6 @@ MARKUP_CASES = [
             "matrix/prettier_cfg_shipped.graphql": "type Query {\n  hello: String\n}\n",
         },
         config = ":prettier_cfg/shipped_plugins.json",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_prettier_config_tailwind_fail",
@@ -336,7 +327,6 @@ MARKUP_CASES = [
             "matrix/prettier_cfg_tailwind_fail.astro": "<div class=\"p-4 flex\">Hello</div>\n",
         },
         config = ":prettier_cfg/tailwind.json",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_prettier_config_tailwind_pass",
@@ -348,7 +338,6 @@ MARKUP_CASES = [
             "matrix/prettier_cfg_tailwind_pass.astro": "<div class=\"flex p-4\">Hello</div>\n",
         },
         config = ":prettier_cfg/tailwind.json",
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_prettier_root_overrides",
@@ -360,7 +349,6 @@ MARKUP_CASES = [
             "matrix/prettier_root/a.graphql": "type Query {\n  hello: String\n}\n",
             "matrix/prettier_root/wide/b.graphql": "type Query {\n  hello: String\n}\n",
         },
-        platforms = ["linux_x86_64"],
         config_tools = ["prettier"],
         config_files = [":prettier_cfg/wide_folder.yaml"],
         config_rels = [".prettierrc"],

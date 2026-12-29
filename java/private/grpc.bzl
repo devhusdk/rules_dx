@@ -40,7 +40,8 @@ def _java_grpc_library_impl(ctx):
         output = jar,
         deps = [java_common.make_non_strict(deps)],
     )
-    return [java_info, DefaultInfo(files = depset([jar]))]
+    runfiles = ctx.runfiles().merge_all([dep[DefaultInfo].default_runfiles for dep in [ctx.attr.java_proto] + ctx.attr.grpc])
+    return [java_info, DefaultInfo(files = depset([jar]), runfiles = runfiles)]
 
 _java_grpc_library = rule(
     implementation = _java_grpc_library_impl,

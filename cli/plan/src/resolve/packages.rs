@@ -2,18 +2,36 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use super::ResolveError;
+use super::types::QueryFailure;
+use dx_atomic_fs::path_io::PathIoError;
+use dx_module_bazel::IgnoredDirs;
 use dx_path::bazel_package;
 
 #[derive(Default)]
 pub(crate) struct PackageCache {
+    ignored: Option<IgnoredDirs>,
     is_package: HashMap<String, bool>,
 }
 
 impl PackageCache {
-    pub(crate) fn enclosing(&mut self, workspace: &Path, rel: &str) -> Option<(String, String)> {
+    fn ignored(&mut self, workspace: &Path) -> Result<IgnoredDirs, PathIoError> {
+        if let Some(ignored) = &self.ignored {
+            return Ok(ignored.clone());
+        }
+        let ignored = IgnoredDirs::read(workspace)?;
+        self.ignored = Some(ignored.clone());
+        Ok(ignored)
+    }
+
+    fn enclosing(
+        &mut self,
+        workspace: &Path,
+        rel: &str,
+        ignored: &IgnoredDirs,
+    ) -> Option<(String, String)> {
         let mut dir = rel.rsplit_once('/').map_or("", |(dir, _)| dir);
         loop {
-            if self.is_package(workspace, dir) {
+            if !ignored.ignores(dir) && self.is_package(workspace, dir) {
                 let in_package = if dir.is_empty() {
                     rel.to_owned()
                 } else {
@@ -36,7 +54,15 @@ impl PackageCache {
         rel: &str,
         scope: &str,
     ) -> Result<String, ResolveError> {
-        match self.enclosing(workspace, rel) {
+        let ignored = self.ignored(workspace).map_err(|error| {
+            ResolveError::query(
+                scope,
+                QueryFailure::Prepare {
+                    detail: error.to_string(),
+                },
+            )
+        })?;
+        match self.enclosing(workspace, rel, &ignored) {
             Some((package, in_package)) => {
                 if package.is_empty() {
                     Ok(format!("//:{in_package}"))
@@ -88,6 +114,27 @@ mod tests {
                 .expect("label"),
             "//pkg:a.py",
         );
+    }
+
+    #[test]
+    fn a_directory_that_repo_bazel_ignores_is_no_package() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-packages-ignored-");
+        let workspace = scratch.path();
+        let repo = "ignore_directories([\"**/repo\"])\n";
+        write(workspace, "REPO.bazel", repo).unwrap();
+        write(workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(workspace, "pkg/repo/BUILD.bazel", "").unwrap();
+        write(workspace, "pkg/repo/sub/BUILD.bazel", "").unwrap();
+        for (file, label) in [
+            ("pkg/repo/a.py", "//pkg:repo/a.py"),
+            ("pkg/repo/sub/a.py", "//pkg:repo/sub/a.py"),
+        ] {
+            let got = PackageCache::default().file_label(workspace, file, file);
+            assert_eq!(got, Ok(label.to_owned()));
+        }
+        write(workspace, "REPO.bazel", "ignore_directories(").unwrap();
+        let broken = PackageCache::default().file_label(workspace, "pkg/a.py", "pkg/a.py");
+        assert!(matches!(broken, Err(ResolveError::QueryFailed { .. })));
     }
 
     #[test]

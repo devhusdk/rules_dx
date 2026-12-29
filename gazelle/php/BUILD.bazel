@@ -27,6 +27,7 @@ go_library(
         "programs.go",
         "roots.go",
         "stdlib.go",
+        "symfony.go",
     ],
     embedsrcs = ["builtins.txt"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/php",

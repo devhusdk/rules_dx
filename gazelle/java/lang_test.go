@@ -651,3 +651,43 @@ func TestSpringProgramsAndTestsGetTheLibrariesTheFrameworkScans(t *testing.T) {
 		})
 	}
 }
+
+func TestKtorTestsGetTheLibrariesTheApplicationConfigLoads(t *testing.T) {
+	const (
+		ktorTest = "package shop;\nimport io.ktor.server.testing.ApplicationTestBuilder;\nimport org.junit.Test;\npublic class ShopTest {}\n"
+		unitTest = "package shop;\nimport org.junit.Test;\npublic class ShopTest {}\n"
+	)
+	for _, tc := range []struct {
+		name, config, test string
+		tests              []string
+	}{
+		{name: "a test with a config that names modules", config: "application.yaml", test: ktorTest, tests: []string{"//src/main/java/shop"}},
+		{name: "a test with a HOCON config", config: "application.conf", test: ktorTest, tests: []string{"//src/main/java/shop"}},
+		{name: "a test that starts no application", config: "application.yaml", test: unitTest},
+		{name: "a project without an application config", config: "logback.xml", test: ktorTest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{
+				"src/main/java/shop/Shop.java":     "package shop;\npublic class Shop {}\n",
+				"src/test/java/shop/ShopTest.java": tc.test,
+				"src/main/resources/" + tc.config:  "",
+			}
+			args := fixture.Args(t, "src/main/java/shop", files, []string{"Shop.java"})
+			args.Config.Exts = map[string]any{}
+			common.CacheDirs(args.Config)
+			lang := NewLanguage()
+			lang.GenerateRules(args)
+			args.Rel, args.Dir, args.RegularFiles = "src/test/java/shop", filepath.Join(args.Config.RepoRoot, filepath.FromSlash("src/test/java/shop")), []string{"ShopTest.java"}
+			var got []string
+			for _, r := range lang.GenerateRules(args).Gen {
+				if r.Kind() == TestKind {
+					got = r.AttrStrings("runtime_deps")
+				}
+			}
+			if !slices.Equal(got, tc.tests) {
+				t.Errorf("test runtime_deps = %q, want %q", got, tc.tests)
+			}
+			common.TakeDepNotices()
+		})
+	}
+}

@@ -1311,6 +1311,7 @@ type ResolveSpec struct {
 	ForeignKinds        []string
 	MacroUses           func(library label.Label, deps []label.Label) MacroUse
 	External            func(name string) ([]label.Label, string)
+	Conjoined           func(name string) bool
 	Providers           func(name string) []label.Label
 	Referenced          []string
 	MissingExternalHint func(pkg, name string) string
@@ -1638,7 +1639,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 				continue
 			}
 			switch {
-			case len(ext) == 1:
+			case len(ext) == 1 || len(ext) > 1 && spec.Conjoined != nil && spec.Conjoined(cmp.Or(aliased, name)):
 				if aliased != "" {
 					for _, dep := range with {
 						add(dep)
@@ -1653,8 +1654,10 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 						continue
 					}
 				}
-				for _, dep := range writtenMajor(ext[0], dependedLabels(r, spec.Attr, from)) {
-					addExternal(dep)
+				for _, lib := range ext {
+					for _, dep := range writtenMajor(lib, dependedLabels(r, spec.Attr, from)) {
+						addExternal(dep)
+					}
 				}
 				continue
 			case len(ext) > 1 && provided:

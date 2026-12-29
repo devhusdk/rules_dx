@@ -71,19 +71,11 @@ def _attestations_unavailable(env, target, package):
     message = target[DxUnavailableToolInfo].message
     asserts.true(env, message.startswith("not supported on ") and ". Reason: " + package in message, "want the platform and the wheel reason, got: " + message)
 
-def _attestations_macos_x86_64_impl(env, target):
-    _attestations_unavailable(env, target, "cryptography")
-
 def _attestations_windows_arm64_impl(env, target):
     _attestations_unavailable(env, target, "rfc3161-client")
 
 def _attestations_available_impl(env, target):
     asserts.false(env, DxUnavailableToolInfo in target, "want the pinned pypi-attestations on linux_x86_64")
-
-_attestations_macos_x86_64_test = platform_target_test(
-    _attestations_macos_x86_64_impl,
-    config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:macos_x86_64"))},
-)
 
 _attestations_windows_arm64_test = platform_target_test(
     _attestations_windows_arm64_impl,
@@ -96,12 +88,7 @@ _attestations_linux_x86_64_test = platform_target_test(
 )
 
 def pypi_attestations_tool_tests(name, size):
-    """Checks the pypi-attestations alias picks the stub only on macos_x86_64 and windows_arm64."""
-    _attestations_macos_x86_64_test(
-        name = name + "_macos_x86_64",
-        size = size,
-        target_under_test = "//core/quality/tools/python:pypi_attestations_tool",
-    )
+    """Checks the pypi-attestations alias picks the stub only on windows_arm64."""
     _attestations_windows_arm64_test(
         name = name + "_windows_arm64",
         size = size,
@@ -114,5 +101,5 @@ def pypi_attestations_tool_tests(name, size):
     )
     native.test_suite(
         name = name,
-        tests = [name + "_macos_x86_64", name + "_windows_arm64", name + "_linux_x86_64"],
+        tests = [name + "_windows_arm64", name + "_linux_x86_64"],
     )

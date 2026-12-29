@@ -14,7 +14,7 @@ def _impl(ctx):
     asserts.equals(env, ctx.attr.shards, len(shards), "dx_docs_shards of " + str(target.label))
     return analysistest.end(env)
 
-_NO_BEAM = str(Label("//tools/platforms:macos_x86_64"))
+_NO_BEAM = str(Label("//tools/platforms:linux_riscv64"))
 
 _ATTRS = {"shards": attr.int(mandatory = True)}
 

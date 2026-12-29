@@ -514,23 +514,6 @@ mod tests {
     }
 
     #[test]
-    fn only_an_intel_runner_boots_the_simulator_it_creates() {
-        let boot = "simctl bootstatus dx-template iPhone 16 iOS 18.5 -b";
-        for (arch, booted) in [("X64", true), ("ARM64", false)] {
-            let scratch = dx_test_scratch::tempdir("ios_simulator_boot");
-            let work = scratch.path();
-            dx_testing::shell_script(&work.join("bin/xcrun"), "echo \"$*\" >> calls\n");
-            dx_testing::assert_success(&run("DX_CREATE_SIMULATOR_SH", &["", arch], work, &[]));
-            let calls = dx_testing::read(&work.join("calls"));
-            assert_eq!(
-                calls.lines().any(|call| call == boot),
-                booted,
-                "{arch}: {calls}"
-            );
-        }
-    }
-
-    #[test]
     fn a_report_without_a_cleanup_prints_nothing() {
         let scratch = dx_test_scratch::tempdir("free_disk_report_idle");
         let (done, lines) = report(scratch.path(), "error");

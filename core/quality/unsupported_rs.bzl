@@ -1,30 +1,10 @@
 """Writes the platforms each language, limited rule and tool runs on, and why not on the others, as a Rust source file."""
 
 load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
-load("@dx_pins_data//:quality_pins_data.bzl", "quality_data")
 load("//core/platforms:limits.bzl", "LIMITS")
-load("//core/quality/artifacts:hub.bzl", "EMULATED_TOOLS", "PLATFORM_FALLBACKS", "UNSUPPORTED_TOOLS")
-load(":support.bzl", "SUPPORT_PLATFORMS", "SUPPORT_RECORDS")
+load(":support.bzl", "SUPPORT_RECORDS")
 
 visibility("private")
-
-def _pinned_platforms():
-    """Maps each tool to the platforms of its pinned artifacts."""
-    pinned = {}
-    for artifact in [a for t in quality_data()["dx_quality_tools"].values() for a in t.values()]:
-        pinned.setdefault(artifact["tool"], []).append(artifact["os"] + "_" + artifact["cpu"])
-    return pinned
-
-_PINNED_PLATFORMS = _pinned_platforms()
-
-def _tool_platforms(tool):
-    """Returns the platforms the pinned artifacts of a tool run on, natively or emulated."""
-    pinned = _PINNED_PLATFORMS.get(tool, [])
-    platforms = [p for p in pinned if p in SUPPORT_PLATFORMS]
-    for platform, source in PLATFORM_FALLBACKS.items():
-        if source in pinned and platform not in platforms and tool in EMULATED_TOOLS.get(platform, []):
-            platforms.append(platform)
-    return sorted(platforms)
 
 def _reasons(reasons):
     return "&[{}]".format(", ".join([
@@ -40,13 +20,6 @@ def _subject(name, platforms, reasons, title):
         json.encode(title),
     )
 
-def _hub_tools():
-    reasons = {}
-    for platform, tools in UNSUPPORTED_TOOLS.items():
-        for tool, reason in tools.items():
-            reasons.setdefault(tool, {})[platform] = reason
-    return [_subject("tool_" + tool, _tool_platforms(tool), why, tool) for tool, why in reasons.items()]
-
 def _subjects(rows):
     return ", ".join([
         _subject(name, row["platforms"], row.get("unsupported", {}), row["title"])
@@ -57,11 +30,7 @@ def _tools():
     tools = {}
     for record in SUPPORT_RECORDS:
         name = record["tool"]
-        reasons = {
-            platform: unsupported[name]
-            for platform, unsupported in UNSUPPORTED_TOOLS.items()
-            if name in unsupported
-        } | record.get("unsupported", {})
+        reasons = record.get("unsupported", {})
         if reasons:
             tools[(record["family"], name)] = "Tool {{ capability: {}, family: {}, name: {}, platforms: &{}, reasons: {} }}".format(
                 json.encode(record["capability"]),
@@ -77,7 +46,6 @@ def _unsupported_rs_impl(ctx):
     ctx.actions.write(out, "\n".join([
         "pub type Reasons = &'static [(&'static str, &'static str)];",
         "",
-        "pub const HUB_TOOLS: &[Subject] = &[{}];".format(", ".join(_hub_tools())),
         "pub const LANGUAGES: &[Subject] = &[{}];".format(_subjects(LANGS | NON_LANGUAGES)),
         "pub const LIMITS: &[Subject] = &[{}];".format(_subjects(LIMITS)),
         "pub const TOOLS: &[Tool] = &[{}];".format(", ".join(_tools())),

@@ -124,17 +124,13 @@ python_binary(
     ],
     dep_group = "dx-pypi-attestations",
     main = "pypi_attestations_main.py",
-    target_compatible_with = except_on([
-        ":macos_x86_64",
-        ":windows_arm64",
-    ]),
+    target_compatible_with = except_on([":windows_arm64"]),
     deps = ["@dx_quality_pypi//pypi_attestations"],
 )
 
 alias(
     name = "pypi_attestations_tool",
     actual = select({
-        ":macos_x86_64": ":pypi_attestations_unsupported",
         ":windows_arm64": ":pypi_attestations_unsupported",
         "//conditions:default": ":pypi_attestations",
     }),
@@ -144,7 +140,6 @@ alias(
 dx_unavailable_tool(
     name = "pypi_attestations_unsupported",
     reasons = {
-        "macos_x86_64": "cryptography, which pypi-attestations needs, ships no Intel macOS wheel",
         "windows_arm64": "rfc3161-client, which pypi-attestations needs, ships no Windows arm64 wheel",
     },
     tool = "pypi_attestations",
@@ -266,7 +261,6 @@ python_binary(
     dep_group = "dx-python-tools",
     interpreter_options = ["-Xutf8"],
     main = "ansible_lint_main.py",
-    target_compatible_with = except_on([":macos_x86_64"]),
     deps = [
         "@dx_quality_pypi//ansible_compat",
         "@dx_quality_pypi//ansible_core",
@@ -276,23 +270,12 @@ python_binary(
 
 platform_settings(
     name = "platform_settings",
-    names = [
-        "macos_x86_64",
-        "windows_arm64",
-    ],
+    names = ["windows_arm64"],
 )
 
 alias(
     name = "ansible_lint_tool",
-    actual = select({
-        ":macos_x86_64": ":ansible_lint_unsupported",
-        "//conditions:default": ":ansible_lint",
-    }),
-)
-
-dx_unavailable_tool(
-    name = "ansible_lint_unsupported",
-    tool = "ansible_lint",
+    actual = ":ansible_lint",
 )
 
 python_test(

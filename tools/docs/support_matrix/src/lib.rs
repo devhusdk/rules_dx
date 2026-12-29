@@ -194,8 +194,6 @@ pub struct Facts {
     pub target_platforms: BTreeMap<String, String>,
     #[serde(default)]
     pub tool_not_applicable: ToolNotApplicable,
-    #[serde(default)]
-    pub unsupported_hosts: BTreeMap<String, String>,
 }
 
 pub trait Source {

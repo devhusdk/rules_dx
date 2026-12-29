@@ -12,7 +12,6 @@ PLATFORM_CONSTRAINTS = {
     "linux_aarch64": ["@platforms//os:linux", "@platforms//cpu:aarch64"],
     "linux_x86_64": ["@platforms//os:linux", "@platforms//cpu:x86_64"],
     "macos_aarch64": ["@platforms//os:osx", "@platforms//cpu:aarch64"],
-    "macos_x86_64": ["@platforms//os:osx", "@platforms//cpu:x86_64"],
     "wasip1_wasm32": ["@platforms//os:wasi", "@platforms//cpu:wasm32"],
     "web_wasm32": ["@platforms//os:none", "@platforms//cpu:wasm32"],
     "windows_aarch64": ["@platforms//os:windows", "@platforms//cpu:aarch64"],

@@ -65,7 +65,6 @@ _TRIPLETS = {
     "linux_arm64": "aarch64_linux_gnu",
     "linux_x86_64": "x86_64_linux_gnu",
     "macos_arm64": "aarch64_apple_darwin",
-    "macos_x86_64": "x86_64_apple_darwin",
     "windows_x86_64": "x86_64_w64_mingw32",
 }
 

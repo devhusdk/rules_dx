@@ -27,6 +27,10 @@ _BOOTSTRAP_STAGES = [
     ("stage1", str(Label("@llvm//toolchain:bootstrap_stage1_from_source"))),
 ]
 
+def hosted(execs):
+    """Returns the execution platforms of LLVM that are host platforms of rules_dx."""
+    return [execution for execution in execs if execution != ("macos", "x86_64")]
+
 _MSVC_CPU = {"arm64": "arm64", "x64": "x86_64"}
 
 _MSVC_SUFFIX = {
@@ -92,29 +96,24 @@ def _msvc_exec():
     ]
 
 def _fuzzer():
-    return [
-        _entry(
-            name = "llvm_fuzzer_macos_" + cpu,
-            exec_compatible_with = _platform("macos", cpu),
-            target_compatible_with = _platform("macos", cpu),
-            target_settings = [_ON, str(Label("@llvm//config:fuzzer_enabled")), _STAGE0],
-            toolchain = "@llvm//toolchain:macos_%s_cc_toolchain" % llvm_cpu,
-        )
-        for cpu, llvm_cpu in [("arm64", "aarch64"), ("x86_64", "x86_64")]
-    ]
+    return [_entry(
+        name = "llvm_fuzzer_macos_arm64",
+        exec_compatible_with = _platform("macos", "arm64"),
+        target_compatible_with = _platform("macos", "arm64"),
+        target_settings = [_ON, str(Label("@llvm//config:fuzzer_enabled")), _STAGE0],
+        toolchain = "@llvm//toolchain:macos_aarch64_cc_toolchain",
+    )]
 
 def _macos_llvm():
-    cpus = [("arm64", "aarch64"), ("x86_64", "x86_64")]
     return [
         _entry(
-            name = "llvm_pinned_macos_{}_to_{}".format(exec_cpu, target_cpu),
-            exec_compatible_with = _platform("macos", exec_cpu),
+            name = "llvm_pinned_macos_arm64_to_" + target_cpu,
+            exec_compatible_with = _platform("macos", "arm64"),
             target_compatible_with = _platform("macos", target_cpu),
             target_settings = [_ON, _MACOS_LLVM, _STAGE0],
-            toolchain = "@llvm//toolchain:macos_%s_cc_toolchain" % llvm_cpu,
+            toolchain = "@llvm//toolchain:macos_aarch64_cc_toolchain",
         )
-        for exec_cpu, llvm_cpu in cpus
-        for target_cpu, _ in cpus
+        for target_cpu in ["arm64", "x86_64"]
     ]
 
 def _apple():
@@ -138,7 +137,7 @@ def _clang_cl():
             target_settings = [_ON, _STAGE0],
             toolchain = "//cc/private/toolchain/clang_cl:%s_%s_cc_toolchain" % (exec_os, exec_cpu),
         )
-        for (exec_os, exec_cpu) in MSVC_TARGET_STAGE0_SUPPORTED_EXECS
+        for (exec_os, exec_cpu) in hosted(MSVC_TARGET_STAGE0_SUPPORTED_EXECS)
         for (target_os, target_cpu) in WINDOWS_TARGETS
     ], key = lambda e: e.name)
 
@@ -164,7 +163,7 @@ def _llvm_pair(prefix, exec_os, exec_cpu, target_os, target_cpu, stage_setting, 
 
 def _llvm():
     entries = []
-    for (exec_os, exec_cpu) in SUPPORTED_EXECS:
+    for (exec_os, exec_cpu) in hosted(SUPPORTED_EXECS):
         for (target_os, target_cpu) in SUPPORTED_TARGETS:
             entries.extend(_llvm_pair(
                 "",
@@ -180,7 +179,7 @@ def _llvm():
 def cc_hub_bootstrap_entries():
     """Returns the unregistered LLVM stage1 to stage3 bootstrap toolchains."""
     entries = []
-    for (exec_os, exec_cpu) in [(os, cpu) for (os, cpu) in SUPPORTED_TARGETS if os != "none"]:
+    for (exec_os, exec_cpu) in hosted([(os, cpu) for (os, cpu) in SUPPORTED_TARGETS if os != "none"]):
         for (stage, stage_setting) in _BOOTSTRAP_STAGES:
             for (target_os, target_cpu) in SUPPORTED_TARGETS:
                 entries.extend(_llvm_pair(

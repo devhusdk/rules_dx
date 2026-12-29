@@ -282,10 +282,18 @@ fn uv_lock_matches(
     dir: &str,
 ) -> Result<bool, String> {
     let from = if dir.is_empty() { "." } else { dir };
-    let mut argv =
+    let argv =
         backend::uv_lock_argv(lock, from, closure, true, false).map_err(|error| error.coded())?;
-    argv.push("--quiet".to_owned());
-    match run_online(env, &argv, &[]) {
+    let asked = |quiet: &str| {
+        let mut full = argv.clone();
+        full.push(quiet.to_owned());
+        run_online(env, &full, &[])
+    };
+    let mut ran = asked("-qq");
+    if matches!(&ran, Ok(status) if !matches!(status.code, Some(0i32 | 1i32))) {
+        ran = asked("--quiet");
+    }
+    match ran {
         Ok(status) if status.code == Some(0i32) => Ok(true),
         Ok(status) if status.code == Some(1i32) => Ok(false),
         Ok(status) => Err(format!(
@@ -936,6 +944,25 @@ fn seed_go_sums(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wirin
             wiring.pending(
                 env.err,
                 format!("would create {lock}; run dx generate --apply"),
+            );
+            continue;
+        }
+        download_go_sum(request, env, wiring, &lock);
+    }
+    for stale in plan.stale_sums {
+        let set = UnlockedManifest {
+            dir: stale.dir,
+            manifest: manifest_of(Ecosystem::Go),
+        };
+        let lock = set.beside(Ecosystem::Go.lockfile());
+        if !request.applies() {
+            let manifest = set.beside(set.manifest);
+            wiring.pending(
+                env.err,
+                format!(
+                    "{lock} has no line for {} {}, which {manifest} requires; run dx generate --apply",
+                    stale.module, stale.version
+                ),
             );
             continue;
         }

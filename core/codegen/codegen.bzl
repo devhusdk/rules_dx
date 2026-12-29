@@ -297,6 +297,10 @@ def codegen_tree_file(file):
     rest = file.short_path[len(pkg) + 1:] if pkg else file.short_path
     return codegen_library_file(file, rest.partition("/")[2])
 
+def codegen_crate_file(file):
+    """Pairs a file of a generated Rust crate with its path below the output root, as the crate names its dependencies in every file."""
+    return codegen_library_file(file, codegen_exec_suffix(file))
+
 def codegen_package_file(file):
     """Pairs a file with its owner package and file name."""
     repo = file.owner.workspace_name

@@ -70,7 +70,7 @@ pub fn non_shard_artifact_paths(
                             path: artifact.exec_path.display().to_string(),
                         })?;
                 if seen.insert(path) {
-                    paths.push(path.to_owned());
+                    paths.push(dx_path::posix_str(path));
                 }
             }
         }

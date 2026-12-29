@@ -1,4 +1,4 @@
-using Acme.Tested;
+using Acme.Shared;
 
 class GreeterTest
 {

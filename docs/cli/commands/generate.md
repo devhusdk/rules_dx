@@ -262,7 +262,11 @@ When you delete the main file of a binary, dx removes the binary, unless you add
 
 ### C# and F#
 
-Each main (C# `Main` or top-level statements; F# `[<EntryPoint>]` or top-level code) gets a `csharp_binary` or `fsharp_binary`. The library can't see the main's file, and a `partial` type can't span both. A file with a test attribute gets its own test. dx lists tests and single-file binaries in `internals_visible_to`; add others yourself.
+Each main (C# `Main` or top-level statements; F# `[<EntryPoint>]` or top-level code) gets a `csharp_binary` or `fsharp_binary`. The library can't see the main's file, and a `partial` type can't span both. A file with a test attribute gets its own test. dx lists single-file binaries, and tests in the same folder, in `internals_visible_to`; add others yourself.
+
+Tests go in a `tests/` or `test/` folder, or in a `*.Tests` project. `dx generate` fails on a test next to other code and names the `git mv` to run. A `tests/` folder inside a project is still part of that project, so there you move the test to a sibling `*.Tests` project.
+
+A test in another folder sees `internal` types only when you add its target name to the library's `internals_visible_to`.
 
 ### Python
 
@@ -302,7 +306,7 @@ Each main (C# `Main` or top-level statements; F# `[<EntryPoint>]` or top-level c
 - **OCaml.** `*_test.ml` gets `ocaml_test`, `main.ml` `ocaml_binary`, others `ocaml_module`. A `dune` file overrides this.
 - **Julia.** `Project.toml` with `src/<name>.jl` gets `julia_library`, `test/runtests.jl` a test, `@main` scripts a binary.
 - **Perl.** `.pl` files and `bin/` or `script/` Perl scripts get `perl_binary`. Non-module files under `lib/`, `public/`, `templates/` and similar go to `data`.
-- **PHP.** dx adds files read through `__DIR__` to `data`.
+- **PHP.** Tests go in a `tests/` or `test/` folder. `dx generate` fails on a `*Test.php` next to other code and names the `git mv` to run. dx adds files read through `__DIR__` to `data`.
 - **Lua.** dx updates your libraries and tests, not your `lua_binary`.
 - **Ansible.** A directory with a playbook, role or `galaxy.yml` gets an `ansible_library` named `ansible`. A YAML syntax error fails the run; skip with `# gazelle:exclude`.
 - **PowerShell.** A `*.ps1` with a `pwsh` first line gets `powershell_binary`.

@@ -74,6 +74,7 @@ rust_test(
         "DX_ROOT_MODULE": "$(rootpath //:MODULE.bazel)",
     },
     shard_count = 4,
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/adopt:dx_adopt",
         "//cli/test_git:dx_test_git",

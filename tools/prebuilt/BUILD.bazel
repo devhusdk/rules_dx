@@ -136,6 +136,7 @@ rust_test(
         "DX_PREBUILT_REGISTRY": "$(rootpath //cli/prebuilt:prebuilt_registry)",
         "DX_PREBUILT_RELEASE": "$(rootpath :release)",
     },
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/archive:dx_archive",
         "//cli/test_git:dx_test_git",
@@ -187,6 +188,7 @@ rust_test(
     srcs = ["tests/landing_test.rs"],
     data = ["landing.sh"],
     env = {"DX_LANDING": "$(rootpath landing.sh)"},
+    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",

@@ -93,7 +93,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	setups := cabalSetups(args, rep)
-	compiled := func(file string) bool { return isSupported(file) && !setups[file] }
+	inputs := unnamedInputs(args, rep)
+	compiled := func(file string) bool { return isSupported(file) && !setups[file] && !inputs[file] }
 	imported := importedElsewhere(args, rep)
 	owners := common.FileOwners(args, kinds)
 	shared := sharedTests(args, owners, imported, rep)
@@ -164,6 +165,22 @@ func cabalSetups(args language.GenerateArgs, rep common.Reporter) map[string]boo
 		setups[file] = besideCabalFile(file, args.RegularFiles) || slices.ContainsFunc(Parse(content).Imports, isCabalModule)
 	}
 	return setups
+}
+
+func unnamedInputs(args language.GenerateArgs, rep common.Reporter) map[string]bool {
+	inputs := make(map[string]bool)
+	for _, file := range args.RegularFiles {
+		if !isSupported(file) || moduleFileRe.MatchString(Identity(path.Base(file))) {
+			continue
+		}
+		content, ok := common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, file)
+		if !ok {
+			continue
+		}
+		parsed := Parse(content)
+		inputs[file] = !parsed.Main && common.MustAs[string](parsed.Facts) == ""
+	}
+	return inputs
 }
 
 func besideCabalFile(file string, siblings []string) bool {

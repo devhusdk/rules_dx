@@ -13,9 +13,10 @@ import (
 const moduleName = `\p{Lu}[\p{L}\p{N}_']*(?:\.\p{Lu}[\p{L}\p{N}_']*)*`
 
 var (
-	importRe = regexp.MustCompile(`^import\s+(?:safe\s+)?(?:qualified\s+)?(?:"[^"]*"\s+)?(?:qualified\s+)?(` + moduleName + `)`)
-	moduleRe = regexp.MustCompile(`^[ \t]*module\s+(` + moduleName + `)`)
-	mainSig  = regexp.MustCompile(`^main\s*(?:::|=)`)
+	moduleFileRe = regexp.MustCompile(`^\p{Lu}[\p{L}\p{N}_']*$`)
+	importRe     = regexp.MustCompile(`^import\s+(?:safe\s+)?(?:qualified\s+)?(?:"[^"]*"\s+)?(?:qualified\s+)?(` + moduleName + `)`)
+	moduleRe     = regexp.MustCompile(`^[ \t]*module\s+(` + moduleName + `)`)
+	mainSig      = regexp.MustCompile(`^main\s*(?:::|=)`)
 )
 
 type source struct {

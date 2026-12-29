@@ -27,6 +27,8 @@ func TestGenerateLibrary(t *testing.T) {
 		"Notes.lhs":    "Notes.\n\n> module Notes where\n",
 		"Util.hs":      "module Util where\n",
 		"GreetSpec.hs": "module GreetSpec where\n",
+		"02.lhs":       "A slide.\n\n> x = 1\n",
+		"comments.lhs": "> y = 2\n",
 	}
 	regular := treetest.Write(t, dir, files)
 	lang := NewLanguage()

@@ -200,7 +200,7 @@ unused: npm: left-pad (declared in web/package.json:12): no target uses it; if n
 missing: <set>: <name> (used by <label>); add it with `dx add` or to the manifest by hand
 ```
 
-A script, plugin or type package that no target lists in `deps` or `data` shows as unused, so add its label to the target that needs it. Peers, binaries, what a used Maven artifact brings in, `phpunit/phpunit` and every gem of a `ruby.lock` hub you depend on as a whole count as used. `bicep` isn't checked. When dx can't tell (for example the package is named in `MODULE.bazel`, a script or a CI file) it prints `not checked:`, and `--prune` keeps it. JSON emits `update_unused`, `update_missing` and `update_unchecked`.
+A script, plugin or type package that no target lists in `deps` or `data` shows as unused, so add its label to the target that needs it. A Maven library that no source imports, such as a JDBC driver or a logging backend, goes in the `runtime` or `testRuntime` bundle instead, and `dx generate --apply` adds it to your binaries and tests. Peers, binaries, what a used Maven artifact brings in, `phpunit/phpunit` and every gem of a `ruby.lock` hub you depend on as a whole count as used. `bicep` isn't checked. When dx can't tell (for example the package is named in `MODULE.bazel`, a script or a CI file) it prints `not checked:`, and `--prune` keeps it. JSON emits `update_unused`, `update_missing` and `update_unchecked`.
 
 A stale `pnpm-lock.yaml` fails the run; `dx update --apply <set>` refreshes it. Any unused or missing entry exits `1` unless `--fail-on=error`.
 

@@ -21,3 +21,9 @@ starlark_library(
     srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )
+
+filegroup(
+    name = "markdown_linked_files",
+    srcs = ["main.ts"],
+    visibility = ["//visibility:public"],
+)

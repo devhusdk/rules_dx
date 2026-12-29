@@ -140,7 +140,6 @@ STRUCTURED_CASES = [
         generated = {
             "matrix/flatbuffers_warning.fbs": "table Sample {\n  camelCase:int;\n}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_flatbuffers_lint_warning_fail",
@@ -151,7 +150,6 @@ STRUCTURED_CASES = [
         generated = {
             "matrix/flatbuffers_warning.fbs": "table Sample {\n  camelCase:int;\n}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_flatbuffers_lint_semantic_fail",
@@ -172,7 +170,6 @@ STRUCTURED_CASES = [
         generated = {
             "matrix/flatbuffers_syntax.fbs": "table Sample {\n  x int;\n}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_flatbuffers_lint_include_undeclared",
@@ -183,7 +180,6 @@ STRUCTURED_CASES = [
         generated = {
             "matrix/flatbuffers_include.fbs": "include \"undeclared.fbs\";\n\ntable Sample {\n  x:int;\n}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_capnp_lint_pass",
@@ -564,7 +560,6 @@ STRUCTURED_CASES = [
             "matrix/julialint_root/src/Checked.jl": "module Checked\nfunction total(xs)\n    n = 0\n    for i = 1:length(xs)\n        n += xs[i]\n    end\n    if true\n        n += 1\n    end\n    return n\nend\nend\n",
             "matrix/julialint_root/test/LeftOut.jl": "module LeftOut\nfunction total(xs)\n    n = 0\n    for i = 1:length(xs)\n        n += xs[i]\n    end\n    if true\n        n += 1\n    end\n    return n\nend\nend\n",
         },
-        platforms = ["linux_x86_64"],
         config_tools = ["julialint"],
         config_files = [":julialint_cfg/exclude.toml"],
         config_rels = ["JuliaLint.toml"],
@@ -774,7 +769,6 @@ STRUCTURED_CASES = [
         generated = {
             "matrix/qmllint_clean.qml": "import QtQuick\n\nItem {\n    property string greet: \"hello\"\n}\n",
         },
-        platforms = ["linux_x86_64"],
         upstream_tools = ["qmllint"],
         upstream_srcs = [":matrix/matrix_qml_lint_pass.upstream.qmllint.txt"],
     ),
@@ -786,7 +780,6 @@ STRUCTURED_CASES = [
         generated = {
             "matrix/qmllint_dirty.qml": "import QtQuick\n\nItem {\n    property string greet: foo\n}\n",
         },
-        platforms = ["linux_x86_64"],
         upstream_tools = ["qmllint"],
         upstream_srcs = [":matrix/matrix_qml_lint_fail.upstream.qmllint.txt"],
     ),
@@ -835,7 +828,6 @@ STRUCTURED_CASES = [
         generated = {
             "matrix/qmltypecheck_binary_clean.qml": "import QtQuick\n\nItem {\n    property string greet: foo\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64"],
     ),
     matrix_case(
         name = "matrix_qml_typecheck_binary_import",

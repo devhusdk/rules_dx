@@ -37,6 +37,29 @@
 		"url": "https://github.com/axios/axios",
 		"commit": "c044b62edc4eca49a19928a12cd480d706054e9f",
 		"languages": ["javascript", "typescript"],
+		"expect_failed_builds": [
+			{
+				"target": "//docs/.vitepress:search_upstream",
+				"reason": "axios never type-checks docs/.vitepress, and search.mts imports tokenizeSearchText.js, which its strict root tsconfig.json refuses without allowJs"
+			}
+		],
+		"expect_findings": {
+			"tools": [
+				"actionlint",
+				"ast_grep",
+				"biome",
+				"eslint",
+				"lychee",
+				"markdown_check",
+				"stylelint",
+				"tsc",
+				"typos",
+				"vale",
+				"yamllint",
+				"zizmor"
+			],
+			"reason": "axios lints with ESLint and Prettier only and type-checks its declaration files, not docs or tests"
+		},
 		"user_steps": [
 			{
 				"path": "tests/module/cjs/tests/helpers/BUILD.bazel",

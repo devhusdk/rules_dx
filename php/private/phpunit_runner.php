@@ -273,6 +273,15 @@ function namesAppKey(array $argv): bool
         str_contains((string) file_get_contents($config), "APP_KEY");
 }
 
+// Why: Laravel reads a cache path as absolute only when it starts with a slash, so a Windows drive letter must go.
+function slashRooted(string $path, string $cwd): string
+{
+    return preg_match("/^[A-Za-z]:/", $path) === 1 &&
+        strncasecmp($path, $cwd, 2) === 0
+        ? substr($path, 2)
+        : $path;
+}
+
 /**
  * @param list<string> $argv
  */
@@ -299,7 +308,10 @@ function writableLaravel(array $argv): void
     foreach (["config", "events", "packages", "routes", "services"] as $cache) {
         setDefault(
             "APP_" . strtoupper($cache) . "_CACHE",
-            scratch() . "/dx-laravel/cache/" . $cache . ".php",
+            slashRooted(scratch(), (string) getcwd()) .
+                "/dx-laravel/cache/" .
+                $cache .
+                ".php",
         );
     }
     writeScratch(scratch() . "/dx-laravel/cache/.keep", "");

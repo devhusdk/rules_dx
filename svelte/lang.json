@@ -17,6 +17,7 @@
 	],
 	"pins": [],
 	"shared_rule_files": ["@aspect_rules_js//js/private:js_library.bzl"],
+	"served_folders": [{ "folder": "static", "packages": ["@sveltejs/kit"] }],
 	"types_steps": [
 		{
 			"package": "@sveltejs/kit",

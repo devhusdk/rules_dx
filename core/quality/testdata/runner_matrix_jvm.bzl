@@ -35,7 +35,6 @@ JVM_CASES = [
         generated = {
             "matrix/FormatDirty.java": "final class FormatDirty { static int add(int a,int b){return a+b;} }\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_kotlin_format_fail",
@@ -47,7 +46,6 @@ JVM_CASES = [
         generated = {
             "matrix/KtfmtDirty.kt": "fun add(a:Int,b:Int):Int{return a+b}\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_scala_format_fail",
@@ -59,7 +57,6 @@ JVM_CASES = [
         generated = {
             "matrix/ScalafmtDirty.scala": "object ScalafmtDirty { def add(a:Int,b:Int):Int=a+b }\n",
         },
-        platforms = ["linux_x86_64"],
     ),
     matrix_case(
         name = "matrix_java_pmd_ruleset",
@@ -104,7 +101,6 @@ JVM_CASES = [
         source_class = "java",
         src = "//core/quality/testdata/profiles/java:Strict.java",
         config = "//core/quality/configs/pmd:config.xml",
-        platforms = ["linux_x86_64"],
         stages = ["pmd;java;core/quality/testdata/profiles/java/Strict.java"],
     ),
     matrix_case(
@@ -114,7 +110,6 @@ JVM_CASES = [
         binary = "//java/private/quality/tools:spotbugs",
         source_class = "java",
         src = "//core/quality/testdata/profiles/java:Strict.java",
-        platforms = ["linux_x86_64"],
         stages = ["spotbugs;java;core/quality/testdata/profiles/java/Strict.java"],
         toolfile_tools = ["spotbugs", "spotbugs"],
         toolfile_srcs = ["//core/quality/testdata/profiles/java:strict", "//core/quality/configs/spotbugs:config.xml"],

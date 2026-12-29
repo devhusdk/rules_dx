@@ -345,6 +345,7 @@ struct Judge<'run> {
     own: BTreeSet<String>,
     known: BTreeSet<Finding>,
     expected: Option<&'run ExpectFindings>,
+    builds: &'run [FailedBuild],
 }
 
 enum Rule<'run> {
@@ -714,6 +715,7 @@ impl Runner {
             own,
             known,
             expected,
+            builds: &repo.expect_failed_builds,
         });
         let build = if repo.expect_failed_builds.is_empty() {
             BUILD
@@ -1059,13 +1061,30 @@ impl Runner {
             return Ok(other_failed_builds(expected, &events, status));
         }
         let judged_later = matches!(rule, Rule::Baseline([_, ..]));
-        if let Some(broken) = broken(&events, status, judged_later) {
-            return Ok(Some(broken));
+        let past: &[FailedBuild] = match rule {
+            Rule::Findings(judge)
+                if events
+                    .iter()
+                    .any(|event| fails_as_named(judge.builds, event)) =>
+            {
+                judge.builds
+            }
+            _ => &[],
+        };
+        let stopped = if past.is_empty() {
+            broken(&events, status, judged_later)
+        } else {
+            broken_past(past, &events, status)
+        };
+        if stopped.is_some() {
+            return Ok(stopped);
         }
         if matches!(rule, Rule::Events | Rule::Tests(_) | Rule::Builds(_)) {
             return Ok(None);
         }
-        if let Some(incomplete) = incomplete(&events) {
+        if past.is_empty()
+            && let Some(incomplete) = incomplete(&events)
+        {
             return Ok(Some(incomplete));
         }
         let Rule::Findings(Judge {
@@ -1073,6 +1092,7 @@ impl Runner {
             own,
             known,
             expected,
+            ..
         }) = rule
         else {
             let tests_failed = judged_later
@@ -1271,17 +1291,20 @@ fn broken(events: &[Event], status: ExitStatus, tests_may_fail: bool) -> Option<
 }
 
 fn unfinished(events: &[Event], status: ExitStatus) -> Option<String> {
+    stopped_short(events, status).or_else(|| {
+        events
+            .iter()
+            .any(|event| event.results_complete == Some(false))
+            .then(|| "the results are incomplete".to_owned())
+    })
+}
+
+fn stopped_short(events: &[Event], status: ExitStatus) -> Option<String> {
     if let Some(cut) = cut_off(events, status) {
         return Some(cut);
     }
     if let Some(unwired) = unwired(events) {
         return Some(unwired);
-    }
-    if events
-        .iter()
-        .any(|event| event.results_complete == Some(false))
-    {
-        return Some("the results are incomplete".to_owned());
     }
     if let Some(cut) = events
         .iter()
@@ -1335,48 +1358,59 @@ fn other_failed_tests(
         })
 }
 
+fn fails_as_named(expected: &[FailedBuild], event: &Event) -> bool {
+    event.name == "build_failure"
+        && expected
+            .iter()
+            .any(|build| event.target.as_ref() == Some(&build.target))
+}
+
+fn broken_past(expected: &[FailedBuild], events: &[Event], status: ExitStatus) -> Option<String> {
+    let other = events
+        .iter()
+        .find(|event| event.name == "error" && event.code.as_deref() != Some("bazel_failed"))
+        .map(Event::text)
+        .or_else(|| stopped_short(events, status));
+    if other.is_some() {
+        return other;
+    }
+    events
+        .iter()
+        .find(|event| {
+            event.name == "build_failure"
+                && event.category.as_deref() != Some("target_not_built")
+                && !fails_as_named(expected, event)
+        })
+        .map(|unnamed| {
+            format!(
+                "expect_failed_builds does not name a failure: {}",
+                unnamed.text()
+            )
+        })
+}
+
 fn other_failed_builds(
     expected: &[FailedBuild],
     events: &[Event],
     status: ExitStatus,
 ) -> Option<String> {
-    let other = events
-        .iter()
-        .find(|event| event.name == "error" && event.code.as_deref() != Some("bazel_failed"))
-        .map(Event::text)
-        .or_else(|| unfinished(events, status));
-    if other.is_some() {
-        return other;
-    }
-    let failed: Vec<&Event> = events
-        .iter()
-        .filter(|event| {
-            event.name == "build_failure" && event.category.as_deref() != Some("target_not_built")
-        })
-        .collect();
-    let named = |event: &Event| {
-        expected
-            .iter()
-            .any(|build| event.target.as_ref() == Some(&build.target))
-    };
-    if let Some(unnamed) = failed.iter().find(|event| !named(event)) {
-        return Some(format!(
-            "expect_failed_builds does not name a failure: {}",
-            unnamed.text()
-        ));
-    }
-    expected
-        .iter()
-        .find(|build| {
-            !failed
+    broken_past(expected, events, status)
+        .or_else(|| unfinished(events, status))
+        .or_else(|| {
+            expected
                 .iter()
-                .any(|event| event.target.as_ref() == Some(&build.target))
-        })
-        .map(|build| {
-            format!(
-                "{} does not fail; remove it from expect_failed_builds",
-                build.target
-            )
+                .find(|build| {
+                    !events.iter().any(|event| {
+                        event.category.as_deref() != Some("target_not_built")
+                            && fails_as_named(core::slice::from_ref(build), event)
+                    })
+                })
+                .map(|build| {
+                    format!(
+                        "{} does not fail; remove it from expect_failed_builds",
+                        build.target
+                    )
+                })
         })
 }
 

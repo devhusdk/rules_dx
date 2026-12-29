@@ -268,18 +268,21 @@ func parseTSConfig(repoRoot, file string) (tsConfigFile, error) {
 
 func loadTSConfig(c *config.Config, file string, stack map[string]bool) (tsRawOptions, error) {
 	repoRoot := c.RepoRoot
-	if stack[file] {
-		return tsRawOptions{}, fmt.Errorf("extends cycle through %s", relDisplay(repoRoot, file))
-	}
-	stack[file] = true
-	defer delete(stack, file)
 	doc, err := readTSConfig(c, file)
 	if err != nil {
 		return tsRawOptions{}, err
 	}
 	dir := filepath.Dir(file)
+	extends := doc.extends
+	if doc.source != "" && len(stack) > 0 {
+		extends = nil
+	} else if stack[file] {
+		return tsRawOptions{}, fmt.Errorf("extends cycle through %s", relDisplay(repoRoot, file))
+	}
+	stack[file] = true
+	defer delete(stack, file)
 	var out tsRawOptions
-	for _, ext := range doc.extends {
+	for _, ext := range extends {
 		if generated, ok, ignoreErr := ungeneratedConfig(c, dir, ext); ignoreErr != nil {
 			return tsRawOptions{}, fmt.Errorf("%s: extends %q: %v", relDisplay(repoRoot, file), ext, ignoreErr)
 		} else if ok {

@@ -52,7 +52,7 @@ runs:
       shell: bash
     - if: ${{ runner.os == 'Windows' && inputs.windows-symlinks == 'off' }}
       name: Put Bazel's outputs on a drive where copies share their blocks
-      run: ./tools/ci/copy_drive/install.ps1
+      run: ./tools/ci/without_symlinks/copy_drive.ps1
       shell: pwsh
     - if: ${{ runner.os == 'Windows' && inputs.windows-symlinks == 'off' }}
       name: Run the later bash and PowerShell steps without the right to create symlinks

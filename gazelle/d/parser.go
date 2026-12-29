@@ -56,14 +56,15 @@ func Analyze(content []byte) (Info, error) {
 }
 
 type scanner struct {
-	toks    []token
-	i       int
-	info    Info
-	imports map[string]bool
-	strs    map[string]bool
-	braces  []bool
-	parens  int
-	stmt    int
+	toks           []token
+	i              int
+	info           Info
+	imports        map[string]bool
+	strs           map[string]bool
+	braces         []bool
+	unittestBlocks []int
+	parens         int
+	stmt           int
 }
 
 func (p *scanner) at(i int) token {
@@ -82,6 +83,19 @@ func (p *scanner) moduleScope() bool {
 	return p.parens == 0
 }
 
+func (p *scanner) testOnly() bool {
+	return len(p.unittestBlocks) > 0 || unittestOnly(p.toks[p.stmt:p.i])
+}
+
+func unittestOnly(head []token) bool {
+	for i := 0; i+3 < len(head); i++ {
+		if head[i].is("version") && head[i+1].is("(") && head[i+2].is("unittest") && head[i+3].is(")") {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *scanner) run() error {
 	for p.i = 0; p.i < len(p.toks); p.i++ {
 		t := p.toks[p.i]
@@ -91,11 +105,16 @@ func (p *scanner) run() error {
 		case t.is(")"), t.is("]"):
 			p.parens = max(p.parens-1, 0)
 		case t.is("{"):
-			p.braces = append(p.braces, p.transparentBlock(p.toks[p.stmt:p.i]))
+			head := p.toks[p.stmt:p.i]
+			if unittestOnly(head) {
+				p.unittestBlocks = append(p.unittestBlocks, len(p.braces))
+			}
+			p.braces = append(p.braces, p.transparentBlock(head))
 			p.stmt = p.i + 1
 		case t.is("}"):
 			if len(p.braces) > 0 {
 				p.braces = p.braces[:len(p.braces)-1]
+				p.unittestBlocks = slices.DeleteFunc(p.unittestBlocks, func(depth int) bool { return depth >= len(p.braces) })
 			}
 			p.stmt = p.i + 1
 		case t.is(";"):
@@ -110,7 +129,7 @@ func (p *scanner) run() error {
 		case t.text == "unittest" && p.at(p.i+1).is("{"):
 			p.info.HasUnittest = true
 		case t.text == "main" && p.at(p.i+1).is("("):
-			if p.moduleScope() && p.returnTypeEnds(p.i-1) {
+			if p.moduleScope() && !p.testOnly() && p.returnTypeEnds(p.i-1) {
 				p.info.DefinesMain = true
 			}
 		}

@@ -23,6 +23,8 @@ func TestGenerateLibrary(t *testing.T) {
 	dir := filepath.Join(root, "pkg", "greet")
 	files := map[string]string{
 		"Greet.hs":     "module Greet where\nimport Data.List\nimport Util\nimport Data.Aeson\n",
+		"Native.hsc":   "module Native where\n#include <math.h>\n",
+		"Notes.lhs":    "Notes.\n\n> module Notes where\n",
 		"Util.hs":      "module Util where\n",
 		"GreetSpec.hs": "module GreetSpec where\n",
 	}
@@ -34,7 +36,7 @@ func TestGenerateLibrary(t *testing.T) {
 	if len(res.Gen) != 1 || res.Gen[0].Kind() != LibraryKind || res.Gen[0].Name() != "greet" {
 		t.Fatalf("unexpected rules: %v", res.Gen)
 	}
-	if got, want := res.Gen[0].AttrStrings("srcs"), []string{"Greet.hs", "Util.hs"}; !reflect.DeepEqual(got, want) {
+	if got, want := res.Gen[0].AttrStrings("srcs"), []string{"Greet.hs", "Native.hsc", "Notes.lhs", "Util.hs"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("srcs = %v, want %v", got, want)
 	}
 }

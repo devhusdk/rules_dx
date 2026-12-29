@@ -1,0 +1,15 @@
+load("@rules_dx//capnproto:defs.bzl", "capnproto_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+
+capnproto_library(
+    name = "example_capnp",
+    srcs = ["calculator.capnp"],
+    visibility = ["//visibility:public"],
+    deps = ["//include/mp:mp_capnp"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

@@ -16,7 +16,7 @@ load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 load(":case_overlay_tests.bzl", "case_overlay_tests")
-load(":clang_syntax_tests.bzl", "clang_syntax_unit_tests")
+load(":clang_syntax_tests.bzl", "clang_syntax_analysis_tests", "clang_syntax_unit_tests")
 load(":defs_tests.bzl", "cc_exec_tool_shared_test", "cc_selected_compiler_shared_test", "cc_wrapper_contract_tests", "objc_library_tests", "objc_warnings_test")
 load(":failure_tests.bzl", "gcc_unsupported_tests")
 load(":gcc_releases_tests.bzl", "gcc_releases_tests")
@@ -150,6 +150,11 @@ rust_test(
 
 clang_syntax_unit_tests(
     name = "clang_syntax_unit",
+    size = "small",
+)
+
+clang_syntax_analysis_tests(
+    name = "clang_syntax_assembly",
     size = "small",
 )
 

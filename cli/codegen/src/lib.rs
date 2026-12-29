@@ -134,17 +134,8 @@ pub fn is_library_kind(rule_class: &str) -> bool {
 #[inline]
 #[must_use]
 pub fn quote_label(label: &str) -> String {
-    let mut quoted = String::with_capacity(label.len().saturating_add(2));
-    quoted.push('"');
-    for ch in label.chars() {
-        match ch {
-            '\\' => quoted.push_str("\\\\"),
-            '"' => quoted.push_str("\\\""),
-            _ => quoted.push(ch),
-        }
-    }
-    quoted.push('"');
-    quoted
+    let quote = if label.contains('"') { '\'' } else { '"' };
+    format!("{quote}{label}{quote}")
 }
 
 #[inline]

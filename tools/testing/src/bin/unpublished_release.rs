@@ -11,9 +11,11 @@ fn run(args: &[String]) -> io::Result<u8> {
         ));
     };
     let base = dx_testing::http::unpublished_release_base();
-    let done = Command::new(program)
+    let home = dx_test_scratch::tempdir("unpublished-release-");
+    let done = dx_testing::hermetic_env(&mut Command::new(program), home.path())
         .args(rest)
         .env("DX_RELEASE_BASE_URL", &base)
+        .env("GIT_CEILING_DIRECTORIES", env::current_dir()?)
         .output()?;
     for bytes in [&done.stdout, &done.stderr] {
         let text = String::from_utf8_lossy(bytes).replace(&base, STAND_IN);

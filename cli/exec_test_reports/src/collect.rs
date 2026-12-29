@@ -1,10 +1,10 @@
 use super::{
-    ArtifactReader, BTreeMap, Candidate, Evidence, JunitCase, NoticeEvent, OutputMode, Path,
-    ReportError, SOURCES_OUTPUT_GROUP, SourceManifest, Summaries, TestCase, TestEvents,
+    ArtifactReader, BTreeMap, Candidate, CoverageKey, Evidence, JunitCase, NoticeEvent, OutputMode,
+    Path, ReportError, SOURCES_OUTPUT_GROUP, SourceManifest, Summaries, TestCase, TestEvents,
     TestOutcome, TestResultFile, TestResultRecord, Write, account_stream, attach_log,
-    collect_output_account, emit_built, evidence_gap, final_coverage_attempts, is_coverage_file,
-    is_coverage_output, notice_event, outcome_for, parse_cases, parse_source_manifest, read_lcov,
-    read_or_record, result_where, stable_exec_path, tally_cases,
+    collect_output_account, coverage_key, emit_built, evidence_gap, final_coverage_attempts,
+    is_coverage_file, is_coverage_output, notice_event, outcome_for, parse_cases,
+    parse_source_manifest, read_lcov, read_or_record, result_where, stable_exec_path, tally_cases,
 };
 use alloc::collections::BTreeSet;
 use core::num::NonZeroUsize;
@@ -118,21 +118,15 @@ enum CoverageFile {
 
 fn required_coverage<'a>(
     result: &'a TestResultRecord,
-    finals: &BTreeMap<(&str, u32, u32, &str), u32>,
+    finals: &BTreeMap<CoverageKey<'_>, u32>,
 ) -> Vec<&'a TestResultFile> {
     result
         .files
         .iter()
         .filter(|file| {
-            let key = (
-                result.label.as_str(),
-                result.run,
-                result.shard,
-                file.name.as_str(),
-            );
             is_coverage_output(&file.name)
                 && finals
-                    .get(&key)
+                    .get(&coverage_key(result, file))
                     .is_some_and(|attempt| result.attempt >= *attempt)
         })
         .collect()
@@ -159,7 +153,7 @@ type ReadResult = (Vec<io::Result<TestXml>>, Vec<io::Result<CoverageFile>>);
 
 fn read_chunk(
     chunk: &[TestResultRecord],
-    finals: &BTreeMap<(&str, u32, u32, &str), u32>,
+    finals: &BTreeMap<CoverageKey<'_>, u32>,
     reader: &(dyn ArtifactReader + Sync),
 ) -> (LcovFiles, Vec<ReadResult>) {
     let mut lcov = LcovFiles::new();

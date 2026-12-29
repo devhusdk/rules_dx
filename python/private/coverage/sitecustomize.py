@@ -42,6 +42,14 @@ def _executable_lines(path: str) -> set[int]:
     return lines
 
 
+def _installed(normal: str) -> bool:
+    """Return whether the file belongs to the interpreter or to an installed package."""
+    interpreter = (sys.base_prefix, sys.base_exec_prefix)
+    return "/site-packages/" in normal or normal.startswith(
+        tuple(prefix.replace("\\", "/").rstrip("/") + "/" for prefix in interpreter)
+    )
+
+
 def _owner_finder(sources: list[str]) -> Callable[[str], str]:
     """Return a cached lookup from a filename to its manifest source, or empty."""
     decided: dict[str, str] = {}
@@ -50,8 +58,11 @@ def _owner_finder(sources: list[str]) -> Callable[[str], str]:
         known = decided.get(filename)
         if known is None:
             normal = filename.replace("\\", "/")
-            known = next(
-                (s for s in sources if normal.endswith("/" + s) or normal == s), ""
+            candidates = [] if _installed(normal) else sources
+            known = max(
+                (s for s in candidates if normal.endswith("/" + s) or normal == s),
+                key=len,
+                default="",
             )
             decided[filename] = known
         return known

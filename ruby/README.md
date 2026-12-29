@@ -8,8 +8,9 @@ The [Ruby page](https://devhusdk.github.io/rules_dx/docs/languages/ruby.html) sh
 ### Gems
 
 List your gems in `Gemfile`, one per line, such as `gem "rack", "3.1.8"`. dx
-doesn't run the file, so an `if`, a variable or `eval_gemfile` is an error. Then
-run `dx generate --apply`. It writes `ruby.lock.json` and `Gemfile.lock` and adds
+doesn't run the file, so an `if`, a variable, `eval_gemfile`, `gemspec`, `path:`
+or `git:` is an error. `dx init --apply` turns such a `Gemfile` into a plain one
+and keeps yours as `Gemfile.old`. Then run `dx generate --apply`. It writes `ruby.lock.json` and `Gemfile.lock` and adds
 the `@gems` hub (a Bazel repository with a target per locked gem) to
 `MODULE.bazel`. Depend on `@gems` for the whole bundle or `@gems//<name>` for one
 gem; dx adds the gem a `require` names. A gem that ships only platform builds,

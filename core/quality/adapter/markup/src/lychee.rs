@@ -5,6 +5,7 @@ use quality_finding::common::{
 use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "lychee";
+const UNREAD: &str = "Skipping file with invalid UTF-8 content: ";
 const NO_ROOT: &str = "Cannot resolve root-relative link '";
 
 #[inline]
@@ -22,6 +23,15 @@ pub fn parse_lychee(
                 code_name(code),
                 String::from_utf8_lossy(stderr).trim()
             ),
+        ));
+    }
+    if let Some((_, file)) = String::from_utf8_lossy(stderr)
+        .lines()
+        .find_map(|line| line.split_once(UNREAD))
+    {
+        return Err(ParseError::shape(
+            TOOL,
+            format!("input was not scanned, it is not UTF-8: {file}"),
         ));
     }
     let report: serde_json::Value =
@@ -182,5 +192,13 @@ mod tests {
                 .err()
                 .is_some()
         );
+    }
+
+    #[test]
+    fn a_page_lychee_skipped_is_an_error_at_exit_zero() {
+        let stderr = b"  [WARN] Skipping file with invalid UTF-8 content: a.md\n";
+        let err = parse_lychee(CLEAN.as_bytes(), stderr, Some(0i32), &["/s/README.md"])
+            .expect_err("skipped");
+        assert!(err.to_string().contains("not UTF-8: a.md"), "{err}");
     }
 }

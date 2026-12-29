@@ -207,7 +207,6 @@ const TRIVY_CONFIG: ToolCase = ToolCase {
         "json",
         "--exit-code",
         "0",
-        "--quiet",
         "--skip-check-update",
         "--disable-telemetry",
         "--skip-version-check",

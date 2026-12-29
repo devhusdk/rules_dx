@@ -869,6 +869,11 @@ def wrapper_resource_tags_tests(name):
                 [8, 1, 3],
             ),
             expect_equal(
+                "a fractional cpu tag reserves the next whole cpu",
+                [dx_test_cpu("small", ["resources:cpu:%s" % amount]) for amount in ["0.5", "2.0", "1.25", ".5"]],
+                [1, 2, 2, 1],
+            ),
+            expect_equal(
                 "without_cpu_tags drops both spellings and keeps the rest",
                 dx_without_cpu_tags(["cpu:4", "a", "resources:cpu:2", "resources:memory:1", "@platforms//cpu:x86_64"]),
                 ["a", "resources:memory:1", "@platforms//cpu:x86_64"],

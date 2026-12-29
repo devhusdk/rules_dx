@@ -9,7 +9,7 @@ use std::path::Path;
 
 #[inline]
 pub fn import(ruby: &Path, request: &Request) -> Result<Imported, Error> {
-    let (manifest, unmoved) = manifest(code::driver(request, ruby)?)?;
+    let (manifest, unmoved) = manifest(code::driver(request, ruby, &[&request.root])?)?;
     let state = |file: &str| match file {
         "Gemfile" => Some("Gemfile.lock"),
         "gems.rb" => Some("gems.locked"),

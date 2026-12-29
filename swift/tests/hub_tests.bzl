@@ -11,6 +11,7 @@ _PACKAGE = {
     "extra": {
         "swift_c_standard": None,
         "swift_cxx_standard": None,
+        "swift_resources": {},
         "swift_products": {"Lib": ["LibCore"]},
         "swift_targets": {
             "LibCore": {
@@ -47,7 +48,7 @@ def _target(name, deps = []):
 
 def _package(name, products, targets):
     return {
-        "extra": {"swift_c_standard": None, "swift_cxx_standard": None, "swift_products": products, "swift_targets": targets},
+        "extra": {"swift_c_standard": None, "swift_cxx_standard": None, "swift_products": products, "swift_resources": {}, "swift_targets": targets},
         "name": name,
         "version": "1.0.0",
     }
@@ -61,6 +62,7 @@ _C_PACKAGE = {
     "extra": {
         "swift_c_standard": "gnu18",
         "swift_cxx_standard": "c++11",
+        "swift_resources": {},
         "swift_products": {"Multi": ["Wrap", "Extra"]},
         "swift_targets": {
             "CCore": {
@@ -194,11 +196,11 @@ def _lock_checks():
         expect_equal(
             "a lock from before the language standards names the command that rewrites it",
             [_lock_problems(extra) for extra in [{}, {"swift_cxx_standard": "c++20"}]],
-            [["package a has no record of its C and C++ language standards: run `dx generate --apply`"]] * 2,
+            [["package a has no record of its %s: run `dx generate --apply`" % what for what in ["C and C++ language standards", "resources"]]] * 2,
         ),
         expect_equal(
             "a package may declare no language standard",
-            _lock_problems({"swift_c_standard": None, "swift_cxx_standard": None}),
+            _lock_problems({"swift_c_standard": None, "swift_cxx_standard": None, "swift_resources": {}}),
             [],
         ),
     ]
@@ -281,10 +283,10 @@ def _mixed_checks():
         ),
     ]
 
-_RESOURCES = build_file(_package("res", {"Data": ["Data"], "Plain": ["Plain"]}, {
-    "Data": _target("Data") | {"copied_resources": ["Sources/Data/Kept"], "resources": ["Sources/Data/a.txt"]},
-    "Plain": _target("Plain"),
-}))
+_RESOURCE_PACKAGE = _package("res", {"Data": ["Data"], "Plain": ["Plain"]}, {"Data": _target("Data"), "Plain": _target("Plain")})
+_RESOURCES = build_file(_RESOURCE_PACKAGE | {"extra": _RESOURCE_PACKAGE["extra"] | {
+    "swift_resources": {"Data": {"copied_resources": ["Sources/Data/Kept"], "resources": ["Sources/Data/a.txt"]}},
+}})
 
 def _resource_checks():
     targets = build_targets(_RESOURCES)

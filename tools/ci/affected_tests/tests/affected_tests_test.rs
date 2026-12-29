@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use affected_tests::{Affected, select};
+    use affected_tests::{Affected, retest, scope, select};
     use dx_test_scratch::{TempDir, tempdir, write_file};
     use dx_testing::CommandExt as _;
     use std::path::{Path, PathBuf};
@@ -86,6 +86,38 @@ mod tests {
         assert!(error.starts_with("bazel query wrote {"), "{error}");
     }
 
+    #[test]
+    fn a_moved_main_is_retested_where_both_changes_can_reach() {
+        let change = |tests: &[&str], unfollowed: &[&str]| {
+            let mut found = Affected::default();
+            found.tests = owned(tests).into_iter().collect();
+            found.unfollowed = owned(unfollowed);
+            found
+        };
+        for (ours, theirs, tests, extra) in [
+            (&[][..], &[][..], &["//:b"][..], false),
+            (&["MODULE.bazel"], &[], &["//:b", "//:c"], false),
+            (&[], &["MODULE.bazel"], &["//:a", "//:b"], false),
+            (&["MODULE.bazel"], &["pins.json"], &["//:a", "//:b"], true),
+        ] {
+            let mine = change(&["//:a", "//:b"], ours);
+            let main = change(&["//:b", "//:c"], theirs);
+            let (found, needs_extra) = retest(&mine, &main);
+            assert_eq!(Vec::from_iter(found), tests, "{ours:?} {theirs:?}");
+            assert_eq!(needs_extra, extra, "{ours:?} {theirs:?}");
+        }
+    }
+
+    #[test]
+    fn a_scope_too_long_to_dispatch_names_folders() {
+        assert_eq!(scope(&["//a/b:t", "//:u"]), "//a/b:t //:u");
+        let long = format!("//a/b:{}", "t".repeat(70_000));
+        assert_eq!(
+            scope(&[&long, "//a:u", "//c/...", "//:u"]),
+            "//:u //a/... //c/..."
+        );
+    }
+
     struct Repo {
         root: PathBuf,
         sandbox: TempDir,
@@ -134,7 +166,8 @@ mod tests {
             write_file(&self.root, "lib/src/a.txt", "new\n");
             self.commit();
             let tools = self.sandbox.path().join("tools");
-            (origin, dx_testing::sidecar_named(&tools, "gh", "", "", 0))
+            let none = r#"{"workflow_runs":[]}"#;
+            (origin, dx_testing::sidecar_named(&tools, "gh", none, "", 0))
         }
 
         fn binary(&self, name: &str, args: &[&str]) -> Output {
@@ -233,42 +266,121 @@ mod tests {
         assert!(merge.contains("pulls/7/merge\n"), "{merge}");
         assert!(merge.contains(&format!("sha={}", head.trim())), "{merge}");
         let calls = std::fs::read_to_string(bazel.with_extension("calls")).expect("calls");
-        assert_eq!(calls, "query\ntest\nrun\n");
+        assert_eq!(calls, "run\nquery\ntest\n");
     }
 
     #[test]
     fn land_merges_nothing_when_a_step_fails() {
-        for step in ["test", "run"] {
+        for step in ["run", "test"] {
             let repo = Repo::new();
             let (_origin, gh) = repo.published();
             let bazel = repo.bazel(GRAPH, 0);
             dx_testing::sidecar_reply(&bazel, step, "", "failed", 3);
             let done = repo.binary("DX_LAND_BIN", &["7"]);
             assert!(!done.status.success(), "{step}");
-            assert!(!gh.with_extension("calls").exists(), "{step}");
+            let sent = std::fs::read_to_string(gh.with_extension("args")).expect("gh arguments");
+            assert!(!sent.contains("pulls/7/merge"), "{step}: {sent}");
         }
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn land_tests_again_when_main_moves_under_it() {
-        let repo = Repo::new();
-        let (origin, _gh) = repo.published();
+    fn move_main_on_push(repo: &Repo, origin: &Path, file: &str) {
         let _branch = repo.git(&["switch", "-q", "-c", "other", "main"]);
-        write_file(&repo.root, "rules/defs.bzl", "moved\n");
+        write_file(&repo.root, file, "moved\n");
         repo.commit();
         let _next = repo.git(&["push", "-q", "origin", "other:next"]);
         let _back = repo.git(&["switch", "-q", "work"]);
         let hooks = origin.join("hooks");
         std::fs::create_dir_all(&hooks).expect("hooks");
         let _hook = dx_testing::stub_tool(&hooks, "post-receive");
-        let bazel = repo.bazel(GRAPH, 0);
-        let done = repo.binary("DX_LAND_BIN", &["7"]);
-        let stderr = String::from_utf8_lossy(&done.stderr);
-        assert!(done.status.success(), "{stderr}");
-        let calls = std::fs::read_to_string(bazel.with_extension("calls")).expect("calls");
-        assert_eq!(calls, "query\ntest\nrun\nquery\ntest\nrun\n");
-        assert!(repo.root.join("rules/defs.bzl").exists());
-        let _merged = repo.git(&["merge-base", "--is-ancestor", "origin/main", "HEAD"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn land_tests_again_only_what_a_moved_main_can_change() {
+        for (file, calls) in [
+            ("rules/defs.bzl", "run\nquery\ntest\nrun\nquery\ntest\n"),
+            ("lib/tree/b.txt", "run\nquery\ntest\nrun\nquery\n"),
+        ] {
+            let repo = Repo::new();
+            let (origin, gh) = repo.published();
+            move_main_on_push(&repo, &origin, file);
+            let bazel = repo.bazel(GRAPH, 0);
+            let done = repo.binary("DX_LAND_BIN", &["7"]);
+            let stderr = String::from_utf8_lossy(&done.stderr);
+            assert!(done.status.success(), "{file}: {stderr}");
+            let seen = std::fs::read_to_string(bazel.with_extension("calls")).expect("calls");
+            assert_eq!(seen, calls, "{file}");
+            assert!(repo.root.join(file).exists(), "{file}");
+            let head = repo.git(&["rev-parse", "HEAD"]);
+            let merge = std::fs::read_to_string(gh.with_extension("args")).expect("gh arguments");
+            assert!(merge.contains(&format!("sha={}", head.trim())), "{merge}");
+        }
+    }
+
+    fn run(head: &str, conclusion: &str) -> String {
+        format!(
+            r#"{{"id":5,"html_url":"https://example.invalid/5","display_title":"evidence land-7","head_sha":"{head}","status":"completed","conclusion":"{conclusion}"}}"#
+        )
+    }
+
+    #[test]
+    fn land_takes_over_the_run_an_interrupted_land_started() {
+        for (conclusion, calls) in [
+            ("success", "run\nquery\n"),
+            ("failure", "run\nquery\ntest\n"),
+        ] {
+            let repo = Repo::new();
+            let (_origin, gh) = repo.published();
+            let bazel = repo.bazel(GRAPH, 0);
+            let head = repo.git(&["rev-parse", "HEAD"]);
+            let earlier = run(head.trim(), conclusion);
+            dx_testing::sidecar_reply(
+                &gh,
+                "api.0",
+                &format!(r#"{{"workflow_runs":[{earlier}]}}"#),
+                "",
+                0,
+            );
+            dx_testing::sidecar_reply(&gh, "api.1", &earlier, "", 0);
+            let done = repo.binary("DX_LAND_BIN", &["7"]);
+            let stderr = String::from_utf8_lossy(&done.stderr);
+            assert!(done.status.success(), "{conclusion}: {stderr}");
+            let seen = std::fs::read_to_string(bazel.with_extension("calls")).expect("calls");
+            assert_eq!(seen, calls, "{conclusion}");
+        }
+    }
+
+    #[test]
+    fn land_runs_a_folder_on_github_and_merges_only_what_passed_there() {
+        for (tested_head, conclusion, merged) in [
+            (true, "success", true),
+            (true, "failure", false),
+            (false, "success", false),
+        ] {
+            let repo = Repo::new();
+            let (_origin, gh) = repo.published();
+            let bazel = repo.bazel(GRAPH, 0);
+            let head = repo.git(&["rev-parse", "HEAD"]);
+            let ran = if tested_head { head.trim() } else { "0" };
+            dx_testing::sidecar_reply(
+                &gh,
+                "api.1",
+                r#"{"workflow_run_id":5,"html_url":"https://example.invalid/5"}"#,
+                "",
+                0,
+            );
+            dx_testing::sidecar_reply(&gh, "api.2", &run(ran, conclusion), "", 0);
+            let done = repo.binary("DX_LAND_BIN", &["7", "//lib/..."]);
+            let stderr = String::from_utf8_lossy(&done.stderr);
+            assert_eq!(done.status.success(), merged, "{conclusion}: {stderr}");
+            let sent = std::fs::read_to_string(gh.with_extension("args")).expect("gh arguments");
+            assert!(
+                sent.contains("inputs[scope]=//:user_test //lib:made_test //lib/...\n"),
+                "{sent}"
+            );
+            assert_eq!(sent.contains("pulls/7/merge\n"), merged, "{sent}");
+            let calls = std::fs::read_to_string(bazel.with_extension("calls")).expect("calls");
+            assert_eq!(calls, "run\nquery\n", "{conclusion}");
+        }
     }
 }

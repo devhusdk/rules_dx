@@ -37,7 +37,7 @@ load("//helm:defs.bzl", "helm_library")
 load("//java:defs.bzl", "java_bench", "java_binary", "java_fuzz_test", "java_library", "java_test")
 load("//java:grpc.bzl", "java_grpc_library")
 load("//java:proto.bzl", "java_proto_library")
-load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascript_fuzz_test", "javascript_library", "javascript_manifest", "javascript_test", "javascript_vite_build", "javascript_wasm_bindgen_library", "javascript_web_app", "javascript_web_bundle", "javascript_web_server")
+load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascript_extension", "javascript_fuzz_test", "javascript_library", "javascript_manifest", "javascript_test", "javascript_vite_build", "javascript_wasm_bindgen_library", "javascript_web_app", "javascript_web_bundle", "javascript_web_server")
 load("//julia:defs.bzl", "julia_bench", "julia_binary", "julia_library", "julia_package_test", "julia_standalone_binary", "julia_test")
 load("//kotlin:defs.bzl", "kotlin_bench", "kotlin_binary", "kotlin_fuzz_test", "kotlin_library", "kotlin_test")
 load("//kotlin:proto.bzl", "kotlin_proto_library")
@@ -203,6 +203,7 @@ ENTRY_MACROS = {
     "java_test": _takes(java_test, srcs = ["A.java"], test_class = "a.A"),
     "javascript_bench": _takes(javascript_bench, srcs = ["a.mjs"]),
     "javascript_binary": _takes(javascript_binary, srcs = ["a.js"], main = "a.js"),
+    "javascript_extension": _takes(javascript_extension, srcs = ["a.cc"]),
     "javascript_fuzz_test": _takes(javascript_fuzz_test, on = "_bin", srcs = ["a.cjs"]),
     "javascript_library": _takes(javascript_library, srcs = ["a.js"]),
     "javascript_manifest": _refuses(javascript_manifest),

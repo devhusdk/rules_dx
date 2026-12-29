@@ -1,0 +1,46 @@
+load("@rules_cc//cc:cc_import.bzl", "cc_import")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["LICENSE"])
+
+_WINDOWS_CPUS = [
+    "arm64",
+    "x86_64",
+]
+
+[
+    config_setting(
+        name = "windows_" + cpu,
+        constraint_values = [
+            "@platforms//cpu:" + cpu,
+            "@platforms//os:windows",
+        ],
+    )
+    for cpu in _WINDOWS_CPUS
+]
+
+[
+    cc_import(
+        name = "node_windows_" + cpu,
+        interface_library = "@dx_node_lib_windows_" + cpu + "//file",
+        system_provided = True,
+    )
+    for cpu in _WINDOWS_CPUS
+]
+
+cc_library(
+    name = "node_api",
+    hdrs = glob(["include/*.h"]),
+    includes = ["include"],
+    linkopts = select({
+        "@platforms//os:macos": ["-Wl,-undefined,dynamic_lookup"],
+        "//conditions:default": [],
+    }),
+    deps = select({
+        ":windows_arm64": [":node_windows_arm64"],
+        ":windows_x86_64": [":node_windows_x86_64"],
+        "//conditions:default": [],
+    }),
+)

@@ -2783,6 +2783,9 @@ use_repo(
     "dx_ninja__macos_arm64",
     "dx_ninja__windows_arm64",
     "dx_ninja__windows_x86_64",
+    "dx_node_api_headers",
+    "dx_node_lib_windows_arm64",
+    "dx_node_lib_windows_x86_64",
     "dx_ocaml_dune",
     "dx_ocaml_src",
     "dx_opam_repository",
@@ -3896,6 +3899,21 @@ single_version_override(
         "//patches:rules_nodejs/one_openssl_platform.patch",
     ],
     version = "6.7.7",
+)
+
+dx_pins.archive(
+    name = "dx_node_api_headers",
+    build = "//javascript/private:node_api_headers.BUILD.bazel",
+    license = "MIT",
+    pins = "//javascript:pins.json",
+)
+dx_pins.archive(
+    name = "dx_node_lib_windows_arm64",
+    pins = "//javascript:pins.json",
+)
+dx_pins.archive(
+    name = "dx_node_lib_windows_x86_64",
+    pins = "//javascript:pins.json",
 )
 
 node = use_extension("@rules_nodejs//nodejs:extensions.bzl", "node")

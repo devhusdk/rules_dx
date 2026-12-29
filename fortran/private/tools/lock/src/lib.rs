@@ -1,12 +1,13 @@
 extern crate alloc;
 
 mod modules;
-mod refs;
 mod settings;
 
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use core::fmt;
-use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_lock::{
+    Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec, git_refs,
+};
 use serde_json::Value;
 use std::fs;
 use std::io::{self, Cursor};
@@ -136,14 +137,14 @@ impl<'download> Fpm<'download> {
     }
 
     fn head(&self, repo: &str, branch: &str) -> Result<String, Error> {
-        let url = format!("{GITHUB}{repo}/info/refs?service=git-upload-pack");
+        let url = git_refs::url(&format!("{GITHUB}{repo}"));
         let bytes = self.download.bytes(&url)?;
         let wanted = if branch == HEAD {
             HEAD.to_owned()
         } else {
             format!("refs/heads/{branch}")
         };
-        refs::commit(&bytes, &wanted)?
+        git_refs::commit(&bytes, &wanted)?
             .ok_or_else(|| Error::new(format!("{GITHUB}{repo} has no branch {branch}")))
     }
 

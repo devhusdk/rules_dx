@@ -6,6 +6,7 @@ load("@rules_python//python:py_info.bzl", _PyInfo = "PyInfo")
 load("@rules_python//python/cc:py_extension.bzl", _py_extension = "py_extension")
 load("//cc/private:defs.bzl", "declare_cc_library")
 load("//cc/private/quality:checks.bzl", "CC_CHECKS", "CC_SOURCE_SPECS")
+load("//core:native_module.bzl", "native_module")
 load("//core:wrapper.bzl", "dx_declare_library", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_upstream_tags", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load(":defs.bzl", "python_library")
@@ -22,31 +23,13 @@ _python_extension_forward = dx_library_forward_rule(
     ),
 )
 
-def _native_module_impl(ctx):
-    libraries = [file for file in ctx.attr.library[DefaultInfo].files.to_list() if file.extension in ["dll", "dylib", "so"]]
-    if len(libraries) != 1:
-        fail("python_extension: library {} must build one shared library, such as a rust_shared_library; it builds {}".format(ctx.attr.library.label, libraries))
-    windows = ctx.target_platform_has_constraint(ctx.attr._windows[platform_common.ConstraintValueInfo])
-    module = ctx.actions.declare_file(ctx.attr.module_name + (".pyd" if windows else ".so"))
-    ctx.actions.symlink(output = module, target_file = libraries[0])
-    runfiles = ctx.runfiles([module]).merge(ctx.attr.library[DefaultInfo].default_runfiles)
-    return [DefaultInfo(files = depset([module]), runfiles = runfiles)]
-
-_native_module = rule(
-    implementation = _native_module_impl,
-    doc = "Gives a shared library the file name Python imports it by.",
-    attrs = {
-        "library": attr.label(mandatory = True, doc = "Target that builds the shared library."),
-        "module_name": attr.string(mandatory = True, doc = "Last part of the dotted name of the module."),
-        "_windows": attr.label(default = "@platforms//os:windows"),
-    },
-)
-
 def _python_prebuilt_extension(name, library, module_name, visibility, kwargs):
-    _native_module(
+    native_module(
         name = name + "_module",
         library = library,
         module_name = module_name,
+        extension = ".so",
+        windows_extension = ".pyd",
         tags = dx_upstream_tags(kwargs.get("tags")),
         visibility = ["//visibility:private"],
         **{key: kwargs[key] for key in ["target_compatible_with", "testonly"] if key in kwargs},

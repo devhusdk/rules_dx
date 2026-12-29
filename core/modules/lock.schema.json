@@ -197,6 +197,18 @@
 					"minProperties": 1,
 					"additionalProperties": { "$ref": "#/$defs/strings" }
 				},
+				"swift_resources": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "object",
+						"additionalProperties": false,
+						"minProperties": 1,
+						"properties": {
+							"resources": { "$ref": "#/$defs/strings" },
+							"copied_resources": { "$ref": "#/$defs/strings" }
+						}
+					}
+				},
 				"swift_requests": {
 					"type": "object",
 					"additionalProperties": {

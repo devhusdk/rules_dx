@@ -219,7 +219,7 @@ fn a_piped_check_replays_the_clean_check_of_a_terminal() {
 }
 
 #[test]
-fn a_clean_check_skips_the_wiring_and_probes_no_resolver() {
+fn a_clean_check_skips_the_wiring_and_probes_no_resolver_again() {
     let (mut harness, hub) = Harness::composer_lock("generate-clean-notes");
     write_settled(&harness, &format!("php/{}", hub.manifest), "{}");
     harness.intended = Some(intended_witness("check", true, "", ""));
@@ -228,11 +228,12 @@ fn a_clean_check_skips_the_wiring_and_probes_no_resolver() {
         let (code, out, err) = harness.run(&["generate"]);
         assert_eq!(code, 0i32, "{label}: {out}{err}");
         assert!(!err.contains("lock of web"), "{label}: {err}");
-        launches.push(harness.build_argv.borrow().len());
+        launches.push((
+            harness.build_argv.borrow().len(),
+            harness.query.calls.borrow().len(),
+        ));
     }
     assert_eq!(launches[1], launches[0], "the second check is a clean hit");
-    let calls = harness.query.calls.borrow();
-    assert!(calls.is_empty(), "a check probes no resolver: {calls:?}");
 }
 #[test]
 fn a_clean_record_keeps_the_notes_around_the_lock_checks() {

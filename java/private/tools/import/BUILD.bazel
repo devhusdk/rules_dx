@@ -148,8 +148,8 @@ rust_test(
         "DX_MAVEN_PROJECTS": "$(rootpath @dx_prebuilt//:maven_projects_deploy.jar)",
         "DX_SBT": "$(rootpath :sbt_stand_in_deploy.jar)",
         # Why: the macOS sandbox stops the Gradle daemon on ::ffff:127.0.0.1, the loopback address of a dual-stack JVM.
-        # Why: the Gradle JVMs live for one import, so C2 compilation and a parallel collector cost more than they save.
-        "JDK_JAVA_OPTIONS": "-Djava.net.preferIPv4Stack=true -XX:TieredStopAtLevel=1 -XX:+UseSerialGC",
+        # Why: these JVMs live for one import, so C2 compilation and a parallel collector cost more than they save.
+        "JDK_JAVA_OPTIONS": "-Djava.net.preferIPv4Stack=true -XX:+UseSerialGC",
     },
     tags = ["block-network"],
     deps = all_crate_deps(

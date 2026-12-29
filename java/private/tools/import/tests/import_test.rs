@@ -800,6 +800,21 @@ extensions.add('android', new Android(namespace: 'a.b', defaultConfig: new Defau
     }
 
     #[test]
+    fn gradle_runs_on_the_first_tier_compiler_and_keeps_the_java_options() {
+        let build = "def used = java.lang.management.ManagementFactory.runtimeMXBean.inputArguments
+def missing = ['-XX:TieredStopAtLevel=1', '-XX:+UseSerialGC'] - used
+if (missing) {
+    throw new GradleException(\"missing $missing\")
+}
+";
+        let _imported = run(&[
+            ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
+            ("build.gradle", build.to_owned()),
+        ])
+        .expect("imported");
+    }
+
+    #[test]
     fn a_broken_gradle_build_fails_with_the_words_of_gradle() {
         let error = run(&[(
             "app/build.gradle",

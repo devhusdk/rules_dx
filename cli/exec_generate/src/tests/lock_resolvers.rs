@@ -1305,3 +1305,24 @@ fn a_go_mod_without_go_sum_is_downloaded_only_with_apply() {
         "{out}{err}"
     );
 }
+
+#[test]
+fn generate_locks_python_again_when_pyproject_declares_a_new_dependency() {
+    let module = "module(name = \"app\")\nuv = use_extension(\"@rules_dx//python:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi\", lock = \"//:uv.lock\", pyproject = \"//:pyproject.toml\")\nuse_repo(uv, \"pypi\")\n";
+    let lock = "version = 1\n\n[[package]]\nname = \"app\"\nsource = { virtual = \".\" }\n";
+    let pending = "uv.lock is out of step with pyproject.toml for six; run dx generate --apply";
+    for (dependencies, stale) in [("[]", false), ("[\"six\"]", true)] {
+        let mut harness = Harness::new("generate-stale-uv");
+        harness.write_source("MODULE.bazel", module);
+        harness.write_source("BUILD.bazel", "");
+        harness.write_source("uv.lock", lock);
+        harness.write_source(
+            "pyproject.toml",
+            &format!("[project]\nname = \"app\"\ndependencies = {dependencies}\n"),
+        );
+        harness.intended = Some(intended_witness("check", true, "", ""));
+        let (code, out, err) = harness.run(&["generate"]);
+        assert_eq!(code == 1i32, stale, "{out}{err}");
+        assert_eq!(err.contains(pending), stale, "{err}");
+    }
+}

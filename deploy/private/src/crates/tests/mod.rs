@@ -6,10 +6,12 @@ mod registry;
 mod vendor;
 
 use super::manifest_name;
-use std::path::{Path, PathBuf};
+use crate::stage::PackageFile;
+use crate::test_support::package_files;
+use std::path::Path;
 
-fn nested_crate(root: &Path) -> Vec<PathBuf> {
-    vec![
+fn nested_crate(root: &Path) -> Vec<PackageFile> {
+    package_files(&[
         dx_testing::write_at(
             root,
             manifest_name(),
@@ -18,5 +20,5 @@ fn nested_crate(root: &Path) -> Vec<PathBuf> {
         dx_testing::write_at(root, "src/lib.rs", "pub mod parser;\npub mod lexer;\n"),
         dx_testing::write_at(root, "src/parser/mod.rs", "pub fn parse() -> u8 { 1 }\n"),
         dx_testing::write_at(root, "src/lexer/mod.rs", "pub fn lex() -> u8 { 2 }\n"),
-    ]
+    ])
 }

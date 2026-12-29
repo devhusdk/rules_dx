@@ -24,42 +24,51 @@ const (
 
 	pyGRPCKind   = "python_grpc_library"
 	javaGRPCKind = "java_grpc_library"
+	kotlinKind   = "kotlin_proto_library"
 	ccGRPCKind   = "cc_grpc_library"
 
 	goModule     = "rules_go"
 	pythonModule = "rules_python"
 	javaModule   = "rules_java"
+	kotlinModule = "rules_kotlin"
 )
 
 type binding struct {
-	module string
-	kind   string
-	infix  string
-	defs   string
-	grpc   *grpcBinding
+	module     string
+	kind       string
+	infix      string
+	defs       string
+	companions []companion
 }
 
-type grpcBinding struct {
-	kind   string
-	defs   string
-	attr   string
-	usable func(args language.GenerateArgs, deps map[string]bool, r *rule.Rule) bool
+type companion struct {
+	kind    string
+	defs    string
+	attr    string
+	tail    string
+	service bool
+	usable  func(args language.GenerateArgs, deps map[string]bool, r *rule.Rule) bool
 }
+
+func (c companion) name(base string) string { return base + c.tail }
 
 var bindings = []binding{
 	{goModule, goKind, "_go", "@rules_dx//go:proto.bzl", nil},
-	{pythonModule, pyKind, "_py", "@rules_dx//python:proto.bzl", &grpcBinding{
-		pyGRPCKind, "@rules_dx//python:grpc.bzl", "py_proto", setGrpcio,
+	{pythonModule, pyKind, "_py", "@rules_dx//python:proto.bzl", []companion{
+		{pyGRPCKind, "@rules_dx//python:grpc.bzl", "py_proto", "_py_grpc", true, setGrpcio},
 	}},
-	{javaModule, javaKind, "_java", "@rules_dx//java:proto.bzl", &grpcBinding{
-		javaGRPCKind, "@rules_dx//java:grpc.bzl", "java_proto", setGrpcJava,
+	{javaModule, javaKind, "_java", "@rules_dx//java:proto.bzl", []companion{
+		{javaGRPCKind, "@rules_dx//java:grpc.bzl", "java_proto", "_java_grpc", true, setGrpcJava},
+		{kotlinKind, "@rules_dx//kotlin:proto.bzl", "java_proto", "_kt" + suffix, false, hasKotlin},
 	}},
-	{"rules_cc", ccKind, "_cc", "@rules_dx//cc:proto.bzl", &grpcBinding{
-		ccGRPCKind, "@rules_dx//cc:grpc.bzl", "cc_proto", hasGrpcCC,
+	{"rules_cc", ccKind, "_cc", "@rules_dx//cc:proto.bzl", []companion{
+		{ccGRPCKind, "@rules_dx//cc:grpc.bzl", "cc_proto", "_cc_grpc", true, hasGrpcCC},
 	}},
 }
 
-const grpcSuffix = "_grpc"
+func hasKotlin(_ language.GenerateArgs, deps map[string]bool, _ *rule.Rule) bool {
+	return deps[kotlinModule]
+}
 
 func bindingKinds() map[string]rule.KindInfo {
 	kinds := map[string]rule.KindInfo{}
@@ -74,23 +83,28 @@ func bindingKinds() map[string]rule.KindInfo {
 			info.ResolveAttrs = map[string]bool{"deps": true}
 		}
 		kinds[b.kind] = info
-		if b.grpc != nil {
-			kinds[b.grpc.kind] = rule.KindInfo{
+		for _, c := range b.companions {
+			kinds[c.kind] = rule.KindInfo{
 				MatchAttrs:     []string{"proto"},
 				NonEmptyAttrs:  map[string]bool{"proto": true},
-				MergeableAttrs: map[string]bool{"proto": true, b.grpc.attr: true, grpcAttr: b.kind != ccKind},
+				MergeableAttrs: map[string]bool{"proto": true, c.attr: true, grpcAttr: c.service && b.kind != ccKind},
 			}
 		}
 	}
 	return kinds
 }
 
+func isBindingKind(kind string) bool {
+	_, ok := bindingKindDefs()[kind]
+	return ok
+}
+
 func bindingKindDefs() map[string]string {
 	defs := map[string]string{}
 	for _, b := range bindings {
 		defs[b.kind] = b.defs
-		if b.grpc != nil {
-			defs[b.grpc.kind] = b.grpc.defs
+		for _, c := range b.companions {
+			defs[c.kind] = c.defs
 		}
 	}
 	return defs
@@ -111,8 +125,15 @@ func usedModules(repoRoot string) map[string]bool {
 	return deps
 }
 
-func addBindings(args language.GenerateArgs, result language.GenerateResult, files fileCache) language.GenerateResult {
+func addBindings(args language.GenerateArgs, result language.GenerateResult, files fileCache, fail common.FailFunc) language.GenerateResult {
 	deps := usedModules(args.Config.RepoRoot)
+	if deps[javaModule] {
+		kotlin, err := common.HasKotlinSources(args.Config, languageName, fail)
+		if err != nil {
+			fail(common.InPackage(args.Rel), "cannot look for Kotlin sources: %v", err)
+		}
+		deps[kotlinModule] = kotlin
+	}
 	libs := result.Gen
 	desired := map[string]bool{}
 	for i, lib := range libs {
@@ -147,14 +168,16 @@ func addBindings(args language.GenerateArgs, result language.GenerateResult, fil
 				continue
 			}
 			add(r, nil)
-			if b.grpc == nil || !proto.HasService {
-				continue
-			}
-			g := rule.NewRule(b.grpc.kind, base+b.infix+grpcSuffix)
-			g.SetAttr("proto", ":"+lib.Name())
-			g.SetAttr(b.grpc.attr, ":"+r.Name())
-			if b.grpc.usable(args, deps, g) {
-				add(g, nil)
+			for _, c := range b.companions {
+				if c.service && !proto.HasService {
+					continue
+				}
+				g := rule.NewRule(c.kind, c.name(base))
+				g.SetAttr("proto", ":"+lib.Name())
+				g.SetAttr(c.attr, ":"+r.Name())
+				if c.usable(args, deps, g) {
+					add(g, nil)
+				}
 			}
 		}
 	}
@@ -169,8 +192,8 @@ func addBindings(args language.GenerateArgs, result language.GenerateResult, fil
 		base := strings.TrimSuffix(lib.Name(), suffix)
 		for _, b := range bindings {
 			stale[b.kind+"\x00"+base+b.infix+suffix] = true
-			if b.grpc != nil {
-				stale[b.grpc.kind+"\x00"+base+b.infix+grpcSuffix] = true
+			for _, c := range b.companions {
+				stale[c.kind+"\x00"+c.name(base)] = true
 			}
 		}
 	}
@@ -388,6 +411,12 @@ func (l *protoLang) bindingImports(c *config.Config, r *rule.Rule, f *rule.File)
 			file := l.source(c, f.Pkg, src)
 			add(keyJava, file.JavaPackage)
 			addClasses(file, file.Java.classes(src))
+		case kotlinKind:
+			file := l.source(c, f.Pkg, src)
+			for _, message := range file.Java.Messages {
+				add(keyJava, file.JavaPackage+"."+kotlinBuilder(message))
+				add(keyJava, file.JavaPackage+"."+message+"Kt")
+			}
 		case javaGRPCKind:
 			file := l.source(c, f.Pkg, src)
 			addClasses(file, file.Java.grpcClasses())
@@ -405,4 +434,8 @@ func (l *protoLang) CrossResolve(c *config.Config, ix *resolve.RuleIndex, imp re
 		return nil
 	}
 	return ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: languageName, Imp: bindingKey(key, imp.Imp)}, languageName)
+}
+
+func kotlinBuilder(message string) string {
+	return strings.ToLower(message[:1]) + message[1:]
 }

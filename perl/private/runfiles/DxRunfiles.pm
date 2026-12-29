@@ -4,19 +4,41 @@ use strict;
 use warnings FATAL => 'all';
 no warnings 'once';
 
+use Config;
+
 our $VERSION = '1.0';
 
 my ( $root, %top_names, $abs_path );
 
+my $ABSOLUTE = qr{\A(?:[[:alpha:]]:)?[/\\]}smx;
+
+sub _slashed {
+    my ($path) = @_;
+    if ( $^O eq 'MSWin32' ) {
+        $path =~ tr{\\}{/};
+    }
+    return $path;
+}
+
+# Why: without XS, Cwd::abs_path calls Cwd::fast_abs_path by name, which is one
+# of the wrappers below.
+sub _unwrapped {
+    my ( $code, @args ) = @_;
+    local $DxRunfiles::RESOLVING = 1;
+    return $code->(@args);
+}
+
 sub runfile {
     my ($real) = @_;
-    return if index( $real, "$root/" ) == 0;
-    my @parts = split m{/}smx, $real;
+    my $path = _slashed($real);
+    return if index( $path, _slashed("$root/") ) == 0;
+    my @parts = split m{/}smx, $path;
     for my $start ( 0 .. $#parts ) {
         next if !exists $top_names{ $parts[$start] };
         my $link   = join q{/}, $root, @parts[ $start .. $#parts ];
-        my $target = $abs_path->($link);
-        return $link if defined $target && $target eq $real;
+        my $target = _unwrapped( $abs_path, $link );
+        return $link
+            if defined $target && _slashed($target) eq $path;
     }
     return;
 }
@@ -24,8 +46,8 @@ sub runfile {
 sub _readlink {
     my ($path) = @_;
     my $target = CORE::readlink $path;
-    return $target if !defined $target || $target !~ m{\A/}smx;
-    my $real = $abs_path->($target);
+    return $target if !defined $target || $target !~ $ABSOLUTE;
+    my $real = _unwrapped( $abs_path, $target );
     my $kept = defined $real ? runfile($real) : undef;
     return $target if !defined $kept;
     return $kept eq $path ? undef : $kept;
@@ -39,7 +61,8 @@ sub _wrap_cwd {
         my $glob     = $Cwd::{$name};
         my $original = *{$glob}{CODE};
         *{$glob} = sub {
-            my $real = $original->(@_);
+            return $original->(@_) if $DxRunfiles::RESOLVING;
+            my $real = _unwrapped( $original, @_ );
             my $kept = defined $real ? runfile($real) : undef;
             return defined $kept ? $kept : $real;
         };
@@ -68,11 +91,12 @@ sub _load_cwd {
 
 sub _preload_in_child_perls {
     my ($dir) = @_;
-    my $path  = $dir  =~ m{\A/}smx ? $dir : "$root/$dir";
+    my $path  = $dir  =~ $ABSOLUTE ? $dir : "$root/$dir";
     my $kept  = $path =~ /\s/smx   ? q{}  : "-I$path -MDxRunfiles";
     $ENV{PERL5OPT} =~ s{-I\Q$dir\E\s-MDxRunfiles}{$kept}smx;
     if ( defined $ENV{PERL5LIB} ) {
-        $ENV{PERL5LIB} =~ s{([^:]+)}{ -d "$root/$1" ? "$root/$1" : $1 }gesmx;
+        my $entry = qr/[^\Q$Config{path_sep}\E]+/smx;
+        $ENV{PERL5LIB} =~ s{($entry)}{ -d "$root/$1" ? "$root/$1" : $1 }gesmx;
     }
     return;
 }

@@ -26,6 +26,21 @@ AspectReplayInfo = provider(
     fields = {"replay": "ReplayInfo of an aspect from replay_aspect_requiring."},
 )
 
+_PathMappingInfo = provider(
+    doc = "Whether a configuration turns path mapping on.",
+    fields = {"enabled": "Bool."},
+)
+
+path_mapping_mode = rule(
+    implementation = lambda ctx: [_PathMappingInfo(enabled = ctx.attr.enabled)],
+    doc = "Tells the replay aspects whether the configuration of the visited target turns path mapping on.",
+    attrs = {"enabled": attr.bool(mandatory = True, doc = "Whether --experimental_output_paths is strip.")},
+)
+
+_REPLAY_ASPECT_ATTRS = {
+    "_path_mapping": attr.label(default = Label("//tools/testing:path_mapping_mode"), providers = [_PathMappingInfo], doc = "The path mapping mode."),
+}
+
 _JSON_CONFIG = {"head": "--config", "prefix": "", "size": 1}
 
 _PROGRAM_ASSETS = {"prefix": "--program-assets=", "start": "--format", "tail": 0}
@@ -187,7 +202,7 @@ def _replay_info(target, ctx, edges, info_of):
                 "env": action.env,
                 "inputs": [[f.path, runfiles_path(ctx.workspace_name, f.short_path), f.is_directory, f.is_symlink] for f in inputs],
                 "label": str(target.label),
-                "maps_paths": maps_paths(action.execution_info),
+                "maps_paths": ctx.attr._path_mapping[_PathMappingInfo].enabled and maps_paths(action.execution_info),
                 "mnemonic": action.mnemonic,
                 "outputs": [[f.path, f.is_directory] for f in outputs],
                 "param_file": _param_file(action),
@@ -223,6 +238,7 @@ _replay_aspect = aspect(
     implementation = _replay_aspect_impl,
     doc = "Collects the spawn actions of a target and its deps.",
     attr_aspects = _EDGES,
+    attrs = _REPLAY_ASPECT_ATTRS,
 )
 
 def _walked(ctx):
@@ -235,6 +251,7 @@ def full_replay_aspect_requiring(required):
         implementation = _full_replay_aspect_impl,
         doc = "Collects the actions of a target and of everything behind its attributes but the tools.",
         attr_aspects = _walked,
+        attrs = _REPLAY_ASPECT_ATTRS,
         apply_to_generating_rules = True,
         required_aspect_providers = [[SchemaCcInfo], [SchemaJavaInfo]],
         requires = required,
@@ -248,6 +265,7 @@ def replay_aspect_requiring(*required, attr_aspects = _EDGES):
         implementation = _requiring_aspect_impl,
         doc = "Collects the actions of a target and its deps with those of other aspects.",
         attr_aspects = attr_aspects,
+        attrs = _REPLAY_ASPECT_ATTRS,
         requires = list(required),
     )
 

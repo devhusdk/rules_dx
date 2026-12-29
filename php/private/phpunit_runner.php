@@ -183,7 +183,8 @@ function pestFolders(array $files, string $tree): array
     if ($files === []) {
         return [$tree, "."];
     }
-    $first = dirname($files[0]);
+    $tree = str_replace(DIRECTORY_SEPARATOR, "/", $tree);
+    $first = str_replace(DIRECTORY_SEPARATOR, "/", dirname($files[0]));
     $dir = $first;
     while (str_starts_with($dir, $tree . "/")) {
         if (in_array(basename($dir), ["tests", "test"], true)) {

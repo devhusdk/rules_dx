@@ -1,0 +1,84 @@
+Upstream: held (nextest-rs/quick-junit)
+Why: A character reference such as `&#13;` in the text of an element is rejected as an unrecognized entity. PHPUnit writes them for CRLF messages on Windows.
+--- a/src/deserialize.rs
++++ b/src/deserialize.rs
+@@ -760,21 +760,27 @@
+                 }
+                 Ok(Event::GeneralRef(ref e)) => {
+                     // Handle entity references like &quot;, &amp;, etc.
+-                    let entity_name = std::str::from_utf8(e.as_ref()).map_err(|e| {
+-                        DeserializeError::new(
+-                            DeserializeErrorKind::Utf8Error(e),
+-                            status_path.clone(),
+-                        )
+-                    })?;
+-                    let unescaped = resolve_xml_entity(entity_name).ok_or_else(|| {
+-                        DeserializeError::new(
+-                            DeserializeErrorKind::InvalidStructure(format!(
+-                                "unrecognized entity: {entity_name}",
+-                            )),
+-                            status_path.clone(),
+-                        )
+-                    })?;
+-                    description_text.push_str(unescaped);
++                    if let Some(character) = e.resolve_char_ref().map_err(|e| {
++                        DeserializeError::new(DeserializeErrorKind::XmlError(e), status_path.clone())
++                    })? {
++                        description_text.push(character);
++                    } else {
++                        let entity_name = std::str::from_utf8(e.as_ref()).map_err(|e| {
++                            DeserializeError::new(
++                                DeserializeErrorKind::Utf8Error(e),
++                                status_path.clone(),
++                            )
++                        })?;
++                        let unescaped = resolve_xml_entity(entity_name).ok_or_else(|| {
++                            DeserializeError::new(
++                                DeserializeErrorKind::InvalidStructure(format!(
++                                    "unrecognized entity: {entity_name}",
++                                )),
++                                status_path.clone(),
++                            )
++                        })?;
++                        description_text.push_str(unescaped);
++                    }
+                 }
+                 Ok(Event::End(ref e)) if is_status_element(e.name().as_ref()) => {
+                     break;
+@@ -1102,18 +1108,24 @@
+                 text.push_str(s);
+             }
+             Ok(Event::GeneralRef(e)) => {
+-                let entity_name = std::str::from_utf8(e.as_ref()).map_err(|e| {
+-                    DeserializeError::new(DeserializeErrorKind::Utf8Error(e), path.to_vec())
+-                })?;
+-                let unescaped = resolve_xml_entity(entity_name).ok_or_else(|| {
+-                    DeserializeError::new(
+-                        DeserializeErrorKind::InvalidStructure(format!(
+-                            "unrecognized entity: {entity_name}",
+-                        )),
+-                        path.to_vec(),
+-                    )
+-                })?;
+-                text.push_str(unescaped);
++                if let Some(character) = e.resolve_char_ref().map_err(|e| {
++                    DeserializeError::new(DeserializeErrorKind::XmlError(e), path.to_vec())
++                })? {
++                    text.push(character);
++                } else {
++                    let entity_name = std::str::from_utf8(e.as_ref()).map_err(|e| {
++                        DeserializeError::new(DeserializeErrorKind::Utf8Error(e), path.to_vec())
++                    })?;
++                    let unescaped = resolve_xml_entity(entity_name).ok_or_else(|| {
++                        DeserializeError::new(
++                            DeserializeErrorKind::InvalidStructure(format!(
++                                "unrecognized entity: {entity_name}",
++                            )),
++                            path.to_vec(),
++                        )
++                    })?;
++                    text.push_str(unescaped);
++                }
+             }
+             Ok(Event::End(e)) if e.name().as_ref() == element_name => break,
+             Ok(Event::Eof) => {

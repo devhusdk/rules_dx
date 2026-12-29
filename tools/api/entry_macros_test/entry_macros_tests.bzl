@@ -40,6 +40,7 @@ load("//java:proto.bzl", "java_proto_library")
 load("//javascript:defs.bzl", "javascript_bench", "javascript_binary", "javascript_fuzz_test", "javascript_library", "javascript_manifest", "javascript_test", "javascript_wasm_bindgen_library", "javascript_web_app", "javascript_web_bundle", "javascript_web_server")
 load("//julia:defs.bzl", "julia_bench", "julia_binary", "julia_library", "julia_package_test", "julia_standalone_binary", "julia_test")
 load("//kotlin:defs.bzl", "kotlin_bench", "kotlin_binary", "kotlin_fuzz_test", "kotlin_library", "kotlin_test")
+load("//kotlin:proto.bzl", "kotlin_proto_library")
 load("//kubernetes:defs.bzl", "kubernetes_library")
 load("//lua:defs.bzl", "lua_bench", "lua_binary", "lua_fuzz_test", "lua_library", "lua_test")
 load("//make:defs.bzl", "make_library")
@@ -220,6 +221,7 @@ ENTRY_MACROS = {
     "kotlin_binary": _takes(kotlin_binary, srcs = ["A.kt"], main_class = "a.AKt"),
     "kotlin_fuzz_test": _takes(kotlin_fuzz_test, on = "_bin", srcs = ["A.kt"], target_class = "a.A"),
     "kotlin_library": _takes(kotlin_library, srcs = ["A.kt"]),
+    "kotlin_proto_library": _refuses(kotlin_proto_library, proto = ":a_proto", java_proto = ":a_java_proto"),
     "kotlin_test": _takes(kotlin_test, srcs = ["A.kt"], test_class = "a.A"),
     "kubernetes_library": _wraps(kubernetes_library, srcs = [":a.yaml"], deps = [":b"]),
     "lua_bench": _takes(lua_bench, main = "a.lua"),

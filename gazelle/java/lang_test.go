@@ -117,6 +117,33 @@ func TestGenerateBenchmarkRule(t *testing.T) {
 	}
 }
 
+func TestGenerateAdoptedBenchmarkDropsJMH(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "src/test/java/pkg/demo/Sum.java", "package demo;\n\nimport org.openjdk.jmh.annotations.Benchmark;\nimport com.example.Widget;\n\npublic class Sum {\n  @Benchmark\n  public int sum() { return 1; }\n}\n")
+	existing := rule.EmptyFile("BUILD.bazel", "")
+	for _, name := range []string{"sum_bench", "sum_bench_inner"} {
+		bench := rule.NewRule("java_bench", name)
+		bench.SetAttr("srcs", []string{"Sum.java"})
+		bench.Insert(existing)
+	}
+	existing.Sync()
+	result := NewLanguage().GenerateRules(language.GenerateArgs{
+		Config:       &config.Config{RepoRoot: root},
+		Dir:          filepath.Join(root, "src", "test", "java", "pkg", "demo"),
+		Rel:          "src/test/java/pkg/demo",
+		RegularFiles: []string{"Sum.java"},
+		File:         existing,
+	})
+	if len(result.Gen) != 2 {
+		t.Fatalf("generated %d rules, want both benchmarks adopted", len(result.Gen))
+	}
+	for i, r := range result.Gen {
+		if got := common.MustAs[common.ImportSet](result.Imports[i]); strings.Join(got.Names, ",") != "com.example.Widget" {
+			t.Errorf("%s imports = %+v, want only com.example.Widget", r.Name(), got.Names)
+		}
+	}
+}
+
 func TestGenerateTestImplicitJUnit(t *testing.T) {
 	result := fixture.GenerateAt(t, NewLanguage(), "src/test/java/pkg/demo", map[string]string{
 		"src/test/java/pkg/demo/DemoTest.java": "package demo;\n\nimport static org.junit.Assert.assertEquals;\nimport org.junit.Test;\nimport org.junit.jupiter.api.Assertions;\n\npublic class DemoTest {}\n",

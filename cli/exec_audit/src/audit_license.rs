@@ -43,6 +43,7 @@ use dx_plan::plan;
 use dx_plan::resolve::QueryRunner;
 use std::env;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -56,7 +57,7 @@ pub(super) struct CrateLicenseBuild<'input> {
     pub bazel_options: &'input [String],
     pub list_all: bool,
     pub nonce: u64,
-    pub npm_manifest: &'input locks::NpmManifest<'input>,
+    pub registry_manifest: &'input locks::RegistryManifest<'input>,
     pub offline: bool,
     pub pid: u32,
     pub queries: &'input dyn QueryRunner,
@@ -161,6 +162,7 @@ fn same_contents(left: &cargo::Package, right: &cargo::Package) -> bool {
 struct LockedSet {
     cargo: Option<CargoLicenses>,
     gem_locks: Vec<(String, String)>,
+    hub_locks: Vec<String>,
     locked: Vec<LockedPackage>,
     npm_locks: Vec<locks::NpmLock>,
     paths: LockPaths,
@@ -175,6 +177,7 @@ impl LockedSet {
             .map_err(|error| DxError::from(&error))?;
         let cargo = (set.ecosystem == Ecosystem::Cargo)
             .then(|| CargoLicenses::read(workspace, set, &locks, &locked, &policy.inventory));
+        let hub_locks = hub_lock_texts(workspace, set, &locks)?;
         let mut npm_locks = Vec::new();
         let mut gem_locks = Vec::new();
         if set.ecosystem == Ecosystem::Npm {
@@ -189,11 +192,41 @@ impl LockedSet {
         Ok(Self {
             cargo,
             gem_locks,
+            hub_locks,
             locked,
             npm_locks,
             paths,
         })
     }
+}
+
+fn hub_lock_texts(
+    workspace: &Path,
+    set: &ResolvedSet,
+    locks: &[(String, String)],
+) -> Result<Vec<String>, DxError> {
+    if !matches!(set.ecosystem, Ecosystem::Composer | Ecosystem::Cpan) {
+        return Ok(Vec::new());
+    }
+    let Some(lock) = dx_families::hub(set.ecosystem.name()).and_then(|hub| hub.lock.as_deref())
+    else {
+        return Ok(Vec::new());
+    };
+    let mut texts = Vec::new();
+    for (rel, _) in locks {
+        let path = match lock_folder(rel) {
+            "" => lock.to_owned(),
+            folder => format!("{folder}/{lock}"),
+        };
+        match fs::read_to_string(workspace.join(&path)) {
+            Ok(text) => texts.push(text),
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(DxError::failure(format!("cannot read {path}: {error}")));
+            }
+        }
+    }
+    Ok(texts)
 }
 
 #[derive(Default)]
@@ -213,6 +246,13 @@ struct Collected {
 }
 
 impl Collected {
+    fn note_unread(&mut self, unread: Vec<String>, path: &str) {
+        if !unread.is_empty() {
+            self.unread_path = self.unread_path.take().or_else(|| Some(path.to_owned()));
+            self.unread_packages.extend(unread);
+        }
+    }
+
     fn unread_note(&self, offline: bool) -> Option<DiagnosticEvent> {
         let path = self.unread_path.clone()?;
         let names = self
@@ -316,6 +356,7 @@ impl Collected {
         let LockedSet {
             cargo,
             gem_locks,
+            hub_locks,
             locked,
             npm_locks,
             paths,
@@ -331,7 +372,22 @@ impl Collected {
         } else {
             let mut licensed = locks::inventory_licenses(&locked, &policy.inventory, ecosystem);
             if !gem_locks.is_empty() {
-                locks::fill_gem_licenses(&mut licensed, &gem_locks, &repository_caches(workspace));
+                let caches = repository_caches(workspace);
+                let unread = locks::fill_gem_licenses(
+                    &mut licensed,
+                    &gem_locks,
+                    &caches,
+                    (!build.offline).then_some(build.registry_manifest),
+                );
+                self.note_unread(unread, &paths.fallback);
+                with_text = locks::gems_with_text(&gem_locks, &caches);
+            }
+            if !hub_locks.is_empty() {
+                let caches = repository_caches(workspace);
+                match locks::fill_archive_licenses(&mut licensed, &hub_locks, &caches) {
+                    Ok(texts) => with_text = texts,
+                    Err(error) => self.note_incomplete(set, DxError::failure(error)),
+                }
             }
             if !npm_locks.is_empty() {
                 with_text =
@@ -340,12 +396,9 @@ impl Collected {
                     &mut licensed,
                     &npm_locks,
                     &repository_caches(workspace),
-                    (!build.offline).then_some(build.npm_manifest),
+                    (!build.offline).then_some(build.registry_manifest),
                 );
-                if !unread.is_empty() {
-                    self.unread_path = self.unread_path.take().or_else(|| Some(paths.fallback.clone()));
-                    self.unread_packages.extend(unread);
-                }
+                self.note_unread(unread, &paths.fallback);
             }
             licensed
         };

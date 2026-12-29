@@ -22,6 +22,8 @@ type TestSpec struct {
 	Generated  func(r *rule.Rule) bool
 	Imports    func(src string, parsed ParsedSource) []string
 
+	benchKind string
+
 	PackageNames []string
 
 	globals     map[string]ParsedSource
@@ -37,6 +39,7 @@ func (t *TestSpec) scope(parsed ParsedSource) ImportScope {
 }
 
 func (t *TestSpec) addBenchmarks(kind string) {
+	t.benchKind = kind
 	t.AltKinds = append(slices.Clone(t.AltKinds), kind)
 	makeTest, imports := t.Make, t.Imports
 	t.Make = func(name, src string, content []byte, parsed ParsedSource) (*rule.Rule, error) {

@@ -2,6 +2,7 @@ use super::error::CratesError;
 use super::manifest_name;
 use super::vendor::crates_package_paths;
 use crate::http::{fetch, fetch_to};
+use crate::stage::PackageFile;
 use dx_atomic_fs::path_io;
 use dx_ecosystems::Ecosystem;
 use std::collections::HashMap;
@@ -33,7 +34,7 @@ pub(crate) fn fetch_published_crate(
     dl: &str,
     name: &str,
     version: &str,
-    files: &[PathBuf],
+    files: &[PackageFile],
     dest_dir: &Path,
 ) -> Result<PathBuf, CratesError> {
     let mapped = crates_package_paths(files).map_err(CratesError::Paths)?;

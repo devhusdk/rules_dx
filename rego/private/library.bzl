@@ -21,6 +21,7 @@ def _rego_library_impl(ctx):
         DefaultInfo(files = depset(transitive = [transitive_srcs, transitive_data])),
         RegoInfo(rego_version = rego_version, transitive_srcs = transitive_srcs, transitive_data = transitive_data),
         dx_quality_sources(ctx.files.srcs, REGO_SOURCE_SPECS, str(ctx.label)),
+        coverage_common.instrumented_files_info(ctx, source_attributes = ["srcs"], dependency_attributes = ["deps"], extensions = ["rego"]),
     ]
 
 rego_library = rule(

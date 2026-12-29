@@ -3,10 +3,11 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 const DIAGNOSTICS = 1;
+const NUXT_STEP = "nuxt-step";
 const WRITABLE_MODE = 0o755;
 const STEP_OUTPUT_LIMIT = 268_435_456;
 const MODULE_LINK = /^(?:.*\/)?node_modules\//;
@@ -495,12 +496,18 @@ function declareSources(root, generated) {
 	}
 }
 
-function runPackage({ root, prefix }, name, command, env = process.env) {
-	const run = spawnSync(
-		process.execPath,
-		[packageBin(root, name), ...command],
-		{ cwd: root, env, encoding: "utf8", maxBuffer: STEP_OUTPUT_LIMIT },
-	);
+function runPackage(app, name, command, env = process.env) {
+	const argv = [packageBin(app.root, name), ...command];
+	runNode(app, [name, ...command].join(" "), argv, env);
+}
+
+function runNode({ root, prefix }, label, argv, env) {
+	const run = spawnSync(process.execPath, argv, {
+		cwd: root,
+		env,
+		encoding: "utf8",
+		maxBuffer: STEP_OUTPUT_LIMIT,
+	});
 	if (run.status !== 0) {
 		const said = stripVTControlCharacters(
 			`${run.stdout ?? ""}${run.stderr ?? ""}`,
@@ -508,7 +515,7 @@ function runPackage({ root, prefix }, name, command, env = process.env) {
 		process.stderr.write(hideBinLink(root, said).replaceAll(root, prefix));
 		const died = run.error?.message ?? run.signal;
 		if (died) {
-			usage(`\`${[name, ...command].join(" ")}\` did not finish: ${died}`);
+			usage(`\`${label}\` did not finish: ${died}`);
 		}
 		process.exit(DIAGNOSTICS);
 	}
@@ -531,10 +538,18 @@ function buildNext({ prefix, tree, out }) {
 	return { [out]: outDir };
 }
 
-async function buildNuxt({ prefix, tree, out, config }) {
+function buildNuxt({ prefix, tree, out, config }) {
 	const { root, bin } = materializeApp(tree);
-	process.chdir(root);
-	process.env.NODE_ENV = "production";
+	const argv = [fileURLToPath(import.meta.url), NUXT_STEP, prefix, bin, config];
+	runNode({ root, prefix }, "nuxt build", argv, {
+		...process.env,
+		NODE_ENV: "production",
+	});
+	return { [out]: path.join(root, out) };
+}
+
+async function runNuxt([prefix, bin, config]) {
+	const root = process.cwd();
 	const { build, loadNuxt } = await importInstalled(root, "nuxt");
 	const keep = () => keepBuildTreePaths(toPosix(root), toPosix(bin));
 	await reportErrors(prefix, root, async () => {
@@ -553,7 +568,6 @@ async function buildNuxt({ prefix, tree, out, config }) {
 		await build(nuxt);
 		await nuxt.close();
 	});
-	return { [out]: path.join(root, out) };
 }
 
 function serveNext(args) {
@@ -684,6 +698,10 @@ const BUILDERS = {
 async function main([builder, ...args]) {
 	if (builder === "serve-next") {
 		serveNext(args);
+		return;
+	}
+	if (builder === NUXT_STEP) {
+		await runNuxt(args);
 		return;
 	}
 	if (builder === "serve-nuxt") {

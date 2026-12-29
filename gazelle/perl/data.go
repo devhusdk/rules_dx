@@ -19,7 +19,7 @@ func dataFilter(args language.GenerateArgs, rep common.Reporter) (func(name stri
 	placedByOthers := common.PlacedByOthers(languageName)
 	return func(name string) bool {
 		file := path.Join(args.Rel, name)
-		return !isSupported(name) && (strings.HasPrefix(name, testDir+"/") || !strings.HasPrefix(path.Base(name), ".")) &&
+		return !isSupported(name) && (slices.Contains(strings.Split(path.Dir(file), "/"), testDir) || !strings.HasPrefix(path.Base(name), ".")) &&
 			!slices.Contains(args.Config.ValidBuildFileNames, name) &&
 			!slices.ContainsFunc(programs, func(program common.Program) bool { return program.Source == name }) &&
 			!placedByOthers(name) && common.IsFile(args.Config, file) &&
@@ -42,6 +42,7 @@ func filesBesideModules(args language.GenerateArgs, tree common.SourceTree, srcs
 		dirs = slices.DeleteFunc(slices.Clone(args.Subdirs), func(dir string) bool { return dir == testDir })
 		files = slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool { return !keep(name) })
 	}
+	tree.Hidden = slices.Contains(strings.Split(args.Rel, "/"), testDir)
 	for _, dir := range dirs {
 		below, treeErr := tree.Tree(dir, keep)
 		if treeErr != nil {

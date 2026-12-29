@@ -20,6 +20,7 @@ perl_library(
         "t/web/.test/a.txt",
         "t/web/prices.txt",
         "//checkout/t/assets:test_data",
+        "//checkout/t/mock/lib:test_data",
     ],
     includes = [
         ".",

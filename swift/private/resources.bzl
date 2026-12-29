@@ -37,7 +37,10 @@ extension Foundation.Bundle {{
 
 def _destination(ctx, file, roots):
     package = ctx.label.package + "/" if ctx.label.package else ""
-    relative = file.short_path.removeprefix(package)
+    short = file.short_path
+    if short.startswith("../"):
+        short = short[3:].partition("/")[2]
+    relative = short.removeprefix(package)
     for root in roots:
         if relative == root or relative.startswith(root + "/"):
             parent = root.rpartition("/")[0]
@@ -80,7 +83,7 @@ _swift_resources = rule(
     },
 )
 
-def swift_resource_kwargs(name, srcs, kwargs):
+def swift_resource_kwargs(name, srcs, kwargs, bundle = None):
     """Returns srcs and kwargs with the resource bundle and its accessor in place of `resources`."""
     kwargs = dict(kwargs)
     resources = kwargs.pop("resources", None)
@@ -94,7 +97,7 @@ def swift_resource_kwargs(name, srcs, kwargs):
         name = target,
         resources = resources,
         copied = copied,
-        bundle = name + ".bundle",
+        bundle = (bundle or name) + ".bundle",
         testonly = kwargs.get("testonly"),
         visibility = ["//visibility:private"],
     )

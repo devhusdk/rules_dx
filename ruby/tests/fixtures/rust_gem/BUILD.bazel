@@ -1,3 +1,4 @@
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("@rules_dx//ruby:defs.bzl", "ruby_library", "ruby_test")
@@ -15,6 +16,24 @@ ruby_test(
     srcs = ["test/digest_test.rb"],
     main = "test/digest_test.rb",
     deps = ["@rust_gem_fixture//blake3-rb"],
+)
+
+platform_transition_filegroup(
+    name = "arm64_gem",
+    srcs = ["@rust_gem_fixture//blake3-rb"],
+    target_platform = "//platforms:linux_arm64",
+)
+
+# Why: rules_ruby cross-compiles gems only on a Linux host.
+ruby_test(
+    name = "cross_digest_test",
+    size = "small",
+    srcs = ["test/cross_digest_test.rb"],
+    data = [":arm64_gem"],
+    env = {"GEMS": "$(rootpaths :arm64_gem)"},
+    main = "test/cross_digest_test.rb",
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["@gems//minitest"],
 )
 
 starlark_library(

@@ -85,20 +85,21 @@ version, set `jvm_target`, such as `"11"`, in its
 
 ### Compiler options
 
-To set options for every Kotlin target, as `compilerOptions` does in Gradle, add
-`bazel_dep(name = "rules_kotlin")` to `MODULE.bazel` and declare a
-`kt_kotlinc_options` target:
+To set options for every Kotlin target, as `compilerOptions` does in Gradle,
+declare a `kotlinc_options` target:
 
 ```python
-load("@rules_kotlin//kotlin:core.bzl", "kt_kotlinc_options")
+load("@rules_dx//kotlin:defs.bzl", "kotlinc_options")
 
-kt_kotlinc_options(
+kotlinc_options(
     name = "kotlinc_opts",
     visibility = ["//visibility:public"],
     x_jsr_305 = "strict",
     x_optin = ["kotlin.ExperimentalStdlibApi"],
 )
 ```
+
+It takes the attributes of `kt_kotlinc_options` from `rules_kotlin`.
 
 Point the flag at it in `.bazelrc`:
 
@@ -109,10 +110,15 @@ common --@rules_dx//kotlin:kotlinc_opts=//:kotlinc_opts
 Your target replaces the rules_dx defaults, which include `-Xjsr305=strict`.
 Warnings still fail the build.
 
-For one target, set `kotlinc_opts` to a `kt_kotlinc_options` target. It applies
+For one target, set `kotlinc_opts` to a `kotlinc_options` target. It applies
 instead of the project options. Add `base = "@rules_dx//kotlin:kotlinc_opts"` to
-it to keep them. `dx generate` keeps `kotlinc_opts`. `dx init` and `dx generate`
-don't copy `compilerOptions` from Gradle; `dx init` lists the opt-ins.
+it to keep them. `dx generate` keeps `kotlinc_opts`.
+
+`dx init` copies the standard library opt-ins (`kotlin.`) of a Gradle build's JVM
+compilations to `gradle/kotlinc/BUILD.bazel` and adds the flag to `.bazelrc`.
+They then apply to every Kotlin target. It lists the other opt-ins, which a
+target without the library on its classpath can't name. It doesn't copy other
+compiler options.
 
 ### Compiler plugins
 

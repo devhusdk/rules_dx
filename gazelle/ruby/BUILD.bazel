@@ -19,6 +19,7 @@ go_library(
         "rails.go",
         "roots.go",
         "rspec.go",
+        "scripts.go",
         "stdlib.go",
         "testfolders.go",
     ],

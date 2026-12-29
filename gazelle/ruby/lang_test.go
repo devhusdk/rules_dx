@@ -2,7 +2,9 @@ package ruby
 
 import (
 	"context"
+	"log"
 	"maps"
+	"os"
 	"path"
 	"path/filepath"
 	"reflect"
@@ -198,6 +200,39 @@ func TestGenerateMixedPackagesSucceed(t *testing.T) {
 	}, regular)
 	if len(result.Gen) != 1 {
 		t.Fatalf("generated %d rules, want 1 (no mixed-package failure for Ruby)", len(result.Gen))
+	}
+}
+
+func TestGenerateTestDataAgainMergesCleanly(t *testing.T) {
+	var logs strings.Builder
+	log.SetOutput(&logs)
+	defer log.SetOutput(os.Stderr)
+	args := fixture.Args(t, "test", map[string]string{
+		"test/money_test.rb":       "puts 1\n",
+		"test/fixtures/prices.txt": "1\n",
+	}, []string{"money_test.rb"})
+	lang := NewLanguage()
+	finish := func(content string) *rule.File {
+		file, err := rule.LoadData("BUILD.bazel", "test", []byte(content))
+		if err != nil {
+			t.Fatal(err)
+		}
+		args.File = file
+		result := common.FinishTestData(args, []*rule.Rule{rule.NewRule(TestKind, "money_test")})
+		kinds := maps.Clone(lang.Kinds())
+		kinds["filegroup"] = rule.KindInfo{MergeableAttrs: map[string]bool{"srcs": true}}
+		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, kinds, nil)
+		return file
+	}
+	first := string(finish("").Format())
+	if !strings.Contains(first, "test_data") {
+		t.Fatalf("no test data group in\n%s", first)
+	}
+	if again := string(finish(first).Format()); again != first {
+		t.Errorf("a second run changed\n%s\nto\n%s", first, again)
+	}
+	if logs.Len() != 0 {
+		t.Errorf("merging the generated rules again logged %q", logs.String())
 	}
 }
 

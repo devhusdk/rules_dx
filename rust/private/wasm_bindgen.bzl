@@ -125,10 +125,19 @@ def _rust_browser_forward_impl(ctx):
     upstream = ctx.attr.upstream
     crate = ctx.attr.wasm_file[0]
     bundle = upstream[RustWasmBindgenInfo]
+    default, js = upstream[DefaultInfo], bundle.js
+    if ctx.attr.bindgen_target == "nodejs":
+        scope = ctx.actions.declare_file(ctx.label.name + "_bindgen/package.json")
+        ctx.actions.write(scope, json.encode({}))
+        default = DefaultInfo(
+            files = depset([scope], transitive = [default.files]),
+            runfiles = ctx.runfiles([scope]).merge(default.default_runfiles),
+        )
+        js = depset([scope], transitive = [js])
     providers = [
-        upstream[DefaultInfo],
+        default,
         bundle,
-        DxWasmBindgenInfo(js = bundle.js, snippets = bundle.snippets, ts = bundle.ts, wasm = bundle.wasm),
+        DxWasmBindgenInfo(js = js, snippets = bundle.snippets, ts = bundle.ts, wasm = bundle.wasm),
         crate[_rust_common.crate_info],
         crate[_rust_common.dep_info],
         dx_quality_sources(ctx.files.srcs, RUST_SOURCE_SPECS, str(ctx.label)),
@@ -141,6 +150,7 @@ _rust_browser_forward = rule(
     implementation = _rust_browser_forward_impl,
     doc = "Forwards one wasm-bindgen bundle of a rust_wasm_bindgen_binary.",
     attrs = {
+        "bindgen_target": attr.string(doc = "The wasm-bindgen target.", mandatory = True),
         "srcs": attr.label_list(doc = "The binary sources.", allow_files = RUST_SOURCE_EXTS),
         "upstream": attr.label(doc = "The wasm-bindgen bundle.", mandatory = True, providers = [RustWasmBindgenInfo]),
         "wasm_file": attr.label(doc = "The Wasm binary.", mandatory = True, cfg = _wasm32_transition),
@@ -193,6 +203,7 @@ def _browser_bundle(name, srcs, crate_name, edition, visibility, checks, kwargs,
         checks = checks,
         srcs = srcs if test_crate == None else None,
         upstream = bindgen,
+        bindgen_target = target,
         wasm_file = wasm_input,
         visibility = visibility,
         **dx_wrap_forward_kwargs(kwargs),

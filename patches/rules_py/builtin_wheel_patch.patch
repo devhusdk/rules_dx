@@ -1,8 +1,8 @@
 Upstream: held (aspect-build/rules_py)
-Why: Post-install wheel patches ran the host's patch program, so they needed it on PATH and failed on Windows.
+Why: Post-install wheel patches ran the host's patch program, so they needed it on PATH and failed on Windows. `//patches/rules_py/tests:post_install_patch_test` checks the forms of patches it applies
 
 diff --git a/docs/uv-patching.md b/docs/uv-patching.md
-index 62f2eba..64e90bb 100644
+index 62f2ebac..64e90bbf 100644
 --- a/docs/uv-patching.md
 +++ b/docs/uv-patching.md
 @@ -20,7 +20,12 @@ extension built from an sdist, `cc_deps` wires Bazel `cc_library` targets
@@ -20,10 +20,10 @@ index 62f2eba..64e90bb 100644
  ## Examples
  
 diff --git a/py/tools/unpack/unpack.py b/py/tools/unpack/unpack.py
-index e682919..60d0c2b 100644
+index e6829193..7769a130 100644
 --- a/py/tools/unpack/unpack.py
 +++ b/py/tools/unpack/unpack.py
-@@ -426,6 +426,121 @@ def install_wheel(
+@@ -426,6 +426,165 @@ def install_wheel(
      return original_import_roots
  
  
@@ -36,6 +36,9 @@ index e682919..60d0c2b 100644
 +    name = header[4:].split(b"\t")[0].rstrip(b"\r\n").decode("utf-8")
 +    if name == "/dev/null":
 +        return None
++    # git quotes a name that holds a quote, a backslash or, by default, non-ASCII.
++    if name.startswith('"'):
++        raise SystemExit("Error: patch quotes a path, use git -c core.quotePath=false: {}".format(name))
 +    parts = name.split("/")[strip:]
 +    target = Path(os.path.normpath(root.joinpath(*parts)))
 +    if not parts or Path(*parts).is_absolute() or Path(os.path.normpath(prefix)) not in target.parents:
@@ -85,20 +88,62 @@ index e682919..60d0c2b 100644
 +    return None
 +
 +
++def _git_names(line: bytes) -> tuple[bytes, bytes]:
++    """The names in `diff --git a/NAME b/NAME`, as in the ---/+++ lines."""
++    names = line.rstrip(b"\r\n").removeprefix(b"diff --git ")
++    middle = len(names) // 2
++    return b"--- " + names[:middle], b"+++ " + names[middle + 1 :]
++
++
++def _remove_file(path: Path, root: Path) -> None:
++    """Remove a file, and the directories below root that it leaves empty."""
++    path.unlink()
++    directory = path.parent
++    while directory != Path(os.path.normpath(root)) and not any(directory.iterdir()):
++        directory.rmdir()
++        directory = directory.parent
++
++
 +def _apply_patch(patch_file: Path, strip: int, root: Path, prefix: Path) -> None:
 +    """Apply a unified diff below root: hunks may move, but context must match exactly."""
 +    lines = _patch_lines(patch_file.read_bytes())
++    # Git on Windows may check out the patch itself with CRLF. A diff of a CRLF
++    # file is different: its headers end in LF.
++    if all(line.endswith(b"\r\n") for line in lines[:-1]):
++        lines = [line.removesuffix(b"\r\n") + b"\n" if line.endswith(b"\r\n") else line for line in lines]
 +    index = 0
 +    files = 0
++    git_names = (b"", b"")
 +    while index < len(lines):
 +        if lines[index].startswith((b"rename from ", b"GIT binary patch", b"Binary files ")):
 +            raise SystemExit("Error: {}: only text diffs are supported".format(patch_file))
++        if lines[index].startswith(b"diff --git "):
++            git_names = _git_names(lines[index])
++        elif (
++            lines[index].startswith((b"new file mode ", b"deleted file mode "))
++            and lines[index + 1 : index + 2]
++            and lines[index + 1].startswith(b"index ")
++            and not (lines[index + 2 : index + 3] and lines[index + 2].startswith((b"--- ", b"Binary ", b"GIT ")))
++        ):
++            # git writes no ---/+++ lines for an empty file.
++            created = lines[index].startswith(b"new")
++            path = _patch_target(git_names[created], strip, root, prefix)
++            if path is None or path.exists() == created or (not created and path.read_bytes()):
++                raise SystemExit("Error: failed to apply patch {}: {} is not as expected".format(patch_file, path))
++            if created:
++                path.parent.mkdir(parents=True, exist_ok=True)
++                path.touch()
++            else:
++                _remove_file(path, root)
++            files += 1
 +        if not (lines[index].startswith(b"--- ") and index + 1 < len(lines) and lines[index + 1].startswith(b"+++ ")):
 +            index += 1
 +            continue
 +        source = _patch_target(lines[index], strip, root, prefix)
 +        target = _patch_target(lines[index + 1], strip, root, prefix)
 +        path = source if target is None else target
++        # `diff -N` names a deleted file on both sides and dates it to the epoch.
++        deleted = target is None or re.search(rb"\t(1970-01-01|1969-12-31) ", lines[index + 1]) is not None
 +        if path is None:
 +            raise SystemExit("Error: {}: patch names no file".format(patch_file))
 +        if source is not None and path.is_file():
@@ -120,20 +165,19 @@ index e682919..60d0c2b 100644
 +                        patch_file, start + 1, path
 +                    )
 +                )
++            if new and not new[-1].endswith(b"\n") and position + len(old) < len(content):
++                # The hunk was the end of the file, but more lines follow here.
++                new[-1] += b"\n"
 +            content[position : position + len(old)] = new
 +            offset = position - start + len(new) - len(old)
 +            floor = position + len(new)
 +            hunks += 1
 +        if not hunks:
 +            raise SystemExit("Error: {}: no hunk for {}".format(patch_file, path))
-+        if target is None:
++        if deleted and (target is None or not content):
 +            if content:
 +                raise SystemExit("Error: {}: deleting {} leaves content".format(patch_file, path))
-+            path.unlink()
-+            directory = path.parent
-+            while directory != Path(os.path.normpath(root)) and not any(directory.iterdir()):
-+                directory.rmdir()
-+                directory = directory.parent
++            _remove_file(path, root)
 +        else:
 +            path.parent.mkdir(parents=True, exist_ok=True)
 +            path.write_bytes(b"".join(content))
@@ -145,7 +189,7 @@ index e682919..60d0c2b 100644
  class _Args:
      into: Path
      wheel: Path
-@@ -434,7 +549,6 @@ class _Args:
+@@ -434,7 +593,6 @@ class _Args:
      def __init__(self) -> None:
          self.patches: list[Path] = []
          self.patch_strip = 1
@@ -153,7 +197,7 @@ index e682919..60d0c2b 100644
          self.preserve_path: list[str] = []
          self.exclude_glob: list[tuple[str, ...]] = []
          # Interpreter that compiles the bytecode; presence enables compilation.
-@@ -461,8 +575,6 @@ def _parse_args(argv: Sequence[str]) -> _Args:
+@@ -461,8 +619,6 @@ def _parse_args(argv: Sequence[str]) -> _Args:
              args.patches.append(Path(value))
          elif flag == "--patch-strip":
              args.patch_strip = int(value)
@@ -162,7 +206,7 @@ index e682919..60d0c2b 100644
          elif flag == "--preserve-path":
              args.preserve_path.append(value)
          elif flag == "--exclude-glob":
-@@ -523,27 +635,7 @@ def main() -> None:
+@@ -523,27 +679,7 @@ def main() -> None:
  
      prefix_before = _prefix_files(args.into, site_packages) if args.patches else set()
      for patch_file in args.patches:
@@ -191,353 +235,8 @@ index e682919..60d0c2b 100644
  
      for relative in observed_files:
          if not (site_packages / relative).is_file():
-diff --git a/py/tools/unpack/unpack_test.py b/py/tools/unpack/unpack_test.py
-index 27f669a..93740a4 100644
---- a/py/tools/unpack/unpack_test.py
-+++ b/py/tools/unpack/unpack_test.py
-@@ -1,4 +1,5 @@
- import csv
-+import difflib
- import hashlib
- import importlib.util
- import importlib.metadata
-@@ -160,6 +161,18 @@ def _run_unpack(
-     )
- 
- 
-+def _diff(path: str, before: bytes | None, after: bytes | None) -> str:
-+    def lines(data: bytes | None) -> list[str]:
-+        return [] if data is None else data.decode().splitlines(keepends=True)
-+
-+    name = "/dev/null" if before is None else f"a/{path}"
-+    renamed = "/dev/null" if after is None else f"b/{path}"
-+    return "".join(
-+        line if line.endswith("\n") else f"{line}\n\\ No newline at end of file\n"
-+        for line in difflib.unified_diff(lines(before), lines(after), name, renamed)
-+    )
-+
-+
- def main() -> None:
-     unpack = Path(sys.argv[1])
-     sys.path.insert(0, str(unpack.parent.resolve()))
-@@ -649,39 +662,6 @@ def main() -> None:
-         assert reclassified.returncode != 0, reclassified.stdout + reclassified.stderr
-         assert "changed observed package classification: fixture_ns" in reclassified.stderr
- 
--        # BSD and GNU patch differ in whether a deletion diff removes the empty
--        # file. Use a controlled patch executable for topology transitions that
--        # must behave identically on every test host.
--        mutation_tool = root / "mutate_tree.py"
--        mutation_python = root / "python"
--        mutation_python.symlink_to(sys.executable)
--        mutation_tool.write_text(
--            f"""#!{mutation_python}
--import shutil
--import sys
--from pathlib import Path
--
--root = Path(sys.argv[sys.argv.index("-d") + 1])
--operation, relative = sys.stdin.read().splitlines()
--target = root / relative
--if operation == "unlink":
--    target.unlink()
--elif operation == "file-to-directory":
--    target.unlink()
--    target.mkdir()
--elif operation == "directory-to-file":
--    shutil.rmtree(target)
--    target.write_text("replacement\\n")
--elif operation == "write-native":
--    target.parent.mkdir(parents=True, exist_ok=True)
--    target.write_bytes(b"native")
--elif operation == "rewrite":
--    target.write_bytes(b"patched contents\\n")
--else:
--    raise SystemExit(f"unknown operation: {{operation}}")
--"""
--        )
--        mutation_tool.chmod(0o755)
-         native_wheel = root / "native_fixture-1.0-py3-none-any.whl"
-         _write_wheel(
-             native_wheel,
-@@ -693,7 +673,7 @@ else:
-         )
-         excluded_native = root / "excluded_native.patch"
-         excluded_native.write_text(
--            f"write-native\nfixture/tests/native_extension.so\n"
-+            _diff("fixture/tests/native_extension.so", None, b"native")
-         )
-         accepted = _run_unpack(
-             unpack,
-@@ -703,8 +683,6 @@ else:
-             (
-                 "--patch",
-                 str(excluded_native),
--                "--patch-tool",
--                str(mutation_tool),
-                 "--preserve-path",
-                 "fixture",
-                 "--exclude-glob", "fixture/**/tests/**",
-@@ -712,9 +690,7 @@ else:
-         )
-         assert accepted.returncode == 0, accepted.stdout + accepted.stderr
-         excluded_init = root / "excluded_init.patch"
--        excluded_init.write_text(
--            f"unlink\nfixture/__init__.py\n"
--        )
-+        excluded_init.write_text(_diff("fixture/__init__.py", b"VALUE = 1\n", None))
-         accepted = _run_unpack(
-             unpack,
-             good_wheel,
-@@ -723,8 +699,6 @@ else:
-             (
-                 "--patch",
-                 str(excluded_init),
--                "--patch-tool",
--                str(mutation_tool),
-                 "--preserve-path",
-                 "fixture",
-                 "--exclude-glob", "fixture/__init__.py",
-@@ -737,7 +711,7 @@ else:
-         # set. good_wheel ships share/supplied.pyc as its only data file. A patch
-         # that REMOVES it is rejected: its projected symlink would dangle.
-         remove_data_patch = root / "remove_data.patch"
--        remove_data_patch.write_text("unlink\n../../../share/supplied.pyc\n")
-+        remove_data_patch.write_text(_diff("../../../share/supplied.pyc", b"uncompiled bytecode\n", None))
-         removed_data = _run_unpack(
-             unpack,
-             good_wheel,
-@@ -746,8 +720,6 @@ else:
-             (
-                 "--patch",
-                 str(remove_data_patch),
--                "--patch-tool",
--                str(mutation_tool),
-             ),
-         )
-         assert removed_data.returncode != 0, removed_data.stdout + removed_data.stderr
-@@ -758,7 +730,7 @@ else:
-         # projects only the pre-patch set, so the new file would be missing from
-         # sys.prefix. Fail loudly rather than silently omit it.
-         add_data_patch = root / "add_data.patch"
--        add_data_patch.write_text("write-native\n../../../share/added.bin\n")
-+        add_data_patch.write_text(_diff("../../../share/added.bin", None, b"native"))
-         added_data = _run_unpack(
-             unpack,
-             good_wheel,
-@@ -767,8 +739,6 @@ else:
-             (
-                 "--patch",
-                 str(add_data_patch),
--                "--patch-tool",
--                str(mutation_tool),
-             ),
-         )
-         assert added_data.returncode != 0, added_data.stdout + added_data.stderr
-@@ -779,9 +749,9 @@ else:
-         # files) is rejected on both halves: the old path dangles and the new one
-         # is unprojected.
-         rename_unlink_patch = root / "rename_unlink.patch"
--        rename_unlink_patch.write_text("unlink\n../../../share/supplied.pyc\n")
-+        rename_unlink_patch.write_text(_diff("../../../share/supplied.pyc", b"uncompiled bytecode\n", None))
-         rename_write_patch = root / "rename_write.patch"
--        rename_write_patch.write_text("write-native\n../../../share/renamed.pyc\n")
-+        rename_write_patch.write_text(_diff("../../../share/renamed.pyc", None, b"native"))
-         renamed_data = _run_unpack(
-             unpack,
-             good_wheel,
-@@ -792,8 +762,6 @@ else:
-                 str(rename_unlink_patch),
-                 "--patch",
-                 str(rename_write_patch),
--                "--patch-tool",
--                str(mutation_tool),
-             ),
-         )
-         assert renamed_data.returncode != 0, renamed_data.stdout + renamed_data.stderr
-@@ -804,7 +772,9 @@ else:
-         # symlink resolves through to the patched bytes, so only the path set is
-         # guarded.
-         edit_data_patch = root / "edit_data.patch"
--        edit_data_patch.write_text("rewrite\n../../../share/supplied.pyc\n")
-+        edit_data_patch.write_text(
-+            _diff("../../../share/supplied.pyc", b"uncompiled bytecode\n", b"patched contents\n")
-+        )
-         edited_data_dir = root / "edited-data"
-         edited_data = _run_unpack(
-             unpack,
-@@ -814,8 +784,6 @@ else:
-             (
-                 "--patch",
-                 str(edit_data_patch),
--                "--patch-tool",
--                str(mutation_tool),
-             ),
-         )
-         assert edited_data.returncode == 0, edited_data.stdout + edited_data.stderr
-@@ -839,7 +807,7 @@ else:
-             },
-         )
-         remove_cfg_patch = root / "remove_cfg.patch"
--        remove_cfg_patch.write_text("unlink\n../../../pyvenv.cfg\n")
-+        remove_cfg_patch.write_text(_diff("../../../pyvenv.cfg", b"home = /hijack\n", None))
-         removed_cfg = _run_unpack(
-             unpack,
-             owned_wheel,
-@@ -848,8 +816,6 @@ else:
-             (
-                 "--patch",
-                 str(remove_cfg_patch),
--                "--patch-tool",
--                str(mutation_tool),
-             ),
-         )
-         assert removed_cfg.returncode != 0, removed_cfg.stdout + removed_cfg.stderr
-@@ -1093,68 +1059,78 @@ else:
-         assert removed_metadata.returncode != 0, removed_metadata.stderr
-         assert "wheel exclusions removed installed METADATA" in removed_metadata.stderr
- 
--        for name, wheel, operation, changed_path, preserved_path, expected_error in [
-+        module = b"def f():\n    return 1\n"
-+        init = b"VALUE = 1\n"
-+        remove_module = _diff("fixture/mod.py", module, None)
-+        for name, wheel, patch, preserved_path, expected_error in [
-             (
-                 "removed-file",
-                 good_wheel,
--                "unlink",
--                "fixture/mod.py",
-+                remove_module,
-                 "fixture/mod.py",
-                 "changed observed wheel file: fixture/mod.py",
-             ),
-             (
-                 "file-to-directory",
-                 good_wheel,
--                "file-to-directory",
--                "fixture/mod.py",
-+                remove_module + _diff("fixture/mod.py/inner.py", None, init),
-                 "fixture/mod.py",
-                 "changed observed wheel file: fixture/mod.py",
-             ),
-             (
-                 "regular-to-namespace",
-                 good_wheel,
--                "unlink",
--                "fixture/__init__.py",
-+                _diff("fixture/__init__.py", init, None),
-                 "fixture",
-                 "changed observed package classification: fixture",
-             ),
-             (
-                 "directory-to-file",
-                 good_wheel,
--                "directory-to-file",
--                "fixture",
-+                remove_module
-+                + _diff("fixture/__init__.py", init, None)
-+                + _diff("fixture", None, init),
-                 "fixture",
-                 "changed observed wheel directory: fixture",
-             ),
-             (
-                 "added-native",
-                 good_wheel,
--                "write-native",
--                "fixture/native_extension.so",
-+                _diff("fixture/native_extension.so", None, b"native"),
-                 "fixture",
-                 "changed observed native files: fixture",
-             ),
-             (
-                 "removed-native",
-                 native_wheel,
--                "unlink",
--                "fixture/native_extension.so",
-+                _diff("fixture/native_extension.so", b"native", None),
-                 "fixture",
-                 "changed observed native files: fixture",
-             ),
-             (
-                 "added-nested-native",
-                 native_wheel,
--                "write-native",
--                "fixture/nested/new_extension.so",
-+                _diff("fixture/nested/new_extension.so", None, b"native"),
-                 "fixture",
-                 "changed observed native files: fixture",
-             ),
-+            (
-+                "mismatched-context",
-+                good_wheel,
-+                _diff("fixture/__init__.py", b"VALUE = 9\n", b"VALUE = 2\n"),
-+                "fixture",
-+                "does not match",
-+            ),
-+            (
-+                "escaping-path",
-+                good_wheel,
-+                _diff("../../../../escaped.py", None, init),
-+                "fixture",
-+                "unusable path",
-+            ),
-         ]:
-             mutation = root / f"{name}.patch"
--            mutation.write_text(
--                f"{operation}\n{changed_path}\n"
--            )
-+            mutation.write_text(patch)
-             rejected = _run_unpack(
-                 unpack,
-                 wheel,
-@@ -1163,14 +1139,42 @@ else:
-                 (
-                     "--patch",
-                     str(mutation),
--                    "--patch-tool",
--                    str(mutation_tool),
-                     "--preserve-path",
-                     preserved_path,
-                 ),
-             )
-             assert rejected.returncode != 0, rejected.stdout + rejected.stderr
--            assert expected_error in rejected.stderr
-+            assert expected_error in rejected.stderr, rejected.stderr
-+
-+        lines_wheel = root / "lines_fixture-1.0-py3-none-any.whl"
-+        _write_wheel(
-+            lines_wheel,
-+            "lines_fixture",
-+            {
-+                "lines/moved.py": b"# one\n# two\nVALUE = 1\n",
-+                "lines/crlf.py": b"VALUE = 1\r\nKEPT = 1\r\n",
-+            },
-+        )
-+        lines_patch = root / "lines.patch"
-+        lines_patch.write_bytes(
-+            (
-+                _diff("lines/moved.py", b"VALUE = 1\n", b"VALUE = 2\n")
-+                + _diff("lines/crlf.py", b"VALUE = 1\r\nKEPT = 1\r\n", b"VALUE = 2\r\nKEPT = 1\r\n")
-+            ).encode()
-+        )
-+        lines_out = root / "lines"
-+        applied = _run_unpack(
-+            unpack,
-+            lines_wheel,
-+            lines_out,
-+            Path(sys.executable),
-+            ("--patch", str(lines_patch)),
-+        )
-+        assert applied.returncode == 0, applied.stderr
-+        lines_package = _site_packages(lines_out) / "lines"
-+        assert (lines_package / "moved.py").read_bytes() == b"# one\n# two\nVALUE = 2\n"
-+        assert (lines_package / "crlf.py").read_bytes() == b"VALUE = 2\r\nKEPT = 1\r\n"
-+        assert not list(lines_package.glob("*.orig"))
- 
-         # Wheels may retain source for older interpreters. Compatible modules
-         # still compile, while the incompatible file remains diagnostic.
 diff --git a/uv/private/whl_install/rule.bzl b/uv/private/whl_install/rule.bzl
-index 8fa007c..165eb9d 100644
+index 8fa007c5..165eb9d5 100644
 --- a/uv/private/whl_install/rule.bzl
 +++ b/uv/private/whl_install/rule.bzl
 @@ -249,7 +249,6 @@ def _whl_install(ctx):

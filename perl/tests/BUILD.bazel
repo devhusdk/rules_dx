@@ -74,6 +74,7 @@ test_suite(
         "//perl/tests/fixtures/runtime:launcher_test",
         "//perl/tests/fixtures/runtime:probe_test",
         "//perl/tests/fixtures/runtime:runfiles_paths_test",
+        "//perl/tests/fixtures/script_path:script_path_test",
         "//perl/tests/fixtures/signal:signal_fails_test",
     ],
 )

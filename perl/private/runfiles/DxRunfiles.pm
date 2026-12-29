@@ -14,7 +14,7 @@ my $ABSOLUTE = qr{\A(?:[[:alpha:]]:)?[/\\]}smx;
 
 sub _slashed {
     my ($path) = @_;
-    if ( $^O eq 'MSWin32' ) {
+    if ( $Config{osname} eq 'MSWin32' ) {
         $path =~ tr{\\}{/};
     }
     return $path;

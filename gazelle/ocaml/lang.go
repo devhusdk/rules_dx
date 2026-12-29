@@ -88,6 +88,7 @@ func NewLanguage() language.Language {
 		LibraryKind:    ModuleKind,
 		ExtraKinds:     []string{BinaryKind, TestKind, libraryKind, lexKind, ppxKind},
 		IndexKinds:     []string{libraryKind},
+		UnnamedKinds:   []string{stubLibraryKind, "cc_shared_library", "cc_import"},
 		Kinds:          ocamlKinds,
 		DefsPackage:    "ocaml:defs.bzl",
 		ImportAttr:     "src",
@@ -249,6 +250,7 @@ func (l *ocamlLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Rem
 		return guessed[module]
 	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
+	dropStubDeps(r, from)
 	if !unknown || written.file == nil {
 		return
 	}
@@ -257,6 +259,22 @@ func (l *ocamlLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Rem
 		generated = &build.ListExpr{}
 	}
 	r.SetAttr("deps", common.KeepListed(from, written.file, "deps", generated))
+}
+
+func dropStubDeps(r *rule.Rule, from label.Label) {
+	linked := make(map[label.Label]bool)
+	for _, stub := range r.AttrStrings(stubAttr) {
+		linked[common.CanonicalLabel(from, stub)] = true
+	}
+	deps := r.AttrStrings("deps")
+	kept := slices.DeleteFunc(slices.Clone(deps), func(dep string) bool { return linked[common.CanonicalLabel(from, dep)] })
+	switch {
+	case len(kept) == len(deps):
+	case len(kept) == 0:
+		r.DelAttr("deps")
+	default:
+		r.SetAttr("deps", kept)
+	}
 }
 
 func preludeOf(file *rule.File, r *rule.Rule) Prelude {

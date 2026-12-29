@@ -27,11 +27,17 @@ const managed = (specifier) =>
 		(name) => specifier === name || specifier.startsWith(`${name}/`),
 	);
 
-const { DX_CONFIG_PACKAGE: link, DX_CONFIG_PACKAGE_PATH: linkPath } =
-	process.env;
 const { realpathSync } = fs;
-const linkedRoot = link?.slice(0, -linkPath.length);
-const workspace = realpathSync(process.cwd());
+let linkedRoot;
+let workspace;
+
+export const rebase = () => {
+	const { DX_CONFIG_PACKAGE: link, DX_CONFIG_PACKAGE_PATH: linkPath } =
+		process.env;
+	linkedRoot = link?.slice(0, -linkPath.length);
+	workspace = realpathSync(process.cwd());
+};
+rebase();
 
 const behindStagedLink = (path) => {
 	const file = resolve(path instanceof URL ? fileURLToPath(path) : `${path}`);

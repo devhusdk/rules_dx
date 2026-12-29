@@ -1,0 +1,50 @@
+use super::temp;
+use crate::host::{Call, Host as _};
+use crate::server::Servers;
+use dx_test_wait::time_left;
+use dx_testing::fake_tool;
+use quality_worker::Inputs;
+use std::ffi::OsString;
+use std::io;
+use std::path::Path;
+
+fn ask(root: &Path, digest: &str, env: &[(&str, &str)], word: &str) -> io::Result<String> {
+    let inputs = Inputs::from([("plugin/index.js".to_owned(), digest.to_owned())]);
+    let env: Vec<(OsString, OsString)> = env
+        .iter()
+        .map(|pair| (OsString::from(pair.0), OsString::from(pair.1)))
+        .collect();
+    let argv = [OsString::from(fake_tool()), OsString::from(word)];
+    let answer = Servers::new(root, &inputs).call(&Call {
+        argv: &argv,
+        cwd: root,
+        env: &env,
+        limit: time_left(),
+        serve: true,
+    })?;
+    Ok(String::from_utf8(answer.expect("served").stdout).expect("utf8"))
+}
+
+fn server_of(answer: &str) -> &str {
+    answer.split_once(' ').expect("pid and request").0
+}
+
+#[test]
+fn a_server_is_reused_until_its_launch_or_a_file_it_saw_changes() {
+    let root = temp("servers");
+    let first = ask(&root, "1", &[("DX_TARGET", "a")], "one").expect("first");
+    let per_request = [("DX_TARGET", "b"), ("TMPDIR", "scratch_2")];
+    let second = ask(&root, "1", &per_request, "two").expect("second");
+    assert_eq!(server_of(&first), server_of(&second));
+    assert!(second.contains("\"argv\":[\"two\"]"), "{second}");
+    assert!(second.contains("\"DX_TARGET\":\"b\""), "{second}");
+
+    let changed = ask(&root, "2", &[("DX_TARGET", "b")], "three").expect("changed input");
+    assert_ne!(server_of(&second), server_of(&changed));
+
+    let relaunched = ask(&root, "2", &[("NODE_OPTIONS", "x")], "four").expect("new launch env");
+    assert_ne!(server_of(&changed), server_of(&relaunched));
+
+    let died = ask(&root, "2", &[], "die").expect_err("the server died");
+    assert_eq!(died.kind(), io::ErrorKind::InvalidData, "{died}");
+}

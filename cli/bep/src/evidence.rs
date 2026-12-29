@@ -1,6 +1,7 @@
 use std::io::BufRead;
 
 use build_event_stream_proto::failure_details_proto::failure_details::FailureDetail;
+use build_event_stream_proto::failure_details_proto::failure_details::analysis::Code as AnalysisCode;
 use build_event_stream_proto::failure_details_proto::failure_details::failure_detail::Category;
 use build_event_stream_proto::failure_details_proto::failure_details::toolchain::Code as ToolchainCode;
 
@@ -27,6 +28,7 @@ pub struct SourcePlace {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FailureEvidence {
     pub action_output: String,
+    pub incompatible_target: Option<String>,
     pub load_errors: Vec<LoadError>,
     pub location: Option<SourcePlace>,
     pub unmatched_toolchain: Option<String>,
@@ -43,9 +45,11 @@ pub fn collect_failure_evidence<R: BufRead>(
         Id::UnconfiguredLabel(build_event_id::UnconfiguredLabelId::default()),
         Id::ConfiguredLabel(build_event_id::ConfiguredLabelId::default()),
         Id::Package(build_event_id::PackageId::default()),
+        Id::TargetConfigured(build_event_id::TargetConfiguredId::default()),
         Id::BuildFinished(build_event_id::BuildFinishedId::default()),
     ];
     let mut evidence = FailureEvidence::default();
+    let mut failed_target = None;
     visit_kinds(reader, &kinds, |event| {
         let id = event.id.and_then(|found| found.id);
         match event.payload {
@@ -59,16 +63,27 @@ pub fn collect_failure_evidence<R: BufRead>(
                     aborted.reason(),
                     AbortReason::LoadingFailure | AbortReason::AnalysisFailure
                 );
-                if failed && !aborted.description.is_empty() {
-                    evidence.load_errors.push(LoadError {
-                        command_line: matches!(id, Some(Id::Pattern(_))),
-                        message: aborted.description,
-                    });
+                match id {
+                    Some(Id::TargetConfigured(target)) => {
+                        if failed && failed_target.is_none() {
+                            failed_target = Some(target.label);
+                        }
+                    }
+                    _ if failed && !aborted.description.is_empty() => {
+                        evidence.load_errors.push(LoadError {
+                            command_line: matches!(id, Some(Id::Pattern(_))),
+                            message: aborted.description,
+                        });
+                    }
+                    _ => {}
                 }
             }
             Some(Payload::Finished(finished)) => {
                 if let Some(detail) = finished.failure_detail {
                     evidence.location = place(&detail);
+                    if incompatible_target_requested(&detail) {
+                        evidence.incompatible_target = failed_target.take();
+                    }
                     evidence.unmatched_toolchain = unmatched_toolchain(detail);
                 }
             }
@@ -113,6 +128,14 @@ fn place(detail: &FailureDetail) -> Option<SourcePlace> {
         line: u32::try_from(location.line).ok()?,
     })
     .filter(|found| !found.file.is_empty())
+}
+
+fn incompatible_target_requested(detail: &FailureDetail) -> bool {
+    matches!(
+        detail.category,
+        Some(Category::Analysis(ref analysis))
+            if analysis.code() == AnalysisCode::IncompatibleTargetRequested
+    )
 }
 
 fn unmatched_toolchain(detail: FailureDetail) -> Option<String> {
@@ -198,6 +221,24 @@ mod tests {
                 message: message.to_owned(),
             })
         );
+    }
+
+    #[test]
+    fn names_the_incompatible_target_only_when_that_failed_the_build() {
+        for (code, want) in [
+            ("INCOMPATIBLE_TARGET_REQUESTED", Some("//a:mac")),
+            ("NOT_ALL_TARGETS_ANALYZED", None),
+        ] {
+            let json = [
+                r#"{"id":{"targetConfigured":{"label":"//a:mac"}},"configured":{"targetKind":"r rule"}}"#.to_owned(),
+                r#"{"id":{"targetConfigured":{"label":"//a:mac"}},"aborted":{"reason":"ANALYSIS_FAILURE"}}"#.to_owned(),
+                format!(r#"{{"id":{{"buildFinished":{{}}}},"finished":{{"failureDetail":{{"analysis":{{"code":"{code}"}}}}}}}}"#),
+            ]
+            .join("\n");
+            let evidence = collected(&json, &Files(HashMap::new()));
+            assert_eq!(evidence.incompatible_target.as_deref(), want, "{code}");
+            assert_eq!(evidence.load_errors, [], "{code}");
+        }
     }
 
     #[test]

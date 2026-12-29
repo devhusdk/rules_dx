@@ -5,6 +5,7 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("//cli/launcher:defs.bzl", "multicall_link")
 load("//core:platform_key.bzl", "exe_name", "path_list_separator", "target_is_windows", "windows_os_attr")
 load("//ocaml/private/rules:import.bzl", "ocaml_import")
 
@@ -125,19 +126,17 @@ def msvc_env(assembler, linker, objcopy, path, lib, compiler = ""):
     return env
 
 def cc_drivers(ctx, windows):
-    """Links dx under every program name ocamlopt calls and returns the links."""
-    links = []
-    for tool in _MSVC_TOOLS if windows else [_DRIVER_PREFIX + tool for tool in _NATIVE_CC_TOOLS]:
-        link = ctx.actions.declare_file(ctx.label.name + "_cc/" + exe_name(tool, windows))
-        ctx.actions.symlink(output = link, target_file = ctx.executable._dx, is_executable = True)
-        links.append(link)
-    return links
+    """Declares dx under every program name ocamlopt calls; returns their directory and the files they run from."""
+    tools = _MSVC_TOOLS if windows else [_DRIVER_PREFIX + tool for tool in _NATIVE_CC_TOOLS]
+    drivers = [multicall_link(ctx, ctx.label.name + "_cc/" + tool, ctx.executable._dx, windows) for tool in tools]
+    return struct(
+        dirname = drivers[0].link.dirname,
+        files = depset([file for driver in drivers for file in driver.files]).to_list(),
+    )
 
 def _compile_launcher(ctx):
-    """Links dx as the program every compile action runs; it maps the sandbox directory out of the outputs."""
-    launcher = ctx.actions.declare_file(ctx.label.name + "_cc/" + exe_name("dx-ocaml-compile", target_is_windows(ctx)))
-    ctx.actions.symlink(output = launcher, target_file = ctx.executable._dx, is_executable = True)
-    return launcher
+    """Declares dx as the program every compile action runs; it maps the sandbox directory out of the outputs."""
+    return multicall_link(ctx, ctx.label.name + "_cc/dx-ocaml-compile", ctx.executable._dx, target_is_windows(ctx))
 
 def _compiler_lib(ctx):
     return ctx.file.compiler.dirname.rpartition("/")[0] + "/lib"
@@ -185,14 +184,14 @@ def _native_fields(ctx, cc, features, mode, compiler_env):
             assembler = assembler[0].path if assembler else "",
             linker = find_basename(cc.all_files.to_list(), "lld-link.exe").path,
             objcopy = objcopy.path,
-            path = separator.join([drivers[0].dirname, ctx.file.compiler.dirname]),
+            path = separator.join([drivers.dirname, ctx.file.compiler.dirname]),
             lib = separator.join([zstd.dirname, link_env.get("LIB", ""), msvc_runtime_path(ctx.attr.msvc_runtime)]),
         )
         return {
             "cc_link_env_vars": env,
             "module_compile_env": _compile_env(cc, env),
             "module_compile_opts": mode.native,
-            "native_files": depset(drivers + assembler + [objcopy, zstd] + ctx.files.msvc_runtime, transitive = [cc.all_files]),
+            "native_files": depset(drivers.files + assembler + [objcopy, zstd] + ctx.files.msvc_runtime, transitive = [cc.all_files]),
             "target": "sys",
         }
     env = compiler_env | {"DX_OCAML_AS_CLANG_DEBUG_PREFIX_MAP": "1"} | native_cc_env(
@@ -200,7 +199,7 @@ def _native_fields(ctx, cc, features, mode, compiler_env):
         assembler = tool(ACTION_NAMES.assemble),
         linker = tool(ACTION_NAMES.cpp_link_executable),
         archiver = tool(ACTION_NAMES.cpp_link_static_library),
-        path = drivers[0].dirname,
+        path = drivers.dirname,
         macos = ctx.target_platform_has_constraint(ctx.attr._macos[platform_common.ConstraintValueInfo]),
         macos_minimum_os = ctx.fragments.apple.macos_minimum_os_flag,
         lib = _compiler_lib(ctx),
@@ -211,7 +210,7 @@ def _native_fields(ctx, cc, features, mode, compiler_env):
         "cc_link_opts": [opt for opt in link_line if opt not in DROPPED_LINK_OPTS] + [mode.link],
         "module_compile_env": _compile_env(cc, env),
         "module_compile_opts": mode.native,
-        "native_files": depset(drivers, transitive = [cc.all_files]),
+        "native_files": depset(drivers.files, transitive = [cc.all_files]),
         "target": "sys",
     }
 
@@ -233,9 +232,9 @@ def _dx_ocaml_toolchain_impl(ctx):
         "cc_link_opts": [],
         "compile_opts": _COMPILE_OPTS + mode.compile,
         "compile_stdlib": depset(ctx.files.compile_stdlib),
-        "compiler": launcher,
+        "compiler": launcher.link,
         "compiler_env": compiler_env,
-        "compiler_files": depset([launcher, ctx.executable._dx, ctx.file.compiler] + ctx.files.runtime_libs),
+        "compiler_files": depset(launcher.files + [ctx.executable._dx, ctx.file.compiler] + ctx.files.runtime_libs),
         "dllibs": ctx.files.dllibs,
         "link_stdlib": depset(ctx.files.link_stdlib),
         "module_compile_env": struct(fixed = compiler_env, mapped = []),
@@ -266,6 +265,7 @@ dx_ocaml_toolchain = rule(
         "msvc_zstd": attr.label(allow_single_file = [".lib"], doc = "The static zstd library, which the compiler library links by the name zstd.lib on Windows."),
         "runtime_libs": attr.label_list(allow_files = True, default = [], doc = "Shared libraries and the bytecode runtime the compiler and the lexer generator load; every action that runs one stages them."),
         "_dx": attr.label(default = Label("@dx_prebuilt//dx:ocaml_dune"), executable = True, cfg = "exec"),
+        "_exec_launcher": attr.label(default = Label("@dx_prebuilt//:launcher"), executable = True, cfg = "exec"),
         "_macos": attr.label(default = Label("@platforms//os:macos")),
         "_windows_os": windows_os_attr(),
     },

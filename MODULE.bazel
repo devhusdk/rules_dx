@@ -221,6 +221,7 @@ single_version_override(
         "//patches/llvm:target_system_name.patch",
         "//patches/llvm:prebuilt_runtimes_newer_glibc.patch",
         "//patches/llvm:prebuilt_runtimes_fingerprint.patch",
+        "//patches/llvm:symbolizer_newer_glibc.patch",
         "//patches/llvm:tools_no_rules_python.patch",
         "//patches/llvm:msvc_sancov_sections.patch",
     ],
@@ -3002,6 +3003,7 @@ single_version_override(
         "//patches:rules_swift/premature_exit.patch",
         "//patches:rules_swift/macos_fuzz_runtimes.patch",
         "//patches:rules_swift/vendorless_linux_triple.patch",
+        "//patches:rules_swift/linux_tool_platform.patch",
     ],
     version = "4.5.0",
 )

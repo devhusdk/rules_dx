@@ -101,7 +101,7 @@ rust_binary(
 
 librarian_tool(
     name = "msvc_lib_exec",
-    tool = "@dx_prebuilt//dx:msvc_lib",
+    tool = ":msvc_lib",
 )
 
 alias(

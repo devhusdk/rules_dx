@@ -169,7 +169,17 @@ impl<'a> Swift<'a> {
         let described = self
             .package_json(scratch, &package, &args)
             .map_err(failed)?;
-        let (products, targets) = library_targets(&described).map_err(failed)?;
+        let (products, mut targets) = library_targets(&described).map_err(failed)?;
+        let root = std::fs::canonicalize(&package).map_err(|error| failed(error.to_string()))?;
+        for target in targets.values_mut() {
+            if target["module_type"] != "SwiftTarget" {
+                continue;
+            }
+            let fields = resources(target, &root).map_err(failed)?;
+            if let Some(target) = target.as_object_mut() {
+                target.extend(fields);
+            }
+        }
         let mut settings = target_settings(&dumped, &targets, &traits).map_err(failed)?;
         for fields in settings.values_mut() {
             let Some(include) = fields.get("include").and_then(Value::as_str) else {
@@ -967,6 +977,41 @@ pub fn target_settings(
 }
 
 #[inline]
+pub fn resources(target: &Value, package: &std::path::Path) -> Result<Map<String, Value>, String> {
+    let name = target["name"].as_str().unwrap_or_default();
+    let mut processed = BTreeSet::new();
+    let mut copied = BTreeSet::new();
+    for resource in elements(target.get("resources")) {
+        let path = resource["path"]
+            .as_str()
+            .ok_or_else(|| format!("target {name} has a resource with no path"))?;
+        let relative = std::path::Path::new(path)
+            .strip_prefix(package)
+            .ok()
+            .and_then(|relative| relative.to_str())
+            .ok_or_else(|| format!("target {name} has a resource outside its package: {path}"))?
+            .replace('\\', "/");
+        let rule = resource["rule"]
+            .as_object()
+            .and_then(|rule| rule.keys().next())
+            .ok_or_else(|| format!("target {name} has a resource with no rule"))?;
+        let paths = match rule.as_str() {
+            "process" => &mut processed,
+            "copy" => &mut copied,
+            other => return Err(format!("target {name} uses the resource rule {other}")),
+        };
+        paths.extend([relative]);
+    }
+    let mut fields = Map::new();
+    for (key, paths) in [("resources", processed), ("copied_resources", copied)] {
+        if !paths.is_empty() {
+            fields.extend([(key.to_owned(), json!(paths))]);
+        }
+    }
+    Ok(fields)
+}
+
+#[inline]
 pub fn library_targets(described: &Value) -> Result<LibraryTargets, String> {
     let all: BTreeMap<&str, &Value> = described["targets"]
         .as_array()
@@ -1112,8 +1157,15 @@ fn target_json(
         "product_deps": product_deps,
         "srcs": srcs,
     });
-    if let (Some(fields), Some(settings)) = (value.as_object_mut(), settings) {
-        fields.extend(settings.clone());
+    if let Some(fields) = value.as_object_mut() {
+        for key in ["resources", "copied_resources"] {
+            if let Some(paths) = target.get(key) {
+                fields.extend([(key.to_owned(), paths.clone())]);
+            }
+        }
+        if let Some(settings) = settings {
+            fields.extend(settings.clone());
+        }
     }
     Ok((value, deps))
 }

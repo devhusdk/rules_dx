@@ -22,7 +22,7 @@ load("//swift/private:module_name.bzl", "check_swift_module_names", "swift_modul
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
 load("//swift/private:resources.bzl", "swift_resource_kwargs")
 load("//swift/private:source_specs.bzl", "SWIFT_AND_C_SOURCE_SPECS", "SWIFT_SOURCE_SPECS")
-load("//swift/private/platforms:settings.bzl", "SWIFT_PLATFORM_SETTINGS", "swift_linux_platforms", "swift_platform_settings")
+load("//swift/private/platforms:settings.bzl", "SWIFT_PLATFORM_ATTRS", "swift_linux_platforms")
 load("//swift/private/platforms:support.bzl", "SWIFT_COMPATIBLE_WITH", "SWIFT_FUZZ_COMPATIBLE_WITH")
 load("//swift/private/quality:checks.bzl", "SWIFT_CHECKS", "swift_library_checks")
 load("//tools/docs/swift:aspect.bzl", "SWIFT_DOCS_ATTRS", "swift_library_docs")
@@ -32,35 +32,23 @@ visibility(["//swift", "//swift/private/lock", "//swift/tests"])
 swift_interop_hint = _swift_interop_hint
 swift_library_group = _swift_library_group
 
-SWIFT_PLATFORM_ATTRS = {
-    "swift_platforms": attr.string_list(
-        doc = "Label of the platform the Swift toolchain builds for, set by the macro. Empty uses the current target platform.",
-    ),
-}
-
 def _swift_upstream_platforms(attr, current):
     """Returns the current platform when the user listed it by label, else the Swift one for its cpu."""
     return [str(p) for p in current if str(p) in getattr(attr, "platforms", [])] or attr.swift_platforms
 
-swift_platforms_transition = platforms_transition(
-    swift_platform_settings,
-    inputs = SWIFT_PLATFORM_SETTINGS,
-    outputs = SWIFT_PLATFORM_SETTINGS,
-    platforms = _swift_upstream_platforms,
-)
+swift_platforms_transition = platforms_transition(platforms = _swift_upstream_platforms)
 
 _FUZZ = str(Label("//swift/private:fuzz_flag"))
 
 def _swift_program_transition(fuzz):
     """Returns the transition of a program, which sets whether libFuzzer reads the coverage of the Swift modules it links."""
 
-    def _settings(settings, attr, platforms):
-        return swift_platform_settings(settings, attr, platforms) | {_FUZZ: fuzz}
+    def _fuzz(_settings, _attr, _platforms):
+        return {_FUZZ: fuzz}
 
     return platforms_transition(
-        _settings,
-        inputs = SWIFT_PLATFORM_SETTINGS,
-        outputs = SWIFT_PLATFORM_SETTINGS + [_FUZZ],
+        _fuzz,
+        outputs = [_FUZZ],
         platforms = _swift_upstream_platforms,
     )
 
@@ -241,13 +229,14 @@ def swift_source_library(name, **kwargs):
 
 def swift_package_library(name, srcs, settings, visibility = None, **kwargs):
     """A target of a SwiftPM package, built with the settings its Package.swift declares, as the lock records them."""
-    kwargs = swift_kwargs(kwargs)
+    written = srcs
+    srcs, kwargs = swift_resource_kwargs(name, srcs, swift_kwargs(kwargs), bundle = "%s_%s" % (kwargs.get("package_name"), name))
     upstream_kwargs = dx_append_flags(kwargs, "copts", _package_flags(settings, _package_copts))
     upstream_kwargs = dx_append_flags(upstream_kwargs, "copts", ["-DSWIFT_PACKAGE", "-suppress-warnings"])
     upstream_kwargs = dx_append_flags(upstream_kwargs, "linkopts", _package_flags(settings, _package_linkopts))
     upstream_kwargs = dx_append_flags(upstream_kwargs, "features", _package_flags(settings, _package_features))
     upstream_kwargs = dx_append_flags(upstream_kwargs, "features", _STATIC + _INDEX)
-    _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs)
+    _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs, quality_srcs = written)
 
 _FUZZ_COPTS = ["-sanitize=fuzzer,address"]
 
@@ -265,7 +254,7 @@ def _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs, checks = None
 def _declare_binary(name, forward_rule, srcs, visibility, kwargs):
     written = srcs or []
     srcs, kwargs = swift_resource_kwargs(name, srcs, swift_kwargs(kwargs))
-    upstream_kwargs = _swift_coverage_kwargs(kwargs)
+    upstream_kwargs = _swift_coverage_kwargs(kwargs) | {"swift_platforms": []}
     kwargs.pop("language_mode", None)
     dx_wrap_binary(name, _swift_binary, forward_rule, srcs, checks = SWIFT_CHECKS, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = written, extra_forward_kwargs = _swift_forward_kwargs(), **kwargs)
 

@@ -71,6 +71,18 @@ def runtime_launcher(ctx, tool, lines, runfiles = [], files = None):
         runfiles = launcher_runfiles.merge_all([_tool_runfiles(ctx.attr._runtime)] + runfiles),
     )
 
+def multicall_link(ctx, name, program, windows):
+    """Declares the file `name` that runs `program` under that name: a symlink, and on Windows the launcher beside its descriptor, so no copy of `program` is made."""
+    link = ctx.actions.declare_file(exe_name(name, windows))
+    if not windows:
+        ctx.actions.symlink(output = link, target_file = program, is_executable = True)
+        return struct(link = link, files = [link])
+    descriptor = ctx.actions.declare_file(native_launch_descriptor_path(link.basename), sibling = link)
+    up = "../" * len(link.dirname.split("/"))
+    ctx.actions.write(descriptor, "multicall={}{}\n".format(up, program.path))
+    ctx.actions.symlink(output = link, target_file = ctx.executable._exec_launcher, is_executable = True)
+    return struct(link = link, files = [link, descriptor, program])
+
 def subcommand_descriptor(program_key, subcommand, path_args = [], args = []):
     """Returns the launch descriptor text that runs `program_key subcommand [ARG]... [FLAG=PATH]...`."""
     lines = ["program=" + program_key, "arg=" + subcommand]

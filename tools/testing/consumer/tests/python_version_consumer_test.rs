@@ -2,9 +2,9 @@
 mod tests {
     use dx_nested::{Case, compose::write_user_patches};
 
-    const PYPROJECT: &str = include_str!("python_version_pyproject.toml");
+    const PYPROJECT: &str = include_str!("../python_version_pyproject.toml");
 
-    const UV_LOCK: &str = include_str!("python_version_uv.lock");
+    const UV_LOCK: &str = include_str!("../python_version_uv.lock");
 
     const MODULE: &str = r#"
 python = use_extension("@rules_dx//python:extensions.bzl", "python")

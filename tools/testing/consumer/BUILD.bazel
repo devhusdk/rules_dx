@@ -322,13 +322,13 @@ nested_bazel_test(
 
 nested_bazel_test(
     name = "python_version_consumer_test",
-    srcs = ["python_version_consumer_test.rs"],
+    srcs = ["tests/python_version_consumer_test.rs"],
     compile_data = [
         "python_version_pyproject.toml",
         "python_version_uv.lock",
     ],
     crate_name = "python_version_consumer_test",
-    crate_root = "python_version_consumer_test.rs",
+    crate_root = "tests/python_version_consumer_test.rs",
     data = [":member_module_srcs"],
     tags = ["consumer-row:python"],
     deps = ["//tools/testing/nested:dx_nested"],

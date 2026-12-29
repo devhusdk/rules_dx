@@ -19,6 +19,7 @@ typescript_config(
     globals = ["//typescript/tests/fixtures/global_declarations/types:global_types"],
     visibility = ["//visibility:public"],
     deps = [
+        "//:node_modules/@types/node",
         "//:node_modules/vite",
         "//:package_json",
     ],

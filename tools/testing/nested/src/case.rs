@@ -364,7 +364,67 @@ pub fn bazel_in(root: &Path, args: &[&str]) -> Run {
         .unwrap_or_else(PoisonError::into_inner)
         .clone()
         .unwrap_or_else(|| panic!("nested bazel: no case has started"));
-    capture(bazel_command_at(&home, root, args, &[]), "nested bazel")
+    let run = capture(bazel_command_at(&home, root, args, &[]), "nested bazel");
+    proof(root, args);
+    run
+}
+
+fn proof(root: &Path, args: &[&str]) {
+    let wanted = fs::canonicalize(root).unwrap_or_default();
+    let mut seen = Vec::new();
+    for entry in fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let raw = fs::read(entry.path().join("cmdline")).unwrap_or_default();
+        let line = String::from_utf8_lossy(&raw).into_owned();
+        let words: Vec<&str> = line.split('\0').collect();
+        let Some(workspace) = words
+            .iter()
+            .find_map(|word| word.strip_prefix("--workspace_directory="))
+        else {
+            continue;
+        };
+        if fs::canonicalize(workspace).ok().as_ref() != Some(&wanted) {
+            seen.push(workspace.to_owned());
+            continue;
+        }
+        let stat = fs::read_to_string(entry.path().join("stat")).unwrap_or_default();
+        let ticks: u64 = stat
+            .rsplit(')')
+            .next()
+            .unwrap_or_default()
+            .split_whitespace()
+            .skip(11)
+            .take(4)
+            .filter_map(|field| field.parse::<u64>().ok())
+            .sum();
+        let external = words
+            .iter()
+            .find_map(|word| word.strip_prefix("--output_base="))
+            .map(|base| Path::new(base).join("external"))
+            .unwrap_or_default();
+        let repos: Vec<String> = fs::read_dir(external)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|repo| repo.path().is_dir())
+            .map(|repo| repo.file_name().to_string_lossy().into_owned())
+            .collect();
+        let headers = repos
+            .iter()
+            .filter(|repo| {
+                ["llvm++glibc+", "llvm++kernel_headers+", "llvm++gcc+"]
+                    .iter()
+                    .any(|prefix| repo.starts_with(prefix))
+            })
+            .count();
+        let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!(
+            "proof: pid={} cpu_ticks={ticks} repos={} headers={headers} command={}\n",
+            entry.file_name().to_string_lossy(),
+            repos.len(),
+            args.first().copied().unwrap_or_default()
+        ));
+        return;
+    }
+    let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("proof: no server of {}, but {seen:?}\n", wanted.display()));
 }
 
 pub(crate) fn files_under(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {

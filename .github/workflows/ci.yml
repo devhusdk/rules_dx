@@ -121,8 +121,17 @@ jobs:
         uses: ./.github/actions/setup-check
         with:
           windows-symlinks: ${{ inputs.windows_symlinks }}
-      - name: dx check
+      - name: dx test
         env:
-          DX_JOB_TIMEOUT_MINUTES: "360"
-          SCOPE: --output=json ${{ inputs.targets }}
-        run: exec tools/ci/disk_watch.sh tools/ci/check.sh
+          SCOPE: ${{ inputs.targets }}
+        run: |
+          read -ra scope <<<"${SCOPE}"
+          read -ra config <<<"${BAZEL_CONFIG}"
+          code=0
+          nproc
+          tools/ci/disk_watch.sh dx test "${scope[@]}" -- "${config[@]}" --lockfile_mode=error --//config:cross_tests --test_tag_filters= --keep_going "--test_env=DX_PROOF_RUN=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" </dev/null || code=$?
+          find -L bazel-testlogs/tools/testing -name test.log | sort | while read -r log; do
+            echo "LOG ${log#bazel-testlogs/}"
+            grep -E 'proof: |bazel: [0-9.]+s|^test |^fetched |consumer:|panicked|^fetches ' "${log}" | cut -c1-20000 || true
+          done
+          exit "${code}"

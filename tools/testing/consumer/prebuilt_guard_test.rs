@@ -577,6 +577,11 @@ fn foreign_repos(guarded: &Guarded) -> Vec<String> {
     plan(case, "build", off.as_deref(), &["//..."]);
     plan_checks(case, &langs, "//...");
     let all = fetched_repos(&external_dir(case));
+    let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!(
+        "fetched {}: {}\n",
+        langs.join(" "),
+        all.iter().cloned().collect::<Vec<_>>().join(" ")
+    ));
     let exceptions = lazy_repos(&runfile("DX_FETCH_EXCEPTIONS"))
         .unwrap_or_else(|error| panic!("fetch_exceptions.txt: {error}"));
     let lang = guard.langs.first().map(String::as_str).unwrap_or_default();

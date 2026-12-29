@@ -2,7 +2,7 @@
 
 load("//core:fuzz_bench.bzl", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
 load("//core:outputs.bzl", "DX_UPSTREAM_TAG", "dx_pick_kwargs")
-load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_bundler_resources", "dx_quality_resource_set", "dx_syntax_resources", "dx_test_cpu", "dx_test_execution_info", "dx_without_cpu_tags")
+load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_bundler_resources", "dx_cpu_amount", "dx_quality_resource_set", "dx_syntax_resources", "dx_test_cpu", "dx_test_execution_info", "dx_without_cpu_tags")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_spec", "dx_forward_spec_error", "dx_language_kwargs", "dx_setdefaults", "dx_src_path", "dx_symlink_executable_name", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_testonly_rejection", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_TAGS", "nested_bazel_size", "nested_bazel_timeout")
@@ -862,6 +862,16 @@ def wrapper_resource_tags_tests(name):
                 "large and enormous tests reserve 2 and 4 cpus",
                 [dx_test_cpu("large", None), dx_test_cpu("enormous", [])],
                 [2, 4],
+            ),
+            expect_equal(
+                "a fractional cpu tag reserves the next whole cpu",
+                [dx_test_cpu("small", [tag]) for tag in ["resources:cpu:0.5", "cpu:2.0", "cpu:1.25", "cpu:.5", "cpu:3."]],
+                [1, 2, 2, 1, 3],
+            ),
+            expect_equal(
+                "a cpu tag without a number has no amount",
+                [dx_cpu_amount(tag) for tag in ["cpu:two", "cpu:", "cpu:.", "cpu:-1", "cpu:1.2.3"]],
+                [None, None, None, None, None],
             ),
             expect_equal(
                 "an explicit cpu tag wins over the size default, in either spelling",

@@ -86,7 +86,8 @@ A scope is a label such as `//pkg:target`, a pattern such as `//pkg/...` (everyt
 - A stale dependency lock fails with `lock of <set> is stale; run dx generate --apply`. A stale `MODULE.bazel.lock` fails too, as does an untidy root `MODULE.bazel` when the scope reaches the workspace root. `--apply` fixes both.
 - With `--apply`, dx removes [unused dependencies](generate.md#targets-you-name-yourself) and reruns `format` and `generate` when a later phase wrote files.
 - A check of `//...` ends with a `test` phase, or with `--coverage` a `coverage` phase that applies the [coverage minimums](coverage.md#coverage-minimums). Failed tests print as they finish, as in [`dx test`](test.md#output). Pass `--test_tag_filters` after `--` to leave tests out.
-- On a check of `//...` in CI, or with a Bazel heap below 8.5 GB, dx drops the analysis cache between phases to save memory. The next run then analyzes everything again. The default heap is a quarter of your RAM. On a large repository with memory to spare, add `startup --host_jvm_args=-Xmx9g` to `.bazelrc` to keep the cache.
+- On a check of `//...` in CI, dx drops the analysis cache between phases to save memory. The next run then analyzes everything again.
+- On your machine, dx keeps the cache when the Bazel server's maximum heap is at least 1.5 GB plus 100 KB for each target in `//...`, or at least 8.5 GB. It counts targets with `bazel query //...`. If the query fails, dx drops the cache. The default heap is a quarter of your RAM. To raise it, add `startup --host_jvm_args=-Xmx6g` to `.bazelrc`.
 - [`DX_STOP_AT`](README.md) makes each phase report what finished and fail.
 
 ### Commit messages

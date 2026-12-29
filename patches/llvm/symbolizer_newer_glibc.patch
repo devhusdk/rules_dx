@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/hermetic-llvm)
+Upstream: hermeticbuild/hermetic-llvm#1164
 Why: Newer glibc versions take the internal ASan symbolizer of the default glibc, because each version compiled its own copy of the symbolizer and of the LLVM libraries it links
 
 diff --git a/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel b/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel

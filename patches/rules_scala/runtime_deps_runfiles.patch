@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_scala)
+Upstream: bazel-contrib/rules_scala#2071
 Why: The runfiles left out the data of runtime_deps, so a test could not open those files by path
 --- a/scala/private/phases/phase_default_info.bzl
 +++ b/scala/private/phases/phase_default_info.bzl

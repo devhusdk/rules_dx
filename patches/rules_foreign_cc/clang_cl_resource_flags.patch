@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_foreign_cc)
+Upstream: bazel-contrib/rules_foreign_cc#1626
 Why: `cmake` gives the resource compiler the include directories of a clang-cl toolchain, so a `.rc` file finds `winver.h` and `limits.h`
 --- a/foreign_cc/private/cmake_script.bzl
 +++ b/foreign_cc/private/cmake_script.bzl

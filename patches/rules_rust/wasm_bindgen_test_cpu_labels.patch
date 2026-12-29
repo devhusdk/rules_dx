@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/rules_rust), held (bazelbuild/rules_rust)
+Upstream: hermeticbuild/rules_rust#234, bazelbuild/rules_rust#4683
 Why: `rust_wasm_bindgen_test` names the Wasm CPUs as labels of rules_rust. As strings they were looked up in the module that uses the macro, which failed to load when it has no `bazel_dep` on `platforms`.
 diff --git a/extensions/wasm_bindgen/private/wasm_bindgen_test_wrapper.bzl b/extensions/wasm_bindgen/private/wasm_bindgen_test_wrapper.bzl
 --- a/extensions/wasm_bindgen/private/wasm_bindgen_test_wrapper.bzl

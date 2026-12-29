@@ -1,4 +1,4 @@
-Upstream: held (google/googletest)
+Upstream: google/googletest#5240
 Scope: root
 Why: googletest defines a Windows constant that nothing reads, and clang-cl warns about it; the constant is gone
 

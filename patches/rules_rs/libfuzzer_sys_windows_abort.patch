@@ -1,4 +1,4 @@
-Upstream: held (rust-fuzz/libfuzzer)
+Upstream: rust-fuzz/libfuzzer#147
 Why: `libfuzzer-sys` ends a panic with the C runtime's `abort` instead of `std::process::abort`, which on Windows ends the process without the `SIGABRT` that makes libFuzzer write the crash input; rules_rs applies the fix, so it reaches the crate hub of every consumer
 diff --git a/rs/private/annotations.bzl b/rs/private/annotations.bzl
 index 93525e8..f3f4676 100644

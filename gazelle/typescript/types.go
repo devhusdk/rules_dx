@@ -1,6 +1,7 @@
 package typescript
 
 import (
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -137,6 +138,22 @@ func generateTypesProject(args language.GenerateArgs, project common.TypesProjec
 	common.MarkFixtureTestonly(args, types, cfg)
 	result.Gen = append(result.Gen, types, cfg)
 	result.Imports = append(result.Imports, common.WrapRefImportSet(nil), common.WrapRefImportSet(nil))
+	for _, scope := range slices.Sorted(maps.Keys(project.Step.Scopes)) {
+		if !project.HasScope(c, scope) {
+			continue
+		}
+		scoped := rule.NewRule(configKind, common.ScopeConfigName(scope))
+		scoped.SetAttr("src", typesName+"."+scope+".tsconfig.json")
+		scoped.SetAttr("deps", deps)
+		scoped.SetAttr("generated_types", ":"+typesName+"_"+scope)
+		if len(names) > 0 {
+			scoped.SetAttr("types", names)
+		}
+		scoped.SetAttr("visibility", []string{"//visibility:public"})
+		common.MarkFixtureTestonly(args, scoped)
+		result.Gen = append(result.Gen, scoped)
+		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
+	}
 	return nil
 }
 
@@ -224,7 +241,8 @@ func dropStaleTypes(args language.GenerateArgs, result *language.GenerateResult)
 	for _, r := range args.File.Rules {
 		ours := r.Kind() == typesKind && r.Name() == typesName ||
 			r.Kind() == typesSourcesKind && (r.Name() == typesSourcesName || r.Name() == globalsName || r.Name() == common.BundleSourcesName) ||
-			r.Kind() == configKind && r.Name() == configName && r.Attr("generated_types") != nil && !common.IsFile(args.Config, path.Join(args.Rel, tsconfigFile))
+			r.Kind() == configKind && r.Name() == configName && r.Attr("generated_types") != nil && !common.IsFile(args.Config, path.Join(args.Rel, tsconfigFile)) ||
+			r.Kind() == configKind && strings.HasPrefix(r.AttrString("generated_types"), ":"+typesName+"_")
 		if ours && common.ExistingRule(&rule.File{Rules: result.Gen}, r.Kind(), r.Name()) == nil {
 			result.Empty = append(result.Empty, rule.NewRule(r.Kind(), r.Name()))
 		}

@@ -55,6 +55,7 @@ pub fn fill<V: Fn(&Path, &Path) -> Result<(), String>>(
     dir: &Path,
     pins_bzl: &str,
     repo: &str,
+    platforms: Option<&[String]>,
     verify: V,
 ) -> Result<String, String> {
     check_tag(tag, pins_bzl)?;
@@ -70,7 +71,7 @@ pub fn fill<V: Fn(&Path, &Path) -> Result<(), String>>(
         verify(manifest, &bundle)?;
         texts.push((manifest.display().to_string(), read(manifest)?));
     }
-    fill_from_manifests(tag, &texts, pins_bzl, repo)
+    fill_from_manifests(tag, &texts, pins_bzl, repo, platforms)
 }
 
 pub fn read(path: &Path) -> Result<String, String> {
@@ -82,6 +83,7 @@ pub fn fill_from_manifests(
     manifests: &[(String, String)],
     pins_bzl: &str,
     repo: &str,
+    platforms: Option<&[String]>,
 ) -> Result<String, String> {
     check_tag(tag, pins_bzl)?;
     check_repo(repo)?;
@@ -94,7 +96,10 @@ pub fn fill_from_manifests(
             .ok_or_else(|| format!("{} has no line in the manifests", entry.asset))
     };
     let mut pins: BTreeMap<&str, BTreeMap<&str, &str>> = BTreeMap::new();
-    for entry in &tools {
+    let released = |entry: &&Entry| {
+        entry.key == "any" || platforms.is_none_or(|listed| listed.contains(&entry.key))
+    };
+    for entry in tools.iter().filter(released) {
         let _unused = pins
             .entry(entry.tool.as_str())
             .or_default()
@@ -238,6 +243,7 @@ pub struct Check<'a> {
     pub dir: &'a Path,
     pub current: &'a str,
     pub repo: &'a str,
+    pub platforms: Option<&'a [String]>,
 }
 
 pub fn check<F: FnOnce() -> Result<(), String>, V: Fn(&Path, &Path) -> Result<(), String>>(
@@ -250,12 +256,13 @@ pub fn check<F: FnOnce() -> Result<(), String>, V: Fn(&Path, &Path) -> Result<()
         dir,
         current,
         repo,
+        platforms,
     } = check;
     if current.lines().any(|line| line == "PINS = {}") {
         return Err("pins.bzl has empty pins".to_owned());
     }
     fetch()?;
-    if fill(tag, dir, current, repo, verify)? != current {
+    if fill(tag, dir, current, repo, platforms, verify)? != current {
         return Err(format!(
             "pins.bzl differs from the attested {} of {tag}",
             MANIFESTS.join(" and ")

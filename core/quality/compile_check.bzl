@@ -107,6 +107,7 @@ def zig_check_argv(argv, scratch):
         elif arg.startswith("-femit-"):
             continue
         elif arg.startswith("-M") and "=" in arg and arg.endswith(".zig"):
+            arg = arg.replace("=/proc/self/cwd/", "=", 1)
             if source == "":
                 source = arg.partition("=")[2]
         elif not arg.startswith("-") and arg.endswith(".zig") and source == "":

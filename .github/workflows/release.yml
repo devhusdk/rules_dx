@@ -16,6 +16,11 @@ on:
         required: false
         default: false
         type: boolean
+      exclude_platforms:
+        description: "Comma-separated platforms to leave out of the release, for example macos_arm64."
+        type: string
+        required: false
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -24,35 +29,46 @@ concurrency:
 env:
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
   CANDIDATE_COMMIT: ${{ inputs.commit || github.sha }}
-  PLATFORMS: '["linux_x86_64","linux_arm64","macos_arm64","windows_x86_64","windows_arm64"]'
   MSYS2_ARG_CONV_EXCL: "//"
   GIT_CONFIG_COUNT: "1"
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
 jobs:
+  platforms:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-platforms.yml
+    with:
+      exclude: ${{ inputs.exclude_platforms }}
   cells:
     permissions:
       contents: read
     uses: ./.github/workflows/release-cells.yml
+    with:
+      exclude_platforms: ${{ inputs.exclude_platforms }}
   tools:
     permissions:
       contents: read
     uses: ./.github/workflows/release-tools.yml
+    with:
+      exclude_platforms: ${{ inputs.exclude_platforms }}
   prebuilt:
     permissions:
       contents: read
     uses: ./.github/workflows/prebuilt-rebuild.yml
     with:
       ref: ${{ inputs.dry_run && github.sha || inputs.tag || github.ref_name }}
+      exclude_platforms: ${{ inputs.exclude_platforms }}
   source:
     name: source
-    needs: [cells, tools]
+    needs: [platforms, cells, tools]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
     env:
       RELEASE_TAG: ${{ inputs.dry_run && format('v{0}', needs.cells.outputs.version) || inputs.tag || github.ref_name }}
+      PLATFORMS: ${{ needs.platforms.outputs.platforms }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
@@ -102,8 +118,8 @@ jobs:
           retention-days: 7
   dry-run:
     name: dry-run
-    needs: cells
-    if: ${{ !cancelled() && inputs.dry_run }}
+    needs: [platforms, cells]
+    if: ${{ !cancelled() && inputs.dry_run && needs.platforms.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -125,12 +141,13 @@ jobs:
           CELLS_VERSION: ${{ needs.cells.outputs.version }}
           CELLS_SHA: ${{ needs.cells.outputs.sha }}
           WORKFLOW_REF: ${{ needs.cells.outputs.workflow_ref }}
+          PLATFORMS: ${{ needs.platforms.outputs.platforms }}
         run: bash tools/ci/publish/dry_run.sh
       - name: Prove checkout left clean
         run: test -z "$(git status --porcelain)"
   attest:
     name: attest
-    needs: [cells, source, prebuilt]
+    needs: [platforms, cells, source, prebuilt]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -139,6 +156,7 @@ jobs:
       attestations: write  # Why: the job attests the archives.
       artifact-metadata: write  # Why: the attest action stores a record of each archive.
     env:
+      PLATFORMS: ${{ needs.platforms.outputs.platforms }}
       RELEASE_TAG: ${{ inputs.dry_run && format('v{0}', needs.cells.outputs.version) || inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
@@ -256,7 +274,7 @@ jobs:
         run: bash tools/ci/publish/verify_published.sh
   pins:
     name: pins
-    needs: assets
+    needs: [platforms, assets]
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -264,6 +282,7 @@ jobs:
       contents: write  # Why: GitHub shows a draft release only to a writer.
     env:
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      PLATFORMS: ${{ needs.platforms.outputs.platforms }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:

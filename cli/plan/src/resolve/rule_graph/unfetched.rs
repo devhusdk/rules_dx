@@ -1,6 +1,7 @@
 use super::unloaded::{broken_packages, names_main_package};
 use crate::resolve::QueryRunner;
 use alloc::collections::BTreeSet;
+use dx_process_core::bazel_errors;
 use dx_tool_sys::text::plain_stderr;
 use std::io::{self, Write as _};
 use std::path::Path;
@@ -24,33 +25,27 @@ pub(crate) fn unfetched(workspace: &Path, stderr: &[u8]) -> Unfetched {
     };
     let text = plain_stderr(stderr);
     for line in text.lines().filter_map(|line| line.strip_prefix("ERROR: ")) {
-        for (marker, end) in [
-            ("no such package '@@", "//"),
-            ("fetch of repository '", "'"),
-        ] {
-            if let Some(repo) = quoted_after(line, marker, end) {
-                let _inserted = found.repos.insert(repo.to_owned());
-            }
+        for repo in [
+            bazel_errors::missing_repository(line),
+            bazel_errors::failed_repository(line),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            let _inserted = found.repos.insert(repo.to_owned());
         }
-        if !line.contains("download is disabled") {
+        if !line.contains(bazel_errors::DOWNLOAD_DISABLED) {
             continue;
         }
-        if let Some(user) = quoted_after(line, "referenced by '", "'") {
+        if let Some(user) = bazel_errors::referencer(line) {
             let _user = found.users.insert(user.to_owned());
         } else if !names_main_package(workspace, line)
-            && let Some(repo) = quoted_after(line, "no such package '@@", "//")
+            && let Some(repo) = bazel_errors::missing_repository(line)
         {
             let _load = found.loads.insert(repo.to_owned());
         }
     }
     found
-}
-
-pub(super) fn quoted_after<'line>(line: &'line str, marker: &str, end: &str) -> Option<&'line str> {
-    line.split_once(marker)
-        .and_then(|(_, tail)| tail.split_once(end))
-        .map(|(found, _)| found)
-        .filter(|found| !found.is_empty())
 }
 
 pub(crate) fn launcher_head(argv: &[String]) -> Option<&[String]> {

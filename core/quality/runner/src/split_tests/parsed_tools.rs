@@ -740,6 +740,38 @@ fn a_schema_tool_reads_the_run_of_each_file_from_the_plan() {
 }
 
 #[test]
+fn a_schema_under_an_import_root_is_compiled_at_the_path_others_import_it_by() {
+    let tool = Tool {
+        class: "capnp",
+        file: "pkg/include/mp/a.capnp",
+        id: "capnp",
+    };
+    let files = [
+        ("pkg/include/mp/a.capnp", "@0x1;\n"),
+        ("pkg/include/mp/b.capnp", "@0x2;\n"),
+    ];
+    let (_dir, root, request) = batched_request(&tool, "lint", &files);
+    let staged = [("mp/a.capnp", "@0x1;\n"), ("mp/b.capnp", "@0x3;\n")].map(|(import, text)| {
+        let exec = root.join("staged").join(import);
+        fs::create_dir_all(exec.parent().unwrap()).unwrap();
+        fs::write(&exec, text).unwrap();
+        [import, exec.to_str().unwrap()].join("\t")
+    });
+    let listed = staged.join("\n");
+    edited(&request, |doc| {
+        doc["lists"] = json!({"list-0": listed});
+        doc["resolve_lists"] = json!([{"extensions": [], "list": "list-0"}]);
+    });
+    let (_, planned) = planned_from(&root, &request);
+    let compiled: Vec<&str> = planned.stages[0]
+        .checks
+        .iter()
+        .filter_map(|step| step.command.argv.last().map(String::as_str))
+        .collect();
+    assert_eq!(compiled, ["mp/a.capnp", "pkg/include/mp/b.capnp"]);
+}
+
+#[test]
 fn fortitude_reads_its_run_over_the_free_form_files_it_checked() {
     let files = [
         ("src/a.f90", "program a\nend program a\n"),

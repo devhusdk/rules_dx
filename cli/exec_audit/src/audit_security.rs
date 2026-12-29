@@ -373,6 +373,11 @@ fn collect_upstream(
 
 fn vuln_diagnostic(finding: &VulnFinding, lock_paths: &LockPaths) -> DiagnosticEvent {
     let lock_path = lock_paths.of(&finding.package, &finding.version);
+    let also = if finding.aliases.is_empty() {
+        String::new()
+    } else {
+        format!("also {}; ", finding.aliases.join(", "))
+    };
     let fixed = if finding.fixed.is_empty() {
         "no fixed version available".to_owned()
     } else {
@@ -403,12 +408,12 @@ fn vuln_diagnostic(finding: &VulnFinding, lock_paths: &LockPaths) -> DiagnosticE
                 )
             } else if finding.kind == AdvisoryKind::Vulnerability {
                 format!(
-                    "{}@{} vulnerable to {} (severity {}; {fixed})",
+                    "{}@{} vulnerable to {} ({also}severity {}; {fixed})",
                     finding.package, finding.version, finding.advisory, finding.severity
                 )
             } else {
                 format!(
-                    "{}@{} has {} advisory {} (severity {}; {fixed})",
+                    "{}@{} has {} advisory {} ({also}severity {}; {fixed})",
                     finding.package,
                     finding.version,
                     finding.kind.name(),
@@ -522,6 +527,7 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
     acc.candidates
         .extend(findings.iter().map(|finding| VulnCandidate {
             advisory: finding.advisory.clone(),
+            aliases: finding.aliases.clone(),
             package: finding.package.clone(),
             target: ExceptionTarget::Set(label.clone()),
             lock_set: exception_set.clone(),

@@ -1,11 +1,17 @@
 package kotlin
 
 import (
+	"errors"
+	"io/fs"
+	"log"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
 )
@@ -13,11 +19,12 @@ import (
 const (
 	commonSources     = "commonMain"
 	commonTestSources = "commonTest"
+	jvmSources        = "jvmMain"
 	jvmTestSources    = "jvmTest"
 )
 
 var (
-	builtSources     = []string{commonSources, "jvmMain"}
+	builtSources     = []string{commonSources, jvmSources}
 	unbuiltPlatforms = []string{"androidNative", "apple", "ios", "js", "linux", "macos", "mingw", "native", "nonJvm", "tvos", "unix", "wasm", "watchos", "web"}
 )
 
@@ -54,12 +61,12 @@ func jvmTestSet(set string) bool {
 
 func joinedBase(_ *config.Config, root string) string { return path.Dir(path.Dir(root)) }
 
-func joinedRoots(_ *config.Config, base string) []string {
+func joinedRoots(c *config.Config, base string) []string {
 	if path.Base(base) != "src" {
 		return nil
 	}
 	var roots []string
-	for _, set := range builtSources {
+	for _, set := range append(slices.Clone(builtSources), intermediates(c, base)...) {
 		roots = append(roots, path.Join(set, languageName))
 	}
 	return roots
@@ -89,7 +96,74 @@ func unbuilt(set string) bool {
 	})
 }
 
-func isCommon(src string) bool {
+func isCommon(c *config.Config, dir, src string) bool {
 	set, _, _ := strings.Cut(src, "/")
-	return set == commonSources || set == commonTestSources
+	if set == commonSources || set == commonTestSources {
+		return true
+	}
+	return intermediate(set) && len(declarations(c, path.Join(dir, set)).expects) > 0
+}
+
+func intermediate(set string) bool {
+	return strings.HasSuffix(set, "Main") && !slices.Contains(builtSources, set) && !strings.HasPrefix(set, "android") && !unbuilt(set)
+}
+
+func intermediates(c *config.Config, base string) []string {
+	sets := common.Folders(c, base)
+	if !slices.Contains(sets, jvmSources) {
+		return nil
+	}
+	jvm := declarations(c, path.Join(base, jvmSources))
+	shared := declarations(c, path.Join(base, commonSources))
+	return slices.DeleteFunc(sets, func(set string) bool {
+		if !intermediate(set) {
+			return true
+		}
+		own := declarations(c, path.Join(base, set))
+		actualizedByJVM := overlaps(own.expects, jvm.actuals)
+		actualizesForJVM := slices.ContainsFunc(own.actuals, func(name string) bool {
+			return slices.Contains(shared.expects, name) && !slices.Contains(jvm.actuals, name)
+		})
+		return !actualizedByJVM && !actualizesForJVM
+	})
+}
+
+func overlaps(a, b []string) bool {
+	return slices.ContainsFunc(a, func(name string) bool { return slices.Contains(b, name) })
+}
+
+type declared struct{ expects, actuals []string }
+
+func declarations(c *config.Config, set string) declared {
+	return common.Cached(c, "kotlindeclarations", set, func() declared {
+		var found declared
+		root := filepath.Join(c.RepoRoot, filepath.FromSlash(path.Join(set, languageName)))
+		walkErr := filepath.WalkDir(root, func(file string, entry fs.DirEntry, err error) error {
+			if errors.Is(err, fs.ErrNotExist) || err == nil && (entry.IsDir() || !slices.Contains(SupportedExts, filepath.Ext(file))) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			content, err := os.ReadFile(file)
+			if err != nil {
+				return err
+			}
+			tree := treesitter.Parse(grammar(), content)
+			defer tree.Release()
+			if pkg, pkgErr := packageOf(tree); pkgErr == nil {
+				for _, name := range declaredAs(tree, "expect") {
+					found.expects = append(found.expects, common.JoinDot(pkg, name))
+				}
+				for _, name := range declaredAs(tree, "actual") {
+					found.actuals = append(found.actuals, common.JoinDot(pkg, name))
+				}
+			}
+			return nil
+		})
+		if walkErr != nil {
+			log.Fatalf("kotlin: read source set %s: %v", set, walkErr)
+		}
+		return found
+	})
 }

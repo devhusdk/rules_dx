@@ -194,11 +194,13 @@ fn npm_range_advisories_report_findings() {
     let packages = vec![LockedPackage::new("npm", "react", "18.2.0")];
     let advisories = vec![
         Advisory {
+            aliases: Vec::new(),
             fixed: vec!["18.3.0".to_owned()],
             severity: "high".to_owned(),
             ..advisory("npm", "GHSA-npm-range", "react", ">=18.0.0 <18.3.0")
         },
         Advisory {
+            aliases: Vec::new(),
             severity: "high".to_owned(),
             ..advisory("npm", "GHSA-npm-miss", "react", ">=18.3.0 <19.0.0")
         },

@@ -1,10 +1,11 @@
 """Tests that a recipe's actions do not depend on the command line's target and host flags, that FAMILIES names prebuilt tools, that no recipe action takes the host's Xcode, that recipes share the tools they build, and that source mode builds a prebuilt tool from source."""
 
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cli/prebuilt:tools.bzl", "ANY_HOST", "PREBUILT_TOOLS")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
-load(":recipe.bzl", "FAMILIES", "recipe_keys", "recipe_name")
+load(":recipe.bzl", "FAMILIES", "RecipeSourcesInfo", "recipe_keys", "recipe_name", "sources_aspect")
 
 visibility("private")
 
@@ -112,6 +113,19 @@ def _no_xcode(env, target):
 
 _no_xcode_test = target_test(_no_xcode)
 
+def _closure_impl(ctx):
+    return [ctx.attr.of[RecipeSourcesInfo]]
+
+_closure = rule(
+    implementation = _closure_impl,
+    attrs = {"of": attr.label(mandatory = True, aspects = [sources_aspect])},
+)
+
+def _ready_made_program(env, target):
+    asserts.equals(env, ["LICENSE"], [f.basename for f in target[RecipeSourcesInfo].files.to_list()])
+
+_ready_made_program_test = target_test(_ready_made_program)
+
 _BundleRootInfo = provider(
     doc = "Output root of the bundle tool of a recipe.",
     fields = {"root": "Path of the output root."},
@@ -148,7 +162,7 @@ def _shared_tools(env, target):
 _shared_tools_test = target_test(_shared_tools)
 
 def recipe_config_tests(name, tools, recipes, shared):
-    """Declares, per recipe of tools, a test that it runs the same actions under a plain and a dirty command line, the FAMILIES test, and the test that no action of recipes takes the host's Xcode, which only a macOS host can show, and the test that the shared recipes, which build on ANY_HOST, build their tools in one configuration."""
+    """Declares, per recipe of tools, a test that it runs the same actions under a plain and a dirty command line, the FAMILIES test, and the test that no action of recipes takes the host's Xcode, which only a macOS host can show, the test that a program given as a file is not a source of the recipe, and the test that the shared recipes, which build on ANY_HOST, build their tools in one configuration."""
     tests = []
     for tool in tools:
         for key in recipe_keys(tool):
@@ -168,6 +182,9 @@ def recipe_config_tests(name, tools, recipes, shared):
         target_compatible_with = ["@platforms//os:macos"],
         target_under_test = ":" + name + "_xcode_actions",
     )
+    run_binary(name = name + "_runs_a_file", srcs = ["//:LICENSE"], outs = [name + "_ran"], tool = "build.sh", tags = ["manual"], testonly = True)
+    _closure(name = name + "_closure", of = ":" + name + "_runs_a_file", tags = ["manual"], testonly = True)
+    _ready_made_program_test(name = name + "_ready_made_program", size = "small", target_under_test = ":" + name + "_closure")
     _bundle_roots(name = name + "_bundle_roots", recipes = shared, tags = ["manual"], testonly = True)
     _shared_tools_test(
         name = name + "_shared_tools",
@@ -175,7 +192,7 @@ def recipe_config_tests(name, tools, recipes, shared):
         target_compatible_with = platform_constraints(ANY_HOST),
         target_under_test = ":" + name + "_bundle_roots",
     )
-    native.test_suite(name = name, tests = tests + [":" + name + suffix for suffix in ["_families", "_no_xcode", "_shared_tools"]])
+    native.test_suite(name = name, tests = tests + [":" + name + suffix for suffix in ["_families", "_no_xcode", "_ready_made_program", "_shared_tools"]])
 
 def _source_mode_impl(ctx):
     env = analysistest.begin(ctx)

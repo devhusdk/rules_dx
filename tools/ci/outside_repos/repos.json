@@ -13,6 +13,24 @@
 		"url": "https://github.com/apple/swift-argument-parser",
 		"commit": "56a2bc5f22e05cce8d3dfddda6112bd7aca01141",
 		"languages": ["swift"],
+		"expect_findings": {
+			"tools": [
+				"actionlint",
+				"ast_grep",
+				"biome",
+				"buildifier",
+				"lychee",
+				"markdown_check",
+				"shellcheck",
+				"swiftc",
+				"swiftlint",
+				"typos",
+				"vale",
+				"yamllint",
+				"zizmor"
+			],
+			"reason": "problems in the Swift code, the scripts, the workflows and the documents, and lint suppressions without a reason"
+		},
 		"allow_warnings": "ToolInfo.swift has public types that do not say whether they are Sendable, and Package.swift allows the warnings"
 	},
 	{
@@ -229,6 +247,10 @@
 		"url": "https://github.com/kikito/middleclass",
 		"commit": "359f0e2742f51ca77801b513ec91eb9029de8de4",
 		"languages": ["lua"],
+		"expect_findings": {
+			"tools": ["luals", "markdown_check", "selene", "typos"],
+			"reason": "problems in the Lua code, the specs and the documents"
+		},
 		"user_steps": [
 			{
 				"path": "spec/BUILD.bazel",
@@ -334,6 +356,20 @@
 		"url": "https://github.com/ninenines/cowboy",
 		"commit": "58363252df392d3b24fd680c01fd2994828a599f",
 		"languages": ["erlang"],
+		"expect_findings": {
+			"tools": [
+				"asciidoctor",
+				"checkmake",
+				"dialyzer",
+				"elvis",
+				"erlc",
+				"lychee",
+				"prettier",
+				"typos",
+				"zizmor"
+			],
+			"reason": "problems in the Erlang code, the Makefiles, the workflow, the documents and an HTML example, and eunit tests that Cowboy compiles without eunit"
+		},
 		"allow_warnings": "src/cowboy_http2.erl uses a variable bound inside a case, and erlang.mk compiles it with a warning",
 		"user_steps": [
 			{

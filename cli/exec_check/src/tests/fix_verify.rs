@@ -301,7 +301,8 @@ fn check_apply_unsafe_reaches_the_quality_phases() {
 }
 
 #[test]
-fn whole_repo_check_discards_the_analysis_state_of_its_build_phases_in_ci_or_when_the_heap_is_small_for_the_repo() {
+fn whole_repo_check_discards_the_analysis_state_of_its_build_phases_in_ci_or_when_the_heap_is_small_for_the_repo()
+ {
     let discards = |argv: &[String]| {
         [
             "--notrack_incremental_state",

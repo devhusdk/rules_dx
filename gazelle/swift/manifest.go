@@ -42,6 +42,7 @@ type manifestTarget struct {
 	copied   []string
 	copts    []string
 	skipped  []string
+	on       platforms
 }
 
 type packageTargets struct {
@@ -228,7 +229,12 @@ func ParseManifest(content []byte) []manifestTarget {
 	tokens := manifestTokens(string(content))
 	var targets []manifestTarget
 	byName := make(map[string]int)
+	var blocks conditionalBlocks
 	for i := 0; i+2 < len(tokens); i++ {
+		if tokens[i].is("#") {
+			blocks.read(tokens[i+1:])
+			continue
+		}
 		if !tokens[i].is(".") || !tokens[i+2].is("(") || tokens[i+1].quoted {
 			continue
 		}
@@ -241,6 +247,7 @@ func ParseManifest(content []byte) []manifestTarget {
 			continue
 		}
 		target := readTarget(kind, arguments)
+		target.on = blocks.current()
 		i = end
 		at, repeated := byName[target.name]
 		switch {
@@ -251,6 +258,8 @@ func ParseManifest(content []byte) []manifestTarget {
 			targets = append(targets, target)
 		case targets[at].bare && !target.bare:
 			targets[at] = target
+		case targets[at].bare == target.bare:
+			targets[at].on = targets[at].on.or(target.on)
 		}
 	}
 	return targets

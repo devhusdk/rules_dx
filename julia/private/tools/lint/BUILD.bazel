@@ -1,16 +1,27 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//julia:defs.bzl", "julia_binary")
+load("@rules_dx//julia:defs.bzl", "julia_binary", "julia_library")
 load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//julia/private/tools:julia_tool.bzl", "dx_julia_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+julia_library(
+    name = "DxLint",
+    srcs = ["DxLint.jl"],
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
+    visibility = ["//visibility:private"],
+    deps = [
+        "@dx_julia_tools//:JuliaWorkspaces",
+        "@dx_julia_tools//:PrecompileTools",
+    ],
+)
 
 julia_binary(
     name = "lint_bin",
     srcs = ["lint.jl"],
     target_compatible_with = JULIA_COMPATIBLE_WITH,
     visibility = ["//visibility:private"],
-    deps = ["@dx_julia_tools//:JuliaWorkspaces"],
+    deps = [":DxLint"],
 )
 
 dx_julia_tool(

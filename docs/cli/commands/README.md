@@ -177,12 +177,15 @@ The `.dx/bazelrc` preset from `dx init` limits Bazel's caches:
 | Repository downloads                     | 30 GB, 30 days unused                          |
 | Disk cache                               | 40 GB, 14 days unused                          |
 | Repository contents (unpacked downloads) | 80 GB, 14 days unused (60 under `--config=ci`) |
-| Free space Bazel keeps on the cache disk | 20 GB                                          |
+| Free space Bazel keeps on the cache disk | 5 GB                                           |
 
-When `dx` runs Bazel, smaller disks get smaller limits, and a limit you set yourself always wins. Plain `bazel` keeps the 20 GB floor on any disk; if yours rarely has that much free, lower it:
+When `dx` runs Bazel, smaller disks get smaller limits, and a limit you set
+yourself always wins. Below the free-space limit, Bazel deletes cached downloads
+and repositories, and fetches them again when a build needs them. To keep more of
+your disk free, raise it:
 
 ```sh
-echo 'common --repo_contents_cache_gc_min_free_space=5G' >> user.bazelrc
+echo 'common --repo_contents_cache_gc_min_free_space=20G' >> user.bazelrc
 ```
 
 The caches can stay over a limit while a command, a `bazel run` program or a running Bazel server uses entries, so start dev servers with `bazel run`, not from `bazel-bin`. On Linux and macOS, fetched repositories are read-only; if a build step writes into one, copy the files first.

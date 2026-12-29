@@ -36,7 +36,7 @@ pub use self::lock_files::{
 pub use self::members::{cabal_manifests, cabal_packages, locked_members};
 pub(crate) use self::npm::shares_pnpm_lock;
 pub use self::npm::{PnpmLayout, npm_ignore_workspace, pnpm_layout};
-pub use self::selectors::{Selectors, select, split_selectors};
+pub use self::selectors::{Selectors, select, selects_file, selects_workspace, split_selectors};
 pub use self::types::{
     DependencySet, DependencySetsError, Registry, RepoHub, ResolvedSet, ResolvedTarget, Selection,
     UnreadCargo,

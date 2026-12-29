@@ -1,3 +1,4 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("//cc:defs.bzl", "cc_binary")
 load("//core:defs.bzl", "starlark_library", "toml_library", "yaml_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
@@ -422,8 +423,8 @@ oci_image_from_binary(
 
 typescript_binary(
     name = "hello_ts",
-    srcs = ["hello.ts"],
-    main = "hello.ts",
+    srcs = ["hello_typed.ts"],
+    main = "hello_typed.ts",
     tsconfig = {"compilerOptions": {
         "types": [],
         "isolatedDeclarations": True,
@@ -481,6 +482,12 @@ oci_image_from_binary(
 
 oci_image_from_binary(
     name = "image_cuda",
+    testonly = True,
     binary = "//cuda/tests/fixtures/saxpy:saxpy_app",
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+javascript_library(
+    name = "hello",
+    srcs = ["hello.js"],
 )

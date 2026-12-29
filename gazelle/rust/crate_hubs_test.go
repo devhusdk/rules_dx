@@ -1008,6 +1008,12 @@ func TestGeneratedUnitTestsSettleInOneRunAndLoseNoCrate(t *testing.T) {
 }
 
 func FuzzGeneratedUnitTests(f *testing.F) {
+	f.Add(uint64(4631))
+	f.Add(uint64(8145))
+	f.Add(uint64(9154))
+	f.Add(uint64(9246))
+	f.Add(uint64(10086))
+	f.Add(uint64(12092))
 	f.Add(uint64(0))
 	f.Fuzz(func(t *testing.T, seed uint64) { checkGeneratedUnitTest(t, rand.New(rand.NewPCG(20347, seed)), 0) })
 }

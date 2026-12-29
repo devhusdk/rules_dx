@@ -218,7 +218,8 @@ func scriptFolderReferences(content []byte) []string {
 }
 
 func (l *leftovers) staysInLibrary(entries *common.Entries, kind string, program common.Program) bool {
-	if !l.sourcedScripts()[path.Join(l.args.Rel, program.Source)] {
+	file := path.Join(l.args.Rel, program.Source)
+	if !l.sourcedScripts()[file] && !common.IsFixtureFile(l.args.Config, file) {
 		return false
 	}
 	existing := common.ExistingRule(l.args.File, kind, program.Binary)

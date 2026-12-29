@@ -10,6 +10,21 @@ The [Kotlin page](https://devhusdk.github.io/rules_dx/docs/languages/kotlin.html
 `<name>.lint` and `<name>.typecheck` are reserved (`<name>_bin.*` for
 `kotlin_fuzz_test` and `kotlin_bench`).
 
+## Opt-in markers
+
+List the markers of `@RequiresOptIn` APIs that a target may use in `opt_in`:
+
+```python
+kotlin_library(
+    name = "server",
+    srcs = ["Server.kt"],
+    opt_in = ["kotlin.contracts.ExperimentalContracts"],
+)
+```
+
+`dx generate` writes it from `optIn(...)` and `-opt-in=` in the module's `build.gradle.kts`.
+It adds markers and keeps the ones you wrote.
+
 ## Dependencies
 
 ### Internal members
@@ -49,6 +64,10 @@ that `jvmMain` lacks.
 With both `src/commonTest` and `src/jvmTest`, `dx generate` writes one `kotlin_test`
 in `src/`. It holds them and the other JVM `*Test` source sets, as Gradle's
 `jvmTest` task does.
+
+A module whose `kotlin { }` block lists only targets such as `js` or `linuxX64` gets no
+Bazel target, because dx builds Kotlin for the JVM. `dx generate` names each module it
+skips. If a helper function or a plugin adds targets, dx builds the module.
 
 ### Third-party dependencies
 

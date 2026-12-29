@@ -449,6 +449,7 @@ func TestRandomLayouts(t *testing.T) {
 }
 
 func FuzzRandomLayouts(f *testing.F) {
+	f.Add(uint64(497))
 	f.Add(uint64(0))
 	f.Fuzz(func(t *testing.T, seed uint64) {
 		checkRandomLayout(t, rand.New(rand.NewPCG(19658, seed)), map[string]*config.Config{}, 0)

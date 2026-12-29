@@ -261,6 +261,9 @@ func generateTarget(args language.GenerateArgs, kinds map[string]rule.KindInfo, 
 		owned := old == nil || old.Attr("resources") == nil || common.IsOptionalGlob(old.Attr("resources"))
 		common.SetOwnedAttr(r, old, "resources", resources, common.IsOptionalGlob)
 		common.SetOwnedAttr(r, old, "copied_resources", copied, func(build.Expr) bool { return owned })
+		if r.Kind() == TestKind {
+			common.SetOwnedAttr(r, old, "data", fixtureData(args, target, rep), common.IsOptionalGlob)
+		}
 		var compatible build.Expr
 		if !target.on.any() {
 			compatible = target.on.value().BzlExpr()
@@ -310,6 +313,37 @@ func resourceAttrs(args language.GenerateArgs, target manifestTarget, rep common
 	return resources, rule.ExprFromValue(slices.Compact(copied))
 }
 
+func fixtureData(args language.GenerateArgs, target manifestTarget, rep common.Reporter) build.Expr {
+	var patterns []string
+	for _, folder := range target.fixtures() {
+		info, err := os.Stat(filepath.Join(args.Dir, folder))
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
+			common.FailRead(rep.Fail, languageName, args.Rel, folder, err)
+		case info.IsDir():
+			patterns = append(patterns, folder+"/**")
+		}
+	}
+	if len(patterns) == 0 {
+		return nil
+	}
+	slices.Sort(patterns)
+	return rule.ExprFromValue(rule.GlobValue{Patterns: slices.Compact(patterns), AllowEmpty: true})
+}
+
+func inTestFixtures(c *config.Config, file string) bool {
+	for dir := range common.Ancestors(path.Dir(file)) {
+		if target, ok := targetAt(c, dir); ok {
+			name := below(dir, file)
+			return target.kind == TestKind && slices.ContainsFunc(target.fixtures(), func(folder string) bool {
+				return name != folder && within(folder, name)
+			})
+		}
+	}
+	return false
+}
+
 func foreignSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, parsed parseCache, rep common.Reporter) map[string]bool {
 	owners := common.FileOwners(args, kinds)
 	scripts, flutter, written := make(map[string]bool), false, false
@@ -353,6 +387,7 @@ func foreignSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, 
 func init() {
 	common.RegisterLanguage(NewLanguage)
 	common.RegisterProjectFolders(targetFolders)
+	common.RegisterFixtureFolders(inTestFixtures)
 }
 
 func ownsEntry(r *rule.Rule, entries map[string]bool) bool {

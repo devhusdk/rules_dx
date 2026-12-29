@@ -54,6 +54,20 @@ func explains(node build.Expr) bool {
 	return false
 }
 
+func declaresToolchain(node build.Expr) bool {
+	call, ok := node.(*build.CallExpr)
+	if !ok {
+		return false
+	}
+	switch rule := call.X.(type) {
+	case *build.Ident:
+		return rule.Name == "toolchain"
+	case *build.DotExpr:
+		return rule.Name == "toolchain"
+	}
+	return false
+}
+
 func unexplained(name, text string) ([]int, error) {
 	file, err := build.Parse(name, []byte(text))
 	if err != nil {
@@ -73,7 +87,7 @@ func unexplained(name, text string) ([]int, error) {
 		if target.Name != "target_compatible_with" && !(topLevel && strings.ToUpper(target.Name) == target.Name) {
 			return
 		}
-		if explains(assign) || slices.ContainsFunc(stack, explains) {
+		if slices.ContainsFunc(stack, declaresToolchain) || explains(assign) || slices.ContainsFunc(stack, explains) {
 			return
 		}
 		start, _ := assign.Span()
@@ -139,6 +153,9 @@ func TestUnexplained(t *testing.T) {
 		{"incompatible", `x(target_compatible_with = select({"//a:b": [], "//conditions:default": ["@platforms//:incompatible"]}))`, []int{1}},
 		{"env", `x(target_compatible_with = only_on(["//core/env:linux_x86_64"]))`, []int{1}},
 		{"helper", `x(target_compatible_with = platform_constraints("linux_x86_64"))`, []int{1}},
+		{"toolchain", `toolchain(target_compatible_with = platform_constraints("linux_x86_64"))`, nil},
+		{"native toolchain", `native.toolchain(target_compatible_with = ["@platforms//os:linux"])`, nil},
+		{"toolchain prefix", `toolchain_test(target_compatible_with = ["@platforms//os:linux"])`, []int{1}},
 		{"constant", "_LINUX = [\"@platforms//os:linux\"]\nx(target_compatible_with = _LINUX)", []int{1}},
 		{"explained constant", "# Why: ELF only.\n_LINUX = [\"@platforms//os:linux\"]", nil},
 		{"explained attribute", "x(\n    name = \"a\",\n    # Why: ELF only.\n    target_compatible_with = [\"@platforms//os:linux\"],\n)", nil},

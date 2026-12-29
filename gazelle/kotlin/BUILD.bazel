@@ -11,6 +11,7 @@ package(default_visibility = ["//visibility:private"])
 go_library(
     name = "kotlin",
     srcs = [
+        "addedsources.go",
         "api.go",
         "doc.go",
         "lang.go",
@@ -121,6 +122,7 @@ go_test(
     name = "kotlin_test",
     size = "small",
     srcs = [
+        "addedsources_test.go",
         "api_test.go",
         "lang_test.go",
         "parser_test.go",

@@ -54,6 +54,7 @@ rust_test(
         "src/cobertura.rs",
         "src/cobertura_tests.rs",
         "src/functions.rs",
+        "src/functions_tests.rs",
         "src/go_build.rs",
         "src/go_build_tests.rs",
         "src/ignores.rs",

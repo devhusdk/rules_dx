@@ -1,0 +1,61 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_framework_types", "javascript_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_config", "typescript_library")
+
+javascript_library(
+    name = "package_json",
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+    deps = [":tsconfig"],
+)
+
+javascript_framework_types(
+    name = "framework_types",
+    data = [
+        "nuxt.config.ts",
+        "package.json",
+        "tsconfig.json",
+        "//app:types_srcs",
+        "//app/lib:types_srcs",
+        "//server/api:types_srcs",
+        "//shared:types_srcs",
+    ],
+    framework = "nuxt",
+    node_modules = "//:node_modules",
+    packages = [
+        "typescript",
+        "vue",
+    ],
+)
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    generated_types = ":framework_types",
+    visibility = ["//visibility:public"],
+    deps = [":node_modules/nuxt"],
+)
+
+typescript_config(
+    name = "server_tsconfig",
+    src = "framework_types.server.tsconfig.json",
+    generated_types = ":framework_types_server",
+    visibility = ["//visibility:public"],
+    deps = [":node_modules/nuxt"],
+)
+
+typescript_library(
+    name = "nuxt_config",
+    srcs = ["nuxt.config.ts"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

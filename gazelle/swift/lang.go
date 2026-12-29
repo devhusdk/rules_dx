@@ -90,6 +90,7 @@ func (l *swiftLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []reso
 func programImport(module string) string { return "program:" + module }
 
 func (l *swiftLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	defer common.KeepDeps(c, from, r)
 	if set, ok := raw.(common.ImportSet); ok && r.Kind() == TestKind {
 		provided := func(name string) bool {
 			return len(ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: languageName, Imp: name}, languageName)) > 0
@@ -260,6 +261,11 @@ func generateTarget(args language.GenerateArgs, kinds map[string]rule.KindInfo, 
 		owned := old == nil || old.Attr("resources") == nil || common.IsOptionalGlob(old.Attr("resources"))
 		common.SetOwnedAttr(r, old, "resources", resources, common.IsOptionalGlob)
 		common.SetOwnedAttr(r, old, "copied_resources", copied, func(build.Expr) bool { return owned })
+		var compatible build.Expr
+		if !target.on.any() {
+			compatible = target.on.value().BzlExpr()
+		}
+		common.SetOwnedAttr(r, old, "target_compatible_with", compatible, common.IsPlatformSelect)
 		module := ModuleName(target.name)
 		if r.Kind() == BinaryKind || r.Kind() == LibraryKind && module != ModuleName(r.Name()) {
 			r.SetAttr("module_name", module)

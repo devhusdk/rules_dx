@@ -22,18 +22,15 @@ RUST_CASES = [
     _rust_case(
         "matrix_rust_format_edition_2015",
         edition = "2015",
-        platforms = ["linux_x86_64"],
         generated = {"matrix/rustfmt_edition_2015.rs": _EDITION_GATE},
     ),
     _rust_case(
         "matrix_rust_format_edition_mismatch",
-        platforms = ["linux_x86_64"],
         generated = {"matrix/rustfmt_edition_mismatch.rs": _EDITION_GATE},
     ),
     _rust_case(
         "matrix_rust_format_modules",
         rewrites = True,
-        platforms = ["linux_x86_64"],
         generated = {
             "matrix/rustfmt_modules/src/lib.rs": "mod child;\nmod nested;\n#[path = \"renamed/impl.rs\"]\nmod renamed;\npub fn root( ){ }\n",
             "matrix/rustfmt_modules/src/child.rs": "pub fn child( ) {}\n",
@@ -45,7 +42,6 @@ RUST_CASES = [
     ),
     _rust_case(
         "matrix_rust_format_supporting_module",
-        platforms = ["linux_x86_64"],
         generated = {
             "core/quality/testdata/matrix/rustfmt_supporting/src/lib.rs": "mod child;\npub fn root( ){ }\n",
         },
@@ -56,7 +52,6 @@ RUST_CASES = [
     ),
     _rust_case(
         "matrix_rust_format_missing_module",
-        platforms = ["linux_x86_64"],
         generated = {
             "matrix/rustfmt_missing/src/lib.rs": "mod child;\npub fn root( ){ }\n",
         },

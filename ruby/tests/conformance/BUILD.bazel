@@ -26,6 +26,7 @@ ruby_library(
     tags = ["manual"],
 )
 
+# Why: Sorbet ships no Windows build.
 ruby_library(
     name = "type_dirty",
     testonly = True,

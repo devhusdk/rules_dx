@@ -130,6 +130,7 @@ E2E_FIRST_RUN_ENV = E2E_GAZELLE_ENV | {
 }
 
 E2E_CONSUMER_DEPS = [
+    "//cli/adopt:dx_adopt",
     "//cli/diff:dx_diff",
     "//cli/module_bazel:dx_module_bazel",
     "//cli/path:dx_path",
@@ -151,44 +152,20 @@ rust_library(
 )
 
 nested_bazel_test(
-    name = "e2e_consumer_test",
+    name = "e2e_source_test",
     size = "enormous",
     args = [
         "--exact",
         "tests::dx_check_passes_on_the_generated_consumer",
-    ] + select({
-        "@platforms//os:windows": ["tests::a_windows_link_drops_the_build_directory"],
-        "//conditions:default": [],
-    }),
-    crate = ":e2e_consumer_test_crate",
-    data = E2E_CONSUMER_DATA + E2E_GAZELLE_DATA,
-    env = E2E_CONSUMER_ENV | E2E_GAZELLE_ENV,
-    deps = E2E_CONSUMER_DEPS,
-)
-
-nested_bazel_test(
-    name = "e2e_phases_test",
-    size = "enormous",
-    args = [
-        "--exact",
         "tests::schemas_are_checked_without_a_setting",
         "tests::check_apply_settles_a_file_that_two_toml_tools_lay_out_differently",
         "tests::a_failed_validation_keeps_the_findings_and_fails_the_lint",
         "tests::coverage_counts_the_lines_of_a_linked_cc_library",
-    ],
-    crate = ":e2e_consumer_test_crate",
-    data = E2E_CONSUMER_DATA + E2E_GAZELLE_DATA,
-    env = E2E_CONSUMER_ENV | E2E_GAZELLE_ENV,
-    deps = E2E_CONSUMER_DEPS,
-)
-
-nested_bazel_test(
-    name = "e2e_rerun_test",
-    size = "enormous",
-    args = [
-        "--exact",
         "tests::an_edit_reruns_only_the_checks_of_the_file_and_of_its_dependents",
-    ],
+    ] + select({
+        "@platforms//os:windows": ["tests::a_windows_link_drops_the_build_directory"],
+        "//conditions:default": [],
+    }),
     crate = ":e2e_consumer_test_crate",
     data = E2E_CONSUMER_DATA + E2E_GAZELLE_DATA,
     env = E2E_CONSUMER_ENV | E2E_GAZELLE_ENV,
@@ -228,8 +205,7 @@ nested_bazel_test(
     size = "enormous",
     args = [
         "--exact",
-        "tests::a_fresh_project_passes_from_init_to_check",
-        "tests::generate_repairs_generated_files_that_no_longer_evaluate",
+        "tests::a_fresh_project_passes_from_init_to_check_and_repairs_a_stale_include",
     ],
     crate = ":e2e_consumer_test_crate",
     data = E2E_FIRST_RUN_DATA + E2E_GAZELLE_DATA,
@@ -678,22 +654,13 @@ rust_test(
 )
 
 rust_test(
-    name = "tool_policy_test",
-    srcs = ["tests/tool_policy_test.rs"],
-    data = [
-        "tool_policy.json",
-        "@dx_test_tags_sources//:files.json",
-        "@dx_test_tags_sources//:sources.json",
-    ],
+    name = "download_hash_test",
+    srcs = ["tests/download_hash_test.rs"],
+    data = ["@dx_test_tags_sources//:sources.json"],
     env = {
-        "DX_FILES_JSON": "$(rootpath @dx_test_tags_sources//:files.json)",
         "DX_SOURCES_JSON": "$(rootpath @dx_test_tags_sources//:sources.json)",
     },
-    deps = [
-        "//core/modules:dx_platforms",
-        "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
-    ],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 repos_tests(name = "repos_walk_test")
@@ -706,6 +673,7 @@ rust_test(
     data = [
         "check.sh",
         "disk_watch.sh",
+        "merge.sh",
         "remote_cache_rc.sh",
         "unchecked_commit.sh",
         "//.github:workflows",
@@ -795,6 +763,23 @@ rust_test(
 )
 
 rust_test(
+    name = "merge_test",
+    srcs = ["tests/merge_test.rs"],
+    data = ["merge.sh"],
+    env = {"DX_MERGE": "$(rootpath merge.sh)"},
+    # Why: the stand-ins for dx and gh are shell scripts, which Windows cannot start.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        "//cli/test_git:dx_test_git",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
     name = "unchecked_commit_test",
     srcs = ["tests/unchecked_commit_test.rs"],
     data = [
@@ -844,7 +829,6 @@ json_library(
     name = "json_files",
     srcs = [
         "root_flags.json",
-        "tool_policy.json",
     ],
 )
 
@@ -890,6 +874,11 @@ shell_binary(
 shell_binary(
     name = "remote_cache_rc_bin",
     srcs = ["remote_cache_rc.sh"],
+)
+
+shell_binary(
+    name = "merge",
+    srcs = ["merge.sh"],
 )
 
 shell_binary(

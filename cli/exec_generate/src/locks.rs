@@ -1,4 +1,7 @@
-use super::wiring::{Wiring, unread, with_warnings};
+use super::lock_stamp::{LockStamp, RESOLVER};
+use super::wiring::{
+    Wiring, lock_stamps, resolver_hub, unread, with_warnings, write_resolver_state,
+};
 use dx_adopt::{ResolverSet, SourceTree, UnlockedManifest};
 use dx_exec_core::common::Env;
 use dx_exec_reports::lock_tools;
@@ -7,6 +10,8 @@ use dx_plan::plan::generate_scope_visits;
 use dx_plan::resolve::ResolvedScope;
 use dx_process::root_lock::Tidiness;
 use dx_update::backend;
+use std::fs;
+use std::path::Path;
 
 pub(super) fn root_lock(
     request: &GenerateRequest,
@@ -118,10 +123,24 @@ pub(super) fn lock_sets(
                 && !root_lock_seeded(set, unlocked)
                 && generate_scope_visits(resolved, &set.dir)
         })
+        .map(|set| {
+            let checked = checked_files(env.workspace, set);
+            let before = checked.as_ref().and_then(|(lock, inputs)| {
+                lock_stamps(request, env, wiring).stamp(&RESOLVER, lock, inputs)
+            });
+            (set, checked, before)
+        })
+        .filter(|(_, _, before)| !before.as_ref().is_some_and(LockStamp::holds))
         .collect();
-    let mut resolvers: Vec<&str> = sets_2.iter().map(|set| set.resolver.as_str()).collect();
+    let mut resolvers: Vec<&str> = sets_2
+        .iter()
+        .map(|(set, _, _)| set.resolver.as_str())
+        .collect();
     resolvers.sort_unstable();
     resolvers.dedup();
+    if apply && !resolvers.is_empty() {
+        wiring.info(env.err, "preparing the lock tools with Bazel".to_owned());
+    }
     let readiness = lock_tools::ready(
         env.query_runner,
         env.runner,
@@ -130,7 +149,8 @@ pub(super) fn lock_sets(
         &run_env_3,
         &resolvers,
     );
-    for set in sets_2 {
+    for (set, checked, before) in sets_2 {
+        let said = wiring.notices.len();
         let launcher = match readiness.get(set.resolver.as_str()) {
             Some(&lock_tools::Resolver::Incompatible) => {
                 wiring.info(
@@ -169,11 +189,37 @@ pub(super) fn lock_sets(
         if launcher.is_some() {
             set_env.extend(lock_tools::launcher_env(workspace));
         }
-        let status = with_warnings(env, wiring, |env, sink| {
-            let mut set_env = set_env.clone();
-            set_env.extend(sink);
-            env.runner.run_quietly(&argv, env.workspace, &set_env)
-        });
+        let mut status = run_lock(env, wiring, &argv, &set_env);
+        let refused = status
+            .as_ref()
+            .is_ok_and(|status| status.code != Some(0i32));
+        if apply && refused && set.dir == "." {
+            let hub = resolver_hub(set.manifest);
+            let resolved_again = hub.map_or(Ok(false), |hub| {
+                let lock = hub.lock.as_deref().unwrap_or_default();
+                write_resolver_state(env, &head, hub, lock)
+            });
+            match resolved_again {
+                Ok(true) => status = run_lock(env, wiring, &argv, &set_env),
+                Ok(false) => {}
+                Err(detail) => {
+                    wiring.failed(
+                        env.err,
+                        format!("lock of {} not {done}: {detail}", set.name),
+                    );
+                    continue;
+                }
+            }
+        }
+        let accepted = status
+            .as_ref()
+            .is_ok_and(|status| status.code == Some(0i32));
+        if accepted
+            && wiring.notices.len() == said
+            && let (Some((lock, inputs)), Some(before)) = (checked, before)
+        {
+            lock_stamps(request, env, wiring).accept(&RESOLVER, &lock, inputs, before);
+        }
         match status {
             Ok(status) if status.code == Some(0i32) => {
                 if apply {
@@ -199,4 +245,43 @@ pub(super) fn lock_sets(
             ),
         }
     }
+}
+
+fn checked_files(workspace: &Path, set: &ResolverSet) -> Option<(String, Vec<String>)> {
+    let hub = dx_families::hub(set.ecosystem)?;
+    let beside = |name: &str| match set.dir.as_str() {
+        "." => name.to_owned(),
+        dir => format!("{dir}/{name}"),
+    };
+    let lock = beside(hub.lock.as_deref()?);
+    let mut inputs: Vec<String> = dx_adopt::lock_inputs(workspace, std::slice::from_ref(set))
+        .ok()?
+        .into_keys()
+        .collect();
+    let bytes = fs::read(workspace.join(&lock)).ok()?;
+    if let Ok(document) = serde_json::from_slice::<serde_json::Value>(&bytes) {
+        let recorded = document
+            .get("inputs")
+            .and_then(serde_json::Value::as_object);
+        inputs.extend(
+            recorded
+                .into_iter()
+                .flat_map(|found| found.keys())
+                .map(|name| beside(name)),
+        );
+    }
+    Some((lock, inputs))
+}
+
+fn run_lock(
+    env: &mut Env<'_>,
+    wiring: &mut Wiring<'_>,
+    argv: &[String],
+    set_env: &[(&str, &str)],
+) -> std::io::Result<dx_process::ChildStatus> {
+    with_warnings(env, wiring, |env, sink| {
+        let mut run_env = set_env.to_vec();
+        run_env.extend(sink);
+        env.runner.run_quietly(argv, env.workspace, &run_env)
+    })
 }

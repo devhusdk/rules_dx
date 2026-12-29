@@ -13,12 +13,85 @@
 		"url": "https://github.com/apple/swift-argument-parser",
 		"commit": "56a2bc5f22e05cce8d3dfddda6112bd7aca01141",
 		"languages": ["swift"],
+		"expect_findings": {
+			"tools": [
+				"actionlint",
+				"ast_grep",
+				"biome",
+				"buildifier",
+				"lychee",
+				"markdown_check",
+				"shellcheck",
+				"swiftc",
+				"swiftlint",
+				"typos",
+				"vale",
+				"yamllint",
+				"zizmor"
+			],
+			"reason": "problems in the Swift code, the scripts, the workflows and the documents, and lint suppressions without a reason"
+		},
 		"allow_warnings": "ToolInfo.swift has public types that do not say whether they are Sendable, and Package.swift allows the warnings"
 	},
 	{
 		"url": "https://github.com/axios/axios",
 		"commit": "c044b62edc4eca49a19928a12cd480d706054e9f",
 		"languages": ["javascript", "typescript"],
+		"expect_failed_builds": [
+			{
+				"target": "//docs/.vitepress:search_upstream",
+				"reason": "axios never type-checks docs/.vitepress, and search.mts imports tokenizeSearchText.js, which its strict root tsconfig.json refuses without allowJs"
+			},
+			{
+				"target": "//docs/.vitepress/theme:index_upstream",
+				"reason": "axios never type-checks its VitePress theme, which imports .vue files, a stylesheet and VitePress data modules that plain tsc cannot read"
+			},
+			{
+				"target": "//tests/module/cjs/tests/helpers:cjs_added_types_upstream",
+				"reason": "a typings fixture that the cjs module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
+			},
+			{
+				"target": "//tests/module/cjs/tests/helpers:cjs_fetch_types_upstream",
+				"reason": "a typings fixture that the cjs module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
+			},
+			{
+				"target": "//tests/module/cjs/tests/helpers:cjs_is_cancel_typing_upstream",
+				"reason": "a typings fixture that the cjs module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
+			},
+			{
+				"target": "//tests/module/esm/tests/helpers:declaration_consumer_upstream",
+				"reason": "a typings fixture that the esm module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
+			},
+			{
+				"target": "//tests/module/esm/tests/helpers:declaration_emit_upstream",
+				"reason": "a typings fixture that the esm module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
+			},
+			{
+				"target": "//tests/module/esm/tests/helpers:esm_added_types_upstream",
+				"reason": "a typings fixture that the esm module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
+			},
+			{
+				"target": "//tests/module/esm/tests/helpers:esm_fetch_types_upstream",
+				"reason": "a typings fixture that the esm module tests copy into a temporary project with the packed axios installed, so it does not compile where it is"
+			}
+		],
+		"expect_findings": {
+			"tools": [
+				"actionlint",
+				"ast_grep",
+				"biome",
+				"eslint",
+				"lychee",
+				"markdown_check",
+				"stylelint",
+				"tsc",
+				"typos",
+				"vale",
+				"yamllint",
+				"zizmor"
+			],
+			"reason": "axios lints with ESLint and Prettier only and type-checks its declaration files, not docs or tests"
+		},
 		"user_steps": [
 			{
 				"path": "tests/module/cjs/tests/helpers/BUILD.bazel",
@@ -34,11 +107,6 @@
 				"path": "tests/module/esm/tests/helpers/BUILD.bazel",
 				"line": "# gazelle:dx_ignore_import typescript tests/module/esm/tests/helpers/declarations/index",
 				"reason": "a test compiles declaration-emit.ts to declarations/index.d.ts, so the file is not in the repository"
-			},
-			{
-				"path": "tests/smoke/deno/tests/BUILD.bazel",
-				"line": "# gazelle:dx_ignore_import typescript @std/assert",
-				"reason": "Deno runs these tests, and deno.json declares @std/assert in place of a package.json"
 			},
 			{
 				"path": "tests/smoke/esm/tests/BUILD.bazel",
@@ -229,6 +297,10 @@
 		"url": "https://github.com/kikito/middleclass",
 		"commit": "359f0e2742f51ca77801b513ec91eb9029de8de4",
 		"languages": ["lua"],
+		"expect_findings": {
+			"tools": ["luals", "markdown_check", "selene", "typos"],
+			"reason": "problems in the Lua code, the specs and the documents"
+		},
 		"user_steps": [
 			{
 				"path": "spec/BUILD.bazel",
@@ -334,6 +406,20 @@
 		"url": "https://github.com/ninenines/cowboy",
 		"commit": "58363252df392d3b24fd680c01fd2994828a599f",
 		"languages": ["erlang"],
+		"expect_findings": {
+			"tools": [
+				"asciidoctor",
+				"checkmake",
+				"dialyzer",
+				"elvis",
+				"erlc",
+				"lychee",
+				"prettier",
+				"typos",
+				"zizmor"
+			],
+			"reason": "problems in the Erlang code, the Makefiles, the workflow, the documents and an HTML example, and eunit tests that Cowboy compiles without eunit"
+		},
 		"allow_warnings": "src/cowboy_http2.erl uses a variable bound inside a case, and erlang.mk compiles it with a warning",
 		"user_steps": [
 			{
@@ -564,7 +650,8 @@
 		"url": "https://github.com/square/okio",
 		"commit": "7cea8c87d5cbc27d682b7aff1066647935cd381c",
 		"languages": ["java", "kotlin"],
-		"accept_licenses": ["android-sdk-license"]
+		"accept_licenses": ["android-sdk-license"],
+		"allow_warnings": "okio's own Gradle build compiles these Kotlin sources with warnings, among them deprecated members it keeps for compatibility"
 	},
 	{
 		"url": "https://github.com/sveltejs/realworld",

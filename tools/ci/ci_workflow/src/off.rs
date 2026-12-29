@@ -162,6 +162,7 @@ fn inputs_off_by_default(document: &Value) -> BTreeSet<String> {
 
 enum Hosts {
     Chosen,
+    ChosenWithout(BTreeSet<String>),
     Listed(BTreeSet<String>),
 }
 
@@ -206,16 +207,20 @@ fn hosts_of(job: &Value) -> Result<Option<Hosts>, String> {
     if axis.is_none() && included.is_empty() {
         return Ok(None);
     }
-    let (Some(listed), Some(excluded)) = (axis.unwrap_or(Some(Vec::new())), entries("exclude")?)
-    else {
+    let Some(excluded) = entries("exclude")? else {
         return Ok(Some(Hosts::Chosen));
+    };
+    let excluded = named(&excluded);
+    let Some(listed) = axis.unwrap_or(Some(Vec::new())) else {
+        return Ok(Some(Hosts::ChosenWithout(
+            excluded.difference(&included).cloned().collect(),
+        )));
     };
     let mut hosts: BTreeSet<String> = listed
         .iter()
         .filter_map(Value::as_str)
         .map(str::to_owned)
         .collect();
-    let excluded = named(&excluded);
     hosts.retain(|host| !excluded.contains(host));
     hosts.extend(included);
     Ok(Some(Hosts::Listed(hosts)))
@@ -249,6 +254,19 @@ pub fn switched_off(workflows: &[Workflow], every_host: &[&str]) -> Result<Vec<V
                 None => {}
                 Some(Hosts::Chosen) => {
                     found.push(json!({"off": "host choice", "workflow": path, "job": job}));
+                }
+                Some(Hosts::ChosenWithout(excluded)) => {
+                    found.push(json!({"off": "host choice", "workflow": path, "job": job}));
+                    let missing: Vec<&str> = every_host
+                        .iter()
+                        .copied()
+                        .filter(|&host| excluded.contains(host))
+                        .collect();
+                    if !missing.is_empty() {
+                        found.push(
+                            json!({"off": "hosts", "workflow": path, "job": job, "hosts": missing}),
+                        );
+                    }
                 }
                 Some(Hosts::Listed(hosts)) => {
                     let missing: Vec<&str> = every_host

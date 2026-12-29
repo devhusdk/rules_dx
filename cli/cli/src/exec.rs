@@ -30,7 +30,6 @@ use std::path::Path;
 
 use dx_plan::args::{Command, Invocation};
 
-pub use dx_exec_core::audit_policy::AUDIT_TODAY_ENV;
 pub use dx_exec_core::common::{ActionTally, Env, print_actions};
 pub use dx_exec_core::failure::{
     cancel, install_panic_events, install_panic_hint, set_usage_command,
@@ -238,7 +237,11 @@ fn dispatch_command(invocation: &Invocation, mut env: Env<'_>) -> i32 {
     code
 }
 
-fn execute_adoption(invocation: &Invocation, env: Env<'_>) -> i32 {
+fn with_adopt_env<T>(
+    invocation: &Invocation,
+    env: Env<'_>,
+    run: impl FnOnce(AdoptEnv<'_>) -> T,
+) -> T {
     let Env {
         workspace,
         runner,
@@ -247,37 +250,40 @@ fn execute_adoption(invocation: &Invocation, env: Env<'_>) -> i32 {
         err,
         ..
     } = env;
-    let release_base = env::var(dx_module_bazel::RELEASE_BASE_ENV).ok();
-    dx_exec_adopt::execute_adoption(
-        invocation,
-        AdoptEnv {
-            err,
-            out,
-            query_runner,
-            refresh_ide: &|bazel: &str| {
-                ide_refresh::refresh(
-                    &Request {
-                        failed: Failed::Retry,
-                        program: bazel,
-                        query_runner,
-                        startup: &invocation.bazel_startup_options,
-                        tree: &SourceTree::changing(workspace),
-                        vars: runner.vars(),
-                    },
-                    &|_line| {},
-                )
-            },
-            registry: &|url: &str| {
-                dx_exec_update::registry_fetch(workspace, &invocation.bazel_head()).get(url)
-            },
-            release_base: release_base.as_deref(),
-            release_source: &|url: &str| {
-                dx_exec_update::release_fetch(workspace, &invocation.bazel_head(), url)
-            },
-            runner,
-            workspace,
+    let release_base = env::var(dx_env_vars::RELEASE_BASE_URL).ok();
+    run(AdoptEnv {
+        err,
+        out,
+        query_runner,
+        refresh_ide: &|bazel: &str| {
+            ide_refresh::refresh(
+                &Request {
+                    failed: Failed::Retry,
+                    program: bazel,
+                    query_runner,
+                    startup: &invocation.bazel_startup_options,
+                    tree: &SourceTree::changing(workspace),
+                    vars: runner.vars(),
+                },
+                &|_line| {},
+            )
         },
-    )
+        registry: &|url: &str| {
+            dx_exec_update::registry_fetch(workspace, &invocation.bazel_head()).get(url)
+        },
+        release_base: release_base.as_deref(),
+        release_source: &|url: &str| {
+            dx_exec_update::release_fetch(workspace, &invocation.bazel_head(), url)
+        },
+        runner,
+        workspace,
+    })
+}
+
+fn execute_adoption(invocation: &Invocation, env: Env<'_>) -> i32 {
+    with_adopt_env(invocation, env, |adopt| {
+        dx_exec_adopt::execute_adoption(invocation, adopt)
+    })
 }
 
 fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
@@ -310,13 +316,14 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
         }
         code
     };
+    let mut held = dx_exec_adopt::NextSteps::default();
     let adopted = dx_exec_check::relay_command(
         (init, INIT_FILES_PHASE),
         output,
         out,
         err,
         &mut |phase_out, phase_err| {
-            execute_adoption(
+            let (code, steps) = with_adopt_env(
                 invocation,
                 Env {
                     workspace,
@@ -334,7 +341,10 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
                     proc_root,
                     edit_commit_json,
                 },
-            )
+                |adopt| dx_exec_adopt::execute_init_holding_steps(invocation, adopt),
+            );
+            held = steps;
+            code
         },
     );
     match adopted {
@@ -437,7 +447,14 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     match dx_generate::sync(&root, SHIPPED_CONFIGS, &mut || {
         dx_adopt::detected(&changed_tree)
     }) {
-        Ok(_) => finish(out, imported),
+        Ok(_) => {
+            if imported == 0
+                && let Err(exit) = held.write(out, err)
+            {
+                return exit;
+            }
+            finish(out, imported)
+        }
         Err(error) => common::report_failure(
             output,
             out,

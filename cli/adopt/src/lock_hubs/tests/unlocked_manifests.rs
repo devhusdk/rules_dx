@@ -174,6 +174,15 @@ fn a_rockspec_without_its_lock_is_unlocked() {
 }
 
 #[test]
+fn a_cpanfile_that_requires_a_module_is_unlocked_without_a_snapshot() {
+    let manifest = manifest_of("cpan").expect("hub");
+    assert_eq!(
+        unlocked(&[(manifest, "requires 'Mojolicious', '9.0';\n")]),
+        [manifest]
+    );
+}
+
+#[test]
 fn an_unparsable_pubspec_is_unlocked_so_the_resolver_reports_it() {
     assert_eq!(
         unlocked(&[(expand("<pub:manifest>"), "dependencies: [\n")]),

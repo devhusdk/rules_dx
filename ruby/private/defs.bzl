@@ -7,7 +7,7 @@ load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:outputs.bzl", "dx_pick_kwargs")
 load("//core:platform_key.bzl", "only_on", "path_list_separator", "target_is_windows", "windows_os_attr")
-load("//core:wrapper.bzl", "dx_dict", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_list", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_dict", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_list", "dx_run_environment", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ruby/private:load_path.bzl", "ruby_load_path_toolchain", "ruby_program_srcs")
 load("//ruby/private/coverage:pins.bzl", "RUBY_BENCH_GEMS", "RUBY_BENCH_REPOSITORY", "RUBY_COVERAGE_GEMS", "RUBY_FUZZ_REPOSITORY", "gem_dir")
@@ -80,8 +80,9 @@ def ruby_coverage_lib_dirs(short_paths):
         dirs.append(found[0][:-len("/" + gem.entry)])
     return dirs
 
-def _ruby_test_rubyopt(ctx, environment, preload = []):
-    """Returns RUBYOPT with the test preloads required by path, so that a test with its own RUBYLIB finds them, then preload, then the options in environment."""
+def _ruby_test_rubyopt(ctx, upstream, preload = []):
+    """Returns RUBYOPT with the test preloads required by path, so that a test with its own RUBYLIB finds them, then preload, then the options of the target."""
+    environment = dx_run_environment(ctx, upstream[RunEnvironmentInfo]).environment
     paths = [file.short_path for file in ctx.files._ruby_test_preloads]
     options = ["-r" + (path if path.startswith("../") else "./" + path) for path in paths] + preload
     if environment.get("RUBYOPT"):
@@ -95,7 +96,7 @@ def _ruby_test_preload_environment(ctx, upstream):
     """Preloads the test files outside coverage; _ruby_test_coverage sets the environment under coverage."""
     if ctx.configuration.coverage_enabled:
         return []
-    rubyopt = _ruby_test_rubyopt(ctx, upstream[RunEnvironmentInfo].environment)
+    rubyopt = _ruby_test_rubyopt(ctx, upstream)
     return [_ruby_run_environment(upstream, {"RUBYOPT": rubyopt})]
 
 def _ruby_test_coverage(ctx, upstream):
@@ -104,7 +105,10 @@ def _ruby_test_coverage(ctx, upstream):
     mapper = ctx.file._ruby_coverage_paths
     sep = path_list_separator(target_is_windows(ctx))
     dirs = ruby_coverage_lib_dirs([f.short_path for f in gems]) + [mapper.short_path.rpartition("/")[0]]
-    rubyopt = _ruby_test_rubyopt(ctx, upstream[RunEnvironmentInfo].environment, ["-r" + mapper.basename.removesuffix(".rb")])
+    rubyopt = _ruby_test_rubyopt(ctx, upstream, ["-r" + mapper.basename.removesuffix(".rb")])
+    own_lib = dx_run_environment(ctx, None).environment.get("RUBYLIB")
+    if own_lib:
+        dirs.append(own_lib)
     return struct(
         instrumented = coverage_common.instrumented_files_info(
             ctx,
@@ -145,6 +149,7 @@ _ruby_forward_test = dx_executable_forward_rule(
         coverage_providers = _ruby_test_coverage,
         coverage_runfiles = _ruby_test_preload_runfiles,
         extra_providers = _ruby_test_preload_environment,
+        composed_env = ["RUBYLIB", "RUBYOPT"],
         validate = _ruby_test_validate,
     ),
 )

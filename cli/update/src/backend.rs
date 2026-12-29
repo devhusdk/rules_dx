@@ -54,14 +54,6 @@ const UV_HOST_ENV: [&str; 11] = [
 
 const UV_HOST_ENV_REASON: &str = "unset UV_INDEX_URL, UV_EXTRA_INDEX_URL, UV_DEFAULT_INDEX, UV_INDEX, UV_FIND_LINKS, UV_NO_INDEX, UV_INDEX_STRATEGY, UV_CONFIG_FILE, UV_EXCLUDE_NEWER, UV_INSECURE_HOST and UV_NO_BUILD_ISOLATION: uv reads them from the environment even with --no-config, and they change which packages resolve";
 
-pub const UV_BIN_VAR: &str = "DX_UV_BIN";
-
-pub const UV_PYTHON_VAR: &str = "DX_UV_PYTHON";
-
-pub const CARGO_BIN_VAR: &str = "DX_CARGO_BIN";
-
-pub const RUSTC_BIN_VAR: &str = "DX_RUSTC_BIN";
-
 const CARGO_BIN_WHAT: &str = "the hermetic cargo from the rules_dx toolchain";
 
 const RUSTC_BIN_WHAT: &str = "the hermetic rustc from the rules_dx toolchain";
@@ -452,7 +444,9 @@ pub const fn null_device(os: Os) -> &'static str {
 fn npm_env() -> Vec<(String, String)> {
     NPM_CONFIG_ENV
         .iter()
-        .map(|key| ((*key).to_owned(), null_device(Os::host()).to_owned()))
+        .map(|key| (*key, null_device(Os::host())))
+        .chain(PNPM_ENV)
+        .map(|(key, value)| (key.to_owned(), value.to_owned()))
         .collect()
 }
 
@@ -583,7 +577,7 @@ pub(crate) fn cargo_tools(
         name,
         closure.cargo.as_ref(),
         closure.cargo_detail.as_ref(),
-        CARGO_BIN_VAR,
+        dx_env_vars::CARGO_BIN,
         CARGO_BIN_WHAT,
         "cargo",
     )?;
@@ -591,7 +585,7 @@ pub(crate) fn cargo_tools(
         name,
         closure.rustc.as_ref(),
         closure.cargo_detail.as_ref(),
-        RUSTC_BIN_VAR,
+        dx_env_vars::RUSTC_BIN,
         RUSTC_BIN_WHAT,
         "cargo",
     )?;
@@ -625,6 +619,9 @@ fn configured_pnpm_argv(
 }
 
 const PNPM_TRUSTS_SYSTEM_CA: &str = "--node_options=--use-system-ca";
+
+// Why: the flag above reaches one node process. A pnpm that switches to the `packageManager` version runs as a child of it, which only inherits the environment.
+pub const PNPM_ENV: [(&str, &str); 1] = [("NODE_USE_SYSTEM_CA", "1")];
 
 #[inline]
 pub fn npm_repeer(
@@ -786,6 +783,19 @@ pub fn plan_swift_state(
         )?,
         dir: set.dir.clone(),
         env: Vec::new(),
+    })
+}
+
+#[inline]
+pub fn plan_cpan_state(
+    workspace: &Path,
+    set: &ResolvedSet,
+    head: &dx_process::BazelHead,
+) -> Result<DirRun, BackendError> {
+    Ok(DirRun {
+        argv: carton_argv(workspace, set, head, cpan::EMPTY_INSTALL_DIR, &["install"])?,
+        dir: set.dir.clone(),
+        env: carton_env(set)?,
     })
 }
 
@@ -1115,7 +1125,7 @@ pub fn uv_lock_argv(
         name,
         closure.uv.as_ref(),
         closure.uv_detail.as_ref(),
-        UV_BIN_VAR,
+        dx_env_vars::UV_BIN,
         UV_BIN_WHAT,
         "uv",
     )?;
@@ -1123,7 +1133,7 @@ pub fn uv_lock_argv(
         name,
         closure.python.as_ref(),
         closure.python_detail.as_ref(),
-        UV_PYTHON_VAR,
+        dx_env_vars::UV_PYTHON,
         UV_PYTHON_WHAT,
         "uv",
     )?;

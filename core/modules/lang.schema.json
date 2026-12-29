@@ -51,7 +51,39 @@
 					"from": { "type": "string", "minLength": 1 },
 					"references": { "$ref": "#/$defs/strings" },
 					"written": { "$ref": "#/$defs/strings" },
+					"tsconfig": { "type": "string", "minLength": 1 },
+					"scopes": {
+						"type": "object",
+						"minProperties": 1,
+						"additionalProperties": {
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["tsconfig", "declarations"],
+							"properties": {
+								"tsconfig": { "type": "string", "minLength": 1 },
+								"declarations": { "$ref": "#/$defs/strings" }
+							}
+						}
+					},
+					"aliases": {
+						"type": "object",
+						"minProperties": 1,
+						"additionalProperties": { "$ref": "#/$defs/strings" }
+					},
 					"types_packages": { "type": "boolean" }
+				}
+			}
+		},
+		"served_folders": {
+			"type": "array",
+			"minItems": 1,
+			"items": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["folder", "packages"],
+				"properties": {
+					"folder": { "type": "string", "minLength": 1 },
+					"packages": { "$ref": "#/$defs/strings" }
 				}
 			}
 		},

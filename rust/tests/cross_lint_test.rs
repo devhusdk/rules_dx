@@ -41,7 +41,7 @@ mod tests {
             .iter()
             .map(|pair| (pair.0.as_str(), pair.1.as_str()))
             .collect();
-        let linted_hosts = pairs
+        let mut linted_hosts: Vec<String> = pairs
             .iter()
             .filter(|pair| pair.0 == "DX_CLIPPY_LINTED")
             .flat_map(|pair| pair.1.split(' '))
@@ -49,16 +49,19 @@ mod tests {
             .filter(|(_, files)| !files.is_empty())
             .map(|(host, _)| host.to_owned())
             .collect();
+        linted_hosts.sort();
         let run = dx_testing::run(&binary, &[], &pairs).expect("the lint binary must start");
+        let mut verdicts: Vec<String> = run
+            .stderr
+            .lines()
+            .filter_map(|line| line.strip_prefix("clippy_findings: "))
+            .map(str::to_owned)
+            .collect();
+        verdicts.sort();
         Outcome {
             code: run.status.code(),
             linted_hosts,
-            verdicts: run
-                .stderr
-                .lines()
-                .filter_map(|line| line.strip_prefix("clippy_findings: "))
-                .map(str::to_owned)
-                .collect(),
+            verdicts,
         }
     }
 
@@ -130,11 +133,11 @@ mod tests {
                 0,
                 &["linux_arm64", "linux_x86_64", "macos_arm64"],
                 &[
-                    "windows_arm64: not linted, the target is incompatible with this host",
-                    "windows_x86_64: not linted, the target is incompatible with this host",
                     "linux_arm64: no findings",
                     "linux_x86_64: no findings",
                     "macos_arm64: no findings",
+                    "windows_arm64: not linted, the target is incompatible with this host",
+                    "windows_x86_64: not linted, the target is incompatible with this host",
                 ]
             )
         );

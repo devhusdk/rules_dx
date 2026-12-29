@@ -160,7 +160,7 @@ dx lint //proto/... -- --@rules_dx//config:buf_breaking_against=//proto:base.bin
 
 ## Fix BUILD deps
 
-`dx lint --apply` removes unused `deps` for Rust and C# (including NuGet packages), and `dx typecheck --apply` removes and adds them for Java, Kotlin and Scala. Tag a target `dx-keep` to leave it alone, for example if it loads a package by a computed name.
+`dx lint --apply` removes unused `deps` for Rust and C# (including NuGet packages), and `dx typecheck --apply` removes and adds them for Java, Kotlin and Scala. A JVM dependency that is also in `runtime_deps` is never reported. Tag a target `dx-keep` to leave it alone, for example if it loads a package by a computed name.
 
 ## Bazel options
 

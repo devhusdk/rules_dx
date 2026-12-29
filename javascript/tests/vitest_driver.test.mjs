@@ -60,6 +60,13 @@ function withoutParser(installed) {
 
 const cases = [
 	{
+		name: "gives the tests Vitest globals where the target asks for them",
+		files: { "a.test.js": 'test("global", () => {});\n' },
+		env: { DX_VITEST_GLOBALS: "1" },
+		status: 0,
+		xml: [/name="global"/],
+	},
+	{
 		name: "reports each test of a failing file",
 		files: { "a.test.js": passing, "b.test.js": failing },
 		status: 1,

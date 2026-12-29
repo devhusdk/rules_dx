@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/devhusdk/rules_dx/gazelle/common/broken"
 	ts "github.com/odvcencio/gotreesitter"
 )
 
@@ -20,6 +21,14 @@ type Tree struct {
 }
 
 func Parse(lang *ts.Language, content []byte) *Tree {
+	t := ParsePartial(lang, content)
+	if t.HasError {
+		broken.Note(content)
+	}
+	return t
+}
+
+func ParsePartial(lang *ts.Language, content []byte) *Tree {
 	t := &Tree{lang: lang, src: content}
 	tree, err := ts.NewParser(lang).Parse(content)
 	if err != nil || tree == nil {

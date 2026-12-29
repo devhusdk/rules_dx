@@ -1,8 +1,9 @@
 load("@dx_pins_data//:dx_ruby.bzl", "DATA")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//ruby:defs.bzl", "ruby_test")
 load("//ruby/private:gems.bzl", "native_gem_problems")
-load("//ruby/private:gems_repo.bzl", "executable_names", "has_native_extension", "installed_gems", "locked_gem")
+load("//ruby/private:gems_repo.bzl", "executable_names", "gemfile_entry", "has_native_extension", "installed_gems", "locked_gem")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
@@ -46,6 +47,66 @@ ruby_ri_docs_tests(
 portable_ruby_tests(
     name = "portable_ruby_test",
     size = "small",
+)
+
+ruby_test(
+    name = "rails_test_runner_test",
+    size = "small",
+    srcs = ["test/rails_test_runner_test.rb"],
+    data = [
+        "//ruby:rails_test_runner",
+        "//ruby/private:rules_dx_coverage_paths.rb",
+        "//ruby/private:rules_dx_no_tests.rb",
+        "//ruby/private:rules_dx_runfiles_paths.rb",
+    ],
+    env = {
+        "COVERAGE_PATHS": "$(rootpath //ruby/private:rules_dx_coverage_paths.rb)",
+        "NO_TESTS": "$(rootpath //ruby/private:rules_dx_no_tests.rb)",
+        "RUNFILES_PATHS": "$(rootpath //ruby/private:rules_dx_runfiles_paths.rb)",
+        "RUNNER": "$(rootpath //ruby:rails_test_runner)",
+    },
+    main = "test/rails_test_runner_test.rb",
+    deps = ["@gems//minitest"],
+)
+
+starlark_test(
+    name = "gemfile_entry_test",
+    size = "small",
+    checks = [
+        expect_equal(
+            case,
+            gemfile_entry({
+                "extra": {"gemfile": declared},
+                "name": "rack",
+                "version": "3.1.8",
+            }),
+            entry,
+        )
+        for case, declared, entry in [
+            (
+                "a gem of no group",
+                {},
+                "gem \"rack\", \"= 3.1.8\"",
+            ),
+            (
+                "groups and options stay, so that Bundler.require loads what it would",
+                {
+                    "groups": [
+                        "development",
+                        "test",
+                    ],
+                    "options": ["require: false"],
+                },
+                "gem \"rack\", \"= 3.1.8\", group: [\"development\", \"test\"], require: false",
+            ),
+            (
+                "a platforms block stays a block",
+                {"options": ["platforms :mri"]},
+                "platforms :mri do\ngem \"rack\", \"= 3.1.8\"\nend",
+            ),
+        ]
+    ],
+    mode = "unit",
 )
 
 starlark_test(
@@ -306,7 +367,6 @@ filegroup(
 no_build_paths_test(
     name = "bundle_install_paths_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
     targets = [":installed_gems"],
 )
 
@@ -357,7 +417,6 @@ ruby_missing_cc_toolchain_tests(
 ruby_gem_compiler_tests(
     name = "gem_compiler_test",
     size = "small",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 alias(
@@ -415,8 +474,8 @@ test_suite(
         "//ruby/tests/fixtures/native_gem:cross_gem_test",
         "//ruby/tests/fixtures/native_gem:gem_platform_test",
         "//ruby/tests/fixtures/native_gem:native_gem_test",
-        "//ruby/tests/fixtures/platform_gem:cross_gem_test",
         "//ruby/tests/fixtures/platform_gem:query_test",
+        "//ruby/tests/fixtures/platform_gem_cross:cross_gem_test",
         "//ruby/tests/fixtures/rspec:greeter_spec",
         "//ruby/tests/fixtures/rspec:greeter_spec_quality_test",
         "//ruby/tests/fixtures/rspec:realpath_stub_spec",

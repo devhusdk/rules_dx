@@ -5,10 +5,6 @@ mod tests {
     use std::fs;
     use std::os::unix::process::CommandExt as _;
     use std::process::Command;
-    use std::time::Duration;
-
-    const START: Duration = Duration::from_secs(30);
-    const STOP: Duration = Duration::from_secs(5);
 
     fn ending(name: &str) -> Command {
         let launcher = dx_testing::env_rootpath_ending("DX_ENDINGS", "endings.launcher/endings");
@@ -63,9 +59,9 @@ mod tests {
             .spawn()
             .unwrap_or_else(|error| panic!("start the launcher: {error}"));
         let group = launcher.id().cast_signed().saturating_neg();
-        let started = dx_test_wait::path_appears(&pid_file, START);
+        let started = dx_test_wait::path_appears(&pid_file, dx_test_wait::time_left());
         drop(signal(group, SIGTERM));
-        if dx_test_wait::child_exits(&mut launcher, STOP).is_err() {
+        if dx_test_wait::child_exits(&mut launcher, dx_test_wait::time_left()).is_err() {
             drop(signal(group, SIGKILL));
             let _unused = launcher
                 .wait()
@@ -77,7 +73,7 @@ mod tests {
         let pid: u32 = text
             .parse()
             .unwrap_or_else(|error| panic!("pid {text:?}: {error}"));
-        let gone = dx_test_wait::pid_gone(pid, STOP);
+        let gone = dx_test_wait::pid_gone(pid, dx_test_wait::time_left());
         if gone.is_err() {
             drop(signal(pid.cast_signed(), SIGKILL));
         }

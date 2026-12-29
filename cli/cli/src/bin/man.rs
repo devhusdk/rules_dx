@@ -1,3 +1,4 @@
+use core::fmt::Write as _;
 use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -25,6 +26,7 @@ fn run(requested: Option<PathBuf>) -> Result<(), DxError> {
     let buffer = match out.file_name().and_then(OsStr::to_str) {
         Some("command-flags.md") => args::command_reference().into_bytes(),
         Some("error-codes.md") => args::error_code_reference().into_bytes(),
+        Some("settings.md") => settings_reference().into_bytes(),
         _ => args::man_page()
             .map_err(|error| DxError::failure(format!("dx_man: render failed: {error}")))?,
     };
@@ -50,6 +52,33 @@ fn run(requested: Option<PathBuf>) -> Result<(), DxError> {
             &error,
         )
     })
+}
+
+const SETTINGS_INTRO: &str = "# Settings
+
+This page lists every place you can set something in dx, and which place wins.
+
+## Order
+
+A flag on the command line wins over an environment variable, which wins over a file.
+
+- Output mode: `--output`, then `DX_OUTPUT`.
+- Build mode: `--debug` or `--release`, then the `build_mode` of a deploy target, then the default of the command.
+- Remote cache address: `--remote_cache` after `--`, then your `.bazelrc` files. See [Use a remote cache](remote-cache.md).
+- dx version: `DX_VERSION`, then `single_version_override`, then `bazel_dep` in `MODULE.bazel`.
+
+Command flags are on [their own page](command-flags.md). Tool config files are in the [config reference](cli/commands/config.md).
+";
+
+fn settings_reference() -> String {
+    let mut page = String::from(SETTINGS_INTRO);
+    page.push_str("\n## Environment variables\n\n| Variable | What it does |\n| --- | --- |\n");
+    for var in dx_env_vars::ALL {
+        let _written = writeln!(page, "| `{}={}` | {} |", var.name, var.value, var.meaning);
+    }
+    page.push_str("\n## MODULE.bazel\n\n");
+    page.push_str(&dx_settings::reference());
+    page
 }
 
 #[cfg(test)]
@@ -80,6 +109,7 @@ mod tests {
         for (name, page) in [
             ("command-flags.md", args::command_reference()),
             ("error-codes.md", args::error_code_reference()),
+            ("settings.md", settings_reference()),
         ] {
             let out = dir.path().join(name);
             run(Some(out.clone())).expect("write the page");

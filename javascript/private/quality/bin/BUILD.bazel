@@ -18,6 +18,7 @@ exports_files(
         "eslint.mjs",
         "eslint_hooks.mjs",
         "eslint_rules.mjs",
+        "eslint_serve.mjs",
         "graphql_eslint.mjs",
         "mdx_component_meta.mjs",
         "mdx_tsc.mjs",
@@ -41,6 +42,7 @@ js_library(
     srcs = [
         "eslint.mjs",
         "eslint_hooks.mjs",
+        "eslint_serve.mjs",
     ],
     data = ["eslint_packages.json"],
     visibility = ["//javascript/tests:__pkg__"],
@@ -104,6 +106,7 @@ js_binary(
     data = [
         "eslint_hooks.mjs",
         "eslint_packages.json",
+        "eslint_serve.mjs",
         ":eslint_packages",
     ],
     entry_point = "eslint.mjs",

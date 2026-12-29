@@ -243,6 +243,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		l.fail(common.InPackage(args.Rel), "%v", resolveErr)
 		return language.GenerateResult{}
 	}
+	prefetchFacts(args.Config.RepoRoot)
 	sources := newCrateSources(func(name string) ([]byte, error) {
 		return os.ReadFile(filepath.Join(args.Config.RepoRoot, filepath.FromSlash(name)))
 	})
@@ -709,7 +710,7 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 	}
 	root := path.Join(args.Rel, manifest.build.path)
 	if common.Excluded(args.Config, root) {
-		if script := existingRuleForRoot(args.File, scriptKind, manifest.build.path); script != nil {
+		if script := existingRuleForRoot(args.File, scriptKind, manifest.build.path); script != nil && common.IsFile(args.Config, root) {
 			linkScript(result.Imports, script.Name())
 		}
 		return
@@ -1086,7 +1087,7 @@ func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
 		merged.platform[constraint] = gate(deps)
 	}
 	for _, sel := range hand.selects {
-		if left := dropFromSelect(sel, in(gated)); left != nil {
+		if left := dropFromSelect(sel, func(dep string) bool { return in(gated)(dep) || c.policy.removed != nil && c.policy.removed(dep) }); left != nil {
 			merged.selects = append(merged.selects, left)
 		}
 	}
@@ -1098,7 +1099,7 @@ func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
 		}
 	}
 	for _, item := range hand.items {
-		if !in(listed)(item.Value) && (missingCall || c.policy.owned.stays(item)) && !slices.Contains(c.policy.replaced, item.Value) {
+		if !in(listed)(item.Value) && (missingCall || c.policy.owned.stays(item)) && !c.policy.gone(item) && !slices.Contains(c.policy.replaced, item.Value) {
 			extra = append(extra, spell([]string{item.Value}, listed)...)
 		}
 	}
@@ -1275,6 +1276,10 @@ func looseItems(sel bzl.Expr) map[*bzl.StringExpr]bool {
 		return list
 	})
 	return loose
+}
+
+func (d cargoDeps) gone(item *bzl.StringExpr) bool {
+	return d.removed != nil && !rule.ShouldKeep(item) && d.removed(item.Value)
 }
 
 func dropFromSelect(sel bzl.Expr, drop func(string) bool) (left bzl.Expr) {

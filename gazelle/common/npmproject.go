@@ -218,18 +218,19 @@ func (s *JestSetup) Apply(r *rule.Rule) {
 
 func NearestTSConfig(c *config.Config, rel string) string {
 	dir, ok := NearestDir(c, rel, tsConfigName)
-	if project, found, err := NearestTypesProject(c, rel); err == nil && found && (!ok || len(project.Dir) > len(dir)) {
-		dir, ok = project.Dir, true
+	name := "tsconfig"
+	if project, found, err := NearestTypesProject(c, rel); err == nil && found && (!ok || len(project.Dir) >= len(dir)) {
+		dir, ok, name = project.Dir, true, project.configName(c, rel)
 	}
 	switch {
 	case !ok:
 		return ""
-	case dir == "":
+	case dir == "" && name == "tsconfig":
 		return RootTSConfig
 	case dir == rel:
-		return ":tsconfig"
+		return ":" + name
 	}
-	return "//" + dir + ":tsconfig"
+	return "//" + dir + ":" + name
 }
 
 func TSConfigDeps(c *config.Config, rel string) ([]string, error) {
@@ -239,7 +240,16 @@ func TSConfigDeps(c *config.Config, rel string) ([]string, error) {
 func TSConfigDepsOf(c *config.Config, rel, name string) ([]string, error) {
 	var out []string
 	file := filepath.Join(c.RepoRoot, filepath.FromSlash(rel), name)
-	if err := addTSConfigParents(c, rel, file, map[string]bool{file: true}, &out); err != nil {
+	doc, err := readTSConfig(c, file)
+	if err != nil {
+		return nil, err
+	}
+	start, solution := file, ""
+	if doc.source != "" {
+		start, solution = filepath.Join(filepath.Dir(file), doc.source), file
+	}
+	err = addTSConfigParents(c, rel, start, solution, map[string]bool{start: true}, &out)
+	if err != nil {
 		return nil, err
 	}
 	for _, name := range slices.Concat(tsPathsFor(c).typeNames(), AmbientTSTypes(c)) {
@@ -255,7 +265,7 @@ func TSConfigDepsOf(c *config.Config, rel, name string) ([]string, error) {
 	return out, nil
 }
 
-func addTSConfigParents(c *config.Config, rel, file string, seen map[string]bool, out *[]string) error {
+func addTSConfigParents(c *config.Config, rel, file, solution string, seen map[string]bool, out *[]string) error {
 	doc, err := readTSConfig(c, file)
 	if err != nil {
 		return err
@@ -293,12 +303,12 @@ func addTSConfigParents(c *config.Config, rel, file string, seen map[string]bool
 			continue
 		}
 		seen[abs] = true
-		if path.Base(parent) == tsConfigName {
+		if path.Base(parent) == tsConfigName && abs != solution {
 			add(label.New("", packageDir(parent), "tsconfig"))
 			continue
 		}
 		add(label.New("", packageDir(parent), path.Base(parent)))
-		if parentErr := addTSConfigParents(c, rel, abs, seen, out); parentErr != nil {
+		if parentErr := addTSConfigParents(c, rel, abs, solution, seen, out); parentErr != nil {
 			return parentErr
 		}
 	}

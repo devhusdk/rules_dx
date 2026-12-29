@@ -1,48 +1,57 @@
 Upstream: aran/rules_dart#23
 Why: the summary analyzer reports `prefer_relative_imports` for a `package:` import of a library of the same package in another target; the linter asks for the path of the imported file, which a summary does not have, so the analyzer refused the whole target and `dx check` said its results are incomplete
 
-diff --git a/dart/private/sdk_source_repo.bzl b/dart/private/sdk_source_repo.bzl
+--- a/README.md
++++ b/README.md
+@@ -2209,9 +2209,6 @@
+   `final` or `sealed` itself (`subtype_of_base_is_not_base_final_or_sealed` and
+   its relatives). The summary analyzer finds those classes and fails with the
+   error the analyzer would have reported.
+-- **`prefer_relative_imports` in a package split across targets.** The lint
+-  doesn't fire for a `package:` import of the same package's file in another
+-  target. With the lint on, the summary analyzer finds those imports and fails.
+ - **Context messages.** A diagnostic's context message that points into a
+   dependency ("'x' refers to a public property", "the error is in the field
+   initializer of 'E'") loses its location or is left out. The diagnostic itself
 --- a/dart/private/sdk_source_repo.bzl
 +++ b/dart/private/sdk_source_repo.bzl
-@@ -302,6 +302,7 @@
-     "context.dart",
-     "doc_imports.dart",
+@@ -425,6 +425,7 @@
      "guards.dart",
+     "library_plugins.dart",
+     "plugins.dart",
 +    "relative_imports.dart",
      "report.dart",
+     "sarif.dart",
      "summarize.dart",
- ]
-diff --git a/dart/private/tools/BUILD.bazel b/dart/private/tools/BUILD.bazel
 --- a/dart/private/tools/BUILD.bazel
 +++ b/dart/private/tools/BUILD.bazel
-@@ -622,6 +622,7 @@
-     "summary_analyzer/context.dart",
-     "summary_analyzer/doc_imports.dart",
+@@ -733,6 +733,7 @@
      "summary_analyzer/guards.dart",
+     "summary_analyzer/library_plugins.dart",
+     "summary_analyzer/plugins.dart",
 +    "summary_analyzer/relative_imports.dart",
      "summary_analyzer/report.dart",
+     "summary_analyzer/sarif.dart",
      "summary_analyzer/summarize.dart",
- ]
-diff --git a/dart/private/tools/summary_analyzer/analyze.dart b/dart/private/tools/summary_analyzer/analyze.dart
 --- a/dart/private/tools/summary_analyzer/analyze.dart
 +++ b/dart/private/tools/summary_analyzer/analyze.dart
-@@ -13,6 +13,7 @@
- import 'package:analyzer/src/analysis_options/analysis_options_parser.dart';
+@@ -16,6 +16,7 @@
+ import 'package:analyzer/src/dart/analysis/byte_store.dart';
  import 'package:analyzer/src/dart/analysis/driver_based_analysis_context.dart';
  import 'package:analyzer/src/generated/engine.dart';
 +import 'package:analyzer/src/lint/registry.dart';
  import 'package:analyzer/src/manifest/manifest_validator.dart';
  import 'package:analyzer/src/pubspec/pubspec_validator.dart';
  import 'package:analyzer/src/summary/package_bundle_reader.dart';
-@@ -26,6 +27,7 @@
- import 'context.dart';
- import 'doc_imports.dart';
+@@ -31,6 +32,7 @@
  import 'guards.dart';
+ import 'library_plugins.dart';
+ import 'plugins.dart';
 +import 'relative_imports.dart';
  import 'report.dart';
+ import 'sarif.dart';
  
- var _rulesRegistered = false;
-@@ -53,6 +55,9 @@
+@@ -59,6 +61,9 @@
    }
    if (!_rulesRegistered) {
      registerLintRules();
@@ -52,7 +61,6 @@ diff --git a/dart/private/tools/summary_analyzer/analyze.dart b/dart/private/too
      _rulesRegistered = true;
    }
    final exceptions = ExceptionRecorder();
-diff --git a/dart/private/tools/summary_analyzer/guards.dart b/dart/private/tools/summary_analyzer/guards.dart
 --- a/dart/private/tools/summary_analyzer/guards.dart
 +++ b/dart/private/tools/summary_analyzer/guards.dart
 @@ -18,7 +18,6 @@
@@ -126,7 +134,6 @@ diff --git a/dart/private/tools/summary_analyzer/guards.dart b/dart/private/tool
  // --- comment_references ------------------------------------------------------
  //
  // The analyzer resolves a doc comment's references against the libraries its
-diff --git a/dart/private/tools/summary_analyzer/relative_imports.dart b/dart/private/tools/summary_analyzer/relative_imports.dart
 --- /dev/null
 +++ b/dart/private/tools/summary_analyzer/relative_imports.dart
 @@ -0,0 +1,48 @@
@@ -178,10 +185,9 @@ diff --git a/dart/private/tools/summary_analyzer/relative_imports.dart b/dart/pr
 +    }
 +  }
 +}
-diff --git a/dart/private/tools/summary_analyzer_test.dart b/dart/private/tools/summary_analyzer_test.dart
 --- a/dart/private/tools/summary_analyzer_test.dart
 +++ b/dart/private/tools/summary_analyzer_test.dart
-@@ -430,35 +430,44 @@
+@@ -452,35 +452,44 @@
      );
    });
  
@@ -234,28 +240,14 @@ diff --git a/dart/private/tools/summary_analyzer_test.dart b/dart/private/tools/
        ),
      );
    });
-diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -252,7 +252,7 @@
+@@ -254,7 +254,7 @@
  
- Nothing in the SDK reads bundles: the SDK's analyzer has no build mode, and `package:analyzer` exposes bundles only under `src/`. The summary analyzer (`dart/private/tools/summary_analyzer.dart`) is built per SDK release by `dart_analyzer_source`, on that release's `pkg/analyzer`, `pkg/linter` and `pkg/_fe_analyzer_shared` from its tag archive, unmodified, with their pub dependencies from `@ext_pub_deps`, as `dart_kernel_source` builds the outline stripper. It prints what `dart analyze --fatal-infos` prints, validates pubspecs, options files and Android manifests as the server does, and runs as a singleplex persistent worker with a fresh context collection per request. A summary action fails when its bundle lacks a library it was asked for, which the analyzer otherwise skips silently.
+ Nothing in the SDK reads bundles: the SDK's analyzer has no build mode, and `package:analyzer` exposes bundles only under `src/`. The summary analyzer (`dart/private/tools/summary_analyzer.dart`) is built per SDK release by `dart_analyzer_source`, on that release's `pkg/analyzer`, `pkg/linter` and `pkg/_fe_analyzer_shared` from its tag archive, unmodified, with their pub dependencies from `@ext_pub_deps`, as `dart_kernel_source` builds the outline stripper. It reports what `dart analyze --fatal-infos` reports, validates pubspecs, options files and Android manifests as the server does, and runs as a singleplex persistent worker with a fresh context collection per request. A summary action fails when its bundle lacks a library it was asked for, which the analyzer otherwise skips silently.
  
--The analyzer answers differently against bundles in known places, and the tool fails the action wherever it can tell: an exception from analysis, or one the analyzer catches and logs (a lint rule's); the `base`/`final` subtype check, which gives up without the supertype's offset, re-decided on the element model; and `prefer_relative_imports`, which needs an imported file's path, for same-package imports from a bundle. Analyzer plugins and `fix_data.yaml` validation live in the analysis server and are refused. Context messages that point into a dependency lose their location; the diagnostic is unchanged. `dart fix` stays on the SDK's server, from source.
-+The analyzer answers differently against bundles in known places, and the tool fails the action wherever it can tell: an exception from analysis, or one the analyzer catches and logs (a lint rule's); and the `base`/`final` subtype check, which gives up without the supertype's offset, re-decided on the element model. The linter's `prefer_relative_imports` needs an imported file's path, so the tool registers its own subclass of the rule, which decides from the URI for an import from a bundle. Analyzer plugins and `fix_data.yaml` validation live in the analysis server and are refused. Context messages that point into a dependency lose their location; the diagnostic is unchanged. `dart fix` stays on the SDK's server, from source.
+-The analyzer answers differently against bundles in known places, and the tool fails the action wherever it can tell: an exception from analysis, or one the analyzer catches and logs (a lint rule's); the `base`/`final` subtype check, which gives up without the supertype's offset, re-decided on the element model; and `prefer_relative_imports`, which needs an imported file's path, for same-package imports from a bundle. `fix_data.yaml` validation lives in the analysis server and is refused. Context messages that point into a dependency lose their location; the diagnostic is unchanged. `dart fix` stays on the SDK's server, from source.
++The analyzer answers differently against bundles in known places, and the tool fails the action wherever it can tell: an exception from analysis, or one the analyzer catches and logs (a lint rule's); and the `base`/`final` subtype check, which gives up without the supertype's offset, re-decided on the element model. The linter's `prefer_relative_imports` needs an imported file's path, so the tool registers its own subclass of the rule, which decides from the URI for an import from a bundle. `fix_data.yaml` validation lives in the analysis server and is refused. Context messages that point into a dependency lose their location; the diagnostic is unchanged. `dart fix` stays on the SDK's server, from source.
  
- ### Command-Line Defines
+ An analysis of another rule set's own runs the same way: an aspect calls `summary_analysis_inputs` (`//dart:utils.bzl`), the function `dart_analyze` stages its own analysis with, for a target's own files, the staged project, the SDK summary and the dependencies' summaries, and runs a program built on `@rules_dart//dart:analyzer` that builds its context with `@rules_dart//dart/analysis` (`package:rules_dart_analysis/summary_context.dart`), the code the summary analyzer builds its own with. A summary is read only by the analyzer that wrote it, so the program takes `package:analyzer` from the toolchain of the SDK in use, never from pub, and an element it reads from a summary has what the bundle holds: no doc comment and no offset. `summary_analysis_inputs` returns why the inputs cannot be had (summaries off, no analyzer for the SDK, a dependency without summaries) rather than failing, so the aspect decides.
  
-diff --git a/README.md b/README.md
---- a/README.md
-+++ b/README.md
-@@ -2030,9 +2030,6 @@
-   `final` or `sealed` itself (`subtype_of_base_is_not_base_final_or_sealed` and
-   its relatives). The summary analyzer finds those classes and fails with the
-   error the analyzer would have reported.
--- **`prefer_relative_imports` in a package split across targets.** The lint
--  doesn't fire for a `package:` import of the same package's file in another
--  target. With the lint on, the summary analyzer finds those imports and fails.
- - **Context messages.** A diagnostic's context message that points into a
-   dependency ("'x' refers to a public property", "the error is in the field
-   initializer of 'E'") loses its location or is left out. The diagnostic itself

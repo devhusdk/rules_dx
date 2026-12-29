@@ -22,10 +22,26 @@ _CRATE_URL = "https://static.crates.io/crates/{name}/{name}-{version}.crate"
 
 _RUNTIME_ENV = {"BUNDLE_FROZEN": "true"}
 
+def _direct_gems(packages):
+    return [package for package in packages if "gemfile" in package.get("extra", {})]
+
+def gemfile_entry(package):
+    """Returns the Gemfile text of one gem the workspace Gemfile names, with its groups and options."""
+    declared = package["extra"]["gemfile"]
+    options = declared.get("options", [])
+    blocks = [option for option in options if option.startswith(("platforms ", "platform "))]
+    arguments = ["\"%s\"" % package["name"], "\"= %s\"" % package["version"]]
+    if "groups" in declared:
+        arguments.append("group: [%s]" % ", ".join([repr(group) for group in declared["groups"]]))
+    arguments += [option for option in options if option not in blocks]
+    text = "gem " + ", ".join(arguments)
+    for block in reversed(blocks):
+        text = "%s do\n%s\nend" % (block, text)
+    return text
+
 def _gemfile(packages):
     lines = ["source \"%s\"" % _REMOTE.rstrip("/"), ""]
-    for package in packages:
-        lines.append("gem \"%s\", \"= %s\"" % (package["name"], package["version"]))
+    lines += [gemfile_entry(package) for package in _direct_gems(packages)]
     return "\n".join(lines) + "\n"
 
 def locked_gem(package, host, from_source = False):
@@ -67,7 +83,7 @@ def _gemfile_lock(packages, installed):
             lines.append("      %s (%s)" % (dep, deps[dep]) if deps[dep] else "      " + dep)
     platforms = sorted({gem.platform: True for _, gem in builds if gem.platform}.keys())
     lines += ["", "PLATFORMS", "  ruby"] + ["  " + platform for platform in platforms] + ["", "DEPENDENCIES"]
-    for package in packages:
+    for package in _direct_gems(packages):
         lines.append("  %s (= %s)" % (package["name"], package["version"]))
     lines += ["", "CHECKSUMS"]
     for package, gem in builds:
@@ -144,6 +160,8 @@ def _ruby_gems_impl(rctx):
     lock = json.decode(rctx.attr.lock)
     packages = sorted(lock["packages"], key = lambda package: package["name"])
     name = rctx.original_name
+    if packages and not _direct_gems(packages):
+        fail("the lock of hub %s marks no gem of its Gemfile; run `dx update --apply` to write it again" % name)
     bundler = "bundler-" + _BUNDLER["version"]
     downloads = {bundler: _download(_BUNDLER, bundler)}
     host = host_cell(rctx)

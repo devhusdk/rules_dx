@@ -6,7 +6,7 @@ use super::{
 
 const PERL_PINS: &str = include_str!("../../../../perl/pins.json");
 
-const EMPTY_INSTALL_DIR: &str = " rm -rf \"$PERL_CARTON_PATH\" &&";
+pub(super) const EMPTY_INSTALL_DIR: &str = " rm -rf \"$PERL_CARTON_PATH\" &&";
 
 pub(crate) const REUSE_OR_EMPTY_INSTALL_DIR: &str = r#" if [ -f "$PERL_CARTON_PATH/dx.cpanfile" ] && cmp -s cpanfile.snapshot "$PERL_CARTON_PATH/dx.snapshot" && ! grep -Fqxv -f cpanfile "$PERL_CARTON_PATH/dx.cpanfile"; then rm "$PERL_CARTON_PATH/dx.cpanfile"; else rm -rf "$PERL_CARTON_PATH"; fi &&"#;
 

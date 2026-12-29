@@ -212,6 +212,8 @@ dx.tools(
 )
 ```
 
+Every environment variable and tag attribute is also listed under [Settings](https://devhusdk.github.io/rules_dx/docs/settings.html).
+
 Without tags, every language found runs its default tools. Only the root module's tags count, including `include()`d files. Write plain calls with literal values; unknown names fail with file and line.
 
 ### dx.settings

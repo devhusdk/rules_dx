@@ -1,8 +1,8 @@
 use super::{abs, no_head, ws};
 use crate::backend::{
-    BackendError, BackendPlan, CheckPlan, Request, UV_BIN_VAR, UV_BIN_WHAT, UV_HOST_ENV,
-    UV_HOST_ENV_REASON, UV_PYTHON_VAR, UV_PYTHON_WHAT, UvClosure, check_configured,
-    host_env_refusal, plan_configured, plan_configured_bazel_lock,
+    BackendError, BackendPlan, CheckPlan, Request, UV_BIN_WHAT, UV_HOST_ENV, UV_HOST_ENV_REASON,
+    UV_PYTHON_WHAT, UvClosure, check_configured, host_env_refusal, plan_configured,
+    plan_configured_bazel_lock,
 };
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
 use dx_process::BazelHead;
@@ -132,14 +132,14 @@ fn configured_uv_plans_apply_the_per_package_build_settings() {
 fn configured_uv_without_a_pinned_closure_is_unavailable() {
     let set = configured_set("apps/frontend");
     let cases = [
-        (UvClosure::default(), UV_BIN_VAR, UV_BIN_WHAT),
+        (UvClosure::default(), dx_env_vars::UV_BIN, UV_BIN_WHAT),
         (
             UvClosure {
                 uv: Some("uv".to_owned()),
                 python: Some(abs("python3")),
                 ..UvClosure::default()
             },
-            UV_BIN_VAR,
+            dx_env_vars::UV_BIN,
             UV_BIN_WHAT,
         ),
         (
@@ -148,7 +148,7 @@ fn configured_uv_without_a_pinned_closure_is_unavailable() {
                 python: None,
                 ..UvClosure::default()
             },
-            UV_PYTHON_VAR,
+            dx_env_vars::UV_PYTHON,
             UV_PYTHON_WHAT,
         ),
         (
@@ -157,7 +157,7 @@ fn configured_uv_without_a_pinned_closure_is_unavailable() {
                 python: Some("python3".to_owned()),
                 ..UvClosure::default()
             },
-            UV_PYTHON_VAR,
+            dx_env_vars::UV_PYTHON,
             UV_PYTHON_WHAT,
         ),
     ];

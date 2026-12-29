@@ -501,10 +501,7 @@ mod tests {
     fn buf_format_refuses_output_that_deletes_source_text() {
         for (input, output) in [
             ("enum E { A 0; }", "enum E {\n  A;\n}\n"),
-            (
-                "message A { int32 = 2; }",
-                "message A {\n  int32;\n}\n",
-            ),
+            ("message A { int32 = 2; }", "message A {\n  int32;\n}\n"),
             ("message A { @@@ }", "message A {}\n"),
         ] {
             let error = parse_buf_format(

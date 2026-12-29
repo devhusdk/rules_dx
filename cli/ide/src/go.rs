@@ -19,6 +19,7 @@ pub(crate) const PLUGIN: Plugin = Plugin {
     name: "go",
     needs: Needs::Languages(&["go"]),
     commands: &[("go", "gopackagesdriver")],
+    targets: &[],
     outputs: &[WRAPPER],
     write,
 };

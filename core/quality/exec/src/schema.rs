@@ -73,6 +73,7 @@ pub struct Command {
     pub resolve_program: bool,
     pub runfiles: Runfiles,
     pub scrub: Vec<String>,
+    pub serve: bool,
     pub short_tmp: bool,
     pub sort_json: bool,
 }
@@ -631,11 +632,15 @@ impl Command {
             scrub: texts(field(doc, "scrub")?, "scrub")?,
             resolve_args: texts(field(doc, "resolve_args")?, "resolve_args")?,
             resolve_program: flag(field(doc, "resolve_program")?, "resolve_program")?,
+            serve: doc
+                .get("serve")
+                .map_or(Ok(false), |serve| flag(serve, "serve"))?,
         })
     }
 
     fn to_value(&self) -> Value {
-        document(vec![
+        let served = self.serve.then_some(("serve", Value::Bool(true)));
+        let mut fields = vec![
             ("argv", string_array(&self.argv)),
             (
                 "argv_limit",
@@ -662,7 +667,9 @@ impl Command {
             ("sort_json", Value::Bool(self.sort_json)),
             ("resolve_args", string_array(&self.resolve_args)),
             ("resolve_program", Value::Bool(self.resolve_program)),
-        ])
+        ];
+        fields.extend(served);
+        document(fields)
     }
 }
 

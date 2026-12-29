@@ -4,12 +4,13 @@ mod fixture;
 mod tests {
     use crate::fixture::{
         BAZEL, DIRECTIVE, FINISHED, Fixture, assert_fails, columns, fixture, report_of, rerun_step,
-        step, step_of,
+        step, step_of, until_hung,
     };
     use core::time::Duration;
     use dx_testing::{read_json, shell_script};
     use outside_repos::{ExpectFindings, FailedBuild, FailedTest, UserMove, UserStep};
     use serde_json::{Value, json};
+    use std::path::PathBuf;
 
     const FINDING: &str = r#"{"event":"diagnostic","severity":"warning","tool":"ruff","message":"unused import","path":"greeter.py","correlation":"check/lint"}"#;
 
@@ -343,6 +344,69 @@ mod tests {
     }
 
     #[test]
+    fn a_check_passes_over_the_named_targets_only() {
+        let failure = |target: &str| {
+            json!({"event": "build_failure", "target": target, "category": "action_failed"})
+                .to_string()
+        };
+        let named = failure("//:cli");
+        let other = failure("//:lib");
+        let red = r#"{"event":"error","code":"bazel_failed","message":"Bazel build failed"}"#;
+        let lint = LINT.replace("\"results_complete\":true", "\"results_complete\":false");
+        let finished = RED.replace("\"results_complete\":true", "\"results_complete\":false");
+        for (lines, want) in [
+            (vec![FINDING, &named, red, &lint, &finished], None),
+            (
+                vec![FINDING, &named, &other, red, &lint, &finished],
+                Some("does not name a failure: build_failure: //:lib"),
+            ),
+            (vec![FINDING, &lint, &finished], Some("incomplete")),
+        ] {
+            let mut fixture = fixture("outside-check-past", &only("check", &lines, 1));
+            fixture.repo.expect_findings = Some(expect("finds an import"));
+            fixture.repo.expect_failed_builds = vec![FailedBuild {
+                target: "//:cli".to_owned(),
+                reason: "imports a file the project does not have".to_owned(),
+            }];
+            let report = report_of(&fixture);
+            if let Some(want) = want {
+                assert_fails(&report, "check", want);
+                continue;
+            }
+            assert_eq!(step_of(&report, "check"), rerun_step("check"), "{report}");
+        }
+    }
+
+    #[test]
+    fn a_baseline_and_a_fix_pass_over_the_named_targets() {
+        let named =
+            json!({"event": "build_failure", "target": "//:cli", "category": "action_failed"})
+                .to_string();
+        let red = r#"{"event":"error","code":"bazel_failed","message":"Bazel build failed"}"#;
+        let finished = RED.replace("\"results_complete\":true", "\"results_complete\":false");
+        let refused = json!({"event": "change", "path": "a.md", "effect": "refused", "reason": "incomplete_collection"})
+            .to_string();
+        let held =
+            json!({"event": "change", "path": "a.md", "effect": "refused", "reason": "conflict"})
+                .to_string();
+        let lint = LINT.replace("\"results_complete\":true", "\"results_complete\":false");
+        for (change, want) in [(&refused, None), (&held, Some("did not write a fix"))] {
+            let lines = [FINDING, &named, change, red, &lint, &finished];
+            let mut fixture = fixture("outside-fix-past", &only("check", &lines, 1));
+            fixture.repo.expect_findings = Some(expect("finds an import"));
+            fixture.repo.expect_failed_builds = vec![FailedBuild {
+                target: "//:cli".to_owned(),
+                reason: "imports a file the project does not have".to_owned(),
+            }];
+            let report = report_of(&fixture);
+            match want {
+                Some(want) => assert_fails(&report, "check", want),
+                None => assert_eq!(step_of(&report, "check"), rerun_step("check"), "{report}"),
+            }
+        }
+    }
+
+    #[test]
     fn a_build_without_a_target_fails() {
         let skipped = |labels: &[&str]| {
             json!({"event": "notice", "code": "targets_skipped", "message": "skipped", "skipped": [{"labels": labels}]})
@@ -384,8 +448,9 @@ mod tests {
     fn a_repository_has_one_time_limit_for_all_steps() {
         let mut fixture = fixture(
             "outside-budget",
-            "[ \"$1\" != generate ] || exec sleep 600\n",
+            "[ \"$1\" != generate ] || { : > \"${0%/*}/hung\"; exec sleep 600; }\n",
         );
+        fixture.runner.wait = until_hung;
         fixture.runner.repo_timeout = Duration::from_secs(5);
         assert_fails(
             &report_of(&fixture),
@@ -544,12 +609,21 @@ mod tests {
         assert_fails(&report, "user_steps", "dx does not ask for the user step");
     }
 
+    fn until_dumped(server_dirs: &[PathBuf]) {
+        for dir in server_dirs {
+            dx_test_wait::path_appears(&dir.join("jvm.out"), dx_test_wait::time_left())
+                .expect("the server dumps");
+        }
+    }
+
     #[test]
     fn a_step_that_times_out_keeps_the_dump_of_its_bazel_server() {
         let mut fixture = fixture(
             "outside-hang",
-            "if [ \"$1\" = generate ]; then\nbase=$HOME/.cache/bazel/user/base\nmkdir -p \"$base/server\"\necho $$ > \"$base/server/server.pid.txt\"\ntrap 'echo threads >> \"$base/server/jvm.out\"' QUIT\nwhile :; do sleep 1; done\nfi\n",
+            "if [ \"$1\" = generate ]; then\nbase=$HOME/.cache/bazel/user/base\nmkdir -p \"$base/server\"\necho $$ > \"$base/server/server.pid.txt\"\ntrap 'echo threads > \"$base/jvm.tmp\" && mv \"$base/jvm.tmp\" \"$base/server/jvm.out\"' QUIT\n: > \"${0%/*}/hung\"\nwhile :; do sleep 600 & wait $!; done\nfi\n",
         );
+        fixture.runner.wait = until_hung;
+        fixture.runner.settle = until_dumped;
         fixture.runner.step_timeout = Duration::from_secs(5);
         let report = report_of(&fixture);
         assert_fails(&report, "generate", "timed out");
@@ -576,6 +650,8 @@ mod tests {
         let test_app = failure("//app:greeter_test_app");
         let deploy_jar = failure("//app:greeter_deploy.jar");
         let unknown = failure("//app:absent_upstream");
+        let consequence = json!({"event": "build_failure", "target": "//app:absent", "category": "target_not_built"})
+            .to_string();
         let allowed = |count: u32| {
             format!("[ \"$(grep -c 'warnings_as_errors = False' app/BUILD.bazel)\" -lt {count} ]")
         };
@@ -583,7 +659,7 @@ mod tests {
         let both = format!(
             "if {}; then\n{}elif {}; then\n{}fi\n",
             allowed(1),
-            fails(&[&greeter, asks, RED]),
+            fails(&[&greeter, &consequence, asks, RED]),
             allowed(2),
             fails(&[&second, asks, RED]),
         );
@@ -635,7 +711,11 @@ mod tests {
             (vec![&*asked, other, RED], "exit 1", "no route"),
             (vec![&*asked, wiring, RED], "exit 1", "cannot edit"),
             (vec![&*asked], "exit 1", "before command_finished"),
-            (vec![&*asked], "exec sleep 600", "timed out"),
+            (
+                vec![&*asked],
+                ": > \"${0%/*}/hung\"; exec sleep 600",
+                "timed out",
+            ),
         ] {
             let mut fixture = with_user_step(
                 "outside-first",
@@ -644,6 +724,7 @@ mod tests {
                     lines.join("\n")
                 ),
             );
+            fixture.runner.wait = until_hung;
             fixture.runner.step_timeout = Duration::from_secs(5);
             let report = report_of(&fixture);
             assert_fails(&report, "user_steps", want);

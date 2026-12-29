@@ -9,6 +9,7 @@ mod merge;
 mod projects;
 mod sbt;
 mod scala;
+mod settings;
 
 use dx_import::{Imported, Request};
 use dx_lock::{Error, RESOLVER_TIMEOUT, Scratch};
@@ -57,10 +58,13 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
         .filter(|file| sbt::is_project(file))
         .collect();
     let mut projects = maven_projects(&tools.maven, &request.root, &maven)?;
+    projects.sort_by_key(|project| project.file.matches('/').count());
     projects.extend(builds::projects(&tools.gradle, &request.root, &gradle)?);
     projects.extend(builds::projects(&tools.sbt, &request.root, &sbt)?);
+    let attributes = settings::apply(&mut projects, &settings::private_values());
     let android = android::targets(&request.root, &projects)?;
     let mut imported = merge::imported(Output { projects }, existing.as_deref())?;
+    imported.attributes = attributes;
     imported.files = android.files;
     imported.unmoved.extend(android.unmoved);
     Ok(imported)

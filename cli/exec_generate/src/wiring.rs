@@ -18,18 +18,25 @@ use std::io;
 use std::io::Write;
 use std::path::Path;
 
-use crate::pnpm_stamp::PnpmStamp;
+use crate::lock_stamp::{LockStamp, LockStamps, PNPM, UV};
 
 #[derive(Default)]
 pub(super) struct Wiring<'tree> {
     pub(super) failed: bool,
     pub(super) notices: Vec<dx_output::NoticeEvent>,
     pub(super) pending: bool,
+    stamps: Option<LockStamps>,
     unread_manifest: Option<Location>,
     writes_to: Option<&'tree SourceTree>,
 }
 
 impl<'tree> Wiring<'tree> {
+    pub(super) fn record_accepted_locks(&mut self) {
+        if let Some(stamps) = &mut self.stamps {
+            stamps.record_accepted();
+        }
+    }
+
     pub(super) fn writing(tree: &'tree SourceTree) -> Self {
         Self {
             writes_to: Some(tree),
@@ -240,7 +247,16 @@ fn wire_stale_uv_locks(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mu
         })
         .cloned()
         .collect();
-    if locks.is_empty() {
+    let stale: Vec<_> = locks
+        .into_iter()
+        .map(|lock| {
+            let manifests = set_manifests(env, &lock);
+            let before = lock_stamps(request, env, wiring).stamp(&UV, &lock, &manifests);
+            (lock, manifests, before)
+        })
+        .filter(|(_, _, before)| !before.as_ref().is_some_and(LockStamp::holds))
+        .collect();
+    if stale.is_empty() {
         return;
     }
     let closure = uv_tools::configured_uv_closure(
@@ -250,9 +266,27 @@ fn wire_stale_uv_locks(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mu
         &request.bazel_startup_options,
         false,
     );
-    for lock in locks {
+    for (lock, manifests, before) in stale {
+        let said = wiring.notices.len();
         check_uv_lock(request.applies(), env, wiring, &closure, &lock);
+        if let Some(before) = before.filter(|_| wiring.notices.len() == said) {
+            lock_stamps(request, env, wiring).accept(&UV, &lock, manifests, before);
+        }
     }
+}
+
+pub(super) fn lock_stamps<'held>(
+    request: &GenerateRequest,
+    env: &Env<'_>,
+    wiring: &'held mut Wiring<'_>,
+) -> &'held mut LockStamps {
+    wiring.stamps.get_or_insert_with(|| {
+        LockStamps::new(
+            env.workspace,
+            &[&request.bazel_startup_options, &request.bazel_options],
+            env.runner.vars(),
+        )
+    })
 }
 
 pub(super) fn check_uv_lock(
@@ -353,19 +387,15 @@ pub(super) fn check_pnpm_lock(
         .parent()
         .and_then(Path::to_str)
         .unwrap_or_default();
-    let manifests = pnpm_manifests(env, lock);
-    let asked = [
-        request.bazel_startup_options.join("\0"),
-        request.bazel_options.join("\0"),
-    ];
-    let stamp = PnpmStamp::new(env.workspace, lock, &manifests, &asked, env.runner.vars());
-    if stamp.as_ref().is_some_and(PnpmStamp::holds) {
+    let manifests = set_manifests(env, lock);
+    let before = lock_stamps(request, env, wiring).stamp(&PNPM, lock, &manifests);
+    if before.as_ref().is_some_and(LockStamp::holds) {
         return;
     }
     match pnpm_lock_matches(request, env, dir) {
         Ok(true) => {
-            if let Some(stamp) = stamp {
-                stamp.record();
+            if let Some(before) = before {
+                lock_stamps(request, env, wiring).accept(&PNPM, lock, manifests, before);
             }
         }
         Ok(false) if request.applies() => seed_pnpm_lock(request, env, wiring, dir, lock),
@@ -377,7 +407,7 @@ pub(super) fn check_pnpm_lock(
     }
 }
 
-fn pnpm_manifests(env: &Env<'_>, lock: &str) -> Vec<String> {
+fn set_manifests(env: &Env<'_>, lock: &str) -> Vec<String> {
     let Ok(Some(registry)) = env.tree.dependency_sets() else {
         return Vec::new();
     };
@@ -387,7 +417,10 @@ fn pnpm_manifests(env: &Env<'_>, lock: &str) -> Vec<String> {
         .filter(|set| set.locks.first().is_some_and(|first| first == lock))
         .flat_map(|set| {
             let members = dependency_sets::locked_members(env.workspace, set);
-            set.manifests.iter().cloned().chain(members.unwrap_or_default())
+            set.manifests
+                .iter()
+                .cloned()
+                .chain(members.unwrap_or_default())
         })
         .collect()
 }
@@ -412,7 +445,7 @@ fn pnpm_lock_matches(request: &GenerateRequest, env: &Env<'_>, dir: &str) -> Res
         layout != PnpmLayout::Own,
         &command,
     );
-    match env.runner.run(&argv, env.workspace, &[]) {
+    match env.runner.run(&argv, env.workspace, &backend::PNPM_ENV) {
         Ok(status) if status.code == Some(0i32) => Ok(true),
         Ok(status) if status.code == Some(1i32) => Ok(false),
         Ok(status) => Err(format!(
@@ -625,6 +658,24 @@ pub(super) fn wire_pnpm_settings(
     }
 }
 
+fn written_lines(edits: &[dx_adopt::ModuleEdit]) -> Vec<String> {
+    let dir = format!("{}/", dx_adopt::user_patches::DIR);
+    let (patches, rest): (Vec<_>, Vec<_>) = edits.iter().partition(|edit| {
+        edit.path.starts_with(&dir)
+            && Path::new(&edit.path)
+                .extension()
+                .is_some_and(|extension| extension == "patch")
+    });
+    let mut lines: Vec<String> = rest
+        .iter()
+        .map(|edit| format!("wrote {}", edit.path))
+        .collect();
+    if !patches.is_empty() {
+        lines.push(format!("wrote {} patch files to {dir}", patches.len()));
+    }
+    lines
+}
+
 pub(super) fn wire_user_patches(
     workspace: &Path,
     apply: bool,
@@ -646,8 +697,8 @@ pub(super) fn wire_user_patches(
             wiring.failed(err, format!("rules_dx patches not wired: {error}"));
             return;
         }
-        for edit in &plan.edits {
-            wiring.info(err, format!("wrote {}", edit.path));
+        for line in written_lines(&plan.edits) {
+            wiring.info(err, line);
         }
     } else {
         for edit in &plan.edits {
@@ -721,9 +772,7 @@ pub(super) fn seed_resolver_lock(
         );
         return;
     }
-    if hub.ecosystem == Ecosystem::SwiftPm.name()
-        && let Err(detail) = pick_swift_versions(env, &head, hub, lock)
-    {
+    if let Err(detail) = write_resolver_state(env, &head, hub, lock) {
         wiring.failed(env.err, format!("{lock} not written: {detail}"));
         return;
     }
@@ -782,22 +831,36 @@ fn root_set(hub: &dx_families::Hub, ecosystem: Ecosystem, lock: &str) -> Resolve
     }
 }
 
-fn pick_swift_versions(
+pub(super) fn write_resolver_state(
     env: &Env<'_>,
     head: &dx_process::BazelHead,
     hub: &dx_families::Hub,
     lock: &str,
-) -> Result<(), String> {
-    let set = root_set(hub, Ecosystem::SwiftPm, lock);
-    let run =
-        backend::plan_swift_state(env.workspace, &set, head).map_err(|error| error.coded())?;
-    match env.runner.run(&run.argv, env.workspace, &[]) {
-        Ok(status) if status.code == Some(0i32) => Ok(()),
+) -> Result<bool, String> {
+    let (ecosystem, tool) = match hub.ecosystem.as_str() {
+        name if name == Ecosystem::SwiftPm.name() => (Ecosystem::SwiftPm, "swift package resolve"),
+        name if name == Ecosystem::Cpan.name() => (Ecosystem::Cpan, "carton install"),
+        _ => return Ok(false),
+    };
+    let set = root_set(hub, ecosystem, lock);
+    let run = if ecosystem == Ecosystem::Cpan {
+        backend::plan_cpan_state(env.workspace, &set, head)
+    } else {
+        backend::plan_swift_state(env.workspace, &set, head)
+    }
+    .map_err(|error| error.coded())?;
+    let pairs: Vec<(&str, &str)> = run
+        .env
+        .iter()
+        .map(|pair| (pair.0.as_str(), pair.1.as_str()))
+        .collect();
+    match env.runner.run(&run.argv, env.workspace, &pairs) {
+        Ok(status) if status.code == Some(0i32) => Ok(true),
         Ok(status) => Err(format!(
-            "swift package resolve exited {}; fix this, then run dx generate --apply again",
+            "{tool} exited {}; fix this, then run dx generate --apply again",
             lock_tools::exit_text(status.code)
         )),
-        Err(error) => Err(format!("swift package resolve: {error}")),
+        Err(error) => Err(format!("{tool}: {error}")),
     }
 }
 
@@ -922,7 +985,7 @@ pub(super) fn seed_pnpm_lock(
         wiring,
         lock,
         "pnpm install",
-        env.runner.run(&argv, env.workspace, &[]),
+        env.runner.run(&argv, env.workspace, &backend::PNPM_ENV),
     );
 }
 

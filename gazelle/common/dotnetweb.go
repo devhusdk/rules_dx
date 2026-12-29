@@ -40,7 +40,8 @@ type dotnetProject struct {
 		Name string `xml:"Name,attr"`
 	} `xml:"Sdk"`
 	Properties []struct {
-		OutputType string `xml:"OutputType"`
+		OutputType    string `xml:"OutputType"`
+		RootNamespace string `xml:"RootNamespace"`
 	} `xml:"PropertyGroup"`
 	Items []struct {
 		References []projectInclude `xml:"ProjectReference"`
@@ -91,7 +92,7 @@ func (p dotnetProject) linked(dir string) []string {
 	return out
 }
 
-func (p dotnetProject) web() bool {
+func (p dotnetProject) webProgram() bool {
 	isWeb := func(sdk string) bool {
 		name, _, _ := strings.Cut(sdk, "/")
 		return strings.EqualFold(strings.TrimSpace(name), webSDK)
@@ -104,6 +105,10 @@ func (p dotnetProject) web() bool {
 			return true
 		}
 	}
+	return false
+}
+
+func (p dotnetProject) web() bool {
 	for _, item := range p.Items {
 		for _, framework := range item.Frameworks {
 			if strings.EqualFold(framework.Include, aspNetCoreApp) {
@@ -111,7 +116,7 @@ func (p dotnetProject) web() bool {
 			}
 		}
 	}
-	return false
+	return p.webProgram()
 }
 
 type dotnetSettings struct {
@@ -155,7 +160,7 @@ func (p dotnetProject) program() bool {
 		output = cmp.Or(strings.TrimSpace(group.OutputType), output)
 	}
 	if output == "" {
-		return p.web()
+		return p.webProgram()
 	}
 	return strings.EqualFold(output, "Exe") || strings.EqualFold(output, "WinExe")
 }

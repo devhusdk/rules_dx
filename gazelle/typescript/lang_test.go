@@ -91,6 +91,34 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 	}
 }
 
+func TestGenerateSkipsSourcesThatDenoRuns(t *testing.T) {
+	cases := []struct {
+		name   string
+		files  map[string]string
+		target int
+	}{
+		{"beside", map[string]string{"pkg/demo/deno.json": "{}\n"}, 0},
+		{"above", map[string]string{"package.json": "{}\n", "pkg/deno.jsonc": "{}\n"}, 0},
+		{"with a manifest beside", map[string]string{"pkg/demo/deno.json": "{}\n", "pkg/demo/package.json": "{}\n"}, 1},
+		{"with a nearer manifest", map[string]string{"deno.json": "{}\n", "pkg/package.json": "{}\n"}, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.files["pkg/demo/app.ts"] = "export const total = 1;\n"
+			result := generateFixture(t, tc.files, []string{"app.ts"})
+			libraries := 0
+			for _, r := range result.Gen {
+				if r.Kind() == libraryKind {
+					libraries++
+				}
+			}
+			if libraries != tc.target {
+				t.Fatalf("libraries = %d in %v, want %d", libraries, declNames(result), tc.target)
+			}
+		})
+	}
+}
+
 func TestGenerateRelativeStdlibCollision(t *testing.T) {
 	result := generateFixture(t, map[string]string{
 		"pkg/demo/util.ts": "export const add = (a: number, b: number) => a + b;\n",
@@ -1415,4 +1443,70 @@ func TestGenerateAsksToMoveTheCompiledCopyOfAMisnamedTest(t *testing.T) {
 		RegularFiles: []string{"app.spec.js", "app.spec.ts"},
 	})
 	fixture.WantErrors(t, l.Errors(), "git mv pkg/demo/app.spec.ts pkg/demo/app.test.ts", "git mv pkg/demo/app.spec.js pkg/demo/app.test.js")
+}
+
+func TestGenerateSpecTestsOnlyWhereTheProjectSaysSo(t *testing.T) {
+	const manifest = "{\"devDependencies\": {\"vitest\": \"5.1.2\"}}\n"
+	const solution = "{\"files\": [], \"references\": [{\"path\": \"./tsconfig.app.json\"}, {\"path\": \"./tsconfig.spec.json\"}]}\n"
+	const globals = "{\"compilerOptions\": {\"types\": [\"vitest/globals\"]}, \"include\": [\"**/*.spec.ts\"]}\n"
+	workspace := func(builder string) string {
+		return "{\"projects\": {\"app\": {\"root\": \"\", \"architect\": {\"test\": {\"builder\": \"" + builder + "\"}}}}}\n"
+	}
+	cases := []struct {
+		name             string
+		files            map[string]string
+		angular, globals bool
+		tsconfig, want   string
+	}{
+		{name: "angular unit test builder", files: map[string]string{"angular.json": workspace("@angular/build:unit-test")}, angular: true},
+		{name: "vitest globals in the spec tsconfig", files: map[string]string{"tsconfig.json": solution, "tsconfig.app.json": "{}\n", "tsconfig.spec.json": globals}, globals: true, tsconfig: "//:tsconfig_spec"},
+		{name: "karma builder", files: map[string]string{"angular.json": workspace("@angular/build:karma")}, want: "git mv pkg/demo/app.spec.ts pkg/demo/app.test.ts"},
+		{name: "plain project", want: "git mv pkg/demo/app.spec.ts pkg/demo/app.test.ts"},
+	}
+	for _, tc := range cases {
+		files := map[string]string{"package.json": manifest, "tsconfig.json": "{}\n", "pkg/demo/app.spec.ts": "export const x = 1;\n"}
+		maps.Copy(files, tc.files)
+		args := fixture.Args(t, "pkg/demo", files, []string{"app.spec.ts"})
+		l := newLang()
+		result := l.GenerateRules(args)
+		if tc.want != "" {
+			fixture.WantErrors(t, l.Errors(), tc.want)
+			continue
+		}
+		if len(l.Errors()) != 0 || len(result.Gen) != 1 {
+			t.Errorf("%s: errors = %v, rules = %v", tc.name, l.Errors(), declNames(result))
+			continue
+		}
+		r := result.Gen[0]
+		if r.Kind() != testKind || (r.Attr("angular") != nil) != tc.angular || (r.Attr("globals") != nil) != tc.globals || r.AttrString("tsconfig") != tc.tsconfig && tc.tsconfig != "" {
+			t.Errorf("%s: %s angular = %v, globals = %v, tsconfig = %q", tc.name, r.Kind(), r.Attr("angular") != nil, r.Attr("globals") != nil, r.AttrString("tsconfig"))
+		}
+	}
+}
+
+func TestGenerateDropsTheSpecConfigWithItsSource(t *testing.T) {
+	args := fixture.Args(t, "pkg/demo", map[string]string{
+		"package.json":         "{\"devDependencies\": {\"vitest\": \"5.1.2\"}}\n",
+		"tsconfig.json":        "{}\n",
+		"pkg/demo/app.test.ts": "export const x = 1;\n",
+	}, []string{"app.test.ts"})
+	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(`typescript_config(name = "tsconfig_spec", src = "tsconfig.spec.json", visibility = ["//visibility:public"])
+
+typescript_test(name = "app_test", srcs = ["app.test.ts"], globals = True, runner = "vitest", tsconfig = ":tsconfig_spec")
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args.File = file
+	l := newLang()
+	result := l.GenerateRules(args)
+	if len(l.Errors()) != 0 {
+		t.Fatalf("errors = %v", l.Errors())
+	}
+	merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, typescriptKinds, nil)
+	for _, r := range file.Rules {
+		if r.Name() == "tsconfig_spec" || r.Attr("globals") != nil || r.AttrString("tsconfig") == ":tsconfig_spec" {
+			t.Errorf("%s %s kept the gone spec config: globals = %v, tsconfig = %q", r.Kind(), r.Name(), r.Attr("globals") != nil, r.AttrString("tsconfig"))
+		}
+	}
 }

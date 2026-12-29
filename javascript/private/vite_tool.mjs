@@ -20,6 +20,7 @@ const NEUTRAL_SCOPE = {
 };
 
 process.env.ASTRO_TELEMETRY_DISABLED = "1";
+process.env.NUXT_TELEMETRY_DISABLED = "1";
 process.env.NO_COLOR = "1";
 process.env.FORCE_COLOR = "0";
 
@@ -523,10 +524,52 @@ function serveNext(args) {
 	createRequire(bin)(bin);
 }
 
+function pointIntoCopy(copy, generated) {
+	const quoted = /(["'])([^"'\n]*)\1/g;
+	const files = generated
+		.flatMap((dir) =>
+			fs.readdirSync(dir, { recursive: true, withFileTypes: true }),
+		)
+		.filter((entry) => entry.isFile())
+		.map((entry) => path.join(entry.parentPath, entry.name));
+	for (const file of files) {
+		const text = fs.readFileSync(file, "utf8");
+		const rewritten = text.replace(quoted, (match, quote, value) => {
+			const inBin = toPosix(value).includes(BIN.slice(1))
+				? pathInBin(toPosix(path.resolve(path.dirname(file), value)))
+				: undefined;
+			if (inBin === undefined) {
+				return match;
+			}
+			const target = path.join(copy, inBin);
+			const relative = toPosix(path.relative(path.dirname(file), target));
+			return `${quote}${relative.startsWith(".") ? relative : `./${relative}`}${quote}`;
+		});
+		if (rewritten !== text) {
+			fs.writeFileSync(file, rewritten);
+		}
+	}
+}
+
+function writeTypesIndex(root, out, references, declarations) {
+	const index = path.join(out, "dx_types", "dx");
+	fs.mkdirSync(index, { recursive: true });
+	fs.writeFileSync(
+		path.join(index, "index.d.ts"),
+		[
+			...references.map((name) => `/// <reference types="${name}" />\n`),
+			...declarations.map((file) => {
+				const target = toPosix(path.relative(index, path.join(root, file)));
+				return `/// <reference path="${target}" />\n`;
+			}),
+		].join(""),
+	);
+}
+
 function generateTypes({ prefix, tree, config }) {
 	const step = JSON.parse(config);
 	const app = tree.app ? `${toPosix(tree.app)}/` : "";
-	const { root } = materialize(tree, (entry) => entry.startsWith(app));
+	const { root, bin } = materialize(tree, (entry) => entry.startsWith(app));
 	runPackage({ root, prefix }, step.package, step.command);
 	const generated = step.outs.map((out) => path.join(root, out));
 	if (step.from) {
@@ -538,6 +581,7 @@ function generateTypes({ prefix, tree, config }) {
 	for (const dir of generated) {
 		fs.mkdirSync(dir, { recursive: true });
 	}
+	pointIntoCopy(bin, generated);
 	declareSources(root, generated);
 	const declarations = step.declarations.filter((file) =>
 		fs.existsSync(path.join(root, file)),
@@ -547,23 +591,27 @@ function generateTypes({ prefix, tree, config }) {
 			`the command of ${step.package} wrote none of ${step.declarations.join(", ")}`,
 		);
 	}
-	const index = path.join(generated[0], "dx_types", "dx");
-	fs.mkdirSync(index, { recursive: true });
-	fs.writeFileSync(
-		path.join(index, "index.d.ts"),
-		[
-			...(step.references ?? []).map(
-				(name) => `/// <reference types="${name}" />\n`,
-			),
-			...declarations.map((file) => {
-				const target = toPosix(path.relative(index, path.join(root, file)));
-				return `/// <reference path="${target}" />\n`;
-			}),
-		].join(""),
+	writeTypesIndex(
+		root,
+		step.index ? path.join(root, step.index) : generated[0],
+		step.references ?? [],
+		declarations,
 	);
-	return Object.fromEntries(
-		step.outs.map((out) => [out, path.join(root, out)]),
-	);
+	const written = step.index ? [...step.outs, step.index] : [...step.outs];
+	const bases = step.tsconfig ? [step] : [];
+	for (const scope of Object.values(step.scopes ?? {})) {
+		writeTypesIndex(root, path.join(root, scope.index), [], scope.declarations);
+		written.push(scope.index);
+		bases.push(scope);
+	}
+	for (const { base, tsconfig } of bases) {
+		fs.writeFileSync(
+			path.join(root, base),
+			`${JSON.stringify({ extends: `./${tsconfig}` })}\n`,
+		);
+		written.push(base);
+	}
+	return Object.fromEntries(written.map((out) => [out, path.join(root, out)]));
 }
 
 async function reportErrors(prefix, root, build) {

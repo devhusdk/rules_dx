@@ -122,27 +122,32 @@ func (p *ProjectFolders) sources(c *config.Config, root string) projectSources {
 			return p.setSources(c, root, roots)
 		}
 		found := projectSources{folders: make(map[string]bool)}
-		found.err = WalkFollow(os.DirFS(absPath(c, root)), ".", func(name string, dir bool) error {
-			rel := path.Join(root, name)
-			if Excluded(c, rel) {
-				if dir {
-					return fs.SkipDir
-				}
-				return nil
+		found.err = p.walk(c, root, func(name string) {
+			if strings.Contains(name, "/") && HasExt(name, p.Exts) {
+				found.add(root, name)
 			}
-			if dir {
-				if strings.HasPrefix(path.Base(name), ".") || slices.Contains(p.Outputs, name) || HasBuildFile(c, rel) || p.IsRoot(c, rel) || p.Outside != nil && p.Outside(c, rel) {
-					return fs.SkipDir
-				}
-				return nil
-			}
-			if !strings.Contains(name, "/") || !HasExt(name, p.Exts) {
-				return nil
-			}
-			found.add(root, name)
-			return nil
 		})
 		return found
+	})
+}
+
+func (p *ProjectFolders) walk(c *config.Config, root string, file func(name string)) error {
+	return WalkFollow(os.DirFS(absPath(c, root)), ".", func(name string, dir bool) error {
+		rel := path.Join(root, name)
+		if Excluded(c, rel) {
+			if dir {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if dir {
+			if strings.HasPrefix(path.Base(name), ".") || slices.Contains(p.Outputs, name) || HasBuildFile(c, rel) || p.IsRoot(c, rel) || p.Outside != nil && p.Outside(c, rel) {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		file(name)
+		return nil
 	})
 }
 

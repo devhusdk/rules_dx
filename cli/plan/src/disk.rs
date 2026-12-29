@@ -9,8 +9,6 @@ pub const BAZEL_LOCAL_ENVIRONMENT_EXIT: i32 = 36;
 
 pub(crate) const WARN_BELOW_BYTES: u64 = 20u64 << 30u32;
 
-pub const WARN_BELOW_ENV: &str = "DX_DISK_WARN_BELOW_BYTES";
-
 fn configured_temp_dir() -> Option<PathBuf> {
     temp_dir_for(Os::host(), env::var_os("TMPDIR"))
 }
@@ -92,6 +90,16 @@ pub fn low(
 pub fn low_message(path: &Path, free: u64) -> String {
     format!(
         "{} free at {}; free disk space with `dx clean --disk --apply`",
+        ops::size(free),
+        path.display()
+    )
+}
+
+#[must_use]
+#[inline]
+pub fn floor_message(path: &Path, free: u64, option: &str) -> String {
+    format!(
+        "{} free at {}, below {option}, so Bazel deletes cached downloads and repositories; free disk space with `dx clean --disk --apply`",
         ops::size(free),
         path.display()
     )

@@ -5,6 +5,7 @@ load("@rules_cc//cc:objc_library.bzl", _objc_library = "objc_library")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_cc//cc/common:cc_shared_library_hint_info.bzl", "CcSharedLibraryHintInfo")
 load("@rules_cc//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
+load("@rules_cc//cc/common:debug_package_info.bzl", "DebugPackageInfo")
 load("@rules_dx//core:platform_key.bzl", "on_os")
 load("//cc/private/quality:checks.bzl", "CC_CHECKS", "CC_SOURCE_SPECS")
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
@@ -90,7 +91,7 @@ _cc_binary_forward = dx_executable_forward_rule(
     "executable",
     dx_forward_spec(
         upstream_providers = [[CcInfo]],
-        quiet_providers = [CcInfo],
+        quiet_providers = [CcInfo, DebugPackageInfo],
         extra_attrs = WASM_COVERAGE_ATTRS | _COMPILER_INPUTS,
         extra_quality_attrs = ["additional_compiler_inputs"],
         upstream_cfg = wasm_coverage_transition,
@@ -188,7 +189,7 @@ _cc_forward_test = dx_executable_forward_rule(
             "_coverage_probe": attr.label(default = "//cc/private:coverage_probe", cfg = _cc_coverage_transition),
         },
         extra_quality_attrs = ["additional_compiler_inputs"],
-        quiet_providers = [CcInfo],
+        quiet_providers = [CcInfo, DebugPackageInfo],
         upstream_cfg = _cc_coverage_transition,
         coverage_providers = _cc_test_coverage,
         coverage_tools = dx_native_coverage_tools(),
@@ -202,7 +203,7 @@ _cc_wasi_forward_test = dx_wasi_test_rule(
     extra_attrs = _COMPILER_INPUTS,
     extra_quality_attrs = ["additional_compiler_inputs"],
     upstream_providers = [[CcInfo]],
-    quiet_providers = [CcInfo],
+    quiet_providers = [CcInfo, DebugPackageInfo],
 )
 
 _CC_WARNINGS = on_cl(["/W4"], ["-Wall", "-Wextra"])

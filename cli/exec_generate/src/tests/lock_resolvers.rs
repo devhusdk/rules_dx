@@ -163,17 +163,25 @@ fn a_flutter_project_gets_its_first_lock_from_the_flutter_sdk() {
     assert!(harness.resolver_runs(resolver).is_empty(), "{out}{err}");
 }
 
-fn swift_generate(name: &str, app_code: i32) -> (Vec<Vec<String>>, String) {
+fn state_generate(
+    name: &str,
+    ecosystem: &str,
+    command: (&str, &str),
+    files: &[(&str, &str)],
+    app_code: i32,
+) -> (Vec<Vec<String>>, String) {
     let mut harness = Harness::new(name);
-    let hub = dx_families::hub("swiftpm").expect("setup.hubs entry swiftpm");
+    let hub = dx_families::hub(ecosystem).expect("setup.hubs entry");
     harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
     harness.write_source("BUILD.bazel", "");
-    harness.write_source(&hub.manifest, "");
+    for (path, contents) in files {
+        harness.write_source(path, contents);
+    }
     harness.intended = Some(intended_witness("default", true, "", ""));
     harness.app_code = Some(app_code);
     let (_, out, err) = harness.run(&["generate", "--apply"]);
     let resolver = hub.resolver.as_deref().expect("resolver");
-    let tool = dx_families::command("swift", "swift").expect("command");
+    let tool = dx_families::command(command.0, command.1).expect("command");
     let runs = harness
         .build_argv
         .borrow()
@@ -206,13 +214,82 @@ fn a_swift_project_gets_its_first_versions_from_swift_package() {
     let lock = ["@rules_dx//swift/private/tools/lock", "--", "--dir", "."]
         .map(str::to_owned)
         .to_vec();
-    let (runs, shown) = swift_generate("generate-swift-lock", 0i32);
+    let swift = |name, code| {
+        state_generate(
+            name,
+            "swiftpm",
+            ("swift", "swift"),
+            &[("Package.swift", "")],
+            code,
+        )
+    };
+    let (runs, shown) = swift("generate-swift-lock", 0i32);
     assert_eq!(runs, [resolve.clone(), lock], "{shown}");
-    let (failed, notes) = swift_generate("generate-swift-lock-fails", 1i32);
+    let (failed, notes) = swift("generate-swift-lock-fails", 1i32);
     assert_eq!(failed, [resolve], "{notes}");
     assert!(
         notes.contains("swiftpm.lock.json not written: swift package resolve exited 1"),
         "{notes}"
+    );
+}
+
+#[test]
+fn a_perl_lock_is_written_from_a_snapshot_carton_has_just_resolved() {
+    let install = ["@rules_dx//perl/private/tools:carton", "--", "install"]
+        .map(str::to_owned)
+        .to_vec();
+    let lock = ["@rules_dx//perl/private/tools/lock", "--", "--dir", "."]
+        .map(str::to_owned)
+        .to_vec();
+    let perl = |name, files: &[(&str, &str)], code| {
+        state_generate(name, "cpan", ("perl", "carton"), files, code)
+    };
+    let manifest = ("cpanfile", "requires 'Mojolicious';\n");
+    let (runs, shown) = perl("generate-cpan-lock", &[manifest], 0i32);
+    assert_eq!(runs, [install.clone(), lock.clone()], "{shown}");
+    let snapshot = (
+        "cpanfile.snapshot",
+        "# carton snapshot format: version 1.0\n",
+    );
+    let (kept, seen) = perl("generate-cpan-lock-kept", &[manifest, snapshot], 0i32);
+    assert_eq!(kept, [install.clone(), lock], "{seen}");
+    let (failed, notes) = perl("generate-cpan-lock-fails", &[manifest], 1i32);
+    assert_eq!(failed, [install], "{notes}");
+    assert!(
+        notes.contains("cpan.lock.json not written: carton install exited 1"),
+        "{notes}"
+    );
+}
+
+#[test]
+fn a_perl_lock_tool_that_refuses_a_stale_lock_has_carton_resolve_first() {
+    let files = [
+        ("cpanfile", "requires 'Path::Tiny';\n"),
+        (
+            "cpanfile.snapshot",
+            "# carton snapshot format: version 1.0\n",
+        ),
+        ("cpan.lock.json", "{}\n"),
+    ];
+    let (runs, shown) = state_generate(
+        "generate-cpan-lock-stale",
+        "cpan",
+        ("perl", "carton"),
+        &files,
+        1i32,
+    );
+    let commands: Vec<&str> = runs.iter().map(|run| run[0].as_str()).collect();
+    assert_eq!(
+        commands,
+        [
+            "@rules_dx//perl/private/tools/lock",
+            "@rules_dx//perl/private/tools:carton"
+        ],
+        "{shown}"
+    );
+    assert!(
+        shown.contains("lock of cpan not written: carton install exited 1"),
+        "{shown}"
     );
 }
 
@@ -372,6 +449,14 @@ fn script_launchers(harness: &Harness, resolvers: &[&str]) {
     });
 }
 
+const PREPARING: &str = "preparing the lock tools with Bazel";
+
+fn lock_notes(err: &str) -> Vec<&str> {
+    let mut notes = dx_notes(err);
+    notes.retain(|note| *note != PREPARING);
+    notes
+}
+
 fn launcher_of(resolver: &str) -> String {
     dx_tool_resolve::join_under("/exec/root", &launcher_path(resolver))
         .to_string_lossy()
@@ -385,7 +470,7 @@ fn apply_runs_the_built_launcher_without_bazel_run() {
     let resolver = hub.resolver.as_deref().expect("resolver");
     script_launchers(&harness, &[resolver]);
     let (_, out, err) = harness.run(&["generate", "--apply"]);
-    assert_eq!(dx_notes(&err), Vec::<&str>::new(), "{out}");
+    assert_eq!(dx_notes(&err), [PREPARING], "{out}");
     let dir = harness.workspace.join("php").to_string_lossy().into_owned();
     let launcher = launcher_of(resolver);
     let builds = harness.build_argv.borrow();
@@ -455,7 +540,7 @@ fn apply_reports_a_broken_cargo_manifest_once_and_does_the_other_steps() {
         }
         let (code, out, err) = harness.run(&["generate", "--apply"]);
         assert_eq!(code, 1i32, "{name}: {out}{err}");
-        let (blaming, others): (Vec<_>, Vec<_>) = dx_notes(&err)
+        let (blaming, others): (Vec<_>, Vec<_>) = lock_notes(&err)
             .into_iter()
             .partition(|note| note.contains(blamed));
         assert_eq!(blaming.len(), 1, "{name}: {err}");
@@ -752,7 +837,7 @@ fn a_failed_batch_build_names_the_resolver_that_did_not_build() {
     let (code, out, err) = harness.run(&["generate", "--apply"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
-        dx_notes(&err),
+        lock_notes(&err),
         [format!(
             "lock of web not written: {broken} did not build: bazel exited 1"
         )]
@@ -838,7 +923,7 @@ fn a_resolver_that_breaks_fails_the_apply() {
     let (code, out, err) = harness.run(&["generate", "--apply"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
-        dx_notes(&err),
+        lock_notes(&err),
         [format!(
             "lock of web not written: {} exited 2",
             hub.resolver.as_deref().expect("resolver")
@@ -854,7 +939,7 @@ fn a_resolver_that_does_not_build_fails_the_apply() {
     let resolver = hub.resolver.as_deref().expect("resolver");
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
-        dx_notes(&err),
+        lock_notes(&err),
         [format!(
             "lock of web not written: {resolver} did not build: bazel exited 1"
         )]
@@ -1525,12 +1610,55 @@ fn an_accepted_pnpm_lock_is_asked_about_again_only_after_an_input_changes() {
         }
         let runner = harness.runner();
         let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut wiring = Wiring::default();
         check_pnpm_lock(
             &request,
             &mut harness.env(&runner, &mut out, &mut err),
-            &mut Wiring::default(),
+            &mut wiring,
             Ecosystem::Npm.lockfile(),
         );
+        wiring.record_accepted_locks();
         assert_eq!(harness.build_argv.borrow().len(), launches, "{changed:?}");
+    }
+}
+
+#[test]
+fn a_lock_tool_runs_again_only_after_an_input_of_its_set_changes() {
+    let harness = two_sets("lock-tool-stamp");
+    let resolvers = two_resolvers();
+    harness.write_source("php/composer.lock.json", "{}");
+    harness.write_source("dart/pubspec.lock", "{}");
+    let [composer, dart] = ["composer", "pub"].map(|ecosystem| {
+        dx_families::hub(ecosystem)
+            .and_then(|hub| hub.resolver.as_deref())
+            .expect("resolver")
+    });
+    let launches = |resolver: &str| {
+        let launcher = launcher_of(resolver);
+        harness
+            .build_argv
+            .borrow()
+            .iter()
+            .filter(|argv| argv.first() == Some(&launcher))
+            .count()
+    };
+    for (changed, content, composer_runs, dart_runs) in [
+        (None, "", 1usize, 1usize),
+        (None, "", 1, 1),
+        (Some("README.md"), "about\n", 1, 1),
+        (Some("php/composer.json"), "{\"name\": \"a/b\"}", 2, 1),
+        (Some("dart/pubspec.lock"), "{ }", 2, 2),
+        (Some(".bazelversion"), "1.0.0\n", 3, 3),
+    ] {
+        if let Some(file) = changed {
+            harness.write_source(file, content);
+        }
+        script_launchers(&harness, &resolvers);
+        let (_, out, err) = harness.run(&["generate", "--apply"]);
+        assert_eq!(
+            [launches(composer), launches(dart)],
+            [composer_runs, dart_runs],
+            "{changed:?}\n{out}{err}"
+        );
     }
 }

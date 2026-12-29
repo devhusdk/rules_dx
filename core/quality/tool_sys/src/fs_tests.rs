@@ -19,9 +19,9 @@ fn create_unique_dir_never_reuses_an_existing_directory() {
         .file_name()
         .and_then(|name| name.to_str())
         .expect("name");
-    let (process, serial) = name.rsplit_once('-').expect("serial");
+    let (process, serial) = name.rsplit_once('_').expect("serial");
     let next = serial.parse::<u64>().expect("number") + 1;
-    let leftover = scratch.path().join(format!("{process}-{next}"));
+    let leftover = scratch.path().join(format!("{process}_{next}"));
     fs::create_dir_all(&leftover).expect("leftover");
     fs::write(leftover.join("stale"), "x").expect("stale file");
     let fresh = create();

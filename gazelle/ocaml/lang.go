@@ -250,6 +250,7 @@ func (l *ocamlLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Rem
 	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
 	dropStubDeps(r, from)
+	common.KeepDeps(c, from, r)
 	if !unknown || written.file == nil {
 		return
 	}
@@ -623,7 +624,31 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return strings.ContainsAny(src, ":/@") || present[src] || outs[src]
 		})
 	}
-	return common.MergeStaleOwned(args, result, kinds, owns)
+	result = common.MergeStaleOwned(args, result, kinds, owns)
+	result.Empty = append(result.Empty, lostClashModules(args, kinds, result, owns)...)
+	return result
+}
+
+func lostClashModules(args language.GenerateArgs, kinds map[string]rule.KindInfo, result language.GenerateResult, owns func(*rule.Rule) bool) []*rule.Rule {
+	if args.File == nil {
+		return nil
+	}
+	entries := common.NewEntries(args, kinds)
+	var lost []*rule.Rule
+	for _, r := range args.File.Rules {
+		named := func(other *rule.Rule) bool { return other.Name() == r.Name() }
+		module := r.AttrString("module_name")
+		if r.Kind() != ModuleKind || r.Name() != module+clashSuffix || path.Base(r.AttrString("src")) != module+sourceExt {
+			continue
+		}
+		if r.ShouldKeep() || common.Commented(args.File, r) || !slices.Equal(entries.EditedAttrs(r), []string{"module_name"}) {
+			continue
+		}
+		if owns(r) && !slices.ContainsFunc(result.Gen, named) && !slices.ContainsFunc(result.Empty, named) {
+			lost = append(lost, rule.NewRule(ModuleKind, r.Name()))
+		}
+	}
+	return lost
 }
 
 func entryAttr(r *rule.Rule) string {

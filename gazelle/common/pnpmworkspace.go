@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"maps"
+	"math"
 	"path"
 	"slices"
 	"strconv"
@@ -225,7 +226,7 @@ func readNpmLinks(c *config.Config, dir string) npmLinks {
 
 func DropPackageWithoutManifest(args language.GenerateArgs, kinds map[string]rule.KindInfo, result language.GenerateResult, kind, name string) language.GenerateResult {
 	existing := ExistingRule(args.File, kind, name)
-	if existing == nil || HasComputedSources(existing) {
+	if existing == nil || HasComputedSources(existing) || slices.ContainsFunc(result.Gen, func(r *rule.Rule) bool { return r.Kind() == kind && r.Name() == name }) {
 		return result
 	}
 	srcs := existing.AttrStrings("srcs")
@@ -236,6 +237,16 @@ func DropPackageWithoutManifest(args language.GenerateArgs, kinds map[string]rul
 		result.Empty = append(result.Empty, rule.NewRule(kind, name))
 		if ExistingRule(args.File, NpmManifestKind, compiledManifestName) != nil {
 			result.Empty = append(result.Empty, rule.NewRule(NpmManifestKind, compiledManifestName))
+		}
+		return result
+	}
+	if entries.Gone(npmManifestFile) {
+		reason := path.Join(args.Rel, npmManifestFile) + " does not exist"
+		if slices.ContainsFunc(srcs, isNpmManifestSource) {
+			NoticeBroken(args.File, existing, reason)
+		}
+		if manifest := ExistingRule(args.File, NpmManifestKind, compiledManifestName); manifest != nil && manifest.AttrString("src") == npmManifestFile {
+			NoticeBroken(args.File, manifest, reason)
 		}
 	}
 	return result
@@ -267,13 +278,33 @@ func readNpmWorkspace(c *config.Config, dir string) npmWorkspace {
 	return npmWorkspace{append(patterns, pkg.Workspaces...), err}
 }
 
+func workspacePattern(p string) (pattern string, negate bool) {
+	p, negate = strings.CutPrefix(p, "!")
+	return strings.TrimPrefix(strings.Trim(p, "/"), "./"), negate
+}
+
+func workspaceDepth(patterns []string) int {
+	depth := 0
+	for _, p := range patterns {
+		pattern, negate := workspacePattern(p)
+		switch {
+		case negate || pattern == "." || pattern == "":
+		case strings.Contains(pattern, "**"):
+			return math.MaxInt
+		default:
+			for _, expanded := range globSegments(pattern) {
+				depth = max(depth, len(expanded))
+			}
+		}
+	}
+	return depth
+}
+
 func matchesWorkspace(patterns []string, rel string) bool {
 	matched := false
 	for _, p := range patterns {
-		negate := strings.HasPrefix(p, "!")
-		p = strings.Trim(strings.TrimPrefix(p, "!"), "/")
-		p = strings.TrimPrefix(p, "./")
-		if MatchGlob(p, rel) {
+		pattern, negate := workspacePattern(p)
+		if MatchGlob(pattern, rel) {
 			matched = !negate
 		}
 	}

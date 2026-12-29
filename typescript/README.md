@@ -64,6 +64,8 @@ packageExtensions:
   you; add a root `tsconfig.json` or add the folder to your pnpm workspace.
 - A type error in a test does not stop the test from running. Its type check
   fails separately, in `dx test` and `dx typecheck`.
+- Declaration files (`.d.ts`) are not type-checked, so dependencies' types do not
+  fail your build. Set `"skipLibCheck": false` in your tsconfig to check them.
 
 `typescript_binary` runs the compiled `main`, or the source named after the target
 or the only source. Don't set `entry_point`. To run a file a library in the same
@@ -143,7 +145,8 @@ instead.
 
 Put each test next to the file it tests and name it `*.test.*`. `dx generate`
 fails on a test with another name, such as `*_test.*` or `*.spec.*`, and prints
-the `git mv` that renames it.
+the `git mv` that renames it. Two projects keep `*.spec.ts`: see
+[Angular](#angular) and [Vitest globals](#vitest-globals).
 
 `typescript_test` runs `jest` by default, using `//:node_modules` and
 `//:package_json` (set `node_modules` or `package_json` for another package).
@@ -164,20 +167,48 @@ in a CommonJS module`, set `"type": "module"` in the root `package.json`. Set
 `@jest/globals`), else from the nearest `package.json`. It also adds snapshots,
 imported assets and `tslib` (with `importHelpers`).
 
+### Angular
+
+A project made with `ng new` needs no edits for its tests. `dx generate` takes
+`*.spec.ts` as a test when the project in `angular.json` tests with
+`@angular/build:unit-test` and its runner is not `karma`. It writes
+`angular = True` on the test, which:
+
+- injects `describe`, `it` and `expect`
+- compiles components with their `templateUrl` and `styleUrl` files
+- sets up `TestBed`
+- runs in `happy-dom` if installed, else `jsdom`
+
+Only `.css` style files are applied. The test gets an empty style for `.scss`,
+`.sass` and `.less` files.
+
+### Vitest globals
+
+To use `describe`, `it` and `expect` without imports, list `vitest/globals` in
+`types` in the `tsconfig.json`, or in a config it references, such as
+`tsconfig.spec.json`. `dx generate` then takes the `*.spec.ts` files that config
+includes as tests and writes `globals = True` on them.
+
 ### Browser tests
 
 `typescript_playwright_test` runs Playwright in a pinned headless Chromium that
 Bazel downloads. Add `@playwright/test` 1.66.1 to the root `package.json`. Only Chromium is there,
 so remove the `firefox` and `webkit` projects that `npm init playwright` writes.
-`dx generate` does not write this target.
+`dx generate` writes a library for `server.ts`, but not these targets:
 
-```python
-load("@rules_dx//typescript:defs.bzl", "typescript_playwright_test")
+```starlark
+load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_playwright_test")
+
+typescript_binary(
+    name = "serve",
+    library = ":server",
+    main = "server.ts",
+)
 
 typescript_playwright_test(
     name = "app_e2e_test",
     srcs = ["app.test.ts"],
-    app = ":server",
+    app = ":serve",
     config = "playwright.config.ts",
 )
 ```
@@ -198,8 +229,8 @@ export default defineConfig({
 });
 ```
 
-Traces and screenshots of failures go to `playwright/` in the undeclared outputs,
-and `dx test --output=json` lists the zip as `outputs_path`. It runs on Linux,
+Traces and screenshots of failures go to
+`bazel-testlogs/<package>/<name>/test.outputs/playwright/`. It runs on Linux,
 macOS arm64 and Windows (x64 browser on Windows arm64).
 
 ### Cypress

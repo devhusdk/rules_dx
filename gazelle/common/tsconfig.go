@@ -160,7 +160,17 @@ func LoadTSPaths(c *config.Config, rel string) (*TSPaths, bool, error) {
 	if err != nil {
 		return nil, true, tsConfigError(display, err)
 	}
-	return buildTSPaths(c.RepoRoot, dir, raw, display), true, nil
+	paths := buildTSPaths(c.RepoRoot, dir, raw, display)
+	project, ok, err := NearestTypesProject(c, rel)
+	if err != nil {
+		return nil, true, err
+	}
+	if ok && project.Dir == rel {
+		if aliasErr := paths.addAliases(c.RepoRoot, project); aliasErr != nil {
+			return nil, true, tsConfigError(display, aliasErr)
+		}
+	}
+	return paths, true, nil
 }
 
 func tsConfigError(display string, err error) error {
@@ -181,6 +191,8 @@ type tsConfigFile struct {
 	files   []string
 	exclude []string
 	source  string
+
+	references []tsReference
 }
 
 func TSConfigSource(c *config.Config, rel string) (string, error) {
@@ -245,7 +257,7 @@ func parseTSConfig(repoRoot, file string) (tsConfigFile, error) {
 		return tsConfigFile{}, fmt.Errorf("%s: %v", relDisplay(repoRoot, file), unmarshalErr)
 	}
 	options := doc.CompilerOptions
-	out := tsConfigFile{baseURL: options.BaseURL, paths: options.Paths, modes: tsModes{options.IsolatedDeclarations, options.JSX, options.JSXImportSource, options.ImportHelpers}, types: options.Types, include: doc.Include, files: doc.Files, exclude: doc.Exclude}
+	out := tsConfigFile{baseURL: options.BaseURL, paths: options.Paths, modes: tsModes{options.IsolatedDeclarations, options.JSX, options.JSXImportSource, options.ImportHelpers}, types: options.Types, include: doc.Include, files: doc.Files, exclude: doc.Exclude, references: doc.References}
 	if len(doc.Extends) > 0 && string(doc.Extends) != "null" {
 		var one string
 		if unmarshalErr := json.Unmarshal(doc.Extends, &one); unmarshalErr == nil {
@@ -268,18 +280,21 @@ func parseTSConfig(repoRoot, file string) (tsConfigFile, error) {
 
 func loadTSConfig(c *config.Config, file string, stack map[string]bool) (tsRawOptions, error) {
 	repoRoot := c.RepoRoot
-	if stack[file] {
-		return tsRawOptions{}, fmt.Errorf("extends cycle through %s", relDisplay(repoRoot, file))
-	}
-	stack[file] = true
-	defer delete(stack, file)
 	doc, err := readTSConfig(c, file)
 	if err != nil {
 		return tsRawOptions{}, err
 	}
 	dir := filepath.Dir(file)
+	extends := doc.extends
+	if doc.source != "" && len(stack) > 0 {
+		extends = nil
+	} else if stack[file] {
+		return tsRawOptions{}, fmt.Errorf("extends cycle through %s", relDisplay(repoRoot, file))
+	}
+	stack[file] = true
+	defer delete(stack, file)
 	var out tsRawOptions
-	for _, ext := range doc.extends {
+	for _, ext := range extends {
 		if generated, ok, ignoreErr := ungeneratedConfig(c, dir, ext); ignoreErr != nil {
 			return tsRawOptions{}, fmt.Errorf("%s: extends %q: %v", relDisplay(repoRoot, file), ext, ignoreErr)
 		} else if ok {
@@ -422,6 +437,29 @@ func workspaceRel(repoRoot, abs string) (string, bool) {
 		r = ""
 	}
 	return r, true
+}
+
+func (t *TSPaths) addAliases(repoRoot string, project TypesProject) error {
+	for _, alias := range slices.Sorted(maps.Keys(project.Step.Aliases)) {
+		for _, folder := range project.Step.Aliases[alias] {
+			target := path.Join(project.Dir, folder)
+			exists, isDir, err := statKind(filepath.Join(repoRoot, filepath.FromSlash(target)))
+			if err != nil {
+				return fmt.Errorf("could not read %s: %w", folder, pathCause(err))
+			}
+			if !exists || !isDir {
+				continue
+			}
+			if _, declared := t.exact[alias]; !declared && target != "" {
+				t.exact[alias] = []string{target}
+			}
+			if !slices.ContainsFunc(t.wild, func(p tsPattern) bool { return p.prefix == alias+"/" && p.suffix == "" }) {
+				t.wild = append(t.wild, tsPattern{prefix: alias + "/", targets: []string{path.Join(target, "*")}})
+			}
+			break
+		}
+	}
+	return nil
 }
 
 func resolveTSPath(repoRoot, dir, leafDir, p string) (string, bool) {

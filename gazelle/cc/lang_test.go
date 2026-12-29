@@ -852,3 +852,80 @@ func TestUnreadableTextualHeaderIsAnError(t *testing.T) {
 	NewLanguage().GenerateRules(args)
 	fixture.WantErrors(t, common.Messages(common.Errors.Take()), "cc: pkg: read table.inc: ")
 }
+
+func TestRemovedSourcesLeaveNoStaleTargets(t *testing.T) {
+	const main = "int main() { return 0; }\n"
+	for _, tc := range []struct {
+		name, rel, build string
+		files            map[string]string
+		want             map[string]string
+	}{
+		{
+			name:  "qt test source",
+			build: "qt_cc_library(\n    name = \"app\",\n    srcs = [\"widget.cc\"],\n)\n\nqt_cc_test(\n    name = \"widget_test\",\n    srcs = [\"widget_test.cc\"],\n    deps = [\":app\"],\n)\n",
+			files: map[string]string{"widget.cc": "#include <QtCore/QString>\n\nint widget() { return 0; }\n"},
+			want:  map[string]string{"widget_test": ""},
+		},
+		{
+			name:  "library source",
+			build: "cc_library(\n    name = \"app\",\n    srcs = [\"lib.cc\"],\n)\n\ncc_test(\n    name = \"plain_test\",\n    srcs = [\"plain_test.cc\"],\n    deps = [\":app\"],\n)\n",
+			files: map[string]string{"plain_test.cc": main},
+			want:  map[string]string{"app": "", "plain_test.deps": ""},
+		},
+		{
+			name:  "program source beside an included file",
+			build: "cc_binary(\n    name = \"tool\",\n    srcs = [\n        \"more.inc\",\n        \"tool.cc\",\n    ],\n)\n",
+			files: map[string]string{"more.inc": "1,\n"},
+			want:  map[string]string{"tool": ""},
+		},
+		{
+			name:  "moc header",
+			build: "qt_cc_test(\n    name = \"panel_test\",\n    srcs = [\"panel_test.cc\"],\n    moc_hdrs = [\"panel_test.h\"],\n)\n",
+			files: map[string]string{"panel_test.cc": "#include <QtTest/QTest>\n\nQTEST_MAIN(PanelTest)\n"},
+			want:  map[string]string{"panel_test": "qt_cc_test", "panel_test.moc_hdrs": ""},
+		},
+		{
+			name:  "textual library",
+			build: "cc_library(\n    name = \"app\",\n    srcs = [\"answer.cc\"],\n    textual_hdrs = [\"more.inc\"],\n)\n\ncc_binary(\n    name = \"tool\",\n    srcs = [\n        \"more.inc\",\n        \"tool.cc\",\n    ],\n    deps = [\":app\"],\n)\n",
+			files: map[string]string{"more.inc": "1,\n", "tool.cc": main},
+			want:  map[string]string{"app": "", "tool.deps": ""},
+		},
+		{
+			name:  "node addon types",
+			build: "javascript_extension(\n    name = \"addon\",\n    srcs = [\"addon.c\"],\n    types = [\"addon.node.d.ts\"],\n)\n",
+			files: map[string]string{"addon.c": "#include <node_api.h>\n\nNAPI_MODULE_INIT() { return exports; }\n"},
+			want:  map[string]string{"addon": "javascript_extension", "addon.types": ""},
+		},
+		{
+			name:  "headers under the include root",
+			rel:   "lib/include",
+			build: "cc_library(\n    name = \"include\",\n    hdrs = [\"area.h\"],\n    strip_include_prefix = \"/lib/include\",\n)\n",
+			files: map[string]string{"notes.txt": ""},
+			want:  map[string]string{"include": ""},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rel := tc.rel
+			if rel == "" {
+				rel = "app"
+			}
+			merged := fixture.MergeDepsAt(t, NewLanguage, rel, tc.files, tc.build)
+			file, err := rule.LoadData("BUILD.bazel", rel, []byte(merged))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]string{}
+			for _, r := range file.Rules {
+				got[r.Name()] = r.Kind()
+				for _, key := range r.AttrKeys() {
+					got[r.Name()+"."+key] = bzl.FormatString(r.Attr(key))
+				}
+			}
+			for key, want := range tc.want {
+				if got[key] != want {
+					t.Errorf("%s = %s, want %q in\n%s", key, got[key], want, merged)
+				}
+			}
+		})
+	}
+}

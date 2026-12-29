@@ -62,6 +62,18 @@ pub fn configured_target(event: &BuildEvent) -> Option<(&str, &str)> {
     Some((&id.label, &configured.target_kind))
 }
 
+#[must_use]
+#[inline]
+pub fn built_target(event: &BuildEvent) -> Option<&str> {
+    let Some(build_event_id::Id::TargetCompleted(id)) = event.id.as_ref()?.id.as_ref() else {
+        return None;
+    };
+    let Some(build_event::Payload::Completed(completed)) = event.payload.as_ref() else {
+        return None;
+    };
+    completed.success.then_some(&id.label)
+}
+
 pub trait ArtifactReader {
     fn read_artifact(&self, path: &Path) -> io::Result<Vec<u8>>;
 }
@@ -1510,9 +1522,8 @@ mod tests {
     #[test]
     fn stream_readers_report_a_read_error_instead_of_spinning() {
         let dir = dx_test_scratch::tempdir("dx-bep-");
-        if let Ok(version) = stream_build_tool_version(dir.path()) {
-            assert_eq!(version, None);
-        }
+        let error = stream_build_tool_version(dir.path()).expect_err("a directory is no stream");
+        assert_ne!(error.kind(), ErrorKind::NotFound, "{error}");
     }
 
     #[test]

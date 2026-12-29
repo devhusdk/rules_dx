@@ -290,6 +290,7 @@ SCHEMAS_ATTRS = {
 
 LINKS_ATTRS = {
     "links": attr.label_list(allow_files = True, doc = "The files that the checked pages link to. They are never checked as sources."),
+    "public_dir": attr.string(doc = "A folder, as a path from the workspace root, whose linked files the site also serves at site_root, such as the public folder of a Vite or Angular app."),
     "site_builder": attr.string(doc = "The tool that builds these pages into a site, whose own pages a link may name: sphinx for MyST pages, javadoc for an overview page.", values = ["", "javadoc", "sphinx"]),
     "site_root": attr.string(doc = "The folder that a link which starts with / is relative to, as a path from the workspace root; . is the workspace root itself. Without it, Markdown uses the workspace root, and any other page has no root unless root_dir in lychee.toml names one."),
 }
@@ -310,6 +311,23 @@ def site_root_error(what, site_root):
     if "\\" in site_root or any([part in ["", ".", ".."] for part in site_root.split("/")]):
         return "%s: site_root is a folder's path from the workspace root, such as docs/site, or . for the workspace root; got '%s'" % (what, site_root)
     return ""
+
+def public_dir_error(what, public_dir, site_root):
+    """Returns the error for a public_dir that is not a clean path to a folder, or that has no site_root to serve it at."""
+    if not public_dir:
+        return ""
+    if not site_root:
+        return what + ": public_dir needs site_root, the folder that the site serves its files at"
+    if "\\" in public_dir or any([part in ["", ".", ".."] for part in public_dir.split("/")]):
+        return "%s: public_dir is a folder's path from the workspace root, such as web/public; got '%s'" % (what, public_dir)
+    return ""
+
+def served_path(f, public_dir, site_root):
+    """Returns where the site also serves a linked file that is below public_dir, or None."""
+    if not public_dir or not f.short_path.startswith(public_dir + "/"):
+        return None
+    served = f.short_path[len(public_dir) + 1:]
+    return served if site_root == "." else site_root + "/" + served
 
 def sources_schema_error(classes = None):
     """Validates the class-registry schema."""

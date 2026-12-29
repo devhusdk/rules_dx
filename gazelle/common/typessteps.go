@@ -26,6 +26,9 @@ type TypesStep struct {
 	Modules []string `json:"modules"`
 	Written []string `json:"written"`
 
+	Aliases map[string][]string        `json:"aliases"`
+	Scopes  map[string]json.RawMessage `json:"scopes"`
+
 	TypesPackages bool `json:"types_packages"`
 }
 
@@ -119,8 +122,26 @@ func (p TypesProject) Writes(rel, name string) bool {
 }
 
 func (p TypesProject) ConfigLabel(c *config.Config, from string) string {
-	return label.New(c.RepoName, p.Dir, "tsconfig").Rel(c.RepoName, from).String()
+	return label.New(c.RepoName, p.Dir, p.configName(c, from)).Rel(c.RepoName, from).String()
 }
+
+func (p TypesProject) configName(c *config.Config, rel string) string {
+	for scope := range p.Step.Scopes {
+		dir := path.Join(p.Dir, scope)
+		if (rel == dir || strings.HasPrefix(rel, dir+"/")) && p.HasScope(c, scope) {
+			return ScopeConfigName(scope)
+		}
+	}
+	return "tsconfig"
+}
+
+func (p TypesProject) HasScope(c *config.Config, scope string) bool {
+	dir := path.Join(p.Dir, scope)
+	_, err := readDir(c, dir)
+	return !errors.Is(err, fs.ErrNotExist) && !IsFile(c, path.Join(dir, tsConfigName))
+}
+
+func ScopeConfigName(scope string) string { return scope + "_tsconfig" }
 
 func (p TypesProject) SourceDirs(c *config.Config, fail FailFunc) ([]string, error) {
 	var roots []string

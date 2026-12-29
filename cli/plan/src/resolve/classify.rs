@@ -43,6 +43,13 @@ pub(crate) fn normalize_rel(raw: &str) -> Result<String, ResolveError> {
     Ok(parts.join("/"))
 }
 
+fn recursive_dir(rel: &str) -> Option<&str> {
+    if rel == "..." {
+        return Some("");
+    }
+    rel.strip_suffix("/...")
+}
+
 fn dir_pattern(rel: &str) -> String {
     if rel.is_empty() {
         "//...".to_owned()
@@ -100,7 +107,12 @@ pub(crate) fn classify_generate_scopes(
         if rel.chars().any(char::is_control) {
             return Err(ResolveError::UnsupportedName { scope: raw.clone() });
         }
+        let subtree = recursive_dir(&rel);
+        let rel = subtree.unwrap_or(&rel).to_owned();
         let metadata = scope_metadata(workspace, &rel, raw, &mut PackageCache::default())?;
+        if subtree.is_some() && !metadata.is_dir() {
+            return Err(ResolveError::PathNotFound { scope: raw.clone() });
+        }
         if metadata.is_dir() {
             targets.push(dir_pattern(&rel));
         } else if metadata.is_file() {
@@ -153,7 +165,12 @@ fn classify(
         if rel.chars().any(char::is_control) {
             return Err(ResolveError::UnsupportedName { scope: raw.clone() });
         }
+        let subtree = recursive_dir(&rel);
+        let rel = subtree.unwrap_or(&rel).to_owned();
         let metadata = scope_metadata(workspace, &rel, raw, cache)?;
+        if subtree.is_some() && !metadata.is_dir() {
+            return Err(ResolveError::PathNotFound { scope: raw.clone() });
+        }
         if metadata.is_dir() {
             classified.patterns.push(dir_pattern(&rel));
             classified.paths.push(raw.clone());
@@ -262,6 +279,32 @@ mod tests {
 
     fn file_label(workspace: &Path, rel: &str, scope: &str) -> Result<String, ResolveError> {
         PackageCache::default().file_label(workspace, rel, scope)
+    }
+
+    #[test]
+    fn a_relative_recursive_pattern_names_its_directory() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-recursive-");
+        write(scratch.path(), "a/b/x.txt", "").unwrap();
+        for (scope, pattern) in [
+            ("...", "//..."),
+            ("./...", "//..."),
+            ("a/...", "//a/..."),
+            ("./a/b/...", "//a/b/..."),
+        ] {
+            let got = classify_generate_scopes(&strings(&[scope]), scratch.path()).expect(scope);
+            assert_eq!(got, strings(&[pattern]), "{scope}");
+            let checked = classify_scopes(
+                &strings(&[scope]),
+                scratch.path(),
+                &mut PackageCache::default(),
+            )
+            .expect(scope);
+            assert_eq!(checked.patterns, strings(&[pattern]), "{scope}");
+        }
+        for scope in ["a/b/x.txt/...", "missing/..."] {
+            let refused = classify_generate_scopes(&strings(&[scope]), scratch.path());
+            assert!(refused.is_err(), "{scope}: {refused:?}");
+        }
     }
 
     #[test]

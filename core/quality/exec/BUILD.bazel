@@ -54,6 +54,7 @@ rust_library(
         "src/jacoco.rs",
         "src/lib.rs",
         "src/semanticdb.rs",
+        "src/server.rs",
     ],
     crate_name = "quality_exec",
     deps = [
@@ -89,6 +90,7 @@ rust_test(
         "src/jacoco.rs",
         "src/lib.rs",
         "src/semanticdb.rs",
+        "src/server.rs",
         "src/tests/batching.rs",
         "src/tests/command_templates.rs",
         "src/tests/fixes.rs",
@@ -101,6 +103,7 @@ rust_test(
         "src/tests/runfiles.rs",
         "src/tests/scratch_tree.rs",
         "src/tests/semanticdb.rs",
+        "src/tests/servers.rs",
         "src/tests/spawning.rs",
         "src/tests/staged_inputs.rs",
         "src/tests/staging_and_timeouts.rs",
@@ -142,6 +145,7 @@ rust_test(
 
 crate_allowlist_test(
     name = "crate_allowlist_test",
+    size = "small",
     allowed = QUALITY_EXEC_CRATES,
     required = ["quality_exec_schema"],
     target_under_test = ":quality_exec",

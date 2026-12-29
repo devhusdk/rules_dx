@@ -41,6 +41,28 @@ fn hard_file_pointer_resolves_relative_targets_without_a_symlink() {
     scratch.close().expect("cleanup");
 }
 
+fn symlink_to_file(target: &Path, link: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    return std::os::windows::fs::symlink_file(target, link);
+}
+
+#[test]
+fn hard_file_pointer_names_the_file_behind_a_relative_symlink() {
+    let scratch = tempdir("dx-fs-hard-behind-link-");
+    let tools = scratch.path().join("tools");
+    fs::create_dir_all(&tools).expect("tools");
+    fs::write(tools.join("multicall"), b"payload").expect("write");
+    let alias = tools.join("alias");
+    symlink_to_file(Path::new("multicall"), &alias).expect("alias");
+    let pointer = scratch.path().join("pointer");
+    file_pointer(&alias, &pointer, true).expect("pointer");
+    assert_eq!(classify(&pointer).expect("kind"), EntryKind::File);
+    assert_eq!(fs::read(&pointer).expect("read"), b"payload");
+    scratch.close().expect("cleanup");
+}
+
 #[test]
 fn soft_file_pointer_is_a_link() {
     let scratch = tempdir("dx-fs-soft-pointer-");
@@ -570,10 +592,12 @@ fn link_leaf_on_windows_keeps_equal_bytes_and_replaces_different_bytes() {
     fs::write(&artifact, b"one").expect("artifact");
     let leaf = scratch.path().join("leaf");
     fs::write(&leaf, b"one").expect("same copy");
-    let before = fs::metadata(&leaf)
-        .expect("meta")
-        .modified()
-        .expect("mtime");
+    let before = std::time::SystemTime::UNIX_EPOCH;
+    fs::File::options()
+        .write(true)
+        .open(&leaf)
+        .and_then(|file| file.set_modified(before))
+        .expect("age the copy");
     link_leaf(&artifact, &leaf, Os::Windows).expect("keep");
     assert_eq!(
         fs::metadata(&leaf)

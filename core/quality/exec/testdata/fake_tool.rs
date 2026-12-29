@@ -119,12 +119,28 @@ fn binary(files: &[String]) -> io::Result<i32> {
     Ok(0)
 }
 
+fn serve() -> io::Result<i32> {
+    let pid = process::id();
+    for read in io::stdin().lines() {
+        let line = read?;
+        if line.contains("die") {
+            return Ok(3);
+        }
+        let answer = format!("{pid} {line}");
+        let mut out = io::stdout().lock();
+        write!(out, "ran 0 {} 0\n{answer}", answer.len())?;
+        out.flush()?;
+    }
+    Ok(0)
+}
+
 fn run(args: &[String]) -> io::Result<i32> {
     let Some((mode, files)) = args.split_first() else {
         return Ok(64);
     };
     match mode.as_str() {
         "check" => check(files),
+        "--dx-serve" => serve(),
         "single" if files.len() > 1 => Ok(2),
         "upper" | "single" => rewrite(files, str::to_ascii_uppercase),
         "append" => append(files),
@@ -209,7 +225,8 @@ fn run(args: &[String]) -> io::Result<i32> {
         }
         "report_and_sleep" => {
             writeln!(io::stderr(), "checking the first file")?;
-            thread::sleep(Duration::from_secs(60));
+            fs::write(files.first().map_or("", String::as_str), "")?;
+            thread::sleep(Duration::MAX);
             Ok(0)
         }
         "sleep" => {

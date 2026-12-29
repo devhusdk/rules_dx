@@ -148,7 +148,7 @@ func NewLanguage() language.Language { return &rustLang{} }
 func (l *rustLang) Before(context.Context) {
 	l.errors = nil
 	l.ignores = nil
-	l.generated = common.GeneratedRels{}
+	l.generated.Reset()
 	common.Errors.Reset()
 	l.workspaceRoots = nil
 	l.cargoLocks = nil
@@ -160,7 +160,8 @@ func (*rustLang) DoneGeneratingRules() {}
 
 func (l *rustLang) RegisterFlags(*flag.FlagSet, string, *config.Config) {}
 
-func (l *rustLang) CheckFlags(_ *flag.FlagSet, c *config.Config) error {
+func (l *rustLang) CheckFlags(fs *flag.FlagSet, c *config.Config) error {
+	l.generated.ReadFlags(fs)
 	common.CacheDirs(c)
 	return nil
 }

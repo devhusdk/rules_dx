@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{self, Cursor, Write};
 
-const ECHO: Handler = |args| match args.first().map(String::as_str) {
+const ECHO: Handler = |args, _inputs| match args.first().map(String::as_str) {
     Some("ok") => Ok(()),
     _ => Err(format!("bad {args:?}")),
 };
@@ -40,7 +40,7 @@ fn serve_answers_each_request_by_id() {
 
 #[test]
 fn serve_answers_a_request_whose_handler_panics() {
-    let panics: Handler = |_args| panic!("boom");
+    let panics: Handler = |_args, _inputs| panic!("boom");
     let scratch = dx_test_scratch::tempdir("dx-worker-panic-");
     let sink = scratch.path().join("responses.jsonl");
     serve(
@@ -53,6 +53,23 @@ fn serve_answers_a_request_whose_handler_panics() {
     let response: Value = serde_json::from_str(text.trim()).expect("one response");
     assert_eq!(response["requestId"].as_i64(), Some(7i64));
     assert_eq!(response["exitCode"].as_i64(), Some(1i64));
+}
+
+#[test]
+fn serve_passes_each_input_path_and_digest_to_the_handler() {
+    let echo: Handler = |_args, inputs| Err(format!("{inputs:?}"));
+    let scratch = dx_test_scratch::tempdir("dx-worker-inputs-");
+    let sink = scratch.path().join("responses.jsonl");
+    let request = "{\"inputs\":[{\"path\":\"a\",\"digest\":\"1\"}],\"requestId\":1}\n";
+    serve(
+        echo,
+        Cursor::new(request),
+        File::create(&sink).expect("sink"),
+    )
+    .expect("serve");
+    let text = fs::read_to_string(&sink).expect("responses");
+    let response: Value = serde_json::from_str(text.trim()).expect("one response");
+    assert_eq!(response["output"].as_str(), Some("Some({\"a\": \"1\"})\n"));
 }
 
 #[test]

@@ -928,7 +928,7 @@ fn bypass_takes_over_a_stale_holders_branch_and_keeps_its_work() {
 fn bypass_comes_from_the_agent_bypass_variable() {
     for (value, bypass) in [(None, false), (Some("0"), false), (Some("1"), true)] {
         let who = Who::from_env(&|name| {
-            (name == dx_process::AGENT_BYPASS_ENV)
+            (name == dx_env_vars::AGENT_BYPASS)
                 .then_some(value)
                 .flatten()
                 .map(str::to_owned)

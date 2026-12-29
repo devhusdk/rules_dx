@@ -1,8 +1,7 @@
 use core::str;
+use dx_env_vars::GITLEAKS_BIN;
 use dx_error::DxError;
 use dx_sarif::Sarif;
-
-pub const TOOL_ENV_VAR: &str = "DX_GITLEAKS_BIN";
 
 pub const TOOL_LABEL: &str = dx_families::GITLEAKS;
 
@@ -45,7 +44,7 @@ pub struct SecretFinding {
 #[must_use]
 #[inline]
 pub fn resolve_command(label: &str) -> String {
-    format!("export \"$(dx tool_resolve --label {label} --var {TOOL_ENV_VAR} --print)\"")
+    format!("export \"$(dx tool_resolve --label {label} --var {GITLEAKS_BIN} --print)\"")
 }
 
 #[must_use]

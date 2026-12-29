@@ -127,7 +127,18 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 			FailManifest(rep, err)
 			return nil
 		}
-		if test && !namedTestScript(src) {
+		accepted := false
+		if test && naming.Typed && !namedTestScript(src) {
+			setup, setupErr := NearestSpecSetup(args.Config, args.Rel)
+			if setupErr == nil {
+				accepted, setupErr = setup.acceptsSpec(args.Config, path.Join(args.Rel, src))
+			}
+			if setupErr != nil {
+				rep.Fail(InPackage(args.Rel), "%s: %s: %v", naming.Language, args.Rel, setupErr)
+				return nil
+			}
+		}
+		if test && !accepted && !namedTestScript(src) {
 			file := path.Join(args.Rel, src)
 			failTestName(rep, args.Config, args.Rel, naming.Language, file)
 			for _, compiled := range slices.Compact(compiledNames(file)) {
@@ -443,15 +454,34 @@ func (t *JSTests) leaveJest(existing *rule.Rule) bool {
 }
 
 func vitestRefs(refs []ImportRef) []ImportRef {
+	return WithOptionalRefs(refs, vitestPackages)
+}
+
+func WithOptionalRefs(refs []ImportRef, packages []string) []ImportRef {
 	out := slices.Clone(refs)
-	for _, name := range vitestPackages {
-		if !slices.ContainsFunc(refs, func(ref ImportRef) bool { return !ref.Relative && NpmPackageName(ref.Root) == name }) {
+	for _, name := range packages {
+		if !slices.ContainsFunc(out, func(ref ImportRef) bool { return !ref.Relative && NpmPackageName(ref.Root) == name }) {
 			out = append(out, ImportRef{Spec: name, Root: name, Optional: true})
 		}
 	}
 	SortRefs(out)
 	return out
 }
+
+const (
+	npmPackageKind       = "npm_package"
+	excludedSourcesAttr  = "exclude_srcs_patterns"
+	replacedPrefixesAttr = "replace_prefixes"
+)
+
+func init() {
+	RegisterWrittenAttr(excludedSourcesAttr, []string{npmPackageKind}, onlyValue(compiledExclusions()))
+	RegisterWrittenAttr(replacedPrefixesAttr, []string{npmPackageKind}, onlyValue(compiledPrefixes()))
+}
+
+func compiledExclusions() []string { return []string{npmManifestFile} }
+
+func compiledPrefixes() map[string]string { return map[string]string{compiledManifestName + "/": ""} }
 
 func CompileNpmManifest(args language.GenerateArgs, result language.GenerateResult) (language.GenerateResult, error) {
 	compiled, err := NamesTypeScriptEntry(args.Config, args.Rel)
@@ -462,8 +492,8 @@ func CompileNpmManifest(args language.GenerateArgs, result language.GenerateResu
 	if !compiled {
 		if ExistingRule(args.File, NpmManifestKind, compiledManifestName) != nil {
 			if existing := ExistingRule(args.File, pkg.Kind(), pkg.Name()); existing != nil {
-				existing.DelAttr("exclude_srcs_patterns")
-				existing.DelAttr("replace_prefixes")
+				existing.DelAttr(excludedSourcesAttr)
+				existing.DelAttr(replacedPrefixesAttr)
 			}
 			result.Empty = append(result.Empty, rule.NewRule(NpmManifestKind, compiledManifestName))
 		}
@@ -472,8 +502,8 @@ func CompileNpmManifest(args language.GenerateArgs, result language.GenerateResu
 	srcs := pkg.AttrStrings("srcs")
 	srcs[slices.Index(srcs, npmManifestFile)] = ":" + compiledManifestName
 	pkg.SetAttr("srcs", srcs)
-	pkg.SetAttr("exclude_srcs_patterns", []string{npmManifestFile})
-	pkg.SetAttr("replace_prefixes", map[string]string{compiledManifestName + "/": ""})
+	pkg.SetAttr(excludedSourcesAttr, compiledExclusions())
+	pkg.SetAttr(replacedPrefixesAttr, compiledPrefixes())
 	manifest := rule.NewRule(NpmManifestKind, compiledManifestName)
 	manifest.SetAttr("src", npmManifestFile)
 	result.Gen = append(result.Gen, manifest)

@@ -6,7 +6,7 @@ load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
 load("//core/quality:adapters.bzl", "CHECK_ONLY_CLASSES", "REAL_ADAPTERS")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:pipeline.bzl", "real_request_stage")
-load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
+load("//core/quality:support.bzl", "SUPPORT_PLATFORMS", "SUPPORT_RECORDS")
 load("//core/quality/private:native_config_impl.bzl", "base_dirs", "native_config_scratch_rel", "staged_config_rel")
 load("//rust/private/toolchain:bindings.bzl", "rust_toolchain_file", "rust_toolchain_runtime_files", "rust_toolchain_toolchains")
 
@@ -170,6 +170,9 @@ def _runner_matrix_test_impl(ctx):
             "files": [],
             "upstream_keys": [],
         }
+    dlls = [rlocation_path(ctx, f) for f in tool_runtime.to_list() if f.extension.lower() == "dll"]
+    if dlls:
+        manifest_tools["rustfmt"]["dll_keys"] = dlls
     for tool, rel, f in tool_files:
         if tool not in manifest_tools:
             manifest_tools[tool] = {"env": [], "files": [], "upstream_keys": []}
@@ -512,7 +515,32 @@ _FORWARDED_DEFAULTS = {
     "ambient_files": {},
 }
 
-def matrix_case(name, capability, tool, source_class, binary = None, src = None, srcs = None, generated = None, path = None, config = None, platforms = SUPPORT_PLATFORMS, **extra):
+def _claimed_platforms(tool, capability, class_id):
+    return {
+        platform: True
+        for record in SUPPORT_RECORDS
+        if record["tool"] == tool and record["capability"] == capability and class_id in record["classes"]
+        for platform in record["platforms"]
+    }
+
+def _case_platforms(name, stages, capability, not_on):
+    """Returns the platforms that the support records claim for every tool and class of a case, less the reasoned exceptions."""
+    platforms = SUPPORT_PLATFORMS
+    for stage in stages:
+        tool, classes, _ = stage.split(";", 2)
+        for class_id in classes.split(","):
+            claimed = _claimed_platforms(tool, capability, class_id)
+            platforms = [platform for platform in platforms if platform in claimed]
+    if not platforms:
+        fail("matrix_case " + name + ": no platform is claimed for every one of " + capability + " " + " ".join(stages))
+    for platform, reason in not_on.items():
+        if platform not in platforms:
+            fail("matrix_case " + name + ": not_on names " + platform + ", which the case would not run on")
+        if not reason or "\n" in reason:
+            fail("matrix_case " + name + ": not_on needs a one-line reason for " + platform)
+    return [platform for platform in platforms if platform not in not_on]
+
+def matrix_case(name, capability, tool, source_class, binary = None, src = None, srcs = None, generated = None, path = None, config = None, not_on = {}, **extra):
     """Returns one matrix case row; a list `tool` with a list `binary` makes one stage per tool."""
     if len([x for x in [src, srcs, generated] if x != None]) != 1 or generated == {}:
         fail("matrix_case " + name + ": set exactly one of src, srcs and generated")
@@ -521,10 +549,6 @@ def matrix_case(name, capability, tool, source_class, binary = None, src = None,
     case = {
         "name": name,
         "capability": capability,
-        "linux_arm64": "linux_arm64" in platforms,
-        "macos_arm64": "macos_arm64" in platforms,
-        "windows_x86_64": "windows_x86_64" in platforms,
-        "windows_arm64": "windows_arm64" in platforms,
     }
     if binaries:
         case["tool_names"] = tools
@@ -544,6 +568,8 @@ def matrix_case(name, capability, tool, source_class, binary = None, src = None,
         case["config_tools"] = [tool]
         case["config_files"] = [config]
     case.update(extra)
+    platforms = _case_platforms(name, case["stages"], capability, not_on)
+    case.update({platform: platform in platforms for platform in SUPPORT_PLATFORMS})
     if "selene" in tools:
         files = case.get("toolfile_srcs", [])
         rels = list(case.get("toolfile_rels", []))

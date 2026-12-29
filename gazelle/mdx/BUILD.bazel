@@ -20,6 +20,7 @@ go_library(
     ],
     deps = [
         "//gazelle/common",
+        "//gazelle/common/broken",
         "@com_github_yuin_goldmark//ast",
         "@com_github_yuin_goldmark//parser",
         "@com_github_yuin_goldmark//text",

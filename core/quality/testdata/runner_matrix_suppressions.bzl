@@ -293,7 +293,6 @@ def _tool_case(entry):
         source_class = entry.class_id,
         binary = entry.binary,
         generated = _variants(entry, ["plain", "reasoned", "reasonless"]),
-        platforms = ["linux_x86_64"],
         **entry.extra,
     )
 
@@ -386,7 +385,6 @@ SUPPRESSION_CASES = [
         binary = "//java/private/quality/tools:spotbugs",
         source_class = "java",
         src = ":spotbugs_matrix/SpotbugsIgnored.java",
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["spotbugs"],
         toolfile_srcs = [":spotbugs_ignored"],
         toolfile_rels = ["dx-spotbugs/owned/core/quality/testdata/libspotbugs_ignored.jar"],
@@ -401,7 +399,6 @@ SUPPRESSION_CASES = [
         path = "core/quality/testdata/profiles/scala/Ignored.scala",
         args_tool = "scalafix",
         args_values = ["--scalac-options", "-Wunused"],
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["scalafix", "scalafix", "scalafix"],
         toolfile_srcs = ["//core/quality/testdata/profiles/scala:ignored", "@maven//:org_scala_lang_scala_library", "//core/quality/configs/scalafix:config.conf"],
         toolfile_rels = ["dx-scalafix/owned/core/quality/testdata/profiles/scala/libignored.jar", "dx-scalafix/aux/0-scala-library.jar", ""],

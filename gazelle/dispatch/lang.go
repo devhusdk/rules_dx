@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"os"
 	"slices"
 	"sort"
@@ -135,6 +136,10 @@ func (l *dispatchLang) CheckFlags(_ *flag.FlagSet, c *config.Config) error {
 	return nil
 }
 
+func (*dispatchLang) MergedIntoParent(repoRoot, rel string) bool {
+	return common.ServedFolder(repoRoot, rel)
+}
+
 func (*dispatchLang) KnownDirectives() []string { return []string{common.FixtureTestonlyDirective} }
 
 const skippedKey = "dx_git_ignored"
@@ -219,6 +224,14 @@ var languageNames = sync.OnceValue(func() map[string]bool {
 		names[lang.Name()] = true
 	}
 	return names
+})
+
+var composedKinds = sync.OnceValue(func() map[string]rule.KindInfo {
+	kinds := map[string]rule.KindInfo{}
+	for _, lang := range composedLanguages() {
+		maps.Copy(kinds, lang.Kinds())
+	}
+	return kinds
 })
 
 func managedLanguages(c *config.Config, f *rule.File) map[string]bool {
@@ -383,7 +396,9 @@ func (l *dispatchLang) GenerateRules(args language.GenerateArgs) language.Genera
 	checkAndroid(args, l.fail)
 	result := l.finishPackage(args)
 	checkRemoved(args, result.Empty, l.fail)
+	common.MarkRemoved(args, composedKinds(), slices.Concat(args.OtherEmpty, result.Empty), slices.Concat(args.OtherGen, result.Gen))
 	if args.Config != nil {
+		common.HoldDepsOfBrokenSources(args, slices.Concat(args.OtherGen, result.Gen))
 		if err := l.snapshot.RecordDir(args.Dir, args.Config.ValidBuildFileNames); err != nil {
 			l.fail(common.InPackage(args.Rel), "%v", err)
 		}

@@ -1,0 +1,30 @@
+Upstream: held (bazel-contrib/rules_d)
+Why: d_binary and d_test drop the runfiles of their data targets, so a program in data runs without its own files
+diff --git a/d/private/rules/binary.bzl b/d/private/rules/binary.bzl
+--- a/d/private/rules/binary.bzl
++++ b/d/private/rules/binary.bzl
+@@ -34,7 +34,9 @@
+     return [
+         DefaultInfo(
+             executable = output,
+-            runfiles = ctx.runfiles(files = ctx.files.data),
++            runfiles = ctx.runfiles(files = ctx.files.data).merge_all(
++                [target[DefaultInfo].default_runfiles for target in ctx.attr.data],
++            ),
+         ),
+         RunEnvironmentInfo(environment = env_with_expansions),
+     ]
+diff --git a/d/private/rules/test.bzl b/d/private/rules/test.bzl
+--- a/d/private/rules/test.bzl
++++ b/d/private/rules/test.bzl
+@@ -34,7 +34,9 @@
+     return [
+         DefaultInfo(
+             executable = output,
+-            runfiles = ctx.runfiles(files = ctx.files.data),
++            runfiles = ctx.runfiles(files = ctx.files.data).merge_all(
++                [target[DefaultInfo].default_runfiles for target in ctx.attr.data],
++            ),
+         ),
+         RunEnvironmentInfo(environment = env_with_expansions),
+     ]

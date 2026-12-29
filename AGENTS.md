@@ -27,8 +27,10 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 
 ## Tests
 
+- Never assume one platform behaves like another. Where behavior can differ (paths, links, file modes, processes, sandboxing, tool binaries), prove it on each platform, or name the ones you did not run.
 - Test behavior, not text. No grep, regex or `contains` over source, BUILD, workflow or `MODULE.bazel` text, and no guards that code lacks something. Read structured data or run the thing.
 - No tests that restate constants, pins, tables or defaults, and no literal-count asserts. Size limits are ceilings, never exact counts.
+- Never assume a tool or our own code behaves the same on another platform. Every platform that is claimed is tested, and no check is restricted to save time. A restriction that stays has its reason next to it: `not_on` on a matrix case, `unsupported` on a tool row, a `# Why:` line elsewhere. `//tools/ci/restrictions:restrictions_test` fails on a BUILD or `.bzl` restriction without one; `baseline.json` there counts the sites not yet cleared per package, and only shrinks.
 - Tests are fast and deterministic: write under `TEST_TMPDIR`, seed randomness, and use no host tools, wall-clock asserts or sleeps. No test uses the network, except the two kinds in `docs/design/tests.md`.
 - Never hide a failure with a longer timeout, a retry, `flaky`, or a skip. Fix it.
 - Goldens only for user-facing message text. One table-driven test, not near-copies. Shared helpers go in `dx_testing` (`tools/testing`) or `dx_test_scratch` (`cli/test_scratch`).
@@ -48,7 +50,8 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 - CI: every check has one owning job. Reuse `.github/actions/`. No multi-line bash in workflows; call a tested script.
 - CI never runs for a pull request: only `main` is checked, after the merge.
 - Run the tests you think matter most for your change on your own machine, then merge. Don't run everything first, and don't start a workflow to test a pull request.
-  - Merge with `gh api -X PUT repos/devhusdk/rules_dx/pulls/<n>/merge -f merge_method=squash -f sha=<tested head>`. On a conflict, merge `origin/main` and test again.
+  - Run `dx check` on the changed files. Then merge with `tools/ci/merge.sh <pull request number>` on the pull request's branch, and never with `gh api` or the button. It merges `origin/main` in, stops if a changed file is not formatted, pushes, and squash-merges that head.
+  - On a conflict, merge `origin/main` and test again.
 - Use GitHub runners only for prebuilt publishes and for what needs Windows. Run Linux tests on your own machine.
 - After a change under `gazelle/`, run `dx generate --apply` at the root and commit the BUILD files it rewrites.
 - A reported failure may be fixed already: run it on a freshly fetched `origin/main` first.

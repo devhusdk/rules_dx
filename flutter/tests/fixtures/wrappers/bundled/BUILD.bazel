@@ -1,0 +1,20 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//dart:defs.bzl", "dart_package_metadata")
+load("//flutter:defs.bzl", "flutter_library")
+
+dart_package_metadata(
+    name = "pubspec-metadata",
+    package_name = "dx_flutter_bundled",
+)
+
+flutter_library(
+    name = "bundled",
+    assets = ["assets/data.txt"],
+    package = ":pubspec-metadata",
+    visibility = ["//flutter/tests/fixtures/wrappers:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

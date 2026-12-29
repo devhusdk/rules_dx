@@ -234,7 +234,7 @@ func DeletedPrograms(args language.GenerateArgs) (noticeLostDeps func()) {
 		files, attr := programFiles(args.File, r), depsAttr(kinds[r.Kind()])
 		deps := slices.DeleteFunc(ExprSources(args.File, r.Attr(attr)), func(dep string) bool {
 			name, local := entries.localName(dep)
-			own := entries.rules[name]
+			own := entries.index().rules[name]
 			return slices.Contains(files, dep) || local && own != nil && (slices.Contains(removed, own) || slices.ContainsFunc(ruleSources(args.File, own), func(src string) bool {
 				return slices.ContainsFunc(append(compiledNames(src), src), func(name string) bool { return slices.Contains(files, name) })
 			}))

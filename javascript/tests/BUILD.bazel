@@ -152,6 +152,7 @@ javascript_test(
 
 javascript_test(
     name = "vitest_driver_test",
+    size = "medium",
     srcs = ["vitest_driver.test.mjs"],
     data = [
         "//:node_modules/vitest",
@@ -183,6 +184,17 @@ javascript_test(
         "//javascript/private/quality/bin:eslint_rules_mjs",
     ],
     main = "eslint_excluded.test.mjs",
+    runner = "node",
+)
+
+javascript_test(
+    name = "eslint_serve_test",
+    data = [
+        ":shipped_eslint_config",
+        "//javascript/private/quality/bin:eslint_mjs",
+        "//javascript/private/quality/bin:eslint_packages",
+    ],
+    main = "eslint_serve.test.mjs",
     runner = "node",
 )
 

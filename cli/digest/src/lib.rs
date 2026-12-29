@@ -291,6 +291,13 @@ mod tests {
     use std::fs;
 
     #[test]
+    fn a_sha256_digest_needs_its_algorithm_prefix() {
+        let hex = "a".repeat(64);
+        assert!(is_sha256_digest(&format!("sha256:{hex}")));
+        assert!(!is_sha256_digest(&hex));
+    }
+
+    #[test]
     fn sha256sum_lines_match_host_format() {
         assert_eq!(
             sha256sum_line("abc", "dx-linux-x86_64"),
@@ -323,6 +330,12 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(ProptestConfig {
+            rng_seed: proptest::test_runner::RngSeed::Fixed(0x6478),
+            failure_persistence: None,
+            ..ProptestConfig::default()
+        })]
+
         #[test]
         fn hex_round_trip_any_bytes(bytes in prop::array::uniform32(any::<u8>())) {
             let hex = to_hex(&bytes);

@@ -6,7 +6,8 @@ use std::path::PathBuf;
 
 use cc_context::{AqueryGraph, Entry, read_identities, without_layering_check};
 
-use crate::{Ctx, Needs, Plugin, link};
+use crate::link::link_clangd;
+use crate::{Ctx, Needs, Plugin};
 use std::fs;
 use std::path::Path;
 
@@ -21,6 +22,7 @@ pub(crate) const PLUGIN: Plugin = Plugin {
         ("cc", "identity"),
         ("cc", "identity_exec"),
     ],
+    targets: &[],
     outputs: &["compile_commands.json", "clangd"],
     write,
 };
@@ -82,6 +84,5 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
         .map_err(|error| DxError::infra(format!("creating {}: {error}", ctx.dir.display())))?;
     dx_atomic_fs::write_dx_file(&ctx.dir.join("compile_commands.json"), text.as_bytes())
         .map_err(|error| DxError::infra(format!("writing compile_commands.json: {error}")))?;
-    link(ctx.dir, "clangd", clangd)
-        .map_err(|error| DxError::infra(format!("linking clangd: {error}")))
+    link_clangd(ctx.dir, clangd).map_err(|error| DxError::infra(format!("linking clangd: {error}")))
 }

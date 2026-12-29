@@ -24,6 +24,7 @@ pub const REPO_TIMEOUT: Duration = Duration::from_secs(18_000);
 const DUMP_GRACE: Duration = Duration::from_secs(3);
 const ALLOWANCE: &str = "    warnings_as_errors = False,";
 const BUILD: &[&str] = &["build", "--output=json"];
+const INCOMPLETE_COLLECTION: &str = "incomplete_collection";
 const BUILD_PAST_FAILURES: &[&str] = &["build", "--output=json", "--", "--keep_going"];
 const COMMIT_LENGTH: usize = 40;
 const DISPOSABLE: &str = "github-hosted";
@@ -217,6 +218,23 @@ pub struct Runner {
     pub scratch: Option<PathBuf>,
     pub step_timeout: Duration,
     pub repo_timeout: Duration,
+    pub wait: Wait,
+    pub settle: Settle,
+}
+
+pub type Wait = fn(&mut ProcessTree, &Command, Duration) -> Option<ExitStatus>;
+
+pub type Settle = fn(&[PathBuf]);
+
+#[inline]
+pub fn dump_grace(_server_dirs: &[PathBuf]) {
+    thread::sleep(DUMP_GRACE);
+}
+
+#[inline]
+#[must_use]
+pub fn wait_within(tree: &mut ProcessTree, _step: &Command, limit: Duration) -> Option<ExitStatus> {
+    tree.wait_within(limit)
 }
 
 #[derive(Deserialize)]
@@ -328,6 +346,7 @@ struct Judge<'run> {
     own: BTreeSet<String>,
     known: BTreeSet<Finding>,
     expected: Option<&'run ExpectFindings>,
+    builds: &'run [FailedBuild],
 }
 
 enum Rule<'run> {
@@ -337,7 +356,7 @@ enum Rule<'run> {
     Builds(&'run [FailedBuild]),
     Warnings,
     UserSteps(&'run Repo),
-    Baseline(&'run [FailedTest]),
+    Baseline(&'run [FailedTest], &'run [FailedBuild]),
     Findings(&'run Judge<'run>),
 }
 
@@ -345,7 +364,7 @@ impl Rule<'_> {
     const fn judges_red(&self) -> bool {
         match self {
             Self::ExitCode | Self::Events => false,
-            Self::Warnings | Self::UserSteps(_) | Self::Baseline(_) => true,
+            Self::Warnings | Self::UserSteps(_) | Self::Baseline(..) => true,
             Self::Findings(judge) => judge.expected.is_some(),
             Self::Tests(expected) => !expected.is_empty(),
             Self::Builds(expected) => !expected.is_empty(),
@@ -681,7 +700,7 @@ impl Runner {
                 workspace,
                 Step::Baseline,
                 &["check", "--output=json", "--max-findings=0"],
-                &Rule::Baseline(&repo.expect_failed_tests),
+                &Rule::Baseline(&repo.expect_failed_tests, &repo.expect_failed_builds),
             )?);
             save(steps)?;
             self.events(repo, Step::Baseline)?
@@ -697,6 +716,7 @@ impl Runner {
             own,
             known,
             expected,
+            builds: &repo.expect_failed_builds,
         });
         let build = if repo.expect_failed_builds.is_empty() {
             BUILD
@@ -850,7 +870,10 @@ impl Runner {
             if result.passed && asked {
                 for target in events
                     .iter()
-                    .filter(|event| event.name == "build_failure")
+                    .filter(|event| {
+                        event.name == "build_failure"
+                            && event.category.as_deref() != Some("target_not_built")
+                    })
                     .filter_map(|event| event.target.as_deref())
                 {
                     let rule = rule_of(target);
@@ -989,9 +1012,9 @@ impl Runner {
             Err(error) => return Ok(Some(format!("cannot run {program}: {error}"))),
         };
         let left = deadline.saturating_duration_since(Instant::now());
-        let status = tree.wait_within(left.min(self.step_timeout));
+        let status = (self.wait)(&mut tree, command, left.min(self.step_timeout));
         if status.is_none() {
-            dump_bazel_servers(command, log)?;
+            dump_bazel_servers(command, log, self.settle)?;
         }
         tree.kill();
         match status {
@@ -1041,14 +1064,31 @@ impl Runner {
         if let Rule::Builds(expected @ [_, ..]) = rule {
             return Ok(other_failed_builds(expected, &events, status));
         }
-        let judged_later = matches!(rule, Rule::Baseline([_, ..]));
-        if let Some(broken) = broken(&events, status, judged_later) {
-            return Ok(Some(broken));
+        let judged_later = matches!(rule, Rule::Baseline([_, ..], _));
+        let named = match rule {
+            Rule::Findings(judge) => judge.builds,
+            Rule::Baseline(_, builds) => *builds,
+            _ => &[],
+        };
+        let past: &[FailedBuild] = if events.iter().any(|event| fails_as_named(named, event)) {
+            named
+        } else {
+            &[]
+        };
+        let stopped = if past.is_empty() {
+            broken(&events, status, judged_later)
+        } else {
+            broken_past(past, &events, status, judged_later)
+        };
+        if stopped.is_some() {
+            return Ok(stopped);
         }
         if matches!(rule, Rule::Events | Rule::Tests(_) | Rule::Builds(_)) {
             return Ok(None);
         }
-        if let Some(incomplete) = incomplete(&events) {
+        if past.is_empty()
+            && let Some(incomplete) = incomplete(&events)
+        {
             return Ok(Some(incomplete));
         }
         let Rule::Findings(Judge {
@@ -1056,6 +1096,7 @@ impl Runner {
             own,
             known,
             expected,
+            ..
         }) = rule
         else {
             let tests_failed = judged_later
@@ -1067,7 +1108,7 @@ impl Runner {
                     .then(|| format!("findings do not explain the {status}")),
             );
         };
-        if let Some(refused) = refused(&events) {
+        if let Some(refused) = refused(&events, !past.is_empty()) {
             return Ok(Some(refused));
         }
         let unchanged = self.own_files(workspace)?;
@@ -1254,17 +1295,20 @@ fn broken(events: &[Event], status: ExitStatus, tests_may_fail: bool) -> Option<
 }
 
 fn unfinished(events: &[Event], status: ExitStatus) -> Option<String> {
+    stopped_short(events, status).or_else(|| {
+        events
+            .iter()
+            .any(|event| event.results_complete == Some(false))
+            .then(|| "the results are incomplete".to_owned())
+    })
+}
+
+fn stopped_short(events: &[Event], status: ExitStatus) -> Option<String> {
     if let Some(cut) = cut_off(events, status) {
         return Some(cut);
     }
     if let Some(unwired) = unwired(events) {
         return Some(unwired);
-    }
-    if events
-        .iter()
-        .any(|event| event.results_complete == Some(false))
-    {
-        return Some("the results are incomplete".to_owned());
     }
     if let Some(cut) = events
         .iter()
@@ -1318,52 +1362,72 @@ fn other_failed_tests(
         })
 }
 
+fn fails_as_named(expected: &[FailedBuild], event: &Event) -> bool {
+    event.name == "build_failure"
+        && expected
+            .iter()
+            .any(|build| event.target.as_ref() == Some(&build.target))
+}
+
+fn broken_past(
+    expected: &[FailedBuild],
+    events: &[Event],
+    status: ExitStatus,
+    tests_may_fail: bool,
+) -> Option<String> {
+    let other = events
+        .iter()
+        .find(|event| {
+            event.name == "error"
+                && event.code.as_deref() != Some("bazel_failed")
+                && !(tests_may_fail && event.code.as_deref() == Some("tests_failed"))
+        })
+        .map(Event::text)
+        .or_else(|| stopped_short(events, status));
+    if other.is_some() {
+        return other;
+    }
+    events
+        .iter()
+        .find(|event| {
+            event.name == "build_failure"
+                && event.category.as_deref() != Some("target_not_built")
+                && !fails_as_named(expected, event)
+        })
+        .map(|unnamed| {
+            format!(
+                "expect_failed_builds does not name a failure: {}",
+                unnamed.text()
+            )
+        })
+}
+
 fn other_failed_builds(
     expected: &[FailedBuild],
     events: &[Event],
     status: ExitStatus,
 ) -> Option<String> {
-    let other = events
-        .iter()
-        .find(|event| event.name == "error" && event.code.as_deref() != Some("bazel_failed"))
-        .map(Event::text)
-        .or_else(|| unfinished(events, status));
-    if other.is_some() {
-        return other;
-    }
-    let failed: Vec<&Event> = events
-        .iter()
-        .filter(|event| {
-            event.name == "build_failure" && event.category.as_deref() != Some("target_not_built")
-        })
-        .collect();
-    let named = |event: &Event| {
-        expected
-            .iter()
-            .any(|build| event.target.as_ref() == Some(&build.target))
-    };
-    if let Some(unnamed) = failed.iter().find(|event| !named(event)) {
-        return Some(format!(
-            "expect_failed_builds does not name a failure: {}",
-            unnamed.text()
-        ));
-    }
-    expected
-        .iter()
-        .find(|build| {
-            !failed
+    broken_past(expected, events, status, false)
+        .or_else(|| unfinished(events, status))
+        .or_else(|| {
+            expected
                 .iter()
-                .any(|event| event.target.as_ref() == Some(&build.target))
-        })
-        .map(|build| {
-            format!(
-                "{} does not fail; remove it from expect_failed_builds",
-                build.target
-            )
+                .find(|build| {
+                    !events.iter().any(|event| {
+                        event.category.as_deref() != Some("target_not_built")
+                            && fails_as_named(core::slice::from_ref(build), event)
+                    })
+                })
+                .map(|build| {
+                    format!(
+                        "{} does not fail; remove it from expect_failed_builds",
+                        build.target
+                    )
+                })
         })
 }
 
-fn dump_bazel_servers(command: &Command, log: &Log) -> Result<(), String> {
+fn dump_bazel_servers(command: &Command, log: &Log, settle: Settle) -> Result<(), String> {
     let Some(home) = command
         .get_envs()
         .find_map(|(key, value)| value.filter(|_| key == "HOME"))
@@ -1387,7 +1451,8 @@ fn dump_bazel_servers(command: &Command, log: &Log) -> Result<(), String> {
         drop(run_checked(&mut kill, DEFAULT_TIMEOUT));
     }
     if !servers.is_empty() {
-        thread::sleep(DUMP_GRACE);
+        let dirs: Vec<PathBuf> = servers.iter().map(|(.., dir)| dir.clone()).collect();
+        settle(&dirs);
     }
     for (pid, base, server) in &servers {
         for file in [server.join("jvm.out"), base.join("java.log")] {
@@ -1463,10 +1528,11 @@ fn incomplete(events: &[Event]) -> Option<String> {
         .then(|| "the results do not say that they are complete".to_owned())
 }
 
-fn refused(events: &[Event]) -> Option<String> {
-    let refused = events
-        .iter()
-        .find(|event| event.effect.as_deref() == Some("refused"))?;
+fn refused(events: &[Event], past_failed_builds: bool) -> Option<String> {
+    let refused = events.iter().find(|event| {
+        event.effect.as_deref() == Some("refused")
+            && !(past_failed_builds && event.reason.as_deref() == Some(INCOMPLETE_COLLECTION))
+    })?;
     Some(format!(
         "dx did not write a fix to {}: {}",
         refused.path.as_deref().unwrap_or("a file"),
@@ -1510,6 +1576,11 @@ fn failure(stdout: &str, stderr: &str, status: ExitStatus) -> String {
             events
                 .iter()
                 .find(|event| event.name == "diagnostic" && event.severity == "error")
+        })
+        .or_else(|| {
+            events
+                .iter()
+                .find(|event| event.code.as_deref() == Some("wiring_failed"))
         })
         .map(Event::text)
         .or_else(|| {

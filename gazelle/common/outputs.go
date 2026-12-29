@@ -27,16 +27,19 @@ var registeredKinds = sync.OnceValue(func() map[string]rule.KindInfo {
 })
 
 func MayBeOutput(args language.GenerateArgs, kinds map[string]rule.KindInfo) func(name string) bool {
-	known := make(map[string]bool)
-	if args.File != nil {
-		known = packageOutputs(args, args.File.Rules)
+	known := sync.OnceValue(func() map[string]bool {
+		if args.File == nil {
+			return nil
+		}
+		known := packageOutputs(args, args.File.Rules)
 		for _, r := range args.File.Rules {
 			known[r.Name()] = true
 		}
-	}
+		return known
+	})
 	undeclared := sync.OnceValue(func() *macroOutputs { return undeclaredOutputs(args, kinds) })
 	return func(name string) bool {
-		return (known[name] || undeclared().mayWrite(name)) && !IsFile(args.Config, path.Join(args.Rel, name))
+		return (known()[name] || undeclared().mayWrite(name)) && !IsFile(args.Config, path.Join(args.Rel, name))
 	}
 }
 

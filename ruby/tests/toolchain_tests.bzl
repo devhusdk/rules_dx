@@ -107,6 +107,23 @@ _generated_path_env_test = analysistest.make(
     config_settings = {"//command_line_option:experimental_output_paths": "strip"},
 )
 
+def _unbuilt_bundle_install(name, **kwargs):
+    for file in ["Gemfile", "Gemfile.lock"]:
+        write_file(
+            name = "%s_%s" % (name, file),
+            out = "%s/%s" % (name, file),
+            tags = ["manual"],
+        )
+    rb_bundle_install(
+        name = name,
+        testonly = True,
+        gemfile = name + "_Gemfile",
+        gemfile_lock = name + "_Gemfile.lock",
+        gems = [],
+        tags = ["manual"],
+        **kwargs,
+    )
+
 def ruby_generated_path_env_tests(name, size):
     """Asserts a bundle install whose env names a generated file keeps the real output paths."""
     write_file(
@@ -114,15 +131,10 @@ def ruby_generated_path_env_tests(name, size):
         out = name + ".txt",
         tags = ["manual"],
     )
-    rb_bundle_install(
+    _unbuilt_bundle_install(
         name = name + "_install",
-        testonly = True,
         data = [name + "_file"],
         env = {"GENERATED": "$(execpath %s_file)" % name},
-        gemfile = "//ruby/private/deps:Gemfile",
-        gemfile_lock = "//ruby/private/deps:Gemfile.lock",
-        gems = [],
-        tags = ["manual"],
     )
     _generated_path_env_test(
         name = name,
@@ -145,13 +157,8 @@ _macos_minimum_test = platform_actions_test(
 
 def ruby_macos_minimum_tests(name, size):
     """Asserts the installs for macOS build native gems for the minimum macOS version of the build."""
-    rb_bundle_install(
+    _unbuilt_bundle_install(
         name = name + "_bundle",
-        testonly = True,
-        gemfile = "//ruby/private/deps:Gemfile",
-        gemfile_lock = "//ruby/private/deps:Gemfile.lock",
-        gems = [],
-        tags = ["manual"],
     )
     write_file(
         name = name + "_gem_file",
@@ -165,7 +172,9 @@ def ruby_macos_minimum_tests(name, size):
         tags = ["manual"],
     )
     for kind, mnemonic in [("bundle", "BundleInstall"), ("gem", "GemInstall")]:
+        # Why: a Ruby on a Windows host cannot install gems for another system, so the install fails to analyze.
         _macos_minimum_test(
+            target_compatible_with = on_windows(["@platforms//:incompatible"], []),
             name = "%s_%s_test" % (name, kind),
             size = size,
             mnemonic = mnemonic,
@@ -222,14 +231,9 @@ def ruby_missing_cc_toolchain_tests(name, size):
             version = version,
             tags = ["manual"],
         )
-        rb_bundle_install(
+        _unbuilt_bundle_install(
             name = "%s_%s_install" % (name, ruby),
-            testonly = True,
-            gemfile = "//ruby/private/deps:Gemfile",
-            gemfile_lock = "//ruby/private/deps:Gemfile.lock",
-            gems = [],
             ruby = "%s_%s" % (name, ruby),
-            tags = ["manual"],
         )
     native.toolchain(
         name = "any_host_ruby",
@@ -242,15 +246,10 @@ def ruby_missing_cc_toolchain_tests(name, size):
         target_under_test = name + "_ruby_install",
         size = size,
     )
-    rb_bundle_install(
+    _unbuilt_bundle_install(
         name = name + "_pure_install",
-        testonly = True,
-        gemfile = "//ruby/private/deps:Gemfile",
-        gemfile_lock = "//ruby/private/deps:Gemfile.lock",
-        gems = [],
         native_extensions = False,
         ruby = name + "_ruby",
-        tags = ["manual"],
     )
     _no_gem_compiler_test(
         name = name + "_pure_test",
@@ -329,20 +328,19 @@ def ruby_gem_platform_tests(name, size):
         gem = name + "_gem_file",
         tags = ["manual"],
     )
-    rb_bundle_install(
+    _unbuilt_bundle_install(
         name = name + "_bundle",
-        testonly = True,
-        gemfile = "//ruby/private/deps:Gemfile",
-        gemfile_lock = "//ruby/private/deps:Gemfile.lock",
-        gems = [],
-        tags = ["manual"],
     )
+
+    # Why: a Ruby on a Windows host cannot install gems for another system, so the install fails to analyze.
     _gem_install_check_test(
         name = name + "_check_test",
+        target_compatible_with = on_windows(["@platforms//:incompatible"], []),
         size = size,
         target_under_test = name + "_gem",
     )
     for kind in ["gem", "bundle"]:
+        # Why: on a Windows host this Windows build is not a cross build, so nothing is refused.
         _windows_gem_install_test(
             name = "%s_windows_%s_test" % (name, kind),
             size = size,
@@ -364,17 +362,15 @@ def ruby_gem_compiler_tests(name, size, **kwargs):
         "jruby_install": {"ruby": name + "_fake_jruby"},
         "rbconfig_install": {"extra_args": ["--target-rbconfig=rbconfig.rb"]},
     }.items():
-        rb_bundle_install(
+        _unbuilt_bundle_install(
             name = "%s_%s" % (name, install),
-            testonly = True,
-            gemfile = "//ruby/private/deps:Gemfile",
-            gemfile_lock = "//ruby/private/deps:Gemfile.lock",
-            gems = [],
-            tags = ["manual"],
             **attrs,
         )
+
+    # Why: a Ruby on a Windows host cannot install gems for another system, so the install fails to analyze.
     _gem_compiler_test(
         name = name,
+        target_compatible_with = on_windows(["@platforms//:incompatible"], []),
         target_under_test = name + "_install",
         size = size,
         **kwargs,
@@ -390,9 +386,12 @@ def ruby_gem_compiler_tests(name, size, **kwargs):
                 "@platforms//os:linux",
             ],
         )
+
+        # Why: a Ruby on a Windows host cannot install gems for another system, so the install fails to analyze.
         no_platform_check_test(
             name = "%s_%s" % (name, exempt),
             target_under_test = "%s_%s_install" % (name, exempt),
+            target_compatible_with = [] if exempt == "jruby" else on_windows(["@platforms//:incompatible"], []),
             size = size,
             **kwargs,
         )

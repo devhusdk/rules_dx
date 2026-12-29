@@ -132,6 +132,7 @@ fn names_the_missing_opa() {
         None,
         &dir.join("scratch"),
         None,
+        None,
     )
     .unwrap_err();
     let text = error.to_string();

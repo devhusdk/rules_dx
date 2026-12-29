@@ -36,6 +36,7 @@ write_file(
 
 diff_test(
     name = "sync_roots_build_no_rust_test",
+    size = "small",
     file1 = ":sync_roots_rust",
     file2 = ":no_rust",
 )

@@ -286,6 +286,7 @@ filegroup(
 
 scope_tools_test(
     name = "scope_tools_test",
+    size = "small",
     target_under_test = "//tools/docs/site/mdbook:scope_tools",
 )
 

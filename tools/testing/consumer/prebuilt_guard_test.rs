@@ -1,6 +1,9 @@
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::any::Any;
+use core::panic::AssertUnwindSafe;
 use dx_nested_core::Case;
 use dx_nested_core::compose::Composed;
+use header_versions::HeaderVersions;
 use prebuilt_guard::{
     BundleTool, DOCS_FOREIGN, GuardConsumer, LinterClasses, TargetRoot, allowlist, bundle_tools,
     command_roots, compiled_binaries, drop_jar_launchers, drop_rule_set_repos, eager_repos,
@@ -14,6 +17,8 @@ use serde_json::Value;
 use std::env::consts::ARCH;
 use std::env::consts::OS;
 use std::fs;
+use std::io::{self, Write as _};
+use std::panic;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -35,6 +40,32 @@ cc_library(
     name = "first",
     srcs = ["first.c"],
 )
+"#;
+
+const FOREIGN_EXTENSION: &str = r#"def _planted_repo_impl(ctx):
+    ctx.file("BUILD.bazel", "")
+    ctx.file("defs.bzl", "PLANTED = True\n")
+
+_planted_repo = repository_rule(implementation = _planted_repo_impl)
+
+def _buildozer_binary_impl(ctx):
+    ctx.path(Label("@@rules_go+//go:def.bzl"))
+    _planted_repo(name = "buildozer_binary")
+    return ctx.extension_metadata(reproducible = True)
+
+buildozer_binary = module_extension(implementation = _buildozer_binary_impl)
+"#;
+
+// Why: `bazel_tools` uses this extension, so no workspace is without it and Bazel never drops its result as unused.
+const FOREIGN_EXTENSION_USE: &str = r#"
+bazel_dep(name = "buildozer")
+local_path_override(
+    module_name = "buildozer",
+    path = "buildozer",
+)
+
+buildozer_binary = use_extension("@buildozer//:buildozer_binary.bzl", "buildozer_binary")
+use_repo(buildozer_binary, "buildozer_binary")
 "#;
 
 const GENERATED_DEPS: &[&str] = &[
@@ -202,9 +233,12 @@ struct Guarded {
 }
 
 fn guarded(var: &str) -> Guarded {
-    let guard = guard_consumer(&runfile(var)).unwrap_or_else(|error| panic!("{var}: {error}"));
-    let composed =
-        Composed::from_value(&guard.consumer).unwrap_or_else(|error| panic!("{var}: {error}"));
+    guarded_consumer(guard_consumer(&runfile(var)).unwrap_or_else(|error| panic!("{var}: {error}")))
+}
+
+fn guarded_consumer(guard: GuardConsumer) -> Guarded {
+    let composed = Composed::from_value(&guard.consumer)
+        .unwrap_or_else(|error| panic!("{} consumer: {error}", guard.langs.join(" ")));
     let key = host().unwrap_or_else(|error| panic!("{error}"));
     let platform = release_platform(&key).unwrap_or_else(|| panic!("host key {key}"));
     let registry = runfile("DX_PREBUILT_REGISTRY");
@@ -263,15 +297,49 @@ pub fn checks_fetch_only_what_they_need(var: &str) {
 
 #[inline]
 pub fn a_query_of_the_checks_fetches_nothing_of_theirs(var: &str, group: usize) {
-    let Guarded { case, guard, .. } = guarded(var);
+    let Guarded {
+        case, guard, rules, ..
+    } = guarded(var);
     let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
+    let headers = limit_header_versions(&case, &rules);
+    let external = external_dir(&case);
     let packages = query_group(&langs, group);
-    let mut problems = repos_only_the_checks_load(&case, &external_dir(&case), &packages);
+    let mut problems = repos_only_the_checks_load(&case, &external, &packages);
+    problems.extend(unlisted_header_repos(
+        &headers,
+        &fetched_repos(&external),
+        group,
+    ));
     problems.extend(fetched_linter_problems(
         &format!("bazel query 'deps({packages})'"),
         &found_linters(&case).1,
     ));
     assert_none(&langs, &problems);
+}
+
+fn limit_header_versions(case: &Case, rules: &Path) -> HeaderVersions {
+    let headers = HeaderVersions::new(&dx_testing::read(&rules.join("MODULE.bazel")))
+        .unwrap_or_else(|error| panic!("{error}"));
+    let module = dx_testing::read(&case.root().join("MODULE.bazel"));
+    case.write("MODULE.bazel", &format!("{module}{}", headers.tags()));
+    headers
+}
+
+fn unlisted_header_repos(
+    headers: &HeaderVersions,
+    fetched: &BTreeSet<String>,
+    group: usize,
+) -> Vec<String> {
+    let found = headers.fetched(fetched);
+    assert!(
+        group > 0 || !found.listed.is_empty(),
+        "the query of the first group fetched no glibc or Linux headers, so their versions go unchecked"
+    );
+    found
+        .unlisted
+        .into_iter()
+        .map(|repo| format!("a query fetches @@{repo}, a version that MODULE.bazel does not list"))
+        .collect()
 }
 
 fn assert_none(langs: &[&str], problems: &[String]) {
@@ -442,34 +510,116 @@ pub fn builds_fetch_no_on_demand_repo(var: &str) {
 }
 
 #[inline]
-pub fn fetches_no_foreign_repo(var: &str) {
+pub fn consumers_fetch_no_foreign_repo(var: &str) {
+    let Checked { failed, .. } = foreign_fetches(var, |_| {});
+    let langs: Vec<&str> = failed.keys().map(String::as_str).collect();
+    assert!(
+        langs.is_empty(),
+        "these consumers failed, with their reports above: {}",
+        langs.join(", ")
+    );
+}
+
+#[inline]
+pub fn a_fetch_of_an_earlier_consumer_is_still_foreign(var: &str) {
+    let Checked { failed, servers } = foreign_fetches(var, |case| {
+        let module = dx_testing::read(&case.root().join("MODULE.bazel"));
+        case.write("MODULE.bazel", &format!("{module}{FOREIGN_EXTENSION_USE}"));
+        case.write("buildozer/MODULE.bazel", "module(name = \"buildozer\")\n");
+        case.write("buildozer/BUILD.bazel", "");
+        case.write("buildozer/buildozer_binary.bzl", FOREIGN_EXTENSION);
+        case.write(
+            "planted/BUILD.bazel",
+            "load(\"@buildozer_binary//:defs.bzl\", \"PLANTED\")\n",
+        );
+    });
+    assert_eq!(servers.len(), 1, "one server checks every consumer");
+    assert_eq!(
+        failed.keys().collect::<Vec<_>>(),
+        ["capnproto"],
+        "only the capnproto consumer fetches a foreign repo"
+    );
+    assert!(
+        failed["capnproto"]
+            .iter()
+            .any(|problem| problem == "fetches @@rules_go+, which go owns"),
+        "{}",
+        failed["capnproto"].join("\n")
+    );
+}
+
+#[derive(Default)]
+struct Checked {
+    failed: BTreeMap<String, Vec<String>>,
+    servers: BTreeSet<u32>,
+}
+
+fn foreign_fetches(var: &str, prepare: impl Fn(&Case)) -> Checked {
+    let mut done = Checked::default();
+    for key in dx_testing::env_text(var).split_whitespace() {
+        let guard = guard_consumer(&dx_testing::read_runfiles(key))
+            .unwrap_or_else(|error| panic!("{key}: {error}"));
+        let langs = guard.langs.join(" ");
+        let checked = panic::catch_unwind(AssertUnwindSafe(|| {
+            let guarded = guarded_consumer(guard);
+            guarded.case.empty_output_base();
+            prepare(&guarded.case);
+            (foreign_repos(&guarded), guarded.case.servers())
+        }));
+        let (problems, servers) =
+            checked.unwrap_or_else(|payload| (vec![panic_text(payload.as_ref())], Vec::new()));
+        done.servers.extend(servers);
+        let outcome = if problems.is_empty() {
+            "ok".to_owned()
+        } else {
+            format!("failed\n{}", problems.join("\n"))
+        };
+        // Why: libtest drops the output it captures when the test times out, and it does not capture this handle.
+        drop(writeln!(io::stderr().lock(), "{langs} consumer: {outcome}"));
+        if !problems.is_empty() {
+            let _previous = done.failed.insert(langs, problems);
+        }
+    }
+    done
+}
+
+fn panic_text(payload: &(dyn Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|text| (*text).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "panicked without a message".to_owned())
+}
+
+fn foreign_repos(guarded: &Guarded) -> Vec<String> {
     let Guarded {
         case,
         guard,
         key,
         rules,
         ..
-    } = guarded(var);
+    } = guarded;
     let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
     let lazy = lazy_repos(&runfile("DX_LAZY_REPOS"))
         .unwrap_or_else(|error| panic!("lazy_repos.txt: {error}"));
     let off = settings_off(&langs);
-    plan(&case, "build", off.as_deref(), &["//..."]);
-    plan_checks(&case, &langs, "//...");
-    let all = fetched_repos(&external_dir(&case));
+    plan(case, "build", off.as_deref(), &["//..."]);
+    plan_checks(case, &langs, "//...");
+    let all = fetched_repos(&external_dir(case));
     let exceptions = lazy_repos(&runfile("DX_FETCH_EXCEPTIONS"))
         .unwrap_or_else(|error| panic!("fetch_exceptions.txt: {error}"));
     let lang = guard.langs.first().map(String::as_str).unwrap_or_default();
     let fetched = repos_outside_exceptions(&all, &exceptions, lang, OS);
-    let owners = repo_owners(&rules);
-    let mut problems = if builds_on(&rules, lang, &key) {
+    let owners = repo_owners(rules);
+    let mut problems = if builds_on(rules, lang, key) {
         stale_exceptions(&all, &exceptions, lang, OS)
     } else {
         Vec::new()
     };
     problems.extend(eager_repos(&fetched, &lazy, &langs, OS));
+    problems.extend(over_ceiling(&fetch_ceilings(), lang, &all));
     problems.extend(
-        manifest_langs(&rules)
+        manifest_langs(rules)
             .iter()
             .filter(|other| !langs.contains(&other.as_str()))
             .flat_map(|other| {
@@ -479,35 +629,7 @@ pub fn fetches_no_foreign_repo(var: &str) {
                     .map(move |repo| format!("fetches @@{repo}, which {other} owns"))
             }),
     );
-    assert_none(&langs, &problems);
-}
-
-#[inline]
-pub fn checks_fetch_the_recorded_repos(var: &str, list_var: &str) {
-    let Guarded { case, guard, .. } = guarded(var);
-    let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
-    expunge(&case);
-    plan_checks(&case, &langs, "//...");
-    let fetched: BTreeSet<String> = fetched_repos(&external_dir(&case))
-        .into_iter()
-        .filter(|repo| !repo.contains("+dx_npm_tools__"))
-        .collect();
-    let recorded: BTreeSet<String> = runfile(list_var)
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .map(str::to_owned)
-        .collect();
-    let mut problems: Vec<String> = fetched
-        .difference(&recorded)
-        .map(|repo| format!("the checks fetch @@{repo}, which the list lacks"))
-        .collect();
-    problems.extend(
-        recorded
-            .difference(&fetched)
-            .map(|repo| format!("the list names @@{repo}, which no check fetches")),
-    );
-    assert_none(&langs, &problems);
+    problems
 }
 
 #[inline]
@@ -861,6 +983,34 @@ fn check_targets(case: &Case, flag: Option<&str>, pattern: &str) -> Vec<String> 
         .collect();
     assert!(!checks.is_empty(), "{pattern} has no check target");
     checks
+}
+
+fn fetch_ceilings() -> String {
+    match std::env::var("DX_FETCH_CEILINGS") {
+        Err(std::env::VarError::NotPresent) => String::new(),
+        value => value.expect("DX_FETCH_CEILINGS"),
+    }
+}
+
+fn over_ceiling(ceilings: &str, lang: &str, fetched: &BTreeSet<String>) -> Option<String> {
+    let (_, ceiling) = ceilings
+        .split_whitespace()
+        .map(|entry| {
+            entry
+                .split_once('=')
+                .expect("DX_FETCH_CEILINGS holds <lang>=<count>")
+        })
+        .find(|(name, _)| *name == lang)?;
+    let ceiling: usize = ceiling
+        .parse()
+        .expect("a ceiling in DX_FETCH_CEILINGS is a number");
+    (fetched.len() > ceiling).then(|| {
+        format!(
+            "fetches {} repos, over the ceiling of {ceiling} in BUILD.bazel:\n{}",
+            fetched.len(),
+            fetched.iter().cloned().collect::<Vec<_>>().join("\n")
+        )
+    })
 }
 
 fn plan_checks(case: &Case, langs: &[&str], pattern: &str) {
@@ -1238,6 +1388,17 @@ fn target_keys(registry: &str, names: &str) -> BTreeMap<String, Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fetch_ceiling_binds_only_its_own_language() {
+        let fetched = BTreeSet::from(["first".to_owned(), "second".to_owned()]);
+        let ceilings = "java=1 scala=2";
+        let problem = over_ceiling(ceilings, "java", &fetched).expect("java is over its ceiling");
+        assert!(problem.contains("first\nsecond"), "{problem}");
+        assert_eq!(over_ceiling(ceilings, "scala", &fetched), None);
+        assert_eq!(over_ceiling(ceilings, "typescript", &fetched), None);
+        assert_eq!(over_ceiling("", "java", &fetched), None);
+    }
 
     #[test]
     fn asset_tags_go_to_the_hub_that_serves_the_tool() {

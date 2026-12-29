@@ -154,6 +154,7 @@ _swift_forward_test = dx_executable_forward_rule(
     "test",
     dx_forward_spec(
         provides = DX_EXEC_PROVIDES,
+        quiet_providers = [SwiftInfo],
         extra_attrs = SWIFT_PLATFORM_ATTRS | dx_runtime_dlls_attr() | dx_lcov_merger_attr() | dx_native_coverage_attrs() | _swift_profile_tool_attrs(config.exec(exec_group = "test")),
         extra_providers = _swift_executable_providers,
         upstream_aspects = [swift_modules_aspect],
@@ -318,6 +319,7 @@ def swift_fuzz_test(name, *, srcs = None, visibility = None, tags = None, copts 
             "//conditions:default": [Label("//swift/private/toolchain:libfuzzer"), Label("//swift/private/toolchain:asan_runtime")],
         }),
         "features": (kwargs.pop("features", None) or []) + ["swift.no_entry_point_rename"],
+        # Why: a Windows build has libFuzzer only as the pinned one, which the fuzz transition builds for the MSVC ABI.
         "target_compatible_with": SWIFT_FUZZ_COMPATIBLE_WITH + select({
             windows_libfuzzer: [],
             windows: [Label("@platforms//:incompatible")],

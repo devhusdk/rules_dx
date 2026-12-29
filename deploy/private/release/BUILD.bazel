@@ -131,10 +131,10 @@ rust_test(
         "src/provenance.rs",
         "src/publish.rs",
         "src/release_lib_tests/candidate.rs",
-        "src/release_lib_tests/golden_renders.rs",
         "src/release_lib_tests/mod.rs",
         "src/release_lib_tests/packages.rs",
         "src/release_lib_tests/release.rs",
+        "src/release_lib_tests/renders.rs",
         "src/release_lib_tests/sbom_verify.rs",
         "src/release_lib_tests/signing.rs",
         "src/spdx.rs",
@@ -535,6 +535,7 @@ inventory_file_tests(
 
 inventory_file_tests(
     name = "dx_archive_inventory_test",
+    size = "small",
     absent = ["libz-sys"],
     app = "//cli/archive:dx_archive",
     present = [

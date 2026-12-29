@@ -10,7 +10,7 @@ load("//core:test_runner.bzl", "TEST_RUNNER_COMPATIBLE_WITH", "dx_test_runner", 
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/exec:binary_check.bzl", "binary_check")
 load("//core/quality:pipeline.bzl", "HAS_CHECKS_TAG", "upstream_tags")
-load("//core/quality:sources.bzl", "CAPABILITIES", "LINKS_ATTRS", "QualitySourcesInfo", "SCHEMAS_ATTRS", "links_error", "quality_sources_info", "single_target", "site_root_error", "spec_source_files")
+load("//core/quality:sources.bzl", "CAPABILITIES", "LINKS_ATTRS", "QualitySourcesInfo", "SCHEMAS_ATTRS", "links_error", "public_dir_error", "quality_sources_info", "single_target", "site_root_error", "spec_source_files")
 load("//deploy/private:sbom.bzl", "dx_sbom")
 load("//platforms/private:min_os.bzl", "min_os_kwargs")
 load("//platforms/private:target.bzl", "platforms_kwargs")
@@ -364,7 +364,8 @@ def dx_forward_spec(
         coverage_tools = None,
         cfg = None,
         sibling_files = None,
-        launcher = None):
+        launcher = None,
+        composed_env = []):
     """Returns the per-rule facts of one forward rule, shared by dx_library_forward_rule and dx_executable_forward_rule."""
     return struct(
         provides = provides,
@@ -387,10 +388,11 @@ def dx_forward_spec(
         cfg = cfg,
         sibling_files = sibling_files,
         launcher = launcher,
+        composed_env = composed_env,
     )
 
 _DX_LIBRARY_ONLY_FIELDS = ["instrument_srcs"]
-_DX_EXECUTABLE_ONLY_FIELDS = ["upstream_allow_files", "coverage_runfiles", "coverage_providers", "coverage_tools", "sibling_files", "launcher"]
+_DX_EXECUTABLE_ONLY_FIELDS = ["upstream_allow_files", "coverage_runfiles", "coverage_providers", "coverage_tools", "sibling_files", "launcher", "composed_env"]
 
 def dx_forward_spec_error(spec, kind):
     """Returns why spec cannot build a forward rule of kind ("library", "executable" or "test"), or "" when it can."""
@@ -525,7 +527,7 @@ def _dx_with_binary_check(ctx, providers, program):
             out.append(provider)
     return out + [dx_with_validations(base, reports)]
 
-def _dx_with_run_environment(ctx, providers):
+def _dx_with_run_environment(ctx, providers, composed_env):
     out = []
     base = None
     for provider in providers:
@@ -533,7 +535,9 @@ def _dx_with_run_environment(ctx, providers):
             base = provider
         else:
             out.append(provider)
-    return out + [dx_run_environment(ctx, base)]
+    run = dx_run_environment(ctx, base)
+    composed = {key: base.environment[key] for key in composed_env if base != None and key in base.environment}
+    return out + [RunEnvironmentInfo(environment = run.environment | composed, inherited_environment = run.inherited_environment)]
 
 def _dx_launcher_environment(ctx, providers, binary):
     out = []
@@ -548,6 +552,10 @@ def _dx_launcher_environment(ctx, providers, binary):
     env["DX_TEST_BINARY"] = rlocation_path(ctx, binary)
     env["DX_COVERAGE_TEST_BINARY"] = binary.short_path
     return out + [RunEnvironmentInfo(environment = env, inherited_environment = inherited)]
+
+def _dx_upstream_requirements(upstream):
+    """Returns the execution requirements the upstream test asks for."""
+    return upstream[testing.ExecutionInfo].requirements if testing.ExecutionInfo in upstream else {}
 
 def dx_executable_forward_rule(language, kind, spec):
     """Creates the executable or test forwarding rule for one wrapper from a dx_forward_spec."""
@@ -569,6 +577,7 @@ def dx_executable_forward_rule(language, kind, spec):
     sibling_files = spec.sibling_files
     cfg = spec.cfg or moved_platform_transition()
     launcher = spec.launcher
+    composed_env = spec.composed_env
 
     def _impl(ctx):
         _dx_validate(language, validate, ctx)
@@ -605,10 +614,10 @@ def dx_executable_forward_rule(language, kind, spec):
         )
         if launcher_info != None:
             providers = _dx_launcher_environment(ctx, providers, binary)
-        providers = _dx_with_run_environment(ctx, providers)
+        providers = _dx_with_run_environment(ctx, providers, composed_env)
         providers = _dx_with_binary_check(ctx, providers, dx_upstream_executable(upstream, what, spec.upstream_allow_files))
         if kind == "test":
-            providers += dx_test_execution_info(ctx.attr.test_cpu, test_runner.requirements if test_runner != None else {})
+            providers += dx_test_execution_info(ctx.attr.test_cpu, _dx_upstream_requirements(upstream) | (test_runner.requirements if test_runner != None else {}))
         return providers
 
     attrs = _dx_forward_rule_attrs(language, spec, PLATFORMS_ATTRS)
@@ -1003,7 +1012,7 @@ def dx_source_library(language, extensions, noun, schemas = False, variants = {}
     def _impl(ctx):
         if links:
             what = language + "_library " + str(ctx.label)
-            error = links_error(what, ctx.files.links, ctx.files.srcs, "srcs", generated_links) or site_root_error(what, ctx.attr.site_root)
+            error = links_error(what, ctx.files.links, ctx.files.srcs, "srcs", generated_links) or site_root_error(what, ctx.attr.site_root) or public_dir_error(what, ctx.attr.public_dir, ctx.attr.site_root)
             if error != "":
                 fail(error)
         by_folder = {folder: [] for folder in folders.values()}

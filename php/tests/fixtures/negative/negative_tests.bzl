@@ -1,14 +1,14 @@
 """Analysis tests for the sources a PHP autoloader is built from."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
+load("//tools/testing:action_input.bzl", "action_input_test")
 load("//tools/testing:analysis_actions.bzl", "single_action")
 
 visibility("private")
 
 def php_autoload_input_test(name, target, file, present):
     """Checks whether the autoload action of target reads file."""
-    action_input_test(name, target, "PhpAutoload", file, present)
+    action_input_test(name, target, "PhpAutoload", file, present, target_compatible_with = [])
 
 def _runs(argv, flag, count):
     return [argv[i + 1:i + 1 + count] for i in range(len(argv) - count) if argv[i] == flag]
@@ -36,5 +36,4 @@ def php_autoload_package_test(name, target, root, file):
         target_under_test = target,
         root = root,
         file = file,
-        target_compatible_with = LINUX_X86_64,
     )

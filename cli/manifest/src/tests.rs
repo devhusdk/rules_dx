@@ -1060,8 +1060,14 @@ fn amending_a_catalog_adds_what_it_lacks_and_marks_its_boms() {
             .iter()
             .map(|(name, value)| (*name, (*value).to_owned()))
             .collect(),
+        pinned: false,
+    };
+    let pinned = |module: &str| CatalogLibrary {
+        pinned: true,
+        ..library(module, &[("version", "9")])
     };
     let text = "[libraries]
+bare = { module = \"g:bare\" }
 bom = \"g:bom:1\"
 tool = { module = \"g:tool\" }
 
@@ -1075,11 +1081,14 @@ version = \"2\"
         library("g:tool", &[("version", "9")]),
         library("g:tool", &[("version", "9"), ("classifier", "tests")]),
         library("h:tool", &[("version", "9")]),
+        pinned("g:bare"),
+        pinned("g:compose"),
     ];
     let amended = amend_catalog(text, &wanted, &[], &[]).unwrap();
     assert_eq!(
         amended,
         "[libraries]
+bare = { module = \"g:bare\", version = \"9\" }
 bom = { module = \"g:bom\", version = \"1\", is_bom = \"true\" }
 tool = { module = \"g:tool\" }
 g-tool = { module = \"g:tool\", version = \"9\", classifier = \"tests\" }
@@ -1099,6 +1108,7 @@ fn amending_a_catalog_adds_the_bundles_it_lacks_under_the_names_it_uses() {
     let library = |module: &str| CatalogLibrary {
         module: module.to_owned(),
         fields: vec![("version", "9".to_owned())],
+        pinned: false,
     };
     let bundle = |name: &str, members: &[usize]| CatalogBundle {
         name: name.to_owned(),

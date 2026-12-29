@@ -130,7 +130,7 @@ dx: app/App.csproj: the local library lib/Old.dll; write a Bazel target for the 
 ```
 
 - Ranges and floating versions take the version in `packages.lock.json`. Without that file, a `[` range takes its lowest version, and dx names floating versions for you to choose. For Paket, dx uses `paket.lock`; run `paket install` if it is missing, or [leave out the folder](config.md#leave-out-a-folder).
-- dx copies assembly names, `defines`, language version, `nullable`, `unsafe`, content files, resources and implicit usings (to `GlobalUsings.cs`, or `ImplicitUsings.cs`) to the new targets.
+- dx copies assembly names, `defines`, language version, `nullable`, `unsafe`, content files, resources, `InternalsVisibleTo` and implicit usings (to `GlobalUsings.cs`, or `ImplicitUsings.cs`) to the new targets.
 - Compiler warnings fail the build. Fix them or set `warnings_as_errors = False`.
 - dx locks one target framework and names the others, and names package sources other than nuget.org.
 - An existing root `Directory.Packages.props` only gets the missing packages; one with conditions or variables is replaced. When dx changes the file, it keeps yours as `Directory.Packages.props.old`.
@@ -147,7 +147,8 @@ dx: app/build.gradle: build plugins: org.springframework.boot; use a Bazel rule 
 - dx runs your Gradle wrapper version or sbt (1 or newer) with `JAVA_HOME` or `java` on `PATH`; set `JAVA_HOME` if it doesn't fit your build. Your Maven, Gradle and sbt user settings apply.
 - A `gradle/libs.versions.toml` you already have keeps its lines. While there is no `maven_install.json`, dx still reads your Gradle builds, adds the libraries the catalog lacks and marks the BOMs they use. The old file becomes `gradle/libs.versions.toml.old`.
 - dx writes what each project needs at run time into the `runtime` and `testRuntime` [bundles](generate.md) of the catalog, and its annotation processors into `annotationProcessor` and `testAnnotationProcessor`. Without `annotationProcessorPaths`, a Maven module runs Lombok, MapStruct, Immutables and the Hibernate and Spring Boot processors from its dependencies, so dx lists those too.
-- For each Android module, dx writes a `BUILD.bazel` with `android_resources` and, for an application, `android_apk`. `android_resources` depends on the module's libraries, so resources and themes from AARs resolve. It never replaces a `BUILD.bazel` you have. `android_apk` needs a `minSdk` of at least 31, so dx raises a lower one and tells you: the APK then does not install on older devices.
+- For each Android module, dx writes a `BUILD.bazel` with `android_resources` and, for an application, `android_apk`. `android_resources` depends on the module's libraries, so resources and themes from AARs resolve. It never replaces a `BUILD.bazel` you have. `src/main/assets` becomes `assets`. `android_apk` keeps your `minSdk`, down to 21; a lower one is an error until you raise it. `productFlavors`, `buildTypes` settings, `src/debug` and `src/release` are not imported, and dx names each one.
+- Compiler arguments become `javacopts`. The JVM arguments, system properties and environment of your unit tests become `jvm_flags` and `env` on the test targets. dx adds them to targets that don't set the attribute yet, and names what it can't move, such as paths on your machine, secrets, Failsafe settings, Kotlin compiler options and filtered resources.
 - Code compiles as Java 17. For newer (up to 25), add `build --java_language_version=21` to `.bazelrc`.
 - The lock reads Maven Central, Google Maven for Android libraries and the Gradle plugin portal for Gradle ones. dx writes other repositories your Gradle or Maven build declares to `MODULE.bazel`; add [credentials or later ones](https://github.com/devhusdk/rules_dx/blob/main/java/README.md#other-maven-repositories).
 - A folder with both Gradle and Maven files is read as Gradle. Build plugin projects and Scala.js or Native libraries are skipped. Scala builds for the JVM, with 2.13 unless you [choose another](https://github.com/devhusdk/rules_dx/blob/main/scala/README.md#scala-versions).
@@ -238,6 +239,12 @@ Some tools follow the `bazel-*` links. See [how to exclude them](../../adopting-
 ignore_directories([
     "**/node_modules",
     "**/.venv",
+    "**/.angular",
+    "**/.astro",
+    "**/.next",
+    "**/.nuxt",
+    "**/.output",
+    "**/.svelte-kit",
     ".cache/dx",
 ])
 ```

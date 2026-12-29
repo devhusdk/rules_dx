@@ -62,6 +62,18 @@ pub fn configured_target(event: &BuildEvent) -> Option<(&str, &str)> {
     Some((&id.label, &configured.target_kind))
 }
 
+#[must_use]
+#[inline]
+pub fn built_target(event: &BuildEvent) -> Option<&str> {
+    let Some(build_event_id::Id::TargetCompleted(id)) = event.id.as_ref()?.id.as_ref() else {
+        return None;
+    };
+    let Some(build_event::Payload::Completed(completed)) = event.payload.as_ref() else {
+        return None;
+    };
+    completed.success.then_some(&id.label)
+}
+
 pub trait ArtifactReader {
     fn read_artifact(&self, path: &Path) -> io::Result<Vec<u8>>;
 }

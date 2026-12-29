@@ -40,6 +40,17 @@ pub(crate) struct Entry {
 pub(crate) fn imported(mut output: Output, existing: Option<&str>) -> Result<Imported, Error> {
     let (scala, mut left_out) = scala::settle(&mut output.projects);
     let output = &output;
+    let unfetched: BTreeSet<&str> = output
+        .projects
+        .iter()
+        .flat_map(|project| project.unfetched.iter().map(String::as_str))
+        .collect();
+    if !unfetched.is_empty() {
+        return Err(Error::new(format!(
+            "the import stopped because it could not fetch these, and what it writes would miss libraries:\n{}\nrun it again when the repository answers",
+            unfetched.into_iter().collect::<Vec<_>>().join("\n")
+        )));
+    }
     let listed = || output.projects.iter().filter(|project| project.listed);
     let failures: Vec<(&Project, &str)> = listed()
         .filter_map(|project| Some((project, project.error.as_deref()?)))

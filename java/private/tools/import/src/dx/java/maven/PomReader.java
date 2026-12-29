@@ -4,6 +4,9 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Consumer;
 import org.apache.maven.model.Dependency;
 import org.apache.maven.model.DependencyManagement;
 import org.apache.maven.model.ModelBase;
@@ -39,9 +42,10 @@ final class PomReader {
       return Project.unlisted(file);
     }
     final Project project = Project.listed(file);
+    final Set<String> unfetched = new TreeSet<>();
     try {
       final DefaultModelBuilder builder = new DefaultModelBuilderFactory().newInstance();
-      final ModelBuildingRequest request = request(pom);
+      final ModelBuildingRequest request = request(pom, unfetched::add);
       final ModelBuildingResult first = builder.build(request);
       boms(project, first);
       final ModelBuildingResult last = builder.build(request, first);
@@ -54,12 +58,14 @@ final class PomReader {
               .map(ModelProblem::getMessage)
               .findFirst()
               .orElseGet(error::getMessage);
-      return Project.failed(file, message);
+      final Project failed = Project.failed(file, message);
+      unfetched.forEach(pomName -> failed.add("unfetched", pomName));
+      return failed;
     }
     return project;
   }
 
-  private ModelBuildingRequest request(final Path pom) {
+  private ModelBuildingRequest request(final Path pom, final Consumer<String> unfetched) {
     return new DefaultModelBuildingRequest()
         .setPomFile(pom.toFile())
         .setValidationLevel(ModelBuildingRequest.VALIDATION_LEVEL_MINIMAL)
@@ -68,7 +74,8 @@ final class PomReader {
         .setLocationTracking(true)
         .setSystemProperties(System.getProperties())
         .setModelResolver(
-            new PomResolver(files, repositories, Map.of("central", repositories.central())));
+            new PomResolver(
+                files, repositories, Map.of("central", repositories.central()), unfetched));
   }
 
   static List<Dependency> managed(final ModelBase model) {

@@ -1,7 +1,7 @@
 {
   "ecosystem": "ruby",
   "inputs": {
-    "Gemfile": "c0379c6c808126ef07f5631794f029eac3056dce685eec0b770ad6b3728da163",
+    "Gemfile": "95f8c6fd2577059bde04e520d2013564632fad3472ae6597048fc5ff8656708d",
     "Gemfile.lock": "c5a0834baae6095ed59e23b0746f5f0024fcf9cd58209007da40ed6f914dafb7"
   },
   "packages": [

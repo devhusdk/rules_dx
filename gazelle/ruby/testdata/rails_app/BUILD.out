@@ -5,7 +5,9 @@ ruby_library(
     name = "rails_app",
     srcs = glob(
         [
+            "Gemfile",
             "app/**/*.rb",
+            "config.ru",
             "config/**/*.rb",
         ],
         exclude = [
@@ -17,8 +19,6 @@ ruby_library(
     ),
     data = glob(
         [
-            "Gemfile",
-            "config.ru",
             "app/**",
             "bin/**",
             "config/**",

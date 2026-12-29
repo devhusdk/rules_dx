@@ -79,6 +79,11 @@ python_library(
         "dxplain.pyi",
     ],
     imports = ["."],
+    deps = [
+        ":dxlinked",
+        ":dxnative",
+        ":dxplain",
+    ],
 )
 
 python_test(

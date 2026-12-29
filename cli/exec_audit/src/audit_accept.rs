@@ -2,6 +2,7 @@ use dx_atomic_fs::path_io::read_to_string_if_exists;
 use dx_audit::exception::{ExceptionProblem, ExceptionTarget, PackageTarget, check_expiry};
 use dx_audit::vuln;
 use dx_audit_schema::ConfigSchema;
+use dx_error::code::ErrorCode;
 use dx_error::{DxError, Location};
 use dx_update::accept;
 use dx_update::accept::Entry;
@@ -27,7 +28,23 @@ pub(super) struct LicenseCandidate {
     pub version: String,
 }
 
+#[derive(Debug, Clone)]
+pub(super) struct Rejected {
+    pub code: ErrorCode,
+    pub error: DxError,
+}
+
+impl From<DxError> for Rejected {
+    fn from(error: DxError) -> Self {
+        Self {
+            code: ErrorCode::InvalidArguments,
+            error,
+        }
+    }
+}
+
 pub(super) struct Acceptance<'input> {
+    pub incomplete: Option<Rejected>,
     pub expires: &'input str,
     pub reason: &'input str,
     pub specs: &'input [String],
@@ -44,6 +61,18 @@ impl Acceptance<'_> {
         checked.map_err(|problem| DxError::usage(format!("--accept: {problem}")))
     }
 
+    fn unmatched(&self, problem: String) -> Rejected {
+        match self.incomplete {
+            Some(ref rejected) => Rejected {
+                code: rejected.code,
+                error: rejected
+                    .error
+                    .reworded(format!("{}\n{problem}", rejected.error.message())),
+            },
+            None => DxError::usage(problem).into(),
+        }
+    }
+
     fn rest(&self) -> Vec<(&'static str, String)> {
         vec![
             ("reason", self.reason.to_owned()),
@@ -57,7 +86,7 @@ pub(super) fn accept_security(
     accept: &Acceptance<'_>,
     candidates: &[VulnCandidate],
     packages: &[PackageTarget],
-) -> Result<Vec<String>, DxError> {
+) -> Result<Vec<String>, Rejected> {
     accept.check()?;
     let mut entries: Vec<Entry> = Vec::new();
     let mut lines: Vec<String> = Vec::new();
@@ -67,7 +96,7 @@ pub(super) fn accept_security(
                 .iter()
                 .find(|target| target.label() == name)
                 .ok_or_else(|| {
-                    DxError::usage(format!(
+                    accept.unmatched(format!(
                         "--accept {spec} matches no package from outside a registry"
                     ))
                 })?;
@@ -113,9 +142,7 @@ pub(super) fn accept_security(
             ));
         }
         if !matched {
-            return Err(DxError::usage(format!(
-                "--accept {spec} matches no finding"
-            )));
+            return Err(accept.unmatched(format!("--accept {spec} matches no finding")));
         }
     }
     write_entries(workspace, &dx_audit_schema::SECURITY, &entries)?;
@@ -126,7 +153,7 @@ pub(super) fn accept_license(
     workspace: &Path,
     accept: &Acceptance<'_>,
     candidates: &[LicenseCandidate],
-) -> Result<Vec<String>, DxError> {
+) -> Result<Vec<String>, Rejected> {
     accept.check()?;
     let mut entries: Vec<Entry> = Vec::new();
     let mut lines: Vec<String> = Vec::new();
@@ -156,9 +183,7 @@ pub(super) fn accept_license(
             ));
         }
         if !matched {
-            return Err(DxError::usage(format!(
-                "--accept {spec} matches no finding"
-            )));
+            return Err(accept.unmatched(format!("--accept {spec} matches no finding")));
         }
     }
     write_entries(workspace, &dx_audit_schema::LICENSE, &entries)?;

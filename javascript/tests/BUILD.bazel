@@ -130,9 +130,9 @@ javascript_manifest(
 javascript_test(
     name = "manifest_test",
     size = "small",
-    srcs = ["manifest_test.mjs"],
+    srcs = ["manifest.test.mjs"],
     data = [":manifest"],
-    main = "manifest_test.mjs",
+    main = "manifest.test.mjs",
     patch_node_fs = False,
     runner = "node",
 )

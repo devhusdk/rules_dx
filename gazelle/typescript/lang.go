@@ -386,7 +386,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		}
 		runs[p.Src], holders[p.Src] = true, holder
 		if IsEntryFile(p.Src) {
-			keepsLibrary[p.Src] = (p.Held || imported[p.Src]) && !compilesItsOwnWay(args, common.ExistingRule(args.File, binaryKind, binary), tsconfig)
+			keepsLibrary[p.Src] = (p.Held || p.Exports || imported[p.Src]) && !compilesItsOwnWay(args, common.ExistingRule(args.File, binaryKind, binary), tsconfig)
 		}
 	}
 	naming.JoinCycles(args, plans, func(p common.JSSource) bool {

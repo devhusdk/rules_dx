@@ -2606,6 +2606,7 @@ json_library(
         "helm_cfg/context_library.json",
         "helm_cfg/context_trivy_clean.json",
         "helm_cfg/context_trivy_dirty.json",
+        "helm_cfg/context_trivy_unrendered.json",
         "kubeconform_cfg/kubernetes.kubeconform.json",
         "luals_cfg/neovim.jsonc",
         "luals_cfg/no_files.json",

@@ -254,6 +254,19 @@ nested_bazel_test(
 )
 
 nested_bazel_test(
+    name = "e2e_ruby_import_test",
+    size = "enormous",
+    args = [
+        "--exact",
+        "tests::a_gemfile_with_logic_is_imported_locked_and_its_gems_resolve",
+    ],
+    crate = ":e2e_consumer_test_crate",
+    data = E2E_CONSUMER_DATA + E2E_GAZELLE_DATA,
+    env = E2E_CONSUMER_ENV | E2E_GAZELLE_ENV,
+    deps = E2E_CONSUMER_DEPS,
+)
+
+nested_bazel_test(
     name = "e2e_upgrade_test",
     args = [
         "--exact",
@@ -373,6 +386,7 @@ rust_test(
 CARGO_LOCKS = [
     "//:Cargo.lock",
     "//core/quality/tools/taplo:Cargo.lock",
+    "//elixir/private/fuzz/crates:Cargo.lock",
     "//rust/private/quality/tools:Cargo.lock",
     "//rust/tests/fixtures/adopt_rust:Cargo.lock",
     "//rust/tests/fixtures/hello:Cargo.lock",

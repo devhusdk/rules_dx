@@ -39,9 +39,9 @@ use dx_output::Severity;
 
 use account::BAZEL_TESTS_FAILED;
 use account::{
-    Evidence, REPORT_ARTIFACTS, Summaries, account_stream, attach_log, evidence_gap,
-    filtered_notice, final_coverage_attempts, is_coverage_file, is_coverage_output, is_failed,
-    mark_superseded_attempts, outcome_for, parse_cases, read_or_record, result_where,
+    CoverageKey, Evidence, REPORT_ARTIFACTS, Summaries, account_stream, attach_log, coverage_key,
+    evidence_gap, filtered_notice, final_coverage_attempts, is_coverage_file, is_coverage_output,
+    is_failed, mark_superseded_attempts, outcome_for, parse_cases, read_or_record, result_where,
     results_document, stable_exec_path, summary_statuses, tally_cases,
 };
 pub use account::{TestReportsRequest, output_locations};
@@ -661,6 +661,7 @@ fn coverage_gates(
         let gate = ChangedGate {
             minimum: invocation.coverage_minimums.min_changed_lines,
             account,
+            invalid: &sources.invalid,
             lcov,
             workspace,
             runner: query_runner,

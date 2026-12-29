@@ -1,0 +1,70 @@
+Upstream: held (Snehil-Shah/ex_fuzz)
+Why: calibration fed wall-clock execution times into the power schedule, so a seeded run differed every time and could miss a crash inside its run bound.
+
+--- a/native/engine/src/drivers/libafl/calibration.rs
++++ b/native/engine/src/drivers/libafl/calibration.rs
+@@ -21,6 +21,9 @@
+ const CALIBRATION_EXECS: usize = 4;
+ const MAX_CALIBRATION_EXECS: usize = 8;
+ 
++/// The time an untimed execution counts as, so a seeded run schedules the same way every time.
++const UNTIMED_EXEC: Duration = Duration::from_micros(1);
++
+ /// An entry's calibration so far.
+ #[derive(Debug, Default)]
+ pub(super) struct CalibrationStage {
+@@ -47,9 +50,9 @@
+         };
+     }
+ 
+-    /// Time the execution being handed out.
+-    pub(super) fn handed_out(&mut self) {
+-        self.started = Some(Instant::now());
++    /// Time the execution being handed out, if `timed`.
++    pub(super) fn handed_out(&mut self, timed: bool) {
++        self.started = timed.then(Instant::now);
+     }
+ 
+     /// Record an execution that ended with coverage `map`. Returns whether it was the last.
+@@ -57,9 +60,10 @@
+     where
+         S: HasNamedMetadata,
+     {
+-        if let Some(started) = self.started.take() {
+-            self.total += started.elapsed();
+-        }
++        self.total += self
++            .started
++            .take()
++            .map_or(UNTIMED_EXEC, |started| started.elapsed());
+ 
+         if self.done == 0 {
+             self.first = map.to_vec();
+--- a/native/engine/src/drivers/libafl/mod.rs
++++ b/native/engine/src/drivers/libafl/mod.rs
+@@ -211,6 +211,8 @@
+     map: &'static [AtomicU8],
+     /// The current entry's calibration.
+     calibration: CalibrationStage,
++    /// Whether calibration times executions by the clock.
++    timed: bool,
+     /// Number of comparison sites.
+     cmp_sites: usize,
+     /// Seeds not yet run. `next` hands out the front one, `report` pops it once done.
+@@ -399,7 +401,7 @@
+                 }
+                 Round::Calibrate(id) => {
+                     let inputs = self.state.corpus().cloned_input_for_id(id)?;
+-                    self.calibration.handed_out();
++                    self.calibration.handed_out(self.timed);
+                     return Ok(inputs);
+                 }
+                 Round::Trace(id) => {
+@@ -523,6 +525,7 @@
+         i2s,
+         map: counters,
+         calibration: CalibrationStage::default(),
++        timed: config.rng_seed.is_none(),
+         cmp_sites: config.cmp_sites,
+         seeds,
+         pending: None,

@@ -5,6 +5,11 @@ use std::ffi::OsStr;
 use std::path::Path;
 
 const TOOL: &str = "trivy_config";
+const UNSCANNED: [&str; 3] = [
+    "Skipping chart",
+    "Failed to parse file",
+    "Error parsing file",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reported {
@@ -48,6 +53,23 @@ fn module_calls(cause: Option<&serde_json::Value>) -> Vec<Result<RelatedLocation
         .collect()
 }
 
+fn scanned(stderr: &[u8]) -> Result<(), ParseError> {
+    let logs = String::from_utf8_lossy(stderr);
+    match logs
+        .lines()
+        .find(|line| UNSCANNED.iter().any(|marker| line.contains(marker)))
+    {
+        Some(line) => Err(ParseError::shape(
+            TOOL,
+            format!(
+                "input was not scanned: {}",
+                line.split_once('\t').map_or(line, |(_, log)| log).trim()
+            ),
+        )),
+        None => Ok(()),
+    }
+}
+
 #[inline]
 pub fn parse_trivy_source(
     stdout: &[u8],
@@ -88,6 +110,7 @@ fn parse_report(
     file_of: impl Fn(&str) -> Result<String, ParseError>,
 ) -> Result<Vec<Reported>, ParseError> {
     let report = report(TOOL, stdout, stderr, code)?;
+    scanned(stderr)?;
     let results = entries(TOOL, &report, "Results")?.unwrap_or_default();
     let mut findings = Vec::new();
     for result in results {
@@ -139,6 +162,24 @@ mod tests {
         let passing = br#"{"Results":[{"Target":"Dockerfile","Misconfigurations":null}]}"#;
         let actual = parse_trivy_source(passing, b"", Some(0i32), "Dockerfile").expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");
+    }
+
+    #[test]
+    fn an_input_trivy_could_not_scan_is_an_error_at_exit_zero() {
+        let parsed = |stderr: &str| {
+            parse_trivy_report(br#"{"SchemaVersion":2}"#, stderr.as_bytes(), Some(0i32))
+        };
+        for line in [
+            "2026-01-02T03:04:05Z\tWARN\t[helm scanner] Skipping chart\tfile_path=\".\" err=\"name is required\"",
+            "ERROR\t[dockerfile scanner] Failed to parse file\tfile_path=\"Dockerfile\"",
+            "ERROR\t[terraform parser] Error parsing file\tmodule=\"root\" file_path=\"main.tf\"",
+        ] {
+            let error = parsed(&format!("INFO\tscanning\n{line}\n")).expect_err("unscanned");
+            let log = line.split_once('\t').map_or(line, |(_, log)| log);
+            assert!(error.to_string().contains(log), "{error}");
+        }
+        let fallback = "ERROR\t[misconfig] Falling back to embedded checks\n";
+        assert_eq!(parsed(fallback), Ok(Vec::new()));
     }
 
     #[test]

@@ -209,6 +209,10 @@ fn run(args: &[String]) -> Result<ExitCode, io::Error> {
             writeln!(io::stdout(), "tool 1.2.3")?;
             Ok(ExitCode::SUCCESS)
         }
+        "post-receive" => {
+            drop(fs::rename("refs/heads/next", "refs/heads/main"));
+            status(0)
+        }
         "sidecar" => sidecar(args),
         "succeed" => Ok(ExitCode::SUCCESS),
         "no-such-remote" => {

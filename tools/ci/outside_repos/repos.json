@@ -633,6 +633,11 @@
 				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
 			},
 			{
+				"from": "template/config/playwright/e2e/vue.spec.js",
+				"to": "template/config/playwright/e2e/vue.test.js",
+				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"
+			},
+			{
 				"from": "template/config/vitest/src/components/__tests__/HelloWorld.spec.js",
 				"to": "template/config/vitest/src/components/__tests__/HelloWorld.test.js",
 				"reason": "create-vue names its tests *.spec.*, and dx takes *.test.* only"

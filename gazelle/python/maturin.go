@@ -109,6 +109,9 @@ func maturinRule(args language.GenerateArgs, pkgDotted string, generated []*rule
 		r.SetAttr("module_name", module.name)
 	}
 	r.SetPrivateAttr(maturinExt, target)
+	if common.ShouldSetVisibility(args) {
+		r.SetAttr("visibility", []string{"//visibility:public"})
+	}
 	stub := module.name + ".pyi"
 	if !slices.Contains(args.RegularFiles, stub) {
 		return r, nil, nil
@@ -152,5 +155,23 @@ func resolveMaturin(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from 
 	}
 	if target.library != "" {
 		r.SetAttr("library", target.library)
+	}
+}
+
+func isBuiltExtension(args language.GenerateArgs) func(string) bool {
+	var modules []string
+	if module := maturinAt(args.Config, args.Rel); module != nil {
+		modules = append(modules, module.name)
+	}
+	if args.File != nil {
+		for _, r := range args.File.Rules {
+			if r.Kind() == extensionKind {
+				modules = append(modules, extensionModule(r))
+			}
+		}
+	}
+	return func(name string) bool {
+		module, _, _ := strings.Cut(name, ".")
+		return common.HasExt(name, []string{".so", ".pyd"}) && slices.Contains(modules, module)
 	}
 }

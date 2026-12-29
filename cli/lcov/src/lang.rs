@@ -8,6 +8,7 @@ pub(crate) const COVERED_LANGUAGES: &[(&str, LineComment)] = &[
     (".py", LineComment::Hash),
     (".rb", LineComment::Hash),
     (".rake", LineComment::Hash),
+    (".rego", LineComment::Hash),
     (".ru", LineComment::Hash),
     (".d", LineComment::SlashSlash),
     (".pl", LineComment::Hash),

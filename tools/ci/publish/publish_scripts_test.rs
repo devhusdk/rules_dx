@@ -863,6 +863,14 @@ mod tests {
                     .contains(&format!("- failed steps: {failed}\n")),
                 "{bad}"
             );
+            assert_eq!(
+                harness.calls("bazel run //cli/cli:github_draft"),
+                [format!(
+                    "bazel run //cli/cli:github_draft -- {}",
+                    harness.work().join("publish-dry-run/draft").display()
+                )],
+                "a draft staged in the checkout would leave it dirty"
+            );
         }
     }
 

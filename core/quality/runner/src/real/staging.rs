@@ -37,6 +37,14 @@ pub(crate) const BASE_TOOLS: &[&str] = &[
 
 const SCALAFMT_SHIPPED_REL: &str = "core/quality/configs/scalafmt/config.conf";
 
+pub(super) const SCALAFIX_SCALAFMT_REL: &str = "dx-scalafix/scalafmt.conf";
+
+pub(crate) fn also_reads(tool_id: &str, rel: &str, exec: &str) -> bool {
+    tool_id == "scalafix"
+        && rel == SCALAFIX_SCALAFMT_REL
+        && !Path::new(exec).ends_with(SCALAFMT_SHIPPED_REL)
+}
+
 const SHFMT_CONFIG_REL: &str = ".editorconfig";
 
 const SHFMT_EDITORCONFIG: &[u8] = b"root = true\n\n";

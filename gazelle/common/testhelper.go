@@ -121,6 +121,7 @@ type testHelpers struct {
 	shared map[string]bool
 
 	byContent bool
+	layout    bool
 	benches   bool
 	declared  map[string]bool
 	read      map[string]ParsedSource
@@ -151,7 +152,9 @@ func (h *testHelpers) start(args language.GenerateArgs, projects *ProjectFolders
 			h.declared[name] = src.hasTests() || h.benches && src.Benchmarks
 			continue
 		}
-		h.names[name] = !h.named.isTest(name, h.exts, src) || leftOutBySurefire(args.Config, path.Join(args.Rel, name))
+		file := path.Join(args.Rel, name)
+		unrun := h.layout && !src.TestCases && inMainSourceSet(path.Dir(file))
+		h.names[name] = unrun || !h.named.isTest(name, h.exts, src) || leftOutBySurefire(args.Config, file)
 	}
 }
 

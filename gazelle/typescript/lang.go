@@ -39,7 +39,7 @@ var allKinds = func() map[string]rule.KindInfo {
 
 var typescriptKinds = map[string]rule.KindInfo{
 	libraryKind:            common.WithData(libraryKindInfo()),
-	testKind:               common.WithData(common.LibraryKindInfo()),
+	testKind:               common.WithData(common.LibraryKindInfo("angular", "globals")),
 	binaryKind:             binaryKindInfo(),
 	configKind:             configKindInfo(),
 	packageKind:            common.NpmPackageKindInfo(),
@@ -319,6 +319,10 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Gen = append(result.Gen, cfg)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
+	if err := generateSpecConfig(args, &result); err != nil {
+		rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, err)
+		return language.GenerateResult{}
+	}
 	if len(sources) == 0 && len(globalFiles) == 0 {
 		return mergeStale(args, result, nil)
 	}
@@ -467,7 +471,16 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			if r == nil {
 				continue
 			}
+			if err = dropSpecSettings(args, r, p); err != nil {
+				rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, err)
+				return language.GenerateResult{}
+			}
 			setTSConfig(args, r, tsconfig, modes)
+			refs, err = applySpecSetup(args, r, p, refs)
+			if err != nil {
+				rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, err)
+				return language.GenerateResult{}
+			}
 			result.Gen = append(result.Gen, r)
 			result.Imports = append(result.Imports, common.WrapRefImportSet(refs))
 			continue
@@ -600,6 +613,97 @@ func extendsOnly(r *rule.Rule) bool {
 	return r.Attr("extends") != nil && r.Attr("tsconfig") == nil
 }
 
+func generateSpecConfig(args language.GenerateArgs, result *language.GenerateResult) error {
+	setup, err := common.NearestSpecSetup(args.Config, args.Rel)
+	if err != nil || setup.Config == "" || setup.Dir != args.Rel {
+		return err
+	}
+	deps, err := common.TSConfigDepsOf(args.Config, args.Rel, setup.Config)
+	if err != nil {
+		return err
+	}
+	cfg := rule.NewRule(configKind, common.SpecConfigName)
+	cfg.SetAttr("src", setup.Config)
+	cfg.SetAttr("visibility", []string{"//visibility:public"})
+	if len(deps) > 0 {
+		cfg.SetAttr("deps", deps)
+	}
+	lock, typeScript5, err := common.LockedTypeScript5(args.Config, args.Rel)
+	if err != nil {
+		return err
+	}
+	if typeScript5 {
+		cfg.SetAttr("ignore_deprecations", ignoredDeprecations)
+		common.NoticeAcceptedDeprecations(lock, ignoredDeprecations)
+	}
+	result.Gen = append(result.Gen, cfg)
+	result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
+	return nil
+}
+
+var angularTestPackages = []string{"@angular/common", "@angular/compiler", "@angular/compiler-cli", "@angular/core", "@angular/platform-browser", "typescript", "zone.js"}
+
+func applySpecSetup(args language.GenerateArgs, r *rule.Rule, source common.JSSource, refs []common.ImportRef) ([]common.ImportRef, error) {
+	if r.AttrString("runner") != "vitest" {
+		return refs, nil
+	}
+	setup, err := common.NearestSpecSetup(args.Config, args.Rel)
+	if err != nil {
+		return nil, err
+	}
+	covered, err := setup.Covers(args.Config, path.Join(args.Rel, source.Src))
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case setup.Angular:
+		r.SetAttr("angular", true)
+		refs = common.WithOptionalRefs(refs, angularTestPackages)
+	case covered:
+		r.SetAttr("globals", true)
+	}
+	if covered && setup.Config != "" {
+		existing := common.ExistingRule(args.File, r.Kind(), r.Name())
+		config := label.New("", setup.Dir, common.SpecConfigName).Rel("", args.Rel).String()
+		if existing == nil || existing.Attr("tsconfig") == nil && existing.Attr("extends") == nil || existing.AttrString("tsconfig") == config {
+			r.SetAttr("tsconfig", config)
+			r.SetAttr("isolated_typecheck", false)
+		}
+	}
+	return refs, nil
+}
+
+func dropSpecSettings(args language.GenerateArgs, r *rule.Rule, source common.JSSource) error {
+	existing := common.ExistingRule(args.File, r.Kind(), r.Name())
+	if existing == nil {
+		return nil
+	}
+	setup, err := common.NearestSpecSetup(args.Config, args.Rel)
+	if err != nil {
+		return err
+	}
+	covered, err := setup.Covers(args.Config, path.Join(args.Rel, source.Src))
+	if err != nil {
+		return err
+	}
+	drop := func(attr string) {
+		if existing.Attr(attr) != nil && !common.KeptAttr(existing, attr) {
+			existing.DelAttr(attr)
+		}
+	}
+	if !setup.Angular {
+		drop("angular")
+	}
+	if setup.Angular || !covered {
+		drop("globals")
+	}
+	if (!covered || setup.Config == "") && strings.HasSuffix(existing.AttrString("tsconfig"), ":"+common.SpecConfigName) {
+		drop("tsconfig")
+		drop("isolated_typecheck")
+	}
+	return nil
+}
+
 func newConfig() *rule.Rule {
 	cfg := rule.NewRule(configKind, configName)
 	cfg.SetAttr("src", tsconfigFile)
@@ -619,6 +723,11 @@ func configGoes(args language.GenerateArgs) bool {
 	common.CarryAttr(args.File, want, "globals")
 	common.CarryAttr(args.File, want, "ignore_deprecations")
 	return common.SameAttrs(args.File, cfg, want)
+}
+
+func specConfigGoes(args language.GenerateArgs, r *rule.Rule) bool {
+	src := r.AttrString("src")
+	return src != "" && !common.Excluded(args.Config, path.Join(args.Rel, src)) && common.NewEntries(args, typescriptKinds).Gone(src)
 }
 
 func usesGoneConfig(args language.GenerateArgs, r *rule.Rule) bool {
@@ -728,7 +837,7 @@ func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case configKind:
-			return r.Name() == configName && configGoes(args)
+			return r.Name() == configName && configGoes(args) || r.Name() == common.SpecConfigName && specConfigGoes(args, r)
 		case packageKind, common.NpmManifestKind:
 			return false
 		case libraryKind:

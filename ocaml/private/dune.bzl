@@ -9,7 +9,7 @@ load("//core:platform_key.bzl", "exe_name", "path_list_separator", "target_is_wi
 load("//core:wrapper.bzl", "dx_language_kwargs")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//ocaml/private/rules:deps.bzl", "DEPS_ORDER")
+load("//ocaml/private/rules:deps.bzl", "deps_depset", "merge_deps")
 load("//ocaml/private/rules:dune_site.bzl", "compile_dune_site", "dune_site_interfaces", "dune_site_libraries", "is_dune_site")
 load("//ocaml/private/rules:providers.bzl", "OCamlDepsInfo", "OCamlExecutableInfo")
 load("//ocaml/private/toolchain:ocaml.bzl", "DROPPED_LINK_OPTS", "archive_ext", "cc_drivers", "find_basename", "msvc_assembler", "msvc_env", "msvc_runtime_path", "native_cc_env")
@@ -383,9 +383,9 @@ def _dune_library_impl(ctx):
         progress_message = "Building %{label} with dune",
     )
     site_modules = compile_dune_site(ctx, interfaces) if site else struct(ofiles = [], structs = [])
-    deps = [dep[OCamlDepsInfo] for dep in ctx.attr.deps if OCamlDepsInfo in dep]
-    merge = lambda field, direct: depset(direct, transitive = [getattr(d, field) for d in deps], order = DEPS_ORDER)
-    cc_infos = [dep[CcInfo] for dep in ctx.attr.deps if CcInfo in dep]
+    merged = merge_deps(ctx.attr.deps)
+    merge = lambda field, direct: deps_depset(direct, getattr(merged.deps, field))
+    cc_infos = merged.ccinfos
     if native and (stubs or cc_libs.libraries):
         cc_infos.append(CcInfo(linking_context = cc_common.create_linking_context(linker_inputs = depset([
             cc_common.create_linker_input(
@@ -404,13 +404,14 @@ def _dune_library_impl(ctx):
         ]))))
     cc_info = cc_common.merge_cc_infos(cc_infos = cc_infos)
     return [
-        DefaultInfo(files = depset([tree] + outputs)),
+        DefaultInfo(files = depset([tree] + outputs), runfiles = ctx.runfiles().merge_all(merged.runfiles)),
         OCamlDepsInfo(
             sigs = merge("sigs", [tree]),
             cli_link_deps = merge("cli_link_deps", site_modules.structs + archives.values()),
             archives = merge("archives", archives.values()),
             afiles = merge("afiles", afiles.values()),
             ofiles = merge("ofiles", site_modules.ofiles),
+            cc_dsos = merge("cc_dsos", []),
             dllibs = merge("dllibs", shared.values()),
         ),
         cc_info,

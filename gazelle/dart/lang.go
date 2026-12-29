@@ -9,6 +9,7 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
@@ -108,6 +109,9 @@ func (l *dartLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resol
 		return nil
 	}
 	defer common.UnmapKinds(c, f, dartKinds)()
+	if r.Kind() == FlutterLibraryKind && f != nil && r.Attr("srcs") == nil && shipsFiles(r) {
+		common.KeepUnnamed(c, label.New("", f.Pkg, r.Name()))
+	}
 	name := packageName(r, f)
 	whole := resolve.ImportSpec{Lang: languageName, Imp: name}
 	files := fileSpecs(name, r, f)

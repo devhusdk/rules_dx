@@ -808,9 +808,7 @@ pub(super) fn write_resolver_state(
     lock: &str,
 ) -> Result<bool, String> {
     let (ecosystem, tool) = match hub.ecosystem.as_str() {
-        name if name == Ecosystem::SwiftPm.name() => {
-            (Ecosystem::SwiftPm, "swift package resolve")
-        }
+        name if name == Ecosystem::SwiftPm.name() => (Ecosystem::SwiftPm, "swift package resolve"),
         name if name == Ecosystem::Cpan.name() => (Ecosystem::Cpan, "carton install"),
         _ => return Ok(false),
     };

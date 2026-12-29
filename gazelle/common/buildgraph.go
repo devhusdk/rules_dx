@@ -34,6 +34,7 @@ type buildGraph struct {
 	aliases  map[label.Label][]label.Label
 	kinds    map[label.Label]string
 	removed  map[label.Label]bool
+	unnamed  map[label.Label]bool
 	groups   map[label.Label]func() []string
 	imported map[label.Label][]label.Label
 	pending  []func(ix *resolve.RuleIndex)
@@ -47,6 +48,7 @@ func newBuildGraph() *buildGraph {
 		edges:    make(map[label.Label][]label.Label),
 		aliases:  make(map[label.Label][]label.Label),
 		kinds:    make(map[label.Label]string),
+		unnamed:  make(map[label.Label]bool),
 		groups:   make(map[label.Label]func() []string),
 		imported: make(map[label.Label][]label.Label),
 	}
@@ -70,6 +72,12 @@ func (g *buildGraph) isWrittenTSConfig(dep label.Label) bool {
 }
 
 var tsConfigKinds = []string{"ts_config", "typescript_config"}
+
+func KeepUnnamed(c *config.Config, target label.Label) {
+	g := buildGraphOf(c)
+	c.Exts[buildGraphKey] = g
+	g.unnamed[inRepo(target)] = true
+}
 
 func ConfigureBuildGraph(c *config.Config, rel string, f *rule.File) {
 	g := buildGraphOf(c)

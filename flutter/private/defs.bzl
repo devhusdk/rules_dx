@@ -1,7 +1,7 @@
 """Thin Flutter wrappers over rules_flutter."""
 
 load("@rules_apple//apple:providers.bzl", "AppleBundleInfo")
-load("@rules_dart//dart:providers.bzl", "DartAnalyzableInfo", "DartInfo")
+load("@rules_dart//dart:providers.bzl", "DartAnalyzableInfo", "DartInfo", "DartUsedWithoutImportInfo")
 load("@rules_flutter//flutter:android.bzl", _flutter_android_app = "flutter_android_app", _flutter_android_build = "flutter_android_build")
 load("@rules_flutter//flutter:defs.bzl", _flutter_application = "flutter_application", _flutter_font = "flutter_font", _flutter_font_family = "flutter_font_family", _flutter_gen_l10n = "flutter_gen_l10n", _flutter_library = "flutter_library", _flutter_test = "flutter_test")
 load("@rules_flutter//flutter:ios.bzl", _flutter_ios_app = "flutter_ios_app")
@@ -41,9 +41,10 @@ _FLUTTER = dx_language_spec(what = "flutter_*", quality_specs = DART_SOURCE_SPEC
 _flutter_library_forward = dx_library_forward_rule(
     _FLUTTER,
     dx_forward_spec(
-        provides = [DartAnalyzableInfo, DartInfo, DefaultInfo, FlutterInfo, InstrumentedFilesInfo, QualitySourcesInfo],
-        required_providers = [(DartInfo, "DartInfo"), (DartAnalyzableInfo, "DartAnalyzableInfo"), (FlutterInfo, "FlutterInfo")],
-        upstream_providers = [[DartInfo, DartAnalyzableInfo, FlutterInfo]],
+        provides = [DartInfo, DefaultInfo, FlutterInfo, InstrumentedFilesInfo, QualitySourcesInfo],
+        required_providers = [(DartInfo, "DartInfo"), (FlutterInfo, "FlutterInfo")],
+        upstream_providers = [[DartInfo, FlutterInfo]],
+        quiet_providers = [DartAnalyzableInfo, DartUsedWithoutImportInfo],
         extra_attrs = DART_DOCS_ATTRS,
         runtime = "besteffort",
     ),

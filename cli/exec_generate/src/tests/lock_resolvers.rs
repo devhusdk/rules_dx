@@ -247,7 +247,10 @@ fn a_perl_lock_is_written_from_a_snapshot_carton_has_just_resolved() {
     let manifest = ("cpanfile", "requires 'Mojolicious';\n");
     let (runs, shown) = perl("generate-cpan-lock", &[manifest], 0i32);
     assert_eq!(runs, [install.clone(), lock.clone()], "{shown}");
-    let snapshot = ("cpanfile.snapshot", "# carton snapshot format: version 1.0\n");
+    let snapshot = (
+        "cpanfile.snapshot",
+        "# carton snapshot format: version 1.0\n",
+    );
     let (kept, seen) = perl("generate-cpan-lock-kept", &[manifest, snapshot], 0i32);
     assert_eq!(kept, [install.clone(), lock], "{seen}");
     let (failed, notes) = perl("generate-cpan-lock-fails", &[manifest], 1i32);
@@ -262,7 +265,10 @@ fn a_perl_lock_is_written_from_a_snapshot_carton_has_just_resolved() {
 fn a_perl_lock_tool_that_refuses_a_stale_lock_has_carton_resolve_first() {
     let files = [
         ("cpanfile", "requires 'Path::Tiny';\n"),
-        ("cpanfile.snapshot", "# carton snapshot format: version 1.0\n"),
+        (
+            "cpanfile.snapshot",
+            "# carton snapshot format: version 1.0\n",
+        ),
         ("cpan.lock.json", "{}\n"),
     ];
     let (runs, shown) = state_generate(

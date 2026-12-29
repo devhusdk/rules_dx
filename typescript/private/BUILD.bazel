@@ -17,5 +17,6 @@ starlark_library(
         "defs.bzl",
         "kwargs.bzl",
         "proto.bzl",
+        "sources.bzl",
     ],
 )

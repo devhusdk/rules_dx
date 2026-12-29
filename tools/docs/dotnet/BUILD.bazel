@@ -20,11 +20,13 @@ rust_test(
         "//tools/docs/dotnet/fixture/csharp:aliases.docs",
         "//tools/docs/dotnet/fixture/csharp:ledger.docs",
         "//tools/docs/dotnet/fixture/csharp:ledger_extra.docs",
+        "//tools/docs/dotnet/fixture/csharp:wire.docs",
     ],
     env = {
         "DX_FIXTURE_ALIASES_SHARD": "$(rootpath //tools/docs/dotnet/fixture/csharp:aliases.docs)",
         "DX_FIXTURE_EXTRA_SHARD": "$(rootpath //tools/docs/dotnet/fixture/csharp:ledger_extra.docs)",
         "DX_FIXTURE_SHARD": "$(rootpath //tools/docs/dotnet/fixture/csharp:ledger.docs)",
+        "DX_FIXTURE_WIRE_SHARD": "$(rootpath //tools/docs/dotnet/fixture/csharp:wire.docs)",
     },
     tags = ["no-coverage"],
     deps = [

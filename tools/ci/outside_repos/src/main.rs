@@ -54,6 +54,7 @@ fn run() -> Result<bool, String> {
         step_timeout: STEP_TIMEOUT,
         repo_timeout: REPO_TIMEOUT,
         wait: outside_repos::wait_within,
+        settle: outside_repos::dump_grace,
     };
     Ok(runner.run(&repos)?.passed())
 }

@@ -91,6 +91,7 @@ esac
             step_timeout: outside_repos::STEP_TIMEOUT,
             repo_timeout: outside_repos::REPO_TIMEOUT,
             wait: outside_repos::wait_within,
+            settle: outside_repos::dump_grace,
         },
         _scratch: scratch,
     }

@@ -57,13 +57,15 @@ func adoptReferences(args language.GenerateArgs, rep common.Reporter, families [
 			continue
 		}
 		rep.Adopt(common.Adoption{
-			Kinds: map[string]rule.KindInfo{f.kind: kinds()[f.kind]},
+			Kinds: map[string]rule.KindInfo{f.kind: referencedKinds()[f.kind]},
 			Read: func(r *rule.Rule, files []common.SourceFile) common.SourceImports {
 				return common.SourceImports{Imports: f.referenced(args, r, files), Partial: true}
 			},
 		})
 	}
 }
+
+var referencedKinds = sync.OnceValue(kinds)
 
 func inRepository(file string) bool { return file != ".." && !strings.HasPrefix(file, "../") }
 

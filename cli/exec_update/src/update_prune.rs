@@ -35,7 +35,7 @@ pub(super) fn prune(workspace: &Path, unused: &[Unused]) -> Result<Pruned, DxErr
             }
         }
         if text != before {
-            dx_atomic_fs::write_atomic(&path, text.as_bytes())
+            dx_atomic_fs::write_through(&path, text.as_bytes())
                 .map_err(|err| DxError::from_io(format!("{manifest}: {err}"), &err))?;
         }
         pruned
@@ -244,6 +244,30 @@ mod tests {
             );
             assert_eq!(fs::read_to_string(root.join(manifest)).unwrap(), after);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_manifest_is_pruned_through_the_link() {
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let root = dir.path();
+        let manifest = Ecosystem::Cargo.manifest_name();
+        dx_test_scratch::write_file(root, "shared/real.toml", "[dependencies]\nregex = \"1\"\n");
+        std::os::unix::fs::symlink("shared/real.toml", root.join(manifest)).unwrap();
+        let found = item(Ecosystem::Cargo, "regex", manifest, 2);
+        assert_eq!(
+            prune(root, slice::from_ref(&found)).unwrap().removed,
+            [found]
+        );
+        assert!(
+            fs::symlink_metadata(root.join(manifest))
+                .unwrap()
+                .is_symlink()
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("shared/real.toml")).unwrap(),
+            "[dependencies]\n"
+        );
     }
 
     #[test]

@@ -508,7 +508,7 @@ impl Done {
         self.wrote.truncate(wrote);
         let restored = placed.undo(root).and_then(|()| {
             module.map_or(Ok(()), |before| {
-                dx_atomic_fs::write_atomic(&path, &before)
+                dx_atomic_fs::write_through(&path, &before)
                     .map_err(|error| format!("could not restore {MODULE_BAZEL}: {error}"))
             })
         });
@@ -566,7 +566,7 @@ impl Done {
                 .map_err(|error| failed(error.to_string()))
         };
         let write = |text: &str| {
-            dx_atomic_fs::write_atomic(&path, text.as_bytes())
+            dx_atomic_fs::write_through(&path, text.as_bytes())
                 .map_err(|error| failed(error.to_string()))
         };
         let mut module = edited(Ok(before.clone()))?;
@@ -621,7 +621,7 @@ impl Done {
             return Ok(());
         }
         let module = ModuleFile::parse(&text).map_err(|error| failed(error.to_string()))?;
-        dx_atomic_fs::write_atomic(&path, module.source().as_bytes())
+        dx_atomic_fs::write_through(&path, module.source().as_bytes())
             .map_err(|error| failed(error.to_string()))?;
         self.wrote_modules();
         Ok(())
@@ -664,7 +664,7 @@ impl Done {
             }
         }
         if module.source() != before {
-            dx_atomic_fs::write_atomic(&path, module.source().as_bytes())
+            dx_atomic_fs::write_through(&path, module.source().as_bytes())
                 .map_err(|error| failed(error.to_string()))?;
             self.wrote_modules();
         }
@@ -706,7 +706,7 @@ impl Done {
         let Some(text) = with_lines(before.as_deref().unwrap_or_default(), lines) else {
             return Ok(());
         };
-        dx_atomic_fs::write_atomic(&path, text.as_bytes()).map_err(failed)?;
+        dx_atomic_fs::write_through(&path, text.as_bytes()).map_err(failed)?;
         let kind = before.map_or(FileWrite::Create, |_| FileWrite::Modify);
         if !self.wrote.iter().any(|(wrote, _)| wrote == BAZELRC) {
             self.wrote.push((BAZELRC.to_owned(), kind));
@@ -1458,6 +1458,33 @@ mod tests {
         let (code, out, _) = import_as(adapter, root, &["init", "--apply"], &hubs);
         assert_eq!((code, out.as_str()), (0i32, "wrote notes.txt\n"));
         assert!(!root.join("*.opam").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_bazelrc_gets_the_lines_through_the_link() {
+        let dir = tempdir("dx-import-rc-link-");
+        let root = dir.path();
+        write(root, "dune-project", "old\n").unwrap();
+        write(root, "shared/bazelrc", "build --jobs=2\n").unwrap();
+        std::os::unix::fs::symlink("shared/bazelrc", root.join(".bazelrc")).unwrap();
+        let hubs = [hub("*.opam", &["dune-project"], "//ocaml:import")];
+        let adapter = Adapter {
+            extra_only: true,
+            bazelrc: &["common --flag=a"],
+            ..Adapter::default()
+        };
+        let (code, _, err) = import_as(adapter, root, &["init", "--apply"], &hubs);
+        assert_eq!(code, 0i32, "{err}");
+        assert!(
+            fs::symlink_metadata(root.join(".bazelrc"))
+                .unwrap()
+                .is_symlink()
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("shared/bazelrc")).unwrap(),
+            "build --jobs=2\ncommon --flag=a\n"
+        );
     }
 
     #[test]

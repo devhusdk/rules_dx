@@ -3884,6 +3884,7 @@ single_version_override(
         "//patches:rules_js/native_patch.patch",
         "//patches:rules_js/package_metadata.patch",
         "//patches:rules_js/extract_listable_folders.patch",
+        "//patches:rules_js/pnpm_fetch_settles.patch",
     ],
     version = "3.6.1",
 )

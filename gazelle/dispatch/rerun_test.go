@@ -117,6 +117,9 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 					Replace: `name = "api_test",`, New: "name = \"api_test\",\n    env = {},",
 					Write: files{"tests/api.rs": fromPackage + "const DIR: &str = env!(\"CARGO_MANIFEST_DIR\");\n" + check},
 					Want:  files{"api_test.compile_data": `["a.txt"]`, "api_test.rustc_env": ""},
+					Skipped: []string{
+						`pkg/demo/BUILD.bazel cannot build rust_test "api_test": an include macro needs env!("CARGO_MANIFEST_DIR") to be the absolute directory, and rustc refuses to keep that directory for the other use of env!("CARGO_MANIFEST_DIR") in the crate; give the include macro a path relative to its source file`,
+					},
 				},
 				{Remove: []string{"tests/api.rs", "tests/run.rs", "src/lib.rs", "src/checks.rs"}, Want: files{"demo": "", "demo_test": "", "run_test": ""}},
 			},

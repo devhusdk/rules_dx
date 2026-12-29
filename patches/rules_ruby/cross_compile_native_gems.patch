@@ -1,0 +1,302 @@
+Upstream: held (bazel-contrib/rules_ruby)
+Why: `rb_bundle_install` compiled native extensions only for the platform of the Ruby that installs them. A build for Linux on another CPU now passes `--target-rbconfig`, takes the headers and `libruby` of the target Ruby from the runtime toolchain and the C++ toolchain of the target platform, and fails on an extension for another CPU
+diff --git a/ruby/private/bundle_install.bzl b/ruby/private/bundle_install.bzl
+index 36ae42c..2c15e39 100644
+--- a/ruby/private/bundle_install.bzl
++++ b/ruby/private/bundle_install.bzl
+@@ -25,69 +25,73 @@ load(
+ _REPRODUCIBLE_PATHS_RB = """require "rbconfig"
+ root = ENV["RULES_RUBY_BUILD_ROOT"].to_s
+ unless root.empty?
+-  config = RbConfig::MAKEFILE_CONFIG
+-  config["RULES_RUBY_BUILD_ROOT"] = root
+-  config["RULES_RUBY_BUNDLE_PATH"] = ENV["RULES_RUBY_BUNDLE_PATH"]
+-  cc = Hash.new { |settings, name| settings[name] = [] }
+-  unless ENV["RULES_RUBY_CC"].to_s.empty?
+-    roots = ENV["RULES_RUBY_CC_ROOTS"].split(":")
+-    File.foreach(ENV["RULES_RUBY_CC"], chomp: true) do |line|
+-      name, value = line.split("\\t", 2)
+-      value = value.gsub(/@root(\\d+)@/) { roots.fetch($1.to_i) }
+-      if name == "ENV"
+-        variable, value = value.split("=", 2)
+-        ENV[variable] = value.gsub("@execroot@", root)
+-      else
+-        value = value.gsub(/[^\\w\\-.,:+\\/@=]/) { |char| "\\\\#{char}" }
+-        cc[name] << value.gsub("@execroot@", "$(RULES_RUBY_BUILD_ROOT)")
++  configure = lambda do |rbconfig|
++    config = rbconfig::MAKEFILE_CONFIG
++    config["RULES_RUBY_BUILD_ROOT"] = root
++    config["RULES_RUBY_BUNDLE_PATH"] = ENV["RULES_RUBY_BUNDLE_PATH"]
++    cc = Hash.new { |settings, name| settings[name] = [] }
++    unless ENV["RULES_RUBY_CC"].to_s.empty?
++      roots = ENV["RULES_RUBY_CC_ROOTS"].split(":")
++      File.foreach(ENV["RULES_RUBY_CC"], chomp: true) do |line|
++        name, value = line.split("\\t", 2)
++        value = value.gsub(/@root(\\d+)@/) { roots.fetch($1.to_i) }
++        if name == "ENV"
++          variable, value = value.split("=", 2)
++          ENV[variable] = value.gsub("@execroot@", root)
++        else
++          value = value.gsub(/[^\\w\\-.,:+\\/@=]/) { |char| "\\\\#{char}" }
++          cc[name] << value.gsub("@execroot@", "$(RULES_RUBY_BUILD_ROOT)")
++        end
+       end
++      %w[CC CXX AR].each { |name| config[name] = cc[name].join(" ") }
++      config["CPP"] = "$(CC) -E"
++      config["LDSHARED"] = config["DLDSHARED"] = "$(CC) -shared"
++      config["LDSHAREDXX"] = "$(CXX) -shared"
++      config["RANLIB"] = "$(AR) s"
++      # These are for the compiler that built Ruby. mkmf tests a flag with -Werror, so one unknown
++      # warning option makes append_cflags and append_cppflags drop every flag of a gem.
++      config["warnflags"] = ""
++      %w[LDFLAGS DLDFLAGS LIBS].each { |name| config[name] = [config[name], *cc[name]].join(" ") }
+     end
+-    %w[CC CXX AR].each { |name| config[name] = cc[name].join(" ") }
+-    config["CPP"] = "$(CC) -E"
+-    config["LDSHARED"] = config["DLDSHARED"] = "$(CC) -shared"
+-    config["LDSHAREDXX"] = "$(CXX) -shared"
+-    config["RANLIB"] = "$(AR) s"
+-    # These are for the compiler that built Ruby. mkmf tests a flag with -Werror, so one unknown
+-    # warning option makes append_cflags and append_cppflags drop every flag of a gem.
+-    config["warnflags"] = ""
+-    %w[LDFLAGS DLDFLAGS LIBS].each { |name| config[name] = [config[name], *cc[name]].join(" ") }
+-  end
+-  flags = "-gno-record-gcc-switches -ffile-prefix-map=$(RULES_RUBY_BUILD_ROOT)=/proc/self/cwd -ffile-prefix-map=$(RULES_RUBY_BUNDLE_PATH)=/vendor/bundle"
+-  prefix = RbConfig::CONFIG["prefix"].to_s
+-  unless prefix.empty? || prefix.include?(" ")
+-    ENV["RULES_RUBY_PREFIX"] = config["RULES_RUBY_PREFIX"] = prefix
+-    flags += " -ffile-prefix-map=$(RULES_RUBY_PREFIX)=/ruby"
+-  end
+-  %w[CC CXX].each { |name| config[name] = "#{config[name]} #{flags}" }
+-  if RbConfig::CONFIG["host_os"].to_s.include?("darwin")
+-    %w[LDSHARED LDSHAREDXX].each { |name| config[name] = "#{config[name]} -Wl,-S" }
+-  end
+-  unless cc.empty?
+-    %w[CC CXX CPP LDSHARED DLDSHARED LDSHAREDXX AR RANLIB].each { |name| RbConfig::CONFIG[name] = RbConfig.expand(config[name].dup, config) }
+-    # The configure script of a library inside a gem reads the tools from the environment.
+-    %w[CC CXX CPP AR RANLIB].each { |name| ENV[name] ||= RbConfig::CONFIG[name] }
+-    # LIBS comes after the objects, where GNU ld finds the symbols they need.
+-    libraries, options = cc["LDFLAGS"].partition { |flag| flag.start_with?("-l") }
+-    {"LDFLAGS" => options, "LIBS" => libraries + cc["LIBS"]}.each { |name, value| ENV[name] ||= RbConfig.expand(value.join(" "), config) }
+-    program = ->(name) { `#{RbConfig::CONFIG["CC"]} #{ENV["LDFLAGS"]} -print-prog-name=#{name}`.chomp }
+-    ENV["LD"] ||= program.(["ld", ENV["LDFLAGS"][/-fuse-ld=(\\S+)/, 1]].compact.join("."))
+-    # Makefiles also run these by name. A toolchain need not have all of them.
+-    %w[ar nm ranlib strip].each do |name|
+-      tool, link = program.(name), File.join(ENV["RULES_RUBY_TOOLS"], name)
+-      File.symlink(tool, link) if File.absolute_path?(tool) && File.exist?(tool) && !File.symlink?(link)
++    flags = "-gno-record-gcc-switches -ffile-prefix-map=$(RULES_RUBY_BUILD_ROOT)=/proc/self/cwd -ffile-prefix-map=$(RULES_RUBY_BUNDLE_PATH)=/vendor/bundle"
++    prefix = rbconfig::CONFIG["prefix"].to_s
++    unless prefix.empty? || prefix.include?(" ")
++      ENV["RULES_RUBY_PREFIX"] = config["RULES_RUBY_PREFIX"] = prefix
++      flags += " -ffile-prefix-map=$(RULES_RUBY_PREFIX)=/ruby"
++    end
++    %w[CC CXX].each { |name| config[name] = "#{config[name]} #{flags}" }
++    if rbconfig::CONFIG["host_os"].to_s.include?("darwin")
++      %w[LDSHARED LDSHAREDXX].each { |name| config[name] = "#{config[name]} -Wl,-S" }
++    end
++    unless cc.empty?
++      %w[CC CXX CPP LDSHARED DLDSHARED LDSHAREDXX AR RANLIB].each { |name| rbconfig::CONFIG[name] = rbconfig.expand(config[name].dup, config) }
++      # The configure script of a library inside a gem reads the tools from the environment.
++      %w[CC CXX CPP AR RANLIB].each { |name| ENV[name] ||= rbconfig::CONFIG[name] }
++      # LIBS comes after the objects, where GNU ld finds the symbols they need.
++      libraries, options = cc["LDFLAGS"].partition { |flag| flag.start_with?("-l") }
++      {"LDFLAGS" => options, "LIBS" => libraries + cc["LIBS"]}.each { |name, value| ENV[name] ||= rbconfig.expand(value.join(" "), config) }
++      program = ->(name) { `#{rbconfig::CONFIG["CC"]} #{ENV["LDFLAGS"]} -print-prog-name=#{name}`.chomp }
++      ENV["LD"] ||= program.(["ld", ENV["LDFLAGS"][/-fuse-ld=(\\S+)/, 1]].compact.join("."))
++      # Makefiles also run these by name. A toolchain need not have all of them.
++      %w[ar nm ranlib strip].each do |name|
++        tool, link = program.(name), File.join(ENV["RULES_RUBY_TOOLS"], name)
++        File.symlink(tool, link) if File.absolute_path?(tool) && File.exist?(tool) && !File.symlink?(link)
++      end
++      script = File.join(ENV["RULES_RUBY_TOOLS"], "cc")
++      libraries = rbconfig.expand([*options, *libraries, *cc["LIBS"]].join(" "), config)
++      File.write(script, "#!/bin/sh\\nexec #{rbconfig::CONFIG["CC"]} -Wno-unused-command-line-argument \\"$@\\" #{libraries}\\n", perm: 0o755) unless File.exist?(script)
++      link = File.join(ENV["RULES_RUBY_TOOLS"], "pkg-config")
++      File.symlink(rbconfig.expand(cc["PKG_CONFIG"].join, config), link) unless cc["PKG_CONFIG"].empty? || File.symlink?(link)
++      ENV["PKG_CONFIG_LIBDIR"] ||= ""
++    end
++    config["RPATHFLAG"] = ""
++    config.keys.each do |key|
++      value = config[key]
++      config[key] = value.gsub(/ ?-Wl,-rpath,[^ ]+/, "") if value.is_a?(String) && value.include?("-Wl,-rpath,")
+     end
+-    script = File.join(ENV["RULES_RUBY_TOOLS"], "cc")
+-    libraries = RbConfig.expand([*options, *libraries, *cc["LIBS"]].join(" "), config)
+-    File.write(script, "#!/bin/sh\\nexec #{RbConfig::CONFIG["CC"]} -Wno-unused-command-line-argument \\"$@\\" #{libraries}\\n", perm: 0o755) unless File.exist?(script)
+-    link = File.join(ENV["RULES_RUBY_TOOLS"], "pkg-config")
+-    File.symlink(RbConfig.expand(cc["PKG_CONFIG"].join, config), link) unless cc["PKG_CONFIG"].empty? || File.symlink?(link)
+-    ENV["PKG_CONFIG_LIBDIR"] ||= ""
+-  end
+-  config["RPATHFLAG"] = ""
+-  config.keys.each do |key|
+-    value = config[key]
+-    config[key] = value.gsub(/ ?-Wl,-rpath,[^ ]+/, "") if value.is_a?(String) && value.include?("-Wl,-rpath,")
+   end
++  ($rules_ruby_rbconfig_hooks ||= []) << configure
++  configure.(::RbConfig) unless ENV["RULES_RUBY_TARGET_RBCONFIG"]
+ end
+ """
+ 
+@@ -117,6 +121,25 @@ def _jars_home(ctx, jars, jars_path):
+ 
+     return struct(env = {}, strip = "")
+ 
++_RUNTIME_TOOLCHAIN_TYPE = "@rules_ruby//ruby:runtime_toolchain_type"
++
++def _target_ruby(ctx, toolchain, installed_for, wanted_for):
++    """Returns the Ruby of the target platform where the install cross-compiles for it, or None."""
++    if installed_for == wanted_for or toolchain.version.startswith("jruby"):
++        return None
++    if not installed_for.endswith(" Linux") or not wanted_for.endswith(" Linux"):
++        return None
++    if any(["--target-rbconfig" in arg for arg in ctx.attr.extra_args]):
++        return None
++    target = ctx.toolchains[_RUNTIME_TOOLCHAIN_TYPE]
++    if not target or target.version != toolchain.version:
++        return None
++    files = list(target.files)
++    rbconfigs = [file for file in files if file.basename == "rbconfig.rb"]
++    if len(rbconfigs) != 1:
++        return None
++    return struct(files = files, rbconfig = rbconfigs[0], ruby = target.ruby)
++
+ def _rb_bundle_install_impl(ctx):
+     toolchain = ctx.exec_groups["ruby"].toolchains["@rules_ruby//ruby:toolchain_type"]
+     if ctx.attr.ruby != None:
+@@ -210,7 +233,26 @@ def _rb_bundle_install_impl(ctx):
+     # The extensions are for the platform of the Ruby that installs them. JRuby has no such
+     # extensions, and --target-rbconfig installs for the target platform.
+     installed_for, wanted_for = install_platforms(ctx, ctx.label)
+-    if installed_for != wanted_for and not toolchain.version.startswith("jruby") and not any(["--target-rbconfig" in arg for arg in ctx.attr.extra_args]):
++    cross = _target_ruby(ctx, toolchain, installed_for, wanted_for)
++    extra_args = [ctx.expand_location(arg, ctx.attr.data) for arg in ctx.attr.extra_args]
++    if cross:
++        tools.extend(cross.files)
++        tools.extend([ctx.file._check_architecture, ctx.file._target_rbconfig])
++        env["RULES_RUBY_TARGET_RBCONFIG"] = "$PWD/" + cross.rbconfig.path
++        extra_args.append("--target-rbconfig=\"$PWD/%s\"" % ctx.file._target_rbconfig.path)
++        if ctx.attr.binstubs:
++            binstubs_cmd = '{} -e \'Gem.set_target_rbconfig(ARGV.shift); load ARGV.shift\' "$PWD/{}" "$bundler_exe" binstubs --all'.format(
++                toolchain.ruby.path,
++                cross.rbconfig.path,
++            )
++        binstubs_cmd = '{} {} "$bundle_dir" "{}" "{}" && {}'.format(
++            toolchain.ruby.path,
++            ctx.file._check_architecture.path,
++            cross.ruby.path,
++            wanted_for,
++            binstubs_cmd,
++        )
++    elif installed_for != wanted_for and not toolchain.version.startswith("jruby") and not any(["--target-rbconfig" in arg for arg in ctx.attr.extra_args]):
+         tools.append(ctx.file._check_platform)
+         binstubs_cmd = '{} {} "{}" "{}" "{}" && {}'.format(
+             _normalize_path(ctx, toolchain.ruby.path),
+@@ -222,7 +264,7 @@ def _rb_bundle_install_impl(ctx):
+         )
+ 
+     reproducible_paths = ctx.actions.declare_file("bundle_install_{}_reproducible_paths.rb".format(ctx.label.name))
+-    cc = ctx.attr._cc_install[CcInstallInfo]
++    cc = (ctx.attr._target_cc_install if cross else ctx.attr._cc_install)[CcInstallInfo]
+     uses_cc = cc.linux and not toolchain.version.startswith("jruby")
+     refuse_native_gems = REFUSE_NATIVE_GEMS_RB if uses_cc and not ctx.attr.native_extensions else ""
+     ctx.actions.write(reproducible_paths, _REPRODUCIBLE_PATHS_RB + refuse_native_gems)
+@@ -230,10 +272,7 @@ def _rb_bundle_install_impl(ctx):
+     substitutions = {
+         "{binstubs_cmd}": binstubs_cmd,
+         "{env}": _convert_env_to_script(ctx, env),
+-        "{extra_args}": " ".join([
+-            ctx.expand_location(arg, ctx.attr.data)
+-            for arg in ctx.attr.extra_args
+-        ]),
++        "{extra_args}": " ".join(extra_args),
+         "{preload}": " ".join(["-r{}/{}".format("%CD:\\=/%" if _is_windows(ctx) else "$PWD", file.path) for file in ctx.files.preload]),
+         "{relative_dir}": relative_dir,
+         "{ruby_path}": _normalize_path(ctx, toolchain.ruby.path),
+@@ -256,7 +295,7 @@ def _rb_bundle_install_impl(ctx):
+     cc_inputs = depset()
+     if uses_cc and ctx.attr.native_extensions:
+         if not cc.file:
+-            fail("{} compiles its native gems with a C++ toolchain, and none is registered for the platform that runs Ruby. Register one for {}.".format(ctx.label, CC_TOOLCHAIN_TYPE))
++            fail("{} compiles its native gems with a C++ toolchain, and none is registered for {}. Register one for {}.".format(ctx.label, wanted_for if cross else "the platform that runs Ruby", CC_TOOLCHAIN_TYPE))
+         cc_inputs = cc.inputs
+         args.add(cc.file)
+         args.add_all(cc.root_files, map_each = root_path, expand_directories = False)
+@@ -403,6 +442,18 @@ rb_bundle_install = rule(
+             default = _gem_compiler,
+             providers = [CcInstallInfo],
+         ),
++        "_target_cc_install": attr.label(
++            default = _gem_compiler,
++            providers = [CcInstallInfo],
++        ),
++        "_target_rbconfig": attr.label(
++            allow_single_file = True,
++            default = "@rules_ruby//ruby/private/bundle_install:target_rbconfig.rb",
++        ),
++        "_check_architecture": attr.label(
++            allow_single_file = True,
++            default = "@rules_ruby//ruby/private/bundle_install:check_architecture.rb",
++        ),
+         "_check_platform": attr.label(
+             allow_single_file = True,
+             default = "@rules_ruby//ruby/private/bundle_install:check_platform.rb",
+@@ -425,6 +476,7 @@ rb_bundle_install = rule(
+     },
+     cfg = _without_coverage,
+     fragments = ["apple"],
++    toolchains = [config_common.toolchain_type(_RUNTIME_TOOLCHAIN_TYPE, mandatory = False)],
+     exec_groups = {
+         "ruby": exec_group(toolchains = ["@rules_ruby//ruby:toolchain_type"]),
+     },
+diff --git a/ruby/private/bundle_install/BUILD b/ruby/private/bundle_install/BUILD
+index 895c9d8..baa774d 100644
+--- a/ruby/private/bundle_install/BUILD
++++ b/ruby/private/bundle_install/BUILD
+@@ -4,7 +4,9 @@ load("//ruby/private:gem_platform.bzl", "gem_platform")
+ exports_files([
+     "bundle_install.cmd.tpl",
+     "bundle_install.sh.tpl",
++    "check_architecture.rb",
+     "check_platform.rb",
++    "target_rbconfig.rb",
+ ])
+ 
+ # Only Linux compiles gems with the C++ toolchain.
+diff --git a/ruby/private/bundle_install/check_architecture.rb b/ruby/private/bundle_install/check_architecture.rb
+new file mode 100644
+index 0000000..b20444c
+--- /dev/null
++++ b/ruby/private/bundle_install/check_architecture.rb
+@@ -0,0 +1,9 @@
++# Fails if an extension of a cross install is not for the CPU of the target Ruby. RubyGems ignores
++# --target-rbconfig for Rake, CMake and Cargo extensions, which then build for the machine itself.
++bundle, ruby, wanted_for = ARGV
++# The class, byte order and machine of an ELF header.
++architecture = ->(file) { header = File.binread(file, 20); [header[0, 4], header[4, 2], header[18, 2]] }
++wanted = architecture.(ruby)
++wrong = Dir.glob("**/*.so", base: bundle).reject { |file| architecture.(File.join(bundle, file)) == wanted }
++exit if wrong.empty?
++abort "These extensions are not built for #{wanted_for}:\n#{wrong.sort.map { |file| "  #{file}" }.join("\n")}"
+diff --git a/ruby/private/bundle_install/target_rbconfig.rb b/ruby/private/bundle_install/target_rbconfig.rb
+new file mode 100644
+index 0000000..a4af195
+--- /dev/null
++++ b/ruby/private/bundle_install/target_rbconfig.rb
+@@ -0,0 +1,5 @@
++# The --target-rbconfig of a cross install. mkmf and RubyGems load it into a module of their own, so
++# the settings of the install, which edit ::RbConfig otherwise, apply to the loaded RbConfig here.
++target = ENV.fetch("RULES_RUBY_TARGET_RBCONFIG")
++eval(File.read(target), nil, target)
++($rules_ruby_rbconfig_hooks || []).each { |hook| hook.(RbConfig) }
+diff --git a/ruby/private/cc_install.bzl b/ruby/private/cc_install.bzl
+index 5baff91..9abd3ca 100644
+--- a/ruby/private/cc_install.bzl
++++ b/ruby/private/cc_install.bzl
+@@ -125,6 +125,7 @@ cc_install = rule(
+     attrs = _ATTRS | {
+         "_pkg_config": attr.label(
+             allow_files = True,
++            cfg = "exec",
+             default = "//ruby/private/bundle_install:pkg_config",
+         ),
+     },

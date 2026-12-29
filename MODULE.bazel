@@ -678,6 +678,7 @@ single_version_override(
         "//patches:rules_java/jdk25_without_jmods.patch",
         "//patches:rules_java/ijar_path_mapping.patch",
         "//patches:rules_java/cc_toolchain_when_needed.patch",
+        "//patches:rules_java/header_compilation_lombok.patch",
     ],
     version = "10.0.0",
 )

@@ -787,15 +787,15 @@ impl Engine<'_> {
             .flatten();
         let out = match hosted {
             Some(out) => out,
-            None => spawn::run(&os_argv, &cwd, &env, time_limit(tool, self.timeout)).map_err(
-                |err| {
+            None => {
+                spawn::run(&os_argv, &cwd, &env, time_limit(tool, self.timeout)).map_err(|err| {
                     let program = argv.first().map_or("", String::as_str);
                     failed(
                         tool,
                         format!("spawn: {program}{}: {err}", on_files(root, files)),
                     )
-                },
-            )?,
+                })?
+            }
         };
         let tmp_dir = short_tmp.map(|dir| path_text(dir.path())).transpose()?;
         let real_dirs = real_roots(&self.exec_root, command, &argv, root, &exec_root);

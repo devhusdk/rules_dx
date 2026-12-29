@@ -57,8 +57,8 @@
 		"commit": "d3c95ac29ed86a38e439e9ae28573897b917c02f",
 		"languages": ["elixir"],
 		"expect_findings": {
-			"tools": ["credo", "elvis", "markdown_check", "typos", "vale", "zizmor"],
-			"reason": "problems in the Elixir and Erlang code, the workflow and the documents"
+			"tools": ["credo", "dialyzer", "elvis", "markdown_check", "typos", "vale", "zizmor"],
+			"reason": "problems in the Elixir and Erlang code, the workflow and the documents, and a call that Dialyzer cannot resolve"
 		}
 	},
 	{

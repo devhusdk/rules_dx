@@ -1,6 +1,6 @@
 """Shared main inference tests."""
 
-load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_main_rejection", "dx_srcs_rejection")
+load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_main_rejection", "dx_srcs_rejection", "dx_srcs_with")
 load("//core:fuzz.bzl", "dx_fuzz_attr_rejection", "dx_fuzz_kind_rejection")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 load("//java/private:jazzer.bzl", "jazzer_target_class_rejection")
@@ -68,6 +68,12 @@ def _checks():
         expect_equal("extra comes last without repeats", dx_entry_quality_srcs("a.php", ["b.php"], ["b.php", "c.php"]), ["a.php", "b.php", "c.php"]),
         expect_equal("extra with a select comes last", str(dx_entry_quality_srcs("a.zig", ["b.zig"], ["a.c"] + select({"//conditions:default": ["b.c"]}))), str(["a.zig", "b.zig"] + (["a.c"] + select({"//conditions:default": ["b.c"]})))),
         expect_equal("no main and no srcs is empty", dx_entry_quality_srcs(None, None), []),
+        expect_equal("main is not added next to select srcs", str(dx_entry_quality_srcs("a.pl", select({"//conditions:default": ["a.pl"]}))), str(select({"//conditions:default": ["a.pl"]}))),
+        expect_equal("extra is added to select srcs", str(dx_entry_quality_srcs(None, select({"//conditions:default": ["a.php"]}), ["b.php"])), str(select({"//conditions:default": ["a.php"]}) + ["b.php"])),
+        expect_equal("a missing main is added to srcs", dx_srcs_with(["b.rb"], "a.rb"), ["b.rb", "a.rb"]),
+        expect_equal("a listed main is not repeated", dx_srcs_with(["a.rb"], "a.rb"), ["a.rb"]),
+        expect_equal("no srcs becomes the main", dx_srcs_with(None, "a.rb"), ["a.rb"]),
+        expect_equal("select srcs keep their own main", str(dx_srcs_with(select({"//conditions:default": ["a.rb"]}), "a.rb")), str(select({"//conditions:default": ["a.rb"]}))),
     ]
 
 entry_tests = load_tests(_checks)

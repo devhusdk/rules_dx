@@ -9,7 +9,7 @@ load("@dx_langs//:langs.bzl", "LANGS")
 load("//cli/web_server:server.bzl", "JavascriptWebAppInfo")
 load("//core:entry.bzl", "dx_entry_quality_srcs")
 load("//core:node_test.bzl", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_wrap_args")
-load("//core:wrapper.bzl", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_list", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "LINKS_ATTRS", "QualitySourcesInfo", "links_error", "site_root_error")
 load("//javascript/private/quality:checks.bzl", "JAVASCRIPT_CHECKS", "framework_checks")
 load("//javascript/private/quality:tsc.bzl", "DeclarationsInfo")
@@ -108,7 +108,7 @@ def dx_framework_test(name, kind, srcs, config, packages, node_modules, data = N
     kwargs["config"] = javascript_jest_config(name, ":" + config_name, kwargs.get("tags"))
     kwargs["node_options"] = ["--experimental-vm-modules"]
     upstream_kwargs = node_jest_upstream_attrs(node_modules, kwargs, native.package_relative_label(package_json) if package_json else None)
-    upstream_data = list(srcs) + list(data or []) + [node_modules + "/" + package for package in packages]
+    upstream_data = dx_list(srcs) + dx_list(data) + [node_modules + "/" + package for package in packages]
     a = node_test_wrap_args(name, srcs, upstream_data, package_json, upstream_kwargs, env_inherit, kwargs)
     dx_wrap_test(name, _jest_test, javascript_forward_test, None, visibility = visibility, checks = JAVASCRIPT_CHECKS, quality_srcs = dx_entry_quality_srcs(None, srcs), upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = {"data": upstream_data} | a.extra_forward_kwargs, **a.kwargs)
 
@@ -208,7 +208,7 @@ _dx_framework_inputs = rule(
 )
 
 def _dx_framework_run(name, builder, outs, srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, target_compatible_with, tool, ssr_entry = None, deprecation = None):
-    inputs = list(srcs) + ([config] if builder != "types" else []) + ([package_json] if package_json else []) + (public or []) + (deps or []) + [node_modules + "/" + package for package in packages]
+    inputs = dx_list(srcs) + ([config] if builder != "types" else []) + ([package_json] if package_json else []) + dx_list(public) + dx_list(deps) + [node_modules + "/" + package for package in packages]
     _dx_framework_inputs(
         name = name + "_dx_inputs",
         srcs = inputs,

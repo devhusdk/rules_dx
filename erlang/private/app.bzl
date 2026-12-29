@@ -1,6 +1,6 @@
 """erlang_app and erlang_test_app: compile an application, write its .app file and collect it."""
 
-load("//core:entry.bzl", "dx_rejection", "dx_require_srcs")
+load("//core:entry.bzl", "dx_rejection", "dx_require_plain_list", "dx_require_srcs")
 load(":compile.bzl", "DEFAULT_ERLC_OPTS", "DEFAULT_TEST_ERLC_OPTS", "erlang_bytecode", _erlc_opts = "erlc_opts")
 load(":erl_libs.bzl", "app_providers", "distinct")
 load(":providers.bzl", "ErlangAppInfo")
@@ -205,6 +205,7 @@ def _app(
             erl = native.glob(["src/**/*.erl"], exclude = extra_srcs, allow_empty = True) + extra_srcs
             private_hdrs = native.glob(["src/**/*.hrl"], exclude = extra_hdrs, allow_empty = True)
         else:
+            dx_require_plain_list(kind, name, "srcs", srcs)
             erl = [src for src in srcs if not src.endswith((".hrl", ".app.src"))]
             private_hdrs = [src for src in srcs if src.endswith(".hrl")]
         if hdrs == None:

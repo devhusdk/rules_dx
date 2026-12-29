@@ -181,6 +181,7 @@ no_language = rule(
 struct HubNames {
     dx: String,
     go: String,
+    libraries: String,
 }
 
 fn asset_tag(tool: &str, os: &str, cpu: &str, url: &str, sha256: &str) -> String {
@@ -287,6 +288,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     let names = HubNames {
         dx: runfile("DX_PREBUILT_DX_HUB_TARGETS"),
         go: runfile("DX_PREBUILT_GO_HUB_TARGETS"),
+        libraries: runfile("DX_PREBUILT_LIBRARY_HUB_TARGETS"),
     };
     let mut roots = vec!["//...".to_owned()];
     roots.extend(command_roots("@rules_dx", &guard.commands));
@@ -987,6 +989,9 @@ fn hub_targets(tool: &str, names: &HubNames, bundle: &[BundleTool]) -> Vec<Strin
             .split_whitespace()
             .map(|name| format!("@@rules_dx++{hub}+{hub}//:{name}"))
             .collect(),
+        _ if names.libraries.split_whitespace().any(|name| name == tool) => {
+            vec![format!("@@rules_dx++{hub}+{hub}//:{tool}_deploy.jar")]
+        }
         _ => vec![format!("@@rules_dx++{hub}+{hub}//:{tool}")],
     }
 }
@@ -1144,12 +1149,17 @@ mod tests {
         let names = HubNames {
             dx: "lua_lock\nperl_lock\n".to_owned(),
             go: "dx_golint\ndx_modfmt\n".to_owned(),
+            libraries: "pmd_patch\n".to_owned(),
         };
         let bundle =
             bundle_tools("ansible_lint_tool ansible_lint\nyamllint yamllint\n").expect("parses");
         assert_eq!(
             hub_targets("gazelle", &names, &bundle),
             ["@@rules_dx++dx_gazelle+dx_gazelle//:gazelle"]
+        );
+        assert_eq!(
+            hub_targets("pmd_patch", &names, &bundle),
+            ["@@rules_dx++dx_prebuilt+dx_prebuilt//:pmd_patch_deploy.jar"]
         );
         assert_eq!(
             hub_targets("dx", &names, &bundle),

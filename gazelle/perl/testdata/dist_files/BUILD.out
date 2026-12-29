@@ -1,0 +1,40 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//perl:defs.bzl", "perl_binary", "perl_library", "perl_test")
+
+perl_library(
+    name = "lib",
+    srcs = ["lib/Shop.pm"],
+    visibility = ["//visibility:public"],
+)
+
+perl_test(
+    name = "shop_test",
+    srcs = ["t/shop.t"],
+    deps = [":lib"],
+)
+
+perl_test(
+    name = "xt_release_test",
+    srcs = ["xt/release.t"],
+    deps = [":lib"],
+)
+
+perl_binary(
+    name = "Makefile_bin",
+    srcs = ["Makefile.PL"],
+)
+
+perl_binary(
+    name = "app_bin",
+    srcs = ["app.psgi"],
+    deps = [":lib"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)

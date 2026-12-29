@@ -17,13 +17,10 @@ var (
 )
 
 func mayBeProgram(rel, src string) bool {
-	switch path.Ext(src) {
-	case scriptExt:
-		return true
-	case "":
+	if path.Ext(src) == "" {
 		return slices.Contains(scriptDirs, path.Base(path.Dir(path.Join(rel, src))))
 	}
-	return false
+	return slices.Contains(programExts, path.Ext(src))
 }
 
 func packagePrograms(args language.GenerateArgs) ([]common.Program, error) {
@@ -41,7 +38,7 @@ func packagePrograms(args language.GenerateArgs) ([]common.Program, error) {
 				continue
 			}
 		}
-		target, err := common.Normalize(strings.TrimSuffix(path.Base(src), scriptExt))
+		target, err := common.Normalize(strings.TrimSuffix(path.Base(src), path.Ext(src)))
 		if err != nil {
 			return nil, err
 		}

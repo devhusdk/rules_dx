@@ -197,8 +197,8 @@ def dx_symlink_with_siblings(ctx, executable, sibling_files):
         siblings.append(copy)
     return link, siblings
 
-def dx_symlink_default_info(ctx, what, extra_runfiles = None, executable = None, sibling_files = [], allow_file = False):
-    """Builds the executable DefaultInfo symlinking the upstream binary, or with allow_file its only file, or a replacement executable, with sibling_files symlinked next to it."""
+def dx_symlink_default_info(ctx, what, extra_runfiles = None, executable = None, sibling_files = [], allow_file = False, keep_upstream_files = False):
+    """Builds the executable DefaultInfo symlinking the upstream binary, or with allow_file its only file, or a replacement executable, with sibling_files symlinked next to it, and with keep_upstream_files the other upstream files."""
     upstream = dx_upstream(ctx)
     exe = dx_upstream_executable(upstream, what, allow_file)
     link, siblings = dx_symlink_with_siblings(ctx, executable if executable != None else exe, sibling_files)
@@ -206,9 +206,10 @@ def dx_symlink_default_info(ctx, what, extra_runfiles = None, executable = None,
     if extra_runfiles != None:
         merged.append(extra_runfiles)
     runfiles = ctx.runfiles(files = [link] + siblings + getattr(ctx.files, "data", [])).merge_all(merged)
+    kept = [f for f in upstream[DefaultInfo].files.to_list() if f != exe] if keep_upstream_files else []
     return DefaultInfo(
         executable = link,
-        files = depset([link]),
+        files = depset([link] + kept),
         runfiles = runfiles,
     )
 
@@ -365,7 +366,8 @@ def dx_forward_spec(
         cfg = None,
         sibling_files = None,
         launcher = None,
-        composed_env = []):
+        composed_env = [],
+        keep_upstream_files = False):
     """Returns the per-rule facts of one forward rule, shared by dx_library_forward_rule and dx_executable_forward_rule."""
     return struct(
         provides = provides,
@@ -389,6 +391,7 @@ def dx_forward_spec(
         sibling_files = sibling_files,
         launcher = launcher,
         composed_env = composed_env,
+        keep_upstream_files = keep_upstream_files,
     )
 
 _DX_LIBRARY_ONLY_FIELDS = ["instrument_srcs"]
@@ -599,7 +602,7 @@ def dx_executable_forward_rule(language, kind, spec):
             launcher_info = launcher(ctx)
         if launcher_info != None and coverage_executable != None:
             fail(what + ": a launcher cannot replace a coverage executable: " + str(ctx.label))
-        default_info = dx_symlink_default_info(ctx, what, extra_runfiles, coverage_executable, sibling_files(ctx) if sibling_files != None else [], spec.upstream_allow_files)
+        default_info = dx_symlink_default_info(ctx, what, extra_runfiles, coverage_executable, sibling_files(ctx) if sibling_files != None else [], spec.upstream_allow_files, spec.keep_upstream_files)
         binary = None
         if launcher_info != None:
             binary = default_info.files.to_list()[0]

@@ -1927,7 +1927,7 @@
     },
     "@@bazel_jar_jar+//internal:non_module_deps.bzl%non_module_deps": {
       "general": {
-        "bzlTransitiveDigest": "CKbzqRUaJyjMittH8GJx4ICa9AwjlOaNaCInZ1xE9gI=",
+        "bzlTransitiveDigest": "GI+CSxqiuM+UF7zLIXcvjkaORaf/Y/qp/dW5kPv68DE=",
         "usagesDigest": "C8LTEJ1/3xMuWGJAGrH+0UKMrkswVxtipTnkSzcaosI=",
         "recordedInputs": [
           "REPO_MAPPING:bazel_features+,bazel_features_globals bazel_features++version_extension+bazel_features_globals",

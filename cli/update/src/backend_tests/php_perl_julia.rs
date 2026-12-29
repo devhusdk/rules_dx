@@ -228,13 +228,15 @@ fn a_full_cpan_update_installs_and_with_a_snapshot_also_moves_every_module() {
         let (lock, carton) = runs.split_last().expect("runs");
         assert_eq!(carton.len(), commands.len());
         for (run, command) in carton.iter().zip(commands) {
-            assert!(run.argv.ends_with(
-                &[&["@rules_dx//perl/private/tools:carton", "--"], *command]
-                    .concat()
-                    .into_iter()
-                    .map(str::to_owned)
-                    .collect::<Vec<_>>()
-            ));
+            assert!(
+                run.argv.ends_with(
+                    &[&["@rules_dx//perl/private/tools:carton", "--"], *command]
+                        .concat()
+                        .into_iter()
+                        .map(str::to_owned)
+                        .collect::<Vec<_>>()
+                )
+            );
         }
         assert!(
             lock.argv

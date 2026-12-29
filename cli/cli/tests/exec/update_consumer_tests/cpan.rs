@@ -168,7 +168,10 @@ fn consumer_cpan_apply_writes_a_stale_or_missing_lock() {
         let [install, update, step] = run else {
             panic!("{run:?}");
         };
-        assert_eq!(carton_tail(&install.argv).last().expect("command"), "install");
+        assert_eq!(
+            carton_tail(&install.argv).last().expect("command"),
+            "install"
+        );
         assert_eq!(carton_tail(&update.argv).last().expect("command"), "update");
         assert!(
             step.argv

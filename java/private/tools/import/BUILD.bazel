@@ -144,7 +144,10 @@ rust_test(
         "JDK_JAVA_OPTIONS": "-Djava.net.preferIPv4Stack=true",
     },
     shard_count = 4,
-    tags = ["block-network"],
+    tags = [
+        "block-network",
+        "cpu:2",
+    ],
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = all_crate_deps(
         normal = True,

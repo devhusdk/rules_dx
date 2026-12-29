@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /** Finds the classpath jars whose packages no source file names. */
@@ -21,8 +22,7 @@ final class UnnamedJars {
 
   /** A dotted name, as imports and qualified references spell one. */
   private static final Pattern NAME =
-      Pattern.compile(
-          "[\\p{L}_$][\\p{L}\\p{N}_$]*(?:\\.(?:[\\p{L}_$][\\p{L}\\p{N}_$]*|\\*))+");
+      Pattern.compile("[\\p{L}_$][\\p{L}\\p{N}_$]*(?:\\.(?:[\\p{L}_$][\\p{L}\\p{N}_$]*|\\*))+");
 
   private UnnamedJars() {}
 
@@ -59,11 +59,10 @@ final class UnnamedJars {
     return found;
   }
 
-  private static boolean holdsAny(final String jar, final Set<String> packages)
-      throws IOException {
+  private static boolean holdsAny(final String jar, final Set<String> packages) throws IOException {
     try (ZipFile zip = new ZipFile(jar)) {
       return zip.stream()
-          .map(entry -> entry.getName())
+          .map(ZipEntry::getName)
           .filter(name -> name.endsWith(".class") && !name.startsWith("META-INF/"))
           .map(name -> name.substring(0, Math.max(name.lastIndexOf('/'), 0)).replace('/', '.'))
           .anyMatch(packages::contains);

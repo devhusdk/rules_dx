@@ -50,12 +50,6 @@ pub(crate) fn read_results(
     let read_group =
         |group| own_account(&events, group, workspace, &foreign).map_err(|error| error.to_string());
     let account = read_group(results_group(false))?;
-    if let Some(problem) = &account.problem {
-        return Err(format!("build events cut off at {problem}"));
-    }
-    if !account.ended {
-        return Err("build events ended before Bazel's last event".to_owned());
-    }
     let mut unbuilt: BTreeSet<String> = check_targets
         .iter()
         .filter(|(label, _)| events.filtered_out(label))

@@ -50,6 +50,10 @@ With both `src/commonTest` and `src/jvmTest`, `dx generate` writes one `kotlin_t
 in `src/`. It holds them and the other JVM `*Test` source sets, as Gradle's
 `jvmTest` task does.
 
+A module whose `kotlin { }` block lists only targets such as `js` or `linuxX64` gets no
+Bazel target, because dx builds Kotlin for the JVM. `dx generate` names each module it
+skips. If a helper function or a plugin adds targets, dx builds the module.
+
 ### Third-party dependencies
 
 List Maven artifacts in `gradle/libs.versions.toml`:

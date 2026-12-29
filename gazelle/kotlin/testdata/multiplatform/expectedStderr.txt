@@ -1,1 +1,2 @@
+kotlin: skipped node/src: build.gradle.kts declares only targets that do not run on the JVM (js)
 lib/src/androidTest/kotlin/platform/DeviceTest.kt is in no target: it is an Android instrumented test, which runs on a device, and dx does not build those

@@ -1,4 +1,5 @@
 use crate::cargo::invalid;
+use crate::list::like_original;
 use crate::list::{append, cut, eol, line_of, part, replace};
 use crate::{DEV, Dependency, Error, Format, Manifest, NORMAL, New, keep_one_of};
 use core::ops::Range;
@@ -199,7 +200,7 @@ fn create(text: &str, path: &[String], line: &str) -> Result<String, Error> {
             .ok_or_else(|| Error::new(format!("{} is not a table", parents.join("."))))?
             .insert(leaf, toml_edit::value(array)),
     );
-    Ok(doc.to_string())
+    Ok(like_original(text, &doc.to_string()))
 }
 
 fn entries(text: &str) -> Result<Vec<Entry>, Error> {

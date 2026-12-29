@@ -28,7 +28,7 @@ func requireTestFolders(args language.GenerateArgs, owners *common.Owners, share
 			continue
 		}
 		if parsed := Parse(content); parsed.Main {
-			common.FailMisplacedTest(rep, languageName, args.Rel, file, "test/ or tests/", testMove(file, ParseModule(content)))
+			common.FailMisplacedTest(rep, languageName, args.Rel, file, "test/ or tests/", common.FreeTarget(args.Config, file, testMove(file, ParseModule(content))))
 		}
 	}
 }

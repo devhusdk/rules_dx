@@ -18,6 +18,57 @@ pub(crate) fn eol(text: &str) -> &'static str {
     if text.contains("\r\n") { "\r\n" } else { "\n" }
 }
 
+pub(crate) const BOM: char = '\u{feff}';
+
+fn bare(line: &str) -> &str {
+    line.trim_end_matches(['\r', '\n'])
+}
+
+#[inline]
+#[must_use]
+pub fn like_original(old: &str, new: &str) -> String {
+    let body = old.strip_prefix(BOM);
+    let mark = body.map(|_| BOM).into_iter();
+    let old = body.unwrap_or(old);
+    let new = new.strip_prefix(BOM).unwrap_or(new);
+    if !old.contains("\r\n") {
+        return mark.chain(new.chars()).collect();
+    }
+    let old_lines: Vec<&str> = old.split_inclusive('\n').collect();
+    let new_lines: Vec<&str> = new.split_inclusive('\n').collect();
+    let same = |pair: &(&&str, &&str)| bare(pair.0) == bare(pair.1);
+    let head = old_lines.iter().zip(&new_lines).take_while(same).count();
+    let shorter = old_lines.len().min(new_lines.len());
+    let tail = old_lines
+        .iter()
+        .rev()
+        .zip(new_lines.iter().rev())
+        .take(shorter.saturating_sub(head))
+        .take_while(same)
+        .count();
+    let changed = new_lines
+        .iter()
+        .take(new_lines.len().saturating_sub(tail))
+        .skip(head)
+        .map(|line| match line.strip_suffix('\n') {
+            Some(start) if !start.ends_with('\r') => format!("{start}\r\n"),
+            _ => (*line).to_owned(),
+        });
+    let kept = old_lines
+        .iter()
+        .take(head)
+        .map(|line| (*line).to_owned())
+        .chain(changed)
+        .chain(
+            old_lines
+                .iter()
+                .skip(old_lines.len().saturating_sub(tail))
+                .map(|line| (*line).to_owned()),
+        )
+        .collect::<String>();
+    mark.chain(kept.chars()).collect()
+}
+
 pub(crate) fn line_of(text: &str, at: usize) -> usize {
     text.bytes()
         .take(at)

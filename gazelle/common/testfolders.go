@@ -61,8 +61,9 @@ func TestFiles(args language.GenerateArgs, kind string, files []string, isTest f
 	return slices.Compact(tests)
 }
 
-func FailMisplacedTest(rep Reporter, language, rel, file, folder, moved string) {
-	rep.Fail(InPackage(rel), "%s: %s: %s is a test, and it belongs under %s: %s", language, rel, file, folder, TestFolderMove(file, moved))
+func FailMisplacedTest(rep Reporter, language, rel, file, folder, moved string, also ...string) {
+	move := strings.Join(append([]string{TestFolderMove(file, moved)}, also...), " && ")
+	rep.Fail(InPackage(rel), "%s: %s: %s is a test, and it belongs under %s: %s", language, rel, file, folder, move)
 }
 
 func (s ClassLangSpec) requireTestFolders(args language.GenerateArgs, kind string, generated []string, parse func([]byte) ParsedSource, rep Reporter) {

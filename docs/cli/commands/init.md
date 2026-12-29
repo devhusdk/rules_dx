@@ -56,6 +56,8 @@ The [global flags](README.md) work too.
 
 One optional directory, relative to the workspace, defaulting to the current one. Init creates it if missing. Labels and patterns are not scopes, and a second directory is a usage error.
 
+Init refuses your home directory, where it would edit your own agent and shell files. Name a directory, such as `dx init app`.
+
 The module name is the directory name, lowercased, with other characters folded to `_` (`my_project` for the current directory). An absolute path, a `..` segment, a name with `%`, `$` or a backtick, or with no letter fails before anything is written.
 
 ## New and existing trees

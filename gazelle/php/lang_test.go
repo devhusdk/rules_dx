@@ -210,7 +210,7 @@ func TestImportsIndexDeclaredNames(t *testing.T) {
 	for _, spec := range NewLanguage().Imports(&config.Config{}, lib, f) {
 		got = append(got, spec.Imp)
 	}
-	if !reflect.DeepEqual(got, []string{"Acme\\Face", "Acme\\Thing", "autoload_files //pkg/functions.php", "Acme\\helper"}) {
+	if !reflect.DeepEqual(got, []string{"Acme\\Face", "Acme\\Thing", "file //pkg/src/Thing.php", "autoload_files //pkg/functions.php", "Acme\\helper"}) {
 		t.Errorf("imports = %v", got)
 	}
 	if specs := NewLanguage().Imports(&config.Config{}, rule.NewRule(TestKind, "x"), f); specs != nil {

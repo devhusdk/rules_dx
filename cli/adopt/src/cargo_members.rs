@@ -5,6 +5,7 @@ use std::path::Path;
 use dx_atomic_fs::path_io::if_exists;
 use dx_error::line_at;
 use dx_lockfiles::cargo::{self, Edge, Package};
+use dx_manifest::like_original;
 use globset::{GlobBuilder, GlobMatcher};
 use semver::{Version, VersionReq};
 use toml_edit::{Array, DocumentMut, Item, TableLike, Value, value};
@@ -319,45 +320,6 @@ fn drop_gone(workspace: &mut dyn TableLike, key: &str, gone: &[String]) {
     }
 }
 
-fn text(line: &str) -> &str {
-    line.trim_end_matches(['\r', '\n'])
-}
-
-fn with_line_ends_of(old: &str, new: &str) -> String {
-    if !old.contains("\r\n") {
-        return new.to_owned();
-    }
-    let old_lines: Vec<&str> = old.split_inclusive('\n').collect();
-    let new_lines: Vec<&str> = new.split_inclusive('\n').collect();
-    let same = |pair: &(&&str, &&str)| text(pair.0) == text(pair.1);
-    let head = old_lines.iter().zip(&new_lines).take_while(same).count();
-    let shorter = old_lines.len().min(new_lines.len());
-    let tail = old_lines
-        .iter()
-        .rev()
-        .zip(new_lines.iter().rev())
-        .take(shorter - head)
-        .take_while(same)
-        .count();
-    let changed = new_lines
-        .iter()
-        .take(new_lines.len() - tail)
-        .skip(head)
-        .map(|line| line.replace('\n', "\r\n"));
-    old_lines
-        .iter()
-        .take(head)
-        .map(|line| (*line).to_owned())
-        .chain(changed)
-        .chain(
-            old_lines
-                .iter()
-                .skip(old_lines.len() - tail)
-                .map(|line| (*line).to_owned()),
-        )
-        .collect()
-}
-
 fn package_name(table: &toml::Table) -> Option<&str> {
     table.get("package")?.get("name")?.as_str()
 }
@@ -526,7 +488,7 @@ pub fn plan_cargo_members(tree: &SourceTree) -> Result<Option<CargoMembers>, Ado
     Ok(Some(CargoMembers {
         added,
         edit: ModuleEdit {
-            new: with_line_ends_of(&old, &doc.to_string()),
+            new: like_original(&old, &doc.to_string()),
             old,
             path: MANIFEST.to_owned(),
         },

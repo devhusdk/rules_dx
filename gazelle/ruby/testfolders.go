@@ -41,7 +41,7 @@ func requireTestFolders(args language.GenerateArgs, rep common.Reporter) {
 				break
 			}
 		}
-		common.FailMisplacedTest(rep, languageName, args.Rel, file, want+"/", moved)
+		common.FailMisplacedTest(rep, languageName, args.Rel, file, want+"/", common.FreeTarget(args.Config, file, moved))
 	}
 }
 
@@ -58,6 +58,6 @@ func requireRailsTestFolders(args language.GenerateArgs, files []string, rep com
 		for _, prefix := range []string{"app/", "test/", "spec/"} {
 			inner = strings.TrimPrefix(inner, prefix)
 		}
-		common.FailMisplacedTest(rep, languageName, args.Rel, file, want+"/", path.Join(args.Rel, want, inner))
+		common.FailMisplacedTest(rep, languageName, args.Rel, file, want+"/", common.FreeTarget(args.Config, file, path.Join(args.Rel, want, inner)))
 	}
 }

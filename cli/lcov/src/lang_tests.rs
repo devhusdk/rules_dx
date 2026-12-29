@@ -69,6 +69,7 @@ fn covered_languages_include_wrapped_langs() {
         "elf.m",
         "elf.mm",
         "elf.rake",
+        "elf.rego",
         "elf.ru",
         "elf.psgi",
         "elf.sc",

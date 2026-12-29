@@ -1711,9 +1711,11 @@ fn collect_run(
                 for result in &outcome.results {
                     collected.absorb_host_result(result, "dx lint --online", workspace);
                 }
-                collected.problems.extend(outcome.problems);
+                for problem in outcome.problems {
+                    collected.lose_result(problem);
+                }
             }
-            Err(error) => collected.problems.push(format!(
+            Err(error) => collected.lose_result(format!(
                 "link check could not locate Bazel's roots: {error}"
             )),
         }

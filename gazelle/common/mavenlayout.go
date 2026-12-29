@@ -51,7 +51,7 @@ func mavenModule(pkg string) (module, set string, ok bool) {
 }
 
 func isSourceSet(dir string) bool {
-	return dir == mainSourceSet || dir == testSourceSet || strings.HasSuffix(dir, "Main") || strings.HasSuffix(dir, "Test")
+	return dir == mainSourceSet || isTestSet(dir) || strings.HasSuffix(dir, "Main")
 }
 
 func isLanguageFolder(dir string) bool {
@@ -60,7 +60,7 @@ func isLanguageFolder(dir string) bool {
 
 func inTestSourceSet(pkg string) bool {
 	_, set, ok := mavenModule(pkg)
-	return ok && (set == testSourceSet || strings.HasSuffix(set, "Test"))
+	return ok && isTestSet(set)
 }
 
 func testsOwnModule(from, dep label.Label) bool {

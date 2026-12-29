@@ -483,6 +483,34 @@ pub fn fetches_no_foreign_repo(var: &str) {
 }
 
 #[inline]
+pub fn checks_fetch_the_recorded_repos(var: &str, list_var: &str) {
+    let Guarded { case, guard, .. } = guarded(var);
+    let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
+    expunge(&case);
+    plan_checks(&case, &langs, "//...");
+    let fetched: BTreeSet<String> = fetched_repos(&external_dir(&case))
+        .into_iter()
+        .filter(|repo| !repo.contains("+dx_npm_tools__"))
+        .collect();
+    let recorded: BTreeSet<String> = runfile(list_var)
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(str::to_owned)
+        .collect();
+    let mut problems: Vec<String> = fetched
+        .difference(&recorded)
+        .map(|repo| format!("the checks fetch @@{repo}, which the list lacks"))
+        .collect();
+    problems.extend(
+        recorded
+            .difference(&fetched)
+            .map(|repo| format!("the list names @@{repo}, which no check fetches")),
+    );
+    assert_none(&langs, &problems);
+}
+
+#[inline]
 pub fn commands_analyse_without_cc(var: &str) {
     let guard = guard_consumer(&runfile(var)).unwrap_or_else(|error| panic!("{var}: {error}"));
     let mut composed =

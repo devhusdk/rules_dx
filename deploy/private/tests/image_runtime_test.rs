@@ -253,9 +253,11 @@ mod tests {
                 "image_multi_image_arm64",
                 "image_node",
                 "image_node_runtime",
+                "image_perl",
                 "image_php",
                 "image_py",
                 "image_py_runtime",
+                "image_ruby",
             ]
         );
     }
@@ -334,7 +336,9 @@ mod tests {
             ("image_elixir", "/app/hello_elixir.launch"),
             ("image_erlang", "/app/hello_erlang.launch"),
             ("image_lua", "/app/hello_lua.luaentry"),
+            ("image_perl", "/app/hello_pl.launch"),
             ("image_php", "/app/hello_php_upstream.launch"),
+            ("image_ruby", "/app/hello_rb.launch"),
         ] {
             assert!(
                 IMAGES[name].file(descriptor).is_some(),

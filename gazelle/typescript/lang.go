@@ -23,7 +23,7 @@ const (
 	testKind     = "typescript_test"
 	binaryKind   = "typescript_binary"
 	configKind   = "typescript_config"
-	packageKind  = "npm_package"
+	packageKind  = common.NpmPackageKind
 	configName   = "tsconfig"
 	tsconfigFile = "tsconfig.json"
 	packageName  = "pkg"
@@ -628,7 +628,7 @@ func usesGoneConfig(args language.GenerateArgs, r *rule.Rule) bool {
 	if target.Repo != "" || target.Name != configName || common.IsFile(args.Config, path.Join(target.Pkg, tsconfigFile)) {
 		return false
 	}
-	return configGoes(inPackage(args, target.Pkg))
+	return common.MissingPackage(args.Config, label.New(args.Config.RepoName, args.Rel, ""), config) || configGoes(inPackage(args, target.Pkg))
 }
 
 func inPackage(args language.GenerateArgs, pkg string) language.GenerateArgs {

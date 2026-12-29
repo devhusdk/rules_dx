@@ -159,9 +159,9 @@ impl HttpFetch {
         self.0.as_ref().map_err(|error| http_error(error.clone()))
     }
 
-    fn new(config: Option<&Path>) -> Self {
+    fn new(workspace: &Path, head: &dx_process::BazelHead) -> Self {
         Self(
-            dx_http::Client::for_downloads(http_settings(), config)
+            backend::download_client(workspace, head, http_settings())
                 .map(|client| client.with_github_token(dx_process::github_token)),
         )
     }
@@ -272,7 +272,7 @@ fn http_settings() -> dx_http::Settings {
 #[inline]
 #[must_use]
 pub fn registry_fetch(workspace: &Path, head: &dx_process::BazelHead) -> impl Fetch + Sync + use<> {
-    HttpFetch::new(backend::downloader_config(workspace, head).as_deref())
+    HttpFetch::new(workspace, head)
 }
 
 #[inline]
@@ -281,12 +281,11 @@ pub fn release_fetch(
     head: &dx_process::BazelHead,
     url: &str,
 ) -> Result<Option<String>, DxError> {
-    let config = backend::downloader_config(workspace, head);
     let settings = dx_http::Settings {
         https_only: !dx_module_bazel::is_loopback_http(url),
         ..http_settings()
     };
-    let text = dx_http::Client::for_downloads(settings, config.as_deref()).and_then(|client| {
+    let text = backend::download_client(workspace, head, settings).and_then(|client| {
         client
             .with_github_token(dx_process::github_token)
             .text(url, &[], DOCUMENT_LIMIT)

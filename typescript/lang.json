@@ -2,6 +2,7 @@
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "typescript",
 	"title": "TypeScript",
+	"test_layout": "`<name>.test.ts`, next to the file it tests",
 	"family": "core",
 	"ecosystems": ["npm"],
 	"depcheck": "ts",

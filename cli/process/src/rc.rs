@@ -13,6 +13,7 @@ use crate::{BazelHead, DiskSpace, WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool}
 
 use dx_atomic_fs::path_io::read_to_string_if_exists;
 use dx_error::{DxError, stdio};
+use dx_http::credential_helper::{CredentialHelpers, select};
 use dx_path::host::Os;
 use dx_rc::{REGISTRY_FLAG, flag_value, import_path, sets_flag, unquote};
 use std::env;
@@ -105,6 +106,8 @@ static HERMETIC: BazelRcPolicy = BazelRcPolicy {
     bazel_disk_cache: None,
     gc: CacheGc { disk: false },
     disk_cache: None,
+    download_cache: Ok(None),
+    download_space: Ok(None),
     gc_idle_delay_secs: None,
     nested_remote_root: None,
     nested_shared: None,
@@ -114,8 +117,8 @@ static HERMETIC: BazelRcPolicy = BazelRcPolicy {
     read_user_rc: false,
     remote: Ok(None),
     remote_cache_read_only: false,
-    repo_contents_cache: None,
-    repo_contents_space: None,
+    repo_contents_cache: Ok(None),
+    repo_contents_space: Ok(None),
     sandbox_base: None,
     slot_heap_args: Vec::new(),
     slot_idle_secs: None,
@@ -287,11 +290,17 @@ impl<'call> RemoteSetup<'call> {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct UnknownDisk;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct BazelRcPolicy {
     pub bazel_disk_cache: Option<PathBuf>,
     pub disk_cache: Option<String>,
+    pub download_cache: Result<Option<PathBuf>, UnknownDisk>,
+    pub download_space: Result<Option<DiskSpace>, UnknownDisk>,
     pub gc: CacheGc,
     pub gc_idle_delay_secs: Option<u64>,
     pub nested_remote_root: Option<PathBuf>,
@@ -302,8 +311,8 @@ pub struct BazelRcPolicy {
     pub read_user_rc: bool,
     pub remote: Result<Option<RemoteState>, RemoteProblem>,
     pub remote_cache_read_only: bool,
-    pub repo_contents_cache: Option<PathBuf>,
-    pub repo_contents_space: Option<DiskSpace>,
+    pub repo_contents_cache: Result<Option<PathBuf>, UnknownDisk>,
+    pub repo_contents_space: Result<Option<DiskSpace>, UnknownDisk>,
     pub sandbox_base: Option<String>,
     pub slot_heap_args: Vec<String>,
     pub slot_idle_secs: Option<u64>,
@@ -422,8 +431,8 @@ impl BazelRcPolicy {
             header
                 .as_deref()
                 .is_some_and(|name| sends_header(&options, name))
-                || credential_helper(&options, &host)
-                    .is_some_and(|helper| (setup.helper_has_key)(&helper, &host))
+                || select(&flag_values(&options, CREDENTIAL_HELPER_FLAG), &host)
+                    .is_some_and(|helper| (setup.helper_has_key)(helper, &host))
         };
         let cache = RemoteCache::new(url, header.clone(), needs_config);
         RemoteState::resolve(cache, env_get, read_key, rc_has_key)
@@ -562,6 +571,8 @@ impl BazelRcPolicy {
                 disk: disk_cache_gc,
             },
             disk_cache,
+            download_cache: download_cache_dir(&lines, env_get, workspace, Os::host()),
+            download_space: Err(UnknownDisk),
             gc_idle_delay_secs,
             nested_remote_root: nested_root.clone().filter(|_| !ci),
             nested_shared: nested_root
@@ -577,7 +588,7 @@ impl BazelRcPolicy {
                 _ => lane.is_some() && !ci,
             },
             repo_contents_cache: repo_contents_cache_dir(&lines, env_get, workspace, Os::host()),
-            repo_contents_space: None,
+            repo_contents_space: Err(UnknownDisk),
             sandbox_base: choose_sandbox_base(
                 &lines,
                 Os::host(),
@@ -607,10 +618,7 @@ impl BazelRcPolicy {
     ) -> Self {
         let env_get = |name: &str| env::var(name).ok();
         let mut policy = Self::from_env_in(&env_get, workspace, &read_file, lane);
-        policy.repo_contents_space = policy
-            .repo_contents_cache
-            .as_deref()
-            .and_then(crate::local_disk_space);
+        policy.probe_cache_disks(&crate::local_disk_space);
         let cache_dir = user_cache_dir(&env_get);
         if let Some(setup) = remote {
             let read = |path: &Path| fs::read_to_string(path).ok();
@@ -621,6 +629,11 @@ impl BazelRcPolicy {
         }
         policy.ensure_remote_cache_helper(cache_dir.as_deref());
         policy
+    }
+
+    fn probe_cache_disks(&mut self, probe: &dyn Fn(&Path) -> Option<DiskSpace>) {
+        self.repo_contents_space = cache_disk(&self.repo_contents_cache, probe);
+        self.download_space = cache_disk(&self.download_cache, probe);
     }
 
     #[must_use]
@@ -859,22 +872,25 @@ impl BazelRcPolicy {
     }
 
     fn cache_gc_options(&self, bazel_command: &str, user_options: &[String]) -> Vec<String> {
-        let Some(space) = self.repo_contents_space else {
-            return Vec::new();
-        };
+        let contents = self.repo_contents_space.ok().flatten();
+        let smallest = self
+            .repo_contents_space
+            .and_then(|space| Ok(space.into_iter().chain(self.download_space?)))
+            .ok()
+            .and_then(|spaces| spaces.min_by_key(|space| space.total));
         let effective = dx_rc::effective_options(&self.rc_lines, bazel_command, user_options);
         [
-            (REPO_CONTENTS_GC_MAX_SIZE_FLAG, 4u64, true),
-            (REPO_CONTENTS_GC_FREE_FLOOR_FLAG, 20u64, false),
-            (GC_MAX_SIZE_FLAG, 4u64, false),
-            (REPOSITORY_CACHE_GC_MAX_SIZE_FLAG, 8u64, false),
+            (REPO_CONTENTS_GC_MAX_SIZE_FLAG, contents, 4u64, true),
+            (REPO_CONTENTS_GC_FREE_FLOOR_FLAG, smallest, 20u64, false),
+            (GC_MAX_SIZE_FLAG, contents, 4u64, false),
+            (REPOSITORY_CACHE_GC_MAX_SIZE_FLAG, contents, 8u64, false),
         ]
         .into_iter()
-        .filter(|&(flag, _, _)| {
+        .filter(|&(flag, _, _, _)| {
             !options_set(user_options, flag) && !dx_rc::any_user_line_sets(&self.rc_lines, &[flag])
         })
-        .filter_map(|(flag, divisor, without_preset)| {
-            let share = space.total.checked_div(divisor)?;
+        .filter_map(|(flag, space, divisor, without_preset)| {
+            let share = space?.total.checked_div(divisor)?;
             last_flag_value(&effective, flag)
                 .and_then(byte_size)
                 .map_or(without_preset, |preset| share < preset)
@@ -892,23 +908,59 @@ fn byte_size(value: &str) -> Option<u64> {
     digits.parse::<u64>().ok()?.checked_mul(1u64 << shift)
 }
 
+fn cache_disk(
+    dir: &Result<Option<PathBuf>, UnknownDisk>,
+    probe: &dyn Fn(&Path) -> Option<DiskSpace>,
+) -> Result<Option<DiskSpace>, UnknownDisk> {
+    dir.as_ref()
+        .map_err(|unknown| *unknown)?
+        .as_deref()
+        .map(|dir| probe(dir).ok_or(UnknownDisk))
+        .transpose()
+}
+
 fn repo_contents_cache_dir(
     lines: &[dx_rc::Line],
     env_get: &dyn Fn(&str) -> Option<String>,
     workspace: &Path,
     os: Os,
-) -> Option<PathBuf> {
+) -> Result<Option<PathBuf>, UnknownDisk> {
     let user_sets = |flag: &str| dx_rc::any_user_line_sets(lines, &[flag]);
     if user_sets(REPO_CONTENTS_GC_MAX_SIZE_FLAG) && user_sets(REPO_CONTENTS_GC_FREE_FLOOR_FLAG) {
-        return None;
+        return Err(UnknownDisk);
     }
     let options = dx_rc::effective_options(lines, "build", &[]);
-    let expand = |value: &str| expand_path(value, env_get, workspace);
     if let Some(dir) = last_flag_value(&options, REPO_CONTENTS_CACHE_FLAG) {
-        return (!dir.is_empty()).then(|| expand(dir));
+        return Ok((!dir.is_empty()).then(|| expand_path(dir, env_get, workspace)));
     }
-    if let Some(dir) = last_flag_value(&options, REPOSITORY_CACHE_FLAG) {
-        return (!dir.is_empty()).then(|| expand(dir).join("contents"));
+    let root = repository_cache_root(lines, &options, env_get, workspace, os)?;
+    Ok(root.map(|root| root.join("contents")))
+}
+
+fn download_cache_dir(
+    lines: &[dx_rc::Line],
+    env_get: &dyn Fn(&str) -> Option<String>,
+    workspace: &Path,
+    os: Os,
+) -> Result<Option<PathBuf>, UnknownDisk> {
+    if dx_rc::any_user_line_sets(lines, &[REPO_CONTENTS_GC_FREE_FLOOR_FLAG]) {
+        return Err(UnknownDisk);
+    }
+    let options = dx_rc::effective_options(lines, "build", &[]);
+    let root = repository_cache_root(lines, &options, env_get, workspace, os)?;
+    Ok(root.map(|root| root.join("content_addressable")))
+}
+
+fn repository_cache_root(
+    lines: &[dx_rc::Line],
+    options: &[String],
+    env_get: &dyn Fn(&str) -> Option<String>,
+    workspace: &Path,
+    os: Os,
+) -> Result<Option<PathBuf>, UnknownDisk> {
+    let expand = |value: &str| expand_path(value, env_get, workspace);
+    if let Some(dir) = last_flag_value(options, REPOSITORY_CACHE_FLAG) {
+        return Ok((!dir.is_empty()).then(|| expand(dir)));
     }
     let startup: Vec<String> = lines
         .iter()
@@ -918,8 +970,9 @@ fn repo_contents_cache_dir(
     let root = last_flag_value(&startup, OUTPUT_USER_ROOT_FLAG)
         .filter(|root| !root.is_empty())
         .map(expand)
-        .or_else(|| default_output_user_root(env_get, os))?;
-    Some(root.join("cache").join("repos").join("v1").join("contents"))
+        .or_else(|| default_output_user_root(env_get, os))
+        .ok_or(UnknownDisk)?;
+    Ok(Some(root.join("cache").join("repos").join("v1")))
 }
 
 fn default_output_user_root(env_get: &dyn Fn(&str) -> Option<String>, os: Os) -> Option<PathBuf> {
@@ -1009,27 +1062,6 @@ fn sends_header(options: &[String], name: &str) -> bool {
                 .split_once('=')
                 .is_some_and(|(sent, key)| sent.eq_ignore_ascii_case(name) && !key.is_empty())
         })
-}
-
-fn credential_helper(options: &[String], host: &str) -> Option<String> {
-    flag_values(options, CREDENTIAL_HELPER_FLAG)
-        .iter()
-        .filter_map(|value| match value.split_once('=') {
-            None => Some((0usize, value.as_str())),
-            Some((scope, helper)) if scope == host => Some((usize::MAX, helper)),
-            Some((scope, helper)) => host_in_scope(host, scope).then_some((scope.len(), helper)),
-        })
-        .max_by_key(|&(rank, _)| rank)
-        .map(|(_, helper)| helper.to_owned())
-}
-
-fn host_in_scope(host: &str, scope: &str) -> bool {
-    scope.strip_prefix("*.").map_or(host == scope, |domain| {
-        host == domain
-            || host
-                .strip_suffix(domain)
-                .is_some_and(|rest| rest.ends_with('.'))
-    })
 }
 
 fn test_config_option(token: &str) -> Option<(&str, &'static str)> {
@@ -1299,6 +1331,25 @@ fn passwd_user(
                 _ => None,
             }
         })
+}
+
+#[must_use]
+#[inline]
+pub fn credential_helpers(
+    env_get: &dyn Fn(&str) -> Option<String>,
+    workspace: &Path,
+    read_file: &dyn Fn(&Path) -> Option<String>,
+    read_user_rc: bool,
+    startup_options: &[String],
+    options: &[String],
+) -> Option<CredentialHelpers> {
+    let lines = dx_rc::load_rc(env_get, workspace, read_file, read_user_rc, startup_options);
+    let effective = dx_rc::effective_options(&lines, "run", options);
+    CredentialHelpers::new(
+        workspace,
+        flag_values(&effective, CREDENTIAL_HELPER_FLAG),
+        last_value(&effective, "--credential_helper_timeout"),
+    )
 }
 
 #[must_use]

@@ -46,7 +46,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 - Fresh clone or container: run `dx --version` first. It builds dx from source.
 - Never pass `--announce_rc`. It prints the remote cache key.
 - CI: every check has one owning job. Reuse `.github/actions/`. No multi-line bash in workflows; call a tested script.
-- The block below says CI runs the full gate. Here CI never runs for a pull request: only `main` is checked, after the merge.
+- CI never runs for a pull request: only `main` is checked, after the merge.
 - Run the tests you think matter most for your change on your own machine, then merge. Don't run everything first, and don't start a workflow to test a pull request.
   - Merge with `gh api -X PUT repos/devhusdk/rules_dx/pulls/<n>/merge -f merge_method=squash -f sha=<tested head>`. On a conflict, merge `origin/main` and test again.
 - Use GitHub runners only for prebuilt publishes and for what needs Windows. Run Linux tests on your own machine.
@@ -59,7 +59,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 - Start: in a checkout only you use (a cloud session, a container, your tool's own worktree), work there. In a shared one, run `dx worktree add <branch>`, work in the slot it prints, then `dx worktree release`.
 - Fix first: `dx check --apply <paths>`.
 - Then verify: `dx test <paths>`.
-- Before a PR: `dx check <paths>`. CI runs the full gate.
+- Before a PR: `dx check <paths>`. Where CI does not run dx, your `dx check` and `dx test` runs are the only gate.
 - One file: `dx test <file>`.
 - One test: `dx test <label> -- --test_filter=<name>`.
 - Read the `--output=json` result.

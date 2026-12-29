@@ -172,7 +172,7 @@ fn wiring_step(workspace: &Path, set: &str) -> Option<String> {
     let manifest = lock_hubs::manifest_of_set(set)?;
     Some(if workspace.join(manifest).exists() {
         format!(
-            "run `dx generate --apply` to add the {set} set from {manifest}, then run this again"
+            "run `dx generate --apply` to add the {set} set from {manifest}, then run this again; if {manifest} lists no dependency yet, first add one there by hand"
         )
     } else {
         format!("to start the {set} set, create {manifest}, then run `dx generate --apply`")

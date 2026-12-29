@@ -2,6 +2,7 @@
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "ocaml",
 	"title": "OCaml",
+	"test_layout": "under `test/` or `tests/`",
 	"family": "core",
 	"ecosystems": ["opam"],
 	"semver": false,

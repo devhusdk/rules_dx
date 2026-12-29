@@ -55,8 +55,7 @@ func testMove(file, project string) string {
 	if underTests(file) {
 		return "git mv " + file + " " + path.Join(path.Dir(file), name)
 	}
-	folder := path.Join(project, testFolder)
-	return "mkdir -p " + folder + " && git mv " + file + " " + path.Join(folder, name)
+	return common.TestFolderMove(file, path.Join(project, testFolder, name))
 }
 
 func IsConftest(name string) bool { return path.Base(name) == "conftest.py" }

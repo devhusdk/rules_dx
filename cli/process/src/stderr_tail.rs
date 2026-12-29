@@ -129,7 +129,10 @@ pub(crate) fn copy_on(program: &OsStr, terminal: bool, os: Os) -> bool {
 
 pub(crate) fn keep_terminal_ui(argv: &[String]) -> Vec<String> {
     let columns = terminal_columns();
-    let no_color = no_color(env::var_os("NO_COLOR"), rc::current().rc_color.chosen(argv));
+    let no_color = no_color(
+        env::var_os(dx_env_vars::NO_COLOR),
+        rc::current().rc_color.chosen(argv),
+    );
     keep_ui(argv, columns, no_color)
 }
 

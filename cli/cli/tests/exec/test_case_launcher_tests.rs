@@ -3,8 +3,6 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
 
-use dx_plan::disk::WARN_BELOW_ENV;
-
 use super::test_support::{ACME_MODULE, encode_bep, install_fake_bazel};
 use serde_json::{Value, json};
 
@@ -83,7 +81,7 @@ fn run(
         .env("PATH", dx_testing::path_value([&bin]))
         .envs(dx_testing::hermetic_vars(&base))
         .env("TMPDIR", &tmp)
-        .env(WARN_BELOW_ENV, "0")
+        .env(dx_env_vars::DISK_WARN_BELOW_BYTES, "0")
         .env("FAKE_BEPS", &base)
         .env("FAKE_BUILD", "cases")
         .env("FAKE_VERBS", "test")

@@ -56,7 +56,6 @@ pub(crate) use self::scan::linux::linux_scan;
 pub use self::servers::{hold, nested};
 pub(crate) use dx_process::DiskSpace;
 
-pub const MAX_SLOTS_ENV: &str = "DX_WORKTREE_MAX_SLOTS";
 const DEFAULT_MAX_SLOTS: usize = 24;
 
 pub(crate) const INSTALL_BASE_MIN_AGE: Duration = Duration::from_secs(3600);

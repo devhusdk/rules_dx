@@ -1,7 +1,6 @@
 use super::test_support::{Harness, encode_bep, install_fake_bazel};
 use dx_plan::args::help::help_command_in;
 use dx_plan::args::{Command as DxCommand, json_output_intent, parse_with};
-use dx_plan::disk::WARN_BELOW_ENV;
 use dx_testing::CommandExt as _;
 use quality_result::proto::FileSnapshot;
 use std::fs;
@@ -295,7 +294,11 @@ fn the_low_disk_notice_follows_the_injected_floor_not_the_host_disk() {
         quiet.context()
     );
     let floor = u64::MAX.to_string();
-    let low = consumer.run(&build, &[(WARN_BELOW_ENV, &floor)], true);
+    let low = consumer.run(
+        &build,
+        &[(dx_env_vars::DISK_WARN_BELOW_BYTES, &floor)],
+        true,
+    );
     assert_eq!(
         low.kinds(),
         ["command_started", "notice", "command_finished"],

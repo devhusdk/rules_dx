@@ -82,6 +82,7 @@ USER_BOOK = [
     _command("dx watch", "watch.md"),
     _command("dx worktree", "worktree.md"),
     mdbook_section("Reference"),
+    _doc("Settings", "settings.md"),
     _doc("Command flags", "command-flags.md"),
     _doc("Error codes", "error-codes.md"),
     _doc("Dependency sets", "cli/commands/dependency-sets.md"),

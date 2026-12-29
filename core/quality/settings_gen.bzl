@@ -40,9 +40,9 @@ def _families(name, families):
 def _tags():
     out = "pub(crate) const TAGS: &[TagSpec] = &[\n"
     for name, tag in sorted(TAGS.items()):
-        out += "    TagSpec {\n        name: \"%s\",\n        attrs: &[\n" % name
+        out += "    TagSpec {\n        name: \"%s\",\n        doc: %s,\n        attrs: &[\n" % (name, json.encode(tag.doc))
         for key, row in sorted(tag.attrs.items()):
-            out += "            AttrSpec { name: \"%s\", kind: %s, required: %s, wanted: \"%s\" },\n" % (key, _kind(row), "true" if row.required else "false", row.wanted)
+            out += "            AttrSpec { name: \"%s\", kind: %s, required: %s, wanted: \"%s\", doc: %s },\n" % (key, _kind(row), "true" if row.required else "false", row.wanted, json.encode(row.doc))
         out += "        ],\n    },\n"
     return out + "];\n\n"
 

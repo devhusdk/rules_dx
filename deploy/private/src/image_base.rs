@@ -1,5 +1,5 @@
 use crate::{OciLayout, oci_visit_layer};
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::error;
 use core::fmt::{self, Display};
 use core::iter;
@@ -114,7 +114,7 @@ pub(crate) struct ImageBases<'args> {
     bases: Vec<(&'args str, &'args Path)>,
     image: &'args str,
     layers: Vec<&'args Path>,
-    program: &'args str,
+    programs: Vec<&'args str>,
     runtime_config: Option<&'args Path>,
 }
 
@@ -127,6 +127,7 @@ impl<'args> ImageBases<'args> {
             })
         })?;
         let mut unfit = Vec::new();
+        let mut failing = BTreeSet::new();
         for &(name, layout) in &self.bases {
             let base = OciLayout::read(layout).map_err(|source| ImageBaseError::Layer {
                 path: layout.to_path_buf(),
@@ -144,9 +145,17 @@ impl<'args> ImageBases<'args> {
                     source,
                 })?;
             }
-            let problems = root.start_problems(self.program, &base.architecture);
+            let mut problems = Vec::new();
+            for &program in &self.programs {
+                let found = root.start_problems(program, &base.architecture);
+                if !found.is_empty() {
+                    let _new = failing.insert(program);
+                }
+                problems.extend(found);
+            }
             if problems.is_empty() {
-                let frameworks = root.missing_frameworks(self.program, &needed);
+                let host = self.programs.first().copied().unwrap_or_default();
+                let frameworks = root.missing_frameworks(host, &needed);
                 if frameworks.is_empty() {
                     return Ok(layout);
                 }
@@ -163,7 +172,7 @@ impl<'args> ImageBases<'args> {
         Err(ImageBaseError::Unfit {
             bases: unfit,
             image: self.image.to_owned(),
-            program: self.program.to_owned(),
+            program: failing.into_iter().collect::<Vec<_>>().join(" and "),
         })
     }
 
@@ -175,7 +184,7 @@ impl<'args> ImageBases<'args> {
             bases: Vec::new(),
             image,
             layers: Vec::new(),
-            program,
+            programs: vec![program],
             runtime_config: None,
         };
         for option in options.chunks(2) {
@@ -185,6 +194,7 @@ impl<'args> ImageBases<'args> {
                     parsed.bases.push((name, Path::new(layout)));
                 }
                 [flag, value] if flag == "--layer" => parsed.layers.push(Path::new(value)),
+                [flag, value] if flag == "--program" => parsed.programs.push(value),
                 [flag, value] if flag == "--runtime-config" => {
                     parsed.runtime_config = Some(Path::new(value));
                 }
@@ -982,14 +992,24 @@ mod tests {
             &[Bytes("etc/passwd", Vec::new())],
         );
         let cc = layout(dir, "cc", "linux/amd64", &glibc());
-        for (name, app, chosen) in [
-            ("fixed", elf_file(elf::EM_X86_64, None, &[]), &empty),
-            ("dynamic", program(&[(elf::DT_NEEDED, "libc.so.6")]), &cc),
+        let fixed = elf_file(elf::EM_X86_64, None, &[]);
+        let dynamic = program(&[(elf::DT_NEEDED, "libc.so.6")]);
+        for (name, app, extra, chosen) in [
+            ("fixed", &fixed, &fixed, &empty),
+            ("dynamic", &dynamic, &fixed, &cc),
+            ("extra", &fixed, &dynamic, &cc),
         ] {
             let tar = dir.join(format!("{name}-app.tar"));
             fs::write(
                 &tar,
-                tar_archive([("app/hello", app.as_slice(), 0o755)].into_iter()).expect("tar"),
+                tar_archive(
+                    [
+                        ("app/hello", app.as_slice(), 0o755),
+                        ("app/worker", extra.as_slice(), 0o755),
+                    ]
+                    .into_iter(),
+                )
+                .expect("tar"),
             )
             .expect("app layer");
             let out = dir.join(format!("{name}-base"));
@@ -999,6 +1019,8 @@ mod tests {
                 &text(&out),
                 "//pkg:image",
                 "/app/hello",
+                "--program",
+                "/app/worker",
                 "--base",
                 &format!("static={}", text(&empty)),
                 "--base",
@@ -1171,6 +1193,43 @@ mod tests {
                 assert_eq!(found, wanted, "{name} on {architecture}");
             }
         }
+    }
+
+    #[test]
+    fn every_program_that_cannot_start_is_named() {
+        let scratch = dx_test_scratch::tempdir("image-base-programs");
+        let dir = scratch.path();
+        let empty = layout(
+            dir,
+            "static",
+            "linux/amd64",
+            &[Bytes("etc/passwd", Vec::new())],
+        );
+        let tar = dir.join("app.tar");
+        let fixed = elf_file(elf::EM_X86_64, None, &[]);
+        fs::write(&tar, layer(&[Bytes("app/hello", fixed)])).expect("app layer");
+        let args = [
+            "//pkg:image",
+            "/app/hello",
+            "--program",
+            "/app/worker",
+            "--program",
+            "/app/sidecar",
+            "--base",
+            &format!("static={}", text(&empty)),
+            "--layer",
+            &text(&tar),
+        ]
+        .map(str::to_owned);
+        let bases = ImageBases::parse(&args).expect("arguments");
+        let error = check_image_base(&bases, &dir.join("stamp")).expect_err("missing programs");
+        assert_eq!(
+            error.to_string(),
+            "//pkg:image: /app/sidecar and /app/worker cannot start in the image\n  \
+             base static: /app/worker is not in the image\n  \
+             base static: /app/sidecar is not in the image\n\
+             Pick a base that has these files, or link the binary statically."
+        );
     }
 
     #[test]

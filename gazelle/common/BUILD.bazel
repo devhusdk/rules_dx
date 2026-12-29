@@ -128,6 +128,7 @@ go_library(
         "classlang.go",
         "computed.go",
         "cuda.go",
+        "deno.go",
         "deps.go",
         "directive.go",
         "directiveuse.go",

@@ -378,6 +378,35 @@ mod tests {
     }
 
     #[test]
+    fn a_baseline_and_a_fix_pass_over_the_named_targets() {
+        let named =
+            json!({"event": "build_failure", "target": "//:cli", "category": "action_failed"})
+                .to_string();
+        let red = r#"{"event":"error","code":"bazel_failed","message":"Bazel build failed"}"#;
+        let finished = RED.replace("\"results_complete\":true", "\"results_complete\":false");
+        let refused = json!({"event": "change", "path": "a.md", "effect": "refused", "reason": "incomplete_collection"})
+            .to_string();
+        let held =
+            json!({"event": "change", "path": "a.md", "effect": "refused", "reason": "conflict"})
+                .to_string();
+        let lint = LINT.replace("\"results_complete\":true", "\"results_complete\":false");
+        for (change, want) in [(&refused, None), (&held, Some("did not write a fix"))] {
+            let lines = [FINDING, &named, change, red, &lint, &finished];
+            let mut fixture = fixture("outside-fix-past", &only("check", &lines, 1));
+            fixture.repo.expect_findings = Some(expect("finds an import"));
+            fixture.repo.expect_failed_builds = vec![FailedBuild {
+                target: "//:cli".to_owned(),
+                reason: "imports a file the project does not have".to_owned(),
+            }];
+            let report = report_of(&fixture);
+            match want {
+                Some(want) => assert_fails(&report, "check", want),
+                None => assert_eq!(step_of(&report, "check"), rerun_step("check"), "{report}"),
+            }
+        }
+    }
+
+    #[test]
     fn a_build_without_a_target_fails() {
         let skipped = |labels: &[&str]| {
             json!({"event": "notice", "code": "targets_skipped", "message": "skipped", "skipped": [{"labels": labels}]})

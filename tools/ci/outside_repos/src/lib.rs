@@ -24,6 +24,7 @@ pub const REPO_TIMEOUT: Duration = Duration::from_secs(18_000);
 const DUMP_GRACE: Duration = Duration::from_secs(3);
 const ALLOWANCE: &str = "    warnings_as_errors = False,";
 const BUILD: &[&str] = &["build", "--output=json"];
+const INCOMPLETE_COLLECTION: &str = "incomplete_collection";
 const BUILD_PAST_FAILURES: &[&str] = &["build", "--output=json", "--", "--keep_going"];
 const COMMIT_LENGTH: usize = 40;
 const DISPOSABLE: &str = "github-hosted";
@@ -355,7 +356,7 @@ enum Rule<'run> {
     Builds(&'run [FailedBuild]),
     Warnings,
     UserSteps(&'run Repo),
-    Baseline(&'run [FailedTest]),
+    Baseline(&'run [FailedTest], &'run [FailedBuild]),
     Findings(&'run Judge<'run>),
 }
 
@@ -363,7 +364,7 @@ impl Rule<'_> {
     const fn judges_red(&self) -> bool {
         match self {
             Self::ExitCode | Self::Events => false,
-            Self::Warnings | Self::UserSteps(_) | Self::Baseline(_) => true,
+            Self::Warnings | Self::UserSteps(_) | Self::Baseline(..) => true,
             Self::Findings(judge) => judge.expected.is_some(),
             Self::Tests(expected) => !expected.is_empty(),
             Self::Builds(expected) => !expected.is_empty(),
@@ -699,7 +700,7 @@ impl Runner {
                 workspace,
                 Step::Baseline,
                 &["check", "--output=json", "--max-findings=0"],
-                &Rule::Baseline(&repo.expect_failed_tests),
+                &Rule::Baseline(&repo.expect_failed_tests, &repo.expect_failed_builds),
             )?);
             save(steps)?;
             self.events(repo, Step::Baseline)?
@@ -1060,21 +1061,21 @@ impl Runner {
         if let Rule::Builds(expected @ [_, ..]) = rule {
             return Ok(other_failed_builds(expected, &events, status));
         }
-        let judged_later = matches!(rule, Rule::Baseline([_, ..]));
-        let past: &[FailedBuild] = match rule {
-            Rule::Findings(judge)
-                if events
-                    .iter()
-                    .any(|event| fails_as_named(judge.builds, event)) =>
-            {
-                judge.builds
-            }
+        let judged_later = matches!(rule, Rule::Baseline([_, ..], _));
+        let named = match rule {
+            Rule::Findings(judge) => judge.builds,
+            Rule::Baseline(_, builds) => *builds,
             _ => &[],
+        };
+        let past: &[FailedBuild] = if events.iter().any(|event| fails_as_named(named, event)) {
+            named
+        } else {
+            &[]
         };
         let stopped = if past.is_empty() {
             broken(&events, status, judged_later)
         } else {
-            broken_past(past, &events, status)
+            broken_past(past, &events, status, judged_later)
         };
         if stopped.is_some() {
             return Ok(stopped);
@@ -1104,7 +1105,7 @@ impl Runner {
                     .then(|| format!("findings do not explain the {status}")),
             );
         };
-        if let Some(refused) = refused(&events) {
+        if let Some(refused) = refused(&events, !past.is_empty()) {
             return Ok(Some(refused));
         }
         let unchanged = self.own_files(workspace)?;
@@ -1365,10 +1366,19 @@ fn fails_as_named(expected: &[FailedBuild], event: &Event) -> bool {
             .any(|build| event.target.as_ref() == Some(&build.target))
 }
 
-fn broken_past(expected: &[FailedBuild], events: &[Event], status: ExitStatus) -> Option<String> {
+fn broken_past(
+    expected: &[FailedBuild],
+    events: &[Event],
+    status: ExitStatus,
+    tests_may_fail: bool,
+) -> Option<String> {
     let other = events
         .iter()
-        .find(|event| event.name == "error" && event.code.as_deref() != Some("bazel_failed"))
+        .find(|event| {
+            event.name == "error"
+                && event.code.as_deref() != Some("bazel_failed")
+                && !(tests_may_fail && event.code.as_deref() == Some("tests_failed"))
+        })
         .map(Event::text)
         .or_else(|| stopped_short(events, status));
     if other.is_some() {
@@ -1394,7 +1404,7 @@ fn other_failed_builds(
     events: &[Event],
     status: ExitStatus,
 ) -> Option<String> {
-    broken_past(expected, events, status)
+    broken_past(expected, events, status, false)
         .or_else(|| unfinished(events, status))
         .or_else(|| {
             expected
@@ -1515,10 +1525,11 @@ fn incomplete(events: &[Event]) -> Option<String> {
         .then(|| "the results do not say that they are complete".to_owned())
 }
 
-fn refused(events: &[Event]) -> Option<String> {
-    let refused = events
-        .iter()
-        .find(|event| event.effect.as_deref() == Some("refused"))?;
+fn refused(events: &[Event], past_failed_builds: bool) -> Option<String> {
+    let refused = events.iter().find(|event| {
+        event.effect.as_deref() == Some("refused")
+            && !(past_failed_builds && event.reason.as_deref() == Some(INCOMPLETE_COLLECTION))
+    })?;
     Some(format!(
         "dx did not write a fix to {}: {}",
         refused.path.as_deref().unwrap_or("a file"),

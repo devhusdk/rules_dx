@@ -12,7 +12,7 @@ use std::fs;
 use std::io::{self, Cursor};
 
 const BRANCH_KEY: &str = "fpm_branch";
-const FIXED_FORM_EXTENSIONS: &[&str] = &["f", "F"];
+const FIXED_FORM_EXTENSIONS: &[&str] = &["f", "for", "F", "FOR", "fpp", "FPP"];
 const FREE_FORM_EXTENSIONS: &[&str] = &["f90", "f95", "f03", "f08", "F90", "F95", "F03", "F08"];
 const GITHUB: &str = "https://github.com/";
 const HEAD: &str = "HEAD";

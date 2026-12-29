@@ -3,7 +3,7 @@ use super::lookup::{hub_of, lock_of, manifest_of, refuse, refuse_at};
 use super::paths::{Excludes, dir_label, hub_name, identifier, in_dir, root_label, root_match};
 use super::resolvers::sets_refused;
 use super::tags::{string, tag};
-use super::unlocked::{npm_folder_declares, package_json, unsupported_mix_lock};
+use super::unlocked::{npm_folder_takes_hub, package_json, unsupported_mix_lock};
 use super::{LockHubs, MODULE_FILE, PNPM_SETTINGS, PnpmSettings, StaleSum, joined};
 use crate::AdoptError;
 use crate::cargo_paths::{cargo_workspace_above, is_vendored};
@@ -939,7 +939,7 @@ impl Planner<'_> {
             if wired.contains(&lock) {
                 continue;
             }
-            match npm_folder_declares(self.root, &dir) {
+            match npm_folder_takes_hub(self.root, &dir) {
                 Ok(true) => match self.unread_pnpm_lock(&lock)? {
                     Some(failure) => self.unread.push(failure),
                     None => dirs.push(dir),
@@ -1586,7 +1586,7 @@ pub fn wires_npm_folder(tree: &SourceTree, dir: &str) -> Result<bool, AdoptError
             dir,
             manifest,
             &mut Excludes::new(plan.root),
-        )? && npm_folder_declares(plan.root, dir)?;
+        )? && npm_folder_takes_hub(plan.root, dir)?;
         Ok(())
     })?);
     Ok(is_wired)

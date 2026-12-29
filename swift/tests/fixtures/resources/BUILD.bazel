@@ -1,0 +1,26 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//swift:defs.bzl", "swift_library", "swift_test")
+
+package(default_testonly = True)
+
+swift_library(
+    name = "greeting",
+    srcs = ["Greeting.swift"],
+    copied_resources = ["Kept"],
+    resources = glob([
+        "Data/**",
+        "Kept/**",
+        "en.lproj/*",
+    ]),
+)
+
+swift_test(
+    name = "resources_test",
+    srcs = ["Tests/greetingTests/ResourcesTests.swift"],
+    deps = [":greeting"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

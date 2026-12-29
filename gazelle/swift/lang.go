@@ -254,9 +254,12 @@ func generateTarget(args language.GenerateArgs, kinds map[string]rule.KindInfo, 
 		Parse:   parsed.get,
 		Wrap:    common.WrapImportSet,
 	}, rep)
-	data := resourceData(args, target, rep)
+	resources, copied := resourceAttrs(args, target, rep)
 	for _, r := range res.Gen {
-		common.SetTestData(r, common.ExistingRule(args.File, r.Kind(), r.Name()), data, common.IsOptionalGlob)
+		old := common.ExistingRule(args.File, r.Kind(), r.Name())
+		owned := old == nil || old.Attr("resources") == nil || common.IsOptionalGlob(old.Attr("resources"))
+		common.SetOwnedAttr(r, old, "resources", resources, common.IsOptionalGlob)
+		common.SetOwnedAttr(r, old, "copied_resources", copied, func(build.Expr) bool { return owned })
 		module := ModuleName(target.name)
 		if r.Kind() == BinaryKind || r.Kind() == LibraryKind && module != ModuleName(r.Name()) {
 			r.SetAttr("module_name", module)
@@ -271,8 +274,8 @@ func generateTarget(args language.GenerateArgs, kinds map[string]rule.KindInfo, 
 	return res
 }
 
-func resourceData(args language.GenerateArgs, target manifestTarget, rep common.Reporter) build.Expr {
-	var patterns []string
+func resourceAttrs(args language.GenerateArgs, target manifestTarget, rep common.Reporter) (build.Expr, build.Expr) {
+	var patterns, copied []string
 	for _, resource := range target.data {
 		info, err := os.Stat(filepath.Join(args.Dir, resource))
 		switch {
@@ -285,12 +288,20 @@ func resourceData(args language.GenerateArgs, target manifestTarget, rep common.
 		default:
 			patterns = append(patterns, resource)
 		}
+		if err == nil && slices.Contains(target.copied, resource) {
+			copied = append(copied, resource)
+		}
 	}
 	if len(patterns) == 0 {
-		return nil
+		return nil, nil
 	}
 	slices.Sort(patterns)
-	return rule.ExprFromValue(rule.GlobValue{Patterns: slices.Compact(patterns), AllowEmpty: true})
+	resources := rule.ExprFromValue(rule.GlobValue{Patterns: slices.Compact(patterns), AllowEmpty: true})
+	if len(copied) == 0 {
+		return resources, nil
+	}
+	slices.Sort(copied)
+	return resources, rule.ExprFromValue(slices.Compact(copied))
 }
 
 func foreignSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, parsed parseCache, rep common.Reporter) map[string]bool {

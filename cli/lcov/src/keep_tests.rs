@@ -35,3 +35,14 @@ fn prefers_longest_suffix_in_any_order() {
     assert_eq!(keep_sources(lcov, &["main.zig", "tools/main.zig"]), want);
     assert_eq!(keep_sources(lcov, &["tools/main.zig", "main.zig"]), want);
 }
+
+#[test]
+fn drops_external_repository_files_that_share_a_listed_name() {
+    let lcov = "SF:/x/execroot/_main/external/rules_zig++zig+zig_sdk/lib/std/math.zig\nDA:1,0\nend_of_record\n\
+                SF:external/dep+/math.zig\nDA:2,0\nend_of_record\n\
+                SF:/home/u/external/project/math.zig\nDA:3,1\nend_of_record\n";
+    assert_eq!(
+        keep_sources(lcov, &["math.zig"]),
+        "SF:math.zig\nDA:3,1\nend_of_record\n"
+    );
+}

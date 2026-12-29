@@ -76,7 +76,8 @@ impl Scratch {
     pub fn new() -> Result<Self, Error> {
         let failed = |error: io::Error| Error::new(format!("scratch directory: {error}"));
         let temp = env::temp_dir().canonicalize().map_err(failed)?;
-        let root = OwnedDir::create(&dx_path::without_verbatim(&temp), "dx-lock").map_err(failed)?;
+        let root =
+            OwnedDir::create(&dx_path::without_verbatim(&temp), "dx-lock").map_err(failed)?;
         let set = root.path().join("set");
         fs::create_dir_all(&set).map_err(failed)?;
         for (dir, _) in DIRS {

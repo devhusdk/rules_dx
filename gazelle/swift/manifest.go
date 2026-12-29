@@ -38,6 +38,7 @@ type manifestTarget struct {
 	path     string
 	sources  []string
 	exclude  []string
+	data     []string
 	copts    []string
 	skipped  []string
 }
@@ -360,8 +361,12 @@ func readTarget(kind string, arguments map[string][]manifestToken) manifestTarge
 			target.exclude = append(target.exclude, excluded...)
 		case "resources":
 			for i := 0; i+2 < len(value); i++ {
-				if value[i].is("copy") && value[i+1].is("(") && value[i+2].literal {
-					target.exclude = append(target.exclude, value[i+2].text)
+				copied := value[i].is("copy")
+				if (copied || value[i].is("process")) && value[i+1].is("(") && value[i+2].literal {
+					target.data = append(target.data, path.Clean(value[i+2].text))
+					if copied {
+						target.exclude = append(target.exclude, value[i+2].text)
+					}
 				}
 			}
 		case "swiftSettings":

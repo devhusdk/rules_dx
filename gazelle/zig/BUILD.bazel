@@ -59,7 +59,10 @@ go_test(
         "span_test.go",
         "unittests_test.go",
     ],
-    data = glob(["testdata/**"]),
+    data = glob(
+        ["testdata/**"],
+        allow_empty = True,
+    ),
     embed = [":zig"],
     deps = [
         "//gazelle/common/fixture",

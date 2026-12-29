@@ -14,6 +14,7 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 const (
@@ -105,6 +106,17 @@ func readRailsFiles(dir string) (railsFiles, error) {
 	return found, nil
 }
 
+func isRailsGlob(value build.Expr) bool {
+	glob, ok := rule.ParseGlobExpr(value)
+	return ok && slices.Equal(glob.Excludes, railsExcludes) && !slices.ContainsFunc(glob.Patterns, func(pattern string) bool {
+		folder, rest, nested := strings.Cut(pattern, "/")
+		if !nested {
+			return !isSupported(pattern) && !slices.Contains(railsRootFiles, pattern)
+		}
+		return !slices.Contains(railsFolders, folder) || !slices.Contains([]string{"**", "**/*.rb", "**/*.rake"}, rest)
+	})
+}
+
 func generateRails(args language.GenerateArgs, rep common.Reporter) language.GenerateResult {
 	repo := gemRepo(args.Config, "rails")
 	if repo == "" {
@@ -117,13 +129,19 @@ func generateRails(args language.GenerateArgs, rep common.Reporter) language.Gen
 		return language.GenerateResult{}
 	}
 	requireRailsTestFolders(args, files.testSources, rep)
+	slices.Sort(files.sources)
+	slices.Sort(files.data)
 	gems := "@" + repo
 	root := path.Clean("./" + args.Rel)
 	data := rule.GlobValue{Patterns: files.data, Excludes: railsExcludes}
 
 	library := rule.NewRule(LibraryKind, railsLibraryName)
-	library.SetAttr("srcs", rule.GlobValue{Patterns: files.sources, Excludes: railsExcludes})
-	library.SetAttr("data", data)
+	var old *rule.Rule
+	if args.File != nil {
+		old = common.ExistingRule(args.File, LibraryKind, railsLibraryName)
+	}
+	common.SetOwnedAttr(library, old, "srcs", rule.ExprFromValue(rule.GlobValue{Patterns: files.sources, Excludes: railsExcludes}), isRailsGlob)
+	common.SetOwnedAttr(library, old, "data", rule.ExprFromValue(data), isRailsGlob)
 	library.SetAttr("deps", []string{gems})
 	library.SetAttr("visibility", []string{"//visibility:public"})
 

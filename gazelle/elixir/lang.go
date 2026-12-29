@@ -31,7 +31,7 @@ func ruleKind(extraMergeable ...string) rule.KindInfo {
 
 var sourceKinds = map[string]rule.KindInfo{
 	AppKind:  ruleKind("data", "mix_config", "no_warn_undefined"),
-	TestKind: ruleKind(),
+	TestKind: ruleKind("data"),
 }
 
 var elixirKinds = map[string]rule.KindInfo{

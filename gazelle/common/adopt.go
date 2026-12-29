@@ -553,8 +553,8 @@ func resolveAdopted(c *config.Config, r *rule.Rule, adopted adoptedRule, from la
 	for _, dep := range gone {
 		drop[CanonicalLabel(from, dep)] = true
 	}
-	for _, dep := range listed {
-		if target := CanonicalLabel(from, dep); stale(target) {
+	for _, dep := range slices.Concat(listed, graph.removedDeps(from, old)) {
+		if target := CanonicalLabel(from, dep); stale(target) || graph.removed[inRepo(target)] {
 			drop[target] = true
 		}
 	}

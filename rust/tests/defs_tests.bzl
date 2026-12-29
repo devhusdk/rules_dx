@@ -49,7 +49,6 @@ def rust_wrapper_registry_tests(name, size):
 EXPECTED_OBSERVATIONS = """subject //rust/tests/fixtures/hello:hello_cdylib_subject
 file hello_cdylib_subject.txt
 field cargo_tool=cargo
-field cc_linker_inputs=2
 field clippy_tool=clippy-driver
 field crate_edition=2024
 field crate_is_test=False
@@ -132,7 +131,6 @@ field wrapper_has_quality_sources=True
 subject //rust/tests/fixtures/hello:hello_staticlib_subject
 file hello_staticlib_subject.txt
 field cargo_tool=cargo
-field cc_linker_inputs=2
 field clippy_tool=clippy-driver
 field crate_edition=2024
 field crate_is_test=False

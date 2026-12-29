@@ -3740,7 +3740,7 @@ use_repo(
 )
 
 jq_toolchains = use_extension("@jq.bzl//jq:extensions.bzl", "toolchains")
-use_repo(jq_toolchains, "jq_toolchains_windows_amd64")
+use_repo(jq_toolchains, "jq_toolchains", "jq_toolchains_windows_amd64")
 
 register_toolchains("//deploy/private/oci_toolchains:all")
 

@@ -10,7 +10,18 @@ on:
         required: false
         default: ""
         type: string
+      exclude_platforms:
+        description: "Comma-separated platforms to leave out of the release, for example macos_arm64."
+        type: string
+        required: false
+        default: ""
   workflow_dispatch:
+    inputs:
+      exclude_platforms:
+        description: "Comma-separated platforms to leave out of the release, for example macos_arm64."
+        type: string
+        required: false
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -22,8 +33,16 @@ env:
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
 jobs:
+  platforms:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-platforms.yml
+    with:
+      exclude: ${{ inputs.exclude_platforms }}
+      ref: ${{ inputs.ref }}
   prebuilt:
     name: prebuilt (${{ matrix.platform }}, ${{ matrix.build }})
+    needs: platforms
     timeout-minutes: ${{ matrix.platform == 'macos_arm64' && 180 || 120 }}
     concurrency:
       # Why: GitHub gives up on a job that waits too long for a macos_arm64 runner, so the second build waits for the first without asking for one.
@@ -35,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","windows_x86_64","windows_arm64"]') }}
+        platform: ${{ fromJSON(needs.platforms.outputs.platforms) }}
         build: [first, second]
     runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || matrix.platform == 'macos_arm64' && 'macos-15' || matrix.platform == 'windows_x86_64' && 'windows-latest' || matrix.platform == 'windows_arm64' && 'windows-11-arm' }}
     permissions:
@@ -72,7 +91,7 @@ jobs:
           if-no-files-found: error
   prebuilt-verify:
     name: prebuilt-verify
-    needs: prebuilt
+    needs: [platforms, prebuilt]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -87,28 +106,31 @@ jobs:
           local-repo-contents-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          pattern: prebuilt-first-{linux_x86_64,linux_arm64,macos_arm64,windows_x86_64,windows_arm64}
+          pattern: prebuilt-first-${{ needs.platforms.outputs.glob }}
           merge-multiple: true
           path: ${{ runner.temp }}/dx-prebuilt
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          pattern: prebuilt-second-{linux_x86_64,linux_arm64,macos_arm64,windows_x86_64,windows_arm64}
+          pattern: prebuilt-second-${{ needs.platforms.outputs.glob }}
           merge-multiple: true
           path: ${{ runner.temp }}/dx-prebuilt-second
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          pattern: stdlib-first-{linux_x86_64,linux_arm64,macos_arm64,windows_x86_64,windows_arm64}
+          pattern: stdlib-first-${{ needs.platforms.outputs.glob }}
           path: ${{ runner.temp }}/dx-stdlib
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          pattern: stdlib-second-{linux_x86_64,linux_arm64,macos_arm64,windows_x86_64,windows_arm64}
+          pattern: stdlib-second-${{ needs.platforms.outputs.glob }}
           path: ${{ runner.temp }}/dx-stdlib
       - name: Compare the Python standard library bytecode that every host compiled
-        run: bash tools/prebuilt/stdlib.sh compare "$RUNNER_TEMP/dx-stdlib" stdlib-first-linux_x86_64 stdlib-first-linux_arm64 stdlib-first-macos_arm64 stdlib-first-windows_x86_64 stdlib-first-windows_arm64 stdlib-second-linux_x86_64 stdlib-second-linux_arm64 stdlib-second-macos_arm64 stdlib-second-windows_x86_64 stdlib-second-windows_arm64
+        env:
+          PLATFORMS: ${{ needs.platforms.outputs.platforms }}
+        run: bash tools/prebuilt/stdlib.sh compare "$RUNNER_TEMP/dx-stdlib" "$PLATFORMS"
       - name: Compare both rebuilds, check them against cli/prebuilt/prebuilt.json and the public releases, and list the binaries for the attestation
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash tools/prebuilt/release.sh verify --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --manifest "$RUNNER_TEMP/dx-prebuilt-sha256sums.txt"
+          PLATFORMS: ${{ needs.platforms.outputs.platforms }}
+        run: bash tools/prebuilt/release.sh verify --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --manifest "$RUNNER_TEMP/dx-prebuilt-sha256sums.txt" --platforms "$PLATFORMS"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: dx-prebuilt-sha256sums

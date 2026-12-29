@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-usage="usage: stdlib.sh build <out dir> | compare <dir> <artifact>..."
+usage="usage: stdlib.sh build <out dir> | compare <dir> <platforms JSON>"
 digests=(stdlib_bytecode_linux_x86_64 stdlib_bytecode_windows_x86_64)
 mode="${1:?${usage}}"
 dir="${2:?${usage}}"
@@ -26,9 +26,17 @@ build)
   done
   ;;
 compare)
-  reference="${1:?${usage}}"
+  platform_list="${1:?${usage}}"
+  IFS=, read -r -a platforms <<<"${platform_list//[][\"]/}"
+  artifacts=()
+  for build in first second; do
+    for platform in "${platforms[@]}"; do
+      artifacts+=("stdlib-${build}-${platform}")
+    done
+  done
+  reference="${artifacts[0]}"
   status=0
-  for artifact in "$@"; do
+  for artifact in "${artifacts[@]}"; do
     for digest in "${digests[@]}"; do
       if ! cmp "${dir}/${reference}/${digest}.sha256" "${dir}/${artifact}/${digest}.sha256"; then
         echo "stdlib.sh: ${digest} of ${artifact} differs from ${reference}" >&2

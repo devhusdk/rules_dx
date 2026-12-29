@@ -8,7 +8,6 @@ visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle",
 
 RELEASE_HOSTS = sorted([PLATFORMS[name]["names"]["release"] for name in HOST_PLATFORMS])
 
-
 def _tool(name, source, asset = None, role = "exec", platforms = HOST_PLATFORMS, fallbacks = EMULATED_BY, main_class = "", library = "", jvm_flags = [], prebuilt = False, notice = False, licenses = [], job = "cell"):
     """One TOOLS entry; the asset defaults to dx-<name>-{os}-{cpu}; a prebuilt tool takes its pins from prebuilt.json, every other tool from the version release; notice ships the licence texts of its crates next to it, licenses are the labels of licence texts a release ships once; job is the release job that builds it."""
     return struct(

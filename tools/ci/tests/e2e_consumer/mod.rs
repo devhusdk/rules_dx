@@ -1139,19 +1139,14 @@ rust_binary(
     }
 
     #[test]
-    fn a_fresh_project_passes_from_init_to_check() {
+    fn a_fresh_project_passes_from_init_to_check_and_repairs_a_stale_include() {
         let project = FirstRun::new("first_run");
         project.passes(INIT, false);
         project.passes(&["generate", "--apply"], true);
         project.passes(&["build", "//..."], true);
         project.passes(&["test", "//..."], true);
         project.passes(&["check"], true);
-    }
 
-    #[test]
-    fn generate_repairs_generated_files_that_no_longer_evaluate() {
-        let project = FirstRun::new("stale_upgrade");
-        project.passes(INIT, false);
         let include = project
             .case
             .root()

@@ -1,7 +1,7 @@
 use core::fmt;
 use core::iter;
 use core::mem;
-use std::env::{args_os, current_dir, join_paths, split_paths, var_os};
+use std::env::{args_os, current_dir, current_exe, join_paths, split_paths, var_os};
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, BufRead as _, BufReader, Read as _};
@@ -31,6 +31,7 @@ pub(crate) struct Descriptor {
     pub env_dir: Vec<(String, String)>,
     pub fail: Option<String>,
     pub items: Vec<Item>,
+    pub multicall: Option<String>,
     pub path_dir: Option<String>,
     pub program: String,
     pub real_program: bool,
@@ -113,6 +114,8 @@ fn parse_line(descriptor: &mut Descriptor, line: &str) -> io::Result<()> {
         descriptor.items.push(Item::EnvFlag(flag, var));
     } else if let Some(value) = line.strip_prefix("script=") {
         only_key(&mut descriptor.script, line, value)?;
+    } else if let Some(value) = line.strip_prefix("multicall=") {
+        only_key(&mut descriptor.multicall, line, value)?;
     } else if let Some(value) = line.strip_prefix("path_dir=") {
         only_key(&mut descriptor.path_dir, line, value)?;
     } else if let Some(value) = line.strip_prefix("env=") {
@@ -164,14 +167,15 @@ pub(crate) fn parse(text: &str) -> io::Result<Descriptor> {
         && descriptor.env.is_empty()
         && descriptor.env_dir.is_empty()
         && descriptor.env_default.is_empty();
-    let valid = if descriptor.fail.is_some() {
-        bare && descriptor.program.is_empty()
-    } else {
-        !descriptor.program.is_empty() || descriptor.script.is_some()
+    let alone = bare && descriptor.program.is_empty();
+    let valid = match (&descriptor.fail, &descriptor.multicall) {
+        (Some(_), Some(_)) => false,
+        (Some(_), None) | (None, Some(_)) => alone,
+        (None, None) => !descriptor.program.is_empty() || descriptor.script.is_some(),
     };
     if !valid {
         return Err(bad(
-            "descriptor needs one program line, one script line or both, or one fail line",
+            "descriptor needs one program line, one script line or both, or one fail or multicall line",
         ));
     }
     Ok(descriptor)
@@ -506,6 +510,9 @@ pub(crate) fn run_with(
         stdio::eprint_line(format_args!("{message}"));
         return Ok(2);
     }
+    if let Some(ref program) = descriptor.multicall {
+        return hand_over(|| multicall(exe, program, user_args));
+    }
     let (found, moved) = in_own_tree(resolver?, &descriptor)?;
     let mut plan = plan(&found, &descriptor, &|name| var_os(name))?;
     plan.args = arguments(&descriptor, mem::take(&mut plan.args), user_args);
@@ -532,31 +539,54 @@ fn in_own_tree(resolver: Resolver, _descriptor: &Descriptor) -> io::Result<Moved
     Ok((resolver, Vec::new()))
 }
 
-#[cfg(unix)]
+pub(crate) fn multicall(exe: &Path, program: &str, user_args: &[OsString]) -> Command {
+    let mut path = exe.parent().map(Path::to_path_buf).unwrap_or_default();
+    for part in Path::new(program).components() {
+        if part == Component::ParentDir {
+            path = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        } else {
+            path.push(part);
+        }
+    }
+    let mut command = Command::new(path);
+    let _args: &mut Command = command.arg(dx_path::ARGV0_FLAG).arg(exe).args(user_args);
+    command
+}
+
 fn start(
     plan: &Plan,
     unset: &[String],
     env: &[(String, OsString)],
     runfiles: (&str, &Path),
 ) -> io::Result<i32> {
+    hand_over(|| command(plan, unset, env, runfiles, &[]))
+}
+
+#[cfg(unix)]
+fn hand_over(build: impl FnOnce() -> Command) -> io::Result<i32> {
     use std::os::unix::process::CommandExt as _;
-    Err(command(plan, unset, env, runfiles, &[]).exec())
+    Err(build().exec())
 }
 
 #[cfg(windows)]
-fn start(
-    plan: &Plan,
-    unset: &[String],
-    env: &[(String, OsString)],
-    runfiles: (&str, &Path),
-) -> io::Result<i32> {
+fn hand_over(build: impl FnOnce() -> Command) -> io::Result<i32> {
     use dx_process_core::lifecycle::run_command_streamed;
-    let exit = run_command_streamed(&command(plan, unset, env, runfiles, &[]))?;
-    Ok(exit.shell_code())
+    Ok(run_command_streamed(&build())?.shell_code())
+}
+
+pub(crate) fn invoked_path(
+    argv0: &Path,
+    found: fn() -> io::Result<PathBuf>,
+) -> io::Result<PathBuf> {
+    if argv0.parent() == Some(Path::new("")) {
+        return found();
+    }
+    Ok(argv0.to_path_buf())
 }
 
 pub(crate) fn run_from_env() -> io::Result<i32> {
     let argv: Vec<OsString> = args_os().collect();
-    let exe = argv.first().ok_or_else(|| bad("no argv[0]"))?;
-    run(Path::new(exe), argv.get(1..).unwrap_or_default())
+    let argv0 = argv.first().ok_or_else(|| bad("no argv[0]"))?;
+    let exe = invoked_path(Path::new(argv0), current_exe)?;
+    run(&exe, argv.get(1..).unwrap_or_default())
 }

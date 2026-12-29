@@ -32,6 +32,7 @@ _TOOLCHAINS = use_cc_toolchain() + [COREUTILS_TOOLCHAIN_TYPE, EXEC_TOOLCHAIN_TYP
 _TOOL_ATTRS = {
     "jobs": attr.int(default = 4, doc = "Dune parallelism."),
     "_dx": attr.label(default = Label("@dx_prebuilt//dx:ocaml_dune"), executable = True, cfg = "exec"),
+    "_exec_launcher": attr.label(default = Label("@dx_prebuilt//:launcher"), executable = True, cfg = "exec"),
     "_macos": attr.label(default = "@platforms//os:macos"),
     "_msvc_host_tools": attr.label(default = "//ocaml/private/toolchain:msvc_host_tools", cfg = "exec", allow_files = True),
     "_msvc_runtime": attr.label(default = "//ocaml/private/toolchain:msvc_runtime"),
@@ -124,11 +125,11 @@ def _msvc_env(ctx, cc, features, compiler, tool, applets):
             assembler = _abs(assembler[0].path) if assembler else "",
             linker = _abs(find_basename(cc.all_files.to_list(), "lld-link.exe").path),
             objcopy = _abs(objcopy.path),
-            path = separator.join([_abs(drivers[0].dirname), _abs(compiler.dirname), _abs(applets.path)]),
+            path = separator.join([_abs(drivers.dirname), _abs(compiler.dirname), _abs(applets.path)]),
             lib = separator.join([_abs_list(link_env.get("LIB", ""), separator), _abs(msvc_runtime_path(ctx.attr._msvc_runtime))]),
             compiler = " ".join([tool(ACTION_NAMES.c_compile)] + _directory_flags(features, cc, [_RESOURCE_DIR, "/imsvc"])),
         ),
-        inputs = depset(ctx.files._tree + ctx.files._msvc_runtime + drivers + assembler + [objcopy, ctx.executable._dx], transitive = [cc.all_files, applets.files]),
+        inputs = depset(ctx.files._tree + ctx.files._msvc_runtime + drivers.files + assembler + [objcopy, ctx.executable._dx], transitive = [cc.all_files, applets.files]),
         ocaml_bin = compiler.dirname,
     )
 
@@ -171,7 +172,7 @@ def _env(ctx, tree):
         linker = " ".join([tool(ACTION_NAMES.cpp_link_executable)] + link_flags),
         dll_linker = " ".join([tool(ACTION_NAMES.cpp_link_executable)] + dll_link_flags),
         archiver = tool(ACTION_NAMES.cpp_link_static_library),
-        path = ":".join([_abs(drivers[0].dirname), _abs(compiler.dirname), _abs(applets.path)]),
+        path = ":".join([_abs(drivers.dirname), _abs(compiler.dirname), _abs(applets.path)]),
         macos = macos,
         macos_minimum_os = ctx.fragments.apple.macos_minimum_os_flag,
         link_env = link_env,
@@ -183,7 +184,7 @@ def _env(ctx, tree):
     env["DX_OCAML_AS_CLANG_DEBUG_PREFIX_MAP"] = "1"
     return struct(
         env = env,
-        inputs = depset(tree + drivers + [ctx.executable._dx], transitive = [cc.all_files, applets.files]),
+        inputs = depset(tree + drivers.files + [ctx.executable._dx], transitive = [cc.all_files, applets.files]),
         ocaml_bin = compiler.dirname,
     )
 

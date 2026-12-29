@@ -39,6 +39,14 @@ pub struct LockHubs {
     pub unread: Vec<String>,
     pub unwritten_locks: Vec<String>,
     pub unsummed: Vec<String>,
+    pub stale_sums: Vec<StaleSum>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StaleSum {
+    pub dir: String,
+    pub module: String,
+    pub version: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

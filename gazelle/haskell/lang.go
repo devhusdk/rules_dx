@@ -103,6 +103,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	shared := sharedTests(args, owners, imported, rep)
 	tests := testSources(args)
 	noticeUnrunTests(args, owners, shared, tests, compiled, rep)
+	requireTestFolders(args, owners, shared, compiled, rep)
 	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,

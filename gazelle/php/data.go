@@ -127,9 +127,10 @@ func literalText(tree *treesitter.Tree, n *treesitter.Node) (string, bool) {
 }
 
 type dataPlan struct {
-	entries *common.Entries
-	file    *rule.File
-	reads   []string
+	entries  *common.Entries
+	file     *rule.File
+	reads    []string
+	requires []string
 }
 
 func planData(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *rule.Rule, sources []common.SourceFile, rep common.Reporter) {
@@ -137,7 +138,10 @@ func planData(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *rul
 	for _, source := range sources {
 		for _, found := range pathsBesideCode(source.Content) {
 			file := path.Join(args.Rel, path.Dir(source.Name), found)
-			if isData(args.Config, file, rep) {
+			switch {
+			case isSupported(file):
+				plan.requires = append(plan.requires, file)
+			case isData(args.Config, file, rep):
 				plan.reads = append(plan.reads, file)
 			}
 		}

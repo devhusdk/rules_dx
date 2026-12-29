@@ -5,6 +5,7 @@ php_test(
     name = "greeter_test",
     srcs = ["GreeterTest.php"],
     deps = [
+        "//config",
         "//src",
         "//support",
     ],

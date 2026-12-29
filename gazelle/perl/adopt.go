@@ -3,6 +3,7 @@ package perl
 import (
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -37,7 +38,7 @@ func adoption(args language.GenerateArgs) common.Adoption {
 					Imports: ParseImports(file.Content), Mentioned: mentionedFiles(args.Rel, file.Name, file.Content), Partial: computedName.Match(file.Content),
 				}
 				switch ext := path.Ext(file.Name); {
-				case ext == testExt || ext == scriptExt || ext == "" && perlInterpreter.MatchString(common.Shebang(file.Content)):
+				case ext == testExt || slices.Contains(programExts, ext) || ext == "" && perlInterpreter.MatchString(common.Shebang(file.Content)):
 				case isSupported(file.Name):
 					names.Declares = []string{ModuleName(args.Rel, file.Name)}
 				default:

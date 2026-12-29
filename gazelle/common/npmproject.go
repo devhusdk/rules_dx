@@ -239,7 +239,15 @@ func TSConfigDeps(c *config.Config, rel string) ([]string, error) {
 func TSConfigDepsOf(c *config.Config, rel, name string) ([]string, error) {
 	var out []string
 	file := filepath.Join(c.RepoRoot, filepath.FromSlash(rel), name)
-	if err := addTSConfigParents(c, rel, file, map[string]bool{file: true}, &out); err != nil {
+	doc, err := readTSConfig(c, file)
+	if err != nil {
+		return nil, err
+	}
+	start, solution := file, ""
+	if doc.source != "" {
+		start, solution = filepath.Join(filepath.Dir(file), doc.source), file
+	}
+	if err := addTSConfigParents(c, rel, start, solution, map[string]bool{start: true}, &out); err != nil {
 		return nil, err
 	}
 	for _, name := range slices.Concat(tsPathsFor(c).typeNames(), AmbientTSTypes(c)) {
@@ -255,7 +263,7 @@ func TSConfigDepsOf(c *config.Config, rel, name string) ([]string, error) {
 	return out, nil
 }
 
-func addTSConfigParents(c *config.Config, rel, file string, seen map[string]bool, out *[]string) error {
+func addTSConfigParents(c *config.Config, rel, file, solution string, seen map[string]bool, out *[]string) error {
 	doc, err := readTSConfig(c, file)
 	if err != nil {
 		return err
@@ -293,12 +301,12 @@ func addTSConfigParents(c *config.Config, rel, file string, seen map[string]bool
 			continue
 		}
 		seen[abs] = true
-		if path.Base(parent) == tsConfigName {
+		if path.Base(parent) == tsConfigName && abs != solution {
 			add(label.New("", packageDir(parent), "tsconfig"))
 			continue
 		}
 		add(label.New("", packageDir(parent), path.Base(parent)))
-		if parentErr := addTSConfigParents(c, rel, abs, seen, out); parentErr != nil {
+		if parentErr := addTSConfigParents(c, rel, abs, solution, seen, out); parentErr != nil {
 			return parentErr
 		}
 	}

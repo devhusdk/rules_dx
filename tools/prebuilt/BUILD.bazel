@@ -242,7 +242,7 @@ rust_test(
 
 nested_bazel_test(
     name = "fingerprint_test",
-    srcs = ["fingerprint_test.rs"],
+    srcs = ["tests/fingerprint_test.rs"],
     data = [
         "fingerprint.bzl",
         ":fingerprint_digest",

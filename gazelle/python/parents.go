@@ -2,7 +2,6 @@ package python
 
 import (
 	"bytes"
-	"os"
 	"path"
 	"path/filepath"
 
@@ -53,8 +52,12 @@ func parentLibrary(c *config.Config, ix *resolve.RuleIndex, dir string) (label.L
 	if !inPythonPackage(c, dir) {
 		return label.Label{}, false
 	}
-	content, err := os.ReadFile(filepath.Join(c.RepoRoot, filepath.FromSlash(dir), "__init__.py"))
-	if err != nil || len(bytes.TrimSpace(content)) == 0 {
+	content, err := common.ReadOptional(filepath.Join(c.RepoRoot, filepath.FromSlash(dir), "__init__.py"))
+	if err != nil {
+		common.ReportUnread(languageName, dir, "__init__.py", err)
+		return label.Label{}, false
+	}
+	if len(bytes.TrimSpace(content)) == 0 {
 		return label.Label{}, false
 	}
 	ref := packageRef(c, dir)

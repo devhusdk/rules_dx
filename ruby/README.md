@@ -61,8 +61,25 @@ dx build --platform linux_arm64
 ```
 
 A gem that runs a program it just compiled, or that builds with Rake, CMake or
-Cargo, does not cross-compile. Neither does a gem your lock holds as a prebuilt
-platform build.
+Cargo, does not cross-compile.
+
+### Prebuilt platform gems
+
+Gems such as `nokogiri`, `sqlite3` and `grpc` ship builds for each platform, so
+you don't have to compile them. List your platforms under `PLATFORMS` in
+`Gemfile.lock`:
+
+```text
+PLATFORMS
+  aarch64-linux
+  ruby
+  x86_64-linux
+```
+
+Then run `dx generate --apply`. dx installs the build for the machine or target
+platform, as Bundler does, including `dx build --platform linux_arm64`. A
+platform you don't list compiles the gem from source, and so does a gem you name
+in `native_gem`.
 
 ## Tests
 

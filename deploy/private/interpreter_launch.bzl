@@ -1,4 +1,4 @@
-"""The launcher lines that start a Perl or Ruby program in an image, which has no shell to run its script."""
+"""The launcher lines that start a Julia, Perl, Ruby or PowerShell program in an image, which has no shell to run its script."""
 
 load("//core/quality:sources.bzl", "single_target")
 
@@ -12,12 +12,41 @@ InterpreterInfo = provider(
     },
 )
 
+_JULIA_KEYS = ["{interpreter}", "{entrypoint}", "{init_depot}", "{init_directory}", "{julia_flags}", "{config}", "{main}", "{sysimage}"]
+
 _PERL_KEYS = ["{interpreter}", "{entrypoint}", "{config}", "{main}"]
 
 _RUBY_KEYS = ["{ruby}", "{binary}", "{bundler_command}", "{runfiles_helper}", "{java_bin}"]
 
+_PWSH_KEYS = ["{PWSH_INTERPRETER}", "{PROCESS_WRAPPER}", "{CONFIG}", "{MAIN}"]
+
 def _parent(key):
     return key.rpartition("/")[0]
+
+def julia_launch_lines(values, environment):
+    """Returns the descriptor lines for the substitutions of a rules_julia launcher script and its run environment."""
+    lines = [
+        "program=" + values["{interpreter}"],
+        "env=JULIA_DEPOT_PATH\t/tmp/rules_julia_depot:",
+        "env=JULIA_LOAD_PATH\t@:@stdlib",
+        "env=JULIA_PKG_PRECOMPILE_AUTO\t0",
+        "env_default=HOME\t/tmp",
+    ]
+    lines += ["env=%s\t%s" % (name, value) for name, value in environment.items()]
+    if values["{sysimage}"]:
+        lines += ["arg=--sysimage", "path=" + values["{sysimage}"]]
+    flags = values["{julia_flags}"][1:-1]
+    lines += ["arg=" + flag.replace("'\\''", "'") for flag in (flags.split("' '") if flags else [])]
+    depot = values["{init_depot}"]
+    return lines + [
+        "arg=--compiled-modules=yes",
+        "path=" + values["{entrypoint}"],
+        "path=" + depot if depot else "arg=",
+        "arg=" + values["{init_directory}"],
+        "path=" + values["{config}"],
+        "path=" + values["{main}"],
+        "arg=--",
+    ]
 
 def perl_launch_lines(values):
     """Returns the descriptor lines for the substitutions of a rules_perl launcher script."""
@@ -48,6 +77,20 @@ def ruby_launch_lines(values, environment, load_dirs):
         lines.append("path=" + values["{binary}"])
     return lines
 
+def pwsh_launch_lines(values, environment):
+    """Returns the descriptor lines for the substitutions of a rules_powershell launcher script and its run environment."""
+    lines = [
+        "program=" + values["{PWSH_INTERPRETER}"],
+        "arg=-NoProfile",
+        "arg=-File",
+        "path=" + values["{PROCESS_WRAPPER}"],
+        "env_path=RULES_POWERSHELL_CONFIG\t" + values["{CONFIG}"],
+        "env_path=RULES_POWERSHELL_MAIN\t" + values["{MAIN}"],
+        "env_default=HOME\t/tmp",
+        "env_default=DOTNET_SYSTEM_GLOBALIZATION_INVARIANT\t1",
+    ]
+    return lines + ["env=%s\t%s" % (name, value) for name, value in environment.items()]
+
 def _substitutions(target, keys):
     for action in target.actions:
         values = getattr(action, "substitutions", None)
@@ -56,6 +99,16 @@ def _substitutions(target, keys):
     return None
 
 def _interpreter_aspect_impl(target, ctx):
+    if ctx.rule.kind == "_shell_binary":
+        fail("%s: an image cannot run a shell script, because the base images have no shell." % target.label)
+    pwsh = _substitutions(target, _PWSH_KEYS)
+    if pwsh:
+        environment = target[RunEnvironmentInfo].environment if RunEnvironmentInfo in target else {}
+        return [InterpreterInfo(interpreter = pwsh["{PWSH_INTERPRETER}"], lines = pwsh_launch_lines(pwsh, environment))]
+    julia = _substitutions(target, _JULIA_KEYS)
+    if julia:
+        environment = target[RunEnvironmentInfo].environment if RunEnvironmentInfo in target else {}
+        return [InterpreterInfo(interpreter = julia["{interpreter}"], lines = julia_launch_lines(julia, environment))]
     perl = _substitutions(target, _PERL_KEYS)
     if perl:
         return [InterpreterInfo(interpreter = perl["{interpreter}"], lines = perl_launch_lines(perl))]
@@ -75,5 +128,5 @@ def _interpreter_aspect_impl(target, ctx):
 interpreter_aspect = aspect(
     implementation = _interpreter_aspect_impl,
     attr_aspects = ["upstream"],
-    doc = "Collects how to start the interpreter of a Perl or Ruby program without its launcher script.",
+    doc = "Collects how to start the interpreter of a Julia, Perl, Ruby or PowerShell program without its launcher script.",
 )

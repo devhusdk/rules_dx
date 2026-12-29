@@ -557,7 +557,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 				}
 				return r, err
 			},
-			IsSource: func(name string) bool { return IsSource(name) && qt.isTest(name) },
+			IsSource: func(name string) bool { return IsSource(name) && (qt.isTest(name) || isGone(args, name)) },
 			Name:     func(src string) (string, error) { return common.SnakeName(src, SupportedSrcExts) },
 		},
 		Wrap: common.WrapImportSet,
@@ -567,4 +567,8 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 func init() {
 	common.RegisterLanguage(NewLanguage)
 	common.RegisterProjectFolders(sourceRoots)
+}
+
+func isGone(args language.GenerateArgs, name string) bool {
+	return !slices.Contains(args.RegularFiles, name) && !slices.Contains(args.GenFiles, name)
 }

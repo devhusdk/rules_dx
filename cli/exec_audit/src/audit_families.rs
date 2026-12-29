@@ -36,6 +36,7 @@ pub(crate) struct AuditInputs<'input> {
     pub(crate) effective: &'input [String],
     pub(crate) excludes: &'input [String],
     pub(crate) found: &'input FoundFiles,
+    pub(crate) license_roots: &'input [String],
     pub(crate) nonce: u64,
     pub(crate) pid: u32,
     pub(crate) query_runner: &'input dyn QueryRunner,
@@ -202,7 +203,7 @@ fn run_license_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &mu
         audit.workspace,
         audit.sets,
         audit.found,
-        audit.effective,
+        audit.license_roots,
         invocation.fail_on,
         audit.today,
         &CrateLicenseBuild {

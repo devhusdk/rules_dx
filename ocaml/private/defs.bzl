@@ -3,7 +3,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "cc_coverage_settings")
-load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
+load("//cli/launcher:defs.bzl", "DxLaunchInfo", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:coverage_tools.bzl", "coverage_tool", "coverage_tool_attrs", "coverage_tools_initializer")
 load("//core:entry.bzl", "dx_infer_main", "dx_main_candidates", "dx_rejection")
 load("//core:fuzz.bzl", "dx_fuzz_attr_rejection", "dx_fuzz_runner")
@@ -84,7 +84,8 @@ def _cmt_providers(ctx, upstream):
     groups = checked[OutputGroupInfo]
     cmts = groups.cmt.to_list() if hasattr(groups, "cmt") else []
     cmtis = groups.cmti.to_list() if hasattr(groups, "cmti") else []
-    return [OCamlCmtInfo(owned = cmt_entries(ctx.files.srcs, cmts, cmtis))]
+    rewritten = groups.ppx_rewritten.to_list() if hasattr(groups, "ppx_rewritten") else []
+    return [OCamlCmtInfo(owned = cmt_entries(ctx.files.srcs, cmts, cmtis, rewritten))]
 
 def _library_cmt_providers(ctx, _upstream):
     owned = []
@@ -170,7 +171,7 @@ def _native_coverage(ctx, upstream, exe):
 
 def _coverage_launcher(ctx, upstream, inner, files, native, runtime_runfiles = []):
     info = upstream[DefaultInfo]
-    launcher, _, launcher_runfiles = write_native_launcher(ctx, "program={}\n".format(runfiles_path(ctx.workspace_name, ctx.executable._bisect_collect.short_path)))
+    launcher, descriptor, launcher_runfiles = write_native_launcher(ctx, "program={}\n".format(runfiles_path(ctx.workspace_name, ctx.executable._bisect_collect.short_path)))
     runfiles = ctx.runfiles(files + [ctx.executable._bisect_collect]).merge_all(
         [launcher_runfiles, info.default_runfiles] + runtime_runfiles + [dep[DefaultInfo].default_runfiles for dep in ctx.attr.data],
     )
@@ -195,7 +196,7 @@ def _coverage_launcher(ctx, upstream, inner, files, native, runtime_runfiles = [
         ctx.attr._bisect_collect[DefaultInfo].default_runfiles,
     ])
     run_environment = RunEnvironmentInfo(environment = env, inherited_environment = _run_environment_info(ctx, upstream).inherited_environment)
-    return _launcher_providers(ctx, launcher, runfiles, run_environment, instrumented)
+    return _launcher_providers(ctx, launcher, runfiles, run_environment, instrumented) + [DxLaunchInfo(descriptor = descriptor)]
 
 def _bytecode_coverage_launcher(ctx, upstream, bytecode):
     runtime = ctx.attr._ocamlrun[DefaultInfo]
@@ -226,11 +227,11 @@ def _launcher_impl(ctx):
         return _launcher_providers(ctx, launcher, runfiles, _run_environment_info(ctx, upstream))
     runtime = ctx.attr._ocamlrun[DefaultInfo]
     ocamlrun = runtime.files.to_list()[0]
-    launcher, _descriptor, launcher_runfiles = write_native_launcher(ctx, _bytecode_descriptor(ctx, upstream, ocamlrun, bytecode))
+    launcher, descriptor, launcher_runfiles = write_native_launcher(ctx, _bytecode_descriptor(ctx, upstream, ocamlrun, bytecode))
     runfiles = ctx.runfiles([bytecode, ocamlrun]).merge_all(
         [launcher_runfiles, info.default_runfiles, runtime.default_runfiles] + [dep[DefaultInfo].default_runfiles for dep in ctx.attr.data],
     )
-    return _launcher_providers(ctx, launcher, runfiles, _run_environment_info(ctx, upstream))
+    return _launcher_providers(ctx, launcher, runfiles, _run_environment_info(ctx, upstream)) + [DxLaunchInfo(descriptor = descriptor)]
 
 def _binary_impl(ctx):
     """Runs _launcher_impl and forwards the provider that lets a module name the binary in ppx."""

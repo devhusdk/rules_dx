@@ -24,6 +24,15 @@ assert.equal(
 		`install @playwright/test ${pinned.version}`,
 );
 
+const missing = (browser) =>
+	`Error: browserType.launch: Executable doesn't exist at /x/runfiles/repo/browsers/${browser}/run`;
+assert.equal(pins.unpinned(missing("chromium_headless_shell-1/shell")), null);
+assert.equal(
+	pins.unpinned(missing("webkit-2/minibrowser") + missing("firefox-3/firefox")),
+	"typescript_playwright_test has only Chromium, not firefox or webkit: " +
+		"remove those projects from the config, or pass --project; `playwright install` has no effect here",
+);
+
 const declared = JSON.parse(
 	fs.readFileSync(resolve(process.env.DX_PACKAGE_JSON), "utf8"),
 );

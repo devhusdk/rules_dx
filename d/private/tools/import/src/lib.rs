@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 const STATE: &str = "dub.selections.json";
+const DEFAULT: &str = "default";
 const OPTIONAL: &str = "optional";
 const SETTINGS: &[&str] = &["name", "targetType"];
 const LISTS: &[&str] = &[
@@ -94,10 +95,13 @@ fn manifest(recipes: &[(String, Vec<Tag>)]) -> Result<(String, Vec<Unmoved>), Er
             let value = if package.options.is_empty() {
                 version
             } else {
-                Value::from(Map::from_iter([
-                    (OPTIONAL.to_owned(), Value::from(true)),
-                    ("version".to_owned(), version),
-                ]))
+                let mut fields: Map<String, Value> = package
+                    .options
+                    .into_iter()
+                    .map(|flag| (flag, Value::from(true)))
+                    .collect();
+                let _new = fields.insert("version".to_owned(), version);
+                Value::from(fields)
             };
             (package.name, value)
         })
@@ -217,14 +221,15 @@ fn packages(tags: &[Tag], own: &BTreeSet<&str>, project: &mut Project) {
                 "add it to dub.json with a released version",
             ),
             (_, _, Some(version)) => {
-                let optional = tag
-                    .attributes
-                    .get(OPTIONAL)
-                    .is_some_and(|value| matches!(value.as_str(), "true" | "on"));
+                let flags = [OPTIONAL, DEFAULT].into_iter().filter(|&flag| {
+                    tag.attributes
+                        .get(flag)
+                        .is_some_and(|value| matches!(value.as_str(), "true" | "on"))
+                });
                 project.packages.push(Package {
                     line: Some(tag.line),
                     name: name.clone(),
-                    options: optional.then(|| OPTIONAL.to_owned()).into_iter().collect(),
+                    options: flags.map(str::to_owned).collect(),
                     requirement: version.clone(),
                     ..Package::default()
                 });

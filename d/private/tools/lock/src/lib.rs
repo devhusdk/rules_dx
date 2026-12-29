@@ -180,6 +180,7 @@ impl<'input> Dub<'input> {
         name: &str,
         version: &str,
         picked: &BTreeMap<&'static str, String>,
+        selected: &BTreeMap<String, String>,
         fetched: &mut Fetched,
     ) -> Result<Described, Error> {
         let (base, sub) = split_name(name);
@@ -245,7 +246,7 @@ impl<'input> Dub<'input> {
         let mut deps: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
         for &platform in platforms() {
             let used = layers(&manifest, platform, picked.get(platform), false);
-            let ranges = layer_dependencies(&used, base, |_, _| true)
+            let ranges = layer_dependencies(&used, base, selected, |_, _| true)
                 .map_err(|error| failed(error.to_string()))?;
             let _deps = deps.insert(platform, ranges.keys().cloned().collect());
             needs.add(ranges, sub_configurations(&used), base, platform);
@@ -406,9 +407,9 @@ impl Resolver for Dub<'_> {
         };
         let manifest = parse_manifest(&self.manifest, read(&self.manifest)?.as_bytes())
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
-        let root = root_needs(&manifest)
-            .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let previous = self.previous(scratch)?;
+        let root = root_needs(&manifest, &previous)
+            .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let any = Range::parse("*")?;
         let default = BTreeMap::new();
         let mut fetched = Fetched::default();
@@ -486,7 +487,7 @@ impl Resolver for Dub<'_> {
                         }
                     } else {
                         let picked = next_picks.get(name).unwrap_or(&default);
-                        self.describe(name, version, picked, &mut fetched)?
+                        self.describe(name, version, picked, &previous, &mut fetched)?
                     };
                     let _unused11 = slot.insert(entry);
                 }
@@ -499,7 +500,9 @@ impl Resolver for Dub<'_> {
                         && names.contains(id)
                         && old.is_some_and(|lock| dependency_moved(lock, &entry.package, &next))
                     {
-                        entry.needs = self.describe(&id.0, &id.1, &id.2, &mut fetched)?.needs;
+                        entry.needs = self
+                            .describe(&id.0, &id.1, &id.2, &previous, &mut fetched)?
+                            .needs;
                         entry.kept = false;
                         settled = false;
                     }
@@ -533,7 +536,9 @@ impl Resolver for Dub<'_> {
         }
         while let Some(index) = stale_provides(&settled_packages, old) {
             if let Some((id, found)) = settled_packages.get_mut(index) {
-                found.modules = self.describe(&id.0, &id.1, &id.2, &mut fetched)?.modules;
+                found.modules = self
+                    .describe(&id.0, &id.1, &id.2, &previous, &mut fetched)?
+                    .modules;
                 found.kept = false;
             }
         }
@@ -618,7 +623,7 @@ pub fn archive_url(name: &str, version: &str) -> String {
     format!("{BASE}/packages/{name}/{version}.zip")
 }
 
-fn root_needs(manifest: &Value) -> Result<Needs, Error> {
+fn root_needs(manifest: &Value, selected: &BTreeMap<String, String>) -> Result<Needs, Error> {
     let own = manifest
         .get("name")
         .and_then(Value::as_str)
@@ -630,7 +635,7 @@ fn root_needs(manifest: &Value) -> Result<Needs, Error> {
     let every: Vec<&Value> = core::iter::once(manifest)
         .chain(configurations(manifest))
         .collect();
-    let ranges = layer_dependencies(&every, own, is_remote)?;
+    let ranges = layer_dependencies(&every, own, selected, is_remote)?;
     let mut needs = Needs {
         picks: Picks::new(),
         ranges,
@@ -645,6 +650,7 @@ fn root_needs(manifest: &Value) -> Result<Needs, Error> {
 fn layer_dependencies<F>(
     layers: &[&Value],
     owner: &str,
+    selected: &BTreeMap<String, String>,
     is_wanted: F,
 ) -> Result<BTreeMap<String, Vec<Range>>, Error>
 where
@@ -668,7 +674,8 @@ where
                         "dependency {key} is selected by path or repository; only registry versions are supported"
                     )));
                 }
-                if fields.get("optional").and_then(Value::as_bool) == Some(true) {
+                let flag = |field: &str| fields.get(field).and_then(Value::as_bool) == Some(true);
+                if flag("optional") && !flag("default") && !selected.contains_key(base) {
                     continue;
                 }
                 fields.get("version").and_then(Value::as_str).unwrap_or("*")

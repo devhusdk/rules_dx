@@ -10,7 +10,7 @@ sourcePaths "code" "more"
 importPaths "windows" platform="windows"
 dependency "vibe-d:http" version="~>0.9.4" // web
 dependency "app:sub" version="*"
-dependency "mir-core" version=">=1.7.1 <2.0.0" optional=true
+dependency "mir-core" version=">=1.7.1 <2.0.0" optional=true default=true
 dependency "near" path="../near"
 dependency "forked" repository="git+https://user:secret@example.com/f.git" version="0123abc"
 dependency "tip" version="~master"
@@ -28,6 +28,7 @@ subPackage {
   "dependencies": {
     "dxml": "~>0.4.3",
     "mir-core": {
+      "default": true,
       "optional": true,
       "version": ">=1.7.1 <2.0.0"
     },

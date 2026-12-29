@@ -70,7 +70,7 @@ func (t cargoTarget) crate() string {
 }
 
 func (m *cargoManifest) defaults() crateDefaults {
-	return crateDefaults{edition: m.edition, features: m.defaultCfgs, version: m.version, description: m.description}
+	return crateDefaults{edition: m.edition, features: m.defaultCfgs, testFeatures: m.testCfgs, version: m.version, description: m.description}
 }
 
 func (m *cargoManifest) libCrateName() string {
@@ -102,6 +102,8 @@ type cargoManifest struct {
 	build         *cargoBuild
 	features      map[string]bool
 	defaultCfgs   []string
+	testCfgs      []string
+	selfDevCfgs   []string
 	featureTable  map[string][]string
 	builtDeps     []featureDep
 	pathDeps      []featureDep
@@ -640,6 +642,8 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 	manifest.builtDeps = featureDeps(depFields, "dependencies", "build-dependencies")
 	manifest.pathDeps = featureDeps(depFields, "dependencies", "build-dependencies", "dev-dependencies")
 	manifest.sharedDeps = featureDeps(depFields, "workspace")
+	manifest.selfDevCfgs = selfFeatures(manifest.packageName, featureDeps(depFields, "dev-dependencies"))
+	manifest.setTestCfgs(enabled)
 	manifest.optionalDeps = make(map[string]bool)
 	for _, table := range []string{"dependencies", "build-dependencies"} {
 		for key, byCfg := range depFields[table] {

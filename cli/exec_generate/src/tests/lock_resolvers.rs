@@ -808,7 +808,7 @@ fn a_resolver_that_does_not_build_fails_the_apply() {
 }
 #[test]
 fn generate_check_says_which_lock_it_would_create() {
-    let harness = cargo_workspace("generate-seed-check", "check");
+    let mut harness = cargo_workspace("generate-seed-check", "check");
     let (code, out, err) = harness.run(&["generate"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
@@ -837,6 +837,14 @@ fn generate_check_says_which_lock_it_would_create() {
             .borrow()
             .iter()
             .any(|argv| argv.contains(&backend::cargo_label("rules_dx")))
+    );
+    harness.bazel_code = 2i32;
+    let (failed, out_bazel, _) = harness.run(&["generate", "--output=json"]);
+    assert_eq!(failed, 2i32, "{out_bazel}");
+    assert_eq!(
+        Stream::of(&out_bazel).with_code("wiring_pending")["message"],
+        pending["message"],
+        "{out_bazel}"
     );
 }
 

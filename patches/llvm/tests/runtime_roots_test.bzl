@@ -1,4 +1,4 @@
-"""Tests that runtimes built for two platforms of one name or of other runtime constraints get an output root each, that runtimes of one runtime platform and import libraries share one, and that few actions make the import libraries, each from its own definition."""
+"""Tests that runtimes built for two platforms of one name or of other runtime constraints get an output root each, that runtimes of one runtime platform, import libraries and the ASan symbolizers of newer glibc versions share one, and that few actions make the import libraries, each from its own definition."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:platform_analysistest.bzl", "platform_target_test")
@@ -21,6 +21,33 @@ runtime_roots = rule(
     implementation = _runtime_roots_impl,
     doc = "Reports the output roots of each runtime.",
     attrs = {"runtimes": attr.label_list(doc = "Runtimes to report.", mandatory = True)},
+)
+
+def _symbolizer_roots_aspect_impl(target, ctx):
+    if ctx.rule.kind == "platform_transition_filegroup":
+        return [RuntimeRootsInfo(roots = [root for symbolizer in ctx.rule.attr.srcs for root in symbolizer[RuntimeRootsInfo].roots])]
+    return [RuntimeRootsInfo(roots = [
+        sorted({file.root.path: None for file in action.inputs.to_list() if file.extension == "a"}.keys())
+        for action in target.actions
+        if action.mnemonic == "InternalizeSymbolizerBitcode"
+    ])]
+
+_symbolizer_roots_aspect = aspect(
+    implementation = _symbolizer_roots_aspect_impl,
+    attr_aspects = ["srcs"],
+)
+
+def _symbolizer_roots_impl(ctx):
+    return [RuntimeRootsInfo(roots = [
+        root
+        for symbolizer in ctx.attr.symbolizers
+        for root in symbolizer[RuntimeRootsInfo].roots
+    ])]
+
+symbolizer_roots = rule(
+    implementation = _symbolizer_roots_impl,
+    doc = "Reports the output roots of the archives in each ASan symbolizer.",
+    attrs = {"symbolizers": attr.label_list(aspects = [_symbolizer_roots_aspect], doc = "Symbolizers to report.", mandatory = True)},
 )
 
 def _runtime_roots_test_impl(env, target):

@@ -1727,6 +1727,7 @@ name = "dx_audit"
 version = "0.0.0"
 dependencies = [
  "chrono",
+ "flate2",
  "globset",
  "jsonschema",
  "mvn_version",
@@ -1744,6 +1745,7 @@ dependencies = [
  "toml",
  "tracing",
  "url",
+ "yaml_serde",
 ]
 
 [[package]]

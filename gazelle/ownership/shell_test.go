@@ -1,8 +1,12 @@
 package ownership
 
 import (
+	"maps"
 	"slices"
 	"testing"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/language"
 
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
@@ -63,5 +67,20 @@ func TestScriptFolderReferences(t *testing.T) {
 				t.Errorf("scriptFolderReferences(%q) = %q, want %q", tc.script, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestProgramTargetsAreShellBinaries(t *testing.T) {
+	file, err := rule.LoadData("BUILD.bazel", "", []byte(`
+shell_binary(name = "run_bin", srcs = ["run.sh"])
+shell_binary(name = "notes_bin", srcs = ["notes.txt"])
+shell_test(name = "check_test", srcs = ["check_test.sh"])
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := programTargets(language.GenerateArgs{File: file}, kinds())
+	if want := map[string]string{"run.sh": ":run_bin"}; !maps.Equal(got, want) {
+		t.Errorf("programTargets = %v, want %v", got, want)
 	}
 }

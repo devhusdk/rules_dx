@@ -134,7 +134,9 @@ func (l *leftovers) splitShell(entries *common.Entries, claimants []common.Claim
 		}
 	}
 	for _, p := range kept {
-		l.targets[strings.TrimPrefix(p.Source, args.Rel+"/")] = ":" + p.Rule.Name()
+		if p.Rule.Kind() == shellBinaryKind {
+			l.targets[strings.TrimPrefix(p.Source, args.Rel+"/")] = ":" + p.Rule.Name()
+		}
 	}
 	for _, p := range kept {
 		source := strings.TrimPrefix(p.Source, args.Rel+"/")
@@ -154,10 +156,10 @@ func programTargets(args language.GenerateArgs, kinds map[string]rule.KindInfo) 
 		return targets
 	}
 	for _, r := range args.File.Rules {
-		if !slices.Contains(shellProgramKinds, r.Kind()) {
+		if r.Kind() != shellBinaryKind {
 			continue
 		}
-		if mains := common.BinaryMain(args.File, r); len(mains) == 1 {
+		if mains := common.BinaryMain(args.File, r); len(mains) == 1 && isShell(path.Base(mains[0])) {
 			targets[mains[0]] = ":" + r.Name()
 		}
 	}

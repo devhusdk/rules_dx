@@ -20,6 +20,7 @@ use dx_version_order::NugetVersion;
 use evaluate::{Evaluation, Evaluator, Item};
 use serde::Deserialize;
 use settings::{Finished, MSTEST, Settings};
+use xml::Element;
 
 const CONFIG: &str = "packages.config";
 const EXCLUDE: &str = "to leave out a folder, write `# dx:exclude` in its BUILD.bazel";
@@ -141,6 +142,29 @@ impl Found {
                 .frameworks
                 .entry(framework)
                 .or_insert_with(|| source.file.to_owned());
+        }
+    }
+
+    fn conditional(&mut self, file: &str, all: &[Evaluation], elements: &[Element]) {
+        let kept: BTreeSet<String> = all
+            .iter()
+            .flat_map(|evaluation| &evaluation.items.packages)
+            .map(|item| key(&item.identity))
+            .collect();
+        for element in elements {
+            let name = element.attribute("include");
+            if element.path.ends_with("/packagereference")
+                && !name.is_empty()
+                && !name.contains(['$', '@', '%', '*', ';'])
+                && !kept.contains(&key(name))
+            {
+                self.left(
+                    file,
+                    format!("the package {name}, which MSBuild leaves out on this machine"),
+                    "if a condition needs it elsewhere, add it and `select()` it in `deps`"
+                        .to_owned(),
+                );
+            }
         }
     }
 
@@ -412,6 +436,7 @@ pub fn import(dotnet: &Path, framework: &str, request: &Request) -> Result<Impor
                     let elements = xml::elements(&read(root, &file)?)
                         .map_err(|error| Error::new(format!("{file}: {error}")))?;
                     settings.project(root, &file, framework, &all, &elements);
+                    found.conditional(&file, &all, &elements);
                 }
             }
             Some(Err(error)) if is_old => found.left(

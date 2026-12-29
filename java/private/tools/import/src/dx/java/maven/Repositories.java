@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Iterator;
 import java.util.List;
 import java.util.NavigableMap;
 import java.util.TreeMap;
@@ -94,22 +95,47 @@ final class Repositories {
       return cached;
     }
     Path file = found.get(path);
-    final List<String> unusable = new ArrayList<>();
-    for (final String url : urls) {
-      if (file == null) {
-        try {
-          file = downloads.get(URI.create(url.endsWith("/") ? url + path : url + "/" + path));
-        } catch (IllegalArgumentException error) {
-          unusable.add(url);
-        }
+    if (file == null) {
+      file = fetched(urls, path);
+      if (file != null) {
+        found.put(path, file);
       }
     }
-    if (file != null) {
-      found.put(path, file);
-    } else if (!unusable.isEmpty()) {
+    return file;
+  }
+
+  private Path fetched(final Collection<String> urls, final String path) throws IOException {
+    final List<String> unusable = new ArrayList<>();
+    Unfetched unfetched = null;
+    Path file = null;
+    for (final Iterator<String> url = urls.iterator(); file == null && url.hasNext(); ) {
+      final String base = url.next();
+      try {
+        file = downloads.get(address(base, path));
+      } catch (IllegalArgumentException error) {
+        unusable.add(base);
+      } catch (Unfetched error) {
+        unfetched = error;
+      }
+    }
+    if (file == null) {
+      refuse(unfetched, unusable);
+    }
+    return file;
+  }
+
+  private static URI address(final String base, final String path) {
+    return URI.create(base.endsWith("/") ? base + path : base + "/" + path);
+  }
+
+  private static void refuse(final Unfetched unfetched, final List<String> unusable)
+      throws IOException {
+    if (unfetched != null) {
+      throw unfetched;
+    }
+    if (!unusable.isEmpty()) {
       throw new IOException(
           "the import cannot fetch from the repository " + String.join(", ", unusable));
     }
-    return file;
   }
 }

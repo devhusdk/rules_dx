@@ -4,6 +4,7 @@ use alloc::borrow::Cow;
 use core::str;
 use quick_xml::events::BytesStart;
 use quick_xml::events::attributes::Attribute;
+use quick_xml::name::QName;
 
 fn junit_error(detail: impl Into<String>) -> ReportError {
     ReportError::InvalidJunit {
@@ -165,18 +166,31 @@ fn normalize_document(text: &str) -> String {
 
     let mut writer = Writer::new(Cursor::new(Vec::with_capacity(text.len())));
     let mut changed = false;
+    let mut suites = 0usize;
 
     loop {
         match reader.read_event() {
             Ok(Event::Eof) => break,
+            Ok(Event::Start(err)) if is_suite(err.name()) && suites > 0 => {
+                suites += 1;
+                changed = true;
+            }
+            Ok(Event::End(err)) if is_suite(err.name()) && suites > 1 => {
+                suites -= 1;
+            }
+            Ok(Event::Empty(err)) if is_suite(err.name()) && suites > 0 => {
+                changed = true;
+            }
             Ok(Event::Start(err)) => match rewrite_attributes(&err) {
                 Ok(Some(elem)) => {
+                    suites += usize::from(is_suite(elem.name()));
                     changed = true;
                     if writer.write_event(Event::Start(elem)).is_err() {
                         return text.to_owned();
                     }
                 }
                 Ok(None) => {
+                    suites += usize::from(is_suite(err.name()));
                     if writer.write_event(Event::Start(err)).is_err() {
                         return text.to_owned();
                     }
@@ -198,6 +212,9 @@ fn normalize_document(text: &str) -> String {
                 Err(()) => return text.to_owned(),
             },
             Ok(event) => {
+                if matches!(&event, Event::End(err) if is_suite(err.name())) {
+                    suites = suites.saturating_sub(1);
+                }
                 if writer.write_event(event).is_err() {
                     return text.to_owned();
                 }
@@ -211,6 +228,10 @@ fn normalize_document(text: &str) -> String {
     }
     let bytes = writer.into_inner().into_inner();
     String::from_utf8(bytes).unwrap_or_else(|_| text.to_owned())
+}
+
+fn is_suite(name: QName<'_>) -> bool {
+    name.as_ref() == b"testsuite"
 }
 
 fn rewrite_attributes<'a>(err: &'a BytesStart<'_>) -> Result<Option<BytesStart<'static>>, ()> {
@@ -339,6 +360,15 @@ mod tests {
         ] {
             assert!(parse_test_xml(bad.as_bytes(), 0, 0).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn cases_of_nested_suites_are_counted() {
+        let xml = r#"<testsuites><testsuite name="File"><testsuite name="Data"><testsuite name="Set"/><testcase name="a"/><testcase name="b"><failure message="m"/></testcase></testsuite><testcase name="c"/></testsuite><testsuite name="Other"><testcase name="d"/></testsuite></testsuites>"#;
+        let cases = parse_test_xml(xml.as_bytes(), 0, 0).expect("nested suites");
+        let names: Vec<_> = cases.iter().map(|case| case.name.as_str()).collect();
+        assert_eq!(names, ["a", "b", "c", "d"]);
+        assert!(cases[1].failure.is_some());
     }
 
     #[test]

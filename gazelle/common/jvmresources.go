@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -47,7 +48,13 @@ func inResources(c *config.Config, rel string) bool {
 	return ok
 }
 
-func isTestSet(set string) bool { return set == testSourceSet || strings.HasSuffix(set, "Test") }
+func isTestSet(set string) bool {
+	if set == testSourceSet || strings.HasSuffix(set, "Test") {
+		return true
+	}
+	variant, found := strings.CutPrefix(set, testSourceSet)
+	return found && !strings.HasPrefix(set, testFixtures) && variant != "" && unicode.IsUpper(rune(variant[0]))
+}
 
 func holdsFile(c *config.Config, rel string, below, counts func(name string) bool) bool {
 	found := false

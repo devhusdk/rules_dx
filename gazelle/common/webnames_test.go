@@ -81,3 +81,17 @@ func TestCompiledFrom(t *testing.T) {
 		t.Errorf("CompiledFrom without typescript = %q, want none", got)
 	}
 }
+
+func TestScriptTestMoveTakesItsSnapshot(t *testing.T) {
+	root := t.TempDir()
+	dotFile(t, root, "web/__snapshots__/a.spec.ts.snap", "")
+	c := &config.Config{RepoRoot: root}
+	for file, want := range map[string]string{
+		"web/a.spec.ts": "git mv web/a.spec.ts web/a.test.ts && git mv web/__snapshots__/a.spec.ts.snap web/__snapshots__/a.test.ts.snap",
+		"web/b_test.ts": "git mv web/b_test.ts web/b.test.ts",
+	} {
+		if got := scriptTestMove(c, file); got != want {
+			t.Errorf("scriptTestMove(%q) = %q, want %q", file, got, want)
+		}
+	}
+}

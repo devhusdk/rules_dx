@@ -85,6 +85,22 @@ elixir_test(
     ],
 )
 
+genrule(
+    name = "generated_data",
+    testonly = True,
+    outs = ["test/generated.txt"],
+    cmd = "echo generated > $@",
+)
+
+elixir_test(
+    name = "generated_data_test",
+    srcs = [
+        "test/generated_data_test.exs",
+        "test/test_helper.exs",
+    ],
+    data = [":generated_data"],
+)
+
 erlang_test_erl_libs_test(
     name = "probe_test_erl_libs_test",
     roots = [

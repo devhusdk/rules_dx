@@ -1,0 +1,17 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//php:defs.bzl", "php_binary")
+
+php_binary(
+    name = "whisper_bin",
+    srcs = ["whisper.php"],
+    deps = [
+        "//src",
+        "//support",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

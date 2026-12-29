@@ -39,7 +39,7 @@ hosted_jars(
 dx_diagnostics_test(
     name = "diagnostics_test",
     data = [
-        "Clean.kt",
+        "src/main/kotlin/diagnostics/Clean.kt",
         "testdata/SyntaxError.kt",
         "testdata/TypeError.kt",
         "testdata/UncheckedCast.kt",
@@ -61,7 +61,7 @@ dx_diagnostics_test(
             "$(rootpath //kotlin/tests/fixtures/kotlin_app/grades:Stats.kt)",
             "$(rootpath //kotlin/tests/fixtures/kotlin_app/grades:Student.kt)",
         ]),
-        "DX_CLEAN": "$(rootpath Clean.kt)",
+        "DX_CLEAN": "$(rootpath src/main/kotlin/diagnostics/Clean.kt)",
         "DX_FORMAT": "$(rootpath testdata/Unformatted.kt)",
         "DX_GSON": "$(rootpath @maven//:com_google_code_gson_gson)",
         "DX_GUAVA": "$(rootpath @maven//:com_google_guava_guava)",
@@ -78,7 +78,7 @@ dx_diagnostics_test(
 kotlin_library(
     name = "diagnostics",
     testonly = True,
-    srcs = ["Clean.kt"],
+    srcs = ["src/main/kotlin/diagnostics/Clean.kt"],
 )
 
 filegroup(

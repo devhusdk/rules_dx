@@ -808,7 +808,7 @@ fn foreign_linters_in_turn(case: &Case, root_lang: &str, turns: &[&str]) -> Vec<
         let (package, langs) = if lang == root_lang {
             ("//:all".to_owned(), vec![root_lang])
         } else {
-            (format!("//{lang}:all"), vec![root_lang, lang])
+            (format!("//{lang}/..."), vec![root_lang, lang])
         };
         plan_checks(
             case,

@@ -8,7 +8,7 @@ package(default_testonly = True)
 java_library(
     name = "conformance",
     testonly = True,
-    srcs = ["Greet.java"],
+    srcs = ["src/main/java/conformance/Greet.java"],
 )
 
 java_library(
@@ -358,7 +358,7 @@ dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
-    covered_source = "Greet.java",
+    covered_source = "src/main/java/conformance/Greet.java",
     cross_runfile = "java",
     early_exit = {"subject": ":exit_platform_subject_test"},
     empty = {

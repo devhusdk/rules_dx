@@ -34,6 +34,7 @@ type ClassLangSpec struct {
 	LowerObjects   bool
 	Tests          *TestSpec
 	TestClass      bool
+	BenchKind      string
 	SbtFrameworks  []SbtFramework
 	Binary         bool
 	Binaries       *BinarySpec
@@ -61,7 +62,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if s.Projects != nil && s.Projects.circles != nil {
 		parse = s.Projects.circles.take
 	}
-	helpers := testHelpers{parse: parse, exts: s.Exts, named: s.TestNames, byContent: s.Dotnet, read: make(map[string]ParsedSource), absorbed: make(map[string]ParsedSource)}
+	helpers := testHelpers{parse: parse, exts: s.Exts, named: s.TestNames, byContent: s.Dotnet, benches: s.BenchKind != "", read: make(map[string]ParsedSource), absorbed: make(map[string]ParsedSource)}
 	compiled := s.Exts
 	if s.Projects.absorbs() {
 		compiled = append(slices.Clone(s.Exts), absorbedExt)
@@ -96,6 +97,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				r.SetPrivateAttr(allClassesKey, several)
 				return r, nil
 			}
+		}
+		if s.BenchKind != "" {
+			t.addBenchmarks(s.BenchKind)
 		}
 		tests = &t
 	}
@@ -342,6 +346,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			spec.Kinds[tests.Kind] = LibraryKindInfo()
 		}
 		spec.ExtraKinds = append(spec.ExtraKinds, tests.Kind)
+		if s.BenchKind != "" {
+			spec.Kinds[s.BenchKind] = LibraryKindInfo()
+			spec.ExtraKinds = append(spec.ExtraKinds, s.BenchKind)
+		}
 	}
 	if s.Binary {
 		spec.Kinds[s.MainRule] = rule.KindInfo{

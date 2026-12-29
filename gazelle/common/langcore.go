@@ -660,6 +660,7 @@ type ParsedSource struct {
 	Definitions []string
 	TestHelper  bool
 	TestCases   bool
+	Benchmarks  bool
 	TestClasses []string
 	Expects     bool
 

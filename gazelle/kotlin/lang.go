@@ -53,6 +53,7 @@ func NewLanguage() language.Language {
 			Name: TestTargetName,
 		},
 		TestClass: true,
+		BenchKind: "kotlin_bench",
 	})
 }
 

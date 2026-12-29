@@ -372,6 +372,14 @@ fn script_launchers(harness: &Harness, resolvers: &[&str]) {
     });
 }
 
+const PREPARING: &str = "preparing the lock tools with Bazel";
+
+fn lock_notes(err: &str) -> Vec<&str> {
+    let mut notes = dx_notes(err);
+    notes.retain(|note| *note != PREPARING);
+    notes
+}
+
 fn launcher_of(resolver: &str) -> String {
     dx_tool_resolve::join_under("/exec/root", &launcher_path(resolver))
         .to_string_lossy()
@@ -385,7 +393,7 @@ fn apply_runs_the_built_launcher_without_bazel_run() {
     let resolver = hub.resolver.as_deref().expect("resolver");
     script_launchers(&harness, &[resolver]);
     let (_, out, err) = harness.run(&["generate", "--apply"]);
-    assert_eq!(dx_notes(&err), Vec::<&str>::new(), "{out}");
+    assert_eq!(dx_notes(&err), [PREPARING], "{out}");
     let dir = harness.workspace.join("php").to_string_lossy().into_owned();
     let launcher = launcher_of(resolver);
     let builds = harness.build_argv.borrow();
@@ -455,7 +463,7 @@ fn apply_reports_a_broken_cargo_manifest_once_and_does_the_other_steps() {
         }
         let (code, out, err) = harness.run(&["generate", "--apply"]);
         assert_eq!(code, 1i32, "{name}: {out}{err}");
-        let (blaming, others): (Vec<_>, Vec<_>) = dx_notes(&err)
+        let (blaming, others): (Vec<_>, Vec<_>) = lock_notes(&err)
             .into_iter()
             .partition(|note| note.contains(blamed));
         assert_eq!(blaming.len(), 1, "{name}: {err}");
@@ -752,7 +760,7 @@ fn a_failed_batch_build_names_the_resolver_that_did_not_build() {
     let (code, out, err) = harness.run(&["generate", "--apply"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
-        dx_notes(&err),
+        lock_notes(&err),
         [format!(
             "lock of web not written: {broken} did not build: bazel exited 1"
         )]
@@ -838,7 +846,7 @@ fn a_resolver_that_breaks_fails_the_apply() {
     let (code, out, err) = harness.run(&["generate", "--apply"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
-        dx_notes(&err),
+        lock_notes(&err),
         [format!(
             "lock of web not written: {} exited 2",
             hub.resolver.as_deref().expect("resolver")
@@ -854,7 +862,7 @@ fn a_resolver_that_does_not_build_fails_the_apply() {
     let resolver = hub.resolver.as_deref().expect("resolver");
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
-        dx_notes(&err),
+        lock_notes(&err),
         [format!(
             "lock of web not written: {resolver} did not build: bazel exited 1"
         )]

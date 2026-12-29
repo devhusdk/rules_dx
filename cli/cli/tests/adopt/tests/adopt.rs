@@ -145,6 +145,28 @@ fn init_in_an_empty_dir() {
 }
 
 #[test]
+fn init_prints_one_patch_line_and_next_steps_after_generate() {
+    let (_guard, root, home) = setup("adopt-output-order");
+    let out = dx(&root, &home, &["init", "--apply"]);
+    assert_eq!(out.code, 0i32, "{}", out.stderr);
+    let lines: Vec<&str> = out.stderr.lines().collect();
+    assert!(
+        !lines.iter().any(|line| line.contains(".patch")),
+        "{}",
+        out.stderr
+    );
+    let patched = lines
+        .iter()
+        .position(|line| line.ends_with(" patch files to third_party/rules_dx/"))
+        .expect("one line for the patches");
+    let first_step = lines
+        .iter()
+        .position(|line| line.starts_with("next: "))
+        .expect("next steps");
+    assert!(patched < first_step, "{}", out.stderr);
+}
+
+#[test]
 fn init_lists_the_imports_that_generate_cannot_place() {
     let (_guard, root, home) = setup("adopt-unresolved");
     let env = [("DX_FAKE_UNRESOLVED", "Acme.Tools")];

@@ -595,6 +595,24 @@ pub(super) fn wire_pnpm_settings(
     }
 }
 
+fn written_lines(edits: &[dx_adopt::ModuleEdit]) -> Vec<String> {
+    let dir = format!("{}/", dx_adopt::user_patches::DIR);
+    let (patches, rest): (Vec<_>, Vec<_>) = edits.iter().partition(|edit| {
+        edit.path.starts_with(&dir)
+            && Path::new(&edit.path)
+                .extension()
+                .is_some_and(|extension| extension == "patch")
+    });
+    let mut lines: Vec<String> = rest
+        .iter()
+        .map(|edit| format!("wrote {}", edit.path))
+        .collect();
+    if !patches.is_empty() {
+        lines.push(format!("wrote {} patch files to {dir}", patches.len()));
+    }
+    lines
+}
+
 pub(super) fn wire_user_patches(
     workspace: &Path,
     apply: bool,
@@ -616,8 +634,8 @@ pub(super) fn wire_user_patches(
             wiring.failed(err, format!("rules_dx patches not wired: {error}"));
             return;
         }
-        for edit in &plan.edits {
-            wiring.info(err, format!("wrote {}", edit.path));
+        for line in written_lines(&plan.edits) {
+            wiring.info(err, line);
         }
     } else {
         for edit in &plan.edits {

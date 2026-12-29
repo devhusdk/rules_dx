@@ -122,6 +122,9 @@ pub(super) fn lock_sets(
     let mut resolvers: Vec<&str> = sets_2.iter().map(|set| set.resolver.as_str()).collect();
     resolvers.sort_unstable();
     resolvers.dedup();
+    if apply && !resolvers.is_empty() {
+        wiring.info(env.err, "preparing the lock tools with Bazel".to_owned());
+    }
     let readiness = lock_tools::ready(
         env.query_runner,
         env.runner,

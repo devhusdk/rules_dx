@@ -2268,7 +2268,7 @@ dx_pins.archive(
         "examples",
     ],
     patches = [
-        "//patches/rules_cuda:coverage_keep.patch",
+        "//patches/rules_cuda:llvm_coverage_keep.patch",
         "//patches/rules_cuda:toolchain_type_alias.patch",
         "//patches/rules_cuda:bazel_tools_bzl_srcs.patch",
         "//patches/rules_cuda:dlink_external_includes.patch",

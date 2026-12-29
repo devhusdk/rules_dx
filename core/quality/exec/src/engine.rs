@@ -1,5 +1,5 @@
 use crate::env_key;
-use crate::host::Host;
+use crate::host::{Call, Host};
 use crate::jacoco;
 use crate::oci;
 use crate::schema::{
@@ -26,6 +26,8 @@ use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+
+pub(crate) const TEMP_VARS: [&str; 3] = ["TMPDIR", "TEMP", "TMP"];
 
 pub(crate) const TIMEOUT: Duration = spawn::TIMEOUT;
 const NAMED_FILES: usize = 10;
@@ -753,7 +755,7 @@ impl Engine<'_> {
         let short_tmp = if uses_short_tmp(self.os, command.short_tmp) {
             let dir = ShortTmp::create().map_err(|err| failed(tool, format!("temp dir: {err}")))?;
             for pair in &mut env {
-                if ["TMPDIR", "TEMP", "TMP"].contains(&pair.0.to_string_lossy().as_ref()) {
+                if TEMP_VARS.contains(&pair.0.to_string_lossy().as_ref()) {
                     dir.path().as_os_str().clone_into(&mut pair.1);
                 }
             }
@@ -781,7 +783,15 @@ impl Engine<'_> {
         }
         let hosted = self
             .host
-            .map(|host| host.call(&os_argv, &cwd, time_limit(tool, self.timeout)))
+            .map(|host| {
+                host.call(&Call {
+                    argv: &os_argv,
+                    cwd: &cwd,
+                    env: &env,
+                    limit: time_limit(tool, self.timeout),
+                    serve: command.serve,
+                })
+            })
             .transpose()
             .map_err(|err| failed(tool, format!("host: {err}{}", on_files(root, files))))?
             .flatten();

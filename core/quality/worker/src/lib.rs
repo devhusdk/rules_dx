@@ -3,6 +3,7 @@ extern crate alloc;
 use alloc::sync::Arc;
 use dx_tool_sys::args::expand_arguments;
 use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};
 use std::panic::catch_unwind;
 use std::sync::Mutex;
@@ -13,15 +14,35 @@ mod tests;
 
 const PERSISTENT: &str = "--persistent_worker";
 
-pub type Handler = fn(&[String]) -> Result<(), String>;
+pub type Inputs = BTreeMap<String, String>;
 
-fn handle(handler: Handler, args: &[String]) -> Result<(), String> {
-    handler(&expand_arguments(args)?)
+pub type Handler = fn(&[String], Option<&Inputs>) -> Result<(), String>;
+
+fn handle(handler: Handler, args: &[String], inputs: Option<&Inputs>) -> Result<(), String> {
+    handler(&expand_arguments(args)?, inputs)
 }
 
-fn handle_without_unwinding(handler: Handler, args: &[String]) -> Result<(), String> {
-    catch_unwind(|| handle(handler, args))
+fn handle_without_unwinding(
+    handler: Handler,
+    args: &[String],
+    inputs: &Inputs,
+) -> Result<(), String> {
+    catch_unwind(|| handle(handler, args, Some(inputs)))
         .unwrap_or_else(|_panic| Err("the worker request panicked; see the worker log".to_owned()))
+}
+
+fn inputs_of(request: &Value) -> Inputs {
+    request
+        .get("inputs")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|input| {
+            let path = input.get("path")?.as_str()?;
+            let digest = input.get("digest")?.as_str()?;
+            Some((path.to_owned(), digest.to_owned()))
+        })
+        .collect()
 }
 
 fn respond(handler: Handler, request: &Value) -> Value {
@@ -40,7 +61,7 @@ fn respond(handler: Handler, request: &Value) -> Value {
                 .collect()
         })
         .unwrap_or_default();
-    let (code, output) = match handle_without_unwinding(handler, &arguments) {
+    let (code, output) = match handle_without_unwinding(handler, &arguments, &inputs_of(request)) {
         Ok(()) => (0i32, String::new()),
         Err(message) => (1i32, format!("{message}\n")),
     };
@@ -102,7 +123,7 @@ pub fn main_with(name: &str, handler: Handler, args: &[String]) -> i32 {
     let result = if args.iter().any(|arg| arg == PERSISTENT) {
         serve(handler, io::stdin().lock(), io::stdout()).map_err(|err| err.to_string())
     } else {
-        handle(handler, args)
+        handle(handler, args, None)
     };
     match result {
         Ok(()) => 0,

@@ -192,12 +192,7 @@ fn widest_of_one_tool<'a>(
         })
 }
 
-fn defer(
-    producers: &mut [Producer],
-    path: &str,
-    applied: [u8; 32],
-    digests: &[(usize, [u8; 32])],
-) {
+fn defer(producers: &mut [Producer], path: &str, applied: [u8; 32], digests: &[(usize, [u8; 32])]) {
     for (index, held) in digests {
         if *held != applied
             && let Some(producer) = producers.get_mut(*index)
@@ -621,7 +616,10 @@ mod tests {
                         .iter()
                         .find_map(|change| apply_to_bytes(source.as_bytes(), &change.edits));
                     assert_eq!(applied.as_deref(), Some(&b"Uno\ntwo\n"[..]));
-                    assert_eq!(out.digests.get("a.py").copied(), Some(dx_digest::blake3(b"Uno\ntwo\n")));
+                    assert_eq!(
+                        out.digests.get("a.py").copied(),
+                        Some(dx_digest::blake3(b"Uno\ntwo\n"))
+                    );
                     assert_eq!(out.terminal.len(), 1);
                 }
             }

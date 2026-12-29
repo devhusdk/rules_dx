@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_d)
+Upstream: bazel-contrib/rules_d#307
 Why: `Dcompile` is path mapped, so configurations that differ only in their output directory share one compile. The compiler got every make variable as an environment variable, among them `BINDIR` and `GENDIR`, and reads none of them. A target that imports generated sources, such as one with a `d_proto_library`, stays unmapped, because its import directory is a string in the output tree. `//d/tests:d_library_path_mapping_test` and `d_binary_path_mapping_test` check the command line and the environment
 --- a/d/private/rules/binary.bzl
 +++ b/d/private/rules/binary.bzl

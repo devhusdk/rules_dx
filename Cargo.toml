@@ -85,6 +85,7 @@ members = [
   "cli/ecosystems",
   "cli/env",
   "cli/env_plan",
+  "cli/env_vars",
   "cli/error",
   "cli/exec_adopt",
   "cli/exec_audit",

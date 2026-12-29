@@ -75,6 +75,12 @@ copy_file(
 )
 
 copy_file(
+    name = "settings_page",
+    src = "//cli/cli:settings.md",
+    out = "settings.md",
+)
+
+copy_file(
     name = "error_codes",
     src = "//cli/cli:error-codes.md",
     out = "error-codes.md",

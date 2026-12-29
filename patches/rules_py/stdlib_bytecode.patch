@@ -1,4 +1,4 @@
-Upstream: held (aspect-build/rules_py)
+Upstream: aspect-build/rules_py#1821
 Why: Python compiled the standard library again in every action and test, because the fetched interpreter holds no bytecode and a sandbox cannot write it. `python_interpreter` takes `bytecode_compilers`, an interpreter of the same version per host, and compiles the standard library once in the repository rule to unchecked-hash `.pyc` files that are the same on every host. It leaves out the bundled pip, which no target uses, so the number of interpreter files stays level. rules_dx sets the attribute itself; upstream's `interpreters.configure(stdlib_bytecode = True)` sets it for the interpreters of rules_py's own extension. `//patches/rules_py/tests:stdlib_bytecode_test` checks that the bytecode does not depend on the modules the compiler loaded
 diff --git a/docs/interpreter.md b/docs/interpreter.md
 index fc9f9376..90fddbf3 100644

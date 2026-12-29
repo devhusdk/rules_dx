@@ -1,4 +1,4 @@
-Upstream: held (aspect-build/rules_jest)
+Upstream: aspect-build/rules_jest#388
 Why: The coverage manifest of `jest_test` lists the sources of the libraries in `data`, as `js_test` does. Bazel drops each record of a source that the manifest does not list, so the report was empty
 diff --git a/jest/private/jest_test.bzl b/jest/private/jest_test.bzl
 --- a/jest/private/jest_test.bzl

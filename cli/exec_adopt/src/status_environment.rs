@@ -110,7 +110,7 @@ fn ca_check(env: EnvGet<'_>) -> StatusCheck {
 }
 
 fn disk_check(workspace: &Path, host: &Environment<'_>) -> Option<StatusCheck> {
-    let below = disk::warn_below((host.env)(disk::WARN_BELOW_ENV).as_deref());
+    let below = disk::warn_below((host.env)(dx_env_vars::DISK_WARN_BELOW_BYTES).as_deref());
     let (path, free) = disk::tightest(host.free_bytes, workspace, host.startup_options)?;
     let status = if free < below { "warn" } else { "ok" };
     Some(check(
@@ -217,7 +217,7 @@ mod tests {
     fn disk_space_is_compared_with_the_configured_limit() {
         let workspace = Path::new("/ws");
         for (limit, want) in [("1024", "ok"), ("99999999999999", "warn")] {
-            let vars = [(disk::WARN_BELOW_ENV, limit)];
+            let vars = [(dx_env_vars::DISK_WARN_BELOW_BYTES, limit)];
             let checks = observed(workspace, &vars, OsStr::new(""), Os::Linux);
             assert_eq!(status_of(&checks, "disk"), want, "{limit}");
         }

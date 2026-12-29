@@ -9,8 +9,6 @@ pub const BAZEL_LOCAL_ENVIRONMENT_EXIT: i32 = 36;
 
 pub(crate) const WARN_BELOW_BYTES: u64 = 20u64 << 30u32;
 
-pub const WARN_BELOW_ENV: &str = "DX_DISK_WARN_BELOW_BYTES";
-
 fn configured_temp_dir() -> Option<PathBuf> {
     temp_dir_for(Os::host(), env::var_os("TMPDIR"))
 }

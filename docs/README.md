@@ -27,7 +27,7 @@ Read these in order:
 
 ## Reference
 
-- [Command flags](https://devhusdk.github.io/rules_dx/docs/command-flags.html) and [error codes](https://devhusdk.github.io/rules_dx/docs/error-codes.html)
+- [Settings](https://devhusdk.github.io/rules_dx/docs/settings.html), [command flags](https://devhusdk.github.io/rules_dx/docs/command-flags.html) and [error codes](https://devhusdk.github.io/rules_dx/docs/error-codes.html)
 - [Support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html), [supported surface](https://devhusdk.github.io/rules_dx/docs/supported-surface.html), [quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html) and [Bazel preset](https://devhusdk.github.io/rules_dx/docs/bazel-preset.html)
 - [Examples](https://github.com/devhusdk/rules_dx/blob/main/examples/README.md)
 - [Docs site](https://devhusdk.github.io/rules_dx/)

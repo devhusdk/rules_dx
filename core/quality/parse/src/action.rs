@@ -203,7 +203,7 @@ fn without_scratch_roots(text: &str, roots: &[String]) -> String {
 #[inline]
 #[must_use]
 pub fn parse_cli(args: &[String]) -> i32 {
-    quality_worker::main_with("quality_parse", parse_args, args)
+    quality_worker::main_with("quality_parse", |args, _inputs| parse_args(args), args)
 }
 
 #[inline]

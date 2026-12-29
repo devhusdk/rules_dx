@@ -274,6 +274,15 @@ def javascript_vite_build(name, srcs, config, node_modules, package_json = None,
 
 _TYPES_STEPS = {step["package"]: step for lang in LANGS.values() for step in lang.get("types_steps", [])}
 
+def _dx_types_files_impl(ctx):
+    built = {file.basename: file for file in ctx.files.src}
+    return [DefaultInfo(files = depset([built[output] for output in ctx.attr.outputs]))]
+
+_dx_types_files = rule(
+    implementation = _dx_types_files_impl,
+    attrs = {"outputs": attr.string_list(), "src": attr.label()},
+)
+
 def javascript_framework_types(name, framework, data, node_modules, packages = [], visibility = None, tags = [], testonly = None, target_compatible_with = None):
     """Runs the command of the framework, an npm package, that writes its generated types into directories of this package."""
     step = _TYPES_STEPS.get(framework)
@@ -284,8 +293,26 @@ def javascript_framework_types(name, framework, data, node_modules, packages = [
     if "tsconfig" in step:
         command["base"] = name + ".tsconfig.json"
         files = [command["base"]]
-    tool = _dx_framework_tool(name, tags, testonly)
-    _dx_framework_run(name, "types", step["outs"], data, shell.quote(json.encode(command)).replace("$", "$$"), node_modules, [framework] + [package for package in packages if package != framework], "Types", None, None, [], visibility, tags, testonly, target_compatible_with, tool, out_files = files)
+    scopes = step.get("scopes", {})
+    run = name + "_run" if scopes else name
+    outs = list(step["outs"])
+    selected = {}
+    if scopes:
+        command["index"] = name + ".app"
+        command["scopes"] = {}
+        selected[name] = step["outs"] + [command["index"]] + files
+        outs.append(command["index"])
+    for scope, settings in scopes.items():
+        index = name + "." + scope
+        base = index + ".tsconfig.json"
+        command["scopes"][scope] = settings | {"base": base, "index": index}
+        outs.append(index)
+        files.append(base)
+        selected[name + "_" + scope] = step["outs"] + [index, base]
+    tool = _dx_framework_tool(run, tags, testonly)
+    _dx_framework_run(run, "types", outs, data, shell.quote(json.encode(command)).replace("$", "$$"), node_modules, [framework] + [package for package in packages if package != framework], "Types", None, None, [], visibility, tags, testonly, target_compatible_with, tool, out_files = files)
+    for target, outputs in selected.items():
+        _dx_types_files(name = target, src = ":" + run, outputs = outputs, visibility = visibility, tags = tags, testonly = testonly, target_compatible_with = target_compatible_with)
 
 def javascript_types_sources(name, data, visibility = None, tags = [], testonly = None):
     """Gives the files of one package to the targets of another: to a javascript_framework_types above it, or to the scripts that import them."""

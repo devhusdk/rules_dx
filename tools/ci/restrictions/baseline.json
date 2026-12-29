@@ -224,8 +224,6 @@
 	"tools/docs/swift/fixture",
 	"tools/platforms/protoc",
 	"tools/prebuilt",
-	"tools/quality/call_count",
-	"tools/quality/check_scale",
 	"tools/testing",
 	"tools/testing/hermetic",
 	"tools/visibility",

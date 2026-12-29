@@ -33,6 +33,7 @@ func Parse(content []byte) common.ParsedSource {
 	src.TestCases = common.HasTestCases(tree, "superclass")
 	src.Benchmarks = common.HasBenchmarks(tree, src.Imports)
 	src.TestClasses = testClasses(tree)
+	src.Scans = common.SpringScans(tree, pkg, src.Imports)
 	src.TestHelper = onlyAbstract(tree) || src.OnlyProgram()
 	src.Definitions = definitions(tree)
 	return src

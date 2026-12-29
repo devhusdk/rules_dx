@@ -38,6 +38,8 @@ const BUILT_FROM_HERE: [&str; 14] = [
     "@dx_workspace",
 ];
 
+const DISPATCH_INPUT_BYTES: usize = 60_000;
+
 const READ_BY_MODULE_EXTENSIONS: [&str; 3] = ["MODULE.bazel", "lang.json", "pins.json"];
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -230,11 +232,58 @@ impl Graph {
 
 #[inline]
 pub fn since(base: &str) -> Result<(Affected, usize), String> {
-    let (present, deleted): (Vec<String>, Vec<String>) = changed_files(base)?
+    let changed = changed_files(base)?;
+    Ok((affected_by(&read_graph()?, &changed)?, changed.len()))
+}
+
+#[inline]
+pub fn since_each<const N: usize>(bases: [&str; N]) -> Result<[Affected; N], String> {
+    let graph = read_graph()?;
+    let mut found: [Affected; N] = std::array::from_fn(|_| Affected::default());
+    for (affected, base) in found.iter_mut().zip(bases) {
+        *affected = affected_by(&graph, &changed_files(base)?)?;
+    }
+    Ok(found)
+}
+
+#[inline]
+#[must_use]
+pub fn retest<'a>(ours: &'a Affected, theirs: &'a Affected) -> (BTreeSet<&'a str>, bool) {
+    let (ours_known, theirs_known) = (ours.unfollowed.is_empty(), theirs.unfollowed.is_empty());
+    let tests: BTreeSet<&str> = match (ours_known, theirs_known) {
+        (true, true) => ours
+            .tests
+            .intersection(&theirs.tests)
+            .map(String::as_str)
+            .collect(),
+        (false, true) => theirs.tests.iter().map(String::as_str).collect(),
+        (_, false) => ours.tests.iter().map(String::as_str).collect(),
+    };
+    (tests, !ours_known && !theirs_known)
+}
+
+#[inline]
+#[must_use]
+pub fn scope(patterns: &[&str]) -> String {
+    let exact = patterns.join(" ");
+    if exact.len() <= DISPATCH_INPUT_BYTES {
+        return exact;
+    }
+    patterns
+        .iter()
+        .map(|&pattern| folder_of(pattern))
+        .collect::<BTreeSet<_>>()
         .into_iter()
-        .partition(|path| Path::new(path).symlink_metadata().is_ok());
-    let affected = select(&read_graph()?, &present, &deleted)?;
-    Ok((affected, present.len().saturating_add(deleted.len())))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn folder_of(pattern: &str) -> String {
+    let package = package_of(pattern).trim_start_matches("//");
+    match package.split('/').next() {
+        Some(folder) if !folder.is_empty() => format!("//{folder}/..."),
+        _ => pattern.to_owned(),
+    }
 }
 
 #[inline]
@@ -281,6 +330,14 @@ pub fn select(query: &str, present: &[String], deleted: &[String]) -> Result<Aff
         .filter(|label| graph.tests.contains(label))
         .collect();
     Ok(affected)
+}
+
+fn affected_by(graph: &str, changed: &[String]) -> Result<Affected, String> {
+    let (present, deleted): (Vec<String>, Vec<String>) = changed
+        .iter()
+        .cloned()
+        .partition(|path| Path::new(path).symlink_metadata().is_ok());
+    select(graph, &present, &deleted)
 }
 
 fn build_file_package(label: &str) -> Option<&str> {

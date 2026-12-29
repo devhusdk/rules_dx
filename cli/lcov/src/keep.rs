@@ -9,7 +9,11 @@ pub fn keep_sources(lcov: &str, sources: &[&str]) -> String {
             let found = sources.iter().find(|src| path == **src).or_else(|| {
                 sources
                     .iter()
-                    .filter(|src| path.ends_with(&format!("/{src}")))
+                    .filter(|src| {
+                        path.strip_suffix(**src)
+                            .and_then(|prefix| prefix.strip_suffix('/'))
+                            .is_some_and(|prefix| !in_external_repository(prefix))
+                    })
                     .max_by_key(|src| src.len())
             });
             keep = found.is_some();
@@ -26,6 +30,16 @@ pub fn keep_sources(lcov: &str, sources: &[&str]) -> String {
         }
     }
     out
+}
+
+fn in_external_repository(prefix: &str) -> bool {
+    let mut parts = prefix.split('/').peekable();
+    while let Some(part) = parts.next() {
+        if part == "external" && parts.peek().is_some_and(|name| name.contains('+')) {
+            return true;
+        }
+    }
+    false
 }
 
 #[cfg(test)]

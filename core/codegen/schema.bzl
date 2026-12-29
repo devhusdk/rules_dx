@@ -5,7 +5,7 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core:stage.bzl", "check_schema_imports", "check_schema_outputs")
 load("//core:wrapper.bzl", "dx_quality_sources")
-load(":codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_tree_file")
+load(":codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_file", "codegen_library_providers", "codegen_tree_file")
 
 visibility(["//avro/private", "//capnproto/private", "//flatbuffers/private", "//thrift/private", "//tools/testing"])
 
@@ -95,8 +95,8 @@ def schema_cc_aspect(info, generate, attrs, runtime = None, copts = []):
         toolchains = use_cc_toolchain() if runtime else [],
     )
 
-def schema_cc_library(kind, info, cc_aspect, runtime, doc, attrs = {}, header = None, staged = True):
-    """Rule merging the C++ that cc_aspect generated for its deps with the runtime; staged tells whether info has the import paths of stage_schemas; header(import path) names the header of a schema when the generated code includes it without its directory."""
+def schema_cc_library(kind, info, cc_aspect, runtime, doc, attrs = {}, header = None, staged = True, plan_prefix = None):
+    """Rule merging the C++ that cc_aspect generated for its deps with the runtime; staged tells whether info has the import paths of stage_schemas; header(import path) names the header of a schema when the generated code includes it without its directory; plan_prefix(ctx.attr) goes before the include path in the dx sync projection of a variant that generates other content at the same include paths."""
 
     def _impl(ctx):
         schemas = [dep[info] for dep in ctx.attr.deps]
@@ -106,7 +106,8 @@ def schema_cc_library(kind, info, cc_aspect, runtime, doc, attrs = {}, header = 
             check_schema_outputs(ctx, kind, schemas, header)
         aspect_infos = [dep[SchemaCcInfo] for dep in ctx.attr.deps]
         generated = [f for aspect_info in aspect_infos for f in aspect_info.generated]
-        plan_files = {f.path: f for f in [codegen_tree_file(g) for g in generated]}
+        prefix = plan_prefix(ctx.attr) if plan_prefix else ""
+        plan_files = {f.path: codegen_library_file(f.file, prefix + f.path) for f in [codegen_tree_file(g) for g in generated]}
         return [
             DefaultInfo(files = depset(generated)),
             cc_common.merge_cc_infos(

@@ -63,7 +63,12 @@ Text prints `Running sync for <roots>`, then `dx sync: selected setup <setup> <p
 
 dx generates source for these pairs: protobuf/rust, flatbuffers/cpp, flatbuffers/rust, flatbuffers/java, capnp/cpp, capnp/rust, capnp/java, thrift/cpp, thrift/rust, thrift/java, avro/cpp, avro/java, openapi/typescript, openapi/go, openapi/python and openapi/rust.
 
-Each generated file lands at `gen/` plus its schema path (or file name when a rule makes one file). Set `codegen_path` on the library to use another directory than `gen`. `rust_proto_library` lands `<name>.lib.rs` under the `protobuf_library` package and has no `codegen_path`.
+Each generated file lands at `gen/` plus its schema path, or its file name when a rule makes one file. These libraries use their own directory:
+
+- A Rust library of a thrift, capnp or flatbuffers schema: `gen/<package>/<name>_generated_<kind>_rs/`. The kind is `thrift`, `capnp` or `fbs`.
+- A `flatbuffers_cc_library` with `gen_object_api = True`: `gen/object_api/`.
+
+Set `codegen_path` on the library to use another directory than `gen`. `rust_proto_library` lands `<name>.lib.rs` under the `protobuf_library` package and has no `codegen_path`.
 
 ### Rust protobuf and gRPC
 

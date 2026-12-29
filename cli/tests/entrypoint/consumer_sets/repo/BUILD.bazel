@@ -94,7 +94,7 @@ DISTRIBUTIONS
   Text-CSV-2.06
     pathname: I/IS/ISHIGAKI/Text-CSV-2.06.tar.gz
 EOF
-echo '{"packages": [{"name": "Text-CSV", "archives": [{"strip_prefix": "Text-CSV-2.06"}]}]}' > "$(execpath sets_ok/perl/cpan.lock.json)"
+echo '{"packages": [{"name": "Text-CSV", "version": "2.06", "archives": [{"sha256": "0000000000000000000000000000000000000000000000000000000000000000", "strip_prefix": "Text-CSV-2.06", "urls": ["https://cpan.metacpan.org/authors/id/I/IS/ISHIGAKI/Text-CSV-2.06.tar.gz"]}]}]}' > "$(execpath sets_ok/perl/cpan.lock.json)"
 echo 'import PackageDescription' > "$(execpath sets_ok/apps/swift/Package.swift)"
 echo '{"pins": [], "version": 3}' > "$(execpath sets_ok/apps/swift/Package.resolved)"
 echo '{}' > "$(execpath sets_ok/apps/swift/swiftpm.lock.json)"

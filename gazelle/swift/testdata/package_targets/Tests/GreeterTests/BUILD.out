@@ -7,11 +7,12 @@ swift_test(
         "GreeterTests.swift",
         "Support/Helper.swift",
     ],
-    data = glob(
+    copied_resources = ["Fixtures"],
+    language_mode = "5",
+    resources = glob(
         ["Fixtures/**"],
         allow_empty = True,
     ),
-    language_mode = "5",
     deps = [
         "//Common/Code",
         "//Sources/Greeter",

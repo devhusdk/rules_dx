@@ -20,6 +20,7 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//swift/private:library.bzl", _swift_source_library = "swift_source_library")
 load("//swift/private:module_name.bzl", "check_swift_module_names", "swift_module_name", "swift_modules_aspect")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
+load("//swift/private:resources.bzl", "swift_resource_kwargs")
 load("//swift/private:source_specs.bzl", "SWIFT_AND_C_SOURCE_SPECS", "SWIFT_SOURCE_SPECS")
 load("//swift/private/platforms:settings.bzl", "SWIFT_PLATFORM_SETTINGS", "swift_linux_platforms", "swift_platform_settings")
 load("//swift/private/platforms:support.bzl", "SWIFT_COMPATIBLE_WITH", "SWIFT_FUZZ_COMPATIBLE_WITH")
@@ -199,9 +200,11 @@ def swift_library(name, srcs = None, visibility = None, **kwargs):
     """Wraps swift_library and builds it with the pinned Swift."""
     kwargs = swift_kwargs(kwargs)
     kwargs["module_name"] = kwargs.get("module_name") or swift_module_name(name)
+    written = srcs
+    srcs, kwargs = swift_resource_kwargs(name, srcs, kwargs)
     upstream_kwargs = _swift_upstream_kwargs(kwargs)
     kwargs.pop("language_mode", None)
-    _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs, checks = swift_library_checks(kwargs.get("hdrs")), outputs = {"docs": swift_library_docs})
+    _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs, checks = swift_library_checks(kwargs.get("hdrs")), outputs = {"docs": swift_library_docs}, quality_srcs = written)
 
 _LANGUAGE_MODES = {
     "4": struct(copts = ["-swift-version", "4"], features = []),
@@ -250,20 +253,21 @@ _FUZZ_COPTS = ["-sanitize=fuzzer,address"]
 
 _WINDOWS_FUZZ_COPTS = ["-Xfrontend", "-sanitize=fuzzer"]
 
-def _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs, checks = None, outputs = None):
+def _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs, checks = None, outputs = None, quality_srcs = None):
     upstream_kwargs = dx_append_flags(upstream_kwargs, "copts", select({
         Label("//swift/private:fuzz_windows_libfuzzer"): _WINDOWS_FUZZ_COPTS,
         Label("//swift/private:fuzz_windows"): [],
         Label("//swift/private:fuzz"): _FUZZ_COPTS,
         "//conditions:default": [],
     }))
-    dx_wrap(name, _swift_library, _swift_library_forward, srcs, checks = checks, outputs = outputs, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = srcs or [], extra_forward_kwargs = {"hdrs": kwargs.get("hdrs"), "swift_platforms": swift_linux_platforms()}, **kwargs)
+    dx_wrap(name, _swift_library, _swift_library_forward, srcs, checks = checks, outputs = outputs, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = (quality_srcs if quality_srcs != None else srcs) or [], extra_forward_kwargs = {"hdrs": kwargs.get("hdrs"), "swift_platforms": swift_linux_platforms()}, **kwargs)
 
 def _declare_binary(name, forward_rule, srcs, visibility, kwargs):
-    kwargs = swift_kwargs(kwargs)
+    written = srcs or []
+    srcs, kwargs = swift_resource_kwargs(name, srcs, swift_kwargs(kwargs))
     upstream_kwargs = _swift_coverage_kwargs(kwargs)
     kwargs.pop("language_mode", None)
-    dx_wrap_binary(name, _swift_binary, forward_rule, srcs, checks = SWIFT_CHECKS, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = srcs or [], extra_forward_kwargs = _swift_forward_kwargs(), **kwargs)
+    dx_wrap_binary(name, _swift_binary, forward_rule, srcs, checks = SWIFT_CHECKS, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = written, extra_forward_kwargs = _swift_forward_kwargs(), **kwargs)
 
 def swift_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Wraps swift_binary and builds it with the pinned Swift."""
@@ -306,10 +310,11 @@ def _swift_coverage_kwargs(kwargs):
 
 def swift_test(name, *, srcs = None, visibility = None, **kwargs):
     """Wraps swift_test and builds it with the pinned Swift."""
-    kwargs = swift_kwargs(kwargs)
+    written = srcs or []
+    srcs, kwargs = swift_resource_kwargs(name, srcs, swift_kwargs(kwargs))
     upstream_kwargs = _swift_coverage_kwargs(kwargs)
     kwargs.pop("language_mode", None)
-    dx_wrap_test(name, _swift_test, _swift_forward_test, srcs, checks = SWIFT_CHECKS, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = srcs or [], extra_forward_kwargs = _swift_runtime_kwargs(kwargs), **kwargs)
+    dx_wrap_test(name, _swift_test, _swift_forward_test, srcs, checks = SWIFT_CHECKS, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = written, extra_forward_kwargs = _swift_runtime_kwargs(kwargs), **kwargs)
 
 def swift_fuzz_test(name, *, srcs = None, visibility = None, tags = None, copts = None, linkopts = None, **kwargs):
     """A libFuzzer binary with AddressSanitizer, which Windows leaves out, plus a `<name>_run` runner for `dx fuzz`."""

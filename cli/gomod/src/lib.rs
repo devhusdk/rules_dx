@@ -481,6 +481,14 @@ pub fn parse_work(text: &str) -> Result<Vec<String>, String> {
     Ok(folders)
 }
 
+#[inline]
+pub fn parse_work_replaces(text: &str) -> Result<bool, String> {
+    Ok(syntax(text)?
+        .statements
+        .iter()
+        .any(|statement| statement.verb == "replace"))
+}
+
 fn read_mod(text: &str) -> Result<GoModFile, String> {
     let mut file = GoModFile::default();
     let mut seen = BTreeSet::new();

@@ -73,7 +73,7 @@ final class Processors {
             .anyMatch(configuration -> Objects.equals(text(configuration, "proc"), "none"));
   }
 
-  private static Stream<Xpp3Dom> compiler(final Model model) {
+  static Stream<Xpp3Dom> compiler(final Model model) {
     if (model.getBuild() == null) {
       return Stream.empty();
     }
@@ -82,7 +82,7 @@ final class Processors {
         .flatMap(Processors::configurations);
   }
 
-  private static Stream<Xpp3Dom> configurations(final Plugin plugin) {
+  static Stream<Xpp3Dom> configurations(final Plugin plugin) {
     return Stream.concat(
             Stream.of(plugin.getConfiguration()),
             plugin.getExecutions().stream().map(PluginExecution::getConfiguration))

@@ -87,7 +87,7 @@ csharp_proto_srcs = rule(
 )
 
 def csharp_proto_library(name, proto, deps = None, services = None, visibility = None, **kwargs):
-    """Compiles a proto_library to C# with protoc; deps should hold Google.Protobuf, and Grpc.Core.Api with services, the protos that declare one; proto can be in any package."""
+    """Compiles a proto_library to C# with protoc; deps should hold Google.Protobuf, and Grpc.Core.Api with services, the protos that declare one, and dependents get them too; proto can be in any package."""
     csharp_proto_srcs(
         name = name + "_srcs",
         proto = proto,
@@ -101,6 +101,7 @@ def csharp_proto_library(name, proto, deps = None, services = None, visibility =
         name = name,
         srcs = [":" + name + "_srcs"],
         deps = deps,
+        exports = deps,
         visibility = visibility,
         **kwargs,
     )

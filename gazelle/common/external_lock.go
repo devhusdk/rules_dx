@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -142,6 +143,7 @@ type lockManifest struct {
 	provides  map[string][]string
 	functions map[string][]string
 	named     map[string]string
+	carriers  map[string][]string
 	empty     map[string]bool
 	products  map[string]map[string][]string
 	listed    map[string]bool
@@ -174,6 +176,7 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 			Packages  []struct {
 				Name     string   `json:"name"`
 				Provides []string `json:"provides"`
+				Deps     []string `json:"deps"`
 				Extra    struct {
 					ComposerFunctions []string            `json:"composer_functions"`
 					SwiftProducts     map[string][]string `json:"swift_products"`
@@ -219,6 +222,11 @@ func parseLockManifest(entry lockRegistryEntry) func([]byte, string) (externalMa
 			}
 		}
 		if m.ignoresCase() {
+			deps := map[string][]string{}
+			for _, p := range lock.Packages {
+				deps[m.key(p.Name)] = p.Deps
+			}
+			m.carriers = m.carried(deps)
 			for _, p := range lock.Packages {
 				m.named[m.key(p.Name)] = m.key(p.Name)
 			}
@@ -286,7 +294,39 @@ func (m *lockManifest) Providers(repo, name string) []label.Label {
 	if !m.ignoresCase() {
 		return nil
 	}
-	return m.labels(repo, name, m.provides[m.key(name)])
+	return m.labels(repo, name, slices.Concat(m.provides[m.key(name)], m.carriers[m.key(name)]))
+}
+
+func (m *lockManifest) carried(deps map[string][]string) map[string][]string {
+	provided := map[string][]string{}
+	for imp, pkgs := range m.provides {
+		for _, pkg := range pkgs {
+			provided[pkg] = append(provided[pkg], imp)
+		}
+	}
+	carried := map[string][]string{}
+	for _, pkg := range slices.Sorted(maps.Keys(deps)) {
+		if !m.empty[pkg] {
+			continue
+		}
+		seen := map[string]bool{pkg: true}
+		queue := slices.Clone(deps[pkg])
+		for len(queue) > 0 {
+			dep := m.key(queue[0])
+			queue = queue[1:]
+			if seen[dep] {
+				continue
+			}
+			seen[dep] = true
+			for _, imp := range provided[dep] {
+				if !slices.Contains(carried[imp], pkg) {
+					carried[imp] = append(carried[imp], pkg)
+				}
+			}
+			queue = append(queue, deps[dep]...)
+		}
+	}
+	return carried
 }
 
 func (m *lockManifest) Covering(repo, name string) []label.Label {

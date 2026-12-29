@@ -1,8 +1,8 @@
 use super::{advisories, advisory, packages};
 use crate::vuln::{
     LockedPackage, PackageSource, Unassessed, VersionScope, VulnFinding, canonical_severity,
-    exact_scope, fixes_advisory, match_packages, normalize_level, parse_snapshot, version_affected,
-    version_assess,
+    exact_scope, fixes_advisory, match_packages, normalize_level, package_identity, parse_snapshot,
+    version_affected, version_assess,
 };
 
 #[test]
@@ -276,4 +276,12 @@ fn an_update_fixes_an_advisory_that_affects_only_the_current_version() {
     assert!(!fixes_advisory(&advisories, "serde", "1.0.200", "1.0.201"));
     assert!(!fixes_advisory(&advisories, "slab", "1.0.0", "9.0.0"));
     assert!(!fixes_advisory(&advisories, "tokio", "1.0.0", "2.0.0"));
+}
+
+#[test]
+fn every_nuget_set_reads_package_names_in_either_case() {
+    for set in ["nuget", "nuget-tools"] {
+        assert_eq!(package_identity(set, "Serilog"), "serilog", "{set}");
+    }
+    assert_eq!(package_identity("cargo", "Serilog"), "Serilog");
 }

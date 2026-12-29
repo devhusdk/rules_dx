@@ -193,10 +193,16 @@ php_binary(
 )
 ```
 
-Give feature tests the same folders. Files are
-read-only, so point `LARAVEL_STORAGE_PATH` and the `APP_*_CACHE` variables at a
-writable folder, set `APP_KEY` (or list a secret-free `.env` in `data`), and give
-SQLite a full `DB_DATABASE` path. Set them in the test `bootstrap` for tests.
+`artisan` needs writable folders. Files are read-only, so point
+`LARAVEL_STORAGE_PATH` and the `APP_*_CACHE` variables at a writable folder, set
+`APP_KEY` (or list a secret-free `.env` in `data`), and give SQLite a full
+`DB_DATABASE` path.
+
+Feature tests need none of this. For a test that extends Laravel's `TestCase`,
+`dx generate` adds the app folders to its `deps`. With Laravel and PHPUnit in
+`composer.lock`, `php_test` also sets a writable storage and cache folder, and a
+test `APP_KEY` when you have no `.env` and `phpunit.xml` names none. A variable
+you set yourself wins.
 
 ```sh
 dx run //:artisan_bin -- migrate

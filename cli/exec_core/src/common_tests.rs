@@ -656,6 +656,44 @@ fn other_exits_on_a_nearly_full_disk_only_warn() {
     );
 }
 
+struct AlreadyWarned(ProbeRunner);
+
+impl Runner for AlreadyWarned {
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        self.0.free_disk_bytes(path)
+    }
+
+    fn claim_low_disk_warning(&self) -> bool {
+        false
+    }
+
+    fn run(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        env: &[(&str, &str)],
+    ) -> io::Result<dx_process::ChildStatus> {
+        self.0.run(argv, cwd, env)
+    }
+}
+
+#[test]
+fn a_run_that_already_warned_about_the_disk_says_nothing_more() {
+    let runner = AlreadyWarned(disk_runner(1, Some(1 << 20i32)));
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = run_bazel_output(
+        OutputMode::Json,
+        &mut out,
+        &mut err,
+        Path::new("/ws"),
+        &runner,
+        &["bazel".to_owned(), "build".to_owned()],
+        &[],
+    );
+    assert_eq!(code, Ok(1i32));
+    assert_eq!((out, err), (Vec::new(), Vec::new()));
+}
+
 #[test]
 fn exit_36_without_a_disk_reading_keeps_the_bazel_exit() {
     let runner = disk_runner(36, None);

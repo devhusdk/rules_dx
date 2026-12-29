@@ -268,6 +268,8 @@ linters_gen(
     visibility = ["//tools/ci:__pkg__"],
 )
 
+FETCH_CEILINGS = {"java": 230}
+
 PREBUILT_GUARD_DATA = [
     "generated/guard_consumer.json",
     "generated/linter_classes.json",
@@ -395,7 +397,7 @@ nested_bazel_test(
         env = PREBUILT_GUARD_ENV | {
             "DX_FETCH_EXCEPTIONS": "$(rlocationpath fetch_exceptions.txt)",
             "DX_GUARD_CONSUMER": "$(rlocationpath generated/%s_fetch_guard_consumer.json)" % lang,
-        },
+        } | ({"DX_FETCH_CEILING": str(FETCH_CEILINGS[lang])} if lang in FETCH_CEILINGS else {}),
         deps = PREBUILT_GUARD_DEPS,
     )
     for lang in CONSUMER_LANGS

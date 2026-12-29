@@ -1,6 +1,7 @@
 use core::fmt;
 use core::iter;
 use core::mem;
+use std::collections::BTreeMap;
 use std::env::{args_os, current_dir, current_exe, join_paths, split_paths, var_os};
 use std::ffi::OsString;
 use std::fs::{self, File};
@@ -36,6 +37,7 @@ pub(crate) struct Descriptor {
     pub env: Vec<(String, String)>,
     pub env_default: Vec<(String, String)>,
     pub env_dir: Vec<(String, String)>,
+    pub env_path: Vec<(String, String)>,
     pub env_prepend: Vec<EnvPrepend>,
     pub env_save: Vec<(String, String)>,
     pub fail: Option<String>,
@@ -146,6 +148,8 @@ fn parse_line(descriptor: &mut Descriptor, line: &str) -> io::Result<()> {
         descriptor.env.push(named(line, value, "env")?);
     } else if let Some(value) = line.strip_prefix("env_dir=") {
         descriptor.env_dir.push(named(line, value, "env_dir")?);
+    } else if let Some(value) = line.strip_prefix("env_path=") {
+        descriptor.env_path.push(named(line, value, "env_path")?);
     } else if let Some(value) = line.strip_prefix("env_prepend=") {
         descriptor.env_prepend.push(env_prepend(line, value)?);
     } else if let Some(value) = line.strip_prefix("env_save=") {
@@ -194,6 +198,7 @@ pub(crate) fn parse(text: &str) -> io::Result<Descriptor> {
         && descriptor.path_dir.is_none()
         && descriptor.env.is_empty()
         && descriptor.env_dir.is_empty()
+        && descriptor.env_path.is_empty()
         && descriptor.env_default.is_empty()
         && descriptor.env_prepend.is_empty()
         && descriptor.env_save.is_empty();
@@ -469,6 +474,13 @@ pub(crate) fn child_env(
         let file = locate(resolver, key)?;
         let dir = file.parent().unwrap_or(&file);
         out.push((name.clone(), dir.into()));
+    }
+    let mut paths: BTreeMap<&str, Vec<PathBuf>> = BTreeMap::new();
+    for (name, key) in &descriptor.env_path {
+        paths.entry(name).or_default().push(locate(resolver, key)?);
+    }
+    for (name, found) in paths {
+        out.push((name.to_owned(), join_paths(found).map_err(bad)?));
     }
     for (name, source) in &descriptor.env_save {
         out.push((name.clone(), env(source).unwrap_or_default()));

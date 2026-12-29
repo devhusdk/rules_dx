@@ -997,3 +997,18 @@ fn env_prepend_adds_an_existing_directory_and_env_save_keeps_the_old_value() {
         ]
     );
 }
+
+#[test]
+fn env_path_lines_resolve_and_join_in_order() {
+    let scratch = dx_test_scratch::tempdir("exec_launcher_env_path_");
+    let tree = scratch.path().to_path_buf();
+    fs::create_dir_all(tree.join("a")).unwrap();
+    fs::create_dir_all(tree.join("b")).unwrap();
+    let resolver = Resolver::for_tree(&tree).unwrap();
+    let descriptor = parse("program=x\nenv_path=LIB\tb\nenv_path=LIB\ta\n").unwrap();
+    let env = child_env(&resolver, &descriptor, &|_| None).unwrap();
+    let joined = join_paths([tree.join("b"), tree.join("a")]).unwrap();
+    assert_eq!(env, [("LIB".to_owned(), joined)]);
+    let keyless = "program=x\nenv_path=LIB\n";
+    assert!(parse(keyless).is_err(), "accepted {keyless:?}");
+}

@@ -268,6 +268,11 @@ fn switching_between_coverage_and_plain_runs_is_not_a_loss() {
         &test,
         "WARNING: Build option --collect_code_coverage ('true' -> 'false') has changed, discarding analysis cache.\n"
     ));
+    let build = ["bazel", "build", "//:a"];
+    assert!(!discarded(
+        &build,
+        "WARNING: Build options --collect_code_coverage ('true' -> 'false'), --generate_llvm_lcov ('true' -> 'false'), --instrument_test_targets ('true' -> 'false'), and 1 more have changed, discarding analysis cache.\n"
+    ));
     assert!(discarded(
         &coverage,
         "WARNING: Build options --collect_code_coverage ('false' -> 'true') and --compilation_mode ('fastbuild' -> 'opt') have changed, discarding analysis cache.\n"

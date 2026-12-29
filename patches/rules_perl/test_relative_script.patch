@@ -3,7 +3,19 @@ Why: a perl_test runs its script by an absolute path, so a test that compares `_
 diff --git a/perl/private/entrypoint.pl b/perl/private/entrypoint.pl
 --- a/perl/private/entrypoint.pl
 +++ b/perl/private/entrypoint.pl
-@@ -109,6 +109,19 @@
+@@ -48,7 +48,10 @@
+ my $runfiles = $ENV{RUNFILES_DIR};
+ unless (defined $runfiles && length $runfiles) {
+     $runfiles = manifest_tree($ENV{RUNFILES_MANIFEST_FILE}, $config->{runfiles} // []);
+-    $ENV{RUNFILES_DIR} = $runfiles if defined $runfiles;
++    if (defined $runfiles) {
++        $ENV{RUNFILES_DIR} = $runfiles;
++        $main_path = File::Spec->catfile($runfiles, $config->{main});
++    }
+ }
+ 
+ # Create RUNFILES_DIR if not set or empty
+@@ -109,6 +112,20 @@
      @test_flags = ('-I', $test_lib, '-MRulesPerlTest');
  }
  
@@ -13,9 +25,10 @@ diff --git a/perl/private/entrypoint.pl b/perl/private/entrypoint.pl
 +    && defined $ENV{TEST_SRCDIR}
 +    && defined $ENV{TEST_WORKSPACE})
 +{
-+    my $root = "$ENV{TEST_SRCDIR}/$ENV{TEST_WORKSPACE}/";
-+    if (index($main_path, $root) == 0) {
-+        my $relative = substr $main_path, length $root;
++    my $root = "$ENV{TEST_SRCDIR}/$ENV{TEST_WORKSPACE}/" =~ tr{\\}{/}r;
++    my $path = $main_path =~ tr{\\}{/}r;
++    if (index($path, $root) == 0) {
++        my $relative = substr $path, length $root;
 +        $main_path = $relative if -f $relative;
 +    }
 +}
@@ -23,3 +36,14 @@ diff --git a/perl/private/entrypoint.pl b/perl/private/entrypoint.pl
  # Build the full command array
  my @cmd = ($perl, @$perlopt, @inc_flags, @test_flags, $main_path, @extra_args);
  
+diff --git a/perl/private/perl.bzl b/perl/private/perl.bzl
+--- a/perl/private/perl.bzl
++++ b/perl/private/perl.bzl
+@@ -202,6 +202,7 @@
+         output = config,
+         content = json.encode_indent({
+             "includes": include_paths.to_list(),
++            "main": _rlocationpath(main, ctx.workspace_name),
+             "perlopt": toolchain.perlopt + ctx.attr.perlopt,
+             "runfiles": [
+                 _rlocationpath(src, ctx.workspace_name)

@@ -12,3 +12,5 @@ crate.from_cargo(
     cargo_toml = "//:Cargo.toml",
 )
 use_repo(crate, "crates")
+
+bazel_dep(name = "rules_kotlin", version = "0.0.0")

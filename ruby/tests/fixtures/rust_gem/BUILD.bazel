@@ -12,8 +12,8 @@ exports_files([
 ruby_test(
     name = "digest_test",
     size = "small",
-    srcs = ["digest_test.rb"],
-    main = "digest_test.rb",
+    srcs = ["test/digest_test.rb"],
+    main = "test/digest_test.rb",
     target_compatible_with = select({
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],

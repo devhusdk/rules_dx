@@ -211,7 +211,7 @@ load("@rules_dx//swift:defs.bzl", "swift_test")
 
 swift_test(
     name = "ledger_test",
-    srcs = ["LedgerTests.swift"],
+    srcs = ["Tests/LedgerTests/LedgerTests.swift"],
     platforms = ["ios_sim_arm64"],
 )
 ```

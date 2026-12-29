@@ -475,7 +475,7 @@ tasks.register('compileKotlin', Compile) {
             unmoved(&imported),
             [
                 "build.gradle: Kotlin compiler plugins: kotlin-serialization-compiler-plugin; declare each with kt_compiler_plugin and list it in plugins of the targets that need it",
-                "build.gradle: Kotlin opt-ins: kotlin.ExperimentalStdlibApi; set them as x_optin of a kt_kotlinc_options target and name it in kotlinc_opts",
+                "build.gradle: Kotlin opt-ins: kotlin.ExperimentalStdlibApi; set them as x_optin of a kt_kotlinc_options target and pass it as --@rules_dx//kotlin:kotlinc_opts in .bazelrc",
             ]
         );
     }

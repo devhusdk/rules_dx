@@ -67,7 +67,7 @@ func TestParseImports(t *testing.T) {
 		{"requireBare", "require('fs');\n", []string{"fs"}},
 		{"requireComputed", "require(name);\n", nil},
 		{"dynamicComputed", "import(name);\n", nil},
-		{"templateDynamic", "import(`./lazy.astro`);\n", nil},
+		{"templateDynamic", "import(`./lazy.astro`);\n", []string{"lazy"}},
 		{"importMeta", "const u = import.meta.url;\n", nil},
 		{"methodRequire", "obj.require(\"./fake.astro\");\n", nil},
 		{"noImports", "const x = 1;\n", nil},

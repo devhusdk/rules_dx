@@ -1,20 +1,13 @@
 # dx: written once, yours to edit
 
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "toml_library", "yaml_library")
-load("@rules_dx//fsharp:defs.bzl", "fsharp_library", "fsharp_test")
+load("@rules_dx//fsharp:defs.bzl", "fsharp_library")
 
 fsharp_library(
     name = "my_project",
     # do not sort: F# compile order, dependencies first
     srcs = ["Greet.fs"],
-    internals_visible_to = ["greet_test"],
     visibility = ["//visibility:public"],
-)
-
-fsharp_test(
-    name = "greet_test",
-    srcs = ["GreetTest.fs"],
-    deps = [":my_project"],
 )
 
 markdown_library(

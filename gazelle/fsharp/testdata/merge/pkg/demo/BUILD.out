@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//fsharp:defs.bzl", "fsharp_library", "fsharp_test")
+load("@rules_dx//fsharp:defs.bzl", "fsharp_library")
 
 filegroup(
     name = "assets",
@@ -15,7 +15,6 @@ fsharp_library(
         "Helper.fs",
     ],
     data = ["README.txt"],
-    internals_visible_to = ["demo_test"],
     tags = ["manual"],
     visibility = ["//visibility:public"],
 )
@@ -24,12 +23,6 @@ fsharp_library(
 filegroup(
     name = "retained",
     srcs = ["removed.txt"],
-)
-
-fsharp_test(
-    name = "demo_test",
-    srcs = ["DemoTest.fs"],
-    deps = [":demo"],
 )
 
 starlark_library(

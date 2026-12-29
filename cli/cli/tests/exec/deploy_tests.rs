@@ -210,6 +210,32 @@ fn deploy_not_deployable_is_pre_exec() {
 }
 
 #[test]
+fn deploy_incompatible_target_is_named_as_such_and_a_pattern_skips_it() {
+    let harness = harness_with_deploy("deploy-incompatible", "incompatible");
+    let (code, _, err) = harness.run(&["deploy", "//deploy:win"]);
+    assert_eq!(code, 2i32, "{err}");
+    assert!(
+        err.contains("not deployable //deploy:win: it is incompatible with this platform"),
+        "{err}"
+    );
+    let release = harness_with_queries(
+        "deploy-incompatible-release",
+        vec![
+            deploy_query_output("//deploy:b\n//deploy:win\n"),
+            deploy_query_output("True|release|None|True"),
+            deploy_query_output("incompatible"),
+        ],
+    );
+    let (release_code, _, release_err) = release.run(&["deploy", "//..."]);
+    assert_eq!(release_code, 0i32, "{release_err}");
+    assert!(release_err.contains(&dry_run("//deploy:b", "")), "{release_err}");
+    assert!(
+        release_err.contains("skipped //deploy:win: incompatible with this platform\n"),
+        "{release_err}"
+    );
+}
+
+#[test]
 fn deploy_executable_without_provider_runs() {
     let harness = harness_with_deploy("deploy-exe", "False|NONE|NONE|True");
     let (code, _, err) = harness.run(&["deploy", "--apply", "//app:bin"]);

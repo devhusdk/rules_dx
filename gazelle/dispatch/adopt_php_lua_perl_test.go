@@ -99,9 +99,9 @@ func TestPHPLuaAndPerlTargetsWithTheirOwnNames(t *testing.T) {
 		},
 		{
 			name: "a test keeps its files", lang: "php",
-			build: loadPHP + target("php_test", "suite", `srcs = ["ATest.php", "BTest.php"]`),
+			build: loadPHP + target("php_test", "suite", `srcs = ["tests/ATest.php", "tests/BTest.php"]`),
 			steps: []fixture.Step{
-				{Write: files{"ATest.php": "<?php\nclass ATest {}\n", "BTest.php": "<?php\nclass BTest {}\n"}, Want: files{"suite.srcs": `["ATest.php","BTest.php"]`, "a_test": "", "b_test": ""}},
+				{Write: files{"tests/ATest.php": "<?php\nclass ATest {}\n", "tests/BTest.php": "<?php\nclass BTest {}\n"}, Want: files{"suite.srcs": `["tests/ATest.php","tests/BTest.php"]`, "a_test": "", "b_test": ""}},
 			},
 		},
 	} {
@@ -117,7 +117,7 @@ func TestATestWhoseNameAnotherTestHas(t *testing.T) {
 	}{
 		{lang: "lua", load: loadLua, kind: "lua_test", content: "return {}\n", old: "old_test.lua", added: "a_test.lua"},
 		{lang: "perl", load: loadPerl, kind: "perl_test", content: "print 1;\n", old: "t/old.t", added: "t/a.t"},
-		{lang: "php", load: loadPHP, kind: "php_test", content: "<?php\nclass ATest extends PHPUnit\\Framework\\TestCase {}\n", old: "OldTest.php", added: "ATest.php"},
+		{lang: "php", load: loadPHP, kind: "php_test", content: "<?php\nclass ATest extends PHPUnit\\Framework\\TestCase {}\n", old: "tests/OldTest.php", added: "tests/ATest.php"},
 	} {
 		t.Run(tc.lang, func(t *testing.T) {
 			build := tc.load + tc.kind + "(\n    name = \"a_test\",\n    srcs = [\"" + tc.old + "\"],\n)\n"
@@ -173,7 +173,7 @@ func TestDepsOfPHPLuaAndPerlTargetsWithTheirOwnNames(t *testing.T) {
 	}
 	phpTest := map[string]string{
 		"Core.php": phpFiles["Core.php"], "Extra.php": phpFiles["Extra.php"],
-		"ATest.php": "<?php\nnamespace Shop;\nuse Demo\\Core;\nuse PHPUnit\\Framework\\TestCase;\nclass ATest extends TestCase { public ?Core $core = null; }\n",
+		"tests/ATest.php": "<?php\nnamespace Shop;\nuse Demo\\Core;\nuse PHPUnit\\Framework\\TestCase;\nclass ATest extends TestCase { public ?Core $core = null; }\n",
 	}
 	type depsCase struct {
 		name, lang, build, kind, target string
@@ -189,7 +189,7 @@ func TestDepsOfPHPLuaAndPerlTargetsWithTheirOwnNames(t *testing.T) {
 		{name: "binary", lang: "perl", build: perlBuild + "perl_binary(\n    name = \"tool\",\n    srcs = [\"bin/tool.pl\"],\n", kind: "perl_binary", target: "tool", files: perlScript},
 		{name: "library", lang: "php", build: phpBuild + library("php_library", "ui", "A.php"), kind: "php_library", target: "ui", files: phpFiles},
 		{name: "autoload file", lang: "php", build: phpBuild + strings.Replace(library("php_library", "ui", "A.php"), public, "    autoload_files = [\"functions.php\"],\n"+public, 1), kind: "php_library", target: "ui", files: phpAutoload},
-		{name: "test", lang: "php", build: phpBuild + "php_test(\n    name = \"suite\",\n    srcs = [\"ATest.php\"],\n", kind: "php_test", target: "suite", files: phpTest},
+		{name: "test", lang: "php", build: phpBuild + "php_test(\n    name = \"suite\",\n    srcs = [\"tests/ATest.php\"],\n", kind: "php_test", target: "suite", files: phpTest},
 	}
 	with := func(files map[string]string, name, source string) map[string]string {
 		out := maps.Clone(files)

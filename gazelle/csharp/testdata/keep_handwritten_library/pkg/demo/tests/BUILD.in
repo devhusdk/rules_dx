@@ -1,0 +1,7 @@
+load("@rules_dx//csharp:defs.bzl", "csharp_test")
+
+csharp_test(
+    name = "demo_test",
+    srcs = ["DemoTest.cs"],
+    deps = ["//pkg/demo:lib"],
+)

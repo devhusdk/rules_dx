@@ -531,7 +531,7 @@ error_codes! {
     NotDeployable = "not_deployable" {
         cause: Input,
         summary: "The target cannot be deployed.",
-        explanation: "`dx deploy` takes one deployment target or one executable target. The target you passed is neither.",
+        explanation: "`dx deploy` takes one deployment target or one executable target. The target you passed is neither, or this platform cannot build it.",
         next: "run `dx deploy <label>` with a deployment target or an executable.",
     }
     OfflineRequired = "offline_required" {

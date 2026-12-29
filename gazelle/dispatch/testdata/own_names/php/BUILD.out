@@ -14,7 +14,7 @@ php_library(
 
 php_test(
     name = "suite",
-    srcs = ["ViewTest.php"],
+    srcs = ["tests/ViewTest.php"],
     deps = [":views"],
 )
 

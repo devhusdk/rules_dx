@@ -12,14 +12,14 @@ php_library(
 )
 
 php_test(
-    name = "item_price_test",
-    srcs = ["Item/PriceTest.php"],
+    name = "item_tests_price_test",
+    srcs = ["Item/tests/PriceTest.php"],
     deps = [":Shop"],
 )
 
 php_test(
-    name = "order_price_test",
-    srcs = ["Order/PriceTest.php"],
+    name = "order_tests_price_test",
+    srcs = ["Order/tests/PriceTest.php"],
     deps = [":Shop"],
 )
 

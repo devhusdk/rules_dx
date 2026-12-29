@@ -71,7 +71,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         each_file: false,
         id: "terraform",
         invocation: Some(|input| Ok(commands::terraform_check(&input.tool.binary, input.refs))),
-        per_file_on_failure: |_| false,
+        per_file_on_failure: |capability| capability == "format",
     },
     SplitCheck {
         each_file: false,
@@ -194,7 +194,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
                 input.config,
             ))
         }),
-        per_file_on_failure: |_| false,
+        per_file_on_failure: |capability| capability == "format",
     },
     SplitCheck {
         each_file: false,
@@ -300,7 +300,7 @@ pub(super) fn trivy_config_parsers(tool: &RealTool, steps: &[Step]) -> Vec<Strin
             } else if step.if_ok {
                 "trivy_config_terraform"
             } else {
-                "trivy_config"
+                "trivy_config_files"
             }
             .to_owned()
         })

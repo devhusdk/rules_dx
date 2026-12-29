@@ -89,7 +89,7 @@ use quality_adapter::parsers::terraform_validate::{
 use quality_adapter::parsers::tflint::parse_tflint;
 use quality_adapter::parsers::thrift::parse_thrift;
 use quality_adapter::parsers::topiary::parse_topiary;
-use quality_adapter::parsers::trivy_config::{Reported, parse_trivy_report, parse_trivy_source};
+use quality_adapter::parsers::trivy_config::{Reported, parse_trivy_files, parse_trivy_report};
 use quality_adapter::parsers::trivy_image_config::parse_trivy_image_config;
 use quality_adapter::parsers::weeder::parse_weeder;
 use quality_adapter::parsers::zanuda::parse_zanuda;
@@ -591,14 +591,9 @@ fn every_finding(
             parse_tombi(&report, &out.stderr, out.code, names, config_dir(batch))
         }
         "topiary" => parse_topiary(&out.stdout, out.code, names),
-        "trivy_config" => parse_trivy_source(
-            &out.stdout,
-            &out.stderr,
-            out.code,
-            sole_name(tool_id, batch)?,
-        ),
         "trivy_config_arm" => return trivy_arm(tool_id, out, batch),
         "trivy_config_chart" => return trivy_chart(tool_id, out, batch),
+        "trivy_config_files" => parse_trivy_files(&out.stdout, &out.stderr, out.code, names),
         "trivy_config_terraform" => return trivy_terraform(tool_id, out, batch),
         "trivy_image_config" => parse_trivy_image_config(
             &out.stdout,
@@ -2399,14 +2394,11 @@ pub fn diagnose(
         if tool_id == "avro_tools" && stopped_by_dependency(run, runs) {
             continue;
         }
-        match parse_run(run) {
-            Ok(batch) => found.extend(batch),
-            Err(failed) if reruns.is_empty() => return Err(failed),
-            Err(_) => {
-                for rerun in reruns {
-                    found.extend(parse_run(rerun)?);
-                }
-            }
+        if reruns.is_empty() {
+            found.extend(parse_run(run)?);
+        }
+        for rerun in reruns {
+            found.extend(parse_run(rerun)?);
         }
     }
     if stage

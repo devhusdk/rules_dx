@@ -1261,3 +1261,21 @@ python_test(name = "renamed_test", srcs = ["test_old.py"])
 		t.Errorf("removed = %v, want only test_old", result.Empty)
 	}
 }
+
+func TestImportRefsAddWhatATestClientNeeds(t *testing.T) {
+	for source, want := range map[string]bool{
+		"from fastapi.testclient import TestClient\n": true,
+		"from starlette import testclient\n":          true,
+		"import starlette.testclient\n":               true,
+		"from fastapi import FastAPI\n":               false,
+	} {
+		refs, err := importRefs(ParseModule([]byte(source)).Imports, "")
+		if err != nil {
+			t.Fatalf("%q: %v", source, err)
+		}
+		got := slices.ContainsFunc(refs, func(ref common.ImportRef) bool { return ref.Spec == "httpx" && ref.Optional })
+		if got != want {
+			t.Errorf("%q: httpx = %v, want %v", source, got, want)
+		}
+	}
+}

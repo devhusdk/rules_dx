@@ -76,7 +76,7 @@ fn sweep_at(pool: &Pool, host: &dyn Host, now: u64) -> Option<Warning> {
     let mut finished = 0usize;
     for dir in unused_install_bases(host, &servers, &roots) {
         if !is_install(&dir) {
-            if host.interrupted().is_none() && drop_install_base(host, &dir) {
+            if host.interrupted().is_none() && matches!(drop_install_base(host, &dir), Ok(true)) {
                 finished = finished.saturating_add(1);
             }
             continue;
@@ -104,7 +104,7 @@ fn sweep_at(pool: &Pool, host: &dyn Host, now: u64) -> Option<Warning> {
         } else {
             continue;
         };
-        if host.interrupted().is_none() && drop_install_base(host, &dir) {
+        if host.interrupted().is_none() && matches!(drop_install_base(host, &dir), Ok(true)) {
             *counter = counter.saturating_add(1);
         }
     }
@@ -117,7 +117,7 @@ fn sweep_at(pool: &Pool, host: &dyn Host, now: u64) -> Option<Warning> {
         }
         if !unknown.is_empty() {
             maybe_used = maybe_used.saturating_add(1);
-        } else if host.interrupted().is_none() && drop_binary(host, binary) {
+        } else if host.interrupted().is_none() && matches!(drop_binary(host, binary), Ok(true)) {
             versions = versions.saturating_add(1);
         }
     }
@@ -126,7 +126,7 @@ fn sweep_at(pool: &Pool, host: &dyn Host, now: u64) -> Option<Warning> {
     for entry in scan_downloads(&stores, &|| host.interrupted()) {
         if host.interrupted().is_none()
             && now.saturating_sub(entry.used) >= STALE_AFTER_SECS
-            && drop_download(host, &entry) == Dropped::Removed
+            && matches!(drop_download(host, &entry), Ok(Dropped::Removed))
         {
             downloads = downloads.saturating_add(1);
         }
@@ -139,7 +139,7 @@ fn sweep_at(pool: &Pool, host: &dyn Host, now: u64) -> Option<Warning> {
             && orphan_kept_because(host, base).is_none()
             && host.base_last_used(&base.dir).is_some_and(unused)
             && snapshot.inside(&base.dir) == Some(false)
-            && drop_base(host, base, None)
+            && matches!(drop_base(host, base, None), Ok(true))
         {
             orphans = orphans.saturating_add(1);
         }

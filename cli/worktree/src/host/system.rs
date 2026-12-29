@@ -27,6 +27,7 @@ use dx_process_core::lifecycle::{
 use dx_process_core::procs;
 use std::env;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time;
 use std::time::SystemTime;
@@ -129,8 +130,8 @@ impl Host for System {
     }
 
     #[inline]
-    fn move_tree(&self, from: &Path, to: &Path) -> bool {
-        fs::rename(from, to).is_ok()
+    fn move_tree(&self, from: &Path, to: &Path) -> io::Result<()> {
+        fs::rename(from, to)
     }
 
     #[inline]
@@ -176,7 +177,7 @@ impl Host for System {
     }
 
     #[inline]
-    fn remove_tree(&self, path: &Path) -> bool {
+    fn remove_tree(&self, path: &Path) -> io::Result<()> {
         dx_process::remove_tree(path)
     }
 

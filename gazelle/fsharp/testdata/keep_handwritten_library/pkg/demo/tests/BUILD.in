@@ -1,0 +1,10 @@
+load("@rules_dx//fsharp:defs.bzl", "fsharp_test")
+
+fsharp_test(
+    name = "demo_test",
+    srcs = ["DemoTest.fs"],
+    deps = [
+        "//pkg/demo:lib",
+        "@nuget//fsharp.core",
+    ],
+)

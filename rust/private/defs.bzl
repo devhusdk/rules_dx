@@ -2,9 +2,10 @@
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("@rules_cc//cc/common:debug_package_info.bzl", "DebugPackageInfo")
 load("@rules_rust//cargo:defs.bzl", _cargo_build_script = "cargo_build_script")
 load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common", _rust_library = "rust_library", _rust_static_library = "rust_static_library")
-load("@rules_rust//rust/private:providers.bzl", "LintsInfo", "ProcMacroExecInfo")
+load("@rules_rust//rust/private:providers.bzl", "AllocatorLibrariesImplInfo", "LintsInfo", "ProcMacroExecInfo")
 load("@rules_rust//rust/private:rust.bzl", _rust_proc_macro_rule = "rust_proc_macro")
 load("//core:cells.bzl", "unsupported")
 load("//core:debug_symbols.bzl", "dx_debug_symbols")
@@ -133,7 +134,7 @@ _rust_forward = dx_library_forward_rule(
             [_rust_common.test_crate_info],
         ],
         extra_attrs = RUST_DOCS_ATTRS | RUST_LIBSTDCXX_ATTRS,
-        quiet_providers = [LintsInfo],
+        quiet_providers = [AllocatorLibrariesImplInfo, CcInfo, LintsInfo],
         upstream_cfg = cpp_runtime_transition,
     ),
 )
@@ -217,6 +218,7 @@ _rust_forward_binary = dx_executable_forward_rule(
             [_rust_common.test_crate_info],
         ],
         extra_attrs = RUST_LIBSTDCXX_ATTRS | dx_runtime_dlls_attr(),
+        quiet_providers = [DebugPackageInfo],
         upstream_cfg = cpp_runtime_transition,
         upstream_aspects = [dx_msvc_crt_aspect],
         validate = dx_msvc_crt_validate,

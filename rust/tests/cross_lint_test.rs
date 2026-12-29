@@ -41,7 +41,7 @@ mod tests {
             .iter()
             .map(|pair| (pair.0.as_str(), pair.1.as_str()))
             .collect();
-        let linted_hosts = pairs
+        let mut linted_hosts: Vec<String> = pairs
             .iter()
             .filter(|pair| pair.0 == "DX_CLIPPY_LINTED")
             .flat_map(|pair| pair.1.split(' '))
@@ -49,16 +49,19 @@ mod tests {
             .filter(|(_, files)| !files.is_empty())
             .map(|(host, _)| host.to_owned())
             .collect();
+        linted_hosts.sort();
         let run = dx_testing::run(&binary, &[], &pairs).expect("the lint binary must start");
+        let mut verdicts: Vec<String> = run
+            .stderr
+            .lines()
+            .filter_map(|line| line.strip_prefix("clippy_findings: "))
+            .map(str::to_owned)
+            .collect();
+        verdicts.sort();
         Outcome {
             code: run.status.code(),
             linted_hosts,
-            verdicts: run
-                .stderr
-                .lines()
-                .filter_map(|line| line.strip_prefix("clippy_findings: "))
-                .map(str::to_owned)
-                .collect(),
+            verdicts,
         }
     }
 

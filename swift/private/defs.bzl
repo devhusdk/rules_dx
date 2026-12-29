@@ -154,6 +154,7 @@ _swift_forward_test = dx_executable_forward_rule(
     "test",
     dx_forward_spec(
         provides = DX_EXEC_PROVIDES,
+        quiet_providers = [SwiftInfo],
         extra_attrs = SWIFT_PLATFORM_ATTRS | dx_runtime_dlls_attr() | dx_lcov_merger_attr() | dx_native_coverage_attrs() | _swift_profile_tool_attrs(config.exec(exec_group = "test")),
         extra_providers = _swift_executable_providers,
         upstream_aspects = [swift_modules_aspect],

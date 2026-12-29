@@ -30,8 +30,15 @@ and CI, so nobody rebuilds what someone else already built.
    ```
 
    On Windows the file is `%APPDATA%\dx\remote-cache\remote.buildbuddy.io`.
-   `DX_REMOTE_CACHE_KEY` works instead of a file. For BuildBuddy, dx also finds
-   a key in `BUILDBUDDY_API_KEY` or `~/.config/buildbuddy/key`.
+   `DX_REMOTE_CACHE_KEY` works instead of a file. dx uses the first key it
+   finds, in this order:
+
+   1. `DX_REMOTE_CACHE_KEY`
+   2. `BUILDBUDDY_API_KEY` (BuildBuddy only)
+   3. `~/.config/dx/remote-cache/<host>`
+   4. `~/.config/buildbuddy/key` (BuildBuddy only)
+   5. a `--remote_header` for your key header, or a `--credential_helper`, in
+      your rc files
 
 3. Check it:
 

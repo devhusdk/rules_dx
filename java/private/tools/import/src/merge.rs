@@ -15,6 +15,8 @@ const OPTIONS_FILE: &str = "kotlinc/BUILD.bazel";
 
 const OPTIONS_FLAG: &str = "common --@rules_dx//kotlin:kotlinc_opts=//gradle/kotlinc:options";
 
+const GENERATED_COMPILER_PLUGINS: &[&str] = &["kotlin-compose-compiler-plugin"];
+
 const STDLIB: &str = "kotlin.";
 
 const BUILT_IN_PLUGINS: [&str; 9] = [
@@ -359,15 +361,16 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
             "use a Bazel rule for the ones you still need",
         ));
     }
-    if !project.compiler_plugins.is_empty() {
-        let names: Vec<&str> = project
-            .compiler_plugins
-            .iter()
-            .map(String::as_str)
-            .collect();
+    let compiler_plugins: Vec<&str> = project
+        .compiler_plugins
+        .iter()
+        .map(String::as_str)
+        .filter(|plugin| !GENERATED_COMPILER_PLUGINS.contains(plugin))
+        .collect();
+    if !compiler_plugins.is_empty() {
         unmoved.push(note(
             file,
-            format!("Kotlin compiler plugins: {}", list(&names)),
+            format!("Kotlin compiler plugins: {}", list(&compiler_plugins)),
             "declare each with kt_compiler_plugin and list it in plugins of the targets that need it",
         ));
     }

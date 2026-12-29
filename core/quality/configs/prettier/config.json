@@ -1,6 +1,19 @@
 {
 	"overrides": [
 		{
+			"files": "*.php",
+			"options": {
+				"phpVersion": "8.3"
+			}
+		},
+		{
+			"files": "*",
+			"excludeFiles": ["*.*", "Containerfile", "Dockerfile"],
+			"options": {
+				"phpVersion": "8.3"
+			}
+		},
+		{
 			"files": "*.{csproj,fsproj,wsdl,xml,xsd,xsl,xslt}",
 			"options": {
 				"xmlWhitespaceSensitivity": "strict",

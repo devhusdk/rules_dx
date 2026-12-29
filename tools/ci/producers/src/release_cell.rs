@@ -504,7 +504,6 @@ mod tests {
     #[test]
     fn only_macos_arm64_cells_sign() {
         assert!(is_macos_arm64("dx-macos-arm64"));
-        assert!(!is_macos_arm64("dx-macos-x86_64"));
         assert!(!is_macos_arm64("dx-linux-arm64"));
         assert!(!is_macos_arm64("dx-windows-arm64"));
     }
@@ -518,11 +517,10 @@ mod tests {
         assert_eq!(symbols_name("dx-linux-x86_64"), None);
     }
 
-    const CELLS: [&str; 6] = [
+    const CELLS: [&str; 5] = [
         "dx-linux-arm64",
         "dx-linux-x86_64",
         "dx-macos-arm64",
-        "dx-macos-x86_64",
         "dx-windows-arm64",
         "dx-windows-x86_64",
     ];

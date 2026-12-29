@@ -927,7 +927,7 @@ mod tests {
     fn a_host_row_names_the_download_of_that_host_only() {
         for (os, cpu, pattern, repo, named) in [
             ("linux", "x86_64", "go_{os}_{cpu}", "go_linux_amd64", true),
-            ("macos", "x86_64", "go_{os}_{cpu}", "go_darwin_amd64", true),
+            ("macos", "aarch64", "go_{os}_{cpu}", "go_darwin_arm64", true),
             ("macos", "aarch64", "go_{os}_{cpu}", "go_linux_arm64", false),
             ("macos", "aarch64", "erlang_{os}", "erlang_macos", true),
             (
@@ -1063,10 +1063,10 @@ mod tests {
             BTreeSet::from(["@@rules_dx+//a:b".to_owned(), "@@rules_dx+//l:c".to_owned()])
         );
         let hosts = allowlist(
-            "label @@rules_dx+//a:b !macos_x86_64  # why\nlabel @@rules_dx+//q:t cc !macos_x86_64  # why\n",
+            "label @@rules_dx+//a:b !macos_arm64  # why\nlabel @@rules_dx+//q:t cc !macos_arm64  # why\n",
         )
         .expect("parses");
-        assert!(hosts.labels_for(&["cc"], "macos_x86_64").is_empty());
+        assert!(hosts.labels_for(&["cc"], "macos_arm64").is_empty());
         assert_eq!(
             hosts.labels_for(&["cc"], "linux_x86_64"),
             BTreeSet::from(["@@rules_dx+//a:b".to_owned(), "@@rules_dx+//q:t".to_owned()])

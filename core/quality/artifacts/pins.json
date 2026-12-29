@@ -34,14 +34,6 @@
           "kind": "raw",
           "executable": "buildifier-darwin-arm64"
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "buildifier-darwin-amd64",
-          "url": "https://github.com/bazel-contrib/buildtools/releases/download/v{version}/buildifier-darwin-amd64",
-          "kind": "raw",
-          "executable": "buildifier-darwin-amd64"
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -98,14 +90,6 @@
           "kind": "tar.gz",
           "executable": "package/biome"
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "cli-darwin-x64-{version}.tgz",
-          "url": "https://registry.npmjs.org/@biomejs/cli-darwin-x64/-/cli-darwin-x64-{version}.tgz",
-          "kind": "tar.gz",
-          "executable": "package/biome"
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -149,14 +133,6 @@
           "url": "https://github.com/tombi-toml/tombi/releases/download/v{version}/tombi-cli-{version}-aarch64-unknown-linux-musl.tar.gz",
           "kind": "tar.gz",
           "executable": "tombi-cli-{version}-aarch64-unknown-linux-musl/tombi"
-        },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "tombi-cli-{version}-x86_64-apple-darwin.tar.gz",
-          "url": "https://github.com/tombi-toml/tombi/releases/download/v{version}/tombi-cli-{version}-x86_64-apple-darwin.tar.gz",
-          "kind": "tar.gz",
-          "executable": "tombi-cli-{version}-x86_64-apple-darwin/tombi"
         },
         "macos_arm64": {
           "os": "macos",
@@ -217,15 +193,6 @@
           "cpu": "arm64",
           "asset": "vale_{version}_macOS_arm64.tar.gz",
           "url": "https://github.com/vale-cli/vale/releases/download/v{version}/vale_{version}_macOS_arm64.tar.gz",
-          "kind": "tar.gz",
-          "executable": "vale",
-          "checksums_url": "https://github.com/vale-cli/vale/releases/download/v{version}/vale_{version}_checksums.txt"
-        },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "vale_{version}_macOS_64-bit.tar.gz",
-          "url": "https://github.com/vale-cli/vale/releases/download/v{version}/vale_{version}_macOS_64-bit.tar.gz",
           "kind": "tar.gz",
           "executable": "vale",
           "checksums_url": "https://github.com/vale-cli/vale/releases/download/v{version}/vale_{version}_checksums.txt"
@@ -296,18 +263,6 @@
             "filename": "ruff-{version}-py3-none-macosx_11_0_arm64.whl"
           }
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "ruff-{version}-py3-none-macosx_10_12_x86_64.whl",
-          "url": "https://files.pythonhosted.org/packages/0a/12/dd158708378866e8b53e145a465dbc51a7cccb9fa197a74d67eaedde7234/ruff-{version}-py3-none-macosx_10_12_x86_64.whl",
-          "kind": "zip",
-          "executable": "ruff-{version}.data/scripts/ruff",
-          "pypi": {
-            "project": "ruff",
-            "filename": "ruff-{version}-py3-none-macosx_10_12_x86_64.whl"
-          }
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -375,15 +330,6 @@
           "executable": "uv-aarch64-apple-darwin/uv",
           "checksums_url": "https://github.com/astral-sh/uv/releases/download/{version}/uv-aarch64-apple-darwin.tar.gz.sha256"
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "uv-x86_64-apple-darwin.tar.gz",
-          "url": "https://github.com/astral-sh/uv/releases/download/{version}/uv-x86_64-apple-darwin.tar.gz",
-          "kind": "tar.gz",
-          "executable": "uv-x86_64-apple-darwin/uv",
-          "checksums_url": "https://github.com/astral-sh/uv/releases/download/{version}/uv-x86_64-apple-darwin.tar.gz.sha256"
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -441,15 +387,6 @@
           "executable": "gitleaks",
           "checksums_url": "https://github.com/gitleaks/gitleaks/releases/download/v{version}/gitleaks_{version}_checksums.txt"
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "gitleaks_{version}_darwin_x64.tar.gz",
-          "url": "https://github.com/gitleaks/gitleaks/releases/download/v{version}/gitleaks_{version}_darwin_x64.tar.gz",
-          "kind": "tar.gz",
-          "executable": "gitleaks",
-          "checksums_url": "https://github.com/gitleaks/gitleaks/releases/download/v{version}/gitleaks_{version}_checksums.txt"
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -503,15 +440,6 @@
           "cpu": "arm64",
           "asset": "actionlint_{version}_darwin_arm64.tar.gz",
           "url": "https://github.com/rhysd/actionlint/releases/download/v{version}/actionlint_{version}_darwin_arm64.tar.gz",
-          "kind": "tar.gz",
-          "executable": "actionlint",
-          "checksums_url": "https://github.com/rhysd/actionlint/releases/download/v{version}/actionlint_{version}_checksums.txt"
-        },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "actionlint_{version}_darwin_amd64.tar.gz",
-          "url": "https://github.com/rhysd/actionlint/releases/download/v{version}/actionlint_{version}_darwin_amd64.tar.gz",
           "kind": "tar.gz",
           "executable": "actionlint",
           "checksums_url": "https://github.com/rhysd/actionlint/releases/download/v{version}/actionlint_{version}_checksums.txt"
@@ -582,18 +510,6 @@
             "filename": "zizmor-{version}-py3-none-macosx_11_0_arm64.whl"
           }
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "zizmor-{version}-py3-none-macosx_10_12_x86_64.whl",
-          "url": "https://files.pythonhosted.org/packages/98/19/e5eeae31466ee7fe7919050bca7993ecade4878801cd2174d05b1c2da166/zizmor-{version}-py3-none-macosx_10_12_x86_64.whl",
-          "kind": "zip",
-          "executable": "zizmor-{version}.data/scripts/zizmor",
-          "pypi": {
-            "project": "zizmor",
-            "filename": "zizmor-{version}-py3-none-macosx_10_12_x86_64.whl"
-          }
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -654,14 +570,6 @@
           "kind": "tar.gz",
           "executable": "shellcheck-v{version}/shellcheck"
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "shellcheck-v{version}.darwin.x86_64.tar.gz",
-          "url": "https://github.com/koalaman/shellcheck/releases/download/v{version}/shellcheck-v{version}.darwin.x86_64.tar.gz",
-          "kind": "tar.gz",
-          "executable": "shellcheck-v{version}/shellcheck"
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -707,15 +615,6 @@
           "url": "https://github.com/checkmake/checkmake/releases/download/v{version}/checkmake-v{version}.darwin.arm64",
           "kind": "raw",
           "executable": "checkmake-v{version}.darwin.arm64",
-          "checksums_url": "https://github.com/checkmake/checkmake/releases/download/v{version}/checksums.txt"
-        },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "checkmake-v{version}.darwin.amd64",
-          "url": "https://github.com/checkmake/checkmake/releases/download/v{version}/checkmake-v{version}.darwin.amd64",
-          "kind": "raw",
-          "executable": "checkmake-v{version}.darwin.amd64",
           "checksums_url": "https://github.com/checkmake/checkmake/releases/download/v{version}/checksums.txt"
         },
         "windows_x86_64": {
@@ -772,14 +671,6 @@
           "kind": "raw",
           "executable": "bicep-osx-arm64"
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "bicep-osx-x64",
-          "url": "https://github.com/Azure/bicep/releases/download/v{version}/bicep-osx-x64",
-          "kind": "raw",
-          "executable": "bicep-osx-x64"
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -831,14 +722,6 @@
           "url": "https://github.com/BlankSpruce/gersemi/releases/download/{version}/gersemi-macos-arm",
           "kind": "raw",
           "executable": "gersemi-macos-arm"
-        },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "gersemi-macos",
-          "url": "https://github.com/BlankSpruce/gersemi/releases/download/{version}/gersemi-macos",
-          "kind": "raw",
-          "executable": "gersemi-macos"
         },
         "windows_x86_64": {
           "os": "windows",
@@ -895,15 +778,6 @@
           "executable": "tflint",
           "checksums_url": "https://github.com/terraform-linters/tflint/releases/download/v{version}/checksums.txt"
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "tflint_darwin_amd64.zip",
-          "url": "https://github.com/terraform-linters/tflint/releases/download/v{version}/tflint_darwin_amd64.zip",
-          "kind": "zip",
-          "executable": "tflint",
-          "checksums_url": "https://github.com/terraform-linters/tflint/releases/download/v{version}/checksums.txt"
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -950,15 +824,6 @@
           "url": "https://github.com/hadolint/hadolint/releases/download/v{version}/hadolint-macos-arm64",
           "kind": "raw",
           "executable": "hadolint-macos-arm64",
-          "checksums_url": "https://github.com/hadolint/hadolint/releases/download/v{version}/checksums.sha256"
-        },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "hadolint-macos-x86_64",
-          "url": "https://github.com/hadolint/hadolint/releases/download/v{version}/hadolint-macos-x86_64",
-          "kind": "raw",
-          "executable": "hadolint-macos-x86_64",
           "checksums_url": "https://github.com/hadolint/hadolint/releases/download/v{version}/checksums.sha256"
         },
         "windows_x86_64": {
@@ -1009,15 +874,6 @@
           "executable": "container-structure-test-darwin-arm64",
           "checksums_url": "https://github.com/GoogleContainerTools/container-structure-test/releases/download/v{version}/checksums.txt"
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "container-structure-test-darwin-amd64",
-          "url": "https://github.com/GoogleContainerTools/container-structure-test/releases/download/v{version}/container-structure-test-darwin-amd64",
-          "kind": "raw",
-          "executable": "container-structure-test-darwin-amd64",
-          "checksums_url": "https://github.com/GoogleContainerTools/container-structure-test/releases/download/v{version}/checksums.txt"
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -1065,15 +921,6 @@
           "kind": "tar.gz",
           "executable": "darwin-arm64/helm",
           "checksums_url": "https://get.helm.sh/helm-v{version}-darwin-arm64.tar.gz.sha256sum"
-        },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "helm-v{version}-darwin-amd64.tar.gz",
-          "url": "https://get.helm.sh/helm-v{version}-darwin-amd64.tar.gz",
-          "kind": "tar.gz",
-          "executable": "darwin-amd64/helm",
-          "checksums_url": "https://get.helm.sh/helm-v{version}-darwin-amd64.tar.gz.sha256sum"
         },
         "windows_x86_64": {
           "os": "windows",
@@ -1128,15 +975,6 @@
           "cpu": "arm64",
           "asset": "kubeconform-darwin-arm64.tar.gz",
           "url": "https://github.com/yannh/kubeconform/releases/download/v{version}/kubeconform-darwin-arm64.tar.gz",
-          "kind": "tar.gz",
-          "executable": "kubeconform",
-          "checksums_url": "https://github.com/yannh/kubeconform/releases/download/v{version}/CHECKSUMS"
-        },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "kubeconform-darwin-amd64.tar.gz",
-          "url": "https://github.com/yannh/kubeconform/releases/download/v{version}/kubeconform-darwin-amd64.tar.gz",
           "kind": "tar.gz",
           "executable": "kubeconform",
           "checksums_url": "https://github.com/yannh/kubeconform/releases/download/v{version}/CHECKSUMS"
@@ -1207,18 +1045,6 @@
             "filename": "ty-{version}-py3-none-macosx_11_0_arm64.whl"
           }
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "ty-{version}-py3-none-macosx_10_12_x86_64.whl",
-          "url": "https://files.pythonhosted.org/packages/c5/a1/9bb8d1c79d46257289299d42c5e1719527eb99624bd1ce07ebb775f78e6a/ty-{version}-py3-none-macosx_10_12_x86_64.whl",
-          "kind": "zip",
-          "executable": "ty-{version}.data/scripts/ty",
-          "pypi": {
-            "project": "ty",
-            "filename": "ty-{version}-py3-none-macosx_10_12_x86_64.whl"
-          }
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -1279,14 +1105,6 @@
           "kind": "raw",
           "executable": "keep-sorted_darwin_arm64"
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "keep-sorted_darwin_amd64",
-          "url": "https://github.com/google/keep-sorted/releases/download/v{version}/keep-sorted_darwin_amd64",
-          "kind": "raw",
-          "executable": "keep-sorted_darwin_amd64"
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -1330,14 +1148,6 @@
           "url": "https://github.com/typstyle-rs/typstyle/releases/download/v{version}/typstyle-aarch64-apple-darwin",
           "kind": "raw",
           "executable": "typstyle-aarch64-apple-darwin"
-        },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "typstyle-x86_64-apple-darwin",
-          "url": "https://github.com/typstyle-rs/typstyle/releases/download/v{version}/typstyle-x86_64-apple-darwin",
-          "kind": "raw",
-          "executable": "typstyle-x86_64-apple-darwin"
         },
         "windows_x86_64": {
           "os": "windows",
@@ -1487,30 +1297,6 @@
             }
           ]
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "chktex.universal-darwin.tar.xz",
-          "url": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/{version}/tlnet-final/archive/chktex.universal-darwin.tar.xz",
-          "tlpdb": "chktex.universal-darwin",
-          "kind": "tar.xz",
-          "links": "skip",
-          "executable": "bin/universal-darwin/chktex",
-          "runtime": [
-            {
-              "path": "texmf-dist/chktex/chktexrc",
-              "asset": "chktex.tar.xz",
-              "url": "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/{version}/tlnet-final/archive/chktex.tar.xz",
-              "tlpdb": "chktex",
-              "kind": "tar.xz",
-              "member": "texmf-dist/chktex/chktexrc"
-            },
-            {
-              "path": "texmf-dist/web2c/texmf.cnf",
-              "content": "TEXMFMAIN = $SELFAUTOPARENT/texmf-dist\n"
-            }
-          ]
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -1590,15 +1376,6 @@
           "executable": "buf-Darwin-arm64",
           "checksums_url": "https://github.com/bufbuild/buf/releases/download/v{version}/sha256.txt"
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "buf-Darwin-x86_64",
-          "url": "https://github.com/bufbuild/buf/releases/download/v{version}/buf-Darwin-x86_64",
-          "kind": "raw",
-          "executable": "buf-Darwin-x86_64",
-          "checksums_url": "https://github.com/bufbuild/buf/releases/download/v{version}/sha256.txt"
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -1650,14 +1427,6 @@
           "cpu": "arm64",
           "asset": "cue_v{version}_darwin_arm64.tar.gz",
           "url": "https://github.com/cue-lang/cue/releases/download/v{version}/cue_v{version}_darwin_arm64.tar.gz",
-          "kind": "tar.gz",
-          "executable": "cue"
-        },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "cue_v{version}_darwin_amd64.tar.gz",
-          "url": "https://github.com/cue-lang/cue/releases/download/v{version}/cue_v{version}_darwin_amd64.tar.gz",
           "kind": "tar.gz",
           "executable": "cue"
         },
@@ -1716,15 +1485,6 @@
           "kind": "tar.gz",
           "executable": "jsonnetfmt"
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "go-jsonnet_{version}_darwin_amd64.tar.gz",
-          "url": "https://github.com/google/go-jsonnet/releases/download/v{version}/go-jsonnet_{version}_darwin_amd64.tar.gz",
-          "checksums_url": "https://github.com/google/go-jsonnet/releases/download/v{version}/checksums.txt",
-          "kind": "tar.gz",
-          "executable": "jsonnetfmt"
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -1778,15 +1538,6 @@
           "cpu": "arm64",
           "asset": "go-jsonnet_{version}_darwin_arm64.tar.gz",
           "url": "https://github.com/google/go-jsonnet/releases/download/v{version}/go-jsonnet_{version}_darwin_arm64.tar.gz",
-          "checksums_url": "https://github.com/google/go-jsonnet/releases/download/v{version}/checksums.txt",
-          "kind": "tar.gz",
-          "executable": "jsonnet-lint"
-        },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "go-jsonnet_{version}_darwin_amd64.tar.gz",
-          "url": "https://github.com/google/go-jsonnet/releases/download/v{version}/go-jsonnet_{version}_darwin_amd64.tar.gz",
           "checksums_url": "https://github.com/google/go-jsonnet/releases/download/v{version}/checksums.txt",
           "kind": "tar.gz",
           "executable": "jsonnet-lint"
@@ -1857,18 +1608,6 @@
             "filename": "fortitude_lint-{version}-py3-none-macosx_11_0_arm64.whl"
           }
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "fortitude_lint-{version}-py3-none-macosx_10_12_x86_64.whl",
-          "url": "https://files.pythonhosted.org/packages/92/61/927c0fe812db8fa294d676938a51c106b6d468bcbe65889c35152ccbeedf/fortitude_lint-{version}-py3-none-macosx_10_12_x86_64.whl",
-          "kind": "zip",
-          "executable": "fortitude_lint-{version}.data/scripts/fortitude",
-          "pypi": {
-            "project": "fortitude-lint",
-            "filename": "fortitude_lint-{version}-py3-none-macosx_10_12_x86_64.whl"
-          }
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -1936,15 +1675,6 @@
           "executable": "lychee-aarch64-apple-darwin/lychee",
           "checksums_url": "https://github.com/lycheeverse/lychee/releases/download/lychee-v{version}/lychee-aarch64-apple-darwin.tar.gz.sha256"
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "lychee-x86_64-apple-darwin.tar.gz",
-          "url": "https://github.com/lycheeverse/lychee/releases/download/lychee-v{version}/lychee-x86_64-apple-darwin.tar.gz",
-          "kind": "tar.gz",
-          "executable": "lychee-x86_64-apple-darwin/lychee",
-          "checksums_url": "https://github.com/lycheeverse/lychee/releases/download/lychee-v{version}/lychee-x86_64-apple-darwin.tar.gz.sha256"
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -1979,15 +1709,6 @@
           "cpu": "arm64",
           "asset": "trivy_{version}_Linux-ARM64.tar.gz",
           "url": "https://github.com/aquasecurity/trivy/releases/download/v{version}/trivy_{version}_Linux-ARM64.tar.gz",
-          "kind": "tar.gz",
-          "executable": "trivy",
-          "checksums_url": "https://github.com/aquasecurity/trivy/releases/download/v{version}/trivy_{version}_checksums.txt"
-        },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "trivy_{version}_macOS-64bit.tar.gz",
-          "url": "https://github.com/aquasecurity/trivy/releases/download/v{version}/trivy_{version}_macOS-64bit.tar.gz",
           "kind": "tar.gz",
           "executable": "trivy",
           "checksums_url": "https://github.com/aquasecurity/trivy/releases/download/v{version}/trivy_{version}_checksums.txt"
@@ -2050,14 +1771,6 @@
           "kind": "tar.gz",
           "executable": "typos"
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "typos-v{version}-x86_64-apple-darwin.tar.gz",
-          "url": "https://github.com/crate-ci/typos/releases/download/v{version}/typos-v{version}-x86_64-apple-darwin.tar.gz",
-          "kind": "tar.gz",
-          "executable": "typos"
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -2107,14 +1820,6 @@
           "cpu": "arm64",
           "asset": "app-aarch64-apple-darwin.zip",
           "url": "https://github.com/ast-grep/ast-grep/releases/download/{version}/app-aarch64-apple-darwin.zip",
-          "kind": "zip",
-          "executable": "ast-grep"
-        },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "app-x86_64-apple-darwin.zip",
-          "url": "https://github.com/ast-grep/ast-grep/releases/download/{version}/app-x86_64-apple-darwin.zip",
           "kind": "zip",
           "executable": "ast-grep"
         },
@@ -2173,15 +1878,6 @@
           "executable": "tinymist-aarch64-apple-darwin/tinymist",
           "checksums_url": "https://github.com/Myriad-Dreamin/tinymist/releases/download/v{version}/tinymist-aarch64-apple-darwin.tar.gz.sha256"
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "tinymist-x86_64-apple-darwin.tar.gz",
-          "url": "https://github.com/Myriad-Dreamin/tinymist/releases/download/v{version}/tinymist-x86_64-apple-darwin.tar.gz",
-          "kind": "tar.gz",
-          "executable": "tinymist-x86_64-apple-darwin/tinymist",
-          "checksums_url": "https://github.com/Myriad-Dreamin/tinymist/releases/download/v{version}/tinymist-x86_64-apple-darwin.tar.gz.sha256"
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -2235,15 +1931,6 @@
           "cpu": "arm64",
           "asset": "yamlfmt_{version}_Darwin_arm64.tar.gz",
           "url": "https://github.com/google/yamlfmt/releases/download/v{version}/yamlfmt_{version}_Darwin_arm64.tar.gz",
-          "checksums_url": "https://github.com/google/yamlfmt/releases/download/v{version}/checksums.txt",
-          "kind": "tar.gz",
-          "executable": "yamlfmt"
-        },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "yamlfmt_{version}_Darwin_x86_64.tar.gz",
-          "url": "https://github.com/google/yamlfmt/releases/download/v{version}/yamlfmt_{version}_Darwin_x86_64.tar.gz",
           "checksums_url": "https://github.com/google/yamlfmt/releases/download/v{version}/checksums.txt",
           "kind": "tar.gz",
           "executable": "yamlfmt"
@@ -2364,44 +2051,6 @@
             }
           ]
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "ormolu-x86_64-darwin.zip",
-          "url": "https://github.com/tweag/ormolu/releases/download/{version}/ormolu-x86_64-darwin.zip",
-          "kind": "zip",
-          "executable": "ormolu",
-          "runtime": [
-            {
-              "path": "libcharset.1.dylib",
-              "asset": "ormolu-x86_64-darwin.zip",
-              "url": "https://github.com/tweag/ormolu/releases/download/{version}/ormolu-x86_64-darwin.zip",
-              "kind": "zip",
-              "member": "libcharset.1.dylib"
-            },
-            {
-              "path": "libffi.7.dylib",
-              "asset": "ormolu-x86_64-darwin.zip",
-              "url": "https://github.com/tweag/ormolu/releases/download/{version}/ormolu-x86_64-darwin.zip",
-              "kind": "zip",
-              "member": "libffi.7.dylib"
-            },
-            {
-              "path": "libgmp.10.dylib",
-              "asset": "ormolu-x86_64-darwin.zip",
-              "url": "https://github.com/tweag/ormolu/releases/download/{version}/ormolu-x86_64-darwin.zip",
-              "kind": "zip",
-              "member": "libgmp.10.dylib"
-            },
-            {
-              "path": "libiconv.2.dylib",
-              "asset": "ormolu-x86_64-darwin.zip",
-              "url": "https://github.com/tweag/ormolu/releases/download/{version}/ormolu-x86_64-darwin.zip",
-              "kind": "zip",
-              "member": "libiconv.2.dylib"
-            }
-          ]
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -2513,15 +2162,6 @@
           "executable": "terraform",
           "checksums_url": "https://releases.hashicorp.com/terraform/{version}/terraform_{version}_SHA256SUMS"
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "terraform_{version}_darwin_amd64.zip",
-          "url": "https://releases.hashicorp.com/terraform/{version}/terraform_{version}_darwin_amd64.zip",
-          "kind": "zip",
-          "executable": "terraform",
-          "checksums_url": "https://releases.hashicorp.com/terraform/{version}/terraform_{version}_SHA256SUMS"
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -2576,14 +2216,6 @@
           "kind": "raw",
           "executable": "shfmt_v{version}_darwin_arm64"
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "shfmt_v{version}_darwin_amd64",
-          "url": "https://github.com/mvdan/sh/releases/download/v{version}/shfmt_v{version}_darwin_amd64",
-          "kind": "raw",
-          "executable": "shfmt_v{version}_darwin_amd64"
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -2625,14 +2257,6 @@
           "cpu": "arm64",
           "asset": "scalafmt-aarch64-apple-darwin.zip",
           "url": "https://github.com/scalameta/scalafmt/releases/download/v{version}/scalafmt-aarch64-apple-darwin.zip",
-          "kind": "zip",
-          "executable": "scalafmt"
-        },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "scalafmt-x86_64-apple-darwin.zip",
-          "url": "https://github.com/scalameta/scalafmt/releases/download/v{version}/scalafmt-x86_64-apple-darwin.zip",
           "kind": "zip",
           "executable": "scalafmt"
         },
@@ -2680,14 +2304,6 @@
           "kind": "zip",
           "executable": "stylua"
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "stylua-macos-x86_64.zip",
-          "url": "https://github.com/JohnnyMorganz/StyLua/releases/download/v{version}/stylua-macos-x86_64.zip",
-          "kind": "zip",
-          "executable": "stylua"
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -2727,14 +2343,6 @@
         "macos_arm64": {
           "os": "macos",
           "cpu": "arm64",
-          "asset": "portable_swiftlint.zip",
-          "url": "https://github.com/realm/SwiftLint/releases/download/{version}/portable_swiftlint.zip",
-          "kind": "zip",
-          "executable": "swiftlint"
-        },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
           "asset": "portable_swiftlint.zip",
           "url": "https://github.com/realm/SwiftLint/releases/download/{version}/portable_swiftlint.zip",
           "kind": "zip",
@@ -2795,15 +2403,6 @@
           "executable": "opa_darwin_arm64_static",
           "checksums_url": "https://github.com/open-policy-agent/opa/releases/download/v{version}/opa_darwin_arm64_static.sha256"
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "opa_darwin_amd64",
-          "url": "https://github.com/open-policy-agent/opa/releases/download/v{version}/opa_darwin_amd64",
-          "kind": "raw",
-          "executable": "opa_darwin_amd64",
-          "checksums_url": "https://github.com/open-policy-agent/opa/releases/download/v{version}/opa_darwin_amd64.sha256"
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -2852,15 +2451,6 @@
           "executable": "regal_Darwin_arm64",
           "checksums_url": "https://github.com/StyraInc/regal/releases/download/v{version}/checksums.txt"
         },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "regal_Darwin_x86_64",
-          "url": "https://github.com/StyraInc/regal/releases/download/v{version}/regal_Darwin_x86_64",
-          "kind": "raw",
-          "executable": "regal_Darwin_x86_64",
-          "checksums_url": "https://github.com/StyraInc/regal/releases/download/v{version}/checksums.txt"
-        },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
@@ -2903,14 +2493,6 @@
           "cpu": "arm64",
           "asset": "mdbook-v{version}-aarch64-apple-darwin.tar.gz",
           "url": "https://github.com/rust-lang/mdBook/releases/download/v{version}/mdbook-v{version}-aarch64-apple-darwin.tar.gz",
-          "kind": "tar.gz",
-          "executable": "mdbook"
-        },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "mdbook-v{version}-x86_64-apple-darwin.tar.gz",
-          "url": "https://github.com/rust-lang/mdBook/releases/download/v{version}/mdbook-v{version}-x86_64-apple-darwin.tar.gz",
           "kind": "tar.gz",
           "executable": "mdbook"
         },
@@ -2973,14 +2555,6 @@
           "url": "https://github.com/bytecodealliance/wasmtime/releases/download/v{version}/wasmtime-v{version}-aarch64-windows.zip",
           "kind": "zip",
           "executable": "wasmtime-v{version}-aarch64-windows/wasmtime.exe"
-        },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "wasmtime-v{version}-x86_64-macos.tar.xz",
-          "url": "https://github.com/bytecodealliance/wasmtime/releases/download/v{version}/wasmtime-v{version}-x86_64-macos.tar.xz",
-          "kind": "tar.xz",
-          "executable": "wasmtime-v{version}-x86_64-macos/wasmtime"
         }
       }
     },

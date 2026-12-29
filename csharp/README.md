@@ -57,7 +57,8 @@ but `dx check` reports it and `dx docs` fails.
 ## Generate
 
 `dx generate` writes `csharp_library`, `csharp_binary` and `csharp_test` targets
-from your `.cs` files and their `using` lines.
+from your `.cs` files, their `using` lines and full names such as
+`Newtonsoft.Json.JsonConvert`.
 
 - A program (`OutputType` `Exe` or `WinExe`, or a web project without one)
   becomes one `csharp_binary` named after its folder.

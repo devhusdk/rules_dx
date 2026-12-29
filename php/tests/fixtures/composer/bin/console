@@ -11,4 +11,3 @@ return static function (array $options, array $argv): int {
 
     return 3;
 };
-

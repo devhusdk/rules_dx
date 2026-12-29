@@ -23,7 +23,6 @@
 			"cpu": "arm32",
 			"owner": "android",
 			"host": false,
-			"supported": false,
 			"rust": "armv7-linux-androideabi",
 			"c": "armv7a-linux-androideabi"
 		},
@@ -32,7 +31,6 @@
 			"cpu": "arm64",
 			"owner": "android",
 			"host": false,
-			"supported": false,
 			"rust": "aarch64-linux-android",
 			"c": "aarch64-linux-android"
 		},
@@ -41,7 +39,6 @@
 			"cpu": "x86_64",
 			"owner": "android",
 			"host": false,
-			"supported": false,
 			"rust": "x86_64-linux-android",
 			"c": "x86_64-linux-android"
 		},
@@ -50,7 +47,6 @@
 			"cpu": "arm64",
 			"owner": "apple",
 			"host": false,
-			"supported": false,
 			"rust": "aarch64-apple-ios",
 			"c": "arm64-apple-ios"
 		},
@@ -59,7 +55,6 @@
 			"cpu": "arm64",
 			"owner": "apple",
 			"host": false,
-			"supported": false,
 			"rust": "aarch64-apple-ios-sim",
 			"c": "arm64-apple-ios-simulator"
 		},
@@ -68,7 +63,6 @@
 			"cpu": "x86_64",
 			"owner": "apple",
 			"host": false,
-			"supported": false,
 			"rust": "x86_64-apple-ios",
 			"c": "x86_64-apple-ios-simulator"
 		},
@@ -77,7 +71,6 @@
 			"cpu": "arm64",
 			"owner": "core",
 			"host": true,
-			"supported": true,
 			"names": {
 				"release": "linux_aarch64",
 				"protoc": "linux_aarch_64",
@@ -111,7 +104,6 @@
 			"cpu": "x86_64",
 			"owner": "core",
 			"host": true,
-			"supported": true,
 			"names": {
 				"release": "linux_x86_64",
 				"protoc": "linux_x86_64",
@@ -146,7 +138,6 @@
 			"cpu": "arm64",
 			"owner": "core",
 			"host": true,
-			"supported": true,
 			"rust": "aarch64-apple-darwin",
 			"c": "aarch64-apple-darwin",
 			"names": {
@@ -162,35 +153,11 @@
 				"ndk": "darwin-x86_64"
 			}
 		},
-		"macos_x86_64": {
-			"os": "macos",
-			"cpu": "x86_64",
-			"owner": "core",
-			"host": true,
-			"supported": false,
-			"unsupported": "Intel Macs run in CI only; no language or tool is qualified there yet",
-			"issue": 20578,
-			"rust": "x86_64-apple-darwin",
-			"c": "x86_64-apple-darwin",
-			"names": {
-				"release": "macos_x86_64",
-				"protoc": "osx_x86_64",
-				"dotnet": "x86_64-apple-darwin",
-				"ruby": "x86_64_darwin",
-				"msix": "x64",
-				"zig": "x86_64-macos",
-				"zig_abi": "none",
-				"perl": "x86_64_macos",
-				"go": "darwin_amd64",
-				"ndk": "darwin-x86_64"
-			}
-		},
 		"wasip1_wasm32": {
 			"os": "wasip1",
 			"cpu": "wasm32",
 			"owner": "core",
 			"host": false,
-			"supported": false,
 			"rust": "wasm32-wasip1",
 			"c": "wasm32-wasip1"
 		},
@@ -199,7 +166,6 @@
 			"cpu": "wasm32",
 			"owner": "core",
 			"host": false,
-			"supported": false,
 			"rust": "wasm32-unknown-unknown",
 			"c": "wasm32-unknown-unknown"
 		},
@@ -208,7 +174,6 @@
 			"cpu": "arm64",
 			"owner": "core",
 			"host": true,
-			"supported": true,
 			"rust": "aarch64-pc-windows-msvc",
 			"rust_cross": "aarch64-pc-windows-gnullvm",
 			"c": "aarch64-pc-windows-msvc",
@@ -233,7 +198,6 @@
 			"cpu": "x86_64",
 			"owner": "core",
 			"host": true,
-			"supported": true,
 			"rust": "x86_64-pc-windows-msvc",
 			"rust_cross": "x86_64-pc-windows-gnullvm",
 			"c": "x86_64-pc-windows-msvc",

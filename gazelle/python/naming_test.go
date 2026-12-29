@@ -1,6 +1,10 @@
 package python
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/bazelbuild/bazel-gazelle/config"
+)
 
 func TestIsTestFile(t *testing.T) {
 	cases := []struct {
@@ -60,7 +64,7 @@ func TestTestMove(t *testing.T) {
 		{"app/views/tests.py", "", "mkdir -p tests && git mv app/views/tests.py tests/test_views.py"},
 		{"test.py", "", "mkdir -p tests && git mv test.py tests/test_main.py"},
 	} {
-		if got := testMove(tc.file, tc.project); got != tc.want {
+		if got := testMove(&config.Config{RepoRoot: t.TempDir()}, tc.file, tc.project); got != tc.want {
 			t.Errorf("testMove(%q, %q) = %q, want %q", tc.file, tc.project, got, tc.want)
 		}
 	}

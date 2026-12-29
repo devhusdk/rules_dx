@@ -22,7 +22,7 @@ func requireTestFolders(args language.GenerateArgs, rep common.Reporter) {
 			moved = path.Join(moved, "Tests")
 		}
 		moved = path.Join(moved, common.Stem(path.Base(file), SupportedExts), path.Base(file))
-		common.FailMisplacedTest(rep, languageName, args.Rel, file, "Tests/<Name>Tests/", moved)
+		common.FailMisplacedTest(rep, languageName, args.Rel, file, "Tests/<Name>Tests/", common.FreeTarget(args.Config, file, moved))
 	}
 }
 

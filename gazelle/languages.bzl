@@ -49,6 +49,7 @@ GAZELLE_SUPPORT_PACKAGES = [
     "dispatch",
     "dotnetplatform",
     "generation_tests",
+    "invariants",
     "stdlibgen",
 ]
 

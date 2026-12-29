@@ -2,7 +2,6 @@ load("@rules_dx//core:defs.bzl", "starlark_library", "yaml_library")
 load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("//ansible:defs.bzl", "ansible_library")
 load("//core:failure_test.bzl", "failure_test")
-load("//core:platform_key.bzl", "platform_settings")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
@@ -95,11 +94,6 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
-platform_settings(
-    name = "platform_settings",
-    names = ["macos_x86_64"],
-)
-
 check_results_tests(
     name = "checks",
     families = {
@@ -110,10 +104,8 @@ check_results_tests(
         "lint": [
             "text",
             "yaml",
-        ] + select({
-            ":macos_x86_64": [],
-            "//conditions:default": ["ansible"],
-        }),
+            "ansible",
+        ],
         "typecheck": ["core"],
     },
     owner = "mixed",

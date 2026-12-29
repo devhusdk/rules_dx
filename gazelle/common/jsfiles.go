@@ -21,7 +21,7 @@ const (
 
 var importedDataKinds = slices.Concat([]string{"javascript_library", "zig_test"}, componentLibraries, typescriptKinds)
 
-var quotedFile = regexp.MustCompile("[\"'`]([^\"'`\n]+\\.\\w+(?:\\?[^\"'`\n]*)?)[\"'`]")
+var quotedFile = regexp.MustCompile("[\"'`]([^\"'`\n]+\\.\\w+(?:[?#][^\"'`\n]*)?)[\"'`]")
 
 func IsScript(name string) bool { return HasExt(name, JSModuleExts) }
 
@@ -61,6 +61,9 @@ func importedFiles(c *config.Config, paths *TSPaths, dir string, specs []string)
 	var files []string
 	for _, spec := range specs {
 		spec, _, _ = strings.Cut(spec, "?")
+		if fragment := strings.LastIndex(spec, "#"); fragment > 0 {
+			spec = spec[:fragment]
+		}
 		ext := path.Ext(spec)
 		if ext == "" || ext == jsonExt || slices.Contains(refSetExts, ext) {
 			continue

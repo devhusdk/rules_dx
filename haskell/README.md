@@ -85,8 +85,16 @@ Put these files in a `test/` or `tests/` folder. `dx generate` fails on a test
 with a `main` elsewhere and names the `git mv` to run, unless a `test-suite`
 names it in `main-is`.
 
-A file without a `main` runs only if a test program imports it; dx tells you when
-none does. You can write tests yourself and `dx generate` fills in `deps`:
+A test file whose pragma is `{-# OPTIONS_GHC -F -pgmF hspec-discover #-}` gets one
+`haskell_test` for itself and every `*Spec` module in its folder and below. dx
+sets `main_file` and `tools`. Lock `hspec` and `hspec-discover` with your
+dependencies, for example through `build-tool-depends`.
+
+To run your own preprocessor, list its executable in `tools` and name it in
+`-pgmF`.
+
+A file without a `main` runs only if a test program imports it or `hspec-discover`
+finds it; dx tells you when neither does. You can write tests yourself and `dx generate` fills in `deps`:
 
 ```starlark
 load("@rules_dx//haskell:defs.bzl", "haskell_test")
@@ -123,6 +131,8 @@ a warning off in a file, write why above the pragma.
 
 Targets compile with nearly every GHC warning (`-Weverything` minus the noisiest),
 and warnings fail the build. Set `warnings_as_errors = False` to allow them.
+Style warnings that `-Wall` leaves out, such as `-Wmissing-import-lists`, are off.
+Add one to `ghcopts` to turn it on.
 
 ### Run or turn off one check
 

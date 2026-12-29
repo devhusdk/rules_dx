@@ -23,7 +23,8 @@ func requireTestFolders(args language.GenerateArgs, owners *common.Owners, dune 
 		}
 		unclaimed := slices.Contains(impls, name) && !claimed(name)
 		if written(owners, fileSource(name), TestKind) || unclaimed && kindOf(args, owners, dune, fileSource(name), rep) == TestKind {
-			common.FailMisplacedTest(rep, languageName, args.Rel, file, "test/ or tests/", testMove(file), interfaceMove(args, file)...)
+			moved := common.FreeTarget(args.Config, file, testMove(file))
+			common.FailMisplacedTest(rep, languageName, args.Rel, file, "test/ or tests/", moved, interfaceMove(args, file, moved)...)
 		}
 	}
 }
@@ -32,12 +33,12 @@ func (d *dunePackage) declaresTest(stem string) bool {
 	return d != nil && d.programs[syntax.ModuleName(stem)] == TestKind
 }
 
-func interfaceMove(args language.GenerateArgs, file string) []string {
+func interfaceMove(args language.GenerateArgs, file, moved string) []string {
 	signature := strings.TrimSuffix(file, sourceExt) + interfaceExt
 	if !slices.Contains(args.RegularFiles, path.Base(signature)) {
 		return nil
 	}
-	return []string{"git mv " + signature + " " + strings.TrimSuffix(testMove(file), sourceExt) + interfaceExt}
+	return []string{"git mv " + signature + " " + strings.TrimSuffix(moved, sourceExt) + interfaceExt}
 }
 
 func testMove(file string) string {

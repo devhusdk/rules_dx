@@ -11,6 +11,7 @@ load("//core:resources.bzl", "dx_light_resources")
 load("//core/quality:sources.bzl", "single_target")
 load("//core/testing:providers.bzl", "display_label")
 load(":image_checks.bzl", "oci_image")
+load(":interpreter_launch.bzl", "InterpreterInfo", "interpreter_aspect")
 load(":program_runfiles.bzl", "ProgramInfo", "program_aspect")
 load(":validate_image.bzl", "IMAGE_APP_BASES", "IMAGE_BASES", "IMAGE_DEFAULT_BASES", "IMAGE_LABEL_PLATFORMS", "IMAGE_RUNTIMES", "image_options_error")
 
@@ -118,6 +119,7 @@ _AppInfo = provider(
     doc = "How an image's binary is laid out in /app.",
     fields = {
         "binary": "Label: the binary.",
+        "interpreter": "String: path in the image of the interpreter the launcher starts, or None.",
         "links": "Dict of String to String: path in /app to the relative target of a link to the program or to a launcher file in its runfiles.",
         "main": "String: workspace path of the file the binary runs, or None.",
         "root": "String: name of the file in /app that the runfiles folder is named after.",
@@ -129,10 +131,11 @@ def _for_platform_impl(ctx):
     runfiles = binary[DefaultInfo].default_runfiles
     files = binary[DefaultInfo].files.to_list()
     program = binary[ProgramInfo]
-    same = program.same if program.executable in files else []
+    launch = binary[InterpreterInfo]
+    same = program.same if program.executable in files and not launch.interpreter else []
     kept = []
     links = {}
-    root = files[0].basename
+    root = binary.label.name if launch.interpreter else files[0].basename
     program_dirs = {s.short_path.rpartition("/")[0]: True for s in same}
     for f in runfiles.files.to_list():
         sidecar = image_sidecar_link(root, ctx.workspace_name, f.short_path, program_dirs)
@@ -143,9 +146,18 @@ def _for_platform_impl(ctx):
             links[path] = target
         elif image_app_runfile(f.short_path, ctx.attr.runtime_repo):
             kept.append(f)
+    shipped = binary[DefaultInfo].files
+    interpreter = None
+    if launch.interpreter:
+        launcher = ctx.actions.declare_file(ctx.label.name + "/" + root)
+        ctx.actions.symlink(output = launcher, target_file = ctx.executable._launcher, is_executable = True)
+        descriptor = ctx.actions.declare_file(ctx.label.name + "/" + root + ".launch")
+        ctx.actions.write(descriptor, "\n".join(launch.lines) + "\n")
+        shipped = depset([launcher, descriptor])
+        interpreter = "/app/%s.runfiles/%s" % (root, launch.interpreter)
     return [
         DefaultInfo(
-            files = binary[DefaultInfo].files,
+            files = shipped,
             runfiles = ctx.runfiles(
                 files = kept,
                 symlinks = runfiles.symlinks,
@@ -154,6 +166,7 @@ def _for_platform_impl(ctx):
         ),
         _AppInfo(
             binary = binary.label,
+            interpreter = interpreter,
             links = links,
             main = binary[_MainFileInfo].main,
             root = root,
@@ -166,7 +179,7 @@ _for_platform = rule(
     attrs = {
         "binary": attr.label(
             doc = "Binary built for the platform.",
-            aspects = [program_aspect, _main_file_aspect],
+            aspects = [program_aspect, _main_file_aspect, interpreter_aspect],
             cfg = platform_transition,
             mandatory = True,
         ),
@@ -175,6 +188,12 @@ _for_platform = rule(
             mandatory = True,
         ),
         "runtime_repo": attr.string(doc = "Canonical name of the managed runtime repository left out of the runfiles."),
+        "_launcher": attr.label(
+            doc = "The native launcher that starts an interpreter, built for the platform.",
+            default = Label("@dx_prebuilt//:launcher"),
+            executable = True,
+            cfg = platform_transition,
+        ),
     },
 )
 
@@ -355,6 +374,8 @@ def _image_base_impl(ctx):
     args.add(ctx.attr.image)
     args.add(ctx.attr.program)
     args.add_all(ctx.attr.extra_programs, before_each = "--program")
+    if ctx.attr.binary and ctx.attr.binary[_AppInfo].interpreter:
+        args.add("--program", ctx.attr.binary[_AppInfo].interpreter)
     for layout, name in zip(layouts, ctx.attr.bases.values()):
         args.add("--base", name + "=" + layout.path)
     args.add_all(ctx.files.layers, before_each = "--layer")
@@ -388,6 +409,7 @@ _image_base = rule(
     implementation = _image_base_impl,
     doc = "The first base image that has the ELF interpreter, the shared libraries and the .NET frameworks of an image's program.",
     attrs = {
+        "binary": attr.label(doc = "The binary built for the platform, whose interpreter must also start.", providers = [_AppInfo]),
         "bases": attr.label_keyed_string_dict(
             doc = "OCI layouts to try in order, with their names.",
             allow_files = True,
@@ -521,6 +543,7 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
         _image_base(
             name = name + "_base" + suffix,
             image = image_label,
+            binary = None if base == "java" else name + "_binary" + suffix,
             bases = {str(Label(IMAGE_BASES[option][platform])): option for option in bases},
             entrypoint = name + "_entrypoint" + suffix if base in IMAGE_APP_BASES else None,
             layers = layers,

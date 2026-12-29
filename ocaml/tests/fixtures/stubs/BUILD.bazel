@@ -1,6 +1,6 @@
 load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//ocaml:defs.bzl", "ocaml_module", "ocaml_test")
+load("@rules_dx//ocaml:defs.bzl", "ocaml_module", "ocaml_signature", "ocaml_test")
 load("//ocaml/tests/fixtures/native:defs.bzl", "CC_DEPS_COMPATIBLE_WITH", "sys_cell_test")
 
 cc_library(
@@ -93,4 +93,35 @@ starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
+)
+
+ocaml_module(
+    name = "doubled",
+    testonly = True,
+    src = "doubled.ml",
+    target_compatible_with = CC_DEPS_COMPATIBLE_WITH,
+    deps = ["//ocaml/tests/fixtures/stubs/doubled:doubled_shared"],
+)
+
+ocaml_signature(
+    name = "report_sig",
+    testonly = True,
+    src = "report.mli",
+    open = [":doubled"],
+    target_compatible_with = CC_DEPS_COMPATIBLE_WITH,
+)
+
+ocaml_module(
+    name = "report",
+    testonly = True,
+    src = "report.ml",
+    sig = ":report_sig",
+    target_compatible_with = CC_DEPS_COMPATIBLE_WITH,
+)
+
+ocaml_test(
+    name = "report_test",
+    main = "report_test.ml",
+    target_compatible_with = CC_DEPS_COMPATIBLE_WITH,
+    deps = [":report"],
 )

@@ -36,7 +36,6 @@
 			"linux_arm64",
 			"linux_x86_64",
 			"macos_arm64",
-			"macos_x86_64",
 			"windows_arm64",
 			"windows_x86_64"
 		],
@@ -73,7 +72,7 @@
 				"name": "abi_macos",
 				"type": "@rules_dx//zig:target_toolchain_type",
 				"side": "target",
-				"platforms": ["macos_arm64", "macos_x86_64"],
+				"platforms": ["macos_arm64"],
 				"target": "@rules_zig//zig/target:{zig}-{abi}",
 				"variants": {
 					"abi": {

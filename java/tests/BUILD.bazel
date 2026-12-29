@@ -5,12 +5,13 @@ load("//config:tool_flag.bzl", "TOOL_HOSTED_JARS")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_CHECK_HEAP_FLAGS", "JVM_HOST_FLAGS", "SHORT_RUN_JVM_FLAGS")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true")
-load("//java:defs.bzl", "java_binary", "java_library", "java_test")
+load("//java:defs.bzl", "java_binary", "java_library", "java_plugin", "java_test")
 load("//java/private:jazzer.bzl", "jazzer_target_class")
 load("//java/private:kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS", "java_android_kwargs", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_release_kwargs", "java_test_main_class", "junit_runner_kwargs", "jvm_platforms_name_android", "jvm_test_classes_kwargs")
 load("//java/private/quality:jvm_check.bzl", "javac_options")
 load("//java/private/quality/tools:hosted_jars.bzl", "hosted_jars")
 load("//java/tests:java_release_tests.bzl", "java_no_release_test", "java_other_level_release_test", "java_release_test")
+load("//java/tests:jvm_compile_tests.bzl", "jvm_header_compiler_test")
 load("//java/tests:unused_deps_map_test.bzl", "unused_deps_map_test")
 load("//rust:defs.bzl", "rust_test")
 load("//scala/private/quality:scalac_jars.bzl", "runtime_jars_rule", "scalac_toolchain_jars_rule")
@@ -1350,4 +1351,71 @@ java_no_release_test(
     name = "release_with_exports_test",
     size = "small",
     target_under_test = "//java/tests/fixtures/jdk_exports:jdk_exports_test",
+)
+
+write_file(
+    name = "rewriting_processor_source",
+    out = "rewriting/lombok/NoOp.java",
+    content = [
+        "package lombok;",
+        "",
+        "import java.util.Set;",
+        "import javax.annotation.processing.AbstractProcessor;",
+        "import javax.annotation.processing.RoundEnvironment;",
+        "import javax.lang.model.element.TypeElement;",
+        "",
+        "/** Stands in for Lombok. */",
+        "public final class NoOp extends AbstractProcessor {",
+        "  /** Creates the processor. */",
+        "  public NoOp() {",
+        "    super();",
+        "  }",
+        "",
+        "  @Override",
+        "  public boolean process(final Set<? extends TypeElement> annotations, final RoundEnvironment round) {",
+        "    return false;",
+        "  }",
+        "}",
+        "",
+    ],
+)
+
+java_library(
+    name = "rewriting_processor_classes",
+    srcs = [":rewriting_processor_source"],
+    tags = ["manual"],
+)
+
+java_plugin(
+    name = "rewriting_processor",
+    generates_api = True,
+    processor_class = "lombok.NoOp",
+    deps = [":rewriting_processor_classes"],
+)
+
+java_library(
+    name = "uses_rewriting_processor",
+    srcs = [":old_guava_source"],
+    plugins = [":rewriting_processor"],
+    tags = ["manual"],
+)
+
+java_library(
+    name = "uses_no_processor",
+    srcs = [":old_guava_source"],
+    tags = ["manual"],
+)
+
+jvm_header_compiler_test(
+    name = "rewriting_processors_skip_turbine_test",
+    size = "small",
+    library = "uses_rewriting_processor",
+    turbine = False,
+)
+
+jvm_header_compiler_test(
+    name = "other_libraries_use_turbine_test",
+    size = "small",
+    library = "uses_no_processor",
+    turbine = True,
 )

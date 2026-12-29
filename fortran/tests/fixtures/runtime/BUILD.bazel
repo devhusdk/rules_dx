@@ -96,6 +96,13 @@ fortran_test(
 )
 
 fortran_test(
+    name = "local_defines_test",
+    srcs = ["local_defines_test.F90"],
+    defines = ["DX_PUBLIC"],
+    local_defines = ["DX_LOCAL"],
+)
+
+fortran_test(
     name = "same_basename_test",
     srcs = ["same_basename_test.f90"],
     deps = [

@@ -1303,3 +1303,18 @@ func (c generatedCase) lostCrates(file *rule.File) []string {
 	}
 	return lost
 }
+
+func TestUnitTestFindsItsLibraryByEveryLabelOfTheSamePackage(t *testing.T) {
+	file := rule.EmptyFile("pkg/BUILD.bazel", "pkg")
+	library := rule.NewRule(libraryKind, "thing")
+	for _, ref := range []string{":thing", "//pkg:thing", "thing"} {
+		test := rule.NewRule(testKind, "thing_test")
+		test.SetAttr("crate", ref)
+		if found := testedBy(file, []*rule.Rule{library}, test, nil); found == nil || found.made != library {
+			t.Errorf("testedBy with crate %q = %v, want the library", ref, found)
+		}
+		if !hasUnitTestName(file, test) {
+			t.Errorf("hasUnitTestName with crate %q = false", ref)
+		}
+	}
+}

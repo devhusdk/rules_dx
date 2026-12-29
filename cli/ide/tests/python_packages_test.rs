@@ -19,7 +19,7 @@ mod tests {
     }
 
     impl Runner for Built {
-        fn aquery(&self, expr: &str) -> Result<String, DxError> {
+        fn aquery(&self, expr: &str, _universe: &[String]) -> Result<String, DxError> {
             Err(DxError::failure(expr))
         }
 

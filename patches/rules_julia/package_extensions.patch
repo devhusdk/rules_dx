@@ -1,4 +1,5 @@
 Upstream: periareon/rules_julia#70
+Why: precompiling a package did not cache the extensions it completes, so every run compiled them again
 --- a/julia/private/precompile.jl
 +++ b/julia/private/precompile.jl
 @@ -24,21 +24,104 @@

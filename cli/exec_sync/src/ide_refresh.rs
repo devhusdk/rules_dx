@@ -1,4 +1,5 @@
 use core::cell::RefCell;
+use core::slice;
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fmt;
@@ -12,6 +13,7 @@ use dx_output::{NoticeEvent, OutputMode, notice_event};
 use dx_path::state::IDE_LANGUAGES;
 use dx_plan::resolve::{QueryResult, QueryRunner, ResolveError, languages_in_scope, quote_set};
 use dx_source_stamp::{SourceStamp, WorkspaceStamp};
+use tempfile::NamedTempFile;
 
 pub use dx_ide::Failed;
 
@@ -88,11 +90,29 @@ fn stdout_of(launched: io::Result<QueryResult>) -> Result<String, DxError> {
     Ok(String::from_utf8_lossy(&result.stdout).into_owned())
 }
 
+fn universe_rc(universe: &[String]) -> io::Result<NamedTempFile> {
+    let scope = format!("--universe_scope={}", universe.join(","));
+    let mut file = NamedTempFile::new()?;
+    writeln!(file, "aquery {}", dx_rc::quote(&scope))?;
+    Ok(file)
+}
+
 impl dx_ide::Runner for BazelBuild<'_> {
-    fn aquery(&self, expr: &str) -> Result<String, DxError> {
+    fn aquery(&self, expr: &str, universe: &[String]) -> Result<String, DxError> {
+        let rc = universe_rc(universe).map_err(|error| {
+            DxError::from_io(
+                format!("could not write the targets of the aquery: {error}"),
+                &error,
+            )
+        })?;
+        let rc_option = format!("--bazelrc={}", rc.path().display());
+        let startup = [slice::from_ref(&rc_option), self.startup].concat();
+        let scoped = BazelBuild {
+            startup: &startup,
+            ..*self
+        };
         let options = ["--output=jsonproto".to_owned()];
-        let argv = self.argv("aquery", &options, &[expr.to_owned()])?;
-        self.run(&argv)
+        scoped.run(&scoped.argv("aquery", &options, &[expr.to_owned()])?)
     }
 
     fn build(&self, labels: &[String]) -> Result<Vec<PathBuf>, DxError> {
@@ -257,11 +277,13 @@ pub fn refresh_and_warn(
 mod tests {
     use super::*;
     use core::cell::Cell;
+    use core::iter;
     use dx_ide::Runner as _;
     use dx_plan::args::BuildMode;
     use dx_plan::resolve::with_analysis_query;
     use dx_test_scratch::write_settled;
     use dx_testing::cli::{graph_rule_from, graph_stdout, strings};
+    use std::fs;
 
     #[derive(Default)]
     struct Bazel(RefCell<Vec<Vec<String>>>);
@@ -422,7 +444,7 @@ mod tests {
             assert_eq!(ide.build_label("//a")?, built);
             assert_eq!(ide.query("labels(srcs, //g)")?, ["//g:one", "//g:two"]);
             assert_eq!(ide.execution_root()?, Path::new("/base/execroot/_main"));
-            ide.aquery("//a").map(|_| built)
+            ide.aquery("//a", &strings(&["//..."])).map(|_| built)
         });
         assert_eq!(
             files.expect("files"),
@@ -457,5 +479,52 @@ mod tests {
             let given: Vec<&String> = argv.iter().filter(|arg| shared.contains(arg)).collect();
             assert_eq!(given, shared.iter().collect::<Vec<_>>(), "{argv:?}");
         }
+    }
+
+    struct RcOptions;
+
+    impl QueryRunner for RcOptions {
+        fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            const WINDOWS_COMMAND_LINE: usize = 32_767;
+            let length: usize = argv.iter().map(|arg| arg.len().saturating_add(1)).sum();
+            if length > WINDOWS_COMMAND_LINE {
+                return Err(io::ErrorKind::ArgumentListTooLong.into());
+            }
+            let given = dx_rc::explicit_rc_files(&|_| None, argv);
+            let read = |path: &Path| {
+                given
+                    .iter()
+                    .any(|rc| rc == path)
+                    .then(|| fs::read_to_string(path).expect("rc file"))
+            };
+            let options: Vec<String> =
+                dx_rc::load_rc(&|_| None, Path::new("/w"), &read, true, argv)
+                    .iter()
+                    .filter(|line| line.command() == verb(argv))
+                    .flat_map(|line| line.tokens().to_vec())
+                    .collect();
+            Ok(QueryResult {
+                code: Some(0),
+                stdout: options.join("\n").into_bytes(),
+                stderr: Vec::new(),
+            })
+        }
+    }
+
+    #[test]
+    fn an_aquery_can_leave_out_more_targets_than_a_command_line_holds() {
+        let ide = BazelBuild {
+            program: "bazel",
+            query_runner: &RcOptions,
+            startup: &strings(&["--bazelrc=/dev/null"]),
+            workspace: Path::new("/w"),
+        };
+        let universe: Vec<String> = iter::once("//...".to_owned())
+            .chain((0u32..4000u32).map(|n| format!("-//pkg{n}:every #{n} \"suite\"")))
+            .collect();
+        assert_eq!(
+            ide.aquery("//...", &universe).expect("aquery"),
+            format!("--universe_scope={}", universe.join(","))
+        );
     }
 }

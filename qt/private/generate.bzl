@@ -37,6 +37,11 @@ def _flag_args(ctx):
             args.append(expanded)
     for define in ctx.attr.defines:
         args.append("-D" + define)
+    package = "/".join([part for part in [ctx.label.workspace_root, ctx.label.package] if part]) or "."
+    for include in ctx.attr.includes:
+        directory = package + "/" + ctx.expand_make_variables("includes", include, {})
+        args.append("-I" + directory)
+        args.append("-I" + ctx.bin_dir.path + "/" + directory)
     return args
 
 def _run_moc(ctx, src, flags, include_flags, inputs, outputs):
@@ -59,8 +64,11 @@ def _run_moc(ctx, src, flags, include_flags, inputs, outputs):
         progress_message = "Running moc on %{input}",
     )
 
+def _private_headers(ctx):
+    return [f for f in ctx.files.srcs if "." + f.extension in QT_CC_HDRS]
+
 def _moc(ctx, include_flags, headers, generated):
-    inputs = depset(ctx.files.moc_hdrs + ctx.files.hdrs + generated, transitive = headers)
+    inputs = depset(ctx.files.moc_hdrs + ctx.files.hdrs + _private_headers(ctx) + generated, transitive = headers)
     sources = []
     metatypes = []
     for header in ctx.files.moc_hdrs:
@@ -77,8 +85,7 @@ def _moc(ctx, include_flags, headers, generated):
 
 def _moc_included(ctx, include_flags, headers, generated):
     """Returns the `<name>.moc` files that the sources in `moc_srcs` include."""
-    private_headers = [f for f in ctx.files.srcs if "." + f.extension in QT_CC_HDRS]
-    readable = ctx.files.moc_hdrs + ctx.files.hdrs + private_headers + generated
+    readable = ctx.files.moc_hdrs + ctx.files.hdrs + _private_headers(ctx) + generated
     outputs = []
     names = {}
     for src in ctx.files.moc_srcs:
@@ -291,6 +298,7 @@ qt_generate = rule(
         "defines": attr.string_list(doc = "Preprocessor defines moc reads."),
         "forms": attr.label_list(allow_files = [".ui"], doc = "Qt Designer forms for uic."),
         "hdrs": attr.label_list(allow_files = QT_CC_HDRS, doc = "Public headers moc may include."),
+        "includes": attr.string_list(doc = "Include directories moc reads, relative to the package."),
         "lrelease": attr.label(cfg = "exec", executable = True, doc = "lrelease executable."),
         "metatypes": attr.label_list(allow_files = [".json"], doc = "Qt module metatypes for qmltyperegistrar."),
         "moc": attr.label(cfg = "exec", executable = True, doc = "moc executable."),

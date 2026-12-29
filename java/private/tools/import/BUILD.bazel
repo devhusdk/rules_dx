@@ -31,6 +31,7 @@ java_library(
         "src/dx/java/maven/PomFiles.java",
         "src/dx/java/maven/PomReader.java",
         "src/dx/java/maven/PomResolver.java",
+        "src/dx/java/maven/Processors.java",
         "src/dx/java/maven/Project.java",
         "src/dx/java/maven/Report.java",
         "src/dx/java/maven/Repositories.java",

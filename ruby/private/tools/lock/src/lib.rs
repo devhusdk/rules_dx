@@ -274,7 +274,7 @@ impl<'download> Ruby<'download> {
             let mut provides = package.provides.clone();
             provides.extend(given_away(package));
             return Ok(Package {
-                extra: gem_deps(found),
+                extra: gem_extra(found, builds),
                 provides,
                 ..package.clone()
             });
@@ -307,7 +307,7 @@ impl<'download> Ruby<'download> {
             archives,
             deps: found.deps.keys().cloned().collect(),
             dev: false,
-            extra: gem_deps(found),
+            extra: gem_extra(found, builds),
             name: name.to_owned(),
             provides: provides.unwrap_or_default().into_iter().collect(),
             version: found.text.clone(),
@@ -641,14 +641,18 @@ impl Resolver for Ruby<'_> {
                 self.manifest
             )));
         }
+        let mut locked = self.with_variants(&chosen, &mut previous, &mut listed)?;
         let mut packages = BTreeMap::new();
-        for (name, found) in &mut chosen {
-            let builds = self.builds(name, found, &mut listed)?;
+        for (name, found) in &chosen {
+            let mut builds = self.builds(name, found, &mut listed)?;
+            if found.platform.is_none() {
+                builds.extend(platform_builds(&locked, name));
+            }
             let package = self.describe(name, found, &builds, known)?;
             if found.platform.is_none()
                 && let Some(archive) = package.archives.first()
             {
-                found.sha256.clone_from(&archive.sha256);
+                record_source_checksum(&mut locked, name, &archive.sha256);
             }
             drop(packages.insert(name.clone(), package));
         }
@@ -669,7 +673,6 @@ impl Resolver for Ruby<'_> {
         for (name, package) in &mut packages {
             package.dev = !runtime.contains(name);
         }
-        let locked = self.with_variants(&chosen, &mut previous, &mut listed)?;
         self.write_state(scratch, &state_text(&root, &locked, previous))?;
         Ok(Resolution {
             packages: packages.into_values().collect(),
@@ -791,10 +794,7 @@ fn gem_archives(name: &str, builds: &[(&str, Indexed)]) -> Vec<Archive> {
         .collect()
 }
 
-fn gem_deps(found: &Indexed) -> BTreeMap<String, serde_json::Value> {
-    if found.deps.is_empty() {
-        return BTreeMap::new();
-    }
+fn dep_clauses(found: &Indexed) -> serde_json::Value {
     let deps = found
         .deps
         .iter()
@@ -807,7 +807,26 @@ fn gem_deps(found: &Indexed) -> BTreeMap<String, serde_json::Value> {
             (dep.clone(), serde_json::Value::from(clauses))
         })
         .collect();
-    BTreeMap::from([("gem_deps".to_owned(), serde_json::Value::Object(deps))])
+    serde_json::Value::Object(deps)
+}
+
+fn gem_extra(found: &Indexed, builds: &[(&str, Indexed)]) -> BTreeMap<String, serde_json::Value> {
+    let mut extra = BTreeMap::new();
+    if !found.deps.is_empty() {
+        drop(extra.insert("gem_deps".to_owned(), dep_clauses(found)));
+    }
+    let platform_deps: serde_json::Map<String, serde_json::Value> = builds
+        .iter()
+        .filter(|(_, build)| build.deps != found.deps)
+        .map(|(host, build)| ((*host).to_owned(), dep_clauses(build)))
+        .collect();
+    if !platform_deps.is_empty() {
+        drop(extra.insert(
+            "gem_platform_deps".to_owned(),
+            serde_json::Value::Object(platform_deps),
+        ));
+    }
+    extra
 }
 
 fn gem_entry(gem: &Gem, failed: &dyn Fn(&str) -> Error) -> Result<Wanted, Error> {
@@ -1032,6 +1051,25 @@ fn gem_platform(host: &str) -> Option<String> {
         ("windows", "arm64") => "aarch64-mingw-ucrt".to_owned(),
         _ => format!("{cpu}-{os}"),
     })
+}
+
+fn platform_builds(locked: &Locked, name: &str) -> Vec<(&'static str, Indexed)> {
+    let variants: Vec<Indexed> = locked
+        .get(name)
+        .into_iter()
+        .flatten()
+        .filter(|entry| entry.platform.is_some())
+        .cloned()
+        .collect();
+    host_builds(&variants)
+}
+
+fn record_source_checksum(locked: &mut Locked, name: &str, sha256: &str) {
+    for entry in locked.get_mut(name).into_iter().flatten() {
+        if entry.platform.is_none() {
+            sha256.clone_into(&mut entry.sha256);
+        }
+    }
 }
 
 fn kept_text(state: &str, upgrade: &Upgrade<'_>) -> String {

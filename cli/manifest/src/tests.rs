@@ -1262,3 +1262,28 @@ fn a_removal_that_would_break_the_manifest_is_refused() {
         .expect("a feature of that name");
     assert!(removed.contains("json = [\"serde\"]"), "{removed}");
 }
+
+#[test]
+fn an_inline_cargo_dependency_table_is_refused_with_its_line() {
+    let new = New {
+        group: NORMAL,
+        id: "",
+        name: "anyhow",
+        requirement: "1",
+    };
+    let inline = "dependencies = { serde = \"1\" }\n";
+    let target =
+        "[package]\nname = \"a\"\n\n[target.'cfg(unix)']\ndependencies = { libc = \"1\" }\n";
+    for (text, line) in [(inline, 1), (target, 5)] {
+        for refused in [
+            CargoToml.add(text, &new).map(drop),
+            CargoToml.remove(text, "serde").map(drop),
+            CargoToml.set_requirement(text, "serde", "2").map(drop),
+            CargoToml.read(text).map(drop),
+        ] {
+            let error = refused.expect_err(text);
+            assert_eq!(error.line, Some(line), "{error}");
+            assert!(error.message.contains("inline table"), "{error}");
+        }
+    }
+}

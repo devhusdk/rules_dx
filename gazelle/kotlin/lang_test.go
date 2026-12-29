@@ -116,7 +116,7 @@ func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
 
 func TestGenerateMainFollowsSources(t *testing.T) {
 	const object = "package demo\n\nobject Main {\n  @JvmStatic fun main(args: Array<String>) {}\n}\n"
-	fixture.Rerun(t, NewLanguage, "",
+	fixture.RerunAt(t, NewLanguage, "src/test/kotlin/pkg/demo", "",
 		fixture.Step{Write: map[string]string{"Main.kt": "package demo\n\nfun main() {}\n"}, Want: map[string]string{"demo.srcs": `["Main.kt"]`, "Main": BinaryKind, "Main.main_class": `"demo.MainKt"`, "Main.runtime_deps": `[":demo"]`, "Main.srcs": ""}},
 		fixture.Step{Write: map[string]string{"Main.kt": object}, Want: map[string]string{"Main.main_class": `"demo.Main"`, "Main_bin": ""}},
 		fixture.Step{Write: map[string]string{"Main.kt": strings.Replace(object, "demo", "moved", 1)}, Want: map[string]string{"Main.main_class": `"moved.Main"`}},
@@ -125,7 +125,7 @@ func TestGenerateMainFollowsSources(t *testing.T) {
 }
 
 func TestGenerateMainInFileWithoutStem(t *testing.T) {
-	fixture.Rerun(t, NewLanguage, "",
+	fixture.RerunAt(t, NewLanguage, "src/test/kotlin/pkg/demo", "",
 		fixture.Step{Write: map[string]string{".kt": "package demo\n\nfun main() {}\n"}, Want: map[string]string{"demo.srcs": `[".kt"]`, "_bin": BinaryKind, "_bin.main_class": `"demo._Kt"`}},
 		fixture.Step{Remove: []string{".kt"}, Want: map[string]string{"demo": "", "_bin": ""}},
 	)
@@ -133,7 +133,7 @@ func TestGenerateMainInFileWithoutStem(t *testing.T) {
 
 func TestGenerateMainKeepsHandwrittenClassBinary(t *testing.T) {
 	const build = "kotlin_binary(\n    name = \"cli\",\n    main_class = \"demo.MainKt\",\n    runtime_deps = [\":demo\"],\n)\n"
-	merged := fixture.Rerun(t, NewLanguage, build,
+	merged := fixture.RerunAt(t, NewLanguage, "src/test/kotlin/pkg/demo", build,
 		fixture.Step{Write: map[string]string{"Main.kt": "package demo\n\nfun main() {}\n"}, Want: map[string]string{"demo.srcs": `["Main.kt"]`, "Main": ""}},
 		fixture.Step{Write: map[string]string{"Other.kt": "package demo\n\nclass Other\n"}, Remove: []string{"Main.kt"}, Want: map[string]string{"demo.srcs": `["Other.kt"]`}},
 	)

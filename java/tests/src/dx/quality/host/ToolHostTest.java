@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
+import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -50,6 +51,8 @@ public final class ToolHostTest {
   }
 
   private static void test(final String... args) throws IOException, InterruptedException {
+    final InetAddress local = InetAddress.getLocalHost();
+    expect(local.isLoopbackAddress(), "the machine's own name is loopback", local.toString());
     final String jar = Path.of(System.getenv("TEST_SRCDIR"), args[0]).toString();
     final Ran ran =
         run(HostedTool.of("dx.quality.host.FixtureTool.exit", List.of(jar)), "3", "a b");

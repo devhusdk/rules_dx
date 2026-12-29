@@ -1,0 +1,40 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_library", "java_test")
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library", "kotlin_test")
+
+java_library(
+    name = "model",
+    srcs = ["Model.java"],
+    visibility = ["//visibility:public"],
+)
+
+java_test(
+    name = "other_test",
+    srcs = ["OtherTest.java"],
+    test_class = "model.OtherTest",
+    deps = [
+        ":model",
+        ":model_kotlin",
+    ],
+)
+
+kotlin_library(
+    name = "model_kotlin",
+    srcs = ["View.kt"],
+    visibility = ["//visibility:public"],
+    deps = [":model"],
+)
+
+kotlin_test(
+    name = "view_test",
+    srcs = ["ViewTest.kt"],
+    associates = [":model_kotlin"],
+    test_class = "model.ViewTest",
+    deps = [":model"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

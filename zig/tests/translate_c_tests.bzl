@@ -1,6 +1,7 @@
-"""Analysis test that zig translate-c gets no include directory of the host."""
+"""Analysis test that zig translate-c gets no include directory that names the user."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//core/testing:defs.bzl", "target_test")
 
 visibility(["//zig/tests/fixtures/zig_app/digest"])
@@ -23,14 +24,20 @@ _translate_c_aspect = aspect(
     attr_aspects = ["upstream", "actual"],
 )
 
-def _is_absolute(path):
-    return path[:1] in ["/", "\\"] or path[1:2] == ":"
-
 def _include_dirs_impl(env, target):
     argvs = target[_TranslateCInfo].argvs
     asserts.true(env, len(argvs) > 0, "expected a ZigTranslateC action")
     for argv in argvs:
         dirs = [argv[i + 1] for i in range(len(argv) - 1) if argv[i] == "-isystem"]
-        asserts.equals(env, [], [path for path in dirs if _is_absolute(path)], "include directories of the host")
+        asserts.equals(
+            env,
+            ["/Applications/", "/Library/", "/Users/someone/Xcode.app/Contents/Developer"],
+            [path for path in dirs if path.startswith("/")],
+            "include directories of the C++ toolchain",
+        )
 
-zig_translate_c_include_dirs_test = target_test(_include_dirs_impl, extra_target_under_test_aspects = [_translate_c_aspect])
+zig_translate_c_include_dirs_test = target_test(
+    _include_dirs_impl,
+    config_settings = {TARGET_TOOLCHAINS: target_toolchains(["//core/tests/target_toolchains:external_xcode_locations"])},
+    extra_target_under_test_aspects = [_translate_c_aspect],
+)

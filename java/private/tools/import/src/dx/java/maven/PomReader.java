@@ -51,6 +51,7 @@ final class PomReader {
       final ModelBuildingResult last = builder.build(request, first);
       new Dependencies(files, project).add(pom, last.getEffectiveModel());
       new Leftovers(files, project).add(last);
+      new Unapplied(files, project).add(pom, last.getEffectiveModel());
     } catch (ModelBuildingException error) {
       final String message =
           error.getProblems().stream()

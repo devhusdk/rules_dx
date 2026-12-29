@@ -107,7 +107,10 @@ fn scratch_names_are_distinct_prefixed_and_under_the_parent() {
             "{resolved:?} under {canonical:?}"
         );
         let name = scratch_root.file_name().expect("name").to_string_lossy();
-        assert!(name.starts_with("dx-scratch-"), "{name}");
+        assert!(
+            name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'),
+            "a linter reads the root as a module name: {name}"
+        );
     }
     roots.sort();
     roots.dedup();

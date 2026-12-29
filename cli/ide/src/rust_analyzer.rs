@@ -9,6 +9,7 @@ pub(crate) const PLUGIN: Plugin = Plugin {
     name: "rust_analyzer",
     needs: Needs::Languages(&["rust"]),
     commands: &[("rust", "flycheck"), ("rust", "discover")],
+    targets: &[],
     outputs: &[
         crate::FLYCHECK_FILE,
         crate::DISCOVER_FILE,

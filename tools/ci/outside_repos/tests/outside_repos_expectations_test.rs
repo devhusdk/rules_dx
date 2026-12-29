@@ -4,12 +4,13 @@ mod fixture;
 mod tests {
     use crate::fixture::{
         BAZEL, DIRECTIVE, FINISHED, Fixture, assert_fails, columns, fixture, report_of, rerun_step,
-        step, step_of,
+        step, step_of, until_hung,
     };
     use core::time::Duration;
     use dx_testing::{read_json, shell_script};
     use outside_repos::{ExpectFindings, FailedBuild, FailedTest, UserMove, UserStep};
     use serde_json::{Value, json};
+    use std::path::PathBuf;
 
     const FINDING: &str = r#"{"event":"diagnostic","severity":"warning","tool":"ruff","message":"unused import","path":"greeter.py","correlation":"check/lint"}"#;
 
@@ -384,8 +385,9 @@ mod tests {
     fn a_repository_has_one_time_limit_for_all_steps() {
         let mut fixture = fixture(
             "outside-budget",
-            "[ \"$1\" != generate ] || exec sleep 600\n",
+            "[ \"$1\" != generate ] || { : > \"${0%/*}/hung\"; exec sleep 600; }\n",
         );
+        fixture.runner.wait = until_hung;
         fixture.runner.repo_timeout = Duration::from_secs(5);
         assert_fails(
             &report_of(&fixture),
@@ -544,12 +546,21 @@ mod tests {
         assert_fails(&report, "user_steps", "dx does not ask for the user step");
     }
 
+    fn until_dumped(server_dirs: &[PathBuf]) {
+        for dir in server_dirs {
+            dx_test_wait::path_appears(&dir.join("jvm.out"), dx_test_wait::time_left())
+                .expect("the server dumps");
+        }
+    }
+
     #[test]
     fn a_step_that_times_out_keeps_the_dump_of_its_bazel_server() {
         let mut fixture = fixture(
             "outside-hang",
-            "if [ \"$1\" = generate ]; then\nbase=$HOME/.cache/bazel/user/base\nmkdir -p \"$base/server\"\necho $$ > \"$base/server/server.pid.txt\"\ntrap 'echo threads >> \"$base/server/jvm.out\"' QUIT\nwhile :; do sleep 1; done\nfi\n",
+            "if [ \"$1\" = generate ]; then\nbase=$HOME/.cache/bazel/user/base\nmkdir -p \"$base/server\"\necho $$ > \"$base/server/server.pid.txt\"\ntrap 'echo threads > \"$base/jvm.tmp\" && mv \"$base/jvm.tmp\" \"$base/server/jvm.out\"' QUIT\n: > \"${0%/*}/hung\"\nwhile :; do sleep 600 & wait $!; done\nfi\n",
         );
+        fixture.runner.wait = until_hung;
+        fixture.runner.settle = until_dumped;
         fixture.runner.step_timeout = Duration::from_secs(5);
         let report = report_of(&fixture);
         assert_fails(&report, "generate", "timed out");
@@ -635,7 +646,11 @@ mod tests {
             (vec![&*asked, other, RED], "exit 1", "no route"),
             (vec![&*asked, wiring, RED], "exit 1", "cannot edit"),
             (vec![&*asked], "exit 1", "before command_finished"),
-            (vec![&*asked], "exec sleep 600", "timed out"),
+            (
+                vec![&*asked],
+                ": > \"${0%/*}/hung\"; exec sleep 600",
+                "timed out",
+            ),
         ] {
             let mut fixture = with_user_step(
                 "outside-first",
@@ -644,6 +659,7 @@ mod tests {
                     lines.join("\n")
                 ),
             );
+            fixture.runner.wait = until_hung;
             fixture.runner.step_timeout = Duration::from_secs(5);
             let report = report_of(&fixture);
             assert_fails(&report, "user_steps", want);

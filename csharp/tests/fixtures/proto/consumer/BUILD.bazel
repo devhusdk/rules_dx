@@ -1,0 +1,19 @@
+# gazelle:resolve csharp ProtoFixture //csharp/tests/fixtures/proto:order_cs_proto
+
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//csharp:defs.bzl", "csharp_test")
+
+csharp_test(
+    name = "export_test",
+    srcs = ["ExportTest.cs"],
+    runner = "xunit",
+    deps = [
+        "//csharp/tests/fixtures/proto:order_cs_proto",
+        "@nuget//xunit.v3",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

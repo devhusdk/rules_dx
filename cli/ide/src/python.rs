@@ -28,6 +28,7 @@ pub(crate) const PLUGIN: Plugin = Plugin {
     name: "python",
     needs: Needs::Languages(&["python"]),
     commands: &[("python", "python_tool")],
+    targets: &[],
     outputs: &["python", SITE_PACKAGES],
     write,
 };

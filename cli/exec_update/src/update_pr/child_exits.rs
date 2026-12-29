@@ -28,6 +28,10 @@ impl<'runner> ChildExits<'runner> {
 }
 
 impl Runner for ChildExits<'_> {
+    fn claim_low_disk_warning(&self) -> bool {
+        self.inner.claim_low_disk_warning()
+    }
+
     fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
         self.inner.free_disk_bytes(path)
     }

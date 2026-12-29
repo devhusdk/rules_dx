@@ -276,6 +276,12 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			}
 			settings := projectSettings(args.Config, projectFiles(args))
 			result := GenerateSingleDir(args, kinds, dir, rep)
+			razor, unread, readErr := s.razorProject(args)
+			if readErr != nil {
+				FailRead(rep.Fail, s.LanguageName, args.Rel, unread, readErr)
+				return language.GenerateResult{}
+			}
+			razorRule := s.razorRule(result.Gen)
 			for i, r := range result.Gen {
 				set, ok := result.Imports[i].(ImportSet)
 				if !ok {
@@ -322,6 +328,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				set.Web = s.setFramework(args, r, sources, settings.web)
 				if ExistingRule(args.File, r.Kind(), r.Name()) == nil {
 					set.Packages = settings.packages
+				}
+				if r == razorRule {
+					set = razor.apply(args, r, set)
 				}
 				result.Imports[i] = set
 			}

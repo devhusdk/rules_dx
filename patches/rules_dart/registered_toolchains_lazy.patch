@@ -1,10 +1,9 @@
 Upstream: none (rules_dx only: rules_dx owns the dart toolchain types and registers the SDK toolchains through //dart/private/toolchain)
 Why: rules_dart registers `@dart_toolchains//:all` and `@dart_host_toolchains//:all` only as dev dependencies and its toolchain types and `sdk` flag are aliases to `@rules_dx//dart/private/toolchain`, so a build without Dart targets does not fetch the rules_dart archive. The hub gives each host and target pair one `current.`-prefixed target, which is that of the SDK the build uses: the one the flag names, or else the one `dart.use_sdk` chooses. A name no tag declares gives the error listing the declared ones. Bazel takes an extension loaded from another file for a second one, with SDKs of its own. The one a build uses is that of `@rules_dx//dart:extensions.bzl`, so rules_dart uses its own only for its own development and takes the pubspec readers from rules_dx. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
 
-diff -ruN a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
-@@ -169,7 +169,7 @@
+@@ -168,7 +168,7 @@
      path = "dev",
  )
  
@@ -13,7 +12,7 @@ diff -ruN a/MODULE.bazel b/MODULE.bazel
  
  # The SDK rules_dart builds and tests with. Dev-only: as a dependency rules_dart
  # serves every SDK in `versions.bzl` and requests none.
-@@ -268,12 +268,18 @@
+@@ -267,12 +267,18 @@
  kernel_checkout = use_extension("//dart/tests:kernel_checkout.bzl", "kernel_checkout", dev_dependency = True)
  use_repo(kernel_checkout, "analyzer_checkout_source", "analyzer_prefixed_source", "analyzer_unserved_source", "kernel_checkout_source", "kernel_prefixed_source", "kernel_unserved_source")
  
@@ -34,7 +33,6 @@ diff -ruN a/MODULE.bazel b/MODULE.bazel
  
  # The reader's results on hand-written pubspecs, for its test.
  pubspec_reader_cases = use_extension(
-diff -ruN a/dart/BUILD.bazel b/dart/BUILD.bazel
 --- a/dart/BUILD.bazel
 +++ b/dart/BUILD.bazel
 @@ -19,12 +19,9 @@
@@ -122,7 +120,17 @@ diff -ruN a/dart/BUILD.bazel b/dart/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
-diff -ruN a/dart/extensions.bzl b/dart/extensions.bzl
+@@ -229,8 +226,9 @@
+ # built on: a `dart_analyzer_library_toolchain`. The `dart` extension registers
+ # one with each analyzer toolchain. A type of its own, because every library's
+ # summary is written by the summary analyzer, the analyzer's own among them.
+-toolchain_type(
++alias(
+     name = "analyzer_library_toolchain_type",
++    actual = "@@//dart/private/toolchain:analyzer_library_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
 --- a/dart/extensions.bzl
 +++ b/dart/extensions.bzl
 @@ -11,7 +11,7 @@
@@ -164,19 +172,18 @@ diff -ruN a/dart/extensions.bzl b/dart/extensions.bzl
          if selection.error:
              fail(selection.error)
          release = servable_release(selection, served)
-diff -ruN a/dart/private/BUILD.bazel b/dart/private/BUILD.bazel
 --- a/dart/private/BUILD.bazel
 +++ b/dart/private/BUILD.bazel
 @@ -1,5 +1,5 @@
  load("@bazel_lib//:bzl_library.bzl", "bzl_library")
 -load("@bazel_skylib//rules:common_settings.bzl", "bool_setting", "string_list_setting", "string_setting")
 +load("@bazel_skylib//rules:common_settings.bzl", "string_list_setting", "string_setting")
- load(":dart_analyze_aspect.bzl", "dart_analysis_config")
+ load(":dart_analyze_aspect.bzl", "dart_analysis_config_rule")
  load(":dart_module.bzl", "vm_kernel_sdk", "vm_program_kernel_sdk")
  load(":dart_summary.bzl", "summary_analyzer")
-@@ -337,10 +337,9 @@
- # `without_import_check` turns it off, for the libraries `kernel_tool`, which
- # runs the check, is built from. `scope = "universal"`: those libraries'
+@@ -374,10 +374,9 @@
+ # `dart_tool_reset` turns it off, for the libraries `kernel_tool`, which runs
+ # the check, is built from. `scope = "universal"`: those libraries'
  # own checker is resolved in the exec configuration, where it must stay off.
 -bool_setting(
 +alias(
@@ -187,7 +194,6 @@ diff -ruN a/dart/private/BUILD.bazel b/dart/private/BUILD.bazel
  )
  
  config_setting(
-diff -ruN a/dart/private/toolchain_selection.bzl b/dart/private/toolchain_selection.bzl
 --- a/dart/private/toolchain_selection.bzl
 +++ b/dart/private/toolchain_selection.bzl
 @@ -185,7 +185,7 @@
@@ -217,19 +223,18 @@ diff -ruN a/dart/private/toolchain_selection.bzl b/dart/private/toolchain_select
          name = name,
          pinned = pinned,
          requests = "\n".join(["  {} requests {}".format(d.module, d.version) for d in newer]),
-diff -ruN a/dart/private/toolchains_repo.bzl b/dart/private/toolchains_repo.bzl
 --- a/dart/private/toolchains_repo.bzl
 +++ b/dart/private/toolchains_repo.bzl
 @@ -136,6 +136,8 @@
  # it loads, only when it selects one of them.
  _SDK_PACKAGE = "sdk"
  
-+_TOOLS = ["outline", "analyzer"]
++_TOOLS = ["outline", "analyzer", "analyzer_library"]
 +
  def cross_tool_basenames():
      """The files cross-compilation pairs fetch.
  
-@@ -365,6 +367,10 @@
+@@ -387,6 +389,10 @@
          return False
      return bool(parts.get("host_only")) or (bool(target) and not _serves_every_cross_tool(parts["cross"][cross_pair(platform, target)]))
  
@@ -240,7 +245,7 @@ diff -ruN a/dart/private/toolchains_repo.bzl b/dart/private/toolchains_repo.bzl
  def _sdk_compiler_toolchains(sdk, parts, unavailable, settings, applies):
      """The toolchains running one SDK's `dart`, for the pairs `applies` accepts.
  
-@@ -377,9 +383,10 @@
+@@ -399,9 +405,10 @@
              that pair's toolchain.
  
      Returns:
@@ -254,7 +259,7 @@ diff -ruN a/dart/private/toolchains_repo.bzl b/dart/private/toolchains_repo.bzl
      """
      prefix = _sdk_target_prefix(sdk)
      version = parts["version"]
-@@ -387,12 +394,15 @@
+@@ -409,12 +416,15 @@
      # The targets `compiler` needs in `_SDK_PACKAGE`, by name.
      targets = {}
  
@@ -271,7 +276,7 @@ diff -ruN a/dart/private/toolchains_repo.bzl b/dart/private/toolchains_repo.bzl
          if version:
              targets[name] = _release_compiler(name, host["repo"], version, platform, target, cross)
          elif target:
-@@ -403,6 +413,11 @@
+@@ -425,6 +435,11 @@
              return "@%s//:dart_toolchain" % host["repo"]
          return _sdk_label(name)
  
@@ -283,7 +288,7 @@ diff -ruN a/dart/private/toolchains_repo.bzl b/dart/private/toolchains_repo.bzl
      content = ""
  
      # Native toolchains: exec and target constraints match the same platform.
-@@ -445,7 +460,7 @@
+@@ -467,7 +482,7 @@
                      exec_compatible_with = PLATFORMS[exec_platform].compatible_with,
                      target_compatible_with = TARGET_PLATFORMS[target_platform].compatible_with,
                  )
@@ -292,7 +297,7 @@ diff -ruN a/dart/private/toolchains_repo.bzl b/dart/private/toolchains_repo.bzl
  
  def _sdk_label(name):
      """The label of a target in `_SDK_PACKAGE`, from the repository's root package."""
-@@ -455,7 +470,8 @@
+@@ -477,7 +492,8 @@
      """The toolchains of one SDK that hold on every machine.
  
      Returns:
@@ -302,7 +307,7 @@ diff -ruN a/dart/private/toolchains_repo.bzl b/dart/private/toolchains_repo.bzl
      """
      prefix = _sdk_target_prefix(sdk)
      settings = ":%suses" % prefix
-@@ -471,13 +487,14 @@
+@@ -493,13 +509,14 @@
          settings,
          lambda platform, target: _shared_toolchain_applies(parts, unavailable, platform, target),
      )
@@ -314,12 +319,12 @@ diff -ruN a/dart/private/toolchains_repo.bzl b/dart/private/toolchains_repo.bzl
      def tool_toolchains(name, tools, exec_compatible_with = None):
          return "".join([
              _toolchain(name + tool + "_toolchain", tool + "_toolchain_type", tools + tool, settings, exec_compatible_with = exec_compatible_with)
--            for tool in ["outline", "analyzer"]
+-            for tool in ["outline", "analyzer", "analyzer_library"]
 +            for tool in _TOOLS
          ])
  
-     # The outline stripper and the summary analyzer of the same SDK.
-@@ -496,7 +513,75 @@
+     # The outline stripper, the summary analyzer and the analyzer library of
+@@ -519,7 +536,75 @@
              repo = parts["hosts"][platform].get("repo")
              if repo:
                  toolchains += tool_toolchains(prefix + platform + "_", "@%s//:" % repo, meta.compatible_with)
@@ -396,7 +401,7 @@ diff -ruN a/dart/private/toolchains_repo.bzl b/dart/private/toolchains_repo.bzl
  
  def toolchains_build_content(sdks, default_sdk, unavailable):
      """The BUILD files holding the toolchains of every declared SDK.
-@@ -534,6 +619,7 @@
+@@ -557,6 +642,7 @@
  config_setting(
      name = "flag_unset",
      flag_values = {{"{flag}": ""}},
@@ -404,7 +409,7 @@ diff -ruN a/dart/private/toolchains_repo.bzl b/dart/private/toolchains_repo.bzl
  )
  """.format(default_sdk = default_sdk, flag = _SDK_FLAG, sdk_package = _SDK_PACKAGE)
  
-@@ -542,6 +628,7 @@
+@@ -565,6 +651,7 @@
  config_setting(
      name = "{prefix}chosen",
      flag_values = {{"{flag}": "{sdk}"}},
@@ -412,7 +417,7 @@ diff -ruN a/dart/private/toolchains_repo.bzl b/dart/private/toolchains_repo.bzl
  )
  
  alias(
-@@ -555,6 +642,7 @@
+@@ -578,6 +665,7 @@
  """.format(
              prefix = _sdk_target_prefix(sdk),
              sdk = sdk,
@@ -420,7 +425,7 @@ diff -ruN a/dart/private/toolchains_repo.bzl b/dart/private/toolchains_repo.bzl
              flag = _SDK_FLAG,
              always = _SDK_ALWAYS,
              never = _SDK_NEVER,
-@@ -580,15 +668,18 @@
+@@ -603,15 +691,18 @@
      )
      implementations = sdk_error_target(
          "undeclared_sdk",
@@ -440,7 +445,6 @@ diff -ruN a/dart/private/toolchains_repo.bzl b/dart/private/toolchains_repo.bzl
      return {
          "BUILD.bazel": content,
          _SDK_PACKAGE + "/BUILD.bazel": """# Generated by toolchains_repo.bzl
-diff -ruN a/dart/pub/private/pubspec_reader/reader.bzl b/dart/pub/private/pubspec_reader/reader.bzl
 --- a/dart/pub/private/pubspec_reader/reader.bzl
 +++ b/dart/pub/private/pubspec_reader/reader.bzl
 @@ -25,6 +25,7 @@

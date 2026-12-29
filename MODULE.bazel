@@ -3086,7 +3086,7 @@ swiftpm.lock(
 use_repo(swiftpm, "swiftpkg")
 
 # floor: equals tested
-bazel_dep(name = "rules_dart", version = "0.12.1")
+bazel_dep(name = "rules_dart", version = "0.13.0")
 single_version_override(
     module_name = "rules_dart",
     patch_strip = 1,
@@ -3104,7 +3104,7 @@ single_version_override(
         "//patches:rules_dart/files_package_metadata.patch",
         "//patches:rules_dart/trimmed_analyzer_source.patch",
     ],
-    version = "0.12.1",
+    version = "0.13.0",
 )
 
 dart = use_extension("//dart:extensions.bzl", "dart")

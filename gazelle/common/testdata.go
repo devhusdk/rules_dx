@@ -22,6 +22,15 @@ type TestDataSpec struct {
 	TestExcludes []string
 	Owned        func(c *config.Config, rel string) bool
 	NestedOnly   bool
+	NoTests      bool
+	Group        string
+}
+
+func (d TestDataSpec) group() string {
+	if d.Group != "" {
+		return d.Group
+	}
+	return testDataGroup
 }
 
 var testData []TestDataSpec
@@ -41,7 +50,7 @@ func (d TestDataSpec) folder(rel string) (string, bool) {
 type testTree struct{ tests, data bool }
 
 func (d TestDataSpec) read(c *config.Config, root string) testTree {
-	return Cached(c, "test data "+strings.Join(d.TestExcludes, " "), root, func() testTree {
+	return Cached(c, "test data "+d.group()+" "+strings.Join(d.TestExcludes, " "), root, func() testTree {
 		var found testTree
 		err := WalkDir(c, root, func(name string, entry fs.DirEntry, err error) error {
 			switch {
@@ -78,7 +87,7 @@ func (d TestDataSpec) root(c *config.Config, rel string) (string, bool) {
 		return "", false
 	}
 	found := d.read(c, root)
-	return root, found.tests && found.data
+	return root, found.data && (d.NoTests || found.tests)
 }
 
 func TestDataLabel(c *config.Config, d TestDataSpec, rel string) (string, bool) {
@@ -91,12 +100,12 @@ func TestDataLabel(c *config.Config, d TestDataSpec, rel string) (string, bool) 
 
 func IsTestDataLabel(entry string) bool { return strings.HasSuffix(entry, ":"+testDataGroup) }
 
-func NestedTestData(c *config.Config, root string) []string {
-	return nestedGroups(c, root, testDataGroup, finishedTestData(c))
+func (d TestDataSpec) Nested(c *config.Config, root string) []string {
+	return nestedGroups(c, root, d.group(), finishedTestData(c, d.group()))
 }
 
-func finishedTestData(c *config.Config) map[string]bool {
-	return Cached(c, "test data groups", "", func() map[string]bool { return make(map[string]bool) })
+func finishedTestData(c *config.Config, group string) map[string]bool {
+	return Cached(c, "test data groups", group, func() map[string]bool { return make(map[string]bool) })
 }
 
 func generatedTestData(r *rule.Rule, excludes []string) bool {
@@ -105,13 +114,14 @@ func generatedTestData(r *rule.Rule, excludes []string) bool {
 
 func FinishTestData(args language.GenerateArgs, rules []*rule.Rule) language.GenerateResult {
 	c := args.Config
-	old := ExistingRule(args.File, resourceGroupKind, testDataGroup)
-	taken := slices.ContainsFunc(rules, func(r *rule.Rule) bool { return r.Name() == testDataGroup && r.Kind() != resourceGroupKind })
 	for _, d := range testData {
 		folder, inside := d.folder(args.Rel)
 		if !inside {
 			continue
 		}
+		group := d.group()
+		old := ExistingRule(args.File, resourceGroupKind, group)
+		taken := slices.ContainsFunc(rules, func(r *rule.Rule) bool { return r.Name() == group && r.Kind() != resourceGroupKind })
 		root, wanted := d.root(c, args.Rel)
 		if root != args.Rel || d.NestedOnly {
 			wanted = wanted && (args.File != nil || len(rules) > 0) &&
@@ -124,27 +134,27 @@ func FinishTestData(args language.GenerateArgs, rules []*rule.Rule) language.Gen
 					})
 		}
 		wanted = wanted && !taken
-		finishedTestData(c)[args.Rel] = wanted
+		finishedTestData(c, group)[args.Rel] = wanted
 		if !wanted {
 			if taken || old == nil || old.ShouldKeep() || !generatedTestData(old, d.TestExcludes) {
 				continue
 			}
 			old.DelAttr("srcs")
-			return language.GenerateResult{Empty: []*rule.Rule{rule.NewRule(resourceGroupKind, testDataGroup)}}
+			return language.GenerateResult{Empty: []*rule.Rule{rule.NewRule(resourceGroupKind, group)}}
 		}
 		var groups []string
 		if args.Rel == folder {
-			groups = nestedGroups(c, folder, testDataGroup, finishedTestData(c))
+			groups = d.Nested(c, folder)
 		}
-		want := resourceEntries(resourceGlob(args, d.TestExcludes...), testDataGroup, groups)
-		r := rule.NewRule(resourceGroupKind, testDataGroup)
+		want := resourceEntries(resourceGlob(args, d.TestExcludes...), group, groups)
+		r := rule.NewRule(resourceGroupKind, group)
 		if old == nil || old.Attr("srcs") == nil {
 			r.SetAttr("srcs", want)
 			r.SetAttr("visibility", []string{"//visibility:public"})
 		} else {
 			written := old.Attr("srcs")
 			r.SetAttr("srcs", written)
-			if merged := resourceEntries(written, testDataGroup, groups); !KeptAttr(old, "srcs") && !SameExpr(merged, written) {
+			if merged := resourceEntries(written, group, groups); !KeptAttr(old, "srcs") && !SameExpr(merged, written) {
 				r.SetAttr("srcs", merged)
 				old.SetAttr("srcs", merged)
 			}

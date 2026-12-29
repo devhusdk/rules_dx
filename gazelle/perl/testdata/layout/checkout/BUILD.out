@@ -4,6 +4,7 @@ load("@rules_dx//perl:defs.bzl", "perl_library", "perl_test")
 perl_library(
     name = "checkout",
     srcs = ["lib/Checkout.pm"],
+    data = ["//checkout/lib/Checkout/public:runtime_data"],
     visibility = ["//visibility:public"],
 )
 
@@ -15,6 +16,8 @@ perl_library(
         "t/web/lib/Shop/Rates.pm",
     ],
     data = [
+        "t/web/.hidden.txt",
+        "t/web/.test/a.txt",
         "t/web/prices.txt",
         "//checkout/t/assets:test_data",
     ],

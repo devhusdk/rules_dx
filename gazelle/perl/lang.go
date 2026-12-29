@@ -117,7 +117,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				return support.library(args)
 			}
 			lib := common.PlanSources(LibraryKind, libName, args.Rel, left, ParseImports)
-			setLibraryData(args, lib.Rule, unlistedData(args, libName, data))
+			listed := unlistedData(args, libName, data)
+			setLibraryData(args, lib.Rule, append(listed, libData.Nested(args.Config, moduleRoot(args.Rel))...))
 			common.CarryAttr(args.File, lib.Rule, includesAttr)
 			return append([]common.PlannedRule{lib}, support.library(args)...)
 		},
@@ -161,7 +162,19 @@ var testData = common.TestDataSpec{
 	NestedOnly:   true,
 }
 
+var libData = common.TestDataSpec{
+	Folders:      []string{libDir},
+	IsTest:       func(_, name string) bool { return path.Ext(name) == testExt },
+	IsSource:     isSupported,
+	TestExcludes: []string{"**/*" + testExt},
+	NestedOnly:   true,
+	NoTests:      true,
+	Group:        "runtime_data",
+	Owned:        func(c *config.Config, root string) bool { return !holdsModules(c, root) },
+}
+
 func init() {
 	common.RegisterLanguage(NewLanguage)
 	common.RegisterTestData(testData)
+	common.RegisterTestData(libData)
 }

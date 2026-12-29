@@ -43,11 +43,13 @@ func findTestSupport(args language.GenerateArgs, tree common.SourceTree, kinds m
 	if err != nil {
 		return testSupport{}, err
 	}
-	files, err := tree.Tree(testDir, func(name string) bool { return path.Ext(name) != testExt && keep(name) })
+	hidden := tree
+	hidden.Hidden = true
+	files, err := hidden.Tree(testDir, func(name string) bool { return path.Ext(name) != testExt && keep(name) })
 	if err != nil {
 		return testSupport{}, err
 	}
-	s.data = append(unlistedData(args, s.name, files), common.NestedTestData(args.Config, path.Join(args.Rel, testDir))...)
+	s.data = append(unlistedData(args, s.name, files), testData.Nested(args.Config, path.Join(args.Rel, testDir))...)
 	return s, nil
 }
 

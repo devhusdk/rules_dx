@@ -166,12 +166,19 @@ mod tests {
             (format!("print(\"{USER_PATCHES_LABEL}\")\n"), false),
         ] {
             fs::write(&module, &text).expect("module");
-            assert_eq!(includes_generated(scratch.path()).expect("read"), included, "{text}");
+            assert_eq!(
+                includes_generated(scratch.path()).expect("read"),
+                included,
+                "{text}"
+            );
         }
         fs::remove_file(&module).expect("rm");
         fs::create_dir_all(&module).expect("dir");
         let unreadable = includes_generated(scratch.path()).expect_err("a directory");
-        assert!(unreadable.message.starts_with("cannot read"), "{unreadable}");
+        assert!(
+            unreadable.message.starts_with("cannot read"),
+            "{unreadable}"
+        );
     }
 
     #[test]

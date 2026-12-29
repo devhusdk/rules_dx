@@ -16,9 +16,7 @@ use dx_atomic_fs::path_io::if_exists;
 use dx_error::DxError;
 use dx_generate::{GITLAB_CI, generated_attributes};
 use dx_merge::block;
-use dx_module_bazel::{
-    Call, ModuleFile, USER_PATCHES_LABEL, Value, compare_module_versions,
-};
+use dx_module_bazel::{Call, ModuleFile, USER_PATCHES_LABEL, Value, compare_module_versions};
 pub use dx_user_patches::{MODULES, Module, Patch};
 use std::fs;
 
@@ -31,7 +29,6 @@ pub(crate) const DIR: &str = "third_party/rules_dx";
 const PACKAGE: &str = "//third_party/rules_dx:";
 
 const INCLUDE_FILE: &str = "rules_dx.MODULE.bazel";
-
 
 const HEADER: &str = "# Managed by dx generate: the patches rules_dx gives its users, pinned to the versions it tests.\n\n";
 

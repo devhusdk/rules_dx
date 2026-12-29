@@ -274,7 +274,12 @@ pub fn move_older_bazel_pin(root: &Path) -> Result<Option<(String, &'static str)
     let Some(text) = read_if_exists(root, BAZEL_PIN)? else {
         return Ok(None);
     };
-    let old = text.trim_start().lines().next().unwrap_or_default().trim_end();
+    let old = text
+        .trim_start()
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .trim_end();
     if !is_older_dx_bazel_pin(old) {
         return Ok(None);
     }

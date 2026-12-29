@@ -471,7 +471,10 @@ mod tests {
 
         let (out, verbs) = run(&["generate", "--apply"]);
         assert_eq!(out, "shim=1\narg=[generate]\narg=[--apply]\n");
-        assert_eq!(verbs, ["build", "query", "--max_idle_secs", "--max_idle_secs"]);
+        assert_eq!(
+            verbs,
+            ["build", "query", "--max_idle_secs", "--max_idle_secs"]
+        );
 
         fs::write(
             root.join("MODULE.bazel"),

@@ -1,22 +1,61 @@
 Upstream: held (bazel-contrib/rules_go)
-Why: a `go_test` whose sources hold no test, example, fuzz target or benchmark fails instead of passing with "no tests to run". The count is made before sharding and filtering and before `TestMain` runs. `//go/tests/conformance:empty_test` and the targets of `//go/tests/fixtures/empty` check it (held for bazel-contrib/rules_go)
+Why: A `go_test` whose sources hold no test, benchmark, fuzz target or example with output fails instead of passing with "no tests to run". The generated main decides it at build time, so empty shards, filters without a match and skipped tests still pass. A target with a `TestMain`, or with a test file that build constraints exclude, isn't empty. `//go/tests/conformance:empty_test` and the targets of `//go/tests/fixtures/empty` check it
 --- a/go/tools/builders/generate_test_main.go
 +++ b/go/tools/builders/generate_test_main.go
-@@ -185,6 +185,17 @@
+@@ -72,6 +72,16 @@ type Cases struct {
+ 	Covered     string
+ 	CoverFormat string
+ 	Pkgname     string
++
++	// TestFilesExcluded is whether build constraints exclude any test file.
++	TestFilesExcluded bool
++}
++
++// Empty returns whether there is nothing to run. A TestMain may do its own
++// checks, so it counts even if there are no tests. With excluded test files the
++// target may have tests on another platform, so it isn't empty either.
++func (c *Cases) Empty() bool {
++	return !c.TestFilesExcluded && c.TestMain == "" && len(c.Tests)+len(c.Benchmarks)+len(c.FuzzTargets)+len(c.Examples) == 0
+ }
+ 
+ const testMainTpl = `
+@@ -185,6 +195,11 @@ func main() {
  		os.Exit(exitCode)
  	}
  
-+	// The count comes before sharding, filtering and TestMain: an empty shard,
-+	// a filter without a match and a skipped test are not an empty target.
-+	if len(allTests)+len(allExamples)+len(fuzzTargets)+len(benchmarks) == 0 {
-+		target := os.Getenv("TEST_TARGET")
-+		if target == "" {
-+			target = "This target"
-+		}
-+		_, _ = os.Stderr.WriteString(target + " contains no tests. Add one, or remove the target.\n")
-+		os.Exit(1)
-+	}
++	{{if .Empty}}
++	{{/* This is known at build time, so empty shards and filters without a match still pass. */}}
++	log.Fatal("no tests, benchmarks, fuzz targets or examples with output in the sources of this go_test")
++	{{end}}
 +
  	{{if ne .CoverMode ""}}
  		testdeps.CoverMode = "{{ .CoverMode }}"
  		testdeps.Covered = "{{ .Covered }}"
+@@ -304,6 +319,18 @@ func genTestMain(args []string) error {
+ 	}
+ 	goSrcs := filteredSrcs.goSrcs
+ 
++	excludedTestFiles := 0
++	for _, s := range sourceList {
++		if strings.HasSuffix(s, "_test.go") {
++			excludedTestFiles++
++		}
++	}
++	for _, s := range goSrcs {
++		if strings.HasSuffix(s.filename, "_test.go") {
++			excludedTestFiles--
++		}
++	}
++
+ 	outFile := os.Stdout
+ 	if *out != "" {
+ 		var err error
+@@ -318,6 +345,8 @@ func genTestMain(args []string) error {
+ 		CoverFormat: *coverFormat,
+ 		CoverMode:   *coverMode,
+ 		Pkgname:     *pkgname,
++
++		TestFilesExcluded: excludedTestFiles > 0,
+ 	}
+ 
+ 	testFileSet := token.NewFileSet()

@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod tests {
-    fn build(test: &str, cc_env: &[&str], cc_files: &[&str]) -> dx_testing::Run {
+    const CC_PLACEHOLDER: &str = "__GO_BAZEL_CC_PLACEHOLDER__";
+
+    fn build(test: &str, cc_env: &[&str], output_dir_files: &[&str]) -> dx_testing::Run {
         let sdk = dx_testing::scratch_dir(test).join("sdk");
         for dir in ["bin", "src/fmt", "src/unlisted", "pkg/tool", "pkg/include"] {
             let () = dx_testing::must(
@@ -37,8 +39,8 @@ mod tests {
         for value in cc_env {
             args.extend(["-cc_env", value]);
         }
-        for file in cc_files {
-            args.extend(["-cc_file", file]);
+        for file in output_dir_files {
+            args.extend(["-output_dir_file", file]);
         }
         dx_testing::must(
             dx_testing::run(
@@ -50,32 +52,42 @@ mod tests {
         )
     }
 
+    fn passed_to_go<'run>(run: &'run dx_testing::Run, name: &str) -> &'run str {
+        run.stderr
+            .lines()
+            .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
+            .unwrap_or_else(|| panic!("go got no {name}"))
+    }
+
     #[test]
-    fn placeholder_becomes_the_directory_that_has_the_path() {
+    fn each_placeholder_becomes_the_output_directory_of_its_file() {
         let run = build(
             "one",
             &[
-                "CGO_LDFLAGS=-L__GO_BAZEL_OUTPUT_DIR__/bin/libs -B__GO_BAZEL_OUTPUT_DIR__/bin/crt/x86 --sysroot=__GO_BAZEL_OUTPUT_DIR__/bin/exact -Lexternal/libs",
+                "CGO_LDFLAGS=-L__GO_BAZEL_OUTPUT_DIR_0__/bin/libs --sysroot=__GO_BAZEL_OUTPUT_DIR_1__/bin/sysroot -Lbazel-out/unread/bin -Lexternal/libs",
+                "CC_FLAGS=-I__GO_BAZEL_OUTPUT_DIR_1__/bin/a=b",
             ],
-            &[
-                "bazel-out/target/bin/libs/libc.so",
-                "bazel-out/target/bin/libs/libm.so",
-                "bazel-out/exec/bin/libs2/libc.so",
-                "bazel-out/exec/bin/crt",
-                "bazel-out/other/bin/exact",
-            ],
+            &["bazel-out/target/bin/pkg", "bazel-out/exec/bin/sysroot"],
         );
         dx_testing::assert_success(&run);
-        let ldflags = run
-            .stderr
-            .lines()
-            .find_map(|line| line.strip_prefix("CGO_LDFLAGS="))
-            .unwrap_or_else(|| panic!("go got no CGO_LDFLAGS"))
-            .replace("__GO_BAZEL_CC_PLACEHOLDER__", "");
+        let variable = |name: &str| passed_to_go(&run, name).replace(CC_PLACEHOLDER, "");
+        let ldflags = variable("CGO_LDFLAGS");
         assert!(
-            ldflags.starts_with("-Lbazel-out/target/bin/libs -Bbazel-out/exec/bin/crt/x86 --sysroot=bazel-out/other/bin/exact -Lexternal/libs"),
+            ldflags.contains("-Lbazel-out/target/bin/libs --sysroot=bazel-out/exec/bin/sysroot -Lbazel-out/unread/bin -Lexternal/libs"),
             "{ldflags}"
         );
+        assert_eq!(variable("CC_FLAGS"), "-Ibazel-out/exec/bin/a=b");
+    }
+
+    #[test]
+    fn linker_flags_are_allowed_in_the_form_go_gets_them() {
+        let run = build("allowed", &["CGO_LDFLAGS=--sysroot=external/sysroot"], &[]);
+        dx_testing::assert_success(&run);
+        let sysroot = format!("--sysroot={CC_PLACEHOLDER}external/sysroot");
+        let ldflags = passed_to_go(&run, "CGO_LDFLAGS");
+        assert!(ldflags.split(' ').any(|flag| flag == sysroot), "{ldflags}");
+        let allowed = passed_to_go(&run, "CGO_LDFLAGS_ALLOW");
+        assert!(allowed.split('|').any(|flag| flag == sysroot), "{allowed}");
     }
 
     #[test]
@@ -87,35 +99,12 @@ mod tests {
     }
 
     #[test]
-    fn path_in_no_output_directory_fails() {
-        let run = build(
-            "none",
-            &["CGO_LDFLAGS=-L__GO_BAZEL_OUTPUT_DIR__/bin/libs"],
-            &["bazel-out/target/bin/libs2/libc.so"],
-        );
+    fn file_outside_the_output_directories_fails() {
+        let run = build("outside", &[], &["libc.so"]);
         dx_testing::assert_exit_code(&run, 1);
         assert!(
             run.stderr
-                .contains("CGO_LDFLAGS: no file of the C toolchain is at bin/libs"),
-            "{}",
-            run.stderr
-        );
-    }
-
-    #[test]
-    fn path_in_two_output_directories_fails() {
-        let run = build(
-            "two",
-            &["CGO_LDFLAGS=-L__GO_BAZEL_OUTPUT_DIR__/bin/libs"],
-            &[
-                "bazel-out/target/bin/libs/libc.so",
-                "bazel-out/exec/bin/libs/libm.so",
-            ],
-        );
-        dx_testing::assert_exit_code(&run, 1);
-        assert!(
-            run.stderr
-                .contains("CGO_LDFLAGS: bin/libs is in both bazel-out/target and bazel-out/exec"),
+                .contains("-output_dir_file libc.so is not in an output directory"),
             "{}",
             run.stderr
         );

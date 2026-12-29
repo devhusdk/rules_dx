@@ -20,6 +20,7 @@ type JSSource struct {
 	Test      bool
 	Imports   []string
 	Entry     bool
+	Exports   bool
 	Refs      []ImportRef
 	Library   string
 	Libraries []string
@@ -146,6 +147,7 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 			Test:    test,
 			Imports: packagesOf(refs),
 			Entry:   entry && !test,
+			Exports: entry && ExportsNames(content),
 			Refs:    naming.resolvable(args.Config, refs),
 		})
 	}

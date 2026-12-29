@@ -215,13 +215,26 @@ func TestGenerateImportedEntryKeepsLibrary(t *testing.T) {
 
 func TestGenerateEntryCompiledExtensions(t *testing.T) {
 	result := generateFixture(t, map[string]string{
-		"pkg/demo/main.mts": "export const x = 1;\n",
+		"pkg/demo/main.mts": "console.log(1);\n",
 	}, []string{"main.mts"})
 	if len(result.Gen) != 1 {
 		t.Fatalf("generated %d rules, want 1", len(result.Gen))
 	}
 	if got := result.Gen[0].AttrString("main"); got != "main.mts" {
 		t.Errorf("binary main = %q, want main.mts", got)
+	}
+}
+
+func TestGenerateExportingEntryKeepsLibrary(t *testing.T) {
+	result := generateFixture(t, map[string]string{
+		"pkg/demo/main.ts": "export function show() {}\nshow();\n",
+	}, []string{"main.ts"})
+	var got []string
+	for _, r := range result.Gen {
+		got = append(got, r.Kind()+" "+r.Name()+" "+r.AttrString("library"))
+	}
+	if want := []string{binaryKind + " main_bin :main", libraryKind + " main "}; !slices.Equal(got, want) {
+		t.Errorf("generated %q, want %q", got, want)
 	}
 }
 

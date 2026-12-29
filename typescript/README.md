@@ -227,8 +227,8 @@ import { create } from "@bufbuild/protobuf";
 import { UserSchema } from "./user_pb.js";
 ```
 
-`dx generate` writes the first two targets when `MODULE.bazel` has
-`bazel_dep(name = "aspect_rules_ts")`; without it, the import is `unresolved`.
+`dx generate` writes the first two targets when the root `package.json` lists
+`@bufbuild/protobuf`; without it, the import is `unresolved`.
 With `strip_import_prefix` or `import_prefix`, the module is under
 `_virtual_imports/<name>/`; for another Bazel module, under
 `external/<canonical repo name>/`. `deps` needs `@bufbuild/protobuf` from a

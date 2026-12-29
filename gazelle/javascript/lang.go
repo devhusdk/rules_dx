@@ -282,6 +282,10 @@ func generateRules(args language.GenerateArgs, rep common.Reporter) language.Gen
 		return mergeStale(args, result, nil)
 	}
 
+	if common.NoticeRunByDeno(args.Config, args.Rel, sources) {
+		return mergeStale(args, result, nil)
+	}
+
 	plans := common.ReadJSSources(args, naming, sources, rep)
 	for i := range plans {
 		plans[i].Refs = placeable(args, plans[i].Src, plans[i].Refs, browser, rep)

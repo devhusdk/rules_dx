@@ -122,7 +122,7 @@ rust_test(
 
 rust_test(
     name = "release_cli_test",
-    srcs = ["release_cli_test.rs"],
+    srcs = ["tests/release_cli_test.rs"],
     data = [
         ":few_assets_registry",
         ":release",
@@ -155,7 +155,7 @@ rust_binary(
 
 rust_test(
     name = "build_test",
-    srcs = ["build_test.rs"],
+    srcs = ["tests/build_test.rs"],
     data = [
         "build.sh",
         "stdlib.sh",
@@ -184,7 +184,7 @@ write_file(
 
 rust_test(
     name = "landing_test",
-    srcs = ["landing_test.rs"],
+    srcs = ["tests/landing_test.rs"],
     data = ["landing.sh"],
     env = {"DX_LANDING": "$(rootpath landing.sh)"},
     target_compatible_with = ["@platforms//os:linux"],
@@ -197,7 +197,7 @@ rust_test(
 
 rust_test(
     name = "resolve_test",
-    srcs = ["resolve_test.rs"],
+    srcs = ["tests/resolve_test.rs"],
     data = [
         "release_repo.sh",
         "resolve.sh",

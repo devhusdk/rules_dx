@@ -6,24 +6,24 @@ edition = "2024"
 
 [[test]]
 name = "browser_test"
-path = "browser_test.rs"
+path = "tests/browser_test.rs"
 
 [[test]]
 name = "docs_lint_test"
-path = "docs_lint_test.rs"
+path = "tests/docs_lint_test.rs"
 
 [[test]]
 name = "deploy_smoke_test"
-path = "deploy_smoke_test.rs"
+path = "tests/deploy_smoke_test.rs"
 
 [[test]]
 name = "serve_test"
-path = "serve_test.rs"
+path = "tests/serve_test.rs"
 
 [[test]]
 name = "rendered_site_test"
-path = "rendered_site_test.rs"
+path = "tests/rendered_site_test.rs"
 
 [[test]]
 name = "site_check_test"
-path = "site_check_test.rs"
+path = "tests/site_check_test.rs"

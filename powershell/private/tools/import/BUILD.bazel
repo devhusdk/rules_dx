@@ -41,7 +41,7 @@ dx_subcommand(
 rust_test(
     name = "import_test",
     size = "small",
-    srcs = ["import_test.rs"],
+    srcs = ["tests/import_test.rs"],
     tags = ["block-network"],
     deps = [
         ":powershell_import_lib",

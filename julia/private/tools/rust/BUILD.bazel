@@ -5,7 +5,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 rust_test(
     name = "format_cli_test",
-    srcs = ["format_cli_test.rs"],
+    srcs = ["tests/format_cli_test.rs"],
     data = ["//julia/private/tools:julia_format_exec"],
     env = {"JULIA_FORMAT": "$(rootpath //julia/private/tools:julia_format_exec)"},
     target_compatible_with = JULIA_COMPATIBLE_WITH,

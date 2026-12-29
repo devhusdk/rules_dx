@@ -12,7 +12,7 @@ filegroup(
 
 rust_test(
     name = "release_scripts_test",
-    srcs = ["release_scripts_test.rs"],
+    srcs = ["tests/release_scripts_test.rs"],
     data = [
         "go_tools.sh",
         "haskell_gmp_sources.sh",

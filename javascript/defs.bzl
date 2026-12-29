@@ -7,6 +7,7 @@ load(
     _javascript_binary = "javascript_binary",
     _javascript_fuzz_test = "javascript_fuzz_test",
     _javascript_library = "javascript_library",
+    _javascript_manifest = "javascript_manifest",
     _javascript_test = "javascript_test",
     _javascript_wasm_bindgen_library = "javascript_wasm_bindgen_library",
 )
@@ -18,6 +19,7 @@ load(
 )
 
 javascript_library = _javascript_library
+javascript_manifest = _javascript_manifest
 javascript_wasm_bindgen_library = _javascript_wasm_bindgen_library
 javascript_binary = _javascript_binary
 javascript_test = _javascript_test

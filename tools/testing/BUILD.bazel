@@ -25,7 +25,7 @@ exports_files(
     rust_library(
         name = name + "_crate",
         testonly = True,
-        srcs = [name + ".rs"],
+        srcs = ["tests/" + name + "/mod.rs"],
         visibility = VIS_TOOLS_PUBLIC,
     )
     for name in [
@@ -42,14 +42,14 @@ exports_files(
 rust_library(
     name = "binary_exit_test_crate",
     testonly = True,
-    srcs = ["binary_exit_test.rs"],
+    srcs = ["tests/binary_exit_test.rs"],
     visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
 )
 
 rust_library(
     name = "hello_output_test_crate",
     testonly = True,
-    srcs = ["hello_output_test.rs"],
+    srcs = ["tests/hello_output_test.rs"],
     visibility = ["//visibility:public"],
 )
 
@@ -233,7 +233,7 @@ REPO_RULE_TEST_SRCS = [
 rust_test(
     name = "repo_rule_closure_test",
     size = "small",
-    srcs = ["repo_rule_closure_test.rs"],
+    srcs = ["tests/repo_rule_closure_test.rs"],
     data = REPO_RULE_TEST_SRCS + [
         "//tools/testing/consumer:guard_module_srcs",
         "@dx_archive_starlark//:archives.json",
@@ -254,7 +254,7 @@ rust_test(
 rust_test(
     name = "docs_rule_files_test",
     size = "small",
-    srcs = ["docs_rule_files_test.rs"],
+    srcs = ["tests/docs_rule_files_test.rs"],
     data = [
         "//cli/families:languages_json",
         "//tools/testing/consumer:guard_module_srcs",
@@ -271,7 +271,7 @@ rust_test(
 rust_test(
     name = "repo_watch_test",
     size = "small",
-    srcs = ["repo_watch_test.rs"],
+    srcs = ["tests/repo_watch_test.rs"],
     data = REPO_RULE_TEST_SRCS + ["//tools/testing/consumer:guard_module_srcs"],
     deps = [
         ":dx_testing",
@@ -282,7 +282,7 @@ rust_test(
 
 rust_test(
     name = "dx_generated_fresh_test",
-    srcs = ["dx_generated_fresh_test.rs"],
+    srcs = ["tests/dx_generated_fresh_test.rs"],
     data = [
         "@dx_test_tags_sources//:all_paths.json",
         "@dx_test_tags_sources//:files.json",
@@ -317,7 +317,7 @@ genquery(
 
 rust_test(
     name = "cc_windows_facts_test",
-    srcs = ["cc_windows_facts_test.rs"],
+    srcs = ["tests/cc_windows_facts_test.rs"],
     data = ["//:MODULE.bazel.lock"],
     env = {"DX_ROOT_LOCK": "$(rlocationpath //:MODULE.bazel.lock)"},
     deps = [
@@ -329,10 +329,10 @@ rust_test(
 rust_test(
     name = "module_extension_srcs_test",
     srcs = [
-        "module_extension_srcs_test.rs",
-        "module_srcs_closure.rs",
+        "tests/module_extension_srcs_test.rs",
+        "tests/module_srcs_closure/mod.rs",
     ],
-    crate_root = "module_extension_srcs_test.rs",
+    crate_root = "tests/module_extension_srcs_test.rs",
     data = [
         ":dx_source_closure",
         "//core/quality/testdata:module_srcs",
@@ -360,10 +360,10 @@ genquery(
 rust_test(
     name = "module_srcs_test",
     srcs = [
-        "module_srcs_closure.rs",
-        "module_srcs_test.rs",
+        "tests/module_srcs_closure/mod.rs",
+        "tests/module_srcs_test.rs",
     ],
-    crate_root = "module_srcs_test.rs",
+    crate_root = "tests/module_srcs_test.rs",
     data = [
         ":module_srcs_starlark",
         "//core/quality/testdata:module_srcs",
@@ -380,7 +380,7 @@ rust_test(
 
 rust_test(
     name = "consumer_maven_lock_test",
-    srcs = ["consumer_maven_lock_test.rs"],
+    srcs = ["tests/consumer_maven_lock_test.rs"],
     data = CONSUMER_MAVEN_DATA,
     env = CONSUMER_MAVEN_ENV,
     deps = [
@@ -392,7 +392,7 @@ rust_test(
 
 nested_bazel_test(
     name = "nested_bazel_harness_test",
-    srcs = ["nested_bazel_harness_test.rs"],
+    srcs = ["tests/nested_bazel_harness_test.rs"],
     data = [
         ":nested_bazel_probe",
         ":nested_remote_probe",
@@ -415,7 +415,7 @@ nested_bazel_test(
 
 nested_bazel_test(
     name = "bazel_prints_test",
-    srcs = ["bazel_prints_test.rs"],
+    srcs = ["tests/bazel_prints_test.rs"],
     data = ["//cli/cli:dx"],
     deps = [
         ":dx_testing",
@@ -425,7 +425,7 @@ nested_bazel_test(
 
 nested_bazel_test(
     name = "bazel_state_loss_test",
-    srcs = ["bazel_state_loss_test.rs"],
+    srcs = ["tests/bazel_state_loss_test.rs"],
     data = ["//cli/cli:dx"],
     deps = [
         ":dx_testing",
@@ -436,7 +436,7 @@ nested_bazel_test(
 
 nested_bazel_test(
     name = "module_lock_test",
-    srcs = ["module_lock_test.rs"],
+    srcs = ["tests/module_lock_test.rs"],
     data = [
         "//:.bazelrc",
         "//:.dx/bazelrc",
@@ -453,7 +453,7 @@ nested_bazel_test(
 
 nested_bazel_test(
     name = "host_independent_test",
-    srcs = ["host_independent_test.rs"],
+    srcs = ["tests/host_independent_test.rs"],
     data = [
         "//tools/testing/consumer:guard_module_srcs",
         "//tools/testing/consumer:guard_placeholder",
@@ -606,7 +606,7 @@ rust_test(
 
 rust_test(
     name = "starlark_harness_exit_test",
-    srcs = ["starlark_harness_exit_test.rs"],
+    srcs = ["tests/starlark_harness_exit_test.rs"],
     data = [":starlark_harness"],
     env = {"STARLARK_HARNESS_BIN": "$(rootpath :starlark_harness)"},
     deps = [
@@ -619,7 +619,7 @@ rust_test(
 
 rust_test(
     name = "preflight_smoke_test",
-    srcs = ["preflight_smoke_test.rs"],
+    srcs = ["tests/preflight_smoke_test.rs"],
     data = [
         "//cc/tests/fixtures/hello",
         "//cli/cli:dx",
@@ -644,7 +644,7 @@ rust_test(
 
 exports_files(
     [
-        "runfiles_present_test.rs",
+        "tests/runfiles_present/mod.rs",
     ],
     visibility = ["//visibility:public"],
 )

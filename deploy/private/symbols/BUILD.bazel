@@ -6,10 +6,10 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 rust_test(
     name = "dsym_test",
     srcs = [
-        "dsym_test.rs",
-        "known_source.rs",
+        "tests/dsym_test.rs",
+        "tests/known_source/mod.rs",
     ],
-    crate_root = "dsym_test.rs",
+    crate_root = "tests/dsym_test.rs",
     data = [
         "//deploy/private/symbols/fixture:known.c",
         "//deploy/private/symbols/fixture:known_dsym_binary",
@@ -38,10 +38,10 @@ rust_test(
 rust_test(
     name = "pdb_test",
     srcs = [
-        "known_source.rs",
-        "pdb_test.rs",
+        "tests/known_source/mod.rs",
+        "tests/pdb_test.rs",
     ],
-    crate_root = "pdb_test.rs",
+    crate_root = "tests/pdb_test.rs",
     data = [
         "//deploy/private/symbols/fixture:known.c",
         "//deploy/private/symbols/fixture:known_pdb_binary",
@@ -68,10 +68,10 @@ rust_test(
 rust_test(
     name = "symbols_test",
     srcs = [
-        "known_source.rs",
-        "symbols_test.rs",
+        "tests/known_source/mod.rs",
+        "tests/symbols_test.rs",
     ],
-    crate_root = "symbols_test.rs",
+    crate_root = "tests/symbols_test.rs",
     data = [
         "//deploy/private/symbols/fixture:known",
         "//deploy/private/symbols/fixture:known.c",

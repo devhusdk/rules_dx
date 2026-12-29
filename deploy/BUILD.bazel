@@ -10,7 +10,7 @@ exports_files([
 rust_library(
     name = "verify_test_crate",
     testonly = True,
-    srcs = ["verify_test.rs"],
+    srcs = ["tests/verify_test.rs"],
     visibility = ["//visibility:public"],
 )
 

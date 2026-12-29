@@ -251,3 +251,11 @@ starlark_library(
     srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )
+
+exports_files(
+    [
+        "buildifier_config_test.rs",
+        "preset_settings_test.rs",
+    ],
+    visibility = ["//core/quality:__pkg__"],
+)

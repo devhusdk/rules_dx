@@ -4,6 +4,10 @@ load("@rules_dx//vue:defs.bzl", "vue_library")
 vue_library(
     name = "main",
     srcs = ["main.vue"],
+    data = [
+        "logo.svg",
+        "main.css",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         "//:node_modules/dayjs",

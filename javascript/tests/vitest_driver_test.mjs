@@ -32,6 +32,18 @@ const looped = `import { describe, test } from "vitest";
 });
 `;
 
+const linkedSetup = path.join(
+	fs.mkdtempSync(path.join(TEST_TMPDIR, "linked-")),
+	"setup.js",
+);
+fs.writeFileSync(linkedSetup, "globalThis.fromSetup = true;\n");
+const browserLike = `export default {
+	name: "browser-like",
+	viteEnvironment: "client",
+	setup: () => ({ teardown() {} }),
+};
+`;
+
 function withoutParser(installed) {
 	const vitest = fs.mkdtempSync(path.join(TEST_TMPDIR, "vitest-"));
 	fs.cpSync(installed, vitest, { recursive: true });
@@ -214,6 +226,23 @@ const cases = [
 		args: ["-t", "works"],
 		status: 0,
 		xml: [/name="works"/],
+	},
+	{
+		name: "loads a setup file that a plugin adds from outside the root",
+		files: {
+			"a.test.js":
+				'import { expect, test } from "vitest";\ntest("ready", () => expect(globalThis.fromSetup).toBe(true));\n',
+		},
+		config: {
+			"vitest.config.js": `export default {
+	plugins: [{ name: "setup", config: () => ({ test: { setupFiles: [${JSON.stringify(linkedSetup)}] } }) }],
+	test: { environment: "./environment.js" },
+};
+`,
+			"environment.js": browserLike,
+		},
+		status: 0,
+		xml: [/name="ready"/],
 	},
 	{
 		name: "names the package that is not linked",

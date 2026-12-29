@@ -1,7 +1,7 @@
 # gazelle:resolve python pytest @pypi//pytest
 
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
-load("@rules_dx//python:defs.bzl", "python_metadata")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_metadata")
 
 python_metadata(
     name = "project_metadata",
@@ -13,6 +13,13 @@ python_metadata(
     },
     version = "1.0.0",
     visibility = ["//:__subpackages__"],
+)
+
+python_binary(
+    name = "min",
+    entry_point = "min.cli:main",
+    imports = ["."],
+    deps = ["//src/min"],
 )
 
 starlark_library(

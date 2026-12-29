@@ -13,6 +13,8 @@ module RulesDxRunfilesPaths
   end
 
   ROOT = runfiles_of_cached_test.to_s.b.freeze
+  INTERPRETER = "#{RbConfig::TOPDIR}/".b.freeze
+
   def self.link_roots
     return [] if ROOT.empty?
 
@@ -33,7 +35,7 @@ module RulesDxRunfilesPaths
 
   def self.runfile(real)
     bytes = real.b
-    return real if bytes.start_with?(ROOT)
+    return real if bytes.start_with?(ROOT, INTERPRETER)
 
     parts = bytes.split("/")
     LINK_ROOTS.each do |prefix, names|

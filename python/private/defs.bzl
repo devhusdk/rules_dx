@@ -4,7 +4,7 @@ load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_py//py:defs.bzl", _PyInfo = "PyInfo", _PyWheelsInfo = "PyWheelsInfo", _py_binary = "py_binary", _py_library = "py_library", _py_pytest_test = "py_pytest_test", _py_test = "py_test")
 load("//core:cells.bzl", "compat_cases")
-load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_require_srcs")
+load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_require_srcs", "dx_srcs_with")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:platform.bzl", "platform_transition")
@@ -106,11 +106,13 @@ def _x86_64_on_windows_arm64(kwargs):
         "//conditions:default": None,
     })}
 
-def python_binary(name, *, srcs = None, main = None, main_module = None, visibility = None, **kwargs):
-    """Wrapper over py_binary. main is name.py, else the single src. main_module runs that module as python -m does, and main then only names the file it is in. x86_64_on_windows_arm64 runs it as x86_64 under emulation there, for wheels that have no arm64 build."""
+def python_binary(name, *, srcs = None, main = None, main_module = None, entry_point = None, visibility = None, **kwargs):
+    """Wrapper over py_binary. main is name.py, else the single src. main_module runs that module as python -m does, and main then only names the file it is in. entry_point is module:function, as in project.scripts, and takes neither. x86_64_on_windows_arm64 runs it as x86_64 under emulation there, for wheels that have no arm64 build."""
     emulation = _x86_64_on_windows_arm64(kwargs)
     srcs = srcs if srcs != None else []
-    if main_module == None:
+    if entry_point != None and (main != None or main_module != None):
+        fail("python_binary %s: entry_point takes neither main nor main_module" % name)
+    if main_module == None and entry_point == None:
         main = python_main("python_binary", name, main, srcs)
     entry = main
     if main_module != None:
@@ -119,10 +121,21 @@ def python_binary(name, *, srcs = None, main = None, main_module = None, visibil
             "",
             "runpy.run_module({}, run_name=\"__main__\", alter_sys=True)".format(repr(main_module)),
         ], kwargs)
+    if entry_point != None:
+        module, separator, function = entry_point.partition(":")
+        if not (module and separator and function):
+            fail("python_binary %s: entry_point is module:function, not %r" % (name, entry_point))
+        entry = _write_entry(name + "_entry_point", [
+            "import sys",
+            "",
+            "from {} import {}".format(module, function.split(".")[0]),
+            "",
+            "sys.exit({}())".format(function),
+        ], kwargs)
     _declare_binary(name, srcs, main, entry, visibility, emulation, kwargs)
 
 def _declare_binary(name, srcs, main, entry, visibility, emulation, kwargs):
-    upstream_srcs = srcs if entry == main else srcs + [src for src in [main, entry] if src != None and src not in srcs]
+    upstream_srcs = srcs if entry == main else (srcs if main == None else dx_srcs_with(srcs, main)) + [entry]
     dx_wrap_binary(name, _py_binary, _python_forward_binary, upstream_srcs, checks = PYTHON_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = entry), extra_forward_kwargs = emulation | _stubs(kwargs), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def _write_entry(name, lines, kwargs):

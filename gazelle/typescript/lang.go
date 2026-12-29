@@ -270,6 +270,14 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				return language.GenerateResult{}
 			}
 		}
+		if len(globals.deps) > 0 {
+			visible, err := visibleTypesDeps(args.Config, args.Rel)
+			if err != nil {
+				common.FailManifest(rep, err)
+				return language.GenerateResult{}
+			}
+			globals.deps = append(globals.deps, visible...)
+		}
 		for _, dep := range globals.deps {
 			if !slices.Contains(deps, dep) {
 				deps = append(deps, dep)
@@ -336,7 +344,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	tsconfig := common.NearestTSConfig(args.Config, args.Rel)
 	modes, modesErr := common.NearestTSModes(args.Config, args.Rel)
 	if modesErr != nil {
-		rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, modesErr)
+		rep.Fail(common.InPackage(args.Rel), "%v", modesErr)
 		return language.GenerateResult{}
 	}
 	imported := importedEntries(args.Rel, plans)

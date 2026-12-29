@@ -1,0 +1,23 @@
+Upstream: held (aspect-build/rules_jest)
+Why: `jest_test` accepts a `select()` as `data`, and no longer appends to the list the caller passed in
+
+--- a/jest/defs.bzl
++++ b/jest/defs.bzl
+@@ -14,12 +14,12 @@
+ 
+     jest_cli_dep = "{}/jest-cli".format(node_modules)
+     jest_unit_dep = "{}/jest-junit".format(node_modules)
++    deps = [jest_cli_dep] + ([jest_unit_dep] if auto_configure_reporters else [])
+ 
+-    if jest_cli_dep not in data:
+-        data.append(jest_cli_dep)
+-
+-    if auto_configure_reporters and jest_unit_dep not in data:
+-        data.append(jest_unit_dep)
++    if type(data) == "select":
++        data = data + deps
++    else:
++        data = data + [dep for dep in deps if dep not in data]
+ 
+     jest_rule(
+         name = name,

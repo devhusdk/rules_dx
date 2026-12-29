@@ -12,6 +12,10 @@ javascript_library(
 svelte_library(
     name = "main",
     srcs = ["main.svelte"],
+    data = [
+        "app.css",
+        "logo.svg",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         ":store",

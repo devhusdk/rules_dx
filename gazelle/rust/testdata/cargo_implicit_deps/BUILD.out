@@ -1,0 +1,39 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library")
+
+rust_library(
+    name = "bindings",
+    srcs = ["src/lib.rs"],
+    edition = "2021",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@crates//napi",
+        "@crates//napi-derive",
+        "@crates//pastey",
+        "@crates//wasm-bindgen",
+        "@crates//wasm-bindgen-futures",
+    ],
+)
+
+rust_binary(
+    name = "tool",
+    srcs = ["src/bin/tool.rs"],
+    edition = "2021",
+    deps = ["@crates//clap"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)

@@ -4,12 +4,12 @@ load("@aspect_rules_jest//jest:defs.bzl", _jest_test = "jest_test")
 load("@aspect_rules_js//js:defs.bzl", _js_binary = "js_binary", _js_library = "js_library", _js_test = "js_test")
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo", _js_info = "js_info")
 load("@jq.bzl//jq:jq.bzl", "jq")
-load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
+load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_require_plain_list")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:node_test.bzl", "ROOT_NODE_MODULES", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_inputs", "node_test_runner_rejection", "node_test_wrap_args", "node_vitest_upstream_attrs")
 load("//core:wasm_bindgen_info.bzl", "DxWasmBindgenInfo")
-load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_list", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:coverage_sources.bzl", "library_coverage_info")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "SCHEMAS_ATTRS")
 load("//core/testing:providers.bzl", "display_label")
@@ -76,7 +76,7 @@ def _javascript_wrap_library(name, srcs, visibility = None, schemas = None, type
 
 def javascript_binary_upstream_data(srcs, data):
     """Computes the upstream data inputs for one javascript_binary."""
-    return list(srcs or []) + list(data or [])
+    return dx_list(srcs) + dx_list(data)
 
 def javascript_library(name, srcs, visibility = None, schemas = None, **kwargs):
     """Minimal wrapper over js_library. schemas lists the JSON Schemas that the .json and .jsonc files in srcs name."""
@@ -208,17 +208,18 @@ def javascript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
         upstream = _js_test
         upstream_kwargs = {"entry_point": main}
     elif runner == "vitest":
-        vitest = node_vitest_upstream_attrs(javascript_driver(name, "vitest", kwargs.get("tags")), srcs or [], inputs.node_modules, kwargs.pop("config", None), kwargs, native.package_relative_label(inputs.package_json), list(srcs or []) + list(data or []))
+        dx_require_plain_list("javascript_test", name, "srcs", srcs)
+        vitest = node_vitest_upstream_attrs(javascript_driver(name, "vitest", kwargs.get("tags")), srcs or [], inputs.node_modules, kwargs.pop("config", None), kwargs, native.package_relative_label(inputs.package_json), dx_list(srcs) + dx_list(data))
         upstream = _js_test
         upstream_kwargs = vitest.attrs
         kwargs["env"] = vitest.env
-        data = list(data or []) + vitest.data
+        data = dx_list(data) + vitest.data
     else:
         upstream = _jest_test
         kwargs["config"] = javascript_jest_config(name, kwargs.get("config"), kwargs.get("tags"))
         upstream_kwargs = node_jest_upstream_attrs(inputs.node_modules, kwargs, native.package_relative_label(inputs.package_json))
     quality_srcs = dx_entry_quality_srcs(main, srcs)
-    a = node_test_wrap_args(name, quality_srcs, list(srcs or []) + (list(data) if data != None else []), inputs.package_json, upstream_kwargs, env_inherit, kwargs)
+    a = node_test_wrap_args(name, quality_srcs, dx_list(srcs) + dx_list(data), inputs.package_json, upstream_kwargs, env_inherit, kwargs)
     dx_wrap_test(name, upstream, _javascript_test, None, visibility = visibility, checks = JAVASCRIPT_CHECKS, quality_srcs = quality_srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs | {"tested": tested}, **a.kwargs)
 
 def _source_label(source):
@@ -236,8 +237,8 @@ def javascript_bench(name, *, srcs, main = None, node_modules = ROOT_NODE_MODULE
         srcs = srcs,
         runner = "node",
         main = javascript_driver(name, "bench", tags),
-        data = list(data or []) + [node_modules],
-        args = ["$(rootpath %s)" % _source_label(main)] + list(args or []),
+        data = dx_list(data) + [node_modules],
+        args = ["$(rootpath %s)" % _source_label(main)] + dx_list(args),
         tags = merge_tags(tags, "dx-bench"),
         **with_default_size(kwargs),
     )
@@ -246,7 +247,7 @@ def javascript_fuzz_test(name, *, srcs, main = None, node_modules = ROOT_NODE_MO
     """A Jazzer.js fuzz target plus a `<name>_run` runner for `dx fuzz`. `main`, by default name.js, name.mjs or name.cjs in srcs, else the only src, exports `fuzz(data)`. `node_modules` must link @jazzer.js/core."""
     main = _javascript_main("javascript_fuzz_test", name, main, srcs, srcs_only = True)
     kwargs = dict(kwargs)
-    fixed_args = ["$(rootpath %s)" % _source_label(main)] + list(kwargs.pop("fixed_args", []))
+    fixed_args = ["$(rootpath %s)" % _source_label(main)] + dx_list(kwargs.pop("fixed_args", None))
     dx_fuzz_test(
         name,
         javascript_library,
@@ -256,7 +257,7 @@ def javascript_fuzz_test(name, *, srcs, main = None, node_modules = ROOT_NODE_MO
         fuzz_rule = javascript_fuzz_binary,
         fuzz_kwargs = {
             "main": javascript_driver(name, "fuzz", tags),
-            "data": [":" + name + "_bin", node_modules] + list(srcs) + list(data or []),
+            "data": [":" + name + "_bin", node_modules] + dx_list(srcs) + dx_list(data),
             "fixed_args": fixed_args,
         },
         **kwargs,

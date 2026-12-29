@@ -2,6 +2,7 @@ load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:defs.bzl", "json_library")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/modules:versions.bzl", "NODE_VERSION_PREFIX")
 load("//core/testing:check_targets.bzl", "check_results_tests")
@@ -114,6 +115,11 @@ javascript_test(
     env = {"BIOME": "$(rootpath :biome)"},
     main = "eslint_biome_overlap_test.mjs",
     runner = "node",
+)
+
+json_library(
+    name = "manifest_fixture",
+    srcs = ["fixtures/manifest/package.json"],
 )
 
 javascript_manifest(

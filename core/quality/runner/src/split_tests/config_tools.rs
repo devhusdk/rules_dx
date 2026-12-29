@@ -5,7 +5,7 @@ use super::fixtures::{
 };
 use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT};
 use quality_exec::schema::{
-    Convergence, EXECROOT, IF_CHANGED, Plan, Run, SCRATCH, SCRATCH_JSON, StdoutTo,
+    Convergence, EXECROOT, FILES, IF_CHANGED, Plan, Run, SCRATCH, SCRATCH_JSON, StdoutTo,
 };
 use quality_result::proto::{QualityResult, Severity};
 use serde_json::json;
@@ -210,6 +210,11 @@ fn scalafix_fixer_reads_the_semanticdb_jars_the_plan_stages() {
     let syntactic = format!("{IF_CHANGED}--syntactic");
     assert!(check.contains(&syntactic), "{check}");
     assert!(fixer.contains(&syntactic), "{fixer}");
+    assert!(
+        check_argv(&planned).iter().any(|item| item == FILES),
+        "the engine can only recheck changed and unchanged files apart if it places them: {check}"
+    );
+    assert!(!check.contains("a/A.scala"), "{check}");
 }
 
 #[test]

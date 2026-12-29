@@ -8,6 +8,8 @@ use std::collections::BTreeMap;
 const BY_HAND: &str = "dx reads conanfile.py and does not run it; add a bazel_dep to MODULE.bazel for each package that this line names";
 const CHANNEL: &str =
     "it is not a package of Conan Center; build it with a rule of @rules_dx//cc:defs.bzl";
+const CONDITION: &str =
+    "MODULE.bazel always has it; use select() in the deps that need it only under this condition";
 const OPTIONS: &str =
     "options do not move; set the build flags that the modules have for them in .bazelrc";
 const TOOL: &str = "tools do not move; dx brings its own compiler and build tools";
@@ -230,6 +232,43 @@ fn assigned(reader: &mut Reader<'_>) -> Vec<(usize, Option<String>)> {
     all
 }
 
+fn indent(line: &str) -> usize {
+    line.len().saturating_sub(line.trim_start().len())
+}
+
+fn branches(line: &str) -> bool {
+    ["if ", "if(", "elif ", "else:"]
+        .iter()
+        .any(|word| line.starts_with(word))
+}
+
+fn condition(source: &str, line: usize) -> Option<&str> {
+    let mut open: Vec<&str> = Vec::new();
+    for raw in source.lines().take(line) {
+        let text = raw.trim();
+        if text.is_empty() || text.starts_with(['#', ')']) {
+            continue;
+        }
+        while open
+            .last()
+            .is_some_and(|above| indent(above) >= indent(raw))
+        {
+            let _closed = open.pop();
+        }
+        open.push(raw);
+    }
+    for raw in open.iter().rev() {
+        let text = raw.trim();
+        if branches(text) {
+            return Some(text);
+        }
+        if text.starts_with("def ") || text.starts_with("class ") {
+            break;
+        }
+    }
+    None
+}
+
 pub(crate) fn recipe(
     found: &mut Found,
     file: &str,
@@ -265,7 +304,13 @@ pub(crate) fn recipe(
         let next = if kind == Kind::Tool { TOOL } else { BY_HAND };
         for (at, item) in items {
             if let Some(reference) = item {
+                let wishes = found.wishes.len();
                 add(found, kind, file, at, &reference, lock);
+                if let Some(header) = condition(source, at).filter(|_| found.wishes.len() > wishes)
+                {
+                    let what = format!("{reference} under `{header}`");
+                    found.leave(file, u32::try_from(at).ok(), what, CONDITION);
+                }
             } else {
                 found.leave(file, u32::try_from(at).ok(), written(source, at), next);
             }

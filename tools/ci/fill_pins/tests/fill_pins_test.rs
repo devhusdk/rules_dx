@@ -443,11 +443,12 @@ mod tests {
         for (args, says) in [
             (
                 &[][..],
-                "usage: fill_pins_bin <tag> [--check [--filled]] [--dir DIR] [--pins PATH] [--repo OWNER/NAME] [--manifest FILE]...",
+                "usage: fill_pins_bin <tag> (--manifest FILE... | --check [--dir DIR]) [--pins PATH] [--repo OWNER/NAME]",
             ),
             (&["v1.2.3", "--repo"], "--repo needs a value"),
             (&["v1.2.3", "--bogus", "x"], "unknown flag --bogus"),
-            (&["v1.2.3", "--filled"], "--filled only works with --check"),
+            (&["v1.2.3"], "pass --manifest or --check"),
+            (&["v1.2.3", "--dir", "."], "pass --manifest or --check"),
             (
                 &["v1.2.3", "--check", "--manifest", "m"],
                 "--manifest cannot be combined with --check or --dir",
@@ -470,8 +471,8 @@ mod tests {
         for (cwd, code, says) in [
             (
                 dir.path().to_path_buf(),
-                0,
-                "dx-ci: pins.bzl matches v1.2.3\n".to_owned(),
+                1,
+                "dx-ci: pins.bzl has empty pins\n".to_owned(),
             ),
             (
                 absent.clone(),
@@ -510,12 +511,12 @@ mod tests {
     }
 
     #[test]
-    fn the_binary_fills_and_checks_only_attested_manifests() {
+    fn the_binary_checks_only_attested_manifests() {
         let dir = release_dir(&manifest(), true);
-        let mut fill = PIN_FILES.to_vec();
-        fill.extend(["--repo", REPO, "--dir", "."]);
-        write_pins(dir.path(), &empty());
-        let (refused, _) = run_bin(dir.path(), 1, &fill);
+        let mut check = PIN_FILES.to_vec();
+        check.extend(["--repo", REPO, "--dir", ".", "--check"]);
+        write_pins(dir.path(), &filled());
+        let (refused, _) = run_bin(dir.path(), 1, &check);
         dx_testing::assert_exit_code(&refused, 1);
         let manifest = Path::new(".").join(fill_pins::MANIFEST);
         let bundle = Path::new(".").join(fill_pins::BUNDLE);
@@ -527,21 +528,16 @@ mod tests {
                 bundle.display()
             )
         );
-        assert_eq!(read_pins(dir.path()), empty());
-        let (wrote, asked) = run_bin(dir.path(), 0, &fill);
-        dx_testing::assert_success(&wrote);
-        assert_eq!(read_pins(dir.path()), filled());
-        assert!(asked.starts_with("attestation\nverify\n"), "{asked}");
-        assert!(
-            asked.contains("--cert-identity\nhttps://github.com/devhusdk/rules_dx/.github/workflows/release.yml@refs/tags/v1.2.3\n"),
-            "{asked}"
-        );
-        fill.extend(["--check", "--filled"]);
-        let (checked, _) = run_bin(dir.path(), 0, &fill);
+        let (checked, asked) = run_bin(dir.path(), 0, &check);
         dx_testing::assert_success(&checked);
         assert_eq!(
             String::from_utf8_lossy(&checked.stdout),
             "dx-ci: pins.bzl matches v1.2.3\n"
+        );
+        assert!(asked.starts_with("attestation\nverify\n"), "{asked}");
+        assert!(
+            asked.contains("--cert-identity\nhttps://github.com/devhusdk/rules_dx/.github/workflows/release.yml@refs/tags/v1.2.3\n"),
+            "{asked}"
         );
     }
 
@@ -595,26 +591,7 @@ mod tests {
     }
 
     #[test]
-    fn check_passes_empty_pins_without_fetching_or_verifying() {
-        let dir = release_dir("", false);
-        let fetch = || Err("fetched".to_owned());
-        let verify = |_: &Path, _: &Path| Err("verified".to_owned());
-        fill_pins::check(
-            fill_pins::Check {
-                tag: "v1.2.3",
-                dir: dir.path(),
-                current: &empty(),
-                repo: REPO,
-                filled: false,
-            },
-            fetch,
-            verify,
-        )
-        .unwrap();
-    }
-
-    #[test]
-    fn check_filled_fails_on_empty_pins() {
+    fn check_fails_on_empty_pins() {
         let dir = release_dir("", false);
         let error = fill_pins::check(
             fill_pins::Check {
@@ -622,7 +599,6 @@ mod tests {
                 dir: dir.path(),
                 current: &empty(),
                 repo: REPO,
-                filled: true,
             },
             nothing,
             ok,
@@ -640,7 +616,6 @@ mod tests {
                 dir: dir.path(),
                 current: &filled(),
                 repo: REPO,
-                filled: true,
             },
             nothing,
             ok,
@@ -658,7 +633,6 @@ mod tests {
                 dir: dir.path(),
                 current: &pins,
                 repo: REPO,
-                filled: false,
             },
             nothing,
             ok,
@@ -682,7 +656,6 @@ mod tests {
                 dir: dir.path(),
                 current: &filled(),
                 repo: REPO,
-                filled: false,
             },
             nothing,
             |_, _| Err("not attested".to_owned()),
@@ -700,7 +673,6 @@ mod tests {
                 dir: dir.path(),
                 current: &filled(),
                 repo: "someone/fork",
-                filled: false,
             },
             nothing,
             ok,

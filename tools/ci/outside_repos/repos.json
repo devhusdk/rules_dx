@@ -57,8 +57,8 @@
 		"commit": "d3c95ac29ed86a38e439e9ae28573897b917c02f",
 		"languages": ["elixir"],
 		"expect_findings": {
-			"tools": ["credo", "elvis", "markdown_check", "typos", "vale", "zizmor"],
-			"reason": "problems in the Elixir and Erlang code, the workflow and the documents"
+			"tools": ["credo", "dialyzer", "elvis", "markdown_check", "typos", "vale", "zizmor"],
+			"reason": "problems in the Elixir and Erlang code, the workflow and the documents, and a call that Dialyzer cannot resolve"
 		}
 	},
 	{
@@ -305,11 +305,6 @@
 			}
 		],
 		"expect_failed_tests": [
-			{
-				"target": "//:mojo_exception_test",
-				"case": "mojo_exception_test",
-				"reason": "the test expects a path that starts with t/ in its traceback, and the test runner starts it by its full path"
-			},
 			{
 				"target": "//:mojolicious_static_lite_app_test",
 				"case": "mojolicious_static_lite_app_test",
@@ -570,7 +565,8 @@
 	{
 		"url": "https://github.com/square/okio",
 		"commit": "7cea8c87d5cbc27d682b7aff1066647935cd381c",
-		"languages": ["java", "kotlin"]
+		"languages": ["java", "kotlin"],
+		"accept_licenses": ["android-sdk-license"]
 	},
 	{
 		"url": "https://github.com/sveltejs/realworld",

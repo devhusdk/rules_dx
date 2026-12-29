@@ -123,6 +123,7 @@ SCRIPTING_CASES = [
     split_case("psscriptanalyzer", "format", "powershell", "unformatted", "//powershell/tests/conformance:format_dirty", "powershell/tests/conformance/lib/FormatDirty.psm1", "file is not formatted"),
     split_case("shellcheck", "lint", "shell", "clean", "//tools/coverage/conformance:conformance", "tools/coverage/conformance/clean.sh", "SC2086", config = "default"),
     split_case("shellcheck", "lint", "shell", "dirty", "//tools/coverage/conformance:lint_dirty", "tools/coverage/conformance/lint_dirty.sh", "SC2086", config = "default"),
+    split_case("shellcheck", "lint", "shell", "sourced_dep_clean", "//tools/coverage/conformance:sources_dep", "tools/coverage/conformance/sources_dep.sh", "SC1091", config = "default"),
     split_case("shellcheck", "lint", "shell", "upstream_dirty", "//tools/coverage/conformance:upstream_lint_dirty", "tools/coverage/conformance/lint_dirty.sh", "SC2086", config = "default"),
     split_case("shellcheck", "lint", "shell", "upstream_extensionless_dirty", "//tools/coverage/conformance:upstream_extensionless_dirty", "tools/coverage/conformance/extensionless_dirty", "SC2086", config = "default"),
     split_case("shellcheck", "lint", "shell", "upstream_library_extensionless_dirty", "//tools/coverage/conformance:upstream_library_extensionless_dirty", "tools/coverage/conformance/extensionless_dirty", "SC2086", config = "default"),

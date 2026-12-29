@@ -4,6 +4,10 @@ load("@rules_dx//svelte:defs.bzl", "svelte_library")
 svelte_library(
     name = "main",
     srcs = ["main.svelte"],
+    data = [
+        "logo.svg",
+        "main.css",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         "//:node_modules/@sveltejs/kit",

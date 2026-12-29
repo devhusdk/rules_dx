@@ -4,6 +4,10 @@ load("@rules_dx//core:defs.bzl", "css_library", "starlark_library")
 astro_library(
     name = "main",
     srcs = ["main.astro"],
+    data = [
+        "logo.svg",
+        "main.css",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         "//:node_modules/astro",

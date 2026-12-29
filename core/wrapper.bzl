@@ -660,6 +660,14 @@ def dx_append_flags(kwargs, key, flags):
         out[key] = merged
     return out
 
+def dx_list(value):
+    """Returns a list attribute that may be None or a select() as one that takes + with a list."""
+    return value if type(value) == "select" else list(value or [])
+
+def dx_dict(value):
+    """Returns a dict attribute that may be None or a select() as one that takes | with a dict."""
+    return value if type(value) == "select" else dict(value or {})
+
 def dx_warnings_as_errors(kwargs, on, off = []):
     """Returns kwargs without warnings_as_errors and on, or off when it is False."""
     out = dict(kwargs)
@@ -960,7 +968,7 @@ _ARGS_LOCATION_FUNCTIONS = [
 def dx_args_label_references(args):
     """Returns the labels that $(rootpath)-style expansions in args name."""
     labels = []
-    for arg in args or []:
+    for arg in [] if type(args) == "select" else args or []:
         for part in arg.split("$(")[1:]:
             if ")" not in part:
                 continue
@@ -974,7 +982,9 @@ def dx_args_label_references(args):
     return labels
 
 def dx_args_label_error(name, args, visible_labels, upstream_only):
-    """Returns an error when args expand a label the forwarder cannot see."""
+    """Returns an error when args expand a label the forwarder cannot see. A select() in the labels it sees or misses leaves that unknown, so it returns None."""
+    if type(visible_labels) == "select" or "select" in [type(labels) for labels in upstream_only.values()]:
+        return None
     visible = [str(native.package_relative_label(item)) for item in visible_labels]
     for label in dx_args_label_references(args):
         key = str(native.package_relative_label(label))

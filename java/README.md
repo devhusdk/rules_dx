@@ -154,6 +154,9 @@ code generator needs glibc 2.34 or newer on Linux. If your lock has a different
 
 ## Tests
 
+Put test files under `src/test/java`. `dx generate` fails on a file that holds
+tests anywhere else, and prints the `git mv` that moves it.
+
 JUnit 4 tests run as they are. For JUnit 5 and later, set `runner`:
 
 ```starlark

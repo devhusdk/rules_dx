@@ -544,7 +544,7 @@ fn run_plans_ruby_sets() {
 
 #[test]
 fn run_skips_a_set_dx_cannot_edit() {
-    let manifest = manifest_of(Ecosystem::Terraform);
+    let manifest = "main.tf";
     let lock = lock_hubs::lock_of("terraform").expect("terraform lock");
     let module = format!(
         "terraform = use_extension(\"@rules_dx//terraform:extensions.bzl\", \"terraform\")\nterraform.lock(name = \"tf\", lock = \"//:{lock}\")\n"

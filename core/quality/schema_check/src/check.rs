@@ -161,7 +161,9 @@ fn beside(file: &str, declared: &Declared) -> Result<String, Problem> {
         match part {
             "" | "." => {}
             ".." => {
-                let _parent = parts.pop().ok_or_else(|| remote(file, declared, NOT_HERE))?;
+                let _parent = parts
+                    .pop()
+                    .ok_or_else(|| remote(file, declared, NOT_HERE))?;
             }
             name => parts.push(name),
         }

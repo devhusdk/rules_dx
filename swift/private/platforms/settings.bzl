@@ -4,8 +4,6 @@ visibility("public")
 
 _PLATFORMS = "//command_line_option:platforms"
 
-_IS_EXEC = "//command_line_option:is exec configuration"
-
 SWIFT_PLATFORM_ATTRS = {
     "swift_platforms": attr.string_list(
         doc = "Label of the platform the Swift toolchain builds for, set by the macro. Empty uses the current target platform.",
@@ -13,11 +11,11 @@ SWIFT_PLATFORM_ATTRS = {
 }
 
 def _swift_program_platforms(settings, attr):
-    return {_PLATFORMS: (settings[_IS_EXEC] and attr.swift_platforms) or settings[_PLATFORMS]}
+    return {_PLATFORMS: attr.swift_platforms or settings[_PLATFORMS]}
 
 swift_program_transition = transition(
     implementation = _swift_program_platforms,
-    inputs = [_PLATFORMS, _IS_EXEC],
+    inputs = [_PLATFORMS],
     outputs = [_PLATFORMS],
 )
 
@@ -30,5 +28,5 @@ def swift_linux_platforms():
     })
 
 def swift_program_initializer(swift_platforms = None, **kwargs):
-    """Returns the attributes of a rules_swift program, which builds for the Swift platform as a tool unless swift_platforms is given."""
+    """Returns the attributes of a rules_swift program, which builds for the Swift platform unless swift_platforms is given."""
     return kwargs | {"swift_platforms": swift_linux_platforms() if swift_platforms == None else swift_platforms}

@@ -65,7 +65,11 @@ func RuleOutputs(rules ...*rule.Rule) map[string]bool {
 	outputs := make(map[string]bool)
 	for _, r := range rules {
 		for _, attr := range []string{"out", "outs"} {
-			for _, out := range ExprSources(nil, r.Attr(attr)) {
+			value := r.Attr(attr)
+			if value == nil {
+				continue
+			}
+			for _, out := range ExprSources(nil, value) {
 				outputs[strings.TrimPrefix(out, ":")] = true
 			}
 		}

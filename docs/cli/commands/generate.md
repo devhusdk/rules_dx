@@ -31,6 +31,8 @@ The [global flags](README.md) work too. Arguments after `--` go to Bazel unchang
 
 A check that found nothing is not repeated until a file, setting, environment variable or the `bazel` or `dx` binary changes.
 
+With `--apply`, `dx generate` also locks a dependency set again when its manifest changed. Without it, the command fails with `lock of <set> is stale; run dx generate --apply` and writes nothing.
+
 ## Scopes
 
 A scope is a label in your repository such as `//pkg:lib` (that package only), a pattern such as `//pkg/...`, or a file or directory path. A file means its own directory, a directory the tree under it. Labels of other repositories are usage errors. With no scope, `dx generate` covers `//...`, or with `--here` the current directory tree.

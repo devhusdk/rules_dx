@@ -398,6 +398,7 @@ func (l *dispatchLang) GenerateRules(args language.GenerateArgs) language.Genera
 	checkRemoved(args, result.Empty, l.fail)
 	common.MarkRemoved(args, composedKinds(), slices.Concat(args.OtherEmpty, result.Empty), slices.Concat(args.OtherGen, result.Gen))
 	if args.Config != nil {
+		common.HoldDepsOfBrokenSources(args, slices.Concat(args.OtherGen, result.Gen))
 		if err := l.snapshot.RecordDir(args.Dir, args.Config.ValidBuildFileNames); err != nil {
 			l.fail(common.InPackage(args.Rel), "%v", err)
 		}

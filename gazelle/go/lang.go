@@ -2,9 +2,7 @@ package golang
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -272,7 +270,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return language.GenerateResult{}
 	}
 
-	data, dataErr := hasTestdata(args.Dir)
+	data, dataErr := common.HasTestData(args.Dir, common.GoTestDataDir)
 	if dataErr != nil {
 		rep.Fail(common.InPackage(args.Rel), "go: %s: list testdata: %v", args.Rel, dataErr)
 	}
@@ -326,33 +324,6 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
 	return mergeStale(args, result, rep)
-}
-
-func hasTestdata(dir string) (bool, error) {
-	root := filepath.Join(dir, common.GoTestDataDir)
-	found := false
-	err := filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
-		switch {
-		case errors.Is(err, fs.ErrNotExist) && name == root:
-			return fs.SkipAll
-		case err != nil:
-			return err
-		case !entry.IsDir():
-			found = true
-			return fs.SkipAll
-		}
-		for _, build := range []string{"BUILD.bazel", "BUILD"} {
-			info, statErr := os.Stat(filepath.Join(name, build))
-			switch {
-			case statErr == nil && !info.IsDir():
-				return fs.SkipDir
-			case statErr != nil && !errors.Is(statErr, fs.ErrNotExist):
-				return statErr
-			}
-		}
-		return nil
-	})
-	return found, err
 }
 
 func refuse(files map[string]File, sources, testSources []string) []string {
@@ -511,6 +482,7 @@ func rulesGoRepo(c *config.Config) string {
 }
 
 func (l *goLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	defer common.KeepDeps(c, from, r)
 	spec := l.ResolveSpecFor(c, r, from)
 	spec.NearestLocked = func(name string) []label.Label {
 		labels, err := common.NearestGoModule(c, from.Pkg, name)

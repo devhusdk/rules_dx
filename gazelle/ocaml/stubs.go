@@ -46,7 +46,7 @@ func Externals(content []byte) []string {
 var runtimeMarkers = regexp.MustCompile(`\bCAML(prim|export)\b`)
 
 func CFunctions(content []byte, cxx bool) []string {
-	tree := treesitter.Parse(cpp.Language(), runtimeMarkers.ReplaceAll(content, nil))
+	tree := treesitter.ParsePartial(cpp.Language(), runtimeMarkers.ReplaceAll(content, nil))
 	defer tree.Release()
 	var names []string
 	var visit func(n *treesitter.Node, exported bool)

@@ -7,6 +7,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/devhusdk/rules_dx/gazelle/common/broken"
+
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -33,7 +35,10 @@ type bicepFile struct{ modules, registry, loads []string }
 
 func readBicep(content []byte) bicepFile {
 	var out bicepFile
-	tokens := bicepTokens(string(content))
+	tokens, unclosed := bicepTokens(string(content))
+	if unclosed {
+		broken.Note(content)
+	}
 	for i, token := range tokens {
 		if token.text {
 			if name, ok := bicepLocked(token.value); ok {
@@ -79,18 +84,21 @@ func bicepLocked(value string) (string, bool) {
 	return bicepRegistry + strings.ToLower(host) + "/" + repository, ok
 }
 
-func bicepTokens(text string) []bicepToken {
-	var out []bicepToken
+func bicepTokens(text string) (out []bicepToken, unclosed bool) {
 	for text != "" {
 		first, size := utf8.DecodeRuneInString(text)
 		switch {
 		case strings.HasPrefix(text, "//"):
 			_, text, _ = strings.Cut(text, "\n")
 		case strings.HasPrefix(text, "/*"):
-			_, text, _ = strings.Cut(text[2:], "*/")
+			var closed bool
+			_, text, closed = strings.Cut(text[2:], "*/")
+			unclosed = unclosed || !closed
 		case strings.HasPrefix(text, "'''"):
 			var value string
-			value, text, _ = strings.Cut(text[3:], "'''")
+			var closed bool
+			value, text, closed = strings.Cut(text[3:], "'''")
+			unclosed = unclosed || !closed
 			out = append(out, bicepToken{value: value, text: true})
 		case first == '\'':
 			value, plain, rest := bicepString(text[1:])
@@ -110,7 +118,7 @@ func bicepTokens(text string) []bicepToken {
 			text = text[end:]
 		}
 	}
-	return out
+	return out, unclosed
 }
 
 func bicepString(text string) (value string, plain bool, rest string) {

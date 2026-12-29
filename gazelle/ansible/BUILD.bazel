@@ -23,6 +23,7 @@ go_library(
     ],
     deps = [
         "//gazelle/common",
+        "//gazelle/common/broken",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//repo",

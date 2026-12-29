@@ -55,6 +55,7 @@ func NewLanguage() language.Language {
 }
 
 func (l *perlLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	defer common.KeepDeps(c, from, r)
 	spec := l.ResolveSpecFor(c, r, from)
 	spec.WellKnown = map[string]string{runfilesModule: common.RulesDxLabel(c, "perl", "runfiles").String()}
 	names, _ := common.UnwrapImportSet(raw)

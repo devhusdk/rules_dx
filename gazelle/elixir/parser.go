@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/devhusdk/rules_dx/gazelle/common/broken"
 )
 
 const moduleKeyword = "__MODULE__"
@@ -34,15 +36,35 @@ type token struct {
 func (t token) is(kind tokKind, val string) bool { return t.kind == kind && t.val == val }
 
 type lexer struct {
-	s    string
-	i    int
-	toks []token
+	s      string
+	i      int
+	toks   []token
+	open   []byte
+	broken bool
 }
 
 func lex(s string) []token {
 	l := &lexer{s: s}
 	l.code(false)
 	return l.toks
+}
+
+func unclosed(content string) bool {
+	l := &lexer{s: content}
+	l.code(false)
+	return l.broken || len(l.open) > 0
+}
+
+func (l *lexer) bracket(c byte) {
+	if at := strings.IndexByte(")]}", c); at >= 0 {
+		if len(l.open) == 0 || l.open[len(l.open)-1] != "([{"[at] {
+			l.broken = true
+			return
+		}
+		l.open = l.open[:len(l.open)-1]
+	} else if strings.IndexByte("([{", c) >= 0 {
+		l.open = append(l.open, c)
+	}
 }
 
 func (l *lexer) peek(k int) byte {
@@ -104,6 +126,7 @@ func (l *lexer) code(nested bool) {
 			l.emit(token{kind: tkNumber, val: l.s[start:l.i]})
 		case c == '{':
 			depth++
+			l.bracket(c)
 			l.i++
 			l.emit(token{kind: tkPunct, val: "{"})
 		case c == '}':
@@ -112,9 +135,11 @@ func (l *lexer) code(nested bool) {
 				return
 			}
 			depth--
+			l.bracket(c)
 			l.emit(token{kind: tkPunct, val: "}"})
 		default:
 			l.i++
+			l.bracket(c)
 			l.emit(token{kind: tkPunct, val: string(c)})
 		}
 	}
@@ -211,10 +236,11 @@ func (l *lexer) body(closing string, interp bool) int {
 	idx := len(l.toks)
 	l.emit(token{kind: tkString})
 	var b strings.Builder
-	hadInterp := false
+	hadInterp, closed := false, false
 	for l.i < len(l.s) {
 		if strings.HasPrefix(l.s[l.i:], closing) {
 			l.i += len(closing)
+			closed = true
 			break
 		}
 		c := l.s[l.i]
@@ -231,6 +257,7 @@ func (l *lexer) body(closing string, interp bool) int {
 			l.i++
 		}
 	}
+	l.broken = l.broken || !closed
 	l.toks[idx].val = b.String()
 	l.toks[idx].interp = hadInterp
 	return idx
@@ -286,6 +313,9 @@ type frame struct {
 }
 
 func analyze(content []byte) fileInfo {
+	if unclosed(string(content)) {
+		broken.Note(content)
+	}
 	toks := lex(string(content))
 	var stack []frame
 	depth := 0
@@ -507,5 +537,3 @@ func lastSegment(name string) string {
 }
 
 func ParseDefinitions(content []byte) []string { return analyze(content).defs }
-
-func ParseReferences(content []byte) []string { return slices.Sorted(maps.Keys(analyze(content).refs)) }

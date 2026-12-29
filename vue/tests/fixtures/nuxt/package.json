@@ -1,0 +1,14 @@
+{
+	"name": "nuxt-fixture",
+	"private": true,
+	"type": "module",
+	"packageManager": "pnpm@10.34.5",
+	"engines": {
+		"node": "22"
+	},
+	"devDependencies": {
+		"nuxt": "4.7.1",
+		"vue": "3.5.47",
+		"vue-router": "5.7.7"
+	}
+}

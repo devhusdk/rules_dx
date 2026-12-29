@@ -1,4 +1,4 @@
-Upstream: held (protocolbuffers/protobuf)
+Upstream: protocolbuffers/protobuf#32532, protocolbuffers/protobuf#32533
 Why: protobuf turns off `-Winvalid-offsetof` and `-Wunused-lambda-capture` for its own headers and generated code only when `__GNUC__` is defined, which clang-cl never defines, so every protobuf compile with clang-cl on Windows prints them; the guard now also tests `__clang__`. It also drops a leftover `#pragma message` that upb prints for each file with extensions when it builds for MSVC
 
 --- a/src/google/protobuf/port_def.inc

@@ -97,8 +97,9 @@ def dune_cc_libs(ctx, windows):
         linker_inputs = linker_inputs,
     )
 
-def dune_cc_env(env, archives, compile_flags, windows):
-    """Returns the environment of a dune step in which the C compiler gets the flags and the linker finds the archives."""
+def dune_cc_env(context, archives, compile_flags, windows):
+    """Returns the environment of a dune step in which the C compiler gets the flags and the linker finds the archives and what instrumented ones need."""
+    env = context.env
     folders = depset(["$ROOT/" + archive.dirname for archive in archives.to_list()]).to_list()
     if windows:
         return env | {
@@ -106,6 +107,8 @@ def dune_cc_env(env, archives, compile_flags, windows):
             "LIB": ";".join([env["LIB"]] + folders),
         }
     search = ["-L" + folder for folder in folders]
+    if folders:
+        search += context.coverage_link_flags
     return env | {
         "CONDA_OCAML_CC": " ".join([env["CONDA_OCAML_CC"]] + compile_flags),
         "CONDA_OCAML_MKDLL": " ".join([env["CONDA_OCAML_MKDLL"]] + search),

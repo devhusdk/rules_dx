@@ -116,6 +116,18 @@ fn package_selector<'src>(
     Ok(Some((&set.name, tail.to_owned())))
 }
 
+#[must_use]
+#[inline]
+pub fn selects_file(selector: &str, file: &str) -> bool {
+    declared_file_path(selector).as_deref() == Some(file)
+}
+
+#[must_use]
+#[inline]
+pub fn selects_workspace(selector: &str) -> bool {
+    bazel_scope(selector) == "//..." || selects_file(selector, MODULE_BAZEL)
+}
+
 fn declared_file_path(target: &str) -> Option<String> {
     if target.ends_with("...") {
         return None;

@@ -105,6 +105,17 @@ def _link_flags(features, cc, action):
     )
     return [absolute_flag(flag) for flag in line if flag not in DROPPED_LINK_OPTS]
 
+def _coverage_link_flags(ctx, cc, features):
+    """Returns the link flags that only coverage adds, for the instrumented C libraries a package links with."""
+    covered = cc_common.configure_features(
+        ctx = ctx,
+        cc_toolchain = cc,
+        requested_features = ctx.features,
+        unsupported_features = ctx.disabled_features,
+    )
+    plain = _link_flags(features, cc, ACTION_NAMES.cpp_link_executable)
+    return [flag for flag in _link_flags(covered, cc, ACTION_NAMES.cpp_link_executable) if flag not in plain]
+
 def _directory_flags(features, cc, prefixes):
     """Returns the C toolchain's compile flags with the given prefixes, whose directories dune reads from another working directory."""
     line = _compile_flags(features, cc)
@@ -131,6 +142,7 @@ def _msvc_env(ctx, cc, features, compiler, tool, applets):
         ),
         inputs = depset(ctx.files._tree + ctx.files._msvc_runtime + drivers.files + assembler + [objcopy, ctx.executable._dx], transitive = [cc.all_files, applets.files]),
         ocaml_bin = compiler.dirname,
+        coverage_link_flags = [],
     )
 
 def _env(ctx, tree):
@@ -186,6 +198,7 @@ def _env(ctx, tree):
         env = env,
         inputs = depset(tree + drivers.files + [ctx.executable._dx], transitive = [cc.all_files, applets.files]),
         ocaml_bin = compiler.dirname,
+        coverage_link_flags = _coverage_link_flags(ctx, cc, features),
     )
 
 def _context(ctx):
@@ -248,7 +261,7 @@ def _build_executable(ctx, workspace, srcs, target, packages):
     ctx.actions.run(
         executable = ctx.executable._dx,
         arguments = [args],
-        env = dune_cc_env(context.env, packages.cc_archives, [], target_is_windows(ctx)) | packages.env,
+        env = dune_cc_env(context, packages.cc_archives, [], target_is_windows(ctx)) | packages.env,
         outputs = [out],
         inputs = depset(srcs + [dune], transitive = [context.inputs, packages.inputs]),
         mnemonic = "DxDuneBuild",
@@ -351,7 +364,7 @@ def _dune_library_impl(ctx):
     ctx.actions.run(
         executable = ctx.executable._dx,
         arguments = [args],
-        env = dune_cc_env(context.env, cc_archives, cc_libs.compile_flags, windows) | packages.env | cc_libs.env,
+        env = dune_cc_env(context, cc_archives, cc_libs.compile_flags, windows) | packages.env | cc_libs.env,
         outputs = [tree] + outputs,
         inputs = depset(ctx.files.srcs + [dune], transitive = [context.inputs, packages.inputs, cc_archives, cc_libs.inputs]),
         mnemonic = "DxDuneLibrary",

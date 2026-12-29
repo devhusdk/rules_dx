@@ -466,6 +466,7 @@ oci_image_from_binary(
     name = "image_julia_standalone",
     testonly = True,
     binary = "//julia/tests/fixtures/hello/app:hello_standalone",
+    tags = ["manual"],
     target_compatible_with = ["@platforms//os:linux"],
 )
 

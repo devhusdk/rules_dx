@@ -1,4 +1,4 @@
-Upstream: held (ligurio/luzer)
+Upstream: ligurio/luzer#120
 Why: an error that unwinds past libFuzzer lets the host close the Lua state, and luzer reads it while reporting the crash
 
 --- a/luzer/luzer.c

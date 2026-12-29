@@ -31,8 +31,8 @@ dx_bench_output_test(
 
 swift_bench(
     name = "sized_bench",
-    size = "large",
-    timeout = "long",
+    size = "small",
+    timeout = "short",
     srcs = ["main.swift"],
     target_compatible_with = _NATIVE,
 )
@@ -40,8 +40,8 @@ swift_bench(
 dx_runner_attr_test(
     name = "sized_bench_attrs",
     expected = {
-        "size": "large",
-        "timeout": "long",
+        "size": "small",
+        "timeout": "short",
     },
     runner = "sized_bench",
 )

@@ -1238,6 +1238,27 @@ pub(super) fn audit_live_obsolete_security_toml_exception_fails_the_run() {
 }
 
 #[test]
+pub(super) fn audit_live_every_whole_workspace_spelling_reports_a_stale_exception() {
+    let stale = security_exception("npm", "left-pad", ">=1.0.0", "2999-01-01");
+    let run = |scope: &str| {
+        run_reported(&["security", scope], &AuditRunner::clean(), &|harness| {
+            write_go_mod(harness);
+            write_advisory(harness, "go", GO_ADVISORY);
+            harness.write_source("security.toml", &stale);
+        })
+    };
+    let whole = run("//...");
+    assert_ne!(
+        whole,
+        run("//third_party/go:go"),
+        "only a whole run reports it"
+    );
+    for scope in ["...", "./...", "//:MODULE.bazel"] {
+        assert_eq!(run(scope), whole, "{scope}");
+    }
+}
+
+#[test]
 pub(super) fn audit_live_missing_or_unreadable_advisory_fails_never_empty_clean() {
     for (name, advisory) in [("missing", None), ("unreadable", Some("not json"))] {
         let reported = run_reported_online(

@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_kotlin)
+Upstream: bazel-contrib/rules_kotlin#1883
 Why: Under coverage the launcher of `kt_jvm_binary` starts the Jacoco runner of the toolchain, so the binary carries that runner in its runfiles, as `kt_jvm_test` does
 
 diff --git a/kotlin/internal/jvm/kt_jvm_binary.bzl b/kotlin/internal/jvm/kt_jvm_binary.bzl

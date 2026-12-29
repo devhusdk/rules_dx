@@ -9,6 +9,13 @@ exports_files(
 )
 
 php_library(
+    name = "argv",
+    testonly = True,
+    srcs = ["argv.php"],
+    tags = ["manual"],
+)
+
+php_library(
     name = "type_dirty",
     testonly = True,
     srcs = ["TypeDirty.php"],

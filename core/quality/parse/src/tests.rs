@@ -578,7 +578,7 @@ fn scalafix_may_run_no_rule_only_on_the_recheck() {
 }
 
 #[test]
-fn a_batch_that_does_not_parse_is_read_from_the_per_file_reruns_that_follow_it() {
+fn a_failing_batch_is_read_from_the_per_file_reruns_that_follow_it() {
     let staged = staged();
     let files = texts(&[("a.toml", "a = 1\n"), ("b.toml", "b=1\n")]);
     let stage = ParseStage {
@@ -603,19 +603,57 @@ fn a_batch_that_does_not_parse_is_read_from_the_per_file_reruns_that_follow_it()
         paths(staged.diagnosed_in(&stage, &reruns, &files)),
         Ok(vec!["b.toml".to_owned()])
     );
-    let clean = Run {
-        code: Some(0),
-        ..unnamed.clone()
-    };
-    assert_eq!(
-        paths(staged.diagnosed_in(&stage, &[clean, rerun("b.toml", 1)], &files)),
-        Ok(Vec::new())
-    );
     assert!(matches!(
         staged.diagnosed_in(&stage, &[unnamed], &files),
         Err(Failed { failure: Failure::Output { detail, .. }, .. })
             if detail.contains("names no file for every input")
     ));
+}
+
+#[test]
+fn a_batch_cut_short_by_one_broken_file_keeps_the_other_files_findings() {
+    let staged = staged();
+    let files = texts(&[("a.jsonnet", "{a:1}\n"), ("b.jsonnet", "{\n")]);
+    let stage = ParseStage {
+        parsers: vec!["jsonnetfmt".to_owned()],
+        per_file_on_failure: true,
+        tool: "jsonnetfmt".to_owned(),
+        ..ParseStage::default()
+    };
+    let on = |rel: &str| {
+        staged
+            .scratch
+            .resolve(Path::new(rel))
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned()
+    };
+    let broken = format!("{}:2:1 Unexpected end of file\n", on("b.jsonnet"));
+    let cut_short = Run {
+        batch: batch(&["b.jsonnet", "a.jsonnet"]),
+        code: Some(1),
+        stderr: staged.recorded(broken.as_bytes()),
+        ..Run::default()
+    };
+    let unformatted = Run {
+        batch: batch(&["a.jsonnet"]),
+        code: Some(2),
+        optional: true,
+        stdout: staged.recorded(format!("{}\n", on("a.jsonnet")).as_bytes()),
+        ..Run::default()
+    };
+    let failing = Run {
+        batch: batch(&["b.jsonnet"]),
+        code: Some(1),
+        optional: true,
+        stderr: staged.recorded(broken.as_bytes()),
+        ..Run::default()
+    };
+    assert_eq!(
+        paths(staged.diagnosed_in(&stage, &[cut_short, unformatted, failing], &files)),
+        Ok(vec!["a.jsonnet".to_owned(), "b.jsonnet".to_owned()])
+    );
 }
 
 #[test]

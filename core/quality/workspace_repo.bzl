@@ -599,9 +599,13 @@ def _package_label(rctx, package, folder):
             return "@@//%s:node_modules/%s" % (at, package)
     return None
 
-def _package_labels(rctx, text, folder):
+def with_companions(packages, companions):
+    """Adds to the imported packages of a config those they load and do not declare."""
+    return packages + [extra for package in packages for extra in companions.get(package, []) if extra not in packages]
+
+def _package_labels(rctx, text, folder, companions):
     """Lists the labels of the user's own packages that a config in folder imports; eslint.mjs reports the ones without a label."""
-    labels = [_package_label(rctx, package, folder) for package in imported_packages(text)]
+    labels = [_package_label(rctx, package, folder) for package in with_companions(imported_packages(text), companions)]
     return [label for label in labels if label]
 
 def php_neon_literals(text):
@@ -663,7 +667,7 @@ def _binding(rctx, tool, file, given):
             for setting in refused_settings(spec, text)
         ]
         if "js" in tool.config.references:
-            packages.update({label: True for label in _package_labels(rctx, text, folder)})
+            packages.update({label: True for label in _package_labels(rctx, text, folder, tool.config.companions)})
         values = [(spec, value) for spec in tool.config.references for value in referenced_paths(spec, text)]
         if current in included:
             values += [("neon:includes", value) for value in php_neon_literals(text) if _present(rctx, value, folder)]

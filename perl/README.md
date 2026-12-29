@@ -9,21 +9,12 @@ The [Perl page](https://devhusdk.github.io/rules_dx/docs/languages/perl.html) sh
 
 List dependencies in `cpanfile`, one per line, such as
 `requires 'Moo', '2.005005';`. dx doesn't run the file, so an `if` or a variable is
-an error. Then declare the lock in `MODULE.bazel`:
-
-```starlark
-cpan = use_extension("@rules_dx//perl:extensions.bzl", "cpan")
-cpan.lock(
-    name = "cpan",
-    lock = "//:cpan.lock.json",
-)
-use_repo(cpan, "cpan")
-```
+an error. Then run:
 
 ```sh
-dx update --apply cpan    # newest versions cpanfile allows: cpanfile.snapshot, then cpan.lock.json
-dx generate --apply       # adds deps to your targets
+dx generate --apply       # declares the lock, resolves new cpanfile lines, adds deps to your targets
 dx add --apply cpan:Moo   # add a package
+dx update --apply cpan    # newest versions cpanfile allows
 ```
 
 `@cpan` is a hub: a Bazel repository with a target per locked package. By hand,

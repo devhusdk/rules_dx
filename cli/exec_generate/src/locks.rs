@@ -1,4 +1,4 @@
-use super::wiring::{Wiring, unread, with_warnings};
+use super::wiring::{Wiring, resolver_hub, unread, with_warnings, write_resolver_state};
 use dx_adopt::{ResolverSet, SourceTree, UnlockedManifest};
 use dx_exec_core::common::Env;
 use dx_exec_reports::lock_tools;
@@ -172,11 +172,26 @@ pub(super) fn lock_sets(
         if launcher.is_some() {
             set_env.extend(lock_tools::launcher_env(workspace));
         }
-        let status = with_warnings(env, wiring, |env, sink| {
-            let mut set_env = set_env.clone();
-            set_env.extend(sink);
-            env.runner.run_quietly(&argv, env.workspace, &set_env)
-        });
+        let mut status = run_lock(env, wiring, &argv, &set_env);
+        let refused = status.as_ref().is_ok_and(|status| status.code != Some(0i32));
+        if apply && refused && set.dir == "." {
+            let hub = resolver_hub(set.manifest);
+            let resolved_again = hub.map_or(Ok(false), |hub| {
+                let lock = hub.lock.as_deref().unwrap_or_default();
+                write_resolver_state(env, &head, hub, lock)
+            });
+            match resolved_again {
+                Ok(true) => status = run_lock(env, wiring, &argv, &set_env),
+                Ok(false) => {}
+                Err(detail) => {
+                    wiring.failed(
+                        env.err,
+                        format!("lock of {} not {done}: {detail}", set.name),
+                    );
+                    continue;
+                }
+            }
+        }
         match status {
             Ok(status) if status.code == Some(0i32) => {
                 if apply {
@@ -202,4 +217,17 @@ pub(super) fn lock_sets(
             ),
         }
     }
+}
+
+fn run_lock(
+    env: &mut Env<'_>,
+    wiring: &mut Wiring<'_>,
+    argv: &[String],
+    set_env: &[(&str, &str)],
+) -> std::io::Result<dx_process::ChildStatus> {
+    with_warnings(env, wiring, |env, sink| {
+        let mut run_env = set_env.to_vec();
+        run_env.extend(sink);
+        env.runner.run_quietly(argv, env.workspace, &run_env)
+    })
 }

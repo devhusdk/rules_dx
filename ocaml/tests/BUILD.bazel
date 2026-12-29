@@ -3,7 +3,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:native_coverage.bzl", "dx_native_coverage_tool_env")
 load("//core:outputs.bzl", "DX_UPSTREAM_TAG")
-load("//core:platform_key.bzl", "except_on", "platform_constraints")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_test_forward_kwargs", "dx_test_upstream_kwargs")
 load("//core/exec:exec_tool.bzl", "exec_tool")
@@ -129,7 +129,6 @@ rust_test(
         "ZANUDA": "$(rootpath //ocaml/private/quality:zanuda_tool)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//tools/testing:dx_testing",
         "//tools/testing:dx_testing_artifacts",
@@ -155,7 +154,6 @@ rust_test(
         "ZANUDA_CONFIG": "$(rootpath //core/quality/configs/zanuda:config.txt)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = ["//tools/testing:dx_testing"],
 )
 
@@ -185,7 +183,6 @@ rust_test(
     data = ["//ocaml/tests/fixtures/dune_lib:farewell"],
     env = {"OUTPUTS": "$(rootpaths //ocaml/tests/fixtures/dune_lib:farewell)"},
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = ["//tools/testing:dx_testing"],
 )
 
@@ -204,7 +201,6 @@ dx_dune_bootstrap(
 
 ocaml_dune_ignores_coverage_test(
     name = "dune_bootstrap_ignores_coverage_test",
-    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":dune_second",
 )
 

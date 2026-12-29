@@ -7,7 +7,6 @@ package(default_testonly = True)
 zig_test(
     name = "sancov_subject_test",
     main = "sancov_subject_test.zig",
-    target_compatible_with = ["@platforms//os:linux"],
     zigopts = [
         "-ffuzz",
         "-fllvm",
@@ -32,7 +31,6 @@ rust_test(
         "DX_SANCOV_SOURCES": "$(rlocationpath sources.txt)",
         "DX_SANCOV_UPSTREAM": "$(rlocationpath :sancov_subject_test_upstream)",
     },
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/lcov:dx_lcov",
         "//cli/test_scratch:dx_test_scratch",

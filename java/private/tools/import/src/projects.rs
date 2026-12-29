@@ -60,6 +60,7 @@ pub(crate) struct Library {
     pub(crate) group: String,
     pub(crate) line: Option<u32>,
     pub(crate) packaging: Option<String>,
+    pub(crate) pinned: bool,
     pub(crate) runtime: bool,
     pub(crate) test_runtime: bool,
     pub(crate) unresolved: Option<String>,

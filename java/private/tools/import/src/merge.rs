@@ -38,6 +38,7 @@ pub(crate) struct Entry {
     pub(crate) bom: bool,
     pub(crate) exclusions: BTreeSet<String>,
     pub(crate) key: Key,
+    pub(crate) pinned: bool,
     pub(crate) version: String,
 }
 
@@ -284,6 +285,7 @@ fn merged(
             Some(Entry {
                 bom,
                 exclusions: shared,
+                pinned: uses.iter().any(|(_, library, _)| library.pinned),
                 version: newest.to_owned(),
                 key,
             })

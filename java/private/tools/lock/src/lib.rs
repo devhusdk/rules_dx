@@ -302,9 +302,14 @@ pub fn own_repositories<'name>(
             .split_once(':')
             .is_some_and(|(_, artifact)| is_gradle_plugin(artifact))
     }) && lacks(&[GRADLE_PLUGINS_HOST]);
+    let is_central = |url: &str| {
+        CENTRAL
+            .iter()
+            .any(|central| central.trim_end_matches('/') == url.trim_end_matches('/'))
+    };
     CENTRAL
         .into_iter()
-        .chain(declared)
+        .chain(declared.into_iter().filter(|url| !is_central(url)))
         .chain(google.then_some(GOOGLE))
         .chain(portal.then_some(GRADLE_PLUGINS))
         .map(str::to_owned)

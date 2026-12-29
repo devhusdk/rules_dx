@@ -252,7 +252,7 @@ def javascript_framework_types(name, framework, data, node_modules, packages = [
     step = _TYPES_STEPS.get(framework)
     if step == None:
         fail("javascript_framework_types {}: framework must be one of {}, not \"{}\"".format(name, ", ".join(sorted(_TYPES_STEPS)), framework))
-    command = {key: step[key] for key in ["command", "declarations", "outs", "package"]}
+    command = {key: step[key] for key in ["command", "declarations", "from", "outs", "package", "references"] if key in step}
     tool = _dx_framework_tool(name, tags, testonly)
     _dx_framework_run(name, "types", step["outs"], data, shell.quote(json.encode(command)).replace("$", "$$"), node_modules, [framework] + [package for package in packages if package != framework], "Types", None, None, [], visibility, tags, testonly, target_compatible_with, tool)
 

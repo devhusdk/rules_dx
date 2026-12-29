@@ -295,6 +295,32 @@ fn consumer_license_evaluates_the_packages_of_every_set() {
     );
 }
 
+#[test]
+fn consumer_license_passes_perls_own_license_through_its_artistic_side() {
+    let set = LICENSED_SETS
+        .iter()
+        .find(|set| set.ecosystem == Ecosystem::Cpan)
+        .expect("set");
+    let harness = consumer_harness("license-perl", &format!("{}\n", set.module), false);
+    for (path, text) in set.files {
+        harness.write_source(path, text);
+    }
+    for (license, expected) in [
+        ("Artistic-1.0-Perl OR GPL-1.0-or-later", 0i32),
+        ("GPL-1.0-or-later", 1i32),
+    ] {
+        harness.write_source(
+            "license.toml",
+            &format!(
+                "[[inventory]]\npackage = \"{}\"\nfamily = \"cpan\"\nlicense = \"{license}\"\nversions = \"{}\"\ntext_present = true\n",
+                set.package, set.versions
+            ),
+        );
+        let (code, out, err) = run_with(&["license", "--output=json"], &clean_runner(), &harness);
+        assert_eq!(code, expected, "{license}: {out}{err}");
+    }
+}
+
 fn security_of_a_locked_set(ecosystem: Ecosystem, name: &str) -> (i32, String, String) {
     let set = LICENSED_SETS
         .iter()

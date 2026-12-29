@@ -216,7 +216,8 @@ fn commit(rules_dx: &Path) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&described).trim().to_owned())
 }
 
-#[cfg(test)]
+// Why: the fake Bazel these tests run is a POSIX sh script, which Windows cannot start.
+#[cfg(all(test, unix))]
 mod tests {
     use super::Runner;
     use crate::generate::{Mix, edits, sources};

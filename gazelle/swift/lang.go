@@ -194,6 +194,11 @@ func reportManifest(args language.GenerateArgs, rep common.Reporter) {
 	for _, target := range targets.computed {
 		common.NoticeSkippedFile(path.Join(dir, manifestFile), fmt.Sprintf("computes the %s of target %q, so each folder of that target gets its own library: write a plain string or list of strings to get one library", strings.Join(target.computed, " and "), target.name))
 	}
+	for _, folder := range slices.Sorted(maps.Keys(targets.roots)) {
+		if target := targets.roots[folder]; len(target.skipped) > 0 {
+			common.NoticeSkippedFile(path.Join(dir, manifestFile), fmt.Sprintf("sets %s on target %q, which the generated rule does not carry: set the matching copts on it", strings.Join(target.skipped, " and "), target.name))
+		}
+	}
 }
 
 func targetFiles(args language.GenerateArgs, kinds map[string]rule.KindInfo, target manifestTarget) []string {
@@ -247,6 +252,9 @@ func generateTarget(args language.GenerateArgs, kinds map[string]rule.KindInfo, 
 		module := ModuleName(target.name)
 		if r.Kind() == BinaryKind || r.Kind() == LibraryKind && module != ModuleName(r.Name()) {
 			r.SetAttr("module_name", module)
+		}
+		if len(target.copts) > 0 {
+			r.SetAttr("copts", target.copts)
 		}
 		if r.Kind() == BinaryKind && common.ShouldSetVisibility(args) {
 			r.SetAttr("visibility", []string{"//visibility:public"})

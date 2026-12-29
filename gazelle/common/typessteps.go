@@ -43,6 +43,22 @@ var typesSteps = func() []TypesStep {
 	return steps
 }()
 
+var bundleRules = func() map[string]bool {
+	var languages map[string]struct {
+		Rules []string `json:"bundle_rules"`
+	}
+	if err := json.Unmarshal(languagesJSON, &languages); err != nil {
+		panic("languages.json: " + err.Error())
+	}
+	rules := make(map[string]bool)
+	for _, language := range languages {
+		for _, rule := range language.Rules {
+			rules[rule] = true
+		}
+	}
+	return rules
+}()
+
 const jsConfigName = "jsconfig.json"
 
 var stepConfigExts = []string{".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"}

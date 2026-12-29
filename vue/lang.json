@@ -1,6 +1,7 @@
 {
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "vue",
+	"bundle_rules": ["vue_build"],
 	"title": "Vue",
 	"family": "core",
 	"ecosystems": ["npm"],

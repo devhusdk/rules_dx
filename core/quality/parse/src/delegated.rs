@@ -689,9 +689,10 @@ fn jvm_unused(tool_id: &str, upstream: &Upstream<'_>) -> Result<Vec<UnusedDepend
     let Some((name, map, jdeps)) = jvm_inputs(tool_id, upstream) else {
         return Ok(Vec::new());
     };
+    let log = upstream.ending(".json").map(|log| log.bytes.as_slice());
     parsed(
         tool_id,
-        jvm_unused_deps::parse_unused_dependencies(name, map, jdeps),
+        jvm_unused_deps::parse_unused_dependencies(name, map, jdeps, log),
     )
 }
 

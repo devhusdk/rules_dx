@@ -226,6 +226,7 @@ def _runner_matrix_test_impl(ctx):
         "producer": producer,
         "rewrites": ctx.attr.rewrites,
         "runner_failure": ctx.attr.runner_failure,
+        "rejects": ctx.attr.rejects,
         "drop_messages": ctx.attr.drop_messages,
         "resolves": manifest_resolves,
         "runner_key": rlocation_path(ctx, runner),
@@ -393,6 +394,9 @@ _runner_matrix_test = rule(
         "runner_failure": attr.bool(
             default = False,
         ),
+        "rejects": attr.bool(
+            doc = "Whether the run must fail or report a finding, because no tool can parse the input.",
+        ),
         "ambient_files": attr.string_dict(
             doc = "Files written, by relative path, into the directory the runner's scratch dirs live under.",
         ),
@@ -503,6 +507,7 @@ _FORWARDED_DEFAULTS = {
     "upstream_generated": {},
     "rewrites": False,
     "runner_failure": False,
+    "rejects": False,
     "drop_messages": False,
     "ambient_files": {},
 }
@@ -548,6 +553,50 @@ def matrix_case(name, capability, tool, source_class, binary = None, src = None,
         case["toolfile_rels"] = rels + ["dx-selene/lua54.yml"]
     return case
 
+_UNPARSEABLE = "{{{ (((\n\"unterminated\n<<<<<<< ]]] )\n'\n"
+
+_ACCEPTS_ANY_TEXT = {
+    "format": {
+        "latexindent": "indents any text and parses no LaTeX",
+    },
+    "lint": {
+        "ast_grep": "matches rules on a tree that recovers from syntax errors",
+        "asciidoctor": "every text is an AsciiDoc document",
+        "checkmake": "checks rules line by line and leaves syntax to make",
+        "cmakelint": "checks style line by line; gersemi parses CMake",
+        "dart": "compile errors belong to the Dart type check",
+        "djlint": "matches HTML rules against any text",
+        "keep_sorted": "reads only its marked blocks",
+        "lychee": "reads only links",
+        "spotbugs": "reads class files that javac already built",
+        "typos": "checks the spelling of any text",
+        "vale": "checks the prose of any text",
+    },
+}
+
+def _broken_inputs(cases, goldens):
+    """Derives from the first correct case of each tool one that appends text no parser accepts to its sources."""
+    found = {}
+    for case in sorted(cases, key = lambda case: not ("_pass" in case["name"] or "_clean" in case["name"])):
+        if len(case["stages"]) != 1 or case.get("upstream_tools") or case.get("runner_failure") or "matrix/" + case["name"] + ".expected.txt" in goldens:
+            continue
+        if any([":fake_" in binary for binary in case.get("tool_binaries", [])]):
+            continue
+        tool, classes, paths = case["stages"][0].split(";", 2)
+        key = (case["capability"], tool)
+        if key in found or not case.get("generated"):
+            continue
+        generated = dict(case["generated"])
+        for path in paths.split(","):
+            generated[path] = generated[path] + _UNPARSEABLE
+        found[key] = case | {
+            "name": case["name"] + "_broken_input",
+            "generated": generated,
+            "rewrites": False,
+            "rejects": tool not in _ACCEPTS_ANY_TEXT.get(case["capability"], {}),
+        }
+    return found.values()
+
 def _unproven_on_correct_files(proven):
     """Lists each tool that can rewrite or report a file but that no case runs on a correct one."""
     return [
@@ -571,13 +620,14 @@ def runner_matrix_suite(name, cases, extra_cases = []):
     """Instantiates one _runner_matrix_test per matrix case plus a suite; extra_cases are existing tests.
 
     A case with a matrix/<case>.expected.txt file must report exactly that. Every other case must report nothing.
+    Each tool's correct case runs a second time with unparseable text appended, where the run must fail or report something.
     Every format and lint tool needs one such case, or an extra case that lists it in `correct`.
     Every format tool also needs a case with `rewrites`, so its own output is shown to settle.
     """
     goldens = {path: True for path in native.glob(["matrix/*.expected.txt"])}
     tests = []
     proven = {claim: True for case in extra_cases for claim in case.get("correct", [])}
-    for case in cases:
+    for case in cases + _broken_inputs(cases, goldens):
         base_tools = _base_tools(case)
         golden = "matrix/" + case["name"] + ".expected.txt"
         forwarded = {key: case.get(key, default) for key, default in _FORWARDED_DEFAULTS.items()}

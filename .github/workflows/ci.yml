@@ -142,11 +142,14 @@ jobs:
         uses: ./.github/actions/setup-check
         with:
           windows-symlinks: ${{ inputs.windows_symlinks }}
-      - name: swift
-        run: read -ra build <<<"${BAZEL_CONFIG-}" && exec bazel coverage "${build[@]}" --keep_going --test_tag_filters= --test_output=all //swift/tests/fixtures/rust_link
-      - name: wasi plain
-        if: always()
-        run: read -ra build <<<"${BAZEL_CONFIG-}" && exec bazel coverage "${build[@]}" --keep_going --test_tag_filters= --test_output=all //cc/tests/fixtures/wasi:wasi_test
-      - name: wasi without conversion
-        if: always()
-        run: read -ra build <<<"${BAZEL_CONFIG-}" && exec bazel coverage "${build[@]}" --keep_going --test_tag_filters= --test_output=all "--test_env=MSYS2_ARG_CONV_EXCL=*" //cc/tests/fixtures/wasi:wasi_test
+      - name: dx check
+        env:
+          DX_JOB_TIMEOUT_MINUTES: "360"
+          SCOPE: --output=json ${{ inputs.targets }}
+        run: exec tools/ci/disk_watch.sh tools/ci/check.sh
+      - name: dx test
+        env:
+          DX_VERB: test
+          DX_JOB_TIMEOUT_MINUTES: "360"
+          SCOPE: --output=json ${{ inputs.targets }}
+        run: exec tools/ci/disk_watch.sh tools/ci/check.sh

@@ -1,4 +1,4 @@
-Upstream: held (f0rmiga/gcc-toolchain)
+Upstream: f0rmiga/gcc-toolchain#268
 Why: The repository rule finds out whether bzlmod is on from its own label instead of loading `bazel_lib`, so a new `bazel_lib` does not fetch every GCC archive again
 diff --git a/toolchain/BUILD.bazel b/toolchain/BUILD.bazel
 --- a/toolchain/BUILD.bazel

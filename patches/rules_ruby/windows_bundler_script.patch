@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_ruby)
+Upstream: bazel-contrib/rules_ruby#480
 Why: `rb_bundle_install` runs the `bundle` of the toolchain with `ruby` when `gems` has no Bundler. On Windows that was `bundle.cmd`, so Ruby read a batch file and stopped with syntax errors. It is now the Ruby script `bundle`, as on the other platforms
 --- a/ruby/private/download/BUILD.tpl
 +++ b/ruby/private/download/BUILD.tpl

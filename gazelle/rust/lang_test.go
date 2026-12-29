@@ -855,6 +855,13 @@ rust_build_script(name = "generate", srcs = ["build.rs"])`,
 			want: []string{":core", ":generate"},
 		},
 		{
+			name:     "a declared build script whose file is gone",
+			manifest: "build = \"build.rs\"\n",
+			build: `rust_library(name = "core", srcs = ["src/lib.rs"], crate_name = "demo")
+rust_build_script(name = "generate", srcs = ["build.rs"])`,
+			want: []string{":core"},
+		},
+		{
 			name:   "a build script without a manifest key",
 			script: true,
 			build:  `rust_library(name = "core", srcs = ["src/lib.rs"], crate_name = "demo")`,

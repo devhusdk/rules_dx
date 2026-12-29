@@ -118,7 +118,7 @@ fn no_color_present() -> bool {
 }
 
 fn no_color_in(lookup: impl Fn(&str) -> Option<OsString>) -> bool {
-    lookup("NO_COLOR").is_some_and(|value| !value.is_empty())
+    lookup(dx_env_vars::NO_COLOR).is_some_and(|value| !value.is_empty())
 }
 
 #[must_use]

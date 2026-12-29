@@ -209,7 +209,8 @@
           "rubocop-ast": ">= 1.49.0, < 2.0",
           "ruby-progressbar": "~> 1.7",
           "unicode-display_width": ">= 2.4.0, < 4.0"
-        }
+        },
+        "gemfile": {}
       },
       "name": "rubocop",
       "provides": [
@@ -239,7 +240,8 @@
           "parser": ">= 3.3.7.2",
           "prism": ">= 1.7",
           "racc": ""
-        }
+        },
+        "gemfile": {}
       },
       "name": "rubocop-ast",
       "provides": [
@@ -267,7 +269,8 @@
           "lint_roller": "~> 1.1",
           "rubocop": ">= 1.72.1, < 2.0",
           "rubocop-ast": ">= 1.38.0, < 2.0"
-        }
+        },
+        "gemfile": {}
       },
       "name": "rubocop-minitest",
       "provides": [
@@ -296,7 +299,8 @@
           "lint_roller": "~> 1.1",
           "rubocop": ">= 1.75.0, < 2.0",
           "rubocop-ast": ">= 1.47.1, < 2.0"
-        }
+        },
+        "gemfile": {}
       },
       "name": "rubocop-performance",
       "provides": [
@@ -323,7 +327,8 @@
         "gem_deps": {
           "lint_roller": "~> 1.1",
           "rubocop": "~> 1.72, >= 1.72.1"
-        }
+        },
+        "gemfile": {}
       },
       "name": "rubocop-rspec",
       "provides": [
@@ -350,7 +355,8 @@
         "gem_deps": {
           "lint_roller": "~> 1.1",
           "rubocop": ">= 1"
-        }
+        },
+        "gemfile": {}
       },
       "name": "rubocop-sorbet",
       "provides": [

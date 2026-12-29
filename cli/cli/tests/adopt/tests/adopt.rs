@@ -1,6 +1,6 @@
 extern crate alloc;
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::str;
 use dx_test_scratch::{TempDir, tempdir};
 use dx_testing::CommandExt as _;
@@ -90,6 +90,18 @@ fn snapshot(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     out
 }
 
+fn changed_paths(
+    before: &BTreeMap<PathBuf, Vec<u8>>,
+    after: &BTreeMap<PathBuf, Vec<u8>>,
+) -> BTreeSet<PathBuf> {
+    before
+        .keys()
+        .chain(after.keys())
+        .filter(|&path| before.get(path) != after.get(path))
+        .cloned()
+        .collect()
+}
+
 fn setup(name: &str) -> (TempDir, PathBuf, PathBuf) {
     let guard = tempdir(name);
     let base = guard.path().to_path_buf();
@@ -142,6 +154,28 @@ fn init_in_an_empty_dir() {
     let before = snapshot(&root);
     init(&root, &home);
     assert_eq!(before, snapshot(&root));
+}
+
+#[test]
+fn init_prints_one_patch_line_and_next_steps_after_generate() {
+    let (_guard, root, home) = setup("adopt-output-order");
+    let out = dx(&root, &home, &["init", "--apply"]);
+    assert_eq!(out.code, 0i32, "{}", out.stderr);
+    let lines: Vec<&str> = out.stderr.lines().collect();
+    assert!(
+        !lines.iter().any(|line| line.contains(".patch")),
+        "{}",
+        out.stderr
+    );
+    let patched = lines
+        .iter()
+        .position(|line| line.ends_with(" patch files to third_party/rules_dx/"))
+        .expect("one line for the patches");
+    let first_step = lines
+        .iter()
+        .position(|line| line.starts_with("next: "))
+        .expect("next steps");
+    assert!(patched < first_step, "{}", out.stderr);
 }
 
 #[test]
@@ -392,7 +426,8 @@ fn init_leaves_polyglot_locks_untouched_and_is_idempotent() {
     }
     let before = snapshot(&root);
     init(&root, &home);
-    assert_eq!(before, snapshot(&root));
+    let changed = changed_paths(&before, &snapshot(&root));
+    assert!(changed.is_empty(), "second init changed {changed:?}");
     let check = dx(&root, &home, &["init"]);
     assert_eq!(check.code, 0i32, "{}", check.stderr);
 }
@@ -408,14 +443,9 @@ fn assert_init_is_idempotent_beside(name: &str, text: &str) {
     );
     let before = snapshot(&root);
     init(&root, &home);
-    let after = snapshot(&root);
-    let changed: Vec<_> = after
-        .iter()
-        .filter(|&(path, bytes)| !path.starts_with(".cache/dx") && before.get(path) != Some(bytes))
-        .map(|(path, _)| path)
-        .collect();
+    let changed = changed_paths(&before, &snapshot(&root));
     assert!(
-        before.keys().eq(after.keys()) && changed.is_empty(),
+        changed.is_empty(),
         "{name}: second init changed {changed:?}"
     );
     let check = dx(&root, &home, &["init"]);

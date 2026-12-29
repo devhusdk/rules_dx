@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/rules_zig)
+Upstream: hermeticbuild/rules_zig#766
 Why: `csrcs` accepts `.h` files, but each one went on the command line, where Zig precompiles it and gives the result to the linker, which stops with "unknown file type"
 
 diff --git a/zig/private/common/csrcs.bzl b/zig/private/common/csrcs.bzl

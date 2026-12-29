@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/rules_rs)
+Upstream: hermeticbuild/rules_rs#475, held (hermeticbuild/rules_rs)
 Why: aliases() names each path dependency by its folder, so a workspace whose member folder and library names differ does not build
 diff --git a/rs/private/cargo_workspace_graph.bzl b/rs/private/cargo_workspace_graph.bzl
 --- a/rs/private/cargo_workspace_graph.bzl

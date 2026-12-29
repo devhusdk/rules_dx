@@ -159,6 +159,12 @@ def androidOf = { project ->
     def defaults = android.defaultConfig
     def of = { String name -> defaults.hasProperty(name) ? defaults."$name" : null }
     def isLibrary = project.pluginManager.hasPlugin('com.android.library')
+    def changes = { type ->
+        ['applicationIdSuffix', 'versionNameSuffix', 'minifyEnabled', 'shrinkResources', 'buildConfigFields', 'manifestPlaceholders']
+            .any { type.hasProperty(it) && type."$it" }
+    }
+    def types = android.hasProperty('buildTypes') ? android.buildTypes.toList() : []
+    def flavors = android.hasProperty('productFlavors') ? android.productFlavors.toList() : []
     [
         application_id: isLibrary ? null : of('applicationId') ?: (project.pluginManager.hasPlugin('com.android.application') ? android.namespace : null),
         min_sdk: of('minSdk'),
@@ -166,6 +172,8 @@ def androidOf = { project ->
         target_sdk: of('targetSdk'),
         version_code: of('versionCode'),
         version_name: of('versionName'),
+        build_types: types.findAll { !(it.name in ['debug', 'release']) || changes(it) }.collect { it.name }.sort(),
+        product_flavors: flavors.collect { it.name }.sort(),
     ]
 }
 

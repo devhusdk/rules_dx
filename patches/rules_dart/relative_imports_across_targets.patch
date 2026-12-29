@@ -1,4 +1,4 @@
-Upstream: held (aran/rules_dart)
+Upstream: aran/rules_dart#23
 Why: the summary analyzer reports `prefer_relative_imports` for a `package:` import of a library of the same package in another target; the linter asks for the path of the imported file, which a summary does not have, so the analyzer refused the whole target and `dx check` said its results are incomplete
 
 diff --git a/dart/private/sdk_source_repo.bzl b/dart/private/sdk_source_repo.bzl

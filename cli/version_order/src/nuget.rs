@@ -90,7 +90,7 @@ impl NugetVersion {
 
 #[cfg(test)]
 mod tests {
-    use super::NugetVersion;
+    use super::{MAX_LEN, NugetVersion};
 
     fn parse(text: &str) -> NugetVersion {
         NugetVersion::parse(text).unwrap_or_else(|| panic!("{text}"))
@@ -130,6 +130,13 @@ mod tests {
     }
 
     #[test]
+    fn the_longest_accepted_version_is_max_len_bytes() {
+        let longest = format!("1.0-{}", "a".repeat(MAX_LEN - 4));
+        assert!(NugetVersion::parse(&longest).is_some());
+        assert_eq!(NugetVersion::parse(&format!("{longest}a")), None);
+    }
+
+    #[test]
     fn other_text_is_no_version() {
         for text in [
             "",
@@ -141,6 +148,7 @@ mod tests {
             "1.0-a..b",
             "[1.0]",
             "v1",
+            "1.0-a_b",
         ] {
             assert_eq!(NugetVersion::parse(text), None, "{text:?}");
         }

@@ -1390,8 +1390,9 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	}
 	union := UnionLabels(from, r.AttrStrings(spec.Attr), slices.Concat(imported.deps, runtimeData(c, r, spec.Attr, stale), graph.unnamedDeps(r, from, spec)))
 	gone := depsOnMissingFolders(c, r.Attr(spec.Attr), from, imported.deps)
-	if len(gone) > 0 {
-		union = slices.DeleteFunc(union, func(dep string) bool { return slices.Contains(gone, dep) })
+	removed := graph.removedDeps(from, r.Attr(spec.Attr))
+	if len(gone)+len(removed) > 0 {
+		union = slices.DeleteFunc(union, func(dep string) bool { return slices.Contains(gone, dep) || slices.Contains(removed, dep) })
 		r.DelAttr(spec.Attr)
 		noticeGoneDeps(r, fileBuildPath(&rule.File{Pkg: from.Pkg}), spec, gone)
 	}

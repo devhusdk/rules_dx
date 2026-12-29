@@ -60,8 +60,14 @@ impl Stamped {
                 }
             }
             Sources::Names => {
-                for rel in &files {
-                    writeln!(text, "- {rel}").ok()?;
+                let linked = par_map(&files, |rel| {
+                    let path = workspace.join(rel.as_str());
+                    path.is_dir().then(|| bounds.stamp(&path))
+                });
+                for (rel, below) in files.iter().zip(linked) {
+                    let (below, below_racy) = below.unwrap_or_default();
+                    racy |= below_racy;
+                    writeln!(text, "- {rel} {below}").ok()?;
                 }
             }
         }
@@ -450,6 +456,30 @@ mod tests {
         packages().source().write_local(b"known\n");
         fs::remove_file(root.join("pkg/new.rs")).unwrap();
         assert_eq!(packages().source().read_local(), None);
+    }
+
+    #[test]
+    fn a_stamp_follows_the_files_below_a_linked_directory() {
+        use dx_os_sys_core::fs::link_dir;
+        let scratch = workspace();
+        let root = scratch.path();
+        let target = dx_test_scratch::tempdir("dx-resolve-source-stamp-link-");
+        write(target.path(), "BUILD.bazel", "").unwrap();
+        link_dir(target.path(), &root.join("linked")).unwrap();
+        let packages = || Probe {
+            stamp: WorkspaceStamp::of_packages(root),
+            ..probe(root, "packages", &["rules"], Vec::new())
+        };
+        for (rel, text) in [
+            ("BUILD.bazel", "# edit\n"),
+            ("new.rs", "fn g() {}\n"),
+            ("sub/BUILD.bazel", ""),
+        ] {
+            packages().source().write_local(b"known\n");
+            assert!(packages().source().read_local().is_some(), "{rel}");
+            write(target.path(), rel, text).unwrap();
+            assert_eq!(packages().source().read_local(), None, "{rel}");
+        }
     }
 
     #[test]

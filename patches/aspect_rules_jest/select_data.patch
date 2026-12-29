@@ -1,4 +1,4 @@
-Upstream: held (aspect-build/rules_jest)
+Upstream: aspect-build/rules_jest#390
 Why: `jest_test` accepts a `select()` as `data`, and no longer appends to the list the caller passed in
 
 --- a/jest/defs.bzl

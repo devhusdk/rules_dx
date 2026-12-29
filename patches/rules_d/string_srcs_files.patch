@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_d)
+Upstream: bazel-contrib/rules_d#305
 Why: string_srcs rejects files, so a D source could import a text file only through a filegroup
 diff --git a/d/private/rules/compile.bzl b/d/private/rules/compile.bzl
 --- a/d/private/rules/compile.bzl

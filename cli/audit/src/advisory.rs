@@ -5,8 +5,6 @@ use std::path::{Path, PathBuf};
 
 pub const CACHE_REL: &str = ".cache/dx/advisory";
 
-pub const SOURCE_BASE_ENV: &str = "DX_ADVISORY_BASE";
-
 pub(crate) const TRIVY_DIR: &str = "trivy";
 
 pub const PYPI_FAMILY: &str = "pypi";
@@ -48,7 +46,7 @@ pub fn advisory_source(family: &str) -> Option<Cow<'static, str>> {
 #[must_use]
 #[inline]
 pub fn source_base() -> Option<String> {
-    env::var(SOURCE_BASE_ENV)
+    env::var(dx_env_vars::ADVISORY_BASE)
         .ok()
         .filter(|base| !base.trim().is_empty())
 }

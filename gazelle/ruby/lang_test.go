@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -504,4 +505,38 @@ ruby_binary(
 		fixture.Step{Write: map[string]string{common.LockName("ruby"): lock, "area.rb": guard}, Want: map[string]string{"area": BinaryKind, "area.deps": ""}},
 		fixture.Step{Write: map[string]string{"area.rb": "require \"tty-table\"\n\n" + guard}, Refused: []string{missing}},
 	)
+}
+
+func TestRailsGlobDropsDeletedRootFiles(t *testing.T) {
+	const build = "ruby_library(\n    name = \"rails_app\",\n    srcs = glob(\n        [\n            \"Gemfile\",\n            \"app/**/*.rb\",\n            \"config.ru\",\n        ],\n        exclude = [\n            \"**/.env*\",\n            \"config/**/*.key\",\n            \"db/**/*.sqlite3*\",\n            \"vendor/bundle/**\",\n        ],\n    ),\n)\n"
+	for gone, kept := range map[string]string{"Gemfile": "config.ru", "config.ru": "Gemfile"} {
+		t.Run(gone, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.WriteAll(t, root, map[string]string{
+				kept:                    "",
+				"config/application.rb": "module Demo\nend\n",
+				"bin/rails":             "#!/usr/bin/env ruby\n",
+				"app/models/user.rb":    "class User\nend\n",
+				"ruby.lock.json":        `{"ecosystem": "ruby", "packages": [{"name": "rails", "provides": ["rails"]}]}`,
+			})
+			file, err := rule.LoadData(filepath.Join(root, "BUILD.bazel"), "", []byte(build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg := fixture.ResolverConfig(t, nil)
+			cfg.RepoRoot, cfg.ValidBuildFileNames = root, config.DefaultValidBuildFileNames
+			lang := NewLanguage()
+			lang.Configure(cfg, "", file)
+			result := lang.GenerateRules(language.GenerateArgs{Config: cfg, Dir: root, File: file, RegularFiles: []string{kept, "ruby.lock.json"}, Subdirs: []string{"app", "bin", "config"}})
+			merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
+			index := slices.IndexFunc(file.Rules, func(r *rule.Rule) bool { return r.Name() == "rails_app" })
+			if index < 0 {
+				t.Fatalf("no rails_app in\n%s", file.Format())
+			}
+			glob, ok := rule.ParseGlobExpr(file.Rules[index].Attr("srcs"))
+			if !ok || slices.Contains(glob.Patterns, gone) || !slices.Contains(glob.Patterns, kept) {
+				t.Errorf("srcs should name %s and not %s in\n%s", kept, gone, file.Format())
+			}
+		})
+	}
 }

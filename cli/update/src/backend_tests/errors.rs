@@ -1,4 +1,4 @@
-use crate::backend::{BackendError, UV_BIN_VAR};
+use crate::backend::BackendError;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 
@@ -39,7 +39,7 @@ fn backend_error_names_its_code_once() {
             BackendError::BackendUnavailable {
                 set: set(),
                 tool: "uv",
-                var: UV_BIN_VAR,
+                var: dx_env_vars::UV_BIN,
                 what: "uv",
                 detail: None,
             },
@@ -99,7 +99,7 @@ fn backend_error_maps_to_a_dx_error_kind() {
             BackendError::BackendUnavailable {
                 set: set(),
                 tool: "uv",
-                var: UV_BIN_VAR,
+                var: dx_env_vars::UV_BIN,
                 what: "uv",
                 detail: None,
             },
@@ -119,7 +119,7 @@ fn unavailable_renders_the_bazel_detail_and_keeps_the_pin_text() {
     let error = BackendError::BackendUnavailable {
         set: "s".to_owned(),
         tool: "uv",
-        var: UV_BIN_VAR,
+        var: dx_env_vars::UV_BIN,
         what: "uv",
         detail: Some("exit 1: boom".to_owned()),
     };

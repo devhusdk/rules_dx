@@ -1,4 +1,4 @@
-Upstream: held (aran/rules_flutter)
+Upstream: aran/rules_flutter#36
 Why: Flutter publishes no Windows arm64 SDK and Windows on arm64 runs the x64 one, so such a host takes the windows-x64 repositories.
 
 diff -ruN a/flutter/private/flutter_web_sdk_repo.bzl b/flutter/private/flutter_web_sdk_repo.bzl

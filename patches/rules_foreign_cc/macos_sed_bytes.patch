@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_foreign_cc)
+Upstream: bazel-contrib/rules_foreign_cc#1627
 Why: the macOS build script rewrites paths in `.cmake`, `.mk` and `.pc` files byte by byte, because sed stops at a byte that is not valid UTF-8
 --- a/foreign_cc/private/framework/toolchains/macos_commands.bzl
 +++ b/foreign_cc/private/framework/toolchains/macos_commands.bzl

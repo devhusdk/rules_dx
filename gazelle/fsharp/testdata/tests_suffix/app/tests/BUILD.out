@@ -6,6 +6,7 @@ fsharp_test(
     srcs = ["ParserTests.fs"],
     runner = "nunit",
     deps = [
+        "//app",
         "@nuget//nunit",
         "@nuget//nunitlite",
     ],

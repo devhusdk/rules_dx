@@ -18,7 +18,7 @@ use quality_adapter::dart_guard::dart_guard;
 use quality_adapter::dockerfile_guard::dockerfile_guard;
 use quality_adapter::make_guard::make_guard;
 use quality_adapter::parsers::actionlint::parse_actionlint;
-use quality_adapter::parsers::ansible_lint::parse_ansible_lint;
+use quality_adapter::parsers::ansible_lint::{forced_error, parse_ansible_lint};
 use quality_adapter::parsers::avro::{avdl_imports, parse_avro};
 use quality_adapter::parsers::bicep::{
     bicep_build_compile_error, bicep_syntax_error, parse_bicep_format, parse_bicep_lint,
@@ -278,7 +278,8 @@ pub fn parse_output(
         "scalafix" if batch.recheck && ran_no_rules(&out.stdout) => {
             Ok(Reading::explained(Vec::new()))
         }
-        "dart_lint"
+        "ansible_lint"
+        | "dart_lint"
         | "dart_summaries_lint"
         | "dart_summaries_typecheck"
         | "dart_typecheck"
@@ -310,7 +311,7 @@ fn every_finding(
                 parse_asciidoctor(&out.stderr, out.code, name)
             });
         }
-        "ansible_lint" => parse_ansible_lint(&out.stdout, &out.stderr, out.code, names),
+        "ansible_lint" => ansible_lint(out, batch),
         "avro_tools" => return avro(tool_id, out, batch),
         "bicep_format" => {
             let (name, text) = sole_input(tool_id, batch)?;
@@ -1530,10 +1531,25 @@ fn cue_vet(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFin
     .map_err(|err| failure(tool_id, err))
 }
 
+fn ansible_lint(out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, ParseError> {
+    let checked: Vec<&str> = batch
+        .names
+        .iter()
+        .copied()
+        .chain(batch.around.iter().map(|pair| pair.0))
+        .collect();
+    let mut found = parse_ansible_lint(&out.stdout, &out.stderr, out.code, &checked)?;
+    found.retain(|each| {
+        batch.staged.contains(&each.file.as_str()) || forced_error(&each.finding.rule_id)
+    });
+    Ok(found)
+}
+
 fn reports_dependencies(parser: &str) -> bool {
     matches!(
         parser,
-        "cue_vet"
+        "ansible_lint"
+            | "cue_vet"
             | "opa_check"
             | "pkl_eval"
             | "terraform_init"

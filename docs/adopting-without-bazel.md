@@ -27,7 +27,33 @@ You keep your manifests and lock files, and run `dx` where you ran `cargo`,
    `dx sync` fills in what your editor needs.
 
 4. If another tool reads every file below the root, exclude `bazel-*` in it.
-   These are links to Bazel's build outputs. For Sphinx, in `conf.py`:
+   These are links to Bazel's build outputs. Without this, `vitest`, `tsc` and
+   `pytest` run or check the files behind them. `jest` and `eslint` skip links.
+
+   Vitest, in `vitest.config.ts`:
+
+   ```ts
+   import { configDefaults, defineConfig } from "vitest/config";
+
+   export default defineConfig({
+     test: { exclude: [...configDefaults.exclude, "bazel-*/**"] },
+   });
+   ```
+
+   TypeScript, in `tsconfig.json`:
+
+   ```json
+   { "exclude": ["node_modules", "bazel-*"] }
+   ```
+
+   pytest, in `pyproject.toml`:
+
+   ```toml
+   [tool.pytest.ini_options]
+   norecursedirs = [".*", "*.egg", "bazel-*", "build", "dist", "node_modules", "venv"]
+   ```
+
+   Sphinx, in `conf.py`:
 
    ```python
    exclude_patterns = ["bazel-*"]
@@ -144,16 +170,19 @@ app/version.h: app/version.txt
    cc_library(
        name = "version",
        hdrs = ["version.h"],
+       includes = ["."],
    )
    ```
 
-2. Let `dx` write the other targets, including `make_version_bin` for the
-   script, then build:
+2. Let `dx` write the other targets, then build. It writes `make_version_bin`
+   for a script with an `if __name__ == "__main__":` block:
 
    ```sh
    dx generate --apply app
    dx build //app:version_header
    ```
+
+`includes` lets code next to the header write `#include "version.h"`.
 
 `srcs` lists every file the command reads, `outs` every file it writes, and
 `tools` the programs it runs. In `cmd`, `$@` is the single output file.

@@ -138,7 +138,7 @@ test("pnpm fails when the registry certificate is untrusted", async () => {
 	const { code, output } = await new Promise((done) =>
 		execFile(
 			process.execPath,
-			[pnpm, "install", "--lockfile-only", registry],
+			[pnpm, "install", "--ignore-workspace", "--lockfile-only", registry],
 			{
 				cwd: project,
 				env: {

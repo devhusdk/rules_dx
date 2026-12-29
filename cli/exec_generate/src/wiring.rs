@@ -362,14 +362,11 @@ pub(super) fn check_pnpm_lock(
     }
 }
 
-fn pnpm_lock_matches(
-    request: &GenerateRequest,
-    env: &Env<'_>,
-    dir: &str,
-) -> Result<bool, String> {
+fn pnpm_lock_matches(request: &GenerateRequest, env: &Env<'_>, dir: &str) -> Result<bool, String> {
     let path = env.workspace.join(dir);
     let from = path.to_str().ok_or("non-UTF-8 path")?;
-    let layout = dependency_sets::pnpm_layout(env.workspace, dir).map_err(|error| error.to_string())?;
+    let layout =
+        dependency_sets::pnpm_layout(env.workspace, dir).map_err(|error| error.to_string())?;
     let command = [
         "install",
         "--lockfile-only",

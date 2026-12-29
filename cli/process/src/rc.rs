@@ -13,6 +13,7 @@ use crate::{BazelHead, DiskSpace, WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool}
 
 use dx_atomic_fs::path_io::read_to_string_if_exists;
 use dx_error::{DxError, stdio};
+use dx_http::credential_helper::{CredentialHelpers, select};
 use dx_path::host::Os;
 use dx_rc::{REGISTRY_FLAG, flag_value, import_path, sets_flag, unquote};
 use std::env;
@@ -422,8 +423,8 @@ impl BazelRcPolicy {
             header
                 .as_deref()
                 .is_some_and(|name| sends_header(&options, name))
-                || credential_helper(&options, &host)
-                    .is_some_and(|helper| (setup.helper_has_key)(&helper, &host))
+                || select(&flag_values(&options, CREDENTIAL_HELPER_FLAG), &host)
+                    .is_some_and(|helper| (setup.helper_has_key)(helper, &host))
         };
         let cache = RemoteCache::new(url, header.clone(), needs_config);
         RemoteState::resolve(cache, env_get, read_key, rc_has_key)
@@ -1011,27 +1012,6 @@ fn sends_header(options: &[String], name: &str) -> bool {
         })
 }
 
-fn credential_helper(options: &[String], host: &str) -> Option<String> {
-    flag_values(options, CREDENTIAL_HELPER_FLAG)
-        .iter()
-        .filter_map(|value| match value.split_once('=') {
-            None => Some((0usize, value.as_str())),
-            Some((scope, helper)) if scope == host => Some((usize::MAX, helper)),
-            Some((scope, helper)) => host_in_scope(host, scope).then_some((scope.len(), helper)),
-        })
-        .max_by_key(|&(rank, _)| rank)
-        .map(|(_, helper)| helper.to_owned())
-}
-
-fn host_in_scope(host: &str, scope: &str) -> bool {
-    scope.strip_prefix("*.").map_or(host == scope, |domain| {
-        host == domain
-            || host
-                .strip_suffix(domain)
-                .is_some_and(|rest| rest.ends_with('.'))
-    })
-}
-
 fn test_config_option(token: &str) -> Option<(&str, &'static str)> {
     let written = token.split_once('=').map_or(token, |(name, _)| name);
     let bare = written.strip_prefix("--")?;
@@ -1299,6 +1279,25 @@ fn passwd_user(
                 _ => None,
             }
         })
+}
+
+#[must_use]
+#[inline]
+pub fn credential_helpers(
+    env_get: &dyn Fn(&str) -> Option<String>,
+    workspace: &Path,
+    read_file: &dyn Fn(&Path) -> Option<String>,
+    read_user_rc: bool,
+    startup_options: &[String],
+    options: &[String],
+) -> Option<CredentialHelpers> {
+    let lines = dx_rc::load_rc(env_get, workspace, read_file, read_user_rc, startup_options);
+    let effective = dx_rc::effective_options(&lines, "run", options);
+    CredentialHelpers::new(
+        workspace,
+        flag_values(&effective, CREDENTIAL_HELPER_FLAG),
+        last_value(&effective, "--credential_helper_timeout"),
+    )
 }
 
 #[must_use]

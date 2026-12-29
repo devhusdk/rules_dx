@@ -30,6 +30,15 @@ that needs a login.
 `dx update` runs Cargo, uv, pnpm and Go for their locks. Set up their logins as
 their own documentation says.
 
-## Bazel credential helpers
+## Use a Bazel credential helper
 
-Lock tools do not run a Bazel `--credential_helper`. Use `~/.netrc` for them.
+Set the helper in your bazelrc, as you do for Bazel:
+
+```text
+common --credential_helper=packages.example.com=%workspace%/tools/helper.sh
+```
+
+Bazel runs it for its own downloads, and `dx update` runs it when it locks. The
+host rules are Bazel's: `host`, `*.domain`, or no host for every host. A helper
+that matches a host replaces `~/.netrc` for that host. A helper that fails stops
+the download.

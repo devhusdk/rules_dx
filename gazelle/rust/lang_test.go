@@ -3036,3 +3036,51 @@ func TestCargoTargetInAFolderWithABuildFileIsNamed(t *testing.T) {
 		})
 	}
 }
+
+func TestTestsTakeTheTestDataOfTheirPackage(t *testing.T) {
+	const header = "rust_test(\n    name = \"load_test\",\n    srcs = [\"tests/load.rs\"],\n    crate_root = \"tests/load.rs\",\n"
+	for _, tc := range []struct {
+		name, file, data, want string
+	}{
+		{"a fixture folder", "tests/fixtures/a.json", "", `glob(["tests/fixtures/**"])`},
+		{"a testdata folder", "testdata/deep/a.json", "", `glob(["testdata/**"])`},
+		{"a folder with its own package", "tests/data/BUILD.bazel", "", ""},
+		{"no test data", "notes/a.json", "", ""},
+		{"a folder that is gone", "notes/a.json", `glob(["tests/data/**"])`, ""},
+		{"a second folder", "testdata/a.json", `glob(["tests/data/**"])`, `glob(["testdata/**"])`},
+		{"data written by hand", "tests/data/a.json", `["//other:file"]`, `["//other:file"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := fixture.Args(t, "pkg/demo", map[string]string{
+				"pkg/demo/Cargo.toml":    "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+				"pkg/demo/src/lib.rs":    "",
+				"pkg/demo/tests/load.rs": "#[test]\nfn loads() {}\n",
+				"pkg/demo/" + tc.file:    "{}\n",
+			}, []string{"Cargo.toml"})
+			existing := ""
+			if tc.data != "" {
+				existing = header + "    data = " + tc.data + ",\n)\n"
+			}
+			file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(existing))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			l := &rustLang{}
+			result := l.GenerateRules(withSubdirs(args))
+			merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, l.Kinds(), nil)
+			file.Sync()
+			at := slices.IndexFunc(file.Rules, func(r *rule.Rule) bool { return r.Name() == "load_test" })
+			if at < 0 {
+				t.Fatalf("errors = %v, file:\n%s", l.errors, file.Format())
+			}
+			got := ""
+			if data := file.Rules[at].Attr("data"); data != nil {
+				got = bzl.FormatString(data)
+			}
+			if got != tc.want {
+				t.Errorf("data = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}

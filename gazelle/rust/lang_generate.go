@@ -1654,6 +1654,34 @@ func unitTestRule(name, of, crateName, root string, tree map[string]*FileFacts, 
 	return t
 }
 
+func setTestData(args language.GenerateArgs, gen []*rule.Rule) error {
+	var patterns []string
+	for _, dir := range common.RustTestDataDirs {
+		found, err := common.HasTestData(args.Dir, dir)
+		if err != nil {
+			return err
+		}
+		if found {
+			patterns = append(patterns, dir+"/**")
+		}
+	}
+	var generated bzl.Expr
+	if len(patterns) > 0 {
+		generated = rule.ExprFromValue(rule.GlobValue{Patterns: patterns})
+	}
+	for _, r := range gen {
+		if r.Kind() != testKind && r.Kind() != benchmarkKind {
+			continue
+		}
+		var old *rule.Rule
+		if args.File != nil {
+			old = matchingRule(args.File.Rules, r)
+		}
+		common.SetTestData(r, old, generated, common.IsRustTestData)
+	}
+	return nil
+}
+
 func binariesUsedIn(tree map[string]*FileFacts) binaryUse {
 	var use binaryUse
 	for _, facts := range tree {

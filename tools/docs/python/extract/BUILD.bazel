@@ -37,6 +37,7 @@ rust_test(
     ],
     coverage_lib = ":dx_docs_python_extract",
     crate_name = "dx_docs_python_extract",
+    data = glob(["testdata/**"]),
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

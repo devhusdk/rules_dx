@@ -1,6 +1,8 @@
 package common
 
 import (
+	"errors"
+	"io/fs"
 	"iter"
 	"os"
 	"path"
@@ -150,6 +152,54 @@ func GoTestData() rule.GlobValue {
 	return rule.GlobValue{Patterns: []string{GoTestDataDir + "/**"}}
 }
 
+var RustTestDataDirs = []string{"testdata", "tests/data", "tests/fixtures", "tests/testdata"}
+
+func IsGoTestData(value build.Expr) bool { return SameExpr(value, rule.ExprFromValue(GoTestData())) }
+
+func SetTestData(r, old *rule.Rule, generated build.Expr, owns func(build.Expr) bool) {
+	if old != nil && old.Attr("data") != nil && !old.ShouldKeep() && !KeptAttr(old, "data") && owns(old.Attr("data")) {
+		old.DelAttr("data")
+	}
+	if generated != nil {
+		r.SetAttr("data", generated)
+	}
+}
+
+func IsRustTestData(value build.Expr) bool {
+	glob, ok := rule.ParseGlobExpr(value)
+	return ok && len(glob.Excludes) == 0 && !slices.ContainsFunc(glob.Patterns, func(pattern string) bool {
+		dir, recursive := strings.CutSuffix(pattern, "/**")
+		return !recursive || !slices.Contains(RustTestDataDirs, dir)
+	})
+}
+
+func HasTestData(dir, sub string) (bool, error) {
+	root := filepath.Join(dir, sub)
+	found := false
+	err := filepath.WalkDir(root, func(name string, entry fs.DirEntry, err error) error {
+		switch {
+		case errors.Is(err, fs.ErrNotExist) && name == root:
+			return fs.SkipAll
+		case err != nil:
+			return err
+		case !entry.IsDir():
+			found = true
+			return fs.SkipAll
+		}
+		for _, build := range []string{"BUILD.bazel", "BUILD"} {
+			info, statErr := os.Stat(filepath.Join(name, build))
+			switch {
+			case statErr == nil && !info.IsDir():
+				return fs.SkipDir
+			case statErr != nil && !errors.Is(statErr, fs.ErrNotExist):
+				return statErr
+			}
+		}
+		return nil
+	})
+	return found, err
+}
+
 type attrCheck func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool
 
 func anyValue(language.GenerateArgs, *rule.Rule, build.Expr) bool { return true }
@@ -255,7 +305,9 @@ var writtenAttrs = map[string]attrCheck{
 		return slices.Contains(PHPUnitConfigs, value) || strings.HasSuffix(value, ":phpunit_config")
 	}), "php_test")),
 	"crate_features": anyOf(omittedCrateFeatures, ofKinds(anyOf(defaultCrateFeatures, featuresOfTestedCrate), rustCrateKinds...)),
-	"data": anyOf(ofKinds(anyValue, "elixir_app"), ofKinds(onlyValue(GoTestData()), "go_test", "go_bench"), func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+	"data": anyOf(ofKinds(anyValue, "elixir_app"), ofKinds(onlyValue(GoTestData()), "go_test", "go_bench"), ofKinds(func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+		return IsRustTestData(value)
+	}, "rust_bench", "rust_test"), func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{ManifestName("julia")}))
 	}),
 	"dep_group": ofKinds(textValue(func(args language.GenerateArgs, _ *rule.Rule, group string) bool {

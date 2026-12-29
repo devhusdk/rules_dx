@@ -371,6 +371,24 @@ java_test(
     ],
 )
 
+java_test(
+    name = "kotlinc_unused_jars_test",
+    srcs = ["src/dx/quality/kotlinc/KotlincUnusedJarsTest.java"],
+    args = ["$(rlocationpaths //java/private/quality/tools/kotlinc_check:compiler_jars)"],
+    data = [
+        "//java/private/quality/tools/kotlinc_check:compiler_jars",
+        "@com_github_jetbrains_kotlin//:allopen-compiler-plugin",
+    ],
+    env = {"ALLOPEN_JAR": "$(rlocationpath @com_github_jetbrains_kotlin//:allopen-compiler-plugin)"},
+    jvm_flags = _SHORT_RUN_JVM_FLAGS,
+    main_class = "dx.quality.kotlinc.KotlincUnusedJarsTest",
+    use_testrunner = False,
+    deps = [
+        ":tests",
+        "//java/private/quality/tools/kotlinc_check:kotlinc_check_lib",
+    ],
+)
+
 scalac_toolchain_jars_rule(name = "scalac_compiler_jars")
 
 runtime_jars_rule(

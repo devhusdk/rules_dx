@@ -6,6 +6,7 @@ module_srcs(name = "module_srcs")
 
 rust_test(
     name = "rules_test",
+    size = "medium",
     srcs = ["rules_test.rs"],
     data = [
         "@dx_ast_grep//:ban.yml",

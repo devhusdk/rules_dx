@@ -124,6 +124,7 @@ func (l *ccLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve
 }
 
 func (l *ccLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	defer common.KeepDeps(c, from, r)
 	if set, ok := raw.(common.ImportSet); ok {
 		set.Names = l.providedIncludes(c, ix, set.Names)
 		raw = set

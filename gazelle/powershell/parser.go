@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/devhusdk/rules_dx/gazelle/common/broken"
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 	ts "github.com/odvcencio/gotreesitter"
 	"github.com/odvcencio/gotreesitter/grammars/powershell"
@@ -93,9 +94,13 @@ func ParseScript(content []byte, manifest bool) Script {
 			}
 		}
 	}
-	scan := func(content []byte) (broken bool) {
-		tree := treesitter.Parse(grammar(), maskVariablePaths(content))
+	scan := func(raw []byte) (failed bool) {
+		text := bytes.ReplaceAll(raw, []byte("\r\n"), []byte("\n"))
+		tree := treesitter.ParsePartial(grammar(), maskVariablePaths(text))
 		defer tree.Release()
+		if tree.HasError {
+			broken.Note(raw)
+		}
 		if tree.Root == nil {
 			return tree.HasError
 		}
@@ -103,19 +108,19 @@ func ParseScript(content []byte, manifest bool) Script {
 			switch tree.Type(n) {
 			case "command":
 				collectCommand(tree, n, add)
-				text := treesitter.Text(n, content)
-				run := runsTests.FindString(text)
+				command := treesitter.Text(n, text)
+				run := runsTests.FindString(command)
 				runs = runs || run != ""
-				if named := scriptTarget(text[len(run):]); run != "" && named != "" {
+				if named := scriptTarget(command[len(run):]); run != "" && named != "" {
 					siblings[named] = true
-				} else if file := siblingScript(text); file != "" {
+				} else if file := siblingScript(command); file != "" {
 					siblings[file] = true
-				} else if loadsVariable.MatchString(text) {
+				} else if loadsVariable.MatchString(command) {
 					computed, sources = true, true
 				}
-				folders = append(folders, listedFolders(text)...)
+				folders = append(folders, listedFolders(command)...)
 			case "comment":
-				collectRequires(tree, content, n, add)
+				collectRequires(tree, text, n, add)
 			case "hash_entry":
 				if !manifest {
 					break

@@ -90,6 +90,7 @@ func (l *swiftLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []reso
 func programImport(module string) string { return "program:" + module }
 
 func (l *swiftLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	defer common.KeepDeps(c, from, r)
 	if set, ok := raw.(common.ImportSet); ok && r.Kind() == TestKind {
 		provided := func(name string) bool {
 			return len(ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: languageName, Imp: name}, languageName)) > 0

@@ -100,7 +100,7 @@ rust_test(
 
 go_test(
     name = "rust_test",
-    size = "small",
+    size = "medium",
     srcs = [
         "cargo_test.go",
         "crate_hubs_test.go",

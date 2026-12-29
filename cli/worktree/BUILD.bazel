@@ -79,6 +79,7 @@ host_build_test(
 
 rust_test(
     name = "dx_worktree_test",
+    size = "medium",
     srcs = [
         "src/bazel.rs",
         "src/bazelisk.rs",

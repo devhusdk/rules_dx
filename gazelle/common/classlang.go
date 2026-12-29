@@ -288,6 +288,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					rep.Fail(InPackage(args.Rel), "%s: %s: %v", s.LanguageName, args.Rel, nameErr)
 					return language.GenerateResult{}
 				}
+				if s.lostProgram(args, name) {
+					result.Empty = append(result.Empty, rule.NewRule(s.MainRule, name))
+				}
 				razorRule = rule.NewRule(s.LibraryKind, name)
 				result.Gen = append(result.Gen, razorRule)
 				result.Imports = append(result.Imports, dir.wrap(nil, nil, ImportScope{}))

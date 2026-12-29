@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/devhusdk/rules_dx/gazelle/common/broken"
+
 	"go.yaml.in/yaml/v3"
 )
 
@@ -32,6 +34,7 @@ func parseDocuments(content []byte) ([]*yaml.Node, error) {
 			return docs, nil
 		}
 		if err != nil {
+			broken.Note(content)
 			return nil, err
 		}
 		docs = append(docs, doc.Content...)

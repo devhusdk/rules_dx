@@ -26,11 +26,8 @@ func (p *ProjectFolders) joinedTests(c *config.Config, project string) []string 
 	}
 	return Cached(c, "joinedtests"+p.Exts[0], project, func() []string {
 		roots := p.joinable(c, project, p.sets.TestRoots(c, project))
-		if len(roots) < 2 {
-			return nil
-		}
 		files := p.setSources(c, project, roots).files
-		if p.listsJoinedTest(c, project, files) || p.closesRoots(c, project, roots, p.circles.sharedTests(absPath(c, project), files, p.Exts)) {
+		if p.listsJoinedTest(c, project, files) || len(roots) > 1 && p.closesRoots(c, project, roots, p.circles.sharedTests(absPath(c, project), files, p.Exts)) {
 			return roots
 		}
 		return nil
@@ -46,6 +43,13 @@ func (p *ProjectFolders) listsJoinedTest(c *config.Config, project string, files
 	kind := mappedKind(c.KindMap, p.circles.language+"_test")
 	return err == nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
 		return r.Kind() == kind && r.Name() == library+joinedTestSuffix && listsAny(file, r, files)
+	})
+}
+
+func ListsTestsUnder(c *config.Config, project, dir string) bool {
+	file := BuildFile(c, project)
+	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
+		return strings.HasSuffix(r.Name(), joinedTestSuffix) && slices.ContainsFunc(LocalSources(file, r, "srcs"), func(src string) bool { return strings.HasPrefix(src, dir+"/") })
 	})
 }
 

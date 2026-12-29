@@ -239,8 +239,6 @@ func PythonGroupsKeepTogether(c *config.Config, hub, pkg, with string) bool {
 	return found
 }
 
-func HasPythonProjects(c *config.Config) bool { return len(pythonScopeOf(c).all) > 0 }
-
 func GonePythonDepGroup(c *config.Config, group string) bool {
 	scope := pythonScopeOf(c)
 	return len(scope.all) > 0 && !slices.ContainsFunc(scope.all, func(p pythonProject) bool { return !p.known }) && !scope.defines(group)

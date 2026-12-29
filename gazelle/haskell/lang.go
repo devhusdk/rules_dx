@@ -41,6 +41,7 @@ type haskellLang struct {
 }
 
 func (l *haskellLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	defer common.KeepDeps(c, from, r)
 	if r.Kind() == CabalPathsKind {
 		return
 	}

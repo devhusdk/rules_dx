@@ -138,6 +138,7 @@ func NewLanguage() language.Language {
 }
 
 func (l *protoLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	defer common.KeepDeps(c, from, r)
 	if r.Kind() == goKind {
 		l.resolveBinding(c, ix, r, raw, from, keyGoProto, "the protobuf_library has no Go binding; add option go_package to it", goGRPCDeps(c, ix, r, from))
 		return

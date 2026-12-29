@@ -103,6 +103,16 @@ fn a_license_is_named_only_when_the_evidence_is_clear() {
 }
 
 #[test]
+fn evidence_that_names_no_one_license_still_offers_its_candidates() {
+    let detector = LicenseDetector::new().expect("detector");
+    let gpl = text("GPL-2.0-only");
+    let declared = kinds(&["spdx:MIT"]);
+    let found = detector.candidates(&declared, &unnamed(&[gpl]));
+    let expected = ["GPL-2.0-only", "GPL-2.0-or-later", "MIT"];
+    assert_eq!(found, expected.map(str::to_owned).into());
+}
+
+#[test]
 fn a_choice_counts_only_when_the_project_states_it() {
     let detector = LicenseDetector::new().expect("detector");
     let mit = text("MIT");

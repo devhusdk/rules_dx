@@ -649,7 +649,7 @@ mod tests {
             buildifier::parse_buildifier(input, input, files)
         }),
         ("jvm_unused_dependencies", |input, _| {
-            jvm_unused_deps::parse_unused_dependencies("javac", input, input).map(|_| Vec::new())
+            jvm_unused_deps::parse_unused_dependencies("javac", input, input, Some(input)).map(|_| Vec::new())
         }),
         ("jvm_missing_dependencies", |input, _| {
             jvm_unused_deps::parse_missing_dependencies("javac", input, input, input)

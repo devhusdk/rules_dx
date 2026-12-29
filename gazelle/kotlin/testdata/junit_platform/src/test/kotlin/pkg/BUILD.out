@@ -27,6 +27,22 @@ kotlin_test(
     ],
 )
 
+kotlin_test(
+    name = "wildcard_test",
+    srcs = ["WildcardTest.kt"],
+    runner = "junit_platform",
+    test_class = "pkg.WildcardTest",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = [
+        "@maven//:org_jetbrains_kotlin_kotlin_test",
+        "@maven//:org_jetbrains_kotlin_kotlin_test_junit5",
+        "@maven//:org_junit_jupiter_junit_jupiter_api",
+    ],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

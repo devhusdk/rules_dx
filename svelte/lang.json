@@ -1,6 +1,7 @@
 {
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "svelte",
+	"bundle_rules": ["svelte_build"],
 	"title": "Svelte",
 	"family": "core",
 	"ecosystems": ["npm"],

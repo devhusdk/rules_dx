@@ -1,0 +1,38 @@
+load("//core:defs.bzl", "html_library", "starlark_library")
+load("//javascript:defs.bzl", "javascript_library", "javascript_test", "javascript_vite_build")
+
+javascript_vite_build(
+    name = "site",
+    testonly = True,
+    srcs = [
+        "index.html",
+        "//javascript/tests/fixtures/vite_app/src:sources",
+    ],
+    config = "vite.config.mjs",
+    node_modules = "//:node_modules",
+)
+
+javascript_test(
+    name = "site_test",
+    srcs = ["site.test.mjs"],
+    data = [":site"],
+    main = "site.test.mjs",
+    runner = "node",
+)
+
+javascript_library(
+    name = "vite_config",
+    srcs = ["vite.config.mjs"],
+    deps = ["//:node_modules/vite"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+)
+
+html_library(
+    name = "html_files",
+    srcs = ["index.html"],
+)

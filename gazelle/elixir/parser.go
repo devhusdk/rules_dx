@@ -537,5 +537,3 @@ func lastSegment(name string) string {
 }
 
 func ParseDefinitions(content []byte) []string { return analyze(content).defs }
-
-func ParseReferences(content []byte) []string { return slices.Sorted(maps.Keys(analyze(content).refs)) }

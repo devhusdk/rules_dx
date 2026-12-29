@@ -88,15 +88,8 @@ func definitions(tree *treesitter.Tree) []string {
 			if visibility(tree, n) == "private" {
 				continue
 			}
-			named := n
-			if variable := tree.FirstChild(n, "variable_declaration"); variable != nil {
-				named = variable
-			}
-			for _, c := range named.Children() {
-				if leaf := tree.Type(c); leaf == "simple_identifier" || leaf == "type_identifier" {
-					set[strings.Trim(tree.Text(c), "`")] = true
-					break
-				}
+			if name := declarationName(tree, n); name != "" {
+				set[name] = true
 			}
 		}
 	}
@@ -156,12 +149,32 @@ func testClasses(tree *treesitter.Tree) []string {
 }
 
 func expects(tree *treesitter.Tree) bool {
-	return slices.ContainsFunc(definitionKinds, func(kind string) bool {
-		return slices.ContainsFunc(topLevel(tree, kind), func(n *treesitter.Node) bool {
+	return len(declaredAs(tree, "expect")) > 0
+}
+
+func declaredAs(tree *treesitter.Tree, keyword string) []string {
+	var names []string
+	for _, kind := range definitionKinds {
+		for _, n := range topLevel(tree, kind) {
 			modifiers := tree.FirstChild(n, "modifiers")
-			return modifiers != nil && slices.ContainsFunc(modifiers.Children(), func(m *treesitter.Node) bool { return tree.Text(m) == "expect" })
-		})
-	})
+			if modifiers != nil && slices.ContainsFunc(modifiers.Children(), func(m *treesitter.Node) bool { return tree.Text(m) == keyword }) {
+				names = append(names, declarationName(tree, n))
+			}
+		}
+	}
+	return names
+}
+
+func declarationName(tree *treesitter.Tree, n *treesitter.Node) string {
+	if variable := tree.FirstChild(n, "variable_declaration"); variable != nil {
+		n = variable
+	}
+	for _, c := range n.Children() {
+		if leaf := tree.Type(c); leaf == "simple_identifier" || leaf == "type_identifier" {
+			return strings.Trim(tree.Text(c), "`")
+		}
+	}
+	return ""
 }
 
 func treeImports(tree *treesitter.Tree) []string {

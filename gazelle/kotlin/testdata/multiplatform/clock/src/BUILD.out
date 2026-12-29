@@ -14,6 +14,10 @@ kotlin_test(
         "//clock/src/jvmMain/kotlin/clock",
     ],
     common_srcs = ["commonTest/kotlin/clock/Testing.kt"],
+    opt_in = [
+        "clock.ForTests",
+        "clock.Unsettled",
+    ],
 )
 
 starlark_library(

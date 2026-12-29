@@ -57,6 +57,7 @@ func NewLanguage() language.Language {
 		},
 		TestClass: true,
 		BenchKind: "kotlin_bench",
+		OptIns:    optIns,
 	})
 }
 

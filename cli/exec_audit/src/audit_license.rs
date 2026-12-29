@@ -303,8 +303,16 @@ impl Collected {
         for (probe, entry) in locked.iter().zip(&mut licensed) {
             let key = (entry.name.clone(), entry.version.clone());
             let module = modules.found.get(&key);
+            let found = module.and_then(|module| {
+                module.license.as_ref().or_else(|| {
+                    module
+                        .candidates
+                        .iter()
+                        .find(|id| license_class(policy, BAZEL_SET, id) == IdClass::Blocked)
+                })
+            });
             if entry.license == "UNKNOWN"
-                && let Some(license) = module.and_then(|module| module.license.as_ref())
+                && let Some(license) = found
             {
                 entry.license.clone_from(license);
             }
@@ -539,24 +547,28 @@ fn finding_of(licensed: &Licensed) -> LicenseFinding {
 }
 
 fn license_class(policy: &Policy, family: &str, id: &str) -> IdClass {
-    if policy.tables.blocked.contains(id) {
+    let deprecated = id.strip_suffix("-only");
+    let listed = |table: &BTreeSet<String>| {
+        table.contains(id) || deprecated.is_some_and(|alias| table.contains(alias))
+    };
+    if listed(&policy.tables.blocked) {
         return IdClass::Blocked;
     }
-    if policy.tables.allow.contains(id) {
+    if listed(&policy.tables.allow) {
         return IdClass::Allow;
     }
-    if policy.tables.review.contains(id) {
+    if listed(&policy.tables.review) {
         return IdClass::Review;
     }
-    if policy.tables.deny.contains(id) {
+    if listed(&policy.tables.deny) {
         return IdClass::Deny;
     }
     for adjustment in &policy.families {
-        if adjustment.family == family && adjustment.review.contains(id) {
+        if adjustment.family == family && listed(&adjustment.review) {
             return IdClass::Review;
         }
     }
-    if policy.tables.permissive.contains(id) {
+    if listed(&policy.tables.permissive) {
         return IdClass::Allow;
     }
     IdClass::Unlisted

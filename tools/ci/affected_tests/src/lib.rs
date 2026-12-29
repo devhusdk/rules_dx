@@ -1,6 +1,6 @@
 extern crate alloc;
 
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeSet, VecDeque};
 use core::time::Duration;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -40,12 +40,15 @@ const BUILT_FROM_HERE: [&str; 14] = [
 
 const DISPATCH_INPUT_BYTES: usize = 60_000;
 
+const LISTS_EVERY_PATH: &str = "dx_test_tags_sources";
+
 const READ_BY_MODULE_EXTENSIONS: [&str; 3] = ["MODULE.bazel", "lang.json", "pins.json"];
 
 #[derive(Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Affected {
     pub tests: BTreeSet<String>,
+    pub nearest: Vec<String>,
     pub unfollowed: Vec<String>,
 }
 
@@ -197,17 +200,19 @@ impl Graph {
         Ok(graph)
     }
 
-    fn reach(&self, mut pending: Vec<String>) -> HashSet<String> {
-        let mut reached = HashSet::new();
-        while let Some(label) = pending.pop() {
-            if reached.contains(&label) {
+    fn reach(&self, seeds: Vec<String>) -> Vec<String> {
+        let mut pending = VecDeque::from(seeds);
+        let mut seen = HashSet::new();
+        let mut reached = Vec::new();
+        while let Some(label) = pending.pop_front() {
+            if !seen.insert(label.clone()) {
                 continue;
             }
             if let Some(package) = build_file_package(&label) {
                 pending.extend(self.rules.get(package).into_iter().flatten().cloned());
             }
             pending.extend(self.users_of(&label).iter().cloned());
-            let _new = reached.insert(label);
+            reached.push(label);
         }
         reached
     }
@@ -260,6 +265,12 @@ pub fn retest<'a>(ours: &'a Affected, theirs: &'a Affected) -> (BTreeSet<&'a str
         (_, false) => ours.tests.iter().map(String::as_str).collect(),
     };
     (tests, !ours_known && !theirs_known)
+}
+
+#[inline]
+pub fn tests_of(patterns: &[String]) -> Result<BTreeSet<String>, String> {
+    let found = query(&format!("tests(set(\"{}\"))", patterns.join("\" \"")))?;
+    Ok(Graph::parse(&found)?.tests.into_iter().collect())
 }
 
 #[inline]
@@ -324,11 +335,15 @@ pub fn select(query: &str, present: &[String], deleted: &[String]) -> Result<Aff
         }
         seeds.extend(labels);
     }
-    affected.tests = graph
+    if !seeds.is_empty() {
+        seeds.extend(graph.used_from(LISTS_EVERY_PATH));
+    }
+    affected.nearest = graph
         .reach(seeds)
         .into_iter()
         .filter(|label| graph.tests.contains(label))
         .collect();
+    affected.tests = affected.nearest.iter().cloned().collect();
     Ok(affected)
 }
 

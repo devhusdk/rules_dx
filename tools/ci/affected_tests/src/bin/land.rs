@@ -1,3 +1,6 @@
+extern crate alloc;
+
+use alloc::collections::BTreeSet;
 use core::time::Duration;
 use std::env;
 use std::fs;
@@ -7,9 +10,9 @@ use std::thread;
 
 use dx_process_core::capture::run_checked;
 use serde::Deserialize;
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, IgnoredAny};
 
-const LOCAL_TESTS: usize = 200;
+const LOCAL_TESTS: usize = 500;
 const POLL_EVERY: Duration = Duration::from_secs(30);
 const API_TIMEOUT: Duration = Duration::from_mins(2);
 
@@ -37,7 +40,8 @@ fn run() -> Result<(), String> {
     if !affected_tests::git(&["status", "--porcelain"])?.is_empty() {
         return Err("commit or remove your uncommitted changes first".to_owned());
     }
-    let mut tested = passed_earlier(pull)?;
+    let started = affected_tests::git(&["rev-parse", "HEAD"])?;
+    let mut tested = passed_earlier(pull, started.trim())?;
     let head = loop {
         fetch_main()?;
         let _merged = affected_tests::git(&["merge", "--no-edit", "origin/main"])?;
@@ -76,14 +80,20 @@ fn fetch_main() -> Result<(), String> {
 fn test(pull: u64, head: &str, tested: Option<&str>, extra: &[String]) -> Result<(), String> {
     let ours;
     let theirs;
-    let (tests, needs_extra) = match tested {
+    let (tests, needs_extra, nearest) = match tested {
         None => {
             [ours] = affected_tests::since_each(["origin/main"])?;
-            (ours.tests.iter().map(String::as_str).collect(), true)
+            let tests: BTreeSet<&str> = ours.tests.iter().map(String::as_str).collect();
+            (tests, true, ours.nearest.iter().chain(&[]))
         }
         Some(base) => {
             [ours, theirs] = affected_tests::since_each(["origin/main", base])?;
-            affected_tests::retest(&ours, &theirs)
+            let (tests, needs_extra) = affected_tests::retest(&ours, &theirs);
+            (
+                tests,
+                needs_extra,
+                ours.nearest.iter().chain(&theirs.nearest),
+            )
         }
     };
     if needs_extra && extra.is_empty() && !ours.unfollowed.is_empty() {
@@ -93,17 +103,38 @@ fn test(pull: u64, head: &str, tested: Option<&str>, extra: &[String]) -> Result
         ));
     }
     let extra = if needs_extra { extra } else { &[] };
+    let named = if extra.is_empty() {
+        BTreeSet::new()
+    } else {
+        affected_tests::tests_of(extra)?
+    };
+    let mut all = tests.clone();
+    all.extend(named.iter().map(String::as_str));
+    if all.is_empty() {
+        return Ok(());
+    }
+    if all.len() <= LOCAL_TESTS {
+        return test_here(&Vec::from_iter(all));
+    }
+    let mut taken = BTreeSet::new();
+    let first: Vec<&str> = nearest
+        .map(String::as_str)
+        .filter(|test| tests.contains(test))
+        .chain(named.iter().map(String::as_str))
+        .filter(|&test| taken.insert(test))
+        .take(LOCAL_TESTS)
+        .collect();
+    note(&format!(
+        "{} tests do not fit here; testing the {} nearest before dispatching",
+        all.len(),
+        first.len()
+    ));
+    test_here(&first)?;
     let patterns: Vec<&str> = tests
         .into_iter()
         .chain(extra.iter().map(String::as_str))
         .collect();
-    if patterns.is_empty() {
-        Ok(())
-    } else if extra.is_empty() && patterns.len() <= LOCAL_TESTS {
-        test_here(&patterns)
-    } else {
-        test_on_github(pull, head, &affected_tests::scope(&patterns))
-    }
+    test_on_github(pull, head, &affected_tests::scope(&patterns))
 }
 
 fn test_here(patterns: &[&str]) -> Result<(), String> {
@@ -149,24 +180,57 @@ fn branch() -> Result<String, String> {
     Ok(name.trim().to_owned())
 }
 
-fn passed_earlier(pull: u64) -> Result<Option<String>, String> {
+fn passed_earlier(pull: u64, started: &str) -> Result<Option<String>, String> {
     let title = format!("evidence land-{pull}");
     let listed: Runs = api(&[&format!(
         "repos/{{owner}}/{{repo}}/actions/workflows/evidence.yml/runs?event=workflow_dispatch&per_page=100&branch={}",
         branch()?
     )])?;
-    let Some(run) = listed.workflow_runs.into_iter().find(|run| {
-        run.display_title == title
-            && affected_tests::git(&["merge-base", "--is-ancestor", &run.head_sha, "HEAD"]).is_ok()
-    }) else {
-        return Ok(None);
-    };
+    for run in listed
+        .workflow_runs
+        .into_iter()
+        .filter(|run| run.display_title == title)
+    {
+        if run.status != "completed" && run.head_sha != started {
+            cancel(&run)?;
+            continue;
+        }
+        if run.conclusion.as_deref() == Some("cancelled")
+            || affected_tests::git(&["merge-base", "--is-ancestor", &run.head_sha, "HEAD"]).is_err()
+        {
+            continue;
+        }
+        note(&format!(
+            "an earlier run tests {}: {}",
+            run.head_sha, run.html_url
+        ));
+        let conclusion = conclusion_of(run.id, &run.head_sha)?;
+        return Ok((conclusion == "success").then_some(run.head_sha));
+    }
+    Ok(None)
+}
+
+fn cancel(run: &WorkflowRun) -> Result<(), String> {
     note(&format!(
-        "an earlier run tests {}: {}",
+        "cancelling the run of superseded {}: {}",
         run.head_sha, run.html_url
     ));
-    let conclusion = conclusion_of(run.id, &run.head_sha)?;
-    Ok((conclusion == "success").then_some(run.head_sha))
+    api::<IgnoredAny>(&[
+        "-X",
+        "POST",
+        &format!("repos/{{owner}}/{{repo}}/actions/runs/{}/cancel", run.id),
+    ])
+    .map(drop)
+}
+
+fn pushed_head() -> Result<String, String> {
+    let listed =
+        affected_tests::git(&["ls-remote", "origin", &format!("refs/heads/{}", branch()?)])?;
+    Ok(listed
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .to_owned())
 }
 
 fn test_on_github(pull: u64, head: &str, scope: &str) -> Result<(), String> {
@@ -205,6 +269,12 @@ fn conclusion_of(id: u64, head: &str) -> Result<String, String> {
         }
         if run.status == "completed" {
             return Ok(run.conclusion.unwrap_or_default());
+        }
+        if pushed_head()? != head {
+            cancel(&run)?;
+            return Err(format!(
+                "{head} is no longer the pushed commit; run land again"
+            ));
         }
         thread::sleep(POLL_EVERY);
     }

@@ -172,7 +172,9 @@ def ruby_macos_minimum_tests(name, size):
         tags = ["manual"],
     )
     for kind, mnemonic in [("bundle", "BundleInstall"), ("gem", "GemInstall")]:
+        # Why: a Ruby on a Windows host cannot install gems for another system, so the install fails to analyze.
         _macos_minimum_test(
+            target_compatible_with = on_windows(["@platforms//:incompatible"], []),
             name = "%s_%s_test" % (name, kind),
             size = size,
             mnemonic = mnemonic,
@@ -329,12 +331,16 @@ def ruby_gem_platform_tests(name, size):
     _unbuilt_bundle_install(
         name = name + "_bundle",
     )
+
+    # Why: a Ruby on a Windows host cannot install gems for another system, so the install fails to analyze.
     _gem_install_check_test(
         name = name + "_check_test",
+        target_compatible_with = on_windows(["@platforms//:incompatible"], []),
         size = size,
         target_under_test = name + "_gem",
     )
     for kind in ["gem", "bundle"]:
+        # Why: on a Windows host this Windows build is not a cross build, so nothing is refused.
         _windows_gem_install_test(
             name = "%s_windows_%s_test" % (name, kind),
             size = size,
@@ -360,8 +366,11 @@ def ruby_gem_compiler_tests(name, size, **kwargs):
             name = "%s_%s" % (name, install),
             **attrs,
         )
+
+    # Why: a Ruby on a Windows host cannot install gems for another system, so the install fails to analyze.
     _gem_compiler_test(
         name = name,
+        target_compatible_with = on_windows(["@platforms//:incompatible"], []),
         target_under_test = name + "_install",
         size = size,
         **kwargs,
@@ -377,9 +386,12 @@ def ruby_gem_compiler_tests(name, size, **kwargs):
                 "@platforms//os:linux",
             ],
         )
+
+        # Why: a Ruby on a Windows host cannot install gems for another system, so the install fails to analyze.
         no_platform_check_test(
             name = "%s_%s" % (name, exempt),
             target_under_test = "%s_%s_install" % (name, exempt),
+            target_compatible_with = [] if exempt == "jruby" else on_windows(["@platforms//:incompatible"], []),
             size = size,
             **kwargs,
         )

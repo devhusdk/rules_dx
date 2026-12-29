@@ -12,15 +12,20 @@ def features
     end
   end
   $LOADED_FEATURES.each do |f|
-    next if f.start_with?("/")
+    next if File.absolute_path?(f)
 
     set[f.sub(/\.(rb|so)\z/, "")] = true
   end
   set.keys.sort
 end
 
+def names(path)
+  File.read(path).split("\n").reject(&:empty?)
+end
+
 want = features
-have = File.read(ARGV[0]).split("\n").reject(&:empty?)
+have, windows_only, posix_only = ARGV.map { |path| names(path) }
+have = have - posix_only + windows_only if Gem.win_platform?
 missing = want - have
 extra = have - want
 exit 0 if missing.empty? && extra.empty?

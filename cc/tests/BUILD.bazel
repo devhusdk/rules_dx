@@ -59,7 +59,6 @@ rust_test(
         "DX_STRICT_CLANG_CXX": " ".join(CC_STRICT_WARNINGS["clang"].cxx),
     },
     tags = ["no-coverage"],
-    target_compatible_with = platform_constraints("linux_x86_64"),
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
@@ -75,7 +74,6 @@ rust_test(
         "@llvm//tools:clang-tidy",
     ],
     env = {"DX_CLANG_TIDY": "$(rootpath @llvm//tools:clang-tidy)"},
-    target_compatible_with = platform_constraints("linux_x86_64"),
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
@@ -108,6 +106,7 @@ rust_test(
     data = ["//cc/tests/fixtures/foreign_cmake:zlib_msvc_log_cl"],
     env = {"DX_FOREIGN_CMAKE_MSVC_LOG": "$(rootpaths //cc/tests/fixtures/foreign_cmake:zlib_msvc_log_cl)"},
     tags = ["no-coverage"],
+    # Why: parses the log of an MSVC CMake build, which only Windows can produce.
     target_compatible_with = platform_constraints("windows_x86_64"),
     deps = ["//tools/testing:dx_testing"],
 )
@@ -141,6 +140,7 @@ rust_test(
     srcs = ["msvc_crt_pdb.rs"],
     data = _MSVC_CRT_LIBRARIES,
     env = {"DX_MSVC_CRT_LIBRARIES": " ".join(["$(rootpaths {})".format(label) for label in _MSVC_CRT_LIBRARIES])},
+    # Why: the msvc toolchain targets only Windows.
     target_compatible_with = cross_tests_compatible_with(host = "windows_x86_64"),
     deps = all_crate_deps(
         normal = True,
@@ -230,6 +230,7 @@ objc_library_tests(
     name = "objc_library_test",
     size = "small",
     target = "//cc/tests/fixtures/objc_forward:objc_library_fixture",
+    # Why: needs the Xcode toolchain and Apple SDK, which only macOS hosts have.
     target_compatible_with = ["@platforms//os:macos"],
 )
 
@@ -237,6 +238,7 @@ objc_warnings_test(
     name = "objc_warnings_test",
     size = "small",
     target = "//cc/tests/fixtures/objc_forward:objc_library_fixture",
+    # Why: needs the Xcode toolchain and Apple SDK, which only macOS hosts have.
     target_compatible_with = ["@platforms//os:macos"],
 )
 
@@ -247,6 +249,7 @@ cc_toolchain_identity_subject(
 cc_toolchain_identity_subject(
     name = "identity_under_test_gcc",
     compiler = "gcc",
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
@@ -254,6 +257,7 @@ cc_toolchain_identity_subject(
     name = "identity_under_test_gcc_arm64",
     compiler = "gcc",
     platforms = ["//tools/platforms:linux_arm64"],
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = exec_only("linux_x86_64", "cc"),
 )
 
@@ -261,24 +265,28 @@ cc_toolchain_identity_subject(
     name = "identity_under_test_gcc_x86_64_cross",
     compiler = "gcc",
     platforms = ["//tools/platforms:linux_x86_64"],
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = exec_only("linux_arm64", "cc"),
 )
 
 cc_toolchain_identity_subject(
     name = "identity_under_test_gcc_arm64_native",
     compiler = "gcc",
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_arm64"),
 )
 
 cc_toolchain_identity_subject(
     name = "identity_under_test_msvc",
     compiler = "msvc",
+    # Why: the msvc toolchain targets only Windows.
     target_compatible_with = platform_constraints("windows_x86_64"),
 )
 
 cc_toolchain_identity_subject(
     name = "identity_under_test_msvc_arm64_native",
     compiler = "msvc",
+    # Why: the msvc toolchain targets only Windows.
     target_compatible_with = platform_constraints("windows_arm64"),
 )
 
@@ -286,6 +294,7 @@ cc_toolchain_identity_subject(
     name = "identity_under_test_msvc_arm64",
     compiler = "msvc",
     platforms = ["//tools/platforms:windows_arm64"],
+    # Why: the msvc toolchain targets only Windows.
     target_compatible_with = ["@platforms//os:windows"],
 )
 
@@ -319,16 +328,18 @@ program_check_tests(
         (
             "gcc",
             ["row:cc_gcc"],
+            # Why: the gcc toolchain targets only Linux.
             platform_constraints("linux_x86_64"),
         ),
         (
             "llvm",
             [],
-            platform_constraints("linux_x86_64"),
+            [],
         ),
         (
             "msvc",
             ["row:cc_msvc"],
+            # Why: the msvc toolchain targets only Windows.
             platform_constraints("windows_x86_64"),
         ),
     ]
@@ -343,6 +354,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "gcc",
     tags = ["row:cc_gcc"],
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/hello:hello_private_header_test",
 )
@@ -351,6 +363,7 @@ cc_exec_tool_shared_test(
     name = "gcc_exec_tool_shared_test",
     compiler = "gcc",
     platform = "//tools/platforms:linux_x86_64",
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_x86_64"),
     tool = "//cc/tests/fixtures/hello",
 )
@@ -365,6 +378,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "gcc",
     tags = ["row:cc_gcc"],
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/hello:hello_test",
 )
@@ -374,6 +388,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "gcc",
     tags = ["row:cc_gcc"],
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/hello:hello_c_test",
 )
@@ -383,6 +398,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "gcc",
     tags = ["row:cc_gcc"],
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/shared:shared_test",
 )
@@ -392,6 +408,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "gcc",
     extra_features = ["dynamic_libstdcxx"],
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/shared:dynamic_test",
 )
@@ -405,6 +422,7 @@ cc_toolchain_test(
         "no-coverage",
         "row:cc_gcc",
     ],
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/sanitize:asan_test",
 )
@@ -418,6 +436,7 @@ cc_toolchain_test(
         "no-coverage",
         "row:cc_gcc",
     ],
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/sanitize:ubsan_test",
 )
@@ -428,6 +447,7 @@ cc_toolchain_test(
     compiler = "gcc",
     extra_features = ["tsan"],
     tags = ["no-coverage"],
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/sanitize:tsan_test",
 )
@@ -438,6 +458,7 @@ cc_toolchain_test(
     compiler = "llvm",
     llvm_sanitizers = ["asan"],
     tags = ["no-coverage"],
+    # Why: the LLVM sanitizer runtimes these features build are provided for Linux only.
     target_compatible_with = only_on([
         "//cc/private/toolchain:linux_arm64",
         "//cc/private/toolchain:linux_x86_64",
@@ -451,6 +472,7 @@ cc_toolchain_test(
     compiler = "llvm",
     llvm_sanitizers = ["ubsan"],
     tags = ["no-coverage"],
+    # Why: the LLVM sanitizer runtimes these features build are provided for Linux only.
     target_compatible_with = only_on([
         "//cc/private/toolchain:linux_arm64",
         "//cc/private/toolchain:linux_x86_64",
@@ -464,6 +486,7 @@ cc_toolchain_test(
     compiler = "llvm",
     llvm_sanitizers = ["tsan"],
     tags = ["no-coverage"],
+    # Why: the LLVM sanitizer runtimes these features build are provided for Linux only.
     target_compatible_with = only_on([
         "//cc/private/toolchain:linux_arm64",
         "//cc/private/toolchain:linux_x86_64",
@@ -477,6 +500,7 @@ cc_toolchain_test(
     compiler = "llvm",
     extra_features = ["asan"],
     tags = ["no-coverage"],
+    # Why: needs the Xcode toolchain and Apple SDK, which only macOS hosts have.
     target_compatible_with = only_on(["//cc/private/toolchain:macos_arm64"]),
     test = "//cc/tests/fixtures/sanitize:asan_test",
 )
@@ -487,6 +511,7 @@ cc_toolchain_test(
     compiler = "llvm",
     extra_features = ["ubsan"],
     tags = ["no-coverage"],
+    # Why: needs the Xcode toolchain and Apple SDK, which only macOS hosts have.
     target_compatible_with = only_on(["//cc/private/toolchain:macos_arm64"]),
     test = "//cc/tests/fixtures/sanitize:ubsan_test",
 )
@@ -497,6 +522,7 @@ cc_toolchain_test(
     compiler = "llvm",
     extra_features = ["tsan"],
     tags = ["no-coverage"],
+    # Why: needs the Xcode toolchain and Apple SDK, which only macOS hosts have.
     target_compatible_with = only_on(["//cc/private/toolchain:macos_arm64"]),
     test = "//cc/tests/fixtures/sanitize:tsan_test",
 )
@@ -506,6 +532,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "gcc",
     tags = ["row:cc_gcc"],
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_arm64"),
     test = "//cc/tests/fixtures/hello:hello_private_header_test",
 )
@@ -515,6 +542,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "gcc",
     tags = ["row:cc_gcc"],
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_arm64"),
     test = "//cc/tests/fixtures/hello:hello_c_test",
 )
@@ -524,6 +552,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "gcc",
     tags = ["row:cc_gcc"],
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_arm64"),
     test = "//cc/tests/fixtures/shared:shared_test",
 )
@@ -534,6 +563,7 @@ cc_toolchain_test(
     compiler = "gcc",
     extra_features = ["dynamic_libstdcxx"],
     tags = ["row:cc_gcc"],
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_arm64"),
     test = "//cc/tests/fixtures/shared:dynamic_test",
 )
@@ -547,6 +577,7 @@ cc_toolchain_test(
         "no-coverage",
         "row:cc_gcc",
     ],
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_arm64"),
     test = "//cc/tests/fixtures/sanitize:asan_test",
 )
@@ -560,6 +591,7 @@ cc_toolchain_test(
         "no-coverage",
         "row:cc_gcc",
     ],
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_arm64"),
     test = "//cc/tests/fixtures/sanitize:ubsan_test",
 )
@@ -570,6 +602,7 @@ cc_toolchain_test(
     compiler = "gcc",
     extra_features = ["tsan"],
     tags = ["no-coverage"],
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_arm64"),
     test = "//cc/tests/fixtures/sanitize:tsan_test",
 )
@@ -579,6 +612,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "msvc",
     tags = ["row:cc_msvc"],
+    # Why: the msvc toolchain targets only Windows.
     target_compatible_with = platform_constraints("windows_x86_64"),
     test = "//cc/tests/fixtures/hello:hello_private_header_test",
 )
@@ -588,6 +622,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "msvc",
     tags = ["row:cc_msvc"],
+    # Why: the msvc toolchain targets only Windows.
     target_compatible_with = platform_constraints("windows_x86_64"),
     test = "//cc/tests/fixtures/hello:hello_test",
 )
@@ -597,6 +632,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "msvc",
     tags = ["row:cc_msvc"],
+    # Why: the msvc toolchain targets only Windows.
     target_compatible_with = platform_constraints("windows_x86_64"),
     test = "//cc/tests/fixtures/hello:hello_c_test",
 )
@@ -606,6 +642,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "msvc",
     tags = ["row:cc_msvc"],
+    # Why: the msvc toolchain targets only Windows.
     target_compatible_with = platform_constraints("windows_x86_64"),
     test = "//cc/tests/fixtures/msvc_shared:shared_test",
 )
@@ -615,6 +652,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "msvc",
     tags = ["row:cc_msvc"],
+    # Why: the msvc toolchain targets only Windows.
     target_compatible_with = platform_constraints("windows_x86_64"),
     test = "//cc/tests/fixtures/msvc_shared:c_test",
 )
@@ -624,6 +662,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "msvc",
     tags = ["row:cc_msvc"],
+    # Why: the msvc toolchain targets only Windows.
     target_compatible_with = platform_constraints("windows_x86_64"),
     test = "//cc/tests/fixtures/msvc_shared:spaced_test",
 )
@@ -634,6 +673,7 @@ cc_toolchain_test(
     compilation_mode = "dbg",
     compiler = "msvc",
     tags = ["row:cc_msvc"],
+    # Why: the msvc toolchain targets only Windows.
     target_compatible_with = platform_constraints("windows_x86_64"),
     test = "//cc/tests/fixtures/msvc_shared:shared_test",
 )
@@ -644,6 +684,7 @@ cc_toolchain_test(
     compilation_mode = "opt",
     compiler = "msvc",
     tags = ["row:cc_msvc"],
+    # Why: the msvc toolchain targets only Windows.
     target_compatible_with = platform_constraints("windows_x86_64"),
     test = "//cc/tests/fixtures/msvc_shared:shared_test",
 )
@@ -657,6 +698,7 @@ cc_toolchain_test(
         "static_link_msvcrt",
     ],
     tags = ["row:cc_msvc"],
+    # Why: the msvc toolchain targets only Windows.
     target_compatible_with = platform_constraints("windows_x86_64"),
     test = "//cc/tests/fixtures/msvc_shared:shared_test",
 )
@@ -666,6 +708,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "msvc",
     tags = ["row:cc_msvc"],
+    # Why: the msvc toolchain targets only Windows.
     target_compatible_with = platform_constraints("windows_arm64"),
     test = "//cc/tests/fixtures/hello:hello_private_header_test",
 )
@@ -674,6 +717,7 @@ cc_toolchain_test(
     name = "msvc_arm64_hello_c_test",
     size = "small",
     compiler = "msvc",
+    # Why: the msvc toolchain targets only Windows.
     target_compatible_with = platform_constraints("windows_arm64"),
     test = "//cc/tests/fixtures/hello:hello_c_test",
 )
@@ -682,6 +726,7 @@ cc_toolchain_test(
     name = "msvc_arm64_shared_test",
     size = "small",
     compiler = "msvc",
+    # Why: the msvc toolchain targets only Windows.
     target_compatible_with = platform_constraints("windows_arm64"),
     test = "//cc/tests/fixtures/msvc_shared:shared_test",
 )
@@ -690,6 +735,7 @@ cc_toolchain_test(
     name = "msvc_arm64_c_test",
     size = "small",
     compiler = "msvc",
+    # Why: the msvc toolchain targets only Windows.
     target_compatible_with = platform_constraints("windows_arm64"),
     test = "//cc/tests/fixtures/msvc_shared:c_test",
 )
@@ -699,6 +745,7 @@ cc_toolchain_test(
     size = "small",
     compiler = "msvc",
     tags = ["row:cc_msvc"],
+    # Why: the msvc toolchain targets only Windows.
     target_compatible_with = platform_constraints("windows_arm64"),
     test = "//cc/tests/fixtures/msvc_shared:pe_machine_test",
 )
@@ -707,6 +754,7 @@ cc_toolchain_test(
     name = "gcc_hello_c_static_test",
     size = "small",
     compiler = "gcc",
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/hello:hello_c_static_test",
 )
@@ -716,6 +764,7 @@ dx_coverage_test(
     size = "small",
     covered_source = "hello.c",
     subject = ":gcc_hello_c_static_test",
+    # Why: the gcc toolchain targets only Linux, and this target pins one Linux CPU.
     target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
@@ -830,6 +879,7 @@ resolved_cc_toolchain(
     name = "macos_arm64_cc",
     testonly = True,
     expected = APPLE_SUPPORT_TOOLCHAIN_ID,
+    # Why: needs the Xcode toolchain and Apple SDK, which only macOS hosts have.
     target_compatible_with = exec_only(
         "macos",
         "cc",

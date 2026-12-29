@@ -3392,6 +3392,7 @@
       "pack-band/v1:11.0.101/net8.0": "8.0.34",
       "pack-band/v1:11.0.101/net9.0": "9.0.23",
       "sha512/v1:microsoft.aspnetcore.app.internal.assets/10.0.16": "sha512-ZYvfLCnjD8o1bPnQYMkDh7WjZjwVMGUOIy19740OP3fev/fE5FCyHm0ZWVpvIU8YvNdcTtRvX+KVJpxOvRry0Q==",
+      "sha512/v1:microsoft.aspnetcore.app.internal.assets/11.0.1": "sha512-PnBhDnQNLyC4JdmwyIIM0lk2r6mwlu+FwEmrtLwmcHNQIKlkrls7+FZzQwxY+hQF+xdChj4OZ4dP+EkcsLou2g==",
       "sha512/v1:microsoft.aspnetcore.app.ref/10.0.16": "sha512-rmDeWxsb2OQX0CIfeXL5cOalx/+F/PoqXWYSSabTw2vxu7vyjNtykv8HG/hijUUnfBGsGN3DZTx3MJ3Xbd92UQ==",
       "sha512/v1:microsoft.aspnetcore.app.ref/11.0.1": "sha512-B41XvJ3HglXA2bUhxXNryUWo5wiJwVkwfPNdwKFwNb7lZd5CdVVoeADlkVRnKUoSnS8vcyr1n5BblMr6soGpuQ==",
       "sha512/v1:microsoft.aspnetcore.app.ref/3.0.1": "sha512-WlsoQyUrygTLB389vvp/ORtgQlVq8l2fhFxA9kQ9L2QiMqNgVqycOUZkauc26Knf2uJ34XtrDj2q6zM8lNnRwQ==",

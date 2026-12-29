@@ -9,6 +9,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/scala"
 )
@@ -153,4 +154,26 @@ func onScala3(c *config.Config) bool {
 func init() {
 	common.RegisterLanguage(NewLanguage)
 	common.RegisterProjectFolders(templateRoots)
+	common.JudgeWrittenAttr(packageAttr, []string{libraryKind}, func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+		return common.SameExpr(value, rule.ExprFromValue(templatePackage(args.Config, args.Rel)))
+	})
+	common.JudgeWrittenAttr(importsAttr, []string{libraryKind}, func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+		return sameImports(value, playJavaImports) || sameImports(value, playScalaImports)
+	})
+}
+
+func sameImports(value build.Expr, generated []string) bool {
+	var written []string
+	list, ok := value.(*build.ListExpr)
+	if !ok {
+		return false
+	}
+	for _, item := range list.List {
+		text, literal := item.(*build.StringExpr)
+		if !literal {
+			return false
+		}
+		written = append(written, text.Value)
+	}
+	return slices.Equal(slices.Sorted(slices.Values(written)), slices.Sorted(slices.Values(generated)))
 }

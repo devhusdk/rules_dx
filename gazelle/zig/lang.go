@@ -10,6 +10,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 const languageName = "zig"
@@ -49,21 +50,22 @@ type zigLang struct {
 
 func NewLanguage() language.Language {
 	return &zigLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
-		LanguageName:    languageName,
-		LibraryKind:     LibraryKind,
-		Kinds:           zigKinds,
-		ExtraKinds:      []string{BinaryKind, TestKind},
-		DefsPackage:     "zig:defs.bzl",
-		ImportAttr:      "main",
-		Identity:        func(name string) string { return name },
-		IsImportSource:  isSupported,
-		IsTestSource:    IsTestSource,
-		IsStdLib:        IsStdLib,
-		External:        "zig",
-		OwnPackageFirst: true,
-		StdLibKind:      func(name, kind string) bool { return name == cModule && strings.HasPrefix(kind, "cc_") },
-		UnresolvedHint:  "add a zig_library with that name or import_name, or an exact # gazelle:resolve zig mapping",
-		Generate:        generateRules,
+		LanguageName:      languageName,
+		DerivesNativeDeps: true,
+		LibraryKind:       LibraryKind,
+		Kinds:             zigKinds,
+		ExtraKinds:        []string{BinaryKind, TestKind},
+		DefsPackage:       "zig:defs.bzl",
+		ImportAttr:        "main",
+		Identity:          func(name string) string { return name },
+		IsImportSource:    isSupported,
+		IsTestSource:      IsTestSource,
+		IsStdLib:          IsStdLib,
+		External:          "zig",
+		OwnPackageFirst:   true,
+		StdLibKind:        func(name, kind string) bool { return name == cModule && strings.HasPrefix(kind, "cc_") },
+		UnresolvedHint:    "add a zig_library with that name or import_name, or an exact # gazelle:resolve zig mapping",
+		Generate:          generateRules,
 	})}
 }
 
@@ -178,4 +180,11 @@ func generatePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 func init() {
 	common.RegisterLanguage(NewLanguage)
 	common.RegisterHeldEntries(heldEntries)
+	common.JudgeWrittenAttr("import_name", []string{LibraryKind}, generatedImportName)
+}
+
+func generatedImportName(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
+	_, literal := value.(*build.StringExpr)
+	main := r.AttrString("main")
+	return literal && (main == "root.zig" || main == programRoot)
 }

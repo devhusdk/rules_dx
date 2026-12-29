@@ -12,6 +12,16 @@ javascript_library(
     ],
 )
 
+javascript_library(
+    name = "node_modules",
+    srcs = [],
+    deps = [
+        "//:node_modules/next",
+        "//:node_modules/react",
+        "//:node_modules/react-dom",
+    ],
+)
+
 javascript_next_app(
     name = "site",
     srcs = [
@@ -19,12 +29,8 @@ javascript_next_app(
         "app/page.jsx",
     ],
     config = "next.config.mjs",
-    node_modules = [
-        "//:node_modules/next",
-        "//:node_modules/react",
-        "//:node_modules/react-dom",
-    ],
     public = glob(["public/**"]),
+    tags = ["requires-network"],
 )
 
 javascript_test(

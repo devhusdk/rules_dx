@@ -48,4 +48,14 @@ def ocaml_skip_notes_tests(name, **kwargs):
         target_under_test = "//ocaml/tests/fixtures/runtime:shout",
         **kwargs,
     )
-    native.test_suite(name = name, tests = [name + "_ppx", name + "_checked", name + "_annot"] + [name + "_" + target for target in _NO_ANNOT])
+    _lint_notes_test(
+        name = name + "_ppx_lint",
+        notes = select({
+            "//core/env:windows_arm64": [_NO_ZANUDA.format("windows_arm64")],
+            "//core/env:windows_x86_64": [_NO_ZANUDA.format("windows_x86_64")],
+            "//conditions:default": ["zanuda on ocaml/tests/fixtures/runtime/rewritten.ml: skipped, it cannot tell the code a ppx generates from yours; move code that does not need it to a module without ppx\n"],
+        }),
+        target_under_test = "//ocaml/tests/fixtures/runtime:rewritten",
+        **kwargs,
+    )
+    native.test_suite(name = name, tests = [name + "_ppx", name + "_ppx_lint", name + "_checked", name + "_annot"] + [name + "_" + target for target in _NO_ANNOT])

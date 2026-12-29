@@ -31,7 +31,10 @@ def _ocaml_signature_impl(ctx):
             dllibs = deps_depset(transitive = deps.dllibs),
         ),
         cc_common.merge_cc_infos(cc_infos = merged.ccinfos),
-        OutputGroupInfo(cmti = depset([signature.cmti] if signature.cmti else [])),
+        OutputGroupInfo(
+            cmti = depset([signature.cmti] if signature.cmti else []),
+            ppx_rewritten = depset([signature.cmti] if signature.cmti and ctx.attr.ppx else []),
+        ),
     ] + ([member] if member else [])
 
 ocaml_signature = rule(

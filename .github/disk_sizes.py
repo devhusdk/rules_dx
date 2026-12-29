@@ -13,10 +13,13 @@ top = collections.Counter()
 testlogs = set()
 dup = collections.Counter()
 denied = 0
+external = collections.Counter()
 
 
 def category(rel):
     p = rel.split("\\")
+    if p[0] == "dx-nested":
+        return "dx-nested", None, None
     if "bazel-out" in p:
         i = p.index("bazel-out")
         q = p[i + 1 :]
@@ -58,6 +61,8 @@ while stack:
         cat, tree, repo = category(rel)
         size = st.st_size
         logical[cat] += size
+        if "\\external\\" in rel and cat.endswith("external"):
+            external[rel.split("\\")[3]] += size
         files[cat] += 1
         rounded[cat] += (size + 4095) // 4096 * 4096
         key = (e.name.lower(), size, st.st_mtime_ns)
@@ -88,6 +93,7 @@ for t, n in tree_size.items():
         never += n
         nn += 1
 print(f"runfiles trees with test logs {nr}: {ran/g:.2f} GB; without {nn}: {never/g:.2f} GB")
+print("external by repo:", [(k, round(v / g, 2)) for k, v in external.most_common(25)])
 print("runfiles by repo:", [(k, round(v / g, 2)) for k, v in origin.most_common(15)])
 print("runfiles by file:", [(k[0], round(v / g, 2)) for k, v in top.most_common(15)])
 print("largest trees:", [(k[-80:], round(v / g, 2)) for k, v in tree_size.most_common(8)])

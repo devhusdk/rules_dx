@@ -123,12 +123,17 @@ jobs:
           windows-symlinks: ${{ inputs.windows_symlinks }}
       - name: Sample the free disk space
         run: |
-          (while sleep 60; do df -k /d /v | awk -v t="$(date -u +%H:%M)" 'NR > 1 { printf "%s %s used %.1f GB free %.1f GB\n", t, $NF, $3 * 1024 / 1e9, $4 * 1024 / 1e9 }' >> /d/disk-samples.txt; done) > /dev/null 2>&1 &
-      - name: dx check
+          df -k /d /v
+          ls -l /d/dx-copies.vhdx
+          (while sleep 60; do echo "$(date -u +%H:%M) vhdx $(stat -c %s /d/dx-copies.vhdx) $(df -k /v | awk 'NR > 1 { print "v used KB", $3 }') $(df -k /d | awk 'NR > 1 { print "d free KB", $4 }')" >> /d/disk-samples.txt; done) > /dev/null 2>&1 &
+      - name: Test
+        timeout-minutes: 170
         env:
-          DX_JOB_TIMEOUT_MINUTES: "360"
-          SCOPE: --output=json ${{ inputs.targets }}
-        run: exec tools/ci/disk_watch.sh tools/ci/check.sh
+          SCOPE: ${{ inputs.targets }}
+        run: |
+          read -ra scope <<< "$SCOPE"
+          read -ra flags <<< "--lockfile_mode=error --//config:cross_tests $BAZEL_CONFIG $BB_ARGS"
+          bazel test "${flags[@]}" --test_tag_filters= --keep_going --build_tests_only --nocache_test_results -- "${scope[@]}"
       - name: Report what takes the disk space
         if: ${{ always() }}
         run: |
@@ -137,3 +142,8 @@ jobs:
           df -h
           python --version
           python .github/disk_sizes.py "${DX_BAZEL_DRIVE:-D:}/"
+      - name: Check whether a Java copy shares its blocks
+        if: ${{ always() }}
+        run: |
+          "$(cygpath -u "$JAVA_HOME")/bin/java" .github/CloneProbe.java V:/
+          "$(cygpath -u "$JAVA_HOME")/bin/java" .github/CloneProbe.java D:/

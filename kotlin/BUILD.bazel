@@ -1,6 +1,12 @@
 load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+label_flag(
+    name = "kotlinc_opts",
+    build_setting_default = "//kotlin/private:base_opts",
+    visibility = ["//visibility:public"],
+)
+
 exports_files([
     "README.md",
     "defs.bzl",

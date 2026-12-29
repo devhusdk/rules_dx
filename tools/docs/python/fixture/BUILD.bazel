@@ -30,6 +30,7 @@ python_library(
         "src/mylib/shapes.py",
     ],
     imports = ["src"],
+    deps = ["@pypi//pytest"],
 )
 
 no_build_paths_test(

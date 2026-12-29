@@ -4,6 +4,7 @@ use alloc::sync::Arc;
 use dx_tool_sys::args::expand_arguments;
 use serde_json::{Map, Value};
 use std::io::{self, BufRead, Write};
+use std::panic::catch_unwind;
 use std::sync::Mutex;
 use std::thread;
 
@@ -16,6 +17,11 @@ pub type Handler = fn(&[String]) -> Result<(), String>;
 
 fn handle(handler: Handler, args: &[String]) -> Result<(), String> {
     handler(&expand_arguments(args)?)
+}
+
+fn handle_without_unwinding(handler: Handler, args: &[String]) -> Result<(), String> {
+    catch_unwind(|| handle(handler, args))
+        .unwrap_or_else(|_panic| Err("the worker request panicked; see the worker log".to_owned()))
 }
 
 fn respond(handler: Handler, request: &Value) -> Value {
@@ -34,7 +40,7 @@ fn respond(handler: Handler, request: &Value) -> Value {
                 .collect()
         })
         .unwrap_or_default();
-    let (code, output) = match handle(handler, &arguments) {
+    let (code, output) = match handle_without_unwinding(handler, &arguments) {
         Ok(()) => (0i32, String::new()),
         Err(message) => (1i32, format!("{message}\n")),
     };

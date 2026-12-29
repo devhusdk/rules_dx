@@ -636,3 +636,37 @@ fn problems_name_the_file_and_line_they_are_in() {
         assert_eq!(error.location(), Some(&want), "{module}: {error}");
     }
 }
+
+#[test]
+fn platform_variants_of_one_toolchain_merge_into_one_input() {
+    let toolchain = |platform: &str, release: &str| {
+        spec(&serde_json::json!({
+            "url": format!("https://example.com/{release}-{platform}.tgz"),
+            "platform": platform,
+            "python_version": release,
+        }))
+    };
+    let inputs = extension_inputs_of(serde_json::json!({
+        EXT_A: general(&serde_json::json!({
+            "py_3_11_linux": toolchain("linux", "3.11.1"),
+            "py_3_11_linux-stripped": toolchain("linux", "3.11.1"),
+            "py_3_11_macos": toolchain("macos", "3.11.1"),
+            "py_3_12_linux": toolchain("linux", "3.12.0"),
+            "tool_jar": spec(&serde_json::json!({"url": "https://example.com/tool.jar"})),
+        })),
+    }))
+    .expect("parses");
+    let merged = merge_platform_variants(&inputs);
+    let listed: Vec<(&str, &str)> = merged
+        .iter()
+        .map(|input| (input.name.as_str(), input.version.as_str()))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("py_3_11", "3.11.1"),
+            ("py_3_12_linux", "unpinned"),
+            ("tool_jar", "unpinned"),
+        ]
+    );
+}

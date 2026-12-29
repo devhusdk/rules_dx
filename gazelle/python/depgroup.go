@@ -15,6 +15,16 @@ const (
 	needsGroup   = "dx_python_needs_group"
 )
 
+func takesDepGroup(r *rule.Rule) bool {
+	switch r.Kind() {
+	case libraryKind, testKind, benchKind, binaryKind:
+		return true
+	case extensionKind:
+		return r.Attr("library") != nil
+	}
+	return false
+}
+
 func needDepGroup(args language.GenerateArgs, r *rule.Rule) {
 	r.SetPrivateAttr(needsGroup, true)
 	old := common.ExistingRule(args.File, r.Kind(), r.Name())

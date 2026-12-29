@@ -2,8 +2,8 @@ use super::error::CratesError;
 use super::manifest_name;
 use super::vendor::crates_package_paths;
 use crate::run::resolve_version;
+use crate::stage::PackageFile;
 use dx_atomic_fs::path_io;
-use std::path::PathBuf;
 
 fn manifest_identity(text: &str) -> (Option<String>, Option<String>) {
     let (mut name, mut version) = (None, None);
@@ -48,7 +48,7 @@ pub(super) fn manifest_version(
 }
 
 pub(crate) fn crates_version(
-    files: &[PathBuf],
+    files: &[PackageFile],
     crate_name: &str,
     version: &str,
 ) -> Result<String, CratesError> {

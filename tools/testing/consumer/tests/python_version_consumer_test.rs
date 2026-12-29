@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use dx_nested::{Case, compose::write_user_patches};
+    use dx_nested::{Case, PATH_MAPPING_STRATEGIES, compose::write_user_patches};
 
     const PYPROJECT: &str = include_str!("../python_version_pyproject.toml");
 
@@ -51,7 +51,7 @@ assert yaml.__with_libyaml__, yaml.__file__
         let run = case.bazel(&[
             "test",
             "--test_output=errors",
-            "--strategy=WhlInstall=sandboxed,local",
+            &format!("--strategy=WhlInstall={PATH_MAPPING_STRATEGIES}"),
             "//:version_test",
         ]);
         assert!(run.status.success(), "{}", run.combined());

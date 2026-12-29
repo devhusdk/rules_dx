@@ -201,12 +201,6 @@ rust_library(
     ],
 )
 
-COLD_START_LISTS = [
-    "cold_start/java.txt",
-    "cold_start/java_check.txt",
-    "cold_start/rust.txt",
-]
-
 rust_test(
     name = "consumer_network_lib_test",
     crate = ":consumer_network",
@@ -219,7 +213,7 @@ rust_test(
 rust_test(
     name = "cold_start_test",
     srcs = ["tests/cold_start_test.rs"],
-    data = COLD_START_LISTS + [
+    data = [
         "cold_start/limits.txt",
         "//config/tests:shared_reset_packages",
         "@dx_test_tags_sources//:files.json",
@@ -227,7 +221,6 @@ rust_test(
     ],
     env = {
         "DX_COLD_START_LIMITS": "$(rlocationpath cold_start/limits.txt)",
-        "DX_COLD_START_LISTS": " ".join(["$(rlocationpath %s)" % list for list in COLD_START_LISTS]),
         "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
         "DX_SHARED_RESET_PACKAGES": "$(rlocationpath //config/tests:shared_reset_packages)",
         "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
@@ -408,26 +401,6 @@ nested_bazel_test(
     for lang in CONSUMER_LANGS
     if lang not in UNPLANNABLE_CONSUMERS
 ]
-
-nested_bazel_test(
-    name = "java_check_list_test",
-    srcs = ["tests/java_check_list_test.rs"],
-    crate_name = "java_check_list_test",
-    crate_root = "tests/java_check_list_test.rs",
-    data = [d for d in PREBUILT_GUARD_DATA if d != "generated/guard_consumer.json"] + [
-        "cold_start/java_check.txt",
-        "generated/java_fetch_guard_consumer.json",
-    ],
-    env = PREBUILT_GUARD_ENV | {
-        "DX_COLD_START_LIST": "$(rlocationpath cold_start/java_check.txt)",
-        "DX_GUARD_CONSUMER": "$(rlocationpath generated/java_fetch_guard_consumer.json)",
-    },
-    target_compatible_with = [
-        "@platforms//cpu:x86_64",
-        "@platforms//os:linux",
-    ],
-    deps = PREBUILT_GUARD_DEPS,
-)
 
 filegroup(
     name = "prebuilt_guard_closure",

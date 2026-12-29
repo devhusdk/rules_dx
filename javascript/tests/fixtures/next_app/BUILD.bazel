@@ -4,6 +4,14 @@ load("//javascript:defs.bzl", "javascript_next_app", "javascript_test")
 
 package(default_testonly = True)
 
+javascript_library(
+    name = "pages",
+    srcs = [
+        "app/layout.jsx",
+        "app/page.jsx",
+    ],
+)
+
 javascript_next_app(
     name = "site",
     srcs = [

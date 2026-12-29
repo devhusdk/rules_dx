@@ -20,6 +20,7 @@ mod module_loading;
 mod npm_sets;
 mod nuget_sets;
 mod pinned_locks;
+mod python_version;
 mod selection;
 mod settings;
 

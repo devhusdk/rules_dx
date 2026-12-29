@@ -14,6 +14,7 @@ load("//d/private/toolchain:pins.bzl", "LDC_RUNTIME_KEY")
 load("//deploy/private/release:inventory.bzl", "crate_name_tag")
 load("//fortran/private/toolchain:pins.bzl", "FLANG_RT")
 load("//ruby/private:portable.bzl", "STRIPPED_KEY")
+load(":fingerprint.bzl", "fingerprint")
 load(":pin.bzl", "pinned_file", "prebuilt_pin_test")
 
 visibility("private")
@@ -111,6 +112,8 @@ _PREBUILT_KINDS = ["cc_import", "haskell_import", "prebuilt_archive_import"]
 
 _TOOLCHAIN_ATTRS = ["macos_sdkroot", "toolchains"]
 
+_PROGRAM_ATTRS = {"_run_binary": "tool"}
+
 def _is_toolchain(kind):
     return kind.endswith("toolchain") or kind.endswith("_tools")
 
@@ -131,7 +134,8 @@ def _sources_aspect_impl(target, ctx):
 
     A rule dep brings its own RecipeSourcesInfo, which leaves out prebuilt imports; only files and output files
     count as the target's own. Toolchains come in through private attributes, toolchains, and the macOS SDK a Rust
-    rule links against through macos_sdkroot. Aspects do not propagate along package_metadata, so its texts come from
+    rule links against through macos_sdkroot. A ready-made program a rule runs, such as the llvm-ar of a
+    toolchain, is a tool and no source; a program the build compiles brings its own sources. Aspects do not propagate along package_metadata, so its texts come from
     PackageMetadataInfo: its source files are the texts of the package's licenses, the rest is generated JSON.
     """
     if ctx.rule.kind in _PREBUILT_KINDS or _is_toolchain(ctx.rule.kind):
@@ -146,6 +150,8 @@ def _sources_aspect_impl(target, ctx):
         value = getattr(ctx.rule.attr, name)
         for dep in value if type(value) == "list" else value.keys() if type(value) == "dict" else [value]:
             if type(dep) != "Target":
+                continue
+            if RecipeSourcesInfo not in dep and _PROGRAM_ATTRS.get(ctx.rule.kind) == name:
                 continue
 
             if RecipeSourcesInfo in dep:
@@ -283,6 +289,15 @@ def recipe_name(tool, key):
 def _exec_platforms(key):
     return [str(Label("//tools/platforms:{}_musl".format(key)))] if PLATFORMS[key]["os"] == "linux" else []
 
+def _fingerprint(recipe, asset, target_compatible_with):
+    fingerprint(
+        name = recipe + "_fingerprint",
+        asset = asset,
+        tags = ["manual"],
+        target = ":" + recipe,
+        target_compatible_with = target_compatible_with,
+    )
+
 def _pin_test(recipe, asset, pin_name, platform, target_compatible_with, key = ""):
     pin = pinned_file(PREBUILT, pin_name, platform)
     prebuilt_pin_test(
@@ -318,10 +333,20 @@ _recipe_set = rule(
     },
 )
 
+def _host_set(name, by_key, suffix):
+    _recipe_set(
+        name = name,
+        recipes = select({
+            ":" + key: {recipe + suffix: tool for recipe, tool in recipes.items()}
+            for key, recipes in sorted(by_key.items())
+        } | {"//conditions:default": {}}),
+        tags = ["manual"],
+    )
+
 def prebuilt_recipes(name):
     """Declares one manual recipe per prebuilt tool or archive and platform it ships for, named <tool>_<key>, and name, the recipes of the host.
 
-    Each recipe also gets <recipe>_pin_test, a prebuilt_pin_test, which fails when prebuilt.json does not pin its file.
+    Each recipe also gets <recipe>_fingerprint, listed for the host in <name>_fingerprints, and <recipe>_pin_test, a prebuilt_pin_test, which fails when prebuilt.json does not pin its file.
 
     Args:
         name: Name of the target that holds the host's recipes.
@@ -361,6 +386,7 @@ def prebuilt_recipes(name):
                 tags = ["manual"],
                 target_compatible_with = platform_constraints(key),
             )
+            _fingerprint(recipe, asset_name(tool, platform), platform_constraints(key))
             _pin_test(
                 recipe = recipe,
                 asset = asset_name(tool, platform),
@@ -391,6 +417,7 @@ def prebuilt_recipes(name):
                 tags = ["manual"],
                 target_compatible_with = platform_constraints(host),
             )
+            _fingerprint(recipe, entry.asset.format(platform = platform), platform_constraints(host))
             _pin_test(
                 recipe = recipe,
                 asset = entry.asset.format(platform = platform),
@@ -402,8 +429,5 @@ def prebuilt_recipes(name):
             by_key.setdefault(host, {})[":" + recipe] = archive
     for key in by_key:
         native.config_setting(name = key, constraint_values = platform_constraints(key))
-    _recipe_set(
-        name = name,
-        recipes = select({":" + key: recipes for key, recipes in sorted(by_key.items())} | {"//conditions:default": {}}),
-        tags = ["manual"],
-    )
+    _host_set(name, by_key, "")
+    _host_set(name + "_fingerprints", by_key, "_fingerprint")

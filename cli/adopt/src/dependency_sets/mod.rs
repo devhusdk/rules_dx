@@ -7,6 +7,7 @@ mod layouts;
 mod lock_files;
 mod members;
 mod npm;
+pub(crate) mod python_version;
 mod selectors;
 mod types;
 mod uv;
@@ -44,6 +45,7 @@ pub(crate) use self::uv::below_uv_workspace;
 pub use self::uv::{
     PythonLeftOut, locked_without_python, python_advice, python_left_out, uv_package_flags,
 };
+pub(crate) use self::uv::requires_python;
 pub use dx_ecosystems::{Ecosystem, SUPPORTED_ECOSYSTEMS};
 
 pub const MODULE_BAZEL: &str = "MODULE.bazel";

@@ -19,7 +19,7 @@ load("//core:rlocation.bzl", "repo_relative_path", "rlocation_path")
 load("//core:wrapper.bzl", "dx_declare_checked", "dx_quality_sources", "dx_with_validations")
 load("//core/modules:platforms.bzl", "PLATFORMS")
 load("//platforms/private:target.bzl", "platforms_kwargs")
-load(":validate.bzl", "MACOS_COMPATIBLE_WITH", "MACOS_SELECTION_COMPATIBLE_WITH", "macos_app_errors", "macos_target")
+load(":validate.bzl", "MACOS_COMPATIBLE_WITH", "macos_app_errors", "macos_target")
 
 visibility(["//apple", "//apple/tests"])
 
@@ -267,7 +267,6 @@ def apple_macos_app(
         srcs = [label_text(src) for src in srcs],
         version = version,
         tags = ["manual"],
-        target_compatible_with = MACOS_SELECTION_COMPATIBLE_WITH,
         testonly = testonly,
         visibility = ["//visibility:private"],
     )

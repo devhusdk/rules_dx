@@ -8,7 +8,6 @@ visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle",
 
 RELEASE_HOSTS = sorted([PLATFORMS[name]["names"]["release"] for name in HOST_PLATFORMS])
 
-_PYTHON_BUNDLE_HOSTS = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]
 
 def _tool(name, source, asset = None, role = "exec", platforms = HOST_PLATFORMS, fallbacks = EMULATED_BY, main_class = "", library = "", jvm_flags = [], prebuilt = False, notice = False, licenses = [], job = "cell"):
     """One TOOLS entry; the asset defaults to dx-<name>-{os}-{cpu}; a prebuilt tool takes its pins from prebuilt.json, every other tool from the version release; notice ships the licence texts of its crates next to it, licenses are the labels of licence texts a release ships once; job is the release job that builds it."""
@@ -28,7 +27,7 @@ def _tool(name, source, asset = None, role = "exec", platforms = HOST_PLATFORMS,
         library = library,
     )
 
-_EXEC_NATIVE_PLATFORMS = ["linux_arm64", "linux_x86_64", "macos_arm64", "macos_x86_64", "windows_x86_64"]
+_EXEC_NATIVE_PLATFORMS = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]
 
 _OCAML = ["linux_arm64", "linux_x86_64", "macos_arm64"]
 
@@ -61,8 +60,8 @@ PYTHON_BUNDLE_TOOLS = {
 }
 
 def _python(name, tool):
-    """The bundles carry wheels for _PYTHON_BUNDLE_HOSTS and for PYTHON_VERSION only, so the asset names both; a consumer gets an unavailable stub elsewhere."""
-    return _tool(name, tool.source, asset = "dx-" + tool.launcher.replace("_", "-") + "-cp" + PYTHON_VERSION.replace(".", "") + "-{os}-{cpu}.tar.gz", platforms = _PYTHON_BUNDLE_HOSTS, fallbacks = {}, job = "python")
+    """The bundles carry wheels for HOST_PLATFORMS and for PYTHON_VERSION only, so the asset names both; a consumer gets an unavailable stub elsewhere."""
+    return _tool(name, tool.source, asset = "dx-" + tool.launcher.replace("_", "-") + "-cp" + PYTHON_VERSION.replace(".", "") + "-{os}-{cpu}.tar.gz", fallbacks = {}, job = "python")
 
 _DOCS_SUBCOMMANDS = {
     "avro_extract": "@rules_dx//tools/docs/avro/extract:avro_extract",
@@ -185,8 +184,6 @@ TOOLS = {
     "weeder": _tool("weeder", "@rules_dx//haskell/private/tools/weeder/bin:source", platforms = _HASKELL, prebuilt = True),
     "tree_sitter": _library("tree_sitter", "tree-sitter.dll", "@jvm_tree_sitter//:tree-sitter.dll"),
     "tree_sitter_pkl": _library("tree_sitter_pkl", "tree-sitter-pkl.dll", "@jvm_tree_sitter_pkl//:tree-sitter-pkl.dll"),
-    "tree_sitter_dylib": _library("tree_sitter", "libtree-sitter.dylib", "@jvm_tree_sitter//:libtree-sitter.dylib", ext = ".so", platforms = ["macos_x86_64"]),
-    "tree_sitter_pkl_dylib": _library("tree_sitter_pkl", "libtree-sitter-pkl.dylib", "@jvm_tree_sitter_pkl//:libtree-sitter-pkl.dylib", ext = ".so", platforms = ["macos_x86_64"]),
     "julia_codegen": _library("julia_codegen", "libjulia-codegen.so", "@rules_dx//julia/private/runtime:libjulia_codegen", ext = ".so", role = "target", platforms = _JULIA),
     "julia_internal": _library("julia_internal", "libjulia-internal.so", "@rules_dx//julia/private/runtime:libjulia_internal", ext = ".so", role = "target", platforms = _JULIA),
     "pcov": _library("pcov", "pcov.so", "@dx_php_pcov//:pcov.so", ext = ".so", role = "target", platforms = ["linux_arm64", "linux_x86_64", "macos_arm64"]),

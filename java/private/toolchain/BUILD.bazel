@@ -111,7 +111,6 @@ alias(
         "linux_arm64": "linux_aarch64",
         "linux_x86_64": "linux",
         "macos_arm64": "macos_aarch64",
-        "macos_x86_64": "macos",
         "windows_x86_64": "win",
     }.items()
 ]

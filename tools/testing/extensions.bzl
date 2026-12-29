@@ -7,7 +7,7 @@ load("//tools/bazelisk:release.bzl", "bazel_release")
 
 visibility("private")
 
-_PLATFORMS = ["darwin-arm64", "darwin-x86_64", "linux-arm64", "linux-x86_64", "windows-arm64", "windows-x86_64"]
+_PLATFORMS = ["darwin-arm64", "linux-arm64", "linux-x86_64", "windows-arm64", "windows-x86_64"]
 
 def _suffix(platform):
     return exe_suffix(platform.startswith("windows-"))

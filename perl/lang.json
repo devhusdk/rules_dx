@@ -80,14 +80,14 @@
 				"name": "macos",
 				"type": "@rules_dx//perl:toolchain_type",
 				"side": "target",
-				"platforms": ["macos_arm64", "macos_x86_64"],
+				"platforms": ["macos_arm64"],
 				"target": "@dx_perl_toolchains//:{perl}"
 			},
 			{
 				"name": "macos",
 				"type": "@rules_dx//perl:exec_toolchain_type",
 				"side": "exec",
-				"platforms": ["macos_arm64", "macos_x86_64"],
+				"platforms": ["macos_arm64"],
 				"target": "@dx_perl_toolchains//:{perl}"
 			},
 			{

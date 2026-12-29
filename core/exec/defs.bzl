@@ -10,7 +10,6 @@ EXEC_CONSTRAINTS = {
     "linux_x86_64": ["@platforms//cpu:x86_64", "@platforms//os:linux"],
     "macos": ["@platforms//os:osx"],
     "macos_arm64": ["@platforms//cpu:aarch64", "@platforms//os:osx"],
-    "macos_x86_64": ["@platforms//cpu:x86_64", "@platforms//os:osx"],
     "windows_arm64": ["@platforms//cpu:aarch64", "@platforms//os:windows"],
     "windows_x86_64": ["@platforms//cpu:x86_64", "@platforms//os:windows"],
 }
@@ -34,8 +33,6 @@ exec_linux_x86_64_flag = toolchain_flag_rule(exec_toolchain_type("linux_x86_64")
 exec_macos_flag = toolchain_flag_rule(exec_toolchain_type("macos"))
 
 exec_macos_arm64_flag = toolchain_flag_rule(exec_toolchain_type("macos_arm64"))
-
-exec_macos_x86_64_flag = toolchain_flag_rule(exec_toolchain_type("macos_x86_64"))
 
 exec_windows_arm64_flag = toolchain_flag_rule(exec_toolchain_type("windows_arm64"))
 

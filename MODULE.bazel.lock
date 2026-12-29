@@ -294,7 +294,7 @@
   "moduleExtensions": {
     "//flutter:extensions.bzl%flutter": {
       "general": {
-        "bzlTransitiveDigest": "9vYDj2VvCr34ZSuVaK1M/qxkGfkbf0Fh7T19pR3xtfc=",
+        "bzlTransitiveDigest": "ci5VcVTz2CK2VIif8/ywOcdqeca6gNO7saaKky951Mc=",
         "usagesDigest": "gTBbyx6z57Nxw0y1IkBcLsRSAGe0WwI/rdp7R/F3iCo=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools",
@@ -307,7 +307,6 @@
           "REPO_MAPPING:,pubspec_reader-linux-arm64 +dart+pubspec_reader-linux-arm64",
           "REPO_MAPPING:,pubspec_reader-linux-x64 +dart+pubspec_reader-linux-x64",
           "REPO_MAPPING:,pubspec_reader-macos-arm64 +dart+pubspec_reader-macos-arm64",
-          "REPO_MAPPING:,pubspec_reader-macos-x64 +dart+pubspec_reader-macos-x64",
           "REPO_MAPPING:,pubspec_reader-windows-arm64 +dart+pubspec_reader-windows-arm64",
           "REPO_MAPPING:,pubspec_reader-windows-x64 +dart+pubspec_reader-windows-x64",
           "REPO_MAPPING:,rules_flutter rules_flutter+",

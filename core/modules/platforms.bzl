@@ -31,5 +31,3 @@ HOST_GLIBC_FLOOR = TABLE["host_glibc"]
 MIN_OS_FLOOR = TABLE["min_os"]
 
 HOST_PLATFORMS = [name for name, row in PLATFORMS.items() if row["host"]]
-
-SUPPORTED_PLATFORMS = [name for name, row in PLATFORMS.items() if row["supported"]]

@@ -187,8 +187,7 @@ editor. rules_dx uses Swift 6.4.2 from swift.org, pinned by sha256. LLDB,
 - **macOS arm64** (13 or newer) needs Xcode installed. The first build downloads
   about 1.6 GB. Tests need a deployment target of macOS 14 or newer. With Xcode
   16, binaries using `Span` need macOS or iOS 26. It also cross-builds for Linux
-  (needs macOS 15, and Foundation macros such as `#Predicate` don't compile). Intel
-  Macs are not supported.
+  (needs macOS 15, and Foundation macros such as `#Predicate` don't compile).
 - **Windows** (x86_64 and arm64) downloads the 2 GB installer and installs nothing
   on the host. Targets link with MSVC, so
   [accept the Build Tools license](https://github.com/devhusdk/rules_dx/blob/main/cc/README.md#msvc).

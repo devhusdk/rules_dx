@@ -32,11 +32,11 @@ def render_config_settings(settings, visibility = None, flag_values = {}):
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)
 
-def render_unsupported_target(labels, name = UNSUPPORTED_TARGET):
+def render_unsupported_target(labels):
     """Returns the target an unsupported platform's branch selects, incompatible everywhere through the labels of unsupported() in //core:cells.bzl, so its dependents are skipped there."""
     return "\n".join([
         "filegroup(",
-        "    name = {},".format(repr(name)),
+        "    name = {},".format(repr(UNSUPPORTED_TARGET)),
         "    target_compatible_with = {},".format(repr(labels)),
         ")",
     ])

@@ -83,7 +83,7 @@ mod tests {
             name: "fail_every_input",
             outcome: Outcome::Rejected,
             says: &[
-                "dx-ci: DX_PLATFORMS names unknown platform 'plan9_x86_64'. Accepted: linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64, windows_arm64.",
+                "dx-ci: DX_PLATFORMS names unknown platform 'plan9_x86_64'. Accepted: linux_x86_64, linux_arm64, macos_arm64, windows_x86_64, windows_arm64.",
                 "dx-ci: DX_INVOCATION_ID='a/b' is not 1 to 40 letters, digits, underscores or hyphens. Give every call in one parent run its own ID, or omit it for a single call.",
                 "dx-ci: DX_FUZZ_TIME='soon' is not a duration such as 90s, 5m or 1h. Omit it for 300s.",
                 "dx-ci: DX_BENCH_MAX_REGRESSION='101' is not a whole percent from 0 to 100. Write a whole number such as 80, or omit it to use 20.",
@@ -146,7 +146,7 @@ mod tests {
             name: "fail_platforms_empty_array",
             outcome: Outcome::Rejected,
             says: &[
-                "dx-ci: DX_PLATFORMS is an empty array. Accepted: linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64, windows_arm64. Omit it to run linux_x86_64.",
+                "dx-ci: DX_PLATFORMS is an empty array. Accepted: linux_x86_64, linux_arm64, macos_arm64, windows_x86_64, windows_arm64. Omit it to run linux_x86_64.",
             ],
         },
         Case {
@@ -154,7 +154,7 @@ mod tests {
             name: "fail_platforms_label_whitespace",
             outcome: Outcome::Rejected,
             says: &[
-                "dx-ci: DX_PLATFORMS names unknown platform ' linux_x86_64 '. Accepted: linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64, windows_arm64.",
+                "dx-ci: DX_PLATFORMS names unknown platform ' linux_x86_64 '. Accepted: linux_x86_64, linux_arm64, macos_arm64, windows_x86_64, windows_arm64.",
             ],
         },
         Case {
@@ -162,7 +162,7 @@ mod tests {
             name: "fail_platforms_malformed_json",
             outcome: Outcome::Rejected,
             says: &[
-                "dx-ci: DX_PLATFORMS is not a JSON array: expected ',' or ']' at position 15. Accepted: linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64, windows_arm64. Omit it to run linux_x86_64.",
+                "dx-ci: DX_PLATFORMS is not a JSON array: expected ',' or ']' at position 15. Accepted: linux_x86_64, linux_arm64, macos_arm64, windows_x86_64, windows_arm64. Omit it to run linux_x86_64.",
             ],
         },
         Case {
@@ -170,7 +170,7 @@ mod tests {
             name: "fail_platforms_number_element",
             outcome: Outcome::Rejected,
             says: &[
-                "dx-ci: DX_PLATFORMS holds a JSON number, not a platform label string. Accepted: linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64, windows_arm64. Omit it to run linux_x86_64.",
+                "dx-ci: DX_PLATFORMS holds a JSON number, not a platform label string. Accepted: linux_x86_64, linux_arm64, macos_arm64, windows_x86_64, windows_arm64. Omit it to run linux_x86_64.",
             ],
         },
         Case {
@@ -178,7 +178,7 @@ mod tests {
             name: "fail_platforms_object",
             outcome: Outcome::Rejected,
             says: &[
-                "dx-ci: DX_PLATFORMS is a JSON object, not an array. Accepted: linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64, windows_arm64. Omit it to run linux_x86_64.",
+                "dx-ci: DX_PLATFORMS is a JSON object, not an array. Accepted: linux_x86_64, linux_arm64, macos_arm64, windows_x86_64, windows_arm64. Omit it to run linux_x86_64.",
             ],
         },
         Case {
@@ -186,7 +186,7 @@ mod tests {
             name: "fail_platforms_string",
             outcome: Outcome::Rejected,
             says: &[
-                "dx-ci: DX_PLATFORMS is a JSON string, not an array. Accepted: linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64, windows_arm64. Omit it to run linux_x86_64.",
+                "dx-ci: DX_PLATFORMS is a JSON string, not an array. Accepted: linux_x86_64, linux_arm64, macos_arm64, windows_x86_64, windows_arm64. Omit it to run linux_x86_64.",
             ],
         },
         Case {
@@ -194,21 +194,21 @@ mod tests {
             name: "fail_platforms_unknown_label",
             outcome: Outcome::Rejected,
             says: &[
-                "dx-ci: DX_PLATFORMS names unknown platform 'linux_ppc64le'. Accepted: linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64, windows_arm64.",
+                "dx-ci: DX_PLATFORMS names unknown platform 'linux_ppc64le'. Accepted: linux_x86_64, linux_arm64, macos_arm64, windows_x86_64, windows_arm64.",
             ],
         },
         Case {
             input: &[(
                 "DX_PLATFORMS",
-                r#"["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]"#,
+                r#"["linux_x86_64","linux_arm64","macos_arm64","windows_x86_64","windows_arm64"]"#,
             )],
             name: "pass_all_platforms",
             outcome: Outcome::Accepted {
-                platforms: r#"["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]"#,
+                platforms: r#"["linux_x86_64","linux_arm64","macos_arm64","windows_x86_64","windows_arm64"]"#,
                 suffix: "",
             },
             says: &[
-                r#"DX_PLATFORMS ["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]"#,
+                r#"DX_PLATFORMS ["linux_x86_64","linux_arm64","macos_arm64","windows_x86_64","windows_arm64"]"#,
                 "checks check,test,build",
                 "DX_INVOCATION_ID (none)",
                 "DX_BENCH_MAX_REGRESSION (none)",
@@ -776,7 +776,7 @@ mod tests {
             )]
         );
         assert_eq!(
-            host_drift(&workflows, &actionlint.replace("macos-15-intel", "x")),
+            host_drift(&workflows, &actionlint.replace("macos-15", "x")),
             [format!("{ACTIONLINT_CONFIG} labels miss a runner")]
         );
     }

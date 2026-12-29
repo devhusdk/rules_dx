@@ -200,7 +200,6 @@ pub struct Facts {
     #[serde(default)]
     pub tool_not_applicable: ToolNotApplicable,
     #[serde(default)]
-    pub unsupported_hosts: BTreeMap<String, String>,
 }
 
 pub trait Source {

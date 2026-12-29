@@ -1063,21 +1063,21 @@ _resolved_stub_test = target_test(_resolved_stub_impl)
 def unsupported_platform_analysis_tests(name):
     """Instantiates the forced unsupported platform analysis test as one suite; the tests on a real foreign exec platform run under --//config:cross_tests only."""
     _haskell_subject(
-        name = name + "_hlint_macos_subject",
+        name = name + "_hlint_windows_arm64_subject",
         config = UNSUPPORTED_PLATFORM_CONFIG,
         tags = ["manual"],
         target = "//core/quality/testdata/haskell_owned:clean",
         testonly = True,
     )
     _unsupported_platform_test(
-        name = name + "_hlint_macos",
+        name = name + "_hlint_windows_arm64",
         size = "small",
         target_compatible_with = cross_tests_compatible_with(),
-        target_under_test = name + "_hlint_macos_subject",
+        target_under_test = name + "_hlint_windows_arm64_subject",
     )
     _marked_tool_subject(
         name = name + "_zanuda_tool_subject",
-        platform = str(Label("//tools/platforms:macos_x86_64")),
+        platform = str(Label("//tools/platforms:linux_riscv64")),
         tags = ["manual"],
         target = "//ocaml/private/quality:zanuda_tool",
         testonly = True,
@@ -1089,7 +1089,7 @@ def unsupported_platform_analysis_tests(name):
     )
     _marked_tool_subject(
         name = name + "_swift_format_tool_subject",
-        platform = str(Label("//tools/platforms:macos_x86_64")),
+        platform = str(Label("//tools/platforms:linux_riscv64")),
         tags = ["manual"],
         target = "//swift/private/tools:swift_format",
         testonly = True,
@@ -1124,4 +1124,4 @@ def unsupported_platform_analysis_tests(name):
         target_compatible_with = cross_tests_compatible_with(),
         target_under_test = "//core/quality/testdata:zanuda_windows_x86_64_tool",
     )
-    native.test_suite(name = name, tests = [name + "_hlint_macos", name + "_resolved_stub", name + "_zanuda_tool", name + "_swift_format_tool", name + "_zanuda_windows", name + "_zanuda_windows_coverage"])
+    native.test_suite(name = name, tests = [name + "_hlint_windows_arm64", name + "_resolved_stub", name + "_zanuda_tool", name + "_swift_format_tool", name + "_zanuda_windows", name + "_zanuda_windows_coverage"])

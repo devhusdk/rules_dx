@@ -193,7 +193,7 @@ mod tests {
         }
     }
 
-    const FORMATS: &str = "case \"$2\" in\n  *linux-x86_64) echo 'ELF 64-bit LSB executable, x86-64, statically linked' ;;\n  *linux-arm64) echo 'ELF 64-bit LSB executable, ARM aarch64, statically linked' ;;\n  *macos-arm64) echo 'Mach-O 64-bit arm64 executable' ;;\n  *macos-x86_64) echo 'Mach-O 64-bit x86_64 executable' ;;\n  *windows-x86_64) echo 'PE32+ executable (console) x86-64, for MS Windows' ;;\n  *windows-arm64) echo 'PE32+ executable (console) Aarch64, for MS Windows' ;;\nesac\n";
+    const FORMATS: &str = "case \"$2\" in\n  *linux-x86_64) echo 'ELF 64-bit LSB executable, x86-64, statically linked' ;;\n  *linux-arm64) echo 'ELF 64-bit LSB executable, ARM aarch64, statically linked' ;;\n  *macos-arm64) echo 'Mach-O 64-bit arm64 executable' ;;\n  *windows-x86_64) echo 'PE32+ executable (console) x86-64, for MS Windows' ;;\n  *windows-arm64) echo 'PE32+ executable (console) Aarch64, for MS Windows' ;;\nesac\n";
 
     fn go(formats: &str) -> Harness {
         let harness = Harness::new("go", "echo \"${target##*:}\"");
@@ -201,7 +201,6 @@ mod tests {
             "linux_x86_64",
             "linux_arm64",
             "macos_arm64",
-            "macos_x86_64",
             "windows_x86_64",
             "windows_arm64",
         ] {

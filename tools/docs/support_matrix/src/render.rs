@@ -105,13 +105,7 @@ fn language_table(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> 
     let rows: Vec<Vec<String>> = rows_in(facts, "languages")
         .into_iter()
         .map(|row| {
-            let mut gaps = not_supported_on(facts, platforms, row);
-            gaps.extend(
-                facts
-                    .unsupported_hosts
-                    .iter()
-                    .map(|(host, reason)| (reason.clone(), vec![host.clone()])),
-            );
+            let gaps = not_supported_on(facts, platforms, row);
             let dependencies = facts.dependencies.get(&row.name).cloned();
             let macro_cell = |macros: &BTreeMap<String, String>, column: &str| {
                 macros
@@ -380,9 +374,8 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
     );
     writeln!(
         out,
-        "rules_dx supports these platforms: {}.{}\n",
-        ids.join(", "),
-        unsupported_hosts(facts)
+        "rules_dx supports these platforms: {}.\n",
+        ids.join(", ")
     )
     .unwrap_or_default();
     out.push_str("## How to read the tables\n\n");
@@ -450,14 +443,6 @@ fn host_glibc_exceptions(facts: &Facts) -> String {
     out
 }
 
-fn unsupported_hosts(facts: &Facts) -> String {
-    let mut out = String::new();
-    for (host, reason) in &facts.unsupported_hosts {
-        write!(out, " No language supports `{host}` (reason: {reason}).").unwrap_or_default();
-    }
-    out
-}
-
 fn not_applicable_section(facts: &Facts) -> String {
     let mut out = String::new();
     for (capability, families) in &facts.not_applicable {
@@ -520,7 +505,6 @@ mod tests {
       "not_applicable": {"typecheck": {"yaml": "data format"}},
       "platform_not_applicable": {"go": {"macos_arm64": "no toolchain"}},
       "target_platforms": {"ios_arm64": "go", "web_wasm32": "core"},
-      "unsupported_hosts": {"macos_x86_64": "unknown"},
       "not_languages": []
     }"#;
 
@@ -553,7 +537,7 @@ mod tests {
         assert_eq!(page, render(&facts, &platforms));
         assert!(page.is_ascii());
         assert!(
-            page.contains("| [Go](languages/go.md) | `macos_arm64`: no toolchain; `macos_x86_64`: unknown | none | `go_bench` | none: no fuzzer ([#7](https://github.com/devhusdk/rules_dx/issues/7)) |\n"),
+            page.contains("| [Go](languages/go.md) | `macos_arm64`: no toolchain | none | `go_bench` | none: no fuzzer ([#7](https://github.com/devhusdk/rules_dx/issues/7)) |\n"),
             "{page}"
         );
         assert!(
@@ -570,7 +554,6 @@ mod tests {
             page.contains("| Go fuzzing | `macos_arm64`: no fuzz driver |\n"),
             "{page}"
         );
-        assert!(page.contains("`macos_x86_64` (reason: unknown)"), "{page}");
         assert!(page.contains("glibc 2.17 or newer"), "{page}");
         assert!(
             page.contains(

@@ -30,16 +30,6 @@
       ],
       "version": "2.34.0"
     },
-    "conan_macos_x86_64": {
-      "cpu": "x86_64",
-      "exe": "bin/conan",
-      "os": "macos",
-      "sha256": "9884e36f3aff37d69932a8e5b1dfc19737c684862049604eb419ec71203f2abb",
-      "urls": [
-        "https://github.com/conan-io/conan/releases/download/2.34.0/conan-2.34.0-macos-x86_64.tgz"
-      ],
-      "version": "2.34.0"
-    },
     "conan_windows_arm64": {
       "cpu": "aarch64",
       "exe": "conan.exe",
@@ -93,17 +83,6 @@
       ],
       "version": "2.106.0"
     },
-    "gh_macos_x86_64": {
-      "cpu": "x86_64",
-      "exe": "bin/gh",
-      "os": "macos",
-      "sha256": "f43a04a5ffe0717e2e39d7591cbc50db24c6c38d09d0ea4998be27cd197758e3",
-      "strip_prefix": "gh_2.106.0_macOS_amd64",
-      "urls": [
-        "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_macOS_amd64.zip"
-      ],
-      "version": "2.106.0"
-    },
     "gh_windows_arm64": {
       "cpu": "aarch64",
       "exe": "bin/gh.exe",
@@ -142,13 +121,6 @@
       "sha256": "fefbb37d38ab236eb467d01ae231354e87bdeca49556fab0a3799d75de1900c5",
       "urls": [
         "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Darwin_arm64.tar.gz"
-      ],
-      "version": "2.49.2"
-    },
-    "nfpm_macos_x86_64": {
-      "sha256": "9d1da4552d61985a234904fb09323b0df334392e439f5957e3bff85408e71d1e",
-      "urls": [
-        "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Darwin_x86_64.tar.gz"
       ],
       "version": "2.49.2"
     },
@@ -202,19 +174,6 @@
       "type": "file",
       "urls": [
         "https://github.com/ocaml/opam/releases/download/2.6.1/opam-2.6.1-arm64-macos"
-      ],
-      "version": "2.6.1"
-    },
-    "opam_macos_x86_64": {
-      "cpu": "x86_64",
-      "exe": "opam",
-      "executable": true,
-      "os": "macos",
-      "path": "opam",
-      "sha256": "c5bb19c813ae9a4317b5ff2845ba52a51c96648c08faa0ecc14900fb61b198c7",
-      "type": "file",
-      "urls": [
-        "https://github.com/ocaml/opam/releases/download/2.6.1/opam-2.6.1-x86_64-macos"
       ],
       "version": "2.6.1"
     },

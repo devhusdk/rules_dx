@@ -99,7 +99,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(inputs.platforms) }}
-    runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || matrix.platform == 'macos_arm64' && 'macos-15' || matrix.platform == 'macos_x86_64' && 'macos-15-intel' || matrix.platform == 'windows_x86_64' && 'windows-latest' || matrix.platform == 'windows_arm64' && 'windows-11-arm' || 'ubuntu-latest' }}
+    runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || matrix.platform == 'macos_arm64' && 'macos-15' || matrix.platform == 'windows_x86_64' && 'windows-latest' || matrix.platform == 'windows_arm64' && 'windows-11-arm' || 'ubuntu-latest' }}
     env:
       BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
@@ -109,7 +109,6 @@ jobs:
       linux_arm64: ${{ steps.result.outputs.linux_arm64 }}
       linux_x86_64: ${{ steps.result.outputs.linux_x86_64 }}
       macos_arm64: ${{ steps.result.outputs.macos_arm64 }}
-      macos_x86_64: ${{ steps.result.outputs.macos_x86_64 }}
       windows_arm64: ${{ steps.result.outputs.windows_arm64 }}
       windows_x86_64: ${{ steps.result.outputs.windows_x86_64 }}
     steps:
@@ -251,6 +250,6 @@ jobs:
           DX_TASK: ${{ inputs.task }}
           DX_PLATFORMS: ${{ join(fromJSON(inputs.platforms), ' ') }}
           DX_RESULTS: >-
-            ${{ needs.evidence.outputs.linux_arm64 }} ${{ needs.evidence.outputs.linux_x86_64 }} ${{ needs.evidence.outputs.macos_arm64 }} ${{ needs.evidence.outputs.macos_x86_64 }} ${{ needs.evidence.outputs.windows_arm64 }} ${{ needs.evidence.outputs.windows_x86_64 }}
+            ${{ needs.evidence.outputs.linux_arm64 }} ${{ needs.evidence.outputs.linux_x86_64 }} ${{ needs.evidence.outputs.macos_arm64 }} ${{ needs.evidence.outputs.windows_arm64 }} ${{ needs.evidence.outputs.windows_x86_64 }}
           DX_STATUS_SUFFIX: ${{ inputs.windows_symlinks == 'off' && '/windows-symlinks-off' || '' }}
         run: bash tools/ci/evidence/post_status.sh final

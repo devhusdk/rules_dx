@@ -206,8 +206,39 @@ pub(crate) fn write_secure_file(
     Ok(path)
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct PackageFile {
+    pub(crate) file: PathBuf,
+    pub(crate) runfiles_path: PathBuf,
+}
+
+impl PackageFile {
+    pub(crate) fn at(rloc: &str, file: PathBuf) -> Self {
+        Self {
+            file,
+            runfiles_path: PathBuf::from(rloc),
+        }
+    }
+}
+
+impl From<PathBuf> for PackageFile {
+    fn from(file: PathBuf) -> Self {
+        let mut parts = file.components();
+        let generated = parts.next() == Some(Component::Normal("bazel-out".as_ref()));
+        let runfiles_path = if generated {
+            parts.skip(2).collect()
+        } else {
+            file.clone()
+        };
+        Self {
+            file,
+            runfiles_path,
+        }
+    }
+}
+
 pub(crate) fn package_relative_paths(
-    crate_files: &[PathBuf],
+    crate_files: &[PackageFile],
     manifest_name: &str,
     label: &str,
 ) -> io::Result<Vec<(PathBuf, String)>> {
@@ -217,6 +248,7 @@ pub(crate) fn package_relative_paths(
     }
     let mut manifests: Vec<&PathBuf> = crate_files
         .iter()
+        .map(|src| &src.runfiles_path)
         .filter(|src| src.file_name().and_then(|name| name.to_str()) == Some(manifest_name))
         .collect();
     manifests.sort_by_key(|src| src.components().count());
@@ -236,7 +268,8 @@ pub(crate) fn package_relative_paths(
     }
     let root = first.parent().unwrap_or_else(|| Path::new(""));
     let mut mapped: Vec<(PathBuf, String)> = Vec::new();
-    for src in crate_files {
+    for package_file in crate_files {
+        let src = &package_file.runfiles_path;
         let rel = src.strip_prefix(root).map_err(|error| {
             bad(format!(
                 "{label}: '{}' is outside the package root '{}': {error}",
@@ -268,7 +301,7 @@ pub(crate) fn package_relative_paths(
                 src.display()
             )));
         }
-        mapped.push((src.clone(), parts.join("/")));
+        mapped.push((package_file.file.clone(), parts.join("/")));
     }
     mapped.sort_by(|left, right| left.1.cmp(&right.1));
     for pair in mapped.windows(2) {
@@ -322,6 +355,7 @@ pub(crate) fn which_on_path(env: &Env, tool: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::run::DeployRun;
     use crate::test_support::*;
 
     #[test]
@@ -635,6 +669,38 @@ mod tests {
         let error = resolve_runfile(&env, "_main/pkg/absent.bin").expect_err("missing key");
         assert_eq!(error.kind(), io::ErrorKind::NotFound);
         assert!(error.to_string().contains("_main/pkg/absent.bin"));
+    }
+
+    #[test]
+    fn package_root_spans_source_and_generated_files_of_a_manifest() {
+        let scratch = scratch_dir();
+        let source = dx_testing::write_at(scratch.path(), "workspace/pkg/README.md", "read me");
+        let generated =
+            dx_testing::write_at(scratch.path(), "bazel-out/bin/pkg/galaxy.yml", "name: demo");
+        let manifest = dx_testing::write_at(
+            scratch.path(),
+            "MANIFEST",
+            format!(
+                "_main/pkg/README.md {}\n_main/pkg/galaxy.yml {}\n",
+                source.display(),
+                generated.display()
+            ),
+        );
+        let env = env_of(&[("RUNFILES_MANIFEST_FILE", &manifest)]);
+        let run = DeployRun::new(env, "demo", scratch.path().join("out"));
+        let files = run
+            .package_files(&[
+                "_main/pkg/README.md".to_owned(),
+                "_main/pkg/galaxy.yml".to_owned(),
+            ])
+            .expect("both files resolve");
+        assert_eq!(
+            package_relative_paths(&files, "galaxy.yml", "demo").expect("one package root"),
+            [
+                (source, "README.md".to_owned()),
+                (generated, "galaxy.yml".to_owned()),
+            ]
+        );
     }
 
     #[test]

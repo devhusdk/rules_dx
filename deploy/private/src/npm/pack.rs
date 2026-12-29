@@ -4,7 +4,7 @@ use super::policy::{npm_access_error, npm_provenance_error};
 use crate::Env;
 use crate::archive::{LISTING_LIMITS, archive_read_member, basename, tar_archive};
 use crate::config::stderr_line;
-use crate::stage::{package_relative_paths, resolve_runfile};
+use crate::stage::{PackageFile, package_relative_paths, resolve_runfile};
 use alloc::collections::BTreeMap;
 use dx_os_sys_core::fs::is_executable;
 use std::fs;
@@ -25,7 +25,8 @@ pub(super) struct NpmFeed {
 }
 
 pub(crate) fn npm_package_paths(srcs: &[PathBuf]) -> io::Result<Vec<(PathBuf, String)>> {
-    package_relative_paths(srcs, manifest_name(), "npm pack")
+    let files: Vec<PackageFile> = srcs.iter().cloned().map(PackageFile::from).collect();
+    package_relative_paths(&files, manifest_name(), "npm pack")
 }
 
 pub(crate) fn npm_tar_members(tgz_path: &Path) -> io::Result<Vec<String>> {

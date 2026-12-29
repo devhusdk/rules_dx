@@ -12,6 +12,7 @@ const READERS: &[&str] = &[
     "avro_tools",
     "biome",
     "buf",
+    "capnp",
     "cfn_lint",
     "cue",
     "eslint",
@@ -27,7 +28,7 @@ const READERS: &[&str] = &[
     "ty",
 ];
 
-const RESOLVE_READERS: &[&str] = &["avro_tools", "buf", "qmllint"];
+const RESOLVE_READERS: &[&str] = &["avro_tools", "buf", "capnp", "qmllint"];
 
 pub(super) struct Facts {
     pub documents: Vec<String>,

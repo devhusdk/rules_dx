@@ -682,7 +682,18 @@ func existingRules(args language.GenerateArgs) []*rule.Rule {
 	return append(rules, args.OtherGen...)
 }
 
+func generatedOpts(_ language.GenerateArgs, r *rule.Rule, _ build.Expr) bool {
+	opts := r.AttrStrings("opts")
+	for i := 0; i < len(opts); i += 2 {
+		if opts[i] != "-open" || i+1 == len(opts) {
+			return false
+		}
+	}
+	return len(opts) > 0
+}
+
 func init() {
+	common.JudgeWrittenAttr("opts", []string{ModuleKind}, generatedOpts)
 	common.RegisterLanguage(NewLanguage)
 	common.RegisterReexport("ocaml_library", "manifest")
 }

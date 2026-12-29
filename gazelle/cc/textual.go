@@ -70,7 +70,9 @@ func expandTextual(args language.GenerateArgs, parsed lexCache, content []byte) 
 				if ok {
 					if !seen[file] {
 						seen[file] = true
-						if nested, err := os.ReadFile(filepath.Join(args.Dir, file)); err == nil {
+						if nested, err := common.ReadSource(filepath.Join(args.Dir, file)); err != nil {
+							common.ReportUnread(languageName, args.Rel, file, err)
+						} else {
 							visit(nested, path.Dir(file))
 						}
 					}

@@ -124,7 +124,7 @@ rust_test(
         "LIBRARY": "$(rootpaths :probe_upstream)",
     },
     tags = ["no-coverage"],
-    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    target_compatible_with = ["@platforms//os:linux"] + HASKELL_COMPATIBLE_WITH,
     deps = [
         "//tools/testing:dx_testing",
         "//tools/testing:dx_testing_artifacts",

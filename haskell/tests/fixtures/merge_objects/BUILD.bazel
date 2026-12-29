@@ -5,7 +5,7 @@ load("@rules_haskell//haskell:private/cc_wrapper.bzl", "cc_wrapper")
 
 package(default_testonly = True)
 
-_LINUX = []
+_LINUX = ["@platforms//os:linux"]
 
 _TARGET = "arm64-apple-macosx"
 

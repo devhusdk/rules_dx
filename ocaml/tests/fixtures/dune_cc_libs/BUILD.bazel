@@ -53,6 +53,7 @@ rebuilt_identical_test(
         "cc",
         "coreutils",
     ],
+    target_compatible_with = ["@platforms//os:linux"],
     targets = [":scale"],
 )
 

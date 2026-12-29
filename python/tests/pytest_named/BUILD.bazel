@@ -57,6 +57,29 @@ dx_conformance_fail_test(
     text = "Pytest exit code: 5",
 )
 
+python_test(
+    name = "skipped_and_empty_subject_test",
+    srcs = [
+        "test_empty.py",
+        "test_skipped_module.py",
+    ],
+    dep_group = "hello",
+    imports = ["."],
+    tags = ["manual"],
+    deps = [
+        ":conftest",
+        "@dx_pypi_fixtures//coverage",
+        "@dx_pypi_fixtures//pytest",
+        "@dx_pypi_fixtures//pytest_benchmark",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "skipped_and_empty_test",
+    subject = ":skipped_and_empty_subject_test",
+    text = "Pytest exit code: 5",
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

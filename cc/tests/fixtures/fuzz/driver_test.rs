@@ -20,4 +20,22 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn fails_on_an_input_it_cannot_read_or_a_run_count_it_cannot_parse() {
+        let directory = std::env::var("TEST_TMPDIR").expect("TEST_TMPDIR");
+        let missing = format!("{directory}/no-such-crash");
+        for (argument, message) in [
+            (missing.as_str(), "cannot read"),
+            ("-runs=-1", "is not a run count"),
+            ("-runs=many", "is not a run count"),
+        ] {
+            let refused = Command::new(dx_testing::env_file("DRIVEN"))
+                .arg(argument)
+                .run_output()
+                .expect("driver starts");
+            assert_eq!(refused.status.code(), Some(1), "{argument}");
+            assert!(stderr(&refused).contains(message), "{argument}");
+        }
+    }
 }

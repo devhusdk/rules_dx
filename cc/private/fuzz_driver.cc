@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <ios>
+#include <iostream>
 #include <iterator>
 #include <string>
 #include <string_view>
@@ -28,19 +29,31 @@ constexpr uint32_t kMultiplier = 1664525U;
 constexpr uint32_t kIncrement = 1013904223U;
 constexpr unsigned kTopByteShift = 24U;
 
+auto parse_runs(const std::string &text, long &runs) -> bool {
+  char *end = nullptr;
+  runs = std::strtol(text.c_str(), &end, kDecimalBase);
+  return !text.empty() && *end == '\0' && runs >= 0;
+}
+
 auto run(const std::vector<std::string> &args) -> int {
   long runs = 0;
   bool ran_file = false;
   for (const std::string &arg : args) {
     if (arg.rfind(kRunsFlag, 0) == 0) {
-      runs = std::strtol(arg.substr(kRunsFlag.size()).c_str(), nullptr,
-                         kDecimalBase);
+      if (!parse_runs(arg.substr(kRunsFlag.size()), runs)) {
+        std::cerr << "fuzz_driver: " << arg << " is not a run count\n";
+        return 1;
+      }
     } else if (arg.rfind(kTimeFlag, 0) == 0 ||
                std::filesystem::is_directory(arg)) {
       (void)std::fputs(kCannotFuzz, stderr);
       return 1;
     } else if (arg.rfind('-', 0) != 0) {
       std::ifstream stream(arg, std::ios::binary);
+      if (!stream) {
+        std::cerr << "fuzz_driver: cannot read " << arg << '\n';
+        return 1;
+      }
       const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(stream)),
                                        std::istreambuf_iterator<char>());
       LLVMFuzzerTestOneInput(bytes.data(), bytes.size());

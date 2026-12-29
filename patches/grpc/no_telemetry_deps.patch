@@ -1,4 +1,4 @@
-Upstream: none
+Upstream: none (rules_dx only: it drops modules for grpc targets that rules_dx never builds)
 Why: rules_dx builds grpc's C++ library and protoc plugins, never its OpenCensus, OpenTelemetry or OpenSSL targets, so their modules stay out of the module graph and out of the security audit
 --- a/MODULE.bazel
 +++ b/MODULE.bazel

@@ -26,6 +26,7 @@ python_test(
     name = "version_test",
     srcs = ["version_test.py"],
     runner = "plain",
+    dep_group = "python-version-consumer",
     deps = ["@pypi//pyyaml"],
 )
 "#;
@@ -47,7 +48,12 @@ assert yaml.__with_libyaml__, yaml.__file__
         case.write("version_test.py", VERSION_TEST);
         let include = write_user_patches(case.root()).expect("user patches");
         assert!(!include.is_empty(), "no patches written");
-        let run = case.bazel(&["test", "--test_output=errors", "//:version_test"]);
+        let run = case.bazel(&[
+            "test",
+            "--test_output=errors",
+            "--strategy=WhlInstall=sandboxed,local",
+            "//:version_test",
+        ]);
         assert!(run.status.success(), "{}", run.combined());
     }
 }

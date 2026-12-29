@@ -304,23 +304,6 @@
 				"reason": "t/mojo/promise_async_await.t is skipped without the optional module Test::Future::AsyncAwait::Awaitable, which Makefile.PL does not declare"
 			}
 		],
-		"expect_failed_tests": [
-			{
-				"target": "//:mojolicious_static_lite_app_test",
-				"case": "mojolicious_static_lite_app_test",
-				"reason": "the app finds the scripts and styles in t/mojolicious/public/assets by path, and they belong to packages of their own"
-			},
-			{
-				"target": "//:mojolicious_static_prefix_lite_app_test",
-				"case": "mojolicious_static_prefix_lite_app_test",
-				"reason": "the app finds the scripts and styles in t/mojolicious/public/assets by path, and they belong to packages of their own"
-			},
-			{
-				"target": "//:mojolicious_tag_helper_lite_app_test",
-				"case": "mojolicious_tag_helper_lite_app_test",
-				"reason": "the app finds the scripts and styles in t/mojolicious/public/assets by path, and they belong to packages of their own"
-			}
-		],
 		"expect_findings": {
 			"tools": [
 				"actionlint",

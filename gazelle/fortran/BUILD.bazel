@@ -13,6 +13,7 @@ go_library(
         "naming.go",
         "parser.go",
         "project.go",
+        "roots.go",
     ],
     importpath = "github.com/devhusdk/rules_dx/gazelle/fortran",
     visibility = [

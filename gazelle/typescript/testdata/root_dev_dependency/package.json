@@ -1,0 +1,8 @@
+{
+	"name": "root",
+	"private": true,
+	"devDependencies": {
+		"chalk": "5.3.0",
+		"is-odd": "3.0.1"
+	}
+}

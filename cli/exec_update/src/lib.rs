@@ -3,6 +3,7 @@ mod chosen;
 mod dep_edit;
 mod github;
 mod guard;
+mod npm_peers;
 mod package_edit;
 mod patch_drop;
 mod staged;

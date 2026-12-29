@@ -79,7 +79,16 @@ impl<'path> Root<'path> {
     }
 
     fn spellings(self) -> Vec<(String, String)> {
-        let [raw, json, slashes, fwd, fwd_slashes, uri, fwd_uri] = self.tokens();
+        let [
+            raw,
+            json,
+            slashes,
+            fwd,
+            fwd_slashes,
+            uri,
+            fwd_uri,
+            json_twice,
+        ] = self.tokens();
         let mut plain = vec![self.path.to_owned()];
         let forward = self.path.replace('\\', "/");
         if forward != self.path {
@@ -124,13 +133,14 @@ impl<'path> Root<'path> {
             });
             out.push((path, plain_token.clone()));
             out.extend(uri_forms.into_iter().flatten());
+            out.push((json_escaped(&json_form), json_twice.clone()));
             out.push((json_form, json.clone()));
             out.push((slash_form, slash_token.clone()));
         }
         out
     }
 
-    fn tokens(self) -> [String; 7] {
+    fn tokens(self) -> [String; 8] {
         [
             format!("${{{}}}", self.name),
             format!("${{{}_json}}", self.name),
@@ -139,6 +149,7 @@ impl<'path> Root<'path> {
             format!("${{{}_fwd_json_slashes}}", self.name),
             format!("${{{}_uri}}", self.name),
             format!("${{{}_fwd_uri}}", self.name),
+            format!("${{{}_json_json}}", self.name),
         ]
     }
 }
@@ -289,7 +300,16 @@ const fn ends_root(next: u8) -> bool {
 #[must_use]
 pub fn detokenized(bytes: &[u8], roots: &[Root<'_>]) -> Vec<u8> {
     roots.iter().fold(bytes.to_vec(), |text, root| {
-        let [raw, json, slashes, fwd, fwd_slashes, uri, fwd_uri] = root.tokens();
+        let [
+            raw,
+            json,
+            slashes,
+            fwd,
+            fwd_slashes,
+            uri,
+            fwd_uri,
+            json_twice,
+        ] = root.tokens();
         let forward = root.path.replace('\\', "/");
         let uri_restored = replaced(&text, &uri, &percent_encoded(&forward, uri_safe));
         let fwd_uri_restored = replaced(
@@ -300,7 +320,12 @@ pub fn detokenized(bytes: &[u8], roots: &[Root<'_>]) -> Vec<u8> {
         let forward_slashed = replaced(&fwd_uri_restored, &fwd_slashes, &slash_escaped(&forward));
         let slash_restored = replaced(&forward_slashed, &slashes, &slash_escaped(root.path));
         let json_restored = replaced(&slash_restored, &json, &json_escaped(root.path));
-        let forward_restored = replaced(&json_restored, &fwd, &forward);
+        let json_twice_restored = replaced(
+            &json_restored,
+            &json_twice,
+            &json_escaped(&json_escaped(root.path)),
+        );
+        let forward_restored = replaced(&json_twice_restored, &fwd, &forward);
         replaced(&forward_restored, &raw, root.path)
     })
 }

@@ -25,7 +25,10 @@ php_phar_tool(
 
 php_phar_tool(
     name = "phpstan",
-    ini = {"memory_limit": "2G"},
+    ini = {
+        "memory_limit": "2G",
+        "register_argc_argv": "1",
+    },
     phar = "@dx_phpstan//:phpstan.phar",
     target_compatible_with = PHP_COMPATIBLE_WITH,
 )

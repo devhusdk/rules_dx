@@ -179,18 +179,20 @@ def _native_fields(ctx, cc, features, mode, compiler_env):
         separator = path_list_separator(windows)
         assembler = msvc_assembler(ctx.files.msvc_host_tools)
         objcopy = find_basename(ctx.files.msvc_host_tools, "llvm-objcopy.exe")
+        zstd = ctx.actions.declare_file(ctx.label.name + "_lib/zstd.lib")
+        ctx.actions.symlink(output = zstd, target_file = ctx.file.msvc_zstd)
         env = compiler_env | msvc_env(
             assembler = assembler[0].path if assembler else "",
             linker = find_basename(cc.all_files.to_list(), "lld-link.exe").path,
             objcopy = objcopy.path,
             path = separator.join([drivers[0].dirname, ctx.file.compiler.dirname]),
-            lib = separator.join([link_env.get("LIB", ""), msvc_runtime_path(ctx.attr.msvc_runtime)]),
+            lib = separator.join([zstd.dirname, link_env.get("LIB", ""), msvc_runtime_path(ctx.attr.msvc_runtime)]),
         )
         return {
             "cc_link_env_vars": env,
             "module_compile_env": _compile_env(cc, env),
             "module_compile_opts": mode.native,
-            "native_files": depset(drivers + assembler + [objcopy] + ctx.files.msvc_runtime, transitive = [cc.all_files]),
+            "native_files": depset(drivers + assembler + [objcopy, zstd] + ctx.files.msvc_runtime, transitive = [cc.all_files]),
             "target": "sys",
         }
     env = compiler_env | {"DX_OCAML_AS_CLANG_DEBUG_PREFIX_MAP": "1"} | native_cc_env(
@@ -261,6 +263,7 @@ dx_ocaml_toolchain = rule(
         "native": attr.bool(default = False, doc = "Whether ocamlopt assembles and links with the C toolchain."),
         "msvc_host_tools": attr.label_list(allow_files = True, cfg = "exec", doc = "The MSVC host tools, whose ml64.exe assembles what ocamlopt writes on Windows, and llvm-objcopy.exe."),
         "msvc_runtime": attr.label(providers = [DirectoryInfo], doc = "The import libraries of the DLL CRT, which OCaml's runtime links on Windows."),
+        "msvc_zstd": attr.label(allow_single_file = [".lib"], doc = "The static zstd library, which the compiler library links by the name zstd.lib on Windows."),
         "runtime_libs": attr.label_list(allow_files = True, default = [], doc = "Shared libraries and the bytecode runtime the compiler and the lexer generator load; every action that runs one stages them."),
         "_dx": attr.label(default = Label("@dx_prebuilt//dx:ocaml_dune"), executable = True, cfg = "exec"),
         "_macos": attr.label(default = Label("@platforms//os:macos")),
@@ -334,6 +337,7 @@ def dx_ocaml_dist(name, emitters, licenses, version_file, windows = False):
             link_stdlib = ":" + emitter + "_link_stdlib",
             msvc_host_tools = [Label("//ocaml/private/toolchain:msvc_host_tools")] if windows and emitter == "sys" else [],
             msvc_runtime = Label("//ocaml/private/toolchain:msvc_runtime") if windows and emitter == "sys" else None,
+            msvc_zstd = "lib/zstd_static.lib" if windows and emitter == "sys" else None,
             native = emitter == "sys",
             ocamllex = dist_program("ocamllex", compiled, windows),
             runtime_libs = [":runtime_libs"],

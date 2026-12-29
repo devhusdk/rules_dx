@@ -1,6 +1,6 @@
 use core::ops::Range;
 use dx_manifest::{Dependency, Error, Format, Manifest, New, keep_operator};
-use dx_manifest_code::{Change, Editor, Item, Quote, Reader, Syntax, checked};
+use dx_manifest_code::{Change, Editor, Enclosure, Item, Quote, Reader, Syntax, checked};
 
 #[cfg(test)]
 mod tests;
@@ -68,8 +68,7 @@ pub struct Module {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Block {
     pub phase: Option<String>,
-    pub head: Range<usize>,
-    pub last: Option<Range<usize>>,
+    pub enclosure: Enclosure,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -93,7 +92,7 @@ const KEYWORDS: &[(&str, Need, &str)] = &[
 pub fn parse(text: &str) -> Result<Contents, Error> {
     let mut reader = Reader::new(&SYNTAX, text)?;
     let mut contents = Contents::default();
-    let _last = statements(&mut reader, &mut contents, &Scope::default())?;
+    let _spans = statements(&mut reader, &mut contents, &Scope::default())?;
     if reader.done() {
         Ok(contents)
     } else {
@@ -105,8 +104,8 @@ fn statements(
     reader: &mut Reader<'_>,
     contents: &mut Contents,
     scope: &Scope,
-) -> Result<Option<Range<usize>>, Error> {
-    let mut last = None;
+) -> Result<Vec<Range<usize>>, Error> {
+    let mut spans = Vec::new();
     while !reader.done() && !reader.at_mark("}") {
         if reader.mark(";") {
             continue;
@@ -124,9 +123,14 @@ fn statements(
                 module.span = span.clone();
             }
         }
-        last = Some(span);
+        for block in &mut contents.blocks {
+            if block.enclosure.head.start == start {
+                block.enclosure.span = span.clone();
+            }
+        }
+        spans.push(span);
     }
-    Ok(last)
+    Ok(spans)
 }
 
 fn statement(reader: &mut Reader<'_>, contents: &mut Contents, scope: &Scope) -> Result<(), Error> {
@@ -242,12 +246,15 @@ fn block(
     } else {
         inner.options.push(reader.written(header).to_owned());
     }
-    let last = statements(reader, contents, &inner)?;
+    let statements = statements(reader, contents, &inner)?;
     reader.need_mark("}")?;
     contents.blocks.push(Block {
         phase: (is_phase && scope.depth == 0).then_some(inner.phase),
-        head,
-        last,
+        enclosure: Enclosure {
+            span: start..reader.end(),
+            head,
+            statements,
+        },
     });
     Ok(())
 }
@@ -336,11 +343,19 @@ impl Format for Cpanfile {
                     .rfind(|module| !module.nested && module.phase.is_empty());
                 editor.insert_statement(
                     last.map(|module| &module.span),
-                    contents.blocks.iter().map(|block| block.head.start).min(),
+                    contents
+                        .blocks
+                        .iter()
+                        .map(|block| block.enclosure.head.start)
+                        .min(),
                     &line,
                 );
             } else if let Some(block) = shared {
-                editor.insert_in_block(&block.head, block.last.as_ref(), &line);
+                editor.insert_in_block(
+                    &block.enclosure.head,
+                    block.enclosure.statements.last(),
+                    &line,
+                );
             } else {
                 editor.append(&format!("\non '{phase}' => sub {{\n    {line}\n}};"));
             }
@@ -369,9 +384,17 @@ impl Format for Cpanfile {
     #[inline]
     fn remove(&self, text: &str, name: &str) -> Result<String, Error> {
         let mut editor = Editor::new(&SYNTAX, text);
-        for module in named(&parse(text)?, name)? {
-            editor.remove_statement(module.span.clone());
-        }
+        let contents = parse(text)?;
+        let gone = named(&contents, name)?
+            .into_iter()
+            .map(|module| module.span.clone())
+            .collect();
+        let enclosures: Vec<Enclosure> = contents
+            .blocks
+            .iter()
+            .map(|block| block.enclosure.clone())
+            .collect();
+        editor.remove_statements(gone, &enclosures);
         let change = Change::Remove(name);
         checked(self, FILE, text, editor.finish(), &change)
     }

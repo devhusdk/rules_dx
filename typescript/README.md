@@ -37,8 +37,9 @@ packageExtensions:
 
 ### A project that uses TypeScript 5
 
-dx compiles with TypeScript 6, whatever version `package.json` names. These
-settings work in both:
+`dx init` sets up TypeScript 6 in `MODULE.bazel`, whatever version
+`package.json` names. It keeps a version your `MODULE.bazel` already sets up for
+`rules_ts`, which must be 5.7 or newer. These settings work in 5 and 6:
 
 | Error                                    | Change in `tsconfig.json`                                                                  |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -122,7 +123,8 @@ typescript_library(
 The target's attributes decide the output, not the config: `noEmit`, `outDir`,
 `sourceMap` and the like have no effect, so set `source_map`, `allow_js` or
 `declaration` on the target. Every compiling rule writes `.d.ts` files. With
-`"jsx": "preserve"`, a library with `.tsx` files needs `preserve_jsx = True`.
+`"jsx": "preserve"`, a target with `.tsx` files needs `preserve_jsx = True`. A library
+then keeps the JSX in `.jsx` files; a test or a binary compiles it, so Node can run it.
 `import "./greet.ts"` becomes `./greet.js`.
 
 `isolated_typecheck` is on by default and needs `isolatedDeclarations` in the

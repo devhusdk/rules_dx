@@ -13,9 +13,9 @@ def _impl(ctx):
 _test = platform_analysistest(
     _impl,
     attrs = {"placeholder": attr.string(mandatory = True)},
-    config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:macos_x86_64"))},
+    config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:linux_riscv64"))},
 )
 
 def host_placeholder_test(name, tool, placeholder):
-    """Checks the tool resolves to the placeholder on macOS x86_64."""
+    """Checks the tool resolves to the placeholder on linux_riscv64."""
     _test(name = name, size = "small", target_under_test = tool, placeholder = placeholder, testonly = True)

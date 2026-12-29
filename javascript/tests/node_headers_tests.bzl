@@ -18,7 +18,6 @@ def _expect(arch):
 
     return check
 
-_darwin_amd64_test = target_test(_expect("darwin64-x86_64-cc"))
 _darwin_arm64_test = target_test(_expect("darwin64-arm64-cc"))
 _linux_amd64_test = target_test(_expect("linux-x86_64"))
 _linux_arm64_test = target_test(_expect("linux-aarch64"))
@@ -26,7 +25,6 @@ _linux_arm64_test = target_test(_expect("linux-aarch64"))
 def node_headers_tests(name, size):
     """Declares one test per platform, each checking that its Node.js download keeps only its own OpenSSL headers."""
     tests = {
-        "darwin_amd64": _darwin_amd64_test,
         "darwin_arm64": _darwin_arm64_test,
         "linux_amd64": _linux_amd64_test,
         "linux_arm64": _linux_arm64_test,

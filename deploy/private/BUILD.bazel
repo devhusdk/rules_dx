@@ -8,7 +8,7 @@ load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_python//python:packaging.bzl", "py_wheel_rule")
 load("//core:defs.bzl", "shell_binary")
 load("//core:failure_test.bzl", "failure_tests")
-load("//core:platform_key.bzl", "except_on", "on_windows", "platform_constraints")
+load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//deploy/private/image_demo:demos.bzl", "BINARY_RULES_WITHOUT_IMAGE", "BINARY_RULE_IMAGES")
 load("//java:defs.bzl", "java_library")
 load("//python:defs.bzl", "python_library")
@@ -1579,7 +1579,6 @@ ansible_galaxy_deploy(
     testonly = True,
     collection = "//deploy/tests/fixtures/ansible_collection:collection",
     package = "dx.demo",
-    target_compatible_with = except_on(["//core/quality/tools/python:macos_x86_64"]),
 )
 
 ansible_galaxy_unit_tests(name = "ansible_galaxy_unit")
@@ -1589,7 +1588,6 @@ bicep_registry_deploy(
     testonly = True,
     module = "//deploy/tests/fixtures/bicep_module:main.bicep",
     registry = "dxdemo.azurecr.io",
-    target_compatible_with = except_on(["//core/quality/tools/python:macos_x86_64"]),
     version = "0.0.0",
     deps = ["//deploy/tests/fixtures/bicep_module:greeting"],
 )

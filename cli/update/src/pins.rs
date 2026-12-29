@@ -221,7 +221,8 @@ pub fn outdated(
         }
     };
     let quality = quality_tools(path, &pins);
-    if pins.get("cells").is_some() || (pins.get("archives").is_none() && quality.is_none()) {
+    let listed_alone = pins.get("archives").is_none() && quality.is_none();
+    if follows_version(&pins) || (listed_alone && pins.get("version").is_some()) {
         let newest = version_of(&pins).and_then(|current| {
             newest_version(&pins, github_base, rubygems_base, fetch).map(|newest| (current, newest))
         });
@@ -302,7 +303,7 @@ fn archives<'pins>(
 }
 
 fn unread<'pins>(path: &str, pins: &'pins Value) -> Vec<&'pins str> {
-    let versioned = pins.get("cells").is_some() || ubuntu::suite(pins).is_some();
+    let versioned = follows_version(pins);
     let in_archives = |text: &str| archives(path, pins).any(|(_, entry)| entry["version"] == text);
     pins.as_object()
         .into_iter()
@@ -319,6 +320,10 @@ fn unread<'pins>(path: &str, pins: &'pins Value) -> Vec<&'pins str> {
         })
         .map(|(key, _)| key.as_str())
         .collect()
+}
+
+fn follows_version(pins: &Value) -> bool {
+    ubuntu::suite(pins).is_some() || first_cell(pins).is_ok()
 }
 
 fn holds_digest(value: &Value) -> bool {
@@ -766,7 +771,7 @@ fn version_of(pins: &Value) -> Result<&str, DxError> {
 fn first_cell(pins: &Value) -> Result<(&String, &Value), DxError> {
     pins.get("cells")
         .and_then(Value::as_object)
-        .and_then(|cells| cells.iter().next())
+        .and_then(|cells| cells.iter().find(|(_, cell)| downloads(cell)))
         .ok_or_else(|| DxError::failure("pins.json has no downloadable cell"))
 }
 
@@ -1069,6 +1074,35 @@ mod tests {
         assert_eq!(skipped.package, "a/pins.json");
         assert!(skipped.reason.contains("on GitHub"), "{skipped:?}");
         assert_eq!((found.candidates, found.errors), (vec![], vec![]));
+    }
+
+    #[test]
+    fn a_file_with_no_download_of_its_own_is_not_a_failed_lookup() {
+        for (pins, unknown) in [
+            (
+                json!({"xcode_version": "16.4"}),
+                vec!["a/pins.json#xcode_version"],
+            ),
+            (
+                json!({
+                    "archives": {"lib": {"urls": ["https://example.com/a"], "version": "1.0.0"}},
+                    "cells": {"linux_x86_64": {"components": []}},
+                    "version": "1.0.0",
+                }),
+                vec!["a/pins.json#lib"],
+            ),
+        ] {
+            let found = outdated("a/pins.json", &pins.to_string(), "", "", &|url: &str| {
+                Err(DxError::failure(format!("unexpected {url}")))
+            });
+            let skipped: Vec<&str> = found
+                .unknown
+                .iter()
+                .map(|pin| pin.package.as_str())
+                .collect();
+            assert_eq!(skipped, unknown, "{pins}");
+            assert_eq!((found.candidates, found.errors), (vec![], vec![]), "{pins}");
+        }
     }
 
     #[test]

@@ -13,14 +13,11 @@ _linux_riscv64_test = _make("linux_riscv64")
 
 _macos_arm64_test = _make("macos_arm64")
 
-_macos_x86_64_test = _make("macos_x86_64")
-
 _windows_x86_64_test = _make("windows_x86_64")
 
 _TESTS = {
     "linux_riscv64": _linux_riscv64_test,
     "macos_arm64": _macos_arm64_test,
-    "macos_x86_64": _macos_x86_64_test,
     "windows_x86_64": _windows_x86_64_test,
 }
 

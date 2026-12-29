@@ -165,8 +165,6 @@ int main(int argc, char **argv) {
 }
 ```
 
-The last argument is the test directory, relative to the workspace root.
-
 The last argument is the test directory, relative to the workspace root. A test
 with `test` or `quick_test` in `modules` fails when it has no test function.
 

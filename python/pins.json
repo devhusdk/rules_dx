@@ -32,10 +32,6 @@
         "archive": "cpython-3.12.13+20260303-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz",
         "sha256": "9e0349ac08f40e33151bb9693de762101541f07633dea61dbaca17d03290cb58"
       },
-      "x86_64-apple-darwin": {
-        "archive": "cpython-3.12.13+20260303-x86_64-apple-darwin-install_only_stripped.tar.gz",
-        "sha256": "b7ad42eef6a5729af319ba8a89eedd155e4d7c2a9884beff174a4c13e1286e68"
-      },
       "x86_64-pc-windows-msvc": {
         "archive": "cpython-3.12.13+20260303-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
         "sha256": "10b7a95b928e551fc78cac665999e1ae1f08fb738b255adb0a8d3b9c2824a9c0"
@@ -57,10 +53,6 @@
       "aarch64-unknown-linux-gnu": {
         "archive": "cpython-3.13.12+20260303-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz",
         "sha256": "207c5504dfd2627949be652f2740bddab5ba6e6bea6ce45de9db1858f67c9b42"
-      },
-      "x86_64-apple-darwin": {
-        "archive": "cpython-3.13.12+20260303-x86_64-apple-darwin-install_only_stripped.tar.gz",
-        "sha256": "ca97cdd8338716dac48204f1b33e51ec4f072eeeb91cecdb9ea3bfecae1c538a"
       },
       "x86_64-pc-windows-msvc": {
         "archive": "cpython-3.13.12+20260303-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",

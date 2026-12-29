@@ -37,7 +37,7 @@ def provider_repos(hub, lock):
         for archive in package["archives"]:
             platform = archive.get("platform")
             if platform not in PLATFORM_TARGETS:
-                fail("terraform %s %s: archive without a platform" % (package["name"], package["version"]))
+                fail("terraform %s %s: archive for the unsupported platform %s; lock again with `dx update --apply terraform`" % (package["name"], package["version"], platform))
             target = PLATFORM_TARGETS[platform]
             repos["%s_%s_%s" % (hub, package["name"].rpartition("/")[2], target)] = {
                 "sha256": archive["sha256"],

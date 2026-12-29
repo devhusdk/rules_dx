@@ -8,11 +8,11 @@ rust_library(
     version = "0.1.0",
     visibility = ["//visibility:public"],
     deps = select({
+        "@platforms//os:macos": ["//crates/api"],
         "@rules_dx//platforms:is_android_arm64": ["//crates/api"],
         "@rules_dx//platforms:is_ios_arm64": ["//crates/api"],
         "@rules_dx//platforms:is_ios_sim_arm64": ["//crates/api"],
         "@rules_dx//platforms:is_linux_arm64": ["//crates/api"],
-        "@rules_dx//platforms:is_macos_arm64": ["//crates/api"],
         "@rules_dx//platforms:is_windows_arm64": ["//crates/api"],
         "//conditions:default": [],
     }) + select({

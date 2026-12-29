@@ -228,8 +228,8 @@ fn sample_platforms() -> Value {
         "host_glibc": "2.31",
         "min_os": {"linux": "5.4"},
         "platforms": {
-            "linux_arm64": {"os": "linux", "cpu": "arm64", "owner": "core", "host": true, "supported": true, "rust": "aarch64-unknown-linux-gnu", "c": "aarch64-unknown-linux-gnu", "names": {"gnu": "gnu", "triple": "arm64-gnu"}},
-            "web_wasm32": {"os": "web", "cpu": "wasm32", "owner": "core", "host": false, "supported": false, "rust": "wasm32-unknown-unknown", "c": "wasm32-unknown-unknown", "names": {"gnu": "mac", "triple": "aarch64-mac"}}
+            "linux_arm64": {"os": "linux", "cpu": "arm64", "owner": "core", "host": true, "rust": "aarch64-unknown-linux-gnu", "c": "aarch64-unknown-linux-gnu", "names": {"gnu": "gnu", "triple": "arm64-gnu"}},
+            "web_wasm32": {"os": "web", "cpu": "wasm32", "owner": "core", "host": false, "rust": "wasm32-unknown-unknown", "c": "wasm32-unknown-unknown", "names": {"gnu": "mac", "triple": "aarch64-mac"}}
         }
     })
 }
@@ -240,7 +240,7 @@ fn platform_outputs_render_from_the_table_parsed_once_by_run() {
     let table = sample_platforms();
     assert_eq!(
         render("platforms.rs", &sample(), &no_core(), &named, Some(&table)).unwrap(),
-        "//! Platforms the rules support and the ones that can host the toolchain.\n\n/// Platforms that can host the toolchain.\npub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Platforms the rules support.\npub const SUPPORTED_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Hosts that no language supports, with the reason.\npub const UNSUPPORTED_HOSTS: [(&str, &str); 0] = [];\n/// Rust target triples of every platform and libc variant, sorted.\npub const RUST_TRIPLES: [&str; 2] = [\"aarch64-unknown-linux-gnu\", \"wasm32-unknown-unknown\"];\n"
+        "//! Platforms that can host the toolchain.\n\n/// Platforms that can host the toolchain.\npub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Rust target triples of every platform and libc variant, sorted.\npub const RUST_TRIPLES: [&str; 2] = [\"aarch64-unknown-linux-gnu\", \"wasm32-unknown-unknown\"];\n"
     );
     assert_eq!(
         render("platforms.rs", &sample(), &no_core(), &named, None).unwrap_err(),
@@ -264,28 +264,20 @@ fn two_platforms() -> Value {
 fn rust_triples_include_libc_variants_and_cross_triples() {
     assert_eq!(
         platforms_rs(&two_platforms()).unwrap(),
-        "//! Platforms the rules support and the ones that can host the toolchain.\n\n\
+        "//! Platforms that can host the toolchain.\n\n\
          /// Platforms that can host the toolchain.\n\
          pub const HOST_PLATFORMS: [&str; 2] = [\"linux_arm64\", \"linux_x86_64\"];\n\
-         /// Platforms the rules support.\n\
-         pub const SUPPORTED_PLATFORMS: [&str; 2] = [\"linux_arm64\", \"linux_x86_64\"];\n\
-         /// Hosts that no language supports, with the reason.\n\
-         pub const UNSUPPORTED_HOSTS: [(&str, &str); 0] = [];\n\
          /// Rust target triples of every platform and libc variant, sorted.\n\
          pub const RUST_TRIPLES: [&str; 4] = [\"aarch64-unknown-linux-gnu\", \"r\", \"wasm32-unknown-unknown\", \"x\"];\n"
     );
 }
 
 #[test]
-fn platform_table_rejects_unknown_cpus_and_guest_support() {
+fn platform_table_rejects_unknown_cpus() {
     let mut table = sample_platforms();
     table["platforms"]["linux_arm64"]["cpu"] = serde_json::json!("riscv64");
     let error = platform_table(&table).err().unwrap();
     assert_eq!(error, "linux_arm64: cpu riscv64 is not in the cpu table");
-    let mut guest_table = sample_platforms();
-    guest_table["platforms"]["web_wasm32"]["supported"] = serde_json::json!(true);
-    let guest_error = platform_table(&guest_table).err().unwrap();
-    assert_eq!(guest_error, "web_wasm32 is supported but not a host");
 }
 
 #[test]
@@ -307,54 +299,6 @@ fn a_minimum_os_is_a_version_of_a_listed_os() {
         let mut table = sample_platforms();
         table["min_os"] = floors;
         assert_eq!(platform_table(&table).err().unwrap(), error);
-    }
-}
-
-#[test]
-fn an_unsupported_host_says_why() {
-    let mut table = sample_platforms();
-    table["platforms"]["linux_arm64"]["supported"] = serde_json::json!(false);
-    assert!(platform_table(&table).is_err());
-    table["platforms"]["linux_arm64"]["unsupported"] = serde_json::json!("");
-    assert!(platform_table(&table).is_err());
-    table["platforms"]["linux_arm64"]["unsupported"] = serde_json::json!("no runner");
-    table["platforms"]["linux_arm64"]["issue"] = serde_json::json!(7);
-    let rendered = platforms_rs(&table).unwrap();
-    assert!(
-        rendered.contains("= [(\"linux_arm64\", \"no runner\")];"),
-        "{rendered}"
-    );
-    table["platforms"]["linux_arm64"]["supported"] = serde_json::json!(true);
-    assert!(platform_table(&table).is_err());
-}
-
-#[test]
-fn only_an_unsupported_host_names_an_issue() {
-    let missing = "linux_arm64: a host that is not supported names its issue number in issue, and no other platform does";
-    let invalid = "linux_arm64 issue is not an issue number";
-    for (issue, error) in [
-        (None, missing),
-        (Some(serde_json::json!(0)), invalid),
-        (Some(serde_json::json!("#7")), invalid),
-    ] {
-        let mut table = sample_platforms();
-        let row = &mut table["platforms"]["linux_arm64"];
-        row["supported"] = serde_json::json!(false);
-        row["unsupported"] = serde_json::json!("no runner");
-        if let Some(value) = issue {
-            row["issue"] = value;
-        }
-        assert_eq!(platform_table(&table).err().unwrap(), error);
-    }
-    for name in ["linux_arm64", "web_wasm32"] {
-        let mut table = sample_platforms();
-        table["platforms"][name]["issue"] = serde_json::json!(7);
-        assert_eq!(
-            platform_table(&table).err().unwrap(),
-            format!(
-                "{name}: a host that is not supported names its issue number in issue, and no other platform does"
-            )
-        );
     }
 }
 

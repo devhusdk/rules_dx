@@ -362,60 +362,64 @@ def _consumer_stage_impl(ctx):
         _StageInfo(executable = exe.basename, members = by_member, what = "consumer_archive " + str(ctx.label)),
     ]
 
-_consumer_stage = rule(
-    implementation = _consumer_stage_impl,
-    cfg = platforms_transition(single = "consumer_archive"),
-    doc = "Stages one consumer app with resources, NOTICE and IDENTITY.",
-    attrs = {
-        "app": attr.label(
-            aspects = [program_aspect],
-            doc = "Consumer app executable target packaged into the archive.",
-            mandatory = True,
-        ),
-        "archive_name": attr.string(
-            doc = "Archive name recorded in IDENTITY.txt.",
-            mandatory = True,
-        ),
-        "check_imports": attr.bool(
-            doc = "Fail the build when the app or a runtime member imports a library that is neither shipped, a system import nor provided by an os_supplied runtime.",
-            default = True,
-        ),
-        "format": attr.string(doc = "Archive format, tar.gz or zip.", default = "tar.gz"),
-        "license_file": attr.label(
-            doc = "Optional license file packaged as LICENSE, exactly one file.",
-            allow_files = True,
-        ),
-        "linkage": attr.string(
-            doc = "Linkage mode, either static or dynamic, recorded in IDENTITY.txt.",
-            mandatory = True,
-        ),
-        "min_runtime": attr.string(
-            doc = "Minimum runtime version recorded in IDENTITY.txt.",
-            mandatory = True,
-        ),
-        "notice": attr.label(
-            doc = "License file packaged as NOTICE, exactly one file.",
-            allow_files = True,
-        ),
-        "resources": attr.label_list(
-            doc = "Resource targets packaged under derived member paths.",
-            allow_files = True,
-        ),
-        "runtime": attr.label_list(
-            doc = "Runtime library targets packaged beside the app executable.",
-            allow_files = True,
-        ),
-    } | ARCHIVER_ATTR | single_platform_attrs("consumer_archive"),
-)
+def consumer_stage_rule(cfg):
+    """Returns the rule that stages a consumer archive after the incoming transition cfg."""
+    return rule(
+        implementation = _consumer_stage_impl,
+        cfg = cfg,
+        doc = "Stages one consumer app with resources, NOTICE and IDENTITY.",
+        attrs = {
+            "app": attr.label(
+                aspects = [program_aspect],
+                doc = "Consumer app executable target packaged into the archive.",
+                mandatory = True,
+            ),
+            "archive_name": attr.string(
+                doc = "Archive name recorded in IDENTITY.txt.",
+                mandatory = True,
+            ),
+            "check_imports": attr.bool(
+                doc = "Fail the build when the app or a runtime member imports a library that is neither shipped, a system import nor provided by an os_supplied runtime.",
+                default = True,
+            ),
+            "format": attr.string(doc = "Archive format, tar.gz or zip.", default = "tar.gz"),
+            "license_file": attr.label(
+                doc = "Optional license file packaged as LICENSE, exactly one file.",
+                allow_files = True,
+            ),
+            "linkage": attr.string(
+                doc = "Linkage mode, either static or dynamic, recorded in IDENTITY.txt.",
+                mandatory = True,
+            ),
+            "min_runtime": attr.string(
+                doc = "Minimum runtime version recorded in IDENTITY.txt.",
+                mandatory = True,
+            ),
+            "notice": attr.label(
+                doc = "License file packaged as NOTICE, exactly one file.",
+                allow_files = True,
+            ),
+            "resources": attr.label_list(
+                doc = "Resource targets packaged under derived member paths.",
+                allow_files = True,
+            ),
+            "runtime": attr.label_list(
+                doc = "Runtime library targets packaged beside the app executable.",
+                allow_files = True,
+            ),
+        } | ARCHIVER_ATTR | single_platform_attrs("consumer_archive"),
+    )
 
-def consumer_archive(name, app, min_runtime, linkage = "dynamic", resources = [], runtime = [], notice = None, license_file = None, check_imports = True, format = "tar.gz", platforms = [], tags = None, target_compatible_with = None, visibility = None, testonly = None):
-    """Packages one consumer app as an archive with a sha256 file."""
+_consumer_stage = consumer_stage_rule(platforms_transition(single = "consumer_archive"))
+
+def consumer_archive_targets(stage_rule, stage_compatible_with, name, app, min_runtime, linkage = "dynamic", resources = [], runtime = [], notice = None, license_file = None, check_imports = True, format = "tar.gz", platforms = [], tags = None, target_compatible_with = None, visibility = None, testonly = None):
+    """Declares the targets of one consumer archive; platforms holds labels and stage_compatible_with applies after the transition of stage_rule."""
     (tarball, checksum) = archive_filenames(name, format)
     stage_target = name + "_stage"
     archive_target = name + "_archive"
     checksum_target = name + "_checksum"
 
-    _consumer_stage(
+    stage_rule(
         name = stage_target,
         app = app,
         archive_name = name,
@@ -425,11 +429,11 @@ def consumer_archive(name, app, min_runtime, linkage = "dynamic", resources = []
         min_runtime = min_runtime,
         license_file = license_file,
         notice = notice,
-        platforms = [str(label) for label in platform_labels(platforms)],
+        platforms = platforms,
         resources = resources,
         runtime = runtime,
         tags = tags,
-        target_compatible_with = target_compatible_with,
+        target_compatible_with = stage_compatible_with + (target_compatible_with or []),
         testonly = testonly,
     )
 
@@ -462,4 +466,26 @@ def consumer_archive(name, app, min_runtime, linkage = "dynamic", resources = []
         target_compatible_with = target_compatible_with,
         testonly = testonly,
         visibility = visibility,
+    )
+
+def consumer_archive(name, app, min_runtime, linkage = "dynamic", resources = [], runtime = [], notice = None, license_file = None, check_imports = True, format = "tar.gz", platforms = [], tags = None, target_compatible_with = None, visibility = None, testonly = None):
+    """Packages one consumer app as an archive with a sha256 file."""
+    consumer_archive_targets(
+        _consumer_stage,
+        [],
+        name,
+        app,
+        min_runtime,
+        linkage = linkage,
+        resources = resources,
+        runtime = runtime,
+        notice = notice,
+        license_file = license_file,
+        check_imports = check_imports,
+        format = format,
+        platforms = [str(label) for label in platform_labels(platforms)],
+        tags = tags,
+        target_compatible_with = target_compatible_with,
+        visibility = visibility,
+        testonly = testonly,
     )

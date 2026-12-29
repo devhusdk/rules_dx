@@ -10,7 +10,7 @@ dx coverage --report lcov=lcov.info
 dx coverage --fail-on error //pkg/...
 ```
 
-It prints the share of lines covered and the least covered files. To fail when that is too low, [set a minimum](#coverage-minimums). To run tests without measuring, use [`dx test`](test.md).
+It prints the share of lines covered and the least covered files. To fail when that is too low, [set a minimum](#coverage-minimums). To run tests without measuring, use [`dx test`](test.md). To measure as part of your other checks, use [`dx check --coverage`](check.md).
 
 ## Usage
 

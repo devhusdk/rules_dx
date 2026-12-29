@@ -478,7 +478,7 @@ fn docs_json_streams_started_operation_finished() {
 }
 
 #[test]
-fn docs_json_pre_exec_errors_have_no_command_started() {
+fn docs_json_pre_exec_errors_open_the_stream() {
     let argv = &["docs", "--output=json", "--", "--home_rc"][..];
     let harness = Harness::new("docs-pre-exec");
     let (code, out, err) = harness.run(argv);
@@ -486,11 +486,11 @@ fn docs_json_pre_exec_errors_have_no_command_started() {
     let events = json_events(&out);
     assert_eq!(
         event_kinds(&events),
-        ["error", "command_finished"],
+        ["command_started", "error", "command_finished"],
         "{argv:?}: {out}"
     );
     assert_eq!(
-        events[0]["code"],
+        events[1]["code"],
         serde_json::json!("invalid_arguments"),
         "{argv:?}: {out}"
     );
@@ -508,11 +508,15 @@ fn docs_scope_resolution_failures_use_resolve_codes() {
     assert_eq!(code, 2i32, "{out}");
     let events = json_events(&out);
     assert_eq!(
-        events[0]["code"],
+        events[1]["code"],
         serde_json::json!("invalid_scope"),
         "{out}"
     );
-    assert_eq!(event_kinds(&events), ["error", "command_finished"], "{out}");
+    assert_eq!(
+        event_kinds(&events),
+        ["command_started", "error", "command_finished"],
+        "{out}"
+    );
 
     let harness_3 = Harness::new("docs-resolve-launch");
     harness_3.query.cannot_start.set(true);
@@ -523,13 +527,13 @@ fn docs_scope_resolution_failures_use_resolve_codes() {
     assert_eq!(code_3, 1i32, "{out_3}");
     let events_3 = json_events(&out_3);
     assert_eq!(
-        events_3[0]["code"],
+        events_3[1]["code"],
         serde_json::json!("query_launch_failed"),
         "{out_3}"
     );
     assert_eq!(
         event_kinds(&events_3),
-        ["error", "command_finished"],
+        ["command_started", "error", "command_finished"],
         "{out_3}"
     );
 
@@ -546,7 +550,7 @@ fn docs_scope_resolution_failures_use_resolve_codes() {
     assert_eq!(code_2, 2i32, "{out_2}");
     let events_2 = json_events(&out_2);
     assert_eq!(
-        events_2[0]["code"],
+        events_2[1]["code"],
         serde_json::json!("query_failed"),
         "{out_2}"
     );

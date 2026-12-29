@@ -34,6 +34,8 @@ Symlinks save disk space and time. To use them, turn on Developer Mode (Settings
 startup:windows --windows_enable_symlinks
 ```
 
+Without symlinks, Bazel copies every file a program or test needs. On Windows 11 24H2, Windows Server 2025 or later, copies on a [Dev Drive](https://learn.microsoft.com/windows/dev-drive/) share their disk space and finish faster. Create one and [move Bazel output](#long-paths) to it.
+
 ## Linker
 
 The preset links Rust with rust-lld and builds Rust and C++ for the MSVC ABI. Go targets and their deps use MinGW so cgo works.

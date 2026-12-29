@@ -6,6 +6,7 @@ import (
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/bazelbuild/bazel-gazelle/rule"
 )
@@ -17,7 +18,14 @@ var (
 	npmMemberLanguages = []string{"javascript", "typescript"}
 )
 
-const NpmManifestKind = "javascript_manifest"
+const (
+	NpmPackageKind  = "npm_package"
+	NpmManifestKind = "javascript_manifest"
+)
+
+func gonePackageMember(args language.GenerateArgs, r *rule.Rule, src string) bool {
+	return r.Kind() == NpmPackageKind && MissingPackage(args.Config, label.New(args.Config.RepoName, args.Rel, ""), src)
+}
 
 func NpmManifestKindInfo() rule.KindInfo {
 	return rule.KindInfo{

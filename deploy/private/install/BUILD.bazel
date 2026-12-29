@@ -83,7 +83,6 @@ rust_test(
     },
     tags = ["no-coverage"],
     target_compatible_with = except_on([
-        "//core/env:macos_x86_64",
         "@platforms//os:windows",
     ]),
     toolchains = ["//deploy/private/release/cosign"],

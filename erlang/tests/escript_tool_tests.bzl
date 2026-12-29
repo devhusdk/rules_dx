@@ -8,7 +8,7 @@ load("//erlang/private/quality:erlc.bzl", "ErlcInfo", "erlc_aspect")
 visibility("private")
 
 def _move_impl(_settings, _attr):
-    return {"//command_line_option:platforms": [str(Label("//tools/platforms:macos_x86_64"))]}
+    return {"//command_line_option:platforms": [str(Label("//tools/platforms:linux_riscv64"))]}
 
 _move = transition(
     implementation = _move_impl,
@@ -22,19 +22,19 @@ def _tool_subject_impl(ctx):
 
 _tool_subject = rule(
     implementation = _tool_subject_impl,
-    doc = "Reports whether its tool is executable on macos_x86_64.",
+    doc = "Reports whether its tool is executable on linux_riscv64.",
     cfg = _move,
     attrs = {
         "tool": attr.label(executable = True, cfg = "target", mandatory = True),
-        "_platform": attr.label(default = Label("//tools/platforms:macos_x86_64"), providers = [platform_common.PlatformInfo]),
+        "_platform": attr.label(default = Label("//tools/platforms:linux_riscv64"), providers = [platform_common.PlatformInfo]),
     },
 )
 
 def _exec_move_impl(_settings, _attr):
-    mac = str(Label("//tools/platforms:macos_x86_64"))
+    bare = str(Label("//tools/platforms:linux_riscv64"))
     return {
-        "//command_line_option:extra_execution_platforms": [mac],
-        "//command_line_option:host_platform": mac,
+        "//command_line_option:extra_execution_platforms": [bare],
+        "//command_line_option:host_platform": bare,
     }
 
 _exec_move = transition(
@@ -49,15 +49,15 @@ def _aspect_subject_impl(ctx):
 
 _aspect_subject = rule(
     implementation = _aspect_subject_impl,
-    doc = "Applies erlc_aspect and elixirc_aspect to its target with macos_x86_64 as the exec platform.",
+    doc = "Applies erlc_aspect and elixirc_aspect to its target with linux_riscv64 as the exec platform.",
     attrs = {
         "target": attr.label(aspects = [erlc_aspect, elixirc_aspect], cfg = _exec_move, mandatory = True),
-        "_platform": attr.label(default = Label("//tools/platforms:macos_x86_64"), providers = [platform_common.PlatformInfo]),
+        "_platform": attr.label(default = Label("//tools/platforms:linux_riscv64"), providers = [platform_common.PlatformInfo]),
     },
 )
 
 def escript_stub_tests(name, size):
-    """Analyzes the tools of both aspects on macos_x86_64, which has no OTP cell."""
+    """Analyzes the tools of both aspects on linux_riscv64, which has no OTP cell."""
     _tool_subject(name = name + "_subject", testonly = True, tool = "//erlang/private/tools:escript_or_stub")
     native.filegroup(name = name + "_plain")
     _aspect_subject(name = name + "_aspect", testonly = True, target = ":" + name + "_plain")

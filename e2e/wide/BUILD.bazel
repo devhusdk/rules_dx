@@ -14,7 +14,6 @@ rust_library(
         "@rules_dx//platforms:is_android_x86_64": ["//native"],
         "@rules_dx//platforms:is_ios_sim_x86_64": ["//native"],
         "@rules_dx//platforms:is_linux_x86_64": ["//native"],
-        "@rules_dx//platforms:is_macos_x86_64": ["//native"],
         "@rules_dx//platforms:is_windows_x86_64": ["//native"],
         "//conditions:default": [],
     }),

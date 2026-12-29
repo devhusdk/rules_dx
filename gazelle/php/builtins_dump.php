@@ -14,7 +14,7 @@ function builtin_names(): array
         as $group
     ) {
         foreach ($group as $class) {
-            if (new ReflectionClass($class)->isInternal()) {
+            if ((new ReflectionClass($class))->isInternal()) {
                 $names[strtolower($class)] = true;
             }
         }

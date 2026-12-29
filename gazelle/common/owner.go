@@ -914,6 +914,19 @@ func HeldFiles(args language.GenerateArgs, listing func(kind, name string) bool)
 			}
 		}
 	}
+	for _, r := range args.OtherGen {
+		info := kinds[r.Kind()]
+		if !fillsAttrs(info) || slices.Contains(configKinds, r.Kind()) || listing(r.Kind(), r.Name()) {
+			continue
+		}
+		for _, attr := range r.AttrKeys() {
+			if info.ResolveAttrs[attr] && holdsFiles(attr) {
+				for _, name := range LocalSources(args.File, r, attr) {
+					held[path.Clean(name)] = true
+				}
+			}
+		}
+	}
 	readable := func(o Owner) bool {
 		_, ours := kinds[o.Kind]
 		return ours && args.File != nil && ExistingRule(args.File, o.Kind, o.Name) != nil

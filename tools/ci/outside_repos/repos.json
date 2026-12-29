@@ -575,6 +575,13 @@
 		"url": "https://github.com/vuejs/create-vue",
 		"commit": "857c0d15b0ad76a662cd5105e87742494f106735",
 		"languages": ["typescript", "vue"],
+		"expect_failed_tests": [
+			{
+				"target": "//template/config/vitest/src/components/__tests__:HelloWorld_test",
+				"case": "src/components/__tests__/HelloWorld.test.js",
+				"reason": "create-vue copies this test beside HelloWorld.vue of its default template, and here it has no component to import"
+			}
+		],
 		"expect_findings": {
 			"tools": [
 				"ast_grep",

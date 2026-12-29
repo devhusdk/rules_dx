@@ -528,7 +528,7 @@ linux_package_deploy(
   [`github_deploy`](#github_deploy).
 
 `bazel build //pkg:demo_deb` builds one format. Publishing works like
-`github_deploy`. `nfpm` does not run on macOS x86_64.
+`github_deploy`.
 
 ## pub_deploy
 
@@ -833,7 +833,7 @@ The dry run writes `<name>-wheelhouse/` with the files and a
 Live: `PYPI_PUBLISH_APPROVED=1`, `twine` on `PATH`, and either `PYPI_API_TOKEN`
 or GitHub trusted publishing (`pypi.org` and `test.pypi.org` only). Trusted
 publishing also signs attestations. It must run from a workflow file in your own
-repository, not on macOS x86_64 or Windows arm64. `reusable-release.yml` uses
+repository, not on Windows arm64. `reusable-release.yml` uses
 `PYPI_API_TOKEN` and uploads without attestations. `REQUESTS_CA_BUNDLE` passes
 through. A version already on PyPI exits 1.
 
@@ -1033,7 +1033,7 @@ bicep_registry_deploy(
   `bicepconfig.json`; the rule writes its own.
 - `package`: lowercase path in the registry.
 
-The dry run writes the compiled JSON. Not available on macOS x86_64.
+The dry run writes the compiled JSON.
 
 Live: `BICEP_REGISTRY_PUBLISH_APPROVED=1`, `AZURE_TENANT_ID`,
 `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`. For a host other than the ones Bicep

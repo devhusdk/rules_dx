@@ -1,8 +1,12 @@
 #[cfg(test)]
 mod tests {
     use core::cell::RefCell;
+    use std::collections::BTreeMap;
     use std::fs;
+    use std::io::{BufRead as _, BufReader, Write as _};
+    use std::net::TcpListener;
     use std::path::Path;
+    use std::thread;
 
     use dx_lock::{Download, Error};
     use java_lock::{
@@ -121,6 +125,106 @@ mod tests {
         assert_eq!(
             lock(&tools, &set_request(dir.path(), true), &Files),
             Ok(Outcome::Fresh)
+        );
+    }
+
+    fn crc32(bytes: &[u8]) -> u32 {
+        !bytes.iter().fold(u32::MAX, |crc, &byte| {
+            (0..8).fold(crc ^ u32::from(byte), |crc, _| {
+                (crc >> 1) ^ (0xEDB8_8320 & 0_u32.wrapping_sub(crc & 1))
+            })
+        })
+    }
+
+    fn stored_zip(name: &str, content: &[u8]) -> Vec<u8> {
+        let size = u32::try_from(content.len()).expect("size").to_le_bytes();
+        let length = u16::try_from(name.len()).expect("name").to_le_bytes();
+        let mut sizes = crc32(content).to_le_bytes().to_vec();
+        sizes.extend([size, size].concat());
+        sizes.extend(length);
+        let mut zip = b"PK\x03\x04\x14\0\0\0\0\0\0\0!\0".to_vec();
+        zip.extend([sizes.as_slice(), &[0; 2], name.as_bytes(), content].concat());
+        let directory = u32::try_from(zip.len()).expect("offset");
+        zip.extend(b"PK\x01\x02\x14\0\x14\0\0\0\0\0\0\0!\0");
+        zip.extend([sizes.as_slice(), &[0; 14], name.as_bytes()].concat());
+        let end = u32::try_from(zip.len()).expect("offset");
+        zip.extend(b"PK\x05\x06\0\0\0\0\x01\0\x01\0");
+        zip.extend((end - directory).to_le_bytes());
+        zip.extend(directory.to_le_bytes());
+        zip.extend([0; 2]);
+        zip
+    }
+
+    fn serve(files: BTreeMap<String, Vec<u8>>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let address = listener.local_addr().expect("address");
+        drop(thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.expect("connection");
+                let mut request = BufReader::new(stream.try_clone().expect("clone")).lines();
+                let line = request.next().expect("request").expect("request line");
+                while request
+                    .next()
+                    .is_some_and(|header| !header.expect("header").is_empty())
+                {}
+                let mut words = line.split(' ');
+                let method = words.next().expect("method");
+                let path = words.next().expect("path");
+                let body = files.get(path);
+                let status = if body.is_some() {
+                    "200 OK"
+                } else {
+                    "404 Not Found"
+                };
+                let length = body.map_or(0, Vec::len);
+                let head = format!(
+                    "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
+                );
+                stream.write_all(head.as_bytes()).expect("head");
+                if method == "GET"
+                    && let Some(body) = body
+                {
+                    stream.write_all(body).expect("body");
+                }
+            }
+        }));
+        format!("http://{address}/")
+    }
+
+    #[test]
+    fn a_downloaded_aar_is_locked_with_its_packages() {
+        let hub = dx_families::hub("maven").expect("maven is registered");
+        let dir = dx_lock_testing::dir_with(&[(
+            &hub.manifest,
+            "[libraries]\ndroid = \"com.example:droid:1.0\"\n",
+        )]);
+        let classes = stored_zip("com/example/droid/Widget.class", b"");
+        let pom = "<project><modelVersion>4.0.0</modelVersion><groupId>com.example</groupId><artifactId>droid</artifactId><version>1.0</version><packaging>aar</packaging></project>";
+        let url = serve(BTreeMap::from([
+            (
+                "/com/example/droid/1.0/droid-1.0.pom".to_owned(),
+                pom.into(),
+            ),
+            (
+                "/com/example/droid/1.0/droid-1.0.aar".to_owned(),
+                stored_zip("classes.jar", &classes),
+            ),
+        ]));
+        let request = Request {
+            repositories: Repositories::Own(vec![url]),
+            ..set_request(dir.path(), false)
+        };
+        let tools = Tools {
+            jar: dx_testing::env_file("DX_MAVEN_RESOLVER"),
+            java: dx_testing::env_file("DX_MAVEN_JAVA"),
+        };
+        assert_eq!(lock(&tools, &request, &Files), Ok(Outcome::Written));
+        let written = fs::read_to_string(dir.path().join(&request.lock)).expect("lock");
+        let parsed: Value = from_str(&written).expect("json");
+        assert_eq!(
+            parsed["packages"]["com.example:droid:aar"],
+            json!(["com.example.droid"]),
+            "{written}"
         );
     }
 

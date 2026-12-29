@@ -133,11 +133,11 @@ mod tests {
                 0,
                 &["linux_arm64", "linux_x86_64", "macos_arm64"],
                 &[
-                    "windows_arm64: not linted, the target is incompatible with this host",
-                    "windows_x86_64: not linted, the target is incompatible with this host",
                     "linux_arm64: no findings",
                     "linux_x86_64: no findings",
                     "macos_arm64: no findings",
+                    "windows_arm64: not linted, the target is incompatible with this host",
+                    "windows_x86_64: not linted, the target is incompatible with this host",
                 ]
             )
         );

@@ -30,7 +30,7 @@ _MATCHES = {
     "windows_x86_64": ["windows_x86_64"],
 }
 
-_KEYS = ["linux_arm64", "linux_x86_64", "macos", "macos_arm64", "macos_x86_64", "windows_arm64", "windows_x86_64"]
+_KEYS = ["linux_arm64", "linux_x86_64", "macos", "macos_arm64", "windows_arm64", "windows_x86_64"]
 
 def exec_gate_tests(name):
     """Declares a test per execution platform and gate key: the gate opens only when the key matches."""

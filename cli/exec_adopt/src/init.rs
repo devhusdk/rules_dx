@@ -153,6 +153,9 @@ impl Target {
         } else {
             workspace.join(&dir)
         };
+        if is_home(&root, dx_process::home_dir().as_deref()) {
+            return Err(AdoptError::InitHomeDir);
+        }
         let prefix = if dir.is_empty() {
             String::new()
         } else {
@@ -169,6 +172,11 @@ impl Target {
             root,
         })
     }
+}
+
+fn is_home(root: &Path, home: Option<&Path>) -> bool {
+    let real = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    home.is_some_and(|home| real(root) == real(home))
 }
 
 fn invalid_module_code(
@@ -949,7 +957,7 @@ fn check_init(
 mod tests {
 
     use super::{
-        BAZEL_PIN, DX_RUNNER, Target, license_ids, locked_pin, next_steps, placed_under,
+        BAZEL_PIN, DX_RUNNER, Target, is_home, license_ids, locked_pin, next_steps, placed_under,
         plan_module,
     };
     use crate::agents;
@@ -1674,6 +1682,16 @@ mod tests {
             Some(format!("init current: {}", dx_adopt::DEFAULT_INIT_MODULE).as_str()),
             "{out_8}"
         );
+    }
+
+    #[test]
+    fn only_the_home_directory_itself_counts_as_home() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-home-");
+        let home = scratch.path();
+        assert!(is_home(home, Some(home)));
+        assert!(is_home(&home.join("."), Some(home)));
+        assert!(!is_home(&home.join("new"), Some(home)));
+        assert!(!is_home(home, None));
     }
 
     #[test]

@@ -5,7 +5,6 @@ use serde_json::{Map, Value};
 pub(super) struct PlatformTable {
     host: Vec<String>,
     pub(super) platforms: Map<String, Value>,
-    supported: Vec<String>,
 }
 
 fn platform_constraints(name: &str, row: &Value, table: &Value) -> Result<Vec<Value>, String> {
@@ -59,7 +58,6 @@ pub(super) fn platform_table(table: &Value) -> Result<PlatformTable, String> {
     let mut found = PlatformTable {
         platforms: Map::new(),
         host: Vec::new(),
-        supported: Vec::new(),
     };
     for (name, row) in rows {
         let mut entry = row
@@ -90,41 +88,8 @@ pub(super) fn platform_table(table: &Value) -> Result<PlatformTable, String> {
         let host = row["host"]
             .as_bool()
             .ok_or_else(|| format!("{name} host is not a boolean"))?;
-        let supported = row["supported"]
-            .as_bool()
-            .ok_or_else(|| format!("{name} supported is not a boolean"))?;
-        if supported && !host {
-            return Err(format!("{name} is supported but not a host"));
-        }
-        let reason = row
-            .get("unsupported")
-            .map(|declared| str_at(declared, &format!("{name} unsupported")))
-            .transpose()?
-            .unwrap_or_default();
-        if (host && !supported) == reason.is_empty() {
-            return Err(format!(
-                "{name}: a host that is not supported says why in unsupported, and no other platform does"
-            ));
-        }
-        let issue = row
-            .get("issue")
-            .map(|declared| {
-                declared
-                    .as_u64()
-                    .filter(|number| *number > 0)
-                    .ok_or_else(|| format!("{name} issue is not an issue number"))
-            })
-            .transpose()?;
-        if reason.is_empty() == issue.is_some() {
-            return Err(format!(
-                "{name}: a host that is not supported names its issue number in issue, and no other platform does"
-            ));
-        }
         if host {
             found.host.push(name.clone());
-        }
-        if supported {
-            found.supported.push(name.clone());
         }
         let _previous_4 = entry.insert(
             "constraints".to_owned(),
@@ -168,26 +133,13 @@ pub(super) fn platforms_rs(table: &Value) -> Result<String, String> {
             let _new_libc = triples.insert(triple.to_owned());
         }
     }
-    let mut reasons = Vec::new();
-    for (name, row) in &parsed.platforms {
-        if let Some(reason) = row.get("unsupported") {
-            reasons.push(format!("({}, {reason})", Value::String(name.clone())));
-        }
-    }
     Ok(format!(
-        "//! Platforms the rules support and the ones that can host the toolchain.\n\n{}{}/// Hosts that no language supports, with the reason.\npub const UNSUPPORTED_HOSTS: [(&str, &str); {}] = [{}];\n{}",
+        "//! Platforms that can host the toolchain.\n\n{}{}",
         rust_names(
             "HOST_PLATFORMS",
             "Platforms that can host the toolchain.",
             &parsed.host
         )?,
-        rust_names(
-            "SUPPORTED_PLATFORMS",
-            "Platforms the rules support.",
-            &parsed.supported
-        )?,
-        reasons.len(),
-        reasons.join(", "),
         rust_names(
             "RUST_TRIPLES",
             "Rust target triples of every platform and libc variant, sorted.",

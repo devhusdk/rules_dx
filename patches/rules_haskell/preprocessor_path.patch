@@ -1,0 +1,41 @@
+Put the directories of `tools` on PATH for GHC, so `-pgmF <name>` in a source pragma runs them.
+Upstream: held (tweag/rules_haskell)
+--- a/haskell/private/actions/compile.bzl
++++ b/haskell/private/actions/compile.bzl
+@@ -321,6 +321,10 @@
+         ),
+     )
+ 
++def _add_tool_path(env, tools):
++    if tools:
++        env["RULES_HASKELL_TOOL_PATH"] = ":".join([tool.executable.dirname for tool in tools])
++
+ def _hpc_compiler_args(hs):
+     hpcdir = "{}/{}/{}_.hpc".format(hs.bin_dir.path, hs.package_root, hs.name)
+     return ["-fhpc", "-hpcdir", hpcdir]
+@@ -404,6 +408,7 @@
+             coverage_data.append(_coverage_datum(mix_file, info.src, hs.label))
+ 
+     if srcs:
++        _add_tool_path(c.env, preprocessors)
+         hs.toolchain.actions.run_ghc(
+             hs,
+             cc,
+@@ -502,6 +507,7 @@
+             coverage_data.append(_coverage_datum(mix_file, info.src, hs.label))
+ 
+     if srcs:
++        _add_tool_path(c.env, preprocessors)
+         hs.toolchain.actions.run_ghc(
+             hs,
+             cc,
+--- a/haskell/private/ghc_wrapper.sh
++++ b/haskell/private/ghc_wrapper.sh
+@@ -1,6 +1,7 @@
+ #!/usr/bin/env bash
+ set -ueo pipefail
+ export PATH=${PATH:-} # otherwise GCC fails on Windows
++export PATH=${RULES_HASKELL_TOOL_PATH:+$RULES_HASKELL_TOOL_PATH:}$PATH
+ 
+ # GHC runs the cc wrapper and other tools that look up their own runfiles.
+ # If this wrapper's runfiles variables leak into them (on Windows the launcher

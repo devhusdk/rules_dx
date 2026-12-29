@@ -1,4 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//elixir:defs.bzl", "elixir_library")
 load("//core/quality/private:shipped_config.bzl", "shipped_config")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -9,6 +10,11 @@ shipped_config(
 )
 
 module_srcs(name = "module_srcs")
+
+elixir_library(
+    name = "mix_format_config",
+    srcs = ["config.exs"],
+)
 
 starlark_library(
     name = "starlark_files",

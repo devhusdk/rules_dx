@@ -238,7 +238,7 @@ fn archive_problems(name: &str, archives: &[Archive]) -> Vec<String> {
         let platform = archive.platform.as_str();
         if !platform.is_empty() && !HOST_PLATFORMS.contains(&platform) {
             problems.push(format!(
-                "package {name} has the unknown platform {platform}"
+                "package {name} has the unknown platform {platform}; lock again with `dx update`"
             ));
         }
         if !platforms.insert(platform) {

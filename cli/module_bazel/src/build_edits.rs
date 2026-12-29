@@ -46,6 +46,11 @@ impl ModuleFile {
             inserts.entry(at).or_default().push((attribute, is_last));
         }
         let mut source = self.source().to_owned();
+        let eol = if source.contains("\r\n") {
+            "\r\n"
+        } else {
+            "\n"
+        };
         for (at, mut attributes) in inserts.into_iter().rev() {
             attributes.sort_by_key(|&(attribute, _)| rank(&attribute.name));
             let text: String = attributes
@@ -53,9 +58,9 @@ impl ModuleFile {
                 .map(|(attribute, is_last)| {
                     let written = format!("{} = {}", attribute.name, attribute.text);
                     if is_last {
-                        format!(",\n    {written}")
+                        format!(",{eol}    {written}")
                     } else {
-                        format!("{written},\n    ")
+                        format!("{written},{eol}    ")
                     }
                 })
                 .collect();

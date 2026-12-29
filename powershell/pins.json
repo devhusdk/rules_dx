@@ -42,14 +42,6 @@
         "https://github.com/PowerShell/PowerShell/releases/download/v7.6.9/powershell-7.6.9-osx-arm64.tar.gz"
       ]
     },
-    "macos_x86_64": {
-      "binary": "pwsh",
-      "executable": true,
-      "sha256": "a5aa2308a7e9664510a5c93d5b337fd524ff7dc14b8a637fb6144a2bbaa298ae",
-      "urls": [
-        "https://github.com/PowerShell/PowerShell/releases/download/v7.6.9/powershell-7.6.9-osx-x64.tar.gz"
-      ]
-    },
     "windows_arm64": {
       "binary": "pwsh.exe",
       "sha256": "2157fb002178e606c2a5532c56647118d90d029742f04d4900a71e3b478c2363",

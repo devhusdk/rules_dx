@@ -2,7 +2,7 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_langs//:langs.bzl", "LANGS")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "platform_settings")
-load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":build_tools.bzl", "build_tools_test", "tool_carrier")
@@ -11,7 +11,7 @@ load(":defs_tests.bzl", "conformance_defs_tests")
 
 platform_settings(
     name = "platform_settings",
-    names = SUPPORTED_PLATFORMS,
+    names = HOST_PLATFORMS,
 )
 
 rust_library(

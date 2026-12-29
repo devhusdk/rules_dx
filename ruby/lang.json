@@ -41,11 +41,18 @@
 			"linux_arm64",
 			"linux_x86_64",
 			"macos_arm64",
-			"macos_x86_64",
 			"windows_arm64",
 			"windows_x86_64"
 		],
-		"target": "@dx_ruby_toolchains//:{ruby}"
+		"target": "@dx_ruby_toolchains//:{ruby}",
+		"extra": [
+			{
+				"name": "runtime",
+				"type": "@rules_dx//ruby:runtime_toolchain_type",
+				"side": "target",
+				"target": "@dx_ruby_toolchains//:{ruby}"
+			}
+		]
 	},
 	"pins": ["pins.json"],
 	"rule_files": [

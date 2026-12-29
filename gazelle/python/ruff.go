@@ -34,10 +34,14 @@ func generatedRuffRule(r *rule.Rule) bool {
 	return r.Name() == ruffName && r.AttrString("tool") == ruffTool && (src == uvManifestFile || slices.Contains(ruffFiles, src))
 }
 
-func configureRuff(c *config.Config, rel string, f *rule.File, _ common.Reporter) {
+func configureRuff(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
 	defer common.UnmapKinds(c, f, pythonKinds)()
 	state := *ruffAt(c)
-	if !common.BindsRootConfigs(c) {
+	binds, err := common.BindsRootConfigs(c)
+	if err != nil && rel == "" {
+		common.FailRead(rep.Fail, "python", rel, common.FamiliesFile, err)
+	}
+	if !binds {
 		for _, name := range ruffFiles {
 			if common.Exists(c, path.Join(rel, name)) {
 				state.rel, state.file = rel, name

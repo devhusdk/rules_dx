@@ -49,12 +49,6 @@ NDK_ARTIFACTS = {
         directory = "android-ndk-r27",
         sha256 = _PINS["android-ndk-r27-darwin.zip"]["sha256"],
     ),
-    "macos_x86_64": struct(
-        anchor = "source.properties",
-        archive = "android-ndk-r27-darwin.zip",
-        directory = "android-ndk-r27",
-        sha256 = _PINS["android-ndk-r27-darwin.zip"]["sha256"],
-    ),
     "windows_arm64": struct(
         anchor = "source.properties",
         archive = "android-ndk-r27-windows.zip",
@@ -155,12 +149,6 @@ EMULATOR_ARTIFACTS = {
         directory = "emulator",
         sha256 = _PINS["emulator-darwin_aarch64-16428233.zip"]["sha256"],
     ),
-    "macos_x86_64": struct(
-        anchor = "emulator",
-        archive = "emulator-darwin_x64-16428233.zip",
-        directory = "emulator",
-        sha256 = _PINS["emulator-darwin_x64-16428233.zip"]["sha256"],
-    ),
     "windows_x86_64": struct(
         anchor = "emulator.exe",
         archive = "emulator-windows_x64-16428233.zip",
@@ -180,7 +168,6 @@ PLATFORM_TOOLS_ARCHIVE_PREFIX = "platform-tools_r" + PLATFORM_TOOLS
 SDK_HOSTS = {
     "linux_x86_64": "linux_x86_64",
     "macos_arm64": "macos_arm64",
-    "macos_x86_64": "macos_arm64",
     "windows_arm64": "windows_x86_64",
     "windows_x86_64": "windows_x86_64",
 }

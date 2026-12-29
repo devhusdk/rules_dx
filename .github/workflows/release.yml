@@ -24,7 +24,7 @@ concurrency:
 env:
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
   CANDIDATE_COMMIT: ${{ inputs.commit || github.sha }}
-  PLATFORMS: '["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]'
+  PLATFORMS: '["linux_x86_64","linux_arm64","macos_arm64","windows_x86_64","windows_arm64"]'
   MSYS2_ARG_CONV_EXCL: "//"
   GIT_CONFIG_COUNT: "1"
   GIT_CONFIG_KEY_0: init.defaultBranch

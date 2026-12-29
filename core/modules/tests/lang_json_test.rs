@@ -313,7 +313,7 @@ mod tests {
             let mut listed = Vec::new();
             for field in ["platforms", "unsupported"] {
                 for name in platform_names(&manifest[field]) {
-                    listed.push((field, name, "supported"));
+                    listed.push((field, name));
                 }
             }
             for license in manifest["setup"]["licenses"]
@@ -322,17 +322,17 @@ mod tests {
                 .flatten()
             {
                 for name in platform_names(&license["platforms"]) {
-                    listed.push(("setup.licenses", name, "host"));
+                    listed.push(("setup.licenses", name));
                 }
             }
-            for (field, name, flag) in listed {
+            for (field, name) in listed {
                 match table.get(&name) {
                     None => problems.push(format!(
                         "{}: {field} {name} is not in platforms/platforms.json",
                         dir.display()
                     )),
-                    Some(row) if row[flag].as_bool() != Some(true) => problems.push(format!(
-                        "{}: {field} {name} is not {flag} in platforms/platforms.json",
+                    Some(row) if row["host"].as_bool() != Some(true) => problems.push(format!(
+                        "{}: {field} {name} is not a host in platforms/platforms.json",
                         dir.display()
                     )),
                     Some(_) => {}
@@ -345,25 +345,21 @@ mod tests {
     #[test]
     fn derived_platform_lists_match_the_platform_table() {
         assert_eq!(table_platforms("host"), dx_platforms::HOST_PLATFORMS);
-        assert_eq!(
-            table_platforms("supported"),
-            dx_platforms::SUPPORTED_PLATFORMS
-        );
         let schema = lang_schema();
         let properties = &schema["properties"];
         assert_eq!(
             platform_names(&properties["platforms"]["items"]["enum"]),
-            dx_platforms::SUPPORTED_PLATFORMS,
+            dx_platforms::HOST_PLATFORMS,
             "lang.schema.json platforms enum"
         );
         assert_eq!(
             platform_names(&properties["unsupported"]["properties"]),
-            dx_platforms::SUPPORTED_PLATFORMS,
+            dx_platforms::HOST_PLATFORMS,
             "lang.schema.json unsupported keys"
         );
         assert_eq!(
             platform_names(&properties["evidence"]["properties"]),
-            dx_platforms::SUPPORTED_PLATFORMS,
+            dx_platforms::HOST_PLATFORMS,
             "lang.schema.json evidence keys"
         );
     }
@@ -420,7 +416,7 @@ mod tests {
             if platforms.is_empty() {
                 problems.push(format!("{name}: platforms is empty"));
             }
-            for platform in dx_platforms::SUPPORTED_PLATFORMS {
+            for platform in dx_platforms::HOST_PLATFORMS {
                 let listed = |names: &[String]| names.iter().any(|known| known == platform);
                 match (listed(&platforms), listed(&unsupported)) {
                     (true, true) => problems.push(format!(

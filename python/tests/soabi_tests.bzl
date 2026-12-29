@@ -41,22 +41,14 @@ def _soabi_resolution_test(platform):
         },
     )
 
-soabi_macos_arm64_resolution_test = _soabi_resolution_test("macos_arm64")
-
-soabi_macos_x86_64_resolution_test = _soabi_resolution_test("macos_x86_64")
-
-_RESOLUTION_TESTS = {
-    "macos_arm64": soabi_macos_arm64_resolution_test,
-    "macos_x86_64": soabi_macos_x86_64_resolution_test,
-}
+_resolution_test = _soabi_resolution_test("macos_arm64")
 
 def soabi_resolution_tests(name, soabi, target_under_test):
-    """Declares one test per macOS platform that the py_cc toolchain resolution picks there has soabi."""
-    for platform, test in _RESOLUTION_TESTS.items():
-        test(
-            name = "{}_{}_test".format(name, platform),
-            size = "small",
-            soabi = soabi,
-            target_compatible_with = platform_constraints(platform),
-            target_under_test = target_under_test,
-        )
+    """Declares a test that the py_cc toolchain resolution picks soabi on macOS arm64."""
+    _resolution_test(
+        name = name + "_macos_arm64_test",
+        size = "small",
+        soabi = soabi,
+        target_compatible_with = platform_constraints("macos_arm64"),
+        target_under_test = target_under_test,
+    )

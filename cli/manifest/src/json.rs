@@ -1,4 +1,4 @@
-use crate::list::{append, cut, eol, indent, line_of, part, replace};
+use crate::list::{BOM, append, cut, eol, indent, like_original, line_of, part, replace};
 use crate::{Dependency, Error, Manifest, New};
 use core::ops::Range;
 use serde_json::{Map, Value};
@@ -141,13 +141,22 @@ struct Entry {
 
 impl Sections {
     pub(crate) fn add(&self, text: &str, new: &New<'_>) -> Result<String, Error> {
+        let body = bare(text);
+        Ok(like_original(text, &self.add_to(body, new)?))
+    }
+
+    fn add_to(&self, text: &str, new: &New<'_>) -> Result<String, Error> {
         let key = self.key(new.group)?;
         let entries = self.entries(text)?;
-        if let Some(entry) = entries
+        let mut declared = entries
             .iter()
-            .find(|entry| entry.group == new.group && entry.name == new.name)
-        {
-            return replace_requirement(text, entry, new.requirement);
+            .rev()
+            .filter(|entry| entry.group == new.group && entry.name == new.name)
+            .peekable();
+        if declared.peek().is_some() {
+            return declared.try_fold(text.to_owned(), |current, entry| {
+                replace_requirement(&current, entry, new.requirement)
+            });
         }
         let mut expected = root(text)?;
         let section = expected
@@ -219,12 +228,18 @@ impl Sections {
         let mut scan = JsonScan { at: 0, text };
         let members = scan.members()?;
         let close = scan.at;
+        let eol = eol(text);
         let Some(&(_, last_value)) = members.last() else {
-            return Err(Error::new("manifest root has no members"));
+            let open = part(text, ..close)?.find('{').unwrap_or_default();
+            let body = format!("{{{eol}    {line}{eol}  }}");
+            return replace(
+                text,
+                open..close.saturating_add(1),
+                &format!("{{{eol}  \"{key}\": {body}{eol}}}"),
+            );
         };
         let unit = indent(text, last_value)?;
         let is_multiline = part(text, ..close)?.trim_start().contains('\n');
-        let eol = eol(text);
         let body = if is_multiline {
             format!("{{{eol}{unit}{unit}{line}{eol}{unit}}}")
         } else {
@@ -277,6 +292,7 @@ impl Sections {
     }
 
     pub(crate) fn read(&self, text: &str) -> Result<Manifest, Error> {
+        let text = bare(text);
         let dependencies = self
             .entries(text)?
             .into_iter()
@@ -295,20 +311,21 @@ impl Sections {
     }
 
     pub(crate) fn remove(&self, text: &str, name: &str) -> Result<String, Error> {
-        let mut out = None;
-        for entry in self.entries(text)?.iter().rev() {
-            if entry.name == name {
-                let current = out.as_deref().unwrap_or(text);
-                out = Some(cut(
-                    current,
-                    &entry.list,
-                    &(entry.key.start..entry.value.end),
-                )?);
-            }
+        let mut out = bare(text).to_owned();
+        let mut is_found = false;
+        while let Some(entry) = self
+            .entries(&out)?
+            .into_iter()
+            .rfind(|entry| entry.name == name)
+        {
+            is_found = true;
+            out = cut(&out, &entry.list, &(entry.key.start..entry.value.end))?;
         }
-        let out = out.ok_or_else(|| Error::absent(name))?;
+        if !is_found {
+            return Err(Error::absent(name));
+        }
         drop(root(&out)?);
-        Ok(out)
+        Ok(like_original(text, &out))
     }
 
     pub(crate) fn set_requirement(
@@ -317,15 +334,21 @@ impl Sections {
         name: &str,
         requirement: &str,
     ) -> Result<String, Error> {
+        let body = bare(text);
         let mut out = None;
-        for entry in self.entries(text)?.iter().rev() {
+        for entry in self.entries(body)?.iter().rev() {
             if entry.name == name {
-                let current = out.as_deref().unwrap_or(text);
+                let current = out.as_deref().unwrap_or(body);
                 out = Some(replace_requirement(current, entry, requirement)?);
             }
         }
-        out.ok_or_else(|| Error::absent(name))
+        out.map(|out| like_original(text, &out))
+            .ok_or_else(|| Error::absent(name))
     }
+}
+
+fn bare(text: &str) -> &str {
+    text.strip_prefix(BOM).unwrap_or(text)
 }
 
 fn replace_requirement(text: &str, entry: &Entry, requirement: &str) -> Result<String, Error> {

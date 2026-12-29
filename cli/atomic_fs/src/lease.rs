@@ -169,6 +169,21 @@ pub fn acquire_exclusive_at(path: &Path, timeout: Duration) -> io::Result<Exclus
     }
 }
 
+#[inline]
+pub fn acquire_exclusive_announcing(
+    path: &Path,
+    on_wait: impl FnOnce(),
+) -> io::Result<ExclusiveLease> {
+    let file = open_lease_file(path)?;
+    match file.try_lock() {
+        Ok(()) => return Ok(ExclusiveLease { file }),
+        Err(fs::TryLockError::WouldBlock) => on_wait(),
+        Err(fs::TryLockError::Error(other)) => return Err(other), // LCOV_EXCL_LINE - reason: non-contention lock error, issue: 2040
+    }
+    file.lock().map_err(|error| with_path(path, &error))?;
+    Ok(ExclusiveLease { file })
+}
+
 #[cfg(test)]
 #[path = "lease_tests.rs"]
 mod tests;

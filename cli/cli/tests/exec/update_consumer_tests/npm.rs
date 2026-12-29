@@ -30,6 +30,7 @@ pub(super) fn npm_env() -> Vec<(String, String)> {
     vec![
         ("npm_config_globalconfig".to_owned(), null.to_owned()),
         ("npm_config_userconfig".to_owned(), null.to_owned()),
+        ("NODE_USE_SYSTEM_CA".to_owned(), "1".to_owned()),
     ]
 }
 

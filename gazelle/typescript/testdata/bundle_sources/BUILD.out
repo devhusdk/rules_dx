@@ -44,5 +44,7 @@ starlark_library(
 html_library(
     name = "html_files",
     srcs = ["index.html"],
+    links = ["//src:markdown_linked_files"],
+    site_root = ".",
     visibility = ["//visibility:public"],
 )

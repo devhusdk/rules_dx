@@ -2,9 +2,9 @@
 
 module Main (main) where
 
-import Control.Monad (unless)
+import Control.Monad
 import Stamped (fromLibrary)
-import System.Exit (exitFailure)
+import System.Exit
 
 main :: IO ()
 main = unless (fromLibrary && stamped) exitFailure

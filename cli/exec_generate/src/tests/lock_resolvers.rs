@@ -561,6 +561,35 @@ fn apply_reports_a_broken_package_json_beside_a_wired_lock_once() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn apply_writes_pnpm_settings_through_a_symlinked_workspace_file() {
+    let mut harness = Harness::new("apply-linked-pnpm-settings");
+    harness.intended = Some(intended_witness("default", true, "", ""));
+    for (rel, text) in [
+        (
+            "MODULE.bazel",
+            "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//:pnpm-lock.yaml\")\nuse_repo(npm, \"npm\")\n",
+        ),
+        ("BUILD.bazel", ""),
+        ("package.json", "{}"),
+        ("pnpm-lock.yaml", ""),
+        ("shared/pnpm-workspace.yaml", "packages: []\n"),
+    ] {
+        harness.write_source(rel, text);
+    }
+    let link = harness.workspace.join("pnpm-workspace.yaml");
+    std::os::unix::fs::symlink("shared/pnpm-workspace.yaml", &link).expect("link");
+    let (_, out, err) = harness.run(&["generate", "--apply"]);
+    assert!(link.is_symlink());
+    assert!(
+        fs::read_to_string(harness.workspace.join("shared/pnpm-workspace.yaml"))
+            .expect("shared")
+            .contains("allowBuilds"),
+        "{out}{err}"
+    );
+}
+
 #[test]
 fn apply_reports_unusable_dependency_sets_once() {
     let (harness, resolver) = composer_beside_cargo("apply-unusable-sets", "web");

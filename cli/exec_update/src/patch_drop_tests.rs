@@ -74,6 +74,21 @@ fn a_patch_whose_fix_is_in_the_new_version_is_dropped_everywhere() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn a_dropped_patch_leaves_a_symlinked_module_file_a_link() {
+    let dir = patched_workspace(MODULE_TEXT);
+    let root = dir.path();
+    fs::rename(root.join("MODULE.bazel"), root.join("shared.MODULE.bazel")).expect("move");
+    std::os::unix::fs::symlink("shared.MODULE.bazel", root.join("MODULE.bazel")).expect("link");
+    let bumped = module_candidate("m", "1.1.0");
+    let (drops, checked) = find(&Released::new(RELEASED, 0), &[], root, root, &[&bumped]);
+    checked.expect("checked");
+    drops.drop_fixed(root, &bumped).expect("drops");
+    assert!(root.join("MODULE.bazel").is_symlink());
+    assert!(!read_file(root, "shared.MODULE.bazel").contains("a.patch"));
+}
+
 #[test]
 fn dropping_the_last_patch_leaves_an_override_without_patches() {
     let dir = patched_workspace(MODULE_TEXT);

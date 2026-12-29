@@ -200,6 +200,10 @@ def typescript_output_options(kwargs, srcs, own):
         if not own.get(_KEPT_WITH.get(option, option), None) and not any([kwargs.get(attribute, None) for attribute in attributes])
     }
     options |= {option: None for option, attribute in _OUTPUT_PATHS.items() if not kwargs.get(attribute, None)}
+    if "sourceMap" in options and not own.get("inlineSourceMap", None):
+        options |= {"inlineSources": None, "sourceRoot": None}
+        if "declarationMap" in options:
+            options["mapRoot"] = None
     if kwargs.get("transpiler", None) in [None, "tsc"]:
         options["rewriteRelativeImportExtensions"] = True
     if type(srcs) == "list" and not kwargs.get("preserve_jsx", None) and all([str(src).endswith((".ts", ".mts", ".cts")) for src in srcs]):

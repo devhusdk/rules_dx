@@ -167,6 +167,21 @@ ANALYSIS_TEST_PACKAGES = [
 ]
 
 rust_library(
+    name = "header_versions",
+    testonly = True,
+    srcs = ["header_versions.rs"],
+    deps = [
+        "//cli/module_bazel:dx_module_bazel",
+        "//cli/path:dx_path",
+    ],
+)
+
+rust_test(
+    name = "header_versions_lib_test",
+    crate = ":header_versions",
+)
+
+rust_library(
     name = "repo_owners",
     testonly = True,
     srcs = ["repo_owners.rs"],
@@ -192,6 +207,7 @@ rust_library(
     crate_root = "consumer_network.rs",
     visibility = ANALYSIS_TEST_PACKAGES,
     deps = [
+        ":header_versions",
         ":prebuilt_guard",
         ":repo_owners",
         "//tools/bazelrc:dx_preset",

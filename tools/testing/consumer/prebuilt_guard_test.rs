@@ -249,8 +249,14 @@ pub fn checks_fetch_only_what_they_need(var: &str) {
         !found_linters(&case).1.is_empty(),
         "the checks of //:all fetched no linter"
     );
-    expunge(&case);
-    problems.extend(repos_only_the_checks_load(&case, &external_dir(&case)));
+    assert_none(&langs, &problems);
+}
+
+#[inline]
+pub fn a_query_of_the_checks_fetches_nothing_of_theirs(var: &str) {
+    let Guarded { case, guard, .. } = guarded(var);
+    let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
+    let mut problems = repos_only_the_checks_load(&case, &external_dir(&case));
     problems.extend(fetched_linter_problems(
         "bazel query 'deps(//...)'",
         &found_linters(&case).1,
@@ -265,6 +271,35 @@ fn assert_none(langs: &[&str], problems: &[String]) {
         langs.join(" "),
         problems.join("\n")
     );
+}
+
+#[inline]
+pub fn plain_commands_fetch_no_linter(var: &str) {
+    let Guarded { case, guard, .. } = guarded(var);
+    let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
+    let lazy = lazy_repos(&runfile("DX_LAZY_REPOS"))
+        .unwrap_or_else(|error| panic!("lazy_repos.txt: {error}"));
+    let registry_linters =
+        linters(&runfile("DX_LINTERS")).unwrap_or_else(|error| panic!("{error}"));
+    let go = runfile("DX_PREBUILT_GO_HUB_TARGETS");
+    let go_targets: Vec<&str> = go.split_whitespace().collect();
+    let external = external_dir(&case);
+    let mut problems = eager_repos_in_turn(&case, &lazy, langs[0]);
+    for command in ["build", "test", "coverage"] {
+        plan(&case, command, None, &["//..."]);
+        problems.extend(fetched_linter_problems(
+            &format!("bazel {command} //..."),
+            &linter_repos(&fetched_repos(&external), &registry_linters, &go_targets),
+        ));
+    }
+    let with_coverage = [langs.as_slice(), &["coverage"]].concat();
+    problems.extend(eager_repos(
+        &fetched_repos(&external),
+        &lazy,
+        &with_coverage,
+        OS,
+    ));
+    assert_none(&langs, &problems);
 }
 
 #[inline]
@@ -299,15 +334,6 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         linters(&runfile("DX_LINTERS")).unwrap_or_else(|error| panic!("{error}"));
     let go_targets: Vec<&str> = names.go.split_whitespace().collect();
     let linters_in = |repos: &BTreeSet<String>| linter_repos(repos, &registry_linters, &go_targets);
-    let eager_alone = eager_repos_in_turn(&case, &lazy, langs[0]);
-    let mut plain = Vec::new();
-    for command in ["build", "test", "coverage"] {
-        plan(&case, command, None, &["//..."]);
-        plain.extend(fetched_linter_problems(
-            &format!("bazel {command} //..."),
-            &linters_in(&fetched_repos(&external)),
-        ));
-    }
     let mut list_args = QUERY.to_vec();
     list_args.push("kind(rule, //...) except attr(tags, \"\\bmanual\\b\", //...)");
     let listed = case.bazel(&list_args);
@@ -360,8 +386,6 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     problems.extend(stale_repos(&rule_set_repos, &matched_repos));
     problems.extend(missing_target_repos(&run.stdout, &target_roots));
     let fetched = fetched_repos(&external);
-    problems.extend(eager_alone);
-    problems.extend(plain);
     problems.extend(unrecognized_linters(
         &run.stdout,
         &registry_linters,

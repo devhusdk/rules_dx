@@ -283,7 +283,7 @@ A test in another folder sees `internal` types only when you add its target name
 - A `main` file, a `#!/usr/bin/env node` script or a `package.json` `bin` entry gets a `<file>_bin` binary. A TypeScript `main` file that also exports something keeps a library, so tests can import it.
 - TypeScript sources in a `"type": "module"` package depend on its `package.json`, so they compile to ES modules.
 - `tsconfig`, `isolated_typecheck` and `preserve_jsx` follow your `tsconfig.json` unless you set them. When `pnpm-lock.yaml` locks TypeScript 5, a generated `typescript_config` gets `ignore_deprecations = "6.0"`, so options that only TypeScript 6 deprecates still build, and `dx generate` prints which lock turned that on.
-- Astro and SvelteKit projects get `framework_types` and `types_srcs` targets, so you never run sync yourself.
+- Astro, Next.js and SvelteKit projects get `framework_types` and `types_srcs` targets, so you never run `sync` or `typegen` yourself. `next-env.d.ts` gets no target.
 - A `.ts` Qt translation file is ignored. In Symfony importmap and Phoenix apps, imports the framework provides add no dependency.
 
 ### Rust

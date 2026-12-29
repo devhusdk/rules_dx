@@ -1,4 +1,5 @@
 pub mod check;
+pub mod git_refs;
 mod http;
 mod marked;
 mod model;
@@ -1001,9 +1002,7 @@ fn fetched(fetch: &dyn Fetch, job: &Job) -> Result<String, Error> {
 fn previous(spec: &Spec, bytes: &[u8]) -> Result<Lock, Error> {
     let name = spec.lock_name();
     if let Some(conflict) = dx_conflict::conflict_in(&String::from_utf8_lossy(bytes)) {
-        return Err(Error::new(format!(
-            "{name} has a {conflict}; resolve the conflict first"
-        )));
+        return Err(Error::new(format!("{name} has a {conflict}")));
     }
     core::str::from_utf8(bytes)
         .map_err(|error| Error::new(error.to_string()))

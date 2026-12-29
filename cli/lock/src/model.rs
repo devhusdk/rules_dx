@@ -67,7 +67,12 @@ fn required_extra(ecosystem: &str) -> &'static [&'static str] {
     match ecosystem {
         "composer" => &["composer_functions"],
         "fpm" => &["fpm_source_dir"],
-        "swiftpm" => &["swift_c_standard", "swift_cxx_standard", "swift_requests"],
+        "swiftpm" => &[
+            "swift_c_standard",
+            "swift_cxx_standard",
+            "swift_requests",
+            "swift_resources",
+        ],
         _ => &[],
     }
 }

@@ -38,7 +38,14 @@ const REGAL_LINT_PREFIX: &[&str] = &[
 
 const ACTIONLINT_TAIL: &[&str] = &["-no-color", "-format", "{{json .}}", "--"];
 
-const ZIZMOR_PREFIX: &[&str] = &["--format", "json", "--offline", "--no-progress", "--config"];
+const ZIZMOR_PREFIX: &[&str] = &[
+    "--format",
+    "json",
+    "--offline",
+    "--no-progress",
+    "--strict-collection",
+    "--config",
+];
 
 const HADOLINT_TAIL: &[&str] = &["--no-color", "-f", "json", "--"];
 

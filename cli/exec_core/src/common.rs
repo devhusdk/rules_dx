@@ -1283,6 +1283,9 @@ fn warn_low_disk(
     else {
         return Ok(());
     };
+    if !runner.claim_low_disk_warning() {
+        return Ok(());
+    }
     let message = disk::low_message(&path, free);
     dx_output::write_stderr(
         err,

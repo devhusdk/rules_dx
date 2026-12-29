@@ -23,6 +23,7 @@ pub fn classify(stderr: &str, evidence: &FailureEvidence) -> Option<Hint> {
     let built = format!("{}{stderr}", evidence.action_output);
     shm_full(stderr)
         .or_else(|| path_too_long(stderr))
+        .or_else(|| bazel_not_downloaded(stderr))
         .or_else(|| untrusted_certificate(stderr))
         .or_else(|| module_not_found(stderr))
         .or_else(|| starlark_fail(stderr))
@@ -388,7 +389,7 @@ fn untrusted_certificate(stderr: &str) -> Option<Hint> {
     if !SIGNS.iter().any(|sign| stderr.contains(sign)) {
         return None;
     }
-    let named = first_url(stderr).map_or_else(|| "a download".to_owned(), ToOwned::to_owned);
+    let named = failed_url(stderr, SIGNS);
     Some(Hint {
         code: ErrorCode::FetchFailed,
         next: format!(
@@ -412,7 +413,7 @@ fn fetch_failed(stderr: &str) -> Option<Hint> {
     if !SIGNS.iter().any(|sign| stderr.contains(sign)) {
         return None;
     }
-    let named = first_url(stderr).map_or_else(|| "a download".to_owned(), ToOwned::to_owned);
+    let named = failed_url(stderr, SIGNS);
     Some(Hint {
         code: ErrorCode::FetchFailed,
         next: format!(
@@ -421,13 +422,31 @@ fn fetch_failed(stderr: &str) -> Option<Hint> {
     })
 }
 
-fn first_url(stderr: &str) -> Option<&str> {
+fn bazel_not_downloaded(stderr: &str) -> Option<Hint> {
+    const SIGN: &str = "could not download Bazel";
+    stderr.contains(SIGN).then(|| Hint {
+        code: ErrorCode::FetchFailed,
+        next: format!(
+            "next: Bazel itself could not be downloaded from {}; check the network, the proxy settings (HTTPS_PROXY) and your company CA as {PROXY_DOCS} shows, then run the command again.",
+            failed_url(stderr, &[SIGN])
+        ),
+    })
+}
+
+fn failed_url(stderr: &str, signs: &[&str]) -> String {
     stderr
-        .split(|ch: char| {
-            ch.is_whitespace() || matches!(ch, '[' | ']' | '(' | ')' | '\'' | '"' | ',')
-        })
-        .find(|word| word.starts_with("http://") || word.starts_with("https://"))
-        .map(|word| word.trim_end_matches(&[':', '.'][..]))
+        .lines()
+        .filter(|line| signs.iter().any(|sign| line.contains(sign)))
+        .find_map(first_url)
+        .map_or_else(|| "a download".to_owned(), ToOwned::to_owned)
+}
+
+fn first_url(line: &str) -> Option<&str> {
+    line.split(|ch: char| {
+        ch.is_whitespace() || matches!(ch, '[' | ']' | '(' | ')' | '\'' | '"' | ',')
+    })
+    .find(|word| word.starts_with("http://") || word.starts_with("https://"))
+    .map(|word| word.trim_end_matches(&[':', '.'][..]))
 }
 
 #[cfg(test)]
@@ -685,6 +704,36 @@ mod tests {
                 "{stderr}\nERROR: Error downloading [https://example.com/c.tar.gz] to /x: GET returned 404 Not Found"
             )),
             unfetched("https://example.com/c.tar.gz")
+        );
+    }
+
+    #[test]
+    fn the_url_named_is_the_one_that_failed() {
+        let launched =
+            "2026/12/29 17:27:45 Downloading https://example.com/bazel-linux-x86_64...\n";
+        assert_eq!(
+            printed(&format!(
+                "{launched}ERROR: Error downloading [https://example.com/c.tar.gz] to /x: PKIX path building failed"
+            )),
+            untrusted("https://example.com/c.tar.gz")
+        );
+        assert_eq!(
+            printed(&format!("{launched}ERROR: GET returned 404 Not Found")),
+            unfetched("a download")
+        );
+    }
+
+    #[test]
+    fn a_bazel_that_cannot_be_downloaded_names_its_url() {
+        let found = printed(
+            "2026/12/29 17:27:29 Downloading https://example.com/bazel...\n2026/12/29 17:27:45 could not download Bazel: HTTP GET https://example.com/bazel failed: dial tcp: connect: network is unreachable",
+        )
+        .expect("a hint");
+        assert_eq!(found.code, ErrorCode::FetchFailed);
+        assert!(
+            found.next.contains(" from https://example.com/bazel;"),
+            "{}",
+            found.next
         );
     }
 

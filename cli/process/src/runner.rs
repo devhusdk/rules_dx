@@ -10,6 +10,7 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, IsTerminal as _, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use crate::lifecycle::{
@@ -33,6 +34,8 @@ pub enum InheritStdout {
 }
 
 type Stop = (fn(i32), i32);
+
+static LOW_DISK_WARNED: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     static STOPS_HELD: Cell<usize> = const { Cell::new(0) };
@@ -205,6 +208,11 @@ impl BinaryLauncher {
 
 impl Runner for BinaryLauncher {
     #[inline]
+    fn claim_low_disk_warning(&self) -> bool {
+        !LOW_DISK_WARNED.swap(true, Ordering::Relaxed)
+    }
+
+    #[inline]
     fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
         crate::disk_space(path).map(|space| space.free)
     }
@@ -367,6 +375,11 @@ impl<'runner> Holding<'runner> {
 }
 
 impl Runner for Holding<'_> {
+    #[inline]
+    fn claim_low_disk_warning(&self) -> bool {
+        self.inner.claim_low_disk_warning()
+    }
+
     #[inline]
     fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
         self.inner.free_disk_bytes(path)

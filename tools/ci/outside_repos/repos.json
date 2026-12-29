@@ -582,6 +582,16 @@
 				"reason": "create-vue copies this test beside HelloWorld.vue of its default template, and here it has no component to import"
 			}
 		],
+		"expect_failed_builds": [
+			{
+				"target": "//template/code/typescript-router/src/router:index_upstream",
+				"reason": "create-vue merges vue-router into the package.json of the project that it makes, so this template cannot type-check where it is"
+			},
+			{
+				"target": "//template/config/cypress-ct/cypress/support:component_upstream",
+				"reason": "create-vue copies this file beside the commands and stylesheet of its other templates, so this template cannot type-check where it is"
+			}
+		],
 		"expect_findings": {
 			"tools": [
 				"ast_grep",

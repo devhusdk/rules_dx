@@ -20,9 +20,8 @@ use crate::audit_unchecked::Unchecked;
 use crate::audit_uncovered::FoundFiles;
 use alloc::collections::BTreeMap;
 use core::mem;
-use dx_adopt::dependency_sets::Ecosystem;
+use dx_adopt::dependency_sets::{Ecosystem, selects_workspace};
 use dx_audit::AuditFamily;
-use dx_audit::DEFAULT_SCOPE;
 use dx_audit::advisory;
 use dx_audit::advisory_fetch;
 use dx_audit::advisory_live::{AdvisoryLoadError, load_advisories};
@@ -709,7 +708,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
             .collect()
     };
     let (assessed, unchecked) = (names(true), names(false));
-    let is_whole = inputs.scopes.iter().any(|scope| scope == DEFAULT_SCOPE);
+    let is_whole = inputs.scopes.iter().any(|scope| selects_workspace(scope));
     let PolicyChecks {
         accepted_packages,
         live_exceptions,

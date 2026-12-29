@@ -38,7 +38,7 @@ package_files_test(
 
 rust_test(
     name = "dart_config_test",
-    size = "medium",
+    size = "small",
     srcs = ["dart_config_test.rs"],
     data = [
         "//core/quality/configs/dart:files",

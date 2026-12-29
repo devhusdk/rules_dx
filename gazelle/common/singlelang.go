@@ -104,6 +104,8 @@ type SingleLangSpec struct {
 	Lookups             func(pkg, name string) []string
 	Groups              func(ix *resolve.RuleIndex, dep label.Label) []label.Label
 	UnnamedKinds        []string
+	DerivesNativeDeps   bool
+	Derives             func(c *config.Config, dep label.Label) bool
 	ForeignKinds        []string
 	WellKnown           func(c *config.Config, names []string) map[string]string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
@@ -646,29 +648,36 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		reachable = l.reachable(adopted, from.Pkg)
 	}
 	return ResolveSpec{
-		Reachable:           reachable,
-		LanguageName:        l.spec.LanguageName,
-		WantKind:            want,
-		Attr:                depsAttr(l.spec.Kinds[want]),
-		CompileDeps:         l.spec.CompileDeps,
-		Associates:          l.spec.Associates,
-		DefaultImport:       l.spec.DefaultImport,
-		SourceSets:          l.spec.SourceSets,
-		Unwrap:              UnwrapImportSet,
-		UnwrapRefs:          UnwrapRefImportSet,
-		Peers:               l.spec.Peers,
-		ProvidedBy:          l.spec.ProvidedBy,
-		IsStdLib:            l.spec.IsStdLib,
-		Candidates:          l.spec.Candidates,
-		SharedNames:         l.spec.SharedNames,
-		OneProvider:         l.spec.OneProvider,
-		LockedPrefixes:      l.spec.LockedPrefixes,
-		OwnPackageFirst:     l.spec.OwnPackageFirst,
-		PrefersProject:      l.spec.PrefersProject,
-		StdLibKind:          l.spec.StdLibKind,
-		Lookups:             l.spec.Lookups,
-		Groups:              l.spec.Groups,
-		UnnamedKinds:        l.spec.UnnamedKinds,
+		Reachable:         reachable,
+		LanguageName:      l.spec.LanguageName,
+		WantKind:          want,
+		Attr:              depsAttr(l.spec.Kinds[want]),
+		CompileDeps:       l.spec.CompileDeps,
+		Associates:        l.spec.Associates,
+		DefaultImport:     l.spec.DefaultImport,
+		SourceSets:        l.spec.SourceSets,
+		Unwrap:            UnwrapImportSet,
+		UnwrapRefs:        UnwrapRefImportSet,
+		Peers:             l.spec.Peers,
+		ProvidedBy:        l.spec.ProvidedBy,
+		IsStdLib:          l.spec.IsStdLib,
+		Candidates:        l.spec.Candidates,
+		SharedNames:       l.spec.SharedNames,
+		OneProvider:       l.spec.OneProvider,
+		LockedPrefixes:    l.spec.LockedPrefixes,
+		OwnPackageFirst:   l.spec.OwnPackageFirst,
+		PrefersProject:    l.spec.PrefersProject,
+		StdLibKind:        l.spec.StdLibKind,
+		Lookups:           l.spec.Lookups,
+		Groups:            l.spec.Groups,
+		UnnamedKinds:      l.spec.UnnamedKinds,
+		DerivesNativeDeps: l.spec.DerivesNativeDeps,
+		Derives: func(dep label.Label) bool {
+			if eco := l.spec.External; eco != "" && slices.Contains(ExternalHubs(c, eco), dep.Repo) {
+				return true
+			}
+			return l.spec.Derives != nil && l.spec.Derives(c, dep)
+		},
 		ForeignKinds:        l.spec.ForeignKinds,
 		Find:                l.spec.Find,
 		External:            external,

@@ -292,7 +292,8 @@ var PHPUnitConfigs = []string{"phpunit.xml", "phpunit.dist.xml", "phpunit.xml.di
 
 var writtenAttrs = map[string]attrCheck{
 	"alwayslink": func(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
-		return SameExpr(value, rule.ExprFromValue(true)) && slices.ContainsFunc(r.AttrKeys(), func(attr string) bool { return GeneratedAndroidAttr(attr, r.Attr(attr)) })
+		return SameExpr(value, rule.ExprFromValue(true)) && (slices.Contains(r.AttrStrings("deps"), "@rules_dx//java:jni") ||
+			slices.ContainsFunc(r.AttrKeys(), func(attr string) bool { return GeneratedAndroidAttr(attr, r.Attr(attr)) }))
 	},
 	"app": ofKinds(textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return strings.HasPrefix(value, ":")
@@ -347,7 +348,10 @@ var writtenAttrs = map[string]attrCheck{
 	"resources": ofKinds(func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return IsOptionalGlob(value)
 	}, swiftKinds...),
-	runnerAttr:     anyOf(onlyValue("plain"), ofKinds(anyOf(onlyValue(nodeRunner), onlyValue(vitestRunner)), "javascript_test", "typescript_test"), ofKinds(onlyValue(junitPlatform), "java_test", "kotlin_test", "scala_test")),
+	runnerAttr: anyOf(onlyValue("plain"), ofKinds(anyOf(onlyValue(nodeRunner), onlyValue(vitestRunner)), "javascript_test", "typescript_test"), ofKinds(onlyValue(junitPlatform), "java_test", "kotlin_test", "scala_test"), ofKinds(textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
+		_, dotnet := runnerPackages[value]
+		return dotnet || value == sbtRunnerName
+	}), "csharp_test", "fsharp_test", "java_test", "kotlin_test", "scala_test")),
 	"preserve_jsx": ofKinds(onlyValue(true), "typescript_library", "typescript_test", "typescript_binary"),
 	"rustc_env":    ofKinds(cargoPackageEnv, rustCrateKinds...),
 	"size":         onlyValue("small"),
@@ -376,6 +380,14 @@ var writtenAttrs = map[string]attrCheck{
 	}, "java_test", "kotlin_test"),
 }
 
+func init() {
+	JudgeWrittenAttr(runtimeDepsAttr, jvmLibraryKinds, generatedRuntimeDeps)
+	writtenAttrs[StripImportPrefixAttr] = textValue(func(args language.GenerateArgs, _ *rule.Rule, value string) bool {
+		root, rooted := strings.CutPrefix(value, "/")
+		return rooted && (root == "" || args.Rel == root || strings.HasPrefix(args.Rel, root+"/"))
+	})
+}
+
 const CargoManifestDirEnv = "CARGO_MANIFEST_DIR"
 
 func CargoManifestDir(pkg string) string { return path.Join("$${pwd}", pkg) }
@@ -394,6 +406,20 @@ func cargoPackageEnv(args language.GenerateArgs, _ *rule.Rule, value build.Expr)
 
 func RegisterWrittenAttr(attr string, kinds []string, written func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool) {
 	writtenAttrs[attr] = ofKinds(written, kinds...)
+}
+
+var judgedKinds = map[string][]string{}
+
+func JudgeWrittenAttr(attr string, kinds []string, written func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool) {
+	judgedKinds[attr] = kinds
+	writtenAttrs[attr] = written
+}
+
+func writtenCheck(attr, kind string) attrCheck {
+	if kinds := judgedKinds[attr]; kinds != nil && !slices.Contains(kinds, kind) {
+		return nil
+	}
+	return writtenAttrs[attr]
 }
 
 var swiftKinds = []string{"swift_binary", "swift_library", "swift_test"}
@@ -429,7 +455,7 @@ func (e *Entries) editedAttr(r *rule.Rule, attr string, generated func(attr stri
 		return !listsImports(r.Attr(attr))
 	}
 	_, text := r.Attr(attr).(*build.StringExpr)
-	if e.kinds[r.Kind()].MergeableAttrs[attr] && (!text || generated == nil || writtenAttrs[attr] == nil) {
+	if e.kinds[r.Kind()].MergeableAttrs[attr] && (!text || generated == nil || writtenCheck(attr, r.Kind()) == nil) {
 		return false
 	}
 	return generated == nil || !e.kinds[r.Kind()].ResolveAttrs[attr] && !generated(attr, r.Attr(attr))
@@ -437,7 +463,7 @@ func (e *Entries) editedAttr(r *rule.Rule, attr string, generated func(attr stri
 
 func (e *Entries) written(r *rule.Rule) func(attr string, value build.Expr) bool {
 	return func(attr string, value build.Expr) bool {
-		check := writtenAttrs[attr]
+		check := writtenCheck(attr, r.Kind())
 		return GeneratedAndroidAttr(attr, value) || check != nil && check(e.args, r, value)
 	}
 }

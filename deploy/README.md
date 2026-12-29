@@ -662,6 +662,8 @@ digest. Choose one with `base`:
 | `node`   | `gcr.io/distroless/nodejs22-debian13` |
 | `dotnet` | `mcr.microsoft.com/dotnet/runtime`    |
 
+None of these base images has a shell.
+
 For [`oci_image`](#oci_image), pull the base yourself in `MODULE.bazel`:
 
 ```starlark
@@ -709,8 +711,9 @@ oci_deploy(
 your container runtime.
 
 - `binary`: required. A Rust, Go, C++ or Zig binary, or the app a language base
-  runs. A Perl or Ruby program, gems and CPAN modules included, works too.
-  JRuby does not.
+  runs. A Julia, Perl, PowerShell or Ruby program, gems and CPAN modules
+  included, works too. JRuby does not. A `shell_binary` does not, as no base
+  image has a shell.
 - `extra_binaries`: further Rust, Go, C++ or Zig binaries, in any mix of
   languages. Each goes to `/app/<name>`, next to `binary`. Only `binary` is the
   entrypoint. No two may share a target name.

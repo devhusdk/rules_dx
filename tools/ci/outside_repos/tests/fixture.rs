@@ -70,6 +70,7 @@ esac
             commit,
             languages: vec!["python".to_owned()],
             expect_failed_tests: Vec::new(),
+            expect_failed_builds: Vec::new(),
             expect_findings: None,
             user_steps: Vec::new(),
             user_moves: Vec::new(),

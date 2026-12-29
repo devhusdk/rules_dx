@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_zig//zig:toolchain.bzl", "zig_toolchain")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
@@ -11,7 +12,7 @@ load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load("//zig/private:defs.bzl", "zig_import_name", "zig_test_module_rejection")
 load(":hub_tests.bzl", "zig_hub_tests")
-load(":mode_tests.bzl", "zig_macos_links_tests", "zig_mode_test", "zig_release_fast_failure_test", "zig_shared_configuration_test", "zig_zigopts_failure_test")
+load(":mode_tests.bzl", "zig_cache_dirs_test", "zig_macos_links_tests", "zig_mode_test", "zig_release_fast_failure_test", "zig_shared_configuration_test", "zig_zigopts_failure_test")
 load(":opt_files.bzl", "opt_files")
 load(":resolution_tests.bzl", "zig_resolution_tests")
 load(":skip_notes_tests.bzl", "zig_skip_notes_tests")
@@ -119,6 +120,12 @@ zig_hub_tests(
     size = "small",
 )
 
+zig_cache_dirs_test(
+    name = "cache_dirs_test",
+    size = "small",
+    target = "//zig/tests/fixtures/hello",
+)
+
 zig_mode_test(
     name = "binary_release_safe_test",
     size = "small",
@@ -176,11 +183,22 @@ rebuilt_identical_test(
     }),
 )
 
+write_file(
+    name = "stand_in_zig",
+    out = "stand_in_zig.sh",
+    content = [
+        "#!/bin/bash",
+        "echo 0.0.0",
+        "",
+    ],
+    is_executable = True,
+)
+
 zig_toolchain(
     name = "analyzed_toolchain",
     tags = ["manual"],
     zig_cache = "bazel-out/zig-cache",
-    zig_exe = "//zig/private/tools:zig",
+    zig_exe = ":stand_in_zig",
     zig_h = "translate_c_tests.bzl",
     zig_lib = "translate_c_tests.bzl",
     zig_version = "0.0.0",

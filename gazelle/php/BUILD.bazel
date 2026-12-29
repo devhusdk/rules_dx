@@ -20,6 +20,7 @@ go_library(
         "data.go",
         "doc.go",
         "lang.go",
+        "laravel.go",
         "naming.go",
         "parser.go",
         "pest.go",

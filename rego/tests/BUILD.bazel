@@ -3,7 +3,7 @@ load("//core:failure_test.bzl", "failure_tests")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
-load("//rego:defs.bzl", "rego_library", "rego_test")
+load("//rego:defs.bzl", "rego_bench", "rego_library", "rego_test")
 load("//rego/private:defs.bzl", "rego_exec")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -91,6 +91,18 @@ rego_exec(
     srcs = ["fixtures/policy/empty/empty_test.rego"],
 )
 
+rego_bench(
+    name = "sum_bench",
+    srcs = ["fixtures/policy/bench/bench_test.rego"],
+)
+
+rego_exec(
+    name = "bench_exec",
+    testonly = True,
+    srcs = ["fixtures/policy/bench/bench_test.rego"],
+    bench = True,
+)
+
 test_sources_test(
     name = "test_sources_test",
     size = "small",
@@ -111,6 +123,7 @@ test_descriptor_test(
         output_group = "rego_test_manifest",
     )
     for name in [
+        "bench_exec",
         "empty_exec",
         "fail_exec",
         "pass_test",
@@ -122,6 +135,8 @@ rust_test(
     testonly = True,
     srcs = ["opa_test_run_test.rs"],
     data = [
+        ":bench_exec",
+        ":bench_exec_manifest",
         ":empty_exec",
         ":empty_exec_manifest",
         ":fail_exec",
@@ -130,6 +145,8 @@ rust_test(
         ":pass_test_manifest",
     ],
     env = {
+        "BENCH_EXE": "$(rlocationpath :bench_exec)",
+        "BENCH_MANIFEST": "$(rlocationpath :bench_exec_manifest)",
         "EMPTY_EXE": "$(rlocationpath :empty_exec)",
         "EMPTY_MANIFEST": "$(rlocationpath :empty_exec_manifest)",
         "FAIL_EXE": "$(rlocationpath :fail_exec)",
@@ -140,6 +157,7 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
     ],
 )
 

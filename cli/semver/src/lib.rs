@@ -211,6 +211,7 @@ mod tests {
         assert_eq!(parse("8"), parse("8.0.0"));
         assert_eq!(parse("7.0.8.0"), parse("7.0.8"));
         assert_eq!(parse("v1.2.3"), parse("1.2.3"));
+        assert_eq!(parse("v1.0.0-beta"), parse("1.0.0-beta"));
         assert_eq!(parse(" 9.0.1\n"), parse("9.0.1"));
         assert_eq!(parse("1.0.0+a"), parse("1.0.0+b"));
         assert_eq!(parse("8.4").parts(), 2);

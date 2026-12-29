@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "minitest"
 require "rails/all"
 
 source = File.expand_path(ENV.fetch("DX_RAILS_ROOT"))

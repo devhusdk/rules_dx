@@ -265,3 +265,27 @@ func TestLockedTypeScript5FollowsTheNearestImporter(t *testing.T) {
 		})
 	}
 }
+
+func TestNugetMetaPackagesProvideWhatTheyDependOn(t *testing.T) {
+	cfg, root := externalConfig(t)
+	dotFile(t, root, "nuget.lock.json", `{"ecosystem": "nuget", "packages": [
+		{"name": "Web.Bundle", "provides": [], "deps": ["Web.Server", "Web.Tools"]},
+		{"name": "Web.Server", "provides": ["Web.Hosting"], "deps": ["web.model"]},
+		{"name": "Web.Model", "provides": ["Web.Model"], "deps": ["Web.Server"]},
+		{"name": "Web.Tools", "provides": []},
+		{"name": "Web.Client", "provides": ["Web.Client"], "deps": ["Web.Model"]}]}`)
+	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	for _, tc := range []struct{ name, namespace, want string }{
+		{"direct dependency", "Web.Hosting", "@nuget//web.server,@nuget//web.bundle"},
+		{"transitive dependency", "Web.Model", "@nuget//web.model,@nuget//web.bundle"},
+		{"package with its own namespace carries nothing", "Web.Client", "@nuget//web.client"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := labelStrings(externalProviders(cfg, "nuget", tc.namespace)); got != tc.want {
+				t.Errorf("%s = %q, want %q", tc.namespace, got, tc.want)
+			}
+		})
+	}
+}

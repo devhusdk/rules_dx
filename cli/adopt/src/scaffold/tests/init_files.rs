@@ -437,6 +437,8 @@ fn repo_bazel_ignores_dx_state_and_keeps_what_the_user_wrote() {
             "web/app/node_modules",
             ".venv",
             "api/.venv",
+            ".svelte-kit/output/client",
+            "web/.next",
         ] {
             assert!(ignored.ignores(dir), "{dir}: {text}");
         }
@@ -444,7 +446,7 @@ fn repo_bazel_ignores_dx_state_and_keeps_what_the_user_wrote() {
         assert_eq!(ignored.ignores("vendor"), seed == Some(listed), "{text}");
         assert!(seed != Some(own) || text.starts_with(own), "{text}");
     }
-    let covered = "ignore_directories([\"**/node_modules\", \"**/.venv\", \".cache\"])\n";
+    let covered = "ignore_directories([\"**/node_modules\", \"**/.*\"])\n";
     assert_eq!(repo_bazel(Some(covered)).0, covered);
     let computed = "ignore_directories(DIRS)\n";
     let (text, refused, _ignored) = repo_bazel(Some(computed));

@@ -31,6 +31,11 @@ func TestBuildCode(t *testing.T) {
 		{"sbt build", "project", map[string]string{"project/build.properties": sbtProperties, "build.sbt": ""}, true},
 		{"sbt build of a subfolder", "app/project/src/main/scala", map[string]string{"app/project/build.properties": sbtProperties, "app/project/plugins.sbt": ""}, true},
 		{"project folder without sbt", "project/src/main/scala", map[string]string{"project/build.properties": "name=app\n"}, false},
+		{"Gradle output", "app/build/generated/sources/a", map[string]string{"app/build.gradle": ""}, true},
+		{"Gradle output at the root", "build/generated", map[string]string{"build.gradle.kts": ""}, true},
+		{"package named build", "src/main/java/com/acme/build", map[string]string{"build.gradle": ""}, false},
+		{"Maven output", "app/target/generated-sources/annotations", map[string]string{"app/pom.xml": ""}, true},
+		{"folder named target", "tools/target", map[string]string{"pom.xml": ""}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := buildCodeRepo(t, tc.files)

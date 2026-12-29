@@ -99,6 +99,10 @@ Python changes rule names. `py_library` becomes `python_library` and
 load("@rules_dx//python:defs.bzl", "python_library", "python_test")
 ```
 
+`python_test` runs pytest, so
+[add `pytest` to your dependencies](https://github.com/devhusdk/rules_dx/blob/main/python/README.md#dependencies).
+For a test that is a plain script, set `runner = "plain"`.
+
 For other languages, look up the dx rule in
 [Rule names](https://devhusdk.github.io/rules_dx/docs/supported-surface.html#rule-names).
 

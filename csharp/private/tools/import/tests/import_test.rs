@@ -369,6 +369,16 @@ mod tests {
     }
 
     #[test]
+    fn the_friend_assemblies_of_a_library_see_its_internals() {
+        let items = r#"<InternalsVisibleTo Include="B.Tests" /><InternalsVisibleTo Include="A.Tests, PublicKey=00" />"#;
+        let imported = import(&[("a/A.fsproj", &app("", items))], &["a/A.fsproj"]).unwrap();
+        assert_eq!(
+            settings(&imported, "a"),
+            ["out = A", "internals_visible_to = A.Tests B.Tests"]
+        );
+    }
+
+    #[test]
     fn what_a_project_asks_of_the_sdk_is_listed_once_for_all_projects() {
         let app = r#"<Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>

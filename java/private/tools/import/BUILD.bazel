@@ -35,6 +35,7 @@ java_library(
         "src/dx/java/maven/Project.java",
         "src/dx/java/maven/Report.java",
         "src/dx/java/maven/Repositories.java",
+        "src/dx/java/maven/Unapplied.java",
         "src/dx/java/maven/Unfetched.java",
     ],
     deps = [":resolver"],

@@ -7,6 +7,7 @@ use std::io::{self, ErrorKind, Read as _};
 use std::path::Path;
 use std::sync::OnceLock;
 
+pub const BIOME: &str = "@rules_dx//core/env:biome";
 pub const CODEGEN: &str = "@rules_dx//dx:codegen";
 pub const COMMAND_TARGETS: &[&str] = &[
     GENERATE,
@@ -18,6 +19,10 @@ pub const COMMAND_TARGETS: &[&str] = &[
     ENV,
     CODEGEN,
     DOCS_SCOPE_TOOLS,
+    BIOME,
+    NODE,
+    RUFF,
+    SHELLCHECK,
 ];
 pub const DOCS_SCOPE_TOOLS: &str = "@rules_dx//tools/docs/site/mdbook:scope_tools";
 pub const DX: &str = "@rules_dx//dx/launch:dx";
@@ -26,7 +31,10 @@ pub const GENERATE: &str = "@rules_dx//dx:generate";
 pub const GENERATE_CHECK: &str = "@rules_dx//dx:generate_check";
 pub const GITLEAKS: &str = "@rules_dx//core/quality/artifacts:gitleaks";
 const LANGUAGES: &str = include_str!("../languages.json");
+pub const NODE: &str = "@rules_dx//core/env:node";
 const QT_TRANSLATION_HEAD_BYTES: u64 = 512;
+pub const RUFF: &str = "@rules_dx//core/env:ruff";
+pub const SHELLCHECK: &str = "@rules_dx//core/env:shellcheck";
 pub const TRIVY: &str = "@rules_dx//core/quality/artifacts:trivy";
 pub const UV: &str = "@rules_dx//core/quality/artifacts:uv";
 

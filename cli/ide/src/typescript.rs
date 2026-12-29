@@ -5,6 +5,7 @@ pub(crate) const PLUGIN: Plugin = Plugin {
     name: "typescript",
     needs: Needs::Languages(&["astro", "mdx", "svelte", "typescript", "vue"]),
     commands: &[("typescript", "tsdk")],
+    targets: &[],
     outputs: &["lib"],
     write,
 };

@@ -2,7 +2,7 @@
 bcr_test_module:
   matrix:
     bazel:
-      - devhusdk/10.0.0-dx15
+      - devhusdk/10.0.0-dx16
     platform:
       - debian11
       - ubuntu2204

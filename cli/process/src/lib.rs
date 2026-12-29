@@ -365,6 +365,11 @@ pub trait Runner {
     }
 
     #[inline]
+    fn claim_low_disk_warning(&self) -> bool {
+        true
+    }
+
+    #[inline]
     fn pinned_tool(&self, var: &str) -> PinnedVar {
         let _: &str = var;
         PinnedVar::Unset

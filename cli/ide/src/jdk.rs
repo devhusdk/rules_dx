@@ -5,6 +5,7 @@ pub(crate) const PLUGIN: Plugin = Plugin {
     name: "jdk",
     needs: Needs::Languages(&["android", "java", "kotlin", "scala"]),
     commands: &[("java", "java_tool")],
+    targets: &[],
     outputs: &["home"],
     write,
 };

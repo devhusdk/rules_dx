@@ -464,6 +464,27 @@
 			}
 		},
 		{
+			"includes": ["**/*.cy.{js,mjs,cjs,jsx,ts,mts,cts,tsx}", "**/cypress/**"],
+			"javascript": {
+				"globals": [
+					"cy",
+					"Cypress",
+					"describe",
+					"context",
+					"it",
+					"specify",
+					"before",
+					"after",
+					"beforeEach",
+					"afterEach",
+					"xdescribe",
+					"xit",
+					"expect",
+					"assert"
+				]
+			}
+		},
+		{
 			"includes": ["**/*.bicepconfig.json", "**/bicepconfig.json"],
 			"json": {
 				"parser": {

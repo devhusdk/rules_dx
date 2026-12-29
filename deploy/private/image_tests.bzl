@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
-load(":image.bzl", "IMAGE_RUNTIME_LAYOUT", "app_entrypoint", "image_app_entrypoint", "image_app_runfile", "image_binary_name", "image_entrypoint", "image_main_error", "image_program_link", "image_runtime_dest", "image_sidecar_link", "oci_image_from_binary")
+load(":image.bzl", "IMAGE_RUNTIME_LAYOUT", "app_entrypoint", "image_app_entrypoint", "image_app_runfile", "image_binary_name", "image_entrypoint", "image_loads_solib", "image_main_error", "image_program_link", "image_runtime_dest", "image_sidecar_link", "oci_image_from_binary")
 load(":image_checks.bzl", "image_owner_tags")
 load(":validate_image.bzl", "image_options_error")
 
@@ -34,6 +34,16 @@ def image_unit_tests(name):
             )
             for what, tags, want in _OWNER_TAG_CASES
         ] + [
+            expect_equal(
+                "image_loads_solib finds a shared library of the solib folder",
+                image_loads_solib(["app/hello", "_solib_k8/_U_S_Sapp/libgreet.so"]),
+                True,
+            ),
+            expect_equal(
+                "image_loads_solib ignores a shared library outside it and another file inside it",
+                image_loads_solib(["app/libgreet.so", "_solib_k8/_U_S_Sapp/libgreet.params"]),
+                False,
+            ),
             expect_equal(
                 "image_program_link links a runfile of the main repository",
                 image_program_link("hello", "_main", "app/hello_upstream", "hello"),

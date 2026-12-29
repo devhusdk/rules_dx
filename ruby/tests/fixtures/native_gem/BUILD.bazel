@@ -1,3 +1,4 @@
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library")
 load("@rules_dx//core:defs.bzl", "shell_binary", "starlark_library")
@@ -122,6 +123,23 @@ ruby_test(
         "GEMS": "$(rootpath :installed_gems)",
     },
     main = "test/gem_platform_test.rb",
+    deps = ["@gems//minitest"],
+)
+
+platform_transition_filegroup(
+    name = "arm64_gems",
+    srcs = [":installed_gems"],
+    target_platform = "//platforms:linux_arm64",
+)
+
+ruby_test(
+    name = "cross_gem_test",
+    size = "small",
+    srcs = ["test/cross_gem_test.rb"],
+    data = [":arm64_gems"],
+    env = {"GEMS": "$(rootpath :arm64_gems)"},
+    main = "test/cross_gem_test.rb",
+    target_compatible_with = ["@platforms//os:linux"],
     deps = ["@gems//minitest"],
 )
 

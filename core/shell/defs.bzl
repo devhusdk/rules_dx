@@ -64,7 +64,7 @@ def _bats(ctx, script):
         "path=" + rlocation_path(ctx, script),
     ]
     if libraries:
-        lines.append("env_dir=BATS_LIB_PATH\t" + rlocation_path(ctx, libraries[0]))
+        lines.append("env_shell_dir=BATS_LIB_PATH\t" + rlocation_path(ctx, libraries[0]))
     return struct(lines = lines, files = [bats.core] + libraries)
 
 def _shell_bats_test_impl(ctx):

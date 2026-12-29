@@ -1100,7 +1100,28 @@ pub fn placeholder_inputs(lock: &Path, external: &Path, rules: &Path) -> Vec<Str
                 entry.0, entry.1
             )
         })
+        .chain(unfiltered_tree(rules, &placeholder))
         .collect()
+}
+
+fn unfiltered_tree(rules: &Path, placeholder: &Path) -> Option<String> {
+    (!holds_placeholder(rules, placeholder)).then(|| {
+        format!(
+            "{} replaces no file with a placeholder, so no read of a dropped file can show; take //tools/testing/consumer:guard_module_srcs as data",
+            rules.display()
+        )
+    })
+}
+
+fn holds_placeholder(dir: &Path, placeholder: &Path) -> bool {
+    dir_entries(dir).iter().any(|path| {
+        if path.is_dir() {
+            holds_placeholder(path, placeholder)
+        } else {
+            path.file_name() != placeholder.file_name()
+                && fs::canonicalize(path).is_ok_and(|real| real == placeholder)
+        }
+    })
 }
 
 fn recorded_inputs(external: &Path) -> String {
@@ -1340,6 +1361,35 @@ mod tests {
             .into_keys()
             .collect();
         assert_eq!(paths, ["a.rs", "c.rs"]);
+    }
+
+    fn module_with_placeholder(dir: &Path) -> (PathBuf, PathBuf) {
+        let rules = dir.join("rules");
+        dx_testing::write(&rules.join("MODULE.bazel"), "");
+        dx_testing::write(&rules.join("cli/src/BUILD.bazel"), "");
+        let placeholder = rules.join("tools/srcs.placeholder");
+        dx_testing::write(&placeholder, "");
+        let placeholder = fs::canonicalize(&placeholder).expect("resolve the placeholder");
+        (rules, placeholder)
+    }
+
+    #[test]
+    fn a_tree_where_the_placeholder_replaces_no_file_is_a_problem() {
+        let dir = dx_test_scratch::tempdir("dx-guard-unfiltered-");
+        let (rules, placeholder) = module_with_placeholder(dir.path());
+        assert!(unfiltered_tree(&rules, &placeholder).is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_tree_where_the_placeholder_replaces_a_file_is_accepted() {
+        for dropped in ["tool.rs", "cli/src/tool.rs"] {
+            let dir = dx_test_scratch::tempdir("dx-guard-filtered-");
+            let (rules, placeholder) = module_with_placeholder(dir.path());
+            dx_os_sys_core::fs::link_file(&placeholder, &rules.join(dropped))
+                .expect("link the placeholder");
+            assert_eq!(unfiltered_tree(&rules, &placeholder), None, "{dropped}");
+        }
     }
 
     #[test]

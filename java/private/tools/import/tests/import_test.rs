@@ -618,6 +618,92 @@ tasks.withType(JavaCompile).configureEach { options.compilerArgs.add('-parameter
     }
 
     #[test]
+    fn android_modules_get_resources_and_apk_targets() {
+        let classes = "class Defaults { String applicationId; Integer minSdk; Integer targetSdk; Integer versionCode; String versionName }
+class Android { String namespace; Defaults defaultConfig }
+";
+        let app = format!(
+            "plugins {{ id 'java-library' }}
+{classes}extensions.add('android', new Android(namespace: 'com.example.app', defaultConfig: new Defaults(applicationId: 'com.example.app', minSdk: 24, targetSdk: 34, versionCode: 3, versionName: '1.2')))
+dependencies {{ implementation project(':lib') }}
+"
+        );
+        let lib = format!(
+            "plugins {{ id 'java-library' }}
+{classes}extensions.add('android', new Android(namespace: 'com.example.lib', defaultConfig: new Defaults()))
+"
+        );
+        let imported = run(&[
+            (
+                "settings.gradle",
+                "rootProject.name = 'shop'\ninclude 'app', 'lib'\n".to_owned(),
+            ),
+            ("app/build.gradle", app),
+            ("app/src/main/AndroidManifest.xml", "<manifest/>".to_owned()),
+            (
+                "app/src/main/res/values/strings.xml",
+                "<resources/>".to_owned(),
+            ),
+            ("app/src/main/java/a/Main.java", "package a;".to_owned()),
+            ("app/src/main/kotlin/b/Screen.kt", "package b".to_owned()),
+            ("app/src/test/java/a/MainTest.java", "package a;".to_owned()),
+            ("lib/build.gradle", lib),
+            (
+                "lib/src/main/res/values/strings.xml",
+                "<resources/>".to_owned(),
+            ),
+        ])
+        .expect("import");
+        assert_eq!(
+            imported.files.keys().collect::<Vec<_>>(),
+            [
+                "app/BUILD.bazel",
+                "lib/BUILD.bazel",
+                "lib/src/main/AndroidManifest.xml"
+            ]
+        );
+        assert_eq!(
+            imported.files["app/BUILD.bazel"],
+            r#"load("@rules_dx//android:defs.bzl", "android_apk", "android_resources")
+
+android_resources(
+    name = "resources",
+    custom_package = "com.example.app",
+    manifest = "src/main/AndroidManifest.xml",
+    resource_files = glob(["src/main/res/**"]),
+    visibility = ["//visibility:public"],
+)
+
+android_apk(
+    name = "app_apk",
+    app_id = "com.example.app",
+    custom_package = "com.example.app",
+    manifest = "src/main/AndroidManifest.xml",
+    manifest_values = {
+        "minSdkVersion": "31",
+        "targetSdkVersion": "34",
+        "versionCode": "3",
+        "versionName": "1.2",
+    },
+    min_os = {"android": "31"},
+    deps = [
+        ":resources",
+        "//lib:resources",
+        "//app/src/main/java/a",
+        "//app/src/main/kotlin/b",
+    ],
+)
+"#
+        );
+        assert_eq!(
+            unmoved(&imported),
+            [
+                "app/build.gradle: minSdk 24 became 31 in android_apk, its lowest; the APK does not install on older devices",
+            ]
+        );
+    }
+
+    #[test]
     fn a_broken_gradle_build_fails_with_the_words_of_gradle() {
         let error = run(&[(
             "app/build.gradle",

@@ -301,7 +301,7 @@ fn check_apply_unsafe_reaches_the_quality_phases() {
 }
 
 #[test]
-fn whole_repo_check_discards_the_analysis_state_of_its_build_phases_in_ci_or_on_a_small_heap() {
+fn whole_repo_check_discards_the_analysis_state_of_its_build_phases_in_ci_or_when_the_heap_is_small_for_the_repo() {
     let discards = |argv: &[String]| {
         [
             "--notrack_incremental_state",
@@ -312,16 +312,24 @@ fn whole_repo_check_discards_the_analysis_state_of_its_build_phases_in_ci_or_on_
         .map(|flag| argv.iter().any(|arg| arg == flag))
         .collect::<Vec<bool>>()
     };
-    for (max_heap, ci, discarding) in [
-        ("", false, true),
-        ("8000MB\n", false, true),
-        ("8589MB\n", false, false),
-        ("64000MB\n", false, false),
-        ("64000MB\n", true, true),
+    let labels = |count: usize| Some("//p:t\n".repeat(count));
+    for (max_heap, targets, ci, discarding) in [
+        ("", labels(1), false, true),
+        ("1000MB\n", labels(1), false, true),
+        ("4000MB\n", labels(100), false, false),
+        ("4000MB\n", labels(40_000), false, true),
+        ("4000MB\n", None, false, true),
+        ("64000MB\n", None, false, false),
+        ("64000MB\n", labels(1), true, true),
     ] {
+        let case = format!(
+            "{max_heap} {} {ci}",
+            targets.as_ref().map_or(0, |listed| listed.lines().count())
+        );
         let mut whole = Harness::umbrella_clean("umbrella-whole-repo-discard");
         whole.intended = Some(intended_witness("default", true, "", ""));
         whole.query.script_info(max_heap);
+        whole.query.stand_targets(targets.as_deref());
         let (code, out, err) = whole.run_with_ci(&["check", "--apply", "--output=json"], ci);
         assert_eq!(code, 0i32, "{out}{err}");
         let builds = whole.build_argv.borrow();
@@ -331,7 +339,7 @@ fn whole_repo_check_discards_the_analysis_state_of_its_build_phases_in_ci_or_on_
             assert_eq!(
                 discards(argv),
                 [discarding && !generate; 3],
-                "{max_heap}{ci}{argv:?}"
+                "{case} {argv:?}"
             );
         }
         assert!(

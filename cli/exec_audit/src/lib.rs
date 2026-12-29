@@ -58,6 +58,7 @@ use core::mem;
 use dx_adopt::SourceTree;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::{DependencySet, Registry, ResolvedSet};
+use dx_audit::DEFAULT_SCOPE;
 use dx_audit::locks::GoBuilds;
 use dx_audit::outcome;
 use dx_audit::outcome::AuditReport;
@@ -70,6 +71,7 @@ use dx_exec_core::common::check_stdout_write;
 use dx_exec_core::common::emit_built;
 use dx_exec_core::common::pre_exec;
 use dx_exec_core::common::{Failure, report_failure};
+use dx_exec_core::lock_scope::LockScope;
 use dx_output::OutputMode;
 use dx_output::command_started;
 use dx_plan::args::Command;
@@ -86,6 +88,7 @@ struct LoadedAudit {
     excludes: Vec<String>,
     found: FoundFiles,
     go_builds: BTreeMap<String, GoBuilds>,
+    license_roots: Vec<String>,
     lock_lines: Vec<String>,
     targets: Vec<String>,
 }
@@ -109,6 +112,14 @@ fn check_found(found: &FoundFiles) -> Result<(), Failure> {
                 .with_location(error.location().cloned()),
         )
     })
+}
+
+fn license_roots(chosen: &LockScope<'_>) -> Vec<String> {
+    let mut roots = chosen.targets.clone();
+    if chosen.names_sets || roots.is_empty() {
+        roots.push(DEFAULT_SCOPE.to_owned());
+    }
+    roots
 }
 
 fn load_audit(
@@ -196,6 +207,7 @@ fn load_audit(
         excludes,
         found,
         go_builds,
+        license_roots: license_roots(&chosen),
         lock_lines: lock_lines(&chosen),
         targets: chosen.targets,
     })
@@ -272,6 +284,7 @@ pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
     let inputs = AuditInputs {
         effective: &effective,
         excludes: &loaded.excludes,
+        license_roots: &loaded.license_roots,
         nonce,
         pid,
         query_runner,

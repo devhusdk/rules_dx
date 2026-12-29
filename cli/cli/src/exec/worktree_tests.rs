@@ -27,12 +27,7 @@ fn misplaced_flag_under_json_reports_invalid_arguments() {
     let last = events.last().expect("events");
     assert_eq!(last["event"], "command_finished", "{stdout}");
     assert_eq!(last["exit_code"], 2i32, "{stdout}");
-    assert!(
-        !events
-            .iter()
-            .any(|event| event["event"] == "command_started"),
-        "{stdout}"
-    );
+    assert_eq!(events[0]["event"], "command_started", "{stdout}");
 }
 
 fn set_primary(harness: &Harness, mode: &str) {

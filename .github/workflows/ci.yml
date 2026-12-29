@@ -97,6 +97,27 @@ jobs:
           DX_JOB_TIMEOUT_MINUTES: "360"
           SCOPE: --output=json //...
         run: exec tools/ci/disk_watch.sh tools/ci/check.sh
+  clippy-all-hosts:
+    name: lint Rust for every host
+    needs: [changed]
+    if: ${{ needs.changed.outputs.run == 'true' }}
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read  # Why: the job checks out the repository.
+    env:
+      BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '--//config:cross_tests' }}
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-check
+      - name: bazel test --config=clippy_all_hosts
+        run: read -ra options <<<"${BAZEL_CONFIG-} ${BB_ARGS-}" && exec tools/ci/disk_watch.sh bazel test --lockfile_mode=error "${options[@]}" --config=clippy_all_hosts --build_tests_only --test_tag_filters=dx-clippy-all-hosts --keep_going //...
   targets:
     name: check targets (${{ inputs.platform }})
     if: ${{ inputs.targets != '' }}

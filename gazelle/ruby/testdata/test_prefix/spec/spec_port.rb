@@ -1,4 +1,4 @@
-require_relative "test_helper"
+require_relative "../test/test_helper"
 
 class SpecPort < Minitest::Test
   def test_port

@@ -70,7 +70,7 @@ func TestATestImportsTheModuleOfABinary(t *testing.T) {
 		{"a resolve mapping", "# gazelle:resolve swift Tool //mapped\n" + program, `["//mapped"]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fixture.CheckMergedDeps(t, NewLanguage, files, tc.build, tc.want)
+			fixture.CheckMergedDepsAt(t, NewLanguage, "Tests/AppTests", files, tc.build, tc.want)
 		})
 	}
 }

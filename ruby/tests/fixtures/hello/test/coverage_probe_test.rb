@@ -18,9 +18,9 @@ def hello_record(lcov)
 end
 
 def probe_coverage(name)
-  dir = File.join(ENV.fetch("TEST_TMPDIR"), name)
+  dir = File.join(ENV.fetch("TEST_TMPDIR"), File.basename(name))
   Dir.mkdir(dir)
-  child = File.join(File.dirname(__FILE__), name)
+  child = File.expand_path(name, File.dirname(__FILE__))
   ok = system({ "COVERAGE_DIR" => dir }, RbConfig.ruby, child)
   probe_fail("child '#{child}' exited #{$?.inspect}") unless ok # LCOV_EXCL_LINE - reason: failure path, issue: 3954
   lcov = Dir.glob("*.dat", base: dir).map { |report| File.read(File.join(dir, report)) }.join
@@ -33,7 +33,7 @@ def probe_coverage(name)
 end
 
 if ENV["COVERAGE"] == "1"
-  %w[hello_test.rb hello_from_root.rb].each { |name| probe_coverage(name) }
+  %w[hello_test.rb ../hello_from_root.rb].each { |name| probe_coverage(name) }
 else
   # LCOV_EXCL_START - reason: runs only outside coverage, issue: 3954
   probe_fail("SimpleCov loaded outside coverage") if defined?(SimpleCov)

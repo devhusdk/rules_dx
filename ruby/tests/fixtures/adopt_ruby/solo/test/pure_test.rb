@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
-require_relative "hello"
+require_relative "../pure"
 
-got = Hello.hello("world")
+got = Pure.hello("world")
 if got != "hello world"
   warn "FAIL: got '#{got}'"
   exit 1

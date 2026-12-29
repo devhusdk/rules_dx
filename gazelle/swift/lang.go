@@ -125,6 +125,7 @@ func generateSources(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 	if !joined {
 		return language.GenerateResult{}
 	}
+	requireTestFolders(args, rep)
 	target, inPackage := targetAt(args.Config, args.Rel)
 	if inPackage {
 		args.RegularFiles = targetFiles(args, kinds, target)

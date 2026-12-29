@@ -3,14 +3,15 @@
 require "fileutils"
 require "pathname"
 require "rbconfig"
-require_relative "hello"
+require_relative "../hello"
 
 def check(message, passed)
   abort message unless passed
 end
 
 def declared_only?(dir)
-  File.file?(File.join(dir, "main.rb")) && !File.exist?(File.join(dir, "BUILD.bazel"))
+  package = File.dirname(dir)
+  File.file?(File.join(package, "main.rb")) && !File.exist?(File.join(package, "BUILD.bazel"))
 end
 
 class OwnRequire
@@ -19,7 +20,7 @@ class OwnRequire
   end
 
   def load_hello
-    require_relative "hello"
+    require_relative "../hello"
   end
 end
 
@@ -69,7 +70,7 @@ def one_copy_of_another_repository?
 end
 
 def undeclared_source_loads?
-  require_relative "main_outside_srcs"
+  require_relative "../main_outside_srcs"
   true
 rescue LoadError
   false
@@ -80,15 +81,16 @@ real_file = File.realpath(__FILE__)
 check("File.realpath left the runfiles", declared_only?(File.dirname(real_file)))
 check("Pathname#realpath left the runfiles", declared_only?(Pathname(__FILE__).realpath.dirname.to_s))
 check("require_relative loaded an undeclared source", !undeclared_source_loads?)
-check("a file loaded twice", !require(File.join(__dir__, "hello.rb")))
+check("a file loaded twice", !require(File.join(File.dirname(__dir__), "hello.rb")))
 
 check("a class with its own require loaded a file twice", !OwnRequire.new.load_hello)
-Kernel.require_relative "main"
-check("Kernel.require_relative left the runfiles", $LOADED_FEATURES.include?(File.join(__dir__, "main.rb")))
+Kernel.require_relative "../main"
+main_runfile = File.join(File.dirname(__dir__), "main.rb")
+check("Kernel.require_relative left the runfiles", $LOADED_FEATURES.include?(main_runfile))
 check("a method of Kernel left the runfiles", Kernel.__dir__ == __dir__)
 check("File.realpath left the runfiles in a Ractor", in_ractor == File.realpath(__FILE__))
 
-root = File.expand_path("../../../..", __dir__)
+root = File.expand_path("../../../../..", __dir__)
 check("the interpreter resolves into the workspace", !File.realpath(RbConfig.ruby).start_with?("#{root}/"))
 
 library = File.join(RbConfig::CONFIG.fetch("rubylibdir"), "rubygems.rb")
@@ -102,7 +104,7 @@ source = File.expand_path(__FILE__)
 kept = system(RbConfig.ruby, "-e", code, source, File.realpath(source), chdir: ENV.fetch("TEST_TMPDIR"))
 check("a child Ruby left the runfiles", kept)
 
-loaded = system(RbConfig.ruby, "-e", 'require_relative "hello"; exit __dir__ == "."', chdir: __dir__)
+loaded = system(RbConfig.ruby, "-e", 'require_relative "hello"; exit __dir__ == "."', chdir: File.dirname(__dir__))
 check("a script on the command line cannot load a file beside it", loaded)
 
 check("a wrapper around File.realpath does not return", wrapped_realpath(__FILE__) == File.realpath(__FILE__))

@@ -517,6 +517,24 @@ dependencies {
     }
 
     #[test]
+    fn gradle_compiler_options_are_named() {
+        let build = "plugins { id 'java' }
+tasks.withType(JavaCompile).configureEach { options.compilerArgs.add('-parameters') }
+";
+        let imported = run(&[
+            ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
+            ("build.gradle", build.to_owned()),
+        ])
+        .expect("import");
+        assert_eq!(
+            unmoved(&imported),
+            [
+                "build.gradle: compiler options: -parameters; set them as javacopts or kotlinc_opts of the targets that need them",
+            ]
+        );
+    }
+
+    #[test]
     fn a_broken_gradle_build_fails_with_the_words_of_gradle() {
         let error = run(&[(
             "app/build.gradle",

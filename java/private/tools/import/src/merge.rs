@@ -294,6 +294,14 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
             "declare each with java_plugin and its processor_class, and list it in plugins of the targets that need it",
         ));
     }
+    if !project.options.is_empty() {
+        let names: Vec<&str> = project.options.iter().map(String::as_str).collect();
+        unmoved.push(note(
+            file,
+            format!("compiler options: {}", list(&names)),
+            "set them as javacopts or kotlinc_opts of the targets that need them",
+        ));
+    }
     if !project.opt_ins.is_empty() {
         let names: Vec<&str> = project.opt_ins.iter().map(String::as_str).collect();
         unmoved.push(note(

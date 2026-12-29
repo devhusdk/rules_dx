@@ -1,6 +1,6 @@
 """Shared entry rules of the executable wrappers: which file is main, and which inputs are missing."""
 
-visibility(["//apple/...", "//core/...", "//csharp/...", "//d/...", "//dart/...", "//elixir/...", "//erlang/...", "//flutter/...", "//fsharp/...", "//go/...", "//javascript/...", "//julia/...", "//lua/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//python/...", "//qt/...", "//ruby/...", "//rust/...", "//typescript/...", "//zig/..."])
+visibility(["//apple/...", "//core/...", "//csharp/...", "//cuda/...", "//d/...", "//dart/...", "//deploy/...", "//dotnet/...", "//elixir/...", "//erlang/...", "//flutter/...", "//fsharp/...", "//go/...", "//javascript/...", "//julia/...", "//lua/...", "//msix/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//python/...", "//qt/...", "//ruby/...", "//rust/...", "//typescript/...", "//zig/..."])
 
 def dx_main_candidates(name, ext, dirs = []):
     """Returns the paths tried when main is unset: the name's stem, then each dir."""
@@ -48,8 +48,22 @@ def dx_infer_main(kind, name, main, srcs, candidates, srcs_only = False, own_fil
         return found[0]
     fail(dx_main_rejection(kind, name, candidates))
 
+def dx_require_plain_list(kind, name, attr, value):
+    """Fails when value is a select() at an attribute whose entries the macro reads while the package loads."""
+    if type(value) == "select":
+        fail(dx_rejection(kind, name, "takes a plain list as {}, not select(), because the macro reads each entry while the package loads.".format(attr)))
+
+def dx_srcs_with(srcs, main):
+    """Returns srcs with main added when it is missing. A select() is returned as it is, so it must list main."""
+    if type(srcs) == "select":
+        return srcs
+    listed = list(srcs or [])
+    return listed if main in listed else listed + [main]
+
 def dx_entry_quality_srcs(main, srcs, extra = None):
-    """Returns the sources an executable owns: main, then srcs, then extra, once each; an extra with a select is added as it is."""
+    """Returns the sources an executable owns: main, then srcs, then extra, once each. A select() is added as it is, and srcs with one must list main itself."""
+    if type(srcs) == "select":
+        return srcs + extra if extra else srcs
     selected = extra if type(extra) == "select" else []
     owned = {}
     for src in ([main] if main != None and not _external(main) else []) + list(srcs or []) + list([] if selected else extra or []):

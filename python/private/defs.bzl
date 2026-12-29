@@ -4,7 +4,7 @@ load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_py//py:defs.bzl", _PyInfo = "PyInfo", _PyWheelsInfo = "PyWheelsInfo", _py_binary = "py_binary", _py_library = "py_library", _py_pytest_test = "py_pytest_test", _py_test = "py_test")
 load("//core:cells.bzl", "compat_cases")
-load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_require_srcs")
+load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_require_srcs", "dx_srcs_with")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:platform.bzl", "platform_transition")
@@ -122,7 +122,7 @@ def python_binary(name, *, srcs = None, main = None, main_module = None, visibil
     _declare_binary(name, srcs, main, entry, visibility, emulation, kwargs)
 
 def _declare_binary(name, srcs, main, entry, visibility, emulation, kwargs):
-    upstream_srcs = srcs if entry == main else srcs + [src for src in [main, entry] if src != None and src not in srcs]
+    upstream_srcs = srcs if entry == main else (srcs if main == None else dx_srcs_with(srcs, main)) + [entry]
     dx_wrap_binary(name, _py_binary, _python_forward_binary, upstream_srcs, checks = PYTHON_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = entry), extra_forward_kwargs = emulation | _stubs(kwargs), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def _write_entry(name, lines, kwargs):

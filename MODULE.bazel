@@ -2201,6 +2201,7 @@ dx_pins.archive(
     patches = [
         "//patches:rules_fortran/toolchain_type_alias.patch",
         "//patches:rules_fortran/deterministic_paths.patch",
+        "//patches:rules_fortran/legacy_extensions.patch",
     ],
     pins = "//fortran:pins.json",
     starlark = "BUILD.bazel",
@@ -3902,6 +3903,7 @@ single_version_override(
         "//patches:aspect_rules_jest/coverage_data_deps.patch",
         "//patches:aspect_rules_jest/coverage_dir.patch",
         "//patches:aspect_rules_jest/imports_in_runfiles.patch",
+        "//patches:aspect_rules_jest/select_data.patch",
     ],
     version = "0.26.0",
 )

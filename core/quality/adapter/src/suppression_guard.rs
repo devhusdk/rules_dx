@@ -129,7 +129,7 @@ const COMMENTS: &[Comments] = &[
     Comments {
         ends: "$",
         starts: "!",
-        suffixes: &[".f", ".f03", ".f08", ".f90", ".f95"],
+        suffixes: &[".f", ".f03", ".f08", ".f90", ".f95", ".for", ".fpp"],
     },
     Comments {
         ends: "$",

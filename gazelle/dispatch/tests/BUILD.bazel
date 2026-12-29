@@ -11,10 +11,10 @@ load("//fortran:defs.bzl", "fortran_test")
 load("//fsharp:defs.bzl", "fsharp_test")
 load("//go:defs.bzl", "go_bench", "go_test")
 load("//haskell:defs.bzl", "haskell_test")
-load("//java:defs.bzl", "java_test")
+load("//java:defs.bzl", "java_bench", "java_test")
 load("//javascript:defs.bzl", "javascript_test")
 load("//julia:defs.bzl", "julia_test")
-load("//kotlin:defs.bzl", "kotlin_test")
+load("//kotlin:defs.bzl", "kotlin_bench", "kotlin_test")
 load("//lua:defs.bzl", "lua_test")
 load("//ocaml:defs.bzl", "ocaml_test")
 load("//perl:defs.bzl", "perl_test")
@@ -25,7 +25,7 @@ load("//qt:defs.bzl", "qt_cc_test")
 load("//rego:defs.bzl", "rego_test")
 load("//ruby:defs.bzl", "ruby_test")
 load("//rust:defs.bzl", "rust_bench", "rust_build_script", "rust_test")
-load("//scala:defs.bzl", "scala_test")
+load("//scala:defs.bzl", "scala_bench", "scala_test")
 load("//swift:defs.bzl", "swift_test")
 load("//typescript:defs.bzl", "typescript_binary", "typescript_library", "typescript_test")
 load("//zig:defs.bzl", "zig_test")
@@ -115,6 +115,11 @@ default_attrs(
             {"srcs": ["DemoTest.hs"]},
         ),
         (
+            "java_bench",
+            java_bench,
+            {"srcs": ["DemoBench.java"]},
+        ),
+        (
             "java_test",
             java_test,
             {
@@ -131,6 +136,11 @@ default_attrs(
             "julia_test",
             julia_test,
             {"srcs": ["demo_test.jl"]},
+        ),
+        (
+            "kotlin_bench",
+            kotlin_bench,
+            {"srcs": ["DemoBench.kt"]},
         ),
         (
             "kotlin_test",
@@ -204,6 +214,11 @@ default_attrs(
             "rust_test",
             rust_test,
             {"srcs": ["demo_test.rs"]},
+        ),
+        (
+            "scala_bench",
+            scala_bench,
+            {"srcs": ["DemoBench.scala"]},
         ),
         (
             "scala_test",

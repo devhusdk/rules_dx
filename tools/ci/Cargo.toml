@@ -61,8 +61,8 @@ name = "secret_flags_test"
 path = "tests/secret_flags_test.rs"
 
 [[test]]
-name = "tool_policy_test"
-path = "tests/tool_policy_test.rs"
+name = "download_hash_test"
+path = "tests/download_hash_test.rs"
 
 [[test]]
 name = "setup_bazel_startup_test"

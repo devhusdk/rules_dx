@@ -807,6 +807,15 @@ func noticeNestedTarget(c *config.Config, root, name string) {
 	if common.Lists(common.BuildFile(c, pkg), rustKinds, func(src string) bool { return src == inPackage }) {
 		return
 	}
+	written := "//" + pkg + ":" + inPackage
+	for outer := range common.Parents(pkg) {
+		if file := common.BuildFile(c, outer); file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
+			_, managed := rustKinds[r.Kind()]
+			return managed && slices.Contains(r.AttrStrings("srcs"), written)
+		}) {
+			return
+		}
+	}
 	common.NoticeSkippedFile(root, fmt.Sprintf("is in no target: it is the root of the Cargo target %[1]s, but %[2]s has its own build file; move the file, move what needs that build file into a folder below %[2]s, or write the target there by hand", name, pkg))
 }
 

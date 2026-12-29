@@ -73,7 +73,7 @@ func TestGenerateMixedPackagesFail(t *testing.T) {
 }
 
 func TestGenerateMainFollowsSources(t *testing.T) {
-	fixture.Rerun(t, NewLanguage, "",
+	fixture.RerunAt(t, NewLanguage, "src/main/scala/pkg/demo", "",
 		fixture.Step{Write: map[string]string{"Main.scala": "package demo\n\nobject Main {\n  def main(args: Array[String]): Unit = {}\n}\n"}, Want: map[string]string{"demo.srcs": `["Main.scala"]`, "Main": BinaryKind, "Main.main_class": `"demo.Main"`, "Main.runtime_deps": `[":demo"]`, "Main.srcs": ""}},
 		fixture.Step{Write: map[string]string{"Main.scala": "package moved\n\nobject Main extends App\n"}, Want: map[string]string{"Main.main_class": `"moved.Main"`}},
 		fixture.Step{Remove: []string{"Main.scala"}, Want: map[string]string{"demo": "", "Main": ""}},
@@ -87,7 +87,7 @@ func TestGenerateMainKeepsHandwrittenBinaries(t *testing.T) {
 		{"of a class", "scala_binary(\n    name = \"cli\",\n    main_class = \"demo.Main\",\n    runtime_deps = [\":demo\"],\n)\n", `["Demo.scala","Main.scala"]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			merged := fixture.Rerun(t, NewLanguage, tc.build,
+			merged := fixture.RerunAt(t, NewLanguage, "src/main/scala/pkg/demo", tc.build,
 				fixture.Step{Write: map[string]string{"Demo.scala": "package demo\n\nclass Demo\n", "Main.scala": main}, Want: map[string]string{"demo.srcs": tc.srcs, "Main": ""}},
 			)
 			if got := string(merged.Format()); !strings.Contains(got, tc.build) {

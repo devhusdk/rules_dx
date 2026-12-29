@@ -1,0 +1,24 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_binary")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+elixir_app(
+    name = "hello",
+    srcs = ["lib/hello.ex"],
+    app_module = "Hello",
+    app_version = "0.1.0",
+    visibility = ["//deploy/private/image_demo:__pkg__"],
+)
+
+elixir_binary(
+    name = "hello_elixir",
+    app = ":hello",
+    visibility = ["//deploy/private/image_demo:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)
+
+module_srcs(name = "module_srcs")

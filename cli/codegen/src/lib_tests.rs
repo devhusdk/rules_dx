@@ -156,18 +156,17 @@ fn is_library_kind_matches_library_rules() {
 }
 
 #[test]
-fn quote_matches_json_for_label_alphabet() {
-    for label in [
-        "//core/codegen:result_proto",
-        "@repo//pkg:schema",
-        "//pkg:a\"b\\c",
-        "//a:b-c_d.e/f@g",
+fn a_query_word_is_quoted_without_escapes() {
+    for (label, quoted) in [
+        (
+            "//core/codegen:result_proto",
+            "\"//core/codegen:result_proto\"",
+        ),
+        ("//pkg:my file.py", "\"//pkg:my file.py\""),
+        ("//pkg:it's.py", "\"//pkg:it's.py\""),
+        ("//pkg:a\"b.py", "'//pkg:a\"b.py'"),
     ] {
-        assert_eq!(
-            quote_label(label),
-            serde_json::to_string(label).expect("label quotes"),
-            "parity for {label:?}"
-        );
+        assert_eq!(quote_label(label), quoted, "{label:?}");
     }
 }
 

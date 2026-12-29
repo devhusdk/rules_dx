@@ -644,6 +644,7 @@ single_version_override(
     patch_strip = 1,
     patches = [
         "//patches/grpc:no_checked_in_upb_includes.patch",
+        "//patches/grpc:no_telemetry_deps.patch",
         "//patches/grpc:register_toolchains_dev.patch",
         "//patches/grpc:native_proto_plugins.patch",
         "//patches/grpc:proto_toolchain_protoc.patch",
@@ -2149,6 +2150,7 @@ dx_pins.archive(
         "//patches:rules_haskell/binary_cabal_data.patch",
         "//patches:rules_haskell/cabal_header_paths.patch",
         "//patches:rules_haskell/shared_link_no_pie.patch",
+        "//patches:rules_haskell/unversioned_version_macros.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -3338,11 +3340,6 @@ julia_pkg.pkg_annotation(
     patches = ["//julia/private/tools/patches:JSON.patch"],
 )
 use_repo(julia_pkg, "dx_julia_package_test", "dx_julia_tools")
-
-single_version_override(
-    module_name = "rules_perl",
-    version = "2.1.0",
-)
 
 perl_repositories = use_extension("//perl/private:repositories.bzl", "perl_repositories")
 use_repo(

@@ -4,7 +4,7 @@ load("@rules_dx//scala:defs.bzl", "scala_test")
 scala_test(
     name = "greet_test",
     srcs = ["GreetTest.scala"],
-    deps = ["//:my_project"],
+    deps = ["//src/main/scala/consumer"],
 )
 
 starlark_library(

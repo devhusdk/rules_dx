@@ -241,6 +241,10 @@ fn init_pins_the_dx_bazel_and_keeps_another_bazel() {
             preset.replace('\n', "\r\n"),
         ),
         (Some(release("-dx0")), preset.clone()),
+        (
+            Some(older.replace("0.0.1-dx", "0.0.1-rc4dx")),
+            preset.clone(),
+        ),
         (Some(release("-dx1000")), release("-dx1000")),
         (Some(release("-custom")), release("-custom")),
         (Some("8.4.0\n".to_owned()), "8.4.0\n".to_owned()),

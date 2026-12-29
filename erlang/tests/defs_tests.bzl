@@ -7,7 +7,7 @@ load("//core:failure_test.bzl", "failure_test", "failure_test_rule")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 load("//core:platform_key.bzl", "strip_exe")
 load("//core/testing:check_targets.bzl", "declared_check_kinds")
-load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_contains", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_contains", "expect_equal", "starlark_test", "target_test")
 load("//erlang/private:app.bzl", "erlang_app_rejection")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "erlang_bytecode_rejection", "erlang_nif", "erlang_nif_rejection", "escript_nif_message", "lcov_sources", "native_priv_files", "nif_linkopts", "nif_priv_path", "split_test_sources", "test_app_label")
 load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_priv", "release_priv_path")
@@ -15,7 +15,7 @@ load("//erlang/private:launch.bzl", "otp_launch_descriptor")
 load("//erlang/private:providers.bzl", "BeamInfo")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "launch_descriptor_lines")
 
-visibility(["//elixir/tests/fixtures/runtime", "//erlang/tests/fixtures/empty", "//erlang/tests/fixtures/negative/declared_dep", "//erlang/tests/fixtures/nif_cpp", "//erlang/tests/fixtures/nif_escript", "//erlang/tests/fixtures/runtime"])
+visibility(["//elixir/tests/fixtures/runtime", "//erlang/tests/fixtures/empty", "//erlang/tests/fixtures/negative/declared_dep", "//erlang/tests/fixtures/nif_cpp", "//erlang/tests/fixtures/nif_escript", "//erlang/tests/fixtures/repro", "//erlang/tests/fixtures/runtime"])
 
 _macos_failure_test = failure_test_rule({"//command_line_option:platforms": str(Label("//tools/platforms:macos_arm64"))})
 
@@ -136,7 +136,7 @@ def erlang_wrapper_contract_tests(name, size):
             expect_equal("a native launcher reads the descriptor beside it", native_launch_descriptor_path("bin/dialyzer.exe"), "bin/dialyzer.launch"),
             expect_equal("escripts pass the archive as the path", otp_launch_descriptor("+otp+root", "escript", "_main/x.escript", True), "program=+otp+root/bin/escript.exe\npath=_main/x.escript\nenv_default=PATH\t/dx_no_path\n"),
             expect_equal("the test runner gets its mode and flags after the archive", otp_launch_descriptor("+otp+root", "escript", "_main/r", False, "+otp+root/OTP_VERSION", ["ct", "--suite=s"]), "program=+otp+root/bin/escript\npath=_main/r\narg=ct\narg=--suite=s\nenv_dir=ERL_ROOTDIR\t+otp+root/OTP_VERSION\nenv_default=HOME\t/tmp\n"),
-            expect_equal("unix tools get the OTP root and a HOME default", otp_launch_descriptor("+otp+root", "erl", None, False, "+otp+root/OTP_VERSION"), "program=+otp+root/bin/erl\nenv_dir=ERL_ROOTDIR\t+otp+root/OTP_VERSION\nenv_default=HOME\t/tmp\n"),
+            expect_equal("unix tools get the OTP root and a HOME default", otp_launch_descriptor("+otp+root", "erlc", None, False, "+otp+root/OTP_VERSION"), "program=+otp+root/bin/erlc\nenv_dir=ERL_ROOTDIR\t+otp+root/OTP_VERSION\nenv_default=HOME\t/tmp\n"),
             expect_equal("default apps own the globs", app_sources({}, _glob), [",".join(ERLANG_SOURCE_GLOBS) + "!"]),
             expect_equal("explicit srcs are the owned files", app_sources({"srcs": ["lib/a.erl"], "hdrs": ["lib/a.hrl"]}, _glob), ["lib/a.erl", "lib/a.hrl"]),
             expect_equal("prebuilt beams own no sources", app_sources({"beam_files": [":beams"]}, _glob), []),
@@ -255,3 +255,8 @@ def erlang_ct_logdir_refused_test(name, target, size):
 def dialyzer_plt_needs_input_test(name, target, size):
     """Asserts a dialyzer_plt with neither apps nor beams fails analysis."""
     failure_test(name = name, size = size, target = target, expected_failure_substring = "set apps or beams")
+
+def _escript_env_impl(env, target):
+    asserts.equals(env, {"DX_REPRO": "escript"}, target[RunEnvironmentInfo].environment)
+
+erlang_escript_env_test = target_test(_escript_env_impl)

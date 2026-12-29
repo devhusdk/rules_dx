@@ -10,6 +10,12 @@ d_library(
     target_compatible_with = D_COMPATIBLE_WITH,
 )
 
+d_library(
+    name = "legacy",
+    srcs = ["legacy.d"],
+    target_compatible_with = D_COMPATIBLE_WITH,
+)
+
 d_binary(
     name = "hello",
     srcs = ["main.d"],
@@ -21,6 +27,14 @@ d_test(
     name = "greet_test",
     srcs = ["greet.d"],
     target_compatible_with = D_COMPATIBLE_WITH,
+)
+
+d_test(
+    name = "legacy_test",
+    size = "small",
+    srcs = ["legacy_test.d"],
+    target_compatible_with = D_COMPATIBLE_WITH,
+    deps = [":legacy"],
 )
 
 d_test(

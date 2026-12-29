@@ -300,12 +300,13 @@ def _lua_c_module_impl(ctx):
     module = ctx.attr.module
     if native_symbol(module) == None:
         fail("%s: '%s' is not a C module name; use letters, digits, '_' and '.'" % (ctx.label, module))
+    runfiles = ctx.attr.lib[DefaultInfo].default_runfiles
     return [
-        DefaultInfo(),
+        DefaultInfo(runfiles = runfiles),
         LuaInfo(
             modules = depset(),
             native = depset([(module, ctx.attr.lib[CcInfo])]),
-            runfiles = ctx.runfiles(),
+            runfiles = runfiles,
         ),
     ]
 

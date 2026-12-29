@@ -1,4 +1,5 @@
 use super::{MODULE, expand, lock_stanza, paths, plan, unlocked};
+use crate::lock_hubs::unlocked::unsupported_mix_lock;
 use crate::lock_hubs::{MODULE_FILE, Unlocked, lock_of, manifest_of, state_of, unlocked_manifests};
 use crate::source_tree::SourceTree;
 use crate::{AdoptError, UnlockedManifest};
@@ -694,4 +695,12 @@ fn a_package_under_another_package_managers_root_gets_no_pnpm_lock() {
         assert_eq!(noted, is_noted, "{above}: {:?}", found.notes);
         assert_eq!(locked.is_empty(), is_noted, "{above}: {locked:?}");
     }
+}
+
+#[test]
+fn an_unreadable_mix_lock_is_an_error() {
+    let dir = tempdir("unreadable_mix_lock");
+    fs::create_dir_all(dir.path().join(state_of("hex").expect("hub"))).expect("directory");
+    let _unreadable =
+        unsupported_mix_lock(dir.path()).expect_err("a directory is not an absent lock");
 }

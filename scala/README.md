@@ -98,6 +98,14 @@ and what the templates use (`scala-xml` on Scala 3). `dx generate` writes this
 for `views` and `src/main/twirl` folders. Template warnings are off unless you set
 `warnings_as_errors = True`.
 
+## Source layout
+
+Put sources under `src/main/scala`, or the Scala folder of another source
+set, such as `src/main/scala-2.13`. `dx generate` fails on a file elsewhere, and
+prints the `mkdir` and `git mv` that move it. Targets you write yourself are
+exempt. In a Play app (`app/` beside `conf/`), sources go in `app/` and tests in
+`test/`.
+
 ## Tests
 
 Put test files under `src/test/scala`. `dx generate` fails on a file that holds

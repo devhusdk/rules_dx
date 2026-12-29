@@ -240,6 +240,8 @@ pub(crate) fn name_toolchain(message: &str, stderr: &str, evidence: &FailureEvid
 
 fn unmatched(stderr: &str, evidence: &FailureEvidence) -> Option<String> {
     missing_toolchain(stderr)
+        .or_else(|| evidence.incompatible_target.clone())
+        // Why: under --keep_going the failure code no longer says why a target was not analyzed.
         .or_else(|| incompatible_target(stderr))
         .or_else(|| evidence.unmatched_toolchain.clone())
 }
@@ -888,6 +890,10 @@ mod tests {
             unmatched_toolchain: Some("//t:type".to_owned()),
             ..FailureEvidence::default()
         };
+        let incompatible = FailureEvidence {
+            incompatible_target: Some("//a:mac".to_owned()),
+            ..FailureEvidence::default()
+        };
         let printed_as_requested = format!("ERROR: {missing}");
         for (stderr, evidence, want) in [
             ("", &loading(true), ErrorCode::InvalidScope),
@@ -898,6 +904,7 @@ mod tests {
             ),
             ("", &action, ErrorCode::WarningsAsErrors),
             ("", &toolchain, ErrorCode::NoToolchain),
+            ("", &incompatible, ErrorCode::NoToolchain),
         ] {
             assert_eq!(
                 classify(stderr, evidence).map(|hint| hint.code),

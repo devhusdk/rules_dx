@@ -63,6 +63,17 @@ fn covered_languages_include_wrapped_langs() {
         "elf.f95",
         "elf.f03",
         "elf.f08",
+        "elf.cuh",
+        "elf.inl",
+        "elf.ipp",
+        "elf.m",
+        "elf.mm",
+        "elf.rake",
+        "elf.rego",
+        "elf.ru",
+        "elf.psgi",
+        "elf.sc",
+        "elf.fsx",
     ] {
         assert!(is_covered_language(path), "{path}");
     }

@@ -3993,11 +3993,16 @@ npm_dev.npm_translate_lock(
     name = "dx_angular_fixture",
     pnpm_lock = "//typescript/tests/fixtures/angular:pnpm-lock.yaml",
 )
+npm_dev.npm_translate_lock(
+    name = "dx_nuxt_fixture",
+    pnpm_lock = "//vue/tests/fixtures/nuxt:pnpm-lock.yaml",
+)
 use_repo(
     npm_dev,
     "dx_npm",
     npm_angular_fixture = "dx_angular_fixture",
     npm_node_app = "dx_js_node_app",
+    npm_nuxt_fixture = "dx_nuxt_fixture",
 )
 
 dx_dev_hub = use_extension("//javascript/private:dev_hub.bzl", "dx_dev_hub")
@@ -4310,6 +4315,11 @@ crate.annotation_select(
 )
 crate.annotation(
     crate = "lcov",
+    repositories = ["dx_crates"],
+    rustc_flags = ["-Copt-level=3"],
+)
+crate.annotation(
+    crate = "sha2",
     repositories = ["dx_crates"],
     rustc_flags = ["-Copt-level=3"],
 )

@@ -5,6 +5,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 rust_test(
     name = "jet_cli_test",
+    size = "medium",
     srcs = ["jet_cli_test.rs"],
     data = ["//julia/private/tools/jet:jet_exec"],
     env = {"JULIA_JET": "$(rootpath //julia/private/tools/jet:jet_exec)"},

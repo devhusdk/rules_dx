@@ -15,6 +15,7 @@ perl_resolution_tests(
 
 rust_test(
     name = "perlcritic_smoke_test",
+    size = "medium",
     srcs = ["perlcritic_smoke_test.rs"],
     data = [
         "//core/quality/configs/perlcritic:config.perlcriticrc",

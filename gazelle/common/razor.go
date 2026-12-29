@@ -45,6 +45,26 @@ type razorProject struct {
 	assets    bool
 }
 
+var dotnetKinds = []string{"csharp_library", "csharp_binary", "csharp_test", "fsharp_library", "fsharp_binary", "fsharp_test"}
+
+func init() {
+	RegisterWrittenAttr(frameworkAttr, dotnetKinds, onlyValue([]string{aspNetCoreApp}))
+	RegisterWrittenAttr(assetsAttr, dotnetKinds, onlyValue(assetsGlob()))
+	RegisterWrittenAttr(sdkAttr, dotnetKinds, textValue(fromProjectFile(func(p dotnetProject, _ string) string { return p.razorSDK() })))
+	RegisterWrittenAttr(namespaceAttr, dotnetKinds, textValue(fromProjectFile(dotnetProject.rootNamespace)))
+}
+
+func assetsGlob() rule.GlobValue { return rule.GlobValue{Patterns: []string{assetsDir + "**"}} }
+
+func fromProjectFile(derive func(p dotnetProject, file string) string) func(args language.GenerateArgs, r *rule.Rule, value string) bool {
+	return func(args language.GenerateArgs, _ *rule.Rule, value string) bool {
+		return slices.ContainsFunc(projectFiles(args), func(file string) bool {
+			project, err := readDotnetProject(absPath(args.Config, file))
+			return err == nil && derive(project, file) == value
+		})
+	}
+}
+
 func (p dotnetProject) razorSDK() string {
 	names := strings.Split(p.SDK, ";")
 	for _, sdk := range p.Packages {
@@ -130,7 +150,7 @@ func (p razorProject) apply(args language.GenerateArgs, r *rule.Rule, set Import
 		r.SetAttr(sdkAttr, p.sdk)
 	}
 	if p.assets && unset(assetsAttr) {
-		r.SetAttr(assetsAttr, rule.GlobValue{Patterns: []string{assetsDir + "**"}})
+		r.SetAttr(assetsAttr, assetsGlob())
 	}
 	if len(p.sources) == 0 {
 		return set
@@ -182,4 +202,22 @@ func joinNamespace(base, folder string) string {
 		base += "." + strings.ReplaceAll(folder, "/", ".")
 	}
 	return notNamespace.ReplaceAllString(base, "_")
+}
+
+func (s ClassLangSpec) lostProgram(args language.GenerateArgs, name string) bool {
+	old := ExistingRule(args.File, s.MainRule, name)
+	if old == nil || old.ShouldKeep() || HasComputedSources(old) {
+		return false
+	}
+	lost := false
+	for _, src := range LocalSources(args.File, old, "srcs") {
+		if !HasExt(src, s.Exts) {
+			continue
+		}
+		if sourceOnDisk(args.Dir, src) {
+			return false
+		}
+		lost = true
+	}
+	return lost
 }

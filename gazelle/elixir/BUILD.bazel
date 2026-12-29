@@ -26,6 +26,7 @@ go_library(
     ],
     deps = [
         "//gazelle/common",
+        "//gazelle/common/broken",
         "//gazelle/erlang",
         "//gazelle/erlang/otp",
         "@com_github_bazelbuild_buildtools//build",

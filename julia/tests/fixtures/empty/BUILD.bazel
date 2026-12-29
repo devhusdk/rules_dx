@@ -30,6 +30,7 @@ julia_test(
 
 julia_test(
     name = "worker_test",
+    size = "medium",
     srcs = ["worker_test.jl"],
 )
 

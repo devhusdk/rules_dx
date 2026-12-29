@@ -100,6 +100,7 @@ func (l *ansibleLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []re
 }
 
 func (l *ansibleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	defer common.KeepDeps(c, from, r)
 	spec := l.ResolveSpecFor(c, r, from)
 	hints := common.As[map[string]string](r.PrivateAttr(hintsKey))
 	fail := spec.FailUnresolved

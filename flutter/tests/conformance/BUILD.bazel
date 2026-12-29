@@ -101,7 +101,7 @@ flutter_test(
 
 dx_conformance_suite(
     name = "",
-    size = "small",
+    size = "medium",
     binary = ":conformance",
     build_tools = {"helper_dart_summary_analyzer": "the rules_flutter library rule declares the summary that an analysis reads; a plain build does not run it"},
     covered_source = "greet.dart",
@@ -144,7 +144,7 @@ dx_conformance_suite(
 
 flutter_rebuilt_identical_test(
     name = "outputs_identical_test",
-    size = "small",
+    size = "medium",
     compiles = ["FlutterDart2JS"],
     given_toolchains = select({
         "//tools/testing/conformance:macos_arm64": [

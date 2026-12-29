@@ -47,6 +47,15 @@ csharp_library(
     target_frameworks = ["net10.0"],
 )
 
+csharp_library(
+    name = "wire",
+    srcs = ["wire/Envelope.cs"],
+    docs_package = "Dx.Fixture.Wire",
+    nullable = "enable",
+    target_frameworks = ["net10.0"],
+    deps = ["@nuget//google.protobuf"],
+)
+
 no_build_paths_test(
     name = "csharp_api_paths_test",
     size = "small",

@@ -85,7 +85,10 @@ go_test(
         "parser_test.go",
         "testfolders_test.go",
     ],
-    data = glob(["testdata/**"]),
+    data = glob(
+        ["testdata/**"],
+        allow_empty = True,
+    ),
     embed = [":ruby"],
     deps = [
         "//gazelle/common/fixture",

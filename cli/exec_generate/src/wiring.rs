@@ -337,7 +337,7 @@ fn wire_stale_cargo_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &
         Ok(true) if !request.applies() => wiring.pending(
             env.err,
             format!(
-                "{lock} is out of step with the Cargo workspace members; run dx generate --apply"
+                "{lock} is out of step with the Cargo manifests; run dx generate --apply"
             ),
         ),
         Ok(true) => {

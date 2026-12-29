@@ -22,6 +22,8 @@ type TestSpec struct {
 	Generated  func(r *rule.Rule) bool
 	Imports    func(src string, parsed ParsedSource) []string
 
+	benchKind string
+
 	PackageNames []string
 
 	globals     map[string]ParsedSource
@@ -34,6 +36,35 @@ func (t *TestSpec) scope(parsed ParsedSource) ImportScope {
 		scope.Unqualified = append(slices.Clone(scope.Unqualified), Unqualified{Packages: []string{parsed.Package}, Names: t.PackageNames})
 	}
 	return scope
+}
+
+func (t *TestSpec) addBenchmarks(kind string) {
+	t.benchKind = kind
+	t.AltKinds = append(slices.Clone(t.AltKinds), kind)
+	makeTest, imports := t.Make, t.Imports
+	t.Make = func(name, src string, content []byte, parsed ParsedSource) (*rule.Rule, error) {
+		if !parsed.Benchmarks {
+			if makeTest != nil {
+				return makeTest(name, src, content, parsed)
+			}
+			r := rule.NewRule(t.Kind, name)
+			r.SetAttr("srcs", []string{src})
+			return r, nil
+		}
+		r := rule.NewRule(kind, name)
+		r.SetAttr("srcs", []string{src})
+		return r, nil
+	}
+	t.Imports = func(src string, parsed ParsedSource) []string {
+		names := parsed.Imports
+		if imports != nil {
+			names = imports(src, parsed)
+		}
+		if parsed.Benchmarks {
+			names = slices.DeleteFunc(slices.Clone(names), isJMHImport)
+		}
+		return names
+	}
 }
 
 func (t *TestSpec) makeRule(name, src string, content []byte, parsed ParsedSource) (*rule.Rule, error) {
@@ -57,7 +88,7 @@ func (t *TestSpec) generatedKind(kind string) bool {
 }
 
 func isTestKind(t *TestSpec, kind string) bool {
-	return kind == t.Kind || strings.HasSuffix(kind, "_test")
+	return t.generatedKind(kind) || strings.HasSuffix(kind, "_test")
 }
 
 func isLocalTestSrc(src string) bool {

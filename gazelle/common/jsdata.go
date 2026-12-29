@@ -2,7 +2,6 @@ package common
 
 import (
 	"bytes"
-	"io/fs"
 	"path"
 	"path/filepath"
 	"slices"
@@ -27,22 +26,8 @@ func importedData(c *config.Config, languageName string, fail FailFunc) (map[str
 	found := Cached(c, importedDataKind, "", func() dataImports {
 		imported := make(map[string]bool)
 		scripts := slices.Concat(JSModuleExts, componentExts)
-		ignored := BazelIgnored(c, languageName, fail)
-		err := WalkDir(c, "", func(rel string, d fs.DirEntry, err error) error {
-			switch {
-			case d == nil:
-				return err
-			case d.IsDir() && (d.Name() == "node_modules" || d.Name() == ".git" || ignored.Has(rel)):
-				return fs.SkipDir
-			case rel != "" && (Excluded(c, rel) || GitIgnored(c, rel, d.IsDir(), languageName, fail)):
-				if d.IsDir() {
-					return fs.SkipDir
-				}
-				return nil
-			case err != nil:
-				NoteSkipped(languageName, rel, err)
-				return fs.SkipDir
-			case !d.Type().IsRegular() || !HasExt(rel, scripts):
+		err := WalkSources(c, languageName, fail, func(rel string) error {
+			if !HasExt(rel, scripts) {
 				return nil
 			}
 			content, err := ReadSource(filepath.Join(c.RepoRoot, filepath.FromSlash(rel)))

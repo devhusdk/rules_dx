@@ -20,6 +20,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/merger"
 	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"golang.org/x/mod/modfile"
 )
@@ -309,9 +310,11 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if isMain {
 			srcs = slices.Concat(sources, owners.Left(native, BinaryKind, name), srcs)
 		}
+		var generated build.Expr
 		if data {
-			r.SetAttr("data", common.GoTestData())
+			generated = rule.ExprFromValue(common.GoTestData())
 		}
+		common.SetTestData(r, common.ExistingRule(args.File, r.Kind(), r.Name()), generated, common.IsGoTestData)
 		add(r, srcs, testImports)
 	}
 	if hasTest {

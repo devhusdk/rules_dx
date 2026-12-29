@@ -47,6 +47,7 @@ func Parse(content []byte) common.ParsedSource {
 	src.Unqualified = common.UnqualifiedNames(enclosing, names, imports)
 	src.AddQualifiedClasses(tree, "field_expression", "stable_type_identifier")
 	src.TestCases = common.HasTestCases(tree, "extends_clause")
+	src.Benchmarks = common.HasBenchmarks(tree, src.Imports)
 	src.TestClasses = testClasses(tree)
 	src.TestHelper = onlyAbstract(tree) || src.OnlyProgram()
 	if object := onlyPackageObject(tree); object != nil && err == nil {

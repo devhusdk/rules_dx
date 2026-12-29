@@ -196,10 +196,8 @@ func (l *protoLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []reso
 	if r.Kind() == csKind {
 		return l.csImports(c, r, f)
 	}
-	for _, b := range bindings {
-		if r.Kind() == b.kind || b.grpc != nil && r.Kind() == b.grpc.kind {
-			return l.bindingImports(c, r, f)
-		}
+	if isBindingKind(r.Kind()) {
+		return l.bindingImports(c, r, f)
 	}
 	specs := l.SingleLang.Imports(c, r, f)
 	if len(specs) > 0 {
@@ -303,7 +301,7 @@ func (l *protoLang) generateRules(args language.GenerateArgs, kinds map[string]r
 	result = addRustLibraries(args, result, files)
 	result = addTypeScriptLibraries(args, result)
 	result = addCSharpLibraries(args, result, files)
-	return addBindings(args, result, files)
+	return addBindings(args, result, files, l.Fail)
 }
 
 func writtenStrip(file *rule.File, name string) string {

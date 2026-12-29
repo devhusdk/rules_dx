@@ -23,7 +23,9 @@ const COMPILED = {
 const {
 	COVERAGE_DIR,
 	COVERAGE_OUTPUT_FILE,
+	DX_VITEST_ANGULAR,
 	DX_VITEST_CONFIG,
+	DX_VITEST_GLOBALS,
 	DX_VITEST_SRCS,
 	JS_BINARY__RUNFILES,
 	JS_BINARY__WORKSPACE,
@@ -306,6 +308,223 @@ function compiledSources() {
 	};
 }
 
+function packageFrom(root, specifier) {
+	try {
+		createRequire(path.join(root, "package.json")).resolve(specifier);
+		return true;
+	} catch (error) {
+		if (error.code === "MODULE_NOT_FOUND") {
+			return false;
+		}
+		throw error;
+	}
+}
+
+function angularSetup() {
+	const zone = packageFrom(testRoot, "zone.js")
+		? 'import "zone.js";\nimport "zone.js/testing";\n'
+		: "";
+	return `${zone}import "@angular/compiler";
+import { NgModule, provideZoneChangeDetection, ɵflushModuleScopingQueueAsMuchAsPossible as flush } from "@angular/core";
+import { getTestBed, ɵgetCleanupHook as cleanup, TestComponentRenderer } from "@angular/core/testing";
+import { BrowserTestingModule, platformBrowserTesting } from "@angular/platform-browser/testing";
+import { ɵgetDOM as dom } from "@angular/common";
+import { afterEach, beforeAll, beforeEach } from "vitest";
+
+beforeAll(() => flush());
+beforeEach(cleanup(false));
+afterEach(cleanup(true));
+
+class Renderer extends TestComponentRenderer {
+	insertRootElement(id) {
+		this.removeAllRootElements();
+		const document = dom().getDefaultDocument();
+		const root = document.createElement("div");
+		root.setAttribute("id", id);
+		document.body.appendChild(root);
+	}
+	removeAllRootElements() {
+		for (const root of dom().getDefaultDocument().querySelectorAll("[id^=root]")) {
+			dom().remove(root);
+		}
+	}
+}
+
+const ready = Symbol.for("@angular/cli/testbed-setup");
+if (!globalThis[ready]) {
+	globalThis[ready] = true;
+	const providers = [
+		...(typeof Zone === "undefined" ? [] : [provideZoneChangeDetection()]),
+		{ provide: TestComponentRenderer, useClass: Renderer },
+	];
+	const testModule = NgModule({ providers })(class {});
+	getTestBed().initTestEnvironment([BrowserTestingModule, testModule], platformBrowserTesting(), {
+		errorOnUnknownElements: true,
+		errorOnUnknownProperties: true,
+	});
+}
+`;
+}
+
+function componentNames(ts, root) {
+	return root.statements
+		.filter(
+			(statement) =>
+				ts.isImportDeclaration(statement) &&
+				statement.moduleSpecifier.text === "@angular/core",
+		)
+		.flatMap(({ importClause }) => importClause?.namedBindings?.elements ?? [])
+		.filter((named) => (named.propertyName ?? named.name).text === "Component")
+		.map((named) => named.name.text);
+}
+
+function inlinedResources(ts, factory, file, metadata) {
+	const read = (url) =>
+		fs.readFileSync(path.resolve(path.dirname(file), url.text), "utf8");
+	const style = (url) =>
+		factory.createStringLiteral(url.text.endsWith(".css") ? read(url) : "");
+	const listed = (value) =>
+		ts.isArrayLiteralExpression(value) ? [...value.elements] : [value];
+	const styles = [];
+	const properties = [];
+	for (const property of metadata.properties) {
+		const value = property.initializer;
+		switch (ts.isPropertyAssignment(property) && property.name.text) {
+			case "templateUrl":
+				properties.push(
+					factory.createPropertyAssignment(
+						"template",
+						factory.createStringLiteral(read(value)),
+					),
+				);
+				break;
+			case "styleUrl":
+			case "styleUrls":
+				styles.push(...listed(value).map(style));
+				break;
+			case "styles":
+				styles.push(...listed(value));
+				break;
+			default:
+				properties.push(property);
+		}
+	}
+	if (styles.length > 0) {
+		properties.push(
+			factory.createPropertyAssignment(
+				"styles",
+				factory.createArrayLiteralExpression(styles),
+			),
+		);
+	}
+	return factory.updateObjectLiteralExpression(metadata, properties);
+}
+
+function componentResources(ts) {
+	return (context) => (root) => {
+		const { factory } = context;
+		const components = componentNames(ts, root);
+		const visit = (node) => {
+			const call = ts.isDecorator(node) && node.expression;
+			const metadata = call?.arguments?.[0];
+			if (
+				metadata &&
+				components.includes(call.expression.text) &&
+				ts.isObjectLiteralExpression(metadata)
+			) {
+				return factory.updateDecorator(
+					node,
+					factory.updateCallExpression(call, call.expression, undefined, [
+						inlinedResources(ts, factory, root.fileName, metadata),
+					]),
+				);
+			}
+			return ts.visitEachChild(node, visit, context);
+		};
+		return ts.visitNode(root, visit);
+	};
+}
+
+async function angularSources() {
+	const load = (specifier) =>
+		import(pathToFileURL(resolvePackage(testRoot, specifier)).href);
+	const { default: ts } = await load("typescript");
+	const { angularJitApplicationTransform } = await load(
+		"@angular/compiler-cli",
+	);
+	const compilerOptions = {
+		experimentalDecorators: true,
+		importHelpers: false,
+		inlineSources: true,
+		module: ts.ModuleKind.ESNext,
+		noLib: true,
+		noResolve: true,
+		sourceMap: true,
+		target: ts.ScriptTarget.ES2022,
+		useDefineForClassFields: false,
+	};
+	return (file) => {
+		const program = ts.createProgram([file], compilerOptions);
+		const source = program.getSourceFile(file);
+		const [problem] = program.getSyntacticDiagnostics(source);
+		if (problem) {
+			stop(
+				`cannot compile ${path.relative(tree, file)}: ${ts.flattenDiagnosticMessageText(problem.messageText, "\n")}`,
+			);
+		}
+		const written = {};
+		program.emit(
+			source,
+			(name, text) => {
+				written[name.endsWith(".map") ? "map" : "code"] = text;
+			},
+			undefined,
+			false,
+			{
+				before: [
+					componentResources(ts),
+					angularJitApplicationTransform(program),
+				],
+			},
+		);
+		return {
+			code: written.code.replace(SOURCE_MAP, ""),
+			map: JSON.parse(written.map),
+		};
+	};
+}
+
+function typescriptOf(file) {
+	return Object.keys(COMPILED)
+		.filter((source) => COMPILED[source].includes(path.extname(file)))
+		.map((source) => file.slice(0, -path.extname(file).length) + source)
+		.find((source) => fs.existsSync(source));
+}
+
+function angular(transform) {
+	return {
+		name: "dx:angular",
+		enforce: "pre",
+		load(id) {
+			const [file] = id.split("?");
+			if (!file.startsWith(copy + path.sep)) {
+				return null;
+			}
+			const source = typescriptOf(file);
+			return source ? transform(source) : null;
+		},
+		config(user) {
+			if (user.test?.environment) {
+				return null;
+			}
+			const environment = packageFrom(testRoot, "happy-dom")
+				? "happy-dom"
+				: "jsdom";
+			return { test: { environment } };
+		},
+	};
+}
+
 function snapshotPath(testPath, extension) {
 	const dir = path.join(path.dirname(testPath), "__snapshots__");
 	const name = path.basename(testPath);
@@ -362,6 +581,17 @@ const { filter, options } = parseCLI([
 	...process.argv.slice(2),
 ]);
 const reportsDirectory = path.join(tree, "coverage");
+const plugins = [compiledSources()];
+const injected = {};
+if (DX_VITEST_ANGULAR) {
+	const setup = path.join(testRoot, ".dx-angular-setup.mjs");
+	fs.writeFileSync(setup, angularSetup());
+	plugins.push(angular(await angularSources()));
+	injected.setupFiles = [setup];
+}
+if (DX_VITEST_ANGULAR || DX_VITEST_GLOBALS) {
+	injected.globals = true;
+}
 
 const vitest = await startVitest(
 	"test",
@@ -385,9 +615,9 @@ const vitest = await startVitest(
 	},
 	{
 		cacheDir: path.join(tree, "cache"),
-		plugins: [compiledSources()],
+		plugins,
 		server: { fs: { strict: false } },
-		test: { resolveSnapshotPath: snapshotPath },
+		test: { ...injected, resolveSnapshotPath: snapshotPath },
 	},
 );
 await vitest.close();

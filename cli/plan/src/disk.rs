@@ -97,6 +97,16 @@ pub fn low_message(path: &Path, free: u64) -> String {
 
 #[must_use]
 #[inline]
+pub fn floor_message(path: &Path, free: u64, option: &str) -> String {
+    format!(
+        "{} free at {}, below {option}, so Bazel deletes cached downloads and repositories; free disk space with `dx clean --disk --apply`",
+        ops::size(free),
+        path.display()
+    )
+}
+
+#[must_use]
+#[inline]
 pub fn shortage(
     probe: &dyn Fn(&Path) -> Option<u64>,
     workspace: &Path,

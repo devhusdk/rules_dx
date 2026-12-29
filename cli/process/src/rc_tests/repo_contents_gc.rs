@@ -302,3 +302,73 @@ fn a_small_disk_shrinks_the_preset_disk_cache_and_downloads() {
         );
     }
 }
+
+#[test]
+fn the_free_floor_is_the_one_bazel_gets_and_covers_both_cache_dirs() {
+    let cases: [(&str, &[&str], Option<u64>); 5] = [
+        ("", &["bazel", "build"], Some(20)),
+        (
+            "common --repo_contents_cache_gc_min_free_space=5G\n",
+            &["bazel", "--output_base=/ob", "test"],
+            Some(5),
+        ),
+        (
+            "",
+            &[
+                "bazel",
+                "build",
+                "--repo_contents_cache_gc_min_free_space=7G",
+            ],
+            Some(7),
+        ),
+        (
+            "",
+            &[
+                "bazel",
+                "run",
+                "--",
+                "--repo_contents_cache_gc_min_free_space=7G",
+            ],
+            Some(20),
+        ),
+        ("", &["bazel", "version"], None),
+    ];
+    for (user_rc, argv, gib) in cases {
+        let policy = workspace(&format!("common --repository_cache=/repos\n{user_rc}")).policy();
+        let argv: Vec<String> = argv.iter().map(|&word| word.to_owned()).collect();
+        let floor = policy.free_floor(&argv);
+        assert_eq!(
+            floor.as_ref().map(|floor| floor.bytes),
+            gib.map(|gib| gib * GIB),
+            "{user_rc} {argv:?}"
+        );
+        if let Some(floor) = floor {
+            assert_eq!(
+                floor.dirs,
+                [
+                    PathBuf::from("/repos/contents"),
+                    PathBuf::from("/repos/content_addressable")
+                ],
+                "{user_rc}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_output_user_root_for_another_os_does_not_move_the_caches() {
+    let other = if cfg!(windows) { "linux" } else { "windows" };
+    let policy = workspace(&format!(
+        "startup --output_user_root=/root\nstartup:{other} --output_user_root=/other\n"
+    ))
+    .policy();
+    let argv = ["bazel".to_owned(), "build".to_owned()];
+    let floor = policy.free_floor(&argv).expect("floor");
+    assert_eq!(
+        floor.dirs,
+        [
+            PathBuf::from("/root/cache/repos/v1/contents"),
+            PathBuf::from("/root/cache/repos/v1/content_addressable")
+        ]
+    );
+}

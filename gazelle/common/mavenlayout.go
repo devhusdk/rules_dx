@@ -58,6 +58,11 @@ func isLanguageFolder(dir string) bool {
 	return isJVMSourceFolder(dir) || dir == "proto" || dir == "protobuf"
 }
 
+func inMainSourceSet(pkg string) bool {
+	_, set, ok := mavenModule(pkg)
+	return ok && (set == mainSourceSet || strings.HasSuffix(set, "Main"))
+}
+
 func inTestSourceSet(pkg string) bool {
 	_, set, ok := mavenModule(pkg)
 	return ok && isTestSet(set)

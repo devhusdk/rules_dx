@@ -1,6 +1,7 @@
 """The cached repository rule that lays out the locked Galaxy collections."""
 
 load("//core:fetch.bzl", "fetch_pinned")
+load("//core:netrc.bzl", "netrc_auth")
 load("//core:package_metadata.bzl", "with_package_metadata", "write_locked_metadata")
 
 visibility(["//ansible/..."])
@@ -110,6 +111,7 @@ def _collections_repo_impl(rctx):
             fetch_pinned(
                 rctx,
                 urls = archive["urls"],
+                auth = netrc_auth(rctx, archive["urls"]),
                 sha256 = archive["sha256"],
                 output = root,
                 strip_prefix = archive.get("strip_prefix", ""),

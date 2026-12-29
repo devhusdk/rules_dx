@@ -1,6 +1,7 @@
 extern crate alloc;
 
 pub mod github;
+mod netrc;
 mod proxy;
 mod remote_file;
 mod rewrites;
@@ -23,6 +24,7 @@ use ureq::RequestBuilder;
 use ureq::tls::{PemItem, RootCerts, TlsConfig, TlsProvider};
 use ureq::typestate::WithBody;
 
+use netrc::Netrc;
 use proxy::Proxies;
 use std::env;
 use std::fs;
@@ -112,6 +114,7 @@ impl fmt::Debug for Token {
 pub struct Client {
     agent: ureq::Agent,
     github_token: LazyLock<Option<Token>, Box<dyn FnOnce() -> Option<Token> + Send>>,
+    netrc: Option<Netrc>,
     proxies: Proxies,
     rewrites: Rewrites,
     settings: Settings,
@@ -255,6 +258,23 @@ impl Client {
         })
     }
 
+    fn authorization(&self, url: &str, headers: &[(&str, &str)]) -> Option<String> {
+        let given = headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("Authorization"));
+        if given {
+            return None;
+        }
+        self.github_bearer(url)
+            .or_else(|| self.netrc.as_ref()?.authorization(url))
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn credential_hint(&self, url: &str, code: u16) -> Option<String> {
+        self.netrc.as_ref()?.hint(url, code)
+    }
+
     fn github_bearer(&self, url: &str) -> Option<String> {
         let path = url.strip_prefix(github::DEFAULT_API)?;
         if !path.starts_with('/') {
@@ -277,9 +297,9 @@ impl Client {
         body: Body<'_>,
     ) -> Result<ureq::http::Response<ureq::Body>, Failure> {
         let proxy = self.proxies.for_url(url).map_err(Failure::Final)?;
-        let bearer = self.github_bearer(url);
+        let authorization = self.authorization(url, headers);
         let mut all = headers.to_vec();
-        if let Some(value) = bearer.as_deref() {
+        if let Some(value) = authorization.as_deref() {
             all.push(("Authorization", value));
         }
         match method {
@@ -432,6 +452,7 @@ impl Client {
         Ok(Self {
             agent,
             github_token: LazyLock::new(Box::new(|| None)),
+            netrc: None,
             proxies,
             settings,
             rewrites: Rewrites::default(),
@@ -450,6 +471,15 @@ impl Client {
             })),
             ..self
         }
+    }
+
+    #[inline]
+    pub fn with_netrc(self, env: impl Fn(&str) -> Option<String>) -> Result<Self, Error> {
+        let netrc = Netrc::from_env(&|name| set_value(&env, name))?;
+        Ok(Self {
+            netrc: Some(netrc),
+            ..self
+        })
     }
 
     #[must_use]

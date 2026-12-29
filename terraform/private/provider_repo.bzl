@@ -1,6 +1,7 @@
 """The cached repository rule that fetches one Terraform provider archive."""
 
 load("//core:fetch.bzl", "fetch_pinned")
+load("//core:netrc.bzl", "netrc_auth")
 load("//core:package_metadata.bzl", "write_repo_metadata")
 
 visibility(["//terraform/..."])
@@ -21,6 +22,7 @@ def _repo_impl(ctx):
     fetch_pinned(
         ctx,
         urls = ctx.attr.urls,
+        auth = netrc_auth(ctx, ctx.attr.urls),
         sha256 = ctx.attr.sha256,
         output = "%s/%s/%s" % (ctx.attr.source, ctx.attr.version, ctx.attr.target),
     )

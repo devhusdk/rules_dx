@@ -468,20 +468,161 @@ fn start_tls() -> String {
 
 fn answer_tls(stream: StreamOwned<ServerConnection, TcpStream>) {
     let mut reader = BufReader::new(stream);
+    let mut head = Vec::new();
     let mut line = String::new();
     while line != "\r\n" {
         line.clear();
         if !matches!(reader.read_line(&mut line), Ok(1..)) {
             return;
         }
+        head.push(line.trim_end().to_owned());
     }
+    let target = head[0].split(' ').nth(1).unwrap_or_default();
+    let response = if let Some(location) = target.strip_prefix("/to/") {
+        format!("HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\n\r\n")
+    } else {
+        let body = head
+            .iter()
+            .filter_map(|header| header.split_once(':'))
+            .find(|(name, _)| name.eq_ignore_ascii_case("authorization"))
+            .map_or("alpha", |(_, value)| value.trim());
+        format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+    };
     let mut tls = reader.into_inner();
-    let _unused = tls
-        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nalpha")
-        .and_then(|()| {
-            tls.conn.send_close_notify();
-            tls.flush()
-        });
+    let _unused = tls.write_all(response.as_bytes()).and_then(|()| {
+        tls.conn.send_close_notify();
+        tls.flush()
+    });
+}
+
+fn netrc_client(netrc: &str) -> Client {
+    let dir = dx_test_scratch::tempdir("dx-http-");
+    let bundle = dir.path().join("ca.pem");
+    fs::write(&bundle, SERVER_CA).expect("write");
+    let path = dir.path().join("netrc");
+    fs::write(&path, netrc).expect("write");
+    let settings = Settings {
+        https_only: false,
+        ..once()
+    };
+    Client::with_env(settings, bundle_env(&bundle))
+        .expect("client")
+        .with_netrc(|name| (name == "NETRC").then(|| path.display().to_string()))
+        .expect("netrc")
+}
+
+const MADE_UP: &str = "machine 127.0.0.1 login robot password made-up\n";
+const MADE_UP_BASIC: &str = "Basic cm9ib3Q6bWFkZS11cA==";
+
+#[test]
+fn a_netrc_credential_is_sent_to_its_own_host_only() {
+    let url = start_tls();
+    let sent = [
+        (MADE_UP, MADE_UP_BASIC),
+        (
+            "# a comment\nmacdef init\nmachine 127.0.0.1 password macro\n\nmachine 127.0.0.1\n  password made-up\n",
+            "Bearer made-up",
+        ),
+        ("machine other.test login robot password made-up\n", "alpha"),
+        ("default login robot password made-up\n", "alpha"),
+        ("machine 127.0.0.1 login robot\n", "alpha"),
+    ];
+    for (netrc, expected) in sent {
+        assert_eq!(
+            netrc_client(netrc).text(&url, &[], 1024),
+            Ok(expected.to_owned()),
+            "{netrc}"
+        );
+    }
+    assert_eq!(
+        netrc_client(MADE_UP).text(&url, &[("authorization", "given")], 1024),
+        Ok("given".to_owned())
+    );
+}
+
+#[test]
+fn a_netrc_credential_is_dropped_on_a_redirect() {
+    let server = Server::start(&[Reply::Full(200, b"other")]);
+    let url = start_tls();
+    let base = url.strip_suffix("/a").expect("base");
+    let other = format!("{}/a", server.url);
+    let client = netrc_client(MADE_UP);
+    assert_eq!(
+        client.text(&format!("{base}/to/{other}"), &[], 1024),
+        Ok("other".to_owned())
+    );
+    assert_eq!(server.seen()[0].header("authorization"), None);
+}
+
+#[test]
+fn a_netrc_credential_is_not_sent_over_plain_http() {
+    let server = Server::start(&[Reply::Full(401, b"no")]);
+    let url = format!("{}/a", server.url);
+    let client = netrc_client(MADE_UP);
+    let error = client.text(&url, &[], 1024).expect_err("refused");
+    assert_eq!(server.seen()[0].header("authorization"), None);
+    assert!(!error.to_string().contains("made-up"), "{error}");
+    assert!(!format!("{client:?}").contains("made-up"));
+}
+
+#[test]
+fn a_refusal_names_the_host_and_the_netrc_file() {
+    let client = netrc_client("machine private.test login robot password made-up\n");
+    let hints = [
+        (
+            "https://open.test/a",
+            401,
+            Some("if it needs credentials, add `machine open.test "),
+        ),
+        (
+            "https://open.test/a",
+            403,
+            Some("if it needs credentials, add `machine open.test "),
+        ),
+        ("https://open.test/a", 404, None),
+        ("https://open.test/a", 500, None),
+        (
+            "https://github.com/o/r",
+            404,
+            Some("if the repository is private, add `machine github.com "),
+        ),
+        (
+            "https://private.test/a",
+            401,
+            Some("the credential for private.test in "),
+        ),
+        (
+            "http://private.test/a",
+            401,
+            Some("which is sent over HTTPS only"),
+        ),
+    ];
+    for (url, code, expected) in hints {
+        let hint = client.credential_hint(url, code);
+        assert_eq!(hint.is_some(), expected.is_some(), "{url} {code} {hint:?}");
+        if let (Some(hint), Some(expected)) = (hint, expected) {
+            assert!(hint.contains(expected), "{hint}");
+            assert!(!hint.contains("made-up"), "{hint}");
+        }
+    }
+}
+
+#[test]
+fn a_named_netrc_file_must_be_readable_and_the_home_one_is_optional() {
+    let dir = dx_test_scratch::tempdir("dx-http-");
+    let missing = dir.path().display().to_string();
+    let with = |variable: &'static str, value: String| {
+        Client::with_env(once(), no_env)
+            .expect("client")
+            .with_netrc(move |name| (name == variable).then(|| value.clone()))
+    };
+    let error = with("NETRC", format!("{missing}/absent")).expect_err("named");
+    assert!(error.to_string().starts_with("cannot read "), "{error}");
+    let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    let _missing = with(home, missing).expect("a missing netrc file in the home is fine");
 }
 
 fn get_trusting(url: &str, ca: &str) -> Result<Vec<u8>, Error> {

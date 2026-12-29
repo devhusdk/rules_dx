@@ -38,11 +38,12 @@ var allKinds = func() map[string]rule.KindInfo {
 }()
 
 var typescriptKinds = map[string]rule.KindInfo{
-	libraryKind: common.WithData(libraryKindInfo()),
-	testKind:    common.WithData(common.LibraryKindInfo()),
-	binaryKind:  binaryKindInfo(),
-	configKind:  configKindInfo(),
-	packageKind: common.NpmPackageKindInfo(),
+	libraryKind:            common.WithData(libraryKindInfo()),
+	testKind:               common.WithData(common.LibraryKindInfo()),
+	binaryKind:             binaryKindInfo(),
+	configKind:             configKindInfo(),
+	packageKind:            common.NpmPackageKindInfo(),
+	common.NpmManifestKind: common.NpmManifestKindInfo(),
 }
 
 func configKindInfo() rule.KindInfo {
@@ -84,13 +85,14 @@ func newLang() *typescriptLang {
 		LanguageName:   languageName,
 		LibraryKind:    libraryKind,
 		NpmPackageKind: packageKind,
-		ExtraKinds:     []string{testKind, binaryKind, configKind, packageKind, typesKind, typesSourcesKind},
+		ExtraKinds:     []string{testKind, binaryKind, configKind, packageKind, common.NpmManifestKind, typesKind, typesSourcesKind},
 		Kinds:          allKinds,
 		DefsPackage:    "typescript:defs.bzl",
 		KindDefs: map[string]string{
-			packageKind:      "@aspect_rules_js//npm:defs.bzl",
-			typesKind:        "javascript:defs.bzl",
-			typesSourcesKind: "javascript:defs.bzl",
+			packageKind:            "@aspect_rules_js//npm:defs.bzl",
+			common.NpmManifestKind: "javascript:defs.bzl",
+			typesKind:              "javascript:defs.bzl",
+			typesSourcesKind:       "javascript:defs.bzl",
 		},
 		ImportAttr: "srcs",
 		IsImportSource: func(src string) bool {
@@ -509,6 +511,10 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	if packaged && len(sources) > 0 {
 		result = common.AddNpmPackage(result, packageKind, packageName, libraries)
+		if result, err = common.CompileNpmManifest(args, result); err != nil {
+			common.FailManifest(rep, err)
+			return language.GenerateResult{}
+		}
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
 	common.CarryData(args.File, result.Gen, libraryKind, testKind, binaryKind)
@@ -714,7 +720,7 @@ func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 		switch r.Kind() {
 		case configKind:
 			return r.Name() == configName && configGoes(args)
-		case packageKind:
+		case packageKind, common.NpmManifestKind:
 			return false
 		case libraryKind:
 			return naming.Generates(args, r)

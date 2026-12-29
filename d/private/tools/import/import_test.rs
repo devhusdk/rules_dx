@@ -34,12 +34,50 @@ subPackage {
     "silly": "~>1.1.1",
     "vibe-d:http": "~>0.9.4"
   },
+  "importPaths-windows": [
+    "windows"
+  ],
   "name": "app",
   "sourcePaths": [
     "code",
     "more"
   ],
   "targetType": "executable"
+}
+"#;
+
+    const SETTINGS: &str = r#"name "app"
+license "MIT"
+versions "Foo" "Bar"
+libs "ssl"
+libs "ws2_32" platform="windows"
+lflags "-s"
+subConfiguration "vibe-stream:tls" "openssl-3.0"
+preBuildCommands "./gen.sh"
+configuration "fast" {
+  dflags "-O3"
+}
+"#;
+
+    const SETTINGS_OUT: &str = r#"{
+  "dependencies": {},
+  "lflags": [
+    "-s"
+  ],
+  "libs": [
+    "ssl"
+  ],
+  "libs-windows": [
+    "ws2_32"
+  ],
+  "name": "app",
+  "subConfigurations": {
+    "vibe-stream:tls": "openssl-3.0"
+  },
+  "versions": [
+    "Foo",
+    "Bar"
+  ]
 }
 "#;
 
@@ -79,6 +117,15 @@ subPackage {
                     "dub.sdl:11: tip ~master; add it to dub.json with a released version",
                     "dub.sdl:12: bare without a version; add it to dub.json with a version",
                 ][..],
+            ),
+            (
+                &[("dub.sdl", SETTINGS)],
+                &["dub.sdl"],
+                SETTINGS_OUT,
+                &[
+                    "dub.sdl:8: preBuildCommands ./gen.sh; add it to dub.json",
+                    "dub.sdl:9: configuration fast; add it to dub.json",
+                ],
             ),
             (
                 &[("one/dub.sdl", ONE), ("two/dub.sdl", TWO)],

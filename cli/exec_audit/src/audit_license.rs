@@ -6,7 +6,7 @@ use dx_error::stdio::counted;
 use dx_lockfiles::cargo;
 
 use crate::audit_accept::LicenseCandidate;
-use crate::audit_bazel_licenses::{ModuleLicenses, ModuleSources};
+use crate::audit_bazel_licenses::{ModuleLicenses, ModuleSources, in_target_deps};
 use crate::audit_error::{entry_problem, joined};
 use crate::audit_families::LicenseResult;
 use crate::audit_locks::unrecorded_note;
@@ -55,6 +55,7 @@ type CrateKey = (String, String);
 
 pub(super) struct CrateLicenseBuild<'input> {
     pub bazel_options: &'input [String],
+    pub excludes: &'input [String],
     pub list_all: bool,
     pub nonce: u64,
     pub registry_manifest: &'input locks::RegistryManifest<'input>,
@@ -235,6 +236,7 @@ struct Collected {
     bazel_lock_of: BTreeMap<(String, String), String>,
     bazel_seen: BTreeSet<(String, String)>,
     incomplete: Vec<DxError>,
+    tool_only: BTreeSet<(String, String)>,
     unjudged: BTreeSet<String>,
     licensed_all: Vec<Licensed>,
     licensed_seen: BTreeSet<[String; 4]>,
@@ -280,6 +282,7 @@ impl Collected {
         workspace: &Path,
         set: &ResolvedSet,
         policy: &Policy,
+        tier: Tier,
         build: &CrateLicenseBuild<'_>,
     ) {
         let (inventory, lock_rel) = match bazel_inputs_for_configured(workspace, set) {
@@ -290,6 +293,7 @@ impl Collected {
             Ok(found) => found,
         };
         let listed = locks::merge_platform_variants(&inventory.inputs);
+        let shipped = self.shipped_modules(workspace, set, &inventory.inputs, policy, tier, build);
         let locked: Vec<LockedPackage> = listed.iter().map(BazelInput::locked).collect();
         let mut licensed = locks::inventory_licenses(&locked, &policy.inventory, BAZEL_SET);
         let modules = build
@@ -300,6 +304,7 @@ impl Collected {
                 ModuleLicenses::default()
             });
         let mut fresh: Vec<Licensed> = Vec::new();
+        let mut built_with: Vec<String> = Vec::new();
         for (probe, entry) in locked.iter().zip(&mut licensed) {
             let key = (entry.name.clone(), entry.version.clone());
             let module = modules.found.get(&key);
@@ -322,9 +327,33 @@ impl Collected {
                     || module.is_some_and(|module| module.has_text),
             )]);
             if self.bazel_seen.insert(key.clone()) {
+                if shipped
+                    .as_ref()
+                    .is_some_and(|linked| !linked.contains(&key))
+                {
+                    built_with.push(format!(
+                        "{}@{} {}",
+                        entry.name, entry.version, entry.license
+                    ));
+                    self.tool_only.extend([key.clone()]);
+                }
                 self.bazel_lock_of.extend([(key, lock_rel.clone())]);
                 fresh.push(entry.clone());
             }
+        }
+        if !built_with.is_empty() {
+            self.notes.push(DiagnosticEvent {
+                rule: Some("license/internal-modules".to_owned()),
+                path: Some(lock_rel.clone()),
+                ..DiagnosticEvent::new(
+                    Severity::Info,
+                    "license",
+                    format!(
+                        "judged as internal, because no target depends on them outside the build tools: {}",
+                        built_with.join(", ")
+                    ),
+                )
+            });
         }
         if !modules.unread.is_empty() {
             self.notes.push(DiagnosticEvent {
@@ -349,6 +378,41 @@ impl Collected {
         }
         self.bazel_fallback = self.bazel_fallback.take().or(Some(lock_rel));
         self.licensed_all.extend(fresh);
+    }
+
+    fn shipped_modules(
+        &mut self,
+        workspace: &Path,
+        set: &ResolvedSet,
+        inputs: &[BazelInput],
+        policy: &Policy,
+        tier: Tier,
+        build: &CrateLicenseBuild<'_>,
+    ) -> Option<BTreeSet<(String, String)>> {
+        if tier == Tier::Internal {
+            return None;
+        }
+        let left_out: Vec<String> = build
+            .excludes
+            .iter()
+            .chain(&policy.distribution.internal)
+            .cloned()
+            .collect();
+        match build
+            .module_sources()
+            .target_dep_repositories(workspace, &left_out)
+        {
+            Ok(repositories) => Some(
+                locks::merge_platform_variants(&in_target_deps(inputs, &repositories))
+                    .into_iter()
+                    .map(|input| (input.name, input.version))
+                    .collect(),
+            ),
+            Err(error) => {
+                self.note_incomplete(set, error);
+                None
+            }
+        }
     }
 
     fn add_locked(
@@ -444,6 +508,7 @@ impl Collected {
         workspace: &Path,
         sets: &[AuditTarget<'_>],
         policy: &Policy,
+        tier: Tier,
         build: &CrateLicenseBuild<'_>,
     ) -> Self {
         let mut collected = Self::default();
@@ -470,7 +535,7 @@ impl Collected {
                 collected.note_incomplete(set, DxError::from(error));
             }
             if set.ecosystem == Ecosystem::Bazel {
-                collected.add_bazel(workspace, set, policy, build);
+                collected.add_bazel(workspace, set, policy, tier, build);
             } else if let Some(locked_set) = locked_sets.remove(&index) {
                 collected.add_locked(workspace, target, locked_set, policy, build);
             } else if let Some(error) = unread.remove(&index) {
@@ -623,6 +688,11 @@ fn evaluate_licenses(
         diagnostics: Vec::new(),
     };
     for licensed in &collected.licensed_all {
+        let tool_only = licensed.set == BAZEL_SET
+            && collected
+                .tool_only
+                .contains(&(licensed.name.clone(), licensed.version.clone()));
+        let tier = if tool_only { Tier::Internal } else { tier };
         let lookup = |id: &str| license_class(policy, &licensed.set, id);
         let finding = finding_of(licensed);
         let approved_hit = policy.exceptions.iter().any(|exception| {
@@ -747,7 +817,7 @@ pub(super) fn run_license(
         return incomplete_result(&error);
     }
     let tier = tier_for_roots(&policy, roots);
-    let mut collected = Collected::collect(workspace, sets, &policy, build);
+    let mut collected = Collected::collect(workspace, sets, &policy, tier, build);
     let Evaluation {
         candidates,
         mut diagnostics,

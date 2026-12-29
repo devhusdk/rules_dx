@@ -84,6 +84,16 @@ MARKDOWN_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_html_lychee_protocol_relative_pass",
+        capability = "lint",
+        tool = "lychee",
+        binary = "@dx_tools//:lychee",
+        source_class = "html",
+        generated = {
+            "matrix/protocol_relative/index.html": "<link rel=\"stylesheet\" href=\"//fonts.example.com/css?family=Sans\" />\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_html_lychee_flutter_base_href",
         capability = "lint",
         tool = "lychee",

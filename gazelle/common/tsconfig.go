@@ -108,7 +108,7 @@ func NearestTSModes(c *config.Config, rel string) (TSModes, error) {
 	}
 	raw, err := loadTSConfig(c, filepath.Join(c.RepoRoot, filepath.FromSlash(dir), tsConfigName), map[string]bool{})
 	if err != nil {
-		return TSModes{}, fmt.Errorf("tsconfig: //%s: %w", path.Join(dir, tsConfigName), err)
+		return TSModes{}, tsConfigError("//"+path.Join(dir, tsConfigName), err)
 	}
 	isolated, modes := raw.modes.isolatedDeclarations, TSModes{JSXImportSource: defaultJSXImportSource}
 	modes.IsolatedDeclarations = isolated != nil && *isolated
@@ -158,9 +158,16 @@ func LoadTSPaths(c *config.Config, rel string) (*TSPaths, bool, error) {
 	display := "//" + path.Join(rel, filepath.Base(file))
 	raw, err := loadTSConfig(c, file, map[string]bool{})
 	if err != nil {
-		return nil, true, fmt.Errorf("tsconfig: %s: %w", display, err)
+		return nil, true, tsConfigError(display, err)
 	}
 	return buildTSPaths(c.RepoRoot, dir, raw, display), true, nil
+}
+
+func tsConfigError(display string, err error) error {
+	if strings.HasPrefix(err.Error(), display+": ") {
+		return fmt.Errorf("tsconfig: %w", err)
+	}
+	return fmt.Errorf("tsconfig: %s: %w", display, err)
 }
 
 type tsConfigFile struct {

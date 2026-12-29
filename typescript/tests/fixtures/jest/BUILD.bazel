@@ -7,7 +7,7 @@ package(default_testonly = True)
 typescript_test(
     name = "names_subject_test",
     srcs = [
-        "failing_test.ts",
+        "failing.test.ts",
         "passing.test.ts",
     ],
     colors = False,

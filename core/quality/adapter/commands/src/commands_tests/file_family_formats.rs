@@ -705,11 +705,12 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part11() {
 #[test]
 fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part12() {
     let rego = Path::new("/scratch/policy/a.rego");
-    assert_argv(&opa_fmt_check(Path::new(BIN), rego), &["fmt"], &[]);
-    assert_argv(&opa_fmt_fix(Path::new(BIN), rego), &["fmt", "-w"], &[]);
+    assert_argv(&opa_fmt_check(Path::new(BIN), &[], rego), &["fmt"], &[]);
+    assert_argv(&opa_fmt_fix(Path::new(BIN), &[], rego), &["fmt", "-w"], &[]);
     assert_argv(
         &regal_lint(
             Path::new(BIN),
+            &[],
             &[Path::new("policy/a.rego")],
             Path::new("/scratch/.regal/config.yaml"),
         ),
@@ -721,8 +722,19 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part12() {
         ],
     );
     assert_argv(
-        &opa_check(Path::new(BIN), &[rego]),
+        &opa_check(Path::new(BIN), &[], &[rego]),
         &["check", "--strict", "--max-errors=-1"],
+        &[("--format", "json")],
+    );
+    let v0 = ["--v0-compatible".to_owned()];
+    assert_argv(
+        &opa_fmt_check(Path::new(BIN), &v0, rego),
+        &["fmt", "--v0-compatible"],
+        &[],
+    );
+    assert_argv(
+        &opa_check(Path::new(BIN), &v0, &[rego]),
+        &["check", "--strict", "--max-errors=-1", "--v0-compatible"],
         &[("--format", "json")],
     );
     let html = Path::new("/scratch/templates/a.html");

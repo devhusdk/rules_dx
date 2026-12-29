@@ -189,6 +189,30 @@ dx run //app:app_bin
 
 Tests that use `TestClient` need no setup.
 
+### Run a console script
+
+With this in `pyproject.toml`:
+
+```toml
+[project.scripts]
+shop = "shop.prices:main"
+```
+
+```sh
+dx generate --apply
+dx run //:shop
+```
+
+`dx generate` writes the target in the root `BUILD.bazel`:
+
+```python
+python_binary(
+    name = "shop",
+    entry_point = "shop.prices:main",
+    ...
+)
+```
+
 ### Run a package
 
 With a `demo/__main__.py`:

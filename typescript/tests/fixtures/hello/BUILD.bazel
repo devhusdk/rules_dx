@@ -6,8 +6,8 @@ package(default_testonly = True)
 
 typescript_test(
     name = "plain_test",
-    srcs = ["plain_test.ts"],
-    main = "plain_test.js",
+    srcs = ["plain.test.ts"],
+    main = "plain.test.js",
     package_json = "//:package_json",
     runner = "node",
     tsconfig = "tsconfig.json",
@@ -25,9 +25,9 @@ dx_coverage_test(
 
 typescript_test(
     name = "real_path_test",
-    srcs = ["real_path_test.ts"],
+    srcs = ["real_path.test.ts"],
     env = {"JS_BINARY__PATCH_NODE_FS": "0"},
-    main = "real_path_test.js",
+    main = "real_path.test.js",
     package_json = "//:package_json",
     runner = "node",
     tsconfig = "tsconfig.json",

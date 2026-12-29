@@ -74,10 +74,10 @@ typescript_binary(
 
 [
     typescript_test(
-        name = name,
-        srcs = [name + ".ts"],
+        name = stem + "_test",
+        srcs = [stem + ".test.ts"],
         aspect_hints = [":eslint"],
-        main = name + ".js",
+        main = stem + ".test.js",
         runner = "node",
         tags = [
             "corpus",
@@ -89,9 +89,9 @@ typescript_binary(
             "//core/quality/testdata/eslint_typed_owned/dep",
         ],
     )
-    for name in [
-        "app_test",
-        "node_test",
+    for stem in [
+        "app",
+        "node",
     ]
 ]
 

@@ -15,7 +15,7 @@ typescript_library(
 typescript_test(
     name = "app_test",
     testonly = True,
-    srcs = ["app_test.ts"],
+    srcs = ["app.test.ts"],
     config = "jest.config.cjs",
     node_options = ["--experimental-vm-modules"],
     transpiler = "tsc",
@@ -25,8 +25,8 @@ typescript_test(
 
 typescript_test(
     name = "plain_test",
-    srcs = ["plain_test.ts"],
-    main = "plain_test.js",
+    srcs = ["plain.test.ts"],
+    main = "plain.test.js",
     package_json = "//:package_json",
     runner = "node",
     transpiler = "tsc",

@@ -37,7 +37,8 @@ func workspaceExtends(c *config.Config, dir, ext string) (string, bool, error) {
 
 func readNpmMembers(c *config.Config, root string) npmMembers {
 	workspace := Cached(c, "npm workspace", root, func() npmWorkspace { return readNpmWorkspace(c, root) })
-	if workspace.err != nil || len(workspace.patterns) == 0 {
+	depth := workspaceDepth(workspace.patterns)
+	if workspace.err != nil || depth == 0 {
 		return npmMembers{err: workspace.err}
 	}
 	members := npmMembers{dirs: map[string]string{}}
@@ -49,14 +50,19 @@ func readNpmMembers(c *config.Config, root string) npmMembers {
 		if base := path.Base(name); base == "node_modules" || strings.HasPrefix(base, ".") || Excluded(c, rel) {
 			return fs.SkipDir
 		}
-		if !matchesWorkspace(workspace.patterns, name) {
-			return nil
+		if matchesWorkspace(workspace.patterns, name) {
+			manifest, err := readPackageJSON(c, path.Join(rel, npmManifestFile))
+			if err != nil {
+				return err
+			}
+			if manifest.Name != "" {
+				members.dirs[manifest.Name] = rel
+			}
 		}
-		manifest, err := readPackageJSON(c, path.Join(rel, npmManifestFile))
-		if err == nil && manifest.Name != "" {
-			members.dirs[manifest.Name] = rel
+		if strings.Count(name, "/")+1 >= depth {
+			return fs.SkipDir
 		}
-		return err
+		return nil
 	})
 	return members
 }

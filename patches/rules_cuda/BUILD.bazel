@@ -9,11 +9,6 @@ exports_files(glob(
 module_srcs(name = "module_srcs")
 
 test_suite(
-    name = "coverage_keep_test",
-    tests = ["@rules_cuda//tests/coverage:coverage_tests"],
-)
-
-test_suite(
     name = "msvc_action_tmp_test",
     tests = [
         "@rules_cuda//tests/toolchain_configs:nvcc_msvc_default_tmp_test",

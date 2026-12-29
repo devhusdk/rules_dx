@@ -134,6 +134,16 @@ fn edits_keep_everything_else() {
                 after: Ok("requires 'B'; \n"),
             },
             Edit {
+                before: "requires 'A';\n\non 'test' => sub {\n  requires 'B';\n};\n",
+                change: Remove("B"),
+                after: Ok("requires 'A';\n"),
+            },
+            Edit {
+                before: "requires 'A';\n\nrequires 'B';\n\nrequires 'C';\n",
+                change: Remove("B"),
+                after: Ok("requires 'A';\n\nrequires 'C';\n"),
+            },
+            Edit {
                 before: "requires 'B';\n",
                 change: Remove("A"),
                 after: Err("\"A\" is not in the manifest"),

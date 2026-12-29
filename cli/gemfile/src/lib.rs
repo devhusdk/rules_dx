@@ -1,6 +1,6 @@
 use core::ops::Range;
 use dx_manifest::{Dependency, Error, Format, Manifest, New, keep_operator};
-use dx_manifest_code::{Change, Editor, Quote, Reader, Syntax, Value, checked};
+use dx_manifest_code::{Change, Editor, Enclosure, Quote, Reader, Syntax, Value, checked};
 
 const ELSEWHERE: &str =
     "dx takes gems from rubygems.org only; depend on the Bazel target of a gem of this repository";
@@ -95,8 +95,7 @@ pub struct GemOption {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Block {
     pub group: Option<String>,
-    pub head: Range<usize>,
-    pub last: Option<Range<usize>>,
+    pub enclosure: Enclosure,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -112,7 +111,7 @@ const DEEPEST: usize = 16;
 pub fn parse(text: &str) -> Result<Contents, Error> {
     let mut reader = Reader::new(&SYNTAX, text)?;
     let mut contents = Contents::default();
-    let _last = statements(&mut reader, &mut contents, &Scope::default())?;
+    let _spans = statements(&mut reader, &mut contents, &Scope::default())?;
     if reader.done() {
         Ok(contents)
     } else {
@@ -124,17 +123,17 @@ fn statements(
     reader: &mut Reader<'_>,
     contents: &mut Contents,
     scope: &Scope,
-) -> Result<Option<Range<usize>>, Error> {
-    let mut last = None;
+) -> Result<Vec<Range<usize>>, Error> {
+    let mut spans = Vec::new();
     while !reader.done() && !reader.at_word("end") {
         let start = reader.start();
         statement(reader, contents, scope)?;
-        last = Some(start..reader.end());
+        spans.push(start..reader.end());
         if !reader.mark(";") && !reader.on_new_line() {
             return Err(reader.unexpected());
         }
     }
-    Ok(last)
+    Ok(spans)
 }
 
 fn statement(reader: &mut Reader<'_>, contents: &mut Contents, scope: &Scope) -> Result<(), Error> {
@@ -229,7 +228,7 @@ fn block(
     }
     let own = arguments.items.len() == 1 && kind == "group" && scope.depth == 0;
     let head = start..reader.end();
-    let last = statements(reader, contents, &inner)?;
+    let statements = statements(reader, contents, &inner)?;
     reader.need_word("end")?;
     contents.blocks.push(Block {
         group: inner
@@ -237,8 +236,11 @@ fn block(
             .first()
             .filter(|_| own && inner.groups.len() == 1)
             .cloned(),
-        head,
-        last,
+        enclosure: Enclosure {
+            span: start..reader.end(),
+            head,
+            statements,
+        },
     });
     Ok(())
 }
@@ -413,7 +415,11 @@ impl Format for Gemfile {
                 let last = contents.gems.iter().rfind(|gem| !gem.nested);
                 editor.insert_statement(
                     last.map(|gem| &gem.span),
-                    contents.blocks.iter().map(|block| block.head.start).min(),
+                    contents
+                        .blocks
+                        .iter()
+                        .map(|block| block.enclosure.head.start)
+                        .min(),
                     &line,
                 );
             } else if let Some(block) = contents
@@ -421,7 +427,11 @@ impl Format for Gemfile {
                 .iter()
                 .rfind(|block| block.group.as_deref() == Some(group))
             {
-                editor.insert_in_block(&block.head, block.last.as_ref(), &line);
+                editor.insert_in_block(
+                    &block.enclosure.head,
+                    block.enclosure.statements.last(),
+                    &line,
+                );
             } else {
                 editor.append(&format!("\ngroup :{group} do\n  {line}\nend"));
             }
@@ -466,9 +476,17 @@ impl Format for Gemfile {
     #[inline]
     fn remove(&self, text: &str, name: &str) -> Result<String, Error> {
         let mut editor = Editor::new(&SYNTAX, text);
-        for gem in named(&parse(text)?, name)? {
-            editor.remove_statement(gem.span.clone());
-        }
+        let contents = parse(text)?;
+        let gone = named(&contents, name)?
+            .into_iter()
+            .map(|gem| gem.span.clone())
+            .collect();
+        let enclosures: Vec<Enclosure> = contents
+            .blocks
+            .iter()
+            .map(|block| block.enclosure.clone())
+            .collect();
+        editor.remove_statements(gone, &enclosures);
         checked(
             self,
             "the Gemfile",

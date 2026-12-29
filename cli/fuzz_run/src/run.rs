@@ -462,12 +462,16 @@ fn seed_corpus(engine: Engine, seeds: &Path, corpus: &Path) -> Result<(), Failur
         let seed = entry.map_err(|error| (1i32, format!("fuzz runner: corpus: {error}")))?;
         let path = seed.path();
         if path.is_file() {
-            let _bytes = fs::copy(&path, corpus.join(seed.file_name())).map_err(|error| {
-                (
-                    1i32,
-                    format!("fuzz runner: corpus {}: {error}", path.display()),
-                )
-            })?;
+            fs::read(&path)
+                .and_then(|bytes| {
+                    dx_atomic_fs::write_scratch(&corpus.join(seed.file_name()), &bytes)
+                })
+                .map_err(|error| {
+                    (
+                        1i32,
+                        format!("fuzz runner: corpus {}: {error}", path.display()),
+                    )
+                })?;
         }
     }
     Ok(())

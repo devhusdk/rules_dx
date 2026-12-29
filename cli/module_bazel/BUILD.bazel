@@ -35,6 +35,7 @@ rust_library(
     ],
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/env_vars:dx_env_vars",
         "//cli/error:dx_error",
     ],
 )
@@ -80,6 +81,7 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/env_vars:dx_env_vars",
         "//cli/error:dx_error",
         "//cli/test_scratch:dx_test_scratch",
     ],

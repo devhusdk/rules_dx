@@ -8,7 +8,7 @@ use dx_error::code::ErrorCode;
 
 use crate::protocol::{EnvGet, LaunchError, utf8_env};
 
-const ENV: &str = "DX_SHA256";
+const ENV: &str = dx_env_vars::SHA256;
 const LOCK: &str = "MODULE.bazel.lock";
 
 #[derive(Default, Deserialize)]

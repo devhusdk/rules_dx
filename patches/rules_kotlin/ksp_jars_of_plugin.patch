@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_kotlin)
+Upstream: bazel-contrib/rules_kotlin#1886
 Why: `kt_ksp_plugin` holds the KSP2 JARs and hands them on in `KspPluginInfo`, instead of every `kt_jvm_*` and `kt_android_*` target depending on them, so a build without a KSP plugin does not download the 180 MB KSP release
 diff --git a/kotlin/internal/jvm/attrs.bzl b/kotlin/internal/jvm/attrs.bzl
 index df20514..629f6b8 100755

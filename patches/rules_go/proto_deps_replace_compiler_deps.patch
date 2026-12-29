@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_go)
+Upstream: bazel-contrib/rules_go#4888, held (bazel-contrib/rules_go)
 Why: the `go_grpc_v2` compiler brings gRPC from the `go_deps` of rules_go, so a server that imports `google.golang.org/grpc` from a `go_deps` that another module reexports got every package twice and failed to link; a package in the `deps` of `go_proto_library` now replaces the one that a compiler brings for the same import path, as `deps` already do for an embedded library. The compiler no longer brings `golang.org/x/net/context`, which its generated code does not import
 --- a/go/private/context.bzl
 +++ b/go/private/context.bzl

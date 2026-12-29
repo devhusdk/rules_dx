@@ -1,6 +1,7 @@
 """Tests that the JMH bench macros pass their attributes to the inner targets."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@rules_java//java:defs.bzl", "JavaInfo")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
@@ -30,6 +31,31 @@ def jmh_compile_flag_test(name, bench, mnemonic, flag):
         target_under_test = ":" + bench + "_bin_upstream",
         mnemonic = mnemonic,
         flag = flag,
+    )
+
+def _runtime_impl(ctx):
+    env = analysistest.begin(ctx)
+    jars = analysistest.target_under_test(env)[JavaInfo].transitive_runtime_jars.to_list()
+    for dep in ctx.attr.needs:
+        for jar in dep[JavaInfo].runtime_output_jars:
+            asserts.true(env, jar in jars, "%s is not on the runtime classpath" % dep.label)
+    return analysistest.end(env)
+
+_runtime_test = analysistest.make(
+    _runtime_impl,
+    attrs = {"needs": attr.label_list(mandatory = True, providers = [JavaInfo])},
+)
+
+def jmh_runtime_classpath_test(name, bench):
+    """Asserts the bench library carries what JMH itself needs at runtime."""
+    _runtime_test(
+        name = name,
+        size = "small",
+        target_under_test = ":" + bench + "_bin",
+        needs = [
+            "@dx_jmh_commons_math3//jar",
+            "@dx_jmh_jopt_simple//jar",
+        ],
     )
 
 def jmh_inner_attr_test(name, bench, inner, tags, target_compatible_with):

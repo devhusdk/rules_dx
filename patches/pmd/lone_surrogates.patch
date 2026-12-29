@@ -1,4 +1,4 @@
-Upstream: held (pmd/pmd)
+Upstream: pmd/pmd#7610
 Why: Makes PMD check a Java file with a string literal that holds half of a surrogate pair, such as `"\uD834\uD834"`. Before, Saxon, the XPath library of PMD, threw an ArrayIndexOutOfBoundsException and PMD left the file unchecked.
 The patch applies to the sources of pmd-core that java/pins.json pins; the pmd tool compiles the patched class.
 --- a/net/sourceforge/pmd/lang/rule/xpath/internal/DomainConversion.java

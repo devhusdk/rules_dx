@@ -1,4 +1,4 @@
-Upstream: held (dlang-community/D-Scanner)
+Upstream: dlang-community/D-Scanner#985
 Why: always_curly_check reports every braced if and loop, and never looks inside them
 --- a/src/dscanner/analysis/always_curly.d
 +++ b/src/dscanner/analysis/always_curly.d

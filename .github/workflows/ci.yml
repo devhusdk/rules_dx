@@ -146,5 +146,5 @@ jobs:
         env:
           DX_VERB: test
           DX_JOB_TIMEOUT_MINUTES: "360"
-          SCOPE: --output=json --coverage --no-coverage-min ${{ inputs.targets }}
-        run: exec tools/ci/disk_watch.sh tools/ci/check.sh
+          SCOPE: ${{ inputs.targets }}
+        run: read -ra scope <<<"${SCOPE}" && read -ra build <<<"${BAZEL_CONFIG-}" && exec dx coverage --output=json "${scope[@]}" -- "${build[@]}" --keep_going

@@ -32,5 +32,4 @@ def action_input_test(name, target, mnemonic, file, present):
         mnemonic = mnemonic,
         file = file,
         present = present,
-        target_compatible_with = LINUX_X86_64,
     )

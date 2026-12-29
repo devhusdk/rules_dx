@@ -27,10 +27,6 @@ perl_test(
 perl_test(
     name = "native_test",
     srcs = ["t/native.t"],
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
     deps = ["//perl/tests/fixtures/cpan_xs/cpan/DxNativeUser"],
 )
 

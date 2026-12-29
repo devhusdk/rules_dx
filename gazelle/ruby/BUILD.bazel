@@ -73,7 +73,6 @@ ruby_test(
     args = ["$(rootpath stdlib.txt)"],
     data = ["stdlib.txt"],
     main = "stdlib_dump.rb",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 go_test(

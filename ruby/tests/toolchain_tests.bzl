@@ -335,6 +335,7 @@ def ruby_gem_platform_tests(name, size):
         target_under_test = name + "_gem",
     )
     for kind in ["gem", "bundle"]:
+        # Why: on a Windows host this Windows build is not a cross build, so nothing is refused.
         _windows_gem_install_test(
             name = "%s_windows_%s_test" % (name, kind),
             size = size,

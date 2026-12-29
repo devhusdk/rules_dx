@@ -139,7 +139,6 @@ ruby_test(
     data = [":arm64_gems"],
     env = {"GEMS": "$(rootpath :arm64_gems)"},
     main = "test/cross_gem_test.rb",
-    target_compatible_with = ["@platforms//os:linux"],
     deps = ["@gems//minitest"],
 )
 
@@ -165,6 +164,7 @@ ruby_test(
     deps = ["@gems//minitest"],
 )
 
+# Why: the test runs bundle_install.sh.tpl with bash, and Windows installs through bundle_install.cmd.tpl.
 ruby_test(
     name = "refuse_in_spaced_path_test",
     size = "small",
@@ -197,7 +197,6 @@ cc_library(
     srcs = ["ext/configure_probe/configure_probe.c"],
     hdrs = ["ext/configure_probe/configure_probe.h"],
     local_defines = ["PROBE_FLAG=1"],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":bundled",
         "@ruby//:headers",
@@ -213,7 +212,6 @@ cc_library(
 cc_library(
     name = "native_probe_ext",
     srcs = ["ext/native_probe/native_probe.cc"],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":greeting",
         "@ruby//:headers",

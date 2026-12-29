@@ -14,6 +14,9 @@ in `package.json`:
 "packageManager": "pnpm@10.18.0"
 ```
 
+Once `package.json` has a dependency and you have generated, `dx add` adds the next
+one in one step:
+
 ```sh
 dx add --apply npm:zod
 ```

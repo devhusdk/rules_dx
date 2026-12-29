@@ -32,7 +32,10 @@ go_library(
 gazelle_binary(
     name = "partial_gazelle_binary",
     languages = ["//gazelle/%s" % name for name in GAZELLE_LANGUAGES] + ["//gazelle/dispatch/partial"],
-    tags = ["no-coverage"],
+    tags = [
+        "manual",
+        "no-coverage",
+    ],
     version = 1,
 )
 

@@ -1,6 +1,7 @@
 package common
 
 import (
+	"bytes"
 	"path"
 	"path/filepath"
 	"slices"
@@ -41,6 +42,27 @@ func (n TestNames) isTest(name string, exts []string, src ParsedSource) bool {
 }
 
 var testParents = []string{"Test", "Tests", "TestCase", "TestBase", "Suite", "Spec", "Specification"}
+
+const jmhPackage = "org.openjdk.jmh."
+
+func HasBenchmarks(tree *treesitter.Tree, imports []string) bool {
+	if tree.Root == nil {
+		return false
+	}
+	imported := slices.ContainsFunc(imports, func(imp string) bool { return strings.HasPrefix(imp, jmhPackage) })
+	found := false
+	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
+		if kind := tree.Type(n); kind == "marker_annotation" || kind == "annotation" {
+			name, _, _ := strings.Cut(strings.TrimPrefix(tree.Text(n), "@"), "(")
+			name = strings.TrimSpace(name)
+			found = found || name == jmhPackage+"annotations.Benchmark" || imported && name == "Benchmark"
+		}
+		return !found
+	})
+	return found
+}
+
+func isJMHImport(imp string) bool { return strings.HasPrefix(imp, jmhPackage) }
 
 func HasTestCases(tree *treesitter.Tree, parentKind string) bool {
 	if tree.Root == nil {
@@ -99,6 +121,7 @@ type testHelpers struct {
 	shared map[string]bool
 
 	byContent bool
+	benches   bool
 	declared  map[string]bool
 	read      map[string]ParsedSource
 
@@ -112,17 +135,20 @@ func (h *testHelpers) start(args language.GenerateArgs, projects *ProjectFolders
 	clear(h.read)
 	for _, name := range args.RegularFiles {
 		named := h.named.match(name, h.exts)
-		if !named && !(h.byContent && HasExt(name, h.exts)) {
+		if !named && !((h.byContent || h.benches) && HasExt(name, h.exts)) {
 			continue
 		}
 		content, err := ReadSource(filepath.Join(args.Dir, name))
 		if err != nil {
 			continue
 		}
+		if !named && !h.byContent && !bytes.Contains(content, []byte(jmhPackage)) {
+			continue
+		}
 		src := h.parse(content)
 		h.read[string(content)] = src
 		if !named {
-			h.declared[name] = src.hasTests()
+			h.declared[name] = src.hasTests() || h.benches && src.Benchmarks
 			continue
 		}
 		h.names[name] = !h.named.isTest(name, h.exts, src) || leftOutBySurefire(args.Config, path.Join(args.Rel, name))

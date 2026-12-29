@@ -31,6 +31,7 @@ func Parse(content []byte) common.ParsedSource {
 	}
 	src.AddQualifiedClasses(tree, "field_access", "scoped_identifier", "scoped_type_identifier")
 	src.TestCases = common.HasTestCases(tree, "superclass")
+	src.Benchmarks = common.HasBenchmarks(tree, src.Imports)
 	src.TestClasses = testClasses(tree)
 	src.TestHelper = onlyAbstract(tree) || src.OnlyProgram()
 	src.Definitions = definitions(tree)

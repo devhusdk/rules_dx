@@ -1,5 +1,6 @@
 use crate::audit_accept::Acceptance;
 use crate::audit_accept::LicenseCandidate;
+use crate::audit_accept::Rejected;
 use crate::audit_accept::accept_license;
 use crate::audit_accept::accept_security;
 use crate::audit_license::CrateLicenseBuild;
@@ -48,7 +49,7 @@ pub(crate) struct AuditInputs<'input> {
 
 #[derive(Default)]
 pub(crate) struct FamilyRun {
-    pub(crate) accepted: Option<Result<Vec<String>, DxError>>,
+    pub(crate) accepted: Option<Result<Vec<String>, Rejected>>,
     pub(crate) any_incomplete: bool,
     pub(crate) diagnostics: Vec<DiagnosticEvent>,
     pub(crate) family_codes: BTreeMap<String, ErrorCode>,
@@ -125,6 +126,20 @@ pub(crate) const fn audit_family_of(command: Command) -> Option<dx_audit::AuditF
     }
 }
 
+fn rejection_of(
+    family: dx_audit::AuditFamily,
+    status: FamilyStatus,
+    detail: &str,
+    code: ErrorCode,
+    location: Option<&Location>,
+) -> Option<Rejected> {
+    (status == FamilyStatus::Incomplete).then(|| Rejected {
+        code,
+        error: DxError::failure(format!("audit {}: {detail}", family.as_str()))
+            .with_location(location.cloned()),
+    })
+}
+
 fn lists_all(invocation: &Invocation) -> bool {
     invocation.verbose || invocation.output == OutputMode::Json
 }
@@ -156,6 +171,13 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
                 reason,
                 expires,
                 today: audit.today,
+                incomplete: rejection_of(
+                    dx_audit::AuditFamily::Security,
+                    result.status,
+                    &result.detail,
+                    result.code,
+                    result.location.as_ref(),
+                ),
             },
             &result.candidates,
             &result.packages,
@@ -203,6 +225,13 @@ fn run_license_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &mu
                 reason,
                 expires,
                 today: audit.today,
+                incomplete: rejection_of(
+                    dx_audit::AuditFamily::License,
+                    result.status,
+                    &result.detail,
+                    result.code,
+                    result.location.as_ref(),
+                ),
             },
             &result.candidates,
         ));

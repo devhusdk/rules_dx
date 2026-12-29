@@ -36,6 +36,10 @@ def without_attributes(rule_files, resolved, tool, attributes, compiled, reason)
     """Returns the stages with the files that only these attributes list, and none of the compiled ones, left out of the tool's stage, and the note that names them."""
     listed = {f.short_path: True for name in compiled for f in getattr(rule_files, name, [])}
     skipped = {f.short_path: True for name in attributes for f in getattr(rule_files, name, []) if f.short_path not in listed}
+    return without_paths(resolved, tool, skipped, reason)
+
+def without_paths(resolved, tool, skipped, reason):
+    """Returns the stages with these workspace paths left out of the tool's stage, and the note that names them."""
     kept = []
     left_out = []
     for planned in resolved:

@@ -24,7 +24,7 @@ pub fn import(elixir: &Path, request: &Request) -> Result<Imported, Error> {
         files: mix,
         root: request.root.clone(),
     };
-    let mut projects = code::driver(&mix, elixir)?;
+    let mut projects = code::driver(&mix, elixir, &[])?;
     for file in &erlang {
         projects.push((file.clone(), rebar::project(&request.root, file)?));
     }

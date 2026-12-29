@@ -331,7 +331,7 @@ nested_bazel_test(
     crate_root = "python_version_consumer_test.rs",
     data = [":member_module_srcs"],
     tags = ["consumer-row:python"],
-    deps = ["//tools/testing/nested:dx_nested_core"],
+    deps = ["//tools/testing/nested:dx_nested"],
 )
 
 nested_bazel_test(

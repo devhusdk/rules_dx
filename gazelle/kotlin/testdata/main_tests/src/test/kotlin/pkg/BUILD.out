@@ -1,0 +1,44 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//kotlin:defs.bzl", "kotlin_binary", "kotlin_library", "kotlin_test")
+
+kotlin_library(
+    name = "pkg",
+    srcs = [
+        "Checks.kt",
+        "SpeedTest.kt",
+    ],
+    visibility = ["//visibility:public"],
+    deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
+)
+
+kotlin_binary(
+    name = "SpeedTest",
+    main_class = "demo.SpeedTestKt",
+    runtime_deps = [":pkg"],
+)
+
+kotlin_test(
+    name = "both_test",
+    srcs = ["BothTest.kt"],
+    associates = [":pkg"],
+    runner = "junit_platform",
+    test_class = "demo.BothTest",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
+)
+
+kotlin_test(
+    name = "inherit_test",
+    srcs = ["InheritTest.kt"],
+    associates = [":pkg"],
+    test_class = "demo.InheritTest",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

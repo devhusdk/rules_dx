@@ -1,7 +1,7 @@
 /// Crashes on input that starts with "dxdl", which only guided fuzzing reaches.
 module guided;
 
-/// Reads past the buffer on the input "dxdl".
+/// Reads past the buffer on the input "dxdl". Windows, without AddressSanitizer, asserts instead.
 ///
 /// Params:
 ///     data = the input
@@ -17,7 +17,10 @@ size_t parse(in ubyte[] data) @system
             return index;
         }
     }
-    return data.ptr[data.length];
+    version (Windows)
+        assert(0, "guided fuzzing reaches this");
+    else
+        return data.ptr[data.length];
 }
 
 ///

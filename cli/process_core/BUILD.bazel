@@ -10,6 +10,7 @@ package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS)
 rust_library(
     name = "dx_process_core",
     srcs = [
+        "src/bazel_errors.rs",
         "src/bazel_prints.rs",
         "src/capture.rs",
         "src/groups.rs",
@@ -67,6 +68,8 @@ rust_library(
 rust_test(
     name = "dx_process_core_test",
     srcs = [
+        "src/bazel_errors.rs",
+        "src/bazel_errors_tests.rs",
         "src/bazel_prints.rs",
         "src/bazel_prints_tests.rs",
         "src/capture.rs",

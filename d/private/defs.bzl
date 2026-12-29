@@ -136,10 +136,10 @@ def _d_fuzz_binary(name, *, srcs = None, visibility = None, **kwargs):
     _declare_binary(name, srcs, visibility, kwargs, extra_srcs = [_FUZZ_OPTIONS])
 
 def d_fuzz_test(name, *, srcs = None, visibility = None, tags = None, dopts = None, linkopts = None, **kwargs):
-    """A libFuzzer binary with AddressSanitizer plus a `<name>_run` runner for `dx fuzz`."""
-    fuzzer = dx_libfuzzer_inputs(name, _d_fuzzer_driver, dx_upstream_tags(tags), target_compatible_with = D_COMPATIBLE_WITH)
+    """A libFuzzer binary with AddressSanitizer, which Windows leaves out, plus a `<name>_run` runner for `dx fuzz`."""
+    fuzzer = dx_libfuzzer_inputs(name, _d_fuzzer_driver, dx_upstream_tags(tags), msvc = True, target_compatible_with = D_COMPATIBLE_WITH)
     deps = (kwargs.pop("deps", None) or []) + fuzzer.driver
-    dx_fuzz_test(name, _d_fuzz_binary, {"srcs": srcs, "deps": deps, "dopts": fuzzer.copts + (dopts or []), "linkopts": fuzzer.linkopts + (linkopts or [])}, tags = tags, visibility = visibility, compatible_with = D_COMPATIBLE_WITH, fuzz_kwargs = {"runtime_dlls": DX_LLVM_ASAN_DYLIB}, **kwargs)
+    dx_fuzz_test(name, _d_fuzz_binary, {"srcs": srcs, "deps": deps, "dopts": fuzzer.copts + (dopts or []), "linkopts": fuzzer.linkopts + (linkopts or [])}, tags = tags, visibility = visibility, compatible_with = D_COMPATIBLE_WITH, windows_libfuzzer = True, fuzz_kwargs = {"runtime_dlls": DX_LLVM_ASAN_DYLIB}, **kwargs)
 
 def d_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs):
     """A d_binary run by `dx bench`; it writes dx-bench.json to TEST_UNDECLARED_OUTPUTS_DIR."""

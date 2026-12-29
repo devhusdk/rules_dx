@@ -178,6 +178,7 @@ pub struct Output {
 
 #[derive(Debug, Clone, Copy)]
 pub struct Batch<'a> {
+    pub argv: &'a [String],
     pub around: &'a [(&'a str, &'a str)],
     pub config: Option<&'a str>,
     pub cwd: &'a Path,
@@ -802,10 +803,14 @@ fn schema(
     let name = sole_name(tool_id, batch)?;
     let rel = sole_rel(tool_id, batch)?;
     let (mut found, dependencies) = match parser.trim_end_matches("_errors") {
-        "capnp" => (
-            parse_capnp(&out.stderr, out.code, &[rel]).map_err(|err| failure(tool_id, err))?,
-            Vec::new(),
-        ),
+        "capnp" => {
+            let imported = batch.argv.last().map_or(rel, String::as_str);
+            (
+                parse_capnp(&out.stderr, out.code, &[imported])
+                    .map_err(|err| failure(tool_id, err))?,
+                Vec::new(),
+            )
+        }
         "flatc" => {
             let report = parse_flatc(&out.stdout, &out.stderr, out.code, &[name])
                 .map_err(|err| failure(tool_id, err))?;
@@ -2263,6 +2268,7 @@ pub fn diagnose(
         let rels: Vec<&str> = checked.iter().map(|file| file.1).collect();
         let texts: Vec<&[u8]> = checked.iter().map(|file| file.2).collect();
         let batch = Batch {
+            argv: &run.args,
             around: &around,
             config: config.as_deref(),
             cwd: root,
@@ -2302,6 +2308,7 @@ pub fn diagnose(
             (stage.parsers.len() > 2).then(|| of_step(2).collect());
         let rels: Vec<&str> = files.keys().map(String::as_str).collect();
         let batch = Batch {
+            argv: &[],
             around: &around,
             config: config.as_deref(),
             cwd: root,

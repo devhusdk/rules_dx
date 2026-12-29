@@ -544,7 +544,10 @@ async function buildNuxt({ prefix, tree, out, config }) {
 			overrides: {
 				logLevel: "silent",
 				vite: { plugins: [keep()] },
-				nitro: { rollupConfig: { plugins: [keep()] } },
+				nitro: {
+					externals: { chmod: true },
+					rollupConfig: { plugins: [keep()] },
+				},
 			},
 		});
 		await build(nuxt);

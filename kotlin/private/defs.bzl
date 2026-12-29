@@ -32,7 +32,7 @@ def _kotlin_declare_warnings_as_errors_opts(name, kwargs):
         kotlin_javac_options(
             name = name + "_javac_opts",
             base = kwargs.get("javac_opts") or Label("//kotlin/private:javac_defaults"),
-            kotlinc_opts = kwargs.get("kotlinc_opts"),
+            kotlinc_opts = kwargs.get("kotlinc_opts") or Label("//kotlin:kotlinc_opts"),
             release = java_select_at_17("17", ""),
             visibility = ["//visibility:private"],
             **common,
@@ -41,7 +41,7 @@ def _kotlin_declare_warnings_as_errors_opts(name, kwargs):
         return
     kt_kotlinc_options(
         name = name + "_kotlinc_opts",
-        base = kwargs.get("kotlinc_opts") or Label("//kotlin/private:base_opts"),
+        base = kwargs.get("kotlinc_opts") or Label("//kotlin:kotlinc_opts"),
         visibility = ["//visibility:private"],
         warn = dx_warnings_as_errors(kwargs, "error", None)[1],
         **common,

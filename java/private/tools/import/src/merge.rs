@@ -11,6 +11,12 @@ const SHOWN: usize = 12;
 
 pub(crate) const CATALOG: &str = "gradle/libs.versions.toml";
 
+const OPTIONS_FILE: &str = "kotlinc/BUILD.bazel";
+
+const OPTIONS_FLAG: &str = "common --@rules_dx//kotlin:kotlinc_opts=//gradle/kotlinc:options";
+
+const STDLIB: &str = "kotlin.";
+
 const BUILT_IN_PLUGINS: [&str; 9] = [
     "maven-clean-plugin",
     "maven-compiler-plugin",
@@ -86,7 +92,13 @@ pub(crate) fn imported(mut output: Output, existing: Option<&str>) -> Result<Imp
     let modules =
         java_lock::modules(&manifest).map_err(|error| Error::new(format!("{CATALOG}: {error}")))?;
     let repositories = java_lock::own_repositories(declared, modules.iter().map(String::as_str));
+    let options = options(output);
     Ok(Imported {
+        bazelrc: options.iter().map(|_| OPTIONS_FLAG.to_owned()).collect(),
+        extra: options
+            .map(|text| (OPTIONS_FILE.to_owned(), text))
+            .into_iter()
+            .collect(),
         manifest,
         repositories,
         unmoved,
@@ -96,6 +108,32 @@ pub(crate) fn imported(mut output: Output, existing: Option<&str>) -> Result<Imp
             .collect(),
         ..Imported::default()
     })
+}
+
+fn options(output: &Output) -> Option<String> {
+    let opt_ins: BTreeSet<&str> = output
+        .projects
+        .iter()
+        .flat_map(|project| &project.opt_ins)
+        .map(String::as_str)
+        .filter(|name| name.starts_with(STDLIB))
+        .collect();
+    if opt_ins.is_empty() {
+        return None;
+    }
+    let lines: String = opt_ins
+        .iter()
+        .flat_map(|name| ["        \"", name, "\",\n"])
+        .collect();
+    Some(format!(
+        "load(\"@rules_dx//kotlin:defs.bzl\", \"kotlinc_options\")\n\n\
+         kotlinc_options(\n    \
+         name = \"options\",\n    \
+         visibility = [\"//visibility:public\"],\n    \
+         x_jsr_305 = \"strict\",\n    \
+         x_optin = [\n{lines}    ],\n\
+         )\n"
+    ))
 }
 
 fn reactor_modules(output: &Output) -> Vec<String> {
@@ -319,12 +357,17 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
             "set them as javacopts or kotlinc_opts of the targets that need them",
         ));
     }
-    if !project.opt_ins.is_empty() {
-        let names: Vec<&str> = project.opt_ins.iter().map(String::as_str).collect();
+    let library_markers: Vec<&str> = project
+        .opt_ins
+        .iter()
+        .map(String::as_str)
+        .filter(|name| !name.starts_with(STDLIB))
+        .collect();
+    if !library_markers.is_empty() {
         unmoved.push(note(
             file,
-            format!("Kotlin opt-ins: {}", list(&names)),
-            "set them as x_optin of a kt_kotlinc_options target and name it in kotlinc_opts",
+            format!("Kotlin opt-ins: {}", list(&library_markers)),
+            "set them as x_optin of a kotlinc_options target and name it in kotlinc_opts of the targets that need them",
         ));
     }
     let managed: Vec<&str> = project

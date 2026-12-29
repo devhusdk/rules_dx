@@ -160,7 +160,17 @@ func LoadTSPaths(c *config.Config, rel string) (*TSPaths, bool, error) {
 	if err != nil {
 		return nil, true, tsConfigError(display, err)
 	}
-	return buildTSPaths(c.RepoRoot, dir, raw, display), true, nil
+	paths := buildTSPaths(c.RepoRoot, dir, raw, display)
+	project, ok, err := NearestTypesProject(c, rel)
+	if err != nil {
+		return nil, true, err
+	}
+	if ok && project.Dir == rel {
+		if aliasErr := paths.addAliases(c.RepoRoot, project); aliasErr != nil {
+			return nil, true, tsConfigError(display, aliasErr)
+		}
+	}
+	return paths, true, nil
 }
 
 func tsConfigError(display string, err error) error {
@@ -427,6 +437,29 @@ func workspaceRel(repoRoot, abs string) (string, bool) {
 		r = ""
 	}
 	return r, true
+}
+
+func (t *TSPaths) addAliases(repoRoot string, project TypesProject) error {
+	for _, alias := range slices.Sorted(maps.Keys(project.Step.Aliases)) {
+		for _, folder := range project.Step.Aliases[alias] {
+			target := path.Join(project.Dir, folder)
+			exists, isDir, err := statKind(filepath.Join(repoRoot, filepath.FromSlash(target)))
+			if err != nil {
+				return fmt.Errorf("could not read %s: %w", folder, pathCause(err))
+			}
+			if !exists || !isDir {
+				continue
+			}
+			if _, declared := t.exact[alias]; !declared && target != "" {
+				t.exact[alias] = []string{target}
+			}
+			if !slices.ContainsFunc(t.wild, func(p tsPattern) bool { return p.prefix == alias+"/" && p.suffix == "" }) {
+				t.wild = append(t.wild, tsPattern{prefix: alias + "/", targets: []string{path.Join(target, "*")}})
+			}
+			break
+		}
+	}
+	return nil
 }
 
 func resolveTSPath(repoRoot, dir, leafDir, p string) (string, bool) {

@@ -468,6 +468,21 @@ func WithOptionalRefs(refs []ImportRef, packages []string) []ImportRef {
 	return out
 }
 
+const (
+	npmPackageKind       = "npm_package"
+	excludedSourcesAttr  = "exclude_srcs_patterns"
+	replacedPrefixesAttr = "replace_prefixes"
+)
+
+func init() {
+	RegisterWrittenAttr(excludedSourcesAttr, []string{npmPackageKind}, onlyValue(compiledExclusions()))
+	RegisterWrittenAttr(replacedPrefixesAttr, []string{npmPackageKind}, onlyValue(compiledPrefixes()))
+}
+
+func compiledExclusions() []string { return []string{npmManifestFile} }
+
+func compiledPrefixes() map[string]string { return map[string]string{compiledManifestName + "/": ""} }
+
 func CompileNpmManifest(args language.GenerateArgs, result language.GenerateResult) (language.GenerateResult, error) {
 	compiled, err := NamesTypeScriptEntry(args.Config, args.Rel)
 	if err != nil {
@@ -477,8 +492,8 @@ func CompileNpmManifest(args language.GenerateArgs, result language.GenerateResu
 	if !compiled {
 		if ExistingRule(args.File, NpmManifestKind, compiledManifestName) != nil {
 			if existing := ExistingRule(args.File, pkg.Kind(), pkg.Name()); existing != nil {
-				existing.DelAttr("exclude_srcs_patterns")
-				existing.DelAttr("replace_prefixes")
+				existing.DelAttr(excludedSourcesAttr)
+				existing.DelAttr(replacedPrefixesAttr)
 			}
 			result.Empty = append(result.Empty, rule.NewRule(NpmManifestKind, compiledManifestName))
 		}
@@ -487,8 +502,8 @@ func CompileNpmManifest(args language.GenerateArgs, result language.GenerateResu
 	srcs := pkg.AttrStrings("srcs")
 	srcs[slices.Index(srcs, npmManifestFile)] = ":" + compiledManifestName
 	pkg.SetAttr("srcs", srcs)
-	pkg.SetAttr("exclude_srcs_patterns", []string{npmManifestFile})
-	pkg.SetAttr("replace_prefixes", map[string]string{compiledManifestName + "/": ""})
+	pkg.SetAttr(excludedSourcesAttr, compiledExclusions())
+	pkg.SetAttr(replacedPrefixesAttr, compiledPrefixes())
 	manifest := rule.NewRule(NpmManifestKind, compiledManifestName)
 	manifest.SetAttr("src", npmManifestFile)
 	result.Gen = append(result.Gen, manifest)

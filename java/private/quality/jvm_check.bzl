@@ -72,8 +72,12 @@ def unused_deps_map(target, ctx, attrs, known):
     content = ctx.actions.args()
     content.set_param_file_format("multiline")
     content.add(json.encode(header))
+    at_run_time = {dep.label: True for dep in getattr(attrs, "runtime_deps", [])}
     for dep in getattr(attrs, "deps", []) + getattr(attrs, "associates", []):
         if JavaInfo not in dep:
+            continue
+        if dep.label in at_run_time:
+            known = known + [dep[JavaInfo].compile_jars]
             continue
         if JvmAndroidSdkInfo in dep:
             known = known + [dep[JvmAndroidSdkInfo].jars]

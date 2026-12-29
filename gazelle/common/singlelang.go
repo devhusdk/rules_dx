@@ -485,6 +485,7 @@ func (l *SingleLang) linkedLibraries(c *config.Config, ix *resolve.RuleIndex, li
 }
 
 func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	defer KeepDeps(c, from, r)
 	if l.spec.NpmPackageKind != "" && r.Kind() == l.spec.NpmPackageKind {
 		resolveNpmPackage(ix, r, from)
 		return
@@ -603,7 +604,15 @@ const (
 func NoticeUnplacedOf(r *rule.Rule) { r.SetPrivateAttr(noticeUnplacedKey, true) }
 
 func WhenResolved(r *rule.Rule, finish func(*config.Config)) {
-	r.SetPrivateAttr(whenResolvedKey, finish)
+	earlier := As[func(*config.Config)](r.PrivateAttr(whenResolvedKey))
+	if earlier == nil {
+		r.SetPrivateAttr(whenResolvedKey, finish)
+		return
+	}
+	r.SetPrivateAttr(whenResolvedKey, func(c *config.Config) {
+		earlier(c)
+		finish(c)
+	})
 }
 
 func depsAttr(info rule.KindInfo) string {

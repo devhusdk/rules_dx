@@ -660,6 +660,7 @@ qt_cc_test(
 [
     rust_test(
         name = "consumer_identity_test_" + cell,
+        size = "medium",
         srcs = ["consumer_identity_test.rs"],
         crate_name = "consumer_identity_test_" + cell.replace("-", "_"),
         data = [":consumer_archives_" + cell],

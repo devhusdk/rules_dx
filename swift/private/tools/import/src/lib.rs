@@ -7,12 +7,14 @@ use dx_lock::Error;
 use dx_manifest::Format as _;
 use dx_package_swift::PackageSwift;
 use serde::Deserialize;
+use std::fs;
 use std::path::Path;
 
 const STATE: &str = "Package.resolved";
 const DEFAULT_TRAITS: &str = ".defaults";
 const SOURCE_FOLDERS: &[&str] = &["Sources", "Source", "src", "srcs"];
 const TEST_FOLDERS: &[&str] = &["Tests", "Sources", "Source", "src", "srcs"];
+const ROOT_MANIFEST: &str = "Package.swift";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -139,6 +141,25 @@ struct Condition {
 
 #[inline]
 pub fn import(swift: &Path, request: &Request) -> Result<Imported, Error> {
+    let mut conditional = BTreeMap::new();
+    for file in &request.files {
+        let text = fs::read_to_string(request.root.join(file))
+            .map_err(|error| Error::new(format!("{file}: {error}")))?;
+        if let Some(line) = system_condition(&text) {
+            let _previous = conditional.insert(file.clone(), line);
+        }
+    }
+    if let (Some(&line), [only]) = (conditional.get(ROOT_MANIFEST), request.files.as_slice()) {
+        return Ok(Imported {
+            unmoved: vec![Unmoved {
+                file: only.clone(),
+                line: Some(line),
+                what: "what it declares only on some systems".to_owned(),
+                next: "so it stays as written".to_owned(),
+            }],
+            ..Imported::default()
+        });
+    }
     let mut targets = Vec::new();
     let mut projects = code::projects(
         request,
@@ -159,6 +180,15 @@ pub fn import(swift: &Path, request: &Request) -> Result<Imported, Error> {
                 .map_err(|error| Error::new(format!("Swift gave no package list: {error}")))
         },
     )?;
+    for (file, project) in &mut projects {
+        if let Some(&line) = conditional.get(file) {
+            project.unmoved.push(Left {
+                line: Some(line),
+                next: "write them in your BUILD files".to_owned(),
+                what: "the targets and dependencies it declares only on other systems".to_owned(),
+            });
+        }
+    }
     let targets = moved_targets(&request.root, &mut projects, targets);
     let (manifest, unmoved) = manifest(projects, &targets)?;
     Ok(Imported {
@@ -167,6 +197,16 @@ pub fn import(swift: &Path, request: &Request) -> Result<Imported, Error> {
         unmoved,
         ..Imported::default()
     })
+}
+
+fn system_condition(text: &str) -> Option<u32> {
+    (1..)
+        .zip(text.lines())
+        .find(|(_, line)| {
+            let line = line.trim_start();
+            (line.starts_with("#if") || line.starts_with("#elseif")) && line.contains("os(")
+        })
+        .map(|(number, _)| number)
 }
 
 fn project(dumped: Dumped) -> Project {

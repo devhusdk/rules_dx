@@ -147,6 +147,7 @@ test_suite(
     tests = [
         "//scala/tests/fixtures/adopt_scala/src/test/scala/greet:greet_test",
         "//scala/tests/fixtures/adopt_scala/src/test/scala/solo:pure_test",
+        "//scala/tests/fixtures/runtime_and_compile:runtime_and_compile_test",
         "//scala/tests/fixtures/stdlib:stdlib_from_toolchain_test",
         "//scala/tests/fixtures/unnamed_deps:unnamed_deps_test",
     ],

@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -103,14 +102,6 @@ func (b *BinarySpec) writtenDeps(args language.GenerateArgs, old *rule.Rule) []s
 	return slices.DeleteFunc(deps, func(dep string) bool {
 		return b.Derived(args.Config, CanonicalLabel(ruleLabel(args, old.Name()), dep))
 	})
-}
-
-func ImportedInDir(args language.GenerateArgs, languageName string, isSource func(file string) bool, parse func(content []byte) []string, rep Reporter) func(name string) bool {
-	imports := sync.OnceValue(func() []string {
-		files := slices.DeleteFunc(slices.Clone(args.RegularFiles), func(file string) bool { return !isSource(file) })
-		return ReadImports(args, languageName, files, parse, rep)
-	})
-	return func(name string) bool { return slices.Contains(imports(), name) }
 }
 
 func ruleLabel(args language.GenerateArgs, name string) label.Label {

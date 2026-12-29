@@ -469,6 +469,7 @@ type cargoDeps struct {
 	dropCall   bool
 	cratesOnly bool
 	pathDeps   map[string][]string
+	removed    func(dep string) bool
 }
 
 var crateDepsScopes = []string{"normal", "normal_dev", "build"}
@@ -643,6 +644,7 @@ func hasPathDep(deps map[string]cargoDependency) bool {
 const resolvedKey = "dx_resolved"
 
 func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	defer common.KeepDeps(c, from, r)
 	l.resolvePrograms(r)
 	if written, ok := raw.(writtenImports); ok {
 		l.resolveWritten(c, ix, rc, r, written, from)
@@ -812,7 +814,20 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 		}
 		return found
 	}
+	droppedPath := false
+	libless := func(name string) bool {
+		if !slices.Contains(imports.mirrorPaths, name) || !l.lacksLibrary(c, providerRelOf(from.Pkg, imports.mirrorDirs[name])) || len(find(name)) > 0 {
+			return false
+		}
+		manifest := path.Join(from.Pkg, cargoManifestFile)
+		common.NoticeSkippedFileOnce(manifest+" "+name, manifest, fmt.Sprintf("has a path dependency on %q, which has no library, so no dep was generated for it", imports.mirrorDirs[name]))
+		droppedPath = true
+		return true
+	}
 	for _, name := range all {
+		if libless(name) {
+			continue
+		}
 		if override, found := useOverride(c, name); found {
 			if ignore := common.MatchingIgnore(c, languageName, name); ignore != nil {
 				ignore.MarkUsed(from.Pkg)
@@ -884,6 +899,9 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 	}
 	var unknown []string
 	for _, name := range softRefs {
+		if libless(name) {
+			continue
+		}
 		if ignore := common.MatchingIgnore(c, languageName, name); ignore != nil {
 			ignore.MarkUsed(from.Pkg)
 			continue
@@ -999,7 +1017,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 	if r.Attr("deps") != nil || len(android) > 0 || len(platform) > 0 || imports.cargoDeps.computed {
 		common.RecordDeps(c, from, canonicalLabels(from, before))
 	}
-	if len(labels) == 0 && len(android) == 0 && len(platform) == 0 && !imports.cargoDeps.computed && len(imports.cargoDeps.replaced) == 0 {
+	if len(labels) == 0 && len(android) == 0 && len(platform) == 0 && !imports.cargoDeps.computed && len(imports.cargoDeps.replaced) == 0 && !droppedPath {
 		return
 	}
 	var needed []label.Label
@@ -1009,6 +1027,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 	common.RecordDeps(c, from, needed)
 	policy := imports.cargoDeps
 	policy.from = from
+	policy.removed = func(dep string) bool { return common.IsRemovedTarget(c, from, dep) }
 	if len(android) > 0 || len(platform) > 0 || policy.computed {
 		switch existing := r.Attr("deps"); existing.(type) {
 		case nil:
@@ -1028,6 +1047,23 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.Rem
 	default:
 		r.SetAttr("deps", depsConcatExpr{base: existing, extra: labels, policy: policy})
 	}
+}
+
+func (l *rustLang) lacksLibrary(c *config.Config, rel string) bool {
+	if escapesRepo(rel) {
+		return false
+	}
+	manifest, err := l.cargoManifestAt(c.RepoRoot, rel)
+	if err != nil || manifest == nil {
+		return false
+	}
+	root := cargoMainRoots[libraryKind]
+	for _, target := range manifest.targets {
+		if target.kind == libraryKind && target.path != "" {
+			root = target.path
+		}
+	}
+	return !common.IsFile(c, path.Join(rel, root))
 }
 
 func unindexedProvider(c *config.Config, pkg, dir string) (label.Label, bool) {

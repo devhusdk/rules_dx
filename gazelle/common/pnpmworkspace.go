@@ -226,7 +226,7 @@ func readNpmLinks(c *config.Config, dir string) npmLinks {
 
 func DropPackageWithoutManifest(args language.GenerateArgs, kinds map[string]rule.KindInfo, result language.GenerateResult, kind, name string) language.GenerateResult {
 	existing := ExistingRule(args.File, kind, name)
-	if existing == nil || HasComputedSources(existing) {
+	if existing == nil || HasComputedSources(existing) || slices.ContainsFunc(result.Gen, func(r *rule.Rule) bool { return r.Kind() == kind && r.Name() == name }) {
 		return result
 	}
 	srcs := existing.AttrStrings("srcs")
@@ -237,6 +237,16 @@ func DropPackageWithoutManifest(args language.GenerateArgs, kinds map[string]rul
 		result.Empty = append(result.Empty, rule.NewRule(kind, name))
 		if ExistingRule(args.File, NpmManifestKind, compiledManifestName) != nil {
 			result.Empty = append(result.Empty, rule.NewRule(NpmManifestKind, compiledManifestName))
+		}
+		return result
+	}
+	if entries.Gone(npmManifestFile) {
+		reason := path.Join(args.Rel, npmManifestFile) + " does not exist"
+		if slices.ContainsFunc(srcs, isNpmManifestSource) {
+			NoticeBroken(args.File, existing, reason)
+		}
+		if manifest := ExistingRule(args.File, NpmManifestKind, compiledManifestName); manifest != nil && manifest.AttrString("src") == npmManifestFile {
+			NoticeBroken(args.File, manifest, reason)
 		}
 	}
 	return result

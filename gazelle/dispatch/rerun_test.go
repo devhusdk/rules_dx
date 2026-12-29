@@ -580,7 +580,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 					Write: files{"../../pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "../../pnpm-workspace.yaml": "packages:\n  - pkg/*\n", "package.json": "{}\n", "a.js": "export const a = 1;\n"},
 					Want:  files{"pkg": "npm_package", "pkg.srcs": `["package.json",":a"]`},
 				},
-				{Replace: `name = "pkg",`, New: `name = "pkg", tags = ["manual"],`, Remove: []string{"package.json"}, Want: files{"a": "javascript_library", "pkg": "npm_package"}},
+				{Replace: `name = "pkg",`, New: `name = "pkg", tags = ["manual"],`, Remove: []string{"package.json"}, Want: files{"a": "javascript_library", "pkg": "npm_package"}, Broken: []string{`npm_package "pkg" in pkg/demo/BUILD.bazel is broken: pkg/demo/package.json does not exist; fix or delete the target`}},
 			},
 		},
 		{
@@ -610,7 +610,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 					Write: files{"../../tsconfig.json": "{}\n", "../../pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "../../pnpm-workspace.yaml": "packages:\n  - pkg/*\n", "package.json": "{}\n", "a.ts": "export const a = 1;\n"},
 					Want:  files{"pkg": "npm_package", "pkg.srcs": `["package.json",":a"]`},
 				},
-				{Replace: `name = "pkg",`, New: `name = "pkg", tags = ["manual"],`, Remove: []string{"package.json"}, Want: files{"a": "typescript_library", "pkg": "npm_package"}},
+				{Replace: `name = "pkg",`, New: `name = "pkg", tags = ["manual"],`, Remove: []string{"package.json"}, Want: files{"a": "typescript_library", "pkg": "npm_package"}, Broken: []string{`npm_package "pkg" in pkg/demo/BUILD.bazel is broken: pkg/demo/package.json does not exist; fix or delete the target`}},
 			},
 		},
 		{
@@ -1292,7 +1292,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 		{
 			name: "an npm package with other files outlives package.json", lang: "typescript",
 			build: "npm_package(\n    name = \"pkg\",\n    srcs = [\"package.json\", \"README.md\"],\n)\n",
-			steps: []fixture.Step{{Write: files{"README.md": ""}, Want: files{"pkg.srcs": `["README.md","package.json"]`}}},
+			steps: []fixture.Step{{Write: files{"README.md": ""}, Want: files{"pkg.srcs": `["README.md","package.json"]`}, Broken: []string{`npm_package "pkg" in pkg/demo/BUILD.bazel is broken: pkg/demo/package.json does not exist; fix or delete the target`}}},
 		},
 		{
 			name: "a binary with a deleted nested entry point is reported", lang: "typescript",

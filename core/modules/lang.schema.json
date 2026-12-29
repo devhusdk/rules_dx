@@ -51,6 +51,12 @@
 					"from": { "type": "string", "minLength": 1 },
 					"references": { "$ref": "#/$defs/strings" },
 					"written": { "$ref": "#/$defs/strings" },
+					"tsconfig": { "type": "string", "minLength": 1 },
+					"aliases": {
+						"type": "object",
+						"minProperties": 1,
+						"additionalProperties": { "$ref": "#/$defs/strings" }
+					},
 					"types_packages": { "type": "boolean" }
 				}
 			}

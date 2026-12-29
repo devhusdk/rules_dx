@@ -19,6 +19,7 @@ go_library(
     ],
     deps = [
         "//gazelle/common",
+        "//gazelle/common/broken",
         "@gazelle//language",
     ],
 )

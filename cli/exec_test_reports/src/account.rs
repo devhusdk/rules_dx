@@ -173,22 +173,31 @@ pub(super) fn is_coverage_file(file: &TestResultFile) -> bool {
     is_coverage_output(&file.name)
 }
 
+pub(super) type CoverageKey<'input> = (&'input str, Option<&'input str>, u32, u32, &'input str);
+
+pub(super) fn coverage_key<'input>(
+    result: &'input TestResultRecord,
+    file: &'input TestResultFile,
+) -> CoverageKey<'input> {
+    (
+        result.label.as_str(),
+        result.configuration.as_deref(),
+        result.run,
+        result.shard,
+        file.name.as_str(),
+    )
+}
+
 pub(super) fn final_coverage_attempts(
     results: &[TestResultRecord],
-) -> BTreeMap<(&str, u32, u32, &str), u32> {
+) -> BTreeMap<CoverageKey<'_>, u32> {
     let mut finals = BTreeMap::new();
     for result in results {
         for file in &result.files {
             if !is_coverage_output(&file.name) {
                 continue;
             }
-            let key = (
-                result.label.as_str(),
-                result.run,
-                result.shard,
-                file.name.as_str(),
-            );
-            let seen = finals.entry(key).or_insert(0);
+            let seen = finals.entry(coverage_key(result, file)).or_insert(0);
             *seen = (*seen).max(result.attempt);
         }
     }

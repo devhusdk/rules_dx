@@ -164,11 +164,13 @@ rust_test(
     srcs = ["cmt_builddir_test.rs"],
     data = [
         ":ocamlc",
+        "//ocaml/tests/fixtures/dune_lib:farewell",
         "//ocaml/tests/fixtures/runtime:typed_trees",
         "@dx_ocaml_toolchains//:stdlib",
         "@dx_ocaml_toolchains//:tree",
     ],
     env = {
+        "DUNE_LIBRARY": "$(rootpaths //ocaml/tests/fixtures/dune_lib:farewell)",
         "OCAMLC": "$(rootpath :ocamlc)",
         "TYPED_TREES": "$(rootpaths //ocaml/tests/fixtures/runtime:typed_trees)",
     },

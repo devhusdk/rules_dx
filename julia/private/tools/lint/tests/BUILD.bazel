@@ -6,6 +6,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 rust_test(
     name = "lint_cli_test",
+    size = "medium",
     srcs = ["lint_cli_test.rs"],
     data = [
         "testdata/buggy.jl",

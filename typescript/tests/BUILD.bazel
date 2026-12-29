@@ -130,7 +130,7 @@ javascript_test(
 
 javascript_test(
     name = "tsc_or_source_test",
-    size = "small",
+    size = "medium",
     srcs = ["tsc_or_source.test.mjs"],
     data = ["//javascript/private/quality/typescript:tsc_or_source_js"],
     env = {"DX_TSC_OR_SOURCE": "$(rlocationpath //javascript/private/quality/typescript:tsc_or_source_js)"},

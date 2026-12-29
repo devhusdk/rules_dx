@@ -27,6 +27,7 @@ perl_test(
 perl_test(
     name = "native_test",
     srcs = ["t/native.t"],
+    # Why: cpan_xs_build compiles no C code for Windows.
     target_compatible_with = select({
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],

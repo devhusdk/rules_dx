@@ -132,6 +132,7 @@ platform_transition_filegroup(
     target_platform = "//platforms:linux_arm64",
 )
 
+# Why: a Ruby on a Windows host cannot install gems for another system, so the install fails to analyze.
 ruby_test(
     name = "cross_gem_test",
     size = "small",
@@ -139,7 +140,7 @@ ruby_test(
     data = [":arm64_gems"],
     env = {"GEMS": "$(rootpath :arm64_gems)"},
     main = "test/cross_gem_test.rb",
-    target_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = ["@gems//minitest"],
 )
 
@@ -165,6 +166,7 @@ ruby_test(
     deps = ["@gems//minitest"],
 )
 
+# Why: the test runs bundle_install.sh.tpl with bash, and Windows installs through bundle_install.cmd.tpl.
 ruby_test(
     name = "refuse_in_spaced_path_test",
     size = "small",
@@ -192,6 +194,7 @@ ruby_library(
     ],
 )
 
+# Why: Ruby's Windows headers are MinGW ones and include strings.h, which the MSVC C toolchain lacks.
 cc_library(
     name = "configure_probe_ext",
     srcs = ["ext/configure_probe/configure_probe.c"],
@@ -210,6 +213,7 @@ cc_library(
     hdrs = ["ext/configure_probe/bundled/bundled.h"],
 )
 
+# Why: Ruby's Windows headers are MinGW ones and include strings.h, which the MSVC C toolchain lacks.
 cc_library(
     name = "native_probe_ext",
     srcs = ["ext/native_probe/native_probe.cc"],

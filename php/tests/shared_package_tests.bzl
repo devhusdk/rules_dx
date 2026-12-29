@@ -2,7 +2,6 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//php/private:providers.bzl", "PhpInfo")
-load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 visibility(["//php/tests/fixtures/composer"])
@@ -38,6 +37,5 @@ def php_shared_packages_test(name, **kwargs):
     """Checks that a program links the same package copies as another program and writes none of its own."""
     _shared_packages_test(
         name = name,
-        target_compatible_with = LINUX_X86_64,
         **kwargs,
     )

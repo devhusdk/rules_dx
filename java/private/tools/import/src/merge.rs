@@ -387,6 +387,25 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
             "set them as javacopts or kotlinc_opts of the targets that need them",
         ));
     }
+    if !project.test_options.is_empty() {
+        let names: Vec<&str> = project.test_options.iter().map(String::as_str).collect();
+        unmoved.push(note(
+            file,
+            format!("test JVM settings: {}", list(&names)),
+            "set them as jvm_flags or env of the java_test targets that need them",
+        ));
+    }
+    if !project.filtered.is_empty() {
+        let names: Vec<&str> = project.filtered.iter().map(String::as_str).collect();
+        unmoved.push(note(
+            file,
+            format!(
+                "Maven fills in the placeholders of {}, and Bazel packs them as written",
+                list(&names)
+            ),
+            "write the values there, or generate the files with a Bazel rule",
+        ));
+    }
     let library_markers: Vec<&str> = project
         .opt_ins
         .iter()

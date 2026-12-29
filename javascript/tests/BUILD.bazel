@@ -238,6 +238,13 @@ javascript_test(
 )
 
 javascript_test(
+    name = "prettier_php_test",
+    data = ["//javascript/private/quality/bin:prettier"],
+    main = "prettier_php.test.mjs",
+    runner = "node",
+)
+
+javascript_test(
     name = "stylelint_packages_test",
     data = [
         "//javascript/private/quality/bin:stylelint_mjs",

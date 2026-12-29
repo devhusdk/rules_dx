@@ -1,0 +1,42 @@
+Upstream: held (prettier/plugin-php)
+Why: A shebang line is inline text to the parser, so the line break after `<?php` was lost and a file with several statements gained a blank line at its end.
+
+--- src/parser.mjs
++++ src/parser.mjs
+@@ -51,6 +51,12 @@ function parse(text, opts) {
+     parseAsEval,
+   };
+ 
++  const [first, second] = ast.children;
++  if (second && first.kind === "inline" && /^#![^\n]*\s*$/.test(first.raw)) {
++    ast.children.shift();
++    ast.extra.shebang = first.raw;
++  }
++
+   // https://github.com/glayzzle/php-parser/issues/155
+   // currently inline comments include the line break at the end, we need to
+   // strip those out and update the end location for each comment manually
+--- src/printer.mjs
++++ src/printer.mjs
+@@ -1081,8 +1081,20 @@ function printLines(path, options, print, childrenAttribute = "children") {
+     const [firstNode] = node.children;
+     const hasStartTag = !firstNode || firstNode.kind !== "inline";
+ 
++    const { shebang } = node.extra;
++    if (shebang) {
++      parts.push([
++        shebang.trimEnd(),
++        hardline,
++        /\n[^\S\n]*\n/.test(shebang) ? hardline : "",
++      ]);
++    }
++
+     if (hasStartTag) {
+-      const between = options.originalText.trim().match(/^<\?(php|=)(\s+)?\S/);
++      const between = options.originalText
++        .slice(shebang ? shebang.length : 0)
++        .trim()
++        .match(/^<\?(php|=)(\s+)?\S/);
+       const afterOpenTag = [
+         between && between[2] && between[2].includes("\n")
+           ? [hardline, between[2].split("\n").length > 2 ? hardline : ""]

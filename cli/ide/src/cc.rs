@@ -21,6 +21,7 @@ pub(crate) const PLUGIN: Plugin = Plugin {
         ("cc", "identity"),
         ("cc", "identity_exec"),
     ],
+    targets: &[],
     outputs: &["compile_commands.json", "clangd"],
     write,
 };

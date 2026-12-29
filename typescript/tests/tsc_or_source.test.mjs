@@ -234,6 +234,20 @@ test("a source of the project is compiled next to an older declaration of it", a
 });
 
 const wrong = `${SETTINGS}export const count: number = "one";\n`;
+test("declarations that were asked for still fail when they cannot be written", async () => {
+	const dir = project({
+		files: { "hidden.ts": HIDDEN, "settings.ts": SETTINGS },
+	});
+	process.env.DX_TSC_DECLARATIONS_ASKED = "1";
+	try {
+		const built = await compile(dir);
+		assert.notEqual(built.status, 0);
+		assert.ok(!fs.existsSync(path.join(dir, "out", "settings.d.ts")));
+	} finally {
+		delete process.env.DX_TSC_DECLARATIONS_ASKED;
+	}
+});
+
 for (const { name, files, compilerOptions, base, codes } of [
 	{
 		name: "a type error, without the declaration error next to it",

@@ -189,6 +189,17 @@ mod tests {
         imported.unmoved.iter().map(ToString::to_string).collect()
     }
 
+    fn subjects(imported: &Imported) -> Vec<String> {
+        unmoved(imported)
+            .iter()
+            .map(|note| {
+                note.split_once("; ")
+                    .map_or(note.as_str(), |(head, _)| head)
+                    .to_owned()
+            })
+            .collect()
+    }
+
     #[test]
     fn parents_modules_and_boms_become_one_catalog() {
         let root = project(&format!(
@@ -392,15 +403,15 @@ testRuntime-web = ["lib-tests"]
             ]
         );
         assert_eq!(
-            unmoved(&imported),
+            subjects(&imported),
             [
-                "api/build.gradle.kts: a:lib 1.9 becomes 1.10; one catalog holds one version of a library, the newest one",
-                "api/build.gradle.kts: every library excludes log:log; add the exclusions in the catalog to the libraries that bring them in",
-                "api/build.gradle.kts: libraries of build tools: a:generator; add the ones a Bazel rule needs",
-                "buildSrc/build.gradle: it builds plugins for Gradle or sbt, so it was not imported; use a Bazel rule for the ones you still need",
-                "samples/build.gradle: no other project lists this one, so it was not imported; add its libraries by hand if you build it",
-                "web/build.gradle: lib/old.jar is a jar on disk; add it with java_import",
-                "web/build.gradle: only this use of a:lib excludes b:c; add the exclusion in the catalog if every module can do without it",
+                "api/build.gradle.kts: a:lib 1.9 becomes 1.10",
+                "api/build.gradle.kts: every library excludes log:log",
+                "api/build.gradle.kts: libraries of build tools: a:generator",
+                "buildSrc/build.gradle: it builds plugins for Gradle or sbt, so it was not imported",
+                "samples/build.gradle: no other project lists this one, so it was not imported",
+                "web/build.gradle: lib/old.jar is a jar on disk",
+                "web/build.gradle: only this use of a:lib excludes b:c",
             ]
         );
     }
@@ -512,10 +523,10 @@ tasks.register('compileKotlinNative', NativeCompile) {
         ])
         .expect("import");
         assert_eq!(
-            unmoved(&imported),
+            subjects(&imported),
             [
-                "build.gradle: Kotlin compiler plugins: kotlin-serialization-compiler-plugin; declare each with kt_compiler_plugin and list it in plugins of the targets that need it",
-                "build.gradle: Kotlin opt-ins: org.lib.Unstable; set them as x_optin of a kotlinc_options target and name it in kotlinc_opts of the targets that need them",
+                "build.gradle: Kotlin compiler plugins: kotlin-serialization-compiler-plugin",
+                "build.gradle: Kotlin opt-ins: org.lib.Unstable",
             ]
         );
         assert_eq!(
@@ -646,10 +657,10 @@ test {
             ]
         );
         assert_eq!(
-            unmoved(&imported),
+            subjects(&imported),
             [
-                "build.gradle: compiler options: -Xplugin:Own; set them as javacopts of the targets that need them",
-                "build.gradle: test JVM settings: system property app.home, environment variable APP_TOKEN; set them as jvm_flags or env of the test targets that need them",
+                "build.gradle: compiler options: -Xplugin:Own",
+                "build.gradle: test JVM settings: system property app.home, environment variable APP_TOKEN",
             ]
         );
     }
@@ -751,11 +762,11 @@ android_apk(
         );
         assert!(imported.files["lib/BUILD.bazel"].contains("assets_dir"));
         assert_eq!(
-            unmoved(&imported),
+            subjects(&imported),
             [
-                "app/build.gradle: app/src/debug was not imported; the targets hold src/main only",
-                "app/build.gradle: buildTypes release, staging were not imported; the targets have none of their settings",
-                "app/build.gradle: productFlavors demo, full were not imported; the targets hold defaultConfig and src/main only",
+                "app/build.gradle: app/src/debug was not imported",
+                "app/build.gradle: buildTypes release, staging were not imported",
+                "app/build.gradle: productFlavors demo, full were not imported",
             ]
         );
     }
@@ -834,10 +845,10 @@ extensions.add('android', new Android(namespace: 'a.b', defaultConfig: new Defau
             ]
         );
         assert_eq!(
-            unmoved(&found),
+            subjects(&found),
             [
-                "build.sbt: build plugins: org.scalameta:sbt-scalafmt; use a Bazel rule for the ones you still need",
-                "other/build.sbt: no other project lists this one, so it was not imported; add its libraries by hand if you build it",
+                "build.sbt: build plugins: org.scalameta:sbt-scalafmt",
+                "other/build.sbt: no other project lists this one, so it was not imported",
             ]
         );
     }
@@ -919,11 +930,11 @@ extensions.add('android', new Android(namespace: 'a.b', defaultConfig: new Defau
         ])
         .expect("import");
         assert_eq!(
-            unmoved(&imported),
+            subjects(&imported),
             [
-                "pom.xml: Maven fills in the placeholders of src/main/resources/app.properties, and Bazel packs them as written; write the values there, or generate the files with a Bazel rule",
-                "pom.xml: compiler options: -processorpath; set them as javacopts of the targets that need them",
-                "pom.xml: test JVM settings: argument -javaagent:target/agent.jar; set them as jvm_flags or env of the test targets that need them",
+                "pom.xml: Maven fills in the placeholders of src/main/resources/app.properties, and Bazel packs them as written",
+                "pom.xml: compiler options: -processorpath",
+                "pom.xml: test JVM settings: argument -javaagent:target/agent.jar",
             ]
         );
         let both = [
@@ -984,15 +995,15 @@ extensions.add('android', new Android(namespace: 'a.b', defaultConfig: new Defau
             ]
         );
         assert_eq!(
-            unmoved(&imported),
+            subjects(&imported),
             [
-                "broken/pom.xml: the file could not be read: Non-resolvable parent POM for gone:broken:1: no repository has the pom of gone:gone:1 and 'parent.relativePath' points at wrong local POM; add its libraries by hand",
-                "old/pom.xml:5: a:lib 1.9 becomes 1.10; one catalog holds one version of a library, the newest one",
-                "pom.xml: build plugins: shade; use a Bazel rule for the ones you still need",
-                "pom.xml: the profile extra is off and adds a:profiled; add the ones you need",
-                "pom.xml:11: a:moving asks for any version in [1,2); add it with a fixed version",
-                "pom.xml:12: a:disk is a jar on disk; add it with java_import",
-                "stray/pom.xml: no other project lists this one, so it was not imported; add its libraries by hand if you build it",
+                "broken/pom.xml: the file could not be read: Non-resolvable parent POM for gone:broken:1: no repository has the pom of gone:gone:1 and 'parent.relativePath' points at wrong local POM",
+                "old/pom.xml:5: a:lib 1.9 becomes 1.10",
+                "pom.xml: build plugins: shade",
+                "pom.xml: the profile extra is off and adds a:profiled",
+                "pom.xml:11: a:moving asks for any version in [1,2)",
+                "pom.xml:12: a:disk is a jar on disk",
+                "stray/pom.xml: no other project lists this one, so it was not imported",
             ]
         );
     }

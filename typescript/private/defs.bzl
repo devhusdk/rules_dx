@@ -149,8 +149,8 @@ def typescript_project_defaults(kwargs):
     tsconfig = kwargs.get("tsconfig", None)
     own = tsconfig.get("compilerOptions", {}) if type(tsconfig) == "dict" else {}
     is_asked = kwargs.get("declaration", None) != None or own.get("declaration", None) != None
-    defaults = {} if is_asked else {"tsc": Label("//javascript/private/quality/typescript:tsc_or_source")}
-    defaults |= {
+    defaults = {
+        "tsc": Label("//javascript/private/quality/typescript:" + ("tsc_declaring" if is_asked else "tsc_or_source")),
         "declaration": True,
         "tsconfig": "//:tsconfig" if kwargs.get("extends", None) == None else {},
     }

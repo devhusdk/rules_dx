@@ -17,7 +17,7 @@ pub fn create_unique_dir(
     let mut last = io::Error::new(io::ErrorKind::AlreadyExists, "no free directory name");
     for _ in 0..ATTEMPTS {
         let serial = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir = parent.join(format!("{prefix}{}-{serial}", process::id()));
+        let dir = parent.join(format!("{prefix}{}_{serial}", process::id()));
         match builder.create(&dir) {
             Ok(()) => return Ok(dir),
             Err(err) if err.kind() == io::ErrorKind::AlreadyExists => last = err,

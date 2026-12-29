@@ -235,6 +235,8 @@ pub fn recover_tree_swap(swap: &TreeSwap) -> Result<(), CommitError> {
 
 #[inline]
 pub fn publish_tree_swap(swap: &TreeSwap) -> Result<(), CommitError> {
+    recover_tree_swap(swap)?;
+    crate::discard_dir(&swap.retired);
     publish_tree_swap_with(swap, &|from, to| fs::rename(from, to))?;
     crate::discard_dir(&swap.retired);
     Ok(())

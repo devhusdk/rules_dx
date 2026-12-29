@@ -54,8 +54,6 @@ struct DocsPlan {
     scope_text: String,
 }
 
-type BuiltSites = Result<Vec<PathBuf>, dx_error::DxError>;
-
 fn preview_url(host: &str, port: u16) -> String {
     if host.contains(':') {
         format!("http://[{host}]:{port}/")
@@ -79,7 +77,7 @@ fn opener_argv(url: &str) -> Vec<String> {
     opener_argv_for(Os::host().as_str(), url)
 }
 
-fn built_sites(events: &OutputEvents, workspace: &Path) -> BuiltSites {
+fn built_sites(events: &OutputEvents, workspace: &Path) -> Result<Vec<PathBuf>, dx_error::DxError> {
     let account = group_account(events, DOCS_SITE_OUTPUT_GROUP, workspace)?;
     let mut sites: Vec<PathBuf> = account
         .targets
@@ -194,7 +192,7 @@ pub fn execute_docs_with(
         return 0;
     }
     dx_atomic_fs::discard_file(&bep);
-    serve_docs(invocation, &mut env, preview, sites, merged, &scope_text)
+    serve_docs(invocation, &mut env, preview, &sites, merged, &scope_text)
 }
 
 fn plan_docs_build(invocation: &Invocation, env: &mut Env<'_>) -> Result<DocsPlan, i32> {
@@ -273,22 +271,19 @@ fn locate_sites(
     env: &mut Env<'_>,
     bep: &Path,
     book: Option<&Path>,
-) -> Result<(BuiltSites, Option<PathBuf>), i32> {
+) -> Result<(Vec<PathBuf>, Option<PathBuf>), i32> {
     let workspace = env.workspace;
     let json = invocation.output == OutputMode::Json;
-    let events = match read_output_events(bep) {
-        Ok(events) => events,
-        Err(error) => return Ok((Err(error), None)),
-    };
-    let sites = built_sites(&events, workspace);
     let mut refuse = |code: ErrorCode, error: &dx_error::DxError| {
         dx_atomic_fs::discard_file(bep);
         report_dx_error(invocation.output, env.out, env.err, code, error)
     };
+    let events = read_output_events(bep).map_err(|error| refuse(bep_error_code(&error), &error))?;
+    let sites =
+        built_sites(&events, workspace).map_err(|error| refuse(bep_error_code(&error), &error))?;
     let shards =
         built_shards(&events, workspace).map_err(|error| refuse(bep_error_code(&error), &error))?;
-    let no_sites = matches!(&sites, Ok(sites) if sites.is_empty());
-    let own_book = book.filter(|root| no_sites || has_pages(root));
+    let own_book = book.filter(|root| sites.is_empty() || has_pages(root));
     if shards.is_empty() && own_book.is_none() {
         return Ok((sites, None));
     }
@@ -305,7 +300,7 @@ fn serve_docs(
     invocation: &Invocation,
     env: &mut Env<'_>,
     preview: &dyn PreviewServer,
-    sites: BuiltSites,
+    sites: &[PathBuf],
     merged: Option<PathBuf>,
     scope_text: &str,
 ) -> i32 {
@@ -313,7 +308,7 @@ fn serve_docs(
     let port = invocation.port.unwrap_or(DOCS_DEFAULT_PORT);
     let host = invocation.host.as_deref().unwrap_or(DOCS_DEFAULT_HOST);
     let url = preview_url(host, port);
-    let site = sites.and_then(|sites| serve_tree(&sites, merged, scope_text));
+    let site = serve_tree(sites, merged, scope_text);
     let serve_dir = match site {
         Ok(dir) => dir,
         Err(error) => {

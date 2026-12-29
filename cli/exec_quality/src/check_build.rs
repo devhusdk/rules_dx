@@ -846,9 +846,6 @@ fn failing_targets(
     }
     let group = results_group(request.unsafe_fixes);
     let account = own_account(events?, group, env.workspace, &Foreign::default()).ok()?;
-    if account.problem.is_some() || !account.ended {
-        return None;
-    }
     let key = |label: Option<&String>, aspect: Option<&String>| {
         (
             label.cloned(),

@@ -18,7 +18,7 @@ dx init --apply --no-generate --accept-license "${license}" --output=json || exi
 printf '\nlocal_path_override(\n    module_name = "rules_dx",\n    path = "%s",\n)\n' "${rules}" >>MODULE.bazel
 dx init --apply --accept-license "${license}" --output=json || exit 1
 dx generate --apply --output=json || exit 1
-MSYS_NO_PATHCONV=1 dx test //...
+dx test //...
 status=$?
 grep -r . bazel-testlogs/*/test.log 2>/dev/null | tail -100
 cat MODULE.bazel

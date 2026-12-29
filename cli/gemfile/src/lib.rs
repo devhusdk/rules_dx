@@ -2,6 +2,23 @@ use core::ops::Range;
 use dx_manifest::{Dependency, Error, Format, Manifest, New, keep_operator};
 use dx_manifest_code::{Change, Editor, Quote, Reader, Syntax, Value, checked};
 
+const ELSEWHERE: &str =
+    "dx takes gems from rubygems.org only; depend on the Bazel target of a gem of this repository";
+
+const ELSEWHERE_KEYS: [&str; 11] = [
+    "bitbucket",
+    "branch",
+    "gist",
+    "git",
+    "github",
+    "glob",
+    "path",
+    "ref",
+    "source",
+    "submodules",
+    "tag",
+];
+
 const SYNTAX: Syntax = Syntax {
     file: "a Gemfile",
     advice: "Write each gem on its own line, such as `gem \"rack\", \"3.1.8\"`",
@@ -144,17 +161,17 @@ fn statement(reader: &mut Reader<'_>, contents: &mut Contents, scope: &Scope) ->
         contents.ruby = Some(ruby);
         return Ok(());
     }
-    for kind in [
-        "source",
-        "group",
-        "platforms",
-        "platform",
-        "git",
-        "github",
-        "path",
-    ] {
+    for kind in ["source", "group", "platforms", "platform"] {
         if reader.word(kind) {
             return block(reader, contents, scope, kind, start, line);
+        }
+    }
+    for from in ["git", "github", "path"] {
+        if reader.word(from) {
+            return Err(reader.error(
+                line,
+                &format!("`{from}` takes gems from elsewhere, and {ELSEWHERE}"),
+            ));
         }
     }
     for loads in ["gemspec", "eval_gemfile"] {
@@ -188,6 +205,12 @@ fn block(
             line,
         });
         return Ok(());
+    }
+    if kind == "source" {
+        return Err(reader.error(
+            line,
+            &format!("a `source` block takes gems from elsewhere, and {ELSEWHERE}"),
+        ));
     }
     let mut inner = scope.clone();
     inner.depth = inner.depth.saturating_add(1);
@@ -261,14 +284,26 @@ fn gem(reader: &mut Reader<'_>, scope: &Scope, start: usize, line: usize) -> Res
         };
         if matches!(key.text.as_str(), "group" | "groups") {
             gem.groups.extend(names(reader, &item.value)?);
-        } else {
+        } else if matches!(key.text.as_str(), "require" | "platforms" | "platform") {
             gem.options.push(GemOption {
                 key: key.text,
                 written: reader.written(item.span).to_owned(),
             });
+        } else {
+            return Err(reader.error(line, &unread(&gem.name, &key.text)));
         }
     }
     Ok(gem)
+}
+
+fn unread(name: &str, key: &str) -> String {
+    if ELSEWHERE_KEYS.contains(&key) {
+        format!("`gem \"{name}\"` takes `{key}:`, and {ELSEWHERE}")
+    } else {
+        format!(
+            "`gem \"{name}\"` takes `{key}:`, which dx does not read; keep only `require:`, `platforms:` and `group:`"
+        )
+    }
 }
 
 fn shared(group: &str) -> String {

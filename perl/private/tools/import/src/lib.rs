@@ -8,7 +8,7 @@ const STATE: &str = "cpanfile.snapshot";
 
 #[inline]
 pub fn import(perl: &Path, request: &Request) -> Result<Imported, Error> {
-    let (manifest, unmoved) = manifest(code::driver(request, perl)?)?;
+    let (manifest, unmoved) = manifest(code::driver(request, perl, &[])?)?;
     Ok(Imported {
         extra: code::state(request, |_| Some(STATE), STATE)?,
         manifest,

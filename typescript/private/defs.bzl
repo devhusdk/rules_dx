@@ -252,6 +252,8 @@ def typescript_library(name, srcs = None, declaration_srcs = None, visibility = 
     """Minimal wrapper over ts_project. tsconfig defaults to //:tsconfig, transpiler to tsc; declaration and isolated typecheck are on by default. srcs may be omitted for a declaration-only project, declaration_srcs holds declaration files, which dx checks too. The upstream is manual with the rewritten tags."""
     _typescript_wrap_library(name, srcs, declaration_srcs = declaration_srcs, visibility = visibility, **kwargs)
 
+_TS5_DEFAULTS = {"noUncheckedSideEffectImports": False, "strict": False}
+
 def _typed_options(typed, package, types, generated, globals_index):
     """Returns the compilerOptions of the config that replaces the types of its base or adds generated or global ones."""
     if not generated and not globals_index:
@@ -287,16 +289,22 @@ def _ts_config_impl(ctx):
         ctx.actions.write(index, "".join(["/// <reference path=\"%s\" />\n" % relative_file(file.path, index.path) for file in declared]))
     added = [index] + declared if index else []
     options = _typed_options(typed, ctx.label.package, ctx.attr.types, generated, index) if ctx.attr.types or generated or index else {}
+    extends = relative_file(src.path, typed.path)
+    defaults = []
     if ignored:
         options["ignoreDeprecations"] = ignored
+        unset = ctx.actions.declare_file("dx_tsconfig/%s_defaults.json" % ctx.label.name)
+        ctx.actions.write(unset, json.encode({"compilerOptions": _TS5_DEFAULTS}))
+        defaults = [unset]
+        extends = ["./" + relative_file(unset.path, typed.path), extends]
     ctx.actions.write(typed, json.encode({
         "compilerOptions": options,
-        "extends": relative_file(src.path, typed.path),
+        "extends": extends,
     }))
     return [
         DefaultInfo(files = depset([typed]), runfiles = default.default_runfiles),
         js,
-        _TsConfigInfo(deps = depset([typed] + generated + added, transitive = [config.deps])),
+        _TsConfigInfo(deps = depset([typed] + defaults + generated + added, transitive = [config.deps])),
         quality,
     ]
 
@@ -307,7 +315,7 @@ ts_config = rule(
     attrs = {
         "generated_types": attr.label(allow_files = True, doc = "A framework_types target whose generated types every target that uses this config also sees."),
         "globals": attr.label_list(providers = [_JsInfo], doc = "javascript_types_sources targets whose declaration files every target that uses this config also compiles with."),
-        "ignore_deprecations": attr.string(values = ["", "6.0"], doc = "The compilerOptions.ignoreDeprecations of every target that uses this config, for a project that still locks TypeScript 5. Empty keeps every deprecation an error."),
+        "ignore_deprecations": attr.string(values = ["", "6.0"], doc = "The compilerOptions.ignoreDeprecations of every target that uses this config, for a project that still locks TypeScript 5; src also keeps the TypeScript 5 defaults of strict and noUncheckedSideEffectImports. Empty keeps every deprecation an error."),
         "types": attr.string_list(doc = "The compilerOptions.types of every target that uses this config, in place of those of src. Empty keeps those of src, unless generated_types is set."),
     },
 )

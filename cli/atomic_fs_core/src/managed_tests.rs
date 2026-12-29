@@ -42,6 +42,21 @@ fn hard_file_pointer_resolves_relative_targets_without_a_symlink() {
 }
 
 #[test]
+fn hard_file_pointer_names_the_file_behind_a_relative_symlink() {
+    let scratch = tempdir("dx-fs-hard-behind-link-");
+    let tools = scratch.path().join("tools");
+    fs::create_dir_all(&tools).expect("tools");
+    fs::write(tools.join("multicall"), b"payload").expect("write");
+    let alias = tools.join("alias");
+    link_file(Path::new("multicall"), &alias).expect("alias");
+    let pointer = scratch.path().join("pointer");
+    file_pointer(&alias, &pointer, true).expect("pointer");
+    assert_eq!(classify(&pointer).expect("kind"), EntryKind::File);
+    assert_eq!(fs::read(&pointer).expect("read"), b"payload");
+    scratch.close().expect("cleanup");
+}
+
+#[test]
 fn soft_file_pointer_is_a_link() {
     let scratch = tempdir("dx-fs-soft-pointer-");
     let real = scratch.path().join("real.txt");

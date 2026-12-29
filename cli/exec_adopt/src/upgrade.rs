@@ -1004,6 +1004,7 @@ mod tests {
         let root = scratch.path().to_path_buf();
         fs::write(root.join("MODULE.bazel"), dep(pin)).expect("module");
         fs::write(root.join("MODULE.bazel.lock"), "{}\n").expect("lock");
+        dx_test_git::pin_git();
         (scratch, root)
     }
 
@@ -1253,7 +1254,6 @@ mod tests {
 
     #[test]
     fn upgrade_notes_an_override_whose_base_is_not_in_history() {
-        dx_test_git::pin_git();
         let (_scratch, root, _fresh, stale) = stale_typos("dx-adopt-upgrade-missing-");
         let sha = "d".repeat(40);
         let text = format!("# dx: override of base {sha}\n{stale}");
@@ -1341,7 +1341,6 @@ mod tests {
 
     #[test]
     fn a_json_upgrade_reports_an_override_it_could_not_merge() {
-        dx_test_git::pin_git();
         let (_scratch, root, _fresh, stale) = stale_typos("dx-adopt-upgrade-missing-json-");
         let sha = "d".repeat(40);
         let text = format!("# dx: override of base {sha}\n{stale}");
@@ -1355,7 +1354,6 @@ mod tests {
 
     #[test]
     fn a_rerun_after_the_new_bases_landed_still_merges_the_override() {
-        dx_test_git::pin_git();
         let (_scratch, root, fresh, stale) = stale_typos("dx-adopt-upgrade-rerun-");
         let sha = blob(&root, TYPOS_BASE);
         let text = format!("# dx: override of base {sha}\n{stale}");

@@ -52,6 +52,7 @@ fn ask_on(platform: &str, words: &[&str], root: &Path, keys: &[Key]) -> Asked {
 }
 
 fn ask_with(platform: &str, words: &[&str], root: &Path, mut screen: Script) -> Asked {
+    dx_test_git::pin_git();
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let chosen = Questions {
         err: &mut err,

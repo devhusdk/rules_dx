@@ -26,6 +26,7 @@
           ]
         },
         "swift_requests": {},
+        "swift_resources": {},
         "swift_targets": {
           "CCore": {
             "deps": [],

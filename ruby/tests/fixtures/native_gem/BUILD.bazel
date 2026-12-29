@@ -211,3 +211,12 @@ shell_binary(
     name = "ext_configure_probe_configure_bin",
     srcs = ["ext/configure_probe/configure"],
 )
+
+ruby_library(
+    name = "native_gem",
+    srcs = [
+        "Gemfile",
+        "configure_probe.gemspec",
+        "native_probe.gemspec",
+    ],
+)

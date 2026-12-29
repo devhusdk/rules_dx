@@ -359,11 +359,11 @@ const RESOURCE_FLAGS: [Flag; 33] = [
     ),
     (
         "common --repo_contents_cache_gc_idle_delay=10s",
-        "Collect the repository contents cache once the server has idled for 10 seconds, since servers in use rarely idle for longer.",
+        "Collect the repository contents cache and the repository cache downloads once the server has idled for 10 seconds, since servers in use rarely idle for longer.",
     ),
     (
         "common --repo_contents_cache_gc_min_free_space=20G",
-        "After each command, collect the least recently used repository contents cache entries until the disk has 20 GB free.",
+        "When a command fetches a repository or ends, delete the least recently used downloads, then repository contents, until the disk has 20 GB free.",
     ),
     (
         "common --experimental_repo_contents_cache_read_only",

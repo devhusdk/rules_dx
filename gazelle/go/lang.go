@@ -129,6 +129,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	sort.Strings(sources)
 	sort.Strings(testSources)
+	native := nativeSources(args.RegularFiles)
 	if rep.Failed() {
 		return language.GenerateResult{}
 	}
@@ -290,7 +291,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				r.SetAttr("importpath", importpath)
 			}
 		}
-		add(r, ruleSrcs, imports)
+		add(r, slices.Concat(ruleSrcs, owners.Left(native, kind, name)), imports)
 		if !isMain && r.Attr("importpath") == nil && args.File != nil {
 			if old, matchErr := merger.Match(args.File.Rules, r, goKinds[kind], args.Config.AliasMap); matchErr == nil && old != nil && old.Attr("importpath") != nil {
 				r.SetAttr("importpath", old.Attr("importpath"))
@@ -306,7 +307,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	addTests := func(r *rule.Rule, srcs []string) {
 		testImports := importsOfTests(srcs)
 		if isMain {
-			srcs = slices.Concat(sources, srcs)
+			srcs = slices.Concat(sources, owners.Left(native, BinaryKind, name), srcs)
 		}
 		if data {
 			r.SetAttr("data", common.GoTestData())

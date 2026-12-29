@@ -835,6 +835,7 @@ pub fn plan_configured_edit(request: &Request<'_>) -> Result<BackendPlan, Backen
     let plan = match request.set.ecosystem {
         Ecosystem::Cargo => cargo::plan_edit,
         Ecosystem::Uv => uv::plan_edit,
+        Ecosystem::Cpan => cpan::plan_edit,
         _ => return plan_configured(request),
     };
     let planned = plan(request)?;

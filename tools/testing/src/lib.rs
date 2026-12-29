@@ -50,8 +50,8 @@ pub use fork::{ForkGuard, for_each_parallel, forking, holding, serial, spawning}
 pub use jvm::{JvmBatch, JvmRun, JvmTool};
 pub use probe::{alive_lock_held, assert_alive_lock_released, assert_still_held, wait_armed};
 pub use process::{
-    CommandExt, Drain, Finished, Run, assert_exit_code, assert_success, command_for, run,
-    run_command,
+    CommandExt, Drain, Finished, Run, assert_exit_code, assert_success, command_for, outside_git,
+    run, run_command,
 };
 pub use rootpath::{RootPath, env_rootpath_ending, env_rootpaths, parse_rootpaths};
 pub use runfiles::{

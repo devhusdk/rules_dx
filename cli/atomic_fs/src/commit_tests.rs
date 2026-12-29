@@ -345,6 +345,24 @@ fn tree_swap_replaces_the_current_tree_and_drops_the_retired_one() {
 }
 
 #[test]
+fn tree_swap_clears_what_an_interrupted_swap_left_behind() {
+    let scratch = dx_test_scratch::tempdir("dx-tree-swap-");
+    let swap = tree_swap_in(scratch.path());
+    for (dir, file) in [
+        (&swap.current, "old"),
+        (&swap.retired, "older"),
+        (&swap.stage, "new"),
+    ] {
+        fs::create_dir_all(dir).expect("tree");
+        fs::write(dir.join(file), file).expect("file");
+    }
+    publish_tree_swap(&swap).expect("publish");
+    assert!(swap.current.join("new").exists());
+    assert!(!swap.retired.exists());
+    scratch.close().expect("cleanup");
+}
+
+#[test]
 fn tree_swap_installs_a_fresh_tree() {
     let scratch = dx_test_scratch::tempdir("dx-tree-swap-fresh-");
     let swap = tree_swap_in(scratch.path());
@@ -391,10 +409,12 @@ fn tree_swap_failures_report_install() {
     let root = scratch.path();
     let swap = tree_swap_in(root);
     fs::create_dir_all(&swap.current).expect("bin dir");
-    fs::create_dir_all(&swap.retired).expect("prev dir");
-    fs::write(swap.retired.join("keep"), "keep").expect("occupied prev");
     fs::create_dir_all(&swap.stage).expect("stage dir");
-    let reason = install_reason(publish_tree_swap(&swap).unwrap_err());
+    let unreachable = TreeSwap {
+        retired: root.join("absent").join("bin.prev"),
+        ..swap.clone()
+    };
+    let reason = install_reason(publish_tree_swap(&unreachable).unwrap_err());
     assert!(reason.contains("cannot retire current tree"));
 
     let blocker = root.join("blocker");

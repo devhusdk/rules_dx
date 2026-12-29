@@ -193,6 +193,9 @@ def _ruby_gems_impl(rctx):
     if crates:
         fragments.append("rust_gems(\n    name = \"rust_gems\",\n    crates = %r,\n)\n" % sorted(crates))
         preload.append(":rust_gems")
+    native_extensions = any([gem.native for gem in contents])
+    if native_extensions:
+        preload.append("@rules_dx//ruby/private:mini_portile_host.rb")
     gemfile = rctx.attr.gemfile
     rctx.file(gemfile, _gemfile(packages))
     rctx.file(gemfile + ".lock", _gemfile_lock(packages, installed))
@@ -204,7 +207,7 @@ def _ruby_gems_impl(rctx):
         "",
         "package(default_visibility = [\"//visibility:public\"])",
         "",
-        "rb_bundle_install(\n    name = %r,\n    gemfile = %r,\n    gemfile_lock = %r,\n    gems = %r,\n    env = %r,\n    native_extensions = %r,\n    preload = %r,\n)\n" % (name, gemfile, gemfile + ".lock", gems, _RUNTIME_ENV, any([gem.native for gem in contents]), preload),
+        "rb_bundle_install(\n    name = %r,\n    gemfile = %r,\n    gemfile_lock = %r,\n    gems = %r,\n    env = %r,\n    native_extensions = %r,\n    preload = %r,\n)\n" % (name, gemfile, gemfile + ".lock", gems, _RUNTIME_ENV, native_extensions, preload),
     ] + fragments), [package["name"] for package in packages]))
     for package in packages:
         rctx.file("%s/BUILD.bazel" % package["name"], with_package_metadata("\n".join([

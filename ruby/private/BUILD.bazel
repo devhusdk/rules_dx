@@ -12,6 +12,7 @@ package(default_visibility = ["//ruby:__subpackages__"])
 
 exports_files([
     "bench_main.rb",
+    "mini_portile_host.rb",
     "native_gem_settings.rb.tpl",
     "rails_server.rb",
     "rails_test_runner.rb",
@@ -79,6 +80,7 @@ ruby_library(
     name = "private",
     srcs = [
         "bench_main.rb",
+        "mini_portile_host.rb",
         "rails_server.rb",
         "rails_test_runner.rb",
         "rules_dx_coverage_paths.rb",

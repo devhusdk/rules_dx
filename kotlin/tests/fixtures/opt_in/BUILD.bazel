@@ -1,0 +1,28 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library", "kotlin_test")
+
+package(default_testonly = True)
+
+kotlin_library(
+    name = "marked",
+    testonly = True,
+    srcs = [
+        "markers/Unsettled.kt",
+        "markers/Uses.kt",
+    ],
+    opt_in = ["markers.Unsettled"],
+)
+
+kotlin_test(
+    name = "opt_in_test",
+    size = "small",
+    srcs = ["markers/UsesTest.kt"],
+    main_class = "markers.UsesTestKt",
+    opt_in = ["markers.Unsettled"],
+    deps = [":marked"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

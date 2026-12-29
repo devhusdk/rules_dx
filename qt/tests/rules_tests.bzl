@@ -502,6 +502,13 @@ def _rust_module_test_impl(ctx):
 
 _rust_module_test = _host_test(_rust_module_test_impl)
 
+def _rust_crate_checked_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.true(env, analysistest.target_under_test(env)[DefaultInfo].files.to_list(), "the Rust crate is not linted on the host platform")
+    return analysistest.end(env)
+
+_rust_crate_checked_test = platform_analysistest(_rust_crate_checked_test_impl, config_settings = {"//command_line_option:platforms": [str(HOST_PLATFORM)]})
+
 def _library_link_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
@@ -875,6 +882,12 @@ def qt_rules_tests(name):
         size = "small",
         target_under_test = "//qt/tests/fixtures/qt_tasks/app:runtime",
         target_compatible_with = _MACOS_ARM64,
+    )
+    _rust_crate_checked_test(
+        name = name + "_rust_crate_checked",
+        size = "small",
+        target_under_test = "//qt/tests/fixtures/qt_rust/model:model_rust_lint_results",
+        target_compatible_with = _HOST_COMPATIBLE_WITH,
     )
     _rust_module_test(
         name = name + "_rust_module",

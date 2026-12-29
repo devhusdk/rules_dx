@@ -1,0 +1,75 @@
+Upstream: held (bazelbuild/bazel-central-registry)
+Why: gawk only compiles for the MinGW ABI on Windows, and calls popen through a macro it undefines
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -1,5 +1,6 @@
+ load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
++load("@@//core:mingw.bzl", "mingw_executable")
+ 
+ GAWK_COPTS = [
+     "-w",
+@@ -196,10 +197,24 @@
+     ],
+ )
+ 
+-cc_binary(
++alias(
+     name = "gawk",
++    actual = select({
++        "@platforms//os:windows": ":gawk_mingw",
++        "//conditions:default": ":gawk_native",
++    }),
++    visibility = ["//visibility:public"],
++)
++
++mingw_executable(
++    name = "gawk_mingw",
++    actual = ":gawk_native",
++    tags = ["manual"],
++)
++
++cc_binary(
++    name = "gawk_native",
+     srcs = ["main.c"],
+     copts = GAWK_COPTS,
+-    visibility = ["//visibility:public"],
+     deps = [":awk"],
+ )
+--- a/pc/popen.c
++++ b/pc/popen.c
+@@ -232,7 +232,7 @@
+     strncpy(curmode, mode, 3); curmode[3] = '\0';
+ 
+ #if defined(__MINGW32__)
+-    current = popen(command, mode);
++    current = _popen(command, mode);
+     cur = fileno(current);
+     strcpy(pipes[cur].pmode, curmode);
+     return(current);
+@@ -279,7 +279,7 @@
+     int fd, rval;
+ 
+ #if defined(__MINGW32__)
+-    rval = pclose(current);
++    rval = _pclose(current);
+     *pipes[cur].pmode = '\0';
+     return rval;
+ #endif
+--- a/str_array.c
++++ b/str_array.c
+@@ -829,10 +829,14 @@
+ static NODE **
+ env_clear(NODE *symbol, NODE *subs)
+ {
++#ifndef environ
+ 	extern char **environ;
++#endif
+ 	NODE **val = str_clear(symbol, subs);
+ 
++#if !defined(__MINGW32__) || !defined(__aarch64__)
+ 	environ = NULL;	/* ZAP! */
++#endif
+ 
+ 	/* str_clear zaps the vtable, reset it */
+ 	symbol->array_funcs = & env_array_func;

@@ -13,15 +13,21 @@ _KOTLIN_TEST_ROOTS = [
     "test/",
 ]
 
+def kotlin_rule_kwargs(kwargs):
+    """Returns kwargs without the ones only the options rules read."""
+    out = dx_without_warnings_attr(kwargs)
+    out.pop("opt_in", None)
+    return out
+
 def kotlin_has_own_opts(kwargs):
-    return kwargs.get("kotlinc_opts") != None or kwargs.get("warnings_as_errors") != None
+    return kwargs.get("kotlinc_opts") != None or kwargs.get("warnings_as_errors") != None or bool(kwargs.get("opt_in"))
 
 def kotlin_has_own_javac_opts(kwargs):
     return kwargs.get("javac_opts") != None or kwargs.get("kotlinc_opts") != None
 
 def kotlin_kotlinc_opts_with_warnings_as_errors(name, kwargs):
     """Returns kwargs with kotlinc_opts and javac_opts routed through the shared defaults or per-target options rules."""
-    out = dx_without_warnings_attr(kwargs)
+    out = kotlin_rule_kwargs(kwargs)
     if kotlin_has_own_opts(kwargs):
         out["kotlinc_opts"] = ":" + name + "_kotlinc_opts"
     else:

@@ -49,6 +49,8 @@ pub(crate) const COVERED_LANGUAGES: &[(&str, LineComment)] = &[
     (".ex", LineComment::Hash),
     (".exs", LineComment::Hash),
     (".f", LineComment::Bang),
+    (".for", LineComment::Bang),
+    (".fpp", LineComment::Bang),
     (".f90", LineComment::Bang),
     (".f95", LineComment::Bang),
     (".f03", LineComment::Bang),

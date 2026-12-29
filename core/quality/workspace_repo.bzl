@@ -74,6 +74,19 @@ def flag_tools(flag):
         return None
     return _FLAG_RUNNERS.get(name, [name])
 
+def layout_policy(families, policy, owned, tools = TOOLS, defaults = CURATED_DEFAULTS):
+    """Returns the policy without the default formatters of each family whose layout an owned config decides."""
+    customized = dict(policy.get("families", {}))
+    configs = {tool.id: tool.config for tool in tools}
+    for tool in tools:
+        family = tool.config.sets_layout
+        if family not in families or family in customized or not owned_root(config_candidates(tool.config), owned):
+            continue
+        default = defaults.get(family, {})
+        if not [name for name in default.get("format", []) if owned_root(config_candidates(configs[name]), owned)]:
+            customized[family] = default | {"format": []}
+    return policy | {"families": customized} if customized else policy
+
 def selected_tools(families, policy, defaults = CURATED_DEFAULTS):
     """Lists the ids of the tools the policy runs for the detected families."""
     customized = policy.get("families", {})
@@ -810,6 +823,7 @@ def _dx_workspace_repo_impl(rctx):
     clippy_toml = None
     nested_clippy = []
     if families != None:
+        policy = layout_policy(families.split(","), policy, owned)
         selected = selected_tools(families.split(","), policy)
         off = off_flags(selected)
         for tool in TOOLS:

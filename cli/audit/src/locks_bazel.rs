@@ -54,7 +54,54 @@ pub struct BazelInput {
     pub patched: bool,
     pub source: BazelSource,
     pub strip_prefix: Option<String>,
+    pub variant: Option<PlatformVariant>,
     pub version: String,
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct PlatformVariant {
+    pub extension: String,
+    pub rule: String,
+    pub name: String,
+    pub release: Option<String>,
+}
+
+#[must_use]
+#[inline]
+pub fn merge_platform_variants(inputs: &[BazelInput]) -> Vec<BazelInput> {
+    let mut counts: BTreeMap<&PlatformVariant, usize> = BTreeMap::new();
+    for variant in inputs.iter().filter_map(|input| input.variant.as_ref()) {
+        let count = counts.entry(variant).or_default();
+        *count = count.saturating_add(1);
+    }
+    let mut merged: BTreeMap<&PlatformVariant, usize> = BTreeMap::new();
+    let mut out: Vec<BazelInput> = Vec::new();
+    for input in inputs {
+        let Some(variant) = input
+            .variant
+            .as_ref()
+            .filter(|variant| counts.get(variant) > Some(&1))
+        else {
+            out.push(input.clone());
+            continue;
+        };
+        if let Some(seen) = merged.get(variant).and_then(|index| out.get_mut(*index)) {
+            seen.patched |= input.patched;
+            continue;
+        }
+        merged.extend([(variant, out.len())]);
+        out.push(BazelInput {
+            digest: None,
+            name: variant.name.clone(),
+            version: variant
+                .release
+                .clone()
+                .unwrap_or_else(|| "unpinned".to_owned()),
+            variant: None,
+            ..input.clone()
+        });
+    }
+    out
 }
 
 impl BazelInput {
@@ -180,6 +227,7 @@ pub fn parse_bazel_inputs(
             patched: overrides.get(&pick.name).is_some_and(|over| over.patched),
             source: BazelSource::Registry,
             strip_prefix: None,
+            variant: None,
             version: pick.version.clone(),
         });
     }
@@ -199,6 +247,7 @@ pub fn parse_bazel_inputs(
             patched: over.patched,
             source: over.source,
             strip_prefix: over.strip_prefix.clone(),
+            variant: None,
             version,
         });
     }
@@ -632,6 +681,7 @@ fn http_archive_input(call: &Call) -> Result<BazelInput, DxError> {
         patched: !call.str_list("patches").is_empty(),
         source: BazelSource::HttpArchive,
         strip_prefix: call.str("strip_prefix").map(str::to_owned),
+        variant: None,
         version: digest,
     })
 }
@@ -661,6 +711,7 @@ fn repo_rule_input(call: &Call, file: &str, rule: &str) -> Result<BazelInput, Dx
         patched: !call.str_list("patches").is_empty(),
         source: BazelSource::RepoRule,
         strip_prefix: call.str("strip_prefix").map(str::to_owned),
+        variant: None,
         version,
     })
 }
@@ -763,6 +814,22 @@ fn extension_input(
         })
     });
     let version = digest.clone().unwrap_or_else(|| "unpinned".to_owned());
+    let rule = lock_str(fields, "repoRuleId", &label)?
+        .or(lock_str(fields, "ruleClassName", &label)?)
+        .unwrap_or_default();
+    let release = match lock_str(attributes, "python_version", &label)? {
+        Some(release) => Some(release),
+        None => lock_str(attributes, "version", &label)?,
+    };
+    let variant = lock_str(attributes, "platform", &label)?.and_then(|platform| {
+        let (name, _suffix) = repo.split_once(&format!("_{platform}"))?;
+        Some(PlatformVariant {
+            extension: extension.to_owned(),
+            rule: rule.to_owned(),
+            name: name.to_owned(),
+            release: release.map(str::to_owned),
+        })
+    });
     Ok(Some(BazelInput {
         digest,
         name: repo.to_owned(),
@@ -770,6 +837,7 @@ fn extension_input(
         patched,
         source: BazelSource::Extension,
         strip_prefix: lock_str(attributes, "strip_prefix", &label)?.map(str::to_owned),
+        variant,
         version,
     }))
 }

@@ -28,6 +28,7 @@ rust_library(
         "src/packages_props.rs",
         "src/pnpm.rs",
         "src/pnpm/omissions.rs",
+        "src/pnpm/peers.rs",
         "src/pubspec_lock.rs",
         "src/scan.rs",
         "src/stack.rs",

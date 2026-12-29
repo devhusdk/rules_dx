@@ -209,11 +209,12 @@ impl Collected {
             }
             Ok(found) => found,
         };
-        let locked: Vec<LockedPackage> = inventory.inputs.iter().map(BazelInput::locked).collect();
+        let listed = locks::merge_platform_variants(&inventory.inputs);
+        let locked: Vec<LockedPackage> = listed.iter().map(BazelInput::locked).collect();
         let mut licensed = locks::inventory_licenses(&locked, &policy.inventory, BAZEL_SET);
         let modules = build
             .module_sources()
-            .licenses(workspace, &inventory.inputs)
+            .licenses(workspace, &listed)
             .unwrap_or_else(|error| {
                 self.note_incomplete(set, error);
                 ModuleLicenses::default()

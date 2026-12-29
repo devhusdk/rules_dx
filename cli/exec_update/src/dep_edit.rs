@@ -1,4 +1,5 @@
 use super::guard::{FileGuard, Rollback, package_manifests};
+use super::npm_peers::PeerWatch;
 use super::step;
 use alloc::collections::BTreeSet;
 use dx_adopt::SourceTree;
@@ -811,6 +812,13 @@ fn run_refresh(
             )
         }
     };
+    let resolved = dependency_sets::load(workspace)
+        .ok()
+        .flatten()
+        .and_then(|sets| sets.find(update_name).map(ResolvedSet::of));
+    let peers = resolved
+        .as_ref()
+        .map(|set| (set, PeerWatch::take(workspace, set)));
     match plan {
         RefreshPlan::Backend(BackendPlan::Noop) => finish(Ok(()), refreshed(verb.noop_note)),
         RefreshPlan::Backend(BackendPlan::Staged(run)) => {
@@ -845,7 +853,24 @@ fn run_refresh(
                 &update_selector,
                 &step::label(&argv),
                 kept,
-            );
+            )
+            .and_then(|()| {
+                let Some((set, ref watch)) = peers else {
+                    return Ok(());
+                };
+                let head = invocation.bazel_head();
+                watch.settle(workspace, &head, set, &mut |run| {
+                    launch_refresh(
+                        runner,
+                        &run.argv,
+                        &run.env,
+                        workspace,
+                        &update_selector,
+                        &step::label(&run.argv),
+                        kept,
+                    )
+                })
+            });
             finish(result, refreshed("resolver-owned"))
         }
         RefreshPlan::Backend(BackendPlan::Sequence(runs)) => {

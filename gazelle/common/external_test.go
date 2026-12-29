@@ -602,7 +602,7 @@ func TestExternalNpmWorkspaceImporters(t *testing.T) {
 
 func TestExternalNpmTypesOfParentFolders(t *testing.T) {
 	cfg, root := externalConfig(t)
-	dotFile(t, root, "package.json", `{"dependencies":{"react":"1"},"devDependencies":{"@types/react":"1","@types/semver":"1"}}`)
+	dotFile(t, root, "package.json", `{"dependencies":{"react":"1"},"devDependencies":{"@types/react":"1","@types/semver":"1","vitest":"2"}}`)
 	dotFile(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
 	dotFile(t, root, "pnpm-workspace.yaml", "packages:\n  - 'libs/*'\n")
 	dotFile(t, root, "libs/ui/package.json", `{"dependencies":{"semver":"1"},"devDependencies":{"@types/semver":"2"}}`)
@@ -617,12 +617,19 @@ func TestExternalNpmTypesOfParentFolders(t *testing.T) {
 		}
 		return c
 	}
+	dotFile(t, root, "site/package.json", `{}`)
+	dotFile(t, root, "site/pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+	if got, _ := ExternalLabels(at("site", ""), "npm", "vitest"); got != nil {
+		t.Errorf("vitest past another lock: got %v", got)
+	}
 	ui := at("libs/ui", "")
 	for name, want := range map[string]string{
 		"@types/semver": "//libs/ui:node_modules/@types/semver",
 		"@types/react":  "//:node_modules/@types/react",
 		"@types/vue":    "",
 		"react":         "",
+		"vitest":        "//:node_modules/vitest",
+		"vitest/config": "//:node_modules/vitest",
 	} {
 		if got, _ := ExternalLabels(ui, "npm", name); labelStrings(got) != want {
 			t.Errorf("%s: got %v, want %q", name, got, want)

@@ -1,0 +1,44 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+load("//javascript:defs.bzl", "javascript_next_app", "javascript_test")
+
+package(default_testonly = True)
+
+javascript_next_app(
+    name = "site",
+    srcs = [
+        "app/layout.jsx",
+        "app/page.jsx",
+    ],
+    config = "next.config.mjs",
+    node_modules = [
+        "//:node_modules/next",
+        "//:node_modules/react",
+        "//:node_modules/react-dom",
+    ],
+    public = glob(["public/**"]),
+)
+
+javascript_test(
+    name = "site_test",
+    srcs = ["site.test.mjs"],
+    data = [":site"],
+    env = {"SITE": "$(rootpath :site)"},
+    node_options = ["--experimental-vm-modules"],
+)
+
+javascript_library(
+    name = "package_json",
+    srcs = ["package.json"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "next_config",
+    srcs = ["next.config.mjs"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

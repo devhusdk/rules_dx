@@ -216,6 +216,42 @@ fn the_written_helper_prints_the_header_bazel_reads() {
     )));
 }
 
+#[cfg(unix)]
+#[test]
+fn the_helper_reads_the_key_file_without_any_program_on_the_path() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::tempdir("dx-remote-helper-path-");
+    let key = scratch.path().join("it's a key");
+    let mut state = resolve(&[], &[]);
+    state.status = RemoteStatus::Active(Credential::File(key.clone()));
+    state.key_files = vec![key.clone()];
+    state.ensure_helper(Some(scratch.path())).unwrap();
+    let helper = state.helper.expect("helper");
+    for (content, want) in [
+        ("dummy", "dummy"),
+        ("dummy\r\n", "dummy"),
+        (" \t\r\n\x0b\x0cdu m\tm\ny\x0b1\x0c2 \r\n 3 ", "dummy123"),
+        ("*\\n?\n", "*\\n?"),
+        (" \n\t", ""),
+        ("", ""),
+    ] {
+        fs::write(&key, content).unwrap();
+        let mut command = Command::new(&helper);
+        let command = command
+            .current_dir(scratch.path())
+            .env_clear()
+            .env("PATH", "");
+        let done = dx_testing::run_command(command).unwrap();
+        assert!(done.status.success(), "{content:?}: {}", done.stderr);
+        assert_eq!(
+            done.stdout,
+            format!("{{\"headers\":{{\"{HEADER}\":[\"{want}\"]}}}}\n"),
+            "{content:?}"
+        );
+        assert_eq!(done.stderr, "", "{content:?}");
+    }
+}
+
 #[test]
 fn reachability_is_asked_every_time() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();

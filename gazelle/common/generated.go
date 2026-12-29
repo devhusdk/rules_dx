@@ -628,7 +628,7 @@ func keepGeneratedSources(args language.GenerateArgs, kinds map[string]rule.Kind
 				listed[name] = true
 			}
 			for _, src := range ExprSources(args.File, old.Attr(attr)) {
-				if name, _ := LocalSource(args.Rel, src); !listed[name] && entries.generated(src) {
+				if name, _ := LocalSource(args.Rel, src); !listed[name] && entries.generated(src) && !gonePackageMember(args, r, src) {
 					listed[name] = true
 					list.List = append(list.List, &build.StringExpr{Value: src})
 				}

@@ -1,7 +1,7 @@
-#include "lauxlib.h"
 #include "lua.h"
+#include "luaconf.h"
 
-int luaopen_greeter(lua_State *state);
+LUA_API int luaopen_greeter(lua_State *state);
 
 int luaopen_greeter(lua_State *state) {
   lua_pushliteral(state, "lua/tests/runtime/data.txt");

@@ -52,7 +52,7 @@ def _assert_msvc_librarian(env, action):
     for name in found:
         value = _relative(build_script_env(action)[name])
         asserts.true(env, value in _input_paths(action), "{} is not a declared input: {}".format(name, value))
-        asserts.true(env, value.endswith("/msvc_lib.exe"), "cc-rs writes absolute member paths into an MSVC archive without msvc_lib: {}".format(value))
+        asserts.equals(env, "msvc_lib", value.split("/")[-1].removesuffix(".exe"), "cc-rs writes absolute member paths into an MSVC archive without msvc_lib: {}".format(value))
 
 def _host_env_impl(ctx):
     env = analysistest.begin(ctx)

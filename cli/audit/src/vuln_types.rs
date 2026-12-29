@@ -146,6 +146,8 @@ impl AdvisoryKind {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct Advisory {
+    #[serde(default)]
+    pub aliases: Vec<String>,
     pub fixed: Vec<String>,
     pub id: String,
     #[serde(default)]
@@ -160,6 +162,7 @@ pub struct Advisory {
 #[non_exhaustive]
 pub struct VulnFinding {
     pub advisory: String,
+    pub aliases: Vec<String>,
     pub fixed: Vec<String>,
     pub kind: AdvisoryKind,
     pub level: &'static str,
@@ -167,6 +170,54 @@ pub struct VulnFinding {
     pub set: String,
     pub severity: String,
     pub version: String,
+}
+
+impl VulnFinding {
+    #[must_use]
+    #[inline]
+    pub fn is_named(&self, id: &str) -> bool {
+        self.advisory == id || self.aliases.iter().any(|alias| alias == id)
+    }
+
+    fn ids(&self) -> impl Iterator<Item = &str> {
+        core::iter::once(self.advisory.as_str()).chain(self.aliases.iter().map(String::as_str))
+    }
+
+    pub(crate) fn same_vulnerability(&self, other: &Self) -> bool {
+        self.set == other.set
+            && self.package == other.package
+            && self.version == other.version
+            && self.kind == other.kind
+            && other.ids().any(|id| self.is_named(id))
+    }
+
+    pub(crate) fn absorb(&mut self, other: Self) {
+        let unrated = |severity: &str| severity == UNKNOWN_SEVERITY;
+        let graver = level_rank(other.level) > level_rank(self.level);
+        if !unrated(&other.severity) && (unrated(&self.severity) || graver) {
+            self.severity = other.severity;
+            self.level = other.level;
+        }
+        for id in core::iter::once(other.advisory).chain(other.aliases) {
+            if !self.is_named(&id) {
+                self.aliases.push(id);
+            }
+        }
+        self.aliases.sort();
+        for version in other.fixed {
+            if !self.fixed.contains(&version) {
+                self.fixed.push(version);
+            }
+        }
+    }
+}
+
+fn level_rank(level: &str) -> u8 {
+    match level {
+        "info" => 0,
+        "warning" => 1,
+        _ => 2,
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

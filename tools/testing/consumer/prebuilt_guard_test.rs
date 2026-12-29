@@ -227,11 +227,20 @@ fn guarded(var: &str) -> Guarded {
     }
 }
 
+const TURN_GROUPS: usize = 4;
+const QUERY_GROUPS: usize = 2;
+const RULE_PACKS: &str = "deps(@rules_dx//core/quality/configs/ast_grep:all)";
+
 #[inline]
-pub fn checks_fetch_no_foreign_linter(var: &str, first_turn: usize) {
+pub fn checks_fetch_no_foreign_linter(var: &str, group: usize) {
     let Guarded { case, guard, .. } = guarded(var);
     let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
-    let turns: Vec<&str> = langs.iter().copied().skip(first_turn).step_by(2).collect();
+    let turns: Vec<&str> = langs
+        .iter()
+        .copied()
+        .skip(group)
+        .step_by(TURN_GROUPS)
+        .collect();
     assert_none(&langs, &foreign_linters_in_turn(&case, langs[0], &turns));
 }
 
@@ -253,12 +262,13 @@ pub fn checks_fetch_only_what_they_need(var: &str) {
 }
 
 #[inline]
-pub fn a_query_of_the_checks_fetches_nothing_of_theirs(var: &str) {
+pub fn a_query_of_the_checks_fetches_nothing_of_theirs(var: &str, group: usize) {
     let Guarded { case, guard, .. } = guarded(var);
     let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
-    let mut problems = repos_only_the_checks_load(&case, &external_dir(&case));
+    let packages = query_group(&langs, group);
+    let mut problems = repos_only_the_checks_load(&case, &external_dir(&case), &packages);
     problems.extend(fetched_linter_problems(
-        "bazel query 'deps(//...)'",
+        &format!("bazel query 'deps({packages})'"),
         &found_linters(&case).1,
     ));
     assert_none(&langs, &problems);
@@ -884,13 +894,33 @@ fn repos_after_query(case: &Case, external: &Path, query: &str) -> BTreeSet<Stri
     fetched_repos(external)
 }
 
-fn repos_only_the_checks_load(case: &Case, external: &Path) -> Vec<String> {
+fn query_group(langs: &[&str], group: usize) -> String {
+    let patterns_of = |first: usize| {
+        let patterns: Vec<String> = langs
+            .iter()
+            .skip(first)
+            .step_by(QUERY_GROUPS)
+            .map(|lang| format!("//{lang}/..."))
+            .collect();
+        patterns.join(" + ")
+    };
+    if group > 0 {
+        return format!("({})", patterns_of(group));
+    }
+    let others: Vec<String> = (1..QUERY_GROUPS).map(patterns_of).collect();
+    format!("(//... except ({}))", others.join(" + "))
+}
+
+fn repos_only_the_checks_load(case: &Case, external: &Path, packages: &str) -> Vec<String> {
     let unchecked = repos_after_query(
         case,
         external,
-        &format!("deps(//... except {})", checks_in("//...")),
+        &format!(
+            "deps({packages} except {}) + {RULE_PACKS}",
+            checks_in(packages)
+        ),
     );
-    let checked = repos_after_query(case, external, "deps(//...)");
+    let checked = repos_after_query(case, external, &format!("deps({packages})"));
     checked
         .difference(&unchecked)
         .map(|repo| format!("a plain query of the checks fetches @@{repo}; reach it through a helper or tool of //config"))

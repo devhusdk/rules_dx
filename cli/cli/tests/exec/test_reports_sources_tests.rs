@@ -213,8 +213,7 @@ fn coverage_invalid_source_manifest_fails_the_changed_line_minimum() {
     assert_eq!(
         (
             run.code,
-            run.problems_coded("changed_line_coverage_incomplete")
-                .len()
+            run.problems_coded("changed_line_coverage_incomplete").len()
         ),
         (1, 1),
         "{}",

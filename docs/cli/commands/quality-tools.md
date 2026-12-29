@@ -534,4 +534,18 @@ html_library(
 )
 ```
 
+Vite and Angular apps also serve their `public/` folder at the site root. Name that folder in `public_dir`, and list the linked files in `links`:
+
+```starlark
+html_library(
+    name = "html_files",
+    srcs = ["index.html"],
+    links = ["public/favicon.svg"],
+    public_dir = "web/public",
+    site_root = "web",
+)
+```
+
+`dx generate` fills `site_root` and `public_dir` for a page in a `package.json` project with a `public/` folder, when the page links to the site root or into that folder.
+
 It does not check `#` fragments, Sphinx roles and `toctree` entries, AsciiDoc attribute links or pages listed by JavaScript rules. It also skips relative links, other than `include`, in AsciiDoc files with no title or in Antora `pages` and `partials`. In pages `dx generate` marks as built by Sphinx or Javadoc, some links between built pages are not checked.

@@ -193,6 +193,9 @@ def _dlls_beside(ctx, executable, linking_contexts):
     }
     copies = []
     for basename, library in libraries.items():
+        if library.dirname == executable.dirname:
+            copies.append(library)
+            continue
         copy = ctx.actions.declare_file(basename, sibling = executable)
         ctx.actions.symlink(output = copy, target_file = library)
         copies.append(copy)

@@ -43,10 +43,20 @@ mod tests {
         }
 
         fn run_path(&self, script: impl AsRef<OsStr>, env: &[(&str, &str)]) -> Output {
+            self.run_args(script, &[], env)
+        }
+
+        fn run_args(
+            &self,
+            script: impl AsRef<OsStr>,
+            args: &[&str],
+            env: &[(&str, &str)],
+        ) -> Output {
             let work = self.work();
             let script = script.as_ref();
             Command::new("bash")
                 .arg(script)
+                .args(args)
                 .current_dir(work)
                 .env_clear()
                 .env(
@@ -549,9 +559,13 @@ mod tests {
         }
         let work = harness.work().display().to_string();
         let source = format!("{work}/source");
-        dx_testing::assert_success(
-            &harness.run("DX_SOURCE_ARCHIVE_SH", &[("SOURCE_DIR", &source)]),
-        );
+        dx_testing::assert_success(&harness.run(
+            "DX_SOURCE_ARCHIVE_SH",
+            &[
+                ("PLATFORMS", r#"["linux_x86_64"]"#),
+                ("SOURCE_DIR", &source),
+            ],
+        ));
         let mut shipped: Vec<String> = dx_testing::must(std::fs::read_dir(&source), &source)
             .map(|entry| {
                 dx_testing::must(entry, &source)
@@ -572,7 +586,7 @@ mod tests {
             harness.calls("bazel"),
             [
                 format!(
-                    "bazel run //tools/ci/fill_pins:fill_pins_bin -- v1.2.3{manifests} --pins {work}/pins.bzl --repo owner/repo"
+                    "bazel run //tools/ci/fill_pins:fill_pins_bin -- v1.2.3{manifests} --pins {work}/pins.bzl --repo owner/repo --platforms [\"linux_x86_64\"]"
                 ),
                 format!(
                     "bazel run //deploy/private/release:source_archive -- v1.2.3 abc {source} --pins {work}/pins.bzl"
@@ -853,6 +867,7 @@ mod tests {
                 &[
                     ("CELLS_SHA", ""),
                     ("CELLS_VERSION", ""),
+                    ("PLATFORMS", "[]"),
                     ("WORKFLOW_REF", ""),
                 ],
             );
@@ -966,6 +981,106 @@ mod tests {
         ] {
             assert_refused(&consumer(golint, driver, answer).1, reason);
         }
+    }
+
+    fn platforms(name: &str) -> Harness {
+        let harness = Harness::new(name)
+            .file(
+                "platforms/platforms.json",
+                r#"{"platforms":{"linux_x86_64":{"host":true},"wasm32":{},"macos_arm64":{"host":true},"windows_x86_64":{"host":true}}}"#,
+            )
+            .file("bin/keep", "");
+        std::os::unix::fs::symlink(dx_testing::env_file("DX_JQ"), harness.work().join("bin/jq"))
+            .expect("link jq");
+        harness
+    }
+
+    #[test]
+    fn the_release_platforms_are_the_hosts_less_the_excluded_ones() {
+        for (excluded, output) in [
+            (
+                "",
+                "platforms=[\"linux_x86_64\",\"macos_arm64\",\"windows_x86_64\"]\nglob={linux_x86_64,macos_arm64,windows_x86_64}\n",
+            ),
+            (
+                " macos_arm64 ",
+                "platforms=[\"linux_x86_64\",\"windows_x86_64\"]\nglob={linux_x86_64,windows_x86_64}\n",
+            ),
+            (
+                "macos_arm64,windows_x86_64",
+                "platforms=[\"linux_x86_64\"]\nglob=linux_x86_64\n",
+            ),
+        ] {
+            let harness = platforms("platforms");
+            dx_testing::assert_success(&harness.run(
+                "DX_RELEASE_PLATFORMS_SH",
+                &[("EXCLUDE_PLATFORMS", excluded)],
+            ));
+            assert_eq!(harness.read("output"), output, "{excluded:?}");
+        }
+        for (excluded, reason) in [
+            (
+                "macos",
+                "exclude_platforms names no release platform: macos",
+            ),
+            (
+                "wasm32",
+                "exclude_platforms names no release platform: wasm32",
+            ),
+            (
+                "linux_x86_64,macos_arm64,windows_x86_64",
+                "no platform is left to release",
+            ),
+        ] {
+            assert_refused(
+                &platforms("platforms").run(
+                    "DX_RELEASE_PLATFORMS_SH",
+                    &[("EXCLUDE_PLATFORMS", excluded)],
+                ),
+                reason,
+            );
+        }
+    }
+
+    #[test]
+    fn a_published_release_lists_the_platforms_it_ships_a_dx_archive_for() {
+        let published = |sums: &str| {
+            let harness = platforms("published").with(
+                "gh",
+                &format!(
+                    "*) mkdir -p \"$RUNNER_TEMP/published\"; printf '{sums}' > \"$RUNNER_TEMP/published/dx-sha256sums.txt\" ;;"
+                ),
+            );
+            let done = harness.run("DX_RELEASE_PLATFORMS_SH", &[("PUBLISHED_TAG", "v1.2.3")]);
+            (harness, done)
+        };
+        let (harness, done) = published(
+            "0  dx-linux-x86_64.tar.gz\\n0  dx-windows-x86_64.zip\\n0  dx-shim-macos-arm64\\n",
+        );
+        dx_testing::assert_success(&done);
+        assert_eq!(
+            harness.read("output"),
+            "platforms=[\"linux_x86_64\",\"windows_x86_64\"]\nglob={linux_x86_64,windows_x86_64}\n"
+        );
+        assert_refused(&published("").1, "no platform is left to release");
+    }
+
+    #[test]
+    fn the_release_matrix_keeps_only_the_cells_of_the_release_platforms() {
+        let harness = platforms("matrix").file(
+            "matrix.json",
+            r#"{"cells":[{"name":"dx-linux-x86_64"},{"name":"dx-macos-arm64"}]}"#,
+        );
+        let done = harness.run_args(
+            dx_testing::env_file("DX_RELEASE_CELLS_OF_SH"),
+            &["matrix.json"],
+            &[("PLATFORMS", r#"["linux_x86_64"]"#)],
+        );
+        dx_testing::assert_success(&done);
+        assert_eq!(
+            dx_testing::exit_codes::stdout(&done),
+            "{\n  \"cells\": [\n    {\n      \"name\": \"dx-linux-x86_64\"\n    }\n  ]\n}\n"
+        );
     }
 
     #[test]

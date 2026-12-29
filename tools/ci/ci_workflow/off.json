@@ -58,6 +58,34 @@
 		"stays_off": true
 	},
 	{
+		"off": "host choice",
+		"workflow": ".github/workflows/prebuilt-rebuild.yml",
+		"job": "prebuilt",
+		"reason": "A release run builds only the platforms that exclude_platforms keeps.",
+		"stays_off": true
+	},
+	{
+		"off": "host choice",
+		"workflow": ".github/workflows/release-cells.yml",
+		"job": "cell",
+		"reason": "A release run builds only the platforms that exclude_platforms keeps.",
+		"stays_off": true
+	},
+	{
+		"off": "host choice",
+		"workflow": ".github/workflows/release-consumer.yml",
+		"job": "consumer",
+		"reason": "A release run builds only the platforms that exclude_platforms keeps.",
+		"stays_off": true
+	},
+	{
+		"off": "host choice",
+		"workflow": ".github/workflows/release-tools.yml",
+		"job": "haskell",
+		"reason": "A release run builds only the platforms that exclude_platforms keeps.",
+		"stays_off": true
+	},
+	{
 		"off": "trigger",
 		"workflow": ".github/workflows/prebuilt-clean.yml",
 		"reason": "It deletes public releases, so a maintainer starts it and reads the list first.",

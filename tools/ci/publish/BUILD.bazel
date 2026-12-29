@@ -29,6 +29,8 @@ rust_test(
         "keep_bundles.sh",
         "list_assets.sh",
         "plan_attestation.sh",
+        "release_cells_of.sh",
+        "release_platforms.sh",
         "source_archive.sh",
         "upload_assets.sh",
         "verify_bundle.sh",
@@ -36,6 +38,7 @@ rust_test(
         "//.github:workflows/reusable-release.yml",
         "//cli/prebuilt:release_assets",
         "//cli/prebuilt:version_registry",
+        "@jq_toolchains//:resolved_toolchain",
     ],
     env = {
         "DX_ATTESTATION_SUBJECTS_SH": "$(rootpath attestation_subjects.sh)",
@@ -49,10 +52,13 @@ rust_test(
         "DX_CONSUMER_RUN_SH": "$(rootpath consumer_run.sh)",
         "DX_CONSUMER_VERIFY_SH": "$(rootpath consumer_verify.sh)",
         "DX_DRY_RUN_SH": "$(rootpath dry_run.sh)",
+        "DX_JQ": "$(rootpath @jq_toolchains//:resolved_toolchain)",
         "DX_KEEP_BUNDLES_SH": "$(rootpath keep_bundles.sh)",
         "DX_LIST_ASSETS_SH": "$(rootpath list_assets.sh)",
         "DX_PLAN_ATTESTATION_SH": "$(rootpath plan_attestation.sh)",
+        "DX_RELEASE_CELLS_OF_SH": "$(rootpath release_cells_of.sh)",
         "DX_RELEASE_ASSETS": "$(rootpath //cli/prebuilt:release_assets)",
+        "DX_RELEASE_PLATFORMS_SH": "$(rootpath release_platforms.sh)",
         "DX_SOURCE_ARCHIVE_SH": "$(rootpath source_archive.sh)",
         "DX_UPLOAD_ASSETS_SH": "$(rootpath upload_assets.sh)",
         "DX_VERIFY_BUNDLE_SH": "$(rootpath verify_bundle.sh)",
@@ -147,6 +153,7 @@ shell_binary(
 shell_binary(
     name = "dry_run_bin",
     srcs = ["dry_run.sh"],
+    data = [":release_cells_of_bin"],
 )
 
 shell_binary(
@@ -162,6 +169,16 @@ shell_binary(
 shell_binary(
     name = "plan_attestation_bin",
     srcs = ["plan_attestation.sh"],
+)
+
+shell_binary(
+    name = "release_cells_of_bin",
+    srcs = ["release_cells_of.sh"],
+)
+
+shell_binary(
+    name = "release_platforms_bin",
+    srcs = ["release_platforms.sh"],
 )
 
 shell_binary(

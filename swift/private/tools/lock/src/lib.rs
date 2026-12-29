@@ -9,6 +9,8 @@ use dx_lockfiles::package_resolved;
 use dx_semver::Version;
 use serde_json::{Map, Value, json};
 
+const RESOURCES: &str = "swift_resources";
+
 pub struct Swift<'a> {
     download: &'a dyn Download,
     manifest: String,
@@ -39,6 +41,7 @@ struct Described {
     pin: Pin,
     products: BTreeMap<String, Vec<String>>,
     settings: BTreeMap<String, Map<String, Value>>,
+    resources: BTreeMap<String, Map<String, Value>>,
     sha256: String,
     standards: [(&'static str, Value); 2],
     targets: BTreeMap<String, Value>,
@@ -169,15 +172,16 @@ impl<'a> Swift<'a> {
         let described = self
             .package_json(scratch, &package, &args)
             .map_err(failed)?;
-        let (products, mut targets) = library_targets(&described).map_err(failed)?;
+        let (products, targets) = library_targets(&described).map_err(failed)?;
         let root = std::fs::canonicalize(&package).map_err(|error| failed(error.to_string()))?;
-        for target in targets.values_mut() {
+        let mut recorded = BTreeMap::new();
+        for (name, target) in &targets {
             if target["module_type"] != "SwiftTarget" {
                 continue;
             }
             let fields = resources(target, &root).map_err(failed)?;
-            if let Some(target) = target.as_object_mut() {
-                target.extend(fields);
+            if !fields.is_empty() {
+                recorded.extend([(name.clone(), fields)]);
             }
         }
         let mut settings = target_settings(&dumped, &targets, &traits).map_err(failed)?;
@@ -193,6 +197,7 @@ impl<'a> Swift<'a> {
         Ok(Described {
             pin,
             products,
+            resources: recorded,
             settings,
             sha256,
             standards: [
@@ -1057,10 +1062,11 @@ pub fn library_targets(described: &Value) -> Result<LibraryTargets, String> {
 fn unchanged<'l>(old: &'l Lock, pin: &Pin) -> Option<&'l Package> {
     old.locked(&pin.identity, &pin.version, &pin.url)
         .filter(|package| {
-            package
-                .archives
-                .iter()
-                .all(|archive| archive.strip_prefix == pin.strip_prefix)
+            package.extra.contains_key(RESOURCES)
+                && package
+                    .archives
+                    .iter()
+                    .all(|archive| archive.strip_prefix == pin.strip_prefix)
         })
 }
 
@@ -1157,15 +1163,8 @@ fn target_json(
         "product_deps": product_deps,
         "srcs": srcs,
     });
-    if let Some(fields) = value.as_object_mut() {
-        for key in ["resources", "copied_resources"] {
-            if let Some(paths) = target.get(key) {
-                fields.extend([(key.to_owned(), paths.clone())]);
-            }
-        }
-        if let Some(settings) = settings {
-            fields.extend(settings.clone());
-        }
+    if let (Some(fields), Some(settings)) = (value.as_object_mut(), settings) {
+        fields.extend(settings.clone());
     }
     Ok((value, deps))
 }
@@ -1174,7 +1173,11 @@ fn package_of(entry: &Described, owners: &BTreeMap<&str, Vec<&str>>) -> Result<P
     let identity = &entry.pin.identity;
     let mut deps = Vec::new();
     let mut targets = Map::new();
+    let mut recorded = Map::new();
     for (name, target) in &entry.targets {
+        if let Some(fields) = entry.resources.get(name) {
+            recorded.extend([(name.clone(), Value::Object(fields.clone()))]);
+        }
         let (value, target_deps) = target_json(identity, target, entry.settings.get(name), owners)?;
         deps.extend(target_deps);
         targets.extend([(name.clone(), value)]);
@@ -1186,6 +1189,7 @@ fn package_of(entry: &Described, owners: &BTreeMap<&str, Vec<&str>>) -> Result<P
         .collect();
     let mut extra = BTreeMap::from([
         ("swift_products".to_owned(), json!(entry.products)),
+        (RESOURCES.to_owned(), Value::Object(recorded)),
         ("swift_targets".to_owned(), Value::Object(targets)),
     ]);
     extra.extend(

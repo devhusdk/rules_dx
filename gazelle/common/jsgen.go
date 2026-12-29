@@ -127,7 +127,18 @@ func ReadJSSources(args language.GenerateArgs, naming JSNaming, srcs []string, r
 			FailManifest(rep, err)
 			return nil
 		}
-		if test && !namedTestScript(src) {
+		accepted := false
+		if test && naming.Typed && !namedTestScript(src) {
+			setup, setupErr := NearestSpecSetup(args.Config, args.Rel)
+			if setupErr == nil {
+				accepted, setupErr = setup.acceptsSpec(args.Config, path.Join(args.Rel, src))
+			}
+			if setupErr != nil {
+				rep.Fail(InPackage(args.Rel), "%s: %s: %v", naming.Language, args.Rel, setupErr)
+				return nil
+			}
+		}
+		if test && !accepted && !namedTestScript(src) {
 			file := path.Join(args.Rel, src)
 			failTestName(rep, args.Config, args.Rel, naming.Language, file)
 			for _, compiled := range slices.Compact(compiledNames(file)) {
@@ -443,9 +454,13 @@ func (t *JSTests) leaveJest(existing *rule.Rule) bool {
 }
 
 func vitestRefs(refs []ImportRef) []ImportRef {
+	return WithOptionalRefs(refs, vitestPackages)
+}
+
+func WithOptionalRefs(refs []ImportRef, packages []string) []ImportRef {
 	out := slices.Clone(refs)
-	for _, name := range vitestPackages {
-		if !slices.ContainsFunc(refs, func(ref ImportRef) bool { return !ref.Relative && NpmPackageName(ref.Root) == name }) {
+	for _, name := range packages {
+		if !slices.ContainsFunc(out, func(ref ImportRef) bool { return !ref.Relative && NpmPackageName(ref.Root) == name }) {
 			out = append(out, ImportRef{Spec: name, Root: name, Optional: true})
 		}
 	}

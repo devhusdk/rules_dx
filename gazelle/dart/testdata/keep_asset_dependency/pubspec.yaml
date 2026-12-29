@@ -1,0 +1,9 @@
+---
+environment:
+  sdk: ^3.0.0
+name: user
+dependencies:
+  bundled:
+    path: bundled
+  flutter:
+    sdk: flutter

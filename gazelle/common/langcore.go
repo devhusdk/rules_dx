@@ -1443,7 +1443,7 @@ func undeclaredPackage(c *config.Config, dep label.Label) bool {
 func (g *buildGraph) unnamedDeps(r *rule.Rule, from label.Label, spec ResolveSpec) []string {
 	var kept []string
 	for _, dep := range dependedLabels(r, spec.Attr, from) {
-		if slices.Contains(spec.UnnamedKinds, g.kinds[dep]) || !spec.DerivesNativeDeps && slices.Contains(nativeKinds, g.kinds[dep]) {
+		if g.unnamed[inRepo(dep)] || slices.Contains(spec.UnnamedKinds, g.kinds[dep]) || !spec.DerivesNativeDeps && slices.Contains(nativeKinds, g.kinds[dep]) {
 			kept = append(kept, dep.Rel(from.Repo, from.Pkg).String())
 		}
 	}

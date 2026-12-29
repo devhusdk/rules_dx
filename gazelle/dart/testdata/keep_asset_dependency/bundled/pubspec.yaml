@@ -1,0 +1,10 @@
+---
+environment:
+  sdk: ^3.0.0
+name: bundled
+dependencies:
+  flutter:
+    sdk: flutter
+flutter:
+  assets:
+    - assets/data.txt

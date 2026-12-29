@@ -6,7 +6,7 @@ load(":providers.bzl", "OCamlDepsInfo")
 
 visibility(["//ocaml/private"])
 
-DEPS_ORDER = "postorder"
+_DEPS_ORDER = "postorder"
 
 LINKED_PROVIDERS = [[OCamlDepsInfo], [CcInfo], [CcSharedLibraryInfo]]
 
@@ -22,7 +22,7 @@ _DEPS_FIELDS = [
 
 def deps_depset(direct = [], transitive = []):
     """Returns a depset in the order OCaml link lines need: every dependency before its dependents."""
-    return depset(direct, order = DEPS_ORDER, transitive = transitive)
+    return depset(direct, order = _DEPS_ORDER, transitive = transitive)
 
 def merge_deps(targets):
     """Returns the depsets, runfiles and CcInfo lists of the targets, in their order."""
@@ -30,8 +30,8 @@ def merge_deps(targets):
     runfiles = []
     ccinfos = []
     for target in targets:
+        runfiles.append(target[DefaultInfo].default_runfiles)
         if OCamlDepsInfo in target:
-            runfiles.append(target[DefaultInfo].default_runfiles)
             for field in _DEPS_FIELDS:
                 lists[field].append(getattr(target[OCamlDepsInfo], field))
         if CcSharedLibraryInfo in target:

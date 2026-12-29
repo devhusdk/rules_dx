@@ -96,8 +96,10 @@ func ParseAndroidManifest(content []byte) (AndroidManifest, error) {
 }
 
 const (
-	AndroidPlatform = "@platforms//os:android"
-	AnyPlatform     = "//conditions:default"
+	OSConstraint         = "@platforms//os:"
+	AndroidPlatform      = OSConstraint + "android"
+	AnyPlatform          = "//conditions:default"
+	IncompatiblePlatform = "@platforms//:incompatible"
 )
 
 func GeneratedAndroidAttr(attr string, value build.Expr) bool {

@@ -1616,3 +1616,46 @@ fn network_env_skips_entries_that_are_not_unicode() {
         [("HTTPS_PROXY".to_owned(), "http://proxy:3128".to_owned())]
     );
 }
+
+#[test]
+fn a_cache_disk_under_the_free_floor_names_the_flag_in_one_notice() {
+    let floor = FreeFloor {
+        bytes: 5u64 << 30u32,
+        dirs: vec![PathBuf::from("/repos")],
+        option: "--repo_contents_cache_gc_min_free_space=5G".to_owned(),
+    };
+    for output in [OutputMode::Text { quiet: false }, OutputMode::Json] {
+        let runner = disk_runner(0, Some(1 << 20i32));
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        warn_low_disk_below(
+            output,
+            &mut out,
+            &mut err,
+            &runner,
+            Path::new("/ws"),
+            &["bazel".to_owned(), "build".to_owned()],
+            Some(&floor),
+        )
+        .expect("warn");
+        let message = "1.0 MiB free at /repos, below --repo_contents_cache_gc_min_free_space=5G, \
+                       so Bazel deletes cached downloads and repositories; \
+                       free disk space with `dx clean --disk --apply`";
+        assert_eq!(
+            String::from_utf8(err).expect("utf8"),
+            format!("dx: disk_low: {message}\n")
+        );
+        let events: Vec<serde_json::Value> = String::from_utf8(out)
+            .expect("utf8")
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("NDJSON"))
+            .collect();
+        if output == OutputMode::Json {
+            assert_eq!(events.len(), 1);
+            assert_eq!(events[0]["event"], "notice");
+            assert_eq!(events[0]["code"], "disk_low");
+            assert_eq!(events[0]["message"], message);
+        } else {
+            assert_eq!(events, Vec::<serde_json::Value>::new());
+        }
+    }
+}

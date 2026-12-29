@@ -1,16 +1,16 @@
-use crate::{Ctx, Gate, Needs, Plugin, link};
+use crate::{Ctx, Gate, Needs, Plugin, eslint, link};
 use dx_error::DxError;
 use dx_families::{BIOME, NODE, RUFF, SHELLCHECK};
 
 const CC: &[&str] = &["cc", "cuda", "qt"];
 
-const fn selected(tool: &'static str) -> Needs {
-    Needs::Bin(Gate::Selected(tool))
+const fn linting(id: &'static str, languages: &'static [&'static str]) -> Needs {
+    Needs::Bin(Gate::Tool { id, languages })
 }
 
 pub(crate) const BIOME_PLUGIN: Plugin = Plugin {
     name: "biome",
-    needs: selected("biome"),
+    needs: linting("biome", &["javascript", "typescript"]),
     commands: &[],
     targets: &[BIOME],
     outputs: &["biome"],
@@ -28,7 +28,7 @@ pub(crate) const CLANGD_PLUGIN: Plugin = Plugin {
 
 pub(crate) const NODE_PLUGIN: Plugin = Plugin {
     name: "node",
-    needs: selected("eslint"),
+    needs: linting("eslint", eslint::LANGUAGES),
     commands: &[],
     targets: &[NODE],
     outputs: &["node"],
@@ -37,7 +37,7 @@ pub(crate) const NODE_PLUGIN: Plugin = Plugin {
 
 pub(crate) const RUFF_PLUGIN: Plugin = Plugin {
     name: "ruff",
-    needs: selected("ruff"),
+    needs: linting("ruff", &["python"]),
     commands: &[],
     targets: &[RUFF],
     outputs: &["ruff"],
@@ -46,7 +46,7 @@ pub(crate) const RUFF_PLUGIN: Plugin = Plugin {
 
 pub(crate) const SHELLCHECK_PLUGIN: Plugin = Plugin {
     name: "shellcheck",
-    needs: selected("shellcheck"),
+    needs: Needs::Bin(Gate::Selected("shellcheck")),
     commands: &[],
     targets: &[SHELLCHECK],
     outputs: &["shellcheck"],

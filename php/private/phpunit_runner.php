@@ -308,6 +308,28 @@ function writableLaravel(array $argv): void
     }
 }
 
+/** @param list<string> $files */
+function laravelBasePath(array $files): void
+{
+    if (!class_exists("Illuminate\\Foundation\\Application")) {
+        return;
+    }
+    foreach ($files as $file) {
+        $dir = dirname($file);
+        while (
+            !is_file($dir . "/bootstrap/app.php") &&
+            dirname($dir) !== $dir
+        ) {
+            $dir = dirname($dir);
+        }
+        if (is_file($dir . "/bootstrap/app.php")) {
+            setDefault("APP_BASE_PATH", (string) realpath($dir));
+
+            return;
+        }
+    }
+}
+
 function writableSymfony(): void
 {
     if (!class_exists("Symfony\\Bundle\\FrameworkBundle\\FrameworkBundle")) {
@@ -367,6 +389,7 @@ if (!$pest) {
     loadOwnClassesByTheirRealPaths($loader);
 }
 writableLaravel($argv);
+laravelBasePath(testFiles($argv));
 writableSymfony();
 
 $version = Version::id();

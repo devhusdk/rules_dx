@@ -281,6 +281,28 @@ def _mixed_checks():
         ),
     ]
 
+_RESOURCES = build_file(_package("res", {"Data": ["Data"], "Plain": ["Plain"]}, {
+    "Data": _target("Data") | {"copied_resources": ["Sources/Data/Kept"], "resources": ["Sources/Data/a.txt"]},
+    "Plain": _target("Plain"),
+}))
+
+def _resource_checks():
+    targets = build_targets(_RESOURCES)
+    return [
+        expect_equal(
+            "a Swift target takes the resources of the lock, and globs what it copies",
+            [_attrs(targets[name], ["resources", "copied_resources"]) for name in ["Data", "Plain"]],
+            [
+                struct(
+                    kind = "swift_package_library",
+                    resources = _call("+", ["Sources/Data/a.txt"], _call("glob", ["Sources/Data/Kept", "Sources/Data/Kept/**"], allow_empty = True)),
+                    copied_resources = ["Sources/Data/Kept"],
+                ),
+                struct(kind = "swift_package_library", resources = None, copied_resources = None),
+            ],
+        ),
+    ]
+
 def _checks():
     c_targets = build_targets(build_file(_C_PACKAGE))
     targets = build_targets(build_file(_PACKAGE))
@@ -367,4 +389,4 @@ def _checks():
         expect_equal("a product with several targets is a group", _attrs(c_targets["Multi"], ["deps"]), struct(kind = "swift_library_group", deps = [":Wrap", ":Extra"])),
     ]
 
-swift_hub_tests = load_tests(_checks, _c_path_checks, _lock_checks, _mixed_checks)
+swift_hub_tests = load_tests(_checks, _c_path_checks, _lock_checks, _mixed_checks, _resource_checks)

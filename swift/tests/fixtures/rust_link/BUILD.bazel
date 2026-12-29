@@ -7,6 +7,8 @@ package(default_testonly = True)
 swift_library(
     name = "add",
     srcs = ["add.swift"],
+    # Why: the LLVM 21 in Swift writes 64-byte profile records and the LLVM 23 in rustc writes 72-byte ones, and llvm-profdata cannot read a file that holds both, so only the Rust side is instrumented.
+    features = ["-swift.coverage"],
     module_name = "Add",
     target_compatible_with = ["@platforms//os:windows"],
 )

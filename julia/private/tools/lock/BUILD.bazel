@@ -39,7 +39,7 @@ dx_subcommand(
 rust_test(
     name = "resolve_test",
     size = "medium",
-    srcs = ["resolve_test.rs"],
+    srcs = ["tests/resolve_test.rs"],
     data = [
         "lock.jl",
         "//julia/private/runtime:julia_runtime_files",

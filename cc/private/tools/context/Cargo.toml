@@ -23,4 +23,4 @@ thiserror = "2"
 
 [[test]]
 name = "binaries_test"
-path = "binaries_test.rs"
+path = "tests/binaries_test.rs"

@@ -41,7 +41,7 @@ filegroup(
 
 rust_test(
     name = "input_validation_test",
-    srcs = ["input_validation_test.rs"],
+    srcs = ["tests/input_validation_test.rs"],
     data = [
         "//.github:actionlint.yaml",
         "//.github:workflows",
@@ -63,7 +63,7 @@ rust_test(
 
 rust_test(
     name = "evidence_workflow_test",
-    srcs = ["evidence_workflow_test.rs"],
+    srcs = ["tests/evidence_workflow_test.rs"],
     data = [
         "//.github:workflows/evidence.yml",
     ],
@@ -165,7 +165,7 @@ E2E_CONSUMER_DEPS = [
 rust_library(
     name = "e2e_consumer_test_crate",
     testonly = True,
-    srcs = ["e2e_consumer_test.rs"],
+    srcs = ["tests/e2e_consumer/mod.rs"],
 )
 
 nested_bazel_test(
@@ -281,9 +281,9 @@ nested_bazel_test(
 
 rust_test(
     name = "workflow_step_test",
-    srcs = ["workflow_step_test.rs"],
+    srcs = ["tests/workflow_step_test.rs"],
     crate_name = "workflow_step_test",
-    crate_root = "workflow_step_test.rs",
+    crate_root = "tests/workflow_step_test.rs",
     data = [
         "//.github:workflows/reusable-docs.yml",
     ],
@@ -297,9 +297,9 @@ rust_test(
 
 nested_bazel_test(
     name = "consumer_checks_step_test",
-    srcs = ["consumer_checks_step_test.rs"],
+    srcs = ["tests/consumer_checks_step_test.rs"],
     crate_name = "consumer_checks_step_test",
-    crate_root = "consumer_checks_step_test.rs",
+    crate_root = "tests/consumer_checks_step_test.rs",
     data = ["//.github:workflows/reusable-consumer.yml"],
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
@@ -313,9 +313,9 @@ nested_bazel_test(
 
 nested_bazel_test(
     name = "private_bzl_visibility_test",
-    srcs = ["private_bzl_visibility_test.rs"],
+    srcs = ["tests/private_bzl_visibility_test.rs"],
     crate_name = "private_bzl_visibility_test",
-    crate_root = "private_bzl_visibility_test.rs",
+    crate_root = "tests/private_bzl_visibility_test.rs",
     data = [
         "//tools/testing/consumer:guard_placeholder",
         "//tools/testing/consumer:member_module_srcs",
@@ -350,7 +350,7 @@ genquery(
 
 rust_test(
     name = "release_archive_test",
-    srcs = ["release_archive_test.rs"],
+    srcs = ["tests/release_archive_test.rs"],
     data = [
         ":release_archive_targets",
         "//:MODULE.bazel",
@@ -365,7 +365,7 @@ rust_test(
 
 rust_test(
     name = "docs_scope_test",
-    srcs = ["docs_scope_test.rs"],
+    srcs = ["tests/docs_scope_test.rs"],
     data = [
         "//tools/ci/docs_scope:docs_scope_bin",
         "//tools/testing/stub_tool",
@@ -414,7 +414,7 @@ CARGO_DENY_ENV = CARGO_LOCKS_ENV | {
 
 rust_test(
     name = "cargo_locks_test",
-    srcs = ["cargo_locks_test.rs"],
+    srcs = ["tests/cargo_locks_test.rs"],
     data = CARGO_LOCKS + ["@dx_test_tags_sources//:all_paths.json"],
     env = CARGO_LOCKS_ENV | {
         "DX_ALL_PATHS_JSON": "$(rootpath @dx_test_tags_sources//:all_paths.json)",
@@ -427,7 +427,7 @@ rust_test(
 
 rust_test(
     name = "dependency_locks_test",
-    srcs = ["dependency_locks_test.rs"],
+    srcs = ["tests/dependency_locks_test.rs"],
     data = [
         "@dx_test_tags_sources//:all_paths.json",
         "@dx_test_tags_sources//:files.json",
@@ -446,7 +446,7 @@ rust_test(
 
 rust_test(
     name = "cargo_deny_test",
-    srcs = ["cargo_deny_test.rs"],
+    srcs = ["tests/cargo_deny_test.rs"],
     data = CARGO_DENY_DATA,
     env = CARGO_DENY_ENV,
     deps = [
@@ -474,7 +474,7 @@ rust_test(
 
 rust_test(
     name = "actionlint_test",
-    srcs = ["actionlint_test.rs"],
+    srcs = ["tests/actionlint_test.rs"],
     data = [
         ":actionlint_fixtures",
         "//.github:actionlint.yaml",
@@ -511,7 +511,7 @@ rust_test(
 
 rust_test(
     name = "clean_tree_test",
-    srcs = ["clean_tree_test.rs"],
+    srcs = ["tests/clean_tree_test.rs"],
     data = [
         "//.github:actions/assert-clean-tree/clean.cjs",
         "//core/env:node",
@@ -529,7 +529,7 @@ rust_test(
 
 rust_test(
     name = "secret_flags_test",
-    srcs = ["secret_flags_test.rs"],
+    srcs = ["tests/secret_flags_test.rs"],
     data = [
         "//.github:actions/assert-no-secret/scan.cjs",
         "//.github:actions/remote-cache-helper/helper.cjs",
@@ -552,7 +552,7 @@ rust_test(
 
 rust_test(
     name = "setup_bazel_scripts_test",
-    srcs = ["setup_bazel_scripts_test.rs"],
+    srcs = ["tests/setup_bazel_scripts_test.rs"],
     data = [
         "//.github:actions/free-disk-report/report.sh",
         "//.github:actions/ios-simulator/create.sh",
@@ -577,7 +577,7 @@ rust_test(
 
 rust_test(
     name = "setup_bazel_startup_test",
-    srcs = ["setup_bazel_startup_test.rs"],
+    srcs = ["tests/setup_bazel_startup_test.rs"],
     data = [
         "//.github:actions",
         "//.github:actions/setup-bazel/roots.sh",
@@ -600,7 +600,7 @@ rust_test(
 
 rust_test(
     name = "memory_budget_test",
-    srcs = ["memory_budget_test.rs"],
+    srcs = ["tests/memory_budget_test.rs"],
     data = ["memory_budget.sh"],
     env = {"DX_MEMORY_BUDGET_SH": "$(rootpath memory_budget.sh)"},
     target_compatible_with = ["@platforms//os:linux"],
@@ -612,7 +612,7 @@ rust_test(
 
 rust_test(
     name = "setup_bazel_windows_test",
-    srcs = ["setup_bazel_windows_test.rs"],
+    srcs = ["tests/setup_bazel_windows_test.rs"],
     data = ["//.github:actions/setup-bazel/windows.sh"],
     env = {"DX_SETUP_WINDOWS_SH": "$(rootpath //.github:actions/setup-bazel/windows.sh)"},
     target_compatible_with = ["@platforms//os:linux"],
@@ -624,7 +624,7 @@ rust_test(
 
 rust_test(
     name = "crate_platform_pins_test",
-    srcs = ["crate_platform_pins_test.rs"],
+    srcs = ["tests/crate_platform_pins_test.rs"],
     data = ["//:MODULE.bazel"],
     deps = [
         "//cli/module_bazel:dx_module_bazel",
@@ -635,7 +635,7 @@ rust_test(
 
 rust_test(
     name = "config_consistency_test",
-    srcs = ["config_consistency_test.rs"],
+    srcs = ["tests/config_consistency_test.rs"],
     data = [
         "root_flags.json",
         "//:.bazelrc",
@@ -681,7 +681,7 @@ rust_test(
 
 rust_test(
     name = "release_assets_test",
-    srcs = ["release_assets_test.rs"],
+    srcs = ["tests/release_assets_test.rs"],
     data = [
         "//:MODULE.bazel",
         "//cli/prebuilt:pins.bzl",
@@ -695,7 +695,7 @@ rust_test(
 
 rust_test(
     name = "tool_policy_test",
-    srcs = ["tool_policy_test.rs"],
+    srcs = ["tests/tool_policy_test.rs"],
     data = [
         "tool_policy.json",
         "@dx_test_tags_sources//:files.json",
@@ -718,7 +718,7 @@ module_srcs(name = "module_srcs")
 
 rust_test(
     name = "check_forwarding_test",
-    srcs = ["check_forwarding_test.rs"],
+    srcs = ["tests/check_forwarding_test.rs"],
     data = [
         "check.sh",
         "disk_watch.sh",
@@ -747,7 +747,7 @@ rust_test(
 
 rust_test(
     name = "ci_layout_test",
-    srcs = ["ci_layout_test.rs"],
+    srcs = ["tests/ci_layout_test.rs"],
     data = [
         "//.github:rulesets/main.json",
         "//.github:workflows",
@@ -768,7 +768,7 @@ rust_test(
 
 rust_test(
     name = "check_flags_test",
-    srcs = ["check_flags_test.rs"],
+    srcs = ["tests/check_flags_test.rs"],
     data = [
         "check.sh",
         "disk_watch.sh",
@@ -792,7 +792,7 @@ rust_test(
 
 rust_test(
     name = "disk_watch_test",
-    srcs = ["disk_watch_test.rs"],
+    srcs = ["tests/disk_watch_test.rs"],
     data = [
         "disk_watch.sh",
         "//tools/testing/process_probe",

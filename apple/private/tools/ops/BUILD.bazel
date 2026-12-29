@@ -105,7 +105,7 @@ rust_library(
 
 rust_test(
     name = "interrupt_test",
-    srcs = ["interrupt_test.rs"],
+    srcs = ["tests/interrupt_test.rs"],
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":ops",
@@ -115,7 +115,7 @@ rust_test(
 
 rust_test(
     name = "app_check_test",
-    srcs = ["app_check_test.rs"],
+    srcs = ["tests/app_check_test.rs"],
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
@@ -129,7 +129,7 @@ rust_test(
 
 rust_test(
     name = "codesign_test",
-    srcs = ["codesign_test.rs"],
+    srcs = ["tests/codesign_test.rs"],
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
@@ -141,7 +141,7 @@ rust_test(
 
 rust_test(
     name = "export_test",
-    srcs = ["export_test.rs"],
+    srcs = ["tests/export_test.rs"],
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
@@ -155,7 +155,7 @@ rust_test(
 
 rust_test(
     name = "library_check_test",
-    srcs = ["library_check_test.rs"],
+    srcs = ["tests/library_check_test.rs"],
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
@@ -166,7 +166,7 @@ rust_test(
 
 rust_test(
     name = "notarize_test",
-    srcs = ["notarize_test.rs"],
+    srcs = ["tests/notarize_test.rs"],
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
@@ -178,7 +178,7 @@ rust_test(
 
 rust_test(
     name = "run_macos_test",
-    srcs = ["run_macos_test.rs"],
+    srcs = ["tests/run_macos_test.rs"],
     data = ["//tools/testing/process_probe"],
     env = {"DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)"},
     target_compatible_with = except_on(["@platforms//os:windows"]),
@@ -192,7 +192,7 @@ rust_test(
 
 rust_test(
     name = "simctl_test",
-    srcs = ["simctl_test.rs"],
+    srcs = ["tests/simctl_test.rs"],
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
@@ -205,7 +205,7 @@ rust_test(
 
 rust_test(
     name = "simulator_enter_test",
-    srcs = ["simulator_enter_test.rs"],
+    srcs = ["tests/simulator_enter_test.rs"],
     data = [
         "//apple/private/tools/simulator_enter",
         "//tools/testing/process_probe",
@@ -223,7 +223,7 @@ rust_test(
 
 rust_test(
     name = "spawn_test",
-    srcs = ["spawn_test.rs"],
+    srcs = ["tests/spawn_test.rs"],
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
@@ -234,7 +234,7 @@ rust_test(
 
 rust_test(
     name = "swift_test",
-    srcs = ["swift_test.rs"],
+    srcs = ["tests/swift_test.rs"],
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
@@ -244,7 +244,7 @@ rust_test(
 
 rust_test(
     name = "test_sim_test",
-    srcs = ["test_sim_test.rs"],
+    srcs = ["tests/test_sim_test.rs"],
     data = ["//tools/testing/process_probe"],
     env = {"DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)"},
     target_compatible_with = except_on(["@platforms//os:windows"]),
@@ -258,7 +258,7 @@ rust_test(
 
 rust_test(
     name = "xcode_test",
-    srcs = ["xcode_test.rs"],
+    srcs = ["tests/xcode_test.rs"],
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
@@ -269,7 +269,7 @@ rust_test(
 
 rust_test(
     name = "xcframework_check_test",
-    srcs = ["xcframework_check_test.rs"],
+    srcs = ["tests/xcframework_check_test.rs"],
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",

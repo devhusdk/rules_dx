@@ -14,7 +14,7 @@ filegroup(
 
 rust_test(
     name = "extract_test",
-    srcs = ["extract_test.rs"],
+    srcs = ["//tools/docs/go/tests:extract_test.rs"],
     data = [
         ":fixture_godoc_json",
         "//tools/docs/go/fixture:money.docs",

@@ -86,10 +86,74 @@ func TestPackageTestOwners(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			files := make(map[string]string, len(c.files))
 			for file, content := range c.files {
-				files["crates/demo/"+file] = content
+				files["tests/demo/"+file] = content
 			}
-			if got := testRoots(generateExisting(t, files, c.existing)); !slices.Equal(got, c.want) {
-				t.Errorf("tests = %v, want %v", got, c.want)
+			args := fixture.Args(t, "tests/demo", files, nil)
+			if c.existing != nil {
+				file := rule.EmptyFile(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel)
+				for _, r := range c.existing {
+					r.Insert(file)
+				}
+				file.Sync()
+				args.File = file
+			}
+			l := &rustLang{}
+			if got := testRoots(l.GenerateRules(withSubdirs(args))); len(l.errors) != 0 || !slices.Equal(got, c.want) {
+				t.Errorf("tests = %v, want %v (errors %v)", got, c.want, l.errors)
+			}
+		})
+	}
+}
+
+func TestIntegrationTestsLiveInATestsDirectory(t *testing.T) {
+	const body = "#[test]\nfn t() {}\n"
+	manifest := func(path string) string {
+		return "[package]\nname = \"demo\"\nedition = \"2024\"\n[lib]\npath = \"src/lib.rs\"\n[[test]]\nname = \"a_test\"\npath = \"" + path + "\"\n"
+	}
+	for name, c := range map[string]struct {
+		files   map[string]string
+		build   string
+		failure string
+	}{
+		"the test of a binary's own root": {
+			files: map[string]string{"tool.rs": body},
+			build: "rust_binary(name = \"tool\", srcs = [\"tool.rs\"])\nrust_test(name = \"tool_test\", srcs = [\"tool.rs\"], crate_root = \"tool.rs\")\n",
+		},
+		"a hand-written test beside the library": {
+			files:   map[string]string{"src/lib.rs": "", "b_test.rs": body},
+			build:   "rust_test(name = \"other\", srcs = [\"b_test.rs\"])\n",
+			failure: "git mv demo/b_test.rs demo/tests/b_test.rs",
+		},
+		"a file beside the library": {
+			files:   map[string]string{"src/lib.rs": "", "a_test.rs": body},
+			failure: "git mv demo/a_test.rs demo/tests/a_test.rs",
+		},
+		"a Cargo target outside tests": {
+			files:   map[string]string{"Cargo.toml": manifest("a_test.rs"), "src/lib.rs": "", "a_test.rs": body},
+			failure: "git mv demo/a_test.rs demo/tests/a_test.rs",
+		},
+		"a file in tests":          {files: map[string]string{"src/lib.rs": "", "tests/a.rs": body}},
+		"a Cargo target in tests":  {files: map[string]string{"Cargo.toml": manifest("tests/a.rs"), "src/lib.rs": "", "tests/a.rs": body}},
+		"a module of the library":  {files: map[string]string{"src/lib.rs": "#[cfg(test)]\n#[path = \"../a_test.rs\"]\nmod tests;\n", "a_test.rs": body}},
+		"a file without any tests": {files: map[string]string{"src/lib.rs": "", "a_test.rs": "pub fn helper() {}\n"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := make(map[string]string, len(c.files))
+			for file, content := range c.files {
+				files["demo/"+file] = content
+			}
+			args := fixture.Args(t, "demo", files, nil)
+			if c.build != "" {
+				file, err := rule.LoadData("BUILD.bazel", "demo", []byte(c.build))
+				if err != nil {
+					t.Fatal(err)
+				}
+				args.File = file
+			}
+			l := &rustLang{}
+			l.GenerateRules(withSubdirs(args))
+			if c.failure == "" && len(l.errors) != 0 || c.failure != "" && (len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, c.failure)) {
+				t.Errorf("errors = %v, want %q", l.errors, c.failure)
 			}
 		})
 	}
@@ -140,6 +204,13 @@ func TestPackageTestsOfHandWrittenCrates(t *testing.T) {
 			build: "rust_library(name = \"shared\", testonly = True, srcs = [\"foo_test.rs\"])\nrust_test(name = \"foo\", srcs = [\"foo_test.rs\"])",
 			want:  []string{"foo=foo_test.rs"},
 		},
+		"a testonly library rooted in the tests directory": {
+			files: map[string]string{"src/lib.rs": "", "tests/shared.rs": "#[test]\nfn t() {}\n"}, build: `rust_library(name = "shared", testonly = True, srcs = ["tests/shared.rs"])`,
+		},
+		"a testonly library rooted in the tests directory of a Cargo package": {
+			files: map[string]string{"Cargo.toml": "[package]\nname = \"demo\"\nedition = \"2024\"\n", "src/lib.rs": "", "tests/shared.rs": "#[test]\nfn t() {}\n"},
+			build: `rust_library(name = "shared", testonly = True, srcs = ["tests/shared.rs"])`,
+		},
 		"a testonly library with another root": {
 			files: map[string]string{"helpers.rs": "", "foo_test.rs": "#[test]\nfn t() {}\n"},
 			build: `rust_library(name = "helpers", testonly = True, srcs = ["foo_test.rs", "helpers.rs"], crate_root = "helpers.rs")`,
@@ -157,9 +228,9 @@ func TestPackageTestsOfHandWrittenCrates(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			files := make(map[string]string, len(c.files))
 			for file, content := range c.files {
-				files["demo/"+file] = content
+				files["tests/demo/"+file] = content
 			}
-			args := fixture.Args(t, "demo", files, nil)
+			args := fixture.Args(t, "tests/demo", files, nil)
 			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(c.build))
 			if err != nil {
 				t.Fatal(err)
@@ -185,7 +256,7 @@ func TestDirectoriesOfAnotherPackageGetNoTests(t *testing.T) {
 		"modules of an inline module":      {rel: "demo/parts", files: map[string]string{"demo/a_test.rs": "mod parts { mod deep_test; }\n", "demo/parts/deep_test.rs": "#[test]\nfn t() {}\n"}},
 		"a module named by its path":       {rel: "demo/parts", files: map[string]string{"demo/a_test.rs": "#[path = \"parts/deep_test.rs\"]\nmod deep;\n", "demo/parts/deep_test.rs": "#[test]\nfn t() {}\n"}},
 		"a directory beside a file of that name": {
-			rel: "demo/parts", files: map[string]string{"demo/parts.rs": "", "demo/parts/deep_test.rs": "#[test]\nfn t() {}\n"}, want: []string{"deep_test=demo/parts/deep_test.rs"},
+			rel: "tests/demo/parts", files: map[string]string{"tests/demo/parts.rs": "", "tests/demo/parts/deep_test.rs": "#[test]\nfn t() {}\n"}, want: []string{"deep_test=tests/demo/parts/deep_test.rs"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

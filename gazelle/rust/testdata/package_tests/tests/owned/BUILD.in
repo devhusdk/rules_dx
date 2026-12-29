@@ -1,0 +1,6 @@
+load("//tests/checks:defs.bzl", "wrapper_test")
+
+wrapper_test(
+    name = "case",
+    srcs = ["cases/case_test.rs"],
+)

@@ -248,7 +248,7 @@ func lostItsCrate(args language.GenerateArgs, r *rule.Rule) bool {
 		if crate.Kind() != libraryKind && crate.Kind() != binaryKind || r.Kind() != testKind {
 			continue
 		}
-		wraps := r.AttrString("crate") == ":"+crate.Name()
+		wraps := common.IsSiblingLabel(args.Config, args.Rel, r.AttrString("crate"), crate.Name())
 		if wraps {
 			sources = append(sources, effectiveCrateRoot(crate))
 		}

@@ -261,7 +261,7 @@ def _include_copts(name):
     directory = "/".join(parts) if len(parts) > 0 else "."
     return _pic_copts() + ["-I" + directory, "-I$(BINDIR)/" + directory, "-I$(BINDIR)/" + directory + "/" + QT_GENERATED + "/" + name]
 
-def _generate(name, qt, deps, srcs, hdrs, moc_hdrs, moc_srcs, forms, copts, defines, resources, resource_prefix, translations, qml_srcs, uri, qml_depends, version, tags, testonly, target_compatible_with):
+def _generate(name, qt, deps, srcs, hdrs, moc_hdrs, moc_srcs, forms, copts, defines, includes, resources, resource_prefix, translations, qml_srcs, uri, qml_depends, version, tags, testonly, target_compatible_with):
     uses_qml = uri != None
     _qt_generate(
         name = name + "_qt",
@@ -271,6 +271,7 @@ def _generate(name, qt, deps, srcs, hdrs, moc_hdrs, moc_srcs, forms, copts, defi
         copts = copts,
         defines = defines,
         forms = forms,
+        includes = includes,
         lrelease = qt + "//:lrelease" if translations else None,
         metatypes = [qt + "//:metatypes"] if uses_qml else [],
         moc = qt + "//:moc",
@@ -345,7 +346,7 @@ def _library(name, srcs, hdrs, moc_hdrs, moc_srcs, forms, resources, resource_pr
     testonly = kwargs.get("testonly", None)
     compatible = kwargs.get("target_compatible_with", None)
     upstream_linkopts = kwargs.pop("linkopts", [])
-    _generate(name, qt, effective_deps, srcs, hdrs, moc_hdrs, moc_srcs, forms, copts + _include_copts(name), kwargs.get("defines", []) + kwargs.get("local_defines", []), resources, resource_prefix, translations, qml_srcs, uri, qml_depends, version, tags, testonly, compatible)
+    _generate(name, qt, effective_deps, srcs, hdrs, moc_hdrs, moc_srcs, forms, copts + _include_copts(name), kwargs.get("defines", []) + kwargs.get("local_defines", []), kwargs.get("includes", []), resources, resource_prefix, translations, qml_srcs, uri, qml_depends, version, tags, testonly, compatible)
     _cc_library(
         name = name + "_upstream",
         srcs = srcs + [":" + name + "_qt_srcs"],
@@ -454,7 +455,7 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, moc_srcs, forms, resource
     effective_deps = _qt_deps(qt, deps, modules, forms)
     test = rule_kind == "test"
     tags = kwargs.get("tags", None)
-    _generate(name, qt, effective_deps, srcs, hdrs, moc_hdrs, moc_srcs, forms, copts + _include_copts(name), kwargs.get("defines", []) + kwargs.get("local_defines", []), resources, resource_prefix, translations, [], None, [], "1.0", tags, True if test else kwargs.get("testonly", None), kwargs.get("target_compatible_with", None))
+    _generate(name, qt, effective_deps, srcs, hdrs, moc_hdrs, moc_srcs, forms, copts + _include_copts(name), kwargs.get("defines", []) + kwargs.get("local_defines", []), kwargs.get("includes", []), resources, resource_prefix, translations, [], None, [], "1.0", tags, True if test else kwargs.get("testonly", None), kwargs.get("target_compatible_with", None))
     upstream_kwargs = dict(kwargs)
     _system_headers(upstream_kwargs)
     upstream_kwargs.setdefault("linkstatic", on_windows(True, False))

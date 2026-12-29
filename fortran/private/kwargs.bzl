@@ -26,9 +26,12 @@ STRICT_COPTS = [
 WARNINGS_AS_ERRORS_COPTS = ["-Werror"]
 
 def fortran_strict_copts(kwargs):
-    """Returns kwargs without warnings_as_errors and with the strict copts ahead of the user's copts, so a user flag overrides one."""
+    """Returns kwargs without warnings_as_errors, with local_defines in defines and with the strict copts ahead of the user's copts, so a user flag overrides one."""
     out, warning_flags = dx_warnings_as_errors(kwargs, WARNINGS_AS_ERRORS_COPTS)
     out["copts"] = STRICT_COPTS + warning_flags + (out.get("copts") or [])
+    local_defines = out.pop("local_defines", None)
+    if local_defines:
+        out["defines"] = (out.get("defines") or []) + local_defines
     return out
 
 def fortran_package_kwargs(kwargs):

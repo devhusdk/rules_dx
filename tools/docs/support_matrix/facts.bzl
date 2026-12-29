@@ -13,7 +13,7 @@ load(":languages.bzl", "BENCH", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "
 
 visibility("private")
 
-_ROW_KEYS = ["compiler", "families", "name", "section", "title", "workflows"]
+_ROW_KEYS = ["compiler", "families", "name", "section", "title"]
 
 def _doc(name):
     if name not in DOC_TOOLS:
@@ -107,13 +107,9 @@ def support_matrix_facts_dict():
         for family in row.get("families", [row["name"]]):
             if family not in quality:
                 fail("support matrix: row " + row["name"] + " names unknown quality family " + family)
-        if row["section"] == "formats":
-            if row.get("workflows", []):
-                fail("support matrix: format row " + row["name"] + " sets workflows")
         if row["section"] == "compilers":
-            for key in ["families", "workflows"]:
-                if row.get(key, []):
-                    fail("support matrix: compiler row " + row["name"] + " sets " + key)
+            if row.get("families", []):
+                fail("support matrix: compiler row " + row["name"] + " sets families")
             if row.get("compiler") not in CC_COMPILERS:
                 fail("support matrix: compiler row " + row["name"] + " needs a compiler from CC_COMPILERS")
             compiler_rows.setdefault(row["compiler"], []).append(row["name"])
@@ -197,7 +193,6 @@ def support_matrix_facts_dict():
                 "page": "languages/%s.md" % row["name"] if row["name"] in LANGUAGE_TITLES else None,
                 "section": row["section"],
                 "title": row["title"],
-                "workflows": row.get("workflows", []),
             }
             for row in sorted(ROWS, key = lambda row: row["name"])
         ],

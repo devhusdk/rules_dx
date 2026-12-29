@@ -51,6 +51,10 @@ runs:
         echo "version=$version" >> "$GITHUB_OUTPUT"
       shell: bash
     - if: ${{ runner.os == 'Windows' && inputs.windows-symlinks == 'off' }}
+      name: Put Bazel's outputs on a drive where copies share their blocks
+      run: ./tools/ci/without_symlinks/copy_drive.ps1
+      shell: pwsh
+    - if: ${{ runner.os == 'Windows' && inputs.windows-symlinks == 'off' }}
       name: Run the later bash and PowerShell steps without the right to create symlinks
       run: ./tools/ci/without_symlinks/install.ps1
       shell: pwsh

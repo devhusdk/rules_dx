@@ -1,30 +1,14 @@
 use super::MODULE_BAZEL;
 use super::file_checks::{in_dir, optional_toml, parent_dirs, toml_table, uv_workspace_root};
 use super::members::locked_members;
+use super::python_version::{pinned, selected};
 use super::types::{DependencySet, DependencySetsError, ResolvedSet};
 use crate::lock_hubs::manifest_of;
-use dx_depcheck::satisfies_py;
 use dx_ecosystems::Ecosystem;
 use dx_path_resolve::workspace;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
-use std::sync::LazyLock;
-
-const PYTHON_PINS: &str = include_str!("../../../../python/pins.json");
-
-static PYTHON: LazyLock<Option<String>> = LazyLock::new(|| {
-    let pins: serde_json::Value = serde_json::from_str(PYTHON_PINS).ok()?;
-    let minor = pins.get("versions")?.get(0)?.as_str()?;
-    let (_, pin) = pins
-        .get("stripped")?
-        .get(minor)?
-        .as_object()?
-        .iter()
-        .next()?;
-    let release = pin.get("archive")?.as_str()?.strip_prefix("cpython-")?;
-    Some(release.split_once('+')?.0.to_owned())
-});
 
 const UV_PROJECT_KEYS: &[&str] = &[
     "conflicts",
@@ -110,6 +94,7 @@ pub struct PythonLeftOut {
     pub manifest: String,
     pub python: &'static str,
     pub requires: String,
+    pub select: Option<&'static str>,
 }
 
 impl PythonLeftOut {
@@ -120,9 +105,16 @@ impl PythonLeftOut {
             manifest,
             python,
             requires,
+            select,
         } = self;
+        let fix = match select {
+            Some(minor) => format!(
+                "select Python {minor} with python.toolchain(python_version = \"{minor}\") in MODULE.bazel"
+            ),
+            None => format!("change requires-python to allow {python}"),
+        };
         format!(
-            "{manifest} has requires-python = \"{requires}\", but rules_dx runs Python {python}; change requires-python to allow {python}"
+            "{manifest} has requires-python = \"{requires}\", but rules_dx runs Python {python}; {fix}"
         )
     }
 }
@@ -142,24 +134,40 @@ pub fn python_advice(workspace: &Path, manifests: &[String]) -> Option<String> {
         .map(|left_out| left_out.advice())
 }
 
+pub(crate) fn requires_python(
+    workspace: &Path,
+    manifest: &str,
+) -> Result<Option<String>, DependencySetsError> {
+    let table = optional_toml(manifest, fs::read_to_string(workspace.join(manifest)))?;
+    Ok(table.and_then(|root| {
+        let range = root.get("project")?.get("requires-python")?.as_str()?;
+        Some(range.to_owned())
+    }))
+}
+
 #[inline]
 pub fn python_left_out(
     workspace: &Path,
     manifest: &str,
 ) -> Result<Option<PythonLeftOut>, DependencySetsError> {
-    let table = optional_toml(manifest, fs::read_to_string(workspace.join(manifest)))?;
-    let requires = table.and_then(|root| {
-        let range = root.get("project")?.get("requires-python")?.as_str()?;
-        Some(range.to_owned())
-    });
-    Ok(requires
-        .zip(PYTHON.as_deref())
-        .filter(|(range, python)| satisfies_py(range, python) == Some(false))
-        .map(|(range, python)| PythonLeftOut {
-            manifest: manifest.to_owned(),
-            python,
-            requires: range,
-        }))
+    let Some(requires) = requires_python(workspace, manifest)? else {
+        return Ok(None);
+    };
+    let Some(python) = selected(workspace)? else {
+        return Ok(None);
+    };
+    if python.allowed_by(&requires) {
+        return Ok(None);
+    }
+    Ok(Some(PythonLeftOut {
+        manifest: manifest.to_owned(),
+        python: &python.full,
+        select: pinned()
+            .iter()
+            .find(|other| other.allowed_by(&requires))
+            .map(|other| other.minor.as_str()),
+        requires,
+    }))
 }
 
 #[inline]

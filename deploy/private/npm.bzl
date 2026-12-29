@@ -1,6 +1,7 @@
 """Hermetic npm pack feed publisher for dx deploy."""
 
 load("@bazel_lib//lib:run_binary.bzl", "run_binary")
+load("//core:entry.bzl", "dx_require_plain_list")
 load("//core:rlocation.bzl", "rlocation_path")
 load(":config.bzl", "deploy_attrs", "deploy_config", "deploy_identity")
 load(":deployment.bzl", "tool_deployment")
@@ -71,6 +72,8 @@ def npm_deploy(name, package = "", dist_tag = "latest", srcs = None, registry_ur
     if not srcs:
         fail("npm_deploy " + native.package_name() + ":" + name +
              ": need at least one src")
+
+    dx_require_plain_list("npm_deploy", name, "srcs", srcs)
 
     (tarball, feed) = npm_filenames(name)
     pack_target = name + "_pack"

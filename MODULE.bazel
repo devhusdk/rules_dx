@@ -1721,7 +1721,13 @@ dx_pins.archive(
 dx_pins.archive(
     name = "dx_pmd_core_src",
     build = "//java/private:pmd_core.BUILD.bazel",
+    files = {"LICENSE": "@dx_pmd_license//file:LICENSE"},
+    license = "BSD-4-Clause",
     patches = ["//patches:pmd/lone_surrogates.patch"],
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
+    name = "dx_pmd_license",
     pins = "//java:pins.json",
 )
 dx_pins.archive(
@@ -2806,6 +2812,7 @@ use_repo(
     "dx_opam_repository",
     "dx_penlight",
     "dx_pmd_core_src",
+    "dx_pmd_license",
     "dx_powershell_toolchains__linux_arm64",
     "dx_powershell_toolchains__linux_x86_64",
     "dx_powershell_toolchains__macos_arm64",
@@ -3895,6 +3902,7 @@ single_version_override(
         "//patches:aspect_rules_jest/coverage_data_deps.patch",
         "//patches:aspect_rules_jest/coverage_dir.patch",
         "//patches:aspect_rules_jest/imports_in_runfiles.patch",
+        "//patches:aspect_rules_jest/select_data.patch",
     ],
     version = "0.26.0",
 )

@@ -203,6 +203,11 @@ def javascript_wrapper_contract_tests(name):
                 ["a.js", "//javascript/tests:package_json"],
             ),
             expect_equal(
+                "package_json is appended to select data",
+                str(node_test_upstream_data(select({"//conditions:default": ["a.js"]}), "//:package_json", native.package_relative_label)),
+                str(select({"//conditions:default": ["a.js"]}) + ["//:package_json"]),
+            ),
+            expect_equal(
                 "missing env gains the filter channel",
                 node_test_env(None),
                 ["TESTBRIDGE_TEST_ONLY"],
@@ -265,6 +270,16 @@ def javascript_wrapper_contract_tests(name):
             expect_equal(
                 "label also in data is accepted",
                 dx_args_label_error("t", ["$(rootpath :d)"], [":a.js", "//javascript/tests:d"], {"deps": [":d"]}),
+                None,
+            ),
+            expect_equal(
+                "select args are left to Bazel",
+                dx_args_label_error("t", select({"//conditions:default": ["$(rootpath :d)"]}), [], {"deps": [":d"]}),
+                None,
+            ),
+            expect_equal(
+                "select data may hold the label",
+                dx_args_label_error("t", ["$(rootpath :d)"], select({"//conditions:default": [":d"]}), {"deps": [":d"]}),
                 None,
             ),
             expect_equal(

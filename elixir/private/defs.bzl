@@ -1,6 +1,6 @@
 """Elixir rules: applications, tests, benchmarks and escripts."""
 
-load("//core:entry.bzl", "dx_infer_main", "dx_main_candidates", "dx_require_srcs")
+load("//core:entry.bzl", "dx_infer_main", "dx_main_candidates", "dx_require_srcs", "dx_srcs_with")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:platform_key.bzl", "only_on")
@@ -181,9 +181,7 @@ def elixir_bench(name, *, srcs, tags = None, deps = None, **kwargs):
 def elixir_fuzz_test(name, *, srcs = None, main = None, tags = None, visibility = None, **kwargs):
     """Fuzzes the Elixir harness in main with ex_fuzz under dx fuzz. main is name.exs, else the single src, and calls DxFuzz.fuzz."""
     main = dx_infer_main("elixir_fuzz_test", name, main, srcs, dx_main_candidates(name, ".exs"))
-    sources = list(srcs or [])
-    if main not in sources:
-        sources.append(main)
+    sources = dx_srcs_with(srcs, main)
     deps = kwargs.pop("deps", None) or []
     platform_kwargs, kwargs = split_platform_kwargs(kwargs)
     dx_fuzz_test(

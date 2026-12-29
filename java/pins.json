@@ -180,6 +180,15 @@
         "https://repo1.maven.org/maven2/net/sourceforge/pmd/pmd-core/7.29.0/pmd-core-7.29.0-sources.jar"
       ]
     },
+    "dx_pmd_license": {
+      "version": "7.29.0",
+      "type": "file",
+      "sha256": "296dae48eae5658f449a89cf512b8e05386c9c5adfb23d74cfb24efa145625db",
+      "path": "LICENSE",
+      "urls": [
+        "https://raw.githubusercontent.com/pmd/pmd/pmd_releases/7.29.0/LICENSE"
+      ]
+    },
     "dx_sbt_launch": {
       "version": "2.1.4",
       "type": "jar",

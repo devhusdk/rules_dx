@@ -81,7 +81,7 @@ rules_dx needs its own patched Bazel, named in `.bazelversion`. Init writes it w
 
 You choose no language up front; dx wires each one when its sources appear. You can rerun `dx init --apply` at any time: it keeps your edits outside the parts dx owns.
 
-With `--apply`, after writing the [files](#fixed-file-set), init [imports](#import) an old build's packages and runs `dx generate --apply`, which writes the `BUILD.bazel` files (the targets of each directory) and missing lockfiles. The output and exit code then follow `dx generate`, unless an import failed.
+With `--apply`, after writing the [files](#fixed-file-set), init [imports](#import) an old build's packages and runs `dx generate --apply`, which writes the `BUILD.bazel` files (the targets of each directory) and missing lockfiles. The output and exit code then follow `dx generate`, unless an import failed. A tree without `MODULE.bazel.lock` starts from the lookups rules_dx already made, so Bazel does not repeat them.
 
 An import in your code that matches no package, or several, is listed with the line that fixes it, and init still exits `0`:
 

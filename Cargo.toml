@@ -120,6 +120,7 @@ members = [
   "cli/lockfiles",
   "cli/manifest",
   "tools/testing/lsp",
+  "cli/lock_seed",
   "cli/merge",
   "cli/module_bazel",
   "tools/testing/nested",

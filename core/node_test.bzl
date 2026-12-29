@@ -1,7 +1,7 @@
 """Shared Jest, vitest and plain Node test core for the JavaScript and TypeScript wrappers."""
 
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
-load("//core:wrapper.bzl", "dx_args_label_error", "dx_forward_attrs", "dx_forward_data_attr", "dx_forwarded_quiet", "dx_lcov_merger_attr", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info")
+load("//core:wrapper.bzl", "dx_args_label_error", "dx_forward_attrs", "dx_forward_data_attr", "dx_forwarded_quiet", "dx_lcov_merger_attr", "dx_list", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
 visibility(["//javascript/...", "//typescript/..."])
@@ -53,7 +53,7 @@ def node_vitest_upstream_attrs(driver, srcs, node_modules, config, kwargs, packa
     chdir = _node_test_chdir(package_json_label, kwargs)
     if chdir != None:
         attrs["chdir"] = chdir
-    known = [native.package_relative_label(label) for label in present]
+    known = [] if type(present) == "select" else [native.package_relative_label(label) for label in present]
     return struct(attrs = attrs, env = env, data = [label for label in data if native.package_relative_label(label) not in known])
 
 def node_test_inputs(runner, node_modules, package_json):
@@ -147,24 +147,25 @@ def node_test_forward_rule(what, allow_files, quality_specs, extra_attrs = {}):
 
 def node_test_upstream_data(upstream_data, package_json, label_key):
     """Returns upstream data plus package_json when set."""
-    data = list(upstream_data)
+    data = dx_list(upstream_data)
     if package_json == None:
         return data
     if type(package_json) != "string" and type(package_json) != "Label":
         fail("package_json must be a single label string, got %s: %r" % (type(package_json), package_json))
+    if type(data) == "select":
+        return data + [package_json]
     key = label_key(package_json)
     for item in data:
         if label_key(item) == key:
             return data
-    data.append(package_json)
-    return data
+    return data + [package_json]
 
 def node_test_wrap_args(name, srcs, upstream_data, package_json, upstream_attrs, env_inherit, kwargs):
     """Returns the dx_wrap_test arguments for one Node test."""
     label_error = dx_args_label_error(
         name,
         kwargs.get("args"),
-        list(srcs) + list(upstream_data),
+        dx_list(srcs) + dx_list(upstream_data),
         {"deps": kwargs.get("deps"), "tools": kwargs.get("tools")},
     )
     if label_error != None:

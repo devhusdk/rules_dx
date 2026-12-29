@@ -21,7 +21,7 @@ use_repo(cpan, "cpan")
 ```
 
 ```sh
-dx update --apply cpan    # writes cpanfile.snapshot if missing, then cpan.lock.json
+dx update --apply cpan    # newest versions cpanfile allows: cpanfile.snapshot, then cpan.lock.json
 dx generate --apply       # adds deps to your targets
 dx add --apply cpan:Moo   # add a package
 ```

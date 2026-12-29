@@ -245,8 +245,8 @@ def sources_registry_tests(name):
             ),
             expect_equal(
                 "shell library takes the shell extensions and names without one",
-                [n for n in ["a.bash", "a.sh", "pre-commit", "a.zsh", "a.sh.in", ".sh"] if shell_name_error(n) == ""],
-                ["a.bash", "a.sh", "pre-commit"],
+                [n for n in ["a.bash", "a.bats", "a.sh", "pre-commit", "a.zsh", "a.sh.in", ".sh"] if shell_name_error(n) == ""],
+                ["a.bash", "a.bats", "a.sh", "pre-commit"],
             ),
             expect_equal(
                 "an extension names a language unless the language shares one with another",

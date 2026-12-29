@@ -127,7 +127,7 @@
 			"bzl": "core/quality:families/shell.bzl",
 			"family": "shell",
 			"classes": ["shell"],
-			"file_extensions": [".bash", ".sh"]
+			"file_extensions": [".bash", ".bats", ".sh"]
 		},
 		{
 			"bzl": "core/quality:families/text.bzl",

@@ -1,4 +1,4 @@
-use crate::list::{line_end, line_of, line_start, replace};
+use crate::list::{like_original, line_end, line_of, line_start, replace};
 use crate::{DEV, Dependency, Error, Format, Manifest, NORMAL, New, keep_one_of};
 use core::ops::Range;
 use toml_edit::{Document, DocumentMut, Item, Key, TableLike, Value};
@@ -40,7 +40,7 @@ impl Format for CargoToml {
             && table.contains_key(new.name)
         {
             set_version(table, new.name, new.requirement)?;
-            return Ok(doc.to_string());
+            return Ok(like_original(text, &doc.to_string()));
         }
         let mut item = doc.as_item_mut();
         for (depth, key) in path.iter().enumerate() {
@@ -62,7 +62,7 @@ impl Format for CargoToml {
         if keys.is_sorted() && !keys.is_empty() {
             table.sort_values();
         }
-        let out = doc.to_string();
+        let out = like_original(text, &doc.to_string());
         let mut parsed = editable(&out)?;
         let kept = table_mut(&mut parsed, &path)
             .and_then(|section| section.get(new.name))
@@ -150,6 +150,11 @@ impl Format for CargoToml {
         if self.declares(&out, name)? {
             return Err(Error::new(format!("cannot remove {name:?} from its table")));
         }
+        if let Some(feature) = feature_naming(parsed(&out)?.as_table(), name) {
+            return Err(Error::new(format!(
+                "the feature {feature:?} still names {name:?}; remove it from [features] first"
+            )));
+        }
         Ok(out)
     }
 
@@ -170,7 +175,7 @@ impl Format for CargoToml {
             }
         }
         if done {
-            Ok(doc.to_string())
+            Ok(like_original(text, &doc.to_string()))
         } else {
             Err(refused.unwrap_or_else(|| Error::absent(name)))
         }
@@ -231,6 +236,29 @@ fn sections(root: &toml_edit::Table) -> Vec<Section> {
         }));
     }
     found
+}
+
+fn feature_naming<'a>(root: &'a toml_edit::Table, name: &str) -> Option<&'a str> {
+    let features = root.get("features")?.as_table_like()?;
+    let is_feature = features.contains_key(name);
+    let names = |value: &Value| {
+        value.as_str().is_some_and(|value| {
+            let (target, is_member) = match value.split_once('/') {
+                Some((target, _)) => (target.trim_end_matches('?'), true),
+                None => (value, false),
+            };
+            target.strip_prefix("dep:") == Some(name)
+                || (target == name && (is_member || !is_feature))
+        })
+    };
+    features
+        .iter()
+        .find(|(_, values)| {
+            values
+                .as_array()
+                .is_some_and(|values| values.iter().any(names))
+        })
+        .map(|(feature, _)| feature)
 }
 
 fn set_version(table: &mut toml_edit::Table, name: &str, new: &str) -> Result<(), Error> {

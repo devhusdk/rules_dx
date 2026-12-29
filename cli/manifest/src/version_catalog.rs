@@ -1,4 +1,5 @@
 use crate::cargo::{editable, parsed, spans};
+use crate::list::like_original;
 use crate::list::{cut, line_end, line_of, line_start, replace};
 use crate::{Dependency, Error, Format, Manifest, NORMAL, New};
 use alloc::collections::BTreeSet;
@@ -212,7 +213,7 @@ pub fn amend_catalog(
     if !changed {
         return Ok(text.to_owned());
     }
-    Ok(doc.to_string())
+    Ok(like_original(text, &doc.to_string()))
 }
 
 fn add_excluded(doc: &mut DocumentMut, excluded: &[String]) -> Result<bool, Error> {
@@ -396,7 +397,7 @@ impl Format for VersionCatalog {
         if is_sorted {
             table.sort_values();
         }
-        Ok(doc.to_string())
+        Ok(like_original(text, &doc.to_string()))
     }
 
     #[inline]
@@ -505,6 +506,6 @@ impl Format for VersionCatalog {
                 )));
             }
         }
-        Ok(edited.to_string())
+        Ok(like_original(text, &edited.to_string()))
     }
 }

@@ -46,22 +46,29 @@ impl Format for Opam {
         let Some(last) = found.last() else {
             return replace(text, close..close, &format!("{line}  {entry}{line}"));
         };
-        if part(text, line_start(text, last.item.start)?..last.item.start)?
+        let own_line = part(text, line_start(text, last.item.start)?..last.item.start)?
             .trim()
-            .is_empty()
-        {
-            let lead = indent(text, last.item.start)?;
-            let at = line_end(text, last.item.end)?;
-            if at <= close {
-                return replace(text, at..at, &format!("{lead}{entry}{line}"));
-            }
-            return replace(
-                text,
-                last.item.end..last.item.end,
-                &format!("{line}{lead}{entry}"),
-            );
+            .is_empty();
+        let end = group_end(part(text, last.item.end..close)?).saturating_add(last.item.end);
+        let first = found.first().unwrap_or(last);
+        let is_multiline = own_line
+            || (end > last.item.end && part(text, value.start..first.item.start)?.contains('\n'));
+        if !is_multiline {
+            return replace(text, end..end, &format!(" {entry}"));
         }
-        replace(text, last.item.end..last.item.end, &format!(" {entry}"))
+        let lead = indent(
+            text,
+            if own_line && end == last.item.end {
+                last.item.start
+            } else {
+                first.item.start
+            },
+        )?;
+        let at = line_end(text, end)?;
+        if at <= close {
+            return replace(text, at..at, &format!("{lead}{entry}{line}"));
+        }
+        replace(text, end..end, &format!("{line}{lead}{entry}"))
     }
 
     #[inline]
@@ -163,6 +170,19 @@ fn bound(requirement: &str) -> String {
 
 fn depends(text: &str) -> Result<Vec<opam::Dependency>, Error> {
     opam::dependencies(text, DEPENDS).map_err(|error| invalid(&error))
+}
+
+fn group_end(rest: &str) -> usize {
+    let mut end = 0_usize;
+    let mut at = 0_usize;
+    for line in rest.split_inclusive('\n') {
+        let code = line.split('#').next().unwrap_or_default();
+        if let Some(found) = code.rfind(')') {
+            end = at.saturating_add(found).saturating_add(1);
+        }
+        at = at.saturating_add(line.len());
+    }
+    end
 }
 
 fn invalid(error: &dx_lockfiles::Error) -> Error {

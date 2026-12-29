@@ -1,6 +1,7 @@
 package common
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,8 +12,8 @@ import (
 func TestBindsRootConfigs(t *testing.T) {
 	cfg := config.New()
 	cfg.RepoRoot = t.TempDir()
-	if BindsRootConfigs(cfg) {
-		t.Error("a workspace without .dx/bazelrc binds its root configs")
+	if got, err := BindsRootConfigs(cfg); got || err != nil {
+		t.Errorf("a workspace without .dx/bazelrc: BindsRootConfigs = %v, %v", got, err)
 	}
 	rc := filepath.Join(cfg.RepoRoot, ".dx", "bazelrc")
 	if err := os.MkdirAll(filepath.Dir(rc), 0o755); err != nil {
@@ -27,8 +28,14 @@ func TestBindsRootConfigs(t *testing.T) {
 		if err := os.WriteFile(rc, []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if got := BindsRootConfigs(cfg); got != want {
-			t.Errorf("%q: BindsRootConfigs = %v, want %v", text, got, want)
+		if got, err := BindsRootConfigs(cfg); got != want || err != nil {
+			t.Errorf("%q: BindsRootConfigs = %v, %v, want %v", text, got, err, want)
 		}
+	}
+	if err := errors.Join(os.Remove(rc), os.Mkdir(rc, 0o755)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := BindsRootConfigs(cfg); err == nil {
+		t.Error("an unreadable .dx/bazelrc is read as absent")
 	}
 }

@@ -52,6 +52,8 @@ pub use types::{
 };
 pub use version::compare_module_versions;
 
+pub const USER_PATCHES_LABEL: &str = "//third_party/rules_dx:rules_dx.MODULE.bazel";
+
 pub const FLOOR_MARKER: &str = "# floor: ";
 
 pub const MODULE_BAZEL: &str = "MODULE.bazel";

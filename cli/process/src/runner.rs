@@ -469,11 +469,14 @@ fn watched<T>(
     let watch = dx_process_core::state_loss::watch(&mut spec);
     let argv = watch.is_some().then(|| spec.argv.clone());
     let result = run(spec);
+    let evidence = argv.as_deref().and_then(state_loss::bep_evidence);
     if let Some(watch) = watch {
-        watch.finish(state_loss::bep_stderr);
-    }
-    if let Some(argv) = argv {
-        stderr_tail::record_evidence(state_loss::bep_evidence(&argv));
+        let reported = evidence
+            .as_ref()
+            .map(state_loss::reported)
+            .unwrap_or_default();
+        watch.finish(reported, state_loss::bep_stderr);
+        stderr_tail::record_evidence(evidence);
     }
     result
 }

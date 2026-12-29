@@ -409,6 +409,26 @@ nested_bazel_test(
     if lang not in UNPLANNABLE_CONSUMERS
 ]
 
+nested_bazel_test(
+    name = "java_check_list_test",
+    srcs = ["tests/java_check_list_test.rs"],
+    crate_name = "java_check_list_test",
+    crate_root = "tests/java_check_list_test.rs",
+    data = [d for d in PREBUILT_GUARD_DATA if d != "generated/guard_consumer.json"] + [
+        "cold_start/java_check.txt",
+        "generated/java_fetch_guard_consumer.json",
+    ],
+    env = PREBUILT_GUARD_ENV | {
+        "DX_COLD_START_LIST": "$(rlocationpath cold_start/java_check.txt)",
+        "DX_GUARD_CONSUMER": "$(rlocationpath generated/java_fetch_guard_consumer.json)",
+    },
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = PREBUILT_GUARD_DEPS,
+)
+
 filegroup(
     name = "prebuilt_guard_closure",
     testonly = True,

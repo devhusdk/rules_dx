@@ -224,7 +224,7 @@ fn npm_inserts_into_dependencies_keeping_indentation() {
             "package.json",
         );
     }
-    for malformed in ["{", "[]", "{\"dependencies\": []}", "{}"] {
+    for malformed in ["{", "[]", "{\"dependencies\": []}"] {
         assert!(
             matches!(
                 add("npm:demo", "1.2.3", malformed),

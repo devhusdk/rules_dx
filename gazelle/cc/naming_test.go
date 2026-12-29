@@ -20,7 +20,7 @@ func TestIsTestSource(t *testing.T) {
 }
 
 func TestIsSourceIsHeader(t *testing.T) {
-	for _, name := range []string{"a.c", "a.cc", "a.cpp", "a.cxx"} {
+	for _, name := range []string{"a.c", "a.cc", "a.cpp", "a.cxx", "a.S"} {
 		if !IsSource(name) || IsHeader(name) {
 			t.Errorf("source classification of %q wrong", name)
 		}
@@ -30,7 +30,7 @@ func TestIsSourceIsHeader(t *testing.T) {
 			t.Errorf("header classification of %q wrong", name)
 		}
 	}
-	for _, name := range []string{"a.cu", "a.cuh", "a.S", "notes.txt"} {
+	for _, name := range []string{"a.cu", "a.cuh", "a.s", "notes.txt"} {
 		if IsSource(name) || IsHeader(name) {
 			t.Errorf("out-of-scope %q recognized, want unrecognized", name)
 		}

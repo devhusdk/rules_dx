@@ -187,6 +187,7 @@ go_library(
         "nodestdlib.go",
         "notices.go",
         "npmhub.go",
+        "npmmember.go",
         "npmproject.go",
         "npmself.go",
         "outputs.go",

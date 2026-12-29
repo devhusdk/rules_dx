@@ -34,7 +34,19 @@ libDER libkern libunwind libxml2 limits_h locale_h managedconfigurationfilesmodu
 os_availability os_object os_workgroup pthread rpc runetype sched setjmp_h signal_h simd stdalign_h stdarg_h
 stdatomic_h stdbool_h stddef_h stdint_h stdio_h stdlib_h stdnoreturn_h string_h sys_appleapiopts sys_cdefs sys_qos
 sys_resource sys_select sys_types sys_wait tgmath_h time_h unistd unwind unwind_h vproc wchar_h wctype_h xcselect
-xlocale zlib`
+xlocale zlib
+AVFAudio AVFoundation AVKit Accelerate Accessibility Accounts ActivityKit AdSupport AppIntents
+AppTrackingTransparency ApplicationServices AudioToolbox AudioUnit AuthenticationServices BackgroundTasks CallKit
+CarPlay Carbon CloudKit Cocoa Combine Contacts ContactsUI CoreAudio CoreAudioKit CoreBluetooth CoreData CoreGraphics
+CoreHaptics CoreImage CoreLocation CoreMIDI CoreML CoreMedia CoreMotion CoreNFC CoreSpotlight CoreTelephony CoreText
+CoreTransferable CoreVideo CryptoKit CryptoTokenKit DeviceCheck EventKit EventKitUI ExternalAccessory FileProvider
+GameController GameKit GameplayKit HealthKit HomeKit ImageIO Intents IntentsUI LinkPresentation LocalAuthentication
+MapKit MediaPlayer MessageUI Messages Metal MetalKit MetalPerformanceShaders MetricKit MultipeerConnectivity
+NaturalLanguage Network NetworkExtension NotificationCenter PDFKit PassKit PencilKit Photos PhotosUI PushKit Quartz
+QuartzCore QuickLook QuickLookThumbnailing RealityKit ReplayKit SafariServices SceneKit ScreenCaptureKit
+ServiceManagement ShazamKit Social SoundAnalysis Speech SpriteKit StoreKit SwiftData TipKit UniformTypeIdentifiers
+UserNotifications UserNotificationsUI VideoToolbox Vision VisionKit WatchConnectivity WatchKit WeatherKit WebKit
+WidgetKit`
 
 var stdlib = systemModules(swiftModules, otherPlatformModules, toolchainClangModules, linuxClangModules, windowsClangModules, appleModules)
 

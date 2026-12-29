@@ -45,7 +45,7 @@ func folderNeeds(dir string, files []string) map[string]map[string]bool {
 			continue
 		}
 		parsed[name] = parseFile(content)
-		if isTestSource(path.Base(name)) && parsed[name].testCase {
+		if isTestSource(path.Base(name)) && parsed[name].holdsTests() {
 			tests = append(tests, name)
 		}
 	}

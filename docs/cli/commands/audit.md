@@ -164,6 +164,8 @@ versions = "1.5.7.bcr.3"
 text_present = true
 ```
 
+Toolchain repositories that a module extension generates once per platform, such as `python_3_11_x86_64-unknown-linux-gnu`, are one entry per release, named without the platform (`python_3_11`). Declare the license once, under that name.
+
 ### Packages outside a registry
 
 A package from Git, a URL, a local archive, a private registry or a directory outside the workspace has no advisories, so it is unassessed:

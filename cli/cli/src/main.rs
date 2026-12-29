@@ -57,7 +57,6 @@ use dx_tool_resolve::cli;
 use dx_worktree::pool::lease_for_dir;
 use env_shard::writer;
 use std::env;
-use std::env::ArgsOs;
 use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::process;
@@ -65,6 +64,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::PoisonError;
 use std::time::UNIX_EPOCH;
+use std::vec;
 
 const STOP_AT_ENV: &str = "DX_STOP_AT";
 
@@ -263,9 +263,9 @@ fn main() {
 fn run_as_tool() -> Option<i32> {
     use dx_cli::multicall::{Tool, subcommand_for, tool_for};
     use dx_path::host::Os;
-    let mut args = env::args_os();
-    let argv0 = args.next()?;
-    let lossy = |remaining: ArgsOs| -> Vec<String> {
+    let (argv0, args) = dx_path::program_and_args(env::args_os())?;
+    let mut args = args.into_iter();
+    let lossy = |remaining: vec::IntoIter<OsString>| -> Vec<String> {
         remaining
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect()
@@ -279,7 +279,7 @@ fn run_as_tool() -> Option<i32> {
         }
         subcommand_for(Os::host(), &name)?
     };
-    let named = |name: &str, remaining: ArgsOs| -> Vec<String> {
+    let named = |name: &str, remaining: vec::IntoIter<OsString>| -> Vec<String> {
         iter::once(name.to_owned())
             .chain(lossy(remaining))
             .collect()
@@ -349,7 +349,6 @@ fn run_as_tool() -> Option<i32> {
         Tool::SymbolsPdb => dx_symbols::entry::pdb(&named("symbols_pdb", args)),
         Tool::OcamlCcDriver => ocaml_cc_driver::run_tool(&argv0, args.collect()),
         Tool::OcamlDune => ocaml_cc_driver::run_dune(&lossy(args)),
-        Tool::MsvcLib => msvc_paths::run_lib(lossy(args)),
         Tool::GhcMusl => ghc_musl::run_tool(&argv0, args.collect()),
         Tool::ApplePostAction => apple_post::run_process(&lossy(args)),
     })

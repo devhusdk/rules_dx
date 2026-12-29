@@ -270,3 +270,57 @@ func TestGenerateSkipsTheLinuxTestListOutsideEveryTarget(t *testing.T) {
 		Skipped: []string{"pkg/demo/LinuxMain.swift is in no target of Package.swift"},
 	})
 }
+
+func TestGenerateBuildsATargetOnlyWherePackageSwiftDeclaresIt(t *testing.T) {
+	only := func(systems ...string) string {
+		entries := ""
+		for _, system := range systems {
+			entries += `"@platforms//os:` + system + `":[],`
+		}
+		return "select({" + entries + `"//conditions:default":["@platforms//:incompatible"]})`
+	}
+	except := func(system string) string {
+		return `select({"@platforms//os:` + system + `":["@platforms//:incompatible",],"//conditions:default":[]})`
+	}
+	declare := func(before, after string) string {
+		return "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(name: \"demo\")\n" + before + "package.targets.append(.target(name: \"demo\", path: \".\"))\n" + after
+	}
+	for _, tc := range []struct{ name, manifest, want string }{
+		{"unconditional", declare("", ""), ""},
+		{"one system", declare("#if os(macOS)\n", "#endif\n"), only("macos")},
+		{"either of two", declare("#if os(macOS) || os(Linux)\n", "#endif\n"), only("linux", "macos")},
+		{"all but one", declare("#if !os(Windows)\n", "#endif\n"), except("windows")},
+		{"else", declare("#if os(Windows)\n#else\n", "#endif\n"), except("windows")},
+		{"else of a negation", declare("#if !os(Windows)\n#else\n", "#endif\n"), only("windows")},
+		{"elseif", declare("#if os(macOS)\n#elseif os(Linux)\n", "#endif\n"), only("linux")},
+		{"else after elseif", declare("#if os(macOS)\n#elseif os(Linux)\n#else\n", "#endif\n"), `select({"@platforms//os:linux":["@platforms//:incompatible",],"@platforms//os:macos":["@platforms//:incompatible",],"//conditions:default":[]})`},
+		{"nested in an unrelated check", declare("#if os(Linux)\n#if compiler(>=5.9)\n", "#endif\n#endif\n"), only("linux")},
+		{"a check that says nothing of the system", declare("#if canImport(Darwin)\n", "#endif\n"), ""},
+		{"a system and something else", declare("#if os(macOS) && compiler(>=5.9)\n", "#endif\n"), ""},
+		{"after the block", declare("#if os(macOS)\n#endif\n", ""), ""},
+		{"both branches", "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(name: \"demo\")\n#if os(macOS)\npackage.targets.append(.target(name: \"demo\", path: \".\"))\n#else\npackage.targets.append(.target(name: \"demo\", path: \".\"))\n#endif\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.Rerun(t, NewLanguage, "", fixture.Step{
+				Write: map[string]string{"Package.swift": tc.manifest, "Greet.swift": "public let greeting = 1\n"},
+				Want:  map[string]string{"demo.target_compatible_with": tc.want},
+			})
+		})
+	}
+}
+
+func TestGenerateReplacesOnlyItsOwnPlatformCondition(t *testing.T) {
+	const manifest = "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(name: \"demo\", targets: [.target(name: \"demo\", path: \".\")])\n"
+	for _, tc := range []struct{ name, written, want string }{
+		{"a condition the manifest dropped", `select({"@platforms//os:macos": [], "//conditions:default": ["@platforms//:incompatible"]})`, ""},
+		{"a hand-written list", `["@platforms//os:macos"]`, `["@platforms//os:macos"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			build := "swift_library(\n    name = \"demo\",\n    srcs = [\"Greet.swift\"],\n    target_compatible_with = " + tc.written + ",\n)\n"
+			fixture.Rerun(t, NewLanguage, build, fixture.Step{
+				Write: map[string]string{"Package.swift": manifest, "Greet.swift": "public let greeting = 1\n"},
+				Want:  map[string]string{"demo.target_compatible_with": tc.want},
+			})
+		})
+	}
+}

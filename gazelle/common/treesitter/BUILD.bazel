@@ -8,7 +8,10 @@ go_library(
     name = "treesitter",
     srcs = ["treesitter.go"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/common/treesitter",
-    deps = ["@com_github_odvcencio_gotreesitter//:gotreesitter"],
+    deps = [
+        "//gazelle/common/broken",
+        "@com_github_odvcencio_gotreesitter//:gotreesitter",
+    ],
 )
 
 go_test(

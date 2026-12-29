@@ -556,7 +556,7 @@ rust_binary(
     }
 
     fn release_pins_bzl(pins_bzl: &str, assets: &Path) -> String {
-        let platform = format!("{OS}_{ARCH}");
+        let platform = dx_adopt::platform_key(OS, ARCH).expect("a dx platform");
         let registry = fill_pins::parse_registry(fill_pins::REGISTRY).expect("prebuilt registry");
         let mut pins = BTreeMap::new();
         let asset = |tool: &str| {
@@ -578,7 +578,7 @@ rust_binary(
         }
         for (tool, path) in staged {
             let sha256 = dx_testing::sha256_file(&path).expect("hash a release asset");
-            let _new = pins.insert(tool, BTreeMap::from([(platform.clone(), sha256)]));
+            let _new = pins.insert(tool, BTreeMap::from([(platform.to_owned(), sha256)]));
         }
         let template = format!("{}/{{asset}}", file_url(assets));
         let lines = pins_bzl
@@ -1139,19 +1139,14 @@ rust_binary(
     }
 
     #[test]
-    fn a_fresh_project_passes_from_init_to_check() {
+    fn a_fresh_project_passes_from_init_to_check_and_repairs_a_stale_include() {
         let project = FirstRun::new("first_run");
         project.passes(INIT, false);
         project.passes(&["generate", "--apply"], true);
         project.passes(&["build", "//..."], true);
         project.passes(&["test", "//..."], true);
         project.passes(&["check"], true);
-    }
 
-    #[test]
-    fn generate_repairs_generated_files_that_no_longer_evaluate() {
-        let project = FirstRun::new("stale_upgrade");
-        project.passes(INIT, false);
         let include = project
             .case
             .root()

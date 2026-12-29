@@ -23,6 +23,7 @@ go_library(
     ],
     deps = [
         "//gazelle/common",
+        "//gazelle/common/broken",
         "//gazelle/common/treesitter",
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/powershell",

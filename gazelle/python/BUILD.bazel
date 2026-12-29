@@ -27,6 +27,7 @@ go_library(
         "ruff.go",
         "scripts.go",
         "stdlib.go",
+        "stubs.go",
         "testfiles.go",
     ],
     embedsrcs = [

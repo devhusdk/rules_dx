@@ -45,7 +45,10 @@ go_test(
         "naming_test.go",
         "parser_test.go",
     ],
-    data = glob(["testdata/**"]),
+    data = glob(
+        ["testdata/**"],
+        allow_empty = True,
+    ),
     embed = [":powershell"],
     deps = [
         "//gazelle/common/fixture",

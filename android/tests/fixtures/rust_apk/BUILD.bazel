@@ -31,6 +31,10 @@ rust_test(
     name = "app_rust_test",
     allow_unsafe_code = True,
     crate = ":app_rust",
+    data = glob(
+        ["testdata/**"],
+        allow_empty = True,
+    ),
 )
 
 cc_library(

@@ -146,6 +146,10 @@ binaries and tests, `library` modules stay namespaced (`Shop.Cart`), `ppx`,
 `-open` flags and copy rules are followed, and stanzas off in the `dev` profile are skipped. `dune`
 files in OCaml syntax are not read. Your own targets stay as they are.
 
+Put `*_test.ml` tests in a `test/` or `tests/` folder. `dx generate` fails on one
+elsewhere and names the `git mv` to run, unless a `dune` `test` stanza declares
+it.
+
 ```starlark
 ocaml_module(
     name = "cart",

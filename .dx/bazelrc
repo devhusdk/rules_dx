@@ -45,6 +45,9 @@ common --enable_platform_specific_config
 # Make LLVM coverage write lcov data.
 coverage --test_env=GENERATE_LLVM_LCOV=1
 
+# List the shared libraries a C++ test or binary loads, so LLVM coverage counts their lines too.
+coverage --generate_llvm_lcov
+
 # Merge the coverage of every test into one lcov report.
 coverage --combined_report=lcov
 

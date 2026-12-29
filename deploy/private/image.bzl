@@ -355,6 +355,7 @@ def _image_base_impl(ctx):
     args.add(out.path)
     args.add(ctx.attr.image)
     args.add(ctx.attr.program)
+    args.add_all(ctx.attr.extra_programs, before_each = "--program")
     for layout, name in zip(layouts, ctx.attr.bases.values()):
         args.add("--base", name + "=" + layout.path)
     args.add_all(ctx.files.layers, before_each = "--layer")
@@ -394,6 +395,7 @@ _image_base = rule(
             mandatory = True,
         ),
         "entrypoint": attr.label(doc = "The app_entrypoint of the image, whose runtime config names the .NET frameworks that the image needs."),
+        "extra_programs": attr.string_list(doc = "Paths in the image of further programs that must start."),
         "image": attr.string(doc = "Label of the image, for messages.", mandatory = True),
         "layers": attr.label_list(doc = "Layers on top of the base.", allow_files = [".tar"], mandatory = True),
         "program": attr.string(doc = "Path in the image of the program its entrypoint runs.", mandatory = True),
@@ -405,11 +407,11 @@ _image_base = rule(
     },
 )
 
-def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"], tags = None, main = None, main_class = None, runtime = False, structure_tests = [], visibility = None, testonly = None, target_compatible_with = None):
-    """Builds an OCI image holding binary and its runfiles under /app."""
+def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"], tags = None, main = None, main_class = None, runtime = False, structure_tests = [], visibility = None, testonly = None, target_compatible_with = None, extra_binaries = []):
+    """Builds an OCI image holding binary, extra_binaries and their runfiles under /app."""
     if type(platforms) == "list":
         platforms = [str(label) for label in platform_labels(platforms)]
-    error = image_options_error(binary, base, platforms, main, main_class, runtime)
+    error = image_options_error(binary, base, platforms, main, main_class, runtime, extra_binaries)
     if error != "":
         fail(error + " (in " + native.package_name() + ":" + name + ")")
     app = image_binary_name(binary)
@@ -469,6 +471,25 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
             )
             image_command = name + "_entrypoint" + suffix
         layers = [name + "_layer" + suffix]
+        for extra in extra_binaries:
+            extra_name = name + "_extra_" + image_binary_name(extra)
+            _for_platform(
+                name = extra_name + "_binary" + suffix,
+                binary = extra,
+                platform = label,
+            )
+            _program_links(
+                name = extra_name + "_links" + suffix,
+                binary = extra_name + "_binary" + suffix,
+            )
+            pkg_tar(
+                name = extra_name + "_layer" + suffix,
+                srcs = [extra_name + "_binary" + suffix, extra_name + "_links" + suffix],
+                include_runfiles = True,
+                mode = "0755",
+                package_dir = "/app",
+            )
+            layers.append(extra_name + "_layer" + suffix)
         if runtime:
             layout = IMAGE_RUNTIME_LAYOUT[base]
             _runtime_files(
@@ -492,6 +513,7 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
             entrypoint = name + "_entrypoint" + suffix if base in IMAGE_APP_BASES else None,
             layers = layers,
             program = entrypoint[0],
+            extra_programs = ["/app/" + image_binary_name(extra) for extra in extra_binaries],
             tags = tags or [],
             target_compatible_with = target_compatible_with,
             testonly = testonly,

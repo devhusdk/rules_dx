@@ -21,6 +21,7 @@ go_library(
         "naming.go",
         "parser.go",
         "roots.go",
+        "testfolders.go",
         "tests.go",
     ],
     embedsrcs = ["boot_modules.txt"],
@@ -63,9 +64,13 @@ go_test(
         "cabal_options_test.go",
         "lang_test.go",
         "parser_test.go",
+        "testfolders_test.go",
         "tests_test.go",
     ],
-    data = glob(["testdata/**"]),
+    data = glob(
+        ["testdata/**"],
+        allow_empty = True,
+    ),
     embed = [":haskell"],
     deps = [
         "//gazelle/common/fixture",

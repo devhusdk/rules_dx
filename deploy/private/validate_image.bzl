@@ -64,10 +64,18 @@ _IMAGE_PLATFORMS = {
 
 IMAGE_LABEL_PLATFORMS = {str(PLATFORM_LABELS[name]): platform for name, platform in _IMAGE_PLATFORMS.items()}
 
-def image_options_error(binary, base, platforms, main = None, main_class = None, runtime = False):
+def image_options_error(binary, base, platforms, main = None, main_class = None, runtime = False, extra_binaries = []):
     """Validates the oci_image_from_binary arguments."""
     if type(binary) != "string" or binary == "":
         return "oci_image_from_binary: invalid binary '" + str(binary) + "': want a binary target label"
+    if type(extra_binaries) != "list" or [extra for extra in extra_binaries if type(extra) != "string" or extra == ""]:
+        return "oci_image_from_binary: invalid extra_binaries '" + str(extra_binaries) + "': want a list of binary target labels"
+    names = {}
+    for label in [binary] + extra_binaries:
+        name = label.rsplit(":", 1)[1] if ":" in label else label.rsplit("/", 1)[-1]
+        if name in names:
+            return ("oci_image_from_binary: %s and %s would both be /app/%s" % (names[name], label, name))
+        names[name] = label
     if base != None and base not in IMAGE_BASES:
         return ("oci_image_from_binary: invalid base '" + str(base) +
                 "': want one of " + ", ".join(sorted(IMAGE_BASES)))

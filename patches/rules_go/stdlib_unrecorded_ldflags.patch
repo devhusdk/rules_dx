@@ -1,9 +1,8 @@
 Upstream: bazel-contrib/rules_go#4862
-Why: With Go 1.23 or later, the standard library's cgo archives (`net`, `os/user`, `plugin`, `runtime/cgo` and `internal/runtime/cgobench`) don't record the C toolchain's linker flags, which `GoLink` passes itself. The flags name output directories, so the archives differed in each configuration and every `GoCompilePkg` ran again in each one. A package keeps all the flags when dropping them would make a `go install` before Go 1.26.11 or 1.27.4 panic. `//patches/rules_go/tests:stdlib_unrecorded_ldflags_test` checks that no archive names an output directory, and `stdlib_drop_ldflags_test` which flags are dropped
-The cgo packages of the standard library record the C toolchain's linker flags, which name its output directories.
+Why: With Go 1.23 or later, the standard library's cgo archives (`net`, `os/user`, `plugin`, `runtime/cgo` and `internal/runtime/cgobench`) recorded linker flags of the C toolchain that name output directories, so the archives differed in each configuration and every `GoCompilePkg` ran again in each one. The builder drops those flags, which `GoLink` passes itself, and keeps all others. `//patches/rules_go/tests:stdlib_unrecorded_ldflags_test` checks that no archive names an output directory, `stdlib_drop_ldflags_test` which flags are dropped, and `stdlib_output_dirs_test` that the go command allows the flags that are kept
 --- a/go/tools/builders/filter_buildid.go
 +++ b/go/tools/builders/filter_buildid.go
-@@ -17,12 +17,20 @@
+@@ -17,12 +17,20 @@ package main
  import (
  	"os"
  	"os/exec"
@@ -14,45 +13,45 @@ The cgo packages of the standard library record the C toolchain's linker flags, 
  	"syscall"
  )
  
-+// unrecordedLdflagsEnv holds the linker flags that cgo must not record in the
-+// archives it generates code for.
-+const unrecordedLdflagsEnv = "GO_UNRECORDED_LDFLAGS"
++// outputRoot is the start of the execution root relative paths of all output
++// directories.
++const outputRoot = "bazel-out/"
 +
  // filterBuildID executes the tool on the command line, filtering out any
 -// -buildid arguments. It is intended to be used with -toolexec.
-+// -buildid arguments and the linker flags in unrecordedLdflagsEnv. It is
++// -buildid arguments and the linker flags that cgo must not record. It is
 +// intended to be used with -toolexec.
  func filterBuildID(args []string) error {
  	newArgs := make([]string, 0, len(args))
  	for i := 0; i < len(args); i++ {
-@@ -33,6 +41,14 @@
+@@ -33,6 +41,15 @@ func filterBuildID(args []string) error {
  		}
  		newArgs = append(newArgs, arg)
  	}
 +	if len(newArgs) > 0 && strings.TrimSuffix(filepath.Base(newArgs[0]), ".exe") == "cgo" {
-+		unrecorded := strings.Fields(os.Getenv(unrecordedLdflagsEnv))
 +		for i, arg := range newArgs {
 +			if ldflags, ok := strings.CutPrefix(arg, "-ldflags="); ok {
-+				newArgs[i] = "-ldflags=" + dropLdflags(ldflags, unrecorded)
++				newArgs[i] = "-ldflags=" + dropOutputDirLdflags(ldflags)
 +			}
 +		}
++		// Before Go 1.23 the flags are in the environment.
++		os.Setenv("CGO_LDFLAGS", dropOutputDirLdflags(os.Getenv("CGO_LDFLAGS")))
 +	}
  	if runtime.GOOS == "windows" {
  		cmd := exec.Command(newArgs[0], newArgs[1:]...)
  		cmd.Stdout = os.Stdout
-@@ -42,3 +58,40 @@
+@@ -42,3 +59,78 @@ func filterBuildID(args []string) error {
  		return syscall.Exec(newArgs[0], newArgs, os.Environ())
  	}
  }
 +
-+// dropLdflags removes the flags in unrecorded, which are next to each other,
-+// from the quoted flags that the go command passes to cgo.
-+//
-+// The go command then searches for all the flags it passed in the ones that cgo
-+// recorded. Before Go 1.26.11 and 1.27.4 that search runs past the end, and
-+// panics, if the last recorded flags are the first of those it passed. All flags
-+// are kept then.
-+func dropLdflags(ldflags string, unrecorded []string) string {
++// dropOutputDirLdflags removes the flags that name an output directory from the
++// quoted flags that the go command passes to cgo. They would make the archives
++// differ between configurations, and GoLink passes them itself. The other flags
++// are kept: they can have an effect on the libraries that follow them, and GoLink
++// doesn't pass the ones of C toolchain features that only the standard library
++// has.
++func dropOutputDirLdflags(ldflags string) string {
 +	var quoted, flags []string
 +	for rest := strings.TrimSpace(ldflags); rest != ""; rest = strings.TrimSpace(rest) {
 +		q, err := strconv.QuotedPrefix(rest)
@@ -67,39 +66,93 @@ The cgo packages of the standard library record the C toolchain's linker flags, 
 +		flags = append(flags, flag)
 +		rest = rest[len(q):]
 +	}
-+	for start := 0; start+len(unrecorded) <= len(flags); start++ {
-+		end := start + len(unrecorded)
-+		if strings.Join(flags[start:end], "\n") == strings.Join(unrecorded, "\n") {
-+			kept := append(quoted[:start:start], quoted[end:]...)
-+			for i := range kept {
-+				if strings.HasPrefix(strings.Join(quoted, " "), strings.Join(kept[i:], " ")) {
-+					return ldflags
-+				}
-+			}
-+			return strings.Join(kept, " ")
++	var kept []string
++	for start, end := 0, 0; start < len(flags); start = end {
++		end = start + ldflagLen(flags[start:])
++		if !strings.Contains(strings.Join(flags[start:end], " "), outputRoot) {
++			kept = append(kept, quoted[start:end]...)
 +		}
 +	}
-+	return ldflags
++	return strings.Join(kept, " ")
++}
++
++// ldflagsWithPathArg are the flags of C compilers and linkers that take a path
++// from the next argument.
++var ldflagsWithPathArg = map[string]bool{
++	"-B":                     true,
++	"-F":                     true,
++	"-L":                     true,
++	"-R":                     true,
++	"-T":                     true,
++	"--dynamic-linker":       true,
++	"-dynamic-linker":        true,
++	"--dynamic-list":         true,
++	"-exported_symbols_list": true,
++	"-force_load":            true,
++	"-gcc-toolchain":         true,
++	"-isysroot":              true,
++	"--just-symbols":         true,
++	"-resource-dir":          true,
++	"-rpath":                 true,
++	"--rpath":                true,
++	"-rpath-link":            true,
++	"--rpath-link":           true,
++	"--sysroot":              true,
++	"-syslibroot":            true,
++	"--version-script":       true,
++}
++
++// ldflagLen returns the number of arguments that the first flag in flags has,
++// including its value.
++func ldflagLen(flags []string) int {
++	n := 1
++	flag := strings.TrimPrefix(flags[0], "-Wl,")
++	if flag == "-Xlinker" && len(flags) > 1 {
++		n = 2
++		flag = flags[1]
++	}
++	if ldflagsWithPathArg[flag] && len(flags) > n {
++		if flags[n] == "-Xlinker" && len(flags) > n+1 {
++			n++
++		}
++		n++
++	}
++	return n
 +}
 --- a/go/tools/builders/stdlib.go
 +++ b/go/tools/builders/stdlib.go
-@@ -106,6 +106,7 @@
+@@ -106,9 +106,22 @@ You may need to use the flags --cpu=x64_windows --compiler=mingw-gcc.`)
  
  	// Strip path prefix from source files in debug information.
  	os.Setenv("CGO_CFLAGS", os.Getenv("CGO_CFLAGS")+" "+strings.Join(defaultCFlags(output, cc), " "))
-+	toolchainLdflags := len(strings.Fields(os.Getenv("CGO_LDFLAGS")))
++	if strings.Contains(os.Getenv("CGO_LDFLAGS"), outputRoot) {
++		// The toolexec wrapper removes the flags that name output directories
++		// from the ones that cgo records. The go command then searches for all
++		// flags in the recorded ones. Before Go 1.26.11 and 1.27.4 that search
++		// runs past the end, and panics, if the last recorded flags are the
++		// first of all flags. This first flag is never recorded.
++		os.Setenv("CGO_LDFLAGS", "-L"+outputRoot+" "+os.Getenv("CGO_LDFLAGS"))
++	}
  	os.Setenv("CGO_LDFLAGS", os.Getenv("CGO_LDFLAGS")+" "+strings.Join(defaultLdFlags(), " "))
  
- 	// Allow flags in CGO_LDFLAGS that wouldn't pass the security check.
-@@ -167,6 +168,11 @@
- 		return fmt.Errorf("error modifying cgo environment to absolute path: %v", err)
- 	}
- 
-+	// GoLink passes the linker flags of the C toolchain itself. They name
-+	// output directories, so recording them in the archives as well would make
-+	// the standard library differ between configurations.
-+	os.Setenv(unrecordedLdflagsEnv, strings.Join(strings.Fields(os.Getenv("CGO_LDFLAGS"))[:toolchainLdflags], " "))
+-	// Allow flags in CGO_LDFLAGS that wouldn't pass the security check.
++	if err := absCCCompiler(cgoEnvVars, cgoAbsEnvFlags); err != nil {
++		return fmt.Errorf("error modifying cgo environment to absolute path: %v", err)
++	}
 +
++	// Allow flags in CGO_LDFLAGS that wouldn't pass the security check. They must
++	// be allowed in the form that cgo records, so after absCCCompiler.
+ 	// Workaround for golang.org/issue/42565.
+ 	var b strings.Builder
+ 	sep := ""
+@@ -163,10 +176,6 @@ You may need to use the flags --cpu=x64_windows --compiler=mingw-gcc.`)
+ 	buildFlags = append(buildFlags, "-ldflags=all="+strings.Join(ldflags, " "))
+ 	buildFlags = append(buildFlags, "-asmflags=all="+strings.Join(asmflags, " "))
+ 
+-	if err := absCCCompiler(cgoEnvVars, cgoAbsEnvFlags); err != nil {
+-		return fmt.Errorf("error modifying cgo environment to absolute path: %v", err)
+-	}
+-
  	installArgs := goenv.goCmd("install")
  	installArgs = append(installArgs, buildFlags...)
  	installArgs = append(installArgs, packages...)

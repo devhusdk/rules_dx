@@ -71,10 +71,11 @@ pub(crate) fn imported(mut output: Output, existing: Option<&str>) -> Result<Imp
     }
     let entries: Vec<Entry> = boms.into_iter().chain(libraries).collect();
     let bundles = bundles::bundles(output, &entries);
+    let excluded = reactor_modules(output);
     let manifest = match existing {
-        Some(existing) => catalog::amended(existing, &entries, &bundles)
+        Some(existing) => catalog::amended(existing, &entries, &bundles, &excluded)
             .map_err(|error| Error::new(format!("{CATALOG}: {error}")))?,
-        None => catalog::text(&entries, &bundles),
+        None => catalog::text(&entries, &bundles, &excluded),
     };
     let declared: BTreeSet<&str> = output
         .projects
@@ -84,8 +85,7 @@ pub(crate) fn imported(mut output: Output, existing: Option<&str>) -> Result<Imp
         .collect();
     let modules =
         java_lock::modules(&manifest).map_err(|error| Error::new(format!("{CATALOG}: {error}")))?;
-    let repositories =
-        java_lock::own_repositories(declared, modules.iter().map(String::as_str));
+    let repositories = java_lock::own_repositories(declared, modules.iter().map(String::as_str));
     Ok(Imported {
         manifest,
         repositories,
@@ -96,6 +96,23 @@ pub(crate) fn imported(mut output: Output, existing: Option<&str>) -> Result<Imp
             .collect(),
         ..Imported::default()
     })
+}
+
+fn reactor_modules(output: &Output) -> Vec<String> {
+    let maven = output
+        .projects
+        .iter()
+        .filter(|project| project.listed)
+        .all(|project| project.file.ends_with("pom.xml"));
+    if !maven {
+        return Vec::new();
+    }
+    let used: BTreeSet<&String> = output
+        .projects
+        .iter()
+        .flat_map(|project| &project.test_projects)
+        .collect();
+    used.into_iter().cloned().collect()
 }
 
 fn note(file: &str, what: String, next: &str) -> Unmoved {

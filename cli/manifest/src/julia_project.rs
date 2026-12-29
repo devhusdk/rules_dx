@@ -1,4 +1,5 @@
 use crate::cargo::{editable, parsed, spans};
+use crate::list::like_original;
 use crate::list::{line_end, line_of, line_start, replace};
 use crate::{Dependency, Error, Format, Manifest, NORMAL, New};
 use core::cmp::Reverse;
@@ -123,5 +124,5 @@ fn put(text: &str, section: &str, name: &str, value: &str) -> Result<String, Err
             table.sort_values();
         }
     }
-    Ok(doc.to_string())
+    Ok(like_original(text, &doc.to_string()))
 }

@@ -334,16 +334,18 @@ declares `<name>.format`, `<name>.lint` and `<name>.typecheck`
 
 ## Toolchain
 
-rules_dx fetches Python. You can name the version in your root `MODULE.bazel`:
+rules_dx fetches Python 3.12. To use 3.13, name it in your root `MODULE.bazel`:
 
 ```starlark
 python = use_extension("@rules_dx//python:extensions.bzl", "python")
-python.toolchain(python_version = "3.12")
+python.toolchain(python_version = "3.13")
 ```
 
-3.12 is the only pinned version, so `requires-python` must allow it, such as
-`">=3.12"`. With `">=3.13"`, packages are built from source. Only the root
-module's tag counts.
+`requires-python` of every `pyproject.toml` must allow the version you use, or
+packages are built from source. `dx init` adds the line above when your
+projects don't allow 3.12. Only the root module's tag counts.
+
+The tools rules_dx ships, such as ruff, keep running on 3.12.
 
 ## Packaging
 

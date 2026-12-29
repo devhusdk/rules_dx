@@ -49,6 +49,7 @@ rules_dx++nuget+dx_nuget fsharp  # C# and F# build and check on the .NET SDK
 rules_dx++nuget+dx_nuget_fsharplint fsharp  # C# and F# build and check on the .NET SDK
 rules_dx++python+dx_python_toolchains rst  # docstrfmt formats reST and runs on Python
 rules_dx++python+dx_python_toolchains* haskell  # generated hubs that download nothing; Haskell loads rules_python
+rules_dx++python+dx_python_tools *  # written by a repository rule, downloads nothing; names the version and the interpreter of the rules_dx tools
 rules_dx++python+python_{cpu}_apple_darwin *  # yamllint checks YAML and runs on Python
 rules_dx++python+python_{cpu}_pc_windows_msvc *  # yamllint checks YAML and runs on Python
 rules_dx++python+python_{cpu}_unknown_linux_gnu *  # yamllint checks YAML and runs on Python

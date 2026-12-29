@@ -33,6 +33,7 @@ type buildGraph struct {
 	edges    map[label.Label][]label.Label
 	aliases  map[label.Label][]label.Label
 	kinds    map[label.Label]string
+	removed  map[label.Label]bool
 	groups   map[label.Label]func() []string
 	imported map[label.Label][]label.Label
 	pending  []func(ix *resolve.RuleIndex)
@@ -371,4 +372,54 @@ func ImportClosure(c *config.Config, start []label.Label) []label.Label {
 		open = append(open, below...)
 	}
 	return reached
+}
+
+func MarkRemoved(args language.GenerateArgs, kinds map[string]rule.KindInfo, empty, generated []*rule.Rule) {
+	if args.File == nil || args.Config == nil {
+		return
+	}
+	emptied := make(map[string]bool)
+	for _, r := range empty {
+		emptied[r.Name()] = true
+	}
+	for _, r := range generated {
+		delete(emptied, r.Name())
+	}
+	graph := buildGraphOf(args.Config)
+	defer OriginalKinds(args, kinds)()
+	for _, r := range args.File.Rules {
+		if !emptied[r.Name()] || r.ShouldKeep() || outlivesEmpty(r, kinds[r.Kind()]) {
+			continue
+		}
+		if graph.removed == nil {
+			graph.removed = make(map[label.Label]bool)
+		}
+		graph.removed[inRepo(label.New(args.Config.RepoName, args.Rel, r.Name()))] = true
+	}
+}
+
+func outlivesEmpty(r *rule.Rule, info rule.KindInfo) bool {
+	for attr := range info.NonEmptyAttrs {
+		if r.Attr(attr) != nil && (!info.MergeableAttrs[attr] || keepsValue(r, attr)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (g *buildGraph) removedDeps(from label.Label, old build.Expr) []string {
+	var removed []string
+	for _, part := range Addends(old) {
+		list, ok := part.(*build.ListExpr)
+		if !ok {
+			continue
+		}
+		for _, item := range list.List {
+			s, literal := item.(*build.StringExpr)
+			if literal && !rule.ShouldKeep(s) && g.removed[inRepo(CanonicalLabel(from, s.Value))] {
+				removed = append(removed, s.Value)
+			}
+		}
+	}
+	return removed
 }

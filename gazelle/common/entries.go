@@ -326,6 +326,9 @@ func (e *Entries) merger(files []string, owns EntryOwner) listMerger {
 func (e *Entries) Set(r *rule.Rule, attr string, files []string, owns EntryOwner) {
 	if len(files) == 0 {
 		if old := e.Existing(r); old == nil || e.Merge(old.Attr(attr), files, owns) == nil {
+			if old != nil && e.allGone(old, attr) {
+				r.DelAttr(attr)
+			}
 			return
 		}
 	}
@@ -341,6 +344,14 @@ func (e *Entries) Kept(r *rule.Rule, attr string) bool {
 func KeptAttr(r *rule.Rule, attr string) bool {
 	comments := r.AttrComments(attr)
 	return r.ShouldKeep() || comments != nil && rule.ShouldKeep(&build.Ident{Comments: *comments})
+}
+
+func (e *Entries) allGone(old *rule.Rule, attr string) bool {
+	list, literal := old.Attr(attr).(*build.ListExpr)
+	return literal && !KeptAttr(old, attr) && len(list.List) > 0 && !slices.ContainsFunc(list.List, func(item build.Expr) bool {
+		value, text := item.(*build.StringExpr)
+		return !text || rule.ShouldKeep(item) || e.Classify(item) != MissingEntry || !e.Gone(value.Value)
+	})
 }
 
 func (e *Entries) mayProvide(old *rule.Rule, attr string) bool {

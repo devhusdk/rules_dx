@@ -23,6 +23,8 @@ pub(crate) struct Project {
     pub(crate) module: Option<String>,
     pub(crate) opt_ins: Vec<String>,
     pub(crate) plugins: Vec<String>,
+    pub(crate) processors: Vec<String>,
+    pub(crate) options: Vec<String>,
     pub(crate) profiles: BTreeMap<String, Vec<String>>,
     pub(crate) repositories: Vec<String>,
     pub(crate) runtime_projects: Vec<String>,

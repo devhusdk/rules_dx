@@ -28,6 +28,9 @@ func TestParseImportsAtLayoutColumn(t *testing.T) {
 		"module Lib where\nimport\n  A\nimport qualified\n  B.C as C\n":                                                 {"A", "B.C"},
 		"import Data.Größe (größe)\nimport Österreich\n":                                                                {"Data.Größe", "Österreich"},
 		"#!/usr/bin/env runghc\n  import A\n  main = pure ()\n":                                                         {"A"},
+		"Prose that says where it goes.\n\n> module Lib where\n> import A\n\nYou may import Prose.\n":                   {"A"},
+		"Prose.\nimport Prose\n\\begin{code}\nmodule Lib where\nimport A\n\\end{code}\n":                                {"A"},
+		"module Lib where\nimport A\n{-\n> import Example\n-}\n":                                                        {"A"},
 	} {
 		if got := Parse([]byte(src)).Imports; !reflect.DeepEqual(got, want) {
 			t.Errorf("Parse(%q).Imports = %v, want %v", src, got, want)

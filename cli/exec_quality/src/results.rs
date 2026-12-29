@@ -14,7 +14,7 @@ use crate::quality_emit::equivalent;
 use crate::quality_reconcile::{Conflict, Producer, reconcile};
 use quality_result::{build_deps, decode_validated, proto};
 
-use dx_exec_core::common::{FileChange, apply_to_bytes, own_account};
+use dx_exec_core::common::{FileChange, apply_to_bytes, partial_account};
 
 #[derive(Default)]
 struct Staged {
@@ -780,7 +780,7 @@ pub(crate) fn collect_results(
     workspace: &Path,
     repo_mapping: RepoMapping<'_>,
 ) -> Result<Collected, dx_error::DxError> {
-    let account = own_account(events, group, workspace, foreign)?;
+    let account = partial_account(events, group, workspace, foreign)?;
     let mut tools = BTreeSet::new();
     let mut checked = Checked::new();
     let mut initial = Vec::new();

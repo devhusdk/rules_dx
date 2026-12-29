@@ -1,6 +1,9 @@
 """Unit tests for the clang_syntax argv rewrite."""
 
-load("//cc/private:clang_syntax.bzl", "clang_syntax_argv", "clang_syntax_source", "clang_tidy_argv", "cuda_include_dirs", "cuda_tidy_argv", "header_language_flags", "staged_tidy_diagnostics")
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//cc/private:clang_syntax.bzl", "clang_syntax_argv", "clang_syntax_aspect", "clang_syntax_source", "clang_tidy_argv", "cuda_include_dirs", "cuda_tidy_argv", "header_language_flags", "staged_tidy_diagnostics")
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
@@ -336,5 +339,46 @@ def clang_syntax_unit_tests(name, **kwargs):
                 "",
             ),
         ],
+        **kwargs,
+    )
+
+def _tidy_skips_assembly_impl(ctx):
+    """Checks that clang-tidy runs on the C source of a library and not on its assembly source."""
+    env = analysistest.begin(ctx)
+    tidied = sorted([
+        arg.rpartition("/")[2]
+        for action in analysistest.target_under_test(env).actions
+        if action.mnemonic == "ClangTidy"
+        for arg in action.argv
+        if arg.endswith(".c") or arg.endswith(".S")
+    ])
+    asserts.equals(env, ["answer.c"], tidied)
+    return analysistest.end(env)
+
+_tidy_skips_assembly_test = analysistest.make(
+    _tidy_skips_assembly_impl,
+    extra_target_under_test_aspects = [clang_syntax_aspect],
+)
+
+def clang_syntax_analysis_tests(name, **kwargs):
+    """Instantiates the syntax aspect analysis tests."""
+    write_file(
+        name = name + "_c",
+        out = name + "/answer.c",
+        content = ["int answer(void) { return 42; }", ""],
+    )
+    write_file(
+        name = name + "_s",
+        out = name + "/stub.S",
+        content = [""],
+    )
+    cc_library(
+        name = name + "_mixed",
+        srcs = [name + "_c", name + "_s"],
+        tags = ["manual"],
+    )
+    _tidy_skips_assembly_test(
+        name = name,
+        target_under_test = name + "_mixed",
         **kwargs,
     )

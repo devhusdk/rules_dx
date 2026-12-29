@@ -21,6 +21,7 @@ root="$$(dirname "$(execpath init_apply.txt)")"
 foreign="$$root/foreign"
 fortree="$$root/fortree"
 checktree="$$root/checktree"
+trap 'test $$? = 0 || tail -n +1 "$$root"/init_*.txt >&2' EXIT
 rm -rf "$$foreign" "$$fortree" "$$checktree"
 mkdir -p "$$foreign" "$$fortree" "$$checktree"
 echo "keep" > "$$fortree/README.md"

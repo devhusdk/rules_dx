@@ -16,12 +16,15 @@ import (
 )
 
 const (
-	textualExt   = ".inc"
 	textualHdrs  = "textual_hdrs"
 	buildFile    = "BUILD"
 	bazelBuild   = "BUILD.bazel"
 	sourcesField = "srcs"
 )
+
+var textualExts = []string{".inc", ".inl", ".ipp", ".tpp", ".tcc"}
+
+func isTextual(name string) bool { return slices.Contains(textualExts, path.Ext(name)) }
 
 func packageFile(dir, rel, include string) (string, bool) {
 	candidates := []string{path.Clean(include)}
@@ -55,7 +58,7 @@ func expandTextual(args language.GenerateArgs, parsed lexCache, content []byte) 
 	var visit func(content []byte)
 	visit = func(content []byte) {
 		for _, include := range parsed.get(content).resolvableIncludes(args.Config) {
-			if path.Ext(include) == textualExt {
+			if isTextual(include) {
 				if file, ok := packageFile(args.Dir, args.Rel, include); ok {
 					if !seen[file] {
 						seen[file] = true
@@ -97,7 +100,7 @@ func addTextualSources(args language.GenerateArgs, r *rule.Rule, parsed lexCache
 
 func setTextualHeaders(args language.GenerateArgs, r *rule.Rule, parsed lexCache, contents map[string][]byte) {
 	setListed(args, r, textualHdrs, textualFiles(args, parsed, contents), func(name string) bool {
-		if path.Ext(name) != textualExt || strings.ContainsAny(name, ":@") || slices.Contains(args.GenFiles, name) {
+		if !isTextual(name) || strings.ContainsAny(name, ":@") || slices.Contains(args.GenFiles, name) {
 			return false
 		}
 		_, exists := packageFile(args.Dir, args.Rel, name)

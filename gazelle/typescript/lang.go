@@ -42,10 +42,7 @@ var typescriptKinds = map[string]rule.KindInfo{
 	testKind:    common.WithData(common.LibraryKindInfo()),
 	binaryKind:  binaryKindInfo(),
 	configKind:  configKindInfo(),
-	packageKind: {
-		NonEmptyAttrs:  map[string]bool{"srcs": true},
-		MergeableAttrs: map[string]bool{"srcs": true},
-	},
+	packageKind: common.NpmPackageKindInfo(),
 }
 
 func configKindInfo() rule.KindInfo {
@@ -84,11 +81,12 @@ func NewLanguage() language.Language { return newLang() }
 
 func newLang() *typescriptLang {
 	return &typescriptLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
-		LanguageName: languageName,
-		LibraryKind:  libraryKind,
-		ExtraKinds:   []string{testKind, binaryKind, configKind, packageKind, typesKind, typesSourcesKind},
-		Kinds:        allKinds,
-		DefsPackage:  "typescript:defs.bzl",
+		LanguageName:   languageName,
+		LibraryKind:    libraryKind,
+		NpmPackageKind: packageKind,
+		ExtraKinds:     []string{testKind, binaryKind, configKind, packageKind, typesKind, typesSourcesKind},
+		Kinds:          allKinds,
+		DefsPackage:    "typescript:defs.bzl",
 		KindDefs: map[string]string{
 			packageKind:      "@aspect_rules_js//npm:defs.bzl",
 			typesKind:        "javascript:defs.bzl",

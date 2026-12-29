@@ -37,7 +37,7 @@ dx_subcommand(
 rust_test(
     name = "resolve_test",
     size = "small",
-    srcs = ["resolve_test.rs"],
+    srcs = ["tests/resolve_test.rs"],
     data = ["//dart/private/tools:dart"],
     env = {
         "DX_DART": "$(rootpath //dart/private/tools:dart)",

@@ -7,7 +7,7 @@ package(default_visibility = VIS_TOOLS_PUBLIC)
 
 rust_test(
     name = "extract_test",
-    srcs = ["extract_test.rs"],
+    srcs = ["tests/extract_test.rs"],
     data = [
         "//tools/docs/components/fixture/astro:src/Hero.astro",
         "//tools/docs/components/fixture/astro:ui.docs",
@@ -46,7 +46,7 @@ rust_test(
 
 rust_test(
     name = "site_test",
-    srcs = ["site_test.rs"],
+    srcs = ["tests/site_test.rs"],
     data = [
         "//tools/docs/components/fixture/astro:ui.docs",
         "//tools/docs/components/fixture/mdx:ui.docs",
@@ -69,7 +69,7 @@ rust_test(
 
 rust_test(
     name = "isolation_test",
-    srcs = ["isolation_test.rs"],
+    srcs = ["tests/isolation_test.rs"],
     data = [
         "//javascript/private/quality/bin:astro_component_meta",
         "//javascript/private/quality/bin:mdx_component_meta",

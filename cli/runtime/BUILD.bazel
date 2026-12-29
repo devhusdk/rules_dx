@@ -33,7 +33,7 @@ rust_test(
 
 rust_test(
     name = "dx_runtime_process_test",
-    srcs = ["process_test.rs"],
+    srcs = ["tests/process_test.rs"],
     data = [":dx_runtime"],
     env = {"DX_RUNTIME": "$(rootpath :dx_runtime)"},
     deps = [

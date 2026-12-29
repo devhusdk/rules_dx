@@ -10,43 +10,43 @@ path = "src/lib.rs"
 
 [[test]]
 name = "consumer_maven_lock_test"
-path = "consumer_maven_lock_test.rs"
+path = "tests/consumer_maven_lock_test.rs"
 
 [[test]]
 name = "module_srcs_test"
-path = "module_srcs_test.rs"
+path = "tests/module_srcs_test.rs"
 
 [[test]]
 name = "preflight_smoke_test"
-path = "preflight_smoke_test.rs"
+path = "tests/preflight_smoke_test.rs"
 
 [[test]]
 name = "starlark_harness_exit_test"
-path = "starlark_harness_exit_test.rs"
+path = "tests/starlark_harness_exit_test.rs"
 
 [[test]]
 name = "cc_windows_facts_test"
-path = "cc_windows_facts_test.rs"
+path = "tests/cc_windows_facts_test.rs"
 
 [[test]]
 name = "docs_rule_files_test"
-path = "docs_rule_files_test.rs"
+path = "tests/docs_rule_files_test.rs"
 
 [[test]]
 name = "dx_generated_fresh_test"
-path = "dx_generated_fresh_test.rs"
+path = "tests/dx_generated_fresh_test.rs"
 
 [[test]]
 name = "module_extension_srcs_test"
-path = "module_extension_srcs_test.rs"
+path = "tests/module_extension_srcs_test.rs"
 
 [[test]]
 name = "repo_rule_closure_test"
-path = "repo_rule_closure_test.rs"
+path = "tests/repo_rule_closure_test.rs"
 
 [[test]]
 name = "repo_watch_test"
-path = "repo_watch_test.rs"
+path = "tests/repo_watch_test.rs"
 
 [dependencies]
 object = { version = "0.36", default-features = false, features = [

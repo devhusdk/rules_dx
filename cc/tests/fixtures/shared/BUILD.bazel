@@ -81,7 +81,10 @@ cc_binary(
     srcs = ["greet.cc"],
     linkshared = True,
     local_defines = ["DX_GREET_BUILD"],
-    deps = [":greet_api"],
+    deps = [
+        ":greet",
+        ":greet_api",
+    ],
 )
 
 filegroup(
@@ -100,6 +103,7 @@ cc_test(
     name = "linkshared_binary_test",
     srcs = ["shared_test.cc"],
     deps = [
+        ":greet",
         ":greet_api",
         ":greet_plugin_import",
     ],
@@ -111,22 +115,36 @@ cc_binary(
     linkshared = True,
     local_defines = ["DX_GREET_BUILD"],
     # Why: cc_import takes a .so name only off Windows.
-    target_compatible_with = on_windows(["@platforms//:incompatible"], []),
-    deps = [":greet_api"],
+    target_compatible_with = on_windows(
+        ["@platforms//:incompatible"],
+        [],
+    ),
+    deps = [
+        ":greet",
+        ":greet_api",
+    ],
 )
 
 cc_import(
     name = "greet_named_import",
     shared_library = ":libgreet_named.so",
-    target_compatible_with = on_windows(["@platforms//:incompatible"], []),
+    # Why: cc_import takes a .so name only off Windows.
+    target_compatible_with = on_windows(
+        ["@platforms//:incompatible"],
+        [],
+    ),
 )
 
 cc_test(
     name = "linkshared_named_binary_test",
     srcs = ["shared_test.cc"],
     # Why: cc_import takes a .so name only off Windows.
-    target_compatible_with = on_windows(["@platforms//:incompatible"], []),
+    target_compatible_with = on_windows(
+        ["@platforms//:incompatible"],
+        [],
+    ),
     deps = [
+        ":greet",
         ":greet_api",
         ":greet_named_import",
     ],

@@ -1,0 +1,24 @@
+load("//core:defs.bzl", "starlark_library")
+load("//javascript:defs.bzl", "javascript_types_sources")
+load("//typescript:defs.bzl", "typescript_library")
+
+typescript_library(
+    name = "format",
+    testonly = True,
+    srcs = ["format.ts"],
+    isolated_typecheck = False,
+    tsconfig = "//vue/tests/fixtures/nuxt:tsconfig",
+    visibility = ["//vue/tests/fixtures/nuxt/app:__pkg__"],
+)
+
+javascript_types_sources(
+    name = "types_srcs",
+    testonly = True,
+    data = ["format.ts"],
+    visibility = ["//vue/tests/fixtures/nuxt:__pkg__"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

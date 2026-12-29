@@ -1,10 +1,11 @@
 using System;
+using Consumer;
 
 public static class GreetTest
 {
     public static int Main(string[] args)
     {
-        if (Consumer.Greeter.Greet("world") != "hello world")
+        if (Greeter.Greet("world") != "hello world")
         {
             return 1;
         }

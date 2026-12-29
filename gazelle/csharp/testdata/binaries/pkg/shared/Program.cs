@@ -1,3 +1,3 @@
-using Acme.Tested;
+using Acme.Shared;
 
 Greeter.Greet();

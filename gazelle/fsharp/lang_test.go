@@ -198,7 +198,7 @@ func TestGenerateOrderIgnoresTheNameOfAFileThatDoesNotDeclareIt(t *testing.T) {
 }
 
 func TestGenerateTestsByAttributeAndTopLevelPrograms(t *testing.T) {
-	fixture.Rerun(t, NewLanguage, "",
+	fixture.RerunAt(t, NewLanguage, "tests/demo", "",
 		fixture.Step{Write: map[string]string{"Adding.fs": "module Adding\n\n[<Fact>]\nlet adds () = ()\n"}, Want: map[string]string{"adding": TestKind, "adding.srcs": `["Adding.fs"]`}},
 		fixture.Step{Remove: []string{"Adding.fs"}, Write: map[string]string{"Program.fs": "printfn \"Hello\"\n"}, Want: map[string]string{"Program": BinaryKind, "Program.srcs": `["Program.fs"]`}},
 	)
@@ -313,7 +313,7 @@ func TestGenerateMainAndTestsSeeInternals(t *testing.T) {
 		{"own function named as an internal one", "module Program\n\nlet parse () = 0\n\n[<EntryPoint>]\nlet main _ = parse ()\n", "module Library\n\nlet internal parse () = 0\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fixture.Rerun(t, NewLanguage, "",
+			fixture.RerunAt(t, NewLanguage, "tests/demo", "",
 				fixture.Step{Write: map[string]string{"Program.fs": tc.main, "Library.fs": tc.library, "LibraryTest.fs": "module LibraryTest\n"}, Want: map[string]string{
 					"demo.srcs": `["Library.fs"]`, "demo.internals_visible_to": `["Program","library_test"]`, "Program.deps": `[":demo"]`, "library_test.deps": `[":demo"]`,
 				}},

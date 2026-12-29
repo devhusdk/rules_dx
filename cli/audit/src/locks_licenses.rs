@@ -9,15 +9,15 @@ use std::io;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
-const CRATE_LIMITS: dx_archive::Limits = dx_archive::Limits {
+pub(crate) const CRATE_LIMITS: dx_archive::Limits = dx_archive::Limits {
     max_entries: 1 << 16,
     max_entry_bytes: 512 << 20,
     max_total_bytes: 1 << 30,
 };
 
-const MANIFEST_BYTES: u64 = 1 << 20;
+pub(crate) const MANIFEST_BYTES: u64 = 1 << 20;
 
-const LICENSE_FILES: [&str; 4] = ["LICENSE", "LICENCE", "COPYING", "UNLICENSE"];
+const LICENSE_FILES: [&str; 5] = ["LICENSE", "LICENCE", "COPYING", "UNLICENSE", "MIT-LICENSE"];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LicensedPackage {
@@ -51,7 +51,7 @@ pub fn cargo_cached_license(
     })
 }
 
-fn is_license_file(path: &str) -> bool {
+pub(crate) fn is_license_file(path: &str) -> bool {
     !path.contains('/')
         && LICENSE_FILES.iter().any(|prefix| {
             path.get(..prefix.len())

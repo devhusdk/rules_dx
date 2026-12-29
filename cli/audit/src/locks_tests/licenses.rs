@@ -1,7 +1,8 @@
 use crate::license_policy::LicenseInventory;
 use crate::locks::{
     LicensedPackage, cargo_cached_license, cargo_env_license, cargo_manifest_license,
-    fill_gem_licenses, inventory_licenses, inventory_text_present,
+    fill_archive_licenses, fill_gem_licenses, gems_with_text, inventory_licenses,
+    inventory_text_present,
 };
 use crate::vuln::LockedPackage;
 use core::slice;
@@ -86,6 +87,108 @@ fn gem_licenses_come_from_the_cached_gem_the_lock_names() {
     fill_gem_licenses(&mut licensed, &locks, &[cache.path().to_path_buf()]);
     assert_eq!(licensed[0].license, "Ruby OR BSD-2-Clause");
     assert_eq!(licensed[1].license, "UNKNOWN");
+}
+
+fn cache_archive(cache: &std::path::Path, sha256: &str, body: Vec<u8>) {
+    let dir = cache.join("content_addressable/sha256").join(sha256);
+    std::fs::create_dir_all(&dir).expect("dir");
+    std::fs::write(dir.join("file"), body).expect("archive");
+}
+
+fn tar_gz(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut tar = dx_archive::TarWriter::new();
+    for (name, body) in files {
+        tar.add_file(name, body, 0o644).expect("member");
+    }
+    tar.finish().expect("tar")
+}
+
+#[test]
+fn archive_licenses_and_texts_come_from_the_cached_archives_the_hub_lock_names() {
+    let cache = dx_test_scratch::tempdir("dx-audit-");
+    cache_archive(
+        cache.path(),
+        "ab01",
+        tar_gz(&[("Try-Tiny-0.31/META.json", br#"{"license":["perl_5"]}"#)]),
+    );
+    cache_archive(
+        cache.path(),
+        "ab02",
+        tar_gz(&[
+            ("Twice-1.0/META.json", br#"{"license":["mit","apache_2_0"]}"#),
+            ("Twice-1.0/LICENSE", b"words"),
+        ]),
+    );
+    cache_archive(
+        cache.path(),
+        "ab03",
+        tar_gz(&[("Vague-1.0/META.json", br#"{"license":["mit","restricted"]}"#)]),
+    );
+    let mut zip = dx_archive::ZipWriter::new();
+    zip.add_file("clock-abc/LICENSE", b"words", 0o644)
+        .expect("member");
+    cache_archive(cache.path(), "ab04", zip.finish().expect("zip"));
+    let lock = |name: &str, version: &str, sha256: &str, kind: &str| {
+        format!(
+            r#"{{"packages":[{{"name":"{name}","version":"{version}","archives":[{{"sha256":"{sha256}","type":"{kind}"}}]}}]}}"#
+        )
+    };
+    let locks = [
+        lock("Try-Tiny", "0.31", "ab01", "tar.gz"),
+        lock("Twice", "1.0", "ab02", "tar.gz"),
+        lock("Vague", "1.0", "ab03", "tar.gz"),
+        lock("psr/clock", "v1.0.0", "ab04", "zip"),
+    ];
+    let package = |license: &str, name: &str, version: &str| LicensedPackage {
+        license: license.to_owned(),
+        name: name.to_owned(),
+        set: "cpan".to_owned(),
+        version: version.to_owned(),
+    };
+    let mut licensed = [
+        package("UNKNOWN", "Try-Tiny", "0.31"),
+        package("UNKNOWN", "Twice", "1.0"),
+        package("UNKNOWN", "Vague", "1.0"),
+        package("MIT", "psr/clock", "1.0.0"),
+    ];
+    let with_text = fill_archive_licenses(&mut licensed, &locks, &[cache.path().to_path_buf()])
+        .expect("locks");
+    let found: Vec<&str> = licensed.iter().map(|one| one.license.as_str()).collect();
+    assert_eq!(
+        found,
+        [
+            "Artistic-1.0-Perl OR GPL-1.0-or-later",
+            "MIT OR Apache-2.0",
+            "UNKNOWN",
+            "MIT"
+        ]
+    );
+    let texts: Vec<&str> = with_text.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(texts, ["Twice", "psr/clock"]);
+}
+
+#[test]
+fn a_hub_lock_that_does_not_parse_is_an_error() {
+    let _error = fill_archive_licenses(&mut [], &["{".to_owned()], &[]).unwrap_err();
+}
+
+#[test]
+fn gems_have_text_only_when_their_data_holds_a_license_file() {
+    let cache = dx_test_scratch::tempdir("dx-audit-");
+    for (sha256, member) in [("ab05", "MIT-LICENSE"), ("ab06", "lib/thing.rb")] {
+        let mut gem = dx_archive::TarWriter::new();
+        gem.add_file("data.tar.gz", &tar_gz(&[(member, b"words")]), 0o644)
+            .expect("data");
+        cache_archive(cache.path(), sha256, gem.finish_tar().expect("gem"));
+    }
+    let locks = [(
+        "Gemfile.lock".to_owned(),
+        "GEM\n  remote: https://rubygems.org/\n  specs:\n    with (1.0.0)\n    without (1.0.0)\n\nCHECKSUMS\n  with (1.0.0) sha256=ab05\n  without (1.0.0) sha256=ab06\n".to_owned(),
+    )];
+    assert_eq!(
+        gems_with_text(&locks, &[cache.path().to_path_buf()]),
+        [("with".to_owned(), "1.0.0".to_owned())].into()
+    );
 }
 
 #[test]

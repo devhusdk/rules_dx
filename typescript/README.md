@@ -202,6 +202,11 @@ Traces and screenshots of failures go to `playwright/` in the undeclared outputs
 and `dx test --output=json` lists the zip as `outputs_path`. It runs on Linux,
 macOS arm64 and Windows (x64 browser on Windows arm64).
 
+### Cypress
+
+`dx check` formats, lints and type-checks Cypress specs. `dx test` does not run
+them. Run them with `npx cypress run`.
+
 ## Protocol Buffers
 
 `typescript_proto_library` generates modules and types for a `protobuf_library`

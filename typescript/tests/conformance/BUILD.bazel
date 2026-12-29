@@ -69,7 +69,7 @@ typescript_binary(
     name = "hello",
     srcs = ["main.ts"],
     tsconfig = "tsconfig.json",
-    deps = [":conformance"],
+    deps = select({"//conditions:default": [":conformance"]}),
 )
 
 typescript_binary(
@@ -98,7 +98,7 @@ typescript_test(
     node_options = ["--experimental-vm-modules"],
     tags = ["manual"],
     tsconfig = "tsconfig.json",
-    deps = [":conformance"],
+    deps = select({"//conditions:default": [":conformance"]}),
 )
 
 typescript_test(

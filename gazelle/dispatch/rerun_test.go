@@ -742,9 +742,9 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			name: "an entry point that another file imports is compiled once", lang: "typescript",
 			build: "typescript_binary(\n    name = \"main_bin\",\n    srcs = [\"main.ts\"],\n    main = \"main.ts\",\n    tsconfig = \"//:tsconfig\",\n)\n",
 			steps: []fixture.Step{
-				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export const a = 1;\n"}, Want: files{"main": "", "main_bin.srcs": `["main.ts"]`}},
+				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "console.log(1);\n"}, Want: files{"main": "", "main_bin.srcs": `["main.ts"]`}},
 				{
-					Write: files{"use.ts": "import { a } from \"./main\";\nexport const b = a;\n"},
+					Write: files{"use.ts": "import \"./main\";\n"},
 					Want:  files{"main.srcs": `["main.ts"]`, "main_bin.library": `":main"`, "main_bin.srcs": "", "main_bin.tsconfig": ""},
 				},
 				{Remove: []string{"use.ts"}, Want: files{"main": "", "main_bin.library": "", "main_bin.srcs": `["main.ts"]`}},

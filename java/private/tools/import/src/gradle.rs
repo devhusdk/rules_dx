@@ -22,9 +22,10 @@ const USER_FILES: [&str; 3] = ["gradle.properties", "init.gradle", "init.gradle.
 
 const USER_SCRIPTS: &str = "init.d";
 
-const SWITCHED_OFF: [&str; 5] = [
+const SWITCHED_OFF: [&str; 6] = [
     "configuration-cache",
     "configureondemand",
+    "parallel",
     "unsafe.configuration-cache",
     "unsafe.isolated-projects",
     "vfs.watch",

@@ -308,6 +308,11 @@ stdlib = { git = \"https://github.com/fortran-lang/stdlib\", tag = \"v0.6.0\" }
                 vec!["joined"],
             ),
             ("a.f", "\tmodule tabbed\n\tend module\n", vec!["tabbed"]),
+            (
+                "a.for",
+                "C     module comment\n      module legacy\n      end module\n",
+                vec!["legacy"],
+            ),
         ] {
             let package = lock_one(
                 set(ONE_MANIFEST).path(),

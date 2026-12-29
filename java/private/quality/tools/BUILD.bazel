@@ -37,10 +37,29 @@ java_binary(
 )
 
 java_binary(
+    name = "pmd_patch",
+    create_executable = False,
+    visibility = [
+        "//tools/prebuilt:__pkg__",
+        "@dx_prebuilt//:__pkg__",
+    ],
+    runtime_deps = ["@dx_pmd_core_src//:pmd"],
+)
+
+java_import(
+    name = "pmd_patch_import",
+    jars = ["@dx_prebuilt//:pmd_patch_deploy.jar"],
+)
+
+java_binary(
     name = "pmd",
     jvm_flags = LINT_JVM_FLAGS,
     main_class = "net.sourceforge.pmd.cli.PmdCli",
-    runtime_deps = ["@dx_pmd_core_src//:pmd"],
+    runtime_deps = [
+        ":pmd_patch_import",
+        "@dx_pmd//:net_sourceforge_pmd_pmd_cli",
+        "@dx_pmd//:net_sourceforge_pmd_pmd_java",
+    ],
 )
 
 java_binary(

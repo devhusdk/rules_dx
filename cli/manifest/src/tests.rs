@@ -1076,7 +1076,7 @@ version = \"2\"
         library("g:tool", &[("version", "9"), ("classifier", "tests")]),
         library("h:tool", &[("version", "9")]),
     ];
-    let amended = amend_catalog(text, &wanted, &[]).unwrap();
+    let amended = amend_catalog(text, &wanted, &[], &[]).unwrap();
     assert_eq!(
         amended,
         "[libraries]
@@ -1091,7 +1091,7 @@ version = \"2\"
 is_bom = \"true\"
 "
     );
-    assert_eq!(amend_catalog(&amended, &wanted, &[]).unwrap(), amended);
+    assert_eq!(amend_catalog(&amended, &wanted, &[], &[]).unwrap(), amended);
 }
 
 #[test]
@@ -1112,7 +1112,7 @@ runtime = []
 ";
     let wanted = [library("g:old"), library("g:new")];
     let bundles = [bundle("runtime", &[1]), bundle("testRuntime", &[1, 0])];
-    let amended = amend_catalog(text, &wanted, &bundles).unwrap();
+    let amended = amend_catalog(text, &wanted, &bundles, &[]).unwrap();
     assert_eq!(
         amended,
         "[libraries]
@@ -1124,5 +1124,29 @@ runtime = []
 testRuntime = [\"kept\", \"new\"]
 "
     );
-    assert_eq!(amend_catalog(&amended, &wanted, &bundles).unwrap(), amended);
+    assert_eq!(
+        amend_catalog(&amended, &wanted, &bundles, &[]).unwrap(),
+        amended
+    );
+}
+
+#[test]
+fn amending_a_catalog_adds_the_excluded_artifacts_it_lacks() {
+    let text = "excluded_artifacts = [\"g:kept\"]
+
+[libraries]
+";
+    let excluded = ["g:kept".to_owned(), "g:new".to_owned()];
+    let amended = amend_catalog(text, &[], &[], &excluded).unwrap();
+    assert_eq!(
+        amended,
+        "excluded_artifacts = [\"g:kept\", \"g:new\"]
+
+[libraries]
+"
+    );
+    assert_eq!(
+        amend_catalog(&amended, &[], &[], &excluded).unwrap(),
+        amended
+    );
 }

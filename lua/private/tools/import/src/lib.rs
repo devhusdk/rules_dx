@@ -19,7 +19,7 @@ const LISTS: &[&str] = &["dependencies", "build_dependencies", "test_dependencie
 
 #[inline]
 pub fn import(lua: &Path, request: &Request) -> Result<Imported, Error> {
-    let (manifest, unmoved) = manifest(code::driver(request, lua)?)?;
+    let (manifest, unmoved) = manifest(code::driver(request, lua, &[])?)?;
     Ok(Imported {
         manifest,
         unmoved,

@@ -6,10 +6,10 @@ visibility(["//..."])
 
 _RUNTIME = Label("//cli/runtime:dx_runtime")
 
-def dx_fuzz_run_test(name, commands, data = [], seed = None, options = ["--runs", "100000", "--seed", "1"], **kwargs):
+def dx_fuzz_run_test(name, commands, data = [], seed = None, options = ["--runs", "100000", "--seed", "1"], reproducible = False, **kwargs):
     """Runs each engine command through fuzz_run, expecting the planted crash to be found and reproduced.
 
-    The default options bound each run by a fixed count from a fixed seed, not by wall time.
+    The default options bound each run by a fixed count from a fixed seed, not by wall time. reproducible also runs each command again, expecting the same crashing input.
     """
     rootpaths = lambda label: "$(rootpath %s)" % label
     env = {
@@ -20,6 +20,8 @@ def dx_fuzz_run_test(name, commands, data = [], seed = None, options = ["--runs"
     }
     if seed:
         env["FUZZ_SEED"] = rootpaths(seed)
+    if reproducible:
+        env["FUZZ_REPRODUCIBLE"] = "1"
     rust_test(
         name = name,
         crate = Label("//core/tests/fixtures/fuzz:run_test_crate"),

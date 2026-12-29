@@ -13,7 +13,7 @@ const (
 	TestKind    = "fortran_test"
 )
 
-var fixedFormExts = []string{".f", ".F"}
+var fixedFormExts = []string{".f", ".for", ".F", ".FOR", ".fpp", ".FPP"}
 
 var freeFormExts = []string{".f90", ".f95", ".f03", ".f08", ".F90", ".F95", ".F03", ".F08"}
 

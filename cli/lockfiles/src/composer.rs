@@ -7,6 +7,7 @@ pub struct Package {
     pub branch: bool,
     pub directory: Option<String>,
     pub download: Option<String>,
+    pub license: Option<String>,
     pub name: String,
     pub notification_url: Option<String>,
     pub repository: Option<String>,
@@ -65,12 +66,25 @@ fn package(entry: &Value, key: &str) -> Result<Package, Error> {
         download: origin("dist", "url")
             .filter(|_| !is_directory)
             .map(str::to_owned),
+        license: entry.get("license").and_then(license),
         name: name.to_owned(),
         notification_url: field("notification-url").map(str::to_owned),
         repository: locked("url"),
         revision: locked("reference"),
         version: version.strip_prefix('v').unwrap_or(version).to_owned(),
     })
+}
+
+fn license(declared: &Value) -> Option<String> {
+    let choices: Vec<&str> = match declared {
+        Value::Array(choices) => choices.iter().filter_map(Value::as_str).collect(),
+        single => single.as_str().into_iter().collect(),
+    };
+    match choices.as_slice() {
+        [] => None,
+        [only] => Some((*only).to_owned()),
+        several => Some(format!("({})", several.join(") OR ("))),
+    }
 }
 
 #[inline]
@@ -112,6 +126,7 @@ mod tests {
             branch,
             directory: None,
             download: None,
+            license: None,
             name: name.to_owned(),
             notification_url: None,
             repository: None,
@@ -152,6 +167,29 @@ mod tests {
                         revision: Some("def456".to_owned()),
                         ..package("c/c", "1.0", false)
                     },
+                ],
+            ),
+            (
+                r#"{"packages": [
+                    {"name": "a/a", "version": "1.0", "license": ["MIT"]},
+                    {"name": "b/b", "version": "1.0", "license": ["GPL-2.0-only", "GPL-3.0-only"]},
+                    {"name": "c/c", "version": "1.0", "license": "(LGPL-2.1-only or GPL-3.0-or-later)"},
+                    {"name": "d/d", "version": "1.0", "license": []}
+                ]}"#,
+                vec![
+                    Package {
+                        license: Some("MIT".to_owned()),
+                        ..package("a/a", "1.0", false)
+                    },
+                    Package {
+                        license: Some("(GPL-2.0-only) OR (GPL-3.0-only)".to_owned()),
+                        ..package("b/b", "1.0", false)
+                    },
+                    Package {
+                        license: Some("(LGPL-2.1-only or GPL-3.0-or-later)".to_owned()),
+                        ..package("c/c", "1.0", false)
+                    },
+                    package("d/d", "1.0", false),
                 ],
             ),
             ("{\"packages\": [], \"packages-dev\": null}", Vec::new()),

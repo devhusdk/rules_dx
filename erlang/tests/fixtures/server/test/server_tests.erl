@@ -30,7 +30,7 @@ a_crash_ends_the_program_with_an_error_test_() ->
 
 an_app_that_does_not_start_is_named_test_() ->
     {timeout, 60, fun() ->
-        {Output, Status} = finish(open(tmp_dir("refuse"), [], ["refuse"]), ""),
+        {Output, Status} = collect(open(tmp_dir("refuse"), [], ["refuse"]), ""),
         ?assertNotEqual(
             nomatch, string:find(Output, "Could not start application server: {refused,")
         ),

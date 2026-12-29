@@ -21,6 +21,7 @@ go_library(
         "sexp.go",
         "stdlib.go",
         "stubs.go",
+        "testfolders.go",
     ],
     embedsrcs = [
         ":pins",
@@ -85,6 +86,7 @@ go_test(
         "parser_test.go",
         "ppx_test.go",
         "stubs_test.go",
+        "testfolders_test.go",
     ],
     data = glob(["testdata/**"]),
     embed = [":ocaml"],

@@ -15,6 +15,7 @@ pub fn parse_composer_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
         .map_err(|error| DxError::failure(format!("invalid lock: {error}")))?
         .into_iter()
         .map(|package| LockedPackage {
+            license: package.license.clone(),
             source: source(&package),
             revision: package.revision,
             ..LockedPackage::new(COMPOSER_SET, package.name, package.version)

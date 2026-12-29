@@ -25,6 +25,7 @@ type uvLock struct {
 	Conflicts [][]struct {
 		Package string `toml:"package"`
 		Extra   string `toml:"extra"`
+		Group   string `toml:"group"`
 	} `toml:"conflicts"`
 	Package []uvPackage `toml:"package"`
 }
@@ -75,7 +76,9 @@ func parseUVLockManifest(content []byte, _ string) (externalManifest, error) {
 	m := &pythonManifest{names: map[string]bool{}, members: lock.Manifest.Members, requires: map[pythonRequirement][]pythonRequirement{}, conflicts: map[pythonRequirement]bool{}}
 	for _, set := range lock.Conflicts {
 		for _, item := range set {
-			m.conflicts[pythonRequirement{pythonNormalize(item.Package), pythonNormalize(item.Extra)}] = true
+			if item.Group == "" {
+				m.conflicts[pythonRequirement{pythonNormalize(item.Package), pythonNormalize(item.Extra)}] = true
+			}
 		}
 	}
 	for _, pkg := range lock.Package {
@@ -97,14 +100,14 @@ func parseUVLockManifest(content []byte, _ string) (externalManifest, error) {
 	return m, nil
 }
 
-func (m *pythonManifest) extraRequirements(projects []string) []pythonRequirement {
+func (m *pythonManifest) memberRequirements(projects []string) []pythonRequirement {
 	own := map[string]bool{}
 	for _, project := range projects {
 		own[pythonNormalize(project)] = true
 	}
 	var needs []pythonRequirement
 	for from, deps := range m.requires {
-		if !own[from.name] || from.extra == "" || m.conflicts[from] {
+		if !own[from.name] || m.conflicts[from] {
 			continue
 		}
 		for _, dep := range deps {

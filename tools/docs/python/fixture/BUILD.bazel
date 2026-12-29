@@ -74,6 +74,48 @@ python_library(
     min_os = {"ios": "99.0"},
 )
 
+python_library(
+    name = "google_ir",
+    srcs = [
+        "ir/google/mylib/__init__.py",
+        "ir/google/mylib/_impl.py",
+        "ir/google/mylib/_priv.py",
+        "ir/google/mylib/shapes.py",
+    ],
+    docs_package = "mylib",
+    imports = ["ir/google"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
+)
+
+filegroup(
+    name = "google_ir_griffe_json",
+    srcs = [":google_ir.docs"],
+    output_group = "griffe_json",
+    visibility = ["//tools/docs/python/extract:__pkg__"],
+)
+
+python_library(
+    name = "numpy_ir",
+    srcs = ["ir/numpy/npy/__init__.py"],
+    docs_package = "npy",
+    docs_style = "numpy",
+    imports = ["ir/numpy"],
+    tags = [
+        "negative-fixture",
+        "no-lint",
+    ],
+)
+
+filegroup(
+    name = "numpy_ir_griffe_json",
+    srcs = [":numpy_ir.docs"],
+    output_group = "griffe_json",
+    visibility = ["//tools/docs/python/extract:__pkg__"],
+)
+
 python_docs_min_os_test(
     name = "newlib_min_os_docs_test",
     size = "small",

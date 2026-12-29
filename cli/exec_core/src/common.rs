@@ -696,13 +696,8 @@ pub fn collect_targets(
     group: &str,
     workspace: &Path,
 ) -> Result<Vec<dx_bep::TargetOutput>, dx_error::DxError> {
-    let account = collect_output_account(bep, group, workspace)?;
-    if let Some(problem) = account.problem {
-        return Err(dx_error::DxError::failure(format!(
-            "invalid build events: {problem}"
-        )));
-    }
-    Ok(account.targets)
+    let events = read_output_events(bep)?;
+    Ok(own_account(&events, group, workspace, &dx_bep::Foreign::default())?.targets)
 }
 
 #[inline]
@@ -711,17 +706,8 @@ pub fn collect_output_account(
     group: &str,
     workspace: &Path,
 ) -> Result<dx_bep::OutputAccount, dx_error::DxError> {
-    collect_own_account(bep, group, workspace, &dx_bep::Foreign::default())
-}
-
-#[inline]
-pub fn collect_own_account(
-    bep: &Path,
-    group: &str,
-    workspace: &Path,
-    foreign: &dx_bep::Foreign,
-) -> Result<dx_bep::OutputAccount, dx_error::DxError> {
-    own_account(&read_output_events(bep)?, group, workspace, foreign)
+    let events = read_output_events(bep)?;
+    partial_account(&events, group, workspace, &dx_bep::Foreign::default())
 }
 
 #[inline]
@@ -733,6 +719,24 @@ pub fn read_output_events(bep: &Path) -> Result<dx_bep::OutputEvents, dx_error::
 
 #[inline]
 pub fn own_account(
+    events: &dx_bep::OutputEvents,
+    group: &str,
+    workspace: &Path,
+    foreign: &dx_bep::Foreign,
+) -> Result<dx_bep::OutputAccount, dx_error::DxError> {
+    let account = partial_account(events, group, workspace, foreign)?;
+    let truncation = match &account.problem {
+        Some(problem) => problem.clone(),
+        None if !account.ended => "ended before Bazel's last event".to_owned(),
+        None => return Ok(account),
+    };
+    Err(dx_error::DxError::failure(format!(
+        "invalid build events: {truncation}"
+    )))
+}
+
+#[inline]
+pub fn partial_account(
     events: &dx_bep::OutputEvents,
     group: &str,
     workspace: &Path,
@@ -828,6 +832,9 @@ pub fn findings_summary(diagnostics: &[DiagnosticEvent], targets: usize) -> Stri
         count(Severity::Warning),
         count(Severity::Info),
     );
+    if diagnostics.is_empty() && targets == 0 {
+        return "nothing checked: no selected target has this check".to_owned();
+    }
     if diagnostics.is_empty() {
         return format!("no findings in {targets} target(s)");
     }

@@ -4,6 +4,7 @@ use dx_error::docs_url;
 use dx_module_bazel::RULES_DX;
 use dx_plan::resolve::no_targets;
 use dx_process::bazel_place::toplevel_call;
+use dx_process_core::bazel_errors;
 use dx_tool_sys::text::strip_ansi;
 use std::path::Path;
 
@@ -57,14 +58,10 @@ fn load_errors(stderr: &str, evidence: &FailureEvidence) -> Vec<LoadError> {
 }
 
 fn printed_error(line: &str) -> LoadError {
-    let error = line
-        .strip_prefix("ERROR: Skipping '")
-        .and_then(|rest| rest.split_once("': ").map(|(_, error)| error))
-        .or_else(|| line.strip_prefix("ERROR: "))
-        .filter(|error| error.starts_with("no such target '") && !error.contains("referenced by"));
+    let asked = bazel_errors::asked_missing_target(line);
     LoadError {
-        command_line: error.is_some(),
-        message: error.unwrap_or(line).to_owned(),
+        command_line: asked.is_some(),
+        message: asked.unwrap_or(line).to_owned(),
     }
 }
 
@@ -183,13 +180,7 @@ fn unknown_label(errors: &[LoadError]) -> Option<Hint> {
     let label = errors
         .iter()
         .filter(|error| error.command_line)
-        .find_map(|error| {
-            error
-                .message
-                .strip_prefix("no such target '")?
-                .split('\'')
-                .next()
-        })?;
+        .find_map(|error| bazel_errors::missing_target(&error.message))?;
     Some(Hint {
         code: ErrorCode::InvalidScope,
         next: format!(
@@ -210,7 +201,7 @@ fn missing_package(errors: &[LoadError]) -> Option<Hint> {
             message.contains("no such package")
                 && (message.contains("BUILD file not found") || message.contains(".dx/"))
         })?;
-    let package = quoted_after(message, "no such package '").unwrap_or("a generated label");
+    let package = bazel_errors::missing_package(message).unwrap_or("a generated label");
     Some(Hint {
         code: ErrorCode::StaleGenerated,
         next: format!(
@@ -230,18 +221,14 @@ fn missing_dependency(errors: &[LoadError], built: &str) -> Option<Hint> {
                     || line.contains("[strict] Using type")
             })
         })?;
-    let subject = quoted_after(line, "no such target '")
-        .map_or_else(|| "a dependency".to_owned(), str::to_owned);
+    let subject =
+        bazel_errors::missing_target(line).map_or_else(|| "a dependency".to_owned(), str::to_owned);
     Some(Hint {
         code: ErrorCode::StaleGenerated,
         next: format!(
             "next: {subject} is not a declared dependency, so the BUILD files are probably stale after a new import or include; run `dx generate --apply` and run the command again."
         ),
     })
-}
-
-fn quoted_after<'a>(line: &'a str, prefix: &str) -> Option<&'a str> {
-    line.split(prefix).nth(1)?.split('\'').next()
 }
 
 pub(crate) fn name_toolchain(message: &str, stderr: &str, evidence: &FailureEvidence) -> String {

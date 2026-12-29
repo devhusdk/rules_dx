@@ -19,6 +19,7 @@ func ParseImports(content []byte) []string {
 	set := make(map[string]struct{})
 	declared := make(map[string]bool)
 	var inherited, named []string
+	var mojoRole bool
 	if tree.Root != nil {
 		tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 			switch tree.Type(n) {
@@ -26,8 +27,16 @@ func ParseImports(content []byte) []string {
 				return false
 			case "use_statement":
 				named = append(named, collectUse(tree, n, set)...)
+				mojoRole = mojoRole || composesMojoRoles(tree, n)
 				return false
-			case "package_statement":
+			case "attribute":
+				switch tree.Text(tree.FirstChild(n, "attribute_name")) {
+				case "isa", "does":
+					if value := strings.Fields(tree.Text(tree.FirstChild(n, "attribute_value"))); len(value) > 0 {
+						named = append(named, value[0])
+					}
+				}
+			case "package_statement", "class_statement", "role_statement":
 				for _, c := range n.Children() {
 					if tree.Type(c) == "package" {
 						declared[tree.Text(c)] = true
@@ -61,7 +70,7 @@ func ParseImports(content []byte) []string {
 			return true
 		})
 	}
-	if slices.ContainsFunc(objectSystems, func(name string) bool { _, ok := set[name]; return ok }) {
+	if mojoRole || slices.ContainsFunc(objectSystems, func(name string) bool { _, ok := set[name]; return ok }) {
 		named = append(named, inherited...)
 	}
 	for _, name := range named {
@@ -72,7 +81,7 @@ func ParseImports(content []byte) []string {
 	return slices.Sorted(maps.Keys(set))
 }
 
-var objectSystems = []string{"Moo", "Moo::Role", "Moose", "Moose::Role", "Mouse", "Mouse::Role", "Role::Tiny", "Role::Tiny::With"}
+var objectSystems = []string{"Moo", "Moo::Role", "Moose", "Moose::Role", "MooseX::Singleton", "Mouse", "Mouse::Role", "Role::Tiny", "Role::Tiny::With"}
 
 const mojoTester = "Test::Mojo"
 
@@ -105,6 +114,10 @@ func firstName(tree *treesitter.Tree, call *treesitter.Node) []string {
 	return nil
 }
 
+func composesMojoRoles(tree *treesitter.Tree, n *treesitter.Node) bool {
+	return tree.Text(tree.FirstChild(n, "package")) == "Mojo::Base" && strings.Contains(tree.Text(n), "-role")
+}
+
 func collectUse(tree *treesitter.Tree, n *treesitter.Node, set map[string]struct{}) []string {
 	var module string
 	var args []*treesitter.Node
@@ -123,6 +136,13 @@ func collectUse(tree *treesitter.Tree, n *treesitter.Node, set map[string]struct
 		return nil
 	}
 	addModule(set, module)
+	if module == "if" {
+		module, args = conditionalUse(tree, args)
+		addModule(set, module)
+	}
+	if module == "aliased" {
+		return firstLiteral(tree, args)
+	}
 	if !slices.Contains(parentLoaders, module) || strings.Contains(tree.Text(n), "-norequire") {
 		return nil
 	}
@@ -136,6 +156,35 @@ func collectUse(tree *treesitter.Tree, n *treesitter.Node, set map[string]struct
 		})
 	}
 	return parents
+}
+
+func conditionalUse(tree *treesitter.Tree, args []*treesitter.Node) (string, []*treesitter.Node) {
+	for _, a := range args {
+		if tree.Type(a) != "list_expression" {
+			continue
+		}
+		if items := a.Children(); len(items) > 2 {
+			return strings.Join(firstLiteral(tree, items[2:]), ""), items[min(4, len(items)):]
+		}
+	}
+	return "", nil
+}
+
+func firstLiteral(tree *treesitter.Tree, nodes []*treesitter.Node) []string {
+	if len(nodes) == 0 {
+		return nil
+	}
+	switch n := nodes[0]; tree.Type(n) {
+	case "list_expression":
+		return firstLiteral(tree, n.Children())
+	case "bareword", "autoquoted_bareword":
+		return []string{tree.Text(n)}
+	case "string_literal", "interpolated_string_literal", "quoted_word_list":
+		if words := strings.Fields(tree.Text(tree.FirstChild(n, "string_content"))); len(words) > 0 {
+			return words[:1]
+		}
+	}
+	return nil
 }
 
 func addModule(set map[string]struct{}, name string) {

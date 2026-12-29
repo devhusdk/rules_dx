@@ -283,8 +283,16 @@ def rust_allow_unsafe_code(rule, name, kwargs, allow_unsafe_code):
     return dict(kwargs, lint_config = UNSAFE_CODE_ALLOWED)
 
 def rust_build_script(name, crate_name = None, allow_unsafe_code = False, **kwargs):
-    """`rust_build_script`, a `cargo_build_script` that rules_dx lints and keeps out of coverage. allow_unsafe_code = True lets the build script use unsafe code."""
+    """`rust_build_script`, a `cargo_build_script` that rules_dx lints and keeps out of coverage. The script can read the files of its package, as under Cargo. allow_unsafe_code = True lets the build script use unsafe code."""
     kwargs = rust_allow_unsafe_code("rust_build_script", name, kwargs, allow_unsafe_code)
+    native.filegroup(
+        name = name + "_package_files",
+        srcs = native.glob(["**"], allow_empty = True, exclude = ["BUILD", "BUILD.bazel", "bazel-*/**", "node_modules/**", "target/**"]),
+        tags = ["manual"],
+        testonly = kwargs.get("testonly"),
+        visibility = ["//visibility:private"],
+    )
+    kwargs["data"] = [name + "_package_files"] + kwargs.get("data", [])
     features = list(kwargs.pop("features", []))
     features += [f for f in _NO_COVERAGE_FEATURES if f not in features]
     compatible_with = kwargs.get("target_compatible_with")

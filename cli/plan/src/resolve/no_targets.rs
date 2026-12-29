@@ -1,9 +1,8 @@
 use super::ResolveError;
 use super::rule_graph::broken_packages;
+use dx_process_core::bazel_errors;
 use dx_tool_sys::text::plain_stderr;
 use std::path::Path;
-
-const MARKER: &str = "no targets found beneath '";
 
 #[inline]
 #[must_use]
@@ -30,7 +29,7 @@ fn empty_folders(stderr: &str, workspace: &Path) -> Vec<String> {
     }
     plain_stderr(stderr.as_bytes())
         .lines()
-        .filter_map(|line| line.split_once(MARKER)?.1.split('\'').next())
+        .filter_map(bazel_errors::emptied_folder)
         .filter(|folder| {
             !broken
                 .main

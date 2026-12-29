@@ -75,6 +75,8 @@ var leftoverFamilies = []family{
 
 var workspaceFiles = []string{"MODULE.bazel", "REPO.bazel", "WORKSPACE", "WORKSPACE.bazel"}
 
+const moduleLockFile = "MODULE.bazel.lock"
+
 type leftovers struct {
 	args     language.GenerateArgs
 	kinds    map[string]rule.KindInfo

@@ -1304,3 +1304,14 @@ func TestImportRefsAddWhatATestClientNeeds(t *testing.T) {
 		}
 	}
 }
+
+func TestUnreadableParentPackageIsAnError(t *testing.T) {
+	root := t.TempDir()
+	fixture.WriteAll(t, root, map[string]string{"pkg/__init__.py": "import os\n"})
+	fixture.MakeUnreadable(t, filepath.Join(root, "pkg", "__init__.py"))
+	common.Errors.Reset()
+	if _, found := parentLibrary(&config.Config{RepoRoot: root}, nil, "pkg"); found {
+		t.Error("found a parent library in a file that cannot be read")
+	}
+	fixture.WantErrors(t, common.Messages(common.Errors.Take()), "python: pkg: read __init__.py: ")
+}

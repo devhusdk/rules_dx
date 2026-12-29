@@ -570,6 +570,12 @@ func optional(content []byte, err error) ([]byte, error) {
 
 type FailFunc = func(pkg PackageRef, format string, args ...any)
 
+func ReportUnread(languageName, pkg, file string, err error) {
+	FailRead(func(ref PackageRef, format string, args ...any) {
+		Errors.Add(GenerationError{Language: languageName, Package: ref, Message: fmt.Sprintf(format, args...)})
+	}, languageName, pkg, file, err)
+}
+
 func FailRead(fail FailFunc, languageName, pkg, file string, err error) {
 	fail(InPackage(pkg), "%s: %s: read %s: %v", languageName, pkg, file, err)
 }
@@ -1080,7 +1086,7 @@ func handwrittenLibraryTests(args language.GenerateArgs, spec SingleDirSpec, lib
 	}
 	left := make(map[string]bool)
 	for _, r := range file.Rules {
-		if spec.Tests.generatedTest(r) {
+		if spec.Tests.generatedTest(r) && HasSourceOnDisk(args, r) {
 			left[r.Name()] = true
 		}
 	}

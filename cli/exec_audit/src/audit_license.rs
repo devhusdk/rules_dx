@@ -185,7 +185,8 @@ struct Collected {
     bazel_fallback: Option<String>,
     bazel_lock_of: BTreeMap<(String, String), String>,
     bazel_seen: BTreeSet<(String, String)>,
-    incomplete: Option<DxError>,
+    incomplete: Vec<DxError>,
+    unjudged: BTreeSet<String>,
     licensed_all: Vec<Licensed>,
     licensed_seen: BTreeSet<[String; 4]>,
     lock_paths: BTreeMap<String, LockPaths>,
@@ -203,7 +204,7 @@ impl Collected {
     ) {
         let (inventory, lock_rel) = match bazel_inputs_for_configured(workspace, set) {
             Err(error) => {
-                self.note_incomplete(&set.name, DxError::from(&error));
+                self.note_incomplete(set, DxError::from(&error));
                 return;
             }
             Ok(found) => found,
@@ -214,7 +215,7 @@ impl Collected {
             .module_sources()
             .licenses(workspace, &inventory.inputs)
             .unwrap_or_else(|error| {
-                self.note_incomplete(&set.name, error);
+                self.note_incomplete(set, error);
                 ModuleLicenses::default()
             });
         let mut fresh: Vec<Licensed> = Vec::new();
@@ -279,7 +280,7 @@ impl Collected {
         let licensed = if let Some(crates) = cargo {
             let (licensed, problems) = crates.finish(workspace, build);
             for problem in problems {
-                self.note_incomplete(&set.name, problem);
+                self.note_incomplete(set, problem);
             }
             licensed
         } else {
@@ -341,14 +342,14 @@ impl Collected {
         for (index, target) in sets.iter().enumerate() {
             let set = target.set;
             if let Some(error) = set.unread.as_ref() {
-                collected.note_incomplete(&set.name, DxError::from(error));
+                collected.note_incomplete(set, DxError::from(error));
             }
             if set.ecosystem == Ecosystem::Bazel {
                 collected.add_bazel(workspace, set, policy, build);
             } else if let Some(locked_set) = locked_sets.remove(&index) {
                 collected.add_locked(workspace, target, locked_set, policy, build);
             } else if let Some(error) = unread.remove(&index) {
-                collected.note_incomplete(&set.name, error);
+                collected.note_incomplete(set, error);
             }
         }
         if let Some(fallback) = collected.bazel_fallback.take() {
@@ -363,10 +364,11 @@ impl Collected {
         });
         collected
     }
-    fn note_incomplete(&mut self, name: &str, error: DxError) {
-        if self.incomplete.is_none() {
-            self.incomplete = Some(error.with_context(format!("failed to assess {name}")));
-        }
+    fn note_incomplete(&mut self, set: &ResolvedSet, error: DxError) {
+        self.unjudged
+            .extend([set.name.clone(), family_of(set).to_owned()]);
+        self.incomplete
+            .push(error.with_context(format!("failed to assess {}", set.name)));
     }
 }
 
@@ -554,21 +556,23 @@ fn evaluate_licenses(
     evaluation
 }
 
+fn family_of(set: &ResolvedSet) -> &'static str {
+    if set.ecosystem == Ecosystem::Bazel {
+        BAZEL_SET
+    } else {
+        set.ecosystem.name()
+    }
+}
+
 fn exception_problems(
     policy: &Policy,
     sets: &[AuditTarget<'_>],
-    licensed_all: &[Licensed],
+    collected: &Collected,
     today: &str,
 ) -> Vec<DxError> {
     let mut selected: BTreeSet<&str> = BTreeSet::new();
     for target in sets {
-        let set = target.set;
-        let family = if set.ecosystem == Ecosystem::Bazel {
-            BAZEL_SET
-        } else {
-            set.ecosystem.name()
-        };
-        selected.extend([target.name(), family]);
+        selected.extend([target.name(), family_of(target.set)]);
     }
     let mut problems: Vec<DxError> = Vec::new();
     for exception in &policy.exceptions {
@@ -584,10 +588,12 @@ fn exception_problems(
             problems.push(problem(&error));
             continue;
         }
-        if !selected.contains(exception.family.as_str()) {
+        if !selected.contains(exception.family.as_str())
+            || collected.unjudged.contains(&exception.family)
+        {
             continue;
         }
-        let refs: Vec<LicenseFinding> = licensed_all.iter().map(finding_of).collect();
+        let refs: Vec<LicenseFinding> = collected.licensed_all.iter().map(finding_of).collect();
         if let Err(error) = license_policy::check_applies(exception, &refs) {
             problems.push(problem(&error));
         }
@@ -626,18 +632,11 @@ pub(super) fn run_license(
             .iter()
             .map(|item| item.diagnostic(AuditFamily::License)),
     );
-    let problems: Vec<DxError> = found
-        .broken
-        .iter()
-        .cloned()
-        .chain(exception_problems(
-            &policy,
-            sets,
-            &collected.licensed_all,
-            today,
-        ))
-        .collect();
-    let incomplete = joined(&problems).or_else(|| collected.incomplete.take());
+    let stale = exception_problems(&policy, sets, &collected, today);
+    let mut problems = mem::take(&mut collected.incomplete);
+    problems.extend(found.broken.iter().cloned());
+    problems.extend(stale);
+    let incomplete = joined(&problems);
     let status = if incomplete.is_some() {
         FamilyStatus::Incomplete
     } else if finding_count > 0 || uncovered_count > 0 {

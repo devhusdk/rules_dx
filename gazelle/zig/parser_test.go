@@ -58,6 +58,9 @@ func TestDefinesMain(t *testing.T) {
 		"// pub fn main() void {}\n":                           false,
 		"const s = \"pub fn main() void {}\";\n":               false,
 		"pub fn mainLoop() void {}\n":                          false,
+		"pub export fn main(argc: c_int) c_int { return 0; }":  true,
+		"pub inline fn main() void {}":                         true,
+		"export fn main() void {}":                             false,
 		"const x = struct {\n    pub fn other() void {}\n};\n": false,
 	}
 	for src, want := range cases {

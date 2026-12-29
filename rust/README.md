@@ -237,18 +237,14 @@ cargo.annotation(
 
 ## Build scripts
 
-`dx generate` writes a `rust_build_script` for each `build.rs`. In a Bazel
-build, the script can only write to `OUT_DIR`. Writing into the source folder
-fails with `No such file or directory` or `ReadOnlyFilesystem`. Fall back to
-`OUT_DIR` when the folder is not there, and don't add it to `data`:
+`dx generate` writes a `rust_build_script` for each `build.rs`. The script can
+read the files of its package, as under Cargo. In a Bazel build, it can only
+write to `OUT_DIR`. Writing into the source folder fails with
+`ReadOnlyFilesystem` or `Permission denied`, so write generated files to
+`OUT_DIR`:
 
 ```rust
-let source = Path::new("gen");
-let dir = if source.is_dir() {
-    source.to_path_buf()
-} else {
-    PathBuf::from(env::var_os("OUT_DIR").unwrap_or_default())
-};
+let dir = PathBuf::from(env::var_os("OUT_DIR").unwrap_or_default());
 ```
 
 A file outside the package goes in `data`. Export it with

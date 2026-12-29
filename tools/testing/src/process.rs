@@ -3,6 +3,7 @@ use core::fmt::Debug;
 use core::time::Duration;
 use dx_process_core::lifecycle::Descendants;
 use dx_process_core::lifecycle::ProcessTree;
+use std::env;
 use std::io::Error;
 use std::io::ErrorKind;
 use std::io::Read;
@@ -177,6 +178,25 @@ pub fn assert_success<T: Finished + ?Sized>(output: &T) {
 #[track_caller]
 pub fn assert_exit_code<T: Finished + ?Sized>(output: &T, code: i32) {
     assert_eq!(output.status().code(), Some(code), "{}", describe(output));
+}
+
+#[track_caller]
+pub fn outside_git(test: &str, body: impl FnOnce()) {
+    const CHILD: &str = "DX_TESTING_OUTSIDE_GIT";
+    if env::var_os(CHILD).is_some() {
+        return body();
+    }
+    let scratch = dx_test_scratch::tempdir("dx-outside-git-");
+    let child = Command::new(env::current_exe().expect("test binary"))
+        .args([test, "--exact"])
+        .env(CHILD, "1")
+        .env("GIT_CEILING_DIRECTORIES", scratch.path())
+        .env("TEST_TMPDIR", scratch.path())
+        .run_output()
+        .expect("spawn child");
+    assert_success(&child);
+    let out = String::from_utf8_lossy(&child.stdout);
+    assert!(out.contains("1 passed"), "{test} did not run: {out}");
 }
 
 fn describe<T: Finished + ?Sized>(output: &T) -> String {

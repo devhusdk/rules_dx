@@ -1144,6 +1144,26 @@ fn generate_refreshes_a_pnpm_lock_that_lacks_a_declared_package() {
 }
 
 #[test]
+fn generate_fails_when_a_pnpm_lock_cannot_be_read() {
+    let lock = Ecosystem::Npm.lockfile();
+    for args in [vec!["generate"], vec!["generate", "--apply"]] {
+        let mut harness = Harness::new("generate-unreadable-pnpm-lock");
+        harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+        harness.write_source("BUILD.bazel", "");
+        harness.write_source(
+            &format!("web/{}", manifest_of(Ecosystem::Npm)),
+            "{\"dependencies\": {\"a\": \"1.0.0\"}}",
+        );
+        harness.write_source(&format!("web/{lock}"), "lockfileVersion: [");
+        let mode = if args.len() == 1 { "check" } else { "default" };
+        harness.intended = Some(intended_witness(mode, true, "", ""));
+        let (code, out, err) = harness.run(&args);
+        assert_eq!(code, 1i32, "{args:?} {out}{err}");
+        assert!(err.contains(&format!("web/{lock}: ")), "{args:?} {err}");
+    }
+}
+
+#[test]
 fn a_uv_lock_that_fails_on_the_python_version_names_the_setting() {
     for (requires, named) in [
         (">=3.13", true),

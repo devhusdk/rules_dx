@@ -27,7 +27,7 @@ var runnerPackages = map[string]string{
 func readParsed(args language.GenerateArgs, files []string, parse func(content []byte) ParsedSource) []ParsedSource {
 	var out []ParsedSource
 	for _, file := range files {
-		if content, err := ReadSource(filepath.Join(args.Dir, filepath.FromSlash(file))); err == nil {
+		if content, err := ReadText(filepath.Join(args.Dir, filepath.FromSlash(file))); err == nil {
 			out = append(out, parse(content))
 		}
 	}
@@ -39,7 +39,7 @@ var qualifiedNameRe = regexp.MustCompile(`[\pL_][\pL\pN_]*(?:\.[\pL_][\pL\pN_]*)
 func qualifiedNames(args language.GenerateArgs, files []string, mask func(content []byte) []byte) []string {
 	names := make(map[string]bool)
 	for _, file := range files {
-		if content, err := ReadSource(filepath.Join(args.Dir, filepath.FromSlash(file))); err == nil {
+		if content, err := ReadText(filepath.Join(args.Dir, filepath.FromSlash(file))); err == nil {
 			for _, name := range qualifiedNameRe.FindAll(mask(content), -1) {
 				names[string(name)] = true
 			}

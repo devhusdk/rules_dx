@@ -1,4 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
+use dx_atomic_fs::commit::{TreeSwap, publish_tree_swap};
 use dx_atomic_fs::path_io::if_exists;
 use dx_error::{DxError, Location};
 use dx_lockfiles::uv;
@@ -158,8 +159,12 @@ fn publish(groups: &Groups, target: &Path) -> io::Result<()> {
     let stage = target.with_extension("new");
     clear_dir(&stage)?;
     merge(&sites, &stage)?;
-    clear_dir(target)?;
-    fs::rename(&stage, target)
+    publish_tree_swap(&TreeSwap {
+        current: target.to_path_buf(),
+        retired: target.with_extension("old"),
+        stage,
+    })
+    .map_err(io::Error::other)
 }
 
 fn clear_dir(dir: &Path) -> io::Result<()> {

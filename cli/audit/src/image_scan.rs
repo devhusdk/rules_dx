@@ -263,7 +263,6 @@ fn install(
     download: &dyn Fn(&Path) -> Result<(), DxError>,
 ) -> Result<(), DxError> {
     dx_atomic_fs::discard_dir(&swap.stage);
-    dx_atomic_fs::discard_dir(&swap.retired);
     fs::create_dir_all(&swap.stage)
         .map_err(|error| DxError::infra(format!("{}: {error}", swap.stage.display())))?;
     download(&swap.stage)?;

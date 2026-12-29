@@ -25,7 +25,7 @@ type importer struct {
 func treeImports(tree *treesitter.Tree, enclosing []string) ([]string, map[string][]common.ImportOrigin) {
 	origins := make(map[string][]common.ImportOrigin)
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
-		if tree.Type(n) != "import_declaration" {
+		if kind := tree.Type(n); kind != "import_declaration" && kind != "export_declaration" {
 			return true
 		}
 		for i, imp := range importers(tree, n) {

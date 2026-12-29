@@ -195,6 +195,7 @@ const ZIZMOR: ToolCase = ToolCase {
         "json",
         "--offline",
         "--no-progress",
+        "--strict-collection",
         "--config",
         "${scratch}/dx-zizmor/zizmor.yml",
         "--persona",

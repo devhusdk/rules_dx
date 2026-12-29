@@ -431,6 +431,19 @@ runtime = [\"a-lib\", \"part\"]
     }
 
     #[test]
+    fn the_jars_of_gradle_are_not_reported_as_jars_on_disk() {
+        let imported = run(&[
+            ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
+            (
+                "build.gradle",
+                "apply plugin: 'java-library'\ndependencies { compileOnly gradleApi() }\n".to_owned(),
+            ),
+        ])
+        .expect("import");
+        assert_eq!(unmoved(&imported), Vec::<String>::new());
+    }
+
+    #[test]
     fn the_jars_of_gradle_are_left_out_when_the_temporary_folder_is_a_link() {
         let dir = tempdir("java-import-link-");
         let real = dir.path().join("real");
@@ -440,7 +453,10 @@ runtime = [\"a-lib\", \"part\"]
         let own = env::current_exe().expect("test binary");
         let run = Scratch::run(
             Command::new(own)
-                .args(["--exact", "tests::a_gradle_build_becomes_one_catalog"])
+                .args([
+                    "--exact",
+                    "tests::the_jars_of_gradle_are_not_reported_as_jars_on_disk",
+                ])
                 .env("TMPDIR", &link),
             Duration::from_secs(240),
         );

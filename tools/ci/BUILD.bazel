@@ -151,44 +151,20 @@ rust_library(
 )
 
 nested_bazel_test(
-    name = "e2e_consumer_test",
+    name = "e2e_source_test",
     size = "enormous",
     args = [
         "--exact",
         "tests::dx_check_passes_on_the_generated_consumer",
-    ] + select({
-        "@platforms//os:windows": ["tests::a_windows_link_drops_the_build_directory"],
-        "//conditions:default": [],
-    }),
-    crate = ":e2e_consumer_test_crate",
-    data = E2E_CONSUMER_DATA + E2E_GAZELLE_DATA,
-    env = E2E_CONSUMER_ENV | E2E_GAZELLE_ENV,
-    deps = E2E_CONSUMER_DEPS,
-)
-
-nested_bazel_test(
-    name = "e2e_phases_test",
-    size = "enormous",
-    args = [
-        "--exact",
         "tests::schemas_are_checked_without_a_setting",
         "tests::check_apply_settles_a_file_that_two_toml_tools_lay_out_differently",
         "tests::a_failed_validation_keeps_the_findings_and_fails_the_lint",
         "tests::coverage_counts_the_lines_of_a_linked_cc_library",
-    ],
-    crate = ":e2e_consumer_test_crate",
-    data = E2E_CONSUMER_DATA + E2E_GAZELLE_DATA,
-    env = E2E_CONSUMER_ENV | E2E_GAZELLE_ENV,
-    deps = E2E_CONSUMER_DEPS,
-)
-
-nested_bazel_test(
-    name = "e2e_rerun_test",
-    size = "enormous",
-    args = [
-        "--exact",
         "tests::an_edit_reruns_only_the_checks_of_the_file_and_of_its_dependents",
-    ],
+    ] + select({
+        "@platforms//os:windows": ["tests::a_windows_link_drops_the_build_directory"],
+        "//conditions:default": [],
+    }),
     crate = ":e2e_consumer_test_crate",
     data = E2E_CONSUMER_DATA + E2E_GAZELLE_DATA,
     env = E2E_CONSUMER_ENV | E2E_GAZELLE_ENV,

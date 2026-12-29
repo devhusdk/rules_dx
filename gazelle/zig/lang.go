@@ -49,21 +49,22 @@ type zigLang struct {
 
 func NewLanguage() language.Language {
 	return &zigLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
-		LanguageName:    languageName,
-		LibraryKind:     LibraryKind,
-		Kinds:           zigKinds,
-		ExtraKinds:      []string{BinaryKind, TestKind},
-		DefsPackage:     "zig:defs.bzl",
-		ImportAttr:      "main",
-		Identity:        func(name string) string { return name },
-		IsImportSource:  isSupported,
-		IsTestSource:    IsTestSource,
-		IsStdLib:        IsStdLib,
-		External:        "zig",
-		OwnPackageFirst: true,
-		StdLibKind:      func(name, kind string) bool { return name == cModule && strings.HasPrefix(kind, "cc_") },
-		UnresolvedHint:  "add a zig_library with that name or import_name, or an exact # gazelle:resolve zig mapping",
-		Generate:        generateRules,
+		LanguageName:      languageName,
+		DerivesNativeDeps: true,
+		LibraryKind:       LibraryKind,
+		Kinds:             zigKinds,
+		ExtraKinds:        []string{BinaryKind, TestKind},
+		DefsPackage:       "zig:defs.bzl",
+		ImportAttr:        "main",
+		Identity:          func(name string) string { return name },
+		IsImportSource:    isSupported,
+		IsTestSource:      IsTestSource,
+		IsStdLib:          IsStdLib,
+		External:          "zig",
+		OwnPackageFirst:   true,
+		StdLibKind:        func(name, kind string) bool { return name == cModule && strings.HasPrefix(kind, "cc_") },
+		UnresolvedHint:    "add a zig_library with that name or import_name, or an exact # gazelle:resolve zig mapping",
+		Generate:          generateRules,
 	})}
 }
 

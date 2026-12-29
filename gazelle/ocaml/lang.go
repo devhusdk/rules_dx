@@ -88,7 +88,6 @@ func NewLanguage() language.Language {
 		LibraryKind:    ModuleKind,
 		ExtraKinds:     []string{BinaryKind, TestKind, libraryKind, lexKind, ppxKind},
 		IndexKinds:     []string{libraryKind},
-		UnnamedKinds:   []string{stubLibraryKind, "cc_shared_library", "cc_import"},
 		Kinds:          ocamlKinds,
 		DefsPackage:    "ocaml:defs.bzl",
 		ImportAttr:     "src",

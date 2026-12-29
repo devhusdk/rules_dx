@@ -13,8 +13,8 @@ dx_hello_output_test(
 java_library(
     name = "genbinary",
     srcs = [
-        "Greet.java",
-        "Main.java",
+        "src/main/java/genbinary/Greet.java",
+        "src/main/java/genbinary/Main.java",
     ],
 )
 

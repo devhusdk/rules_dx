@@ -431,6 +431,8 @@ fn zlib_module_harness(name: &str) -> Harness {
             r#"{{"lockFileVersion":26,"registryFileHashes":{{"https://bcr.bazel.build/modules/zlib/1.3.1/source.json":"{MANIFEST_DIGEST}"}}}}"#
         ),
     );
+    harness.query.script_stdout("@@zlib+//:zlib\n");
+    harness.query.script_stdout("");
     harness.query.script_stdout("");
     fs::create_dir_all(harness.query.output_base.join("external/zlib+")).expect("module source");
     harness
@@ -462,6 +464,8 @@ fn consumer_license_reports_a_locked_bazel_module_as_unknown_until_it_is_listed(
         "license.toml",
         "[[inventory]]\npackage = \"zlib\"\nfamily = \"bazel\"\nlicense = \"MIT\"\nversions = \"1.3.1\"\ntext_present = true\n",
     );
+    harness.query.script_stdout("@@zlib+//:zlib\n");
+    harness.query.script_stdout("");
     harness.query.script_stdout("");
     let (listed_code, listed_out, listed_err) =
         run_with(&["license", "--output=json"], &clean_runner(), &harness);

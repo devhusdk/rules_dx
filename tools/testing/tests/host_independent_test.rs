@@ -103,8 +103,7 @@ flutter_android_app(
 
     fn toml2json(os: &str, cpu: &str) -> String {
         let platform = match (os, cpu) {
-            ("osx", "aarch64") => "darwin_arm64",
-            ("osx", _) => "darwin_amd64",
+            ("osx", _) => "darwin_arm64",
             ("windows", "aarch64") => "windows_arm64",
             ("windows", _) => "windows_amd64",
             (_, "aarch64") => "linux_arm64",

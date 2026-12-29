@@ -30,6 +30,9 @@ _GHCOPTS_OFF = [
     "-Wno-prepositive-qualified-module",
     "-Wno-missing-local-signatures",
     "-Wno-monomorphism-restriction",
+    "-Wno-missing-import-lists",
+    "-Wno-missing-deriving-strategies",
+    "-Wno-operator-whitespace",
 ]
 
 DEFAULT_LIBRARY_GHCOPTS = ["-Weverything"] + _GHCOPTS_OFF
@@ -42,16 +45,11 @@ _WARNINGS_AS_ERRORS_GHCOPTS = ["-Werror"]
 # Upstream: held (ghc/ghc)
 PANIC_FREE_GHCOPTS = ["-Wwarn=misplaced-pragmas"]
 
-# Why: rules_haskell passes -fno-version-macros after ghcopts for a target without a version, and Cabal always defines the MIN_VERSION macros. GHC also reads a missing version as 0.
-_DEFAULT_VERSION = "0"
-
 def haskell_upstream_kwargs(kwargs, library = False):
-    """Returns the rules_haskell kwargs with the default version, the default warnings, the user ghcopts, the warnings-as-errors flag and the panic-free tail."""
+    """Returns the rules_haskell kwargs with the default warnings, the user ghcopts, the warnings-as-errors flag and the panic-free tail."""
     upstream, warning_flags = dx_warnings_as_errors(kwargs, _WARNINGS_AS_ERRORS_GHCOPTS)
     defaults = DEFAULT_LIBRARY_GHCOPTS if library else DEFAULT_GHCOPTS
     upstream["ghcopts"] = defaults + (upstream.get("ghcopts") or []) + warning_flags + PANIC_FREE_GHCOPTS
-    if upstream.get("version") == None:
-        upstream["version"] = _DEFAULT_VERSION
     return upstream
 
 def haskell_kwargs(kwargs):

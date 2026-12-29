@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.apache.maven.model.Dependency;
 import org.apache.maven.model.Parent;
 import org.apache.maven.model.Repository;
@@ -22,8 +23,15 @@ final class PomResolver implements ModelResolver {
   /** The addresses to try, in order, by repository name. */
   private final Map<String, String> urls;
 
+  /** The poms that no repository gave a clear answer about. */
+  private final Consumer<String> unfetched;
+
   PomResolver(
-      final PomFiles files, final Repositories repositories, final Map<String, String> urls) {
+      final PomFiles files,
+      final Repositories repositories,
+      final Map<String, String> urls,
+      final Consumer<String> unfetched) {
+    this.unfetched = unfetched;
     this.files = files;
     this.repositories = repositories;
     this.urls = new LinkedHashMap<>(urls);
@@ -43,13 +51,11 @@ final class PomResolver implements ModelResolver {
       if (pom != null) {
         return new FileModelSource(pom.toFile());
       }
+    } catch (Unfetched error) {
+      unfetched.accept(name + ": " + error.getMessage());
+      throw unreadable(group, artifact, version, error);
     } catch (IOException error) {
-      throw new UnresolvableModelException(
-          "could not read the pom of " + name + ": " + error.getMessage(),
-          group,
-          artifact,
-          version,
-          error);
+      throw unreadable(group, artifact, version, error);
     }
     throw new UnresolvableModelException(
         "no repository has the pom of " + name, group, artifact, version);
@@ -83,6 +89,17 @@ final class PomResolver implements ModelResolver {
 
   @Override
   public ModelResolver newCopy() {
-    return new PomResolver(files, repositories, urls);
+    return new PomResolver(files, repositories, urls, unfetched);
+  }
+
+  private static UnresolvableModelException unreadable(
+      final String group, final String artifact, final String version, final IOException error) {
+    final String name = String.join(":", group, artifact, version);
+    return new UnresolvableModelException(
+        "could not read the pom of " + name + ": " + error.getMessage(),
+        group,
+        artifact,
+        version,
+        error);
   }
 }

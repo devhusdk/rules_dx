@@ -9,7 +9,13 @@ fn ty_diagnostic<'input>(
     files: &[&'input str],
 ) -> Result<FileFinding, ParseError> {
     const TOOL: &str = "ty";
-    let (path, rest) = located(TOOL, line, files)?;
+    let (path, rest) = located(TOOL, line, files).map_err(|err| match err {
+        ParseError::UnknownFile { .. } => ParseError::Shape {
+            detail: format!("diagnostic outside the checked files: {line}"),
+            tool: TOOL,
+        },
+        other => other,
+    })?;
     let mut parts = rest.splitn(3, ':');
     let (line_text, column_text, tail) = (
         parts.next().unwrap_or_default(),
@@ -180,6 +186,13 @@ mod tests {
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.rule_id, "revealed-type");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Info);
+    }
+
+    #[test]
+    fn ty_config_diagnostic_keeps_its_message() {
+        let line = "ty.toml:2:1: warning[unknown-rule] Unknown rule `no-such-rule`";
+        let error = parse_ty(line.as_bytes(), Some(1i32), &["/s/a.py"]).expect_err("outside");
+        assert!(error.to_string().contains(line), "{error}");
     }
 
     #[test]

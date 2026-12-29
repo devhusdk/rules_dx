@@ -807,6 +807,15 @@ func noticeNestedTarget(c *config.Config, root, name string) {
 	if common.Lists(common.BuildFile(c, pkg), rustKinds, func(src string) bool { return src == inPackage }) {
 		return
 	}
+	written := "//" + pkg + ":" + inPackage
+	for outer := range common.Parents(pkg) {
+		if file := common.BuildFile(c, outer); file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
+			_, managed := rustKinds[r.Kind()]
+			return managed && slices.Contains(r.AttrStrings("srcs"), written)
+		}) {
+			return
+		}
+	}
 	common.NoticeSkippedFile(root, fmt.Sprintf("is in no target: it is the root of the Cargo target %[1]s, but %[2]s has its own build file; move the file, move what needs that build file into a folder below %[2]s, or write the target there by hand", name, pkg))
 }
 
@@ -1515,11 +1524,11 @@ func allowEmptyWhenGated(test *rule.Rule, root *FileFacts) {
 }
 
 type crateDefaults struct {
-	edition     string
-	features    []string
+	edition      string
+	features     []string
 	testFeatures []string
-	version     string
-	description string
+	version      string
+	description  string
 }
 
 const (
@@ -2076,8 +2085,8 @@ func remainingRules(args language.GenerateArgs, files []string, defaults crateDe
 		if lacksCrate(existing, missing) {
 			return handwritten(existing)
 		}
-		crate, local := strings.CutPrefix(existing.AttrString("crate"), ":")
-		if existing.Attr("crate") != nil && !local {
+		crate, local := common.LocalSource(args.Rel, existing.AttrString("crate"))
+		if existing.Attr("crate") != nil && (!local || crate == "") {
 			return true
 		}
 		seen[existing.Name()] = true
@@ -2381,7 +2390,7 @@ func hasUnitTestName(file *rule.File, r *rule.Rule) bool {
 		stem = strings.TrimSuffix(stem, "_unit")
 	}
 	names := []string{r.AttrString("crate_name")}
-	if crate, crateOK := strings.CutPrefix(cmp.Or(r.AttrString("crate"), r.AttrString("coverage_lib")), ":"); crateOK {
+	if crate, local := common.LocalSource(file.Pkg, cmp.Or(r.AttrString("crate"), r.AttrString("coverage_lib"))); local && crate != "" {
 		names = append(names, crate, common.BinaryName(crate))
 		for _, target := range file.Rules {
 			if target.Name() == crate {

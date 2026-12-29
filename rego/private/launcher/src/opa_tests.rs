@@ -1,4 +1,4 @@
-use crate::opa::{opa_args, outcome, parse, resolver_for, run, stage};
+use crate::opa::{coverage_args, lcov, opa_args, outcome, parse, resolver_for, run, stage};
 use core::fmt::Write as _;
 use dx_path_resolve::Resolver;
 use dx_process_core::capture::Captured;
@@ -125,7 +125,15 @@ fn names_the_missing_opa() {
     writeln!(manifest, "_main/desc {}", dir.join("desc").display()).unwrap();
     fs::write(dir.join("tool.runfiles_manifest"), manifest).unwrap();
     let resolver = Resolver::for_executable(&exe).unwrap();
-    let error = run(&resolver, "_main/desc", &[], None, &dir.join("scratch")).unwrap_err();
+    let error = run(
+        &resolver,
+        "_main/desc",
+        &[],
+        None,
+        &dir.join("scratch"),
+        None,
+    )
+    .unwrap_err();
     let text = error.to_string();
     assert!(text.contains("is missing from the runfiles"), "{text}");
     assert!(text.contains("_main/opa"), "{text}");
@@ -191,4 +199,47 @@ fn a_killed_opa_keeps_its_output_and_names_the_signal() {
         "{}",
         killed.stderr
     );
+}
+
+#[test]
+fn coverage_asks_for_a_json_report_of_the_same_tests() {
+    let args = coverage_args(true, Some("test_a"), &["--explain=fails".to_owned()]);
+    assert_eq!(
+        args,
+        [
+            "test",
+            "--fail-on-empty",
+            "--v0-compatible",
+            "--run",
+            "test_a",
+            "--explain=fails",
+            "--coverage",
+            "--format=json",
+            ".",
+        ]
+    );
+}
+
+#[test]
+fn writes_a_line_as_covered_when_any_range_on_it_ran() {
+    let report = r#"{"files":{"p\\a.rego":{
+        "covered":[{"start":{"row":2},"end":{"row":3}}],
+        "not_covered":[{"start":{"row":3},"end":{"row":3}},{"start":{"row":5},"end":{"row":5}}]
+    }}}"#;
+    assert_eq!(
+        lcov(report).unwrap(),
+        "SF:p/a.rego\nDA:2,1\nDA:3,1\nDA:5,0\nLH:2\nLF:3\nend_of_record\n"
+    );
+}
+
+#[test]
+fn refuses_a_coverage_report_it_cannot_read() {
+    for report in [
+        "not json",
+        "{}",
+        r#"{"files":{"a.rego":{"covered":7}}}"#,
+        r#"{"files":{"a.rego":{"covered":[{"start":{"row":1}}]}}}"#,
+    ] {
+        assert!(lcov(report).is_err(), "{report}");
+    }
 }

@@ -8,7 +8,7 @@ load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_python//python:packaging.bzl", "py_wheel_rule")
 load("//core:defs.bzl", "shell_binary")
 load("//core:failure_test.bzl", "failure_tests")
-load("//core:platform_key.bzl", "except_on", "on_windows", "platform_constraints")
+load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//java:defs.bzl", "java_library")
 load("//python:defs.bzl", "python_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -40,6 +40,7 @@ load(":hex_tests.bzl", "hex_unit_tests")
 load(":homebrew.bzl", "homebrew_tap_deploy")
 load(":homebrew_tests.bzl", "homebrew_unit_tests")
 load(":image_tests.bzl", "image_base_tests", "image_missing_main_tests", "image_propagation_tests", "image_unit_tests")
+load(":interpreter_launch_tests.bzl", "interpreter_launch_unit_tests")
 load(":linux_package_tests.bzl", "linux_package_unit_tests")
 load(":luarocks.bzl", "luarocks_deploy")
 load(":luarocks_tests.bzl", "luarocks_unit_tests")
@@ -217,6 +218,8 @@ _DEMO_IMAGES = [
         "image_dotnet",
         "image_dotnet_named",
         "image_dotnet_runtime",
+        "image_elixir",
+        "image_erlang",
         "image_go",
         "image_java",
         "image_java_runtime",
@@ -226,9 +229,11 @@ _DEMO_IMAGES = [
         "image_multi_image_arm64",
         "image_node",
         "image_node_runtime",
+        "image_perl",
         "image_php",
         "image_py",
         "image_py_runtime",
+        "image_ruby",
         "image_static",
         "image_zig",
     ]
@@ -1553,7 +1558,6 @@ ansible_galaxy_deploy(
     testonly = True,
     collection = "//deploy/tests/fixtures/ansible_collection:collection",
     package = "dx.demo",
-    target_compatible_with = except_on(["//core/quality/tools/python:macos_x86_64"]),
 )
 
 ansible_galaxy_unit_tests(name = "ansible_galaxy_unit")
@@ -1563,7 +1567,6 @@ bicep_registry_deploy(
     testonly = True,
     module = "//deploy/tests/fixtures/bicep_module:main.bicep",
     registry = "dxdemo.azurecr.io",
-    target_compatible_with = except_on(["//core/quality/tools/python:macos_x86_64"]),
     version = "0.0.0",
     deps = ["//deploy/tests/fixtures/bicep_module:greeting"],
 )
@@ -1604,6 +1607,8 @@ hex_deploy(
 )
 
 hex_unit_tests(name = "hex_unit")
+
+interpreter_launch_unit_tests(name = "interpreter_launch_unit")
 
 npm_deploy(
     name = "npm_demo",
@@ -2045,6 +2050,8 @@ starlark_library(
         "image_providers.bzl",
         "image_quality.bzl",
         "image_tests.bzl",
+        "interpreter_launch.bzl",
+        "interpreter_launch_tests.bzl",
         "linux_package.bzl",
         "linux_package_tests.bzl",
         "luarocks.bzl",

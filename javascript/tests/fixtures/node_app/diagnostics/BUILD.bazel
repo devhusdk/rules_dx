@@ -9,7 +9,6 @@ platform_settings(
     name = "platform_settings",
     names = [
         "linux_arm64",
-        "macos_x86_64",
     ],
 )
 
@@ -18,7 +17,6 @@ alias(
     testonly = True,
     actual = select({
         ":linux_arm64": "@dx_biome_linux_arm64//:tool",
-        ":macos_x86_64": "@dx_biome_macos_x86_64//:tool",
         "@platforms//os:macos": "@dx_biome_macos_arm64//:tool",
         "@platforms//os:windows": "@dx_biome_windows_x86_64//:tool",
         "//conditions:default": "@dx_biome_linux_x86_64//:tool",

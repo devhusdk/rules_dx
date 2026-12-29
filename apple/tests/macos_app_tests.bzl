@@ -131,7 +131,7 @@ def _app_checks():
     ))
     checks.append(expect_equal("an app moves to macos_arm64", macos_target(["macos_arm64"]), ["macos_arm64"]))
     checks.append(expect_equal("an app moves to a platform of your own", macos_target(["@@//:mac"]), ["@@//:mac"]))
-    for platforms in [[], ["macos_x86_64"], ["ios_arm64"], ["macos_arm64", "linux_x86_64"]]:
+    for platforms in [[], ["ios_arm64"], ["macos_arm64", "linux_x86_64"]]:
         checks.append(expect_equal("an app stays in place for platforms {}".format(platforms), macos_target(platforms), []))
     checks.append(expect_equal("named plugins are clean", macos_plugin_errors(["Share.appex", "Helper.xpc"]), []))
     checks.append(expect_equal(

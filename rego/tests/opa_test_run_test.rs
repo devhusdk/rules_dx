@@ -2,10 +2,15 @@
 mod tests {
 
     use dx_testing::CommandExt as _;
-    use std::env;
+    use std::path::Path;
     use std::process::Command;
+    use std::{env, fs};
 
     fn run(name: &str, filter: Option<&str>) -> (i32, String) {
+        run_covering(name, filter, None)
+    }
+
+    fn run_covering(name: &str, filter: Option<&str>, coverage: Option<&Path>) -> (i32, String) {
         let exe = dx_testing::rlocation(&env::var(format!("{name}_EXE")).expect("executable key"))
             .expect("executable in the runfiles");
         let key = env::var(format!("{name}_MANIFEST")).expect("manifest key");
@@ -17,7 +22,11 @@ mod tests {
             .env("TEST_TMPDIR", scratch.path())
             .env("DX_REGO_TEST_MANIFEST", key)
             .env("DX_RUNTIME_TOOL", "opa_test")
-            .env_remove("TESTBRIDGE_TEST_ONLY");
+            .env_remove("TESTBRIDGE_TEST_ONLY")
+            .env_remove("COVERAGE_DIR")
+            .env_remove("DX_REGO_TEST_COVERAGE")
+            .envs(coverage.map(|dir| ("COVERAGE_DIR", dir)))
+            .envs(coverage.map(|_| ("DX_REGO_TEST_COVERAGE", "1")));
         let selected = if let Some(only) = filter {
             armed.env("TESTBRIDGE_TEST_ONLY", only)
         } else {
@@ -50,6 +59,19 @@ mod tests {
         let (code, text) = run("FAIL", None);
         assert_eq!(code, 2i32, "{text}");
         assert!(text.contains("test_always_fails"), "{text}");
+    }
+
+    #[test]
+    fn coverage_reports_the_lines_of_the_library_under_test() {
+        let dir = dx_test_scratch::scratch("opa_run_coverage").unwrap();
+        let (code, text) = run_covering("PASS", None, Some(dir.path()));
+        assert_eq!(code, 0i32, "{text}");
+        let report = fs::read_to_string(dir.path().join("rego.dat")).expect("lcov report");
+        let record = report
+            .split("end_of_record")
+            .find(|record| record.contains("fixtures/policy/app/app.rego"))
+            .expect("a record for the library");
+        assert!(record.contains(",1\n"), "{report}");
     }
 
     #[test]

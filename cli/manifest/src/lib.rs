@@ -22,6 +22,7 @@ pub use composer_json::ComposerJson;
 pub use go_mod::GoMod;
 pub use json::JsonScan;
 pub use julia_project::JuliaProject;
+pub use list::like_original;
 pub use opam::Opam;
 pub use package_json::PackageJson;
 pub use packages_props::PackagesProps;

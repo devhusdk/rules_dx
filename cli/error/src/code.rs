@@ -710,9 +710,9 @@ error_codes! {
     }
     UnreadableWorkspace = "unreadable_workspace" {
         cause: Input,
-        summary: "dx cannot read the `MODULE.bazel` of this workspace.",
-        explanation: "`MODULE.bazel` marks a Bazel workspace. The one dx found, or a file it includes, is a directory, a symlink that leads nowhere, or a file you may not read. The message has its path. dx does not go on to a workspace in a directory above it.",
-        next: "fix the symlink or the file permissions, or put a regular file in its place, and run the command again.",
+        summary: "dx cannot read or parse the `MODULE.bazel` of this workspace.",
+        explanation: "`MODULE.bazel` marks a Bazel workspace. The one dx found, or a file it includes, is a directory, a symlink that leads nowhere, a file you may not read, or has a line that does not parse. The message has its path. dx does not go on to a workspace in a directory above it.",
+        next: "fix what the message names (the line, the symlink or the file permissions) and run the command again.",
     }
     UnresolvedWorkspace = "unresolved_workspace" {
         cause: Input,
@@ -737,6 +737,12 @@ error_codes! {
         summary: "dx cannot write to the temporary directory.",
         explanation: "Each run keeps short-lived files in a directory of its own below the system's temporary directory. `TMPDIR` names it, or `TMP` or `TEMP` on Windows.",
         next: "set TMPDIR (TMP or TEMP on Windows) to a directory you can write to and run the command again.",
+    }
+    UnwritableWorkspace = "unwritable_workspace" {
+        cause: Operational,
+        summary: "dx cannot write to the workspace.",
+        explanation: "A command that changes files first takes a lock in .cache/dx, so that two such commands never write at once.",
+        next: "make .cache/dx in the workspace writable and run the command again.",
     }
     UpdateFailed = "update_failed" {
         cause: Operational,

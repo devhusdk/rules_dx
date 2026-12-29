@@ -119,6 +119,11 @@ fn json_files_are_checked_against_the_schema_in_their_root_key() {
                 &[(REMOTE, 1, 2, "/etc/t.json")],
             ),
             (
+                "in an npm package",
+                r#"{"$schema": "./node_modules/tool/t.json"}"#,
+                &[(REMOTE, 1, 2, "npm package")],
+            ),
+            (
                 "outside the repository",
                 r#"{"$schema": "../../t.json"}"#,
                 &[(REMOTE, 1, 2, "../../t.json")],

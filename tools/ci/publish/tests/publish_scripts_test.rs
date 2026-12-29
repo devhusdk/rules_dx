@@ -972,8 +972,8 @@ mod tests {
     fn each_platform_names_its_release_cell() {
         for (platform, names) in [
             (
-                "macos_x86_64",
-                "CELL=dx-macos-x86_64\nARCHIVE=dx-macos-x86_64.tar.gz\nKEY=macos_x86_64\n",
+                "macos_arm64",
+                "CELL=dx-macos-arm64\nARCHIVE=dx-macos-arm64.tar.gz\nKEY=macos_aarch64\n",
             ),
             (
                 "windows_arm64",

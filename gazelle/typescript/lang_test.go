@@ -1202,6 +1202,7 @@ func TestGenerateWritesWhatTheConfigNeeds(t *testing.T) {
 		{"own extends", "lib.ts", `{}`, `typescript_library(name = "lib", srcs = ["lib.ts"], extends = "//cfg:base")`, "", ""},
 		{"program", "main.ts", `{}`, "", "False", ""},
 		{"test", "lib.test.ts", `{}`, "", "False", ""},
+		{"test with jsx", "view.test.tsx", bundler, "", "False", "True"},
 	} {
 		file := regenerate(t, map[string]string{tc.src: "import \"node:test\";\n", "tsconfig.json": tc.config, "base.json": isolated}, tc.build+"\n")
 		found := false
@@ -1400,4 +1401,18 @@ func TestGenerateModulePackageSourcesDependOnTheirManifest(t *testing.T) {
 	if got := specs("libs/plain/src", "plain.ts"); got != "" {
 		t.Errorf("imports of a source in a CommonJS package = %q", got)
 	}
+}
+
+func TestGenerateAsksToMoveTheCompiledCopyOfAMisnamedTest(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "pkg/demo/app.spec.ts", "export const x = 1;\n")
+	fixture.Write(t, root, "pkg/demo/app.spec.js", "export const x = 1;\n")
+	l := newLang()
+	l.GenerateRules(language.GenerateArgs{
+		Config:       &config.Config{RepoRoot: root},
+		Dir:          filepath.Join(root, "pkg", "demo"),
+		Rel:          "pkg/demo",
+		RegularFiles: []string{"app.spec.js", "app.spec.ts"},
+	})
+	fixture.WantErrors(t, l.Errors(), "git mv pkg/demo/app.spec.ts pkg/demo/app.test.ts", "git mv pkg/demo/app.spec.js pkg/demo/app.test.js")
 }

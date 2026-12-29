@@ -1,4 +1,5 @@
 Upstream: held (periareon/rules_julia)
+Why: Base.require starts the process that writes a cache without the collector flags, so the cache bytes depend on the clock
 --- a/julia/private/precompile.jl
 +++ b/julia/private/precompile.jl
 @@ -11,6 +11,36 @@

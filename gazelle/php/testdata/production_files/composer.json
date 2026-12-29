@@ -1,0 +1,8 @@
+{
+	"autoload": {
+		"psr-4": {
+			"Acme\\": "src/"
+		},
+		"files": ["src/functions.php", "support/globals.php"]
+	}
+}

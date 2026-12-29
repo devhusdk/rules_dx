@@ -8,9 +8,11 @@ use core::iter;
 use core::mem;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
+use dx_atomic_fs::lease::{self, ExclusiveLease};
 use dx_cli::after_first_line::AfterFirstLine;
 use dx_cli::exec;
 use dx_cli::exec::AUDIT_TODAY_ENV;
+use dx_cli::framed_stream::{FramedStream, StreamHead};
 use dx_cli::portable_git;
 use dx_cli::shim_flags;
 use dx_cli::state_loss_output::StateLossOutput;
@@ -232,10 +234,18 @@ fn die_by_signal(signo: i32) {
 #[cfg(not(unix))]
 fn die_by_signal(_signo: i32) {}
 
-fn startup_failure(output: OutputMode, code: ErrorCode, message: &str, exit: i32) -> i32 {
+fn startup_failure(
+    head: Option<StreamHead>,
+    output: OutputMode,
+    code: ErrorCode,
+    message: &str,
+    exit: i32,
+) -> i32 {
+    let mut stdout = io::stdout().lock();
+    let mut framed = FramedStream::new(&mut stdout, head);
     report_failure(
         output,
-        &mut io::stdout().lock(),
+        &mut framed,
         &mut io::stderr(),
         &Failure::new(code, message, exit),
     )
@@ -397,6 +407,7 @@ fn resolve_workspace(invocation: &Invocation, cwd: &Path) -> Result<PathBuf, i32
                     .unwrap_or(start))
             } else {
                 Err(startup_failure(
+                    StreamHead::of(invocation),
                     invocation.output,
                     error.code(),
                     &format!("cannot resolve workspace: {error}"),
@@ -407,6 +418,40 @@ fn resolve_workspace(invocation: &Invocation, cwd: &Path) -> Result<PathBuf, i32
     }
 }
 
+fn rewrites_files(invocation: &Invocation) -> bool {
+    match invocation.command {
+        Command::Add | Command::Remove | Command::Update => true,
+        Command::Run | Command::Deploy | Command::Watch | Command::Fuzz => false,
+        _ => invocation.applies(),
+    }
+}
+
+fn hold_write_lock(
+    invocation: &Invocation,
+    workspace: &Path,
+) -> Result<Option<ExclusiveLease>, i32> {
+    if !rewrites_files(invocation) || !workspace.join("MODULE.bazel").is_file() {
+        return Ok(None);
+    }
+    let path = state::local_dir(workspace).join("write.lock");
+    lease::acquire_exclusive_announcing(&path, || {
+        write_stderr(
+            &mut io::stderr(),
+            format_args!("dx: waiting for another dx command in this workspace to finish\n"),
+        );
+    })
+    .map(Some)
+    .map_err(|error| {
+        startup_failure(
+            StreamHead::of(invocation),
+            invocation.output,
+            ErrorCode::UnwritableWorkspace,
+            &format!("cannot lock the workspace: {error}"),
+            pre_exec_code(),
+        )
+    })
+}
+
 fn make_run_dir(invocation: &Invocation, temp_base: &Path) -> Result<(OwnedDir, u64), i32> {
     match create_run_temp_dir(temp_base) {
         Ok(run) => {
@@ -414,6 +459,7 @@ fn make_run_dir(invocation: &Invocation, temp_base: &Path) -> Result<(OwnedDir, 
             Ok(run)
         }
         Err(error) => Err(startup_failure(
+            StreamHead::of(invocation),
             invocation.output,
             ErrorCode::UnwritableTemporaryDirectory,
             &format!(
@@ -463,6 +509,7 @@ fn parse_invocation(
         Ok(false) => {}
         Err(message) => {
             return Err(startup_failure(
+                None,
                 output_mode(bare_intent),
                 ErrorCode::CompletionFailed,
                 message.message(),
@@ -483,10 +530,12 @@ fn parse_invocation(
         }
         Err(error) => {
             let json = json_output_intent(&args, env_get, is_ci);
-            if let Some(command) = help::help_command_in(&args) {
+            let command = help::help_command_in(&args);
+            if let Some(command) = command {
                 exec::set_usage_command(command);
             }
             return Err(startup_failure(
+                command.map(|command| StreamHead::failed(command.name())),
                 output_mode(json),
                 ErrorCode::InvalidArguments,
                 &error.to_string(),
@@ -512,6 +561,7 @@ fn init_run(invocation: &Invocation) -> Option<i32> {
     );
     if let Some(message) = platform::host_refusal() {
         return Some(startup_failure(
+            StreamHead::of(invocation),
             invocation.output,
             ErrorCode::UnsupportedPlatform,
             &message,
@@ -524,6 +574,7 @@ fn init_run(invocation: &Invocation) -> Option<i32> {
 fn current_dir_or_fail(invocation: &Invocation) -> Result<PathBuf, i32> {
     dx_process::current_directory().map_err(|error| {
         startup_failure(
+            StreamHead::of(invocation),
             invocation.output,
             ErrorCode::UnreadableWorkingDirectory,
             &format!("cannot read the working directory: {error}"),
@@ -535,6 +586,7 @@ fn current_dir_or_fail(invocation: &Invocation) -> Result<PathBuf, i32> {
 fn apply_here(invocation: &Invocation, workspace: &Path, cwd: &Path) -> Result<Invocation, i32> {
     args::apply_here(invocation, workspace, cwd).map_err(|detail| {
         startup_failure(
+            StreamHead::of(invocation),
             invocation.output,
             ErrorCode::InvalidScope,
             detail.message(),
@@ -570,6 +622,7 @@ fn locate_workspace(invocation: &mut Invocation) -> Result<PathBuf, i32> {
     );
     if let Err(message) = dx_process::rc::current().ensure_profile_dir() {
         return Err(startup_failure(
+            StreamHead::of(invocation),
             invocation.output,
             ErrorCode::UnwritableProfileDir,
             &message,
@@ -579,9 +632,11 @@ fn locate_workspace(invocation: &mut Invocation) -> Result<PathBuf, i32> {
     if let Err(error) = plan::set_rules_dx_repo(&workspace)
         && !is_discovery_exempt(invocation.command)
     {
+        let mut stdout = io::stdout().lock();
+        let mut framed = FramedStream::new(&mut stdout, StreamHead::of(invocation));
         return Err(report_failure(
             invocation.output,
-            &mut io::stdout().lock(),
+            &mut framed,
             &mut io::stderr(),
             &Failure::new(
                 ErrorCode::UnreadableWorkspace,
@@ -637,6 +692,10 @@ fn run() -> i32 {
         Ok(chosen) => chosen,
         Err(code) => return code,
     };
+    let _write_lock = match hold_write_lock(&invocation, &workspace) {
+        Ok(lock) => lock,
+        Err(code) => return code,
+    };
     let pid = process::id();
     let (temp_dir, nonce) = match make_run_dir(&invocation, &env::temp_dir()) {
         Ok(run) => run,
@@ -658,7 +717,6 @@ fn run() -> i32 {
     let mut out = stdout.lock();
     let mut err = io::stderr();
     let mut pending = report_reaped(&invocation, &reaped, &mut err);
-    remote_cache::warn_if_file_unread(&invocation, &workspace, &mut pending, &mut err);
     remote_cache::warn_if_off(
         &invocation,
         dx_process::rc::current(),

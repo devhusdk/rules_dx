@@ -52,12 +52,3 @@ cc_binary(
     target_compatible_with = ["@platforms//os:windows"],
     deps = [":unity"],
 )
-
-cc_binary(
-    name = "libtree-sitter.dylib",
-    srcs = ["lib/src/lib.c"],
-    linkshared = True,
-    local_defines = _DEFINES,
-    target_compatible_with = ["@platforms//os:macos"],
-    deps = [":unity"],
-)

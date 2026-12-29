@@ -1,7 +1,6 @@
 package common
 
 import (
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -51,15 +50,17 @@ func hintsOwnConfig(r *rule.Rule, hints build.Expr) bool {
 
 const familiesFlag = "common --repo_env=DX_FAMILIES="
 
-func BindsRootConfigs(c *config.Config) bool {
-	rc, err := os.ReadFile(filepath.Join(c.RepoRoot, ".dx", "bazelrc"))
+const FamiliesFile = ".dx/bazelrc"
+
+func BindsRootConfigs(c *config.Config) (bool, error) {
+	rc, err := ReadOptional(filepath.Join(c.RepoRoot, filepath.FromSlash(FamiliesFile)))
 	if err != nil {
-		return false
+		return false, err
 	}
 	for line := range strings.Lines(string(rc)) {
 		if strings.HasPrefix(line, familiesFlag) {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }

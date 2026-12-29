@@ -65,7 +65,7 @@ dx check [--offline] [--here] [--coverage] [--no-coverage-min] [--apply] [--diff
 | `--max-findings <n>`             | Findings per tool in JSON. Default `50`, `0` for all.                                                                     |
 | `--report <kind>=<dest>`         | `sarif` (lint and typecheck findings, repeatable), `lcov` and `sources` (need `--coverage`), or `results` (test results). |
 
-The [global flags](README.md) work too. There is no `--platform`, `--debug` or `--release`: checks build for your machine. Use [`dx lint --hosts`](quality.md#lint-for-other-hosts) for others, and `dx format --apply --offline` or `dx lint --apply --offline` to fix offline.
+The [global flags](README.md) work too. There is no `--platform`, `--debug` or `--release`: checks build for your machine. Use [`dx lint --hosts`](quality.md#lint-for-other-hosts) for others, [`dx lint --online`](quality.md#flags) to check external links, and `dx format --apply --offline` or `dx lint --apply --offline` to fix offline.
 
 ## Scopes
 

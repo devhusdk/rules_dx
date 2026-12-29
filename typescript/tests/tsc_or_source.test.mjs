@@ -203,10 +203,11 @@ for (const { source, specifier } of [
 			fs.writeFileSync(path.join(dir, source), 'export const word = "one";\n');
 			const built = await compile(dir);
 			assert.deepEqual(built.codes, codes);
-			assert.equal(
-				built.stdout.includes('set "allowJs": true'),
-				codes.includes("TS7016"),
-			);
+			const hints = built.stdout
+				.split("\n")
+				.filter((line) => line.includes('set "allowJs": true'));
+			assert.equal(hints.length, codes.includes("TS7016") ? 1 : 0);
+			assert.ok(hints.every((line) => line.startsWith("  ")));
 			assert.deepEqual(
 				fs.readdirSync(path.join(dir, "out")).filter((n) => /^word/.test(n)),
 				[],

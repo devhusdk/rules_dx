@@ -1042,13 +1042,14 @@ func TestGenerateSetsManifestDirOfTests(t *testing.T) {
 	for _, tc := range []struct {
 		name, lib, api, build string
 		want                  map[string]string
+		refused               []string
 	}{
 		{name: "no include"},
 		{name: "included in an integration test", api: include, want: map[string]string{"api_test": "{" + dir + "}"}},
 		{name: "included in the crate of a unit test", lib: include, want: map[string]string{"demo_test": "{" + dir + "}"}},
-		{name: "also read at run time", api: include + value},
+		{name: "also read at run time", api: include + value, refused: []string{"api_test"}},
 		{name: "beside other variables", api: include, build: fmt.Sprintf(written, `{"MODE": "x"}`), want: map[string]string{"api_test": "{" + dir + `,"MODE":"x"}`}},
-		{name: "no longer possible", api: include + value, build: fmt.Sprintf(written, `{"CARGO_MANIFEST_DIR": "$${pwd}/pkg/demo", "MODE": "x"}`), want: map[string]string{"api_test": `{"MODE":"x"}`}},
+		{name: "no longer possible", api: include + value, refused: []string{"api_test"}, build: fmt.Sprintf(written, `{"CARGO_MANIFEST_DIR": "$${pwd}/pkg/demo", "MODE": "x"}`), want: map[string]string{"api_test": `{"MODE":"x"}`}},
 		{name: "written for a macro", build: fmt.Sprintf(written, `{"CARGO_MANIFEST_DIR": "$${pwd}/pkg/demo"}`), want: map[string]string{"api_test": "{" + dir + "}"}},
 		{name: "another folder", api: include, build: fmt.Sprintf(written, `{"CARGO_MANIFEST_DIR": "own"}`), want: map[string]string{"api_test": `{"CARGO_MANIFEST_DIR":"own"}`}},
 		{name: "computed", api: include, build: fmt.Sprintf(written, "ENV"), want: map[string]string{"api_test": "ENV"}},
@@ -1071,10 +1072,20 @@ func TestGenerateSetsManifestDirOfTests(t *testing.T) {
 				t.Fatal(err)
 			}
 			args.File = file
+			common.TakeSkippedFiles()
 			l := &rustLang{}
 			result := l.GenerateRules(withSubdirs(args))
 			if len(l.errors) != 0 {
 				t.Fatalf("errors = %v", l.errors)
+			}
+			var refused []string
+			for _, notice := range common.TakeSkippedFiles() {
+				_, rest, _ := strings.Cut(notice.Message, "cannot build rust_test \"")
+				name, _, _ := strings.Cut(rest, "\"")
+				refused = append(refused, name)
+			}
+			if !slices.Equal(refused, tc.refused) {
+				t.Errorf("refused = %q, want %q", refused, tc.refused)
 			}
 			merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, l.Kinds(), nil)
 			got := make(map[string]string)
@@ -3037,9 +3048,15 @@ func TestCargoTargetInAFolderWithABuildFileIsNamed(t *testing.T) {
 	const manifest = "[package]\nname = \"demo\"\nedition = \"2024\"\n"
 	const declared = manifest + "[[bin]]\nname = \"app\"\npath = \"app/main.rs\"\n"
 	const hidden = "demo/app/main.rs is in no target: it is the root of the Cargo target app, but demo/app has its own build file; move the file, move what needs that build file into a folder below demo/app, or write the target there by hand"
-	for name, tc := range map[string]struct{ manifest, folder, root, build, want string }{
+	for name, tc := range map[string]struct{ manifest, folder, root, build, outer, want string }{
 		"not written": {manifest: declared, folder: "demo/app", root: "demo/app/main.rs", want: hidden},
 		"written":     {manifest: declared, folder: "demo/app", root: "demo/app/main.rs", build: `rust_binary(name = "app", srcs = ["main.rs"])`},
+		"written in an outer package": {
+			manifest: manifest,
+			folder:   "demo/tests",
+			root:     "demo/tests/flat.rs",
+			outer:    `rust_test(name = "flat", srcs = ["//demo/tests:flat.rs"])`,
+		},
 		"discovered integration test": {
 			manifest: manifest,
 			folder:   "demo/tests",
@@ -3053,6 +3070,7 @@ func TestCargoTargetInAFolderWithABuildFileIsNamed(t *testing.T) {
 				"demo/src/lib.rs":          "",
 				tc.root:                    "fn main() {}\n",
 				tc.folder + "/BUILD.bazel": tc.build,
+				"demo/BUILD.bazel":         tc.outer,
 			}, []string{"Cargo.toml"}))
 			args.Config.Exts = map[string]any{}
 			common.CacheDirs(args.Config)

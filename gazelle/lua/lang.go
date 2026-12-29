@@ -34,6 +34,7 @@ var luaKinds = map[string]rule.KindInfo{
 		},
 		ResolveAttrs: map[string]bool{"deps": true},
 	},
+	cModuleKind: {},
 }
 
 type luaLang struct {
@@ -47,7 +48,7 @@ func NewLanguage() language.Language {
 	l.SingleLang = common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
-		ExtraKinds:     []string{TestKind},
+		ExtraKinds:     []string{TestKind, cModuleKind},
 		Kinds:          luaKinds,
 		DefsPackage:    "lua:defs.bzl",
 		ImportAttr:     "srcs",
@@ -85,6 +86,9 @@ func (l *luaLang) misnamed(_ *config.Config, _, name string) string {
 }
 
 func (l *luaLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	if module := r.AttrString("module"); r.Kind() == cModuleKind && module != "" {
+		return l.Indexed(r, f, []resolve.ImportSpec{{Lang: languageName, Imp: module}})
+	}
 	if r.Kind() != LibraryKind {
 		return nil
 	}

@@ -1,0 +1,10 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_vite_build")
+
+javascript_vite_build(
+    name = "site",
+    srcs = [
+        "index.html",
+        ":bundle_sources",
+    ],
+    node_modules = "//:node_modules",
+)

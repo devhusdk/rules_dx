@@ -33,6 +33,16 @@ class GemPlatformTest < Minitest::Test
     end
   end
 
+  def test_native_gem_of_a_single_gem_install_is_named
+    Dir.mktmpdir do |install|
+      FileUtils.mkdir_p(File.join(install, "gems/fast-1.0.0/lib"))
+      File.write(File.join(install, "gems/fast-1.0.0/lib/fast.so"), "")
+      output, success = check(install)
+      refute success
+      assert_includes output, "x86_64 Linux, but the build is for arm64 Linux: fast-1.0.0\n"
+    end
+  end
+
   def test_ruby_only_gem_passes
     Dir.mktmpdir do |bundle|
       lib = File.join(bundle, "ruby/3.4.0/gems/plain-1.0.0/lib")

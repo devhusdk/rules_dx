@@ -1,6 +1,7 @@
 use crate::launch::{
     Item, Plan, arguments, child_env, command, descriptor_candidates, descriptor_keys,
     descriptor_path, exec_path_copy, invoked_path, multicall, parse, plan, run, run_with,
+    shell_path,
 };
 use core::slice;
 use dx_path_resolve::Resolver;
@@ -70,8 +71,13 @@ fn rejects_bad_descriptors() {
         "program=x\nenv=\tv\n",
         "program=x\nenv=A=B\tv\n",
         "program=x\nenv_dir=A\n",
+        "program=x\nenv_shell_dir=A\n",
         "program=x\nenv_dir=\tk\n",
         "program=x\nenv_default=A\n",
+        "program=x\nenv_save=A\n",
+        "program=x\nenv_prepend=A\tlib\n",
+        "program=x\nenv_prepend=\tlib\tk\n",
+        "program=x\nenv_prepend=A\t\tk\n",
         "program=x\nenv_default=A=B\tv\n",
         "fail=\n",
         "fail=a\nfail=b\n",
@@ -541,6 +547,30 @@ fn env_dir_is_the_directory_of_the_runfiles_file() {
 }
 
 #[test]
+fn env_shell_dir_survives_a_colon_separated_list() {
+    for (path, expected) in [
+        ("D:/bz/a b", "/proc/cygdrive/d/bz/a b"),
+        ("/home/a", "/home/a"),
+        ("/home/ab:/c", "/home/ab:/c"),
+    ] {
+        assert_eq!(shell_path(path), expected);
+    }
+    let scratch = dx_test_scratch::tempdir("exec_launcher_env_shell_dir_");
+    let tree = scratch.path().to_path_buf();
+    fs::create_dir_all(tree.join("_main/libraries/one")).unwrap();
+    let resolver = Resolver::for_tree(&tree).unwrap();
+    let descriptor = parse("program=x\nenv_shell_dir=LIBRARIES\t_main/libraries/one\n").unwrap();
+    let out = child_env(&resolver, &descriptor, &|_| None).unwrap();
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].0, "LIBRARIES");
+    let value = out[0].1.to_str().unwrap();
+    assert!(
+        value.starts_with('/') && value.ends_with("/_main/libraries") && !value.contains(':'),
+        "{value}"
+    );
+}
+
+#[test]
 fn real_program_resolves_directory_links() {
     let scratch = dx_test_scratch::tempdir("exec_launcher_real_program_");
     let tree = scratch.path().to_path_buf();
@@ -967,4 +997,44 @@ fn a_multicall_descriptor_needs_no_runfiles() {
         .run_output()
         .unwrap();
     assert_eq!(status.status.code(), Some(7i32), "{status:?}");
+}
+
+#[test]
+fn env_prepend_adds_an_existing_directory_and_env_save_keeps_the_old_value() {
+    let scratch = dx_test_scratch::tempdir("exec_launcher_env_prepend_");
+    let root = scratch.path();
+    fs::create_dir_all(root.join("_main/otp/closure/lib")).unwrap();
+    fs::write(root.join("_main/otp/VERSION"), "1\n").unwrap();
+    let resolver = Resolver::for_tree(root).unwrap();
+    let descriptor = parse(
+        "program=x\nenv_save=SAVED\tLIBS\nenv_prepend=LIBS\tclosure/lib\t_main/otp/VERSION\nenv_prepend=NONE\tabsent\t_main/otp/VERSION\n",
+    )
+    .unwrap();
+
+    let inherited = |name: &str| (name == "LIBS").then(|| OsString::from("/old"));
+    let env = child_env(&resolver, &descriptor, &inherited).unwrap();
+
+    let joined = join_paths([root.join("_main/otp/closure/lib"), PathBuf::from("/old")]).unwrap();
+    assert_eq!(
+        env,
+        [
+            ("SAVED".to_owned(), OsString::from("/old")),
+            ("LIBS".to_owned(), joined),
+        ]
+    );
+}
+
+#[test]
+fn env_path_lines_resolve_and_join_in_order() {
+    let scratch = dx_test_scratch::tempdir("exec_launcher_env_path_");
+    let tree = scratch.path().to_path_buf();
+    fs::create_dir_all(tree.join("a")).unwrap();
+    fs::create_dir_all(tree.join("b")).unwrap();
+    let resolver = Resolver::for_tree(&tree).unwrap();
+    let descriptor = parse("program=x\nenv_path=LIB\tb\nenv_path=LIB\ta\n").unwrap();
+    let env = child_env(&resolver, &descriptor, &|_| None).unwrap();
+    let joined = join_paths([tree.join("b"), tree.join("a")]).unwrap();
+    assert_eq!(env, [("LIB".to_owned(), joined)]);
+    let keyless = "program=x\nenv_path=LIB\n";
+    assert!(parse(keyless).is_err(), "accepted {keyless:?}");
 }

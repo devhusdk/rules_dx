@@ -1789,7 +1789,7 @@ func lookupImports(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs [
 	for _, dep := range spec.Implicit {
 		deps[dep] = true
 	}
-	for _, dep := range writtenPackages(spec, dependedLabels(r, spec.Attr, from), from.Repo) {
+	for _, dep := range append(writtenPackages(spec, dependedLabels(r, spec.Attr, from), from.Repo), qualifiedProviders(c, ix, spec, refs)...) {
 		addExternal(dep)
 	}
 	return importedDeps{deps: UnionLabels(from, slices.Sorted(maps.Keys(deps))), locked: locked, placed: placed}

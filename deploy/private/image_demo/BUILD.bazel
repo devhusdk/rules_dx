@@ -9,8 +9,10 @@ load("//go:defs.bzl", "go_binary")
 load("//java:defs.bzl", "java_binary")
 load("//javascript:defs.bzl", "javascript_binary")
 load("//lua:defs.bzl", "lua_binary")
+load("//perl:defs.bzl", "perl_binary")
 load("//php:defs.bzl", "php_binary")
 load("//python:defs.bzl", "python_binary")
+load("//ruby:defs.bzl", "ruby_binary")
 load("//rust:defs.bzl", "rust_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//zig:defs.bzl", "zig_binary")
@@ -230,6 +232,42 @@ oci_image_from_binary(
     name = "image_php",
     testonly = True,
     binary = ":hello_php",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+oci_image_from_binary(
+    name = "image_erlang",
+    binary = "//deploy/private/image_demo/erlang_hello:hello_erlang",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+oci_image_from_binary(
+    name = "image_elixir",
+    binary = "//deploy/private/image_demo/elixir_hello:hello_elixir",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+ruby_binary(
+    name = "hello_rb",
+    srcs = ["hello.rb"],
+    main = "hello.rb",
+)
+
+oci_image_from_binary(
+    name = "image_ruby",
+    binary = ":hello_rb",
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+perl_binary(
+    name = "hello_pl",
+    srcs = ["hello.pl"],
+    main = "hello.pl",
+)
+
+oci_image_from_binary(
+    name = "image_perl",
+    binary = ":hello_pl",
     target_compatible_with = ["@platforms//os:linux"],
 )
 

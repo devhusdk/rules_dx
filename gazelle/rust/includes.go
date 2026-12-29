@@ -1,6 +1,7 @@
 package rust
 
 import (
+	"fmt"
 	"maps"
 	"path"
 	"slices"
@@ -248,7 +249,7 @@ func lostItsCrate(args language.GenerateArgs, r *rule.Rule) bool {
 		if crate.Kind() != libraryKind && crate.Kind() != binaryKind || r.Kind() != testKind {
 			continue
 		}
-		wraps := r.AttrString("crate") == ":"+crate.Name()
+		wraps := common.IsSiblingLabel(args.Config, args.Rel, r.AttrString("crate"), crate.Name())
 		if wraps {
 			sources = append(sources, effectiveCrateRoot(crate))
 		}
@@ -267,6 +268,12 @@ func setManifestUse(r *rule.Rule, tree map[string]*FileFacts) {
 		use.kept = use.kept || facts.KeepsManifestDir
 	}
 	r.SetPrivateAttr(manifestUseAttr, use)
+}
+
+func noticeRefusedManifestDir(pkg string, r *rule.Rule) {
+	common.NoticeSkippedFile(path.Join(pkg, "BUILD.bazel"), fmt.Sprintf(
+		"cannot build %s %q: an include macro needs env!(%[3]q) to be the absolute directory, and rustc refuses to keep that directory for the other use of env!(%[3]q) in the crate; give the include macro a path relative to its source file",
+		r.Kind(), r.Name(), common.CargoManifestDirEnv))
 }
 
 type manifestUse struct{ included, kept bool }
@@ -295,6 +302,9 @@ func withoutManifestDirs(args language.GenerateArgs, gen []*rule.Rule) (restore 
 	return func() {
 		for _, r := range gen {
 			use := common.As[manifestUse](r.PrivateAttr(manifestUseAttr))
+			if use.kept && use.included {
+				noticeRefusedManifestDir(args.Rel, r)
+			}
 			if use.kept || !use.included && !had[r] {
 				continue
 			}

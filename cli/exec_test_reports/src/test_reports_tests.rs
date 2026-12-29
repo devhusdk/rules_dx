@@ -728,6 +728,10 @@ fn a_python_warning_that_failed_a_test_is_told_apart() {
             "tests/test_app.py:3: UserWarning: shown, not raised\nE   AssertionError: 1",
             false,
         ),
+        (
+            "INTERNALERROR> pytest.PytestDeprecationWarning: unset\nINTERNALERROR> x.py:1",
+            true,
+        ),
         ("WARNING Warning: from a.java", false),
         ("Warning: see app.py", false),
     ] {

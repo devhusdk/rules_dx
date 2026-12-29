@@ -8,7 +8,7 @@ The [Terraform page](https://devhusdk.github.io/rules_dx/docs/languages/terrafor
 To run one check of one target, name both:
 
 ```sh
-dx lint //infra:network
+dx lint //infra:terraform
 ```
 
 Use `dx format` to format it.

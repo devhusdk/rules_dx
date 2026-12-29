@@ -17,6 +17,13 @@ def _package_relative(ctx, path):
     """Returns `path` below the package of this target."""
     return path.removeprefix(ctx.label.package + "/") if ctx.label.package else path
 
+def _stage_path(ctx, f):
+    """Returns the path f is staged at: repository-relative in the repository of this target, external/<repo>/... otherwise."""
+    if not f.short_path.startswith("../"):
+        return f.short_path
+    repo, _, path = f.short_path[3:].partition("/")
+    return path if repo == ctx.label.repo_name else "external/{}/{}".format(repo, path)
+
 def _ex_unit_test_impl(ctx):
     toolchain = ctx.toolchains[_ELIXIR_TOOLCHAIN_TYPE]
     otp = toolchain.otpinfo
@@ -34,9 +41,9 @@ def _ex_unit_test_impl(ctx):
     ]
     own_srcs = depset(transitive = [depset(app.srcs) for app in own]).to_list()
     for f in distinct(ctx.files.srcs + ctx.files.data + config_files.to_list() + own_srcs):
-        script_lines += ["arg=--stage", "arg=" + f.path, "path=" + rlocation_path(ctx, f)]
+        script_lines += ["arg=--stage", "arg=" + _stage_path(ctx, f), "path=" + rlocation_path(ctx, f)]
     for config in distinct([config for info in tested for config in info.configs]):
-        script_lines += ["arg=--mix-config", "arg=" + config.env + ":" + config.entry.path]
+        script_lines += ["arg=--mix-config", "arg=" + config.env + ":" + _stage_path(ctx, config.entry)]
     for dep in ctx.attr.deps:
         script_lines += ["arg=--app", "arg=" + dep[ErlangAppInfo].app_name]
     for app in own:
@@ -46,7 +53,7 @@ def _ex_unit_test_impl(ctx):
             fail("{}: elixir_opts entries cannot hold a newline: {}".format(ctx.label, repr(opt)))
         script_lines += ["arg=--opt", "arg=" + opt]
     for f in ctx.files.srcs:
-        script_lines += ["arg=--require", "arg=" + _package_relative(ctx, f.path)]
+        script_lines += ["arg=--require", "arg=" + _package_relative(ctx, _stage_path(ctx, f))]
     lines = erl_descriptor_lines(
         launcher_key(ctx, otp.version_file),
         elixir_root_key(ctx, elixir),

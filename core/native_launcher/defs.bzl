@@ -49,7 +49,6 @@ _PLATFORMS = {
     "linux_arm64": struct(os = "linux", triple = "aarch64-linux-gnu"),
     "linux_x86_64": struct(os = "linux", triple = "x86_64-linux-gnu"),
     "macos_arm64": struct(arch = "arm64", os = "macos", triple = "arm64-apple-macos11"),
-    "macos_x86_64": struct(arch = "x86_64", os = "macos", triple = "x86_64-apple-macos11"),
     "windows_arm64": struct(arch = "arm64", os = "windows", triple = "aarch64-pc-windows-msvc"),
     "windows_x86_64": struct(arch = "i386:x86-64", os = "windows", triple = "x86_64-pc-windows-msvc"),
 }

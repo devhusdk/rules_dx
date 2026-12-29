@@ -1,0 +1,31 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
+
+filegroup(
+    name = "art",
+    srcs = ["assets/logo.svg"],
+)
+
+javascript_types_sources(
+    name = "types_srcs",
+    data = [
+        "assets/logo.svg",
+        "badge.ts",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+typescript_library(
+    name = "badge",
+    srcs = ["badge.ts"],
+    data = ["assets/logo.svg"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

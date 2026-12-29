@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: aliases the toolchain type and the version flag to rules_dx)
+Why: rules_dx owns the Julia toolchain type and version flag, and rules_julia has to resolve the same ones
 diff --git a/julia/BUILD.bazel b/julia/BUILD.bazel
 --- a/julia/BUILD.bazel
 +++ b/julia/BUILD.bazel

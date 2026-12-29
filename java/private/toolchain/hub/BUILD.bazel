@@ -96,7 +96,6 @@ _JDK_SUFFIXES = {
     "linux_arm64": "linux_aarch64",
     "linux_x86_64": "linux",
     "macos_arm64": "macos_aarch64",
-    "macos_x86_64": "macos",
     "windows_arm64": "win_arm64",
     "windows_x86_64": "win",
 }
@@ -106,7 +105,6 @@ _JDKS = {
         "linux_arm64": "remote_jdk8_linux_aarch64",
         "linux_x86_64": "remote_jdk8_linux",
         "macos_arm64": "remote_jdk8_macos_aarch64",
-        "macos_x86_64": "remote_jdk8_macos",
         "windows_x86_64": "remote_jdk8_windows",
     },
 } | {

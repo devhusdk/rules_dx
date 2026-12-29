@@ -920,6 +920,16 @@ fn markers_in_code_for_another_platform_are_not_stale() {
 }
 
 #[test]
+fn markers_in_tests_that_were_not_compiled_are_not_stale() {
+    let source = format!(
+        "fn a() {{}}\n#[cfg(test)]\nmod tests {{\n    fn b() {{}} // {} - reason: rare, issue: 1.\n    fn c() {{}}\n}}\n",
+        marker("_LINE")
+    );
+    assert_eq!(hygiene_errors(&source, &[(1, 1)]), Vec::<String>::new());
+    assert_eq!(hygiene_errors(&source, &[(1, 1), (5, 1)]).len(), 1);
+}
+
+#[test]
 fn stale_range_is_an_error() {
     let source = format!(
         "fn a() {{}}\n// {} - reason: gone, issue: 1.\n\n// {} - reason: gone, issue: 1.\n",

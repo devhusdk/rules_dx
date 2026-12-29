@@ -1,0 +1,19 @@
+Upstream: held (tweag/rules_haskell)
+Why: A target without a version lost the MIN_VERSION macros of all its dependencies, so CPP guards on base did not compile
+--- a/haskell/private/packages.bzl
++++ b/haskell/private/packages.bzl
+@@ -28,14 +28,6 @@
+         "-hide-all-packages",
+     ]
+ 
+-    if not pkg_info.has_version:
+-        args.extend([
+-            # Macro version are disabled for all packages by default
+-            # and enabled for package with version
+-            # see https://github.com/tweag/rules_haskell/issues/414
+-            "-fno-version-macros",
+-        ])
+-
+     # Use package environment file for regular package dependencies.
+     env_file = hs.actions.declare_file(
+         target_unique_name(hs, "{}package_env".format(prefix)),

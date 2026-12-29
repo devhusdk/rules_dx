@@ -1,10 +1,8 @@
 """Reads the recorded reasons that languages and tools do not run on a platform."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
-load("//core/modules:platforms.bzl", "PLATFORMS")
 load("//core/quality:support.bzl", "SUPPORT_RECORDS")
 load("//core/quality:unavailable_tool.bzl", "DxRecordedReasonsInfo")
-load("//core/quality/artifacts:hub.bzl", "UNSUPPORTED_TOOLS")
 
 visibility(["//core/quality"])
 
@@ -17,8 +15,7 @@ def recorded_reasons(platform):
             if platform in manifest.get("unsupported", {})
         },
         "platform": platform,
-        "platform_reason": PLATFORMS.get(platform, {}).get("unsupported", ""),
-        "tools": UNSUPPORTED_TOOLS.get(platform, {}) | {
+        "tools": {
             record["tool"]: record["unsupported"][platform]
             for record in SUPPORT_RECORDS
             if platform in record.get("unsupported", {})

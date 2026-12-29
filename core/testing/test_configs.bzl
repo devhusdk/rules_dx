@@ -24,8 +24,8 @@ QUALITY_TOOL_WRAPPERS = {
 }
 
 FOREIGN_EXEC_TOOLS = {
-    "hlint_macos_x86_64_tool": {"flag": "tool_hlint", "platform": "macos_x86_64"},
-    "weeder_macos_x86_64_tool": {"flag": "tool_weeder", "platform": "macos_x86_64"},
+    "hlint_windows_arm64_tool": {"flag": "tool_hlint", "platform": "windows_arm64"},
+    "weeder_windows_arm64_tool": {"flag": "tool_weeder", "platform": "windows_arm64"},
     "zanuda_windows_x86_64_tool": {"flag": "tool_zanuda", "platform": "windows_x86_64"},
 }
 

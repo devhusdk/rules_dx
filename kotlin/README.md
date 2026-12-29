@@ -158,7 +158,12 @@ compiler options.
 
 ### Compiler plugins
 
-Gradle compiler plugins aren't carried over either; `dx init` lists them. For
+`dx generate` adds `@rules_dx//kotlin:compose` to the `plugins` of every
+Kotlin target whose sources import `androidx.compose` or
+`androidx.activity.compose`, unless you list your own plugins there;
+then it names the target so you can add it.
+
+Other Gradle compiler plugins aren't carried over; `dx init` lists them. For
 `kotlinx.serialization`:
 
 ```python
@@ -182,6 +187,14 @@ kotlin_library(
 ```
 
 `dx generate` keeps `plugins`.
+
+## Source layout
+
+Put sources under `src/main/kotlin`, or the Kotlin folder of another source
+set, such as `src/commonMain/kotlin` (Kotlin also goes in `src/main/java`). `dx generate` fails on a file elsewhere, and
+prints the `mkdir` and `git mv` that move it. Targets you write yourself are
+exempt. In a Play app (`app/` beside `conf/`), sources go in `app/` and tests in
+`test/`.
 
 ## Tests
 

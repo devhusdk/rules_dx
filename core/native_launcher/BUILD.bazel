@@ -13,7 +13,6 @@ _SUFFIXES = {
     "linux_arm64": "aarch64-linux",
     "linux_x86_64": "x86_64-linux",
     "macos_arm64": "aarch64-macos",
-    "macos_x86_64": "x86_64-macos",
     "windows_arm64": "aarch64-windows.exe",
     "windows_x86_64": "x86_64-windows.exe",
 }

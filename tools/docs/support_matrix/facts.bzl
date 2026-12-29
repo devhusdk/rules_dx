@@ -9,7 +9,7 @@ load("//core/quality:support.bzl", "SUPPORT_RECORDS")
 load("//qt/private/toolchain:pins.bzl", QT_IDENTITIES = "IDENTITIES")
 load("//tools/docs/languages:pages.bzl", "LANGUAGE_TITLES")
 load("//tools/testing/conformance:defs.bzl", "ConformanceManifestInfo")
-load(":languages.bzl", "BENCH", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "GAPS", "LANGUAGES", "LIMITED_RULES", "NOT_LANGUAGES", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "ROWS", "SECTIONS", "TARGET_PLATFORMS", "UNSUPPORTED_HOSTS")
+load(":languages.bzl", "BENCH", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "GAPS", "LANGUAGES", "LIMITED_RULES", "NOT_LANGUAGES", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "ROWS", "SECTIONS", "TARGET_PLATFORMS")
 
 visibility("private")
 
@@ -200,7 +200,6 @@ def support_matrix_facts_dict():
         "target_platforms": TARGET_PLATFORMS,
         "tool_not_applicable": tool_na,
         "support": sorted(support, key = lambda record: (record["family"], record["capability"], record["tool"])),
-        "unsupported_hosts": UNSUPPORTED_HOSTS,
     }
 
 def _support_matrix_facts_impl(ctx):

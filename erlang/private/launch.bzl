@@ -3,16 +3,36 @@
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows")
 load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
+load("//erlang/private/toolchain:pins.bzl", "ERTS_VERSION")
 load(":erl_libs.bzl", "erl_libs_roots", "path_join")
+load(":erl_runtime.bzl", "CLOSURE_DIR", "RESTORE_EVAL", "RESTORE_VARIABLE")
 load(":providers.bzl", "ErlangAppInfo", "flat_deps")
 
-visibility(["//erlang/..."])
+visibility(["//elixir/private/tools", "//erlang/..."])
 
 _RUNTIME_TOOLCHAIN_TYPE = Label("//erlang:toolchain_type")
 
+def erl_program_lines(root, version_key):
+    """Returns the descriptor lines that start the emulator of the OTP tree at `root` without a shell."""
+    bindir = root + "/erts-" + ERTS_VERSION + "/bin"
+    return [
+        "program=" + bindir + "/erlexec",
+        "arg=-eval",
+        "arg=" + RESTORE_EVAL,
+        "env=EMU\tbeam",
+        "env=PROGNAME\terl",
+        "env_dir=BINDIR\t" + bindir + "/erlexec",
+        "env_dir=ROOTDIR\t" + version_key,
+        "env_save=" + RESTORE_VARIABLE + "\tLD_LIBRARY_PATH",
+        "env_prepend=LD_LIBRARY_PATH\t" + CLOSURE_DIR + "/lib\t" + version_key,
+    ]
+
 def otp_launch_descriptor(root, tool, archive_key = None, windows = False, version_key = None, args = []):
     """Returns the native launcher descriptor that runs `bin/<tool>` of the OTP tree at `root`."""
-    lines = ["program=" + exe_name(root + "/bin/" + tool, windows)]
+    if tool == "erl" and version_key and not windows:
+        lines = erl_program_lines(root, version_key)
+    else:
+        lines = ["program=" + exe_name(root + "/bin/" + tool, windows)]
     if archive_key:
         lines.append("path=" + archive_key)
     lines.extend(["arg=" + arg for arg in args])

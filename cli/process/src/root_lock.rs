@@ -1,6 +1,7 @@
 #[cfg(test)]
 #[path = "root_lock_tests.rs"]
 mod root_lock_tests;
+use crate::runner::StopHold;
 use crate::{BazelHead, Runner, rc};
 use dx_error::ErrorKind;
 use dx_process_core::capture;
@@ -307,6 +308,7 @@ fn tidy_apply(
     }
     require_workspace_registries(workspace, head, "mod")?;
     let argv = mod_tidy(head, &["--lockfile_mode=update"]);
+    let _hold = StopHold::start();
     let ran = exit_code(runner, workspace, &argv);
     let mut changed = false;
     for entry in &before {

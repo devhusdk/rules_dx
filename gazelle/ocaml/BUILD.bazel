@@ -15,6 +15,7 @@ go_library(
         "doc.go",
         "dune.go",
         "lang.go",
+        "lex.go",
         "parser.go",
         "ppx.go",
         "sexp.go",

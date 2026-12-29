@@ -1,0 +1,7 @@
+{
+	"schema_version": 1,
+	"chart_root": "matrix/trivy_helm_unrendered",
+	"values": ["matrix/trivy_helm_unrendered/values.yaml"],
+	"release": "rel",
+	"namespace": "ns"
+}

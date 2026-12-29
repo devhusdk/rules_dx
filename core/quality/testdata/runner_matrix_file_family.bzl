@@ -3209,6 +3209,17 @@ FILE_FAMILY_CASES = [
         runner_failure = True,
     ),
     matrix_case(
+        name = "matrix_sql_sqlfluff_lint_large_file_pass",
+        capability = "lint",
+        tool = "sqlfluff",
+        binary = "//core/quality/tools/python:sqlfluff",
+        source_class = "sql",
+        generated = {
+            "matrix/sql_large/a.sql": "SELECT name_1 FROM table_1;\n" * 800,
+        },
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+    ),
+    matrix_case(
         name = "matrix_sql_sqlfluff_format_pass",
         capability = "format",
         tool = "sqlfluff",
@@ -4462,6 +4473,23 @@ FILE_FAMILY_CASES = [
         toolfile_tools = ["trivy_config"],
         toolfile_srcs = [":helm_cfg/context_trivy_dirty.json"],
         toolfile_rels = ["dx-helm/context.json"],
+    ),
+    matrix_case(
+        name = "matrix_helm_trivy_lint_unrendered_fail",
+        capability = "lint",
+        tool = "trivy_config",
+        binary = "@dx_tools//:trivy",
+        source_class = "helm",
+        generated = {
+            "matrix/trivy_helm_unrendered/Chart.yaml": "apiVersion: v2\nname: app\nversion: 0.1.0\n",
+            "matrix/trivy_helm_unrendered/values.yaml": "other: cfg\n",
+            "matrix/trivy_helm_unrendered/templates/configmap.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ required \"name is required\" .Values.name }}\n",
+        },
+        stages = ["trivy_config;helm;matrix/trivy_helm_unrendered/Chart.yaml,matrix/trivy_helm_unrendered/values.yaml,matrix/trivy_helm_unrendered/templates/configmap.yaml"],
+        toolfile_tools = ["trivy_config"],
+        toolfile_srcs = [":helm_cfg/context_trivy_unrendered.json"],
+        toolfile_rels = ["dx-helm/context.json"],
+        runner_failure = True,
     ),
     matrix_case(
         name = "matrix_bicep_trivy_lint_pass",

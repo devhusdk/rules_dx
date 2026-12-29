@@ -24,8 +24,10 @@ var reserved = map[string]bool{
 
 type parsedFile struct {
 	declares, imports, quoted []string
-	testCase                  bool
+	testCase, pest            bool
 }
+
+func (f parsedFile) holdsTests() bool { return f.testCase || f.pest }
 
 var quotedClass = regexp.MustCompile(`^\\?([\p{L}_][\p{L}\p{N}_]*(?:\\[\p{L}_][\p{L}\p{N}_]*)+)(?:::[\p{L}_][\p{L}\p{N}_]*)?$`)
 
@@ -45,7 +47,7 @@ func parseFile(content []byte) parsedFile {
 			p.statement(c)
 		}
 	}
-	return parsedFile{declares: slices.Sorted(maps.Keys(p.decl)), imports: slices.Sorted(maps.Keys(p.imps)), quoted: slices.Sorted(maps.Keys(p.quoted)), testCase: declaresTestCase(tree)}
+	return parsedFile{declares: slices.Sorted(maps.Keys(p.decl)), imports: slices.Sorted(maps.Keys(p.imps)), quoted: slices.Sorted(maps.Keys(p.quoted)), testCase: declaresTestCase(tree), pest: declaresPestTest(tree)}
 }
 
 func declaresTestCase(tree *treesitter.Tree) bool {

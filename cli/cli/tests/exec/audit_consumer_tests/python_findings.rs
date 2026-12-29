@@ -450,7 +450,11 @@ fn accept_writes_an_entry_for_an_unassessed_package_and_renews_it() {
     };
     let policy = harness.workspace.join("security.toml");
     let (missed, missed_out, _) = accept("package:pypi-frontend:x", "2999-01-01");
-    assert_eq!(missed, 2i32, "{missed_out}");
+    assert_eq!(missed, 1i32, "{missed_out}");
+    let why = error_event(&missed_out).1;
+    for cause in ["comes from the Git repository", "matches no package"] {
+        assert!(why.contains(cause), "{cause}: {why}");
+    }
     assert!(!policy.exists());
     for expires in ["2998-01-01", "2999-01-01"] {
         let (code, out, err) = accept(

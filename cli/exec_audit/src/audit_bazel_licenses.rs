@@ -24,6 +24,7 @@ pub(crate) type ModuleKey = (String, String);
 pub(crate) struct ModuleLicense {
     pub has_text: bool,
     pub license: Option<String>,
+    pub candidates: BTreeSet<String>,
 }
 
 #[derive(Default)]
@@ -269,13 +270,11 @@ impl ModuleSources<'_> {
             let key = (module.input.name.clone(), module.input.version.clone());
             match license_texts(&external.join(&module.repository), module.input) {
                 Ok(texts) => {
+                    let kinds = declared.get(&module.repository).unwrap_or(&none);
                     let found = ModuleLicense {
+                        candidates: detector.candidates(kinds, &texts.files),
                         has_text: !texts.files.is_empty(),
-                        license: detector.conclude(
-                            declared.get(&module.repository).unwrap_or(&none),
-                            &texts.files,
-                            texts.readme.as_deref(),
-                        ),
+                        license: detector.conclude(kinds, &texts.files, texts.readme.as_deref()),
                     };
                     let _replaced = licenses.found.insert(key, found);
                 }

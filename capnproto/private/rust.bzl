@@ -3,7 +3,7 @@
 load("//core:resources.bzl", "dx_tiny_resources")
 load("//core:stage.bzl", "check_schema_imports", "schema_out_dir", "schema_root")
 load("//core:wrapper.bzl", "dx_quality_sources")
-load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_tree_file")
+load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_crate_file", "codegen_library_providers")
 load("//core/codegen:schema_rust.bzl", "SCHEMA_RUST_ATTRS", "schema_rust_crate_info", "schema_rust_crates", "schema_rust_library", "schema_rust_module", "schema_rust_modules")
 load("//core/testing:providers.bzl", "display_label")
 load(":codegen.bzl", "CAPNP_ATTRS")
@@ -57,7 +57,7 @@ def _rust_srcs_impl(ctx):
         DefaultInfo(files = depset([lib] + generated)),
         dx_quality_sources([], [], str(ctx.label)),
         schema_rust_crate_info(ctx, modules),
-    ] + codegen_library_providers(ctx, "capnp", "rust", [codegen_tree_file(f) for f in generated])
+    ] + codegen_library_providers(ctx, "capnp", "rust", [codegen_crate_file(f) for f in generated])
 
 _capnp_rust_srcs = rule(
     implementation = _rust_srcs_impl,

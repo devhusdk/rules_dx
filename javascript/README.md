@@ -59,6 +59,52 @@ a file with Node.
 `@jest/globals`), else from the nearest `package.json`. It also adds snapshots and
 imported assets such as CSS to `data`.
 
+### Build a React or plain Vite app
+
+`javascript_vite_build` runs `vite build` on the files you give it and puts the
+site in a directory named after the target. Put it in the package that holds
+`index.html`:
+
+```starlark
+load("@rules_dx//javascript:defs.bzl", "javascript_vite_build")
+
+javascript_vite_build(
+    name = "site",
+    srcs = [
+        "index.html",
+        "//src:sources",
+    ],
+    config = "vite.config.ts",
+    node_modules = "//:node_modules",
+    package_json = "package.json",
+    deps = [
+        "//:node_modules/@vitejs/plugin-react",
+        "//:node_modules/react",
+        "//:node_modules/react-dom",
+    ],
+)
+```
+
+`srcs` holds the files Vite reads and `deps` the npm packages they import. Vite
+compiles the sources itself, so each folder below the app gives them to the build:
+
+```starlark
+load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
+
+javascript_types_sources(
+    name = "sources",
+    data = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = ["//:__pkg__"],
+)
+```
+
+```sh
+dx build //:site
+```
+
 ### Native addons
 
 Build a Node-API addon from C or C++ with `javascript_extension`. This is

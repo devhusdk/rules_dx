@@ -814,13 +814,8 @@ fn projection_rejects_bad_indexes() {
             ("/out/beta.lib.rs", vec![1, 2, 3]),
         ],
     )];
-    let logical_records = vec![record(
-        "//gen:beta",
-        "rust",
-        vec![entry("gen/beta.rs", "gen", "beta")],
-    )];
     assert!(matches!(
-        plan_projection(&logical_records, &unreported_outputs),
+        collect_plan(&unreported_outputs),
         Err(CollectError::UnreportedArtifact { .. })
     ));
 }
@@ -856,4 +851,37 @@ fn renamed_repo_qualifies_labels() {
         aspect_label("dx"),
         "@dx//core/codegen:codegen.bzl%dx_codegen_plan_aspect"
     );
+}
+
+fn client_plan(files: &[&str]) -> CollectedPlan {
+    let mut artifacts = vec![(
+        "/out/client.dxcodegen.pb",
+        shard_bytes(
+            "//shop:client",
+            "python",
+            vec![("gen/client", "gen", "", "shop/client")],
+        ),
+    )];
+    artifacts.extend(files.iter().map(|file| (*file, vec![1])));
+    collect_plan(&[output("//shop:client", artifacts)]).expect("collect")
+}
+
+#[test]
+fn collect_plan_projects_each_file_of_a_generated_directory() {
+    let init = "/r/bazel-out/k8-fastbuild/bin/shop/client/__init__.py";
+    let pets = "/r/bazel-out/k8-fastbuild/bin/shop/client/api/pets.py";
+    let plan = client_plan(&[init, pets]);
+    let leaves: Vec<(&str, &str)> = plan
+        .projection
+        .iter()
+        .map(|leaf| (leaf.logical_path.as_str(), leaf.artifact.as_str()))
+        .collect();
+    assert_eq!(
+        leaves,
+        vec![
+            ("gen/client/__init__.py", init),
+            ("gen/client/api/pets.py", pets),
+        ]
+    );
+    assert_ne!(plan.digest, client_plan(&[init]).digest);
 }

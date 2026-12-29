@@ -59,6 +59,7 @@ starlark_library(
         "library.bzl",
         "module_name.bzl",
         "providers.bzl",
+        "resources.bzl",
         "source_specs.bzl",
         "swift_format.BUILD.bazel",
     ],

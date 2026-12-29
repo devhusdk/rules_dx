@@ -52,6 +52,10 @@ type objectsManifest interface {
 	Objects(repo, name string) []label.Label
 }
 
+type conjoinedManifest interface {
+	Conjoined(name string) bool
+}
+
 type coveringManifest interface {
 	Covering(repo, name string) []label.Label
 }
@@ -583,8 +587,21 @@ func coveringExternal(c *config.Config, ecosystem, name string) []label.Label {
 	return out
 }
 
+func conjoinedExternal(c *config.Config, ecosystem, name string) bool {
+	order, _ := sourcesFor(c, ecosystem)
+	for _, src := range slices.Concat(order.groups...) {
+		if manifest, ok := src.Manifest.(conjoinedManifest); ok && manifest.Conjoined(name) {
+			return true
+		}
+	}
+	return false
+}
+
 func writtenExternal(c *config.Config, ecosystem, name string, objects bool, depended, inPackage []label.Label) ([]label.Label, string) {
 	found, hint := ExternalLabels(c, ecosystem, name)
+	if len(found) > 1 && conjoinedExternal(c, ecosystem, name) {
+		return found, hint
+	}
 	if len(found) == 0 && objects {
 		found = externalObjects(c, ecosystem, name)
 	}

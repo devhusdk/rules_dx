@@ -1,144 +1,11 @@
-Upstream: hermeticbuild/hermetic-llvm#975, hermeticbuild/hermetic-llvm#1064
-Why: Under `--collect_code_coverage`, the shared library of a `cc_library` gets the coverage runtime flags only when the library is instrumented, or on Windows, where its DLL also links static-only dependencies; executables and shared libraries that link their dependencies (`cc_shared_library`, `cc_binary` with `linkshared`, Rust `cdylib`, `dylib` and `proc-macro`) keep them, so instrumented and uninstrumented objects still link. On the MSVC ABI too, only compiles of targets that match `--instrumentation_filter` (or have a direct dependency that does) get the coverage compile flags (upstream: hermeticbuild/hermetic-llvm#975 for MSVC, and hermeticbuild/hermetic-llvm#1064; drop when an llvm release has them)
+Upstream: hermeticbuild/hermetic-llvm#975
+Why: Under `--collect_code_coverage` on the MSVC ABI too, only compiles of targets that match `--instrumentation_filter` (or have a direct dependency that does) get the coverage compile flags (upstream: hermeticbuild/hermetic-llvm#975; drop when an llvm release has it)
 
-diff --git a/toolchain/args/BUILD.bazel b/toolchain/args/BUILD.bazel
-index 70bc270..aa5ad1d 100644
---- a/toolchain/args/BUILD.bazel
-+++ b/toolchain/args/BUILD.bazel
-@@ -1040,16 +1040,37 @@ cc_args(
-     ],
- )
- 
-+_LLVM_COVERAGE_MAP_FORMAT_LINK_ARGS = ["-fprofile-instr-generate"] + select({
-+    "@platforms//os:windows": [
-+        "-Wl,-u,__llvm_profile_runtime",
-+        "-Wl,/include:__llvm_profile_runtime",
-+    ],
-+    "//conditions:default": [],
-+})
-+
-+cc_args(
-+    name = "llvm_coverage_map_format_transitive_link_args",
-+    actions = ["@rules_cc//cc/toolchains/actions:transitive_link_actions"],
-+    args = _LLVM_COVERAGE_MAP_FORMAT_LINK_ARGS,
-+)
-+
- cc_args(
-+    name = "llvm_coverage_map_format_nodeps_dynamic_library_link_args",
-+    actions = ["@rules_cc//cc/toolchains/actions:nodeps_dynamic_library_link_actions"],
-+    args = _LLVM_COVERAGE_MAP_FORMAT_LINK_ARGS,
-+    requires_any_of = [
-+        "//toolchain/features:coverage_instrumented",
-+        "//toolchain/features:coverage_instrumentation_unknown",
-+        "//toolchain/features:targets_windows",
-+    ],
-+)
-+
-+cc_args_list(
-     name = "llvm_coverage_map_format_link_args",
--    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
--    args = ["-fprofile-instr-generate"] + select({
--        "@platforms//os:windows": [
--            "-Wl,-u,__llvm_profile_runtime",
--            "-Wl,/include:__llvm_profile_runtime",
--        ],
--        "//conditions:default": [],
--    }),
-+    args = [
-+        ":llvm_coverage_map_format_transitive_link_args",
-+        ":llvm_coverage_map_format_nodeps_dynamic_library_link_args",
-+    ],
- )
- 
- cc_args_list(
-diff --git a/toolchain/features/BUILD.bazel b/toolchain/features/BUILD.bazel
-index b76f8cf..92df753 100644
---- a/toolchain/features/BUILD.bazel
-+++ b/toolchain/features/BUILD.bazel
-@@ -636,9 +636,11 @@ cc_feature_constraint(
-     none_of = [":coverage_enabled"],
- )
- 
--# Compile arguments of the coverage format features are restricted to
--# instrumented targets, while link arguments apply whenever coverage is enabled:
--# a binary that isn't instrumented itself can still link instrumented libraries.
-+# Compile and shared library link arguments of the coverage format features are
-+# restricted to instrumented targets, so that uninstrumented shared libraries
-+# (e.g. Rust proc macros) keep the action keys they have without coverage.
-+# Executable link arguments apply whenever coverage is enabled: a binary that
-+# isn't instrumented itself can still link instrumented libraries.
- cc_feature(
-     name = "llvm_coverage_map_format",
-     args = [
-@@ -673,9 +675,28 @@ cc_args(
- )
- 
- cc_args(
--    name = "gcc_coverage_map_format_link_args",
--    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
-+    name = "gcc_coverage_map_format_transitive_link_args",
-+    actions = ["@rules_cc//cc/toolchains/actions:transitive_link_actions"],
-+    args = ["--coverage"],
-+)
-+
-+cc_args(
-+    name = "gcc_coverage_map_format_nodeps_dynamic_library_link_args",
-+    actions = ["@rules_cc//cc/toolchains/actions:nodeps_dynamic_library_link_actions"],
-     args = ["--coverage"],
-+    requires_any_of = [
-+        ":coverage_instrumented",
-+        ":coverage_instrumentation_unknown",
-+        ":targets_windows",
-+    ],
-+)
-+
-+cc_args_list(
-+    name = "gcc_coverage_map_format_link_args",
-+    args = [
-+        ":gcc_coverage_map_format_transitive_link_args",
-+        ":gcc_coverage_map_format_nodeps_dynamic_library_link_args",
-+    ],
- )
- 
- cc_feature(
 diff --git a/toolchain/features/msvc/BUILD.bazel b/toolchain/features/msvc/BUILD.bazel
 index 7cfd295..ec4e6f3 100644
 --- a/toolchain/features/msvc/BUILD.bazel
 +++ b/toolchain/features/msvc/BUILD.bazel
-@@ -278,11 +278,30 @@ cc_feature(
- )
- 
- cc_args(
--    name = "llvm_coverage_map_format_link_args",
--    actions = _LINK_ACTIONS,
-+    name = "llvm_coverage_map_format_transitive_link_args",
-+    actions = ["@rules_cc//cc/toolchains/actions:transitive_link_actions"],
-     args = ["-fprofile-instr-generate"],
- )
- 
-+cc_args(
-+    name = "llvm_coverage_map_format_nodeps_dynamic_library_link_args",
-+    actions = ["@rules_cc//cc/toolchains/actions:nodeps_dynamic_library_link_actions"],
-+    args = ["-fprofile-instr-generate"],
-+    requires_any_of = [
-+        "//toolchain/features:coverage_instrumented",
-+        "//toolchain/features:coverage_instrumentation_unknown",
-+        "//toolchain/features:targets_windows",
-+    ],
-+)
-+
-+cc_args_list(
-+    name = "llvm_coverage_map_format_link_args",
-+    args = [
-+        ":llvm_coverage_map_format_transitive_link_args",
-+        ":llvm_coverage_map_format_nodeps_dynamic_library_link_args",
-+    ],
-+)
-+
- cc_feature(
-     name = "llvm_coverage_map_format",
-     args = [
-@@ -290,7 +309,7 @@ cc_feature(
+@@ -290,7 +290,7 @@ cc_feature(
          ":llvm_coverage_map_format_link_args",
      ],
      overrides = "@rules_cc//cc/toolchains/features/legacy:llvm_coverage_map_format",
@@ -147,7 +14,7 @@ index 7cfd295..ec4e6f3 100644
  )
  
  cc_args(
-@@ -312,7 +331,9 @@ cc_feature_set(
+@@ -312,7 +312,9 @@ cc_feature_set(
          ":static_link_msvcrt",
          ":static_linking_mode",
          ":supported_configuration",

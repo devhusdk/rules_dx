@@ -130,6 +130,7 @@ E2E_FIRST_RUN_ENV = E2E_GAZELLE_ENV | {
 }
 
 E2E_CONSUMER_DEPS = [
+    "//cli/adopt:dx_adopt",
     "//cli/diff:dx_diff",
     "//cli/module_bazel:dx_module_bazel",
     "//cli/path:dx_path",

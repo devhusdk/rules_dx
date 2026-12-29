@@ -5,8 +5,10 @@ use yaml_serde::{Deserializer, Mapping, Value};
 use crate::{Error, checked};
 
 mod omissions;
+mod peers;
 
 pub use omissions::{Absence, Doubt, Omissions};
+pub use peers::{PeerState, Unmet, peer_state};
 
 const DEPENDENCY_SECTIONS: [&str; 3] = ["dependencies", "optionalDependencies", "devDependencies"];
 
@@ -144,16 +146,24 @@ pub fn with_build_settings(workspace: &str) -> Result<Option<String>, Error> {
 #[inline]
 pub fn lock(text: &str) -> Result<Option<Lock>, Error> {
     let mut lock = None;
+    for value in documents(text)? {
+        read_document(&value, lock.get_or_insert_default())?;
+    }
+    Ok(lock)
+}
+
+fn documents(text: &str) -> Result<Vec<Value>, Error> {
+    let mut found = Vec::new();
     for document in Deserializer::from_str(checked(text)?) {
         let value = Value::deserialize(document).map_err(|error| Error {
             line: error.location().map(|location| location.line()),
             message: error.to_string(),
         })?;
         if !value.is_null() {
-            read_document(&value, lock.get_or_insert_default())?;
+            found.push(value);
         }
     }
-    Ok(lock)
+    Ok(found)
 }
 
 fn read_document(value: &Value, lock: &mut Lock) -> Result<(), Error> {

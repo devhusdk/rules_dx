@@ -294,7 +294,7 @@
   "moduleExtensions": {
     "//flutter:extensions.bzl%flutter": {
       "general": {
-        "bzlTransitiveDigest": "qUtXPtnjGUbBYnpiAhJ5tuk4rH5YynGd/JPf9naKhBU=",
+        "bzlTransitiveDigest": "lEY3Fu8rt1sEaEM5/5/Ff3V480rhK7Syojo2tgrM7/4=",
         "usagesDigest": "gTBbyx6z57Nxw0y1IkBcLsRSAGe0WwI/rdp7R/F3iCo=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools",
@@ -1927,7 +1927,7 @@
     },
     "@@bazel_jar_jar+//internal:non_module_deps.bzl%non_module_deps": {
       "general": {
-        "bzlTransitiveDigest": "CKbzqRUaJyjMittH8GJx4ICa9AwjlOaNaCInZ1xE9gI=",
+        "bzlTransitiveDigest": "GyYIu++vWdJo7t2YlaWC1GyGL9jdRsR1vJlUozVRMX4=",
         "usagesDigest": "C8LTEJ1/3xMuWGJAGrH+0UKMrkswVxtipTnkSzcaosI=",
         "recordedInputs": [
           "REPO_MAPPING:bazel_features+,bazel_features_globals bazel_features++version_extension+bazel_features_globals",
@@ -2054,7 +2054,7 @@
     },
     "@@rules_python+//python/extensions:python.bzl%python": {
       "general": {
-        "bzlTransitiveDigest": "Z3N87D9d8mFi//9WrDYhB5bpO3mCYSsdy2BMe6Pa5JM=",
+        "bzlTransitiveDigest": "a8abxNizlcGuc8AvDxSGO6ByXMCSZm++ze+ohcNK5A4=",
         "usagesDigest": "rr1UyrBVamxzPReOQMqdp6hrqTMJ/Db+rMz1w9ZGCzA=",
         "recordedInputs": [
           "ENV:RULES_PYTHON_BZLMOD_DEBUG \\0",
@@ -3904,13 +3904,11 @@
       "rustfmt-1.99.1-x86_64-unknown-linux-gnu.tar.zst": "d7d99544b898a2d94f3891b4624f3059387c1a15597a3dfdd27ca4d0d2a1b845"
     },
     "//tools/testing:extensions.bzl%nested_bazel": {
-      "devhusdk/10.0.0-dx14": {
-        "darwin-arm64": "b7e6a9e266c9a7225fc6779e40f827d9e832a55a1659e7e45fa2d5198657e406",
-        "darwin-x86_64": "0ee08593f71583a4df63df9d7cc43fae4f7fead080b2fa68cb4f7f2972ae2a91",
-        "linux-arm64": "75a7fe2e3e85089930758a2947540f475fde4dbe1f6b6d11a3a6efb4e3edb72b",
-        "linux-x86_64": "d02b24f991e8dc72d24b0ffa6550c33a084b93dae1da05ed1c5442bfb13de49b",
-        "windows-arm64": "b177e668a73596c96eb5317d65e1d1c34244b87b5462d4f4b9ed40971ad015b9",
-        "windows-x86_64": "7dbb07caeb854c391a444a9f93328d8358af89c550b54828ed5e685a652e32f4"
+      "devhusdk/10.0.0-dx15": {
+        "linux-arm64": "b6fdf4a5f6da471cd0517f6e3e9b823c8c1bdb7334f9da001b375bbc21d7a1a5",
+        "linux-x86_64": "defb2a9a66b4814ff0076f93a990fac7242d6eabc45d5389b5a12b6591e389d8",
+        "windows-arm64": "180e144f0769d55e342412564eac342afeb9e272d0c99ac753c74e9e77f161ec",
+        "windows-x86_64": "07730c7de36e7e0524b2d597341e6a7b51572e5210174f774d7c4471c2de027d"
       }
     },
     "@@aspect_tools_telemetry+//:extension.bzl%telemetry": {

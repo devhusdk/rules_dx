@@ -50,6 +50,10 @@ done
   echo "common --repo_contents_cache=${contents}"
   echo "common --noexperimental_check_external_repository_files"
   echo "test --sandbox_writable_path=${nested}"
+  # Why: sandbox setup was a quarter of TestRunner time on Linux runners; a tmpfs halves it.
+  if [[ ${RUNNER_OS} == Linux ]]; then
+    echo "test --sandbox_base=/dev/shm"
+  fi
   if [[ ${RUNNER_OS} == Windows ]]; then
     echo "build:windows --test_env=DX_NESTED_SHARED=${nested}"
   fi

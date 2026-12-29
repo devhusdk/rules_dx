@@ -67,7 +67,7 @@ def distinct(items):
     """Returns the items without repeats, in their first order."""
     return {item: None for item in items}.keys()
 
-def app_providers(ctx, app_name, beam, include = [], priv = [], extra_apps = [], license_files = [], srcs = [], deps = [], name = None):
+def app_providers(ctx, app_name, beam, include = [], priv = [], extra_apps = [], license_files = [], srcs = [], deps = [], name = None, priv_targets = []):
     """Links this app once into its own ERL_LIBS root, which every compile that depends on it shares, and returns its ErlangAppInfo and DefaultInfo."""
     root = "dx_erl_libs/" + (name or ctx.label.name)
     files = _link_app(ctx, ctx.label, app_name, include, beam, priv, path_join(root, app_name))
@@ -89,9 +89,33 @@ def app_providers(ctx, app_name, beam, include = [], priv = [], extra_apps = [],
         ),
         DefaultInfo(
             files = depset(beam),
-            runfiles = ctx.runfiles(beam + priv).merge_all([dep[DefaultInfo].default_runfiles for dep in deps]),
+            runfiles = ctx.runfiles(beam + priv).merge_all([target[DefaultInfo].default_runfiles for target in deps + priv_targets]),
         ),
     ]
+
+def app_with_deps(app, deps):
+    """Returns `app` as a dict of its ErlangAppInfo and DefaultInfo, with `deps` as the applications it needs."""
+    info = app[ErlangAppInfo]
+    return {
+        ErlangAppInfo: ErlangAppInfo(
+            app_name = info.app_name,
+            extra_apps = info.extra_apps,
+            include = info.include,
+            beam = info.beam,
+            beams = info.beams,
+            priv = info.priv,
+            license_files = info.license_files,
+            srcs = info.srcs,
+            deps = flat_deps(deps),
+            lib_root = info.lib_root,
+            lib_runfiles_root = info.lib_runfiles_root,
+            lib = info.lib,
+        ),
+        DefaultInfo: DefaultInfo(
+            files = app[DefaultInfo].files,
+            runfiles = app[DefaultInfo].default_runfiles.merge_all([dep[DefaultInfo].default_runfiles for dep in deps]),
+        ),
+    }
 
 def erl_libs_roots(apps):
     """Returns the ERL_LIBS roots of the `apps` that have files, as `roots` for actions and `runfiles_roots` below the runfiles root for tests, and the depset of their files."""

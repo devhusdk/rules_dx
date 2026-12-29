@@ -1,0 +1,12 @@
+filegroup(
+    name = "files",
+    srcs = glob(
+        [
+            "bin/**",
+            "include/**",
+            "lib/**",
+        ],
+        allow_empty = True,
+    ),
+    visibility = ["//visibility:public"],
+)

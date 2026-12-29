@@ -16,6 +16,15 @@ fn normalized(line: &str) -> String {
     result
 }
 
+const BYTECODE_CACHE: &str = "__pycache__";
+
+fn is_bytecode_cache(line: &str) -> bool {
+    (line.starts_with("file ") || line.starts_with("input "))
+        && line
+            .split(['/', ' ', '"'])
+            .any(|part| part == BYTECODE_CACHE)
+}
+
 fn content(path: &Path) -> Result<String, String> {
     let failed = |err: io::Error| format!("{}: {err}", path.display());
     if !path.is_dir() {
@@ -35,6 +44,7 @@ fn content(path: &Path) -> Result<String, String> {
     if path.extension().is_some_and(|name| name == "runfiles") {
         entries.retain(|entry| entry != "MANIFEST");
     }
+    entries.retain(|entry| entry != BYTECODE_CACHE);
     entries.sort();
     let mut listing = String::new();
     for entry in entries {
@@ -48,7 +58,7 @@ fn fingerprint(manifest: &str) -> Result<String, String> {
     let mut actions = Vec::new();
     let mut action = String::new();
     let mut files = Vec::new();
-    for line in manifest.lines() {
+    for line in manifest.lines().filter(|line| !is_bytecode_cache(line)) {
         if let Some(path) = line.strip_prefix("file ") {
             files.push(format!(
                 "file {} {}",
@@ -137,5 +147,20 @@ mod tests {
         assert_eq!(before, of());
         write_file(dir.path(), "tool.runfiles/bin/tool", "two");
         assert_ne!(before, of());
+    }
+
+    #[test]
+    fn python_bytecode_caches_do_not_change_a_fingerprint() {
+        let dir = tempdir("fingerprint_bytecode");
+        write_file(dir.path(), "tree/lib.py", "one");
+        let tree = format!("file {}", dir.path().join("tree").display());
+        let cached = "file tree/__pycache__/lib.pyc";
+        let input = "input \"tree/__pycache__/lib.pyc\"";
+        let of = |lines: &[&str]| fingerprint(&lines.join("\n")).expect("fingerprint");
+        let before = of(&["action A", &tree]);
+        write_file(dir.path(), "tree/__pycache__/lib.pyc", "stamped");
+        assert_eq!(before, of(&["action A", input, &tree, cached]));
+        write_file(dir.path(), "tree/lib.py", "two");
+        assert_ne!(before, of(&["action A", &tree]));
     }
 }

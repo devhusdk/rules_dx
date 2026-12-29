@@ -4,7 +4,6 @@ load("@dx_pins_data//:pins_data.bzl", "ARCHIVES")
 load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_java//java:defs.bzl", "java_import")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
-load("//core:platform_key.bzl", "except_on")
 load("//java:defs.bzl", "java_binary", "java_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -152,7 +151,6 @@ rust_test(
         "JDK_JAVA_OPTIONS": "-Djava.net.preferIPv4Stack=true",
     },
     tags = ["block-network"],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

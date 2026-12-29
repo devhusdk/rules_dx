@@ -145,7 +145,12 @@ const MBAKE: ToolCase = ToolCase {
         "Would reformat: ${scratch}/Makefile\n\nSummary: Processed 1 files\n",
         "",
     ),
-    env: &[("NO_COLOR", "1"), ("TERM", "dumb"), ("COLUMNS", "100000")],
+    env: &[
+        ("NO_COLOR", "1"),
+        ("TERM", "dumb"),
+        ("COLUMNS", "100000"),
+        ("PYTHONUTF8", "1"),
+    ],
     failures: &[(
         exit(
             1,

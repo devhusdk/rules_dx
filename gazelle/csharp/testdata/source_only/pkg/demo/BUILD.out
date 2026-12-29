@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//csharp:defs.bzl", "csharp_library", "csharp_test")
+load("@rules_dx//csharp:defs.bzl", "csharp_library")
 
 # A user-owned rule must survive generation unchanged.
 filegroup(
@@ -13,14 +13,7 @@ csharp_library(
         "Demo.cs",
         "Helper.cs",
     ],
-    internals_visible_to = ["demo_test"],
     visibility = ["//visibility:public"],
-)
-
-csharp_test(
-    name = "demo_test",
-    srcs = ["DemoTest.cs"],
-    deps = [":demo"],
 )
 
 starlark_library(

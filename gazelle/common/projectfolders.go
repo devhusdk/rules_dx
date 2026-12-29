@@ -80,6 +80,15 @@ func (p *ProjectFolders) references(args language.GenerateArgs) (found []project
 	return found, "", nil
 }
 
+func (p *ProjectFolders) fileStem(files []string) string {
+	for _, file := range files {
+		if stem, ok := strings.CutSuffix(file, p.fileExt); ok && p.fileExt != "" && !strings.Contains(file, "/") {
+			return stem
+		}
+	}
+	return ""
+}
+
 func (p *ProjectFolders) root(c *config.Config, rel string) (string, bool) {
 	if p.Outside != nil && p.Outside(c, rel) {
 		return "", false

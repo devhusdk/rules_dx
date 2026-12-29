@@ -59,7 +59,7 @@ fn prune_deletes_nothing_through_a_cache_dir_linked_after_the_plan() {
     let reasons: Vec<&str> = applied
         .skipped_caches
         .iter()
-        .map(|item| item.reason)
+        .map(|item| item.reason.as_ref())
         .collect();
     assert_eq!(reasons, ["busy"]);
     assert!(cache.exists(), "the shared directory keeps its entries");

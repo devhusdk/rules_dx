@@ -210,6 +210,7 @@ go_library(
         "stale.go",
         "starlarkvalue.go",
         "testdata.go",
+        "testfolders.go",
         "testgen.go",
         "testhelper.go",
         "tsconfig.go",

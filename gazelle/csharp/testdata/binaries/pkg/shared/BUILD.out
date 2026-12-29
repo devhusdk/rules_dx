@@ -1,25 +1,16 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
+load("@rules_dx//csharp:defs.bzl", "csharp_binary", "csharp_library")
 
 csharp_library(
     name = "shared",
     srcs = ["Greeter.cs"],
-    internals_visible_to = [
-        "Program",
-        "greeter_test",
-    ],
+    internals_visible_to = ["Program"],
     visibility = ["//visibility:public"],
 )
 
 csharp_binary(
     name = "Program",
     srcs = ["Program.cs"],
-    deps = [":shared"],
-)
-
-csharp_test(
-    name = "greeter_test",
-    srcs = ["GreeterTest.cs"],
     deps = [":shared"],
 )
 

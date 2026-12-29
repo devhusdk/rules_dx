@@ -1,0 +1,3 @@
+Generation failed:
+//app: python: app: report.py imports the standard library module statistics, and app/statistics.py has the same name, so which one loads depends on how Python starts; rename app/statistics.py
+//pkg/sub: python: pkg/sub: plan.py imports the standard library module graphlib, and graphlib.py has the same name, so which one loads depends on how Python starts; rename graphlib.py

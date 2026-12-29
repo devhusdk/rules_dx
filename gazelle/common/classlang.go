@@ -297,6 +297,15 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				}
 				result.Imports[i] = set
 			}
+			if shared != nil {
+				var tested []string
+				for _, r := range result.Gen {
+					if r.Kind() == shared.Kind {
+						tested = append(tested, r.AttrStrings("srcs")...)
+					}
+				}
+				s.requireTestFolders(args, shared.Kind, tested, parseFile, rep)
+			}
 			return result
 		},
 	}

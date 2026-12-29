@@ -12,6 +12,10 @@ defmodule DxElixirDriver do
                "do: exit({:shutdown, Application.fetch_env!(:ex_unit, :exit_status)}) " <>
                "end end)"
 
+  @select_tests "case System.get_env(~s(TESTBRIDGE_TEST_ONLY), ~s()) do " <>
+                  "~s() -> :ok; " <>
+                  "only -> ExUnit.configure(exclude: [:test], include: [test: Regex.compile!(only)]) end"
+
   @built_tasks ~w(loadconfig deps.loadpaths loadpaths compile app.config app.start)
 
   @load_project "undefined = Code.get_compiler_option(:no_warn_undefined); " <>
@@ -139,7 +143,10 @@ defmodule DxElixirDriver do
             "-e",
             "Mix.start(); Mix.env(:test)"
             | config.opts ++
-                configs ++ project ++ starts ++ ["-e", @run_suite] ++ requires
+                configs ++
+                project ++
+                starts ++
+                ["-e", @run_suite] ++ requires ++ ["-e", @select_tests]
           ]),
         cd: dir,
         env:

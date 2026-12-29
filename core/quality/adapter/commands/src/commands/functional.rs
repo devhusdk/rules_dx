@@ -217,19 +217,28 @@ pub fn pkl_fix(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, PKL_FIX_ARGS, files, "")
 }
 
-#[must_use]
-pub fn opa_fmt_check(binary: &Path, file: &Path) -> Invocation {
-    fixed(binary, OPA_FMT_CHECK_ARGS, &[file], "")
+fn with_tool_args(binary: &Path, prefix: &[&str], args: &[String], files: &[&Path]) -> Invocation {
+    let flags: Vec<&str> = prefix
+        .iter()
+        .copied()
+        .chain(args.iter().map(String::as_str))
+        .collect();
+    fixed(binary, &flags, files, "")
 }
 
 #[must_use]
-pub fn opa_fmt_fix(binary: &Path, file: &Path) -> Invocation {
-    fixed(binary, OPA_FMT_FIX_ARGS, &[file], "")
+pub fn opa_fmt_check(binary: &Path, args: &[String], file: &Path) -> Invocation {
+    with_tool_args(binary, OPA_FMT_CHECK_ARGS, args, &[file])
 }
 
 #[must_use]
-pub fn opa_check(binary: &Path, files: &[&Path]) -> Invocation {
-    fixed(binary, OPA_CHECK_ARGS, files, "")
+pub fn opa_fmt_fix(binary: &Path, args: &[String], file: &Path) -> Invocation {
+    with_tool_args(binary, OPA_FMT_FIX_ARGS, args, &[file])
+}
+
+#[must_use]
+pub fn opa_check(binary: &Path, args: &[String], files: &[&Path]) -> Invocation {
+    with_tool_args(binary, OPA_CHECK_ARGS, args, files)
 }
 
 #[must_use]

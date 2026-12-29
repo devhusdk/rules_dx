@@ -16,7 +16,9 @@ fn last_line(stderr: &[u8]) -> String {
         .to_owned()
 }
 
-fn forced_error(rule: &str) -> bool {
+#[inline]
+#[must_use]
+pub fn forced_error(rule: &str) -> bool {
     ALWAYS_ERROR
         .iter()
         .any(|prefix| rule == *prefix || rule.starts_with(&format!("{prefix}[")))

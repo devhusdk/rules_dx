@@ -32,8 +32,8 @@ dx_bench_output_test(
 
 ocaml_bench(
     name = "sized_bench",
-    size = "large",
-    timeout = "long",
+    size = "small",
+    timeout = "short",
     main = "sum_bench.ml",
     target_compatible_with = OCAML_COMPATIBLE_WITH,
 )
@@ -41,8 +41,8 @@ ocaml_bench(
 dx_runner_attr_test(
     name = "sized_bench_attrs",
     expected = {
-        "size": "large",
-        "timeout": "long",
+        "size": "small",
+        "timeout": "short",
     },
     runner = "sized_bench",
 )

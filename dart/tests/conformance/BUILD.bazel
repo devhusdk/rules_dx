@@ -121,6 +121,7 @@ dart_test(
 dart_test(
     name = "plain_exit_test",
     main = "plain_exit_test.dart",
+    tags = ["no-coverage"],
     target_compatible_with = DART_COMPATIBLE_WITH,
 )
 

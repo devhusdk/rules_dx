@@ -56,6 +56,11 @@ func TestSchemasOfAGeneratedTarget(t *testing.T) {
 		foreign       bool
 		target        string
 	}{
+		{
+			name:  "installed package ignored by git",
+			files: map[string]string{"a.json": `{"$schema": "../../vendor/acme/s.json"}`, "b.json": `{"$schema": "own.json"}`, "own.json": `{"$ref": "../../vendor/acme/s.json"}`},
+			srcs:  []string{"a.json", "b.json", "own.json"}, schemas: []string{"own.json"},
+		},
 		{name: "none", files: map[string]string{"a.json": "{}"}, srcs: []string{"a.json"}},
 		{
 			name:    "followed references",
@@ -186,7 +191,7 @@ func TestSchemasOfAGeneratedTarget(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			common.TakeUncheckedFiles()
-			files := map[string]string{"schemas/BUILD.bazel": tc.schemaBuild, "schemas/s.json": "{}", "pkg/demo/BUILD.bazel": tc.build}
+			files := map[string]string{".gitignore": "/vendor/", "vendor/acme/s.json": "{}", "schemas/BUILD.bazel": tc.schemaBuild, "schemas/s.json": "{}", "pkg/demo/BUILD.bazel": tc.build}
 			regular := []string{"BUILD.bazel"}
 			for name, content := range tc.files {
 				files["pkg/demo/"+name] = content

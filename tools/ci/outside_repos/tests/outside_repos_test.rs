@@ -183,6 +183,10 @@ mod tests {
                 "expect_failed_tests",
                 json!([{"target": "//:cli_test", "case": "TestBuild", "reason": ""}]),
             ),
+            (
+                "expect_failed_builds",
+                json!([{"target": "//:cli", "reason": ""}]),
+            ),
             ("user_steps", step),
             ("allow_warnings", json!("")),
         ] {

@@ -1,4 +1,4 @@
-Upstream: held (bazelbuild/rules_java)
+Upstream: bazelbuild/rules_java#415
 Why: The actions of `run_ijar` and `stamp_jar` name their paths only as `File`s, so `JavaIjar` supports path mapping and configurations with the same jar share one cache entry
 
 diff --git a/java/private/java_common.bzl b/java/private/java_common.bzl

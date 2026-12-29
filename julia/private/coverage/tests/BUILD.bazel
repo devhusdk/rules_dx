@@ -13,7 +13,7 @@ rust_binary(
 
 rust_test(
     name = "runner_test",
-    size = "medium",
+    size = "small",
     srcs = ["runner_test.rs"],
     data = [
         ":aborted",

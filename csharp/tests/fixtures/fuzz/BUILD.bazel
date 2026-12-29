@@ -22,7 +22,6 @@ csharp_fuzz_test(
 
 dx_fuzz_run_test(
     name = "parse_fuzz_run_test",
-    timeout = "moderate",
     commands = [
         [
             "dotnet",
@@ -45,7 +44,7 @@ csharp_fuzz_test(
 
 rust_test(
     name = "shm_release_test",
-    timeout = "moderate",
+    size = "small",
     srcs = ["shm_release_test.rs"],
     data = [
         "corpus/planted",
@@ -81,7 +80,6 @@ csharp_fuzz_test(
 
 dx_fuzz_run_test(
     name = "transitive_fuzz_run_test",
-    timeout = "moderate",
     commands = [
         [
             "dotnet",

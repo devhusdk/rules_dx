@@ -173,6 +173,17 @@ fn a_scope_without_an_answer_is_refused() {
         (&none, "crates", ErrorCode::InvalidArguments, &hint),
         (&none, "MODULE.bazel", ErrorCode::InvalidArguments, &hint),
     ];
+    for scope in [
+        "MODULE.bazel.lock",
+        "./MODULE.bazel.lock",
+        "//:MODULE.bazel.lock",
+    ] {
+        let chosen = choose(&registry, 7, &[scope]).expect(scope);
+        assert!(
+            chosen.selected.is_empty() && chosen.targets.is_empty(),
+            "{scope}"
+        );
+    }
     for (known, scope, code, message) in cases {
         let failure = choose(known, 7, &[scope]).expect_err(scope);
         assert_eq!(failure.code, code, "{failure:?}");
@@ -217,6 +228,26 @@ fn audits_of_the_whole_workspace_check_locked_bazel_modules() {
         ),
         (Some(MODULES_LOCK), Command::Security, "//app/...", &unasked),
         (Some(MODULES_LOCK), Command::License, "//...", &bazel),
+        (Some(MODULES_LOCK), Command::License, "...", &bazel),
+        (Some(MODULES_LOCK), Command::License, "./...", &bazel),
+        (
+            Some(MODULES_LOCK),
+            Command::License,
+            "./MODULE.bazel",
+            &bazel,
+        ),
+        (
+            Some(MODULES_LOCK),
+            Command::License,
+            "//:MODULE.bazel",
+            &bazel,
+        ),
+        (
+            Some(MODULES_LOCK),
+            Command::Security,
+            "./MODULE.bazel.lock",
+            &bazel,
+        ),
         (Some(MODULES_LOCK), Command::License, "//app/...", &unasked),
         (
             Some(r#"{"registryFileHashes":{}}"#),

@@ -230,6 +230,8 @@ A new `.claude/settings.json` also allows `dx check *`, `test *`, `build *` and 
 
 The `.gitignore` lists `target/`, `/bazel-*`, `node_modules/`, `__pycache__/`, `*.pyc`, `.gradle/`, `.venv/`, `/build/`, `/.cache/dx/`, `/.vscode/.rules_rust_analyzer/` and `/user.bazelrc` (folders Git already tracks are left out). If it hides generated `.dx` files, ignore only `/.cache/dx/`.
 
+Some tools follow the `bazel-*` links. See [how to exclude them](../../adopting-without-bazel.md#steps).
+
 `REPO.bazel` lists directories Bazel and dx skip. Add your own as plain strings (`*` matches a name, `**` any depth). dx also honors `.bazelignore`.
 
 ```python

@@ -1,4 +1,4 @@
-Upstream: held (tweag/rules_haskell)
+Upstream: tweag/rules_haskell#2562, held (tweag/rules_haskell)
 Why: Haskell code finds the headers of a C library in another repository. With the external_include_paths feature Bazel lists their directories as external_includes, which the rules ignored. A C library without headers adds no include directories, since GHC records them in the interface file
 --- a/haskell/cabal.bzl
 +++ b/haskell/cabal.bzl

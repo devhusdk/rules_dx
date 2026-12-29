@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/rules_rust)
+Upstream: hermeticbuild/rules_rust#233, bazelbuild/rules_rust#4682
 Why: `rust_wasm_bindgen_test_binary` declares the `CrateInfo` it returns and takes a `lint_config`, so an aspect that requires a crate, such as Clippy, reads a browser test as it is compiled for the test run and with the lint settings of its crate
 diff --git a/extensions/wasm_bindgen/private/wasm_bindgen_test.bzl b/extensions/wasm_bindgen/private/wasm_bindgen_test.bzl
 --- a/extensions/wasm_bindgen/private/wasm_bindgen_test.bzl

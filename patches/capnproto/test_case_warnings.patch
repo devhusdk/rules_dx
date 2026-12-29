@@ -1,5 +1,5 @@
 Why: Lets a file with `KJ_TEST` compile with `-Werror`, `-Wnon-virtual-dtor` and `-Wmissing-variable-declarations`.
-Upstream: held (capnproto/capnproto)
+Upstream: capnproto/capnproto#3049, held (capnproto/capnproto)
 --- a/src/kj/test.h
 +++ b/src/kj/test.h
 @@ -70,11 +70,11 @@

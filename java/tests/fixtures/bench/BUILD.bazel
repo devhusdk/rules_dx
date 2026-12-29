@@ -1,6 +1,6 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//java:defs.bzl", "java_bench")
-load("@rules_dx//java/tests:jmh_tests.bzl", "jmh_compile_flag_test", "jmh_inner_attr_test")
+load("@rules_dx//java/tests:jmh_tests.bzl", "jmh_compile_flag_test", "jmh_inner_attr_test", "jmh_runtime_classpath_test")
 
 java_bench(
     name = "sum_bench",
@@ -31,6 +31,11 @@ jmh_inner_attr_test(
     ],
     tags = ["bench-inner"],
     target_compatible_with = ["@platforms//:incompatible"],
+)
+
+jmh_runtime_classpath_test(
+    name = "sum_bench_classpath_test",
+    bench = "sum_bench",
 )
 
 starlark_library(

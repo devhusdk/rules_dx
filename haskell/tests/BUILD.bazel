@@ -248,7 +248,7 @@ exec_tool(
 
 rust_test(
     name = "haskell_config_test",
-    size = "medium",
+    size = "small",
     srcs = ["haskell_config_test.rs"],
     data = [
         ":ghcopts_json",

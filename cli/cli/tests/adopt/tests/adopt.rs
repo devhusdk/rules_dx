@@ -1,6 +1,6 @@
 extern crate alloc;
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::str;
 use dx_test_scratch::{TempDir, tempdir};
 use dx_testing::CommandExt as _;
@@ -88,6 +88,18 @@ fn snapshot(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     let mut out = BTreeMap::new();
     tree(root, root, &mut out);
     out
+}
+
+fn changed_paths(
+    before: &BTreeMap<PathBuf, Vec<u8>>,
+    after: &BTreeMap<PathBuf, Vec<u8>>,
+) -> BTreeSet<PathBuf> {
+    before
+        .keys()
+        .chain(after.keys())
+        .filter(|&path| before.get(path) != after.get(path))
+        .cloned()
+        .collect()
 }
 
 fn setup(name: &str) -> (TempDir, PathBuf, PathBuf) {
@@ -414,7 +426,8 @@ fn init_leaves_polyglot_locks_untouched_and_is_idempotent() {
     }
     let before = snapshot(&root);
     init(&root, &home);
-    assert_eq!(before, snapshot(&root));
+    let changed = changed_paths(&before, &snapshot(&root));
+    assert!(changed.is_empty(), "second init changed {changed:?}");
     let check = dx(&root, &home, &["init"]);
     assert_eq!(check.code, 0i32, "{}", check.stderr);
 }
@@ -430,14 +443,9 @@ fn assert_init_is_idempotent_beside(name: &str, text: &str) {
     );
     let before = snapshot(&root);
     init(&root, &home);
-    let after = snapshot(&root);
-    let changed: Vec<_> = after
-        .iter()
-        .filter(|&(path, bytes)| !path.starts_with(".cache/dx") && before.get(path) != Some(bytes))
-        .map(|(path, _)| path)
-        .collect();
+    let changed = changed_paths(&before, &snapshot(&root));
     assert!(
-        before.keys().eq(after.keys()) && changed.is_empty(),
+        changed.is_empty(),
         "{name}: second init changed {changed:?}"
     );
     let check = dx(&root, &home, &["init"]);

@@ -753,10 +753,10 @@ func TestImportsIndexesDottedModules(t *testing.T) {
 		imports []string
 		want    string
 	}{
-		"package":           {map[string]string{"src/click/__init__.py": ""}, []string{".."}, "click,click.core,click.conftest"},
-		"plain directory":   {nil, []string{"."}, "core,//src/click:conftest"},
+		"package":           {map[string]string{"src/click/__init__.py": ""}, []string{".."}, "click,path:src.click,click.core,path:src.click.core,click.conftest,path:src.click.conftest"},
+		"plain directory":   {nil, []string{"."}, "core,path:src.click.core,//src/click:conftest"},
 		"no import root":    {nil, nil, "src.click,src.click.core,//src/click:conftest,src.click.conftest"},
-		"package on a path": {map[string]string{"src/click/__init__.py": ""}, []string{"."}, "core"},
+		"package on a path": {map[string]string{"src/click/__init__.py": ""}, []string{"."}, "core,path:src.click.core"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
@@ -792,34 +792,7 @@ func TestResolveConftest(t *testing.T) {
 		"relative":                     {map[string]string{"tests/__init__.py": "", "tests/conftest.py": token, "tests/use.py": "from .conftest import token\n"}, "tests", "tests", ":conftest"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			root := t.TempDir()
-			fixture.WriteAll(t, root, tc.files)
-			l := newLang()
-			cfg := fixture.ResolverConfig(t, nil)
-			cfg.RepoRoot = root
-			index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
-			sources := map[string][]string{}
-			for file := range tc.files {
-				dir := strings.TrimSuffix(path.Dir(file), ".")
-				sources[dir] = append(sources[dir], path.Base(file))
-			}
-			var importer *rule.Rule
-			var imports any
-			for dir, regular := range sources {
-				file := rule.EmptyFile(filepath.Join(root, dir, "BUILD.bazel"), dir)
-				result := l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: filepath.Join(root, dir), Rel: dir, File: file, RegularFiles: regular})
-				for i, r := range result.Gen {
-					index.AddRule(cfg, r, file)
-					if dir == tc.pkg && r.Name() == tc.name {
-						importer, imports = r, result.Imports[i]
-					}
-				}
-			}
-			index.Finish()
-			if importer == nil {
-				t.Fatalf("no target %s in %s", tc.name, tc.pkg)
-			}
-			l.Resolve(cfg, index, nil, importer, imports, label.New("", tc.pkg, tc.name))
+			l, importer := resolveGenerated(t, tc.files, tc.pkg, tc.name)
 			if got := strings.Join(importer.AttrStrings("deps"), ","); got != tc.want {
 				t.Errorf("deps = %q, want %q", got, tc.want)
 			}
@@ -829,6 +802,58 @@ func TestResolveConftest(t *testing.T) {
 			}
 			if tc.want != "" && !importer.AttrBool("testonly") {
 				t.Error("testonly is not set")
+			}
+		})
+	}
+}
+
+func resolveGenerated(t *testing.T, files map[string]string, pkg, name string) (*pythonLang, *rule.Rule) {
+	t.Helper()
+	root := t.TempDir()
+	fixture.WriteAll(t, root, files)
+	l := newLang()
+	cfg := fixture.ResolverConfig(t, nil)
+	cfg.RepoRoot = root
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
+	sources := map[string][]string{}
+	for file := range files {
+		dir := strings.TrimSuffix(path.Dir(file), ".")
+		sources[dir] = append(sources[dir], path.Base(file))
+	}
+	var importer *rule.Rule
+	var imports any
+	for dir, regular := range sources {
+		file := rule.EmptyFile(filepath.Join(root, dir, "BUILD.bazel"), dir)
+		result := l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: filepath.Join(root, dir), Rel: dir, File: file, RegularFiles: regular})
+		for i, r := range result.Gen {
+			index.AddRule(cfg, r, file)
+			if dir == pkg && r.Name() == name {
+				importer, imports = r, result.Imports[i]
+			}
+		}
+	}
+	index.Finish()
+	if importer == nil {
+		t.Fatalf("no target %s in %s", name, pkg)
+	}
+	l.Resolve(cfg, index, nil, importer, imports, label.New("", pkg, name))
+	return l, importer
+}
+
+func TestResolveRepositoryPathImport(t *testing.T) {
+	const source = "def shout(value):\n    return value\n"
+	for name, tc := range map[string]struct{ use, want string }{
+		"module":  {"from py.lib.text import shout\n", "//py/lib"},
+		"package": {"from py.lib import text\n", "//py/lib"},
+		"root":    {"from lib.text import shout\n", "//py/lib"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l, importer := resolveGenerated(t, map[string]string{"py/lib/__init__.py": "", "py/lib/text.py": source, "py/app/use.py": tc.use}, "py/app", "use")
+			if got := strings.Join(importer.AttrStrings("deps"), ","); got != tc.want {
+				t.Errorf("deps = %q, want %q", got, tc.want)
+			}
+			if errs := l.Errors(); len(errs) != 0 {
+				t.Errorf("errors = %v", errs)
 			}
 		})
 	}

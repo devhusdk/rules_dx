@@ -1,4 +1,4 @@
-# gazelle:lang cc,dx_dispatch,java,ownership,proto,protobuf
+# gazelle:lang cc,dx_dispatch,java,kotlin,ownership,proto,protobuf
 # gazelle:dx_fixture_testonly true
 
 load("@rules_dx//core:defs.bzl", "starlark_library")

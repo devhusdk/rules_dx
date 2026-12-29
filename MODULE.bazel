@@ -4332,6 +4332,13 @@ crate.annotation_select(
     version = "0.17.14",
 )
 crate.annotation(
+    crate = "quick-junit",
+    patch_args = ["-p1"],
+    patches = ["@rules_dx//patches/quick-junit:character_references.patch"],
+    repositories = ["dx_crates"],
+    version = "0.8.0",
+)
+crate.annotation(
     crate = "starlark_syntax",
     patch_args = ["-p1"],
     patches = ["@rules_dx//patches/starlark_syntax:fewer_dependencies.patch"],
@@ -4883,7 +4890,10 @@ dx_pins.archive(
     name = "dx_thrift",
     build = "//thrift/private:compiler.BUILD.bazel",
     license = "Apache-2.0",
-    patches = ["//patches:thrift/rust_include_prefix.patch"],
+    patches = [
+        "//patches:thrift/rust_include_prefix.patch",
+        "//patches:thrift/union_containers.patch",
+    ],
     pins = "//thrift:pins.json",
 )
 use_repo(

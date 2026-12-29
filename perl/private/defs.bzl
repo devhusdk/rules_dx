@@ -49,10 +49,9 @@ _perl_binary_forward = dx_executable_forward_rule(
 )
 
 def _perl_test_options(ctx, upstream, options = []):
-    """Returns the environment whose PERL5OPT loads DxRunfiles in every perl the test starts, then options, then the options of upstream. On Windows the launcher copies the runfiles, so no path leads out of them."""
+    """Returns the environment whose PERL5OPT loads DxRunfiles in every perl the test starts, then options, then the options of upstream."""
     module = ctx.file._perl_runfiles
-    windows = target_is_windows(ctx)
-    options = ([] if windows else ["-I" + module.short_path.rpartition("/")[0], "-MDxRunfiles"]) + options
+    options = ["-I" + module.short_path.rpartition("/")[0], "-MDxRunfiles"] + options
     own = dx_forwarded_run_environment(upstream).environment.get("PERL5OPT")
     options += [own] if own else []
     return {"PERL5OPT": " ".join(options)} if options else {}

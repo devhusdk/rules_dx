@@ -113,6 +113,7 @@ pub struct Harness<C> {
     pub seen_env: SeenEnv,
     pub signalled: bool,
     pub skip_bep: bool,
+    pub tool_version: Option<String>,
     pub temp: PathBuf,
     pub tree: SourceTree,
     pub unterminated_bep: bool,
@@ -683,6 +684,7 @@ impl<C: Cli> Harness<C> {
             seen_env: Rc::new(RefCell::new(Vec::new())),
             signalled: false,
             skip_bep: false,
+            tool_version: None,
             temp,
             tree: SourceTree::changing(&workspace),
             unterminated_bep: false,
@@ -856,6 +858,7 @@ impl<C: Cli> Harness<C> {
                 seen_cwd: Rc::clone(&self.seen_cwd),
                 seen_env: Rc::clone(&self.seen_env),
                 skip_bep: self.skip_bep,
+                tool_version: self.tool_version.clone(),
                 vars: self.vars(),
             };
         }
@@ -921,6 +924,7 @@ impl<C: Cli> Harness<C> {
             seen_cwd: Rc::clone(&self.seen_cwd),
             seen_env: Rc::clone(&self.seen_env),
             skip_bep: self.skip_bep,
+            tool_version: self.tool_version.clone(),
             vars: self.vars(),
         }
     }
@@ -1194,6 +1198,7 @@ pub struct FakeRunner {
     pub seen_cwd: Rc<RefCell<Vec<PathBuf>>>,
     pub seen_env: SeenEnv,
     pub skip_bep: bool,
+    pub tool_version: Option<String>,
     pub vars: Vec<(OsString, OsString)>,
 }
 
@@ -1207,6 +1212,10 @@ impl Runner for FakeRunner {
             .get(var)
             .cloned()
             .unwrap_or(dx_process::PinnedVar::Unset)
+    }
+
+    fn tool_version(&self, _path: &Path) -> Option<String> {
+        self.tool_version.clone()
     }
 
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {

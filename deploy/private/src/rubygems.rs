@@ -6,7 +6,8 @@ use crate::run::{
     placeholder_refusal, resolve_version, run_publish, scrubbed_command,
 };
 use crate::stage::{
-    StageError, copy_verified, package_relative_paths, stage_mapped, tempfile_stage_dir,
+    PackageFile, StageError, copy_verified, package_relative_paths, stage_mapped,
+    tempfile_stage_dir,
 };
 use alloc::collections::BTreeSet;
 use alloc::fmt;
@@ -155,7 +156,7 @@ fn gemspec_version(text: &str, gem_name: &str, version: &str) -> Result<String, 
 }
 
 pub(crate) fn rubygems_package_paths(
-    files: &[PathBuf],
+    files: &[PackageFile],
     gem_name: &str,
 ) -> io::Result<Vec<(PathBuf, String)>> {
     package_relative_paths(files, &format!("{gem_name}.gemspec"), "rubygems_deploy")
@@ -354,13 +355,9 @@ pub(crate) fn rubygems_main(
     } else {
         None
     };
-    let mut files = Vec::new();
-    for rloc in gem_rlocs.iter().filter(|item| !item.is_empty()) {
-        let Some(path) = run.resolve(rloc) else {
-            return 1;
-        };
-        files.push(path);
-    }
+    let Some(files) = run.package_files(gem_rlocs) else {
+        return 1;
+    };
     let Some(gem_program) = find_gem(&run, ruby_rloc) else {
         return 1;
     };
@@ -555,10 +552,10 @@ mod tests {
     fn package_paths_root_at_the_gemspec() {
         let scratch = scratch_dir();
         let root = scratch.path().join("in/pkg");
-        let files = vec![
+        let files = package_files(&[
             dx_testing::write_at(&root, "demo.gemspec", GEMSPEC),
             dx_testing::write_at(&root, "lib/demo.rb", ""),
-        ];
+        ]);
         let mapped = rubygems_package_paths(&files, "demo").expect("paths");
         let rels: Vec<&str> = mapped
             .iter()
@@ -584,10 +581,10 @@ mod tests {
     fn build_and_push_use_gem_and_hide_the_token() {
         let scratch = scratch_dir();
         let root = scratch.path().join("in/pkg");
-        let files = vec![
+        let files = package_files(&[
             dx_testing::write_at(&root, "demo.gemspec", GEMSPEC),
             dx_testing::write_at(&root, "lib/demo.rb", ""),
-        ];
+        ]);
         let mapped = rubygems_package_paths(&files, "demo").expect("paths");
         let prebuilt = scratch.path().join("prebuilt.gem");
         write_gem(&prebuilt, &["lib/demo.rb"]);

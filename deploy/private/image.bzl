@@ -6,7 +6,7 @@ load("@rules_oci//oci:defs.bzl", "oci_image_index", "oci_load")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
 load("@rules_pkg//pkg:providers.bzl", "PackageFilegroupInfo", "PackageFilesInfo", "PackageSymlinkInfo")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
-load("//core:platform.bzl", "msvc_crt_static_flag", "platform_labels")
+load("//core:platform.bzl", "platform_labels", "platform_transition")
 load("//core:resources.bzl", "dx_light_resources")
 load("//core/quality:sources.bzl", "single_target")
 load("//core/testing:providers.bzl", "display_label")
@@ -68,20 +68,6 @@ def image_main_error(image, binary, main, files, directories):
     if path in files or [True for directory in directories if path.startswith(directory + "/")]:
         return None
     return "%s: %s is not in the image. Set main to the workspace path of a file in the runfiles of %s." % (image, main, binary)
-
-_EXTRA_RUSTC_FLAG = str(Label("@rules_rust//rust/settings:extra_rustc_flag"))
-
-def _platform_transition_impl(settings, attr):
-    return {
-        "//command_line_option:platforms": str(attr.platform),
-        _EXTRA_RUSTC_FLAG: [flag for flag in settings[_EXTRA_RUSTC_FLAG] if not msvc_crt_static_flag(flag)],
-    }
-
-_platform_transition = transition(
-    implementation = _platform_transition_impl,
-    inputs = [_EXTRA_RUSTC_FLAG],
-    outputs = ["//command_line_option:platforms", _EXTRA_RUSTC_FLAG],
-)
 
 def image_app_runfile(short_path, runtime_repo):
     """Returns whether a binary runfile goes in the app layer."""
@@ -168,7 +154,7 @@ _for_platform = rule(
         "binary": attr.label(
             doc = "Binary built for the platform.",
             aspects = [program_aspect, _main_file_aspect],
-            cfg = _platform_transition,
+            cfg = platform_transition,
             mandatory = True,
         ),
         "platform": attr.label(
@@ -331,7 +317,7 @@ _jars_for_platform = rule(
         "binary": attr.label(
             doc = "Java binary built for the platform.",
             aspects = [_main_class_aspect],
-            cfg = _platform_transition,
+            cfg = platform_transition,
             mandatory = True,
         ),
         "read_main_class": attr.bool(

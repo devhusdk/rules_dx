@@ -94,7 +94,7 @@ pkl_library = dx_source_library("pkl", SOURCE_EXTENSIONS["pkl"], "Pkl")
 shell_library = named_source_library(
     "shell",
     doc = "Owns the shell scripts of one package for dx quality.",
-    srcs_doc = "Shell scripts of this package: *.sh, *.bash, and files without an extension that start with a shell shebang line.",
+    srcs_doc = "Shell scripts of this package: *.sh, *.bash, *.bats, and files without an extension that start with a shell shebang line.",
     name_error = shell_name_error,
 )
 starlark_library = named_source_library(

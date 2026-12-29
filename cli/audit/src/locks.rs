@@ -7,6 +7,8 @@ mod locks_cabal;
 #[path = "locks_cargo.rs"]
 mod locks_cargo;
 
+#[path = "locks_archive_licenses.rs"]
+mod locks_archive_licenses;
 #[path = "locks_composer.rs"]
 mod locks_composer;
 
@@ -30,6 +32,9 @@ mod locks_licenses;
 
 #[path = "locks_maven.rs"]
 mod locks_maven;
+
+#[path = "locks_npm_licenses.rs"]
+mod locks_npm_licenses;
 
 #[path = "locks_opam.rs"]
 mod locks_opam;
@@ -55,6 +60,7 @@ mod locks_uv;
 
 use crate::vuln::{LockedPackage, PackageSource};
 
+pub use locks_archive_licenses::*;
 pub use locks_bazel::*;
 pub use locks_cabal::*;
 pub use locks_cargo::*;
@@ -66,6 +72,7 @@ pub use locks_go::*;
 pub use locks_julia::*;
 pub use locks_licenses::*;
 pub use locks_maven::*;
+pub use locks_npm_licenses::*;
 pub use locks_opam::*;
 pub use locks_pnpm::*;
 pub use locks_pub::*;

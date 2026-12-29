@@ -49,13 +49,15 @@ fn pwsh(
     let file = staged.staging.join("publish.ps1");
     path_io::write_scratch(&file, script.as_bytes()).map_err(|error| fail(&error))?;
     let home = staged.staging.join("home");
-    path_io::create_dir_all(&home).map_err(|error| fail(&error))?;
+    path_io::create_dir_all(&home.join("Library/Application Support"))
+        .map_err(|error| fail(&error))?;
     let text = |path: &Path| path.to_string_lossy().into_owned();
     let home_text = text(&home);
     let module = text(module_dir);
     let feed = text(&staged.staging.join("feed"));
     let mut extra = vec![
         ("HOME", home_text.as_str()),
+        ("CFFIXED_USER_HOME", home_text.as_str()),
         ("USERPROFILE", home_text.as_str()),
         ("APPDATA", home_text.as_str()),
         ("LOCALAPPDATA", home_text.as_str()),

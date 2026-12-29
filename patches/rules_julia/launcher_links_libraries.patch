@@ -1,4 +1,5 @@
 Upstream: held (periareon/rules_julia)
+Why: Julia opens the system image by its real path, so the linked sys.so named a file in Bazel's output base instead of one in the launcher
 diff -ruN a/julia/private/rules_julia_common.jl b/julia/private/rules_julia_common.jl
 --- a/julia/private/rules_julia_common.jl
 +++ b/julia/private/rules_julia_common.jl

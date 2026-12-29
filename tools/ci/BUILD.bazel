@@ -12,11 +12,6 @@ load(":repos_tests.bzl", "repos_tests")
 
 package(default_visibility = VIS_TOOLS)
 
-exports_files(
-    ["remote_cache_rc.sh"],
-    visibility = ["//tools/ci/evidence:__pkg__"],
-)
-
 filegroup(
     name = "actionlint_fixtures",
     srcs = [
@@ -57,19 +52,6 @@ rust_test(
         "//tools/ci/ci_workflow",
         "//tools/ci/input_validation",
         "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
-    ],
-)
-
-rust_test(
-    name = "evidence_workflow_test",
-    srcs = ["tests/evidence_workflow_test.rs"],
-    data = [
-        "//.github:workflows/evidence.yml",
-    ],
-    deps = [
-        "//tools/ci/ci_workflow",
-        "//tools/ci/input_validation",
         "@dx_crates//serde_json",
     ],
 )
@@ -727,7 +709,6 @@ rust_test(
         "remote_cache_rc.sh",
         "unchecked_commit.sh",
         "//.github:workflows",
-        "//tools/ci/evidence:scripts",
         "//tools/ci/maintenance:scripts",
         "//tools/ci/outside_repos:scripts",
         "//tools/ci/publish:scripts",

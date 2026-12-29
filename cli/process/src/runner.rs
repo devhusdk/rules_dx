@@ -1,6 +1,6 @@
 #[cfg(test)]
 #[path = "runner_tests.rs"]
-mod runner_tests;
+pub(crate) mod runner_tests;
 use alloc::sync::Arc;
 use core::cell::Cell;
 use core::fmt;
@@ -35,7 +35,7 @@ pub enum InheritStdout {
 type Stop = (fn(i32), i32);
 
 thread_local! {
-    static STOPS_HELD: Cell<bool> = const { Cell::new(false) };
+    static STOPS_HELD: Cell<usize> = const { Cell::new(0) };
     static HELD_STOP: Cell<Option<Stop>> = const { Cell::new(None) };
 }
 
@@ -46,7 +46,7 @@ pub struct StopHold(PhantomData<*const ()>);
 impl StopHold {
     #[inline]
     pub fn start() -> Self {
-        STOPS_HELD.set(true);
+        STOPS_HELD.set(STOPS_HELD.get().saturating_add(1));
         Self(PhantomData)
     }
 }
@@ -54,8 +54,11 @@ impl StopHold {
 impl Drop for StopHold {
     #[inline]
     fn drop(&mut self) {
-        STOPS_HELD.set(false);
-        if let Some((on_stop, signal)) = HELD_STOP.take() {
+        let held = STOPS_HELD.get().saturating_sub(1);
+        STOPS_HELD.set(held);
+        if held == 0
+            && let Some((on_stop, signal)) = HELD_STOP.take()
+        {
             on_stop(signal);
         }
     }
@@ -113,7 +116,7 @@ impl BinaryLauncher {
     }
 
     fn stopped_by(&self, signal: i32) {
-        if STOPS_HELD.get() {
+        if STOPS_HELD.get() > 0 {
             HELD_STOP.set(Some((self.on_stop, signal)));
         } else {
             (self.on_stop)(signal);

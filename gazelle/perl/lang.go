@@ -42,7 +42,9 @@ func NewLanguage() language.Language {
 		DefsPackage:    "perl:defs.bzl",
 		ImportAttr:     "srcs",
 		IsImportSource: isSupported,
-		Places:         func(name string) bool { return isSupported(name) || common.HasExt(name, []string{testExt, scriptExt}) },
+		Places: func(name string) bool {
+			return isSupported(name) || common.HasExt(name, append([]string{testExt}, programExts...))
+		},
 		IsStdLib:       corelist.IsModule,
 		External:       "cpan",
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
@@ -86,7 +88,7 @@ func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	rep.Adopt(adoption(args))
 	requireTestFolders(args, rep)
-	if common.OwnedByAncestor(args.Config, args.Rel, libDir, testDir) {
+	if common.OwnedByAncestor(args.Config, args.Rel, libDir, testDir, authorTestDir) {
 		return language.GenerateResult{}
 	}
 	tree := common.SourceTree{FS: dirFS(args.Dir), Config: args.Config, Rel: args.Rel}
@@ -150,9 +152,16 @@ func moduleSources(args language.GenerateArgs, tree common.SourceTree) ([]string
 var dirFS = os.DirFS
 
 func testSources(tree common.SourceTree) ([]string, error) {
-	tests, err := tree.Tree(testDir, func(name string) bool { return strings.HasSuffix(name, testExt) })
+	var tests []string
+	for _, dir := range []string{testDir, authorTestDir} {
+		found, err := tree.Tree(dir, func(name string) bool { return strings.HasSuffix(name, testExt) })
+		if err != nil {
+			return nil, err
+		}
+		tests = append(tests, found...)
+	}
 	sort.Strings(tests)
-	return tests, err
+	return tests, nil
 }
 
 var testData = common.TestDataSpec{

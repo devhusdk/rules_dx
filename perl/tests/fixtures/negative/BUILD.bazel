@@ -50,7 +50,7 @@ failure_tests(
     name = "failure_tests",
     cases = {
         "dependency_without_perl_info_fails_test": (":wrong_dep", "does not have mandatory providers: 'PerlInfo'"),
-        "source_that_is_not_perl_fails_test": (":not_a_program", "is not a Perl program; list files that end in .PL, .pl, .pm, .t or have no extension."),
+        "source_that_is_not_perl_fails_test": (":not_a_program", "is not a Perl program; list files that end in .PL, .pl, .pm, .psgi, .t or have no extension."),
     },
 )
 

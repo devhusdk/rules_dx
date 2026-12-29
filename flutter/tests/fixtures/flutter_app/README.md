@@ -28,15 +28,15 @@ bazel test //flutter/tests/fixtures/flutter_app/apk:all
 
 `dx run //flutter/tests/fixtures/flutter_app/android:apk` installs the x64 APK and opens it. `apk:interaction_test` installs and opens the app with that launcher, taps the add button with `adb shell input` and checks the count through `uiautomator dump`. It is tagged `linux-kvm` and `manual`, and it fails when no emulator or no `adb` is present. The app starts `io.flutter.embedding.android.FlutterActivity`, the activity in the manifest rules_flutter generates, and `apk:inspect_apk_test` checks that the manifest names it. `apk:inspect_apk_test` and `apk:inspect_apk_arm64_test` run on Linux x86_64 and read the APK files and the manifest.
 
-The evidence workflow with `android=true` boots the emulator on a `linux_x86_64` runner and prints the versions it ran with. The flutter_app step passed in [run 42064365680](https://github.com/devhusdk/rules_dx/actions/runs/42064365680).
+`apk:interaction_test` last passed on this `linux_x86_64` host:
 
-| Item         | Value                                                                      |
-| ------------ | -------------------------------------------------------------------------- |
-| Host         | Ubuntu 26.04.1 LTS, Linux 7.0.0-1019-azure, x86_64                         |
-| KVM          | enabled through the udev rule in `tools/ci/evidence/android/enable_kvm.sh` |
-| System image | `system-images;android-34;google_apis;x86_64`                              |
-| Emulator     | 37.2.13.0                                                                  |
-| adb          | 1.0.41, platform-tools 37.0.1                                              |
+| Item         | Value                                              |
+| ------------ | -------------------------------------------------- |
+| Host         | Ubuntu 26.04.1 LTS, Linux 7.0.0-1019-azure, x86_64 |
+| KVM          | enabled                                            |
+| System image | `system-images;android-34;google_apis;x86_64`      |
+| Emulator     | 37.2.13.0                                          |
+| adb          | 1.0.41, platform-tools 37.0.1                      |
 
 ## iOS simulator
 

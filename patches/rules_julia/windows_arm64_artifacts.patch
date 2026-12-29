@@ -1,4 +1,5 @@
 Upstream: held (periareon/rules_julia)
+Why: Julia has no Windows aarch64 build, so the x86_64 one runs there and needs the x86_64 artifacts
 diff --git a/julia/pkg/tests/manifest_toml/artifacts_test.bzl b/julia/pkg/tests/manifest_toml/artifacts_test.bzl
 --- a/julia/pkg/tests/manifest_toml/artifacts_test.bzl
 +++ b/julia/pkg/tests/manifest_toml/artifacts_test.bzl

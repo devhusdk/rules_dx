@@ -310,3 +310,29 @@ fn check_with_a_stdout_closed_during_the_shared_build_ends_with_the_broken_pipe_
     assert!(!outcome.out.contains("check/format"), "{context}");
     assert_eq!(builds_and_tests(&outcome), 1, "{context}");
 }
+
+#[test]
+fn a_cancelled_dependency_edit_leaves_the_module_file_as_it_was() {
+    for signo in [SIGINT, SIGTERM] {
+        let consumer = Consumer::new();
+        let module = consumer.workspace().join("MODULE.bazel");
+        let outcome = run_cancelled(
+            &consumer,
+            &["add", "bazel:fmt", "11.0.2", "--apply"],
+            &[("FAKE_BUILD", "sleep"), ("FAKE_VERBS", "graph")],
+            signo,
+        );
+        assert_eq!(
+            outcome.status.signal(),
+            Some(signo),
+            "{}",
+            outcome.context()
+        );
+        assert_eq!(
+            fs::read_to_string(&module).expect("module"),
+            super::MODULE,
+            "{}",
+            outcome.context()
+        );
+    }
+}

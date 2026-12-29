@@ -5,6 +5,11 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":package_binary.bzl", "package_binary")
 
 exports_files(
+    ["eslint_packages.json"],
+    visibility = ["//gazelle/javascript:__pkg__"],
+)
+
+exports_files(
     [
         "asciidoctor.mjs",
         "astro_component_meta.mjs",

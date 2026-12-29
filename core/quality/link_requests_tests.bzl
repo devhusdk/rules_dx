@@ -19,6 +19,10 @@ def _link_requests_impl(env, target):
         asserts.true(env, len(names) > 0, "want a request file")
         for name in names:
             asserts.true(env, name.endswith("-request.json"), "want a runner request, got " + name)
+    asserts.true(env, hasattr(groups, "dx_link_inputs"), "the lint shard publishes dx_link_inputs")
+    if hasattr(groups, "dx_link_inputs"):
+        inputs = [f.basename for f in groups.dx_link_inputs.to_list()]
+        asserts.true(env, any([name.startswith("lychee") for name in inputs]), "the link check needs lychee on disk, got " + str(inputs))
 
 _link_requests_test = target_test(
     _link_requests_impl,

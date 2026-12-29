@@ -1,0 +1,31 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//python:defs.bzl", "python_extension", "python_library")
+
+python_extension(
+    name = "plain",
+    srcs = ["plain.cc"],
+    imports = ["."],
+)
+
+python_extension(
+    name = "quick",
+    srcs = ["quick.cc"],
+    imports = ["."],
+)
+
+python_library(
+    name = "stubs",
+    srcs = ["quick.pyi"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":plain",
+        ":quick",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

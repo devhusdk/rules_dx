@@ -65,7 +65,11 @@ fn lock_resolvers_carry_the_bazel_options_after_the_double_dash() {
         assert_eq!(
             (builds, runs, cqueries),
             (
-                vec![bazel_argv("build", &options, &[resolver])],
+                vec![bazel_argv(
+                    "build",
+                    &options,
+                    &["--remote_download_outputs=toplevel", resolver]
+                )],
                 vec![bazel_argv(
                     "run",
                     &options,

@@ -556,6 +556,26 @@ kotlinc_options(
     }
 
     #[test]
+    fn maven_processors_on_the_classpath_become_processor_bundles() {
+        let dependencies = "<dependencies>
+            <dependency><groupId>org.projectlombok</groupId><artifactId>lombok</artifactId><version>1.18.40</version><scope>provided</scope></dependency>
+            <dependency><groupId>org.immutables</groupId><artifactId>value</artifactId><version>2.10.1</version><scope>test</scope></dependency>
+            </dependencies>";
+        let module = "<groupId>org.app</groupId><artifactId>app</artifactId><version>1</version>";
+        let found =
+            run(&[("pom.xml", project(&format!("{module}{dependencies}")))]).expect("import");
+        assert_eq!(
+            bundles(&found),
+            "annotationProcessor = [\"lombok\"]\ntestAnnotationProcessor = [\"lombok\", \"value\"]\ntestRuntime = [\"lombok\", \"value\"]\n"
+        );
+        let off = format!(
+            "{module}<properties><maven.compiler.proc>none</maven.compiler.proc></properties>{dependencies}"
+        );
+        let skipped = run(&[("pom.xml", project(&off))]).expect("import");
+        assert!(!bundles(&skipped).contains("nnotationProcessor"));
+    }
+
+    #[test]
     fn annotation_processor_configurations_become_processor_bundles() {
         let build = "plugins { id 'java' }
 dependencies {

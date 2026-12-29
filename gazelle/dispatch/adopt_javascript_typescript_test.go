@@ -548,6 +548,10 @@ typescript_library(
 			files: map[string]string{"../../tsconfig.json": isolatedConfig, "core.ts": "export {};\n", "extra.ts": "export {};\n", "a.ts": "import \"./core\";\n", "b.ts": "export {};\n"}, deps: held, want: both, dropped: both,
 		},
 		depsCase{
+			name: "plugins the shipped eslint config brings", lang: "javascript", build: eslint, want: one("deps"), dropped: one("deps"),
+			files: configured("import globals from \"globals\";\nimport { defineConfig } from \"eslint/config\";\nimport vue from \"eslint-plugin-vue\";\nimport \"./core.js\";\nexport default [globals, defineConfig, vue];\n"),
+		},
+		depsCase{
 			name: "missing beside the synced base", lang: "javascript", build: eslint, want: one("deps"), dropped: one("deps"),
 			files: configured("import \"../../.cache/dx/config/eslint/base.mjs\";\nimport \"./core.js\";\n"),
 		},

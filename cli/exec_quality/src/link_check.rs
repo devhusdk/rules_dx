@@ -142,6 +142,7 @@ pub(crate) fn prepare(
         .unwrap_or_default();
     env.push(json!({"key": ONLINE_ENV, "value": "1"}));
     set_field(&mut tool, "env", Value::Array(env));
+    set_field(&mut tool, "dll_lists", json!([]));
     rewrite_tool(&mut tool, roots);
     for source in &mut sources {
         if let Some(exec) = source["exec"].as_str().map(|exec| roots.absolute(exec)) {

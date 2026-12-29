@@ -4,6 +4,7 @@ use dx_atomic_fs::path_io::read_if_exists;
 use dx_error::DxError;
 use dx_path_resolve::workspace;
 use dx_process::root_lock;
+use dx_process::runner::StopHold;
 use dx_update::discover::cabal;
 use std::fs;
 use std::io;
@@ -79,6 +80,7 @@ fn not_restored(rel: &str, error: &io::Error) -> String {
 
 pub(super) struct FileGuard {
     files: Vec<GuardedFile>,
+    _hold: StopHold,
 }
 
 impl FileGuard {
@@ -130,6 +132,7 @@ impl FileGuard {
     where
         I: IntoIterator<Item = &'input str>,
     {
+        let hold = StopHold::start();
         let unique: BTreeSet<&str> = paths.into_iter().collect();
         let files = unique
             .into_iter()
@@ -142,7 +145,7 @@ impl FileGuard {
                 }
             })
             .collect();
-        Self { files }
+        Self { files, _hold: hold }
     }
 }
 

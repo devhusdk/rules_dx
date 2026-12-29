@@ -249,8 +249,14 @@ pub fn checks_fetch_only_what_they_need(var: &str) {
         !found_linters(&case).1.is_empty(),
         "the checks of //:all fetched no linter"
     );
-    expunge(&case);
-    problems.extend(repos_only_the_checks_load(&case, &external_dir(&case)));
+    assert_none(&langs, &problems);
+}
+
+#[inline]
+pub fn a_query_of_the_checks_fetches_nothing_of_theirs(var: &str) {
+    let Guarded { case, guard, .. } = guarded(var);
+    let langs: Vec<&str> = guard.langs.iter().map(String::as_str).collect();
+    let mut problems = repos_only_the_checks_load(&case, &external_dir(&case));
     problems.extend(fetched_linter_problems(
         "bazel query 'deps(//...)'",
         &found_linters(&case).1,

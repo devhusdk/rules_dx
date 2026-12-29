@@ -4,6 +4,11 @@ mod tests {
     use consumer_network::prebuilt_guard_test;
 
     #[test]
+    fn a_query_of_the_guard_consumer_checks_fetches_nothing_of_theirs() {
+        prebuilt_guard_test::a_query_of_the_checks_fetches_nothing_of_theirs("DX_GUARD_CONSUMER");
+    }
+
+    #[test]
     fn guard_consumer_checks_fetch_no_foreign_linter_in_even_turns() {
         prebuilt_guard_test::checks_fetch_no_foreign_linter("DX_GUARD_CONSUMER", 0);
     }

@@ -224,6 +224,7 @@ A few limits:
 - Manifests in other directories get their own lock and hub named after the directory, such as `@crates_tools` or `@npm_apps_web`. Members of a Cargo, uv or pnpm workspace use the workspace lock. A `go.mod` elsewhere is wired when `.go` files use it (a `go.work` wires all its modules at once). That needs `--experimental_isolated_extension_usages`, which `dx init` sets.
 - For a uv workspace member that another project installs, dx adds a `uv.override_package` tag that targets its `src/<name>` or `<name>` package, or says which member needs one.
 - dx skips `testdata`, `fixtures`, `target`, `node_modules`, hidden and `bazel-` directories, excluded ones and other Bazel modules.
+- A framework serves its asset folder as it is, so dx writes no `BUILD.bazel` there and lists its files in the package above: `static/` next to a `package.json` that uses SvelteKit, and `public/` next to one that uses Angular, Astro, Next.js, Nuxt or Vite. A folder that already has a `BUILD.bazel` stays a package of its own. Delete that file to keep it out of the site.
 - For a wired pnpm lock, dx adds `allowBuilds: {}` to `pnpm-workspace.yaml` if unset, and runs `pnpm install --lockfile-only` for new `package.json` entries.
 - A `maven.override` points `protobuf-java` at `@protobuf//java/core` when you use `java_proto_library`.
 

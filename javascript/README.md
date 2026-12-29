@@ -14,6 +14,9 @@ in `package.json`:
 "packageManager": "pnpm@10.18.0"
 ```
 
+pnpm downloads a version that differs from the one dx ships, the first time it
+runs on a machine. Leave `packageManager` out to skip that download.
+
 Once `package.json` has a dependency and you have generated, `dx add` adds the next
 one in one step:
 

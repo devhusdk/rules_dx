@@ -2,10 +2,11 @@ load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//core:defs.bzl", "json_library")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/modules:versions.bzl", "NODE_VERSION_PREFIX")
 load("//core/testing:check_targets.bzl", "check_results_tests")
-load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
+load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_manifest", "javascript_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load(":defs_tests.bzl", "javascript_wrapper_contract_tests")
@@ -113,6 +114,26 @@ javascript_test(
     ],
     env = {"BIOME": "$(rootpath :biome)"},
     main = "eslint_biome_overlap.test.mjs",
+    runner = "node",
+)
+
+json_library(
+    name = "manifest_fixture",
+    srcs = ["fixtures/manifest/package.json"],
+)
+
+javascript_manifest(
+    name = "manifest",
+    src = "fixtures/manifest/package.json",
+)
+
+javascript_test(
+    name = "manifest_test",
+    size = "small",
+    srcs = ["manifest.test.mjs"],
+    data = [":manifest"],
+    main = "manifest.test.mjs",
+    patch_node_fs = False,
     runner = "node",
 )
 

@@ -23,7 +23,7 @@ rust_test(
 
 genrule(
     name = "lock_seed",
-    srcs = ["//:MODULE.bazel.lock"],
+    srcs = ["@dx_root_lock//:MODULE.bazel.lock"],
     outs = ["lock_seed.gz"],
     cmd = "$(execpath :lock_seed_gen) < $< > $@",
     tools = [":lock_seed_gen"],
@@ -54,7 +54,10 @@ module_srcs(name = "module_srcs")
 
 starlark_library(
     name = "starlark_files",
-    srcs = ["BUILD.bazel"],
+    srcs = [
+        "BUILD.bazel",
+        "repo.bzl",
+    ],
 )
 
 toml_library(

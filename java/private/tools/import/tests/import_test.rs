@@ -436,7 +436,8 @@ runtime = [\"a-lib\", \"part\"]
             ("settings.gradle", "rootProject.name = 'app'\n".to_owned()),
             (
                 "build.gradle",
-                "apply plugin: 'java-library'\ndependencies { compileOnly gradleApi() }\n".to_owned(),
+                "apply plugin: 'java-library'\ndependencies { compileOnly gradleApi() }\n"
+                    .to_owned(),
             ),
         ])
         .expect("import");

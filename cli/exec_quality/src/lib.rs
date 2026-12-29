@@ -1964,7 +1964,12 @@ fn emit_results(
     if apply && !collected.deferred.is_empty() {
         let note = format!(
             "two targets fix {} differently, so only one fix is applied; run `dx {} --apply` again for the rest",
-            collected.deferred.iter().cloned().collect::<Vec<_>>().join(" "),
+            collected
+                .deferred
+                .iter()
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(" "),
             request.command.name()
         );
         if matches!(request.common.output, OutputMode::Text { .. }) {

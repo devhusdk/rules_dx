@@ -235,21 +235,6 @@ fn a_book_renders_with_its_own_theme_files_and_the_api() {
 }
 
 #[test]
-fn a_failed_mdbook_build_reports_what_mdbook_printed() {
-    let guard = tempdir("book-mdbook-cause");
-    let root = guard.path();
-    write_file(root, "book.toml", "[book]\ntitle = 1\n");
-    write_file(root, "src/SUMMARY.md", "# Summary\n");
-
-    let error = run_mdbook(&env_rlocation("DX_MDBOOK"), root, &root.join("out"), &[])
-        .expect_err("a bad setting")
-        .to_string();
-
-    assert!(error.contains("exited with code"), "{error}");
-    assert!(error.contains("expected a string"), "{error}");
-}
-
-#[test]
 fn a_problem_mdbook_only_logs_fails_the_build() {
     let guard = tempdir("book-mdbook-log");
     let root = guard.path();

@@ -39,6 +39,23 @@ fn serve_answers_each_request_by_id() {
 }
 
 #[test]
+fn serve_answers_a_request_whose_handler_panics() {
+    let panics: Handler = |_args| panic!("boom");
+    let scratch = dx_test_scratch::tempdir("dx-worker-panic-");
+    let sink = scratch.path().join("responses.jsonl");
+    serve(
+        panics,
+        Cursor::new("{\"arguments\":[],\"requestId\":7}\n"),
+        File::create(&sink).expect("sink"),
+    )
+    .expect("serve");
+    let text = fs::read_to_string(&sink).expect("responses");
+    let response: Value = serde_json::from_str(text.trim()).expect("one response");
+    assert_eq!(response["requestId"].as_i64(), Some(7i64));
+    assert_eq!(response["exitCode"].as_i64(), Some(1i64));
+}
+
+#[test]
 fn serve_rejects_a_request_that_is_not_json() {
     let scratch = dx_test_scratch::tempdir("dx-worker-not-json-");
     let sink = scratch.path().join("responses.jsonl");

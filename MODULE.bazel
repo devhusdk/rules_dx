@@ -3850,6 +3850,7 @@ single_version_override(
         "//patches/rules_py:hub_install_dirs.patch",
         "//patches/rules_py:hub_any_dep_group.patch",
         "//patches/rules_py:hub_project_extras.patch",
+        "//patches/rules_py:hub_workspace_members.patch",
         "//patches/rules_py:dep_group_repeated_include.patch",
         "//patches/rules_py:pytest_main_named_files.patch",
         "//patches/rules_py:builtin_wheel_patch.patch",
@@ -3883,6 +3884,7 @@ single_version_override(
         "//patches:rules_js/native_patch.patch",
         "//patches:rules_js/package_metadata.patch",
         "//patches:rules_js/extract_listable_folders.patch",
+        "//patches:rules_js/pnpm_fetch_settles.patch",
     ],
     version = "3.6.1",
 )

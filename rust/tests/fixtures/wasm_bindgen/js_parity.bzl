@@ -21,7 +21,7 @@ def _wasm_js_parity_subject_impl(ctx):
     adapter_files = _sorted_paths(adapter[DefaultInfo].files.to_list())
     upstream_files = _sorted_paths(upstream[DefaultInfo].files.to_list())
     adapter_sources = _sorted_paths(adapted.sources.to_list())
-    bindgen_js = _sorted_paths(bound.js.to_list())
+    bindgen_js = _sorted_paths(upstream[DxWasmBindgenInfo].js.to_list())
     adapter_types = _sorted_paths(adapted.types.to_list())
     bindgen_ts = _sorted_paths(bound.ts.to_list())
     transitive = _sorted_paths(adapted.transitive_sources.to_list())

@@ -47,6 +47,79 @@ dx_conformance_fail_test(
     text = "the test ran",
 )
 
+csharp_test(
+    name = "csharp_filtered_passes_test",
+    size = "small",
+    srcs = ["//dotnet/tests/runners:XunitFiltered.cs"],
+    env = {"TESTBRIDGE_TEST_ONLY": "XunitFiltered#Passes"},
+    runner = "xunit_v2",
+    deps = [
+        "@nuget//xunit.abstractions",
+        "@nuget//xunit.extensibility.core",
+        "@nuget//xunit.extensibility.execution",
+        "@nuget//xunit.runner.utility",
+    ],
+)
+
+csharp_test(
+    name = "csharp_filtered_fails_subject_test",
+    size = "small",
+    srcs = ["//dotnet/tests/runners:XunitFiltered.cs"],
+    runner = "xunit_v2",
+    tags = ["manual"],
+    deps = [
+        "@nuget//xunit.abstractions",
+        "@nuget//xunit.assert",
+        "@nuget//xunit.extensibility.core",
+        "@nuget//xunit.extensibility.execution",
+        "@nuget//xunit.runner.utility",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "csharp_filtered_fails_test",
+    env = {"TESTBRIDGE_TEST_ONLY": "XunitFiltered#Fails"},
+    subject = ":csharp_filtered_fails_subject_test",
+    text = "the filtered test ran",
+)
+
+fsharp_test(
+    name = "fsharp_filtered_passes_test",
+    size = "small",
+    srcs = ["//dotnet/tests/runners:XunitFiltered.fs"],
+    env = {"TESTBRIDGE_TEST_ONLY": "XunitFiltered#Passes"},
+    runner = "xunit_v2",
+    deps = [
+        "@nuget//xunit.abstractions",
+        "@nuget//xunit.assert",
+        "@nuget//xunit.extensibility.core",
+        "@nuget//xunit.extensibility.execution",
+        "@nuget//xunit.runner.utility",
+    ],
+)
+
+fsharp_test(
+    name = "fsharp_filtered_fails_subject_test",
+    size = "small",
+    srcs = ["//dotnet/tests/runners:XunitFiltered.fs"],
+    runner = "xunit_v2",
+    tags = ["manual"],
+    deps = [
+        "@nuget//xunit.abstractions",
+        "@nuget//xunit.assert",
+        "@nuget//xunit.extensibility.core",
+        "@nuget//xunit.extensibility.execution",
+        "@nuget//xunit.runner.utility",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "fsharp_filtered_fails_test",
+    env = {"TESTBRIDGE_TEST_ONLY": "XunitFiltered#Fails"},
+    subject = ":fsharp_filtered_fails_subject_test",
+    text = "the filtered test ran",
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

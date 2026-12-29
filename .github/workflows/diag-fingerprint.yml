@@ -1,0 +1,37 @@
+---
+name: diag-fingerprint
+on:
+  push:
+    branches: [claude/project-thread-a5otfj]
+permissions:
+  contents: read
+jobs:
+  diag:
+    name: diag (${{ matrix.build }})
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [first, second]
+    defaults:
+      run:
+        shell: bash
+    env:
+      BAZEL_CONFIG: ""
+      BUILDBUDDY_API_KEY: ""
+      TOOLS: weeder
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          free-disk: true
+          local-repo-contents-cache: false
+      - run: bash tools/prebuilt/build.sh "${{ matrix.build }}" "$RUNNER_TEMP/diag"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: diag-${{ matrix.build }}
+          path: ${{ runner.temp }}/diag
+          if-no-files-found: error

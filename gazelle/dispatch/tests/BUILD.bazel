@@ -1,5 +1,5 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("//cc:defs.bzl", "cc_test")
+load("//cc:defs.bzl", "cc_bench", "cc_test")
 load("//core:defs.bzl", "shell_test")
 load("//csharp:defs.bzl", "csharp_test")
 load("//d:defs.bzl", "d_test")
@@ -46,6 +46,11 @@ default_attrs(
         "typescript_library": [],
     },
     rules = [
+        (
+            "cc_bench",
+            cc_bench,
+            {"srcs": ["demo_bench.cc"]},
+        ),
         (
             "cc_test",
             cc_test,

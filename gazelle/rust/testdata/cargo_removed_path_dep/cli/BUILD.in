@@ -1,0 +1,11 @@
+load("@rules_dx//rust:defs.bzl", "rust_binary")
+
+rust_binary(
+    name = "cli",
+    srcs = ["src/main.rs"],
+    deps = [
+        "//core:core_lib",
+        "//generated_elsewhere:lib",  # keep
+        "//kept:data",
+    ],
+)

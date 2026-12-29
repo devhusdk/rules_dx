@@ -53,10 +53,13 @@ function removeOnExit(dir) {
 	});
 }
 
-function scratchDir() {
-	const scratch = fs.mkdtempSync(
-		path.join(fs.realpathSync.native(os.tmpdir()), "vite-tool-"),
-	);
+function scratchDir(sameDriveAs) {
+	const temp = fs.realpathSync.native(os.tmpdir());
+	const parent =
+		sameDriveAs && path.parse(sameDriveAs).root !== path.parse(temp).root
+			? sameDriveAs
+			: temp;
+	const scratch = fs.mkdtempSync(path.join(parent, "vite-tool-"));
 	removeOnExit(scratch);
 	return scratch;
 }
@@ -262,8 +265,8 @@ function copyWritable(source, target) {
 	}
 }
 
-function materialize({ app, bin, bindir }, copied) {
-	const copy = path.join(scratchDir(), bindir);
+function materialize({ app, bin, bindir }, copied, sameDriveAs) {
+	const copy = path.join(scratchDir(sameDriveAs), bindir);
 	const root = path.join(copy, app);
 	fs.mkdirSync(root, { recursive: true });
 	for (const entry of declaredInputs()) {
@@ -501,7 +504,9 @@ function runPackage({ root, prefix }, name, command, env = process.env) {
 }
 
 function buildNext({ prefix, tree, out }) {
-	const { root } = materialize(tree, () => true);
+	const up = tree.bindir.split(path.sep).map(() => "..");
+	const execroot = path.resolve(tree.bin, ...up);
+	const { root } = materialize(tree, () => true, execroot);
 	runPackage({ root, prefix }, "next", ["build", "--webpack"], {
 		...process.env,
 		NEXT_TELEMETRY_DISABLED: "1",

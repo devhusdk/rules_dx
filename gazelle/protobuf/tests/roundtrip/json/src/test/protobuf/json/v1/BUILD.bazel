@@ -1,6 +1,7 @@
 load("@rules_dx//cc:proto.bzl", "cc_proto_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//java:proto.bzl", "java_proto_library")
+load("@rules_dx//kotlin:proto.bzl", "kotlin_proto_library")
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 load("@rules_dx//python:proto.bzl", "python_proto_library")
 load("@rules_dx//typescript:proto.bzl", "typescript_proto_library")
@@ -34,6 +35,14 @@ python_proto_library(
 java_proto_library(
     name = "v1_java_proto",
     testonly = True,
+    proto = ":v1_proto",
+    visibility = ["//visibility:public"],
+)
+
+kotlin_proto_library(
+    name = "v1_kt_proto",
+    testonly = True,
+    java_proto = ":v1_java_proto",
     proto = ":v1_proto",
     visibility = ["//visibility:public"],
 )

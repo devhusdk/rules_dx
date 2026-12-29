@@ -6,7 +6,7 @@ use crate::run::{
     scrubbed_command,
 };
 use crate::signing::{CosignPin, SignMode, bundle_name, plan_identity, sign_assets};
-use crate::stage::{copy_verified, private_dir, which_on_path};
+use crate::stage::{PackageFile, copy_verified, private_dir, which_on_path};
 use core::fmt::Write as _;
 use core::num;
 use dx_atomic_fs::path_io::{self, PathIoError};
@@ -115,7 +115,7 @@ pub(crate) struct Attestation {
 }
 
 struct AttachedCrate {
-    files: Vec<PathBuf>,
+    files: Vec<PackageFile>,
     name: String,
     version: String,
 }
@@ -151,6 +151,21 @@ fn attached_crate_lines(crates: &[AttachedCrate]) -> Vec<String> {
         .collect()
 }
 
+fn attestation_files(
+    attestation: &Attestation,
+    resolve: &dyn Fn(&str) -> Option<PathBuf>,
+) -> Result<Vec<PackageFile>, GithubError> {
+    attestation
+        .rlocs
+        .iter()
+        .map(|rloc| {
+            resolve(rloc)
+                .map(|file| PackageFile::at(rloc, file))
+                .ok_or_else(|| GithubError::Unresolved(rloc.clone()))
+        })
+        .collect()
+}
+
 fn attached_crates(
     attestations: &[Attestation],
     resolve: &dyn Fn(&str) -> Option<PathBuf>,
@@ -160,10 +175,7 @@ fn attached_crates(
         .iter()
         .filter(|attestation| attestation.attach && attestation.registry == "crates")
     {
-        let mut files = Vec::new();
-        for rloc in &attestation.rlocs {
-            files.push(resolve(rloc).ok_or_else(|| GithubError::Unresolved(rloc.clone()))?);
-        }
+        let files = attestation_files(attestation, resolve)?;
         let version = crates::crates_version(&files, &attestation.crate_name, &attestation.version)
             .map_err(GithubError::CrateVersion)?;
         crates.push(AttachedCrate {
@@ -181,23 +193,20 @@ fn attested_names(
 ) -> Result<Vec<String>, GithubError> {
     let mut names = Vec::new();
     for attestation in attestations {
-        let mut paths = Vec::new();
-        for rloc in &attestation.rlocs {
-            paths.push(resolve(rloc).ok_or_else(|| GithubError::Unresolved(rloc.clone()))?);
-        }
+        let files = attestation_files(attestation, resolve)?;
         match attestation.registry.as_str() {
             "crates" => {
                 let version =
-                    crates::crates_version(&paths, &attestation.crate_name, &attestation.version)
+                    crates::crates_version(&files, &attestation.crate_name, &attestation.version)
                         .map_err(GithubError::CrateVersion)?;
                 names.push(format!("{}-{version}.crate", attestation.crate_name));
             }
             "maven" => {
-                for path in &paths {
-                    let name = path
+                for PackageFile { file, .. } in &files {
+                    let name = file
                         .file_name()
                         .map(|name| name.to_string_lossy().into_owned())
-                        .ok_or_else(|| GithubError::NoFileName(path.clone()))?;
+                        .ok_or_else(|| GithubError::NoFileName(file.clone()))?;
                     names.push(name);
                 }
             }

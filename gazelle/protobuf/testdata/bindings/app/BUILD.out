@@ -2,8 +2,16 @@ load("@rules_dx//cc:proto.bzl", "cc_proto_library")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("@rules_dx//go:proto.bzl", "go_proto_library")
 load("@rules_dx//java:proto.bzl", "java_proto_library")
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
+load("@rules_dx//kotlin:proto.bzl", "kotlin_proto_library")
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")
 load("@rules_dx//python:proto.bzl", "python_proto_library")
+
+kotlin_library(
+    name = "app",
+    srcs = ["Main.kt"],
+    visibility = ["//visibility:public"],
+)
 
 protobuf_library(
     name = "app_proto",
@@ -29,6 +37,13 @@ python_proto_library(
 
 java_proto_library(
     name = "app_java_proto",
+    proto = ":app_proto",
+    visibility = ["//visibility:public"],
+)
+
+kotlin_proto_library(
+    name = "app_kt_proto",
+    java_proto = ":app_java_proto",
     proto = ":app_proto",
     visibility = ["//visibility:public"],
 )

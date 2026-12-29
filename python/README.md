@@ -121,7 +121,8 @@ Re-run it after changing the name, version or entry points.
 Each folder with an `__init__.py` gets one `python_library`, so add the file to
 folders you import from. Folders that import each other in a circle are merged
 into one library; `tests` folders and folders with their own `BUILD.bazel` stay
-separate.
+separate. Import `svc/lib/text.py` as `lib.text` (from the folder above the outermost
+`__init__.py`) or as `svc.lib.text` (from the repository root).
 
 For benchmarks use `python_bench` with `pytest-benchmark`
 (`@pypi//pytest_benchmark` in `deps`). `dx bench` writes each to

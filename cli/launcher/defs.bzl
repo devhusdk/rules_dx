@@ -39,7 +39,7 @@ def write_native_launcher(ctx, descriptor_text, launcher_name = None):
 
 def script_launcher(ctx, program, script, runtime):
     """Returns the DefaultInfo of a launcher that runs the file `script` with the interpreter `program`, which needs the files of the depset `runtime`."""
-    launcher, _, runfiles = write_native_launcher(ctx, "program={}\npath={}\n".format(rlocation_path(ctx, program), rlocation_path(ctx, script)))
+    launcher, _, runfiles = write_native_launcher(ctx, "real_program={}\npath={}\n".format(rlocation_path(ctx, program), rlocation_path(ctx, script)))
     return DefaultInfo(
         executable = launcher,
         files = depset([launcher]),

@@ -183,7 +183,8 @@ function pestFolders(array $files, string $tree): array
     if ($files === []) {
         return [$tree, "."];
     }
-    $first = dirname($files[0]);
+    $tree = str_replace(DIRECTORY_SEPARATOR, "/", $tree);
+    $first = str_replace(DIRECTORY_SEPARATOR, "/", dirname($files[0]));
     $dir = $first;
     while (str_starts_with($dir, $tree . "/")) {
         if (in_array(basename($dir), ["tests", "test"], true)) {
@@ -261,8 +262,13 @@ $pest = is_dir($vendor . "/pestphp/pest");
 if ($pest) {
     $_SERVER["COLLISION_PRINTER"] = "DefaultPrinter";
 }
-define("PHPUNIT_COMPOSER_INSTALL", $vendor . "/autoload.php");
-require PHPUNIT_COMPOSER_INSTALL;
+$autoload = $vendor . "/autoload.php";
+if (!$pest) {
+    // Why: PHPUnit preloads its own classes when this is set, and Pest has
+    // already declared replacements for some of them.
+    define("PHPUNIT_COMPOSER_INSTALL", $autoload);
+}
+require $autoload;
 
 $version = Version::id();
 $major = (int) $version;

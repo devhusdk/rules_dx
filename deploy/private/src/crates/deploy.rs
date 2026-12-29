@@ -56,13 +56,9 @@ pub(crate) fn crates_main_checked(
         return 1;
     };
     let outdir = run.outdir();
-    let mut files = Vec::new();
-    for rloc in crate_rlocs.iter().filter(|item| !item.is_empty()) {
-        let Some(path) = run.resolve(rloc) else {
-            return 1;
-        };
-        files.push(path);
-    }
+    let Some(files) = run.package_files(crate_rlocs) else {
+        return 1;
+    };
     let version_inner = match crates_version(&files, crate_name, version) {
         Ok(version_next) => version_next,
         Err(error) => {

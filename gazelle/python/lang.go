@@ -150,7 +150,11 @@ func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 		if IsConftest(src) && !inPythonPackage(c, path.Dir(p)) {
 			specs = append(specs, conftestSpec(path.Dir(p)))
 		}
+		repoModule := ""
 		if root != "" {
+			if !stub {
+				repoModule = strings.TrimSuffix(strings.ReplaceAll(strings.TrimSuffix(p, ".py"), "/", "."), ".__init__")
+			}
 			var ok bool
 			if p, ok = strings.CutPrefix(p, root+"/"); !ok {
 				continue
@@ -168,6 +172,9 @@ func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 		}
 		module = strings.TrimSuffix(module, ".__init__")
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: module})
+		if repoModule != "" {
+			specs = append(specs, repoPathSpec(repoModule))
+		}
 	}
 	if extension {
 		module := path.Join(pkg, extensionModule(r))
@@ -223,6 +230,9 @@ func (l *pythonLang) resolveSpec(c *config.Config, r *rule.Rule, raw any, from l
 		if !found.HasOverride && len(found.Matches) == 0 {
 			found.Matches = findByPrefix(c, ix, ref, sourceExtensionSpec)
 		}
+		if !found.HasOverride && len(found.Matches) == 0 && !ref.Relative {
+			found.Matches = findByPrefix(c, ix, ref, repoPathSpec)
+		}
 		if external != nil && len(ix.FindRulesByImportWithConfig(c, clientSpec(found.Matched), languageName)) > 0 {
 			for _, name := range clientImports {
 				if labels, _ := external(name); len(labels) == 1 {
@@ -267,6 +277,10 @@ func stubSpec(module string) resolve.ImportSpec {
 
 func sourceExtensionSpec(module string) resolve.ImportSpec {
 	return resolve.ImportSpec{Lang: languageName, Imp: "extension:" + module}
+}
+
+func repoPathSpec(module string) resolve.ImportSpec {
+	return resolve.ImportSpec{Lang: languageName, Imp: "path:" + module}
 }
 
 func findByPrefix(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef, spec func(string) resolve.ImportSpec) []resolve.FindResult {

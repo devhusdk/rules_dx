@@ -6,7 +6,7 @@ use crate::crates::cargo::{
 };
 use crate::crates::manifest_name;
 use crate::crates::vendor::crates_package_paths;
-use crate::test_support::{scratch_dir, stub_tool};
+use crate::test_support::{package_files, scratch_dir, stub_tool};
 use std::fs;
 use std::path::Path;
 
@@ -14,7 +14,7 @@ use std::path::Path;
 fn crates_publish_staged_failure_is_reported_for_caller_cleanup() {
     let scratch = scratch_dir();
     let staging = scratch.path().join("crates-publish-x");
-    let missing = vec![scratch.path().join(format!("missing/{}", manifest_name()))];
+    let missing = package_files(&[scratch.path().join(format!("missing/{}", manifest_name()))]);
     let error = crates_publish_staged(
         &Cargo {
             env: &Env::default(),

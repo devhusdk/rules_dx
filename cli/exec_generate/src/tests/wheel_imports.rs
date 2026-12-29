@@ -13,7 +13,8 @@ fn lock_with(packages: &[&str]) -> String {
             )
         })
         .collect();
-    format!("version = 1\n{}", entries.join("\n"))
+    let root = "[[package]]\nname = \"app\"\nversion = \"1\"\nsource = { virtual = \".\" }\n";
+    format!("version = 1\n{root}{}", entries.join("\n"))
 }
 
 fn write_wheel(harness: &Harness, path: &str, files: &[&str]) {

@@ -6,13 +6,13 @@ mod tests {
         fetched_linter_of, foreign_linters, placeholder_inputs,
     };
     use dx_diff::{FilePatch, PatchKind, render_patch};
-    use dx_nested::{Case, bazel_in, case, compose, shared_case};
+    use dx_nested::{Case, PATH_MAPPING_STRATEGIES, bazel_in, case, compose, shared_case};
     use dx_testing::Run;
     use dx_testing::cli::{events_of_kind, finished_event, json_events};
     use sha2::{Digest as _, Sha256};
     use std::collections::{BTreeMap, BTreeSet};
     use std::env;
-    use std::env::consts::{ARCH, OS};
+    use std::env::consts::{ARCH, EXE_SUFFIX, OS};
     use std::fs;
     use std::iter;
     use std::path::{Path, PathBuf};
@@ -30,10 +30,15 @@ mod tests {
         "@@rules_dx++scala+dx_scala_toolchains//:BUILD.bazel",
     ];
 
-    const SPAWN_STRATEGY: &str = if cfg!(windows) {
-        "--spawn_strategy=local,hardlink-sandbox"
+    const INIT: &[&str] = if cfg!(windows) {
+        &[
+            "init",
+            "--apply",
+            "--accept-license",
+            "visual-studio-build-tools",
+        ]
     } else {
-        "--spawn_strategy=processwrapper-sandbox,local"
+        &["init", "--apply"]
     };
 
     const UPLOAD: &str = "--remote_upload_local_results";
@@ -343,9 +348,8 @@ rust_binary(
                     case.write(rel, text);
                 }
             }
-            let flags = iter::once(SPAWN_STRATEGY)
-                .chain(upload_flag(&case))
-                .map(str::to_owned)
+            let flags = iter::once(spawn_strategy())
+                .chain(upload_flag(&case).map(str::to_owned))
                 .collect();
             let consumer = Self { case, flags, kept };
             if fresh {
@@ -383,11 +387,12 @@ rust_binary(
         fn bazel(&self, workspace: &str, verb: &str, rest: &[&str]) -> Run {
             let mut args = vec![verb];
             let builds = verb != "query";
+            let strategy = spawn_strategy();
             args.extend(
                 self.flags
                     .iter()
                     .map(String::as_str)
-                    .filter(|&flag| builds || flag != SPAWN_STRATEGY),
+                    .filter(|&flag| builds || flag != strategy),
             );
             if builds {
                 args.push(MINIMAL);
@@ -445,6 +450,10 @@ rust_binary(
             candidate: &candidate,
         }])
         .unwrap_or_else(|error| error.to_string())
+    }
+
+    fn spawn_strategy() -> String {
+        format!("--spawn_strategy={PATH_MAPPING_STRATEGIES}")
     }
 
     fn upload_flag(case: &Case) -> Option<&'static str> {
@@ -559,7 +568,8 @@ rust_binary(
         };
         let dx = fs::read(dx_testing::dx_binary()).expect("read dx");
         let archive = asset("dx_archive");
-        dx_deploy_tools::archive_tree(&[("dx", &dx, 0o755)], &archive).expect("archive dx");
+        dx_deploy_tools::archive_tree(&[(&format!("dx{EXE_SUFFIX}"), &dx, 0o755)], &archive)
+            .expect("archive dx");
         let mut staged = vec![("dx_archive".to_owned(), archive)];
         for (tool, path) in release_tools() {
             let target = asset(&tool);
@@ -1006,13 +1016,10 @@ rust_binary(
     }
 
     fn allow_path_mapping(case: &Case) {
-        let (_, strategies) = SPAWN_STRATEGY
-            .split_once('=')
-            .unwrap_or_else(|| panic!("no value in {SPAWN_STRATEGY}"));
         // Why: the nested rc forces unsandboxed spawns, which cannot run the preset's path mapping.
         case.write(
             "user.bazelrc",
-            &format!("build --strategy_regexp=.*={strategies}\n"),
+            &format!("build --strategy_regexp=.*={PATH_MAPPING_STRATEGIES}\n"),
         );
     }
 
@@ -1036,12 +1043,11 @@ rust_binary(
             ),
         );
         allow_path_mapping(&case);
-        let flags = iter::once(SPAWN_STRATEGY)
-            .chain(upload_flag(&case))
+        let flags = iter::once(spawn_strategy())
+            .chain(upload_flag(&case).map(str::to_owned))
             .collect::<Vec<_>>();
         let host = host_path();
-        let steps: [(&[&str], bool); 2] =
-            [(&["init", "--apply"], false), (&["test", "//..."], true)];
+        let steps: [(&[&str], bool); 2] = [(INIT, false), (&["test", "//..."], true)];
         for (verb, takes_flags) in steps {
             let mut command = case.command(&dx_testing::dx_binary(), &[("PATH", &host)]);
             let _configured = command
@@ -1075,12 +1081,12 @@ rust_binary(
             case.write(rel, &text);
         }
         allow_path_mapping(&case);
-        let flags = iter::once(SPAWN_STRATEGY)
-            .chain(upload_flag(&case))
+        let flags = iter::once(spawn_strategy())
+            .chain(upload_flag(&case).map(str::to_owned))
             .collect::<Vec<_>>();
         let host = host_path();
         let steps: [(&[&str], bool); 5] = [
-            (&["init", "--apply"], false),
+            (INIT, false),
             (&["generate", "--apply"], true),
             (&["build", "//..."], true),
             (&["test", "//..."], true),

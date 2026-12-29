@@ -191,6 +191,7 @@ pub(super) fn wire_module<'tree>(
         }
     }
     wire_stale_pnpm_locks(request, env, &mut wiring);
+    wire_stale_uv_locks(request, env, &mut wiring);
     warn_python_ranges(env, &mut wiring);
     (wiring, Some(unlocked))
 }
@@ -238,6 +239,44 @@ fn wire_stale_pnpm_locks(request: &GenerateRequest, env: &mut Env<'_>, wiring: &
                 format!("{lock} has no entry for {names}; run dx generate --apply"),
             );
         }
+    }
+}
+
+fn wire_stale_uv_locks(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
+    let Ok(Some(registry)) = env.tree.dependency_sets() else {
+        return;
+    };
+    let stale = match dx_adopt::stale_uv_locks(env.workspace, &registry) {
+        Ok(stale) => stale,
+        Err(error) => {
+            wiring.failed(env.err, unread("Python locks", &error));
+            return;
+        }
+    };
+    if stale.is_empty() {
+        return;
+    }
+    if !request.applies() {
+        for dx_adopt::StaleUvLock { lock, changed, .. } in stale {
+            let names = changed.into_iter().collect::<Vec<_>>().join(", ");
+            wiring.pending(
+                env.err,
+                format!(
+                    "{lock} is out of step with pyproject.toml for {names}; run dx generate --apply"
+                ),
+            );
+        }
+        return;
+    }
+    let closure = uv_tools::configured_uv_closure(
+        env.runner,
+        env.query_runner,
+        env.workspace,
+        &request.bazel_startup_options,
+        false,
+    );
+    for dx_adopt::StaleUvLock { dir, lock, .. } in stale {
+        seed_uv_lock(env, wiring, &closure, &dir, &lock);
     }
 }
 
@@ -337,7 +376,7 @@ fn wire_stale_cargo_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &
         Ok(true) if !request.applies() => wiring.pending(
             env.err,
             format!(
-                "{lock} is out of step with the Cargo workspace members; run dx generate --apply"
+                "{lock} is out of step with the Cargo manifests; run dx generate --apply"
             ),
         ),
         Ok(true) => {

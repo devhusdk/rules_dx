@@ -86,7 +86,11 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
             let Some(file) = super::sole(input.refs) else {
                 return Err(execution("opa", "opa checks one file per spawn".to_owned()));
             };
-            Ok(commands::opa_fmt_check(&input.tool.binary, file))
+            Ok(commands::opa_fmt_check(
+                &input.tool.binary,
+                &input.tool.args,
+                file,
+            ))
         }),
         per_file_on_failure: |_| false,
     },

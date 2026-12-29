@@ -12,9 +12,9 @@ func TestIsTestFile(t *testing.T) {
 		{"core.svelte.test.js", true},
 		{"core.svelte.js", false},
 		{"core.test.page.js", false},
-		{"helper_test.js", true},
+		{"helper.test.js", true},
 		{"pkg/helper_test.jsx", true},
-		{"helper_test.mjs", true},
+		{"helper.test.mjs", true},
 		{"helper_test.cjs", true},
 		{"helper.js", false},
 		{"test_helper.js", false},
@@ -26,7 +26,7 @@ func TestIsTestFile(t *testing.T) {
 		{"helper_test.d.ts", false},
 		{"helper_test", false},
 		{"_test.js", true},
-		{"helper_test.ts", false},
+		{"helper.test.ts", false},
 	}
 	for _, tc := range cases {
 		if got := IsTestFile(tc.name); got != tc.want {

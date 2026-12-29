@@ -9,7 +9,7 @@ package(default_testonly = True)
 javascript_test(
     name = "names_subject_test",
     srcs = [
-        "failing_test.js",
+        "failing.test.js",
         "passing.test.js",
     ],
     colors = False,
@@ -37,8 +37,8 @@ dx_conformance_fail_test(
 javascript_test(
     name = "sharded_test",
     srcs = [
+        "filtered.test.js",
         "passing.test.js",
-        "passing_test.js",
     ],
     shard_count = 2,
 )
@@ -70,11 +70,11 @@ dx_conformance_fail_test(
 javascript_test(
     name = "filter_replaces_test_match_test",
     srcs = [
-        "failing_test.js",
-        "passing_test.js",
+        "failing.test.js",
+        "filtered.test.js",
     ],
     config = "jest.config.cjs",
-    env = {"TESTBRIDGE_TEST_ONLY": "passing_test"},
+    env = {"TESTBRIDGE_TEST_ONLY": "filtered.test"},
 )
 
 javascript_library(
@@ -84,7 +84,7 @@ javascript_library(
 
 javascript_test(
     name = "imported_folder_test",
-    srcs = ["imported_folder_test.cjs"],
+    srcs = ["imported_folder.test.cjs"],
     config = "alias.config.cjs",
     data = [":folder"],
     node_options = ["--experimental-vm-modules"],

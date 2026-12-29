@@ -13,6 +13,7 @@ use std::io::{self, Read as _};
 use std::path::Path;
 
 const SHEBANG_BYTES: u64 = 4096;
+const PGP_ARMOR: &[u8] = b"-----BEGIN PGP ";
 
 #[derive(Debug, Default)]
 #[non_exhaustive]
@@ -195,6 +196,9 @@ fn is_source(root: &Path, rel: &str, is_program: bool) -> io::Result<bool> {
     let Some(head) = if_exists(shebang_line(&path))? else {
         return Ok(false);
     };
+    if head.starts_with(PGP_ARMOR) {
+        return Ok(false);
+    }
     if is_program {
         return Ok(dx_families::is_qt_translation_file(&path)? == Some(false));
     }

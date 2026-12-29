@@ -73,8 +73,8 @@ def proto_package_tests(name):
     typescript_test(
         name = name + "_ts_test",
         size = "small",
-        srcs = ["other_package_test.ts"],
-        main = "other_package_test.js",
+        srcs = ["other_package.test.ts"],
+        main = "other_package.test.js",
         package_json = "//:package_json",
         runner = "node",
         tsconfig = "tsconfig.json",

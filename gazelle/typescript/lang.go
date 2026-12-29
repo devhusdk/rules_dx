@@ -210,6 +210,14 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if !ok {
 		return language.GenerateResult{}
 	}
+	project, inProject, projectErr := common.NearestTypesProject(args.Config, args.Rel)
+	if projectErr != nil {
+		common.FailManifest(rep, projectErr)
+		return language.GenerateResult{}
+	}
+	if inProject {
+		files = slices.DeleteFunc(slices.Clone(files), func(name string) bool { return project.Writes(args.Rel, name) })
+	}
 	var sources []string
 	for _, name := range files {
 		if isSupported(name) {
@@ -220,11 +228,6 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	sources = naming.WithoutCompiled(args, sources)
 	left := common.WithoutStale(args, typescriptKinds, staleRules(args))
 	var result language.GenerateResult
-	project, inProject, projectErr := common.NearestTypesProject(args.Config, args.Rel)
-	if projectErr != nil {
-		common.FailManifest(rep, projectErr)
-		return language.GenerateResult{}
-	}
 	globalFiles, globalsErr := generateGlobals(args, &result, rep)
 	if globalsErr != nil {
 		rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, globalsErr)
@@ -271,9 +274,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			}
 		}
 		if len(globals.deps) > 0 {
-			visible, err := visibleTypesDeps(args.Config, args.Rel)
-			if err != nil {
-				common.FailManifest(rep, err)
+			visible, visibleErr := visibleTypesDeps(args.Config, args.Rel)
+			if visibleErr != nil {
+				common.FailManifest(rep, visibleErr)
 				return language.GenerateResult{}
 			}
 			globals.deps = append(globals.deps, visible...)

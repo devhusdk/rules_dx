@@ -84,8 +84,8 @@ fn a_pnpm_lock_in_an_older_format_is_named_instead_of_wired() {
         ),
     ]);
     assert!(hubs.edit.is_none());
-    let [note] = hubs.notes.as_slice() else {
-        panic!("{:?}", hubs.notes)
+    let [note] = hubs.unread.as_slice() else {
+        panic!("{:?}", hubs.unread)
     };
     assert!(note.contains("install --lockfile-only"), "{note}");
 }
@@ -388,8 +388,8 @@ fn a_package_json_it_cannot_parse_is_noted_and_not_wired() {
         ),
     ]);
     assert_eq!(hubs.edit, None);
-    let [note] = hubs.notes.as_slice() else {
-        panic!("one note: {:?}", hubs.notes);
+    let [note] = hubs.unread.as_slice() else {
+        panic!("one failure: {:?}", hubs.unread);
     };
     assert!(note.contains(expand("web/<npm:manifest>")), "{note}");
     assert!(note.ends_with(expand("web/<npm:lock> not wired")), "{note}");

@@ -346,6 +346,33 @@ fn a_dirty_tree_is_refused() {
 }
 
 #[test]
+fn untracked_files_are_refused_even_when_git_status_hides_them() {
+    let fx = fixture("[]");
+    drop(dx_test_git::git_ok(
+        &fx.work,
+        &fx.work,
+        &["config", "status.showUntrackedFiles", "no"],
+    ));
+    fs::write(fx.work.join("notes.txt"), "mine\n").expect("write");
+    let error = publish(
+        &fx.work,
+        &fx.tools,
+        &plans(),
+        &scope(),
+        &rules(),
+        &[],
+        &mut editing(fx.work.clone(), None),
+    )
+    .err()
+    .expect("refused");
+    assert!(
+        error.message().contains("the working tree has changes"),
+        "{error}"
+    );
+    assert!(fx.calls().is_empty(), "{:?}", fx.calls());
+}
+
+#[test]
 fn a_detached_head_is_refused() {
     let fx = fixture("[]");
     drop(dx_test_git::git_ok(

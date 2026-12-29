@@ -91,7 +91,7 @@ impl SharedBuild {
         let src = self.dir.join("src");
         fs::create_dir_all(&src).map_err(|error| io_failure("create", &src, &error))?;
         let checkout = self.dir.join(CHECKOUT_FILE);
-        dx_atomic_fs::write_atomic(&checkout, self.main.to_string_lossy().as_bytes())
+        dx_atomic_fs::write_dx_file(&checkout, self.main.to_string_lossy().as_bytes())
             .map_err(|error| io_failure("write", &checkout, &error))?;
         let index = self.dir.join("index");
         dx_atomic_fs::discard_file(index.with_extension("lock"));
@@ -114,7 +114,7 @@ impl SharedBuild {
         if last == tree {
             return Ok(());
         }
-        dx_atomic_fs::write_atomic(&current, tree.as_bytes())
+        dx_atomic_fs::write_dx_file(&current, tree.as_bytes())
             .map_err(|error| io_failure("write", &current, &error))?;
         let copies = self.dir.join(COPIES_DIR);
         let entries = fs::read_dir(&copies).map_err(|error| io_failure("read", &copies, &error))?;

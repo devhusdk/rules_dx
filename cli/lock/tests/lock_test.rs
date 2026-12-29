@@ -329,6 +329,27 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_lock_and_state_file_stay_links() {
+        let (set, archives) = (set(), Archives::default());
+        let real = set.path().join("real");
+        fs::create_dir_all(&real).expect("real");
+        for name in ["fixture.lock.json", "fixture.state"] {
+            fs::write(real.join(name), "").expect("target");
+            std::os::unix::fs::symlink(Path::new("real").join(name), set.path().join(name))
+                .expect("link");
+        }
+        let mut upgraded = args(set.path(), false);
+        upgraded.upgrade_all = true;
+        let outcome = run(&spec(), &upgraded, &registry(), &archives);
+        assert_eq!(outcome, Ok(Outcome::Written));
+        for name in ["fixture.lock.json", "fixture.state"] {
+            assert!(set.path().join(name).is_symlink(), "{name}");
+            assert_ne!(text(&real.join(name)), "", "{name}");
+        }
+    }
+
     #[test]
     fn the_first_run_writes_the_golden_lock_and_the_state_file() {
         let (set, registry, archives) = (set(), registry(), Archives::default());

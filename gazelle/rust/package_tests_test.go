@@ -122,15 +122,15 @@ func TestIntegrationTestsLiveInATestsDirectory(t *testing.T) {
 		"a hand-written test beside the library": {
 			files:   map[string]string{"src/lib.rs": "", "b_test.rs": body},
 			build:   "rust_test(name = \"other\", srcs = [\"b_test.rs\"])\n",
-			failure: "git mv demo/b_test.rs demo/tests/b_test.rs",
+			failure: "mkdir -p demo/tests && git mv demo/b_test.rs demo/tests/b_test.rs",
 		},
 		"a file beside the library": {
 			files:   map[string]string{"src/lib.rs": "", "a_test.rs": body},
-			failure: "git mv demo/a_test.rs demo/tests/a_test.rs",
+			failure: "mkdir -p demo/tests && git mv demo/a_test.rs demo/tests/a_test.rs",
 		},
 		"a Cargo target outside tests": {
 			files:   map[string]string{"Cargo.toml": manifest("a_test.rs"), "src/lib.rs": "", "a_test.rs": body},
-			failure: "git mv demo/a_test.rs demo/tests/a_test.rs",
+			failure: "mkdir -p demo/tests && git mv demo/a_test.rs demo/tests/a_test.rs",
 		},
 		"a file in tests":          {files: map[string]string{"src/lib.rs": "", "tests/a.rs": body}},
 		"a Cargo target in tests":  {files: map[string]string{"Cargo.toml": manifest("tests/a.rs"), "src/lib.rs": "", "tests/a.rs": body}},

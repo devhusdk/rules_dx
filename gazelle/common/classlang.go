@@ -53,6 +53,8 @@ type ClassLangSpec struct {
 	Runtime        string
 	Companions     func(c *config.Config, names []string) []string
 	Resources      bool
+	Processors     bool
+	PluginKind     string
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
@@ -218,6 +220,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 							noticeMissingStarters(args, r)
 						}
 					}
+					if s.Processors && len(r.AttrStrings("srcs")) > 0 {
+						addProcessorPlugins(args, r, tests != nil && r.Kind() == tests.Kind)
+					}
 					if s.Resources && r.Kind() != s.MainRule {
 						setResources(args, r, args.Rel)
 					}
@@ -360,6 +365,13 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			MergeableAttrs: map[string]bool{"main_class": true, "runtime_deps": true},
 		}
 		spec.ExtraKinds = append(spec.ExtraKinds, s.MainRule)
+	}
+	if s.PluginKind != "" {
+		spec.Kinds[s.PluginKind] = rule.KindInfo{
+			NonEmptyAttrs:  map[string]bool{"deps": true},
+			MergeableAttrs: map[string]bool{"deps": true},
+		}
+		spec.ExtraKinds = append(spec.ExtraKinds, s.PluginKind)
 	}
 	if s.CommonSource != nil {
 		spec.Kinds[s.LibraryKind] = LibraryKindInfo(commonSourcesAttr)

@@ -15,7 +15,7 @@ use dx_audit::vuln::PackageSource;
 use dx_audit::vuln::VULN_RULE_PREFIX;
 use dx_error::{DxError, Location};
 use dx_exec_core::audit_policy;
-use dx_lock::{Lock, Spec};
+use dx_lock::{Lock, Spec, check};
 use dx_lockfiles::cargo;
 use dx_lockfiles::npm_registries::{self, NpmRegistry};
 use dx_output::DiagnosticEvent;
@@ -23,7 +23,7 @@ use dx_output::PackageRef;
 use dx_output::Severity;
 use std::fs;
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub(crate) struct AuditTarget<'input> {
     pub(crate) go_builds: Option<&'input GoBuilds>,
@@ -139,6 +139,16 @@ pub(crate) fn parse_one_lock(
     rel: &str,
     text: &str,
 ) -> Result<Vec<LockedPackage>, AuditError> {
+    let always_written = matches!(
+        ecosystem,
+        Ecosystem::Cargo | Ecosystem::Npm | Ecosystem::Pub | Ecosystem::Uv
+    );
+    if always_written && text.trim().is_empty() {
+        return Err(AuditError::LockParse {
+            rel: rel.to_owned(),
+            detail: DxError::failure("the file is empty"),
+        });
+    }
     match ecosystem {
         Ecosystem::Uv => locks::parse_uv_lock_with_members(text),
         Ecosystem::Npm => {
@@ -430,10 +440,26 @@ pub(crate) fn check_is_current(
     set: &ResolvedSet,
     texts: &[(String, String)],
 ) -> Result<(), AuditError> {
-    let Some(((rel, text), state)) = texts.split_first() else {
+    let Some(hub) = dx_families::hub(set.ecosystem.name()).filter(|hub| hub.resolver.is_some())
+    else {
         return Ok(());
     };
     let file_name = |path: &String| path.rsplit('/').next().unwrap_or(path).to_owned();
+    let named = texts
+        .iter()
+        .find(|entry| hub.lock.as_ref() == Some(&file_name(&entry.0)));
+    let Some((rel, text)) = named
+        .or_else(|| {
+            texts.iter().find(|entry| {
+                Path::new(&entry.0)
+                    .extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("json"))
+            })
+        })
+        .or_else(|| texts.first())
+    else {
+        return Ok(());
+    };
     let pattern = set.ecosystem.manifest_pattern();
     let spec = Spec {
         ecosystem: set.ecosystem.name().to_owned(),
@@ -442,19 +468,38 @@ pub(crate) fn check_is_current(
         } else {
             set.manifests.iter().map(file_name).collect()
         },
-        state: state.iter().map(|entry| file_name(&entry.0)).collect(),
+        state: hub.state.iter().cloned().collect(),
     };
-    let lock = Lock::from_json(text).map_err(|error| AuditError::LockParse {
+    let unchecked = |error: dx_lock::Error| AuditError::LockUnchecked {
         rel: rel.to_owned(),
         detail: DxError::failure(error.to_string()),
-    })?;
-    let inputs = spec
-        .digests(&[], &workspace.join(lock_folder(rel)))
-        .map_err(|error| AuditError::LockUnchecked {
-            rel: rel.to_owned(),
-            detail: DxError::failure(error.to_string()),
-        })?;
-    if lock.is_fresh(&spec.ecosystem, &inputs) {
+    };
+    let folder = workspace.join(lock_folder(rel));
+    let fresh = match set.ecosystem {
+        Ecosystem::Maven if check::maven_recorded(text.as_bytes()).is_none() => true,
+        Ecosystem::Pub if dx_lock::recorded(text).is_none() => true,
+        Ecosystem::Maven | Ecosystem::Pub | Ecosystem::Julia => {
+            let inputs: Vec<PathBuf> = spec
+                .manifest
+                .iter()
+                .chain(&spec.state)
+                .map(|name| folder.join(name))
+                .filter(|path| path.is_file())
+                .collect();
+            check::fresh(&spec.ecosystem, Some(text.as_bytes()), &inputs).map_err(unchecked)?
+        }
+        _ => {
+            let mut lock = Lock::from_json(text).map_err(|error| AuditError::LockParse {
+                rel: rel.to_owned(),
+                detail: DxError::failure(error.to_string()),
+            })?;
+            lock.inputs
+                .retain(|name, _| !name.contains('/') && !hub.records_toolchain(name));
+            let inputs = spec.digests(&hub.sources, &folder).map_err(unchecked)?;
+            lock.is_fresh(&spec.ecosystem, &inputs)
+        }
+    };
+    if fresh {
         Ok(())
     } else {
         Err(AuditError::LockStale {

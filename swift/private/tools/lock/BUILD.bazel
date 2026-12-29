@@ -59,6 +59,7 @@ rust_test(
         "GOLDEN": "$(rootpath testdata/multi.lock.json)",
         "SWIFT": "$(rootpath //swift/private/tools:swift)",
     },
+    shard_count = 4,
     tags = ["block-network"],
     target_compatible_with = _HOSTS,
     deps = all_crate_deps(

@@ -23,6 +23,15 @@ pub fn manifest_of(ecosystem: &str) -> Result<&'static str, AdoptError> {
 }
 
 #[inline]
+#[must_use]
+pub fn manifest_of_set(set: &str) -> Option<&'static str> {
+    dx_families::hubs()
+        .iter()
+        .find(|hub| hub.ecosystem == set || hub.hub == set)
+        .map(|hub| hub.manifest.as_str())
+}
+
+#[inline]
 pub fn sources_of(ecosystem: &str) -> Result<&'static [String], AdoptError> {
     Ok(&registry(ecosystem)?.sources)
 }

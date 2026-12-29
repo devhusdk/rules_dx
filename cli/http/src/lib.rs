@@ -1,6 +1,8 @@
 extern crate alloc;
 
+pub mod credential_helper;
 pub mod github;
+mod netrc;
 mod proxy;
 mod remote_file;
 mod rewrites;
@@ -23,6 +25,8 @@ use ureq::RequestBuilder;
 use ureq::tls::{PemItem, RootCerts, TlsConfig, TlsProvider};
 use ureq::typestate::WithBody;
 
+use credential_helper::CredentialHelpers;
+use netrc::Netrc;
 use proxy::Proxies;
 use std::env;
 use std::fs;
@@ -36,6 +40,7 @@ pub use rewrites::Rewrites;
 pub use ureq::http::HeaderMap;
 
 const CHUNK: usize = 64 * 1024;
+const MAX_REDIRECTS: u32 = 10;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Settings {
@@ -112,6 +117,8 @@ impl fmt::Debug for Token {
 pub struct Client {
     agent: ureq::Agent,
     github_token: LazyLock<Option<Token>, Box<dyn FnOnce() -> Option<Token> + Send>>,
+    helpers: Option<CredentialHelpers>,
+    netrc: Option<Netrc>,
     proxies: Proxies,
     rewrites: Rewrites,
     settings: Settings,
@@ -255,6 +262,27 @@ impl Client {
         })
     }
 
+    fn authorization(&self, url: &str, headers: &[(&str, &str)]) -> Option<String> {
+        let given = headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("Authorization"));
+        if given {
+            return None;
+        }
+        self.github_bearer(url)
+            .or_else(|| self.netrc.as_ref()?.authorization(url))
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn credential_hint(&self, url: &str, code: u16) -> Option<String> {
+        if let Some(helper) = self.helpers.as_ref().and_then(|all| all.helper(url)) {
+            return matches!(code, 401 | 403)
+                .then(|| format!("the credential helper {helper} does not grant access"));
+        }
+        self.netrc.as_ref()?.hint(url, code)
+    }
+
     fn github_bearer(&self, url: &str) -> Option<String> {
         let path = url.strip_prefix(github::DEFAULT_API)?;
         if !path.starts_with('/') {
@@ -276,19 +304,90 @@ impl Client {
         headers: &[(&str, &str)],
         body: Body<'_>,
     ) -> Result<ureq::http::Response<ureq::Body>, Failure> {
-        let proxy = self.proxies.for_url(url).map_err(Failure::Final)?;
-        let bearer = self.github_bearer(url);
-        let mut all = headers.to_vec();
-        if let Some(value) = bearer.as_deref() {
-            all.push(("Authorization", value));
+        let Some(helpers) = self.helpers.as_ref() else {
+            let authorization = self.authorization(url, headers);
+            let mut all = headers.to_vec();
+            if let Some(value) = authorization.as_deref() {
+                all.push(("Authorization", value));
+            }
+            return self.dispatch(method, url, &all, body, None);
+        };
+        if matches!(method, Method::Get | Method::Head) {
+            return self.follow(helpers, method, url, headers);
         }
+        let supplied = Self::helper_headers(helpers, url)?;
+        let authorization = match supplied {
+            Some(_) => None,
+            None => self.authorization(url, headers),
+        };
+        let all = merged(headers, supplied.as_deref(), authorization.as_deref());
+        self.dispatch(method, url, &all, body, supplied.is_some().then_some(0))
+    }
+
+    fn follow(
+        &self,
+        helpers: &CredentialHelpers,
+        method: Method,
+        url: &str,
+        headers: &[(&str, &str)],
+    ) -> Result<ureq::http::Response<ureq::Body>, Failure> {
+        let mut current = url.to_owned();
+        let mut own = headers.to_vec();
+        let mut hops = 0;
+        loop {
+            let supplied = Self::helper_headers(helpers, &current)?;
+            let authorization = match supplied {
+                None if hops == 0 => self.authorization(&current, &own),
+                _ => None,
+            };
+            let all = merged(&own, supplied.as_deref(), authorization.as_deref());
+            let response = self.dispatch(method, &current, &all, Body::Empty, Some(0))?;
+            let next = redirect_target(&current, &response);
+            let Some(next) = next.filter(|_| self.settings.follow_redirects) else {
+                return Ok(response);
+            };
+            if hops == MAX_REDIRECTS {
+                return Err(Failure::Final(Error::Transport {
+                    url: url.to_owned(),
+                    message: "too many redirects".to_owned(),
+                }));
+            }
+            own.retain(|(name, _)| {
+                !name.eq_ignore_ascii_case("Authorization") && !name.eq_ignore_ascii_case("Cookie")
+            });
+            current = next;
+            hops += 1;
+        }
+    }
+
+    fn helper_headers(
+        helpers: &CredentialHelpers,
+        url: &str,
+    ) -> Result<Option<Vec<(String, String)>>, Failure> {
+        helpers
+            .helper(url)
+            .map(|helper| helpers.headers(helper, url))
+            .transpose()
+            .map_err(|message| Failure::Final(Error::Config(message)))
+    }
+
+    fn dispatch(
+        &self,
+        method: Method,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: Body<'_>,
+        max_redirects: Option<u32>,
+    ) -> Result<ureq::http::Response<ureq::Body>, Failure> {
+        let proxy = self.proxies.for_url(url).map_err(Failure::Final)?;
+        let max = max_redirects;
         match method {
-            Method::Get => prepare(self.agent.get(url), &all, proxy).call(),
-            Method::Head => prepare(self.agent.head(url), &all, proxy).call(),
-            Method::Post => body.send(prepare(self.agent.post(url), &all, proxy)),
-            Method::Put => body.send(prepare(self.agent.put(url), &all, proxy)),
-            Method::Patch => body.send(prepare(self.agent.patch(url), &all, proxy)),
-            Method::Delete => prepare(self.agent.delete(url), &all, proxy).call(),
+            Method::Get => prepare(self.agent.get(url), headers, proxy, max).call(),
+            Method::Head => prepare(self.agent.head(url), headers, proxy, max).call(),
+            Method::Post => body.send(prepare(self.agent.post(url), headers, proxy, max)),
+            Method::Put => body.send(prepare(self.agent.put(url), headers, proxy, max)),
+            Method::Patch => body.send(prepare(self.agent.patch(url), headers, proxy, max)),
+            Method::Delete => prepare(self.agent.delete(url), headers, proxy, max).call(),
         }
         .map_err(|error| classify(url, &error))
     }
@@ -426,12 +525,18 @@ impl Client {
             .timeout_connect(Some(settings.connect_timeout))
             .timeout_per_read(Some(settings.idle_timeout))
             .timeout_per_write(Some(settings.idle_timeout))
-            .max_redirects(if settings.follow_redirects { 10 } else { 0 })
+            .max_redirects(if settings.follow_redirects {
+                MAX_REDIRECTS
+            } else {
+                0
+            })
             .build()
             .into();
         Ok(Self {
             agent,
             github_token: LazyLock::new(Box::new(|| None)),
+            helpers: None,
+            netrc: None,
             proxies,
             settings,
             rewrites: Rewrites::default(),
@@ -450,6 +555,21 @@ impl Client {
             })),
             ..self
         }
+    }
+
+    #[inline]
+    pub fn with_netrc(self, env: impl Fn(&str) -> Option<String>) -> Result<Self, Error> {
+        let netrc = Netrc::from_env(&|name| set_value(&env, name))?;
+        Ok(Self {
+            netrc: Some(netrc),
+            ..self
+        })
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn with_credential_helpers(self, helpers: Option<CredentialHelpers>) -> Self {
+        Self { helpers, ..self }
     }
 
     #[must_use]
@@ -579,11 +699,62 @@ fn prepare<B>(
     mut request: RequestBuilder<B>,
     headers: &[(&str, &str)],
     proxy: Option<ureq::Proxy>,
+    max_redirects: Option<u32>,
 ) -> RequestBuilder<B> {
     for &(name, value) in headers {
         request = request.header(name, value);
     }
-    request.config().proxy(proxy).build()
+    let config = request.config().proxy(proxy);
+    match max_redirects {
+        Some(max) => config.max_redirects(max).build(),
+        None => config.build(),
+    }
+}
+
+fn merged<'a>(
+    own: &[(&'a str, &'a str)],
+    supplied: Option<&'a [(String, String)]>,
+    authorization: Option<&'a str>,
+) -> Vec<(&'a str, &'a str)> {
+    let mut all = own.to_vec();
+    for (name, value) in supplied.into_iter().flatten() {
+        if !own
+            .iter()
+            .any(|(given, _)| given.eq_ignore_ascii_case(name))
+        {
+            all.push((name, value));
+        }
+    }
+    if let Some(value) = authorization {
+        all.push(("Authorization", value));
+    }
+    all
+}
+
+fn redirect_target(from: &str, response: &ureq::http::Response<ureq::Body>) -> Option<String> {
+    if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+        return None;
+    }
+    let location = response.headers().get("Location")?.to_str().ok()?;
+    join(from, location)
+}
+
+fn join(from: &str, location: &str) -> Option<String> {
+    if location.contains("://") {
+        return Some(location.to_owned());
+    }
+    let (scheme, rest) = from.split_once("://")?;
+    if location.starts_with("//") {
+        return Some(format!("{scheme}:{location}"));
+    }
+    let path_start = rest.find(['/', '?']).unwrap_or(rest.len());
+    let (authority, path) = rest.split_at_checked(path_start)?;
+    if location.starts_with('/') {
+        return Some(format!("{scheme}://{authority}{location}"));
+    }
+    let path = path.split('?').next().unwrap_or_default();
+    let dir = path.rsplit_once('/').map_or("", |(dir, _)| dir);
+    Some(format!("{scheme}://{authority}{dir}/{location}"))
 }
 
 fn classify(url: &str, error: &ureq::Error) -> Failure {

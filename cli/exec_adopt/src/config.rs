@@ -226,7 +226,7 @@ pub(super) fn save_base(workspace: &Path, sha: &str, bytes: &[u8]) -> Result<(),
     };
     path.parent()
         .map_or(Ok(()), fs::create_dir_all)
-        .and_then(|()| dx_atomic_fs::write_atomic(&path, bytes))
+        .and_then(|()| dx_atomic_fs::write_dx_file(&path, bytes))
         .map_err(|error| cannot_write(&format!("{SAVED_BASES}/{sha}"), &error))
 }
 
@@ -261,7 +261,7 @@ fn override_tool(workspace: &Path, tool: &str) -> Result<String, DxError> {
     };
     let copy = format!("{header}{text}");
     if made_by_dx(workspace)?.contains(name) {
-        dx_atomic_fs::write_atomic(&workspace.join(name), copy.as_bytes())
+        dx_atomic_fs::write_dx_file(&workspace.join(name), copy.as_bytes())
             .map_err(|error| cannot_write(name, &error))?;
     } else {
         write_new(workspace, name, &copy)?;

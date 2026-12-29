@@ -619,7 +619,7 @@ fn upgrade_with(
         Ok(after) => dx_adopt::base_changes(&before, &after),
         Err(what) => return landed(out, err, &wrote, &what),
     };
-    let persist = dx_atomic_fs::write_atomic;
+    let persist = dx_atomic_fs::write_user_file;
     let overrides = match merge_overrides(workspace, &before, &mut wrote, err, &persist) {
         Ok(overrides) => overrides,
         Err(what) => return landed(out, err, &wrote, &what),
@@ -1311,7 +1311,7 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-adopt-upgrade-unlisted-");
         let gone = scratch.path().join("gone");
         let mut err = Vec::new();
-        let persist = dx_atomic_fs::write_atomic;
+        let persist = dx_atomic_fs::write_user_file;
         let message = merge_overrides(&gone, &BTreeMap::new(), &mut Vec::new(), &mut err, &persist)
             .expect_err("no root to list")
             .to_string();

@@ -195,10 +195,7 @@ pub(super) fn lock_sets(
             ),
             Err(error) => wiring.failed(
                 env.err,
-                format!(
-                    "lock of {} not {done}: {}: {error}",
-                    set.name, set.resolver
-                ),
+                format!("lock of {} not {done}: {}: {error}", set.name, set.resolver),
             ),
         }
     }

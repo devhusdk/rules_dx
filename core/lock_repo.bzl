@@ -1,6 +1,7 @@
 """The cached repository rule that fetches the archives of a decoded dx lock, kept apart from //core:pins.bzl."""
 
 load(":fetch.bzl", "fetch_pinned")
+load(":netrc.bzl", "netrc_auth")
 load(":package_metadata.bzl", "with_package_metadata", "write_locked_metadata")
 
 visibility("//...")
@@ -39,6 +40,7 @@ def _lock_repo_impl(rctx):
             fetch_pinned(
                 rctx,
                 urls = archive["urls"],
+                auth = netrc_auth(rctx, archive["urls"]),
                 sha256 = archive["sha256"],
                 output = files,
                 strip_components = 0 if archive.get("strip_prefix", "") else rctx.attr.strip_components,

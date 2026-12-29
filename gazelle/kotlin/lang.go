@@ -46,6 +46,7 @@ func NewLanguage() language.Language {
 		Android:        true,
 		External:       "maven",
 		Resources:      true,
+		Processors:     true,
 		CompileDeps:    []string{"associates"},
 		Associates:     true,
 		Tests: &common.TestSpec{

@@ -487,7 +487,7 @@ fn settle(
         } else {
             Unread::Fails
         };
-        let mapped = map_imports(env, wiring, &imports, unread);
+        let mapped = map_imports(env, wiring, &imports, unread, &request.bazel_head());
         looked_up.extend(imports);
         if mapped {
             wiring.wrote();

@@ -997,7 +997,8 @@ mod tests {
             (stale.status.as_str(), stale.detail.as_str()),
             ("warn", "stale AGENTS.md")
         );
-        fs::write(root.join("AGENTS.md"), super::super::agents::block()).expect("current");
+        let current = super::super::agents::expected(root).expect("block");
+        fs::write(root.join("AGENTS.md"), current).expect("current");
         fs::remove_file(root.join(".claude/settings.json")).expect("rm");
         assert_eq!(init_check(root).status, "ok");
         fs::write(

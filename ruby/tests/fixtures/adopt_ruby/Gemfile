@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 # Foreign Ruby bundle adopted without upstream changes (arrival file).
 # The Bazel graph uses the shared `@gems` hub from
 # `//ruby/private/deps:Gemfile.lock`; this file records the foreign tree's

@@ -1347,7 +1347,7 @@ mod tests {
         assert!(root.join(".codex/hooks.json").exists());
         assert!(root.join(".gemini/settings.json").exists());
         let agents = fs::read_to_string(root.join("AGENTS.md")).expect("agents");
-        assert_eq!(agents, agents::block());
+        assert_eq!(agents, agents::expected(&root).expect("block"));
         assert_eq!(
             fs::read_to_string(root.join("CLAUDE.md")).expect("claude"),
             "@AGENTS.md\n"
@@ -1533,7 +1533,10 @@ mod tests {
         let agents = fs::read_to_string(root.join("AGENTS.md")).expect("agents");
         assert_eq!(
             agents,
-            format!("# Mine\n\nKeep this.\n\n{}", agents::block())
+            format!(
+                "# Mine\n\nKeep this.\n\n{}",
+                agents::expected(&root).expect("block")
+            )
         );
         let (code_13, out_6, _err_3) = run(&inv, &root);
         assert_eq!(code_13, 0i32);

@@ -2268,7 +2268,7 @@ dx_pins.archive(
         "examples",
     ],
     patches = [
-        "//patches/rules_cuda:coverage_keep.patch",
+        "//patches/rules_cuda:llvm_coverage_keep.patch",
         "//patches/rules_cuda:toolchain_type_alias.patch",
         "//patches/rules_cuda:bazel_tools_bzl_srcs.patch",
         "//patches/rules_cuda:dlink_external_includes.patch",
@@ -4299,13 +4299,6 @@ use_repo(
 
 crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
 crate.annotation(
-    crate = "cc",
-    patch_args = ["-p1"],
-    patches = ["@rules_dx//patches:cc/unix_archive_batches.patch"],
-    repositories = ["dx_crates"],
-    version = "1.11.0",
-)
-crate.annotation(
     build_script_env = {
         "CFLAGS_aarch64_apple_darwin": "-fno-profile-instr-generate -fno-coverage-mapping",
         "OPT_LEVEL": "3",
@@ -4813,7 +4806,7 @@ _portable_git(
 )
 
 nested_bazel = use_extension("//tools/testing:extensions.bzl", "nested_bazel", dev_dependency = True)
-use_repo(nested_bazel, "nested_bazel_darwin_arm64", "nested_bazel_darwin_x86_64", "nested_bazel_linux_arm64", "nested_bazel_linux_x86_64", "nested_bazel_windows_arm64", "nested_bazel_windows_x86_64")
+use_repo(nested_bazel, "nested_bazel_linux_arm64", "nested_bazel_linux_x86_64", "nested_bazel_windows_arm64", "nested_bazel_windows_x86_64")
 
 _fixture_repo(
     name = "shared_consumer",

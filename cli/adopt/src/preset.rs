@@ -4,7 +4,7 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use dx_atomic_fs::write_atomic;
+use dx_atomic_fs::write_user_file;
 use dx_preset::{PRESET_BAZEL_PIN, PresetError};
 use dx_process_core::capture::git_ignores_in_workspace;
 
@@ -193,7 +193,7 @@ fn write(root: &Path, rel: &str, content: &str) -> Result<PathBuf, AdoptError> {
             parent: parent.display().to_string(),
         })?;
     }
-    write_atomic(&write_target(dest.clone())?, content.as_bytes()).map_err(|err| {
+    write_user_file(&write_target(dest.clone())?, content.as_bytes()).map_err(|err| {
         AdoptError::WriteFile {
             detail: err.to_string(),
             path: dest.display().to_string(),

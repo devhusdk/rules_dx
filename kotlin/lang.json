@@ -2,6 +2,7 @@
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "kotlin",
 	"title": "Kotlin",
+	"test_layout": "under `src/test/kotlin/`",
 	"family": "core",
 	"ecosystems": ["maven"],
 	"semver": false,

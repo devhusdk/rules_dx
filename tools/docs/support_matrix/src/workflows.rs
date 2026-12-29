@@ -83,14 +83,24 @@ fn quoted_platforms(path: &str, expression: &str) -> Result<Vec<String>, Workflo
 #[inline]
 pub fn ci_platforms(path: &str, text: &str) -> Result<Vec<String>, WorkflowError> {
     let document = document(path, text)?;
-    let listed = field(
-        field(field(field(&document, "jobs"), "dx"), "with"),
-        "platforms",
-    );
-    let Some(list) = listed.as_str() else {
-        return Err(error(path, Problem::NotString("jobs.dx.with.platforms")));
+    let mut listed = document
+        .get("on")
+        .unwrap_or_else(|| field(&document, "true"));
+    for key in ["workflow_dispatch", "inputs", "platform", "options"] {
+        listed = field(listed, key);
+    }
+    let not_list = || {
+        error(
+            path,
+            Problem::NotList("on.workflow_dispatch.inputs.platform.options"),
+        )
     };
-    serde_json::from_str(list).map_err(|source| error(path, Problem::PlatformList(source)))
+    listed
+        .as_array()
+        .ok_or_else(not_list)?
+        .iter()
+        .map(|value| value.as_str().map(str::to_owned).ok_or_else(not_list))
+        .collect()
 }
 
 #[inline]
@@ -314,29 +324,34 @@ mod tests {
 
     const HOSTS: &str = "linux_x86_64 ubuntu-latest\nmacos_arm64 macos-15\n";
 
-    const CI: &str = r#"
-jobs:
-  dx:
-    uses: ./w.yml
-    with:
-      platforms: '["linux_x86_64","macos_arm64"]'
-"#;
+    const CI: &str = "
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        type: choice
+        options: [linux_x86_64, macos_arm64]
+";
 
     fn hosts() -> BTreeMap<String, String> {
         runner_platforms(HOSTS_TABLE, HOSTS).expect("runners")
     }
 
     #[test]
-    fn reads_the_platforms_ci_passes_to_the_called_workflow() {
+    fn reads_the_platforms_the_ci_workflow_can_be_started_on() {
         let platforms = ci_platforms("ci.yml", CI).expect("platforms");
         assert_eq!(platforms, ["linux_x86_64", "macos_arm64"]);
     }
 
     #[test]
-    fn rejects_a_platform_list_that_is_not_json() {
-        let broken = CI.replace("\"linux_x86_64\",", "linux_x86_64,");
-        let error = ci_platforms("ci.yml", &broken).expect_err("not json");
-        assert!(matches!(error.problem, Problem::PlatformList(_)), "{error}");
+    fn rejects_a_ci_workflow_without_a_platform_choice() {
+        for broken in [
+            CI.replace("options:", "default:"),
+            CI.replace("[linux_x86_64, macos_arm64]", "[1]"),
+        ] {
+            let error = ci_platforms("ci.yml", &broken).expect_err("no choice");
+            assert!(matches!(error.problem, Problem::NotList(_)), "{error}");
+        }
     }
 
     #[test]

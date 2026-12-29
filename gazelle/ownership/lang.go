@@ -340,7 +340,7 @@ func kinds() map[string]rule.KindInfo {
 		out[f.kind] = info
 	}
 	for _, kind := range shellProgramKinds {
-		out[kind] = common.LibraryKindInfo()
+		out[kind] = common.LibraryKindInfo("data")
 	}
 	out[appimageKind] = rule.KindInfo{
 		MatchAttrs:     []string{"desktop"},
@@ -363,7 +363,7 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 	entries := common.NewEntries(args, kinds)
 	owners := common.FileOwners(args, kinds)
 	local := besideOtherTargets(args, families)
-	adoptReferences(args, rep, local)
+	adoptReferences(args, rep, local, nil)
 	owns := func(f family, entry string) bool { return f.couldWrite(args, entry) }
 	_, flutterDesktop := common.FlutterDesktopFolder(args.Config, args.Rel)
 	for _, f := range local {
@@ -540,7 +540,7 @@ func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep comm
 	merged := args
 	merged.OtherGen, merged.OtherEmpty = slices.Concat(args.OtherGen, result.Gen), slices.Concat(args.OtherEmpty, result.Empty)
 	left := newLeftovers(merged, kinds, rep)
-	adoptReferences(args, rep, shellFamilies)
+	adoptReferences(args, rep, shellFamilies, left.setData)
 	leftovers, claimants := left.rules(entries)
 	if err := common.CheckClaims(merged.File, merged.OtherGen, claimants); err != nil {
 		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)

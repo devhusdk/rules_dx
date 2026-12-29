@@ -32,7 +32,7 @@ fn unreadable_and_non_utf8_manifests_fail_without_refresh() {
         for invalid_utf8 in [false, true] {
             let harness = Harness::new("update-unreadable");
             if invalid_utf8 {
-                dx_atomic_fs::write_atomic(&harness.workspace.join(".bazelversion"), &[0xffu8])
+                dx_atomic_fs::write_dx_file(&harness.workspace.join(".bazelversion"), &[0xffu8])
                     .expect("invalid bytes");
             }
             let output = if json {

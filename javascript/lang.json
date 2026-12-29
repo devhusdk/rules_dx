@@ -3,6 +3,7 @@
 	"name": "javascript",
 	"bundle_rules": ["javascript_next_app", "javascript_vite_build"],
 	"title": "JavaScript",
+	"test_layout": "`<name>.test.js`, next to the file it tests",
 	"family": "core",
 	"ecosystems": ["npm"],
 	"depcheck": "js",

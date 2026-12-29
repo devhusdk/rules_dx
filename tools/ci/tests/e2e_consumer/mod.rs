@@ -598,7 +598,11 @@ rust_binary(
 
     fn files_from(root: &Path, dir: &Path, checkout: &Path, found: &mut Vec<(String, Vec<u8>)>) {
         for entry in fs::read_dir(dir).expect("list the rules_dx runfiles") {
-            let path = entry.expect("a runfiles entry").path();
+            let entry = entry.expect("a runfiles entry");
+            let path = entry.path();
+            if dir == root && entry.file_name().to_string_lossy().starts_with("bazel-") {
+                continue;
+            }
             if path.is_dir() {
                 files_from(root, &path, checkout, found);
                 continue;

@@ -127,6 +127,11 @@ A new target also gets `copts` for the `.define`, `.enableUpcomingFeature` and
 `.enableExperimentalFeature` entries of its `swiftSettings`. `dx generate` names
 any other setting, so you can add it yourself.
 
+A target declared inside `#if os(...)` is built only on those systems.
+`dx generate` writes a `select` in `target_compatible_with`, so `bazel build
+//...` skips it, and everything that depends on it, elsewhere. Write a plain
+list there to set your own.
+
 To silence one warning, use the group name after `#` in the message:
 
 ```swift

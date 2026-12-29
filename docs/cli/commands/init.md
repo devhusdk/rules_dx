@@ -332,6 +332,8 @@ With `--output=json`, each finding is an `init_plan` event with `kind` (`overrid
 
 `dx init --apply` writes its block into `AGENTS.md` between `<!-- dx:begin -->` and `<!-- dx:end -->`. It appends the block or replaces the text between those markers, so your edits inside them are lost. A begin marker without an end marker is an error.
 
+The block has one test layout line for each language found in your files. Add a language and the block is outdated until you run `dx init --apply` again.
+
 `dx status` reports a missing or outdated block, `@AGENTS.md` import or hook in its `init` check.
 
 ## Launcher

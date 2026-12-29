@@ -94,6 +94,7 @@ def csharp_proto_library(name, proto, deps = None, services = None, visibility =
         services = services,
         visibility = ["//visibility:private"],
         tags = kwargs.get("tags", None),
+        target_compatible_with = kwargs.get("target_compatible_with", None),
         testonly = kwargs.get("testonly", None),
     )
     csharp_library(

@@ -70,28 +70,29 @@ pub(super) fn emit_outcomes(
     streamed: &Streamed,
 ) -> Result<TestCounts, i32> {
     let mut counts = TestCounts::default();
+    for outcome in reported {
+        let passed = outcome.evidence_complete
+            && matches!(
+                outcome.outcome.as_str(),
+                "passed" | "passed_after_retry" | "no_cases"
+            );
+        if !outcome.superseded && passed {
+            counts.passed += 1;
+            if outcome.cached == Some(true) {
+                counts.cached += 1;
+            }
+            if outcome.outcome == "no_cases" {
+                counts.no_cases += 1;
+            }
+        } else if !outcome.superseded && is_failed(&outcome.outcome) {
+            counts.failed += 1;
+        } else if !outcome.superseded && matches!(outcome.outcome.as_str(), "skipped" | "filtered")
+        {
+            counts.skipped += 1;
+        }
+    }
     if output == OutputMode::Json {
         for outcome in reported {
-            let passed = outcome.evidence_complete
-                && matches!(
-                    outcome.outcome.as_str(),
-                    "passed" | "passed_after_retry" | "no_cases"
-                );
-            if !outcome.superseded && passed {
-                counts.passed += 1;
-                if outcome.cached == Some(true) {
-                    counts.cached += 1;
-                }
-                if outcome.outcome == "no_cases" {
-                    counts.no_cases += 1;
-                }
-            } else if !outcome.superseded && is_failed(&outcome.outcome) {
-                counts.failed += 1;
-            } else if !outcome.superseded
-                && matches!(outcome.outcome.as_str(), "skipped" | "filtered")
-            {
-                counts.skipped += 1;
-            }
             if !streamed.contains(outcome) {
                 emit_outcome(output, out, err, outcome)?;
             }

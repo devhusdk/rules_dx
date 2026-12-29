@@ -6,15 +6,9 @@ lists setup, every rule and the tools dx runs.
 
 ## Dependencies
 
-Add the package to `pyproject.toml` and run `dx generate --apply`, or add it in
-one step:
-
-```sh
-dx add --apply pypi:requests
-```
-
-dx writes `uv.lock` if it is missing and adds the `pypi` hub (a repository with
-one target per locked package) to `MODULE.bazel`:
+Add the package to `pyproject.toml` and run `dx generate --apply`. It writes
+`uv.lock` if it is missing and adds the `pypi` hub (a repository with one target
+per locked package) to `MODULE.bazel`:
 
 ```starlark
 uv = use_extension("@rules_dx//python:extensions.bzl", "uv")
@@ -103,7 +97,19 @@ that holds tests, and prints the `git mv` that moves it.
 call `unittest.main()` without importing pytest. A plain script with `test_*`
 functions that nothing runs fails. A test file with no tests fails too.
 
-Warnings fail a test. Set `warnings_as_errors = False` to allow them.
+Warnings fail a test, including one that plain pytest only lists, such as the
+`ResourceWarning` of a file left open. To allow one warning, filter it in
+`pyproject.toml` and run `dx generate --apply`:
+
+```toml
+[tool.pytest.ini_options]
+filterwarnings = [
+  "default::ResourceWarning",
+  "default::pytest.PytestUnraisableExceptionWarning",
+]
+```
+
+To allow every warning of a target, set `warnings_as_errors = False` on it.
 `tempfile` writes under `TEST_TMPDIR`.
 
 pytest reads the nearest `pytest.toml`, `pytest.ini`, `pyproject.toml`,

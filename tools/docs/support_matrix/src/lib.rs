@@ -36,8 +36,6 @@ pub const ROW_TESTS_COMMAND: &str =
 pub enum SupportMatrixError {
     #[error("facts JSON is invalid: {0}")]
     Facts(#[source] serde_json::Error),
-    #[error("{label} is filtered out of tag-selected CI jobs, so it cannot be a consumer test")]
-    FilteredConsumer { label: String },
     #[error(
         "{row}/lang.json lists platforms {lang_json:?}, but the support matrix row supports {matrix:?}; make lang.json platforms match the row, or give the reason in lang.json unsupported"
     )]
@@ -87,8 +85,6 @@ pub enum SupportMatrixError {
         tag: &'static str,
         row: String,
     },
-    #[error("row {row} names unknown workflow {workflow}")]
-    UnknownWorkflow { row: String, workflow: String },
     #[error(
         "{label} of row {row} is in no row_tests/<platform>.json; run `{ROW_TESTS_COMMAND}` on each platform"
     )]
@@ -124,7 +120,6 @@ pub struct Row {
     pub page: Option<String>,
     pub section: String,
     pub title: String,
-    pub workflows: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -220,10 +215,8 @@ pub type RowTests = BTreeMap<String, Vec<String>>;
 
 struct Context {
     ci_platforms: Vec<String>,
-    extra: BTreeMap<String, (Vec<String>, String)>,
     platforms: Vec<String>,
     row_tests: BTreeMap<String, RowTests>,
-    tag_jobs: BTreeMap<String, Vec<String>>,
 }
 
 impl Context {
@@ -246,13 +239,6 @@ impl Context {
                     label: label.clone(),
                 });
             };
-            if label.ends_with("_upstream")
-                && tags.iter().any(|item| self.tag_jobs.contains_key(item))
-            {
-                return Err(SupportMatrixError::FilteredConsumer {
-                    label: label.clone(),
-                });
-            }
             let manual = tags.iter().any(|tag| tag == "manual");
             for platform in &self.platforms {
                 if !self
@@ -264,26 +250,6 @@ impl Context {
                 }
                 if !manual && self.ci_platforms.contains(platform) {
                     let _unused2 = on.insert(platform.clone());
-                }
-                for tag in tags {
-                    if self
-                        .tag_jobs
-                        .get(tag)
-                        .is_some_and(|platforms| platforms.contains(platform))
-                    {
-                        let _unused3 = on.insert(platform.clone());
-                    }
-                }
-                for workflow in &row.workflows {
-                    let Some((platforms, text)) = self.extra.get(workflow) else {
-                        return Err(SupportMatrixError::UnknownWorkflow {
-                            row: row.name.clone(),
-                            workflow: workflow.clone(),
-                        });
-                    };
-                    if platforms.contains(platform) && text.contains(label.as_str()) {
-                        let _unused4 = on.insert(platform.clone());
-                    }
                 }
             }
         }
@@ -341,17 +307,6 @@ fn read_labels(
     })
 }
 
-fn merge_tag_jobs(into: &mut BTreeMap<String, Vec<String>>, from: BTreeMap<String, Vec<String>>) {
-    for (tag, on) in from {
-        let entry = into.entry(tag).or_default();
-        for platform in on {
-            if !entry.contains(&platform) {
-                entry.push(platform);
-            }
-        }
-    }
-}
-
 #[inline]
 pub fn row_platforms(
     facts: &Facts,
@@ -380,27 +335,10 @@ pub fn row_platforms(
             });
         }
     }
-    let mut tag_jobs = BTreeMap::new();
-    let mut extra = BTreeMap::new();
-    for workflow in facts.rows.iter().flat_map(|row| row.workflows.iter()) {
-        if extra.contains_key(workflow) {
-            continue;
-        }
-        let path = format!(".github/workflows/{workflow}");
-        let text = source.read(&path)?;
-        let platforms = workflows::workflow_platforms(&path, &text, &runners)?;
-        merge_tag_jobs(
-            &mut tag_jobs,
-            workflows::tag_job_platforms(&path, &text, &runners)?,
-        );
-        let _unused5 = extra.insert(workflow.clone(), (platforms, text));
-    }
     let context = Context {
         ci_platforms,
-        extra,
         platforms: ids.iter().map(|id| (*id).to_owned()).collect(),
         row_tests: read_row_tests(facts, source)?,
-        tag_jobs,
     };
     let row_labels = read_row_labels(source)?;
     for name in row_labels.keys() {

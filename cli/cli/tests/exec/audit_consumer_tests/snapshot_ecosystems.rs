@@ -1,6 +1,6 @@
 use super::{
     MANIFEST, MANIFEST_DIGEST, NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness,
-    error_event, findings, hub_lock, manifest_of, named, results_complete, run_online, run_with,
+    error_event, findings, manifest_of, named, results_complete, run_online, run_with,
 };
 use crate::audit_live_tests::{stand_go_builds, write_advisory, write_cached};
 use crate::test_support::Harness;
@@ -8,7 +8,9 @@ use dx_adopt::dependency_sets::Ecosystem;
 use dx_audit::advisory_fetch;
 use dx_audit::exception::ExceptionProblem;
 use dx_error::code::ErrorCode;
+use dx_lock::INPUTS_MARKER;
 use std::fs;
+use std::path::Path;
 
 const PUB_ADVISORY: &str = r#"[{
         "id": "GHSA-pub-0001",
@@ -90,13 +92,40 @@ fn pub_harness(name: &str, version: &str) -> Harness {
         &format!("apps/dart/{}", manifest_of(Ecosystem::Pub)),
         "name: app\ndependencies:\n  http: ^0.13.0\n",
     );
+    let digest = harness
+        .lock_inputs(Path::new("apps/dart"), "pub")
+        .into_values()
+        .next()
+        .expect("pubspec digest");
     harness.write_source(
         &format!("apps/dart/{}", Ecosystem::Pub.lockfile()),
         &format!(
-            "packages:\n  http:\n    dependency: \"direct main\"\n    description:\n      name: http\n      url: \"https://pub.dev\"\n    source: hosted\n    version: \"{version}\"\n"
+            "{INPUTS_MARKER}{digest}\npackages:\n  http:\n    dependency: \"direct main\"\n    description:\n      name: http\n      url: \"https://pub.dev\"\n    source: hosted\n    version: \"{version}\"\n"
         ),
     );
     harness
+}
+
+#[test]
+fn a_pubspec_lock_that_dx_never_wrote_is_still_assessed() {
+    let harness = pub_harness("pub-unmarked", "0.13.2");
+    let lock = format!("apps/dart/{}", Ecosystem::Pub.lockfile());
+    let path = harness.workspace.join(&lock);
+    let text = fs::read_to_string(path).expect("lock");
+    let unmarked: String = text
+        .split_inclusive('\n')
+        .filter(|line| !line.starts_with(INPUTS_MARKER))
+        .collect();
+    harness.write_source(&lock, &unmarked);
+    write_advisory(&harness, "pub", PUB_ADVISORY);
+    let (code, out, err) = run_with(
+        &["security", "--output=json", "dart_deps"],
+        &clean_runner(),
+        &harness,
+    );
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(!out.contains("is stale"), "{out}");
+    assert!(out.contains("vuln/GHSA-pub-0001"), "{out}");
 }
 
 #[test]
@@ -132,12 +161,16 @@ fn swift_harness(name: &str, version: &str) -> Harness {
         &format!("apps/swift/{}", manifest_of(Ecosystem::SwiftPm)),
         "// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name: \"app\", dependencies: [.package(url: \"https://github.com/apple/swift-argument-parser\", exact: \"1.8.2\")], targets: [])\n",
     );
-    harness.write_source("apps/swift/deps.lock.json", "{}");
     harness.write_source(
         &format!("apps/swift/{}", Ecosystem::SwiftPm.lockfile()),
         &format!(
             "{{\"pins\":[{{\"identity\":\"swift-argument-parser\",\"kind\":\"remoteSourceControl\",\"location\":\"https://github.com/apple/swift-argument-parser\",\"state\":{{\"revision\":\"abc\",\"version\":\"{version}\"}}}}],\"version\":3}}"
         ),
+    );
+    harness.write_dx_lock(
+        "apps/swift/deps.lock.json",
+        "swiftpm",
+        &serde_json::json!([]),
     );
     harness
 }
@@ -155,11 +188,17 @@ fn hex_harness(name: &str, version: &str) -> Harness {
         &format!("third_party/elixir/{}", manifest_of(Ecosystem::Hex)),
         "defmodule App do\nend\n",
     );
-    harness.write_source(
+    harness.write_dx_lock(
         &format!("third_party/elixir/{}", Ecosystem::Hex.lockfile()),
-        &format!(
-            "{{\"ecosystem\":\"hex\",\"packages\":[{{\"name\":\"plug\",\"version\":\"{version}\",\"archives\":[{{\"urls\":[\"https://repo.hex.pm/tarballs/plug-{version}.tar\"]}}]}}]}}"
-        ),
+        "hex",
+        &serde_json::json!([{
+            "name": "plug",
+            "version": version,
+            "archives": [{
+                "urls": [format!("https://repo.hex.pm/tarballs/plug-{version}.tar")],
+                "sha256": MANIFEST_DIGEST,
+            }],
+        }]),
     );
     harness
 }
@@ -209,13 +248,14 @@ fn a_terraform_provider_is_checked_against_the_advisories_of_its_go_module() {
         );
         harness.write_source("infra/main.tf", MANIFEST);
         harness.write_source("infra/.terraform.lock.hcl", "");
-        harness.write_source(
+        harness.write_dx_lock(
             "infra/terraform.lock.json",
-            &hub_lock(
-                Ecosystem::Terraform,
-                &serde_json::json!({ "main.tf": MANIFEST_DIGEST }),
-                (provider, version),
-            ),
+            "terraform",
+            &serde_json::json!([{
+                "name": provider,
+                "version": version,
+                "archives": [{"urls": ["https://example.com/a.zip"], "sha256": MANIFEST_DIGEST}],
+            }]),
         );
         harness.write_source("security.toml", accepted);
         write_advisory(&harness, "go", &advisory);
@@ -361,12 +401,21 @@ fn nuget_module() -> String {
 fn nuget_harness(name: &str) -> Harness {
     let harness = consumer_harness(name, &nuget_module(), false);
     harness.write_source(
-        &format!("dn/{}", Ecosystem::Nuget.lockfiles()[0]),
-        r#"{"packages": [{"archives": [{"sha256": "00", "type": "zip", "urls": ["https://api.nuget.org/v3-flatcontainer/example.lib/1.1.0/example.lib.1.1.0.nupkg"]}], "name": "Example.Lib", "version": "1.1.0"}]}"#,
-    );
-    harness.write_source(
         &format!("dn/{}", manifest_of(Ecosystem::Nuget)),
         "<Project><ItemGroup><PackageVersion Include=\"Example.Lib\" Version=\"1.1.0\" /></ItemGroup></Project>\n",
+    );
+    harness.write_dx_lock(
+        &format!("dn/{}", Ecosystem::Nuget.lockfiles()[0]),
+        "nuget",
+        &serde_json::json!([{
+            "name": "Example.Lib",
+            "version": "1.1.0",
+            "archives": [{
+                "type": "zip",
+                "urls": ["https://api.nuget.org/v3-flatcontainer/example.lib/1.1.0/example.lib.1.1.0.nupkg"],
+                "sha256": MANIFEST_DIGEST,
+            }],
+        }]),
     );
     harness
 }
@@ -704,9 +753,18 @@ fn cpan_harness(name: &str, release: &str) -> Harness {
             release.trim_start_matches("Mojolicious-")
         ),
     );
-    harness.write_source(
+    harness.write_dx_lock(
         &format!("perl/third_party/{}", cpan_lock()),
-        &format!("{{\"packages\":[{{\"name\":\"Mojolicious\",\"archives\":[{{\"strip_prefix\":\"{release}\"}}]}}]}}\n"),
+        "cpan",
+        &serde_json::json!([{
+            "name": "Mojolicious",
+            "version": release.trim_start_matches("Mojolicious-"),
+            "archives": [{
+                "urls": [format!("https://example.com/{release}.tar.gz")],
+                "sha256": MANIFEST_DIGEST,
+                "strip_prefix": release,
+            }],
+        }]),
     );
     let records =
         advisory_fetch::cpan_records(&format!("{{\"dists\":{CPANSA}}}")).expect("cpan records");
@@ -808,9 +866,10 @@ fn consumer_cabal_set_reads_its_freeze_and_the_hackage_snapshot() {
         &format!("hs/{}", Ecosystem::Cabal.lockfile()),
         "constraints: any.base ==4.20.2.0,\n             any.safe ==0.3.21\nindex-state: hackage.haskell.org 2026-09-30T23:43:34Z\n",
     );
-    harness.write_source(
+    harness.write_dx_lock(
         &format!("hs/{}", named(Ecosystem::Cabal, "lock.json")),
-        "{\"packages\":[{\"name\":\"base\",\"version\":\"4.20.2.0\"},{\"name\":\"safe\",\"version\":\"0.3.21\"}]}\n",
+        "cabal",
+        &serde_json::json!([]),
     );
     write_advisory(&harness, "hackage", HACKAGE_ADVISORY);
     let runner = clean_runner();

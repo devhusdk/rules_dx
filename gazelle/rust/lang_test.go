@@ -2976,6 +2976,39 @@ func TestGenerateTurnsOnFeaturesThatOtherMembersAskFor(t *testing.T) {
 	}
 }
 
+func TestGenerateGivesUnitTestsTheFeaturesOfADevDependencyOnItself(t *testing.T) {
+	const manifest = "[package]\nname = \"demo\"\nedition = \"2024\"\n[features]\ndefault = []\nregex = [\"log\"]\nlog = []\n"
+	for _, tc := range []struct {
+		name, root, deps, library, unitTest string
+	}{
+		{"by path", "", "demo = { path = \".\", features = [\"regex\"] }\n", "default", "default log regex"},
+		{"in a workspace", "[workspace]\nmembers = [\"crates/*\"]\n", "demo = { path = \".\", features = [\"regex\"] }\n", "default", "default log regex"},
+		{"another crate", "", "other = { version = \"1\", features = [\"regex\"] }\n", "default", "default"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{
+				"crates/demo/Cargo.toml": manifest + "[dev-dependencies]\n" + tc.deps,
+				"crates/demo/src/lib.rs": "pub fn f() {}\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n",
+			}
+			if tc.root != "" {
+				files["Cargo.toml"] = tc.root
+			}
+			l := &rustLang{}
+			result := l.GenerateRules(withSubdirs(fixture.Args(t, "crates/demo", files, []string{"Cargo.toml"})))
+			if len(l.errors) != 0 {
+				t.Fatalf("errors = %v", l.errors)
+			}
+			got := map[string]string{}
+			for _, r := range result.Gen {
+				got[r.Kind()] = strings.Join(r.AttrStrings("crate_features"), " ")
+			}
+			if got["rust_library"] != tc.library || got["rust_test"] != tc.unitTest {
+				t.Errorf("crate_features = %q, want library %q and test %q", got, tc.library, tc.unitTest)
+			}
+		})
+	}
+}
+
 func TestGenerateAddsBuiltinCratesNamedOnlyByPath(t *testing.T) {
 	const manifest = "[package]\nname = \"demo\"\nedition = \"2024\"\n"
 	for name, tc := range map[string]struct {

@@ -87,7 +87,7 @@ pub(super) fn restore<'path>(
             .flatten()
             .filter_map(|(rel, bytes)| {
                 let blocked = dx_atomic_fs::follow_link(workspace.join(rel))
-                    .and_then(|file| dx_atomic_fs::write_atomic(&file, bytes))
+                    .and_then(|file| dx_atomic_fs::write_user_file(&file, bytes))
                     .err()?;
                 Some((rel, format!("restoring {rel} failed: {blocked}")))
             })

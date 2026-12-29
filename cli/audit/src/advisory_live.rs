@@ -149,7 +149,7 @@ pub(crate) fn refresh(
         .ok_or_else(|| format!("{} has no parent directory", path.display()))?;
     fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
     dx_atomic_fs::discard_file(&stamp);
-    dx_atomic_fs::write_atomic(path, &records).map_err(|error| error.to_string())?;
+    dx_atomic_fs::write_dx_file(path, &records).map_err(|error| error.to_string())?;
     if let Some(etag) = etag {
         let written = Stamp {
             converter: converter()?.to_owned(),
@@ -157,7 +157,7 @@ pub(crate) fn refresh(
             records: dx_digest::sha256_hex(&records),
         };
         let json = serde_json::to_vec(&written).map_err(|error| error.to_string())?;
-        dx_atomic_fs::write_atomic(&stamp, &json).map_err(|error| error.to_string())?;
+        dx_atomic_fs::write_dx_file(&stamp, &json).map_err(|error| error.to_string())?;
     }
     Ok(())
 }

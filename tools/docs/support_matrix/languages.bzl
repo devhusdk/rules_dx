@@ -127,7 +127,6 @@ ROWS = [
         "name": "apple",
         "section": "targets",
         "title": "Apple",
-        "workflows": ["evidence.yml"],
     },
     {
         "families": ["dockerfile"],
@@ -734,7 +733,3 @@ COMPILER_PLATFORM_PROBES = {
     "gcc": {"linux_arm64": "//cc/tests:identity_gcc_arm64_native"},
     "msvc": {"windows_arm64": "//cc/tests:identity_msvc_arm64_native"},
 }
-
-def support_matrix_inputs():
-    """Returns the workflow files the reader opens."""
-    return sorted({"//.github:workflows/" + workflow: True for row in ROWS for workflow in row.get("workflows", [])}.keys())

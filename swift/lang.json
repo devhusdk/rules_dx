@@ -2,6 +2,7 @@
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "swift",
 	"title": "Swift",
+	"test_layout": "under `Tests/<Name>Tests/`",
 	"family": "core",
 	"ecosystems": ["swiftpm"],
 	"semver": false,

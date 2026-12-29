@@ -150,9 +150,10 @@ fn file_pointer(target: &Path, pointer: &Path, hard: bool) -> io::Result<()> {
     if !hard {
         return link_file(target, pointer);
     }
-    let resolved = pointer
+    let named = pointer
         .parent()
         .map_or_else(|| target.to_path_buf(), |parent| parent.join(target));
+    let resolved = fs::canonicalize(named)?;
     fs::hard_link(&resolved, pointer).or_else(|_| fs::copy(&resolved, pointer).map(drop))
 }
 

@@ -63,3 +63,24 @@ impl Record {
         Ok(record)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Record;
+
+    #[test]
+    fn a_record_lists_versions_only_when_an_affected_entry_names_one() {
+        for (affected, listed) in [
+            ("[{}]", false),
+            (r#"[{"versions":[]}]"#, false),
+            (r#"[{"versions":["1.0"]}]"#, true),
+            (r#"[{"versions":["1.0"]},{}]"#, true),
+        ] {
+            let record = format!(
+                r#"{{"id":"OSV-1","modified":"2026-01-01T00:00:00Z","affected":{affected}}}"#
+            );
+            let parsed = Record::parse(record.as_bytes()).expect("record");
+            assert_eq!(parsed.lists_versions, listed, "{affected}");
+        }
+    }
+}

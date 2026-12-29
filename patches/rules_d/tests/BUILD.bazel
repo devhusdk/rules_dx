@@ -1,0 +1,39 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//d:defs.bzl", "d_library")
+load(":interface_order_test.bzl", "module_first_test")
+
+package(default_testonly = True)
+
+d_library(
+    name = "interface_only",
+    srcs = ["api.di"],
+)
+
+d_library(
+    name = "interface_first",
+    srcs = [
+        "api.di",
+        "app.d",
+    ],
+)
+
+module_first_test(
+    name = "interface_only_library_test",
+    size = "small",
+    target_under_test = ":interface_only_upstream",
+)
+
+module_first_test(
+    name = "interface_first_library_test",
+    size = "small",
+    target_under_test = ":interface_first_upstream",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "interface_order_test.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)

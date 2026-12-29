@@ -1,4 +1,4 @@
-use core::sync::atomic::{AtomicI32, Ordering};
+use core::sync::atomic::AtomicI32;
 
 use super::*;
 use crate::lib_tests::{link, probe_argv};
@@ -351,6 +351,14 @@ fn free_disk_bytes_delegates() {
     let scratch = dx_test_scratch::tempdir("dx-runner-");
     let cwd = scratch.path();
     assert_ne!(runner().free_disk_bytes(cwd), None);
+}
+
+#[test]
+fn the_low_disk_warning_is_claimed_once_across_runners() {
+    let held = runner();
+    assert!(runner().claim_low_disk_warning());
+    assert!(!runner().claim_low_disk_warning());
+    assert!(!Holding::new(&held, Vec::new()).claim_low_disk_warning());
 }
 
 #[test]

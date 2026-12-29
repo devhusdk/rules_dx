@@ -238,6 +238,12 @@ Some tools follow the `bazel-*` links. See [how to exclude them](../../adopting-
 ignore_directories([
     "**/node_modules",
     "**/.venv",
+    "**/.angular",
+    "**/.astro",
+    "**/.next",
+    "**/.nuxt",
+    "**/.output",
+    "**/.svelte-kit",
     ".cache/dx",
 ])
 ```

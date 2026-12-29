@@ -57,6 +57,8 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
         .filter(|file| sbt::is_project(file))
         .collect();
     let mut projects = maven_projects(&tools.maven, &request.root, &maven)?;
+    projects.sort_by_key(|project| project.file.matches('/').count());
+    builds::name_once(&mut projects);
     projects.extend(builds::projects(&tools.gradle, &request.root, &gradle)?);
     projects.extend(builds::projects(&tools.sbt, &request.root, &sbt)?);
     let android = android::targets(&request.root, &projects)?;

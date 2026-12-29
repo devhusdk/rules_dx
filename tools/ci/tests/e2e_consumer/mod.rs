@@ -603,7 +603,12 @@ rust_binary(
                 files_from(root, &path, checkout, found);
                 continue;
             }
-            let real = fs::canonicalize(&path).expect("resolve a runfile");
+            let real = dx_testing::must(
+                fs::canonicalize(&path).map_err(|error| {
+                    format!("{}: {error}: {:?}", path.display(), fs::read_link(&path))
+                }),
+                "resolve a runfile",
+            );
             if !dx_path::without_verbatim(&real).starts_with(checkout) {
                 continue;
             }

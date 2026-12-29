@@ -13,8 +13,8 @@ use std::time::Instant;
 pub use dx_atomic_fs_core::{
     EntryKind, LeafError, PointerKind, StagedFile, classify, copy_atomic, copy_scratch,
     create_pointer, discard_dir, discard_file, follow_link, followed, holds, is_staging_sibling,
-    link_leaf, managed, remove_stale_staging, replace_pointer, skip_flushes, write_atomic,
-    write_atomic_all, write_hint, write_scratch, write_through,
+    link_leaf, managed, remove_stale_staging, replace_pointer, skip_flushes, write_dx_file,
+    write_dx_files, write_hint, write_scratch, write_user_file, write_user_files,
 };
 
 pub const LOCK_POLL: Duration = Duration::from_millis(50);

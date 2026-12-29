@@ -219,7 +219,7 @@ fn write_file(workspace: &Path, rel: &str, text: &str) -> Result<(), DxError> {
     let path = workspace.join(rel);
     path.parent()
         .map_or(Ok(()), fs::create_dir_all)
-        .and_then(|()| dx_atomic_fs::write_through(&path, text.as_bytes()))
+        .and_then(|()| dx_atomic_fs::write_user_file(&path, text.as_bytes()))
         .map_err(|error| {
             DxError::from_io(format!("could not write {rel}: {error}"), &error)
                 .with_location(Some(Location::new(rel)))

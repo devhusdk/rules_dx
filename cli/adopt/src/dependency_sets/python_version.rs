@@ -34,7 +34,12 @@ fn pinned_in(pins: &serde_json::Value) -> Option<Vec<Pinned>> {
         .iter()
         .map(|version| {
             let minor = version.as_str()?;
-            let (_, pin) = pins.get("stripped")?.get(minor)?.as_object()?.iter().next()?;
+            let (_, pin) = pins
+                .get("stripped")?
+                .get(minor)?
+                .as_object()?
+                .iter()
+                .next()?;
             let release = pin.get("archive")?.as_str()?.strip_prefix("cpython-")?;
             Some(Pinned {
                 full: release.split_once('+')?.0.to_owned(),
@@ -53,15 +58,18 @@ pub(crate) fn selected(workspace: &Path) -> Result<Option<&'static Pinned>, Depe
         detail,
         rel: MODULE_BAZEL.to_owned(),
     };
-    let text = read_if_exists(workspace, MODULE_BAZEL).map_err(|error| unread(error.to_string()))?;
+    let text =
+        read_if_exists(workspace, MODULE_BAZEL).map_err(|error| unread(error.to_string()))?;
     let modules = match text {
         Some(text) => {
             included_modules(workspace, &text).map_err(|error| unread(error.to_string()))?
         }
         None => Vec::new(),
     };
-    Ok(match toolchain_versions(&modules, "python").versions.first() {
-        Some(declared) => pinned().iter().find(|version| version.minor == *declared),
-        None => pinned().first(),
-    })
+    Ok(
+        match toolchain_versions(&modules, "python").versions.first() {
+            Some(declared) => pinned().iter().find(|version| version.minor == *declared),
+            None => pinned().first(),
+        },
+    )
 }

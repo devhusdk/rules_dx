@@ -3,6 +3,7 @@ package common
 import (
 	"io/fs"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -140,7 +141,7 @@ func finishedResourceGroups(c *config.Config) map[string]bool {
 func resourceGlob(args language.GenerateArgs, excludes ...string) build.Expr {
 	name := args.Config.DefaultBuildFileName()
 	if args.File != nil {
-		name = path.Base(args.File.Path)
+		name = filepath.Base(args.File.Path)
 	}
 	return &build.CallExpr{X: &build.Ident{Name: "glob"}, List: []build.Expr{
 		rule.ExprFromValue([]string{"**"}),

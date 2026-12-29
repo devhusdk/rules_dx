@@ -214,6 +214,19 @@ fn npm_pack_allows_equal_basenames_in_different_directories() {
 }
 
 #[test]
+fn npm_package_paths_mix_source_and_generated_files() {
+    let source = PathBuf::from("web/package.json");
+    let generated = PathBuf::from("bazel-out/k8-fastbuild/bin/web/dist/index.js");
+    assert_eq!(
+        npm_package_paths(&[source.clone(), generated.clone()]).expect("one package root"),
+        [
+            (generated, "dist/index.js".to_owned()),
+            (source, "package.json".to_owned()),
+        ]
+    );
+}
+
+#[test]
 fn npm_package_paths_reject_collisions_and_escapes() {
     let scratch = scratch_dir();
     let root = scratch.path().join("in");

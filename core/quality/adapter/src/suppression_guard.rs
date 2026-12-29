@@ -48,6 +48,7 @@ const COMMENTS: &[Comments] = &[
         starts: "#([^0-9]|$)",
         suffixes: &[
             ".bash",
+            ".bats",
             ".bazel",
             ".bzl",
             ".containerfile",

@@ -40,7 +40,7 @@ pub(super) const LANGUAGE_EDITOR_EXTENSIONS: [(&str, &[&str]); 17] = [
 
 const JS_FILES: &[&str] = &[".js", ".jsx", ".ts", ".tsx", ".vue", ".svelte", ".astro"];
 
-const SHELL_FILES: &[&str] = &[".sh", ".bash"];
+const SHELL_FILES: &[&str] = &[".sh", ".bash", ".bats"];
 
 const LOCAL_BIN: &str = ".cache/dx/bin";
 

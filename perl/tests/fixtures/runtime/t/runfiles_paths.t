@@ -38,9 +38,12 @@ ok( -e $ENV{TEST_TMPDIR}, 'the temp folder exists' );
 abs_path($PROGRAM_NAME);
 ok( -d _, 'abs_path keeps the file that a later file test uses' );
 is( abs_path("$ENV{TEST_TMPDIR}/missing\n"),
-    abs_path( $ENV{TEST_TMPDIR} ) . "/missing\n",
-    'a missing file with a line break has a path'
+    $OSNAME eq 'MSWin32'
+    ? undef
+    : abs_path( $ENV{TEST_TMPDIR} ) . "/missing\n",
+    'a missing file with a line break has a path where the system allows one'
 );
+
 for my $sources ( undef, "$ENV{TEST_TMPDIR}/missing" ) {
     local $ENV{TEST_SRCDIR} = $sources;
     if ( !defined $sources ) { delete $ENV{TEST_SRCDIR} }

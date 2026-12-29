@@ -1,5 +1,5 @@
 use super::*;
-use crate::wiring::seed_uv_lock;
+use crate::wiring::{check_uv_lock, seed_uv_lock};
 use dx_update::backend::{UV_VERSION_LINE, UvClosure};
 
 fn cargo_workspace(name: &str, mode: &str) -> Harness {
@@ -1248,6 +1248,7 @@ fn generate_warns_when_a_locked_project_leaves_out_the_python_version() {
                 ),
             );
             harness.write_source("lib/pyproject.toml", &project(member));
+            pin_uv(&mut harness);
             harness.write_source("uv.lock", lock);
             harness.intended = Some(intended_witness(mode, true, "", ""));
             let (code, out, err) = harness.run(&args);
@@ -1304,4 +1305,58 @@ fn a_go_mod_without_go_sum_is_downloaded_only_with_apply() {
         harness.seen_env.borrow()[run].contains(&("GOWORK".to_owned(), "off".to_owned())),
         "{out}{err}"
     );
+}
+
+#[test]
+fn a_uv_lock_that_uv_rejects_is_reported_and_apply_locks_it_again() {
+    for (codes, applies, launches, failed, note) in [
+        (vec![0i32], false, 1usize, false, None),
+        (
+            vec![1i32],
+            false,
+            1,
+            false,
+            Some("uv.lock is out of step with pyproject.toml; run dx generate --apply"),
+        ),
+        (vec![1i32, 0i32], true, 2, false, Some("wrote uv.lock")),
+        (
+            vec![2i32],
+            true,
+            1,
+            true,
+            Some("uv.lock not checked: uv lock --check exited 2"),
+        ),
+    ] {
+        let mut harness = Harness::new("generate-check-uv");
+        harness.write_source("uv.lock", "version = 1\n");
+        harness.launch_codes = codes.clone();
+        let runner = harness.runner();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let pinned = |name: &str| Some(harness.workspace.join(name).display().to_string());
+        let closure = UvClosure {
+            uv: pinned("uv"),
+            python: pinned("python"),
+            ..UvClosure::default()
+        };
+        let mut wiring = Wiring::default();
+        check_uv_lock(
+            applies,
+            &mut harness.env(&runner, &mut out, &mut err),
+            &mut wiring,
+            &closure,
+            Ecosystem::Uv.lockfile(),
+        );
+        let err = String::from_utf8_lossy(&err).into_owned();
+        assert_eq!(
+            harness.build_argv.borrow().len(),
+            launches,
+            "{codes:?} {err}"
+        );
+        assert_eq!(wiring.failed, failed, "{codes:?} {err}");
+        assert_eq!(
+            dx_notes(&err),
+            note.into_iter().collect::<Vec<_>>(),
+            "{codes:?}"
+        );
+    }
 }

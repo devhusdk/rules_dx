@@ -5,7 +5,7 @@ use super::vendor::crates_package_paths;
 use crate::Env;
 use crate::run;
 use crate::run::{DeployRun, PUBLISH_CHILD_ENV_KEEP, exit_text, run_publish, scrubbed_command};
-use crate::stage::{stage_mapped, tempfile_stage_dir};
+use crate::stage::{PackageFile, stage_mapped, tempfile_stage_dir};
 use dx_atomic_fs::path_io;
 use dx_path_resolve::lookup;
 use std::path::{Path, PathBuf};
@@ -74,7 +74,7 @@ pub(super) fn cargo_toolchain_env(
 
 pub(super) fn crates_publish_staged(
     cargo: &Cargo<'_>,
-    files: &[PathBuf],
+    files: &[PackageFile],
     staging: &Path,
     crate_name: &str,
     version: &str,

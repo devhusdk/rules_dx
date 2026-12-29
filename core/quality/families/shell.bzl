@@ -11,8 +11,8 @@ visibility("public")
 _SCRIPT_SPECS = [("shell", "")]
 
 def _shell_sources(target, ctx):
-    """Recognizes a plain shell target; it can list a file without an extension, which the action settles by its shebang."""
-    if ShBinaryInfo not in target and ShInfo not in target:
+    """Recognizes a plain shell target or a bats_test; a shell target can list a file without an extension, which the action settles by its shebang."""
+    if ShBinaryInfo not in target and ShInfo not in target and ctx.rule.kind != "bats_test":
         return None
     srcs = getattr(ctx.rule.files, "srcs", None)
     return None if srcs == None else upstream_files(srcs, "shell", _SCRIPT_SPECS)

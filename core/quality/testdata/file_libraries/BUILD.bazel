@@ -222,7 +222,7 @@ shell_library(
 
 failure_test(
     name = "shell_misnamed_test",
-    expected_failure_substring = "'generated.md' is not a shell file name; accepted names: *.bash, *.sh, a name without an extension",
+    expected_failure_substring = "'generated.md' is not a shell file name; accepted names: *.bash, *.bats, *.sh, a name without an extension",
     target = ":shell_misnamed",
 )
 

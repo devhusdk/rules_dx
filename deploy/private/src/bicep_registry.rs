@@ -95,7 +95,7 @@ fn publish(
     }
     for (rloc, file) in spec.file_rlocs.iter().zip(&staged.files) {
         drop(
-            copy_verified(file, &staged_path(&staged.staging, rloc))
+            copy_verified(&file.file, &staged_path(&staged.staging, rloc))
                 .map_err(|error| fail(&error))?,
         );
     }

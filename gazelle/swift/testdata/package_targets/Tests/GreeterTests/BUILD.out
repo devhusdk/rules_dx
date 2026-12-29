@@ -7,6 +7,10 @@ swift_test(
         "GreeterTests.swift",
         "Support/Helper.swift",
     ],
+    data = glob(
+        ["Fixtures/**"],
+        allow_empty = True,
+    ),
     language_mode = "5",
     deps = [
         "//Common/Code",

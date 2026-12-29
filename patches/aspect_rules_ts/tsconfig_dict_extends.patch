@@ -1,56 +1,142 @@
 Upstream: held (aspect-build/rules_ts)
 Why: A `ts_project` with a dictionary `tsconfig` and `extends` compiles only its own `srcs`, reads options it does not set from the extended file, and finds sources and an extended file in another repository
+diff --git a/docs/tsconfig.md b/docs/tsconfig.md
+index ecbde47d..2b34ccd5 100644
+--- a/docs/tsconfig.md
++++ b/docs/tsconfig.md
+@@ -64,6 +64,9 @@ written into the generated file:
+ - each file in srcs will be converted to a relative path in the `files` section.
+ - the `extends` attribute will be converted to a relative path
+ 
++An `include` in the extended file is not inherited, since `files` already lists all of `srcs`.
++To use one, add `include` to the dictionary.
++
+ The generated `tsconfig.json` file can be inspected in `bazel-out`.
+ 
+ > Remember that editors need to know some of the tsconfig settings, so if you rely
 diff --git a/ts/defs.bzl b/ts/defs.bzl
-index b6c2b93..4a2aaa6 100644
+index b6c2b93a..27d95bc3 100644
 --- a/ts/defs.bzl
 +++ b/ts/defs.bzl
-@@ -283,7 +283,8 @@ def ts_project(
+@@ -39,17 +39,17 @@ def ts_project(
+         deps = [],
+         assets = [],
+         extends = None,
+-        allow_js = False,
++        allow_js = None,
+         isolated_typecheck = False,
+-        declaration = False,
+-        source_map = False,
+-        declaration_map = False,
++        declaration = None,
++        source_map = None,
++        declaration_map = None,
+         resolve_json_module = None,
+         preserve_jsx = False,
+         composite = False,
+         incremental = False,
+-        no_emit = False,
+-        emit_declaration_only = False,
++        no_emit = None,
++        emit_declaration_only = None,
+         transpiler = None,
+         declaration_transpiler = None,
+         ts_build_info_file = None,
+@@ -73,6 +73,10 @@ def ts_project(
+     Some TypeScript options affect which files are emitted, and Bazel needs to predict these ahead-of-time.
+     As a result, several options from the tsconfig file must be mirrored as attributes to ts_project.
+     A validation action is run to help ensure that these are correctly mirrored.
++
++    If `tsconfig` is a dictionary, options whose attribute is `None` are left out of the generated
++    config file, so that the value of the extended tsconfig or the default of TypeScript is used.
++
+     See https://www.typescriptlang.org/tsconfig for a listing of the TypeScript options.
+ 
+     If you have problems getting your `ts_project` to work correctly, read the dedicated
+@@ -213,9 +217,6 @@ def ts_project(
+         allow_js: Whether TypeScript will read .js and .jsx files.
+             When used with `declaration`, TypeScript will generate `.d.ts` files from `.js` files.
+         resolve_json_module: Boolean; specifies whether TypeScript will read .json files.
+-            If set to True or False and tsconfig is a dict, resolveJsonModule is set in the generated config file.
+-            If set to None and tsconfig is a dict, resolveJsonModule is unset in the generated config and typescript
+-            default or extended tsconfig value will be load bearing.
+ 
+         declaration_dir: String specifying a subdirectory under the bazel-out folder where generated declaration
+             outputs are written. Equivalent to the TypeScript --declarationDir option.
+@@ -281,19 +282,20 @@ def ts_project(
+             tsconfig = "tsconfig.json"
+ 
      if type(tsconfig) == type(dict()):
-         # Copy attributes <-> tsconfig properties
+-        # Copy attributes <-> tsconfig properties
++        # Copy attributes <-> tsconfig properties. An attribute that isn't set stays out of the
++        # generated file, where it would override the extended file.
          tsconfig = dict(tsconfig)
--        tsconfig["compilerOptions"] = dict(tsconfig.get("compilerOptions", {}))
-+        user_options = tsconfig.get("compilerOptions", {})
-+        tsconfig["compilerOptions"] = dict(user_options)
+         tsconfig["compilerOptions"] = dict(tsconfig.get("compilerOptions", {}))
  
          # TODO: fail if compilerOptions includes a conflict with an attribute?
          compiler_options = tsconfig["compilerOptions"]
-@@ -295,6 +296,15 @@ def ts_project(
-         allow_js = compiler_options.setdefault("allowJs", allow_js)
-         resolve_json_module = compiler_options.setdefault("resolveJsonModule", resolve_json_module)
+-        source_map = compiler_options.setdefault("sourceMap", source_map)
+-        declaration = compiler_options.setdefault("declaration", declaration)
+-        declaration_map = compiler_options.setdefault("declarationMap", declaration_map)
+-        no_emit = compiler_options.setdefault("noEmit", no_emit)
+-        emit_declaration_only = compiler_options.setdefault("emitDeclarationOnly", emit_declaration_only)
+-        allow_js = compiler_options.setdefault("allowJs", allow_js)
+-        resolve_json_module = compiler_options.setdefault("resolveJsonModule", resolve_json_module)
++        source_map = _mirror_option(compiler_options, "sourceMap", source_map)
++        declaration = _mirror_option(compiler_options, "declaration", declaration)
++        declaration_map = _mirror_option(compiler_options, "declarationMap", declaration_map)
++        no_emit = _mirror_option(compiler_options, "noEmit", no_emit)
++        emit_declaration_only = _mirror_option(compiler_options, "emitDeclarationOnly", emit_declaration_only)
++        allow_js = _mirror_option(compiler_options, "allowJs", allow_js)
++        resolve_json_module = _mirror_option(compiler_options, "resolveJsonModule", resolve_json_module)
  
-+        unset_options = [
-+            option
-+            for option, value in compiler_options.items()
-+            if option not in user_options and
-+               (value == None or (extends and option != "resolveJsonModule" and value == False))
-+        ]
-+        for option in unset_options:
-+            compiler_options.pop(option)
-+
          # These options are always passed on the tsc command line so don't include them
          # in the tsconfig if not already present. At best they're redundant, but at worst
-         # they will (minorly) differ from an extended config and we'll have a conflict.
+@@ -319,7 +321,6 @@ def ts_project(
+                 resolve_json_module = resolve_json_module,
+             )
+ 
+-        # FIXME: need to remove keys that have a None value?
+         write_tsconfig(
+             name = "_gen_tsconfig_%s" % name,
+             config = tsconfig,
+@@ -514,6 +515,12 @@ def ts_project(
+         **kwargs
+     )
+ 
++def _mirror_option(compiler_options, option, attribute):
++    """Adds the attribute to compiler_options if only the attribute is set, and returns the value to use."""
++    if attribute != None:
++        return compiler_options.setdefault(option, attribute)
++    return compiler_options.get(option)
++
+ def _default_srcs(allow_js, resolve_json_module):
+     """Returns a list of srcs for ts_project when srcs is not provided."""
+     include = ["**/*.ts", "**/*.tsx"]
 diff --git a/ts/private/ts_config.bzl b/ts/private/ts_config.bzl
-index 8ed877e..d16783b 100644
+index 8ed877e9..9bb1aec6 100644
 --- a/ts/private/ts_config.bzl
 +++ b/ts/private/ts_config.bzl
-@@ -113,6 +113,15 @@ extended configuration file as well, to pass them both to the TypeScript compile
+@@ -113,6 +113,18 @@ extended configuration file as well, to pass them both to the TypeScript compile
      toolchains = COPY_FILE_TO_BIN_TOOLCHAINS,
  )
  
-+def _output_path(file):
++def _bin_dir_path(file):
++    # The short_path of a file in another repository is "../repo/file", but its path in the
++    # bin directory is "external/repo/file".
 +    if file.short_path.startswith("../"):
-+        return "external/" + file.short_path[3:]
++        return "external/" + file.short_path.removeprefix("../")
 +    return file.short_path
 +
-+def _relative_to(out, file):
-+    path = relative_file(_output_path(file), _output_path(out))
++def _relative_to(tsconfig, file):
++    """The path of a file for use in the tsconfig, starting with "./" or "../"."""
++    path = relative_file(_bin_dir_path(file), _bin_dir_path(tsconfig))
 +    return path if path.startswith("../") else "./" + path
 +
  def _write_tsconfig_rule(ctx):
      # TODO: is it useful to expand Make variables in the content?
      content = ctx.attr.content
-@@ -121,38 +130,18 @@ def _write_tsconfig_rule(ctx):
+@@ -121,38 +133,18 @@ def _write_tsconfig_rule(ctx):
          # is documented: "The path may use Node.js style resolution."
          # https://www.typescriptlang.org/tsconfig#extends
          # That means that we must start with explicit "./" segment.
@@ -91,11 +177,14 @@ index 8ed877e..d16783b 100644
  
      content = content.replace("\"__files__\"", str(src_files))
      ctx.actions.write(
-@@ -192,6 +181,7 @@ def write_tsconfig(name, config, files, out, extends = None, allow_js = None, re
- 
+@@ -193,6 +185,10 @@ def write_tsconfig(name, config, files, out, extends = None, allow_js = None, re
      if extends:
          config["extends"] = "__extends__"
-+        config.setdefault("include", [])
  
++        # The srcs are in "files". TypeScript would add the files that match an "include" of
++        # the extended file, such as outputs of other targets where the action isn't sandboxed.
++        config.setdefault("include", [])
++
      amended_config = struct(
          files = "__files__",
+         **config

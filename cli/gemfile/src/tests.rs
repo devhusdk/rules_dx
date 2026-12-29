@@ -244,7 +244,32 @@ fn edits_keep_everything_else() {
             Edit {
                 before: "gem 'a',\n  '1' # one\ngem 'b'; gem 'c'\ngroup :test do\n  gem 'a'\nend\n",
                 change: Remove("a"),
-                after: Ok("gem 'b'; gem 'c'\ngroup :test do\nend\n"),
+                after: Ok("gem 'b'; gem 'c'\n"),
+            },
+            Edit {
+                before: "gem 'a'\n\ngem 'b'\n\ngem 'c'\n",
+                change: Remove("b"),
+                after: Ok("gem 'a'\n\ngem 'c'\n"),
+            },
+            Edit {
+                before: "source 's'\n\ngem 'a'\n\ngroup :test do\n  gem 'b'\nend\n",
+                change: Remove("a"),
+                after: Ok("source 's'\n\ngroup :test do\n  gem 'b'\nend\n"),
+            },
+            Edit {
+                before: "gem 'a'\r\n\r\ngroup :test do\r\n  gem 'b'\r\nend\r\n",
+                change: Remove("b"),
+                after: Ok("gem 'a'\r\n"),
+            },
+            Edit {
+                before: "platforms :mri do\n  group :test do\n    gem 'b'\n  end\nend\ngem 'a'\n",
+                change: Remove("b"),
+                after: Ok("gem 'a'\n"),
+            },
+            Edit {
+                before: "group :test do\n  # why\n  gem 'b'\nend\n",
+                change: Remove("b"),
+                after: Ok("group :test do\n  # why\nend\n"),
             },
             Edit {
                 before: "gem 'b'; gem 'c'\n",

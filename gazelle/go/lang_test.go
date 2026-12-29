@@ -11,6 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bazelbuild/bazel-gazelle/merger"
+	"github.com/bazelbuild/buildtools/build"
+
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -1254,6 +1257,53 @@ func TestGenerateAssemblyAndObjectSources(t *testing.T) {
 			}
 			if !maps.EqualFunc(got, tc.want, slices.Equal) {
 				t.Errorf("srcs = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func writtenTestData(dir string) string {
+	return "glob(\n    [\"" + dir + "/**\"],\n    allow_empty = True,\n)"
+}
+
+func TestTestDataFollowsTheFolder(t *testing.T) {
+	const header = "go_test(\n    name = \"demo_test\",\n    srcs = [\"demo_test.go\"],\n"
+	for _, tc := range []struct {
+		name, file, data, want string
+	}{
+		{"a folder that appeared", "testdata/a.txt", "", writtenTestData("testdata")},
+		{"a folder that is gone", "notes/a.txt", `glob(["testdata/**"])`, ""},
+		{"data written by hand", "notes/a.txt", `["//other:file"]`, `["//other:file"]`},
+		{"data written by hand beside a folder", "testdata/a.txt", `["//other:file"]`, `["//other:file"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := fixture.Args(t, "pkg/demo", map[string]string{
+				"go.mod":                "module example.com/demo\n",
+				"pkg/demo/demo_test.go": "package demo\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n",
+				"pkg/demo/" + tc.file:   "x\n",
+			}, []string{"demo_test.go"})
+			existing := header + ")\n"
+			if tc.data != "" {
+				existing = header + "    data = " + tc.data + ",\n)\n"
+			}
+			file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(existing))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			l := NewLanguage()
+			result := l.GenerateRules(args)
+			merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, l.Kinds(), nil)
+			file.Sync()
+			if len(file.Rules) != 1 {
+				t.Fatalf("file:\n%s", file.Format())
+			}
+			got := ""
+			if data := file.Rules[0].Attr("data"); data != nil {
+				got = build.FormatString(data)
+			}
+			if got != tc.want {
+				t.Errorf("data = %s, want %s", got, tc.want)
 			}
 		})
 	}

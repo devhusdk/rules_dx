@@ -34,6 +34,16 @@ typescript_library(
 )
 
 typescript_library(
+    name = "undeclared",
+    srcs = ["undeclared.mts"],
+    declaration = False,
+    extends = "@dx_typescript_sources//:strict",
+    isolated_typecheck = False,
+    transpiler = "tsc",
+    tsconfig = {"compilerOptions": {"isolatedDeclarations": False}},
+)
+
+typescript_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.ts"],
     declaration_srcs = ["@dx_typescript_sources//:limit.d.ts"],
@@ -75,6 +85,7 @@ build_test(
         ":half",
         ":port",
         ":start_bin",
+        ":undeclared",
     ],
 )
 

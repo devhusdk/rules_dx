@@ -71,7 +71,7 @@ const STRICTNESS_FLAGS: [Flag; 4] = [
     ),
 ];
 
-const COVERAGE_FLAGS: [Flag; 8] = [
+const COVERAGE_FLAGS: [Flag; 9] = [
     (
         "common --enable_platform_specific_config",
         "Apply the linux, macos and windows config lines on matching hosts.",
@@ -79,6 +79,10 @@ const COVERAGE_FLAGS: [Flag; 8] = [
     (
         "coverage --test_env=GENERATE_LLVM_LCOV=1",
         "Make LLVM coverage write lcov data.",
+    ),
+    (
+        "coverage --generate_llvm_lcov",
+        "List the shared libraries a C++ test or binary loads, so LLVM coverage counts their lines too.",
     ),
     (
         "coverage --combined_report=lcov",
@@ -288,7 +292,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 31] = [
+const RESOURCE_FLAGS: [Flag; 30] = [
     (
         "common --local_resources=ios_simulator=1",
         "Run one iOS simulator test at a time, and let Bazel schedule it.",
@@ -348,10 +352,6 @@ const RESOURCE_FLAGS: [Flag; 31] = [
     (
         "common --experimental_repository_cache_gc_max_age=30d",
         "Drop repository cache downloads unused for 30 days.",
-    ),
-    (
-        "common --experimental_repository_cache_gc_idle_delay=10s",
-        "Collect the repository cache downloads once the server has idled for 10 seconds, since servers in use rarely idle for longer.",
     ),
     (
         "common --repo_contents_cache_gc_max_size=80G",

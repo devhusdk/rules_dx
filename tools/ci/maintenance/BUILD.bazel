@@ -183,4 +183,8 @@ rust_binary(
 rust_test(
     name = "update_set_files_bin_test",
     crate = ":update_set_files",
+    data = glob(
+        ["testdata/**"],
+        allow_empty = True,
+    ),
 )

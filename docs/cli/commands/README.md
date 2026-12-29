@@ -223,7 +223,7 @@ The version is `DX_VERSION`, else the `rules_dx` version in your `MODULE.bazel` 
 
 When the shim can't tell which release you use (no sha256 in the lock yet, your own `rules_dx` override, a non-semver version) it runs `bazel run @rules_dx//dx/launch:dx` instead. In the rules_dx repo itself it builds dx from source; `dx worktree` there uses one shared build of the main checkout's `HEAD`.
 
-After you move to a newer rules_dx, the files in `third_party/rules_dx/` can be out of date, and then Bazel can't build dx in your workspace. Run `dx generate --apply`. The shim builds dx from the rules_dx source in its own cache and uses it to rewrite those files. The first time takes a few minutes. This also works for `init --apply` and `upgrade --apply`, but not for `bazel run @rules_dx//dx/launch:dx`.
+After you move to a newer rules_dx, the files in `third_party/rules_dx/` can be out of date, and then Bazel can't build dx in your workspace. Run `dx generate --apply`. The shim builds dx from the rules_dx source in its own cache and uses it to rewrite those files. The first time takes a few minutes. This also works for `init --apply` and `upgrade --apply`, but not for `bazel run @rules_dx//dx/launch:dx`. A newer rules_dx can also need a newer Bazel. When `.bazelversion` holds an older `-dx` release, any command that refreshes `.dx/` moves it forward and says so.
 
 `dx shim version` prints the shim's version. `dx shim where` shows which dx would run and whether it is cached, without downloading. `dx status` warns on `shim` if you run dx without it.
 

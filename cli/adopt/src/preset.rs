@@ -5,7 +5,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use dx_atomic_fs::write_atomic;
-use dx_preset::PresetError;
+use dx_preset::{PRESET_BAZEL_PIN, PresetError};
 use dx_process_core::capture::git_ignores_in_workspace;
 
 use crate::Ownership;
@@ -17,9 +17,12 @@ use crate::preset_fragment::{
     ImportState, PRESET_FILE, import_line, import_state, owned_collisions_in_content,
     prepend_import, render,
 };
-use crate::scaffold::{Applied, scaffold_dest_within_root, with_header, write_target};
+use crate::scaffold::{
+    Applied, is_older_dx_bazel_pin, scaffold_dest_within_root, with_header, write_target,
+};
 use crate::status::old_pin_note;
 
+const BAZEL_PIN: &str = ".bazelversion";
 pub const BAZELRC: &str = ".bazelrc";
 
 pub const GITIGNORE: &str = ".gitignore";
@@ -249,7 +252,7 @@ pub fn write_preset(
     let state = inspect_preset(root)?;
     notes.extend(state.notes());
     if state.will_import() {
-        let pin = read_if_exists(root, ".bazelversion")?.unwrap_or_default();
+        let pin = read_if_exists(root, BAZEL_PIN)?.unwrap_or_default();
         notes.extend(old_pin_note(&pin));
         let registry = (!sets_registry(root)?).then_some(dx_rc::CENTRAL_REGISTRY_LINE);
         let mut text = prepend_import(&state.rc_text, registry);
@@ -264,6 +267,23 @@ pub fn write_preset(
         applied.wrote.push(GITIGNORE.to_owned());
     }
     Ok(())
+}
+
+#[inline]
+pub fn move_older_bazel_pin(root: &Path) -> Result<Option<(String, &'static str)>, AdoptError> {
+    let Some(text) = read_if_exists(root, BAZEL_PIN)? else {
+        return Ok(None);
+    };
+    let old = text.trim_start().lines().next().unwrap_or_default().trim_end();
+    if !is_older_dx_bazel_pin(old) {
+        return Ok(None);
+    }
+    drop(write(
+        root,
+        BAZEL_PIN,
+        &text.replacen(old, PRESET_BAZEL_PIN, 1),
+    )?);
+    Ok(Some((old.to_owned(), PRESET_BAZEL_PIN)))
 }
 
 #[must_use]
@@ -665,6 +685,29 @@ mod tests {
                 .lines()
                 .count(),
             IGNORE_LINES.len() + 1
+        );
+    }
+
+    #[test]
+    fn only_an_older_dx_bazel_pin_moves_and_the_rest_of_the_file_stays() {
+        let scratch = tempdir("dx-preset-pin-");
+        let root = scratch.path();
+        let pin = root.join(BAZEL_PIN);
+        assert_eq!(move_older_bazel_pin(root).expect("no pin"), None);
+        let older = PRESET_BAZEL_PIN.replace(dx_preset::PRESET_BAZEL_VERSION, "0.0.1");
+        for kept in [PRESET_BAZEL_PIN, dx_preset::PRESET_BAZEL_VERSION, ""] {
+            fs::write(&pin, format!("{kept}\n")).expect("pin");
+            assert_eq!(move_older_bazel_pin(root).expect("kept"), None, "{kept}");
+            assert_eq!(fs::read_to_string(&pin).expect("read"), format!("{kept}\n"));
+        }
+        fs::write(&pin, format!("{older}\r\nnext\n")).expect("pin");
+        assert_eq!(
+            move_older_bazel_pin(root).expect("moved"),
+            Some((older, PRESET_BAZEL_PIN))
+        );
+        assert_eq!(
+            fs::read_to_string(&pin).expect("read"),
+            format!("{PRESET_BAZEL_PIN}\r\nnext\n")
         );
     }
 }

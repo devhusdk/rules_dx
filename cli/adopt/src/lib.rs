@@ -75,8 +75,8 @@ pub use pnpm_locks::{
 };
 pub use preflight::{Finding, Preflight, preflight, render_plan_text};
 pub use preset::{
-    PresetDrift, PresetState, inspect_preset, preflight_preset, preset_drift, preset_files,
-    preset_paths, write_preset,
+    PresetDrift, PresetState, inspect_preset, move_older_bazel_pin, preflight_preset, preset_drift,
+    preset_files, preset_paths, write_preset,
 };
 pub use scaffold::{
     Applied, CONSUMER_WORKFLOW_PIN, CiProvider, FileKind, GITHUB_SETTINGS_STEPS, guessed_branch,

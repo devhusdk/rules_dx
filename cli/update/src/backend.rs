@@ -624,6 +624,25 @@ fn configured_pnpm_argv(
     Ok(pnpm_run_argv(head, offline, &dir, ignore, command))
 }
 
+#[inline]
+pub fn npm_repeer(
+    workspace: &Path,
+    head: &dx_process::BazelHead,
+    set: &ResolvedSet,
+) -> Result<Vec<Run>, BackendError> {
+    ["false", "true"]
+        .iter()
+        .map(|auto| {
+            let flag = format!("--config.auto-install-peers={auto}");
+            let command = strings(&["install", "--lockfile-only", &flag]);
+            Ok(Run {
+                argv: configured_pnpm_argv(workspace, head, set, false, &command)?,
+                env: npm_env(),
+            })
+        })
+        .collect()
+}
+
 #[must_use]
 #[inline]
 pub fn pnpm_label() -> String {

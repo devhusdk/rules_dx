@@ -13,6 +13,7 @@ var npmLockFile = LockName("npm")
 
 type npmManifest struct {
 	packages map[string]bool
+	tools    map[string]bool
 	dir      string
 }
 
@@ -39,7 +40,10 @@ func parseNpmManifest(content []byte, _ string) (externalManifest, error) {
 	if err := json.Unmarshal(content, &pkg); err != nil {
 		return nil, err
 	}
-	m := &npmManifest{packages: map[string]bool{}}
+	m := &npmManifest{packages: map[string]bool{}, tools: map[string]bool{}}
+	for name := range pkg.DevDependencies {
+		m.tools[name] = true
+	}
 	for _, deps := range []map[string]json.RawMessage{pkg.Dependencies, pkg.DevDependencies, pkg.OptionalDependencies, pkg.PeerDependencies} {
 		for name := range deps {
 			m.packages[name] = true

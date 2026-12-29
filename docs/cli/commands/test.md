@@ -41,6 +41,7 @@ With no scope, dx tests `//...`. See [Scope defaults](scope-defaults.md).
 
 - A file runs the tests in its package, not tests elsewhere that depend on it. `--plan-only` shows what would run.
 - A test tagged `manual` runs for a file only when the test itself uses the file.
+- A target that doesn't build doesn't stop the run: the other tests still run, and `dx test` exits non-zero. To stop at the first build error, pass `-- --nokeep_going`.
 - Only the tests and what they need are built. To build everything in the scope, pass `-- --nobuild_tests_only`.
 - Tests that don't fit the platform are [skipped](build.md#skipped-targets).
 

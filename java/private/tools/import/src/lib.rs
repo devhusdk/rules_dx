@@ -16,6 +16,7 @@ use dx_lock::{Error, RESOLVER_TIMEOUT, Scratch};
 pub use gradle::Gradle;
 use projects::Output;
 pub use sbt::Sbt;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -109,6 +110,13 @@ pub fn run_process(args: &[String]) -> i32 {
         ],
         args,
         |[wrapper_jar, wrapper_properties, java, jar, launcher], rest| {
+            let java = match dx_lock::real_path(&java) {
+                Ok(java) => java,
+                Err(error) => {
+                    writeln!(io::stderr().lock(), "java_import: {error}").unwrap_or_default();
+                    return 1;
+                }
+            };
             dx_import::run_process("java_import", rest, |request| {
                 let project_java = builds::project_java(java.clone());
                 let tools = Tools {

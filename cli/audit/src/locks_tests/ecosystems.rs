@@ -435,6 +435,20 @@ fn julia_manifest_lists_packages_and_skips_stdlibs() {
 }
 
 #[test]
+fn a_composer_package_carries_the_license_its_lock_declares() {
+    let text = r#"{"packages":[{"name":"a/one","version":"1.0","license":["MIT"]},{"name":"b/two","version":"1.0","license":["GPL-2.0-only","GPL-3.0-only"]},{"name":"c/none","version":"1.0"}]}"#;
+    let packages = parse_composer_lock(text).expect("parses");
+    let found: Vec<_> = packages
+        .iter()
+        .map(|package| package.license.as_deref())
+        .collect();
+    assert_eq!(
+        found,
+        [Some("MIT"), Some("(GPL-2.0-only) OR (GPL-3.0-only)"), None]
+    );
+}
+
+#[test]
 fn composer_lock_lists_both_arrays_and_their_branches() {
     let text = r#"{"packages":[{"name":"b/two","version":"v1.2.0"},{"name":"a/one","version":"2.0.0"},{"name":"c/br","version":"dev-main"}],"packages-dev":[{"name":"d/dev","version":"v0.5.1"}]}"#;
     let packages = parse_composer_lock(text).expect("parses");

@@ -111,3 +111,15 @@ fn no_user_name_means_no_default_user_roots() {
         Some(&user_default("/xdg/bazel"))
     );
 }
+
+#[test]
+fn an_unset_user_name_comes_from_the_passwd_entry_for_home() {
+    let machine = Machine::local().file(
+        "/etc/passwd",
+        "other:x:1:1::/home/other:/bin/sh\nme:x:2:2::/home/u:/bin/sh\n",
+    );
+    assert_eq!(
+        repo_caches(&machine, &[]).first(),
+        Some(&user_default("/xdg/bazel"))
+    );
+}

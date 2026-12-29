@@ -4,6 +4,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
 load("@rules_dx//core:dependency_set.bzl", "dx_dependency_set")
 load("@rules_dx//core/tests:thin_compare.bzl", "thin_compare_rust_tests", "thin_compare_subject")
 load("@rules_dx//deploy:defs.bzl", "archive_deploy")
+load("@rules_dx//python:defs.bzl", "python_test")
 load("@rules_dx//rust:defs.bzl", "rust_bench", "rust_binary", "rust_library", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test")
 load("@rules_dx//rust/private:probe.bzl", "dx_wrapper_cc_subject", "dx_wrapper_subject")
 load("@rules_dx//rust/tests:defs_tests.bzl", "rust_default_crate_name_tests", "rust_lints_forward_tests", "rust_native_coverage_tests", "rust_package_name_tests", "rust_shard_runner_tests", "rust_wrapper_conformance_tests")
@@ -77,6 +78,30 @@ rust_shared_library(
     allow_unsafe_code = True,
     crate_name = "hello_cdylib",
     crate_root = "src/cdylib.rs",
+)
+
+python_test(
+    name = "test_cdylib_load",
+    size = "small",
+    srcs = ["test_cdylib_load.py"],
+    data = [
+        "Cargo.toml",
+        "src/bench.rs",
+        "src/cdylib.rs",
+        "src/default_bin.rs",
+        "src/default_lib.rs",
+        "src/default_test.rs",
+        "src/derive.rs",
+        "src/lib.rs",
+        "src/main.rs",
+        "src/sharded_test.rs",
+        "src/staticlib.rs",
+        ":hello_cdylib",
+    ],
+    env = {"DX_CDYLIB": "$(rootpath :hello_cdylib)"},
+    imports = ["."],
+    runner = "plain",
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 rust_shared_library(

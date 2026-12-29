@@ -104,6 +104,14 @@ fn module_of(harness: &Harness) -> dx_module_bazel::ModuleFile {
     dx_module_bazel::ModuleFile::parse(&text).unwrap_or_else(|err| panic!("{err}: {text}"))
 }
 
+fn pin_uv(harness: &mut Harness) {
+    for var in [backend::UV_BIN_VAR, backend::UV_PYTHON_VAR] {
+        let path = dx_process::PinnedVar::Path(harness.workspace.join(var));
+        let _previous = harness.pinned_tools.insert(var.to_owned(), path);
+    }
+    harness.tool_version = Some(backend::UV_VERSION_LINE.to_owned());
+}
+
 mod differential;
 mod exit_and_witness;
 mod host_inputs;

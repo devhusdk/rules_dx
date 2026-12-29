@@ -55,6 +55,7 @@
 			}
 		},
 		"shared_rule_files": { "$ref": "#/$defs/strings" },
+		"bundle_rules": { "$ref": "#/$defs/strings" },
 		"unmanaged_lockfiles": {
 			"type": "object",
 			"minProperties": 1,

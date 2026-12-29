@@ -1330,9 +1330,9 @@ fn a_uv_lock_that_uv_rejects_is_reported_and_apply_locks_it_again() {
         ),
         (vec![1i32, 0i32], true, 2, false, Some("wrote uv.lock")),
         (
-            vec![2i32],
+            vec![2i32, 2i32],
             true,
-            1,
+            2,
             true,
             Some("uv.lock not checked: uv lock --check exited 2"),
         ),

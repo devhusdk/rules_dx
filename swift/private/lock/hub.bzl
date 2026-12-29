@@ -94,6 +94,21 @@ def _header_roots(target):
                 roots[path] = True
     return roots.keys()
 
+def _resource_lines(target):
+    """Returns the lines of the resource attrs of a Swift target."""
+    processed = target.get("resources", [])
+    copied = target.get("copied_resources", [])
+    if not processed and not copied:
+        return []
+    patterns = [pattern for path in copied for pattern in [path, path + "/**"]]
+    value = list_literal(processed)
+    if copied:
+        value = "%s + glob(%s, allow_empty = True)" % (value, list_literal(patterns))
+    lines = ["    resources = %s," % value]
+    if copied:
+        lines.append("    copied_resources = %s," % list_literal(copied))
+    return lines
+
 def build_file(package):
     """Returns the BUILD file text of a decoded lock package."""
     extra = package["extra"]
@@ -175,6 +190,7 @@ def build_file(package):
             "    srcs = %s," % list_literal(target["srcs"]),
             "    deps = %s," % list_literal(deps),
             "    settings = %s," % json.encode({key: target[key] for key in _SWIFT_SETTINGS if key in target}),
+        ] + _resource_lines(target) + [
             '    visibility = ["//visibility:public"],',
             ")",
             "",

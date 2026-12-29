@@ -37,7 +37,6 @@ pub enum Tool {
     JvmConvert,
     LspCheck,
     LuaExtract,
-    MsvcLib,
     NpmPacker,
     OapiCodegen,
     OcamlCcDriver,
@@ -87,7 +86,6 @@ const TOOLS: Table = &[
     ("cl", Tool::OcamlCcDriver, WINDOWS),
     ("link", Tool::OcamlCcDriver, WINDOWS),
     ("ml64", Tool::OcamlCcDriver, WINDOWS),
-    ("msvc_lib", Tool::MsvcLib, ALL),
     ("ghc", Tool::GhcMusl, ALL),
     ("ghc-iserv", Tool::GhcMusl, ALL),
     ("ghc-iserv-dyn", Tool::GhcMusl, ALL),
@@ -195,10 +193,6 @@ mod tests {
                 Some(Tool::OcamlCcDriver)
             );
             assert_eq!(
-                tool_for(*os, OsStr::new("x/bin/msvc_lib.exe")),
-                Some(Tool::MsvcLib)
-            );
-            assert_eq!(
                 tool_for(*os, OsStr::new("x/sys_cc/dx-ocaml-compile")),
                 Some(Tool::OcamlCcDriver)
             );
@@ -252,7 +246,7 @@ mod tests {
                 "dx.exe",
                 "/usr/local/bin/dx",
                 "",
-                "msvc_library",
+                "msvc_lib",
                 "quality",
                 "conda-ocaml",
                 "conda-ocaml-strip",

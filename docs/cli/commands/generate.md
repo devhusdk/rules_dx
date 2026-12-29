@@ -184,7 +184,7 @@ dx does not find names built with `{{ }}`, collections only named in inventory, 
 Add the package to your manifest, such as `Cargo.toml`, `pyproject.toml` or `package.json`, and run `dx generate --apply` (or use [`dx add`](add.md)). It updates the locks and writes the `<set>.license`, `<set>.security` and `<set>.update` targets of each [dependency set](dependency-sets.md).
 
 - A lock step that can't run on your platform is skipped with a `not written` note.
-- A lock with merge conflict markers fails the step and names the file and line. Resolve it and run again.
+- A lock with merge conflict markers fails the step and names the file and line. Don't edit it by hand. Resolve the manifests, take either side of the lock (for example `git checkout --theirs Cargo.lock`), and run `dx generate --apply`. It re-locks `Cargo.lock`, `uv.lock` and `pnpm-lock.yaml` from your manifests.
 - A `pubspec.lock` or `maven_install.json` written by another tool counts as stale until one `--apply`.
 
 For a manifest at the root, `--apply` can write the first lock and add the hub to `MODULE.bazel`:

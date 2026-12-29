@@ -51,11 +51,6 @@ python_test(
     imports = ["."],
     main = "test_image_layers.py",
     runner = "plain",
-    # Why: py_image_layer builds gawk for the host, and gawk does not compile with clang-cl.
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
     deps = [":packaged"],
 )
 

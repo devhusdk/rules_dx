@@ -17,6 +17,14 @@ qt_rust_library(
     deps = ["//qt/tests/fixtures/qt_rust/ledger"],
 )
 
+filegroup(
+    name = "model_rust_lint_results",
+    testonly = True,
+    srcs = [":model_rust.lint"],
+    output_group = "dx_results",
+    visibility = ["//qt/tests:__pkg__"],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

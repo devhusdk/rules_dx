@@ -27,5 +27,5 @@ fn hangs() {
     let part = path.with_extension("part");
     fs::write(&part, process::id().to_string()).expect("write the pid");
     fs::rename(&part, &path).expect("publish the pid");
-    sleep(Duration::from_secs(90));
+    sleep(Duration::MAX);
 }

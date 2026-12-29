@@ -45,7 +45,7 @@ notifies_watchers(_Config) ->
     ok = kv_store:run({put, <<"pears">>, 5}),
     receive
         {kv_event, Event} -> ?assertEqual({put, <<"pears">>, 5}, Event)
-    after 5000 -> ct:fail("no kv_event")
+    after test_limit() -> ct:fail("no kv_event")
     end.
 
 restarts_after_crash(_Config) ->
@@ -54,7 +54,7 @@ restarts_after_crash(_Config) ->
     exit(Before, kill),
     receive
         {'DOWN', Ref, process, Before, Reason} -> ?assertEqual(killed, Reason)
-    after 5000 -> ct:fail("kv_store_server did not stop")
+    after test_limit() -> ct:fail("kv_store_server did not stop")
     end,
     After = wait_for_restart(Before),
     ?assertNotEqual(Before, After),
@@ -71,3 +71,6 @@ wait_for_restart(Old) ->
             timer:sleep(20),
             wait_for_restart(Old)
     end.
+
+test_limit() ->
+    (list_to_integer(os:getenv("TEST_TIMEOUT")) - 5) * 1000.

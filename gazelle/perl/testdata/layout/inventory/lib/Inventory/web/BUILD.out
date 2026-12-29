@@ -12,3 +12,16 @@ starlark_library(
     srcs = ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )
+
+filegroup(
+    name = "runtime_data",
+    srcs = glob(
+        ["**"],
+        allow_empty = True,
+        exclude = [
+            "**/*.t",
+            "BUILD.bazel",
+        ],
+    ),
+    visibility = ["//visibility:public"],
+)

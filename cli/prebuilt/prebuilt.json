@@ -147,9 +147,12 @@
 			}
 		},
 		"maven_resolver": {
-			"release": "prebuilt-maven_resolver-f8ff7406c5ed",
+			"fingerprint": {
+				"any": "e6c22098c3ba1a19f1dada06f3628bd70b10306487069c12be351aad866d3d67"
+			},
+			"release": "prebuilt-maven_resolver-ba5ae3f79221",
 			"sha256": {
-				"any": "666ed1cb7bb8d0fe62e28fea625e959d34997948652330ab9d6d89f6bb114e28"
+				"any": "d00100e8872030b13c4da997471475662a5925f7f056282589a7f8b417f018d6"
 			}
 		},
 		"nixfmt": {

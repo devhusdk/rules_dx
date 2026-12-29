@@ -55,6 +55,7 @@ type ClassLangSpec struct {
 	Resources      bool
 	MavenLayout    bool
 	Processors     bool
+	SourcePlugins  func(imports []string) []string
 	PluginKind     string
 }
 
@@ -225,7 +226,13 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 						}
 					}
 					if s.Processors && len(r.AttrStrings("srcs")) > 0 {
-						addProcessorPlugins(args, r, tests != nil && r.Kind() == tests.Kind)
+						var fromSources []string
+						if s.SourcePlugins != nil {
+							for _, source := range readParsed(args, r.AttrStrings("srcs"), parseFile) {
+								fromSources = UnionStrings(fromSources, s.SourcePlugins(source.Imports))
+							}
+						}
+						addPlugins(args, r, tests != nil && r.Kind() == tests.Kind, fromSources)
 					}
 					if s.Resources && r.Kind() != s.MainRule {
 						setResources(args, r, args.Rel)

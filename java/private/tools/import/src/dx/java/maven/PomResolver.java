@@ -61,17 +61,6 @@ final class PomResolver implements ModelResolver {
         "no repository has the pom of " + name, group, artifact, version);
   }
 
-  private static UnresolvableModelException unreadable(
-      final String group, final String artifact, final String version, final IOException error) {
-    final String name = String.join(":", group, artifact, version);
-    return new UnresolvableModelException(
-        "could not read the pom of " + name + ": " + error.getMessage(),
-        group,
-        artifact,
-        version,
-        error);
-  }
-
   @Override
   public FileModelSource resolveModel(final Parent parent) throws UnresolvableModelException {
     return resolveModel(parent.getGroupId(), parent.getArtifactId(), parent.getVersion());
@@ -101,5 +90,16 @@ final class PomResolver implements ModelResolver {
   @Override
   public ModelResolver newCopy() {
     return new PomResolver(files, repositories, urls, unfetched);
+  }
+
+  private static UnresolvableModelException unreadable(
+      final String group, final String artifact, final String version, final IOException error) {
+    final String name = String.join(":", group, artifact, version);
+    return new UnresolvableModelException(
+        "could not read the pom of " + name + ": " + error.getMessage(),
+        group,
+        artifact,
+        version,
+        error);
   }
 }

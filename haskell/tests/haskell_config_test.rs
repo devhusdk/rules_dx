@@ -66,6 +66,18 @@ mod tests {
             "monomorphism-restriction",
             "fires wherever the monomorphism restriction applies, so the rule is incorrect for code that relies on it",
         ),
+        (
+            "missing-import-lists",
+            "rejects a plain import, the usual way to import hspec, a house style",
+        ),
+        (
+            "missing-deriving-strategies",
+            "rejects a plain deriving clause, a house style",
+        ),
+        (
+            "operator-whitespace",
+            "rejects operators written without spaces, a house style",
+        ),
     ];
 
     const EXCLUDED_EXECUTABLE_WARNING: &str = "missing-export-lists";

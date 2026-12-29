@@ -4,7 +4,7 @@ use std::path::Path;
 
 use super::rule_graph::{fetch_missing, launcher_head, unfetched};
 use super::{QueryFailure, QueryResult, QueryRunner, ResolveError, parse_owners};
-use std::io::Write;
+use std::io::{self, Write};
 
 #[must_use]
 #[inline]
@@ -109,6 +109,19 @@ fn run_partial(
         result = ResolveError::run_partial(runner, argv, workspace, label)?;
     }
     Ok(result)
+}
+
+/// Runs a query argv with its expression read from a file, so it has no length limit.
+pub fn run_with_query_file(
+    mut argv: Vec<String>,
+    expression: &str,
+    workspace: &Path,
+    runner: &dyn QueryRunner,
+) -> io::Result<QueryResult> {
+    let mut file = tempfile::NamedTempFile::new()?;
+    Write::write_all(&mut file, expression.as_bytes())?;
+    argv.push(query_file_option(&file));
+    runner.run_query(&argv, workspace)
 }
 
 pub(crate) fn query_file_option(file: &tempfile::NamedTempFile) -> String {

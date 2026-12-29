@@ -131,6 +131,8 @@ a warning off in a file, write why above the pragma.
 
 Targets compile with nearly every GHC warning (`-Weverything` minus the noisiest),
 and warnings fail the build. Set `warnings_as_errors = False` to allow them.
+Style warnings that `-Wall` leaves out, such as `-Wmissing-import-lists`, are off.
+Add one to `ghcopts` to turn it on.
 
 ### Run or turn off one check
 

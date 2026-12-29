@@ -1,5 +1,19 @@
 load("@rules_dx//core:defs.bzl", "json_library", "markdown_library", "starlark_library")
+load("@rules_java//java:defs.bzl", "java_import")
+load("@rules_kotlin//kotlin:core.bzl", "kt_compiler_plugin")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+java_import(
+    name = "compose_compiler_jar",
+    jars = ["@com_github_jetbrains_kotlin_git//:lib/compose-compiler-plugin_jar"],
+)
+
+kt_compiler_plugin(
+    name = "compose",
+    id = "androidx.compose.compiler.plugins.kotlin",
+    visibility = ["//visibility:public"],
+    deps = [":compose_compiler_jar"],
+)
 
 label_flag(
     name = "kotlinc_opts",

@@ -30,6 +30,9 @@ _GHCOPTS_OFF = [
     "-Wno-prepositive-qualified-module",
     "-Wno-missing-local-signatures",
     "-Wno-monomorphism-restriction",
+    "-Wno-missing-import-lists",
+    "-Wno-missing-deriving-strategies",
+    "-Wno-operator-whitespace",
 ]
 
 DEFAULT_LIBRARY_GHCOPTS = ["-Weverything"] + _GHCOPTS_OFF

@@ -880,6 +880,7 @@ single_version_override(
         "//patches/rules_jvm_external:stamp_compile_jar.patch",
         "//patches/rules_jvm_external:compile_jar_path_mapping.patch",
         "//patches/rules_jvm_external:break_dependency_cycles.patch",
+        "//patches/rules_jvm_external:index_downloaded_aar.patch",
     ],
     version = "7.2",
 )
@@ -3938,6 +3939,7 @@ npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(
     name = "dx_npm_tools",
     patches = {
+        "@prettier/plugin-php": ["//patches:prettier_plugin_php/shebang_open_tag.patch"],
         "gplint": [
             "//patches:gplint/find_rules_on_another_drive.patch",
             "//patches:gplint/lint_files_in_order.patch",

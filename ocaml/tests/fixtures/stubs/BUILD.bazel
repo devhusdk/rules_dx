@@ -100,7 +100,7 @@ ocaml_module(
     testonly = True,
     src = "doubled.ml",
     target_compatible_with = CC_DEPS_COMPATIBLE_WITH,
-    deps = [] + ["//ocaml/tests/fixtures/stubs/doubled:doubled_shared"],
+    deps = ["//ocaml/tests/fixtures/stubs/doubled:doubled_shared"],
 )
 
 ocaml_signature(

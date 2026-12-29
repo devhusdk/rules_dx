@@ -482,6 +482,7 @@ runtime = [\"a-lib\", \"part\"]
 dependencies {
     kotlinCompilerPluginClasspathMain 'org.jetbrains.kotlin:kotlin-scripting-compiler-embeddable:2.2.0'
     kotlinCompilerPluginClasspathMain 'org.jetbrains.kotlin:kotlin-serialization-compiler-plugin-embeddable:2.2.0'
+    kotlinCompilerPluginClasspathMain 'org.jetbrains.kotlin:kotlin-compose-compiler-plugin-embeddable:2.2.0'
 }
 class Options {
     Object jvmTarget

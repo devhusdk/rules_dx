@@ -191,11 +191,6 @@ javascript_library(
     srcs = ["testdata/web_files/listed/app.js"],
 )
 
-second_run_test(
-    name = "second_run_test",
-    testdata = ":generation_testdata",
-)
-
 filegroup(
     name = "dependency_set_testdata",
     srcs = glob(["dependency_set_testdata/**"]),

@@ -35,7 +35,7 @@ pub use env_inputs::{
 };
 pub use fakes::{
     closed_port_url, fake_generate_bazel_path, hermetic_env, hermetic_tool, hermetic_vars,
-    path_prepended, path_value, path_with_system_tools, pinned_vars, script_command, script_shell, shim_script, sidecar_named, sidecar_reply, sidecar_tool, stub_tool,
+    path_prepended, path_value, path_with_system_tools, pinned_vars, script_command, script_path, script_shell, shim_script, sidecar_named, sidecar_reply, sidecar_tool, stub_tool,
 };
 pub use files::{
     Staged, cached_tree, canonical_tempdir, copy_executable, copy_test_logs, empty_git_repo,

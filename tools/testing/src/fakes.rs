@@ -89,6 +89,18 @@ pub fn script_command(fakes: &Path) -> Command {
     command
 }
 
+#[must_use]
+#[inline]
+pub fn script_path(path: &Path) -> String {
+    let text = path.display().to_string();
+    #[cfg(windows)]
+    let text = match text.replace('\\', "/").split_once(":/") {
+        Some((drive, rest)) => format!("/{}/{rest}", drive.to_ascii_lowercase()),
+        None => text.replace('\\', "/"),
+    };
+    text
+}
+
 #[track_caller]
 #[inline]
 pub fn shim_script(path: &Path, program: &Path, windows_flags: &str) {

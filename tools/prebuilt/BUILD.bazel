@@ -8,6 +8,7 @@ load("//core:platform_key.bzl", "only_on")
 load("//ruby/private:portable.bzl", "LINUX_ARCHIVES")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/testing:script_shell.bzl", "SCRIPT_SHELL_DATA", "SCRIPT_SHELL_ENV")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load(":pin_tests.bzl", "prebuilt_pin_tests")
 load(":recipe.bzl", "ARCHIVE_BUILDS", "prebuilt_recipes")
@@ -186,9 +187,8 @@ write_file(
 rust_test(
     name = "landing_test",
     srcs = ["tests/landing_test.rs"],
-    data = ["landing.sh"],
-    env = {"DX_LANDING": "$(rootpath landing.sh)"},
-    target_compatible_with = ["@platforms//os:linux"],
+    data = ["landing.sh"] + SCRIPT_SHELL_DATA,
+    env = {"DX_LANDING": "$(rootpath landing.sh)"} | SCRIPT_SHELL_ENV,
     deps = [
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
@@ -203,12 +203,13 @@ rust_test(
         "release_repo.sh",
         "resolve.sh",
         "//cli/prebuilt:prebuilt.json",
-    ],
+        "@jq_toolchains//:resolved_toolchain",
+    ] + SCRIPT_SHELL_DATA,
     env = {
+        "DX_JQ": "$(rootpath @jq_toolchains//:resolved_toolchain)",
         "DX_PREBUILT_PINS": "$(rootpath //cli/prebuilt:prebuilt.json)",
         "DX_RESOLVE": "$(rootpath resolve.sh)",
-    },
-    target_compatible_with = ["@platforms//os:linux"],
+    } | SCRIPT_SHELL_ENV,
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",

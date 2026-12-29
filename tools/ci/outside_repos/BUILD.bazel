@@ -2,6 +2,7 @@ load("@dx_crates//ci_outside_repos:data.bzl", "all_crate_deps")
 load("@rules_dx//core:defs.bzl", "json_library", "shell_binary", "shell_library", "starlark_library", "toml_library")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/testing:script_shell.bzl", "SCRIPT_SHELL_DATA", "SCRIPT_SHELL_ENV")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
@@ -73,12 +74,11 @@ rust_test(
     data = [
         "bundle.sh",
         "run.sh",
-    ],
+    ] + SCRIPT_SHELL_DATA,
     env = {
         "DX_BUNDLE_SH": "$(rootpath bundle.sh)",
         "DX_RUN_SH": "$(rootpath run.sh)",
-    },
-    target_compatible_with = ["@platforms//os:linux"],
+    } | SCRIPT_SHELL_ENV,
     deps = ["//tools/testing:dx_testing"],
 )
 

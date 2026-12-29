@@ -12,7 +12,7 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ruby/private:load_path.bzl", "ruby_load_path_toolchain")
 load("//ruby/private/coverage:pins.bzl", "RUBY_BENCH_GEMS", "RUBY_BENCH_REPOSITORY", "RUBY_COVERAGE_GEMS", "RUBY_FUZZ_REPOSITORY", "gem_dir")
 load("//ruby/private/fuzz:entry.bzl", "ruby_fuzz_entry")
-load("//ruby/private/quality:checks.bzl", "RUBY_CHECKS", "RUBY_SOURCE_SPECS")
+load("//ruby/private/quality:checks.bzl", "RUBY_CHECKS", "RUBY_PROGRAM_SPECS", "RUBY_SOURCE_SPECS")
 load("//tools/docs/ruby:aspect.bzl", "RUBY_DOCS_ATTRS", "ruby_library_docs")
 
 visibility(["//ruby", "//ruby/tests"])
@@ -49,8 +49,16 @@ def _ruby_run_environment(upstream, environment = {}):
 def _ruby_binary_environment(_ctx, upstream):
     return [_ruby_run_environment(upstream)]
 
+def _validate_program(ctx):
+    for src in ctx.attr.srcs:
+        files = src[DefaultInfo].files.to_list()
+        if not [f for f in files if not f.extension or "." + f.extension in _DX_RUBY_SOURCE_EXTS]:
+            fail("{}: {} is not a Ruby program; list files that end in {} or have no extension.".format(ctx.label, src.label, ", ".join(_DX_RUBY_SOURCE_EXTS)))
+
+_RUBY_PROGRAM = dx_language_spec(what = "ruby_*", quality_specs = RUBY_PROGRAM_SPECS, allow_files = True, validate = _validate_program)
+
 _ruby_forward_binary = dx_executable_forward_rule(
-    _RUBY,
+    _RUBY_PROGRAM,
     "executable",
     dx_forward_spec(
         upstream_providers = [[RubyFilesInfo]],
@@ -154,10 +162,20 @@ def _with_load_path(name, srcs, kwargs):
     )
     return dict(kwargs, ruby = name + "_upstream_ruby")
 
+def _ruby_files(srcs):
+    """Returns srcs without the scripts that have no extension, which rb_binary only takes as data."""
+    if type(srcs) != "list":
+        return srcs
+    return [src for src in srcs if "." in str(src).rsplit("/", 1)[-1].rsplit(":", 1)[-1]]
+
 def ruby_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Minimal wrapper over rb_binary. main is name.rb, else the single src; it is linted unless it is an external label."""
     main = dx_infer_main("ruby_binary", name, main, srcs, dx_main_candidates(name, ".rb"))
-    dx_wrap_binary(name, _rb_binary, _ruby_forward_binary, srcs, checks = RUBY_CHECKS, visibility = visibility, upstream_kwargs = dict(_with_load_path(name, srcs, kwargs), main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    ruby = _ruby_files(srcs)
+    upstream = dict(_with_load_path(name, ruby, kwargs), main = main)
+    if ruby != srcs:
+        upstream["data"] = dx_list(upstream.get("data")) + [src for src in srcs if src not in ruby]
+    dx_wrap_binary(name, _rb_binary, _ruby_forward_binary, ruby, checks = RUBY_CHECKS, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def ruby_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Minimal wrapper over rb_test. main is name.rb, else the single src; set it to the RSpec bin for a *_spec.rb. It is linted unless it is an external label."""

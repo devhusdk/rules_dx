@@ -142,25 +142,31 @@ function keepBuildTreePaths(root, bin) {
 		enforce: "pre",
 		async resolveId(source, importer, options) {
 			const skipSelf = { ...options, skipSelf: true };
-			let resolved = await this.resolve(source, importer, skipSelf);
-			if (!resolved) {
-				const dir =
-					source.startsWith(".") && importer
-						? path.posix.dirname(importer)
-						: "";
-				const inBin = pathInBin(path.posix.join(dir, source));
-				if (inBin !== undefined) {
-					resolved = await this.resolve(
-						path.posix.join(bin, inBin),
-						importer,
-						skipSelf,
-					);
-				}
-			}
+			const dir =
+				source.startsWith(".") && importer
+					? path.posix.dirname(toPosix(importer))
+					: "";
+			const written = pathInBin(path.posix.join(dir, source));
+			const resolved =
+				(await this.resolve(source, importer, skipSelf)) ??
+				(written === undefined
+					? null
+					: await this.resolve(
+							path.posix.join(bin, written),
+							importer,
+							skipSelf,
+						));
 			if (!resolved || resolved.external) {
 				return resolved;
 			}
-			const [file] = resolved.id.split(/[?#]/, 1);
+			const [id] = resolved.id.split(/[?#]/, 1);
+			const file = toPosix(id);
+			const movedTo = (target) => ({
+				...resolved,
+				id:
+					(id === file ? target : path.normalize(target)) +
+					resolved.id.slice(id.length),
+			});
 			if (!path.isAbsolute(file) || file.startsWith(`${root}/`)) {
 				return resolved;
 			}
@@ -168,7 +174,7 @@ function keepBuildTreePaths(root, bin) {
 			const inCopy =
 				inBin === undefined ? undefined : path.posix.join(bin, inBin);
 			if (inCopy && fs.existsSync(inCopy)) {
-				return { ...resolved, id: inCopy + resolved.id.slice(file.length) };
+				return movedTo(inCopy);
 			}
 			const locals = pathsInBuildTree(root, file).filter((candidate) =>
 				fs.existsSync(candidate),
@@ -178,10 +184,10 @@ function keepBuildTreePaths(root, bin) {
 					this.resolve(candidate, undefined, { skipSelf: true }),
 				),
 			);
-			const local = locals.find((_, index) => targets[index]?.id === file);
-			return local
-				? { ...resolved, id: local + resolved.id.slice(file.length) }
-				: resolved;
+			const local = locals.find(
+				(_, index) => targets[index] && toPosix(targets[index].id) === file,
+			);
+			return local ? movedTo(local) : resolved;
 		},
 	};
 }

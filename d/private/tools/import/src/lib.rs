@@ -4,13 +4,32 @@ use dx_import::{Imported, Request, Unmoved, without_login};
 use dx_lock::Error;
 use dx_sdlang::Tag;
 use serde_json::{Map, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 const STATE: &str = "dub.selections.json";
 const OPTIONAL: &str = "optional";
 const SETTINGS: &[&str] = &["name", "targetType"];
-const PATHS: &[&str] = &["importPaths", "sourcePaths", "stringImportPaths"];
+const LISTS: &[&str] = &[
+    "debugVersions",
+    "dflags",
+    "importPaths",
+    "lflags",
+    "libs",
+    "sourcePaths",
+    "stringImportPaths",
+    "versions",
+];
+const DESCRIPTIVE: &[&str] = &[
+    "authors",
+    "copyright",
+    "description",
+    "homepage",
+    "license",
+    "version",
+];
+const BLOCKS: &[&str] = &["configuration", "subPackage"];
+const SUB_CONFIGURATION: &str = "subConfiguration";
 
 #[inline]
 pub fn import(request: &Request) -> Result<Imported, Error> {
@@ -41,6 +60,9 @@ fn manifest(recipes: &[(String, Vec<Tag>)]) -> Result<(String, Vec<Unmoved>), Er
         .map(|(file, tags)| {
             let mut project = Project::default();
             packages(tags, &own, &mut project);
+            if !file.contains('/') {
+                dropped(tags, &mut project);
+            }
             (file.clone(), project)
         })
         .collect();
@@ -63,12 +85,7 @@ fn manifest(recipes: &[(String, Vec<Tag>)]) -> Result<(String, Vec<Unmoved>), Er
                 let _new = recipe.insert(key.to_owned(), Value::from(*value));
             }
         }
-        for &key in PATHS {
-            let paths = named(tags, key);
-            if !paths.is_empty() {
-                let _new = recipe.insert(key.to_owned(), Value::from(paths));
-            }
-        }
+        settings(tags, &mut recipe);
     }
     let dependencies: Map<String, Value> = packages
         .into_iter()
@@ -89,6 +106,74 @@ fn manifest(recipes: &[(String, Vec<Tag>)]) -> Result<(String, Vec<Unmoved>), Er
     let text = serde_json::to_string_pretty(&recipe)
         .map_err(|error| Error::new(format!("dub.json: {error}")))?;
     Ok((format!("{text}\n"), unmoved))
+}
+
+fn settings(tags: &[Tag], recipe: &mut Map<String, Value>) {
+    let mut lists: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    for tag in tags {
+        if !LISTS.contains(&tag.name.as_str()) || tag.values.is_empty() {
+            continue;
+        }
+        let key = match tag.attributes.get("platform") {
+            Some(platform) => format!("{}-{platform}", tag.name),
+            None => tag.name.clone(),
+        };
+        lists
+            .entry(key)
+            .or_default()
+            .extend(tag.values.iter().map(String::as_str));
+    }
+    for (key, values) in lists {
+        let _new = recipe.insert(key, Value::from(values));
+    }
+    let picked: Map<String, Value> = tags
+        .iter()
+        .filter_map(sub_configuration)
+        .map(|(package, pick)| (package.to_owned(), Value::from(pick)))
+        .collect();
+    if !picked.is_empty() {
+        let _new = recipe.insert("subConfigurations".to_owned(), Value::from(picked));
+    }
+}
+
+fn sub_configuration(tag: &Tag) -> Option<(&str, &str)> {
+    match tag.values.as_slice() {
+        [package, pick]
+            if tag.name == SUB_CONFIGURATION && !tag.attributes.contains_key("platform") =>
+        {
+            Some((package, pick))
+        }
+        _ => None,
+    }
+}
+
+fn dropped(tags: &[Tag], project: &mut Project) {
+    for tag in tags {
+        let name = tag.name.as_str();
+        let kept = if BLOCKS.contains(&name) {
+            tag.children
+                .iter()
+                .all(|child| matches!(child.name.as_str(), "dependency" | "name"))
+        } else {
+            name == "dependency"
+                || SETTINGS.contains(&name)
+                || LISTS.contains(&name)
+                || DESCRIPTIVE.contains(&name)
+                || sub_configuration(tag).is_some()
+        };
+        if !kept {
+            let mut what = name.to_owned();
+            for value in &tag.values {
+                what.push(' ');
+                what.push_str(value);
+            }
+            project.unmoved.push(Left {
+                line: Some(tag.line),
+                next: "add it to dub.json".to_owned(),
+                what,
+            });
+        }
+    }
 }
 
 fn named<'tags>(tags: &'tags [Tag], key: &str) -> Vec<&'tags str> {

@@ -24,12 +24,12 @@ import (
 const jestManifest = "{\"devDependencies\": {\"jest-cli\": \"29.7.0\", \"jest-junit\": \"16.0.0\"}}\n"
 
 func TestGenerateSourceOnlyPackage(t *testing.T) {
-	regular := []string{"demo.js", "helper.jsx", "helper_test.mjs", "notes.txt", "widget.d.ts"}
+	regular := []string{"demo.js", "helper.jsx", "helper.test.mjs", "notes.txt", "widget.d.ts"}
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"package.json":             jestManifest,
 		"pkg/demo/demo.js":         "import helper from \"./helper.jsx\";\nimport fs from \"fs\";\n",
 		"pkg/demo/helper.jsx":      "export const suffix = (t) => t;\n",
-		"pkg/demo/helper_test.mjs": "import helper from \"./helper.jsx\";\n",
+		"pkg/demo/helper.test.mjs": "import helper from \"./helper.jsx\";\n",
 		"pkg/demo/notes.txt":       "not a source\n",
 		"pkg/demo/widget.d.ts":     "export declare const x: number;\n",
 	}, regular)
@@ -55,7 +55,7 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 		t.Errorf("helper srcs = %q", got)
 	}
 	test := result.Gen[testIdx]
-	if got := strings.Join(test.AttrStrings("srcs"), ","); got != "helper_test.mjs" {
+	if got := strings.Join(test.AttrStrings("srcs"), ","); got != "helper.test.mjs" {
 		t.Errorf("test srcs = %q", got)
 	}
 	if test.Attr("size") != nil {
@@ -165,13 +165,17 @@ func TestGenerateFailures(t *testing.T) {
 		files   map[string]string
 		regular []string
 		want    string
+		kept    bool
 	}{
-		{"readError", map[string]string{}, []string{"missing.js"}, "read missing.js"},
-		{"emptyName", map[string]string{"pkg/demo/---.js": "export const x = 1;\n"}, []string{"---.js"}, "empty target name"},
+		{"readError", map[string]string{}, []string{"missing.js"}, "read missing.js", false},
+		{"emptyName", map[string]string{"pkg/demo/---.js": "export const x = 1;\n"}, []string{"---.js"}, "empty target name", false},
 		{"collision", map[string]string{
 			"pkg/demo/a-b.js": "export const x = 1;\n",
 			"pkg/demo/a_b.js": "export const y = 2;\n",
-		}, []string{"a-b.js", "a_b.js"}, "claimed by a-b.js, a_b.js"},
+		}, []string{"a-b.js", "a_b.js"}, "claimed by a-b.js, a_b.js", false},
+		{"underscoreTest", map[string]string{"pkg/demo/a_test.js": "export {};\n"}, []string{"a_test.js"}, "git mv pkg/demo/a_test.js pkg/demo/a.test.js", true},
+		{"specTest", map[string]string{"pkg/demo/a.spec.mjs": "export {};\n"}, []string{"a.spec.mjs"}, "git mv pkg/demo/a.spec.mjs pkg/demo/a.test.mjs", true},
+		{"svelteRunesTest", map[string]string{"pkg/demo/a_test.svelte.js": "export {};\n"}, []string{"a_test.svelte.js"}, "git mv pkg/demo/a_test.svelte.js pkg/demo/a.svelte.test.js", true},
 	}
 	for _, tc := range cases {
 		root := t.TempDir()
@@ -185,7 +189,7 @@ func TestGenerateFailures(t *testing.T) {
 			Rel:          "pkg/demo",
 			RegularFiles: tc.regular,
 		})
-		if len(result.Gen) != 0 {
+		if !tc.kept && len(result.Gen) != 0 {
 			t.Errorf("%s: generated %d rules, want none", tc.name, len(result.Gen))
 		}
 		if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], tc.want) {
@@ -217,13 +221,13 @@ func TestGenerateFixturePathMarksTestonly(t *testing.T) {
 
 func TestGenerateSkipsTestClaimedByOtherPlainRunner(t *testing.T) {
 	root := t.TempDir()
-	fixture.Write(t, root, "pkg/demo/plain_test.js", "import { test } from \"node:test\";\ntest(\"ok\", () => {});\n")
+	fixture.Write(t, root, "pkg/demo/plain.test.js", "import { test } from \"node:test\";\ntest(\"ok\", () => {});\n")
 	l := newLang()
 	result := l.GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          filepath.Join(root, "pkg", "demo"),
 		Rel:          "pkg/demo",
-		RegularFiles: []string{"plain_test.js"},
+		RegularFiles: []string{"plain.test.js"},
 		OtherGen:     []*rule.Rule{nodeRunnerTest("plain_test")},
 	})
 	if len(l.Errors()) != 0 {
@@ -238,7 +242,7 @@ func TestGenerateSkipsTestClaimedByOtherPlainRunner(t *testing.T) {
 
 func TestGeneratePlainTestKeepsHandwrittenRunner(t *testing.T) {
 	root := t.TempDir()
-	fixture.Write(t, root, "pkg/demo/plain_test.js", "import { test } from \"node:test\";\ntest(\"ok\", () => {});\n")
+	fixture.Write(t, root, "pkg/demo/plain.test.js", "import { test } from \"node:test\";\ntest(\"ok\", () => {});\n")
 	file := rule.EmptyFile("BUILD.bazel", "pkg/demo")
 	file.Rules = append(file.Rules, nodeRunnerTest("plain_test"))
 	l := newLang()
@@ -246,7 +250,7 @@ func TestGeneratePlainTestKeepsHandwrittenRunner(t *testing.T) {
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          filepath.Join(root, "pkg", "demo"),
 		Rel:          "pkg/demo",
-		RegularFiles: []string{"plain_test.js"},
+		RegularFiles: []string{"plain.test.js"},
 		File:         file,
 	})
 	if len(l.Errors()) != 0 {
@@ -370,7 +374,7 @@ func TestResolveTestData(t *testing.T) {
 	}{"lib/a", "a", ".js"})
 	cfg := fixture.ResolverConfig(t, nil)
 	r := rule.NewRule(testKind, "app_test")
-	r.SetAttr("srcs", []string{"app_test.js"})
+	r.SetAttr("srcs", []string{"app.test.js"})
 	l.Resolve(cfg, index, nil, r, refs("lib/a/a"), label.New("", "app", "app_test"))
 	if got := strings.Join(r.AttrStrings("data"), ","); got != "//lib/a:a" && got != "//lib/a" {
 		t.Errorf("test data = %q, want //lib/a", got)
@@ -404,8 +408,8 @@ func TestGenerateEntryThinBinary(t *testing.T) {
 		"package.json":            jestManifest,
 		"pkg/demo/main.js":        "import helper from \"./helper.js\";\nconsole.log(helper);\n",
 		"pkg/demo/helper.js":      "export const helper = 1;\n",
-		"pkg/demo/helper_test.js": "import helper from \"./helper.js\";\n",
-	}, []string{"main.js", "helper.js", "helper_test.js"})
+		"pkg/demo/helper.test.js": "import helper from \"./helper.js\";\n",
+	}, []string{"main.js", "helper.js", "helper.test.js"})
 	if len(result.Gen) != len(result.Imports) {
 		t.Fatalf("generated %d rules and %d import sets, want aligned", len(result.Gen), len(result.Imports))
 	}
@@ -661,8 +665,8 @@ func TestGenerateTestPackageJSONFollowsRootManifest(t *testing.T) {
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"package.json":            "{\"type\": \"module\", \"devDependencies\": {\"jest-cli\": \"1\", \"jest-junit\": \"1\"}}\n",
 		"pkg/demo/helper.js":      "export const helper = 1;\n",
-		"pkg/demo/helper_test.js": "import { helper } from \"./helper\";\n",
-	}, []string{"helper.js", "helper_test.js"})
+		"pkg/demo/helper.test.js": "import { helper } from \"./helper\";\n",
+	}, []string{"helper.js", "helper.test.js"})
 	var test *rule.Rule
 	for _, r := range result.Gen {
 		if r.Kind() == testKind {
@@ -683,8 +687,8 @@ func TestGenerateTestESMOptionAndJestConfig(t *testing.T) {
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"package.json":             "{\"type\": \"module\", \"devDependencies\": {\"jest-cli\": \"1\", \"jest-junit\": \"1\"}}\n",
 		"pkg/demo/jest.config.cjs": "module.exports = {};\n",
-		"pkg/demo/helper_test.js":  "export {};\n",
-	}, []string{"helper_test.js", "jest.config.cjs"})
+		"pkg/demo/helper.test.js":  "export {};\n",
+	}, []string{"helper.test.js", "jest.config.cjs"})
 	var test *rule.Rule
 	for _, r := range result.Gen {
 		if r.Kind() == testKind {
@@ -706,8 +710,8 @@ func TestGenerateTestInheritsAncestorJestConfig(t *testing.T) {
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"package.json":            "{\"devDependencies\": {\"jest-cli\": \"1\", \"jest-junit\": \"1\"}}\n",
 		"jest.config.js":          "module.exports = {};\n",
-		"pkg/demo/helper_test.js": "module.exports = {};\n",
-	}, []string{"helper_test.js"})
+		"pkg/demo/helper.test.js": "module.exports = {};\n",
+	}, []string{"helper.test.js"})
 	for _, r := range result.Gen {
 		if r.Kind() == testKind {
 			if got := r.AttrString("config"); got != "//:jest_config" {
@@ -722,8 +726,8 @@ func TestGenerateTestInheritsAncestorJestConfig(t *testing.T) {
 func TestGenerateTestWithoutJestConfigOrESM(t *testing.T) {
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"package.json":            "{\"devDependencies\": {\"jest-cli\": \"1\", \"jest-junit\": \"1\"}}\n",
-		"pkg/demo/helper_test.js": "module.exports = {};\n",
-	}, []string{"helper_test.js"})
+		"pkg/demo/helper.test.js": "module.exports = {};\n",
+	}, []string{"helper.test.js"})
 	for _, r := range result.Gen {
 		if r.Kind() == testKind && (r.Attr("config") != nil || r.Attr("node_options") != nil) {
 			t.Errorf("test %s sets config %v node_options %v", r.Name(), r.AttrString("config"), r.AttrStrings("node_options"))
@@ -876,7 +880,7 @@ func nodeRunnerTest(name string) *rule.Rule {
 
 func TestGenerateKeepsNodeRunnerTestWithoutSource(t *testing.T) {
 	root := t.TempDir()
-	fixture.Write(t, root, "pkg/demo/other_test.js", "export {};\n")
+	fixture.Write(t, root, "pkg/demo/other.test.js", "export {};\n")
 	file := rule.EmptyFile("BUILD.bazel", "pkg/demo")
 	file.Rules = append(file.Rules, nodeRunnerTest("gone_test"))
 	l := newLang()
@@ -884,7 +888,7 @@ func TestGenerateKeepsNodeRunnerTestWithoutSource(t *testing.T) {
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          filepath.Join(root, "pkg", "demo"),
 		Rel:          "pkg/demo",
-		RegularFiles: []string{"other_test.js"},
+		RegularFiles: []string{"other.test.js"},
 		File:         file,
 	})
 	for _, r := range result.Empty {
@@ -954,17 +958,17 @@ func TestGenerateLinksNpmPackagesInWorkspaceMembers(t *testing.T) {
 func TestTestWithoutARunnerLeavesTheRestOfThePackage(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "package.json", "{}\n")
-	fixture.Write(t, root, "pkg/demo/helper_test.js", "export {};\n")
+	fixture.Write(t, root, "pkg/demo/helper.test.js", "export {};\n")
 	fixture.Write(t, root, "pkg/demo/helper.js", "export {};\n")
 	common.TakeSkippedFiles()
 	l := newLang()
-	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg", "demo"), Rel: "pkg/demo", RegularFiles: []string{"helper.js", "helper_test.js"}})
+	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg", "demo"), Rel: "pkg/demo", RegularFiles: []string{"helper.js", "helper.test.js"}})
 	if len(result.Gen) != 1 || result.Gen[0].Name() != "helper" {
 		t.Errorf("generated %v, want only the library", result.Gen)
 	}
 	fixture.WantErrors(t, l.Errors())
 	notices := common.TakeSkippedFiles()
-	if len(notices) != 1 || notices[0].Path != "pkg/demo/helper_test.js" || !strings.Contains(notices[0].Message, `add "jest-cli" and "jest-junit" to devDependencies in package.json`) {
+	if len(notices) != 1 || notices[0].Path != "pkg/demo/helper.test.js" || !strings.Contains(notices[0].Message, `add "jest-cli" and "jest-junit" to devDependencies in package.json`) {
 		t.Errorf("notices = %v, want the jest devDependencies remedy", notices)
 	}
 }

@@ -52,8 +52,8 @@ typescript_library(
 
 typescript_test(
     name = "client_ts_test",
-    srcs = ["client_ts_test.ts"],
-    main = "client_ts_test.js",
+    srcs = ["client_ts.test.ts"],
+    main = "client_ts.test.js",
     package_json = "//:package_json",
     runner = "node",
     tsconfig = "tsconfig.json",

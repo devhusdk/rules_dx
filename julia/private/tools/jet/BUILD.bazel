@@ -1,16 +1,25 @@
 load("@rules_dx//core:defs.bzl", "starlark_library")
-load("@rules_dx//julia:defs.bzl", "julia_binary")
+load("@rules_dx//julia:defs.bzl", "julia_binary", "julia_library")
 load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//julia/private/tools:julia_tool.bzl", "dx_julia_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+julia_library(
+    name = "DxJet",
+    srcs = ["src/DxJet.jl"],
+    cpu_target = "generic",
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
+    visibility = ["//visibility:private"],
+    deps = ["@dx_julia_tools//:JET"],
+)
 
 julia_binary(
     name = "jet_bin",
     srcs = ["jet.jl"],
     target_compatible_with = JULIA_COMPATIBLE_WITH,
     visibility = ["//visibility:private"],
-    deps = ["@dx_julia_tools//:JET"],
+    deps = [":DxJet"],
 )
 
 dx_julia_tool(

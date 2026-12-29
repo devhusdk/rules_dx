@@ -16,6 +16,8 @@ pub const BASE: &str = "https://rubygems.org";
 
 const BUNDLER: &str = "bundler";
 
+const DIRECT: &str = "gemfile";
+
 const GEM_LIMITS: dx_archive::Limits = dx_archive::Limits {
     max_entries: 1 << 16u32,
     max_entry_bytes: MEMBER_LIMIT,
@@ -88,6 +90,8 @@ struct Version(Vec<Segment>);
 #[non_exhaustive]
 pub struct Wanted {
     pub dev: bool,
+    pub groups: Vec<String>,
+    pub options: Vec<String>,
     pub requirements: Vec<Requirement>,
 }
 
@@ -648,7 +652,10 @@ impl Resolver for Ruby<'_> {
             if found.platform.is_none() {
                 builds.extend(platform_builds(&locked, name));
             }
-            let package = self.describe(name, found, &builds, known)?;
+            let mut package = self.describe(name, found, &builds, known)?;
+            if let Some(wanted) = root.get(name) {
+                drop(package.extra.insert(DIRECT.to_owned(), declaration(wanted)));
+            }
             if found.platform.is_none()
                 && let Some(archive) = package.archives.first()
             {
@@ -829,6 +836,16 @@ fn gem_extra(found: &Indexed, builds: &[(&str, Indexed)]) -> BTreeMap<String, se
     extra
 }
 
+fn declaration(wanted: &Wanted) -> serde_json::Value {
+    let mut declared = serde_json::Map::new();
+    for (key, values) in [("groups", &wanted.groups), ("options", &wanted.options)] {
+        if !values.is_empty() {
+            drop(declared.insert(key.to_owned(), values.clone().into()));
+        }
+    }
+    serde_json::Value::Object(declared)
+}
+
 fn gem_entry(gem: &Gem, failed: &dyn Fn(&str) -> Error) -> Result<Wanted, Error> {
     let mut requirements = gem
         .requirements
@@ -840,6 +857,12 @@ fn gem_entry(gem: &Gem, failed: &dyn Fn(&str) -> Error) -> Result<Wanted, Error>
         requirements.push(Requirement::parse(">= 0")?);
     }
     Ok(Wanted {
+        groups: gem.groups.clone(),
+        options: gem
+            .options
+            .iter()
+            .map(|option| option.written.clone())
+            .collect(),
         dev: gem
             .shared_groups()
             .iter()

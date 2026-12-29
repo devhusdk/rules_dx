@@ -48,12 +48,12 @@ alias(
 alias(
     name = "tool_interpreter",
     actual = select({
-        ":linux_arm64": "@dx_python_toolchains//:tool_interpreter_linux_arm64",
-        ":linux_x86_64": "@dx_python_toolchains//:tool_interpreter_linux_x86_64",
-        ":macos_arm64": "@dx_python_toolchains//:tool_interpreter_macos_arm64",
-        ":macos_x86_64": "@dx_python_toolchains//:tool_interpreter_macos_x86_64",
-        ":windows_arm64": "@dx_python_toolchains//:tool_interpreter_windows_arm64",
-        ":windows_x86_64": "@dx_python_toolchains//:tool_interpreter_windows_x86_64",
+        ":linux_arm64": "@dx_python_tools//:interpreter_linux_arm64",
+        ":linux_x86_64": "@dx_python_tools//:interpreter_linux_x86_64",
+        ":macos_arm64": "@dx_python_tools//:interpreter_macos_arm64",
+        ":macos_x86_64": "@dx_python_tools//:interpreter_macos_x86_64",
+        ":windows_arm64": "@dx_python_tools//:interpreter_windows_arm64",
+        ":windows_x86_64": "@dx_python_tools//:interpreter_windows_x86_64",
     }),
     visibility = ["//visibility:public"],
 )
@@ -61,12 +61,12 @@ alias(
 alias(
     name = "tool_interpreter_files",
     actual = select({
-        ":linux_arm64": "@dx_python_toolchains//:tool_files_linux_arm64",
-        ":linux_x86_64": "@dx_python_toolchains//:tool_files_linux_x86_64",
-        ":macos_arm64": "@dx_python_toolchains//:tool_files_macos_arm64",
-        ":macos_x86_64": "@dx_python_toolchains//:tool_files_macos_x86_64",
-        ":windows_arm64": "@dx_python_toolchains//:tool_files_windows_arm64",
-        ":windows_x86_64": "@dx_python_toolchains//:tool_files_windows_x86_64",
+        ":linux_arm64": "@dx_python_tools//:files_linux_arm64",
+        ":linux_x86_64": "@dx_python_tools//:files_linux_x86_64",
+        ":macos_arm64": "@dx_python_tools//:files_macos_arm64",
+        ":macos_x86_64": "@dx_python_tools//:files_macos_x86_64",
+        ":windows_arm64": "@dx_python_tools//:files_windows_arm64",
+        ":windows_x86_64": "@dx_python_tools//:files_windows_x86_64",
     }),
     visibility = ["//visibility:public"],
 )

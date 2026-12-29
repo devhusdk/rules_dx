@@ -477,3 +477,7 @@ func TestParsingAheadKeepsTheCrateAndItsErrors(t *testing.T) {
 		})
 	}
 }
+
+func LoadCrate(root string, read func(string) ([]byte, error), exists func(string) bool) (map[string]*FileFacts, error) {
+	return newCrateSources(read).load(root, exists)
+}

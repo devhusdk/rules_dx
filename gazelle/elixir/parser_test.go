@@ -1,6 +1,7 @@
 package elixir
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -164,3 +165,5 @@ func TestLexBalancesInterpolation(t *testing.T) {
 		t.Fatalf("ParseReferences = %v", got)
 	}
 }
+
+func ParseReferences(content []byte) []string { return slices.Sorted(maps.Keys(analyze(content).refs)) }

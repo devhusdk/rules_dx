@@ -208,6 +208,7 @@ _LLVM_RUNTIMES_PATCHES = [
     "//patches/llvm:with_cfg_no_java_rules.patch",
     "//patches/llvm:clang_cl_runtime_flags.patch",
     "//patches/llvm:wide_stdio_record.patch",
+    "//patches/llvm:prebuilt_runtimes_musl.patch",
 ]
 
 # floor: equals tested
@@ -219,6 +220,8 @@ single_version_override(
         "//patches/llvm:linux_link_pthread.patch",
         "//patches/llvm:target_system_name.patch",
         "//patches/llvm:prebuilt_runtimes_newer_glibc.patch",
+        "//patches/llvm:prebuilt_runtimes_fingerprint.patch",
+        "//patches/llvm:symbolizer_newer_glibc.patch",
         "//patches/llvm:tools_no_rules_python.patch",
         "//patches/llvm:msvc_sancov_sections.patch",
     ],
@@ -3000,6 +3003,7 @@ single_version_override(
         "//patches:rules_swift/premature_exit.patch",
         "//patches:rules_swift/macos_fuzz_runtimes.patch",
         "//patches:rules_swift/vendorless_linux_triple.patch",
+        "//patches:rules_swift/linux_tool_platform.patch",
     ],
     version = "4.5.0",
 )

@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
+load("//core/testing:providers.bzl", "DxSubjectInfo")
 load("//tools/testing:analysis_actions.bzl", "shard_argv_test")
 load(
     ":codegen.bzl",
@@ -14,6 +15,7 @@ load(
     "codegen_pair_error",
     "codegen_path_error",
     "codegen_plan_fingerprint",
+    "codegen_plan_subject",
     "codegen_record",
     "codegen_record_error",
     "codegen_replaces_error",
@@ -423,6 +425,20 @@ def codegen_plan_analysis_tests(name):
         ],
         expected_observations = EXPECTED_CODEGEN_PLAN_OBSERVATIONS,
     )
+
+def _one_plan_impl(env, target):
+    asserts.equals(env, env.ctx.attr.producers, target[DxSubjectInfo].fields["record_count"])
+
+_one_plan_test = target_test(
+    _one_plan_impl,
+    attrs = {"producers": attr.string(mandatory = True, doc = "Number of libraries that plan files.")},
+)
+
+def codegen_one_plan_test(name, libraries):
+    """Checks that dx sync can project all of these libraries together."""
+    codegen_deps_fixture(name = name + "_libraries", testonly = True, tags = ["manual"], deps = libraries)
+    codegen_plan_subject(name = name + "_plan", testonly = True, tags = ["manual"], target = ":" + name + "_libraries")
+    _one_plan_test(name = name, size = "small", producers = str(len(libraries)), target_under_test = ":" + name + "_plan")
 
 codegen_shard_argv_test = shard_argv_test("DxCodegenShard", "codegen_shard_writer", "language")
 

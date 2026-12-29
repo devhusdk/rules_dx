@@ -1,6 +1,6 @@
 use super::{Block, MODULE, blocks, hub_block, plan, plan_for_init};
 use crate::lock_hubs::tags::{string, tag};
-use crate::lock_hubs::{LockHubs, MODULE_FILE};
+use crate::lock_hubs::{LockHubs, MODULE_FILE, StaleSum};
 use dx_module_bazel::{Arg, RepoImport};
 
 const RC: (&str, &str) = (
@@ -8,6 +8,7 @@ const RC: (&str, &str) = (
     "common --experimental_isolated_extension_usages\n",
 );
 const APP: &str = "module example.com/app\n\nrequire github.com/a/b v1.0.0\n";
+const SUMS: &str = "github.com/a/b v1.0.0 h1:x\nexample.com/lib v0.0.0 h1:x\n";
 
 fn folder(binding: &str, manifest: &str, repos: &[(&str, &str)]) -> Block {
     let from_file = tag("from_file", vec![("go_mod", string(manifest))]);
@@ -30,7 +31,7 @@ fn in_app<'text>(module: &'text str, app: &'text str) -> Vec<(&'text str, &'text
         (MODULE_FILE, module),
         RC,
         ("app/go.mod", app),
-        ("app/go.sum", ""),
+        ("app/go.sum", SUMS),
         ("app/main.go", ""),
     ]
 }
@@ -252,7 +253,7 @@ fn a_go_work_is_wired_once_for_all_its_folders() {
         ("lib/lib.go", ""),
         ("tools/go.work", "go 1.24\n\nuse ./x\nuse ./y\n"),
         ("tools/x/go.mod", USES_LIB),
-        ("tools/x/go.sum", ""),
+        ("tools/x/go.sum", SUMS),
         ("tools/x/x.go", ""),
         ("tools/y/go.mod", svc),
         ("tools/y/go.sum", ""),
@@ -433,4 +434,21 @@ fn init_wires_a_folder_when_it_adds_the_preset() {
         assert_eq!(!hubs.notes.is_empty(), blocked, "{rc:?} {:?}", hubs.notes);
         assert!(!plan(&files).notes.is_empty(), "{rc:?}");
     }
+}
+
+#[test]
+fn a_require_that_go_sum_has_no_line_for_is_named() {
+    let module = "module example.com/app\n\nrequire (\n\texample.com/a v1.0.0\n\texample.com/b v1.1.0\n\texample.com/c v1.0.0\n\texample.com/d v1.0.0\n)\n\nreplace example.com/c => ./c\n\nreplace example.com/d => example.com/fork v1.2.0\n";
+    let sum = "example.com/a v1.0.0 h1:x\nexample.com/b v1.1.0/go.mod h1:x\nexample.com/fork v1.2.0 h1:x\n";
+    let current = plan(&[("go.mod", module), ("go.sum", sum)]);
+    assert_eq!(current.stale_sums, []);
+    let bumped = module.replace("example.com/b v1.1.0", "example.com/b v1.2.0");
+    assert_eq!(
+        plan(&[("go.mod", &bumped), ("go.sum", sum)]).stale_sums,
+        [StaleSum {
+            dir: String::new(),
+            module: "example.com/b".to_owned(),
+            version: "v1.2.0".to_owned(),
+        }]
+    );
 }

@@ -183,8 +183,12 @@ func mavenEscape(s string) string {
 	return s
 }
 
+func (m *mavenManifest) Conjoined(name string) bool {
+	return name == kotlinTest+".*" && len(m.packages[name]) > 0
+}
+
 func (m *mavenManifest) Lookup(repo, name string) ([]label.Label, string) {
-	if frameworks := m.packages[name]; name == kotlinTest+".*" && len(frameworks) > 0 {
+	if frameworks := m.packages[name]; m.Conjoined(name) {
 		return append(m.labels(repo, frameworks), m.labels(repo, m.packages[kotlinTest])...), ""
 	}
 	keys := append([]string{name}, JVMCandidates(name)...)

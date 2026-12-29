@@ -12,7 +12,8 @@ load(":host_swift_tests.bzl", "swift_host_descriptor_test")
 load(":hub_tests.bzl", "swift_hub_tests")
 load(":platform_config_tests.bzl", "swift_platform_config_test")
 load(":resolution_tests.bzl", "swift_resolution_tests")
-load(":transition_tests.bzl", "transition_test_suite")
+load(":shared_tool_tests.bzl", "swift_shared_tool_test")
+load(":tool_platform_tests.bzl", "swift_tool_platform_test")
 
 dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
@@ -157,7 +158,15 @@ swift_windows_repo_test(
     for cpu in [platform_name(key, "swift")]
 ]
 
-transition_test_suite(name = "transition_tests")
+swift_shared_tool_test(
+    name = "shared_tool_test",
+    size = "small",
+)
+
+swift_tool_platform_test(
+    name = "tool_platform_test",
+    size = "small",
+)
 
 test_suite(
     name = "fixture_tests",
@@ -219,7 +228,8 @@ starlark_library(
         "manifest.bzl",
         "platform_config_tests.bzl",
         "resolution_tests.bzl",
-        "transition_tests.bzl",
+        "shared_tool_tests.bzl",
+        "tool_platform_tests.bzl",
     ],
     visibility = ["//visibility:public"],
 )

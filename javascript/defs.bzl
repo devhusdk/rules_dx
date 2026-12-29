@@ -16,6 +16,7 @@ load(
     _javascript_framework_types = "javascript_framework_types",
     _javascript_next_app = "javascript_next_app",
     _javascript_types_sources = "javascript_types_sources",
+    _javascript_vite_build = "javascript_vite_build",
 )
 load(
     "//javascript/private:web.bzl",
@@ -30,6 +31,7 @@ javascript_binary = _javascript_binary
 javascript_test = _javascript_test
 javascript_bench = _javascript_bench
 javascript_fuzz_test = _javascript_fuzz_test
+javascript_vite_build = _javascript_vite_build
 javascript_web_app = _javascript_web_app
 javascript_framework_types = _javascript_framework_types
 javascript_next_app = _javascript_next_app

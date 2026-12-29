@@ -544,7 +544,7 @@ func (f *ownerFinder) resolve(name string, in *starlarkFile, top bool) ownerSymb
 		if symbol, loaded := in.loads[name]; loaded {
 			external := f.external(symbol.from)
 			switch {
-			case f.fromRulesDx(symbol.from) && symbol.from.Pkg == deployPackage:
+			case f.fromRulesDx(symbol.from) && (symbol.from.Pkg == deployPackage || bundleRules[symbol.name]):
 				return ownerSymbol{}
 			case f.fromRulesDx(symbol.from):
 				return ownerSymbol{class: ourRule, kind: symbol.name}

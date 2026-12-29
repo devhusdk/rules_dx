@@ -145,7 +145,8 @@ instead.
 
 Put each test next to the file it tests and name it `*.test.*`. `dx generate`
 fails on a test with another name, such as `*_test.*` or `*.spec.*`, and prints
-the `git mv` that renames it.
+the `git mv` that renames it. Two projects keep `*.spec.ts`: see
+[Angular](#angular) and [Vitest globals](#vitest-globals).
 
 `typescript_test` runs `jest` by default, using `//:node_modules` and
 `//:package_json` (set `node_modules` or `package_json` for another package).
@@ -165,6 +166,28 @@ in a CommonJS module`, set `"type": "module"` in the root `package.json`. Set
 `dx generate` picks the runner from the imports (`node:test`, `vitest`,
 `@jest/globals`), else from the nearest `package.json`. It also adds snapshots,
 imported assets and `tslib` (with `importHelpers`).
+
+### Angular
+
+A project made with `ng new` needs no edits for its tests. `dx generate` takes
+`*.spec.ts` as a test when the project in `angular.json` tests with
+`@angular/build:unit-test` and its runner is not `karma`. It writes
+`angular = True` on the test, which:
+
+- injects `describe`, `it` and `expect`
+- compiles components with their `templateUrl` and `styleUrl` files
+- sets up `TestBed`
+- runs in `happy-dom` if installed, else `jsdom`
+
+Only `.css` style files are applied. The test gets an empty style for `.scss`,
+`.sass` and `.less` files.
+
+### Vitest globals
+
+To use `describe`, `it` and `expect` without imports, list `vitest/globals` in
+`types` in the `tsconfig.json`, or in a config it references, such as
+`tsconfig.spec.json`. `dx generate` then takes the `*.spec.ts` files that config
+includes as tests and writes `globals = True` on them.
 
 ### Browser tests
 

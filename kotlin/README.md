@@ -10,6 +10,21 @@ The [Kotlin page](https://devhusdk.github.io/rules_dx/docs/languages/kotlin.html
 `<name>.lint` and `<name>.typecheck` are reserved (`<name>_bin.*` for
 `kotlin_fuzz_test` and `kotlin_bench`).
 
+## Opt-in markers
+
+List the markers of `@RequiresOptIn` APIs that a target may use in `opt_in`:
+
+```python
+kotlin_library(
+    name = "server",
+    srcs = ["Server.kt"],
+    opt_in = ["kotlin.contracts.ExperimentalContracts"],
+)
+```
+
+`dx generate` writes it from `optIn(...)` and `-opt-in=` in the module's `build.gradle.kts`.
+It adds markers and keeps the ones you wrote.
+
 ## Dependencies
 
 ### Internal members

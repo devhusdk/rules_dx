@@ -602,7 +602,7 @@ func TestExternalNpmWorkspaceImporters(t *testing.T) {
 
 func TestExternalNpmTypesOfParentFolders(t *testing.T) {
 	cfg, root := externalConfig(t)
-	dotFile(t, root, "package.json", `{"dependencies":{"react":"1"},"devDependencies":{"@types/react":"1","@types/semver":"1"}}`)
+	dotFile(t, root, "package.json", `{"dependencies":{"react":"1"},"devDependencies":{"@types/react":"1","@types/semver":"1","vitest":"2"}}`)
 	dotFile(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
 	dotFile(t, root, "pnpm-workspace.yaml", "packages:\n  - 'libs/*'\n")
 	dotFile(t, root, "libs/ui/package.json", `{"dependencies":{"semver":"1"},"devDependencies":{"@types/semver":"2"}}`)
@@ -623,6 +623,8 @@ func TestExternalNpmTypesOfParentFolders(t *testing.T) {
 		"@types/react":  "//:node_modules/@types/react",
 		"@types/vue":    "",
 		"react":         "",
+		"vitest":        "//:node_modules/vitest",
+		"vitest/config": "//:node_modules/vitest",
 	} {
 		if got, _ := ExternalLabels(ui, "npm", name); labelStrings(got) != want {
 			t.Errorf("%s: got %v, want %q", name, got, want)

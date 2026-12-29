@@ -23,6 +23,9 @@ type TypesStep struct {
 	Sources []string `json:"sources"`
 	Configs []string `json:"configs"`
 	Modules []string `json:"modules"`
+	Written []string `json:"written"`
+
+	TypesPackages bool `json:"types_packages"`
 }
 
 var typesSteps = func() []TypesStep {
@@ -92,6 +95,10 @@ func (p TypesProject) Covers(rel string) bool {
 	}
 	first, _, _ := strings.Cut(sub, "/")
 	return first != "" && slices.Contains(p.Step.Sources, first)
+}
+
+func (p TypesProject) Writes(rel, name string) bool {
+	return rel == p.Dir && slices.Contains(p.Step.Written, name)
 }
 
 func (p TypesProject) ConfigLabel(c *config.Config, from string) string {

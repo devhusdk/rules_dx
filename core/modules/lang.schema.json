@@ -46,7 +46,11 @@
 					"declarations": { "$ref": "#/$defs/strings" },
 					"sources": { "$ref": "#/$defs/strings" },
 					"configs": { "$ref": "#/$defs/strings" },
-					"modules": { "$ref": "#/$defs/strings" }
+					"modules": { "$ref": "#/$defs/strings" },
+					"from": { "type": "string", "minLength": 1 },
+					"references": { "$ref": "#/$defs/strings" },
+					"written": { "$ref": "#/$defs/strings" },
+					"types_packages": { "type": "boolean" }
 				}
 			}
 		},

@@ -117,15 +117,15 @@ func TestBindingImports(t *testing.T) {
 	lib.SetAttr("srcs", []string{"user-name.proto"})
 	lib.Insert(f)
 
-	binding := func(kind, attr string) *rule.Rule {
+	binding := func(kind, attr, ref string) *rule.Rule {
 		r := rule.NewRule(kind, "api_x_proto")
 		if attr == "proto" {
-			r.SetAttr("proto", ":api_proto")
+			r.SetAttr("proto", ref)
 		} else {
-			r.SetAttr(attr, []string{":api_proto"})
+			r.SetAttr(attr, []string{ref})
 		}
 		if kind == goKind {
-			r.SetAttr("proto", ":api_proto")
+			r.SetAttr("proto", ref)
 			r.SetAttr("importpath", "example.com/gen/api")
 		}
 		return r
@@ -142,12 +142,14 @@ func TestBindingImports(t *testing.T) {
 	}
 	for kind, want := range cases {
 		for _, attr := range []string{"proto", "srcs", "deps"} {
-			var got []string
-			for _, spec := range common.MustAs[*protoLang](NewLanguage()).bindingImports(c, binding(kind, attr), f) {
-				got = append(got, spec.Imp)
-			}
-			if !slices.Equal(got, want) {
-				t.Errorf("%s imports with %s = %v, want %v", kind, attr, got, want)
+			for _, ref := range []string{":api_proto", "//api:api_proto"} {
+				var got []string
+				for _, spec := range common.MustAs[*protoLang](NewLanguage()).bindingImports(c, binding(kind, attr, ref), f) {
+					got = append(got, spec.Imp)
+				}
+				if !slices.Equal(got, want) {
+					t.Errorf("%s imports with %s %s = %v, want %v", kind, attr, ref, got, want)
+				}
 			}
 		}
 	}
@@ -159,15 +161,22 @@ func TestCSharpImportsIndexProtoLibrary(t *testing.T) {
 	lib := rule.NewRule(LibraryKind, "api_proto")
 	lib.SetAttr("srcs", []string{"user.proto"})
 	lib.Insert(f)
-	cs := rule.NewRule(csKind, "api_proto_cs")
-	cs.SetAttr("proto", ":api_proto")
-	var got []string
-	for _, spec := range common.MustAs[*protoLang](NewLanguage()).csImports(c, cs, f) {
-		got = append(got, spec.Imp)
-	}
 	want := []string{"cs_proto:@repo//api:api_proto"}
-	if !slices.Equal(got, want) {
-		t.Errorf("imports = %v, want %v", got, want)
+	for _, ref := range []string{":api_proto", "//api:api_proto"} {
+		cs := rule.NewRule(csKind, "api_proto_cs")
+		cs.SetAttr("proto", ref)
+		var got []string
+		for _, spec := range common.MustAs[*protoLang](NewLanguage()).csImports(c, cs, f) {
+			got = append(got, spec.Imp)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("imports of %s = %v, want %v", ref, got, want)
+		}
+		ts := rule.NewRule(tsKind, "api_proto_ts")
+		ts.SetAttr("proto", ref)
+		if specs := tsImports(c, ts, f); len(specs) != 1 || specs[0].Imp != "api/user_pb" {
+			t.Errorf("typescript imports of %s = %v, want api/user_pb", ref, specs)
+		}
 	}
 }
 

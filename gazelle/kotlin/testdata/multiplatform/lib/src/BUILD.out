@@ -6,11 +6,14 @@ kotlin_library(
     srcs = [
         "commonMain/kotlin/platform/Greeting.kt",
         "commonMain/kotlin/platform/Platform.kt",
+        "jvmAndNativeMain/kotlin/platform/Host.kt",
         "jvmMain/kotlin/platform/Platform.jvm.kt",
+        "zlibMain/kotlin/platform/Deflater.kt",
     ],
     common_srcs = [
         "commonMain/kotlin/platform/Greeting.kt",
         "commonMain/kotlin/platform/Platform.kt",
+        "zlibMain/kotlin/platform/Deflater.kt",
     ],
     visibility = ["//visibility:public"],
 )

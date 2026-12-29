@@ -137,6 +137,7 @@ struct Planner<'plan> {
     text: String,
     tree: &'plan SourceTree,
     tree_files: OnceCell<Arc<Listing>>,
+    unread: Vec<String>,
     unwritten_locks: Vec<String>,
     unsummed: Vec<String>,
 }
@@ -346,7 +347,7 @@ impl Planner<'_> {
                 }
                 Err(error) => {
                     if reader.is_none_or(|entry| entry.binding.is_some()) {
-                        self.notes.push(format!("{manifest}: {error}; not wired"));
+                        self.unread.push(format!("{manifest}: {error}; not wired"));
                     }
                 }
             }
@@ -780,11 +781,11 @@ impl Planner<'_> {
             }
             match npm_folder_declares(self.root, &dir) {
                 Ok(true) => match self.unread_pnpm_lock(&lock)? {
-                    Some(note) => self.notes.push(note),
+                    Some(failure) => self.unread.push(failure),
                     None => dirs.push(dir),
                 },
                 Ok(false) => {}
-                Err(error) => self.notes.push(format!("{error}; {lock} not wired")),
+                Err(error) => self.unread.push(format!("{error}; {lock} not wired")),
             }
         }
         if dirs.is_empty() {
@@ -899,7 +900,7 @@ impl Planner<'_> {
             let resolve = match self.pub_path_packages(&dir, &lock)? {
                 Ok(found) => found,
                 Err(error) => {
-                    self.notes.push(format!("{lock}: {error}; not wired"));
+                    self.unread.push(format!("{lock}: {error}; not wired"));
                     continue;
                 }
             };
@@ -1472,6 +1473,7 @@ fn plan_over(
         text: text.clone(),
         tree,
         tree_files: OnceCell::new(),
+        unread: Vec::new(),
         unwritten_locks: Vec::new(),
         unsummed: Vec::new(),
     };
@@ -1484,6 +1486,7 @@ fn plan_over(
     Ok(LockHubs {
         edit,
         notes: plan.notes,
+        unread: plan.unread,
         unwritten_locks: plan.unwritten_locks,
         unsummed: plan.unsummed,
     })

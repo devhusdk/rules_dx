@@ -17,7 +17,7 @@ use crate::preset_fragment::{
     ImportState, PRESET_FILE, import_line, import_state, owned_collisions_in_content,
     prepend_import, render,
 };
-use crate::scaffold::{Applied, scaffold_dest_within_root, with_header};
+use crate::scaffold::{Applied, scaffold_dest_within_root, with_header, write_target};
 use crate::status::old_pin_note;
 
 pub const BAZELRC: &str = ".bazelrc";
@@ -190,9 +190,11 @@ fn write(root: &Path, rel: &str, content: &str) -> Result<PathBuf, AdoptError> {
             parent: parent.display().to_string(),
         })?;
     }
-    write_atomic(&dest, content.as_bytes()).map_err(|err| AdoptError::WriteFile {
-        detail: err.to_string(),
-        path: dest.display().to_string(),
+    write_atomic(&write_target(dest.clone())?, content.as_bytes()).map_err(|err| {
+        AdoptError::WriteFile {
+            detail: err.to_string(),
+            path: dest.display().to_string(),
+        }
     })?;
     Ok(dest)
 }
@@ -508,6 +510,23 @@ mod tests {
         assert_ne!(wrote, Vec::<String>::new());
         let text = fs::read_to_string(root.join(".bazelrc")).expect("read");
         assert!(text.starts_with(IMPORT_COMMENT), "{text:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_gitignore_stays_a_symlink() {
+        let dir = tempdir("dx-preset-linked-");
+        let root = dir.path();
+        fs::write(root.join("shared"), "keep\n").expect("shared");
+        std::os::unix::fs::symlink("shared", root.join(GITIGNORE)).expect("link");
+        write_preset(root, &mut Applied::default(), &mut Vec::new()).expect("write");
+        let link = fs::symlink_metadata(root.join(GITIGNORE)).expect("meta");
+        assert!(link.is_symlink());
+        let shared = fs::read_to_string(root.join("shared")).expect("shared");
+        assert!(
+            shared.starts_with("keep\n") && shared.len() > "keep\n".len(),
+            "{shared}"
+        );
     }
 
     #[test]

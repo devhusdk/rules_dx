@@ -11,7 +11,7 @@ swift_library(
 
 swift_test(
     name = "greet_tests",
-    srcs = ["GreetTests.swift"],
+    srcs = ["Tests/GreetTests/GreetTests.swift"],
     deps = [":my_project"],
 )
 

@@ -12,6 +12,7 @@ use crate::pool::{Pool, Record};
 use dx_atomic_fs::lease::ExclusiveLease;
 use dx_os_sys::fs::{empty_output_base, remove_install_base};
 use std::collections::HashSet;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use super::apply::{Dropped, drop_download};
@@ -65,7 +66,11 @@ pub(super) fn low_disk_reading(
     (Some(space), lowest(host.output_roots(&host.servers())))
 }
 
-pub(super) fn drop_base(host: &dyn Host, base: &OutputBase, trash: Option<&Trash>) -> bool {
+pub(super) fn drop_base(
+    host: &dyn Host,
+    base: &OutputBase,
+    trash: Option<&Trash>,
+) -> io::Result<bool> {
     empty_output_base(
         &base.dir,
         || {
@@ -73,21 +78,30 @@ pub(super) fn drop_base(host: &dyn Host, base: &OutputBase, trash: Option<&Trash
                 .is_some_and(|servers| !base_in_use(&servers, base))
                 && !occupied(host, base)
         },
-        |dir| trash.is_some_and(|trash| trash.take(host, dir)) || host.remove_tree(dir),
+        |dir| {
+            if trash.is_some_and(|trash| trash.take(host, dir)) {
+                Ok(())
+            } else {
+                host.remove_tree(dir)
+            }
+        },
     )
 }
 
-pub(super) fn drop_install_base(host: &dyn Host, dir: &Path) -> bool {
+pub(super) fn drop_install_base(host: &dyn Host, dir: &Path) -> io::Result<bool> {
     let unused = |place: &Path| {
         host.servers_checked().is_some_and(|servers| {
             install_occupied(host, &servers, &Snapshot::new(host), place) == Some(false)
         })
     };
     if is_aside(dir) {
-        return unused(dir) && host.remove_tree(dir);
+        if !unused(dir) {
+            return Ok(false);
+        }
+        return host.remove_tree(dir).map(|()| true);
     }
     let Some(name) = install_name(dir) else {
-        return false;
+        return Ok(false);
     };
     let left = is_moved(dir);
     let moved = if left {
@@ -96,20 +110,35 @@ pub(super) fn drop_install_base(host: &dyn Host, dir: &Path) -> bool {
         moved_path(dir, host.now())
     };
     let aside = aside_path(&moved);
-    remove_install_base(&dir.with_file_name(name), |install| {
+    let set_aside = remove_install_base(&dir.with_file_name(name), |install| {
         // Why: Bazel deletes every `*.deleted` directory at once, so only an install that passed this check gets such a name.
-        (left || (unused(install) && host.move_tree(install, &moved)))
-            && ((unused(&moved) && host.move_tree(&moved, &aside)) || {
-                let _back = host.move_tree(&moved, install);
-                false
-            })
-    }) && host.remove_tree(&aside)
+        if !left {
+            if !unused(install) {
+                return Ok(false);
+            }
+            host.move_tree(install, &moved)?;
+        }
+        let renamed = if unused(&moved) {
+            host.move_tree(&moved, &aside).map(|()| true)
+        } else {
+            Ok(false)
+        };
+        if !matches!(renamed, Ok(true)) {
+            let _back = host.move_tree(&moved, install);
+        }
+        renamed
+    })?;
+    if !set_aside {
+        return Ok(false);
+    }
+    host.remove_tree(&aside).map(|()| true)
 }
 
-pub(super) fn drop_bases(host: &dyn Host, owned: &[&OutputBase]) -> bool {
-    let mut gone = true;
+pub(super) fn drop_bases(host: &dyn Host, owned: &[&OutputBase]) -> io::Result<bool> {
+    let mut gone = Ok(true);
     for base in owned {
-        gone &= drop_base(host, base, None);
+        let dropped = drop_base(host, base, None);
+        gone = gone.and_then(|all| dropped.map(|one| all && one));
     }
     gone
 }
@@ -135,7 +164,7 @@ pub(super) fn drop_unused_bases(
                 .map(|base| &base.dir)
                 .chain([&path])
                 .all(|dir| processes.inside(dir) == Some(false))
-            && drop_bases(host, owned)
+            && matches!(drop_bases(host, owned), Ok(true))
     })
     .unwrap_or(false)
 }
@@ -231,13 +260,13 @@ pub(super) fn reclaim_locked(
         if !disk_low(host, &base.dir) {
             continue;
         }
-        if drop_base(host, base, None) {
+        if matches!(drop_base(host, base, None), Ok(true)) {
             orphans = orphans.saturating_add(1);
         }
     }
     let mut installs = 0usize;
     for dir in unused_install_bases(host, &servers, &roots) {
-        if disk_low(host, &dir) && drop_install_base(host, &dir) {
+        if disk_low(host, &dir) && matches!(drop_install_base(host, &dir), Ok(true)) {
             installs = installs.saturating_add(1);
         }
     }
@@ -245,7 +274,7 @@ pub(super) fn reclaim_locked(
         if !base_stale(host, base, now) || !disk_low(host, &base.dir) {
             continue;
         }
-        if drop_base(host, base, None) {
+        if matches!(drop_base(host, base, None), Ok(true)) {
             stale_scratch = stale_scratch.saturating_add(1);
         }
     }
@@ -260,7 +289,7 @@ pub(super) fn reclaim_locked(
         if host.interrupted().is_some() || !disk_low(host, &entry.cache) {
             continue;
         }
-        if drop_download(host, entry) == Dropped::Removed {
+        if matches!(drop_download(host, entry), Ok(Dropped::Removed)) {
             downloads = downloads.saturating_add(1);
         }
     }
@@ -273,7 +302,7 @@ pub(super) fn reclaim_locked(
             for dir in stale_configs(base, now) {
                 if host.interrupted().is_none()
                     && disk_low(host, &dir)
-                    && drop_config(pool, host, record.slot, base, &dir).is_none()
+                    && matches!(drop_config(pool, host, record.slot, base, &dir), Ok(None))
                 {
                     configs = configs.saturating_add(1);
                 }
@@ -283,7 +312,9 @@ pub(super) fn reclaim_locked(
     let mut versions = 0usize;
     let binaries = unpinned_bazel(pool, host, None);
     for binary in binaries.iter().flatten() {
-        if host.interrupted().is_none() && disk_low(host, &binary.dir) && drop_binary(host, binary)
+        if host.interrupted().is_none()
+            && disk_low(host, &binary.dir)
+            && matches!(drop_binary(host, binary), Ok(true))
         {
             versions = versions.saturating_add(1);
         }
@@ -303,7 +334,7 @@ pub(super) fn reclaim_locked(
             } else if stop_server(host, &pool.slot_path(slot)) {
                 Some(false)
             } else {
-                drop_bases(host, &owned).then_some(true)
+                matches!(drop_bases(host, &owned), Ok(true)).then_some(true)
             }
         });
         match dropped.flatten() {

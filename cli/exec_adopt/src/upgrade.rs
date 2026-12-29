@@ -886,7 +886,9 @@ fn merge_overrides(
             Merge3::Merged(merged) => (merged, false),
             Merge3::Conflicts { text: marked, .. } => (marked, true),
         };
-        if let Err(error) = persist(&workspace.join(root), merged.as_bytes()) {
+        let written = dx_atomic_fs::follow_link(workspace.join(root))
+            .and_then(|path| persist(&path, merged.as_bytes()));
+        if let Err(error) = written {
             let note = format!("{root}: cannot write the merge: {error}");
             write_stderr(err, format_args!("{note}\n"));
             overrides.unwritten.push((ErrorKind::of_io(&error), note));
@@ -1213,6 +1215,25 @@ mod tests {
             );
             assert!(wrote(&out).contains(&"typos.toml"), "{out}");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn upgrade_merges_through_a_symlinked_override() {
+        let (_scratch, root, fresh, stale) = stale_typos("dx-adopt-upgrade-linked-");
+        let old = blob(&root, TYPOS_BASE);
+        let text = format!("# dx: override of base {old}\n{stale}");
+        fs::write(root.join("shared.toml"), text).expect("shared");
+        std::os::unix::fs::symlink("shared.toml", root.join("typos.toml")).expect("link");
+        let (code, out, err) = run(&upgrade(&["--apply"]), &root);
+        assert_eq!(code, 0i32, "{out}{err}");
+        let link = fs::symlink_metadata(root.join("typos.toml")).expect("meta");
+        assert!(link.is_symlink(), "{out}{err}");
+        let new = blob(&root, TYPOS_BASE);
+        assert_eq!(
+            fs::read_to_string(root.join("shared.toml")).expect("shared"),
+            format!("# dx: override of base {new}\n{fresh}")
+        );
     }
 
     #[test]

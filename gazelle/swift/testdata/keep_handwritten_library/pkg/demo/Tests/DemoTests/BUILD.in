@@ -1,0 +1,7 @@
+load("@rules_dx//swift:defs.bzl", "swift_test")
+
+swift_test(
+    name = "demo_tests",
+    srcs = ["DemoTests.swift"],
+    deps = ["//pkg/demo:lib"],
+)

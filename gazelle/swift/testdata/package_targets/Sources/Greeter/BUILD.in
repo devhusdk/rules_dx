@@ -6,7 +6,7 @@ swift_library(
     srcs = [
         "Greeter.swift",
         "Parsing/Deep/Parser.swift",
-        "Parsing/ParserTests.swift",
+        "Parsing/Parsing.swift",
         "Text/Text.swift",
     ],
     visibility = ["//visibility:public"],

@@ -1,9 +1,10 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use dx_atomic_fs::followed;
 use dx_atomic_fs::path_io::read_to_string_if_exists;
 
-use super::agents::{FILE as AGENTS, eol, followed};
+use super::agents::{FILE as AGENTS, eol};
 use std::fs;
 
 pub(crate) const FILE: &str = "CLAUDE.md";

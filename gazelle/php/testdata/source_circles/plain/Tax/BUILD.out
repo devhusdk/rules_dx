@@ -9,7 +9,7 @@ php_library(
 
 php_test(
     name = "tax_test",
-    srcs = ["TaxTest.php"],
+    srcs = ["tests/TaxTest.php"],
     deps = ["//plain"],
 )
 

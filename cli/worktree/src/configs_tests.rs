@@ -197,7 +197,7 @@ fn prune_keeps_a_stale_config_of_a_base_in_use(take: impl Fn(&FakeHost, &Path)) 
     let kept: Vec<_> = pruned
         .skipped_bases
         .iter()
-        .map(|kept| (kept.owner, kept.reason))
+        .map(|kept| (kept.owner, kept.reason.as_ref()))
         .collect();
     assert_eq!(kept, [(ops::BaseOwner::Config(slot), "server")]);
     assert!(stale.exists());
@@ -226,7 +226,7 @@ fn prune_skips_a_config_written_to_after_it_was_listed() {
         applied
             .skipped_bases
             .iter()
-            .map(|kept| (kept.owner, kept.reason))
+            .map(|kept| (kept.owner, kept.reason.as_ref()))
             .collect::<Vec<_>>(),
         [(ops::BaseOwner::Config(slot), "recent")]
     );

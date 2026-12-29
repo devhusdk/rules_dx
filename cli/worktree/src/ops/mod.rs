@@ -21,6 +21,7 @@ use super::pool::Record;
 use core::time::Duration;
 use std::borrow::Cow;
 use std::fs::File;
+use std::io;
 use std::path::PathBuf;
 
 const DAY_SECS: u64 = 24 * 60 * 60;
@@ -370,14 +371,14 @@ impl PruneCache {
 #[non_exhaustive]
 pub struct PruneSkippedCache {
     pub path: PathBuf,
-    pub reason: &'static str,
+    pub reason: Cow<'static, str>,
     pub slot: u32,
 }
 
 impl PruneSkippedCache {
     #[must_use]
     #[inline]
-    pub const fn new(path: PathBuf, reason: &'static str, slot: u32) -> Self {
+    pub const fn new(path: PathBuf, reason: Cow<'static, str>, slot: u32) -> Self {
         Self { path, reason, slot }
     }
 }
@@ -387,7 +388,7 @@ impl PruneSkippedCache {
 pub struct PruneKeptBase {
     pub dir: PathBuf,
     pub owner: BaseOwner,
-    pub reason: &'static str,
+    pub reason: Cow<'static, str>,
     pub workspace: PathBuf,
 }
 
@@ -397,7 +398,7 @@ impl PruneKeptBase {
     pub const fn new(
         dir: PathBuf,
         owner: BaseOwner,
-        reason: &'static str,
+        reason: Cow<'static, str>,
         workspace: PathBuf,
     ) -> Self {
         Self {
@@ -434,13 +435,13 @@ impl PruneExternal {
 pub struct PruneKept {
     pub branch: Option<String>,
     pub path: PathBuf,
-    pub reason: &'static str,
+    pub reason: Cow<'static, str>,
 }
 
 impl PruneKept {
     #[must_use]
     #[inline]
-    pub const fn new(branch: Option<String>, path: PathBuf, reason: &'static str) -> Self {
+    pub const fn new(branch: Option<String>, path: PathBuf, reason: Cow<'static, str>) -> Self {
         Self {
             branch,
             path,
@@ -492,13 +493,13 @@ impl PruneSkippedSlot {
 pub struct PruneSkippedDownloads {
     pub cache: PathBuf,
     pub entries: usize,
-    pub reason: &'static str,
+    pub reason: Cow<'static, str>,
 }
 
 impl PruneSkippedDownloads {
     #[must_use]
     #[inline]
-    pub const fn new(cache: PathBuf, entries: usize, reason: &'static str) -> Self {
+    pub const fn new(cache: PathBuf, entries: usize, reason: Cow<'static, str>) -> Self {
         Self {
             cache,
             entries,
@@ -530,6 +531,19 @@ pub struct Pruned {
 }
 
 impl Pruned {
+    #[must_use]
+    #[inline]
+    pub fn delete_failed(&self) -> bool {
+        self.kept
+            .iter()
+            .map(|item| &item.reason)
+            .chain(self.skipped_bases.iter().map(|item| &item.reason))
+            .chain(self.skipped_caches.iter().map(|item| &item.reason))
+            .chain(self.skipped_downloads.iter().map(|item| &item.reason))
+            .chain(self.skipped_slots.iter().map(|item| &item.reason))
+            .any(|reason| is_delete_failure(reason))
+    }
+
     #[must_use]
     #[inline]
     pub const fn new(
@@ -652,7 +666,10 @@ enum Take {
 }
 
 enum Teardown {
-    Done { gone: bool, stuck: Vec<OutputBase> },
+    Done {
+        gone: io::Result<()>,
+        stuck: Vec<(OutputBase, Cow<'static, str>)>,
+    },
     InUse,
     Kept(&'static str),
 }
@@ -665,8 +682,26 @@ pub(crate) enum Trigger {
 
 #[derive(Debug, Default)]
 struct Leftover {
-    bases: Vec<OutputBase>,
-    slot: Option<&'static str>,
+    bases: Vec<(OutputBase, Cow<'static, str>)>,
+    slot: Option<Cow<'static, str>>,
+}
+
+#[must_use]
+#[inline]
+pub fn is_delete_failure(reason: &str) -> bool {
+    reason.starts_with(UNDELETABLE)
+}
+
+fn undeletable(error: &io::Error) -> Cow<'static, str> {
+    Cow::Owned(format!("{UNDELETABLE}: {error}"))
+}
+
+fn skip_reason(removed: io::Result<bool>) -> Option<Cow<'static, str>> {
+    match removed {
+        Ok(true) => None,
+        Ok(false) => Some(Cow::Borrowed("busy")),
+        Err(error) => Some(undeletable(&error)),
+    }
 }
 
 pub use self::add::add;

@@ -325,8 +325,8 @@ fn a_linked_base_and_its_target_stay(cleanup: Cleanup, linked: Linked) {
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
     let told: Vec<(PathBuf, &str)> = plan
         .kept_bases
-        .into_iter()
-        .map(|base| (base.dir, base.reason))
+        .iter()
+        .map(|base| (base.dir.clone(), base.reason.as_ref()))
         .collect();
     let expected = match linked {
         // Why: prune --bases does not name the bases of a held slot.
@@ -422,8 +422,8 @@ fn prune_lists_a_linked_base_of_a_source_build_as_kept() {
     let kept: Vec<(PathBuf, ops::BaseOwner, &str)> = pruned
         .plan
         .kept_bases
-        .into_iter()
-        .map(|base| (base.dir, base.owner, base.reason))
+        .iter()
+        .map(|base| (base.dir.clone(), base.owner, base.reason.as_ref()))
         .collect();
     assert_eq!(kept, [(link, ops::BaseOwner::Source, "link")]);
     let planned: Vec<PathBuf> = pruned.plan.bases.into_iter().map(|base| base.dir).collect();
@@ -680,7 +680,7 @@ fn a_moved_install_base_that_a_server_or_another_cleanup_takes_meanwhile_stays_w
         }));
         let _other_cleanup = remove_install_base(&locked, |_install| {
             let _skipped = clean_up(cleanup, &pool, &host, &fixture.main);
-            false
+            Ok(false)
         });
         assert!(!idle.exists() && !idle_moved.exists(), "{cleanup:?}");
         assert!(is_whole(&taken) != is_whole(&taken_moved), "{cleanup:?}");
@@ -774,7 +774,7 @@ fn the_base_of_a_crashed_server_goes_only_where_dx_sees_the_host() {
             .plan
             .kept_bases
             .iter()
-            .map(|kept| kept.reason)
+            .map(|kept| kept.reason.as_ref())
             .collect();
         let expected: &[&str] = if goes { &[] } else { &["hidden processes"] };
         assert_eq!(told, expected, "{case}");

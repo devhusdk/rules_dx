@@ -11,7 +11,7 @@ ruby_library(
 
 ruby_test(
     name = "solo_test",
-    srcs = ["pure_test.rb"],
+    srcs = ["test/pure_test.rb"],
     deps = [":solo"],
 )
 

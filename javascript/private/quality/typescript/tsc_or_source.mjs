@@ -248,12 +248,14 @@ function main(args) {
 			}
 		},
 	};
+	const libraryChecks =
+		project.options.skipLibCheck === undefined ? ["--skipLibCheck"] : [];
 	ts.executeCommandLine(
 		system,
 		(program) => {
 			compiled = program.getProgram?.() ?? program;
 		},
-		[...args, "--noEmitOnError", "false"],
+		[...args, ...libraryChecks, "--noEmitOnError", "false"],
 	);
 	const finish = () => {
 		const text = output.join("");

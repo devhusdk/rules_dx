@@ -80,3 +80,7 @@ fn stream_has_functions(stream: TokenStream, skipped: &[(u32, u32)]) -> bool {
     }
     false
 }
+
+#[cfg(test)]
+#[path = "functions_tests.rs"]
+mod functions_tests;

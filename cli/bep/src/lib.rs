@@ -1510,9 +1510,8 @@ mod tests {
     #[test]
     fn stream_readers_report_a_read_error_instead_of_spinning() {
         let dir = dx_test_scratch::tempdir("dx-bep-");
-        if let Ok(version) = stream_build_tool_version(dir.path()) {
-            assert_eq!(version, None);
-        }
+        let error = stream_build_tool_version(dir.path()).expect_err("a directory is no stream");
+        assert_ne!(error.kind(), ErrorKind::NotFound, "{error}");
     }
 
     #[test]

@@ -53,6 +53,33 @@ fn check_ranges(workspace: &Workspace) -> Result<(), Error> {
     }
 }
 
+fn keep_ambiguous<'locked>(
+    peers: &mut BTreeMap<String, BTreeMap<String, String>>,
+    workspace: &Workspace,
+    locked: impl Iterator<Item = &'locked Locked>,
+) {
+    let mut versions: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for package in locked {
+        let _new = versions
+            .entry(&package.name)
+            .or_default()
+            .insert(&package.version);
+    }
+    for (dir, wanted) in peers.iter_mut() {
+        let declared: BTreeSet<&str> = workspace
+            .members
+            .get(dir)
+            .into_iter()
+            .flat_map(|manifest| manifest.dependencies().map(|(name, _)| name))
+            .collect();
+        wanted.retain(|name, _| {
+            !declared.contains(name.as_str())
+                && versions.get(name.as_str()).is_some_and(|all| all.len() > 1)
+        });
+    }
+    peers.retain(|_, wanted| !wanted.is_empty());
+}
+
 fn differences(
     file: &str,
     old: &BTreeSet<Locked>,
@@ -130,6 +157,7 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
     let root = request.root.as_path();
     let mut projects = BTreeMap::new();
     let mut locked = BTreeMap::new();
+    let mut peers = BTreeMap::new();
     for file in &request.files {
         let (dir, name) = file.rsplit_once('/').unwrap_or(("", file));
         let _same = projects.insert(dir.to_owned(), file.clone());
@@ -145,9 +173,11 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
         let text = workspace::read_optional(root, file)?
             .ok_or_else(|| Error::new(format!("{file} does not exist")))?;
         let _new = locked.insert(file, locks::read(file, &text)?);
+        let _replaced = peers.insert(dir.to_owned(), locks::hoisted_peers(file, &text)?);
     }
     let workspace = Workspace::read(root, &projects.keys().cloned().collect())?;
     check_ranges(&workspace)?;
+    keep_ambiguous(&mut peers, &workspace, locked.values().flatten());
     let user_npmrc = tools
         .user_npmrc()
         .map(|path| path_io::read_to_string(&path))
@@ -163,6 +193,7 @@ pub fn import(tools: &Tools, request: &Request) -> Result<Imported, Error> {
         credentials: &settings.credentials,
         manifest: &manifest,
         patches: &settings.patches(),
+        peers: &peers,
         settings: &yaml,
         yarn_lock: &locks::yarn_lock(&locked.values().flatten().cloned().collect()),
     };

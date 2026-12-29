@@ -10,9 +10,19 @@ mod tests {
     use javascript_import::Tools;
     use serde_json::{Map, Value, json};
 
-    const REGISTRY: [(&str, &[(&str, &str)]); 5] = [
+    const REGISTRY: [(&str, &[(&str, &str)]); 6] = [
         ("a", &[("1.0.0", "b"), ("1.2.0", "b"), ("2.0.0", "b")]),
-        ("b", &[("1.0.0", ""), ("1.5.0", ""), ("1.9.0", "")]),
+        (
+            "b",
+            &[
+                ("1.0.0", ""),
+                ("1.5.0", ""),
+                ("1.9.0", ""),
+                ("2.0.0", ""),
+                ("2.1.0", ""),
+            ],
+        ),
+        ("plugin", &[("1.0.0", "peer:b")]),
         ("lib", &[("1.9.0", "")]),
         ("native", &[("1.0.0", ""), ("1.1.0", "")]),
         ("@s/c", &[("1.0.0", ""), ("1.1.0", "")]),
@@ -29,12 +39,16 @@ mod tests {
         let listed: Map<String, Value> = versions
             .iter()
             .map(|&(version, needs)| {
+                let (kind, needs, range) = match needs.strip_prefix("peer:") {
+                    Some(peer) => ("peerDependencies", peer, "^1.0.0 || ^2.0.0"),
+                    None => ("dependencies", needs, "^1.0.0"),
+                };
                 let needed: Map<String, Value> = (!needs.is_empty())
-                    .then(|| (needs.to_owned(), json!("^1.0.0")))
+                    .then(|| (needs.to_owned(), json!(range)))
                     .into_iter()
                     .collect();
                 let entry = json!({
-                    "name": name, "version": version, "dependencies": needed,
+                    "name": name, "version": version, kind: needed,
                     "dist": {
                         "integrity": format!("sha512-{}==", "A".repeat(86)),
                         "tarball": format!("https://registry.npmjs.org/{name}/-/x-{version}.tgz"),
@@ -130,6 +144,35 @@ mod tests {
             ]
         );
         assert!(!imported.manifest.contains("workspaces"));
+    }
+
+    #[test]
+    fn a_peer_npm_installed_keeps_its_version_beside_another_major() {
+        let imported = import(
+            &[
+                (
+                    "package.json",
+                    r#"{"workspaces": ["packages/*"], "dependencies": {"plugin": "^1.0.0"}}"#,
+                ),
+                (
+                    "packages/old/package.json",
+                    r#"{"name": "old", "version": "1.0.0", "dependencies": {"b": "~1.5.0"}}"#,
+                ),
+                (
+                    "package-lock.json",
+                    r#"{"lockfileVersion": 3, "packages": {
+                      "": {}, "node_modules/old": {"resolved": "packages/old", "link": true},
+                      "node_modules/plugin": {"version": "1.0.0"},
+                      "node_modules/b": {"version": "2.0.0", "peer": true},
+                      "packages/old/node_modules/b": {"version": "1.5.0"}}}"#,
+                ),
+            ],
+            &["package-lock.json"],
+        )
+        .unwrap();
+        assert_eq!(locked(&imported).0, ["b@1.5.0", "b@2.0.0", "plugin@1.0.0"]);
+        assert_eq!(unmoved(&imported), Vec::<String>::new());
+        assert!(!imported.manifest.contains("devDependencies"));
     }
 
     #[test]

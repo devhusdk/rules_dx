@@ -268,25 +268,25 @@ def env_plan_defs_unit_tests(name):
 
 _CHAIN_FINGERPRINT = (
     "[{\"entries\":[{\"exec_path\":\"\",\"key\":\"runtime\",\"value\":\"stable-x86_64\"}],\"integration\":\"rust\"," +
-    "\"producer\":\"//core/env:env_shard_alpha\"}," +
+    "\"producer\":\"//core/env/tests:env_shard_alpha\"}," +
     "{\"entries\":[{\"exec_path\":\"\",\"key\":\"abi\",\"value\":\"gnu\"}],\"integration\":\"rust\"," +
-    "\"producer\":\"//core/env:env_shard_beta\"}]"
+    "\"producer\":\"//core/env/tests:env_shard_beta\"}]"
 )
 
 _RUST_FINGERPRINT = (
     "[{\"entries\":[{\"exec_path\":\"env/private/tools/env_shard/src/lib.rs\",\"key\":\"runtime\",\"value\":\"stable-x86_64\"}]," +
-    "\"integration\":\"rust\",\"producer\":\"//core/env:env_rust_fixture\"}]"
+    "\"integration\":\"rust\",\"producer\":\"//core/env/tests:env_rust_fixture\"}]"
 )
 
-EXPECTED_ENV_PLAN_OBSERVATIONS = """subject //core/env:env_plan_chain_subject
+EXPECTED_ENV_PLAN_OBSERVATIONS = """subject //core/env/tests:env_plan_chain_subject
 field files=env_shard_alpha.dxenv.pb,env_shard_beta.dxenv.pb
 field fingerprint=%s
-field label=//core/env:env_shard_beta
+field label=//core/env/tests:env_shard_beta
 field record_count=2
-subject //core/env:env_plan_rust_subject
+subject //core/env/tests:env_plan_rust_subject
 field files=env_rust_fixture.dxenv.pb,lib.rs
 field fingerprint=%s
-field label=//core/env:env_rust_fixture
+field label=//core/env/tests:env_rust_fixture
 field record_count=1""" % (_CHAIN_FINGERPRINT, _RUST_FINGERPRINT)
 
 def env_plan_analysis_tests(name):

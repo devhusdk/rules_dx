@@ -400,25 +400,60 @@ nested_bazel_test(
     for lang in CONSUMER_LANGS
 ]
 
+FETCH_GUARD_LANGS = [lang for lang in CONSUMER_LANGS if lang not in UNPLANNABLE_CONSUMERS]
+
+FETCH_GUARD_GROUPS = 18
+
+FETCH_GUARD_DATA = [d for d in PREBUILT_GUARD_DATA if d != "generated/guard_consumer.json"] + [
+    "fetch_exceptions.txt",
+]
+
+FETCH_GUARD_ENV = {var: value for var, value in PREBUILT_GUARD_ENV.items() if var != "DX_GUARD_CONSUMER"} | {
+    "DX_FETCH_EXCEPTIONS": "$(rlocationpath fetch_exceptions.txt)",
+}
+
 [
     nested_bazel_test(
-        name = lang + "_fetch_guard_test",
+        name = "fetch_guard_%d_test" % group,
+        # Why: on a runner with a slow network, one language downloads for over 200 s, and a group checks several.
+        timeout = "long",
         srcs = ["tests/fetch_guard_test.rs"],
         crate_name = "fetch_guard_test",
         crate_root = "tests/fetch_guard_test.rs",
-        data = [d for d in PREBUILT_GUARD_DATA if d != "generated/guard_consumer.json"] + [
-            "fetch_exceptions.txt",
-            "generated/%s_fetch_guard_consumer.json" % lang,
+        data = FETCH_GUARD_DATA + [
+            "generated/%s_fetch_guard_consumer.json" % lang
+            for lang in FETCH_GUARD_LANGS[group::FETCH_GUARD_GROUPS]
         ],
-        env = PREBUILT_GUARD_ENV | {
-            "DX_FETCH_EXCEPTIONS": "$(rlocationpath fetch_exceptions.txt)",
-            "DX_GUARD_CONSUMER": "$(rlocationpath generated/%s_fetch_guard_consumer.json)" % lang,
-        } | ({"DX_FETCH_CEILING": str(FETCH_CEILINGS[lang])} if lang in FETCH_CEILINGS else {}),
+        env = FETCH_GUARD_ENV | {
+            "DX_GUARD_CONSUMERS": " ".join([
+                "$(rlocationpath generated/%s_fetch_guard_consumer.json)" % lang
+                for lang in FETCH_GUARD_LANGS[group::FETCH_GUARD_GROUPS]
+            ]),
+            "DX_FETCH_CEILINGS": " ".join([
+                "%s=%d" % (lang, FETCH_CEILINGS[lang])
+                for lang in FETCH_GUARD_LANGS[group::FETCH_GUARD_GROUPS]
+                if lang in FETCH_CEILINGS
+            ]),
+        },
         deps = PREBUILT_GUARD_DEPS,
     )
-    for lang in CONSUMER_LANGS
-    if lang not in UNPLANNABLE_CONSUMERS
+    for group in range(FETCH_GUARD_GROUPS)
 ]
+
+nested_bazel_test(
+    name = "planted_fetch_guard_test",
+    srcs = ["tests/planted_fetch_guard_test.rs"],
+    crate_name = "planted_fetch_guard_test",
+    crate_root = "tests/planted_fetch_guard_test.rs",
+    data = FETCH_GUARD_DATA + [
+        "generated/capnproto_fetch_guard_consumer.json",
+        "generated/go_fetch_guard_consumer.json",
+    ],
+    env = FETCH_GUARD_ENV | {
+        "DX_GUARD_CONSUMERS": "$(rlocationpath generated/go_fetch_guard_consumer.json) $(rlocationpath generated/capnproto_fetch_guard_consumer.json)",
+    },
+    deps = PREBUILT_GUARD_DEPS,
+)
 
 filegroup(
     name = "prebuilt_guard_closure",

@@ -7,7 +7,7 @@ load("//core:msvc_crt.bzl", "MSVC_STATIC_CRT_CONFIG")
 load("//core/quality/testdata:request_args.bzl", "check_unsafe_runs")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//rust/private/quality:rust.bzl", "real_rust_lint_aspect")
-load("//rust/private/quality:rust_clippy.bzl", "ALLOW_UNSAFE_CODE", "DxClippyInfo", "dx_clippy_aspect", "test_crate_flags")
+load("//rust/private/quality:rust_clippy.bzl", "ALLOW_UNSAFE_CODE", "DxClippyInfo", "UNUSED_CRATE_DEPENDENCIES", "dx_clippy_aspect", "test_crate_flags")
 load("//tools/testing:action_replay.bzl", "AspectReplayInfo", "replay_aspect_requiring")
 
 visibility(["//rust/tests/conformance", "//rust/tests/fixtures/checks", "//rust/tests/fixtures/clippy_graph", "//rust/tests/fixtures/clippy_long_type", "//rust/tests/fixtures/native_call", "//rust/tests/fixtures/nearest_clippy"])
@@ -82,6 +82,20 @@ clippy_lint_flags_test = analysistest.make(
     _clippy_lint_flags_test_impl,
     attrs = {"flags": attr.string_list(doc = "The flags in _LINT_FLAGS the Clippy of the crate under test gets, in order.")},
     config_settings = {str(Label(setting)): flags for setting, flags in _LINT_FLAGS.items()},
+    extra_target_under_test_aspects = [dx_clippy_aspect],
+)
+
+def _clippy_unused_dependencies_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    clippy = [a for a in analysistest.target_under_test(env).actions if a.mnemonic == "Clippy"]
+    asserts.equals(env, 1, len(clippy), "want one Clippy action")
+    if len(clippy) == 1:
+        asserts.equals(env, ctx.attr.forced, UNUSED_CRATE_DEPENDENCIES in clippy[0].argv, "%s in %s" % (UNUSED_CRATE_DEPENDENCIES, clippy[0].argv))
+    return analysistest.end(env)
+
+clippy_unused_dependencies_test = analysistest.make(
+    _clippy_unused_dependencies_test_impl,
+    attrs = {"forced": attr.bool(doc = "Whether the crate under test has to use every dependency it names.")},
     extra_target_under_test_aspects = [dx_clippy_aspect],
 )
 

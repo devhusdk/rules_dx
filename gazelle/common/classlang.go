@@ -188,9 +188,13 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				Friends:     s.Friends,
 			}
 			if !s.Dotnet {
+				if s.Resources && startsSpringApplication(readParsed(args, slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool { return !isSource(name) || isTest != nil && isTest(name) }), parseFile)) {
+					scannedOf(args.Config).applications[args.Rel] = true
+				}
 				result := GenerateSingleDir(args, kinds, dir, rep)
 				if s.Resources {
 					failUnlockedRuntimeDeps(args, kinds, rep)
+					addScannedLibraries(args, s.LibraryKind, result)
 				}
 				for _, r := range result.Gen {
 					switch {
@@ -205,6 +209,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					}
 					if isTest := tests != nil && r.Kind() == tests.Kind; s.Resources && (isTest || s.Binary && r.Kind() == s.MainRule) {
 						addRuntimeLabels(args, r, isTest)
+						addScannedLabels(args, r, isTest, readParsed(args, r.AttrStrings("srcs"), parseFile))
 					}
 					if s.Resources && r.Kind() != s.MainRule {
 						setResources(args, r, args.Rel)

@@ -56,6 +56,7 @@ var ccKinds = map[string]rule.KindInfo{
 	TestKind:      common.LibraryKindInfo(),
 	QtTestKind:    common.LibraryKindInfo("modules", mocSrcs),
 	BinaryKind:    common.LibraryKindInfo(),
+	BenchKind:     common.LibraryKindInfo(),
 	QtBinaryKind:  common.LibraryKindInfo("modules", mocSrcs),
 	CudaKind: {
 		NonEmptyAttrs: map[string]bool{"srcs": true, "hdrs": true},
@@ -88,7 +89,7 @@ func configureCuda(c *config.Config, rel string, f *rule.File, rep common.Report
 	}
 }
 
-var leafKinds = map[string]bool{TestKind: true, BinaryKind: true, QtTestKind: true, QtBinaryKind: true}
+var leafKinds = map[string]bool{TestKind: true, BinaryKind: true, BenchKind: true, QtTestKind: true, QtBinaryKind: true}
 
 var indexKinds = []string{CudaKind, QtLibraryKind, QtModuleKind, QtRustKind}
 
@@ -204,7 +205,7 @@ func NewLanguage() language.Language {
 		LibraryKind:  LibraryKind,
 		Kinds:        ccKinds,
 		DefsPackage:  "cc:defs.bzl",
-		ExtraKinds:   []string{CudaKind, CudaBinaryKind, TestKind, QtLibraryKind, QtTestKind, BinaryKind, QtBinaryKind, QtModuleKind, QtRustKind},
+		ExtraKinds:   []string{CudaKind, CudaBinaryKind, TestKind, QtLibraryKind, QtTestKind, BinaryKind, BenchKind, QtBinaryKind, QtModuleKind, QtRustKind},
 		KindDefs: map[string]string{
 			CudaKind:       "@rules_dx//cuda:defs.bzl",
 			CudaBinaryKind: "@rules_dx//cuda:defs.bzl",
@@ -240,6 +241,8 @@ var schemaHeaders = []struct{ header, schema string }{
 	{"_generated.h", ".fbs"},
 	{"_types.h", ".thrift"},
 	{"_constants.h", ".thrift"},
+	{".grpc.pb.h", ".proto"},
+	{".pb.h", ".proto"},
 }
 
 func missingSchemaBinding(c *config.Config, pkg, name string) string {
@@ -477,7 +480,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 		IsHeader:     func(name string) bool { return IsHeader(name) && !IsTestSource(name) },
 		IsMainFile:   IsSource,
 		DirName:      DirTargetName,
-		DefinesMain:  func(content []byte) bool { return parsed.get(content).main },
+		DefinesMain:  func(content []byte) bool { return parsed.get(content).runs() },
 		MainRule:     BinaryKind,
 		ParseImports: func(content []byte) []string {
 			_, imports := expandTextual(args, parsed, content)
@@ -506,7 +509,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 			return nil
 		},
 		Binaries: &common.BinarySpec{
-			AltKinds:  []string{QtBinaryKind},
+			AltKinds:  []string{QtBinaryKind, BenchKind},
 			Generated: common.GeneratedAndroidAttr,
 			Make: func(r *rule.Rule, existing common.ExistingBinary, src string, content []byte, _ common.ParsedSource) error {
 				one := map[string][]byte{src: content}
@@ -514,7 +517,9 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 					androidAttrs(r, parsed, one)
 				}
 				if existing.Rule == nil {
-					if usesQt(parsed, one) {
+					if parsed.get(content).benchmarks() {
+						r.SetKind(BenchKind)
+					} else if usesQt(parsed, one) {
 						r.SetKind(QtBinaryKind)
 					}
 				}

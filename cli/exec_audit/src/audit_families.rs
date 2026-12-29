@@ -11,7 +11,6 @@ use crate::audit_security::run_security;
 use crate::audit_uncovered::FoundFiles;
 use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
-use dx_audit::advisory_fetch;
 use dx_audit::outcome::FamilyOutcome;
 use dx_audit::outcome::FamilyStatus;
 use dx_error::code::ErrorCode;
@@ -215,7 +214,7 @@ fn run_license_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &mu
             runner: audit.runner,
             startup: &invocation.bazel_startup_options,
             list_all: lists_all(invocation),
-            npm_manifest: &|url| advisory_fetch::query(url, None),
+            npm_manifest: &|url| audit.query_runner.fetch_registry_file(url),
             temp_dir: audit.temp_dir,
         },
     );

@@ -208,9 +208,33 @@ struct Collected {
     lock_paths: BTreeMap<String, LockPaths>,
     notes: Vec<DiagnosticEvent>,
     notice_present: BTreeMap<(String, String, String), bool>,
+    unread_packages: BTreeSet<String>,
+    unread_path: Option<String>,
 }
 
 impl Collected {
+    fn unread_note(&self, offline: bool) -> Option<DiagnosticEvent> {
+        let path = self.unread_path.clone()?;
+        let names = self
+            .unread_packages
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(", ");
+        let message = if offline {
+            format!(
+                "no tarball of {names} is in the repository cache, so its license is not known; run without --offline or add an [[inventory]] entry"
+            )
+        } else {
+            format!("could not read the registry manifest of {names}, so its license is not known")
+        };
+        Some(DiagnosticEvent {
+            rule: Some("license/unread-packages".to_owned()),
+            path: Some(path),
+            ..DiagnosticEvent::new(Severity::Info, "license", message)
+        })
+    }
+
     fn add_bazel(
         &mut self,
         workspace: &Path,
@@ -319,18 +343,8 @@ impl Collected {
                     (!build.offline).then_some(build.npm_manifest),
                 );
                 if !unread.is_empty() {
-                    self.notes.push(DiagnosticEvent {
-                        rule: Some("license/unread-packages".to_owned()),
-                        path: Some(paths.fallback.clone()),
-                        ..DiagnosticEvent::new(
-                            Severity::Info,
-                            "license",
-                            format!(
-                                "could not read the registry manifest of {}, so its license is not known",
-                                unread.join(", ")
-                            ),
-                        )
-                    });
+                    self.unread_path = self.unread_path.take().or_else(|| Some(paths.fallback.clone()));
+                    self.unread_packages.extend(unread);
                 }
             }
             licensed
@@ -675,6 +689,7 @@ pub(super) fn run_license(
     } = evaluate_licenses(&policy, &collected, tier, fail_on, today);
     let finding_count = diagnostics.len();
     diagnostics.append(&mut collected.notes);
+    diagnostics.extend(collected.unread_note(build.offline));
     let uncovered_count = found.uncovered.len();
     diagnostics.extend(
         found

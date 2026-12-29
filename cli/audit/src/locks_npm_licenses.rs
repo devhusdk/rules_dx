@@ -13,7 +13,7 @@ const MANIFEST_BYTES: u64 = 1 << 20;
 
 const NPMJS: &str = "https://registry.npmjs.org";
 
-pub type NpmManifest<'fetch> = dyn Fn(&str) -> Result<Vec<u8>, String> + 'fetch;
+pub type NpmManifest<'fetch> = dyn Fn(&str) -> Option<Vec<u8>> + 'fetch;
 
 #[derive(Debug)]
 pub struct NpmLock {
@@ -151,19 +151,20 @@ pub fn fill_npm_licenses(
             entry.license = license;
             continue;
         }
-        let Some(manifest) = manifest else {
-            continue;
-        };
         if !package.is_from_registry() || package.resolution.contains_key("tarball") {
             continue;
         }
+        let Some(manifest) = manifest else {
+            let _new = unread.insert(format!("{}@{}", entry.name, entry.version));
+            continue;
+        };
         match manifest(&manifest_address(registries, &entry.name, &entry.version)) {
-            Ok(body) => {
+            Some(body) => {
                 if let Some(license) = declared_license(&body) {
                     entry.license = license;
                 }
             }
-            Err(_) => {
+            None => {
                 let _new = unread.insert(format!("{}@{}", entry.name, entry.version));
             }
         }

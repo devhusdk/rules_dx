@@ -44,9 +44,9 @@ fn cached_tarballs_answer_first_and_the_registry_answers_for_the_rest() {
     let registry = |url: &str| {
         asked.borrow_mut().push(url.to_owned());
         if url.contains("gone") {
-            Err("status 404".to_owned())
+            None
         } else {
-            Ok(br#"{"license":"ISC"}"#.to_vec())
+            Some(br#"{"license":"ISC"}"#.to_vec())
         }
     };
     let mut licensed = [
@@ -78,7 +78,7 @@ fn cached_tarballs_answer_first_and_the_registry_answers_for_the_rest() {
     let mut offline = [unknown("@own/remote", "2.0.0")];
     assert_eq!(
         fill_npm_licenses(&mut offline, &locks, &[], None),
-        Vec::<String>::new()
+        ["@own/remote@2.0.0"]
     );
     assert_eq!(offline[0].license, "UNKNOWN");
 }

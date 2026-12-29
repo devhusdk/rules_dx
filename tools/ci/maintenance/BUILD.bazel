@@ -112,11 +112,13 @@ shell_binary(
 shell_binary(
     name = "check_update_bin",
     srcs = ["check_update.sh"],
+    data = [":update_paths_bin"],
 )
 
 shell_binary(
     name = "check_updates_bin",
     srcs = ["check_updates.sh"],
+    data = [":check_update_bin"],
 )
 
 shell_binary(
@@ -127,6 +129,10 @@ shell_binary(
 shell_binary(
     name = "merge_tested_bin",
     srcs = ["merge_tested.sh"],
+    data = [
+        ":not_merged_bin",
+        ":update_paths_bin",
+    ],
 )
 
 shell_binary(
@@ -147,6 +153,7 @@ shell_binary(
 shell_binary(
     name = "publish_updates_bin",
     srcs = ["publish_updates.sh"],
+    data = [":publish_update_bin"],
 )
 
 shell_binary(
@@ -157,6 +164,7 @@ shell_binary(
 shell_binary(
     name = "start_round_bin",
     srcs = ["start_round.sh"],
+    data = [":not_merged_bin"],
 )
 
 shell_binary(
@@ -172,6 +180,7 @@ shell_binary(
 shell_binary(
     name = "update_paths_bin",
     srcs = ["update_paths.sh"],
+    data = ["update_set_files.txt"],
 )
 
 rust_binary(

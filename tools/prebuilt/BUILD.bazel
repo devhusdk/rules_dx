@@ -450,6 +450,7 @@ shell_binary(
 shell_binary(
     name = "resolve_bin",
     srcs = ["resolve.sh"],
+    data = [":release_repo_bin"],
 )
 
 shell_binary(

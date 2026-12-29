@@ -6,15 +6,9 @@ lists setup, every rule and the tools dx runs.
 
 ## Dependencies
 
-Add the package to `pyproject.toml` and run `dx generate --apply`, or add it in
-one step:
-
-```sh
-dx add --apply pypi:requests
-```
-
-dx writes `uv.lock` if it is missing and adds the `pypi` hub (a repository with
-one target per locked package) to `MODULE.bazel`:
+Add the package to `pyproject.toml` and run `dx generate --apply`. It writes
+`uv.lock` if it is missing and adds the `pypi` hub (a repository with one target
+per locked package) to `MODULE.bazel`:
 
 ```starlark
 uv = use_extension("@rules_dx//python:extensions.bzl", "uv")

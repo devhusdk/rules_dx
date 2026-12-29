@@ -602,9 +602,12 @@ func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, def
 		return language.GenerateResult{}
 	}
 	gone := gonePackages(args.Config, args.Rel)
+	unoffered := func(string) bool { return false }
+	if args.Config.RepoRoot != "" {
+		unoffered = l.staleCrates(args.Config, args.Rel)
+	}
 	stale := gone
-	if !hasCargoManifest(args) && args.Config.RepoRoot != "" {
-		unoffered := l.staleCrates(args.Config, args.Rel)
+	if !hasCargoManifest(args) {
 		stale = func(dep string) bool { return gone(dep) || unoffered(dep) }
 	}
 	succeeds := l.successors(args.Config, args.File, label.New("", args.Rel, ""))
@@ -645,9 +648,10 @@ func (l *rustLang) finishCrates(args language.GenerateArgs, walked []string, def
 				fixed = slices.Clone(current.fixedDeps)
 				for _, item := range hand.items {
 					kept := keptAttr(old, "deps") || rule.ShouldKeep(item)
-					if !kept && stale(item.Value) {
+					dropped := !current.noManifest && unoffered(item.Value) && !current.cargoDeps.owned.owns(item.Value)
+					if !kept && (dropped || stale(item.Value)) {
 						current.staleDeps = append(current.staleDeps, item.Value)
-						if gone(item.Value) {
+						if dropped || gone(item.Value) {
 							current.cargoDeps.replaced = append(current.cargoDeps.replaced, item.Value)
 						}
 						continue

@@ -228,7 +228,10 @@ fn deploy_incompatible_target_is_named_as_such_and_a_pattern_skips_it() {
     );
     let (release_code, _, release_err) = release.run(&["deploy", "//..."]);
     assert_eq!(release_code, 0i32, "{release_err}");
-    assert!(release_err.contains(&dry_run("//deploy:b", "")), "{release_err}");
+    assert!(
+        release_err.contains(&dry_run("//deploy:b", "")),
+        "{release_err}"
+    );
     assert!(
         release_err.contains("skipped //deploy:win: incompatible with this platform\n"),
         "{release_err}"

@@ -59,11 +59,10 @@ To run the same steps on another CI provider:
 
 ## Consumer setup
 
-Declare the module in `MODULE.bazel`:
-
-```python
-bazel_dep(name = "rules_dx", version = "<release>")
-```
+`dx init --ci gitlab --apply` declares rules_dx in `MODULE.bazel`: a `bazel_dep`
+line and the `archive_override` that downloads the release. A `bazel_dep` line
+alone does not work, because the Bazel Central Registry does not have rules_dx.
+See [`dx init`](../../docs/cli/commands/init.md#new-and-existing-trees).
 
 Commit `MODULE.bazel.lock` and `.bazelversion`, add `.cache/` and `reports/` to
 `.gitignore`, and add `".cache",` to `ignore_directories` in `REPO.bazel`.

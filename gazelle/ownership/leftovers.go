@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
@@ -91,6 +92,9 @@ type leftovers struct {
 	bound           map[string]bool
 	ownLibrary      map[string]string
 	configLibraries map[string]bool
+
+	targets map[string]string
+	walked  func() []string
 }
 
 func newLeftovers(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) *leftovers {
@@ -100,6 +104,8 @@ func newLeftovers(args language.GenerateArgs, kinds map[string]rule.KindInfo, re
 	})
 	l.locks = common.ModuleLocks(args.Config)
 	l.bindConfigs()
+	l.targets = programTargets(args, kinds)
+	l.walked = sync.OnceValue(l.files)
 	return l
 }
 

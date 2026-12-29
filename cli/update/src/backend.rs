@@ -684,7 +684,8 @@ pub fn pnpm_run_argv(
 #[must_use]
 #[inline]
 pub fn resolver_build_argv(head: &dx_process::BazelHead, resolvers: &[&str]) -> Vec<String> {
-    bazel(head, "build", resolvers)
+    let args = [&[dx_process::DOWNLOAD_TOPLEVEL_FLAG], resolvers].concat();
+    bazel(head, "build", &args)
 }
 
 #[must_use]

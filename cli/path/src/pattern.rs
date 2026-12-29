@@ -22,10 +22,7 @@ fn is_clean_package(package: &str) -> bool {
 }
 
 fn parse_pattern(text: &str) -> Option<ParsedPattern<'_>> {
-    if text
-        .chars()
-        .any(|ch| ch.is_whitespace() || ch.is_control() || ch == '\\')
-    {
+    if text.chars().any(|ch| ch.is_control() || ch == '\\') {
         return None;
     }
     let label = Label::parse(text)?;
@@ -151,6 +148,8 @@ mod tests {
         assert!(covers("//a", "//a:a"));
         assert!(!covers("//...", "@@repo+//a:b"));
         assert!(!covers("//a:all", ":b"));
+        assert!(covers("//...", "//a b:x y"));
+        assert!(covers("//a b/...", "//a b/c:x"));
     }
 
     #[test]
@@ -171,7 +170,6 @@ mod tests {
             "//a//b",
             "//a//b/...",
             "//a\\b:c",
-            "//a b:c",
             "//a:b\r",
             "//a:b\n",
             "//a:\u{0}",
@@ -189,6 +187,7 @@ mod tests {
             "@r//a",
             "@@r+//a:b",
             "@@r+//...",
+            "//a b:c d",
         ] {
             assert!(is_valid_pattern(good), "{good}");
         }

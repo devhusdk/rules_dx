@@ -1,6 +1,7 @@
 """The bicep hub: one repository whose packages are the locked Bicep registry modules."""
 
 load("//core:fetch.bzl", "fetch_pinned")
+load("//core:netrc.bzl", "netrc_auth")
 load("//core:package_metadata.bzl", "with_package_metadata", "write_locked_metadata")
 
 visibility(["//bicep", "//bicep/tests"])
@@ -69,7 +70,7 @@ def _package_files(rctx, package):
         (manifests[0], "manifest", directory + "/manifest", {"Accept": _MANIFEST}),
         (layers[0], "layer", directory + "/main.json", {}),
     ]:
-        result = fetch_pinned(rctx, urls = archive["urls"], download_as = output, sha256 = archive["sha256"], headers = headers, allow_fail = True)
+        result = fetch_pinned(rctx, urls = archive["urls"], download_as = output, sha256 = archive["sha256"], headers = headers, auth = netrc_auth(rctx, archive["urls"]), allow_fail = True)
         if not result.success:
             _fail(fetch_failure(ref, what, "sha256:" + archive["sha256"], archive["urls"][0]))
     found, error = module_layer(ref, rctx.read(directory + "/manifest"))

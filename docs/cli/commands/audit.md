@@ -134,7 +134,7 @@ A relative destination is relative to the workspace root, and its parent directo
 - Each advisory is a `vulnerability`, `unsound`, `unmaintained`, `notice` or `yanked`. Every kind fails the run unless `fail_on` in `security.toml` says otherwise.
 - Databases often publish one vulnerability under several IDs, such as a `GHSA` and a `PYSEC`. These are one finding with the rated severity, listed as `GHSA-... (also CVE-..., PYSEC-...; severity ...)`. You can accept it by any of those IDs.
 - Critical, high and unscored advisories are errors, medium and moderate are warnings, low is info.
-- A stale, missing or unreadable lock file, or one with merge conflict markers, fails the run. For a stale lock, run `dx generate --apply`.
+- A stale, missing or unreadable lock file, or one with merge conflict markers, fails the run. For a stale lock, run `dx generate --apply`. A `pubspec.lock` or Maven lock that `dx` has not written yet records no inputs, so it is assessed as it is.
 - A package dx can't assess (unparsable version, or not from a public registry) makes the run exit `1`. See [Packages outside a registry](#packages-outside-a-registry). Directories inside the workspace are skipped.
 
 ### Bazel modules
@@ -258,7 +258,7 @@ Expiry uses today's UTC date. `DX_AUDIT_TODAY=YYYY-MM-DD` pins it.
 
 ## `license.toml`
 
-Without a `license.toml`, `dx license` assumes you ship your software to others. Then only permissive licenses pass (those the [Blue Oak Council list](https://blueoakcouncil.org/list) rates Model, Gold, Silver or Bronze, such as MIT, Apache-2.0, BSD and ISC). Every license finding is an error. A list you set replaces the built-in one, and your `blocked`, `deny` and `review` lists win over built-in permissive ones. Every key is in the [config reference](config.md#licensetoml).
+Without a `license.toml`, `dx license` assumes you ship your software to others. Then only permissive licenses pass (those the [Blue Oak Council list](https://blueoakcouncil.org/list) rates Model, Gold, Silver or Bronze, such as MIT, Apache-2.0, BSD and ISC, and Perl's `Artistic-1.0-Perl`). Every license finding is an error. A list you set replaces the built-in one, and your `blocked`, `deny` and `review` lists win over built-in permissive ones. Every key is in the [config reference](config.md#licensetoml).
 
 ```toml
 [policy]

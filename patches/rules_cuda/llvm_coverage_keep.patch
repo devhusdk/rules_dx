@@ -1,0 +1,25 @@
+Upstream: held (bazel-contrib/rules_cuda)
+Why: With LLVM coverage maps, clang maps lines to the files nvcc generates, so the coverage collector needs them to report CUDA sources
+
+diff --git a/cuda/private/actions/compile.bzl b/cuda/private/actions/compile.bzl
+index ec4b4e0..fc40f57 100644
+--- a/cuda/private/actions/compile.bzl
++++ b/cuda/private/actions/compile.bzl
+@@ -126,7 +126,17 @@ def compile(
+         env = cuda_helper.get_environment_variables(common.cuda_feature_config, ACTION_NAMES.cuda_compile, var)
+ 
+         args = actions.args()
++        keep_dir = None
++        if cuda_toolchain.toolchain_identifier == "nvcc" and cuda_helper.is_enabled(common.cuda_feature_config, "llvm_coverage_map_format"):
++            # Clang maps coverage to the files nvcc generates. --objdir-as-tempdir would drop them.
++            cmd = [arg for arg in cmd if arg != "--objdir-as-tempdir"]
++            keep_dir = actions.declare_directory("{}/{}/{}.keep".format(_prefix, ctx.attr.name, filename))
++            outputs.append(keep_dir)
++            gcno_files.append(keep_dir)
+         args.add_all(cmd)
++        if keep_dir:
++            args.add("--keep")
++            args.add("--keep-dir", keep_dir.path)
+ 
+         actions.run(
+             executable = cuda_compiler,

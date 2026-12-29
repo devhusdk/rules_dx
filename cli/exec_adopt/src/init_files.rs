@@ -177,7 +177,16 @@ pub(super) fn plan_for(
                 )
             }),
     );
-    entries.push((agents::FILE.to_owned(), agents::block(), Kind::AgentsBlock));
+    let families = detected(root, &BTreeMap::new())
+        .map_err(|error| AdoptError::Generate {
+            detail: error.in_workspace(root),
+        })?
+        .families;
+    entries.push((
+        agents::FILE.to_owned(),
+        agents::block(&families),
+        Kind::AgentsBlock,
+    ));
     if wanted(claude_md::FILE) {
         entries.push((
             claude_md::FILE.to_owned(),

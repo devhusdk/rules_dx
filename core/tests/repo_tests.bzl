@@ -7,6 +7,7 @@ load("//core:deb_closure.bzl", "deb_closure")
 load("//core:drop.bzl", "drop_paths", "unshipped_error")
 load("//core:fetch.bzl", "digest_error", "fetch_pinned", "gem_extract", "output_error")
 load("//core:fetch_files.bzl", "fetch_files")
+load("//core:netrc.bzl", "netrc_auth")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
 visibility("private")
@@ -100,6 +101,24 @@ def _fetch_pinned_checks():
         ]),
         expect_equal("fetch_pinned returns the result of an allowed failure so callers can fall back", probe.success, False),
         expect_equal("fetch_pinned returns the download result", retry.success, True),
+    ]
+
+def _netrc_auth_checks():
+    reads = []
+    netrc = "default login anyone password nothing\nmachine a.test login robot password made-up\n"
+
+    def read(file, **_kwargs):
+        reads.append(file)
+        return netrc
+
+    rctx = struct(os = struct(name = "linux", environ = {"NETRC": "/netrc"}), read = read)
+    entry = {"login": "robot", "password": "made-up", "type": "basic"}
+    plain = netrc_auth(rctx, ["http://a.test/x"])
+    unread = list(reads)
+    return [
+        expect_equal("netrc_auth reads no credentials for a plain http url", [plain, unread], [{}, []]),
+        expect_equal("netrc_auth sends a credential to its own host over https only, never the default entry", netrc_auth(rctx, ["https://a.test/x", "http://a.test/y", "https://b.test/z"]), {"https://a.test/x": entry}),
+        expect_equal("netrc_auth takes one url as a string", netrc_auth(rctx, "https://a.test/x"), {"https://a.test/x": entry}),
     ]
 
 def _download_fake():
@@ -335,5 +354,5 @@ def repo_unit_tests(name):
             expect_equal("a jar pin with output is rejected", output_error("demo", "jar", "sub"), "demo: output is for archives only, not type jar"),
             expect_equal("an archive pin with output is accepted", output_error("demo", "zip", "sub"), ""),
             expect_equal("a file pin without output is accepted", output_error("demo", "file", ""), ""),
-        ] + _gem_extract_checks() + _drop_paths_checks() + _fetch_pinned_checks() + _fetch_files_checks() + _source_file_checks() + _cell_fetch_checks() + _deb_closure_checks() + _archive_starlark_checks(),
+        ] + _gem_extract_checks() + _drop_paths_checks() + _fetch_pinned_checks() + _netrc_auth_checks() + _fetch_files_checks() + _source_file_checks() + _cell_fetch_checks() + _deb_closure_checks() + _archive_starlark_checks(),
     )

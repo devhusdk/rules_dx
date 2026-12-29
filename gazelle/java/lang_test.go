@@ -648,6 +648,54 @@ java_binary(
 	})
 }
 
+func TestSourcesRunTheAnnotationProcessorsOfTheCatalog(t *testing.T) {
+	const (
+		lock    = `{"packages": {}, "services": {"org.kit:inject": {"javax.annotation.processing.Processor": ["org.kit.Beans"]}}}`
+		catalog = `[libraries]
+inject = "org.kit:inject:1"
+serde = "org.kit:serde:1"
+
+[bundles]
+annotationProcessor = ["inject", "serde"]
+testAnnotationProcessor = ["inject"]
+`
+		main = "package demo;\nclass Main {}\n"
+		test = "package demo;\nimport org.junit.Test;\npublic class MainTest {}\n"
+	)
+	fixture.RerunAt(t, NewLanguage, "src/test/java/pkg/demo", `java_library(
+    name = "demo",
+    srcs = ["Main.java"],
+    plugins = ["//tools:own"],
+    visibility = ["//visibility:public"],
+)
+`, fixture.Step{
+		Write: map[string]string{"maven_install.json": lock, "gradle/libs.versions.toml": catalog, "Main.java": main, "MainTest.java": test},
+		Notices: []string{
+			`java_library "demo" in src/test/java/pkg/demo/BUILD.bazel: added :annotation_processors, @maven//:org_kit_inject__java_plugin__org_kit_Beans to plugins from the annotationProcessor and testAnnotationProcessor bundles of the version catalog`,
+			`java_test "main_test" in src/test/java/pkg/demo/BUILD.bazel: added @maven//:org_kit_inject__java_plugin__org_kit_Beans to plugins from the annotationProcessor and testAnnotationProcessor bundles of the version catalog`,
+		},
+		Resolved: `java_library(
+    name = "demo",
+    srcs = ["Main.java"],
+    plugins = [
+        "//tools:own",
+        ":annotation_processors",
+        "@maven//:org_kit_inject__java_plugin__org_kit_Beans",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+java_test(
+    name = "main_test",
+    srcs = ["MainTest.java"],
+    plugins = ["@maven//:org_kit_inject__java_plugin__org_kit_Beans"],
+    test_class = "demo.MainTest",
+    deps = [":demo"],
+)
+`,
+	})
+}
+
 func TestSpringProgramsAndTestsGetTheLibrariesTheFrameworkScans(t *testing.T) {
 	const (
 		application = "package shop;\nimport org.springframework.boot.autoconfigure.SpringBootApplication;\n@SpringBootApplication\npublic class Shop {\n  public static void main(String[] args) {}\n}\n"

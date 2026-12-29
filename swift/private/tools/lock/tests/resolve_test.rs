@@ -23,12 +23,22 @@ let package = Package(
 )
 ";
 
-    const TAG: &str = "https://api.github.com/repos/example/multi/git/ref/tags/1.0.0";
-    const V_TAG: &str = "https://api.github.com/repos/example/multi/git/ref/tags/v1.0.0";
+    const REFS: &str = "https://github.com/example/multi/info/refs?service=git-upload-pack";
+    const OTHER: &str = "2222222222222222222222222222222222222222";
+
+    fn advertised(references: &[(&str, &str)]) -> Vec<u8> {
+        let mut out = b"001e# service=git-upload-pack\n0000".to_vec();
+        for (sha, name) in references {
+            let line = format!("{sha} {name}\n");
+            out.extend(format!("{:04x}{line}", line.len() + 4).into_bytes());
+        }
+        out.extend(b"0000");
+        out
+    }
 
     struct Archives {
         archive: Vec<u8>,
-        tag: &'static str,
+        refs: Vec<u8>,
         urls: RefCell<Vec<String>>,
     }
 
@@ -36,7 +46,7 @@ let package = Package(
         fn new(archive: Vec<u8>) -> Self {
             Self {
                 archive,
-                tag: TAG,
+                refs: advertised(&[(REVISION, "refs/tags/1.0.0")]),
                 urls: RefCell::default(),
             }
         }
@@ -45,14 +55,8 @@ let package = Package(
     impl Download for Archives {
         fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
             self.urls.borrow_mut().push(url.to_owned());
-            if url == self.tag {
-                return Ok(format!(
-                    "{{\"object\": {{\"type\": \"commit\", \"sha\": \"{REVISION}\"}}}}"
-                )
-                .into_bytes());
-            }
-            if url.starts_with("https://api.github.com/") {
-                return Err(Error::missing("HTTP 404"));
+            if url == REFS {
+                return Ok(self.refs.clone());
             }
             Ok(self.archive.clone())
         }
@@ -100,7 +104,7 @@ let package = Package(
         assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
         assert_eq!(
             archives.urls.borrow().as_slice(),
-            [TAG.to_owned(), archive_url()]
+            [REFS.to_owned(), archive_url()]
         );
         let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
         let state = fs::read_to_string(dir.path().join(hub.state.as_deref().expect("state")))
@@ -115,23 +119,30 @@ let package = Package(
     }
 
     #[test]
-    fn a_version_is_also_found_at_a_tag_that_starts_with_v() {
-        let dir = bare(MANIFEST);
-        let mut archives =
-            Archives::new(fs::read(dx_testing::env_file("ARCHIVE")).expect("archive"));
-        archives.tag = V_TAG;
-        assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
-        let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
-        let state = fs::read_to_string(dir.path().join(hub.state.as_deref().expect("state")))
-            .expect("state");
-        assert_eq!(state, self::state("https://github.com/example/multi"));
+    fn a_version_is_found_at_each_kind_of_tag() {
+        let cases: [&[(&str, &str)]; 3] = [
+            &[(REVISION, "refs/tags/v1.0.0")],
+            &[(OTHER, "refs/tags/1.0.0"), (REVISION, "refs/tags/1.0.0^{}")],
+            &[(OTHER, "refs/tags/v1.0.0"), (REVISION, "refs/tags/1.0.0")],
+        ];
+        for references in cases {
+            let dir = bare(MANIFEST);
+            let mut archives =
+                Archives::new(fs::read(dx_testing::env_file("ARCHIVE")).expect("archive"));
+            archives.refs = advertised(references);
+            assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
+            let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
+            let state = fs::read_to_string(dir.path().join(hub.state.as_deref().expect("state")))
+                .expect("state");
+            assert_eq!(state, self::state("https://github.com/example/multi"));
+        }
     }
 
     #[test]
     fn a_version_with_no_tag_names_the_manifest_line_and_the_version() {
         let dir = bare(MANIFEST);
         let mut archives = Archives::new(Vec::new());
-        archives.tag = "";
+        archives.refs = advertised(&[(REVISION, "refs/tags/2.0.0")]);
         let error = lock(dir.path(), &archives).expect_err("no tag").to_string();
         assert!(error.contains("Package.swift:7: "), "{error}");
         assert!(error.contains("no tag 1.0.0 or v1.0.0"), "{error}");

@@ -1,7 +1,6 @@
 load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core:platform_key.bzl", "on_aarch64", "on_os", "platform_constraints", "platform_name")
-load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":host_swift.bzl", "swift_host_launcher")
 load(":swift_tool.bzl", "swift_format_tool", "swift_format_windows")
@@ -22,11 +21,6 @@ swift_format_link_test(
     size = "small",
     target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":swift_format_linux",
-)
-
-dx_unavailable_tool(
-    name = "swift_format_unsupported",
-    tool = "swift_format",
 )
 
 config_setting(
@@ -58,11 +52,10 @@ native_binary(
 alias(
     name = "swift_format",
     actual = select({
-        "@platforms//os:linux": ":swift_format_linux",
         ":is_macos_arm64": ":swift_format_macos",
         "//swift/private/platforms:is_windows_aarch64": ":swift_format_windows_aarch64",
         "//swift/private/platforms:is_windows_x86_64": ":swift_format_windows_x86_64",
-        "//conditions:default": ":swift_format_unsupported",
+        "//conditions:default": ":swift_format_linux",
     }),
 )
 

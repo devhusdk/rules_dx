@@ -15,3 +15,7 @@ path = "rs_shared_types_test.rs"
 [[test]]
 name = "rs_uuid_test"
 path = "rs_uuid_test.rs"
+
+[[test]]
+name = "rs_union_containers_test"
+path = "rs_union_containers_test.rs"

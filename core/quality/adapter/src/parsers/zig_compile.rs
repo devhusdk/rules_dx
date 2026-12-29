@@ -2,7 +2,6 @@ use super::common::{FileFinding, ParseError, as_text, prefixed, require_error};
 use super::zig_ast_check::zig_errors;
 
 const TOOL: &str = "zig";
-const EXEC_ROOT: &str = "/proc/self/cwd/";
 
 #[inline]
 pub fn parse_zig_compile(
@@ -10,12 +9,8 @@ pub fn parse_zig_compile(
     code: Option<i32>,
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
-    let text: String = as_text(TOOL, output)?
-        .split_inclusive('\n')
-        .map(|line| line.strip_prefix(EXEC_ROOT).unwrap_or(line))
-        .collect();
-    let errors = zig_errors(TOOL, text.as_bytes(), files, "compile")?;
-    for line in text.lines() {
+    let errors = zig_errors(TOOL, output, files, "compile")?;
+    for line in as_text(TOOL, output)?.lines() {
         if line.contains(": error:") && prefixed(line, files).is_none() {
             let path = line.split(':').next().unwrap_or(line);
             return Err(ParseError::UnknownFile {
@@ -30,7 +25,7 @@ pub fn parse_zig_compile(
             "exit 0 with error diagnostics (want 1)",
         ));
     }
-    require_error(TOOL, &errors, code, &text)?;
+    require_error(TOOL, &errors, code, as_text(TOOL, output)?)?;
     Ok(errors)
 }
 
@@ -55,14 +50,6 @@ mod tests {
         assert_eq!(found[0].finding.rule_id, "compile");
         assert_eq!(found[0].finding.start.line, 4);
         assert_eq!(found[0].finding.start.column, 21);
-    }
-
-    #[test]
-    fn a_file_named_below_the_execution_root_is_a_checked_file() {
-        let err = "/proc/self/cwd/zig/a.zig:4:21: error: bad\n";
-        let found = parse_zig_compile(err.as_bytes(), Some(1i32), &FILES).expect("parsed");
-        assert_eq!(found[0].file, "zig/a.zig");
-        assert_eq!(found[0].finding.start.line, 4);
     }
 
     #[test]

@@ -37,6 +37,7 @@ rust_test(
     ],
     compile_data = ["repos.json"],
     crate_root = "tests/outside_repos_expectations_test.rs",
+    # Why: the runner stops Bazel servers with `kill`, and only outside-repos.yml on ubuntu-latest runs it.
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":outside_repos",
@@ -57,6 +58,7 @@ rust_test(
     ],
     compile_data = ["repos.json"],
     crate_root = "tests/outside_repos_test.rs",
+    # Why: the runner stops Bazel servers with `kill`, and only outside-repos.yml on ubuntu-latest runs it.
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":outside_repos",

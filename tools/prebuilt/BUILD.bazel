@@ -137,6 +137,7 @@ rust_test(
         "DX_PREBUILT_REGISTRY": "$(rootpath //cli/prebuilt:prebuilt_registry)",
         "DX_PREBUILT_RELEASE": "$(rootpath :release)",
     },
+    # Why: Windows starts System32's curl.exe before any PATH entry, so a fake curl cannot stand in, and only ubuntu jobs run the release tool.
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/archive:dx_archive",

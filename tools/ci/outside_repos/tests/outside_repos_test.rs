@@ -621,6 +621,7 @@ esac
         let second = failure("//app:other_upstream_beam_files");
         let of_test_app = failure("//app:greeter_test_app_upstream_beam_files");
         let test_app = failure("//app:greeter_test_app");
+        let deploy_jar = failure("//app:greeter_deploy.jar");
         let unknown = failure("//app:absent_upstream");
         let allowed = |count: u32| {
             format!("[ \"$(grep -c 'warnings_as_errors = False' app/BUILD.bazel)\" -lt {count} ]")
@@ -639,7 +640,7 @@ esac
                 format!(
                     "if {}; then\n{}fi\n",
                     allowed(1),
-                    fails(&[&of_test_app, &test_app, asks, RED])
+                    fails(&[&of_test_app, &test_app, &deploy_jar, asks, RED])
                 ),
                 None,
             ),

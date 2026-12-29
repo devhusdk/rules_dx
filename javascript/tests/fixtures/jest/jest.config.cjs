@@ -1,3 +1,3 @@
 "use strict";
 
-module.exports = { testMatch: ["**/*_test.js"] };
+module.exports = { testMatch: ["**/*.test.js"] };

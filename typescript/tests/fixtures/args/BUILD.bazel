@@ -5,13 +5,13 @@ package(default_testonly = True)
 
 typescript_test(
     name = "args_test",
-    srcs = ["args_test.ts"],
+    srcs = ["args.test.ts"],
     args = [
         "--marker",
         "$(rootpath :marker.txt)",
     ],
     data = [":marker.txt"],
-    main = "args_test.js",
+    main = "args.test.js",
     package_json = "//:package_json",
     runner = "node",
     tsconfig = "tsconfig.json",

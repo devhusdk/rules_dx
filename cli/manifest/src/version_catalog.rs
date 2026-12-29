@@ -9,6 +9,7 @@ use toml_edit::{Array, DocumentMut, InlineTable, Item, Key, Table, TableLike, Va
 pub struct VersionCatalog;
 
 const BUNDLES: &str = "bundles";
+const EXCLUDED: &str = "excluded_artifacts";
 const LIBRARIES: &str = "libraries";
 const VERSION: &str = "version";
 const VERSIONS: &str = "versions";
@@ -160,6 +161,7 @@ pub fn amend_catalog(
     text: &str,
     wanted: &[CatalogLibrary],
     bundles: &[CatalogBundle],
+    excluded: &[String],
 ) -> Result<String, Error> {
     let mut doc = editable(text)?;
     let table = doc
@@ -206,10 +208,30 @@ pub fn amend_catalog(
         table.sort_values();
     }
     changed |= add_bundles(&mut doc, &aliases, bundles)?;
+    changed |= add_excluded(&mut doc, excluded)?;
     if !changed {
         return Ok(text.to_owned());
     }
     Ok(doc.to_string())
+}
+
+fn add_excluded(doc: &mut DocumentMut, excluded: &[String]) -> Result<bool, Error> {
+    if excluded.is_empty() {
+        return Ok(false);
+    }
+    let listed = doc
+        .entry(EXCLUDED)
+        .or_insert_with(|| toml_edit::value(Array::new()))
+        .as_array_mut()
+        .ok_or_else(|| Error::new("excluded_artifacts is not a list"))?;
+    let mut changed = false;
+    for module in excluded {
+        if !listed.iter().any(|item| item.as_str() == Some(module)) {
+            listed.push(module.as_str());
+            changed = true;
+        }
+    }
+    Ok(changed)
 }
 
 fn add_bundles(

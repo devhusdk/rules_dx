@@ -7,5 +7,5 @@ import "./app.css"
 </script>
 
 <template>
-  <div>main</div>
+  <div><img src="./logo.svg" />main</div>
 </template>

@@ -282,6 +282,7 @@ pub fn parse_output(
         | "dart_summaries_lint"
         | "dart_summaries_typecheck"
         | "dart_typecheck"
+        | "dialyzer"
         | "phpstan"
         | "qmllint"
         | "qmllint_typecheck"

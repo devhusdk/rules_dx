@@ -91,6 +91,12 @@ check("File.realpath left the runfiles in a Ractor", in_ractor == File.realpath(
 root = File.expand_path("../../../..", __dir__)
 check("the interpreter resolves into the workspace", !File.realpath(RbConfig.ruby).start_with?("#{root}/"))
 
+library = File.join(RbConfig::CONFIG.fetch("rubylibdir"), "rubygems.rb")
+check(
+  "a library of the interpreter resolves into the runfiles",
+  !File.realpath(library).start_with?("#{File.dirname(root)}/")
+)
+
 code = "exit File.realpath(ARGV[0]) == ARGV[1]"
 source = File.expand_path(__FILE__)
 kept = system(RbConfig.ruby, "-e", code, source, File.realpath(source), chdir: ENV.fetch("TEST_TMPDIR"))

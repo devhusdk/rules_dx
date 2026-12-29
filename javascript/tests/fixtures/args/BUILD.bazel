@@ -5,13 +5,13 @@ package(default_testonly = True)
 
 javascript_test(
     name = "args_test",
-    srcs = ["args_test.mjs"],
+    srcs = ["args.test.mjs"],
     args = [
         "--marker",
         "$(rootpath :marker.txt)",
     ],
     data = [":marker.txt"],
-    main = "args_test.mjs",
+    main = "args.test.mjs",
     runner = "node",
 )
 

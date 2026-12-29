@@ -6,7 +6,11 @@ open System.Threading
 open Xunit.Runners
 
 [<EntryPoint>]
-let main _ =
+let main args =
+    if args.Length > 0 then
+        eprintfn "xunit_v2 takes no test arguments."
+        exit 1
+
     let failed = ref 0
     let output = Console.Out
     let errors = Console.Error
@@ -14,6 +18,16 @@ let main _ =
 
     use runner =
         AssemblyRunner.WithoutAppDomain(Assembly.GetExecutingAssembly().Location)
+
+    match Environment.GetEnvironmentVariable "TESTBRIDGE_TEST_ONLY" with
+    | null
+    | "" -> ()
+    | only ->
+        let pattern = Text.RegularExpressions.Regex only
+
+        runner.TestCaseFilter <-
+            Func<_, _>(fun test ->
+                pattern.IsMatch(test.TestMethod.TestClass.Class.Name + "#" + test.TestMethod.Method.Name))
 
     runner.OnTestFailed <-
         Action<_>(fun test ->

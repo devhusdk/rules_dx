@@ -12,9 +12,9 @@ genrule(
 
 typescript_test(
     name = "greet_test",
-    srcs = ["greet_test.ts"],
+    srcs = ["greet.test.ts"],
     data = [":printed"],
-    main = "greet_test.js",
+    main = "greet.test.js",
     package_json = "//:package_json",
     runner = "node",
     tsconfig = ":tsconfig",

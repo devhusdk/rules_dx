@@ -47,26 +47,37 @@ mod tests {
         });
         let commands = dx_testing::env_text("FUZZ_COMMANDS");
         let options = dx_testing::env_text("FUZZ_OPTIONS");
+        let reproducible = std::env::var_os("FUZZ_REPRODUCIBLE").is_some();
         for (index, line) in commands.split(';').enumerate() {
             let words: Vec<&str> = line.split_whitespace().collect();
-            let out = scratch.path().join(format!("out-{index}"));
-            let mut find = runner(&words);
-            let _options = find.args(options.split_whitespace());
-            if let Some(corpus) = &seeds {
-                let _corpus = find.arg("--corpus").arg(corpus);
+            let find_crash = |out: PathBuf| {
+                let mut find = runner(&words);
+                let _options = find.args(options.split_whitespace());
+                if let Some(corpus) = &seeds {
+                    let _corpus = find.arg("--corpus").arg(corpus);
+                }
+                let found = find
+                    .arg("--out")
+                    .arg(&out)
+                    .run_output()
+                    .expect("runner starts");
+                assert_eq!(
+                    found.status.code(),
+                    Some(PLANTED_CRASH_STATUS),
+                    "runner exit for {line}, want {PLANTED_CRASH_STATUS}:\n{}",
+                    describe(&found)
+                );
+                crash_file(&out)
+            };
+            let crash = find_crash(scratch.path().join(format!("out-{index}")));
+            if reproducible {
+                let again = find_crash(scratch.path().join(format!("again-{index}")));
+                assert_eq!(
+                    crash.file_name(),
+                    again.file_name(),
+                    "two runs of {line} from one seed found different inputs"
+                );
             }
-            let found = find
-                .arg("--out")
-                .arg(&out)
-                .run_output()
-                .expect("runner starts");
-            assert_eq!(
-                found.status.code(),
-                Some(PLANTED_CRASH_STATUS),
-                "runner exit for {line}, want {PLANTED_CRASH_STATUS}:\n{}",
-                describe(&found)
-            );
-            let crash = crash_file(&out);
             let repro = runner(&words)
                 .arg("--repro")
                 .arg(&crash)

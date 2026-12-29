@@ -10,20 +10,6 @@
         "https://github.com/Snehil-Shah/ex_fuzz/archive/refs/tags/v0.2.3.tar.gz"
       ]
     },
-    "dx_ex_fuzz_nif__linux_arm64": {
-      "version": "0.2.3",
-      "sha256": "4abfb3635600bab274a86adad713f6f03a00d2f11675671bf2d23e28006a6248",
-      "urls": [
-        "https://github.com/Snehil-Shah/ex_fuzz/releases/download/v0.2.3/libengine-v0.2.3-nif-2.15-aarch64-unknown-linux-gnu.so.tar.gz"
-      ]
-    },
-    "dx_ex_fuzz_nif__linux_x86_64": {
-      "version": "0.2.3",
-      "sha256": "fbe9daff974138115df7f07efe76c733ad79f0be3e2b483d22f31c13a674b084",
-      "urls": [
-        "https://github.com/Snehil-Shah/ex_fuzz/releases/download/v0.2.3/libengine-v0.2.3-nif-2.15-x86_64-unknown-linux-gnu.so.tar.gz"
-      ]
-    },
     "elixir": {
       "version": "1.20.5",
       "sha256": "f424d6f0bb710a1d4898f2645d8ad6cab3f5eab8d71848c0dda2579d3a8e8a06",

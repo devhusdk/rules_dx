@@ -7,7 +7,7 @@ package(default_visibility = ["//java/tests/fixtures/java_app:__subpackages__"])
 dx_diagnostics_test(
     name = "diagnostics_test",
     data = [
-        "Clean.java",
+        "src/main/java/diagnostics/Clean.java",
         "testdata/RawType.java",
         "testdata/SyntaxError.java",
         "testdata/TypeError.java",
@@ -32,7 +32,7 @@ dx_diagnostics_test(
             "$(rootpath //java/tests/fixtures/java_app/billing:LineItem.java)",
             "$(rootpath //java/tests/fixtures/java_app/billing:Totals.java)",
         ]),
-        "DX_CLEAN": "$(rootpath Clean.java)",
+        "DX_CLEAN": "$(rootpath src/main/java/diagnostics/Clean.java)",
         "DX_ANNOTATIONS": "$(rootpath @maven//:com_google_errorprone_error_prone_annotations)",
         "DX_FORMAT": "$(rootpath testdata/Unformatted.java)",
         "DX_FORMATTER_JARS": "$(rootpaths @rules_dx//java/private/quality/tools:google_java_format_hosted)",
@@ -50,7 +50,7 @@ dx_diagnostics_test(
 java_library(
     name = "diagnostics",
     testonly = True,
-    srcs = ["Clean.java"],
+    srcs = ["src/main/java/diagnostics/Clean.java"],
 )
 
 starlark_library(

@@ -1150,3 +1150,115 @@ fn amending_a_catalog_adds_the_excluded_artifacts_it_lacks() {
         amended
     );
 }
+
+fn crlf_marked(text: &str) -> String {
+    format!("\u{feff}{}", text.replace('\n', "\r\n"))
+}
+
+#[test]
+fn edits_keep_crlf_line_ends_and_a_byte_order_mark() {
+    let cases: [(&dyn Format, &str, &str); 6] = [
+        (&CargoToml, "[dependencies]\nserde = \"1\"\n", "serde"),
+        (
+            &JuliaProject,
+            "[deps]\nJSON = \"682c06a0-de6a-54ab-a142-c8b1cf79cde6\"\n\n[compat]\nJSON = \"0.21\"\n",
+            "JSON",
+        ),
+        (
+            &VersionCatalog,
+            "[libraries]\nguava = \"com.google.guava:guava:33.0.0-jre\"\n",
+            "com.google.guava:guava",
+        ),
+        (
+            &PackageJson,
+            "{\n  \"dependencies\": {\n    \"left\": \"1.0.0\"\n  }\n}\n",
+            "left",
+        ),
+        (
+            &ComposerJson,
+            "{\n  \"require\": {\n    \"a/left\": \"^1.0\"\n  }\n}\n",
+            "a/left",
+        ),
+        (&Pubspec, "dependencies:\n  left: ^1.0.0\n", "left"),
+    ];
+    for (format, text, name) in cases {
+        let marked = crlf_marked(text);
+        let set = format.set_requirement(&marked, name, "2.0.0").expect(name);
+        assert!(set.starts_with('\u{feff}'), "{set:?}");
+        assert_eq!(
+            set.matches('\n').count(),
+            set.matches("\r\n").count(),
+            "{set:?}"
+        );
+        assert_eq!(
+            format.read(&set).expect(name).dependencies.len(),
+            1,
+            "{set:?}"
+        );
+        assert!(set.contains("2.0.0"), "{set:?}");
+    }
+}
+
+#[test]
+fn an_opam_package_added_after_a_choice_is_not_part_of_it() {
+    for (text, expected) in [
+        (
+            "depends: [\n  (\"a\" | \"b\")\n]\n",
+            "depends: [\n  (\"a\" | \"b\")\n  \"c\" {>= \"1\"}\n]\n",
+        ),
+        (
+            "depends: [ (\"a\" | \"b\") ]\n",
+            "depends: [ (\"a\" | \"b\") \"c\" {>= \"1\"} ]\n",
+        ),
+        (
+            "depends: [\n  \"z\"\n  (\"a\" |\n   \"b\") # (x)\n]\n",
+            "depends: [\n  \"z\"\n  (\"a\" |\n   \"b\") # (x)\n  \"c\" {>= \"1\"}\n]\n",
+        ),
+    ] {
+        let new = New {
+            group: NORMAL,
+            id: "",
+            name: "c",
+            requirement: ">= 1",
+        };
+        assert_eq!(Opam.add(text, &new).expect(text), expected);
+    }
+}
+
+#[test]
+fn a_json_manifest_with_no_members_or_a_repeated_name_can_be_edited() {
+    let new = New {
+        group: NORMAL,
+        id: "",
+        name: "left",
+        requirement: "2.0.0",
+    };
+    let added = PackageJson.add("{}\n", &new).expect("empty root");
+    assert_eq!(
+        added,
+        "{\n  \"dependencies\": {\n    \"left\": \"2.0.0\"\n  }\n}\n"
+    );
+    let twice = "{\"dependencies\": {\"left\": \"1\", \"left\": \"1\", \"b\": \"1\"}}";
+    let removed = PackageJson.remove(twice, "left").expect("remove both");
+    assert_eq!(removed, "{\"dependencies\": {\"b\": \"1\"}}");
+    let replaced = PackageJson.add(twice, &new).expect("replace both");
+    assert_eq!(replaced.matches("2.0.0").count(), 2, "{replaced}");
+}
+
+#[test]
+fn a_removal_that_would_break_the_manifest_is_refused() {
+    let anchored = "dependencies:\n  a: &v ^1.0.0\n  d: *v\n";
+    let error = Pubspec.remove(anchored, "a").expect_err("anchor");
+    assert!(error.message.contains("invalid YAML"), "{error}");
+    let cargo = "[dependencies]\nserde = { version = \"1\", optional = true }\n";
+    for feature in ["dep:serde", "serde/derive", "serde?/derive", "serde"] {
+        let text = format!("{cargo}\n[features]\njson = [\"{feature}\"]\n");
+        let refused = CargoToml.remove(&text, "serde").expect_err(feature);
+        assert!(refused.message.contains("\"json\""), "{refused}");
+    }
+    let named = format!("{cargo}\n[features]\nserde = []\njson = [\"serde\"]\n");
+    let removed = CargoToml
+        .remove(&named, "serde")
+        .expect("a feature of that name");
+    assert!(removed.contains("json = [\"serde\"]"), "{removed}");
+}

@@ -243,6 +243,8 @@ mod tests {
                 "image_dotnet",
                 "image_dotnet_named",
                 "image_dotnet_runtime",
+                "image_elixir",
+                "image_erlang",
                 "image_java",
                 "image_java_runtime",
                 "image_lua",
@@ -251,9 +253,11 @@ mod tests {
                 "image_multi_image_arm64",
                 "image_node",
                 "image_node_runtime",
+                "image_perl",
                 "image_php",
                 "image_py",
                 "image_py_runtime",
+                "image_ruby",
             ]
         );
     }
@@ -329,8 +333,12 @@ mod tests {
     #[test]
     fn a_launcher_finds_its_descriptor_beside_the_program_of_a_demo_image() {
         for (name, descriptor) in [
+            ("image_elixir", "/app/hello_elixir.launch"),
+            ("image_erlang", "/app/hello_erlang.launch"),
             ("image_lua", "/app/hello_lua.luaentry"),
+            ("image_perl", "/app/hello_pl.launch"),
             ("image_php", "/app/hello_php_upstream.launch"),
+            ("image_ruby", "/app/hello_rb.launch"),
         ] {
             assert!(
                 IMAGES[name].file(descriptor).is_some(),

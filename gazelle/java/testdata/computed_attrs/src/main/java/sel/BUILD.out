@@ -1,0 +1,21 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//java:defs.bzl", "java_library")
+
+java_library(
+    name = "sel",
+    srcs = ["S.java"] + select({
+        "@platforms//os:windows": ["W.java"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@platforms//os:windows": ["//src/main/java/lib"],
+        "//conditions:default": [],
+    }),
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

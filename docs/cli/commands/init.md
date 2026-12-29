@@ -56,6 +56,8 @@ The [global flags](README.md) work too.
 
 One optional directory, relative to the workspace, defaulting to the current one. Init creates it if missing. Labels and patterns are not scopes, and a second directory is a usage error.
 
+Init refuses your home directory, where it would edit your own agent and shell files. Name a directory, such as `dx init app`.
+
 The module name is the directory name, lowercased, with other characters folded to `_` (`my_project` for the current directory). An absolute path, a `..` segment, a name with `%`, `$` or a backtick, or with no letter fails before anything is written.
 
 ## New and existing trees
@@ -113,6 +115,7 @@ dx: app/pom.xml:41: plugin org.jooq:jooq-codegen-maven; write a Bazel rule for i
 - The import runs once and leaves the old files in place. Delete them when you no longer need them.
 - When projects ask for different versions of a package, the newest wins and dx names the others.
 - When a language's import fails, nothing is written for it; the rest continues and init exits non-zero.
+- A Maven or Gradle repository that does not give a clear answer (429, 5xx, 401, 403, no connection) fails the Java import and names what it could not fetch, because the catalog would miss libraries. A Maven download that answers 408, 429, 500, 502, 503 or 504 is retried for about a minute, waiting at least as long as `Retry-After` says.
 - `--no-generate` imports nothing. A later `dx init --apply` does.
 - A script manifest with variables, loops or conditions (such as a `Gemfile`), or a `pyproject.toml` with only tool settings, is kept as `*.old` and a plain one is written.
 - For a `Gemfile`, Bundler runs it with the Ruby dx pins to list its direct gems, including those your `gemspec` needs at run time. Gems of your repository (`gemspec`, `path:`) are not fetched: you depend on their targets, and `dx generate` finds code in their `lib` folders. dx names the ones it can't place. When Bundler fails, dx prints its reason and leaves your `Gemfile` as it is.

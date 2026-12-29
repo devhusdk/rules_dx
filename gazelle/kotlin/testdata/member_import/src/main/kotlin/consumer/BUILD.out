@@ -1,0 +1,19 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
+
+kotlin_library(
+    name = "consumer",
+    srcs = ["Consumer.kt"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/main/kotlin/util",
+        "//src/main/kotlin/widget",
+        "//src/main/kotlin/widgets",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

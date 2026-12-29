@@ -29,11 +29,10 @@ def ruby_load_dirs(paths):
                 break
     return libs.keys() + tests.keys()
 
-def _rubylib(ctx, files):
+def _rubylib(ctx, files, dirs):
     """Returns the RUBYLIB line of the launcher, in the language of its script: the value it has there, then the folders."""
     if target_is_windows(ctx):
         return ";".join(["!RUBYLIB!"] + ["!CD!/" + path for path in ruby_load_dirs([file.short_path for file in files])])
-    dirs = ruby_load_dirs([rlocation_path(ctx, file) for file in files])
     return ":".join(['"$RUBYLIB"'] + ['"$RUNFILES_DIR"/' + shell.quote(path) for path in dirs])
 
 def _ruby_load_path_toolchain_impl(ctx):
@@ -42,7 +41,9 @@ def _ruby_load_path_toolchain_impl(ctx):
     files = list(ctx.files.srcs)
     for dep in ctx.attr.deps:
         files.extend(dep[RubyFilesInfo].transitive_srcs.to_list())
-    fields["env"] = toolchain.env | {"RUBYLIB": _rubylib(ctx, files)}
+    dirs = ruby_load_dirs([rlocation_path(ctx, file) for file in files])
+    fields["dx_load_dirs"] = dirs
+    fields["env"] = toolchain.env | {"RUBYLIB": _rubylib(ctx, files, dirs)}
     return [platform_common.ToolchainInfo(**fields)]
 
 ruby_load_path_toolchain = rule(

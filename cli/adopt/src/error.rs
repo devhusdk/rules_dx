@@ -11,6 +11,10 @@ pub enum AdoptError {
     EmptyVersion,
     #[error("generate .dx: {detail}")]
     Generate { detail: DxError },
+    #[error(
+        "dx init does not set up your home directory, where it would edit your own agent and shell files; run `dx init <dir>`"
+    )]
+    InitHomeDir,
     #[error("invalid directory for dx init: {dir:?}: {reason}")]
     InitInvalidDir { dir: String, reason: String },
     #[error("invalid module name for dx init: {module:?}: {reason}")]

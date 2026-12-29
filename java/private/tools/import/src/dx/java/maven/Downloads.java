@@ -17,7 +17,7 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
-/** Fetches files over HTTP, and waits when a server is busy. */
+/** Fetches files over HTTP, and asks again when a server cannot answer yet. */
 final class Downloads {
   /** How long a connection may take. */
   private static final Duration CONNECT = Duration.ofSeconds(30);
@@ -74,18 +74,24 @@ final class Downloads {
       return Files.isRegularFile(file) ? file : null;
     }
     final Path file = Files.createTempFile("dx", ".pom");
+    final int status = status(uri, file);
+    if (status == HttpURLConnection.HTTP_OK) {
+      return file;
+    }
+    if (status == HttpURLConnection.HTTP_NOT_FOUND || status == HttpURLConnection.HTTP_GONE) {
+      return null;
+    }
+    throw new Unfetched(uri + " answered " + status);
+  }
+
+  private int status(final URI uri, final Path file) throws Unfetched {
     try {
-      final int status = answer(HttpRequest.newBuilder(uri).timeout(TRANSFER).build(), file);
-      if (status == HttpURLConnection.HTTP_OK) {
-        return file;
-      }
-      if (status == HttpURLConnection.HTTP_NOT_FOUND || status == HttpURLConnection.HTTP_GONE) {
-        return null;
-      }
-      throw new IOException(uri + " answered " + status);
+      return answer(HttpRequest.newBuilder(uri).timeout(TRANSFER).build(), file);
     } catch (InterruptedException error) {
       Thread.currentThread().interrupt();
-      throw new IOException(uri + " was interrupted", error);
+      throw new Unfetched(uri + " was interrupted", error);
+    } catch (IOException error) {
+      throw new Unfetched(uri + " failed: " + error, error);
     }
   }
 
@@ -103,6 +109,8 @@ final class Downloads {
 
   private static boolean busy(final int status) {
     return status == TOO_MANY
+        || status == HttpURLConnection.HTTP_CLIENT_TIMEOUT
+        || status == HttpURLConnection.HTTP_INTERNAL_ERROR
         || status == HttpURLConnection.HTTP_BAD_GATEWAY
         || status == HttpURLConnection.HTTP_UNAVAILABLE
         || status == HttpURLConnection.HTTP_GATEWAY_TIMEOUT;

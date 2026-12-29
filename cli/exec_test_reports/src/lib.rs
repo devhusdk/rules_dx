@@ -692,7 +692,11 @@ fn failed_on_python_warning(reported: &[TestOutcome]) -> bool {
 }
 
 fn raises_warning(line: &str) -> bool {
-    let raised = line.strip_prefix("E ").unwrap_or(line).trim_start();
+    let raised = ["E ", "INTERNALERROR> "]
+        .iter()
+        .find_map(|prefix| line.strip_prefix(prefix))
+        .unwrap_or(line)
+        .trim_start();
     let Some((name, _)) = raised.split_once(": ") else {
         return false;
     };

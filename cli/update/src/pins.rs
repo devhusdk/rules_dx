@@ -225,7 +225,11 @@ pub fn outdated(
         let newest = version_of(&pins).and_then(|current| {
             newest_version(&pins, github_base, rubygems_base, fetch).map(|newest| (current, newest))
         });
-        push_newer(&mut found, path, newest);
+        match newest {
+            Ok((current, Ok(newest))) => push_newer(&mut found, path, Ok((current, newest))),
+            Ok((_, Err(reason))) => found.unknown.push(problem(path, reason)),
+            Err(error) => push_newer(&mut found, path, Err(error)),
+        }
     }
     let asked = asked_once(fetch);
     for (name, archive) in archives(path, &pins) {
@@ -395,13 +399,15 @@ fn archive_tags(archive: &Value) -> Result<Tags<'_>, String> {
     }
     let urls = Urls::followed_first(archive.get("urls"), version)
         .map_err(|error| error.message().to_owned())?;
-    Tags::of_url(urls.first, version).ok_or_else(|| {
-        if urls.all.iter().any(|url| url.starts_with(tags::GITHUB)) {
-            format!("no GitHub url of it names a release tag with {version}")
-        } else {
-            "none of its urls is on GitHub".to_owned()
-        }
-    })
+    Tags::of_url(urls.first, version).ok_or_else(|| no_release(&urls, version))
+}
+
+fn no_release(urls: &Urls<'_>, version: &str) -> String {
+    if urls.all.iter().any(|url| url.starts_with(tags::GITHUB)) {
+        format!("no GitHub url of it names a release tag with {version}")
+    } else {
+        "none of its urls is on GitHub".to_owned()
+    }
 }
 
 #[inline]
@@ -548,24 +554,27 @@ fn newest_version(
     github_base: &str,
     rubygems_base: &str,
     fetch: &dyn Fetch,
-) -> Result<Newest, DxError> {
+) -> Result<Result<Newest, String>, DxError> {
     if let Some(suite) = ubuntu::suite(pins) {
-        return ubuntu::latest(pins, suite, fetch);
+        return ubuntu::latest(pins, suite, fetch).map(Ok);
     }
     let (_, cell) = first_cell(pins)?;
     let version = version_of(pins)?;
-    let url = Urls::followed_first(cell.get("urls"), version)?.first;
+    let urls = Urls::followed_first(cell.get("urls"), version)?;
     if cell["type"] == "gem" {
-        let name = gem_name(url, version)?;
+        let name = gem_name(urls.first, version)?;
         let body = fetch.get(&format!("{rubygems_base}/api/v1/versions/{name}.json"))?;
-        return ruby::newest(&body, false).map(|(number, published, _)| Newest {
-            published,
-            version: number,
+        return ruby::newest(&body, false).map(|(number, published, _)| {
+            Ok(Newest {
+                published,
+                version: number,
+            })
         });
     }
-    Tags::of_url(url, version)
-        .ok_or_else(|| DxError::failure(format!("no url names a GitHub release {version}")))?
-        .newest(github_base, fetch)
+    let Some(tags) = Tags::of_url(urls.first, version) else {
+        return Ok(Err(no_release(&urls, version)));
+    };
+    tags.newest(github_base, fetch).map(Ok)
 }
 
 #[inline]
@@ -938,7 +947,7 @@ mod tests {
             "https://rubygems.org",
             &fake,
         );
-        assert_eq!(found.unwrap().version, "1.2.0");
+        assert_eq!(found.unwrap().unwrap().version, "1.2.0");
     }
 
     #[test]
@@ -949,7 +958,7 @@ mod tests {
             "https://rubygems.org",
             &fake,
         );
-        assert_eq!(found.unwrap().version, "0.6.9");
+        assert_eq!(found.unwrap().unwrap().version, "0.6.9");
     }
 
     #[test]
@@ -1042,6 +1051,24 @@ mod tests {
             assert!(skipped.reason.contains(reason), "{text}: {skipped:?}");
             assert_eq!((found.candidates, found.errors), (vec![], vec![]), "{text}");
         }
+    }
+
+    #[test]
+    fn cells_with_no_release_to_follow_are_unknown_and_not_failures() {
+        let text = json!({
+            "cells": {"linux_x86_64": {"urls": ["https://example.com/v1.0.0.zip"]}},
+            "version": "1.0.0",
+        })
+        .to_string();
+        let found = outdated("a/pins.json", &text, "", "", &|url: &str| {
+            Err(DxError::failure(format!("unexpected {url}")))
+        });
+        let [ref skipped] = *found.unknown.as_slice() else {
+            panic!("{found:?}");
+        };
+        assert_eq!(skipped.package, "a/pins.json");
+        assert!(skipped.reason.contains("on GitHub"), "{skipped:?}");
+        assert_eq!((found.candidates, found.errors), (vec![], vec![]));
     }
 
     #[test]

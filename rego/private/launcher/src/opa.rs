@@ -1,7 +1,8 @@
 use core::fmt::Display;
 use core::time::Duration;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env;
+use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -9,8 +10,10 @@ use std::process::Command;
 
 use dx_path_resolve::Resolver;
 use dx_process_core::capture::{Captured, run_captured};
+use serde_json::Value;
 
 pub(crate) const MANIFEST_ENV: &str = "DX_REGO_TEST_MANIFEST";
+const COVERAGE_ENV: &str = "DX_REGO_TEST_COVERAGE";
 
 const OPA_TIMEOUT: Duration = Duration::from_hours(1);
 
@@ -107,6 +110,67 @@ pub(crate) fn opa_args(
     args
 }
 
+pub(crate) fn coverage_args(
+    v0_compatible: bool,
+    test_only: Option<&str>,
+    user_args: &[String],
+) -> Vec<String> {
+    let mut args = opa_args(v0_compatible, test_only, user_args);
+    args.retain(|arg| arg != "-v");
+    args.truncate(args.len().saturating_sub(1));
+    args.extend(["--coverage", "--format=json", "."].map(str::to_owned));
+    args
+}
+
+fn rows(file: &Value, key: &str) -> io::Result<Vec<u64>> {
+    let Some(ranges) = file.get(key) else {
+        return Ok(Vec::new());
+    };
+    let ranges = ranges
+        .as_array()
+        .ok_or_else(|| bad(format!("opa coverage {key} is not a list")))?;
+    let mut found = Vec::new();
+    for range in ranges {
+        let row = |end: &str| {
+            range
+                .pointer(&format!("/{end}/row"))
+                .and_then(Value::as_u64)
+                .ok_or_else(|| bad(format!("opa coverage range has no {end} row")))
+        };
+        found.extend(row("start")?..=row("end")?);
+    }
+    Ok(found)
+}
+
+pub(crate) fn lcov(report: &str) -> io::Result<String> {
+    let report: Value = serde_json::from_str(report)
+        .map_err(|error| bad(format!("opa coverage report: {error}")))?;
+    let files = report
+        .get("files")
+        .and_then(Value::as_object)
+        .ok_or_else(|| bad("opa coverage report has no files"))?;
+    let files: BTreeMap<String, &Value> = files
+        .iter()
+        .map(|(path, file)| (path.replace('\\', "/"), file))
+        .collect();
+    let mut text = String::new();
+    for (path, file) in files {
+        let mut hits: BTreeMap<u64, u8> = rows(file, "not_covered")?
+            .into_iter()
+            .map(|row| (row, 0))
+            .collect();
+        hits.extend(rows(file, "covered")?.into_iter().map(|row| (row, 1)));
+        let covered = hits.values().filter(|hit| **hit > 0).count();
+        writeln!(text, "SF:{path}").map_err(io::Error::other)?;
+        for (row, hit) in &hits {
+            writeln!(text, "DA:{row},{hit}").map_err(io::Error::other)?;
+        }
+        writeln!(text, "LH:{covered}\nLF:{}\nend_of_record", hits.len())
+            .map_err(io::Error::other)?;
+    }
+    Ok(text)
+}
+
 pub(crate) fn stage(resolver: &Resolver, descriptor: &Descriptor, root: &Path) -> io::Result<()> {
     dx_tool_sys::fs::remove_tree(root)?;
     fs::create_dir_all(root)?;
@@ -139,6 +203,7 @@ pub(crate) fn run(
     user_args: &[String],
     test_only: Option<&str>,
     scratch: &Path,
+    coverage_dir: Option<&Path>,
 ) -> io::Result<Outcome> {
     let manifest = resolver.lookup(manifest_key)?;
     let descriptor = parse(&fs::read_to_string(&manifest)?)?;
@@ -153,14 +218,32 @@ pub(crate) fn run(
     })?;
     let root = scratch.join("rego_tree");
     stage(resolver, &descriptor, &root)?;
-    let output = run_captured(
-        Command::new(&opa_path)
-            .args(opa_args(descriptor.v0_compatible, test_only, user_args))
-            .current_dir(&root),
-        OPA_TIMEOUT,
-    )
-    .map_err(|error| bad(error.to_string()))?;
-    Ok(outcome(&output))
+    let opa = |args: Vec<String>| {
+        run_captured(
+            Command::new(&opa_path).args(args).current_dir(&root),
+            OPA_TIMEOUT,
+        )
+        .map_err(|error| bad(error.to_string()))
+    };
+    let mut result = outcome(&opa(opa_args(
+        descriptor.v0_compatible,
+        test_only,
+        user_args,
+    ))?);
+    let Some(coverage_dir) = coverage_dir.filter(|_| result.code == 0) else {
+        return Ok(result);
+    };
+    let measured = outcome(&opa(coverage_args(
+        descriptor.v0_compatible,
+        test_only,
+        user_args,
+    ))?);
+    if measured.code == 0 {
+        fs::write(coverage_dir.join("rego.dat"), lcov(&measured.stdout)?)?;
+    } else {
+        result = measured;
+    }
+    Ok(result)
 }
 
 pub(crate) fn outcome(output: &Captured) -> Outcome {
@@ -182,6 +265,10 @@ pub(crate) fn run_from_env() -> io::Result<u8> {
     let key =
         env::var(MANIFEST_ENV).map_err(|error| bad(format!("missing {MANIFEST_ENV}: {error}")))?;
     let test_only = env::var("TESTBRIDGE_TEST_ONLY").ok();
+    let coverage_dir = env::var_os(COVERAGE_ENV)
+        .and_then(|_| env::var_os("COVERAGE_DIR"))
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from);
     let mut temporary = None;
     let scratch = if let Some(dir) = env::var_os("TEST_TMPDIR") {
         PathBuf::from(dir)
@@ -203,6 +290,7 @@ pub(crate) fn run_from_env() -> io::Result<u8> {
         argv.get(1..).unwrap_or_default(),
         test_only.as_deref(),
         &scratch,
+        coverage_dir.as_deref(),
     );
     drop(temporary);
     let outcome = result?;

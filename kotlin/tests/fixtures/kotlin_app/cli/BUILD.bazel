@@ -10,7 +10,7 @@ package(
 kotlin_library(
     name = "cli",
     testonly = True,
-    srcs = ["Cli.kt"],
+    srcs = ["src/main/kotlin/cli/Cli.kt"],
     deps = [
         "//kotlin/tests/fixtures/kotlin_app/grades",
         "@maven//:com_google_guava_guava",

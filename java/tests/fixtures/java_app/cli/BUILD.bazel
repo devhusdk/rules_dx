@@ -8,7 +8,7 @@ package(default_visibility = ["//java/tests/fixtures/java_app:__subpackages__"])
 java_library(
     name = "cli",
     testonly = True,
-    srcs = ["Cli.java"],
+    srcs = ["src/main/java/cli/Cli.java"],
     deps = [
         "//java/tests/fixtures/java_app/billing",
         "@maven//:com_google_guava_guava",

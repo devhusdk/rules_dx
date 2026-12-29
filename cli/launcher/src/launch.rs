@@ -1,6 +1,7 @@
 use core::fmt;
 use core::iter;
 use core::mem;
+use std::collections::BTreeMap;
 use std::env::{args_os, current_dir, current_exe, join_paths, split_paths, var_os};
 use std::ffi::OsString;
 use std::fs::{self, File};
@@ -22,6 +23,13 @@ pub(crate) enum Item {
     Prefixed(String, String),
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct EnvPrepend {
+    pub name: String,
+    pub subdirectory: String,
+    pub key: String,
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Descriptor {
     pub copies: Vec<String>,
@@ -29,6 +37,9 @@ pub(crate) struct Descriptor {
     pub env: Vec<(String, String)>,
     pub env_default: Vec<(String, String)>,
     pub env_dir: Vec<(String, String)>,
+    pub env_path: Vec<(String, String)>,
+    pub env_prepend: Vec<EnvPrepend>,
+    pub env_save: Vec<(String, String)>,
     pub fail: Option<String>,
     pub items: Vec<Item>,
     pub multicall: Option<String>,
@@ -66,6 +77,21 @@ fn named(line: &str, value: &str, label: &str) -> io::Result<(String, String)> {
         return Err(bad(format!("{label} line has a bad name: {line}")));
     }
     Ok((name, setting))
+}
+
+fn env_prepend(line: &str, value: &str) -> io::Result<EnvPrepend> {
+    let (name, rest) = value
+        .split_once('\t')
+        .ok_or_else(|| bad(format!("line needs a tab: {line}")))?;
+    let (subdirectory, key) = pair(line, rest)?;
+    if name.is_empty() || name.contains('=') || subdirectory.is_empty() {
+        return Err(bad(format!("env_prepend line has a bad field: {line}")));
+    }
+    Ok(EnvPrepend {
+        name: name.to_owned(),
+        subdirectory,
+        key,
+    })
 }
 
 fn only_key(slot: &mut Option<String>, line: &str, key: &str) -> io::Result<()> {
@@ -122,6 +148,12 @@ fn parse_line(descriptor: &mut Descriptor, line: &str) -> io::Result<()> {
         descriptor.env.push(named(line, value, "env")?);
     } else if let Some(value) = line.strip_prefix("env_dir=") {
         descriptor.env_dir.push(named(line, value, "env_dir")?);
+    } else if let Some(value) = line.strip_prefix("env_path=") {
+        descriptor.env_path.push(named(line, value, "env_path")?);
+    } else if let Some(value) = line.strip_prefix("env_prepend=") {
+        descriptor.env_prepend.push(env_prepend(line, value)?);
+    } else if let Some(value) = line.strip_prefix("env_save=") {
+        descriptor.env_save.push(named(line, value, "env_save")?);
     } else if let Some(value) = line.strip_prefix("env_default=") {
         descriptor
             .env_default
@@ -166,7 +198,10 @@ pub(crate) fn parse(text: &str) -> io::Result<Descriptor> {
         && descriptor.path_dir.is_none()
         && descriptor.env.is_empty()
         && descriptor.env_dir.is_empty()
-        && descriptor.env_default.is_empty();
+        && descriptor.env_path.is_empty()
+        && descriptor.env_default.is_empty()
+        && descriptor.env_prepend.is_empty()
+        && descriptor.env_save.is_empty();
     let alone = bare && descriptor.program.is_empty();
     let valid = match (&descriptor.fail, &descriptor.multicall) {
         (Some(_), Some(_)) => false,
@@ -439,6 +474,26 @@ pub(crate) fn child_env(
         let file = locate(resolver, key)?;
         let dir = file.parent().unwrap_or(&file);
         out.push((name.clone(), dir.into()));
+    }
+    let mut paths: BTreeMap<&str, Vec<PathBuf>> = BTreeMap::new();
+    for (name, key) in &descriptor.env_path {
+        paths.entry(name).or_default().push(locate(resolver, key)?);
+    }
+    for (name, found) in paths {
+        out.push((name.to_owned(), join_paths(found).map_err(bad)?));
+    }
+    for (name, source) in &descriptor.env_save {
+        out.push((name.clone(), env(source).unwrap_or_default()));
+    }
+    for prepend in &descriptor.env_prepend {
+        let file = locate(resolver, &prepend.key)?;
+        let dir = file.parent().unwrap_or(&file).join(&prepend.subdirectory);
+        if dir.is_dir() {
+            let inherited = env(&prepend.name).filter(|value| !value.is_empty());
+            let rest = inherited.iter().flat_map(split_paths);
+            let joined = join_paths(iter::once(dir).chain(rest)).map_err(bad)?;
+            out.push((prepend.name.clone(), joined));
+        }
     }
     for (name, value) in &descriptor.env_default {
         if env(name).is_none_or(|current| current.is_empty()) {

@@ -248,7 +248,6 @@ fn without_owner(files: &[FileScope], graph: &RuleGraph) -> Vec<FileScope> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::resolve::query::quote_label;
     use crate::resolve::resolve;
     use crate::resolve::rule_graph::{packages_expression, query_flags};
     use dx_process::Scope;
@@ -499,7 +498,6 @@ mod tests {
             calls[0].0.last(),
             Some(&packages_expression(&strings(&["//pkg:my file.py"])))
         );
-        assert_eq!(quote_label("//pkg:a\"b\\c"), "\"//pkg:a\\\"b\\\\c\"");
     }
 
     #[test]

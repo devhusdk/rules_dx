@@ -8,10 +8,10 @@ const STARTED: &str = "{\"event\":\"command_started\",\"schema\":{\"major\":4,\"
 fn loss(fails: bool) -> Loss {
     Loss {
         command: "bazel build".to_owned(),
-        event: Event {
-            detail: "the startup options differ, only in old server: none; only in new server: --host_jvm_args=-Dx=1".to_owned(),
-            kind: Kind::ServerRestarted,
-        },
+        event: Event::new(
+            Kind::ServerRestarted,
+            "the startup options differ, only in old server: none; only in new server: --host_jvm_args=-Dx=1".to_owned(),
+        ),
         fails,
     }
 }

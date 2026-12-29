@@ -72,6 +72,9 @@ fn dx_with_env(root: &Path, home: &Path, args: &[&str], env: &[(&str, &str)]) ->
 fn tree(dir: &Path, root: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
     for entry in fs::read_dir(dir).expect("read_dir") {
         let path = entry.expect("entry").path();
+        if path == root.join(".cache") {
+            continue;
+        }
         if path.is_dir() {
             tree(&path, root, out);
         } else {

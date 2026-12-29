@@ -72,6 +72,10 @@ fn rejects_bad_descriptors() {
         "program=x\nenv_dir=A\n",
         "program=x\nenv_dir=\tk\n",
         "program=x\nenv_default=A\n",
+        "program=x\nenv_save=A\n",
+        "program=x\nenv_prepend=A\tlib\n",
+        "program=x\nenv_prepend=\tlib\tk\n",
+        "program=x\nenv_prepend=A\t\tk\n",
         "program=x\nenv_default=A=B\tv\n",
         "fail=\n",
         "fail=a\nfail=b\n",
@@ -967,4 +971,44 @@ fn a_multicall_descriptor_needs_no_runfiles() {
         .run_output()
         .unwrap();
     assert_eq!(status.status.code(), Some(7i32), "{status:?}");
+}
+
+#[test]
+fn env_prepend_adds_an_existing_directory_and_env_save_keeps_the_old_value() {
+    let scratch = dx_test_scratch::tempdir("exec_launcher_env_prepend_");
+    let root = scratch.path();
+    fs::create_dir_all(root.join("_main/otp/closure/lib")).unwrap();
+    fs::write(root.join("_main/otp/VERSION"), "1\n").unwrap();
+    let resolver = Resolver::for_tree(root).unwrap();
+    let descriptor = parse(
+        "program=x\nenv_save=SAVED\tLIBS\nenv_prepend=LIBS\tclosure/lib\t_main/otp/VERSION\nenv_prepend=NONE\tabsent\t_main/otp/VERSION\n",
+    )
+    .unwrap();
+
+    let inherited = |name: &str| (name == "LIBS").then(|| OsString::from("/old"));
+    let env = child_env(&resolver, &descriptor, &inherited).unwrap();
+
+    let joined = join_paths([root.join("_main/otp/closure/lib"), PathBuf::from("/old")]).unwrap();
+    assert_eq!(
+        env,
+        [
+            ("SAVED".to_owned(), OsString::from("/old")),
+            ("LIBS".to_owned(), joined),
+        ]
+    );
+}
+
+#[test]
+fn env_path_lines_resolve_and_join_in_order() {
+    let scratch = dx_test_scratch::tempdir("exec_launcher_env_path_");
+    let tree = scratch.path().to_path_buf();
+    fs::create_dir_all(tree.join("a")).unwrap();
+    fs::create_dir_all(tree.join("b")).unwrap();
+    let resolver = Resolver::for_tree(&tree).unwrap();
+    let descriptor = parse("program=x\nenv_path=LIB\tb\nenv_path=LIB\ta\n").unwrap();
+    let env = child_env(&resolver, &descriptor, &|_| None).unwrap();
+    let joined = join_paths([tree.join("b"), tree.join("a")]).unwrap();
+    assert_eq!(env, [("LIB".to_owned(), joined)]);
+    let keyless = "program=x\nenv_path=LIB\n";
+    assert!(parse(keyless).is_err(), "accepted {keyless:?}");
 }

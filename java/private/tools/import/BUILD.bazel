@@ -66,6 +66,7 @@ rust_library(
         "src/sbt.rs",
         "src/scala.rs",
         "src/settings.rs",
+        "src/source_tree.rs",
     ],
     clippy_config = "//cli:clippy.toml",
     compile_data = [

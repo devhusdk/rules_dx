@@ -48,7 +48,13 @@ dx worktree release
 
 A pull request starts no check. Run the tests that matter most for your change with `dx check` and `dx test`, then merge. `main` is checked after the merge. Use [`/evidence`](#run-tests-on-another-platform) for what needs Windows.
 
-When they are on, a push to `main` runs `ci.yml`, which calls [`reusable-consumer.yml`](.github/workflows/reusable-consumer.yml), the workflow we give users ([GitHub CI](docs/github-ci.md)), and publishes the docs. It also runs `dx check` on Windows without symlinks. You can then start it on a branch with `gh workflow run ci.yml --ref <branch>`.
+`ci.yml` checks `main` every two hours on Linux and Windows. It calls [`reusable-consumer.yml`](.github/workflows/reusable-consumer.yml), the workflow we give users ([GitHub CI](docs/github-ci.md)), and runs `dx check` on Windows without symlinks. It skips a commit that already had a full run.
+
+```sh
+gh workflow run ci.yml                                                 # full run of main now
+gh workflow run ci.yml --ref <branch> -f targets=//pkg/...             # targets on Windows x86_64
+gh workflow run ci.yml -f platform=macos_arm64 -f targets=//pkg/...    # targets on another host
+```
 
 ## Run tests on another platform
 

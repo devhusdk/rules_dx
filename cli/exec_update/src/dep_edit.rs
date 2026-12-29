@@ -157,7 +157,7 @@ pub(crate) fn unknown_set_error(workspace: &Path, head: &str) -> String {
     );
     let reasons = unwired_reasons(workspace, head);
     let reasons = if reasons.is_empty() {
-        missing_manifest(workspace, head).into_iter().collect()
+        wiring_step(workspace, head).into_iter().collect()
     } else {
         reasons
     };
@@ -168,15 +168,19 @@ pub(crate) fn unknown_set_error(workspace: &Path, head: &str) -> String {
     message
 }
 
-fn missing_manifest(workspace: &Path, set: &str) -> Option<String> {
-    let manifest = lock_hubs::manifest_of(set).ok()?;
-    (!workspace.join(manifest).exists()).then(|| {
+fn wiring_step(workspace: &Path, set: &str) -> Option<String> {
+    let manifest = lock_hubs::manifest_of_set(set)?;
+    Some(if workspace.join(manifest).exists() {
+        format!(
+            "run `dx generate --apply` to add the {set} set from {manifest}, then run this again"
+        )
+    } else {
         format!("to start the {set} set, create {manifest}, then run `dx generate --apply`")
     })
 }
 
 fn unwired_reasons(workspace: &Path, set: &str) -> Vec<String> {
-    let Ok(manifest) = lock_hubs::manifest_of(set) else {
+    let Some(manifest) = lock_hubs::manifest_of_set(set) else {
         return Vec::new();
     };
     match dx_adopt::plan_lock_hubs(&SourceTree::changing(workspace)) {
@@ -1890,6 +1894,25 @@ mod tests {
             other.contains("create gradle/libs.versions.toml"),
             "{other}"
         );
+    }
+
+    #[test]
+    fn a_set_named_by_its_hub_says_how_to_wire_it() {
+        let env = TestEnv::new("dep-edit-unwired-pypi");
+        std::fs::write(
+            env.workspace.join("MODULE.bazel"),
+            "module(name = \"app\")\n",
+        )
+        .unwrap();
+        std::fs::write(
+            env.workspace.join("pyproject.toml"),
+            "[project]\nname = \"app\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
+        let said = unknown_set_error(&env.workspace, "pypi");
+        assert!(said.contains("`dx generate --apply`"), "{said}");
+        let absent = unknown_set_error(&env.workspace, "crates");
+        assert!(absent.contains("create Cargo.toml"), "{absent}");
     }
 
     #[test]

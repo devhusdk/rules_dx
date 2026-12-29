@@ -81,6 +81,10 @@ name = "disk_watch_test"
 path = "tests/disk_watch_test.rs"
 
 [[test]]
+name = "unchecked_commit_test"
+path = "tests/unchecked_commit_test.rs"
+
+[[test]]
 name = "memory_budget_test"
 path = "tests/memory_budget_test.rs"
 

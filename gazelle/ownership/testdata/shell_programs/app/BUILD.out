@@ -3,6 +3,7 @@ load("@rules_dx//core:defs.bzl", "shell_binary", "shell_library", "shell_test", 
 shell_binary(
     name = "mine",
     srcs = ["own.sh"],
+    data = [":tool_bin"],
     deps = [":shell_files"],
 )
 
@@ -50,5 +51,6 @@ shell_test(
 shell_test(
     name = "greet_test",
     srcs = ["greet_test.sh"],
+    data = [":greet_bin"],
     deps = [":shell_files"],
 )

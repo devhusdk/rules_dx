@@ -57,7 +57,7 @@ pub(super) struct CrateLicenseBuild<'input> {
     pub bazel_options: &'input [String],
     pub list_all: bool,
     pub nonce: u64,
-    pub npm_manifest: &'input locks::NpmManifest<'input>,
+    pub registry_manifest: &'input locks::RegistryManifest<'input>,
     pub offline: bool,
     pub pid: u32,
     pub queries: &'input dyn QueryRunner,
@@ -246,6 +246,13 @@ struct Collected {
 }
 
 impl Collected {
+    fn note_unread(&mut self, unread: Vec<String>, path: &str) {
+        if !unread.is_empty() {
+            self.unread_path = self.unread_path.take().or_else(|| Some(path.to_owned()));
+            self.unread_packages.extend(unread);
+        }
+    }
+
     fn unread_note(&self, offline: bool) -> Option<DiagnosticEvent> {
         let path = self.unread_path.clone()?;
         let names = self
@@ -366,7 +373,13 @@ impl Collected {
             let mut licensed = locks::inventory_licenses(&locked, &policy.inventory, ecosystem);
             if !gem_locks.is_empty() {
                 let caches = repository_caches(workspace);
-                locks::fill_gem_licenses(&mut licensed, &gem_locks, &caches);
+                let unread = locks::fill_gem_licenses(
+                    &mut licensed,
+                    &gem_locks,
+                    &caches,
+                    (!build.offline).then_some(build.registry_manifest),
+                );
+                self.note_unread(unread, &paths.fallback);
                 with_text = locks::gems_with_text(&gem_locks, &caches);
             }
             if !hub_locks.is_empty() {
@@ -383,12 +396,9 @@ impl Collected {
                     &mut licensed,
                     &npm_locks,
                     &repository_caches(workspace),
-                    (!build.offline).then_some(build.npm_manifest),
+                    (!build.offline).then_some(build.registry_manifest),
                 );
-                if !unread.is_empty() {
-                    self.unread_path = self.unread_path.take().or_else(|| Some(paths.fallback.clone()));
-                    self.unread_packages.extend(unread);
-                }
+                self.note_unread(unread, &paths.fallback);
             }
             licensed
         };

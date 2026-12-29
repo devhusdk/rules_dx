@@ -84,9 +84,31 @@ fn gem_licenses_come_from_the_cached_gem_the_lock_names() {
         version: version.to_owned(),
     };
     let mut licensed = [unknown("racc", "1.8.1"), unknown("rake", "13.0.0")];
-    fill_gem_licenses(&mut licensed, &locks, &[cache.path().to_path_buf()]);
+    let unread = fill_gem_licenses(&mut licensed, &locks, &[cache.path().to_path_buf()], None);
     assert_eq!(licensed[0].license, "Ruby OR BSD-2-Clause");
     assert_eq!(licensed[1].license, "UNKNOWN");
+    assert_eq!(unread, ["rake@13.0.0"]);
+}
+
+#[test]
+fn a_gem_that_is_not_cached_takes_its_license_from_its_gem_server() {
+    let locks = [(
+        "Gemfile.lock".to_owned(),
+        "GEM\n  remote: https://gems.example/\n  specs:\n    rack (2.0.1)\n".to_owned(),
+    )];
+    let mut licensed = [LicensedPackage {
+        license: "UNKNOWN".to_owned(),
+        name: "rack".to_owned(),
+        set: "ruby".to_owned(),
+        version: "2.0.1".to_owned(),
+    }];
+    let server = |address: &str| {
+        (address == "https://gems.example/api/v2/rubygems/rack/versions/2.0.1.json")
+            .then(|| br#"{"name":"rack","licenses":["MIT"]}"#.to_vec())
+    };
+    let unread = fill_gem_licenses(&mut licensed, &locks, &[], Some(&server));
+    assert_eq!(licensed[0].license, "MIT");
+    assert_eq!(unread, Vec::<String>::new());
 }
 
 fn cache_archive(cache: &std::path::Path, sha256: &str, body: Vec<u8>) {

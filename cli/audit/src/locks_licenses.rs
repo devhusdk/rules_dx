@@ -1,4 +1,5 @@
 use crate::license_policy;
+use crate::locks::RegistryManifest;
 use crate::vuln;
 use crate::vuln::LockedPackage;
 use dx_lockfiles::gemfile_lock;
@@ -112,42 +113,71 @@ pub fn gem_cached_license(caches: &[PathBuf], checksum: &str) -> Option<String> 
     })
 }
 
+#[must_use]
 #[inline]
 pub fn fill_gem_licenses(
     licensed: &mut [LicensedPackage],
     locks: &[(String, String)],
     caches: &[PathBuf],
-) {
-    let mut checksums: BTreeMap<(&str, &str), BTreeSet<&str>> = BTreeMap::new();
+    manifest: Option<&RegistryManifest<'_>>,
+) -> Vec<String> {
+    let mut gems: BTreeMap<(&str, &str), LockedGem<'_>> = BTreeMap::new();
     for (_, text) in locks {
         let Ok(lock) = gemfile_lock::parse(text) else {
             continue;
         };
         for gem in lock.gems {
             let (version, _) = gemfile_lock::split_platform(gem.version);
-            if let Some(sha256) = gem.sha256 {
-                let _new = checksums
-                    .entry((gem.name, version))
-                    .or_default()
-                    .insert(sha256);
+            let locked = gems.entry((gem.name, version)).or_default();
+            locked.checksums.extend(gem.sha256);
+            if gem.section == "GEM" {
+                locked.remotes.extend(gem.remotes);
             }
         }
     }
+    let mut unread = BTreeSet::new();
     for entry in licensed
         .iter_mut()
         .filter(|entry| entry.license == "UNKNOWN")
     {
-        if let Some(license) = checksums
-            .get(&(entry.name.as_str(), entry.version.as_str()))
-            .and_then(|found| {
-                found
-                    .iter()
-                    .find_map(|checksum| gem_cached_license(caches, checksum))
-            })
+        let Some(locked) = gems.get(&(entry.name.as_str(), entry.version.as_str())) else {
+            continue;
+        };
+        if let Some(license) = locked
+            .checksums
+            .iter()
+            .find_map(|checksum| gem_cached_license(caches, checksum))
         {
             entry.license = license;
+            continue;
+        }
+        let Some(remote) = locked.remotes.first() else {
+            continue;
+        };
+        let address = format!(
+            "{}/api/v2/rubygems/{}/versions/{}.json",
+            remote.trim_end_matches('/'),
+            entry.name,
+            entry.version
+        );
+        match manifest.and_then(|fetch| fetch(&address)) {
+            Some(body) => {
+                if let Some(license) = gemspec_license(&String::from_utf8_lossy(&body)) {
+                    entry.license = license;
+                }
+            }
+            None => {
+                let _new = unread.insert(format!("{}@{}", entry.name, entry.version));
+            }
         }
     }
+    unread.into_iter().collect()
+}
+
+#[derive(Default)]
+struct LockedGem<'lock> {
+    checksums: BTreeSet<&'lock str>,
+    remotes: Vec<&'lock str>,
 }
 
 fn gemspec_license(yaml: &str) -> Option<String> {

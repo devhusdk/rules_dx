@@ -233,6 +233,10 @@ def python_hub_lines():
     """Returns one "<name> <launcher>" line per PYTHON_BUNDLE_TOOLS entry, sorted."""
     return sorted([name + " " + tool.launcher for name, tool in PYTHON_BUNDLE_TOOLS.items()])
 
+def library_tools():
+    """Returns the sorted names of the jar tools without a main class, which the hub exposes only as `<tool>_deploy.jar`."""
+    return [tool for tool in JAR_TOOLS if not TOOLS[tool].main_class]
+
 def target_tools():
     """Returns the sorted names of the tools that run on the target platform."""
     return sorted([tool for tool, entry in TOOLS.items() if entry.role == "target"])

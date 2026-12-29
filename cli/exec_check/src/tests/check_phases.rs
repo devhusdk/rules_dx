@@ -604,6 +604,7 @@ fn a_file_that_no_target_checks_fails_check_only_in_an_adopted_workspace() {
             harness.write_source("BUILD.bazel", root_build);
             harness.write_source("test/a.rs", "");
             harness.write_source("test/a.yaml", "a: 1\n");
+            harness.write_source("test/key.asc", "-----BEGIN PGP PUBLIC KEY BLOCK-----\n");
             harness.write_source("test/BUILD.bazel", "");
             harness.query.stand_sources(loaded, &["//test:corpus"]);
             let format = format!("--output={output}");

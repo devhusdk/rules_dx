@@ -5,7 +5,7 @@ load("//tools/docs/ir:shard.bzl", "extract_shard_action", "srcs_manifest_line")
 
 visibility(["//tools/docs/fortran"])
 
-FORTRAN_SOURCE_EXTENSIONS = ["f", "f90", "f95", "f03", "f08", "F", "F90", "F95", "F03", "F08"]
+FORTRAN_SOURCE_EXTENSIONS = ["f", "for", "f90", "f95", "f03", "f08", "F", "FOR", "fpp", "FPP", "F90", "F95", "F03", "F08"]
 
 def fortran_shard_action(ctx, own, package, stem, driver_tool, extract_tool):
     """Runs FORD and the extractor for one Fortran library."""

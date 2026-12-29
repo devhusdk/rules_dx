@@ -1633,6 +1633,14 @@ pub fn write_manifest_sources<C: Cli>(harness: &Harness<C>, manifest: &str) {
 }
 
 #[must_use]
+pub fn without_bep_file(argv: &[String]) -> Vec<String> {
+    argv.iter()
+        .filter(|arg| !arg.starts_with("--build_event_binary_file="))
+        .cloned()
+        .collect()
+}
+
+#[must_use]
 pub fn bazel_argv(verb: &str, options: &[&str], tail: &[&str]) -> Vec<String> {
     [
         &[

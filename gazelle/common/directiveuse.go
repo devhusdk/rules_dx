@@ -48,6 +48,12 @@ type regexpOverride struct {
 	line    *DirectiveLine
 }
 
+type exactLine struct {
+	lang   string
+	target label.Label
+	line   *DirectiveLine
+}
+
 type directiveLayer struct {
 	rel        string
 	parent     *directiveLayer
@@ -55,6 +61,7 @@ type directiveLayer struct {
 	moduleSrcs bool
 	lines      []*DirectiveLine
 	exact      map[exactOverride]*DirectiveLine
+	exactLines []exactLine
 	regexps    []regexpOverride
 }
 
@@ -100,6 +107,16 @@ func UseRegexpsTo(c *config.Config, lang string, reaches func(label.Label) bool)
 	for layer := As[*directiveLayer](c.Exts[directiveUseKey]); layer != nil; layer = layer.parent {
 		for _, o := range layer.regexps {
 			if o.imp.Lang == lang && reaches(o.target) {
+				o.line.MarkUsed()
+			}
+		}
+	}
+}
+
+func UseExactLinesTo(c *config.Config, lang string, reaches func(label.Label) bool) {
+	for layer := As[*directiveLayer](c.Exts[directiveUseKey]); layer != nil; layer = layer.parent {
+		for _, o := range layer.exactLines {
+			if o.lang == lang && reaches(o.target) {
 				o.line.MarkUsed()
 			}
 		}
@@ -171,6 +188,7 @@ func (l *directiveLayer) addOverride(line *DirectiveLine) {
 	if line.Directive.Key == "resolve" {
 		key.lang = cmp.Or(key.lang, parts[0])
 		l.exact[key] = line
+		l.exactLines = append(l.exactLines, exactLine{key.imp.Lang, target.Abs("", line.pkg), line})
 		return
 	}
 	pattern, err := regexp.Compile(key.imp.Imp)

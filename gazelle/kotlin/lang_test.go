@@ -359,7 +359,9 @@ func TestLeftOut(t *testing.T) {
 		"lib/src":                     false,
 		"":                            false,
 	} {
-		if got := leftOut(nil, rel); got != want {
+		c := config.New()
+		c.RepoRoot = t.TempDir()
+		if got := leftOut(c, rel); got != want {
 			t.Errorf("leftOut(%q) = %t, want %t", rel, got, want)
 		}
 	}

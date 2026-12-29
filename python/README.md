@@ -88,7 +88,9 @@ shared = ["src/mail", "src/shop"]
 ```
 
 If no group fits, dx lists the missing packages and Bazel skips the target in
-`//...`. A library's `dep_group` only affects `dx check`.
+`//...`. A library builds, and gets
+API docs, with each package from a group that has it; its `dep_group` only
+affects `dx check`.
 
 ### Writing targets
 
@@ -227,7 +229,8 @@ If `__main__.py` uses relative imports, the target sets
 
 ### Protobuf and gRPC
 
-Add `grpcio` to `pyproject.toml`, then:
+Add `grpcio` to `pyproject.toml`. `dx generate` writes `python_grpc_library` for
+a service only when your lock has it:
 
 ```starlark
 load("@rules_dx//protobuf:defs.bzl", "protobuf_library")

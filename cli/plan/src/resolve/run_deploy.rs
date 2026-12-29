@@ -1029,7 +1029,8 @@ fn deploy_starlark_expr() -> String {
          providers(target).get('@@rules_dx+{PROVIDER}', None))"
     );
     format!(
-        "str({info} != None) + '|' + \
+        "'incompatible' if 'IncompatiblePlatformProvider' in (providers(target) or {{}}) else \
+         str({info} != None) + '|' + \
          (str({info}.build_mode) if {info} != None else 'NONE') + '|' + \
          (str({info}.app) if {info} != None else 'NONE') + '|' + \
          str(target.files_to_run.executable != None) + '|' + \
@@ -1080,6 +1081,11 @@ pub fn check_deployable(
         .map(str::trim)
         .find(|line| !line.is_empty())
         .ok_or_else(|| malformed("cquery returned no deploy observation"))?;
+    if line == "incompatible" {
+        return Err(ResolveError::Incompatible {
+            label: label.to_owned(),
+        });
+    }
     let mut parts = line.split('|');
     let (Some(has), Some(build_mode_raw), Some(app_raw), Some(exe)) =
         (parts.next(), parts.next(), parts.next(), parts.next())

@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package api;
+
+message Ping {}
+
+service Pinger {
+  rpc Send(Ping) returns (Ping);
+}

@@ -194,6 +194,7 @@ _fake_ruby = rule(
 _NO_CC_TOOLCHAIN = {
     "//command_line_option:extra_execution_platforms": [str(Label("//ruby/tests:linux_without_cc_toolchain"))],
     "//command_line_option:extra_toolchains": [str(Label("//ruby/tests:any_host_ruby"))],
+    "//command_line_option:platforms": [str(Label("//ruby/tests:linux_without_cc_toolchain"))],
 }
 
 _missing_cc_toolchain_test = failure_test_rule(_NO_CC_TOOLCHAIN)

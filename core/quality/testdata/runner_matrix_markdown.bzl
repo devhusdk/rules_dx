@@ -111,7 +111,6 @@ MARKDOWN_CASES = [
         source_class = "markdown",
         src = ":sibling_clean.md",
         siblings = [":sibling_license.txt"],
-        platforms = ["linux_x86_64"],
         **_VALE_TEST_CONFIG,
     ),
     matrix_case(
@@ -158,7 +157,6 @@ MARKDOWN_CASES = [
             "matrix/rst_a.rst": "First\n=====\n\nAll clean here.\n",
             "matrix/rst_b.rst": "Second\n======\n\nSection\n-------\n\n* item one\n* item FIXME two\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["vale", "vale"],
         toolfile_srcs = [":vale_test.ini", "styles/Dx/Markers.yml"],
         config_tools = ["vale"],
@@ -176,7 +174,6 @@ MARKDOWN_CASES = [
         generated = {
             "matrix/rst_nc.rst": "Title\n=====\n\nA clean paragraph.\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["vale", "vale"],
         toolfile_srcs = [":vale_test.ini", "styles/Dx/Markers.yml"],
         config_tools = ["vale"],
@@ -209,7 +206,6 @@ MARKDOWN_CASES = [
         generated = {
             "matrix/asciidoc_dirty.adoc": "= Title\n\nSecond line.\nFix this TODO before merging.\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["vale", "vale"],
         toolfile_srcs = [":vale_test.ini", "styles/Dx/Markers.yml"],
         config_tools = ["vale"],
@@ -228,7 +224,6 @@ MARKDOWN_CASES = [
             "matrix/asciidoc_a.adoc": "= First\n\nAll clean here.\n",
             "matrix/asciidoc_b.adoc": "= Second\n\n== Section\n\n* item one\n* item FIXME two\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["vale", "vale"],
         toolfile_srcs = [":vale_test.ini", "styles/Dx/Markers.yml"],
         config_tools = ["vale"],
@@ -246,7 +241,6 @@ MARKDOWN_CASES = [
         generated = {
             "matrix/asciidoc_code.adoc": "= Title\n\nA clean paragraph.\n\n----\nTODO inside a listing block\n----\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["vale", "vale"],
         toolfile_srcs = [":vale_test.ini", "styles/Dx/Markers.yml"],
         config_tools = ["vale"],
@@ -264,7 +258,6 @@ MARKDOWN_CASES = [
         generated = {
             "matrix/asciidoc_nc.adoc": "= Title\n\nA clean paragraph.\n",
         },
-        platforms = ["linux_x86_64"],
         toolfile_tools = ["vale", "vale"],
         toolfile_srcs = [":vale_test.ini", "styles/Dx/Markers.yml"],
         config_tools = ["vale"],

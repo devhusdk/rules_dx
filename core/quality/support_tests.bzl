@@ -366,6 +366,11 @@ def support_unit_tests(name):
             expect_equal("a row without platforms runs on every support platform", sorted(row(capability = "lint")["platforms"]), sorted(SUPPORT_PLATFORMS)),
             expect_equal("a row may narrow its platforms", row(platforms = ["macos_arm64"])["platforms"], ["macos_arm64"]),
             expect_equal(
+                "every platform a record leaves out has a reason",
+                ["%s:%s:%s" % (r["tool"], r["capability"], p) for r in SUPPORT_RECORDS for p in SUPPORT_PLATFORMS if p not in r["platforms"] and p not in r.get("unsupported", {})],
+                [],
+            ),
+            expect_equal(
                 "support schema validates",
                 support_schema_error(),
                 "",

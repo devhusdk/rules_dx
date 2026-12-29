@@ -147,7 +147,6 @@
 	"ocaml/tests/fixtures/dune_cc_libs": 1,
 	"ocaml/tests/fixtures/dune_lib": 3,
 	"ocaml/tests/fixtures/native": 1,
-	"patches/llvm/tests": 45,
 	"python/private": 1,
 	"python/private/toolchain": 2,
 	"python/private/toolchain/venv_launcher": 1,

@@ -1256,7 +1256,7 @@ fn remove_tree_says_whether_the_path_is_gone() {
     fs::create_dir_all(tree.join("sub")).expect("tree");
     fs::write(&file, "x").expect("file");
     for (path, gone) in [(&tree, true), (&tree, true), (&file, false)] {
-        assert_eq!(remove_tree(path), gone, "{}", path.display());
+        assert_eq!(remove_tree(path).is_ok(), gone, "{}", path.display());
     }
 }
 

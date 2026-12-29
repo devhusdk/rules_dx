@@ -23,8 +23,8 @@ ruby_library(
 
 ruby_test(
     name = "greeter_spec",
-    srcs = ["greeter_spec.rb"],
-    args = ["$(rootpath greeter_spec.rb)"],
+    srcs = ["spec/greeter_spec.rb"],
+    args = ["$(rootpath spec/greeter_spec.rb)"],
     main = "@gems//bin:rspec",
     deps = [
         ":spec_helper",
@@ -34,8 +34,8 @@ ruby_test(
 
 ruby_test(
     name = "realpath_stub_spec",
-    srcs = ["realpath_stub_spec.rb"],
-    args = ["$(rootpath realpath_stub_spec.rb)"],
+    srcs = ["spec/realpath_stub_spec.rb"],
+    args = ["$(rootpath spec/realpath_stub_spec.rb)"],
     main = "@gems//bin:rspec",
     deps = [
         ":spec_helper",

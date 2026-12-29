@@ -248,6 +248,7 @@ When you delete the main file of a binary, dx removes the binary, unless you add
 - Each `main` gets a `java_binary`, `kotlin_binary` or `scala_binary` with `main_class`. A test-named file with only a `main` is a program.
 - `src/{main,test}/resources` become `resource_files` libraries in `runtime_deps`.
 - Libraries needed only at run time: list them in a catalog [bundle](https://docs.gradle.org/current/userguide/version_catalogs.html) named `runtime`, or `testRuntime` for tests only (`runtime-app` for the folder `app`). These names are reserved: binaries and tests get the members in `runtime_deps`, and `dx generate` prints what it added. Delete an entry from `runtime_deps` yourself after removing it from the bundle. If the library also left the Maven lock file, `dx generate` fails and names the line.
+- Spring Boot: a program in a folder with `@SpringBootApplication` also gets every library in the folders below it in `runtime_deps`, because Spring finds classes by scanning packages. So do tests with `@SpringBootTest` or another `org.springframework.boot` test annotation.
 - Maven excludes in `pom.xml` are honored. Build logic (`buildSrc`, Gradle and sbt plugin projects) gets no targets.
 - Kotlin tests under `src/test` use `associates` to reach `internal` code. In a target you edited, move new deps there yourself. Kotlin multiplatform builds the JVM and Android sources only.
 - Scala cross projects build for the JVM only, and versioned folders such as `src/main/scala-2.13` only when they match `scala_version`.
@@ -262,7 +263,11 @@ When you delete the main file of a binary, dx removes the binary, unless you add
 
 ### C# and F#
 
-Each main (C# `Main` or top-level statements; F# `[<EntryPoint>]` or top-level code) gets a `csharp_binary` or `fsharp_binary`. The library can't see the main's file, and a `partial` type can't span both. A file with a test attribute gets its own test. dx lists tests and single-file binaries in `internals_visible_to`; add others yourself.
+Each main (C# `Main` or top-level statements; F# `[<EntryPoint>]` or top-level code) gets a `csharp_binary` or `fsharp_binary`. The library can't see the main's file, and a `partial` type can't span both. A file with a test attribute gets its own test. dx lists single-file binaries, and tests in the same folder, in `internals_visible_to`; add others yourself.
+
+Tests go in a `tests/` or `test/` folder, or in a `*.Tests` project. `dx generate` fails on a test next to other code and names the `git mv` to run. A `tests/` folder inside a project is still part of that project, so there you move the test to a sibling `*.Tests` project.
+
+A test in another folder sees `internal` types only when you add its target name to the library's `internals_visible_to`.
 
 ### Python
 
@@ -293,16 +298,16 @@ Each main (C# `Main` or top-level statements; F# `[<EntryPoint>]` or top-level c
 - **Go.** New files join the `go_library` or `<directory>_test` of the folder. Folders with several packages, `import "C"` or only tests work only when your targets list every file.
 - **Fortran.** Each folder gets a library. Folders under a `src` folder that use each other's modules in a circle become one library there.
 - **Shell.** Scripts with a `bash` or `sh` shebang get a `shell_binary` (`<file>_bin`) or `shell_test` (`*_test.sh`). Others stay in `shell_files`.
-- **Haskell.** `main` modules get `haskell_binary`. `test-suite` `main-is` files and `*Spec.hs`, `*Test.hs` or `*Tests.hs` files with a `main` get `haskell_test`; without a `main`, import them from a test. `ghcopts` follow your `.cabal` file.
-- **Ruby.** A file comparing `__FILE__` with `$0` gets a binary, `*_spec.rb` a `ruby_test` (needs the `rspec` gem).
-- **Swift.** `@main` or `main.swift` gets a binary. `Package.swift` targets become one rule each, built in the language mode the package declares (`swiftLanguageModes`, else `swift-tools-version`). Below Swift 6, the targets get `language_mode` and no strict Swift 6 checks.
+- **Haskell.** `main` modules get `haskell_binary`. `test-suite` `main-is` files and `*Spec.hs`, `*Test.hs` or `*Tests.hs` files with a `main` get `haskell_test`; without a `main`, import them from a test. `ghcopts` follow your `.cabal` file. Test files live in a `test/` or `tests/` folder. `dx generate` fails on one with a `main` elsewhere and names the `git mv` to run, unless a `test-suite` names it in `main-is`.
+- **Ruby.** A file comparing `__FILE__` with `$0` gets a binary, `*_spec.rb` a `ruby_test` (needs the `rspec` gem). Specs live in a `spec/` folder and Minitest files (`*_test.rb`) in a `test/` folder. `dx generate` fails on a test elsewhere and names the `git mv` to run.
+- **Swift.** `@main` or `main.swift` gets a binary. `Package.swift` targets become one rule each, built in the language mode the package declares (`swiftLanguageModes`, else `swift-tools-version`). Below Swift 6, the targets get `language_mode` and no strict Swift 6 checks. `*Tests.swift` files live in `Tests/<Name>Tests/`. `dx generate` fails on one elsewhere and names the `git mv` to run, unless a `testTarget` with its own `path` holds it.
 - **Zig.** `pub fn main` gets a `zig_binary`; `test` blocks get a `zig_test`. A library root is `root.zig`, `lib.zig`, `<name>.zig` or `main.zig` without `pub fn main`. See [Zig](https://github.com/devhusdk/rules_dx/blob/main/zig/README.md).
 - **D.** A directory gets a `d_library`, a `d_binary` for a module-scope `main`, and a `d_test` for `unittest` blocks.
 - **Dart.** `pubspec.yaml` gets a library, binaries per `bin/*.dart` and tests per `test/**/*_test.dart` (Flutter ones with a `flutter` dependency). Flutter desktop folders get nothing yet.
-- **OCaml.** `*_test.ml` gets `ocaml_test`, `main.ml` `ocaml_binary`, others `ocaml_module`. A `dune` file overrides this.
+- **OCaml.** `*_test.ml` gets `ocaml_test`, `main.ml` `ocaml_binary`, others `ocaml_module`. A `dune` file overrides this. `*_test.ml` tests live in a `test/` or `tests/` folder. `dx generate` fails on one elsewhere and names the `git mv` to run, unless a `dune` `test` stanza declares it.
 - **Julia.** `Project.toml` with `src/<name>.jl` gets `julia_library`, `test/runtests.jl` a test, `@main` scripts a binary.
-- **Perl.** `.pl` files and `bin/` or `script/` Perl scripts get `perl_binary`. Non-module files under `lib/`, `public/`, `templates/` and similar go to `data`.
-- **PHP.** dx adds files read through `__DIR__` to `data`.
+- **Perl.** `.pl` files and `bin/` or `script/` Perl scripts get `perl_binary`. Non-module files under `lib/`, `public/`, `templates/` and similar go to `data`. `*.t` files live in a `t/` or `xt/` folder. `dx generate` fails on one elsewhere and names the `git mv` to run.
+- **PHP.** Tests go in a `tests/` or `test/` folder. `dx generate` fails on a `*Test.php` next to other code and names the `git mv` to run. dx adds files read through `__DIR__` to `data`.
 - **Lua.** dx updates your libraries and tests, not your `lua_binary`.
 - **Ansible.** A directory with a playbook, role or `galaxy.yml` gets an `ansible_library` named `ansible`. A YAML syntax error fails the run; skip with `# gazelle:exclude`.
 - **PowerShell.** A `*.ps1` with a `pwsh` first line gets `powershell_binary`.

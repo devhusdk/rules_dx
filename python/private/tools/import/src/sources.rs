@@ -49,7 +49,7 @@ pub(crate) fn drop_constraint_files(root: &Path, projects: &mut Files) {
         .iter()
         .flat_map(|(_, project)| project.settings.keys())
         .filter_map(|key| key.strip_prefix(CONSTRAINT_FILE))
-        .map(PathBuf::from)
+        .filter_map(|file| fs::canonicalize(file).ok())
         .collect();
     projects.retain(|(file, _)| {
         fs::canonicalize(root.join(file)).map_or(true, |found| !limits.contains(&found))

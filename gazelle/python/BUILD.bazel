@@ -87,7 +87,10 @@ go_test(
         "roots_test.go",
         "ruff_test.go",
     ],
-    data = glob(["testdata/**"]),
+    data = glob(
+        ["testdata/**"],
+        allow_empty = True,
+    ),
     embed = [":python"],
     deps = [
         "//gazelle/common/fixture",

@@ -19,7 +19,9 @@ go_library(
         "rails.go",
         "roots.go",
         "rspec.go",
+        "scripts.go",
         "stdlib.go",
+        "testfolders.go",
     ],
     embedsrcs = ["stdlib.txt"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/ruby",
@@ -81,8 +83,12 @@ go_test(
         "lang_test.go",
         "naming_test.go",
         "parser_test.go",
+        "testfolders_test.go",
     ],
-    data = glob(["testdata/**"]),
+    data = glob(
+        ["testdata/**"],
+        allow_empty = True,
+    ),
     embed = [":ruby"],
     deps = [
         "//gazelle/common/fixture",

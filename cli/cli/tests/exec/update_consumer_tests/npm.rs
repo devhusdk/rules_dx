@@ -49,7 +49,12 @@ fn npm_call(
     if offline {
         argv.push("--repository_disable_download".to_owned());
     }
-    for word in ["@pnpm//:pnpm", "--", "--dir"] {
+    for word in [
+        "@pnpm//:pnpm",
+        "--",
+        "--node_options=--use-system-ca",
+        "--dir",
+    ] {
         argv.push(word.to_owned());
     }
     argv.push(harness.workspace.join(dir).to_string_lossy().into_owned());

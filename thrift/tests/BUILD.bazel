@@ -213,6 +213,26 @@ rust_test(
     ],
 )
 
+thrift_library(
+    name = "choices",
+    srcs = ["fixtures/choices/choices.thrift"],
+)
+
+thrift_rust_library(
+    name = "choices_rs",
+    library = ":choices",
+)
+
+rust_test(
+    name = "rust_union_containers_test",
+    srcs = ["rs_union_containers_test.rs"],
+    crate_name = "rs_union_containers_test",
+    deps = [
+        ":choices_rs",
+        "//thrift:runtime_rust",
+    ],
+)
+
 rust_test(
     name = "rust_uuid_test",
     srcs = ["rs_uuid_test.rs"],

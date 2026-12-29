@@ -34,6 +34,7 @@ type ClassLangSpec struct {
 	LowerObjects   bool
 	Tests          *TestSpec
 	TestClass      bool
+	BenchKind      string
 	SbtFrameworks  []SbtFramework
 	Binary         bool
 	Binaries       *BinarySpec
@@ -61,7 +62,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 	if s.Projects != nil && s.Projects.circles != nil {
 		parse = s.Projects.circles.take
 	}
-	helpers := testHelpers{parse: parse, exts: s.Exts, named: s.TestNames, byContent: s.Dotnet, read: make(map[string]ParsedSource), absorbed: make(map[string]ParsedSource)}
+	helpers := testHelpers{parse: parse, exts: s.Exts, named: s.TestNames, byContent: s.Dotnet, benches: s.BenchKind != "", read: make(map[string]ParsedSource), absorbed: make(map[string]ParsedSource)}
 	compiled := s.Exts
 	if s.Projects.absorbs() {
 		compiled = append(slices.Clone(s.Exts), absorbedExt)
@@ -96,6 +97,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				r.SetPrivateAttr(allClassesKey, several)
 				return r, nil
 			}
+		}
+		if s.BenchKind != "" {
+			t.addBenchmarks(s.BenchKind)
 		}
 		tests = &t
 	}
@@ -188,9 +192,13 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				Friends:     s.Friends,
 			}
 			if !s.Dotnet {
+				if s.Resources && startsSpringApplication(readParsed(args, slices.DeleteFunc(slices.Clone(args.RegularFiles), func(name string) bool { return !isSource(name) || isTest != nil && isTest(name) }), parseFile)) {
+					scannedOf(args.Config).applications[args.Rel] = true
+				}
 				result := GenerateSingleDir(args, kinds, dir, rep)
 				if s.Resources {
 					failUnlockedRuntimeDeps(args, kinds, rep)
+					addScannedLibraries(args, s.LibraryKind, result)
 				}
 				for _, r := range result.Gen {
 					switch {
@@ -205,6 +213,7 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 					}
 					if isTest := tests != nil && r.Kind() == tests.Kind; s.Resources && (isTest || s.Binary && r.Kind() == s.MainRule) {
 						addRuntimeLabels(args, r, isTest)
+						addScannedLabels(args, r, isTest, readParsed(args, r.AttrStrings("srcs"), parseFile))
 					}
 					if s.Resources && r.Kind() != s.MainRule {
 						setResources(args, r, args.Rel)
@@ -297,6 +306,15 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 				}
 				result.Imports[i] = set
 			}
+			if shared != nil {
+				var tested []string
+				for _, r := range result.Gen {
+					if r.Kind() == shared.Kind {
+						tested = append(tested, r.AttrStrings("srcs")...)
+					}
+				}
+				s.requireTestFolders(args, shared.Kind, tested, parseFile, rep)
+			}
 			return result
 		},
 	}
@@ -328,6 +346,10 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 			spec.Kinds[tests.Kind] = LibraryKindInfo()
 		}
 		spec.ExtraKinds = append(spec.ExtraKinds, tests.Kind)
+		if s.BenchKind != "" {
+			spec.Kinds[s.BenchKind] = LibraryKindInfo()
+			spec.ExtraKinds = append(spec.ExtraKinds, s.BenchKind)
+		}
 	}
 	if s.Binary {
 		spec.Kinds[s.MainRule] = rule.KindInfo{

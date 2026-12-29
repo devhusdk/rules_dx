@@ -2,7 +2,9 @@ package ruby
 
 import (
 	"context"
+	"log"
 	"maps"
+	"os"
 	"path"
 	"path/filepath"
 	"reflect"
@@ -22,11 +24,11 @@ import (
 
 func TestGeneratePackageLevelLibrary(t *testing.T) {
 	regular := []string{"demo.rb", "helper.rb", "notes.txt"}
-	result := fixture.Generate(t, NewLanguage(), map[string]string{
-		"pkg/demo/demo.rb":      "require \"acme/widget\"\n\nmodule Demo\n",
-		"pkg/demo/helper.rb":    "require \"json\"\n\nmodule Helper\n",
-		"pkg/demo/notes.txt":    "not a source\n",
-		"pkg/demo/demo_spec.rb": "require \"json\"\n\nRSpec.describe Demo\n",
+	result := fixture.GenerateAt(t, NewLanguage(), "spec/demo", map[string]string{
+		"spec/demo/demo.rb":      "require \"acme/widget\"\n\nmodule Demo\n",
+		"spec/demo/helper.rb":    "require \"json\"\n\nmodule Helper\n",
+		"spec/demo/notes.txt":    "not a source\n",
+		"spec/demo/demo_spec.rb": "require \"json\"\n\nRSpec.describe Demo\n",
 	}, regular)
 	if len(result.Gen) != 1 || len(result.Imports) != 1 {
 		t.Fatalf("generated %d rules and %d import sets, want 1 each", len(result.Gen), len(result.Imports))
@@ -46,9 +48,9 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 
 func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 	regular := []string{"demo.rb", "demo_spec.rb"}
-	result := fixture.Generate(t, NewLanguage(), map[string]string{
-		"pkg/demo/demo.rb":      "module Demo\n",
-		"pkg/demo/demo_spec.rb": "require \"acme/only_by_test\"\n\nRSpec.describe Demo\n",
+	result := fixture.GenerateAt(t, NewLanguage(), "spec/demo", map[string]string{
+		"spec/demo/demo.rb":      "module Demo\n",
+		"spec/demo/demo_spec.rb": "require \"acme/only_by_test\"\n\nRSpec.describe Demo\n",
 	}, regular)
 	if len(result.Gen) != 2 || len(result.Imports) != 2 {
 		t.Fatalf("generated %d rules and %d import sets, want 2 each", len(result.Gen), len(result.Imports))
@@ -79,7 +81,7 @@ func TestGenerateSpecRunner(t *testing.T) {
 		{"runs itself", directive + "# gazelle:resolve ruby minitest/autorun @gems\n", "require \"minitest/autorun\"\n", "demo_spec.rb", "", "@gems"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			merged := fixture.MergeDeps(t, NewLanguage, map[string]string{"demo_spec.rb": tc.spec}, tc.build)
+			merged := fixture.MergeDepsAt(t, NewLanguage, "spec/app", map[string]string{"demo_spec.rb": tc.spec}, tc.build)
 			file, err := rule.LoadData("BUILD.bazel", "app", []byte(merged))
 			if err != nil {
 				t.Fatal(err)
@@ -105,15 +107,15 @@ func TestGenerateSpecRequiresOptionsFile(t *testing.T) {
 		args  []string
 		deps  []string
 	}{
-		{"package folder", map[string]string{".rspec": "--color\n--require spec_helper\n", "spec/spec_helper.rb": "module Helper\n"}, []string{spec, "-I", "app/spec", "--require", "spec_helper"}, []string{"//app/spec", "@gems"}},
+		{"package folder", map[string]string{".rspec": "--color\n--require spec_helper\n", "spec/spec_helper.rb": "module Helper\n"}, []string{spec, "-I", "spec/app/spec", "--require", "spec_helper"}, []string{"//spec/app/spec", "@gems"}},
 		{"nothing required", map[string]string{".rspec": "--color\n"}, []string{spec}, []string{"@gems"}},
 		{"no options file", nil, []string{spec}, []string{"@gems"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			files := map[string]string{"demo_spec.rb": "RSpec.describe 1\n"}
 			maps.Copy(files, tc.files)
-			build := directive + "# gazelle:resolve ruby //app/spec/spec_helper //app/spec\n"
-			file, err := rule.LoadData("BUILD.bazel", "app", []byte(fixture.MergeDeps(t, NewLanguage, files, build)))
+			build := directive + "# gazelle:resolve ruby //spec/app/spec/spec_helper //spec/app/spec\n"
+			file, err := rule.LoadData("BUILD.bazel", "app", []byte(fixture.MergeDepsAt(t, NewLanguage, "spec/app", files, build)))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -182,7 +184,7 @@ func TestGenerateDeletedSpec(t *testing.T) {
 		{"runner of this repository", strings.Replace(spec, "@gems//bin:rspec", "@demo_repo//tools:rspec.rb", 1), nil, map[string]string{"demo_spec": TestKind}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fixture.Rerun(t, NewLanguage, tc.build,
+			fixture.RerunAt(t, NewLanguage, "spec/demo", tc.build,
 				fixture.Step{Write: content, Want: map[string]string{"demo_spec": TestKind}},
 				fixture.Step{Write: tc.write, Remove: []string{"demo_spec.rb"}, Want: tc.want},
 			)
@@ -198,6 +200,39 @@ func TestGenerateMixedPackagesSucceed(t *testing.T) {
 	}, regular)
 	if len(result.Gen) != 1 {
 		t.Fatalf("generated %d rules, want 1 (no mixed-package failure for Ruby)", len(result.Gen))
+	}
+}
+
+func TestGenerateTestDataAgainMergesCleanly(t *testing.T) {
+	var logs strings.Builder
+	log.SetOutput(&logs)
+	defer log.SetOutput(os.Stderr)
+	args := fixture.Args(t, "test", map[string]string{
+		"test/money_test.rb":       "puts 1\n",
+		"test/fixtures/prices.txt": "1\n",
+	}, []string{"money_test.rb"})
+	lang := NewLanguage()
+	finish := func(content string) *rule.File {
+		file, err := rule.LoadData("BUILD.bazel", "test", []byte(content))
+		if err != nil {
+			t.Fatal(err)
+		}
+		args.File = file
+		result := common.FinishTestData(args, []*rule.Rule{rule.NewRule(TestKind, "money_test")})
+		kinds := maps.Clone(lang.Kinds())
+		kinds["filegroup"] = rule.KindInfo{MergeableAttrs: map[string]bool{"srcs": true}}
+		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, kinds, nil)
+		return file
+	}
+	first := string(finish("").Format())
+	if !strings.Contains(first, "test_data") {
+		t.Fatalf("no test data group in\n%s", first)
+	}
+	if again := string(finish(first).Format()); again != first {
+		t.Errorf("a second run changed\n%s\nto\n%s", first, again)
+	}
+	if logs.Len() != 0 {
+		t.Errorf("merging the generated rules again logged %q", logs.String())
 	}
 }
 
@@ -414,19 +449,22 @@ func TestGenerateMainRequiredBySibling(t *testing.T) {
 		{"main", "tool.rb", "require_relative \"greet\"\n\nputs 1 if __FILE__ == $0\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fixture.Rerun(t, NewLanguage, "",
+			fixture.RerunAt(t, NewLanguage, "test/demo", "",
 				fixture.Step{Write: map[string]string{"greet.rb": main, "plain.rb": "", tc.file: tc.content}, Want: kept},
 				fixture.Step{Remove: []string{tc.file}, Want: map[string]string{"demo.srcs": `["plain.rb"]`, "greet.srcs": `["greet.rb"]`, "greet.deps": `[":demo"]`}},
 			)
 		})
 	}
-	fixture.Rerun(t, NewLanguage, "",
+	fixture.RerunAt(t, NewLanguage, "test/demo", "",
 		fixture.Step{Write: map[string]string{"greet.rb": main, "helper.rb": "require_relative \"greet\"\n"}, Want: map[string]string{"demo.srcs": `["greet.rb","helper.rb"]`, "greet.deps": `[":demo"]`}},
 		fixture.Step{Remove: []string{"helper.rb"}, Want: map[string]string{"demo": "", "greet": BinaryKind, "greet.srcs": `["greet.rb"]`, "greet.deps": ""}},
 	)
-	fixture.Rerun(t, NewLanguage, "",
+	fixture.RerunAt(t, NewLanguage, "test/demo", "",
 		fixture.Step{Write: map[string]string{"greet.rb": main, "greet_test.rb": "require_relative \"greet\"\n"}, Want: map[string]string{"demo.srcs": `["greet.rb"]`, "greet.deps": `[":demo"]`}},
 		fixture.Step{Remove: []string{"greet_test.rb"}, Want: map[string]string{"demo.srcs": `["greet.rb"]`, "greet.deps": `[":demo"]`, "greet_test": ""}},
+	)
+	fixture.RerunAt(t, NewLanguage, "test/demo", "load(\"@rules_dx//ruby:defs.bzl\", \"ruby_test\")\n\nruby_test(\n    name = \"all\",\n    srcs = [\"test/greet_test.rb\"],\n)\n",
+		fixture.Step{Write: map[string]string{"greet.rb": main, "plain.rb": "", "test/greet_test.rb": "require_relative \"../greet\"\n"}, Want: kept},
 	)
 }
 

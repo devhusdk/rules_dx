@@ -481,14 +481,11 @@ function declareSources(root, generated) {
 	}
 }
 
-function generateTypes({ prefix, tree, config }) {
-	const step = JSON.parse(config);
-	const app = tree.app ? `${toPosix(tree.app)}/` : "";
-	const { root } = materialize(tree, (entry) => entry.startsWith(app));
+function runPackage({ root, prefix }, name, command, env = process.env) {
 	const run = spawnSync(
 		process.execPath,
-		[packageBin(root, step.package), ...step.command],
-		{ cwd: root, encoding: "utf8", maxBuffer: STEP_OUTPUT_LIMIT },
+		[packageBin(root, name), ...command],
+		{ cwd: root, env, encoding: "utf8", maxBuffer: STEP_OUTPUT_LIMIT },
 	);
 	if (run.status !== 0) {
 		const said = stripVTControlCharacters(
@@ -497,12 +494,35 @@ function generateTypes({ prefix, tree, config }) {
 		process.stderr.write(hideBinLink(root, said).replaceAll(root, prefix));
 		const died = run.error?.message ?? run.signal;
 		if (died) {
-			usage(
-				`\`${[step.package, ...step.command].join(" ")}\` did not finish: ${died}`,
-			);
+			usage(`\`${[name, ...command].join(" ")}\` did not finish: ${died}`);
 		}
 		process.exit(DIAGNOSTICS);
 	}
+}
+
+function buildNext({ prefix, tree, out }) {
+	const { root } = materialize(tree, () => true);
+	runPackage({ root, prefix }, "next", ["build", "--webpack"], {
+		...process.env,
+		NEXT_TELEMETRY_DISABLED: "1",
+	});
+	const outDir = path.join(root, out);
+	fs.rmSync(path.join(outDir, "cache"), { recursive: true, force: true });
+	return { [out]: outDir };
+}
+
+function serveNext(args) {
+	const bin = packageBin(process.cwd(), "next");
+	process.env.NEXT_TELEMETRY_DISABLED = "1";
+	process.argv = [process.execPath, bin, "start", ...args];
+	createRequire(bin)(bin);
+}
+
+function generateTypes({ prefix, tree, config }) {
+	const step = JSON.parse(config);
+	const app = tree.app ? `${toPosix(tree.app)}/` : "";
+	const { root } = materialize(tree, (entry) => entry.startsWith(app));
+	runPackage({ root, prefix }, step.package, step.command);
 	const generated = step.outs.map((out) => path.join(root, out));
 	if (step.from) {
 		const written = path.join(root, step.from);
@@ -558,11 +578,17 @@ async function reportErrors(prefix, root, build) {
 
 const BUILDERS = {
 	astro: buildAstro,
+	next: buildNext,
 	types: generateTypes,
 	vite: buildVite,
 };
 
-async function main([builder, out, config, ssrEntry]) {
+async function main([builder, ...args]) {
+	if (builder === "serve-next") {
+		serveNext(args);
+		return;
+	}
+	const [out, config, ssrEntry] = args;
 	if (!Object.hasOwn(BUILDERS, builder)) {
 		usage(
 			`unknown builder '${builder}'; expected ${Object.keys(BUILDERS).join(" or ")}`,
@@ -586,7 +612,7 @@ async function main([builder, out, config, ssrEntry]) {
 	}
 	if (
 		!ssrEntry &&
-		builder !== "types" &&
+		["astro", "vite"].includes(builder) &&
 		!fs.existsSync(path.join(built[out], "index.html"))
 	) {
 		usage(`build produced no ${out}/index.html`);

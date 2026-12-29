@@ -71,6 +71,8 @@ but no data-file functions.
 With `{-# LANGUAGE CPP #-}`, `MIN_VERSION_<package>` works for every package in
 `deps`. For your own library, set `package_name` and `version` on it.
 
+A file whose name is not a module name, such as `02.lhs` or `notes.hs`, stays out of the library unless it is a main file. So golden test inputs are not built.
+
 ## Tests
 
 `dx generate --apply` writes a `haskell_test` for:
@@ -78,6 +80,10 @@ With `{-# LANGUAGE CPP #-}`, `MIN_VERSION_<package>` works for every package in
 - the `main-is` file of a `test-suite` of type `exitcode-stdio-1.0`, such as
   `test/Main.hs` (target `Main_test`)
 - a `*Spec.hs`, `*Test.hs` or `*Tests.hs` file with a `main`
+
+Put these files in a `test/` or `tests/` folder. `dx generate` fails on a test
+with a `main` elsewhere and names the `git mv` to run, unless a `test-suite`
+names it in `main-is`.
 
 A file without a `main` runs only if a test program imports it; dx tells you when
 none does. You can write tests yourself and `dx generate` fills in `deps`:

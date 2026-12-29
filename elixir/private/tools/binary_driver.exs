@@ -12,7 +12,7 @@ defmodule DxElixirBinary do
     if workspace, do: File.cd!(Path.join(workspace, options.package))
 
     options.erl_libs
-    |> Enum.flat_map(&Path.wildcard(Path.join(&1, "*/ebin")))
+    |> Enum.flat_map(&Path.wildcard(Path.join(Path.expand(&1), "*/ebin")))
     |> Code.append_paths()
 
     configure(Enum.reverse(options.configs), workspace)

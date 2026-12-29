@@ -1,5 +1,5 @@
 use alloc::borrow::Cow;
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use super::config_tools::ZIZMOR_DEFAULTS;
@@ -37,6 +37,14 @@ pub(crate) const BASE_TOOLS: &[&str] = &[
 
 const SCALAFMT_SHIPPED_REL: &str = "core/quality/configs/scalafmt/config.conf";
 
+pub(super) const SCALAFIX_SCALAFMT_REL: &str = "dx-scalafix/scalafmt.conf";
+
+pub(crate) fn also_reads(tool_id: &str, rel: &str, exec: &str) -> bool {
+    tool_id == "scalafix"
+        && rel == SCALAFIX_SCALAFMT_REL
+        && !Path::new(exec).ends_with(SCALAFMT_SHIPPED_REL)
+}
+
 const SHFMT_CONFIG_REL: &str = ".editorconfig";
 
 const SHFMT_EDITORCONFIG: &[u8] = b"root = true\n\n";
@@ -52,14 +60,6 @@ const FSHARPLINT_CONTEXT_REL: &str = "dx-fsharplint/context.json";
 pub(crate) const SELENE_STD_STAGED: &str = "dx-selene/lua54.yml";
 
 const SELENE_STD_FILE: &str = "lua54.yml";
-
-pub(super) struct FsharplintInputs {
-    pub assembly: String,
-    pub compile: Vec<PathBuf>,
-    pub defines: Vec<String>,
-    pub langversion: String,
-    pub refs: Vec<PathBuf>,
-}
 
 pub(super) struct ScalafixClasspath {
     pub classpath: Vec<PathBuf>,
@@ -162,9 +162,9 @@ impl RealBackend {
     pub(super) fn fsharplint_context(
         tool_id: &str,
         tool: &RealTool,
-        scratch: &Scratch,
-        pairs: &[(String, PathBuf)],
-    ) -> Result<FsharplintInputs, RunnerError> {
+        scratch_root: &Path,
+        known: &BTreeSet<String>,
+    ) -> Result<PathBuf, RunnerError> {
         let bytes = tool
             .tool_files
             .iter()
@@ -179,48 +179,19 @@ impl RealBackend {
             })?;
         let doc: serde_json::Value = serde_json::from_slice(bytes)
             .map_err(|err| execution(tool_id, format!("fsharplint context: {err}")))?;
-        let strings = |key: &str| -> Result<Vec<String>, RunnerError> {
-            doc.get(key)
-                .and_then(serde_json::Value::as_array)
-                .ok_or_else(|| execution(tool_id, format!("fsharplint context: missing {key}")))?
-                .iter()
-                .map(|item| {
-                    item.as_str().map(str::to_owned).ok_or_else(|| {
-                        execution(tool_id, format!("fsharplint context: bad {key} entry"))
-                    })
-                })
-                .collect()
-        };
-        let mut compile = Vec::new();
-        for source in strings("sources")? {
-            let Some(entry) = pairs.iter().find(|pair| pair.0 == source) else {
+        let sources = doc
+            .get("sources")
+            .and_then(serde_json::Value::as_array)
+            .ok_or_else(|| execution(tool_id, "fsharplint context: missing sources".to_owned()))?;
+        for source in sources {
+            if !source.as_str().is_some_and(|name| known.contains(name)) {
                 return Err(execution(
                     tool_id,
                     format!("fsharplint context: compile source {source} was not staged"),
                 ));
-            };
-            compile.push(entry.1.clone());
+            }
         }
-        let refs = strings("refs")?
-            .iter()
-            .map(|rel| staged_path(scratch.root(), rel))
-            .collect();
-        let assembly = doc
-            .get("assembly")
-            .and_then(serde_json::Value::as_str)
-            .ok_or_else(|| execution(tool_id, "fsharplint context: missing assembly".to_owned()))?
-            .to_owned();
-        Ok(FsharplintInputs {
-            assembly,
-            compile,
-            defines: strings("defines")?,
-            langversion: doc
-                .get("langversion")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or_default()
-                .to_owned(),
-            refs,
-        })
+        Ok(staged_path(scratch_root, FSHARPLINT_CONTEXT_REL))
     }
 
     pub(super) fn gofumpt_lang(tool: &RealTool) -> Result<&str, RunnerError> {
@@ -412,7 +383,7 @@ where
     I: IntoIterator<Item = &'a str>,
 {
     let mut owners: BTreeMap<(String, String), String> = BTreeMap::new();
-    let mut roots = alloc::collections::BTreeSet::new();
+    let mut roots = BTreeSet::new();
     for rel in rels {
         let parts: Vec<&str> = rel.split('/').collect();
         let Some(at) = parts.iter().position(|part| *part == "ansible_collections") else {

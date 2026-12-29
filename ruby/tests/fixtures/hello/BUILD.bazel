@@ -39,35 +39,49 @@ dx_direct_sources_test(
     target_under_test = ":main_outside_srcs",
 )
 
+ruby_binary(
+    name = "hello_script_bin",
+    srcs = ["bin/hello_script"],
+    main = "bin/hello_script",
+    deps = [":hello_lib"],
+)
+
+dx_direct_sources_test(
+    name = "hello_script_quality_test",
+    size = "small",
+    expected = {"ruby": ["hello_script"]},
+    target_under_test = ":hello_script_bin",
+)
+
 ruby_test(
     name = "hello_test",
-    srcs = ["hello_test.rb"],
-    main = "hello_test.rb",
+    srcs = ["test/hello_test.rb"],
+    main = "test/hello_test.rb",
     deps = [":hello_lib"],
 )
 
 ruby_test(
     name = "coverage_probe_test",
     srcs = [
-        "coverage_probe_test.rb",
         "hello_from_root.rb",
+        "test/coverage_probe_test.rb",
     ],
-    data = ["hello_test.rb"],
-    main = "coverage_probe_test.rb",
+    data = ["test/hello_test.rb"],
+    main = "test/coverage_probe_test.rb",
     deps = [":hello_lib"],
 )
 
 ruby_test(
     name = "strict_warnings_test",
-    srcs = ["strict_warnings_test.rb"],
-    main = "strict_warnings_test.rb",
+    srcs = ["test/strict_warnings_test.rb"],
+    main = "test/strict_warnings_test.rb",
 )
 
 ruby_test(
     name = "runfiles_paths_test",
-    srcs = ["runfiles_paths_test.rb"],
+    srcs = ["test/runfiles_paths_test.rb"],
     data = ["main.rb"],
-    main = "runfiles_paths_test.rb",
+    main = "test/runfiles_paths_test.rb",
     deps = [":hello_lib"],
 )
 
@@ -83,7 +97,7 @@ instrumented_files_test(
     size = "small",
     expect = [
         "ruby/tests/fixtures/hello/hello.rb",
-        "ruby/tests/fixtures/hello/hello_test.rb",
+        "ruby/tests/fixtures/hello/test/hello_test.rb",
     ],
     target_under_test = ":hello_test",
 )

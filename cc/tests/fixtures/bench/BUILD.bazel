@@ -8,6 +8,7 @@ package(default_testonly = True)
 cc_bench(
     name = "parse_bench",
     srcs = ["parse.cc"],
+    deps = ["@google_benchmark//:benchmark"],
 )
 
 dx_bench_output_test(

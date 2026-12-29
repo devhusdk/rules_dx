@@ -180,23 +180,34 @@ where
 }
 
 #[inline]
-pub fn remove_install_base(dir: &Path, remove: impl FnOnce(&Path) -> bool) -> bool {
+pub fn remove_install_base(
+    dir: &Path,
+    remove: impl FnOnce(&Path) -> io::Result<bool>,
+) -> io::Result<bool> {
     remove_install_base_after_open(dir, remove, || {})
 }
 
 pub(crate) fn remove_install_base_after_open(
     dir: &Path,
-    remove: impl FnOnce(&Path) -> bool,
+    remove: impl FnOnce(&Path) -> io::Result<bool>,
     opened: impl FnMut(),
-) -> bool {
+) -> io::Result<bool> {
     let mut name = dir.as_os_str().to_os_string();
     name.push(".lock");
     let lock = PathBuf::from(name);
-    let Ok(Some(_held)) = lock_current_file(&lock, opened) else {
-        return false;
+    let held = match lock_current_file(&lock, opened) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        found => found?,
+    };
+    let Some(_held) = held else {
+        return Ok(false);
     };
     // Why: a Bazel command that waits for the lock of an install that stays must not hold a deleted file.
-    remove(dir) && (dir.exists() || std::fs::remove_file(&lock).is_ok())
+    let removed = remove(dir)?;
+    if removed && !dir.try_exists()? {
+        remove_entry(&lock)?;
+    }
+    Ok(removed)
 }
 
 fn lock_current_file(path: &Path, mut opened: impl FnMut()) -> io::Result<Option<File>> {
@@ -266,24 +277,27 @@ pub fn lock_output_base(dir: &Path) -> io::Result<Option<File>> {
 pub fn empty_output_base(
     dir: &Path,
     unused: impl FnOnce() -> bool,
-    remove: impl Fn(&Path) -> bool,
-) -> bool {
+    remove: impl Fn(&Path) -> io::Result<()>,
+) -> io::Result<bool> {
     if is_link(dir) {
-        return false;
+        return Ok(false);
     }
     match lock_output_base(dir) {
-        Ok(Some(_lock)) => unused() && remove_contents(dir, remove),
-        Ok(None) => false,
-        Err(error) => error.kind() == io::ErrorKind::NotFound,
+        Ok(Some(_lock)) => {
+            if !unused() {
+                return Ok(false);
+            }
+            remove_contents(dir, remove).map(|()| true)
+        }
+        Ok(None) => Ok(false),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
+        Err(error) => Err(error),
     }
 }
 
-fn remove_contents(dir: &Path, remove: impl Fn(&Path) -> bool) -> bool {
+fn remove_contents(dir: &Path, remove: impl Fn(&Path) -> io::Result<()>) -> io::Result<()> {
     let mut emptied = set_repositories_aside(dir, &remove);
-    let Ok(entries) = std::fs::read_dir(dir).and_then(Iterator::collect::<io::Result<Vec<_>>>)
-    else {
-        return false;
-    };
+    let entries = std::fs::read_dir(dir).and_then(Iterator::collect::<io::Result<Vec<_>>>)?;
     for entry in entries {
         let name = entry.file_name();
         if [
@@ -297,27 +311,36 @@ fn remove_contents(dir: &Path, remove: impl Fn(&Path) -> bool) -> bool {
             continue;
         }
         let path = entry.path();
-        emptied &= if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+        let removed = if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             remove(&path)
         } else {
             remove_entry(&path)
         };
+        emptied = emptied.and(removed);
     }
-    emptied && remove_entry(&dir.join(OUTPUT_BASE_OWNER))
+    emptied?;
+    remove_entry(&dir.join(OUTPUT_BASE_OWNER))
 }
 
-fn set_repositories_aside(dir: &Path, remove: &impl Fn(&Path) -> bool) -> bool {
+fn set_repositories_aside(dir: &Path, remove: &impl Fn(&Path) -> io::Result<()>) -> io::Result<()> {
     let removed = dir.join(REMOVED_REPOSITORIES);
-    (!removed.exists() || remove(&removed))
-        && std::fs::rename(dir.join(OUTPUT_BASE_REPOSITORIES), &removed)
-            .map_or_else(|error| error.kind() == io::ErrorKind::NotFound, |()| true)
+    if removed.try_exists()? {
+        remove(&removed)?;
+    }
+    match std::fs::rename(dir.join(OUTPUT_BASE_REPOSITORIES), &removed) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        renamed => renamed,
+    }
 }
 
-fn remove_entry(path: &Path) -> bool {
+fn remove_entry(path: &Path) -> io::Result<()> {
     let removed = std::fs::remove_file(path);
     #[cfg(windows)]
-    let removed = removed.or_else(|_| std::fs::remove_dir(path));
-    removed.map_or_else(|error| error.kind() == io::ErrorKind::NotFound, |()| true)
+    let removed = removed.or_else(|error| std::fs::remove_dir(path).map_err(|_| error));
+    match removed {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        outcome => outcome,
+    }
 }
 
 #[cfg(any(target_os = "linux", target_vendor = "apple"))]

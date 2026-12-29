@@ -2,6 +2,8 @@ package haskell
 
 import (
 	"path"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -83,6 +85,8 @@ func NewLanguage() language.Language {
 	return l
 }
 
+var moduleFile = regexp.MustCompile(`^` + moduleName + `$`)
+
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	args, _, joined := sourceRoots.Join(args, kinds, languageName, rep)
 	if !joined {
@@ -93,12 +97,13 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	setups := cabalSetups(args, rep)
-	compiled := func(file string) bool { return isSupported(file) && !setups[file] }
+	compiled := func(file string) bool { return isSupported(file) && !setups[file] && buildable(args.Dir, file) }
 	imported := importedElsewhere(args, rep)
 	owners := common.FileOwners(args, kinds)
 	shared := sharedTests(args, owners, imported, rep)
 	tests := testSources(args)
 	noticeUnrunTests(args, owners, shared, tests, compiled, rep)
+	requireTestFolders(args, owners, shared, compiled, rep)
 	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
@@ -130,6 +135,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	setCabalOptions(args, result.Gen)
 	addCabalPaths(args, &result, rep)
 	return result
+}
+
+func buildable(dir, file string) bool {
+	if moduleFile.MatchString(Identity(path.Base(file))) {
+		return true
+	}
+	content, err := common.ReadSource(filepath.Join(dir, filepath.FromSlash(file)))
+	return err != nil || Parse(content).Main
 }
 
 func addBootFiles(args language.GenerateArgs, gen []*rule.Rule) {

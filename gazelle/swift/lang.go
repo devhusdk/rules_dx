@@ -1,9 +1,13 @@
 package swift
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
+	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -16,6 +20,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 const (
@@ -125,6 +130,7 @@ func generateSources(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 	if !joined {
 		return language.GenerateResult{}
 	}
+	requireTestFolders(args, rep)
 	target, inPackage := targetAt(args.Config, args.Rel)
 	if inPackage {
 		args.RegularFiles = targetFiles(args, kinds, target)
@@ -248,7 +254,9 @@ func generateTarget(args language.GenerateArgs, kinds map[string]rule.KindInfo, 
 		Parse:   parsed.get,
 		Wrap:    common.WrapImportSet,
 	}, rep)
+	data := resourceData(args, target, rep)
 	for _, r := range res.Gen {
+		common.SetTestData(r, common.ExistingRule(args.File, r.Kind(), r.Name()), data, common.IsOptionalGlob)
 		module := ModuleName(target.name)
 		if r.Kind() == BinaryKind || r.Kind() == LibraryKind && module != ModuleName(r.Name()) {
 			r.SetAttr("module_name", module)
@@ -261,6 +269,28 @@ func generateTarget(args language.GenerateArgs, kinds map[string]rule.KindInfo, 
 		}
 	}
 	return res
+}
+
+func resourceData(args language.GenerateArgs, target manifestTarget, rep common.Reporter) build.Expr {
+	var patterns []string
+	for _, resource := range target.data {
+		info, err := os.Stat(filepath.Join(args.Dir, resource))
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			common.NoticeSkippedFile(path.Join(args.Rel, resource), fmt.Sprintf("is a resource of target %q in %s, but does not exist", target.name, manifestFile))
+		case err != nil:
+			common.FailRead(rep.Fail, languageName, args.Rel, resource, err)
+		case info.IsDir():
+			patterns = append(patterns, resource+"/**")
+		default:
+			patterns = append(patterns, resource)
+		}
+	}
+	if len(patterns) == 0 {
+		return nil
+	}
+	slices.Sort(patterns)
+	return rule.ExprFromValue(rule.GlobValue{Patterns: slices.Compact(patterns), AllowEmpty: true})
 }
 
 func foreignSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, parsed parseCache, rep common.Reporter) map[string]bool {

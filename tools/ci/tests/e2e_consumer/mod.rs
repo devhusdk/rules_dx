@@ -107,6 +107,35 @@ genrule(
 )
 "#;
 
+    const LINKED_CC_FILES: [(&str, &str); 4] = [
+        (
+            "linked_cc/BUILD.bazel",
+            r#"load("@rules_dx//cc:defs.bzl", "cc_library", "cc_test")
+
+cc_library(
+    name = "answer",
+    srcs = ["answer.cc"],
+    hdrs = ["answer.h"],
+)
+
+cc_test(
+    name = "answer_test",
+    srcs = ["answer_test.cc"],
+    deps = [":answer"],
+)
+"#,
+        ),
+        ("linked_cc/answer.h", "#pragma once\n\nint answer();\n"),
+        (
+            "linked_cc/answer.cc",
+            "#include \"linked_cc/answer.h\"\n\nint answer() { return 42; }\n",
+        ),
+        (
+            "linked_cc/answer_test.cc",
+            "#include \"linked_cc/answer.h\"\n\nint main() { return answer() == 42 ? 0 : 1; }\n",
+        ),
+    ];
+
     const SCHEMA_FILES: [(&str, &str); 7] = [
         (
             "schema_check/BUILD.bazel",
@@ -700,6 +729,32 @@ rust_binary(
             checked.status.success(),
             "dx check:\n{}",
             checked.combined()
+        );
+    }
+
+    #[test]
+    fn coverage_counts_the_lines_of_a_linked_cc_library() {
+        let consumer = Consumer::new(&SOURCE_TOOLS);
+        for (rel, text) in LINKED_CC_FILES {
+            consumer.case.write(rel, text);
+        }
+        let covered = consumer.dx("", &["coverage", "//linked_cc:answer_test"], &[]);
+        let report = consumer
+            .case
+            .join("bazel-testlogs/linked_cc/answer_test/coverage.dat");
+        let report = dx_testing::read(&report);
+        let () = dx_testing::must(
+            fs::remove_dir_all(consumer.case.join("linked_cc")),
+            "remove the linked C++ files",
+        );
+        assert!(
+            covered.status.success(),
+            "dx coverage:\n{}",
+            covered.combined()
+        );
+        assert!(
+            report.lines().any(|line| line == "SF:linked_cc/answer.cc"),
+            "{report}"
         );
     }
 

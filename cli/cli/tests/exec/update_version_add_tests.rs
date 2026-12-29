@@ -338,6 +338,7 @@ fn configured_npm_set_adds_to_its_own_package_json() {
         [
             "@pnpm//:pnpm",
             "--",
+            "--node_options=--use-system-ca",
             "--dir",
             web.as_str(),
             "update",

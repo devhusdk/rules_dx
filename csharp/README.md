@@ -66,7 +66,7 @@ from your `.cs` files and their `using` lines.
   stay separate, and `bin` and `obj` are skipped.
 - A folder in no project gets its own library, and a file there with `Main` or
   top-level statements gets its own binary. The library exposes its `internal`
-  types to the binary and tests.
+  types to the binary and to tests in the same folder.
 - A project with a test method (`[Test]`, `[Fact]`, `[TestMethod]`) becomes one
   `csharp_test` instead of a library.
 
@@ -146,6 +146,20 @@ dx.tools(language = "csharp", format = ["-csharpier"])
 
 ## Tests
 
+Put tests in a `tests/` or `test/` folder, or in a project named `*.Tests`:
+
+```text
+greeter/Greeter.csproj
+greeter/Greeter.cs
+greeter.Tests/greeter.Tests.csproj
+greeter.Tests/GreeterTest.cs
+```
+
+`dx generate` fails on a test next to other code and names the `git mv` to run.
+A `tests/` folder inside a project is still part of that project, so use a
+sibling `*.Tests` project there. To test `internal` types, add the test's target
+name, such as `greeter.Tests`, to the library's `internals_visible_to`.
+
 Outside a project, a file that ends in `Test` or `Tests`, or has a test
 attribute, gets its own `csharp_test`. `dx generate` sets `runner` and adds its
 package when your lock has it:
@@ -170,7 +184,7 @@ fails.
 ### Test an ASP.NET Core app
 
 For `WebApplicationFactory<Program>`, add a `ProjectReference` to the app in the
-test's `.csproj`, then run `dx generate --apply` and `dx test`. The test also
+`.csproj` of your `*.Tests` project, then run `dx generate --apply` and `dx test`. The test also
 reads the app's [`content_files`](#content-files).
 
 ## Bench and fuzz

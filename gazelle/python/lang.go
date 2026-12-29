@@ -118,8 +118,8 @@ func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 		module := cmp.Or(r.AttrString("out"), r.Name())
 		return []resolve.ImportSpec{{Lang: languageName, Imp: module}, clientSpec(module)}
 	}
-	prebuilt := r.Kind() == extensionKind && r.Attr("srcs") == nil
-	if r.Kind() != libraryKind && !prebuilt {
+	extension := r.Kind() == extensionKind
+	if r.Kind() != libraryKind && !extension {
 		return nil
 	}
 	pkg := ""
@@ -169,12 +169,18 @@ func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 		module = strings.TrimSuffix(module, ".__init__")
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: module})
 	}
-	if prebuilt {
+	if extension {
 		module := path.Join(pkg, extensionModule(r))
 		if root != "" {
 			module = strings.TrimPrefix(module, root+"/")
 		}
-		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: strings.ReplaceAll(module, "/", ".")})
+		module = strings.ReplaceAll(module, "/", ".")
+		if r.Attr("srcs") == nil {
+			specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: module})
+		} else {
+			specs = append(specs, sourceExtensionSpec(module))
+			provided = append(provided, resolve.ImportSpec{Lang: languageName, Imp: module})
+		}
 	}
 	l.Indexed(r, f, slices.Concat(specs, provided))
 	return specs
@@ -212,7 +218,10 @@ func (l *pythonLang) resolveSpec(c *config.Config, r *rule.Rule, raw any, from l
 			found.Matches = nearestConftest(c, ix, r, from)
 		}
 		if !found.HasOverride && len(found.Matches) == 0 && !locked(ref) {
-			found.Matches = findStub(c, ix, ref)
+			found.Matches = findByPrefix(c, ix, ref, stubSpec)
+		}
+		if !found.HasOverride && len(found.Matches) == 0 {
+			found.Matches = findByPrefix(c, ix, ref, sourceExtensionSpec)
 		}
 		if external != nil && len(ix.FindRulesByImportWithConfig(c, clientSpec(found.Matched), languageName)) > 0 {
 			for _, name := range clientImports {
@@ -256,9 +265,13 @@ func stubSpec(module string) resolve.ImportSpec {
 	return resolve.ImportSpec{Lang: languageName, Imp: "stub:" + module}
 }
 
-func findStub(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) []resolve.FindResult {
+func sourceExtensionSpec(module string) resolve.ImportSpec {
+	return resolve.ImportSpec{Lang: languageName, Imp: "extension:" + module}
+}
+
+func findByPrefix(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef, spec func(string) resolve.ImportSpec) []resolve.FindResult {
 	for name := cmp.Or(ref.Spec, ref.Root); ; {
-		if matches := ix.FindRulesByImportWithConfig(c, stubSpec(name), languageName); len(matches) > 0 {
+		if matches := ix.FindRulesByImportWithConfig(c, spec(name), languageName); len(matches) > 0 {
 			return matches
 		}
 		i := strings.LastIndexByte(name, '.')
@@ -486,9 +499,53 @@ func importRefs(imps []Import, pkg string) ([]common.ImportRef, error) {
 		}
 		for _, spec := range specs {
 			refs = append(refs, common.ImportRef{Spec: spec, Root: root, Relative: imp.Level > 0, Optional: imp.Optional || imp.Level == 0 && addedToStdLibLater(root)})
+			if extra := undeclaredRequirement(spec); imp.Level == 0 && extra != "" {
+				refs = append(refs, common.ImportRef{Spec: extra, Root: extra, Optional: true, Implied: true})
+			}
 		}
 	}
 	return refs, nil
+}
+
+// Why: these modules raise at import without a distribution that no requirement of theirs names.
+var undeclaredRequirements = map[string]string{
+	"fastapi.testclient":   "httpx",
+	"starlette.testclient": "httpx",
+}
+
+func undeclaredRequirement(spec string) string {
+	for module, distribution := range undeclaredRequirements {
+		if spec == module || strings.HasPrefix(spec, module+".") {
+			return distribution
+		}
+	}
+	return ""
+}
+
+func importRoot(rel string, depth int) string {
+	for range depth {
+		rel = path.Dir(rel)
+	}
+	return rel
+}
+
+type stdlibClash struct{ module, file string }
+
+func stdlibClashes(c *config.Config, root, importer string, imps []Import) []stdlibClash {
+	var clashes []stdlibClash
+	for _, imp := range imps {
+		name, _, _ := strings.Cut(imp.Module, ".")
+		if imp.Level > 0 || !IsStdLib(name) || slices.Contains(siteHooks, name) || strings.HasPrefix(name, "__") {
+			continue
+		}
+		for _, file := range []string{path.Join(root, name+".py"), path.Join(root, name, "__init__.py")} {
+			clash := stdlibClash{name, file}
+			if file != importer && common.IsFile(c, file) && !slices.Contains(clashes, clash) {
+				clashes = append(clashes, clash)
+			}
+		}
+	}
+	return clashes
 }
 
 func mergeRefs(refs []common.ImportRef) []common.ImportRef {
@@ -634,6 +691,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			rep.Fail(common.InPackage(args.Rel), "python: %s: %s: %v%s", args.Rel, src, err, hint)
 			continue
 		}
+		for _, clash := range stdlibClashes(args.Config, importRoot(args.Rel, depth), path.Join(args.Rel, src), imps) {
+			rep.Fail(common.InPackage(args.Rel), "python: %s: %s imports the standard library module %s, and %s has the same name, so which one loads depends on how Python starts; rename %s", args.Rel, src, clash.module, clash.file, clash.file)
+		}
 		srcs := []string{src}
 		if stub := strings.TrimSuffix(src, ".py") + ".pyi"; stubs[stub] {
 			srcs = append(srcs, stub)
@@ -760,6 +820,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 		refs = slices.Concat(dropLocalRefs(refs, kept, pkgDotted), dropLocalRefs(needed, srcs, pkgDotted))
 		if p.test && !p.plain {
+			settings, settingsErr := djangoRefs(args.Config, pytest.rel, pytest.settings)
+			if settingsErr != nil {
+				rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, settingsErr)
+				return language.GenerateResult{}
+			}
+			refs = append(refs, settings...)
 			refs = append(refs, enclosingPackageRefs(args.Config, args.Rel)...)
 			for _, dir := range packagesBelow {
 				refs = append(refs, packageRef(args.Config, dir))

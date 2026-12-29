@@ -149,6 +149,12 @@ func resourceGlob(args language.GenerateArgs, excludes ...string) build.Expr {
 	}}
 }
 
+type replacingAttr struct{ expr build.Expr }
+
+func (a replacingAttr) BzlExpr() build.Expr { return a.expr }
+
+func (a replacingAttr) Merge(build.Expr) build.Expr { return a.expr }
+
 func operands(x build.Expr) []build.Expr {
 	if sum, ok := x.(*build.BinaryExpr); ok && sum.Op == "+" {
 		return slices.Concat(operands(sum.X), operands(sum.Y))
@@ -229,9 +235,9 @@ func FinishResourceLibrary(args language.GenerateArgs, _ map[string]rule.KindInf
 			continue
 		}
 		written := old.Attr(attr)
-		r.SetAttr(attr, written)
+		r.SetAttr(attr, replacingAttr{written})
 		if merged := resourceEntries(written, ResourceFiles, groups); !KeptAttr(old, attr) && !SameExpr(merged, written) {
-			r.SetAttr(attr, merged)
+			r.SetAttr(attr, replacingAttr{merged})
 			old.SetAttr(attr, merged)
 		}
 	}

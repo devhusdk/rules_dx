@@ -27,7 +27,7 @@ With `--apply`, `DX_DEPLOY_LIVE=1`, and the launcher needs its approval variable
 
 `--apply` behaves the same in an AI agent session.
 
-A pattern such as `//...` dry runs every `deployment` tagged `release` in it, such as in a pull request job. Folders with [`# dx:exclude`](config.md#leave-out-a-folder) are skipped. A pattern with no release deployment prints `no release deployments in <pattern>` and exits `0`.
+A pattern such as `//...` dry runs every `deployment` tagged `release` in it, such as in a pull request job. Folders with [`# dx:exclude`](config.md#leave-out-a-folder) are skipped. A deployment that this platform cannot build, such as through `target_compatible_with`, is skipped with a `targets_skipped` notice. A pattern with no release deployment prints `no release deployments in <pattern>` and exits `0`.
 
 Go, Julia, Swift and dub are released by git tag instead: see [Registries released by tag](https://github.com/devhusdk/rules_dx/blob/main/deploy/README.md#registries-released-by-tag).
 
@@ -54,18 +54,18 @@ Text prints a summary, the build and launcher output, and for a dry run:
 - `SBOM of <label>: <file> <n> packages` for [`*_deploy` targets](https://github.com/devhusdk/rules_dx/blob/main/deploy/README.md#sbom) with files;
 - `Dry run of <label> (nothing published; publish with: <command>)`.
 
-With `--output json`, `command_started` has `mode` `check` or `default`, an `operation` names each target, and `notice` codes are `deploy_size`, `deploy_sbom`, `deploy_dry_run`, `deploy_validated` and `no_release_deployments`. Errors are `application_failed` (launcher) and `query_failed`. Build and launcher output goes to stderr. There are no reports.
+With `--output json`, `command_started` has `mode` `check` or `default`, an `operation` names each target, and `notice` codes are `deploy_size`, `deploy_sbom`, `deploy_dry_run`, `deploy_validated`, `targets_skipped` and `no_release_deployments`. Errors are `application_failed` (launcher) and `query_failed`. Build and launcher output goes to stderr. There are no reports.
 
 ## Exit codes
 
-| Code                | Meaning                                                                                                                             |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `0`                 | Success.                                                                                                                            |
-| `1`                 | Failure, including a package in the pattern that does not load.                                                                     |
-| `2`                 | Usage or scope error: no label, a pattern with `--apply`, several scopes, or a target that is neither a deploy rule nor executable. |
-| `36`                | dx could not lock the [worktree slot](worktree.md) it runs in.                                                                      |
-| Bazel's code        | The build failed.                                                                                                                   |
-| The launcher's code | The launcher exited nonzero.                                                                                                        |
-| `128`+N             | A signal stopped the launcher or dx.                                                                                                |
+| Code                | Meaning                                                                                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `0`                 | Success.                                                                                                                                                                 |
+| `1`                 | Failure, including a package in the pattern that does not load.                                                                                                          |
+| `2`                 | Usage or scope error: no label, a pattern with `--apply`, several scopes, a target that is neither a deploy rule nor executable, or one that this platform cannot build. |
+| `36`                | dx could not lock the [worktree slot](worktree.md) it runs in.                                                                                                           |
+| Bazel's code        | The build failed.                                                                                                                                                        |
+| The launcher's code | The launcher exited nonzero.                                                                                                                                             |
+| `128`+N             | A signal stopped the launcher or dx.                                                                                                                                     |
 
 With a pattern, every release deployment runs, and dx exits with the first failure's code.

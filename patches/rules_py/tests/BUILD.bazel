@@ -1,0 +1,41 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//rust:defs.bzl", "rust_test")
+
+package(default_testonly = True)
+
+rust_test(
+    name = "post_install_patch_test",
+    size = "small",
+    srcs = ["post_install_patch_test.rs"],
+    data = [
+        "//python:interpreter",
+        "//python:interpreter_files",
+        "@rules_py//py/tools/unpack:unpack.py",
+    ],
+    env = {
+        "DX_PYTHON": "$(rootpath //python:interpreter)",
+        "DX_TOOL": "$(rootpath @rules_py//py/tools/unpack:unpack.py)",
+    },
+    deps = ["//tools/testing:dx_testing"],
+)
+
+rust_test(
+    name = "stdlib_bytecode_test",
+    size = "small",
+    srcs = ["stdlib_bytecode_test.rs"],
+    data = [
+        "//python:interpreter",
+        "//python:interpreter_files",
+        "@rules_py//py/private:pyc_compile.py",
+    ],
+    env = {
+        "DX_PYTHON": "$(rootpath //python:interpreter)",
+        "DX_TOOL": "$(rootpath @rules_py//py/private:pyc_compile.py)",
+    },
+    deps = ["//tools/testing:dx_testing"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

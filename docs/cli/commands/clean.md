@@ -70,7 +70,9 @@ Anything deleted is downloaded or rebuilt when needed. It never deletes a checko
 
 Other reasons are `held`, `locked`, `in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress`, `no checkout`, `missing`, `recent`, `busy`, `pinned` and `unreadable`. Delete those yourself when nothing uses them.
 
-A held slot that dx fails to release is skipped, with the error as the reason. A download it can't delete prints `skipped repository cache downloads (cannot delete), <n> entries: <cache>`, and the next `dx clean --disk` lists it again, as for a Bazel version it can't delete.
+A held slot that dx fails to release is skipped, with the error as the reason.
+
+Anything `--apply` can't delete is skipped with the reason `cannot delete: <error>`, and `dx clean` exits `36`. `-q` still prints those lines. The next `dx clean --disk` lists it again.
 
 With the `.dx/bazelrc` preset of `dx init`, Bazel already deletes installs unused for 7 days.
 

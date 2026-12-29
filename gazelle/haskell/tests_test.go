@@ -21,7 +21,7 @@ func TestGenerateTests(t *testing.T) {
 		{"a test beside its library", map[string]string{"Slug.hs": "module Slug where\n", "SlugTest.hs": "import Slug\n\nmain :: IO ()\nmain = pure ()\n"}, map[string]string{"demo.srcs": `["Slug.hs"]`, "SlugTest.srcs": `["SlugTest.hs"]`, "SlugTest.deps": `[":demo"]`}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fixture.Rerun(t, NewLanguage, "", fixture.Step{Write: tc.files, Want: tc.want})
+			fixture.RerunAt(t, NewLanguage, "test/demo", "", fixture.Step{Write: tc.files, Want: tc.want})
 		})
 	}
 }

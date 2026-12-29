@@ -26,7 +26,7 @@ defmodule DxElixirFuzz do
     :persistent_term.put(__MODULE__, flags)
 
     options.erl_libs
-    |> Enum.flat_map(&Path.wildcard(Path.join(&1, "*/ebin")))
+    |> Enum.flat_map(&Path.wildcard(Path.join(Path.expand(&1), "*/ebin")))
     |> Code.append_paths()
 
     System.put_env("DX_EX_FUZZ_NIF", options.nif)
@@ -180,7 +180,8 @@ defmodule DxElixirFuzz do
   defp seeds(directories, max_len) do
     seeds =
       for directory <- directories,
-          file <- Enum.sort(Path.wildcard(Path.join(directory, "*"))),
+          file <-
+            Enum.sort(Path.wildcard(Path.join(Path.expand(directory), "*"))),
           File.regular?(file),
           uniq: true do
         input = File.read!(file)
@@ -251,7 +252,7 @@ defmodule DxElixirFuzz do
 
   defp applications(erl_libs) do
     for root <- erl_libs,
-        file <- Path.wildcard(Path.join(root, "*/ebin/*.app")),
+        file <- Path.wildcard(Path.join(Path.expand(root), "*/ebin/*.app")),
         into: %{} do
       {:ok, [{:application, name, _}]} = :file.consult(String.to_charlist(file))
       {Atom.to_string(name), name}

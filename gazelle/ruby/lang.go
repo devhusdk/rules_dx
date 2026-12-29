@@ -70,7 +70,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if !ok {
 		return language.GenerateResult{}
 	}
+	requireTestFolders(args, rep)
 	required := requiredInPackage(args, rep)
+	scripts := packageScripts(args, rep)
 	var data []string
 	if group, found := common.TestDataLabel(args.Config, testData, args.Rel); found {
 		data = []string{group}
@@ -80,7 +82,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
-		IsSource:     func(name string) bool { return isSupported(name) && !IsTestSource(args.Rel, name) },
+		IsSource:     func(name string) bool { return scripts[name] || isSupported(name) && !IsTestSource(args.Rel, name) },
 		DirName:      DirTargetName,
 		MainRule:     BinaryKind,
 		Binaries: &common.BinarySpec{
@@ -91,6 +93,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			Make: func(r *rule.Rule, existing common.ExistingBinary, src string, _ []byte, _ common.ParsedSource) error {
 				if existing.Rule == nil {
 					r.SetAttr("main", src)
+					if scripts[src] {
+						r.SetName(common.BinaryName(r.Name()))
+					}
 				}
 				return nil
 			},
@@ -106,6 +111,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			parsed.Imports = append(parsed.Imports, globbed...)
 			slices.Sort(parsed.Imports)
 			parsed.Imports = slices.Compact(parsed.Imports)
+			parsed.Main = parsed.Main || scripts[name]
 			return parsed
 		},
 		Siblings: func(c []byte) map[string]string { return requiredSiblings(c, args.Rel) },
@@ -151,10 +157,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 func requiredInPackage(args language.GenerateArgs, rep common.Reporter) func(id string) bool {
 	required := sync.OnceValue(func() []string {
 		var ids []string
-		for _, file := range args.RegularFiles {
-			if !isSupported(file) {
-				continue
-			}
+		for _, file := range common.TestFiles(args, TestKind, args.RegularFiles, isSupported) {
 			dir := path.Join(args.Rel, path.Dir(file))
 			ids = append(ids, common.ReadImports(args, languageName, []string{file}, func(content []byte) []string { return requiredFiles(content, dir) }, rep)...)
 		}

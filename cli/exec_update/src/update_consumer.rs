@@ -4,6 +4,7 @@ use super::{
 };
 use crate::chosen::Chosen;
 use crate::guard::{self, ApplyGuard};
+use crate::npm_peers::PeerWatch;
 use crate::staged::{Differing, StagedError, ToolRun, run_staged_core, write_outputs};
 use crate::step;
 use alloc::collections::BTreeMap;
@@ -383,7 +384,22 @@ fn run_configured_target(
     };
     let bazel = runs.iter().any(|run| backend::runs_bazel(&run.argv));
     let guarded = (mode == RunMode::Check && bazel).then(|| guard::guard_set(workspace, set));
-    let failure = launch_all(runner, workspace, &runs);
+    let peers = (mode == RunMode::Update).then(|| PeerWatch::take(workspace, set));
+    let failure = launch_all(runner, workspace, &runs).or_else(|| {
+        let watch = peers?;
+        let head = invocation.bazel_head();
+        watch
+            .settle(workspace, &head, set, &mut |run| {
+                launch_all(runner, workspace, core::slice::from_ref(run))
+                    .map_or(Ok(()), |failed| Err(DxError::new(failed.kind, failed.text)))
+            })
+            .err()
+            .map(|error| step::Failure {
+                exited: false,
+                kind: error.kind(),
+                text: error.message().to_owned(),
+            })
+    });
     let check_exited_nonzero =
         mode == RunMode::Check && failure.as_ref().is_some_and(|failed| failed.exited);
     let ok = match mode {

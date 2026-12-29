@@ -501,6 +501,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	var claimants []common.Claimant
 	dune := readDune(args, rep)
 	drivers := &drivers{args: args, dune: dune}
+	requireTestFolders(args, owners, dune, impls, claimed, rep)
 	manifests := make(map[string][]string)
 	for _, src := range dune.sources(present, owners, impls) {
 		f := src.file

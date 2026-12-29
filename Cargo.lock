@@ -2084,6 +2084,7 @@ version = "0.0.0"
 name = "dx_http"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
  "regex",
  "ring",
  "rustls",

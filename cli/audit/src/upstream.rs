@@ -466,6 +466,7 @@ impl Lookup<'_> {
         merged
             .into_iter()
             .map(|(id, (severity, fixed))| Advisory {
+                aliases: Vec::new(),
                 fixed,
                 id: id.to_owned(),
                 kind: AdvisoryKind::Vulnerability,

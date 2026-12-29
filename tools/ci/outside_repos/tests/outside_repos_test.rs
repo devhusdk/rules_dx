@@ -52,7 +52,10 @@ echo "repository_cache: $HOME/cache"
                 r#"[ -z "${{CARGO_MANIFEST_DIR-}}${{TEST_TMPDIR-}}" ] || exit 90
 [ -f greeter.py ] || exit 91
 case "$*" in
-  "init --apply --no-generate") echo 'module(name = "my_project")' > MODULE.bazel ;;
+  "init --apply --no-generate"*)
+    echo 'module(name = "my_project")' > MODULE.bazel
+    [ "$#" = 3 ] || {{ echo "dx: $*" >&2; exit 1; }}
+    ;;
   *)
     if [ "$1" = init ]; then
       [ ! -f "$HOME/imported" ] || exit 93
@@ -80,6 +83,7 @@ esac
                 expect_failed_tests: Vec::new(),
                 expect_findings: None,
                 user_steps: Vec::new(),
+                accept_licenses: Vec::new(),
                 allow_warnings: None,
             },
             runner: Runner {
@@ -750,6 +754,14 @@ esac
                 "languages": {"python": {"passed": 1, "repos": 1}},
             })
         );
+    }
+
+    #[test]
+    fn init_accepts_the_licenses_of_the_repository() {
+        let mut fixture = fixture("outside-licenses", "");
+        fixture.repo.accept_licenses = vec!["cuda-eula".to_owned()];
+        let report = report_of(&fixture);
+        assert_fails(&report, "init", "--accept-license=cuda-eula");
     }
 
     #[test]

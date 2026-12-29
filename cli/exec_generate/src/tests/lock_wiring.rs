@@ -761,7 +761,7 @@ fn generate_apply_writes_the_cargo_members_and_updates_the_lock() {
         );
         let manifest = harness.workspace.join("Cargo.toml").display().to_string();
         let cargo = std::env::temp_dir()
-            .join(backend::CARGO_BIN_VAR)
+            .join(dx_env_vars::CARGO_BIN)
             .display()
             .to_string();
         let expected = vec![vec![
@@ -863,7 +863,7 @@ fn generate_updates_a_lock_that_an_interrupted_run_left_behind() {
 #[test]
 fn the_cargo_members_are_not_written_before_the_tools_are_built() {
     let mut harness = cargo_members("generate-members-tools", "default", "version = 4\n");
-    let _pinned = harness.pinned_tools.remove(backend::RUSTC_BIN_VAR);
+    let _pinned = harness.pinned_tools.remove(dx_env_vars::RUSTC_BIN);
     harness.bazel_code = 1i32;
     let written = std::time::UNIX_EPOCH + core::time::Duration::from_hours(24);
     fs::File::options()

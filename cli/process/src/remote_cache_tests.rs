@@ -1,4 +1,5 @@
 use super::*;
+use dx_env_vars::{BUILDBUDDY_API_KEY, REMOTE_CACHE_OFF};
 
 use dx_testing::http::{GRPC_ACCEPTS, GRPC_REJECTS, grpc_cache, requests};
 use std::collections::HashMap;
@@ -82,8 +83,8 @@ fn key_files_live_under_the_user_config_directory() {
         vec![config.join("dx").join("remote-cache").join("cache.example")]
     );
     assert_eq!(key_files(&|_| None, host), Vec::<PathBuf>::new());
-    assert_eq!(key_envs(host), vec![KEY_ENV, BUILDBUDDY_KEY_ENV]);
-    assert_eq!(key_envs("cache.example"), vec![KEY_ENV]);
+    assert_eq!(key_envs(host), vec![REMOTE_CACHE_KEY, BUILDBUDDY_API_KEY]);
+    assert_eq!(key_envs("cache.example"), vec![REMOTE_CACHE_KEY]);
 }
 
 #[test]
@@ -98,12 +99,12 @@ fn the_environment_wins_over_the_key_file_and_a_blank_file_counts_as_missing() {
     let buildbuddy_file = buildbuddy_file.as_path();
     let home = ("HOME", "/home/u");
     assert_eq!(
-        resolve(&[home, (KEY_ENV, "k3y")], &[(file, "other\n")]).status,
-        RemoteStatus::Active(Credential::Env(KEY_ENV))
+        resolve(&[home, (REMOTE_CACHE_KEY, "k3y")], &[(file, "other\n")]).status,
+        RemoteStatus::Active(Credential::Env(REMOTE_CACHE_KEY))
     );
     assert_eq!(
-        resolve(&[home, (BUILDBUDDY_KEY_ENV, "k3y")], &[(file, "other\n")]).status,
-        RemoteStatus::Active(Credential::Env(BUILDBUDDY_KEY_ENV))
+        resolve(&[home, (BUILDBUDDY_API_KEY, "k3y")], &[(file, "other\n")]).status,
+        RemoteStatus::Active(Credential::Env(BUILDBUDDY_API_KEY))
     );
     assert_eq!(
         resolve(&[home], &[(file, "k3y\n"), (buildbuddy_file, "other")]).status,
@@ -120,11 +121,15 @@ fn the_environment_wins_over_the_key_file_and_a_blank_file_counts_as_missing() {
     );
     let gap = missing.gap().expect("gap");
     assert!(
-        gap.contains(KEY_ENV) && gap.contains(&file.display().to_string()),
+        gap.contains(REMOTE_CACHE_KEY) && gap.contains(&file.display().to_string()),
         "{gap}"
     );
     assert_eq!(
-        resolve(&[home, (OFF_ENV, "1"), (KEY_ENV, "k3y")], &[]).status,
+        resolve(
+            &[home, (REMOTE_CACHE_OFF, "1"), (REMOTE_CACHE_KEY, "k3y")],
+            &[]
+        )
+        .status,
         RemoteStatus::TurnedOff
     );
     for (header, want) in [
@@ -143,7 +148,7 @@ fn the_environment_wins_over_the_key_file_and_a_blank_file_counts_as_missing() {
         assert_eq!(state.helper, None);
     }
     assert!(
-        resolve(&[home, (KEY_ENV, "k3y")], &[])
+        resolve(&[home, (REMOTE_CACHE_KEY, "k3y")], &[])
             .ensure_helper(None)
             .is_err()
     );
@@ -152,7 +157,7 @@ fn the_environment_wins_over_the_key_file_and_a_blank_file_counts_as_missing() {
 #[test]
 fn the_helper_script_reads_the_variables_then_the_key_files_and_holds_no_key() {
     let file = PathBuf::from("/home/u/.config/dx/remote-cache/it's");
-    let envs = [KEY_ENV, BUILDBUDDY_KEY_ENV];
+    let envs = [REMOTE_CACHE_KEY, BUILDBUDDY_API_KEY];
     let posix = helper_script(HEADER, &envs, core::slice::from_ref(&file), Os::Linux);
     assert!(posix.starts_with("#!/bin/sh\n"), "{posix}");
     let dx_env = posix.find("${DX_REMOTE_CACHE_KEY:-}").expect("dx variable");
@@ -185,8 +190,8 @@ fn the_written_helper_prints_the_header_bazel_reads() {
     let run = |env: &[(&str, &str)]| {
         let mut command = Command::new(&helper);
         let command = command
-            .env_remove(KEY_ENV)
-            .env_remove(BUILDBUDDY_KEY_ENV)
+            .env_remove(REMOTE_CACHE_KEY)
+            .env_remove(BUILDBUDDY_API_KEY)
             .envs(env.iter().copied());
         let done = dx_testing::run_command(command).unwrap();
         assert!(done.status.success());
@@ -197,11 +202,11 @@ fn the_written_helper_prints_the_header_bazel_reads() {
         "{\"headers\":{\"x-buildbuddy-api-key\":[\"fr0m-file\"]}}\n"
     );
     assert_eq!(
-        run(&[(KEY_ENV, "fr0m-env")]),
+        run(&[(REMOTE_CACHE_KEY, "fr0m-env")]),
         "{\"headers\":{\"x-buildbuddy-api-key\":[\"fr0m-env\"]}}\n"
     );
     assert_eq!(
-        run(&[(BUILDBUDDY_KEY_ENV, "fr0m-vendor")]),
+        run(&[(BUILDBUDDY_API_KEY, "fr0m-vendor")]),
         "{\"headers\":{\"x-buildbuddy-api-key\":[\"fr0m-vendor\"]}}\n"
     );
     let options = state.options(&|_| false);
@@ -235,7 +240,7 @@ fn keyed_state(port: u16) -> RemoteState {
         Some(HEADER.to_owned()),
         false,
     );
-    let env = |name: &str| (name == KEY_ENV).then(|| "k3y".to_owned());
+    let env = |name: &str| (name == REMOTE_CACHE_KEY).then(|| "k3y".to_owned());
     RemoteState::resolve(cache, &env, &|_| Ok(None), || false).expect("state")
 }
 
@@ -247,8 +252,8 @@ fn checked(port: u16, key: &str) -> RemoteState {
 
 #[test]
 fn only_an_answer_that_refuses_the_key_rejects_it() {
-    let rejected = RemoteStatus::RejectedKey(Credential::Env(KEY_ENV));
-    let active = RemoteStatus::Active(Credential::Env(KEY_ENV));
+    let rejected = RemoteStatus::RejectedKey(Credential::Env(REMOTE_CACHE_KEY));
+    let active = RemoteStatus::Active(Credential::Env(REMOTE_CACHE_KEY));
     for (head, status, accepted) in [
         (GRPC_ACCEPTS, &active, true),
         (GRPC_REJECTS, &rejected, false),
@@ -303,7 +308,7 @@ fn a_rejected_key_names_its_place_and_the_fix_but_not_the_key() {
     let url = format!("grpc://127.0.0.1:{port}");
     for (credential, want) in [
         (
-            Credential::Env(BUILDBUDDY_KEY_ENV),
+            Credential::Env(BUILDBUDDY_API_KEY),
             "it rejected the key from BUILDBUDDY_API_KEY; set BUILDBUDDY_API_KEY to a working key"
                 .to_owned(),
         ),

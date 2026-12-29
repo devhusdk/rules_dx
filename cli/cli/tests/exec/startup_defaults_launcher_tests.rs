@@ -1,8 +1,6 @@
 use dx_adopt::MODULE_VERSION;
 use dx_error::EXIT_INFRA;
-use dx_output::defaults::DX_OUTPUT_ENV;
 use dx_plan::args::{ArgsError, parse_with};
-use dx_plan::disk::WARN_BELOW_ENV;
 use std::fs;
 use std::path::Path;
 use std::process::ExitStatus;
@@ -63,7 +61,7 @@ fn run_dx(dir: &Path, words: &[&str], envs: &[(&str, &str)]) -> (ExitStatus, Str
         .env("BAZEL_SH", "bash")
         .env("GIT_CEILING_DIRECTORIES", dir)
         .env("PATH", dx_test_git::path_with_git([]))
-        .env(WARN_BELOW_ENV, "0")
+        .env(dx_env_vars::DISK_WARN_BELOW_BYTES, "0")
         .env("DX_RELEASE_BASE_URL", dx_testing::http::release_base());
     for entry in envs {
         let (name, value) = (&entry.0, &entry.1);
@@ -125,7 +123,7 @@ fn startup_argument_failures_report_structured_json() {
         (&["lint", ":oops", "--output=json"], &[], "json flag"),
         (
             &["lint", ":oops"],
-            &[(DX_OUTPUT_ENV, "json")],
+            &[(dx_env_vars::OUTPUT, "json")],
             "json environment",
         ),
     ];
@@ -166,7 +164,7 @@ fn a_completion_request_is_answered_before_the_arguments_are_parsed() {
 #[test]
 fn text_mode_argument_failures_are_rejected_by_the_parser() {
     let no_env = |_: &str| None;
-    let json_env = |name: &str| (name == DX_OUTPUT_ENV).then(|| "json".to_owned());
+    let json_env = |name: &str| (name == dx_env_vars::OUTPUT).then(|| "json".to_owned());
     assert!(matches!(
         parse_with(&["lint", ":oops"], &no_env),
         Err(ArgsError::RelativeLabel { scope }) if scope == ":oops"

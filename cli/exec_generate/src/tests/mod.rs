@@ -105,7 +105,7 @@ fn module_of(harness: &Harness) -> dx_module_bazel::ModuleFile {
 }
 
 fn pin_uv(harness: &mut Harness) {
-    for var in [backend::UV_BIN_VAR, backend::UV_PYTHON_VAR] {
+    for var in [dx_env_vars::UV_BIN, dx_env_vars::UV_PYTHON] {
         let path = dx_process::PinnedVar::Path(harness.workspace.join(var));
         let _previous = harness.pinned_tools.insert(var.to_owned(), path);
     }

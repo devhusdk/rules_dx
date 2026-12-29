@@ -7,7 +7,6 @@ use dx_audit::license_expr::Tier;
 use dx_audit::license_policy;
 use dx_audit::secrets;
 use dx_audit::secrets::IGNORED_QUERY;
-use dx_audit::secrets::TOOL_ENV_VAR;
 use dx_cli::exec::execute;
 use dx_error::code::ErrorCode;
 use dx_sarif::Sarif;
@@ -28,7 +27,7 @@ fn secrets_launch_or_report_failure_is_incomplete_without_a_clean_result() {
     }
     impl dx_process::Runner for Broken {
         fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
-            if var == TOOL_ENV_VAR {
+            if var == dx_env_vars::GITLEAKS_BIN {
                 dx_process::PinnedVar::Path(PathBuf::from(hermetic_gitleaks()))
             } else {
                 dx_process::PinnedVar::Unset

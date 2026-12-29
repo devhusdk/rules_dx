@@ -1,10 +1,9 @@
 use crate::text::{check_safe, line_end, line_ending, splice, text_at};
 use crate::types::{Call, ModuleError, Value};
 use crate::{ModuleFile, RULES_DX};
+use dx_env_vars::RELEASE_BASE_URL;
 
 pub const DEFAULT_RELEASE_BASE: &str = "https://github.com/devhusdk/rules_dx/releases/download";
-
-pub const RELEASE_BASE_ENV: &str = "DX_RELEASE_BASE_URL";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ReleaseSource {
@@ -34,7 +33,7 @@ pub fn release_base(value: Option<&str>) -> Result<String, String> {
         Ok(base.to_owned())
     } else {
         Err(format!(
-            "{RELEASE_BASE_ENV} must use https:// with a host and no credentials (http:// only to 127.0.0.1, [::1] or localhost), got '{}'",
+            "{RELEASE_BASE_URL} must use https:// with a host and no credentials (http:// only to 127.0.0.1, [::1] or localhost), got '{}'",
             redact(base)
         ))
     }

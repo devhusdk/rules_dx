@@ -20,8 +20,6 @@ const MAX_OS_RESERVE: u64 = 8 << 30i32;
 
 pub const SLOT_MAX_IDLE_SECS: u64 = 10800;
 
-pub const SLOT_MEMORY_ENV: &str = "DX_BUILD_SLOT_MEMORY";
-
 pub const HEAP_RETURN_ARGS: [&str; 3] = [
     "--host_jvm_args=-XX:MinHeapFreeRatio=10",
     "--host_jvm_args=-XX:MaxHeapFreeRatio=15",
@@ -127,7 +125,7 @@ pub fn parse_slot_memory(value: &str) -> Option<u64> {
 #[must_use]
 #[inline]
 pub fn slot_bytes(env_get: &dyn Fn(&str) -> Option<String>) -> u64 {
-    env_get(SLOT_MEMORY_ENV)
+    env_get(dx_env_vars::BUILD_SLOT_MEMORY)
         .and_then(|value| parse_slot_memory(&value))
         .unwrap_or(BYTES_PER_SLOT)
 }

@@ -11,8 +11,8 @@ use super::servers::{find_bazel, shutdown_argv, shutdown_spec};
 #[cfg(unix)]
 use super::servers::{list_servers, parse_servers};
 use super::{
-    DEFAULT_MAX_SLOTS, DiskSpace, EXIT_WAIT, Host, MAX_SLOTS_ENV, Processes,
-    REPOSITORY_CACHES_FILE, ROOTS_FILE, SHUTDOWN_TIMEOUT, Server, System, UnseenServers,
+    DEFAULT_MAX_SLOTS, DiskSpace, EXIT_WAIT, Host, Processes, REPOSITORY_CACHES_FILE, ROOTS_FILE,
+    SHUTDOWN_TIMEOUT, Server, System, UnseenServers,
 };
 use crate::bazelisk::Bazelisk;
 use crate::ops::without_slot_block;
@@ -113,7 +113,7 @@ impl Host for System {
 
     #[inline]
     fn max_slots(&self) -> usize {
-        env::var(MAX_SLOTS_ENV)
+        env::var(dx_env_vars::WORKTREE_MAX_SLOTS)
             .ok()
             .and_then(|text| text.trim().parse().ok())
             .unwrap_or(DEFAULT_MAX_SLOTS)

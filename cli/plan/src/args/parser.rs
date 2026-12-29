@@ -8,7 +8,6 @@ use super::scope_error;
 use super::tokenizer::tokenize;
 use super::{ArgsError, Invocation};
 use dx_output::defaults;
-use dx_output::defaults::DX_OUTPUT_ENV;
 use dx_worktree::hook::Kind;
 
 pub const OFFLINE_OPTION: &str = "--repository_disable_download";
@@ -126,7 +125,7 @@ where
     let env = if is_ci {
         None
     } else {
-        defaults::env_string(env_get, DX_OUTPUT_ENV)
+        defaults::env_string(env_get, dx_env_vars::OUTPUT)
     };
     let agent = !is_ci && dx_process::is_agent(env_get);
     resolve_output_name(command, None, env.as_deref(), agent) == "json"
@@ -291,7 +290,7 @@ where
 #[must_use]
 #[inline]
 pub fn ci_ignores_env(name: &str, is_ci: bool) -> bool {
-    is_ci && name == DX_OUTPUT_ENV
+    is_ci && name == dx_env_vars::OUTPUT
 }
 
 fn parse_inner<S>(
@@ -402,7 +401,7 @@ where
     let output_name = resolve_output_name(
         Some(command),
         output.as_deref(),
-        invocation_defaults::env_string(env_get, DX_OUTPUT_ENV).as_deref(),
+        invocation_defaults::env_string(env_get, dx_env_vars::OUTPUT).as_deref(),
         agent,
     );
     let fail_on_name = fail_on.unwrap_or_else(|| "warning".to_owned());
@@ -1039,7 +1038,7 @@ mod startup_tests {
             for env_output in [None, Some("json"), Some("text")] {
                 for agent in [false, true] {
                     let env = |name: &str| {
-                        if name == DX_OUTPUT_ENV {
+                        if name == dx_env_vars::OUTPUT {
                             env_output.map(str::to_owned)
                         } else if name == agent_env && agent {
                             Some("1".to_owned())

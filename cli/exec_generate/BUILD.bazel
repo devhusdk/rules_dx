@@ -78,6 +78,7 @@ rust_test(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/cli/testing:dx_cli_testing",
         "//cli/digest:dx_digest",
+        "//cli/env_vars:dx_env_vars",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",

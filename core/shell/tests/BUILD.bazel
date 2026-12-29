@@ -44,6 +44,19 @@ shell_test(
     deps = [":expect"],
 )
 
+shell_library(
+    name = "bats_greeting",
+    srcs = ["lib/bats_greeting.bash"],
+)
+
+shell_test(
+    name = "greeting_test",
+    size = "small",
+    srcs = ["greeting_test.bats"],
+    data = ["greeting.txt"],
+    deps = [":bats_greeting"],
+)
+
 rust_binary(
     name = "program",
     srcs = ["program.rs"],

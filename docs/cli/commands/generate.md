@@ -291,7 +291,7 @@ Each main (C# `Main` or top-level statements; F# `[<EntryPoint>]` or top-level c
 ### Other languages
 
 - **Go.** New files join the `go_library` or `<directory>_test` of the folder. Folders with several packages, `import "C"` or only tests work only when your targets list every file.
-- **Shell.** Scripts with a `bash` or `sh` shebang get a `shell_binary` (`<file>_bin`) or `shell_test` (`*_test.sh`). Others stay in `shell_files`.
+- **Shell.** Scripts with a `bash` or `sh` shebang get a `shell_binary` (`<file>_bin`) or `shell_test` (`*_test.sh`). Every `*.bats` file gets a `shell_test`. Others stay in `shell_files`.
 - **Haskell.** `main` modules get `haskell_binary`. `test-suite` `main-is` files and `*Spec.hs`, `*Test.hs` or `*Tests.hs` files with a `main` get `haskell_test`; without a `main`, import them from a test. `ghcopts` follow your `.cabal` file.
 - **Ruby.** A file comparing `__FILE__` with `$0` gets a binary, `*_spec.rb` a `ruby_test` (needs the `rspec` gem).
 - **Swift.** `@main` or `main.swift` gets a binary. `Package.swift` targets become one rule each, built in the language mode the package declares (`swiftLanguageModes`, else `swift-tools-version`). Below Swift 6, the targets get `language_mode` and no strict Swift 6 checks.

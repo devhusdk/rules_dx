@@ -28,6 +28,7 @@ use dx_plan::args::Invocation;
 use dx_plan::resolve::QueryRunner;
 use dx_process::{Runner, redact_url_credentials};
 use dx_process_core::owned_dir::OwnedDir;
+use dx_process_core::state_loss;
 use dx_update::backend;
 use serde_json::Value;
 use std::env;
@@ -707,6 +708,7 @@ impl Done {
             return Ok(());
         };
         dx_atomic_fs::write_through(&path, text.as_bytes()).map_err(failed)?;
+        state_loss::expect_rc_change(before.as_deref().unwrap_or_default(), &text);
         let kind = before.map_or(FileWrite::Create, |_| FileWrite::Modify);
         if !self.wrote.iter().any(|(wrote, _)| wrote == BAZELRC) {
             self.wrote.push((BAZELRC.to_owned(), kind));
@@ -947,6 +949,7 @@ mod tests {
     use dx_module_bazel::ModuleFile;
     use dx_plan::resolve::{QueryResult, QueryRunner};
     use dx_process::{ChildStatus, Runner};
+    use dx_process_core::state_loss;
     use dx_test_scratch::{TempDir, tempdir, write};
     use std::fs;
     use std::io;
@@ -1508,6 +1511,32 @@ mod tests {
         let again = import_as(adapter, root, &["init", "--apply"], &hubs);
         assert_eq!(again.0, 0i32, "{}", again.2);
         assert_eq!(fs::read_to_string(root.join(".bazelrc")).unwrap(), want);
+    }
+
+    #[test]
+    fn a_flag_an_import_adds_to_bazelrc_may_discard_the_analysis_cache() {
+        let dir = tempdir("dx-import-rc-flag-");
+        let root = dir.path();
+        write(root, "dune-project", "old\n").unwrap();
+        let hubs = [hub("*.opam", &["dune-project"], "//ocaml:import")];
+        let adapter = Adapter {
+            extra_only: true,
+            bazelrc: &["common --@rules_dx//imported:flag=//:value"],
+            ..Adapter::default()
+        };
+        let (code, _, err) = import_as(adapter, root, &["init", "--apply"], &hubs);
+        assert_eq!(code, 0i32, "{err}");
+        state_loss::observe(
+            ["bazel", "cquery", "//:a"].into_iter().map(std::ffi::OsStr::new),
+            b"WARNING: Build option --@@rules_dx+//imported:flag has changed, discarding analysis cache.\n",
+        );
+        let lost = state_loss::recorded();
+        assert!(
+            !lost
+                .iter()
+                .any(|loss| loss.event.detail.contains("imported:flag")),
+            "{lost:?}"
+        );
     }
 
     #[test]

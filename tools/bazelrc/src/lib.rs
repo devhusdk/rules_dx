@@ -292,7 +292,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 30] = [
+const RESOURCE_FLAGS: [Flag; 33] = [
     (
         "common --local_resources=ios_simulator=1",
         "Run one iOS simulator test at a time, and let Bazel schedule it.",
@@ -412,6 +412,18 @@ const RESOURCE_FLAGS: [Flag; 30] = [
     (
         "build --worker_max_instances=DxQualityParse=HOST_CPUS*4",
         "Run four quality parse workers per CPU, as for plans.",
+    ),
+    (
+        "build --worker_max_instances=DxRealQualityFormat=HOST_CPUS",
+        "Run one format worker per CPU. These actions reserve CPU and memory, which bounds how many run at once.",
+    ),
+    (
+        "build --worker_max_instances=DxRealQualityLint=HOST_CPUS",
+        "Run one lint worker per CPU. These actions reserve CPU and memory, which bounds how many run at once.",
+    ),
+    (
+        "build --worker_max_instances=DxRealQualityTypecheck=HOST_CPUS",
+        "Run one typecheck worker per CPU. These actions reserve CPU and memory, which bounds how many run at once.",
     ),
 ];
 

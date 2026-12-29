@@ -6,10 +6,12 @@ load(
     _java_binary = "java_binary",
     _java_fuzz_test = "java_fuzz_test",
     _java_library = "java_library",
+    _java_plugin = "java_plugin",
     _java_test = "java_test",
 )
 
 java_library = _java_library
+java_plugin = _java_plugin
 java_binary = _java_binary
 java_test = _java_test
 java_fuzz_test = _java_fuzz_test

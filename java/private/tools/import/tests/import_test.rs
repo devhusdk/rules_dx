@@ -174,6 +174,14 @@ mod tests {
             .map_err(|error| error.to_string())
     }
 
+    fn bundles(imported: &Imported) -> &str {
+        imported
+            .manifest
+            .split_once("[bundles]\n")
+            .expect("bundles")
+            .1
+    }
+
     fn unmoved(imported: &Imported) -> Vec<String> {
         imported.unmoved.iter().map(ToString::to_string).collect()
     }
@@ -532,7 +540,7 @@ kotlinc_options(
     }
 
     #[test]
-    fn maven_annotation_processor_paths_are_named() {
+    fn maven_annotation_processor_paths_become_processor_bundles() {
         let root = project(
             "<groupId>org.app</groupId><artifactId>app</artifactId><version>1</version>
             <build><plugins><plugin><artifactId>maven-compiler-plugin</artifactId><configuration><annotationProcessorPaths><path>
@@ -540,16 +548,15 @@ kotlinc_options(
             </path></annotationProcessorPaths></configuration></plugin></plugins></build>",
         );
         let imported = run(&[("pom.xml", root)]).expect("import");
+        assert_eq!(unmoved(&imported), Vec::<String>::new());
         assert_eq!(
-            unmoved(&imported),
-            [
-                "pom.xml: annotation processors: org.mapstruct:mapstruct-processor; declare each with java_plugin and its processor_class, and list it in plugins of the targets that need it",
-            ]
+            bundles(&imported),
+            "annotationProcessor = [\"mapstruct-processor\"]\ntestAnnotationProcessor = [\"mapstruct-processor\"]\n"
         );
     }
 
     #[test]
-    fn annotation_processors_are_named() {
+    fn annotation_processor_configurations_become_processor_bundles() {
         let build = "plugins { id 'java' }
 dependencies {
     annotationProcessor 'org.projectlombok:lombok:1.18.30'
@@ -561,11 +568,10 @@ dependencies {
             ("build.gradle", build.to_owned()),
         ])
         .expect("import");
+        assert_eq!(unmoved(&imported), Vec::<String>::new());
         assert_eq!(
-            unmoved(&imported),
-            [
-                "build.gradle: annotation processors: com.google.dagger:dagger-compiler, org.projectlombok:lombok; declare each with java_plugin and its processor_class, and list it in plugins of the targets that need it",
-            ]
+            bundles(&imported),
+            "annotationProcessor = [\"lombok\"]\ntestAnnotationProcessor = [\"dagger-compiler\"]\n"
         );
     }
 

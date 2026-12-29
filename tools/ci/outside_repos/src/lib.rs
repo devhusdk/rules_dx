@@ -24,6 +24,7 @@ pub const REPO_TIMEOUT: Duration = Duration::from_secs(18_000);
 const DUMP_GRACE: Duration = Duration::from_secs(3);
 const ALLOWANCE: &str = "    warnings_as_errors = False,";
 const BUILD: &[&str] = &["build", "--output=json"];
+const BUILD_PAST_FAILURES: &[&str] = &["build", "--output=json", "--", "--keep_going"];
 const COMMIT_LENGTH: usize = 40;
 const DISPOSABLE: &str = "github-hosted";
 const BYTES_PER_MB: u64 = 1_000_000;
@@ -38,6 +39,8 @@ pub struct Repo {
     pub languages: Vec<String>,
     #[serde(default)]
     pub expect_failed_tests: Vec<FailedTest>,
+    #[serde(default)]
+    pub expect_failed_builds: Vec<FailedBuild>,
     #[serde(default)]
     pub expect_findings: Option<ExpectFindings>,
     #[serde(default)]
@@ -66,10 +69,23 @@ impl ExpectFindings {
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct FailedBuild {
+    pub target: String,
+    pub reason: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct FailedTest {
     pub target: String,
     pub case: String,
     pub reason: String,
+}
+
+impl FailedBuild {
+    fn text(&self) -> String {
+        format!("{}: {}", self.target, self.reason)
+    }
 }
 
 impl FailedTest {
@@ -167,6 +183,8 @@ pub struct RepoResult {
     pub passed: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub expect_failed_tests: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub expect_failed_builds: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expect_findings: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -316,6 +334,7 @@ enum Rule<'run> {
     ExitCode,
     Events,
     Tests(&'run [FailedTest]),
+    Builds(&'run [FailedBuild]),
     Warnings,
     UserSteps(&'run Repo),
     Baseline(&'run [FailedTest]),
@@ -329,6 +348,7 @@ impl Rule<'_> {
             Self::Warnings | Self::UserSteps(_) | Self::Baseline(_) => true,
             Self::Findings(judge) => judge.expected.is_some(),
             Self::Tests(expected) => !expected.is_empty(),
+            Self::Builds(expected) => !expected.is_empty(),
         }
     }
 }
@@ -396,6 +416,7 @@ pub fn parse_list(text: &str) -> Result<Vec<Repo>, String> {
             .iter()
             .map(|expected| &expected.reason)
             .chain(repo.expect_failed_tests.iter().map(|test| &test.reason))
+            .chain(repo.expect_failed_builds.iter().map(|build| &build.reason))
             .chain(repo.user_steps.iter().map(|step| &step.reason))
             .chain(repo.user_moves.iter().map(|step| &step.reason))
             .chain(&repo.allow_warnings)
@@ -517,7 +538,11 @@ fn outcome(repo: &RepoResult) -> String {
             .expect_failed_tests
             .iter()
             .map(|test| format!("an expected test failure: {}", cell(test)));
-        let expected: Vec<String> = findings.chain(tests).collect();
+        let builds = repo
+            .expect_failed_builds
+            .iter()
+            .map(|build| format!("an expected build failure: {}", cell(build)));
+        let expected: Vec<String> = findings.chain(builds).chain(tests).collect();
         if expected.is_empty() {
             return "passes".to_owned();
         }
@@ -673,13 +698,22 @@ impl Runner {
             known,
             expected,
         });
+        let build = if repo.expect_failed_builds.is_empty() {
+            BUILD
+        } else {
+            BUILD_PAST_FAILURES
+        };
         for (step, args, rule) in [
             (
                 Step::Check,
                 ["check", "--apply", "--output=json", "--max-findings=0"].as_slice(),
                 &findings,
             ),
-            (Step::Build, BUILD, &Rule::Events),
+            (
+                Step::Build,
+                build,
+                &Rule::Builds(&repo.expect_failed_builds),
+            ),
             (
                 Step::Test,
                 ["test", "--output=json"].as_slice(),
@@ -1004,11 +1038,14 @@ impl Runner {
         if let Rule::Tests(expected @ [_, ..]) = rule {
             return Ok(other_failed_tests(expected, &events, status));
         }
+        if let Rule::Builds(expected @ [_, ..]) = rule {
+            return Ok(other_failed_builds(expected, &events, status));
+        }
         let judged_later = matches!(rule, Rule::Baseline([_, ..]));
         if let Some(broken) = broken(&events, status, judged_later) {
             return Ok(Some(broken));
         }
-        if matches!(rule, Rule::Events | Rule::Tests(_)) {
+        if matches!(rule, Rule::Events | Rule::Tests(_) | Rule::Builds(_)) {
             return Ok(None);
         }
         if let Some(incomplete) = incomplete(&events) {
@@ -1161,6 +1198,11 @@ fn repo_result(
             .iter()
             .map(FailedTest::text)
             .collect(),
+        expect_failed_builds: repo
+            .expect_failed_builds
+            .iter()
+            .map(FailedBuild::text)
+            .collect(),
         expect_findings: repo.expect_findings.as_ref().map(ExpectFindings::text),
         first_failing_step: steps.iter().find(|step| !step.passed).map(|step| step.step),
         steps,
@@ -1272,6 +1314,51 @@ fn other_failed_tests(
             format!(
                 "{} {} does not fail; remove it from expect_failed_tests",
                 test.target, test.case
+            )
+        })
+}
+
+fn other_failed_builds(
+    expected: &[FailedBuild],
+    events: &[Event],
+    status: ExitStatus,
+) -> Option<String> {
+    let other = events
+        .iter()
+        .find(|event| event.name == "error" && event.code.as_deref() != Some("bazel_failed"))
+        .map(Event::text)
+        .or_else(|| unfinished(events, status));
+    if other.is_some() {
+        return other;
+    }
+    let failed: Vec<&Event> = events
+        .iter()
+        .filter(|event| {
+            event.name == "build_failure" && event.category.as_deref() != Some("target_not_built")
+        })
+        .collect();
+    let named = |event: &Event| {
+        expected
+            .iter()
+            .any(|build| event.target.as_ref() == Some(&build.target))
+    };
+    if let Some(unnamed) = failed.iter().find(|event| !named(event)) {
+        return Some(format!(
+            "expect_failed_builds does not name a failure: {}",
+            unnamed.text()
+        ));
+    }
+    expected
+        .iter()
+        .find(|build| {
+            !failed
+                .iter()
+                .any(|event| event.target.as_ref() == Some(&build.target))
+        })
+        .map(|build| {
+            format!(
+                "{} does not fail; remove it from expect_failed_builds",
+                build.target
             )
         })
 }

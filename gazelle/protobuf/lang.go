@@ -28,7 +28,8 @@ const (
 	tsKind       = "typescript_proto_library"
 	tsSuffix     = "_ts"
 	tsModule     = "aspect_rules_ts"
-	tsRuntime    = "//:node_modules/@bufbuild/protobuf"
+	tsPackage    = "@bufbuild/protobuf"
+	tsRuntime    = "//:node_modules/" + tsPackage
 	tsDefs       = "@rules_dx//typescript:proto.bzl"
 	csKind       = "csharp_proto_library"
 	csSuffix     = "_cs"
@@ -345,7 +346,9 @@ func setLibraryData(args language.GenerateArgs, result language.GenerateResult, 
 }
 
 func addTypeScriptLibraries(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
-	if !common.ModuleDeps(args.Config.RepoRoot)[tsModule] {
+	runtimes, _ := common.ExternalLabels(args.Config, "npm", tsPackage)
+	atRoot := func(l label.Label) bool { return l.Pkg == "" }
+	if !slices.ContainsFunc(runtimes, atRoot) && !common.ModuleDeps(args.Config.RepoRoot)[tsModule] {
 		return result
 	}
 	return addProtoRefs(args, result, everyLibrary, tsKind, tsSuffix)

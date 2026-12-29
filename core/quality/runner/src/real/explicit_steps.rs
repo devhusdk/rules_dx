@@ -11,7 +11,7 @@ use super::schema::{
 };
 use super::split::{CheckInput, SplitCheck, tokenized};
 use super::sqlfluff::plan_sqlfluff;
-use super::staging::qml_import_roots_of_texts;
+use super::staging::{SCALAFIX_SCALAFMT_REL, qml_import_roots_of_texts};
 use super::tool_env::Made;
 use super::{Invocation, PKL_LSP_HOME_REL, RealBackend, RealTool, RunnerError, execution};
 use crate::FileInput;
@@ -710,30 +710,17 @@ fn fsharplint_steps(
     if files.is_empty() {
         return Ok(Vec::new());
     }
-    let pairs: Vec<(String, PathBuf)> = around
-        .known
-        .iter()
-        .map(|name| (name.clone(), staged_path(input.scratch_root, name)))
-        .collect();
-    let context = RealBackend::fsharplint_context(TOOL, input.tool, input.scratch, &pairs)?;
-    let compile: Vec<&Path> = context.compile.iter().map(PathBuf::as_path).collect();
-    let references: Vec<&Path> = context.refs.iter().map(PathBuf::as_path).collect();
+    let context =
+        RealBackend::fsharplint_context(TOOL, input.tool, input.scratch_root, around.known)?;
     let staged: Vec<PathBuf> = files
         .iter()
         .map(|name| staged_path(input.scratch_root, name))
         .collect();
     let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
-    let flags = commands::FsharplintContext {
-        assembly: &context.assembly,
-        compile: &compile,
-        refs: &references,
-        defines: &context.defines,
-        langversion: &context.langversion,
-    };
     Ok(vec![commands::fsharplint_check(
         &input.tool.binary,
         &refs,
-        &flags,
+        &context,
         input.config,
     )])
 }
@@ -1186,8 +1173,15 @@ pub(super) fn scalafix_extracts(
 }
 
 pub(super) fn scalafix_args(tool: &RealTool) -> Vec<String> {
+    let scala_2_imports = tool
+        .tool_files
+        .iter()
+        .find(|entry| entry.0 == SCALAFIX_SCALAFMT_REL)
+        .filter(|entry| super::scalafmt_dialect::declares_scala_2(&entry.1))
+        .map(|_| "--settings.OrganizeImports.targetDialect=Scala2".to_owned());
     iter::once(format!("{IF_CHANGED}--syntactic"))
         .chain(tool.args.iter().cloned())
+        .chain(scala_2_imports)
         .collect()
 }
 

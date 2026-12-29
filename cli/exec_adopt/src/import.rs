@@ -2,6 +2,7 @@ use std::io::Write;
 use std::path::Path;
 
 use alloc::collections::{BTreeMap, BTreeSet};
+use dx_adopt::preset::BAZELRC;
 use dx_adopt::{AdoptError, SourceTree};
 use dx_atomic_fs::path_io::{read_file_if_exists, read_to_string_if_exists};
 use dx_code_manifests::Content;
@@ -466,6 +467,27 @@ impl Placed {
     }
 }
 
+const USER_IMPORT: &str = "try-import %workspace%/user.bazelrc";
+
+fn with_lines(before: &str, lines: &[String]) -> Option<String> {
+    let missing: String = lines
+        .iter()
+        .filter(|line| !before.lines().any(|had| had.trim() == line.as_str()))
+        .flat_map(|line| [line.as_str(), "\n"])
+        .collect();
+    if missing.is_empty() {
+        return None;
+    }
+    let at = before.find(USER_IMPORT).unwrap_or(before.len());
+    let (head, tail) = before.split_at(at);
+    let break_before = if head.is_empty() || head.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    Some(format!("{head}{break_before}{missing}{tail}"))
+}
+
 impl Done {
     fn keep(
         &mut self,
@@ -515,6 +537,9 @@ impl Done {
         }
         if !imported.repositories.is_empty() {
             self.add_repositories(root, &imported.repositories)?;
+        }
+        if !imported.bazelrc.is_empty() {
+            self.add_bazelrc(root, &imported.bazelrc)?;
         }
         self.attributes.extend(imported.attributes.clone());
         self.notes.extend(
@@ -667,6 +692,25 @@ impl Done {
                 .chain(&planned.unread)
                 .map(|note| redact_url_credentials(note)),
         );
+        Ok(())
+    }
+
+    fn add_bazelrc(&mut self, root: &Path, lines: &[String]) -> Result<(), String> {
+        let path = root.join(BAZELRC);
+        let failed = |error: io::Error| format!("{BAZELRC}: {error}");
+        let before = match fs::read_to_string(&path) {
+            Ok(text) => Some(text),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(error) => return Err(failed(error)),
+        };
+        let Some(text) = with_lines(before.as_deref().unwrap_or_default(), lines) else {
+            return Ok(());
+        };
+        dx_atomic_fs::write_atomic(&path, text.as_bytes()).map_err(failed)?;
+        let kind = before.map_or(FileWrite::Create, |_| FileWrite::Modify);
+        if !self.wrote.iter().any(|(wrote, _)| wrote == BAZELRC) {
+            self.wrote.push((BAZELRC.to_owned(), kind));
+        }
         Ok(())
     }
 
@@ -918,6 +962,7 @@ mod tests {
         graph: &'static str,
         modules: &'static [(&'static str, &'static str)],
         toolchains: &'static [(&'static str, &'static str)],
+        bazelrc: &'static [&'static str],
     }
 
     impl QueryRunner for Adapter {
@@ -957,6 +1002,7 @@ mod tests {
                 .collect();
             Imported {
                 attributes: [("app".to_owned(), Vec::new())].into(),
+                bazelrc: self.bazelrc.iter().map(|&line| line.to_owned()).collect(),
                 extra: (!self.empty)
                     .then(|| ("notes.txt".to_owned(), "extra\n".to_owned()))
                     .into_iter()
@@ -1415,6 +1461,29 @@ mod tests {
     }
 
     #[test]
+    fn the_bazelrc_lines_an_import_needs_are_added_once_above_the_user_import() {
+        const RC: &str = "build --jobs=2\ntry-import %workspace%/user.bazelrc\n";
+        let dir = tempdir("dx-import-rc-");
+        let root = dir.path();
+        write(root, "dune-project", "old\n").unwrap();
+        write(root, ".bazelrc", RC).unwrap();
+        let hubs = [hub("*.opam", &["dune-project"], "//ocaml:import")];
+        let adapter = Adapter {
+            extra_only: true,
+            bazelrc: &["common --flag=a", "build --jobs=2"],
+            ..Adapter::default()
+        };
+        let want = "build --jobs=2\ncommon --flag=a\ntry-import %workspace%/user.bazelrc\n";
+        let (code, out, err) = import_as(adapter, root, &["init", "--apply"], &hubs);
+        assert_eq!(code, 0i32, "{err}");
+        assert_eq!(out, "wrote notes.txt\nwrote .bazelrc\n");
+        assert_eq!(fs::read_to_string(root.join(".bazelrc")).unwrap(), want);
+        let again = import_as(adapter, root, &["init", "--apply"], &hubs);
+        assert_eq!(again.0, 0i32, "{}", again.2);
+        assert_eq!(fs::read_to_string(root.join(".bazelrc")).unwrap(), want);
+    }
+
+    #[test]
     fn an_imported_manifest_stays_beside_the_new_one_under_another_name() {
         let dir = tempdir("dx-import-kept-");
         let root = dir.path();
@@ -1582,6 +1651,7 @@ mod tests {
         graph: r#"{"dependencies":[{"name":"rules_dx","version":""},{"name":"fmt","version":"11.0.2"},{"name":"zlib","version":"1.3"}]}"#,
         modules: &[("fmt", "10.0.0"), ("zlib", "1.3")],
         toolchains: &[],
+        bazelrc: &[],
     };
 
     const UNMOVED: &str = "dx: lib/vcpkg.json:4: a plugin from https://(credentials)@example.invalid/x; write it by hand";

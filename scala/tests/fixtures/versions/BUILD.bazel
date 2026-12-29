@@ -65,6 +65,14 @@ scala_library(
 ]
 
 scala_library(
+    name = "cross_built",
+    srcs = ["CrossBuilt.scala"],
+    aspect_hints = [":cross_built_config"],
+    scala_version = [version for version in SCALA_RELEASES if version.startswith("3.")][-1],
+    tags = ["manual"],
+)
+
+scala_library(
     name = "braces",
     srcs = ["Scala3.scala"],
     aspect_hints = [":braces_config"],
@@ -80,6 +88,7 @@ scala_library(
     )
     for config in [
         "braces",
+        "cross_built",
         "dialect",
     ]
 ]

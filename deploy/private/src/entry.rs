@@ -85,7 +85,7 @@ fn archive_with_args(argv: &[String]) -> i32 {
         else {
             return crate::bin_usage(
                 "archiver",
-                "--image-base|--image-check <out> <image> <program> --base <name=layout>... [--layer <tar>]... [--runtime-config <json>]",
+                "--image-base|--image-check <out> <image> <program> [--program <program>]... --base <name=layout>... [--layer <tar>]... [--runtime-config <json>]",
             );
         };
         let dst = Path::new(dst_arg);

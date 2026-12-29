@@ -624,6 +624,27 @@ fn configured_pnpm_argv(
     Ok(pnpm_run_argv(head, offline, &dir, ignore, command))
 }
 
+const PNPM_TRUSTS_SYSTEM_CA: &str = "--node_options=--use-system-ca";
+
+#[inline]
+pub fn npm_repeer(
+    workspace: &Path,
+    head: &dx_process::BazelHead,
+    set: &ResolvedSet,
+) -> Result<Vec<Run>, BackendError> {
+    ["false", "true"]
+        .iter()
+        .map(|auto| {
+            let flag = format!("--config.auto-install-peers={auto}");
+            let command = strings(&["install", "--lockfile-only", &flag]);
+            Ok(Run {
+                argv: configured_pnpm_argv(workspace, head, set, false, &command)?,
+                env: npm_env(),
+            })
+        })
+        .collect()
+}
+
 #[must_use]
 #[inline]
 pub fn pnpm_label() -> String {
@@ -645,7 +666,7 @@ pub fn pnpm_run_argv(
         run.push("--repository_disable_download");
     }
     let pnpm = pnpm_label();
-    run.extend([pnpm.as_str(), "--", "--dir"]);
+    run.extend([pnpm.as_str(), "--", PNPM_TRUSTS_SYSTEM_CA, "--dir"]);
     let ignore = if ignore_workspace {
         vec!["--ignore-workspace".to_owned()]
     } else {
@@ -1084,6 +1105,7 @@ pub fn uv_lock_argv(
         "--no-config",
         "--no-cache",
         "--no-python-downloads",
+        "--system-certs",
         "--python",
         &python,
     ]));

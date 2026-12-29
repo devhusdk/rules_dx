@@ -76,6 +76,7 @@ func Parse(content []byte) common.ParsedSource {
 	src.AddQualifiedClasses(tree, "navigation_expression", "user_type")
 	src.Expects = expects(tree)
 	src.TestCases = common.HasTestCases(tree, "delegation_specifier")
+	src.Benchmarks = common.HasBenchmarks(tree, src.Imports)
 	src.TestClasses = testClasses(tree)
 	src.TestHelper = onlyAbstract(tree) || src.OnlyProgram()
 	return src

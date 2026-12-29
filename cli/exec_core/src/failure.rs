@@ -157,7 +157,9 @@ impl Failure {
             ResolveError::AmbiguousRunnable { .. } => {
                 (ErrorCode::AmbiguousRunnable, pre_exec_code())
             }
-            ResolveError::NotDeployable { .. } => (ErrorCode::NotDeployable, pre_exec_code()),
+            ResolveError::NotDeployable { .. } | ResolveError::Incompatible { .. } => {
+                (ErrorCode::NotDeployable, pre_exec_code())
+            }
             ResolveError::MissingCheck { .. } | ResolveError::Config(_) => {
                 (ErrorCode::InvalidConfig, pre_exec_code())
             }
@@ -210,6 +212,7 @@ impl Failure {
             | ResolveError::DeployCount { .. }
             | ResolveError::DeployScope { .. }
             | ResolveError::NotDeployable { .. }
+            | ResolveError::Incompatible { .. }
             | ResolveError::MissingCheck { .. }
             | ResolveError::Config(_)
             | ResolveError::AllExcluded { .. }

@@ -207,7 +207,8 @@ func consumedPlatform(sets map[string]label.Label, depended []label.Label) (stri
 func inMavenTestFolder(file string) bool {
 	dirs := strings.Split(path.Dir(file), "/")
 	for i := 0; i+2 < len(dirs); i++ {
-		if dirs[i] == "src" && dirs[i+1] != mainSourceSet && isSourceSet(dirs[i+1]) && isLanguageFolder(dirs[i+2]) {
+		set := dirs[i+1]
+		if dirs[i] == "src" && isLanguageFolder(dirs[i+2]) && (set != mainSourceSet && isSourceSet(set) || androidInstrumented("src/"+set)) {
 			return true
 		}
 	}

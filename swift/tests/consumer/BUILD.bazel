@@ -1,18 +1,12 @@
 # dx: written once, yours to edit
 
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "toml_library", "yaml_library")
-load("@rules_dx//swift:defs.bzl", "swift_library", "swift_test")
+load("@rules_dx//swift:defs.bzl", "swift_library")
 
 swift_library(
     name = "my_project",
     srcs = ["Greet.swift"],
     visibility = ["//visibility:public"],
-)
-
-swift_test(
-    name = "greet_tests",
-    srcs = ["Tests/GreetTests/GreetTests.swift"],
-    deps = [":my_project"],
 )
 
 markdown_library(

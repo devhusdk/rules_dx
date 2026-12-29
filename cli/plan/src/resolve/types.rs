@@ -145,6 +145,7 @@ mod tests {
             | ResolveError::DeployCount { .. }
             | ResolveError::DeployScope { .. }
             | ResolveError::NotDeployable { .. }
+            | ResolveError::Incompatible { .. }
             | ResolveError::Config(_)
             | ResolveError::MissingCheck { .. }
             | ResolveError::AllExcluded { .. }) => panic!("{other}"),
@@ -427,6 +428,10 @@ pub enum ResolveError {
         "not deployable {label}: target provides no DeployInfo and is not executable; pass a deployment target or an executable"
     )]
     NotDeployable { label: String },
+    #[error(
+        "not deployable {label}: it is incompatible with this platform; its target_compatible_with, or that of a dependency, excludes it"
+    )]
+    Incompatible { label: String },
     #[error("unsupported path {scope:?}: scope paths must be regular files or directories")]
     NotFileOrDir { scope: String },
     #[error("unsupported scope {scope:?}: pass a workspace-relative path without .. escapes")]

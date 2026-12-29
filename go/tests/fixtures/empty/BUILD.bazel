@@ -5,16 +5,28 @@ load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
 package(default_testonly = True)
 
 go_test(
-    name = "main_only_subject_test",
+    name = "main_only_test",
     size = "small",
     srcs = ["main_only_test.go"],
+)
+
+go_test(
+    name = "excluded_file_test",
+    size = "small",
+    srcs = ["excluded_test.go"],
+)
+
+go_test(
+    name = "example_without_output_subject_test",
+    size = "small",
+    srcs = ["example_without_output_test.go"],
     tags = ["manual"],
 )
 
 dx_conformance_fail_test(
-    name = "main_only_test",
-    subject = ":main_only_subject_test",
-    text = "contains no tests. Add one, or remove the target.",
+    name = "example_without_output_test",
+    subject = ":example_without_output_subject_test",
+    text = "no tests, benchmarks, fuzz targets or examples with output in the sources of this go_test",
 )
 
 go_test(
@@ -61,6 +73,7 @@ go_bench(
     srcs = [
         "benchmark_test.go",
         "example_test.go",
+        "example_without_output_test.go",
         "main_only_test.go",
         "passing_test.go",
         "skipped_test.go",

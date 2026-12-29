@@ -46,7 +46,12 @@ fn npm_run(head: &BazelHead, run: &[&str], dir: &str, command: &[&str]) -> Vec<S
     [
         head.argv("run"),
         strings(run),
-        strings(&["@pnpm//:pnpm", "--", "--dir"]),
+        strings(&[
+            "@pnpm//:pnpm",
+            "--",
+            "--node_options=--use-system-ca",
+            "--dir",
+        ]),
         vec![dir_arg(dir)],
         strings(command),
     ]

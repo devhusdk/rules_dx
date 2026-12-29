@@ -343,6 +343,9 @@ func (l *rustLang) GenerateRules(args language.GenerateArgs) language.GenerateRe
 	defer common.OriginalKinds(args, l.Kinds())()
 	failures := len(l.errors)
 	result := l.generateRules(args)
+	if err := setTestData(args, result.Gen); err != nil {
+		l.fail(common.InPackage(args.Rel), "rust: %s: list test data: %v", args.Rel, err)
+	}
 	if args.File == nil && (len(result.Gen) > 0 || len(l.errors) > failures) {
 		if owner, ok := common.AncestorOwner(args.Config, args.Rel); ok {
 			common.NoticeAncestorOwned(args.Rel, owner)

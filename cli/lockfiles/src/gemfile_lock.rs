@@ -1,4 +1,5 @@
 use crate::{Error, checked};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Gem<'text> {
@@ -6,6 +7,7 @@ pub struct Gem<'text> {
     pub remotes: Vec<&'text str>,
     pub revision: Option<&'text str>,
     pub section: &'text str,
+    pub sha256: Option<&'text str>,
     pub version: &'text str,
 }
 
@@ -21,6 +23,7 @@ pub fn parse(input: &str) -> Result<GemfileLock<'_>, Error> {
     let (mut section, mut is_source, mut in_specs, mut has_source) = ("", false, false, false);
     let mut remotes = Vec::new();
     let mut revision = None;
+    let mut checksums = BTreeMap::new();
     for (index, line) in checked(input)?.lines().enumerate() {
         let body = line.trim();
         if body.is_empty() {
@@ -47,6 +50,12 @@ pub fn parse(input: &str) -> Result<GemfileLock<'_>, Error> {
             }
             (_, "") => false,
             (2 | 3, "BUNDLED WITH") => lock.bundler.replace(body).is_none() && is_word(body),
+            (2 | 3, "CHECKSUMS") => {
+                if let Some((gem, sha256)) = checksum(body) {
+                    let _earlier = checksums.insert(gem, sha256);
+                }
+                true
+            }
             (2 | 3, _) if !is_source => true,
             (2, _) if !in_specs => {
                 in_specs = body == "specs:";
@@ -64,6 +73,7 @@ pub fn parse(input: &str) -> Result<GemfileLock<'_>, Error> {
                         remotes: remotes.clone(),
                         revision,
                         section,
+                        sha256: None,
                         version,
                     });
                 })
@@ -74,6 +84,9 @@ pub fn parse(input: &str) -> Result<GemfileLock<'_>, Error> {
         if !is_read {
             return Err(Error::unreadable("line", body, index.saturating_add(1)));
         }
+    }
+    for gem in &mut lock.gems {
+        gem.sha256 = checksums.get(&(gem.name, gem.version)).copied();
     }
     if has_source {
         Ok(lock)
@@ -89,6 +102,14 @@ pub fn split_platform(text: &str) -> (&str, Option<&str>) {
         Some((version, platform)) if !platform.is_empty() => (version, Some(platform)),
         _ => (text, None),
     }
+}
+
+fn checksum(body: &str) -> Option<((&str, &str), &str)> {
+    let (gem, digests) = body.rsplit_once(' ')?;
+    let sha256 = digests
+        .split(',')
+        .find_map(|digest| digest.strip_prefix("sha256="))?;
+    Some((pinned(gem)?, sha256))
 }
 
 fn is_word(text: &str) -> bool {
@@ -176,6 +197,7 @@ BUNDLED WITH
             remotes: vec![remote],
             revision: None,
             section,
+            sha256: None,
             version,
         };
         for text in [
@@ -203,7 +225,10 @@ BUNDLED WITH
                         "nokogiri",
                         "1.16.0-x86_64-linux"
                     ),
-                    gem("GEM", "https://rubygems.org/", "racc", "1.8.1.pre.1"),
+                    Gem {
+                        sha256: Some("ab12"),
+                        ..gem("GEM", "https://rubygems.org/", "racc", "1.8.1.pre.1")
+                    },
                 ],
                 "{text}"
             );

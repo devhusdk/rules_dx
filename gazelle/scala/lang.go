@@ -64,6 +64,7 @@ func NewLanguage() language.Language {
 		LowerObjects:   true,
 		Resources:      true,
 		Tests:          &common.TestSpec{Kind: TestKind, Name: TestTargetName, IsImplicit: isTestImplicit},
+		BenchKind:      "scala_bench",
 		SbtFrameworks:  sbtFrameworks,
 	})
 }

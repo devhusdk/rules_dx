@@ -61,15 +61,6 @@ pub struct ScalafixContext<'a> {
 }
 
 #[derive(Debug)]
-pub struct FsharplintContext<'a> {
-    pub assembly: &'a str,
-    pub compile: &'a [&'a Path],
-    pub defines: &'a [String],
-    pub langversion: &'a str,
-    pub refs: &'a [&'a Path],
-}
-
-#[derive(Debug)]
 pub struct AnsibleLintContext<'a> {
     pub collections: &'a [&'a Path],
     pub config: Option<&'a Path>,

@@ -81,6 +81,10 @@ A file whose name is not a module name, such as `02.lhs` or `notes.hs`, stays ou
   `test/Main.hs` (target `Main_test`)
 - a `*Spec.hs`, `*Test.hs` or `*Tests.hs` file with a `main`
 
+Put these files in a `test/` or `tests/` folder. `dx generate` fails on a test
+with a `main` elsewhere and names the `git mv` to run, unless a `test-suite`
+names it in `main-is`.
+
 A file without a `main` runs only if a test program imports it; dx tells you when
 none does. You can write tests yourself and `dx generate` fills in `deps`:
 

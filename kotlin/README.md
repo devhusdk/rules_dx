@@ -85,23 +85,40 @@ version, set `jvm_target`, such as `"11"`, in its
 
 ### Compiler options
 
-`kotlinc_opts` takes a `kt_kotlinc_options` target from rules_kotlin, so add
-`bazel_dep(name = "rules_kotlin")` to `MODULE.bazel`:
+To set options for every Kotlin target, as `compilerOptions` does in Gradle,
+declare a `kotlinc_options` target:
 
 ```python
-load("@rules_kotlin//kotlin:core.bzl", "kt_kotlinc_options")
+load("@rules_dx//kotlin:defs.bzl", "kotlinc_options")
 
-kt_kotlinc_options(
-    name = "opt_ins",
-    jvm_target = "11",
+kotlinc_options(
+    name = "kotlinc_opts",
     visibility = ["//visibility:public"],
+    x_jsr_305 = "strict",
     x_optin = ["kotlin.ExperimentalStdlibApi"],
 )
 ```
 
-Then set `kotlinc_opts = "//tools/kotlin:opt_ins"` on each target. `dx init` and
-`dx generate` don't copy `compilerOptions` from Gradle; `dx init` lists the
-opt-ins.
+It takes the attributes of `kt_kotlinc_options` from `rules_kotlin`.
+
+Point the flag at it in `.bazelrc`:
+
+```text
+common --@rules_dx//kotlin:kotlinc_opts=//:kotlinc_opts
+```
+
+Your target replaces the rules_dx defaults, which include `-Xjsr305=strict`.
+Warnings still fail the build.
+
+For one target, set `kotlinc_opts` to a `kotlinc_options` target. It applies
+instead of the project options. Add `base = "@rules_dx//kotlin:kotlinc_opts"` to
+it to keep them. `dx generate` keeps `kotlinc_opts`.
+
+`dx init` copies the standard library opt-ins (`kotlin.`) of a Gradle build's JVM
+compilations to `gradle/kotlinc/BUILD.bazel` and adds the flag to `.bazelrc`.
+They then apply to every Kotlin target. It lists the other opt-ins, which a
+target without the library on its classpath can't name. It doesn't copy other
+compiler options.
 
 ### Compiler plugins
 
@@ -128,7 +145,7 @@ kotlin_library(
 )
 ```
 
-`dx generate` keeps `plugins` and `kotlinc_opts`.
+`dx generate` keeps `plugins`.
 
 ## Tests
 
@@ -171,7 +188,7 @@ Android instrumented tests get no target.
 
 `detekt` runs every rule except `AbsentOrWrongFileLicense`, without a classpath,
 so rules needing types are skipped. `kotlinc` uses `-Wextra` and `-Werror`, plus
-`-Xjsr305=strict` unless you set `kotlinc_opts`. For your own `detekt.yml` or
+`-Xjsr305=strict` unless you set your own compiler options. For your own `detekt.yml` or
 baseline, see [detekt config](../docs/cli/commands/config.md#detekt-config).
 Java files in a Kotlin target are not typechecked with Error Prone; move them to a
 `java_library` for that.

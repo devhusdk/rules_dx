@@ -1,5 +1,5 @@
 Upstream: held (ansible/ansible-lint)
-Why: Fixed files got CRLF endings and syntax errors lost their file name on Windows.
+Why: On Windows, fixed files got CRLF endings, syntax errors lost their file name, and ignore entries with a slash matched no file.
 --- a/ansiblelint/file_utils.py
 +++ b/ansiblelint/file_utils.py
 @@ -446,6 +446,7 @@
@@ -10,6 +10,17 @@ Why: Fixed files got CRLF endings and syntax errors lost their file name on Wind
          )
  
      def __hash__(self) -> int:
+--- a/ansiblelint/loaders.py
++++ b/ansiblelint/loaders.py
+@@ -104,7 +104,7 @@
+                 path = fields[0]
+                 rule = fields[1]
+                 qualifiers = fields[2] if len(fields) == 3 else ""
+-                result[path].add(get_ignore_rule(rule, qualifiers))
++                result[os.path.normpath(path)].add(get_ignore_rule(rule, qualifiers))
+             except ValueError as exc:  # pragma: no cover
+                 msg = f"Unable to parse line '{line}' from {ignore_file} file."
+                 raise RuntimeError(msg) from exc
 --- a/ansiblelint/rules/syntax_check.py
 +++ b/ansiblelint/rules/syntax_check.py
 @@ -19,11 +19,11 @@

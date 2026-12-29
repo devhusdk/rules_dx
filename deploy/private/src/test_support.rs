@@ -1,6 +1,7 @@
 use crate::Env;
 use crate::http;
 use crate::run::{OwnerGate, Refusal};
+use crate::stage::PackageFile;
 use crate::tar_archive;
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -13,12 +14,16 @@ use std::env;
 use std::fs;
 use std::net::TcpListener;
 use std::net::TcpStream;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::Mutex;
 use std::thread;
 
 pub(crate) use dx_testing::stub_tool;
+
+pub(crate) fn package_files(files: &[PathBuf]) -> Vec<PackageFile> {
+    files.iter().cloned().map(PackageFile::from).collect()
+}
 
 pub(crate) const FAKE_TOKEN: &str = "fake-bearer-token";
 

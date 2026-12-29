@@ -32,6 +32,7 @@ mod source_tree;
 pub mod status;
 pub mod upgrade;
 pub mod user_patches;
+mod uv_locks;
 pub mod version;
 pub mod watch;
 
@@ -91,6 +92,7 @@ pub use upgrade::{
     override_missing_base_message, upgrade_retry,
 };
 pub use user_patches::{UserPatches, plan_user_patches};
+pub use uv_locks::{StaleUvLock, stale_uv_locks};
 pub use version::{
     DX_VERSION, MODULE_VERSION, module_dependency_status, module_rules_dx_version, pin_is_valid,
     pin_rewrite_hint, read_module_dependency, read_version_pin, render_module_dependency,

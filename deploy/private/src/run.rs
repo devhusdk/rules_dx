@@ -1,7 +1,7 @@
 use crate::archive::basename;
 use crate::config::{stderr_line, stdout_line};
 use crate::env_source::names_match;
-use crate::stage::{copy_verified, runfiles_variable};
+use crate::stage::{PackageFile, copy_verified, runfiles_variable};
 use crate::{Env, deploy_outdir, resolve_runfile, resolve_runfile_anchored};
 use alloc::collections::BTreeMap;
 use alloc::fmt;
@@ -279,6 +279,14 @@ impl DeployRun {
             return Some(None);
         }
         self.resolve(rloc).map(Some)
+    }
+
+    pub(crate) fn package_files(&self, rlocs: &[String]) -> Option<Vec<PackageFile>> {
+        rlocs
+            .iter()
+            .filter(|rloc| !rloc.is_empty())
+            .map(|rloc| Some(PackageFile::at(rloc, self.resolve(rloc)?)))
+            .collect()
     }
 
     pub(crate) fn stage_single(

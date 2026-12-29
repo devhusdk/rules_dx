@@ -363,7 +363,7 @@ def declare_cc_binary(name, srcs = None, visibility = None, checks = None, **kwa
     kwargs = _cc_warnings_as_errors(kwargs)
     linkopts = kwargs.pop("linkopts", None) or []
     build_id = on_os([], linux = ["-Wl,--build-id=sha1"])
-    dx_wrap_binary(name, _cc_binary, _cc_binary_forward, srcs, visibility = visibility, extra_forward_kwargs = WASM_COVERAGE_KWARGS | _compiler_inputs(kwargs), linkopts = build_id + linkopts, checks = checks, **kwargs)
+    dx_wrap_binary(name, _cc_binary, _cc_binary_forward, srcs, visibility = visibility, extra_forward_kwargs = WASM_COVERAGE_KWARGS | _compiler_inputs(kwargs), linkopts = build_id + linkopts, checks = checks, keep_filename = bool(kwargs.get("linkshared")), **kwargs)
 
 def cc_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over cc_binary."""

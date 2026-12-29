@@ -1,5 +1,7 @@
-load("//cc:defs.bzl", "cc_library", "cc_shared_library", "cc_test")
+load("@rules_cc//cc:defs.bzl", "cc_import")
+load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library", "cc_test")
 load("//core:defs.bzl", "starlark_library")
+load("//core:platform_key.bzl", "on_windows")
 
 package(default_testonly = True)
 
@@ -71,6 +73,62 @@ cc_test(
     deps = [
         ":greet",
         ":greet_api",
+    ],
+)
+
+cc_binary(
+    name = "greet_plugin",
+    srcs = ["greet.cc"],
+    linkshared = True,
+    local_defines = ["DX_GREET_BUILD"],
+    deps = [":greet_api"],
+)
+
+filegroup(
+    name = "greet_plugin_interface",
+    srcs = [":greet_plugin"],
+    output_group = "interface_library",
+)
+
+cc_import(
+    name = "greet_plugin_import",
+    interface_library = on_windows(":greet_plugin_interface", None),
+    shared_library = ":greet_plugin",
+)
+
+cc_test(
+    name = "linkshared_binary_test",
+    srcs = ["shared_test.cc"],
+    deps = [
+        ":greet_api",
+        ":greet_plugin_import",
+    ],
+)
+
+cc_binary(
+    name = "libgreet_named.so",
+    srcs = ["greet.cc"],
+    linkshared = True,
+    local_defines = ["DX_GREET_BUILD"],
+    # Why: cc_import takes a .so name only off Windows.
+    target_compatible_with = on_windows(["@platforms//:incompatible"], []),
+    deps = [":greet_api"],
+)
+
+cc_import(
+    name = "greet_named_import",
+    shared_library = ":libgreet_named.so",
+    target_compatible_with = on_windows(["@platforms//:incompatible"], []),
+)
+
+cc_test(
+    name = "linkshared_named_binary_test",
+    srcs = ["shared_test.cc"],
+    # Why: cc_import takes a .so name only off Windows.
+    target_compatible_with = on_windows(["@platforms//:incompatible"], []),
+    deps = [
+        ":greet_api",
+        ":greet_named_import",
     ],
 )
 

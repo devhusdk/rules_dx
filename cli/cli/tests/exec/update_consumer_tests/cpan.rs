@@ -163,14 +163,18 @@ fn consumer_cpan_apply_writes_a_stale_or_missing_lock() {
     let (code_2, out_2, err_2) = run_with(&["update", "--apply", "cpan_deps"], &runner, &harness);
     assert_eq!(code_2, 0i32, "{out_2}{err_2}");
     let launches = runner.launches.borrow();
-    assert_eq!(launches.len(), 2, "{launches:?}");
-    for launch in launches.iter() {
+    assert_eq!(launches.len(), 6, "{launches:?}");
+    for run in launches.chunks(3) {
+        let [install, update, step] = run else {
+            panic!("{run:?}");
+        };
+        assert_eq!(carton_tail(&install.argv).last().expect("command"), "install");
+        assert_eq!(carton_tail(&update.argv).last().expect("command"), "update");
         assert!(
-            launch
-                .argv
+            step.argv
                 .iter()
                 .any(|arg| arg == "@rules_dx//perl/private/tools/lock"),
-            "{launch:?}"
+            "{step:?}"
         );
     }
 }

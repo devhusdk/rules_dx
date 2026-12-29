@@ -211,30 +211,36 @@ fn cpan_full_update(workspace: &Path) -> BackendPlan {
 }
 
 #[test]
-fn a_full_cpan_update_runs_carton_first_only_without_a_snapshot() {
+fn a_full_cpan_update_installs_and_with_a_snapshot_also_moves_every_module() {
     let dir = cpan_workspace();
-    let BackendPlan::Sequence(runs) = cpan_full_update(dir.path()) else {
-        panic!("expected a sequence");
-    };
-    assert_eq!(runs.len(), 2);
-    assert!(runs[0].argv.ends_with(&[
-        "@rules_dx//perl/private/tools:carton".to_owned(),
-        "--".to_owned(),
-        "install".to_owned()
-    ]));
-    assert!(
-        runs[1]
-            .argv
-            .contains(&"@rules_dx//perl/private/tools/lock".to_owned())
-    );
-
     let snapshot = dir.path().join(&cpan_set().locks[0]);
-    fs::create_dir_all(snapshot.parent().expect("parent")).expect("dir");
-    fs::write(snapshot, "").expect("snapshot");
-    let BackendPlan::Run { argv, .. } = cpan_full_update(dir.path()) else {
-        panic!("expected one run");
-    };
-    assert!(argv.contains(&"@rules_dx//perl/private/tools/lock".to_owned()));
+    for (snapshot_text, commands) in [
+        (None, [["install"].as_slice()].as_slice()),
+        (Some(""), &[&["install"], &["update"]]),
+    ] {
+        if let Some(text) = snapshot_text {
+            fs::create_dir_all(snapshot.parent().expect("parent")).expect("dir");
+            fs::write(&snapshot, text).expect("snapshot");
+        }
+        let BackendPlan::Sequence(runs) = cpan_full_update(dir.path()) else {
+            panic!("expected a sequence");
+        };
+        let (lock, carton) = runs.split_last().expect("runs");
+        assert_eq!(carton.len(), commands.len());
+        for (run, command) in carton.iter().zip(commands) {
+            assert!(run.argv.ends_with(
+                &[&["@rules_dx//perl/private/tools:carton", "--"], *command]
+                    .concat()
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            ));
+        }
+        assert!(
+            lock.argv
+                .contains(&"@rules_dx//perl/private/tools/lock".to_owned())
+        );
+    }
 }
 
 fn cpan_remove(workspace: &Path, offline: bool) -> Result<BackendPlan, BackendError> {

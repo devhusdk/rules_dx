@@ -1,3 +1,4 @@
+use core::iter;
 use dx_error::DxError;
 use std::collections::BTreeMap;
 
@@ -10,6 +11,7 @@ use std::fs;
 use std::path::Path;
 
 const AQUERY: &str = r#"mnemonic("CppCompile|ObjcCompile", //...)"#;
+const TEST_SUITES: &str = r#"kind("^test_suite rule$", //...)"#;
 
 pub(crate) const PLUGIN: Plugin = Plugin {
     name: "cc",
@@ -54,7 +56,11 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
     let identities =
         read_identities(&identity_paths).map_err(|error| DxError::failure(error.to_string()))?;
     let execroot = ctx.runner.execution_root()?;
-    let graph = AqueryGraph::parse(&ctx.runner.aquery(AQUERY)?)
+    let suites = ctx.runner.query(TEST_SUITES)?;
+    let universe: Vec<String> = iter::once("//...".to_owned())
+        .chain(suites.iter().map(|suite| format!("-{suite}")))
+        .collect();
+    let graph = AqueryGraph::parse(&ctx.runner.aquery(AQUERY, &universe)?)
         .map_err(|error| DxError::failure(error.to_string()))?;
     let commands = graph
         .compile_commands(&execroot, &identities)

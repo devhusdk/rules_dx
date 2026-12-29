@@ -18,6 +18,7 @@ python_extension(
     library = "//:demo",
     module_name = "demo",
     pyi_srcs = ["demo.pyi"],
+    visibility = ["//visibility:public"],
 )
 
 starlark_library(

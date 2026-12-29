@@ -59,19 +59,20 @@ public final class KotlincCheck {
     final Path work = Files.createTempDirectory("kotlinc_check");
     try {
       final Map<String, String> names = new ConcurrentHashMap<>();
-      final List<String> args = arguments(parsed, work, names);
+      final List<String> inputs = inputs(parsed, work, names);
+      final List<String> args = arguments(parsed, work, inputs);
       final List<Entry> entries = new ArrayList<>();
       final int exit = run(compiler, args, entries, names);
       Diagnostics.sort(entries);
-      return Diagnostics.render("kotlinc", exit, entries);
+      return Diagnostics.render(
+          "kotlinc", exit, entries, UnnamedJars.in(parsed.all("classpath"), inputs));
     } finally {
       Diagnostics.delete(work);
     }
   }
 
-  private static List<String> arguments(
+  private static List<String> inputs(
       final Request request, final Path work, final Map<String, String> names) throws IOException {
-    final Path classes = Files.createDirectory(work.resolve("classes"));
     final List<String> inputs = new ArrayList<>(request.all("source"));
     int index = 0;
     for (final String srcjar : request.all("srcjar")) {
@@ -79,6 +80,12 @@ public final class KotlincCheck {
       index++;
       inputs.addAll(Diagnostics.extract(srcjar, extracted, names, ".kt", ".kts", ".java"));
     }
+    return inputs;
+  }
+
+  private static List<String> arguments(
+      final Request request, final Path work, final List<String> inputs) throws IOException {
+    final Path classes = Files.createDirectory(work.resolve("classes"));
     final List<String> args = new ArrayList<>(request.all("kotlincopt"));
     args.addAll(List.of("-no-stdlib", "-no-reflect", "-d", classes.toString()));
     args.add("-Xrender-internal-diagnostic-names");

@@ -2,6 +2,7 @@ use super::{no_head, ws};
 use crate::backend::cpan::{CONFIRM_INSTALLED, RECORD_INSTALLED, REUSE_OR_EMPTY_INSTALL_DIR};
 use crate::backend::{
     BackendError, BackendPlan, CheckPlan, Request, UvClosure, check_configured, plan_configured,
+    plan_configured_edit,
 };
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
 use dx_process::rc;
@@ -234,6 +235,43 @@ fn a_full_cpan_update_runs_carton_first_only_without_a_snapshot() {
         panic!("expected one run");
     };
     assert!(argv.contains(&"@rules_dx//perl/private/tools/lock".to_owned()));
+}
+
+fn cpan_remove(workspace: &Path, offline: bool) -> Result<BackendPlan, BackendError> {
+    plan_configured_edit(&Request {
+        workspace,
+        set: &cpan_set(),
+        selection: &Selection::Full,
+        offline,
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
+}
+
+#[test]
+fn cpan_remove_prunes_the_snapshot_with_carton_before_the_lock_step() {
+    let dir = cpan_workspace();
+    let snapshot = dir.path().join(&cpan_set().locks[0]);
+    fs::create_dir_all(snapshot.parent().expect("parent")).expect("dir");
+    fs::write(snapshot, "").expect("snapshot");
+    let BackendPlan::Sequence(runs) = cpan_remove(dir.path(), false).expect("plan") else {
+        panic!("expected a sequence");
+    };
+    assert_eq!(runs.len(), 2);
+    assert!(runs[0].argv.ends_with(&[
+        "@rules_dx//perl/private/tools:carton".to_owned(),
+        "--".to_owned(),
+        "install".to_owned()
+    ]));
+    assert!(
+        runs[1]
+            .argv
+            .contains(&"@rules_dx//perl/private/tools/lock".to_owned())
+    );
+    assert!(matches!(
+        cpan_remove(dir.path(), true),
+        Err(BackendError::OfflineRequired { .. })
+    ));
 }
 
 #[test]

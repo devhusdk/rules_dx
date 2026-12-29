@@ -31,7 +31,6 @@ pub(crate) const GITHUB_GATE: OwnerGate = OwnerGate {
 };
 
 const BODY_LIMIT: usize = 125_000;
-const PREVIOUS_TAGS: &str = "v[0-9]*";
 
 const GH_CHILD_ENV_EXTRA: &[&str] = &[
     "GH_TOKEN",
@@ -71,8 +70,8 @@ pub(crate) enum GithubError {
     NoRelease,
     #[error("tag = \"current\" but no tag points at HEAD")]
     NoTagAtHead,
-    #[error("cannot find the release before {0} in a shallow clone; check out with fetch-depth: 0")]
-    ShallowClone(String),
+    #[error("release notes need the full history, but this clone is shallow: check out with fetch-depth: 0")]
+    ShallowClone,
     #[error("release notes: {0}")]
     Notes(#[source] PathIoError),
     #[error("unexpected gh output: {0}")]
@@ -296,51 +295,28 @@ fn previous_tag(
     tag: &str,
     workspace: Option<&OsString>,
 ) -> Result<Option<String>, GithubError> {
-    let described = git_output(
-        env,
-        workspace,
-        &[
-            "describe",
-            "--tags",
-            "--abbrev=0",
-            "--match",
-            PREVIOUS_TAGS,
-            &format!("{tag}^"),
-        ],
-    );
-    let error = match described {
-        Ok(out) => return Ok(Some(out.trim().to_owned())),
-        Err(error) => error,
-    };
-    let shallow = git_output(env, workspace, &["rev-parse", "--is-shallow-repository"])?;
-    if shallow.trim() == "true" {
-        return Err(GithubError::ShallowClone(tag.to_owned()));
+    let git = |args: &[&str]| git_output(env, workspace, args);
+    if git(&["rev-parse", "--is-shallow-repository"])?.trim() == "true" {
+        return Err(GithubError::ShallowClone);
     }
     let commit = format!("{tag}^{{commit}}");
-    let parents = git_output(
-        env,
-        workspace,
-        &["rev-list", "--parents", "-n", "1", &commit],
-    )?;
-    if parents.split_whitespace().count() == 1 {
+    if git(&["rev-list", "--parents", "-n", "1", &commit])?
+        .split_whitespace()
+        .nth(1)
+        .is_none()
+    {
         return Ok(None);
     }
-    let older = git_output(
-        env,
-        workspace,
-        &[
-            "tag",
-            "--merged",
-            &format!("{tag}^"),
-            "--list",
-            PREVIOUS_TAGS,
-        ],
-    )?;
-    if older.trim().is_empty() {
-        Ok(None)
-    } else {
-        Err(error)
+    let parent = format!("{tag}^");
+    let pattern = "v[0-9]*";
+    if git(&["tag", "--merged", &parent, "--list", pattern])?
+        .trim()
+        .is_empty()
+    {
+        return Ok(None);
     }
+    let previous = git(&["describe", "--tags", "--abbrev=0", "--match", pattern, &parent])?;
+    Ok(Some(previous.trim().to_owned()))
 }
 
 pub(crate) fn commit_notes(
@@ -1426,57 +1402,6 @@ mod tests {
         drop(stub_tool(bin, "git"));
     }
 
-    fn tagged_repo(root: &Path) -> (PathBuf, Env) {
-        let repo = root.join("repo");
-        fs::create_dir_all(&repo).expect("repo");
-        dx_test_git::init_main(&repo, root);
-        for (file, tag) in [("one", "v1.0.0"), ("two", "v1.1.0")] {
-            fs::write(repo.join(file), file).expect("file");
-            dx_test_git::commit_all(&repo, root, &format!("feat: {file}"));
-            dx_test_git::tag(&repo, root, tag);
-        }
-        let path = dx_test_git::path_with_git([]);
-        (repo, fake_env(&[("PATH", path.to_str())]))
-    }
-
-    #[test]
-    fn commit_notes_cover_everything_only_for_the_first_release() {
-        let scratch = scratch_dir();
-        let (repo, env) = tagged_repo(scratch.path());
-        let workspace = repo.into_os_string();
-        let first = commit_notes(&env, "v1.0.0", &[], Some(&workspace), BODY_LIMIT).expect("notes");
-        assert!(first.contains("one"), "{first}");
-        let second =
-            commit_notes(&env, "v1.1.0", &[], Some(&workspace), BODY_LIMIT).expect("notes");
-        assert!(
-            second.contains("two") && !second.contains("one"),
-            "{second}"
-        );
-    }
-
-    #[test]
-    fn a_shallow_clone_fails_commit_notes_instead_of_reporting_a_first_release() {
-        let scratch = scratch_dir();
-        let (repo, env) = tagged_repo(scratch.path());
-        let clone = scratch.path().join("clone");
-        let _cloned = dx_test_git::git_ok(
-            scratch.path(),
-            scratch.path(),
-            &[
-                "clone",
-                "--quiet",
-                "--depth=1",
-                "--branch=v1.1.0",
-                &format!("file://{}", repo.display()),
-                &clone.to_string_lossy(),
-            ],
-        );
-        let workspace = clone.into_os_string();
-        let error =
-            commit_notes(&env, "v1.1.0", &[], Some(&workspace), BODY_LIMIT).expect_err("no notes");
-        assert!(error.to_string().contains("fetch-depth: 0"), "{error}");
-    }
-
     #[test]
     fn current_tag_and_commit_notes_come_from_git() {
         let scratch = scratch_dir();
@@ -1535,6 +1460,29 @@ mod tests {
             notes.ends_with("git diff v1.0.0 v1.1.0 -- big/\n```\n"),
             "{notes}"
         );
+    }
+
+    #[test]
+    fn commit_notes_call_only_a_history_without_an_older_tag_a_first_release() {
+        let scratch = scratch_dir();
+        let bin = scratch.path().join("bin");
+        fake_git(&bin);
+        let env = fake_env(&[("PATH", Some(bin.to_string_lossy().as_ref()))]);
+        let shallow = scratch.path().join("shallow");
+        fs::create_dir_all(&shallow).expect("shallow");
+        fs::write(shallow.join("shallow-repository"), "").expect("marker");
+        let api = ["api/".to_owned()];
+        for tag in ["root-commit", "no-older-tag"] {
+            assert_eq!(previous_tag(&env, tag, None).expect(tag), None, "{tag}");
+        }
+        for (tag, workspace) in [
+            ("v1.1.0", Some(shallow.into_os_string())),
+            ("no-such-tag", None),
+            ("broken-describe", None),
+        ] {
+            let result = commit_notes(&env, tag, &api, workspace.as_ref(), BODY_LIMIT);
+            assert!(result.is_err(), "{tag}: {result:?}");
+        }
     }
 
     #[test]

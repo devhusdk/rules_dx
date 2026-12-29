@@ -18,7 +18,10 @@ filegroup(
 
 java_library(
     name = "kotlinc_check_lib",
-    srcs = ["src/dx/quality/kotlinc/KotlincCheck.java"],
+    srcs = [
+        "src/dx/quality/kotlinc/KotlincCheck.java",
+        "src/dx/quality/kotlinc/UnnamedJars.java",
+    ],
     deps = ["//java/private/quality/tools/worker"],
 )
 

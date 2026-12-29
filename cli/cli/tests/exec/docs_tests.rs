@@ -396,14 +396,11 @@ fn docs_scope_without_docs_targets_exits_zero() {
 
 #[test]
 fn docs_forwards_command_options_to_inner_bazel() {
-    let mut harness = Harness::new("docs-forward");
-    harness.raw_bep = Some(Vec::new());
-    let (code, out, err) = harness.run(&["docs", "--", "--config=ci", "--jobs=4"]);
-    assert_eq!(code, 0i32, "{out}{err}");
-    let argv = harness.build_argv.borrow();
-    assert_eq!(argv.len(), 1, "{argv:?}");
-    assert!(argv[0].contains(&"--config=ci".to_owned()), "{argv:?}");
-    assert!(argv[0].contains(&"--jobs=4".to_owned()), "{argv:?}");
+    let harness = Harness::new("docs-forward");
+    let argv = docs_argv(&harness, &["docs", "--", "--config=ci", "--jobs=4"]);
+    assert_eq!(harness.build_argv.borrow().len(), 1);
+    assert!(argv.contains(&"--config=ci".to_owned()), "{argv:?}");
+    assert!(argv.contains(&"--jobs=4".to_owned()), "{argv:?}");
 }
 
 #[test]

@@ -353,21 +353,15 @@ fn upload_algorithm(keytool: &Path, key: &Key, shown: &str) -> Result<&'static s
             .arg("-alias")
             .arg(&key.alias),
     );
-    if listed.code.is_none() {
-        return Err(missing(format!(
-            "cannot sign {shown}: keytool did not run: {}",
-            listed.text.trim()
-        )));
-    }
     if !listed.success() {
         return Err(reject(format!(
-            "cannot sign {shown}: keytool could not read the upload key: {}",
-            listed.first_reason()
+            "could not sign {shown}: keytool rejects the upload key: {}",
+            listed.why()
         )));
     }
     signature_algorithm(&listed.text).ok_or_else(|| {
         reject(format!(
-            "cannot sign {shown}: the upload key must be RSA or EC"
+            "jarsigner could not sign {shown}: the upload key must be RSA or EC"
         ))
     })
 }
@@ -411,7 +405,7 @@ pub(crate) fn run_aab(args: &[String]) -> Outcome {
     if !validated.success() {
         return Err(reject(format!(
             "bundletool validate rejects {shown}: {}",
-            validated.first_reason()
+            validated.why()
         )));
     }
     let algorithm = upload_algorithm(&keytool, &key, &shown)?;
@@ -439,7 +433,7 @@ pub(crate) fn run_aab(args: &[String]) -> Outcome {
     if !ran.success() {
         return Err(reject(format!(
             "jarsigner could not sign {shown}: {}",
-            ran.first_reason()
+            ran.why()
         )));
     }
     if !signed.is_file() {

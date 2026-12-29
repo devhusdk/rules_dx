@@ -17,6 +17,10 @@ use dx_path::without_verbatim;
 
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
 
+pub const TAIL_LINES: usize = 20;
+
+pub const TAIL_BYTES: usize = 4000;
+
 const GIT_ENV: [&str; 5] = [
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -78,6 +82,18 @@ impl Captured {
     #[must_use]
     pub fn exit(&self) -> Exit {
         Exit::new(self.code, self.signal)
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn failure(&self) -> String {
+        let status = format!("{} {}", self.command, self.exit());
+        let tail = output_tail(&format!("{}\n{}", self.stdout_text(), self.stderr_text()));
+        if tail.is_empty() {
+            status
+        } else {
+            format!("{status}\n{tail}")
+        }
     }
 
     #[inline]
@@ -159,6 +175,7 @@ pub enum RunError {
     },
     TimedOut {
         command: String,
+        output: String,
         timeout: Duration,
     },
 }
@@ -190,9 +207,15 @@ impl fmt::Display for RunError {
             } => write!(f, "cannot run {command}: {source}"),
             Self::TimedOut {
                 ref command,
+                ref output,
                 ref timeout,
             } => {
-                write!(f, "{command} timed out after {}", format_duration(timeout))
+                write!(f, "{command} timed out after {}", format_duration(timeout))?;
+                if output.is_empty() {
+                    Ok(())
+                } else {
+                    write!(f, "\n{output}")
+                }
             }
             Self::OutputTooLarge {
                 ref command,
@@ -234,6 +257,7 @@ impl Error for RunError {
             } => "command could not start",
             Self::TimedOut {
                 command: ref _command,
+                output: ref _output,
                 timeout: ref _timeout,
             } => "command timed out",
         }
@@ -251,6 +275,25 @@ impl Error for RunError {
             None
         }
     }
+}
+
+#[must_use]
+#[inline]
+pub fn output_tail(output: &str) -> String {
+    let lines: Vec<&str> = output
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    let joined = lines
+        .get(lines.len().saturating_sub(TAIL_LINES)..)
+        .unwrap_or_default()
+        .join("\n");
+    let excess = joined.len().saturating_sub(TAIL_BYTES);
+    if excess == 0 {
+        return joined;
+    }
+    let start = joined.ceil_char_boundary(excess);
+    format!("...{}", joined.get(start..).unwrap_or_default())
 }
 
 #[must_use]
@@ -511,11 +554,13 @@ pub fn run_captured_with(
                 stderr,
             })
         }
-        ChildOutcome::TimedOut {
-            stderr: _stderr,
-            stdout: _stdout,
-        } => Err(RunError::TimedOut {
+        ChildOutcome::TimedOut { stderr, stdout } => Err(RunError::TimedOut {
             command: label,
+            output: output_tail(&format!(
+                "{}\n{}",
+                String::from_utf8_lossy(&stdout),
+                String::from_utf8_lossy(&stderr)
+            )),
             timeout,
         }),
         ChildOutcome::OutputTooLarge { limit } => Err(RunError::OutputTooLarge {

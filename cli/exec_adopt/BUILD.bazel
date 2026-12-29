@@ -95,6 +95,7 @@ rust_test(
     ],
     coverage_lib = ":dx_exec_adopt",
     crate_name = "dx_exec_adopt",
+    shard_count = 4,
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

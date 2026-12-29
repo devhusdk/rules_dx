@@ -1,6 +1,7 @@
-use crate::opa::{opa_args, parse, resolver_for, run, stage};
+use crate::opa::{opa_args, outcome, parse, resolver_for, run, stage};
 use core::fmt::Write as _;
 use dx_path_resolve::Resolver;
+use dx_process_core::capture::Captured;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -151,4 +152,23 @@ fn no_runfiles_anywhere_names_the_executable() {
     let bare = dir.join("tool.exe");
     let error = resolver_for(&bare, || Resolver::for_variables(None, None, None)).unwrap_err();
     assert!(error.to_string().contains("tool.exe"), "{error}");
+}
+
+#[test]
+fn a_killed_opa_keeps_its_output_and_names_the_signal() {
+    let mut captured = Captured::new(
+        None,
+        "opa test".to_owned(),
+        Vec::new(),
+        b"PASS 1\n".to_vec(),
+    );
+    captured.signal = Some(9);
+    let killed = outcome(&captured);
+    assert_eq!(killed.code, 137);
+    assert_eq!(killed.stdout, "PASS 1\n");
+    assert!(
+        killed.stderr.contains("opa was killed by signal 9"),
+        "{}",
+        killed.stderr
+    );
 }

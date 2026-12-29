@@ -12,6 +12,7 @@ use dx_plan::args::GenerateRequest;
 use dx_process_core::owned_dir::OwnedDir;
 use dx_update::backend;
 use dx_update::backend::UvClosure;
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::io::Write;
@@ -191,6 +192,7 @@ pub(super) fn wire_module<'tree>(
         }
     }
     wire_stale_pnpm_locks(request, env, &mut wiring);
+    wire_stale_uv_locks(request, env, &mut wiring);
     warn_python_ranges(env, &mut wiring);
     (wiring, Some(unlocked))
 }
@@ -214,6 +216,83 @@ fn warn_python_ranges(env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
             }
             Err(error) => wiring.failed(env.err, unread("Python versions", &error)),
         }
+    }
+}
+
+fn wire_stale_uv_locks(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
+    let Ok(Some(registry)) = env.tree.dependency_sets() else {
+        return;
+    };
+    let locks: BTreeSet<String> = registry
+        .sets
+        .iter()
+        .filter(|set| set.ecosystem == Ecosystem::Uv)
+        .filter(|set| {
+            set.manifests
+                .iter()
+                .any(|manifest| env.workspace.join(manifest).is_file())
+        })
+        .filter_map(|set| set.locks.first())
+        .filter(|lock| {
+            fs::metadata(env.workspace.join(lock)).is_ok_and(|metadata| metadata.len() > 0)
+        })
+        .cloned()
+        .collect();
+    if locks.is_empty() {
+        return;
+    }
+    let closure = uv_tools::configured_uv_closure(
+        env.runner,
+        env.query_runner,
+        env.workspace,
+        &request.bazel_startup_options,
+        false,
+    );
+    for lock in locks {
+        check_uv_lock(request.applies(), env, wiring, &closure, &lock);
+    }
+}
+
+pub(super) fn check_uv_lock(
+    applies: bool,
+    env: &mut Env<'_>,
+    wiring: &mut Wiring<'_>,
+    closure: &UvClosure,
+    lock: &str,
+) {
+    let dir = Path::new(lock)
+        .parent()
+        .and_then(Path::to_str)
+        .unwrap_or_default();
+    match uv_lock_matches(env, closure, lock, dir) {
+        Ok(true) => {}
+        Ok(false) if applies => seed_uv_lock(env, wiring, closure, dir, lock),
+        Ok(false) => wiring.pending(
+            env.err,
+            format!("{lock} is out of step with pyproject.toml; run dx generate --apply"),
+        ),
+        Err(detail) => wiring.failed(env.err, format!("{lock} not checked: {detail}")),
+    }
+}
+
+fn uv_lock_matches(
+    env: &Env<'_>,
+    closure: &UvClosure,
+    lock: &str,
+    dir: &str,
+) -> Result<bool, String> {
+    let from = if dir.is_empty() { "." } else { dir };
+    let mut argv =
+        backend::uv_lock_argv(lock, from, closure, true, false).map_err(|error| error.coded())?;
+    argv.push("--quiet".to_owned());
+    match run_online(env, &argv, &[]) {
+        Ok(status) if status.code == Some(0i32) => Ok(true),
+        Ok(status) if status.code == Some(1i32) => Ok(false),
+        Ok(status) => Err(format!(
+            "uv lock --check exited {}",
+            lock_tools::exit_text(status.code)
+        )),
+        Err(error) => Err(format!("uv lock --check: {error}")),
     }
 }
 
@@ -336,9 +415,7 @@ fn wire_stale_cargo_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &
         Ok(false) => {}
         Ok(true) if !request.applies() => wiring.pending(
             env.err,
-            format!(
-                "{lock} is out of step with the Cargo manifests; run dx generate --apply"
-            ),
+            format!("{lock} is out of step with the Cargo manifests; run dx generate --apply"),
         ),
         Ok(true) => {
             match cargo_update(request, env).and_then(|update| run_cargo_update(env, &update)) {

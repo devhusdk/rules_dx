@@ -5,9 +5,10 @@ use std::path::Path;
 use crate::SourceTree;
 use crate::error::path_problem;
 
-const SCRIPT_SUFFIXES: [&str; 8] = [
+const SCRIPT_SUFFIXES: [&str; 9] = [
     ".bash",
     ".bat",
+    ".bats",
     ".cmd",
     ".mk",
     ".ps1",

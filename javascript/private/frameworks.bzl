@@ -262,6 +262,10 @@ def javascript_next_app(name, srcs, config = "next.config.ts", node_modules = ":
         visibility = visibility,
     )
 
+def javascript_vite_build(name, srcs, config, node_modules, package_json = None, public = None, ssr_entry = None, deps = None, visibility = None, **kwargs):
+    """Builds one plain Vite app, such as a React one, into a bundled web app tree and an optional SSR tree."""
+    dx_framework_build(name, "javascript_vite_build", "Javascript", ["vite"], srcs, config, node_modules, package_json = package_json, public = public, ssr_entry = ssr_entry, deps = deps, visibility = visibility, **kwargs)
+
 _TYPES_STEPS = {step["package"]: step for lang in LANGS.values() for step in lang.get("types_steps", [])}
 
 def javascript_framework_types(name, framework, data, node_modules, packages = [], visibility = None, tags = [], testonly = None, target_compatible_with = None):

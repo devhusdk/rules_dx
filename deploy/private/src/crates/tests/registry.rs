@@ -3,6 +3,7 @@ use crate::crates::CratesError;
 use crate::crates::fetch_published_crate;
 use crate::crates::manifest_name;
 use crate::crates::registry::index_path;
+use crate::stage::PackageFile;
 use crate::test_support::{scratch_dir, static_registry};
 use dx_ecosystems::Ecosystem;
 use std::fs;
@@ -37,7 +38,7 @@ fn crates_registry(body: Vec<u8>, index_version: &str, cksum: Option<&str>) -> S
     })
 }
 
-fn fetch_demo(registry: &str, files: &[PathBuf], dest: &Path) -> Result<PathBuf, CratesError> {
+fn fetch_demo(registry: &str, files: &[PackageFile], dest: &Path) -> Result<PathBuf, CratesError> {
     fetch_published_crate(
         &format!("{registry}/index"),
         &format!("{registry}/dl"),

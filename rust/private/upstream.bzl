@@ -43,14 +43,19 @@ cpp_runtime_transition = transition(
 
 RUST_LIBSTDCXX_ATTRS = WASM_COVERAGE_ATTRS | {
     "libstdcxx": attr.bool(doc = "Whether the target platform uses libstdc++."),
+    "linux": attr.bool(doc = "Whether the target platform is Linux."),
     "msvc": attr.bool(doc = "Whether the target uses the MSVC ABI (cl.exe or clang-cl)."),
     "crt_static": attr.bool(doc = "Whether the target's own rustc_flags set +crt-static."),
 }
 
 def _linked_crate_transition_impl(settings, attr):
-    """Returns the settings of a linked crate, without the coverage counters of a fuzz program that has it as data: only libFuzzer defines their symbols."""
+    """Returns the settings of a linked crate, without flags meant for another crate: the coverage counters of a fuzz program that has it as data, whose symbols only libFuzzer defines, and on Linux the MSVC CRT choice of a Windows host."""
     out = msvc_crt_reset_settings(settings["//command_line_option:features"], settings[MSVC_CRT_FROM_RUST])
-    flags = [flag for flag in settings[_EXTRA_RUSTC_FLAG] if flag not in _FUZZ_COVERAGE_FLAGS]
+    flags = [
+        flag
+        for flag in settings[_EXTRA_RUSTC_FLAG]
+        if flag not in _FUZZ_COVERAGE_FLAGS and not (attr.linux and msvc_crt_static_flag(flag))
+    ]
     return _cpp_runtime_settings(settings | out, attr) | {_EXTRA_RUSTC_FLAG: flags}
 
 _linked_crate_transition = transition(

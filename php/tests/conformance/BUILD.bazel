@@ -82,6 +82,13 @@ php_test(
 )
 
 php_test(
+    name = "filtered_test",
+    size = "small",
+    srcs = ["test/FilterTest.php"],
+    env = {"TESTBRIDGE_TEST_ONLY": "testKept"},
+)
+
+php_test(
     name = "empty_subject_test",
     testonly = True,
     srcs = ["test/EmptyTest.php"],

@@ -664,6 +664,7 @@ impl Done {
             planned
                 .notes
                 .iter()
+                .chain(&planned.unread)
                 .map(|note| redact_url_credentials(note)),
         );
         Ok(())

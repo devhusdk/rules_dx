@@ -10,7 +10,7 @@ let package = Package(
     dependencies: [.package(path: "other")],
     targets: [
         .target(name: "Greeter", dependencies: [.target(name: "Shared", condition: .when(platforms: [.linux]))], exclude: ["Notes", "Text/Draft.swift"]),
-        .target(name: "Shared", path: "Common/Code", sources: ["Kept", "One.swift"]),
+        .target(name: "Shared", path: "Common/Code", sources: ["Kept", "One.swift"], swiftSettings: [.define("SHARED"), .enableUpcomingFeature("ExistentialAny"), .unsafeFlags(["-parse-as-library"])]),
         .executableTarget(name: "greet", dependencies: [core], path: "Examples/greet"),
         .target(name: "Legacy"),
         .target(name: "Computed", exclude: ignored),

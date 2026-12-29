@@ -212,6 +212,7 @@ pub(crate) fn env<'a>(
     err: &'a mut dyn Write,
 ) -> AdoptEnv<'a> {
     dx_atomic_fs::skip_flushes();
+    dx_test_git::pin_git();
     AdoptEnv {
         workspace: root,
         runner: &NoRunner,

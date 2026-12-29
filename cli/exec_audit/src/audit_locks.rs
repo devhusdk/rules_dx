@@ -161,6 +161,7 @@ pub(crate) fn parse_one_lock(
         | Ecosystem::Zig
         | Ecosystem::Ansible
         | Ecosystem::Bicep
+        | Ecosystem::LuaRocks
         | Ecosystem::PowerShell => locks::parse_dx_lock(ecosystem.name(), text),
         Ecosystem::Terraform => locks::parse_terraform_lock(text),
         Ecosystem::Hex => locks::parse_hex_lock(text),
@@ -198,12 +199,6 @@ pub(crate) fn parse_one_lock(
         Ecosystem::SwiftPm => match rel.rsplit('/').next() {
             Some(name) if name == dependency_sets::package_resolved()? => {
                 locks::parse_package_resolved(text)
-            }
-            _ => Ok(Vec::new()),
-        },
-        Ecosystem::LuaRocks => match rel.rsplit('/').next() {
-            Some(name) if name == dependency_sets::luarocks_lock()? => {
-                locks::parse_dx_lock(ecosystem.name(), text)
             }
             _ => Ok(Vec::new()),
         },

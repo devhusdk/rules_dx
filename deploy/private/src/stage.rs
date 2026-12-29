@@ -290,6 +290,10 @@ pub(crate) fn package_relative_paths(
 
 #[inline]
 pub fn tempfile_stage_dir(prefix: &str) -> io::Result<PathBuf> {
+    Ok(private_dir(prefix)?.keep())
+}
+
+pub(crate) fn private_dir(prefix: &str) -> io::Result<tempfile::TempDir> {
     let mut builder = tempfile::Builder::new();
     let _unused2 = builder.prefix(prefix);
     #[cfg(unix)]
@@ -297,7 +301,7 @@ pub fn tempfile_stage_dir(prefix: &str) -> io::Result<PathBuf> {
         use std::os::unix::fs::PermissionsExt as _;
         let _unused1 = builder.permissions(Permissions::from_mode(0o700));
     }
-    Ok(builder.tempdir()?.keep())
+    builder.tempdir()
 }
 
 pub(crate) fn plain_token_refusal(tool: &str, token: &str, forbidden: &[char]) -> Option<String> {

@@ -84,11 +84,18 @@ def dx_without_cpu_tags(tags):
     """Returns tags minus cpu:N and resources:cpu:N, which Bazel would copy onto every action of the target."""
     return [tag for tag in (tags or []) if not _is_cpu_tag(tag)]
 
+def _cpu_count(tag):
+    """Returns the CPUs a cpu tag asks for, a fraction rounded up to a whole CPU."""
+    whole, _, fraction = tag.rpartition(":")[2].partition(".")
+    if not (whole + fraction).isdigit():
+        fail("tag '%s' must end in a number of CPUs, such as cpu:2" % tag)
+    return int(whole or "0") + (1 if fraction.strip("0") else 0)
+
 def dx_test_cpu(size, tags):
     """Returns the CPUs a test action reserves: its cpu:N or resources:cpu:N tag, else the large or enormous default, else 0."""
     for tag in tags or []:
         if _is_cpu_tag(tag):
-            return int(tag.rpartition(":")[2])
+            return _cpu_count(tag)
     return _HEAVY_TEST_CPU.get(size, 0)
 
 def dx_test_execution_info(cpu, requirements = {}):

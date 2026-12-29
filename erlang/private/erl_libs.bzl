@@ -93,6 +93,30 @@ def app_providers(ctx, app_name, beam, include = [], priv = [], extra_apps = [],
         ),
     ]
 
+def app_with_deps(app, deps):
+    """Returns `app` as a dict of its ErlangAppInfo and DefaultInfo, with `deps` as the applications it needs."""
+    info = app[ErlangAppInfo]
+    return {
+        ErlangAppInfo: ErlangAppInfo(
+            app_name = info.app_name,
+            extra_apps = info.extra_apps,
+            include = info.include,
+            beam = info.beam,
+            beams = info.beams,
+            priv = info.priv,
+            license_files = info.license_files,
+            srcs = info.srcs,
+            deps = flat_deps(deps),
+            lib_root = info.lib_root,
+            lib_runfiles_root = info.lib_runfiles_root,
+            lib = info.lib,
+        ),
+        DefaultInfo: DefaultInfo(
+            files = app[DefaultInfo].files,
+            runfiles = app[DefaultInfo].default_runfiles.merge_all([dep[DefaultInfo].default_runfiles for dep in deps]),
+        ),
+    }
+
 def erl_libs_roots(apps):
     """Returns the ERL_LIBS roots of the `apps` that have files, as `roots` for actions and `runfiles_roots` below the runfiles root for tests, and the depset of their files."""
     infos = [app[ErlangAppInfo] for app in apps]

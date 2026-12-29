@@ -3868,6 +3868,7 @@
     },
     "//tools/testing:extensions.bzl%nested_bazel": {
       "devhusdk/10.0.0-dx15": {
+        "darwin-arm64": "ab293f4edd3f55bfd4660c974ed97fda8012eb0c6ed969d301d6983140f5db1a",
         "linux-arm64": "b6fdf4a5f6da471cd0517f6e3e9b823c8c1bdb7334f9da001b375bbc21d7a1a5",
         "linux-x86_64": "defb2a9a66b4814ff0076f93a990fac7242d6eabc45d5389b5a12b6591e389d8",
         "windows-arm64": "180e144f0769d55e342412564eac342afeb9e272d0c99ac753c74e9e77f161ec",

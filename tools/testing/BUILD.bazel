@@ -176,6 +176,7 @@ child_runfiles(
     for key in [
         "linux_arm64",
         "linux_x86_64",
+        "macos_arm64",
         "windows_arm64",
         "windows_x86_64",
     ]
@@ -186,6 +187,7 @@ alias(
     actual = select({
         ":nested_bazel_linux_arm64": "@nested_bazel_linux_arm64//file",
         ":nested_bazel_linux_x86_64": "@nested_bazel_linux_x86_64//file",
+        ":nested_bazel_macos_arm64": "@nested_bazel_darwin_arm64//file",
         ":nested_bazel_windows_arm64": "@nested_bazel_windows_arm64//file",
         ":nested_bazel_windows_x86_64": "@nested_bazel_windows_x86_64//file",
         "//conditions:default": ":nested_bazel_unpinned",

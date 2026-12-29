@@ -208,6 +208,7 @@ go_library(
         "sourcecircles.go",
         "stale.go",
         "starlarkvalue.go",
+        "testdata.go",
         "testgen.go",
         "testhelper.go",
         "tsconfig.go",

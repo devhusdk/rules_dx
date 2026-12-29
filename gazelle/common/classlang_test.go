@@ -65,14 +65,14 @@ func clsGenerate(t *testing.T, lang *SingleLang, files map[string]string) langua
 	root := t.TempDir()
 	var regular []string
 	for name, content := range files {
-		dotFile(t, root, "pkg/demo/"+name, content)
+		dotFile(t, root, "src/test/java/pkg/demo/"+name, content)
 		regular = append(regular, name)
 	}
 	slices.Sort(regular)
 	return lang.GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
-		Dir:          filepath.Join(root, "pkg", "demo"),
-		Rel:          "pkg/demo",
+		Dir:          filepath.Join(root, "src", "test", "java", "pkg", "demo"),
+		Rel:          "src/test/java/pkg/demo",
 		RegularFiles: regular,
 	})
 }
@@ -83,13 +83,13 @@ func clsImports(t *testing.T, lang *SingleLang, files map[string]string) []strin
 	r := rule.NewRule(clsKind, "demo")
 	var srcs []string
 	for name, content := range files {
-		dotFile(t, root, "pkg/demo/"+name, content)
+		dotFile(t, root, "src/test/java/pkg/demo/"+name, content)
 		srcs = append(srcs, name)
 	}
 	slices.Sort(srcs)
 	r.SetAttr("srcs", srcs)
 	var got []string
-	for _, spec := range lang.Imports(config.New(), r, &rule.File{Path: filepath.Join(root, "pkg", "demo", "BUILD.bazel"), Pkg: "pkg/demo"}) {
+	for _, spec := range lang.Imports(config.New(), r, &rule.File{Path: filepath.Join(root, "src", "test", "java", "pkg", "demo", "BUILD.bazel"), Pkg: "src/test/java/pkg/demo"}) {
 		if spec.Lang != clsLanguage {
 			t.Fatalf("import lang = %q", spec.Lang)
 		}
@@ -189,15 +189,15 @@ func TestClassLangIndexReusesTheGeneratedParse(t *testing.T) {
 	l := NewClassLang(spec)
 	l.Before(context.Background())
 	root := t.TempDir()
-	dir := filepath.Join(root, "pkg", "demo")
+	dir := filepath.Join(root, "src", "test", "java", "pkg", "demo")
 	lib, test := "package demo\n", "package demo.test\n"
-	dotFile(t, root, "pkg/demo/Demo.cls", lib)
-	dotFile(t, root, "pkg/demo/DemoTest.cls", test)
-	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: dir, Rel: "pkg/demo", RegularFiles: []string{"Demo.cls", "DemoTest.cls"}})
+	dotFile(t, root, "src/test/java/pkg/demo/Demo.cls", lib)
+	dotFile(t, root, "src/test/java/pkg/demo/DemoTest.cls", test)
+	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: dir, Rel: "src/test/java/pkg/demo", RegularFiles: []string{"Demo.cls", "DemoTest.cls"}})
 	if l.Failed() || len(result.Gen) != 2 {
 		t.Fatalf("failed = %v errors = %v gen = %d", l.Failed(), l.Errors(), len(result.Gen))
 	}
-	f := &rule.File{Path: filepath.Join(dir, "BUILD.bazel"), Pkg: "pkg/demo"}
+	f := &rule.File{Path: filepath.Join(dir, "BUILD.bazel"), Pkg: "src/test/java/pkg/demo"}
 	want := []string{"Demo", "demo", "demo.Demo"}
 	for i, wantParses := range []int{1, 2} {
 		var got []string
@@ -321,9 +321,9 @@ func TestClassLangSkipsMainOwnedByHandwrittenNonLibraryRule(t *testing.T) {
 	l := NewClassLang(clsSpec())
 	l.Before(context.Background())
 	root := t.TempDir()
-	dotFile(t, root, "pkg/demo/Demo.cls", "package demo\n")
-	dotFile(t, root, "pkg/demo/Harness.cls", "package demo\nmain()\n")
-	f, err := rule.LoadData(filepath.Join(root, "pkg/demo/BUILD.bazel"), "pkg/demo", []byte(`load("@rules_dx//cls:defs.bzl", "cls_fuzz_test")
+	dotFile(t, root, "src/test/java/pkg/demo/Demo.cls", "package demo\n")
+	dotFile(t, root, "src/test/java/pkg/demo/Harness.cls", "package demo\nmain()\n")
+	f, err := rule.LoadData(filepath.Join(root, "src/test/java/pkg/demo/BUILD.bazel"), "src/test/java/pkg/demo", []byte(`load("@rules_dx//cls:defs.bzl", "cls_fuzz_test")
 
 cls_fuzz_test(name = "harness_fuzz", srcs = ["Harness.cls"])`+"\n"))
 	if err != nil {
@@ -331,8 +331,8 @@ cls_fuzz_test(name = "harness_fuzz", srcs = ["Harness.cls"])`+"\n"))
 	}
 	result := l.GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
-		Dir:          filepath.Join(root, "pkg", "demo"),
-		Rel:          "pkg/demo",
+		Dir:          filepath.Join(root, "src", "test", "java", "pkg", "demo"),
+		Rel:          "src/test/java/pkg/demo",
 		File:         f,
 		RegularFiles: []string{"BUILD.bazel", "Demo.cls", "Harness.cls"},
 	})
@@ -466,14 +466,14 @@ func clsAndroidGenerate(t *testing.T, files map[string]string) (*SingleLang, lan
 	root := t.TempDir()
 	var regular []string
 	for name, content := range files {
-		dotFile(t, root, "pkg/demo/"+name, content)
+		dotFile(t, root, "src/test/java/pkg/demo/"+name, content)
 		regular = append(regular, name)
 	}
 	slices.Sort(regular)
 	return l, l.GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
-		Dir:          filepath.Join(root, "pkg", "demo"),
-		Rel:          "pkg/demo",
+		Dir:          filepath.Join(root, "src", "test", "java", "pkg", "demo"),
+		Rel:          "src/test/java/pkg/demo",
 		RegularFiles: regular,
 	})
 }
@@ -571,5 +571,37 @@ func TestClassLangImportsReportUnreadableSource(t *testing.T) {
 	lang.Imports(config.New(), r, &rule.File{Path: filepath.Join(root, "pkg", "BUILD.bazel"), Pkg: "pkg"})
 	if got := lang.Errors(); len(got) != 1 || !strings.Contains(got[0], "read Unreadable.cls: ") {
 		t.Errorf("errors = %q, want one for Unreadable.cls", got)
+	}
+}
+
+func TestClassLangRefusesTestsOutsideTheTestSourceSet(t *testing.T) {
+	for _, tc := range []struct {
+		rel, want string
+	}{
+		{"src/test/java/demo", ""},
+		{"app/src/integrationTest/java/demo", ""},
+		{"app/src/commonTest/kotlin/demo", ""},
+		{"app/src/main/java/demo", "mkdir -p app/src/test/cls/demo && git mv app/src/main/java/demo/DemoTest.cls app/src/test/cls/demo/DemoTest.cls"},
+		{"app/tests", "mkdir -p app/tests/src/test/cls/demo && git mv app/tests/DemoTest.cls app/tests/src/test/cls/demo/DemoTest.cls"},
+		{"src/test/demo", "mkdir -p src/test/cls/demo && git mv src/test/demo/DemoTest.cls src/test/cls/demo/DemoTest.cls"},
+	} {
+		t.Run(tc.rel, func(t *testing.T) {
+			spec := clsSpec()
+			spec.Tests = &TestSpec{Kind: "cls_test", Name: func(src string) (string, error) { return SnakeName(src, spec.Exts) }}
+			l := NewClassLang(spec)
+			l.Before(context.Background())
+			root := t.TempDir()
+			dotFile(t, root, tc.rel+"/DemoTest.cls", "package demo\n")
+			result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, tc.rel), Rel: tc.rel, RegularFiles: []string{"DemoTest.cls"}})
+			if tc.want == "" {
+				if l.Failed() || len(result.Gen) != 1 {
+					t.Fatalf("errors = %v gen = %d", l.Errors(), len(result.Gen))
+				}
+				return
+			}
+			if !strings.Contains(strings.Join(l.Errors(), "\n"), tc.want) {
+				t.Fatalf("gen = %d errors = %v, want %q", len(result.Gen), l.Errors(), tc.want)
+			}
+		})
 	}
 }

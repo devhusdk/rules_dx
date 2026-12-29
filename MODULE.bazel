@@ -2239,6 +2239,7 @@ dx_pins.archive(
         "//patches:rules_julia/premature_exit.patch",
         "//patches:rules_julia/image_shards.patch",
         "//patches:rules_julia/image_host_facts.patch",
+        "//patches:rules_julia/anchored_tree.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",
@@ -3650,6 +3651,7 @@ cabal_dev.lock(
 use_repo(cabal_dev, "haskell_app_hackage", "haskell_bench_hackage", "haskell_exe_hackage")
 
 d = use_extension("//d/private/toolchain:extensions.bzl", "d")
+d.imports(patches = ["//patches:ldc/libfuzzer_lazy_runtime.patch"])
 use_repo(
     d,
     "dx_d_ldc_release__linux_arm64",
@@ -4092,6 +4094,13 @@ dx_quality_uv.override_package(
         "//patches/ansible-lint:module_full_name.patch",
         "//patches/ansible-lint:windows_output.patch",
         "//patches/ansible-lint:command_line_fixes.patch",
+    ],
+)
+dx_quality_uv.override_package(
+    name = "mbake",
+    lock = "//core/quality/tools/python:uv.lock",
+    post_install_patches = [
+        "//patches/mbake:linear_line_scans.patch",
     ],
 )
 use_repo(dx_quality_uv, "dx_quality_pypi")

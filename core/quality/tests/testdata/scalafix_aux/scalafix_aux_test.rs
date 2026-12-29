@@ -4,6 +4,7 @@ mod tests {
     use std::env;
 
     use dx_testing::{contains_bytes, read_runfile};
+    use quality_result::decode_validated;
 
     const DIR: &str = "core/quality/tests/testdata/scalafix_aux";
     const FAILURES: [&str; 6] = [
@@ -79,5 +80,35 @@ mod tests {
             has(&unused3, "Patch"),
             "unused3_lib: RemoveUnused patch missing on Scala 3"
         );
+    }
+
+    fn applied(name: &str, source: &str) -> String {
+        let decoded = decode_validated(&result(name)).expect("a valid result");
+        let path = format!("{DIR}/{source}");
+        let mut text = read_runfile(&path);
+        for file in decoded.replacements.iter().filter(|file| file.path == path) {
+            for edit in file.edits.iter().rev() {
+                let start = usize::try_from(edit.start_byte).expect("start fits");
+                let end = usize::try_from(edit.end_byte).expect("end fits");
+                drop(text.splice(start..end, edit.replacement.iter().copied()));
+            }
+        }
+        String::from_utf8(text).expect("UTF-8")
+    }
+
+    #[test]
+    fn the_shipped_config_removes_an_unused_import() {
+        for (name, source, object) in [
+            ("imports_lib", "Imports.scala", "Imports"),
+            ("imports3_lib", "Imports3.scala", "Imports3"),
+        ] {
+            assert_eq!(
+                applied(name, source),
+                format!(
+                    "package scalafix_aux\n\nimport java.util.UUID\n\nobject {object} {{\n  def id: UUID = UUID.randomUUID()\n}}\n"
+                ),
+                "{name}"
+            );
+        }
     }
 }

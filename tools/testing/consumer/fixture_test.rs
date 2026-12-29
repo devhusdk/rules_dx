@@ -70,7 +70,9 @@ fn run_dx(root: &Path, args: &[&str]) -> Result<dx_testing::Run, String> {
         &bin_dir,
         &dx_testing::env_file("DX_FAKE_GENERATE"),
     ));
-    let bin = dx_testing::path_text(&bin_dir);
+    let bin = dx_test_git::path_with_git([bin_dir])
+        .into_string()
+        .map_err(|path| format!("PATH is not UTF-8: {}", path.display()))?;
     let gazelle_bin = dx_testing::resolve_runfiles(&dx_testing::env_text("DX_GAZELLE_BIN"));
     let gazelle = dx_testing::path_text(&gazelle_bin);
     let gazelle_args = dx_testing::env_text("DX_FAKE_GAZELLE_ARGS");

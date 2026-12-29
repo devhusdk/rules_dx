@@ -100,6 +100,9 @@ for `views` and `src/main/twirl` folders. Template warnings are off unless you s
 
 ## Tests
 
+Put test files under `src/test/scala`. `dx generate` fails on a file that holds
+tests anywhere else, and prints the `git mv` that moves it.
+
 `scala_test` runs ScalaTest. For others, set `runner`:
 
 | Framework                                   | `runner`         | `runtime_deps`                            |

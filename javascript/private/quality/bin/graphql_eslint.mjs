@@ -209,15 +209,27 @@ async function runTypecheck(schemaFiles, documentFiles, files) {
 	const graphql = await import("graphql");
 	const { validateSDL } = await import("graphql/validation/validate");
 	const messages = new Map(files.map((file) => [file, []]));
+	const source = (error) =>
+		error.nodes?.[0]?.loc?.source?.name ?? error.source?.name;
 	const report = (file, ruleId, error) => {
-		const location = error.locations?.[0];
+		const location = error.locations?.[0] ?? { line: 1, column: 1 };
+		const origin = source(error);
+		const elsewhere = origin !== undefined && origin !== file;
 		messages.get(file).push({
 			ruleId,
 			severity: 2,
-			message: error.message,
-			line: location?.line ?? 1,
-			column: location?.column ?? 1,
-			...end(error),
+			...(elsewhere
+				? {
+						message: `${path.relative(process.cwd(), origin)}:${location.line}:${location.column}: ${error.message}`,
+						line: 1,
+						column: 1,
+					}
+				: {
+						message: error.message,
+						line: location.line,
+						column: location.column,
+						...end(error),
+					}),
 		});
 	};
 	const end = (error) => {
@@ -230,7 +242,7 @@ async function runTypecheck(schemaFiles, documentFiles, files) {
 	};
 	const [fallback] = files;
 	const owner = (error) => {
-		const name = error.nodes?.[0]?.loc?.source?.name ?? error.source?.name;
+		const name = source(error);
 		return messages.has(name) ? name : fallback;
 	};
 	const parsed = [];
@@ -261,10 +273,12 @@ async function runTypecheck(schemaFiles, documentFiles, files) {
 		}
 		if (sdlErrors.length === 0) {
 			const schema = graphql.buildASTSchema(sdl, { assumeValidSDL: true });
-			for (const error of graphql.validateSchema(schema)) {
+			const schemaErrors = graphql.validateSchema(schema);
+			for (const error of schemaErrors) {
 				report(owner(error), "graphql/validate-schema", error);
 			}
-			for (const [file, doc] of parsed) {
+			const documentsToCheck = schemaErrors.length === 0 ? parsed : [];
+			for (const [file, doc] of documentsToCheck) {
 				if (!messages.has(file) || schemaFiles.includes(file)) {
 					continue;
 				}

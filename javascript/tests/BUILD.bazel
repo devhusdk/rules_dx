@@ -182,7 +182,10 @@ javascript_test(
 
 javascript_test(
     name = "graphql_eslint_config_test",
-    data = ["//javascript/private/quality/bin:graphql_eslint_mjs"],
+    data = [
+        "//javascript/private/quality:node_modules/graphql",
+        "//javascript/private/quality/bin:graphql_eslint_mjs",
+    ],
     main = "graphql_eslint_config_test.mjs",
     runner = "node",
 )

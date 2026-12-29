@@ -3,7 +3,7 @@ use core::error::Error;
 use core::iter::once;
 use core::time::Duration;
 use std::env;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -304,17 +304,49 @@ pub fn git_ignores_in_workspace(workspace: &Path, path: &Path) -> bool {
 #[inline]
 #[must_use]
 pub fn outside_repository(root: &Path) -> bool {
-    matches!(repository_above(root), Ok(None))
+    finds_no_repository(&git_isolated(root))
 }
 
 #[inline]
 #[must_use]
 pub fn no_repository(root: &Path) -> bool {
-    env::var_os("GIT_DIR").is_none() && outside_repository(root)
+    finds_no_repository(&git(root))
 }
 
-fn repository_above(root: &Path) -> io::Result<Option<PathBuf>> {
-    for above in root.canonicalize()?.ancestors() {
+#[inline]
+#[must_use]
+pub fn finds_no_repository(git: &Command) -> bool {
+    let Some(root) = git.get_current_dir() else {
+        return false;
+    };
+    variable_of(git, "GIT_DIR").is_none()
+        && matches!(repository_above(root, &ceilings_of(git)), Ok(None))
+}
+
+fn variable_of(command: &Command, name: &str) -> Option<OsString> {
+    command
+        .get_envs()
+        .find(|&(key, _)| key == name)
+        .map_or_else(
+            || env::var_os(name),
+            |(_, value)| value.map(OsStr::to_os_string),
+        )
+}
+
+fn ceilings_of(git: &Command) -> Vec<PathBuf> {
+    let given = variable_of(git, GIT_CEILINGS).unwrap_or_default();
+    env::split_paths(&given)
+        .filter(|ceiling| ceiling.is_absolute())
+        .map(|ceiling| ceiling.canonicalize().unwrap_or(ceiling))
+        .collect()
+}
+
+fn repository_above(root: &Path, ceilings: &[PathBuf]) -> io::Result<Option<PathBuf>> {
+    let start = root.canonicalize()?;
+    let searched = start
+        .ancestors()
+        .take_while(|above| *above == start || !ceilings.iter().any(|ceiling| ceiling == above));
+    for above in searched {
         match above.join(".git").symlink_metadata() {
             Ok(_) => return Ok(Some(above.to_path_buf())),
             Err(error)
@@ -333,7 +365,7 @@ fn repository_above(root: &Path) -> io::Result<Option<PathBuf>> {
 pub fn git_ignores_none(root: &Path, paths: &[&Path]) -> bool {
     let mut command = git(root);
     if env::var_os("GIT_DIR").is_none() {
-        match repository_above(root) {
+        match repository_above(root, &ceilings_of(&command)) {
             Ok(None) => return true,
             Ok(Some(repository)) if stop_above(&mut command, &repository).is_ok() => {}
             Ok(Some(_)) | Err(_) => return false,
@@ -479,7 +511,10 @@ pub fn run_captured_with(
                 stderr,
             })
         }
-        ChildOutcome::TimedOut => Err(RunError::TimedOut {
+        ChildOutcome::TimedOut {
+            stderr: _stderr,
+            stdout: _stdout,
+        } => Err(RunError::TimedOut {
             command: label,
             timeout,
         }),

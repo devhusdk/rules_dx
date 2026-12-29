@@ -166,8 +166,6 @@ struct Paths {
 #[derive(serde::Serialize)]
 struct Request<'a> {
     capability: &'a str,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    lists: BTreeMap<String, String>,
     producer: &'a str,
     resolves: Vec<RequestMapping>,
     schema_version: u32,
@@ -269,6 +267,39 @@ fn body_rows(lines: &[&str], prefix: &str) -> usize {
         .count()
 }
 
+fn dll_list(tool: &str, resolved: &Resolved) -> Option<(String, Vec<String>)> {
+    let dirs: Vec<String> = resolved
+        .tools
+        .get(tool)?
+        .dll_dirs
+        .iter()
+        .map(|dir| display(dir))
+        .collect();
+    (!dirs.is_empty()).then(|| (format!("dll-{tool}"), dirs))
+}
+
+#[inline]
+pub fn build_params(
+    resolved: &Resolved,
+    out: &Path,
+    scratch_parent: &Path,
+    runfiles_env: (&str, &Path),
+) -> Result<Vec<u8>, HarnessError> {
+    let mut params = format!("--output\n{}\n--json=", display(out)).into_bytes();
+    params.extend(build_request(resolved, scratch_parent, runfiles_env)?);
+    params.push(b'\n');
+    for tool in resolved.manifest.tools.keys() {
+        let Some((name, dirs)) = dll_list(tool, resolved) else {
+            continue;
+        };
+        params.extend(format!("--list={name}\n").into_bytes());
+        for dir in dirs {
+            params.extend(format!("--line={dir}\n").into_bytes());
+        }
+    }
+    Ok(params)
+}
+
 #[inline]
 pub fn build_request(
     resolved: &Resolved,
@@ -277,21 +308,8 @@ pub fn build_request(
 ) -> Result<Vec<u8>, HarnessError> {
     let manifest = &resolved.manifest;
     let mut tools = BTreeMap::new();
-    let mut lists = BTreeMap::new();
     for (tool, entry) in &manifest.tools {
         let paths = resolved.tools.get(tool);
-        let dirs: String = paths
-            .into_iter()
-            .flat_map(|paths| &paths.dll_dirs)
-            .flat_map(|dir| [display(dir), "\n".to_owned()])
-            .collect();
-        let dll_lists: Vec<String> = (!dirs.is_empty())
-            .then(|| format!("dll-{tool}"))
-            .into_iter()
-            .collect();
-        for name in &dll_lists {
-            let _unused = lists.insert(name.clone(), dirs.clone());
-        }
         let binary = paths.and_then(|paths| paths.binary.as_deref()).map(display);
         let runfiles = binary.as_ref().map(|_| RequestEnv {
             key: runfiles_env.0.to_owned(),
@@ -304,7 +322,10 @@ pub fn build_request(
                 binary,
                 config: entry.config.clone(),
                 dialect: entry.dialect.clone(),
-                dll_lists,
+                dll_lists: dll_list(tool, resolved)
+                    .map(|list| list.0)
+                    .into_iter()
+                    .collect(),
                 edition: entry.edition.clone(),
                 env: entry
                     .env
@@ -346,7 +367,6 @@ pub fn build_request(
     }
     let request = Request {
         capability: &manifest.capability,
-        lists,
         producer: &manifest.producer,
         resolves: request_mappings(&resolved.resolves),
         schema_version: REQUEST_SCHEMA_VERSION,
@@ -896,10 +916,7 @@ fn run() -> Result<(), HarnessError> {
     let manifest_ref = &plan.manifest;
     let paths = work_paths()?;
     plant_ambient_files(&paths.scratch_parent, &manifest_ref.ambient_files)?;
-    let request = build_request(&plan, &paths.scratch_parent, resolver.env())?;
-    let mut params = format!("--output\n{}\n--json=", display(&paths.out_pb)).into_bytes();
-    params.extend(request);
-    params.push(b'\n');
+    let params = build_params(&plan, &paths.out_pb, &paths.scratch_parent, resolver.env())?;
     fs::write(&paths.params, params).map_err(|error| HarnessError::UnwritableWorkdir {
         path: display(&paths.params),
         detail: error.to_string(),
@@ -1192,6 +1209,32 @@ mod tests {
         let clippy = &request.tools["clippy"];
         assert_eq!(clippy.binary, None);
         assert_eq!(clippy.upstream, [PathBuf::from("/runfiles/clippy.diag")]);
+    }
+
+    #[test]
+    fn build_params_hands_the_runner_the_dll_directories_of_a_tool() {
+        let mut resolved = resolved_fixture(two_tool_manifest());
+        resolved.tools.get_mut("rustfmt").expect("rustfmt").dll_dirs =
+            BTreeSet::from([PathBuf::from("/runfiles/lib")]);
+        let bytes = build_params(
+            &resolved,
+            Path::new("/out.pb"),
+            Path::new("/s"),
+            ("RUNFILES_DIR", Path::new("/runfiles")),
+        )
+        .expect("params");
+        let args: Vec<String> = String::from_utf8(bytes)
+            .expect("utf-8")
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        let invocations =
+            quality_request::entry::invocations(&args, &["--output"], &["rustfmt", "clippy"])
+                .expect("runner parses");
+        assert_eq!(
+            quality_request::entry::listed_dll_dirs(&invocations[0].request.tools["rustfmt"]),
+            [PathBuf::from("/runfiles/lib")]
+        );
     }
 
     #[test]

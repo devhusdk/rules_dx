@@ -1263,6 +1263,22 @@ fn collect_targets_rejects_a_cut_off_last_event() {
 }
 
 #[test]
+fn collect_targets_rejects_a_stream_without_bazels_last_event() {
+    let dir = dx_test_scratch::tempdir("dx-exec-core-");
+    let bep = dir.path().join("open.bin");
+    let bytes = dx_bep_testing::encode_stream(
+        "{\"id\":{\"namedSet\":{\"id\":\"1\"}}}\n{\"id\":{\"targetCompleted\":{\"label\":\"//a:b\"}}}",
+    )
+    .expect("encode");
+    fs::write(&bep, bytes).expect("bep");
+    let error = collect_targets(&bep, "dx_results", dir.path()).expect_err("open");
+    assert_eq!(
+        error.message(),
+        "invalid build events: ended before Bazel's last event"
+    );
+}
+
+#[test]
 fn offline_summary_marks_only_offline_invocations() {
     assert_eq!(
         offline_summary("Running audit security for //...".to_owned(), true),

@@ -44,7 +44,6 @@ def _make(platform, sync):
 
 _linux_arm64_test = _make("linux_arm64", False)
 _macos_arm64_test = _make("macos_arm64", True)
-_macos_x86_64_test = _make("macos_x86_64", False)
 
 def unwind_table_tests(name, size = "small"):
     """Checks that Rust crates build without async unwind tables when they run on AArch64 Apple platforms, and only then."""
@@ -55,7 +54,6 @@ def unwind_table_tests(name, size = "small"):
     for platform, test in [
         ("linux_arm64", _linux_arm64_test),
         ("macos_arm64", _macos_arm64_test),
-        ("macos_x86_64", _macos_x86_64_test),
     ]:
         test(name = name + "_" + platform, target_under_test = ":" + probe, size = size)
         tests.append(":" + name + "_" + platform)

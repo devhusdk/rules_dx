@@ -27,6 +27,7 @@ def _ocaml_signature_impl(ctx):
             archives = deps_depset(transitive = deps.archives),
             afiles = deps_depset(transitive = deps.afiles),
             ofiles = deps_depset(linked.ofiles, deps.ofiles),
+            cc_dsos = deps_depset(transitive = deps.cc_dsos),
             dllibs = deps_depset(transitive = deps.dllibs),
         ),
         cc_common.merge_cc_infos(cc_infos = merged.ccinfos),

@@ -20,7 +20,7 @@ use crate::module;
 pub(crate) const EXIT_FAILURE: i32 = dx_error::EXIT_FAILURE;
 pub(crate) const EXIT_USAGE: i32 = dx_error::EXIT_USAGE;
 pub const SHIM_VERSION: &str = "0.0.3";
-pub(crate) const SUPPORTED: &str = "linux x86_64/arm64, macos x86_64/arm64, windows x86_64/arm64";
+pub(crate) const SUPPORTED: &str = "linux x86_64/arm64, macos arm64, windows x86_64/arm64";
 
 pub type EnvGet<'env> = &'env dyn Fn(&str) -> Option<OsString>;
 
@@ -170,18 +170,31 @@ pub(crate) fn find_module_file(cwd: &Path) -> Option<PathBuf> {
 pub fn platform(os: &str, arch: &str) -> Option<Platform> {
     let os = Os::parse(os)?;
     let arch = Arch::parse(arch)?;
+    if intel_mac(os, arch) {
+        return None;
+    }
     Some(Platform {
         arch: arch.as_str(),
         os,
     })
 }
 
+fn intel_mac(os: Os, arch: Arch) -> bool {
+    os == Os::Macos && arch == Arch::X86_64
+}
+
 pub(crate) fn unsupported_platform(version: &str, os: &str, arch: &str) -> LaunchError {
+    let intel = Os::parse(os)
+        .zip(Arch::parse(arch))
+        .is_some_and(|(parsed_os, parsed_arch)| intel_mac(parsed_os, parsed_arch));
+    let next = if intel {
+        "rules_dx does not support Intel Macs".to_owned()
+    } else {
+        format!("use bazel run {DX} -- ...")
+    };
     LaunchError::of(
         ErrorCode::UnsupportedPlatform,
-        format!(
-            "no dx {version} binary for {os} {arch}; supported: {SUPPORTED}; use bazel run {DX} -- ..."
-        ),
+        format!("no dx {version} binary for {os} {arch}; supported: {SUPPORTED}; {next}"),
     )
 }
 

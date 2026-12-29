@@ -136,7 +136,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(needs.validate.outputs.platforms) }}
-    runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || matrix.platform == 'macos_arm64' && 'macos-15' || matrix.platform == 'macos_x86_64' && 'macos-15-intel' || matrix.platform == 'windows_x86_64' && 'windows-latest' || matrix.platform == 'windows_arm64' && 'windows-11-arm' }}
+    runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || matrix.platform == 'macos_arm64' && 'macos-15' || matrix.platform == 'windows_x86_64' && 'windows-latest' || matrix.platform == 'windows_arm64' && 'windows-11-arm' }}
     permissions:
       contents: read
       pull-requests: write  # Why: the job comments its report on the pull request.
@@ -504,7 +504,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(needs.validate.outputs.platforms) }}
-    runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || matrix.platform == 'macos_arm64' && 'macos-15' || matrix.platform == 'macos_x86_64' && 'macos-15-intel' || matrix.platform == 'windows_x86_64' && 'windows-latest' || matrix.platform == 'windows_arm64' && 'windows-11-arm' }}
+    runs-on: ${{ matrix.platform == 'linux_x86_64' && 'ubuntu-latest' || matrix.platform == 'linux_arm64' && 'ubuntu-24.04-arm' || matrix.platform == 'macos_arm64' && 'macos-15' || matrix.platform == 'windows_x86_64' && 'windows-latest' || matrix.platform == 'windows_arm64' && 'windows-11-arm' }}
     permissions:
       contents: read
     steps:

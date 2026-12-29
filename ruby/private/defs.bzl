@@ -185,7 +185,7 @@ def ruby_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Minimal wrapper over rb_binary. main is name.rb, else the single src; it is linted unless it is an external label."""
     main = dx_infer_main("ruby_binary", name, main, srcs, dx_main_candidates(name, ".rb"))
     ruby = _ruby_files(srcs)
-    upstream = dict(_with_load_path(name, ruby, kwargs), main = main)
+    upstream = dict(_with_load_path(name, srcs, kwargs), main = main)
     if ruby != srcs:
         upstream["data"] = dx_list(upstream.get("data")) + [src for src in srcs if src not in ruby]
     dx_wrap_binary(name, _rb_binary, _ruby_forward_binary, ruby, checks = RUBY_CHECKS, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)

@@ -207,6 +207,7 @@ fn run_license_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &mu
         audit.today,
         &CrateLicenseBuild {
             bazel_options: invocation.raw_bazel_options(),
+            excludes: audit.excludes,
             nonce: audit.nonce,
             offline: invocation.offline,
             pid: audit.pid,

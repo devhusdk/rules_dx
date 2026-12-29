@@ -2,7 +2,7 @@
 
 load("@dx_langs//:langs.bzl", "LANGS")
 load("//core:cells.bzl", "compat_cases")
-load("//core/modules:platforms.bzl", "PLATFORMS", "SUPPORTED_PLATFORMS")
+load("//core/modules:platforms.bzl", "PLATFORMS", "HOST_PLATFORMS")
 
 visibility("//...")
 
@@ -12,7 +12,7 @@ def _limit(row):
         "platforms": platforms,
         "reason": row["reason"],
         "title": row["title"],
-        "unsupported": {platform: row["reason"] for platform in SUPPORTED_PLATFORMS if platform not in platforms},
+        "unsupported": {platform: row["reason"] for platform in HOST_PLATFORMS if platform not in platforms},
     }
 
 LIMITS = {

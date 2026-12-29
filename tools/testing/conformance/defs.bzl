@@ -8,7 +8,7 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "only_on")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "DxProfileToolsInfo")
-load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/quality:families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect")
 load("//core/quality:families/xml.bzl", "real_xml_lint_aspect")
 load("//core/quality:families/yaml.bzl", "real_yaml_format_aspect")
@@ -286,7 +286,7 @@ def _skipped(lang, test, not_applicable):
         parts = key.split(":")
         if len(parts) > 2 or parts[0] not in TESTS:
             fail("%s: unknown not_applicable key %r" % (lang, key))
-        if len(parts) == 2 and parts[1] not in SUPPORTED_PLATFORMS:
+        if len(parts) == 2 and parts[1] not in HOST_PLATFORMS:
             fail("%s: unknown platform in not_applicable key %r" % (lang, key))
         if parts[0] == test:
             skipped[parts[1] if len(parts) == 2 else ""] = not_applicable[key]

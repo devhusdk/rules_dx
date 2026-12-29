@@ -4,7 +4,7 @@ out="${RUNNER_TEMP:?}/go-out"
 rm -rf "${out}"
 mkdir -p "${out}"
 package=//go/private/tools/analysis/dx_go
-hosts=(linux-x86_64 linux-arm64 macos-arm64 macos-x86_64 windows-x86_64 windows-arm64)
+hosts=(linux-x86_64 linux-arm64 macos-arm64 windows-x86_64 windows-arm64)
 targets=()
 for host in "${hosts[@]}"; do
   targets+=("${package}:dx_go_${host//-/_}")
@@ -20,7 +20,6 @@ for host in "${hosts[@]}"; do
   linux-x86_64) wanted=("ELF 64-bit" "x86-64" "statically linked") ;;
   linux-arm64) wanted=("ELF 64-bit" "aarch64" "statically linked") ;;
   macos-arm64) wanted=("Mach-O 64-bit" "arm64") ;;
-  macos-x86_64) wanted=("Mach-O 64-bit" "x86_64") ;;
   windows-x86_64) wanted=("PE32[+]" "x86-64") ;;
   windows-arm64) wanted=("PE32[+]" "Aarch64|ARM64") ;;
   *)

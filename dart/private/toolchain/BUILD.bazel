@@ -47,14 +47,6 @@ toolchain(
 )
 
 toolchain(
-    name = "dart-macos-x64_toolchain",
-    exec_compatible_with = platform_constraints("macos_x86_64"),
-    target_compatible_with = platform_constraints("macos_x86_64"),
-    toolchain = "@dart_toolchains//sdk:current.macos-x64_sdk",
-    toolchain_type = ":toolchain_type",
-)
-
-toolchain(
     name = "dart-linux-x64_toolchain",
     exec_compatible_with = platform_constraints("linux_x86_64"),
     target_compatible_with = platform_constraints("linux_x86_64"),
@@ -90,13 +82,6 @@ toolchain(
     name = "dart-macos-arm64_exec_tools_toolchain",
     exec_compatible_with = platform_constraints("macos_arm64"),
     toolchain = "@dart_toolchains//sdk:current.macos-arm64_sdk",
-    toolchain_type = ":exec_tools_toolchain_type",
-)
-
-toolchain(
-    name = "dart-macos-x64_exec_tools_toolchain",
-    exec_compatible_with = platform_constraints("macos_x86_64"),
-    toolchain = "@dart_toolchains//sdk:current.macos-x64_sdk",
     toolchain_type = ":exec_tools_toolchain_type",
 )
 
@@ -163,44 +148,6 @@ toolchain(
         "@platforms//cpu:armv7",
     ],
     toolchain = "@dart_toolchains//sdk:current.macos-arm64_cross_linux-arm_sdk",
-    toolchain_type = ":toolchain_type",
-)
-
-toolchain(
-    name = "dart-macos-x64_cross_linux-x64_toolchain",
-    exec_compatible_with = platform_constraints("macos_x86_64"),
-    target_compatible_with = platform_constraints("linux_x86_64"),
-    toolchain = "@dart_toolchains//sdk:current.macos-x64_cross_linux-x64_sdk",
-    toolchain_type = ":toolchain_type",
-)
-
-toolchain(
-    name = "dart-macos-x64_cross_linux-arm64_toolchain",
-    exec_compatible_with = platform_constraints("macos_x86_64"),
-    target_compatible_with = platform_constraints("linux_arm64"),
-    toolchain = "@dart_toolchains//sdk:current.macos-x64_cross_linux-arm64_sdk",
-    toolchain_type = ":toolchain_type",
-)
-
-toolchain(
-    name = "dart-macos-x64_cross_linux-riscv64_toolchain",
-    exec_compatible_with = platform_constraints("macos_x86_64"),
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:riscv64",
-    ],
-    toolchain = "@dart_toolchains//sdk:current.macos-x64_cross_linux-riscv64_sdk",
-    toolchain_type = ":toolchain_type",
-)
-
-toolchain(
-    name = "dart-macos-x64_cross_linux-arm_toolchain",
-    exec_compatible_with = platform_constraints("macos_x86_64"),
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:armv7",
-    ],
-    toolchain = "@dart_toolchains//sdk:current.macos-x64_cross_linux-arm_sdk",
     toolchain_type = ":toolchain_type",
 )
 
@@ -351,20 +298,6 @@ toolchain(
     name = "dart-macos-arm64_analyzer_toolchain",
     exec_compatible_with = platform_constraints("macos_arm64"),
     toolchain = "@dart_toolchains//sdk:current.macos-arm64_analyzer",
-    toolchain_type = ":analyzer_toolchain_type",
-)
-
-toolchain(
-    name = "dart-macos-x64_outline_toolchain",
-    exec_compatible_with = platform_constraints("macos_x86_64"),
-    toolchain = "@dart_toolchains//sdk:current.macos-x64_outline",
-    toolchain_type = ":outline_toolchain_type",
-)
-
-toolchain(
-    name = "dart-macos-x64_analyzer_toolchain",
-    exec_compatible_with = platform_constraints("macos_x86_64"),
-    toolchain = "@dart_toolchains//sdk:current.macos-x64_analyzer",
     toolchain_type = ":analyzer_toolchain_type",
 )
 

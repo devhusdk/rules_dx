@@ -17,7 +17,6 @@ exec_probe_toolchains(
     keys = [
         "macos",
         "macos_arm64",
-        "macos_x86_64",
     ],
 )
 

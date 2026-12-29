@@ -120,6 +120,16 @@ pub fn run(
     env: &[(OsString, OsString)],
     timeout: Duration,
 ) -> io::Result<Output> {
+    run_until(argv, cwd, env, |finished| within(finished, timeout))
+}
+
+#[inline]
+pub fn run_until(
+    argv: &[OsString],
+    cwd: &Path,
+    env: &[(OsString, OsString)],
+    wait: impl FnOnce(&mpsc::Receiver<()>) -> io::Result<()>,
+) -> io::Result<Output> {
     let Some((program, rest)) = argv.split_first() else {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "empty argv"));
     };
@@ -146,7 +156,7 @@ pub fn run(
         let _sent = done.send(());
         status
     });
-    let ended = within(&finished, timeout);
+    let ended = wait(&finished);
     if let Err(err) = tree.end() {
         return Err(unended(ended, &err));
     }

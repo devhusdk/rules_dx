@@ -7,6 +7,7 @@ fi
 every=${DX_DISK_WATCH_SECONDS:-300}
 poll=${DX_DISK_WATCH_POLL_SECONDS:-15}
 floor_gb=${DX_DISK_WATCH_FLOOR_GB:-3}
+low_gb=${DX_DISK_WATCH_LOW_GB:-40}
 meminfo=${DX_DISK_WATCH_MEMINFO:-/proc/meminfo}
 mem_floor_mb=${DX_DISK_WATCH_MEM_FLOOR_MB:-1536}
 mem_stop_mb=${DX_DISK_WATCH_MEM_STOP_MB:-640}
@@ -34,6 +35,18 @@ report() {
   df -h / ${found[@]+"${found[@]}"} | awk '!seen[$0]++'
   if [[ -r ${meminfo} ]]; then
     awk '/^(MemTotal|MemAvailable|SwapTotal|SwapFree):/ { line = line sprintf(" %s %d MB", $1, $2 / 1024) } END { print "memory:" line }' "${meminfo}"
+  fi
+}
+
+free_kb() {
+  existing
+  df --output=avail -k / ${found[@]+"${found[@]}"} | awk 'NR > 1 && (min == "" || $1 < min) { min = $1 } END { print min }'
+}
+
+sizes() {
+  existing
+  if [[ ${#found[@]} -gt 0 ]]; then
+    timeout 120 du -xsh "${found[@]}" 2>/dev/null || true
   fi
 }
 
@@ -78,20 +91,17 @@ stop() {
 }
 
 watch() {
-  local last=${SECONDS} free_kb memory avail_mb swap_mb low_at="" exhausted=0
+  local last=${SECONDS} free memory avail_mb swap_mb low_at="" exhausted=0
   trap 'kill "$!" 2> /dev/null; exit 0' TERM
   while true; do
     nap_once &
     wait "$!"
-    existing
-    free_kb=$(df --output=avail -k / ${found[@]+"${found[@]}"} | awk 'NR > 1 && (min == "" || $1 < min) { min = $1 } END { print min }')
-    if ((free_kb < floor_gb * 1024 * 1024)); then
+    free=$(free_kb)
+    if ((free < floor_gb * 1024 * 1024)); then
       report "less than ${floor_gb} GB free, stopping the command so the runner can still write its log"
       echo "::error::less than ${floor_gb} GB of disk left; see the disk watch lines for what grew"
       stop "$1"
-      if [[ ${#found[@]} -gt 0 ]]; then
-        timeout 30 du -xsh "${found[@]}" 2>/dev/null || true
-      fi
+      sizes
       return
     fi
     memory=$(memory_mb)
@@ -139,4 +149,8 @@ done
 kill "${watch_pid}" 2>/dev/null || true
 wait "${watch_pid}" 2>/dev/null || true
 report "end, exit ${code}"
+free=$(free_kb)
+if ((free < low_gb * 1024 * 1024)); then
+  sizes
+fi
 exit "${code}"

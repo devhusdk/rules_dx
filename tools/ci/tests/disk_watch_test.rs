@@ -106,7 +106,6 @@ mod tests {
         assert!(out.contains(": start\n"), "{out}");
         assert!(out.contains(": end, exit 3\n"), "{out}");
         assert!(out.contains("Avail"), "{out}");
-        assert!(!sized(&out, dir.path()), "{out}");
         assert!(!out.contains("missing"), "{out}");
     }
 
@@ -296,6 +295,21 @@ mod tests {
         let out = text(&done);
         assert_eq!(done.status.code(), Some(0), "{out}");
         assert!(!out.contains("::error::"), "{out}");
+    }
+
+    #[test]
+    fn a_low_disk_at_the_end_gets_the_size_of_each_root() {
+        let dir = dx_test_scratch::tempdir("disk-watch-low");
+        for (low, expected) in [("0", false), ("1000000000", true)] {
+            let done = watch(
+                &roots(dir.path()),
+                &[("DX_DISK_WATCH_LOW_GB", low)],
+                &[&probe(), "--exit-code=3"],
+            );
+            let out = text(&done);
+            assert_eq!(done.status.code(), Some(3), "{out}");
+            assert_eq!(sized(&out, dir.path()), expected, "{out}");
+        }
     }
 
     #[test]

@@ -839,7 +839,7 @@ fn generate_updates_a_lock_that_an_interrupted_run_left_behind() {
         assert_eq!(code == 1i32, stale, "{lock}{out}{err}");
         assert_eq!(
             err.contains(
-                "Cargo.lock is out of step with the Cargo workspace members; run dx generate --apply"
+                "Cargo.lock is out of step with the Cargo manifests; run dx generate --apply"
             ),
             stale,
             "{lock}{err}"

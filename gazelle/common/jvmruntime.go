@@ -190,3 +190,22 @@ func noticeRuntimeLabels(args language.GenerateArgs, r, old *rule.Rule, labels [
 		r.Kind(), r.Name(), buildFile, strings.Join(added, ", "), runtimeBundle, testRuntimeBundle,
 	)})
 }
+
+var jvmLibraryKinds = []string{JavaLibraryKind, "java_test", "kotlin_library", "kotlin_test", "scala_library", "scala_test"}
+
+func generatedRuntimeDeps(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
+	list, literal := value.(*build.ListExpr)
+	if !literal {
+		return false
+	}
+	runner := r.AttrString(runnerAttr)
+	external := strings.HasSuffix(r.Kind(), "_test") && (runner == sbtRunnerName || runner == junitPlatform)
+	known := UnionStrings(runtimeLabels(args.Config, args.Rel, false), runtimeLabels(args.Config, args.Rel, true))
+	return !slices.ContainsFunc(list.List, func(item build.Expr) bool {
+		written, text := item.(*build.StringExpr)
+		if !text || rule.ShouldKeep(item) {
+			return true
+		}
+		return !slices.Contains(known, written.Value) && !(external && strings.HasPrefix(written.Value, "@maven//")) && !strings.HasSuffix(written.Value, ":"+ResourceFiles)
+	})
+}

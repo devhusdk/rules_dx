@@ -76,6 +76,7 @@ func newLang() *goLang {
 		Places:         func(name string) bool { return common.HasExt(name, SupportedExts) && !ignoredByGo(name) },
 		IsStdLib:       IsStdLib,
 		External:       "go",
+		Derives:        func(c *config.Config, dep label.Label) bool { return common.ImportedRepo(c, dep.Repo) },
 		UnresolvedHint: "add a go_library with that importpath, require its module directly in " + goManifestFile + ", or an exact # gazelle:resolve mapping",
 		Generate:       generateRules,
 	})}

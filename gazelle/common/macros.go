@@ -1,7 +1,6 @@
 package common
 
 import (
-	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -99,8 +98,11 @@ func (m starlarkReader) external(from label.Label) bool {
 func (m starlarkReader) load(from label.Label) *starlarkFile {
 	rel := path.Join(from.Pkg, from.Name)
 	return Cached(m.args.Config, "starlark", rel, func() *starlarkFile {
-		content, err := os.ReadFile(absPath(m.args.Config, rel))
+		content, err := ReadOptional(absPath(m.args.Config, rel))
 		if err != nil {
+			ReportUnread("starlark", from.Pkg, from.Name, err)
+		}
+		if content == nil {
 			return nil
 		}
 		file, err := build.ParseBzl(rel, content)

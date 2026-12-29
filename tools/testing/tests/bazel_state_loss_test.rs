@@ -78,10 +78,11 @@ mod tests {
         assert_eq!(code, 0, "{output}");
         let finding = restart(&events).unwrap_or_else(|| panic!("no {RULE} finding:\n{output}"));
         assert_eq!(finding["severity"], "warning", "{output}");
-        let message = finding["message"].as_str().expect("message");
-        assert!(message.starts_with("`bazel "), "{message}");
-        assert!(message.contains("only in old server: "), "{message}");
-        assert!(message.contains("-Ddx.state_loss=1"), "{message}");
+        assert_eq!(
+            finding["message"],
+            "`bazel build` restarted the Bazel server and lost its state: the startup options differ: --host_jvm_args",
+            "{output}"
+        );
         assert!(
             output.contains(&format!("dx: warning: {RULE}: ")),
             "{output}"

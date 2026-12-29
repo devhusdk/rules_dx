@@ -142,6 +142,19 @@ func TestImportsHonourPrefixes(t *testing.T) {
 	}
 }
 
+func TestResolveAddsACModuleByItsModuleName(t *testing.T) {
+	lang := NewLanguage()
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
+	module := rule.NewRule("lua_c_module", "fastsum")
+	module.SetAttr("module", "native.sum")
+	index.AddRule(&config.Config{}, module, &rule.File{Pkg: "native"})
+	index.Finish()
+	l, r := resolveImports(t, index, []string{"native.sum"})
+	if l.Failed() || !reflect.DeepEqual(r.AttrStrings("deps"), []string{"//native:fastsum"}) {
+		t.Errorf("C module import: errors %v deps %v", l.Errors(), r.AttrStrings("deps"))
+	}
+}
+
 func resolveImports(t *testing.T, index *resolve.RuleIndex, names []string) (*luaLang, *rule.Rule) {
 	t.Helper()
 	lang := common.MustAs[*luaLang](NewLanguage())

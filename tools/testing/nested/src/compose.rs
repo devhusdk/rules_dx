@@ -264,15 +264,15 @@ mod tests {
 
     #[test]
     fn consumer_fixtures_move_the_root_labels_of_a_later_language() {
-        let build = "deps = [\"//:a\", \"//src:b\", \":c\", \"//visibility:public\", \"@r//x:y\"]\n";
+        let build =
+            "deps = [\"//:a\", \"//src:b\", \":c\", \"//visibility:public\", \"@r//x:y\"]\n";
         let moved = "deps = [\"//java:a\", \"//java/src:b\", \":c\", \"//visibility:public\", \"@r//x:y\"]\n";
         let snapshot = json!({
             "go/tests/consumer/BUILD.bazel": build,
             "java/tests/consumer/src/test/java/BUILD.bazel": build,
             "java/tests/consumer/Note.java": build,
         });
-        let files =
-            consumer_fixtures(&snapshot.to_string(), &["go", "java"]).expect("composes");
+        let files = consumer_fixtures(&snapshot.to_string(), &["go", "java"]).expect("composes");
         assert_eq!(files["BUILD.bazel"], build);
         assert_eq!(files["java/src/test/java/BUILD.bazel"], moved);
         assert_eq!(files["java/Note.java"], build);

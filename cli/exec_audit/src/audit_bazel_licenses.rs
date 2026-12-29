@@ -7,13 +7,15 @@ use dx_audit::license_detect::{LicenseDetector, LicenseFile};
 use dx_audit::locks::{BazelInput, BazelSource};
 use dx_error::DxError;
 use dx_plan::plan;
-use dx_plan::resolve::{QueryResult, QueryRunner, RepositoryOptionsQuery};
+use dx_plan::resolve::{QueryResult, QueryRunner, RepositoryOptionsQuery, quote_set};
 use serde_json::Value;
 
 const LICENSE_RULES: &str = "^_?license rule$";
 const LICENSE_PREFIXES: [&str; 4] = ["LICENSE", "LICENCE", "COPYING", "UNLICENSE"];
 const FALLBACK_PREFIXES: [&str; 1] = ["COPYRIGHT"];
 const MAX_LICENSE_BYTES: u64 = 512 * 1024;
+const POLICY_FILE: &str = "license.toml";
+const DX_COMMAND_KIND: &str = "^_dx_subcommand rule$";
 const PARTIAL_QUERY: i32 = 3;
 const READMES: [&str; 2] = ["README.md", "README"];
 const UNSUFFIXED_MODULES: [&str; 1] = ["platforms"];
@@ -77,6 +79,63 @@ fn modules(inputs: &[BazelInput]) -> Vec<Module<'_>> {
             };
             Module { input, repository }
         })
+        .collect()
+}
+
+fn built_from(input: &BazelInput, repository: &str, repositories: &BTreeSet<String>) -> bool {
+    match input.source {
+        BazelSource::ArchiveOverride
+        | BazelSource::GitOverride
+        | BazelSource::LocalOverride
+        | BazelSource::Registry => repositories.contains(repository),
+        BazelSource::Extension | BazelSource::HttpArchive | BazelSource::RepoRule => {
+            let suffix = format!("+{}", input.name);
+            repositories.iter().any(|found| found.ends_with(&suffix))
+        }
+    }
+}
+
+pub(crate) fn in_target_deps(
+    inputs: &[BazelInput],
+    repositories: &BTreeSet<String>,
+) -> Vec<BazelInput> {
+    let module_names: BTreeMap<ModuleKey, String> = modules(inputs)
+        .into_iter()
+        .map(|module| {
+            let key = (module.input.name.clone(), module.input.version.clone());
+            (key, module.repository)
+        })
+        .collect();
+    let direct = |input: &BazelInput| {
+        let key = (input.name.clone(), input.version.clone());
+        let repository = module_names.get(&key).map_or("", String::as_str);
+        built_from(input, repository, repositories)
+    };
+    let variants: BTreeSet<_> = inputs
+        .iter()
+        .filter(|input| direct(input))
+        .filter_map(|input| input.variant.as_ref())
+        .collect();
+    inputs
+        .iter()
+        .filter(|input| {
+            direct(input)
+                || input
+                    .variant
+                    .as_ref()
+                    .is_some_and(|variant| variants.contains(variant))
+        })
+        .cloned()
+        .collect()
+}
+
+fn repositories_of(stdout: &[u8]) -> BTreeSet<String> {
+    String::from_utf8_lossy(stdout)
+        .lines()
+        .filter_map(|line| line.strip_prefix("@@"))
+        .filter_map(|label| label.split_once("//"))
+        .filter(|(repository, _)| !repository.is_empty())
+        .map(|(repository, _)| repository.to_owned())
         .collect()
 }
 
@@ -152,7 +211,10 @@ fn files_named(directory: &Path, prefixes: &[&str]) -> io::Result<Vec<PathBuf>> 
     for entry in fs::read_dir(directory)? {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().to_ascii_uppercase();
-        if prefixes.iter().any(|prefix| name.starts_with(prefix)) && entry.path().is_file() {
+        if prefixes.iter().any(|prefix| name.starts_with(prefix))
+            && !name.eq_ignore_ascii_case(POLICY_FILE)
+            && entry.path().is_file()
+        {
             found.push(entry.path());
         }
     }
@@ -211,6 +273,55 @@ fn license_texts(directory: &Path, input: &BazelInput) -> io::Result<ModuleTexts
 }
 
 impl ModuleSources<'_> {
+    pub(crate) fn target_dep_repositories(
+        &self,
+        workspace: &Path,
+        left_out: &[String],
+    ) -> Result<BTreeSet<String>, DxError> {
+        let every = "set(\"//...\")";
+        let commands = format!("kind(\"{DX_COMMAND_KIND}\", {every})");
+        let scope = if left_out.is_empty() {
+            format!("{every} except {commands}")
+        } else {
+            format!(
+                "{every} except {commands} except set({})",
+                quote_set(left_out)
+            )
+        };
+        let mut options = vec![
+            "--notool_deps".to_owned(),
+            "--consistent_labels".to_owned(),
+            "--output=label".to_owned(),
+        ];
+        if self.offline {
+            options.push("--repository_disable_download".to_owned());
+        }
+        let cquery = plan::bazel_argv(
+            "cquery",
+            &options,
+            &[],
+            &[],
+            &[format!("deps({scope})")],
+            self.startup,
+        )?;
+        let queries = RepositoryOptionsQuery::new(self.queries, self.bazel_options);
+        let result = queries
+            .run_query(&cquery, workspace)
+            .map_err(|error| DxError::infra(format!("bazel cquery: {error}")))?;
+        if result.code != Some(0) {
+            let stderr = String::from_utf8_lossy(&result.stderr);
+            let reason = stderr
+                .lines()
+                .find(|line| line.starts_with("ERROR:"))
+                .or_else(|| stderr.lines().last())
+                .unwrap_or("no output");
+            return Err(DxError::failure(format!(
+                "cannot tell which Bazel modules your targets depend on, bazel cquery failed: {reason}"
+            )));
+        }
+        Ok(repositories_of(&result.stdout))
+    }
+
     pub(crate) fn licenses(
         &self,
         workspace: &Path,

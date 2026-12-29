@@ -1,12 +1,6 @@
-use core::time::Duration;
 use std::env;
 use std::io::{self, Write as _};
-use std::path::Path;
-use std::process::{Command, ExitCode};
-
-use dx_process_core::capture::{run_checked, run_git};
-
-const QUERY_TIMEOUT: Duration = Duration::from_mins(30);
+use std::process::ExitCode;
 
 fn main() -> ExitCode {
     match run() {
@@ -26,15 +20,7 @@ fn run() -> Result<(), String> {
     let base = env::args()
         .nth(1)
         .unwrap_or_else(|| "origin/main".to_owned());
-    let (present, deleted): (Vec<String>, Vec<String>) = changed_files(&base)?
-        .into_iter()
-        .partition(|path| Path::new(path).symlink_metadata().is_ok());
-    let query = run_checked(
-        Command::new("bazel").args(affected_tests::QUERY),
-        QUERY_TIMEOUT,
-    )
-    .map_err(|error| error.to_string())?;
-    let affected = affected_tests::select(&query.stdout_text(), &present, &deleted)?;
+    let (affected, changed) = affected_tests::since(&base)?;
     let mut stdout = io::stdout().lock();
     for test in &affected.tests {
         writeln!(stdout, "{test}").map_err(|error| format!("write the tests: {error}"))?;
@@ -48,36 +34,8 @@ fn run() -> Result<(), String> {
     }
     drop(writeln!(
         stderr,
-        "dx-ci: {} tests use the {} files changed since {base}",
+        "dx-ci: {} tests use the {changed} files changed since {base}",
         affected.tests.len(),
-        present.len().saturating_add(deleted.len())
     ));
     Ok(())
-}
-
-fn changed_files(base: &str) -> Result<Vec<String>, String> {
-    let merge_base = git(&["merge-base", base, "HEAD"])?;
-    let mut files = lines(&git(&[
-        "diff",
-        "--name-only",
-        "--no-renames",
-        "-z",
-        merge_base.trim(),
-    ])?);
-    files.extend(lines(&git(&[
-        "ls-files",
-        "--others",
-        "--exclude-standard",
-        "-z",
-    ])?));
-    Ok(files)
-}
-
-fn git(args: &[&str]) -> Result<String, String> {
-    let stdout = run_git(Path::new("."), args).map_err(|error| error.to_string())?;
-    String::from_utf8(stdout).map_err(|error| format!("git {}: {error}", args.join(" ")))
-}
-
-fn lines(text: &str) -> Vec<String> {
-    text.split_terminator('\0').map(str::to_owned).collect()
 }

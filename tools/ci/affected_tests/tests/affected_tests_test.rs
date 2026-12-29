@@ -109,13 +109,40 @@ mod tests {
             }
         }
 
-        fn run(&self, base: &str, query_exit: i32) -> Output {
+        fn bazel(&self, graph: &str, query_exit: i32) -> PathBuf {
             let tools = self.sandbox.path().join("tools");
-            let _bazel =
-                dx_testing::sidecar_named(&tools, "bazel", GRAPH, "loading failed", query_exit);
-            let mut command = Command::new(dx_testing::env_file("DX_AFFECTED_TESTS_BIN"));
+            dx_testing::sidecar_named(&tools, "bazel", graph, "loading failed", query_exit)
+        }
+
+        fn run(&self, base: &str) -> Output {
+            self.binary("DX_AFFECTED_TESTS_BIN", &[base])
+        }
+
+        fn git(&self, args: &[&str]) -> String {
+            dx_test_git::git_ok(&self.root, self.sandbox.path(), args)
+        }
+
+        fn published(&self) -> (PathBuf, PathBuf) {
+            let origin = self.sandbox.path().join("origin.git");
+            let shown = origin.to_str().expect("utf-8 path");
+            let _named = self.git(&["config", "user.name", "test"]);
+            let _addressed = self.git(&["config", "user.email", "test@example.invalid"]);
+            let _made = self.git(&["init", "-q", "--bare", shown]);
+            let _added = self.git(&["remote", "add", "origin", shown]);
+            let _main = self.git(&["push", "-q", "origin", "main"]);
+            let _switched = self.git(&["switch", "-q", "-c", "work"]);
+            write_file(&self.root, "lib/src/a.txt", "new\n");
+            self.commit();
+            let tools = self.sandbox.path().join("tools");
+            (origin, dx_testing::sidecar_named(&tools, "gh", "", "", 0))
+        }
+
+        fn binary(&self, name: &str, args: &[&str]) -> Output {
+            let tools = self.sandbox.path().join("tools");
+            let mut command = Command::new(dx_testing::env_file(name));
             let _configured = command
-                .arg(base)
+                .args(args)
+                .env("TMPDIR", self.sandbox.path())
                 .current_dir(Path::new(self.sandbox.path()))
                 .env("BUILD_WORKSPACE_DIRECTORY", &self.root)
                 .env("PATH", dx_test_git::path_with_git([tools]));
@@ -135,7 +162,8 @@ mod tests {
         write_file(&repo.root, "lib/src/a.txt", "new\n");
         repo.commit();
         write_file(&repo.root, "lib/tree/new.txt", "\n");
-        let done = repo.run("main", 0);
+        let _bazel = repo.bazel(GRAPH, 0);
+        let done = repo.run("main");
         let stderr = String::from_utf8_lossy(&done.stderr);
         assert!(done.status.success(), "{stderr}");
         assert_eq!(
@@ -147,10 +175,100 @@ mod tests {
 
     #[test]
     fn fails_when_the_query_fails() {
-        let done = Repo::new().run("main", 7);
+        let repo = Repo::new();
+        let _bazel = repo.bazel(GRAPH, 7);
+        let done = repo.run("main");
         let stderr = String::from_utf8_lossy(&done.stderr);
         assert!(!done.status.success(), "{stderr}");
         assert!(done.stdout.is_empty(), "{:?}", done.stdout);
         assert!(stderr.contains("loading failed"), "{stderr}");
+    }
+
+    #[test]
+    fn follows_the_external_repositories_that_build_from_this_one() {
+        let repo = Repo::new();
+        write_file(&repo.root, "lib/src/a.txt", "new\n");
+        let first = format!(
+            "{GRAPH}{}\n",
+            r#"{"type":"RULE","rule":{"name":"//app:outer_test","ruleInput":["@dx_gazelle//:gazelle","@dx_crates//:serde"],"test":true}}"#
+        );
+        let bazel = repo.bazel(&first, 0);
+        for (call, reply) in [
+            r#"{"type":"RULE","rule":{"name":"@dx_gazelle//:gazelle","ruleInput":["@dx_gazelle//:binary"]}}"#,
+            r#"{"type":"RULE","rule":{"name":"@dx_gazelle//:binary","ruleInput":["//lib:make"],"test":true}}"#,
+        ]
+        .iter()
+        .enumerate()
+        {
+            dx_testing::sidecar_reply(
+                &bazel,
+                &format!("query.{}", call + 1),
+                &format!("{reply}\n"),
+                "",
+                0,
+            );
+        }
+        let done = repo.run("main");
+        let stderr = String::from_utf8_lossy(&done.stderr);
+        assert!(done.status.success(), "{stderr}");
+        assert_eq!(
+            String::from_utf8_lossy(&done.stdout),
+            "//:user_test\n//app:outer_test\n//lib:made_test\n"
+        );
+        let asked = std::fs::read_to_string(bazel.with_extension("args")).expect("arguments");
+        assert!(!asked.contains("@dx_crates"), "{asked}");
+    }
+
+    #[test]
+    fn land_merges_the_commit_it_tested_with_main() {
+        let repo = Repo::new();
+        let (_origin, gh) = repo.published();
+        let bazel = repo.bazel(GRAPH, 0);
+        let done = repo.binary("DX_LAND_BIN", &["7"]);
+        let stderr = String::from_utf8_lossy(&done.stderr);
+        assert!(done.status.success(), "{stderr}");
+        let head = repo.git(&["rev-parse", "HEAD"]);
+        assert_eq!(repo.git(&["rev-parse", "origin/work"]), head);
+        let merge = std::fs::read_to_string(gh.with_extension("args")).expect("gh arguments");
+        assert!(merge.contains("pulls/7/merge\n"), "{merge}");
+        assert!(merge.contains(&format!("sha={}", head.trim())), "{merge}");
+        let calls = std::fs::read_to_string(bazel.with_extension("calls")).expect("calls");
+        assert_eq!(calls, "query\ntest\nrun\n");
+    }
+
+    #[test]
+    fn land_merges_nothing_when_a_step_fails() {
+        for step in ["test", "run"] {
+            let repo = Repo::new();
+            let (_origin, gh) = repo.published();
+            let bazel = repo.bazel(GRAPH, 0);
+            dx_testing::sidecar_reply(&bazel, step, "", "failed", 3);
+            let done = repo.binary("DX_LAND_BIN", &["7"]);
+            assert!(!done.status.success(), "{step}");
+            assert!(!gh.with_extension("calls").exists(), "{step}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn land_tests_again_when_main_moves_under_it() {
+        let repo = Repo::new();
+        let (origin, _gh) = repo.published();
+        let _branch = repo.git(&["switch", "-q", "-c", "other", "main"]);
+        write_file(&repo.root, "rules/defs.bzl", "moved\n");
+        repo.commit();
+        let _next = repo.git(&["push", "-q", "origin", "other:next"]);
+        let _back = repo.git(&["switch", "-q", "work"]);
+        let hooks = origin.join("hooks");
+        std::fs::create_dir_all(&hooks).expect("hooks");
+        let _hook = dx_testing::stub_tool(&hooks, "post-receive");
+        let bazel = repo.bazel(GRAPH, 0);
+        let done = repo.binary("DX_LAND_BIN", &["7"]);
+        let stderr = String::from_utf8_lossy(&done.stderr);
+        assert!(done.status.success(), "{stderr}");
+        let calls = std::fs::read_to_string(bazel.with_extension("calls")).expect("calls");
+        assert_eq!(calls, "query\ntest\nrun\nquery\ntest\nrun\n");
+        assert!(repo.root.join("rules/defs.bzl").exists());
+        let _merged = repo.git(&["merge-base", "--is-ancestor", "origin/main", "HEAD"]);
     }
 }

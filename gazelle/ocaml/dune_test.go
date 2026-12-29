@@ -75,12 +75,12 @@ func TestDuneFileDecidesTheTargets(t *testing.T) {
 		{"copy from elsewhere", library + "(rule (copy ../cart.ml basket.ml))", []string{"main.ml"}, targets{"main": "ocaml_module main.ml"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			content := map[string]string{"pkg/dune": tc.dune}
+			content := map[string]string{"test/dune": tc.dune}
 			for _, file := range tc.files {
-				content["pkg/"+file] = "let x = 1\n"
+				content["test/"+file] = "let x = 1\n"
 			}
 			lang := NewLanguage()
-			res := fixture.GenerateAt(t, lang, "pkg", content, append(slices.Clone(tc.files), "dune"))
+			res := fixture.GenerateAt(t, lang, "test", content, append(slices.Clone(tc.files), "dune"))
 			fixture.WantRefusals(t, lang, nil)
 			got := make(targets)
 			for _, r := range res.Gen {
@@ -114,7 +114,7 @@ func TestWrittenTargetsStayBesideADuneFile(t *testing.T) {
 	const dune = `(executable (name shop) (modules shop))
 (rule (target impl.ml) (action (copy impl.new.ml %{target})))
 (library (name lib) (modules impl))`
-	fixture.Rerun(t, NewLanguage, `ocaml_module(name = "shop", src = "shop.ml")
+	fixture.RerunAt(t, NewLanguage, "test/demo", `ocaml_module(name = "shop", src = "shop.ml")
 ocaml_module(name = "tool", src = "tool.ml")
 ocaml_test(name = "tool_test", main = "tool_test.ml")
 ocaml_module(name = "impl", src = "impl.old.ml")

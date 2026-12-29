@@ -710,8 +710,11 @@ your container runtime.
 
 - `binary`: required. A Rust, Go, C++ or Zig binary, or the app a language base
   runs.
-- `base`: from [Base images](#base-images). Without it, `static` when the binary
-  starts there, else `cc`.
+- `extra_binaries`: further Rust, Go, C++ or Zig binaries, in any mix of
+  languages. Each goes to `/app/<name>`, next to `binary`. Only `binary` is the
+  entrypoint. No two may share a target name.
+- `base`: from [Base images](#base-images). Without it, `static` when every
+  binary starts there, else `cc`.
 - `platforms`: default `["linux_x86_64"]`. Also `linux_arm64` and the `_musl`
   variants. One of each architecture makes an image index.
 - `main`: the file a `python`, `node` or `dotnet` base runs. Default: the
@@ -722,7 +725,7 @@ your container runtime.
 - `structure_tests`: container-structure-test configs that `dx typecheck` runs.
 - `tags`, `visibility`, `testonly`.
 
-The binary and its runfiles go under `/app`. Name the musl platforms to link a
+The binaries and their runfiles go under `/app`. Name the musl platforms to link a
 Rust binary statically and use the `static` base.
 
 The macro also makes `<name>_binary` and the checks `<image>.format`, `.lint`

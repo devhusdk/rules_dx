@@ -1,7 +1,7 @@
 load("@rules_dx//core:defs.bzl", "shell_binary", "shell_library", "starlark_library")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing:script_shell.bzl", "SCRIPT_SHELL_DATA", "SCRIPT_SHELL_ENV")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/testing:script_shell.bzl", "SCRIPT_SHELL_DATA", "SCRIPT_SHELL_ENV")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)

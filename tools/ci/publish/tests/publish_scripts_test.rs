@@ -1004,13 +1004,12 @@ mod tests {
     }
 
     fn platforms(name: &str) -> Harness {
-        let harness = Harness::new(name)
+        Harness::new(name)
             .file(
                 "platforms/platforms.json",
                 r#"{"platforms":{"linux_x86_64":{"host":true},"wasm32":{},"macos_arm64":{"host":true},"windows_x86_64":{"host":true}}}"#,
             )
-            .file("bin/keep", "");
-        harness
+            .file("bin/keep", "")
     }
 
     #[test]

@@ -160,10 +160,7 @@ mod tests {
         }
         dx_test_scratch::write_file(harness.work(), "root/keep", "");
         let packed = dx_testing::script_command(&harness.work().join("bin"))
-            .args([
-                "-c",
-                "tar -czf root/dx-mbake-linux-x86_64.tar.gz -C tree .",
-            ])
+            .args(["-c", "tar -czf root/dx-mbake-linux-x86_64.tar.gz -C tree ."])
             .current_dir(harness.work())
             .run_output()
             .expect("run tar");

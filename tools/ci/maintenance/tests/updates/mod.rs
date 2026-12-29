@@ -337,12 +337,20 @@ fn a_patch_outside_the_files_of_an_update_is_refused_and_the_others_are_publishe
         drop(git_ok(root, sandbox, &["config", "core.symlinks", "false"]));
         let blob = git_ok(root, sandbox, &["hash-object", "-w", "pins.json"]);
         let entry = format!("120000,{},pins.json", blob.trim());
-        drop(git_ok(root, sandbox, &["update-index", "--cacheinfo", &entry]));
+        drop(git_ok(
+            root,
+            sandbox,
+            &["update-index", "--cacheinfo", &entry],
+        ));
     };
     let executable = |root: &Path| {
         let sandbox = root.parent().expect("the clone has a parent");
         drop(git_ok(root, sandbox, &["config", "core.filemode", "false"]));
-        drop(git_ok(root, sandbox, &["update-index", "--chmod=+x", "pins.json"]));
+        drop(git_ok(
+            root,
+            sandbox,
+            &["update-index", "--chmod=+x", "pins.json"],
+        ));
     };
     let nested_module = write("app/MODULE.bazel");
     let unowned_manifest = write("powershell/Other.requirements.psd1");

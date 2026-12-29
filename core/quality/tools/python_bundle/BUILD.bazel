@@ -78,13 +78,13 @@ _REQUIREMENTS = {
         name = "native_wheels_test_" + platform,
         srcs = ["tests/test_native_wheels.py"],
         data = [
-            "//python:interpreter",
-            "//python:interpreter_files",
+            "//python:tool_interpreter",
+            "//python:tool_interpreter_files",
             bundle,
         ],
         env = {
             "BUNDLE": "$(rootpath {})".format(bundle),
-            "INTERPRETER": "$(rootpath //python:interpreter)",
+            "INTERPRETER": "$(rootpath //python:tool_interpreter)",
         },
         main = "tests/test_native_wheels.py",
         runner = "plain",

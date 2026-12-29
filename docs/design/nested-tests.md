@@ -18,7 +18,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 
 ## Environment
 
-- The test sets `PATH=/dx_no_path` and inherits no host variable.
+- The test sets `PATH=/dx_no_path` and inherits two host variables, `NODE_EXTRA_CA_CERTS` and `SSL_CERT_FILE`, so pnpm and uv trust the registry certificates behind a TLS proxy.
 - `HOME` and every workspace are under `TEST_TMPDIR`. With a shared root on Linux and macOS, the output user root is `<shared>/out/<hash>`. Otherwise it is under `TEST_TMPDIR`.
 - The nested Bazel reads the rc file that the harness writes and `remote.bazelrc` in the shared root. It reads no home, system or workspace rc, but takes the `javax.net.ssl` flags of `/etc/bazel.bazelrc`.
 - Nested actions run with `--spawn_strategy=local`. The test sandbox is the boundary.

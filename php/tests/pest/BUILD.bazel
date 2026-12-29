@@ -1,0 +1,71 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//php:defs.bzl", "php_library", "php_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test", "dx_coverage_test")
+
+package(default_testonly = True)
+
+php_library(
+    name = "sum",
+    testonly = True,
+    srcs = ["src/Sum.php"],
+)
+
+php_library(
+    name = "helpers",
+    testonly = True,
+    srcs = ["tests/Pest.php"],
+)
+
+php_test(
+    name = "sum_test",
+    size = "small",
+    srcs = ["tests/SumTest.php"],
+    deps = [
+        ":helpers",
+        ":sum",
+        "@php_fixture_pest//pestphp/pest",
+    ],
+)
+
+php_test(
+    name = "filtered_test",
+    size = "small",
+    srcs = ["tests/Unit/MixedTest.php"],
+    env = {"TESTBRIDGE_TEST_ONLY": "holds"},
+    deps = [
+        ":helpers",
+        "@php_fixture_pest//pestphp/pest",
+    ],
+)
+
+php_test(
+    name = "mixed_subject_test",
+    testonly = True,
+    srcs = ["tests/Unit/MixedTest.php"],
+    tags = ["manual"],
+    deps = [
+        ":helpers",
+        "@php_fixture_pest//pestphp/pest",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "mixed_fails_test",
+    cases = {
+        "Tests.Unit.MixedTest#breaks": "failure",
+        "Tests.Unit.MixedTest#holds": "passed",
+    },
+    subject = ":mixed_subject_test",
+    text = "Failed asserting that 2 is identical to 3.",
+)
+
+dx_coverage_test(
+    name = "coverage_test",
+    covered_source = "src/Sum.php",
+    subject = ":sum_test",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

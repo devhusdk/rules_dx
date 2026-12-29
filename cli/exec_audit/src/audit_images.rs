@@ -335,6 +335,7 @@ fn report_image(
     for found in findings {
         result.candidates.push(VulnCandidate {
             advisory: found.id.clone(),
+            aliases: Vec::new(),
             package: found.package.clone(),
             target: ExceptionTarget::Path(label.to_owned()),
             lock_set: IMAGE_SET.to_owned(),

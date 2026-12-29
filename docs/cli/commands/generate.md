@@ -291,6 +291,7 @@ Each main (C# `Main` or top-level statements; F# `[<EntryPoint>]` or top-level c
 ### Other languages
 
 - **Go.** New files join the `go_library` or `<directory>_test` of the folder. Folders with several packages, `import "C"` or only tests work only when your targets list every file.
+- **Fortran.** Each folder gets a library. Folders under a `src` folder that use each other's modules in a circle become one library there.
 - **Shell.** Scripts with a `bash` or `sh` shebang get a `shell_binary` (`<file>_bin`) or `shell_test` (`*_test.sh`). Every `*.bats` file gets a `shell_test`. Others stay in `shell_files`.
 - **Haskell.** `main` modules get `haskell_binary`. `test-suite` `main-is` files and `*Spec.hs`, `*Test.hs` or `*Tests.hs` files with a `main` get `haskell_test`; without a `main`, import them from a test. `ghcopts` follow your `.cabal` file.
 - **Ruby.** A file comparing `__FILE__` with `$0` gets a binary, `*_spec.rb` a `ruby_test` (needs the `rspec` gem).

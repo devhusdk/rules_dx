@@ -162,6 +162,7 @@ fn nuget_range_advisories_report_findings() {
     let packages = vec![LockedPackage::new("nuget", "Newtonsoft.Json", "13.0.1")];
     let advisories = vec![
         Advisory {
+            aliases: Vec::new(),
             fixed: vec!["13.0.2".to_owned()],
             severity: "high".to_owned(),
             ..advisory(
@@ -172,6 +173,7 @@ fn nuget_range_advisories_report_findings() {
             )
         },
         Advisory {
+            aliases: Vec::new(),
             severity: "high".to_owned(),
             ..advisory(
                 "nuget",
@@ -194,6 +196,7 @@ fn nuget_package(name: &str) -> LockedPackage {
 
 fn nuget_advisory(package: &str) -> Advisory {
     Advisory {
+        aliases: Vec::new(),
         severity: "high".to_owned(),
         ..advisory("nuget", "GHSA-nuget-case", package, "(,13.0.1)")
     }
@@ -262,6 +265,7 @@ fn nuget_exceptions_match_case_insensitively_without_widening() {
 fn a_nuget_advisory_never_matches_a_powershell_module_of_the_same_name_and_version() {
     let module = LockedPackage::new("powershell", "ExampleModule", "1.2.3");
     let advisory = Advisory {
+        aliases: Vec::new(),
         fixed: vec!["2.0.0".to_owned()],
         severity: "high".to_owned(),
         ..advisory(

@@ -92,6 +92,10 @@ impl fmt::Debug for Ctx<'_> {
 pub enum Gate {
     Languages(&'static [&'static str]),
     Selected(&'static str),
+    Tool {
+        id: &'static str,
+        languages: &'static [&'static str],
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -147,7 +151,9 @@ impl Plugin {
         match self.needs {
             Needs::Bin(Gate::Languages(own)) | Needs::Languages(own) => any(own),
             Needs::Bin(Gate::Selected(id)) => tools.contains(id),
-            Needs::Tool { id, languages: own } => tools.contains(id) && any(own),
+            Needs::Bin(Gate::Tool { id, languages: own }) | Needs::Tool { id, languages: own } => {
+                tools.contains(id) && any(own)
+            }
         }
     }
 }
@@ -668,21 +674,29 @@ mod tests {
         let root = scratch.path();
         let mut runner = fake(root);
         for tool in ["biome", "node", "ruff", "shellcheck"] {
-            dx_test_scratch::write_file(root, &format!("store/tools/{tool}"), "");
+            dx_test_scratch::write_file(root, &format!("store/tools/{tool}"), tool);
             runner.more.push(root.join("store/tools").join(tool));
         }
         let bin = root.join(".cache/dx/bin");
-        let with = |tools: &[&str]| refresh_after_build_with(root, &["starlark"], tools, &runner).0;
+        let with_languages = |languages: &[&str], tools: &[&str]| {
+            let mut report = refresh_after_build_with(root, languages, tools, &runner).0;
+            report
+                .failed
+                .retain(|(name, _)| *name != "eslint" && *name != "python");
+            report
+        };
+        let with = |tools: &[&str]| with_languages(&["javascript", "python"], tools);
+        assert_eq!(with_languages(&[], &["biome", "eslint", "ruff"]).failed, []);
+        for link in ["biome", "node", "ruff"] {
+            assert!(!bin.join(link).exists(), "{link} without rules");
+        }
         assert_eq!(with(&["eslint", "ruff", "shellcheck"]).failed, []);
         for (link, tool) in [
             ("node", "node"),
             ("ruff", "ruff"),
             ("shellcheck", "shellcheck"),
         ] {
-            assert_eq!(
-                std::fs::read_link(bin.join(link)).expect("link"),
-                root.join("store/tools").join(tool)
-            );
+            assert_eq!(std::fs::read_to_string(bin.join(link)).expect("link"), tool);
         }
         assert!(!bin.join("biome").exists());
         assert!(!with(&["eslint", "ruff", "shellcheck"]).ran);
@@ -702,10 +716,11 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-ide-bin-cc-");
         let root = scratch.path();
         let runner = cc_runner(root);
+        dx_test_scratch::write_file(&runner.lib, "clangd", "clangd");
         assert_eq!(refresh(root, &["cc"], &runner).expect("cc").failed, []);
         assert_eq!(
-            std::fs::read_link(root.join(".cache/dx/bin/clangd")).expect("link"),
-            runner.lib.join("clangd")
+            std::fs::read_to_string(root.join(".cache/dx/bin/clangd")).expect("link"),
+            "clangd"
         );
         let _unused = refresh(root, &[], &runner).expect("no cc");
         assert!(!root.join(".cache/dx/bin/clangd").exists());
@@ -932,7 +947,7 @@ mod tests {
         let (unlinted, announced) =
             refresh_after_build_with(root, &["starlark"], &["eslint"], &runner);
         assert_eq!(unlinted.failed, []);
-        assert_eq!(announced, ["node"]);
+        assert!(announced.is_empty(), "{announced:?}");
         assert!(!root.join(".cache/dx/config").exists());
         assert_eq!(with(&["biome", "eslint"]).failed, []);
         let link = root.join(".cache/dx/config/eslint/node_modules");

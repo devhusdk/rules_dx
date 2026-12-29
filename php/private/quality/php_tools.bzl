@@ -41,6 +41,7 @@ TOOLS = [
             files = [".phpcs.xml", "phpcs.xml", ".phpcs.xml.dist", "phpcs.xml.dist"],
             ext = "xml",
             references = ["phpcs"],
+            sets_layout = "php",
             refused = {"phpcs": "dx has only the sniffs of PHP_CodeSniffer and the ones that a rule of this file names"},
             ships_config = True,
         ),

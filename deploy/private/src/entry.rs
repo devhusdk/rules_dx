@@ -41,6 +41,16 @@ fn archive_with_args(argv: &[String]) -> i32 {
             Err(error) => crate::bin_cannot("archiver", "archive", dst, error),
         };
     }
+    if flag == Some("--hardlink-duplicates") {
+        let (Some(dst_arg), Some(src_arg), None) = (argv.get(2), argv.get(3), argv.get(4)) else {
+            return crate::bin_usage("archiver", "--hardlink-duplicates <out> <tar>");
+        };
+        let src = Path::new(src_arg);
+        return match crate::hardlink_tar_duplicates(src, Path::new(dst_arg)) {
+            Ok(()) => 0,
+            Err(error) => crate::bin_cannot("archiver", "archive", src, error),
+        };
+    }
     if flag == Some("--imports") {
         let Some((dst_arg, import_argv)) = rest.split_first().filter(|pair| !pair.1.is_empty())
         else {
@@ -281,9 +291,44 @@ mod tests {
                 &absent,
             ],
             vec!["archiver", &absent, "out"],
+            vec!["archiver", "--hardlink-duplicates", "out", &absent],
         ] {
             assert_eq!(archiver(&argv(&args)), 1, "{args:?}");
         }
+    }
+
+    #[test]
+    fn archiver_hardlinks_the_duplicates_of_a_tar() {
+        let dir = dx_test_scratch::tempdir("entry-hardlink");
+        let layer = dir.path().join("layer.tar");
+        let mut tar = dx_archive::TarWriter::new();
+        tar.add_file("lib.so.1", b"code", 0o755).expect("original");
+        tar.add_file("lib.so", b"code", 0o755).expect("copy");
+        fs::write(&layer, tar.finish_tar().expect("tar")).unwrap();
+        let out = dir.path().join("out.tar");
+        assert_eq!(
+            archiver(&argv(&[
+                "archiver",
+                "--hardlink-duplicates",
+                &text(&out),
+                &text(&layer)
+            ])),
+            0
+        );
+        let mut kinds = Vec::new();
+        dx_archive::visit_tar_entries(
+            fs::File::open(&out).unwrap(),
+            dx_archive::Limits::default(),
+            |entry, _| {
+                kinds.push(entry.kind);
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            kinds,
+            [dx_archive::EntryKind::File, dx_archive::EntryKind::HardLink]
+        );
     }
 
     #[test]
@@ -322,6 +367,7 @@ mod tests {
     fn incomplete_command_lines_print_the_usage() {
         for args in [
             vec!["archiver", "--members", "out"],
+            vec!["archiver", "--hardlink-duplicates", "out"],
             vec!["archiver", "--imports", "out"],
             vec!["archiver", "--oci-layout", "out", "linux/amd64", "ref"],
             vec!["archiver", "--image", "out", "linux/amd64"],

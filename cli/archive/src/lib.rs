@@ -1,5 +1,6 @@
 extern crate alloc;
 
+mod dedupe;
 #[cfg(test)]
 mod tests;
 mod write;
@@ -7,6 +8,7 @@ mod write;
 use alloc::borrow::Cow;
 use bzip2::read::MultiBzDecoder;
 use core::fmt::Display;
+pub use dedupe::hardlink_duplicates;
 use dx_os_sys_core::fs::{link_dir, link_file, set_file_executable};
 use dx_portable_name::member_name_error;
 use flate2::read::GzDecoder;

@@ -801,8 +801,15 @@ fn apply_builds_every_resolver_in_one_bazel_build() {
         })
         .collect();
     assert_eq!(resolver_builds.len(), 1, "{builds:?}\n{out}{err}");
-    let built = [&[dx_process::DOWNLOAD_TOPLEVEL_FLAG], resolvers.as_slice()].concat();
-    assert_eq!(*resolver_builds[0], bazel_argv("build", &[], &built));
+    let built = [
+        &[dx_process::DOWNLOAD_TOPLEVEL_FLAG, "--keep_going"],
+        resolvers.as_slice(),
+    ]
+    .concat();
+    assert_eq!(
+        without_bep_file(resolver_builds[0]),
+        bazel_argv("build", &[], &built)
+    );
     for resolver in resolvers {
         let launcher = launcher_of(resolver);
         let runs = builds
@@ -833,7 +840,14 @@ fn a_failed_batch_build_names_the_resolver_that_did_not_build() {
         .position(|argv| argv.ends_with(&resolvers.map(str::to_owned)))
         .expect("batch build");
     let mut harness = two_sets("apply-lock-batch-unbuilt");
-    harness.launch_codes = [vec![0i32; batch], vec![1i32, 0i32, 1i32, 0i32]].concat();
+    harness.launch_codes = [vec![0i32; batch], vec![1i32, 0i32]].concat();
+    harness.raw_bep = Some(vec![
+        serde_json::json!({
+            "id": {"targetCompleted": {"label": built}},
+            "completed": {"success": true},
+        })
+        .to_string(),
+    ]);
     let (code, out, err) = harness.run(&["generate", "--apply"]);
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
@@ -842,12 +856,8 @@ fn a_failed_batch_build_names_the_resolver_that_did_not_build() {
             "lock of web not written: {broken} did not build: bazel exited 1"
         )]
     );
-    let builds = harness.build_argv.borrow();
-    assert!(
-        builds
-            .iter()
-            .any(|argv| argv.last().map(String::as_str) == Some(built))
-    );
+    assert_eq!(harness.resolver_runs(built).len(), 1, "{out}{err}");
+    assert!(harness.resolver_runs(broken).is_empty(), "{out}{err}");
 }
 
 #[test]

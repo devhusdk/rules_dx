@@ -11,6 +11,7 @@ use dx_bep::TestEvents;
 use dx_error::code::ErrorCode;
 use dx_lcov::{CellAccount, LcovFiles};
 use dx_output::OutputMode;
+use dx_output::TestCase;
 use dx_output::TestOutcome;
 use dx_plan::plan::WorkflowVerb;
 use dx_plan::reports;
@@ -743,6 +744,38 @@ fn a_python_warning_that_failed_a_test_is_told_apart() {
         assert!(
             !super::failed_on_python_warning(&[outcome(log, true)]),
             "{log}"
+        );
+    }
+}
+
+#[test]
+fn a_failed_test_that_reads_the_source_tree_is_told_apart() {
+    let scratch = dx_test_scratch::tempdir("source-tree");
+    let root = scratch.path();
+    dx_test_scratch::write_file(root, "app/ReadsTest.java", "Path.of(\"src/main\")");
+    dx_test_scratch::write_file(root, "app/LoadsTest.kt", "getResource(\"/a\")");
+    let outcome = |target: &str, class: &str, result: &str| TestOutcome {
+        target: target.to_owned(),
+        cases: vec![TestCase {
+            classname: Some(class.to_owned()),
+            outcome: result.to_owned(),
+            ..TestCase::default()
+        }],
+        ..TestOutcome::default()
+    };
+    for (target, class, result, expected) in [
+        ("//app:t", "org.app.ReadsTest", "failed", true),
+        ("@@//app:t", "org.app.ReadsTest$Inner", "error", true),
+        ("//app:t", "org.app.ReadsTest", "passed", false),
+        ("//app:t", "org.app.LoadsTest", "failed", false),
+        ("//app:t", "org.app.Missing", "failed", false),
+        ("@@other//app:t", "org.app.ReadsTest", "failed", false),
+    ] {
+        let next = super::failure_next(root, &[outcome(target, class, result)]).expect("read");
+        assert_eq!(
+            next.is_some_and(|next| next.contains("`app/ReadsTest.java`")),
+            expected,
+            "{target} {class} {result}"
         );
     }
 }

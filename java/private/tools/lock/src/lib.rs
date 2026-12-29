@@ -840,6 +840,14 @@ pub fn run_process(args: &[String]) -> i32 {
             return 2;
         }
     };
+    let java = match dx_lock::real_path(&tools.java) {
+        Ok(java) => java,
+        Err(error) => {
+            writeln!(io::stderr().lock(), "java_lock: {error}").unwrap_or_default();
+            return 1;
+        }
+    };
+    let tools = Tools { java, ..tools };
     let Some(hub) = dx_families::hub("maven") else {
         return dx_lock::missing_hub("maven");
     };

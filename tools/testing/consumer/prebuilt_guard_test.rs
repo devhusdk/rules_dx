@@ -1,4 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::any::Any;
 use core::panic::AssertUnwindSafe;
 use dx_nested_core::Case;
 use dx_nested_core::compose::Composed;
@@ -16,6 +17,7 @@ use serde_json::Value;
 use std::env::consts::ARCH;
 use std::env::consts::OS;
 use std::fs;
+use std::io::{self, Write as _};
 use std::panic;
 use std::path::Path;
 use std::path::PathBuf;
@@ -46,17 +48,24 @@ const FOREIGN_EXTENSION: &str = r#"def _planted_repo_impl(ctx):
 
 _planted_repo = repository_rule(implementation = _planted_repo_impl)
 
-def _planted_impl(ctx):
+def _buildozer_binary_impl(ctx):
     ctx.path(Label("@@rules_go+//go:def.bzl"))
-    _planted_repo(name = "planted")
+    _planted_repo(name = "buildozer_binary")
     return ctx.extension_metadata(reproducible = True)
 
-planted = module_extension(implementation = _planted_impl)
+buildozer_binary = module_extension(implementation = _buildozer_binary_impl)
 "#;
 
+// Why: `bazel_tools` uses this extension, so no workspace is without it and Bazel never drops its result as unused.
 const FOREIGN_EXTENSION_USE: &str = r#"
-planted = use_extension("//planted:planted.bzl", "planted")
-use_repo(planted, "planted")
+bazel_dep(name = "buildozer")
+local_path_override(
+    module_name = "buildozer",
+    path = "buildozer",
+)
+
+buildozer_binary = use_extension("@buildozer//:buildozer_binary.bzl", "buildozer_binary")
+use_repo(buildozer_binary, "buildozer_binary")
 "#;
 
 const GENERATED_DEPS: &[&str] = &[
@@ -502,36 +511,46 @@ pub fn builds_fetch_no_on_demand_repo(var: &str) {
 
 #[inline]
 pub fn consumers_fetch_no_foreign_repo(var: &str) {
-    assert_eq!(foreign_fetches(var, |_| {}).reports, Vec::<String>::new());
+    let Checked { failed, .. } = foreign_fetches(var, |_| {});
+    let langs: Vec<&str> = failed.keys().map(String::as_str).collect();
+    assert!(
+        langs.is_empty(),
+        "these consumers failed, with their reports above: {}",
+        langs.join(", ")
+    );
 }
 
 #[inline]
 pub fn a_fetch_of_an_earlier_consumer_is_still_foreign(var: &str) {
-    let Checked { reports, servers } = foreign_fetches(var, |case| {
+    let Checked { failed, servers } = foreign_fetches(var, |case| {
         let module = dx_testing::read(&case.root().join("MODULE.bazel"));
         case.write("MODULE.bazel", &format!("{module}{FOREIGN_EXTENSION_USE}"));
-        case.write("planted/planted.bzl", FOREIGN_EXTENSION);
+        case.write("buildozer/MODULE.bazel", "module(name = \"buildozer\")\n");
+        case.write("buildozer/BUILD.bazel", "");
+        case.write("buildozer/buildozer_binary.bzl", FOREIGN_EXTENSION);
         case.write(
             "planted/BUILD.bazel",
-            "load(\"@planted//:defs.bzl\", \"PLANTED\")\n",
+            "load(\"@buildozer_binary//:defs.bzl\", \"PLANTED\")\n",
         );
     });
     assert_eq!(servers.len(), 1, "one server checks every consumer");
-    let [report] = reports.as_slice() else {
-        panic!("only the capnproto consumer fetches a foreign repo, not {reports:#?}");
-    };
-    assert!(report.starts_with("capnproto consumer:\n"), "{report}");
+    assert_eq!(
+        failed.keys().collect::<Vec<_>>(),
+        ["capnproto"],
+        "only the capnproto consumer fetches a foreign repo"
+    );
     assert!(
-        report
-            .lines()
-            .any(|line| line == "fetches @@rules_go+, which go owns"),
-        "{report}"
+        failed["capnproto"]
+            .iter()
+            .any(|problem| problem == "fetches @@rules_go+, which go owns"),
+        "{}",
+        failed["capnproto"].join("\n")
     );
 }
 
 #[derive(Default)]
 struct Checked {
-    reports: Vec<String>,
+    failed: BTreeMap<String, Vec<String>>,
     servers: BTreeSet<u32>,
 }
 
@@ -552,14 +571,28 @@ fn foreign_fetches(var: &str, prepare: impl Fn(&Case)) -> Checked {
             (foreign_repos(&guarded), guarded.case.servers())
         }));
         let (problems, servers) =
-            checked.unwrap_or_else(|_| (vec!["panicked, see above".to_owned()], Vec::new()));
+            checked.unwrap_or_else(|payload| (vec![panic_text(payload.as_ref())], Vec::new()));
         done.servers.extend(servers);
+        let outcome = if problems.is_empty() {
+            "ok".to_owned()
+        } else {
+            format!("failed\n{}", problems.join("\n"))
+        };
+        // Why: libtest drops the output it captures when the test times out, and it does not capture this handle.
+        drop(writeln!(io::stderr().lock(), "{langs} consumer: {outcome}"));
         if !problems.is_empty() {
-            done.reports
-                .push(format!("{langs} consumer:\n{}", problems.join("\n")));
+            let _previous = done.failed.insert(langs, problems);
         }
     }
     done
+}
+
+fn panic_text(payload: &(dyn Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|text| (*text).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "panicked without a message".to_owned())
 }
 
 fn foreign_repos(guarded: &Guarded) -> Vec<String> {

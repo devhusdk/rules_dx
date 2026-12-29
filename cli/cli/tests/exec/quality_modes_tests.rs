@@ -1,4 +1,3 @@
-use super::test_support::invocation;
 use super::test_support::{
     Harness, RENDERED_E0308, applied_change, change_effects, cut_off_bep, event, event_kinds,
     events_of_kind, failed_action, graph_rule, intended_witness, json_events, patch_paths,
@@ -862,6 +861,7 @@ fn missing_bep_file_is_operational() {
 #[test]
 #[cfg(unix)]
 fn non_utf8_temp_path_is_operational() {
+    use super::test_support::invocation;
     use dx_cli::exec::execute;
     use std::os::unix::ffi::OsStringExt as _;
     use std::path::PathBuf;

@@ -62,10 +62,8 @@ foreach ($phars ?: [] as $name) {
     } catch (Exception) {
         return;
     }
-    $root =
-        $container
-            ->getByType(PHPStan\File\FileHelper::class)
-            ->normalizePath(dirname($work)) . DIRECTORY_SEPARATOR;
+    $files = $container->getByType(PHPStan\File\FileHelper::class);
+    $root = $files->normalizePath(dirname($work)) . DIRECTORY_SEPARATOR;
     $named = [$container->getParameter("excludePaths")];
     $ignored = $container->getParameter("ignoreErrors");
     foreach (is_array($ignored) ? $ignored : [] as $entry) {
@@ -74,11 +72,12 @@ foreach ($phars ?: [] as $name) {
         }
     }
     array_walk_recursive($named, static function (mixed $path) use (
+        $files,
         $root,
     ): void {
         if (
             is_string($path) &&
-            str_starts_with($path, $root) &&
+            str_starts_with($files->normalizePath($path), $root) &&
             strpbrk($path, "*?[]") === false &&
             !file_exists($path)
         ) {

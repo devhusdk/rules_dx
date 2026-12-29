@@ -40,7 +40,7 @@ fn buf_lints_the_import_copy_and_compares_against_the_base_image() {
     assert_eq!(breaking[1], "breaking");
     assert_eq!(
         argv_pairs(breaking, "--exclude-path"),
-        vec!["api/a.proto".to_owned()]
+        vec![scratch_path("api", "a.proto")]
     );
     assert_eq!(
         argv_pairs(breaking, "--against"),

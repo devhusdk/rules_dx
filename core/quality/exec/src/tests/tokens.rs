@@ -151,7 +151,7 @@ fn output_tokenizes_each_spelling_of_each_root_and_restores_the_roots_of_the_rep
     let escaped_replay = [Root::scratch("/w/e+f/dx-scratch-7")];
     let spaced = [Root::scratch(r"C:\Users\First Last\dx-scratch-1")];
     let spaced_replay = [Root::scratch(r"D:\Other Name\dx-scratch-9")];
-    let cases: [TokenCase<'_>; 17] = [
+    let cases: [TokenCase<'_>; 18] = [
         (
             &macos,
             &unix_replay,
@@ -165,6 +165,13 @@ fn output_tokenizes_each_spelling_of_each_root_and_restores_the_roots_of_the_rep
             r#"raw C:\s\dx-scratch-1\a.php json "C:\\s\\dx-scratch-1\\a.php""#,
             r#"raw ${scratch}\a.php json "${scratch_json}\\a.php""#,
             r#"raw D:\t\dx-scratch-9\a.php json "D:\\t\\dx-scratch-9\\a.php""#,
+        ),
+        (
+            &windows,
+            &windows_replay,
+            r#"err="no cache at \"C:\\\\s\\\\dx-scratch-1\\\\policy\"""#,
+            r#"err="no cache at \"${scratch_json_json}\\\\policy\"""#,
+            r#"err="no cache at \"D:\\\\t\\\\dx-scratch-9\\\\policy\"""#,
         ),
         (
             &windows,

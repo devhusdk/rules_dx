@@ -1,0 +1,27 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//ocaml:defs.bzl", "ocaml_library", "ocaml_module")
+
+ocaml_module(
+    name = "price",
+    src = "price.ml",
+    library = "pricing",
+    opts = [
+        "-open",
+        "Shop",
+    ],
+    visibility = ["//visibility:public"],
+    deps = ["//lib:shop"],
+)
+
+ocaml_library(
+    name = "pricing",
+    manifest = [":price"],
+    module_name = "pricing",
+    visibility = ["//visibility:public"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

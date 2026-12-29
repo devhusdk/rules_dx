@@ -100,7 +100,7 @@ func readDune(args language.GenerateArgs, rep common.Reporter) *dunePackage {
 			modules = []sexp{}
 		}
 		dune.modules = append(dune.modules, modules)
-		dune.passes = append(dune.passes, pass{modules, stanza.ppx()})
+		dune.passes = append(dune.passes, pass{modules, stanza.ppx(), stanza.opens()})
 		if kind == "" || !stanza.enabled() {
 			continue
 		}

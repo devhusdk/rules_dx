@@ -331,7 +331,7 @@ func (l *SingleLang) Indexed(r *rule.Rule, f *rule.File, specs []resolve.ImportS
 	}
 	names := make([]string, 0, len(specs))
 	for _, spec := range specs {
-		if spec.Lang != webFileIndex {
+		if spec.Lang != webFileIndex && spec.Lang != npmMemberIndex {
 			names = append(names, spec.Imp)
 		}
 	}

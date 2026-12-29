@@ -109,9 +109,12 @@ func newLang() *pythonLang {
 		Find:           findModule,
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
 		External:       "python",
+		Derives:        func(_ *config.Config, dep label.Label) bool { return dep == runfilesLibrary },
 		Generate:       generateRules,
 	})}
 }
+
+var runfilesLibrary = label.Label{Repo: "rules_python", Pkg: "python/runfiles", Name: "runfiles"}
 
 func (l *pythonLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Kind() == clientKind {
@@ -349,7 +352,7 @@ func findModule(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) c
 			return common.JSLookup{Matches: matches, Matched: name}
 		}
 		if name == runfilesImport {
-			return common.JSLookup{Override: label.Label{Repo: "rules_python", Pkg: "python/runfiles", Name: "runfiles"}, HasOverride: true, Matched: name}
+			return common.JSLookup{Override: runfilesLibrary, HasOverride: true, Matched: name}
 		}
 		i := strings.LastIndexByte(name, '.')
 		if i < 0 {

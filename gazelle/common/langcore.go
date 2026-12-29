@@ -570,6 +570,12 @@ func optional(content []byte, err error) ([]byte, error) {
 
 type FailFunc = func(pkg PackageRef, format string, args ...any)
 
+func ReportUnread(languageName, pkg, file string, err error) {
+	FailRead(func(ref PackageRef, format string, args ...any) {
+		Errors.Add(GenerationError{Language: languageName, Package: ref, Message: fmt.Sprintf(format, args...)})
+	}, languageName, pkg, file, err)
+}
+
 func FailRead(fail FailFunc, languageName, pkg, file string, err error) {
 	fail(InPackage(pkg), "%s: %s: read %s: %v", languageName, pkg, file, err)
 }
@@ -1080,7 +1086,7 @@ func handwrittenLibraryTests(args language.GenerateArgs, spec SingleDirSpec, lib
 	}
 	left := make(map[string]bool)
 	for _, r := range file.Rules {
-		if spec.Tests.generatedTest(r) {
+		if spec.Tests.generatedTest(r) && HasSourceOnDisk(args, r) {
 			left[r.Name()] = true
 		}
 	}
@@ -1310,6 +1316,8 @@ type ResolveSpec struct {
 	NearestLocked       func(name string) []label.Label
 	MacroKinds          []string
 	UnnamedKinds        []string
+	DerivesNativeDeps   bool
+	Derives             func(dep label.Label) bool
 	ForeignKinds        []string
 	MacroUses           func(library label.Label, deps []label.Label) MacroUse
 	External            func(name string) ([]label.Label, string)
@@ -1368,6 +1376,11 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 		spec.silence()
 	}
 	defer KeepComputed(r, from)
+	unresolved, failUnresolved := false, spec.FailUnresolved
+	spec.FailUnresolved = func(from label.Label, name, module, hint string) {
+		unresolved = true
+		failUnresolved(from, name, module, hint)
+	}
 	imported := lookupImports(c, ix, r, refs, from, spec)
 	files, stale := plannedRuntimeFiles(c, r)
 	imported.deps = slices.Concat(imported.deps, spec.TypesConfigs, files)
@@ -1381,6 +1394,9 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 		union = slices.DeleteFunc(union, func(dep string) bool { return slices.Contains(gone, dep) })
 		r.DelAttr(spec.Attr)
 		noticeGoneDeps(r, fileBuildPath(&rule.File{Pkg: from.Pkg}), spec, gone)
+	}
+	if !graph.dropping && !unresolved {
+		graph.noticeUnderivedDeps(c, r, from, spec, union)
 	}
 	kept := graph.withoutCycles(c, from, union)
 	if spec.Associates {
@@ -1426,12 +1442,66 @@ func undeclaredPackage(c *config.Config, dep label.Label) bool {
 func (g *buildGraph) unnamedDeps(r *rule.Rule, from label.Label, spec ResolveSpec) []string {
 	var kept []string
 	for _, dep := range dependedLabels(r, spec.Attr, from) {
-		if slices.Contains(spec.UnnamedKinds, g.kinds[dep]) {
+		if slices.Contains(spec.UnnamedKinds, g.kinds[dep]) || !spec.DerivesNativeDeps && slices.Contains(nativeKinds, g.kinds[dep]) {
 			kept = append(kept, dep.Rel(from.Repo, from.Pkg).String())
 		}
 	}
 	slices.Sort(kept)
 	return kept
+}
+
+var nativeKinds = []string{"cc_library", "cc_shared_library", "cc_import"}
+
+func (g *buildGraph) noticeUnderivedDeps(c *config.Config, r *rule.Rule, from label.Label, spec ResolveSpec, kept []string) {
+	have := make(map[label.Label]bool)
+	for _, dep := range canonicalLabels(from, kept) {
+		have[dep] = true
+	}
+	resolved := make(map[string]bool)
+	for dep := range have {
+		resolved[dep.Repo] = true
+	}
+	hub := func(repo string) bool {
+		for _, parser := range externalParsers {
+			if parser.DefaultRepo != "" && (repo == parser.DefaultRepo || strings.HasPrefix(repo, parser.DefaultRepo+"_")) {
+				return true
+			}
+		}
+		return resolved[repo]
+	}
+	underived := func(dep label.Label) bool {
+		switch {
+		case dep.Relative:
+			return false
+		case dep.Repo != "":
+			return !hub(dep.Repo) && (spec.Derives == nil || !spec.Derives(dep))
+		case slices.Contains(nativeKinds, g.kinds[dep]):
+			return !spec.DerivesNativeDeps
+		}
+		return g.kinds[dep] == "" && !g.packages[dep.Pkg] && HasBuildFile(c, dep.Pkg)
+	}
+	var marked []string
+	if old := As[*rule.Rule](r.PrivateAttr(writtenKey)); old != nil {
+		marked = old.AttrStrings(spec.Attr)
+	}
+	for _, dep := range canonicalLabels(from, marked) {
+		have[dep] = true
+	}
+	var lost []string
+	for dep, written := range dependedIn(r, spec.Attr) {
+		if !have[dep] && underived(dep) {
+			lost = append(lost, written)
+		}
+	}
+	slices.Sort(lost)
+	if len(lost) == 0 {
+		return
+	}
+	buildFile := fileBuildPath(&rule.File{Pkg: from.Pkg})
+	depNotices.add(BuildNotice{Path: buildFile, Message: fmt.Sprintf(
+		"%s %q in %s loses %s from %s: no source imports it and dx cannot tell where it came from; a \"# keep\" comment on the line keeps it",
+		r.Kind(), r.Name(), buildFile, strings.Join(lost, ", "), spec.Attr,
+	)})
 }
 
 type importedDeps struct {

@@ -178,6 +178,7 @@ gcc_opt_linked_compiles_test = target_test(
     doc = "Asserts the gcc opt build of a one-source CUDA target runs nvcc once, for the non-PIC objects executables link.",
     config_settings = {
         str(Label("//cc:compiler")): "gcc",
+        "//command_line_option:collect_code_coverage": False,
         "//command_line_option:compilation_mode": "opt",
     },
     extra_target_under_test_aspects = [_linked_compiles_aspect],

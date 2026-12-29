@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_go)
+Upstream: bazel-contrib/rules_go#4890
 Why: a `go_test` that ends its process with status 0 before `m.Run` returns fails instead of passing. While the tests run, `os.Exit(0)` panics, as under `go test`, and the file that Bazel names in `TEST_PREMATURE_EXIT_FILE` exists, which also covers `syscall.Exit` and C code. A `TestMain` that exits without running the tests and a child process of a test keep their status. `//go/tests/conformance:premature_os_exit_test` and `:premature_syscall_exit_test` check it
 --- a/go/tools/builders/generate_test_main.go
 +++ b/go/tools/builders/generate_test_main.go

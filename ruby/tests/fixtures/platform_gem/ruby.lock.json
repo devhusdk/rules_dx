@@ -15,6 +15,9 @@
         }
       ],
       "deps": [],
+      "extra": {
+        "gemfile": {}
+      },
       "name": "bundler",
       "provides": [
         "bundler"
@@ -47,6 +50,9 @@
         }
       ],
       "deps": [],
+      "extra": {
+        "gemfile": {}
+      },
       "name": "minitest",
       "provides": [
         "hoe/minitest",
@@ -103,7 +109,8 @@
           "linux_x86_64": {},
           "macos_arm64": {},
           "windows_x86_64": {}
-        }
+        },
+        "gemfile": {}
       },
       "name": "sqlite3",
       "provides": [

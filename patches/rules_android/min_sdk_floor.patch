@@ -1,0 +1,15 @@
+Upstream: held (bazelbuild/rules_android)
+Why: `android_binary`, `android_library` and `aar_import` raise a manifest `minSdkVersion` below 24 to 24 without saying so, so an app drops the devices its project supports. The floor is 21, the oldest level the NDK and Rust still build for (upstream: held, bazelbuild/rules_android; drop when a rules_android release has it)
+
+diff --git a/rules/min_sdk_version.bzl b/rules/min_sdk_version.bzl
+--- a/rules/min_sdk_version.bzl
++++ b/rules/min_sdk_version.bzl
+@@ -24,7 +24,7 @@
+ visibility(PROJECT_VISIBILITY)
+ 
+ _SETTING = "//rules/flags:min_sdk_version"
+-_DEPOT_FLOOR = 24
++_DEPOT_FLOOR = 21
+ _DEX_DESUGAR = 23  # Kept at 23 due to b/331852939. See some related discussion at b/319114605
+ # _MIN_SDK_LEVELS = sorted([_DEPOT_FLOOR, 24])
+ 

@@ -1,4 +1,4 @@
-Upstream: held (aran/rules_dart)
+Upstream: aran/rules_dart#25
 Why: `dart compile exe` runs `chmod` from `PATH`, so compiling the pubspec reader failed with `ProcessException` when the `PATH` Bazel was started with held no system directory. The compile now has `/usr/bin` and `/bin` after that `PATH`
 diff --git a/dart/pub/private/pubspec_reader/reader.bzl b/dart/pub/private/pubspec_reader/reader.bzl
 --- a/dart/pub/private/pubspec_reader/reader.bzl

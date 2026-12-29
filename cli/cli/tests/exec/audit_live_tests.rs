@@ -9,8 +9,8 @@ use dx_audit::advisory;
 use dx_audit::advisory_live::AdvisoryLoadError;
 use dx_audit::exception::ExceptionProblem;
 use dx_audit::secrets;
-use dx_audit::secrets::TOOL_ENV_VAR;
 use dx_audit::secrets::TOOL_LABEL;
+use dx_env_vars::GITLEAKS_BIN;
 use dx_error::code::ErrorCode;
 use dx_exec_audit::audit_clean_code;
 use dx_plan::args;
@@ -198,7 +198,7 @@ fn trivy_severity_filter(report: &str, severities: &str) -> String {
 
 impl Runner for AuditRunner {
     fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
-        if var == TOOL_ENV_VAR {
+        if var == GITLEAKS_BIN {
             dx_process::PinnedVar::Path(PathBuf::from(hermetic_gitleaks()))
         } else if var == "DX_TRIVY_BIN" && self.trivy_report.is_some() {
             dx_process::PinnedVar::Path(PathBuf::from(hermetic_trivy()))
@@ -291,7 +291,7 @@ struct RealGitleaks {
 
 impl Runner for RealGitleaks {
     fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
-        if var == TOOL_ENV_VAR {
+        if var == GITLEAKS_BIN {
             dx_process::PinnedVar::Path(self.tool.clone())
         } else {
             dx_process::PinnedVar::Unset
@@ -799,7 +799,7 @@ fn run_unpinned(
     setup: &dyn Fn(&Harness),
 ) -> (Reported, Vec<Vec<String>>, Vec<Vec<String>>) {
     use dx_plan::args::parse;
-    assert!(runner.pinned_tool(TOOL_ENV_VAR).path().is_none());
+    assert!(runner.pinned_tool(GITLEAKS_BIN).path().is_none());
     let invocation = parse(&offline_security(&["security", "--output=json"])).expect("parse");
     let harness = Harness::new(name);
     write_hubs(&harness);
@@ -826,7 +826,7 @@ fn unresolved_gitleaks(detail: &str) -> Reported {
     Reported::failed(
         ErrorCode::AuditFailed,
         &format!(
-            "audit security: secrets auditor unavailable: could not resolve {TOOL_LABEL} through Bazel ({detail}); ambient PATH lookup is rejected; set {TOOL_ENV_VAR} with: {}",
+            "audit security: secrets auditor unavailable: could not resolve {TOOL_LABEL} through Bazel ({detail}); ambient PATH lookup is rejected; set {GITLEAKS_BIN} with: {}",
             secrets::resolve_command(TOOL_LABEL)
         ),
         &[],
@@ -850,7 +850,7 @@ fn audit_live_rejects_a_relative_gitleaks_var_before_any_query() {
         Reported::failed(
             ErrorCode::AuditFailed,
             &format!(
-                "audit security: secrets auditor unavailable: {TOOL_ENV_VAR} must be an absolute path to the pinned {TOOL_LABEL} artifact; ambient PATH lookup is rejected; set it with: {}",
+                "audit security: secrets auditor unavailable: {GITLEAKS_BIN} must be an absolute path to the pinned {TOOL_LABEL} artifact; ambient PATH lookup is rejected; set it with: {}",
                 secrets::resolve_command(TOOL_LABEL)
             ),
             &[]

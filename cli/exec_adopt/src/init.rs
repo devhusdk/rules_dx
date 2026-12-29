@@ -432,7 +432,31 @@ fn locked_pin(root: &Path) -> Result<Option<Vec<u8>>, AdoptError> {
     read_if_exists(&root.join(BAZEL_PIN)).map_err(|error| AdoptError::path_io(root, &error))
 }
 
-pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: &[Module]) -> i32 {
+#[derive(Debug, Default)]
+pub struct NextSteps {
+    steps: Vec<String>,
+    last: Option<String>,
+}
+
+impl NextSteps {
+    #[inline]
+    pub fn write(&self, out: &mut dyn Write, err: &mut dyn Write) -> Result<(), i32> {
+        for step in &self.steps {
+            write_next_step(err, step);
+        }
+        match self.last.as_deref() {
+            Some(next) => check_stdout_write(writeln!(out, "next: {next}")),
+            None => Ok(()),
+        }
+    }
+}
+
+pub(crate) fn execute_init(
+    invocation: &Invocation,
+    env: AdoptEnv<'_>,
+    patches: &[Module],
+    held: Option<&mut NextSteps>,
+) -> i32 {
     let releases = Releases::of(&env);
     let AdoptEnv {
         workspace,
@@ -596,14 +620,17 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
         out,
         err,
     );
-    for step in &steps {
-        write_next_step(err, step);
-    }
-    if code == 0i32
-        && !summaries_suppressed(invocation)
-        && let Err(exit) = check_stdout_write(writeln!(out, "next: {next}"))
-    {
-        return exit;
+    let pending = NextSteps {
+        steps,
+        last: (code == 0i32 && !summaries_suppressed(invocation)).then_some(next),
+    };
+    match held {
+        Some(held) => *held = pending,
+        None => {
+            if let Err(exit) = pending.write(out, err) {
+                return exit;
+            }
+        }
     }
     code
 }

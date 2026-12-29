@@ -1,4 +1,4 @@
-Upstream: held (aspect-build/rules_ts)
+Upstream: aspect-build/rules_ts#1020
 Why: `ts_project` hands its attributes to the options validator in a JSON file instead of a JSON argument, because the validator starts through a `.bat` launcher on Windows and Bazel refuses to pass quotes to a batch file
 --- a/ts/private/ts_project_options_validator.cjs
 +++ b/ts/private/ts_project_options_validator.cjs

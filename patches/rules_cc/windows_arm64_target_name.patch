@@ -1,4 +1,4 @@
-Upstream: held (bazelbuild/rules_cc)
+Upstream: bazelbuild/rules_cc#1057
 Why: A `cc_toolchain` for Windows arm64 reports `aarch64-pc-windows-msvc` as its target name instead of an empty one, so clang-tidy gets a `--target` there and the cgo error names the target
 diff --git a/cc/toolchains/impl/BUILD b/cc/toolchains/impl/BUILD
 --- a/cc/toolchains/impl/BUILD

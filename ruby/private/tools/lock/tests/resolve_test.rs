@@ -223,8 +223,9 @@ mod tests {
         assert_eq!(
             extras,
             vec![
-                "{}".to_owned(),
-                r#"{"gem_deps":{"rspec-support":"~> 3.13.0"}}"#.to_owned(),
+                r#"{"gemfile":{}}"#.to_owned(),
+                r#"{"gem_deps":{"rspec-support":"~> 3.13.0"},"gemfile":{"groups":["test"]}}"#
+                    .to_owned(),
                 "{}".to_owned(),
             ]
         );
@@ -384,7 +385,7 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_string(&locked.extra).expect("extra"),
-            r#"{"gem_deps":{"portile":"~> 2.8"},"gem_platform_deps":{"linux_arm64":{},"linux_x86_64":{}}}"#
+            r#"{"gem_deps":{"portile":"~> 2.8"},"gem_platform_deps":{"linux_arm64":{},"linux_x86_64":{}},"gemfile":{}}"#
         );
         assert_eq!(lock(dir.path(), &native(), true), Ok(Outcome::Fresh));
     }
@@ -1020,6 +1021,29 @@ mod tests {
                 "{requirement}: {state}"
             );
         }
+    }
+
+    #[test]
+    fn a_gem_of_the_gemfile_keeps_its_groups_and_options() {
+        let dir = set(
+            "group :development do\n  gem \"rspec-core\", require: false\nend\nplatforms :mri do\n  gem \"rainbow\", \"~> 3.0\"\nend\n",
+        );
+        assert_eq!(lock(dir.path(), &Index::new(), false), Ok(Outcome::Written));
+        let text = fs::read_to_string(dir.path().join("ruby.lock.json")).expect("lock");
+        let declared: Vec<Option<serde_json::Value>> = Lock::from_json(&text)
+            .expect("lock parses")
+            .packages
+            .iter()
+            .map(|package| package.extra.get("gemfile").cloned())
+            .collect();
+        assert_eq!(
+            declared,
+            [
+                Some(serde_json::json!({"options": ["platforms :mri"]})),
+                Some(serde_json::json!({"groups": ["development"], "options": ["require: false"]})),
+                None,
+            ]
+        );
     }
 
     #[test]

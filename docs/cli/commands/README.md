@@ -57,7 +57,7 @@ Most commands that take `--apply` only check until you add it. To work without n
 
 ## Scopes
 
-A scope tells a command what to work on: a label, a pattern, a file or a directory. Files and directories turn into the targets that use them.
+A scope tells a command what to work on: a label, a pattern, a file or a directory. Files and directories turn into the targets that use them. Paths are relative to the workspace root. `app/...` means the same as `app`.
 
 ```sh
 dx test //app:server_test
@@ -192,26 +192,7 @@ The caches can stay over a limit while a command, a `bazel run` program or a run
 
 ## Environment
 
-A flag on the command line wins over these. In CI, dx ignores `DX_OUTPUT`.
-
-| Variable                           | What it does                                                                                         |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `DX_OUTPUT=<mode>`                 | Default for `--output`.                                                                              |
-| `DX_BUILD_SLOT_MEMORY=<size>`      | Memory planned per `dx worktree` lane. Default `8g`.                                                 |
-| `DX_DISK_WARN_BELOW_BYTES=<bytes>` | Low-disk warning threshold. Default 20 GiB.                                                          |
-| `DX_CACHE_DIR=<dir>`               | dx cache root (absolute). Default `$XDG_CACHE_HOME/dx`, else `~/.cache/dx`.                          |
-| `DX_PROFILE_DIR=<dir>`             | Keep a trace of each Bazel call. See [Timings](build.md#timings).                                    |
-| `DX_WORKTREE_MAX_SLOTS=<n>`        | Most slots `dx worktree` makes. Default `24`, `0` for no limit.                                      |
-| `DX_REMOTE_CACHE_KEY=<key>`        | Key of the [remote cache](../../remote-cache.md). Wins over key files.                               |
-| `DX_REMOTE_CACHE_OFF=1`            | Turn the remote cache off for one run.                                                               |
-| `DX_REMOTE_CACHE_READ_ONLY=1`      | No remote cache uploads for one run. `0` turns them on in a `dx worktree` slot.                      |
-| `DX_AUDIT_TODAY=<YYYY-MM-DD>`      | Date `dx security` and `dx license` use for expiry.                                                  |
-| `DX_ADVISORY_BASE=<url>`           | Mirror for advisory downloads. See [Advisory data](audit.md#advisory-data).                          |
-| `DX_STOP_AT=<seconds>`             | Unix time at which dx stops the run like Ctrl-C and writes its results.                              |
-| `DX_AGENT_BYPASS=1`                | Turn worktree slot-cap and lease refusals into warnings. See [bypass mode](worktree.md#bypass-mode). |
-| `NO_COLOR=<non-empty>`             | No color in `auto` mode.                                                                             |
-| `BUILD_WORKSPACE_DIRECTORY=<dir>`  | Where dx looks for the workspace under `bazel run`.                                                  |
-| `BUILD_WORKING_DIRECTORY=<dir>`    | Your current directory under `bazel run`.                                                            |
+A flag on the command line wins over an environment variable. In CI, dx ignores `DX_OUTPUT`. Every variable is listed under [Settings](https://devhusdk.github.io/rules_dx/docs/settings.html).
 
 ## Global Shim
 
@@ -229,13 +210,6 @@ When the shim can't tell which release you use (no sha256 in the lock yet, your 
 After you move to a newer rules_dx, the files in `third_party/rules_dx/` can be out of date, and then Bazel can't build dx in your workspace. Run `dx generate --apply`. The shim builds dx from the rules_dx source in its own cache and uses it to rewrite those files. The first time takes a few minutes. This also works for `init --apply` and `upgrade --apply`, but not for `bazel run @rules_dx//dx/launch:dx`. A newer rules_dx can also need a newer Bazel. When `.bazelversion` holds an older `-dx` release, any command that refreshes `.dx/` moves it forward and says so.
 
 `dx shim version` prints the shim's version. `dx shim where` shows which dx would run and whether it is cached, without downloading. `dx status` warns on `shim` if you run dx without it.
-
-Shim environment:
-
-- `DX_VERSION=<semver>`: run this version. Needs `DX_SHA256`.
-- `DX_SHA256=<sha256>`: sha256 of that binary (not the archive), from the release's `dx-sha256sums.txt`.
-- `DX_CACHE_DIR=<dir>`: cache root, absolute.
-- `DX_RELEASE_BASE_URL=<url>`: download from a mirror instead of GitHub. `https://`, or `http://` to localhost.
 
 Shim exit codes: `0` success, `2` usage error (bad environment or `dx shim` command), `1` any other shim failure, and otherwise the dx binary's own code.
 

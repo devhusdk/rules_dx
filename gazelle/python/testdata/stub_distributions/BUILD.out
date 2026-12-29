@@ -1,0 +1,31 @@
+load("@rules_dx//core:defs.bzl", "starlark_library", "toml_library")
+load("@rules_dx//python:defs.bzl", "python_library")
+
+python_library(
+    name = "app",
+    srcs = ["app.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@pypi//django",
+        "@pypi//requests",
+        "@pypi//six",
+        "@pypi//types_requests",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "WORKSPACE",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = ["pyproject.toml"],
+    visibility = ["//visibility:public"],
+)

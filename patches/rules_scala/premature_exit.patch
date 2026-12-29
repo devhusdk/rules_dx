@@ -1,4 +1,4 @@
-Upstream: held (bazel-contrib/rules_scala)
+Upstream: bazel-contrib/rules_scala#2070
 Why: a ScalaTest suite that calls `System.exit(0)` ended the JVM with status 0, so the target passed and earlier failures were lost. The file that Bazel names in `TEST_PREMATURE_EXIT_FILE` exists until the suites have ended, and Bazel fails a test that leaves it behind. `//scala/tests/conformance:exit_spec_test` checks it
 --- a/src/java/io/bazel/rulesscala/scala_test/Runner.java
 +++ b/src/java/io/bazel/rulesscala/scala_test/Runner.java

@@ -1,4 +1,4 @@
-Upstream: held (hoelzro/lua-term)
+Upstream: hoelzro/lua-term#30
 Why: the MSVC code calls isatty and fileno without including io.h, so it does not compile for Windows
 --- a/lua-term/core.c
 +++ b/lua-term/core.c

@@ -110,6 +110,7 @@ shell_binary(
         "program_test.sh",
         "runs_test.sh",
     ],
+    data = ["greeting.txt"],
     tags = ["manual"],
     deps = [":expect"],
 )

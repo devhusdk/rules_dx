@@ -3209,6 +3209,17 @@ FILE_FAMILY_CASES = [
         runner_failure = True,
     ),
     matrix_case(
+        name = "matrix_sql_sqlfluff_lint_large_file_pass",
+        capability = "lint",
+        tool = "sqlfluff",
+        binary = "//core/quality/tools/python:sqlfluff",
+        source_class = "sql",
+        generated = {
+            "matrix/sql_large/a.sql": "SELECT name_1 FROM table_1;\n" * 800,
+        },
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+    ),
+    matrix_case(
         name = "matrix_sql_sqlfluff_format_pass",
         capability = "format",
         tool = "sqlfluff",

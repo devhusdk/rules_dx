@@ -386,6 +386,7 @@ const vitest = await startVitest(
 	{
 		cacheDir: path.join(tree, "cache"),
 		plugins: [compiledSources()],
+		server: { fs: { strict: false } },
 		test: { resolveSnapshotPath: snapshotPath },
 	},
 );

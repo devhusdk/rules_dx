@@ -70,15 +70,20 @@ func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remot
 		}
 		return external(name)
 	}
+	pest := false
 	if names, ok := common.UnwrapImportSet(raw); ok {
+		pest = r.Kind() == TestKind && slices.Contains(names, pestClass)
 		names = resolveQuoted(c, ix, names, spec.External)
 		if r.Kind() == TestKind {
 			names = slices.Concat(names, loadedInTests(c, ix, from.Pkg), resolveBootstrap(c, ix, r, from))
 		}
+		if pest {
+			names = append(names, loadedByPest(c, ix, r.AttrStrings("srcs"), from)...)
+		}
 		names = withoutLoaded(c, ix, names, spec.External)
 		raw = common.WrapImportSet(names)
 	}
-	if r.Kind() == TestKind {
+	if r.Kind() == TestKind && !pest {
 		if locked, found := common.SoleLockedPackage(c, "composer", phpunitPackage); found {
 			spec.TypesConfigs = append(spec.TypesConfigs, locked.String())
 		}
@@ -170,6 +175,11 @@ func (l *phpLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolv
 	}
 	if len(autoload) > 0 {
 		l.Indexed(r, f, nil)
+	}
+	for _, src := range slices.Concat(common.LocalSources(f, r, "srcs"), autoload) {
+		if file := path.Join(f.Pkg, src); isPestBootFile(file) {
+			specs = append(specs, pestSpec(file))
+		}
 	}
 	if file := bootstrapFile(c, f.Pkg); file != "" {
 		for _, src := range slices.Concat(common.LocalSources(f, r, "srcs"), autoload) {
@@ -329,7 +339,7 @@ func readPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, aut
 			}
 			parsed[name] = parseFile(content)
 		}
-		test = test && (claimed(name) || parsed[name].testCase)
+		test = test && (claimed(name) || parsed[name].holdsTests())
 		switch {
 		case test && !inSrc:
 			pkg.tests = append(pkg.tests, name)

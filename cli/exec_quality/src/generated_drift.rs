@@ -156,8 +156,6 @@ mod tests {
     use core::cell::RefCell;
     use dx_path::state::ATTRIBUTES;
     use dx_plan::resolve::QueryResult;
-    use dx_testing::CommandExt as _;
-    use std::env;
     use std::io;
     use std::path::Path;
     use std::process::Command;
@@ -259,34 +257,15 @@ mod tests {
 
     #[test]
     fn a_workspace_outside_git_is_not_checked() {
-        const CHILD: &str = "DX_DRIFT_OUTSIDE_GIT_CHILD";
-        if env::var_os(CHILD).is_none() {
-            let tmp = dx_test_scratch::tempdir("dx-drift-outside-");
-            let run = Command::new(env::current_exe().expect("test binary"))
-                .args([
-                    "generated_drift::tests::a_workspace_outside_git_is_not_checked",
-                    "--exact",
-                    "--nocapture",
-                ])
-                .env(CHILD, "1")
-                .env("GIT_CEILING_DIRECTORIES", tmp.path())
-                .env("TEST_TMPDIR", tmp.path())
-                .run_output()
-                .expect("spawn child");
-            let text = String::from_utf8_lossy(&run.stderr);
-            assert!(run.status.success(), "{text}");
-            assert!(
-                String::from_utf8_lossy(&run.stdout).contains("1 passed"),
-                "{text}"
-            );
-            return;
-        }
-        let scratch = dx_test_scratch::tempdir("dx-drift-bare-");
-        dx_test_scratch::write(scratch.path(), "MODULE.bazel", "").unwrap();
-        let runner = Git::default();
-        let found = findings(&SourceTree::changing(scratch.path()), &runner, &[]);
-        assert!(found.is_empty(), "{found:?}");
-        assert!(runner.verbs.borrow().is_empty());
+        let test = "generated_drift::tests::a_workspace_outside_git_is_not_checked";
+        dx_testing::outside_git(test, || {
+            let scratch = dx_test_scratch::tempdir("dx-drift-bare-");
+            dx_test_scratch::write(scratch.path(), "MODULE.bazel", "").unwrap();
+            let runner = Git::default();
+            let found = findings(&SourceTree::changing(scratch.path()), &runner, &[]);
+            assert!(found.is_empty(), "{found:?}");
+            assert!(runner.verbs.borrow().is_empty());
+        });
     }
 
     #[test]

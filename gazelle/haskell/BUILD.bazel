@@ -17,6 +17,7 @@ go_library(
         "doc.go",
         "imported.go",
         "lang.go",
+        "literate.go",
         "naming.go",
         "parser.go",
         "roots.go",

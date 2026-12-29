@@ -61,15 +61,12 @@ function quoted(string $text): string
 }
 
 /**
- * PHPUnit 9 runs only the first path it is given, so several test files become one suite.
- *
  * @param list<string> $argv
  * @return list<string>
  */
-function oneSuite(array $argv): array
+function testFiles(array $argv): array
 {
     $files = [];
-    $rest = [];
     foreach ($argv as $at => $argument) {
         if (
             $at > 0 &&
@@ -78,18 +75,44 @@ function oneSuite(array $argv): array
             is_file($argument)
         ) {
             $files[] = $argument;
-        } else {
-            $rest[] = $argument;
         }
     }
+
+    return $files;
+}
+
+function scratch(): string
+{
+    $scratch = getenv("TEST_TMPDIR");
+
+    return $scratch === false ? sys_get_temp_dir() : $scratch;
+}
+
+function writeScratch(string $path, string $text): void
+{
+    $dir = dirname($path);
+    if (
+        (!is_dir($dir) && !mkdir($dir, 0700, true)) ||
+        file_put_contents($path, $text) !== strlen($text)
+    ) {
+        fail("cannot write " . $path);
+    }
+}
+
+/**
+ * PHPUnit 9 runs only the first path it is given, so several test files become one suite.
+ *
+ * @param list<string> $argv
+ * @return list<string>
+ */
+function oneSuite(array $argv): array
+{
+    $files = testFiles($argv);
+    $rest = array_values(array_diff($argv, $files));
     if (count($files) < 2) {
         return $argv;
     }
-    $scratch = getenv("TEST_TMPDIR");
-    $dir =
-        ($scratch === false ? sys_get_temp_dir() : $scratch) .
-        "/dx-phpunit-" .
-        getmypid();
+    $dir = scratch() . "/dx-phpunit-" . getmypid();
     $suite = $dir . "/DxTestFiles.php";
     $code =
         "<?php\n\nfinal class DxTestFiles\n{\n" .
@@ -100,14 +123,132 @@ function oneSuite(array $argv): array
         "'] as \$file) {\n" .
         "            \$suite->addTestFile(\$file);\n" .
         "        }\n\n        return \$suite;\n    }\n}\n";
-    if (
-        (!is_dir($dir) && !mkdir($dir)) ||
-        file_put_contents($suite, $code) !== strlen($code)
-    ) {
-        fail("cannot write " . $suite);
-    }
+    writeScratch($suite, $code);
 
     return [...$rest, $suite];
+}
+
+/** @return array<mixed> */
+function manifest(string $file): array
+{
+    $decoded = json_decode((string) file_get_contents($file), true);
+    if (!is_array($decoded)) {
+        fail("cannot read " . $file);
+    }
+
+    return $decoded;
+}
+
+/** @return list<mixed> */
+function declaredPlugins(string $file): array
+{
+    if (!is_file($file)) {
+        return [];
+    }
+    $extra = manifest($file)["extra"] ?? null;
+    $pest = is_array($extra) ? $extra["pest"] ?? null : null;
+    $listed = is_array($pest) ? $pest["plugins"] ?? null : null;
+
+    return is_array($listed) ? array_values($listed) : [];
+}
+
+/** @return list<mixed> */
+function pestPlugins(string $vendor): array
+{
+    $installed = $vendor . "/composer/installed.json";
+    $packages = manifest($installed)["packages"] ?? null;
+    if (!is_array($packages)) {
+        fail("cannot read " . $installed);
+    }
+    $plugins = [];
+    foreach ($packages as $package) {
+        $name = is_array($package) ? $package["name"] ?? null : null;
+        if (is_string($name)) {
+            array_push(
+                $plugins,
+                ...declaredPlugins($vendor . "/" . $name . "/composer.json"),
+            );
+        }
+    }
+
+    return $plugins;
+}
+
+/**
+ * @param list<string> $files
+ * @return array{string, string}
+ */
+function pestFolders(array $files, string $tree): array
+{
+    if ($files === []) {
+        return [$tree, "."];
+    }
+    $first = dirname($files[0]);
+    $dir = $first;
+    while (str_starts_with($dir, $tree . "/")) {
+        if (in_array(basename($dir), ["tests", "test"], true)) {
+            return [dirname($dir), basename($dir)];
+        }
+        $dir = dirname($dir);
+    }
+
+    return [$first, "."];
+}
+
+/** @param list<string> $argv */
+function pest(array $argv, string $vendor): int
+{
+    $scratch = scratch() . "/dx-pest-" . getmypid();
+    writeScratch(
+        $scratch . "/pest-plugins.json",
+        json_encode(pestPlugins($vendor), JSON_THROW_ON_ERROR),
+    );
+    writeScratch($scratch . "/bin/.keep", "");
+    $GLOBALS["_composer_bin_dir"] = $scratch . "/bin";
+
+    $files = [];
+    foreach (testFiles($argv) as $file) {
+        $files[$file] = (string) realpath($file);
+    }
+    $argv = array_map(
+        static fn(string $argument): string => $files[$argument] ?? $argument,
+        $argv,
+    );
+    $none = array_search("--no-configuration", $argv, true);
+    if ($none !== false) {
+        writeScratch($scratch . "/phpunit.xml", "<phpunit/>\n");
+        array_splice($argv, $none, 1, [
+            "--configuration",
+            $scratch . "/phpunit.xml",
+        ]);
+    }
+    $argv = [...$argv, "--ci", "--cache-directory", $scratch . "/cache"];
+    $_SERVER["argv"] = $argv;
+
+    [$root, $tests] = pestFolders(
+        array_values($files),
+        dirname((string) realpath($vendor . "/autoload.php"), 2),
+    );
+    $suite = ["Pest\\TestSuite", "getInstance"];
+    $boot = ["Pest\\Kernel", "boot"];
+    $input = "Symfony\\Component\\Console\\Input\\ArgvInput";
+    $output = "Symfony\\Component\\Console\\Output\\ConsoleOutput";
+    if (
+        !is_callable($suite) ||
+        !is_callable($boot) ||
+        !class_exists($input) ||
+        !class_exists($output)
+    ) {
+        fail("pestphp/pest has no Pest\\Kernel");
+    }
+    $kernel = $boot($suite($root, $tests), new $input($argv), new $output());
+    $handle = [$kernel, "handle"];
+    if (!is_callable($handle)) {
+        fail("pestphp/pest has no Pest\\Kernel::handle");
+    }
+    $code = $handle($argv, $argv);
+
+    return is_int($code) ? $code : 1;
 }
 
 $argv = commandLine();
@@ -115,7 +256,12 @@ $at = array_search("--bootstrap", $argv, true);
 if ($at === false || !isset($argv[$at + 1])) {
     fail("usage: phpunit_runner.php --bootstrap <vendor/bootstrap.php> ...");
 }
-define("PHPUNIT_COMPOSER_INSTALL", dirname($argv[$at + 1]) . "/autoload.php");
+$vendor = dirname($argv[$at + 1]);
+$pest = is_dir($vendor . "/pestphp/pest");
+if ($pest) {
+    $_SERVER["COLLISION_PRINTER"] = "DefaultPrinter";
+}
+define("PHPUNIT_COMPOSER_INSTALL", $vendor . "/autoload.php");
 require PHPUNIT_COMPOSER_INSTALL;
 
 $version = Version::id();
@@ -134,6 +280,9 @@ if ($major === 9) {
     $argv = oneSuite($argv);
 }
 $_SERVER["argv"] = $argv;
+if ($pest) {
+    exit(pest($argv, $vendor));
+}
 $run = $major === 9 ? "PHPUnit\\TextUI\\Command::main" : null;
 if ($run !== null) {
     if (!is_callable($run)) {

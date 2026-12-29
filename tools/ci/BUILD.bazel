@@ -266,6 +266,22 @@ nested_bazel_test(
     deps = E2E_CONSUMER_DEPS,
 )
 
+rust_test(
+    name = "workflow_step_test",
+    srcs = ["workflow_step_test.rs"],
+    crate_name = "workflow_step_test",
+    crate_root = "workflow_step_test.rs",
+    data = [
+        "//.github:workflows/reusable-docs.yml",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/ci/ci_workflow",
+        "//tools/testing:dx_testing",
+    ],
+)
+
 nested_bazel_test(
     name = "consumer_checks_step_test",
     srcs = ["consumer_checks_step_test.rs"],

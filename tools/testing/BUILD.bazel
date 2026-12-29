@@ -564,7 +564,10 @@ rust_binary(
     testonly = True,
     srcs = ["src/bin/unpublished_release.rs"],
     visibility = ["//visibility:public"],
-    deps = [":dx_testing"],
+    deps = [
+        ":dx_testing",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
 )
 
 rust_binary(

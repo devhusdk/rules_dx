@@ -67,6 +67,8 @@ configuration that names it. With vibe.d:
 - Files you read with `import("file")` go to `string_srcs`.
 - Next to a `dub.json`, import roots come from `importPaths`, `sourcePaths`,
   `source` or `src`, and `"targetType": "executable"` gives a `d_binary`.
+  New targets get its `versions`, and `libs` as `linkopts`. `dx generate` names
+  `dflags`, `lflags` and platform-specific settings, so you can add them.
 - Imports resolve to the `@dub//<package>` that provides them. To override one,
   add `# gazelle:resolve d <module> <label>` to a BUILD file.
 

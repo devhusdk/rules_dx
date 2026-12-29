@@ -1,7 +1,9 @@
 use crate::{MANIFEST, manifest};
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_import::code::Project;
 use dx_import::{Request, Unmoved};
+use std::fs;
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Kind {
@@ -39,6 +41,20 @@ pub(crate) fn project_folder(file: &str) -> &str {
 }
 
 pub(crate) type Files = Vec<(String, Project)>;
+
+const CONSTRAINT_FILE: &str = "constraint-file:";
+
+pub(crate) fn drop_constraint_files(root: &Path, projects: &mut Files) {
+    let limits: BTreeSet<PathBuf> = projects
+        .iter()
+        .flat_map(|(_, project)| project.settings.keys())
+        .filter_map(|key| key.strip_prefix(CONSTRAINT_FILE))
+        .map(PathBuf::from)
+        .collect();
+    projects.retain(|(file, _)| {
+        fs::canonicalize(root.join(file)).map_or(true, |found| !limits.contains(&found))
+    });
+}
 
 pub(crate) fn by_folder(projects: Files) -> BTreeMap<String, Files> {
     let mut folders: BTreeMap<String, Files> = BTreeMap::new();

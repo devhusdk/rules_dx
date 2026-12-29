@@ -28,6 +28,7 @@ npm_package(
     srcs = [
         "package.json",
         ":main",
+        "//member/demo:greet",
     ],
     visibility = ["//visibility:public"],
 )

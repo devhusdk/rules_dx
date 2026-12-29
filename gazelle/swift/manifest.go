@@ -38,6 +38,8 @@ type manifestTarget struct {
 	path     string
 	sources  []string
 	exclude  []string
+	copts    []string
+	skipped  []string
 }
 
 type packageTargets struct {
@@ -362,6 +364,8 @@ func readTarget(kind string, arguments map[string][]manifestToken) manifestTarge
 					target.exclude = append(target.exclude, value[i+2].text)
 				}
 			}
+		case "swiftSettings":
+			target.copts, target.skipped = readSettings(value)
 		}
 		if !known {
 			target.computed = append(target.computed, label)
@@ -396,4 +400,58 @@ func literalList(value []manifestToken) ([]string, bool) {
 		}
 	}
 	return texts, true
+}
+
+var settingFlags = map[string]func(string) []string{
+	"define":                    func(name string) []string { return []string{"-D" + name} },
+	"enableUpcomingFeature":     func(name string) []string { return []string{"-enable-upcoming-feature", name} },
+	"enableExperimentalFeature": func(name string) []string { return []string{"-enable-experimental-feature", name} },
+}
+
+func readSettings(value []manifestToken) (copts, skipped []string) {
+	if len(value) < 2 || !value[0].is("[") || !value[len(value)-1].is("]") {
+		return nil, []string{"a computed list"}
+	}
+	items := value[1 : len(value)-1]
+	depth, start := 0, 0
+	for i := 0; i <= len(items); i++ {
+		if i < len(items) {
+			switch {
+			case items[i].is("(") || items[i].is("["):
+				depth++
+			case items[i].is(")") || items[i].is("]"):
+				depth--
+			}
+			if depth != 0 || !items[i].is(",") {
+				continue
+			}
+		}
+		if item := items[start:i]; len(item) > 0 {
+			if flags, ok := settingFlag(item); ok {
+				copts = append(copts, flags...)
+			} else {
+				skipped = append(skipped, settingName(item))
+			}
+		}
+		start = i + 1
+	}
+	return copts, skipped
+}
+
+func settingFlag(item []manifestToken) ([]string, bool) {
+	if len(item) != 5 || !item[0].is(".") || !item[2].is("(") || !item[3].literal || !item[4].is(")") {
+		return nil, false
+	}
+	flags, ok := settingFlags[item[1].text]
+	if !ok {
+		return nil, false
+	}
+	return flags(item[3].text), true
+}
+
+func settingName(item []manifestToken) string {
+	if len(item) > 1 && item[0].is(".") {
+		return "." + item[1].text
+	}
+	return item[0].text
 }

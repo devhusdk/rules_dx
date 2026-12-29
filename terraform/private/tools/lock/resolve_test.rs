@@ -119,6 +119,19 @@ mod tests {
     }
 
     #[test]
+    fn a_state_file_that_is_not_text_fails_and_is_kept() {
+        let dir = dx_lock_testing::dir_with(&[("main.tf", MAIN)]);
+        let state = dir.path().join(".terraform.lock.hcl");
+        fs::write(&state, b"caf\xe9").expect("state");
+        let error = lock(dir.path(), &Site(RefCell::default())).expect_err("not text");
+        assert!(
+            error.to_string().starts_with(".terraform.lock.hcl: "),
+            "{error}"
+        );
+        assert_eq!(fs::read(&state).expect("kept"), b"caf\xe9");
+    }
+
+    #[test]
     fn sources_off_the_public_registry_fail() {
         let _error = requirements(
             "terraform { required_providers { x = { source = \"example.com/a/b\" } } }",

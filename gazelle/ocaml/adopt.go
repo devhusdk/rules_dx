@@ -59,7 +59,7 @@ func adoption(args language.GenerateArgs, rep common.Reporter, stubs func() stub
 				if !written && r.Attr("sig") != nil {
 					sig = file.Name + "i"
 				}
-				module, unread, err := readModule(args, file.Name, sig, prelude)
+				module, unread, err := readModule(args, lexers{}, file.Name, sig, prelude)
 				if err != nil {
 					common.FailRead(rep.Fail, languageName, args.Rel, unread, err)
 				}

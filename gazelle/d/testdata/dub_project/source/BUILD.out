@@ -4,6 +4,8 @@ load("@rules_dx//d:defs.bzl", "d_binary")
 d_binary(
     name = "source",
     srcs = ["app.d"],
+    linkopts = ["-lz"],
+    versions = ["Have_app"],
     deps = [
         "//source/mylib",
         "@dub//silly",

@@ -193,7 +193,7 @@ mod tests {
                     runner,
                     &work.join("fail-password.aab"),
                     "wrong password",
-                    "could not sign",
+                    "keytool could not read the upload key: keytool error: java.io.IOException: keystore password was incorrect",
                     1,
                     &[("DX_SIGN_STORE_PASS_FILE", Some(&wrong_text))],
                 );
@@ -201,7 +201,7 @@ mod tests {
                     runner,
                     &work.join("fail-alias.aab"),
                     "wrong alias",
-                    "could not sign",
+                    "keytool could not read the upload key: keytool error: java.lang.Exception: Alias <nokey> does not exist",
                     1,
                     &[("DX_SIGN_KEY_ALIAS", Some("nokey"))],
                 );

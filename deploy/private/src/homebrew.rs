@@ -6,6 +6,7 @@ use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, exit_text, pages_redact, run_publish,
     scrubbed_command,
 };
+use crate::stage::private_dir;
 use base64::Engine as _;
 use base64::engine::general_purpose;
 use core::fmt::Write as _;
@@ -382,9 +383,16 @@ pub(crate) fn homebrew_tap_main(env: &Env, launch: &HomebrewLaunch<'_>, argv: &[
         else {
             return 1;
         };
-        let checked = run
-            .outdir()
-            .join(format!("{}-{}.rb", launch.deploy_name, launch.formula));
+        let scratch = match private_dir("dx-homebrew-tap-") {
+            Ok(scratch) => scratch,
+            Err(error) => {
+                stderr_line(format_args!(
+                    "homebrew_tap_deploy: cannot create a private directory: {error}"
+                ));
+                return 1;
+            }
+        };
+        let checked = scratch.path().join(format!("{}.rb", launch.formula));
         if let Err(error) = fs::write(&checked, formula.as_bytes()) {
             stderr_line(format_args!(
                 "homebrew_tap_deploy: cannot write {}: {error}",
@@ -694,6 +702,11 @@ mod tests {
             "{logged}"
         );
         assert!(!lines[1].contains("sha="), "{logged}");
+        assert_eq!(
+            fs::read_dir(&outdir).expect("outdir").count(),
+            0,
+            "a live run wrote into the output tree"
+        );
     }
 
     #[test]

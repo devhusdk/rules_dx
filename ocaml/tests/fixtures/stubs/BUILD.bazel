@@ -100,6 +100,7 @@ ocaml_module(
     testonly = True,
     src = "doubled.ml",
     target_compatible_with = CC_DEPS_COMPATIBLE_WITH,
+    visibility = ["//ocaml/tests/fixtures/dune_lib:__pkg__"],
     deps = ["//ocaml/tests/fixtures/stubs/doubled:doubled_shared"],
 )
 

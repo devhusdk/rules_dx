@@ -40,7 +40,7 @@ load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javasc
 load("//julia:defs.bzl", "julia_binary", "julia_library", "julia_test")
 load("//kotlin:defs.bzl", "kotlin_binary", "kotlin_library", "kotlin_test")
 load("//lua:defs.bzl", "lua_binary", "lua_library", "lua_test")
-load("//ocaml:defs.bzl", "ocaml_binary")
+load("//ocaml:defs.bzl", "ocaml_binary", "ocaml_dune_library", "ocaml_module")
 load("//perl:defs.bzl", "perl_binary", "perl_library", "perl_test")
 load("//php:defs.bzl", "php_binary", "php_library", "php_test")
 load("//powershell:defs.bzl", "powershell_binary", "powershell_library", "powershell_test")
@@ -213,11 +213,38 @@ def _erlang_and_elixir_subjects():
         ],
     )
 
+def _ocaml_dependency_subjects():
+    data = [":carrier"]
+    attrs = {"testonly": True, "tags": ["manual"]}
+    cc_library(name = "ocaml_data_cc", srcs = [_source("ocaml_data_cc.c")], data = data, **attrs)
+    ocaml_module(name = "ocaml_data_module", src = _source("ocaml_data_module.ml"), data = data, **attrs)
+    ocaml_dune_library(
+        name = "ocaml_data_dune",
+        srcs = [_source("dune-project")],
+        dune = "//ocaml:dune",
+        libraries = ["data"],
+        package = "data",
+        workspace = "dune-project",
+        deps = [":ocaml_data_module"],
+        **attrs,
+    )
+    programs = []
+    for name, cc_deps, deps in [
+        ("cc", [":ocaml_data_cc"], []),
+        ("dune", [], [":ocaml_data_dune"]),
+    ]:
+        binary = "ocaml_through_%s_binary" % name
+        source = _source(binary + ".ml")
+        ocaml_binary(name = binary, srcs = [source], main = source, cc_deps = cc_deps, deps = deps, **attrs)
+        programs.append(":" + binary)
+    return programs
+
 def wrapper_tests(data_runfiles_name, providers_name, **kwargs):
     """Declares a library, a binary and a test of each language, and the tests that their wrappers keep data runfiles and providers."""
     _carrier(name = "carrier", testonly = True)
     subjects = _subjects()
     beam = _erlang_and_elixir_subjects()
+    ocaml = _ocaml_dependency_subjects()
     wrapped = subjects.libraries + subjects.programs + beam.wrapped
     linux_only = select({
         "@platforms//os:linux": [],
@@ -225,7 +252,7 @@ def wrapper_tests(data_runfiles_name, providers_name, **kwargs):
     })
     _data_runfiles_test(
         name = data_runfiles_name,
-        subjects = subjects.programs + beam.programs,
+        subjects = subjects.programs + beam.programs + ocaml,
         target_under_test = ":carrier",
         target_compatible_with = linux_only,
         **kwargs,

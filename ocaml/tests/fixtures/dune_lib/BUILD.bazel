@@ -3,7 +3,7 @@ load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//core/testing:check_targets.bzl", "check_results_tests")
 load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_module", "ocaml_test")
 load("//ocaml/tests:defs_tests.bzl", "ocaml_dune_compiler_headers_test", "ocaml_dune_ignores_coverage_test", "ocaml_dune_not_cc_test", "ocaml_dune_runs_dx_test")
-load("//ocaml/tests/fixtures/native:defs.bzl", "sys_cell_test")
+load("//ocaml/tests/fixtures/native:defs.bzl", "CC_DEPS_COMPATIBLE_WITH", "sys_cell_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 
 ocaml_dune_library(
@@ -33,6 +33,31 @@ ocaml_dune_library(
     stubs = ["farewell_stubs"],
     workspace = "dune-project",
     deps = [":greet"],
+)
+
+ocaml_dune_library(
+    name = "greet_over_stubs",
+    testonly = True,
+    srcs = glob([
+        "src/*",
+        "*.opam",
+    ]) + ["dune-project"],
+    dune = "//ocaml:dune",
+    libraries = ["greet"],
+    package = "greet",
+    target_compatible_with = CC_DEPS_COMPATIBLE_WITH,
+    workspace = "dune-project",
+    deps = ["//ocaml/tests/fixtures/stubs:doubled"],
+)
+
+ocaml_test(
+    name = "dune_shared_test",
+    main = "dune_shared_test.ml",
+    target_compatible_with = CC_DEPS_COMPATIBLE_WITH,
+    deps = [
+        ":greet_module",
+        "//ocaml/tests/fixtures/stubs:doubled",
+    ],
 )
 
 ocaml_dune_runs_dx_test(

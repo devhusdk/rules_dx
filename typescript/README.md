@@ -142,8 +142,7 @@ the `git mv` that renames it.
 
 `typescript_test` runs `jest` by default, using `//:node_modules` and
 `//:package_json` (set `node_modules` or `package_json` for another package).
-Without `testMatch` or `testRegex`, Jest runs `*.test.*`, `*.spec.*`, `*_test.*`
-and `__tests__` files. `--test_filter` is a path regex. Coverage names the `.ts`
+Without `testMatch` or `testRegex`, Jest runs `*.test.*` files. `--test_filter` is a path regex. Coverage names the `.ts`
 sources; another `transpiler` must write source maps for that.
 
 Set `runner = "vitest"` for Vitest, with `config` as the label of the library that

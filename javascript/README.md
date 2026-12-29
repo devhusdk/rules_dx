@@ -43,8 +43,7 @@ the `git mv` that renames it.
 
 `javascript_test` runs `jest` by default, using `//:node_modules` and
 `//:package_json` (set `node_modules` or `package_json` for another package).
-Without `testMatch` or `testRegex`, Jest runs `*.test.*`, `*.spec.*`, `*_test.*`
-and `__tests__` files. `--test_filter` is a path regex.
+Without `testMatch` or `testRegex`, Jest runs `*.test.*` files. `--test_filter` is a path regex.
 
 A Jest test gets the `jest.config.js`, `.mjs` or `.cjs` of its folder, or else of
 the nearest folder above it, up to its `package.json`. `<rootDir>` is the folder

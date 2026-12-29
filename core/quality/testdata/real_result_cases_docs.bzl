@@ -48,6 +48,7 @@ DOCS_CASES = [
     split_case("lychee", "lint", "markdown", "deploy_readme_clean", "//deploy:markdown_files", "deploy/README.md", "File not found", config = "default"),
     split_case("lychee", "lint", "rst", "rst_dirty", "//rst/tests/conformance:tools_dirty", "rst/tests/conformance/tools_dirty.rst", "file:///dx-missing/page.html", config = "default"),
     split_case("lychee", "lint", "html", "html_site_root_clean", "//core/quality/testdata/html_links:site_root", "core/quality/testdata/html_links/site/index.html", "style.css", config = "default"),
+    split_case("lychee", "lint", "html", "html_public_dir_clean", "//core/quality/testdata/public_links:public_dir", "core/quality/testdata/public_links/app/src/index.html", "logo.svg", config = "default"),
     split_case("lychee", "lint", "html", "html_root_dir_clean", "//core/quality/testdata/html_links:root_dir", "core/quality/testdata/html_links/site/index.html", "style.css", config = "default"),
     split_case("lychee", "lint", "html", "html_no_root", "//core/quality/testdata/html_links:no_root", "core/quality/testdata/html_links/site/index.html", "/style.css: not checked", config = "default"),
     split_case("lychee", "lint", "html", "html_dirty", "//core/quality/testdata/html_links:broken", "core/quality/testdata/html_links/broken.html", "gone.html", config = "default"),

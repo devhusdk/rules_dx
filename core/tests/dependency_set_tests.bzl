@@ -14,6 +14,7 @@ def dependency_set_tests(name):
         tests.append(name + "_" + subcommand + "_test")
         dx_subcommand_test(
             name = tests[-1],
+            size = "small",
             target_under_test = ":" + subject + "." + subcommand,
             subcommand = subcommand,
             extra_lines = ["arg=" + subject],

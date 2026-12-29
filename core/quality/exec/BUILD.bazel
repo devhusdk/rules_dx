@@ -142,6 +142,7 @@ rust_test(
 
 crate_allowlist_test(
     name = "crate_allowlist_test",
+    size = "small",
     allowed = QUALITY_EXEC_CRATES,
     required = ["quality_exec_schema"],
     target_under_test = ":quality_exec",

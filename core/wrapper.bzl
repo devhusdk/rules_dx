@@ -10,7 +10,7 @@ load("//core:test_runner.bzl", "TEST_RUNNER_COMPATIBLE_WITH", "dx_test_runner", 
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/exec:binary_check.bzl", "binary_check")
 load("//core/quality:pipeline.bzl", "HAS_CHECKS_TAG", "upstream_tags")
-load("//core/quality:sources.bzl", "CAPABILITIES", "LINKS_ATTRS", "QualitySourcesInfo", "SCHEMAS_ATTRS", "links_error", "quality_sources_info", "single_target", "site_root_error", "spec_source_files")
+load("//core/quality:sources.bzl", "CAPABILITIES", "LINKS_ATTRS", "QualitySourcesInfo", "SCHEMAS_ATTRS", "links_error", "public_dir_error", "quality_sources_info", "single_target", "site_root_error", "spec_source_files")
 load("//deploy/private:sbom.bzl", "dx_sbom")
 load("//platforms/private:min_os.bzl", "min_os_kwargs")
 load("//platforms/private:target.bzl", "platforms_kwargs")
@@ -1012,7 +1012,7 @@ def dx_source_library(language, extensions, noun, schemas = False, variants = {}
     def _impl(ctx):
         if links:
             what = language + "_library " + str(ctx.label)
-            error = links_error(what, ctx.files.links, ctx.files.srcs, "srcs", generated_links) or site_root_error(what, ctx.attr.site_root)
+            error = links_error(what, ctx.files.links, ctx.files.srcs, "srcs", generated_links) or site_root_error(what, ctx.attr.site_root) or public_dir_error(what, ctx.attr.public_dir, ctx.attr.site_root)
             if error != "":
                 fail(error)
         by_folder = {folder: [] for folder in folders.values()}

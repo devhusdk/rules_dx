@@ -9,7 +9,7 @@ dx add --apply --group=dev web:vitest
 dx add --apply go:github.com/google/go-cmp
 ```
 
-The part before `:` is the [dependency set](dependency-sets.md), the name `MODULE.bazel` gives to one lock file and its manifests. The set must already exist: for the first package of a language, write it into the manifest yourself and run [`dx generate --apply`](generate.md). After you import the package in your code, run `dx generate --apply` again to add it to your targets' `deps`.
+The part before `:` is the [dependency set](dependency-sets.md), the name `MODULE.bazel` gives to one lock file and its manifests. The set must already exist: for the first package of a language, write it into the manifest yourself and run [`dx generate --apply`](generate.md). After you import the package in your code, run `dx generate --apply` again to add it to your targets' `deps`. If no source imports a Maven library, such as a JDBC driver, add its alias to the `runtime` or `testRuntime` list under `[bundles]` in `gradle/libs.versions.toml` first. `dx generate --apply` then adds it to your binaries and tests.
 
 To change a version, use [`dx update`](update.md). To drop a package, use [`dx remove`](remove.md).
 

@@ -415,7 +415,7 @@ fn pnpm_lock_matches(request: &GenerateRequest, env: &Env<'_>, dir: &str) -> Res
         layout != PnpmLayout::Own,
         &command,
     );
-    match env.runner.run(&argv, env.workspace, &[]) {
+    match env.runner.run(&argv, env.workspace, &backend::PNPM_ENV) {
         Ok(status) if status.code == Some(0i32) => Ok(true),
         Ok(status) if status.code == Some(1i32) => Ok(false),
         Ok(status) => Err(format!(
@@ -955,7 +955,7 @@ pub(super) fn seed_pnpm_lock(
         wiring,
         lock,
         "pnpm install",
-        env.runner.run(&argv, env.workspace, &[]),
+        env.runner.run(&argv, env.workspace, &backend::PNPM_ENV),
     );
 }
 

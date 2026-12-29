@@ -1,0 +1,106 @@
+Upstream: held (bazel-contrib/bazel-gazelle)
+Why: a framework serves its asset folder, such as `public/` or `static/`, as it is, so a BUILD file written there ships to users. A language extension that implements `MergedIntoParent(repoRoot, rel string) bool` keeps such a folder part of its parent package unless it already holds a BUILD file (held for bazel-contrib/bazel-gazelle)
+--- a/v2/compat/compat.go
++++ b/v2/compat/compat.go
+@@ -326,6 +326,11 @@
+ 	return adapter
+ }
+ 
++func (l CompleteLanguage) MergedIntoParent(repoRoot, rel string) bool {
++	m, ok := l.Language.(interface{ MergedIntoParent(string, string) bool })
++	return ok && m.MergedIntoParent(repoRoot, rel)
++}
++
+ // LanguageV2 accepts an extension implementing the v1 interface and returns a
+ // CompleteLanguage, wrapping the old extension with adapters and adding stubs
+ // for interfaces that weren't implemented.
+--- a/v2/walk/dirinfo.go
++++ b/v2/walk/dirinfo.go
+@@ -79,6 +79,9 @@
+ 	}
+ 
+ 	info.config = configureForWalk(parentConfig, rel, info.File)
++	if info.File == nil && rel != "" && w.mergedIntoParent(rel) {
++		info.config.updateOnly = true
++	}
+ 	if info.config.isExcludedDir(rel) {
+ 		// Build file excludes the current directory. Ignore contents.
+ 		entries = nil
+@@ -106,6 +109,19 @@
+ 	return info, errors.Join(errs...)
+ }
+ 
++type folderMerger interface {
++	MergedIntoParent(repoRoot, rel string) bool
++}
++
++func (w *walker) mergedIntoParent(rel string) bool {
++	for _, cext := range w.cexts {
++		if m, ok := cext.(folderMerger); ok && m.MergedIntoParent(w.rootConfig.RepoRoot, rel) {
++			return true
++		}
++	}
++	return false
++}
++
+ // expandDirectiveFiles scans f.Directives for "directive_file" entries, loads
+ // the referenced files, and replaces each "directive_file" entry with the
+ // directives parsed from that file. Directives from the external file are
+--- a/v2/walk/walk_test.go
++++ b/v2/walk/walk_test.go
+@@ -24,6 +24,7 @@
+ 	"path"
+ 	"path/filepath"
+ 	"reflect"
++	"slices"
+ 	"strings"
+ 	"testing"
+ 
+@@ -712,6 +713,47 @@
+ 	})
+ }
+ 
++type mergedFolders struct {
++	config.Configurer
++	rels []string
++}
++
++func (m mergedFolders) MergedIntoParent(_, rel string) bool {
++	return slices.Contains(m.rels, rel)
++}
++
++func TestMergedIntoParent(t *testing.T) {
++	dir, cleanup := testtools.CreateFiles(t, []testtools.FileSpec{
++		{Path: "app/assets/a.txt"},
++		{Path: "app/assets/sub/b.txt"},
++		{Path: "app/code/c.txt"},
++		{Path: "kept/assets/BUILD.bazel"},
++		{Path: "kept/assets/d.txt"},
++	})
++	defer cleanup()
++
++	c, cexts := testConfig(t, dir)
++	cexts = append(cexts, mergedFolders{Configurer: cexts[0], rels: []string{"app/assets", "kept/assets"}})
++	files := map[string][]string{}
++	err := Walk2(c, cexts, []string{dir}, VisitAllUpdateSubdirsMode, func(args Walk2FuncArgs) Walk2FuncResult {
++		files[args.Rel] = append([]string(nil), args.RegularFiles...)
++		return Walk2FuncResult{}
++	})
++	if err != nil {
++		t.Fatal(err)
++	}
++	want := map[string][]string{
++		"":            nil,
++		"app":         {"assets/a.txt", "assets/sub/b.txt"},
++		"app/code":    {"c.txt"},
++		"kept":        nil,
++		"kept/assets": {"BUILD.bazel", "d.txt"},
++	}
++	if diff := cmp.Diff(want, files); diff != "" {
++		t.Errorf("files (-want, +got):\n%s", diff)
++	}
++}
++
+ func TestRelsToVisit(t *testing.T) {
+ 	dir, cleanup := testtools.CreateFiles(t, []testtools.FileSpec{
+ 		{Path: "update/sub/"},

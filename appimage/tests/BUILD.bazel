@@ -287,18 +287,21 @@ failure_tests(
 
 arm64_action_test(
     name = "arm64_action_test",
+    size = "small",
     arch = "aarch64",
     target_under_test = ":arm64_cell",
 )
 
 x86_64_action_test(
     name = "x86_64_action_test",
+    size = "small",
     arch = "x86_64",
     target_under_test = ":arm64_cell",
 )
 
 data_paths_test(
     name = "root_data_test",
+    size = "small",
     expected = [
         "README.md",
         "github-ci.md",
@@ -308,12 +311,14 @@ data_paths_test(
 
 unsupported_cpu_test(
     name = "riscv64_cell_fails",
+    size = "small",
     expected_failure_substring = "target platform is unsupported",
     target_under_test = ":arm64_cell",
 )
 
 dedup_action_test(
     name = "dup_listed_action_test",
+    size = "small",
     target_under_test = ":dup_listed",
 )
 

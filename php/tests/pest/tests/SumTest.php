@@ -15,3 +15,7 @@ describe("sum", function (): void {
         expect(Sum::of($left, $right))->toBe($total);
     })->with([[1, 2, 3], [2, 3, 5]]);
 });
+
+it("leaves the preload of PHPUnit off, as bin/pest does", function (): void {
+    expect(defined("PHPUNIT_COMPOSER_INSTALL"))->toBeFalse();
+});

@@ -158,7 +158,12 @@ compiler options.
 
 ### Compiler plugins
 
-Gradle compiler plugins aren't carried over either; `dx init` lists them. For
+`dx generate` adds `@rules_dx//kotlin:compose` to the `plugins` of every
+Kotlin target whose sources import `androidx.compose` or
+`androidx.activity.compose`, unless you list your own plugins there;
+then it names the target so you can add it.
+
+Other Gradle compiler plugins aren't carried over; `dx init` lists them. For
 `kotlinx.serialization`:
 
 ```python

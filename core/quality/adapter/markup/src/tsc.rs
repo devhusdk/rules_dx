@@ -79,6 +79,27 @@ fn is_summary(line: &str) -> bool {
         .is_some_and(|rest| rest.contains(" error"))
 }
 
+fn without_execroot(message: &str) -> String {
+    let mut rest = message;
+    let mut out = String::with_capacity(message.len());
+    while let Some((head, tail)) = rest.split_once("/bazel-out/") {
+        let quoted = head
+            .rfind(['"', '\''])
+            .and_then(|quote| head.split_at_checked(quote.saturating_add(1)))
+            .filter(|(_, path)| path.contains("/execroot/"));
+        if let (Some((before, _)), Some((_, relative))) = (quoted, tail.split_once("/bin/")) {
+            out.push_str(before);
+            rest = relative;
+        } else {
+            out.push_str(head);
+            out.push_str("/bazel-out/");
+            rest = tail;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 fn is_installed(path: &str) -> bool {
     path.split(['/', '\\'])
         .any(|segment| segment == "node_modules")
@@ -126,7 +147,7 @@ fn parse_tsc_format_for(
                 tool,
                 file,
                 found.rule.to_owned(),
-                found.message.clone(),
+                without_execroot(&found.message),
                 ToolSeverity::Error,
                 TextPosition {
                     line: found.line,
@@ -242,6 +263,29 @@ mod tests {
             found[0].finding.message,
             "Type 'string' is not assignable to type 'number'."
         );
+    }
+
+    #[test]
+    fn a_message_names_modules_without_the_sandbox_that_checked_them() {
+        let shown = |message: &str| {
+            let line = format!("sub/a.ts(1,1): error TS1192: {message}\n");
+            let found = parse_tsc(line.as_bytes(), Some(2i32), &FILES, &[]).expect("parsed");
+            found[0].finding.message.clone()
+        };
+        assert_eq!(
+            shown("Module '\"/tmp/sandbox/7/execroot/_main/bazel-out/k8-fastbuild/bin/sub/b\"' has no default export."),
+            "Module '\"sub/b\"' has no default export."
+        );
+        assert_eq!(
+            shown("Type 'import(\"C:/a b/execroot/_main/bazel-out/x64/bin/sub/a\").A' is not 'import(\"C:/a b/execroot/_main/bazel-out/x64/bin/sub/b\").B'."),
+            "Type 'import(\"sub/a\").A' is not 'import(\"sub/b\").B'."
+        );
+        for kept in [
+            "Cannot find module './bazel-out/bin/b'.",
+            "Cannot write /tmp/execroot/_main/bazel-out/k8-fastbuild/bin/sub/b.",
+        ] {
+            assert_eq!(shown(kept), kept);
+        }
     }
 
     #[test]

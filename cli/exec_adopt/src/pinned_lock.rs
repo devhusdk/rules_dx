@@ -86,7 +86,9 @@ pub(super) fn restore<'path>(
             .into_iter()
             .flatten()
             .filter_map(|(rel, bytes)| {
-                let blocked = dx_atomic_fs::write_atomic(&workspace.join(rel), bytes).err()?;
+                let blocked = dx_atomic_fs::follow_link(workspace.join(rel))
+                    .and_then(|file| dx_atomic_fs::write_atomic(&file, bytes))
+                    .err()?;
                 Some((rel, format!("restoring {rel} failed: {blocked}")))
             })
             .unzip();
@@ -209,6 +211,25 @@ mod tests {
                 stderr: Vec::new(),
             })
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_restore_writes_through_a_symlink() {
+        let dir = dx_test_scratch::tempdir("dx-pinned-linked-");
+        let root = dir.path();
+        std::fs::write(root.join("shared"), "new").expect("shared");
+        std::os::unix::fs::symlink("shared", root.join("MODULE.bazel")).expect("link");
+        drop(put_back(
+            root,
+            "MODULE.bazel",
+            b"old",
+            None,
+            &DxError::failure("no"),
+        ));
+        let link = std::fs::symlink_metadata(root.join("MODULE.bazel")).expect("meta");
+        assert!(link.is_symlink());
+        assert_eq!(std::fs::read(root.join("shared")).expect("shared"), b"old");
     }
 
     #[test]

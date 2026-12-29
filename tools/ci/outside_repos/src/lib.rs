@@ -555,10 +555,12 @@ impl Runner {
             .keep();
         let workspace = Workspace { root, deadline };
         let result = self.run_in(repo, &workspace, save);
-        if dx_process::remove_tree(&workspace.root) {
-            result
-        } else {
-            Err(format!("cannot remove {}", workspace.root.display()))
+        match dx_process::remove_tree(&workspace.root) {
+            Ok(()) => result,
+            Err(error) => Err(format!(
+                "cannot remove {}: {error}",
+                workspace.root.display()
+            )),
         }
     }
 

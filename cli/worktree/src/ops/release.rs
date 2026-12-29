@@ -7,18 +7,21 @@ use crate::pool::{Health, Pool, Record, Records, Who};
 use core::cell::Cell;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
+use std::borrow::Cow;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use super::add::busy_error;
 use super::hold::{hold_known, holder_alive, stamp};
 use super::list::stop_check;
 use super::plan::base_in_use;
-use super::reclaim::{drop_base, drop_bases, reclaim};
+use super::reclaim::{drop_base, reclaim};
 use super::sweep::sweep;
 use super::trash::Trash;
 use super::{
     EXTERNAL_GRACE_SECS, FREE_LOCK_REASON, Hold, IN_USE, LINGER_STEP, Released, Teardown, Warning,
+    is_delete_failure, skip_reason,
 };
 
 struct Work {
@@ -253,7 +256,7 @@ pub(super) fn release_locked(
             return Err(busy_error(pool, slot));
         };
         if let Some(found) = kept_work(pool, host, slot) {
-            clean_up(host, &slot_path)?;
+            let _stuck = clean_up(host, &slot_path)?;
             let given_up = found.give_up(host, &slot_path);
             stop_check(host)?;
             warnings.push(found.warning(slot, given_up.is_some()));
@@ -345,7 +348,7 @@ pub(crate) fn release_held(
         ensure_pushed(pool, host, slot, &slot_path)?;
         None
     };
-    clean_up(host, &slot_path)?;
+    let _stuck = clean_up(host, &slot_path)?;
     let given_up = work.as_ref().and_then(|found| {
         let given_up = found.give_up(host, &slot_path);
         warnings.push(found.warning(slot, given_up.is_some()));
@@ -396,13 +399,17 @@ pub(super) fn same_lease(record: &Record, lease: &Record) -> bool {
         && record.leased_at == lease.leased_at
 }
 
-pub(super) fn clean_up(host: &dyn Host, slot_path: &Path) -> Result<(), WorktreeError> {
+pub(super) fn clean_up(
+    host: &dyn Host,
+    slot_path: &Path,
+) -> Result<Vec<(OutputBase, io::Error)>, WorktreeError> {
     let server_left = stop_server(host, slot_path);
     stop_check(host)?;
-    if !server_left {
-        drop_slot_bases(host, slot_path);
-    }
-    Ok(())
+    Ok(if server_left {
+        Vec::new()
+    } else {
+        drop_slot_bases(host, slot_path)
+    })
 }
 
 fn bases_inside(host: &dyn Host, slot_path: &Path) -> Vec<PathBuf> {
@@ -454,17 +461,20 @@ pub(super) fn bases_of<'life_a>(
         .collect()
 }
 
-pub(super) fn drop_slot_bases(host: &dyn Host, path: &Path) {
+pub(super) fn drop_slot_bases(host: &dyn Host, path: &Path) -> Vec<(OutputBase, io::Error)> {
     let servers = host.servers();
     let bases = scan_output_bases(&host.output_roots(&servers));
-    let idle: Vec<&OutputBase> = bases_of(&bases, path)
+    bases_of(&bases, path)
         .into_iter()
         .filter(|base| !base_in_use(&servers, base))
-        .collect();
-    let _removed = drop_bases(host, &idle);
+        .filter_map(|base| {
+            let error = drop_base(host, base, None).err()?;
+            Some((base.clone(), error))
+        })
+        .collect()
 }
 
-pub(super) fn remove_checkout(pool: &Pool, host: &dyn Host, path: &Path) -> bool {
+pub(super) fn remove_checkout(pool: &Pool, host: &dyn Host, path: &Path) -> io::Result<()> {
     let unregistered = git::remove_worktree(&pool.main, path);
     let gone = host.remove_tree(path);
     if !unregistered {
@@ -498,14 +508,16 @@ pub(super) fn teardown(
     }
     let gone = if trash.is_some_and(|trash| trash.take(host, path)) {
         git::forget_worktree(&pool.main, path);
-        true
+        Ok(())
     } else {
         remove_checkout(pool, host, path)
     };
     let stuck = owned
         .into_iter()
-        .filter(|base| !drop_base(host, base, trash))
-        .cloned()
+        .filter_map(|base| {
+            let reason = skip_reason(drop_base(host, base, trash))?;
+            Some((base.clone(), reason))
+        })
         .collect();
     Ok(Teardown::Done { gone, stuck })
 }
@@ -516,12 +528,15 @@ pub(super) fn remove_external(
     path: &Path,
     bases: &[OutputBase],
     guard: &dyn Fn() -> Option<&'static str>,
-) -> Result<Option<&'static str>, WorktreeError> {
+) -> Result<Option<Cow<'static, str>>, WorktreeError> {
     Ok(
         match teardown(pool, host, path, bases_of(bases, path), guard, None)? {
-            Teardown::InUse => Some(IN_USE),
-            Teardown::Kept(reason) => Some(reason),
-            Teardown::Done { gone, stuck } => (!gone || !stuck.is_empty()).then_some("busy"),
+            Teardown::InUse => Some(Cow::Borrowed(IN_USE)),
+            Teardown::Kept(reason) => Some(Cow::Borrowed(reason)),
+            Teardown::Done { gone, stuck } => skip_reason(gone.map(|()| true))
+                .into_iter()
+                .chain(stuck.into_iter().map(|(_, reason)| reason))
+                .max_by_key(|reason| is_delete_failure(reason)),
         },
     )
 }

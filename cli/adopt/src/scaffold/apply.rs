@@ -118,7 +118,7 @@ fn apply_files(
     preflight_destinations(root, &relatives)?;
     let mut staged = Vec::with_capacity(files.len());
     for file in files {
-        staged.push(scaffold_dest_within_root(root, &file.path)?);
+        staged.push(write_target(scaffold_dest_within_root(root, &file.path)?)?);
     }
     let mut writes: Vec<(&str, &Path, Cow<'_, str>)> = Vec::new();
     for (file, dest) in files.iter().zip(staged.iter()) {
@@ -165,6 +165,14 @@ fn apply_files(
     outcome.map_err(|(path, error)| AdoptError::WriteFile {
         detail: error.to_string(),
         path: path.display().to_string(),
+    })
+}
+
+pub(crate) fn write_target(dest: PathBuf) -> Result<PathBuf, AdoptError> {
+    let shown = dest.display().to_string();
+    dx_atomic_fs::follow_link(dest).map_err(|error| AdoptError::WriteFile {
+        detail: error.to_string(),
+        path: shown,
     })
 }
 

@@ -24,6 +24,7 @@ use std::fs;
 use std::fs::File;
 #[cfg(unix)]
 use std::fs::Permissions;
+use std::io;
 #[cfg(target_os = "linux")]
 use std::os::unix::ffi::OsStringExt as _;
 #[cfg(unix)]
@@ -402,12 +403,16 @@ impl Host for FakeHost {
         self.memory.lock().expect("memory").0
     }
 
-    fn move_tree(&self, from: &Path, to: &Path) -> bool {
+    fn move_tree(&self, from: &Path, to: &Path) -> io::Result<()> {
         let pending = self.on_move.lock().expect("hook").take();
         if let Some(hook) = pending {
             hook();
         }
-        let moved = !self.is_stuck(from) && fs::rename(from, to).is_ok();
+        let moved = if self.is_stuck(from) {
+            Err(io::Error::other("stuck"))
+        } else {
+            fs::rename(from, to)
+        };
         if self.collects.load(Ordering::SeqCst) {
             collect_as_bazel(to.parent().expect("parent"));
         }
@@ -482,7 +487,7 @@ impl Host for FakeHost {
         )
     }
 
-    fn remove_tree(&self, path: &Path) -> bool {
+    fn remove_tree(&self, path: &Path) -> io::Result<()> {
         self.probe_busy();
         let pending = self.on_remove.lock().expect("hook").take();
         if let Some(hook) = pending {
@@ -490,7 +495,7 @@ impl Host for FakeHost {
         }
         if self.is_stuck(path) {
             fs::create_dir_all(path).expect("stuck path");
-            return false;
+            return Err(io::Error::other("stuck"));
         }
         dx_process::remove_tree(path)
     }
@@ -1240,11 +1245,11 @@ pub(crate) fn outlive_grace(host: &FakeHost) {
     host.clock.store(ahead, Ordering::SeqCst);
 }
 
-pub(super) fn kept_reason(plan: &ops::PrunePlan, path: &Path) -> Option<&'static str> {
+pub(super) fn kept_reason<'a>(plan: &'a ops::PrunePlan, path: &Path) -> Option<&'a str> {
     plan.kept_externals
         .iter()
         .find(|item| item.path == path)
-        .map(|item| item.reason)
+        .map(|item| item.reason.as_ref())
 }
 
 pub(crate) fn merge_into_main(fixture: &Fixture, checkout: &Path) {

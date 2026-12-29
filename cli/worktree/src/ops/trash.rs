@@ -28,7 +28,7 @@ impl Trash {
             process::id(),
             TAKEN.fetch_add(1, Ordering::Relaxed)
         );
-        fs::create_dir_all(&self.dir).is_ok() && host.move_tree(path, &self.dir.join(entry))
+        fs::create_dir_all(&self.dir).is_ok() && host.move_tree(path, &self.dir.join(entry)).is_ok()
     }
 
     pub(super) fn empty(&self, host: &dyn Host) {

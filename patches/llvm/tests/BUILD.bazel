@@ -535,7 +535,7 @@ rust_library(
             "DX_RUNTIMES_BUILTINS": builtins,
             "DX_RUNTIMES_SOURCE": "$(rootpath :{}_source)".format(platform.replace(".", "_")),
         },
-        # Why: the archive under test is the release tarball, which tar.bzl packs with gawk, and gawk does not build with clang-cl.
+        # Why: the archive under test is the release tarball, which tar.bzl packs with gawk, and gawk does not build with clang-cl (#23246).
         target_compatible_with = except_on(["@platforms//os:windows"]),
         deps = ["//tools/testing:dx_testing"],
     )

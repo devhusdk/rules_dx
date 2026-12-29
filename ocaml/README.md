@@ -142,8 +142,8 @@ modules they name. For a program in another file, change it to `ocaml_binary` an
 `src` to `main`.
 
 With a `dune` file, the stanzas decide: `executable` and `test` stanzas become
-binaries and tests, `library` modules stay namespaced (`Shop.Cart`), `ppx` and
-copy rules are followed, and stanzas off in the `dev` profile are skipped. `dune`
+binaries and tests, `library` modules stay namespaced (`Shop.Cart`), `ppx`,
+`-open` flags and copy rules are followed, and stanzas off in the `dev` profile are skipped. `dune`
 files in OCaml syntax are not read. Your own targets stay as they are.
 
 ```starlark

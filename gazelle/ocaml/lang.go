@@ -428,6 +428,21 @@ func generatedRule(args language.GenerateArgs, src source, name, kind string) *r
 	return r
 }
 
+func (d *dunePackage) opened(module, stem string) []string {
+	if d == nil || !d.builds(stem) {
+		return nil
+	}
+	return d.pass(module).opens
+}
+
+func openFlags(modules []string) []string {
+	var flags []string
+	for _, module := range modules {
+		flags = append(flags, "-open", module)
+	}
+	return flags
+}
+
 func setLibrary(r, old *rule.Rule, dune *dunePackage, src source) {
 	if r.Kind() != ModuleKind {
 		return
@@ -518,6 +533,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 					r.SetPrivateAttr(writtenKey, writtenRule{file: args.File, deps: common.ExprSources(args.File, deps)})
 				}
 				prelude = preludeOf(args.File, old)
+			}
+			if old == nil {
+				prelude.Modules = dune.opened(moduleName(r, src.stem), src.stem)
+				if opts := openFlags(prelude.Modules); len(opts) > 0 {
+					r.SetAttr("opts", opts)
+				}
 			}
 			setLibrary(r, old, dune, src)
 			result.Gen = append(result.Gen, r)

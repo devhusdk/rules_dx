@@ -2,4 +2,6 @@
 
 load("@dx_python_toolchains//:version.bzl", _PYTHON_VERSION = "PYTHON_VERSION")
 
+visibility("public")
+
 PYTHON_VERSION = _PYTHON_VERSION

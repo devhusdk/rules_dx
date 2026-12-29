@@ -7,11 +7,13 @@ package(default_visibility = ["//rego:__subpackages__"])
 rust_library(
     name = "dx_opa_test",
     srcs = [
+        "src/bench.rs",
         "src/lib.rs",
         "src/opa.rs",
     ],
     visibility = ["//cli/runtime:__pkg__"],
     deps = [
+        "//cli/bench_run:dx_bench_run",
         "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
         "//core/quality/tool_sys:dx_tool_sys",
@@ -23,6 +25,7 @@ rust_library(
 rust_test(
     name = "dx_opa_test_test",
     srcs = [
+        "src/bench.rs",
         "src/lib.rs",
         "src/opa.rs",
         "src/opa_tests.rs",
@@ -30,6 +33,7 @@ rust_test(
     coverage_lib = ":dx_opa_test",
     crate_name = "dx_opa_test",
     deps = [
+        "//cli/bench_run:dx_bench_run",
         "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",

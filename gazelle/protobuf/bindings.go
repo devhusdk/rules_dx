@@ -192,6 +192,9 @@ const (
 func setGrpcio(args language.GenerateArgs, _ map[string]bool, r *rule.Rule) bool {
 	locked, _ := common.ExternalLabels(args.Config, keyPython, grpcioName)
 	written := writtenAttr(args.File, r, grpcAttr)
+	if written == nil && len(locked) == 0 && common.UsesExtension(args.Config.RepoRoot, keyPython) {
+		return false
+	}
 	if written != nil && (len(locked) != 1 || !isHubGrpcio(written)) {
 		r.SetAttr(grpcAttr, written)
 		return true

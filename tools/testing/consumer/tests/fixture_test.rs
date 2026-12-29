@@ -1,10 +1,12 @@
 extern crate alloc;
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 const STORED_MODULE: &str = "consumer.MODULE.bazel";
+
+const CORE_LOAD: &str = "load(\"@rules_dx//core:defs.bzl\"";
 
 const VERSION_SLOT: &str = "{version}";
 
@@ -139,17 +141,77 @@ impl ModuleTemplate {
     }
 }
 
+fn files_under(dir: &Path, prefix: &str) -> Vec<String> {
+    dx_testing::must(fs::read_dir(dir), "read a directory")
+        .flat_map(|entry| {
+            let entry = dx_testing::must(entry, "read an entry");
+            let rel = format!("{prefix}{}", entry.file_name().to_string_lossy());
+            let kind = dx_testing::must(entry.file_type(), "read a file type");
+            if kind.is_dir() {
+                files_under(&entry.path(), &format!("{rel}/"))
+            } else {
+                Vec::from([rel])
+            }
+        })
+        .collect()
+}
+
+fn init_files(root: &Path, fixture: &BTreeMap<String, String>) -> BTreeSet<String> {
+    files_under(root, "")
+        .into_iter()
+        .filter(|rel| base(rel) == "BUILD.bazel" || !fixture.contains_key(rel))
+        .collect()
+}
+
+fn takes_only(block: &str, package: &str, files: &BTreeSet<String>) -> bool {
+    block
+        .split_once("srcs = [")
+        .and_then(|(_, tail)| tail.split_once(']'))
+        .is_some_and(|(srcs, _)| {
+            srcs.split('"')
+                .skip(1)
+                .step_by(2)
+                .all(|src| files.contains(&format!("{package}{src}")))
+        })
+}
+
+fn language_part(rel: &str, build: &str, init_files: &BTreeSet<String>) -> String {
+    let package = rel.strip_suffix(base(rel)).unwrap_or_default();
+    build
+        .trim_end()
+        .split("\n\n")
+        .filter(|block| !takes_only(block, package, init_files))
+        .map(|block| {
+            let lines: Vec<&str> = block
+                .lines()
+                .filter(|line| !line.starts_with(CORE_LOAD))
+                .collect();
+            lines.join("\n")
+        })
+        .filter(|block| !block.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
 fn differences(
     lang: &str,
     template: &ModuleTemplate,
     files: &BTreeMap<String, String>,
     root: &Path,
 ) -> Vec<String> {
+    let init_files = init_files(root, files);
+    let compared = |rel: &str, text: &str| {
+        if base(rel) == "BUILD.bazel" {
+            language_part(rel, text, &init_files)
+        } else {
+            text.to_owned()
+        }
+    };
     let mut out = Vec::new();
     for (rel, want) in files {
         let source = template.source(lang, rel, want);
         match fs::read_to_string(root.join(workspace_path(rel))) {
-            Ok(have) if have == *want => {}
+            Ok(have) if compared(rel, &have) == compared(rel, want) => {}
             Ok(have) => out.push(format!(
                 "{source}: differs\n--- checked in\n{want}--- written\n{have}"
             )),
@@ -255,6 +317,40 @@ mod tests {
             "module()\nversion = \"{version}\"\nmore()\n"
         );
         assert_eq!(template.refreshed(STORED_MODULE, own, have), have);
+    }
+
+    #[test]
+    fn only_the_targets_of_the_language_count() {
+        let init_files = ["djlint.toml", "pkg/BUILD.bazel", "BUILD.bazel"]
+            .map(str::to_owned)
+            .into();
+        let build = |load: &str, targets: &str| {
+            format!(
+                "# dx\n\nload(\"@rules_dx//core:defs.bzl\", {load})\nload(\"@rules_dx//go:defs.bzl\", \"go_library\")\n\n{targets}"
+            )
+        };
+        let library = "go_library(\n    name = \"a\",\n    srcs = [\"a.go\"],\n)\n";
+        let shared =
+            "\ntoml_library(\n    name = \"toml_files\",\n    srcs = [\"djlint.toml\"],\n)\n";
+        let mixed = shared.replace("[\"", "[\"Project.toml\", \"");
+        let part = |targets: &str| language_part("BUILD.bazel", targets, &init_files);
+        let alone = part(&build("\"yaml_library\"", library));
+        assert!(alone.ends_with(library.trim_end()), "{alone}");
+        assert_eq!(
+            part(&build("\"toml_library\"", &format!("{library}{shared}"))),
+            alone
+        );
+        assert_ne!(
+            part(&build("\"toml_library\"", &format!("{library}{mixed}"))),
+            alone
+        );
+        assert_ne!(part(&build("\"yaml_library\"", shared)), alone);
+        let nested = "starlark_library(\n    srcs = [\"BUILD.bazel\"],\n)";
+        assert_eq!(language_part("pkg/BUILD.bazel", nested, &init_files), "");
+        assert_eq!(
+            language_part("other/BUILD.bazel", nested, &init_files),
+            nested
+        );
     }
 
     #[test]

@@ -107,5 +107,5 @@ What a consumer writes beyond its sources:
 - Every language with a rule or macro in `defs.bzl` has `<lang>/tests/consumer/`: the smallest sources that build one target and run one test, with no third-party package.
 - The directory holds the sources and the files `dx init --apply` writes for them: `BUILD.bazel`, and `MODULE.bazel`, stored as `consumer.MODULE.bazel` only when it differs from `tools/testing/consumer/consumer_module.tmpl`.
 - Its `BUILD.bazel` is a package of the main module and loads `@rules_dx//<lang>:defs.bzl`. Its targets are in-graph fixtures in the default set.
-- One unit test per language copies the sources under `TEST_TMPDIR`, runs `dx init --apply` with a fake Bazel and the Gazelle binary from runfiles, and compares every written file with the checked-in one.
+- One unit test per language copies the sources under `TEST_TMPDIR`, runs `dx init --apply` with a fake Bazel and the Gazelle binary from runfiles, and compares the files, skipping targets of only init files.
 - These tests start no Bazel server.

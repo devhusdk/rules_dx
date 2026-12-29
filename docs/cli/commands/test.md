@@ -63,7 +63,7 @@ With `--output json` you get the events of `dx build` plus a `test_outcome` even
 
 - `status`, such as `failed`, `timeout` or `passed_after_retry`;
 - `log_path` and `log_tail`;
-- `outputs_path`, a zip of what the test wrote to its outputs directory;
+- `outputs_path`, with `-- --zip_undeclared_test_outputs`, a zip of what the test wrote to its outputs directory;
 - `failing_cases` (up to 10, with `name`, `status` and, when known, `classname`, `message`, `path`, `line`) and `failing_cases_omitted`.
 
 The passed, failed and skipped counts are in `command_finished`.

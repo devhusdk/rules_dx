@@ -584,6 +584,8 @@ func TestClassLangRefusesTestsOutsideTheTestSourceSet(t *testing.T) {
 		{"app/src/androidTest/java/demo", ""},
 		{"app/src/androidTest/kotlin/demo", ""},
 		{"app/src/androidTestDebug/java/demo", ""},
+		{"app/src/testDebug/java/demo", ""},
+		{"app/src/testFooRelease/kotlin/demo", ""},
 		{"app/src/main/java/demo", "mkdir -p app/src/test/cls/demo && git mv app/src/main/java/demo/DemoTest.cls app/src/test/cls/demo/DemoTest.cls"},
 		{"app/tests", "mkdir -p app/tests/src/test/cls/demo && git mv app/tests/DemoTest.cls app/tests/src/test/cls/demo/DemoTest.cls"},
 		{"src/test/demo", "mkdir -p src/test/cls/demo && git mv src/test/demo/DemoTest.cls src/test/cls/demo/DemoTest.cls"},

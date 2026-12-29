@@ -63,7 +63,6 @@ fn accepted_ids(files: &BTreeMap<String, String>) -> Vec<String> {
 fn run_dx(root: &Path, args: &[&str]) -> Result<dx_testing::Run, String> {
     let home_dir = root.with_file_name("home");
     fs::create_dir_all(&home_dir).map_err(|error| format!("{}: {error}", home_dir.display()))?;
-    let home = dx_testing::path_text(&home_dir);
     let dx = dx_testing::dx_binary();
     let bin_dir = root.with_file_name("bin");
     drop(dx_testing::fake_generate_bazel_path(
@@ -82,12 +81,12 @@ fn run_dx(root: &Path, args: &[&str]) -> Result<dx_testing::Run, String> {
         ("DX_FAKE_GAZELLE", gazelle.as_str()),
         ("DX_FAKE_GAZELLE_ARGS", gazelle_args.as_str()),
         ("PATH", bin.as_str()),
-        ("HOME", home.as_str()),
-        ("USERPROFILE", home.as_str()),
     ];
     let mut command = dx_testing::command_for(&dx, &envs)
         .map_err(|error| format!("{}: {error}", dx.display()))?;
-    let _unused = command.current_dir(root).args(args);
+    let _unused = dx_testing::hermetic_env(&mut command, &home_dir)
+        .current_dir(root)
+        .args(args);
     dx_testing::run_command(&mut command).map_err(|error| format!("dx {}: {error}", args.join(" ")))
 }
 

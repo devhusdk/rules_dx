@@ -353,22 +353,3 @@ func (g *buildGraph) withoutCycles(c *config.Config, from label.Label, deps []st
 	g.add(from, kept)
 	return kept
 }
-
-func ImportClosure(c *config.Config, start []label.Label) []label.Label {
-	g := buildGraphOf(c)
-	seen := make(map[label.Label]bool)
-	var reached []label.Label
-	for open := slices.Clone(start); len(open) > 0; {
-		next := open[0]
-		open = open[1:]
-		if next.Repo != "" || seen[next] {
-			continue
-		}
-		seen[next] = true
-		reached = append(reached, next)
-		below := slices.Concat(g.imported[next], g.edges[next])
-		slices.SortFunc(below, func(a, b label.Label) int { return strings.Compare(a.String(), b.String()) })
-		open = append(open, below...)
-	}
-	return reached
-}

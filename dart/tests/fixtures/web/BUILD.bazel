@@ -19,20 +19,20 @@ dart_binary(
 
 javascript_test(
     name = "js_run_test",
-    srcs = ["js_test.mjs"],
+    srcs = ["js.test.mjs"],
     args = ["$(rootpaths :hello_js)"],
     data = [":hello_js"],
-    main = "js_test.mjs",
+    main = "js.test.mjs",
     package_json = "@rules_dx//:package_json",
     runner = "node",
 )
 
 javascript_test(
     name = "wasm_run_test",
-    srcs = ["wasm_test.mjs"],
+    srcs = ["wasm.test.mjs"],
     args = ["$(rootpaths :hello_wasm)"],
     data = [":hello_wasm"],
-    main = "wasm_test.mjs",
+    main = "wasm.test.mjs",
     package_json = "@rules_dx//:package_json",
     runner = "node",
 )

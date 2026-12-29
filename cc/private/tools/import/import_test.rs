@@ -190,6 +190,9 @@ class App(ConanFile):
             self.requires(item)
         if self.settings.os == "Linux":
             self.requires("boost-program-options/1.88.0", options={"shared": True})
+        else:
+            for _ in range(1):
+                self.requires("fmt/9.1.0")
 "#;
 
     #[test]
@@ -210,6 +213,8 @@ class App(ConanFile):
                 "conanfile.py:11: cmake/3.30; tools do not move",
                 &format!("conanfile.py:15: self.requires(f\"openssl/{{self.ssl}}\"); {hand}"),
                 &format!("conanfile.py:17: self.requires(item); {hand}"),
+                "conanfile.py:19: boost-program-options/1.88.0 under `if self.settings.os == \"Linux\":`; MODULE.bazel always has it",
+                "conanfile.py:22: fmt/9.1.0 under `else:`; MODULE.bazel always has it",
             ],
         );
     }

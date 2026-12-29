@@ -28,7 +28,6 @@ rust_test(
         "dry_run.sh",
         "keep_bundles.sh",
         "list_assets.sh",
-        "pin_main.sh",
         "plan_attestation.sh",
         "source_archive.sh",
         "upload_assets.sh",
@@ -52,7 +51,6 @@ rust_test(
         "DX_DRY_RUN_SH": "$(rootpath dry_run.sh)",
         "DX_KEEP_BUNDLES_SH": "$(rootpath keep_bundles.sh)",
         "DX_LIST_ASSETS_SH": "$(rootpath list_assets.sh)",
-        "DX_PIN_MAIN_SH": "$(rootpath pin_main.sh)",
         "DX_PLAN_ATTESTATION_SH": "$(rootpath plan_attestation.sh)",
         "DX_RELEASE_ASSETS": "$(rootpath //cli/prebuilt:release_assets)",
         "DX_SOURCE_ARCHIVE_SH": "$(rootpath source_archive.sh)",
@@ -159,11 +157,6 @@ shell_binary(
 shell_binary(
     name = "list_assets_bin",
     srcs = ["list_assets.sh"],
-)
-
-shell_binary(
-    name = "pin_main_bin",
-    srcs = ["pin_main.sh"],
 )
 
 shell_binary(

@@ -103,6 +103,7 @@ mod tests {
             left(&imported),
             [
                 "app/App.csproj: the local library ../lib/Old.dll",
+                "app/App.csproj: the package Off, which MSBuild leaves out on this machine",
                 "app/App.csproj: the package Unknown, which has no single version but 4.*",
                 "nuget.config: the package source own at https://nuget.example.com/v3/index.json",
                 "tests/Tests.csproj: the package Ranged, which has no single version but 1.*",

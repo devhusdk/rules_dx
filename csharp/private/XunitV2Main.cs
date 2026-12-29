@@ -4,8 +4,15 @@ namespace RulesDx
 {
     internal static class XunitV2Main
     {
-        private static int Main()
+        private static int Main(string[] args)
         {
+            if (args.Length > 0)
+            {
+                global::System.Console.Error.WriteLine("xunit_v2 takes no test arguments.");
+                return 1;
+            }
+            string only =
+                global::System.Environment.GetEnvironmentVariable("TESTBRIDGE_TEST_ONLY") ?? "";
             int failed = 0;
             global::System.IO.TextWriter output = global::System.Console.Out;
             global::System.IO.TextWriter errors = global::System.Console.Error;
@@ -16,6 +23,14 @@ namespace RulesDx
                 )
             )
             {
+                if (!string.IsNullOrEmpty(only))
+                {
+                    global::System.Text.RegularExpressions.Regex pattern = new(only);
+                    runner.TestCaseFilter = test =>
+                        pattern.IsMatch(
+                            test.TestMethod.TestClass.Class.Name + "#" + test.TestMethod.Method.Name
+                        );
+                }
                 runner.OnTestFailed = test =>
                     errors.WriteLine(
                         "{0}: {1}\n{2}",

@@ -105,6 +105,8 @@ func TestLoadTSPaths(t *testing.T) {
 			t.Errorf("%s: found %v, err %v; want an error", rel, found, err)
 		} else if !strings.HasPrefix(err.Error(), "tsconfig: //"+rel+"/tsconfig.json: ") {
 			t.Errorf("%s: error %q", rel, err)
+		} else if strings.Count(err.Error(), "//"+rel+"/tsconfig.json: ") != 1 {
+			t.Errorf("%s: file named twice in %q", rel, err)
 		}
 	}
 	if _, found, err := LoadTSPaths(&config.Config{RepoRoot: root}, "none"); found || err != nil {

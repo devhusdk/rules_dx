@@ -548,7 +548,8 @@
 	{
 		"url": "https://github.com/square/okio",
 		"commit": "7cea8c87d5cbc27d682b7aff1066647935cd381c",
-		"languages": ["java", "kotlin"]
+		"languages": ["java", "kotlin"],
+		"accept_licenses": ["android-sdk-license"]
 	},
 	{
 		"url": "https://github.com/sveltejs/realworld",

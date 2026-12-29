@@ -595,9 +595,9 @@ def dx_typecheck_error_test(name, lang, target, source, rule, line, size = "smal
     """Checks that the results of a typecheck check target report the rule at the line of source."""
     _check_target_error_test(name, lang, "typecheck", "lint_error", target, source, _finding_text(rule, line), size, kwargs)
 
-def dx_conformance_fail_test(name, subject, text, args = [], cases = {}, size = "small", **kwargs):
-    """Checks that the test subject, run with args, fails and prints text, and that its report maps each `class#name` to the status and message in cases."""
-    _subject_test(name, "fail", subject, text, args, cases, {}, size, kwargs)
+def dx_conformance_fail_test(name, subject, text, args = [], cases = {}, env = {}, size = "small", **kwargs):
+    """Checks that the test subject, run with args and env, fails and prints text, and that its report maps each `class#name` to the status and message in cases."""
+    _subject_test(name, "fail", subject, text, args, cases, env, size, kwargs)
 
 def dx_conformance_early_exit_test(name, subject, text = "", args = [], env = {}, size = "small", **kwargs):
     """Checks that the test subject, run with args and env, passes, and with EXIT_EARLY set exits with 0 before its tests ended, does not pass and prints text."""

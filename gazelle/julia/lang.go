@@ -32,11 +32,11 @@ var juliaKinds = map[string]rule.KindInfo{
 		ResolveAttrs: map[string]bool{"deps": true},
 	},
 	BinaryKind: entryKindInfo(),
-	TestKind:   entryKindInfo(),
+	TestKind:   entryKindInfo("data"),
 }
 
-func entryKindInfo() rule.KindInfo {
-	return rule.KindInfo{
+func entryKindInfo(extraMergeable ...string) rule.KindInfo {
+	info := rule.KindInfo{
 		NonEmptyAttrs: map[string]bool{"srcs": true},
 		MergeableAttrs: map[string]bool{
 			"deps": true,
@@ -45,6 +45,10 @@ func entryKindInfo() rule.KindInfo {
 		},
 		ResolveAttrs: map[string]bool{"deps": true},
 	}
+	for _, attr := range extraMergeable {
+		info.MergeableAttrs[attr] = true
+	}
+	return info
 }
 
 type juliaLang struct {

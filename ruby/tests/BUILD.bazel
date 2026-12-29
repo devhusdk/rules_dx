@@ -53,8 +53,18 @@ ruby_test(
     name = "rails_test_runner_test",
     size = "small",
     srcs = ["test/rails_test_runner_test.rb"],
-    data = ["//ruby:rails_test_runner"],
-    env = {"RUNNER": "$(rootpath //ruby:rails_test_runner)"},
+    data = [
+        "//ruby:rails_test_runner",
+        "//ruby/private:rules_dx_coverage_paths.rb",
+        "//ruby/private:rules_dx_no_tests.rb",
+        "//ruby/private:rules_dx_runfiles_paths.rb",
+    ],
+    env = {
+        "COVERAGE_PATHS": "$(rootpath //ruby/private:rules_dx_coverage_paths.rb)",
+        "NO_TESTS": "$(rootpath //ruby/private:rules_dx_no_tests.rb)",
+        "RUNFILES_PATHS": "$(rootpath //ruby/private:rules_dx_runfiles_paths.rb)",
+        "RUNNER": "$(rootpath //ruby:rails_test_runner)",
+    },
     main = "test/rails_test_runner_test.rb",
     deps = ["@gems//minitest"],
 )

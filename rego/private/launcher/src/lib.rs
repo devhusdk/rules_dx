@@ -1,3 +1,4 @@
+mod bench;
 mod opa;
 #[cfg(test)]
 mod opa_tests;

@@ -1,6 +1,7 @@
 package common
 
 import (
+	"flag"
 	"fmt"
 	"reflect"
 	"slices"
@@ -106,7 +107,20 @@ func MatchingIgnore(c *config.Config, languageName, name string) *IgnoreEntry {
 	return nil
 }
 
-type GeneratedRels struct{ m map[string]bool }
+type GeneratedRels struct {
+	m       map[string]bool
+	partial bool
+}
+
+func (g *GeneratedRels) ReadFlags(fs *flag.FlagSet) {
+	if recursive := fs.Lookup("r"); recursive != nil {
+		g.partial = recursive.Value.String() == "false"
+	}
+}
+
+func (g *GeneratedRels) Reset() {
+	g.m = nil
+}
 
 func (g *GeneratedRels) Add(rel string) {
 	if g.m == nil {
@@ -120,6 +134,9 @@ func (g GeneratedRels) Has(rel string) bool {
 }
 
 func StaleIgnores(languageName string, declared []*IgnoreEntry, generated GeneratedRels) []GenerationError {
+	if generated.partial {
+		return nil
+	}
 	var errs []GenerationError
 	for _, ignore := range declared {
 		if ignore == nil || ignore.Used() || !generated.Has(ignore.Path) {

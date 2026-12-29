@@ -285,3 +285,16 @@ func TestResolveLockedPackage(t *testing.T) {
 		Deps:    "@julia//:Example",
 	})
 }
+
+func TestDeletedTestFilesLeaveNoStaleEntries(t *testing.T) {
+	fixture.RerunAt(t, NewLanguage, "pkg/App", "",
+		fixture.Step{Write: map[string]string{
+			"Project.toml":             "name = \"App\"\nuuid = \"cccccccc-cccc-4ccc-8ccc-cccccccccccc\"\n",
+			"src/App.jl":               "module App\nend\n",
+			"test/runtests.jl":         "using App\nusing Test\n\n@test true\n",
+			"test/fixtures/number.txt": "42\n",
+		}, Want: map[string]string{"App_test.data": `["test/fixtures/number.txt"]`}},
+		fixture.Step{Remove: []string{"test/fixtures/number.txt"}, Want: map[string]string{"App_test": TestKind, "App_test.data": ""}},
+		fixture.Step{Remove: []string{"test/runtests.jl"}, Want: map[string]string{"App_test": ""}},
+	)
+}

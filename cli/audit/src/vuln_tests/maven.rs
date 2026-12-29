@@ -9,6 +9,8 @@ use core::cmp::Ordering;
 fn maven_version_ordering_follows_upstream_subset() {
     assert_eq!(maven_compare("1.0", "1.0.0"), Ordering::Equal);
     assert!(maven_version_eq("1.0", "1.0.0"));
+    assert!(!maven_version_eq("", "0"));
+    assert!(!maven_version_eq("0", " "));
     assert!(maven_version_eq("1.ga", "1"));
     assert!(maven_version_eq("1-final", "1"));
     assert!(maven_version_eq("1.0.0-foo.0.0", "1-foo"));

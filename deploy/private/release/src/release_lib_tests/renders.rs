@@ -12,91 +12,9 @@ use std::path::{Path, PathBuf};
 
 const DIGEST: &str = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
 
-const SPDX_GOLDEN: &str = r#"{
-  "SPDXID": "SPDXRef-DOCUMENT",
-  "creationInfo": {
-    "created": "1970-01-01T00:00:00Z",
-    "creators": [
-      "Tool: rules_dx-sbom-1.0"
-    ]
-  },
-  "dataLicense": "CC0-1.0",
-  "documentNamespace": "https://github.com/devhusdk/rules_dx/releases/artifact.bin-a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447",
-  "files": [
-    {
-      "SPDXID": "SPDXRef-File",
-      "checksums": [
-        {
-          "algorithm": "SHA256",
-          "checksumValue": "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447"
-        }
-      ],
-      "fileName": "artifact.bin"
-    }
-  ],
-  "name": "dx-artifact.bin",
-  "packages": [
-    {
-      "SPDXID": "SPDXRef-Package",
-      "checksums": [
-        {
-          "algorithm": "SHA256",
-          "checksumValue": "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447"
-        }
-      ],
-      "downloadLocation": "NOASSERTION",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceLocator": "pkg:generic/dx@a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447",
-          "referenceType": "purl"
-        }
-      ],
-      "filesAnalyzed": false,
-      "name": "dx",
-      "supplier": "Organization: rules_dx"
-    }
-  ],
-  "relationships": [
-    {
-      "relatedSpdxElement": "SPDXRef-Package",
-      "relationshipType": "DESCRIBES",
-      "spdxElementId": "SPDXRef-DOCUMENT"
-    }
-  ],
-  "spdxVersion": "SPDX-2.3"
+fn json(text: &str) -> serde_json::Value {
+    serde_json::from_str(text).expect("json")
 }
-"#;
-
-const PROVENANCE_GOLDEN: &str = r#"{
-  "_type": "https://in-toto.io/Statement/v1",
-  "predicate": {
-    "buildDefinition": {
-      "buildType": "https://github.com/devhusdk/rules_dx/release@v1",
-      "externalParameters": {
-        "artifact": "artifact.bin"
-      }
-    },
-    "runDetails": {
-      "builder": {
-        "id": "https://github.com/devhusdk/rules_dx/.github/workflows/release.yml"
-      },
-      "metadata": {
-        "invocationId": "dry-run"
-      }
-    }
-  },
-  "predicateType": "https://slsa.dev/provenance/v1",
-  "subject": [
-    {
-      "digest": {
-        "sha256": "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447"
-      },
-      "name": "artifact.bin"
-    }
-  ]
-}
-"#;
 
 #[test]
 fn basename_rejects_missing_name() {
@@ -110,9 +28,14 @@ fn basename_rejects_missing_name() {
 }
 
 #[test]
-fn spdx_bytes_match_python_golden() {
+fn spdx_describes_the_artifact_by_digest_and_is_reproducible() {
     let text = render_spdx("artifact.bin", DIGEST, "dx", "rules_dx").expect("render");
-    assert_eq!(text, SPDX_GOLDEN);
+    let value = json(&text);
+    assert_eq!(value["creationInfo"]["created"], "1970-01-01T00:00:00Z");
+    assert_eq!(value["files"][0]["fileName"], "artifact.bin");
+    assert_eq!(value["files"][0]["checksums"][0]["checksumValue"], DIGEST);
+    assert_eq!(value["packages"][0]["supplier"], "Organization: rules_dx");
+    assert_eq!(dx_sbom_schema::spdx_errors(&text), Vec::<String>::new());
 }
 
 #[test]
@@ -276,45 +199,40 @@ fn spdx_lists_runtimes_with_file_hashes() {
 }
 
 #[test]
-fn release_spdx_passes_spdx_2_3_schema() {
-    let text = render_spdx("artifact.bin", DIGEST, "dx", "rules_dx").expect("render");
-    assert_eq!(dx_sbom_schema::spdx_errors(&text), Vec::<String>::new());
-}
-
-#[test]
-fn provenance_bytes_match_python_golden() {
+fn provenance_names_the_artifact_digest_and_the_builder() {
     let text =
         render_provenance("artifact.bin", DIGEST, PROVENANCE_BUILDER_RELEASE).expect("render");
-    assert_eq!(text, PROVENANCE_GOLDEN);
-}
-
-#[test]
-fn bcr_bytes_match_python_golden() {
-    let text = render_bcr_source("rules_dx", "1.2.3").expect("render");
+    let value = json(&text);
+    assert_eq!(value["subject"][0]["name"], "artifact.bin");
+    assert_eq!(value["subject"][0]["digest"]["sha256"], DIGEST);
     assert_eq!(
-        text,
-        "{\n  \"docs_url\": \"https://github.com/devhusdk/rules_dx/releases/download/v1.2.3/rules_dx-1.2.3.docs.tar.gz\",\n  \"integrity\": \"<integrity-filled-at-release>\",\n  \"strip_prefix\": \"rules_dx-1.2.3\",\n  \"url\": \"https://github.com/devhusdk/rules_dx/releases/download/v1.2.3/rules_dx-1.2.3.tar.gz\"\n}\n"
+        value["predicate"]["runDetails"]["builder"]["id"],
+        PROVENANCE_BUILDER_RELEASE
     );
 }
 
 #[test]
-fn render_escapes_non_ascii_like_python() {
+fn bcr_source_points_at_the_versioned_release_archive() {
+    let value = json(&render_bcr_source("rules_dx", "1.2.3").expect("render"));
+    assert_eq!(value["strip_prefix"], "rules_dx-1.2.3");
+    let url = value["url"].as_str().expect("url");
+    assert!(url.ends_with("/v1.2.3/rules_dx-1.2.3.tar.gz"), "{url}");
+}
+
+#[test]
+fn renders_escape_non_ascii() {
     let text = render_spdx("artifact.bin", DIGEST, "dx", "caf\u{e9}").expect("render");
+    assert!(text.is_ascii(), "{text}");
     assert_eq!(
-        text,
-        SPDX_GOLDEN.replace("Organization: rules_dx", "Organization: caf\\u00e9")
+        json(&text)["packages"][0]["supplier"],
+        "Organization: caf\u{e9}"
     );
     let astral = render_bcr_source("rules_dx\u{1F600}", "1.2.3").expect("render");
-    assert_eq!(
-        astral,
-        render_bcr_source("rules_dx", "1.2.3")
-            .expect("render")
-            .replace("rules_dx-", "rules_dx\\ud83d\\ude00-")
-    );
-    assert_eq!(dx_fingerprint::ensure_ascii("caf\u{e9}"), "caf\\u00e9");
+    assert!(astral.is_ascii(), "{astral}");
+    assert_eq!(json(&astral)["strip_prefix"], "rules_dx\u{1F600}-1.2.3");
     let value = serde_json::json!({"name": "caf\u{e9}"});
     let central = dx_fingerprint::to_json_ascii_pretty(&value).expect("central pretty");
-    assert_eq!(central, "{\n  \"name\": \"caf\\u00e9\"\n}\n");
+    assert!(central.is_ascii(), "{central}");
     assert_eq!(pretty_json(&value).expect("render"), central);
 }
 

@@ -1,6 +1,6 @@
 """The min_os dict of a target: the oldest version of each OS it runs on."""
 
-load("//core/modules:platforms.bzl", "MIN_OS_FLOOR")
+load("//core/modules:platforms.bzl", "MIN_OS_FLOOR", "MIN_OS_LOWEST")
 
 visibility(["//android/private/packaging", "//apple/private/bundle", "//core/...", "//platforms/..."])
 
@@ -26,17 +26,16 @@ def min_os_error(min_os, oses = sorted(MIN_OS_FLOOR)):
     for os, version in min_os.items():
         if os not in oses:
             return "min_os names {}: use {}".format(os, " or ".join(oses))
-        floor = MIN_OS_FLOOR[os]
         if not _numbers(os, version):
-            return "min_os {} {} is not a version string such as {}".format(os, repr(version), repr(floor))
-        if min_os_below(os, version, floor):
-            return "min_os {} {} is below {}".format(os, version, floor)
+            return "min_os {} {} is not a version string such as {}".format(os, repr(version), repr(MIN_OS_FLOOR[os]))
+        if min_os_below(os, version, MIN_OS_LOWEST[os]):
+            return "min_os {} {} is below {}".format(os, version, MIN_OS_LOWEST[os])
     return ""
 
 def min_os_value(os, version):
-    """Returns the value a build setting takes for a version. Bazel tells 17 and 17.0 apart, so each version has one spelling, and Android's floor is 0, the default of its setting."""
+    """Returns the value a build setting takes for a version. Bazel tells 17 and 17.0 apart, so each version has one spelling, and Android's default is 0, the default of its setting."""
     if os == "android":
-        return int(version) if min_os_below(os, MIN_OS_FLOOR[os], version) else 0
+        return 0 if _numbers(os, version) == _numbers(os, MIN_OS_FLOOR[os]) else int(version)
     return ".".join([str(number) for number in _numbers(os, version)])
 
 def min_os_kwargs(min_os):

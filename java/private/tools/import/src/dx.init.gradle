@@ -75,11 +75,27 @@ def chosen = { Map cache, configuration ->
     }
 }
 
+def managedBy = { Map cache, configuration, Set platforms ->
+    cache.computeIfAbsent(configuration.name) {
+        try {
+            configuration.incoming.resolutionResult.allDependencies
+                .findAll { it.hasProperty('selected') && it.hasProperty('constraint') && it.constraint }
+                .findAll { it.from.id.hasProperty('module') && "${it.from.id.group}:${it.from.id.module}".toString() in platforms }
+                .collect { "${it.selected.moduleVersion.group}:${it.selected.moduleVersion.name}".toString() }
+                .toSet()
+        } catch (Exception ignored) {
+            [] as Set
+        }
+    }
+}
+
+def isPlatform = { dependency -> attribute(dependency, '.category') in ['platform', 'enforced-platform'] }
+
 def isRunBy = { List holders, boolean isTest ->
     holders.any { it.name ==~ /(?i).*runtimeClasspath/ && it.name.toLowerCase().contains('test') == isTest }
 }
 
-def libraryOf = { dependency, List holders, String name, String version, String unresolved ->
+def libraryOf = { dependency, List holders, String name, String version, String unresolved, boolean isPinned ->
     def artifact = dependency.artifacts.find()
     [
         artifact: name,
@@ -87,6 +103,7 @@ def libraryOf = { dependency, List holders, String name, String version, String 
         exclusions: dependency.excludeRules.collect { "${it.group ?: '*'}:${it.module ?: '*'}".toString() }.sort(),
         group: dependency.group ?: '',
         packaging: artifact?.type,
+        pinned: isPinned,
         runtime: isRunBy(holders, false),
         test_runtime: isRunBy(holders, true),
         unresolved: unresolved,
@@ -159,6 +176,12 @@ def androidOf = { project ->
     def defaults = android.defaultConfig
     def of = { String name -> defaults.hasProperty(name) ? defaults."$name" : null }
     def isLibrary = project.pluginManager.hasPlugin('com.android.library')
+    def changes = { type ->
+        ['applicationIdSuffix', 'versionNameSuffix', 'minifyEnabled', 'shrinkResources', 'buildConfigFields', 'manifestPlaceholders']
+            .any { type.hasProperty(it) && type."$it" }
+    }
+    def types = android.hasProperty('buildTypes') ? android.buildTypes.toList() : []
+    def flavors = android.hasProperty('productFlavors') ? android.productFlavors.toList() : []
     [
         application_id: isLibrary ? null : of('applicationId') ?: (project.pluginManager.hasPlugin('com.android.application') ? android.namespace : null),
         min_sdk: of('minSdk'),
@@ -166,6 +189,8 @@ def androidOf = { project ->
         target_sdk: of('targetSdk'),
         version_code: of('versionCode'),
         version_name: of('versionName'),
+        build_types: types.findAll { !(it.name in ['debug', 'release']) || changes(it) }.collect { it.name }.sort(),
+        product_flavors: flavors.collect { it.name }.sort(),
     ]
 }
 
@@ -174,6 +199,12 @@ def describe = { project ->
     def ends = all.findAll(isUsed)
     def used = ends.collectMany { it.hierarchy }.toSet()
     def cache = [:]
+    def constraints = [:]
+    def platforms = all
+        .collectMany { it.dependencies.toList() }
+        .findAll { it instanceof ExternalModuleDependency && isPlatform(it) }
+        .collect { "${it.group}:${it.name}".toString() }
+        .toSet()
     def libraries = [] as Set
     def boms = [] as Set
     def jars = [] as Set
@@ -218,8 +249,9 @@ def describe = { project ->
                     unfetched.add("${name}: ${unresolved}".toString())
                 }
                 def version = isFixed(dependency.version) ? dependency.version : resolved?.version ?: dependency.version
-                def isBom = attribute(dependency, '.category') in ['platform', 'enforced-platform']
-                (isBom ? boms : libraries).add(libraryOf(dependency, holders, resolved?.artifact ?: dependency.name, version, unresolved))
+                def isBom = isPlatform(dependency)
+                def isPinned = !isBom && !dependency.version && resolved?.version && !holders.any { name in managedBy(constraints, it, platforms) }
+                (isBom ? boms : libraries).add(libraryOf(dependency, holders, resolved?.artifact ?: dependency.name, version, unresolved, isPinned ? true : false))
             }
         }
         if (isOnClasspath && configuration.metaClass.respondsTo(configuration, 'getDependencyConstraints')) {

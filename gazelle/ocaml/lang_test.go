@@ -368,3 +368,21 @@ ocaml_test(
 		})
 	}
 }
+
+func TestAModuleNamedAroundAClashIsStaleOnceItsSourceIsGone(t *testing.T) {
+	for name, c := range map[string]struct {
+		build string
+		want  []string
+	}{
+		"generated":         {`ocaml_module(name = "a_ocaml", src = "a.ml", module_name = "a")`, []string{"a_ocaml"}},
+		"other module name": {`ocaml_module(name = "a_ocaml", src = "a.ml", module_name = "b")`, nil},
+		"hand edited":       {`ocaml_module(name = "a_ocaml", src = "a.ml", module_name = "a", alwayslink = False)`, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := NewLanguage().GenerateRules(language.GenerateArgs{Config: repoConfig(t.TempDir()), Rel: "pkg", File: ocamlFile(t, c.build), RegularFiles: []string{"x.txt"}})
+			if got := emptyNames(res); !slices.Equal(got, c.want) {
+				t.Fatalf("stale = %v, want %v", got, c.want)
+			}
+		})
+	}
+}

@@ -35,6 +35,7 @@ java_library(
         "src/dx/java/maven/Project.java",
         "src/dx/java/maven/Report.java",
         "src/dx/java/maven/Repositories.java",
+        "src/dx/java/maven/Unapplied.java",
         "src/dx/java/maven/Unfetched.java",
     ],
     deps = [":resolver"],
@@ -68,6 +69,7 @@ rust_library(
     compile_data = [
         "src/dx.import.sbt",
         "src/dx.init.gradle",
+        "//platforms:platforms.json",
     ],
     crate_name = "java_import",
     visibility = ["//cli/lock_tools:__pkg__"],

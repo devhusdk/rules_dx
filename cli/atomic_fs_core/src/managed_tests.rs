@@ -570,10 +570,12 @@ fn link_leaf_on_windows_keeps_equal_bytes_and_replaces_different_bytes() {
     fs::write(&artifact, b"one").expect("artifact");
     let leaf = scratch.path().join("leaf");
     fs::write(&leaf, b"one").expect("same copy");
-    let before = fs::metadata(&leaf)
-        .expect("meta")
-        .modified()
-        .expect("mtime");
+    let before = std::time::SystemTime::UNIX_EPOCH;
+    fs::File::options()
+        .write(true)
+        .open(&leaf)
+        .and_then(|file| file.set_modified(before))
+        .expect("age the copy");
     link_leaf(&artifact, &leaf, Os::Windows).expect("keep");
     assert_eq!(
         fs::metadata(&leaf)

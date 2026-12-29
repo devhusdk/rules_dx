@@ -428,6 +428,23 @@ fn from_user(arg: &str) -> PathBuf {
     base.join(path)
 }
 
+fn require_file(repro: &Path) -> Result<(), Failure> {
+    let unreadable = |reason: String| {
+        (
+            1i32,
+            format!("fuzz runner: repro {}: {reason}", repro.display()),
+        )
+    };
+    let metadata = fs::File::open(repro)
+        .and_then(|file| file.metadata())
+        .map_err(|error| unreadable(error.to_string()))?;
+    if metadata.is_file() {
+        Ok(())
+    } else {
+        Err(unreadable("not a file".to_owned()))
+    }
+}
+
 fn seed_corpus(engine: Engine, seeds: &Path, corpus: &Path) -> Result<(), Failure> {
     if !engine.takes_corpus() {
         return Err((
@@ -586,6 +603,7 @@ fn execute(
 
     if let Some(repro) = options.repro.as_deref() {
         let repro_path = from_user(repro);
+        require_file(&repro_path)?;
         if engine == Engine::Go {
             let name = repro_path.file_name().unwrap_or_default();
             let _bytes = fs::copy(&repro_path, crashes.join(name))

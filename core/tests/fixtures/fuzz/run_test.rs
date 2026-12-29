@@ -77,6 +77,17 @@ mod tests {
                 "repro of {line} did not fail:\n{}",
                 describe(&repro)
             );
+            let missing = scratch.path().join("no-such-input");
+            let unread = runner(&words)
+                .arg("--repro")
+                .arg(&missing)
+                .run_output()
+                .expect("repro starts");
+            assert!(
+                !unread.status.success() && describe(&unread).contains("no-such-input"),
+                "repro of a missing file with {line} passed or ran something else:\n{}",
+                describe(&unread)
+            );
         }
     }
 }

@@ -96,7 +96,7 @@ rust_test(
 
 rust_test(
     name = "bootstrap_test",
-    srcs = ["bootstrap_test.rs"],
+    srcs = ["tests/bootstrap_test.rs"],
     data = [
         ":env",
         "//core/env:default_tree",

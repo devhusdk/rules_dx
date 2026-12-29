@@ -6,12 +6,12 @@ edition = "2024"
 
 [[test]]
 name = "extract_test"
-path = "extract_test.rs"
+path = "tests/extract_test.rs"
 
 [[test]]
 name = "isolation_test"
-path = "isolation_test.rs"
+path = "tests/isolation_test.rs"
 
 [[test]]
 name = "site_test"
-path = "site_test.rs"
+path = "tests/site_test.rs"

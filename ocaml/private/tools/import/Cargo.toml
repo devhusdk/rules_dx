@@ -13,4 +13,4 @@ path = "src/main.rs"
 
 [[test]]
 name = "import_test"
-path = "import_test.rs"
+path = "tests/import_test.rs"

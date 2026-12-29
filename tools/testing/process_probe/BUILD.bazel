@@ -30,7 +30,7 @@ rust_test(
 
 rust_test(
     name = "process_probe_test",
-    srcs = ["probe_test.rs"],
+    srcs = ["tests/probe_test.rs"],
     allow_unsafe_code = True,
     data = [":process_probe"],
     env = {

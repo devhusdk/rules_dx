@@ -341,6 +341,39 @@ fn direct_require_block(text: &str) -> Result<Option<RequireBlock>, String> {
     Ok(None)
 }
 
+fn group_single_require(
+    text: &str,
+    module: &str,
+    version: &str,
+    eol: &str,
+) -> Result<Option<String>, String> {
+    let single = syntax(text)?.statements.into_iter().find(|statement| {
+        statement.block.is_none() && statement.verb == "require" && !statement.is_indirect()
+    });
+    let Some(statement) = single else {
+        return Ok(None);
+    };
+    let Some(name) = statement.args.first() else {
+        return Ok(None);
+    };
+    let (Some(head), Some(tail)) = (text.get(..statement.start), text.get(name.start..)) else {
+        return Ok(None);
+    };
+    let (line, rest) = tail
+        .split_once('\n')
+        .map_or((tail, ""), |(line, rest)| (line, rest));
+    let old = line.trim_end();
+    let new = format!("{module} {version}");
+    let (first, second) = if name.value.as_str() > module {
+        (new.as_str(), old)
+    } else {
+        (old, new.as_str())
+    };
+    Ok(Some(format!(
+        "{head}require ({eol}\t{first}{eol}\t{second}{eol}){eol}{rest}"
+    )))
+}
+
 #[inline]
 pub fn insert_require(text: &str, module: &str, version: &str) -> Result<String, GoEditError> {
     let before = parse_mod(text).map_err(GoEditError::Invalid)?;
@@ -376,6 +409,10 @@ pub fn insert_require(text: &str, module: &str, version: &str) -> Result<String,
         })?;
         let entry = format!("{}{module} {version}{eol}", block.indent);
         format!("{head}{entry}{tail}")
+    } else if let Some(grouped) =
+        group_single_require(text, module, version, eol).map_err(GoEditError::Invalid)?
+    {
+        grouped
     } else {
         let mut appended = text.to_owned();
         if !appended.is_empty() && !appended.ends_with('\n') {

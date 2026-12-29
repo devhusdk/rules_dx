@@ -328,7 +328,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			continue
 		}
 		used := importedCrates(imports, includeDev)
-		addMacroDeps(used, imports, manifest)
+		addMacroDeps(used, imports, manifest, includeDev)
 		if used[askamaCrate] {
 			if askamaErr := addAskamaTemplates(args.Config, args.Rel, r); askamaErr != nil {
 				l.fail(common.InPackage(args.Rel), "rust: %v", askamaErr)
@@ -381,7 +381,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			t := unitTestRule(testName, target.name, target.crate(), root, tree, args.Rel, splitTests)
 			setInitialAttrs(args, t, defaults)
 			testUsed := importedCrates(imports, true)
-			addMacroDeps(testUsed, imports, manifest)
+			addMacroDeps(testUsed, imports, manifest, true)
 			dropListedCrates(testUsed, args.File, listed, manifest, owned)
 			if args.File != nil {
 				if old := matchingRule(args.File.Rules, t); old != nil {
@@ -743,6 +743,7 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 	scriptDeps := *manifest
 	scriptDeps.normalDeps, scriptDeps.devDeps = manifest.buildDeps, nil
 	used := importedCrates(imports, true)
+	addMacroDeps(used, imports, &scriptDeps, false)
 	dropListedCrates(used, args.File, existingDeps(args, defaults, r), &scriptDeps, owned)
 	libNames := libNameImports(args.Config, &scriptDeps, used, false)
 	crateLabels := exactCrateLabels(&scriptDeps, false, used, libNames, hub, locked, false)
@@ -2225,9 +2226,12 @@ func listedUnderLibName(name string, listed map[string]bool, manifest *cargoMani
 	return false
 }
 
-func addMacroDeps(used map[string]bool, imports targetImports, manifest *cargoManifest) {
+func addMacroDeps(used map[string]bool, imports targetImports, manifest *cargoManifest, includeDev bool) {
 	for _, name := range imports.macroRefs {
 		if dep, ok := manifest.normalDeps[name]; ok && dep.external {
+			used[name] = true
+		}
+		if dep, ok := manifest.devDeps[name]; includeDev && ok && dep.external {
 			used[name] = true
 		}
 	}

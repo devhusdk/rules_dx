@@ -994,9 +994,14 @@ impl Engine<'_> {
         scratch: &Scratch,
         tool: &str,
     ) -> Result<(), ExecError> {
+        let unstaged = |rel: &str, err: io::Error| {
+            failed(tool, format!("cannot stage tool file {rel:?}: {err}"))
+        };
+        let mut stores = BTreeMap::new();
         for pair in self.tool_files.get(index).into_iter().flatten() {
             let (rel, from) = (&pair.0, &pair.1);
             let staged = if is_package(rel, from) {
+                stores.extend(package_store(rel, from));
                 scratch.link(rel, &self.exec_root.join(from))
             } else {
                 scratch.copy(rel, from).and_then(|staged| {
@@ -1007,7 +1012,15 @@ impl Engine<'_> {
                     }
                 })
             };
-            staged.map_err(|err| failed(tool, format!("cannot stage tool file {rel:?}: {err}")))?;
+            staged.map_err(|err| unstaged(rel, err))?;
+        }
+        for (rel, from) in stores {
+            let folder = self.exec_root.join(from);
+            if folder.try_exists().map_err(|err| unstaged(&rel, err))? {
+                scratch
+                    .link(&rel, &folder)
+                    .map_err(|err| unstaged(&rel, err))?;
+            }
         }
         Ok(())
     }
@@ -1250,6 +1263,16 @@ fn argv_units(argv: &[String]) -> (usize, usize) {
 // Why: Node finds the dependencies of a package beside the real folder of the package, which a copy does not have. A folder without a package.json, such as the $app that SvelteKit generates, names the files of the project beside it, which only a copy has.
 fn is_package(rel: &str, path: &Path) -> bool {
     rel.split('/').any(|part| part == "node_modules") && path.join("package.json").is_file()
+}
+
+fn package_store(rel: &str, path: &Path) -> Option<(String, PathBuf)> {
+    const MODULES: &str = "node_modules";
+    const STORE: &str = ".aspect_rules_js";
+    let at = rel.rfind(MODULES)? + MODULES.len();
+    let modules = path
+        .ancestors()
+        .find(|dir| dir.file_name().is_some_and(|name| name == MODULES))?;
+    Some((format!("{}/{STORE}", rel.get(..at)?), modules.join(STORE)))
 }
 
 fn tool_files(stage: &Stage) -> Result<Vec<(String, PathBuf)>, ExecError> {

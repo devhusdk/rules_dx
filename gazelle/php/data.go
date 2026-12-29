@@ -171,6 +171,15 @@ func planGeneratedData(args language.GenerateArgs, kinds map[string]rule.KindInf
 	}
 }
 
+func readToo(r *rule.Rule, files []string) {
+	if plan, planned := r.PrivateAttr(dataKey).(dataPlan); planned {
+		plan.reads = slices.Concat(plan.reads, files)
+		slices.Sort(plan.reads)
+		plan.reads = slices.Compact(plan.reads)
+		r.SetPrivateAttr(dataKey, plan)
+	}
+}
+
 func resolveData(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, from label.Label) {
 	plan, planned := r.PrivateAttr(dataKey).(dataPlan)
 	if !planned {

@@ -1,0 +1,4 @@
+---
+framework:
+  secret: fixture
+  test: true

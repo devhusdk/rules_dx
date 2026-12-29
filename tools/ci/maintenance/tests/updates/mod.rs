@@ -2,7 +2,6 @@ use crate::harness::Harness;
 use dx_test_git::{commit_all, git_ok, init_bare, init_main};
 use serde_json::{Value, json};
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::sync::LazyLock;
@@ -333,12 +332,17 @@ fn a_patch_outside_the_files_of_an_update_is_refused_and_the_others_are_publishe
     let pins = write("pins.json");
     let protected_lock = write("tools/ci/MODULE.bazel.lock");
     let link = |root: &Path| {
-        fs::remove_file(root.join("pins.json")).expect("remove the pins");
-        std::os::unix::fs::symlink("defs.bzl", root.join("pins.json")).expect("link");
+        let sandbox = root.parent().expect("the clone has a parent");
+        fs::write(root.join("pins.json"), "defs.bzl").expect("write the link target");
+        drop(git_ok(root, sandbox, &["config", "core.symlinks", "false"]));
+        let blob = git_ok(root, sandbox, &["hash-object", "-w", "pins.json"]);
+        let entry = format!("120000,{},pins.json", blob.trim());
+        drop(git_ok(root, sandbox, &["update-index", "--cacheinfo", &entry]));
     };
     let executable = |root: &Path| {
-        fs::set_permissions(root.join("pins.json"), fs::Permissions::from_mode(0o755))
-            .expect("make it executable");
+        let sandbox = root.parent().expect("the clone has a parent");
+        drop(git_ok(root, sandbox, &["config", "core.filemode", "false"]));
+        drop(git_ok(root, sandbox, &["update-index", "--chmod=+x", "pins.json"]));
     };
     let nested_module = write("app/MODULE.bazel");
     let unowned_manifest = write("powershell/Other.requirements.psd1");

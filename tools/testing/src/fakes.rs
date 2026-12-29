@@ -89,6 +89,14 @@ pub fn script_command(fakes: &Path) -> Command {
     command
 }
 
+#[track_caller]
+#[inline]
+pub fn shim_script(path: &Path, program: &Path, windows_flags: &str) {
+    let program = program.display().to_string().replace('\\', "/");
+    let flags = if cfg!(windows) { windows_flags } else { "" };
+    crate::files::shell_script(path, &format!("exec '{program}' {flags} \"$@\""));
+}
+
 #[must_use]
 #[track_caller]
 #[inline]

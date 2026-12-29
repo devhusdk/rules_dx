@@ -2394,14 +2394,11 @@ pub fn diagnose(
         if tool_id == "avro_tools" && stopped_by_dependency(run, runs) {
             continue;
         }
-        match parse_run(run) {
-            Ok(batch) => found.extend(batch),
-            Err(failed) if reruns.is_empty() => return Err(failed),
-            Err(_) => {
-                for rerun in reruns {
-                    found.extend(parse_run(rerun)?);
-                }
-            }
+        if reruns.is_empty() {
+            found.extend(parse_run(run)?);
+        }
+        for rerun in reruns {
+            found.extend(parse_run(rerun)?);
         }
     }
     if stage

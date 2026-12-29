@@ -4,9 +4,13 @@ use std::process;
 
 use dx_release_tools::{bcr_submit_record, ledger_exit, render_ledger};
 
-fn run(args: &[String]) -> Result<(String, i32), String> {
+#[derive(Debug, thiserror::Error)]
+#[error("usage: bcr_ledger <subject> <result> <pr_url>")]
+struct Usage;
+
+fn run(args: &[String]) -> Result<(String, i32), Usage> {
     let [_, subject, result, pr_url] = args else {
-        return Err("usage: bcr_ledger <subject> <result> <pr_url>\n".to_owned());
+        return Err(Usage);
     };
     let records = [bcr_submit_record(subject, result, pr_url)];
     Ok((render_ledger(&records), ledger_exit(&records)))
@@ -19,7 +23,7 @@ fn main() {
             process::exit(code);
         }
         Err(usage) => {
-            drop(write!(io::stderr(), "{usage}"));
+            drop(writeln!(io::stderr(), "{usage}"));
             process::exit(2i32);
         }
     }
@@ -61,6 +65,9 @@ mod tests {
     #[test]
     fn wrong_argument_count_is_a_usage_error() {
         let usage = run(&args(&["bcr_ledger"])).expect_err("usage");
-        assert!(usage.starts_with("usage: bcr_ledger"), "{usage}");
+        assert_eq!(
+            usage.to_string(),
+            "usage: bcr_ledger <subject> <result> <pr_url>"
+        );
     }
 }

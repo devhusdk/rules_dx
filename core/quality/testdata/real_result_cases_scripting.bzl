@@ -94,6 +94,7 @@ SCRIPTING_CASES = [
     split_case("perltidy", "format", "perl", "upstream_unformatted", "//perl/tests/conformance:upstream_format_dirty", "perl/tests/conformance/lib/FormatDirty.pm", "file is not formatted", config = "default"),
     split_case("perlcritic", "lint", "perl", "dirty", "//perl/tests/conformance:lint_dirty", "perl/tests/conformance/lib/LintDirty.pm", "RequireUseStrict"),
     split_case("phpstan", "typecheck", "php", "clean", "//php/tests/conformance:conformance", "php/tests/conformance/src/Conformance/Greet.php", "should return int", config = "default"),
+    split_case("phpstan", "typecheck", "php", "argv_clean", "//core/quality/testdata/php_owned:argv", "core/quality/testdata/php_owned/argv.php", "might not be defined", config = "default"),
     split_case("phpstan", "typecheck", "php", "dirty", "//core/quality/testdata/php_owned:type_dirty", "core/quality/testdata/php_owned/TypeDirty.php", "should return int", config = "default"),
     split_case("phpstan", "typecheck", "php", "shipped_config_dirty", "//core/quality/testdata/php_owned:shipped_config_type_dirty", "core/quality/testdata/php_owned/TypeDirty.php", "should return int", config = "default"),
     split_case("phpcs", "lint", "php", "clean", "//php/tests/conformance:conformance", "php/tests/conformance/src/Conformance/Greet.php", "Generic.PHP.LowerCaseConstant", config = "default"),

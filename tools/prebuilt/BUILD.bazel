@@ -229,7 +229,7 @@ rust_binary(
 
 rust_test(
     name = "stage_test",
-    crate = ":stage",
+    crate = ":stage_of_given_recipes",
 )
 
 rust_binary(

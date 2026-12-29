@@ -1,0 +1,24 @@
+load("@rules_dx//cc:defs.bzl", "cc_library", "cc_shared_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("//ocaml/tests/fixtures/native:defs.bzl", "CC_DEPS_COMPATIBLE_WITH")
+
+cc_library(
+    name = "doubled_c",
+    testonly = True,
+    srcs = ["doubled.c"],
+    hdrs = ["doubled.h"],
+    deps = ["//ocaml:headers"],
+)
+
+cc_shared_library(
+    name = "doubled_shared",
+    testonly = True,
+    target_compatible_with = CC_DEPS_COMPATIBLE_WITH,
+    visibility = ["//ocaml/tests/fixtures/stubs:__pkg__"],
+    deps = [":doubled_c"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

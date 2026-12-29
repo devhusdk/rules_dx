@@ -7,6 +7,7 @@ visibility([
     "//ocaml/tests/fixtures/dune_lib",
     "//ocaml/tests/fixtures/dune_site",
     "//ocaml/tests/fixtures/stubs",
+    "//ocaml/tests/fixtures/stubs/doubled",
 ])
 
 CC_DEPS_COMPATIBLE_WITH = select({

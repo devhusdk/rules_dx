@@ -68,8 +68,13 @@ var ccKinds = map[string]rule.KindInfo{
 		ResolveAttrs: map[string]bool{"deps": true},
 	},
 	CudaBinaryKind: common.LibraryKindInfo(),
-	QtModuleKind:   indexOnlyKinds[QtModuleKind],
-	QtRustKind:     indexOnlyKinds[QtRustKind],
+	common.NodeAddonKind: {
+		NonEmptyAttrs:  map[string]bool{"srcs": true, "library": true},
+		MergeableAttrs: map[string]bool{"srcs": true, "deps": true},
+		ResolveAttrs:   map[string]bool{"deps": true},
+	},
+	QtModuleKind: indexOnlyKinds[QtModuleKind],
+	QtRustKind:   indexOnlyKinds[QtRustKind],
 }
 
 func configureCuda(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
@@ -89,7 +94,7 @@ func configureCuda(c *config.Config, rel string, f *rule.File, rep common.Report
 	}
 }
 
-var leafKinds = map[string]bool{TestKind: true, BinaryKind: true, BenchKind: true, QtTestKind: true, QtBinaryKind: true}
+var leafKinds = map[string]bool{TestKind: true, BinaryKind: true, BenchKind: true, QtTestKind: true, QtBinaryKind: true, common.NodeAddonKind: true}
 
 var indexKinds = []string{CudaKind, QtLibraryKind, QtModuleKind, QtRustKind}
 
@@ -113,7 +118,7 @@ func (l *ccLang) GenerateRules(args language.GenerateArgs) language.GenerateResu
 }
 
 func (l *ccLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
-	return slices.Concat(l.headerImports(c, r, f), l.implementedHeaders(r, f), swiftModules(r, f))
+	return slices.Concat(l.headerImports(c, r, f), l.implementedHeaders(r, f), swiftModules(r, f), nodeAddonImports(r, f))
 }
 
 func (l *ccLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
@@ -205,15 +210,16 @@ func NewLanguage() language.Language {
 		LibraryKind:  LibraryKind,
 		Kinds:        ccKinds,
 		DefsPackage:  "cc:defs.bzl",
-		ExtraKinds:   []string{CudaKind, CudaBinaryKind, TestKind, QtLibraryKind, QtTestKind, BinaryKind, BenchKind, QtBinaryKind, QtModuleKind, QtRustKind},
+		ExtraKinds:   []string{CudaKind, CudaBinaryKind, TestKind, QtLibraryKind, QtTestKind, BinaryKind, BenchKind, QtBinaryKind, QtModuleKind, QtRustKind, common.NodeAddonKind},
 		KindDefs: map[string]string{
-			CudaKind:       "@rules_dx//cuda:defs.bzl",
-			CudaBinaryKind: "@rules_dx//cuda:defs.bzl",
-			QtLibraryKind:  "@rules_dx//qt:defs.bzl",
-			QtTestKind:     "@rules_dx//qt:defs.bzl",
-			QtBinaryKind:   "@rules_dx//qt:defs.bzl",
-			QtModuleKind:   "@rules_dx//qt:defs.bzl",
-			QtRustKind:     "@rules_dx//qt:rust.bzl",
+			common.NodeAddonKind: "@rules_dx//javascript:defs.bzl",
+			CudaKind:             "@rules_dx//cuda:defs.bzl",
+			CudaBinaryKind:       "@rules_dx//cuda:defs.bzl",
+			QtLibraryKind:        "@rules_dx//qt:defs.bzl",
+			QtTestKind:           "@rules_dx//qt:defs.bzl",
+			QtBinaryKind:         "@rules_dx//qt:defs.bzl",
+			QtModuleKind:         "@rules_dx//qt:defs.bzl",
+			QtRustKind:           "@rules_dx//qt:rust.bzl",
 		},
 		IndexKinds:     indexKinds,
 		Directives:     []string{common.CudaArchsDirective},
@@ -297,7 +303,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	owned := make(map[string]rule.KindInfo, len(kinds))
 	for k, v := range kinds {
 		_, cuda := cudaKinds[k]
-		if _, indexOnly := indexOnlyKinds[k]; !cuda && !indexOnly {
+		if _, indexOnly := indexOnlyKinds[k]; !cuda && !indexOnly && k != common.NodeAddonKind {
 			owned[k] = v
 		}
 	}
@@ -309,7 +315,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	parsed := lexCache{}
-	res := generateCc(args, owned, parsed, rep)
+	addons := generateNapi(args, parsed, rep)
+	res := generateCc(withoutFiles(args, addons.taken), owned, parsed, rep)
+	res.Gen = append(res.Gen, addons.Gen...)
+	res.Imports = append(res.Imports, addons.Imports...)
+	res.Empty = append(res.Empty, addons.Empty...)
 	args.OtherGen = slices.Concat(args.OtherGen, res.Gen)
 	cuda := generateCuda(args, parsed, rep)
 	res.Gen = append(res.Gen, cuda.Gen...)

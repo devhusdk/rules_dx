@@ -268,7 +268,12 @@ let package = Package(
         let current = fs::read_to_string(&path).expect("lock");
         let mut old: serde_json::Value = serde_json::from_str(&current).expect("json");
         let extra = old["packages"][0]["extra"].as_object_mut().expect("extra");
-        for key in ["swift_c_standard", "swift_cxx_standard", "swift_requests"] {
+        for key in [
+            "swift_c_standard",
+            "swift_cxx_standard",
+            "swift_requests",
+            "swift_resources",
+        ] {
             assert!(extra.remove(key).is_some(), "{key}");
         }
         for manifest in [MANIFEST.to_owned(), format!("{MANIFEST}\n")] {

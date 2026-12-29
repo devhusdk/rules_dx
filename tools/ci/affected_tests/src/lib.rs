@@ -1,17 +1,41 @@
 extern crate alloc;
 
 use alloc::collections::BTreeSet;
+use core::time::Duration;
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::process::Command;
 
+use dx_process_core::capture::{run_checked, run_git};
 use serde::Deserialize;
 
-pub const QUERY: [&str; 6] = [
+const QUERY_TIMEOUT: Duration = Duration::from_mins(30);
+
+pub const QUERY: [&str; 5] = [
     "query",
     "--order_output=no",
     "--output=streamed_jsonproto",
     "--noproto:locations",
     "--proto:output_rule_attrs=tags",
-    "//...:*",
+];
+
+pub const EVERY_TARGET: &str = "//...:*";
+
+const BUILT_FROM_HERE: [&str; 14] = [
+    "@dx_api_fixtures",
+    "@dx_consumer_completion",
+    "@dx_consumer_entry",
+    "@dx_consumer_scaffold",
+    "@dx_consumer_sets",
+    "@dx_elvis",
+    "@dx_erlfmt",
+    "@dx_ex_fuzz",
+    "@dx_gazelle",
+    "@dx_msys2_sh",
+    "@dx_perl_cpan",
+    "@dx_prebuilt",
+    "@dx_scala_toolchains",
+    "@dx_workspace",
 ];
 
 const READ_BY_MODULE_EXTENSIONS: [&str; 3] = ["MODULE.bazel", "lang.json", "pins.json"];
@@ -67,6 +91,8 @@ struct Attribute {
 #[derive(Default)]
 struct Graph {
     build_files: HashMap<String, String>,
+    described: HashSet<String>,
+    referenced: BTreeSet<String>,
     rules: HashMap<String, Vec<String>>,
     tests: HashSet<String>,
     users: HashMap<String, Vec<String>>,
@@ -79,14 +105,17 @@ impl Graph {
             name,
         }) = target.generated_file
         {
+            let _new = self.described.insert(name.clone());
+            let _also = self.referenced.insert(generating_rule.clone());
             self.add_user(generating_rule, &name);
         }
-        if let Some(SourceFile { name, subinclude }) = target.source_file
-            && let Some(package) = build_file_package(&name)
-        {
-            let _absent = self.build_files.insert(package.to_owned(), name.clone());
-            for loaded in subinclude {
-                self.add_user(loaded, &name);
+        if let Some(SourceFile { name, subinclude }) = target.source_file {
+            let _new = self.described.insert(name.clone());
+            if let Some(package) = build_file_package(&name) {
+                let _absent = self.build_files.insert(package.to_owned(), name.clone());
+                for loaded in subinclude {
+                    self.add_user(loaded, &name);
+                }
             }
         }
         if let Some(Rule {
@@ -99,9 +128,11 @@ impl Graph {
             let manual = attribute.iter().any(|attr| {
                 attr.name == "tags" && attr.string_list_value.iter().any(|tag| tag == "manual")
             });
-            if test && !manual {
+            let _known = self.described.insert(name.clone());
+            if test && !manual && name.starts_with("//") {
                 let _new = self.tests.insert(name.clone());
             }
+            self.referenced.extend(inputs.iter().cloned());
             for input in inputs {
                 self.add_user(input, &name);
             }
@@ -198,6 +229,25 @@ impl Graph {
 }
 
 #[inline]
+pub fn since(base: &str) -> Result<(Affected, usize), String> {
+    let (present, deleted): (Vec<String>, Vec<String>) = changed_files(base)?
+        .into_iter()
+        .partition(|path| Path::new(path).symlink_metadata().is_ok());
+    let affected = select(&read_graph()?, &present, &deleted)?;
+    Ok((affected, present.len().saturating_add(deleted.len())))
+}
+
+#[inline]
+pub fn unread(query: &str) -> Result<Vec<String>, String> {
+    let graph = Graph::parse(query)?;
+    Ok(graph
+        .referenced
+        .into_iter()
+        .filter(|label| built_from_here(label) && !graph.described.contains(label))
+        .collect())
+}
+
+#[inline]
 pub fn select(query: &str, present: &[String], deleted: &[String]) -> Result<Affected, String> {
     let graph = Graph::parse(query)?;
     let mut affected = Affected::default();
@@ -238,6 +288,12 @@ fn build_file_package(label: &str) -> Option<&str> {
     (package.starts_with("//") && matches!(name, "BUILD" | "BUILD.bazel")).then_some(package)
 }
 
+fn built_from_here(label: &str) -> bool {
+    label
+        .split_once("//")
+        .is_some_and(|(repository, _)| BUILT_FROM_HERE.contains(&repository))
+}
+
 fn has_extension(label: &str, extension: &str) -> bool {
     label
         .rsplit_once('.')
@@ -251,4 +307,54 @@ fn package_of(label: &str) -> &str {
 fn patched_module(path: &str) -> Option<&str> {
     let (module, _) = path.strip_prefix("patches/")?.split_once('/')?;
     has_extension(path, "patch").then_some(module)
+}
+
+fn read_graph() -> Result<String, String> {
+    let mut graph = query(EVERY_TARGET)?;
+    let mut asked = BTreeSet::new();
+    loop {
+        let mut labels = unread(&graph)?;
+        labels.retain(|label| asked.insert(label.clone()));
+        if labels.is_empty() {
+            return Ok(graph);
+        }
+        graph.push_str(&query(&format!("set(\"{}\")", labels.join("\" \"")))?);
+    }
+}
+
+fn query(expression: &str) -> Result<String, String> {
+    let output = run_checked(
+        Command::new("bazel").args(QUERY).arg(expression),
+        QUERY_TIMEOUT,
+    )
+    .map_err(|error| error.to_string())?;
+    Ok(output.stdout_text())
+}
+
+fn changed_files(base: &str) -> Result<Vec<String>, String> {
+    let merge_base = git(&["merge-base", base, "HEAD"])?;
+    let mut files = lines(&git(&[
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "-z",
+        merge_base.trim(),
+    ])?);
+    files.extend(lines(&git(&[
+        "ls-files",
+        "--others",
+        "--exclude-standard",
+        "-z",
+    ])?));
+    Ok(files)
+}
+
+#[inline]
+pub fn git(args: &[&str]) -> Result<String, String> {
+    let stdout = run_git(Path::new("."), args).map_err(|error| error.to_string())?;
+    String::from_utf8(stdout).map_err(|error| format!("git {}: {error}", args.join(" ")))
+}
+
+fn lines(text: &str) -> Vec<String> {
+    text.split_terminator('\0').map(str::to_owned).collect()
 }

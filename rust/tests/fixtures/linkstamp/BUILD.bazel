@@ -1,0 +1,29 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//rust:defs.bzl", "rust_test")
+
+cc_library(
+    name = "stamped",
+    srcs = ["stamped.c"],
+    hdrs = ["stamped.h"],
+    linkstamp = "stamp.c",
+)
+
+rust_test(
+    name = "stamp_test",
+    srcs = ["stamp_test.rs"],
+    allow_unsafe_code = True,
+    deps = [":stamped"],
+)
+
+cc_library(
+    name = "linkstamp",
+    testonly = True,
+    srcs = ["stamp.c"],
+    deps = [":stamped"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+)

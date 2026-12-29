@@ -47,6 +47,11 @@ _STUB_ATTRS = {"pyi_srcs": attr.label_list(
     allow_files = True,
 )}
 
+_ASPECT_ATTRS = {"venv": attr.label(
+    doc = "The upstream binary again, under the name that py_pex_binary and py_image_layer walk.",
+    cfg = platform_transition,
+)}
+
 _WINDOWS_X86_64 = Label("//tools/platforms:windows_x86_64")
 
 _DEP_GROUP = str(Label("@rules_py//uv/private/constraints/dep_group:dep_group"))
@@ -89,10 +94,11 @@ _python_forward_binary = dx_executable_forward_rule(
         required_providers = [(_PyInfo, "PyInfo")],
         upstream_providers = [[_PyInfo]],
         quiet_providers = [ImportDirsInfo, PycInfo],
-        extra_attrs = _EMULATION_ATTRS | _STUB_ATTRS,
+        extra_attrs = _EMULATION_ATTRS | _STUB_ATTRS | _ASPECT_ATTRS,
         extra_quality_attrs = ["pyi_srcs"],
         upstream_cfg = platform_transition,
         runtime = "mandatory",
+        keep_upstream_files = True,
     ),
 )
 
@@ -161,7 +167,7 @@ def python_binary(name, *, srcs = None, main = None, main_module = None, entry_p
 
 def _declare_binary(name, srcs, main, entry, visibility, emulation, kwargs):
     upstream_srcs = srcs if entry == main else (srcs if main == None else dx_srcs_with(srcs, main)) + [entry]
-    dx_wrap_binary(name, _py_binary, _python_forward_binary, upstream_srcs, checks = PYTHON_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = entry), extra_forward_kwargs = emulation | _stubs(kwargs), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    dx_wrap_binary(name, _py_binary, _python_forward_binary, upstream_srcs, checks = PYTHON_CHECKS, visibility = visibility, upstream_kwargs = dict(kwargs, main = entry), extra_forward_kwargs = emulation | _stubs(kwargs) | {"venv": name + "_upstream"}, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def _write_entry(name, lines, kwargs):
     entry = name + ".py"

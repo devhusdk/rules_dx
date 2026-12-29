@@ -3,7 +3,7 @@
 load("@llvm//constraints/windows/abi:abis.bzl", "WINDOWS_ABIS", "WINDOWS_MINGW_COMPATIBLE_ABIS")
 load("@llvm//platforms:common.bzl", "LIBC_SUPPORTED_TARGETS", "SUPPORTED_EXECS", "SUPPORTED_TARGETS", "WINDOWS_TARGETS")
 load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
-load("//cc/private/toolchain:hub.bzl", "CC_TOOLCHAIN_TYPE", "cc_hub", "cc_hub_bootstrap", "cc_hub_bootstrap_entries", "cc_hub_entries", "cc_hub_names")
+load("//cc/private/toolchain:hub.bzl", "CC_TOOLCHAIN_TYPE", "cc_hub", "cc_hub_bootstrap", "cc_hub_bootstrap_entries", "cc_hub_entries", "cc_hub_names", "hosted")
 load("//cc/private/toolchain/msvc:repos.bzl", "cell_name")
 load("//core:toolchain.bzl", "hub_checks")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
@@ -23,11 +23,8 @@ _FIRST = [
     "msvc_windows_arm64_to_x86_64",
     "msvc_unsupported",
     "llvm_fuzzer_macos_arm64",
-    "llvm_fuzzer_macos_x86_64",
     "llvm_pinned_macos_arm64_to_arm64",
     "llvm_pinned_macos_arm64_to_x86_64",
-    "llvm_pinned_macos_x86_64_to_arm64",
-    "llvm_pinned_macos_x86_64_to_x86_64",
 ]
 
 _STAGE0 = str(Label("@llvm//toolchain:bootstrap_stage0_prebuilt_seed"))
@@ -104,7 +101,7 @@ def _expected(selection, os, cpu, target):
 def _wrong_toolchains(entries):
     wrong = []
     targets = _targets()
-    for os, cpu in SUPPORTED_EXECS:
+    for os, cpu in hosted(SUPPORTED_EXECS):
         execution = _platform(os, cpu)
         for selection, settings in _SELECTIONS.items():
             for target in targets:
@@ -115,7 +112,7 @@ def _wrong_toolchains(entries):
     return wrong
 
 def _msvc_execs(entries):
-    return [(os, cpu) for os, cpu in SUPPORTED_EXECS if _resolve(entries, _platform(os, cpu), [], [], _MSVC_EXEC_TOOLCHAIN_TYPE)]
+    return [(os, cpu) for os, cpu in hosted(SUPPORTED_EXECS) if _resolve(entries, _platform(os, cpu), [], [], _MSVC_EXEC_TOOLCHAIN_TYPE)]
 
 def _accepts_all_of(first, second):
     return first.toolchain_type == second.toolchain_type and _contains(second.exec_compatible_with or [], first.exec_compatible_with) and _contains(second.target_compatible_with or [], first.target_compatible_with) and _contains(second.target_settings, first.target_settings)
@@ -165,7 +162,7 @@ def cc_hub_tests(name, size):
             expect_equal("registered llvm toolchains select stage0 only", _stages(entries), [_STAGE0]),
             expect_true("some registered toolchains target the msvc abi", len(_msvc_abi_targets(entries)) > 0),
             expect_equal("every execution platform, target and compiler setting resolves to its toolchain", _wrong_toolchains(entries), []),
-            expect_equal("the msvc compiler runs on every windows execution platform", _msvc_execs(entries), [(os, cpu) for os, cpu in SUPPORTED_EXECS if os == "windows"]),
+            expect_equal("the msvc compiler runs on every windows execution platform", _msvc_execs(entries), [(os, cpu) for os, cpu in hosted(SUPPORTED_EXECS) if os == "windows"]),
             expect_equal("every toolchain can be selected", _unreachable(entries), []),
             expect_equal("a toolchain is declared once for all its execution platforms", _split_by_execution_platform(entries), []),
             expect_equal("msvc abi toolchains constrain the target abi", _msvc_abi_constrained(entries), _msvc_abi_targets(entries)),

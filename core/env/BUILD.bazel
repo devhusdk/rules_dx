@@ -197,7 +197,6 @@ alias(
         ":linux_arm64": "@nodejs_linux_arm64//:node_bin",
         ":linux_x86_64": "@nodejs_linux_amd64//:node_bin",
         ":macos_arm64": "@nodejs_darwin_arm64//:node_bin",
-        ":macos_x86_64": "@nodejs_darwin_amd64//:node_bin",
         ":windows_x86_64": "@nodejs_windows_amd64//:node_bin",
         ":windows_arm64": "@nodejs_windows_arm64//:node_bin",
     }),

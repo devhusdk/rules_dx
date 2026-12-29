@@ -143,7 +143,7 @@ def _checks():
     tree_sitter_build = with_native_tools(alias_build(SOURCE_LABEL), tree_sitter, consumer = True)
     tree_sitter_windows_arm = tree_sitter["tree_sitter"][0]
     python_unpinned_build = with_python_tools(unpinned_build, plan_python_tools("1.2.3", {}, URL_TEMPLATE, {}))
-    python_pins = {tool: {"linux_x86_64": _HASH, "macos_x86_64": _HASH, "windows_arm64": _HASH, "windows_x86_64": _HASH} for tool in PYTHON_BUNDLE_TOOLS}
+    python_pins = {tool: {"linux_x86_64": _HASH, "windows_arm64": _HASH, "windows_x86_64": _HASH} for tool in PYTHON_BUNDLE_TOOLS}
     yamllint_only = with_python_tools(pinned_build, plan_python_tools("1.2.3", {"yamllint": {"linux_x86_64": _HASH}}, URL_TEMPLATE, {}))
     python_assets = plan_python_tools("1.2.3", python_pins, URL_TEMPLATE, {})
     python_build = with_python_tools(pinned_build, python_assets)
@@ -187,7 +187,6 @@ def _checks():
         expect_equal("a tool asset defaults from its name", asset_name("ldoc_main", "linux_x86_64"), "dx-ldoc-main-linux-x86_64"),
         expect_equal("a pinned python tool is one archive repo per platform", [a.repo for a in python_assets["yamllint"] if a.repo], ["dx_yamllint_prebuilt_linux_x86_64", "dx_yamllint_prebuilt_windows_aarch64", "dx_yamllint_prebuilt_windows_x86_64"]),
         expect_equal("a python tool downloads its own registry asset", [a.urls for a in python_assets["sqlfluff"] if a.key == "linux_x86_64"], [[URL_TEMPLATE.format(version = "1.2.3", asset = "dx-sqlfluff-cp" + PYTHON_VERSION.replace(".", "") + "-linux-x86_64.tar.gz")]]),
-        expect_equal("an unreleased platform pins no archive", [a.repo for a in python_assets["ansible_lint_tool"] if a.key == "macos_x86_64"], []),
         expect_true("a pinned bundle loads the bundle rule", "@rules_dx//cli/prebuilt:bundle.bzl" in _loads(python_build)),
         expect_false("an unpinned bundle loads no bundle rule", "@rules_dx//cli/prebuilt:bundle.bzl" in _loads(python_unpinned_build)),
         expect_equal("a python tool runs from its own archive", (python_targets["python_tool_yamllint_linux_x86_64"].kind, python_targets["python_tool_yamllint_linux_x86_64"].kwargs["srcs"]), ("dx_bundle_tool", ["@dx_yamllint_prebuilt_linux_x86_64//:files"])),
@@ -199,7 +198,6 @@ def _checks():
         expect_equal("the unavailable stub names the tool", (python_targets["python_tool_ansible_lint_tool_unavailable"].kind, python_targets["python_tool_ansible_lint_tool_unavailable"].kwargs["tool"]), ("dx_unavailable_tool", "ansible_lint")),
         expect_equal("an unpinned bundle declares no unavailable stub", _of_kind(python_unpinned_targets, "dx_unavailable_tool"), []),
         expect_equal("a python tool runs its launcher's main script on every host", [python_targets["python_tool_ansible_lint_tool_linux_x86_64"].kwargs["main"], python_targets["python_tool_sqlfluff_windows_x86_64"].kwargs["main"]], ["site-packages/ansible_lint_main.py", "site-packages/sqlfluff_main.py"]),
-        expect_false("a tool unreleased for a platform has no archive tool there", "python_tool_ansible_lint_tool_macos_x86_64" in python_targets),
         expect_equal("a tool released for a platform serves its archive", _actual(python_targets, "python_tool_yamllint")[":python_windows_aarch64"], ":python_tool_yamllint_windows_aarch64"),
         expect_equal("an asset override pins one python tool for its platform", [(a.repo, a.urls) for a in python_mirror], [("dx_yamllint_prebuilt_macos_aarch64", ["https://mirror/dx"])]),
         expect_equal("a consumer hub with no kcov pin serves no kcov", _actual(build_targets(consumer_source), "kcov"), "@rules_dx//tools/coverage/kcov:none"),
@@ -233,7 +231,7 @@ def _checks():
         expect_equal("a pinned jar reaches its source only in source mode", _aliases_reaching(pinned_jars_targets, [TOOLS["javac_check"].source, "@rules_dx" + deploy_jar("javac_check")]), []),
         expect_equal("pins name only registry tools and platforms", [(t, k) for t, by_key in PINS.items() for k in by_key if k not in TOOLS["dx" if t == DX_ARCHIVE else t].platforms], []),
         expect_equal("pins are empty or a sha256", [(t, k) for t, by_key in PINS.items() for k, v in by_key.items() if not is_sha256(v)], []),
-        expect_equal("dx assets keep their release names", [asset_name("dx", k) for k in TOOLS["dx"].platforms], ["dx-linux-arm64", "dx-linux-x86_64", "dx-macos-arm64", "dx-macos-x86_64", "dx-windows-arm64", "dx-windows-x86_64"]),
+        expect_equal("dx assets keep their release names", [asset_name("dx", k) for k in TOOLS["dx"].platforms], ["dx-linux-arm64", "dx-linux-x86_64", "dx-macos-arm64", "dx-windows-arm64", "dx-windows-x86_64"]),
         expect_equal("a fallback takes the x86_64 download", windows_arm.repo, "dx_prebuilt_windows_x86_64"),
         expect_equal("a fallback keeps its own platform", windows_arm.key, "windows_aarch64"),
         expect_equal("a fallback platform runs the shared download", _binary(pinned_targets, "dx_windows_aarch64"), ("@dx_prebuilt_windows_x86_64//:dx.exe", "windows_aarch64/dx.exe")),
@@ -360,7 +358,7 @@ def _hub_checks():
     rooted_downloads = {a.repo: a.urls for a in rooted.downloads}
     rooted_jars = {j.repo: j.urls for j in rooted.jars}
     overridden = _hub([_mod("app", True, assets = [_tag()]), _mod("rules_dx", False)])
-    dx_assets = ["dx-linux-arm64", "dx-linux-x86_64", "dx-macos-arm64", "dx-macos-x86_64", "dx-windows-arm64", "dx-windows-x86_64"]
+    dx_assets = ["dx-linux-arm64", "dx-linux-x86_64", "dx-macos-arm64", "dx-windows-arm64", "dx-windows-x86_64"]
     return [
         expect_true("a consumer of filled pins downloads every tool", "dx_prebuilt_linux_x86_64" in _repos(consumer) and "dx_topiary_prebuilt_linux_x86_64" in _repos(consumer) and "dx_prebuilt_javac_check" in _repos(consumer)),
         expect_equal("a consumer takes no prebuilt tool from the version release", _prebuilt_repos(consumer_unpinned), []),

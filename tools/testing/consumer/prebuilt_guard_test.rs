@@ -1286,7 +1286,7 @@ mod tests {
         let bundle = bundle_tools("yamllint yamllint\n").expect("parses");
         for (key, elsewhere) in [
             (
-                "macos_x86_64",
+                "windows_arm64",
                 BTreeMap::from([(
                     "yamllint".to_owned(),
                     vec!["linux_x86_64".to_owned(), "macos_arm64".to_owned()],

@@ -75,7 +75,7 @@ javascript_vite_build(
     name = "site",
     srcs = [
         "index.html",
-        "//src:sources",
+        ":bundle_sources",
     ],
     config = "vite.config.ts",
     node_modules = "//:node_modules",
@@ -89,20 +89,15 @@ javascript_vite_build(
 ```
 
 `srcs` holds the files Vite reads and `deps` the npm packages they import. Vite
-compiles the sources itself, so each folder below the app gives them to the build:
+compiles the sources itself. When `srcs` names `:bundle_sources`, `dx generate`
+writes that target next to the build, listing the files of every folder below.
+Run it again after you add, move or delete a folder:
 
-```starlark
-load("@rules_dx//javascript:defs.bzl", "javascript_types_sources")
-
-javascript_types_sources(
-    name = "sources",
-    data = glob(
-        ["**"],
-        exclude = ["BUILD.bazel"],
-    ),
-    visibility = ["//:__pkg__"],
-)
+```sh
+dx generate --apply
 ```
+
+Then build:
 
 ```sh
 dx build //:site

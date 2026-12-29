@@ -168,6 +168,32 @@ haskell_test(
     ],
 )
 
+haskell_binary(
+    name = "stamp",
+    srcs = ["src/Stamp.hs"],
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    deps = ["//haskell/lib:base"],
+)
+
+haskell_library(
+    name = "stamped",
+    srcs = ["src/Stamped.hs"],
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    tools = [":stamp"],
+    deps = ["//haskell/lib:base"],
+)
+
+haskell_test(
+    name = "stamped_test",
+    srcs = ["test/StampedTest.hs"],
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    tools = [":stamp"],
+    deps = [
+        ":stamped",
+        "//haskell/lib:base",
+    ],
+)
+
 starlark_library(
     name = "starlark_files",
     srcs = ["BUILD.bazel"],

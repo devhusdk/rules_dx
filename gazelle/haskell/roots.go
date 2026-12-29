@@ -21,6 +21,7 @@ func isSourceRoot(c *config.Config, rel string) bool {
 func folderNeeds(dir string, files []string) map[string]map[string]bool {
 	parsed := make(map[string]common.ParsedSource)
 	imported := make(map[string]bool)
+	var drivers []string
 	for _, name := range files {
 		if !isSupported(name) {
 			continue
@@ -30,6 +31,9 @@ func folderNeeds(dir string, files []string) map[string]map[string]bool {
 			continue
 		}
 		parsed[name] = Parse(content)
+		if IsTestSource(name) && discoverRe.Match(content) {
+			drivers = append(drivers, name)
+		}
 		for _, module := range parsed[name].Imports {
 			imported[module] = true
 		}
@@ -48,16 +52,28 @@ func folderNeeds(dir string, files []string) map[string]map[string]bool {
 	needs := make(map[string]map[string]bool)
 	for name, src := range parsed {
 		from := unit(name)
-		if needs[from] == nil {
-			needs[from] = make(map[string]bool)
-		}
 		for _, module := range src.Imports {
 			for _, provider := range providers[module] {
 				if provider != from {
-					needs[from][provider] = true
+					addNeed(needs, from, provider)
 				}
 			}
 		}
 	}
+	for _, driver := range drivers {
+		for _, spec := range discoveredSpecs(driver, files) {
+			if from, to := unit(driver), unit(spec); from != to {
+				addNeed(needs, from, to)
+				addNeed(needs, to, from)
+			}
+		}
+	}
 	return needs
+}
+
+func addNeed(needs map[string]map[string]bool, from, to string) {
+	if needs[from] == nil {
+		needs[from] = make(map[string]bool)
+	}
+	needs[from][to] = true
 }

@@ -1,0 +1,175 @@
+Upstream: held (bazel-contrib/rules_ruby)
+diff --git a/ruby/private/bundle_install/check_platform.rb b/ruby/private/bundle_install/check_platform.rb
+index 8fcfc3f..4929025 100644
+--- a/ruby/private/bundle_install/check_platform.rb
++++ b/ruby/private/bundle_install/check_platform.rb
+@@ -1,10 +1,11 @@
+-# Fails if a gem of the bundle has a native extension. An install for another platform runs it,
++# Fails if a gem of the install has a native extension. An install for another platform runs it,
+ # because its extensions are for the platform of the Ruby that installed them. An extension that
+ # links a library of the target platform does not build at all: it has a log and no gem.build_complete.
+ bundle, installed_for, wanted_for = ARGV
+-files = Dir.glob(["*/*/gems/*/**/*.{so,bundle}", "*/*/extensions/*/*/*/**/*.{so,bundle}"], base: bundle)
+-files += Dir.glob("*/*/extensions/*/*/*/gem_make.out", base: bundle).reject { |log| File.exist?(File.join(bundle, File.dirname(log), "gem.build_complete")) }
+-gems = files.map { |file| file[%r{/(?:gems|extensions/[^/]+/[^/]+)/([^/]+)/}, 1] }.uniq.sort
++# A bundle holds its gems two directories down, and `gem install` at the top.
++files = Dir.glob(["{,*/*/}gems/*/**/*.{so,bundle}", "{,*/*/}extensions/*/*/*/**/*.{so,bundle}"], base: bundle)
++files += Dir.glob("{,*/*/}extensions/*/*/*/gem_make.out", base: bundle).reject { |log| File.exist?(File.join(bundle, File.dirname(log), "gem.build_complete")) }
++gems = files.map { |file| file[%r{(?:\A|/)(?:gems|extensions/[^/]+/[^/]+)/([^/]+)/}, 1] }.uniq.sort
+ exit if gems.empty?
+ abort <<~MESSAGE
+   These gems have native extensions for #{installed_for}, but the build is for #{wanted_for}: #{gems.join(", ")}
+diff --git a/ruby/private/bundle_install.bzl b/ruby/private/bundle_install.bzl
+index cd912ac..36ae42c 100644
+--- a/ruby/private/bundle_install.bzl
++++ b/ruby/private/bundle_install.bzl
+@@ -3,7 +3,7 @@
+ load("@rules_dx//config:optional_cc.bzl", "MISSING_CC_LANGUAGE")
+ load("//ruby/private:bundle_fetch.bzl", "BINSTUBS_LOCATION")
+ load("//ruby/private:cc_install.bzl", "CC_TOOLCHAIN_TYPE", "CcInstallInfo", "REFUSE_NATIVE_GEMS_RB", "root_path")
+-load("//ruby/private:gem_platform.bzl", "GemPlatformInfo")
++load("//ruby/private:gem_platform.bzl", "GemPlatformInfo", "install_platforms")
+ load("//ruby/private:providers.bzl", "BundlerInfo", "GemInfo", "RubyFilesInfo")
+ load(
+     "//ruby/private:utils.bzl",
+@@ -209,8 +209,7 @@ def _rb_bundle_install_impl(ctx):
+ 
+     # The extensions are for the platform of the Ruby that installs them. JRuby has no such
+     # extensions, and --target-rbconfig installs for the target platform.
+-    installed_for = ctx.attr._exec_platform[GemPlatformInfo].name
+-    wanted_for = ctx.attr._target_platform[GemPlatformInfo].name
++    installed_for, wanted_for = install_platforms(ctx, ctx.label)
+     if installed_for != wanted_for and not toolchain.version.startswith("jruby") and not any(["--target-rbconfig" in arg for arg in ctx.attr.extra_args]):
+         tools.append(ctx.file._check_platform)
+         binstubs_cmd = '{} {} "{}" "{}" "{}" && {}'.format(
+diff --git a/ruby/private/gem_install/gem_install.cmd.tpl b/ruby/private/gem_install/gem_install.cmd.tpl
+index bfba022..866eb58 100644
+--- a/ruby/private/gem_install/gem_install.cmd.tpl
++++ b/ruby/private/gem_install/gem_install.cmd.tpl
+@@ -1,16 +1,16 @@
+-@echo off
+-
+-{env}
+-
+-{gem_binary} ^
+-  install ^
+-  {gem} ^
+-  --wrappers ^
+-  --ignore-dependencies ^
+-  --local ^
+-  --no-document ^
+-  --env-shebang ^
+-  --install-dir {install_dir} ^
+-  --bindir {install_dir}/bin
+-
+-:: vim: ft=dosbatch
++@echo off
++
++{env}
++
++{gem_binary} ^
++  install ^
++  {gem} ^
++  --wrappers ^
++  --ignore-dependencies ^
++  --local ^
++  --no-document ^
++  --env-shebang ^
++  --install-dir {install_dir} ^
++  --bindir {install_dir}/bin {check}
++
++:: vim: ft=dosbatch
+diff --git a/ruby/private/gem_install/gem_install.sh.tpl b/ruby/private/gem_install/gem_install.sh.tpl
+index e496d88..d2de3e9 100644
+--- a/ruby/private/gem_install/gem_install.sh.tpl
++++ b/ruby/private/gem_install/gem_install.sh.tpl
+@@ -11,6 +11,6 @@
+   --no-document \
+   --env-shebang \
+   --install-dir {install_dir} \
+-  --bindir {install_dir}/bin
++  --bindir {install_dir}/bin {check}
+ 
+ # vim: ft=bash
+diff --git a/ruby/private/gem_install.bzl b/ruby/private/gem_install.bzl
+index ddd6d78..1190d68 100644
+--- a/ruby/private/gem_install.bzl
++++ b/ruby/private/gem_install.bzl
+@@ -1,5 +1,6 @@
+ "Implementation details for rb_gem_install"
+ 
++load("//ruby/private:gem_platform.bzl", "GemPlatformInfo", "install_platforms")
+ load("//ruby/private:providers.bzl", "GemInfo")
+ load(
+     "//ruby/private:utils.bzl",
+@@ -38,10 +39,23 @@ def _rb_gem_install_impl(ctx):
+         template = ctx.file._gem_install_sh_tpl
+         env.update({"PATH": "%s:$PATH" % toolchain.ruby.dirname})
+ 
++    check = ""
++    installed_for, wanted_for = install_platforms(ctx, ctx.label)
++    if installed_for != wanted_for and not toolchain.version.startswith("jruby"):
++        tools.append(ctx.file._check_platform)
++        check = '&& {} {} "{}" "{}" "{}"'.format(
++            _normalize_path(ctx, toolchain.ruby.path),
++            _normalize_path(ctx, ctx.file._check_platform.path),
++            _normalize_path(ctx, install_dir.path),
++            installed_for,
++            wanted_for,
++        )
++
+     ctx.actions.expand_template(
+         template = template,
+         output = gem_install,
+         substitutions = {
++            "{check}": check,
+             "{env}": _convert_env_to_script(ctx, env),
+             "{gem_binary}": _normalize_path(ctx, toolchain.gem.path),
+             "{gem}": gem.path,
+@@ -82,6 +96,19 @@ rb_gem_install = rule(
+             doc = "Override Ruby toolchain to use when installing the gem.",
+             providers = [platform_common.ToolchainInfo],
+         ),
++        "_check_platform": attr.label(
++            allow_single_file = True,
++            default = "@rules_ruby//ruby/private/bundle_install:check_platform.rb",
++        ),
++        "_exec_platform": attr.label(
++            cfg = config.exec(exec_group = "ruby"),
++            default = "@rules_ruby//ruby/private/bundle_install:gem_platform",
++            providers = [GemPlatformInfo],
++        ),
++        "_target_platform": attr.label(
++            default = "@rules_ruby//ruby/private/bundle_install:gem_platform",
++            providers = [GemPlatformInfo],
++        ),
+         "_gem_install_cmd_tpl": attr.label(
+             allow_single_file = True,
+             default = "@rules_ruby//ruby/private/gem_install:gem_install.cmd.tpl",
+diff --git a/ruby/private/gem_platform.bzl b/ruby/private/gem_platform.bzl
+index 223a7fc..fd85d13 100644
+--- a/ruby/private/gem_platform.bzl
++++ b/ruby/private/gem_platform.bzl
+@@ -5,6 +5,22 @@ GemPlatformInfo = provider(
+     fields = {"name": "CPU and operating system, such as `arm64 Linux`."},
+ )
+ 
++def install_platforms(ctx, label):
++    """Returns the platform that installs gems and the one they are installed for.
++
++    Args:
++        ctx: rule context with `_exec_platform` and `_target_platform`
++        label: the target, for the error
++
++    Returns:
++        The names of both platforms.
++    """
++    installed_for = ctx.attr._exec_platform[GemPlatformInfo].name
++    wanted_for = ctx.attr._target_platform[GemPlatformInfo].name
++    if ctx.attr.ruby == None and installed_for.endswith(" Windows") != wanted_for.endswith(" Windows"):
++        fail("{} installs gems with a Ruby that runs on {}, but the build is for {}. Gems do not install between Windows and another system. Build this target on {}.".format(label, installed_for, wanted_for, wanted_for))
++    return installed_for, wanted_for
++
+ def _gem_platform_impl(ctx):
+     return [GemPlatformInfo(name = "%s %s" % (ctx.attr.cpu, ctx.attr.os))]
+ 

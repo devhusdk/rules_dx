@@ -108,17 +108,6 @@ apple_ios_app_test(
     deps = [":ledger_xctests"],
 )
 
-apple_ios_app_test(
-    name = "ledger_app_x86_64_test",
-    size = "large",
-    app = ":ledger_app_x86_64",
-    device_type = "iPhone 16",
-    os_version = "18.5",
-    tags = ["exclusive"],
-    target_compatible_with = exec_only("macos_x86_64", "apple"),
-    deps = [":ledger_xctests"],
-)
-
 apple_cell_config_test(
     name = "ledger_app_cell_config_test",
     size = "small",

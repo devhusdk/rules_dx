@@ -102,7 +102,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	owners := common.FileOwners(args, kinds)
 	shared := sharedTests(args, owners, imported, rep)
 	tests := testSources(args)
-	noticeUnrunTests(args, owners, shared, tests, compiled, rep)
+	drivers := discoverDrivers(args, compiled, tests, rep)
+	noticeUnrunTests(args, owners, shared, drivers, tests, compiled, rep)
 	requireTestFolders(args, owners, shared, compiled, rep)
 	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
@@ -126,7 +127,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				return nil
 			},
 		},
-		Tests:    testSpec(args, shared, compiled, tests, rep),
+		Tests:    testSpec(args, shared, drivers, compiled, tests, rep),
 		IsStdLib: IsStdLib,
 		Declares: ParseModule,
 		Wrap:     common.WrapImportSet,
@@ -206,4 +207,6 @@ func init() {
 	common.RegisterLanguage(NewLanguage)
 	common.RegisterProjectFolders(sourceRoots)
 	common.RegisterWrittenAttr(optionsAttr, []string{LibraryKind, BinaryKind, TestKind}, fromCabalOptions)
+	common.RegisterWrittenAttr(mainFileAttr, []string{TestKind}, namesASource)
+	common.RegisterWrittenAttr(toolsAttr, []string{TestKind}, isDiscoverTool)
 }

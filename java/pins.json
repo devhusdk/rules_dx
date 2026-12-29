@@ -245,13 +245,6 @@
         "https://repo1.maven.org/maven2/io/grpc/protoc-gen-grpc-java/1.84.0/protoc-gen-grpc-java-1.84.0-osx-aarch_64.exe"
       ]
     },
-    "macos_x86_64": {
-      "binary": "protoc-gen-grpc-java",
-      "sha256": "49aab9e56a30a8484e9c32d36be12a351d5783e00bdaafe9ec2c2fd8c9029504",
-      "urls": [
-        "https://repo1.maven.org/maven2/io/grpc/protoc-gen-grpc-java/1.84.0/protoc-gen-grpc-java-1.84.0-osx-x86_64.exe"
-      ]
-    },
     "windows_x86_64": {
       "binary": "protoc-gen-grpc-java.exe",
       "sha256": "1d0b584f436c2521542a98914d8e6c42ba0aa5d86b459bc632e4c3884a3b5d4d",

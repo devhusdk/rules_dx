@@ -41,6 +41,12 @@ def host_name(os_name, arch):
     name = host_cell_of(os_name, arch)
     return name if name in PLATFORMS and PLATFORMS[name].owner == "core" else ""
 
+def host_error(os_name, arch):
+    """Returns why rules_dx cannot run on a host, or "" when nothing is known against it."""
+    if host_cell_of(os_name, arch) == "macos_x86_64":
+        return "rules_dx does not support Intel Macs (macos_x86_64). On Apple silicon, run the arm64 build of Bazel, not one under Rosetta."
+    return ""
+
 def full_name(entry, platforms):
     """Returns the platform name an entry moves to; an OS-only entry takes its first listed full name, else its OS default."""
     if entry in PLATFORMS:

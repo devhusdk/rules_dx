@@ -10,7 +10,7 @@ use dx_host_env::Arch;
 use dx_module_bazel::{LoadError, ModuleFile, load_with_includes};
 use dx_path::host::Os;
 use dx_path_resolve::lookup::find_in;
-use dx_platforms::{HOST_PLATFORMS, UNSUPPORTED_HOSTS};
+use dx_platforms::HOST_PLATFORMS;
 use dx_preset::{PRESET_BAZEL_PIN, PRESET_BAZEL_VERSION, workspace_import};
 use dx_process_core::host::host_arch;
 use dx_semver::Version;
@@ -426,17 +426,12 @@ pub fn host_check(os: &str, arch: &str) -> StatusCheck {
             )
         },
         |name| {
-            let note = UNSUPPORTED_HOSTS
-                .iter()
-                .find(|&&(host, _)| host == name)
-                .map_or_else(
-                    || "native qualification is not read by status".to_owned(),
-                    |&(_, reason)| format!("no language supports it yet. Reason: {reason}"),
-                );
             check(
                 "host",
                 "ok",
-                format!("available: {name} is a v1 execution platform; {note}"),
+                format!(
+                    "available: {name} is a v1 execution platform; native qualification is not read by status"
+                ),
                 concat!("see ", docs_url!("github-ci"), " for qualified hosts"),
             )
         },
@@ -1055,21 +1050,6 @@ rust.toolchain(name = "nightly", version = "nightly/2026-12-01")
         let bad = super::host_check("freebsd", "riscv64");
         assert_eq!(bad.status, "error");
         assert!(bad.detail.starts_with("unavailable:"), "{}", bad.detail);
-    }
-
-    #[test]
-    fn host_check_says_why_no_language_supports_the_host() {
-        for (host, reason) in super::UNSUPPORTED_HOSTS {
-            let (os, arch) = host.split_once('_').expect("host key");
-            let shown = super::host_check(os, arch);
-            assert_eq!(shown.status, "ok");
-            assert!(shown.detail.ends_with(reason), "{}", shown.detail);
-        }
-        assert!(
-            !super::host_check("linux", "x86_64")
-                .detail
-                .contains("no language")
-        );
     }
 
     #[test]

@@ -1,0 +1,2 @@
+# gazelle:ignore
+exports_files(["a.patch"])

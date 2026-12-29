@@ -27,15 +27,6 @@
         "https://github.com/uutils/coreutils/releases/download/0.12.0/coreutils-0.12.0-aarch64-apple-darwin.tar.gz"
       ]
     },
-    "macos_x86_64": {
-      "binary": "coreutils",
-      "executable": true,
-      "sha256": "a845b274f91c23b779f097e15045f4bf7cbcf99d6e62e6878d9db816e6887586",
-      "strip_prefix": "coreutils-0.12.0-x86_64-apple-darwin",
-      "urls": [
-        "https://github.com/uutils/coreutils/releases/download/0.12.0/coreutils-0.12.0-x86_64-apple-darwin.tar.gz"
-      ]
-    },
     "windows_arm64": {
       "binary": "coreutils.exe",
       "sha256": "3ee5621c16ccb290ac3a419613afc14879f1e81db7cdb21a0034e32c71eec565",

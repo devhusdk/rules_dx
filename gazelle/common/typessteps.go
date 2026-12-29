@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
@@ -122,6 +123,26 @@ func (p TypesProject) ConfigLabel(c *config.Config, from string) string {
 }
 
 func (p TypesProject) SourceDirs(c *config.Config, fail FailFunc) ([]string, error) {
+	var roots []string
+	for _, source := range p.Step.Sources {
+		root := path.Join(p.Dir, source)
+		if _, err := readDir(c, root); errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		roots = append(roots, root)
+	}
+	return sourceDirs(c, roots, fail)
+}
+
+func SourceDirsBelow(c *config.Config, rel string, fail FailFunc) ([]string, error) {
+	var roots []string
+	for _, folder := range Folders(c, rel) {
+		roots = append(roots, path.Join(rel, folder))
+	}
+	return sourceDirs(c, roots, fail)
+}
+
+func sourceDirs(c *config.Config, roots []string, fail FailFunc) ([]string, error) {
 	var dirs []string
 	var walk func(rel string) error
 	walk = func(rel string) error {
@@ -133,7 +154,7 @@ func (p TypesProject) SourceDirs(c *config.Config, fail FailFunc) ([]string, err
 		if filesErr != nil {
 			return filesErr
 		}
-		if len(files) > 0 {
+		if len(files) > 0 && !ignoresPackage(c, rel) {
 			dirs = append(dirs, rel)
 		}
 		for _, folder := range Folders(c, rel) {
@@ -143,17 +164,41 @@ func (p TypesProject) SourceDirs(c *config.Config, fail FailFunc) ([]string, err
 		}
 		return nil
 	}
-	for _, source := range p.Step.Sources {
-		root := path.Join(p.Dir, source)
-		if _, err := readDir(c, root); errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
+	for _, root := range roots {
 		if err := walk(root); err != nil {
 			return nil, err
 		}
 	}
 	slices.Sort(dirs)
 	return dirs, nil
+}
+
+func ignoresPackage(c *config.Config, rel string) bool {
+	if !HasBuildFile(c, rel) {
+		return false
+	}
+	f := BuildFile(c, rel)
+	return f != nil && slices.ContainsFunc(f.Directives, func(d rule.Directive) bool { return d.Key == "ignore" })
+}
+
+const BundleSourcesName = "bundle_sources"
+
+func BundleDir(c *config.Config, rel string) (string, bool) {
+	for dir := range Ancestors(rel) {
+		if Cached(c, "bundle", dir, func() bool { return holdsBundleRule(BuildFile(c, dir)) }) {
+			return dir, true
+		}
+		if IsFile(c, path.Join(dir, npmManifestFile)) {
+			break
+		}
+	}
+	return "", false
+}
+
+func holdsBundleRule(f *rule.File) bool {
+	return f != nil && slices.ContainsFunc(f.Rules, func(r *rule.Rule) bool {
+		return bundleRules[r.Kind()] && slices.Contains(r.AttrStrings("srcs"), ":"+BundleSourcesName)
+	})
 }
 
 func TypesFiles(c *config.Config, rel string, fail FailFunc) ([]string, error) {

@@ -1,0 +1,4 @@
+filegroup(
+    name = "art",
+    srcs = ["assets/logo.svg"],
+)

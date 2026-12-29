@@ -1249,7 +1249,8 @@ pub fn repository_caches(
     let non_empty = |name: &str| env_get(name).filter(|value| !value.is_empty());
     let found_user = non_empty("USER")
         .or_else(|| non_empty("LOGNAME"))
-        .or_else(|| non_empty("USERNAME"));
+        .or_else(|| non_empty("USERNAME"))
+        .or_else(|| passwd_user(env_get, read_file, os));
     if let Some(user) = found_user {
         let mut bases: Vec<PathBuf> = Vec::new();
         bases.extend(non_empty("TEST_TMPDIR").map(PathBuf::from));
@@ -1276,6 +1277,28 @@ pub fn repository_caches(
     let mut seen = HashSet::new();
     candidates.retain(|path| seen.insert(path.clone()));
     candidates
+}
+
+fn passwd_user(
+    env_get: &dyn Fn(&str) -> Option<String>,
+    read_file: &dyn Fn(&Path) -> Option<String>,
+    os: Os,
+) -> Option<String> {
+    if os == Os::Windows {
+        return None;
+    }
+    let home = dx_host_env::home_path_with(env_get)?;
+    read_file(Path::new("/etc/passwd"))?
+        .lines()
+        .find_map(|entry| {
+            let fields: Vec<&str> = entry.split(':').collect();
+            match fields.as_slice() {
+                [name, _, _, _, _, directory, _] if Path::new(directory) == home => {
+                    Some((*name).to_owned())
+                }
+                _ => None,
+            }
+        })
 }
 
 #[must_use]

@@ -1,10 +1,12 @@
 use crate::license_policy::LicenseInventory;
 use crate::locks::{
-    cargo_cached_license, cargo_env_license, cargo_manifest_license, inventory_licenses,
-    inventory_text_present,
+    LicensedPackage, cargo_cached_license, cargo_env_license, cargo_manifest_license,
+    fill_gem_licenses, inventory_licenses, inventory_text_present,
 };
 use crate::vuln::LockedPackage;
 use core::slice;
+use flate2::{Compression, write::GzEncoder};
+use std::io::Write as _;
 
 #[test]
 fn cargo_env_license_reads_the_resolved_crate_license() {
@@ -54,6 +56,36 @@ fn cargo_cached_license_reads_the_crate_manifest() {
         cargo_cached_license(&caches, "cd34", "serde", "1.0.100"),
         None
     );
+}
+
+#[test]
+fn gem_licenses_come_from_the_cached_gem_the_lock_names() {
+    let cache = dx_test_scratch::tempdir("dx-audit-");
+    let mut gzip = GzEncoder::new(Vec::new(), Compression::default());
+    gzip.write_all(
+        b"--- !ruby/object:Gem::Specification\nname: racc\nversion: !ruby/object:Gem::Version\n  version: 1.8.1\nlicenses:\n- Ruby\n- BSD-2-Clause\n",
+    )
+    .expect("spec");
+    let mut tar = dx_archive::TarWriter::new();
+    tar.add_file("metadata.gz", &gzip.finish().expect("gzip"), 0o644)
+        .expect("metadata");
+    let dir = cache.path().join("content_addressable/sha256/ab12");
+    std::fs::create_dir_all(&dir).expect("dir");
+    std::fs::write(dir.join("file"), tar.finish_tar().expect("tar")).expect("gem");
+    let locks = [(
+        "Gemfile.lock".to_owned(),
+        "GEM\n  remote: https://rubygems.org/\n  specs:\n    racc (1.8.1)\n    rake (13.0.0)\n\nCHECKSUMS\n  racc (1.8.1) sha256=ab12\n  rake (13.0.0) sha256=cd34\n".to_owned(),
+    )];
+    let unknown = |name: &str, version: &str| LicensedPackage {
+        license: "UNKNOWN".to_owned(),
+        name: name.to_owned(),
+        set: "ruby".to_owned(),
+        version: version.to_owned(),
+    };
+    let mut licensed = [unknown("racc", "1.8.1"), unknown("rake", "13.0.0")];
+    fill_gem_licenses(&mut licensed, &locks, &[cache.path().to_path_buf()]);
+    assert_eq!(licensed[0].license, "Ruby OR BSD-2-Clause");
+    assert_eq!(licensed[1].license, "UNKNOWN");
 }
 
 #[test]

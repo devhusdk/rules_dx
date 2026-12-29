@@ -6,7 +6,7 @@ load("@rules_cc//cc:defs.bzl", "cc_shared_library", upstream_cc_binary = "cc_bin
 load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("@rules_dx//core:defs.bzl", "starlark_library")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "except_on", "platform_constraints")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -56,6 +56,7 @@ load(":runtime_roots_test.bzl", "import_library_batches", "runtime_roots", "runt
 
 fuzzer_build(
     name = "msvc_fuzzer_runtimes",
+    # Why: clang-cl builds these for the MSVC host itself; Linux cross-builds them through the transition targets below.
     target_compatible_with = ["@platforms//os:windows"],
     deps = [
         "@llvm//runtimes:resource_directory_default",
@@ -68,6 +69,7 @@ fuzzer_build(
 filegroup(
     name = "msvc_profile_runtime",
     srcs = ["@llvm//runtimes/compiler-rt:clang_rt.profile.static"],
+    # Why: clang-cl builds these for the MSVC host itself; Linux cross-builds them through the transition targets below.
     target_compatible_with = ["@platforms//os:windows"],
 )
 
@@ -345,18 +347,22 @@ import_library_batches(
 unix_batches_test(
     name = "mingw_import_libraries_batched_test",
     size = "small",
+    # Why: a Windows host writes a .bat script, which mingw_import_libraries_batched_windows_test checks.
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     target_under_test = ":mingw_import_library_batches",
 )
 
 windows_batches_test(
     name = "mingw_import_libraries_batched_windows_test",
     size = "small",
-    target_compatible_with = cross_tests_compatible_with(),
+    # Why: fetches the Windows toolchain, so it is left out of a build without --config=ci.
+    target_compatible_with = cross_tests_compatible_with(runner = None),
     target_under_test = ":mingw_import_library_batches",
 )
 
 build_test(
     name = "mingw_import_libraries_build_test",
+    # Why: builds the MinGW runtime with the Windows host toolchain; the cross build from Linux is its transition target.
     target_compatible_with = ["@platforms//os:windows"],
     targets = ["@llvm//runtimes/mingw:mingw_import_libraries_windows_x86_64"],
 )
@@ -430,6 +436,7 @@ cc_library(
     testonly = True,
     srcs = ["mingw_coff.c"],
     hdrs = ["mingw_coff.h"],
+    # Why: builds the MinGW runtime with the Windows host toolchain; the cross build from Linux is its transition target.
     target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//visibility:public"],
 )
@@ -460,6 +467,7 @@ cc_shared_library(
     name = "mingw_coff_dll",
     testonly = True,
     shared_lib_name = "mingw_coff.dll",
+    # Why: builds the MinGW runtime with the Windows host toolchain; the cross build from Linux is its transition target.
     target_compatible_with = ["@platforms//os:windows"],
     deps = [":mingw_coff"],
 )
@@ -527,6 +535,8 @@ rust_library(
             "DX_RUNTIMES_BUILTINS": builtins,
             "DX_RUNTIMES_SOURCE": "$(rootpath :{}_source)".format(platform.replace(".", "_")),
         },
+        # Why: the archive under test is the release tarball, which tar.bzl packs with gawk, and gawk does not build with clang-cl.
+        target_compatible_with = except_on(["@platforms//os:windows"]),
         deps = ["//tools/testing:dx_testing"],
     )
     for platform, builtins in _PARITY_BUILTINS.items()
@@ -549,6 +559,7 @@ nested_bazel_test(
         "DX_RUNTIMES_KEY": PREBUILT_RUNTIMES_KEY,
         "DX_RUNTIMES_PLATFORM": _LINUX_RUNTIMES,
     },
+    # Why: consumes the Linux x86_64 runtimes archive, which only a Linux x86_64 host can link and run.
     target_compatible_with = [
         "@platforms//cpu:x86_64",
         "@platforms//os:linux",

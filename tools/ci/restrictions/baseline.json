@@ -149,7 +149,6 @@
 	"ocaml/tests/fixtures/dune_cc_libs": 1,
 	"ocaml/tests/fixtures/dune_lib": 3,
 	"ocaml/tests/fixtures/native": 1,
-	"patches/llvm/tests": 45,
 	"perl/tests/fixtures/cpan_xs": 1,
 	"perl/tests/fixtures/empty": 4,
 	"perl/tests/fixtures/script_path": 1,

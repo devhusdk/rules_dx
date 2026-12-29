@@ -1683,7 +1683,7 @@ func setTestData(args language.GenerateArgs, gen []*rule.Rule) error {
 		if args.File != nil {
 			old = matchingRule(args.File.Rules, r)
 		}
-		common.SetTestData(r, old, generated, common.IsRustTestData)
+		common.SetOwnedAttr(r, old, "data", generated, common.IsRustTestData)
 	}
 	return nil
 }

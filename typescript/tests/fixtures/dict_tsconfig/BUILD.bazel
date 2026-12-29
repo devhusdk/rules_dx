@@ -53,6 +53,14 @@ typescript_library(
     tsconfig = {},
 )
 
+typescript_library(
+    name = "unmapped",
+    srcs = ["unmapped.ts"],
+    isolated_typecheck = False,
+    transpiler = "tsc",
+    tsconfig = "maps.json",
+)
+
 dx_lint_error_test(
     name = "typed_lint_error_test",
     lang = "typescript",
@@ -107,6 +115,7 @@ build_test(
         ":port",
         ":start_bin",
         ":undeclared",
+        ":unmapped",
     ],
 )
 

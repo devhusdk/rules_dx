@@ -474,7 +474,7 @@ fn prune_apply_removes_external_worktree_still_clean_at_apply() {
 }
 
 #[test]
-fn prune_apply_keeps_a_stuck_external_worktree_as_busy() {
+fn prune_apply_keeps_an_external_worktree_it_cannot_delete() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
@@ -483,7 +483,7 @@ fn prune_apply_keeps_a_stuck_external_worktree_as_busy() {
     host.stick(&hand);
     let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
     assert_eq!(pruned.kept.len(), 1);
-    assert_eq!(pruned.kept[0].reason, "busy");
+    assert_eq!(pruned.kept[0].reason, "cannot delete: stuck");
     assert_eq!(pruned.plan.externals, Vec::<PruneExternal>::new());
     assert_eq!(pruned.plan.bytes(), 0);
 }
@@ -502,7 +502,7 @@ fn prune_apply_still_removes_other_bases_of_an_external_worktree_with_a_stuck_ba
     host.stick(&stuck);
     let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
     assert_eq!(pruned.kept.len(), 1);
-    assert_eq!(pruned.kept[0].reason, "busy");
+    assert_eq!(pruned.kept[0].reason, "cannot delete: stuck");
     assert!(!hand.exists());
     assert!(!emptied(&stuck));
     assert!(emptied(&freed), "the other base is still removed");
@@ -522,7 +522,7 @@ fn assert_prune_keeps(blocker: Blocker, reason: &str) {
         .kept;
     let reasons: Vec<(&Path, &str)> = kept
         .iter()
-        .map(|item| (item.path.as_path(), item.reason))
+        .map(|item| (item.path.as_path(), item.reason.as_ref()))
         .collect();
     assert_eq!(reasons, vec![(hand.as_path(), reason)], "{blocker:?}");
     assert!(hand.join("t.txt").exists(), "{blocker:?}");
@@ -642,7 +642,7 @@ fn prune_keeps_an_external_worktree_that_turns_dirty_while_its_server_stops() {
     let kept = ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock"))
         .expect("apply")
         .kept;
-    let reasons: Vec<&str> = kept.iter().map(|item| item.reason).collect();
+    let reasons: Vec<&str> = kept.iter().map(|item| item.reason.as_ref()).collect();
     assert_eq!(reasons, vec!["dirty"]);
     assert!(hand.join("wip.txt").exists());
 }

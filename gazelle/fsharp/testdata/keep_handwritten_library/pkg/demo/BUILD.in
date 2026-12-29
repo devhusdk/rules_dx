@@ -1,4 +1,4 @@
-load("@rules_dx//fsharp:defs.bzl", "fsharp_library", "fsharp_test")
+load("@rules_dx//fsharp:defs.bzl", "fsharp_library")
 
 fsharp_library(
     name = "lib",
@@ -9,13 +9,4 @@ fsharp_library(
 fsharp_library(
     name = "api",
     exports = [":lib"],
-)
-
-fsharp_test(
-    name = "demo_test",
-    srcs = ["DemoTest.fs"],
-    deps = [
-        ":lib",
-        "@nuget//fsharp.core",
-    ],
 )

@@ -232,6 +232,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return pkg.planPrograms(args, kinds)
 		},
 	})
+	pkg.requireTestFolders(args, rep)
 	if rep.Failed() {
 		return result
 	}
@@ -279,6 +280,7 @@ type packageSources struct {
 	libraryUsesSupport      bool
 	programs                []string
 	testNames               map[string]string
+	misplaced               []string
 }
 
 type autoloadList struct {
@@ -339,7 +341,19 @@ func readPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, aut
 			}
 			parsed[name] = parseFile(content)
 		}
-		test = test && (claimed(name) || parsed[name].holdsTests())
+		file := parsed[name]
+		if test && inSrc {
+			content, readErr := common.ReadSource(filepath.Join(args.Dir, filepath.FromSlash(name)))
+			if readErr != nil {
+				return packageSources{}, readErr
+			}
+			file = parseFile(content)
+			file.testCase = file.phpunit
+		}
+		test = test && (claimed(name) || file.holdsTests())
+		if test && !common.InTestFolder(path.Dir(path.Join(args.Rel, name))) {
+			pkg.misplaced = append(pkg.misplaced, name)
+		}
 		switch {
 		case test && !inSrc:
 			pkg.tests = append(pkg.tests, name)
@@ -382,6 +396,38 @@ func readPackage(args language.GenerateArgs, kinds map[string]rule.KindInfo, aut
 	beside := filter(pkg.support, func(name string) bool { return !inTests[name] })
 	pkg.libraryUsesSupport, err = importsAny(args.Dir, pkg.library, beside)
 	return pkg, err
+}
+
+func (p packageSources) requireTestFolders(args language.GenerateArgs, rep common.Reporter) {
+	misplaced := p.misplaced
+	for _, name := range common.WrittenSources(args, TestKind) {
+		if !isSupported(name) || common.InTestFolder(path.Dir(path.Join(args.Rel, name))) {
+			continue
+		}
+		content, err := common.ReadOptional(filepath.Join(args.Dir, filepath.FromSlash(name)))
+		if err != nil {
+			common.FailRead(rep.Fail, languageName, args.Rel, name, err)
+		}
+		if content != nil && (isTestSource(path.Base(name)) || parseFile(content).holdsTests()) {
+			misplaced = append(misplaced, name)
+		}
+	}
+	slices.Sort(misplaced)
+	for _, name := range slices.Compact(misplaced) {
+		file := path.Join(args.Rel, name)
+		rep.Fail(common.InPackage(args.Rel), "php: %s holds tests, and test files are in a tests or test folder: %s", file, common.TestFolderMove(file, testFolderTarget(file)))
+	}
+}
+
+func testFolderTarget(file string) string {
+	dirs := strings.Split(path.Dir(file), "/")
+	for i := len(dirs) - 1; i >= 0; i-- {
+		if dirs[i] == srcDir {
+			dirs[i] = testDirs[0]
+			return path.Join(append(dirs, path.Base(file))...)
+		}
+	}
+	return path.Join(path.Dir(file), testDirs[0], path.Base(file))
 }
 
 func importsAny(dir string, users, used []string) (bool, error) {

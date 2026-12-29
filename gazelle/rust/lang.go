@@ -354,6 +354,7 @@ func (l *rustLang) GenerateRules(args language.GenerateArgs) language.GenerateRe
 		}
 	}
 	omitDefaults(args.File, result.Gen)
+	l.requireWrittenTestsDirs(args)
 	if len(l.errors) > failures {
 		return result
 	}
@@ -503,9 +504,10 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 		result.Gen = append(result.Gen, gen...)
 	}
 	for _, test := range append(shape.Tests, packageTests...) {
-		if !mayHoldTests(trees[test.Root]) {
+		if !mayHoldTests(trees[test.Root]) || rootsTestLibrary(args, relativeTo(args.Rel, test.Root)) {
 			continue
 		}
+		l.requireTestsDir(args, test.Root)
 		r := crateRule(testKind, test.Name, strings.TrimSuffix(path.Base(test.Root), ".rs"), test.Root, trees[test.Root], args.Rel, false)
 		r.SetPrivateAttr(usedBinariesAttr, binariesUsedIn(trees[test.Root]))
 		result.Gen = append(result.Gen, r)

@@ -522,12 +522,12 @@ func TestGeneratePlacesTestTreeFiles(t *testing.T) {
 		},
 		{
 			name: "tests other files build on in an autoload-dev package",
-			rel:  "spec/unit",
+			rel:  "spec/unit/tests",
 			files: map[string]string{
-				"composer.json": manifest, "spec/unit/ATest.php": "<?php\nclass ATest extends PHPUnit\\Framework\\TestCase {}\n",
-				"spec/unit/Helper.php": "<?php\nclass Helper { const A = ATest::class; }\n",
+				"composer.json": manifest, "spec/unit/tests/BUILD.bazel": "", "spec/unit/tests/ATest.php": "<?php\nclass ATest extends PHPUnit\\Framework\\TestCase {}\n",
+				"spec/unit/tests/Helper.php": "<?php\nclass Helper { const A = ATest::class; }\n",
 			},
-			want: []string{"php_library unit srcs=ATest.php,Helper.php autoload= testonly", "php_test a_test srcs=ATest.php autoload="},
+			want: []string{"php_library tests srcs=ATest.php,Helper.php autoload= testonly", "php_test a_test srcs=ATest.php autoload="},
 		},
 		{
 			name:  "autoload-dev directory with its own package",
@@ -761,17 +761,17 @@ func TestGenerateReadsThePHPUnitConfig(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
-			files := map[string]string{"pkg/ATest.php": "<?php\nclass ATest extends PHPUnit\\Framework\\TestCase {}\n", "pkg/BUILD.bazel": build}
+			files := map[string]string{"pkg/tests/ATest.php": "<?php\nclass ATest extends PHPUnit\\Framework\\TestCase {}\n", "pkg/tests/BUILD.bazel": build}
 			if tc.config != "" {
 				files["phpunit.xml"] = tc.config
 			}
 			fixture.WriteAll(t, root, files)
-			file, err := rule.LoadFile(filepath.Join(root, "pkg", "BUILD.bazel"), "pkg")
+			file, err := rule.LoadFile(filepath.Join(root, "pkg", "tests", "BUILD.bazel"), "pkg/tests")
 			if err != nil {
 				t.Fatal(err)
 			}
 			lang := common.MustAs[*phpLang](NewLanguage())
-			result := lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg", File: file, RegularFiles: []string{"ATest.php"}})
+			result := lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root, ValidBuildFileNames: []string{"BUILD.bazel"}}, Dir: filepath.Join(root, "pkg", "tests"), Rel: "pkg/tests", File: file, RegularFiles: []string{"ATest.php"}})
 			if errors := strings.Join(lang.Errors(), "\n"); lang.Failed() != (tc.failure != "") || !strings.Contains(errors, tc.failure) {
 				t.Fatalf("errors = %q, want %q", errors, tc.failure)
 			}
@@ -890,8 +890,62 @@ func TestATestRunsTheLockedPHPUnit(t *testing.T) {
 		{"in two locks", directives + second, held, held, `[":own"]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			files := map[string]string{"composer.lock.json": tc.lock, "other/composer.lock.json": tc.second, "MainTest.php": test, "Own.php": "<?php\nclass Own {}\n"}
+			files := map[string]string{"composer.lock.json": tc.lock, "other/composer.lock.json": tc.second, "tests/MainTest.php": test, "Own.php": "<?php\nclass Own {}\n"}
 			fixture.CheckMergedDeps(t, NewLanguage, files, tc.directives+"php_library(name = \"own\", srcs = [\"Own.php\"])\n", tc.want)
+		})
+	}
+}
+
+func TestGenerateRejectsTestsBesideProductionCode(t *testing.T) {
+	const testCase = "<?php\nclass ATest extends PHPUnit\\Framework\\TestCase {}\n"
+	for _, tc := range []struct {
+		name, build string
+		files       map[string]string
+		regular     []string
+		want        []string
+	}{
+		{
+			name:  "test beside the code",
+			files: map[string]string{"ATest.php": testCase}, regular: []string{"ATest.php"},
+			want: []string{"git mv pkg/ATest.php pkg/tests/ATest.php"},
+		},
+		{
+			name:  "test under src",
+			files: map[string]string{"src/Unit/ATest.php": testCase},
+			want:  []string{"git mv pkg/src/Unit/ATest.php pkg/tests/Unit/ATest.php"},
+		},
+		{
+			name:  "source of a written test",
+			build: `php_test(name = "suite", srcs = ["ATest.php"])`,
+			files: map[string]string{"ATest.php": "<?php\n"}, regular: []string{"ATest.php"},
+			want: []string{"git mv pkg/ATest.php pkg/tests/ATest.php"},
+		},
+		{
+			name:  "library class named like a test",
+			files: map[string]string{"src/DefinedTest.php": "<?php\nclass DefinedTest extends App {}\n"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, "pkg")
+			fixture.WriteAll(t, dir, tc.files)
+			fixture.Write(t, dir, "BUILD.bazel", tc.build)
+			file, err := rule.LoadFile(filepath.Join(dir, "BUILD.bazel"), "pkg")
+			if err != nil {
+				t.Fatal(err)
+			}
+			lang := NewLanguage()
+			lang.GenerateRules(language.GenerateArgs{
+				Config: &config.Config{RepoRoot: root, ValidBuildFileNames: []string{"BUILD.bazel"}},
+				Dir:    dir, Rel: "pkg", File: file, RegularFiles: tc.regular,
+			})
+			got := fixture.Refusals(t, lang)
+			for i, message := range got {
+				got[i] = message[strings.Index(message, "git mv"):]
+			}
+			if strings.Join(got, "\n") != strings.Join(tc.want, "\n") {
+				t.Errorf("moves = %q, want %q", got, tc.want)
+			}
 		})
 	}
 }

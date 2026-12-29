@@ -261,6 +261,10 @@ name in each `deps`, and stop `dx generate` from writing them again:
 
 ## Tests
 
+Write unit tests in the file they test, in a `#[cfg(test)]` module. Put
+integration tests in `tests/`, one crate per file, and code they share in
+`tests/<name>/mod.rs`.
+
 A `rust_test` without a `#[test]` or `#[bench]` function fails, as does a
 `rust_wasm_bindgen_test` without a `#[wasm_bindgen_test]`. With
 `use_libtest_harness = False`, your `main` decides. A file that starts with

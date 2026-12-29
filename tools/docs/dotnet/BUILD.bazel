@@ -15,7 +15,7 @@ exports_files(
 
 rust_test(
     name = "extract_test",
-    srcs = ["extract_test.rs"],
+    srcs = ["tests/extract_test.rs"],
     data = [
         "//tools/docs/dotnet/fixture/csharp:aliases.docs",
         "//tools/docs/dotnet/fixture/csharp:ledger.docs",
@@ -38,7 +38,7 @@ rust_test(
 
 rust_test(
     name = "fsharp_extract_test",
-    srcs = ["fsharp_extract_test.rs"],
+    srcs = ["tests/fsharp_extract_test.rs"],
     data = [
         "//tools/docs/dotnet/fixture/fsharp:ledger.docs",
         "//tools/docs/dotnet/fixture/fsharp:ledger_extra.docs",

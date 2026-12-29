@@ -37,11 +37,11 @@ write_source_files(
 rust_test(
     name = "maintenance_scripts_test",
     srcs = [
-        "harness.rs",
-        "maintenance_scripts_test.rs",
-        "updates.rs",
+        "tests/harness/mod.rs",
+        "tests/maintenance_scripts_test.rs",
+        "tests/updates/mod.rs",
     ],
-    crate_root = "maintenance_scripts_test.rs",
+    crate_root = "tests/maintenance_scripts_test.rs",
     data = [
         "app_token_missing.sh",
         "blocked_issues.sh",

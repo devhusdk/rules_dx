@@ -19,6 +19,7 @@ go_library(
         "maturin.go",
         "metadata.go",
         "naming.go",
+        "parents.go",
         "parser.go",
         "programs.go",
         "pytest.go",

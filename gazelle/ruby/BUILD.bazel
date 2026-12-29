@@ -20,6 +20,7 @@ go_library(
         "roots.go",
         "rspec.go",
         "stdlib.go",
+        "testfolders.go",
     ],
     embedsrcs = ["stdlib.txt"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/ruby",
@@ -81,6 +82,7 @@ go_test(
         "lang_test.go",
         "naming_test.go",
         "parser_test.go",
+        "testfolders_test.go",
     ],
     data = glob(
         ["testdata/**"],

@@ -15,7 +15,7 @@ exports_files([
 
 rust_test(
     name = "buildifier_config_test",
-    srcs = ["buildifier_config_test.rs"],
+    srcs = ["//core/quality/tests:buildifier_config_test.rs"],
     data = [
         "//core/quality/configs/buildifier:config.json",
         "@dx_tools//:buildifier",
@@ -58,7 +58,7 @@ rust_library(
 
 rust_test(
     name = "preset_settings_test",
-    srcs = ["preset_settings_test.rs"],
+    srcs = ["//core/quality/tests:preset_settings_test.rs"],
     env = {"DX_HOSTED_ENV": json.encode(HOSTED_ENV)},
     deps = [
         "//cli/families:dx_families",

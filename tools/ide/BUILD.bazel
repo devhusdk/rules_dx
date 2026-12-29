@@ -7,7 +7,7 @@ package(default_visibility = VIS_TOOLS)
 
 rust_test(
     name = "lsp_headless_clangd_test",
-    srcs = ["lsp_headless_clangd_test.rs"],
+    srcs = ["tests/lsp_headless_clangd_test.rs"],
     data = [
         "@llvm//tools:clang",
         "@llvm//tools:clangd",
@@ -28,7 +28,7 @@ rust_test(
 
 rust_test(
     name = "lsp_headless_rust_analyzer_test",
-    srcs = ["lsp_headless_rust_analyzer_test.rs"],
+    srcs = ["tests/lsp_headless_rust_analyzer_test.rs"],
     data = ["@rules_rust//rust/toolchain:current_rust_analyzer_toolchain"],
     env = {
         "DX_LSP_TOOLCHAIN_FILES": "$(rootpaths @rules_rust//rust/toolchain:current_rust_analyzer_toolchain)",

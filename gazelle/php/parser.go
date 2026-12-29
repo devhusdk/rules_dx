@@ -24,7 +24,7 @@ var reserved = map[string]bool{
 
 type parsedFile struct {
 	declares, imports, quoted []string
-	testCase, pest            bool
+	testCase, phpunit, pest   bool
 }
 
 func (f parsedFile) holdsTests() bool { return f.testCase || f.pest }
@@ -47,10 +47,20 @@ func parseFile(content []byte) parsedFile {
 			p.statement(c)
 		}
 	}
-	return parsedFile{declares: slices.Sorted(maps.Keys(p.decl)), imports: slices.Sorted(maps.Keys(p.imps)), quoted: slices.Sorted(maps.Keys(p.quoted)), testCase: declaresTestCase(tree), pest: declaresPestTest(tree)}
+	return parsedFile{declares: slices.Sorted(maps.Keys(p.decl)), imports: slices.Sorted(maps.Keys(p.imps)), quoted: slices.Sorted(maps.Keys(p.quoted)), testCase: declaresTestCase(tree), phpunit: declaresPHPUnitCase(tree), pest: declaresPestTest(tree)}
 }
 
 func declaresTestCase(tree *treesitter.Tree) bool {
+	return declaresSubclass(tree, func(*treesitter.Node) bool { return true })
+}
+
+func declaresPHPUnitCase(tree *treesitter.Tree) bool {
+	return declaresSubclass(tree, func(base *treesitter.Node) bool {
+		return strings.HasSuffix(strings.TrimSpace(tree.Text(base)), "TestCase")
+	})
+}
+
+func declaresSubclass(tree *treesitter.Tree, extends func(base *treesitter.Node) bool) bool {
 	if tree.Root == nil {
 		return false
 	}
@@ -60,10 +70,9 @@ func declaresTestCase(tree *treesitter.Tree) bool {
 		case "namespace_definition", "compound_statement":
 			return slices.ContainsFunc(n.Children(), concreteSubclass)
 		case "class_declaration":
-			has := func(kind string) bool {
-				return slices.ContainsFunc(n.Children(), func(c *treesitter.Node) bool { return tree.Type(c) == kind })
-			}
-			return has("base_clause") && !has("abstract_modifier")
+			base := func(c *treesitter.Node) bool { return tree.Type(c) == "base_clause" && extends(c) }
+			abstract := func(c *treesitter.Node) bool { return tree.Type(c) == "abstract_modifier" }
+			return slices.ContainsFunc(n.Children(), base) && !slices.ContainsFunc(n.Children(), abstract)
 		}
 		return false
 	}

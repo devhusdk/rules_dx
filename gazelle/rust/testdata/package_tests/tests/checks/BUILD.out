@@ -1,0 +1,60 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//rust:defs.bzl", "rust_test")
+load(":defs.bzl", "wrapper_test")
+
+filegroup(
+    name = "sources",
+    srcs = glob(["*.rs"]),
+)
+
+rust_test(
+    name = "handwritten",
+    size = "large",
+    srcs = ["named_test.rs"],
+    data = [":sources"],
+    env = {"MODE": "full"},
+    tags = ["manual"],
+    deps = ["//tests/lib:helpers"],
+)
+
+wrapper_test(
+    name = "wrapped",
+    srcs = ["wrapped_test.rs"],
+)
+
+[
+    rust_test(
+        name = "looped_" + mode,
+        srcs = ["looped_test.rs"],
+        env = {"MODE": mode},
+    )
+    for mode in [
+        "fast",
+        "full",
+    ]
+]
+
+rust_test(
+    name = "new_test",
+    srcs = [
+        "module_test.rs",
+        "new_test.rs",
+    ],
+    crate_root = "new_test.rs",
+    deps = ["//tests/lib:helpers"],
+)
+
+rust_test(
+    name = "wrapped_test",
+    srcs = ["wrapped_test.rs"],
+    deps = ["//tests/lib:helpers"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    visibility = ["//visibility:public"],
+)

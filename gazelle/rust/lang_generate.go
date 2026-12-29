@@ -289,6 +289,9 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			l.fail(common.InPackage(args.Rel), "%v", loadErr)
 			continue
 		}
+		if target.kind == testKind && target.discovered && rootsTestLibrary(args, relativeTo(args.Rel, root)) {
+			continue
+		}
 		includeDev := target.kind == testKind || target.kind == exampleKind || target.kind == benchKind
 		if claimErr := claimSources(owners, target.name, target.kind != libraryKind, tree); claimErr != nil {
 			l.fail(common.InPackage(args.Rel), "%v", claimErr)
@@ -296,6 +299,9 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		}
 		if target.kind == testKind && target.harness && !mayHoldTests(tree) {
 			continue
+		}
+		if target.kind == testKind {
+			l.requireTestsDir(args, root)
 		}
 		splitTests := excludesTestOnly(target) && hasTestOnly(tree)
 		r := crateRule(dxKindFor(target), target.name, target.crate(), root, tree, args.Rel, splitTests)

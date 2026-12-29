@@ -275,7 +275,7 @@ fn an_unreadable_bazelisk_download_keeps_every_version_and_is_named() {
     let kept: Vec<(&Path, &str)> = latest
         .kept_bases
         .iter()
-        .map(|base| (base.dir.as_path(), base.reason))
+        .map(|base| (base.dir.as_path(), base.reason.as_ref()))
         .collect();
     assert_eq!(kept, [(unread.as_path(), "unreadable")]);
     let named = format!(

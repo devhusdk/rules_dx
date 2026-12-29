@@ -96,7 +96,7 @@ cc_binary(
 ruby_test(
     name = "native_gem_test",
     size = "small",
-    srcs = ["native_gem_test.rb"],
+    srcs = ["test/native_gem_test.rb"],
     data = [
         ":compiler",
         ":installed_gems",
@@ -105,14 +105,14 @@ ruby_test(
         "COMPILER": "$(rootpath :compiler)",
         "GEMS": "$(rootpath :installed_gems)",
     },
-    main = "native_gem_test.rb",
+    main = "test/native_gem_test.rb",
     deps = ["@gems//minitest"],
 )
 
 ruby_test(
     name = "gem_platform_test",
     size = "small",
-    srcs = ["gem_platform_test.rb"],
+    srcs = ["test/gem_platform_test.rb"],
     data = [
         ":installed_gems",
         "@rules_ruby//ruby/private/bundle_install:check_platform.rb",
@@ -121,7 +121,7 @@ ruby_test(
         "CHECK": "$(rootpath @rules_ruby//ruby/private/bundle_install:check_platform.rb)",
         "GEMS": "$(rootpath :installed_gems)",
     },
-    main = "gem_platform_test.rb",
+    main = "test/gem_platform_test.rb",
     deps = ["@gems//minitest"],
 )
 
@@ -134,7 +134,7 @@ write_file(
 ruby_test(
     name = "refuse_native_gems_test",
     size = "small",
-    srcs = ["refuse_native_gems_test.rb"],
+    srcs = ["test/refuse_native_gems_test.rb"],
     data = [
         ":native_probe-1.0.0",
         ":refuse_native_gems",
@@ -143,14 +143,14 @@ ruby_test(
         "NATIVE_GEM": "$(rootpath :native_probe-1.0.0)",
         "REFUSE": "$(rootpath :refuse_native_gems)",
     },
-    main = "refuse_native_gems_test.rb",
+    main = "test/refuse_native_gems_test.rb",
     deps = ["@gems//minitest"],
 )
 
 ruby_test(
     name = "refuse_in_spaced_path_test",
     size = "small",
-    srcs = ["refuse_in_spaced_path_test.rb"],
+    srcs = ["test/refuse_in_spaced_path_test.rb"],
     data = [
         ":native_probe-1.0.0",
         ":refuse_native_gems",
@@ -161,7 +161,7 @@ ruby_test(
         "REFUSE": "$(rootpath :refuse_native_gems)",
         "SCRIPT": "$(rootpath @rules_ruby//ruby/private/bundle_install:bundle_install.sh.tpl)",
     },
-    main = "refuse_in_spaced_path_test.rb",
+    main = "test/refuse_in_spaced_path_test.rb",
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = ["@gems//minitest"],
 )

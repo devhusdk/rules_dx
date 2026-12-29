@@ -45,7 +45,7 @@ dx_subcommand(
 rust_test(
     name = "import_test",
     size = "small",
-    srcs = ["import_test.rs"],
+    srcs = ["tests/import_test.rs"],
     data = ["//swift/private/tools:swift"],
     env = {"SWIFT": "$(rootpath //swift/private/tools:swift)"},
     tags = ["block-network"],

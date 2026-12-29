@@ -1,6 +1,7 @@
 use crate::launch::{
     Item, Plan, arguments, child_env, command, descriptor_candidates, descriptor_keys,
     descriptor_path, exec_path_copy, invoked_path, multicall, parse, plan, run, run_with,
+    shell_path,
 };
 use core::slice;
 use dx_path_resolve::Resolver;
@@ -70,6 +71,7 @@ fn rejects_bad_descriptors() {
         "program=x\nenv=\tv\n",
         "program=x\nenv=A=B\tv\n",
         "program=x\nenv_dir=A\n",
+        "program=x\nenv_shell_dir=A\n",
         "program=x\nenv_dir=\tk\n",
         "program=x\nenv_default=A\n",
         "program=x\nenv_save=A\n",
@@ -542,6 +544,30 @@ fn env_dir_is_the_directory_of_the_runfiles_file() {
     assert_eq!(out[0].0, "ERL_ROOTDIR");
     assert!(Path::new(&out[0].1).is_absolute());
     assert!(Path::new(&out[0].1).ends_with("_main/otp/bin"));
+}
+
+#[test]
+fn env_shell_dir_survives_a_colon_separated_list() {
+    for (path, expected) in [
+        ("D:/bz/a b", "/proc/cygdrive/d/bz/a b"),
+        ("/home/a", "/home/a"),
+        ("/home/ab:/c", "/home/ab:/c"),
+    ] {
+        assert_eq!(shell_path(path), expected);
+    }
+    let scratch = dx_test_scratch::tempdir("exec_launcher_env_shell_dir_");
+    let tree = scratch.path().to_path_buf();
+    fs::create_dir_all(tree.join("_main/libraries/one")).unwrap();
+    let resolver = Resolver::for_tree(&tree).unwrap();
+    let descriptor = parse("program=x\nenv_shell_dir=LIBRARIES\t_main/libraries/one\n").unwrap();
+    let out = child_env(&resolver, &descriptor, &|_| None).unwrap();
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].0, "LIBRARIES");
+    let value = out[0].1.to_str().unwrap();
+    assert!(
+        value.starts_with('/') && value.ends_with("/_main/libraries") && !value.contains(':'),
+        "{value}"
+    );
 }
 
 #[test]

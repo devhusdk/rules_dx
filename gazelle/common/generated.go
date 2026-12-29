@@ -348,7 +348,7 @@ var writtenAttrs = map[string]attrCheck{
 		return IsOptionalGlob(value)
 	}, swiftKinds...),
 	runnerAttr:     anyOf(onlyValue("plain"), ofKinds(anyOf(onlyValue(nodeRunner), onlyValue(vitestRunner)), "javascript_test", "typescript_test"), ofKinds(onlyValue(junitPlatform), "java_test", "kotlin_test", "scala_test")),
-	"preserve_jsx": ofKinds(onlyValue(true), "typescript_library"),
+	"preserve_jsx": ofKinds(onlyValue(true), "typescript_library", "typescript_test", "typescript_binary"),
 	"rustc_env":    ofKinds(cargoPackageEnv, rustCrateKinds...),
 	"size":         onlyValue("small"),
 	testClassAttr: textValue(func(args language.GenerateArgs, r *rule.Rule, value string) bool {

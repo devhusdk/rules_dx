@@ -7,7 +7,9 @@ use dx_audit::license_detect::{LicenseDetector, LicenseFile};
 use dx_audit::locks::{BazelInput, BazelSource};
 use dx_error::DxError;
 use dx_plan::plan;
-use dx_plan::resolve::{QueryResult, QueryRunner, RepositoryOptionsQuery, quote_set};
+use dx_plan::resolve::{
+    QueryResult, QueryRunner, RepositoryOptionsQuery, quote_set, run_with_query_file,
+};
 use serde_json::Value;
 
 const LICENSE_RULES: &str = "^_?license rule$";
@@ -137,6 +139,32 @@ fn repositories_of(stdout: &[u8]) -> BTreeSet<String> {
         .filter(|(repository, _)| !repository.is_empty())
         .map(|(repository, _)| repository.to_owned())
         .collect()
+}
+
+fn depended(result: io::Result<QueryResult>, command: &str) -> Result<Vec<u8>, DxError> {
+    let result = result.map_err(|error| DxError::infra(format!("bazel {command}: {error}")))?;
+    if result.code == Some(0) {
+        return Ok(result.stdout);
+    }
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    let reason = stderr
+        .lines()
+        .find(|line| line.starts_with("ERROR:"))
+        .or_else(|| stderr.lines().last())
+        .unwrap_or("no output");
+    Err(DxError::failure(format!(
+        "cannot tell which Bazel modules your targets depend on, bazel {command} failed: {reason}"
+    )))
+}
+
+fn is_followed(label: &str) -> bool {
+    let Some(canonical) = label.strip_prefix("@@") else {
+        return label.starts_with("//");
+    };
+    canonical.split_once("//").is_some_and(|(repository, _)| {
+        repository.is_empty()
+            || (!repository.starts_with('+') && repository.matches('+').count() == 1)
+    })
 }
 
 fn answered(
@@ -296,30 +324,30 @@ impl ModuleSources<'_> {
         if self.offline {
             options.push("--repository_disable_download".to_owned());
         }
-        let cquery = plan::bazel_argv(
-            "cquery",
-            &options,
-            &[],
-            &[],
-            &[format!("deps({scope})")],
-            self.startup,
-        )?;
+        let argv = |command: &str, targets: &[String]| {
+            plan::bazel_argv(command, &options, &[], &[], targets, self.startup)
+        };
         let queries = RepositoryOptionsQuery::new(self.queries, self.bazel_options);
-        let result = queries
-            .run_query(&cquery, workspace)
-            .map_err(|error| DxError::infra(format!("bazel cquery: {error}")))?;
-        if result.code != Some(0) {
-            let stderr = String::from_utf8_lossy(&result.stderr);
-            let reason = stderr
+        let cquery = argv("cquery", &[format!("deps({scope})")])?;
+        let built = depended(queries.run_query(&cquery, workspace), "cquery")?;
+        let mut found = repositories_of(&built);
+        let query = argv("query", &[])?;
+        let mut seen = BTreeSet::new();
+        let mut expression = format!("deps({scope}, 1)");
+        loop {
+            let result = run_with_query_file(query.clone(), &expression, workspace, &queries);
+            let reached = depended(result, "query")?;
+            found.extend(repositories_of(&reached));
+            let next: Vec<String> = String::from_utf8_lossy(&reached)
                 .lines()
-                .find(|line| line.starts_with("ERROR:"))
-                .or_else(|| stderr.lines().last())
-                .unwrap_or("no output");
-            return Err(DxError::failure(format!(
-                "cannot tell which Bazel modules your targets depend on, bazel cquery failed: {reason}"
-            )));
+                .filter(|label| seen.insert((*label).to_owned()) && is_followed(label))
+                .map(str::to_owned)
+                .collect();
+            if next.is_empty() {
+                return Ok(found);
+            }
+            expression = format!("deps(set({}), 1)", quote_set(&next));
         }
-        Ok(repositories_of(&result.stdout))
     }
 
     pub(crate) fn licenses(

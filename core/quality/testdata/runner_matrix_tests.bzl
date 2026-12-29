@@ -553,7 +553,7 @@ def matrix_case(name, capability, tool, source_class, binary = None, src = None,
         case["toolfile_rels"] = rels + ["dx-selene/lua54.yml"]
     return case
 
-_UNPARSEABLE = "{{{ (((\n\"unterminated\n<<<<<<< ]]] )\n'\n"
+_UNPARSABLE = "{{{ (((\n\"unterminated\n<<<<<<< ]]] )\n'\n"
 
 _ACCEPTS_ANY_TEXT = {
     "format": {
@@ -582,13 +582,13 @@ def _broken_inputs(cases, goldens):
             continue
         if any([":fake_" in binary for binary in case.get("tool_binaries", [])]):
             continue
-        tool, classes, paths = case["stages"][0].split(";", 2)
+        tool, _, paths = case["stages"][0].split(";", 2)
         key = (case["capability"], tool)
         if key in found or not case.get("generated"):
             continue
         generated = dict(case["generated"])
         for path in paths.split(","):
-            generated[path] = generated[path] + _UNPARSEABLE
+            generated[path] = generated[path] + _UNPARSABLE
         found[key] = case | {
             "name": case["name"] + "_broken_input",
             "generated": generated,
@@ -620,7 +620,7 @@ def runner_matrix_suite(name, cases, extra_cases = []):
     """Instantiates one _runner_matrix_test per matrix case plus a suite; extra_cases are existing tests.
 
     A case with a matrix/<case>.expected.txt file must report exactly that. Every other case must report nothing.
-    Each tool's correct case runs a second time with unparseable text appended, where the run must fail or report something.
+    Each tool's correct case runs a second time with unparsable text appended, where the run must fail or report something.
     Every format and lint tool needs one such case, or an extra case that lists it in `correct`.
     Every format tool also needs a case with `rewrites`, so its own output is shown to settle.
     """

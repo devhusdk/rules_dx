@@ -1,6 +1,6 @@
 load("@aspect_rules_js//npm:defs.bzl", "npm_package")
 load("@npm//:defs.bzl", "npm_link_all_packages")
-load("@rules_dx//core:defs.bzl", "json_library", "starlark_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
 
 npm_package(
     name = "pkg",
@@ -12,12 +12,6 @@ npm_package(
 )
 
 npm_link_all_packages(name = "node_modules")
-
-json_library(
-    name = "json_files",
-    srcs = ["package.json"],
-    visibility = ["//visibility:public"],
-)
 
 starlark_library(
     name = "starlark_files",

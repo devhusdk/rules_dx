@@ -236,6 +236,14 @@ ocaml_test(name = "a_test", main = "a_test.ml", deps = [":bundle"])
 `, "let x = Greet.y", `[":greet"]`},
 		{"unused written dep", modules + `ocaml_test(name = "a_test", main = "a_test.ml", deps = ["//lib:unused"])
 `, "let x = Greet.y", `[":greet"]`},
+		{"written C dependencies", modules + `cc_library(name = "c")
+cc_shared_library(name = "so")
+cc_import(name = "prebuilt")
+ocaml_test(name = "a_test", main = "a_test.ml", deps = [":c", ":prebuilt", ":so"])
+`, "let x = Greet.y", `[":c", ":greet", ":prebuilt", ":so"]`},
+		{"C dependency already in cc_deps", modules + `cc_library(name = "c")
+ocaml_test(name = "a_test", main = "a_test.ml", cc_deps = [":c"], deps = [":c"])
+`, "let x = Greet.y", `[":greet"]`},
 		{"written dep for a module behind an open", modules + `ocaml_test(name = "a_test", main = "a_test.ml", deps = ["//lib:other"])
 `, "open Greet\nlet x = Other.y", `[":greet", "//lib:other"]`},
 		{"signature without a module", modules + `ocaml_signature(name = "types", src = "hello.mli")

@@ -141,9 +141,9 @@ A relative destination is relative to the workspace root, and its parent directo
 
 Both commands also check the modules in `MODULE.bazel.lock`, which is where C and C++ libraries such as `zlib` and `curl` come from. This happens with no scope, `//...`, `MODULE.bazel` or `MODULE.bazel.lock`, and needs no dependency set.
 
-In a distributed run, `dx license` judges a module as distributed only when a target depends on it. It asks `bazel cquery --notool_deps` for the dependencies of `//...`, without the `[distribution] internal` patterns, excluded folders and the `dx` command targets. Every other module, such as a build tool or a toolchain, is judged as internal, so only `blocked` licenses fail there. The `license/internal-modules` note lists them with their licenses. A Python or Java runtime that a toolchain adds to your binary counts as a toolchain.
+In a distributed run, `dx license` judges a module as distributed only when a target depends on it. It takes the dependencies of `//...`, without the `[distribution] internal` patterns, excluded folders and the `dx` command targets, and leaves out build tools (`--notool_deps`). Every other module, such as a build tool or a toolchain, is judged as internal, so only `blocked` licenses fail there. The `license/internal-modules` note lists them with their licenses. A Python or Java runtime that a toolchain adds to your binary counts as a toolchain.
 
-The query covers the platform you run on. If `bazel cquery` fails, `dx license` fails too.
+`bazel cquery` gives the dependencies on your platform. `bazel query` adds those behind every `select()` branch, so a library that only your Windows build links is judged too. It doesn't look inside external repositories that aren't Bazel modules, such as pip or crate packages. A module that only such a package links, and only on another platform, is judged as internal. If either query fails, `dx license` fails too.
 
 If `MODULE.bazel` declares a `bazel_dep` but there is no `MODULE.bazel.lock`, or the lock lists no registry files, the run names Bazel modules as not checked and isn't `clean`. Run `bazel mod deps --lockfile_mode=update` to make the lock.
 

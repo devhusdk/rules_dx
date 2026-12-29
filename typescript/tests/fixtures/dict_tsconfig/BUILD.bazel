@@ -78,6 +78,27 @@ typescript_test(
     tsconfig = {},
 )
 
+typescript_test(
+    name = "greeting_test",
+    srcs = ["greeting.test.tsx"],
+    isolated_typecheck = False,
+    main = "greeting.test.js",
+    preserve_jsx = True,
+    runner = "node",
+    tsconfig = {"compilerOptions": {
+        "jsx": "preserve",
+        "jsxImportSource": "preact",
+        "module": "ESNext",
+        "moduleResolution": "Bundler",
+        "target": "ES2022",
+        "types": ["node"],
+    }},
+    deps = [
+        "//:node_modules/@types/node",
+        "//:node_modules/preact",
+    ],
+)
+
 build_test(
     name = "build_test",
     size = "small",

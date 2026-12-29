@@ -102,7 +102,7 @@ dx test //pkg:parser_test -- --test_filter=case_name
 dx test //pkg:parser_test -- --test_arg=<arg>
 ```
 
-Each test framework decides how to read `--test_filter`. For C# and F#, NUnit and xunit_v2 take a regular expression on `Namespace.Class#method`. xunit takes names, with `^`, `$` and `|`. ExUnit takes a regular expression on the test name. Rust's own harness ignores it, so dx also passes it to the test program when every test in the scope is a `rust_test` on that harness (or a `native_test` wrapping one). Name the Rust test, not a wide pattern. Commands that run no tests reject `--test_arg` with exit code `2`.
+Each test framework decides how to read `--test_filter`. For C# and F#, NUnit and xunit_v2 take a regular expression on `Namespace.Class#method`. xunit takes names, with `^`, `$` and `|`. ExUnit takes a regular expression on the test name. EUnit takes a test function name, as `name` or `module:name`. Common Test takes case names. Rust's own harness ignores it, so dx also passes it to the test program when every test in the scope is a `rust_test` on that harness (or a `native_test` wrapping one). Name the Rust test, not a wide pattern. Commands that run no tests reject `--test_arg` with exit code `2`.
 
 ## Flaky tests
 

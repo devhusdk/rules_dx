@@ -17,15 +17,36 @@ TOOLS = {
     },
 }
 
+_V1_SYNTAX_RULES = [
+    "use-contains",
+    "use-if",
+    "use-rego-v1",
+]
+
+def _is_v0(target):
+    return RegoInfo in target and target[RegoInfo].rego_version == 0
+
 def _opa_hook(target, _ctx, _resolved, _capability, _what, _shared):
     if RegoInfo not in target:
         return real_context()
-    return real_context(resolve_lists = [real_resolve_list(target[RegoInfo].transitive_srcs, ["rego"])])
+    return real_context(
+        resolve_lists = [real_resolve_list(target[RegoInfo].transitive_srcs, ["rego"])],
+        options = {"args": ["--v0-compatible"]} if _is_v0(target) else {},
+    )
 
-HOOK_ORDER = ["opa"]
+def _regal_hook(target, _ctx, _resolved, _capability, _what, _shared):
+    if not _is_v0(target):
+        return real_context()
+    return real_context(options = {"args": ["--disable=" + rule for rule in _V1_SYNTAX_RULES]})
+
+HOOK_ORDER = [
+    "opa",
+    "regal",
+]
 
 HOOKS = {
     "opa": _opa_hook,
+    "regal": _regal_hook,
 }
 
 _CFG = real_config(

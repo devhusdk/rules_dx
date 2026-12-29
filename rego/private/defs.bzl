@@ -8,6 +8,7 @@ load("//core:wrapper.bzl", "dx_declare_checked", "dx_quality_sources")
 load("//rego/private/quality:checks.bzl", "REGO_CHECKS", "REGO_SOURCE_SPECS")
 load(":library.bzl", _rego_library = "rego_library")
 load(":providers.bzl", "RegoInfo")
+load(":version.bzl", "REGO_VERSION_ATTR", "rego_version_of")
 
 visibility(["//rego", "//rego/tests"])
 
@@ -30,6 +31,7 @@ def _staged_dest(f, label):
 def _rego_test_impl(ctx):
     if len(ctx.files.srcs) == 0:
         fail("{}: needs srcs.".format(ctx.label))
+    rego_version = rego_version_of(ctx, RegoInfo)
     transitive_srcs = depset(
         ctx.files.srcs,
         transitive = [dep[RegoInfo].transitive_srcs for dep in ctx.attr.deps],
@@ -46,6 +48,8 @@ def _rego_test_impl(ctx):
         staged[dest] = f
     opa = ctx.file._opa
     lines = ["opa=" + rlocation_path(ctx, opa)]
+    if rego_version == 0:
+        lines.append("v0_compatible")
     for dest in sorted(staged.keys()):
         lines.append("file=" + rlocation_path(ctx, staged[dest]) + "\t" + dest)
     manifest = ctx.actions.declare_file(ctx.label.name + "_rego_test.manifest")
@@ -58,7 +62,7 @@ def _rego_test_impl(ctx):
         DefaultInfo(executable = executable, runfiles = runfiles),
         RunEnvironmentInfo({"DX_REGO_TEST_MANIFEST": rlocation_path(ctx, manifest), "DX_RUNTIME_TOOL": "opa_test"}),
         OutputGroupInfo(rego_test_manifest = depset([manifest])),
-        RegoInfo(transitive_srcs = transitive_srcs, transitive_data = transitive_data),
+        RegoInfo(rego_version = rego_version, transitive_srcs = transitive_srcs, transitive_data = transitive_data),
         dx_quality_sources(ctx.files.srcs, REGO_SOURCE_SPECS, str(ctx.label)),
     ]
 
@@ -66,6 +70,7 @@ _REGO_TEST_ATTRS = {
     "srcs": attr.label_list(allow_files = [".rego"], mandatory = True, doc = "Rego test files."),
     "data": attr.label_list(allow_files = [".json", ".yaml", ".yml"], doc = "Data files loaded with the Rego files."),
     "deps": attr.label_list(providers = [RegoInfo], doc = "Rego libraries the tests import."),
+    "rego_version": REGO_VERSION_ATTR,
     "_opa": attr.label(default = Label(TOOL_DEFAULTS["tool_opa"]), allow_single_file = True, cfg = "target"),
     "_launcher": attr.label(default = Label("@dx_prebuilt//:runtime"), executable = True, cfg = no_coverage_transition),
     "_windows_os": windows_os_attr(),

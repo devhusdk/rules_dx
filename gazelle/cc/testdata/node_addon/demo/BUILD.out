@@ -1,0 +1,31 @@
+load("@rules_dx//cc:defs.bzl", "cc_library")
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_extension", "javascript_test")
+
+cc_library(
+    name = "demo",
+    srcs = ["util.cc"],
+    hdrs = ["util.h"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_extension(
+    name = "hello",
+    srcs = ["hello.cc"],
+    visibility = ["//visibility:public"],
+    deps = [":demo"],
+)
+
+javascript_test(
+    name = "hello_test",
+    srcs = ["hello.test.js"],
+    data = [":hello"],
+    main = "hello.test.js",
+    runner = "node",
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

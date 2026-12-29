@@ -1,0 +1,24 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//javascript:defs.bzl", "javascript_extension")
+load("@rules_dx//typescript:defs.bzl", "typescript_library")
+
+javascript_extension(
+    name = "addon",
+    srcs = ["addon.c"],
+    types = ["addon.node.d.ts"],
+    visibility = ["//visibility:public"],
+)
+
+typescript_library(
+    name = "use",
+    srcs = ["use.ts"],
+    isolated_typecheck = False,
+    visibility = ["//visibility:public"],
+    deps = [":addon"],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

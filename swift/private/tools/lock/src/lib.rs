@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use dx_lock::{
     Archive, Download, Error, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
+    git_refs,
 };
 use dx_lockfiles::package_resolved;
 use dx_semver::Version;
@@ -87,34 +88,24 @@ struct Settings {
 }
 
 impl<'a> Swift<'a> {
-    fn api(&self, url: &str) -> Result<Value, Error> {
-        let bytes = self.download.bytes(url).map_err(|error| {
-            let message = format!("{url}: {error}");
-            if error.is_missing() {
-                Error::missing(message)
-            } else {
-                Error::new(message)
-            }
-        })?;
-        serde_json::from_slice(&bytes).map_err(|error| Error::new(format!("{url}: {error}")))
-    }
-
-    fn tag(&self, owner: &str, repo: &str, version: &str) -> Result<Value, Error> {
+    fn tag(&self, owner: &str, repo: &str, version: &str) -> Result<String, Error> {
+        let repository = format!("https://github.com/{owner}/{repo}");
+        let url = git_refs::url(&repository);
+        let advertised = self
+            .download
+            .bytes(&url)
+            .map_err(|error| Error::new(format!("{url}: {error}")))?;
         for tag in [version.to_owned(), format!("v{version}")] {
-            let url = format!("https://api.github.com/repos/{owner}/{repo}/git/ref/tags/{tag}");
-            match self.api(&url) {
-                Err(error) if error.is_missing() => {}
-                Err(error) => return Err(error),
-                Ok(reference) => {
-                    return reference
-                        .get("object")
-                        .cloned()
-                        .ok_or_else(|| Error::new(format!("{url} has no object")));
+            for name in [format!("refs/tags/{tag}^{{}}"), format!("refs/tags/{tag}")] {
+                let found = git_refs::commit(&advertised, &name)
+                    .map_err(|error| Error::new(format!("{url}: {error}")))?;
+                if let Some(commit) = found {
+                    return Ok(commit);
                 }
             }
         }
         Err(Error::new(format!(
-            "https://github.com/{owner}/{repo} has no tag {version} or v{version}"
+            "{repository} has no tag {version} or v{version}"
         )))
     }
 
@@ -303,25 +294,12 @@ impl<'a> Swift<'a> {
         } in exact_dependencies(&self.manifest, &text, dumped)?
         {
             let at = |message: String| Error::new(format!("{}:{line}: {message}", self.manifest));
-            let mut object = self
+            let revision = self
                 .tag(owner, repo, version)
                 .map_err(|error| at(error.to_string()))?;
-            if object.get("type").and_then(Value::as_str) == Some("tag") {
-                let tag = field(&object, "url")
-                    .map_err(|error| at(error.to_string()))?
-                    .to_owned();
-                object = self
-                    .api(&tag)
-                    .map_err(|error| at(error.to_string()))?
-                    .get("object")
-                    .cloned()
-                    .ok_or_else(|| at(format!("{tag} has no object")))?;
-            }
-            let revision =
-                field(&object, "sha").map_err(|error| at(format!("{url} {version}: {error}")))?;
             pins.extend([(
                 repo.to_lowercase(),
-                (url.to_owned(), version.to_owned(), revision.to_owned()),
+                (url.to_owned(), version.to_owned(), revision),
             )]);
         }
         let quoted = |raw: &str| Value::from(raw).to_string();

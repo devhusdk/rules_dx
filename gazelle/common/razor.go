@@ -2,6 +2,8 @@ package common
 
 import (
 	"cmp"
+	"errors"
+	"io/fs"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -17,6 +19,8 @@ const (
 	namespaceAttr = "root_namespace"
 	assetsAttr    = "static_web_assets"
 	assetsDir     = "wwwroot/"
+	razorExt      = ".razor"
+	razorImports  = "_Imports.razor"
 )
 
 var razorSDKs = map[string]string{
@@ -26,9 +30,11 @@ var razorSDKs = map[string]string{
 }
 
 var (
-	razorExts  = []string{".razor", ".cshtml"}
-	scopedExts = []string{".razor.css", ".cshtml.css"}
-	razorUsing = regexp.MustCompile(`(?m)^[ \t]*@using[ \t]+(?:static[ \t]+)?(?:\w+[ \t]*=[ \t]*)?([A-Za-z_][\w.]*)[ \t]*;?[ \t]*\r?$`)
+	razorExts     = []string{razorExt, ".cshtml"}
+	scopedExts    = []string{".razor.css", ".cshtml.css"}
+	razorDeclared = regexp.MustCompile(`(?m)^[ \t]*@namespace[ \t]+([A-Za-z_][\w.]*)`)
+	notNamespace  = regexp.MustCompile(`[^\p{L}\p{N}_.]`)
+	razorUsing    = regexp.MustCompile(`(?m)^[ \t]*@using[ \t]+(?:static[ \t]+)?(?:\w+[ \t]*=[ \t]*)?([A-Za-z_][\w.]*)[ \t]*;?[ \t]*\r?$`)
 )
 
 type razorProject struct {
@@ -135,4 +141,45 @@ func (p razorProject) apply(args language.GenerateArgs, r *rule.Rule, set Import
 	}
 	added := slices.DeleteFunc(slices.Clone(p.usings), func(name string) bool { return slices.Contains(set.Names, name) })
 	return set.WithOptional(added...)
+}
+
+func razorNamespace(dir, src string, r *rule.Rule) (namespace, unread string, err error) {
+	root := cmp.Or(r.AttrString(namespaceAttr), r.Name())
+	folder := path.Dir(src)
+	declaring := []string{src}
+	for at := folder; ; at = path.Dir(at) {
+		declaring = append(declaring, path.Join(at, razorImports))
+		if at == "." {
+			break
+		}
+	}
+	for i, file := range declaring {
+		content, readErr := ReadText(filepath.Join(dir, filepath.FromSlash(file)))
+		if errors.Is(readErr, fs.ErrNotExist) {
+			continue
+		}
+		if readErr != nil {
+			return "", file, readErr
+		}
+		match := razorDeclared.FindSubmatch(content)
+		if match == nil {
+			continue
+		}
+		if i == 0 {
+			return string(match[1]), "", nil
+		}
+		below := folder
+		if parent := path.Dir(file); parent != "." {
+			below = cmp.Or(strings.TrimPrefix(strings.TrimPrefix(folder, parent), "/"), ".")
+		}
+		return joinNamespace(string(match[1]), below), "", nil
+	}
+	return joinNamespace(root, folder), "", nil
+}
+
+func joinNamespace(base, folder string) string {
+	if folder != "." {
+		base += "." + strings.ReplaceAll(folder, "/", ".")
+	}
+	return notNamespace.ReplaceAllString(base, "_")
 }

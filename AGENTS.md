@@ -27,6 +27,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 
 ## Tests
 
+- Never assume one platform behaves like another. Where behavior can differ (paths, links, file modes, processes, sandboxing, tool binaries), prove it on each platform, or name the ones you did not run.
 - Test behavior, not text. No grep, regex or `contains` over source, BUILD, workflow or `MODULE.bazel` text, and no guards that code lacks something. Read structured data or run the thing.
 - No tests that restate constants, pins, tables or defaults, and no literal-count asserts. Size limits are ceilings, never exact counts.
 - Tests are fast and deterministic: write under `TEST_TMPDIR`, seed randomness, and use no host tools, wall-clock asserts or sleeps. No test uses the network, except the two kinds in `docs/design/tests.md`.

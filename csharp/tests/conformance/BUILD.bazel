@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dotnet//dotnet:defs.bzl", upstream_csharp_binary = "csharp_binary", upstream_csharp_library = "csharp_library")
-load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//core:defs.bzl", "css_library", "starlark_library")
 load("//core:defs.bzl", "json_library")
 load("//core/testing:check_targets.bzl", "check_results_tests", "check_tools_tests", "declared_check_kinds")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
@@ -97,6 +97,32 @@ csharp_test(
     content_files = ["data.txt"],
 )
 
+csharp_library(
+    name = "badges",
+    srcs = [
+        "razor/Badge.razor",
+        "razor/Badge.razor.css",
+    ],
+    out = "Badges",
+    framework_references = ["Microsoft.AspNetCore.App"],
+    project_sdk = "razor",
+)
+
+csharp_test(
+    name = "styles_test",
+    srcs = [
+        "razor/Page.razor",
+        "razor/Page.razor.css",
+        "razor/StylesTest.cs",
+    ],
+    out = "Styles",
+    framework_references = ["Microsoft.AspNetCore.App"],
+    project_sdk = "web",
+    deps = [
+        ":badges",
+    ],
+)
+
 csharp_binary(
     name = "runfiles_hello",
     srcs = ["RunfilesMain.cs"],
@@ -114,6 +140,7 @@ content_root_tests(
     name = "content_root_test",
     srcs = ["Hello.cs"],
     binary = csharp_binary,
+    static_web_assets = ["wwwroot/site.css"],
     deps = [":greet"],
 )
 
@@ -333,4 +360,9 @@ starlark_library(
 json_library(
     name = "json_files",
     srcs = ["nuget.stale.lock.json"],
+)
+
+css_library(
+    name = "css_files",
+    srcs = ["wwwroot/site.css"],
 )

@@ -128,5 +128,7 @@ jobs:
         run: exec tools/ci/disk_watch.sh tools/ci/check.sh
       - name: dx test
         env:
-          SCOPE: ${{ inputs.targets }}
-        run: exec tools/ci/disk_watch.sh dx test --output=json ${SCOPE} -- --lockfile_mode=error --//config:cross_tests --test_tag_filters= ${BAZEL_CONFIG-}
+          DX_VERB: test
+          DX_JOB_TIMEOUT_MINUTES: "360"
+          SCOPE: --output=json ${{ inputs.targets }}
+        run: exec tools/ci/disk_watch.sh tools/ci/check.sh

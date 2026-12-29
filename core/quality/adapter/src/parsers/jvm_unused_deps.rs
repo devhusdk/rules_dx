@@ -418,7 +418,11 @@ mod tests {
                 .err()
                 .is_some()
         );
-        assert!(parse_unused_dependencies("javac", b"", &[], None).err().is_some());
+        assert!(
+            parse_unused_dependencies("javac", b"", &[], None)
+                .err()
+                .is_some()
+        );
         let bad_line = format!("{MAP}\n{{\"other\":1}}");
         assert!(
             parse_unused_dependencies("javac", bad_line.as_bytes(), &[], None)

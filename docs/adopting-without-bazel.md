@@ -10,7 +10,11 @@ You keep your manifests and lock files, and run `dx` where you ran `cargo`,
 
 1. Install `dx` as in the [tutorial](tutorial.md#install).
 
-2. From the repo root, set it up and try it:
+2. Move and rename your tests to match the
+   [test layout](adopting-existing-bazel.md#test-layout). For example, Python
+   tests are `tests/test_*.py` and Java tests go under `src/test/java/`.
+
+3. From the repo root, set it up and try it:
 
    ```sh
    dx init
@@ -22,17 +26,17 @@ You keep your manifests and lock files, and run `dx` where you ran `cargo`,
    `dx init` asks a few questions and lists the files before writing them.
    `dx sync` fills in what your editor needs.
 
-3. If another tool reads every file below the root, exclude `bazel-*` in it.
+4. If another tool reads every file below the root, exclude `bazel-*` in it.
    These are links to Bazel's build outputs. For Sphinx, in `conf.py`:
 
    ```python
    exclude_patterns = ["bazel-*"]
    ```
 
-4. If you have a Makefile, CMake files, a Gradle or Maven build, or npm
+5. If you have a Makefile, CMake files, a Gradle or Maven build, or npm
    scripts, [move your build scripts](#move-your-build-scripts).
 
-5. Commit the files in [What to commit](#what-to-commit).
+6. Commit the files in [What to commit](#what-to-commit).
 
 ## What `dx init` writes
 

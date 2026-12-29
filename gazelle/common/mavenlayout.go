@@ -221,5 +221,5 @@ func mavenTestMove(file, rel, pkg, language string) string {
 		module = rel
 	}
 	target := path.Join(module, "src", testSourceSet, language, strings.ReplaceAll(pkg, ".", "/"), path.Base(file))
-	return "mkdir -p " + path.Dir(target) + " && git mv " + file + " " + target
+	return TestFolderMove(file, target)
 }

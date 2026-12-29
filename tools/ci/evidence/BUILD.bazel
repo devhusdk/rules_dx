@@ -171,6 +171,7 @@ shell_binary(
 shell_binary(
     name = "run_task_bin",
     srcs = ["run_task.sh"],
+    data = [":build_scripts_bin"],
 )
 
 shell_binary(

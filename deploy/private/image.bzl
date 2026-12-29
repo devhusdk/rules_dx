@@ -418,6 +418,7 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
     single = len(platforms) == 1
     image_label = "//%s:%s" % (native.package_name(), name)
 
+    propagated = {"target_compatible_with": target_compatible_with, "testonly": testonly}
     images = []
     for label in platforms:
         platform = IMAGE_LABEL_PLATFORMS[label]
@@ -428,19 +429,19 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 binary = binary,
                 platform = label,
                 read_main_class = not main_class,
-                testonly = testonly,
+                **propagated,
             )
             pkg_files(
                 name = name + "_files" + suffix,
                 srcs = [name + "_jars" + suffix],
                 prefix = "/app/lib",
                 strip_prefix = strip_prefix.files_only(),
-                testonly = testonly,
+                **propagated,
             )
             pkg_tar(
                 name = name + "_layer" + suffix,
                 srcs = [name + "_files" + suffix],
-                testonly = testonly,
+                **propagated,
             )
         else:
             _for_platform(
@@ -448,12 +449,12 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 binary = binary,
                 platform = label,
                 runtime_repo = Label(IMAGE_RUNTIMES[base][platform]).repo_name if base in IMAGE_RUNTIMES else "",
-                testonly = testonly,
+                **propagated,
             )
             _program_links(
                 name = name + "_links" + suffix,
                 binary = name + "_binary" + suffix,
-                testonly = testonly,
+                **propagated,
             )
             pkg_tar(
                 name = name + "_layer" + suffix,
@@ -461,7 +462,7 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 include_runfiles = True,
                 mode = "0755",
                 package_dir = "/app",
-                testonly = testonly,
+                **propagated,
             )
         image_command = entrypoint
         if base in IMAGE_APP_BASES:
@@ -473,7 +474,7 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 main = main,
                 program = entrypoint[0],
                 tags = tags or [],
-                testonly = testonly,
+                **propagated,
             )
             image_command = name + "_entrypoint" + suffix
         layers = [name + "_layer" + suffix]
@@ -483,12 +484,12 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 name = extra_name + "_binary" + suffix,
                 binary = extra,
                 platform = label,
-                testonly = testonly,
+                **propagated,
             )
             _program_links(
                 name = extra_name + "_links" + suffix,
                 binary = extra_name + "_binary" + suffix,
-                testonly = testonly,
+                **propagated,
             )
             pkg_tar(
                 name = extra_name + "_layer" + suffix,
@@ -496,7 +497,7 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 include_runfiles = True,
                 mode = "0755",
                 package_dir = "/app",
-                testonly = testonly,
+                **propagated,
             )
             layers.append(extra_name + "_layer" + suffix)
         if runtime:
@@ -508,12 +509,12 @@ def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"
                 include = layout["include"],
                 prefix = "/opt/" + base,
                 strip_prefix = layout["strip"],
-                testonly = testonly,
+                **propagated,
             )
             pkg_tar(
                 name = name + "_runtime" + suffix,
                 srcs = [name + "_runtime_files" + suffix],
-                testonly = testonly,
+                **propagated,
             )
             layers = [name + "_runtime" + suffix] + layers
         bases = ["cc"] if runtime else [base] if base else IMAGE_DEFAULT_BASES

@@ -2,6 +2,7 @@
 	"$schema": "../core/modules/lang.schema.json",
 	"name": "ruby",
 	"title": "Ruby",
+	"test_layout": "`*_spec.rb` under `spec/`, `*_test.rb` under `test/`",
 	"family": "core",
 	"ecosystems": ["ruby"],
 	"semver": false,

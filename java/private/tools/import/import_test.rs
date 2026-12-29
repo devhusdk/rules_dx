@@ -224,7 +224,9 @@ mod tests {
         .expect("import");
         assert_eq!(
             imported.manifest,
-            r#"[versions]
+            r#"excluded_artifacts = ["org.app:api"]
+
+[versions]
 client = "5"
 kit = "1.10"
 

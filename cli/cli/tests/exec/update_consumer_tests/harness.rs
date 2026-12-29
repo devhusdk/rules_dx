@@ -19,6 +19,7 @@ pub(super) fn uv_call(check: bool, dir: &str) -> Vec<String> {
         "--no-config",
         "--no-cache",
         "--no-python-downloads",
+        "--system-certs",
         "--python",
     ] {
         argv.push(word.to_owned());

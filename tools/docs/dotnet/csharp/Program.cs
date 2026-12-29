@@ -139,13 +139,20 @@ public static partial class Program
         return values;
     }
 
+    // Why: a package built for an older framework unifies its assembly references, which csc reports and the SDK silences.
+    [GeneratedRegex("^warning CS170[12]:")]
+    private static partial Regex CompilerDefaultNoWarn();
+
     private sealed class DiagnosticListener : ILoggerListener
     {
         public readonly List<string> Messages = [];
 
         public void WriteLine(ILogItem item)
         {
-            if (item.LogLevel is LogLevel.Warning or LogLevel.Error)
+            if (
+                item.LogLevel is LogLevel.Warning or LogLevel.Error
+                && !CompilerDefaultNoWarn().IsMatch(item.Message)
+            )
             {
                 string where = string.IsNullOrEmpty(item.File)
                     ? ""
@@ -201,7 +208,6 @@ public static partial class Program
                 DocfxConfig(context, CopySources(context, Path.Combine(work, "src")), cwd, api),
                 new UTF8Encoding(false)
             );
-            Logger.ResetCount();
             using DiagnosticListener listener = new();
             Logger.RegisterListener(listener);
             try
@@ -215,16 +221,9 @@ public static partial class Program
             {
                 Logger.UnregisterListener(listener);
             }
-            if (Logger.ErrorCount > 0 || Logger.WarningCount > 0)
+            if (listener.Messages.Count > 0)
             {
-                throw new Failure(
-                    "docfx reported "
-                        + Logger.ErrorCount
-                        + " error(s) and "
-                        + Logger.WarningCount
-                        + " warning(s):\n"
-                        + string.Join("\n", listener.Messages)
-                );
+                throw new Failure("docfx reported:\n" + string.Join("\n", listener.Messages));
             }
             List<Entry> items = ReadItems(api, context);
             CrossCheck(context, items);

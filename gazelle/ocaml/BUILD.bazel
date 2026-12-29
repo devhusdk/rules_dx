@@ -88,7 +88,10 @@ go_test(
         "stubs_test.go",
         "testfolders_test.go",
     ],
-    data = glob(["testdata/**"]),
+    data = glob(
+        ["testdata/**"],
+        allow_empty = True,
+    ),
     embed = [":ocaml"],
     deps = ["//gazelle/common/fixture"],
 )

@@ -12,3 +12,8 @@ def _warnings_as_errors_test_impl(env, target):
     asserts.true(env, opts.x_no_param_assertions)
 
 warnings_as_errors_test = target_test(_warnings_as_errors_test_impl)
+
+def _opt_in_test_impl(env, target):
+    asserts.equals(env, ["customopts.Declared", "customopts.Added"], target[KotlincOptions].x_optin)
+
+opt_in_test = target_test(_opt_in_test_impl)

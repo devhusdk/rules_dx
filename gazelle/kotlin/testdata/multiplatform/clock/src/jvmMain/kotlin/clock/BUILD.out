@@ -4,6 +4,7 @@ load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
 kotlin_library(
     name = "clock",
     srcs = ["JvmClock.kt"],
+    opt_in = ["clock.Unsettled"],
     visibility = ["//visibility:public"],
     deps = ["//clock/src/commonMain/kotlin/clock"],
 )

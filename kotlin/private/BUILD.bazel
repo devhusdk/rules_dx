@@ -52,6 +52,7 @@ starlark_library(
         "docs_testing.bzl",
         "javac_opts.bzl",
         "kwargs.bzl",
+        "opt_in.bzl",
         "proto.bzl",
         "toolchains.BUILD.bazel",
     ],

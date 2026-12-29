@@ -121,6 +121,7 @@ go_library(
         "as.go",
         "associates.go",
         "binarygen.go",
+        "braces.go",
         "buildcode.go",
         "buildgraph.go",
         "buildsnapshot.go",
@@ -175,6 +176,7 @@ go_library(
         "jvmruntime.go",
         "jvmscan.go",
         "jvmtest.go",
+        "keptdeps.go",
         "langcore.go",
         "leftalone.go",
         "locktags.go",
@@ -248,6 +250,7 @@ go_library(
     importpath = "github.com/devhusdk/rules_dx/gazelle/common",
     visibility = ["//gazelle:__subpackages__"],
     deps = [
+        "//gazelle/common/broken",
         "//gazelle/common/treesitter",
         "@com_github_bazelbuild_buildtools//build",
         "@com_github_odvcencio_gotreesitter//:gotreesitter",

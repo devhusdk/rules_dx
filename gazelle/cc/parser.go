@@ -60,7 +60,7 @@ func lex(content []byte) lexed {
 			}
 		}
 	}
-	tree := treesitter.Parse(cpp.Language(), src)
+	tree := treesitter.ParsePartial(cpp.Language(), src)
 	defer tree.Release()
 	if tree.HasError || tree.Root == nil {
 		return scanLex(content)

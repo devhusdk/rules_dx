@@ -267,11 +267,23 @@ func (s *scanner) playbooks() []string {
 		switch {
 		case err == nil && isPlaybook(head):
 			out = append(out, name)
+		case err == nil && s.lists(name):
+			s.parses(path.Join(s.args.Rel, name))
 		case err != nil && (s.lists(name) || !errors.Is(err, fs.ErrNotExist)):
 			s.unreadable(path.Join(s.args.Rel, name), err)
 		}
 	}
 	return common.Placeable(s.args, s.kinds, out)
+}
+
+func (s *scanner) parses(file string) {
+	content, err := common.ReadOptional(repoPath(s.args.Config, file))
+	if err == nil && !isVaulted(content) {
+		_, err = parseDocuments(content)
+	}
+	if err != nil {
+		s.unreadable(file, err)
+	}
 }
 
 func (s *scanner) lists(name string) bool {

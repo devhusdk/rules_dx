@@ -13,15 +13,19 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/bazelbuild/buildtools/build"
 	"github.com/bazelbuild/rules_go/go/runfiles"
 )
 
 const (
-	marker    = "//hand/written:marker"
-	markerTag = "hand-written"
+	marker       = "//hand/written:marker"
+	markerTag    = "hand-written"
+	renameSuffix = "_renamed"
 )
+
+var dependencyAttrs = []string{"deps", "runtime_deps", "exports"}
 
 type testCase struct {
 	name  string
@@ -239,6 +243,68 @@ func addByHand(t *testing.T, builds map[string]string) (map[string]string, map[t
 	return edited, added
 }
 
+func sortedTargets(found map[target]*build.Rule) []target {
+	return slices.SortedFunc(maps.Keys(found), func(a, b target) int {
+		return strings.Compare(a.pkg+":"+a.name, b.pkg+":"+b.name)
+	})
+}
+
+func references(pkg, value, file string) bool {
+	if label, ok := strings.CutPrefix(value, "//"); ok {
+		of, name, found := strings.Cut(label, ":")
+		return found && path.Join(of, name) == file
+	}
+	name := strings.TrimPrefix(value, ":")
+	return name != "" && !strings.HasPrefix(name, "@") && path.Join(pkg, name) == file
+}
+
+func localTarget(pkg, value string) (target, bool) {
+	if label, ok := strings.CutPrefix(value, "//"); ok {
+		of, name, found := strings.Cut(label, ":")
+		if !found {
+			name = path.Base(of)
+		}
+		return target{of, name}, true
+	}
+	if name, ok := strings.CutPrefix(value, ":"); ok {
+		return target{pkg, name}, true
+	}
+	return target{}, false
+}
+
+func without(files map[string]string, file string) map[string]string {
+	left := maps.Clone(files)
+	delete(left, file)
+	return left
+}
+
+func reported(output string, at target) bool {
+	return strings.Contains(output, `"`+at.name+`" in `+path.Join(at.pkg, "BUILD"))
+}
+
+func checkGone(t *testing.T, change, file, output string, written, before, after map[target]*build.Rule) {
+	for _, at := range sortedTargets(after) {
+		rule := after[at]
+		if _, byHand := written[at]; byHand || reported(output, at) {
+			continue
+		}
+		for _, key := range rule.AttrKeys() {
+			for _, value := range literals(rule.Attr(key)) {
+				if key != "name" && references(at.pkg, value, file) {
+					t.Errorf("%s: //%s:%s still names it in %s", change, at.pkg, at.name, key)
+				}
+				dep, local := localTarget(at.pkg, value)
+				if !local || !slices.Contains(dependencyAttrs, key) {
+					continue
+				}
+				if _, existed := before[dep]; existed && after[dep] == nil {
+					t.Errorf("%s: //%s:%s still depends on the removed %s", change, at.pkg, at.name, value)
+				}
+			}
+		}
+	}
+}
+
 func checkCase(t *testing.T, gazelle string, c testCase) {
 	w := workspace{gazelle: gazelle, args: c.args}
 	builds, output, err := w.run(t, c.files)
@@ -249,6 +315,15 @@ func checkCase(t *testing.T, gazelle string, c testCase) {
 		t.Fatalf("first run: %v\n%s", err, output)
 	}
 	settled := merged(c.files, builds)
+	written := map[string]string{}
+	for file, content := range c.files {
+		if isBuildFile(file) {
+			written[file] = content
+		}
+	}
+	byHand := rules(t, written)
+	generated := rules(t, builds)
+
 	again, output, err := w.run(t, settled)
 	if err != nil {
 		t.Fatalf("second run: %v\n%s", err, output)
@@ -264,10 +339,10 @@ func checkCase(t *testing.T, gazelle string, c testCase) {
 	if err != nil {
 		t.Fatalf("run after hand edits: %v\n%s", err, output)
 	}
-	found := rules(t, kept)
+	survived := rules(t, kept)
 	for at, values := range added {
 		var all []string
-		if rule := found[at]; rule != nil {
+		if rule := survived[at]; rule != nil {
 			for _, key := range rule.AttrKeys() {
 				all = append(all, literals(rule.Attr(key))...)
 			}
@@ -276,6 +351,65 @@ func checkCase(t *testing.T, gazelle string, c testCase) {
 			if !slices.Contains(all, value) {
 				t.Errorf("hand-written %q on //%s:%s was lost", value, at.pkg, at.name)
 			}
+		}
+	}
+
+	for _, file := range slices.Sorted(maps.Keys(c.files)) {
+		content := c.files[file]
+		base := path.Base(file)
+		if isBuildFile(file) || base == "WORKSPACE" || base == "MODULE.bazel" || !utf8.ValidString(content) {
+			continue
+		}
+		named := false
+		for at, rule := range generated {
+			for _, key := range rule.AttrKeys() {
+				for _, value := range literals(rule.Attr(key)) {
+					named = named || key != "name" && references(at.pkg, value, file)
+				}
+			}
+		}
+
+		for where, mangled := range map[string]string{
+			"start": "\")]}>{[(<<< '''\n" + content,
+			"end":   content + "\n\")]}>{[(<<< '''\n",
+		} {
+			damaged := maps.Clone(settled)
+			damaged[file] = mangled
+			after, _, runErr := w.run(t, damaged)
+			if runErr != nil {
+				continue
+			}
+			rerun := rules(t, after)
+			for _, at := range sortedTargets(generated) {
+				for _, key := range dependencyAttrs {
+					var now []string
+					if rule := rerun[at]; rule != nil {
+						now = literals(rule.Attr(key))
+					}
+					for _, dep := range literals(generated[at].Attr(key)) {
+						if !slices.Contains(now, dep) {
+							t.Errorf("["+c.name+"] syntax error at the %s of %s: //%s:%s lost %s from %s", where, file, at.pkg, at.name, dep, key)
+						}
+					}
+				}
+			}
+		}
+
+		if !named {
+			continue
+		}
+		ext := path.Ext(file)
+		renamed := maps.Clone(without(settled, file))
+		renamed[strings.TrimSuffix(file, ext)+renameSuffix+ext] = content
+		for change, files := range map[string]map[string]string{
+			"deleting " + file: without(settled, file),
+			"renaming " + file: renamed,
+		} {
+			after, said, runErr := w.run(t, files)
+			if runErr != nil {
+				continue
+			}
+			checkGone(t, "["+c.name+"] "+change, file, said, byHand, generated, rules(t, after))
 		}
 	}
 }

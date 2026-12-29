@@ -310,6 +310,7 @@ go_test(
         "naming_test.go",
         "npmhub_test.go",
         "npmself_test.go",
+        "npmworkspace_test.go",
         "outputs_test.go",
         "owner_names_test.go",
         "owner_test.go",

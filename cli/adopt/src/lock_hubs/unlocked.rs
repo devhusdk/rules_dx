@@ -38,7 +38,7 @@ pub(super) fn declares_dependency(root: &Path, rel: &str) -> Result<bool, AdoptE
     })
 }
 
-pub(super) fn npm_folder_declares(root: &Path, dir: &str) -> Result<bool, AdoptError> {
+pub(super) fn npm_folder_takes_hub(root: &Path, dir: &str) -> Result<bool, AdoptError> {
     if declares_dependency(root, &in_dir(dir, manifest_of("npm")?))? {
         return Ok(true);
     }
@@ -48,7 +48,7 @@ pub(super) fn npm_folder_declares(root: &Path, dir: &str) -> Result<bool, AdoptE
     };
     let parsed =
         dx_lockfiles::pnpm::lock(&text).map_err(|error| parse_error(&lock, error.line())(error))?;
-    Ok(parsed.is_some_and(|parsed| parsed.importers.values().any(|deps| !deps.is_empty())))
+    Ok(parsed.is_some())
 }
 
 pub(super) fn foreign_npm_locks(root: &Path, dir: &str) -> Vec<String> {

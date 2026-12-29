@@ -12,6 +12,7 @@ use dx_cli_testing::{
     finished_event, generated_files, intended_create, intended_ignored, intended_modify,
     intended_witness, intended_witness_failed, intended_witness_with_result, invocation,
     json_events, plan_summaries, refused_change, settled_witness, stderr_diagnostics,
+    without_bep_file,
 };
 use dx_plan::resolve::QueryResult;
 use dx_testing::cli;

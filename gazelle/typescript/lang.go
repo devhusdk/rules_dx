@@ -585,7 +585,7 @@ func setTSConfig(args language.GenerateArgs, r *rule.Rule, tsconfig string, mode
 	if !modes.IsolatedDeclarations && (existing == nil || existing.Attr("isolated_typecheck") == nil) {
 		r.SetAttr("isolated_typecheck", false)
 	}
-	if modes.PreserveJSX && r.Kind() == libraryKind && slices.ContainsFunc(r.AttrStrings("srcs"), func(src string) bool { return strings.HasSuffix(src, ".tsx") }) && (existing == nil || existing.Attr("preserve_jsx") == nil) {
+	if modes.PreserveJSX && slices.ContainsFunc(r.AttrStrings("srcs"), func(src string) bool { return strings.HasSuffix(src, ".tsx") }) && (existing == nil || existing.Attr("preserve_jsx") == nil) {
 		r.SetAttr("preserve_jsx", true)
 	}
 }

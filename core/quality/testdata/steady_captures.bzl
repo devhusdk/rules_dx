@@ -99,7 +99,7 @@ def steady_capture_tests(name, cases):
         tests.append(subjects[-1] + "_test")
         replayed_identical_test(
             name = tests[-1],
-            size = "medium",
+            size = "small",
             target_compatible_with = compatible(flags),
             targets = [":" + subjects[-1]],
         )

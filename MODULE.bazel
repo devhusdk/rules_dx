@@ -4286,6 +4286,11 @@ crate.annotation(
     rustc_flags = ["-Copt-level=3"],
 )
 crate.annotation(
+    crate = "zlib-rs",
+    repositories = ["dx_crates"],
+    rustc_flags = ["-Copt-level=3"],
+)
+crate.annotation(
     crate = "ring",
     patch_args = ["-p1"],
     patches = [

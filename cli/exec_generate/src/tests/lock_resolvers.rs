@@ -650,10 +650,12 @@ fn a_pubspec_it_cannot_read_is_reported_once_beside_the_other_locks() {
             .filter(|note| note.contains("pubspec.yaml"))
             .count();
         assert_eq!(blaming, 1, "{name}: {err}");
+        let runs = harness.resolver_runs(composer);
+        assert_eq!(runs.len(), 1, "{name}: {out}{err}");
         assert_eq!(
-            harness.resolver_runs(composer).len(),
-            usize::from(apply),
-            "{name}: {out}{err}"
+            runs[0].iter().any(|arg| arg == "--check"),
+            !apply,
+            "{name}: {runs:?}"
         );
         assert!(harness.resolver_runs(dart).is_empty(), "{name}: {out}{err}");
         assert!(
@@ -773,6 +775,29 @@ fn generate_apply_runs_the_resolver_without_check() {
     let runs = harness.resolver_runs(hub.resolver.as_deref().expect("resolver"));
     assert_eq!(runs.len(), 1, "{out}{err}");
     assert!(!runs[0].iter().any(|arg| arg == "--check"), "{runs:?}");
+}
+
+#[test]
+fn a_check_fails_on_the_exit_code_of_the_lock_check() {
+    for (name, app_code, code, notes) in [
+        ("current", 0i32, 0i32, Vec::new()),
+        (
+            "stale",
+            1i32,
+            1i32,
+            vec!["lock of web is stale; run dx generate --apply".to_owned()],
+        ),
+    ] {
+        let (mut harness, hub) = Harness::composer_lock(&format!("generate-lock-check-{name}"));
+        harness.intended = Some(intended_witness("check", true, "", ""));
+        harness.app_code = Some(app_code);
+        let (got, out, err) = harness.run(&["generate"]);
+        assert_eq!(got, code, "{name}: {out}{err}");
+        assert_eq!(dx_notes(&err), notes, "{name}: {err}");
+        let runs = harness.resolver_runs(hub.resolver.as_deref().expect("resolver"));
+        assert_eq!(runs.len(), 1, "{name}: {out}{err}");
+        assert!(runs[0].iter().any(|arg| arg == "--check"), "{runs:?}");
+    }
 }
 
 #[test]

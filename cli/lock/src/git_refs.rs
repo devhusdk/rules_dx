@@ -1,6 +1,13 @@
-use dx_lock::Error;
+use crate::Error;
 
-pub(crate) fn commit(advertised: &[u8], wanted: &str) -> Result<Option<String>, Error> {
+#[must_use]
+#[inline]
+pub fn url(repository: &str) -> String {
+    format!("{repository}/info/refs?service=git-upload-pack")
+}
+
+#[inline]
+pub fn commit(advertised: &[u8], wanted: &str) -> Result<Option<String>, Error> {
     let mut rest = advertised;
     while !rest.is_empty() {
         let (size, body) = rest.split_at_checked(4).ok_or_else(malformed)?;

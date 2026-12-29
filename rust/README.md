@@ -271,6 +271,17 @@ A `rust_test` without a `#[test]` or `#[bench]` function fails, as does a
 `#![cfg(...)]` can compile to no tests; `dx generate` sets `allow_empty = True`
 for it.
 
+A test starts in the root of its runfiles, not in its package folder as under
+Cargo. Read a test file through `CARGO_MANIFEST_DIR`, which is the package path:
+
+```rust
+let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/items.json"));
+```
+
+`dx generate` adds `data` to a `rust_test` and a `rust_bench` for the folders
+`testdata`, `tests/data`, `tests/fixtures` and `tests/testdata`. Your own `data`
+stays as written.
+
 `dx generate` adds a unit `rust_test` when it sees tests. If only a macro or
 derive outside `#[cfg(test)]` writes them, add the target yourself.
 

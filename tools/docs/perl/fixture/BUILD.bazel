@@ -16,7 +16,7 @@ perl_library(
 perl_test(
     name = "pod_dump_test",
     size = "small",
-    srcs = ["pod_dump.t"],
+    srcs = ["t/pod_dump.t"],
     args = [
         "$(rootpath //tools/docs/perl:pod_dump.pl)",
         "$(rootpath lib/Geometry.pm)",

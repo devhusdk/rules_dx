@@ -220,6 +220,7 @@ _DEMO_IMAGES = [
         "image_go",
         "image_java",
         "image_java_runtime",
+        "image_mixed",
         "image_multi_image_amd64",
         "image_multi_image_arm64",
         "image_node",

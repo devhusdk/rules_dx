@@ -97,6 +97,26 @@ func TestGenerateTestOnlyDir(t *testing.T) {
 	}
 }
 
+func TestGenerateBenchmarkRule(t *testing.T) {
+	result := fixture.GenerateAt(t, NewLanguage(), "src/test/java/pkg/demo", map[string]string{
+		"src/test/java/pkg/demo/Demo.java":     "package demo;\n\npublic class Demo {}\n",
+		"src/test/java/pkg/demo/SumBench.java": "package demo;\n\nimport org.openjdk.jmh.annotations.Benchmark;\nimport com.example.Widget;\n\npublic class SumBench {\n  @Benchmark\n  public int sum() { return 1; }\n}\n",
+	}, []string{"Demo.java", "SumBench.java"})
+	if len(result.Gen) != 2 {
+		t.Fatalf("generated %d rules, want the library and the benchmark", len(result.Gen))
+	}
+	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "Demo.java" {
+		t.Errorf("library srcs = %q, want Demo.java", got)
+	}
+	bench := result.Gen[1]
+	if bench.Kind() != "java_bench" || bench.Name() != "sum_bench" || bench.Attr("test_class") != nil {
+		t.Fatalf("bench = %s(%s), want java_bench(sum_bench) without a test_class", bench.Kind(), bench.Name())
+	}
+	if got := common.MustAs[common.ImportSet](result.Imports[1]); strings.Join(got.Names, ",") != "com.example.Widget" {
+		t.Errorf("bench imports = %+v, want only com.example.Widget", got.Names)
+	}
+}
+
 func TestGenerateTestImplicitJUnit(t *testing.T) {
 	result := fixture.GenerateAt(t, NewLanguage(), "src/test/java/pkg/demo", map[string]string{
 		"src/test/java/pkg/demo/DemoTest.java": "package demo;\n\nimport static org.junit.Assert.assertEquals;\nimport org.junit.Test;\nimport org.junit.jupiter.api.Assertions;\n\npublic class DemoTest {}\n",
@@ -599,4 +619,55 @@ java_binary(
 		},
 		Refused: []string{`java_binary "Main" in src/test/java/pkg/demo/BUILD.bazel: runtime_deps has @maven//:com_h2database_h2, which the maven lock file does not have; delete the line, or add the library back to the version catalog`},
 	})
+}
+
+func TestSpringProgramsAndTestsGetTheLibrariesTheFrameworkScans(t *testing.T) {
+	const (
+		application = "package shop;\nimport org.springframework.boot.autoconfigure.SpringBootApplication;\n@SpringBootApplication\npublic class Shop {\n  public static void main(String[] args) {}\n}\n"
+		plain       = "package shop;\npublic class Shop {\n  public static void main(String[] args) {}\n}\n"
+		web         = "package shop.web;\npublic class Hello {}\n"
+		springTest  = "package shop;\nimport org.junit.Test;\nimport org.springframework.boot.test.context.SpringBootTest;\n@SpringBootTest\npublic class ShopTest {}\n"
+		unitTest    = "package shop;\nimport org.junit.Test;\npublic class ShopTest {}\n"
+	)
+	for _, tc := range []struct {
+		name, main, test string
+		binary, tests    []string
+	}{
+		{
+			name: "a Spring Boot application", main: application, test: springTest,
+			binary: []string{"//src/main/java/shop/web", ":shop"},
+			tests:  []string{"//src/main/java/shop", "//src/main/java/shop/web"},
+		},
+		{name: "a test that starts no application context", main: application, test: unitTest, binary: []string{"//src/main/java/shop/web", ":shop"}},
+		{name: "a program that is not a Spring Boot application", main: plain, test: springTest, binary: []string{":shop"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{
+				"src/main/java/shop/web/Hello.java": web,
+				"src/main/java/shop/Shop.java":      tc.main,
+				"src/test/java/shop/ShopTest.java":  tc.test,
+			}
+			args := fixture.Args(t, "src/main/java/shop/web", files, []string{"Hello.java"})
+			args.Config.Exts = map[string]any{}
+			common.CacheDirs(args.Config)
+			lang := NewLanguage()
+			runtimeDeps := func(rel, name, kind string) []string {
+				args.Rel, args.Dir, args.RegularFiles = rel, filepath.Join(args.Config.RepoRoot, filepath.FromSlash(rel)), []string{name}
+				for _, r := range lang.GenerateRules(args).Gen {
+					if r.Kind() == kind {
+						return r.AttrStrings("runtime_deps")
+					}
+				}
+				return nil
+			}
+			runtimeDeps("src/main/java/shop/web", "Hello.java", BinaryKind)
+			if got := runtimeDeps("src/main/java/shop", "Shop.java", BinaryKind); !slices.Equal(got, tc.binary) {
+				t.Errorf("binary runtime_deps = %q, want %q", got, tc.binary)
+			}
+			if got := runtimeDeps("src/test/java/shop", "ShopTest.java", TestKind); !slices.Equal(got, tc.tests) {
+				t.Errorf("test runtime_deps = %q, want %q", got, tc.tests)
+			}
+			common.TakeDepNotices()
+		})
+	}
 }

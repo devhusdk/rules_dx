@@ -39,7 +39,10 @@ go_test(
         "lang_test.go",
         "naming_test.go",
     ],
-    data = glob(["testdata/**"]),
+    data = glob(
+        ["testdata/**"],
+        allow_empty = True,
+    ),
     embed = [":typescript"],
     deps = [
         "//gazelle/common/fixture",

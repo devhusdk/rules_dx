@@ -112,6 +112,21 @@ func TestGenerateMainFollowsSources(t *testing.T) {
 	)
 }
 
+func TestGenerateBenchmarkSourceGetsBenchRule(t *testing.T) {
+	const header = "#include <benchmark/benchmark.h>\n"
+	for _, tc := range []struct{ kind, content string }{
+		{BenchKind, header + "BENCHMARK_MAIN();\n"},
+		{BenchKind, header + "int main(int argc, char **argv) { return 0; }\n"},
+		{LibraryKind, header + "void Register() {}\n"},
+		{LibraryKind, header + "#ifdef ALONE\nBENCHMARK_MAIN();\n#endif\n"},
+	} {
+		result := fixture.Generate(t, NewLanguage(), map[string]string{"pkg/demo/speed.cc": tc.content}, []string{"speed.cc"})
+		if len(result.Gen) != 1 || result.Gen[0].Kind() != tc.kind {
+			t.Errorf("%q generated %v, want one %s", tc.content, result.Gen, tc.kind)
+		}
+	}
+}
+
 func TestGenerateBinaryKeepsSourceWithUnseenMain(t *testing.T) {
 	for _, tc := range []struct{ kind, content string }{
 		{QtBinaryKind, "#include <QtTest/QtTest>\nQTEST_MAIN(Check)\n"},
@@ -217,12 +232,16 @@ func TestSchemaHeaderWithoutRulesCcNamesIt(t *testing.T) {
 		"MODULE.bazel":    "bazel_dep(name = \"rules_dx\")\n",
 		"api/point.capnp": "",
 		"app/shape.fbs":   "",
+		"api/point.proto": "",
+		"app/greet.proto": "",
 	})
 	cfg := fixture.ResolverConfig(t, nil)
 	cfg.RepoRoot = root
 	for _, include := range []struct{ pkg, name, schema string }{
 		{"app", "api/point.capnp.h", "api/point.capnp"},
 		{"app", "shape_generated.h", "app/shape.fbs"},
+		{"app", "api/point.pb.h", "api/point.proto"},
+		{"app", "greet.grpc.pb.h", "app/greet.proto"},
 	} {
 		want := "the C++ binding of " + include.schema + " is written only then"
 		if got := missingSchemaBinding(cfg, include.pkg, include.name); !strings.Contains(got, want) {

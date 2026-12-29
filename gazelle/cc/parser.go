@@ -100,6 +100,19 @@ func lex(content []byte) lexed {
 	return lexed{code: code, quoted: slices.Sorted(maps.Keys(set)), systems: systems, main: hasMain}
 }
 
+var benchmarkMainRe = regexp.MustCompile(`(?m)^[ \t]*BENCHMARK_MAIN[ \t]*\(`)
+
+func (l lexed) includesBenchmark() bool {
+	const header = "benchmark/benchmark.h"
+	return slices.Contains(l.quoted, header) || slices.Contains(l.systemPaths(), header)
+}
+
+func (l lexed) benchmarks() bool { return l.includesBenchmark() && l.runs() }
+
+func (l lexed) runs() bool {
+	return l.main || l.includesBenchmark() && benchmarkMainRe.Match(unconditional(l.code))
+}
+
 var topLevelContainers = map[string]bool{
 	"translation_unit":      true,
 	"linkage_specification": true,

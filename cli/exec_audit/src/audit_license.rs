@@ -159,6 +159,7 @@ fn same_contents(left: &cargo::Package, right: &cargo::Package) -> bool {
 
 struct LockedSet {
     cargo: Option<CargoLicenses>,
+    gem_locks: Vec<(String, String)>,
     locked: Vec<LockedPackage>,
     paths: LockPaths,
 }
@@ -172,8 +173,14 @@ impl LockedSet {
             .map_err(|error| DxError::from(&error))?;
         let cargo = (set.ecosystem == Ecosystem::Cargo)
             .then(|| CargoLicenses::read(workspace, set, &locks, &locked, &policy.inventory));
+        let gem_locks = if set.ecosystem == Ecosystem::Ruby {
+            locks
+        } else {
+            Vec::new()
+        };
         Ok(Self {
             cargo,
+            gem_locks,
             locked,
             paths,
         })
@@ -283,6 +290,7 @@ impl Collected {
         let ecosystem = set.ecosystem.name();
         let LockedSet {
             cargo,
+            gem_locks,
             locked,
             paths,
         } = locked_set;
@@ -293,7 +301,11 @@ impl Collected {
             }
             licensed
         } else {
-            locks::inventory_licenses(&locked, &policy.inventory, ecosystem)
+            let mut licensed = locks::inventory_licenses(&locked, &policy.inventory, ecosystem);
+            if !gem_locks.is_empty() {
+                locks::fill_gem_licenses(&mut licensed, &gem_locks, &repository_caches(workspace));
+            }
+            licensed
         };
         let entry = self
             .lock_paths

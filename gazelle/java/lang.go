@@ -57,6 +57,7 @@ func newSingleLang() *common.SingleLang {
 			IsImplicit:   IsTestImplicit,
 		},
 		TestClass: true,
+		BenchKind: "java_bench",
 		Binary:    true,
 	})
 }

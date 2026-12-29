@@ -171,6 +171,7 @@ go_library(
         "jvmplatform.go",
         "jvmresources.go",
         "jvmruntime.go",
+        "jvmscan.go",
         "jvmtest.go",
         "langcore.go",
         "leftalone.go",

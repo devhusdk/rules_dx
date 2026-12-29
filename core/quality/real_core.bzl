@@ -403,14 +403,16 @@ def _exec_run(ctx, kind, pairs, hosted, tools):
 def _real_attrs_for(table, tools):
     """Builds one shard attr set from the attrs in the tool table; only a shard that hosts a JVM tool depends on the JVM host, whose toolchain fetches a JDK."""
     host = _JVM_HOST_ATTRS if any(["jvm_entry" in table[tool] for tool in tools]) else {}
+    configured = [tool for tool in tools if takes_config(tool)]
+    for tool in tools:
+        configured += table[tool].get("reads_configs", [])
     return _REAL_BASE_ATTRS | host | {
         "_" + tool: _TOOL_FLAG_ATTRS["tool_" + real_tool_flag(table[tool], tool)]
         for tool in tools
         if table[tool]["kind"] in _FLAG_KINDS
     } | {
         "_" + tool + "_config": attr.label(default = "//config:config_" + CONFIG_TOOL_ALIASES.get(tool, tool))
-        for tool in tools
-        if takes_config(tool)
+        for tool in configured
     }
 
 def real_resolve_list(files, extensions = [], map_each = None, strip_roots = None, entries = None):

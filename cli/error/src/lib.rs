@@ -3,6 +3,7 @@ mod location;
 pub mod notice;
 pub mod stdio;
 pub mod tool;
+pub mod verdict;
 
 use core::error::Error;
 use core::fmt;

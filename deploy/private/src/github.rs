@@ -70,6 +70,8 @@ pub(crate) enum GithubError {
     NoRelease,
     #[error("tag = \"current\" but no tag points at HEAD")]
     NoTagAtHead,
+    #[error("release notes need the full history, but this clone is shallow: check out with fetch-depth: 0")]
+    ShallowClone,
     #[error("release notes: {0}")]
     Notes(#[source] PathIoError),
     #[error("unexpected gh output: {0}")]
@@ -288,6 +290,35 @@ pub(crate) fn resolve_tag(
         .ok_or(GithubError::NoTagAtHead)
 }
 
+fn previous_tag(
+    env: &Env,
+    tag: &str,
+    workspace: Option<&OsString>,
+) -> Result<Option<String>, GithubError> {
+    let git = |args: &[&str]| git_output(env, workspace, args);
+    if git(&["rev-parse", "--is-shallow-repository"])?.trim() == "true" {
+        return Err(GithubError::ShallowClone);
+    }
+    let commit = format!("{tag}^{{commit}}");
+    if git(&["rev-list", "--parents", "-n", "1", &commit])?
+        .split_whitespace()
+        .nth(1)
+        .is_none()
+    {
+        return Ok(None);
+    }
+    let parent = format!("{tag}^");
+    let pattern = "v[0-9]*";
+    if git(&["tag", "--merged", &parent, "--list", pattern])?
+        .trim()
+        .is_empty()
+    {
+        return Ok(None);
+    }
+    let previous = git(&["describe", "--tags", "--abbrev=0", "--match", pattern, &parent])?;
+    Ok(Some(previous.trim().to_owned()))
+}
+
 pub(crate) fn commit_notes(
     env: &Env,
     tag: &str,
@@ -295,21 +326,7 @@ pub(crate) fn commit_notes(
     workspace: Option<&OsString>,
     notes_limit: usize,
 ) -> Result<String, GithubError> {
-    let previous = git_output(
-        env,
-        workspace,
-        &[
-            "describe",
-            "--tags",
-            "--abbrev=0",
-            "--match",
-            "v[0-9]*",
-            &format!("{tag}^"),
-        ],
-    )
-    .ok()
-    .map(|out| out.trim().to_owned())
-    .filter(|out| !out.is_empty());
+    let previous = previous_tag(env, tag, workspace)?;
     let range = match previous {
         Some(ref previous_inner) => format!("{previous_inner}..{tag}"),
         None => tag.to_owned(),
@@ -1363,6 +1380,29 @@ mod tests {
             notes.ends_with("git diff v1.0.0 v1.1.0 -- big/\n```\n"),
             "{notes}"
         );
+    }
+
+    #[test]
+    fn commit_notes_call_only_a_history_without_an_older_tag_a_first_release() {
+        let scratch = scratch_dir();
+        let bin = scratch.path().join("bin");
+        fake_git(&bin);
+        let env = fake_env(&[("PATH", Some(bin.to_string_lossy().as_ref()))]);
+        let shallow = scratch.path().join("shallow");
+        fs::create_dir_all(&shallow).expect("shallow");
+        fs::write(shallow.join("shallow-repository"), "").expect("marker");
+        let api = ["api/".to_owned()];
+        for tag in ["root-commit", "no-older-tag"] {
+            assert_eq!(previous_tag(&env, tag, None).expect(tag), None, "{tag}");
+        }
+        for (tag, workspace) in [
+            ("v1.1.0", Some(shallow.into_os_string())),
+            ("no-such-tag", None),
+            ("broken-describe", None),
+        ] {
+            let result = commit_notes(&env, tag, &api, workspace.as_ref(), BODY_LIMIT);
+            assert!(result.is_err(), "{tag}: {result:?}");
+        }
     }
 
     #[test]

@@ -1,4 +1,5 @@
 use super::AuditFamily;
+use dx_error::verdict::Verdict;
 
 pub const EXIT_SUCCESS: i32 = dx_error::EXIT_SUCCESS;
 
@@ -50,25 +51,18 @@ impl AuditReport {
             .map(|outcome| outcome.family)
             .collect()
     }
-
-    #[must_use]
-    pub(crate) fn is_clean(&self) -> bool {
-        !self.outcomes.is_empty()
-            && self
-                .outcomes
-                .iter()
-                .all(|outcome| outcome.status == FamilyStatus::Clean)
-    }
 }
 
 #[must_use]
 #[inline]
 pub fn exit_code(report: &AuditReport) -> i32 {
-    if report.outcomes.is_empty() || report.is_clean() {
-        EXIT_SUCCESS
-    } else {
-        EXIT_FAILURE
-    }
+    let assessed = report.outcomes.len() - report.incomplete().len();
+    let failed = assessed != report.outcomes.len()
+        || report
+            .outcomes
+            .iter()
+            .any(|outcome| outcome.status == FamilyStatus::Findings);
+    Verdict::of(assessed, failed, None).exit_code()
 }
 
 #[cfg(test)]
@@ -85,7 +79,6 @@ mod tests {
             outcome(AuditFamily::Security, FamilyStatus::Clean),
             outcome(AuditFamily::License, FamilyStatus::Clean),
         ]);
-        assert!(report.is_clean());
         assert_eq!(report.incomplete(), Vec::<AuditFamily>::new());
         assert_eq!(exit_code(&report), EXIT_SUCCESS);
         assert_eq!(exit_code(&report), 0i32);
@@ -97,7 +90,6 @@ mod tests {
             outcome(AuditFamily::Security, FamilyStatus::Findings),
             outcome(AuditFamily::License, FamilyStatus::Clean),
         ]);
-        assert!(!report.is_clean());
         assert_eq!(exit_code(&report), EXIT_FAILURE);
         assert_eq!(exit_code(&report), 1i32);
     }
@@ -108,7 +100,6 @@ mod tests {
             outcome(AuditFamily::Security, FamilyStatus::Clean),
             outcome(AuditFamily::License, FamilyStatus::Incomplete),
         ]);
-        assert!(!report.is_clean());
         assert_eq!(report.incomplete(), vec![AuditFamily::License]);
         assert_eq!(exit_code(&report), 1i32);
     }
@@ -128,9 +119,8 @@ mod tests {
     }
 
     #[test]
-    fn empty_report_exits_zero_without_claiming_clean() {
+    fn a_report_without_a_family_fails() {
         let report = AuditReport::aggregate(vec![]);
-        assert!(!report.is_clean());
-        assert_eq!(exit_code(&report), 0i32);
+        assert_eq!(exit_code(&report), EXIT_FAILURE);
     }
 }

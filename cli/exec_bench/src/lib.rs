@@ -3,6 +3,7 @@ use dx_bep::{TestResultRecord, collect_test_events};
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
+use dx_error::verdict::Verdict;
 use dx_exec_core::common::{
     BAZEL_NO_TESTS, BAZEL_TESTS_FAILED, Env, bazel_failure_code, check_stdout_write,
     emit_bazel_exit, emit_built, emit_event, emit_started, kept_child, operational, pre_exec,
@@ -534,7 +535,15 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
     if let Err(exit) = skipped_notice(invocation.output, None, out, err, &events.skipped) {
         return kept_child(err, bazel_code, exit);
     }
-    let (targets, problems) = passed_targets(&events.results);
+    let (targets, mut problems) = passed_targets(&events.results);
+    let skipped = (!events.skipped.is_empty())
+        .then_some("every benchmark was skipped, so the saved results are unchanged");
+    if bazel_code == 0i32
+        && problems.is_empty()
+        && Verdict::of(targets.len(), false, skipped) == Verdict::Unchecked
+    {
+        problems.push("no benchmark passed, so there is no result to check".to_owned());
+    }
     if let Err(exit) = show_results(invocation.output, out, &targets, baseline.as_ref()) {
         return kept_child(err, bazel_code, exit);
     }
@@ -550,12 +559,19 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
     };
     report_problems(err, ErrorCode::BenchCompare, &uncompared);
     let failed = !(problems.is_empty() && slower.is_empty() && uncompared.is_empty());
-    let code = if bazel_code == 0i32 && failed {
-        1i32
+    let verdict = Verdict::of(targets.len(), failed, skipped);
+    let code = if bazel_code == 0i32 {
+        verdict.exit_code()
     } else {
         bazel_code
     };
-    if code == 0i32
+    if let Verdict::Empty(reason) = verdict
+        && code == 0i32
+    {
+        dx_output::write_stderr(err, format_args!("dx: {reason}\n"));
+    }
+    if verdict == Verdict::Passed
+        && code == 0i32
         && let Err(exit) = save_last(invocation, workspace, &merged_document(&targets), out, err)
     {
         return exit;
@@ -1113,5 +1129,52 @@ mod tests {
             "{}",
             error.message()
         );
+    }
+
+    #[derive(Debug)]
+    enum Bench {}
+
+    impl dx_cli_testing::Cli for Bench {
+        fn execute(invocation: &Invocation, env: Env<'_>) -> i32 {
+            execute_bench(invocation, env)
+        }
+    }
+
+    #[test]
+    fn a_bench_run_without_a_result_keeps_the_saved_results() {
+        let skipped = serde_json::json!({
+            "id": {"targetCompleted": {"label": "//pkg:bench", "configuration": {"id": "host"}}},
+            "aborted": {"reason": "SKIPPED"},
+        })
+        .to_string();
+        let configured = serde_json::json!({
+            "id": {"targetConfigured": {"label": "//pkg:bench"}},
+            "configured": {"testSize": "SMALL"},
+        })
+        .to_string();
+        for (name, events, exit, message) in [
+            ("no-result", Vec::new(), 1i32, "no result to check"),
+            (
+                "all-skipped",
+                vec![configured, skipped],
+                0i32,
+                "every benchmark was skipped",
+            ),
+        ] {
+            let harness = dx_cli_testing::Harness::<Bench> {
+                raw_bep: Some(events),
+                ..dx_cli_testing::Harness::new(name)
+            };
+            harness.query.script_stdout("//pkg:bench\n");
+            let last = state::local_dir(&harness.workspace)
+                .join(state::BENCH)
+                .join("last.json");
+            fs::create_dir_all(last.parent().expect("parent")).expect("bench dir");
+            fs::write(&last, "saved").expect("saved results");
+            let (code, _, err) = harness.run(&["bench"]);
+            assert_eq!(code, exit, "{name}: {err}");
+            assert!(err.contains(message), "{name}: {err}");
+            assert_eq!(fs::read_to_string(&last).expect("saved results"), "saved");
+        }
     }
 }

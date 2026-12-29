@@ -250,6 +250,7 @@ func (l *ocamlLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Rem
 	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
 	dropStubDeps(r, from)
+	common.KeepDeps(c, from, r)
 	if !unknown || written.file == nil {
 		return
 	}

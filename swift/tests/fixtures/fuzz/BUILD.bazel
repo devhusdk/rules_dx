@@ -23,6 +23,7 @@ dx_fuzz_run_test(
     target_compatible_with = only_on([
         "@platforms//os:linux",
         "@platforms//os:macos",
+        "@platforms//os:windows",
     ]),
 )
 
@@ -55,6 +56,7 @@ dx_fuzz_run_test(
     target_compatible_with = only_on([
         "@platforms//os:linux",
         "@platforms//os:macos",
+        "@platforms//os:windows",
     ]),
 )
 

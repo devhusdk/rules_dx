@@ -4,7 +4,9 @@ use std::fs;
 use std::path::Path;
 
 use dx_error::DxError;
-use dx_process_core::capture::{Captured, DEFAULT_TIMEOUT, no_repository, run_captured_with_input};
+use dx_process_core::capture::{
+    Captured, DEFAULT_TIMEOUT, finds_no_repository, no_repository, run_captured_with_input,
+};
 
 use crate::AdoptError;
 use crate::SourceTree;
@@ -271,7 +273,7 @@ fn git_listing(git: &Git<'_>) -> Result<Option<GitListing>, DxError> {
     if listing.git.is_some() {
         return Ok(listing.git.clone());
     }
-    if no_repository(git.tree.root()) {
+    if finds_no_repository(&git.tree.git()) {
         return Ok(None);
     }
     let untracked = git.stdout(&["ls-files", "-z", "--others", "--exclude-standard"])?;

@@ -139,6 +139,16 @@ pub(crate) fn parse_one_lock(
     rel: &str,
     text: &str,
 ) -> Result<Vec<LockedPackage>, AuditError> {
+    let always_written = matches!(
+        ecosystem,
+        Ecosystem::Cargo | Ecosystem::Npm | Ecosystem::Pub | Ecosystem::Uv
+    );
+    if always_written && text.trim().is_empty() {
+        return Err(AuditError::LockParse {
+            rel: rel.to_owned(),
+            detail: DxError::failure("the file is empty"),
+        });
+    }
     match ecosystem {
         Ecosystem::Uv => locks::parse_uv_lock_with_members(text),
         Ecosystem::Npm => {

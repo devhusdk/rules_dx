@@ -226,6 +226,8 @@ A few limits:
 
 Cargo workspaces: `--apply` keeps root `[workspace]` `members` in step with the crates in the repo, adding new ones and dropping removed ones (globs stay), then runs `cargo update --workspace`. It runs that too when `Cargo.lock` no longer matches the manifests, such as after you add, remove or bump a dependency. Crates in another workspace or module, vendored crates and excluded directories are left out, and so are crates under `examples/`; list those yourself. A submodule member that isn't checked out stays.
 
+pnpm: `dx generate` runs `pnpm install --lockfile-only --frozen-lockfile --offline` for each lock, and `--apply` re-locks it when that check fails.
+
 uv: `dx generate` runs `uv lock --check` with the pinned uv, and `--apply` re-locks `uv.lock` when that check fails, such as after you add, remove or bump a dependency in `pyproject.toml`.
 
 `--apply` also writes an empty `BUILD.bazel` where a lock or workspace label needs one, and refreshes `MODULE.bazel.lock` (at the root, also `bazel mod tidy`). See [Registries](update.md#registries) if it rejects a `--registry`.
@@ -251,6 +253,7 @@ When you delete the main file of a binary, dx removes the binary, unless you add
 - `src/{main,test}/resources` become `resource_files` libraries in `runtime_deps`.
 - Libraries needed only at run time: list them in a catalog [bundle](https://docs.gradle.org/current/userguide/version_catalogs.html) named `runtime`, or `testRuntime` for tests only (`runtime-app` for the folder `app`). These names are reserved: binaries and tests get the members in `runtime_deps`, and `dx generate` prints what it added. Delete an entry from `runtime_deps` yourself after removing it from the bundle. If the library also left the Maven lock file, `dx generate` fails and names the line.
 - Spring Boot: a program in a folder with `@SpringBootApplication` also gets every library in the folders below it in `runtime_deps`, because Spring finds classes by scanning packages. So do tests with `@SpringBootTest` or another `org.springframework.boot` test annotation.
+- Ktor: a test that imports `io.ktor.server.testing` gets every library under `src/main` in `runtime_deps` when `src/main/resources` has an `application.conf` or `application.yaml`, because the test loads the modules that file names.
 - Maven excludes in `pom.xml` are honored. Build logic (`buildSrc`, Gradle and sbt plugin projects) gets no targets.
 - Kotlin tests under `src/test` use `associates` to reach `internal` code. In a target you edited, move new deps there yourself. Kotlin multiplatform builds the JVM and Android sources only.
 - Scala cross projects build for the JVM only, and versioned folders such as `src/main/scala-2.13` only when they match `scala_version`.

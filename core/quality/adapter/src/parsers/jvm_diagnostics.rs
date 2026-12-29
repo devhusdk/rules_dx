@@ -11,6 +11,8 @@ struct Log {
     exit: i32,
     tool: String,
     #[serde(default)]
+    relocated_jars: Vec<String>,
+    #[serde(default)]
     unnamed_jars: Vec<String>,
 }
 
@@ -19,6 +21,10 @@ fn read_log(tool: &'static str, bytes: &[u8]) -> Result<Log, ParseError> {
         detail: err.to_string(),
         tool,
     })
+}
+
+pub(super) fn relocated_jars(tool: &'static str, bytes: &[u8]) -> Result<Vec<String>, ParseError> {
+    Ok(read_log(tool, bytes)?.relocated_jars)
 }
 
 pub(super) fn unnamed_jars(tool: &'static str, bytes: &[u8]) -> Result<Vec<String>, ParseError> {

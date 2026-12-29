@@ -5,7 +5,7 @@ load("//cc:defs.bzl", "cc_test")
 load("//core:defs.bzl", "starlark_library", "toml_library")
 load("//core:failure_test.bzl", "failure_tests")
 load("//core:platform_key.bzl", "on_windows")
-load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
+load("//core/codegen:codegen_tests.bzl", "codegen_one_plan_test", "codegen_shard_argv_test")
 load("//java:defs.bzl", "java_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -121,7 +121,7 @@ codegen_shard_argv_test(
     name = "base_rs_shard_argv_test",
     size = "small",
     entries = [
-        "gen/capnproto/tests/fixtures/base/common_capnp.rs|gen||capnproto/tests/base_rs_generated_capnp_rs/capnproto/tests/fixtures/base/common_capnp.rs",
+        "gen/capnproto/tests/base_rs_generated_capnp_rs/capnproto/tests/fixtures/base/common_capnp.rs|gen||capnproto/tests/base_rs_generated_capnp_rs/capnproto/tests/fixtures/base/common_capnp.rs",
     ],
     language = "rust",
     output = "capnproto/tests/base_rs_generated.dxcodegen.pb",
@@ -129,12 +129,22 @@ codegen_shard_argv_test(
     target_under_test = ":base_rs_generated",
 )
 
+codegen_one_plan_test(
+    name = "rust_libraries_of_one_schema_test",
+    libraries = [
+        ":api_rs_generated",
+        ":base_rs_generated",
+        "//capnproto/tests/fixtures/api:api_rust_generated",
+        "//capnproto/tests/fixtures/base:base_rust_generated",
+    ],
+)
+
 codegen_shard_argv_test(
     name = "api_rs_shard_argv_test",
     size = "small",
     entries = [
-        "gen/capnproto/tests/fixtures/api/kind_capnp.rs|gen||capnproto/tests/api_rs_generated_capnp_rs/capnproto/tests/fixtures/api/kind_capnp.rs",
-        "gen/capnproto/tests/fixtures/api/shape_capnp.rs|gen||capnproto/tests/api_rs_generated_capnp_rs/capnproto/tests/fixtures/api/shape_capnp.rs",
+        "gen/capnproto/tests/api_rs_generated_capnp_rs/capnproto/tests/fixtures/api/kind_capnp.rs|gen||capnproto/tests/api_rs_generated_capnp_rs/capnproto/tests/fixtures/api/kind_capnp.rs",
+        "gen/capnproto/tests/api_rs_generated_capnp_rs/capnproto/tests/fixtures/api/shape_capnp.rs|gen||capnproto/tests/api_rs_generated_capnp_rs/capnproto/tests/fixtures/api/shape_capnp.rs",
     ],
     language = "rust",
     output = "capnproto/tests/api_rs_generated.dxcodegen.pb",

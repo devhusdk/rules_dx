@@ -55,6 +55,9 @@ flatbuffers_cc_aspect = schema_cc_aspect(
     attrs = FLATC_ATTRS | {"gen_object_api": attr.bool(default = False)},
 )
 
+def _plan_prefix(attr):
+    return "object_api/" if attr.gen_object_api else ""
+
 flatbuffers_cc_library = schema_cc_library(
     kind = "flatbuffers",
     info = FlatBuffersInfo,
@@ -62,4 +65,5 @@ flatbuffers_cc_library = schema_cc_library(
     runtime = Label("@dx_flatbuffers//:runtime_cc"),
     doc = "C++ headers and runtime for flatbuffers_library schemas. Each library's headers are generated once, by its own aspect.",
     attrs = {"gen_object_api": attr.bool(default = False, doc = "Also generate the object API (--gen-object-api).")},
+    plan_prefix = _plan_prefix,
 )

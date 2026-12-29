@@ -81,7 +81,7 @@ SCRIPTING_CASES = [
         "contains": ["UndeclaredName"],
         "absent": [],
     },
-    split_case("sorbet", "typecheck", "ruby", "gem_clean", "//ruby/tests/conformance:benchmark_test", "ruby/tests/conformance/benchmark_test.rb", "Unable to resolve constant", config = "default"),
+    split_case("sorbet", "typecheck", "ruby", "gem_clean", "//ruby/tests/conformance:benchmark_test", "ruby/tests/conformance/test/benchmark_test.rb", "Unable to resolve constant", config = "default"),
     split_case("sorbet", "typecheck", "ruby", "gem_with_rbi_clean", "//ruby/tests/conformance:gem_with_rbi", "ruby/tests/conformance/lib/gem_with_rbi.rb", "Too many arguments", config = "default"),
     split_case("sorbet", "typecheck", "ruby", "undeclared_gem_dirty", "//ruby/tests/conformance:undeclared_gem", "ruby/tests/conformance/lib/undeclared_gem.rb", "Unable to resolve constant `Minitest`", config = "default"),
     split_case("julia_format", "format", "julia", "clean", "//julia/tests/conformance:Greet", "julia/tests/conformance/src/Greet.jl", "file is not formatted", config = "default"),

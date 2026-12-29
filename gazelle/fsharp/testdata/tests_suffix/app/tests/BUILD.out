@@ -1,0 +1,18 @@
+load("@rules_dx//core:defs.bzl", "starlark_library")
+load("@rules_dx//fsharp:defs.bzl", "fsharp_test")
+
+fsharp_test(
+    name = "parser_tests",
+    srcs = ["ParserTests.fs"],
+    runner = "nunit",
+    deps = [
+        "@nuget//nunit",
+        "@nuget//nunitlite",
+    ],
+)
+
+starlark_library(
+    name = "starlark_files",
+    srcs = ["BUILD.bazel"],
+    visibility = ["//visibility:public"],
+)

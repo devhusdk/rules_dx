@@ -113,7 +113,7 @@ func TestGenerateMainAndTestsSeeInternals(t *testing.T) {
 		{"own names equal to internal members", "class Program {\n  static void Main(string[] args) {\n    var count = args.Length;\n    Parse();\n  }\n  static void Parse() {}\n}\n", "public class Item {\n  internal int count, Length;\n  internal void Parse() {}\n}\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fixture.Rerun(t, NewLanguage, "",
+			fixture.RerunAt(t, NewLanguage, "tests/demo", "",
 				fixture.Step{Write: map[string]string{"Program.cs": tc.main, "Library.cs": tc.library, "LibraryTest.cs": "class LibraryTest {}\n"}, Want: map[string]string{
 					"demo.srcs": `["Library.cs"]`, "demo.internals_visible_to": `["Program","library_test"]`, "Program.deps": `[":demo"]`, "library_test.deps": `[":demo"]`,
 				}},
@@ -137,26 +137,26 @@ csharp_binary(
 )
 `
 	const main = "class Program {\n  static void Main() {}\n}\n"
-	fixture.Rerun(t, NewLanguage, build,
+	fixture.RerunAt(t, NewLanguage, "tests/demo", build,
 		fixture.Step{Write: map[string]string{"Program.cs": main, "Tool.cs": main, "Library.cs": "class Library {}\n", "LibraryTest.cs": "class LibraryTest {}\n"}, Want: map[string]string{
 			"demo.internals_visible_to": `["Handwritten","cli","Tool","library_test"]`,
 		}},
 		fixture.Step{Remove: []string{"Tool.cs", "LibraryTest.cs"}, Want: map[string]string{"demo.internals_visible_to": `["Handwritten","cli"]`, "Tool": "", "library_test": ""}},
 	)
-	fixture.Rerun(t, NewLanguage, "FRIENDS = [\"Handwritten\"]\n\ncsharp_library(\n    name = \"demo\",\n    srcs = [\"Library.cs\"],\n    internals_visible_to = FRIENDS,\n)\n",
+	fixture.RerunAt(t, NewLanguage, "tests/demo", "FRIENDS = [\"Handwritten\"]\n\ncsharp_library(\n    name = \"demo\",\n    srcs = [\"Library.cs\"],\n    internals_visible_to = FRIENDS,\n)\n",
 		fixture.Step{Write: map[string]string{"Program.cs": main, "Library.cs": "class Library {}\n"}, Want: map[string]string{"demo.internals_visible_to": "FRIENDS"}},
 	)
 	for attr, want := range map[string]string{
 		"": "",
 		"    internals_visible_to = [\"Handwritten, PublicKey=0024\"],\n": `["Handwritten,PublicKey=0024"]`,
 	} {
-		fixture.Rerun(t, NewLanguage, "csharp_library(\n    name = \"demo\",\n    srcs = [\"Library.cs\"],\n"+attr+"    keyfile = \"demo.snk\",\n)\n",
+		fixture.RerunAt(t, NewLanguage, "tests/demo", "csharp_library(\n    name = \"demo\",\n    srcs = [\"Library.cs\"],\n"+attr+"    keyfile = \"demo.snk\",\n)\n",
 			fixture.Step{Write: map[string]string{"Program.cs": main, "Library.cs": "class Library {}\n", "LibraryTest.cs": "class LibraryTest {}\n"}, Want: map[string]string{
 				"demo.internals_visible_to": want, "library_test.deps": `[":demo"]`,
 			}},
 		)
 	}
-	fixture.Rerun(t, NewLanguage, "csharp_library(\n    name = \"demo\",\n    srcs = [\"Library.cs\"],\n    internals_visible_to = [\"Handwritten\"] + select({\"//:x\": [\"Other\"], \"//conditions:default\": []}),\n)\n",
+	fixture.RerunAt(t, NewLanguage, "tests/demo", "csharp_library(\n    name = \"demo\",\n    srcs = [\"Library.cs\"],\n    internals_visible_to = [\"Handwritten\"] + select({\"//:x\": [\"Other\"], \"//conditions:default\": []}),\n)\n",
 		fixture.Step{Write: map[string]string{"Program.cs": main, "Library.cs": "class Library {}\n"}, Want: map[string]string{"demo.internals_visible_to": `["Handwritten","Program"]+select({"//:x":["Other"],"//conditions:default":[]})`}},
 	)
 }
@@ -498,5 +498,64 @@ func TestResolveLinksAReferencedProgramWithoutANamespace(t *testing.T) {
 	}
 	if got := strings.Join(result.Gen[0].AttrStrings("deps"), ","); got != "//app:Program" {
 		t.Errorf("deps = %q, want //app:Program", got)
+	}
+}
+
+func TestGenerateRejectsTestsBesideProductionCode(t *testing.T) {
+	const test = "namespace Demo;\n\nclass Checks {\n  [Fact]\n  void Adds() {}\n}\n"
+	const project = `<Project Sdk="Microsoft.NET.Sdk" />`
+	for _, tc := range []struct {
+		name, rel, build string
+		files            map[string]string
+		regular          []string
+		want             []string
+	}{
+		{
+			name: "file outside a project", rel: "pkg",
+			files: map[string]string{"Checks.cs": test}, regular: []string{"Checks.cs"},
+			want: []string{"git mv pkg/Checks.cs pkg/tests/Checks.cs"},
+		},
+		{
+			name: "file in a project", rel: "pkg/Demo",
+			files: map[string]string{"Demo.csproj": project, "Unit/Checks.cs": test}, regular: []string{"Demo.csproj"},
+			want: []string{"git mv pkg/Demo/Unit/Checks.cs pkg/Demo.Tests/Unit/Checks.cs"},
+		},
+		{
+			name: "source of a written test", rel: "pkg",
+			build: `csharp_test(name = "checks", srcs = ["ChecksTest.cs"])`,
+			files: map[string]string{"ChecksTest.cs": "class ChecksTest {}\n"}, regular: []string{"ChecksTest.cs"},
+			want: []string{"git mv pkg/ChecksTest.cs pkg/tests/ChecksTest.cs"},
+		},
+		{
+			name: "test project", rel: "pkg/Demo.Tests",
+			files: map[string]string{"Demo.Tests.csproj": project, "Checks.cs": test}, regular: []string{"Demo.Tests.csproj", "Checks.cs"},
+		},
+		{
+			name: "project in a test folder", rel: "tests/Demo",
+			files: map[string]string{"Demo.csproj": project, "Checks.cs": test}, regular: []string{"Demo.csproj", "Checks.cs"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, filepath.FromSlash(tc.rel))
+			fixture.WriteAll(t, dir, tc.files)
+			fixture.Write(t, dir, "BUILD.bazel", tc.build)
+			file, err := rule.LoadFile(filepath.Join(dir, "BUILD.bazel"), tc.rel)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lang := NewLanguage()
+			lang.GenerateRules(language.GenerateArgs{
+				Config: &config.Config{RepoRoot: root, ValidBuildFileNames: []string{"BUILD.bazel"}},
+				Dir:    dir, Rel: tc.rel, File: file, RegularFiles: tc.regular,
+			})
+			got := fixture.Refusals(t, lang)
+			for i, message := range got {
+				got[i] = message[strings.Index(message, "git mv"):]
+			}
+			if strings.Join(got, "\n") != strings.Join(tc.want, "\n") {
+				t.Errorf("moves = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

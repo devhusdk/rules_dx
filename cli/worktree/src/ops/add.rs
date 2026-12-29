@@ -709,7 +709,11 @@ pub(crate) fn remove_fresh_slot(
         .record(placeholder.slot)
         .is_some_and(|record| same_lease(&record, placeholder))
     {
-        let _removed = remove_checkout(pool, host, &pool.slot_path(placeholder.slot));
+        drop(remove_checkout(
+            pool,
+            host,
+            &pool.slot_path(placeholder.slot),
+        ));
         pool.remove(placeholder.slot);
     }
     Ok(())
@@ -878,7 +882,7 @@ pub(super) fn clean_slot(host: &dyn Host, path: &Path) -> Result<(), WorktreeErr
     {
         let full = path.join(entry.trim_end_matches('/'));
         dx_tool_sys::fs::make_writable(&full);
-        if entry.ends_with('/') && !host.remove_tree(&full) {
+        if entry.ends_with('/') && host.remove_tree(&full).is_err() {
             return Err(unclean(format!("{entry} cannot be deleted")));
         }
     }

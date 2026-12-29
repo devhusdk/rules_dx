@@ -112,6 +112,10 @@ func Scan(src []byte, add func(ref ImportRef)) {
 			if s := callSpec(n, src, lang); s != nil {
 				emit(s, ImportRef{Optional: caught})
 			}
+		case "new_expression":
+			if spec := moduleURLSpec(n, src, lang); spec != "" {
+				add(ImportRef{Spec: spec, Optional: caught || !startsWorker(n, src, lang)})
+			}
 		default:
 			if caught && slices.Contains(jsFunctions, kind) {
 				visit(n, false)
@@ -172,13 +176,50 @@ func callSpec(n *treesitter.Node, src []byte, lang *ts.Language) *treesitter.Nod
 	if fn == nil || args == nil || args.HasError() {
 		return nil
 	}
-	if t := fn.Type(lang); t != "import" && (t != "identifier" || treesitter.Text(fn, src) != "require") {
+	name := treesitter.Text(fn, src)
+	if !slices.Contains(jsLoaders, name) || strings.HasSuffix(name, ".resolve") && args.NamedChildCount() > 1 {
 		return nil
 	}
-	if a := firstNamed(args, lang); a != nil && a.Type(lang) == "string" {
+	if a := firstNamed(args, lang); a != nil && literalText(a, lang) {
 		return a
 	}
 	return nil
+}
+
+const moduleURLBase = "import.meta.url"
+
+func moduleURLSpec(n *treesitter.Node, src []byte, lang *ts.Language) string {
+	fn := n.ChildByFieldName("constructor", lang)
+	args := n.ChildByFieldName("arguments", lang)
+	if fn == nil || args == nil || args.HasError() || treesitter.Text(fn, src) != "URL" || args.NamedChildCount() != 2 || treesitter.Text(args.NamedChild(1), src) != moduleURLBase {
+		return ""
+	}
+	first := args.NamedChild(0)
+	if !literalText(first, lang) {
+		return ""
+	}
+	spec, _, ok := parseQuoted(src, int(first.StartByte()))
+	if end := strings.IndexAny(spec, "?#"); end >= 0 {
+		spec = spec[:end]
+	}
+	base := path.Base(spec)
+	ext := path.Ext(base)
+	if !ok || strings.HasPrefix(spec, "/") || strings.Contains(spec, ":") || strings.HasSuffix(spec, "/") || ext == "" || ext == "." || ext == base {
+		return ""
+	}
+	if !strings.HasPrefix(spec, "./") && !strings.HasPrefix(spec, "../") {
+		spec = "./" + spec
+	}
+	return spec
+}
+
+func startsWorker(n *treesitter.Node, src []byte, lang *ts.Language) bool {
+	args := n.Parent()
+	if args == nil || args.Parent() == nil {
+		return false
+	}
+	fn := args.Parent().ChildByFieldName("constructor", lang)
+	return fn != nil && slices.Contains([]string{"Worker", "SharedWorker"}, treesitter.Text(fn, src))
 }
 
 func firstNamed(n *treesitter.Node, lang *ts.Language) *treesitter.Node {

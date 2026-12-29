@@ -1280,13 +1280,16 @@ fn first_line_within(argv: Vec<OsString>, stop: &dyn Fn() -> Option<i32>) -> Opt
     }
 }
 
-#[must_use]
 #[inline]
-pub fn remove_tree(path: &Path) -> bool {
-    if dx_tool_sys::fs::remove_tree(path).is_err() {
-        dx_atomic_fs::discard_dir(path);
+pub fn remove_tree(path: &Path) -> io::Result<()> {
+    let Err(error) = dx_tool_sys::fs::remove_tree(path) else {
+        return Ok(());
+    };
+    dx_atomic_fs::discard_dir(path);
+    match path.try_exists() {
+        Ok(false) => Ok(()),
+        _ => Err(error),
     }
-    !path.exists()
 }
 
 #[must_use]

@@ -237,7 +237,11 @@ func resolveMerged(t testing.TB, newLanguage func() language.Language, root, rel
 
 func MergeDeps(t testing.TB, newLanguage func() language.Language, files map[string]string, build string) string {
 	t.Helper()
-	const rel = "app"
+	return MergeDepsAt(t, newLanguage, "app", files, build)
+}
+
+func MergeDepsAt(t testing.TB, newLanguage func() language.Language, rel string, files map[string]string, build string) string {
+	t.Helper()
 	root := t.TempDir()
 	WriteAll(t, filepath.Join(root, rel), files)
 	makeNamedFolders(t, root, build)
@@ -265,7 +269,12 @@ func MergeDeps(t testing.TB, newLanguage func() language.Language, files map[str
 
 func CheckMergedDeps(t *testing.T, newLanguage func() language.Language, files map[string]string, build, want string) string {
 	t.Helper()
-	merged := MergeDeps(t, newLanguage, files, build)
+	return CheckMergedDepsAt(t, newLanguage, "app", files, build, want)
+}
+
+func CheckMergedDepsAt(t *testing.T, newLanguage func() language.Language, rel string, files map[string]string, build, want string) string {
+	t.Helper()
+	merged := MergeDepsAt(t, newLanguage, rel, files, build)
 	deps := func(text string) string {
 		file, err := rule.LoadData("BUILD.bazel", "app", []byte(text))
 		if err != nil {

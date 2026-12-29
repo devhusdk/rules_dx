@@ -1,19 +1,12 @@
 # dx: written once, yours to edit
 
 load("@rules_dx//core:defs.bzl", "markdown_library", "starlark_library", "toml_library", "yaml_library")
-load("@rules_dx//csharp:defs.bzl", "csharp_library", "csharp_test")
+load("@rules_dx//csharp:defs.bzl", "csharp_library")
 
 csharp_library(
     name = "my_project",
     srcs = ["Greet.cs"],
-    internals_visible_to = ["greet_test"],
     visibility = ["//visibility:public"],
-)
-
-csharp_test(
-    name = "greet_test",
-    srcs = ["GreetTest.cs"],
-    deps = [":my_project"],
 )
 
 markdown_library(

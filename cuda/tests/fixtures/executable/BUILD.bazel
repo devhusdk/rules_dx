@@ -37,11 +37,13 @@ cuda_binary(
     srcs = [
         "defines.cu",
         "defines_main.cc",
+        "private/detail.h",
     ],
     hdrs = ["defines.h"],
     cuda_copts = ["-DDX_EXEC_NVCC"],
     defines = ["DX_EXEC_PUBLIC"],
     gpu_archs = _ARCHS,
+    includes = ["private"],
     local_defines = ["DX_EXEC_N=1024"],
 )
 
@@ -50,11 +52,13 @@ cuda_test(
     srcs = [
         "defines.cu",
         "defines_main.cc",
+        "private/detail.h",
     ],
     hdrs = ["defines.h"],
     cuda_copts = ["-DDX_EXEC_NVCC"],
     defines = ["DX_EXEC_PUBLIC"],
     gpu_archs = _ARCHS,
+    includes = ["private"],
     local_defines = ["DX_EXEC_N=1024"],
 )
 

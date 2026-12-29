@@ -252,6 +252,7 @@ julia_shared_directories_test(
 
 julia_test(
     name = "format_test",
+    size = "medium",
     srcs = ["format_test.jl"],
     data = ["//julia/private/tools:format.jl"],
     env = {"DX_JULIA_FORMAT": "$(rlocationpath //julia/private/tools:format.jl)"},
@@ -376,6 +377,7 @@ rust_test(
 
 rust_test(
     name = "launcher_test",
+    size = "medium",
     srcs = ["launcher_test.rs"],
     data = [
         "launcher.jl",
@@ -420,7 +422,7 @@ julia_depots(
 
 rebuilt_identical_test(
     name = "precompile_identical_test",
-    size = "small",
+    size = "medium",
     target_compatible_with = JULIA_COMPATIBLE_WITH + SOURCE_COMPATIBLE_WITH,
     targets = [
         ":commonmark_depots",

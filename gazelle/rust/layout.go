@@ -145,10 +145,6 @@ func ShapeCrate(roots CrateRoots) (*CrateShape, error) {
 	return shape, nil
 }
 
-func LoadCrate(root string, read func(string) ([]byte, error), exists func(string) bool) (map[string]*FileFacts, error) {
-	return newCrateSources(read).load(root, exists)
-}
-
 type crateSources struct {
 	untested bool
 	read     func(string) ([]byte, error)

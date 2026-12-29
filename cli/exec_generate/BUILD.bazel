@@ -11,8 +11,8 @@ rust_library(
     srcs = [
         "src/host_inputs.rs",
         "src/lib.rs",
+        "src/lock_stamp.rs",
         "src/locks.rs",
-        "src/pnpm_stamp.rs",
         "src/targets.rs",
         "src/wheel_imports.rs",
         "src/wiring.rs",
@@ -49,8 +49,8 @@ rust_test(
     srcs = [
         "src/host_inputs.rs",
         "src/lib.rs",
+        "src/lock_stamp.rs",
         "src/locks.rs",
-        "src/pnpm_stamp.rs",
         "src/targets.rs",
         "src/test_support.rs",
         "src/tests/differential.rs",

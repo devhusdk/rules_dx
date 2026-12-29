@@ -416,3 +416,16 @@ fn every_listed_file_dune_did_not_build_is_named_unless_it_is_optional() {
     );
     install(&["q.cmxa".to_owned(), "libtypo_stubs.a".to_owned()]).unwrap();
 }
+
+#[test]
+fn typed_trees_are_found_at_every_depth() {
+    let scratch = dx_test_scratch::tempdir("dx_dune_test-");
+    let base = scratch.path();
+    for name in ["a.cmt", "a.ml", "a.cmx", "sub/b.cmti", "sub/b.cmi"] {
+        dx_test_scratch::write_file(base, name, "");
+    }
+    assert_eq!(
+        typed_trees(base).expect("trees"),
+        [base.join("a.cmt"), base.join("sub/b.cmti")]
+    );
+}

@@ -38,6 +38,7 @@ hosted_jars(
 
 dx_diagnostics_test(
     name = "diagnostics_test",
+    size = "medium",
     data = [
         "src/main/kotlin/diagnostics/Clean.kt",
         "testdata/SyntaxError.kt",

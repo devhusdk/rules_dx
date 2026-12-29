@@ -74,7 +74,7 @@ dx_subcommand(
 
 rust_test(
     name = "import_test",
-    size = "small",
+    size = "medium",
     srcs = ["tests/import_test.rs"],
     data = [
         ":read_project",

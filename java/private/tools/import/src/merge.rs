@@ -324,7 +324,7 @@ fn notes(project: &Project, used: &BTreeSet<String>, unmoved: &mut Vec<Unmoved>)
         unmoved.push(note(
             file,
             format!("Kotlin opt-ins: {}", list(&names)),
-            "set them as x_optin of a kt_kotlinc_options target and name it in kotlinc_opts",
+            "set them as x_optin of a kt_kotlinc_options target and pass it as --@rules_dx//kotlin:kotlinc_opts in .bazelrc",
         ));
     }
     let managed: Vec<&str> = project

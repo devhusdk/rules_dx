@@ -101,7 +101,7 @@ fn add(root: &Path, folder: &str, wanted: &[Attribute]) -> Result<Option<String>
     let edited = build
         .add_attributes(&added)
         .map_err(|error| failed(error.to_string()))?;
-    dx_atomic_fs::write_through(&root.join(&file), edited.as_bytes())
+    dx_atomic_fs::write_user_file(&root.join(&file), edited.as_bytes())
         .map_err(|error| failed(error.to_string()))?;
     Ok(Some(file))
 }

@@ -74,7 +74,7 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
     text.push('\n');
     fs::create_dir_all(ctx.dir)
         .map_err(|error| DxError::infra(format!("creating {}: {error}", ctx.dir.display())))?;
-    dx_atomic_fs::write_atomic(&ctx.dir.join("compile_commands.json"), text.as_bytes())
+    dx_atomic_fs::write_dx_file(&ctx.dir.join("compile_commands.json"), text.as_bytes())
         .map_err(|error| DxError::infra(format!("writing compile_commands.json: {error}")))?;
     link(ctx.dir, "clangd", clangd)
         .map_err(|error| DxError::infra(format!("linking clangd: {error}")))

@@ -227,7 +227,7 @@ fn stamp(dest: &Path, sha256: &str) -> Option<String> {
 
 fn write_stamp(dest: &Path, stamp: &str) {
     let path = stamp_path(dest);
-    if let Err(err) = dx_atomic_fs::write_atomic(&path, stamp.as_bytes()) {
+    if let Err(err) = dx_atomic_fs::write_dx_file(&path, stamp.as_bytes()) {
         stdio::eprint_line(format_args!(
             "dx: warning: cannot write {}: {err}",
             path.display()

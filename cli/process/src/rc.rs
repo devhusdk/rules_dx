@@ -355,7 +355,7 @@ impl BazelRcPolicy {
             return;
         }
         if let Err(error) = fs::create_dir_all(root)
-            .and_then(|()| dx_atomic_fs::write_atomic(&path, text.as_bytes()))
+            .and_then(|()| dx_atomic_fs::write_dx_file(&path, text.as_bytes()))
         {
             stdio::eprint_line(format_args!(
                 "dx: warning: cannot write {}, nested tests keep their previous remote cache: {error}",

@@ -1001,7 +1001,7 @@ fn rewritten_build_file_makes_the_unused_dep_change_stale() {
     let collected = collect_artifacts(&harness, &[("//p:one", bytes)]);
     harness.write_source("p/BUILD.bazel", "# changed\n");
     let outcome = quality_apply::apply_collected_changes(
-        &dx_atomic_fs::write_atomic,
+        &dx_atomic_fs::write_user_file,
         harness.workspace(),
         true,
         true,

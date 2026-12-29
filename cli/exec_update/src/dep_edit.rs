@@ -482,7 +482,7 @@ pub(crate) fn write_and_refresh(
                 FileGuard::take(workspace, manifests.chain(locks.iter().map(String::as_str)));
             (pin, roots, guard)
         });
-    if let Err((failed, error)) = dx_atomic_fs::write_atomic_all(&batch) {
+    if let Err((failed, error)) = dx_atomic_fs::write_user_files(&batch) {
         let manifest = targets
             .iter()
             .find(|(target, _, _)| *target == failed)

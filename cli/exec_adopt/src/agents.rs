@@ -117,7 +117,7 @@ pub(crate) fn write(workspace: &Path, create: bool) -> io::Result<bool> {
     let Some(text) = planned(workspace, create)? else {
         return Ok(false);
     };
-    dx_atomic_fs::write_atomic(&target(workspace, FILE)?, text.as_bytes())?;
+    dx_atomic_fs::write_user_file(&target(workspace, FILE)?, text.as_bytes())?;
     Ok(true)
 }
 

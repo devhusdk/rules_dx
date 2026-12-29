@@ -14,7 +14,10 @@ perl_library(
         "t/web/lib/Shop/Prices.pm",
         "t/web/lib/Shop/Rates.pm",
     ],
-    data = ["t/web/prices.txt"],
+    data = [
+        "t/web/prices.txt",
+        "//checkout/t/assets:test_data",
+    ],
     includes = [
         ".",
         "t/web/lib",

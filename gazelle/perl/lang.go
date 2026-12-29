@@ -2,6 +2,7 @@ package perl
 
 import (
 	"os"
+	"path"
 	"sort"
 	"strings"
 
@@ -152,4 +153,15 @@ func testSources(tree common.SourceTree) ([]string, error) {
 	return tests, err
 }
 
-func init() { common.RegisterLanguage(NewLanguage) }
+var testData = common.TestDataSpec{
+	Folders:      []string{testDir},
+	IsTest:       func(_, name string) bool { return path.Ext(name) == testExt },
+	IsSource:     isSupported,
+	TestExcludes: []string{"**/*" + testExt},
+	NestedOnly:   true,
+}
+
+func init() {
+	common.RegisterLanguage(NewLanguage)
+	common.RegisterTestData(testData)
+}

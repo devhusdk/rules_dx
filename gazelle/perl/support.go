@@ -47,7 +47,7 @@ func findTestSupport(args language.GenerateArgs, tree common.SourceTree, kinds m
 	if err != nil {
 		return testSupport{}, err
 	}
-	s.data = unlistedData(args, s.name, files)
+	s.data = append(unlistedData(args, s.name, files), common.NestedTestData(args.Config, path.Join(args.Rel, testDir))...)
 	return s, nil
 }
 

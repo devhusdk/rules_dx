@@ -21,6 +21,7 @@ type TestDataSpec struct {
 	IsSource     func(name string) bool
 	TestExcludes []string
 	Owned        func(c *config.Config, rel string) bool
+	NestedOnly   bool
 }
 
 var testData []TestDataSpec
@@ -90,6 +91,10 @@ func TestDataLabel(c *config.Config, d TestDataSpec, rel string) (string, bool) 
 
 func IsTestDataLabel(entry string) bool { return strings.HasSuffix(entry, ":"+testDataGroup) }
 
+func NestedTestData(c *config.Config, root string) []string {
+	return nestedGroups(c, root, testDataGroup, finishedTestData(c))
+}
+
 func finishedTestData(c *config.Config) map[string]bool {
 	return Cached(c, "test data groups", "", func() map[string]bool { return make(map[string]bool) })
 }
@@ -108,10 +113,13 @@ func FinishTestData(args language.GenerateArgs, rules []*rule.Rule) language.Gen
 			continue
 		}
 		root, wanted := d.root(c, args.Rel)
-		if root != args.Rel {
+		if root != args.Rel || d.NestedOnly {
 			wanted = wanted && (args.File != nil || len(rules) > 0) &&
 				holdsFile(c, args.Rel, func(dir string) bool { return !IsPackage(c, dir) },
 					func(name string) bool {
+						if d.NestedOnly {
+							return d.isData(c, name)
+						}
 						return !slices.Contains(c.ValidBuildFileNames, path.Base(name)) && !d.IsTest(path.Dir(name), path.Base(name))
 					})
 		}

@@ -57,6 +57,7 @@ type ClassLangSpec struct {
 	Processors     bool
 	SourcePlugins  func(imports []string) []string
 	PluginKind     string
+	OptIns         func(c *config.Config, rel string, test bool) []string
 }
 
 func (s ClassLangSpec) Spec() SingleLangSpec {
@@ -233,6 +234,9 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 							}
 						}
 						addPlugins(args, r, tests != nil && r.Kind() == tests.Kind, fromSources)
+					}
+					if s.OptIns != nil && len(r.AttrStrings("srcs")) > 0 {
+						addOptIns(args, r, s.OptIns(args.Config, args.Rel, tests != nil && r.Kind() == tests.Kind))
 					}
 					if s.Resources && r.Kind() != s.MainRule {
 						setResources(args, r, args.Rel)

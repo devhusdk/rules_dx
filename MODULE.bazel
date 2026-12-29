@@ -2499,6 +2499,7 @@ dx_pins.archive(
         "//patches:rules_ruby/runtime_toolchain.patch",
         "//patches:rules_ruby/gem_install_platform.patch",
         "//patches:rules_ruby/cross_compile_native_gems.patch",
+        "//patches:rules_ruby/windows_arm64_pkg_config.patch",
     ],
     pins = "//ruby:pins.json",
     starlark = "BUILD",

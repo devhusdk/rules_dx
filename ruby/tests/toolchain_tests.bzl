@@ -435,7 +435,7 @@ def _install_steps(platform):
 def _checks():
     return [
         expect_equal("x64 RubyInstaller downloads every archive before it unpacks one", _install_steps("x86_64_windows"), ["download"] * 4 + ["wait"] * 4 + ["extract"] * 4),
-        expect_equal("arm RubyInstaller downloads every archive before it unpacks one", _install_steps("arm64_windows"), ["download"] * 4 + ["wait"] * 4 + ["fetch_7z"] + ["extract"] * 3 + ["execute"]),
+        expect_equal("arm RubyInstaller downloads every archive before it unpacks one", _install_steps("arm64_windows"), ["download"] * 5 + ["wait"] * 5 + ["fetch_7z"] + ["extract"] * 4 + ["execute"]),
         expect_equal("reproducible pinned linux portable", _reproducible("3.4.12", platform = "x86_64_linux"), True),
         expect_equal("reproducible pinned windows portable", _reproducible("3.4.12", platform = "x86_64_windows", is_windows_target = True), True),
         expect_equal("reproducible host platform", _reproducible("3.4.12", platform = ""), False),

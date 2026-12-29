@@ -37,6 +37,16 @@ var testData []TestDataSpec
 
 func RegisterTestData(d TestDataSpec) { testData = append(testData, d) }
 
+var fixtureFolders []func(c *config.Config, file string) bool
+
+func RegisterFixtureFolders(holds func(c *config.Config, file string) bool) {
+	fixtureFolders = append(fixtureFolders, holds)
+}
+
+func IsFixtureFile(c *config.Config, file string) bool {
+	return slices.ContainsFunc(fixtureFolders, func(holds func(*config.Config, string) bool) bool { return holds(c, file) })
+}
+
 func (d TestDataSpec) folder(rel string) (string, bool) {
 	dirs := strings.Split(rel, "/")
 	for i, dir := range dirs {

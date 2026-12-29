@@ -2,8 +2,9 @@
 
 load("//core:entry.bzl", "dx_require_plain_list", "dx_srcs_with")
 load("//core:outputs.bzl", "dx_pick_kwargs")
-load("//rust:defs.bzl", "rust_static_library")
+load("//rust/private:defs.bzl", "rust_static_library_with_checks")
 load(":cells.bzl", "QT_COMPATIBLE_WITH")
+load(":checks.bzl", "QT_RUST_CHECKS")
 load(":defs.bzl", "qt_rust_cc_library")
 
 visibility(["//qt"])
@@ -46,7 +47,8 @@ def qt_rust_library(
     crate_forward = dx_pick_kwargs(crate, ("deprecation", "tags", "target_compatible_with", "testonly"))
     if crate_root != None:
         crate["crate_root"] = crate_root
-    rust_static_library(
+    rust_static_library_with_checks(
+        QT_RUST_CHECKS,
         name = name + "_rust",
         srcs = srcs,
         crate_name = crate_name or name,

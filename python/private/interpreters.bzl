@@ -56,6 +56,7 @@ def _hub_impl(rctx):
     lines = [
         'load("{}", "py_exec_tools_toolchain")'.format(str(Label("@rules_python//python:py_exec_tools_toolchain.bzl"))),
         'package(default_visibility = ["//visibility:public"])',
+        'exports_files(["version.bzl"])',
         _RULES_PYTHON_EXEC_TOOLS.format(precompiler = str(Label("@rules_python//tools/precompiler:precompiler"))),
     ]
     for triple, platform in sorted(PLATFORMS.items()):

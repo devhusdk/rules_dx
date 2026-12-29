@@ -28,6 +28,7 @@ _UPSTREAM_BZL = [
     "@dx_langs//:platform_table.bzl",
     "@dx_pins_data//:bzl_srcs",
     "@dx_platforms//:host.bzl",
+    "@dx_python_toolchains//:version.bzl",
     "@dx_tools_registry//:tools_registry.bzl",
     "@dx_windows_support//windows:extensions",
     "@gazelle//:extensions",

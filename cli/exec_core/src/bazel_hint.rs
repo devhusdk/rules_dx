@@ -6,6 +6,7 @@ use dx_plan::resolve::no_targets;
 use dx_process::bazel_place::toplevel_call;
 use dx_process_core::bazel_errors;
 use dx_tool_sys::text::strip_ansi;
+use dx_worktree::bazelisk::release_pin;
 use std::path::Path;
 
 const PROXY_DOCS: &str = docs_url!("proxy-and-ca");
@@ -48,7 +49,25 @@ pub fn recorded() -> Option<Hint> {
 }
 
 fn explain(stderr: &str, evidence: &FailureEvidence, workspace: &Path) -> Option<Hint> {
-    no_package(stderr, workspace).or_else(|| classify(stderr, evidence))
+    no_package(stderr, workspace)
+        .or_else(|| classify(stderr, evidence))
+        .or_else(|| other_bazel(stderr, workspace))
+}
+
+fn other_bazel(stderr: &str, workspace: &Path) -> Option<Hint> {
+    const SERVER: &str = "Starting local Bazel server (";
+    let printed = strip_ansi(stderr);
+    let ran = printed
+        .lines()
+        .find_map(|line| line.split_once(SERVER)?.1.split_once(')'))?
+        .0;
+    let pin = release_pin(workspace)?;
+    (!pin.accepts(ran)).then(|| Hint {
+        code: ErrorCode::BazelFailed,
+        next: format!(
+            "next: Bazel {ran} ran, but the workspace pins Bazel {pin}; put Bazelisk on PATH as `bazel`, then run the command again."
+        ),
+    })
 }
 
 fn load_errors(stderr: &str, evidence: &FailureEvidence) -> Vec<LoadError> {
@@ -704,6 +723,25 @@ mod tests {
                 "{stderr}\nERROR: Error downloading [https://example.com/c.tar.gz] to /x: GET returned 404 Not Found"
             )),
             unfetched("https://example.com/c.tar.gz")
+        );
+    }
+
+    #[test]
+    fn a_bazel_the_workspace_does_not_pin_is_named() {
+        let dir = dx_test_scratch::tempdir("dx-hint-pin-");
+        std::fs::write(dir.path().join(".bazelversion"), "devhusdk/10.0.0-dx15\n").expect("pin");
+        let failed = |ran: &str| {
+            let stderr = format!(
+                "Starting local Bazel server ({ran}) and connecting to it...\nERROR: Unrecognized option: --nope\n"
+            );
+            explain(&stderr, &FailureEvidence::default(), dir.path()).map(|hint| hint.next)
+        };
+        assert_eq!(failed("10.0.0-dx15"), None);
+        assert_eq!(
+            failed("8.4.2").as_deref(),
+            Some(
+                "next: Bazel 8.4.2 ran, but the workspace pins Bazel 10.0.0-dx15; put Bazelisk on PATH as `bazel`, then run the command again."
+            )
         );
     }
 

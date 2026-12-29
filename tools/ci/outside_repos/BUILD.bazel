@@ -44,7 +44,7 @@ rust_test(
 
 rust_test(
     name = "outside_repos_scripts_test",
-    srcs = ["outside_repos_scripts_test.rs"],
+    srcs = ["tests/outside_repos_scripts_test.rs"],
     data = [
         "bundle.sh",
         "run.sh",

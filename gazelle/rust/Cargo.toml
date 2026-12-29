@@ -6,4 +6,4 @@ edition = "2024"
 
 [[test]]
 name = "harness_test"
-path = "harness_test.rs"
+path = "tests/harness_test.rs"

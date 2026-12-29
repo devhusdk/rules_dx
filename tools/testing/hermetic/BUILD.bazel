@@ -21,7 +21,7 @@ exports_files(
     rust_library(
         name = name + "_crate",
         testonly = True,
-        srcs = [name + ".rs"],
+        srcs = ["tests/" + name + "/mod.rs"],
     )
     for name in [
         "compile_failures_test",
@@ -33,7 +33,7 @@ WINDOWS = ["@platforms//os:windows"]
 
 rust_test(
     name = "cuda_gpu_facts_test",
-    srcs = ["cuda_gpu_test.rs"],
+    srcs = ["tests/cuda_gpu_test.rs"],
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

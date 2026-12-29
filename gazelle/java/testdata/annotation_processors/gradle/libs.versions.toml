@@ -1,0 +1,7 @@
+[libraries]
+inject = "org.kit:inject:1"
+serde = "org.kit:serde:1"
+
+[bundles]
+annotationProcessor = ["inject", "serde"]
+testAnnotationProcessor = ["inject"]

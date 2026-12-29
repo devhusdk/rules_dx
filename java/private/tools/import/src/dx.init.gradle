@@ -104,9 +104,10 @@ def compilerPluginsOf = { project ->
         .sort()
 }
 
-def processorsOf = { project ->
+def processorsOf = { project, boolean isTest ->
     project.configurations
         .findAll { it.name ==~ /annotationProcessor|.*AnnotationProcessor|kapt((?!Classpath).)*/ }
+        .findAll { it.name.toLowerCase().contains('test') == isTest }
         .collectMany { it.dependencies.toList() }
         .findAll { it instanceof ExternalModuleDependency && it.group != 'org.jetbrains.kotlin' }
         .collect { "${it.group}:${it.name}".toString() }
@@ -210,11 +211,12 @@ def describe = { project ->
         opt_ins: optInsOf(project),
         options: optionsOf(project),
         plugins: project.buildscript.configurations.classpath.dependencies.findAll { it.name.endsWith('.gradle.plugin') }*.group.toSet(),
-        processors: processorsOf(project),
+        processors: processorsOf(project, false),
         repositories: repositories.findAll { it instanceof MavenArtifactRepository && it.url.scheme != 'file' }.collect {
             new URI(it.url.scheme, null, it.url.host, it.url.port, it.url.path, null, null).toString()
         }.toSet(),
         runtime_projects: runtimeProjects,
+        test_processors: processorsOf(project, true),
         test_projects: testProjects,
         unused: unused,
     ]

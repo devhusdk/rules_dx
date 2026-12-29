@@ -73,7 +73,7 @@ rust_binary(
 
 rust_test(
     name = "binaries_test",
-    srcs = ["binaries_test.rs"],
+    srcs = ["tests/binaries_test.rs"],
     data = [
         ":banner",
         ":qualify",

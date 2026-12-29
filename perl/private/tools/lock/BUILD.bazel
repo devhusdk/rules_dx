@@ -38,7 +38,7 @@ dx_subcommand(
 rust_test(
     name = "resolve_test",
     size = "small",
-    srcs = ["resolve_test.rs"],
+    srcs = ["tests/resolve_test.rs"],
     data = [
         "testdata/Clone-PP-1.09.tar.gz",
         "testdata/Text-CSV-2.06.tar.gz",
@@ -62,7 +62,7 @@ rust_test(
 
 rust_test(
     name = "subcommand_test",
-    srcs = ["subcommand_test.rs"],
+    srcs = ["tests/subcommand_test.rs"],
     data = [":lock"],
     env = {"LOCK": "$(rlocationpath :lock)"},
     tags = ["block-network"],

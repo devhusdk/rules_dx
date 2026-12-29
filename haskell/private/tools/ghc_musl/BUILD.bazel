@@ -36,7 +36,7 @@ rust_test(
 
 rust_test(
     name = "binary_test",
-    srcs = ["binary_test.rs"],
+    srcs = ["tests/binary_test.rs"],
     data = [
         ":ghc_musl_tool",
         "//tools/testing/stub_tool",

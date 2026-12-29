@@ -88,7 +88,7 @@ second_run_test(
 rust_test(
     name = "harness_test",
     testonly = True,
-    srcs = ["harness_test.rs"],
+    srcs = ["//gazelle/rust/tests:harness_test.rs"],
     data = [
         "@dx_gazelle//:gazelle",
     ],

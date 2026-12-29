@@ -1687,7 +1687,6 @@ dependencies = [
  "globset",
  "notify",
  "notify-debouncer-mini",
- "pep440_rs",
  "semver",
  "serde_json",
  "thiserror 2.0.20",

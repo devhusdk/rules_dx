@@ -226,7 +226,7 @@ A few limits:
 
 Cargo workspaces: `--apply` keeps root `[workspace]` `members` in step with the crates in the repo, adding new ones and dropping removed ones (globs stay), then runs `cargo update --workspace`. It runs that too when `Cargo.lock` no longer matches the manifests, such as after you add, remove or bump a dependency. Crates in another workspace or module, vendored crates and excluded directories are left out, and so are crates under `examples/`; list those yourself. A submodule member that isn't checked out stays.
 
-uv workspaces: `--apply` re-locks `uv.lock` when `pyproject.toml` no longer matches it, such as after you add, remove or bump a dependency, or add or delete a workspace member. Without `--apply`, `dx generate` reports the packages that differ.
+uv: `dx generate` runs `uv lock --check` with the pinned uv, and `--apply` re-locks `uv.lock` when that check fails, such as after you add, remove or bump a dependency in `pyproject.toml`.
 
 `--apply` also writes an empty `BUILD.bazel` where a lock or workspace label needs one, and refreshes `MODULE.bazel.lock` (at the root, also `bazel mod tidy`). See [Registries](update.md#registries) if it rejects a `--registry`.
 

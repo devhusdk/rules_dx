@@ -43,16 +43,4 @@ esac
 if [ -n "${TOOLS-}" ]; then
   options+=("--//tools/prebuilt:tools=${TOOLS// /}")
 fi
-bazel "${startup[@]}" run "${options[@]}" //tools/prebuilt:stage -- "$out" </dev/null
-bazel "${startup[@]}" build "${options[@]}" --output_groups=manifest //tools/prebuilt:recipes_fingerprints </dev/null
-bin="$(bazel "${startup[@]}" info "${options[@]}" bazel-bin </dev/null)"
-execroot="$(bazel "${startup[@]}" info "${options[@]}" execution_root </dev/null)"
-find "${bin%$'\r'}/tools/prebuilt" -name '*.manifest' -exec cp {} "$out/" \;
-cd "${execroot%$'\r'}"
-grep -h '^file ' "$out"/*.manifest | cut -c6- | tr -d '\r' | while read -r path; do
-  if [ -d "$path" ]; then
-    find -L "$path" -type f -exec sha256sum {} +
-  else
-    sha256sum "$path"
-  fi
-done >"$out/inputs.sha256" || true
+exec bazel "${startup[@]}" run "${options[@]}" //tools/prebuilt:stage -- "$out" </dev/null
